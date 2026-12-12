@@ -1,6 +1,11 @@
 import * as React from "react";
-import { render, screen } from "@testing-library/react";
+import { act, render, screen } from "@testing-library/react";
 import { MapProjectPanel } from "./MapPanelWindow";
+import { GameToolMemoryContext } from "./GameToolMemory";
+import { revealControl } from "./RevealControl";
+
+jest.mock("./RevealControl");
+const reveal = jest.mocked(revealControl);
 
 const panel = (focusKey: string) => (
   <MapProjectPanel
@@ -99,4 +104,50 @@ it("still takes focus when a lighter overlay outside the panel is visible", () =
     </>,
   );
   expect(heading).toHaveFocus();
+});
+
+it("keeps the controller's first Review revealed when a saved offset cannot fit", () => {
+  const memory = new Map([["workspace.BUILD_GENERATORS.scroll", 180]]);
+  let scrollTop = 0;
+  const scroll = jest.spyOn(HTMLElement.prototype, "scrollTop", "set");
+  const read = jest.spyOn(HTMLElement.prototype, "scrollTop", "get");
+  scroll.mockImplementation((value: number) => {
+    scrollTop = Math.min(value, 100);
+  });
+  read.mockImplementation(() => scrollTop);
+  reveal.mockImplementation(() => {
+    scrollTop = 0;
+  });
+  jest.useFakeTimers();
+  document.documentElement.dataset.controllerInput = "true";
+  try {
+    render(
+      <GameToolMemoryContext.Provider value={memory}>
+        <MapProjectPanel
+          title="Build"
+          catalogue
+          focusKey="sites"
+          onClose={() => undefined}
+        >
+          <div className="buildFacilities">
+            <div className="cardList">
+              <button className="buy-button">Review Solar</button>
+            </div>
+          </div>
+        </MapProjectPanel>
+      </GameToolMemoryContext.Provider>,
+    );
+    const review = screen.getByRole("button", { name: "Review Solar" });
+    expect(review).toHaveFocus();
+    expect(reveal).toHaveBeenCalledWith(review);
+    expect(scrollTop).toBe(0);
+    act(() => jest.advanceTimersByTime(48));
+    expect(scrollTop).toBe(0);
+  } finally {
+    delete document.documentElement.dataset.controllerInput;
+    jest.useRealTimers();
+    scroll.mockRestore();
+    read.mockRestore();
+    reveal.mockReset();
+  }
 });

@@ -1692,6 +1692,11 @@ test("both companies can complete an intertie before starting the clock", () => 
   for (const tile of expansionPath(world)) claim(world, "0", tile);
   const minute = world.grids[0].date.minute;
   const cash = world.grids.map((grid) => currentTick(grid)!.cash);
+  const projectedConstruction = (grid: GameType) =>
+    grid.timeline
+      .filter((tick) => tick.minute > minute)
+      .map((tick) => tick.constructionKgco2e);
+  const baselineConstruction = world.grids.map(projectedConstruction);
   const corridorId = peerCorridorId(world.edges[0].id);
   const border = roomView(world, "0").game!.multiplayer!.peers![0].border!;
   expect(
@@ -1711,6 +1716,8 @@ test("both companies can complete an intertie before starting the clock", () => 
       proposalRevision: world.edges[0].proposal!.revision,
     }),
   ).toBeUndefined();
+  // Check the published setup state before save/reopen or starting the clock.
+  expect(world.grids.map(projectedConstruction)).toEqual(baselineConstruction);
   world = hydrateWorld(save(world));
   expect(world.edges[0]).toMatchObject({
     disabled: false,

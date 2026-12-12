@@ -6,7 +6,7 @@ import { XIcon } from "@phosphor-icons/react/dist/csr/X";
 import { ChevronLeftGlyph } from "./Glyphs";
 import { getStorageJson, setStorageKeyValue } from "../../LocalStorage";
 import { isControllerKey } from "../../desktop/InputNavigation";
-import { useToolScroll, useToolState } from "./GameToolMemory";
+import { useRememberedScroll, useToolState } from "./GameToolMemory";
 import {
   MapWindowFrontContext,
   MapWorkspacePanelContext,
@@ -165,7 +165,11 @@ export default function MapPanelWindow({
   const gesture = React.useRef<Gesture>();
   const title = React.useRef<HTMLHeadingElement>(null);
   const closeButton = React.useRef<HTMLButtonElement>(null);
-  const body = useToolScroll<HTMLDivElement>(`workspace.${tool}.scroll`);
+  const body = React.useRef<HTMLDivElement>(null);
+  const cancelScrollRestore = useRememberedScroll(
+    body,
+    `workspace.${tool}.scroll`,
+  );
   const titleId = React.useId();
   const projectFocus = project?.focusKey;
   const catalogue = project?.catalogue;
@@ -197,10 +201,13 @@ export default function MapPanelWindow({
             )
           : undefined;
       (firstReview ?? title.current)?.focus({ preventScroll: true });
-      if (firstReview) revealControl(firstReview);
+      if (firstReview) {
+        cancelScrollRestore();
+        revealControl(firstReview);
+      }
       if (handoff) handoff.current = true;
     }
-  }, [projectFocus, catalogue, handoff, body]);
+  }, [projectFocus, catalogue, handoff, cancelScrollRestore]);
   const area = floating?.area;
   const scale = floating?.scale ?? 1;
   const minimum = {

@@ -45,6 +45,11 @@ export function useRememberedScroll(
   const tracked = React.useRef<{ element: HTMLElement; key: string }>();
   const pending = React.useRef<number>();
   const frame = React.useRef<number>();
+  const cancelRestoration = React.useCallback(() => {
+    if (frame.current !== undefined) cancelAnimationFrame(frame.current);
+    frame.current = undefined;
+    pending.current = undefined;
+  }, []);
   React.useEffect(
     () => () => {
       if (frame.current !== undefined) cancelAnimationFrame(frame.current);
@@ -77,15 +82,13 @@ export function useRememberedScroll(
   React.useLayoutEffect(() => {
     const element = ref.current;
     if (!element) return;
-    // The player taking over cancels a restore that is still waiting for content.
-    const takeOver = () => (pending.current = undefined);
     // While a restore is pending, clamped positions are ours, not the player's.
     const remember = () => {
       if (pending.current === undefined) memory.set(key, element.scrollTop);
     };
     const intents = ["wheel", "touchstart", "pointerdown", "keydown"] as const;
     intents.forEach((type) =>
-      element.addEventListener(type, takeOver, { passive: true }),
+      element.addEventListener(type, cancelRestoration, { passive: true }),
     );
     element.addEventListener("scroll", remember);
     // Scroll events are asynchronous. A tab or dock button outside the list
@@ -93,11 +96,14 @@ export function useRememberedScroll(
     const document = element.ownerDocument;
     document.addEventListener("click", remember, true);
     return () => {
-      intents.forEach((type) => element.removeEventListener(type, takeOver));
+      intents.forEach((type) =>
+        element.removeEventListener(type, cancelRestoration),
+      );
       element.removeEventListener("scroll", remember);
       document.removeEventListener("click", remember, true);
     };
   });
+  return cancelRestoration;
 }
 
 export function useToolScroll<T extends HTMLElement>(key: string) {

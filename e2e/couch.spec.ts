@@ -8,6 +8,7 @@ import type {
   Page,
   TestInfo,
 } from "@playwright/test";
+import { contrastRatio } from "./contrast";
 import { createHash } from "node:crypto";
 import path from "node:path";
 import { TICK_MINUTES } from "../src/Constants";
@@ -591,18 +592,32 @@ test(
     const buildHere = inspector.getByRole("button", { name: "Build here" });
     await expect(buildHere).toBeFocused();
     await expect(seat.locator("html")).toHaveAttribute("data-theme", "dark");
-    const focusStep = "dark mode Build here has a ring brighter than its fill";
+    const focusStep =
+      "dark mode Build here focus reaches 3:1 against both fills";
     await test.step(focusStep, async () => {
       await expect(buildHere).toHaveCSS("outline-style", "solid");
-      const brightnessDifference = await buildHere.evaluate((button) => {
-        const { outlineColor, backgroundColor } = getComputedStyle(button);
-        const brightness = (color: string) => {
-          const [r, g, b] = color.match(/[\d.]+/g)!.map(Number);
-          return r * 0.2126 + g * 0.7152 + b * 0.0722;
-        };
-        return brightness(outlineColor) - brightness(backgroundColor);
-      });
-      expect(brightnessDifference).toBeGreaterThan(0);
+      const focusStyle = () =>
+        buildHere.evaluate((button) => {
+          const style = getComputedStyle(button);
+          return {
+            ring: style.outlineColor,
+            fill: style.backgroundColor,
+            adjacentRing: style.boxShadow.includes("inset")
+              ? style.boxShadow.match(/rgba?\([^)]+\)/)?.[0]
+              : undefined,
+          };
+        });
+      const rest = await focusStyle();
+      await buildHere.hover();
+      await expect
+        .poll(async () => (await focusStyle()).fill)
+        .not.toBe(rest.fill);
+      const hovered = await focusStyle();
+      for (const { ring, fill, adjacentRing } of [rest, hovered]) {
+        expect(
+          contrastRatio(adjacentRing ?? ring, fill),
+        ).toBeGreaterThanOrEqual(3);
+      }
       await expect(
         buildHere.locator(".MuiTouchRipple-ripplePulsate"),
       ).toBeHidden();

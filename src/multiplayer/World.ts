@@ -954,11 +954,6 @@ function coSignBuild(
   if (!lines.every((line) => line !== undefined))
     return "Both companies need enough cash for their half";
   if (a.multiplayer?.buildingStartingGrid) {
-    for (const line of lines) {
-      line.yearsToBuildLeft = 0;
-      // The opening grid is in place before the clock starts.
-      line.constructionKgco2eTotal = 0;
-    }
     edge.disabled = false;
     edge.ratingW = edge.capacityW;
   }
