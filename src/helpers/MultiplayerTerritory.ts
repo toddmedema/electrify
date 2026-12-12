@@ -1,3 +1,4 @@
+import { isCityTerrain } from "./CityTerrain";
 import {
   type CitySizeType,
   type FacilityOperatingType,
@@ -18,6 +19,7 @@ import {
   HYDRO_SITES,
 } from "../data/HydroSites";
 import {
+  connectedCityTiles,
   getRegionalGeography,
   hexRadius,
   regionalGroundClimate,
@@ -88,6 +90,7 @@ type BoardTile = TerritoryTileDefinition & {
   id: FrontierTerritoryId;
   territoryId: FrontierTerritoryId;
   groundClimate?: RegionalGroundClimate;
+  landMarket?: LocationType;
   /** Regional grids can buy transmission rights across water. */
   waterRightOfWay?: boolean;
 };
@@ -95,7 +98,12 @@ type BoardGame = Pick<
   GameType,
   "location" | "startingYear" | "scenarioId" | "seed" | "customScenario"
 >;
-type Cell = HexCoordinate & { id: FrontierTerritoryId; terrain: TerrainType };
+type Cell = HexCoordinate & {
+  id: FrontierTerritoryId;
+  terrain: TerrainType;
+  urbanRiver?: true;
+  landMarket?: LocationType;
+};
 const idAt = (q: number, r: number): FrontierTerritoryId =>
   `frontier:${q}:${r}`;
 const distance = (a: HexCoordinate, b: HexCoordinate) =>
@@ -175,6 +183,8 @@ function boardFor(
       game.scenarioId,
       undefined,
       regional ? 3 : version,
+      // Only new regional boards allocate a city footprint to each company.
+      regional,
     ),
   );
   const salt = `multiplayer-territory-v1:${location.id}:${game.seed}`;
@@ -217,6 +227,10 @@ function boardFor(
       ...point,
       id: idAt(point.q, point.r),
       terrain: geographies[area].terrainAt(local),
+      ...(geographies[area].urbanRiverAt(local)
+        ? { urbanRiver: true as const }
+        : {}),
+      ...(regional ? { landMarket: locations[area] } : {}),
     };
   };
   const cells = regionalHexes(radius).map(sample);
@@ -250,7 +264,11 @@ function boardFor(
       territoryId: cell.id,
       siteKind: offshore ? "wind" : "general",
       maxPeakW: offshore ? COMPACT_SITE_LIMIT_W : 0,
-      ...(regional ? { groundClimate: geographies[area].groundClimate } : {}),
+      ...(regional
+        ? {
+            groundClimate: geographies[area].groundClimate,
+          }
+        : {}),
       ...(regional && wet(cell.terrain) ? { waterRightOfWay: true } : {}),
     };
   };
@@ -261,10 +279,30 @@ function boardFor(
     const geography = geographies[regional ? seat : 0];
     byId.set(cell.id, {
       ...cell,
+      terrain: "city",
       territoryId: cell.id,
       city: { name: geography.city, size: "small" },
       ...(regional ? { groundClimate: geography.groundClimate } : {}),
     });
+  });
+
+  const access = homes.map((home, seat) => {
+    const urban = cells.filter(
+      (cell) =>
+        !used.has(cell.id) &&
+        (regional
+          ? localArea(cell) === seat
+          : homes.every(
+              (other, index) =>
+                index === seat || distance(cell, home) < distance(cell, other),
+            )),
+    );
+    const connected = connectedCityTiles(
+      [{ ...home, terrain: "city" }, ...urban],
+      home,
+    ).slice(1);
+    for (const { id } of connected) used.set(id, seat);
+    return connected.map(({ id }) => id);
   });
 
   const namedHydro = new Set<FrontierTerritoryId>();
@@ -312,7 +350,8 @@ function boardFor(
             (wet(cell.terrain) ||
               // Reserve ordinary land for growth. Several real dams can fall in one
               // coarse cell; a sparse set of implied reservoirs preserves that scale.
-              (rank(cell) % 4 === 0 &&
+              (cell.terrain !== "city" &&
+                rank(cell) % 4 === 0 &&
                 homes.every((home) => distance(home, cell) > 2))),
         )
         .sort(
@@ -374,7 +413,6 @@ function boardFor(
   });
 
   const starts = homes.map(({ id }) => [id]);
-  const access = homes.map((): FrontierTerritoryId[] => []);
   // Grow all openings together. Favor compact neighborhoods and leave neutral border cells when
   // the terrain permits. The spare plots are assigned before inherited special facilities, so
   // every company can build immediately even with a very specialized opening fleet.
@@ -422,6 +460,7 @@ function boardFor(
         distance(tile, home) +
         (native(tile) ? 0 : wet(tile.terrain) ? 12 : 5) +
         (namedHydro.has(tile.id) ? 8 : 0) +
+        (kind === "land" && tile.terrain === "city" ? 6 : 0) +
         (neighbors(tile).some(
           (near) => used.has(near) && used.get(near) !== seat,
         )
@@ -689,6 +728,7 @@ export function multiplayerTerritoryClaimable(
 
 const claimPrice: Record<TerrainType, number> = {
   plains: 2_400_000,
+  city: 2_400_000,
   forest: 3_000_000,
   hills: 2_800_000,
   mountain: 3_500_000,
@@ -813,7 +853,11 @@ export function multiplayerBuildAvailability(
       : Number(!!inheritedDam);
   const selected = available
     .filter(({ fits }) => fits)
-    .sort((a, b) => preference(a.tile) - preference(b.tile))[0]?.tile;
+    .sort(
+      (a, b) =>
+        preference(a.tile) - preference(b.tile) ||
+        Number(isCityTerrain(a.tile)) - Number(isCityTerrain(b.tile)),
+    )[0]?.tile;
   const openLimitW = available.flatMap(({ limit }) =>
     limit > 0 ? [limit] : [],
   );

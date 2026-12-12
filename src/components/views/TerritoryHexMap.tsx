@@ -15,7 +15,7 @@ import {
   isValleyWaterScenery,
   type TerritoryTileDefinition,
 } from "../../data/TerritoryTiles";
-import { TERRAIN_LABELS } from "../../data/TerrainLabels";
+import { terrainLabel } from "../../data/TerrainLabels";
 import {
   territoryMapTileKey,
   type TerritoryMapTileKey,
@@ -1952,9 +1952,9 @@ export default function TerritoryHexMap({
               ? view.ownerName
               : "Unclaimed territory";
             const label = territorial
-              ? `Inspect ${facility?.name ?? cityLabel ?? TERRAIN_LABELS[tile.terrain]}${ownerText ? ` · ${ownerText}` : ""}`
+              ? `Inspect ${facility?.name ?? cityLabel ?? terrainLabel(tile)}${ownerText ? ` · ${ownerText}` : ""}`
               : regional
-                ? `Inspect ${facility?.name ?? cityLabel ?? TERRAIN_LABELS[tile.terrain]} on map`
+                ? `Inspect ${facility?.name ?? cityLabel ?? terrainLabel(tile)} on map`
                 : utility
                   ? `Inspect ${[view.owned ? "" : view.ownerName, "territory"].filter(Boolean).join(" ")}${cityLabel ? ` · ${cityLabel}` : ""}`
                   : `Inspect ${territoryTileLabel(tile)}`;
@@ -1972,7 +1972,7 @@ export default function TerritoryHexMap({
               : undefined;
             const growth = tile.city && cityGrowth.get(tile.territoryId);
             const terrainAndStatus = [
-              cityLabel ?? TERRAIN_LABELS[tile.terrain],
+              cityLabel ?? terrainLabel(tile),
               growth &&
                 `New buildings: ${growth.map((sector) => CITY_GROWTH_LABEL[sector]).join(", ")}`,
               facility?.name,

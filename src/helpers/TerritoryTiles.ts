@@ -27,7 +27,8 @@ import { getTutorialStep } from "../data/Scenarios";
 import { isConventionalHydro } from "../data/HydroSites";
 import { HEX_NEIGHBORS, territoryFade } from "./HexNeighbors";
 import { terrainBuildingPowerLimit } from "./TerritoryCapacity";
-import { terrainSuitsTechnology } from "./TechnologySiting";
+import { isCityRiver, isCityTerrain } from "./CityTerrain";
+import { requiredTerrain, terrainSuitsTechnology } from "./TechnologySiting";
 import {
   pendingTileConnections,
   tileConnectionDuration,
@@ -92,9 +93,10 @@ const water = (terrain: TerrainType) =>
 export function isGeneralBuildingLand(tile: TerritoryTileDefinition): boolean {
   return (
     !tile.city &&
-    !water(tile.terrain) &&
-    tile.siteKind !== "hydro" &&
-    tile.siteKind !== "geothermal"
+    (isCityRiver(tile) ||
+      (!water(tile.terrain) &&
+        tile.siteKind !== "hydro" &&
+        tile.siteKind !== "geothermal"))
   );
 }
 /** Catalogue compatibility ignores size, ownership, occupancy and affordability. */
@@ -107,6 +109,7 @@ export function tileSupportsFacilityTechnology(
   if (tile.inheritedDam && isConventionalHydro(facility)) return true;
   // The physical resource comes first: a named or general site label never overrides terrain.
   if (!terrainSuitsTechnology(tile.terrain, facility)) return false;
+  if (isCityRiver(tile) && requiredTerrain(facility) === undefined) return true;
   if (tile.terrain === "ocean")
     return (
       !isStorage(facility) &&
@@ -127,9 +130,12 @@ export function territoryTilePowerLimit(
   facility?: Pick<FacilityShoppingType, "fuel" | "peakWh">,
 ): number {
   if (tile.city) return 0;
-  const limit = isGeneralBuildingLand(tile)
-    ? terrainBuildingPowerLimit(tile.terrain, facility)
-    : tile.maxPeakW;
+  const river = isCityRiver(tile);
+  const limit =
+    isGeneralBuildingLand(tile) &&
+    (!river || !facility || !isConventionalHydro(facility))
+      ? terrainBuildingPowerLimit(river ? "city" : tile.terrain, facility)
+      : tile.maxPeakW;
   const dam = facility && isConventionalHydro(facility) && tile.inheritedDam;
   if (!dam) return limit;
   // A plot with a named dam site of its own keeps that allowance too.
@@ -359,6 +365,12 @@ export function territoryTileInventory(
     maxPeakW: limit,
     openLimitW: limit > 0 ? [limit] : [],
   };
+}
+/** Default orders use available outlying parcels before buying city land. */
+export function preferredTerritoryBuildTile(
+  available: readonly TerritoryTileDefinition[],
+) {
+  return available.find((tile) => !isCityTerrain(tile)) ?? available[0];
 }
 export function availableTerritoryTiles(
   game: GameType,

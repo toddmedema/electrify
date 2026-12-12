@@ -157,7 +157,12 @@ it.each(["forest", "hills", "mountain"] as const)(
     const local = quote(game, terrain, "Wind", wind);
     const baseline = quote(game, "plains", "Wind", wind);
     const modifiers = getTerrainModifiers(game, "Wind", tile(terrain));
-    expect(local.buildCost).toBe(baseline.buildCost * modifiers.buildCost);
+    expect(local.landCost).toBeGreaterThan(0);
+    expect(local.landCost).toBe(baseline.landCost);
+    expect(local.buildCost).toBe(
+      (baseline.buildCost - baseline.landCost!) * modifiers.buildCost +
+        local.landCost!,
+    );
     expect(local.capacityFactor).toBe(
       wind.reduce(
         (total, speed) =>
@@ -183,12 +188,19 @@ it.each(["forest", "hills", "mountain"] as const)(
     );
     const solar = quote(game, terrain, "Solar");
     const flatSolar = quote(game, "plains", "Solar");
-    expect(solar.buildCost).toBe(flatSolar.buildCost * modifiers.buildCost);
+    expect(solar.landCost).toBe(flatSolar.landCost);
+    expect(solar.buildCost).toBe(
+      (flatSolar.buildCost - flatSolar.landCost!) * modifiers.buildCost +
+        solar.landCost!,
+    );
     expect(solar.capacityFactor).toBe(flatSolar.capacityFactor);
     expect(solar.annualOperatingCost).toBe(flatSolar.annualOperatingCost);
-    expect(quote(game, terrain, "Natural Gas Peaker").buildCost).toBe(
-      quote(game, "plains", "Natural Gas Peaker").buildCost *
-        modifiers.buildCost,
+    const localGas = quote(game, terrain, "Natural Gas Peaker");
+    const flatGas = quote(game, "plains", "Natural Gas Peaker");
+    expect(localGas.landCost).toBe(flatGas.landCost);
+    expect(localGas.buildCost).toBe(
+      (flatGas.buildCost - flatGas.landCost!) * modifiers.buildCost +
+        localGas.landCost!,
     );
   },
 );
@@ -266,9 +278,17 @@ it("prices solar terrain before the independently toggleable tracker add-on", ()
   const battery = STORAGE(game, 100e6).find(
     (candidate) => candidate.name === "Battery",
   )!;
-  expect(
-    getBuildFacilityQuote(game, battery, "green-uplands", tileId)?.buildCost,
-  ).toBeCloseTo(battery.buildCost * 1.05);
+  const forestBattery = getBuildFacilityQuote(
+    game,
+    battery,
+    "green-uplands",
+    tileId,
+  )!;
+  expect(forestBattery.landCost).toBeGreaterThan(0);
+  expect(forestBattery.landCost).toBe(battery.landCost);
+  expect(forestBattery.buildCost).toBeCloseTo(
+    (battery.buildCost - battery.landCost!) * 1.05 + forestBattery.landCost!,
+  );
 });
 
 it("retains deterministic free-tile fallback and rejects insufficient cash before any mutation", () => {

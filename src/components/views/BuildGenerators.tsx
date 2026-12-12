@@ -1401,7 +1401,7 @@ function BuildGenerators(props: Props): React.JSX.Element {
       offshoreWindSpeeds,
       airborneWindSpeeds,
       territoryNetwork ? territoryId : undefined,
-      territoryNetwork || territorial ? tileId : undefined,
+      onPickSite ? undefined : tileId,
     );
   const minimumGenerators = quoteGenerators(sliderTickToW(minTick));
   const sizedGenerators = quoteGenerators(
@@ -1757,7 +1757,7 @@ function BuildGenerators(props: Props): React.JSX.Element {
                 interestRate={game.interestRate}
                 generator={g}
                 territoryId={territoryNetwork ? territoryId : undefined}
-                tileId={territoryNetwork || territorial ? tileId : undefined}
+                tileId={onPickSite ? undefined : tileId}
                 territoryAvailability={territoryAvailabilityByName.get(g.name)}
                 minimumBuildCost={
                   withResilienceOptions(
@@ -1785,10 +1785,7 @@ function BuildGenerators(props: Props): React.JSX.Element {
                       ? g
                       : withResilienceOptions(g, game, selection);
                   const site =
-                    territoryNetwork || territorial
-                      ? (tileId ??
-                        territoryAvailabilityByName.get(g.name)?.tileId)
-                      : undefined;
+                    tileId ?? territoryAvailabilityByName.get(g.name)?.tileId;
                   return props.onBuildGenerator(
                     selected,
                     financed,

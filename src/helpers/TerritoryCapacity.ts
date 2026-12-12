@@ -8,6 +8,7 @@ const LAND_POWER_LIMITS: Readonly<
   Record<LandTerrain, Readonly<Record<CapacityClass, number>>>
 > = {
   plains: { solar: 150e6, wind: 300e6, compact: 1000e6 },
+  city: { solar: 150e6, wind: 300e6, compact: 1000e6 },
   forest: { solar: 75e6, wind: 200e6, compact: 600e6 },
   hills: { solar: 100e6, wind: 450e6, compact: 750e6 },
   mountain: { solar: 25e6, wind: 450e6, compact: 400e6 },

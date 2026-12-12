@@ -85,6 +85,164 @@ beforeEach(() => {
   mockSignOut.mockResolvedValue(undefined);
 });
 
+describe("scenario score versions", () => {
+  const archived = { scoreVersion: 2, score: 9900, difficulty: "CEO", date: 1 };
+  it.each([108, 111])(
+    "starts a new best on %i without changing historical keys",
+    async (scenarioId) => {
+      const bests = {
+        "101": archived,
+        "v2:101": archived,
+        ["v2:" + scenarioId]: archived,
+      };
+      const store = makeStore({ ...SIGNED_IN, bests });
+      await store.dispatch(submitHighscore({ ...aSubmission(), scenarioId }));
+      expect(writesTo("scores")[0][1]).toMatchObject({
+        scenarioId,
+        scoreVersion: 3,
+        outcome: "completed",
+      });
+      const key = "v3:" + scenarioId;
+      const current = expect.objectContaining({ scoreVersion: 3, score: 420 });
+      expect(mockSetDoc).toHaveBeenCalledWith(
+        { path: "users/player-1" },
+        { bests: { [key]: current }, updatedAt: "SERVER_TIMESTAMP" },
+        { merge: true },
+      );
+      await store.dispatch(
+        submitHighscore({ ...aSubmission(300), scenarioId }),
+      );
+      expect(mockSetDoc).toHaveBeenCalledTimes(1);
+      expect(store.getState().user.bests).toEqual({ ...bests, [key]: current });
+    },
+  );
+
+  it.each([
+    [108, 300, 9900],
+    [111, 300, 9900],
+    [108, 10000, 10000],
+    [111, 10000, 10000],
+  ])(
+    "keeps scenario %i's higher archived best when a delayed profile reports %i",
+    async (scenarioId, score, expected) => {
+      const key = "v2:" + scenarioId;
+      const store = makeStore({
+        ...SIGNED_IN,
+        bests: { [key]: archived, local: archived },
+      });
+      let finish!: (value: unknown) => void;
+      mockGetDoc.mockReturnValueOnce(
+        new Promise((resolve) => {
+          finish = resolve;
+        }),
+      );
+      const pending = store.dispatch(loadProfile({ uid: SIGNED_IN.uid! }));
+      await store.dispatch(submitHighscore({ ...aSubmission(), scenarioId }));
+      finish({
+        exists: () => true,
+        data: () => ({
+          bests: { [key]: { ...archived, score }, remote: archived },
+        }),
+      });
+      await pending;
+      expect(store.getState().user.bests).toEqual({
+        local: archived,
+        remote: archived,
+        [key]: { ...archived, score: expected },
+        ["v3:" + scenarioId]: expect.objectContaining({
+          scoreVersion: 3,
+          score: 420,
+        }),
+      });
+      expect(mockSetDoc).toHaveBeenCalledTimes(1);
+    },
+  );
+  it("only restores canonical current Steam bests", () => {
+    const store = makeStore({ ...SIGNED_IN, bests: { "v2:108": archived } });
+    const best = { ...archived, scoreVersion: 3, score: 400 };
+    store.dispatch(
+      restoreCompetitiveBests({
+        uid: SIGNED_IN.uid!,
+        bests: {
+          "v3:108": best,
+          "v3:101": best,
+          "v3:111": archived,
+          "v2:111": archived,
+          "v2:101junk": archived,
+          "v2:102": { ...archived, score: Infinity },
+        },
+      }),
+    );
+    expect(store.getState().user.bests).toEqual({
+      "v2:108": archived,
+      "v3:108": best,
+    });
+  });
+
+  it.each([
+    [101, 2],
+    [108, 3],
+  ])(
+    "merges a late profile with a new best on %i",
+    async (scenarioId, scoreVersion) => {
+      const key = "v" + scoreVersion + ":" + scenarioId;
+      const store = makeStore({ ...SIGNED_IN, bests: { "v2:111": archived } });
+      let finish!: (value: unknown) => void;
+      mockGetDoc.mockReturnValueOnce(
+        new Promise((resolve) => {
+          finish = resolve;
+        }),
+      );
+      const pending = store.dispatch(loadProfile({ uid: SIGNED_IN.uid! }));
+      await store.dispatch(submitHighscore({ ...aSubmission(), scenarioId }));
+      const stale = { ...archived, scoreVersion, score: 300 };
+      finish({
+        exists: () => true,
+        data: () => ({
+          bests: { "101": archived, "v2:108": archived, [key]: stale },
+        }),
+      });
+      await pending;
+      expect(store.getState().user.bests).toEqual({
+        "101": archived,
+        "v2:108": archived,
+        "v2:111": archived,
+        [key]: expect.objectContaining({ scoreVersion, score: 420 }),
+      });
+    },
+  );
+
+  it.each([
+    [101, 2],
+    [108, 3],
+  ])(
+    "does not mirror a lower score after a higher best loads on %i",
+    async (scenarioId, scoreVersion) => {
+      const key = "v" + scoreVersion + ":" + scenarioId;
+      const store = makeStore(SIGNED_IN);
+      let finish!: (value: unknown) => void;
+      mockAddDoc.mockReturnValueOnce(
+        new Promise((resolve) => {
+          finish = resolve;
+        }),
+      );
+      const pending = store.dispatch(
+        submitHighscore({ ...aSubmission(), scenarioId }),
+      );
+      const higher = { ...archived, scoreVersion };
+      mockGetDoc.mockResolvedValueOnce({
+        exists: () => true,
+        data: () => ({ bests: { [key]: higher } }),
+      });
+      await store.dispatch(loadProfile({ uid: SIGNED_IN.uid! }));
+      finish({ id: "row" });
+      await pending;
+      expect(mockSetDoc).not.toHaveBeenCalled();
+      expect(store.getState().user.bests).toEqual({ [key]: higher });
+    },
+  );
+});
+
 describe("submitHighscore", () => {
   it("merges delayed Steam hydration without replacing a newer personal best or legacy records", () => {
     const legacy = { score: 9999, difficulty: "CEO", date: 1 };
@@ -376,19 +534,30 @@ describe("logout", () => {
 });
 
 describe("fetchGlobalRank", () => {
-  it("is one more than the number of runs that beat it", async () => {
-    mockGetCount.mockResolvedValue({ data: () => ({ count: 3 }) });
-    expect(await fetchGlobalRank(101, 812)).toBe(4);
-    // Strictly greater, so the player's own run never counts against them
-    const { parts } = mockGetCount.mock.calls[0][0];
-    expect(parts).toContainEqual({ field: "score", op: ">", value: 812 });
-    expect(parts).toContainEqual({ field: "scoreVersion", op: "==", value: 2 });
-    expect(parts).toContainEqual({
-      field: "outcome",
-      op: "==",
-      value: "completed",
-    });
-  });
+  it.each([
+    [101, 2],
+    [108, 3],
+    [111, 3],
+  ])(
+    "counts only better runs in the active version for %i",
+    async (scenarioId, scoreVersion) => {
+      mockGetCount.mockResolvedValue({ data: () => ({ count: 3 }) });
+      expect(await fetchGlobalRank(scenarioId, 812)).toBe(4);
+      // Strictly greater, so the player's own run never counts against them
+      const { parts } = mockGetCount.mock.calls[0][0];
+      expect(parts).toContainEqual({ field: "score", op: ">", value: 812 });
+      expect(parts).toContainEqual({
+        field: "scoreVersion",
+        op: "==",
+        value: scoreVersion,
+      });
+      expect(parts).toContainEqual({
+        field: "outcome",
+        op: "==",
+        value: "completed",
+      });
+    },
+  );
 });
 
 describe("async account ownership", () => {
@@ -480,6 +649,7 @@ describe("async account ownership", () => {
     store.dispatch(reset());
     finish({ id: "score" });
     await pending;
+    expect(mockSetDoc).not.toHaveBeenCalled();
     expect(store.getState().user).toEqual({});
   });
 });

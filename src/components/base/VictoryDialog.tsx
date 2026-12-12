@@ -26,7 +26,7 @@ import { isDesktopApp } from "../../Desktop";
 import SignInButtons from "./SignInButtons";
 import { isRankedScenarioId } from "../../data/Scenarios";
 import ResultLeaderboard from "./ResultLeaderboard";
-import { SCORE_VERSION } from "../../helpers/Scoring";
+import { scoreVersionForScenario } from "../../helpers/ScoreVersion";
 import { isLegacyCampaignScenario } from "../../data/LegacyCampaign";
 
 export interface StateProps {
@@ -78,12 +78,17 @@ export default function VictoryDialog(props: Props): React.JSX.Element {
     [victory],
   );
   const campaign = isLegacyCampaignScenario(victory?.scenarioId);
-  const ranked = Boolean(victory?.ranked && victory?.outcome === "completed");
   if (!victory) {
     // Rendered closed rather than not at all, so MUI can animate the dialog out
     return <Dialog open={false} />;
   }
 
+  const competitive =
+    victory.outcome === "completed" &&
+    victory.scoreVersion === scoreVersionForScenario(victory.scenarioId) &&
+    !victory.modded &&
+    isRankedScenarioId(victory.scenarioId);
+  const ranked = victory.ranked && competitive;
   const { previousBest, endMessage } = victory;
   const failed = victory.outcome === "bankrupt" || victory.outcome === "fired";
   const isPersonalBest =
@@ -245,20 +250,16 @@ export default function VictoryDialog(props: Props): React.JSX.Element {
               <SignInButtons />
             </Typography>
           )}
-        {(!campaign || ranked) &&
-          victory.outcome === "completed" &&
-          victory.scoreVersion === SCORE_VERSION &&
-          !victory.modded &&
-          isRankedScenarioId(victory.scenarioId) && (
-            <ResultLeaderboard
-              key={`${victory.scenarioId}:${victory.difficulty}:${victory.score}`}
-              scenarioId={victory.scenarioId}
-              difficulty={victory.difficulty}
-              currentScore={victory.score}
-              uid={props.uid}
-              displayName={props.displayName}
-            />
-          )}
+        {competitive && (!campaign || ranked) && (
+          <ResultLeaderboard
+            key={`${victory.scenarioId}:${victory.difficulty}:${victory.score}`}
+            scenarioId={victory.scenarioId}
+            difficulty={victory.difficulty}
+            currentScore={victory.score}
+            uid={props.uid}
+            displayName={props.displayName}
+          />
+        )}
         {victory.debrief && (
           <RunDebrief
             compact

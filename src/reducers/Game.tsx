@@ -1864,6 +1864,11 @@ export const gameSlice = createSlice({
             facilitySearch.peakW || 1000000,
             [],
             [],
+            [],
+            [],
+            undefined,
+            undefined,
+            { inherited: true },
           ).find((g: FacilityShoppingType) =>
             matchesStartingFacility(g, facilitySearch),
           );
@@ -1912,6 +1917,9 @@ export const gameSlice = createSlice({
             const storage = STORAGE(
               state,
               facilitySearch.peakWh || 1000000,
+              undefined,
+              undefined,
+              { inherited: true },
             ).find((g: FacilityShoppingType) =>
               matchesStartingFacility(g, facilitySearch),
             );
@@ -2725,12 +2733,13 @@ export function previewFacilityBuild(
       ? territoryBuildAvailability(snapshot, facility, territoryId, tileId)
       : undefined;
   if (placement && !placement.buildable) throw new Error(placement.reason);
-  if (placement) {
+  const selectedTileId = placement?.tileId ?? tileId;
+  if (selectedTileId !== undefined) {
     const priced = getMatchingBuildFacilityQuote(
       snapshot,
       facility,
       territoryId,
-      placement.tileId,
+      selectedTileId,
     );
     if (!priced)
       throw new Error("This facility is unavailable at the selected site");
@@ -2760,7 +2769,7 @@ export function previewFacilityBuild(
   const added = snapshot.facilities.find(({ id }) => !existingIds.has(id));
   if (!added) throw new Error("No facility added to the forecast");
   if (hasTerritoryNetwork(snapshot)) added.territoryId = territoryId;
-  if (placement) added.tileId = placement.tileId;
+  if (selectedTileId !== undefined) added.tileId = selectedTileId;
   const year = TICKS_PER_YEAR * TICK_MINUTES;
   const step = TICK_MINUTES;
   let commissionedMinute: number | undefined;
@@ -2993,7 +3002,7 @@ function applyBuildFacility(
     placementGame,
     project,
     territoryId,
-    placement?.tileId,
+    placement?.tileId ?? regionalTileId,
   );
   if (
     !requested ||

@@ -9,7 +9,6 @@ import { authoredWildfireFront } from "../helpers/AuthoredWildfire";
 import { MINUTES_PER_MONTH } from "../helpers/DateTime";
 import { currentTick } from "../helpers/GameSelectors";
 import { facilityHazardStatus, WILDFIRE_DAMAGE_ID } from "../helpers/Hazards";
-import { regionalConnectionQuote } from "../helpers/RegionalConnections";
 import { regionalMapViews } from "../helpers/RegionalMap";
 import {
   FIRE_BURN_MINUTES,
@@ -19,7 +18,6 @@ import {
   wildfireTileConditions,
 } from "../helpers/TerritoryWildfire";
 import gameReducer, { buildFacility, tickState } from "./Game";
-import { acquireTile } from "./GameActions";
 
 jest.setTimeout(120000);
 
@@ -53,15 +51,15 @@ function ignition(difficulty: DifficultyType, seed: number): GameType {
   return lit.get(key)!;
 }
 
-// Seed 1's opening fleet puts a gas plant on the fire's last tile; the third tile is empty
-// land that the player can buy a connection to and build on.
+// Seed 1's opening fleet puts a gas plant on the fire's last tile. The opening grid
+// connects to the vacant third tile, where the player can build.
 const PLAYER_TILE = "frontier:-1:-2";
 const STARTING_TILE = "frontier:-2:-1";
 
 const builtOnFire = new Map<string, GameType>();
 /**
- * A shared, read-only run stopped on the ignition tick in which the player bought a connection
- * to a tile on the fire's path and built a wind farm there, finished long before the fire.
+ * A shared, read-only run stopped on the ignition tick. The player built a wind farm
+ * on the fire's path and finished construction before the outage.
  */
 function playerBuiltOnFire(difficulty: DifficultyType, seed: number): GameType {
   const key = `${difficulty}:${seed}`;
@@ -72,18 +70,17 @@ function playerBuiltOnFire(difficulty: DifficultyType, seed: number): GameType {
         currentTick(draft)!.cash = 1e12;
       },
     );
-    const quote = regionalConnectionQuote(game, PLAYER_TILE)!;
-    game = cloneDeep(
-      gameReducer(
-        game,
-        acquireTile({ tileId: PLAYER_TILE, quoteKey: quote.quoteKey }),
-      ),
-    );
-    expect(game.regionalConnections?.map(({ tileId }) => tileId)).toEqual([
+    expect(view(game, PLAYER_TILE)).toMatchObject({
+      owned: true,
+      developed: true,
+      buildSite: true,
+    });
+    const facility = getBuildFacilityQuote(
+      game,
+      { name: "Wind", peakW: 5e6 },
+      undefined,
       PLAYER_TILE,
-    ]);
-    while (game.date.minute < quote.connectionMinute) tickState(game);
-    const facility = getBuildFacilityQuote(game, { name: "Wind", peakW: 5e6 })!;
+    )!;
     game = cloneDeep(
       gameReducer(
         game,

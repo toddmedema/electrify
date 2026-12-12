@@ -37,13 +37,17 @@ function testTile(
   };
 }
 
-it.each(["plains", "lake", "river", "ocean", "city"] as const)(
+it.each(["plains", "lake", "river", "ocean", "city", "settlement"] as const)(
   "never jumps over a %s firebreak",
   (terrain) => {
     const origin = testTile(0, 0, "forest");
-    const middle = testTile(1, 0, terrain === "city" ? "forest" : terrain);
+    const middle = testTile(
+      1,
+      0,
+      terrain === "settlement" ? "forest" : terrain,
+    );
     const firebreak =
-      terrain === "city"
+      terrain === "settlement"
         ? {
             id: middle.id,
             territoryId: middle.territoryId,

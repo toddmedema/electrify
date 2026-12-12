@@ -26,6 +26,8 @@ type TileBase = {
   q: number;
   r: number;
   terrain: TerrainType;
+  /** Urban land on the banks of a river channel. */
+  urbanRiver?: true;
 };
 /** A dam a starting grid traded for cash, which setup may put back on its old plot. */
 export interface InheritedDam {
@@ -106,7 +108,7 @@ function siteTerrain(kind: TerritorySiteKind, index: number): TerrainType {
 const authoredTerrain: Readonly<Partial<Record<TerritoryTileId, TerrainType>>> =
   {
     "champlain:site-1": "plains",
-    "champlain:site-2": "plains",
+    "champlain:site-2": "city",
     "champlain:site-3": "plains",
     "champlain:site-4": "plains",
     "champlain:site-5": "plains",
@@ -163,7 +165,7 @@ for (const territory of TERRITORIES) {
       territoryId: territory.id,
       ...next(),
       // Valley's city and inherited river plant share reciprocal channel edges.
-      terrain: territory.id === "valley-electric" ? "river" : "plains",
+      terrain: territory.id === "valley-electric" ? "river" : "city",
       city: settlements[territory.id] ?? {
         size: citySizeForTerritory(territory.id),
       },
@@ -256,7 +258,7 @@ export function territoryTileAt(
       territoryId: id,
       q,
       r,
-      terrain: "plains",
+      terrain: "city",
       city: { size: citySizeForTerritory(id) },
     };
   const siteKind =

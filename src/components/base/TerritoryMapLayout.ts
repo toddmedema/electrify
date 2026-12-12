@@ -3,7 +3,7 @@ import type { TerritoryId } from "../../Types";
 import { getTerritoryDefinition } from "../../data/Territories";
 import type { TerritoryTileDefinition } from "../../data/TerritoryTiles";
 import { formatCount } from "../../helpers/Format";
-import { TERRAIN_LABELS } from "../../data/TerrainLabels";
+import { terrainLabel } from "../../data/TerrainLabels";
 export function territoryMapLabel(id: TerritoryId): string {
   if (id === "champlain") return "";
   return getTerritoryDefinition(id)?.name ?? "Territory";
@@ -11,9 +11,9 @@ export function territoryMapLabel(id: TerritoryId): string {
 export function territoryTileLabel(tile: TerritoryTileDefinition): string {
   if (tile.city) return tile.city.name ?? citySizeLabel(tile.city.size);
   if (tile.id.startsWith("frontier:"))
-    return `${TERRAIN_LABELS[tile.terrain]} · Building site`;
+    return `${terrainLabel(tile)} · Building site`;
   const ordinal = Number(tile.id.slice(tile.id.lastIndexOf("-") + 1)) + 1;
-  return `${TERRAIN_LABELS[tile.terrain]} · Site ${ordinal}`;
+  return `${terrainLabel(tile)} · Site ${ordinal}`;
 }
 /** Stable colors for the room's at most three other companies, independent of arbitrary seat IDs. */
 export function territoryPeerColors(peerIds: readonly string[]) {

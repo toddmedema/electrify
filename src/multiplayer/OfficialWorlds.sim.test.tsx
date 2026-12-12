@@ -5,6 +5,7 @@ import { GENERATORS } from "../data/Facilities";
 import { getScenario } from "../data/Scenarios";
 import { accessContextForGame } from "../data/IntertieAccess";
 import { currentTick } from "../helpers/GameSelectors";
+import { facilityLoanMonths, purchaseTerms } from "../helpers/Financials";
 import { getScenarioLocation } from "../helpers/Locations";
 import { gameObjectiveResults } from "../helpers/ObjectiveRules";
 import { pendingScenarioChoice } from "../helpers/ScenarioChoices";
@@ -200,11 +201,33 @@ function playWorld(scenarioId: number) {
       game.timeline.map((tick) => tick.windKph),
       game.timeline.map((tick) => tick.solarIrradianceWM2),
     ).find((quote) => quote.name === build.name && quote.available)!;
+    expect(facility.landCost).toBeGreaterThan(0);
+    const openingCash = currentTick(game)!.cash;
+    const openingFacilityIds = new Set(game.facilities.map(({ id }) => id));
+    const terms = purchaseTerms(
+      facility.buildCost,
+      true,
+      game.interestRate,
+      facilityLoanMonths(facility.lifespanYears),
+    );
     command(world, seat.id, {
       kind: "action",
       name: "buildFacility",
       payload: { facility, financed: true },
     });
+    const builtGame = world.grids[index];
+    const built = builtGame.facilities.find(
+      ({ id }) => !openingFacilityIds.has(id),
+    );
+    expect(built).toMatchObject({
+      buildCost: facility.buildCost,
+      landCost: facility.landCost,
+      loanAmountTotal: terms.loanAmount,
+    });
+    expect(currentTick(builtGame)!.cash).toBeCloseTo(
+      openingCash - terms.amountDue,
+      2,
+    );
     command(world, seat.id, { kind: "ready" });
   }
   for (

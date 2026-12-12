@@ -1,4 +1,4 @@
-import { TERRAIN_LABELS } from "../../data/TerrainLabels";
+import { terrainLabel } from "../../data/TerrainLabels";
 import { utilityOffer } from "../../helpers/Expansion";
 import { facilityExpansionQuote } from "../../helpers/FacilityExpansion";
 import type { TerritoryTileView } from "../../helpers/TerritoryMapState";
@@ -155,7 +155,7 @@ export default function TerritoryTileMenu({
       ? undefined
       : tile.city
         ? (tile.city.name ?? citySizeLabel(tile.city.size))
-        : TERRAIN_LABELS[tile.terrain];
+        : terrainLabel(tile);
   return (
     <FacilityContextMenu
       game={game}

@@ -210,6 +210,44 @@ describe("SaveRepository", () => {
     );
   });
 
+  it.each([
+    [108, 3],
+    [111, 3],
+    [101, 2],
+  ])(
+    "keeps scenario %i's score identity through a completed save",
+    async (scenarioId, scoreVersion) => {
+      const game = createGame({
+        scenarioId,
+        difficulty: "Employee",
+        seed: 12345,
+      });
+      const victory = scoredMonthEnd(game, {
+        outcome: "completed",
+        atTerm: true,
+        month: 60,
+      })!;
+      expect(victory).toMatchObject({ scenarioId, scoreVersion, ranked: true });
+      const result = savedRunResult(victory);
+      const save = serializeSave(game);
+      for (const [id, record] of [
+        ["current", result],
+        ["historical", { ...result, scoreVersion: 2, score: 9999 }],
+      ] as const) {
+        await repository.create({
+          id,
+          name: id,
+          writerToken: "tab-one",
+          status: "completed",
+          save,
+          result: record,
+          scenarioName: record.scenarioName,
+        });
+        expect((await other.read(id)).result).toEqual(record);
+      }
+    },
+  );
+
   it("persists partial acquisition progress in a natural terminal result", async () => {
     let game = createGame({
       scenarioId: 116,

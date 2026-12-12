@@ -103,7 +103,16 @@ it("shows the home city's demand by use in its inspector", () => {
 
 it("keeps a facility inspector through updates and closes it when a dam takes its plot", () => {
   const scenario = { scenarioId: 111, seed: 1 };
-  const game = createGame(scenario);
+  const sharedPlot = "frontier:-2:-1" as const;
+  const opening = createGame(scenario);
+  const game = {
+    ...opening,
+    facilities: opening.facilities.map((facility) =>
+      facility.name === "Solar"
+        ? { ...facility, tileId: sharedPlot }
+        : facility,
+    ),
+  };
   const built = createGame({
     ...scenario,
     initialBuild: { name: "Hydro", peakW: 10_000_000, financed: true },
@@ -129,7 +138,7 @@ it("keeps a facility inspector through updates and closes it when a dam takes it
   );
   const { rerender } = render(show(game));
   const solarTile = screen.getByRole("button", { name: "Inspect Solar" });
-  expect(solarTile).toHaveAttribute("data-map-target", "frontier:-2:1");
+  expect(solarTile).toHaveAttribute("data-map-target", sharedPlot);
   fireEvent.click(solarTile);
 
   const paused = {
@@ -148,7 +157,7 @@ it("keeps a facility inspector through updates and closes it when a dam takes it
 
   rerender(show(damBuilt));
   const hydroTile = screen.getByRole("button", { name: "Inspect Hydro" });
-  expect(hydroTile).toHaveAttribute("data-map-target", "frontier:-2:1");
+  expect(hydroTile).toHaveAttribute("data-map-target", sharedPlot);
   expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
 
   // A later layout update cannot reopen a dismissed inspection.

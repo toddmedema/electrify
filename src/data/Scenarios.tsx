@@ -1002,6 +1002,8 @@ export const SCENARIOS: ScenarioType[] = [
     startingDemandScale: 0.73,
     // The opening tariff and treasury make it necessary to fund drought preparation.
     dollarsPerkWh: 0.04,
+    // The public benchmark covers drought preparation while rewarding rates below the board cap.
+    publicRateTarget: 0.075,
     cash: 15000000,
     feePerKgCO2e: 50 / 1000,
     // A 1%-scale model of Spain's 2024 national fleet. The starting year's observed
@@ -1131,6 +1133,8 @@ export const SCENARIOS: ScenarioType[] = [
     startingDemandScale: 3.55,
     // A small treasury and low opening tariff leave little room to pay for imports.
     dollarsPerkWh: 0.03,
+    // A five-cent lifetime rate can fund local backup and earns a neutral rate score.
+    publicRateTarget: 0.05,
     cash: 11000000,
     feePerKgCO2e: 50 / 1000,
     intertiesEnabled: true,

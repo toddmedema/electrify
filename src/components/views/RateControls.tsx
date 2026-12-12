@@ -29,6 +29,7 @@ import { formatCustomerChange } from "../../helpers/HistoryMetrics";
 import {
   PUBLIC_RATE_POINTS_PER_CENT,
   publicRateYearContribution,
+  scoredPublicRateTarget,
 } from "../../helpers/Scoring";
 import {
   projectionReady,
@@ -195,8 +196,9 @@ export default function RateControls({ game, onDelta }: RateControlsProps) {
     game.startingYear,
     game.seed,
   );
+  const scoringRate = scoredPublicRateTarget(scenario);
   const targetRate = publicTargetRate(
-    referenceRate,
+    scoringRate,
     game.date,
     game.startingYear,
     game.seed,
@@ -220,7 +222,7 @@ export default function RateControls({ game, onDelta }: RateControlsProps) {
   const hasEstimate = nextSupplyWh !== undefined;
   const rateScore = (rate: number) =>
     publicRateYearContribution(
-      referenceRate,
+      scoringRate,
       pastTotals,
       { supplyWh: nextSupplyWh ?? 0 },
       rate,
@@ -254,10 +256,14 @@ export default function RateControls({ game, onDelta }: RateControlsProps) {
         },
         {
           value: targetRate,
-          label: rateMarkLabel(
-            `${formatRateAxis(targetRate)} target`,
-            `target ${formatRateCompact(targetRate)}`,
-          ),
+          // The target is also shown in the metrics. Leave room for the cap label on narrow tracks.
+          label:
+            targetRate <= max * 0.8
+              ? rateMarkLabel(
+                  `${formatRateAxis(targetRate)} target`,
+                  `target ${formatRateCompact(targetRate)}`,
+                )
+              : undefined,
         },
         {
           value: max,

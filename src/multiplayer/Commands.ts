@@ -161,7 +161,7 @@ const buildFacility: Validator = (game, payload) => {
     game,
     { ...requested, resilience: undefined },
     undefined,
-    territorial ? tileId : undefined,
+    tileId,
   );
   if (!quote) return { error: "That build is unavailable" };
   if (!validResilienceRecord(quote.fuel, requested.resilience))

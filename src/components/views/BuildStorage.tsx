@@ -688,7 +688,7 @@ function StorageBuildDialog(props: Props): React.JSX.Element {
             game={game}
             storage={g}
             territoryId={territoryNetwork ? territoryId : undefined}
-            tileId={territoryNetwork || territorial ? tileId : undefined}
+            tileId={onPickSite ? undefined : tileId}
             territoryAvailability={territoryAvailabilityByName.get(g.name)}
             key={g.name}
             cash={cash}
@@ -720,9 +720,7 @@ function StorageBuildDialog(props: Props): React.JSX.Element {
             location={game.location}
             onBuild={(financed, reviewDate) => {
               const site =
-                territoryNetwork || territorial
-                  ? (tileId ?? territoryAvailabilityByName.get(g.name)?.tileId)
-                  : undefined;
+                tileId ?? territoryAvailabilityByName.get(g.name)?.tileId;
               return props.onBuildStorage(
                 g,
                 financed,

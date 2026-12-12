@@ -49,6 +49,7 @@ import {
   hasTerritoryNetwork,
   ownedTerritories,
   facilityTerritoryId,
+  preferredTerritoryBuildTile,
   territorySiteKind,
   territoryTileInventory,
   territoryFacilityInventory,
@@ -135,7 +136,7 @@ export function territoryBuildAvailability(
       return reject("This named site has already been used.");
   }
   const free = automatic?.available ?? [];
-  const selected = requested ?? free[0];
+  const selected = requested ?? preferredTerritoryBuildTile(free);
   if (!selected) {
     if (!inventory.remaining)
       return reject("No sites of this type remain in this territory.");

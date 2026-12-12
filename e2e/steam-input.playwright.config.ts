@@ -3,6 +3,7 @@ import path from "node:path";
 import { browserViewports } from "./browser-projects";
 import base from "./playwright.config";
 
+const focusedTvCases = /@tv-(?:behavior|layout)\b/;
 const port = process.env.E2E_PORT || "3197";
 const outputDir =
   process.env.ELECTRIFY_E2E_OUTPUT_DIR ||
@@ -43,6 +44,7 @@ export default defineConfig({
             : colorScheme === "dark"
               ? /@controller-palette\b/
               : undefined,
+        grepInvert: focusedTvCases,
         use: {
           browserName: "chromium" as const,
           viewport: { width: 1280, height },
@@ -59,17 +61,25 @@ export default defineConfig({
         colorScheme: "light",
       },
     },
-    ...([1080, 2160] as const).flatMap((height) =>
-      (["light", "dark"] as const).map((colorScheme) => ({
-        name: `tv-${height}-${colorScheme}`,
-        grep: /TV /,
-        use: {
-          browserName: "chromium" as const,
-          viewport: { width: (height * 16) / 9, height },
-          colorScheme,
-        },
-      })),
-    ),
+    // Keep one reference profile for couch behavior. The long layout journeys
+    // cover both sizes and palettes across the 1080p light and 4K dark profiles.
+    ...(
+      [
+        [1080, "light", undefined],
+        [1080, "dark", focusedTvCases],
+        [2160, "light", focusedTvCases],
+        [2160, "dark", /@tv-behavior\b/],
+      ] as const
+    ).map(([height, colorScheme, grepInvert]) => ({
+      name: `tv-${height}-${colorScheme}`,
+      grep: /TV /,
+      grepInvert,
+      use: {
+        browserName: "chromium" as const,
+        viewport: { width: (height * 16) / 9, height },
+        colorScheme,
+      },
+    })),
     ...browserViewports
       .filter((project) =>
         ["mobile-390px", "mobile-360px"].includes(project.name!),

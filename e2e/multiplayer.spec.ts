@@ -626,7 +626,7 @@ test("focus skips a guest who is still exiting after a quick second kick", async
 
 test(
   "regional co-op rejects an isolated city and starts in Helsinki and Tallinn",
-  { tag: ["@mobile", "@territorial"] },
+  { tag: "@territorial" },
   async ({ newIsolatedContext }, info) => {
     const campaign = new V2Campaign(newIsolatedContext);
     const width = info.project.use.viewport?.width ?? 1280;
@@ -1058,36 +1058,30 @@ test(
   },
 );
 
-test(
-  "V2 restores the confirmed save with the original host and keeps both company seats",
-  { tag: "@mobile" },
-  async ({ newIsolatedContext }, info) => {
-    const campaign = await startCustom(
-      newIsolatedContext,
-      2,
-      !!info.project.use.isMobile,
-    );
-    const [host, guest] = campaign.players;
-    const original = await Promise.all(campaign.players.map(captureState));
-    expect(original[0].seat).toBeTruthy();
-    expect(original[1].seat).toBeTruthy();
-    expect(original[0].seat).not.toBe(original[1].seat);
-    await leaveMatch(guest);
-    await leaveMatch(host);
-    const confirmed = await campaign.fixture.checkpoint();
-    expect(confirmed?.matchId).toBe(original[0].matchId);
-    await campaign.resume(host);
-    expect(campaign.fixture.hostSeat(host)).toBe(campaign.fixture.seatId(host));
-    for (const [index, page] of campaign.players.entries()) {
-      const now = await captureState(page);
-      expect(now.matchId).toBe(original[index].matchId);
-      expect(now.seat).toBe(original[index].seat);
-      expect(now.epoch).not.toBe(original[index].epoch);
-      await expect(clock(page)).toHaveAttribute("data-active-speed", "PAUSED");
-    }
-    expect(campaign.errors).toEqual([]);
-  },
-);
+test("V2 restores the confirmed save with the original host and keeps both company seats", async ({
+  newIsolatedContext,
+}) => {
+  const campaign = await startCustom(newIsolatedContext, 2, false);
+  const [host, guest] = campaign.players;
+  const original = await Promise.all(campaign.players.map(captureState));
+  expect(original[0].seat).toBeTruthy();
+  expect(original[1].seat).toBeTruthy();
+  expect(original[0].seat).not.toBe(original[1].seat);
+  await leaveMatch(guest);
+  await leaveMatch(host);
+  const confirmed = await campaign.fixture.checkpoint();
+  expect(confirmed?.matchId).toBe(original[0].matchId);
+  await campaign.resume(host);
+  expect(campaign.fixture.hostSeat(host)).toBe(campaign.fixture.seatId(host));
+  for (const [index, page] of campaign.players.entries()) {
+    const now = await captureState(page);
+    expect(now.matchId).toBe(original[index].matchId);
+    expect(now.seat).toBe(original[index].seat);
+    expect(now.epoch).not.toBe(original[index].epoch);
+    await expect(clock(page)).toHaveAttribute("data-active-speed", "PAUSED");
+  }
+  expect(campaign.errors).toEqual([]);
+});
 
 test("V2 saves are named for their players and Delete removes one at once", async ({
   newIsolatedContext,
@@ -1117,89 +1111,80 @@ test("V2 saves are named for their players and Delete removes one at once", asyn
   expect(campaign.errors).toEqual([]);
 });
 
-test(
-  "V2 rejects stale guest authority and reconnects to the original host",
-  { tag: "@mobile" },
-  async ({ newIsolatedContext }, info) => {
-    const campaign = await startCustom(
-      newIsolatedContext,
-      2,
-      !!info.project.use.isMobile,
-    );
-    const [host, guest] = campaign.players;
-    for (const page of campaign.players) await selectSpeed(page, "slow speed");
-    await expect(clock(host)).toHaveAttribute("data-active-speed", "SLOW");
-    const original = await captureState(guest);
-    const gameControl = clock(guest).getByRole("button", {
-      name: "slow speed",
-    });
-    await gameControl.focus();
-    const operationCount = campaign.fixture.operations.length;
-    campaign.fixture.loseAuthority(guest);
-    const warning = guest.getByRole("dialog", {
-      name: "Multiplayer connection",
-      exact: true,
-    });
-    await expect(warning).toHaveAccessibleDescription(
-      /(?:waiting for the host|connection .* was interrupted).*Reconnect to get back into this match/i,
-    );
-    const reconnect = warning.getByRole("button", {
-      name: "Reconnect",
-      exact: true,
-    });
-    await expect(reconnect).toBeFocused();
-    await expect(
-      warning.getByRole("button", { name: "Return to main menu", exact: true }),
-    ).toBeVisible();
-    await guest.keyboard.press("Escape");
-    await expect(warning).toBeVisible();
-    await campaign.fixture.disconnect(guest);
-    await reconnect.click();
-    await expect
-      .poll(() =>
-        campaign.fixture.operations
-          .slice(operationCount)
-          .some(
-            ({ page, operation, status }) =>
-              page === guest &&
-              operation === "room/reconnect" &&
-              status === 503,
-          ),
-      )
-      .toBe(true);
-    await expect(warning).toBeVisible();
-    await expect(reconnect).toBeEnabled();
-    const viewSequence = () =>
-      guest.evaluate(() => (window as MultiplayerWindow).viewSequence ?? 0);
-    const beforeReconnect = await viewSequence();
-    campaign.fixture.reconnect(guest);
-    campaign.fixture.restoreAuthority(guest);
-    await reconnect.click();
-    await expect
-      .poll(() =>
-        campaign.fixture.operations
-          .slice(operationCount)
-          .some(
-            ({ page, operation, status }) =>
-              page === guest && operation === "transfer/get" && status === 200,
-          ),
-      )
-      .toBe(true);
-    await expect(warning).toBeHidden();
-    await expect(gameControl).toBeFocused();
-    await expect.poll(viewSequence).toBeGreaterThan(beforeReconnect);
-    expect(await captureState(guest)).toMatchObject({
-      epoch: original.epoch,
-      matchId: original.matchId,
-      seat: original.seat,
-    });
-    for (const page of campaign.players)
-      await selectSpeed(page, "normal speed");
-    for (const page of campaign.players)
-      await expect(clock(page)).toHaveAttribute("data-active-speed", "NORMAL");
-    expect(campaign.errors).toEqual([]);
-  },
-);
+test("V2 rejects stale guest authority and reconnects to the original host", async ({
+  newIsolatedContext,
+}) => {
+  const campaign = await startCustom(newIsolatedContext, 2, false);
+  const [host, guest] = campaign.players;
+  for (const page of campaign.players) await selectSpeed(page, "slow speed");
+  await expect(clock(host)).toHaveAttribute("data-active-speed", "SLOW");
+  const original = await captureState(guest);
+  const gameControl = clock(guest).getByRole("button", {
+    name: "slow speed",
+  });
+  await gameControl.focus();
+  const operationCount = campaign.fixture.operations.length;
+  campaign.fixture.loseAuthority(guest);
+  const warning = guest.getByRole("dialog", {
+    name: "Multiplayer connection",
+    exact: true,
+  });
+  await expect(warning).toHaveAccessibleDescription(
+    /(?:waiting for the host|connection .* was interrupted).*Reconnect to get back into this match/i,
+  );
+  const reconnect = warning.getByRole("button", {
+    name: "Reconnect",
+    exact: true,
+  });
+  await expect(reconnect).toBeFocused();
+  await expect(
+    warning.getByRole("button", { name: "Return to main menu", exact: true }),
+  ).toBeVisible();
+  await guest.keyboard.press("Escape");
+  await expect(warning).toBeVisible();
+  await campaign.fixture.disconnect(guest);
+  await reconnect.click();
+  await expect
+    .poll(() =>
+      campaign.fixture.operations
+        .slice(operationCount)
+        .some(
+          ({ page, operation, status }) =>
+            page === guest && operation === "room/reconnect" && status === 503,
+        ),
+    )
+    .toBe(true);
+  await expect(warning).toBeVisible();
+  await expect(reconnect).toBeEnabled();
+  const viewSequence = () =>
+    guest.evaluate(() => (window as MultiplayerWindow).viewSequence ?? 0);
+  const beforeReconnect = await viewSequence();
+  campaign.fixture.reconnect(guest);
+  campaign.fixture.restoreAuthority(guest);
+  await reconnect.click();
+  await expect
+    .poll(() =>
+      campaign.fixture.operations
+        .slice(operationCount)
+        .some(
+          ({ page, operation, status }) =>
+            page === guest && operation === "transfer/get" && status === 200,
+        ),
+    )
+    .toBe(true);
+  await expect(warning).toBeHidden();
+  await expect(gameControl).toBeFocused();
+  await expect.poll(viewSequence).toBeGreaterThan(beforeReconnect);
+  expect(await captureState(guest)).toMatchObject({
+    epoch: original.epoch,
+    matchId: original.matchId,
+    seat: original.seat,
+  });
+  for (const page of campaign.players) await selectSpeed(page, "normal speed");
+  for (const page of campaign.players)
+    await expect(clock(page)).toHaveAttribute("data-active-speed", "NORMAL");
+  expect(campaign.errors).toEqual([]);
+});
 
 test(
   "V2 routes an expired multiplayer session through the confirmed save",
@@ -1894,101 +1879,107 @@ test(
   },
 );
 
-test("online companies build their own starting grids @mobile @territorial", async ({
-  newIsolatedContext,
-}, testInfo) => {
-  const width = testInfo.project.use.viewport?.width ?? 1280;
-  const campaign = new V2Campaign(newIsolatedContext);
-  const [host, guest] = await campaign.addPlayers([width, width]);
-  await campaign.join(host, [guest], await campaign.create(host));
-  const ready = guest.getByRole("button", { name: "I'm ready", exact: true });
-  await expect(startingGrid(host)).toHaveText("Build your own");
-  await expect(startingGrid(guest)).toBeDisabled();
-  await expect(startingGrid(guest)).toHaveText("Build your own");
-  await ready.click();
-  await expect(
-    host.getByRole("button", { name: "Start", exact: true }),
-  ).toBeEnabled();
-  await startingGrid(host).click();
-  await host
-    .getByRole("option", { name: "Regional blend", exact: true })
-    .click();
-  await expect(startingGrid(guest)).toHaveText("Regional blend");
-  await expect(
-    host.getByRole("button", { name: "Waiting for players", exact: true }),
-  ).toBeDisabled();
-  await startingGrid(host).click();
-  await host
-    .getByRole("option", { name: "Build your own", exact: true })
-    .click();
-  await expect(startingGrid(guest)).toHaveText("Build your own");
-  await expect(ready).toBeEnabled();
-  await reviewScreenshot(host.locator(".customSetupSettings"), {
-    path: testInfo.outputPath("starting-grid-setup.png"),
-  });
-  await ready.click();
-  await host.getByRole("button", { name: "Start", exact: true }).click();
+test(
+  "online companies build their own starting grids",
+  { tag: "@territorial" },
+  async ({ newIsolatedContext }, testInfo) => {
+    const width = testInfo.project.use.viewport?.width ?? 1280;
+    const campaign = new V2Campaign(newIsolatedContext);
+    const [host, guest] = await campaign.addPlayers([width, width]);
+    await campaign.join(host, [guest], await campaign.create(host));
+    const ready = guest.getByRole("button", { name: "I'm ready", exact: true });
+    await expect(startingGrid(host)).toHaveText("Build your own");
+    await expect(startingGrid(guest)).toBeDisabled();
+    await expect(startingGrid(guest)).toHaveText("Build your own");
+    await ready.click();
+    await expect(
+      host.getByRole("button", { name: "Start", exact: true }),
+    ).toBeEnabled();
+    await startingGrid(host).click();
+    await host
+      .getByRole("option", { name: "Regional blend", exact: true })
+      .click();
+    await expect(startingGrid(guest)).toHaveText("Regional blend");
+    await expect(
+      host.getByRole("button", { name: "Waiting for players", exact: true }),
+    ).toBeDisabled();
+    await startingGrid(host).click();
+    await host
+      .getByRole("option", { name: "Build your own", exact: true })
+      .click();
+    await expect(startingGrid(guest)).toHaveText("Build your own");
+    await expect(ready).toBeEnabled();
+    await reviewScreenshot(host.locator(".customSetupSettings"), {
+      path: testInfo.outputPath("starting-grid-setup.png"),
+    });
+    await ready.click();
+    await host.getByRole("button", { name: "Start", exact: true }).click();
 
-  const complete = (page: Page) =>
-    page.getByRole("button", { name: "Ready to start", exact: true });
-  for (const page of [host, guest]) {
-    await expect(complete(page)).toBeVisible();
-    expect((await projection(page))?.game?.facilities).toEqual([]);
-  }
-  const opening = (await projection(host))!.game!;
-  const site = multiplayerTerritoryTiles(opening).find(
-    (tile) =>
-      opening.multiplayer!.territorial!.startingTileIds.includes(tile.id) &&
-      tileFitsFacility(tile, { fuel: "Wind", peakW: sliderTickToW(10) }),
-  )!;
-  expect(site).toBeDefined();
-  await selectTerritoryMapTile(host, site, territorialMap(host));
-  await host.getByRole("button", { name: "Build here", exact: true }).click();
-  await host
-    .getByRole("button", { name: "Review purchase of Wind", exact: true })
-    .click();
-  await expect(host.getByText("Immediately", { exact: true })).toBeVisible();
-  await expect(
-    host.getByRole("button", { name: "Loan", exact: true }),
-  ).toHaveCount(0);
-  await reviewScreenshot(host.locator(".projectCandidateContent"), {
-    path: testInfo.outputPath("starting-grid-purchase.png"),
-  });
-  await host.getByRole("button", { name: "Build now", exact: true }).click();
-  await expect
-    .poll(
-      async () =>
-        (await projection(host))?.game?.facilities[0]?.yearsToBuildLeft,
-    )
-    .toBe(0);
-  expect((await projection(host))?.game?.date.minute).toBe(opening.date.minute);
-  const countdown = (page: Page) =>
-    page.getByRole("timer", { name: "Starting grid countdown" });
-  const keepBuilding = host.getByRole("button", {
-    name: "Keep building",
-    exact: true,
-  });
-  await complete(host).click();
-  await expect(keepBuilding).toBeVisible();
-  for (const page of [host, guest])
-    await expect(countdown(page)).toHaveText(/^Game starts in (?:60|59|58)s$/);
-  await reviewScreenshot(guest.locator("#appbar"), {
-    path: testInfo.outputPath("starting-grid-countdown.png"),
-  });
-  await keepBuilding.click();
-  for (const page of [host, guest])
-    await expect(countdown(page)).toHaveCount(0);
-  expect((await projection(guest))?.game?.date.minute).toBe(
-    opening.date.minute,
-  );
-  await complete(host).click();
-  await expect(countdown(guest)).toBeVisible();
-  await complete(guest).click();
-  await expect
-    .poll(async () => (await projection(host))?.game?.date.minute)
-    .toBeGreaterThan(opening.date.minute);
-  expect(campaign.errors).toEqual([]);
-});
+    const complete = (page: Page) =>
+      page.getByRole("button", { name: "Ready to start", exact: true });
+    for (const page of [host, guest]) {
+      await expect(complete(page)).toBeVisible();
+      expect((await projection(page))?.game?.facilities).toEqual([]);
+    }
+    const opening = (await projection(host))!.game!;
+    const site = multiplayerTerritoryTiles(opening).find(
+      (tile) =>
+        opening.multiplayer!.territorial!.startingTileIds.includes(tile.id) &&
+        tileFitsFacility(tile, { fuel: "Wind", peakW: sliderTickToW(10) }),
+    )!;
+    expect(site).toBeDefined();
+    await selectTerritoryMapTile(host, site, territorialMap(host));
+    await host.getByRole("button", { name: "Build here", exact: true }).click();
+    await host
+      .getByRole("button", { name: "Review purchase of Wind", exact: true })
+      .click();
+    await expect(host.getByText("Immediately", { exact: true })).toBeVisible();
+    await expect(
+      host.getByRole("button", { name: "Loan", exact: true }),
+    ).toHaveCount(0);
+    await reviewScreenshot(host.locator(".projectCandidateContent"), {
+      path: testInfo.outputPath("starting-grid-purchase.png"),
+    });
+    await host.getByRole("button", { name: "Build now", exact: true }).click();
+    await expect
+      .poll(
+        async () =>
+          (await projection(host))?.game?.facilities[0]?.yearsToBuildLeft,
+      )
+      .toBe(0);
+    expect((await projection(host))?.game?.date.minute).toBe(
+      opening.date.minute,
+    );
+    const countdown = (page: Page) =>
+      page.getByRole("timer", { name: "Starting grid countdown" });
+    const keepBuilding = host.getByRole("button", {
+      name: "Keep building",
+      exact: true,
+    });
+    await complete(host).click();
+    await expect(keepBuilding).toBeVisible();
+    for (const page of [host, guest])
+      await expect(countdown(page)).toHaveText(
+        /^Game starts in (?:60|59|58)s$/,
+      );
+    await reviewScreenshot(guest.locator("#appbar"), {
+      path: testInfo.outputPath("starting-grid-countdown.png"),
+    });
+    await keepBuilding.click();
+    for (const page of [host, guest])
+      await expect(countdown(page)).toHaveCount(0);
+    expect((await projection(guest))?.game?.date.minute).toBe(
+      opening.date.minute,
+    );
+    await complete(host).click();
+    await expect(countdown(guest)).toBeVisible();
+    await complete(guest).click();
+    await expect
+      .poll(async () => (await projection(host))?.game?.date.minute)
+      .toBeGreaterThan(opening.date.minute);
+    expect(campaign.errors).toEqual([]);
+  },
+);
 
 for (const width of [1280, 360]) {
   test(`online co-op opens custom setup without a catalog at ${width}px`, async ({

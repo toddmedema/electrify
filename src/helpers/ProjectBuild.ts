@@ -1,3 +1,4 @@
+import { isCityTerrain } from "./CityTerrain";
 import {
   multiplayerBuildAvailability,
   multiplayerTerritoryTile,
@@ -157,13 +158,7 @@ export function projectSiteQuote(
       ? multiplayerTerritoryTile(game, tileId)
       : regionalProjectSite(regionalMapViews(game), project, tileId);
     const facility =
-      tile &&
-      getBuildFacilityQuote(
-        game,
-        project,
-        undefined,
-        territorial ? tileId : undefined,
-      );
+      tile && getBuildFacilityQuote(game, project, undefined, tileId);
     if (!tile || !facility || facility.viableLocationsRemaining === 0)
       return { reason: "This technology or size is unavailable at this site." };
     if (territorial) {
@@ -247,20 +242,32 @@ export function projectMapSites(
   const regional = !territorial && !network;
   const connections = network ? tilePurchaseQuotes(game, views) : undefined;
   if (regional) {
-    const facility = getBuildFacilityQuote(game, project);
-    if (!facility || facility.viableLocationsRemaining === 0)
-      return new Map<TerritoryMapTileKey, ReadyProjectSite>();
+    // Regional engineering prices are shared. Only the urban parcel premium varies by site.
+    const quotes = new Map<boolean, FacilityShoppingType | undefined>();
     return new Map<TerritoryMapTileKey, ReadyProjectSite>(
-      regionalProjectSites(views, project).map((tile) => [
-        territoryMapTileKey(tile),
-        {
-          facility,
-          tile,
-          owned: true,
-          connection: undefined,
-          connectionCost: 0,
-        },
-      ]),
+      regionalProjectSites(views, project).flatMap((tile) => {
+        const urban = isCityTerrain(tile);
+        if (!quotes.has(urban))
+          quotes.set(
+            urban,
+            getBuildFacilityQuote(game, project, undefined, tile.id),
+          );
+        const facility = quotes.get(urban);
+        return facility && facility.viableLocationsRemaining !== 0
+          ? [
+              [
+                territoryMapTileKey(tile),
+                {
+                  facility,
+                  tile,
+                  owned: true,
+                  connection: undefined,
+                  connectionCost: 0,
+                },
+              ],
+            ]
+          : [];
+      }),
     );
   }
   return new Map(

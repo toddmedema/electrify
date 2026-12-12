@@ -23,6 +23,11 @@ import {
   unavailableMapConnectionReason,
 } from "./MapConnections";
 import { regionalConnectionQuotes } from "./RegionalConnections";
+import {
+  projectMapSites,
+  projectReview,
+  projectSiteQuote,
+} from "./ProjectBuild";
 import { regionalMapViews } from "./RegionalMap";
 import { territoryMapBoard } from "./TerritoryMapState";
 import {
@@ -87,6 +92,98 @@ describe("connecting tiles in every scenario", () => {
       expect(currentTick(bought)!.cash).toBeCloseTo(cash - quote.price, 2);
     },
   );
+
+  it("charges the displayed city parcel cost through the regional build action", () => {
+    const { game } = losAngeles();
+    const project = { name: "Solar", fuel: "Sun", peakW: 1e6 } as const;
+    const sites = projectMapSites(game, project, regionalMapViews(game));
+    const city = [...sites.values()].find(
+      ({ tile }) => tile.terrain === "city",
+    )!;
+    const rural = [...sites.values()].find(
+      ({ tile }) => tile.terrain !== "city",
+    )!;
+    expect(city.facility.landCost).toBeGreaterThan(rural.facility.landCost!);
+    const selected = projectSiteQuote(game, project, city.tile.id);
+    expect(selected.facility?.buildCost).toBe(city.facility.buildCost);
+    expect(city.facility.buildCost - rural.facility.buildCost).toBeCloseTo(
+      city.facility.landCost! - rural.facility.landCost!,
+      2,
+    );
+    const review = projectReview(game, city, false);
+    const cash = currentTick(game)!.cash;
+    const built = gameReducer(
+      game,
+      buildFacility({
+        facility: city.facility,
+        financed: false,
+        tileId: city.tile.id,
+        reviewKey: review.buildKey,
+      }),
+    );
+    expect(built.facilities).toHaveLength(game.facilities.length + 1);
+    expect(built.facilities[0]).toMatchObject({
+      tileId: city.tile.id,
+      buildCost: city.facility.buildCost,
+      landCost: city.facility.landCost,
+    });
+    expect(currentTick(built)!.cash).toBeCloseTo(cash - review.required, 2);
+
+    const wrongParcel = gameReducer(
+      game,
+      buildFacility({
+        facility: rural.facility,
+        financed: false,
+        tileId: city.tile.id,
+        reviewKey: projectReview(game, { ...rural, tile: city.tile }, false)
+          .buildKey,
+      }),
+    );
+    expect(wrongParcel).toBe(game);
+  });
+
+  it("quotes urban river frontage at the city land rate and rural river land at the outlying rate", () => {
+    const game = richGame(createGame({ scenarioId: 115, seed: 12345 }));
+    const project = { name: "Solar", fuel: "Sun", peakW: 1e6 } as const;
+    const landCost = (tileId: GameType["facilities"][number]["tileId"]) =>
+      getBuildFacilityQuote(game, project, undefined, tileId)?.landCost;
+
+    const riverFront = landCost("frontier:1:0");
+    const dryCity = landCost("frontier:-1:0");
+    const ruralRiver = landCost("frontier:2:-4");
+    expect(riverFront).toBe(dryCity);
+    expect(riverFront).toBeGreaterThan(ruralRiver!);
+
+    const sites = projectMapSites(game, project, regionalMapViews(game));
+    const site = sites.get("frontier:1:0")!;
+    expect(site).toMatchObject({
+      tile: { terrain: "river", urbanRiver: true },
+      owned: true,
+    });
+    expect(sites.has("frontier:2:-4")).toBe(false);
+    expect(site.facility.landCost).toBe(riverFront);
+    const review = projectReview(game, site, false);
+    const cash = currentTick(game)!.cash;
+    const built = gameReducer(
+      game,
+      buildFacility({
+        facility: site.facility,
+        tileId: site.tile.id,
+        financed: false,
+        reviewKey: review.buildKey,
+      }),
+    );
+    expect(
+      regionalMapViews(built).find(({ tile }) => tile.id === site.tile.id),
+    ).toMatchObject({
+      operatingFacility: {
+        name: "Solar",
+        buildCost: site.facility.buildCost,
+        landCost: riverFront,
+      },
+    });
+    expect(currentTick(built)!.cash).toBeCloseTo(cash - review.required, 2);
+  });
 
   it("prices distance from the home city with the Valley's terrain-scaled hookup", () => {
     const { game } = losAngeles();

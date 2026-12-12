@@ -127,6 +127,16 @@ test("an Austin co-op match opens separate Austin and Houston grids on one regio
   expect(home(houston).q + home(houston).r / 2).toBeGreaterThan(
     home(austin).q + home(austin).r / 2,
   );
+  const houstonCityLots = board.filter(
+    (tile) =>
+      tile.terrain === "city" &&
+      tile.landMarket?.id === "Houston" &&
+      territoryHexDistance(tile, home(houston)) === 1,
+  );
+  expect(houstonCityLots.length).toBeGreaterThan(0);
+  expect(multiplayerOwnedTileIds(houston)).toEqual(
+    expect.arrayContaining(houstonCityLots.map(({ id }) => id)),
+  );
   expect(currentTick(austin)?.demandW).not.toBe(currentTick(houston)?.demandW);
   expect(austin.multiplayer!.peers![0].locationId).toBe("Houston");
   expect(hydrateWorld(save(world)).grids.map((grid) => home(grid).id)).toEqual(

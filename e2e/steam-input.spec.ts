@@ -1630,16 +1630,20 @@ test("controller buys one map tile, saves its receipt and returns to navigation"
   ).toBeVisible();
 });
 
-test("TV couch settings keep gameplay and controls readable with explicit device setup", async ({
-  page,
-}, info) => {
-  await tvJourney(page, info, false);
-});
-test("TV maximum interface scale and screen-edge padding keep focused controls clear", async ({
-  page,
-}, info) => {
-  await tvJourney(page, info, true);
-});
+test(
+  "TV couch settings keep gameplay and controls readable with explicit device setup",
+  { tag: "@tv-layout" },
+  async ({ page }, info) => {
+    await tvJourney(page, info, false);
+  },
+);
+test(
+  "TV maximum interface scale and screen-edge padding keep focused controls clear",
+  { tag: "@tv-layout" },
+  async ({ page }, info) => {
+    await tvJourney(page, info, true);
+  },
+);
 
 test("controller help accepts pointer and physical keyboard activation without a layout preference @controller-palette", async ({
   page,
@@ -2068,10 +2072,6 @@ test("TV maximum custom setup gives location and select values enough room", asy
 });
 
 async function tvJourney(page: Page, testInfo: TestInfo, maximum: boolean) {
-  test.skip(
-    !testInfo.project.name.startsWith("tv-"),
-    "TV projects cover couch-scale layouts",
-  );
   // One real controller journey makes roughly 800 browser calls. A hosted runner needs 85 to
   // 95 seconds for them, so the shared 90 second budget timed out about half the time on a
   // runner that was only slightly slow. Keep every step's own deadline and give the whole walk
