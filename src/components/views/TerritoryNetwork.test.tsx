@@ -658,7 +658,10 @@ it("starts construction on exactly the inspected tile and keeps building locked"
   setControllerInput();
   const game = ready();
   const tile = territoryTileViews(game).find(
-    ({ tile }) => !tile.city && tilePurchaseQuote(game, tile.id),
+    ({ tile }) =>
+      !tile.city &&
+      tile.terrain !== "river" &&
+      tilePurchaseQuote(game, tile.id),
   )!.tile;
   const quote = tilePurchaseQuote(game, tile.id)!;
   const before = currentTick(game)!.cash;

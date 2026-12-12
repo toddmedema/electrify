@@ -1,4 +1,5 @@
 import {
+  regionalConnectionTerrain,
   regionalMapViews,
   regionalTileCoordinates,
   validRegionalPlacements,
@@ -162,9 +163,7 @@ function validRegionalConnectionStructure(game: GameType): boolean {
     return (
       !!tile &&
       !tile.city &&
-      tile.terrain !== "river" &&
-      tile.terrain !== "lake" &&
-      tile.terrain !== "ocean" &&
+      regionalConnectionTerrain(tile) &&
       connectionDistance ===
         Math.max(1, territoryHexDistance({ q: 0, r: 0 }, tile))
     );
@@ -240,11 +239,6 @@ function validRetiredRegionalDams(game: GameType): boolean {
     game.facilities.map((facility) => facility?.hydroSiteId),
   );
   const plots = new Set<TerritoryTileId>();
-  const connected = new Set<TerritoryTileId>(
-    Array.isArray(game.regionalConnections)
-      ? game.regionalConnections.map((receipt) => receipt?.tileId)
-      : [],
-  );
   return dams.every((dam) => {
     if (
       !record(dam) ||
@@ -254,8 +248,7 @@ function validRetiredRegionalDams(game: GameType): boolean {
       !getHydroSite(dam.siteId) ||
       !regionalTileCoordinates(dam.tileId) ||
       sites.has(dam.siteId) ||
-      plots.has(dam.tileId) ||
-      connected.has(dam.tileId)
+      plots.has(dam.tileId)
     )
       return false;
     sites.add(dam.siteId);
@@ -271,6 +264,7 @@ export function validTerritoryNetwork(game: GameType): boolean {
     (game.regionalMapVersion !== 3 || game.multiplayer)
   )
     return false;
+  // Paid corridors can outlast a dam. A flooded dry plot has no geographic lake to validate.
   if (!validRetiredRegionalDams(game)) return false;
   if (!isUtilityExpansionGame(game) && !isTutorialMapGame(game)) {
     return (

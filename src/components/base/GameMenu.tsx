@@ -2,7 +2,7 @@ import { useId, useState } from "react";
 import { createPortal } from "react-dom";
 import type { KeyboardEvent, MouseEventHandler, ReactNode } from "react";
 import { Button, Dialog, IconButton } from "@mui/material";
-import { OverflowMenuGlyph } from "./Glyphs";
+import { ListGlyph } from "./Glyphs";
 import { PauseMenuList } from "./PauseMenu";
 import "./PauseMenu.scss";
 
@@ -26,11 +26,6 @@ export default function GameMenu({
   const descriptionId = useId();
   const [overlayRoot, setOverlayRoot] = useState<HTMLElement | null>(null);
   const paper = overlayRoot?.querySelector<HTMLElement>('[role="dialog"]');
-  const closeOnEscape = (event: KeyboardEvent) => {
-    if (event.key !== "Escape" || event.defaultPrevented) return;
-    event.preventDefault();
-    onClose();
-  };
   return (
     <>
       <IconButton
@@ -49,7 +44,7 @@ export default function GameMenu({
         color="primary"
         size="large"
       >
-        <OverflowMenuGlyph />
+        <ListGlyph data-glyph="list" />
         {!online && (
           <span id={descriptionId} className="srOnly">
             Offline: saving to this device only
@@ -60,13 +55,16 @@ export default function GameMenu({
         id="gameCardMenu"
         ref={footer ? setOverlayRoot : undefined}
         open={open}
-        onClose={onClose}
+        onClose={(event, reason) => {
+          if (reason === "escapeKeyDown")
+            (event as KeyboardEvent).preventDefault();
+          onClose();
+        }}
         maxWidth={false}
         slotProps={{
           paper: {
             "aria-label": "Game menu",
             className: "pauseMenuPaper",
-            onKeyDown: closeOnEscape,
           },
         }}
       >

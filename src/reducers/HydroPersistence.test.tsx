@@ -1,7 +1,10 @@
 import { buildFacilityWithDuration } from "../testing/BuildFacilityWithDuration";
 import { regionalMapViews } from "../helpers/RegionalMap";
+import { regionalConnectionQuotes } from "../helpers/RegionalConnections";
+import { projectReview, projectSiteQuote } from "../helpers/ProjectBuild";
+import { currentTick } from "../helpers/GameSelectors";
 import cloneDeep from "lodash.clonedeep";
-import { LOCATIONS } from "../Constants";
+import { LOCATIONS, YEARS_PER_TICK } from "../Constants";
 import { DEFAULT_CUSTOM_SCENARIO } from "../data/Scenarios";
 import { GENERATORS } from "../data/Facilities";
 import { getHydroAvailability } from "../data/HydroSites";
@@ -9,6 +12,7 @@ import { createGame } from "../testing/Simulator";
 import { parseSave, serializeSave } from "../SaveGame";
 import { GameType, ScenarioFacilityType } from "../Types";
 import gameReducer, { buildFacility, sellFacility, tickState } from "./Game";
+import { acquireTile } from "./GameActions";
 const options = { scenarioId: 103, seed: 123 };
 function dispatch(state: GameType, action: Parameters<typeof gameReducer>[1]) {
   return cloneDeep(gameReducer(state, action));
@@ -106,6 +110,90 @@ it("restores a sold dam's chosen river tile when its save is reopened", () => {
   const active = JSON.parse(JSON.stringify(serializeSave(placed)));
   active.game.retiredRegionalDams = saved.game.retiredRegionalDams;
   expect(parseSave(active)).toBeNull();
+});
+
+it("reopens a paid river connection after the commissioned dam is sold", () => {
+  let state = createGame({ scenarioId: 114, seed: 123 });
+  const views = regionalMapViews(state);
+  const quotes = regionalConnectionQuotes(state, views);
+  const river = views.find(
+    ({ tile }) => tile.terrain === "river" && quotes.has(tile.id),
+  )!.tile;
+  const dry = views.find(
+    ({ tile }) => tile.terrain !== "river" && quotes.has(tile.id),
+  )!.tile;
+  for (const { id } of [river, dry]) {
+    const quote = quotes.get(id)!;
+    const cash = currentTick(state)!.cash;
+    state = dispatch(
+      state,
+      acquireTile({ tileId: id, quoteKey: quote.quoteKey }),
+    );
+    expect(currentTick(state)!.cash).toBeCloseTo(cash - quote.price, 2);
+  }
+  expect(state.regionalConnections?.map(({ tileId }) => tileId)).toEqual([
+    river.id,
+    dry.id,
+  ]);
+  const connections = state.regionalConnections;
+
+  const site = projectSiteQuote(
+    state,
+    { name: "Hydro", fuel: "Hydro", peakW: 1e6 },
+    river.id,
+  );
+  if (!site.facility || !site.tile)
+    throw new Error("Expected a buildable river site");
+  const review = projectReview(state, site, false);
+  expect(review.remaining).toBeGreaterThan(0);
+  state = dispatch(
+    state,
+    buildFacility({
+      facility: site.facility,
+      financed: false,
+      tileId: river.id,
+      reviewKey: review.buildKey,
+    }),
+  );
+  const dam = state.facilities.find(({ tileId }) => tileId === river.id)!;
+  expect(dam.hydroSiteId).toBeDefined();
+  expect(dam.yearsToBuildLeft).toBeGreaterThan(0);
+  expect(state.commissionedHydroSiteIds).not.toContain(dam.hydroSiteId);
+
+  // Put construction on its final tick and let settlement commission the dam.
+  dam.yearsToBuildLeft = YEARS_PER_TICK / 2;
+  tickState(state);
+  expect(state.commissionedHydroSiteIds).toContain(dam.hydroSiteId);
+  expect(
+    parseSave(JSON.parse(JSON.stringify(serializeSave(state)))),
+  ).not.toBeNull();
+
+  const retired = dispatch(state, sellFacility(dam.id));
+  const saved = JSON.parse(JSON.stringify(serializeSave(retired)));
+  const retirement = { siteId: dam.hydroSiteId, tileId: river.id };
+  expect(retired.retiredRegionalDams).toEqual([retirement]);
+  expect(retired.facilities.some(({ id }) => id === dam.id)).toBe(false);
+
+  const forged = cloneDeep(saved);
+  forged.game.retiredRegionalDams[0].tileId = dry.id;
+  expect(
+    regionalMapViews(forged.game).find(({ tile }) => tile.id === dry.id),
+  ).toMatchObject({ tile: { terrain: "lake" }, owned: true, reserved: true });
+  expect(parseSave(forged)).toBeNull();
+
+  const reopened = parseSave(saved);
+  expect(reopened).not.toBeNull();
+  expect(reopened!.game.retiredRegionalDams).toEqual([retirement]);
+  expect(reopened!.game.regionalConnections).toEqual(connections);
+  const plot = regionalMapViews(reopened!.game).find(
+    ({ tile }) => tile.id === river.id,
+  );
+  expect(plot).toMatchObject({
+    tile: { terrain: "river" },
+    owned: true,
+    reserved: true,
+  });
+  expect(plot?.operatingFacility).toBeUndefined();
 });
 
 it("rejects invalid starting Hydro through initialization without silently dropping plants", () => {

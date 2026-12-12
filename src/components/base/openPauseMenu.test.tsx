@@ -1,3 +1,4 @@
+import type { ReactNode } from "react";
 import { render, screen } from "@testing-library/react";
 import { openPauseMenuFromEscape } from "./openPauseMenu";
 
@@ -62,6 +63,39 @@ it("leaves Escape to a text field and to an overlay", () => {
   );
   expect(openPauseMenuFromEscape(escapeOn())).toBe(false);
   expect(open).not.toHaveBeenCalled();
+});
+
+it.each([
+  [
+    "a dismissible tooltip",
+    <div className="MuiPopper-root" role="tooltip">
+      Build (B)
+    </div>,
+  ],
+  [
+    "a story decision",
+    <section data-scenario-choice="true" role="dialog" aria-modal="false">
+      Choose a response
+    </section>,
+  ],
+])("leaves Escape to %s until it is gone", (_name, owner) => {
+  const open = jest.fn();
+  const workspace = (overlay?: ReactNode) => (
+    <main className="base_main">
+      <button className="gameMenuButton" onClick={open}>
+        menu
+      </button>
+      {overlay}
+    </main>
+  );
+  const view = render(workspace(owner));
+  const firstEscape = escapeOn();
+  expect(openPauseMenuFromEscape(firstEscape)).toBe(false);
+  expect(firstEscape.defaultPrevented).toBe(false);
+  expect(open).not.toHaveBeenCalled();
+  view.rerender(workspace());
+  expect(openPauseMenuFromEscape(escapeOn())).toBe(true);
+  expect(open).toHaveBeenCalledTimes(1);
 });
 
 it("still opens from a slider, and skips a hidden or repeating trigger", () => {

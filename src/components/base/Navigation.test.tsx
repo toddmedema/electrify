@@ -399,7 +399,26 @@ describe("Navigation", () => {
     expect(onToggle).not.toHaveBeenCalled();
   });
 
-  it("keeps dock help free of keyboard prompts while the controller is active", async () => {
+  it("keeps keyboard shortcuts on the dock while a controller is active outside local co-op", async () => {
+    renderNavigation();
+    const build = screen.getByRole("button", { name: "Build" });
+    document.documentElement.dataset.controllerInput = "true";
+    act(() => updateInputPresentation({ active: true, connected: true }));
+    await act(async () => build.focus());
+    expect(screen.getByRole("tooltip")).toHaveTextContent(/^Build \(B\)$/);
+    delete document.documentElement.dataset.controllerInput;
+    act(() => updateInputPresentation({ active: false }));
+  });
+
+  it("keeps dock help free of keyboard prompts for a local co-op controller", async () => {
+    window.electrifyCouch = {
+      role: "seat",
+      seatId: "local-p1",
+      getGeneration: () => 1,
+      ready: async () => {},
+      onMessage: () => () => {},
+      post: () => {},
+    };
     renderNavigation();
     const build = screen.getByRole("button", { name: "Build" });
     document.documentElement.dataset.controllerInput = "true";
@@ -407,8 +426,8 @@ describe("Navigation", () => {
     await act(async () => build.focus());
     expect(screen.getByRole("tooltip")).toHaveTextContent(/^Build$/);
     delete document.documentElement.dataset.controllerInput;
+    delete window.electrifyCouch;
     act(() => updateInputPresentation({ active: false }));
-    expect(screen.getByRole("tooltip")).toHaveTextContent(/^Build \(B\)$/);
   });
 
   it("previews labels after holding the dock padding and scrubbing, without activating on release", () => {
