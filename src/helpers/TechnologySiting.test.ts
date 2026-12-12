@@ -290,10 +290,25 @@ describe("Los Angeles wildfire (scenario 111)", () => {
         buildFacility({ facility: quote, financed: false, tileId: plains.id }),
       );
       expect(refused.facilities).toHaveLength(game.facilities.length);
-      const [site] = regionalProjectSites(views, siting(tech));
+      const candidates = regionalProjectSites(views, siting(tech));
+      const site =
+        name === "Hydro"
+          ? (candidates.find((tile) => tile.maxPeakW >= quote.peakW) ??
+            candidates.reduce((best, tile) =>
+              tile.maxPeakW > best.maxPeakW ? tile : best,
+            ))
+          : candidates[0];
+      const fitted =
+        name === "Hydro" && quote.peakW > site.maxPeakW
+          ? (getBuildFacilityQuote(game, {
+              name: "Hydro",
+              fuel: "Hydro",
+              peakW: site.maxPeakW,
+            }) ?? quote)
+          : quote;
       const built = gameReducer(
         game,
-        buildFacility({ facility: quote, financed: false, tileId: site.id }),
+        buildFacility({ facility: fitted, financed: false, tileId: site.id }),
       );
       expect(built.facilities).toHaveLength(game.facilities.length + 1);
       expect(
@@ -317,10 +332,29 @@ describe("plants an earlier version placed on ordinary land", () => {
     )!.tile;
     for (const tech of BOUND.filter(({ name }) => name.includes("Hydro"))) {
       const quote = getBuildFacilityQuote(game, selection(tech))!;
-      const [site] = regionalProjectSites(views, siting(tech));
+      const candidates = regionalProjectSites(views, siting(tech));
+      const site =
+        tech.name === "Hydro"
+          ? (candidates.find((tile) => tile.maxPeakW >= quote.peakW) ??
+            candidates.reduce((best, tile) =>
+              tile.maxPeakW > best.maxPeakW ? tile : best,
+            ))
+          : candidates[0];
+      const fitted =
+        tech.name === "Hydro" && quote.peakW > site.maxPeakW
+          ? (getBuildFacilityQuote(game, {
+              name: "Hydro",
+              fuel: "Hydro",
+              peakW: site.maxPeakW,
+            }) ?? quote)
+          : quote;
       const built = gameReducer(
         game,
-        buildFacility({ facility: quote, financed: false, tileId: site.id }),
+        buildFacility({
+          facility: fitted,
+          financed: false,
+          tileId: site.id,
+        }),
       );
       const plant = built.facilities.find(({ tileId }) => tileId === site.id)!;
       const legacy = {

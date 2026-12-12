@@ -45,6 +45,8 @@ import type { TutorialBuildGuide } from "../../data/TutorialMap";
 import { getTutorialStep } from "../../data/Scenarios";
 import { getFuelPricesPerMBTU } from "../../data/FuelPrices";
 import { directEmissionsPerMWh } from "./BuildPreviewComparison";
+import { getHydroSite } from "../../data/HydroSites";
+import { hydroSitePurchaseNote } from "../../helpers/SiteLimitCopy";
 import { useTerritoryTilePurchases } from "./TerritoryTilePurchases";
 import ConceptIcon from "./ConceptIcon";
 import { MapProjectPanel } from "./MapPanelWindow";
@@ -69,6 +71,7 @@ export default function ProjectBuild({
   onClose,
   onBusy,
   onBuilt,
+  onShowMap,
 }: {
   game: GameType;
   project?: ProjectSelection;
@@ -86,6 +89,7 @@ export default function ProjectBuild({
   onClose: (dismissedBy?: KeyboardEvent) => void;
   onBusy: (busy: boolean) => void;
   onBuilt: (site: ReadyProjectSite, facilityId: number) => void;
+  onShowMap?: () => void;
 }) {
   const dispatch = useAppDispatch();
   const network = hasTerritoryNetwork(game);
@@ -184,6 +188,13 @@ export default function ProjectBuild({
       if (alive.current) setProgress("");
     }
   };
+  const readyTile = ready?.tile;
+  const hydroSite =
+    ready?.facility.fuel === "Hydro" &&
+    ready.facility.peakWh === undefined &&
+    readyTile?.hydroSiteId
+      ? getHydroSite(readyTile.hydroSiteId)
+      : undefined;
   const facility = ready?.facility;
   const oil =
     facility?.fuel === "Oil" &&
@@ -216,6 +227,7 @@ export default function ProjectBuild({
           onCategoryChange={onCategoryChange}
           reviewAtSelectedSite={candidate !== undefined && !buildGuide}
           onPickSite={(option) => onProject(selectProject(option))}
+          onShowMap={onShowMap}
         />
       ) : (
         <div className="projectCandidateContent">
@@ -406,6 +418,15 @@ export default function ProjectBuild({
               </Alert>
             )}
           </div>
+          {ready && hydroSite && readyTile && !readyTile.city && (
+            <p className="projectSitePurchaseNote">
+              {hydroSitePurchaseNote(
+                hydroSite.name,
+                readyTile.maxPeakW,
+                ready.facility.peakW,
+              )}
+            </p>
+          )}
           {connection && combinedPayment && (
             <div className="projectCandidateActions projectConnectActions">
               <RadioGroup

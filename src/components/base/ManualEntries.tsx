@@ -1594,11 +1594,11 @@ export const MANUAL_ENTRIES: ManualEntryType[] = [
           Terrain affects what fits on a site and can change the cost, build
           time and output. Conventional geothermal needs a geothermal site,
           offshore wind needs an offshore site, and{" "}
-          <EntryLink to={MANUAL_ENTRY.HYDROPOWER}>dams</EntryLink> need a mapped
-          hydro site on a river or lake. Pumped hydro and conventional
-          geothermal need hills or mountains. Canceling a dam before it opens
-          frees the site. Once commissioned, the dam uses that hydro site
-          permanently.
+          <EntryLink to={MANUAL_ENTRY.HYDROPOWER}>dams</EntryLink> need a named
+          hydro site. Other rivers and lakes are scenery. A smaller plant still
+          uses the whole site. Cancel before it opens to free the site. After it
+          opens, the site stays used. Pumped hydro and conventional geothermal
+          need hills or mountains.
         </p>
         <section>
           <h4>Site power limits</h4>

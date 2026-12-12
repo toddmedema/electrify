@@ -1,4 +1,5 @@
 import { generatorMaxPeakW, storageMaxPeakWh } from "../data/FacilityCapacity";
+import { getHydroSite } from "../data/HydroSites";
 import type { TerritoryTileDefinition } from "../data/TerritoryTiles";
 import type { FuelNameType, GameType, TerrainType } from "../Types";
 import {
@@ -86,6 +87,12 @@ export function tileSiteLimitLabel(
   tile: TerritoryTileDefinition,
 ): string | undefined {
   if (tile.city) return undefined;
+  if (tile.terrain === "river" || tile.terrain === "lake") {
+    if (tile.siteKind !== "hydro" || !(tile.maxPeakW > 0)) return undefined;
+    const name = tile.hydroSiteId && getHydroSite(tile.hydroSiteId)?.name;
+    if (!name) return undefined;
+    return `${name} · ${formatWatts(territoryTilePowerLimit(tile))} max`;
+  }
   if (isGeneralBuildingLand(tile)) {
     const limits = ordinarySiteLimitList(
       isCityRiver(tile) ? "city" : tile.terrain,
@@ -188,6 +195,18 @@ export function projectSiteSizeIssue(
   );
   return `${project.name} is too large for this site. Up to ${limit} here.`;
 }
+
+/** The map review and the purchase dialog name the site the same way. */
+export function hydroSitePurchaseNote(
+  name: string,
+  capW: number,
+  plantW: number,
+): string {
+  return `${name} · ${formatWatts(capW, 6)} max. This ${formatWatts(plantW, 6)} plant uses the whole site. Cancel before it opens to free the site.`;
+}
+
+/** Across the Valley, before the hydro parcel is bought. */
+export const NEW_VALLEY_DAM_REASON = "A new dam needs a Valley development.";
 
 /** The roomiest supporting tile, after the technology ceiling, in the project's size unit. */
 export function supportingSizeLimit(

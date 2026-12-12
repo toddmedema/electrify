@@ -8,7 +8,9 @@ import type { TutorialBuildGuide } from "../../data/TutorialMap";
 import { getLegacyBuildBounds } from "../../data/LegacyEra";
 import { DOWNPAYMENT_PERCENT } from "../../Constants";
 import { GENERATORS, STORAGE } from "../../data/Facilities";
-import { getHydroAvailability } from "../../data/HydroSites";
+import { getHydroAvailability, getHydroSite } from "../../data/HydroSites";
+import { availableTerritorySpecialSites } from "../../data/Territories";
+import { NEW_VALLEY_DAM_REASON } from "../../helpers/SiteLimitCopy";
 import {
   isStorage,
   type FacilityShoppingType,
@@ -123,6 +125,7 @@ function catalogueSites(
       });
       const buildable =
         availabilityDetails.buildable && (availability?.buildable ?? true);
+      const hydroTooLarge = hydroAvailability?.status === "too-large";
       const cost = storage
         ? facility.buildCost
         : withResilienceOptions(facility, game, {}).buildCost;
@@ -136,16 +139,20 @@ function catalogueSites(
                 game.interestRate,
               ).amountDue
             : Infinity,
+          hydroTooLarge,
+          // An oversized Hydro plant still previews how many sites fit.
           reason: buildable
             ? undefined
-            : !facility.available
-              ? "Not available here yet."
-              : !sizeBuildable || hydroAvailability?.status === "too-large"
-                ? "Too large for any remaining site."
-                : (availability?.reason ??
-                  (typeof availabilityDetails.secondaryText === "string"
-                    ? availabilityDetails.secondaryText
-                    : "No suitable sites are available.")),
+            : hydroTooLarge
+              ? undefined
+              : !facility.available
+                ? "Not available here yet."
+                : !sizeBuildable
+                  ? "Too large for any remaining site."
+                  : (availability?.reason ??
+                    (typeof availabilityDetails.secondaryText === "string"
+                      ? availabilityDetails.secondaryText
+                      : "No suitable sites are available.")),
         },
       ] as const;
     }),
@@ -155,6 +162,14 @@ function catalogueSites(
 function railSites(game: GameType, options: FacilityShoppingType[]) {
   const tiles = getTerritoryTiles(game);
   const owns = createTerritoryTileOwnership(game);
+  const valleyDamNeeded =
+    availableTerritorySpecialSites(game, "hydro").length === 0 &&
+    tiles.some(
+      (tile) =>
+        !!tile.hydroSiteId &&
+        !owns(tile) &&
+        getHydroSite(tile.hydroSiteId)?.name === "Valley development",
+    );
   const connections = tilePurchaseQuotes(game);
   const candidates = tiles
     .filter((tile) => owns(tile) || connections.has(tile.id))
@@ -189,17 +204,40 @@ function railSites(game: GameType, options: FacilityShoppingType[]) {
           const downpayment = quote.facility.buildCost * DOWNPAYMENT_PERCENT;
           minimumDue = Math.min(minimumDue, quote.connectionCost + downpayment);
         }
+        const hydroTooLarge =
+          facility.name === "Hydro" &&
+          getHydroAvailability(game, facility.peakW).status === "too-large";
         const reason =
           minimumDue < Infinity
             ? undefined
-            : !facility.available
-              ? "Not available here yet."
-              : hasSuitableTerrain && !fitsTerrain
-                ? "Too large for any remaining site."
-                : "No suitable connected or adjacent sites are available.";
-        return [facility.name, { minimumDue, reason }] as const;
+            : facility.name === "Hydro" && valleyDamNeeded
+              ? NEW_VALLEY_DAM_REASON
+              : hydroTooLarge
+                ? undefined
+                : !facility.available
+                  ? "Not available here yet."
+                  : hasSuitableTerrain && !fitsTerrain
+                    ? "Too large for any remaining site."
+                    : "No suitable connected or adjacent sites are available.";
+        return [facility.name, { minimumDue, reason, hydroTooLarge }] as const;
       }),
   );
+}
+
+/** The chosen dam owns the cap even when the open plant needs to shrink. */
+function hydroSliderMaxTick(
+  game: GameType,
+  watts: number,
+  siteId?: TerritoryTileId,
+): number | undefined {
+  const tile = siteId !== undefined ? getTerritoryTile(siteId) : undefined;
+  const availability = game.multiplayer?.territorial
+    ? multiplayerHydroAvailability(game, watts, siteId)
+    : getHydroAvailability(game, watts, tile?.territoryId, siteId);
+  const cap = availability.pinnedToTile
+    ? availability.tileSite?.maxPeakW
+    : availability.largest?.maxPeakW;
+  return cap && cap > 0 ? wToSliderTick(cap) : undefined;
 }
 
 /** A catalogue of technology identities; only the active preview mounts a full build card. */
@@ -213,7 +251,9 @@ export default function DesktopBuildRail({
   onGeneratorPowerCommit,
   onStorageEnergyCommit,
   onProject,
+  onHydroSize,
   onProjectDrag,
+  onShowMap,
 }: {
   game: GameType;
   project?: ProjectSelection;
@@ -224,7 +264,10 @@ export default function DesktopBuildRail({
   onGeneratorPowerCommit?: (watts: number) => void;
   onStorageEnergyCommit?: (wattHours: number) => void;
   onProject?: (project: ProjectSelection | undefined) => void;
+  /** Resize the open Hydro project without writing the shared generator tick. */
+  onHydroSize?: (project: ProjectSelection) => void;
   onProjectDrag?: (project: ProjectSelection | undefined) => void;
+  onShowMap?: () => void;
 }) {
   const rail = React.useRef<HTMLElement>(null);
   const technologyList = React.useRef<HTMLDivElement>(null);
@@ -261,6 +304,39 @@ export default function DesktopBuildRail({
     generatorMax,
     Math.max(generatorMin, generatorTick),
   );
+  const [hydroTick, setHydroTick] = React.useState<number>();
+  const hydroProject = project?.name === "Hydro" ? project : undefined;
+  const hydroEngaged = previewName === "Hydro" || !!hydroProject;
+  if (!hydroEngaged && hydroTick !== undefined) setHydroTick(undefined);
+  const hydroWatts =
+    hydroProject?.peakW ?? sliderTickToW(hydroTick ?? generatorSize);
+  const hydroCapTick = hydroEngaged
+    ? hydroSliderMaxTick(game, hydroWatts, siteId)
+    : undefined;
+  const generatorControlMax =
+    hydroCapTick === undefined
+      ? generatorMax
+      : Math.max(generatorMin, hydroCapTick);
+  const generatorControlTick = hydroEngaged
+    ? wToSliderTick(hydroWatts)
+    : generatorSize;
+  const generatorSliderTick = Math.min(
+    generatorControlMax,
+    Math.max(generatorMin, generatorControlTick),
+  );
+  const resizeHydro = (tick: number) => {
+    if (hydroProject && onHydroSize)
+      onHydroSize({ ...hydroProject, peakW: sliderTickToW(tick) });
+    else setHydroTick(tick);
+  };
+  const generatorControls = {
+    min: generatorMin,
+    max: generatorControlMax,
+    tick: generatorControlTick,
+    resizeHydro: hydroEngaged ? resizeHydro : undefined,
+  };
+  const generatorBounds = React.useRef(generatorControls);
+  generatorBounds.current = generatorControls;
   const currentGeneratorSize = React.useRef(generatorSize);
   React.useLayoutEffect(() => {
     currentGeneratorSize.current = generatorSize;
@@ -290,14 +366,12 @@ export default function DesktopBuildRail({
   const previewHintId = React.useId();
   const sizingId = React.useId();
   const pricingKey = `${signature(game)}|${game.interestRate}|${!!game.multiplayer?.buildingStartingGrid}|${JSON.stringify(game.multiplayer?.tileOwners)}|${game.multiplayer?.territorial?.claims.length ?? 0}`;
-  const options = React.useMemo<FacilityShoppingType[]>(
-    () =>
+  const options = React.useMemo<FacilityShoppingType[]>(() => {
+    const catalogue = (watts: number) =>
       withTerritoryCatalogueLimits(game, [
         ...GENERATORS(
           game,
-          buildGuide && !buildGuide.storage
-            ? buildGuide.size
-            : sliderTickToW(generatorSize),
+          watts,
           forecast?.windSpeeds ?? [],
           forecast?.solarIrradiances ?? [],
           forecast?.offshoreWindSpeeds ?? [],
@@ -316,18 +390,42 @@ export default function DesktopBuildRail({
         .sort(
           (a, b) =>
             technologyOrder.indexOf(a.name) - technologyOrder.indexOf(b.name),
-        ),
+        );
+    const sharedWatts =
+      buildGuide && !buildGuide.storage
+        ? buildGuide.size
+        : sliderTickToW(generatorSize);
+    const sized = catalogue(sharedWatts);
+    if (!hydroEngaged || buildGuide) return sized;
+    if (hydroWatts === sharedWatts) return sized;
+    const hydro = withTerritoryCatalogueLimits(
+      game,
+      GENERATORS(
+        game,
+        hydroWatts,
+        forecast?.windSpeeds ?? [],
+        forecast?.solarIrradiances ?? [],
+        forecast?.offshoreWindSpeeds ?? [],
+        forecast?.airborneWindSpeeds ?? [],
+        undefined,
+        catalogueMode ? siteId : undefined,
+      ),
+    ).find((item) => item.name === "Hydro");
+    return hydro
+      ? sized.map((item) => (item.name === "Hydro" ? hydro : item))
+      : sized;
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [
-      pricingKey,
-      generatorSize,
-      storageSize,
-      forecast,
-      catalogueMode,
-      siteId,
-      buildGuide,
-    ],
-  );
+  }, [
+    pricingKey,
+    generatorSize,
+    hydroEngaged,
+    hydroWatts,
+    storageSize,
+    forecast,
+    catalogueMode,
+    siteId,
+    buildGuide,
+  ]);
   const sites = React.useMemo(
     () =>
       catalogueMode
@@ -364,10 +462,15 @@ export default function DesktopBuildRail({
     return () => observer.disconnect();
   }, [condensed, options]);
   const cash = currentTick(game)?.cash ?? 0;
-  const canChoose = (facility: FacilityShoppingType) =>
-    !busy &&
-    (project?.name === facility.name ||
-      (sites.get(facility.name)?.minimumDue ?? Infinity) <= cash);
+  const canChoose = (facility: FacilityShoppingType) => {
+    const site = sites.get(facility.name);
+    return (
+      !busy &&
+      (project?.name === facility.name ||
+        site?.hydroTooLarge ||
+        (site?.minimumDue ?? Infinity) <= cash)
+    );
+  };
   const disabledReason = (facility: FacilityShoppingType) => {
     if (canChoose(facility) || busy) return undefined;
     const reason = sites.get(facility.name)?.reason;
@@ -446,14 +549,20 @@ export default function DesktopBuildRail({
 
       event.preventDefault();
       event.stopPropagation();
-      const { min, max } = isStorageSize
-        ? storageBounds
-        : { min: generatorMin, max: generatorMax };
-      const setSize = isStorageSize ? setStorageSize : setGeneratorSize;
+      const controls = generatorBounds.current;
+      const { min, max } = isStorageSize ? storageBounds : controls;
+      const resizeHydro = isStorageSize ? undefined : controls.resizeHydro;
       const step = Math.sign(delta);
-      setSize((tick) => Math.max(min, Math.min(max, tick + step)));
+      if (isStorageSize)
+        setStorageSize((tick) => Math.max(min, Math.min(max, tick + step)));
+      else if (resizeHydro) {
+        const tick = Math.max(min, Math.min(max, controls.tick + step));
+        controls.tick = tick;
+        resizeHydro(tick);
+      } else
+        setGeneratorSize((tick) => Math.max(min, Math.min(max, tick + step)));
       // Wheel and trackpad gestures can pass through the taught size before the player stops.
-      if (!isStorageSize && onGeneratorPowerCommit) {
+      if (!isStorageSize && onGeneratorPowerCommit && !resizeHydro) {
         clearTimeout(wheelCommitTimer.current);
         wheelCommitTimer.current = setTimeout(
           () => commitGeneratorPower(currentGeneratorSize.current),
@@ -594,7 +703,7 @@ export default function DesktopBuildRail({
     if (busy) return;
     const requested = isStorage(option) ? option.peakWh : option.peakW;
     const size = buildGuide?.size ?? exactSize ?? requested;
-    const selected =
+    const selected: FacilityShoppingType | undefined =
       size === requested
         ? option
         : (catalogueMode
@@ -604,14 +713,16 @@ export default function DesktopBuildRail({
             : projectCatalogue(game, size, isStorage(option))
           ).find(({ name }) => name === option.name);
     if (!selected) return;
-    const due =
+    const quoted = (
       size === requested
-        ? sites.get(selected.name)?.minimumDue
-        : (catalogueMode
-            ? catalogueSites(game, [selected], siteId)
-            : railSites(game, [selected])
-          ).get(selected.name)?.minimumDue;
-    if ((due ?? Infinity) <= cash) {
+        ? sites
+        : catalogueMode
+          ? catalogueSites(game, [selected], siteId)
+          : railSites(game, [selected])
+    ).get(selected.name);
+    const due = quoted?.minimumDue;
+    // An incoming size above every hydro site still opens the project at that size.
+    if ((due ?? Infinity) <= cash || quoted?.hydroTooLarge) {
       dismiss();
       onProject?.(selectProject(selected));
     }
@@ -654,18 +765,24 @@ export default function DesktopBuildRail({
   const paymentShare = game.multiplayer?.buildingStartingGrid
     ? 1
     : DOWNPAYMENT_PERCENT;
-  const previewSiteIssue = !option
-    ? undefined
-    : quotedSiteIssue
-      ? buildRailSiteReason(
-          quotedSiteIssue,
-          sizeControlLabel(isStorage(option)),
-        )
-      : quote?.facility
-        ? quote.connectionCost + quote.facility.buildCost * paymentShare > cash
-          ? "Not enough cash."
-          : undefined
-        : disabledReason(option);
+  const hydroFitLine =
+    option?.name === "Hydro" &&
+    !!sites.get(option.name)?.hydroTooLarge &&
+    !quotedSiteIssue;
+  const previewSiteIssue =
+    !option || hydroFitLine
+      ? undefined
+      : quotedSiteIssue
+        ? buildRailSiteReason(
+            quotedSiteIssue,
+            sizeControlLabel(isStorage(option)),
+          )
+        : quote?.facility
+          ? quote.connectionCost + quote.facility.buildCost * paymentShare >
+            cash
+            ? "Not enough cash."
+            : undefined
+          : disabledReason(option);
   const { dollarsPerkWh } = game;
   const previewComparison = React.useMemo(() => {
     if (!facility || (!catalogueMode && siteId && !quote?.facility))
@@ -725,7 +842,7 @@ export default function DesktopBuildRail({
   const sizeControl = (storage: boolean) => {
     const category = storage ? "storage" : "generator";
     const label = sizeControlLabel(storage);
-    const value = sliderTickToW(storage ? storageSize : generatorSize);
+    const value = sliderTickToW(storage ? storageSize : generatorControlTick);
     const expanded = sizing?.category === category;
     const open = (button: HTMLButtonElement, pinned: boolean) => {
       if (busy || suppressFocus.current || (!pinned && sizing?.pinned)) return;
@@ -939,16 +1056,20 @@ export default function DesktopBuildRail({
             aria-valuetext={
               sizing.category === "storage"
                 ? formatWattHours(sliderTickToW(storageSize))
-                : formatWatts(sliderTickToW(generatorSize))
+                : formatWatts(sliderTickToW(generatorControlTick))
             }
             min={
               sizing.category === "storage" ? storageBounds.min : generatorMin
             }
             max={
-              sizing.category === "storage" ? storageBounds.max : generatorMax
+              sizing.category === "storage"
+                ? storageBounds.max
+                : generatorControlMax
             }
             step={1}
-            value={sizing.category === "storage" ? storageSize : generatorSize}
+            value={
+              sizing.category === "storage" ? storageSize : generatorSliderTick
+            }
             disabled={busy}
             onChange={(event) => {
               if (busy) return;
@@ -956,8 +1077,18 @@ export default function DesktopBuildRail({
               if (sizing.category === "storage") setStorageSize(tick);
               else {
                 clearTimeout(wheelCommitTimer.current);
-                setGeneratorSize(tick);
+                if (hydroEngaged) resizeHydro(tick);
+                else setGeneratorSize(tick);
               }
+            }}
+            onKeyDown={(event) => {
+              if (sizing.category !== "generator") return;
+              if (event.key !== "End" && event.key !== "Home") return;
+              event.preventDefault();
+              const tick =
+                event.key === "End" ? generatorControlMax : generatorMin;
+              if (hydroEngaged) resizeHydro(tick);
+              else setGeneratorSize(tick);
             }}
             onPointerUp={(event) => {
               const tick = Number(event.currentTarget.value);
@@ -1035,7 +1166,7 @@ export default function DesktopBuildRail({
                             game,
                             facility.peakW,
                             ownedSite?.territoryId,
-                            ownedSite?.id,
+                            ownedSite?.id ?? siteId,
                           )
                       : undefined
                   }
@@ -1053,6 +1184,7 @@ export default function DesktopBuildRail({
                   territoryId={ownedSite?.territoryId}
                   tileId={ownedSite?.id}
                   lockedTile={!!ownedSite}
+                  onShowMap={facility.name === "Hydro" ? onShowMap : undefined}
                   resilienceOptions={resilienceBuildOptions(facility, game)}
                   onUseSiteMaximum={(size) => choose(facility, size)}
                   onUseMaxSize={(size) => choose(facility, size)}

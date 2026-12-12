@@ -392,12 +392,7 @@ export function GENERATORS(
 
   let hydroAvailability = state.multiplayer?.territorial
     ? multiplayerHydroAvailability(state, peakW, tileId)
-    : getHydroAvailability(
-        state,
-        peakW,
-        territoryId,
-        hasTerritoryNetwork(state) ? tileId : undefined,
-      );
+    : getHydroAvailability(state, peakW, territoryId, tileId);
   // Only standing-capacity expansion passes its already-owned site. Fresh builds retain the
   // inventory rules above; this does not release or change any real site reservation.
   if (pinnedHydroSiteId) {
@@ -408,6 +403,8 @@ export function GENERATORS(
         remaining: [site],
         eligible: peakW <= site.maxPeakW ? [site] : [],
         selected: peakW <= site.maxPeakW ? site : undefined,
+        pinnedToTile: true,
+        tileSite: site,
         largest: site,
       };
   }
@@ -837,6 +834,12 @@ export function GENERATORS(
       description:
         "Low direct emissions and controllable output, but limited by water and suitable sites",
       available: year > 1882 && hydroAvailability.status === "available",
+      ...(tileId !== undefined &&
+        !state.multiplayer?.territorial &&
+        !hasTerritoryNetwork(state) &&
+        hydroAvailability.tileSite && {
+          hydroSiteId: hydroAvailability.tileSite.id,
+        }),
       buildCost: scaledBuildCost(
         hydroCostPerW(year),
         100000000,
@@ -850,7 +853,9 @@ export function GENERATORS(
       maxPeakW: generatorMaxPeakW(
         state,
         "Hydro",
-        hydroAvailability.largest?.maxPeakW ?? 0,
+        (hydroAvailability.pinnedToTile
+          ? hydroAvailability.tileSite?.maxPeakW
+          : hydroAvailability.largest?.maxPeakW) ?? 0,
       ),
       btuPerWh: 0,
       spinMinutes: 1,
