@@ -224,7 +224,7 @@ function railSites(game: GameType, options: FacilityShoppingType[]) {
   );
 }
 
-/** Largest remaining hydro site, or the chosen site when the open plant fits it. */
+/** The chosen dam owns the cap even when the open plant needs to shrink. */
 function hydroSliderMaxTick(
   game: GameType,
   watts: number,
@@ -234,10 +234,9 @@ function hydroSliderMaxTick(
   const availability = game.multiplayer?.territorial
     ? multiplayerHydroAvailability(game, watts, siteId)
     : getHydroAvailability(game, watts, tile?.territoryId, siteId);
-  const cap =
-    availability.pinnedToTile && availability.selected
-      ? availability.selected.maxPeakW
-      : availability.largest?.maxPeakW;
+  const cap = availability.pinnedToTile
+    ? availability.tileSite?.maxPeakW
+    : availability.largest?.maxPeakW;
   return cap && cap > 0 ? wToSliderTick(cap) : undefined;
 }
 
@@ -464,10 +463,15 @@ export default function DesktopBuildRail({
     return () => observer.disconnect();
   }, [condensed, options]);
   const cash = currentTick(game)?.cash ?? 0;
-  const canChoose = (facility: FacilityShoppingType) =>
-    !busy &&
-    (project?.name === facility.name ||
-      (sites.get(facility.name)?.minimumDue ?? Infinity) <= cash);
+  const canChoose = (facility: FacilityShoppingType) => {
+    const site = sites.get(facility.name);
+    return (
+      !busy &&
+      (project?.name === facility.name ||
+        site?.hydroTooLarge ||
+        (site?.minimumDue ?? Infinity) <= cash)
+    );
+  };
   const disabledReason = (facility: FacilityShoppingType) => {
     if (canChoose(facility) || busy) return undefined;
     const reason = sites.get(facility.name)?.reason;

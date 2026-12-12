@@ -577,8 +577,10 @@ export function GeneratorBuildItem(
     </Button>
   );
 
-  const siteMaximum =
-    props.hydroAvailability?.selected || props.hydroAvailability?.largest;
+  const availability = props.hydroAvailability;
+  const siteMaximum = availability?.pinnedToTile
+    ? availability.tileSite
+    : (availability?.selected ?? availability?.largest);
   const useSiteMaximumAction = siteMaximum &&
     generator.peakW !== siteMaximum.maxPeakW &&
     props.onUseSiteMaximum && (
@@ -1381,6 +1383,8 @@ function BuildGenerators(props: Props): React.JSX.Element {
     `${memoryKey}.exactSizes`,
     {},
   );
+  // The map's Hydro shortcut sizes this project without changing the next generator.
+  const [projectHydroSize, setProjectHydroSize] = React.useState<number>();
   // A remembered site/technology shortcut can outlive the era's minimum project size.
   // Hydro may exceed the global slider maximum because its physical site owns that limit.
   const shownExactSizes = legacyBounds
@@ -1393,6 +1397,8 @@ function BuildGenerators(props: Props): React.JSX.Element {
         ),
       )
     : exactSizes;
+  const exactSizeFor = (name: string) =>
+    name === "Hydro" && onPickSite ? projectHydroSize : shownExactSizes[name];
   const [preferredSort, setSort] = useToolState<GeneratorSortKey>(
     `${memoryKey}.sort`,
     "buildCost",
@@ -1427,7 +1433,7 @@ function BuildGenerators(props: Props): React.JSX.Element {
     airborneWindSpeeds,
     solarIrradiances,
   } = forecast ?? EMPTY_FORECAST;
-  const hydroSize = shownExactSizes.Hydro ?? sliderTickToW(shownSliderTick);
+  const hydroSize = exactSizeFor("Hydro") ?? sliderTickToW(shownSliderTick);
   const hydroAvailability = territorial
     ? multiplayerHydroAvailability(game, hydroSize, tileId)
     : getHydroAvailability(
@@ -1436,8 +1442,11 @@ function BuildGenerators(props: Props): React.JSX.Element {
         territoryNetwork ? territoryId : undefined,
         tileId,
       );
-  const hydroSiteMaximum =
-    hydroAvailability.selected ?? hydroAvailability.largest;
+  const hydroSiteMaximum = hydroAvailability.pinnedToTile
+    ? hydroAvailability.tileSite
+    : (hydroAvailability.selected ?? hydroAvailability.largest);
+  const showRegionalHydroSummary =
+    !!onPickSite && !buildGuide && !territorial && !hasTerritoryNetwork(game);
   const canUseSiteMaximum =
     !legacyBounds ||
     !hydroSiteMaximum ||
@@ -1458,13 +1467,14 @@ function BuildGenerators(props: Props): React.JSX.Element {
     buildGuide?.size ?? sliderTickToW(shownSliderTick),
   )
     .filter(({ name }) => !buildGuide || name === buildGuide.name)
-    .map((generator) =>
-      !buildGuide && shownExactSizes[generator.name] !== undefined
-        ? quoteGenerators(shownExactSizes[generator.name]).find(
+    .map((generator) => {
+      const size = exactSizeFor(generator.name);
+      return !buildGuide && size !== undefined
+        ? (quoteGenerators(size).find(
             (candidate) => candidate.name === generator.name,
-          ) || generator
-        : generator,
-    )
+          ) ?? generator)
+        : generator;
+    })
     .filter((generator) =>
       !tileId && specialSite === "hydro"
         ? generator.name === "Hydro"
@@ -1697,6 +1707,7 @@ function BuildGenerators(props: Props): React.JSX.Element {
           onSliderChange={(value) => {
             setSliderTick(value);
             setExactSizes({});
+            setProjectHydroSize(undefined);
             if (value !== sliderTick) props.onSizeChange?.();
           }}
           onSliderCommit={
@@ -1749,7 +1760,8 @@ function BuildGenerators(props: Props): React.JSX.Element {
                   showPrimer && g.name === "Hydro" ? dismissPrimer : undefined
                 }
                 hydroAvailability={
-                  !onPickSite && g.name === "Hydro"
+                  g.name === "Hydro" &&
+                  (!onPickSite || showRegionalHydroSummary)
                     ? hydroAvailability
                     : undefined
                 }
@@ -1758,7 +1770,12 @@ function BuildGenerators(props: Props): React.JSX.Element {
                   canUseSiteMaximum
                     ? (peakW) => {
                         revealResizedRow(g.name);
-                        setExactSizes((sizes) => ({ ...sizes, Hydro: peakW }));
+                        if (onPickSite) setProjectHydroSize(peakW);
+                        else
+                          setExactSizes((sizes) => ({
+                            ...sizes,
+                            Hydro: peakW,
+                          }));
                       }
                     : undefined
                 }
@@ -1770,7 +1787,7 @@ function BuildGenerators(props: Props): React.JSX.Element {
                     : (peakW) => {
                         const siteCap =
                           g.name === "Hydro" && !onPickSite
-                            ? hydroAvailability.largest?.maxPeakW
+                            ? hydroSiteMaximum?.maxPeakW
                             : undefined;
                         const limit =
                           siteCap !== undefined && siteCap < peakW
@@ -1796,6 +1813,10 @@ function BuildGenerators(props: Props): React.JSX.Element {
                                 startingGrid,
                               )) ?? limit;
                         revealResizedRow(g.name);
+                        if (g.name === "Hydro" && onPickSite) {
+                          setProjectHydroSize(size);
+                          return;
+                        }
                         setExactSizes((sizes) => ({
                           ...sizes,
                           [g.name]: size,
