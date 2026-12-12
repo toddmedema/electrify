@@ -628,8 +628,10 @@ it.each([0, 0.6, 0.8])(
           t,
           matches: true,
         });
-        if (t === 0 || t === 1) expect(left).toEqual(Float32Array.of(0, 1, 0));
       }
+      const upright = Float32Array.of(0, 1, 0);
+      expect(reliefVertex(hill, ax, az).normal).toEqual(upright);
+      expect(reliefVertex(hill, bx, bz).normal).toEqual(upright);
     }
   },
 );
