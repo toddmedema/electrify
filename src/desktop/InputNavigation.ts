@@ -34,7 +34,7 @@ function visible(element: HTMLElement): boolean {
 
 function activePopup(popup: HTMLElement): boolean {
   if (!visible(popup)) return false;
-  // A scenario choice pauses the clock without taking the controller away from the grid.
+  // Scenario choices and project site selection share input with the workspace.
   if (popup.getAttribute("aria-modal") === "false") return false;
   if (!popup.matches('[role="listbox"].MuiMenu-list')) return true;
   // MUI Select restores focus and removes aria-controls when closing, while its listbox

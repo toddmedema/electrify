@@ -150,6 +150,7 @@ export default function MapPanelWindow({
   project?: {
     catalogue: boolean;
     focusKey: React.Key;
+    selectingSite?: boolean;
     headerRef?: React.Ref<HTMLElement>;
   };
   children: React.ReactNode;
@@ -328,6 +329,7 @@ export default function MapPanelWindow({
           : "gameToolPanel"
       }
       role={project && !project.catalogue ? "dialog" : undefined}
+      aria-modal={project?.selectingSite ? false : undefined}
       data-resizable={floating ? "true" : undefined}
       aria-label={project ? undefined : label}
       aria-labelledby={project ? titleId : undefined}
@@ -439,12 +441,14 @@ export function MapProjectPanel({
   title,
   catalogue,
   focusKey,
+  selectingSite,
   onClose,
   children,
 }: {
   title: string;
   catalogue: boolean;
   focusKey: React.Key;
+  selectingSite?: boolean;
   onClose: (dismissedBy?: KeyboardEvent) => void;
   children: React.ReactNode;
 }) {
@@ -456,7 +460,7 @@ export function MapProjectPanel({
       tool="BUILD_GENERATORS"
       label={title}
       icon={catalogue && <ConceptIcon concept="build" decorative />}
-      project={{ catalogue, focusKey, headerRef }}
+      project={{ catalogue, focusKey, selectingSite, headerRef }}
       onClose={onClose}
     >
       {children}

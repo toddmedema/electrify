@@ -202,6 +202,9 @@ export default function ProjectBuild({
       catalogue={catalogue}
       title={catalogue ? "Build" : title}
       focusKey={`${catalogue}:${candidate ?? "sites"}`}
+      selectingSite={
+        !catalogue && candidate === undefined && compatibleSites > 0
+      }
       onClose={(dismissedBy) => {
         if (!lock.current) onClose(dismissedBy);
       }}
