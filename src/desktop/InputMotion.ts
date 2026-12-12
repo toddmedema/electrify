@@ -45,17 +45,25 @@ export function inputRepeater<T>(
 export const sizeRepeatInterval = (heldMs: number) =>
   100 - Math.min(1, Math.max(0, (heldMs - FIRST_REPEAT_MS) / 1000)) * 50;
 
+function canScroll(element: HTMLElement) {
+  return (
+    element.scrollHeight > element.clientHeight &&
+    /^(auto|scroll)$/.test(getComputedStyle(element).overflowY)
+  );
+}
+
 export function scrollControllerPane(pane: HTMLElement, y: number) {
   if (!y) return;
   const body = pane.querySelector<HTMLElement>(".gameToolBody") ?? pane;
   const scrollables = [body, ...body.querySelectorAll<HTMLElement>("*")].filter(
-    (element) =>
-      element.scrollHeight > element.clientHeight &&
-      /^(auto|scroll)$/.test(getComputedStyle(element).overflowY),
+    canScroll,
   );
   const scroller =
     scrollables.findLast((element) =>
       element.contains(document.activeElement),
-    ) ?? scrollables[0];
+    ) ??
+    scrollables[0] ??
+    // Short Build layouts scroll the panel instead of its body or catalogue.
+    (body !== pane && canScroll(pane) ? pane : undefined);
   if (scroller) scroller.scrollTop += y * 24;
 }

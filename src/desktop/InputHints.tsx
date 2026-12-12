@@ -121,7 +121,12 @@ export default function InputHints() {
                   dialogOpen({
                     open: true,
                     title: "Controller controls",
-                    message: <FullControlsHelp />,
+                    // Opening help switches to Menu, which omits Gameplay pan bindings.
+                    message: (
+                      <FullControlsHelp
+                        openingGlyphs={getInputPresentation().glyphs}
+                      />
+                    ),
                     closeText: "Close controls",
                     focusCancel: true,
                   }),
@@ -185,8 +190,27 @@ export function ControlsLegend({
   );
 }
 
-/** The existing app dialog owns pause, Back and focus restoration; glyphs stay live when remapped. */
-function FullControlsHelp() {
+function helpRow(
+  hint: Hint,
+  glyphs: DesktopInputFrame["glyphs"],
+  showUnbound: boolean,
+) {
+  const binding = glyphHint(hint, glyphs, showUnbound);
+  return (
+    binding && (
+      <div key={hint[0]} tabIndex={0} className="controllerHelpRow">
+        {binding}
+      </div>
+    )
+  );
+}
+
+/** The app dialog owns pause, Back and focus restoration. Standard bindings stay live. */
+function FullControlsHelp({
+  openingGlyphs,
+}: {
+  openingGlyphs: DesktopInputFrame["glyphs"];
+}) {
   const state = useSyncExternalStore(
     subscribeInputPresentation,
     getInputPresentation,
@@ -207,11 +231,8 @@ function FullControlsHelp() {
           : "Use the left stick to move between controls. The right stick aims on the map and scrolls an open tool."}
       </p>
       <div className="controllerHelpGrid">
-        {allHints.map((hint) => (
-          <div key={hint[0]} tabIndex={0} className="controllerHelpRow">
-            {glyphHint(hint, state.glyphs, true)}
-          </div>
-        ))}
+        {allHints.map((hint) => helpRow(hint, state.glyphs, true))}
+        {legacyPanHints.map((hint) => helpRow(hint, openingGlyphs, false))}
       </div>
       <p>
         Move left or right on a focused chart to inspect its data points. Back
