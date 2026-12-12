@@ -151,6 +151,28 @@ test("updates avenue grid service without rebuilding its street mesh", () => {
   expect(roads(false)?.onPlayerGrid).toBeUndefined();
 });
 
+test("keeps other companies' streets and buildings independent of player grid service", () => {
+  const { builder } = setup();
+  const site = view();
+  site.tile = { ...site.tile, terrain: "city" };
+  const tiles = [site.tile];
+  const cityArt = (tileView: TerritoryTileView) =>
+    builder
+      .build([tileView], tiles, [], 0, "run")
+      .filter(({ id }) => id.startsWith("city-"));
+
+  const local = cityArt(site);
+  expect(local.map(({ onPlayerGrid }) => onPlayerGrid)).toEqual([true, true]);
+  const otherCompany = cityArt({ ...site, owned: false, ownerKey: "peer:2" });
+  expect(otherCompany.map(({ onPlayerGrid }) => onPlayerGrid)).toEqual([
+    undefined,
+    undefined,
+  ]);
+  expect(otherCompany.map(({ model }) => model)).toEqual(
+    local.map(({ model }) => model),
+  );
+});
+
 test.each(["standard", "high"] as const)(
   "builds one %s building across vacant city lots and clears both lots for a project",
   (graphicsQuality) => {
