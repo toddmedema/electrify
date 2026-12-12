@@ -44,6 +44,7 @@ import type { TerritoryTileView } from "./TerritoryMapState";
 const HOME = { q: 0, r: 0 };
 const CORE_CELLS = regionalHexes(REGIONAL_MAP_RADIUS);
 const MIN_CONNECTED_BUILD_SITES = 2;
+const MAX_HYDRO_WATER_DISTANCE = 2;
 // Allow validated plots in the new outer rings as well as the original placement area.
 const MAX_REGIONAL_PLACEMENT_RADIUS =
   REGIONAL_MAP_RADIUS + 8 + STARTING_TERRITORY_BUFFER;
@@ -300,7 +301,7 @@ function layoutFor(
     const position = plotNear(game.location, site.lat, site.lon);
     const nearby = firstSite(reservoirs, 1, available, position);
     const cell =
-      nearby && distance(nearby, position) <= 2
+      nearby && distance(nearby, position) <= MAX_HYDRO_WATER_DISTANCE
         ? nearby
         : {
             ...firstSite(spareLand(unbought), 1, unbought, position)!,
@@ -357,9 +358,8 @@ function layoutFor(
     placements.set(tileId(cell), facility);
   }
 
-  // One remaining named site per free water hex. Standing plants and retired receipts
-  // are already reserved, so a new name cannot move them. The closer site keeps a
-  // contested hex. A lake is added only when no free water remains.
+  // One remaining named site per nearby free water hex. Standing plants and retired
+  // receipts are reserved. A site without nearby water gets a schematic lake.
   const siteOnTile = new Map<
     FrontierTerritoryId,
     { hydroSiteId: string; maxPeakW: number }
@@ -394,6 +394,7 @@ function layoutFor(
       const position = plotNear(game.location, site.lat, site.lon);
       for (const cell of open) {
         const span = distance(cell, position);
+        if (span > MAX_HYDRO_WATER_DISTANCE) continue;
         const claimed = best && unassigned[best.index];
         if (
           !best ||

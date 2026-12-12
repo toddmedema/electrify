@@ -84,37 +84,22 @@ it("builds and restores a regional project on the selected plot", () => {
 const hydroProject = { name: "Hydro", fuel: "Hydro", peakW: 10e6 } as const;
 
 it("rejects a reviewed regional Hydro purchase when the same-priced dam on the plot changes", () => {
-  const game = createGame({ scenarioId: 107, seed: 123 });
+  const game = createGame({ scenarioId: 100, seed: 123 });
   currentTick(game)!.cash = 1e12;
-  const originalSites = projectMapSites(
-    game,
-    hydroProject,
-    regionalMapViews(game),
-  );
+  const tileId = "frontier:-2:-3";
+  const original = projectSiteQuote(game, hydroProject, tileId);
+  if (!original.facility) throw new Error(original.reason);
   const offMapQuote = getBuildFacilityQuote(game, hydroProject)!;
   const changed = gameReducer(
     game,
     buildFacility({ facility: offMapQuote, financed: false }),
   );
   expect(changed.facilities).toHaveLength(game.facilities.length + 1);
-  const updatedSites = projectMapSites(
-    changed,
-    hydroProject,
-    regionalMapViews(changed),
-  );
-  const original = [...originalSites.values()].find(({ tile, facility }) => {
-    const updated = updatedSites.get(tile.id);
-    return (
-      updated &&
-      tile.hydroSiteId !== updated.tile.hydroSiteId &&
-      updated.facility.buildCost === facility.buildCost
-    );
-  });
-  if (!original)
-    throw new Error(
-      "Expected an offered plot to change dams without changing the price",
-    );
-  const updated = updatedSites.get(original.tile.id)!;
+  const updated = projectSiteQuote(changed, hydroProject, tileId);
+  if (!updated.facility) throw new Error(updated.reason);
+  expect(original.tile.hydroSiteId).toBe("tiger-creek-us");
+  expect(updated.tile.hydroSiteId).toBe("donnells-us");
+  expect(updated.facility.buildCost).toBe(original.facility.buildCost);
   const order = {
     facility: original.facility,
     financed: false,
