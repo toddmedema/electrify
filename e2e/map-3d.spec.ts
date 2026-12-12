@@ -136,6 +136,8 @@ test("high quality graphics changes the live map and restores the saved choice",
   await page.emulateMedia({ reducedMotion: "reduce" });
   await page.addInitScript(() => {
     Math.random = () => 0.25;
+    if (localStorage.getItem("highQualityGraphics") === null)
+      localStorage.setItem("highQualityGraphics", "false");
   });
   const { map, canvas } = await startPausedMap(page);
   const viewport = map.locator(".territoryMapViewport");

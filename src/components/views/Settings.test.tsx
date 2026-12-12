@@ -329,7 +329,7 @@ describe("Settings", () => {
     expect(scale.compareDocumentPosition(advanced)).toBe(
       Node.DOCUMENT_POSITION_FOLLOWING,
     );
-    scale.focus();
+    act(() => scale.focus());
     await userEvent.tab();
     expect(advanced).toHaveFocus();
     await userEvent.tab();

@@ -93,23 +93,22 @@ export async function verifyMenuKeyboard(page: Page): Promise<void> {
     name: "Graphics quality",
     exact: true,
   });
-  const selectedGraphics = graphics.getByRole("button", { pressed: true });
+  const low = graphics.getByRole("button", { name: "Low", exact: true });
+  const high = graphics.getByRole("button", { name: "High", exact: true });
+  const startsHigh = (await high.getAttribute("aria-pressed")) === "true";
+  const [selectedGraphics, otherGraphics] = startsHigh
+    ? [high, low]
+    : [low, high];
   await expect(selectedGraphics).toBeFocused();
-  const startingGraphics = (await selectedGraphics.innerText()).trim();
-  await page.keyboard.press("ArrowRight");
-  const otherGraphics = graphics.getByRole("button", { pressed: false });
+  await page.keyboard.press(startsHigh ? "ArrowLeft" : "ArrowRight");
   await expect(otherGraphics).toBeFocused();
   await expect(selectedGraphics).toHaveAttribute("aria-pressed", "true");
   await page.keyboard.press("Enter");
   await expect(otherGraphics).toHaveAttribute("aria-pressed", "true");
-  await page.keyboard.press("ArrowRight");
-  const restoredGraphics = graphics.getByRole("button", {
-    name: startingGraphics,
-    exact: true,
-  });
-  await expect(restoredGraphics).toBeFocused();
+  await page.keyboard.press(startsHigh ? "ArrowRight" : "ArrowLeft");
+  await expect(selectedGraphics).toBeFocused();
   await page.keyboard.press("Enter");
-  await expect(restoredGraphics).toHaveAttribute("aria-pressed", "true");
+  await expect(selectedGraphics).toHaveAttribute("aria-pressed", "true");
 
   await page.keyboard.press("ArrowDown");
   const scale = page.getByRole("combobox", {
