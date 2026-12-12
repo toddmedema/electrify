@@ -87,12 +87,15 @@ export function tileSiteLimitLabel(
   tile: TerritoryTileDefinition,
 ): string | undefined {
   if (tile.city) return undefined;
-  if (tile.terrain === "river" || tile.terrain === "lake") {
-    if (tile.siteKind !== "hydro" || !(tile.maxPeakW > 0)) return undefined;
+  const inlandWater = tile.terrain === "river" || tile.terrain === "lake";
+  if (inlandWater && tile.siteKind === "hydro") {
+    if (!(tile.maxPeakW > 0)) return undefined;
     const name = tile.hydroSiteId && getHydroSite(tile.hydroSiteId)?.name;
     if (!name) return undefined;
     return `${name} · ${formatWatts(territoryTilePowerLimit(tile))} max`;
   }
+  if (inlandWater && !(tile.siteKind === "general" && isCityRiver(tile)))
+    return undefined;
   if (isGeneralBuildingLand(tile)) {
     const limits = ordinarySiteLimitList(
       isCityRiver(tile) ? "city" : tile.terrain,

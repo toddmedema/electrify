@@ -315,6 +315,9 @@ export default function DesktopBuildRail({
     hydroCapTick === undefined
       ? generatorMax
       : Math.max(generatorMin, hydroCapTick);
+  const generatorControlWatts = hydroEngaged
+    ? hydroWatts
+    : sliderTickToW(generatorSize);
   const generatorControlTick = hydroEngaged
     ? wToSliderTick(hydroWatts)
     : generatorSize;
@@ -537,8 +540,18 @@ export default function DesktopBuildRail({
     const generator = generatorSizeButton.current;
     const storage = storageSizeButton.current;
     const technologies = technologyList.current;
-    const adjustSize = (event: WheelEvent, isStorageSize: boolean) => {
+    const adjustSize = (
+      event: WheelEvent,
+      target: "storage" | "shared-generator" | "hydro" | "active-generator",
+    ) => {
       if (event.ctrlKey || event.metaKey) return;
+      const controls = generatorBounds.current;
+      const isStorageSize = target === "storage";
+      const resizeHydro =
+        target === "hydro" || target === "active-generator"
+          ? controls.resizeHydro
+          : undefined;
+      if (target === "hydro" && !resizeHydro) return;
       const delta =
         Math.abs(event.deltaX) > Math.abs(event.deltaY)
           ? event.deltaX
@@ -547,9 +560,11 @@ export default function DesktopBuildRail({
 
       event.preventDefault();
       event.stopPropagation();
-      const controls = generatorBounds.current;
-      const { min, max } = isStorageSize ? storageBounds : controls;
-      const resizeHydro = isStorageSize ? undefined : controls.resizeHydro;
+      const { min, max } = isStorageSize
+        ? storageBounds
+        : resizeHydro
+          ? controls
+          : { min: generatorMin, max: generatorMax };
       const step = Math.sign(delta);
       if (isStorageSize)
         setStorageSize((tick) => Math.max(min, Math.min(max, tick + step)));
@@ -574,8 +589,9 @@ export default function DesktopBuildRail({
         );
       }
     };
-    const adjustPower = (event: WheelEvent) => adjustSize(event, false);
-    const adjustEnergy = (event: WheelEvent) => adjustSize(event, true);
+    const adjustPower = (event: WheelEvent) =>
+      adjustSize(event, "active-generator");
+    const adjustEnergy = (event: WheelEvent) => adjustSize(event, "storage");
     const adjustTechnologySize = (event: WheelEvent) => {
       if (
         !event.shiftKey ||
@@ -586,7 +602,14 @@ export default function DesktopBuildRail({
       const icon = event.target.closest<HTMLButtonElement>(
         "button[data-build-size]",
       );
-      if (icon) adjustSize(event, icon.dataset.buildSize === "storage");
+      switch (icon?.dataset.buildSize) {
+        case "storage":
+          return adjustSize(event, "storage");
+        case "hydro":
+          return adjustSize(event, "hydro");
+        case "shared-generator":
+          return adjustSize(event, "shared-generator");
+      }
     };
     // Cancel the native scroll before the list can scroll or dismiss the popover.
     generator?.addEventListener("wheel", adjustPower, { passive: false });
@@ -840,7 +863,9 @@ export default function DesktopBuildRail({
   const sizeControl = (storage: boolean) => {
     const category = storage ? "storage" : "generator";
     const label = sizeControlLabel(storage);
-    const value = sliderTickToW(storage ? storageSize : generatorControlTick);
+    const value = storage
+      ? formatWattHours(sliderTickToW(storageSize))
+      : formatWatts(generatorControlWatts);
     const expanded = sizing?.category === category;
     const open = (button: HTMLButtonElement, pinned: boolean) => {
       if (busy || suppressFocus.current || (!pinned && sizing?.pinned)) return;
@@ -854,7 +879,7 @@ export default function DesktopBuildRail({
         ref={storage ? storageSizeButton : generatorSizeButton}
         className="desktopBuildSize"
         disabled={busy}
-        aria-label={`${label}: ${storage ? formatWattHours(value) : formatWatts(value)}`}
+        aria-label={`${label}: ${value}`}
         aria-expanded={expanded}
         aria-controls={expanded ? sizingId : undefined}
         onMouseEnter={(event) => open(event.currentTarget, false)}
@@ -868,7 +893,7 @@ export default function DesktopBuildRail({
         }}
       >
         <span>{label}</span>
-        <strong>{storage ? formatWattHours(value) : formatWatts(value)}</strong>
+        <strong>{value}</strong>
       </Button>
     );
   };
@@ -972,7 +997,13 @@ export default function DesktopBuildRail({
                     <button
                       type="button"
                       className="desktopBuildTechnology"
-                      data-build-size={storage ? "storage" : "generator"}
+                      data-build-size={
+                        storage
+                          ? "storage"
+                          : item.name === "Hydro"
+                            ? "hydro"
+                            : "shared-generator"
+                      }
                       aria-disabled={!canChoose(item)}
                       draggable={
                         !!onProjectDrag &&
@@ -1054,7 +1085,7 @@ export default function DesktopBuildRail({
             aria-valuetext={
               sizing.category === "storage"
                 ? formatWattHours(sliderTickToW(storageSize))
-                : formatWatts(sliderTickToW(generatorControlTick))
+                : formatWatts(generatorControlWatts)
             }
             min={
               sizing.category === "storage" ? storageBounds.min : generatorMin

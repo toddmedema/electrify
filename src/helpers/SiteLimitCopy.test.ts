@@ -127,6 +127,14 @@ describe("tile and menu labels", () => {
     );
   });
 
+  it("lists city limits on a buildable urban riverbank, not on scenic water", () => {
+    const river = tile("river", "general");
+    expect(tileSiteLimitLabel({ ...river, urbanRiver: true })).toBe(
+      "Site limit · solar 150MW, wind 300MW, other plants and storage 1GW",
+    );
+    expect(tileSiteLimitLabel(river)).toBeUndefined();
+  });
+
   it("keeps a named site to its own cap", () => {
     expect(
       tileSiteLimitLabel({
