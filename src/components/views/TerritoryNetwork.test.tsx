@@ -132,18 +132,15 @@ jest.mock("./TerritoryHexMap", () => ({
         )
         .map(({ tile }) => {
           const key = mockTerritoryMapTileKey(tile);
-          const development = (
-            jest.requireActual("../base/TerritoryMapLayout") as {
-              valleyDevelopmentLabel: (tile: {
-                hydroSiteId?: string;
-                maxPeakW: number;
-              }) => string | undefined;
-            }
-          ).valleyDevelopmentLabel(tile);
+          const { valleyDevelopmentLabel } = jest.requireActual<
+            typeof import("../base/TerritoryMapLayout")
+          >("../base/TerritoryMapLayout");
+          const development = valleyDevelopmentLabel(tile);
           return (
             <button
               className="territoryTileTarget"
               data-map-target={key}
+              data-testid={`tile-${key}`}
               tabIndex={props.selected === key ? 0 : -1}
               key={key}
               aria-pressed={props.selected === key}
@@ -275,13 +272,8 @@ function show(
     ...utils,
   };
 }
-const inspect = (id: TerritoryTileId) => {
-  const button = document.querySelector<HTMLButtonElement>(
-    `[data-map-target="${id}"]`,
-  );
-  if (!button) throw new Error(`Missing map tile ${id}`);
-  fireEvent.click(button);
-};
+const inspect = (id: TerritoryTileId) =>
+  fireEvent.click(screen.getByTestId(`tile-${id}`));
 const surface = () => screen.getByRole("dialog");
 const catalogue = () => screen.getByRole("region", { name: "Build" });
 async function openProjectPlanner(button: HTMLElement) {
@@ -1232,9 +1224,10 @@ it.each([
         name: `${name} · ${formatWatts(maximum)}`,
       }),
     ).toBeVisible();
-    expect(
-      document.querySelector(`[data-map-target="${siteId}"]`),
-    ).toHaveAttribute("aria-pressed", "true");
+    expect(screen.getByTestId(`tile-${siteId}`)).toHaveAttribute(
+      "aria-pressed",
+      "true",
+    );
     expect(currentTick(store.getState().game)!.cash).toBe(1e9);
     expect(store.getState().game.facilities).toHaveLength(
       game.facilities.length,
@@ -1472,12 +1465,14 @@ it("names a fitting hydro site and refuses one that cannot hold the plant", asyn
     ),
   ).toBeVisible();
   expect(screen.getByRole("button", { name: "Cash" })).toBeEnabled();
-  const racineButton = document.querySelector(
-    `[data-map-target="${racine.id}"]`,
-  );
-  const riverButton = document.querySelector(`[data-map-target="${river.id}"]`);
-  fireEvent.focus(riverButton!);
-  fireEvent.click(riverButton!);
+  const racineButton = screen.getByRole("button", {
+    name: `Inspect ${racine.id}`,
+  });
+  const riverButton = screen.getByRole("button", {
+    name: `Inspect ${river.id}`,
+  });
+  fireEvent.focus(riverButton);
+  fireEvent.click(riverButton);
   expect(racineButton).toHaveAttribute("aria-pressed", "true");
   expect(screen.getByRole("button", { name: "Cash" })).toBeEnabled();
   inspect(yough.id);

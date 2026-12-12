@@ -420,7 +420,7 @@ it("chooses the exact storage technology limit without requiring affordable cash
   expect(currentTick(store.getState().game)!.cash).toBe(0);
 });
 
-function reviewNamedHydro(tileId: string) {
+function reviewNamedHydro(tileId: TerritoryTileId) {
   const game = createGame({ scenarioId: 103 });
   currentTick(game)!.cash = 1e9;
   const store = configureStore({

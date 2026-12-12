@@ -712,10 +712,16 @@ export function regionalTileCoordinates(
 export function regionalProjectSites(
   views: readonly TerritoryTileView[],
   facility: Pick<FacilityShoppingType, "name" | "fuel" | "peakWh">,
-): TerritoryTileDefinition[] {
+): Array<Extract<TerritoryTileDefinition, { maxPeakW: number }>> {
   const available = views.filter(
-    ({ tile, reserved }) =>
-      !reserved && !tile.city && regionalTileCoordinates(tile.id),
+    (
+      view,
+    ): view is TerritoryTileView & {
+      tile: Extract<TerritoryTileDefinition, { maxPeakW: number }>;
+    } =>
+      !view.reserved &&
+      !view.tile.city &&
+      !!regionalTileCoordinates(view.tile.id),
   );
   const conventionalHydro =
     facility.fuel === "Hydro" && facility.peakWh === undefined;

@@ -15,7 +15,7 @@ function tile(
   terrain: TerritoryTileDefinition["terrain"],
   siteKind: NonNullable<TerritoryTileDefinition["siteKind"]>,
   maxPeakW = 0,
-): TerritoryTileDefinition {
+): Extract<TerritoryTileDefinition, { maxPeakW: number }> {
   return {
     id: `${terrain}-${siteKind}` as TerritoryTileDefinition["id"],
     territoryId: "champlain",

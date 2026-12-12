@@ -1936,16 +1936,15 @@ it("prices only the named hydro sites that can hold the plant", () => {
       <Workspace />
     </Provider>,
   );
-  const button = (id: string) =>
-    document.querySelector<HTMLButtonElement>(`[data-map-target="${id}"]`)!;
-  const racineButton = button(racine);
-  expect(racineButton.querySelector(".territoryTilePrice")).not.toBeNull();
+  const racineButton = screen.getByRole("button", { name: /Inspect Racine/ });
+  const price = formatPurchasePrice(projectSiteCapitalCost(sites.get(racine)!));
+  expect(within(racineButton).getByText(price)).toBeVisible();
   fireEvent.click(screen.getByRole("button", { name: "Show Yough" }));
-  const youghButton = button(yough);
-  expect(youghButton.querySelector(".territoryTilePrice")).toBeNull();
-  expect(youghButton).toHaveAccessibleName(
-    /Hydro is too large for this site\. Up to 10MW here\./,
-  );
+  const youghButton = screen.getByRole("button", {
+    name: /Hydro is too large for this site\. Up to 10MW here\./,
+    pressed: true,
+  });
+  expect(within(youghButton).queryByText(/^\$/)).not.toBeInTheDocument();
 });
 
 it("offers Rapid connection mode on a regional map and starts a priced connection", async () => {

@@ -700,7 +700,7 @@ export default function DesktopBuildRail({
     if (busy) return;
     const requested = isStorage(option) ? option.peakWh : option.peakW;
     const size = buildGuide?.size ?? exactSize ?? requested;
-    const selected =
+    const selected: FacilityShoppingType | undefined =
       size === requested
         ? option
         : (catalogueMode
