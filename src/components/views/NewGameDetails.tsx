@@ -13,7 +13,7 @@ import { DIFFICULTY_LABELS, MONTHS } from "../../Constants";
 import DifficultyPicker from "../base/DifficultyPicker";
 import { getScenario } from "../../data/Scenarios";
 import { getScenarioLocation } from "../../helpers/Locations";
-import { prefetchScenarioData } from "../../helpers/OfflineData";
+import { prefetchLocationWeather } from "../../OfflineWeatherData";
 import CoopBrowseBar, { CoopStartButton } from "../base/CoopBrowseBar";
 import {
   ChallengeInvitation,
@@ -63,7 +63,7 @@ export default class NewGameDetails extends React.Component<Props, State> {
   }
 
   public componentDidMount() {
-    if (this.state.location) void prefetchScenarioData(this.state.location);
+    if (this.state.location) void prefetchLocationWeather(this.state.location);
   }
 
   public componentDidUpdate(prevProps: Props) {

@@ -1,6 +1,8 @@
 const CACHE_VERSION = "electrify-v2";
 const WEATHER_INDEX = "/data/weather/index.json";
 const DATA_CENTER_CUSTOMERS = "/data/data-center-customers.json";
+const PHYSICAL_SOLO_WATER = "/data/physical-solo-water-v4.json";
+const SHA256_INTEGRITY = /^sha256-[A-Za-z0-9+/]{43}=$/;
 // Generated from public/images at build time (scripts/generate-icon-manifest.js).
 const ICON_MANIFEST = "/icons.json";
 // Audio paths are not content-hashed and cached tracks are never revalidated. Replacing an
@@ -42,6 +44,23 @@ function absoluteUrl(request) {
     typeof request === "string" ? request : request.url,
     self.location.origin,
   ).href;
+}
+
+function physicalSoloWaterRequest(integrity) {
+  if (typeof integrity === "string" && SHA256_INTEGRITY.test(integrity))
+    return new Request(absoluteUrl(PHYSICAL_SOLO_WATER), { integrity });
+}
+
+function cacheKey(request) {
+  if (typeof request !== "string" && request.integrity) {
+    const url = new URL(request.url);
+    if (url.pathname === PHYSICAL_SOLO_WATER) {
+      // A partial deploy must leave the last page and its matching atlas playable.
+      url.searchParams.set("integrity", request.integrity);
+      return url.href;
+    }
+  }
+  return request;
 }
 
 async function matchesIntegrity(response, integrity) {
@@ -93,7 +112,7 @@ async function fetchAndCache(cache, url, durable = false, retainWrite) {
         throw new Error(`Integrity mismatch fetching ${absoluteUrl(url)}`);
       const stored = (async () => {
         try {
-          await cache.put(url, response.clone());
+          await cache.put(cacheKey(url), response.clone());
           await notifyWeatherCached(url);
         } catch {
           if (durable) throw new Error(`Could not cache ${absoluteUrl(url)}`);
@@ -130,7 +149,10 @@ async function cacheBuild() {
   if (!manifestResponse.ok) {
     throw new Error(`${manifestResponse.status} fetching ${ASSET_MANIFEST}`);
   }
-  const { files, entrypoints } = await manifestResponse.json();
+  const { files, entrypoints, physicalSoloWaterIntegrity } =
+    await manifestResponse.json();
+  const atlas = physicalSoloWaterRequest(physicalSoloWaterIntegrity);
+  if (!atlas) throw new Error("The build is missing regional water integrity");
   const assets = Object.values(files).filter(
     (file) => file.startsWith("/static/") && !/\.(map|txt)$/.test(file),
   );
@@ -141,7 +163,10 @@ async function cacheBuild() {
   )
     .filter(({ cached }) => !cached)
     .map(({ url }) => url);
-  await Promise.all(missing.map((url) => fetchAndCache(cache, url, true)));
+  await Promise.all([
+    cacheWhenNeeded(cache, atlas),
+    ...missing.map((url) => fetchAndCache(cache, url, true)),
+  ]);
 
   const page = await fetch("/", { cache: "no-cache" });
   const html = await page.clone().text();
@@ -168,7 +193,7 @@ function weatherRequests(weather) {
             typeof entry.id === "string" &&
             LOCATION_ID.test(entry.id) &&
             typeof entry.integrity === "string" &&
-            /^sha256-[A-Za-z0-9+/]{43}=$/.test(entry.integrity),
+            SHA256_INTEGRITY.test(entry.integrity),
         )
         .map(
           ({ id, integrity }) =>
@@ -178,14 +203,18 @@ function weatherRequests(weather) {
 }
 
 async function cacheWhenNeeded(cache, request) {
-  const cached = await cache.match(request);
+  const cached = await cache.match(cacheKey(request));
   const integrity = typeof request === "string" ? "" : request.integrity;
   if (!cached?.ok || !(await matchesIntegrity(cached, integrity)))
     await fetchAndCache(cache, request, true);
 }
 
 /** Fill holes and replace old bytes for a selected location and its watershed. */
-async function cacheScenarioData({ locationIds, weather }) {
+async function cacheScenarioData({
+  locationIds,
+  weather,
+  physicalSoloWaterIntegrity,
+}) {
   const requests = Array.isArray(weather)
     ? weatherRequests(weather)
     : Array.isArray(locationIds)
@@ -194,6 +223,8 @@ async function cacheScenarioData({ locationIds, weather }) {
           .map((id) => `/data/weather/${id}.bin`)
       : [];
   const cache = await caches.open(CACHE_VERSION);
+  const atlas = physicalSoloWaterRequest(physicalSoloWaterIntegrity);
+  if (atlas) requests.push(atlas);
   await Promise.allSettled(
     [...MARKET_DATA, ...requests].map((request) =>
       cacheWhenNeeded(cache, request),
@@ -322,7 +353,7 @@ self.addEventListener("fetch", (event) => {
 
   if (request.integrity || /\/data\/weather\/.*\.bin$/.test(url.pathname)) {
     let storage = Promise.resolve();
-    const verified = caches.match(request).then(async (cached) => {
+    const verified = caches.match(cacheKey(request)).then(async (cached) => {
       if (cached && (await matchesIntegrity(cached, request.integrity)))
         return cached;
       const cache = await caches.open(CACHE_VERSION);
