@@ -1037,7 +1037,7 @@ function build(
   const contacts = detailedFarms ? new MeshBuilder() : undefined;
   let supportY: number | undefined;
   let flatBuildPad: readonly Vec3[] | undefined;
-  let slopeNormal: ((x: number, z: number) => Vec3) | undefined;
+  let slopeNormal: ((x: number, z: number) => Vec3 | undefined) | undefined;
   const sharedFloor =
     terrain === "mountain" || terrain === "hills" || terrain === "city"
       ? landFloor(cache, turf)
@@ -1070,6 +1070,7 @@ function build(
         mask,
         variant,
         foothillEdges,
+        turf,
       );
       supportY = mountain.supportY;
       slopeNormal = mountain.normal;
@@ -1101,14 +1102,13 @@ function build(
               [clear, 0, clear],
               [clear, 0, -clear],
             ];
-      const normal = buildHillRelief(
+      slopeNormal = buildHillRelief(
         (face) => hillFace(relief, face, hexPad ? 0 : clear),
         hillSite,
         variant,
         hexPad,
         hexPad ? 0 : clear,
       );
-      if (!hexPad) slopeNormal = normal;
       break;
     }
     case "city":
@@ -1138,9 +1138,9 @@ function build(
       let normal = normals.get(key);
       if (!normal) {
         normal = slopeNormal(x, z);
-        normals.set(key, normal);
+        if (normal) normals.set(key, normal);
       }
-      raised.normals.set(normal, i);
+      if (normal) raised.normals.set(normal, i);
     }
   }
   const surfaceWater = water.build();

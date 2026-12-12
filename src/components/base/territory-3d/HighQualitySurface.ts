@@ -1,4 +1,5 @@
 import { CAMERA_COS, CAMERA_SIN } from "./Projection";
+import { FOOTHILL_RIM_ELEVATION } from "./HillModels";
 import { STRUCTURE_FINISH } from "./StructureFinishes";
 
 export const TERRAIN_SURFACE_MATERIAL = 14;
@@ -83,7 +84,7 @@ vec3 naturalSurfaceLit(vec3 base, vec3 normal, float footprint) {
     float frequency = canopy ? 30.0 : 36.0;
     float detail = resolvedDetail(footprint, frequency);
     vec3 fleck = materialNoise(grainSite * frequency + 7.0);
-    float rockFace = mountain ? smoothstep(0.07, 0.35, position.y) *
+    float rockFace = mountain ? smoothstep(${FOOTHILL_RIM_ELEVATION}, 0.38, position.y) *
       smoothstep(0.08, 0.53, 1.0 - normal.y) : 0.0;
     float texture = (mottle - 0.5) * mix(canopy ? 0.38 : 0.13, 0.050, meadow) +
       (fleck.x - 0.5) * detail * mix(canopy ? 0.38 : (0.12 + 0.11 * rockFace), 0.022, meadow);

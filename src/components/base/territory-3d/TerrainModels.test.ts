@@ -268,7 +268,14 @@ it("keeps rock, water and canopy materials separate from the regional ground col
   expect(getTerrainModel("ocean", { groundClimate: "arid" })).toBe(
     getTerrainModel("ocean", { groundClimate: "lush" }),
   );
-  for (const terrain of ["mountain", "river", "lake", "forest"] as const) {
+  // Exposed rock at the crest keeps its own color. The lower apron uses
+  // local turf so its edge blends into adjoining land.
+  const dryMountain = getTerrainModel("mountain", { groundClimate: "arid" });
+  const lushMountain = getTerrainModel("mountain", { groundClimate: "lush" });
+  expect(reliefVertex(dryMountain, 0, 0).color).toEqual(
+    reliefVertex(lushMountain, 0, 0).color,
+  );
+  for (const terrain of ["river", "lake", "forest"] as const) {
     const { mesh: dry } = getTerrainModel(terrain, {
       groundClimate: "arid",
     }).parts.at(-1)!;
