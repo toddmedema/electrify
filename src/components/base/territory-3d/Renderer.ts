@@ -91,6 +91,7 @@ const FOG_MIX = [0, 0.07, 0.14, 0.22];
 const FOG_SATURATION = [1, 0.9, 0.78, 0.66];
 const MAP_BORDER_MATERIAL = 4;
 const CITY_WINDOW_MATERIAL = 5;
+const CITY_AVENUE_MATERIAL = 22;
 const RIVER_WATER_MATERIAL = 6;
 const MAP_BORDER_GLOW_MATERIAL = 8;
 const FOREST_CANOPY_MATERIAL = 9;
@@ -246,8 +247,10 @@ ${high ? "  if (aColor.a > 1.0) vMaterial.z = aColor.a;\n" : ""}  if (reservoir)
   if (aMaterial.z == ${SPILLWAY_WATER_MATERIAL}.0) vMaterial.x = 0.0;
   if (aMaterial.z == ${CITY_WINDOW_MATERIAL}.0) {
     float service = mix(1.0, uCityService, aMaterial.x);
-    vMaterial.x = step(aColor.r, service);
+    vMaterial.x = step(aColor.r, service) * (1.0 - aColor.g);
   }
+  if (aMaterial.z == ${CITY_AVENUE_MATERIAL}.0)
+    vMaterial.x = mix(0.55, uCityService, aMaterial.x);
 }`;
 const fragment = (ocean = "", high = false) => `#version 300 es
 precision highp float;
@@ -347,9 +350,10 @@ ${
   float band = 0.48 + 0.28 * smoothstep(0.14, 0.36, incidence)
     + 0.24 * smoothstep(0.58, 0.82, incidence);
   bool cityWindow = vMaterial.z == ${CITY_WINDOW_MATERIAL}.0;
+  bool cityAvenue = vMaterial.z == ${CITY_AVENUE_MATERIAL}.0;
 ${ocean ? `  bool ocean = vMaterial.z == ${OCEAN_WATER_MATERIAL}.0;\n` : ""}  vec3 base = cityWindow
     ? mix(vec3(0.22, 0.33, 0.37), vec3(0.39, 0.69, 0.66), vMaterial.x)
-    : mix(vColor, vec3(1.0, 0.71, 0.32), vMaterial.x);
+    : mix(vColor, vec3(1.0, 0.71, 0.32), cityAvenue ? 0.0 : vMaterial.x);
   bool riverWater = vMaterial.z == ${RIVER_WATER_MATERIAL}.0 ||
     vMaterial.z == ${RESERVOIR_WATER_MATERIAL}.0 ||
     vMaterial.z == ${SPILLWAY_WATER_MATERIAL}.0;
@@ -443,6 +447,8 @@ ${
 `
 }  if (cityWindow) {
     lit = mix(lit, vec3(1.0, 0.78, 0.40), vMaterial.x * (0.10 + uNight * 0.83));
+  } else if (cityAvenue) {
+    lit += vec3(0.14, 0.095, 0.052) * smoothstep(0.12, 0.9, uNight) * vMaterial.x;
   } else {
     lit += base * (vStyle.z + vMaterial.x * 0.42);
   }
@@ -1565,8 +1571,9 @@ export class MapRenderer {
       : 1;
     pose[19] = FOG_SATURATION[instance.fog] * saturation;
     const cityWindow = part.material === "city-window";
+    const cityAvenue = part.material === "city-avenue";
     pose[20] = (
-      cityWindow
+      cityWindow || cityAvenue
         ? instance.onPlayerGrid
         : part.material === "facility-window" && instance.producing
     )
@@ -1619,6 +1626,7 @@ export class MapRenderer {
                                       ? GRID_CONDUCTOR_MATERIAL
                                       : 0;
     if (part.material === "contact-shadow") pose[22] = CONTACT_SHADOW_MATERIAL;
+    if (cityAvenue) pose[22] = CITY_AVENUE_MATERIAL;
     // Water reuses the frost slot for shoreline or fog data.
     pose[23] =
       pose[22] === OCEAN_WATER_MATERIAL

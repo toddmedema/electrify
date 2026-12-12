@@ -12,7 +12,7 @@ import { facilityContactModel } from "./ContactShadows";
 import { MeshBuilder } from "./MeshBuilder";
 import { SceneBuilder, structureKind } from "./SceneBuilder";
 import type { MapModel } from "./Types";
-import { GROUND_HEX_CORNERS } from "./Projection";
+import { GROUND_HEX_CORNERS, tilePosition3D } from "./Projection";
 import { surfaceClearance, surfaceHeight } from "./SurfaceHeight";
 import { VALLEY_BOARD } from "../../../data/TerritoryTiles";
 import { getTerrainModel } from "./TerrainModels";
@@ -88,6 +88,122 @@ test("gives standing trees contact shadows only in high graphics", () => {
     expect(contactParts(terrain, "high")).toHaveLength(1);
   }
 });
+
+test.each(["standard", "high"] as const)(
+  "joins %s city streets at each reciprocal city edge",
+  (graphicsQuality) => {
+    const builder = new SceneBuilder({
+      graphicsQuality,
+      terrain: getTerrainModel,
+      structure: getStructureModel,
+    });
+    for (const [dq, dr] of HEX_NEIGHBORS) {
+      const sites = [view(), view(1)];
+      sites[0].tile = { ...sites[0].tile, terrain: "city" };
+      sites[1].tile = { ...sites[1].tile, q: dq, r: dr, terrain: "city" };
+      const scene = builder.build(
+        sites,
+        sites.map(({ tile }) => tile),
+        [],
+        0,
+        "run",
+      );
+      const [acrossX, , acrossZ] = tilePosition3D(sites[1].tile);
+      const signatures = sites.map(({ tile }) => {
+        const roads = scene.find(({ id }) => id === `city-streets:${tile.id}`);
+        expect(roads).toBeDefined();
+        const [tileX, , tileZ] = roads!.position;
+        const vertices = new Set<string>();
+        for (const {
+          mesh: { positions },
+          material,
+        } of roads!.model.parts) {
+          for (let i = 0; i < positions.length; i += 3) {
+            const x = tileX + positions[i];
+            const y = positions[i + 1];
+            const z = tileZ + positions[i + 2];
+            if (Math.abs(x * acrossX + z * acrossZ - 0.5) > 1e-6) continue;
+            const edge = Math.round((z * acrossX - x * acrossZ) * 100000);
+            vertices.add(`${material ?? "street"}:${y.toFixed(5)}:${edge}`);
+          }
+        }
+        return [...vertices].sort();
+      });
+      expect(signatures[0].length).toBeGreaterThan(2);
+      expect(signatures[0]).toEqual(signatures[1]);
+    }
+  },
+);
+
+test("updates avenue grid service without rebuilding its street mesh", () => {
+  const { builder } = setup();
+  const site = view();
+  site.tile = { ...site.tile, terrain: "city" };
+  const roads = (developed: boolean) =>
+    builder
+      .build([{ ...site, developed }], [site.tile], [], 0, "run")
+      .find(({ id }) => id.startsWith("city-streets:"));
+  const offGrid = roads(false);
+  const onGrid = roads(true);
+  expect(offGrid?.onPlayerGrid).toBeUndefined();
+  expect(onGrid?.onPlayerGrid).toBe(true);
+  expect(onGrid?.model).toBe(offGrid?.model);
+  expect(roads(false)?.onPlayerGrid).toBeUndefined();
+});
+
+test.each(["standard", "high"] as const)(
+  "builds one %s building across vacant city lots and clears both lots for a project",
+  (graphicsQuality) => {
+    const builder = new SceneBuilder({
+      graphicsQuality,
+      terrain: getTerrainModel,
+      structure: getStructureModel,
+    });
+    const sites = [view(), view(1)];
+    for (const site of sites) site.tile = { ...site.tile, terrain: "city" };
+    const tiles = sites.map(({ tile }) => tile);
+    const buildingModels = (views: TerritoryTileView[]) => {
+      const scene = builder.build(views, tiles, [], 0, "run");
+      return sites.map(
+        ({ tile }) =>
+          scene.find(({ id }) => id === `city-buildings:${tile.id}`)?.model,
+      );
+    };
+    const edge = (building: MapModel | undefined, side: "west" | "east") => {
+      const mesh = building!.parts[0].mesh;
+      const xs = mesh.positions.filter((_, i) => i % 3 === 0);
+      return side === "east" ? Math.max(...xs) : Math.min(...xs);
+    };
+    const open = buildingModels(sites);
+    expect(edge(open[0], "east")).toBeGreaterThan(0.55);
+    expect(edge(open[1], "west")).toBeGreaterThan(-0.5);
+    expect(buildingModels([...sites].reverse())).toEqual(open);
+
+    for (const occupiedIndex of [0, 1]) {
+      const models = buildingModels(
+        sites.map((site, index) =>
+          index === occupiedIndex
+            ? {
+                ...site,
+                facility: {
+                  name: "Solar",
+                  fuel: "Sun",
+                  peakW: 600e6,
+                  yearsToBuildLeft: 0,
+                },
+              }
+            : site,
+        ),
+      );
+      expect(models[1 - occupiedIndex]).not.toBe(open[1 - occupiedIndex]);
+      expect(edge(models[0], "east")).toBeLessThan(0.5);
+      expect(edge(models[1], "west")).toBeGreaterThan(-0.5);
+      expect(buildingModels(sites)).toEqual(open);
+    }
+
+    expect(edge(buildingModels([sites[0]])[0], "east")).toBeLessThan(0.5);
+  },
+);
 
 test.each(["standard", "high"] as const)(
   "puts %s city buildings around a facility and keeps the site clear",
