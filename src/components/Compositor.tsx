@@ -19,6 +19,7 @@ import {
 import AudioContainer from "./base/AudioContainer";
 import { rememberToolInput } from "./base/GameToolMemory";
 import { GAME_TOOLS, type GameTool } from "./base/GameNavigation";
+import { openPauseMenuFromEscape } from "./base/openPauseMenu";
 import { restoreMenuFocus } from "./base/useMenuKeys";
 import GameNotification from "./base/GameNotification";
 import DecisionDialog from "./base/DecisionDialog";
@@ -268,9 +269,10 @@ const shortcutHandlers = {
     store.dispatch(navigate("MANUAL"));
   },
   // The workspace handles tool dismissal, allowing nested controls to consume Escape first.
-  // Full-screen destinations follow their Back button through history.
+  // Full-screen destinations follow their Back button through history. On a game screen with
+  // nothing left selected, Escape opens the pause menu; the menu's own dialog closes it.
   ESCAPE: (event?: KeyboardEvent) => {
-    const { card, ui } = store.getState();
+    const { card, game, ui } = store.getState();
     if (ui.coop?.local && card.name === "CUSTOM_GAME") {
       event?.preventDefault();
       coopControls()?.back();
@@ -298,7 +300,10 @@ const shortcutHandlers = {
       // Escape may arrive before the gallery's entry focus settles.
       if (card.name === "ACHIEVEMENTS")
         restoreMenuFocus("[data-achievements-trigger]");
+      return;
     }
+    if (event && game.inGame && isGameCard(card.name))
+      openPauseMenuFromEscape(event);
   },
   ...Object.fromEntries(
     FACILITY_SLOTS.map((slot: number) => [

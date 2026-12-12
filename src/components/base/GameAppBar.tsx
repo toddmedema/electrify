@@ -4,7 +4,7 @@ import { useMoney } from "./CurrencyContext";
 import { useGameWorkspaceLayout } from "./GameWorkspaceContext";
 import type { AppDispatch } from "../../Store";
 import * as React from "react";
-import { MenuItem, Toolbar, Typography, useMediaQuery } from "@mui/material";
+import { Button, Toolbar, Typography, useMediaQuery } from "@mui/material";
 import { Tooltip } from "./ThemedTooltip";
 import { getTimeFromTimeline, MINUTES_PER_MONTH } from "../../helpers/DateTime";
 import { projectionSignature } from "../../helpers/Projection";
@@ -245,9 +245,7 @@ export function GameAppBar(props: Props) {
     props;
   const date = game.date;
   const now = getTimeFromTimeline(date.minute, game.timeline);
-  const [menuAnchorEl, setMenuAnchorEl] = React.useState<HTMLElement | null>(
-    null,
-  );
+  const [menuOpen, setMenuOpen] = React.useState(false);
   const online = useOnline();
   // The Scenario tool opens by navigation (see evidenceCard); there is nothing in it to point at
   React.useEffect(() => {
@@ -315,16 +313,15 @@ export function GameAppBar(props: Props) {
   const { onCampaignAction } = props;
   const campaignAction = React.useCallback(
     (action: TutorialCampaignMenuAction) => {
-      setMenuAnchorEl(null);
+      setMenuOpen(false);
       onCampaignAction?.(action);
     },
     [onCampaignAction],
   );
-  const handleMenuClick = (event: React.MouseEvent<HTMLElement>) =>
-    setMenuAnchorEl(event.currentTarget);
-  const handleMenuClose = () => setMenuAnchorEl(null);
+  const handleMenuClick = () => setMenuOpen(true);
+  const handleMenuClose = () => setMenuOpen(false);
   const handleQuit = React.useCallback(() => {
-    setMenuAnchorEl(null);
+    setMenuOpen(false);
     onQuit();
     restoreMenuFocus("[data-main-action]");
   }, [onQuit]);
@@ -380,13 +377,16 @@ export function GameAppBar(props: Props) {
   const menu = React.useMemo(
     () => (
       <GameMenu
-        anchorEl={menuAnchorEl}
+        open={menuOpen}
         online={online}
         onOpen={handleMenuClick}
         onClose={handleMenuClose}
       >
-        <MenuItem onClick={onManual}>Manual</MenuItem>
-        <MenuItem
+        <Button size="large" onClick={onManual}>
+          Manual
+        </Button>
+        <Button
+          size="large"
           onClick={() => {
             if (window.electrifyCouch) {
               handleMenuClose();
@@ -398,37 +398,43 @@ export function GameAppBar(props: Props) {
           }}
         >
           Settings
-        </MenuItem>
+        </Button>
         {!steamAvailable && (
-          <MenuItem onClick={props.onAchievements}>Achievements</MenuItem>
+          <Button size="large" onClick={props.onAchievements}>
+            Achievements
+          </Button>
         )}
         {!inMultiplayer && (
-          <MenuItem onClick={props.onSavedGames}>Saved games</MenuItem>
+          <Button size="large" onClick={props.onSavedGames}>
+            Saved games
+          </Button>
         )}
         {props.onFeedback && (
-          <MenuItem
+          <Button
+            size="large"
             onClick={() => {
               handleMenuClose();
               props.onFeedback?.(game.scenarioId);
             }}
           >
             Share feedback
-          </MenuItem>
+          </Button>
         )}
         {/* Mid-tutorial, the thing a player who has seen enough wants is the next tutorial,
               not the scenario list they would have to go back through to reach it */}
         {inCampaign && canReview && (
-          <MenuItem onClick={() => campaignAction("review")}>
+          <Button size="large" onClick={() => campaignAction("review")}>
             Review this chapter
-          </MenuItem>
+          </Button>
         )}
         {inCampaign && chapterIndex > 0 && (
-          <MenuItem onClick={() => campaignAction("earlier")}>
+          <Button size="large" onClick={() => campaignAction("earlier")}>
             Earlier chapters
-          </MenuItem>
+          </Button>
         )}
         {nextTutorial && (
-          <MenuItem
+          <Button
+            size="large"
             onClick={() => {
               if (inCampaign) campaignAction("next");
               else onNextTutorial(nextTutorial.id);
@@ -439,38 +445,39 @@ export function GameAppBar(props: Props) {
                 ? "Next chapter"
                 : "Skip chapter"
               : "Next tutorial"}
-          </MenuItem>
+          </Button>
         )}
         {inCampaign && (
-          <MenuItem onClick={() => campaignAction("restart")}>
+          <Button size="large" onClick={() => campaignAction("restart")}>
             Restart chapter
-          </MenuItem>
+          </Button>
         )}
         {hasPracticeGrid && (
-          <MenuItem onClick={() => campaignAction("practice")}>
+          <Button size="large" onClick={() => campaignAction("practice")}>
             Practice on your grid
-          </MenuItem>
+          </Button>
         )}
-        <MenuItem onClick={handleQuit}>
+        <Button size="large" onClick={handleQuit}>
           {isTutorial ? "Main menu" : inMultiplayer ? "Leave" : "Save & Quit"}
-        </MenuItem>
+        </Button>
         {process.env.REACT_APP_DESKTOP === "true" &&
           isDesktopApp() &&
           !window.electrifyCouch && (
-            <MenuItem
+            <Button
+              size="large"
               onClick={() => {
                 handleMenuClose();
                 void getDesktop()?.quit();
               }}
             >
               Quit
-            </MenuItem>
+            </Button>
           )}
       </GameMenu>
     ),
     // eslint-disable-next-line react-hooks/exhaustive-deps
     [
-      menuAnchorEl,
+      menuOpen,
       online,
       onManual,
       onSettings,

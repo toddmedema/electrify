@@ -7,13 +7,19 @@ export function hasVisibleEscapeOverlay(
   exceptWithin?: Element | null,
   modalOnly = false,
 ): boolean {
-  return Array.from(
-    document.querySelectorAll(
-      modalOnly
-        ? MODAL_OVERLAYS
-        : `${MODAL_OVERLAYS}, [data-escape-overlay="true"]`,
-    ),
-  ).some((overlay) => {
+  return hasVisibleOverlay(
+    modalOnly
+      ? MODAL_OVERLAYS
+      : `${MODAL_OVERLAYS}, [data-escape-overlay="true"]`,
+    exceptWithin,
+  );
+}
+
+export function hasVisibleOverlay(
+  selector: string,
+  exceptWithin?: Element | null,
+): boolean {
+  return Array.from(document.querySelectorAll(selector)).some((overlay) => {
     if (exceptWithin?.contains(overlay)) return false;
     if (
       overlay.closest(

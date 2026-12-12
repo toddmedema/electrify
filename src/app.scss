@@ -1239,14 +1239,6 @@ span.weak {
   background: var(--warning-dot);
 }
 
-.gameMenuOffline.MuiMenuItem-root.Mui-disabled {
-  gap: 8px;
-  // Disabled only so it can't be chosen; the warning itself has to stay readable
-  opacity: 1;
-  color: var(--font-color-faded);
-  font-size: var(--font-size-body2);
-}
-
 // Never squeezed by whatever is below it, on either layout
 #appbar {
   min-width: 0;
