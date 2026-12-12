@@ -78,6 +78,7 @@ import {
 } from "../../LocalStorage";
 import {
   forecastViewportBounds,
+  projectionCashOffset,
   ProjectionView,
 } from "../../helpers/Projection";
 import {
@@ -184,6 +185,7 @@ const STORY_INSIGHT_LAYERS: Record<
   FINANCES: "financeDetails",
   SUPPLY_DEMAND: "supplyDemand",
   SPARE_CAPACITY: "spareCapacity",
+  CASH: "cash",
   FUEL_PRICES: "fuelPrices",
 };
 
@@ -712,13 +714,14 @@ function financeSeries(
   projected: MonthlyHistoryType[],
   domain?: ChartViewportRange,
   startingYear?: number,
+  projectedValueOffset = 0,
 ) {
   const point = (month: MonthlyHistoryType, isProjected: boolean) => {
     const summary = deriveExpandedSummary(month);
     return {
       month: summary.year * 12 + summary.month,
       year: summary.year,
-      value: summary[key],
+      value: summary[key] + (isProjected ? projectedValueOffset : 0),
       projected: isProjected,
     };
   };
@@ -861,6 +864,8 @@ export default class Insights extends React.Component<Props, State> {
       nextProps.activeCard !== this.props.activeCard ||
       nextProps.game.date.monthsElapsed !==
         this.props.game.date.monthsElapsed ||
+      (this.cashOffset(nextProps.game) !== this.cashOffset(this.props.game) &&
+        this.displayedLayers(nextProps.game.scenarioId).includes("cash")) ||
       (financeCashSnapshot(nextProps.game) !==
         financeCashSnapshot(this.props.game) &&
         this.displayedLayers(nextProps.game.scenarioId).includes(
@@ -1368,6 +1373,16 @@ export default class Insights extends React.Component<Props, State> {
     if (now) requestProjection(game, now);
   }
 
+  private cashOffset(game: GameType): number {
+    const shown = this.shownProjection;
+    // Leave the previous month's forecast in place until its replacement arrives.
+    if (!shown || shown.monthsElapsed !== game.date.monthsElapsed) return 0;
+    const now = currentTick(game);
+    return now
+      ? projectionCashOffset(shown.projection, game.date.minute, now.cash)
+      : 0;
+  }
+
   private available(layer: InsightLayerDefinition, projection: ProjectionView) {
     return (
       !layer.availability ||
@@ -1732,6 +1747,7 @@ export default class Insights extends React.Component<Props, State> {
               projection.financeProjected,
               projection.domain.x,
               game.startingYear,
+              finance.key === "cash" ? this.cashOffset(game) : 0,
             )}
             title={finance.label}
             format={id === "customers" ? formatCustomerCount : finance.format}

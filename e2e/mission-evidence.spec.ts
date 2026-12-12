@@ -231,10 +231,6 @@ for (const theme of ["dark"] as const) {
     }
     await risk.focus();
     await page.keyboard.press("Enter");
-    await page
-      .getByRole("dialog", { name: "Grid status", exact: true })
-      .getByRole("button", { name: "View reserve forecast" })
-      .click();
     await expect(
       page.getByRole("region", { name: "Insights", exact: true }),
     ).toBeVisible();
@@ -579,14 +575,15 @@ test("projected sample evidence and a deliberate purchase retain the bounded inv
   });
   await expect(warning).toBeVisible();
   await warning.click();
-  const diagnosis = page.getByRole("dialog", {
-    name: "Grid status",
+  const reserve = page.getByRole("region", {
+    name: "Lowest reserve evidence",
     exact: true,
   });
-  await expect(
-    diagnosis.getByText(/^[\d.,]+[kMGT]?W short at .+ this month$/),
-  ).toBeVisible();
-  await diagnosis.getByRole("button", { name: "Close grid status" }).click();
+  await expect(reserve).toBeVisible();
+  await page
+    .getByRole("button", { name: "Close Insights", exact: true })
+    .click();
+  await expect(reserve).toHaveCount(0);
   await reviewScreenshot(
     info.project.name === "mobile-390px"
       ? page
