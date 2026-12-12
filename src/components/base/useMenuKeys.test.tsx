@@ -112,6 +112,28 @@ it("focuses the saved choice, moves within/between rows, and toggles switches wi
   expect(screen.getByRole("checkbox")).toHaveFocus();
 });
 
+it("focuses the selected setting when the group tab stop is a different option", async () => {
+  const user = userEvent.setup();
+  render(
+    <Menu settings>
+      <div className="settingsRow">
+        <button>Appearance</button>
+      </div>
+      <div className="settingsRow">
+        <div role="group" aria-label="Graphics quality">
+          <button aria-pressed="false">Low</button>
+          <button aria-pressed="true" tabIndex={-1}>
+            High
+          </button>
+        </div>
+      </div>
+    </Menu>,
+  );
+  expect(screen.getByRole("button", { name: "Appearance" })).toHaveFocus();
+  await user.keyboard("{ArrowDown}");
+  expect(screen.getByRole("button", { name: "High" })).toHaveFocus();
+});
+
 it("leaves modifiers, native text/select arrows and dialogs in control, with Escape back only once", async () => {
   const back = jest.fn();
   const view = render(
