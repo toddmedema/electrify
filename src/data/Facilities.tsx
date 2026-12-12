@@ -404,6 +404,7 @@ export function GENERATORS(
         eligible: peakW <= site.maxPeakW ? [site] : [],
         selected: peakW <= site.maxPeakW ? site : undefined,
         pinnedToTile: true,
+        tileSite: site,
         largest: site,
       };
   }
@@ -833,6 +834,12 @@ export function GENERATORS(
       description:
         "Low direct emissions and controllable output, but limited by water and suitable sites",
       available: year > 1882 && hydroAvailability.status === "available",
+      ...(tileId !== undefined &&
+        !state.multiplayer?.territorial &&
+        !hasTerritoryNetwork(state) &&
+        hydroAvailability.tileSite && {
+          hydroSiteId: hydroAvailability.tileSite.id,
+        }),
       buildCost: scaledBuildCost(
         hydroCostPerW(year),
         100000000,
@@ -846,7 +853,9 @@ export function GENERATORS(
       maxPeakW: generatorMaxPeakW(
         state,
         "Hydro",
-        hydroAvailability.largest?.maxPeakW ?? 0,
+        (hydroAvailability.pinnedToTile
+          ? hydroAvailability.tileSite?.maxPeakW
+          : hydroAvailability.largest?.maxPeakW) ?? 0,
       ),
       btuPerWh: 0,
       spinMinutes: 1,

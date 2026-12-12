@@ -92,7 +92,7 @@ export const HYDRO_INVENTORIES: Record<string, HydroInventory> = {
 const authoredInventories = Object.entries(HYDRO_INVENTORIES).filter(
   ([, inventory]) => inventory.authoredScenarioId !== undefined,
 );
-type HydroState = Pick<
+type HydroInventoryState = Pick<
   GameType,
   | "location"
   | "facilities"
@@ -102,9 +102,11 @@ type HydroState = Pick<
   | "utilityExpansion"
   | "territoryNetwork"
 > & {
+  seed?: never;
   date?: Pick<GameType["date"], "year"> &
     Partial<Pick<GameType["date"], "minute">>;
 };
+type HydroState = GameType | HydroInventoryState;
 /**
  * The most sites one location offers for new construction: its largest. A longer researched list
  * is a long scroll in the build card for sites too small to matter, so the rest stay in the
@@ -215,37 +217,6 @@ export function resolveHydroInventory(
 function compareHydroSites(a: HydroSite, b: HydroSite): number {
   return a.maxPeakW - b.maxPeakW || (a.id < b.id ? -1 : a.id > b.id ? 1 : 0);
 }
-/** The named site already stored on a chosen tile, including a city map assignment. */
-function hydroSiteOnTile(
-  state: HydroState,
-  tileId: TerritoryTileId | undefined,
-): { id: string; maxPeakW?: number } | undefined {
-  if (tileId === undefined) return undefined;
-  const read = (
-    tile: { hydroSiteId?: string; maxPeakW?: number } | undefined,
-  ) =>
-    tile?.hydroSiteId
-      ? { id: tile.hydroSiteId, maxPeakW: tile.maxPeakW }
-      : undefined;
-  if (state.territoryNetwork?.version === 3)
-    return read(
-      getAuthoredTerritoryTile(tileId) ?? getGeneratedTerritoryTile(tileId),
-    );
-  if (
-    typeof tileId === "string" &&
-    tileId.startsWith("frontier:") &&
-    state.location &&
-    "seed" in state
-  )
-    return read(
-      regionalMapViews(state as GameType).find(
-        (view) => view.tile.id === tileId,
-      )?.tile,
-    );
-  return read(
-    getAuthoredTerritoryTile(tileId) ?? getGeneratedTerritoryTile(tileId),
-  );
-}
 export function bestFitHydroSite(
   sites: readonly HydroSite[],
   peakW: number,
@@ -271,10 +242,21 @@ export function getHydroAvailability(
     if (isConventionalHydro(f) && f.hydroSiteId) used.add(f.hydroSiteId);
   });
   const frontier = isUtilityExpansionGame(state) && !!state.utilityExpansion;
-  const frontierTile =
+  const regionalTile =
+    territorySites === undefined &&
+    state.territoryNetwork?.version !== 3 &&
+    typeof tileId === "string" &&
+    tileId.startsWith("frontier:");
+  const tile =
     tileId === undefined
       ? undefined
-      : (getAuthoredTerritoryTile(tileId) ?? getGeneratedTerritoryTile(tileId));
+      : regionalTile
+        ? state.seed === undefined
+          ? undefined
+          : regionalMapViews(state).find((view) => view.tile.id === tileId)
+              ?.tile
+        : (getAuthoredTerritoryTile(tileId) ??
+          getGeneratedTerritoryTile(tileId));
   // A shared co-op board can put another city's dam on this company's land, so the land it
   // holds, not its own city's inventory, names the sites it may use.
   const offered = territorySites
@@ -291,10 +273,7 @@ export function getHydroAvailability(
           const site = getHydroSite(territoryHydroSiteId(territory.id));
           return site ? [site] : [];
         })
-        .filter(
-          (site) =>
-            tileId === undefined || frontierTile?.hydroSiteId === site.id,
-        )
+        .filter((site) => tileId === undefined || tile?.hydroSiteId === site.id)
     : offered?.map((id) => HYDRO_SITES[id]).filter(Boolean) || [];
   const allowedSites = territorySites
     ? sites.flatMap((site) => {
@@ -338,26 +317,30 @@ export function getHydroAvailability(
             : !eligible.length
               ? "too-large"
               : "available";
-  // A chosen tile spends the site stored on it. Do not substitute a smaller catalogue site.
-  let selected = eligible[0] as HydroSite | undefined;
-  let pinnedToTile = false;
-  const pinned = hydroSiteOnTile(state, tileId);
-  if (tileId !== undefined && pinned) {
-    pinnedToTile = true;
-    const site = remaining.find((item) => item.id === pinned.id);
-    const maxPeakW =
-      site === undefined
-        ? undefined
-        : Math.min(site.maxPeakW, pinned.maxPeakW ?? site.maxPeakW);
-    const fits =
-      site !== undefined &&
-      maxPeakW !== undefined &&
-      validHydroCapacity(peakW) &&
-      maxPeakW >= peakW;
-    if (fits && site) selected = { ...site, maxPeakW };
-    else if (status !== "prohibited" && status !== "unavailable") {
-      selected = undefined;
-      status = site ? "too-large" : "exhausted";
+  // A chosen regional plot must offer a named dam. A pinned dam keeps its own ceiling.
+  const pinnedToTile = regionalTile || !!tile?.hydroSiteId;
+  const site = tile?.hydroSiteId
+    ? remaining.find(({ id }) => id === tile.hydroSiteId)
+    : undefined;
+  const tileSite = site && {
+    ...site,
+    maxPeakW: Math.min(site.maxPeakW, tile?.maxPeakW ?? site.maxPeakW),
+  };
+  let selected: HydroSite | undefined;
+  if (status !== "prohibited" && status !== "unavailable") {
+    if (pinnedToTile) {
+      if (tileSite && validHydroCapacity(peakW) && peakW <= tileSite.maxPeakW) {
+        selected = tileSite;
+        status = "available";
+      } else {
+        status = tileSite
+          ? "too-large"
+          : tile?.hydroSiteId
+            ? "exhausted"
+            : "empty";
+      }
+    } else {
+      selected = eligible[0];
     }
   }
   return {
@@ -366,6 +349,7 @@ export function getHydroAvailability(
     eligible,
     selected,
     pinnedToTile,
+    tileSite,
     largest: remaining[remaining.length - 1] as HydroSite | undefined,
   };
 }

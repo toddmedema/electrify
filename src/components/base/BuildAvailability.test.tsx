@@ -48,6 +48,7 @@ describe("getBuildAvailability", () => {
         eligible: [],
         selected: undefined,
         pinnedToTile: false,
+        tileSite: undefined,
         largest: undefined,
       },
     });
@@ -80,6 +81,7 @@ describe("getBuildAvailability", () => {
         eligible: [],
         selected: undefined,
         pinnedToTile: false,
+        tileSite: undefined,
         largest: undefined,
       },
     });

@@ -2,6 +2,7 @@ import { TICK_MINUTES, YEARS_PER_TICK } from "../Constants";
 import type { FacilityShoppingType, GameType, TerritoryTileId } from "../Types";
 import { getDateFromMinute } from "./DateTime";
 import { facilityLoanMonths, purchaseTerms } from "./Financials";
+import { hasTerritoryNetwork } from "./TerritoryTiles";
 
 export function estimatedFacilityOnlineDate(
   game: Pick<GameType, "date" | "startingYear">,
@@ -43,6 +44,12 @@ export function facilityConstructionReview(
   );
   const buildYears = facilityBuildYears(game, facility);
   const online = estimatedFacilityOnlineDate(game, buildYears);
+  const hydroSiteId =
+    tileId !== undefined &&
+    !game.multiplayer?.territorial &&
+    !hasTerritoryNetwork(game)
+      ? facility.hydroSiteId
+      : undefined;
   const key = JSON.stringify([
     tileId,
     facility.name,
@@ -59,6 +66,7 @@ export function facilityConstructionReview(
     financed ? loanMonths : undefined,
     !!facility.resilience?.coldWeatherPackage,
     !!facility.resilience?.solarTrackers,
+    ...(hydroSiteId ? [hydroSiteId] : []),
   ]);
   return { key, terms, online, interestRate, loanMonths };
 }
