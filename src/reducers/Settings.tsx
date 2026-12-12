@@ -1,6 +1,5 @@
 import { createSlice, PayloadAction } from "@reduxjs/toolkit";
 import {
-  getStorageBoolean,
   getStorageBooleanOrUndefined,
   getStorageChoice,
   getStorageNumber,
@@ -70,10 +69,9 @@ export const initialSettings: SettingsType = {
     getStorageBooleanOrUndefined("autoPauseOnFacilityCompletion") ?? true,
   // Detailed maps stay off on tablets and narrower windows. Desktop-sized screens
   // start on High, and a saved choice always wins over that default.
-  highQualityGraphics: getStorageBoolean(
-    "highQualityGraphics",
-    isDesktopScreen(),
-  ),
+  highQualityGraphics:
+    getStorageBooleanOrUndefined("highQualityGraphics") ??
+    (typeof window !== "undefined" && isDesktopScreen()),
   interfaceScale: storedInterfaceScale(),
   screenEdgePadding: storedScreenEdgePadding(),
 };

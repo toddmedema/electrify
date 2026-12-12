@@ -63,12 +63,12 @@ test("the analog clock shows the game time and leaves every speed reachable @min
     name: "Analog",
     exact: true,
   });
-  const digital = preference.getByRole("button", {
+  const digitalButton = preference.getByRole("button", {
     name: "Digital",
     exact: true,
   });
   await expect(analog).toHaveAttribute("aria-pressed", "true");
-  await digital.click();
+  await digitalButton.click();
   await page.getByRole("button", { name: "Back", exact: true }).click();
   await expect(clock).toBeVisible();
   await expect(dial).toHaveCount(0);

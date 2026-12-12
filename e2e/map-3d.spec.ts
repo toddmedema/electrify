@@ -179,10 +179,13 @@ test("high quality graphics changes the live map and restores the saved choice",
 
   const graphics = await openGraphics();
   const low = graphics.getByRole("button", { name: "Low", exact: true });
-  const high = graphics.getByRole("button", { name: "High", exact: true });
+  const highButton = graphics.getByRole("button", {
+    name: "High",
+    exact: true,
+  });
   await expect(low).toHaveAttribute("aria-pressed", "true");
-  await high.click();
-  await expect(high).toHaveAttribute("aria-pressed", "true");
+  await highButton.click();
+  await expect(highButton).toHaveAttribute("aria-pressed", "true");
   await back();
   await expect
     .poll(async () => (await readyDiagnostics(canvas)).graphicsQuality)

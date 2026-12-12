@@ -329,9 +329,11 @@ describe("Settings", () => {
     expect(scale.compareDocumentPosition(advanced)).toBe(
       Node.DOCUMENT_POSITION_FOLLOWING,
     );
-    expect(advanced.closest(".groupedList")?.lastElementChild).toContainElement(
-      advanced,
-    );
+    scale.focus();
+    await userEvent.tab();
+    expect(advanced).toHaveFocus();
+    await userEvent.tab();
+    expect(screen.getByRole("switch", { name: "Sound" })).toHaveFocus();
     expect(advanced).toHaveAttribute("aria-expanded", "false");
     await userEvent.click(advanced);
     expect(advanced).toHaveAttribute("aria-expanded", "true");
