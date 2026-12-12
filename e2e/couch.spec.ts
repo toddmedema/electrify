@@ -503,6 +503,65 @@ test(
 );
 
 test(
+  "TV couch right stick scrolls Build in a short seat",
+  { tag: "@tv-behavior" },
+  async ({ context, page }) => {
+    const couch = await createCouchFixture(context, page, { embedded: true });
+    await startCouch(page, couch, { seed: 314159 });
+    await couch.resize(1280, 720);
+    const seat = couch.seats.get("local-p1")!.page;
+    await expect
+      .poll(() =>
+        seat.evaluate(
+          () =>
+            matchMedia("(max-width: 740px) and (max-height: 420px)").matches,
+        ),
+      )
+      .toBe(true);
+    await couch.input({ "101": ["build"] });
+    const build = seat.getByRole("region", { name: "Build", exact: true });
+    await expect(build).toHaveCSS("overflow-y", "auto");
+    await expect(build.locator(".gameToolBody")).toHaveCSS(
+      "overflow-y",
+      "visible",
+    );
+    await expect(build.locator(".cardList")).toHaveCSS("overflow-y", "visible");
+    await expect(build.locator(":focus")).toHaveCount(1);
+    const focused = await build.locator(":focus").elementHandle();
+    const camera = () =>
+      seat
+        .locator(".territoryMapViewport")
+        .evaluate((element: HTMLElement) =>
+          ["x", "y"].map((axis) =>
+            element.style.getPropertyValue(`--map-weather-offset-${axis}`),
+          ),
+        );
+    const beforeCamera = await camera();
+    const scrollTop = () => build.evaluate((panel) => panel.scrollTop);
+    const beforeScroll = await scrollTop();
+    expect(
+      await build.evaluate((panel) => panel.scrollHeight - panel.clientHeight),
+    ).toBeGreaterThan(beforeScroll);
+    await couch.input({}, [], {
+      "101": { sticks: { rightStick: { x: 0, y: 1 } } },
+    });
+    await test.step("right stick scrolls the Build panel", async () => {
+      await expect.poll(scrollTop).toBeGreaterThan(beforeScroll);
+      await test
+        .info()
+        .attach("repair-proof:right stick scrolls the Build panel", {
+          body: "passed",
+          contentType: "text/plain",
+        });
+    });
+    expect(await camera()).toEqual(beforeCamera);
+    expect(
+      await focused.evaluate((element) => element === document.activeElement),
+    ).toBe(true);
+  },
+);
+
+test(
   "TV couch aims on the map and navigates Build, Programs and Insights",
   { tag: "@tv-behavior" },
   async ({ context, page }) => {

@@ -1,4 +1,4 @@
-import { act, fireEvent, render, screen } from "@testing-library/react";
+import { act, fireEvent, render, screen, within } from "@testing-library/react";
 import { Provider } from "react-redux";
 import { store } from "../Store";
 import InputHints, { ControlsLegend } from "./InputHints";
@@ -48,6 +48,45 @@ it("shows contextual hints and complete help without a layout preference", () =>
     expect(screen.queryByText("Pan " + direction)).not.toBeInTheDocument();
   expect(screen.getByText("Pause / back")).toBeVisible();
   expect(screen.getAllByText("Unbound").length).toBeGreaterThan(0);
+});
+
+it("keeps bound pan controls from gameplay while menu bindings update", () => {
+  render(
+    <Provider store={store}>
+      <InputHints />
+    </Provider>,
+  );
+  for (const label of ["Rear paddle 4", "Rear paddle 2"]) {
+    act(() =>
+      updateInputPresentation({
+        active: true,
+        connected: true,
+        context: "Gameplay",
+        glyphs: { panRight: { label }, confirm: { label: "A" } },
+      }),
+    );
+    fireEvent.click(screen.getByRole("button", { name: "All controls" }));
+    // Opening the dialog switches Steam Input to Menu before help may render.
+    act(() => updateInputPresentation({ context: "Menu", glyphs: {} }));
+    const help = render(
+      <Provider store={store}>{store.getState().ui.dialog.message}</Provider>,
+    );
+    act(() =>
+      updateInputPresentation({
+        glyphs: { confirm: { label: "Menu select" } },
+      }),
+    );
+    const row = screen.getByText("Pan right").closest(".controllerHelpRow");
+    expect(row).toHaveTextContent(label);
+    expect(row).toHaveAttribute("tabindex", "0");
+    expect(screen.queryByText(/^Pan (up|down|left)$/)).not.toBeInTheDocument();
+    expect(help.container.querySelector(".controllerHelpRow:empty")).toBeNull();
+    expect(within(help.container).getByText("Menu select")).toBeVisible();
+    help.unmount();
+    act(() => {
+      store.dispatch(dialogClose());
+    });
+  }
 });
 
 it("hints each kind of dropdown by what the controller can do with it", () => {
