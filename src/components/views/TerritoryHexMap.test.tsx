@@ -56,6 +56,7 @@ import * as HexGeometry from "../base/TerritoryHexGeometry";
 import type { RendererState } from "../base/territory-3d/TerritoryCanvas3D";
 import {
   projectCatalogue,
+  projectMapSites,
   projectSiteQuote,
   projectSiteCapitalCost,
   selectProject,
@@ -1829,6 +1830,123 @@ it.each([
     );
   },
 );
+
+it("names scenery water without calling it a building site", () => {
+  const game = createGame({ scenarioId: 116, seed: 188 });
+  const views = territoryTileViews(game);
+  const shore = views.find(
+    (view) => isValleyWaterScenery(view.tile) && view.tile.terrain === "lake",
+  )!.tile;
+  const river = views.find(
+    (view) => isValleyWaterScenery(view.tile) && view.tile.terrain === "river",
+  )!.tile;
+  const idle = show(1e9, false, shore.id);
+  expect(idle.target(shore.id)).toHaveAccessibleName("Inspect Lake");
+  expect(idle.target(shore.id)).not.toHaveAccessibleName(/Building site/);
+  idle.unmount();
+
+  const hydro = {
+    name: "Hydro" as const,
+    fuel: "Hydro" as const,
+    peakW: 20e6,
+  };
+  const placing = show(1e9, false, shore.id, new Map(), false, hydro);
+  expect(placing.target(shore.id)).toHaveAccessibleName(
+    /Inspect Lake · Not a hydro site/,
+  );
+  expect(placing.target(shore.id)).not.toHaveAccessibleName(/Building site/);
+  placing.unmount();
+
+  const channel = show(1e9, false, river.id, new Map(), false, hydro);
+  expect(channel.target(river.id)).toHaveAccessibleName(
+    /Inspect River · Not a hydro site/,
+  );
+  expect(channel.target(river.id)).not.toHaveAccessibleName(/Building site/);
+});
+
+it("names the Valley development before a dam is placed", () => {
+  const game = createGame({ scenarioId: 116, seed: 188 });
+  const parcel = territoryTileViews(game).find(
+    (view) =>
+      view.tile.hydroSiteId &&
+      view.tile.siteKind === "hydro" &&
+      !view.facility &&
+      view.tile.maxPeakW === 20e6,
+  )!.tile;
+  const map = show(1e9, false, parcel.id);
+  const button = map.target(parcel.id);
+  expect(button).toHaveAccessibleName(/Valley development · 20MW/);
+  expect(button).not.toHaveAccessibleName(/Building site/);
+  expect(button).toHaveAccessibleDescription(/Valley development · 20MW/);
+  expect(button).not.toHaveAccessibleDescription(/No compatible technology/);
+  expect(button).not.toHaveAccessibleDescription(/Lake · Building site/);
+  expect(button.getAttribute("data-tooltip")).toMatch(
+    /Valley development · 20MW/,
+  );
+  expect(button.getAttribute("data-tooltip")).not.toMatch(
+    /Building site|No compatible technology/,
+  );
+});
+
+it("prices only the named hydro sites that can hold the plant", () => {
+  const game = createGame({ scenarioId: 103 });
+  currentTick(game)!.cash = 1e9;
+  const project = {
+    name: "Hydro" as const,
+    fuel: "Hydro" as const,
+    peakW: 20e6,
+  };
+  const views = regionalMapViews(game);
+  const sites = projectMapSites(game, project, views);
+  const racine = views.find((view) => view.tile.hydroSiteId === "racine-us")!
+    .tile.id;
+  const yough = views.find(
+    (view) => view.tile.hydroSiteId === "yough-hydro-power-us",
+  )!.tile.id;
+  const store = configureStore({
+    reducer: {
+      game: reducer,
+      ui: (state: { evidenceRunId: number } = { evidenceRunId: 1 }) => state,
+    },
+    preloadedState: { game, ui: { evidenceRunId: 1 } },
+  });
+  function Workspace() {
+    const live = useAppSelector((state) => state.game);
+    const [selected, select] = React.useState(racine);
+    return (
+      <TerritoryTilePurchasesProvider game={live}>
+        <button type="button" onClick={() => select(yough)}>
+          Show Yough
+        </button>
+        <TerritoryHexMap
+          regional
+          game={live}
+          views={regionalMapViews(live)}
+          project={project}
+          projectPlanning
+          projectSites={sites}
+          selected={selected}
+          onSelect={jest.fn()}
+        />
+      </TerritoryTilePurchasesProvider>
+    );
+  }
+  render(
+    <Provider store={store}>
+      <Workspace />
+    </Provider>,
+  );
+  const button = (id: string) =>
+    document.querySelector<HTMLButtonElement>(`[data-map-target="${id}"]`)!;
+  const racineButton = button(racine);
+  expect(racineButton.querySelector(".territoryTilePrice")).not.toBeNull();
+  fireEvent.click(screen.getByRole("button", { name: "Show Yough" }));
+  const youghButton = button(yough);
+  expect(youghButton.querySelector(".territoryTilePrice")).toBeNull();
+  expect(youghButton).toHaveAccessibleName(
+    /Hydro is too large for this site\. Up to 10MW here\./,
+  );
+});
 
 it("offers Rapid connection mode on a regional map and starts a priced connection", async () => {
   const game = createGame({ scenarioId: 111, seed: 4 });

@@ -2,14 +2,33 @@ import { citySizeLabel } from "./TerritoryTileFacts";
 import type { TerritoryId } from "../../Types";
 import { getTerritoryDefinition } from "../../data/Territories";
 import type { TerritoryTileDefinition } from "../../data/TerritoryTiles";
-import { formatCount } from "../../helpers/Format";
+import { getHydroSite } from "../../data/HydroSites";
+import { formatCount, formatWatts } from "../../helpers/Format";
 import { terrainLabel } from "../../data/TerrainLabels";
 export function territoryMapLabel(id: TerritoryId): string {
   if (id === "champlain") return "";
   return getTerritoryDefinition(id)?.name ?? "Territory";
 }
+/** The unbought Valley parcel, before anyone places a dam on it. */
+export function valleyDevelopmentLabel(
+  tile: TerritoryTileDefinition,
+): string | undefined {
+  if (!tile.hydroSiteId) return undefined;
+  const site = getHydroSite(tile.hydroSiteId);
+  if (site?.name !== "Valley development") return undefined;
+  return `${site.name} · ${formatWatts(tile.maxPeakW)}`;
+}
+
 export function territoryTileLabel(tile: TerritoryTileDefinition): string {
   if (tile.city) return tile.city.name ?? citySizeLabel(tile.city.size);
+  const development = valleyDevelopmentLabel(tile);
+  if (development) return development;
+  // Rivers and lakes without a named site are scenery, not building plots.
+  if (
+    (tile.terrain === "river" || tile.terrain === "lake") &&
+    !tile.hydroSiteId
+  )
+    return terrainLabel(tile);
   if (tile.id.startsWith("frontier:"))
     return `${terrainLabel(tile)} · Building site`;
   const ordinal = Number(tile.id.slice(tile.id.lastIndexOf("-") + 1)) + 1;

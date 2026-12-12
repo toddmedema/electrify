@@ -30,6 +30,8 @@ import {
 import { generatorMaxPeakW } from "../../data/FacilityCapacity";
 import {
   catalogueLimitWatts,
+  hydroSitePurchaseNote,
+  NEW_VALLEY_DAM_REASON,
   sizeContextLine,
 } from "../../helpers/SiteLimitCopy";
 import { useMoney } from "../base/CurrencyContext";
@@ -846,6 +848,21 @@ export function GeneratorBuildItem(
                 )}
               </Box>
             )}
+          {props.previewSiteIssue === NEW_VALLEY_DAM_REASON &&
+            props.onShowMap && (
+              <Box sx={{ px: 2, pb: 1 }}>
+                <Button
+                  size="small"
+                  aria-label="Show Valley development on map"
+                  onClick={(event) => {
+                    event.stopPropagation();
+                    props.onShowMap?.();
+                  }}
+                >
+                  Show on map
+                </Button>
+              </Box>
+            )}
           {props.onDismissHydroPrimer && (
             <HydroPrimer
               onDismiss={() => {
@@ -1053,10 +1070,11 @@ export function GeneratorBuildItem(
             {props.hydroAvailability?.pinnedToTile &&
               props.hydroAvailability.selected && (
                 <Typography variant="body2" sx={{ px: 2, mb: 2 }}>
-                  {props.hydroAvailability.selected.name} ·{" "}
-                  {formatWatts(props.hydroAvailability.selected.maxPeakW, 6)}{" "}
-                  max. This {formatWatts(generator.peakW, 6)} plant uses the
-                  whole site. Cancel before it opens to free the site.
+                  {hydroSitePurchaseNote(
+                    props.hydroAvailability.selected.name,
+                    props.hydroAvailability.selected.maxPeakW,
+                    generator.peakW,
+                  )}
                 </Typography>
               )}
             {hasOptions &&

@@ -196,6 +196,18 @@ export function projectSiteSizeIssue(
   return `${project.name} is too large for this site. Up to ${limit} here.`;
 }
 
+/** The map review and the purchase dialog name the site the same way. */
+export function hydroSitePurchaseNote(
+  name: string,
+  capW: number,
+  plantW: number,
+): string {
+  return `${name} · ${formatWatts(capW, 6)} max. This ${formatWatts(plantW, 6)} plant uses the whole site. Cancel before it opens to free the site.`;
+}
+
+/** Across the Valley, before the hydro parcel is bought. */
+export const NEW_VALLEY_DAM_REASON = "A new dam needs a Valley development.";
+
 /** The roomiest supporting tile, after the technology ceiling, in the project's size unit. */
 export function supportingSizeLimit(
   tiles: readonly TerritoryTileDefinition[],

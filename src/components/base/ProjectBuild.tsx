@@ -45,6 +45,8 @@ import type { TutorialBuildGuide } from "../../data/TutorialMap";
 import { getTutorialStep } from "../../data/Scenarios";
 import { getFuelPricesPerMBTU } from "../../data/FuelPrices";
 import { directEmissionsPerMWh } from "./BuildPreviewComparison";
+import { getHydroSite } from "../../data/HydroSites";
+import { hydroSitePurchaseNote } from "../../helpers/SiteLimitCopy";
 import { useTerritoryTilePurchases } from "./TerritoryTilePurchases";
 import ConceptIcon from "./ConceptIcon";
 import { MapProjectPanel } from "./MapPanelWindow";
@@ -458,6 +460,21 @@ export default function ProjectBuild({
               </Button>
             </div>
           )}
+          {ready &&
+            !connection &&
+            payment &&
+            ready.facility.fuel === "Hydro" &&
+            ready.facility.peakWh === undefined &&
+            ready.tile.hydroSiteId &&
+            getHydroSite(ready.tile.hydroSiteId) && (
+              <p>
+                {hydroSitePurchaseNote(
+                  getHydroSite(ready.tile.hydroSiteId)!.name,
+                  ready.tile.maxPeakW,
+                  ready.facility.peakW,
+                )}
+              </p>
+            )}
           {!connection && payment && (
             <div className="projectCandidateActions">
               {progress && <span role="status">{progress}</span>}

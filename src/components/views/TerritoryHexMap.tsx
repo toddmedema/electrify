@@ -87,6 +87,7 @@ import {
 import {
   TERRITORY_OWNER_PALETTE,
   territoryTileLabel,
+  valleyDevelopmentLabel,
   tilePurchaseBenefitLabel,
   territoryOwnerColor,
   territoryPeerColors,
@@ -159,9 +160,15 @@ export function projectSiteHoverReason(
   view: TerritoryTileView,
   project?: ProjectSelection,
 ): string {
+  const namedHydro =
+    project?.fuel === "Hydro" &&
+    project.peakWh === undefined &&
+    !!view.tile.hydroSiteId;
   if (
     project &&
-    (hasTerritoryNetwork(game) || game.multiplayer?.territorial) &&
+    (hasTerritoryNetwork(game) ||
+      !!game.multiplayer?.territorial ||
+      namedHydro) &&
     !view.reserved &&
     !view.connection &&
     (view.owned || !view.ownerKey)
@@ -1186,6 +1193,7 @@ export default function TerritoryHexMap({
     if (buyMode || tile.city) return unavailable("");
     if (view.reserved)
       return unavailable(view.facility ? "" : "Site already used");
+    if (!view.facility && valleyDevelopmentLabel(tile)) return available("");
     if (!tileHasConstructionTechnology(tile))
       return unavailable("No compatible technology");
     return !view.owned && !view.connectable ? unavailable("") : available("");
@@ -1974,9 +1982,14 @@ export default function TerritoryHexMap({
               ? money(projectSiteCapitalCost(projectSite))
               : undefined;
             const hover = tileHover(view);
-            const hydroLabel = placingConventionalHydro(project)
-              ? hydroSiteHover(tile)
-              : undefined;
+            const hydroTooBig =
+              !!project &&
+              placingConventionalHydro(project) &&
+              !!projectSiteSizeIssue(tile, project);
+            const hydroLabel =
+              placingConventionalHydro(project) && !hydroTooBig
+                ? hydroSiteHover(tile)
+                : undefined;
             const pending = pendingIds.has(tile.id);
             const unaffordable = !!quote && quote.price > availableCash;
             const ownerText = view.ownerKey
@@ -2003,7 +2016,7 @@ export default function TerritoryHexMap({
               : undefined;
             const growth = tile.city && cityGrowth.get(tile.territoryId);
             const terrainAndStatus = [
-              cityLabel ?? terrainLabel(tile),
+              valleyDevelopmentLabel(tile) ?? cityLabel ?? terrainLabel(tile),
               growth &&
                 `New buildings: ${growth.map((sector) => CITY_GROWTH_LABEL[sector]).join(", ")}`,
               facility?.name,

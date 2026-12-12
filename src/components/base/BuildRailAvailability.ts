@@ -1,3 +1,5 @@
+import { NEW_VALLEY_DAM_REASON } from "../../helpers/SiteLimitCopy";
+
 /** Short, actionable reasons for the hover card; keep full reasons in the build flow. */
 export function buildRailSiteReason(
   reason: string,
@@ -23,6 +25,8 @@ export function buildRailSiteReason(
       return "Can't build on cities.";
     case "Not available here yet.":
       return "Not available here yet.";
+    case NEW_VALLEY_DAM_REASON:
+      return NEW_VALLEY_DAM_REASON;
     case "No suitable connected or adjacent sites are available.":
       return "No suitable nearby sites.";
     case "No vacant owned sites support this facility.":
