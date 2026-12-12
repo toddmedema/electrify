@@ -81,7 +81,13 @@ type NativeController = DesktopInputFrame & { id: string };
 type InputDriver = typeof globalThis & {
   couchInputDriver?: {
     inputFrame(frames: NativeController[]): void;
-    seats: Map<string, { context?: DesktopInputContext }>;
+    seats: Map<
+      string,
+      {
+        context?: DesktopInputContext;
+        view: { webContents: { focus(): void } };
+      }
+    >;
   };
 };
 type SpeedReceipt = { seatId: string; speed: string };
@@ -140,6 +146,14 @@ async function bindNativeTestControllers(seatIds: string[]) {
         (globalThis as InputDriver).couchInputDriver!.seats.get(id)?.context,
       seatId,
     );
+  const focusSeat = (seatId: string) =>
+    desktop.app.evaluate(
+      (_, id) =>
+        (globalThis as InputDriver)
+          .couchInputDriver!.seats.get(id)!
+          .view.webContents.focus(),
+      seatId,
+    );
   await input();
   await desktop.page.evaluate(
     async (bindings) => {
@@ -152,7 +166,7 @@ async function bindNativeTestControllers(seatIds: string[]) {
     },
     seatIds.map((seatId, i) => ({ seatId, controllerId: ids[i] })),
   );
-  return { input, inputContext };
+  return { input, inputContext, focusSeat };
 }
 
 test("both native couch views render an active local match offline", async () => {
@@ -169,7 +183,7 @@ test("both native couch views render an active local match offline", async () =>
       "opening",
     ),
   );
-  const { input, inputContext } = await bindNativeTestControllers(
+  const { input, inputContext, focusSeat } = await bindNativeTestControllers(
     seats.map(({ id }) => id),
   );
   await desktop.page.evaluate(
@@ -261,6 +275,33 @@ test("both native couch views render an active local match offline", async () =>
           { seatId: "local-p2", speed: "SLOW" },
         ]),
       );
+    await focusSeat(seats[1].id);
+    const [firstSeat, secondSeat] = pages;
+    await expect
+      .poll(() => secondSeat.evaluate(() => document.hasFocus()))
+      .toBe(true);
+    await expect
+      .poll(() => firstSeat.evaluate(() => document.hasFocus()))
+      .toBe(false);
+    for (const index of [0, 1]) await input(index, ["build"]);
+    const review = pages.map((seat) =>
+      seat
+        .getByRole("region", { name: "Build", exact: true })
+        .locator("button.buy-button:enabled")
+        .first(),
+    );
+    const step =
+      "both native seats show their Build focus with only one keyboard owner";
+    await test.step(step, async () => {
+      for (const action of review) {
+        await expect(action).toBeFocused();
+        await expect(action).toHaveCSS("outline-style", "solid");
+      }
+      await test.info().attach(`repair-proof:${step}`, {
+        body: "passed",
+        contentType: "text/plain",
+      });
+    });
     expect(external).toEqual([]);
   } finally {
     await desktop.app.context().setOffline(false);
