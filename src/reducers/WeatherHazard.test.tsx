@@ -15,7 +15,8 @@ import { parseSave, serializeSave } from "../SaveGame";
 import { SAVE_SCHEMA_VERSION } from "../SaveSchema";
 import { getInflationIndex } from "../data/Economy";
 import { currentTick } from "../helpers/GameSelectors";
-import { projectSiteQuote, projectReview } from "../helpers/ProjectBuild";
+import { regionalMapViews } from "../helpers/RegionalMap";
+import { projectMapSites, projectReview } from "../helpers/ProjectBuild";
 import {
   COLD_DEFINITION_ID,
   facilityHazardStatus,
@@ -126,12 +127,9 @@ function atHailOnset(): { state: GameType; hits: ActiveWorldEventType[] } {
 // Seed 21 hits this new Denver array after commissioning, in month 15.
 function financedDenverSolar() {
   const opening = game(DENVER, 21);
-  const site = projectSiteQuote(
-    opening,
-    { name: "Solar", fuel: "Sun", peakW: 1e6 },
-    "frontier:-2:1",
-  );
-  if (!site.facility) throw new Error("Expected a wired Denver solar site");
+  const project = { name: "Solar", fuel: "Sun", peakW: 1e6 } as const;
+  const sites = projectMapSites(opening, project, regionalMapViews(opening));
+  const site = [...sites.values()].find(({ tile }) => tile.terrain === "city")!;
   const review = projectReview(opening, site, true);
   const state = dispatch(
     opening,
@@ -190,12 +188,17 @@ describe("hail damage", () => {
     );
   });
 
-  it("retains locked land on save and rejects invalid acquisition amounts", () => {
+  it("retains locked land through repeated saves", () => {
     const { state, quote } = financedDenverSolar();
     const raw = JSON.parse(JSON.stringify(serializeSave(state)));
     const restored = parseSave(raw)!;
     expect(restored.game.facilities[0].landCost).toBe(quote.landCost);
     expect(parseSave(JSON.parse(JSON.stringify(restored)))).toEqual(restored);
+  });
+
+  it("rejects invalid locked land amounts", () => {
+    const { state, quote } = financedDenverSolar();
+    const raw = JSON.parse(JSON.stringify(serializeSave(state)));
     for (const invalid of [
       -1,
       quote.buildCost + 1,
@@ -205,7 +208,7 @@ describe("hail damage", () => {
       "100",
     ]) {
       raw.game.facilities[0].landCost = invalid;
-      expect(parseSave(raw)).toBeNull();
+      expect(parseSave(raw) === null).toBe(true);
     }
   });
 
