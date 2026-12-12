@@ -300,7 +300,10 @@ const urbanIndices = new Map(
 /** City terrain joined to the grid hub by adjacent City hexes. */
 export function connectedCityTiles<
   T extends HexCoordinate &
-    Pick<TerritoryTileDefinition, "terrain" | "urbanRiver" | "passageOnly">,
+    Pick<
+      TerritoryTileDefinition,
+      "terrain" | "urbanRiver" | "passageOnly" | "waterMask"
+    >,
 >(tiles: Iterable<T>, home: HexCoordinate): T[] {
   const key = ({ q, r }: HexCoordinate) => `${q}:${r}`;
   const urban = new Map(
@@ -308,7 +311,10 @@ export function connectedCityTiles<
       .filter(
         (tile) =>
           isCityTerrain(tile) ||
-          (tile.passageOnly && tile.q === home.q && tile.r === home.r),
+          (tile.q === home.q &&
+            tile.r === home.r &&
+            (tile.passageOnly ||
+              (tile.terrain === "lake" && !!tile.waterMask))),
       )
       .map((tile) => [key(tile), tile]),
   );
@@ -817,13 +823,13 @@ export function getRegionalGeography(
     return roll < treeChance ? "forest" : "plains";
   };
   const hub = includeCity ? physical?.({ q: 0, r: 0 }) : undefined;
-  const coastalHub = hub?.terrain === "ocean" && hub.mask !== 0;
+  const connectedWaterHub = hub?.mask ? hub.terrain : undefined;
   const terrainAt = ({ q, r }: HexCoordinate): TerrainType => {
     const wet = wetAt({ q, r });
     if (q === 0 && r === 0) {
       if (physical && includeCity) {
         if (wet === "river") return "river";
-        if (coastalHub) return "ocean";
+        if (connectedWaterHub) return connectedWaterHub;
       }
       return includeCity ? "city" : "plains";
     }
@@ -859,7 +865,7 @@ export function getRegionalGeography(
           seasonalLakeAt: (cell: HexCoordinate) =>
             physical(cell)?.seasonalLake === true,
           passageOnlyAt: (cell: HexCoordinate) =>
-            (coastalHub && cell.q === 0 && cell.r === 0) ||
+            (connectedWaterHub === "ocean" && cell.q === 0 && cell.r === 0) ||
             physical(cell)?.passageOnly === true,
         }
       : {}),

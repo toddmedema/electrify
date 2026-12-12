@@ -35,6 +35,9 @@ export async function exitSettingsWithBodyArrow(page: Page): Promise<void> {
 }
 
 export async function openSettingsWithKeyboard(page: Page): Promise<void> {
+  // The menu can briefly focus Play before the startup overlay locks input.
+  // Don't begin until the actual handoff restores an interactive menu.
+  await expect(page.locator("#appStartup")).toHaveCount(0);
   const start = page.getByRole("button", {
     name: "Play",
     exact: true,

@@ -196,13 +196,28 @@ function crossing(
   b: HexCoordinate,
   cell: HexCoordinate,
   edge: number,
+  approaches: readonly HexCoordinate[],
 ): HexCoordinate | undefined {
-  const start = along(a, edge);
-  const span = along(b, edge) - start;
-  if (span === 0) return undefined;
-  const fraction = (along(cell, edge) + 1 - start) / span;
-  if (fraction < 0 || fraction >= 1) return undefined;
-  const point = onPath(a, b, fraction);
+  const plane = along(cell, edge) + 1;
+  const start = along(a, edge) - plane;
+  const end = along(b, edge) - plane;
+  const epsilon = 1e-10;
+  if (Math.abs(end) <= epsilon) return undefined;
+  if (Math.abs(start) <= epsilon) {
+    // A vertex touching the plane does not cross unless the preceding arm
+    // (including the continuation in another bucket) is on the other side.
+    if (
+      !approaches.some((point) => {
+        const side = along(point, edge) - plane;
+        return Math.abs(side) > epsilon && Math.sign(side) !== Math.sign(end);
+      })
+    )
+      return undefined;
+  } else if (Math.sign(start) === Math.sign(end)) {
+    return undefined;
+  }
+  const point =
+    Math.abs(start) <= epsilon ? a : onPath(a, b, -start / (end - start));
   // The two adjacent planes bound the length of this face. Half-open corner
   // ownership keeps a reach crossing the same vertex deterministic.
   const before = (edge + 5) % 6;
@@ -215,12 +230,38 @@ function crossing(
 
 const opposite = (edge: number) => (edge + 3) % 6;
 
+const reachEndKey = (id: number, [long, lat]: Point) =>
+  `${id}:${long === 180 ? -180 : long},${lat}`;
+
+function reachEndApproaches(
+  reaches: readonly Reach[],
+  projection: RegionalProjection,
+) {
+  const endpoints = new Map<string, HexCoordinate[]>();
+  for (const reach of reaches) {
+    const last = reach.line.length - 1;
+    if (last < 1) continue;
+    for (const [end, approach] of [
+      [0, 1],
+      [last, last - 1],
+    ]) {
+      const key = reachEndKey(reach.id, reach.line[end]);
+      const [long, lat] = reach.line[approach];
+      const arms = endpoints.get(key) ?? [];
+      arms.push(projection.project({ long, lat }));
+      endpoints.set(key, arms);
+    }
+  }
+  return endpoints;
+}
+
 function addReach(
   reach: Reach,
   projection: RegionalProjection,
   lookup: (cell: HexCoordinate) => WaterCell | undefined,
   radius: number,
   bucketAt: BucketsAt,
+  endpoints: ReadonlyMap<string, readonly HexCoordinate[]>,
   local?: LocalWaterCoverage,
 ) {
   const points = reach.line.map(([long, lat]) =>
@@ -229,6 +270,10 @@ function addReach(
   for (let i = 1; i < points.length; i++) {
     const a = points[i - 1];
     const b = points[i];
+    const approaches =
+      i > 1
+        ? [points[i - 2]]
+        : (endpoints.get(reachEndKey(reach.id, reach.line[0])) ?? []);
     if (Math.abs(a.q - b.q) > 2 * radius + 4) continue;
     const qMin = Math.max(-radius, Math.floor(Math.min(a.q, b.q)) - 1);
     const qMax = Math.min(radius, Math.ceil(Math.max(a.q, b.q)) + 1);
@@ -241,7 +286,7 @@ function addReach(
         for (let edge = 0; edge < 3; edge++) {
           const neighbor = lookup(addEdge(cell, edge));
           if (!neighbor) continue;
-          const hit = crossing(a, b, cell, edge);
+          const hit = crossing(a, b, cell, edge, approaches);
           if (!hit) continue;
           const location = projection.coordinates(hit);
           if (
@@ -651,11 +696,22 @@ export function physicalWater(
       }
     }
   }
-  for (const bucket of localBuckets)
-    for (const reach of bucket.reaches)
-      addReach(reach, projection, lookup, extent, bucketAt);
-  for (const reach of local?.reaches ?? [])
-    addReach(reach, projection, lookup, extent, bucketAt, local);
+  const atlasReaches = localBuckets.flatMap((bucket) => bucket.reaches);
+  const atlasEndpoints = reachEndApproaches(atlasReaches, projection);
+  for (const reach of atlasReaches)
+    addReach(reach, projection, lookup, extent, bucketAt, atlasEndpoints);
+  const localReaches = local?.reaches ?? [];
+  const localEndpoints = reachEndApproaches(localReaches, projection);
+  for (const reach of localReaches)
+    addReach(
+      reach,
+      projection,
+      lookup,
+      extent,
+      bucketAt,
+      localEndpoints,
+      local,
+    );
 
   for (const bucket of localBuckets) {
     for (const {

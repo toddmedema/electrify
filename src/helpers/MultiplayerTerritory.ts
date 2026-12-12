@@ -161,6 +161,7 @@ function boardFor(
   openingSites: readonly OpeningSite[],
   version: TerritorialMapVersion,
   regionalOpening?: RegionalOpening,
+  openingAttempt = 0,
 ): Board {
   const regional = isRegionalMultiplayerVersion(version);
   const shared = version === REGIONAL_MULTIPLAYER_VERSION;
@@ -198,7 +199,7 @@ function boardFor(
       regional,
     ),
   );
-  const salt = `multiplayer-territory-v1:${location.id}:${game.seed}`;
+  const salt = `multiplayer-territory-v1:${location.id}:${game.seed}${openingAttempt ? `:opening-${openingAttempt}` : ""}`;
   const rank = ({ q, r }: HexCoordinate) => territoryCoordinateHash(q, r, salt);
   const rotation = rank({ q: 0, r: 0 }) % HEX_NEIGHBORS.length;
   const plotCount =
@@ -398,6 +399,15 @@ function boardFor(
             HYDRO_SITES[b].maxPeakW - HYDRO_SITES[a].maxPeakW ||
             a.localeCompare(b, "en"),
         )) {
+          if (sitedHydro.has(siteId)) {
+            // An offer shared between local inventories can already have its
+            // real plot. Count that without selecting another plot for the ID.
+            if (
+              [...namedHydro].some((id) => byId.get(id)?.hydroSiteId === siteId)
+            )
+              hasMapped = true;
+            continue;
+          }
           const position = positionOfDam(siteId);
           if (hexRadius(position) > radius + 0.5) continue;
           const candidate = byId.get(
@@ -419,6 +429,7 @@ function boardFor(
             .filter(
               (tile) =>
                 !used.has(tile.id) &&
+                !namedHydro.has(tile.id) &&
                 freshwater(tile) &&
                 distance(tile, position) <= 0.85,
             )
@@ -428,10 +439,6 @@ function boardFor(
                 rank(a) - rank(b),
             )[0];
           if (!mapped) continue;
-          if (sitedHydro.has(siteId) || namedHydro.has(mapped.id)) {
-            if (byId.get(mapped.id)?.hydroSiteId === siteId) hasMapped = true;
-            continue;
-          }
           namedHydro.add(mapped.id);
           sitedHydro.add(siteId);
           hasMapped = true;
@@ -653,6 +660,18 @@ function boardFor(
             rank(a.tile) - rank(b.tile),
         )[0];
         if (!selected) {
+          // The seeded greedy allocation can seal off the last seat before
+          // siting its inherited resource. Try another deterministic tie-break
+          // before rejecting the board, without changing prior successful maps.
+          if (openingAttempt < 3)
+            return boardFor(
+              game,
+              seatCount,
+              openingSites,
+              version,
+              regionalOpening,
+              openingAttempt + 1,
+            );
           throw new Error(
             `No space for a connected opening territory (${locations[seat].id}, ${kind})`,
           );
@@ -808,9 +827,10 @@ function boardFor(
   for (const [id, tile] of byId) {
     if (
       !tile.schematicResource &&
-      isSingleLakeTile(
-        tile,
-        ({ q, r }) => byId.get(idAt(q, r))?.terrain ?? sample({ q, r }).terrain,
+      isSingleLakeTile(tile, ({ q, r }) =>
+        physical
+          ? physical({ q, r })?.terrain
+          : (byId.get(idAt(q, r))?.terrain ?? sample({ q, r }).terrain),
       )
     )
       byId.set(id, { ...tile, singleLake: true });

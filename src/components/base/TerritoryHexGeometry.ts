@@ -141,7 +141,8 @@ export function waterPorts(
     const { waterMask } = tile;
     return neighbors.flatMap((terrain, edge) => {
       if ((waterMask & (1 << edge)) === 0) return [];
-      if (tile.terrain === "lake") return terrain === "river" ? [edge] : [];
+      if (tile.terrain === "lake")
+        return terrain === "river" || terrain === "ocean" ? [edge] : [];
       return terrain === undefined ||
         terrain === "river" ||
         terrain === "lake" ||

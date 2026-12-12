@@ -211,10 +211,12 @@ test("a cold offline launch restores a paid regional connection and rejects corr
     await pause.click();
   const map = page.getByRole("region", { name: "Regional map workspace" });
   await map.getByRole("button", { name: "Rapid connection mode" }).click();
-  await map
+  const connectionTarget = map
     .getByRole("button", { name: /^Connect / })
-    .first()
-    .press("Enter");
+    .first();
+  await expect(connectionTarget).toHaveAttribute("data-owned", "false");
+  const pickedId = await connectionTarget.getAttribute("data-map-target");
+  await connectionTarget.press("Enter");
   const paid = (
     await waitForSavedGame(
       page,
@@ -223,6 +225,11 @@ test("a cold offline launch restores a paid regional connection and rejects corr
       "the v4 connection receipt is saved",
     )
   ).regionalConnections;
+  const paidId = paid?.[0].tileId;
+  if (!paidId) throw new Error("Expected a paid regional connection receipt");
+  expect(paidId).toBe(pickedId);
+  const ownedTile = map.locator(`[data-map-target="${paidId}"]`);
+  await expect(ownedTile).toHaveAttribute("data-owned", "true");
 
   await expect
     .poll(async () =>
@@ -234,6 +241,7 @@ test("a cold offline launch restores a paid regional connection and rejects corr
   const resume = page.getByRole("button", { name: "Continue", exact: true });
   await resume.click();
   await expect(map).toBeVisible();
+  await expect(ownedTile).toHaveAttribute("data-owned", "true");
   const resumed = await waitForSavedGame(
     page,
     (game) => game.regionalConnections?.at(0)?.tileId === paid?.[0].tileId,

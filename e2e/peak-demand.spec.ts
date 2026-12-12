@@ -36,9 +36,13 @@ for (const theme of ["dark"] as const) {
       // The workspace header has no contextual help. Its foreground game menu
       // must consume Escape without losing the program's unsaved daily window.
       await page.locator(".gameMenuButton").click();
-      await expect(page.getByRole("menu")).toBeVisible();
+      await expect(
+        page.getByRole("dialog", { name: "Game menu" }),
+      ).toBeVisible();
       await page.keyboard.press("Escape");
-      await expect(page.getByRole("menu")).toHaveCount(0);
+      await expect(page.getByRole("dialog", { name: "Game menu" })).toHaveCount(
+        0,
+      );
       await expect(window).toBeVisible();
       await expect(window).toHaveValue(
         offer === "Time-of-use tariff" ? "22" : "9",

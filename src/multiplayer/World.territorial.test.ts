@@ -40,6 +40,7 @@ import {
   multiplayerTerritoryViews,
 } from "../helpers/MultiplayerTerritory";
 import { getTerrainModifiers } from "../helpers/TerrainModifiers";
+import { HEX_NEIGHBORS } from "../helpers/HexNeighbors";
 import { territoryHexDistance } from "../helpers/TerritoryTiles";
 import { withRegionalStartingFleet } from "../helpers/RegionalStartingFleet";
 import { COOP_TEST_SPEC, coopSeats } from "../testing/MultiplayerFixtures";
@@ -192,6 +193,14 @@ test("San Francisco's Pacific coast joins the western edge of the shared Sacrame
   expect(folsom).toMatchObject({ terrain: "lake" });
   expect(folsom.r).toBeLessThan(capital.r);
   expect(folsom.q).toBeGreaterThan(capital.q);
+  // Folsom connects west to the American River on the shared board.
+  const west = HEX_NEIGHBORS.findIndex(([dq, dr]) => dq === -1 && dr === 0);
+  const americanRiver = board.find(
+    ({ q, r }) => q === folsom.q - 1 && r === folsom.r,
+  );
+  expect(americanRiver?.terrain).toBe("river");
+  expect((folsom.waterMask ?? 0) & (1 << west)).not.toBe(0);
+  expect((americanRiver?.waterMask ?? 0) & (1 << ((west + 3) % 6))).not.toBe(0);
   expect([...connected].some((tile) => tile.q === -1 && tile.r === 1)).toBe(
     true,
   );

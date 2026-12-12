@@ -120,8 +120,8 @@ function connectedPhysicalWater(
   city: string,
   start: readonly [number, number],
   marine: boolean,
+  map = geography(city),
 ) {
-  const map = geography(city);
   const key = ({ q, r }: { q: number; r: number }) => `${q}:${r}`;
   const board = new Map(regionalHexes(12).map((cell) => [key(cell), cell]));
   const first = board.get(`${start[0]}:${start[1]}`)!;
@@ -135,13 +135,88 @@ function connectedPhysicalWater(
         marine
           ? surface === "ocean"
           : ["river", "lake", "ocean"].includes(surface) &&
-            ((map.waterMaskAt?.(cell) ?? 0) & (1 << edge)) !== 0
+            ((map.waterMaskAt?.(cell) ?? 0) & (1 << edge)) !== 0 &&
+            ((map.waterMaskAt?.(next) ?? 0) & (1 << ((edge + 3) % 6))) !== 0
       )
         reached.add(next);
     }
   }
   return [...reached];
 }
+
+test("the Xian connectivity proof rejects a missing reciprocal face", () => {
+  const map = geography("Xian");
+  const reached = connectedPhysicalWater("Xian", [2, -2], false, {
+    ...map,
+    waterMaskAt: (cell) => {
+      const mask = map.waterMaskAt?.(cell);
+      if (cell.q === 2 && cell.r === -2) return (mask ?? 0) & (1 << 2);
+      return cell.q === 2 && cell.r === -1 ? (mask ?? 0) & ~(1 << 5) : mask;
+    },
+  });
+  expect(reached).not.toContainEqual({ q: 2, r: -1 });
+});
+
+test("Montreal opens the mapped lake face into the estuary", () => {
+  const map = geography("Montreal");
+  const lake = { q: 0, r: 1 };
+  const topology = new Map(
+    regionalHexes(2).map((cell) => [
+      `${cell.q},${cell.r}`,
+      map.terrainAt(cell),
+    ]),
+  );
+  expect(topology.get("-1,1")).toBe("ocean");
+  expect(
+    waterPorts(
+      {
+        ...lake,
+        terrain: map.terrainAt(lake),
+        waterMask: map.waterMaskAt?.(lake),
+      },
+      topology,
+    ),
+  ).toContain(4);
+});
+
+test.each([
+  ["turns back", 1, false],
+  ["crosses the face", 2, true],
+])(
+  "opens a source vertex only for a real crossing: %s",
+  (_case, finalDelta, open) => {
+    const sample = physicalWater(
+      regionalProjection({ long: 0.5, lat: 0 }, 111.195 / 4),
+      2,
+      {
+        scale: 8,
+        buckets: {
+          "0,0": Buffer.from([1, 2, 1, 3, 8, 0, 2, 0, finalDelta, 0]).toString(
+            "base64",
+          ),
+        },
+      },
+    );
+    expect(Boolean((sample({ q: 0, r: 0 })?.mask ?? 0) & (1 << 1))).toBe(open);
+    expect(Boolean((sample({ q: 1, r: 0 })?.mask ?? 0) & (1 << 4))).toBe(open);
+  },
+);
+
+test("sibling atlas buckets keep a true crossing at their shared cut", () => {
+  const sample = physicalWater(
+    regionalProjection({ long: 0.875, lat: 0 }, 111.195 / 4),
+    2,
+    {
+      scale: 8,
+      buckets: {
+        "0,0": Buffer.from([1, 2, 7, 2, 14, 0, 2, 0]).toString("base64"),
+        "1,0": Buffer.from([1, 2, 7, 2, 0, 0, 4, 0]).toString("base64"),
+      },
+    },
+  );
+  expect(sample({ q: 0, r: 0 })?.mask).toBe(1 << 1);
+  expect(sample({ q: 1, r: 0 })?.mask).toBe(1 << 4);
+});
 
 it.each([
   ["Nagoya", [-3, 2], [-2, 0], true],
@@ -332,6 +407,25 @@ test("Istanbul keeps a developed city on the marine passage and offers only real
   });
   expect(offers.length).toBeGreaterThan(0);
   expect(offers.some((tile) => tile.passageOnly)).toBe(false);
+});
+
+test("Cleveland keeps its developed hub and the Cuyahoga opening into Lake Erie", () => {
+  const board = openingBoard("Cleveland");
+  const hub = board.find(({ tile }) => tile.city)!;
+  const mouth = board.find(({ tile }) => tile.q === 0 && tile.r === 1)!.tile;
+  const topology = new Map(
+    board.map(({ tile }) => [`${tile.q},${tile.r}`, tile.terrain]),
+  );
+  expect(hub).toMatchObject({
+    developed: true,
+    reserved: true,
+    tile: { terrain: "lake", q: 0, r: 0 },
+  });
+  expect(waterPorts(mouth, topology)).toContain(5);
+  expect(waterPorts(hub.tile, topology)).toContain(2);
+  expect(
+    regionalProjectSites(board, { name: "Hydro", fuel: "Hydro" }),
+  ).not.toContainEqual(hub.tile);
 });
 
 test("Baku can build offshore on open Caspian water", () => {
