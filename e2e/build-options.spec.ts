@@ -871,7 +871,7 @@ for (const theme of ["light", "dark"] as const) {
         await expect(detailCard).not.toContainText("Plant:");
         await expect(page.getByRole("slider")).toHaveAttribute(
           "aria-valuenow",
-          "13",
+          String(wToSliderTick(500e6)),
         );
       }
       await expect(detailReview).toBeEnabled();
@@ -926,6 +926,10 @@ for (const theme of ["light", "dark"] as const) {
       }
       await detailReview.click();
       const project = await selectOwnedProjectSite(page);
+      if (kind === "Generator")
+        await expect(
+          project.getByRole("heading", { name: "Hydro · 50MW" }),
+        ).toBeVisible();
       await expect(project.locator(".projectOutput")).toHaveCount(0);
       await expect(
         project.locator(".projectCandidateScroll .projectFacts"),

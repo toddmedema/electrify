@@ -1396,20 +1396,22 @@ function setGeneratorCapacity(tick: number) {
 }
 
 it("sizes an oversized Hydro project to the largest site and restores the previous generator tick", async () => {
-  const game = createGame({ scenarioId: 103 });
+  const game = createGame({ scenarioId: 103, seed: 123 });
   currentTick(game)!.cash = 1e9;
   const cap = getHydroAvailability(game, 8e9).largest!.maxPeakW;
   const tick = wToSliderTick(8e9);
   show(game, 1280);
   setGeneratorCapacity(tick);
-  fireEvent.mouseEnter(
-    screen.getByRole("button", { name: "Choose sites for Hydro" }),
-  );
+  const hydro = screen.getByRole("button", { name: "Choose sites for Hydro" });
+  expect(hydro).toHaveAttribute("aria-disabled", "false");
+  fireEvent.mouseEnter(hydro);
   const preview = screen.getByLabelText("Hydro technology preview");
   expect(preview).toHaveTextContent(
     `0 hydro sites fit · largest ${formatWatts(cap, 6)}`,
   );
-  expect(preview).not.toHaveTextContent("Not available here yet.");
+  expect(preview).not.toHaveTextContent(
+    /Not available here yet|Not enough cash/,
+  );
   await openProjectPlanner(
     screen.getByRole("button", { name: "Choose sites for Hydro" }),
   );
@@ -1441,7 +1443,7 @@ it("sizes an oversized Hydro project to the largest site and restores the previo
 });
 
 it("names a fitting hydro site and refuses one that cannot hold the plant", async () => {
-  const game = createGame({ scenarioId: 103 });
+  const game = createGame({ scenarioId: 103, seed: 123 });
   currentTick(game)!.cash = 1e9;
   const views = regionalMapViews(game);
   const racine = views.find(
@@ -1485,6 +1487,17 @@ it("names a fitting hydro site and refuses one that cannot hold the plant", asyn
   expect(
     screen.queryByRole("button", { name: "Loan" }),
   ).not.toBeInTheDocument();
+
+  fireEvent.click(screen.getByRole("button", { name: /Generators:/ }));
+  const slider = screen.getByRole("slider", { name: "Generator capacity" });
+  fireEvent.keyDown(slider, { key: "End" });
+  await act(async () => Promise.resolve());
+  expect(slider).toHaveValue(String(wToSliderTick(10e6)));
+  expect(screen.getByRole("heading", { name: "Hydro · 10MW" })).toBeVisible();
+  expect(
+    screen.getByRole("button", { name: `Inspect ${yough.id}` }),
+  ).toHaveAttribute("aria-pressed", "true");
+  expect(screen.getByRole("button", { name: "Cash" })).toBeEnabled();
 });
 
 it("asks for a Valley development before a new dam and keeps the inherited lake limit", () => {

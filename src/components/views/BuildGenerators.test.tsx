@@ -1325,6 +1325,51 @@ it("remembers dismissal of Hydro help when reopening the build screen", () => {
   localStorage.removeItem("hydroPrimerSeen");
 });
 
+it("keeps the map catalogue Hydro shortcut off the shared generator slider", () => {
+  const game = createGame({ scenarioId: 103, seed: 123 });
+  const onPickSite = jest.fn();
+  const memory = new Map<string, unknown>();
+  const view = () => (
+    <GameToolMemoryContext.Provider value={memory}>
+      <BuildGenerators
+        game={game}
+        onBack={jest.fn()}
+        onBuildGenerator={jest.fn()}
+        onPickSite={onPickSite}
+      />
+    </GameToolMemoryContext.Provider>
+  );
+  const { unmount } = render(view());
+  const slider = screen.getByRole("slider", { name: "Generator capacity" });
+  const tick = String(wToSliderTick(500e6));
+  fireEvent.change(slider, { target: { value: tick } });
+  const solar = screen
+    .getAllByRole("listitem")
+    .find((item) => item.getAttribute("data-build-option") === "Solar");
+  const solarAtSharedSize = solar?.textContent;
+  expect(solarAtSharedSize).toBeTruthy();
+  const selectHydro = () =>
+    screen.getByRole("button", { name: "Select site for Hydro" });
+  expect(selectHydro()).toBeDisabled();
+  fireEvent.click(
+    screen.getByRole("button", { name: "Use max size for Hydro" }),
+  );
+  expect(slider).toHaveValue(tick);
+  expect(solar?.textContent).toBe(solarAtSharedSize);
+  expect(selectHydro()).toBeEnabled();
+  fireEvent.click(selectHydro());
+  expect(onPickSite).toHaveBeenCalledWith(
+    expect.objectContaining({ name: "Hydro", peakW: 50e6 }),
+  );
+
+  unmount();
+  render(view());
+  expect(
+    screen.getByRole("slider", { name: "Generator capacity" }),
+  ).toHaveValue(tick);
+  expect(selectHydro()).toBeDisabled();
+});
+
 it("quotes a chosen Hydro site without moving the shared slider", () => {
   const game = createGame({ scenarioId: 104, difficulty: "CEO" });
   game.location = LOCATIONS.PIT;
