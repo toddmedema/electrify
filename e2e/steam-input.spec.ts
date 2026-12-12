@@ -1,4 +1,4 @@
-import { expect, test, Page, Locator, TestInfo } from "./fixtures";
+import { expect, test as base, Page, Locator, TestInfo } from "./fixtures";
 import path from "node:path";
 import { waitForDesktopInput } from "./menu-keyboard";
 import { expectReadableText, foregroundContrast } from "./contrast";
@@ -16,6 +16,10 @@ import type {
 import type { InstalledMod } from "../src/mods/Types";
 import type { LobbyState } from "../src/multiplayer/SessionTransport";
 import { editSavedGame, readSavedGame, readSaveRecords } from "./save-fixture";
+
+const test = base.extend<{ initialInterfaceScale: string | undefined }>({
+  initialInterfaceScale: [undefined, { option: true }],
+});
 
 const glyphs: InputFrame["glyphs"] = {
   up: { label: "D-pad up" },
@@ -371,17 +375,20 @@ async function navigateMapTiles(
   ).toBeFocused();
 }
 
-test.beforeEach(async ({ page }, info) => {
+test.beforeEach(async ({ page, initialInterfaceScale }, info) => {
   const showPrompt = info.title.startsWith("TV first launch");
   const setup = {
     glyphs,
+    initialInterfaceScale,
     showPrompt,
     connected: !showPrompt || info.title.includes("connected-controller"),
   };
   await page.addInitScript((setup) => {
-    const { glyphs, showPrompt, connected } = setup;
+    const { glyphs, initialInterfaceScale, showPrompt, connected } = setup;
     if (sessionStorage.getItem("mockKeepPreferencesOnReload") !== "true")
       localStorage.clear();
+    if (initialInterfaceScale !== undefined)
+      localStorage.setItem("interfaceScale", initialInterfaceScale);
     if (!showPrompt) localStorage.setItem("couchPromptShown", "true");
     // Keep game hazards independent of retries, wall time and worker scheduling.
     Math.random = () => 0.25;
@@ -630,6 +637,39 @@ test("menu movement under a stationary pointer preserves keyboard navigation @do
   // Moving the mouse intentionally still selects the hovered control.
   await mods.hover();
   await expect(mods).toBeFocused();
+});
+
+test("D-pad reaches the Settings footer and hands off to the keyboard @docked-controller", async ({
+  page,
+}) => {
+  await page.goto("/");
+  await waitForDesktopInput(page);
+  await expect(page.locator("#appStartup")).toHaveCount(0);
+  await page.getByRole("button", { name: "Settings", exact: true }).click();
+  const shortcuts = page.locator("#keyboard-shortcuts-summary");
+  await expect(shortcuts).toHaveAttribute("aria-expanded", "false");
+  await shortcuts.focus();
+  await expect(shortcuts).toBeFocused();
+
+  const credits = page.getByRole("button", { name: "Credits and licenses" });
+  await test.step("one D-pad Down focuses Credits from the last Settings row", async () => {
+    await input(page, "down");
+    await expect(credits).toBeFocused();
+    await test
+      .info()
+      .attach(
+        "repair-proof:one D-pad Down focuses Credits from the last Settings row",
+        { body: "passed", contentType: "text/plain" },
+      );
+  });
+
+  // A physical arrow still uses the Settings row navigation after controller input.
+  const root = page.locator("html");
+  await expect(root).toHaveAttribute("data-controller-input", "true");
+  await shortcuts.focus();
+  await page.keyboard.press("ArrowDown");
+  await expect(root).not.toHaveAttribute("data-controller-input");
+  await expect(shortcuts).toBeFocused();
 });
 
 test("TV home controller navigation includes every footer icon and wraps", async ({
@@ -1033,6 +1073,9 @@ test("controller Build remembers Storage when reopened at 125% interface scale",
   await page.getByRole("tab", { name: "Storage", exact: true }).click();
   await input(page, "nextPane");
   await expect(build).toHaveCount(0);
+  const heading = page.getByRole("heading", { name: "Fleet", exact: true });
+  await expect(heading).toBeFocused();
+  await expect(heading).toBeInViewport();
   await input(page, "previousPane");
   await input(page, "build");
   await expect(build).toBeVisible();
@@ -1154,6 +1197,17 @@ test("controller chooses an autocomplete city and starts a custom game", async (
   await input(page, "up");
   await expect(search).toBeFocused();
   await expect(page.getByRole("listbox")).toHaveCount(0);
+  // A trusted keyboard or pointer can still open the picker after a D-pad pass.
+  await page.keyboard.press("Tab");
+  await page.keyboard.press("Shift+Tab");
+  await expect(search).toBeFocused();
+  await expect(page.getByRole("listbox")).toBeVisible();
+  await page.keyboard.press("Escape");
+  await input(page, "down");
+  await expect(search).not.toBeFocused();
+  await search.click();
+  await expect(page.getByRole("listbox")).toBeVisible();
+  await page.keyboard.press("Escape");
   const start = page
     .locator("#topbar")
     .getByRole("button", { name: "Start", exact: true });
@@ -1190,7 +1244,8 @@ test("controller changes interface scale, keeps settings reachable and persists 
   await expect(scale).toBeFocused();
   await expect(scale).toHaveValue("1.25");
   await expect(page.locator("html")).toHaveCSS("font-size", "20px");
-  await expect(page.getByText(/F11 or Alt\+Enter/)).toHaveCount(0);
+  // This solo desktop bridge supports keyboard shortcuts alongside the controller.
+  await expect(page.getByText(/F11 or Alt\+Enter/)).toBeVisible();
   await expect(
     page.getByRole("complementary", { name: "Controller controls" }),
   ).toBeVisible();
@@ -1217,6 +1272,11 @@ test("controller changes interface scale, keeps settings reachable and persists 
   );
   await input(page, "confirm");
   await expect(scale).toHaveValue("1.25");
+  await page.keyboard.press("Tab");
+  await expect(page.locator("html")).not.toHaveAttribute(
+    "data-controller-input",
+  );
+  await expect(page.getByText(/F11 or Alt\+Enter/)).toBeVisible();
   expect(
     await page.evaluate(() => localStorage.getItem("interfaceScale")),
   ).toBe("1.25");
@@ -1498,7 +1558,26 @@ test("first controller Confirm opens the keyboard-focused left bar @docked-contr
 test("controller cycles six tools around the persistent map", async ({
   page,
 }) => {
+  await cycleTools(page, true);
+});
+
+test.describe(() => {
+  test.use({ initialInterfaceScale: "1.5" });
+
+  test("controller cycles one tool at a time in a compact workspace", async ({
+    page,
+  }) => {
+    await cycleTools(page, false);
+  });
+});
+
+async function cycleTools(page: Page, floating: boolean) {
   await page.goto("/?scenario=116");
+  if (!floating)
+    await expect(page.locator("html")).toHaveAttribute(
+      "data-interface-scale",
+      "1.5",
+    );
   await select(
     page,
     page.getByRole("button", { name: "Start game", exact: true }),
@@ -1515,9 +1594,22 @@ test("controller cycles six tools around the persistent map", async ({
   const viewport = map.locator(".territoryMapViewport");
   const original = await viewport.elementHandle();
   await input(page, "nextPane");
+  const firstPanel = page.getByRole("region", { name: "Fleet", exact: true });
+  const title = firstPanel.getByRole("heading", { name: "Fleet", exact: true });
+  await expect(title).toBeFocused();
+  if (floating) {
+    const bounds = () =>
+      firstPanel.evaluate((panel) => panel.getAttribute("style"));
+    const originalBounds = await bounds();
+    await input(page, "down");
+    await expect(title).not.toBeFocused();
+    await expect(firstPanel.locator(":focus")).toHaveCount(1);
+    expect(await bounds()).toBe(originalBounds);
+  }
   const { rows, firstId } = await reorderFirstFleetRow(page);
   await input(page, "previousPane");
   await expect(page.locator(".gameToolPanel:visible")).toHaveCount(0);
+  let open = 0;
   for (const name of [
     "Fleet",
     "Trade",
@@ -1529,8 +1621,15 @@ test("controller cycles six tools around the persistent map", async ({
     await input(page, "nextPane");
     const panel = page.getByRole("region", { name, exact: true });
     await expect(panel).toBeVisible();
-    await expect(page.locator(".gameToolPanel:visible")).toHaveCount(1);
-    await expect(panel).not.toHaveAttribute("data-resizable", "true");
+    await expect(panel).toHaveAttribute("data-map-window-front", "true");
+    await expect(panel.locator(":focus")).toHaveCount(1);
+    if (floating) {
+      await expect(page.locator(".gameToolPanel:visible")).toHaveCount(++open);
+      await expect(panel).toHaveAttribute("data-resizable", "true");
+    } else {
+      await expect(page.locator(".gameToolPanel:visible")).toHaveCount(1);
+      await expect(panel).not.toHaveAttribute("data-resizable", "true");
+    }
     await expect(map).toBeVisible();
     expect(
       await original!.evaluate(
@@ -1568,7 +1667,7 @@ test("controller cycles six tools around the persistent map", async ({
   const fleet = page.getByRole("region", { name: "Fleet", exact: true });
   await expect(fleet).toBeVisible();
   await expect(fleet.locator('#chartSupplyDemand [role="img"]')).toBeFocused();
-});
+}
 
 async function startControllerMapAtToolbar(page: Page) {
   await page.goto("/?scenario=116");
@@ -2245,7 +2344,24 @@ async function tvJourney(page: Page, testInfo: TestInfo, maximum: boolean) {
     await input(page, "build");
     const build = page.getByRole("region", { name: "Build", exact: true });
     await expect(page.locator(".gameMapStage")).toBeVisible();
-    await expect(page.locator("#facilitiesPane")).toBeHidden();
+    const floating = !maximum || testInfo.project.name === "tv-2160-dark";
+    await expect(
+      build.getByRole("heading", { name: "Build", exact: true }),
+    ).toBeFocused();
+    if (floating) {
+      await expect(page.locator(".gameWorkspace")).toHaveAttribute(
+        "data-map-windows",
+        "true",
+      );
+      await expect(page.locator("#facilitiesPane")).toBeVisible();
+      await expect(inspect).toHaveAttribute("aria-expanded", "true");
+    } else {
+      await expect(page.locator(".gameWorkspace")).not.toHaveAttribute(
+        "data-map-windows",
+        "true",
+      );
+      await expect(page.locator("#facilitiesPane")).toBeHidden();
+    }
     await expect(build.locator("summary")).toHaveCount(0);
     const compareSolar = build.getByRole("button", {
       name: "Compare Solar",
@@ -2304,6 +2420,11 @@ async function tvJourney(page: Page, testInfo: TestInfo, maximum: boolean) {
     await expect(purchase).toHaveCount(0);
     if ((await build.count()) > 0) await input(page, "back");
     await expect(build).toHaveCount(0);
+    if (floating && !fullJourney) {
+      await expect(inspect).toHaveAttribute("aria-expanded", "true");
+      await page.keyboard.press("Escape");
+      await expect(page.locator("#facilitiesPane")).toBeHidden();
+    }
     await focusControl(
       page.getByRole("button", { name: "Insights", exact: true }),
     );

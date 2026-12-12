@@ -5,6 +5,7 @@ import AppIcon from "./AppIcon";
 import { XIcon } from "@phosphor-icons/react/dist/csr/X";
 import { ChevronLeftGlyph } from "./Glyphs";
 import { getStorageJson, setStorageKeyValue } from "../../LocalStorage";
+import { isControllerKey } from "../../desktop/InputNavigation";
 import { useToolScroll, useToolState } from "./GameToolMemory";
 import {
   MapWindowFrontContext,
@@ -217,7 +218,11 @@ export default function MapPanelWindow({
                 (36 + floating.slot * 20) * scale,
               y: floating.slot * 24 * scale,
               width: floating.defaultWidth,
-              height: Math.round(area.height * 0.78),
+              // The scaled Insights controls need the full tray to fit the first plot.
+              height:
+                tool === "INSIGHTS" && scale > 1
+                  ? area.height
+                  : Math.round(area.height * 0.78),
             },
           area,
           minimum,
@@ -304,6 +309,8 @@ export default function MapPanelWindow({
     if (
       !rect ||
       !area ||
+      // Controller arrows traverse the panel. Physical arrows move or resize it.
+      isControllerKey(event.nativeEvent) ||
       gesture.current ||
       event.altKey ||
       event.ctrlKey ||
