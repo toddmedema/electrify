@@ -1,5 +1,6 @@
 // Scope gameplay focus cues to explicit navigation while preserving native focus elsewhere.
 $controller-focus: 'html:is([data-controller-input="true"], [data-controller-connected])';
+$controller-target: ":is(:focus, [data-controller-focus])";
 $workspace-without-navigation: 'html:not([data-keyboard-navigation="true"], [data-controller-input="true"], [data-controller-connected]) .gameWorkspace';
 $without-navigation: "#{$workspace-without-navigation} :not([data-keyboard-restored-focus])";
-$visible: ":focus-visible:where(:not(#{$without-navigation}))";
+$visible: ":is(:focus-visible, [data-controller-focus]):where(:not(#{$without-navigation}))";

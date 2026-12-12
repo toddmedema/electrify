@@ -84,6 +84,7 @@ export function startDesktopInput(
   let mapFocusFrame: number | undefined;
   let editingText = false;
   let choosingTextOption: HTMLElement | null = null;
+  let markedControl: HTMLElement | undefined;
   const repeatStick = inputRepeater<InputDirection>();
   const repeatSize = inputRepeater<number>(sizeRepeatInterval);
   let sizeHold:
@@ -109,7 +110,25 @@ export function startDesktopInput(
     present({ pausedAfterDisconnect: true });
     store.dispatch(setSpeed("PAUSED"));
   };
+  // A native couch view retains its active element when the other seat owns
+  // keyboard focus. Chromium stops matching :focus in that view.
+  const syncControllerFocus = () => {
+    const active = document.activeElement;
+    const target =
+      live &&
+      getInputPresentation().connected &&
+      active instanceof HTMLElement &&
+      active !== document.body
+        ? active
+        : undefined;
+    if (target === markedControl) return;
+    markedControl?.removeAttribute("data-controller-focus");
+    target?.setAttribute("data-controller-focus", "");
+    markedControl = target;
+  };
   const updateFrame = (frame: DesktopInputFrame) => {
+    const connectionChanged =
+      frame.connected !== getInputPresentation().connected;
     document.documentElement.toggleAttribute(
       "data-controller-connected",
       frame.connected,
@@ -121,6 +140,7 @@ export function startDesktopInput(
       glyphs: frame.glyphs,
       active: frame.connected && getInputPresentation().active,
     });
+    if (connectionChanged) syncControllerFocus();
     if (frame.disconnected) pauseDisconnected();
   };
   const sync = () => {
@@ -579,6 +599,7 @@ export function startDesktopInput(
       }
     }
     sync();
+    syncControllerFocus();
   });
   const stopFocus = desktop.onGameFocusChanged((focused) => {
     foreground = focused;
@@ -606,6 +627,8 @@ export function startDesktopInput(
     node instanceof Element &&
     (node.matches(surfaceSelector) || !!node.querySelector(surfaceSelector));
   const observer = new MutationObserver((mutations) => {
+    // Deferred panels can take focus without dispatching focusin in an inactive view.
+    syncControllerFocus();
     if (
       getInputPresentation().active &&
       mutations.some(
@@ -661,6 +684,7 @@ export function startDesktopInput(
       ? new ResizeObserver(scheduleReveal)
       : undefined;
   const trackFocus = () => {
+    syncControllerFocus();
     revealObserver?.disconnect();
     const target = document.activeElement;
     if (!(target instanceof HTMLElement)) return;
@@ -671,7 +695,9 @@ export function startDesktopInput(
     )
       revealObserver?.observe(element);
   };
+  const trackBlur = () => queueMicrotask(syncControllerFocus);
   document.addEventListener("focusin", trackFocus);
+  document.addEventListener("focusout", trackBlur);
   let pointerPending = false;
   let pointerHandoff: number | undefined;
   const clearPointer = () => {
@@ -747,6 +773,7 @@ export function startDesktopInput(
     revealObserver?.disconnect();
     if (revealFrame !== undefined) cancelAnimationFrame(revealFrame);
     document.removeEventListener("focusin", trackFocus);
+    document.removeEventListener("focusout", trackBlur);
     stopInput();
     stopFocus();
     stopQuit();
@@ -758,6 +785,7 @@ export function startDesktopInput(
     document.removeEventListener("click", click, true);
     delete document.documentElement.dataset.controllerInput;
     delete document.documentElement.dataset.controllerConnected;
+    syncControllerFocus();
     resetInputPresentation();
   };
 }

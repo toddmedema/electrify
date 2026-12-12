@@ -332,11 +332,10 @@ test("both native couch seats show controller focus", async () => {
     });
   });
   await input(0, ["down"]);
-  const chart = firstSeat
-    .locator("[data-build-option]")
-    .first()
-    .getByRole("group", { name: /^Typical monthly output$/ });
+  const card = firstSeat.locator("[data-build-option]").first();
+  const chart = card.getByRole("group", { name: "Typical monthly output" });
   await expect(chart).toHaveCSS("outline-style", "solid");
+  await expect(chart).toBeInViewport();
   await expect(review[0]).toHaveCSS("outline-style", "none");
   await expect(review[1]).toHaveCSS("outline-style", "solid");
   await expect

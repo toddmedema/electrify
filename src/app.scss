@@ -370,35 +370,33 @@ button,
 }
 
 #{focus.$controller-focus} {
-  :focus,
-  .MuiSlider-thumb:focus-within,
-  .MuiButtonBase-root:has(> input:focus),
-  :is(
-    .MuiOutlinedInput-root,
-    .MuiInput-root,
-    .MuiFilledInput-root
-  ):focus-within {
+  #{focus.$controller-target},
+  .MuiSlider-thumb:has(> input#{focus.$controller-target}),
+  .MuiButtonBase-root:has(> input#{focus.$controller-target}),
+  :is(.MuiOutlinedInput-root, .MuiInput-root, .MuiFilledInput-root):has(
+    #{focus.$controller-target}
+  ) {
     outline: max(2px, 0.1667rem) solid var(--focus-ring) !important;
     outline-offset: max(2px, 0.1667rem);
   }
-  h2.gameToolTitle:focus {
+  h2.gameToolTitle#{focus.$controller-target} {
     outline: none !important;
   }
-  :is(button, .MuiButtonBase-root):focus {
+  :is(button, .MuiButtonBase-root)#{focus.$controller-target} {
     outline-offset: -0.1667rem;
   }
   // Keep the inset ring visible on a filled button.
-  .MuiButton-contained:focus {
+  .MuiButton-contained#{focus.$controller-target} {
     outline-color: var(--interactive-contrast) !important;
   }
   .MuiSwitch-root {
-    &:focus-within {
+    &:has(#{focus.$controller-target}) {
       outline: 0.1667rem solid var(--focus-ring) !important;
       outline-offset: 0.1667rem;
       border-radius: 0.375rem;
     }
-    .MuiSwitch-switchBase:focus-within,
-    input:focus {
+    .MuiSwitch-switchBase:has(> input#{focus.$controller-target}),
+    input#{focus.$controller-target} {
       outline: none !important;
     }
   }
@@ -412,7 +410,7 @@ button,
 }
 #{focus.$controller-focus}
   :is(.MuiOutlinedInput-root, .MuiInput-root, .MuiFilledInput-root)
-  :is(.MuiInputBase-input, [role="combobox"]):focus {
+  :is(.MuiInputBase-input, [role="combobox"])#{focus.$controller-target} {
   outline: none !important;
 }
 
