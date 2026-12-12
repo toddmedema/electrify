@@ -148,13 +148,47 @@ test("controller routing keeps the full journey and focused display checks", () 
     "deck-800-light",
     "docked-light",
   ]);
-  assertProjects(cases, "TV maximum interface scale and screen-edge padding", [
-    "deck-800-light",
-    "tv-1080-light",
-    "tv-1080-dark",
-    "tv-2160-light",
-    "tv-2160-dark",
-  ]);
+  for (const title of [
+    "TV couch settings keep gameplay and controls readable",
+    "TV maximum interface scale and screen-edge padding",
+  ]) {
+    assertProjects(cases, title, ["tv-1080-light", "tv-2160-dark"]);
+  }
+  for (const title of [
+    "TV home leaves Local Co-op hidden without Steam Input",
+    "TV local co-op keeps its starting-grid choice when a controller reconnects",
+    "TV local co-op starts both empty grids together",
+    "TV couch startup waits for delayed P2 navigation (native bindings=false)",
+    "TV couch startup waits for delayed P2 navigation (native bindings=true)",
+    "TV shared menu retains focus while refreshing player captures",
+    "TV couch rejected controller binding retries without false ownership (native committed=false)",
+    "TV couch rejected controller binding retries without false ownership (native committed=true)",
+    "TV couch keeps controller input usable when one backdrop capture stalls",
+  ]) {
+    assertProjects(cases, title, ["tv-1080-light"]);
+  }
+});
+
+test("multiplayer routing keeps compact UI coverage and runs shared protocol checks once", () => {
+  const cases = list(["--config=e2e/multiplayer.playwright.config.ts"]);
+  for (const title of [
+    "V2 restores the confirmed save with the original host",
+    "V2 rejects stale guest authority and reconnects to the original host",
+  ]) {
+    assertProjects(cases, title, ["desktop-chromium"]);
+  }
+  for (const title of [
+    "regional co-op rejects an isolated city",
+    "online companies build their own starting grids",
+  ]) {
+    assertProjects(cases, title, ["desktop-chromium", "mobile-360px"]);
+  }
+  for (const title of [
+    "V2 routes an expired multiplayer session through the confirmed save",
+    "12x multiplayer speed controls respond while video chat is encoding",
+  ]) {
+    assertProjects(cases, title, ["desktop-chromium", "mobile-390px"]);
+  }
 });
 
 test("native sharding preserves every packaged desktop case with one worker per isolated runner", (t) => {
