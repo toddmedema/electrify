@@ -23,7 +23,7 @@ import { generateNewTimeline } from "../reducers/Game";
 import { GENERATORS, STORAGE, getBuildFacilityQuote } from "../data/Facilities";
 import { facilityConstructionReview } from "../helpers/FacilityConstructionReview";
 import { selectProject } from "../helpers/ProjectBuild";
-import { regionalHexes } from "../data/RegionalGeography";
+import { hexRadius, regionalHexes } from "../data/RegionalGeography";
 import { peerCorridorId } from "../data/Multiplayer";
 import { facilityExpansionQuote } from "../helpers/FacilityExpansion";
 import { currentTick } from "../helpers/GameSelectors";
@@ -142,6 +142,44 @@ test("an Austin co-op match opens separate Austin and Houston grids on one regio
   expect(hydrateWorld(save(world)).grids.map((grid) => home(grid).id)).toEqual(
     world.grids.map((grid) => home(grid).id),
   );
+});
+
+test("San Francisco's Pacific coast joins the western edge of the shared Sacramento board", () => {
+  const locations = [getSimLocation("SF")!, getSimLocation("Sacramento")!];
+  const spec = newMatchSpec(
+    {
+      ...COOP_TEST_SPEC,
+      customScenario: {
+        ...COOP_TEST_SPEC.customScenario!,
+        seed: 931,
+      },
+    },
+    2,
+    locations,
+  );
+  const world = createWorld(spec, coopSeats(2), "geography-audit", "opening");
+  const [sf, sacramento] = world.grids;
+  const board = multiplayerTerritoryTiles(sf);
+  expect(multiplayerTerritoryTiles(sacramento)).toEqual(board);
+  const home = multiplayerTerritoryTile(
+    sf,
+    sf.multiplayer!.territorial!.homeTileId,
+  )!;
+  const ocean = board.filter(({ terrain }) => terrain === "ocean");
+  const pacific = ocean
+    .filter((tile) => tile.q + tile.r / 2 < home.q + home.r / 2)
+    .sort(
+      (a, b) => territoryHexDistance(a, home) - territoryHexDistance(b, home),
+    )[0];
+  expect(pacific).toBeDefined();
+  const connected = new Set([pacific]);
+  for (const tile of connected) {
+    for (const neighbor of ocean) {
+      if (territoryHexDistance(tile, neighbor) === 1) connected.add(neighbor);
+    }
+  }
+  const radius = Math.max(...board.map(hexRadius));
+  expect([...connected].some((tile) => tile.q === -radius)).toBe(true);
 });
 
 test("four California cities inherit unique dams on the shared map and resume with those sites", () => {
