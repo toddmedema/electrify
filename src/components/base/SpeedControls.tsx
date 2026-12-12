@@ -11,7 +11,7 @@ import { useTheme } from "@mui/material/styles";
 import { couchPlayerColor } from "../../couch/PlayerColor";
 import AppIcon from "./AppIcon";
 import { PauseIcon } from "@phosphor-icons/react/dist/csr/Pause";
-import { CheckSquareIcon } from "@phosphor-icons/react/dist/csr/CheckSquare";
+import { CheckIcon } from "@phosphor-icons/react/dist/csr/Check";
 import ControllerGlyph from "../../desktop/ControllerGlyph";
 import {
   getInputPresentation,
@@ -331,7 +331,7 @@ function speedOptions(
   );
 }
 
-function StartingGridCountdown({ deadline }: { deadline: number }) {
+export function StartingGridCountdown({ deadline }: { deadline: number }) {
   const [now, setNow] = React.useState(Date.now);
   React.useEffect(() => {
     const interval = window.setInterval(() => setNow(Date.now()), 250);
@@ -342,7 +342,8 @@ function StartingGridCountdown({ deadline }: { deadline: number }) {
   );
   return (
     <Typography
-      variant="caption"
+      component="span"
+      variant="inherit"
       role="timer"
       aria-label="Starting grid countdown"
       sx={{ whiteSpace: "nowrap" }}
@@ -372,6 +373,7 @@ function MultiplayerSpeedControls(props: SpeedOptionsProps) {
   );
   if (props.multiplayer?.buildingStartingGrid) {
     const ready = !!props.multiplayer.ready;
+    const deadline = props.multiplayer.startingGridDeadline;
     const couchSeat = window.electrifyCouch?.role === "seat";
     return (
       <Stack sx={{ alignItems: "center" }}>
@@ -381,7 +383,7 @@ function MultiplayerSpeedControls(props: SpeedOptionsProps) {
           data-starting-grid-ready={couchSeat || undefined}
           aria-pressed={couchSeat ? ready : undefined}
           startIcon={couchSeat && <ReadyGlyph />}
-          endIcon={couchSeat && ready && <AppIcon glyph={CheckSquareIcon} />}
+          endIcon={couchSeat && ready && <AppIcon glyph={CheckIcon} />}
           sx={{
             minHeight: 40,
             whiteSpace: "nowrap",
@@ -400,22 +402,20 @@ function MultiplayerSpeedControls(props: SpeedOptionsProps) {
               ? "Keep building"
               : "Ready to start"}
         </Button>
-        {props.multiplayer.startingGridDeadline !== undefined ? (
-          <StartingGridCountdown
-            key={props.multiplayer.startingGridDeadline}
-            deadline={props.multiplayer.startingGridDeadline}
-          />
-        ) : (
-          ready && (
-            <Typography
-              variant="caption"
-              role="status"
-              sx={{ whiteSpace: "nowrap" }}
-            >
-              {props.multiplayer.readyCount} of{" "}
-              {props.multiplayer.players.length} ready
-            </Typography>
-          )
+        {!couchSeat && deadline !== undefined && (
+          <Typography variant="caption">
+            <StartingGridCountdown key={deadline} deadline={deadline} />
+          </Typography>
+        )}
+        {deadline === undefined && ready && (
+          <Typography
+            variant="caption"
+            role="status"
+            sx={{ whiteSpace: "nowrap" }}
+          >
+            {props.multiplayer.readyCount} of {props.multiplayer.players.length}{" "}
+            ready
+          </Typography>
         )}
       </Stack>
     );

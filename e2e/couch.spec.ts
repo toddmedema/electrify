@@ -472,6 +472,24 @@ test(
         status.getByRole("timer", { name: "Starting grid countdown" }),
       ).toHaveText(/^Game starts in \d+s$/);
     }
+    await couch.resize(1280, 800);
+    await expect.poll(() => first.evaluate(() => innerWidth)).toBeLessThan(480);
+    const readyStatus = first
+      .getByRole("status")
+      .filter({ hasText: "Waiting for the other companies." });
+    await expect
+      .poll(() =>
+        readyStatus.evaluate((element) => {
+          const { lineHeight, paddingTop, paddingBottom } =
+            getComputedStyle(element);
+          const height =
+            element.clientHeight -
+            parseFloat(paddingTop) -
+            parseFloat(paddingBottom);
+          return Math.round(height / parseFloat(lineHeight));
+        }),
+      )
+      .toBe(1);
     expect((await readCouchRoomView(second))?.game?.date.minute).toBe(minute);
     await couch.input({ "101": ["pause"] });
     await expect(waiting).toHaveAttribute("aria-pressed", "false");
