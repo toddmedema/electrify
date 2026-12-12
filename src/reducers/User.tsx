@@ -31,11 +31,8 @@ import {
 } from "../helpers/DisplayName";
 import { isDesktopApp } from "../Desktop";
 import { APP_VERSION } from "../AppVersion";
-import {
-  competitiveBest,
-  competitiveBestKey,
-  SCORE_VERSION,
-} from "../helpers/Scoring";
+import { scoreVersionForScenario } from "../helpers/ScoreVersion";
+import { competitiveBest, competitiveBestKey } from "../helpers/Scoring";
 
 export const initialUser: UserType = {};
 
@@ -67,7 +64,7 @@ async function submitScore(
 ) {
   const scoreSubmission: ScoreType = {
     appVersion: APP_VERSION,
-    scoreVersion: SCORE_VERSION,
+    scoreVersion: scoreVersionForScenario(submission.scenarioId),
     outcome: "completed",
     score: submission.score,
     scoreBreakdown: submission.scoreBreakdown, // For analytics purposes only
@@ -158,7 +155,7 @@ export async function fetchGlobalRank(
       query(
         collection(getDb(), "scores"),
         where("scenarioId", "==", scenarioId),
-        where("scoreVersion", "==", SCORE_VERSION),
+        where("scoreVersion", "==", scoreVersionForScenario(scenarioId)),
         where("outcome", "==", "completed"),
         where("score", ">", score),
         orderBy("score", "desc"),
@@ -242,7 +239,7 @@ export const submitHighscore = createAsyncThunk<
   HighscoreSubmissionType,
   { state: UserSliceStateType }
 >("user/submitHighscore", async (submission, { getState }) => {
-  const { uid, displayName, bests } = getState().user;
+  const { uid, displayName } = getState().user;
   if (!uid || submission.outcome !== "completed") {
     return { uid, scenarioId: submission.scenarioId };
   }
@@ -252,13 +249,16 @@ export const submitHighscore = createAsyncThunk<
     invalidateLeaderboards();
   } else await submitScore(uid, displayName, submission);
 
-  const previous = competitiveBest(bests, submission.scenarioId);
+  // A profile read or account switch may have finished during the upload.
+  const user = getState().user;
+  if (user.uid !== uid) return { uid, scenarioId: submission.scenarioId };
+  const previous = competitiveBest(user.bests, submission.scenarioId);
   if (previous && previous.score >= submission.score) {
     return { uid, scenarioId: submission.scenarioId };
   }
   const best: BestScoreType = {
     appVersion: APP_VERSION,
-    scoreVersion: SCORE_VERSION,
+    scoreVersion: scoreVersionForScenario(submission.scenarioId),
     score: submission.score,
     difficulty: submission.difficulty,
     date: Date.now(),
@@ -267,6 +267,22 @@ export const submitHighscore = createAsyncThunk<
     await saveBest(uid, submission.scenarioId, best);
   return { uid, scenarioId: submission.scenarioId, best };
 });
+
+/** Merge only valid active scores from a second source, keeping the better run. */
+function mergeCompetitiveBests(
+  base: UserType["bests"],
+  incoming: UserType["bests"],
+) {
+  const merged = { ...base };
+  for (const key of Object.keys(incoming ?? {})) {
+    const id = Number(key.split(":")[1]);
+    if (!Number.isSafeInteger(id) || key !== competitiveBestKey(id)) continue;
+    const best = competitiveBest(incoming, id);
+    if (best && best.score > (competitiveBest(merged, id)?.score ?? -Infinity))
+      merged[key] = best;
+  }
+  return merged;
+}
 
 export const userSlice = createSlice({
   name: "user",
@@ -280,16 +296,7 @@ export const userSlice = createSlice({
       }>,
     ) => {
       if (state.uid !== action.payload.uid) return;
-      for (const [key, best] of Object.entries(action.payload.bests)) {
-        if (
-          best.scoreVersion !== SCORE_VERSION ||
-          !key.startsWith(`v${SCORE_VERSION}:`)
-        )
-          continue;
-        if (best.score > (state.bests?.[key]?.score ?? -Infinity)) {
-          state.bests = { ...state.bests, [key]: best };
-        }
-      }
+      state.bests = mergeCompetitiveBests(state.bests, action.payload.bests);
     },
     delta: (state, action: PayloadAction<Partial<UserType>>) => {
       return state.uid !== action.payload.uid &&
@@ -323,7 +330,12 @@ export const userSlice = createSlice({
           return;
         delete state.profileRequestId;
         state.displayName = action.payload.displayName;
-        state.bests = action.payload.bests;
+        // Retain historical profile keys and any better run earned while this read was pending.
+        if (action.payload.bests)
+          state.bests = mergeCompetitiveBests(
+            { ...state.bests, ...action.payload.bests },
+            state.bests,
+          );
         state.profileLoaded = true;
         // Nobody is forced to pick one -- the dialog can be dismissed, and Settings offers it
         // again -- but a board full of Anonymous is worth one prompt

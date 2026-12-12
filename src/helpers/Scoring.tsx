@@ -1,3 +1,4 @@
+import { scoreVersionForScenario } from "./ScoreVersion";
 import { CurrencyType, USD_CURRENCY } from "./Currency";
 import {
   formatMoneyConcise,
@@ -14,17 +15,18 @@ import {
   ScoreCategoryType,
 } from "../Types";
 
-// Independent of build/run compatibility: a different formula must never inherit an old best.
-export const SCORE_VERSION = 2;
 export function competitiveBestKey(scenarioId: number): string {
-  return `v${SCORE_VERSION}:${scenarioId}`;
+  return `v${scoreVersionForScenario(scenarioId)}:${scenarioId}`;
 }
 export function competitiveBest(
   bests: Record<string, BestScoreType> | undefined,
   scenarioId: number,
 ): BestScoreType | undefined {
   const best = bests?.[competitiveBestKey(scenarioId)];
-  return best?.scoreVersion === SCORE_VERSION ? best : undefined;
+  return best?.scoreVersion === scoreVersionForScenario(scenarioId) &&
+    Number.isFinite(best.score)
+    ? best
+    : undefined;
 }
 
 // Current category headings and original labels for recorded historical results.

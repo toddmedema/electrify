@@ -1,3 +1,4 @@
+import { isSupportedScoreVersion } from "./helpers/ScoreVersion";
 import { isCurrencyCode } from "./helpers/Currency";
 import { isCompletedLegacyCampaign } from "./helpers/LegacyCampaign";
 import { LEGACY_CAMPAIGN_ID } from "./data/LegacyCampaign";
@@ -211,9 +212,7 @@ export function parseSavedRunResult(raw: unknown): SavedRunResult | null {
     !text(raw.scenarioName, 1000) ||
     !difficulties.has(raw.difficulty as string) ||
     !finite(raw.score) ||
-    (raw.scoreVersion !== undefined &&
-      (!Number.isSafeInteger(raw.scoreVersion) ||
-        (raw.scoreVersion as number) < 1)) ||
+    !isSupportedScoreVersion(raw.scenarioId as number, raw.scoreVersion) ||
     !outcomes.has(raw.outcome as string) ||
     !validScoreBreakdown(raw.breakdown) ||
     (raw.endTitle !== undefined && !text(raw.endTitle)) ||
@@ -322,7 +321,7 @@ export function parseSavedRunResult(raw: unknown): SavedRunResult | null {
     score: raw.score as number,
     ...(raw.scoreVersion === undefined
       ? {}
-      : { scoreVersion: raw.scoreVersion as number }),
+      : { scoreVersion: raw.scoreVersion }),
     breakdown: { ...raw.breakdown } as SavedRunResult["breakdown"],
     outcome: raw.outcome as SavedRunResult["outcome"],
     ...(raw.endTitle === undefined ? {} : { endTitle: raw.endTitle as string }),

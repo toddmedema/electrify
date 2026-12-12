@@ -406,6 +406,17 @@ service cloud.firestore {
     // Publicly readable: hiding the board from logged-out players inverts the incentive to sign
     // up, since seeing named strangers above you is the reason to bother.
     match /scores/{scoreId} {
+      function supportedFormula(data) {
+        // Older clients still write v2 to its original boards. The new formulas award
+        // whole points, so accepting only integers also excludes infinities and NaN.
+        return data.scoreVersion == 2
+          || (data.scoreVersion == 3
+            && data.scenarioId is int && data.scenarioId in [108, 111]
+            && data.score is int
+            && data.scoreBreakdown["service"] is int
+            && data.scoreBreakdown["financial"] is int
+            && data.scoreBreakdown["environmental"] is int);
+      }
       allow read: if true;
       // Legacy clients retain their historical records; current competitive queries exclude them.
       allow create: if isSignedIn() && request.resource.data.uid == request.auth.uid
@@ -414,7 +425,7 @@ service cloud.firestore {
           'scoreBreakdown', 'difficulty', 'date', 'uid', 'displayName'
         ])
         && (!('scoreVersion' in request.resource.data)
-          || (request.resource.data.scoreVersion == 2
+          || (supportedFormula(request.resource.data)
             && request.resource.data.outcome == 'completed'
             && request.resource.data.score is number
             && request.resource.data.scoreBreakdown is map

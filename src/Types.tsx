@@ -2204,7 +2204,7 @@ export interface UserType {
   // The name the identity provider knows them by. Kept only to seed the name dialog -- it is
   // never what the board shows, since it is neither unique nor within the board's charset
   googleDisplayName?: string;
-  // Keyed by scenario id as a string, which is how it comes back out of Firestore
+  // Current and archived v<version>:<scenarioId> keys, plus older unversioned scenario ids.
   bests?: { [scenarioId: string]: BestScoreType };
   // Set once users/{uid} has been read or created, so the UI can tell "this player has no name"
   // apart from "we have not looked yet"

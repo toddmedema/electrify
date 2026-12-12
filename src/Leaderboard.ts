@@ -10,7 +10,7 @@ import {
 } from "firebase/firestore";
 import { getDb } from "./Globals";
 import { isDesktopApp } from "./Desktop";
-import { SCORE_VERSION } from "./helpers/Scoring";
+import { scoreVersionForScenario } from "./helpers/ScoreVersion";
 import type { DifficultyType, ScoreType } from "./Types";
 
 /** A ten-minute visit-to-visit cache, including successful empty boards. */
@@ -62,10 +62,11 @@ export function loadLeaderboard(
   scope: LeaderboardScope = "global",
   uid?: string,
 ): Promise<(ScoreType & { rank?: number })[]> {
+  const scoreVersion = scoreVersionForScenario(scenarioId);
   const native = source() === "desktop";
   const key = JSON.stringify([
     source(),
-    SCORE_VERSION,
+    scoreVersion,
     scenarioId,
     difficulty,
     scope,
@@ -87,7 +88,7 @@ export function loadLeaderboard(
         getDocs(
           query(
             collection(getDb(), "scores"),
-            where("scoreVersion", "==", SCORE_VERSION),
+            where("scoreVersion", "==", scoreVersion),
             where("outcome", "==", "completed"),
             where("scenarioId", "==", scenarioId),
             ...(difficulty ? [where("difficulty", "==", difficulty)] : []),
@@ -106,10 +107,11 @@ export function loadLeaderboardRank(
   difficulty: DifficultyType,
   score: number,
 ): Promise<number> {
+  const scoreVersion = scoreVersionForScenario(scenarioId);
   return cached(
     JSON.stringify([
       source(),
-      SCORE_VERSION,
+      scoreVersion,
       scenarioId,
       difficulty,
       "rank",
@@ -124,7 +126,7 @@ export function loadLeaderboardRank(
         getCountFromServer(
           query(
             collection(getDb(), "scores"),
-            where("scoreVersion", "==", SCORE_VERSION),
+            where("scoreVersion", "==", scoreVersion),
             where("outcome", "==", "completed"),
             where("scenarioId", "==", scenarioId),
             where("difficulty", "==", difficulty),
