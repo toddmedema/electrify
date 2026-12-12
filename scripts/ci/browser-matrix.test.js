@@ -7,7 +7,7 @@ const path = require("node:path");
 const { parse } = require("yaml");
 const { planForRun } = require("./test-suites");
 
-function list(arguments_) {
+function list(arguments_, env) {
   const result = spawnSync(
     process.execPath,
     [
@@ -17,7 +17,7 @@ function list(arguments_) {
       "--list",
       "--reporter=json",
     ],
-    { encoding: "utf8", maxBuffer: 20e6 },
+    { encoding: "utf8", maxBuffer: 20e6, env },
   );
   assert.equal(result.status, 0, result.stderr || result.stdout);
   const cases = [];
@@ -171,8 +171,26 @@ test("controller routing keeps the full journey and focused display checks", () 
   }
 });
 
-test("multiplayer routing keeps compact UI coverage and runs shared protocol checks once", () => {
-  const cases = list(["--config=e2e/multiplayer.playwright.config.ts"]);
+function missingMultiplayerRendererEnvironment(t) {
+  const directory = fs.mkdtempSync(
+    path.join(os.tmpdir(), "electrify-multiplayer-"),
+  );
+  t.after(() => fs.rmSync(directory, { recursive: true, force: true }));
+  return {
+    ...process.env,
+    CI: "true",
+    GITHUB_ACTIONS: "true",
+    E2E_PORT: "0",
+    ELECTRIFY_E2E_OUTPUT_DIR: path.join(directory, "results"),
+    MULTIPLAYER_BUILD_DIR: path.join(directory, "build"),
+  };
+}
+
+test("multiplayer routing keeps compact UI coverage and runs shared protocol checks once", (t) => {
+  const cases = list(
+    ["--config=e2e/multiplayer.playwright.config.ts"],
+    missingMultiplayerRendererEnvironment(t),
+  );
   for (const title of [
     "V2 restores the confirmed save with the original host",
     "V2 rejects stale guest authority and reconnects to the original host",
@@ -194,10 +212,6 @@ test("multiplayer routing keeps compact UI coverage and runs shared protocol che
 });
 
 test("multiplayer execution still rejects a missing desktop renderer", (t) => {
-  const build = fs.mkdtempSync(
-    path.join(os.tmpdir(), "electrify-multiplayer-"),
-  );
-  t.after(() => fs.rmSync(build, { recursive: true, force: true }));
   const result = spawnSync(
     process.execPath,
     [
@@ -210,13 +224,7 @@ test("multiplayer execution still rejects a missing desktop renderer", (t) => {
     ],
     {
       encoding: "utf8",
-      env: {
-        ...process.env,
-        CI: "true",
-        GITHUB_ACTIONS: "true",
-        E2E_PORT: "0",
-        MULTIPLAYER_BUILD_DIR: build,
-      },
+      env: missingMultiplayerRendererEnvironment(t),
       timeout: 20000,
     },
   );
