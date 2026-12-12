@@ -117,11 +117,11 @@ it("keeps perimeter trees beside wide clearings in all seeded stands", () => {
 });
 
 it("keeps crowns clear across every pairing of the seeded stands", () => {
-  const options = { graphicsQuality: "high" } as const;
+  // Standard conifers have the full crowns. Their radius also bounds the
+  // narrower High conifer profiles at these same trunk positions.
   const stands = Array.from({ length: FOREST_LAYOUT_COUNT }, (_, variant) =>
     HEX_NEIGHBORS.map((_, edge) => {
       const model = getTerrainModel("forest", {
-        ...options,
         variant,
         adjacentEdges: 1 << edge,
       });
@@ -135,6 +135,17 @@ it("keeps crowns clear across every pairing of the seeded stands", () => {
     const [neighborX, , neighborZ] = tilePosition3D({ q, r });
     const opposite = (edge + 3) % HEX_NEIGHBORS.length;
     stands.forEach((left, variant) => {
+      const ownSeam = left[edge].at(-1)!;
+      if (
+        left[edge]
+          .slice(0, -1)
+          .some(
+            (a) =>
+              Math.hypot(a.x - ownSeam.x, a.z - ownSeam.z) <
+              a.radius + ownSeam.radius,
+          )
+      )
+        collisions.push(`${variant}:${edge}:self`);
       stands.forEach((right, neighborVariant) => {
         if (
           left[edge].some((a) =>
