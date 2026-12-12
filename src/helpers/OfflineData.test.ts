@@ -1,12 +1,8 @@
 import { LocationType } from "../Types";
 import { prefetchLocationWeather } from "../OfflineWeatherData";
-import {
-  prefetchBuild,
-  prefetchIcons,
-  prefetchScenarioData,
-} from "./OfflineData";
+import { prefetchBuild, prefetchIcons } from "./OfflineData";
 
-describe("prefetchScenarioData", () => {
+describe("prefetchLocationWeather", () => {
   const originalServiceWorker = navigator.serviceWorker;
 
   afterEach(() => {
@@ -16,7 +12,7 @@ describe("prefetchScenarioData", () => {
     });
   });
 
-  it("asks the active worker to cache the location and its watershed", async () => {
+  it("sends the current build’s hashes for the location, watershed and atlas", async () => {
     const postMessage = jest.fn();
     Object.defineProperty(navigator, "serviceWorker", {
       configurable: true,
@@ -29,29 +25,12 @@ describe("prefetchScenarioData", () => {
       watershedId: "AlleghenyUpper",
     } as LocationType;
 
-    await prefetchScenarioData(location);
+    await prefetchLocationWeather(location);
 
     expect(postMessage).toHaveBeenCalledWith({
       type: "CACHE_SCENARIO_DATA",
       locationIds: ["PIT", "AlleghenyUpper"],
-    });
-  });
-
-  it("sends the current build's weather hashes when a custom location is picked", async () => {
-    const postMessage = jest.fn();
-    Object.defineProperty(navigator, "serviceWorker", {
-      configurable: true,
-      value: { ready: Promise.resolve({ active: { postMessage } }) },
-    });
-
-    await prefetchLocationWeather({
-      id: "PIT",
-      watershedId: "AlleghenyUpper",
-    } as LocationType);
-
-    expect(postMessage).toHaveBeenCalledWith({
-      type: "CACHE_SCENARIO_DATA",
-      locationIds: ["PIT", "AlleghenyUpper"],
+      physicalSoloWaterIntegrity: expect.stringMatching(/^sha256-/),
       weather: [
         { id: "PIT", integrity: expect.stringMatching(/^sha256-/) },
         { id: "AlleghenyUpper", integrity: expect.stringMatching(/^sha256-/) },
@@ -65,10 +44,14 @@ describe("prefetchScenarioData", () => {
       configurable: true,
       value: { ready: Promise.resolve({ active: { postMessage } }) },
     });
-    await prefetchScenarioData({ id: "BurlingtonVT" } as LocationType);
+    await prefetchLocationWeather({ id: "BurlingtonVT" } as LocationType);
     expect(postMessage).toHaveBeenCalledWith({
       type: "CACHE_SCENARIO_DATA",
       locationIds: ["BurlingtonVT"],
+      weather: [
+        { id: "BurlingtonVT", integrity: expect.stringMatching(/^sha256-/) },
+      ],
+      physicalSoloWaterIntegrity: expect.stringMatching(/^sha256-/),
     });
   });
 
@@ -82,7 +65,7 @@ describe("prefetchScenarioData", () => {
     });
 
     await expect(
-      prefetchScenarioData({ id: "SF" } as LocationType),
+      prefetchLocationWeather({ id: "SF" } as LocationType),
     ).resolves.toBeUndefined();
     expect(postMessage).not.toHaveBeenCalled();
   });

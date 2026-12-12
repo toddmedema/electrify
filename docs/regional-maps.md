@@ -2,9 +2,20 @@
 
 The regional map centers on the city selected for the run. The map shows approximate geography and the player's simulated facilities. Plant sites, wires and land cover are schematic. Utility labels identify a local reference or the regional system that inspired the scenario. Across the Valley keeps its fictional utilities and acquisition board around Burlington and Lake Champlain.
 
-The fixed water layer samples [Natural Earth 1:10m land, lakes and rivers](https://www.naturalearthdata.com/downloads/10m-physical-vectors/) at the same coordinates the [weather catalogue](../public/data/weather/index.json) uses. Tile centers are spaced 10 km apart, with north toward the top of the map. The bundled atlas is about 40 KB and contains water samples and coordinates. The map adds smaller waterways from the sources below. The existing [data-center utility research](data-center-customers.md) supplies a verified local reference when its date fits the run. Unresearched locations use a city-named model grid. An embedded location that declares a resource can use a schematic river or a shore oriented toward a vetted offshore weather point.
+New solo maps use one 10 km lattice centered on the [weather catalogue](../public/data/weather/index.json)
+location, with north toward the top. Marine water comes from land outlines. Lake polygons and river
+crossings supply the inland water. Two adjacent freshwater hexes share an opening when the source
+connects them through that face. New regional co-op maps project both the water and the cities
+onto one lattice. The tile size grows with the distances between starting cities. City-specific
+land values and weather follow the nearest starting city. Embedded locations can declare a
+schematic river or a shore oriented toward a vetted offshore weather point.
 
-New regional boards sample local terrain across the weather catalogue. Within each hex, elevation range determines hills and mountains, and substantial tree cover shows as forest on lower terrain. A high, level plateau stays flat. Expanded coastal boards continue the ocean beyond the water atlas where elevation and satellite samples show submerged ground. Lowland desert stays open, while a dry region can still have rugged mountains. The area around the city determines the ground palette. Terrain on the authored Los Angeles wildfire board and in saves from earlier map versions follows the original layouts. This keeps their facility sites, wildfire footprint and saved connection prices consistent.
+The [data-center utility research](data-center-customers.md) supplies a verified local reference
+when its date fits the run. Unresearched locations use a city-named model grid.
+
+New regional boards sample local terrain across the weather catalogue. Within each hex, elevation range determines hills and mountains, and substantial tree cover shows as forest on lower terrain. A high, level plateau stays flat. The current water atlas extends through the legal solo placement radius plus one look-ahead ring.
+The coarse world outline supplies water outside that detail. Older boards replay their original
+water and relief rules. Lowland desert stays open, while a dry region can still have rugged mountains. The area around the city determines the ground palette. Terrain on the authored Los Angeles wildfire board and in saves from earlier map versions follows the original layouts. This keeps their facility sites, wildfire footprint and saved connection prices consistent.
 
 City terrain follows 2021 built-up land samples at the same 10 km spacing, including in historical
 scenarios. The center is the grid hub. Every adjacent city hex reachable from it through city
@@ -46,7 +57,73 @@ Receipts live in `regionalConnections` on the saved game and exist only after th
 - **Burlington** stands on the eastern shore of Lake Champlain. Burlington Electric Department is the historical and modern utility reference for custom games there. [City of Burlington waterfront geography](https://www.burlingtonvt.gov/1048/Greenway-Multi-Use-Path), [Burlington Electric history](https://www.burlingtonelectric.com/history/)
 - **Kyiv** lies on the Dnipro. The 1986 scenario retains its Ukrainian SSR setting and references Kyivenergo for the city. The Chornobyl plant site is near the Pripyat river, beyond the local city window. [City of Kyiv Dnipro guide](https://guide.kyivcity.gov.ua/places/richka-dnipro), [Historical Kyivenergo](https://kievenergo.com.ua/en/about-company/company/), [Modern distributor transition](https://reforma.dtek.com/en/publications-about-the-reform/s-1-marta-potrebiteley-elektroenergii-kieva-udet-obsluzhivat-chao-dtek-kievskie-elektroseti/), [Chornobyl plant siting](https://gallery.chnpp.gov.ua/en/41-about/building/423-2010-09-08-09-57-41423)
 
-## Updating the water atlas
+## Updating the physical water atlases
+
+Solo version 4 and regional co-op version 5 share these offline source layers:
+
+- Use [Natural Earth v5.1.2](https://github.com/nvkelso/natural-earth-vector/tree/v5.1.2/geojson)
+  public-domain 1:10m land, lakes and ranked river centerlines, including the lake and river
+  supplements for Europe and North America. The existing 1:110m world outline supplies a
+  coarse coastline beyond the catalogue detail.
+- Use [HydroLAKES v1.0](https://www.hydrosheds.org/products/hydrolakes) lake polygons from
+  Messager, Lehner, Grill, Nedeva and Schmitt (2016). The generator filters, simplifies and
+  samples the polygons. [Paper](https://doi.org/10.1038/ncomms13603) ·
+  [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/)
+- Use [GRWL V01.01, simplified vector product](https://doi.org/10.5281/zenodo.1297434) from
+  Allen and Pavelsky (2018), converting the median-width river centerlines and tidal flag.
+  [Paper](https://doi.org/10.1126/science.aat0636) ·
+  [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/)
+- The [regional supplement](../scripts/physical-water-supplement.geojson) records the source for
+  each narrow passage, survey addition or small island below the global data’s resolution.
+  It includes the charted San Francisco Bay, Bosphorus and Hvalfjörður passages and surveyed
+  islands around Malé. Narrow passage hexes show the water route and have no offshore building
+  plots. The Caspian uses its source shoreline and supports offshore construction.
+- The supplement uses selected named reaches from the [World Bank World Perennial Water Courses](https://datacatalog.worldbank.org/search/dataset/0042072/world-perennial-water-courses)
+  dataset under [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). Archive SHA-256
+  `b7d37845cc0537528b5bccde68e5004985a63bc62ceb81dae5361cb3e95de261`. The supplement retains
+  source record and junction IDs. The Kiso River entry comes from the NII National Land Numerical
+  Information River Dataset, adapted from Japanese Ministry of Land, Infrastructure, Transport and
+  Tourism data under CC BY 4.0, as does the lower Ishikari survey.
+  [Japanese river dataset](https://geoshape.ex.nii.ac.jp/river/)
+- Grill et al.’s [Free-flowing Rivers of the World v1](https://doi.org/10.6084/m9.figshare.7688801)
+  supplies selected named reaches under CC BY 4.0. The supplement records each backbone ID and
+  original segment IDs. The source archive has MD5 `2df6c603904f61f5dc482d3f9873900f`. Only these
+  clipped reaches enter catalogue sampling. The complete archive stays offline.
+- Ziga uses the reservoir footprint from [Lehner et al., GLWD v2.0](https://doi.org/10.6084/m9.figshare.28519994)
+  under CC BY 4.0. Guaíba uses the Natural Earth shoreline within the
+  [FEPAM lake zoning limits](https://www.fepam.rs.gov.br/upload/arquivos/202402/27153106-00-p04-modulo-iii-final.pdf#page=11).
+  The Oslofjord passage uses the Norwegian Coastal Administration’s published fairway under the
+  Norwegian Licence for Open Government Data.
+  [Norwegian fairway data](https://data.norge.no/nb/datasets/27a196fa-e586-448b-8c5e-e3c91048289e/hovedled-og-biled)
+- Sambhar uses a representative seasonal core from EC JRC and Google’s Global Surface Water
+  v1.5 occurrence data. It appears on the board without hydro or offshore project sites.
+  [Pekel et al. (2016)](https://doi.org/10.1038/nature20584) ·
+  [Surface water data](https://global-surface-water.appspot.com/download) ·
+  [Ramsar wetland inventory](https://rsis.ramsar.org/ris/464)
+
+Place the Natural Earth GeoJSON files in one local source directory and extract the GRWL
+and HydroLAKES shapefiles outside the repo. The upstream ZIP SHA-256 hashes are
+`16830e5444d47d6ba74790613533b6a81b4036a15f3ad7a7066241da28f95306` for GRWL and
+`9ef63498569dd7ccd0b8d8852da026e009a75f42d293f00e483f3b9fcfe8e1f9` for HydroLAKES.
+Use PyShp 2.3.1, Shapely 2.0.7 and Node 26. From the repository root run:
+
+```sh
+python scripts/convert-regional-grwl.py /path/to/GRWL_summaryStats.shp /path/to/inputs/GRWL_summaryStats.geojson
+python scripts/convert-regional-hydrolakes.py /path/to/HydroLAKES_polys_v10.shp /path/to/inputs/HydroLAKES_10km2_simplified.geojson 10
+python scripts/generate-physical-water.py /path/to/inputs --output /path/to/detail.json
+python scripts/generate-physical-water.py /path/to/inputs --shared
+node scripts/generate-solo-physical-water.cjs /path/to/detail.json
+```
+
+The solo sampler emits compact terrain and reciprocal face masks in
+`public/data/physical-solo-water-v4.json`. The full game, simulation workers and headless tools verify
+this asset before using it. The web build warms it for offline launch and the desktop inventory
+includes its exact bytes. The bundle check reports its gzip transfer separately. The co-op sampler reads that local detail
+in the board’s common coordinates and uses the coarse water data in
+`src/data/PhysicalWaterBuckets.json` outside the detail. Both files are derived
+artifacts. Keep unfiltered source data and the intermediate vectors out of commits.
+
+## Rebuilding the legacy water atlas
 
 Download `ne_10m_land.geojson`, `ne_10m_lakes.geojson` and `ne_10m_rivers_lake_centerlines.geojson` from the pinned [Natural Earth v5.1.2 GeoJSON release](https://github.com/nvkelso/natural-earth-vector/tree/v5.1.2/geojson) into one directory. After changing the weather catalogue, regenerate the water samples from the repository root.
 
@@ -54,7 +131,8 @@ Download `ne_10m_land.geojson`, `ne_10m_lakes.geojson` and `ne_10m_rivers_lake_c
 node scripts/generate-regional-water.js /path/to/natural-earth-geojson
 ```
 
-The generator writes `src/data/RegionalWater.json`. A change to capacity shares or starting facilities needs no geography regeneration.
+The generator writes `src/data/RegionalWater.json` for replaying solo versions 1–3 and regional
+co-op version 4. Preserve the published file when updating maps for new runs.
 
 ## Updating the terrain atlas
 
