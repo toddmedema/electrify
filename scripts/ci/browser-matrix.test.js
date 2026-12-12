@@ -2,6 +2,8 @@ const { test } = require("node:test");
 const assert = require("node:assert/strict");
 const { spawnSync } = require("node:child_process");
 const fs = require("node:fs");
+const os = require("node:os");
+const path = require("node:path");
 const { parse } = require("yaml");
 const { planForRun } = require("./test-suites");
 
@@ -191,8 +193,42 @@ test("multiplayer routing keeps compact UI coverage and runs shared protocol che
   }
 });
 
+test("multiplayer execution still rejects a missing desktop renderer", (t) => {
+  const build = fs.mkdtempSync(
+    path.join(os.tmpdir(), "electrify-multiplayer-"),
+  );
+  t.after(() => fs.rmSync(build, { recursive: true, force: true }));
+  const result = spawnSync(
+    process.execPath,
+    [
+      require.resolve("@playwright/test/cli"),
+      "test",
+      "--config=e2e/multiplayer.playwright.config.ts",
+      "--project=desktop-chromium",
+      "--grep=online companies build their own starting grids",
+      "--reporter=line",
+    ],
+    {
+      encoding: "utf8",
+      env: {
+        ...process.env,
+        CI: "true",
+        GITHUB_ACTIONS: "true",
+        E2E_PORT: "0",
+        MULTIPLAYER_BUILD_DIR: build,
+      },
+      timeout: 20000,
+    },
+  );
+  assert.ifError(result.error);
+  assert.equal(result.status, 1, result.stdout + result.stderr);
+  assert.match(
+    result.stderr,
+    /Multiplayer tests need a verified desktop renderer[^\n]*asset-manifest\.json/,
+  );
+});
+
 test("native sharding preserves every packaged desktop case with one worker per isolated runner", (t) => {
-  const path = require("node:path");
   const { discover, plan } = require("./desktop-tests");
   const parent = path.resolve(".tmp", "native-plan-tests");
   fs.mkdirSync(parent, { recursive: true });
