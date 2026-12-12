@@ -109,3 +109,62 @@ test("the shared lattice centers a roster spanning the date line", () => {
   expect(projection.project(projection.coordinates(a)).q).toBeCloseTo(a.q);
   expect(projection.project(projection.coordinates(b)).r).toBeCloseTo(b.r);
 });
+
+function connectedPhysicalWater(
+  city: string,
+  start: readonly [number, number],
+  marine: boolean,
+) {
+  const map = geography(city);
+  const key = ({ q, r }: { q: number; r: number }) => `${q}:${r}`;
+  const board = new Map(regionalHexes(12).map((cell) => [key(cell), cell]));
+  const first = board.get(`${start[0]}:${start[1]}`)!;
+  const reached = new Set([first]);
+  for (const cell of reached) {
+    for (const [edge, [dq, dr]] of HEX_NEIGHBORS.entries()) {
+      const next = board.get(key({ q: cell.q + dq, r: cell.r + dr }));
+      if (!next || reached.has(next)) continue;
+      const surface = map.terrainAt(next);
+      if (
+        marine
+          ? surface === "ocean"
+          : ["river", "lake", "ocean"].includes(surface) &&
+            ((map.waterMaskAt?.(cell) ?? 0) & (1 << edge)) !== 0
+      )
+        reached.add(next);
+    }
+  }
+  return [...reached];
+}
+
+it.each([
+  ["Hamburg", [-1, 0], [-2, 0], true],
+  ["Nagoya", [-3, 2], [-2, 0], true],
+  ["Asuncion", [-1, 2], [-2, 4], false],
+] as const)(
+  "%s retains a connected physical river from %j to %j",
+  (city, from, to, estuary) => {
+    const reached = connectedPhysicalWater(city, from, false);
+    expect(reached).toContainEqual({ q: to[0], r: to[1] });
+    if (estuary)
+      expect(reached.map(geography(city).terrainAt)).toContain("ocean");
+  },
+);
+
+it.each([
+  ["Istanbul", [-1, 1], [4, -4], [-1, -1]],
+  ["Reykjavik", [1, -2], [3, -3], [3, -2]],
+] as const)(
+  "%s connects the documented marine passage and preserves its shore",
+  (city, from, to, shore) => {
+    const reached = connectedPhysicalWater(city, from, true);
+    expect(reached).toContainEqual({ q: to[0], r: to[1] });
+    expect(reached).not.toContainEqual({ q: shore[0], r: shore[1] });
+  },
+);
+
+test("the Caspian supports offshore water without turning Charvak into marine water", () => {
+  expect(geography("Baku").terrainAt({ q: 3, r: 3 })).toBe("ocean");
+  expect(geography("Baku").terrainAt({ q: -2, r: 0 })).not.toBe("ocean");
+  expect(geography("Tashkent").terrainAt({ q: 9, r: -4 })).toBe("lake");
+});
