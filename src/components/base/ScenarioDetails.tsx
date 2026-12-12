@@ -17,6 +17,7 @@ import {
 } from "../../helpers/DateTime";
 import {
   computeScoreBreakdown,
+  scoredPublicRateTarget,
   scoreLabel,
   scoreRuleText,
   startingDollarRevenue,
@@ -344,7 +345,7 @@ export function ScenarioDetailsContent({
   );
   const rules = scoreRuleText(
     scenario.ownership,
-    scenario.dollarsPerkWh,
+    scoredPublicRateTarget(scenario),
     formatLargeMassApprox(KG_PER_MEGATONNE, units),
     currency,
   );

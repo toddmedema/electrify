@@ -51,6 +51,13 @@ export function scoreLabel(category: string): string {
   return (SCORE_LABELS as Record<string, string>)[category] || category;
 }
 
+/** A deliberately underfunded opening can have a higher long-run rate benchmark. */
+export function scoredPublicRateTarget(
+  scenario: Pick<ScenarioType, "dollarsPerkWh" | "publicRateTarget">,
+): number {
+  return scenario.publicRateTarget ?? scenario.dollarsPerkWh;
+}
+
 interface ScoreInputsType {
   summary: MonthlyHistoryType;
   blackoutsTWh: number;
@@ -203,17 +210,18 @@ export function computeScoreBreakdown(
 ): ScoreBreakdownType {
   const blackoutsTWh =
     Math.max(0, summary.demandWh - summary.supplyWh) / 1000000000000;
+  const targetRate = scoredPublicRateTarget(scenario);
   // A public utility that fails before supplying any electricity still needs a valid final score.
   // Its effective rate is unknowable, so leave that category neutral instead of dividing 0 / 0
   // and sending NaN to the score screen and Firestore.
   const effectiveRate = lifetimeRate(
     { revenue: revenueInStartingDollars, supplyWh: summary.supplyWh },
-    scenario.dollarsPerkWh,
+    targetRate,
   );
   const inputs: ScoreInputsType = {
     summary,
     blackoutsTWh,
-    targetRate: scenario.dollarsPerkWh,
+    targetRate,
     effectiveRate,
   };
   const breakdown: ScoreBreakdownType = {};

@@ -111,11 +111,11 @@ export const STANDARD_BALANCE_PLAYS: Record<number, Partial<SimOptionsType>> = {
     sellAtMonth: 39,
     scheduledActions: [
       rate(0.15),
-      { month: 120, type: "rate", dollarsPerkWh: 0.04 },
+      { month: 120, type: "rate", dollarsPerkWh: 0.055 },
       {
         month: 1,
         type: "build",
-        build: { name: "Natural Gas Peaker", peakW: 600000000, financed: true },
+        build: { name: "Natural Gas Peaker", peakW: 300000000, financed: true },
       },
       ...dispatch([1, 2, 3, 4], 3),
       { month: 38, type: "toggle", facilityId: 1 },

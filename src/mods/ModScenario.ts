@@ -201,6 +201,8 @@ function resolveModSetup(input: unknown) {
   if (scenario.endMessage)
     scenario.endMessage = renderScenarioText(scenario.endMessage, startingYear);
   delete scenario.rules;
+  // Official score benchmarks belong to their authored setup. Mod scoring follows its own rate.
+  delete scenario.publicRateTarget;
   if (base.startingInterties?.length) {
     scenario.startingIntertieAccess = frozenWildfireStartingIntertieAccess();
     if (!validFrozenStartingIntertieScenario(scenario, baseScenarioId))
