@@ -59,6 +59,7 @@ interface Cell extends HexCoordinate {
   terrain: TerrainType;
   urbanRiver?: true;
   waterMask?: number;
+  passageOnly?: true;
   schematicResource?: true;
 }
 type RegionalTile = TerritoryTileDefinition & {
@@ -69,6 +70,8 @@ type RegionalTile = TerritoryTileDefinition & {
 const land = ({ terrain }: Cell) =>
   terrain !== "ocean" && terrain !== "lake" && terrain !== "river";
 const buildingLand = (cell: Cell) => land(cell) || isCityRiver(cell);
+const offshoreWater = ({ terrain, passageOnly }: Cell) =>
+  terrain === "ocean" && !passageOnly;
 const freshwater = ({ terrain }: Cell) =>
   terrain === "river" || terrain === "lake";
 
@@ -184,6 +187,7 @@ function layoutFor(
       ...cell,
       terrain,
       ...(geography.urbanRiverAt(cell) ? { urbanRiver: true } : {}),
+      ...(geography.passageOnlyAt?.(cell) ? { passageOnly: true } : {}),
       ...(physical &&
       (terrain === "river" || terrain === "lake" || terrain === "ocean")
         ? { waterMask: geography.waterMaskAt?.(cell) ?? 0 }
@@ -222,7 +226,7 @@ function layoutFor(
     );
   const ordinary = plotOrder.filter(land);
   const reservoirs = plotOrder.filter(freshwater);
-  const sea = plotOrder.filter(({ terrain }) => terrain === "ocean");
+  const sea = plotOrder.filter(offshoreWater);
   const offshoreSite =
     geography.offshore &&
     plotNear(game.location, geography.offshore.lat, geography.offshore.long);
@@ -281,7 +285,7 @@ function layoutFor(
     if (!(
       buildingLand(cell) ||
       (hydro && freshwater(cell)) ||
-      (offshore && cell.terrain === "ocean")
+      (offshore && offshoreWater(cell))
     ))
       continue;
     if (offshore) cells.set(id, { ...cell, terrain: "ocean" });
@@ -322,6 +326,7 @@ function layoutFor(
         : {
             ...firstSite(spareLand(unbought), 1, unbought, position)!,
             terrain: "lake" as const,
+            ...schematic,
           };
     const id = tileId(cell);
     // Reserve the geometry itself, even when there is no operating asset.
@@ -479,7 +484,7 @@ function layoutFor(
             ...base,
             siteKind: freshwater(cell)
               ? "hydro"
-              : cell.terrain === "ocean"
+              : offshoreWater(cell)
                 ? "wind"
                 : "general",
             maxPeakW: facility?.peakW ?? 0,
@@ -675,7 +680,11 @@ export function regionalProjectSites(
   const required = requiredTerrain(facility);
   return (
     required
-      ? available.filter(({ tile }) => required.includes(tile.terrain))
+      ? available.filter(
+          ({ tile }) =>
+            required.includes(tile.terrain) &&
+            (facility.fuel !== "Offshore Wind" || offshoreWater(tile)),
+        )
       : available.filter(({ buildSite }) => buildSite)
   ).map(({ tile }) => tile);
 }

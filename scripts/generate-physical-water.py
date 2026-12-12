@@ -11,12 +11,13 @@ import math
 from pathlib import Path
 
 from shapely import box, make_valid, union_all
-from shapely.geometry import shape
+from shapely.geometry import LineString, shape
 from shapely.strtree import STRtree
 
 DETAIL_KM = 205
 SCALE = 500  # two thousandths of a degree per encoded step
-LAND, LAKE, RIVER, TIDAL, MARINE_PASSAGE, LAND_POINT = 0, 1, 2, 3, 4, 6
+LAND, LAKE, RIVER, TIDAL, MARINE_PASSAGE, LAND_POINT, JUNCTION, SEA = 0, 1, 2, 3, 4, 6, 7, 8
+CASPIAN_HYDROLAKES_ID = 1
 ROOT = Path(__file__).resolve().parent.parent
 
 
@@ -72,7 +73,7 @@ def append_path(data, points, x, y, polygon):
 
 def append_shape(data, kind, identity, geom, x, y):
     paths = bytearray()
-    polygon = kind in (LAND, LAKE)
+    polygon = kind in (LAND, LAKE, SEA)
     if polygon:
         if not append_path(paths, geom.exterior.coords, x, y, True):
             return
@@ -91,7 +92,7 @@ def append_shape(data, kind, identity, geom, x, y):
     data.extend(paths)
 
 
-def add_lines(directory, filename, detail, by_bucket, source_ids, shared, rank_limit):
+def collect_lines(directory, filename, source_ids, shared, rank_limit, preferred, offset):
     def priority(feature):
         p = feature["properties"]
         return (p.get("scalerank") or 0, -p.get("width", 0))
@@ -118,25 +119,88 @@ def add_lines(directory, filename, detail, by_bucket, source_ids, shared, rank_l
         kind = TIDAL if grwl and p["flag"] == 2 else RIVER
         # Use GRWL on wide channels and estuaries. Ranked named reaches provide
         # tributaries and narrow rivers that are below Landsat resolution.
-        identity = source_ids.setdefault((filename, p.get("dissolve") or index), len(source_ids) + 1)
         if not feature["geometry"]:
             continue
         for line in parts(shape(feature["geometry"]), "LineString"):
             if line.bounds[2] - line.bounds[0] > 180:
                 continue
-            west, south, east, north = line.bounds
+            endpoints = frozenset((tuple(line.coords[0]), tuple(line.coords[-1])))
+            priority = preferred.get(endpoints) if grwl else None
+            identity = source_ids.setdefault(
+                (filename, p.get("dissolve") or index),
+                priority if priority is not None else len(source_ids) + 1 + offset,
+            )
             coarse = not grwl and rank <= (1 if shared else 4)
+            yield kind, identity, line, coarse
+
+
+def line_buckets(line, detail, coarse):
+    west, south, east, north = line.bounds
+    return [
+        (x, y)
+        for x in range(math.floor(west), math.floor(east) + 1)
+        for y in range(math.floor(south), math.floor(north) + 1)
+        if coarse or (x, y) in detail
+    ]
+
+
+def quantize(point):
+    return tuple(round(coordinate * SCALE) for coordinate in point)
+
+
+def split_at_nodes(line, nodes):
+    points = list(line.coords)
+    breaks = [0, *(i for i, point in enumerate(points[1:-1], 1) if quantize(point) in nodes), len(points) - 1]
+    return [LineString(points[start:end + 1]) for start, end in zip(breaks, breaks[1:])]
+
+
+def put_lines(lines, by_bucket, detail):
+    active = [
+        (kind, identity, line, keys)
+        for kind, identity, line, coarse in lines
+        if (keys := line_buckets(line, detail, coarse))
+    ]
+    # Only an original reach endpoint can identify a junction. Clipped
+    # one-degree bucket boundaries and geometric mid-line crossings cannot.
+    endpoints = {
+        quantize(point)
+        for kind, _, line, _ in active
+        if kind != MARINE_PASSAGE
+        for point in (line.coords[0], line.coords[-1])
+    }
+    node_ids = defaultdict(set)
+    for kind, identity, line, _ in active:
+        if kind == MARINE_PASSAGE:
+            continue
+        for point in line.coords:
+            key = quantize(point)
+            if key in endpoints:
+                node_ids[key].add(identity)
+    junctions = {key: sorted(ids) for key, ids in node_ids.items() if len(ids) > 1}
+    for kind, identity, line, keys in active:
+        if kind == MARINE_PASSAGE:
+            fragments = [line]
+        else:
             tolerance = 0.009 if kind == TIDAL else 0.014
-            line = line.simplify(tolerance)
-            for x in range(math.floor(west), math.floor(east) + 1):
-                for y in range(math.floor(south), math.floor(north) + 1):
-                    if (x, y) not in detail and not coarse:
-                        continue
-                    by_bucket[x, y].extend(
-                        (kind, identity, item) for item in
-                        parts(line.intersection(box(x, y, x + 1, y + 1)), "LineString")
-                        if item.length >= 0.008
-                    )
+            fragments = [part.simplify(tolerance) for part in split_at_nodes(line, junctions)]
+        for x, y in keys:
+            square = box(x, y, x + 1, y + 1)
+            for fragment in fragments:
+                by_bucket[x, y].extend(
+                    (kind, identity, item)
+                    for item in parts(fragment.intersection(square), "LineString")
+                    if kind == MARINE_PASSAGE or item.length >= 0.008
+                )
+    return junctions
+
+
+def append_junction(data, point, identities, x, y):
+    append_uint(data, JUNCTION)
+    append_uint(data, len(identities))
+    for identity in identities:
+        append_uint(data, identity)
+    for delta in (point[0] - x * SCALE, point[1] - y * SCALE):
+        append_uint(data, 2 * delta if delta >= 0 else -2 * delta - 1)
 
 
 def generate(directory, cities, shared, supplement):
@@ -183,37 +247,45 @@ def generate(directory, cities, shared, supplement):
                     if (x, y) not in detail and area < (2500 if shared else 500):
                         continue
                     by_bucket[x, y].extend(
-                        (LAKE, identity, item)
+                        (SEA if identity == CASPIAN_HYDROLAKES_ID else LAKE, identity, item)
                         for item in parts((polygon if (x, y) in detail else coarse_polygon).intersection(box(x, y, x + 1, y + 1), grid_size=0.00001), "Polygon")
                     )
 
-    source_ids = {}
+    supplemental = json.loads(supplement.read_text())
+    preferred = {
+        frozenset((tuple(reach["first"]), tuple(reach["last"]))): index + 1
+        for index, reach in enumerate(supplemental.get("grwlPrecedence", ()))
+    }
+    preferred_supplements = [f for f in supplemental["features"] if f["properties"].get("preferred")]
+    offset = len(preferred) + len(preferred_supplements)
+    source_ids, lines = {}, []
     for filename, rank_limit in (
         ("ne_10m_rivers_lake_centerlines_scale_rank.geojson", 10),
         ("ne_10m_rivers_europe.geojson", 11),
         ("ne_10m_rivers_north_america.geojson", 12),
         ("GRWL_summaryStats.geojson", 8),
     ):
-        add_lines(directory, filename, detail, by_bucket, source_ids, shared, rank_limit)
+        lines.extend(collect_lines(directory, filename, source_ids, shared, rank_limit, preferred, offset))
 
-    for index, f in enumerate(json.loads(supplement.read_text())["features"]):
+    for index, f in enumerate(supplemental["features"]):
+        identity = len(source_ids) + index + offset + 1
+        if f in preferred_supplements:
+            identity = len(preferred) + preferred_supplements.index(f) + 1
         geom = shape(f["geometry"])
         if geom.geom_type == "Point":
             by_bucket[math.floor(geom.x), math.floor(geom.y)].append(
-                (LAND_POINT, len(source_ids) + index + 1, geom)
+                (LAND_POINT, identity, geom)
             )
             continue
-        kind = MARINE_PASSAGE if f["properties"]["marine"] else RIVER
-        west, south, east, north = geom.bounds
-        for x in range(math.floor(west), math.floor(east) + 1):
-            for y in range(math.floor(south), math.floor(north) + 1):
-                by_bucket[x, y].extend(
-                    (kind, len(source_ids) + index + 1, part)
-                    for part in parts(geom.intersection(box(x, y, x + 1, y + 1)), "LineString")
-                )
+        kind = MARINE_PASSAGE if f["properties"].get("marine", False) else RIVER
+        lines.append((kind, identity, geom, True))
+    junctions_by_bucket = defaultdict(list)
+    for point, ids in sorted(put_lines(lines, by_bucket, detail).items()):
+        x, y = (value // SCALE for value in point)
+        junctions_by_bucket[x, y].append((point, ids))
 
     buckets = {}
-    for x, y in sorted(detail | by_bucket.keys()):
+    for x, y in sorted(detail | by_bucket.keys() | junctions_by_bucket.keys()):
         key = f"{x},{y}"
         data = bytearray()
         if (x, y) in detail:
@@ -231,8 +303,10 @@ def generate(directory, cities, shared, supplement):
             data.append(2)
         for kind, identity, geometry in by_bucket[x, y]:
             append_shape(data, kind, identity, geometry, x, y)
+        for point, identities in junctions_by_bucket[x, y]:
+            append_junction(data, point, identities, x, y)
         buckets[key] = b64encode(data).decode()
-    return {"version": 1, "scale": SCALE, "buckets": buckets}
+    return {"version": 1, "scale": SCALE, "preferredReachCount": offset, "buckets": buckets}
 
 
 def main():

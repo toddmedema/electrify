@@ -6,6 +6,7 @@ import {
 } from "./RegionalGeography";
 import {
   nearestRegionalHex,
+  regionalProjection,
   sharedRegionalProjection,
 } from "./RegionalProjection";
 import { HEX_NEIGHBORS } from "../helpers/HexNeighbors";
@@ -13,6 +14,11 @@ import { waterPorts } from "../components/base/TerritoryHexGeometry";
 import { waterwayFlow } from "../components/base/territory-3d/WaterwayFlow";
 import type { LocationType } from "../Types";
 import type { TerritoryTileDefinition } from "./TerritoryTiles";
+import { physicalWater } from "./PhysicalWater";
+import { createDataCenterScenario } from "../helpers/DataCenterScenario";
+import { regionalMapViews, regionalProjectSites } from "../helpers/RegionalMap";
+import { createGame } from "../testing/Simulator";
+import { getSimLocation } from "../testing/SimData";
 
 const cities: Record<string, LocationType> = catalogue.cities;
 const geography = (id: string) =>
@@ -145,7 +151,7 @@ it.each([
   "%s retains a connected physical river from %j to %j",
   (city, from, to, estuary) => {
     const reached = connectedPhysicalWater(city, from, false);
-    expect(reached).toContainEqual({ q: to[0], r: to[1] });
+    expect(reached.some(({ q, r }) => q === to[0] && r === to[1])).toBe(true);
     if (estuary)
       expect(reached.map(geography(city).terrainAt)).toContain("ocean");
   },
@@ -158,8 +164,10 @@ it.each([
   "%s connects the documented marine passage and preserves its shore",
   (city, from, to, shore) => {
     const reached = connectedPhysicalWater(city, from, true);
-    expect(reached).toContainEqual({ q: to[0], r: to[1] });
-    expect(reached).not.toContainEqual({ q: shore[0], r: shore[1] });
+    expect(reached.some(({ q, r }) => q === to[0] && r === to[1])).toBe(true);
+    expect(reached.some(({ q, r }) => q === shore[0] && r === shore[1])).toBe(
+      false,
+    );
   },
 );
 
@@ -167,4 +175,194 @@ test("the Caspian supports offshore water without turning Charvak into marine wa
   expect(geography("Baku").terrainAt({ q: 3, r: 3 })).toBe("ocean");
   expect(geography("Baku").terrainAt({ q: -2, r: 0 })).not.toBe("ocean");
   expect(geography("Tashkent").terrainAt({ q: 9, r: -4 })).toBe("lake");
+});
+
+function sampledSource(
+  lines: readonly (readonly (readonly [number, number])[])[],
+  join = false,
+  coast = false,
+) {
+  const scale = 500;
+  const projection = regionalProjection({ lat: 0.5, long: 0.5 });
+  const bytes = [coast ? 0 : 1];
+  const append = (value: number) => {
+    while (value >= 128) {
+      bytes.push((value & 127) | 128);
+      value >>= 7;
+    }
+    bytes.push(value);
+  };
+  const delta = (value: number) =>
+    append(value < 0 ? -2 * value - 1 : 2 * value);
+  const path = (points: readonly (readonly [number, number])[]) => {
+    append(points.length);
+    let lastLong = 0;
+    let lastLat = 0;
+    for (const [long, lat] of points) {
+      const x = Math.round(long * scale);
+      const y = Math.round(lat * scale);
+      delta(x - lastLong);
+      delta(y - lastLat);
+      lastLong = x;
+      lastLat = y;
+    }
+  };
+  if (coast) {
+    bytes.push(0, 0);
+    path([
+      [0, 0],
+      [0.63, 0],
+      [0.63, 1],
+      [0, 1],
+    ]);
+  }
+  for (const [index, line] of lines.entries()) {
+    bytes.push(2, index + 1);
+    path(
+      line.map(([q, r]) => {
+        const { long, lat } = projection.coordinates({ q, r });
+        return [long, lat];
+      }),
+    );
+  }
+  if (join) {
+    bytes.push(7, 2, 1, 2);
+    delta(250);
+    delta(250);
+  }
+  return physicalWater(projection, 3, {
+    scale,
+    buckets: { "0,0": Buffer.from(bytes).toString("base64") },
+  });
+}
+
+test("crossings on different reaches connect only at a shared source junction", () => {
+  const joined = sampledSource(
+    [
+      [
+        [-2, 0],
+        [0, 0],
+      ],
+      [
+        [0, 0],
+        [0, 2],
+      ],
+    ],
+    true,
+  );
+  expect(joined({ q: 0, r: 0 })).toMatchObject({
+    terrain: "river",
+    mask: (1 << 4) | (1 << 2),
+  });
+  expect(joined({ q: 0, r: 1 })!.mask & (1 << 5)).toBeGreaterThan(0);
+
+  const unrelated = sampledSource([
+    [
+      [-2, 0],
+      [2, 0],
+    ],
+    [
+      [0, -2],
+      [0, 2],
+    ],
+  ]);
+  expect(unrelated({ q: 0, r: 0 })).toMatchObject({
+    terrain: "river",
+    mask: (1 << 4) | (1 << 1),
+  });
+});
+
+test("the source river crosses the shoreline face into open sea", () => {
+  const sample = sampledSource(
+    [
+      [
+        [-2, 0],
+        [2, 0],
+      ],
+    ],
+    false,
+    true,
+  );
+  expect(sample({ q: 1, r: 0 })).toMatchObject({
+    terrain: "river",
+    mask: (1 << 4) | (1 << 1),
+  });
+  expect(sample({ q: 2, r: 0 })).toMatchObject({
+    terrain: "ocean",
+    mask: 1 << 4,
+  });
+});
+
+function openingBoard(id: string) {
+  const location = getSimLocation(id)!;
+  const scenario = createDataCenterScenario(location, 2025, 5e6);
+  return regionalMapViews(
+    createGame({ scenarioId: scenario.id, scenario, seed: 931 }),
+  );
+}
+
+test("Istanbul keeps a developed city on the marine passage and offers only real ocean for offshore wind", () => {
+  const board = openingBoard("Istanbul");
+  const hub = board.find(({ tile }) => tile.city)!;
+  expect(hub).toMatchObject({
+    developed: true,
+    tile: { terrain: "ocean", passageOnly: true },
+  });
+  const passage = board.find(({ tile }) => !tile.city && tile.passageOnly)!;
+  expect(passage.tile).toMatchObject({ terrain: "ocean", siteKind: "general" });
+  const offers = regionalProjectSites(board, {
+    name: "Offshore Wind",
+    fuel: "Offshore Wind",
+  });
+  expect(offers.length).toBeGreaterThan(0);
+  expect(offers.some((tile) => tile.passageOnly)).toBe(false);
+});
+
+test("Baku can build offshore on open Caspian water", () => {
+  const offers = regionalProjectSites(openingBoard("Baku"), {
+    name: "Offshore Wind",
+    fuel: "Offshore Wind",
+  });
+  expect(offers.length).toBeGreaterThan(0);
+  expect(offers.every(({ terrain }) => terrain === "ocean")).toBe(true);
+});
+
+it.each(["LA", "Denver"])(
+  "%s marks lake plots added for the inherited fleet",
+  (city) => {
+    const map = geography(city);
+    const overlays = openingBoard(city).filter(
+      ({ tile }) =>
+        tile.terrain === "lake" &&
+        !["lake", "river"].includes(map.terrainAt(tile)),
+    );
+    expect(overlays.length).toBeGreaterThan(0);
+    for (const { tile } of overlays)
+      expect(tile).toMatchObject({ schematicResource: true, waterMask: 0 });
+  },
+);
+
+it.each([
+  ["Kabul", [0, 0], [0, 1], "river"],
+  ["Medan", [0, 0], [2, -3], "ocean"],
+  ["DarEsSalaam", [-1, 1], [1, 0], "ocean"],
+  ["Fortaleza", [0, 1], [1, 0], "ocean"],
+  ["LA", [0, 0], [-1, 3], "river"],
+  ["Hyderabad", [0, 0], [1, 0], "river"],
+  ["Davao", [1, 1], [1, 2], "ocean"],
+  ["Tashkent", [9, -4], [8, -4], "river"],
+] as const)(
+  "%s follows the surveyed water from %j across to %j",
+  (city, from, to, surface) => {
+    const reached = connectedPhysicalWater(city, from, false).find(
+      ({ q, r }) => q === to[0] && r === to[1],
+    );
+    expect(reached).toBeDefined();
+    expect(geography(city).terrainAt(reached!)).toBe(surface);
+  },
+);
+
+test("the shared sampler classifies the Caspian polygon as marine", () => {
+  const shared = physicalWater(regionalProjection(cities.Baku), 5);
+  expect(shared({ q: 3, r: 3 })?.terrain).toBe("ocean");
 });

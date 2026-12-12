@@ -15,9 +15,14 @@ export type Reach = { id: number; kind: number; line: Point[] };
 type WaterTerrain = "ocean" | "lake" | "river";
 type WaterAtlas = {
   scale: number;
+  preferredReachCount?: number;
   buckets: Readonly<Partial<Record<string, string>>>;
 };
-export type PhysicalWaterSample = { terrain?: WaterTerrain; mask: number };
+export type PhysicalWaterSample = {
+  terrain?: WaterTerrain;
+  mask: number;
+  passageOnly?: true;
+};
 export type LocalWaterCoverage = {
   sample(point: GeographicPoint): PhysicalWaterSample | undefined;
   reaches: Reach[];
@@ -27,15 +32,16 @@ interface WaterBucket {
   land: number;
   shores: Shore[];
   smallIslands: Point[];
+  seas: Shore[];
+  junctions: { point: Point; reaches: number[] }[];
   lakes: Lake[];
   reaches: Reach[];
 }
 
-interface WaterCell extends HexCoordinate {
-  terrain?: WaterTerrain;
-  mask: number;
+interface WaterCell extends HexCoordinate, PhysicalWaterSample {
   lake?: number;
   links: Map<number, number>;
+  junctions?: number[][];
 }
 
 const decodedAtlases = new WeakMap<WaterAtlas, Map<string, WaterBucket>>();
@@ -89,15 +95,27 @@ function atlasBuckets(source: WaterAtlas) {
       land: uint(),
       shores: [],
       smallIslands: [],
+      seas: [],
+      junctions: [],
       lakes: [],
       reaches: [],
     };
     while (offset < bytes.length) {
       const kind = uint();
+      if (kind === 7) {
+        const reaches = Array.from({ length: uint() }, uint);
+        const point = [
+          x + delta() / source.scale,
+          y + delta() / source.scale,
+        ] as const;
+        bucket.junctions.push({ point, reaches });
+        continue;
+      }
       const id = kind === 0 ? 0 : uint();
-      if (kind <= 1) {
+      if (kind <= 1 || kind === 8) {
         const shore = Array.from({ length: 1 + uint() }, path);
         if (kind === 0) bucket.shores.push(shore);
+        else if (kind === 8) bucket.seas.push(shore);
         else bucket.lakes.push({ id, shore });
       } else if (kind === 6) {
         bucket.smallIslands.push(...path());
@@ -138,6 +156,7 @@ function lakeAt(point: GeographicPoint, bucketAt: BucketsAt) {
 
 function marineAt(point: GeographicPoint, bucketAt: BucketsAt) {
   const bucket = bucketAt(bucketKey(point.long, point.lat));
+  if (bucket?.seas.some((shore) => insideShore(shore, point))) return true;
   if (!bucket || bucket.land === 2)
     return worldLandmass(point.lat, point.long) < 0;
   return (
@@ -237,10 +256,17 @@ function addReach(
             reach.kind === 4 ||
             (reach.kind === 3 && marineAt(location, bucketAt))
           ) {
-            if (cell.terrain === undefined) cell.terrain = "ocean";
-            if (neighbor.terrain === undefined) neighbor.terrain = "ocean";
+            for (const tile of [cell, neighbor]) {
+              if (tile.terrain !== undefined) continue;
+              tile.terrain = "ocean";
+              tile.passageOnly = true;
+            }
           }
-          if (cell.terrain !== "ocean" || neighbor.terrain !== "ocean") {
+          if (
+            cell.terrain !== "ocean" ||
+            neighbor.terrain !== "ocean" ||
+            (reach.kind === 4 && (cell.passageOnly || neighbor.passageOnly))
+          ) {
             cell.links.set(
               reach.id,
               (cell.links.get(reach.id) ?? 0) | (1 << edge),
@@ -284,13 +310,17 @@ function waterAt(
   }
   for (const [id, count] of nearbyLakes)
     if (count >= 2) return { terrain: "lake" as const, lake: id };
+  const localCenter = localAt(point);
   if (
     seaAt(point) ||
     inner.filter(
       (position) => lakeAt(position, bucketAt) === undefined && seaAt(position),
     ).length >= 4
   )
-    return { terrain: "ocean" as const };
+    return {
+      terrain: "ocean" as const,
+      ...(localCenter?.passageOnly ? { passageOnly: true as const } : {}),
+    };
   return {};
 }
 
@@ -351,6 +381,55 @@ export function coarsePhysicalWater(
   cell: HexCoordinate,
 ) {
   return waterAt(cell, projection, atlasBuckets(atlas)).terrain;
+}
+
+function preferredReaches(
+  { links, junctions }: WaterCell,
+  preferredReachCount: number,
+) {
+  const compare = ([a, am]: [number, number], [b, bm]: [number, number]) => {
+    const channels = (id: number, mask: number) =>
+      id <= preferredReachCount && faceCount(mask) >= 2 ? 1 : 0;
+    // A surveyed main stem with two observed faces takes precedence when other
+    // source channels resolve to the same coarse hex.
+    return (
+      channels(b, bm) - channels(a, am) ||
+      faceCount(bm) - faceCount(am) ||
+      a - b
+    );
+  };
+  if (!junctions) {
+    const [[first]] = [...links].sort(compare);
+    return new Set([first]);
+  }
+
+  // Equivalence is local to this cell. A junction elsewhere cannot connect a crossing here.
+  const connected = new Map<number, number>();
+  const groupOf = (id: number): number => {
+    const parent = connected.get(id);
+    if (parent === undefined) return id;
+    const group = groupOf(parent);
+    connected.set(id, group);
+    return group;
+  };
+  for (const junction of junctions) {
+    const groups = junction.map(groupOf);
+    const first = Math.min(...groups);
+    for (const group of groups)
+      if (group !== first) connected.set(group, first);
+  }
+
+  const masks = new Map<number, number>();
+  for (const [id, mask] of links) {
+    const group = groupOf(id);
+    masks.set(group, (masks.get(group) ?? 0) | mask);
+  }
+  const [[preferred]] = [...masks].sort(compare);
+  return new Set([...links.keys()].filter((id) => groupOf(id) === preferred));
+}
+
+function faceCount(mask: number) {
+  return mask.toString(2).replaceAll("0", "").length;
 }
 
 /** One physical lattice, including one ring for visible exits at the board edge. */
@@ -427,15 +506,26 @@ export function physicalWater(
   for (const reach of local?.reaches ?? [])
     addReach(reach, projection, lookup, extent, bucketAt, local);
 
-  const mainReaches = new Map<WaterCell, number>();
+  for (const bucket of localBuckets) {
+    for (const {
+      point: [long, lat],
+      reaches,
+    } of bucket.junctions) {
+      const tile = lookup(
+        nearestRegionalHex(projection.project({ long, lat })),
+      );
+      if (tile) (tile.junctions ??= []).push(reaches);
+    }
+  }
+
+  const mainReaches = new Map<WaterCell, Set<number>>();
   for (const cell of cells) {
     if (!cell.terrain && cell.links.size > 0) cell.terrain = "river";
-    if (cell.terrain !== "river") continue;
-    const count = (mask: number) => mask.toString(2).replaceAll("0", "").length;
-    const [main] = [...cell.links].sort(
-      ([a, am], [b, bm]) => count(bm) - count(am) || a - b,
-    );
-    mainReaches.set(cell, main[0]);
+    if (cell.terrain === "river")
+      mainReaches.set(
+        cell,
+        preferredReaches(cell, source.preferredReachCount ?? 0),
+      );
   }
   for (const cell of cells) {
     for (let edge = 0; edge < 3; edge++) {
@@ -448,8 +538,8 @@ export function physicalWater(
         sharedLakeFace(cell, other, edge, projection, bucketAt) ||
         [...cell.links].some(
           ([id, mask]) =>
-            (first === undefined || id === first) &&
-            (second === undefined || id === second) &&
+            (first === undefined || first.has(id)) &&
+            (second === undefined || second.has(id)) &&
             (mask & (1 << edge)) !== 0 &&
             ((other.links.get(id) ?? 0) & (1 << reciprocal)) !== 0,
         )

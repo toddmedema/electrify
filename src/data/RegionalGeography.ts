@@ -300,12 +300,16 @@ const urbanIndices = new Map(
 /** City terrain joined to the grid hub by adjacent City hexes. */
 export function connectedCityTiles<
   T extends HexCoordinate &
-    Pick<TerritoryTileDefinition, "terrain" | "urbanRiver">,
+    Pick<TerritoryTileDefinition, "terrain" | "urbanRiver" | "passageOnly">,
 >(tiles: Iterable<T>, home: HexCoordinate): T[] {
   const key = ({ q, r }: HexCoordinate) => `${q}:${r}`;
   const urban = new Map(
     Array.from(tiles)
-      .filter(isCityTerrain)
+      .filter(
+        (tile) =>
+          isCityTerrain(tile) ||
+          (tile.passageOnly && tile.q === home.q && tile.r === home.r),
+      )
       .map((tile) => [key(tile), tile]),
   );
   const core = urban.get(key(home));
@@ -660,6 +664,7 @@ export interface RegionalGeography {
   urbanRiverAt: (cell: HexCoordinate) => boolean;
   landTerrainAt: (cell: HexCoordinate) => TerrainType;
   waterMaskAt?: (cell: HexCoordinate) => number | undefined;
+  passageOnlyAt?: (cell: HexCoordinate) => boolean;
 }
 
 export function getRegionalGeography(
@@ -813,7 +818,11 @@ export function getRegionalGeography(
   const terrainAt = ({ q, r }: HexCoordinate): TerrainType => {
     const wet = wetAt({ q, r });
     if (q === 0 && r === 0) {
-      if (physical && wet === "river" && includeCity) return "river";
+      if (physical && includeCity) {
+        if (wet === "river") return "river";
+        const water = physical({ q, r });
+        if (wet === "ocean" && water?.passageOnly && water.mask) return "ocean";
+      }
       return includeCity ? "city" : "plains";
     }
     if (wet) return wet;
@@ -843,7 +852,11 @@ export function getRegionalGeography(
     urbanRiverAt,
     landTerrainAt,
     ...(physical
-      ? { waterMaskAt: (cell: HexCoordinate) => physical(cell)?.mask }
+      ? {
+          waterMaskAt: (cell: HexCoordinate) => physical(cell)?.mask,
+          passageOnlyAt: (cell: HexCoordinate) =>
+            physical(cell)?.passageOnly === true,
+        }
       : {}),
   };
 }

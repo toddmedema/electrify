@@ -28,14 +28,18 @@ for (const id of Object.keys(cities).sort()) {
     atlas,
   );
   const digits = ".123456789ABCDEFGHIJKLMNOPQRSTUV";
+  const passages = [];
   const grid = cells
-    .map((cell) => {
+    .map((cell, index) => {
       const water = sample(cell);
+      if (water.passageOnly) passages.push(index);
       return digits[(code[water.terrain] ?? 0) | ((water.mask & 7) << 2)];
     })
     .join("")
     .replace(/\.+$/, "");
-  regions[id] = [lat, long, grid];
+  regions[id] = passages.length
+    ? [lat, long, grid, passages]
+    : [lat, long, grid];
 }
 require("prettier")
   .format(JSON.stringify({ version: 1, radius, regions }), {

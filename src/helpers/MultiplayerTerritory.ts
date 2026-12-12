@@ -109,6 +109,7 @@ type Cell = HexCoordinate & {
   terrain: TerrainType;
   urbanRiver?: true;
   waterMask?: number;
+  passageOnly?: true;
   landMarket?: LocationType;
 };
 const idAt = (q: number, r: number): FrontierTerritoryId =>
@@ -255,6 +256,7 @@ function boardFor(
         terrain: water?.terrain ?? land,
         ...(urban ? { urbanRiver: true as const } : {}),
         ...(water?.terrain ? { waterMask: water.mask } : {}),
+        ...(water?.passageOnly ? { passageOnly: true as const } : {}),
         landMarket: locations[area],
       };
     }
@@ -299,7 +301,8 @@ function boardFor(
 
   const unclaimedTile = (cell: Cell): BoardTile => {
     const area = localArea(cell);
-    const offshore = cell.terrain === "ocean" && locations[area].offshore;
+    const offshore =
+      cell.terrain === "ocean" && !cell.passageOnly && locations[area].offshore;
     return {
       ...cell,
       territoryId: cell.id,
@@ -583,7 +586,7 @@ function boardFor(
           ? (!wet(tile.terrain) || (shared && tile.urbanRiver === true)) &&
             tile.siteKind === "general"
           : kind === "offshore"
-            ? tile.terrain === "ocean"
+            ? tile.terrain === "ocean" && !tile.passageOnly
             : kind === "hydro"
               ? tile.terrain === "river" || tile.terrain === "lake"
               : kind === "pumpedHydro"

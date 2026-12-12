@@ -5,7 +5,10 @@ import type {
   TerritoryId,
 } from "../../../Types";
 import { isStorage } from "../../../Types";
-import { isCityTerrain } from "../../../helpers/CityTerrain";
+import {
+  isCityMarinePassage,
+  isCityTerrain,
+} from "../../../helpers/CityTerrain";
 import type { CityGrowthSector } from "../../../helpers/CityDemand";
 import { farmLayout, terrainArtHash } from "./TerrainVariants";
 import type { TerritoryTileDefinition } from "../../../data/TerritoryTiles";
@@ -381,6 +384,7 @@ export class SceneBuilder {
             )
           : undefined;
       const urban = isCityTerrain(tile);
+      const surface = isCityMarinePassage(tile) ? "river" : tile.terrain;
       const onCityGrid = view.owned && view.developed ? true : undefined;
       let sharedCityBlock: TileScene["sharedCityBlock"];
       if (tile.terrain === "city" && cityBlockLots.has(`${tile.q},${tile.r}`)) {
@@ -428,7 +432,7 @@ export class SceneBuilder {
         const footprint = standardModel?.footprint ?? 0;
         const position = tilePosition3D(tile);
         const ports =
-          tile.terrain === "river" || tile.terrain === "lake"
+          surface === "river" || surface === "lake"
             ? waterPorts(tile, this.terrainAt, view.offMapRiverEdge)
             : undefined;
         const neighborEdges = (terrain: TerrainType) =>
@@ -461,7 +465,7 @@ export class SceneBuilder {
             receiver === "lake" || receiver === "ocean",
           );
         }
-        const ground = this.factories.terrain(tile.terrain, {
+        const ground = this.factories.terrain(surface, {
           footprint: damAngle === undefined ? footprint : 0,
           weather,
           groundClimate,
@@ -530,8 +534,7 @@ export class SceneBuilder {
               0,
             )
           : 0;
-        const urbanRiver =
-          urban && tile.terrain === "river" ? terrain : undefined;
+        const urbanRiver = urban && surface === "river" ? terrain : undefined;
         const riverProject =
           urbanRiver && unfitted && kind !== "hydro"
             ? riverProjectPlacement(urbanRiver, cityProjectBounds(unfitted))

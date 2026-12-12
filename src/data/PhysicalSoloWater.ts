@@ -22,16 +22,18 @@ const terrain = [undefined, "ocean", "lake", "river"] as const;
 const digits = ".123456789ABCDEFGHIJKLMNOPQRSTUV";
 const cells = regionalHexes(atlas.radius);
 const indices = new Map(cells.map(({ q, r }, index) => [`${q}:${r}`, index]));
-const entries: Readonly<Partial<Record<string, readonly (number | string)[]>>> =
-  atlas.regions;
+const entries: Readonly<
+  Partial<Record<string, readonly (number | string | number[])[]>>
+> = atlas.regions;
 
 const regions = Object.entries(entries).map(([id, entry], index) => {
-  const [lat, long, grid] = entry!;
+  const [lat, long, grid, passages] = entry!;
   const center = { lat: Number(lat), long: Number(long) };
   return {
     id,
     center,
     grid: String(grid),
+    passages: new Set(Array.isArray(passages) ? passages : []),
     projection: regionalProjection(center),
     index,
   };
@@ -52,6 +54,7 @@ function codeAt(grid: string, { q, r }: HexCoordinate): number {
 function sampleAt(
   grid: string,
   cell: HexCoordinate,
+  passages?: ReadonlySet<number>,
 ): PhysicalWaterSample | undefined {
   if (hexRadius(cell) > atlas.radius) return undefined;
   const code = codeAt(grid, cell);
@@ -62,18 +65,26 @@ function sampleAt(
     const other = codeAt(grid, nextAt(cell, edge)) >> 2;
     if (other & (1 << (edge - 3))) mask |= 1 << edge;
   }
-  return { terrain: surface, mask };
+  const index = indices.get(`${cell.q}:${cell.r}`);
+  return {
+    terrain: surface,
+    mask,
+    ...(index !== undefined && passages?.has(index)
+      ? { passageOnly: true }
+      : {}),
+  };
 }
 
 export function catalogueWater(location: LocationType) {
   if (!Object.hasOwn(entries, location.id)) return undefined;
-  const [lat, long, grid] = entries[location.id]!;
+  const [lat, long, grid, passages] = entries[location.id]!;
   if (
     Math.abs(Number(lat) - location.lat) >= 0.05 ||
     Math.abs(Number(long) - location.long) >= 0.05
   )
     return undefined;
-  return (cell: HexCoordinate) => sampleAt(String(grid), cell);
+  const connectors = new Set(Array.isArray(passages) ? passages : []);
+  return (cell: HexCoordinate) => sampleAt(String(grid), cell, connectors);
 }
 
 type Region = (typeof regions)[number];
@@ -152,6 +163,7 @@ export function catalogueWaterCoverage(
         sampleAt(
           region.grid,
           nearestRegionalHex(region.projection.project(point)),
+          region.passages,
         )
       );
     },

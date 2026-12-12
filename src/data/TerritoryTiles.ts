@@ -30,6 +30,8 @@ type TileBase = {
   urbanRiver?: true;
   /** Reciprocal physical links in HEX_NEIGHBORS order. Older maps infer links. */
   waterMask?: number;
+  /** A real marine channel below the scale of an offshore building parcel. */
+  passageOnly?: true;
   /** Project plot supplied by the opening when the physical map lacks a native site. */
   schematicResource?: true;
 };

@@ -74,8 +74,16 @@ The published solo version 4 and regional co-op version 5 share these offline so
   [Paper](https://doi.org/10.1126/science.aat0636) ·
   [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/)
 - The [regional supplement](../scripts/physical-water-supplement.geojson) records the source for
-  each narrow passage or small island below the global data’s resolution. It includes the San
-  Francisco Bay navigation passage and surveyed islands around Malé.
+  each narrow passage, survey addition or small island below the global data’s resolution.
+  It includes the charted San Francisco Bay, Bosphorus and Hvalfjörður passages and surveyed
+  islands around Malé. Narrow passage hexes show the water route and have no offshore building
+  plots. The Caspian uses its source shoreline and supports offshore construction.
+- The supplement uses selected named reaches from the [World Bank World Perennial Water Courses](https://datacatalog.worldbank.org/search/dataset/0042072/world-perennial-water-courses)
+  dataset under [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). Archive SHA-256
+  `b7d37845cc0537528b5bccde68e5004985a63bc62ceb81dae5361cb3e95de261`. The supplement retains
+  source record and junction IDs. The Japanese Kiso entry comes from the NII National Land Numerical
+  Information River Dataset, adapted from Japanese Ministry of Land, Infrastructure, Transport and
+  Tourism data under CC BY 4.0. [Japanese river dataset](https://geoshape.ex.nii.ac.jp/river/)
 
 Place the Natural Earth GeoJSON files in one local source directory and extract the GRWL
 and HydroLAKES shapefiles outside the repo. The upstream ZIP SHA-256 hashes are
