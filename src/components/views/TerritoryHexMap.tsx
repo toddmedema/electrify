@@ -54,7 +54,7 @@ import useFacilityMapMotion from "../base/useFacilityMapMotion";
 import { useMapCovered } from "../base/WorkspaceMapRendering";
 import FacilityMapStatusArtwork from "../base/FacilityMapStatusArtwork";
 import MapStatusLayers from "../base/MapStatusLayers";
-import { useToolState } from "../base/GameToolMemory";
+import { GameToolMemoryContext, useToolState } from "../base/GameToolMemory";
 import { hasVisibleEscapeOverlay } from "../base/VisibleEscapeOverlay";
 import { useGameWorkspaceLayout } from "../base/GameWorkspaceContext";
 import { useMoney } from "../base/CurrencyContext";
@@ -100,6 +100,7 @@ const HANDOVER_CAMERA_SHIFT_MS = 600;
 const LEGACY_ZOOM_STEP = 0.045;
 // One arrow-key press moves the map about a hex. Key repeat carries it across the territory.
 const ARROW_PAN_PX = 120;
+const MAP_CAMERA_MEMORY = "network.camera";
 
 const CITY_GROWTH_LABEL: Record<CityGrowthSector, string> = {
   Residential: "homes",
@@ -298,6 +299,9 @@ export default function TerritoryHexMap({
   const buyingControl = React.useRef<HTMLButtonElement>(null);
   const dispatch = useAppDispatch();
   const mapFocus = useAppSelector((state) => state.ui?.mapFocus);
+  const highQualityGraphics = useAppSelector(
+    (state) => state.settings?.highQualityGraphics ?? false,
+  );
   const [completionFlash, setCompletionFlash] = React.useState<{
     tile: TerritoryTileView["tile"];
     sequence: number;
@@ -504,9 +508,6 @@ export default function TerritoryHexMap({
   const homeKey = homeTile && territoryMapTileKey(homeTile);
   const regionalMultiplayer =
     game.multiplayer?.territorial?.version === REGIONAL_MULTIPLAYER_VERSION;
-  const capitalTiles = regionalMultiplayer
-    ? tiles.filter(({ city }) => city)
-    : [];
   const [rovingId, setRovingId] = React.useState(
     () => activeSelected ?? homeKey,
   );
@@ -654,12 +655,29 @@ export default function TerritoryHexMap({
   // new run, so their authored opening still gets its own framing.
   const sceneId = game.tutorialCampaign ? "tutorial-campaign" : game.scenarioId;
   const sceneRunKey = `${runId}:${game.seed}:${legacyGeneration === undefined ? sceneId : game.startingYear}`;
+  const cameraMemory = React.useContext(GameToolMemoryContext);
+  const cameraScope = `${sceneRunKey}:${legacyGeneration ?? ""}`;
+  type RememberedCamera = {
+    scope: string;
+    pose: ReturnType<typeof camera.getSnapshot>;
+  };
   const framedRun = React.useRef<{
     runId?: number;
     seed: number;
     sceneId: number | string;
     legacyGeneration?: number;
   }>();
+  // Settings unmounts this map. Keep the last view in the active workspace's memory.
+  React.useLayoutEffect(
+    () => () => {
+      if (framedRun.current)
+        cameraMemory?.set(MAP_CAMERA_MEMORY, {
+          scope: cameraScope,
+          pose: camera.getSnapshot(),
+        } satisfies RememberedCamera);
+    },
+    [camera, cameraMemory, cameraScope],
+  );
   React.useLayoutEffect(() => {
     const previous = framedRun.current;
     const sameRun = previous?.runId === runId && previous?.seed === game.seed;
@@ -675,6 +693,16 @@ export default function TerritoryHexMap({
       sceneId,
       legacyGeneration,
     };
+    const remembered = !previous
+      ? (cameraMemory?.get(MAP_CAMERA_MEMORY) as RememberedCamera | undefined)
+      : undefined;
+    if (remembered?.scope === cameraScope) {
+      setCamera({
+        ...remembered.pose,
+        zoom: Math.max(minZoom, remembered.pose.zoom),
+      });
+      return;
+    }
     const legacy = legacyGeneration ?? 0;
     const handover = sameRun && previous?.legacyGeneration === legacy - 1;
     const focus = hexCenter(
@@ -762,6 +790,8 @@ export default function TerritoryHexMap({
     );
     closeBuyMode();
   }, [
+    cameraMemory,
+    cameraScope,
     runId,
     game.seed,
     compactLesson,
@@ -1433,33 +1463,6 @@ export default function TerritoryHexMap({
         showNames={showNames}
         onNamesChange={setShowNames}
       />
-      {regionalMultiplayer && (
-        <select
-          className="territoryMapControl territoryMapCitySelect"
-          aria-label="Go to city"
-          value=""
-          onChange={(event) => {
-            const city = capitalTiles.find(
-              (tile) => territoryMapTileKey(tile) === event.target.value,
-            );
-            if (!city) return;
-            clearHover();
-            closeBuyMode();
-            onDeselect?.();
-            setRovingId(territoryMapTileKey(city));
-            setCamera(hexCenter(city), motion.allowed);
-          }}
-        >
-          <option value="" disabled>
-            Go to city
-          </option>
-          {capitalTiles.map((tile) => (
-            <option key={tile.id} value={territoryMapTileKey(tile)}>
-              {tile.city?.name}
-            </option>
-          ))}
-        </select>
-      )}
       <>
         <Tooltip
           title={
@@ -1787,6 +1790,7 @@ export default function TerritoryHexMap({
                   width: size.width,
                   height: size.height,
                   dpr: window.devicePixelRatio || 1,
+                  graphicsQuality: highQualityGraphics ? "high" : "standard",
                   background: dark ? [0.035, 0.055, 0.07] : [0.86, 0.9, 0.9],
                   cityService,
                   visible: !covered && size.width > 0 && size.height > 0,
@@ -1805,6 +1809,7 @@ export default function TerritoryHexMap({
           motion={motion}
           dark={dark}
           tutorialFocus={game.tutorialStep >= 0}
+          highQuality={threeDReady && highQualityGraphics}
         />
         <div className="territoryMapStage" ref={stage}>
           {!threeDReady && activeInterties.length > 0 && (

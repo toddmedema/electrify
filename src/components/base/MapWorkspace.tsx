@@ -72,6 +72,10 @@ export default function MapWorkspace({
   const destination = projectBusy ? undefined : requestedPanel;
   const tileClose = React.useRef<() => void>();
   const projectClose = React.useRef<(dismissedBy?: KeyboardEvent) => void>();
+  const closeProjectForInsights = React.useCallback(() => {
+    // The builder sits above the tool tray, including on floating layouts.
+    projectClose.current?.();
+  }, []);
   const [projectOpen, setProjectOpen] = React.useState(false);
   const [projectHeader, setProjectHeader] = React.useState<HTMLElement | null>(
     null,
@@ -435,6 +439,7 @@ export default function MapWorkspace({
                 <GameAppBar
                   scenarioOpen={visiblePanels.includes("SCENARIO")}
                   onCloseScenario={() => close("SCENARIO", false)}
+                  beforeOpenInsights={closeProjectForInsights}
                   eventStatus={
                     desktopMap && (
                       <MapEventStatus

@@ -105,7 +105,7 @@ describe("utility rate following inflation", () => {
     );
   });
 
-  it("adjusts the rate with inflation across a new year until a rate is set by hand", () => {
+  it("keeps following inflation after a rate is set by hand", () => {
     const game = createGame({ scenarioId: PUBLIC_ID });
     const startYear = game.date.year;
     runMonths(game, 13);
@@ -124,9 +124,16 @@ describe("utility rate following inflation", () => {
     expect(game.dollarsPerkWh).toBe(target(game));
 
     const manual = cloneDeep(gameReducer(game, delta({ dollarsPerkWh: 0.12 })));
-    expect(manual.rateFollowsInflation).toBe(false);
-    runMonths(manual, 12);
+    expect(manual.rateFollowsInflation).toBe(true);
     expect(manual.dollarsPerkWh).toBe(0.12);
+    runMonths(manual, 12);
+    const later = getRateInflationIndex(
+      manual.date,
+      manual.startingYear,
+      manual.seed,
+    );
+    expect(later).not.toBe(index);
+    expect(manual.dollarsPerkWh).toBe((0.12 * later) / index);
   });
 
   it.each([PUBLIC_ID, INVESTOR_ID])(
@@ -173,7 +180,8 @@ describe("utility rate following inflation", () => {
       game.dollarsPerkWh * indexAt(game, forecast[12 * 24].minute),
     );
     const manual = gameReducer(next, delta({ dollarsPerkWh: 0.12 }));
-    expect(manual.rateFollowsInflation).toBe(false);
+    expect(manual.rateFollowsInflation).toBe(true);
+    expect(manual.dollarsPerkWh).toBe(0.12);
   });
 
   it.each(["tutorial", "multiplayer"])(

@@ -308,7 +308,7 @@ it("labels the public slider axis in cents with a short cap", () => {
   expect(marks).toEqual(["0¢", "2.4¢ target", "4.8¢ cap"]);
 });
 
-it("offers a public utility a switch to follow inflation, off once a rate is chosen", () => {
+it("lets a public utility turn inflation following off and back on", () => {
   const game = createGame({ scenarioId: 107 });
   const onDelta = jest.fn();
   const view = render(<RateControls game={game} onDelta={onDelta} />);

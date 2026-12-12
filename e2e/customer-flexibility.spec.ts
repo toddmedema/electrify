@@ -34,8 +34,8 @@ for (const theme of ["dark"] as const) {
     await page.getByRole("combobox", { name: "Starting year" }).click();
     await page.getByRole("option", { name: "2060", exact: true }).click();
     await page
-      .locator(".customSetupActions")
-      .getByRole("button", { name: "Start game", exact: true })
+      .locator("#topbar")
+      .getByRole("button", { name: "Start", exact: true })
       .click();
     await page.getByRole("button", { name: "Programs", exact: true }).click();
     const dialog = page.getByRole("region", { name: "Programs", exact: true });

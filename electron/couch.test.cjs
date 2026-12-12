@@ -217,6 +217,29 @@ test("overlays retain paused screens until their captured backdrop is ready; inv
   manager.close();
 });
 
+test("a focused company view keeps controller focus when the shell window does not", async () => {
+  const notices = [];
+  const { manager, views } = fixture({
+    onWindowFocus: () => notices.push("focus"),
+  });
+  await manager.open({ seats });
+  try {
+    assert.equal(manager.hasFocusedSeat(), false);
+    assert.equal(views[0].backgroundColor, "#0b1016");
+    views[0].focused = true;
+    views[0].webContents.emit("focus");
+    assert.equal(manager.hasFocusedSeat(), true);
+    assert.deepEqual(notices, ["focus"]);
+    views[0].focused = false;
+    views[0].webContents.emit("blur");
+    await new Promise((resolve) => setImmediate(resolve));
+    assert.equal(manager.hasFocusedSeat(), false);
+    assert.deepEqual(notices, ["focus", "focus"]);
+  } finally {
+    manager.close();
+  }
+});
+
 test("seat opening checks padding before creating any native views", async () => {
   const { manager, views, size } = fixture();
   size.splice(0, 2, 1130, 800);

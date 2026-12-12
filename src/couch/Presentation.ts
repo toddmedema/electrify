@@ -4,6 +4,7 @@ import type { SettingsType } from "../Types";
 export function seatPresentation(settings: SettingsType) {
   return {
     theme: settings.theme,
+    highQualityGraphics: settings.highQualityGraphics,
     interfaceScale: settings.interfaceScale,
     units: settings.units,
     screenEdgePadding: 0,

@@ -126,7 +126,7 @@ test("settings controls are flush with each row's right edge", async ({
         ...Array.from(controls).map((el) => el.getBoundingClientRect().right),
       );
       out.push({
-        control: `${row.querySelector("p")?.textContent} row`,
+        control: `${row.querySelector("p, label")?.textContent} row`,
         offset: contentRight - controlRight,
       });
     });
@@ -145,8 +145,8 @@ test("settings controls are flush with each row's right edge", async ({
     return out;
   });
 
-  // Seven settings rows plus both volume sliders must be measured.
-  expect(offsets).toHaveLength(9);
+  // Nine settings rows plus both volume sliders must be measured.
+  expect(offsets).toHaveLength(11);
   for (const { control, offset } of offsets) {
     expect(Math.abs(offset), control).toBeLessThanOrEqual(2);
   }
@@ -160,6 +160,11 @@ test("settings controls and sound remain usable on phones", async ({
 
   await expect(page.getByRole("group", { name: "Appearance" })).toBeVisible();
   await expect(page.getByRole("group", { name: "Units" })).toBeVisible();
+  const graphics = page.getByRole("switch", { name: "High quality graphics" });
+  await expect(graphics).toBeVisible();
+  await expect(graphics).toHaveAccessibleDescription(
+    "More detailed 3D maps and weather. Best on desktop.",
+  );
   await expect(
     page.getByRole("heading", { name: "Keyboard shortcuts" }),
   ).toBeHidden();

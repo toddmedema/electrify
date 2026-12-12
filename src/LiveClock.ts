@@ -127,14 +127,16 @@ export const liveClockMiddleware: Middleware<
       clock.sync();
       if (!isFastForward(game.speed)) groupingBlackouts = false;
       const completion = ui.facilityCompletionPause;
+      const soldLastProject =
+        !!beforeSale &&
+        beforeSale !== game.facilities &&
+        !!completion &&
+        !game.facilities.some(({ id }) => completion.facilityIds.includes(id));
+      // A project list that does not hold the clock stays up while play continues.
       if (
         completion &&
-        (game.speed !== "PAUSED" ||
-          (beforeSale &&
-            beforeSale !== game.facilities &&
-            !game.facilities.some(({ id }) =>
-              completion.facilityIds.includes(id),
-            )))
+        ((completion.holdsClock !== false && game.speed !== "PAUSED") ||
+          soldLastProject)
       )
         api.dispatch(dismissFacilityCompletionPause());
       if (game.speed !== "PAUSED") {
@@ -229,6 +231,19 @@ export const liveClockMiddleware: Middleware<
       api.dispatch(showFastForwardBlackouts({ ...previous, ongoing: false }));
     }
 
+    const notices = receipt.notices ?? [];
+    const completionIdsByMinute =
+      settings.autoPauseOnFacilityCompletion === false && notices.length > 1
+        ? new Map<number, number[]>()
+        : undefined;
+    if (completionIdsByMinute) {
+      for (const notice of notices) {
+        if (notice.kind !== "construction") continue;
+        const ids = completionIdsByMinute.get(notice.minute);
+        if (ids) ids.push(notice.facilityId);
+        else completionIdsByMinute.set(notice.minute, [notice.facilityId]);
+      }
+    }
     if (
       settings.autoPauseOnFacilityCompletion !== false &&
       after.game.eventLog !== game.eventLog &&
@@ -246,16 +261,40 @@ export const liveClockMiddleware: Middleware<
             resumeSpeed: game.speed,
           }),
         );
+    } else if (
+      completionIdsByMinute?.size &&
+      sameSoloRun(before, api.getState())
+    ) {
+      // A catch-up frame may settle multiple ticks. Only projects from the same tick form a group.
+      const groups = [...completionIdsByMinute].filter(
+        ([, ids]) => ids.length > 1,
+      );
+      const latest = groups.at(-1);
+      if (latest)
+        api.dispatch(
+          showFacilityCompletionPause({
+            facilityIds: groups.flatMap(([, ids]) => ids),
+            minute: latest[0],
+            resumeSpeed: game.speed,
+            holdsClock: false,
+          }),
+        );
     }
-    for (const notice of receipt.notices ?? []) {
+    for (const notice of notices) {
+      if (
+        notice.kind === "construction" &&
+        (completionIdsByMinute?.get(notice.minute)?.length ?? 0) > 1
+      )
+        continue;
       setTimeout(() => {
         const state = api.getState();
         if (!sameSoloRun(before, state)) return;
         const { game: current, ui } = state;
+        const listed = ui.facilityCompletionPause;
         if (
           notice.kind === "construction" &&
-          ui.facilityCompletionPause?.minute === notice.minute &&
-          ui.facilityCompletionPause.facilityIds.includes(notice.facilityId)
+          listed?.minute === notice.minute &&
+          listed.facilityIds.includes(notice.facilityId)
         )
           return;
         if (notice.kind === "blackout") {

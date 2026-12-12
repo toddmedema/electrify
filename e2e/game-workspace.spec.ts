@@ -1,3 +1,4 @@
+import { pauseBrowserClock } from "./browser-clock";
 import { reviewScreenshot } from "./review-screenshot";
 import {
   openBuild,
@@ -8,6 +9,7 @@ import {
 import { expect, Page, test } from "./fixtures";
 import path from "node:path";
 import { editSavedGame, readSavedGame } from "./save-fixture";
+import { TICK_MS, YEARS_PER_TICK } from "../src/Constants";
 
 test.setTimeout(90_000);
 
@@ -58,17 +60,26 @@ async function settleSheets(page: Page) {
 async function commissionPlants(page: Page, theme: "light" | "dark") {
   await startGame(page, theme, 111, 1, false);
   await editSavedGame(page, ({ game }) => {
-    for (const facility of game.facilities.slice(0, 4))
-      facility.yearsToBuildLeft = 0.00005;
+    // Each project finishes on its own tick to exercise the ordinary snackbar queue.
+    game.facilities.slice(0, 4).forEach((facility, index) => {
+      facility.yearsToBuildLeft = (index + 0.5) * YEARS_PER_TICK;
+    });
   });
+  await page.clock.install();
   await page.reload();
   await page.getByRole("button", { name: "Continue", exact: true }).click();
+  await expect(
+    page.getByRole("button", { name: "pause", exact: true }),
+  ).toHaveAttribute("aria-pressed", "true");
+  await pauseBrowserClock(page);
   await page.getByRole("button", { name: "normal speed", exact: true }).click();
+  await page.clock.runFor(6 * TICK_MS.NORMAL);
+  await page.getByRole("button", { name: "pause", exact: true }).click();
+  await page.clock.resume();
   const host = page.locator(".gameNotification");
   await expect(
     host.getByRole("button", { name: "Show on map", exact: true }),
   ).toHaveAccessibleDescription(/ complete$/);
-  await page.getByRole("button", { name: "pause", exact: true }).click();
   return host;
 }
 
@@ -304,18 +315,13 @@ for (const theme of ["light", "dark"] as const) {
       await readout.evaluate((el) => el.scrollWidth <= el.clientWidth),
     ).toBe(true);
     await readout.tap();
-    const dialog = page.getByRole("dialog", {
-      name: "Grid status",
-      exact: true,
-    });
     await expect(
-      dialog.getByRole("heading", { name: "Now · Shortage" }),
+      page.getByRole("region", {
+        name: "Lowest reserve evidence",
+        exact: true,
+      }),
     ).toBeVisible();
-    await expect(dialog).toContainText(/\d.*MW short/);
-    await expect(
-      dialog.getByRole("button", { name: "View reserve forecast" }),
-    ).toHaveClass(/MuiButton-contained/);
-    await reviewScreenshot(dialog, {
+    await reviewScreenshot(status, {
       path: testInfo.outputPath(`grid-blackout-${theme}.png`),
       animations: "disabled",
     });
@@ -797,14 +803,15 @@ test("dock labels support pointer, keyboard and touch without accidental tool ac
   await expect(readout).toContainText(/NOW.*W.*reserve/);
   await expect(readout).toHaveCSS("text-align", "left");
   await readout.click();
-  const diagnosis = page.getByRole("dialog", {
-    name: "Grid status",
+  const reserve = page.getByRole("region", {
+    name: "Lowest reserve evidence",
     exact: true,
   });
-  await expect(diagnosis).toBeVisible();
-  await diagnosis.getByRole("button", { name: "Close grid status" }).click();
-  await expect(diagnosis).toHaveCount(0);
-  await expect(readout).toBeFocused();
+  await expect(reserve).toBeVisible();
+  await page
+    .getByRole("button", { name: "Close Insights", exact: true })
+    .click();
+  await expect(reserve).toHaveCount(0);
   await expect(status).toHaveCSS("border-right-width", "0px");
 
   await page.mouse.move(0, 0);
@@ -1436,35 +1443,15 @@ for (const theme of ["light"] as const) {
         name: /^Current grid status:/,
       });
       await status.tap();
-      const diagnosis = page.getByRole("dialog", {
-        name: "Grid status",
+      const reserve = page.getByRole("region", {
+        name: "Lowest reserve evidence",
         exact: true,
       });
-      await expect(diagnosis).toBeVisible();
-      const edge = await diagnosis.evaluate((element) => {
-        const rect = element.getBoundingClientRect();
-        return {
-          minimum: Math.ceil(Math.min(innerWidth, innerHeight) * 0.04),
-          left: rect.left,
-          right: innerWidth - rect.right,
-          top: rect.top,
-          bottom: innerHeight - rect.bottom,
-          viewportHeight: innerHeight,
-          maximumHeight: Number.parseFloat(getComputedStyle(element).maxHeight),
-        };
-      });
-      expect(edge.left).toBeGreaterThanOrEqual(edge.minimum - 1);
-      expect(edge.right).toBeGreaterThanOrEqual(edge.minimum - 1);
-      expect(edge.top).toBeGreaterThanOrEqual(edge.minimum - 1);
-      expect(edge.bottom).toBeGreaterThanOrEqual(edge.minimum - 1);
-      expect(edge.maximumHeight).toBeLessThanOrEqual(
-        edge.viewportHeight - 2 * edge.minimum,
-      );
-      await diagnosis
-        .getByRole("button", { name: "Close grid status" })
+      await expect(reserve).toBeVisible();
+      await page
+        .getByRole("button", { name: "Close Insights", exact: true })
         .click();
-      await expect(diagnosis).toHaveCount(0);
-      await expect(status).toBeFocused();
+      await expect(reserve).toHaveCount(0);
     }
   });
 

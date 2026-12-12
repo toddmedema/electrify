@@ -61,6 +61,7 @@ export function waterwayFlow(
     }),
   );
   const direction = new Map<string, number>();
+  const stepsToOutlet = new Map<string, number>();
   const visited = new Set<string>();
   const bearing = ([q, r]: readonly [number, number]) =>
     tilePosition3D({ q, r });
@@ -108,6 +109,7 @@ export function waterwayFlow(
           a.id.localeCompare(b.id),
       )[0];
     const route = [drain.id];
+    stepsToOutlet.set(drain.id, 0);
     const routed = new Set(route);
     if (drain.edge !== undefined) direction.set(drain.id, drain.edge);
     for (const id of route) {
@@ -117,11 +119,12 @@ export function waterwayFlow(
         if (!waterways.has(next) || routed.has(next)) continue;
         route.push(next);
         routed.add(next);
+        stepsToOutlet.set(next, stepsToOutlet.get(id)! + 1);
         direction.set(next, (edge + 3) % 6);
       }
     }
   }
-  return direction;
+  return { direction, stepsToOutlet };
 }
 
 /** As the dam approaches the edge, align it to the channel at its outlet. */

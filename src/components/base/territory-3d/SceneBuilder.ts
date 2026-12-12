@@ -21,6 +21,7 @@ import {
 } from "../FacilityMapStatus";
 import { HEX_NEIGHBORS, waterPorts } from "../TerritoryHexGeometry";
 import type { HexWire } from "../TerritoryHexGeometry";
+import { facilityContactModel } from "./ContactShadows";
 import { hailModel } from "./Hailstones";
 import { getTowerConstructionModel } from "./StructureModels";
 import { MeshBuilder } from "./MeshBuilder";
@@ -37,6 +38,7 @@ import { GROUND_RADIUS, tilePosition3D } from "./Projection";
 import { surfaceHeight } from "./SurfaceHeight";
 import { damPosition, facingDam, hydroTerrain } from "./HydroWater";
 import { damBearing, waterwayFlow } from "./WaterwayFlow";
+import { packRiverCurrent } from "./RiverCurrent";
 import type {
   FacilityConstructionStage,
   FacilitySize,
@@ -67,6 +69,7 @@ interface TileScene {
   construction?: { stage: FacilityConstructionStage; model: MapModel };
   gridJunction?: MapInstance;
   structure?: MapInstance;
+  facilityContact?: MapInstance;
   hail?: MapInstance;
 }
 interface WireEndpoint {
@@ -102,6 +105,7 @@ function reservoirFill(facility?: FacilityOperatingType) {
 }
 
 export interface ModelFactories {
+  graphicsQuality?: TerrainModelOptions["graphicsQuality"];
   terrain: (terrain: TerrainType, options?: TerrainModelOptions) => MapModel;
   structure: (
     kind: StructureKind,
@@ -253,7 +257,10 @@ export class SceneBuilder {
   private wireModels: MapInstance[] = [];
   private tiles?: readonly TerritoryTileDefinition[];
   private terrainAt = new Map<string, TerrainType>();
-  private waterFlow: ReadonlyMap<string, number> = new Map();
+  private waterFlow: ReturnType<typeof waterwayFlow> = {
+    direction: new Map(),
+    stepsToOutlet: new Map(),
+  };
   private downstream?: readonly [number, number];
   private farms = new Map<string, number>();
   private cells = new Map<string, TileScene>();
@@ -333,7 +340,7 @@ export class SceneBuilder {
           ? damBearing(
               tile,
               this.terrainAt,
-              this.waterFlow,
+              this.waterFlow.direction,
               view.offMapRiverEdge,
             )
           : undefined;
@@ -378,10 +385,32 @@ export class SceneBuilder {
                 : edges,
             0,
           );
+        const terrainVariant = terrainArtHash(tile.q, tile.r) >>> 30;
+        const riverKey = `${tile.q},${tile.r}`;
+        const outlet =
+          tile.terrain === "river"
+            ? this.waterFlow.direction.get(riverKey)
+            : undefined;
+        let riverCurrent = 0;
+        if (outlet !== undefined && ports) {
+          const [dq, dr] = HEX_NEIGHBORS[outlet];
+          const receiver = this.terrainAt.get(`${tile.q + dq},${tile.r + dr}`);
+          riverCurrent = packRiverCurrent(
+            ports,
+            outlet,
+            this.waterFlow.stepsToOutlet.get(riverKey) ?? 0,
+            terrainVariant,
+            receiver === "lake" || receiver === "ocean",
+          );
+        }
         const ground = this.factories.terrain(tile.terrain, {
           footprint: damAngle === undefined ? footprint : 0,
           weather,
           groundClimate,
+          ...(tile.terrain === "plains" &&
+            this.factories.graphicsQuality === "high" && {
+              graphicsQuality: "high",
+            }),
           variant:
             tile.terrain === "plains" && groundClimate !== "arid"
               ? farmLayout(tile.q, tile.r, this.farms)
@@ -390,7 +419,7 @@ export class SceneBuilder {
                   tile.terrain === "forest" ||
                   tile.terrain === "river" ||
                   tile.terrain === "lake"
-                ? terrainArtHash(tile.q, tile.r) >>> 30
+                ? terrainVariant
                 : undefined,
           ports,
           ...(tile.terrain === "hills"
@@ -445,6 +474,14 @@ export class SceneBuilder {
               coastTop(tile.terrain, groundClimate),
               open,
               groundClimate,
+              this.factories.graphicsQuality === "high"
+                ? {
+                    relief:
+                      tile.terrain === "hills" || tile.terrain === "mountain"
+                        ? terrain
+                        : undefined,
+                  }
+                : undefined,
             )
           : undefined;
         cell = {
@@ -466,6 +503,7 @@ export class SceneBuilder {
             active: false,
             frost,
             model: terrain,
+            ...(riverCurrent > 0 ? { riverCurrent } : {}),
             ...(tile.terrain === "ocean" && {
               shore: oceanShoreMask(tile.q, tile.r, this.terrainAt),
             }),
@@ -524,6 +562,19 @@ export class SceneBuilder {
         cell.terrain = { ...cell.terrain, waterLevel: reservoir };
       const position = cell.structure?.position ?? cell.terrain.position;
       const model = cell.model;
+      // Map construction badges may describe added capacity while the base keeps running.
+      const status =
+        model &&
+        (view.facility && !tile.city && view.operatingFacility
+          ? facilityOperatingStatus(view.operatingFacility, minute)
+          : facilityMapStatus(view, minute));
+      // Storage discharging reads as production: it is feeding the grid.
+      const producing =
+        status?.kind === "producing" || status?.kind === "discharging";
+      const active = producing || status?.kind === "charging";
+      const spillwayActive = kind === "hydro" && active ? true : undefined;
+      if (cell.terrain.spillwayActive !== spillwayActive)
+        cell.terrain = { ...cell.terrain, spillwayActive };
       const endpoint: WireEndpoint = { position };
       endpoints.set(tileKey, endpoint);
       instances.push(cell.terrain);
@@ -544,11 +595,6 @@ export class SceneBuilder {
         };
         instances.push(cell.hail);
       }
-      // Map construction badges may describe added capacity while the base keeps running.
-      const status =
-        view.facility && !tile.city && view.operatingFacility
-          ? facilityOperatingStatus(view.operatingFacility, minute)
-          : facilityMapStatus(view, minute);
       if (stage !== undefined && kind && cell.construction?.stage !== stage) {
         const construction = cell.structureTerrain
           ? this.factories.structure(
@@ -578,10 +624,6 @@ export class SceneBuilder {
               (status?.kind === "construction"
                 ? offlineRetrofitModel(model)
                 : model)),
-        // Storage discharging reads as production: it is feeding the grid
-        producing =
-          status?.kind === "producing" || status?.kind === "discharging",
-        active = producing || status?.kind === "charging",
         motionKey = view.operatingFacility
           ? `${runKey}:facility:${view.operatingFacility.id}`
           : undefined;
@@ -614,6 +656,30 @@ export class SceneBuilder {
           waterLevel,
           onPlayerGrid,
         };
+      if (
+        this.factories.graphicsQuality === "high" &&
+        size &&
+        tile.terrain !== "ocean" &&
+        tile.terrain !== "river" &&
+        tile.terrain !== "lake"
+      ) {
+        const relief =
+          tile.terrain === "hills" || tile.terrain === "mountain"
+            ? cell.terrain.model
+            : undefined;
+        const contact = facilityContactModel(displayedModel, relief);
+        if (contact) {
+          if (cell.facilityContact?.model !== contact)
+            cell.facilityContact = {
+              id: `contact:${tileKey}`,
+              model: contact,
+              position: cell.terrain.position,
+              fog: view.visibilityDistance,
+              active: false,
+            };
+          instances.push(cell.facilityContact);
+        }
+      }
       instances.push(cell.structure);
     }
     for (const id of this.cells.keys())

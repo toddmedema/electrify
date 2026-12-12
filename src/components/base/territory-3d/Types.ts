@@ -10,6 +10,8 @@ export interface MapMesh {
   positions: Float32Array;
   normals: Float32Array;
   colors: Float32Array;
+  /** Optional face finish on each vertex of an authored High Quality mesh. */
+  finishes?: Uint8Array;
 }
 export type MapMotion = "rotor" | "steam" | "flow" | "pulse" | "sway" | "hail";
 export interface ModelPart {
@@ -18,6 +20,7 @@ export interface ModelPart {
     | "facility-surface"
     | "facility-window"
     | "city-window"
+    | "contact-shadow"
     | "water"
     | "ocean-water"
     | "watershed-water"
@@ -34,6 +37,8 @@ export interface ModelPart {
   waterLevelRange?: readonly [empty: number, full: number];
   /** Wall bearing in radians, used to blend a reservoir around the abutments. */
   reservoirBearing?: number;
+  /** Downhill bearing of a spillway or its receiving surface in radians. */
+  spillwayBearing?: number;
   position?: Vec3;
   motion?: MapMotion;
   /** Peak flow displacement along each model axis. */
@@ -45,12 +50,33 @@ export interface ModelPart {
   /** Opaque land detail drawn beneath ground-aligned map outlines. */
   terrainRelief?: true;
 }
+export interface ContactFootprint {
+  x: number;
+  z: number;
+  halfWidth: number;
+  halfDepth: number;
+}
+export type MapLightPool = readonly [
+  position: Vec3,
+  radiusX: number,
+  radiusZ: number,
+  strength: number,
+];
 export interface MapModel {
   key: string;
   parts: readonly ModelPart[];
   terminals: readonly Vec3[];
   footprint: number;
   height: number;
+  /** Ground contact of the primary bearing structure, excluding its feeder yard. */
+  contactFootprint?: ContactFootprint;
+  /** Soft local lighting for High Quality. The pools do not change physical bounds. */
+  nightLights?: {
+    source: "city" | "facility";
+    pools: readonly MapLightPool[];
+  };
+  /** Flat receiver polygon omitted from the raised hill mesh around a facility. */
+  flatBuildPad?: readonly Vec3[];
   /** Center ground elevation for an occupant on raised terrain. */
   supportY?: number;
   /** Sampled from the same terminals and segments that build a grouped conductor mesh. */
@@ -71,6 +97,7 @@ export interface HillSite {
   terrainAt: ReadonlyMap<string, TerrainType>;
 }
 export interface TerrainModelOptions {
+  graphicsQuality?: "standard" | "high";
   groundClimate?: RegionalGroundClimate;
   hillSite?: HillSite;
   weather?: "scorched";
@@ -130,6 +157,10 @@ export interface MapInstance {
   shore?: number;
   /** Connected lake water uses shared fog samples in ground-corner order. */
   lakeFog?: number;
+  /** Packed inlet, outlet, bend and phase for the High Quality river surface. */
+  riverCurrent?: number;
+  /** A generating hydro plant discharges water into this terrain tile. */
+  spillwayActive?: boolean;
   /** Active wildfire on this terrain. The renderer joins only neighboring burning cells. */
   wildfire?: { q: number; r: number; clearance: number; forest: boolean };
 }
@@ -140,7 +171,10 @@ export interface MapLighting {
   night: number;
   shadow: number;
 }
+export type GraphicsQuality = "standard" | "high";
+
 export interface MapFrame {
+  graphicsQuality?: GraphicsQuality;
   width: number;
   height: number;
   dpr: number;
@@ -161,6 +195,7 @@ export interface MapFrame {
   playbackRate: number;
 }
 export interface RendererDiagnostics {
+  graphicsQuality: GraphicsQuality;
   frames: number;
   drawCalls: number;
   triangles: number;

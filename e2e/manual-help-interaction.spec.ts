@@ -68,20 +68,18 @@ for (const theme of ["dark"] as const) {
       name: /^Current grid status: NOW/,
     });
     await status.click();
-    const diagnosis = page.getByRole("dialog", {
-      name: "Grid status",
+    await expect(build).toHaveCount(0);
+    const reserveHelp = page.getByRole("button", {
+      name: "What is Lowest reserve?",
       exact: true,
     });
-    await diagnosis
-      .getByRole("button", { name: "About reserve", exact: true })
-      .click();
-    await expect(diagnosis).toHaveCount(0);
+    await reserveHelp.click();
     await expect(
-      pinned.getByRole("heading", { name: "Reserve capacity", exact: true }),
+      pinned.getByRole("heading", { name: "Lowest reserve", exact: true }),
     ).toBeVisible();
     await page.keyboard.press("Escape");
     await expect(pinned).toHaveCount(0);
-    await expect(status).toBeFocused();
+    await expect(reserveHelp).toBeFocused();
   });
 }
 

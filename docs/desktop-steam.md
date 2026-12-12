@@ -572,7 +572,7 @@ then check that both guests enter the host's lobby. [Steam Apps launch command l
 Two to four players can join or leave at any time before
 the start. The host picks any authored scenario or a custom game. Guests follow the host's screen,
 scenario, difficulty and custom settings read-only, and mark **Ready** for exactly what is shown;
-any change by the host clears it. **Start for everyone** launches that scenario for the lobby once
+any change by the host clears it. **Start** launches that scenario for the lobby once
 a friend has joined and everyone is connected. Everyone
 selects a running speed to begin. Tutorials, challenge links and Data Center setup are
 single-player only. The host chooses a scenario in the normal selection screens; guests follow that selection.

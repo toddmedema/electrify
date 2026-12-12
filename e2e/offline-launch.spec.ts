@@ -168,7 +168,10 @@ test("installed play preloads official weather and enables custom cities after s
   });
   await expect(available).toBeEnabled();
   await available.click();
-  await page.getByRole("button", { name: "Start game", exact: true }).click();
+  await page
+    .locator("#topbar")
+    .getByRole("button", { name: "Start", exact: true })
+    .click();
   const fleet = await openFleet(page);
   await expect(
     fleet.getByRole("list", { name: "Plants and storage" }),

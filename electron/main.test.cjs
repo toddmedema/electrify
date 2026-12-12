@@ -5,6 +5,9 @@ const fs = require("node:fs");
 const path = require("node:path");
 const vm = require("node:vm");
 const { SteamNativeDialogs } = require("./steam-dialog.cjs");
+const {
+  createCouchNativeFixture,
+} = require("../scripts/ci/couch-native-fixture");
 
 const settle = () => new Promise(setImmediate);
 
@@ -37,6 +40,8 @@ async function startup(
   let beforeRequest;
   const nativeDialogs = [];
   const launcherChanges = [];
+  const { views, WebContentsView, MessageChannelMain } =
+    createCouchNativeFixture();
   const openNativeDialog = () => {
     const pending = Promise.withResolvers();
     nativeDialogs.push(pending);
@@ -54,8 +59,10 @@ async function startup(
       this.destroyed = false;
       // Native initial content can differ from requested constructor bounds.
       this.size = [1100, 800];
+      this.contentView = { addChildView() {}, removeChildView() {} };
       this.webContents = Object.assign(new EventEmitter(), {
         mainFrame: { url: "electrify://app/index.html" },
+        focus() {},
         setWindowOpenHandler(handler) {
           this.openWindow = handler;
         },
@@ -181,12 +188,17 @@ async function startup(
     setInputEnabled(enabled) {
       inputEnabled.push(enabled);
     }
+    showTextInput() {
+      return Promise.resolve({ status: "submitted", text: "North Power" });
+    }
     flushScores() {}
   }
   const electron = {
     app,
     powerMonitor,
     BrowserWindow,
+    WebContentsView,
+    MessageChannelMain,
     ipcMain,
     dialog: {
       showErrorBox: (_title, error) => errors.push(error),
@@ -290,6 +302,12 @@ async function startup(
   await settle();
   return {
     game,
+    views,
+    requestFromSeat: (view, channel, ...args) =>
+      handlers.get(channel)(
+        { sender: view.webContents, senderFrame: view.webContents.mainFrame },
+        ...args,
+      ),
     networkCancelled: (resourceType, url) => {
       let cancelled;
       beforeRequest({ resourceType, url }, ({ cancel }) => {
@@ -459,6 +477,39 @@ test("the native window publishes the same foreground gate as the desktop state 
     assert.equal(f.inputEnabled.at(-1), expected);
     assert.equal(f.request("desktop:state").gameFocused, expected);
   }
+});
+
+test("a focused company can open Steam text input and a backgrounded game cannot", async (t) => {
+  const f = await startup(t);
+  f.game.emit("ready-to-show");
+  await f.shown;
+  f.request("desktop:state");
+  f.game.size = [1920, 1080];
+  await f.request("desktop:couch", {
+    kind: "open",
+    seats: [
+      { id: "local-p1", name: "One" },
+      { id: "local-p2", name: "Two" },
+    ],
+  });
+  const [seat] = f.views;
+  const requestText = () =>
+    f.requestFromSeat(seat, "couch:text-input", { text: "One" });
+
+  f.game.focused = false;
+  f.game.emit("blur");
+  assert.equal((await requestText()).status, "unavailable");
+
+  seat.focused = true;
+  seat.webContents.emit("focus");
+  assert.equal(f.inputEnabled.at(-1), true);
+  assert.equal((await requestText()).status, "submitted");
+
+  seat.focused = false;
+  seat.webContents.emit("blur");
+  await settle();
+  assert.equal(f.inputEnabled.at(-1), false);
+  assert.equal((await requestText()).status, "unavailable");
 });
 
 test("system sleep gates focused input until the matching wake checkpoint completes", async (t) => {

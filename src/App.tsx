@@ -15,6 +15,7 @@ import {
 } from "react";
 import type { User } from "firebase/auth";
 import CompositorContainer from "./components/CompositorContainer";
+import ShellGame from "./couch/ShellGame";
 import UnitsProvider from "./components/base/UnitsContext";
 import CurrencyProvider from "./components/base/CurrencyContext";
 import { navigateBack } from "./reducers/Card";
@@ -507,9 +508,11 @@ export default function App() {
             <OfflineNotice />
             <UnitsProvider>
               <CurrencyProvider>
-                <div className="appFrameBody">
-                  <CompositorContainer store={store} />
-                </div>
+                <ShellGame>
+                  <div className="appFrameBody">
+                    <CompositorContainer store={store} />
+                  </div>
+                </ShellGame>
                 {CouchSettingsPrompt && isDesktopApp() && (
                   <Suspense fallback={null}>
                     <CouchSettingsPrompt />

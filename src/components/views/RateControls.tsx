@@ -104,7 +104,7 @@ export default function RateControls({ game, onDelta }: RateControlsProps) {
   const scoringIncrement =
     currency.code === "USD" ? "cent" : `${formatMoneyFull(0.01, 6)} per kWh`;
   const now = currentTick(game);
-  // Announce only the change a drag makes, not a state the panel opened in.
+  // Announce when the player switches inflation tracking off.
   const followSetting = !!game.rateFollowsInflation;
   const wasFollowing = React.useRef(followSetting);
   const [announcedStop, setAnnouncedStop] = React.useState(false);

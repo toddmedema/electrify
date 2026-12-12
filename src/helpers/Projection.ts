@@ -3,6 +3,7 @@ import { needsObjectiveEnergyMeters } from "./ScenarioRules";
 import { GAME_TO_REAL_YEARS } from "../Constants";
 import { getScenario } from "../data/Scenarios";
 import {
+  getTimeFromTimeline,
   MINUTES_PER_MONTH,
   summarizeTimeline,
   summarizeTimelineByMonth,
@@ -94,6 +95,18 @@ export interface ProjectionView {
   startingCustomers: number;
   // Original within-month balances: ordinary operating drift is already in the forecast.
   cashBaseline: TickPresentFutureType[];
+}
+
+/** Apply changes to cash since the forecast was cached without counting operating flow twice. */
+export function projectionCashOffset(
+  projection: ProjectionView,
+  minute: number,
+  cash: number,
+): number {
+  const expectedCash =
+    getTimeFromTimeline(minute, projection.cashBaseline)?.cash ??
+    projection.startingCash;
+  return cash - expectedCash;
 }
 
 interface BlackoutEdges {

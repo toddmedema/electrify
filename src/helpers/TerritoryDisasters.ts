@@ -19,13 +19,12 @@ export interface TileDisaster {
   ground?: TerrainWeather;
   hail?: "impact" | "damage";
   frost?: "regional" | "derate";
-  condition: string;
+  condition?: string;
   facilityImpact?: string;
 }
 
-const groundLabels: Record<TerrainWeather, string> = {
+const groundLabels: Record<Exclude<TerrainWeather, "parched">, string> = {
   dry: "Dry forest",
-  parched: "Parched forest",
   burning: "Wildfire burning",
   scorched: "Scorched by wildfire",
 };
@@ -76,13 +75,13 @@ export function readTerritoryDisasters(game: GameType) {
         ? "regional"
         : undefined;
     const condition = [
-      terrain && groundLabels[terrain],
+      terrain && terrain !== "parched" ? groundLabels[terrain] : undefined,
       hail && (hail === "impact" ? "Hail strike" : "Hail repairs in progress"),
       frost && "Extreme cold",
     ]
       .filter(Boolean)
       .join(" · ");
-    if (!condition) return undefined;
+    if (!terrain && !hail && !frost) return undefined;
     const outage =
       facility && outages.length
         ? facilityHazardStatus(game, facility)
@@ -93,7 +92,7 @@ export function readTerritoryDisasters(game: GameType) {
       ground: terrain,
       hail,
       frost,
-      condition,
+      ...(condition ? { condition } : {}),
       facilityImpact: outage
         ? `${combined ? "Combined weather impact" : outage.label} · ${Math.round(outage.availableFraction * 100)}% available${outage.daysLeft === undefined ? "" : ` · ${formatDays(outage.daysLeft)} to repair`}`
         : undefined,

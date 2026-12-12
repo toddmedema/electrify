@@ -1,5 +1,6 @@
 import { createSlice, PayloadAction } from "@reduxjs/toolkit";
 import {
+  getStorageBoolean,
   getStorageBooleanOrUndefined,
   getStorageChoice,
   getStorageNumber,
@@ -67,6 +68,7 @@ export const initialSettings: SettingsType = {
   ),
   autoPauseOnFacilityCompletion:
     getStorageBooleanOrUndefined("autoPauseOnFacilityCompletion") ?? true,
+  highQualityGraphics: getStorageBoolean("highQualityGraphics", false),
   interfaceScale: storedInterfaceScale(),
   screenEdgePadding: storedScreenEdgePadding(),
 };

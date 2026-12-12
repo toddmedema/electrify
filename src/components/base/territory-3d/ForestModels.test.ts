@@ -146,3 +146,84 @@ it("marks living foliage for shading and leaves shorter snags after a fire", () 
     getTerrainModel("forest", { adjacentEdges: 1, weather: "scorched" }),
   ).toBe(ash);
 });
+
+it("gives young spruce a lighter contact patch than mature broad crowns", () => {
+  const stand = getTerrainModel("forest", {
+    variant: 0,
+    graphicsQuality: "high",
+  });
+  const contacts = stand.parts.filter(
+    ({ material }) => material === "contact-shadow",
+  );
+  expect(contacts).toHaveLength(1);
+  const { positions, colors } = contacts[0].mesh;
+  const scalarsPerPatch = 18; // Two triangles, three axes per vertex.
+  expect(positions).toHaveLength(13 * scalarsPerPatch);
+  const patch = (index: number) => {
+    const start = index * scalarsPerPatch;
+    return {
+      width: positions[start + 6] - positions[start],
+      opacity: colors[start + 2],
+    };
+  };
+  const spruce = patch(6);
+  const mature = patch(9);
+  expect(spruce.opacity).toBeLessThan(mature.opacity);
+  expect(spruce.width).toBeLessThan(mature.width);
+  expect(mature.opacity).toBeLessThanOrEqual(0.46);
+});
+
+it.each(layouts)(
+  "gives High quality forest layout %i a distinct connected canopy within existing tile edges",
+  (variant) => {
+    const standard = getTerrainModel("forest", { variant });
+    const options = { variant, graphicsQuality: "high" } as const;
+    const detailed = getTerrainModel("forest", options);
+    expect(detailed.parts[1].mesh.positions).not.toEqual(
+      standard.parts[1].mesh.positions,
+    );
+    expect(detailed.key).not.toBe(standard.key);
+    expect(detailed.parts[0]).toEqual(standard.parts[0]);
+    expect(detailed.height).toBe(standard.height);
+    expect(outsideEdges(detailed)).toEqual(new Set());
+    expect(detailed.parts[1].mesh.positions.length).toBeLessThanOrEqual(
+      standard.parts[1].mesh.positions.length * 1.34,
+    );
+    expect(getTerrainModel("forest", options)).toBe(detailed);
+
+    for (let edge = 0; edge < 6; edge++) {
+      const adjacentEdges = 1 << edge;
+      const detailedSeam = getTerrainModel("forest", {
+        ...options,
+        adjacentEdges,
+      });
+      const standardSeam = getTerrainModel("forest", {
+        variant,
+        adjacentEdges,
+      });
+      expect(
+        detailedSeam.parts.filter((part) => part.material !== "contact-shadow"),
+      ).toHaveLength(standardSeam.parts.length);
+      expect(detailedSeam.parts[2].mesh.positions.length).toBeGreaterThan(
+        standardSeam.parts[2].mesh.positions.length,
+      );
+      expect(outsideEdges(detailedSeam)).toEqual(new Set([edge]));
+      expect(detailedSeam.parts[1].mesh).toBe(detailed.parts[1].mesh);
+      expect(detailedSeam.parts[2].mesh).toBe(
+        getTerrainModel("forest", { graphicsQuality: "high", adjacentEdges: 1 })
+          .parts[2].mesh,
+      );
+      expect(detailedSeam.parts[2].position).toEqual(
+        standardSeam.parts[2].position,
+      );
+    }
+    const footprint = 0.65;
+    const cleared = getTerrainModel("forest", { ...options, footprint });
+    expect(cleared.parts[1].mesh.positions.length).toBeLessThan(
+      detailed.parts[1].mesh.positions.length,
+    );
+    expect(getTerrainModel("forest", { ...options, weather: "scorched" })).toBe(
+      getTerrainModel("forest", { variant, weather: "scorched" }),
+    );
+  },
+);

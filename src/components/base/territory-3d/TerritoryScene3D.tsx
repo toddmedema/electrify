@@ -14,14 +14,16 @@ import type { RendererLoader, RendererState } from "./TerritoryCanvas3D";
 import { mapLighting } from "./Lighting";
 import { regionalDrainage } from "./WaterwayFlow";
 import { buildOwnershipBorder, buildSelectionBorder } from "./BorderGeometry";
-import type { MapFrame } from "./Types";
+import type { GraphicsQuality, MapFrame } from "./Types";
 
-const factories = { terrain: getTerrainModel, structure: getStructureModel };
-const loadRenderer: RendererLoader = async () => {
-  if (typeof WebGL2RenderingContext === "undefined")
-    throw new Error("WebGL2 unavailable");
-  return (canvas, onState) => new MapRenderer(canvas, onState);
-};
+const rendererLoader =
+  (graphicsQuality: GraphicsQuality): RendererLoader =>
+  async () => {
+    if (typeof WebGL2RenderingContext === "undefined")
+      throw new Error("WebGL2 unavailable");
+    return (canvas, onState) =>
+      new MapRenderer(canvas, onState, graphicsQuality);
+  };
 
 export interface SceneCamera {
   subscribe: (listener: () => void) => () => void;
@@ -90,7 +92,35 @@ export default function TerritoryScene3D({
     zoom,
   } = React.useSyncExternalStore(camera.subscribe, camera.getSnapshot);
   const frame = { ...viewport, cameraX, cameraY, scale: baseScale * zoom };
-  const builder = React.useMemo(() => new SceneBuilder(factories), []);
+  const graphicsQuality = viewport.graphicsQuality ?? "standard";
+  const builder = React.useMemo(
+    () =>
+      new SceneBuilder({
+        graphicsQuality,
+        terrain: (terrain, options) =>
+          getTerrainModel(
+            terrain,
+            (terrain === "forest" || terrain === "plains") &&
+              graphicsQuality === "high"
+              ? { ...options, graphicsQuality }
+              : options,
+          ),
+        structure: (kind, growth, size, stage, terrain) =>
+          getStructureModel(
+            kind,
+            growth,
+            size,
+            stage,
+            terrain,
+            graphicsQuality,
+          ),
+      }),
+    [graphicsQuality],
+  );
+  const loadRenderer = React.useMemo(
+    () => rendererLoader(graphicsQuality),
+    [graphicsQuality],
+  );
   const downstream = regionalDrainage(location);
   const scene = React.useMemo(
     () =>
@@ -154,8 +184,10 @@ export default function TerritoryScene3D({
   // Give fast sim ticks enough time to become a visible transition.
   const lightingTransitionMs =
     speed === "PAUSED" ? undefined : Math.max(48, TICK_MS[speed]);
+  // Antialiasing is fixed at context creation, so a preset change replaces the canvas.
   return (
     <TerritoryCanvas3D
+      key={graphicsQuality}
       instances={instances}
       frame={{ ...frame, lighting, lightingTransitionMs }}
       runKey={runKey}

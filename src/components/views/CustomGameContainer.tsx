@@ -21,7 +21,10 @@ import { store } from "../../Store";
 import { delta as uiDelta } from "../../reducers/UI";
 import { startWithSaveGuard } from "./StartGame";
 import type { AppStateType, GameType, ScenarioType } from "../../Types";
-import CoopBrowseBar, { CoopSavesButton } from "../base/CoopBrowseBar";
+import CoopBrowseBar, {
+  CoopSavesButton,
+  SetupHeaderActions,
+} from "../base/CoopBrowseBar";
 import ScreenPage from "../base/ScreenPage";
 import CustomGame, { DispatchProps, StateProps } from "./CustomGame";
 import { coopControls } from "../../multiplayer/Registry";
@@ -139,13 +142,13 @@ function LocalCustomGameView({
   scenario,
   ...props
 }: SetupProps & DispatchProps) {
-  const [buildStartingGrid, setBuildStartingGrid] = useState(false);
+  const [buildStartingGrid, setBuildStartingGrid] = useState(true);
   return (
     <ScreenPage
       id="listCard"
       title="Co-op game"
       onBack={props.onBack}
-      trailing={<CoopSavesButton coop={props.coop} />}
+      trailing={<SetupHeaderActions coop={props.coop} />}
     >
       <div className="scrollable">
         <div ref={setSetupRosterSlot} className="couchSetupRoster" />

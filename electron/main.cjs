@@ -201,7 +201,7 @@ function gameHasFocus() {
     !window.isDestroyed() &&
     window.isVisible() &&
     !window.isMinimized() &&
-    window.isFocused() &&
+    (window.isFocused() || !!couch?.hasFocusedSeat()) &&
     !steam.overlayActive &&
     !steam.textInput?.active &&
     !steam.dialogs?.active &&
@@ -617,15 +617,7 @@ ipcMain.handle("couch:input-context", (event, context) => {
 ipcMain.handle("couch:text-input", async (event, input) => {
   const seat = couch?.identify(event);
   if (!seat) throw new Error("Untrusted local seat request");
-  if (
-    couchTextRequest ||
-    couch.overlayOwner ||
-    !window.isFocused() ||
-    steam.overlayActive ||
-    steam.dialogs?.active ||
-    quitRequested ||
-    power.phase !== "awake"
-  )
+  if (couchTextRequest || couch.overlayOwner || !gameHasFocus())
     return { status: "unavailable" };
   const request = {
     seatId: seat.id,
@@ -931,6 +923,7 @@ async function createWindow() {
       window.webContents.send("desktop:couch-event", event);
     },
     input: () => steam.input,
+    onWindowFocus: () => publishGameFocus(),
   });
   couch.foreground(gameHasFocus());
   localSaves ??= new LocalCoopSaveClient(

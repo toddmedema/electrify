@@ -11,8 +11,6 @@ import {
   Button,
   Card,
   CardHeader,
-  Checkbox,
-  FormControlLabel,
   IconButton,
   MenuItem,
   Select,
@@ -30,6 +28,7 @@ import { PlusIcon } from "@phosphor-icons/react/dist/csr/Plus";
 import { DiceFiveIcon } from "@phosphor-icons/react/dist/csr/DiceFive";
 import { CheckCircleIcon } from "@phosphor-icons/react/dist/csr/CheckCircle";
 import ScreenPage from "../base/ScreenPage";
+import { ScreenHeaderStart } from "../base/ScreenHeader";
 import { TransitionGroup } from "react-transition-group";
 import RemovalCollapse from "../base/RemovalCollapse";
 import { TrashIcon } from "@phosphor-icons/react/dist/csr/Trash";
@@ -43,8 +42,8 @@ import InfoDialog from "../base/InfoDialog";
 import VictoryConditionsDialog from "../base/VictoryConditionsDialog";
 import DifficultyPicker from "../base/DifficultyPicker";
 import CoopBrowseBar, {
-  CoopSavesButton,
   CoopStartButton,
+  SetupHeaderActions,
 } from "../base/CoopBrowseBar";
 import { CityType, getCities, initCities } from "../../data/Cities";
 import { GENERATORS, STORAGE } from "../../data/Facilities";
@@ -320,7 +319,7 @@ export default function CustomGame(props: Props): React.JSX.Element {
   const nextFacilityKey = React.useRef(0);
   const removedKey = React.useRef<string>();
   const focusAfterRemoval = React.useRef<{ target: HTMLElement | null }>();
-  const startingGridCheckbox = React.useRef<HTMLInputElement>(null);
+  const startingGridControl = React.useRef<HTMLInputElement>(null);
   const facilityKey = (facility: ScenarioFacilityType) => {
     let key = facilityKeys.current.get(facility);
     if (key === undefined) {
@@ -331,12 +330,11 @@ export default function CustomGame(props: Props): React.JSX.Element {
   };
   const previewSeed = React.useRef(scenario.seed ?? newSeed());
   const guest = props.coop?.role === "guest";
-  const [buildOwnGrid, setBuildOwnGrid] = React.useState(false);
+  const [buildOwnGrid, setBuildOwnGrid] = React.useState(true);
   const buildStartingGrid = guest
     ? !!props.coop?.buildStartingGrid
     : coop && (props.startingGrid?.checked ?? buildOwnGrid);
   const setStartingGrid = props.startingGrid?.onChange ?? setBuildOwnGrid;
-  const startingGridDetailsId = React.useId();
   const host = props.coop?.role === "host";
   const atCoopFacilityLimit =
     host && scenario.facilities.length >= COOP_CUSTOM_FACILITY_LIMIT;
@@ -514,7 +512,7 @@ export default function CustomGame(props: Props): React.JSX.Element {
     const pending = focusAfterRemoval.current;
     if (!pending) return;
     focusAfterRemoval.current = undefined;
-    (facilitiesHidden ? startingGridCheckbox.current : pending.target)?.focus();
+    (facilitiesHidden ? startingGridControl.current : pending.target)?.focus();
   });
   const forecastLocation = getScenarioLocation(scenario);
   // While the grid is being sized the fleet on screen is about to be replaced, so there is
@@ -790,20 +788,20 @@ export default function CustomGame(props: Props): React.JSX.Element {
     <CoopStartButton
       coop={props.coop}
       disabled={startDisabled}
-      startLabel={buildStartingGrid ? "Build starting grids" : undefined}
       onStart={startGame}
+      size="medium"
     />
   ) : (
     <Button
-      className="scenarioStartButton"
-      size="large"
+      className="screenHeaderStart"
+      size="medium"
       variant="contained"
       color="primary"
       startIcon={<AppIcon glyph={PlayCircleIcon} />}
       disabled={startDisabled}
       onClick={startGame}
     >
-      Start game
+      Start
     </Button>
   );
   const editor = (
@@ -814,7 +812,6 @@ export default function CustomGame(props: Props): React.JSX.Element {
             <Typography variant="h6" component="h2">
               Location
             </Typography>
-            <div className="customSetupActions">{startAction}</div>
           </div>
         )}
         <fieldset className="coopFieldset" disabled={guest}>
@@ -1103,45 +1100,35 @@ export default function CustomGame(props: Props): React.JSX.Element {
                       </div>
                     </TableCell>
                   </TableRow>
+                  {coop && (
+                    <TableRow>
+                      <TableCell>Starting grid</TableCell>
+                      <TableCell>
+                        <Select
+                          disabled={guest || props.coop?.starting}
+                          value={buildStartingGrid ? "own" : "blend"}
+                          sx={{
+                            "& .MuiSelect-select": { whiteSpace: "normal" },
+                          }}
+                          inputRef={startingGridControl}
+                          inputProps={{ "aria-label": "Starting grid" }}
+                          onChange={(event: SelectChangeEvent) =>
+                            setStartingGrid(event.target.value === "own")
+                          }
+                        >
+                          <MenuItem value="own">Build your own</MenuItem>
+                          <MenuItem value="blend">Regional blend</MenuItem>
+                        </Select>
+                        {buildStartingGrid && fleetSizing && (
+                          <Typography role="status" variant="body2">
+                            Calculating the starting budget…
+                          </Typography>
+                        )}
+                      </TableCell>
+                    </TableRow>
+                  )}
                 </TableBody>
               </Table>
-              {coop && (
-                <div style={{ padding: "8px" }}>
-                  <FormControlLabel
-                    sx={{ m: 0, minHeight: 44 }}
-                    label="Build your starting grid"
-                    control={
-                      <Checkbox
-                        checked={buildStartingGrid}
-                        disabled={guest || props.coop?.starting}
-                        onChange={(event) =>
-                          setStartingGrid(event.target.checked)
-                        }
-                        slotProps={{
-                          input: {
-                            ref: startingGridCheckbox,
-                            "aria-describedby": startingGridDetailsId,
-                          },
-                        }}
-                      />
-                    }
-                  />
-                  <Typography
-                    id={startingGridDetailsId}
-                    variant="body2"
-                    color="text.secondary"
-                  >
-                    Start with no facilities. Each company gets its usual cash
-                    plus the build value of its fleet. Pay cash to open
-                    facilities instantly, then start the clock together.
-                  </Typography>
-                  {buildStartingGrid && fleetSizing && (
-                    <Typography role="status" variant="body2">
-                      Calculating the starting budget…
-                    </Typography>
-                  )}
-                </div>
-              )}
             </section>
 
             <section
@@ -1403,31 +1390,34 @@ export default function CustomGame(props: Props): React.JSX.Element {
             </section>
           </div>
         </fieldset>
-        {local && (
+        {local && (fleetSizing || fleet.status === "error" || setupBlocked) && (
           <div className="customSetupActions couchSetupActions">
-            {local && fleetSizing && fleet.status !== "error" && (
+            {fleetSizing && fleet.status !== "error" && (
               <Typography role="status">Sizing the starting grid…</Typography>
             )}
-            {local &&
-              (fleet.status === "error" || (!fleetSizing && setupBlocked)) && (
-                <>
-                  <Typography role="alert">
-                    Couldn’t prepare the starting grid. Try again or choose a
-                    different location or year.
-                  </Typography>
-                  <Button
-                    onClick={() => {
-                      setFleetStale(true);
-                      setFleetAttempt((attempt) => attempt + 1);
-                    }}
-                  >
-                    Try again
-                  </Button>
-                </>
-              )}
-            {startAction}
+            {(fleet.status === "error" || (!fleetSizing && setupBlocked)) && (
+              <>
+                <Typography role="alert">
+                  Couldn’t prepare the starting grid. Try again or choose a
+                  different location or year.
+                </Typography>
+                <Button
+                  onClick={() => {
+                    setFleetStale(true);
+                    setFleetAttempt((attempt) => attempt + 1);
+                  }}
+                >
+                  Try again
+                </Button>
+              </>
+            )}
           </div>
         )}
+        {local ? (
+          <div className="coopSetupStart">{startAction}</div>
+        ) : !props.coop ? (
+          <ScreenHeaderStart>{startAction}</ScreenHeaderStart>
+        ) : null}
       </>
 
       <VictoryConditionsDialog
@@ -1456,10 +1446,11 @@ export default function CustomGame(props: Props): React.JSX.Element {
       id="listCard"
       title="Custom setup"
       onBack={onBack}
-      trailing={<CoopSavesButton coop={props.coop} />}
+      trailing={<SetupHeaderActions coop={props.coop} />}
     >
       <CoopBrowseBar coop={props.coop} />
       {editor}
+      {props.coop && <div className="coopSetupStart">{startAction}</div>}
     </ScreenPage>
   );
 }

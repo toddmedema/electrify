@@ -2165,6 +2165,33 @@ test("custom setup waits for the host's settings before offering Ready", async (
   f.session.dispose();
 });
 
+test("returning to the previous starting grid requires fresh guest readiness", async () => {
+  const f = fixture();
+  await f.session.initialize();
+  const opening = browse({
+    card: "CUSTOM_GAME",
+    custom: { ...DEFAULT_CUSTOM_SCENARIO, seed: 2468 },
+    buildStartingGrid: true,
+  });
+  sendBrowse(f, opening);
+  await f.session.setReady(selectionKey(opening));
+  expect(coopSelection(f.session.getSnapshot()).ready).toBe(true);
+
+  sendBrowse(f, {
+    ...opening,
+    revision: opening.revision + 1,
+    buildStartingGrid: false,
+  });
+  expect(coopSelection(f.session.getSnapshot()).ready).toBe(false);
+
+  const restored = { ...opening, revision: opening.revision + 2 };
+  sendBrowse(f, restored);
+  expect(coopSelection(f.session.getSnapshot()).ready).toBe(false);
+  await f.session.setReady(selectionKey(restored));
+  expect(coopSelection(f.session.getSnapshot()).ready).toBe(true);
+  f.session.dispose();
+});
+
 test("a guest's finished match closes when the host goes back to choosing, and Ready names the selection", async () => {
   const f = fixture();
   await f.session.initialize();

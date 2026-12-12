@@ -55,7 +55,9 @@ it("shows hail impacts only on damaged tiles and distinguishes strikes, repair w
   expect(condition(forest)).toMatchObject({
     ground: "parched",
     frost: "regional",
+    condition: "Extreme cold",
   });
+  expect(condition(forest)?.condition).not.toMatch(/parched/i);
   expect(condition(forest)?.hail).toBeUndefined();
 
   const cold = state.worldEvents.active[1];
@@ -86,4 +88,19 @@ it("shows hail impacts only on damaged tiles and distinguishes strikes, repair w
   });
   state.date = getDateFromMinute(180, game.startingYear);
   expect(readTerritoryDisasters(state)(hailSite, hailed)).toBeUndefined();
+});
+
+it("names dry forest and leaves parched forest unlabeled", () => {
+  const game = createGame({ scenarioId: 116, seed: 188 });
+  const forest = regionalMapViews(game).find(
+    ({ tile }) => !tile.city && tile.terrain === "forest",
+  )!.tile;
+  const described = (dryness: number) =>
+    readTerritoryDisasters({
+      ...game,
+      territoryWeather: { dryness, fires: [] },
+    })(forest);
+  expect(described(0.78)).toMatchObject({ ground: "parched" });
+  expect(described(0.78)?.condition).toBeUndefined();
+  expect(described(0.4)?.condition).toBe("Dry forest");
 });

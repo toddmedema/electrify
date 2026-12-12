@@ -375,6 +375,10 @@ html[data-interface-scale]:not([data-interface-scale="1"]) {
 }
 
 .base_main .customSetupColumns {
+  &:has(> .customSetupFacilities[hidden]) {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
   // MUI's table rows force display: table-row, which outranks the browser's tr[hidden]
   // rule, so co-op's hidden rows (customers, cash, seed) need an explicit none.
   [hidden] {
@@ -393,6 +397,16 @@ html[data-interface-scale]:not([data-interface-scale="1"]) {
   display: grid;
   justify-items: center;
   gap: 8px;
+}
+.coopSetupStart {
+  display: flex;
+  flex: 0 0 auto;
+  justify-content: center;
+  padding: 8px;
+
+  button {
+    min-height: 44px;
+  }
 }
 .couchLocationTrigger {
   min-height: 44px;

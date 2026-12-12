@@ -3,7 +3,10 @@ import {
   RESERVOIR_FULL_HEIGHT,
   WATERSHED_BANK_DEPTH,
 } from "./WaterSurface";
+import { seamedRoof } from "./HighQualityStructureDetails";
+import { MeshBuilder } from "./MeshBuilder";
 import { PALETTE } from "./Palette";
+import { STRUCTURE_FINISH } from "./StructureFinishes";
 import { getStructureModel } from "./StructureModels";
 import { surfaceHeight } from "./SurfaceHeight";
 import { getTerrainModel } from "./TerrainModels";
@@ -1065,3 +1068,157 @@ it("authors facade glazing separately without turning panels, rotors or cabinets
     );
   }
 });
+
+it.each([
+  "city-small",
+  "city-medium",
+  "city-large",
+  "solar",
+  "solar-hail-damaged",
+  "wind",
+  "offshore-wind",
+  "gas",
+  "gas-combined-cycle",
+  "oil",
+  "coal",
+  "biomass",
+  "nuclear",
+  "hydro",
+] satisfies StructureKind[])(
+  "%s adds bounded high quality detail to the existing map model and connections",
+  (kind) => {
+    const standard = getStructureModel(kind);
+    const high = getStructureModel(
+      kind,
+      [],
+      "medium",
+      undefined,
+      undefined,
+      "high",
+    );
+    expect(high.key).not.toBe(standard.key);
+    expect(high.parts[0].mesh.positions).not.toEqual(
+      standard.parts[0].mesh.positions,
+    );
+    expect(high.parts).toHaveLength(standard.parts.length);
+    expect(high.parts.slice(1)).toEqual(standard.parts.slice(1));
+    expect(high.terminals).toEqual(standard.terminals);
+    expect(high.footprint).toBeLessThanOrEqual(standard.footprint + 0.015);
+    expect(high.height).toBeLessThanOrEqual(standard.height + 0.032);
+    expect(high.parts[0].mesh.positions.length).toBeLessThan(
+      standard.parts[0].mesh.positions.length * 2,
+    );
+    expect(getStructureModel(kind)).toBe(standard);
+    expect(
+      getStructureModel(kind, [], "medium", undefined, undefined, "high"),
+    ).toBe(high);
+  },
+);
+
+it.each([
+  "solar",
+  "solar-hail-damaged",
+  "gas",
+  "city-medium",
+] satisfies StructureKind[])(
+  "%s keeps the High surface finish on each triangle of the existing body mesh",
+  (kind) => {
+    const standard = getStructureModel(kind).parts[0].mesh;
+    const high = getStructureModel(
+      kind,
+      [],
+      "medium",
+      undefined,
+      undefined,
+      "high",
+    ).parts[0].mesh;
+
+    expect(standard.finishes).toBeUndefined();
+    expect(high.finishes).toBeDefined();
+    expect(high.finishes).toHaveLength(high.positions.length / 3);
+    expect(high.finishes?.some((value) => value > 0)).toBe(true);
+    for (let index = 0; index < high.finishes!.length; index += 3) {
+      expect(high.finishes![index + 1]).toBe(high.finishes![index]);
+      expect(high.finishes![index + 2]).toBe(high.finishes![index]);
+    }
+  },
+);
+
+it.each(["steel", "forest"] as const)(
+  "gives %s roof panels and seams a brighter ridge than eave",
+  (roof) => {
+    const body = new MeshBuilder();
+    const rise = 0.04;
+    seamedRoof(body, [0, 0, 0], [0.18, rise, 0.22], PALETTE[roof]);
+    const mesh = body.build();
+    const points = vertices(mesh);
+    const greenAt = (y: number) => {
+      const index = points.findIndex(
+        (point, i) =>
+          Math.abs(point[1] - y) < 0.000001 && mesh.normals[i * 3 + 1] > 0,
+      );
+      expect(index).toBeGreaterThanOrEqual(0);
+      return mesh.colors[index * 3 + 1];
+    };
+    // The seam quads sit 0.001 tile units above the underlying panels.
+    expect(greenAt(rise)).toBeGreaterThan(greenAt(0) + 0.05);
+    expect(greenAt(rise + 0.001)).toBeGreaterThan(greenAt(0.001) + 0.05);
+  },
+);
+
+it("smooths the High oil tank shells and sloped caps up to the hard rims", () => {
+  const mesh = getStructureModel(
+    "oil",
+    [],
+    "medium",
+    undefined,
+    undefined,
+    "high",
+  ).parts[0].mesh;
+  const points = vertices(mesh);
+  // The east rim of the first tank, on its shell and the top of its sloped roof.
+  for (const rim of [
+    [-0.15, 0.186, -0.1],
+    [-0.205, 0.221, -0.1],
+  ]) {
+    const normals = points.flatMap((point, index) =>
+      mesh.finishes?.[index] === STRUCTURE_FINISH.paintedMetal &&
+      point.every((value, axis) => Math.abs(value - rim[axis]) < 0.000001)
+        ? [mesh.normals.subarray(index * 3, index * 3 + 3)]
+        : [],
+    );
+    expect(normals.some(([, y]) => y === 1)).toBe(true);
+    const sides = normals.filter(([, y]) => y < 1);
+    expect(sides.length).toBeGreaterThan(1);
+    for (const [x, , z] of sides) {
+      expect(x).toBeGreaterThan(0.5);
+      expect(z).toBeCloseTo(0, 5);
+    }
+  }
+});
+
+it.each(["hills", "mountain"] as const)(
+  "keeps fitted %s solar and wind on the existing terminals and construction stages",
+  (type) => {
+    const terrain = getTerrainModel(type, { variant: 1, adjacentEdges: 3 });
+    const kinds = ["solar", "solar-hail-damaged", "wind"] as const;
+    for (const kind of kinds) {
+      const high = getStructureModel(
+        kind,
+        [],
+        "small",
+        undefined,
+        terrain,
+        "high",
+      );
+      const standard = getStructureModel(kind, [], "small", undefined, terrain);
+      expect(high.key).not.toBe(standard.key);
+      expect(high.terminals).toEqual(standard.terminals);
+      expect(high.parts.slice(1)).toEqual(standard.parts.slice(1));
+      const commissioning = getStructureModel(kind, [], "small", 3, terrain);
+      expect(getStructureModel(kind, [], "small", 3, terrain, "high")).toBe(
+        commissioning,
+      );
+    }
+  },
+);

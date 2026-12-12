@@ -332,6 +332,77 @@ it("draws four distinct farm footprints and keeps their fields and buildings cle
   expect(fields.size).toBe(4);
 });
 
+it("separates the access lane from the orchard at their actual overlap", () => {
+  const farm = getTerrainModel("plains", {
+    variant: 1,
+    graphicsQuality: "high",
+  });
+  const angle = Math.PI / 12;
+  const orchardEntrance: Vec3 = [
+    0.165 * Math.cos(angle) - 0.066 * Math.sin(angle),
+    0,
+    0.165 * Math.sin(angle) + 0.066 * Math.cos(angle),
+  ];
+  const layers = triangles(farm.parts[0].mesh)
+    .filter((face) => {
+      if (!face.every((point) => point[1] > 0)) return false;
+      const subdivisions = face.reduce(
+        (area, a, i) =>
+          area + projectedArea([a, face[(i + 1) % 3], orchardEntrance]),
+        0,
+      );
+      return Math.abs(subdivisions - projectedArea(face)) < 1e-8;
+    })
+    .map((face) => face[0][1]);
+  expect(layers).toHaveLength(2);
+  const [orchard, lane] = layers;
+  expect(lane).toBeGreaterThan(orchard);
+  expect(lane).toBeLessThan(0.003);
+});
+
+it("adds High Quality farm tracks and scrub within the existing mesh batches and terrain bounds", () => {
+  for (let variant = 0; variant < 4; variant++) {
+    const standard = getTerrainModel("plains", { variant });
+    const options = { variant, graphicsQuality: "high" as const };
+    const detailed = getTerrainModel("plains", options);
+    expect(detailed.parts[0].mesh.positions.length).toBeGreaterThan(
+      standard.parts[0].mesh.positions.length,
+    );
+    expect(detailed.parts[1].mesh.positions.length).toBeGreaterThan(
+      standard.parts[1].mesh.positions.length,
+    );
+    const isContact = (part: ModelPart) => part.material === "contact-shadow";
+    expect(standard.parts.filter(isContact)).toHaveLength(0);
+    expect(detailed.parts.filter(isContact)).toHaveLength(1);
+    expect(detailed.parts.filter((part) => !isContact(part))).toHaveLength(
+      standard.parts.length,
+    );
+    expect(getTerrainModel("plains", options)).toBe(detailed);
+    expect(getTerrainModel("plains", { variant })).toBe(standard);
+    expect(
+      getTerrainModel("plains", { ...options, groundClimate: "arid" }),
+    ).toBe(getTerrainModel("plains", { variant, groundClimate: "arid" }));
+
+    for (const footprint of [0, 0.24, 0.6, 0.7, 0.9]) {
+      const cleared = getTerrainModel("plains", { ...options, footprint });
+      for (const part of cleared.parts)
+        for (const face of triangles(part.mesh).filter((face) =>
+          face.some((p) => p[1] > 0),
+        )) {
+          for (const [x, , z] of face) {
+            expect(Math.abs(x)).toBeLessThanOrEqual(0.5 + EPSILON);
+            expect(
+              Math.abs(z) + Math.abs(x) / Math.sqrt(3),
+            ).toBeLessThanOrEqual(GROUND_RADIUS + EPSILON);
+          }
+          expect(projectedArea(insidePad(face, footprint / 2))).toBeLessThan(
+            1e-10,
+          );
+        }
+    }
+  }
+});
+
 it("keeps every terrain mesh finite and inside its own ground hex", () => {
   for (const terrain of TERRAINS) {
     for (const { mesh } of getTerrainModel(terrain).parts) {
