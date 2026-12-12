@@ -2,7 +2,10 @@ import { useEffect, useRef, useState } from "react";
 import { Alert } from "@mui/material";
 import { DesktopDisplay, getDesktop } from "../../Desktop";
 import { useDesktopState } from "../../DesktopState";
-import { useControllerInput } from "../../desktop/InputPresentation";
+import {
+  controllerReplacesPointer,
+  useControllerInput,
+} from "../../desktop/InputPresentation";
 import SettingRow from "./SettingRow";
 import SettingsSwitch from "./SettingsSwitch";
 
@@ -85,7 +88,8 @@ export default function DesktopDisplaySettings(): React.JSX.Element {
         description={
           <>
             Use the monitor's native resolution.
-            {!controllerInput && " F11 or Alt+Enter also toggles fullscreen."}
+            {!(controllerInput && controllerReplacesPointer()) &&
+              " F11 or Alt+Enter also toggles fullscreen."}
           </>
         }
       >

@@ -33,7 +33,10 @@ import {
   SCREEN_EDGE_PADDINGS,
   normalizeScreenEdgePadding,
 } from "../../ScreenEdgePadding";
-import { useControllerInput } from "../../desktop/InputPresentation";
+import {
+  controllerReplacesPointer,
+  useControllerInput,
+} from "../../desktop/InputPresentation";
 import { UNIT_SYSTEMS, UNIT_SYSTEM_LABELS } from "../../helpers/Units";
 import { THEME_CHOICES, THEME_LABELS } from "../../Theme";
 import KeyboardShortcuts, { SHORTCUTS } from "../base/KeyboardShortcuts";
@@ -545,7 +548,7 @@ export default function Settings(props: Props): React.JSX.Element {
             </SettingsGroup>
           )}
 
-          {!controllerInput && (
+          {!(controllerInput && controllerReplacesPointer()) && (
             <SettingsGroup id="keyboard-settings" title="Keyboard shortcuts">
               <Accordion
                 disableGutters

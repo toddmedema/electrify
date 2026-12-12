@@ -9,7 +9,10 @@ import { CardNameType } from "../../Types";
 import { getScenario } from "../../data/Scenarios";
 import { GAME_TOOLS, type GameTool } from "./GameNavigation";
 import useDockLabels from "./useDockLabels";
-import { useControllerInput } from "../../desktop/InputPresentation";
+import {
+  controllerReplacesPointer,
+  useControllerInput,
+} from "../../desktop/InputPresentation";
 import { selectTutorialActions } from "../../reducers/Tutorial";
 
 const pendingConnectionLabel = "A connection to review";
@@ -158,7 +161,7 @@ export default function Navigation({
       {tools.map((tool) => {
         const open = openTools.includes(tool.id);
         const label =
-          fromTouch || controllerInput
+          fromTouch || (controllerInput && controllerReplacesPointer())
             ? tool.label
             : `${tool.label} (${tool.keys.join(", ")})`;
         const connectionToReview =

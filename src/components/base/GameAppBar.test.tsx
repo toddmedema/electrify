@@ -261,6 +261,7 @@ describe("GameAppBar", () => {
     try {
       renderAppBar();
       const menu = screen.getByRole("button", { name: "menu" });
+      expect(menu).toContainHTML('data-glyph="list"');
       expect(menu).toHaveAccessibleDescription(
         "Offline: saving to this device only",
       );
