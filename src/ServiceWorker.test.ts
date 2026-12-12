@@ -219,27 +219,30 @@ const integrityFor = (body: string) =>
 function dataWorker() {
   const sw = worker();
   const entries = new Map<string, WorkerResponse>();
-  const path = (request: FetchRequest) =>
+  const url = (request: FetchRequest) =>
     new URL(
       typeof request === "string" ? request : request.url,
       "https://electrify.test",
-    ).pathname;
+    );
+  const path = (request: FetchRequest) => url(request).pathname;
+  const cacheKey = (request: FetchRequest) =>
+    url(request).pathname + url(request).search;
   sw.match.mockImplementation(async (request) =>
-    entries.get(path(request))?.clone(),
+    entries.get(cacheKey(request))?.clone(),
   );
   sw.cacheMatch.mockImplementation(async (request) =>
-    entries.get(path(request))?.clone(),
+    entries.get(cacheKey(request))?.clone(),
   );
   sw.put.mockImplementation(
     async (request: FetchRequest, value: WorkerResponse) => {
-      entries.set(path(request), value.clone());
+      entries.set(cacheKey(request), value.clone());
     },
   );
   sw.open.mockResolvedValue({
     put: sw.put,
     match: sw.cacheMatch,
     addAll: sw.addAll,
-    delete: async (request: FetchRequest) => entries.delete(path(request)),
+    delete: async (request: FetchRequest) => entries.delete(cacheKey(request)),
     keys: async () =>
       [...entries.keys()].map((key) => ({
         url: `https://electrify.test${key}`,
@@ -495,7 +498,13 @@ describe("cacheBuild", () => {
   const css = "/static/css/main.new.css";
   const js = "/static/js/main.new.js";
   const chunk = "/static/js/menu.new.chunk.js";
+  const atlas = "/data/physical-solo-water-v4.json";
+  const atlasBody =
+    '{"version":1,"radius":19,"regions":{"SF":[37.8,-122.4,"1"]}}';
+  const atlasIntegrity = integrityFor(atlasBody);
+  const atlasKey = atlas + "?integrity=" + encodeURIComponent(atlasIntegrity);
   const manifest = {
+    physicalSoloWaterIntegrity: atlasIntegrity,
     files: {
       "main.css": css,
       "main.js": js,
@@ -511,7 +520,8 @@ describe("cacheBuild", () => {
   function buildWorker({
     page = newPage,
     missing = "",
-  }: { page?: string; missing?: string } = {}) {
+    atlasBytes = atlasBody,
+  }: { page?: string; missing?: string; atlasBytes?: string } = {}) {
     const sw = dataWorker();
     sw.entries.set("/", response(true, "old page"));
     sw.entries.set("/static/css/main.old.css", response(true, "old css"));
@@ -520,6 +530,7 @@ describe("cacheBuild", () => {
       if (path === "/asset-manifest.json") return jsonResponse(manifest);
       if (path === "/") return response(true, page);
       if (path === missing) throw new Error("offline");
+      if (path === atlas) return response(true, atlasBytes);
       return response(true, path);
     });
     return sw;
@@ -549,6 +560,31 @@ describe("cacheBuild", () => {
       );
     },
   );
+
+  it("verifies and caches the build's atlas before allowing an offline launch", async () => {
+    const sw = buildWorker();
+    await Promise.all(sw.install());
+
+    expect(await sw.entries.get(atlasKey)?.text()).toBe(atlasBody);
+    sw.fetch.mockRejectedValue(new Error("offline"));
+    expect(
+      await (await sw.request("cors", atlas, atlasIntegrity).result).text(),
+    ).toBe(atlasBody);
+
+    // A cache entry with the current build's key can still contain tampered bytes.
+    sw.entries.set(atlasKey, response(true, "tampered"));
+    await expect(
+      sw.request("cors", atlas, atlasIntegrity).result,
+    ).rejects.toThrow("offline");
+  });
+
+  it("retains the last complete build when the new supposedly shipped atlas differs", async () => {
+    const sw = buildWorker({ atlasBytes: "bytes from a different deployment" });
+    await Promise.all(sw.message({ type: "CACHE_BUILD" }));
+
+    expect(await sw.entries.get("/")?.text()).toBe("old page");
+    expect(sw.entries.has(atlasKey)).toBe(false);
+  });
 
   it("adds the local analytics runtime, fonts and logos on install", async () => {
     const sw = buildWorker();

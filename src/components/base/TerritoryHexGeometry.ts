@@ -128,7 +128,7 @@ export function hexWires<T extends HexPosition>(
 /** Shore openings use the same edge on both tiles. At a map edge a river
  * continues across an exposed edge. */
 export function waterPorts(
-  tile: Pick<HexPosition, "q" | "r"> & { terrain: string },
+  tile: Pick<HexPosition, "q" | "r"> & { terrain: string; waterMask?: number },
   terrainAt: ReadonlyMap<string, string>,
   offMapRiverEdge?: number | null,
 ): number[] {
@@ -137,6 +137,19 @@ export function waterPorts(
   );
   const edges = (matches: (terrain: string | undefined) => boolean) =>
     neighbors.flatMap((terrain, index) => (matches(terrain) ? [index] : []));
+  if (tile.waterMask !== undefined) {
+    const { waterMask } = tile;
+    return neighbors.flatMap((terrain, edge) => {
+      if ((waterMask & (1 << edge)) === 0) return [];
+      if (tile.terrain === "lake") return terrain === "river" ? [edge] : [];
+      return terrain === undefined ||
+        terrain === "river" ||
+        terrain === "lake" ||
+        terrain === "ocean"
+        ? [edge]
+        : [];
+    });
+  }
   const rivers = edges((terrain) => terrain === "river");
   if (tile.terrain === "lake") return rivers;
 

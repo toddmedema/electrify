@@ -10,6 +10,7 @@ import { installFocusVisibility } from "./FocusVisibility";
 import { getDesktop, isDesktopApp } from "./Desktop";
 import { waitForAppStyles } from "./StartupStyles";
 import { showBootstrapFailure } from "./StartupFailure";
+import { loadPhysicalSoloWater } from "./data/SimulationData";
 import {
   prepareDesktopStartup,
   failDesktopStartup,
@@ -71,6 +72,8 @@ const prepareAchievements = () =>
   import(/* webpackChunkName: "achievements" */ "./achievements/Runtime").then(
     ({ initializeAchievements }) => initializeAchievements(),
   );
+const prepareGame = () =>
+  Promise.all([prepareAchievements(), loadPhysicalSoloWater()]);
 const startDesktop: () => Promise<void> =
   process.env.REACT_APP_DESKTOP === "true"
     ? async () => {
@@ -80,7 +83,7 @@ const startDesktop: () => Promise<void> =
         );
         prepareDesktopStartup();
         try {
-          await prepareAchievements();
+          await prepareGame();
           const { initializeDesktop } = await import(
             /* webpackChunkName: "electron" */ "./desktop/Runtime"
           );
@@ -107,6 +110,7 @@ if (couchSeat) {
   void Promise.all([
     window.electrifyCouch!.ready(),
     import(/* webpackChunkName: "couch-seat" */ "./couch/Seat"),
+    loadPhysicalSoloWater(),
   ])
     .then(([, { default: Seat }]) => {
       root.render(
@@ -133,7 +137,7 @@ if (couchSeat) {
 } else if (desktopApp) void startDesktop();
 else {
   const startWeb = () => {
-    void prepareAchievements()
+    void prepareGame()
       .then(renderApp)
       .catch(() => {
         document.getElementById("appStartup")?.remove();
@@ -171,7 +175,7 @@ export async function runHomeAction(
   action: keyof import("./components/views/MainMenu").DispatchProps,
   audio?: boolean,
 ): Promise<void> {
-  await prepareAchievements();
+  await prepareGame();
   const { mapDispatchToProps } =
     await import("./components/views/MainMenuContainer");
   const actions = mapDispatchToProps(store.dispatch);

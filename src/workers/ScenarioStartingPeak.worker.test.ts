@@ -32,7 +32,10 @@ beforeEach(() => {
   mockWeather.mockReset().mockImplementation((_location, done) => done());
   mockPeak.mockReset().mockReturnValue(500);
   reply = jest.spyOn(worker, "postMessage").mockImplementation(() => undefined);
-  jest.isolateModules(() => require("./ScenarioStartingPeak.worker"));
+  jest.isolateModules(() => {
+    require("../testing/PhysicalSoloWater").loadPhysicalSoloWaterFromDisk();
+    require("./ScenarioStartingPeak.worker");
+  });
 });
 afterEach(() => {
   worker.onmessage = originalHandler;
