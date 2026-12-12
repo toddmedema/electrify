@@ -125,7 +125,11 @@ export function getCityBuildingsModel(
       const y = ((floor + 0.58) * height) / floors;
       const pane = width * 0.13;
       const threshold = (((floor + index * 3 + variant) % 7) + 1) / 8;
-      const color = [threshold, 0, 0] as const;
+      // The shader uses green to tone down small buildings and vary their lit windows.
+      const dim =
+        (floors === 1 ? 0.4 : 0.19) +
+        ((index * 5 + floor * 3 + variant) % 4) * 0.055;
+      const color = [threshold, dim, 0] as const;
       for (const offset of [-width / 4, width / 4]) {
         windows.quad(
           [x + offset - pane, y - pane, front],
@@ -144,7 +148,7 @@ export function getCityBuildingsModel(
         depth: depth / 2 + 0.01,
         opacity: 0.32,
       });
-      lights.push([[x, 0.009, front], width, depth / 2, occupant ? 0.25 : 0.4]);
+      if (floors > 1) lights.push([[x, 0.009, front], width, depth / 2, 0.32]);
     }
   };
 

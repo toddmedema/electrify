@@ -28,7 +28,7 @@ import { hailModel } from "./Hailstones";
 import { getTowerConstructionModel } from "./StructureModels";
 import { MeshBuilder } from "./MeshBuilder";
 import { overheadWire, OVERHEAD_WIRE_RADIUS } from "./OverheadWires";
-import { PALETTE } from "./Palette";
+import { PALETTE, rgb } from "./Palette";
 import { coastEdges, lakeCornerFog, oceanShoreMask } from "./Shoreline";
 import {
   coastStyle,
@@ -51,6 +51,8 @@ import type {
   TerrainModelOptions,
   Vec3,
 } from "./Types";
+
+const urbanConductor = rgb("#8b9da6");
 
 interface TileScene {
   groundClimate?: TerrainModelOptions["groundClimate"];
@@ -568,6 +570,7 @@ export class SceneBuilder {
                   position,
                   fog: view.visibilityDistance,
                   active: false,
+                  onPlayerGrid: view.developed ? true : undefined,
                   model: getCityStreetModel(
                     { q: tile.q, r: tile.r, adjacentEdges: cityEdges },
                     cityOccupant,
@@ -655,15 +658,17 @@ export class SceneBuilder {
       endpoints.set(tileKey, endpoint);
       instances.push(cell.terrain);
       if (cell.coast) instances.push(cell.coast);
-      if (cell.cityStreets) instances.push(cell.cityStreets);
+      const onCityGrid = view.developed ? true : undefined;
+      if (cell.cityStreets) {
+        if (cell.cityStreets.onPlayerGrid !== onCityGrid)
+          cell.cityStreets = { ...cell.cityStreets, onPlayerGrid: onCityGrid };
+        instances.push(cell.cityStreets);
+      }
       if (cell.cityBuildings) {
-        if (
-          cell.cityBuildings.onPlayerGrid !==
-          (view.developed ? true : undefined)
-        )
+        if (cell.cityBuildings.onPlayerGrid !== onCityGrid)
           cell.cityBuildings = {
             ...cell.cityBuildings,
-            onPlayerGrid: view.developed ? true : undefined,
+            onPlayerGrid: onCityGrid,
           };
         instances.push(cell.cityBuildings);
       }
@@ -876,12 +881,17 @@ export class SceneBuilder {
               6,
             );
           }
+          const conductorColor =
+            byId.get(wire.from)?.tile.terrain === "city" &&
+            byId.get(wire.to)?.tile.terrain === "city"
+              ? urbanConductor
+              : PALETTE.steel;
           for (const span of route.spans) {
             for (let i = 1; i < span.length; i++) {
               const start = span[i - 1],
                 end = span[i];
               lowY = Math.min(lowY, start[1], end[1]);
-              builder.beam(start, end, OVERHEAD_WIRE_RADIUS, PALETTE.steel, 3);
+              builder.beam(start, end, OVERHEAD_WIRE_RADIUS, conductorColor, 3);
               builder.beam(start, end, 0.003, PALETTE.ink, 3);
             }
           }

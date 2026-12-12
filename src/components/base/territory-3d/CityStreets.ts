@@ -23,9 +23,9 @@ const columns = [-2, -1, 0, 1, 2] as const;
 const rows = [-3, -2, -1, 0, 1, 2, 3] as const;
 const outerSetback = 0.063;
 const avenueInterval = 5;
-const asphalt = rgb("#67696a");
-const avenue = rgb("#5b5e61");
-const sidewalk = rgb("#807f75");
+const asphalt = rgb("#666a6c");
+const avenue = rgb("#777b7d");
+const sidewalk = rgb("#88857a");
 
 const tileBounds: Bounds = {
   west: -0.5,
@@ -203,7 +203,9 @@ export function getCityStreetModel(
   if (cached) return cached;
 
   const mesh = new MeshBuilder();
+  const avenues = new MeshBuilder();
   const paint = streetPainter(mesh, adjacentEdges, occupant);
+  const paintAvenue = streetPainter(avenues, adjacentEdges, occupant);
   for (const column of columns) {
     for (const row of rows) {
       const x = column * blockWidth;
@@ -226,7 +228,7 @@ export function getCityStreetModel(
     const major = phase(i + xPhase) === 0;
     const x = (i + 0.5) * blockWidth;
     const half = major ? 0.027 : 0.013;
-    paint(
+    (major ? paintAvenue : paint)(
       { ...tileBounds, west: x - half, east: x + half },
       0.004,
       major ? avenue : asphalt,
@@ -236,16 +238,28 @@ export function getCityStreetModel(
     const major = phase(i + zPhase) === 0;
     const z = (i + 0.5) * blockDepth;
     const half = major ? 0.027 : 0.013;
-    paint(
+    (major ? paintAvenue : paint)(
       { ...tileBounds, north: z - half, south: z + half },
       0.0044,
       major ? avenue : asphalt,
     );
   }
 
+  const avenueMesh = avenues.build();
   const model: MapModel = {
     key: `city-streets:${key}:${occupant?.key ?? "open"}`,
-    parts: [{ mesh: mesh.build(), castsShadow: false }],
+    parts: [
+      { mesh: mesh.build(), castsShadow: false },
+      ...(avenueMesh.positions.length
+        ? [
+            {
+              mesh: avenueMesh,
+              material: "city-avenue" as const,
+              castsShadow: false,
+            },
+          ]
+        : []),
+    ],
     terminals: [],
     footprint: 1,
     height: 0.0044,

@@ -112,17 +112,20 @@ test.each(["standard", "high"] as const)(
       const signatures = sites.map(({ tile }) => {
         const roads = scene.find(({ id }) => id === `city-streets:${tile.id}`);
         expect(roads).toBeDefined();
-        const mesh = roads!.model.parts[0].mesh;
         const [tileX, , tileZ] = roads!.position;
         const vertices = new Set<string>();
-        for (let i = 0; i < mesh.positions.length; i += 3) {
-          const x = tileX + mesh.positions[i];
-          const y = mesh.positions[i + 1];
-          const z = tileZ + mesh.positions[i + 2];
-          if (Math.abs(x * acrossX + z * acrossZ - 0.5) > 1e-6) continue;
-          vertices.add(
-            `${y.toFixed(5)}:${Math.round((z * acrossX - x * acrossZ) * 100000)}`,
-          );
+        for (const {
+          mesh: { positions },
+          material,
+        } of roads!.model.parts) {
+          for (let i = 0; i < positions.length; i += 3) {
+            const x = tileX + positions[i];
+            const y = positions[i + 1];
+            const z = tileZ + positions[i + 2];
+            if (Math.abs(x * acrossX + z * acrossZ - 0.5) > 1e-6) continue;
+            const edge = Math.round((z * acrossX - x * acrossZ) * 100000);
+            vertices.add(`${material ?? "street"}:${y.toFixed(5)}:${edge}`);
+          }
         }
         return [...vertices].sort();
       });
@@ -131,6 +134,22 @@ test.each(["standard", "high"] as const)(
     }
   },
 );
+
+test("updates avenue grid service without rebuilding its street mesh", () => {
+  const { builder } = setup();
+  const site = view();
+  site.tile = { ...site.tile, terrain: "city" };
+  const roads = (developed: boolean) =>
+    builder
+      .build([{ ...site, developed }], [site.tile], [], 0, "run")
+      .find(({ id }) => id.startsWith("city-streets:"));
+  const offGrid = roads(false);
+  const onGrid = roads(true);
+  expect(offGrid?.onPlayerGrid).toBeUndefined();
+  expect(onGrid?.onPlayerGrid).toBe(true);
+  expect(onGrid?.model).toBe(offGrid?.model);
+  expect(roads(false)?.onPlayerGrid).toBeUndefined();
+});
 
 test.each(["standard", "high"] as const)(
   "builds one %s building across vacant city lots and clears both lots for a project",
