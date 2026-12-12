@@ -43,7 +43,7 @@ export default function CouchMenu({
             Settings
           </Button>
           <Button size="large" onClick={onQuit}>
-            Quit
+            Main menu
           </Button>
         </div>
       </PauseMenuList>
