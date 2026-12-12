@@ -492,7 +492,8 @@ export async function openAvailableInterties(page: Page) {
 export async function openSavedGames(page: Page) {
   await page.getByRole("button", { name: "menu", exact: true }).click();
   await page
-    .getByRole("menuitem", { name: "Saved games", exact: true })
+    .getByRole("dialog", { name: "Game menu" })
+    .getByRole("button", { name: "Saved games", exact: true })
     .click();
   await expect(
     page.getByRole("heading", { name: "Saved games", exact: true }),

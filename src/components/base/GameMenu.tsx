@@ -1,20 +1,20 @@
-import { useId, useRef, useState } from "react";
+import { useId, useState } from "react";
 import { createPortal } from "react-dom";
-import type { MouseEventHandler, ReactNode } from "react";
-import { IconButton, Menu, MenuItem } from "@mui/material";
+import type { KeyboardEvent, MouseEventHandler, ReactNode } from "react";
+import { Button, Dialog, IconButton } from "@mui/material";
 import { OverflowMenuGlyph } from "./Glyphs";
+import { PauseMenuList } from "./PauseMenu";
+import "./PauseMenu.scss";
 
-/** Keep the solo menu trigger, offline notice and actions within one accessible popup. */
+/** The in-game pause menu: one trigger, and a centered list of this mode's actions. */
 export default function GameMenu({
-  anchorEl,
-  open = !!anchorEl,
+  open = false,
   online,
   onOpen,
   onClose,
   children,
   footer,
 }: {
-  anchorEl?: HTMLElement | null;
   open?: boolean;
   online: boolean;
   onOpen: MouseEventHandler<HTMLElement>;
@@ -24,12 +24,16 @@ export default function GameMenu({
   footer?: ReactNode;
 }) {
   const descriptionId = useId();
-  const trigger = useRef<HTMLButtonElement>(null);
   const [overlayRoot, setOverlayRoot] = useState<HTMLElement | null>(null);
+  const paper = overlayRoot?.querySelector<HTMLElement>('[role="dialog"]');
+  const closeOnEscape = (event: KeyboardEvent) => {
+    if (event.key !== "Escape" || event.defaultPrevented) return;
+    event.preventDefault();
+    onClose();
+  };
   return (
     <>
       <IconButton
-        ref={trigger}
         data-settings-trigger
         data-saves-trigger
         data-achievements-trigger
@@ -38,7 +42,8 @@ export default function GameMenu({
         onClick={onOpen}
         aria-label="menu"
         aria-describedby={online ? undefined : descriptionId}
-        aria-haspopup="menu"
+        aria-haspopup="dialog"
+        aria-controls={open ? "gameCardMenu" : undefined}
         aria-expanded={open || undefined}
         edge="start"
         color="primary"
@@ -51,24 +56,36 @@ export default function GameMenu({
           </span>
         )}
       </IconButton>
-      <Menu
-        ref={footer ? setOverlayRoot : undefined}
+      <Dialog
         id="gameCardMenu"
-        anchorEl={anchorEl ?? trigger.current}
-        keepMounted
+        ref={footer ? setOverlayRoot : undefined}
         open={open}
         onClose={onClose}
-        slotProps={{ list: { "aria-label": "Game menu" } }}
+        maxWidth={false}
+        slotProps={{
+          paper: {
+            "aria-label": "Game menu",
+            className: "pauseMenuPaper",
+            onKeyDown: closeOnEscape,
+          },
+        }}
       >
-        {!online && (
-          <MenuItem disabled className="gameMenuOffline">
-            <span className="offlineDot" aria-hidden="true" />
-            Offline: saving to this device only
-          </MenuItem>
-        )}
-        {children}
-      </Menu>
-      {open && footer && overlayRoot ? createPortal(footer, overlayRoot) : null}
+        <PauseMenuList onActivate={onClose}>
+          {!online && (
+            <p className="pauseMenuOffline">
+              <span className="offlineDot" aria-hidden="true" />
+              Offline: saving to this device only
+            </p>
+          )}
+          <div className="pauseMenuActions">
+            <Button autoFocus size="large" onClick={onClose}>
+              Return to game
+            </Button>
+            {children}
+          </div>
+        </PauseMenuList>
+      </Dialog>
+      {open && footer && paper ? createPortal(footer, paper) : null}
     </>
   );
 }

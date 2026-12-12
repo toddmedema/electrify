@@ -273,7 +273,8 @@ for (const theme of ["light", "dark"]) {
       const id = (await readSaveRecords(page))[0].metadata.id;
       await page.getByRole("button", { name: "menu", exact: true }).click();
       await page
-        .getByRole("menuitem", { name: "Saved games", exact: true })
+        .getByRole("dialog", { name: "Game menu" })
+        .getByRole("button", { name: "Saved games", exact: true })
         .click();
       const row = page.locator('[data-save-id="' + id + '"]');
       await row.getByRole("button", { name: /^Actions for/ }).click();

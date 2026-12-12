@@ -41,7 +41,8 @@ async function saveAndQuitAfterPlaying(page: Page) {
 
   await page.getByRole("button", { name: "menu", exact: true }).click();
   await page
-    .getByRole("menuitem", { name: "Save & Quit", exact: true })
+    .getByRole("dialog", { name: "Game menu" })
+    .getByRole("button", { name: "Save & Quit", exact: true })
     .click();
   const resume = page.getByRole("button", { name: "Continue", exact: true });
   await expect(resume).toBeVisible();
