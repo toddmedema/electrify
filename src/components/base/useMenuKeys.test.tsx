@@ -9,6 +9,7 @@ import userEvent from "@testing-library/user-event";
 import * as React from "react";
 import { ReactNode, useLayoutEffect } from "react";
 import { restoreMenuFocus, useMenuKeys } from "./useMenuKeys";
+import { moveInputFocus } from "../../desktop/InputNavigation";
 import { finishStartup } from "../../desktop/Startup";
 
 function Menu(props: {
@@ -250,6 +251,38 @@ it.each([false, true])(
     expect(screen.getByRole("button", { name: "Settings" })).toHaveFocus();
   },
 );
+
+it("routes a controller arrow past the last Settings row independently of the input hints", () => {
+  render(
+    <Menu settings>
+      <div className="settingsRow">
+        <button>Shortcuts</button>
+      </div>
+      <footer>
+        <button>Credits</button>
+      </footer>
+    </Menu>,
+  );
+  const row = screen.getByRole("button", { name: "Shortcuts" });
+  const footer = screen.getByRole("button", { name: "Credits" });
+  // Give JSDOM the two rendered rows used by controller navigation.
+  for (const [top, button] of [
+    [0, row],
+    [60, footer],
+  ] as const)
+    jest.spyOn(button, "getBoundingClientRect").mockReturnValue({
+      top,
+      bottom: top + 40,
+      left: 0,
+      right: 100,
+      width: 100,
+      height: 40,
+    } as DOMRect);
+  fireEvent.keyDown(row, { key: "ArrowDown" });
+  expect(row).toHaveFocus();
+  moveInputFocus("down");
+  expect(footer).toHaveFocus();
+});
 
 it("leaves menu arrows to the controller in local co-op", () => {
   window.electrifyCouch = {
