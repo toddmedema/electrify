@@ -5,6 +5,7 @@ import AppIcon from "./AppIcon";
 import { XIcon } from "@phosphor-icons/react/dist/csr/X";
 import { ChevronLeftGlyph } from "./Glyphs";
 import { getStorageJson, setStorageKeyValue } from "../../LocalStorage";
+import { isControllerKey } from "../../desktop/InputNavigation";
 import { useToolScroll, useToolState } from "./GameToolMemory";
 import {
   MapWindowFrontContext,
@@ -300,8 +301,7 @@ export default function MapPanelWindow({
       !rect ||
       !area ||
       // Controller arrows traverse the panel. Physical arrows move or resize it.
-      (!event.isTrusted &&
-        document.documentElement.dataset.controllerInput === "true") ||
+      isControllerKey(event.nativeEvent) ||
       gesture.current ||
       event.altKey ||
       event.ctrlKey ||

@@ -92,6 +92,12 @@ function actionTarget(scope: HTMLElement): HTMLElement {
   return scope;
 }
 
+// Hints describe the last device, not the origin of an individual key.
+const controllerKeys = new WeakSet<KeyboardEvent>();
+export function isControllerKey(event: KeyboardEvent): boolean {
+  return controllerKeys.has(event);
+}
+
 function key(target: HTMLElement, value: string): KeyboardEvent {
   // The reorder library uses the legacy numeric key fields, as real keyboard events do.
   const keyCode = keyCodes[value] ?? 0;
@@ -104,8 +110,11 @@ function key(target: HTMLElement, value: string): KeyboardEvent {
     cancelable: true,
   };
   const event = new KeyboardEvent("keydown", options);
+  const release = new KeyboardEvent("keyup", options);
+  controllerKeys.add(event);
+  controllerKeys.add(release);
   target.dispatchEvent(event);
-  target.dispatchEvent(new KeyboardEvent("keyup", options));
+  target.dispatchEvent(release);
   return event;
 }
 

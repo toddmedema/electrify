@@ -1,3 +1,4 @@
+import { isControllerKey } from "../../desktop/InputNavigation";
 import { controllerMapPanEvent, type MapPan } from "../../desktop/MapPan";
 import { restoreToolTriggerFocus } from "../../FocusVisibility";
 import { couchPlayerColor } from "../../couch/PlayerColor";
@@ -456,10 +457,7 @@ export default function TerritoryHexMap({
         // exits a front inspector to the toolbar, just like rapid connection.
         (inspectionWindow &&
           (inspectionWindow !== "front" ||
-            (!buyMode &&
-              (event.isTrusted ||
-                document.documentElement.dataset.controllerInput !==
-                  "true")))) ||
+            (!buyMode && !isControllerKey(event)))) ||
         !(onCloseInspection || onCloseProject || activeSelected || buyMode) ||
         hasVisibleEscapeOverlay()
       )
