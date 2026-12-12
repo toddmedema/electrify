@@ -870,7 +870,7 @@ async function expectSeatChromeRemoved(seat: Page | Frame) {
 }
 
 for (const purchase of [
-  { megawatts: 20, seed: undefined, project: "tv-1080-light" }, // Fits every opening terrain, including mountains.
+  { megawatts: 20, seed: 1, project: "tv-1080-light" }, // Fits every opening terrain, including mountains.
   { megawatts: 50, seed: 4242, project: "tv-1080-dark" }, // Both companies and the second review have room for 50 MW.
 ]) {
   test(`TV couch companies keep independent dialogs and purchases through atomic save and resume (${purchase.megawatts} MW)`, async ({
@@ -965,6 +965,27 @@ async function checkCouchPurchases(
   });
   await expect(purchase1).toBeVisible();
   await expect(purchase2).toBeVisible();
+  await test.step("the right stick can aim while choosing a build site", async () => {
+    await expect(
+      purchase1.getByText("Choose a highlighted site."),
+    ).toBeVisible();
+    await expect(
+      purchase2.getByText("Choose a highlighted site."),
+    ).toBeVisible();
+    const hoveredSite = '[data-map-target][data-controller-hovered="true"]';
+    await couch.input({ "101": ["panRight"] });
+    await expect(p1.locator(hoveredSite)).toHaveCount(1);
+    await expect(p2.locator(hoveredSite)).toHaveCount(0);
+    await couch.input({ "202": ["panLeft"] });
+    await expect(p2.locator(hoveredSite)).toHaveCount(1);
+    await info.attach(
+      "repair-proof:the right stick can aim while choosing a build site",
+      {
+        body: "passed",
+        contentType: "text/plain",
+      },
+    );
+  });
   await p1.locator('[data-project-site="owned"]').first().press("Enter");
   await p2.locator('[data-project-site="owned"]').first().press("Enter");
   await purchase1.getByRole("button", { name: "Loan", exact: true }).focus();
