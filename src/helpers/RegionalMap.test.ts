@@ -18,6 +18,7 @@ import { createDataCenterScenario } from "./DataCenterScenario";
 import { HEX_NEIGHBORS } from "./HexNeighbors";
 import { getScenarioLocation } from "./Locations";
 import { getBuildFacilityQuote } from "../data/Facilities";
+import { getHydroSite } from "../data/HydroSites";
 import gameReducer, { buildFacility, sellFacility } from "../reducers/Game";
 import { currentTick } from "./GameSelectors";
 import { regionalMapViews, regionalProjectSites } from "./RegionalMap";
@@ -554,6 +555,37 @@ it("keeps all four historical reactors on adjacent, distinct plots north of Kyiv
   expect(Math.max(...units.map(({ tile }) => tile.r))).toBeLessThan(0);
   expect(units.filter(({ tile }) => tile.terrain === "plains")).toHaveLength(4);
   expect(regionalHexes(5)).toHaveLength(91);
+});
+
+it("places named dams from south of Pittsburgh on the southern side of the map", () => {
+  const game = createGame({ scenarioId: 103, seed: 123 });
+  const offered = regionalProjectSites(regionalMapViews(game), {
+    name: "Hydro",
+    fuel: "Hydro",
+  });
+  const southernDams = [
+    "willow-island-hydroelectric-plant-us",
+    "belleville-dam-us",
+    "racine-us",
+  ];
+  expect(
+    offered
+      .filter(
+        ({ hydroSiteId }) => hydroSiteId && southernDams.includes(hydroSiteId),
+      )
+      .map(({ hydroSiteId, r }) => ({ hydroSiteId, south: r > 0 })),
+  ).toEqual(
+    expect.arrayContaining(
+      southernDams.map((hydroSiteId) => ({ hydroSiteId, south: true })),
+    ),
+  );
+  for (const id of southernDams) {
+    const site = getHydroSite(id)!;
+    const tile = offered.find(({ hydroSiteId }) => hydroSiteId === id)!;
+    expect(site.lat).toBeLessThan(game.location.lat);
+    expect(["lake", "river"]).toContain(tile.terrain);
+    expect(tile.maxPeakW).toBe(site.maxPeakW);
+  }
 });
 
 it("offers only named hydro sites and spends the chosen tile", () => {
