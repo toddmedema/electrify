@@ -1,3 +1,4 @@
+import manifest from "./data/RunCompatibility.json";
 import { DesktopBridge, DesktopScore } from "./Desktop";
 import {
   desktopGlobalRank,
@@ -149,5 +150,41 @@ it.each([
     });
     expect(request.startRank).toBe(startRank);
     expect(request.endRank).toBe(endRank);
+  },
+);
+
+it.each([
+  [101, 2],
+  [108, 3],
+  [111, 3],
+])(
+  "selects the same live Steam version for scenario %i submissions, boards and rank probes",
+  async (scenarioId, scoreVersion) => {
+    const desktop = bridge(() => [{ ...entry(812), scenarioId }]);
+    const selection = {
+      scenarioId,
+      scoreVersion,
+      challengeId: manifest.compatibilityId,
+      difficulty: "CEO",
+    };
+    await submitDesktopScore({
+      scenarioId,
+      difficulty: "CEO",
+      score: 812,
+      outcome: "completed",
+    });
+    expect(desktop.submitScore).toHaveBeenCalledWith(
+      expect.objectContaining({ ...selection, outcome: "completed" }),
+    );
+    for (const scope of ["global", "player", "friends"] as const)
+      await desktopScores(scenarioId, "CEO", scope);
+    await desktopGlobalRank(scenarioId, "CEO", 812);
+    desktop.getLeaderboard
+      .mockResolvedValueOnce([entry(812)])
+      .mockResolvedValue([]);
+    await desktopScoreRank(scenarioId, "CEO", 500);
+    expect(desktop.getLeaderboard).toHaveBeenCalledTimes(6);
+    for (const [request] of desktop.getLeaderboard.mock.calls)
+      expect(request).toMatchObject(selection);
   },
 );
