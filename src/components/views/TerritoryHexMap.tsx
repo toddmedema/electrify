@@ -1,3 +1,4 @@
+import { isControllerKey } from "../../desktop/InputNavigation";
 import { controllerMapPanEvent, type MapPan } from "../../desktop/MapPan";
 import { restoreToolTriggerFocus } from "../../FocusVisibility";
 import { couchPlayerColor } from "../../couch/PlayerColor";
@@ -452,9 +453,11 @@ export default function TerritoryHexMap({
         event.key !== "Escape" ||
         event.repeat ||
         event.defaultPrevented ||
-        // The desktop stack owns window dismissal. The map still exits rapid
-        // connection mode when its own inspector has the foreground.
-        (inspectionWindow && (inspectionWindow !== "front" || !buyMode)) ||
+        // Keyboard dismissal belongs to the window stack. Controller Back
+        // exits a front inspector to the toolbar, just like rapid connection.
+        (inspectionWindow &&
+          (inspectionWindow !== "front" ||
+            (!buyMode && !isControllerKey(event)))) ||
         !(onCloseInspection || onCloseProject || activeSelected || buyMode) ||
         hasVisibleEscapeOverlay()
       )
