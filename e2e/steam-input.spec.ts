@@ -1,4 +1,4 @@
-import { expect, test, Page, Locator, TestInfo } from "./fixtures";
+import { expect, test as base, Page, Locator, TestInfo } from "./fixtures";
 import path from "node:path";
 import { waitForDesktopInput } from "./menu-keyboard";
 import { expectReadableText, foregroundContrast } from "./contrast";
@@ -16,6 +16,10 @@ import type {
 import type { InstalledMod } from "../src/mods/Types";
 import type { LobbyState } from "../src/multiplayer/SessionTransport";
 import { editSavedGame, readSavedGame, readSaveRecords } from "./save-fixture";
+
+const test = base.extend<{ initialInterfaceScale: string | undefined }>({
+  initialInterfaceScale: [undefined, { option: true }],
+});
 
 const glyphs: InputFrame["glyphs"] = {
   up: { label: "D-pad up" },
@@ -371,17 +375,20 @@ async function navigateMapTiles(
   ).toBeFocused();
 }
 
-test.beforeEach(async ({ page }, info) => {
+test.beforeEach(async ({ page, initialInterfaceScale }, info) => {
   const showPrompt = info.title.startsWith("TV first launch");
   const setup = {
     glyphs,
+    initialInterfaceScale,
     showPrompt,
     connected: !showPrompt || info.title.includes("connected-controller"),
   };
   await page.addInitScript((setup) => {
-    const { glyphs, showPrompt, connected } = setup;
+    const { glyphs, initialInterfaceScale, showPrompt, connected } = setup;
     if (sessionStorage.getItem("mockKeepPreferencesOnReload") !== "true")
       localStorage.clear();
+    if (initialInterfaceScale !== undefined)
+      localStorage.setItem("interfaceScale", initialInterfaceScale);
     if (!showPrompt) localStorage.setItem("couchPromptShown", "true");
     // Keep game hazards independent of retries, wall time and worker scheduling.
     Math.random = () => 0.25;
@@ -1532,15 +1539,23 @@ test("controller cycles six tools around the persistent map", async ({
   await cycleTools(page, true);
 });
 
-test("controller cycles one tool at a time in a compact workspace", async ({
-  page,
-}) => {
-  await page.addInitScript(() => localStorage.setItem("interfaceScale", "1.5"));
-  await cycleTools(page, false);
+test.describe(() => {
+  test.use({ initialInterfaceScale: "1.5" });
+
+  test("controller cycles one tool at a time in a compact workspace", async ({
+    page,
+  }) => {
+    await cycleTools(page, false);
+  });
 });
 
 async function cycleTools(page: Page, floating: boolean) {
   await page.goto("/?scenario=116");
+  if (!floating)
+    await expect(page.locator("html")).toHaveAttribute(
+      "data-interface-scale",
+      "1.5",
+    );
   await select(
     page,
     page.getByRole("button", { name: "Start game", exact: true }),
