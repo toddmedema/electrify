@@ -291,7 +291,7 @@ it.each(layouts)(
 
 it("gives separate coordinate-selected stands distinct trunk layouts", () => {
   const options = { graphicsQuality: "high" } as const;
-  const stands = Array.from({ length: 32 }, (_, variant) =>
+  const stands = Array.from({ length: FOREST_LAYOUT_COUNT }, (_, variant) =>
     getTerrainModel("forest", { ...options, variant }),
   );
   const positions = stands.map(({ parts }) =>

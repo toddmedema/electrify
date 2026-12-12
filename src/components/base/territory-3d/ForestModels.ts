@@ -50,20 +50,25 @@ function stand(layout: number) {
     return seed / 4294967296;
   };
   const trees: [x: number, z: number, radius: number, height: number][] = [];
-  // A pair of trees near opposite corners can survive a large square
-  // clearing. The six corners have enough space between shared-edge trees.
+  // The north and south tips extend beyond the widest viable square clearing.
+  // Keep one of them planted, and choose a separate corner for the second tree.
+  const tip = layout & 1 ? 3 : 0;
+  const other = (tip + 1 + Math.floor(random() * (EDGES - 1))) % EDGES;
+  for (const [index, corner] of [tip, other].entries()) {
+    const [radius, height] = crownSizes[index];
+    const angle = (corner * Math.PI) / 3;
+    const cosine = Math.cos(angle);
+    const sine = Math.sin(angle);
+    const x = (random() - 0.5) * 0.024;
+    const z = -(0.48 + random() * 0.005);
+    trees.push([x * cosine - z * sine, x * sine + z * cosine, radius, height]);
+  }
   const angle = ((layout % 3) * Math.PI) / 3;
   const cosine = Math.cos(angle);
   const sine = Math.sin(angle);
-  const outer = crownSizes.slice(0, 2);
-  for (const [index, [radius, height]] of outer.entries()) {
-    const x = (random() - 0.5) * 0.026;
-    const z = (index === 0 ? -1 : 1) * (0.482 + random() * 0.009);
-    trees.push([x * cosine - z * sine, x * sine + z * cosine, radius, height]);
-  }
   const [edgeRadius, edgeHeight] = crownSizes[2];
-  const x = (layout & 1 ? -1 : 1) * (0.344 + random() * 0.012);
-  const z = (random() - 0.5) * 0.26;
+  const x = (layout & 1 ? -1 : 1) * (0.343 + random() * 0.008);
+  const z = (random() - 0.5) * 0.22;
   trees.push([
     x * cosine - z * sine,
     x * sine + z * cosine,
@@ -302,7 +307,7 @@ function edgeCanopies(mesh: MapMesh) {
     corners.map((a, edge): ModelPart & { position: Vec3 } => {
       const b = corners[(edge + 1) % EDGES];
       const edgeOffset =
-        0.28 + (terrainArtHash(layout, edge + 1) >>> 24) / 2320;
+        0.31 + (terrainArtHash(layout, edge + 1) >>> 24) / 3400;
       return {
         mesh,
         material: "forest-canopy",
