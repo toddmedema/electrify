@@ -439,7 +439,8 @@ export class SceneBuilder {
                 : edges,
             0,
           );
-        const terrainVariant = terrainArtHash(tile.q, tile.r) >>> 30;
+        const artHash = terrainArtHash(tile.q, tile.r);
+        const terrainVariant = artHash >>> 30;
         const riverKey = `${tile.q},${tile.r}`;
         const outlet =
           tile.terrain === "river"
@@ -468,13 +469,14 @@ export class SceneBuilder {
           variant:
             tile.terrain === "plains" && groundClimate !== "arid"
               ? farmLayout(tile.q, tile.r, this.farms)
-              : tile.terrain === "plains" ||
-                  tile.terrain === "mountain" ||
-                  tile.terrain === "forest" ||
-                  tile.terrain === "river" ||
-                  tile.terrain === "lake"
-                ? terrainVariant
-                : undefined,
+              : tile.terrain === "forest"
+                ? artHash >>> 26
+                : tile.terrain === "plains" ||
+                    tile.terrain === "mountain" ||
+                    tile.terrain === "river" ||
+                    tile.terrain === "lake"
+                  ? terrainVariant
+                  : undefined,
           ports,
           ...(tile.terrain === "hills"
             ? { hillSite: { q: tile.q, r: tile.r, terrainAt: this.terrainAt } }

@@ -33,8 +33,7 @@ const RIVER_BANK_INSET = 0.21;
 const OPPOSITE_RIVER_PORTS = [0b001001, 0b010010, 0b100100];
 interface TerrainCache {
   models: Record<Exclude<TerrainType, "forest">, (MapModel | undefined)[]>;
-  reliefFloor?: MapMesh;
-  forestFloors: (MapMesh | undefined)[];
+  landFloor?: MapMesh;
 }
 const terrainCaches = new Map<RegionalGroundClimate, TerrainCache>();
 
@@ -42,7 +41,6 @@ function terrainCache(climate: RegionalGroundClimate): TerrainCache {
   const cached = terrainCaches.get(climate);
   if (cached) return cached;
   const cache: TerrainCache = {
-    forestFloors: [],
     models: {
       plains: [],
       city: [],
@@ -170,46 +168,14 @@ function ground(builder: MeshBuilder, color: RGB) {
   );
 }
 
-// Vary the width of the fade around the perimeter so it does not trace a smaller hex.
-const FOREST_INSET = [
-  0.63, 0.67, 0.74, 0.69, 0.65, 0.57, 0.66, 0.7, 0.62, 0.76, 0.68, 0.59,
-] as const;
-
-function forestGround(builder: GroundBuilder, shade: RGB, edges: number) {
-  if (edges === 63) {
-    ground(builder, shade);
-    return;
+function landFloor(cache: TerrainCache, turf: RGB): MapMesh {
+  if (!cache.landFloor) {
+    const floor = new GroundBuilder(turf);
+    substrate(floor, false, 0);
+    ground(floor, turf);
+    cache.landFloor = floor.build();
   }
-  const joins = (edge: number) => (edges & (1 << (edge % HEX.length))) !== 0;
-  const softShade = mixColor(builder.turf, shade, 0.72);
-  const ring = HEX.flatMap((start, edge) => {
-    const end = HEX[(edge + 1) % HEX.length];
-    const before = joins(edge + HEX.length - 1);
-    const after = joins(edge + 1);
-    // A corner stays green only when all three tiles meeting there are forest.
-    // The opposite tile reads these same samples in reverse order.
-    const colors = joins(edge)
-      ? [
-          before ? shade : builder.turf,
-          before ? shade : softShade,
-          shade,
-          after ? shade : softShade,
-        ]
-      : [builder.turf, builder.turf, builder.turf, builder.turf];
-    return colors.map((color, sample) => {
-      const p = lerp(start, end, sample / colors.length);
-      const inset =
-        FOREST_INSET[(edge * colors.length + sample) % FOREST_INSET.length];
-      return { rim: point(p), inner: point(scaled(p, inset)), color };
-    });
-  });
-  ring.forEach((start, index) => {
-    const end = ring[(index + 1) % ring.length];
-    surface(builder, [start.rim, end.rim, end.inner, start.inner], (corner) =>
-      corner === 0 ? start.color : corner === 1 ? end.color : shade,
-    );
-    surface(builder, [[0, 0, 0], start.inner, end.inner], shade);
-  });
+  return cache.landFloor;
 }
 
 /** Keep the edge color shared with neighboring land while varying exposed soil. */
@@ -1064,7 +1030,7 @@ function build(
   const clear =
     ((terrain === "plains" ? FARM_CLEAR_WIDTHS : CLEAR_WIDTHS)[bucket] ?? 0) /
     2;
-  const { turf, forestFloor } = GROUND_PALETTES[climate];
+  const { turf, fieldMargin } = GROUND_PALETTES[climate];
   const floor = new GroundBuilder(turf);
   const relief = new GroundBuilder(turf);
   const water = new MeshBuilder();
@@ -1073,8 +1039,8 @@ function build(
   let flatBuildPad: readonly Vec3[] | undefined;
   let slopeNormal: ((x: number, z: number) => Vec3) | undefined;
   const sharedFloor =
-    terrain === "mountain" || terrain === "hills"
-      ? cache.reliefFloor
+    terrain === "mountain" || terrain === "hills" || terrain === "city"
+      ? landFloor(cache, turf)
       : undefined;
   if (!sharedFloor)
     substrate(
@@ -1098,7 +1064,6 @@ function build(
       ground(water, PALETTE.oceanDeep);
       break;
     case "mountain": {
-      if (!sharedFloor) ground(floor, PALETTE.grass);
       const mountain = buildMountainRelief(
         relief,
         bucket,
@@ -1111,7 +1076,6 @@ function build(
       break;
     }
     case "hills": {
-      if (!sharedFloor) ground(floor, turf);
       supportY = 0;
       // The wider square cut intersects diagonal edges. A hexagonal pad
       // clears the structure radius and retains the neighboring slope.
@@ -1148,7 +1112,6 @@ function build(
       break;
     }
     case "city":
-      ground(floor, turf);
       break;
     case "plains":
       if (climate === "arid") desertGround(floor, variant);
@@ -1159,7 +1122,7 @@ function build(
           relief,
           variant,
           clear,
-          detailedFarms ? forestFloor : undefined,
+          detailedFarms ? fieldMargin : undefined,
           contacts,
         );
       }
@@ -1196,8 +1159,6 @@ function build(
   for (let i = 1; i < raised.positions.length; i += 3)
     height = Math.max(height, raised.positions[i]);
   const floorMesh = sharedFloor ?? floor.build();
-  if (terrain === "mountain" || terrain === "hills")
-    cache.reliefFloor = floorMesh;
   const groundKey = climate === "temperate" ? "" : `:${climate}`;
   const contact = contacts && contactShadowPart(contacts);
   return {
@@ -1224,7 +1185,7 @@ function build(
                   : {}),
               // Dropping a shallow slope onto the flat receiver gives the
               // hillside a dark outline along the same edge it grades into.
-              castsShadow: terrain !== "hills",
+              castsShadow: terrain !== "hills" && terrain !== "lake",
               receivesShadow: false,
             },
           ]
@@ -1263,22 +1224,13 @@ export function getTerrainModel(
   options?: TerrainModelOptions,
 ): MapModel {
   const climate =
-    terrain === "mountain" || terrain === "ocean"
-      ? "temperate"
-      : (options?.groundClimate ?? "temperate");
+    terrain === "ocean" ? "temperate" : (options?.groundClimate ?? "temperate");
   const cache = terrainCache(climate);
-  if (terrain === "forest") {
-    const edges = (options?.adjacentEdges ?? 0) & 63;
-    let mesh = cache.forestFloors[edges];
-    if (!mesh) {
-      const { turf, forestFloor } = GROUND_PALETTES[climate];
-      const floor = new GroundBuilder(turf);
-      substrate(floor, false, 0);
-      forestGround(floor, forestFloor, edges);
-      mesh = cache.forestFloors[edges] = floor.build();
-    }
-    return getForestModel(options, mesh);
-  }
+  if (terrain === "forest")
+    return getForestModel(
+      options,
+      landFloor(cache, GROUND_PALETTES[climate].turf),
+    );
   if (terrain === "city")
     return (cache.models.city[0] ??= build(climate, cache, "city", 0, 0));
   const requested = options?.footprint ?? 0;

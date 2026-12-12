@@ -149,7 +149,7 @@ it.each(TERRAINS)(
     model.parts.slice(1).forEach((part) => {
       const water = isWater(part);
       expect(part).toMatchObject({
-        castsShadow: !water && terrain !== "hills",
+        castsShadow: !water && terrain !== "hills" && terrain !== "lake",
         receivesShadow: water,
       });
       expect(part.motion).toBeUndefined();
@@ -265,11 +265,10 @@ it("keeps arid plains free of farm buildings and orchards", () => {
 });
 
 it("keeps rock, water and canopy materials separate from the regional ground color", () => {
-  for (const terrain of ["mountain", "ocean"] as const)
-    expect(getTerrainModel(terrain, { groundClimate: "arid" })).toBe(
-      getTerrainModel(terrain, { groundClimate: "lush" }),
-    );
-  for (const terrain of ["river", "lake", "forest"] as const) {
+  expect(getTerrainModel("ocean", { groundClimate: "arid" })).toBe(
+    getTerrainModel("ocean", { groundClimate: "lush" }),
+  );
+  for (const terrain of ["mountain", "river", "lake", "forest"] as const) {
     const { mesh: dry } = getTerrainModel(terrain, {
       groundClimate: "arid",
     }).parts.at(-1)!;

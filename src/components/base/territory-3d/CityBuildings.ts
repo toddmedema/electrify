@@ -58,6 +58,7 @@ export function getCityBuildingsModel(
   if (cached) return cached;
 
   const body = new MeshBuilder();
+  const paving = new MeshBuilder();
   const windows = new MeshBuilder();
   const contacts = new MeshBuilder();
   const lights: MapLightPool[] = [];
@@ -67,7 +68,7 @@ export function getCityBuildingsModel(
   if (sharedBlock === "east") {
     // A shallow industrial parcel occupies the center of the block on both sides.
     const x = 0.5;
-    body.box([x, 0.004, 0], [0.188, 0.008, 0.132], pavement);
+    paving.box([x, 0.004, 0], [0.188, 0.008, 0.132], pavement);
     body.withFinish(high ? STRUCTURE_FINISH.masonry : undefined, (mesh) => {
       mesh.box([x, 0.034, 0], [0.176, 0.052, 0.103], warehouseWalls);
     });
@@ -94,7 +95,7 @@ export function getCityBuildingsModel(
   ) => {
     const roof = roofColors[(index + 2 * variant) % roofColors.length];
     const wall = wallColors[(index + variant) % wallColors.length];
-    body.box([x, 0.003, z], [width + 0.014, 0.006, depth + 0.014], pavement);
+    paving.box([x, 0.003, z], [width + 0.014, 0.006, depth + 0.014], pavement);
     body.withFinish(high ? STRUCTURE_FINISH.masonry : undefined, (mesh) => {
       mesh.box([x, height / 2 + 0.006, z], [width, height, depth], wall);
     });
@@ -186,8 +187,8 @@ export function getCityBuildingsModel(
         return;
     }
     if (courtyard) {
-      body.box([x, 0.003, z], [0.16, 0.006, 0.132], courtyardGrass);
-      body.box([x, 0.006, z], [0.016, 0.002, 0.132], courtyardPath);
+      paving.box([x, 0.003, z], [0.16, 0.006, 0.132], courtyardGrass);
+      paving.box([x, 0.006, z], [0.016, 0.002, 0.132], courtyardPath);
       for (const [dx, dz] of [
         [-0.051, -0.019],
         [0.038, 0.029],
@@ -284,11 +285,15 @@ export function getCityBuildingsModel(
   });
 
   const shadow = high ? contactShadowPart(contacts) : undefined;
+  const lotsMesh = paving.build();
   const result = model(
     `city-buildings:${key}:${occupant?.key ?? "open"}`,
     body,
     [],
     [
+      ...(lotsMesh.positions.length
+        ? [{ mesh: lotsMesh, castsShadow: false }]
+        : []),
       { mesh: windows.build(), material: "city-window", castsShadow: false },
       ...(shadow ? [shadow] : []),
     ],
