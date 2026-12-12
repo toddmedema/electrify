@@ -210,8 +210,9 @@ export function getCityStreetModel(
     for (const row of rows) {
       const x = column * blockWidth;
       const z = row * blockDepth;
-      const marginX = blockWidth / 2 - 0.032;
-      const marginZ = blockDepth / 2 - 0.029;
+      // Extend paving under the asphalt to avoid a bright turf strip between them.
+      const marginX = blockWidth / 2 - 0.012;
+      const marginZ = blockDepth / 2 - 0.012;
       paint(
         {
           west: x - marginX,

@@ -17,6 +17,9 @@ const roofColors = [
 const wallColors = [rgb("#d3c4ab"), rgb("#b9a38d"), rgb("#cccac0")];
 const warehouseRoof = rgb("#a6a59d");
 const warehouseWalls = rgb("#bcb4a4");
+const courtyardGrass = rgb("#687956");
+const courtyardPath = rgb("#888779");
+const courtyardTrees = rgb("#4e6245");
 
 const edgeLots = GROUND_HEX_CORNERS.map(([x, z]) => [x * 0.87, z * 0.87]);
 
@@ -97,7 +100,7 @@ export function getCityBuildingsModel(
       gable(
         body,
         [x, height + 0.006, z],
-        [width + 0.006, occupant ? 0.018 : 0.034, depth + 0.006],
+        [width + 0.006, occupant ? 0.012 : 0.034, depth + 0.006],
         roof,
       );
     } else {
@@ -153,7 +156,17 @@ export function getCityBuildingsModel(
   };
 
   lots.forEach(([x, z], index) => {
-    const centerLot = variant % 2 ? 8 : 13;
+    // Reserve higher silhouettes for a few blocks and leave small greens between them.
+    const districtCenter =
+      !occupant &&
+      (urbanCore ? variant !== 0 : variant === 3) &&
+      index === (variant % 2 ? 8 : 13);
+    const tower = urbanCore && !occupant && variant === 3 && index === 18;
+    const courtyard =
+      !occupant &&
+      ((variant === 0 && adjacentEdges !== 0 && index === 6) ||
+        (variant === 2 && urbanCore && index === 18)) &&
+      cityLotFits(x, z, 0.085, 0.071, adjacentEdges);
     if (!occupant) {
       if (
         z === 0 &&
@@ -161,17 +174,36 @@ export function getCityBuildingsModel(
           (x > 0.4 && sharedBlock === "east"))
       )
         return;
-      if (!urbanCore && (index + variant) % 4 === 0 && index !== centerLot)
+      if (
+        !urbanCore &&
+        (index + variant) % 4 === 0 &&
+        !districtCenter &&
+        !courtyard
+      )
         return;
+    }
+    if (courtyard) {
+      body.box([x, 0.003, z], [0.16, 0.006, 0.132], courtyardGrass);
+      body.box([x, 0.006, z], [0.016, 0.002, 0.132], courtyardPath);
+      for (const [dx, dz] of [
+        [-0.051, -0.019],
+        [0.038, 0.029],
+      ])
+        body.box(
+          [x + dx, 0.014, z + dz],
+          [0.037, 0.018, 0.035],
+          courtyardTrees,
+        );
+      return;
     }
     const style = (index * 2 + variant) % 3;
     const paired =
       !occupant &&
+      !districtCenter &&
+      !tower &&
       style === 0 &&
       Math.abs(x) < 0.4 &&
       (index + variant) % 2 === 0;
-    const districtCenter = !occupant && index === centerLot;
-    const tower = urbanCore && !occupant && index === 17 + (variant % 2);
     const buildingStyle = districtCenter || tower ? 1 : style;
     const width = occupant
       ? 0.047
@@ -180,9 +212,9 @@ export function getCityBuildingsModel(
         : [0.082, 0.118, 0.106][buildingStyle];
     const depth = occupant ? 0.049 : [0.095, 0.114, 0.118][buildingStyle];
     const height = occupant
-      ? [0.041, 0.06, 0.05][buildingStyle]
+      ? [0.022, 0.03, 0.027][buildingStyle]
       : tower
-        ? 0.164 + (variant % 3) * 0.018
+        ? 0.164
         : districtCenter
           ? 0.12
           : [0.044, 0.064, 0.068][buildingStyle] +
