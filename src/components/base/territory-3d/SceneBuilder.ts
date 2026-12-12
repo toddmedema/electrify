@@ -63,6 +63,7 @@ interface TileScene {
   growth?: readonly CityGrowthSector[];
   terrain: MapInstance;
   cityBuildings?: MapInstance;
+  sharedCityBlock?: "west" | "east";
   cityStreets?: MapInstance;
   /** Beach or cliff trim along a land tile's sea-facing edges. */
   coast?: MapInstance;
@@ -80,6 +81,11 @@ interface WireEndpoint {
   position: Vec3;
   model?: MapModel;
   gridJunction?: MapInstance;
+}
+
+// Only the west tile owns a shared building. Stagger the streets with large lots by row.
+function hasEastCityBlock(q: number, r: number): boolean {
+  return (q + 2 * r) % 5 === 0;
 }
 
 function fillFraction(
@@ -318,9 +324,26 @@ export class SceneBuilder {
       views.map((view) => [territoryMapTileKey(view.tile), view]),
     );
     const lakeVisibility = new Map<string, number>();
-    for (const { tile, visibilityDistance } of views)
+    const cityBlockLots = new Map<string, number>();
+    for (const {
+      tile,
+      facility,
+      operatingFacility,
+      reserved,
+      visibilityDistance,
+    } of views) {
+      const position = `${tile.q},${tile.r}`;
       if (tile.terrain === "lake")
-        lakeVisibility.set(`${tile.q},${tile.r}`, visibilityDistance);
+        lakeVisibility.set(position, visibilityDistance);
+      if (
+        tile.terrain === "city" &&
+        !tile.city &&
+        !facility &&
+        !operatingFacility &&
+        !reserved
+      )
+        cityBlockLots.set(position, visibilityDistance);
+    }
     const instances: MapInstance[] = [];
     for (const view of views) {
       const { tile } = view,
@@ -348,6 +371,21 @@ export class SceneBuilder {
               view.offMapRiverEdge,
             )
           : undefined;
+      let sharedCityBlock: TileScene["sharedCityBlock"];
+      if (tile.terrain === "city" && cityBlockLots.has(`${tile.q},${tile.r}`)) {
+        const { q, r } = tile;
+        if (
+          hasEastCityBlock(q, r) &&
+          cityBlockLots.get(`${q + 1},${r}`) === view.visibilityDistance
+        ) {
+          sharedCityBlock = "east";
+        } else if (
+          hasEastCityBlock(q - 1, r) &&
+          cityBlockLots.get(`${q - 1},${r}`) === view.visibilityDistance
+        ) {
+          sharedCityBlock = "west";
+        }
+      }
       const frost = view.disaster?.frost !== undefined;
       const cabled = this.cableLandings.has(tileKey);
       let cell = this.cells.get(tileKey);
@@ -357,6 +395,7 @@ export class SceneBuilder {
         cell.offMapRiverEdge !== view.offMapRiverEdge ||
         cell.kind !== kind ||
         cell.size !== size ||
+        cell.sharedCityBlock !== sharedCityBlock ||
         cell.damAngle !== damAngle ||
         cell.growth !== growth ||
         cell.groundClimate !== groundClimate ||
@@ -535,6 +574,7 @@ export class SceneBuilder {
                   ),
                 }
               : undefined,
+          sharedCityBlock,
           cityBuildings:
             tile.terrain === "city"
               ? {
@@ -548,6 +588,7 @@ export class SceneBuilder {
                     this.factories.graphicsQuality,
                     cityOccupant,
                     cityEdges,
+                    sharedCityBlock,
                   ),
                 }
               : undefined,

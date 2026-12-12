@@ -133,6 +133,60 @@ test.each(["standard", "high"] as const)(
 );
 
 test.each(["standard", "high"] as const)(
+  "builds one %s building across vacant city lots and clears both lots for a project",
+  (graphicsQuality) => {
+    const builder = new SceneBuilder({
+      graphicsQuality,
+      terrain: getTerrainModel,
+      structure: getStructureModel,
+    });
+    const sites = [view(), view(1)];
+    for (const site of sites) site.tile = { ...site.tile, terrain: "city" };
+    const tiles = sites.map(({ tile }) => tile);
+    const buildingModels = (views: TerritoryTileView[]) => {
+      const scene = builder.build(views, tiles, [], 0, "run");
+      return sites.map(
+        ({ tile }) =>
+          scene.find(({ id }) => id === `city-buildings:${tile.id}`)?.model,
+      );
+    };
+    const edge = (building: MapModel | undefined, side: "west" | "east") => {
+      const mesh = building!.parts[0].mesh;
+      const xs = mesh.positions.filter((_, i) => i % 3 === 0);
+      return side === "east" ? Math.max(...xs) : Math.min(...xs);
+    };
+    const open = buildingModels(sites);
+    expect(edge(open[0], "east")).toBeGreaterThan(0.55);
+    expect(edge(open[1], "west")).toBeGreaterThan(-0.5);
+    expect(buildingModels([...sites].reverse())).toEqual(open);
+
+    for (const occupiedIndex of [0, 1]) {
+      const models = buildingModels(
+        sites.map((site, index) =>
+          index === occupiedIndex
+            ? {
+                ...site,
+                facility: {
+                  name: "Solar",
+                  fuel: "Sun",
+                  peakW: 600e6,
+                  yearsToBuildLeft: 0,
+                },
+              }
+            : site,
+        ),
+      );
+      expect(models[1 - occupiedIndex]).not.toBe(open[1 - occupiedIndex]);
+      expect(edge(models[0], "east")).toBeLessThan(0.5);
+      expect(edge(models[1], "west")).toBeGreaterThan(-0.5);
+      expect(buildingModels(sites)).toEqual(open);
+    }
+
+    expect(edge(buildingModels([sites[0]])[0], "east")).toBeLessThan(0.5);
+  },
+);
+
+test.each(["standard", "high"] as const)(
   "puts %s city buildings around a facility and keeps the site clear",
   (graphicsQuality) => {
     const builder = new SceneBuilder({
