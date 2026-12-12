@@ -3,6 +3,7 @@ import { MeshBuilder } from "./MeshBuilder";
 import { PALETTE, rgb } from "./Palette";
 import { scorchTerrainMesh } from "./TerrainWeatherMaterials";
 import { GROUND_RADIUS } from "./Projection";
+import { terrainArtHash } from "./TerrainVariants";
 import type {
   MapMesh,
   MapModel,
@@ -16,29 +17,22 @@ const EDGES = 6;
 const EDGE_MASK = (1 << EDGES) - 1;
 const EDGE_RADIUS = 0.059;
 const EDGE_HEIGHT = 0.238;
-// Use coordinate-selected rotations of the same stand to break up repeating
-// rows while keeping canopy count and a small set of shared meshes.
-const SIN_60 = GROUND_RADIUS * 1.5;
-const layouts = [
-  { cosine: 1, sine: 0, edgeOffset: 0.376 },
-  { cosine: 0.5, sine: SIN_60, edgeOffset: 0.381 },
-  { cosine: -0.5, sine: SIN_60, edgeOffset: 0.385 },
-  { cosine: -1, sine: 0, edgeOffset: 0.389 },
-] as const;
-const crowns = [
-  [-0.398, -0.118, 0.065, 0.26],
-  [0.404, 0.098, 0.07, 0.3],
-  [-0.394, 0.165, 0.059, 0.27],
-  [0.03, -0.481, 0.057, 0.285],
-  [-0.033, 0.477, 0.059, 0.291],
-  [-0.33, -0.232, 0.051, 0.215],
-  [0.339, 0.265, 0.057, 0.225],
-  [0.06, 0.35, 0.06, 0.26],
-  [0.247, -0.294, 0.069, 0.295],
-  [-0.17, -0.065, 0.076, 0.332],
-  [0.06, -0.212, 0.061, 0.271],
-  [0.167, 0.111, 0.069, 0.31],
-  [-0.12, 0.171, 0.063, 0.257],
+// A finite set of seeded stands keeps forests eligible for instanced draws.
+export const FOREST_LAYOUT_COUNT = 64;
+const crownSizes = [
+  [0.065, 0.26],
+  [0.07, 0.3],
+  [0.059, 0.27],
+  [0.057, 0.285],
+  [0.059, 0.291],
+  [0.051, 0.215],
+  [0.057, 0.225],
+  [0.06, 0.26],
+  [0.069, 0.295],
+  [0.076, 0.332],
+  [0.061, 0.271],
+  [0.069, 0.31],
+  [0.063, 0.257],
 ] as const;
 const corners: readonly Vec3[] = [
   [0, 0, -GROUND_RADIUS],
@@ -48,6 +42,74 @@ const corners: readonly Vec3[] = [
   [-0.5, 0, GROUND_RADIUS / 2],
   [-0.5, 0, -GROUND_RADIUS / 2],
 ];
+
+function stand(layout: number) {
+  let seed = terrainArtHash(layout, 0);
+  const random = () => {
+    seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0;
+    return seed / 4294967296;
+  };
+  const trees: [x: number, z: number, radius: number, height: number][] = [];
+  // The north and south tips extend beyond the widest viable square clearing.
+  // Keep one of them planted, and choose a separate corner for the second tree.
+  const tip = layout & 1 ? 3 : 0;
+  const other = (tip + 1 + Math.floor(random() * (EDGES - 1))) % EDGES;
+  for (const [index, corner] of [tip, other].entries()) {
+    const [radius, height] = crownSizes[index];
+    const angle = (corner * Math.PI) / 3;
+    const cosine = Math.cos(angle);
+    const sine = Math.sin(angle);
+    const x = (random() - 0.5) * 0.024;
+    const z = -(0.48 + random() * 0.005);
+    trees.push([x * cosine - z * sine, x * sine + z * cosine, radius, height]);
+  }
+  const angle = ((layout % 3) * Math.PI) / 3;
+  const cosine = Math.cos(angle);
+  const sine = Math.sin(angle);
+  const [edgeRadius, edgeHeight] = crownSizes[2];
+  const x = (layout & 1 ? -1 : 1) * (0.343 + random() * 0.008);
+  const z = (random() - 0.5) * 0.22;
+  trees.push([
+    x * cosine - z * sine,
+    x * sine + z * cosine,
+    edgeRadius,
+    edgeHeight,
+  ]);
+  for (const [radius, height] of crownSizes.slice(3)) {
+    // Reserve a strip for shared-edge trees. Sample the inset hex by area
+    // and favor open spots while preserving natural gaps and clusters.
+    const inset = 1 - 2 * (radius + 0.1);
+    let bestX = 0;
+    let bestZ = 0;
+    let bestClearance = -Infinity;
+    for (let attempt = 0; attempt < 20; attempt++) {
+      const edge = Math.floor(random() * EDGES);
+      const a = corners[edge];
+      const b = corners[(edge + 1) % EDGES];
+      let u = random();
+      let v = random();
+      if (u + v > 1) {
+        u = 1 - u;
+        v = 1 - v;
+      }
+      const x = (a[0] * u + b[0] * v) * inset;
+      const z = (a[2] * u + b[2] * v) * inset;
+      let clearance = Infinity;
+      for (const [tx, tz, size] of trees)
+        clearance = Math.min(clearance, Math.hypot(x - tx, z - tz) - size);
+      if (clearance > bestClearance) {
+        bestX = x;
+        bestZ = z;
+        bestClearance = clearance;
+      }
+      if (clearance >= radius + 0.012) break;
+    }
+    trees.push([bestX, bestZ, radius, height]);
+  }
+  return trees;
+}
+
+const stands: (ReturnType<typeof stand> | undefined)[] = [];
 
 function conifer(
   builder: MeshBuilder,
@@ -181,15 +243,14 @@ type ForestAppearance = "healthy" | "scorched" | "high";
 
 function canopy(
   halfWidth: number,
-  { cosine, sine }: (typeof layouts)[number],
+  layout: number,
   appearance: ForestAppearance,
 ) {
   const builder = new MeshBuilder();
   const contacts = appearance === "high" ? new MeshBuilder() : undefined;
   let height = 0;
-  for (const [index, [baseX, baseZ, radius, top]] of crowns.entries()) {
-    const x = baseX * cosine - baseZ * sine;
-    const z = baseX * sine + baseZ * cosine;
+  const trees = (stands[layout] ??= stand(layout));
+  for (const [index, [x, z, radius, top]] of trees.entries()) {
     if (!clearsPad(x, z, radius, halfWidth)) continue;
     if (appearance === "scorched") {
       if (index % 3 === 1) continue;
@@ -240,11 +301,13 @@ const canopies: Record<
   high: [],
 };
 function edgeCanopies(mesh: MapMesh) {
-  return layouts.map(({ edgeOffset }) =>
+  return Array.from({ length: FOREST_LAYOUT_COUNT }, (_, layout) =>
     // Neighbors walk the shared edge in opposite directions. Keep crowns
     // clear of both stands and offset them on either side of the midpoint.
     corners.map((a, edge): ModelPart & { position: Vec3 } => {
       const b = corners[(edge + 1) % EDGES];
+      const edgeOffset =
+        0.31 + (terrainArtHash(layout, edge + 1) >>> 24) / 3400;
       return {
         mesh,
         material: "forest-canopy",
@@ -285,7 +348,7 @@ export function getForestModel(
   );
   const bucket = match < 0 ? maxBucket : match;
   const edges = (options?.adjacentEdges ?? 0) & EDGE_MASK;
-  const layout = (options?.variant ?? 0) & (layouts.length - 1);
+  const layout = (options?.variant ?? 0) & (FOREST_LAYOUT_COUNT - 1);
   const canopyIndex = layout * CLEAR_WIDTHS.length + bucket;
   const index = canopyIndex * (1 << EDGES) + edges;
   const appearance =
@@ -303,7 +366,7 @@ export function getForestModel(
   const interiors = canopies[appearance];
   const interior = (interiors[canopyIndex] ??= canopy(
     halfWidth,
-    layouts[layout],
+    layout,
     appearance,
   ));
   const edgeTrees =

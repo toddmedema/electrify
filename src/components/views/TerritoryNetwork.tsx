@@ -837,8 +837,12 @@ function TileNetwork(props: Props) {
     if (tutorialActions && activated.operatingFacility)
       dispatch(tutorialInspectedMapFacility(activated.operatingFacility.id));
     setRailSite(undefined);
+    const couchController =
+      window.electrifyCouch?.role === "seat" &&
+      document.documentElement.hasAttribute("data-controller-input");
     if (
       showBuildRail &&
+      !couchController &&
       activated.owned &&
       (regional
         ? activated.buildSite

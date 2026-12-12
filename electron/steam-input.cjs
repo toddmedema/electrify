@@ -32,6 +32,20 @@ const ACTION_SETS = {
 };
 const DIRECTIONS = new Set(["up", "down", "left", "right"]);
 const MAP_PAN = new Set(["panUp", "panDown", "panLeft", "panRight"]);
+const STICKS = ["leftStick", "rightStick"];
+const STICK_DEAD_ZONE = 0.12;
+// Couch uses the bumpers for tabs and the triggers for speed. Keep the existing
+// Steam action names and solo defaults, and route the matching glyphs per seat.
+const COUCH_SHOULDER_ACTIONS = {
+  speedDown: "previousPane",
+  speedUp: "nextPane",
+  previousPane: "speedDown",
+  nextPane: "speedUp",
+};
+const couchAction = (action) =>
+  Object.hasOwn(COUCH_SHOULDER_ACTIONS, action)
+    ? COUCH_SHOULDER_ACTIONS[action]
+    : action;
 const VIBRATION_DECLARATION =
   "void SteamAPI_ISteamInput_TriggerVibration(void *, uint64_t, uint16_t, uint16_t)";
 const VIBRATION_INTERVAL_MS = 180;
@@ -80,6 +94,22 @@ function loadInputFunctions(
       ["void *", "uint64_t", "uint64_t"],
     );
     try {
+      api.analogHandle = library.func(
+        "uint64_t SteamAPI_ISteamInput_GetAnalogActionHandle(void *, const char *)",
+      );
+      api.analogData = library.func(
+        "SteamAPI_ISteamInput_GetAnalogActionData",
+        koffi.struct({ eMode: "int", x: "float", y: "float", bActive: "bool" }),
+        ["void *", "uint64_t", "uint64_t"],
+      );
+      api.analogOrigins = library.func(
+        "int SteamAPI_ISteamInput_GetAnalogActionOrigins(void *, uint64_t, uint64_t, uint64_t, void *)",
+      );
+    } catch {
+      // Keep digital bindings available if the installed SDK lacks analog support.
+      api.analogData = undefined;
+    }
+    try {
       api.vibration = library.func(VIBRATION_DECLARATION);
     } catch {
       // An older Steam library can still provide controller input.
@@ -125,6 +155,7 @@ class SteamInput {
     this.vibrations = new Map();
     this.sets = new Map();
     this.handles = new Map();
+    this.analogHandles = new Map();
     this.glyphCache = new Map();
     this.frame = { connected: false, actions: [], glyphs: {} };
     if (!api) return;
@@ -171,7 +202,10 @@ class SteamInput {
   setDeviceMode(enabled) {
     this.deviceMode = enabled;
     if (!enabled) this.stopAllVibration();
-    for (const state of this.controllers.values()) state.armed = false;
+    for (const state of this.controllers.values()) {
+      state.armed = false;
+      state.glyphAt = 0;
+    }
   }
 
   setDevicePublisher(publish) {
@@ -270,6 +304,30 @@ class SteamInput {
     return cache.get(name);
   }
 
+  readSticks(controller, context) {
+    const sticks = {};
+    if (context !== "Gameplay" || !this.api.analogData) return sticks;
+    for (const stick of STICKS) {
+      const handle = this.handle(
+        this.analogHandles,
+        `${context}_${stick}`,
+        this.api.analogHandle,
+      );
+      if (!handle) continue;
+      const { bActive, x, y } = this.api.analogData(
+        this.input,
+        controller,
+        handle,
+      );
+      const length = Math.hypot(x, y);
+      if (bActive && Number.isFinite(length) && length >= STICK_DEAD_ZONE) {
+        const divisor = Math.max(1, length);
+        sticks[stick] = { x: x / divisor, y: -y / divisor };
+      }
+    }
+    return sticks;
+  }
+
   /** Convert an optional SDK failure into one disconnected frame, then stop polling safely. */
   poll() {
     if (!this.initialized) return;
@@ -326,6 +384,8 @@ class SteamInput {
       if (!handles.includes(handle)) this.controllers.delete(handle);
     const actionSet = this.handle(this.sets, this.context, api.actionSet);
     const actions = new Set();
+    let sticks;
+    let stickInputChanged = false;
     const deviceFrames = [];
     const snapshot = new Map();
     const now = this.now();
@@ -353,6 +413,9 @@ class SteamInput {
       let active = false;
       let held = false;
       let confirmHeld = false;
+      let dpadHorizontal = 0;
+      const sampledSticks = this.readSticks(controller, context);
+      const moving = Object.keys(sampledSticks).length > 0;
       for (const action of ACTION_SETS[context]) {
         const handle = this.handle(
           this.handles,
@@ -364,6 +427,8 @@ class SteamInput {
         active ||= data.bActive;
         const pressed = data.bActive && data.bState;
         held ||= pressed;
+        if (pressed && action === "left") dpadHorizontal--;
+        if (pressed && action === "right") dpadHorizontal++;
         if (action === "confirm")
           confirmHeld = pressed && this.enabled && state.armed;
         const repeatAt = state.held.get(action);
@@ -377,16 +442,36 @@ class SteamInput {
             (DIRECTIONS.has(action) && now >= repeatAt))
         ) {
           actions.add(action);
-          deviceActions.add(action);
+          deviceActions.add(this.deviceMode ? couchAction(action) : action);
           this.glyphController = controller;
           state.held.set(action, now + (repeatAt === undefined ? 400 : 120));
         } else if (!pressed) state.held.delete(action);
       }
+      const accepting =
+        this.enabled && state.armed && (!disconnected || this.deviceMode);
+      const stickSample = accepting ? sampledSticks : {};
+      const horizontal =
+        accepting && context === "Gameplay" ? dpadHorizontal : 0;
+      const motion = !!accepting && moving;
+      const motionSample =
+        motion || state.moving || horizontal || state.horizontal;
+      stickInputChanged ||= motion || !!state.moving;
+      if (motion) {
+        sticks = stickSample;
+        this.glyphController = controller;
+      }
+      state.moving = motion;
+      state.horizontal = horizontal;
       if (!this.enabled || (disconnected && !this.deviceMode))
         state.armed = false;
-      else if (active && !held) state.armed = true;
+      else if (active && !held && !moving) state.armed = true;
       if (now >= (state.glyphAt ?? 0)) {
-        const glyphs = this.readGlyphs(controller, deviceSet, context);
+        const glyphs = this.readGlyphs(
+          controller,
+          deviceSet,
+          context,
+          this.deviceMode,
+        );
         // PNG payloads are serialized only on this throttled origin refresh.
         const key = JSON.stringify(glyphs);
         if (key !== state.glyphKey) {
@@ -398,12 +483,16 @@ class SteamInput {
       snapshot.set(String(controller), {
         glyphKey: state.glyphKey,
         confirmHeld,
+        samplingMotion: motion || !!horizontal,
       });
       deviceFrames.push({
         id: String(controller),
         connected: true,
         actions: [...deviceActions],
-        ...(deviceActions.size ? { context } : {}),
+        ...(deviceActions.size || motionSample ? { context } : {}),
+        ...(context === "Gameplay"
+          ? { sticks: stickSample, dpadHorizontal: horizontal }
+          : {}),
         ...(confirmHeld ? { confirmHeld } : {}),
         glyphs: state.glyphs ?? {},
       });
@@ -419,7 +508,13 @@ class SteamInput {
             glyphs: {},
           });
       if (
-        deviceFrames.some((frame) => frame.actions.length) ||
+        deviceFrames.some(
+          (frame) =>
+            frame.actions.length ||
+            (frame.sticks && Object.keys(frame.sticks).length) ||
+            frame.dpadHorizontal ||
+            this.deviceSnapshots.get(frame.id)?.samplingMotion,
+        ) ||
         snapshot.size !== this.deviceSnapshots.size ||
         [...snapshot].some(([id, frame]) => {
           const previous = this.deviceSnapshots.get(id);
@@ -457,24 +552,31 @@ class SteamInput {
       next.connected !== this.frame.connected ||
       next.glyphs !== this.frame.glyphs;
     this.frame = next;
-    if (actions.size || disconnected || changed) {
+    if (actions.size || stickInputChanged || disconnected || changed) {
       this.publish({
         ...this.frame,
         actions: [...actions],
-        ...(actions.size ? { context: this.context } : {}),
+        ...(actions.size || stickInputChanged ? { context: this.context } : {}),
+        ...(stickInputChanged ? { sticks: sticks ?? {} } : {}),
         ...(disconnected ? { disconnected: true } : {}),
       });
     }
   }
 
-  readGlyphs(controller, actionSet, context = this.context) {
+  readGlyphs(controller, actionSet, context = this.context, couch = false) {
     if (!controller || !actionSet) return {};
     const glyphs = {};
-    for (const action of ACTION_SETS[context]) {
-      const handle = this.handles.get(`${context}_${action}`);
+    const analogActions =
+      context === "Gameplay" && this.api.analogOrigins ? STICKS : [];
+    for (const action of [...ACTION_SETS[context], ...analogActions]) {
+      const analog = analogActions.includes(action);
+      const handle = (analog ? this.analogHandles : this.handles).get(
+        `${context}_${action}`,
+      );
       if (!handle) continue;
       const origins = Buffer.alloc(8 * 4);
-      const count = this.api.origins(
+      const originsFor = analog ? this.api.analogOrigins : this.api.origins;
+      const count = originsFor(
         this.input,
         controller,
         actionSet,
@@ -497,7 +599,10 @@ class SteamInput {
         }
       }
       const image = this.glyphCache.get(origin);
-      glyphs[action] = { label, ...(image ? { image } : {}) };
+      glyphs[couch ? couchAction(action) : action] = {
+        label,
+        ...(image ? { image } : {}),
+      };
     }
     return glyphs;
   }

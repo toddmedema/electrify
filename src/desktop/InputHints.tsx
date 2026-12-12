@@ -2,7 +2,11 @@ import { useEffect, useState, useSyncExternalStore } from "react";
 import { Button } from "@mui/material";
 import { useAppDispatch } from "../Store";
 import { dialogOpen } from "../reducers/GameActions";
-import type { DesktopInputAction, DesktopInputFrame } from "../Desktop";
+import type {
+  DesktopInputAction,
+  DesktopInputFrame,
+  DesktopInputStick,
+} from "../Desktop";
 import {
   getInputPresentation,
   subscribeInputPresentation,
@@ -11,24 +15,28 @@ import { editableTextControl } from "./InputText";
 import ControllerGlyph from "./ControllerGlyph";
 import "./Input.scss";
 
-const gameHints: [DesktopInputAction, string][] = [
+type Hint = [DesktopInputAction | DesktopInputStick, string];
+const gameHints: Hint[] = [
   ["down", "Navigate"],
   ["confirm", "Select"],
-  ["back", "Back / menu"],
+  ["back", "Back"],
   ["pause", "Pause / resume"],
   ["speedDown", "Slower"],
   ["speedUp", "Faster"],
-  ["panUp", "Pan up"],
-  ["panDown", "Pan down"],
-  ["panLeft", "Pan left"],
-  ["panRight", "Pan right"],
+  ["leftStick", "Navigate or aim"],
+  ["rightStick", "Aim or scroll"],
   ["previousPane", "Previous pane"],
   ["nextPane", "Next pane"],
   ["build", "Build"],
   ["previousChart", "Previous chart"],
   ["nextChart", "Next chart"],
 ];
-type Hint = [DesktopInputAction, string];
+const legacyPanHints: Hint[] = [
+  ["panUp", "Pan up"],
+  ["panDown", "Pan down"],
+  ["panLeft", "Pan left"],
+  ["panRight", "Pan right"],
+];
 const menuHint = (): Hint => [
   "menu",
   window.electrifyCouch ? "Game menu" : "Pause / back",
@@ -62,7 +70,12 @@ function contextualHints(target: Element | null, gameplay: boolean): Hint[] {
   return [
     ["down", "Navigate"],
     ["confirm", editableTextControl(target) ? "Edit text" : "Select"],
-    ["back", gameplay ? "Back / menu" : "Back"],
+    [
+      "back",
+      gameplay && window.electrifyCouch?.role !== "seat"
+        ? "Back / menu"
+        : "Back",
+    ],
     ...(gameplay ? [["pause", "Pause / resume"] as Hint] : []),
   ];
 }
@@ -108,7 +121,12 @@ export default function InputHints() {
                   dialogOpen({
                     open: true,
                     title: "Controller controls",
-                    message: <FullControlsHelp />,
+                    // Opening help switches to Menu, which omits Gameplay pan bindings.
+                    message: (
+                      <FullControlsHelp
+                        openingGlyphs={getInputPresentation().glyphs}
+                      />
+                    ),
                     closeText: "Close controls",
                     focusCancel: true,
                   }),
@@ -166,13 +184,33 @@ export function ControlsLegend({
       <strong>Controls</strong>
       <div className="controllerHintActions">
         {hints.map((hint) => glyphHint(hint, glyphs, true))}
+        {legacyPanHints.map((hint) => glyphHint(hint, glyphs))}
       </div>
     </aside>
   );
 }
 
-/** The existing app dialog owns pause, Back and focus restoration; glyphs stay live when remapped. */
-function FullControlsHelp() {
+function helpRow(
+  hint: Hint,
+  glyphs: DesktopInputFrame["glyphs"],
+  showUnbound: boolean,
+) {
+  const binding = glyphHint(hint, glyphs, showUnbound);
+  return (
+    binding && (
+      <div key={hint[0]} tabIndex={0} className="controllerHelpRow">
+        {binding}
+      </div>
+    )
+  );
+}
+
+/** The app dialog owns pause, Back and focus restoration. Standard bindings stay live. */
+function FullControlsHelp({
+  openingGlyphs,
+}: {
+  openingGlyphs: DesktopInputFrame["glyphs"];
+}) {
   const state = useSyncExternalStore(
     subscribeInputPresentation,
     getInputPresentation,
@@ -188,21 +226,19 @@ function FullControlsHelp() {
   return (
     <>
       <p>
-        Use the directional controls to follow visible rows. In a slider, Left
-        and Right adjust the value; Up and Down move to another control.
+        {window.electrifyCouch?.role === "seat"
+          ? "Both sticks aim on the map. In an open tool, the left stick moves between controls and the right stick scrolls. In Build, the bumpers switch categories and D-pad left and right adjust capacity."
+          : "Use the left stick to move between controls. The right stick aims on the map and scrolls an open tool."}
       </p>
       <div className="controllerHelpGrid">
-        {allHints.map((hint) => (
-          <div key={hint[0]} tabIndex={0} className="controllerHelpRow">
-            {glyphHint(hint, state.glyphs, true)}
-          </div>
-        ))}
+        {allHints.map((hint) => helpRow(hint, state.glyphs, true))}
+        {legacyPanHints.map((hint) => helpRow(hint, openingGlyphs, false))}
       </div>
       <p>
-        Select a chart to inspect values without a pointer. Back closes chart
-        details, then the current tool, then opens the game menu. Select a
-        reorder grip to lift or drop a facility; directional controls move it,
-        and Back cancels.
+        Move left or right on a focused chart to inspect its data points. Back
+        closes chart details or the current tool. Select a reorder grip to lift
+        or drop a facility. Move it with the directional controls or cancel with
+        Back.
       </p>
     </>
   );

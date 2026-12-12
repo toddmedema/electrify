@@ -5,7 +5,7 @@
   "description" "Navigate with the D-pad or left stick. Confirm, back, pause, speed, map panning, panes, build, and charts are independently rebindable."
   "controller_type" "controller_switch_pro"
   "major_revision" "1"
-  "minor_revision" "3"
+  "minor_revision" "4"
   "actions"
   {
     "Menu"
@@ -28,6 +28,11 @@
     {
       "title" "#Set_Gameplay"
       "legacy_set" "0"
+      "StickPadGyro"
+      {
+        "Gameplay_leftStick" { "title" "#Action_leftStick" "input_mode" "joystick_move" }
+        "Gameplay_rightStick" { "title" "#Action_rightStick" "input_mode" "joystick_move" }
+      }
       "Button"
       {
         "Gameplay_up" "#Action_up"
@@ -68,14 +73,16 @@
       "Action_menu" "Open game menu"
       "Action_menuAlt" "Select / View: game menu or back"
       "Action_pause" "Pause or resume"
-      "Action_speedUp" "Increase speed"
-      "Action_speedDown" "Decrease speed"
+      "Action_speedUp" "Increase speed (Local Co-op: Next pane)"
+      "Action_speedDown" "Decrease speed (Local Co-op: Previous pane)"
+      "Action_leftStick" "Navigate or pan the map"
+      "Action_rightStick" "Scroll or pan the map"
       "Action_panUp" "Pan map up"
       "Action_panDown" "Pan map down"
       "Action_panLeft" "Pan map left"
       "Action_panRight" "Pan map right"
-      "Action_previousPane" "Previous pane"
-      "Action_nextPane" "Next pane"
+      "Action_previousPane" "Previous pane (Local Co-op: Decrease speed)"
+      "Action_nextPane" "Next pane (Local Co-op: Increase speed)"
       "Action_build" "Build facility"
       "Action_previousChart" "Previous chart"
       "Action_nextChart" "Next chart"
@@ -152,15 +159,13 @@
   "group"
   {
     "id" "6"
-    "mode" "dpad"
+    "mode" "joystick_move"
     "inputs"
     {
-      "dpad_north" { "activators" { "Full_Press" { "bindings" { "binding" "game_action Gameplay Gameplay_up" } } } }
-      "dpad_south" { "activators" { "Full_Press" { "bindings" { "binding" "game_action Gameplay Gameplay_down" } } } }
-      "dpad_west" { "activators" { "Full_Press" { "bindings" { "binding" "game_action Gameplay Gameplay_left" } } } }
-      "dpad_east" { "activators" { "Full_Press" { "bindings" { "binding" "game_action Gameplay Gameplay_right" } } } }
       "click" { "activators" { "Full_Press" { "bindings" { "binding" "game_action Gameplay Gameplay_previousChart" } } } }
     }
+    "settings" { "virtual_mode" "1" }
+    "gameactions" { "Gameplay" "Gameplay_leftStick" }
   }
   "group"
   {
@@ -195,15 +200,13 @@
   "group"
   {
     "id" "10"
-    "mode" "dpad"
+    "mode" "joystick_move"
     "inputs"
     {
-      "dpad_north" { "activators" { "Full_Press" { "bindings" { "binding" "game_action Gameplay Gameplay_panUp" } } } }
-      "dpad_south" { "activators" { "Full_Press" { "bindings" { "binding" "game_action Gameplay Gameplay_panDown" } } } }
-      "dpad_west" { "activators" { "Full_Press" { "bindings" { "binding" "game_action Gameplay Gameplay_panLeft" } } } }
-      "dpad_east" { "activators" { "Full_Press" { "bindings" { "binding" "game_action Gameplay Gameplay_panRight" } } } }
       "click" { "activators" { "Full_Press" { "bindings" { "binding" "game_action Gameplay Gameplay_nextChart" } } } }
     }
+    "settings" { "virtual_mode" "1" }
+    "gameactions" { "Gameplay" "Gameplay_rightStick" }
   }
   "preset"
   {
