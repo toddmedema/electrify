@@ -7749,7 +7749,6 @@ function buildFacilityHelper(
     const {
       viableLocationsRemaining: _viableLocationsRemaining,
       resilienceExtraBuildCost: _resilienceExtraBuildCost,
-      landCost: _landCost,
       startingAssetId: _startingAssetId,
       assetId: _assetId,
       ...facilitySnapshot

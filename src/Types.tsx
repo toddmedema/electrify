@@ -816,7 +816,7 @@ interface SharedShoppingType {
   description: string;
   available: boolean;
   buildCost: number; // Partially fixed, partially variable (such as size dependent)
-  landCost?: number; // Acquisition cost included in the construction quote.
+  landCost?: number; // Acquisition share of buildCost, locked at purchase and excluded from repairs.
   // When more information is not available, assume that average costs = 1/4 fixed (for avg size), 3/4 variable
   // all costs should be in that year's $ / not account for inflation when possible
   annualOperatingCost: number;
