@@ -154,7 +154,8 @@ test("opening a game plays the intro before its loop, including when reopening a
   await expectOpeningMusic(page, 1);
   await page.locator(".gameMenuButton").click();
   await page
-    .getByRole("menuitem", { name: "Save & Quit", exact: true })
+    .getByRole("dialog", { name: "Game menu" })
+    .getByRole("button", { name: "Save & Quit", exact: true })
     .click();
   await expect(page.locator("#menuCard")).toBeVisible();
   await expect
@@ -214,7 +215,10 @@ test("gameplay sources and playheads survive card changes and all Back paths", a
     "Saved games",
   ].entries()) {
     await page.locator(".gameMenuButton").click();
-    await page.getByRole("menuitem", { name: title, exact: true }).click();
+    await page
+      .getByRole("dialog", { name: "Game menu" })
+      .getByRole("button", { name: title, exact: true })
+      .click();
     const heading = page.getByRole("heading", { name: title, exact: true });
     await expect(heading).toBeVisible();
     await expect(page.locator("main.base_main")).toHaveCount(1);

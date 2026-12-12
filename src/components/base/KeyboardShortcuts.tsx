@@ -26,7 +26,10 @@ export const SHORTCUTS: ShortcutType[] = [
     description: "Move the selected facility up / down the dispatch order",
   },
   { keys: ["?"], description: "Open the manual" },
-  { keys: ["Esc"], description: "Close the current panel or screen" },
+  {
+    keys: ["Esc"],
+    description: "Close the open panel or screen, or open the game menu",
+  },
 ];
 
 // The shortcuts render as a component rather than as plain markup, so the manual's search has

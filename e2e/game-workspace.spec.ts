@@ -431,9 +431,9 @@ test("Escape closes the game menu before an unsaved program decision", async ({
   await programs.getByRole("button", { name: /^Time-of-use tariff ·/ }).click();
   await programs.getByLabel("Daily window").selectOption("22");
   await page.locator(".gameMenuButton").click();
-  await expect(page.getByRole("menu")).toBeVisible();
+  await expect(page.getByRole("dialog", { name: "Game menu" })).toBeVisible();
   await page.keyboard.press("Escape");
-  await expect(page.getByRole("menu")).toHaveCount(0);
+  await expect(page.getByRole("dialog", { name: "Game menu" })).toHaveCount(0);
   await expect(
     programs.getByRole("region", { name: "Program details" }),
   ).toBeVisible();
@@ -1389,7 +1389,8 @@ for (const theme of ["light"] as const) {
     for (const scale of ["1.25", "1.5", "2"]) {
       await page.getByRole("button", { name: "menu", exact: true }).click();
       await page
-        .getByRole("menuitem", { name: "Settings", exact: true })
+        .getByRole("dialog", { name: "Game menu" })
+        .getByRole("button", { name: "Settings", exact: true })
         .click();
       await page
         .getByRole("combobox", { name: "Interface scale", exact: true })

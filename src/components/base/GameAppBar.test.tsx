@@ -1,4 +1,11 @@
-import { act, fireEvent, render, screen, within } from "@testing-library/react";
+import {
+  act,
+  fireEvent,
+  render,
+  screen,
+  waitFor,
+  within,
+} from "@testing-library/react";
 import {
   deriveExpandedSummary,
   getDateFromMinute,
@@ -25,6 +32,7 @@ import {
   reserveCapacityW,
   stableGridSummary,
 } from "./GameAppBar";
+import { openPauseMenuFromEscape } from "./openPauseMenu";
 
 let mockDesktop = false;
 let mockPaneLayout = true;
@@ -248,7 +256,7 @@ describe("GameAppBar", () => {
     const onFeedback = jest.fn();
     renderAppBar({ onFeedback });
     fireEvent.click(screen.getByRole("button", { name: "menu" }));
-    fireEvent.click(screen.getByRole("menuitem", { name: "Share feedback" }));
+    fireEvent.click(screen.getByRole("button", { name: "Share feedback" }));
     expect(onFeedback).toHaveBeenCalledWith(101);
   });
 
@@ -264,10 +272,10 @@ describe("GameAppBar", () => {
       );
       fireEvent.click(menu);
       expect(
-        screen.getByRole("menuitem", {
-          name: "Offline: saving to this device only",
-        }),
-      ).toHaveAttribute("aria-disabled", "true");
+        within(screen.getByRole("dialog", { name: "Game menu" })).getByText(
+          "Offline: saving to this device only",
+        ),
+      ).toBeVisible();
     } finally {
       online.mockRestore();
     }
@@ -303,7 +311,10 @@ describe("GameAppBar", () => {
       expect(screen.queryByRole("status")).not.toBeInTheDocument();
       fireEvent.click(screen.getByRole("button", { name: "menu" }));
       expect(
-        screen.queryByRole("menuitem", { name: /Rename/ }),
+        within(screen.getByRole("dialog", { name: "Game menu" })).queryByRole(
+          "button",
+          { name: /Rename/ },
+        ),
       ).not.toBeInTheDocument();
     },
   );
@@ -660,8 +671,10 @@ describe("GameAppBar", () => {
     renderAppBar({ onQuit });
 
     fireEvent.click(screen.getByRole("button", { name: "menu" }));
-    fireEvent.click(screen.getByRole("menuitem", { name: "Save & Quit" }));
-    act(() => jest.advanceTimersByTime(350));
+    fireEvent.click(screen.getByRole("button", { name: "Save & Quit" }));
+    // Let the menu finish closing before the delayed return of focus.
+    act(() => jest.advanceTimersByTime(250));
+    act(() => jest.advanceTimersByTime(200));
 
     expect(onQuit).toHaveBeenCalled();
     expect(target).toHaveFocus();
@@ -671,7 +684,7 @@ describe("GameAppBar", () => {
     jest.useFakeTimers();
     renderAppBar();
     fireEvent.click(screen.getByRole("button", { name: "menu" }));
-    fireEvent.click(screen.getByRole("menuitem", { name: "Save & Quit" }));
+    fireEvent.click(screen.getByRole("button", { name: "Save & Quit" }));
     render(
       <>
         <button data-main-action>Continue</button>
@@ -697,13 +710,14 @@ describe("GameAppBar", () => {
       },
     });
     fireEvent.click(screen.getByRole("button", { name: "menu" }));
+    const menu = screen.getByRole("dialog", { name: "Game menu" });
     expect(
-      screen.queryByRole("menuitem", { name: "Reconnect to campaign" }),
+      within(menu).queryByRole("button", { name: "Reconnect to campaign" }),
     ).toBeNull();
     expect(screen.queryByText(/Device save/)).toBeNull();
     expect(screen.queryByText(/Confirmed online save/)).toBeNull();
     expect(screen.queryByText(/required players return/)).toBeNull();
-    expect(screen.getByRole("menuitem", { name: "Leave" })).toBeVisible();
+    expect(within(menu).getByRole("button", { name: "Leave" })).toBeVisible();
   });
 
   it.each([false, true])(
@@ -720,17 +734,87 @@ describe("GameAppBar", () => {
         onQuit,
       });
       fireEvent.click(screen.getByRole("button", { name: "menu" }));
+      const menu = screen.getByRole("dialog", { name: "Game menu" });
       expect(
-        screen.queryAllByRole("menuitem", { name: "Saved games" }),
+        within(menu).queryAllByRole("button", { name: "Saved games" }),
       ).toHaveLength(multiplayer ? 0 : 1);
       fireEvent.click(
-        screen.getByRole("menuitem", {
+        within(menu).getByRole("button", {
           name: multiplayer ? "Leave" : "Save & Quit",
         }),
       );
       expect(onQuit).toHaveBeenCalledTimes(1);
     },
   );
+
+  it("opens a center menu for this mode's actions, and Escape opens and closes it", async () => {
+    const game = createGame({ scenarioId: 101 });
+    const rects = jest
+      .spyOn(HTMLElement.prototype, "getClientRects")
+      .mockReturnValue([{}] as unknown as DOMRectList);
+    try {
+      render(
+        <main className="base_main">
+          <ThemeProvider theme={createAppTheme("light")}>
+            <GameAppBar
+              game={{ ...game, inGame: true }}
+              onManual={() => undefined}
+              onNextTutorial={() => undefined}
+              onQuit={() => undefined}
+              onSettings={() => undefined}
+              onSpeedChange={() => undefined}
+            />
+          </ThemeProvider>
+        </main>,
+      );
+      expect(screen.queryByRole("menu")).toBeNull();
+      const opened = new KeyboardEvent("keydown", {
+        key: "Escape",
+        bubbles: true,
+        cancelable: true,
+      });
+      act(() => {
+        document.body.dispatchEvent(opened);
+        expect(openPauseMenuFromEscape(opened)).toBe(true);
+        rects.mockRestore();
+      });
+      const menu = screen.getByRole("dialog", { name: "Game menu" });
+      expect(menu).toHaveClass("pauseMenuPaper");
+      expect(
+        within(menu)
+          .getAllByRole("button")
+          .map((button) => button.textContent),
+      ).toEqual([
+        "Return to game",
+        "Manual",
+        "Settings",
+        "Achievements",
+        "Saved games",
+        "Save & Quit",
+      ]);
+      const resume = within(menu).getByRole("button", {
+        name: "Return to game",
+      });
+      resume.focus();
+      fireEvent.keyDown(resume, { key: "ArrowUp" });
+      expect(
+        within(menu).getByRole("button", { name: "Save & Quit" }),
+      ).toHaveFocus();
+      const again = new KeyboardEvent("keydown", {
+        key: "Escape",
+        bubbles: true,
+        cancelable: true,
+      });
+      document.body.dispatchEvent(again);
+      expect(openPauseMenuFromEscape(again)).toBe(false);
+      fireEvent.keyDown(menu, { key: "Escape" });
+      await waitFor(() =>
+        expect(screen.queryByRole("dialog", { name: "Game menu" })).toBeNull(),
+      );
+    } finally {
+      jest.restoreAllMocks();
+    }
+  });
 });
 
 test("monthProfit is exactly the profit of the month summary", () => {

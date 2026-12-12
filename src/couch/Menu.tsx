@@ -1,5 +1,7 @@
-import { Button, Stack } from "@mui/material";
-import type { KeyboardEvent, ReactNode } from "react";
+import { Button } from "@mui/material";
+import type { ReactNode } from "react";
+import { PauseMenuList } from "../components/base/PauseMenu";
+import "../components/base/PauseMenu.scss";
 import CouchDialog from "./Dialog";
 
 /** A controller can pause from any company without exposing another navigation bar. */
@@ -18,58 +20,33 @@ export default function CouchMenu({
   onSettings: () => void;
   onQuit: () => void;
 }) {
-  /** Wrap real focus across menu choices for either keyboard or controller arrow events.
-   * Consume only unmodified navigation keys so native confirmation and dialog dismissal stay intact. */
-  const navigate = (event: KeyboardEvent<HTMLDivElement>) => {
-    if (
-      event.defaultPrevented ||
-      event.altKey ||
-      event.ctrlKey ||
-      event.metaKey ||
-      event.shiftKey ||
-      !["ArrowUp", "ArrowDown", "ArrowLeft", "ArrowRight"].includes(event.key)
-    )
-      return;
-    const buttons = Array.from(
-      event.currentTarget.querySelectorAll<HTMLButtonElement>("button"),
-    );
-    const index = buttons.indexOf(document.activeElement as HTMLButtonElement);
-    const step = /Up|Left/.test(event.key) ? -1 : 1;
-    event.preventDefault();
-    event.stopPropagation();
-    buttons[(index + step + buttons.length) % buttons.length]?.focus();
-  };
   return (
     <CouchDialog
       open={open}
       controls={controls}
       onClose={onClose}
-      maxWidth="xs"
-      slotProps={{ paper: { "aria-label": "Game menu" } }}
+      maxWidth={false}
+      slotProps={{
+        paper: { "aria-label": "Game menu", className: "pauseMenuPaper" },
+      }}
       className="couchPauseDialog"
     >
-      <Stack
-        className="couchPauseMenu keyboardMenu"
-        spacing={1}
-        onKeyDown={navigate}
-        onPointerMove={(event) => {
-          if (event.pointerType === "mouse")
-            (event.target as HTMLElement).closest("button")?.focus();
-        }}
-      >
-        <Button autoFocus size="large" onClick={onClose}>
-          Return to game
-        </Button>
-        <Button size="large" onClick={onManual}>
-          Manual
-        </Button>
-        <Button size="large" onClick={onSettings}>
-          Settings
-        </Button>
-        <Button size="large" onClick={onQuit}>
-          Quit
-        </Button>
-      </Stack>
+      <PauseMenuList>
+        <div className="pauseMenuActions">
+          <Button autoFocus size="large" onClick={onClose}>
+            Return to game
+          </Button>
+          <Button size="large" onClick={onManual}>
+            Manual
+          </Button>
+          <Button size="large" onClick={onSettings}>
+            Settings
+          </Button>
+          <Button size="large" onClick={onQuit}>
+            Quit
+          </Button>
+        </div>
+      </PauseMenuList>
     </CouchDialog>
   );
 }

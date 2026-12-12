@@ -962,7 +962,9 @@ test("semantic actions play, build, adjust pricing, inspect charts and save at 1
     page.getByRole("region", { name: "Fleet", exact: true }),
   ).toBeHidden();
   await input(page, "back");
-  const quit = page.getByRole("menuitem", { name: "Save & Quit", exact: true });
+  const quit = page
+    .getByRole("dialog", { name: "Game menu" })
+    .getByRole("button", { name: "Save & Quit", exact: true });
   await select(page, quit);
   await input(page, "confirm");
   await expect(
@@ -2257,7 +2259,9 @@ async function tvJourney(page: Page, testInfo: TestInfo, maximum: boolean) {
       await expect(menu).toBeFocused();
       await input(page, "confirm");
       await focusControl(
-        page.getByRole("menuitem", { name: "Settings", exact: true }),
+        page
+          .getByRole("dialog", { name: "Game menu" })
+          .getByRole("button", { name: "Settings", exact: true }),
       );
       await input(page, "confirm");
       await expect(page.locator(".gameWorkspace")).toHaveCount(0);
@@ -2465,7 +2469,9 @@ async function tvJourney(page: Page, testInfo: TestInfo, maximum: boolean) {
     await expect(menu).toBeFocused();
     await input(page, "confirm");
     await focusControl(
-      page.getByRole("menuitem", { name: "Settings", exact: true }),
+      page
+        .getByRole("dialog", { name: "Game menu" })
+        .getByRole("button", { name: "Settings", exact: true }),
     );
     await input(page, "confirm");
     const sound = page.getByRole("switch", { name: "Sound", exact: true });
@@ -2495,10 +2501,12 @@ async function tvJourney(page: Page, testInfo: TestInfo, maximum: boolean) {
     await input(page, "back");
     // The exiting Settings screen owns input until the transition is finished.
     await expect(page.locator("#gameCard")).toHaveCount(0);
-    const manual = page.getByRole("menuitem", {
-      name: "Manual",
-      exact: true,
-    });
+    const manual = page
+      .getByRole("dialog", { name: "Game menu" })
+      .getByRole("button", {
+        name: "Manual",
+        exact: true,
+      });
     // Back leaves map geography before opening the game menu.
     for (let step = 0; step < 2 && !(await manual.isVisible()); step++) {
       await input(page, "back");
