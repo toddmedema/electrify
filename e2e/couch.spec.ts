@@ -572,6 +572,7 @@ test(
   { tag: "@tv-behavior" },
   async ({ context, page }, info) => {
     await page.addInitScript(() => {
+      localStorage.setItem("theme", "dark");
       if (!new URLSearchParams(location.search).has("couchSeat"))
         localStorage.setItem("screenEdgePadding", "2");
     });
@@ -589,6 +590,24 @@ test(
     const inspector = seat.getByRole("dialog", { name: "Plains", exact: true });
     const buildHere = inspector.getByRole("button", { name: "Build here" });
     await expect(buildHere).toBeFocused();
+    await expect(seat.locator("html")).toHaveAttribute("data-theme", "dark");
+    const focusStep = "dark mode Build here has a ring brighter than its fill";
+    await test.step(focusStep, async () => {
+      await expect(buildHere).toHaveCSS("outline-style", "solid");
+      const brightnessDifference = await buildHere.evaluate((button) => {
+        const { outlineColor, backgroundColor } = getComputedStyle(button);
+        const brightness = (color: string) => {
+          const [r, g, b] = color.match(/[\d.]+/g)!.map(Number);
+          return r * 0.2126 + g * 0.7152 + b * 0.0722;
+        };
+        return brightness(outlineColor) - brightness(backgroundColor);
+      });
+      expect(brightnessDifference).toBeGreaterThan(0);
+      await info.attach(`repair-proof:${focusStep}`, {
+        body: "passed",
+        contentType: "text/plain",
+      });
+    });
     const step = "Build here inspector has no vertical overflow";
     await test.step(step, async () => {
       await expect
