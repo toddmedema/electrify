@@ -188,6 +188,12 @@ export default function ProjectBuild({
       if (alive.current) setProgress("");
     }
   };
+  const hydroSite =
+    ready?.facility.fuel === "Hydro" &&
+    ready.facility.peakWh === undefined &&
+    ready.tile.hydroSiteId
+      ? getHydroSite(ready.tile.hydroSiteId)
+      : undefined;
   const facility = ready?.facility;
   const oil =
     facility?.fuel === "Oil" &&
@@ -411,6 +417,15 @@ export default function ProjectBuild({
               </Alert>
             )}
           </div>
+          {ready && hydroSite && (
+            <p className="projectSitePurchaseNote">
+              {hydroSitePurchaseNote(
+                hydroSite.name,
+                ready.tile.maxPeakW,
+                ready.facility.peakW,
+              )}
+            </p>
+          )}
           {connection && combinedPayment && (
             <div className="projectCandidateActions projectConnectActions">
               <RadioGroup
@@ -460,21 +475,6 @@ export default function ProjectBuild({
               </Button>
             </div>
           )}
-          {ready &&
-            !connection &&
-            payment &&
-            ready.facility.fuel === "Hydro" &&
-            ready.facility.peakWh === undefined &&
-            ready.tile.hydroSiteId &&
-            getHydroSite(ready.tile.hydroSiteId) && (
-              <p>
-                {hydroSitePurchaseNote(
-                  getHydroSite(ready.tile.hydroSiteId)!.name,
-                  ready.tile.maxPeakW,
-                  ready.facility.peakW,
-                )}
-              </p>
-            )}
           {!connection && payment && (
             <div className="projectCandidateActions">
               {progress && <span role="status">{progress}</span>}

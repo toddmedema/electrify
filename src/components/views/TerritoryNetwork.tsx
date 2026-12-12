@@ -284,6 +284,9 @@ function TileNetwork(props: Props) {
     !reviewingBuildOpening &&
     !guidedBuildHidden;
   const [railFocusRequest, setRailFocusRequest] = React.useState(0);
+  const [mapRevealRequest, setMapRevealRequest] = React.useState<{
+    key: TerritoryMapTileKey;
+  }>();
   const [railSite, setRailSite] = React.useState<TerritoryTileId>();
   const [projectPending, setProjectPending] = React.useState(false);
   const [selected, setSelected] = useToolState<TerritoryMapTileKey | undefined>(
@@ -644,9 +647,11 @@ function TileNetwork(props: Props) {
     const focus = (site: (typeof views)[number]) => {
       const key = territoryMapTileKey(site.tile);
       setSelected(key);
-      if ((layout?.effectiveWidth ?? Infinity) <= 360) {
+      setMapRevealRequest({ key });
+      if (!desktopRail) {
+        clearProject();
         setInspected(key);
-        setActivation((value) => value + 1);
+        setInspectedFacilityId(undefined);
         returnToMap?.(true);
       }
     };
@@ -677,8 +682,9 @@ function TileNetwork(props: Props) {
     );
     if (site) focus(site);
   }, [
+    clearProject,
+    desktopRail,
     game,
-    layout?.effectiveWidth,
     returnToMap,
     setSelected,
     territorial,
@@ -963,6 +969,7 @@ function TileNetwork(props: Props) {
       {views.length > 0 && (
         <TerritoryHexMap
           regional={!network}
+          revealRequest={mapRevealRequest}
           onCloseInspection={view ? closeTileWindow : undefined}
           onCloseProject={showingLiveProject ? dismissProject : undefined}
           inspectionWindow={

@@ -286,6 +286,7 @@ interface Props {
   detailFacilityId?: number | null;
   selected?: TerritoryMapTileKey;
   inspected?: TerritoryMapTileKey;
+  revealRequest?: { key: TerritoryMapTileKey };
   onSelect: (id: TerritoryMapTileKey, inspect?: boolean) => void;
   onCloseInspection?: (restoreTileFocus?: boolean) => void;
   onCloseProject?: (event: KeyboardEvent) => void;
@@ -313,6 +314,7 @@ export default function TerritoryHexMap({
   detailFacilityId,
   selected,
   inspected,
+  revealRequest,
   onSelect,
   onCloseInspection,
   onCloseProject,
@@ -581,6 +583,7 @@ export default function TerritoryHexMap({
   const worldWidth = size.width / scale;
   const worldHeight = size.height / scale;
   const focusAfterNavigation = React.useRef<TerritoryMapTileKey>();
+  const handledReveal = React.useRef<typeof revealRequest>();
   const pointer = React.useRef<{
     id: number;
     x: number;
@@ -1066,14 +1069,6 @@ export default function TerritoryHexMap({
       element.removeEventListener("gestureend", gestureEnd);
     };
   }, [clearHover, panBy, zoomAt]);
-  React.useLayoutEffect(() => {
-    if (!focusAfterNavigation.current) return;
-    const target = stage.current?.querySelector<HTMLButtonElement>(
-      `[data-map-target="${focusAfterNavigation.current}"]`,
-    );
-    target?.focus({ preventScroll: true });
-    if (target) focusAfterNavigation.current = undefined;
-  }, [selected, cullCenter]);
   const renderedTiles = useStableArray(
     tiles.filter((tile) => {
       const point = hexCenter(tile);
@@ -1171,7 +1166,6 @@ export default function TerritoryHexMap({
   const tileHover = (view: TerritoryTileView) => {
     const { tile } = view;
     const conventionalHydro = placingConventionalHydro(project);
-    const hydroLabel = conventionalHydro ? hydroSiteHover(tile) : undefined;
     const unavailable = (reason: string) => ({
       color: "var(--blackout-red)",
       reason,
@@ -1181,7 +1175,7 @@ export default function TerritoryHexMap({
       reason,
     });
     if (showingProjectSites && projectSites?.has(territoryMapTileKey(tile)))
-      return available(hydroLabel ?? "Compatible site");
+      return available("Compatible site");
     if (view.ownerKey && !view.owned)
       return { color: color(view.ownerKey), reason: "" };
     if (showingProjectSites && !view.facility && !tile.city) {
@@ -1287,37 +1281,56 @@ export default function TerritoryHexMap({
       (wire) => rendered.has(wire.from) && rendered.has(wire.to),
     );
   }, [allWires, renderedTiles]);
-  const revealTile = (tile: { q: number; r: number }) => {
-    const target = hexCenter(tile);
-    const railWidth =
-      viewport.current
-        ?.closest(".territoryNetwork")
-        ?.querySelector<HTMLElement>(".desktopBuildRail")?.offsetWidth ?? 0;
-    setCamera((current) => ({
-      x:
-        current.x +
-        Math.max(
-          0,
-          target.x - current.x - Math.max(0, worldWidth / 2 - HEX_WIDTH),
-        ) +
-        Math.min(
-          0,
-          target.x -
-            current.x +
-            Math.max(0, worldWidth / 2 - HEX_WIDTH - railWidth / scale),
-        ),
-      y:
-        current.y +
-        Math.max(
-          0,
-          target.y - current.y - Math.max(0, worldHeight / 2 - 160 / scale),
-        ) +
-        Math.min(
-          0,
-          target.y - current.y + Math.max(0, worldHeight / 2 - 160 / scale),
-        ),
-    }));
-  };
+  const revealTile = React.useCallback(
+    (tile: { q: number; r: number }) => {
+      const target = hexCenter(tile);
+      const railWidth =
+        viewport.current
+          ?.closest(".territoryNetwork")
+          ?.querySelector<HTMLElement>(".desktopBuildRail")?.offsetWidth ?? 0;
+      setCamera((current) => ({
+        x:
+          current.x +
+          Math.max(
+            0,
+            target.x - current.x - Math.max(0, worldWidth / 2 - HEX_WIDTH),
+          ) +
+          Math.min(
+            0,
+            target.x -
+              current.x +
+              Math.max(0, worldWidth / 2 - HEX_WIDTH - railWidth / scale),
+          ),
+        y:
+          current.y +
+          Math.max(
+            0,
+            target.y - current.y - Math.max(0, worldHeight / 2 - 160 / scale),
+          ) +
+          Math.min(
+            0,
+            target.y - current.y + Math.max(0, worldHeight / 2 - 160 / scale),
+          ),
+      }));
+    },
+    [scale, setCamera, worldHeight, worldWidth],
+  );
+  React.useLayoutEffect(() => {
+    if (!revealRequest || handledReveal.current === revealRequest) return;
+    const tile = byKey.get(revealRequest.key)?.tile;
+    if (!tile) return;
+    handledReveal.current = revealRequest;
+    focusAfterNavigation.current = revealRequest.key;
+    revealTile(tile);
+  }, [byKey, revealRequest, revealTile]);
+  React.useLayoutEffect(() => {
+    if (!focusAfterNavigation.current) return;
+    const target = stage.current?.querySelector<HTMLButtonElement>(
+      `[data-map-target="${focusAfterNavigation.current}"]`,
+    );
+    target?.focus({ preventScroll: true });
+    if (target) focusAfterNavigation.current = undefined;
+  }, [selected, cullCenter, revealRequest]);
   const inspectTile = (
     tile: TerritoryTileView["tile"],
     fromPointer: boolean,
@@ -1992,12 +2005,11 @@ export default function TerritoryHexMap({
               ? money(projectSiteCapitalCost(projectSite))
               : undefined;
             const hover = tileHover(view);
-            const hydroTooBig =
-              !!project &&
-              placingConventionalHydro(project) &&
-              !!projectSiteSizeIssue(tile, project);
             const hydroLabel =
-              placingConventionalHydro(project) && !hydroTooBig
+              !view.reserved &&
+              !facility &&
+              (placingConventionalHydro(project) ||
+                (!showingProjectSites && regional && !territorial))
                 ? hydroSiteHover(tile)
                 : undefined;
             const pending = pendingIds.has(tile.id);
@@ -2008,7 +2020,7 @@ export default function TerritoryHexMap({
             const label = territorial
               ? `Inspect ${facility?.name ?? cityLabel ?? terrainLabel(tile)}${ownerText ? ` · ${ownerText}` : ""}`
               : regional
-                ? `Inspect ${facility?.name ?? cityLabel ?? terrainLabel(tile)} on map`
+                ? `Inspect ${facility?.name ?? cityLabel ?? hydroLabel ?? terrainLabel(tile)} on map`
                 : utility
                   ? `Inspect ${[view.owned ? "" : view.ownerName, "territory"].filter(Boolean).join(" ")}${cityLabel ? ` · ${cityLabel}` : ""}`
                   : `Inspect ${territoryTileLabel(tile)}`;
@@ -2018,15 +2030,19 @@ export default function TerritoryHexMap({
                 ? formatTerrainPercent(outputFactor)
                 : undefined;
             const siteNote =
-              project && projectSite
+              hydroLabel ??
+              (project && projectSite
                 ? projectPlacementNote(tile, project, placementCatalogue)
-                : undefined;
+                : undefined);
             const projectLabel = projectSite
               ? `${siteNote ? `${siteNote} · ` : ""}Total project cost ${projectPrice} · ${regional && !territorial ? "Available site" : projectSite.owned ? "Already connected" : "Connection included"}${outputModifier ? ` · ${outputModifier} estimated output vs flat terrain` : ""}`
               : undefined;
             const growth = tile.city && cityGrowth.get(tile.territoryId);
             const terrainAndStatus = [
-              valleyDevelopmentLabel(tile) ?? cityLabel ?? terrainLabel(tile),
+              valleyDevelopmentLabel(tile) ??
+                cityLabel ??
+                hydroLabel ??
+                terrainLabel(tile),
               growth &&
                 `New buildings: ${growth.map((sector) => CITY_GROWTH_LABEL[sector]).join(", ")}`,
               facility?.name,
@@ -2102,9 +2118,7 @@ export default function TerritoryHexMap({
                   undefined
                 }
                 data-unaffordable={unaffordable}
-                data-tooltip={
-                  hydroLabel ?? (projectSite ? projectLabel : tileTooltip)
-                }
+                data-tooltip={projectLabel ?? tileTooltip}
                 aria-busy={pending || undefined}
                 className={`territoryTileTarget${showName ? " territoryUtilityLabel" : ""}`}
                 style={
@@ -2122,13 +2136,11 @@ export default function TerritoryHexMap({
                 tabIndex={key === activeRoving ? 0 : -1}
                 aria-label={
                   showingProjectSites
-                    ? hydroLabel
-                      ? `Inspect ${hydroLabel}`
-                      : projectLabel
-                        ? `Inspect ${territoryTileLabel(tile)} · ${projectLabel}`
-                        : facility || tile.city
-                          ? label
-                          : `Inspect ${territoryTileLabel(tile)} · ${hover.reason || "unavailable for this project"}`
+                    ? projectLabel
+                      ? `Inspect ${hydroLabel ? projectLabel : `${territoryTileLabel(tile)} · ${projectLabel}`}`
+                      : facility || tile.city
+                        ? label
+                        : `Inspect ${hydroLabel ?? territoryTileLabel(tile)} · ${hover.reason || "unavailable for this project"}`
                     : quote && pricePreview
                       ? `Connection price for ${territoryTileLabel(tile)} · ${money(quote.price)}`
                       : quote

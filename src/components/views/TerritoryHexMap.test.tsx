@@ -1925,7 +1925,7 @@ function showNamedHydroMap() {
           Reveal Racine
         </button>
         <TerritoryHexMap
-          {...{ revealRequest }}
+          revealRequest={revealRequest}
           regional
           game={live}
           views={regionalMapViews(live)}
@@ -1947,6 +1947,8 @@ function showNamedHydroMap() {
 }
 
 it("reveals and focuses a selected Hydro site again after the camera pans away", () => {
+  jest.spyOn(HTMLElement.prototype, "clientWidth", "get").mockReturnValue(600);
+  jest.spyOn(HTMLElement.prototype, "clientHeight", "get").mockReturnValue(450);
   showNamedHydroMap();
   const viewport = screen.getByRole("region", { name: "Regional map" });
   const racine = screen.getByRole("button", { name: /Inspect Racine/ });
@@ -1956,19 +1958,19 @@ it("reveals and focuses a selected Hydro site again after the camera pans away",
   fireEvent.pointerDown(viewport, {
     button: 1,
     pointerId: 1,
-    clientX: 100,
+    clientX: 510,
     clientY: 100,
   });
   fireEvent.pointerMove(viewport, {
     buttons: 4,
     pointerId: 1,
-    clientX: 460,
+    clientX: 30,
     clientY: 100,
   });
   fireEvent.pointerUp(viewport, {
     button: 1,
     pointerId: 1,
-    clientX: 460,
+    clientX: 30,
     clientY: 100,
   });
   const panned = offset();
