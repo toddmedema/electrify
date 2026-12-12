@@ -344,15 +344,16 @@ such as `Menu_confirm` and `Gameplay_confirm`. The repository files alone do not
 Steamworks configuration. See Valve's [action manifest setup](https://partner.steamgames.com/doc/features/steam_controller/action_manifest_file).
 
 The default Xbox layout uses the D-pad or left stick to navigate, A to select, B to go back,
-X to open Build, Y or Start to pause or resume, and the left and right bumpers to slow down or
-speed up time. Move the right stick to aim the map's hover at a tile; the view follows the
-hovered tile, and A clicks it. Use the triggers to open bottom-nav panes in order, and click
-either stick to switch charts. Steam's displayed origins describe the equivalent inputs
+X to open Build, and Y or Start to pause or resume in solo play. In solo play, the bumpers
+change speed and the triggers cycle bottom-nav panes. Click either stick to switch charts.
+Use the right stick to aim at a tile or scroll an open tool.
+Steam's displayed origins describe the equivalent inputs
 on other controllers and follow player customization.
 
 In couch co-op, Start/Menu and Select/View toggle a centered shared menu and pause
 every company. Either controller can navigate the menu and shared Settings, which
-apply to all players. Each player pane has its own speed selector. B stays local
+apply to all players. The bumpers cycle tools and switch categories within Build.
+Each player pane has its own speed selector, with shortcuts on the triggers. B stays local
 Back during play; the full Controls legend appears along the bottom while the
 shared menu, Settings or Manual is open.
 

@@ -747,6 +747,191 @@ it.each([
   },
 );
 
+it("includes territorial Build when cycling from the map", async () => {
+  store.dispatch(delta({ inGame: true }));
+  store.dispatch(navigate("FACILITIES"));
+  window.electrifyCouch = {
+    role: "seat",
+    seatId: "local-p1",
+    getGeneration: () => 1,
+    ready: async () => {},
+    onMessage: () => () => {},
+    post: jest.fn(),
+  };
+  const open = jest.fn();
+  render(
+    <main className="base_main">
+      <div className="gameWorkspace">
+        <nav className="gameActionDock">
+          <button id="buildNav" className="gameDockBuild" onClick={open}>
+            Build
+          </button>
+          <button data-game-destination="FLEET">Fleet</button>
+        </nav>
+      </div>
+    </main>,
+  );
+  const f = bridge();
+  stop = startDesktopInput(store, f.desktop);
+  await act(async () => Promise.resolve());
+  f.emit({ actions: ["nextPane"] });
+  expect(open).toHaveBeenCalledTimes(1);
+});
+
+it("moves controller focus into a floating tool without moving its window", async () => {
+  store.dispatch(delta({ inGame: true }));
+  store.dispatch(navigate("INSIGHTS"));
+  const moveWindow = jest.fn((event) => event.preventDefault());
+  render(
+    <main className="base_main">
+      <div className="gameWorkspace">
+        <section data-game-tool="INSIGHTS" data-map-window-front="true">
+          <h2 tabIndex={0} className="gameToolTitle" onKeyDown={moveWindow}>
+            Insights
+          </h2>
+          <div className="gameToolBody">
+            <button>Time range</button>
+          </div>
+        </section>
+      </div>
+    </main>,
+  );
+  screen.getByRole("heading", { name: "Insights" }).focus();
+  const f = bridge();
+  stop = startDesktopInput(store, f.desktop);
+  await act(async () => Promise.resolve());
+  f.emit({ actions: ["down"] });
+  expect(screen.getByRole("button", { name: "Time range" })).toHaveFocus();
+  expect(moveWindow).not.toHaveBeenCalled();
+});
+
+it("leaves the shared menu closed when Back has no local action", async () => {
+  store.dispatch(delta({ inGame: true }));
+  store.dispatch(navigate("FACILITIES"));
+  const post = jest.fn();
+  window.electrifyCouch = {
+    role: "seat",
+    seatId: "local-p1",
+    getGeneration: () => 1,
+    ready: async () => {},
+    onMessage: () => () => {},
+    post,
+  };
+  const crypto = Object.getOwnPropertyDescriptor(globalThis, "crypto");
+  Object.defineProperty(globalThis, "crypto", {
+    configurable: true,
+    value: { randomUUID: () => "00000000-0000-4000-8000-000000000000" },
+  });
+  render(
+    <main className="base_main">
+      <div className="gameWorkspace" />
+    </main>,
+  );
+  const f = bridge();
+  stop = startDesktopInput(store, f.desktop);
+  await act(async () => Promise.resolve());
+  try {
+    f.emit({ actions: ["back"] });
+    expect(post).not.toHaveBeenCalled();
+  } finally {
+    if (crypto) Object.defineProperty(globalThis, "crypto", crypto);
+    else Reflect.deleteProperty(globalThis, "crypto");
+  }
+});
+
+it("adjusts Build capacity by one on tap and accelerates only while the D-pad is held", async () => {
+  store.dispatch(delta({ inGame: true }));
+  store.dispatch(navigate("BUILD_GENERATORS"));
+  window.electrifyCouch = {
+    role: "seat",
+    seatId: "local-p1",
+    getGeneration: () => 1,
+    ready: async () => {},
+    onMessage: () => () => {},
+    post: jest.fn(),
+  };
+  render(
+    <main className="base_main">
+      <div className="gameWorkspace">
+        <section
+          data-game-tool="BUILD_GENERATORS"
+          className="tileWorkspaceBuilding"
+        >
+          <button>Choose turbine</button>
+          <span className="constructionCapacitySlider">
+            <input type="range" min={0} max={100} defaultValue={20} />
+          </span>
+        </section>
+      </div>
+    </main>,
+  );
+  const selected = screen.getByRole("button", { name: "Choose turbine" });
+  selected.focus();
+  const size = screen.getByRole("slider") as HTMLInputElement;
+  const f = bridge();
+  stop = startDesktopInput(store, f.desktop);
+  await act(async () => Promise.resolve());
+  const sample = (dpadHorizontal: -1 | 0 | 1, delay = 0) => {
+    act(() => jest.advanceTimersByTime(delay));
+    f.emit({ dpadHorizontal });
+  };
+  sample(1);
+  expect(size.value).toBe("21");
+  sample(1, 499);
+  expect(size.value).toBe("21");
+  sample(1, 1);
+  expect(size.value).toBe("22");
+  sample(1, 99);
+  expect(size.value).toBe("22");
+  sample(1, 1);
+  expect(size.value).toBe("23");
+
+  for (let sampleIndex = 0; sampleIndex < 10; sampleIndex++) sample(1, 100);
+  const afterRamp = Number(size.value);
+  sample(1, 50);
+  expect(size.value).toBe(String(afterRamp + 1));
+  sample(0);
+  sample(0, 500);
+  expect(size.value).toBe(String(afterRamp + 1));
+  sample(-1);
+  expect(size.value).toBe(String(afterRamp));
+  sample(-1, 100);
+  expect(size.value).toBe(String(afterRamp));
+  expect(selected).toHaveFocus();
+});
+
+it("confirms the current map tile before any directional input in couch play", async () => {
+  store.dispatch(delta({ inGame: true }));
+  store.dispatch(navigate("FACILITIES"));
+  window.electrifyCouch = {
+    role: "seat",
+    seatId: "local-p1",
+    getGeneration: () => 1,
+    ready: async () => {},
+    onMessage: () => () => {},
+    post: jest.fn(),
+  };
+  const inspect = jest.fn();
+  render(
+    <main className="base_main">
+      <div className="gameWorkspace">
+        <div className="territoryMap">
+          <div className="territoryMapViewport" tabIndex={-1}>
+            <button data-map-target="home" tabIndex={0} onClick={inspect}>
+              Home tile
+            </button>
+          </div>
+        </div>
+      </div>
+    </main>,
+  );
+  const f = bridge();
+  stop = startDesktopInput(store, f.desktop);
+  await act(async () => Promise.resolve());
+  f.emit({ actions: ["confirm"] });
+  expect(inspect).toHaveBeenCalledTimes(1);
+});
+
 function hoverConfirmScenario(focusInMap: boolean) {
   store.dispatch(delta({ inGame: true }));
   store.dispatch(navigate("FACILITIES"));

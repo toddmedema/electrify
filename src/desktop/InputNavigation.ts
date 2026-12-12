@@ -1,6 +1,8 @@
 import { focusInitialDialogAction } from "../components/base/dialogFocus";
 import { revealControl } from "../components/base/RevealControl";
 
+export type InputDirection = "up" | "down" | "left" | "right";
+
 const controlSelector =
   "button,a[href],input,select,textarea,summary,[role=button],[tabindex]";
 const popupSelector = "[role=dialog],[role=menu],[role=listbox]";
@@ -15,7 +17,7 @@ const keyCodes: Record<string, number> = {
   ArrowDown: 40,
 };
 
-function visible(element: HTMLElement): boolean {
+export function isVisibleInputElement(element: HTMLElement): boolean {
   // Native closed disclosures retain geometry for content-visibility layout, but cannot take focus.
   for (
     let details = element.closest("details:not([open])");
@@ -33,7 +35,7 @@ function visible(element: HTMLElement): boolean {
 }
 
 function activePopup(popup: HTMLElement): boolean {
-  if (!visible(popup)) return false;
+  if (!isVisibleInputElement(popup)) return false;
   // Scenario choices and project site selection share input with the workspace.
   if (popup.getAttribute("aria-modal") === "false") return false;
   if (!popup.matches('[role="listbox"].MuiMenu-list')) return true;
@@ -54,7 +56,7 @@ export function inputScope(): HTMLElement {
   if (popups.length) return popups[popups.length - 1];
   const screens = Array.from(
     document.querySelectorAll<HTMLElement>(".base_main:not([inert])"),
-  ).filter(visible);
+  ).filter(isVisibleInputElement);
   const screen = screens[screens.length - 1];
   const container = screen?.closest<HTMLElement>(".app_container");
   const tutorial = container?.querySelector<HTMLElement>(".tutorialHud");
@@ -62,7 +64,9 @@ export function inputScope(): HTMLElement {
   // Popups above still own input, and inert outgoing screens stay unavailable.
   const frame = screen?.closest<HTMLElement>(".appFrame");
   if (frame) return frame;
-  return tutorial && visible(tutorial) ? container! : (screen ?? document.body);
+  return tutorial && isVisibleInputElement(tutorial)
+    ? container!
+    : (screen ?? document.body);
 }
 
 export function visibleControls(
@@ -77,13 +81,13 @@ export function visibleControls(
       element.matches(controlSelector) &&
       (!tabStopsOnly || element.tabIndex >= 0) &&
       !element.matches(":disabled,[aria-disabled=true]") &&
-      visible(element),
+      isVisibleInputElement(element),
   );
 }
 
 function actionTarget(scope: HTMLElement): HTMLElement {
   const active = document.activeElement;
-  if (active instanceof HTMLElement && visible(active)) {
+  if (active instanceof HTMLElement && isVisibleInputElement(active)) {
     if (scope.contains(active)) return active;
     // Autocomplete keeps real focus in its input while its listbox is portaled.
     const owned = `${active.getAttribute("aria-controls") ?? ""} ${active.getAttribute("aria-owns") ?? ""}`;
@@ -141,11 +145,23 @@ function changeValue(
   element.dispatchEvent(new Event("change", { bubbles: true }));
 }
 
+export function adjustInputRange(element: HTMLInputElement, step: number) {
+  const min = Number(element.min || 0);
+  const max = Number(element.max || 100);
+  const increment = element.step === "any" ? 1 : Number(element.step || 1);
+  changeValue(
+    element,
+    String(
+      Math.max(min, Math.min(max, Number(element.value) + step * increment)),
+    ),
+  );
+}
+
 /** Follow rendered rows, keeping a scrolling list together before leaving for fixed chrome. */
 function spatialDestination(
   target: HTMLElement,
   controls: HTMLElement[],
-  direction: "up" | "down" | "left" | "right",
+  direction: InputDirection,
 ): HTMLElement | undefined {
   const from = target.getBoundingClientRect();
   if (!from.width || !from.height) return undefined;
@@ -231,9 +247,9 @@ function spatialDestination(
 
 /** Widget handlers get the first opportunity; native browser defaults need an explicit update. */
 export function moveInputFocus(
-  direction: "up" | "down" | "left" | "right",
+  direction: InputDirection,
+  scope = inputScope(),
 ): void {
-  const scope = inputScope();
   const target = actionTarget(scope);
   const vertical = direction === "up" || direction === "down";
   const step = direction === "up" || direction === "left" ? -1 : 1;
@@ -241,6 +257,18 @@ export function moveInputFocus(
   const select = target instanceof HTMLSelectElement;
   const row = target.closest<HTMLTableRowElement>("#gameSetupTable tr");
   const secondary = target.matches(secondaryControl);
+  // The tool heading's arrow keys move floating windows for keyboard users.
+  // Controller directions enter the panel body from its heading or the dock.
+  if (
+    scope.matches("[data-game-tool]") &&
+    (target === scope || target.matches(".gameToolTitle"))
+  ) {
+    const body = scope.querySelector<HTMLElement>(".gameToolBody");
+    const controls = visibleControls(body ?? scope);
+    const next = step > 0 ? controls[0] : controls.at(-1);
+    if (next) focus(next);
+    return;
+  }
   if (!vertical && row) {
     const controls = visibleControls(row);
     const paired = secondary
@@ -260,15 +288,7 @@ export function moveInputFocus(
     const arrow = `Arrow${direction[0].toUpperCase()}${direction.slice(1)}`;
     if (key(target, arrow).defaultPrevented) return;
     if (range) {
-      const min = Number(target.min || 0);
-      const max = Number(target.max || 100);
-      const increment = target.step === "any" ? 1 : Number(target.step || 1);
-      changeValue(
-        target,
-        String(
-          Math.max(min, Math.min(max, Number(target.value) + step * increment)),
-        ),
-      );
+      adjustInputRange(target, step);
       return;
     }
     if (select) {
@@ -322,7 +342,10 @@ export function confirmInput(): void {
     // Focus a newly entered surface without choosing its first action immediately.
     return;
   }
-  if (!visible(target) || target.matches(":disabled,[aria-disabled=true]"))
+  if (
+    !isVisibleInputElement(target) ||
+    target.matches(":disabled,[aria-disabled=true]")
+  )
     return;
   // Confirm lifts/drops a reorder; arrows move it and Back cancels through its own sensor.
   if (target.matches("[data-rfd-drag-handle-draggable-id]")) {
@@ -351,7 +374,7 @@ export function confirmElement(element: HTMLElement): void {
   )
     element.click();
   requestAnimationFrame(() => {
-    if (document.activeElement === element && visible(element))
+    if (document.activeElement === element && isVisibleInputElement(element))
       revealControl(element);
   });
 }

@@ -45,6 +45,7 @@ function fixture(definition = manifest) {
   const state = {
     controllers: [1n],
     down: new Set(),
+    sticks: new Map(),
     now: 0,
     origin: 1,
     active: true,
@@ -76,6 +77,19 @@ function fixture(definition = manifest) {
     activate: (_input, controller, set) => sets.set(controller, set),
     action: (_input, name) =>
       available.some(([, set]) => value(value(set, "Button"), name)) ? name : 0,
+    analogHandle: (_input, name) =>
+      value(available, "Gameplay")?.some(
+        ([category, actions]) =>
+          category === "StickPadGyro" && value(actions, name),
+      )
+        ? name
+        : 0,
+    analogData: (_input, controller, action) => ({
+      bActive: action.startsWith(`${sets.get(controller)}_`),
+      x: 0,
+      y: 0,
+      ...state.sticks.get(`${controller}:${action}`),
+    }),
     data: (_input, controller, action) => ({
       bActive: state.active && action.startsWith(`${sets.get(controller)}_`),
       bState: state.down.has(action),
@@ -118,6 +132,12 @@ test("manifest supplies unique, localized actions and every default layout binds
   const definitions = value(manifest, "actions");
   const english = value(value(manifest, "localization"), "english");
   const names = new Set();
+  const analogActions = value(value(definitions, "Gameplay"), "StickPadGyro");
+  for (const [name, definition] of analogActions) {
+    assert.equal(value(definition, "input_mode"), "joystick_move");
+    assert.ok(value(english, value(definition, "title").slice(1)));
+    names.add(name);
+  }
   for (const [context, actions] of Object.entries(ACTION_SETS)) {
     const set = value(definitions, context);
     assert.ok(value(english, value(set, "title").slice(1)));
@@ -152,12 +172,20 @@ test("manifest supplies unique, localized actions and every default layout binds
     for (const preset of presets) {
       const context = value(preset, "name");
       const bound = new Set();
+      const analogBindings = new Map();
       const byInput = new Map();
       const bySourceInput = new Map();
       for (const [id] of value(preset, "group_source_bindings")) {
         const group = groups.find((candidate) => value(candidate, "id") === id);
         assert.ok(group, `${file} preset references a missing group`);
         const source = value(value(preset, "group_source_bindings"), id);
+        const analogAction = value(group, "gameactions")?.find(
+          ([set]) => set === context,
+        )?.[1];
+        if (analogAction) {
+          assert.equal(value(group, "mode"), "joystick_move", file);
+          analogBindings.set(source, analogAction);
+        }
         for (const [inputName, input] of value(group, "inputs")) {
           const binding = value(
             value(value(value(input, "activators"), "Full_Press"), "bindings"),
@@ -179,13 +207,29 @@ test("manifest supplies unique, localized actions and every default layout binds
       }
       assert.deepEqual(
         [...bound].sort(),
-        ACTION_SETS[context].map((action) => `${context}_${action}`).sort(),
+        ACTION_SETS[context]
+          .filter((action) => !action.startsWith("pan"))
+          .map((action) => `${context}_${action}`)
+          .sort(),
       );
       if (context === "Gameplay") {
         assert.equal(byInput.get("left_bumper"), "Gameplay_speedDown", file);
         assert.equal(byInput.get("right_bumper"), "Gameplay_speedUp", file);
-        // The shoulder triggers open bottom-nav panes in order; the stick clicks
-        // keep chart switching reachable.
+        assert.deepEqual(
+          [...analogBindings.values()].sort(),
+          analogActions.map(([name]) => name).sort(),
+          file,
+        );
+        assert.equal(
+          analogBindings.get("joystick active"),
+          "Gameplay_leftStick",
+          file,
+        );
+        assert.equal(
+          analogBindings.get("right_joystick active"),
+          "Gameplay_rightStick",
+          file,
+        );
         assert.equal(
           bySourceInput.get("left_trigger active click"),
           "Gameplay_previousPane",
@@ -229,6 +273,60 @@ test("manifest supplies unique, localized actions and every default layout binds
       );
     }
   }
+});
+
+test("couch routes linear stick axes and a horizontal hold only to their controller", () => {
+  const f = fixture();
+  f.state.controllers = [1n, 2n];
+  const frames = [];
+  f.input.setDeviceMode(true);
+  f.input.setDevicePublisher((devices) => frames.push(devices));
+  f.input.setDeviceContext("1", "Gameplay");
+  f.poll();
+  f.poll();
+  f.state.sticks.set("1:Gameplay_leftStick", { x: 0.3, y: 0 });
+  f.state.sticks.set("1:Gameplay_rightStick", { x: 0, y: 0.7 });
+  f.state.down.add("Gameplay_right");
+  f.poll();
+  assert.deepEqual(frames.at(-1)[0].sticks, {
+    leftStick: { x: 0.3, y: -0 },
+    rightStick: { x: 0, y: -0.7 },
+  });
+  assert.equal(frames.at(-1)[0].dpadHorizontal, 1);
+  assert.equal(frames.at(-1)[1].sticks, undefined);
+  f.poll();
+  assert.deepEqual(frames.at(-1)[0].actions, []);
+  assert.equal(frames.at(-1)[0].dpadHorizontal, 1);
+  f.state.sticks.set("1:Gameplay_leftStick", { x: 0.01, y: 0 });
+  f.state.sticks.delete("1:Gameplay_rightStick");
+  f.release();
+  assert.deepEqual(frames.at(-1)[0].sticks, {});
+  assert.equal(frames.at(-1)[0].dpadHorizontal, 0);
+});
+
+test("couch bumpers switch panes and triggers retain speed controls with the matching glyphs", () => {
+  const f = fixture();
+  f.input.setContext("Gameplay");
+  f.input.setDeviceMode(true);
+  const frames = [];
+  f.input.setDevicePublisher((devices) => frames.push(devices));
+  f.api.origins = (_input, _controller, _set, action, buffer) => {
+    const origin = { Gameplay_speedUp: 1, Gameplay_nextPane: 2 }[action];
+    if (!origin) return 0;
+    buffer.writeInt32LE(origin);
+    return 1;
+  };
+  f.api.label = (_input, origin) => (origin === 1 ? "RB" : "RT");
+  f.poll();
+  f.poll();
+  f.press("speedUp");
+  assert.deepEqual(f.frames.at(-1).actions, ["speedUp"]);
+  assert.deepEqual(frames.at(-1)[0].actions, ["nextPane"]);
+  assert.equal(frames.at(-1)[0].glyphs.nextPane.label, "RB");
+  assert.equal(frames.at(-1)[0].glyphs.speedUp.label, "RT");
+  f.release();
+  f.press("nextPane");
+  assert.deepEqual(frames.at(-1)[0].actions, ["speedUp"]);
 });
 
 test("real authored manifest resolves Menu and Gameplay actions through the polling API", () => {
@@ -418,8 +516,8 @@ test("optional native symbol failures do not disable other Steam APIs", () => {
   };
   const struct = {};
   assert.ok(loadInputFunctions(library, { struct: () => struct }));
-  assert.equal(calls.length, Object.keys(INPUT_DECLARATIONS).length + 2);
-  assert.deepEqual(calls.at(-2), [
+  assert.equal(calls.length, Object.keys(INPUT_DECLARATIONS).length + 5);
+  assert.deepEqual(calls.at(-5), [
     "SteamAPI_ISteamInput_GetDigitalActionData",
     struct,
     ["void *", "uint64_t", "uint64_t"],

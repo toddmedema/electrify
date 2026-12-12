@@ -1,5 +1,11 @@
 import { flushSync } from "react-dom";
-import { isMapPanAction, panMapWithController } from "./MapPan";
+import { digitalMapPan, isMapPanAction, panMapWithController } from "./MapPan";
+import {
+  inputRepeater,
+  scrollControllerPane,
+  sizeRepeatInterval,
+  stickDirection,
+} from "./InputMotion";
 import { revealControl } from "../components/base/RevealControl";
 import type { AppStore } from "../Store";
 import type {
@@ -13,12 +19,15 @@ import type { CardNameType } from "../Types";
 import { setSpeed } from "../reducers/Game";
 import { navigate } from "../reducers/Card";
 import {
+  adjustInputRange,
   backInput,
   confirmElement,
   confirmInput,
   inputScope,
+  isVisibleInputElement,
   moveInputFocus,
   visibleControls,
+  type InputDirection,
 } from "./InputNavigation";
 import {
   applyTextInput,
@@ -42,6 +51,19 @@ const overlay = (scope: HTMLElement) =>
   scope.matches(
     '[role="dialog"],[role="menu"],[role="listbox"],.MuiModal-root,[data-manual-help],[data-scenario-choice],[data-data-center-guide]',
   );
+const directions = ["up", "down", "left", "right"] as const;
+const directionAction = (
+  action: DesktopInputAction,
+): action is InputDirection =>
+  (directions as readonly string[]).includes(action);
+const activeTool = (scope: HTMLElement) =>
+  Array.from(
+    scope.querySelectorAll<HTMLElement>(
+      '.tileWorkspaceBuilding, [data-map-window-front="true"]:not([data-game-tool="TILE"])',
+    ),
+  ).find(isVisibleInputElement);
+const mapViewport = (scope: HTMLElement) =>
+  scope.querySelector<HTMLElement>(".territoryMapViewport");
 
 /** Semantic actions operate the existing controls, including their tutorial and co-op rules. */
 export function startDesktopInput(
@@ -62,6 +84,9 @@ export function startDesktopInput(
   let mapFocusFrame: number | undefined;
   let editingText = false;
   let choosingTextOption: HTMLElement | null = null;
+  const repeatStick = inputRepeater<InputDirection>();
+  const repeatSize = inputRepeater<number>(sizeRepeatInterval);
+  const couchSeat = window.electrifyCouch?.role === "seat";
   const gameplay = () =>
     !!document.querySelector(".base_main:not([inert]) .gameWorkspace");
   const controls = () => visibleControls(inputScope());
@@ -121,7 +146,15 @@ export function startDesktopInput(
   /** Change the owning seat's requested speed, preserving its last running choice and ready-up intent.
    * Solo input activates only the speed buttons available in the current layout. */
   const speed = (action: "pause" | "speedUp" | "speedDown") => {
-    const clock = store.getState().game.multiplayer?.clock;
+    const multiplayer = store.getState().game.multiplayer;
+    if (couchSeat && multiplayer?.buildingStartingGrid) {
+      if (action === "pause")
+        controls()
+          .find((button) => button.hasAttribute("data-starting-grid-ready"))
+          ?.click();
+      return;
+    }
+    const clock = multiplayer?.clock;
     if (clock) {
       const speeds = ["PAUSED", "SLOW", "NORMAL", "FAST", "ULTRA"] as const;
       const selected = clock?.selectedSpeed ?? "PAUSED";
@@ -175,10 +208,28 @@ export function startDesktopInput(
   const pane = (delta: number) => {
     if (mapFocusFrame !== undefined) cancelAnimationFrame(mapFocusFrame);
     mapFocusFrame = undefined;
+    const tool = activeTool(inputScope());
+    if (couchSeat && tool?.dataset.gameTool === "BUILD_GENERATORS") {
+      const tabs = visibleControls(tool, { tabStopsOnly: false }).filter(
+        (button) => button.matches('.constructionTabs [role="tab"]'),
+      );
+      const next =
+        tabs[
+          tabs.findIndex(
+            (tab) => tab.getAttribute("aria-selected") === "true",
+          ) + delta
+        ];
+      if (next) {
+        next.click();
+        next.focus({ preventScroll: true });
+        return;
+      }
+      if (!tabs.length) return;
+    }
     const available = controls();
     // The Build catalogue overlays the entire window stack. Dismiss it through
     // the dock before a pane shortcut focuses a tool underneath it.
-    if (document.activeElement?.closest(".tileWorkspaceBuilding"))
+    if (!couchSeat && document.activeElement?.closest(".tileWorkspaceBuilding"))
       available
         .find((control) =>
           control.matches('.gameDockBuild[aria-expanded="true"]'),
@@ -188,15 +239,19 @@ export function startDesktopInput(
       (button) =>
         button.matches(".gameActionDock button") &&
         button.dataset.gameDestination !== "FACILITIES" &&
-        // A territorial Build action starts project selection outside the tool stack.
-        !button.matches(".gameDockBuild:not([data-game-destination])"),
+        (couchSeat ||
+          !button.matches(".gameDockBuild:not([data-game-destination])")),
     );
     const card = store.getState().card.name;
     const active =
+      tool?.dataset.gameTool ??
       document.activeElement?.closest<HTMLElement>("[data-game-tool]")?.dataset
-        .gameTool ?? (card.startsWith("BUILD_") ? "BUILD_GENERATORS" : card);
+        .gameTool ??
+      (card.startsWith("BUILD_") ? "BUILD_GENERATORS" : card);
     const opened = buttons.findIndex(
-      (button) => button.getAttribute("aria-controls") === `tool-${active}`,
+      (button) =>
+        button.getAttribute("aria-controls") === `tool-${active}` ||
+        button.dataset.gameDestination === active,
     );
     const current = opened + 1;
     const next = (current + delta + buttons.length + 1) % (buttons.length + 1);
@@ -208,6 +263,7 @@ export function startDesktopInput(
           return;
         const mapControls = controls();
         const entry =
+          (couchSeat ? mapViewport(inputScope()) : null) ??
           mapControls.find((control) =>
             control.matches(".territoryMapBuyToggle"),
           ) ??
@@ -282,9 +338,30 @@ export function startDesktopInput(
         return;
       }
       feedback("confirm");
-    } else if (["up", "down", "left", "right"].includes(action)) {
+    } else if (directionAction(action)) {
+      const tool = !overlay(scope) && activeTool(scope);
+      if (
+        couchSeat &&
+        gameplay() &&
+        !overlay(scope) &&
+        !tool &&
+        mapViewport(scope)
+      ) {
+        panMapWithController(scope, {
+          x: action === "right" ? 1 : action === "left" ? -1 : 0,
+          y: action === "down" ? 1 : action === "up" ? -1 : 0,
+        });
+        feedback("select");
+        return;
+      }
       const textControl = focusedTextControl();
-      moveInputFocus(action as "up" | "down" | "left" | "right");
+      // A focused window heading enters the tool body. Solo players can
+      // otherwise navigate between that body and the shared tutorial HUD.
+      const navigationScope =
+        tool && (couchSeat || document.activeElement?.matches(".gameToolTitle"))
+          ? tool
+          : scope;
+      moveInputFocus(action, navigationScope);
       choosingTextOption =
         (action === "up" || action === "down") &&
         textControl &&
@@ -349,7 +426,20 @@ export function startDesktopInput(
         target === document.body ||
         (target instanceof HTMLElement && !!target.closest(".territoryMap"));
       if (hoveredTile && aimingAtMap) confirmElement(hoveredTile);
-      else confirmInput();
+      else {
+        const currentTile =
+          couchSeat &&
+          gameplay() &&
+          !overlay(scope) &&
+          !activeTool(scope) &&
+          (target === document.body || target === mapViewport(scope))
+            ? mapViewport(scope)?.querySelector<HTMLElement>(
+                'button[data-map-target][tabindex="0"]',
+              )
+            : null;
+        if (currentTile) confirmElement(currentTile);
+        else confirmInput();
+      }
       feedback("confirm");
     } else if (action === "back") {
       choosingTextOption = null;
@@ -357,12 +447,7 @@ export function startDesktopInput(
       const cardBefore = store.getState().card;
       if (!backInput() && !blocked && store.getState().card === cardBefore) {
         if (gameplay()) {
-          if (window.electrifyCouch?.role === "seat")
-            window.electrifyCouch.post({
-              kind: "global-menu",
-              requestId: crypto.randomUUID(),
-            });
-          else
+          if (!couchSeat)
             document
               .querySelector<HTMLElement>(
                 ".base_main:not([inert]) .gameMenuButton",
@@ -401,36 +486,96 @@ export function startDesktopInput(
       !foreground ||
       (!window.electrifyCouch && document.visibilityState === "hidden") ||
       store.getState().saves.transitioning ||
-      !frame.connected ||
-      !frame.actions.length
-    )
+      !frame.connected
+    ) {
+      repeatStick();
+      repeatSize();
       return;
+    }
+    const leftStick = frame.sticks?.leftStick;
+    const rightStick = frame.sticks?.rightStick;
+    if (
+      !frame.actions.length &&
+      !leftStick &&
+      !rightStick &&
+      !frame.dpadHorizontal
+    ) {
+      repeatStick();
+      repeatSize();
+      return;
+    }
     document.documentElement.dataset.controllerInput = "true";
     // Prefer one-shot intent over a held direction repeating in the same sample.
     // One intent per sample also keeps simultaneous buttons out of a newly opened dialog.
     const actions = frame.actions.filter((action) => !isMapPanAction(action));
-    const action =
-      actions.find(
-        (action) => !["up", "down", "left", "right"].includes(action),
-      ) ?? actions[0];
+    const button = actions.find((action) => !directionAction(action));
     const entering = !getInputPresentation().active;
     // Confirm belongs to the control the player focused. Entering controller
     // layout can unmount it (for example, the floating left bar).
-    if (entering && action === "confirm") {
-      act(action);
+    if (entering && button === "confirm") {
+      act(button);
       present({ active: true });
     } else {
       // Navigation must see the new dock and its pane order on the first press.
       if (entering) flushSync(() => present({ active: true }));
-      if (action) act(action);
       const scope = inputScope();
-      if (gameplay() && !overlay(scope))
-        panMapWithController(scope, frame.actions);
+      const inGame = gameplay() && !overlay(scope);
+      const tool = inGame ? activeTool(scope) : null;
+      const slider =
+        couchSeat && tool?.dataset.gameTool === "BUILD_GENERATORS"
+          ? tool.querySelector<HTMLInputElement>(
+              '.constructionCapacitySlider input[type="range"]:not(:disabled)',
+            )
+          : null;
+      const sizeDirection = slider
+        ? (frame.dpadHorizontal ??
+          (actions.includes("left") ? -1 : actions.includes("right") ? 1 : 0))
+        : 0;
+      const sizeStep = repeatSize(
+        sizeDirection || undefined,
+        slider ?? undefined,
+      );
+      const aiming = inGame && !tool && !!mapViewport(scope);
+      const focusDirection =
+        aiming && couchSeat ? undefined : stickDirection(leftStick);
+      const stickStep = repeatStick(focusDirection, tool ?? scope);
+      const direction =
+        actions.find(
+          (action) =>
+            directionAction(action) &&
+            !(slider && (action === "left" || action === "right")),
+        ) ?? (stickStep ? focusDirection : undefined);
+      if (button) act(button);
+      else if (sizeStep && slider) adjustInputRange(slider, sizeDirection);
+      else if (direction) act(direction);
+
+      if (!button && inGame) {
+        const digitalPan = digitalMapPan(frame.actions);
+        if (tool) scrollControllerPane(tool, rightStick?.y ?? digitalPan.y);
+        else if (aiming && !direction) {
+          const stick =
+            rightStick &&
+            (!leftStick ||
+              !couchSeat ||
+              Math.hypot(rightStick.x, rightStick.y) >=
+                Math.hypot(leftStick.x, leftStick.y))
+              ? rightStick
+              : couchSeat
+                ? leftStick
+                : undefined;
+          panMapWithController(scope, {
+            ...(stick ?? digitalPan),
+            continuous: !!stick,
+          });
+        }
+      }
     }
     sync();
   });
   const stopFocus = desktop.onGameFocusChanged((focused) => {
     foreground = focused;
+    repeatStick();
+    repeatSize();
   });
   const stopQuit = desktop.onBeforeQuit(() => {
     foreground = false;
@@ -529,6 +674,8 @@ export function startDesktopInput(
   const handoff = () => {
     clearPointer();
     choosingTextOption = null;
+    repeatStick();
+    repeatSize();
     delete document.documentElement.dataset.controllerInput;
     present({ active: false });
   };

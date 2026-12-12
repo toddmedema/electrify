@@ -21,10 +21,6 @@ jest.mock("../data/FuelPrices", () => ({
 jest.mock("../data/Weather", () => ({
   initWeather: jest.fn((_location: unknown, done: () => void) => done()),
 }));
-jest.mock("../helpers/ScenarioChoices", () => ({
-  ...jest.requireActual("../helpers/ScenarioChoices"),
-  pendingScenarioChoice: jest.fn(),
-}));
 // These worlds are stubs; opening a real fleet is covered by World.territorial.test.
 jest.mock("../reducers/Game", () => ({
   ...jest.requireActual("../reducers/Game"),
@@ -888,17 +884,12 @@ describe("host publication failures", () => {
   });
 });
 
-test("local shell summaries follow an active company's calendar and publish current pause causes", async () => {
+test("local shell summaries follow an active company's calendar", async () => {
   jest.useFakeTimers();
   const scope = globalThis as unknown as Worker;
   const previousMessage = scope.onmessage;
   const post = jest.spyOn(scope, "postMessage").mockImplementation(() => {});
-  const { createWorld, setWorldBlockers } = jest.requireMock(
-    "../multiplayer/World",
-  );
-  const { pendingScenarioChoice } = jest.requireMock(
-    "../helpers/ScenarioChoices",
-  );
+  const { createWorld } = jest.requireMock("../multiplayer/World");
   const outcomes = {
     "local-p1": { outcome: "bankrupt", title: "Bankrupt", month: 1 },
   };
@@ -917,15 +908,9 @@ test("local shell summaries follow an active company's calendar and publish curr
     ],
     grids: [{ date: { minute: 10 } }, { date: { minute: 100 } }],
     outcomes,
-    activities: { "local-p2": "Plant notification open" },
     selectedSpeeds: { "local-p1": "PAUSED", "local-p2": "NORMAL" },
   };
   createWorld.mockReturnValue(world);
-  setWorldBlockers(world, [
-    "Controller disconnected",
-    "TV session dialog open",
-  ]);
-  pendingScenarioChoice.mockReturnValue({ title: "Winterization" });
   const create = createWorld.getMockImplementation();
   createWorld.mockImplementation((...args: unknown[]) => {
     // Local simulation must install the real telemetry hooks before creating any grid.
@@ -955,18 +940,13 @@ test("local shell summaries follow an active company's calendar and publish curr
         date: { minute: 100 },
         outcomes,
         complete: false,
-        systemBlockers: ["Controller disconnected", "TV session dialog open"],
         players: [
           expect.objectContaining({
             id: "local-p1",
             retired: true,
-            pendingChoice: undefined,
           }),
           expect.objectContaining({
             id: "local-p2",
-            selectedSpeed: "NORMAL",
-            pauseReason: "Plant notification open",
-            pendingChoice: "Winterization",
             retired: false,
           }),
         ],

@@ -149,7 +149,7 @@ it.each(TERRAINS)(
     model.parts.slice(1).forEach((part) => {
       const water = isWater(part);
       expect(part).toMatchObject({
-        castsShadow: !water && terrain !== "hills",
+        castsShadow: !water && terrain !== "hills" && terrain !== "lake",
         receivesShadow: water,
       });
       expect(part.motion).toBeUndefined();
@@ -186,34 +186,31 @@ function groundColorsAtX(model: MapModel, x: number) {
 }
 
 it.each(["arid", "dry", "temperate", "lush"] as const)(
-  "feathers the %s forest floor to neighboring land's turf",
+  "uses the same %s turf under forest canopies, hills, and city paving",
   (groundClimate) => {
-    const forest = getTerrainModel("forest", { groundClimate });
-    const land = getTerrainModel("plains", { groundClimate });
-    const turf = new Set(groundColorsAtX(land, -0.5).values());
-    const shade = Float32Array.from(
-      GROUND_PALETTES[groundClimate].forestFloor,
-    ).join(",");
-    expect(turf.size).toBe(1);
-    expect(new Set(groundColorsAtX(forest, 0.5).values())).toEqual(turf);
-    expect(groundColorsAtX(forest, 0).get(0)).toBe(shade);
+    const turf = Float32Array.from(GROUND_PALETTES[groundClimate].turf).join(
+      ",",
+    );
+    for (const terrain of ["forest", "hills", "city"] as const) {
+      const { colors, normals, positions } = getTerrainModel(terrain, {
+        groundClimate,
+        adjacentEdges: 0b111111,
+      }).parts[0].mesh;
+      const level = new Set<string>();
+      for (let i = 0; i < positions.length; i += 3)
+        if (positions[i + 1] === 0 && normals[i + 1] > 0.99)
+          level.add(colors.slice(i, i + 3).join(","));
+      expect({ terrain, colors: [...level] }).toEqual({
+        terrain,
+        colors: [turf],
+      });
+    }
+    const plains = getTerrainModel("plains", { groundClimate });
+    expect(new Set(groundColorsAtX(plains, 0.5).values())).toEqual(
+      new Set([turf]),
+    );
   },
 );
-
-it("keeps adjoining forest floors continuous even where the shared edge meets open land", () => {
-  const west = getTerrainModel("forest", { adjacentEdges: 0b000011 });
-  const east = getTerrainModel("forest", {
-    adjacentEdges: 0b110000,
-    variant: 3,
-  });
-  const shared = groundColorsAtX(west, 0.5);
-  expect(shared).toEqual(groundColorsAtX(east, -0.5));
-  expect(shared.get(0)).toBe(Float32Array.from(PALETTE.grassShade).join(","));
-  expect(shared.get(Math.fround(-GROUND_RADIUS / 2))).toBe(shared.get(0));
-  expect(shared.get(Math.fround(GROUND_RADIUS / 2))).toBe(
-    Float32Array.from(PALETTE.grass).join(","),
-  );
-});
 
 it.each(["plains", "hills", "forest", "river", "lake"] as const)(
   "uses dry soil or lush vegetation on exposed %s ground",
@@ -268,10 +265,16 @@ it("keeps arid plains free of farm buildings and orchards", () => {
 });
 
 it("keeps rock, water and canopy materials separate from the regional ground color", () => {
-  for (const terrain of ["mountain", "ocean"] as const)
-    expect(getTerrainModel(terrain, { groundClimate: "arid" })).toBe(
-      getTerrainModel(terrain, { groundClimate: "lush" }),
-    );
+  expect(getTerrainModel("ocean", { groundClimate: "arid" })).toBe(
+    getTerrainModel("ocean", { groundClimate: "lush" }),
+  );
+  // Exposed rock at the crest keeps its own color. The lower apron uses
+  // local turf so its edge blends into adjoining land.
+  const dryMountain = getTerrainModel("mountain", { groundClimate: "arid" });
+  const lushMountain = getTerrainModel("mountain", { groundClimate: "lush" });
+  expect(reliefVertex(dryMountain, 0, 0).color).toEqual(
+    reliefVertex(lushMountain, 0, 0).color,
+  );
   for (const terrain of ["river", "lake", "forest"] as const) {
     const { mesh: dry } = getTerrainModel(terrain, {
       groundClimate: "arid",
@@ -557,6 +560,81 @@ it("keeps rolling relief through the interior of an uninterrupted hill range", (
   expect(Math.min(north, south) - swale).toBeGreaterThan(0.01);
   expect(crest - Math.max(footslope, backslope)).toBeGreaterThan(0.01);
 });
+
+function reliefVertex(model: MapModel, x: number, z: number) {
+  const { colors, normals, positions } = model.parts[1].mesh;
+  for (let i = 0; i < positions.length; i += 3)
+    if (
+      Math.abs(positions[i] - x) < EPSILON &&
+      Math.abs(positions[i + 2] - z) < EPSILON
+    )
+      return {
+        color: colors.slice(i, i + 3),
+        normal: normals.slice(i, i + 3),
+      };
+  throw new Error("No relief vertex at " + [x, z].join(","));
+}
+
+it.each(["dry", "lush"] as const)(
+  "carries %s turf from the hill into the mountain approach",
+  (groundClimate) => {
+    const terrainAt = new Map<string, TerrainType>([
+      ["0,0", "hills"],
+      ["1,0", "mountain"],
+    ]);
+    const hill = getTerrainModel("hills", {
+      groundClimate,
+      hillSite: { q: 0, r: 0, terrainAt },
+    });
+    const mountain = getTerrainModel("mountain", {
+      groundClimate,
+      foothillEdges: 1 << 4,
+    });
+    expect(reliefVertex(mountain, -0.5, 0).color).toEqual(
+      reliefVertex(hill, 0.5, 0).color,
+    );
+  },
+);
+
+it.each([0, 0.6, 0.8])(
+  "keeps the lighting continuous across hill and mountain rims with a %s-wide pad",
+  (footprint) => {
+    for (const [edge, [q, r]] of HEX_NEIGHBORS.entries()) {
+      const terrainAt = new Map<string, TerrainType>([
+        ["0,0", "hills"],
+        [`${q},${r}`, "mountain"],
+      ]);
+      const hill = getTerrainModel("hills", {
+        footprint,
+        hillSite: { q: 0, r: 0, terrainAt },
+      });
+      const mountain = getTerrainModel("mountain", {
+        footprint,
+        foothillEdges: 1 << ((edge + 3) % 6),
+      });
+      const [nx, , nz] = tilePosition3D({ q, r });
+      const [ax, , az] = CORNERS[edge];
+      const [bx, , bz] = CORNERS[(edge + 1) % 6];
+      for (const t of [0, 1 / 6, 0.5, 5 / 6, 1]) {
+        const x = ax + (bx - ax) * t;
+        const z = az + (bz - az) * t;
+        const left = reliefVertex(hill, x, z).normal;
+        const right = reliefVertex(mountain, x - nx, z - nz).normal;
+        const directionChange = Math.hypot(
+          ...left.map((axis, i) => axis - right[i]),
+        );
+        expect({ edge, t, matches: directionChange < EPSILON }).toEqual({
+          edge,
+          t,
+          matches: true,
+        });
+      }
+      const upright = Float32Array.of(0, 1, 0);
+      expect(reliefVertex(hill, ax, az).normal).toEqual(upright);
+      expect(reliefVertex(hill, bx, bz).normal).toEqual(upright);
+    }
+  },
+);
 
 it("climbs continuously from the foothill into the mountain slope", () => {
   const terrainAt = new Map<string, TerrainType>([

@@ -6,7 +6,10 @@ import { WATERSHED_LEVEL_OFFSETS } from "./WaterSurface";
 import { hailModel, hailstoneRise } from "./Hailstones";
 import { TICK_MS } from "../../../Constants";
 import { facilityContactModel } from "./ContactShadows";
-import { GRID_CONDUCTOR_MATERIAL } from "./HighQualitySurface";
+import {
+  GRID_CONDUCTOR_MATERIAL,
+  TERRAIN_SURFACE_MATERIAL,
+} from "./HighQualitySurface";
 import { MeshBuilder } from "./MeshBuilder";
 import { MapRenderer } from "./Renderer";
 import { OCEAN_WATER_MATERIAL } from "./OceanShader";
@@ -423,6 +426,56 @@ test.each(["standard", "high"] as const)(
     renderer.dispose();
   },
 );
+
+it("keeps High water surfaces outside the moving ground shadow pass", () => {
+  const { renderer, gl } = setup();
+  const [instance] = scene(false);
+  const terrains = ["city", "river", "lake", "ocean"] as const;
+  const terrain = terrains.map((kind, index) => ({
+    ...instance,
+    id: `terrain:${kind}`,
+    model: getTerrainModel(kind),
+    position: tilePosition3D({ q: index, r: 0 }),
+  }));
+  const paint = new Map<number, number>();
+  const materialIds = new Map<unknown, number>();
+  let boundBuffer: unknown;
+  let reference = -1;
+  gl.bindBuffer.mockImplementation((_target, buffer) => {
+    boundBuffer = buffer;
+  });
+  gl.bufferSubData.mockImplementation(
+    (_target, _offset, pose: Float32Array) => {
+      materialIds.set(boundBuffer, pose[22]);
+    },
+  );
+  gl.stencilFunc.mockImplementation((_func, value) => {
+    reference = value;
+  });
+  gl.drawArraysInstanced.mockImplementation(() => {
+    const material = materialIds.get(boundBuffer);
+    if (material !== undefined && !paint.has(material))
+      paint.set(material, reference);
+  });
+  const high = {
+    ...frame,
+    graphicsQuality: "high",
+    motionAllowed: false,
+  } as const;
+  for (const horizontal of [-0.6, 0.6]) {
+    paint.clear();
+    renderer.update(terrain, {
+      ...high,
+      lighting: { ...high.lighting, direction: [horizontal, 0.6, 0.53] },
+    });
+    flush(horizontal < 0 ? 0 : 16);
+    expect(paint.get(TERRAIN_SURFACE_MATERIAL)).toBe(1);
+    expect(paint.get(6)).toBe(0); // River
+    expect(paint.get(2)).toBe(0); // Lake
+    expect(paint.get(OCEAN_WATER_MATERIAL)).toBe(0);
+  }
+  renderer.dispose();
+});
 
 it("draws the three existing border batches above relief, without depth writes or covering foreground objects", () => {
   const { renderer, gl } = setup();
@@ -1832,9 +1885,10 @@ it.each([false, true])(
       },
     ];
     const expected = [
+      [landProgram, 0], // Land receivers
       ["ocean", 0],
       ["ocean", 0],
-      [landProgram, 0],
+      [landProgram, 0], // Opaque casters
       [landProgram, 1],
     ];
     renderer.update(instances, frame);
