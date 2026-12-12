@@ -1,3 +1,4 @@
+import type { DesktopInputAction } from "../src/Desktop";
 import { enableMapFallback, expect, test } from "./fixtures";
 import { errors } from "@playwright/test";
 import type {
@@ -316,7 +317,7 @@ test("TV controllers join, pick separate logos and start in a different region",
       p2.getByRole("region", { name: "Fleet", exact: true }),
     ).toBeVisible();
     await couch.input({ "202": ["previousPane"] });
-    await expect(rapidConnection).toBeFocused();
+    await expect(p2.locator(".territoryMapViewport")).toBeFocused();
     await couch.input({ "202": ["panLeft"] });
     await expect(p2.locator('[data-controller-hovered="true"]')).toHaveCount(1);
     await couch.input({ "202": ["confirm"] });
@@ -448,26 +449,263 @@ test(
     for (const seat of [first, second]) {
       expect((await readCouchRoomView(seat))?.game?.facilities).toEqual([]);
       await expect(
-        seat.getByRole("button", { name: "Ready to start", exact: true }),
+        seat.getByRole("button", { name: "Ready?", exact: true }),
       ).toBeVisible();
     }
     const minute = (await readCouchRoomView(first))!.game!.date.minute;
-    await first
-      .getByRole("button", { name: "Ready to start", exact: true })
-      .click();
     await expect(
-      first.getByRole("button", { name: "Keep building", exact: true }),
+      first.getByText(
+        "Setup phase: Facilities and connections built instantly.",
+      ),
     ).toBeVisible();
-    await expect(
-      second.getByRole("timer", { name: "Starting grid countdown" }),
-    ).toBeVisible();
+    const ready = first.getByRole("button", { name: "Ready", exact: true });
+    const waiting = first.getByRole("button", { name: "Ready?", exact: true });
+    await couch.input({ "101": ["pause"] });
+    await expect(ready).toHaveAttribute("aria-pressed", "true");
+    for (const [seat, message] of [
+      [first, "Waiting for the other companies."],
+      [second, "Finish your grid before the countdown ends."],
+    ] as const) {
+      const status = seat.getByRole("status").filter({ hasText: message });
+      await expect(status).toContainText(`s. ${message}`);
+      await expect(
+        status.getByRole("timer", { name: "Starting grid countdown" }),
+      ).toHaveText(/^Game starts in \d+s$/);
+    }
+    await couch.resize(1280, 800);
+    await expect.poll(() => first.evaluate(() => innerWidth)).toBeLessThan(480);
+    const readyStatus = first
+      .getByRole("status")
+      .filter({ hasText: "Waiting for the other companies." });
+    await expect
+      .poll(() =>
+        readyStatus.evaluate((element) => {
+          const { lineHeight, paddingTop, paddingBottom } =
+            getComputedStyle(element);
+          const height =
+            element.clientHeight -
+            parseFloat(paddingTop) -
+            parseFloat(paddingBottom);
+          return Math.round(height / parseFloat(lineHeight));
+        }),
+      )
+      .toBe(1);
     expect((await readCouchRoomView(second))?.game?.date.minute).toBe(minute);
-    await second
-      .getByRole("button", { name: "Ready to start", exact: true })
-      .click();
+    await couch.input({ "101": ["pause"] });
+    await expect(waiting).toHaveAttribute("aria-pressed", "false");
+    await couch.input({ "101": ["pause"] });
+    await expect(ready).toHaveAttribute("aria-pressed", "true");
+    await couch.input({ "202": ["pause"] });
     await expect
       .poll(async () => (await readCouchRoomView(first))?.game?.date.minute)
       .toBeGreaterThan(minute);
+  },
+);
+
+test(
+  "TV couch right stick scrolls Build in a short seat",
+  { tag: "@tv-behavior" },
+  async ({ context, page }) => {
+    // At 720p the measured shared band leaves a 430px seat without padding.
+    await page.addInitScript(() => {
+      if (!new URLSearchParams(location.search).has("couchSeat"))
+        localStorage.setItem("screenEdgePadding", "2");
+    });
+    const couch = await createCouchFixture(context, page, { embedded: true });
+    await startCouch(page, couch, { seed: 314159 });
+    await couch.resize(1280, 720);
+    const seat = couch.seats.get("local-p1")!.page;
+    await expect
+      .poll(() =>
+        seat.evaluate(
+          () =>
+            matchMedia("(max-width: 740px) and (max-height: 420px)").matches,
+        ),
+      )
+      .toBe(true);
+    await couch.input({ "101": ["build"] });
+    const build = seat.getByRole("region", { name: "Build", exact: true });
+    await expect(build).toHaveCSS("overflow-y", "auto");
+    await expect(build.locator(".gameToolBody")).toHaveCSS(
+      "overflow-y",
+      "visible",
+    );
+    await expect(build.locator(".cardList")).toHaveCSS("overflow-y", "visible");
+    await expect(build.locator(":focus")).toHaveCount(1);
+    const focused = await build.locator(":focus").elementHandle();
+    const camera = () =>
+      seat
+        .locator(".territoryMapViewport")
+        .evaluate((element: HTMLElement) =>
+          ["x", "y"].map((axis) =>
+            element.style.getPropertyValue(`--map-weather-offset-${axis}`),
+          ),
+        );
+    const beforeCamera = await camera();
+    const scrollTop = () => build.evaluate((panel) => panel.scrollTop);
+    const beforeScroll = await scrollTop();
+    expect(
+      await build.evaluate((panel) => panel.scrollHeight - panel.clientHeight),
+    ).toBeGreaterThan(beforeScroll);
+    await couch.input({}, [], {
+      "101": { sticks: { rightStick: { x: 0, y: 1 } } },
+    });
+    await test.step("right stick scrolls the Build panel", async () => {
+      await expect.poll(scrollTop).toBeGreaterThan(beforeScroll);
+      await test
+        .info()
+        .attach("repair-proof:right stick scrolls the Build panel", {
+          body: "passed",
+          contentType: "text/plain",
+        });
+    });
+    expect(await camera()).toEqual(beforeCamera);
+    expect(
+      await focused.evaluate((element) => element === document.activeElement),
+    ).toBe(true);
+  },
+);
+
+test(
+  "TV couch aims on the map and navigates Build, Programs and Insights",
+  { tag: "@tv-behavior" },
+  async ({ context, page }) => {
+    const couch = await createCouchFixture(context, page, { embedded: true });
+    await startCouch(page, couch, { seed: 314159 });
+    const seat = couch.seats.get("local-p1")!.page;
+    const input = (action: DesktopInputAction) =>
+      couch.input({ "101": [action] });
+    const stick = (which: "leftStick" | "rightStick", x: number, y: number) =>
+      couch.input({}, [], { "101": { sticks: { [which]: { x, y } } } });
+    const viewport = seat.locator(".territoryMapViewport");
+    const cameraX = () =>
+      viewport.evaluate(
+        (element: HTMLElement) =>
+          -parseFloat(element.style.getPropertyValue("--map-weather-offset-x")),
+      );
+    const hovered = seat.locator('[data-controller-hovered="true"]');
+    const inspector = seat.locator(".tileWorkspaceInspector");
+
+    await input("back");
+    await expect(page.getByRole("dialog", { name: "Game menu" })).toHaveCount(
+      0,
+    );
+    const start = await cameraX();
+    await stick("rightStick", 1, 0);
+    await expect.poll(cameraX).toBeCloseTo(start + 64);
+    await stick("rightStick", -0.3, 0);
+    await expect.poll(cameraX).toBeCloseTo(start + 44.8);
+    await stick("leftStick", -0.3, 0);
+    await expect.poll(cameraX).toBeCloseTo(start + 25.6);
+    await expect(hovered).toHaveCount(1);
+    const beforeDpad = await hovered.getAttribute("data-map-target");
+    await input("right");
+    await expect(hovered).not.toHaveAttribute("data-map-target", beforeDpad!);
+    await expect.poll(cameraX).toBeGreaterThan(start + 25.6);
+    await input("confirm");
+    await expect(inspector).toBeVisible();
+    await input("back");
+    await expect(inspector).toBeHidden();
+
+    const connection = seat.locator('button[data-purchasable="true"]').first();
+    await expect(connection).toBeVisible();
+    const connectionKey = await connection.getAttribute("data-map-target");
+    await connection.focus();
+    await input("confirm");
+    const connect = inspector.getByRole("button", { name: /^Connect \(/ });
+    await expect(connect).toBeFocused();
+    await input("confirm");
+    await expect(
+      seat.locator(`[data-map-target="${connectionKey}"]`),
+    ).toHaveAttribute("data-owned", "true");
+    await input("back");
+    await expect(inspector).toBeHidden();
+
+    // Fleet is first on the dock, followed by Build.
+    await input("nextPane");
+    await expect(
+      seat.getByRole("region", { name: "Fleet", exact: true }),
+    ).toBeVisible();
+    await input("nextPane");
+    const build = seat.getByRole("region", { name: "Build", exact: true });
+    await expect(
+      build.getByRole("tab", { name: "Generators" }),
+    ).toHaveAttribute("aria-selected", "true");
+    await stick("leftStick", 0, 1);
+    await expect(build.locator(":focus")).toHaveCount(1);
+    await expect(build.locator(".gameToolTitle")).not.toBeFocused();
+    await input("nextPane");
+    await expect(build.getByRole("tab", { name: "Storage" })).toHaveAttribute(
+      "aria-selected",
+      "true",
+    );
+    const slider = build.getByRole("slider");
+    const capacity = Number(await slider.inputValue());
+    await input("right");
+    await expect(slider).toHaveValue(String(capacity + 1));
+    await input("previousPane");
+    await expect(
+      build.getByRole("tab", { name: "Generators" }),
+    ).toHaveAttribute("aria-selected", "true");
+
+    await input("previousPane");
+    await input("nextPane");
+    await input("nextPane");
+    await input("nextPane");
+    await expect(
+      seat.getByRole("region", { name: "Trade", exact: true }),
+    ).toBeVisible();
+    await input("nextPane");
+    const programs = seat.getByRole("region", {
+      name: "Programs",
+      exact: true,
+    });
+    await expect(programs).toBeVisible();
+    await stick("leftStick", 0, 1);
+    await expect(programs.locator(".gameToolBody :focus")).toHaveCount(1);
+
+    await input("nextPane");
+    const insights = seat.getByRole("region", {
+      name: "Insights",
+      exact: true,
+    });
+    const scroll = insights.locator(".insights .scrollable");
+    await expect(insights.locator(".insightsTrack").first()).toBeVisible();
+    await expect
+      .poll(() =>
+        scroll.evaluate(
+          (element) => element.scrollHeight > element.clientHeight,
+        ),
+      )
+      .toBe(true);
+    const beforeScroll = await cameraX();
+    await stick("rightStick", 0, 1);
+    await expect
+      .poll(() => scroll.evaluate((element) => element.scrollTop))
+      .toBeGreaterThan(0);
+    expect(await cameraX()).toBe(beforeScroll);
+
+    const chart = insights.locator(
+      '.accessibleChart > [role="img"][tabindex="0"]',
+    );
+    for (
+      let row = 0;
+      row < 15 && !(await chart.and(insights.locator(":focus")).count());
+      row++
+    ) {
+      await couch.input({});
+      await stick("leftStick", 0, 1);
+    }
+    await expect(chart.and(insights.locator(":focus"))).toHaveCount(1);
+    const reading = chart
+      .and(insights.locator(":focus"))
+      .locator("..")
+      .getByRole("status");
+    await stick("leftStick", 1, 0);
+    await expect(reading).not.toBeEmpty();
+    const nextReading = await reading.textContent();
+    await stick("leftStick", -1, 0);
+    await expect(reading).not.toHaveText(nextReading!);
   },
 );
 
@@ -1040,7 +1278,7 @@ async function checkCouchPurchases(
         name: "Controller controls",
         exact: true,
       })
-      .getByRole("img", { name: "Right stick up", exact: true }),
+      .getByRole("img", { name: /^(RT|R2)$/ }),
   ).toBeVisible();
   await couch.input({ "202": ["down"] });
   await expect(
@@ -1512,13 +1750,13 @@ async function verifyMonthlyBankruptcyResults(
   }
 }
 
-test("TV couch applies padded bounds and exposes shared clock reasons through controller navigation", async ({
+test("TV couch applies padded bounds and fits the pause menu to its buttons", async ({
   context,
   page,
 }, info) => {
   test.skip(
     !["tv-1080-light", "tv-2160-dark"].includes(info.project.name),
-    "Screen edge and clock verification at 1080p and 4K",
+    "Screen edge and menu verification at 1080p and 4K",
   );
   await context.addInitScript(() => {
     if (!new URLSearchParams(window.location.search).has("couchSeat")) {
@@ -1645,33 +1883,26 @@ test("TV couch applies padded bounds and exposes shared clock reasons through co
   await expect(
     menu.getByRole("button", { name: "Return to game", exact: true }),
   ).toBeFocused();
-  for (const label of ["Manual", "Settings", "Clock status"]) {
+  for (const label of ["Manual", "Settings", "Quit"]) {
     await couch.input({ "101": ["down"] });
     await expect(
       menu.getByRole("button", { name: label, exact: true }),
     ).toBeFocused();
   }
-  await couch.input({ "101": ["confirm"] });
-  const details = page.getByRole("dialog", {
-    name: "Clock status",
-    exact: true,
-  });
-  const sharedClock = details.getByRole("group", { name: "Shared clock" });
-  for (const label of ["Clock Paused", "P1 12×", "P2 Paused"])
-    await expect(sharedClock.getByText(label, { exact: true })).toBeVisible();
-  await expect(sharedClock).toContainText("Held by System, P2");
-  await expect(sharedClock.getByText("P2 Paused", { exact: true })).toHaveCSS(
-    "color",
-    p2Color,
-  );
-  await expect(details).toContainText("P2 · P2 Utility");
-  await expect(details).toContainText("Selected pause");
-  await expect(details).toContainText("TV session dialog open");
-  await expect(
-    details.getByRole("button", { name: "Back to game menu", exact: true }),
-  ).toBeFocused();
-  await couch.input({ "101": ["confirm"] });
-  await expect(menu).toBeVisible();
+  await expect(menu.getByRole("button")).toHaveCount(4);
+  expect(
+    await menu.evaluate((paper) => {
+      const stack = paper.querySelector<HTMLElement>(".couchPauseMenu")!;
+      const style = getComputedStyle(stack);
+      const button = stack.querySelector("button")!.getBoundingClientRect();
+      return Math.round(
+        paper.getBoundingClientRect().width -
+          button.width -
+          parseFloat(style.paddingLeft) -
+          parseFloat(style.paddingRight),
+      );
+    }),
+  ).toBe(0);
   await couch.input({ "101": ["menu"] });
   await expect(menu).toHaveCount(0);
   await expect(clock(p1)).toHaveAttribute("data-active-speed", "PAUSED");
@@ -2048,7 +2279,7 @@ test("TV couch player toolbars own speed with edge-to-edge panes and global paus
   });
   // The native fixture intentionally supplies labels without images. Recognized
   // bindings still need visible icons with their actual accessible origin names.
-  for (const name of ["Cross", "Options", "Right stick up", "Right stick down"])
+  for (const name of ["Cross", "Options", "R2", "L2"])
     await expect(legend.getByRole("img", { name, exact: true })).toBeVisible();
   for (const action of ["Game menu", "Pause / resume", "Slower", "Faster"])
     await expect(legend.getByText(action, { exact: true })).toBeVisible();

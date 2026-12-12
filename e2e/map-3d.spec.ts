@@ -268,32 +268,31 @@ test("high quality mountain shadows soften where the terrain reaches grade", asy
   const { canvas } = await startPausedMap(page);
   expect((await readyDiagnostics(canvas)).graphicsQuality).toBe("high");
 
-  const [apron, slope, peak, facility] = await canvas.evaluate(
-    (element: MapCanvas) => {
-      const map = element.getContext("webgl2")!;
-      const painted = map.getParameter(map.CURRENT_PROGRAM) as WebGLProgram;
-      const fragment = map
-        .getAttachedShaders(painted)
-        ?.find(
-          (shader) =>
-            map.getShaderParameter(shader, map.SHADER_TYPE) ===
-            map.FRAGMENT_SHADER,
-        );
-      const source = fragment && map.getShaderSource(fragment);
-      if (!source) throw new Error("Cannot read the painted map shader");
+  const { shadows, soil } = await canvas.evaluate((element: MapCanvas) => {
+    const map = element.getContext("webgl2")!;
+    const painted = map.getParameter(map.CURRENT_PROGRAM) as WebGLProgram;
+    const fragment = map
+      .getAttachedShaders(painted)
+      ?.find(
+        (shader) =>
+          map.getShaderParameter(shader, map.SHADER_TYPE) ===
+          map.FRAGMENT_SHADER,
+      );
+    const source = fragment && map.getShaderSource(fragment);
+    if (!source) throw new Error("Cannot read the painted map shader");
 
-      // Supply caster heights to the live fragment program without modifying
-      // the active map or relying on rasterization at a screen coordinate.
-      const gl = new OffscreenCanvas(1, 1).getContext("webgl2", {
-        antialias: false,
-      })!;
-      const program = gl.createProgram()!;
-      const vertex = gl.createShader(gl.VERTEX_SHADER)!;
-      const shader = gl.createShader(gl.FRAGMENT_SHADER)!;
-      gl.shaderSource(
-        vertex,
-        `#version 300 es
-        uniform vec2 uCaster;
+    // Sample the live fragment shader at fixed surface coordinates in
+    // a separate context, independent of the map camera and rasterization.
+    const gl = new OffscreenCanvas(1, 1).getContext("webgl2", {
+      antialias: false,
+    })!;
+    const program = gl.createProgram()!;
+    const vertex = gl.createShader(gl.VERTEX_SHADER)!;
+    const shader = gl.createShader(gl.FRAGMENT_SHADER)!;
+    gl.shaderSource(
+      vertex,
+      `#version 300 es
+        uniform vec4 uSample;
         out vec3 vNormal, vColor, vSurfacePosition;
         out vec4 vStyle;
         flat out vec4 vMaterial;
@@ -302,61 +301,79 @@ test("high quality mountain shadows soften where the terrain reaches grade", asy
           gl_Position = vec4(0.0, 0.0, 0.0, 1.0);
           gl_PointSize = 1.0;
           vNormal = vec3(0.0, 1.0, 0.0);
-          vColor = vec3(1.0);
-          vSurfacePosition = vec3(0.0, uCaster.x, 0.0);
+          vColor = vec3(0.72, 0.85, 0.76);
+          vSurfacePosition = vec3(uSample.z, uSample.x, uSample.w);
           vStyle = vec4(0.0, 1.0, 0.0, 1.0);
-          vMaterial = vec4(0.0, 1.0, uCaster.y, 0.0);
+          vMaterial = vec4(0.0, 1.0, uSample.y, 0.0);
           vLocal = vec2(0.0);
           vTailwater = vec2(0.0);
         }`,
-      );
-      gl.shaderSource(shader, source);
-      try {
-        for (const part of [vertex, shader]) {
-          gl.compileShader(part);
-          if (!gl.getShaderParameter(part, gl.COMPILE_STATUS))
-            throw new Error(
-              gl.getShaderInfoLog(part) || "Map probe shader rejected",
-            );
-          gl.attachShader(program, part);
-        }
-        gl.linkProgram(program);
-        if (!gl.getProgramParameter(program, gl.LINK_STATUS))
+    );
+    gl.shaderSource(shader, source);
+    try {
+      for (const part of [vertex, shader]) {
+        gl.compileShader(part);
+        if (!gl.getShaderParameter(part, gl.COMPILE_STATUS))
           throw new Error(
-            gl.getProgramInfoLog(program) || "Map probe link failed",
+            gl.getShaderInfoLog(part) || "Map probe shader rejected",
           );
-        gl.useProgram(program);
-        gl.uniform1i(gl.getUniformLocation(program, "uShadow"), 1);
-        gl.uniform1f(gl.getUniformLocation(program, "uShadowAlpha"), 0.25);
-        const caster = gl.getUniformLocation(program, "uCaster");
-        const pixel = new Uint8Array(4);
-        const shadowAlpha = (height: number, material: number) => {
-          gl.clear(gl.COLOR_BUFFER_BIT);
-          gl.uniform2f(caster, height, material);
-          gl.drawArrays(gl.POINTS, 0, 1);
-          gl.readPixels(0, 0, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, pixel);
-          if (gl.getError() !== gl.NO_ERROR)
-            throw new Error("Could not sample the painted shadow");
-          return pixel[3];
-        };
-        return [
-          shadowAlpha(0.003, 3),
-          shadowAlpha(0.032, 3),
-          shadowAlpha(0.3, 3),
-          shadowAlpha(0.003, 15),
-        ];
-      } finally {
-        gl.deleteProgram(program);
-        gl.deleteShader(vertex);
-        gl.deleteShader(shader);
+        gl.attachShader(program, part);
       }
-    },
-  );
+      gl.linkProgram(program);
+      if (!gl.getProgramParameter(program, gl.LINK_STATUS))
+        throw new Error(
+          gl.getProgramInfoLog(program) || "Map probe link failed",
+        );
+      gl.useProgram(program);
+      const shadow = gl.getUniformLocation(program, "uShadow");
+      gl.uniform1i(shadow, 1);
+      gl.uniform1f(gl.getUniformLocation(program, "uAmbient"), 0.53);
+      gl.uniform3f(gl.getUniformLocation(program, "uLight"), 0, 1, 0);
+      gl.uniform3f(gl.getUniformLocation(program, "uLightColor"), 1, 1, 1);
+      gl.uniform1f(gl.getUniformLocation(program, "uShadowAlpha"), 0.25);
+      const surface = gl.getUniformLocation(program, "uSample");
+      const pixel = new Uint8Array(4);
+      const shade = (height: number, material: number, x = 0, z = 0) => {
+        gl.clear(gl.COLOR_BUFFER_BIT);
+        gl.uniform4f(surface, height, material, x, z);
+        gl.drawArrays(gl.POINTS, 0, 1);
+        gl.readPixels(0, 0, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, pixel);
+        if (gl.getError() !== gl.NO_ERROR)
+          throw new Error("Could not sample the painted terrain");
+        return Array.from(pixel);
+      };
+      const shadows = [
+        shade(0.003, 3),
+        shade(0.032, 3),
+        shade(0.3, 3),
+        shade(0.003, 15),
+      ].map((rgba) => rgba[3]);
+      gl.uniform1i(shadow, 0);
+      const soil = [0.13, 0.61, 1.02].map((x) =>
+        [14, 13, 10].map((material) => shade(0, material, x, 0.82)),
+      );
+      return { shadows, soil };
+    } finally {
+      gl.deleteProgram(program);
+      gl.deleteShader(vertex);
+      gl.deleteShader(shader);
+    }
+  });
+  const [apron, slope, peak, facility] = shadows;
   expect(apron).toBe(0);
   expect(slope).toBeGreaterThan(apron);
   expect(slope).toBeLessThan(peak);
   expect(peak).toBeGreaterThan(55);
   expect(facility).toBe(peak);
+  for (const [meadow, waterBank, hill] of soil) {
+    expect(waterBank, "the same ground grain reaches the water bank").toEqual(
+      meadow,
+    );
+    expect(hill, "the same ground grain continues uphill").toEqual(meadow);
+  }
+  expect(
+    new Set(soil.map(([meadow]) => meadow.join(","))).size,
+  ).toBeGreaterThan(1);
 });
 
 for (const theme of ["dark"] as const) {

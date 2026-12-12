@@ -626,24 +626,34 @@ export default function TerritoryHexMap({
     const element = viewport.current;
     if (!element || covered) return;
     const move = (event: Event) => {
-      const { x, y } = (event as CustomEvent<MapPan>).detail;
+      const { x, y, continuous } = (event as CustomEvent<MapPan>).detail;
       const length = Math.hypot(x, y);
       if (!length) return;
       clearPointerHover();
-      const origin =
-        controllerHoverHex.current ?? hexNearestTo(camera.getSnapshot(), tiles);
+      const pose = camera.getSnapshot();
+      const origin = controllerHoverHex.current ?? hexNearestTo(pose, tiles);
       if (!origin) return;
-      const next = hexStepToward(origin, board.coordinates, {
-        x: x / length,
-        y: y / length,
-      });
+      if (continuous) {
+        // Steam samples at 30 Hz. Full deflection moves half the old maximum
+        // of one hex width per sample. Partial deflection scales it linearly.
+        setCamera({
+          x: pose.x + (x * HEX_WIDTH) / 2,
+          y: pose.y + (y * HEX_WIDTH) / 2,
+        });
+      }
+      const next = continuous
+        ? hexNearestTo(camera.getSnapshot(), tiles)
+        : (hexStepToward(origin, board.coordinates, {
+            x: x / length,
+            y: y / length,
+          }) ?? origin);
       if (!next) return;
       const key = board.keys.get(`${next.q},${next.r}`);
       if (!key) return;
       controllerHoverHex.current = { ...next, key };
       syncControllerHover();
       // The hovered tile is the view's center, so the view moves with it.
-      setCamera(hexCenter(next), motion.allowed);
+      if (!continuous) setCamera(hexCenter(next), motion.allowed);
     };
     element.addEventListener(controllerMapPanEvent, move);
     return () => element.removeEventListener(controllerMapPanEvent, move);

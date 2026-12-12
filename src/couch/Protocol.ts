@@ -1,4 +1,4 @@
-import type { DateType, SpeedType } from "../Types";
+import type { DateType } from "../Types";
 import type { Command, RoomView, Seat, World } from "../multiplayer/Types";
 
 /** Immutable campaign IDs. Device handles and account ownership never enter this namespace. */
@@ -21,17 +21,7 @@ export interface CouchSummary {
   epoch: string;
   revision: number;
   date: DateType;
-  speed: SpeedType;
-  reason: string;
-  systemBlockers: string[];
-  readyRequired: boolean;
-  ready: string[];
-  players: (Seat & {
-    selectedSpeed: SpeedType;
-    pauseReason?: string;
-    pendingChoice?: string;
-    retired: boolean;
-  })[];
+  players: (Seat & { retired: boolean })[];
   complete: boolean;
   outcomes: World["outcomes"];
 }

@@ -60,9 +60,11 @@ html[data-couch-shell-active="true"]
 }
 .couchPauseMenu {
   padding: 24px;
-  align-items: center;
   .MuiButton-root {
-    width: min(100%, 208px);
+    min-height: 40px;
+    @media (pointer: coarse) {
+      min-height: 44px;
+    }
     transition: none;
     &:hover {
       background: transparent;
@@ -72,14 +74,6 @@ html[data-couch-shell-active="true"]
       color: var(--interactive-contrast);
       outline: none !important;
     }
-  }
-}
-html[data-interface-scale]:not([data-interface-scale="1"]) {
-  .couchPauseDialog .MuiDialog-paper {
-    max-width: calc(24rem + 48px);
-  }
-  .couchPauseMenu .MuiButton-root {
-    width: min(100%, 24rem);
   }
 }
 .couchControlsLegend {

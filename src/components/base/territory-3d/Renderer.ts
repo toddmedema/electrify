@@ -11,6 +11,7 @@ import { DRY_CANOPY, PARCHED_CANOPY } from "./TerrainWeatherMaterials";
 import {
   CLOUD_SHADOW_PERIOD,
   FACILITY_SURFACE_MATERIAL,
+  FRESHWATER_GROUND_MATERIAL,
   GRID_CONDUCTOR_MATERIAL,
   HIGH_QUALITY_SURFACE,
   TERRAIN_SURFACE_MATERIAL,
@@ -98,7 +99,6 @@ const FOREST_CANOPY_MATERIAL = 9;
 const HILL_MATERIAL = 10;
 const RESERVOIR_WATER_MATERIAL = 11;
 const SPILLWAY_WATER_MATERIAL = 12;
-const FRESHWATER_GROUND_MATERIAL = 13;
 const CONTACT_SHADOW_MATERIAL = 21;
 const isRiverWater = (material: ModelPart["material"]) =>
   material === "river-water" || material === "reservoir-water";
@@ -377,10 +377,6 @@ ${
       float flatBand = uLight.y < 0.25 ? 0.48 : (uLight.y < 0.7 ? 0.76 : 1.0);
       band = max(0.38, flatBand + 0.92 * (incidence - uLight.y));
     }
-    if (vMaterial.z == ${HILL_MATERIAL}.0) {
-      float rise = smoothstep(0.0, 0.24, vSurfacePosition.y);
-      base *= mix(vec3(1.0), vec3(1.045, 1.015, 0.975), rise);
-    }
     if (vMaterial.z == ${FRESHWATER_GROUND_MATERIAL}.0 && vSurfacePosition.y < 0.0 && normal.y > 0.18) {
       // Colour varies across the exposed mineral shelf and the finer sediment below.
       vec2 shore = vSurfacePosition.xz;
@@ -481,6 +477,7 @@ interface Batch {
 }
 interface Passes {
   receivers: Batch[];
+  water: Batch[];
   relief: Batch[];
   opaque: Batch[];
   borderGlow: Batch[];
@@ -492,6 +489,7 @@ interface Passes {
 }
 const emptyPasses = (): Passes => ({
   receivers: [],
+  water: [],
   relief: [],
   opaque: [],
   borderGlow: [],
@@ -829,6 +827,7 @@ export class MapRenderer {
     const instances = new Map<string, RenderItem[]>();
     for (const batch of [
       ...this.passes.receivers,
+      ...this.passes.water,
       ...this.passes.relief,
       ...this.passes.opaque,
       ...this.passes.borderGlow,
@@ -1331,6 +1330,7 @@ export class MapRenderer {
     this.hasFacilityNightLights = false;
     const grouped = {
       receivers: new Map<GpuMesh, RenderItem[]>(),
+      water: new Map<GpuMesh, RenderItem[]>(),
       relief: new Map<GpuMesh, RenderItem[]>(),
       opaque: new Map<GpuMesh, RenderItem[]>(),
       borderGlow: new Map<GpuMesh, RenderItem[]>(),
@@ -1397,7 +1397,10 @@ export class MapRenderer {
           else if (part.material === "map-border") add(grouped.borders);
           else if (part.material === "contact-shadow") add(grouped.contacts);
           else if (part.motion === "steam") add(grouped.transparent);
-          else if (part.receivesShadow) add(grouped.receivers);
+          else if (part.receivesShadow)
+            add(
+              rippleSurface(part.material) ? grouped.water : grouped.receivers,
+            );
           else if (part.terrainRelief) add(grouped.relief);
           else add(grouped.opaque);
           if (part.castsShadow && part.motion !== "steam") add(grouped.shadows);
@@ -1750,6 +1753,13 @@ export class MapRenderer {
     this.drawCalls = 0;
     this.triangles = 0;
     this.drawBatches(this.passes.receivers, bind, false);
+    if (this.passes.water.length) {
+      // A flat shadow projection crosses the lowered water at the wrong
+      // height, outlining banks and dams as the sun moves. Water still
+      // reflects the sky while its shaded silhouette stays on the geometry.
+      if (quality === "high") gl.stencilFunc(gl.ALWAYS, 0, 0xff);
+      this.drawBatches(this.passes.water, bind, false);
+    }
     gl.stencilMask(0);
     this.drawBatches(this.passes.relief, bind, false);
     const hasBorders =

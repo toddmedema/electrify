@@ -46,7 +46,11 @@ import {
 } from "../../Types";
 import { connectToStore } from "./ConnectToStore";
 import { useOnline } from "./OnlineStatus";
-import { buildSpeedOptions, sharedClockSpeedProps } from "./SpeedControls";
+import {
+  buildSpeedOptions,
+  sharedClockSpeedProps,
+  StartingGridCountdown,
+} from "./SpeedControls";
 import MissionSummary from "./MissionSummary";
 import { EvidenceRequestType, EvidenceTargetType } from "../../Types";
 import {
@@ -286,6 +290,8 @@ export function GameAppBar(props: Props) {
   const multiplayer = game.multiplayer;
   const inMultiplayer = !!multiplayer;
   const clock = multiplayer?.clock;
+  const startingGridDeadline = clock?.startingGridDeadline;
+  const inlineCountdown = couchSeat && startingGridDeadline !== undefined;
   const speed = clock?.selectedSpeed ?? game.speed;
   // Undefined outside a tutorial, and on the last one - so this doubles as "is there a next
   // tutorial to offer?" for the menu item below.
@@ -604,14 +610,31 @@ export function GameAppBar(props: Props) {
         <Typography
           component="p"
           variant="body2"
-          sx={{ px: 2, py: 0.5 }}
+          sx={{
+            px: 2,
+            py: 0.5,
+            ...(inlineCountdown && {
+              "@media (max-width: 480px)": {
+                fontSize: "var(--font-size-caption-sm)",
+              },
+            }),
+          }}
           role="status"
         >
+          {inlineCountdown && (
+            <>
+              <StartingGridCountdown
+                key={startingGridDeadline}
+                deadline={startingGridDeadline}
+              />
+              {". "}
+            </>
+          )}
           {clock?.ready
             ? "Waiting for the other companies."
-            : clock?.startingGridDeadline !== undefined
+            : startingGridDeadline !== undefined
               ? "Finish your grid before the countdown ends."
-              : "Pay cash to build instantly. The first ready company starts a 60-second countdown."}
+              : "Setup phase: Facilities and connections built instantly."}
         </Typography>
       )}
       {!singleRow && statusRow}

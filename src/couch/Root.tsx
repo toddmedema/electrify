@@ -1634,7 +1634,6 @@ export default function CouchRoot({ onClose }: { onClose: () => void }) {
           {sharedGame && summary && (
             <CouchToolbar
               game={sharedGame}
-              clock={summary}
               clockType={clockType}
               statusScale={nativeZoom}
               menuOpen={!!menuOwner}
