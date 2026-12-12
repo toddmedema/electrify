@@ -1,6 +1,8 @@
 import { focusInitialDialogAction } from "../components/base/dialogFocus";
 import { revealControl } from "../components/base/RevealControl";
 
+export type InputDirection = "up" | "down" | "left" | "right";
+
 const controlSelector =
   "button,a[href],input,select,textarea,summary,[role=button],[tabindex]";
 const popupSelector = "[role=dialog],[role=menu],[role=listbox]";
@@ -132,11 +134,23 @@ function changeValue(
   element.dispatchEvent(new Event("change", { bubbles: true }));
 }
 
+export function adjustInputRange(element: HTMLInputElement, step: number) {
+  const min = Number(element.min || 0);
+  const max = Number(element.max || 100);
+  const increment = element.step === "any" ? 1 : Number(element.step || 1);
+  changeValue(
+    element,
+    String(
+      Math.max(min, Math.min(max, Number(element.value) + step * increment)),
+    ),
+  );
+}
+
 /** Follow rendered rows, keeping a scrolling list together before leaving for fixed chrome. */
 function spatialDestination(
   target: HTMLElement,
   controls: HTMLElement[],
-  direction: "up" | "down" | "left" | "right",
+  direction: InputDirection,
 ): HTMLElement | undefined {
   const from = target.getBoundingClientRect();
   if (!from.width || !from.height) return undefined;
@@ -217,9 +231,9 @@ function spatialDestination(
 
 /** Widget handlers get the first opportunity; native browser defaults need an explicit update. */
 export function moveInputFocus(
-  direction: "up" | "down" | "left" | "right",
+  direction: InputDirection,
+  scope = inputScope(),
 ): void {
-  const scope = inputScope();
   const target = actionTarget(scope);
   const vertical = direction === "up" || direction === "down";
   const step = direction === "up" || direction === "left" ? -1 : 1;
@@ -227,6 +241,18 @@ export function moveInputFocus(
   const select = target instanceof HTMLSelectElement;
   const row = target.closest<HTMLTableRowElement>("#gameSetupTable tr");
   const secondary = target.matches(secondaryControl);
+  // The tool heading's arrow keys move floating windows for keyboard users.
+  // Controller directions enter the panel body from its heading or the dock.
+  if (
+    scope.matches("[data-game-tool]") &&
+    (target === scope || target.matches(".gameToolTitle"))
+  ) {
+    const body = scope.querySelector<HTMLElement>(".gameToolBody");
+    const controls = visibleControls(body ?? scope);
+    const next = step > 0 ? controls[0] : controls.at(-1);
+    if (next) focus(next);
+    return;
+  }
   if (!vertical && row) {
     const controls = visibleControls(row);
     const paired = secondary
@@ -246,15 +272,7 @@ export function moveInputFocus(
     const arrow = `Arrow${direction[0].toUpperCase()}${direction.slice(1)}`;
     if (key(target, arrow).defaultPrevented) return;
     if (range) {
-      const min = Number(target.min || 0);
-      const max = Number(target.max || 100);
-      const increment = target.step === "any" ? 1 : Number(target.step || 1);
-      changeValue(
-        target,
-        String(
-          Math.max(min, Math.min(max, Number(target.value) + step * increment)),
-        ),
-      );
+      adjustInputRange(target, step);
       return;
     }
     if (select) {

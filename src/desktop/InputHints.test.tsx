@@ -45,7 +45,7 @@ it("shows contextual hints and complete help without a layout preference", () =>
   );
   expect(screen.getByText("Previous pane")).toBeVisible();
   for (const direction of ["up", "down", "left", "right"])
-    expect(screen.getByText("Pan " + direction)).toBeVisible();
+    expect(screen.queryByText("Pan " + direction)).not.toBeInTheDocument();
   expect(screen.getByText("Pause / back")).toBeVisible();
   expect(screen.getAllByText("Unbound").length).toBeGreaterThan(0);
 });
@@ -147,7 +147,7 @@ it("shows the complete shared menu legend with the requesting controller binding
   expect(screen.getByText("Build")).toBeVisible();
   expect(screen.getByText("Previous chart")).toBeVisible();
   for (const direction of ["up", "down", "left", "right"])
-    expect(screen.getByText("Pan " + direction)).toBeVisible();
+    expect(screen.queryByText("Pan " + direction)).not.toBeInTheDocument();
 });
 
 it("uses origin icons for recognized bindings and retains custom binding text", () => {

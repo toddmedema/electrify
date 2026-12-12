@@ -11,6 +11,12 @@ import { useTheme } from "@mui/material/styles";
 import { couchPlayerColor } from "../../couch/PlayerColor";
 import AppIcon from "./AppIcon";
 import { PauseIcon } from "@phosphor-icons/react/dist/csr/Pause";
+import { CheckSquareIcon } from "@phosphor-icons/react/dist/csr/CheckSquare";
+import ControllerGlyph from "../../desktop/ControllerGlyph";
+import {
+  getInputPresentation,
+  subscribeInputPresentation,
+} from "../../desktop/InputPresentation";
 import { TICK_MS } from "../../Constants";
 import { GameType, SpeedType } from "../../Types";
 import { multiplayerRuntime } from "../../multiplayer/Registry";
@@ -346,6 +352,18 @@ function StartingGridCountdown({ deadline }: { deadline: number }) {
   );
 }
 
+function ReadyGlyph() {
+  const { glyphs } = React.useSyncExternalStore(
+    subscribeInputPresentation,
+    getInputPresentation,
+  );
+  return (
+    <span aria-hidden="true">
+      <ControllerGlyph glyph={glyphs.pause ?? { label: "Y" }} />
+    </span>
+  );
+}
+
 function MultiplayerSpeedControls(props: SpeedOptionsProps) {
   const id = React.useId();
   const playerColor = couchPlayerColor(
@@ -354,11 +372,16 @@ function MultiplayerSpeedControls(props: SpeedOptionsProps) {
   );
   if (props.multiplayer?.buildingStartingGrid) {
     const ready = !!props.multiplayer.ready;
+    const couchSeat = window.electrifyCouch?.role === "seat";
     return (
       <Stack sx={{ alignItems: "center" }}>
         <Button
           variant={ready ? "outlined" : "contained"}
           size="small"
+          data-starting-grid-ready={couchSeat || undefined}
+          aria-pressed={couchSeat ? ready : undefined}
+          startIcon={couchSeat && <ReadyGlyph />}
+          endIcon={couchSeat && ready && <AppIcon glyph={CheckSquareIcon} />}
           sx={{
             minHeight: 40,
             whiteSpace: "nowrap",
@@ -369,7 +392,13 @@ function MultiplayerSpeedControls(props: SpeedOptionsProps) {
             multiplayerRuntime()?.command({ kind: ready ? "unready" : "ready" })
           }
         >
-          {ready ? "Keep building" : "Ready to start"}
+          {couchSeat
+            ? ready
+              ? "Ready"
+              : "Ready?"
+            : ready
+              ? "Keep building"
+              : "Ready to start"}
         </Button>
         {props.multiplayer.startingGridDeadline !== undefined ? (
           <StartingGridCountdown
