@@ -72,7 +72,8 @@ test.each([2, 3, 4])(
 );
 
 test("a company can claim every river tile, including ones with nowhere to build", () => {
-  const location = getScenario(115)!.location;
+  const location = getScenario(115)?.location;
+  if (!location) throw new Error("Delhi scenario is missing its location");
   const game = createMultiplayerTerritory(
     { ...initial, location, scenarioId: 115 },
     0,
