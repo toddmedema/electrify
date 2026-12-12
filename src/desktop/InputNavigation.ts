@@ -175,8 +175,16 @@ function spatialDestination(
     if (vertical && pane && otherPane && pane !== otherPane) return [];
     const rect = element.getBoundingClientRect();
     if (!rect.width || !rect.height) return [];
-    const dx = (rect.left + rect.right) / 2 - cx;
-    const dy = (rect.top + rect.bottom) / 2 - cy;
+    const ex = (rect.left + rect.right) / 2;
+    const ey = (rect.top + rect.bottom) / 2;
+    // A map tile under the tutorial card, a toolbar or the viewport edge can't be seen,
+    // so a direction must not move into it from outside.
+    if (element.matches("[data-map-target]") && document.elementFromPoint) {
+      const top = document.elementFromPoint(ex, ey);
+      if (!top || !element.contains(top)) return [];
+    }
+    const dx = ex - cx;
+    const dy = ey - cy;
     const advance = (vertical ? dy : dx) * forward;
     if (advance <= 2) return [];
     const overlap = vertical

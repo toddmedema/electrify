@@ -679,3 +679,50 @@ it("keeps setup help paired horizontally and moves vertically to neighboring row
   moveInputFocus("down");
   expect(screen.getByText("Later")).toHaveFocus();
 });
+
+it("does not move from an overlay into map geography it covers", () => {
+  render(
+    <main className="base_main">
+      <button>pause</button>
+      <div className="gameMapStage">
+        <button data-map-target="frontier:2:-1">
+          <span>Coal</span>
+        </button>
+        <button data-map-target="frontier:0:2">
+          <span>Forest</span>
+        </button>
+      </div>
+      <section className="tutorialHud" aria-label="Tutorial">
+        <button>Back</button>
+      </section>
+    </main>,
+  );
+  const place = (name: string, left: number, top: number) =>
+    positions.set(screen.getByRole("button", { name }), {
+      left,
+      right: left + 80,
+      top,
+      bottom: top + 40,
+      width: 80,
+      height: 40,
+    } as DOMRect);
+  place("pause", 300, 0);
+  place("Coal", 300, 120);
+  place("Back", 300, 200);
+  place("Forest", 300, 400);
+  const card = screen.getByRole("region", { name: "Tutorial" });
+  const forest = screen.getByText("Forest");
+  // The tutorial card is drawn above the Coal tile; the Forest tile is in view.
+  document.elementFromPoint = (_x: number, y: number) =>
+    y > 300 ? forest : card;
+  try {
+    screen.getByRole("button", { name: "Back" }).focus();
+    moveInputFocus("up");
+    expect(screen.getByRole("button", { name: "pause" })).toHaveFocus();
+    screen.getByRole("button", { name: "Back" }).focus();
+    moveInputFocus("down");
+    expect(screen.getByRole("button", { name: "Forest" })).toHaveFocus();
+  } finally {
+    delete (document as { elementFromPoint?: unknown }).elementFromPoint;
+  }
+});
