@@ -10,12 +10,17 @@ const { physicalWater } = require("../src/data/PhysicalWater.ts");
 const { regionalHexes } = require("../src/data/RegionalGeography.ts");
 const { regionalProjection } = require("../src/data/RegionalProjection.ts");
 const { cities } = require("../public/data/weather/index.json");
+const {
+  PHYSICAL_SOLO_WATER_PATH,
+  PHYSICAL_SOLO_WATER_DIGITS: digits,
+  PHYSICAL_SOLO_WATER_RADIUS,
+} = require("../src/data/PhysicalSoloWaterAsset.ts");
 
 const sourcePath = process.argv[2];
 if (!sourcePath) throw new Error("Supply the detailed physical-water atlas.");
 const atlas = JSON.parse(readFileSync(sourcePath, "utf8"));
-const outputPath = process.argv[3] ?? "src/data/PhysicalSoloWaterAtlas.json";
-const radius = 19;
+const outputPath = process.argv[3] ?? `public${PHYSICAL_SOLO_WATER_PATH}`;
+const radius = PHYSICAL_SOLO_WATER_RADIUS;
 const cells = regionalHexes(radius);
 const code = { ocean: 1, lake: 2, river: 3 };
 const regions = {};
@@ -27,7 +32,6 @@ for (const id of Object.keys(cities).sort()) {
     radius - 1,
     atlas,
   );
-  const digits = ".123456789ABCDEFGHIJKLMNOPQRSTUV";
   const passages = [];
   const grid = cells
     .map((cell, index) => {

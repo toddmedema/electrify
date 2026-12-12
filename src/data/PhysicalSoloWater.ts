@@ -16,28 +16,36 @@ import type {
   LocalWaterCoverage,
   Reach,
 } from "./PhysicalWater";
-import atlas from "./PhysicalSoloWaterAtlas.json";
+import {
+  PHYSICAL_SOLO_WATER_RADIUS,
+  PHYSICAL_SOLO_WATER_DIGITS as digits,
+  physicalSoloWaterRegions,
+} from "./PhysicalSoloWaterAsset";
 
 const terrain = [undefined, "ocean", "lake", "river"] as const;
-const digits = ".123456789ABCDEFGHIJKLMNOPQRSTUV";
-const cells = regionalHexes(atlas.radius);
+const cells = regionalHexes(PHYSICAL_SOLO_WATER_RADIUS);
 const indices = new Map(cells.map(({ q, r }, index) => [`${q}:${r}`, index]));
-const entries: Readonly<
-  Partial<Record<string, readonly (number | string | number[])[]>>
-> = atlas.regions;
+function indexedRegions() {
+  return Object.entries(physicalSoloWaterRegions()).flatMap(
+    ([id, entry], index) => {
+      if (!entry) return [];
+      const [lat, long, grid, passages] = entry;
+      const center = { lat, long };
+      return [
+        {
+          id,
+          center,
+          grid,
+          passages: new Set(passages),
+          projection: regionalProjection(center),
+          index,
+        },
+      ];
+    },
+  );
+}
 
-const regions = Object.entries(entries).map(([id, entry], index) => {
-  const [lat, long, grid, passages] = entry!;
-  const center = { lat: Number(lat), long: Number(long) };
-  return {
-    id,
-    center,
-    grid: String(grid),
-    passages: new Set(Array.isArray(passages) ? passages : []),
-    projection: regionalProjection(center),
-    index,
-  };
-});
+let regions: ReturnType<typeof indexedRegions> | undefined;
 
 function nextAt({ q, r }: HexCoordinate, edge: number) {
   const [dq, dr] = HEX_NEIGHBORS[edge];
@@ -56,7 +64,7 @@ function sampleAt(
   cell: HexCoordinate,
   passages?: ReadonlySet<number>,
 ): PhysicalWaterSample | undefined {
-  if (hexRadius(cell) > atlas.radius) return undefined;
+  if (hexRadius(cell) > PHYSICAL_SOLO_WATER_RADIUS) return undefined;
   const code = codeAt(grid, cell);
   const surface = terrain[code & 3];
   if (!surface) return { mask: 0 };
@@ -76,18 +84,19 @@ function sampleAt(
 }
 
 export function catalogueWater(location: LocationType) {
+  const entries = physicalSoloWaterRegions();
   if (!Object.hasOwn(entries, location.id)) return undefined;
   const [lat, long, grid, passages] = entries[location.id]!;
   if (
-    Math.abs(Number(lat) - location.lat) >= 0.05 ||
-    Math.abs(Number(long) - location.long) >= 0.05
+    Math.abs(lat - location.lat) >= 0.05 ||
+    Math.abs(long - location.long) >= 0.05
   )
     return undefined;
-  const connectors = new Set(Array.isArray(passages) ? passages : []);
-  return (cell: HexCoordinate) => sampleAt(String(grid), cell, connectors);
+  const connectors = new Set(passages);
+  return (cell: HexCoordinate) => sampleAt(grid, cell, connectors);
 }
 
-type Region = (typeof regions)[number];
+type Region = ReturnType<typeof indexedRegions>[number];
 const regionReaches = new WeakMap<Region, Reach[]>();
 
 function reachesFor(region: Region): Reach[] {
@@ -137,10 +146,11 @@ export function catalogueWaterCoverage(
   projection: RegionalProjection,
   radius: number,
 ): LocalWaterCoverage {
+  regions ??= indexedRegions();
   const relevant = regions.filter(
     ({ center }) =>
       hexRadius(projection.project(center)) <=
-      radius + 2 + (atlas.radius * 12) / projection.tileKm,
+      radius + 2 + (PHYSICAL_SOLO_WATER_RADIUS * 12) / projection.tileKm,
   );
   const nearest = (point: GeographicPoint) => {
     let best: Region | undefined;
@@ -148,7 +158,7 @@ export function catalogueWaterCoverage(
     for (const region of relevant) {
       const coordinate = region.projection.project(point);
       const separation = hexRadius(coordinate);
-      if (separation < closest && separation <= atlas.radius) {
+      if (separation < closest && separation <= PHYSICAL_SOLO_WATER_RADIUS) {
         best = region;
         closest = separation;
       }

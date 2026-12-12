@@ -100,7 +100,9 @@ node scripts/generate-solo-physical-water.cjs /path/to/detail.json
 ```
 
 The solo sampler emits compact terrain and reciprocal face masks in
-`src/data/PhysicalSoloWaterAtlas.json`. The co-op sampler reads that local detail
+`public/data/physical-solo-water-v4.json`. The full game, simulation workers and headless tools verify
+this asset before using it. The web build warms it for offline launch and the desktop inventory
+includes its exact bytes. The bundle check reports its gzip transfer separately. The co-op sampler reads that local detail
 in the board’s common coordinates and uses the coarse water data in
 `src/data/PhysicalWaterBuckets.json` outside the detail. Both files are derived
 artifacts. Keep unfiltered source data and the intermediate vectors out of commits.
