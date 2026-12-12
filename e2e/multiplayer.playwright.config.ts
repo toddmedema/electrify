@@ -12,18 +12,6 @@ const productionBuild =
 const productionRoot = productionBuild
   ? path.resolve(__dirname, "..", productionBuild)
   : undefined;
-if (productionRoot) {
-  try {
-    require("../scripts/verify-edition-bundle").verifyEditionBundle(
-      productionRoot,
-      "desktop",
-    );
-  } catch (error) {
-    throw new Error(
-      `Multiplayer tests need a verified desktop renderer. Run npm run desktop:build first. ${error instanceof Error ? error.message : String(error)}`,
-    );
-  }
-}
 // Desktop-renderer specs that replace the native bridge with an in-memory one: Steam
 // multiplayer and mod management (Workshop and local packages). The name is
 // historical. The real gameplay, input navigation, host worker and checkpoint protocol still run.
@@ -80,7 +68,10 @@ export default defineConfig({
     screenshot: "only-on-failure",
   },
   webServer: {
-    command: productionRoot ? "node scripts/ci/serve.js" : "npm start",
+    // Verify the renderer before serving it. Playwright only starts this process for test runs.
+    command: productionRoot
+      ? "node scripts/ci/serve.js --verify-desktop"
+      : "npm start",
     cwd: path.resolve(__dirname, ".."),
     url: `http://127.0.0.1:${port}`,
     timeout: 180000,

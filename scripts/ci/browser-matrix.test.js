@@ -2,10 +2,12 @@ const { test } = require("node:test");
 const assert = require("node:assert/strict");
 const { spawnSync } = require("node:child_process");
 const fs = require("node:fs");
+const os = require("node:os");
+const path = require("node:path");
 const { parse } = require("yaml");
 const { planForRun } = require("./test-suites");
 
-function list(arguments_) {
+function list(arguments_, env) {
   const result = spawnSync(
     process.execPath,
     [
@@ -15,7 +17,7 @@ function list(arguments_) {
       "--list",
       "--reporter=json",
     ],
-    { encoding: "utf8", maxBuffer: 20e6 },
+    { encoding: "utf8", maxBuffer: 20e6, env },
   );
   assert.equal(result.status, 0, result.stderr || result.stdout);
   const cases = [];
@@ -148,17 +150,93 @@ test("controller routing keeps the full journey and focused display checks", () 
     "deck-800-light",
     "docked-light",
   ]);
-  assertProjects(cases, "TV maximum interface scale and screen-edge padding", [
-    "deck-800-light",
-    "tv-1080-light",
-    "tv-1080-dark",
-    "tv-2160-light",
-    "tv-2160-dark",
-  ]);
+  for (const title of [
+    "TV couch settings keep gameplay and controls readable",
+    "TV maximum interface scale and screen-edge padding",
+  ]) {
+    assertProjects(cases, title, ["tv-1080-light", "tv-2160-dark"]);
+  }
+  for (const title of [
+    "TV home leaves Local Co-op hidden without Steam Input",
+    "TV local co-op keeps its starting-grid choice when a controller reconnects",
+    "TV local co-op starts both empty grids together",
+    "TV couch startup waits for delayed P2 navigation (native bindings=false)",
+    "TV couch startup waits for delayed P2 navigation (native bindings=true)",
+    "TV shared menu retains focus while refreshing player captures",
+    "TV couch rejected controller binding retries without false ownership (native committed=false)",
+    "TV couch rejected controller binding retries without false ownership (native committed=true)",
+    "TV couch keeps controller input usable when one backdrop capture stalls",
+  ]) {
+    assertProjects(cases, title, ["tv-1080-light"]);
+  }
+});
+
+function missingMultiplayerRendererEnvironment(t) {
+  const directory = fs.mkdtempSync(
+    path.join(os.tmpdir(), "electrify-multiplayer-"),
+  );
+  t.after(() => fs.rmSync(directory, { recursive: true, force: true }));
+  return {
+    ...process.env,
+    CI: "true",
+    GITHUB_ACTIONS: "true",
+    E2E_PORT: "0",
+    ELECTRIFY_E2E_OUTPUT_DIR: path.join(directory, "results"),
+    MULTIPLAYER_BUILD_DIR: path.join(directory, "build"),
+  };
+}
+
+test("multiplayer routing keeps compact UI coverage and runs shared protocol checks once", (t) => {
+  const cases = list(
+    ["--config=e2e/multiplayer.playwright.config.ts"],
+    missingMultiplayerRendererEnvironment(t),
+  );
+  for (const title of [
+    "V2 restores the confirmed save with the original host",
+    "V2 rejects stale guest authority and reconnects to the original host",
+  ]) {
+    assertProjects(cases, title, ["desktop-chromium"]);
+  }
+  for (const title of [
+    "regional co-op rejects an isolated city",
+    "online companies build their own starting grids",
+  ]) {
+    assertProjects(cases, title, ["desktop-chromium", "mobile-360px"]);
+  }
+  for (const title of [
+    "V2 routes an expired multiplayer session through the confirmed save",
+    "12x multiplayer speed controls respond while video chat is encoding",
+  ]) {
+    assertProjects(cases, title, ["desktop-chromium", "mobile-390px"]);
+  }
+});
+
+test("multiplayer execution still rejects a missing desktop renderer", (t) => {
+  const result = spawnSync(
+    process.execPath,
+    [
+      require.resolve("@playwright/test/cli"),
+      "test",
+      "--config=e2e/multiplayer.playwright.config.ts",
+      "--project=desktop-chromium",
+      "--grep=online companies build their own starting grids",
+      "--reporter=line",
+    ],
+    {
+      encoding: "utf8",
+      env: missingMultiplayerRendererEnvironment(t),
+      timeout: 20000,
+    },
+  );
+  assert.ifError(result.error);
+  assert.equal(result.status, 1, result.stdout + result.stderr);
+  assert.match(
+    result.stderr,
+    /Multiplayer tests need a verified desktop renderer[^\n]*asset-manifest\.json/,
+  );
 });
 
 test("native sharding preserves every packaged desktop case with one worker per isolated runner", (t) => {
-  const path = require("node:path");
   const { discover, plan } = require("./desktop-tests");
   const parent = path.resolve(".tmp", "native-plan-tests");
   fs.mkdirSync(parent, { recursive: true });
