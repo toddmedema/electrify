@@ -12,7 +12,7 @@ import { facilityContactModel } from "./ContactShadows";
 import { MeshBuilder } from "./MeshBuilder";
 import { SceneBuilder, structureKind } from "./SceneBuilder";
 import type { MapModel } from "./Types";
-import { GROUND_HEX_CORNERS } from "./Projection";
+import { GROUND_HEX_CORNERS, tilePosition3D } from "./Projection";
 import { surfaceClearance, surfaceHeight } from "./SurfaceHeight";
 import { VALLEY_BOARD } from "../../../data/TerritoryTiles";
 import { getTerrainModel } from "./TerrainModels";
@@ -88,6 +88,49 @@ test("gives standing trees contact shadows only in high graphics", () => {
     expect(contactParts(terrain, "high")).toHaveLength(1);
   }
 });
+
+test.each(["standard", "high"] as const)(
+  "joins %s city streets at each reciprocal city edge",
+  (graphicsQuality) => {
+    const builder = new SceneBuilder({
+      graphicsQuality,
+      terrain: getTerrainModel,
+      structure: getStructureModel,
+    });
+    for (const [dq, dr] of HEX_NEIGHBORS) {
+      const sites = [view(), view(1)];
+      sites[0].tile = { ...sites[0].tile, terrain: "city" };
+      sites[1].tile = { ...sites[1].tile, q: dq, r: dr, terrain: "city" };
+      const scene = builder.build(
+        sites,
+        sites.map(({ tile }) => tile),
+        [],
+        0,
+        "run",
+      );
+      const [acrossX, , acrossZ] = tilePosition3D(sites[1].tile);
+      const signatures = sites.map(({ tile }) => {
+        const roads = scene.find(({ id }) => id === `city-streets:${tile.id}`);
+        expect(roads).toBeDefined();
+        const mesh = roads!.model.parts[0].mesh;
+        const [tileX, , tileZ] = roads!.position;
+        const vertices = new Set<string>();
+        for (let i = 0; i < mesh.positions.length; i += 3) {
+          const x = tileX + mesh.positions[i];
+          const y = mesh.positions[i + 1];
+          const z = tileZ + mesh.positions[i + 2];
+          if (Math.abs(x * acrossX + z * acrossZ - 0.5) > 1e-6) continue;
+          vertices.add(
+            `${y.toFixed(5)}:${Math.round((z * acrossX - x * acrossZ) * 100000)}`,
+          );
+        }
+        return [...vertices].sort();
+      });
+      expect(signatures[0].length).toBeGreaterThan(2);
+      expect(signatures[0]).toEqual(signatures[1]);
+    }
+  },
+);
 
 test.each(["standard", "high"] as const)(
   "puts %s city buildings around a facility and keeps the site clear",

@@ -1,4 +1,5 @@
 import { addContactPatch, contactShadowPart } from "./ContactShadows";
+import { cityLotFits, cityProjectBounds, cityStreetLots } from "./CityStreets";
 import { MeshBuilder } from "./MeshBuilder";
 import { rgb } from "./Palette";
 import { GROUND_HEX_CORNERS } from "./Projection";
@@ -7,57 +8,10 @@ import { gable, model } from "./StructureMesh";
 import type { GraphicsQuality, MapLightPool, MapModel } from "./Types";
 
 const pavement = rgb("#8d8981");
-const asphalt = rgb("#686c6d");
 const roofColors = [rgb("#826c61"), rgb("#7b8a83"), rgb("#667981")];
 const wallColors = [rgb("#d3c4ab"), rgb("#b9a38d"), rgb("#cccac0")];
 
-const boulevardLots = [
-  [-0.27, -0.17],
-  [-0.13, -0.17],
-  [0.13, -0.17],
-  [0.27, -0.17],
-  [-0.27, 0.16],
-  [-0.13, 0.16],
-  [0.13, 0.16],
-  [0.27, 0.16],
-] as const;
-
-const courtyardLots = [
-  [-0.28, -0.08],
-  [-0.21, -0.25],
-  [0.01, -0.23],
-  [0.25, -0.19],
-  [-0.2, 0.13],
-  [-0.04, 0.25],
-  [0.2, 0.1],
-  [0.26, 0.24],
-] as const;
-
 const edgeLots = GROUND_HEX_CORNERS.map(([x, z]) => [x * 0.87, z * 0.87]);
-
-// Low roadside buildings can sit beneath a turbine's moving blades. The yard,
-// terminals and the rest of the fixed structure still need a clear pad.
-function groundBounds(occupant: MapModel) {
-  let west = Infinity;
-  let east = -Infinity;
-  let north = Infinity;
-  let south = -Infinity;
-  for (const part of occupant.parts) {
-    if (part.motion || part.castsShadow === false) continue;
-    const [px, py, pz] = part.position ?? [0, 0, 0];
-    const { positions } = part.mesh;
-    for (let i = 0; i < positions.length; i += 3) {
-      if (positions[i + 1] + py > 0.15) continue;
-      const x = positions[i] + px;
-      const z = positions[i + 2] + pz;
-      west = Math.min(west, x);
-      east = Math.max(east, x);
-      north = Math.min(north, z);
-      south = Math.max(south, z);
-    }
-  }
-  return { west, east, north, south };
-}
 
 const vacantModels = new Map<number, MapModel>();
 const occupiedModels = new WeakMap<MapModel, Map<number, MapModel>>();
@@ -67,10 +21,11 @@ export function getCityBuildingsModel(
   variant: number,
   quality: GraphicsQuality = "standard",
   occupant?: MapModel,
-  urbanCore = false,
+  adjacentEdges = 0,
 ): MapModel {
   const high = quality === "high";
-  const key = variant * 4 + 2 * Number(high) + Number(urbanCore);
+  const urbanCore = adjacentEdges === 0b111111;
+  const key = variant * 128 + 64 * Number(high) + adjacentEdges;
   const models = occupant
     ? (occupiedModels.get(occupant) ?? new Map<number, MapModel>())
     : vacantModels;
@@ -82,18 +37,11 @@ export function getCityBuildingsModel(
   const windows = new MeshBuilder();
   const contacts = new MeshBuilder();
   const lights: MapLightPool[] = [];
-  const bounds = occupant && groundBounds(occupant);
-  const boulevard = (variant & 1) === 0;
-  const mirrored = (variant & 2) !== 0;
-  const lots = occupant ? edgeLots : boulevard ? boulevardLots : courtyardLots;
-  if (!occupant) {
-    body.box([0, 0.002, 0], [0.69, 0.004, boulevard ? 0.058 : 0.039], asphalt);
-    if (boulevard) body.box([0, 0.003, 0], [0.039, 0.006, 0.59], asphalt);
-  }
+  const bounds = occupant && cityProjectBounds(occupant);
+  const lots = occupant ? edgeLots : cityStreetLots;
 
-  lots.forEach(([lotX, z], index) => {
+  lots.forEach(([x, z], index) => {
     if (!occupant && !urbanCore && (index + variant) % 4 === 0) return;
-    const x = !occupant && mirrored ? -lotX : lotX;
     const style = (index * 2 + variant) % 3;
     const width = occupant ? 0.047 : [0.082, 0.108, 0.095][style];
     const depth = occupant ? 0.049 : [0.085, 0.104, 0.112][style];
@@ -102,6 +50,11 @@ export function getCityBuildingsModel(
       : urbanCore
         ? [0.077, 0.18 + (variant % 3) * 0.024, 0.122][style]
         : [0.058, 0.14, 0.087][style];
+    if (
+      !occupant &&
+      !cityLotFits(x, z, width / 2 + 0.01, depth / 2 + 0.01, adjacentEdges)
+    )
+      return;
     const gap = 0.018;
     if (
       bounds &&
@@ -176,7 +129,7 @@ export function getCityBuildingsModel(
 
   const shadow = high ? contactShadowPart(contacts) : undefined;
   const result = model(
-    `city-buildings:${variant}:${quality}:${occupant?.key ?? (urbanCore ? "core" : "edge")}`,
+    `city-buildings:${variant}:${quality}:${adjacentEdges}:${occupant?.key ?? "open"}`,
     body,
     [],
     [

@@ -22,6 +22,7 @@ import {
 import { HEX_NEIGHBORS, waterPorts } from "../TerritoryHexGeometry";
 import type { HexWire } from "../TerritoryHexGeometry";
 import { getCityBuildingsModel } from "./CityBuildings";
+import { getCityStreetModel } from "./CityStreets";
 import { facilityContactModel } from "./ContactShadows";
 import { hailModel } from "./Hailstones";
 import { getTowerConstructionModel } from "./StructureModels";
@@ -62,6 +63,7 @@ interface TileScene {
   growth?: readonly CityGrowthSector[];
   terrain: MapInstance;
   cityBuildings?: MapInstance;
+  cityStreets?: MapInstance;
   /** Beach or cliff trim along a land tile's sea-facing edges. */
   coast?: MapInstance;
   /** A submerged cable comes ashore here. */
@@ -464,6 +466,8 @@ export class SceneBuilder {
               : bits | (1 << edge),
           mouths,
         );
+        const cityEdges = tile.terrain === "city" ? neighborEdges("city") : 0;
+        const cityOccupant = kind === "tower" ? undefined : model;
         const coastModel = shoreline
           ? getCoastModel(
               coastStyle(
@@ -518,6 +522,19 @@ export class SceneBuilder {
               },
             }),
           },
+          cityStreets:
+            tile.terrain === "city"
+              ? {
+                  id: `city-streets:${tileKey}`,
+                  position,
+                  fog: view.visibilityDistance,
+                  active: false,
+                  model: getCityStreetModel(
+                    { q: tile.q, r: tile.r, adjacentEdges: cityEdges },
+                    cityOccupant,
+                  ),
+                }
+              : undefined,
           cityBuildings:
             tile.terrain === "city"
               ? {
@@ -529,8 +546,8 @@ export class SceneBuilder {
                   model: getCityBuildingsModel(
                     terrainArtHash(tile.q, tile.r) >>> 28,
                     this.factories.graphicsQuality,
-                    kind === "tower" ? undefined : model,
-                    neighborEdges("city") === 0b111111,
+                    cityOccupant,
+                    cityEdges,
                   ),
                 }
               : undefined,
@@ -597,6 +614,7 @@ export class SceneBuilder {
       endpoints.set(tileKey, endpoint);
       instances.push(cell.terrain);
       if (cell.coast) instances.push(cell.coast);
+      if (cell.cityStreets) instances.push(cell.cityStreets);
       if (cell.cityBuildings) {
         if (
           cell.cityBuildings.onPlayerGrid !==
