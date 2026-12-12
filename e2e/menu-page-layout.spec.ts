@@ -227,15 +227,18 @@ for (const theme of ["light", "dark"] as const) {
         /menu-layout/,
       );
       await page.getByRole("button", { name: "menu", exact: true }).click();
-      const menu = page.getByRole("menu");
-      await expect(
-        menu.getByRole("menuitem", { name: "Manual", exact: true }),
-      ).toHaveCSS(
+      const menu = page.getByRole("dialog", { name: "Game menu" });
+      const manual = menu.getByRole("button", { name: "Manual", exact: true });
+      const settings = menu.getByRole("button", {
+        name: "Settings",
+        exact: true,
+      });
+      await expect(manual).toHaveCSS(
         "color",
-        await menu.evaluate((element) => getComputedStyle(element).color),
+        await settings.evaluate((element) => getComputedStyle(element).color),
       );
-      await page
-        .getByRole("menuitem", { name: "Saved games", exact: true })
+      await menu
+        .getByRole("button", { name: "Saved games", exact: true })
         .click();
       await expectPageLayout(page, "Saved games");
       await page.goto("/?dataCenters=1");

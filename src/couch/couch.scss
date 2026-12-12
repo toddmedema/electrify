@@ -58,24 +58,6 @@ html[data-couch-shell-active="true"]
   flex: 1 1 auto;
   overflow: hidden;
 }
-.couchPauseMenu {
-  padding: 24px;
-  .MuiButton-root {
-    min-height: 40px;
-    @media (pointer: coarse) {
-      min-height: 44px;
-    }
-    transition: none;
-    &:hover {
-      background: transparent;
-    }
-    &.MuiButton-text.MuiButton-colorPrimary:focus {
-      background: var(--interactive-blue);
-      color: var(--interactive-contrast);
-      outline: none !important;
-    }
-  }
-}
 .couchControlsLegend {
   position: fixed;
   z-index: 1400;

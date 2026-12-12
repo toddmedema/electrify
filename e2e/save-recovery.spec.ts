@@ -85,7 +85,8 @@ async function startGame(page: Page, initialFailure = false, scenarioId = 101) {
 async function saveAndQuit(page: Page) {
   await page.getByRole("button", { name: "menu", exact: true }).click();
   await page
-    .getByRole("menuitem", { name: "Save & Quit", exact: true })
+    .getByRole("dialog", { name: "Game menu" })
+    .getByRole("button", { name: "Save & Quit", exact: true })
     .click();
 }
 

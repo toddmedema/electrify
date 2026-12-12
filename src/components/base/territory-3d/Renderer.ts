@@ -90,6 +90,7 @@ const SOFTWARE_MAX_PIXELS = 650000;
 // A multisampled High frame can take ~80 ms on SwiftShader. Leave CPU
 // headroom for input and the rest of the page between decorative draws.
 const SOFTWARE_HIGH_FRAME_MS = 100;
+const SOFTWARE_HIGH_MAX_YIELD_MS = 1000;
 const CAMERA_OVERSCAN = HEX_WIDTH / 2;
 const FOG_MIX = [0, 0.07, 0.14, 0.22];
 const FOG_SATURATION = [1, 0.9, 0.78, 0.66];
@@ -662,6 +663,7 @@ export class MapRenderer {
   private poseRevision = 0;
   private paintedAtmosphere: PaintedAtmosphere | undefined;
   private paintedAtmosphereAt: number | undefined;
+  private softwareHighResumeAt: number | undefined;
   private paintedFrame: MapFrame | undefined;
   private heldAtmosphere: PaintedAtmosphere | undefined;
   private atmosphereTransition:
@@ -1095,6 +1097,7 @@ export class MapRenderer {
     if (this.raf !== undefined)
       this.canvas.ownerDocument.defaultView?.cancelAnimationFrame(this.raf);
     this.raf = undefined;
+    this.softwareHighResumeAt = undefined;
     this.clock.resetTimestamp();
     this.wildfire.resetTimestamp();
     this.waterTimestamp = undefined;
@@ -1113,18 +1116,37 @@ export class MapRenderer {
         this.frame === this.paintedFrame &&
         this.instances === this.sceneInstances
       ) {
+        const softwareHighAge =
+          this.software &&
+          this.graphicsQuality === "high" &&
+          this.paintedAtmosphereAt !== undefined
+            ? timestamp - this.paintedAtmosphereAt
+            : undefined;
         if (
-          (this.software &&
-            this.graphicsQuality === "high" &&
-            this.paintedAtmosphereAt !== undefined &&
-            timestamp - this.paintedAtmosphereAt < SOFTWARE_HIGH_FRAME_MS) ||
+          (softwareHighAge !== undefined &&
+            (softwareHighAge < SOFTWARE_HIGH_FRAME_MS ||
+              timestamp < (this.softwareHighResumeAt ?? 0))) ||
           (this.animationFence &&
             gl.clientWaitSync(this.animationFence, 0, 0) === gl.TIMEOUT_EXPIRED)
         ) {
           this.schedule();
           return;
         }
+        // A slow software draw can occupy the whole nominal interval. Once
+        // the draw completes, yield a comparable window to input and forecast
+        // publication rather than keeping the renderer continuously busy.
+        if (
+          softwareHighAge !== undefined &&
+          softwareHighAge >= 2 * SOFTWARE_HIGH_FRAME_MS &&
+          this.softwareHighResumeAt === undefined
+        ) {
+          this.softwareHighResumeAt =
+            timestamp + Math.min(softwareHighAge, SOFTWARE_HIGH_MAX_YIELD_MS);
+          this.schedule();
+          return;
+        }
       }
+      this.softwareHighResumeAt = undefined;
       if (this.animationFence) {
         gl.deleteSync(this.animationFence);
         this.animationFence = null;

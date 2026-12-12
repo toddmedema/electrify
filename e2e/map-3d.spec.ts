@@ -173,7 +173,10 @@ test("high quality graphics changes the live map and restores the saved choice",
       exact: true,
     });
     await menu.click();
-    await page.getByRole("menuitem", { name: "Settings", exact: true }).click();
+    await page
+      .getByRole("dialog", { name: "Game menu" })
+      .getByRole("button", { name: "Settings", exact: true })
+      .click();
     return page.getByRole("group", { name: "Graphics quality" });
   };
   const back = () =>

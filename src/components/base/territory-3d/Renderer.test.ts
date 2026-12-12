@@ -699,6 +699,40 @@ it.each([
   },
 );
 
+it("lets other work run after a slow software High draw without delaying new map input", () => {
+  const gl = Object.assign(mockContext(), {
+    getExtension: () => ({ UNMASKED_RENDERER_WEBGL: 0x9246 }),
+    getParameter: () => "SwiftShader",
+  });
+  const { renderer } = setup(gl);
+  const instances = scene();
+  const view = {
+    ...frame,
+    width: 1920,
+    height: 1080,
+    graphicsQuality: "high" as const,
+  };
+  renderer.update(instances, view);
+  flush(0);
+
+  // The previous draw and main-thread work occupied five nominal 100 ms
+  // intervals. Don't immediately submit another decorative draw.
+  flush(500);
+  expect(renderer.diagnostics().frames).toBe(1);
+  flush(999);
+  expect(renderer.diagnostics().frames).toBe(1);
+  flush(1000);
+  expect(renderer.diagnostics().frames).toBe(2);
+
+  // A changed camera remains responsive even during the next cooldown.
+  flush(1500);
+  expect(renderer.diagnostics().frames).toBe(2);
+  renderer.update(instances, { ...view, cameraX: 1 });
+  flush(1516);
+  expect(renderer.diagnostics().frames).toBe(3);
+  renderer.dispose();
+});
+
 it("waits for outstanding GPU work before animating but paints a changed map immediately", () => {
   const { renderer, gl, canvas } = setup();
   const instances = scene();

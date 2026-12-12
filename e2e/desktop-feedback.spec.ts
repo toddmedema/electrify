@@ -536,7 +536,8 @@ for (const crashAt of ["checkpoint", "warning"] as const) {
       .click();
     const closed = app.waitForEvent("close");
     await recoveredPage
-      .getByRole("menuitem", { name: "Quit", exact: true })
+      .getByRole("dialog", { name: "Game menu" })
+      .getByRole("button", { name: "Quit", exact: true })
       .click();
     await closed;
     await fs.mkdir(testInfo.outputDir, { recursive: true });

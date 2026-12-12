@@ -438,7 +438,10 @@ const captureState = (page: Page) =>
 
 async function leaveMatch(page: Page) {
   await page.getByRole("button", { name: /^menu/i }).click();
-  await page.getByRole("menuitem", { name: "Leave", exact: true }).click();
+  await page
+    .getByRole("dialog", { name: "Game menu" })
+    .getByRole("button", { name: "Leave", exact: true })
+    .click();
   await expect(entry(page)).toBeVisible();
 }
 

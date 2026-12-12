@@ -1890,9 +1890,11 @@ test("TV couch applies padded bounds and fits the pause menu to its buttons", as
     ).toBeFocused();
   }
   await expect(menu.getByRole("button")).toHaveCount(4);
+  const stack = menu.locator(".pauseMenu");
+  await expect(stack).toBeVisible();
   expect(
-    await menu.evaluate((paper) => {
-      const stack = paper.querySelector<HTMLElement>(".couchPauseMenu")!;
+    await stack.evaluate((stack) => {
+      const paper = stack.closest('[role="dialog"]')!;
       const style = getComputedStyle(stack);
       const button = stack.querySelector("button")!.getBoundingClientRect();
       return Math.round(
