@@ -25,6 +25,7 @@ import type { DesktopInputFrame, DesktopPowerState } from "../Desktop";
 import { shallowEqual } from "react-redux";
 import type { MatchSpec, Seat, World } from "../multiplayer/Types";
 import { registerLocalCoopControls } from "../multiplayer/Registry";
+import { setCouchShellPlaying } from "./ShellPlay";
 import { navigate } from "../reducers/Card";
 import { delta as uiDelta, dialogOpen } from "../reducers/UI";
 import { store, useAppSelector } from "../Store";
@@ -1411,13 +1412,16 @@ export default function CouchRoot({ onClose }: { onClose: () => void }) {
     return () => resize.disconnect();
   }, [stage, screenEdgePadding, measureLayout]); // eslint-disable-line react-hooks/exhaustive-deps
   useLayoutEffect(() => {
-    if (stage === "play")
-      document.documentElement.dataset.couchShellActive = "true";
+    const playing = stage === "play";
+    if (playing) document.documentElement.dataset.couchShellActive = "true";
     else delete document.documentElement.dataset.couchShellActive;
+    // Unmount setup. Hiding it leaves portaled text in the gap between company views.
+    setCouchShellPlaying(playing);
     return () => {
       delete document.documentElement.dataset.couchShellActive;
     };
   }, [stage]);
+  useEffect(() => () => setCouchShellPlaying(false), []);
 
   useEffect(() => {
     void request({
@@ -1798,7 +1802,7 @@ export default function CouchRoot({ onClose }: { onClose: () => void }) {
                 }
                 onClick={() => void start()}
               >
-                Start for everyone
+                Start
               </Button>
             )}
           </DialogActions>

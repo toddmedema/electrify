@@ -240,7 +240,8 @@ export function advanceAuthoredWildfire(
     });
     parched = true;
   }
-  // The map's dry and parched labels follow the territory model's representative-day dryness.
+  // Dry forest is labeled from the territory model's representative-day dryness.
+  // Parched ground keeps the canopy color and is not named in the tile text.
   const { dryness: weather } = monthlyDryness(
     game,
     startsMinute,

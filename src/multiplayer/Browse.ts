@@ -71,8 +71,8 @@ export function browseSpec(
 }
 
 /**
- * A short stamp of exactly what a guest agreed to. Ready is stored as this stamp, so any change
- * to the scenario, difficulty or custom settings clears it without another message.
+ * A short stamp of the selection a guest agreed to. For custom setup, include its revision
+ * so returning to previous settings requires players to mark Ready again.
  */
 export function selectionKey(browse: BrowseState): string {
   if (browse.mod)
@@ -90,7 +90,10 @@ export function selectionKey(browse: BrowseState): string {
         ) >>> 0
       ).toString(36)
     : "";
-  return `${spec.scenarioId}|${spec.difficulty}|${custom}${spec.buildStartingGrid ? "|build" : ""}`;
+  const setup = spec.customScenario
+    ? `|${browse.session}|${browse.revision}`
+    : "";
+  return `${spec.scenarioId}|${spec.difficulty}|${custom}${spec.buildStartingGrid ? "|build" : ""}${setup}`;
 }
 
 const finite = (value: unknown) =>

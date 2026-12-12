@@ -58,9 +58,16 @@ it("scores a funded Wildfire Emergency win on Easy at zero or higher", () => {
   expect(scoreRun(result)).toBeGreaterThanOrEqual(0);
 });
 
+const hurricaneExpert = STANDARD_BALANCE_PLAYS[104];
 const loadSheddingExpert = STANDARD_BALANCE_PLAYS[113];
 const scorePlays: Readonly<Record<number, Partial<SimOptionsType>>> = {
   ...STANDARD_BALANCE_PLAYS,
+  104: {
+    ...hurricaneExpert,
+    scheduledActions: hurricaneExpert.scheduledActions?.map((action) =>
+      action.type === "rate" ? { ...action, dollarsPerkWh: 0.14 } : action,
+    ),
+  },
   105: {
     dollarsPerkWh: 0.1,
     initialBuild: { name: "Natural Gas CC", peakW: 900e6, financed: true },

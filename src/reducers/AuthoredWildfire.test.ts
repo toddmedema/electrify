@@ -155,7 +155,7 @@ it.each([
     expect(game.territoryWeather!.fires).toEqual([]);
     // The three months before the outage, from the representative-day weather: forest always
     // reads at least dry and, on these seeds, parched in at least two of them. A wet last
-    // month (seed 12345's December) can drop it back to dry, so the label follows the reading.
+    // month (seed 12345's December) can drop it back to dry. Parched ground is not labeled.
     const before = dryness.slice(-3);
     expect(before).toHaveLength(3);
     expect(before.every((value) => value >= 0.35)).toBe(true);
@@ -166,10 +166,9 @@ it.each([
       ({ tile }) => tile.terrain === "forest",
     )!;
     expect(forest.disaster).toMatchObject(
-      before[2] >= 0.65
-        ? { ground: "parched", condition: "Parched forest" }
-        : { ground: "dry" },
+      before[2] >= 0.65 ? { ground: "parched" } : { ground: "dry" },
     );
+    expect(forest.disaster?.condition ?? "").not.toMatch(/parched/i);
     expect(
       regionalMapViews(game).every(
         ({ disaster }) => disaster?.ground !== "burning",

@@ -46,10 +46,11 @@ not run here. The fire is the same on every seed and difficulty, whatever the pl
 
 - **When.** It starts the minute the "Northern intertie limited to 4 MW" phase begins
   (January 2025), and only while the scenario's authored story effects are on. A control run
-  without them has no fire. In the months before, forest on the map reads dry or parched from
-  the representative-day weather. On the seeds the tests check, forest is parched in at least
-  two of the three months before the outage, and it always reads parched in the month the fire
-  starts. A wet month can drop it back to dry: seed 12345's December reads dry.
+  without them has no fire. In the months before, forest dryness follows the representative-day
+  weather. The map names dry forest and does not label parched forest. On the seeds the tests
+  check, forest is parched in at least two of the three months before the outage, and it is
+  parched in the month the fire starts. A wet month can drop it back to dry: seed 12345's
+  December reads dry.
 - **Where.** One fixed origin chosen by geography: the mountain tile `frontier:1:-4`, the centre
   of the San Gabriel relief on the northern side of the regional board, one ring in from its
   northern edge. A test pins that it is combustible on the shipped map.

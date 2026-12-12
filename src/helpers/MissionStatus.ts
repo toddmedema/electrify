@@ -6,7 +6,7 @@ import {
   MonthlyHistoryType,
   TickPresentFutureType,
 } from "../Types";
-import { getTimeFromTimeline, MINUTES_PER_MONTH } from "./DateTime";
+import { MINUTES_PER_MONTH } from "./DateTime";
 import {
   absoluteMonth,
   demandServed,
@@ -25,6 +25,7 @@ import type { UpcomingStoryEventType } from "../components/views/StoryEventSelec
 import { TICK_MINUTES } from "../Constants";
 import { formatMoneyStable, formatForecastNumber } from "./Format";
 import {
+  projectionCashOffset,
   selectProjection,
   topBarForecastEndMinute,
   type ProjectionScope,
@@ -299,10 +300,7 @@ export function cashRunwayMonths(
   // Negative cash now has its own, more urgent warning; this one is about the months ahead
   if (!now || now.cash < 0) return undefined;
   const projection = selectProjection(game, now, projectionKey, scope);
-  const expectedCash =
-    getTimeFromTimeline(game.date.minute, projection.cashBaseline)?.cash ??
-    projection.startingCash;
-  const anchor = now.cash - expectedCash;
+  const anchor = projectionCashOffset(projection, game.date.minute, now.cash);
   for (let i = 0; i < projection.cashProjected.length; i++) {
     if (projection.cashProjected[i].cash + anchor < 0) {
       return i + 1;
@@ -373,9 +371,9 @@ export function selectMissionRisk(
     const months = Math.max(1, Math.round(runway));
     return {
       id: "cash-runway",
-      label: `Projected cash runs out in about ${formatForecastNumber(months)} ${months === 1 ? "month" : "months"} · Check finances`,
+      label: `Projected cash runs out in about ${formatForecastNumber(months)} ${months === 1 ? "month" : "months"} · Open Cash`,
       shortLabel: `Cash out in ~${formatForecastNumber(months)} mo`,
-      target: "finances",
+      target: { card: "INSIGHTS", layer: "CASH" },
     };
   }
   if (gapMonth !== undefined) {

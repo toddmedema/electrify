@@ -1,4 +1,5 @@
 import { addContactPatch, contactShadowPart } from "./ContactShadows";
+import { cityLotFits, cityProjectBounds, cityStreetLots } from "./CityStreets";
 import { MeshBuilder } from "./MeshBuilder";
 import { rgb } from "./Palette";
 import { GROUND_HEX_CORNERS } from "./Projection";
@@ -7,70 +8,47 @@ import { gable, model } from "./StructureMesh";
 import type { GraphicsQuality, MapLightPool, MapModel } from "./Types";
 
 const pavement = rgb("#8d8981");
-const asphalt = rgb("#686c6d");
-const roofColors = [rgb("#826c61"), rgb("#7b8a83"), rgb("#667981")];
+const roofColors = [
+  rgb("#9b7664"),
+  rgb("#8a857d"),
+  rgb("#75878e"),
+  rgb("#b8aca0"),
+];
 const wallColors = [rgb("#d3c4ab"), rgb("#b9a38d"), rgb("#cccac0")];
-
-const boulevardLots = [
-  [-0.27, -0.17],
-  [-0.13, -0.17],
-  [0.13, -0.17],
-  [0.27, -0.17],
-  [-0.27, 0.16],
-  [-0.13, 0.16],
-  [0.13, 0.16],
-  [0.27, 0.16],
-] as const;
-
-const courtyardLots = [
-  [-0.28, -0.08],
-  [-0.21, -0.25],
-  [0.01, -0.23],
-  [0.25, -0.19],
-  [-0.2, 0.13],
-  [-0.04, 0.25],
-  [0.2, 0.1],
-  [0.26, 0.24],
-] as const;
+const warehouseRoof = rgb("#a6a59d");
+const warehouseWalls = rgb("#bcb4a4");
+const courtyardGrass = rgb("#687956");
+const courtyardPath = rgb("#888779");
+const courtyardTrees = rgb("#4e6245");
 
 const edgeLots = GROUND_HEX_CORNERS.map(([x, z]) => [x * 0.87, z * 0.87]);
-
-// Low roadside buildings can sit beneath a turbine's moving blades. The yard,
-// terminals and the rest of the fixed structure still need a clear pad.
-function groundBounds(occupant: MapModel) {
-  let west = Infinity;
-  let east = -Infinity;
-  let north = Infinity;
-  let south = -Infinity;
-  for (const part of occupant.parts) {
-    if (part.motion || part.castsShadow === false) continue;
-    const [px, py, pz] = part.position ?? [0, 0, 0];
-    const { positions } = part.mesh;
-    for (let i = 0; i < positions.length; i += 3) {
-      if (positions[i + 1] + py > 0.15) continue;
-      const x = positions[i] + px;
-      const z = positions[i + 2] + pz;
-      west = Math.min(west, x);
-      east = Math.max(east, x);
-      north = Math.min(north, z);
-      south = Math.max(south, z);
-    }
-  }
-  return { west, east, north, south };
-}
 
 const vacantModels = new Map<number, MapModel>();
 const occupiedModels = new WeakMap<MapModel, Map<number, MapModel>>();
 
 /** Share a few street layouts. Fixed roadside lots give large projects a separate silhouette. */
 export function getCityBuildingsModel(
-  variant: number,
+  {
+    variant,
+    adjacentEdges,
+    sharedBlock,
+    hasTower,
+  }: {
+    variant: number;
+    adjacentEdges: number;
+    sharedBlock?: "west" | "east";
+    hasTower: boolean;
+  },
   quality: GraphicsQuality = "standard",
   occupant?: MapModel,
-  urbanCore = false,
 ): MapModel {
   const high = quality === "high";
-  const key = variant * 4 + 2 * Number(high) + Number(urbanCore);
+  const urbanCore = adjacentEdges === 0b111111;
+  const sharedVariant =
+    sharedBlock === "east" ? 2 : Number(sharedBlock === "west");
+  const layoutVariant = sharedVariant * 2 + Number(hasTower);
+  const key =
+    (variant * 128 + 64 * Number(high) + adjacentEdges) * 6 + layoutVariant;
   const models = occupant
     ? (occupiedModels.get(occupant) ?? new Map<number, MapModel>())
     : vacantModels;
@@ -82,36 +60,37 @@ export function getCityBuildingsModel(
   const windows = new MeshBuilder();
   const contacts = new MeshBuilder();
   const lights: MapLightPool[] = [];
-  const bounds = occupant && groundBounds(occupant);
-  const boulevard = (variant & 1) === 0;
-  const mirrored = (variant & 2) !== 0;
-  const lots = occupant ? edgeLots : boulevard ? boulevardLots : courtyardLots;
-  if (!occupant) {
-    body.box([0, 0.002, 0], [0.69, 0.004, boulevard ? 0.058 : 0.039], asphalt);
-    if (boulevard) body.box([0, 0.003, 0], [0.039, 0.006, 0.59], asphalt);
+  const bounds = occupant && cityProjectBounds(occupant);
+  const lots = occupant ? edgeLots : cityStreetLots;
+
+  if (sharedBlock === "east") {
+    // A shallow industrial parcel occupies the center of the block on both sides.
+    const x = 0.5;
+    body.box([x, 0.004, 0], [0.188, 0.008, 0.132], pavement);
+    body.withFinish(high ? STRUCTURE_FINISH.masonry : undefined, (mesh) => {
+      mesh.box([x, 0.034, 0], [0.176, 0.052, 0.103], warehouseWalls);
+    });
+    body.box([x, 0.063, 0], [0.18, 0.009, 0.109], warehouseRoof);
+    for (const offset of [-0.052, 0, 0.052]) {
+      body.box([x + offset, 0.069, 0], [0.019, 0.006, 0.061], roofColors[1]);
+      body.box(
+        [x + offset, 0.025, 0.052],
+        [0.029, 0.026, 0.003],
+        roofColors[2],
+      );
+    }
   }
 
-  lots.forEach(([lotX, z], index) => {
-    if (!occupant && !urbanCore && (index + variant) % 4 === 0) return;
-    const x = !occupant && mirrored ? -lotX : lotX;
-    const style = (index * 2 + variant) % 3;
-    const width = occupant ? 0.047 : [0.082, 0.108, 0.095][style];
-    const depth = occupant ? 0.049 : [0.085, 0.104, 0.112][style];
-    const height = occupant
-      ? [0.041, 0.06, 0.05][style]
-      : urbanCore
-        ? [0.077, 0.18 + (variant % 3) * 0.024, 0.122][style]
-        : [0.058, 0.14, 0.087][style];
-    const gap = 0.018;
-    if (
-      bounds &&
-      x + width / 2 + gap > bounds.west &&
-      x - width / 2 - gap < bounds.east &&
-      z + depth / 2 + gap > bounds.north &&
-      z - depth / 2 - gap < bounds.south
-    )
-      return;
-
+  const addBuilding = (
+    x: number,
+    z: number,
+    index: number,
+    style: number,
+    width: number,
+    depth: number,
+    height: number,
+    floors: number,
+  ) => {
     const roof = roofColors[(index + 2 * variant) % roofColors.length];
     const wall = wallColors[(index + variant) % wallColors.length];
     body.box([x, 0.003, z], [width + 0.014, 0.006, depth + 0.014], pavement);
@@ -122,7 +101,7 @@ export function getCityBuildingsModel(
       gable(
         body,
         [x, height + 0.006, z],
-        [width + 0.006, occupant ? 0.018 : 0.034, depth + 0.006],
+        [width + 0.006, occupant ? 0.012 : 0.034, depth + 0.006],
         roof,
       );
     } else {
@@ -131,7 +110,7 @@ export function getCityBuildingsModel(
         [width + 0.006, 0.008, depth + 0.006],
         roof,
       );
-      if (style === 1 && !occupant)
+      if (style === 1 && !occupant && floors > 1)
         body.box(
           [x, height + 0.026, z],
           [width * 0.62, 0.034, depth * 0.62],
@@ -145,13 +124,16 @@ export function getCityBuildingsModel(
         );
     }
 
-    const floors = occupant ? 1 : [1, urbanCore ? 4 : 2, 2][style];
     const front = z + depth / 2 + 0.001;
     for (let floor = 0; floor < floors; floor++) {
       const y = ((floor + 0.58) * height) / floors;
       const pane = width * 0.13;
       const threshold = (((floor + index * 3 + variant) % 7) + 1) / 8;
-      const color = [threshold, 0, 0] as const;
+      // The shader uses green to tone down small buildings and vary their lit windows.
+      const dim =
+        (floors === 1 ? 0.4 : 0.19) +
+        ((index * 5 + floor * 3 + variant) % 4) * 0.055;
+      const color = [threshold, dim, 0] as const;
       for (const offset of [-width / 4, width / 4]) {
         windows.quad(
           [x + offset - pane, y - pane, front],
@@ -170,13 +152,121 @@ export function getCityBuildingsModel(
         depth: depth / 2 + 0.01,
         opacity: 0.32,
       });
-      lights.push([[x, 0.009, front], width, depth / 2, occupant ? 0.25 : 0.4]);
+      if (floors > 1) lights.push([[x, 0.009, front], width, depth / 2, 0.32]);
+    }
+  };
+
+  lots.forEach(([x, z], index) => {
+    if (hasTower && x === 0 && z === 0) return;
+    // Reserve higher silhouettes for a few blocks and leave small greens between them.
+    const districtCenter =
+      !occupant &&
+      (urbanCore ? variant !== 0 : variant === 3) &&
+      index === (variant % 2 ? 8 : 13);
+    const tower = urbanCore && !occupant && variant === 3 && index === 18;
+    const courtyard =
+      !occupant &&
+      ((variant === 0 && adjacentEdges !== 0 && index === 6) ||
+        (variant === 2 && urbanCore && index === 18)) &&
+      cityLotFits(x, z, 0.085, 0.071, adjacentEdges);
+    if (!occupant) {
+      if (
+        z === 0 &&
+        ((x < -0.4 && sharedBlock === "west") ||
+          (x > 0.4 && sharedBlock === "east"))
+      )
+        return;
+      if (
+        !urbanCore &&
+        (index + variant) % 4 === 0 &&
+        !districtCenter &&
+        !courtyard
+      )
+        return;
+    }
+    if (courtyard) {
+      body.box([x, 0.003, z], [0.16, 0.006, 0.132], courtyardGrass);
+      body.box([x, 0.006, z], [0.016, 0.002, 0.132], courtyardPath);
+      for (const [dx, dz] of [
+        [-0.051, -0.019],
+        [0.038, 0.029],
+      ])
+        body.box(
+          [x + dx, 0.014, z + dz],
+          [0.037, 0.018, 0.035],
+          courtyardTrees,
+        );
+      return;
+    }
+    const style = (index * 2 + variant) % 3;
+    const paired =
+      !occupant &&
+      !districtCenter &&
+      !tower &&
+      style === 0 &&
+      Math.abs(x) < 0.4 &&
+      (index + variant) % 2 === 0;
+    const buildingStyle = districtCenter || tower ? 1 : style;
+    const width = occupant
+      ? 0.047
+      : paired
+        ? 0.058
+        : [0.082, 0.118, 0.106][buildingStyle];
+    const depth = occupant ? 0.049 : [0.095, 0.114, 0.118][buildingStyle];
+    const height = occupant
+      ? [0.022, 0.03, 0.027][buildingStyle]
+      : tower
+        ? 0.164
+        : districtCenter
+          ? 0.12
+          : [0.044, 0.064, 0.068][buildingStyle] +
+            ((index + variant) % 3) * 0.006;
+    const halfWidth = width / 2 + (paired ? 0.043 : 0);
+    if (
+      !occupant &&
+      !cityLotFits(x, z, halfWidth + 0.01, depth / 2 + 0.01, adjacentEdges)
+    )
+      return;
+    const gap = 0.018;
+    if (
+      bounds &&
+      x + halfWidth + gap > bounds.west &&
+      x - halfWidth - gap < bounds.east &&
+      z + depth / 2 + gap > bounds.north &&
+      z - depth / 2 - gap < bounds.south
+    )
+      return;
+
+    const floors = tower ? 4 : districtCenter ? 2 : 1;
+    if (paired) {
+      addBuilding(
+        x - 0.043,
+        z,
+        index,
+        buildingStyle,
+        width,
+        depth,
+        height,
+        floors,
+      );
+      addBuilding(
+        x + 0.043,
+        z + 0.009,
+        index + 1,
+        buildingStyle,
+        width,
+        depth - 0.013,
+        height - 0.009,
+        floors,
+      );
+    } else {
+      addBuilding(x, z, index, buildingStyle, width, depth, height, floors);
     }
   });
 
   const shadow = high ? contactShadowPart(contacts) : undefined;
   const result = model(
-    `city-buildings:${variant}:${quality}:${occupant?.key ?? (urbanCore ? "core" : "edge")}`,
+    `city-buildings:${variant}:${quality}:${adjacentEdges}:${layoutVariant}:${occupant?.key ?? "open"}`,
     body,
     [],
     [

@@ -315,18 +315,13 @@ for (const theme of ["light", "dark"] as const) {
       await readout.evaluate((el) => el.scrollWidth <= el.clientWidth),
     ).toBe(true);
     await readout.tap();
-    const dialog = page.getByRole("dialog", {
-      name: "Grid status",
-      exact: true,
-    });
     await expect(
-      dialog.getByRole("heading", { name: "Now · Shortage" }),
+      page.getByRole("region", {
+        name: "Lowest reserve evidence",
+        exact: true,
+      }),
     ).toBeVisible();
-    await expect(dialog).toContainText(/\d.*MW short/);
-    await expect(
-      dialog.getByRole("button", { name: "View reserve forecast" }),
-    ).toHaveClass(/MuiButton-contained/);
-    await reviewScreenshot(dialog, {
+    await reviewScreenshot(status, {
       path: testInfo.outputPath(`grid-blackout-${theme}.png`),
       animations: "disabled",
     });
@@ -808,14 +803,15 @@ test("dock labels support pointer, keyboard and touch without accidental tool ac
   await expect(readout).toContainText(/NOW.*W.*reserve/);
   await expect(readout).toHaveCSS("text-align", "left");
   await readout.click();
-  const diagnosis = page.getByRole("dialog", {
-    name: "Grid status",
+  const reserve = page.getByRole("region", {
+    name: "Lowest reserve evidence",
     exact: true,
   });
-  await expect(diagnosis).toBeVisible();
-  await diagnosis.getByRole("button", { name: "Close grid status" }).click();
-  await expect(diagnosis).toHaveCount(0);
-  await expect(readout).toBeFocused();
+  await expect(reserve).toBeVisible();
+  await page
+    .getByRole("button", { name: "Close Insights", exact: true })
+    .click();
+  await expect(reserve).toHaveCount(0);
   await expect(status).toHaveCSS("border-right-width", "0px");
 
   await page.mouse.move(0, 0);
@@ -1447,35 +1443,15 @@ for (const theme of ["light"] as const) {
         name: /^Current grid status:/,
       });
       await status.tap();
-      const diagnosis = page.getByRole("dialog", {
-        name: "Grid status",
+      const reserve = page.getByRole("region", {
+        name: "Lowest reserve evidence",
         exact: true,
       });
-      await expect(diagnosis).toBeVisible();
-      const edge = await diagnosis.evaluate((element) => {
-        const rect = element.getBoundingClientRect();
-        return {
-          minimum: Math.ceil(Math.min(innerWidth, innerHeight) * 0.04),
-          left: rect.left,
-          right: innerWidth - rect.right,
-          top: rect.top,
-          bottom: innerHeight - rect.bottom,
-          viewportHeight: innerHeight,
-          maximumHeight: Number.parseFloat(getComputedStyle(element).maxHeight),
-        };
-      });
-      expect(edge.left).toBeGreaterThanOrEqual(edge.minimum - 1);
-      expect(edge.right).toBeGreaterThanOrEqual(edge.minimum - 1);
-      expect(edge.top).toBeGreaterThanOrEqual(edge.minimum - 1);
-      expect(edge.bottom).toBeGreaterThanOrEqual(edge.minimum - 1);
-      expect(edge.maximumHeight).toBeLessThanOrEqual(
-        edge.viewportHeight - 2 * edge.minimum,
-      );
-      await diagnosis
-        .getByRole("button", { name: "Close grid status" })
+      await expect(reserve).toBeVisible();
+      await page
+        .getByRole("button", { name: "Close Insights", exact: true })
         .click();
-      await expect(diagnosis).toHaveCount(0);
-      await expect(status).toBeFocused();
+      await expect(reserve).toHaveCount(0);
     }
   });
 
