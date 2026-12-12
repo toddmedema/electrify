@@ -22,6 +22,7 @@ import { createCouchFixture, readCouchRoomView } from "./couch-fixture";
 import type { CouchFixture } from "./couch-fixture";
 import type { World } from "../src/multiplayer/Types";
 import { claimToPeerBorder } from "./territorial-multiplayer";
+import { reviewScreenshot } from "./review-screenshot";
 
 const localSetup = (page: Page) => page.locator(".couchSetupRoster");
 const coOpTitle = (page: Page) =>
@@ -569,7 +570,7 @@ test(
 test(
   "TV couch Build here fits the tile inspector in a short seat",
   { tag: "@tv-behavior" },
-  async ({ context, page }) => {
+  async ({ context, page }, info) => {
     await page.addInitScript(() => {
       if (!new URLSearchParams(location.search).has("couchSeat"))
         localStorage.setItem("screenEdgePadding", "2");
@@ -603,13 +604,17 @@ test(
       });
     });
     await expect(buildHere).toBeInViewport({ ratio: 1 });
+    await reviewScreenshot(inspector, {
+      path: info.outputPath("build-here.png"),
+      animations: "disabled",
+    });
   },
 );
 
 test(
   "TV couch Build follows project rows and reaches the catalogue controls",
   { tag: "@tv-behavior" },
-  async ({ context, page }) => {
+  async ({ context, page }, info) => {
     const couch = await createCouchFixture(context, page, { embedded: true });
     await startCouch(page, couch, { seed: 314159 });
     const seat = couch.seats.get("local-p1")!.page;
@@ -634,6 +639,10 @@ test(
     await press("down");
     await expect(chart).toBeFocused();
     await expect(chart).toHaveCSS("outline-style", "solid");
+    await reviewScreenshot(first, {
+      path: info.outputPath("build-chart-focus.png"),
+      animations: "disabled",
+    });
     await press("down");
     await expect(compare).toBeFocused();
     const slider = build.getByRole("slider", { name: "Generator capacity" });
@@ -673,6 +682,9 @@ test(
     await expect(
       build.getByRole("slider", { name: "Storage capacity" }),
     ).toBeVisible();
+    await expect(
+      build.getByText("Set energy capacity in MWh.", { exact: false }),
+    ).toHaveCount(0);
   },
 );
 
@@ -750,6 +762,9 @@ test(
       "true",
     );
     const slider = build.getByRole("slider");
+    await input("down");
+    await input("left");
+    await expect(slider).toBeFocused();
     const capacity = Number(await slider.inputValue());
     await input("right");
     await expect(slider).toHaveValue(String(capacity + 1));

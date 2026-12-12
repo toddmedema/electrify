@@ -7,6 +7,10 @@ const controlSelector =
   "button,a[href],input,select,textarea,summary,[role=button],[tabindex]";
 const popupSelector = "[role=dialog],[role=menu],[role=listbox]";
 const secondaryControl = "[data-controller-secondary]";
+const buildRowSelector =
+  ".constructionTabs,.constructionControls,.buildOptionHeaderActions,.buildOptionMetrics,.buildOptionFooter";
+const buildRowEntry =
+  ".constructionSortButton,.constructionSortSelect [role=combobox],.buy-button,.buildOptionOutput,[data-build-compare]";
 const keyCodes: Record<string, number> = {
   Enter: 13,
   Escape: 27,
@@ -231,6 +235,43 @@ function spatialDestination(
   return candidates[0]?.element;
 }
 
+function moveBuildFocus(
+  target: HTMLElement,
+  controls: HTMLElement[],
+  direction: InputDirection,
+): boolean {
+  const catalog = target.closest(".buildFacilities");
+  if (!catalog) return false;
+  const rowOf = (control: HTMLElement) =>
+    control.closest<HTMLElement>(buildRowSelector) ?? control;
+  const row = rowOf(target);
+  if (direction === "left" || direction === "right") {
+    if (row === target) return false;
+    const next = spatialDestination(
+      target,
+      controls.filter((control) => rowOf(control) === row),
+      direction,
+    );
+    if (next) focus(next);
+    return true;
+  }
+  // Card geometry changes with sizing shortcuts and wrapped metrics. Use the
+  // rendered order of the rows and land on each row's main control.
+  const rows = new Map<HTMLElement, HTMLElement>();
+  for (const control of controls) {
+    if (!catalog.contains(control)) continue;
+    const controlRow = rowOf(control);
+    if (!rows.has(controlRow) || control.matches(buildRowEntry))
+      rows.set(controlRow, control);
+  }
+  const order = [...rows.keys()];
+  const index = order.indexOf(row);
+  const next = rows.get(order[index + (direction === "down" ? 1 : -1)]);
+  if (index < 0 || !next) return false;
+  focus(next);
+  return true;
+}
+
 /** Widget handlers get the first opportunity; native browser defaults need an explicit update. */
 export function moveInputFocus(
   direction: InputDirection,
@@ -295,6 +336,7 @@ export function moveInputFocus(
     (control) => !control.matches(secondaryControl),
   );
   if (!controls.length) return;
+  if (moveBuildFocus(target, controls, direction)) return;
   const origin =
     (vertical && row && secondary
       ? controls.find((control) => row.contains(control))

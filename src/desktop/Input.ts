@@ -86,6 +86,8 @@ export function startDesktopInput(
   let choosingTextOption: HTMLElement | null = null;
   const repeatStick = inputRepeater<InputDirection>();
   const repeatSize = inputRepeater<number>(sizeRepeatInterval);
+  let sizeHold:
+    { direction: number; slider: HTMLInputElement | null } | undefined;
   const couchSeat = window.electrifyCouch?.role === "seat";
   const gameplay = () =>
     !!document.querySelector(".base_main:not([inert]) .gameWorkspace");
@@ -108,6 +110,10 @@ export function startDesktopInput(
     store.dispatch(setSpeed("PAUSED"));
   };
   const updateFrame = (frame: DesktopInputFrame) => {
+    document.documentElement.toggleAttribute(
+      "data-controller-connected",
+      frame.connected,
+    );
     if (!frame.connected)
       delete document.documentElement.dataset.controllerInput;
     present({
@@ -140,7 +146,7 @@ export function startDesktopInput(
       })
       .catch(() => {
         if (!live || request !== generation) return;
-        present({ active: false, connected: false, glyphs: {} });
+        updateFrame({ connected: false, actions: [], glyphs: {} });
       });
   };
   /** Change the owning seat's requested speed, preserving its last running choice and ready-up intent.
@@ -469,6 +475,7 @@ export function startDesktopInput(
     )
       return;
     updateFrame(frame);
+    if (sizeHold?.direction !== frame.dpadHorizontal) sizeHold = undefined;
     sync();
     if (
       // A tagged native frame confirms its own action set, even before the IPC reply.
@@ -512,18 +519,28 @@ export function startDesktopInput(
       const scope = inputScope();
       const inGame = gameplay() && !overlay(scope);
       const tool = inGame ? activeTool(scope) : null;
+      const focused = document.activeElement;
       const slider =
-        couchSeat && tool?.dataset.gameTool === "BUILD_GENERATORS"
-          ? tool.querySelector<HTMLInputElement>(
-              '.constructionCapacitySlider input[type="range"]:not(:disabled)',
-            )
+        couchSeat &&
+        tool?.dataset.gameTool === "BUILD_GENERATORS" &&
+        focused instanceof HTMLInputElement &&
+        tool.contains(focused) &&
+        focused.matches(
+          '.constructionCapacitySlider input[type="range"]:not(:disabled)',
+        )
+          ? focused
           : null;
       const sizeDirection = slider
         ? (frame.dpadHorizontal ??
           (actions.includes("left") ? -1 : actions.includes("right") ? 1 : 0))
         : 0;
+      // A continuous press that moved focus onto the slider starts sizing on the next press.
+      if (frame.dpadHorizontal && !sizeHold)
+        sizeHold = { direction: frame.dpadHorizontal, slider };
       const sizeStep = repeatSize(
-        sizeDirection || undefined,
+        !sizeHold || sizeHold.slider === slider
+          ? sizeDirection || undefined
+          : undefined,
         slider ?? undefined,
       );
       const aiming = inGame && !tool && !!mapViewport(scope);
@@ -667,6 +684,7 @@ export function startDesktopInput(
     choosingTextOption = null;
     repeatStick();
     repeatSize();
+    sizeHold = undefined;
     delete document.documentElement.dataset.controllerInput;
     present({ active: false });
   };
@@ -739,6 +757,7 @@ export function startDesktopInput(
     document.removeEventListener("keydown", keyboard, true);
     document.removeEventListener("click", click, true);
     delete document.documentElement.dataset.controllerInput;
+    delete document.documentElement.dataset.controllerConnected;
     resetInputPresentation();
   };
 }

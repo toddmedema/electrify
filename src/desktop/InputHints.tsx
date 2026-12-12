@@ -227,7 +227,7 @@ function FullControlsHelp({
     <>
       <p>
         {window.electrifyCouch?.role === "seat"
-          ? "Both sticks aim on the map. In an open tool, the left stick moves between controls and the right stick scrolls. In Build, the bumpers switch categories and D-pad left and right adjust capacity."
+          ? "Both sticks aim on the map. In an open tool, the left stick moves between controls and the right stick scrolls. In Build, use the bumpers to switch categories. Move left or right on the capacity slider to adjust it."
           : "Use the left stick to move between controls. The right stick aims on the map and scrolls an open tool."}
       </p>
       <div className="controllerHelpGrid">

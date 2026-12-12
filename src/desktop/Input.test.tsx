@@ -839,7 +839,7 @@ it("leaves the shared menu closed when Back has no local action", async () => {
   }
 });
 
-it("adjusts Build capacity by one on tap and accelerates only while the D-pad is held", async () => {
+it("adjusts the focused Build capacity slider and accelerates while the D-pad is held", async () => {
   store.dispatch(delta({ inGame: true }));
   store.dispatch(navigate("BUILD_GENERATORS"));
   window.electrifyCouch = {
@@ -876,6 +876,13 @@ it("adjusts Build capacity by one on tap and accelerates only while the D-pad is
     f.emit({ dpadHorizontal });
   };
   sample(1);
+  expect(size.value).toBe("20");
+  expect(selected).toHaveFocus();
+  size.focus();
+  sample(1, 120);
+  expect(size.value).toBe("20");
+  sample(0);
+  sample(1);
   expect(size.value).toBe("21");
   sample(1, 499);
   expect(size.value).toBe("21");
@@ -897,7 +904,7 @@ it("adjusts Build capacity by one on tap and accelerates only while the D-pad is
   expect(size.value).toBe(String(afterRamp));
   sample(-1, 100);
   expect(size.value).toBe(String(afterRamp));
-  expect(selected).toHaveFocus();
+  expect(size).toHaveFocus();
 });
 
 it("confirms the current map tile before any directional input in couch play", async () => {
