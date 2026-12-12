@@ -482,6 +482,13 @@ export function parseSave(
         ) ||
         requiredNumbersInvalid ||
         optionalNumbersInvalid ||
+        (current.landCost !== undefined &&
+          (typeof current.landCost !== "number" ||
+            !Number.isFinite(current.landCost) ||
+            current.landCost < 0 ||
+            typeof current.buildCost !== "number" ||
+            !Number.isFinite(current.buildCost) ||
+            current.landCost > current.buildCost)) ||
         current.cashBackMultiplier !== inheritedAsset?.cashBackMultiplier ||
         current.saleRestricted !== inheritedAsset?.saleRestricted ||
         current.permanentShutdownMonth !==

@@ -181,14 +181,17 @@ function isOperational(facility: FacilityOperatingType): boolean {
 }
 
 /**
- * What a facility would cost to replace today: its purchase price carried forward by the game's
- * inflation since it was bought. The starting fleet's price is carried from the run start.
+ * Rebuild the equipment on land the company already owns. Index the construction share from
+ * the purchase date, or from the start of the run for the inherited fleet.
  */
 export function replacementValue(
   facility: FacilityOperatingType,
   game: GameType,
 ): number {
-  const buildCost = Math.max(0, facility.buildCost || 0);
+  const buildCost = Math.max(
+    0,
+    (facility.buildCost || 0) - (facility.landCost ?? 0),
+  );
   if (!hasEconomy()) {
     return buildCost;
   }

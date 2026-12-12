@@ -223,6 +223,9 @@ const migrations: readonly Migration[] = [
       ? save
       : { ...save, game: { ...game, tutorialStep: step + 1 } };
   },
+  // 41 -> 42: purchases keep the land share of buildCost for repairs. Older assets have no
+  // recorded split, so keep their original replacement basis instead of estimating it.
+  (save) => save,
 ];
 
 /** Structure versions are independent of app releases and simulation compatibility. */

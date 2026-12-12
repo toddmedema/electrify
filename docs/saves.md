@@ -11,6 +11,10 @@ cloud, shared and file-import payloads use this boundary. Loading never overwrit
 the stored original; normal successful saves persist the upgraded structure through
 the existing revision-checked repository.
 
+Schema 42 retains the land cost included in a new facility's purchase price. Hail repairs
+apply only to the indexed construction cost. Facilities without a recorded split keep their
+previous replacement value.
+
 Schema 6 drops retired replay fields. Schema 7 converts the old intertie trading
 policy to independent buying and selling rules with the same permissions: imports
 serve shortages and exports use surplus. Neither storage imports nor profitable
