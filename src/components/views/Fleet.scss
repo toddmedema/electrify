@@ -173,7 +173,7 @@
     pointer-events: none;
     z-index: 3;
   }
-  > .facilityDisclosure:focus-visible {
+  > .facilityDisclosure#{focus.$visible} {
     outline: none !important;
   }
 }

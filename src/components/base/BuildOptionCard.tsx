@@ -148,7 +148,11 @@ export default function BuildOptionCard(
   const action =
     reviewButton || headerDetails || props.headerActions || sizeAction ? (
       <Box className="buildPurchaseActions">
-        <Stack direction="row" spacing={0.5}>
+        <Stack
+          className="buildOptionHeaderActions"
+          direction="row"
+          spacing={0.5}
+        >
           {props.headerActions}
           {reviewButton}
           {headerDetails}

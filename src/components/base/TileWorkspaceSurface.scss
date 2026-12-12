@@ -263,6 +263,10 @@
   pointer-events: auto;
   box-shadow: 0 4px 16px var(--shadow-ring);
 
+  &.tileWorkspaceFitContent .tileWorkspaceBody {
+    overflow: visible;
+  }
+
   &.tileWorkspaceWide {
     width: min(23.5rem, calc(100% - 16px));
   }
@@ -408,7 +412,7 @@
     padding: 12px;
   }
   .gameWorkspace:has(.territoryMap)
-    .tileWorkspaceSurface.tileWorkspaceInspector {
+    .tileWorkspaceSurface.tileWorkspaceInspector:not(.tileWorkspaceFitContent) {
     --tile-inspector-height: calc(
       min(calc(50% - 40px), calc(100% - 50dvh - 44px)) - var(
           --territory-map-inset,
@@ -506,6 +510,10 @@
   .tileWorkspaceSurface.tileWorkspaceInspector .tileWorkspaceBody {
     padding-top: 0;
   }
+}
+
+.tileWorkspaceSurface.tileWorkspaceInspector.tileWorkspaceFitContent {
+  max-height: none;
 }
 
 @media (max-width: 740px) and (max-height: 720px) {

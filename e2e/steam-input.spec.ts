@@ -1084,6 +1084,28 @@ test("controller Build remembers Storage when reopened at 125% interface scale",
   ).toHaveAttribute("aria-selected", "true");
 });
 
+test("connected controller keeps the focus ring after pointer input", async ({
+  page,
+}) => {
+  await startControllerCarbonFee(page);
+  await input(page, "build");
+  const build = page.getByRole("region", { name: "Build", exact: true });
+  const tab = build.getByRole("tab", { name: "Generators" });
+  await tab.click();
+  await expect(tab).toBeFocused();
+  const step = "a connected controller keeps the pointer-focused tab ring";
+  await test.step(step, async () => {
+    await expect(tab).toHaveCSS("outline-style", "solid");
+    await test.info().attach(`repair-proof:${step}`, {
+      body: "passed",
+      contentType: "text/plain",
+    });
+  });
+  await input(page, undefined, { connected: false });
+  await expect(tab).toBeFocused();
+  await expect(tab).toHaveCSS("outline-style", "none");
+});
+
 test("controller hints follow the active device without blocking keyboard navigation @controller-touch", async ({
   page,
 }, testInfo) => {

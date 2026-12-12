@@ -1682,6 +1682,65 @@ test("a withdrawn or replaced proposal cannot be accepted from an older room vie
   ).toBeUndefined();
 });
 
+test("both companies can complete an intertie before starting the clock", () => {
+  let world = createWorld(
+    { ...COOP_TEST_SPEC, territorialVersion: 1, buildStartingGrid: true },
+    coopSeats(2),
+    "setup-intertie",
+    "opening",
+  );
+  for (const tile of expansionPath(world)) claim(world, "0", tile);
+  const minute = world.grids[0].date.minute;
+  const cash = world.grids.map((grid) => currentTick(grid)!.cash);
+  const corridorId = peerCorridorId(world.edges[0].id);
+  const border = roomView(world, "0").game!.multiplayer!.peers![0].border!;
+  expect(
+    action(world, "0", "buildTransmissionLine", {
+      corridorId,
+      financed: false,
+      intent: "propose",
+      border,
+    }),
+  ).toBeUndefined();
+  expect(world.grids.map((grid) => currentTick(grid)!.cash)).toEqual(cash);
+  expect(
+    action(world, "1", "buildTransmissionLine", {
+      corridorId,
+      financed: false,
+      intent: "accept",
+      proposalRevision: world.edges[0].proposal!.revision,
+    }),
+  ).toBeUndefined();
+  world = hydrateWorld(save(world));
+  expect(world.edges[0]).toMatchObject({
+    disabled: false,
+    ratingW: world.edges[0].capacityW,
+    flowW: 0,
+  });
+  for (const [i, grid] of world.grids.entries()) {
+    const [line] = grid.transmission!.lines;
+    expect(line).toMatchObject({
+      corridorId,
+      yearsToBuildLeft: 0,
+      minuteCreated: minute,
+    });
+    expect(currentTick(grid)!.cash).toBe(cash[i] - line.buildCost);
+    expect(grid.date.minute).toBe(minute);
+    expect(grid.multiplayer!.buildingStartingGrid).toBe(true);
+    expect(
+      roomView(world, String(i)).game!.multiplayer!.peers![0],
+    ).toMatchObject({
+      connected: true,
+      ratingW: world.edges[0].capacityW,
+    });
+  }
+  for (const { id } of world.seats)
+    expect(send(world, id, { kind: "ready" })).toBeUndefined();
+  stepWorld(world);
+  expect(world.grids[0].date.minute).toBe(minute + TICK_MINUTES);
+  expect(world.edges[0].disabled).toBe(false);
+});
+
 test("two bordering owners co-sign atomically, restore the crossing and trade only when it opens", () => {
   let world = create(3);
   const edge = world.edges[0];

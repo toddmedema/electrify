@@ -103,6 +103,7 @@
   // The interaction blue: focus is an interaction, and purple or amber would read as a new
   // state (amber already means warning)
   --focus-ring: var(--interactive-blue);
+  --filled-focus-ring: var(--interactive-contrast);
   --blackout-red: #c62828; /* red800 - matches blackoutColor in Theme.tsx */
   --blackout-tint: rgba(198, 40, 40, 0.07);
   --blackout-on-tint: #b71c1c; /* red900 */
@@ -160,6 +161,7 @@
   --font-color-faded: #9aa9ba;
   --font-color-disabled: #627083;
   --interactive-contrast: #0a0a0a;
+  --filled-focus-ring: #f5f9ff;
   /* The light blue at full chroma glows and vibrates on near-black, so dark keeps its hue and
      trades chroma for lightness: oklch(0.68 0.12 254) against light's oklch(0.62 0.2 254).
      6.6:1 on --bg-primary, 6.9:1 under the #0a0a0a button label. The logo's dark twins
@@ -369,16 +371,65 @@ button,
   outline-offset: 2px;
 }
 
+#{focus.$controller-focus} {
+  #{focus.$controller-target},
+  .MuiSlider-thumb:has(> input#{focus.$controller-target}),
+  .MuiButtonBase-root:has(> input#{focus.$controller-target}),
+  :is(.MuiOutlinedInput-root, .MuiInput-root, .MuiFilledInput-root):has(
+    #{focus.$controller-target}
+  ) {
+    outline: max(2px, 0.1667rem) solid var(--focus-ring) !important;
+    outline-offset: max(2px, 0.1667rem);
+  }
+  h2.gameToolTitle#{focus.$controller-target} {
+    outline: none !important;
+  }
+  :is(button, .MuiButtonBase-root)#{focus.$controller-target} {
+    outline-offset: -0.1667rem;
+  }
+  // Keep the inset ring visible on a filled button.
+  .MuiButton-contained#{focus.$controller-target} {
+    outline-color: var(--filled-focus-ring) !important;
+  }
+  .MuiSwitch-root {
+    &:has(#{focus.$controller-target}) {
+      outline: 0.1667rem solid var(--focus-ring) !important;
+      outline-offset: 0.1667rem;
+      border-radius: 0.375rem;
+    }
+    .MuiSwitch-switchBase:has(> input#{focus.$controller-target}),
+    input#{focus.$controller-target} {
+      outline: none !important;
+    }
+  }
+}
+
+// The ring supplies the controller focus cue in both main and co-op views.
+html[data-controller-input="true"] {
+  .MuiTouchRipple-ripplePulsate,
+  .MuiTouchRipple-childPulsate {
+    display: none;
+  }
+}
+
 // Material inputs already draw their focus indicator on their border or underline. An outline
 // on the inner input adds a second, square border inside the rounded control.
 :is(.MuiOutlinedInput-root, .MuiInput-root, .MuiFilledInput-root)
   .MuiInputBase-input:focus {
   outline: none !important;
 }
+#{focus.$controller-focus}
+  :is(.MuiOutlinedInput-root, .MuiInput-root, .MuiFilledInput-root)
+  :is(.MuiInputBase-input, [role="combobox"])#{focus.$controller-target} {
+  outline: none !important;
+}
 
 // Programmatic focus after a tap should not leave button rings on a touch interface. Keyboard
 // navigation restores them immediately; controller navigation always keeps its own indicators.
-html[data-touch-input="true"]:not([data-controller-input="true"])
+html[data-touch-input="true"]:not(
+    [data-controller-input="true"],
+    [data-controller-connected]
+  )
   :is(button, [role="button"], [role="tab"], .MuiButtonBase-root):focus {
   outline: none !important;
   box-shadow: none;
@@ -447,8 +498,12 @@ html:is(:not([data-touch-input="true"]), [data-controller-input="true"]) {
     [data-main-action] {
     background-color: var(--interactive-blue);
     color: var(--interactive-contrast);
-    // The fill carries selection, including when a controller moves real focus.
-    outline: none !important;
+    &:not(html[data-controller-connected] :focus) {
+      outline: none !important;
+    }
+    &:is(html[data-controller-connected] :focus) {
+      outline-color: var(--filled-focus-ring) !important;
+    }
   }
 }
 

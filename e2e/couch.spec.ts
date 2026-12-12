@@ -22,6 +22,7 @@ import { createCouchFixture, readCouchRoomView } from "./couch-fixture";
 import type { CouchFixture } from "./couch-fixture";
 import type { World } from "../src/multiplayer/Types";
 import { claimToPeerBorder } from "./territorial-multiplayer";
+import { reviewScreenshot } from "./review-screenshot";
 
 const localSetup = (page: Page) => page.locator(".couchSetupRoster");
 const coOpTitle = (page: Page) =>
@@ -567,6 +568,149 @@ test(
 );
 
 test(
+  "TV couch Build here fits the tile inspector in a short seat",
+  { tag: "@tv-behavior" },
+  async ({ context, page }, info) => {
+    await page.addInitScript(() => {
+      localStorage.setItem("theme", "dark");
+      if (!new URLSearchParams(location.search).has("couchSeat"))
+        localStorage.setItem("screenEdgePadding", "2");
+    });
+    const couch = await createCouchFixture(context, page, { embedded: true });
+    await startCouch(page, couch, { seed: 314159 });
+    await couch.resize(1280, 720);
+    const seat = couch.seats.get("local-p1")!.page;
+    const tile = seat
+      .locator(
+        'button[data-terrain="plains"][data-owned="true"]:not([data-map-facility])',
+      )
+      .first();
+    await tile.focus();
+    await couch.input({ "101": ["confirm"] });
+    const inspector = seat.getByRole("dialog", { name: "Plains", exact: true });
+    const buildHere = inspector.getByRole("button", { name: "Build here" });
+    await expect(buildHere).toBeFocused();
+    await expect(seat.locator("html")).toHaveAttribute("data-theme", "dark");
+    const focusStep = "dark mode Build here has a ring brighter than its fill";
+    await test.step(focusStep, async () => {
+      await expect(buildHere).toHaveCSS("outline-style", "solid");
+      const brightnessDifference = await buildHere.evaluate((button) => {
+        const { outlineColor, backgroundColor } = getComputedStyle(button);
+        const brightness = (color: string) => {
+          const [r, g, b] = color.match(/[\d.]+/g)!.map(Number);
+          return r * 0.2126 + g * 0.7152 + b * 0.0722;
+        };
+        return brightness(outlineColor) - brightness(backgroundColor);
+      });
+      expect(brightnessDifference).toBeGreaterThan(0);
+      await expect(
+        buildHere.locator(".MuiTouchRipple-ripplePulsate"),
+      ).toBeHidden();
+      await info.attach(`repair-proof:${focusStep}`, {
+        body: "passed",
+        contentType: "text/plain",
+      });
+    });
+    const step = "Build here inspector has no vertical overflow";
+    await test.step(step, async () => {
+      await expect
+        .poll(() =>
+          inspector
+            .locator(".tileWorkspaceBody")
+            .evaluate((body) => body.scrollHeight - body.clientHeight),
+        )
+        .toBe(0);
+      await test.info().attach(`repair-proof:${step}`, {
+        body: "passed",
+        contentType: "text/plain",
+      });
+    });
+    await expect(buildHere).toBeInViewport({ ratio: 1 });
+    await reviewScreenshot(inspector, {
+      path: info.outputPath("build-here.png"),
+      animations: "disabled",
+    });
+  },
+);
+
+test(
+  "TV couch Build follows project rows and reaches the catalogue controls",
+  { tag: "@tv-behavior" },
+  async ({ context, page }, info) => {
+    const couch = await createCouchFixture(context, page, { embedded: true });
+    await startCouch(page, couch, { seed: 314159 });
+    const seat = couch.seats.get("local-p1")!.page;
+    const press = (action: DesktopInputAction) =>
+      couch.input({ "101": [action] });
+    await press("build");
+    const build = seat.getByRole("region", { name: "Build", exact: true });
+    const options = build.getByRole("list", { name: "Generator options" });
+    const review = options.getByRole("button", { name: /^Select site for / });
+    const first = options.locator("[data-build-option]").first();
+    const chart = first.getByRole("group", { name: /^Typical monthly / });
+    const compare = first.getByRole("button", { name: /^Compare / });
+    const details = first.getByRole("button", { name: /^Show .* details$/ });
+    const step = "Build opens on the first project action";
+    await test.step(step, async () => {
+      await expect(review.first()).toBeFocused();
+      await test.info().attach(`repair-proof:${step}`, {
+        body: "passed",
+        contentType: "text/plain",
+      });
+    });
+    await press("down");
+    await expect(chart).toBeFocused();
+    await expect(chart).toHaveCSS("outline-style", "solid");
+    await reviewScreenshot(first, {
+      path: info.outputPath("build-chart-focus.png"),
+      animations: "disabled",
+    });
+    await press("down");
+    await expect(compare).toBeFocused();
+    const slider = build.getByRole("slider", { name: "Generator capacity" });
+    const capacity = await slider.inputValue();
+    await press("left");
+    await expect(details).toBeFocused();
+    await press("right");
+    await expect(compare).toBeFocused();
+    await expect(slider).toHaveValue(capacity);
+    await press("down");
+    await expect(review.nth(1)).toBeFocused();
+    await press("up");
+    await expect(compare).toBeFocused();
+    await press("up");
+    await expect(chart).toBeFocused();
+    await press("up");
+    await expect(review.first()).toBeFocused();
+    await press("up");
+    await expect(
+      build.getByRole("combobox", { name: "Sort facilities" }),
+    ).toBeFocused();
+    await press("left");
+    await expect(slider).toBeFocused();
+    await expect(build.locator(".MuiSlider-thumb:focus-within")).toHaveCSS(
+      "outline-style",
+      "solid",
+    );
+    await press("right");
+    await expect(slider).toHaveValue(String(Number(capacity) + 1));
+    await press("up");
+    await expect(build.getByRole("tab", { name: "Generators" })).toBeFocused();
+    await press("right");
+    const storage = build.getByRole("tab", { name: "Storage" });
+    await expect(storage).toBeFocused();
+    await press("confirm");
+    await expect(storage).toHaveAttribute("aria-selected", "true");
+    await expect(
+      build.getByRole("slider", { name: "Storage capacity" }),
+    ).toBeVisible();
+    await expect(
+      build.getByText("Set energy capacity in MWh.", { exact: false }),
+    ).toHaveCount(0);
+  },
+);
+
+test(
   "TV couch aims on the map and navigates Build, Programs and Insights",
   { tag: "@tv-behavior" },
   async ({ context, page }) => {
@@ -640,6 +784,9 @@ test(
       "true",
     );
     const slider = build.getByRole("slider");
+    await input("down");
+    await input("left");
+    await expect(slider).toBeFocused();
     const capacity = Number(await slider.inputValue());
     await input("right");
     await expect(slider).toHaveValue(String(capacity + 1));
@@ -1508,6 +1655,53 @@ test("TV couch pauses across focus and sleep and resumes the same seats", async 
   await expect.poll(clock).toEqual(["NORMAL", "NORMAL"]);
 });
 
+test("TV couch companies can approve and use a connection during grid setup", async ({
+  context,
+  page,
+}, info) => {
+  test.skip(info.project.name !== "tv-1080-light", "Opening intertie journey");
+  const couch = await createCouchFixture(context, page, {
+    nativeBindings: true,
+  });
+  await startCouch(page, couch, { seed: 1, buildStartingGrid: true });
+  const p1 = couch.seats.get("local-p1")!.page;
+  const p2 = couch.seats.get("local-p2")!.page;
+  const readP1 = () => readCouchRoomView(p1).then((view) => view!.game!);
+  await expect(
+    p1.getByRole("button", { name: "Ready?", exact: true }),
+  ).toBeVisible();
+  const minute = (await readP1()).date.minute;
+  await claimToPeerBorder(p1, "local-p2", readP1);
+  for (const seat of [p1, p2])
+    await seat.getByRole("button", { name: "Trade", exact: true }).click();
+  await p1
+    .getByRole("button", { name: "Review connection with P2 Utility" })
+    .click();
+  const offer = p1.getByRole("dialog");
+  await expect(offer.getByText("Instant", { exact: true })).toBeVisible();
+  await offer.getByRole("button", { name: "Propose connection" }).click();
+  await expect(p1.getByText("P2 Utility must approve")).toBeVisible();
+  await p2
+    .getByRole("button", { name: "Review connection from P1 Utility" })
+    .click();
+  const accept = p2
+    .getByRole("dialog")
+    .getByRole("button", { name: "Accept connection" });
+  await accept.focus();
+  await couch.input({ "202": ["confirm"] });
+  for (const seat of [p1, p2]) {
+    const trade = seat.getByRole("region", { name: "Trade", exact: true });
+    await expect(trade.getByText("Connected", { exact: true })).toBeVisible();
+    await expect(
+      trade.getByRole("region", { name: "Co-op trade rules" }),
+    ).toBeVisible();
+    await expect(
+      seat.getByRole("button", { name: "Ready?", exact: true }),
+    ).toBeVisible();
+  }
+  expect((await readP1()).date.minute).toBe(minute);
+});
+
 test("TV couch intertie construction requires approval from both company owners", async ({
   context,
   page,
@@ -1683,10 +1877,8 @@ async function verifyMonthlyBankruptcyResults(
     const warning = seat
       .locator(".gameNotification [data-notification-front]")
       .filter({ hasText: "Bankruptcy imminent" });
-    await warning
-      .getByRole("button", { name: "Dismiss notification", exact: true })
-      .focus();
-    await couch.input({ [device]: ["confirm"] });
+    await expect(warning).toBeVisible();
+    await couch.input({ [device]: ["back"] });
     await expect(warning).toHaveCount(0);
     const cash = seat.locator(".gameBalance > .gameStatusValue");
     await expect(cash).toHaveAttribute("data-couch-player", id);

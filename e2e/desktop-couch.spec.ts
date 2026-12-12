@@ -81,7 +81,13 @@ type NativeController = DesktopInputFrame & { id: string };
 type InputDriver = typeof globalThis & {
   couchInputDriver?: {
     inputFrame(frames: NativeController[]): void;
-    seats: Map<string, { context?: DesktopInputContext }>;
+    seats: Map<
+      string,
+      {
+        context?: DesktopInputContext;
+        view: { webContents: { focus(): void } };
+      }
+    >;
   };
 };
 type SpeedReceipt = { seatId: string; speed: string };
@@ -140,6 +146,13 @@ async function bindNativeTestControllers(seatIds: string[]) {
         (globalThis as InputDriver).couchInputDriver!.seats.get(id)?.context,
       seatId,
     );
+  const focusSeat = (seatId: string) =>
+    desktop.app.evaluate(({ BrowserWindow }, id) => {
+      BrowserWindow.getAllWindows()[0].focus();
+      (globalThis as InputDriver)
+        .couchInputDriver!.seats.get(id)!
+        .view.webContents.focus();
+    }, seatId);
   await input();
   await desktop.page.evaluate(
     async (bindings) => {
@@ -152,10 +165,10 @@ async function bindNativeTestControllers(seatIds: string[]) {
     },
     seatIds.map((seatId, i) => ({ seatId, controllerId: ids[i] })),
   );
-  return { input, inputContext };
+  return { input, inputContext, focusSeat };
 }
 
-test("both native couch views render an active local match offline", async () => {
+async function openNativeCouchMatch() {
   const seats = [
     { id: "local-p1", name: "North Power" },
     { id: "local-p2", name: "South Power" },
@@ -169,30 +182,14 @@ test("both native couch views render an active local match offline", async () =>
       "opening",
     ),
   );
-  const { input, inputContext } = await bindNativeTestControllers(
-    seats.map(({ id }) => id),
-  );
+  const controls = await bindNativeTestControllers(seats.map(({ id }) => id));
   await desktop.page.evaluate(
     (seats) => window.electrifyDesktop!.couchRequest!({ kind: "open", seats }),
     seats,
   );
 
   const pages = await Promise.all(seats.map(({ id }) => seatPage(id)));
-  const external: string[] = [];
-  const trackExternal = (url: string) => {
-    if (/^(https?|wss?):/i.test(url)) external.push(url);
-  };
-  for (const page of pages) {
-    page.on("request", (request) => trackExternal(request.url()));
-    page.on("websocket", (socket) => trackExternal(socket.url()));
-  }
-
-  await desktop.app.context().setOffline(true);
-  try {
-    for (const page of pages)
-      await expect
-        .poll(() => page.evaluate(() => navigator.onLine))
-        .toBe(false);
+  const publish = async () => {
     for (const [index, { id }] of seats.entries()) {
       const generation = await pages[index].evaluate(() =>
         window.electrifyCouch!.getGeneration(),
@@ -215,6 +212,29 @@ test("both native couch views render an active local match offline", async () =>
       await expect(page.locator(".gameWorkspace")).toBeVisible();
       await expect(page.locator("#appbar")).toBeVisible();
     }
+  };
+  return { ...controls, seats, pages, publish };
+}
+
+test("both native couch views render an active local match offline", async () => {
+  const { input, inputContext, seats, pages, publish } =
+    await openNativeCouchMatch();
+  const external: string[] = [];
+  const trackExternal = (url: string) => {
+    if (/^(https?|wss?):/i.test(url)) external.push(url);
+  };
+  for (const page of pages) {
+    page.on("request", (request) => trackExternal(request.url()));
+    page.on("websocket", (socket) => trackExternal(socket.url()));
+  }
+
+  await desktop.app.context().setOffline(true);
+  try {
+    for (const page of pages)
+      await expect
+        .poll(() => page.evaluate(() => navigator.onLine))
+        .toBe(false);
+    await publish();
     // Neither the shared window nor a company changes documents for a history update.
     for (const page of [desktop.page, ...pages])
       await page.evaluate(() => history.replaceState(null, "", "#local-game"));
@@ -265,6 +285,62 @@ test("both native couch views render an active local match offline", async () =>
   } finally {
     await desktop.app.context().setOffline(false);
   }
+});
+
+test("both native couch seats show controller focus", async () => {
+  const { input, inputContext, focusSeat, seats, pages, publish } =
+    await openNativeCouchMatch();
+  await publish();
+  for (const { id } of seats)
+    await expect.poll(() => inputContext(id)).toBe("Gameplay");
+  // Playwright ordinarily forces every attached page to report keyboard focus.
+  for (const page of pages) {
+    const session = await page.context().newCDPSession(page);
+    await session.send("Emulation.setFocusEmulationEnabled", {
+      enabled: false,
+    });
+  }
+  await focusSeat(seats[1].id);
+  const [firstSeat, secondSeat] = pages;
+  await expect
+    .poll(() => secondSeat.evaluate(() => document.hasFocus()))
+    .toBe(true);
+  await expect
+    .poll(() => firstSeat.evaluate(() => document.hasFocus()))
+    .toBe(false);
+  for (const index of [0, 1]) await input(index, ["build"]);
+  const review = pages.map((seat) =>
+    seat
+      .getByRole("region", { name: "Build", exact: true })
+      .locator("button.buy-button:enabled")
+      .first(),
+  );
+  const step =
+    "both native seats show their Build focus with only one keyboard owner";
+  await test.step(step, async () => {
+    for (const action of review) {
+      await expect
+        .poll(() =>
+          action.evaluate((element) => element === document.activeElement),
+        )
+        .toBe(true);
+      await expect(action).toHaveCSS("outline-style", "solid");
+    }
+    await test.info().attach(`repair-proof:${step}`, {
+      body: "passed",
+      contentType: "text/plain",
+    });
+  });
+  await input(0, ["down"]);
+  const card = firstSeat.locator("[data-build-option]").first();
+  const chart = card.getByRole("group", { name: "Typical monthly output" });
+  await expect(chart).toHaveCSS("outline-style", "solid");
+  await expect(chart).toBeInViewport();
+  await expect(review[0]).toHaveCSS("outline-style", "none");
+  await expect(review[1]).toHaveCSS("outline-style", "solid");
+  await expect
+    .poll(() => firstSeat.evaluate(() => document.hasFocus()))
+    .toBe(false);
 });
 
 test("native couch views isolate roles, storage, ports and zoom and dispose on exit", async () => {

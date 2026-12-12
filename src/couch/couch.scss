@@ -1,3 +1,5 @@
+@use "../focus-visibility" as focus;
+
 html[data-couch-shell-active="true"] {
   body,
   .appFrame {
@@ -14,13 +16,14 @@ html[data-couch-seat] {
   .MuiIconButton-root {
     min-height: 40px;
   }
-  &[data-controller-input="true"] :focus {
+  &[data-controller-input="true"] #{focus.$controller-target} {
     outline: 3px solid var(--focus-ring) !important;
     outline-offset: -3px;
   }
   // That ring sits inside the border box, where a filled button's own blue would swallow it
-  &[data-controller-input="true"] .MuiButton-contained:focus {
-    outline-color: var(--interactive-contrast) !important;
+  &[data-controller-input="true"]
+    .MuiButton-contained#{focus.$controller-target} {
+    outline-color: var(--filled-focus-ring) !important;
   }
 }
 .couchBand {
@@ -72,7 +75,7 @@ html[data-couch-shell-active="true"]
     &.MuiButton-text.MuiButton-colorPrimary:focus {
       background: var(--interactive-blue);
       color: var(--interactive-contrast);
-      outline: none !important;
+      outline-color: var(--filled-focus-ring) !important;
     }
   }
 }
