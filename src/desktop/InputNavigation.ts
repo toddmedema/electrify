@@ -17,7 +17,7 @@ const keyCodes: Record<string, number> = {
   ArrowDown: 40,
 };
 
-function visible(element: HTMLElement): boolean {
+export function isVisibleInputElement(element: HTMLElement): boolean {
   // Native closed disclosures retain geometry for content-visibility layout, but cannot take focus.
   for (
     let details = element.closest("details:not([open])");
@@ -35,7 +35,7 @@ function visible(element: HTMLElement): boolean {
 }
 
 function activePopup(popup: HTMLElement): boolean {
-  if (!visible(popup)) return false;
+  if (!isVisibleInputElement(popup)) return false;
   // Scenario choices and project site selection share input with the workspace.
   if (popup.getAttribute("aria-modal") === "false") return false;
   if (!popup.matches('[role="listbox"].MuiMenu-list')) return true;
@@ -56,7 +56,7 @@ export function inputScope(): HTMLElement {
   if (popups.length) return popups[popups.length - 1];
   const screens = Array.from(
     document.querySelectorAll<HTMLElement>(".base_main:not([inert])"),
-  ).filter(visible);
+  ).filter(isVisibleInputElement);
   const screen = screens[screens.length - 1];
   const container = screen?.closest<HTMLElement>(".app_container");
   const tutorial = container?.querySelector<HTMLElement>(".tutorialHud");
@@ -64,7 +64,9 @@ export function inputScope(): HTMLElement {
   // Popups above still own input, and inert outgoing screens stay unavailable.
   const frame = screen?.closest<HTMLElement>(".appFrame");
   if (frame) return frame;
-  return tutorial && visible(tutorial) ? container! : (screen ?? document.body);
+  return tutorial && isVisibleInputElement(tutorial)
+    ? container!
+    : (screen ?? document.body);
 }
 
 export function visibleControls(
@@ -79,13 +81,13 @@ export function visibleControls(
       element.matches(controlSelector) &&
       (!tabStopsOnly || element.tabIndex >= 0) &&
       !element.matches(":disabled,[aria-disabled=true]") &&
-      visible(element),
+      isVisibleInputElement(element),
   );
 }
 
 function actionTarget(scope: HTMLElement): HTMLElement {
   const active = document.activeElement;
-  if (active instanceof HTMLElement && visible(active)) {
+  if (active instanceof HTMLElement && isVisibleInputElement(active)) {
     if (scope.contains(active)) return active;
     // Autocomplete keeps real focus in its input while its listbox is portaled.
     const owned = `${active.getAttribute("aria-controls") ?? ""} ${active.getAttribute("aria-owns") ?? ""}`;
@@ -326,7 +328,10 @@ export function confirmInput(): void {
     // Focus a newly entered surface without choosing its first action immediately.
     return;
   }
-  if (!visible(target) || target.matches(":disabled,[aria-disabled=true]"))
+  if (
+    !isVisibleInputElement(target) ||
+    target.matches(":disabled,[aria-disabled=true]")
+  )
     return;
   // Confirm lifts/drops a reorder; arrows move it and Back cancels through its own sensor.
   if (target.matches("[data-rfd-drag-handle-draggable-id]")) {
@@ -355,7 +360,7 @@ export function confirmElement(element: HTMLElement): void {
   )
     element.click();
   requestAnimationFrame(() => {
-    if (document.activeElement === element && visible(element))
+    if (document.activeElement === element && isVisibleInputElement(element))
       revealControl(element);
   });
 }

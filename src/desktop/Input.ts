@@ -24,6 +24,7 @@ import {
   confirmElement,
   confirmInput,
   inputScope,
+  isVisibleInputElement,
   moveInputFocus,
   visibleControls,
   type InputDirection,
@@ -56,9 +57,11 @@ const directionAction = (
 ): action is InputDirection =>
   (directions as readonly string[]).includes(action);
 const activeTool = (scope: HTMLElement) =>
-  scope.querySelector<HTMLElement>(
-    '.tileWorkspaceBuilding, [data-map-window-front="true"]:not([data-game-tool="TILE"])',
-  );
+  Array.from(
+    scope.querySelectorAll<HTMLElement>(
+      '.tileWorkspaceBuilding, [data-map-window-front="true"]:not([data-game-tool="TILE"])',
+    ),
+  ).find(isVisibleInputElement);
 const mapViewport = (scope: HTMLElement) =>
   scope.querySelector<HTMLElement>(".territoryMapViewport");
 
@@ -343,7 +346,13 @@ export function startDesktopInput(
         return;
       }
       const textControl = focusedTextControl();
-      moveInputFocus(action, tool || scope);
+      // A focused window heading enters the tool body. Solo players can
+      // otherwise navigate between that body and the shared tutorial HUD.
+      const navigationScope =
+        tool && (couchSeat || document.activeElement?.matches(".gameToolTitle"))
+          ? tool
+          : scope;
+      moveInputFocus(action, navigationScope);
       choosingTextOption =
         (action === "up" || action === "down") &&
         textControl &&
