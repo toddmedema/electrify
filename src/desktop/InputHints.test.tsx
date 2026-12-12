@@ -68,7 +68,7 @@ it("keeps bound pan controls from gameplay while menu bindings update", () => {
     fireEvent.click(screen.getByRole("button", { name: "All controls" }));
     // Opening the dialog switches Steam Input to Menu before help may render.
     act(() => updateInputPresentation({ context: "Menu", glyphs: {} }));
-    const help = render(
+    const { container, unmount } = render(
       <Provider store={store}>{store.getState().ui.dialog.message}</Provider>,
     );
     act(() =>
@@ -76,13 +76,19 @@ it("keeps bound pan controls from gameplay while menu bindings update", () => {
         glyphs: { confirm: { label: "Menu select" } },
       }),
     );
-    const row = screen.queryByText("Pan right")?.closest(".controllerHelpRow");
+    const help = within(container);
+    const row = help.queryByText(
+      (_text, element) => element?.textContent?.includes("Pan right") ?? false,
+      { selector: ".controllerHelpRow" },
+    );
     expect(row).toHaveTextContent(label);
     expect(row).toHaveAttribute("tabindex", "0");
     expect(screen.queryByText(/^Pan (up|down|left)$/)).not.toBeInTheDocument();
-    expect(help.container.querySelector(".controllerHelpRow:empty")).toBeNull();
-    expect(within(help.container).getByText("Menu select")).toBeVisible();
-    help.unmount();
+    expect(
+      help.queryByText("", { selector: ".controllerHelpRow:empty" }),
+    ).toBeNull();
+    expect(help.getByText("Menu select")).toBeVisible();
+    unmount();
     act(() => {
       store.dispatch(dialogClose());
     });
