@@ -617,7 +617,7 @@ export function regionalMapViews(
     return !view.owned &&
       !view.reserved &&
       !tile.city &&
-      buildingLand(tile) &&
+      (buildingLand(tile) || tile.terrain === "river") &&
       HEX_NEIGHBORS.some(([dq, dr]) =>
         reached.has(tileId({ q: tile.q + dq, r: tile.r + dr })),
       ) &&

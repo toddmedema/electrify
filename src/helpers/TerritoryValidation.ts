@@ -162,7 +162,6 @@ function validRegionalConnectionStructure(game: GameType): boolean {
     return (
       !!tile &&
       !tile.city &&
-      tile.terrain !== "river" &&
       tile.terrain !== "lake" &&
       tile.terrain !== "ocean" &&
       connectionDistance ===

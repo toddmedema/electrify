@@ -2,6 +2,7 @@ import "../Store";
 import reducer, { gameSlice } from "../reducers/Game";
 import { acquireTile } from "../reducers/GameActions";
 import { LOCATIONS } from "../Constants";
+import { getScenario } from "../data/Scenarios";
 import { getBuildFacilityQuote } from "../data/Facilities";
 import { frontierCoordinates, frontierTerritoryId } from "../data/Territories";
 import { loadSimData } from "../testing/SimData";
@@ -16,6 +17,7 @@ import {
   multiplayerBuildAvailability,
   multiplayerClaimQuote,
   multiplayerOwnedTileIds,
+  multiplayerTerritoryClaimable,
   multiplayerTerritoryTiles,
 } from "./MultiplayerTerritory";
 import { tileFitsFacility } from "./TerritoryTiles";
@@ -68,6 +70,48 @@ test.each([2, 3, 4])(
     expect(multiplayerBorderConnection(grids[0], grids[1])).toBeUndefined();
   },
 );
+
+test("a company can claim every river tile, including ones with nowhere to build", () => {
+  const location = getScenario(115)!.location;
+  const game = createMultiplayerTerritory(
+    { ...initial, location, scenarioId: 115 },
+    0,
+    2,
+    2,
+  );
+  const owned = new Set(multiplayerOwnedTileIds(game));
+  const tiles = multiplayerTerritoryTiles(game);
+  const rivers = tiles.filter((tile) => tile.terrain === "river" && !tile.city);
+  const corridors = rivers.filter(
+    (tile) =>
+      !tile.urbanRiver && tile.siteKind !== "hydro" && !tile.hydroSiteId,
+  );
+  expect(rivers.length).toBeGreaterThan(0);
+  expect(corridors.length).toBeGreaterThan(0);
+  expect(rivers.every((tile) => multiplayerTerritoryClaimable(tile))).toBe(
+    true,
+  );
+  expect(
+    corridors.every(
+      (tile) => !tileFitsFacility(tile, { fuel: "Sun", peakW: 1e6 }),
+    ),
+  ).toBe(true);
+  for (const tile of tiles) {
+    if (
+      (tile.terrain !== "lake" && tile.terrain !== "ocean") ||
+      tile.hydroSiteId ||
+      tile.waterRightOfWay ||
+      tile.siteKind === "wind"
+    )
+      continue;
+    expect(multiplayerTerritoryClaimable(tile)).toBe(false);
+  }
+  const corridor = corridors.find((tile) =>
+    adjacent(tile.id).some((id) => owned.has(id)),
+  );
+  expect(corridor).toBeDefined();
+  expect(multiplayerClaimQuote(game, corridor!.id)?.tileId).toBe(corridor!.id);
+});
 
 test("a full opening fleet retains a disjoint board and two normal construction sites at every location", () => {
   const fleet = Array.from({ length: 40 }, (_, i) => ({

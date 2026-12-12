@@ -457,15 +457,44 @@ describe("connecting tiles in every scenario", () => {
     expect(unavailableMapConnectionReason(game, distant)).toMatch(
       /adjacent tile first|cannot be connected/,
     );
-    const water = views.find(
-      ({ tile }) =>
-        tile.terrain === "ocean" ||
-        tile.terrain === "lake" ||
-        tile.terrain === "river",
+    const blockedWater = views.find(
+      ({ tile }) => tile.terrain === "ocean" || tile.terrain === "lake",
     )!;
-    expect(water.connectable).toBeFalsy();
-    expect(unavailableMapConnectionReason(game, water)).toBe(
+    expect(blockedWater.connectable).toBeFalsy();
+    expect(unavailableMapConnectionReason(game, blockedWater)).toBe(
       "This tile cannot be connected.",
+    );
+  });
+
+  it("connects a rural river as a corridor and does not offer a build site there", () => {
+    const game = richGame(createGame({ scenarioId: 115, seed: 12345 }));
+    const before = regionalMapViews(game).find(
+      ({ tile }) => tile.id === "frontier:1:3",
+    )!;
+    expect(before).toMatchObject({
+      owned: false,
+      connectable: true,
+      buildSite: false,
+      tile: { terrain: "river" },
+    });
+    expect(before.tile.urbanRiver).toBeUndefined();
+    const further = regionalMapViews(game).find(
+      ({ tile }) => tile.id === "frontier:1:4",
+    )!;
+    expect(further.connectable).toBeFalsy();
+    expect(unavailableMapConnectionReason(game, further)).toBe(
+      "Connect an adjacent tile first.",
+    );
+    const quote = mapConnectionQuote(game, before.tile.id)!;
+    expect(quote.price).toBeGreaterThan(0);
+    const bought = buy(game, quote);
+    const after = regionalMapViews(bought);
+    expect(after.find(({ tile }) => tile.id === before.tile.id)).toMatchObject({
+      owned: true,
+      buildSite: false,
+    });
+    expect(after.find(({ tile }) => tile.id === further.tile.id)).toMatchObject(
+      { connectable: true, buildSite: false },
     );
   });
 

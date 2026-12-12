@@ -2,7 +2,7 @@ import { useId, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import type { MouseEventHandler, ReactNode } from "react";
 import { IconButton, Menu, MenuItem } from "@mui/material";
-import { OverflowMenuGlyph } from "./Glyphs";
+import { ListGlyph } from "./Glyphs";
 
 /** Keep the solo menu trigger, offline notice and actions within one accessible popup. */
 export default function GameMenu({
@@ -44,7 +44,7 @@ export default function GameMenu({
         color="primary"
         size="large"
       >
-        <OverflowMenuGlyph />
+        <ListGlyph data-glyph="list" />
         {!online && (
           <span id={descriptionId} className="srOnly">
             Offline: saving to this device only

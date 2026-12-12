@@ -92,7 +92,6 @@ export function unavailableMapConnectionReason(
       ? multiplayerTerritoryClaimable(tile)
       : !tile.city &&
         !reserved &&
-        tile.terrain !== "river" &&
         tile.terrain !== "lake" &&
         tile.terrain !== "ocean" &&
         (mode !== "regional" || regionalTileCoordinates(tile.id));

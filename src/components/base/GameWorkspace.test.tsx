@@ -1,13 +1,6 @@
 import { StrictMode } from "react";
 import { configureStore } from "@reduxjs/toolkit";
-import {
-  act,
-  fireEvent,
-  render,
-  screen,
-  waitFor,
-  within,
-} from "@testing-library/react";
+import { act, fireEvent, render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { Provider } from "react-redux";
 import cardReducer, { initialCard, navigate } from "../../reducers/Card";
@@ -223,23 +216,33 @@ it("opens the shared Build catalogue from the territorial multiplayer desktop do
   expect(trigger).toHaveFocus();
 });
 
-it("keeps the shared Build catalogue available when controller input uses compact tools", async () => {
-  const app = setup(1280, {}, "multiplayer");
-  await app.user.click(app.action("Build"));
-  await screen.findByRole("tab", { name: "Generators" });
-  act(() => updateInputPresentation({ active: true }));
-  expect(screen.getByRole("region", { name: "Build" })).toBeVisible();
-  await app.user.click(app.action("Fleet"));
-  const fleet = screen.getByRole("region", { name: "Fleet" });
-  await waitFor(() =>
-    expect(screen.queryByRole("region", { name: "Build" })).toBeNull(),
-  );
-  expect(fleet).toBeVisible();
-  expect(app.action("Fleet")).toHaveAttribute("aria-expanded", "true");
-  await app.user.keyboard("{Escape}");
-  expect(screen.queryByRole("region", { name: "Fleet" })).toBeNull();
-  expect(app.store.getState().card.name).toBe("FACILITIES");
-});
+it.each([
+  ["single player", true],
+  ["online multiplayer", "multiplayer"],
+] as const)(
+  "keeps mouse and keyboard controls working in %s while a controller is active",
+  async (_label, map) => {
+    const app = setup(1280, {}, map);
+    // The map-window flag is layout state, not an accessible name.
+    // eslint-disable-next-line testing-library/no-node-access -- layout flag
+    const workspace = document.querySelector(".gameWorkspace")!;
+    const notes = screen.getByRole("textbox", { name: "Facility notes" });
+    await app.user.click(app.action("Build"));
+    await screen.findByRole("tab", { name: "Generators" });
+    act(() => updateInputPresentation({ active: true, connected: true }));
+    expect(workspace).toHaveAttribute("data-map-windows", "true");
+    expect(screen.getByRole("region", { name: "Build" })).toBeVisible();
+    await app.user.click(notes);
+    await app.user.type(notes, "Still typing");
+    expect(notes).toHaveValue("Still typing");
+    await app.user.click(app.action("Fleet"));
+    expect(screen.getByRole("region", { name: "Fleet" })).toBeVisible();
+    expect(screen.getByRole("region", { name: "Build" })).toBeVisible();
+    await app.user.keyboard("{Escape}");
+    expect(screen.queryByRole("region", { name: "Fleet" })).toBeNull();
+    expect(screen.getByRole("region", { name: "Build" })).toBeVisible();
+  },
+);
 
 it.each([360, SIDE_TOOL_MIN_WIDTH - 1])(
   "keeps the map mounted beneath exactly one compact panel at %ipx",

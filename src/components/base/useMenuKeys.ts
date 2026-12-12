@@ -1,5 +1,6 @@
 import { FocusEvent, KeyboardEvent, useLayoutEffect, useRef } from "react";
 import { CARD_TRANSITION_ANIMATION_MS } from "../../Constants";
+import { controllerReplacesPointer } from "../../desktop/InputPresentation";
 import { revealControl } from "./RevealControl";
 import {
   focusInitialMenuControl,
@@ -182,6 +183,7 @@ export function useMenuKeys(settings = false, onBack?: () => void) {
     } else if (!native && event.key.startsWith("Arrow")) {
       if (
         ref.current.id !== "menuCard" &&
+        controllerReplacesPointer() &&
         document.documentElement.dataset.controllerInput === "true"
       )
         return;

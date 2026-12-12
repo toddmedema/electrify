@@ -718,7 +718,8 @@ export function multiplayerTerritoryClaimable(
 ) {
   return (
     !tile.city &&
-    (tile.waterRightOfWay ||
+    (tile.terrain === "river" ||
+      tile.waterRightOfWay ||
       !wet(tile.terrain) ||
       (tile.terrain === "ocean"
         ? tile.siteKind === "wind"

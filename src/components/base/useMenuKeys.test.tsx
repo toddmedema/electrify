@@ -32,6 +32,7 @@ beforeEach(() => {
     .mockReturnValue([{}] as unknown as DOMRectList);
 });
 afterEach(() => {
+  delete window.electrifyCouch;
   delete document.documentElement.dataset.controllerInput;
   jest.restoreAllMocks();
 });
@@ -233,7 +234,7 @@ it("keeps the main menu at the top when a screen requests focus on its old trigg
 });
 
 it.each([false, true])(
-  "lets controller directions follow rendered rows in menus and settings (%s) while physical keyboard keys stay linear",
+  "keeps physical keyboard arrows working in menus and settings while a controller is active (%s)",
   (settings) => {
     document.documentElement.dataset.controllerInput = "true";
     render(
@@ -246,12 +247,32 @@ it.each([false, true])(
     );
     const play = screen.getByRole("button", { name: "Play" });
     fireEvent.keyDown(play, { key: "ArrowRight" });
-    expect(play).toHaveFocus();
-    delete document.documentElement.dataset.controllerInput;
-    fireEvent.keyDown(play, { key: "ArrowRight" });
     expect(screen.getByRole("button", { name: "Settings" })).toHaveFocus();
   },
 );
+
+it("leaves menu arrows to the controller in local co-op", () => {
+  window.electrifyCouch = {
+    role: "seat",
+    seatId: "local-p1",
+    getGeneration: () => 1,
+    ready: async () => {},
+    onMessage: () => () => {},
+    post: () => {},
+  };
+  document.documentElement.dataset.controllerInput = "true";
+  render(
+    <Menu>
+      <div className="settingsRow">
+        <button>Play</button>
+        <button>Settings</button>
+      </div>
+    </Menu>,
+  );
+  const play = screen.getByRole("button", { name: "Play" });
+  fireEvent.keyDown(play, { key: "ArrowRight" });
+  expect(play).toHaveFocus();
+});
 
 it("restores the first home action after background blur and window/page return", async () => {
   render(
