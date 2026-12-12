@@ -5,7 +5,7 @@ import { LOCATIONS } from "../Constants";
 import { getScenario } from "../data/Scenarios";
 import { getBuildFacilityQuote } from "../data/Facilities";
 import { frontierCoordinates, frontierTerritoryId } from "../data/Territories";
-import { loadSimData } from "../testing/SimData";
+import { getSimLocation, loadSimData } from "../testing/SimData";
 import { COOP_TEST_SPEC, coopSeats } from "../testing/MultiplayerFixtures";
 import { applyCommand, createWorld } from "../multiplayer/World";
 import type { FrontierTerritoryId, GameType } from "../Types";
@@ -112,6 +112,33 @@ test("a company can claim every river tile, including ones with nowhere to build
   );
   expect(corridor).toBeDefined();
   expect(multiplayerClaimQuote(game, corridor!.id)?.tileId).toBe(corridor!.id);
+});
+
+test("a company can claim single lake tiles and larger lakes still need a resource site", () => {
+  const game = createMultiplayerTerritory(
+    { ...initial, location: getSimLocation("Buffalo")! },
+    0,
+    2,
+    2,
+  );
+  const tiles = multiplayerTerritoryTiles(game);
+  const byId = new Map(tiles.map((tile) => [tile.id, tile]));
+  const lakes = tiles.filter(
+    (tile) => tile.terrain === "lake" && !tile.hydroSiteId,
+  );
+  const bordersWater = (tile: (typeof lakes)[number]) =>
+    adjacent(tile.id).some((id) => {
+      const terrain = byId.get(id)?.terrain;
+      return terrain === "lake" || terrain === "ocean";
+    });
+  const isolated = lakes.filter((tile) => !bordersWater(tile));
+  const large = lakes.filter(bordersWater);
+  expect(isolated.length).toBeGreaterThan(0);
+  expect(large.length).toBeGreaterThan(0);
+  expect(isolated.every((tile) => multiplayerTerritoryClaimable(tile))).toBe(
+    true,
+  );
+  expect(large.some((tile) => multiplayerTerritoryClaimable(tile))).toBe(false);
 });
 
 test("a full opening fleet retains a disjoint board and two normal construction sites at every location", () => {

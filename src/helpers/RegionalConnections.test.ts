@@ -11,6 +11,7 @@ import { getBuildFacilityQuote } from "../data/Facilities";
 import gameReducer, { buildFacility, tickState } from "../reducers/Game";
 import { acquireTile } from "../reducers/GameActions";
 import { createGame } from "../testing/Simulator";
+import { getSimLocation } from "../testing/SimData";
 import type { GameType, LocationType, ScenarioType } from "../Types";
 import { getDateFromMinute } from "./DateTime";
 import { currentTick } from "./GameSelectors";
@@ -496,6 +497,68 @@ describe("connecting tiles in every scenario", () => {
     expect(after.find(({ tile }) => tile.id === further.tile.id)).toMatchObject(
       { connectable: true, buildSite: false },
     );
+  });
+
+  it("connects a single lake tile, reloads its receipt and blocks a larger lake", () => {
+    const game = richGame(
+      createGame({
+        scenarioId: DEFAULT_CUSTOM_SCENARIO.id,
+        scenario: {
+          ...DEFAULT_CUSTOM_SCENARIO,
+          locationId: "Buffalo",
+          location: getSimLocation("Buffalo"),
+        },
+        seed: 4,
+      }),
+    );
+    const pond = "frontier:0:-1";
+    const views = regionalMapViews(game);
+    const view = views.find(({ tile }) => tile.id === pond)!;
+    expect(view).toMatchObject({ tile: { terrain: "lake" }, buildSite: false });
+    const quote = mapConnectionQuote(game, pond);
+    expect(quote?.tileId).toBe(pond);
+    const bought = buy(game, quote!);
+    expect(validTerritoryNetwork(bought)).toBe(true);
+    expect(validTerritoryPurchasePrices(bought)).toBe(true);
+    expect(
+      regionalMapViews(bought).find(({ tile }) => tile.id === pond),
+    ).toMatchObject({
+      tile: { terrain: "lake" },
+      owned: true,
+      buildSite: false,
+    });
+    const large = views.find(
+      ({ tile }) =>
+        tile.id !== pond &&
+        tile.terrain === "lake" &&
+        views.some(
+          ({ tile: other }) =>
+            other.terrain === "lake" &&
+            HEX_NEIGHBORS.some(
+              ([dq, dr]) => other.q === tile.q + dq && other.r === tile.r + dr,
+            ),
+        ),
+    )!;
+    expect(large).toBeDefined();
+    expect(mapConnectionQuote(game, large.tile.id)).toBeUndefined();
+    expect(unavailableMapConnectionReason(game, large)).toBe(
+      "This tile cannot be connected.",
+    );
+    const rejected = {
+      ...bought,
+      regionalConnections: [
+        {
+          ...bought.regionalConnections![0],
+          tileId: large.tile.id,
+          connectionDistance: Math.max(
+            Math.abs(large.tile.q),
+            Math.abs(large.tile.r),
+            Math.abs(large.tile.q + large.tile.r),
+          ),
+        },
+      ],
+    } as GameType;
+    expect(validTerritoryNetwork(rejected)).toBe(false);
   });
 
   it("keeps wired land that older saves derive from the fleet", () => {
