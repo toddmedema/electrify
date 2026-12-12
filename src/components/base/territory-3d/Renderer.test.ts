@@ -424,6 +424,51 @@ test.each(["standard", "high"] as const)(
   },
 );
 
+it("keeps High water surfaces outside the moving ground shadow pass", () => {
+  const { renderer, gl } = setup();
+  const [instance] = scene(false);
+  const terrains = ["city", "river", "lake", "ocean"] as const;
+  const terrain = terrains.map((kind, index) => ({
+    ...instance,
+    id: `terrain:${kind}`,
+    model: getTerrainModel(kind),
+    position: tilePosition3D({ q: index, r: 0 }),
+  }));
+  const paint = new Map<number, number>();
+  let reference = -1;
+  gl.stencilFunc.mockImplementation((_func, value) => {
+    reference = value;
+  });
+  gl.drawArraysInstanced.mockImplementation((_mode, _first, count) => {
+    paint.set(count, reference);
+  });
+  const high = {
+    ...frame,
+    graphicsQuality: "high",
+    motionAllowed: false,
+  } as const;
+  for (const horizontal of [-0.6, 0.6]) {
+    renderer.update(terrain, {
+      ...high,
+      lighting: { ...high.lighting, direction: [horizontal, 0.6, 0.53] },
+    });
+    flush(horizontal < 0 ? 0 : 16);
+    const stencil = (part: MapModel["parts"][number]) =>
+      paint.get(part.mesh.positions.length / 3);
+    expect(stencil(terrain[0].model.parts[0])).toBe(1);
+    for (const { model } of terrain.slice(1)) {
+      const water = model.parts.find(({ material }) =>
+        material?.endsWith("-water"),
+      )!;
+      expect({ material: water.material, stencil: stencil(water) }).toEqual({
+        material: water.material,
+        stencil: 0,
+      });
+    }
+  }
+  renderer.dispose();
+});
+
 it("draws the three existing border batches above relief, without depth writes or covering foreground objects", () => {
   const { renderer, gl } = setup();
   const part = (
