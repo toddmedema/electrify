@@ -175,7 +175,16 @@ export function startDesktopInput(
   const pane = (delta: number) => {
     if (mapFocusFrame !== undefined) cancelAnimationFrame(mapFocusFrame);
     mapFocusFrame = undefined;
-    const buttons = controls().filter(
+    const available = controls();
+    // The Build catalogue overlays the entire window stack. Dismiss it through
+    // the dock before a pane shortcut focuses a tool underneath it.
+    if (document.activeElement?.closest(".tileWorkspaceBuilding"))
+      available
+        .find((control) =>
+          control.matches('.gameDockBuild[aria-expanded="true"]'),
+        )
+        ?.click();
+    const buttons = available.filter(
       (button) =>
         button.matches(".gameActionDock button") &&
         button.dataset.gameDestination !== "FACILITIES" &&

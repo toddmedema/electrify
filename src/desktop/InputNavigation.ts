@@ -199,7 +199,12 @@ function spatialDestination(
           : 0,
         cross,
         aligned: overlap > 0,
-        sameScroll: !!scrolling && scrollParent(element) === scrolling,
+        // A tutorial prompt beside a tool can sit between two rows in its
+        // scroll area. Keep those actions in the route through the tool.
+        sameScroll:
+          !!scrolling &&
+          (scrollParent(element) === scrolling ||
+            (!!pane && !!element.closest(".tutorialHud"))),
       },
     ];
   });

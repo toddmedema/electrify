@@ -402,9 +402,10 @@ Before release, launch a private Steam build with the real App ID and test:
 
 Settings offers Standard (100%), Large (112.5%) and Larger (125%) text. This preference stays on
 the device. It scales interface typography, chart labels and controller hints together without
-changing the OS resolution or zooming the viewport. Controller navigation suppresses keyboard-only
-shortcut prompts; a physical keyboard restores them. Native mod import/template dialogs and the
-save-failure close warning temporarily request Steam's controller-to-mouse/keyboard navigation.
+changing the OS resolution or zooming the viewport. Solo and online play retain the fullscreen
+keyboard shortcuts alongside controller hints. Local co-op hides the shortcuts during controller
+navigation. Native mod import/template dialogs and the save-failure close warning temporarily
+request Steam's controller-to-mouse/keyboard navigation.
 Returning from a native dialog restores semantic controls and requires held buttons to be released.
 This integration still needs an actual SteamOS file-portal acceptance pass.
 

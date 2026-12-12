@@ -452,9 +452,14 @@ export default function TerritoryHexMap({
         event.key !== "Escape" ||
         event.repeat ||
         event.defaultPrevented ||
-        // The desktop stack owns window dismissal. The map still exits rapid
-        // connection mode when its own inspector has the foreground.
-        (inspectionWindow && (inspectionWindow !== "front" || !buyMode)) ||
+        // Keyboard dismissal belongs to the window stack. Controller Back
+        // exits a front inspector to the toolbar, just like rapid connection.
+        (inspectionWindow &&
+          (inspectionWindow !== "front" ||
+            (!buyMode &&
+              (event.isTrusted ||
+                document.documentElement.dataset.controllerInput !==
+                  "true")))) ||
         !(onCloseInspection || onCloseProject || activeSelected || buyMode) ||
         hasVisibleEscapeOverlay()
       )

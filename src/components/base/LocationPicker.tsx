@@ -21,10 +21,7 @@ import {
   getInterfaceScale,
   subscribeInterfaceScale,
 } from "../../InterfaceScale";
-import {
-  controllerReplacesPointer,
-  useControllerInput,
-} from "../../desktop/InputPresentation";
+import { useControllerInput } from "../../desktop/InputPresentation";
 import { WORLD_LAND_PATH } from "../../data/WorldLand";
 import {
   clampViewport,
@@ -624,7 +621,7 @@ export default function LocationPicker({
             autoHighlight
             blurOnSelect
             // Controller focus can land on search without opening the city list.
-            openOnFocus={!(controllerInput && controllerReplacesPointer())}
+            openOnFocus={!controllerInput}
             renderInput={(params) => (
               <TextField {...params} label={searchLabel} size="small" />
             )}

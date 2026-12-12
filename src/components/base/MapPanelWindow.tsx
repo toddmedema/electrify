@@ -208,7 +208,11 @@ export default function MapPanelWindow({
                 (36 + floating.slot * 20) * scale,
               y: floating.slot * 24 * scale,
               width: floating.defaultWidth,
-              height: Math.round(area.height * 0.78),
+              // The scaled Insights controls need the full tray to fit the first plot.
+              height:
+                tool === "INSIGHTS" && scale > 1
+                  ? area.height
+                  : Math.round(area.height * 0.78),
             },
           area,
           minimum,
@@ -295,6 +299,9 @@ export default function MapPanelWindow({
     if (
       !rect ||
       !area ||
+      // Controller arrows traverse the panel. Physical arrows move or resize it.
+      (!event.isTrusted &&
+        document.documentElement.dataset.controllerInput === "true") ||
       gesture.current ||
       event.altKey ||
       event.ctrlKey ||
