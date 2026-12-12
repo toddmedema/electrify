@@ -2,6 +2,7 @@ import { scorchTerrainMesh } from "./TerrainWeatherMaterials";
 import type { RegionalGroundClimate } from "../../../data/RegionalGeography";
 import type { TerrainType } from "../../../Types";
 import { HEX_NEIGHBORS } from "../TerritoryHexGeometry";
+import { contactShadowPart } from "./ContactShadows";
 import { buildFarms } from "./FarmModels";
 import { getForestModel } from "./ForestModels";
 import { buildHillRelief } from "./HillModels";
@@ -9,6 +10,7 @@ import { MeshBuilder } from "./MeshBuilder";
 import { buildMountainRelief, mountainProfile } from "./MountainModels";
 import { GROUND_PALETTES, PALETTE, rgb } from "./Palette";
 import { GROUND_HEX_CORNERS as HEX, GROUND_RADIUS } from "./Projection";
+import { RIVER_BENDS } from "./RiverCurrent";
 import type {
   HillSite,
   MapMesh,
@@ -624,12 +626,7 @@ function throughRiver(
   axis: number,
   variant: number,
 ) {
-  const [bend, skew, spread] = [
-    [-0.18, 0.11, 0.043],
-    [0.135, 0.12, 0.016],
-    [0.19, -0.1, 0.035],
-    [-0.11, -0.13, 0.024],
-  ][variant];
+  const [bend, skew, spread] = RIVER_BENDS[variant];
   const profile = Array.from({ length: 9 }, (_, step): ChannelProfile => {
     const x = step / 8 - 0.5;
     const envelope = (1 - 4 * x * x) * (1 - 4 * x * x);
@@ -1061,15 +1058,18 @@ function build(
   lakeEdges = 0,
   foothillEdges = 0,
   hillSite?: HillSite,
+  detailedFarms = false,
 ): MapModel {
   const clear =
     ((terrain === "plains" ? FARM_CLEAR_WIDTHS : CLEAR_WIDTHS)[bucket] ?? 0) /
     2;
-  const { turf } = GROUND_PALETTES[climate];
+  const { turf, forestFloor } = GROUND_PALETTES[climate];
   const floor = new GroundBuilder(turf);
   const relief = new GroundBuilder(turf);
   const water = new MeshBuilder();
+  const contacts = detailedFarms ? new MeshBuilder() : undefined;
   let supportY: number | undefined;
+  let flatBuildPad: readonly Vec3[] | undefined;
   let slopeNormal: ((x: number, z: number) => Vec3) | undefined;
   const sharedFloor =
     terrain === "mountain" || terrain === "hills"
@@ -1123,6 +1123,19 @@ function build(
           return neighbor === "hills" || neighbor === "mountain";
         });
       const hexPad = clear > 0.325 && joined ? Math.min(clear, 0.49) : 0;
+      if (clear)
+        flatBuildPad = hexPad
+          ? HEX.map(([x, z]): Vec3 => [
+              2 * hexPad * x,
+              0,
+              2 * hexPad * z,
+            ]).reverse()
+          : [
+              [-clear, 0, -clear],
+              [-clear, 0, clear],
+              [clear, 0, clear],
+              [clear, 0, -clear],
+            ];
       const normal = buildHillRelief(
         (face) => hillFace(relief, face, hexPad ? 0 : clear),
         hillSite,
@@ -1137,7 +1150,14 @@ function build(
       if (climate === "arid") desertGround(floor, variant);
       else {
         ground(floor, turf);
-        buildFarms(floor, relief, variant, clear);
+        buildFarms(
+          floor,
+          relief,
+          variant,
+          clear,
+          detailedFarms ? forestFloor : undefined,
+          contacts,
+        );
       }
       break;
   }
@@ -1175,8 +1195,9 @@ function build(
   if (terrain === "mountain" || terrain === "hills")
     cache.reliefFloor = floorMesh;
   const groundKey = climate === "temperate" ? "" : `:${climate}`;
+  const contact = contacts && contactShadowPart(contacts);
   return {
-    key: `terrain:${terrain}:${bucket}:${mask}${hillSite ? `:${hillSite.q},${hillSite.r}` : ""}${variant ? `:${variant}` : ""}${lakeEdges ? `:lake:${lakeEdges}` : ""}${foothillEdges ? `:foothills:${foothillEdges}` : ""}${groundKey}`,
+    key: `terrain:${terrain}:${bucket}:${mask}${hillSite ? `:${hillSite.q},${hillSite.r}` : ""}${variant ? `:${variant}` : ""}${lakeEdges ? `:lake:${lakeEdges}` : ""}${foothillEdges ? `:foothills:${foothillEdges}` : ""}${groundKey}${detailedFarms ? ":high" : ""}`,
     parts: [
       {
         mesh: floorMesh,
@@ -1205,11 +1226,13 @@ function build(
           ]
         : []),
       ...(surfaceWater.positions.length ? [waterPart] : []),
+      ...(contact ? [contact] : []),
     ],
     terminals: [],
     footprint: 1,
     height,
     ...(supportY !== undefined && { supportY }),
+    ...(flatBuildPad && { flatBuildPad }),
   };
 }
 
@@ -1306,13 +1329,19 @@ export function getTerrainModel(
     const match = FARM_CLEAR_WIDTHS.findIndex((width) => requested <= width);
     const clearing =
       climate === "arid" ? 0 : match < 0 ? FARM_CLEAR_WIDTHS.length - 1 : match;
-    return (cache.models.plains[clearing * 4 + variant] ??= build(
+    const detailed = climate !== "arid" && options?.graphicsQuality === "high";
+    const index = (clearing * 4 + variant) * 2 + Number(detailed);
+    return (cache.models.plains[index] ??= build(
       climate,
       cache,
       terrain,
       clearing,
       0,
       variant,
+      0,
+      0,
+      undefined,
+      detailed,
     ));
   }
   let ports = terrain === "river" && options?.ports === undefined ? 9 : 0;

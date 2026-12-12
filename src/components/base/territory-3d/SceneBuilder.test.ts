@@ -8,6 +8,7 @@ import type { StorageOperatingType } from "../../../Types";
 import * as facilityStatus from "../FacilityMapStatus";
 import type { TerritoryTileView } from "../../../helpers/TerritoryMapState";
 import { HEX_NEIGHBORS, hexWires } from "../TerritoryHexGeometry";
+import { facilityContactModel } from "./ContactShadows";
 import { MeshBuilder } from "./MeshBuilder";
 import { SceneBuilder, structureKind } from "./SceneBuilder";
 import type { MapModel } from "./Types";
@@ -73,6 +74,99 @@ function setup() {
     structure,
   };
 }
+
+test("gives standing trees contact shadows only in high graphics", () => {
+  const contactParts = (
+    terrain: "forest" | "plains",
+    graphicsQuality: "standard" | "high",
+  ) =>
+    getTerrainModel(terrain, { variant: 1, graphicsQuality }).parts.filter(
+      (part) => part.material === "contact-shadow",
+    );
+  for (const terrain of ["forest", "plains"] as const) {
+    expect(contactParts(terrain, "standard")).toHaveLength(0);
+    expect(contactParts(terrain, "high")).toHaveLength(1);
+  }
+});
+
+test("keeps renewable contact shadows under the mast and the front rack", () => {
+  const bounds = (kind: "wind" | "solar") => {
+    const facility = getStructureModel(
+      kind,
+      [],
+      "small",
+      undefined,
+      undefined,
+      "high",
+    );
+    const contact = facilityContactModel(facility)!;
+    expect(contact.parts).toHaveLength(1);
+    const { positions } = contact.parts[0].mesh;
+    const x = positions.filter((_, index) => index % 3 === 0);
+    const z = positions.filter((_, index) => index % 3 === 2);
+    return {
+      west: Math.min(...x),
+      east: Math.max(...x),
+      north: Math.min(...z),
+      south: Math.max(...z),
+    };
+  };
+  const wind = bounds("wind");
+  expect(wind.west + wind.east).toBeCloseTo(0);
+  expect(wind.north + wind.south).toBeCloseTo(0);
+  expect(wind.east - wind.west).toBeLessThan(0.29);
+  const solar = bounds("solar");
+  expect(solar.north).toBeGreaterThan(0);
+  expect(solar.east - solar.west).toBeGreaterThan(
+    2.5 * (solar.south - solar.north),
+  );
+});
+
+test("fits a cached facility contact shadow to the receiver grade", () => {
+  const grade: MapModel = {
+    ...model,
+    height: 0.24,
+    supportY: 0.2,
+    parts: [
+      {
+        mesh: new MeshBuilder()
+          .quad(
+            [-0.4, 0.16, -0.4],
+            [-0.4, 0.16, 0.4],
+            [0.4, 0.24, 0.4],
+            [0.4, 0.24, -0.4],
+            [1, 1, 1],
+          )
+          .build(),
+        terrainRelief: true,
+      },
+    ],
+  };
+  const contact = facilityContactModel(model, grade);
+  expect(contact).toBe(facilityContactModel(model, grade));
+  const { positions } = contact!.parts[0].mesh;
+  expect(positions.length).toBeGreaterThan(0);
+  for (let i = 0; i < positions.length; i += 3)
+    expect(
+      positions[i + 1] - surfaceHeight(grade, positions[i], positions[i + 2]),
+    ).toBeCloseTo(0.0035, 5);
+});
+
+test("keeps a battery contact shadow in the flat build pad of a cleared hill", () => {
+  const battery = getStructureModel(
+    "battery",
+    [],
+    "small",
+    undefined,
+    undefined,
+    "high",
+  );
+  const hill = getTerrainModel("hills", { footprint: battery.footprint });
+  expect(surfaceHeight(hill, 0, 0)).toBe(0);
+  const contact = facilityContactModel(battery, hill);
+  expect(contact).toBeDefined();
+  expect(surfaceHeight(contact!, 0, 0)).toBeCloseTo(0.0035, 5);
+});
 
 test("repaints cached hills when a view changes ground climate", () => {
   const hill = view();
@@ -468,6 +562,43 @@ test("gives ocean tiles their nearby land and coastal land a sea-facing trim", (
   expect(coast.model.key).toMatch(/^coast:(beach|cliff):16\/63(:|$)/);
   expect(coast.position).toBe(byId.get(`terrain:${shore.tile.id}`)!.position);
 });
+
+test.each(["plains", "hills"] as const)(
+  "joins the High Quality %s shoreline to the inland grade",
+  (terrain) => {
+    // This plains coordinate has a rocky shore variant.
+    const shore = {
+      ...view(),
+      developed: false,
+      tile: { ...view().tile, q: 5, terrain },
+    };
+    const ocean: TerritoryTileView = {
+      ...view(6),
+      tile: { ...view(6).tile, terrain: "ocean" },
+    };
+    const inland = HEX_NEIGHBORS.slice(3).map(([dq, dr]) => ({
+      ...shore.tile,
+      q: shore.tile.q + dq,
+      r: shore.tile.r + dr,
+    }));
+    const scene = new SceneBuilder({
+      terrain: getTerrainModel,
+      structure: getStructureModel,
+      graphicsQuality: "high",
+    }).build([shore, ocean], [shore.tile, ocean.tile, ...inland], [], 0, "run");
+    const ground = scene.find(
+      ({ id }) => id === `terrain:${shore.tile.id}`,
+    )!.model;
+    const coast = scene.find(
+      ({ id }) => id === `coast:${shore.tile.id}`,
+    )!.model;
+    const edge = surfaceHeight(coast, 0.49, 0);
+    const inlandHeight =
+      terrain === "hills" ? surfaceHeight(ground, 0.22, 0) : 0.008;
+    expect(edge).toBeGreaterThan(terrain === "hills" ? 0.025 : 0);
+    expect(edge).toBeLessThan(inlandHeight);
+  },
+);
 
 test.each([undefined, "impact"] as const)(
   "keeps wires out of the solar panel racks from all six neighboring pylons (%s)",
@@ -1383,6 +1514,7 @@ it("keeps the carved basin when the plant stops operating or is removed", () => 
   const hydro = {
     ...facility,
     fuel: "Hydro" as const,
+    currentW: 1e6,
     reservoirCapacityWh: 100,
     reservoirWh: 27,
   };
@@ -1399,11 +1531,14 @@ it("keeps the carved basin when the plant stops operating or is removed", () => 
     builder.build([tile], tiles, [], 0, "run");
   const running = build(operating);
   expect(running[0].waterLevel).toBe(0.27);
+  expect(running[1].active).toBe(true);
+  expect(running[0].spillwayActive).toBe(true);
   expect(
     running[0].model.parts.some((part) => part.material === "reservoir-water"),
   ).toBe(true);
   const stopped = build(idle);
   expect(stopped[0].waterLevel).toBeUndefined();
+  expect(stopped[0].spillwayActive).toBeUndefined();
   expect(stopped[0].model).toBe(running[0].model);
   const retired = {
     ...idle,
@@ -1416,10 +1551,12 @@ it("keeps the carved basin when the plant stops operating or is removed", () => 
   }).build([retired], tiles, [], 0, "run");
   expect(rebuilt).toHaveLength(1);
   expect(rebuilt[0].waterLevel).toBeUndefined();
+  expect(rebuilt[0].spillwayActive).toBeUndefined();
   expect(rebuilt[0].model).toBe(running[0].model);
   // Operating again restores the same reservoir terrain, with no new model.
   const resumed = build(operating);
   expect(resumed[0].waterLevel).toBe(0.27);
+  expect(resumed[0].spillwayActive).toBe(true);
   expect(resumed[0].model).toBe(running[0].model);
 });
 

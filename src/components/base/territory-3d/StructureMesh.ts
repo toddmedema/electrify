@@ -9,35 +9,56 @@ export function gable(
   mesh: MeshBuilder,
   [x, y, z]: Vec3,
   [width, rise, depth]: Vec3,
-  color: RGB,
+  eave: RGB,
+  ridge = eave,
 ): void {
   const left = x - width / 2,
     right = x + width / 2,
     back = z - depth / 2,
     front = z + depth / 2;
   mesh
-    .triangle([left, y, front], [right, y, front], [x, y + rise, front], color)
-    .triangle([right, y, back], [left, y, back], [x, y + rise, back], color)
+    .triangle(
+      [left, y, front],
+      [right, y, front],
+      [x, y + rise, front],
+      eave,
+      eave,
+      ridge,
+    )
+    .triangle(
+      [right, y, back],
+      [left, y, back],
+      [x, y + rise, back],
+      eave,
+      eave,
+      ridge,
+    )
     .quad(
       [left, y, back],
       [left, y, front],
       [x, y + rise, front],
       [x, y + rise, back],
-      color,
+      eave,
+      eave,
+      ridge,
+      ridge,
     )
     .quad(
       [x, y + rise, back],
       [x, y + rise, front],
       [right, y, front],
       [right, y, back],
-      color,
+      ridge,
+      ridge,
+      eave,
+      eave,
     )
     .quad(
       [left, y, back],
       [right, y, back],
       [right, y, front],
       [left, y, front],
-      color,
+      eave,
     );
 }
 
@@ -181,10 +202,12 @@ export function facilityModel(
   body: MeshBuilder,
   terminals: readonly Vec3[],
   details: ModelPart[] = [],
+  contactFootprint?: MapModel["contactFootprint"],
 ): MapModel {
   const result = model(kind, body, terminals, details);
   return {
     ...result,
+    ...(contactFootprint && { contactFootprint }),
     parts: result.parts.map((part) => ({
       ...part,
       material: part.material ?? "facility-surface",

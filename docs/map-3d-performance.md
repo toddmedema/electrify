@@ -88,6 +88,17 @@ four Terser compression passes.
 The integrating task owns the fresh production build, full checks, final measurements
 and published evidence. A partial viewport/speed run establishes only that scope.
 
+### High Quality desktop profile
+
+Settings → Display → High quality graphics enables the detailed materials, geometry and
+weather. The High Quality profile targets 60 Hz on desktop. It uses the production timing
+journey above, with `ELECTRIFY_MAP_GRAPHICS=high` and a desktop project such as
+`--project=desktop-1440px`. The timing report verifies that the requested renderer actually
+painted, and records the graphics preset, device pixel ratio and drawing-buffer size. Use the
+default scenario 116 for the developed valley or set `ELECTRIFY_MAP_FRAME_SCENARIO=105`
+to measure Honolulu with ocean visible. To measure Retina load, set the test project's
+`deviceScaleFactor` to 2 in a local configuration and confirm the hardware GPU in the report.
+
 ## Production probe, November 17, 2026
 
 Build `2b71f0ed` (`main.960d1ed3.js`) passed all nine phase/lighting/timing journeys

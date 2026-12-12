@@ -1,7 +1,9 @@
 import type { Locator, Page } from "@playwright/test";
 import { expect, test } from "./fixtures";
 import { pauseBrowserClock } from "./browser-clock";
-import type { MapCanvas } from "../src/components/base/territory-3d/Types";
+import type { MapCanvas, RGB } from "../src/components/base/territory-3d/Types";
+import { PALETTE } from "../src/components/base/territory-3d/Palette";
+import { readCanopyDroughtResponse } from "./map-canopy-shader";
 import type { TerritoryTileId } from "../src/Types";
 import {
   closeTileSurface,
@@ -126,6 +128,227 @@ async function readyDiagnostics(canvas: Locator, scene = false) {
     .toBeGreaterThan(5);
   return diagnostics!;
 }
+
+test("high quality graphics changes the live map and restores the saved choice", async ({
+  page,
+  isMobile,
+}) => {
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  await page.addInitScript(() => {
+    Math.random = () => 0.25;
+  });
+  const { map, canvas } = await startPausedMap(page);
+  const viewport = map.locator(".territoryMapViewport");
+  const openingCamera = await readTerritoryMapCamera(viewport);
+  if (!isMobile) {
+    const bounds = (await viewport.boundingBox())!;
+    await page.mouse.move(
+      bounds.x + bounds.width / 2 + 90,
+      bounds.y + bounds.height / 2 + 60,
+    );
+    // Zoom around a point away from center to change the zoom and world position.
+    await page.mouse.wheel(0, -180);
+    await expect
+      .poll(async () => (await readTerritoryMapCamera(viewport)).scale)
+      .toBeGreaterThan(openingCamera.scale);
+  }
+  const camera = await readTerritoryMapCamera(viewport);
+  const standard = await readyDiagnostics(canvas, true);
+  expect(standard.graphicsQuality).toBe("standard");
+  const samples = () =>
+    canvas.evaluate((element: HTMLCanvasElement) => {
+      const gl = element.getContext("webgl2")!;
+      return gl.getParameter(gl.SAMPLES) as number;
+    });
+  expect(await samples()).toBe(0);
+  const cityId = "structure:champlain:city";
+  const standardCity = standard.scene!.find(({ id }) => id === cityId)!;
+  expect(standardCity).toBeDefined();
+
+  const openGraphics = async () => {
+    const menu = page.locator("#appbar:visible").getByRole("button", {
+      name: "menu",
+      exact: true,
+    });
+    await menu.click();
+    await page.getByRole("menuitem", { name: "Settings", exact: true }).click();
+    return page.getByRole("switch", { name: "High quality graphics" });
+  };
+  const back = () =>
+    page.getByRole("button", { name: "Back", exact: true }).click();
+
+  const graphics = await openGraphics();
+  await expect(graphics).not.toBeChecked();
+  await graphics.press("Space");
+  await expect(graphics).toBeChecked();
+  await back();
+  await expect
+    .poll(async () => (await readyDiagnostics(canvas)).graphicsQuality)
+    .toBe("high");
+  expect(await readTerritoryMapCamera(viewport)).toEqual(camera);
+  const high = await readyDiagnostics(canvas, true);
+  expect(await samples()).toBeGreaterThan(0);
+  expect(high.motionAllowed).toBe(false);
+  const detailedCity = high.scene!.find(({ id }) => id === cityId)!;
+  expect(detailedCity.triangles).toBeGreaterThan(standardCity.triangles);
+  expect(detailedCity.terminals).toEqual(standardCity.terminals);
+
+  await openGraphics();
+  await back();
+  await readyDiagnostics(canvas);
+  expect(await readTerritoryMapCamera(viewport)).toEqual(camera);
+
+  await page.goto("/");
+  await page.getByRole("button", { name: "Continue", exact: true }).click();
+  await returnToTerritoryMap(page);
+  await expect
+    .poll(async () => (await readyDiagnostics(canvas)).graphicsQuality)
+    .toBe("high");
+  expect(await samples()).toBeGreaterThan(0);
+
+  const savedGraphics = await openGraphics();
+  await expect(savedGraphics).toBeChecked();
+  await savedGraphics.uncheck();
+  await back();
+  await expect
+    .poll(async () => (await readyDiagnostics(canvas)).graphicsQuality)
+    .toBe("standard");
+  const restored = await readyDiagnostics(canvas, true);
+  expect(await samples()).toBe(0);
+  expect(restored.scene!.find(({ id }) => id === cityId)).toEqual(standardCity);
+});
+
+test("high quality drought changes the needles and preserves the bark", async ({
+  page,
+}) => {
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  await page.addInitScript(() =>
+    localStorage.setItem("highQualityGraphics", "true"),
+  );
+  const { canvas } = await startPausedMap(page);
+  expect((await readyDiagnostics(canvas)).graphicsQuality).toBe("high");
+
+  const canopy = getTerrainModel("forest", {
+    graphicsQuality: "high",
+  }).parts.find(({ material }) => material === "forest-canopy")!;
+  const bark = PALETTE.timber.map(Math.fround).join(",");
+  const needles = new Map<string, RGB>();
+  const colors = canopy.mesh.colors;
+  for (let index = 0; index < colors.length; index += 3) {
+    const rgb: RGB = [colors[index], colors[index + 1], colors[index + 2]];
+    const key = rgb.join(",");
+    if (key !== bark) needles.set(key, rgb);
+  }
+  expect(needles.size).toBeGreaterThanOrEqual(3);
+
+  const [barkDelta, ...needleDeltas] = await readCanopyDroughtResponse(canvas, [
+    PALETTE.timber,
+    ...needles.values(),
+  ]);
+  expect(barkDelta).toBeLessThan(0.001);
+  expect(Math.min(...needleDeltas)).toBeGreaterThan(0.05);
+});
+
+test("high quality mountain shadows soften where the terrain reaches grade", async ({
+  page,
+}) => {
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  await page.addInitScript(() =>
+    localStorage.setItem("highQualityGraphics", "true"),
+  );
+  const { canvas } = await startPausedMap(page);
+  expect((await readyDiagnostics(canvas)).graphicsQuality).toBe("high");
+
+  const [apron, slope, peak, facility] = await canvas.evaluate(
+    (element: MapCanvas) => {
+      const map = element.getContext("webgl2")!;
+      const painted = map.getParameter(map.CURRENT_PROGRAM) as WebGLProgram;
+      const fragment = map
+        .getAttachedShaders(painted)
+        ?.find(
+          (shader) =>
+            map.getShaderParameter(shader, map.SHADER_TYPE) ===
+            map.FRAGMENT_SHADER,
+        );
+      const source = fragment && map.getShaderSource(fragment);
+      if (!source) throw new Error("Cannot read the painted map shader");
+
+      // Supply caster heights to the live fragment program without modifying
+      // the active map or relying on rasterization at a screen coordinate.
+      const gl = new OffscreenCanvas(1, 1).getContext("webgl2", {
+        antialias: false,
+      })!;
+      const program = gl.createProgram()!;
+      const vertex = gl.createShader(gl.VERTEX_SHADER)!;
+      const shader = gl.createShader(gl.FRAGMENT_SHADER)!;
+      gl.shaderSource(
+        vertex,
+        `#version 300 es
+        uniform vec2 uCaster;
+        out vec3 vNormal, vColor, vSurfacePosition;
+        out vec4 vStyle;
+        flat out vec4 vMaterial;
+        out vec2 vLocal, vTailwater;
+        void main() {
+          gl_Position = vec4(0.0, 0.0, 0.0, 1.0);
+          gl_PointSize = 1.0;
+          vNormal = vec3(0.0, 1.0, 0.0);
+          vColor = vec3(1.0);
+          vSurfacePosition = vec3(0.0, uCaster.x, 0.0);
+          vStyle = vec4(0.0, 1.0, 0.0, 1.0);
+          vMaterial = vec4(0.0, 1.0, uCaster.y, 0.0);
+          vLocal = vec2(0.0);
+          vTailwater = vec2(0.0);
+        }`,
+      );
+      gl.shaderSource(shader, source);
+      try {
+        for (const part of [vertex, shader]) {
+          gl.compileShader(part);
+          if (!gl.getShaderParameter(part, gl.COMPILE_STATUS))
+            throw new Error(
+              gl.getShaderInfoLog(part) || "Map probe shader rejected",
+            );
+          gl.attachShader(program, part);
+        }
+        gl.linkProgram(program);
+        if (!gl.getProgramParameter(program, gl.LINK_STATUS))
+          throw new Error(
+            gl.getProgramInfoLog(program) || "Map probe link failed",
+          );
+        gl.useProgram(program);
+        gl.uniform1i(gl.getUniformLocation(program, "uShadow"), 1);
+        gl.uniform1f(gl.getUniformLocation(program, "uShadowAlpha"), 0.25);
+        const caster = gl.getUniformLocation(program, "uCaster");
+        const pixel = new Uint8Array(4);
+        const shadowAlpha = (height: number, material: number) => {
+          gl.clear(gl.COLOR_BUFFER_BIT);
+          gl.uniform2f(caster, height, material);
+          gl.drawArrays(gl.POINTS, 0, 1);
+          gl.readPixels(0, 0, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, pixel);
+          if (gl.getError() !== gl.NO_ERROR)
+            throw new Error("Could not sample the painted shadow");
+          return pixel[3];
+        };
+        return [
+          shadowAlpha(0.003, 3),
+          shadowAlpha(0.032, 3),
+          shadowAlpha(0.3, 3),
+          shadowAlpha(0.003, 15),
+        ];
+      } finally {
+        gl.deleteProgram(program);
+        gl.deleteShader(vertex);
+        gl.deleteShader(shader);
+      }
+    },
+  );
+  expect(apron).toBe(0);
+  expect(slope).toBeGreaterThan(apron);
+  expect(slope).toBeLessThan(peak);
+  expect(peak).toBeGreaterThan(55);
+  expect(facility).toBe(peak);
+});
 
 for (const theme of ["dark"] as const) {
   test(`city windows fill from the bottom as service returns at night in ${theme}`, async ({

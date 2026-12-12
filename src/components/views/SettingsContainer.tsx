@@ -46,6 +46,9 @@ const mapDispatchToProps = (
     onThemeChange: (v: ThemeChoiceType) => {
       dispatch(changeSettings({ theme: v }));
     },
+    onHighQualityGraphicsChange: (highQualityGraphics) => {
+      dispatch(changeSettings({ highQualityGraphics }));
+    },
     onClockTypeChange: (clockType) => {
       dispatch(changeSettings({ clockType }));
     },

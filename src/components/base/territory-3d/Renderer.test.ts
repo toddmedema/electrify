@@ -2,10 +2,13 @@ import { facingDam, hydroTerrain } from "./HydroWater";
 import { WATERSHED_LEVEL_OFFSETS } from "./WaterSurface";
 import { hailModel, hailstoneRise } from "./Hailstones";
 import { TICK_MS } from "../../../Constants";
+import { facilityContactModel } from "./ContactShadows";
+import { GRID_CONDUCTOR_MATERIAL } from "./HighQualitySurface";
 import { MeshBuilder } from "./MeshBuilder";
 import { MapRenderer } from "./Renderer";
 import { OCEAN_WATER_MATERIAL } from "./OceanShader";
 import { projectPoint, tilePosition3D } from "./Projection";
+import { packRiverCurrent } from "./RiverCurrent";
 import { getStructureModel } from "./StructureModels";
 import { getTerrainModel } from "./TerrainModels";
 import type { MapCanvas, MapFrame, MapInstance, MapModel, Vec3 } from "./Types";
@@ -187,6 +190,31 @@ beforeEach(() => {
 });
 afterEach(() => {
   jest.restoreAllMocks();
+});
+
+test("submits distinct shader materials for live grid conductors and contact shadows", () => {
+  const { renderer, gl } = setup();
+  const [instance] = scene(false);
+  const wire = new MeshBuilder()
+    .beam([-0.2, 0.3, 0], [0.2, 0.3, 0], 0.006, [0.8, 0.9, 0.8])
+    .build();
+  const contact = facilityContactModel(getStructureModel("wind"))!;
+  renderer.update(
+    [
+      {
+        ...instance,
+        id: "wires:0",
+        model: { ...model, parts: [{ mesh: wire }] },
+      },
+      { ...instance, id: "contact:0", model: contact },
+    ],
+    { ...frame, graphicsQuality: "high" },
+  );
+  flush(0);
+  const materialIds = gl.bufferSubData.mock.calls.map(([, , pose]) => pose[22]);
+  expect(materialIds).toContain(GRID_CONDUCTOR_MATERIAL);
+  expect(new Set(materialIds).size).toBe(2);
+  renderer.dispose();
 });
 
 test.each([
@@ -1307,6 +1335,48 @@ it("raises river and lake water in the same draw passes when the watershed gets 
   renderer.dispose();
 });
 
+it("keeps the underlying routed current submitted at the active tailwater outlet", () => {
+  const { renderer, gl } = setup(undefined, true);
+  const river = getTerrainModel("river", { ports: [1, 4] });
+  const bearing = Math.PI / 2;
+  const damRoute = packRiverCurrent([1, 4], 1, 1, 0, false);
+  const nextRoute = packRiverCurrent([1, 4], 1, 0, 0, false);
+  const [dam, downstream] = scene(false);
+  const nextTile = {
+    ...downstream,
+    model: river,
+    riverCurrent: nextRoute,
+  };
+  const damTile = {
+    ...dam,
+    model: hydroTerrain(river, bearing),
+    riverCurrent: damRoute,
+  };
+  const currents = (spillwayActive: boolean, time: number) => {
+    gl.bufferSubData.mockClear();
+    renderer.update([{ ...damTile, spillwayActive }, nextTile], {
+      ...frame,
+      graphicsQuality: "high",
+    });
+    flush(time);
+    return gl.bufferSubData.mock.calls
+      .map(([, , pose]) => pose)
+      .filter((pose) => pose[22] === 6)
+      .map((pose) => ({ x: pose[12], route: pose[20], profile: pose[21] }))
+      .sort((a, b) => a.x - b.x);
+  };
+  expect(currents(false, 0)).toEqual([
+    { x: 0, route: damRoute, profile: 1 },
+    { x: 1, route: nextRoute, profile: 1 },
+  ]);
+  const running = currents(true, 16);
+  expect(running).toHaveLength(2);
+  expect(running.map(({ route }) => route)).toEqual([damRoute, nextRoute]);
+  expect(running[0].profile).toBeLessThan(0);
+  expect(running[1]).toEqual({ x: 1, route: nextRoute, profile: 1 });
+  renderer.dispose();
+});
+
 it("keeps empty hydro level with its river and fills only the upstream side", () => {
   const { renderer, gl } = setup();
   const riverModel = getTerrainModel("river", { ports: [1, 4] });
@@ -1733,3 +1803,292 @@ it.each([false, true])(
       ).toHaveLength(1);
   },
 );
+
+it("switches graphics quality on the live canvas without reuploading settled geometry", () => {
+  const { renderer, canvas, gl } = setup(undefined, true);
+  const instances = scene(false);
+  const desktop = {
+    ...frame,
+    width: 1920,
+    height: 1080,
+    dpr: 2,
+    motionAllowed: false,
+  };
+  renderer.update(instances, desktop);
+  flush(0);
+  expect(canvas.width * canvas.height).toBeLessThanOrEqual(2_500_000);
+  expect(renderer.diagnostics().graphicsQuality).toBe("standard");
+  gl.bufferSubData.mockClear();
+  renderer.update(instances, { ...desktop, graphicsQuality: "high" });
+  flush(16);
+  expect(renderer.diagnostics().graphicsQuality).toBe("high");
+  expect(canvas.width * canvas.height).toBeGreaterThan(3_900_000);
+  expect(canvas.width * canvas.height).toBeLessThanOrEqual(4_000_000);
+  expect(gl.bufferSubData).not.toHaveBeenCalled();
+  expect(callbacks.size).toBe(0);
+
+  const linked = gl.createProgram.mock.calls.length;
+  renderer.update(instances, desktop);
+  flush(32);
+  expect(renderer.diagnostics().graphicsQuality).toBe("standard");
+  renderer.update(instances, { ...desktop, graphicsQuality: "high" });
+  flush(48);
+  expect(renderer.diagnostics().graphicsQuality).toBe("high");
+  expect(gl.createProgram).toHaveBeenCalledTimes(linked);
+  renderer.dispose();
+});
+
+it("keeps drawing Standard after the driver rejects High, then retries on restoration", () => {
+  const gl = mockContext();
+  const { renderer, canvas, state } = setup(gl, true);
+  const instances = scene(false);
+  const high = {
+    ...frame,
+    motionAllowed: false,
+    graphicsQuality: "high" as const,
+  };
+  gl.getProgramParameter.mockReturnValueOnce(false);
+  renderer.update(instances, high);
+  flush(0);
+  expect(renderer.diagnostics()).toMatchObject({
+    graphicsQuality: "standard",
+    frames: 1,
+  });
+  expect(state).toHaveBeenLastCalledWith("ready");
+  const linked = gl.createProgram.mock.calls.length;
+  renderer.update(instances, { ...high, cameraX: 1 });
+  flush(16);
+  expect(gl.createProgram).toHaveBeenCalledTimes(linked);
+
+  canvas.dispatchEvent(new Event("webglcontextlost", { cancelable: true }));
+  canvas.dispatchEvent(new Event("webglcontextrestored"));
+  flush(32);
+  expect(renderer.diagnostics().graphicsQuality).toBe("high");
+  expect(state).toHaveBeenLastCalledWith("ready");
+  renderer.dispose();
+});
+
+it("animates High water when visible and freezes its phase under reduced motion", () => {
+  const { renderer, gl } = setup(undefined, true);
+  const instances: MapInstance[] = [
+    {
+      ...scene(false)[0],
+      model: getTerrainModel("lake"),
+    },
+  ];
+  const high = { ...frame, graphicsQuality: "high" as const };
+  const waterPhase = () =>
+    gl.uniform1f.mock.calls
+      .filter(([uniform]) => uniform?.name === "uWaterPhase")
+      .at(-1)?.[1];
+  renderer.update(instances, high);
+  flush(0);
+  const initial = waterPhase();
+  expect(callbacks.size).toBe(1);
+  flush(16);
+  const advancing = waterPhase();
+  expect(advancing).toBeGreaterThan(initial);
+
+  renderer.update(instances, {
+    ...high,
+    motionAllowed: false,
+    prefersReducedMotion: true,
+  });
+  flush(32);
+  expect(waterPhase()).toBe(advancing);
+  expect(callbacks.size).toBe(0);
+
+  renderer.update(instances, { ...high, cameraX: 150, cameraY: 900 });
+  flush(48);
+  expect(waterPhase()).toBe(advancing);
+  expect(callbacks.size).toBe(0);
+  renderer.dispose();
+});
+
+it("batches nighttime light pools only for served cities and disclosed operating plants in High", () => {
+  const { renderer, gl } = setup(undefined, true);
+  const city = getStructureModel(
+    "city-medium",
+    [],
+    "medium",
+    undefined,
+    undefined,
+    "high",
+  );
+  const plant = getStructureModel(
+    "gas",
+    [],
+    "medium",
+    undefined,
+    undefined,
+    "high",
+  );
+  const instances: MapInstance[] = [
+    {
+      id: "served-city",
+      model: city,
+      position: [0, 0, 0],
+      fog: 0,
+      active: false,
+      onPlayerGrid: true,
+    },
+    {
+      id: "unserved-city",
+      model: city,
+      position: [1, 0, 0],
+      fog: 0,
+      active: false,
+    },
+    {
+      id: "operating-plant",
+      model: plant,
+      position: [2, 0, 0],
+      fog: 0,
+      active: true,
+      motionKey: "plant",
+    },
+    {
+      id: "inactive-plant",
+      model: plant,
+      position: [0.9, 0, 0],
+      fog: 0,
+      active: false,
+      motionKey: "inactive",
+    },
+    {
+      id: "undisclosed-plant",
+      model: plant,
+      position: [1.2, 0, 0],
+      fog: 0,
+      active: true,
+    },
+    {
+      id: "fogged-plant",
+      model: plant,
+      position: [1.5, 0, 0],
+      fog: 2,
+      active: true,
+      motionKey: "fogged",
+    },
+  ];
+  const day = {
+    ...frame,
+    graphicsQuality: "high" as const,
+    motionAllowed: false,
+  };
+  const night = { ...day, lighting: { ...day.lighting, night: 1 } };
+  const pools = () =>
+    gl.drawArraysInstanced.mock.calls.filter(
+      ([, , vertices]) => vertices === 6,
+    );
+  renderer.update(instances, day);
+  flush(0);
+  expect(pools()).toHaveLength(0);
+  renderer.update(instances, night);
+  flush(16);
+  expect(pools()).toEqual([[gl.TRIANGLES, 0, 6, 5]]);
+  gl.drawArraysInstanced.mockClear();
+  const blackout = { ...night, cityService: 0 };
+  renderer.update(instances, blackout);
+  flush(32);
+  expect(pools()).toEqual([[gl.TRIANGLES, 0, 6, 5]]);
+
+  gl.drawArraysInstanced.mockClear();
+  const idleInstances = instances.map((instance) =>
+    instance.id === "operating-plant"
+      ? { ...instance, active: false }
+      : instance,
+  );
+  renderer.update(idleInstances, blackout);
+  flush(48);
+  expect(pools()).toHaveLength(0);
+
+  gl.drawArraysInstanced.mockClear();
+  renderer.update(idleInstances, night);
+  flush(64);
+  expect(pools()).toEqual([[gl.TRIANGLES, 0, 6, 3]]);
+
+  gl.drawArraysInstanced.mockClear();
+  renderer.update(instances, { ...night, graphicsQuality: "standard" });
+  flush(80);
+  expect(pools()).toHaveLength(0);
+  renderer.dispose();
+});
+
+it("moves High cloud shadows with wind and freezes them while hidden or reduced", () => {
+  const { renderer, gl } = setup(undefined, true);
+  const instances = scene(false);
+  const high = {
+    ...frame,
+    graphicsQuality: "high" as const,
+    weather: {
+      rain: 0,
+      snowfall: 0,
+      cloud: 0.6,
+      wind: 0.4,
+      waterLevel: 0.5,
+      snowpack: 0,
+    },
+  };
+  const shadow = () =>
+    gl.uniform3f.mock.calls
+      .filter(([uniform]) => uniform?.name === "uCloudShadow")
+      .at(-1)
+      ?.slice(1);
+  renderer.update(instances, high);
+  flush(0);
+  expect(shadow()).toEqual([expect.any(Number), expect.any(Number), 0]);
+  expect(callbacks.size).toBe(1);
+  flush(100);
+  const travel = shadow()![2];
+  expect(travel).toBeGreaterThan(0);
+
+  const gust = { ...high, weather: { ...high.weather, wind: 0.8 } };
+  renderer.update(instances, gust);
+  flush(200);
+  const gustTravel = shadow()![2];
+  expect(gustTravel - travel).toBeGreaterThan(travel);
+
+  hidden = true;
+  document.dispatchEvent(new Event("visibilitychange"));
+  expect(callbacks.size).toBe(0);
+  hidden = false;
+  document.dispatchEvent(new Event("visibilitychange"));
+  flush(10000);
+  expect(shadow()![2]).toBe(gustTravel);
+
+  renderer.update(instances, {
+    ...gust,
+    motionAllowed: false,
+    prefersReducedMotion: true,
+  });
+  flush(10100);
+  expect(shadow()![2]).toBe(gustTravel);
+  expect(callbacks.size).toBe(0);
+
+  for (const weather of [
+    { ...high.weather, cloud: 0 },
+    { ...high.weather, cloud: 1 },
+    { ...high.weather, wind: 0 },
+  ]) {
+    renderer.update(instances, { ...high, weather });
+    flush(10200);
+    expect(shadow()![2]).toBe(gustTravel);
+    expect(callbacks.size).toBe(0);
+  }
+
+  renderer.update(instances, {
+    ...high,
+    lighting: { ...frame.lighting, night: 1 },
+  });
+  flush(10300);
+  expect(shadow()![1]).toBe(0);
+  expect(callbacks.size).toBe(0);
+
+  gl.uniform3f.mockClear();
+  renderer.update(instances, { ...high, graphicsQuality: "standard" });
+  flush(10400);
+  expect(shadow()).toBeUndefined();
+  expect(callbacks.size).toBe(0);
+  renderer.dispose();
+});

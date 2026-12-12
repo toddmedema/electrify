@@ -78,6 +78,55 @@ it("retimes visible weather through pause and fast play while respecting reduced
   }
 });
 
+it("uses layered precipitation in high quality and keeps it paused for reduced motion", () => {
+  const { container, rerender } = render(
+    <WeatherAtmosphere
+      dark={false}
+      highQuality
+      weather={{
+        rain: 0.8,
+        snowfall: 0,
+        cloud: 0.7,
+        wind: 0.6,
+        waterLevel: 0.5,
+        snowpack: 0,
+      }}
+      motion={{ allowed: false, rate: 1 }}
+    />,
+  );
+
+  /* eslint-disable testing-library/no-container, testing-library/no-node-access */
+  const world = container.querySelector(".territoryMapWeather");
+  const farRain = container.querySelector<HTMLElement>(
+    ".mapWeatherRain:not(.mapWeatherRainNear)",
+  );
+  const nearRain = container.querySelector(".mapWeatherRainNear");
+  const nearSnow = container.querySelector(".mapWeatherSnowNear");
+  /* eslint-enable testing-library/no-container, testing-library/no-node-access */
+  expect(world).toHaveAttribute("data-weather-motion", "paused");
+  expect(nearRain).toHaveAttribute("data-weather-visible", "true");
+  expect(Number(farRain?.style.opacity)).toBeGreaterThan(0.6);
+  expect(nearSnow).toHaveAttribute("data-weather-visible", "false");
+
+  rerender(
+    <WeatherAtmosphere
+      dark
+      highQuality
+      weather={{
+        rain: 0,
+        snowfall: 0.8,
+        cloud: 0.7,
+        wind: 0.6,
+        waterLevel: 0.5,
+        snowpack: 0.8,
+      }}
+      motion={{ allowed: false, rate: 1 }}
+    />,
+  );
+  expect(nearRain).toHaveAttribute("data-weather-visible", "false");
+  expect(nearSnow).toHaveAttribute("data-weather-visible", "true");
+});
+
 it("fades a shower through light rain to zero on the original world layer", () => {
   const weather = {
     rain: 0.8,
