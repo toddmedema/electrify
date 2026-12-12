@@ -47,7 +47,15 @@ import { useDesktopState } from "../../DesktopState";
 import { restoreMenuFocus, useMenuKeys } from "../base/useMenuKeys";
 import ConfirmDialog from "../base/ConfirmDialog";
 import SettingRow from "../base/SettingRow";
-import SettingsSwitch from "../base/SettingsSwitch";
+
+const pairedChoiceSx = {
+  width: { xs: "100%", sm: "auto" },
+  "& .MuiToggleButton-root": {
+    flex: { xs: 1, sm: "0 0 auto" },
+    minWidth: { sm: 112 },
+    textTransform: "none",
+  },
+};
 const CreditsDialog = React.lazy(() => import("../base/CreditsDialog"));
 const DesktopDisplaySettings =
   process.env.REACT_APP_DESKTOP === "true"
@@ -245,25 +253,23 @@ export default function Settings(props: Props): React.JSX.Element {
                 </ToggleButtonGroup>
               </SettingRow>
 
-              <SettingRow
-                label="High quality graphics"
-                htmlFor="high-quality-graphics"
-                description="More detailed 3D maps and weather. Best on desktop."
-                descriptionId="high-quality-graphics-description"
-              >
-                <SettingsSwitch
-                  id="high-quality-graphics"
-                  checked={props.settings.highQualityGraphics ?? false}
-                  onChange={(_event, enabled) =>
-                    props.onHighQualityGraphicsChange(enabled)
+              <SettingRow label="Graphics quality" stackOnMobile>
+                <ToggleButtonGroup
+                  exclusive
+                  size="small"
+                  value={props.settings.highQualityGraphics ? "high" : "low"}
+                  aria-label="Graphics quality"
+                  onChange={(
+                    _event: React.MouseEvent<HTMLElement>,
+                    value: "low" | "high" | null,
+                  ) =>
+                    value && props.onHighQualityGraphicsChange(value === "high")
                   }
-                  slotProps={{
-                    input: {
-                      role: "switch",
-                      "aria-describedby": "high-quality-graphics-description",
-                    },
-                  }}
-                />
+                  sx={pairedChoiceSx}
+                >
+                  <ToggleButton value="low">Low</ToggleButton>
+                  <ToggleButton value="high">High</ToggleButton>
+                </ToggleButtonGroup>
               </SettingRow>
 
               <SettingRow label="Interface scale" stackOnMobile>
@@ -291,6 +297,17 @@ export default function Settings(props: Props): React.JSX.Element {
                 </Select>
               </SettingRow>
             </Stack>
+            {desktopApp && (
+              <React.Suspense
+                fallback={
+                  <Typography sx={{ p: 2 }}>
+                    Loading display settings…
+                  </Typography>
+                }
+              >
+                <DesktopDisplaySettings />
+              </React.Suspense>
+            )}
             <Accordion
               disableGutters
               elevation={0}
@@ -335,17 +352,6 @@ export default function Settings(props: Props): React.JSX.Element {
                 </SettingRow>
               </AccordionDetails>
             </Accordion>
-            {desktopApp && (
-              <React.Suspense
-                fallback={
-                  <Typography sx={{ p: 2 }}>
-                    Loading display settings…
-                  </Typography>
-                }
-              >
-                <DesktopDisplaySettings />
-              </React.Suspense>
-            )}
           </SettingsGroup>
 
           <SettingsGroup id="preferences-settings" title="Preferences">
@@ -400,14 +406,7 @@ export default function Settings(props: Props): React.JSX.Element {
                     _e: React.MouseEvent<HTMLElement>,
                     value: UnitSystemType | null,
                   ) => value && props.onUnitsChange(value)}
-                  sx={{
-                    width: { xs: "100%", sm: "auto" },
-                    "& .MuiToggleButton-root": {
-                      flex: { xs: 1, sm: "0 0 auto" },
-                      minWidth: { sm: 112 },
-                      textTransform: "none",
-                    },
-                  }}
+                  sx={pairedChoiceSx}
                 >
                   {UNIT_SYSTEMS.map((system: UnitSystemType) => (
                     <ToggleButton value={system} key={system}>
@@ -417,21 +416,21 @@ export default function Settings(props: Props): React.JSX.Element {
                 </ToggleButtonGroup>
               </SettingRow>
 
-              <SettingRow label="Clock type">
-                <Select
-                  native
+              <SettingRow label="Clock type" stackOnMobile>
+                <ToggleButtonGroup
+                  exclusive
+                  size="small"
                   value={props.settings.clockType ?? "analog"}
-                  inputProps={{ "aria-label": "Clock type" }}
-                  onChange={(event) =>
-                    props.onClockTypeChange(
-                      event.target.value === "digital" ? "digital" : "analog",
-                    )
-                  }
-                  sx={{ minWidth: "7rem" }}
+                  aria-label="Clock type"
+                  onChange={(
+                    _event: React.MouseEvent<HTMLElement>,
+                    value: ClockType | null,
+                  ) => value && props.onClockTypeChange(value)}
+                  sx={pairedChoiceSx}
                 >
-                  <option value="analog">Analog</option>
-                  <option value="digital">Digital</option>
-                </Select>
+                  <ToggleButton value="analog">Analog</ToggleButton>
+                  <ToggleButton value="digital">Digital</ToggleButton>
+                </ToggleButtonGroup>
               </SettingRow>
 
               <SettingRow

@@ -124,7 +124,7 @@ export default function CouchMenu({
             Clock status
           </Button>
           <Button size="large" onClick={onQuit}>
-            Quit
+            Main menu
           </Button>
         </Stack>
       )}

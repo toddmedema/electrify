@@ -341,7 +341,7 @@ test("TV controllers join, pick separate logos and start in a different region",
   await couch.input({ "202": ["menu"] });
   await page
     .getByRole("dialog", { name: "Game menu", exact: true })
-    .getByRole("button", { name: "Quit", exact: true })
+    .getByRole("button", { name: "Main menu", exact: true })
     .click();
   const leave = page.getByRole("dialog", { name: "Save & Quit for everyone?" });
   await leave.getByRole("button", { name: "Save & Quit", exact: true }).click();
@@ -709,7 +709,7 @@ async function expectSharedSettings(globalSettings: Locator) {
 
 async function expectSharedMenu(page: Page, menu: Locator) {
   await expect(menu).toBeVisible();
-  for (const name of ["Return to game", "Manual", "Settings", "Quit"])
+  for (const name of ["Return to game", "Manual", "Settings", "Main menu"])
     await expect(menu.getByRole("button", { name, exact: true })).toBeVisible();
   const controls = menu.getByRole("complementary", {
     name: "Controller controls",
@@ -1124,7 +1124,7 @@ async function checkCouchPurchases(
   await expect(
     gameMenu.getByRole("button", { name: "Return to game", exact: true }),
   ).toBeFocused();
-  const quit = gameMenu.getByRole("button", { name: "Quit", exact: true });
+  const quit = gameMenu.getByRole("button", { name: "Main menu", exact: true });
   await couch.input({ "202": ["up"] });
   await expect(quit).toBeFocused();
   await couch.input({ "202": ["confirm"] });
@@ -1332,7 +1332,7 @@ test("TV couch intertie construction requires approval from both company owners"
   await couch.input({ "202": ["menu"] });
   await page
     .getByRole("dialog", { name: "Game menu", exact: true })
-    .getByRole("button", { name: "Quit", exact: true })
+    .getByRole("button", { name: "Main menu", exact: true })
     .click();
   await page.getByRole("button", { name: "Save & Quit", exact: true }).click();
   await expect.poll(() => couch.seats.size).toBe(0);
@@ -1384,7 +1384,7 @@ async function verifyMonthlyBankruptcyResults(
   await couch.input({ "101": ["menu"] });
   await page
     .getByRole("dialog", { name: "Game menu", exact: true })
-    .getByRole("button", { name: "Quit", exact: true })
+    .getByRole("button", { name: "Main menu", exact: true })
     .click();
   await page.getByRole("button", { name: "Save & Quit", exact: true }).click();
   await expect.poll(() => couch.seats.size).toBe(0);

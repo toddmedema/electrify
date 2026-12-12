@@ -89,16 +89,27 @@ export async function verifyMenuKeyboard(page: Page): Promise<void> {
   await expect(light).toHaveAttribute("aria-pressed", "true");
 
   await page.keyboard.press("ArrowDown");
-  const graphics = page.getByRole("switch", {
-    name: "High quality graphics",
+  const graphics = page.getByRole("group", {
+    name: "Graphics quality",
     exact: true,
   });
-  await expect(graphics).toBeFocused();
-  await expect(graphics).not.toBeChecked();
-  await page.keyboard.press("Space");
-  await expect(graphics).toBeChecked();
-  await page.keyboard.press("Space");
-  await expect(graphics).not.toBeChecked();
+  const selectedGraphics = graphics.getByRole("button", { pressed: true });
+  await expect(selectedGraphics).toBeFocused();
+  const startingGraphics = (await selectedGraphics.innerText()).trim();
+  await page.keyboard.press("ArrowRight");
+  const otherGraphics = graphics.getByRole("button", { pressed: false });
+  await expect(otherGraphics).toBeFocused();
+  await expect(selectedGraphics).toHaveAttribute("aria-pressed", "true");
+  await page.keyboard.press("Enter");
+  await expect(otherGraphics).toHaveAttribute("aria-pressed", "true");
+  await page.keyboard.press("ArrowRight");
+  const restoredGraphics = graphics.getByRole("button", {
+    name: startingGraphics,
+    exact: true,
+  });
+  await expect(restoredGraphics).toBeFocused();
+  await page.keyboard.press("Enter");
+  await expect(restoredGraphics).toHaveAttribute("aria-pressed", "true");
 
   await page.keyboard.press("ArrowDown");
   const scale = page.getByRole("combobox", {
@@ -113,10 +124,34 @@ export async function verifyMenuKeyboard(page: Page): Promise<void> {
     name: "Advanced display",
     exact: true,
   });
+  const fullscreen = page.getByRole("switch", {
+    name: "Fullscreen",
+    exact: true,
+  });
   await page.keyboard.press("ArrowDown");
+  if ((await fullscreen.count()) > 0) {
+    await expect(fullscreen).toBeFocused();
+    await expect(scale).toHaveValue("1");
+    await page.keyboard.press("ArrowDown");
+    const resolution = page.getByRole("combobox", {
+      name: "Resolution",
+      exact: true,
+    });
+    if (await resolution.isVisible()) {
+      await expect(resolution).toBeFocused();
+      await page.keyboard.press("ArrowDown");
+    }
+  }
   await expect(advanced).toBeFocused();
   await expect(scale).toHaveValue("1");
   await page.keyboard.press("ArrowUp");
+  for (
+    let i = 0;
+    i < 4 && !(await scale.evaluate((el) => el === document.activeElement));
+    i++
+  ) {
+    await page.keyboard.press("ArrowUp");
+  }
   await expect(scale).toBeFocused();
   await expect(scale).toHaveValue("1");
   // Native typeahead works with both desktop popups and mobile pickers; Tab commits the choice.
@@ -130,7 +165,8 @@ export async function verifyMenuKeyboard(page: Page): Promise<void> {
   await page.keyboard.press("Tab");
   await expect(scale).toHaveValue("1");
   await expect(page.locator("html")).toHaveCSS("font-size", "16px");
-  await expect(advanced).toBeFocused();
+  if ((await fullscreen.count()) > 0) await expect(fullscreen).toBeFocused();
+  else await expect(advanced).toBeFocused();
   // The desktop renderer can expose additional display controls before Sound.
   const sound = page.getByRole("switch", { name: "Sound", exact: true });
   for (

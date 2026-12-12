@@ -1,9 +1,22 @@
 import type { DesktopBridge } from "../Desktop";
 import { seatPresentation } from "../couch/Presentation";
+import { SIDE_LAYOUT_MIN_WIDTH } from "../Globals";
 
-jest.mock("../Globals", () => ({
-  getLocalStorage: () => globalThis.localStorage,
-}));
+jest.mock("../Globals", () => {
+  const actual = jest.requireActual("../Globals");
+  return {
+    ...actual,
+    getLocalStorage: () => globalThis.localStorage,
+  };
+});
+
+function setViewportWidth(width: number) {
+  Object.defineProperty(window, "innerWidth", {
+    configurable: true,
+    value: width,
+  });
+  window.dispatchEvent(new Event("resize"));
+}
 jest.mock("../data/Audio", () => ({ pause: jest.fn(), resume: jest.fn() }));
 
 function settings() {
@@ -38,12 +51,18 @@ it("defaults to pausing on commissioning and persists the choice to keep playing
   expect(settings().initialSettings.autoPauseOnFacilityCompletion).toBe(false);
 });
 
-it("defaults Electron sound on and independent vibration/highlights off", () => {
+it("defaults Electron sound and controller vibration on, with highlights off", () => {
   window.electrifyDesktop = { apiVersion: 1 } as DesktopBridge;
   const { initialSettings } = settings();
   expect(initialSettings.audioEnabled).toBe(true);
-  expect(initialSettings.controllerVibrationEnabled).toBe(false);
+  expect(initialSettings.controllerVibrationEnabled).toBe(true);
   expect(initialSettings.steamTimelineEnabled).toBe(false);
+});
+
+it("keeps an explicit controller vibration opt-out across relaunch", () => {
+  window.electrifyDesktop = { apiVersion: 1 } as DesktopBridge;
+  localStorage.setItem("controllerVibrationEnabled", "false");
+  expect(settings().initialSettings.controllerVibrationEnabled).toBe(false);
 });
 
 it("keeps an explicit desktop mute and zero effects volume across relaunch", () => {
@@ -190,7 +209,13 @@ it("projects zero padding to seats without overwriting shared shell preferences"
   });
 });
 
-it("keeps graphics quality off by default and remembers both choices on this device", () => {
+it("defaults graphics quality from the screen and remembers an explicit choice", () => {
+  setViewportWidth(SIDE_LAYOUT_MIN_WIDTH - 1);
+  expect(settings().initialSettings.highQualityGraphics).toBe(false);
+
+  setViewportWidth(SIDE_LAYOUT_MIN_WIDTH);
+  expect(settings().initialSettings.highQualityGraphics).toBe(true);
+
   localStorage.setItem("highQualityGraphics", "unrecognized");
   const {
     default: reducer,
@@ -208,6 +233,7 @@ it("keeps graphics quality off by default and remembers both choices on this dev
   ).toMatchObject({ highQualityGraphics: true, audioEnabled: false });
 
   reducer(high, change({ highQualityGraphics: false }));
+  setViewportWidth(SIDE_LAYOUT_MIN_WIDTH);
   expect(settings().initialSettings.highQualityGraphics).toBe(false);
 });
 

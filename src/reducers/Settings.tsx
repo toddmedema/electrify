@@ -12,7 +12,7 @@ import { DEFAULT_UNIT_SYSTEM, UNIT_SYSTEMS } from "../helpers/Units";
 import { THEME_CHOICES } from "../Theme";
 import { isDesktopApp } from "../Desktop";
 import { isInstalledWebApp } from "../InstalledApp";
-import { getLocalStorage } from "../Globals";
+import { getLocalStorage, isDesktopScreen } from "../Globals";
 import { normalizeInterfaceScale } from "../InterfaceScale";
 import {
   normalizeScreenEdgePadding,
@@ -68,7 +68,12 @@ export const initialSettings: SettingsType = {
   ),
   autoPauseOnFacilityCompletion:
     getStorageBooleanOrUndefined("autoPauseOnFacilityCompletion") ?? true,
-  highQualityGraphics: getStorageBoolean("highQualityGraphics", false),
+  // Detailed maps stay off on tablets and narrower windows. Desktop-sized screens
+  // start on High, and a saved choice always wins over that default.
+  highQualityGraphics: getStorageBoolean(
+    "highQualityGraphics",
+    isDesktopScreen(),
+  ),
   interfaceScale: storedInterfaceScale(),
   screenEdgePadding: storedScreenEdgePadding(),
 };
@@ -83,7 +88,7 @@ if (
 
 if (process.env.REACT_APP_DESKTOP === "true" && isDesktopApp()) {
   initialSettings.controllerVibrationEnabled =
-    getStorageBooleanOrUndefined("controllerVibrationEnabled") ?? false;
+    getStorageBooleanOrUndefined("controllerVibrationEnabled") ?? true;
   initialSettings.steamTimelineEnabled =
     getStorageBooleanOrUndefined("steamTimelineEnabled") ?? false;
 }
