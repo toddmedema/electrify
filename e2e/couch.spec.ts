@@ -976,8 +976,10 @@ async function checkCouchPurchases(
     await couch.input({ "101": ["panRight"] });
     await expect(p1.locator(hoveredSite)).toHaveCount(1);
     await expect(p2.locator(hoveredSite)).toHaveCount(0);
+    await expect(p1.locator(".territoryMapViewport")).toBeFocused();
     await couch.input({ "202": ["panLeft"] });
     await expect(p2.locator(hoveredSite)).toHaveCount(1);
+    await expect(p2.locator(".territoryMapViewport")).toBeFocused();
     await info.attach(
       "repair-proof:the right stick can aim while choosing a build site",
       {
