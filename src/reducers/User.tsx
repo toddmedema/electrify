@@ -268,6 +268,32 @@ export const submitHighscore = createAsyncThunk<
   return { uid, scenarioId: submission.scenarioId, best };
 });
 
+/** A delayed profile can contain older results on both active and archived boards. */
+function mergeProfileBests(
+  local: UserType["bests"],
+  profile: NonNullable<UserType["bests"]>,
+) {
+  const merged = { ...local, ...profile };
+  for (const [key, best] of Object.entries(local ?? {})) {
+    if (!Number.isFinite(best?.score)) continue;
+    const version = best.scoreVersion;
+    const matchesKey =
+      version === undefined
+        ? !key.includes(":")
+        : key.startsWith(`v${version}:`);
+    if (!matchesKey) continue;
+    const incoming = profile[key];
+    if (
+      !incoming ||
+      incoming.scoreVersion !== version ||
+      !Number.isFinite(incoming.score) ||
+      best.score > incoming.score
+    )
+      merged[key] = best;
+  }
+  return merged;
+}
+
 /** Merge only valid active scores from a second source, keeping the better run. */
 function mergeCompetitiveBests(
   base: UserType["bests"],
@@ -330,12 +356,8 @@ export const userSlice = createSlice({
           return;
         delete state.profileRequestId;
         state.displayName = action.payload.displayName;
-        // Retain historical profile keys and any better run earned while this read was pending.
         if (action.payload.bests)
-          state.bests = mergeCompetitiveBests(
-            { ...state.bests, ...action.payload.bests },
-            state.bests,
-          );
+          state.bests = mergeProfileBests(state.bests, action.payload.bests);
         state.profileLoaded = true;
         // Nobody is forced to pick one -- the dialog can be dismissed, and Settings offers it
         // again -- but a board full of Anonymous is worth one prompt
