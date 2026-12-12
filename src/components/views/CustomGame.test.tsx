@@ -470,6 +470,8 @@ it("allows a co-op host to reach the facility limit and prevents another additio
     />,
   );
 
+  fireEvent.mouseDown(setupCombobox("Starting grid"));
+  fireEvent.click(screen.getByRole("option", { name: "Regional blend" }));
   fireEvent.mouseDown(setupCombobox("Facility type"));
   fireEvent.click(screen.getByRole("option", { name: "Coal" }));
   const add = screen.getByRole("button", { name: "Add facility" });
@@ -482,9 +484,7 @@ it("allows a co-op host to reach the facility limit and prevents another additio
   );
   expect(add).toBeDisabled();
   await waitFor(() =>
-    expect(
-      screen.getByRole("button", { name: "Start for everyone" }),
-    ).toBeEnabled(),
+    expect(screen.getByRole("button", { name: "Start" })).toBeEnabled(),
   );
   expect(screen.getByText(/co-op games support up to/i)).toBeVisible();
 });
@@ -510,9 +510,9 @@ it("lets a host repair an oversized recalled fleet before sharing or starting it
     />,
   );
 
-  const start = screen.getByText("Start for everyone", { selector: "button" });
+  const start = screen.getByRole("button", { name: "Start" });
   expect(start).toBeDisabled();
-  expect(onScenarioChange.mock.calls).toEqual([[undefined]]);
+  expect(onScenarioChange.mock.calls).toEqual([[undefined, true]]);
   fireEvent.click(
     screen.getAllByLabelText("Remove Coal", { selector: "button" })[0],
   );
@@ -546,10 +546,8 @@ it("shows no pending outlook for a starting grid that needs facilities removed",
       onScenarioChange={jest.fn()}
     />,
   );
-  const startingGrid = screen.getByRole("checkbox", {
-    name: "Build your starting grid",
-  });
-  fireEvent.click(startingGrid);
+  const startingGrid = screen.getByRole("combobox", { name: "Starting grid" });
+  expect(startingGrid).toHaveTextContent("Build your own");
   expect(screen.getByRole("alert")).toHaveTextContent(
     "Remove facilities to start.",
   );
@@ -736,18 +734,19 @@ it("only shares a custom setup once the starting grid has settled", async () => 
     />,
   );
 
-  expect(onScenarioChange.mock.calls).toEqual([[undefined]]);
+  expect(onScenarioChange.mock.calls).toEqual([[undefined, true]]);
   answerFleet();
   await waitFor(() =>
     expect(onScenarioChange).toHaveBeenLastCalledWith(
       expect.objectContaining({ facilities: SIZED.facilities, seed: 4242 }),
+      true,
     ),
   );
 
   // The customers slider is hidden in co-op, so change the era to re-settle the grid.
   fireEvent.mouseDown(screen.getByRole("combobox", { name: "Starting year" }));
   fireEvent.click(screen.getByRole("option", { name: "2030" }));
-  expect(onScenarioChange).toHaveBeenLastCalledWith(undefined);
+  expect(onScenarioChange).toHaveBeenLastCalledWith(undefined, true);
   const facilities = [
     { name: "Coal", fuel: "Coal", peakW: 900_000_000 },
   ] satisfies ScenarioFacilityType[];
@@ -758,6 +757,7 @@ it("only shares a custom setup once the starting grid has settled", async () => 
       startingYear: 2030,
       seed: 4242,
     }),
+    true,
   );
 });
 
@@ -1091,7 +1091,7 @@ it("updates setup cash and carbon fees from the selected city's currency", () =>
   expect(setupCombobox("Starting cash")).toHaveTextContent(/^\$/);
 });
 
-it("pins Start to the header for custom, online, and local setup", () => {
+it("pins solo Start in the header and centers co-op Start under the options", () => {
   const props = {
     game: createGame({ scenarioId: 100 }),
     scenario: SIZED,
@@ -1113,7 +1113,11 @@ it("pins Start to the header for custom, online, and local setup", () => {
   const { unmount: unmountOnline } = render(
     <CustomGame {...props} coop={readyCoopHost} />,
   );
-  inHeader("Start for everyone");
+  const onlineStart = screen.getByRole("button", {
+    name: "Start",
+  });
+  expect(onlineStart.matches("#topbar button")).toBe(false);
+  expect(onlineStart.matches(".coopSetupStart button")).toBe(true);
   unmountOnline();
 
   const local = { ...readyCoopHost, local: true as const };
@@ -1128,5 +1132,8 @@ it("pins Start to the header for custom, online, and local setup", () => {
       </div>
     </ScreenPage>,
   );
-  inHeader("Start");
+  const localStart = screen.getByRole("button", { name: "Start" });
+  expect(localStart.matches("#topbar button")).toBe(false);
+  expect(localStart.matches(".coopSetupStart button")).toBe(true);
+  expect(localStart.matches(".scrollable button")).toBe(true);
 });

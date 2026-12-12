@@ -249,8 +249,16 @@ test("TV controllers join, pick separate logos and start in a different region",
     page.getByRole("combobox", { name: "Ownership", exact: true }),
   ).toBeFocused();
 
+  const startingGrid = page.getByRole("combobox", { name: "Starting grid" });
+  await findWithController(couch, page, startingGrid);
+  await couch.input({ "101": ["confirm"] });
+  const regionalBlend = page.getByRole("option", { name: "Regional blend" });
+  await findWithController(couch, page, regionalBlend);
+  await couch.input({ "101": ["confirm"] });
+  await expect(startingGrid).toHaveText("Regional blend");
+
   await expect(startCoop(page)).toBeEnabled({ timeout: 30000 });
-  await findWithController(couch, page, startCoop(page), "up");
+  await findWithController(couch, page, startCoop(page), "down");
   await couch.input({ "101": ["confirm"] });
   await expect.poll(() => couch.settledNativeRequests("open")).toBe(1);
   couch.setShellInputDelivery(true);
@@ -339,16 +347,14 @@ async function startCouch<Actor extends Page | Frame>(
     await useShortfallFixture(page, options.seed, options.durationMonths);
   await openCouchSetup(page, couch);
   const openReplies = await couch.settledNativeRequests("open");
-  const checkbox = page.getByRole("checkbox", {
-    name: "Build your starting grid",
-  });
-  if (options.buildStartingGrid) {
-    await expect(checkbox).not.toBeChecked();
-    await checkbox.check();
+  const grid = page.getByRole("combobox", { name: "Starting grid" });
+  if (!options.buildStartingGrid) {
+    await grid.click();
+    await page
+      .getByRole("option", { name: "Regional blend", exact: true })
+      .click();
   }
-  const start = options.buildStartingGrid
-    ? page.getByRole("button", { name: "Build starting grids", exact: true })
-    : startCoop(page);
+  const start = startCoop(page);
   await expect(start).toBeEnabled({ timeout: 30000 });
   await start.click();
   // The fixture publishes seat actors before navigating them. The open reply follows both
@@ -369,29 +375,27 @@ test("TV local co-op keeps its starting-grid choice when a controller reconnects
   const couch = await createCouchFixture(context, page);
   await page.emulateMedia({ reducedMotion: "reduce" });
   await openCouchSetup(page, couch);
-  const checkbox = page.getByRole("checkbox", {
-    name: "Build your starting grid",
-  });
-  await expect(checkbox).toBeVisible();
-  await expect(checkbox).not.toBeChecked();
-  await checkbox.check();
-  await expect(checkbox).toBeChecked();
+  const grid = page.getByRole("combobox", { name: "Starting grid" });
+  await expect(grid).toContainText("Build your own");
+  await grid.click();
+  await page
+    .getByRole("option", { name: "Regional blend", exact: true })
+    .click();
+  await expect(grid).toContainText("Regional blend");
 
   await couch.setConnected({ "202": false });
-  await expect(checkbox).toHaveCount(0);
+  await expect(grid).toHaveCount(0);
   await couch.setConnected({ "202": true });
-  await expect(checkbox).toBeVisible();
+  await expect(grid).toBeVisible();
   const step = "starting-grid choice survives controller reconnect";
   await test.step(step, async () => {
-    expect(await checkbox.isChecked()).toBe(true);
+    await expect(grid).toContainText("Regional blend");
     await info.attach(`repair-proof:${step}`, {
       body: "passed",
       contentType: "text/plain",
     });
   });
-  await expect(
-    page.getByRole("button", { name: "Build starting grids", exact: true }),
-  ).toBeVisible();
+  await expect(startCoop(page)).toBeVisible();
 });
 
 test("TV local co-op starts both empty grids together", async ({

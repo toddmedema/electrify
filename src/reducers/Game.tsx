@@ -4013,21 +4013,14 @@ function customerBaseRateAt(state: GameType, date: DateType): number {
 }
 
 /**
- * Turning following on starts adjusting the current rate with inflation; setting a rate by hand
- * turns it off. Deltas that also pick the scenario are setup, which initGame settles.
+ * Turning following on starts adjusting the current rate with inflation. Changing the rate
+ * leaves that switch alone. Deltas that also pick the scenario are setup, which initGame settles.
  */
 function normalizeRateDelta(state: GameType, payload: Partial<GameType>) {
   const setup = "scenarioId" in payload || "customScenario" in payload;
   if (payload.rateFollowsInflation === true && !setup) {
     // No snap to the target: the rate keeps its current level and starts moving with inflation.
     if (!canFollowInflation(state)) delete payload.rateFollowsInflation;
-  } else if (
-    typeof payload.dollarsPerkWh === "number" &&
-    payload.rateFollowsInflation === undefined &&
-    state.rateFollowsInflation &&
-    !setup
-  ) {
-    payload.rateFollowsInflation = false;
   }
   if (typeof payload.dollarsPerkWh === "number") {
     payload.dollarsPerkWh = capRateForScenario(state, payload);

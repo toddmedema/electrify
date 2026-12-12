@@ -321,7 +321,12 @@ export type StoryActionTargetType =
   | {
       card: "INSIGHTS";
       eventKey?: string;
-      layer?: "FINANCES" | "SUPPLY_DEMAND" | "SPARE_CAPACITY" | "FUEL_PRICES";
+      layer?:
+        | "FINANCES"
+        | "SUPPLY_DEMAND"
+        | "SPARE_CAPACITY"
+        | "CASH"
+        | "FUEL_PRICES";
     }
   | {
       card: "EVENTS";
@@ -1777,8 +1782,9 @@ export interface GameType {
   feePerKgCO2e: number;
   dollarsPerkWh: number;
   /**
-   * A utility's rate can follow inflation, stepping up each January until the player sets
-   * one by hand. Absent in saves from before the option existed, which keep the rate they chose.
+   * A utility's rate can follow inflation, stepping up each January. The player turns
+   * following on or off separately from the rate. Absent in saves from before the option
+   * existed, which keep the rate they chose.
    */
   rateFollowsInflation?: boolean;
   // Customer price competition starts from the scenario's rate and half of this addressable pool.

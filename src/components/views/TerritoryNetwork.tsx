@@ -1108,7 +1108,7 @@ function TileNetwork(props: Props) {
               {connectionError.message}
             </Typography>
           )}
-          {view.disaster && (
+          {view.disaster?.condition && (
             <Typography variant="body2" className="tileFacilityStatus">
               {view.disaster.condition}
             </Typography>

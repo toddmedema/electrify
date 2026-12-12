@@ -376,7 +376,7 @@ test("a rate below break-even warns immediately and clears when restored", () =>
   expect(runway!).toBeLessThanOrEqual(12);
   expect(selectMissionRisk(burning)).toMatchObject({
     id: "cash-runway",
-    target: "finances",
+    target: { card: "INSIGHTS", layer: "CASH" },
   });
   expect(selectMissionRisk(burning)?.label).toMatch(/Projected cash runs out/);
   // The projection reflects the rate in the call that sets it; restoring it restores the runway

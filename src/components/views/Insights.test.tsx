@@ -14,6 +14,7 @@ import userEvent from "@testing-library/user-event";
 import cloneDeep from "lodash.clonedeep";
 import * as Outlook from "../base/OutlookForecast";
 import { currentTick } from "../../helpers/GameSelectors";
+import { cashRunwayMonths } from "../../helpers/MissionStatus";
 import { projectionSignature } from "../../helpers/Projection";
 import * as React from "react";
 import { flushSync } from "react-dom";
@@ -29,6 +30,7 @@ import { CUSTOM_SCENARIO_ID, getScenario } from "../../data/Scenarios";
 import { FORECASTING_HEAT_WAVE_KEY } from "../../data/OfficialScenarioRules";
 import * as GameModule from "../../reducers/Game";
 import gameReducer, { buildTransmissionLine } from "../../reducers/Game";
+import type { Props as ChartFinancesProps } from "../base/ChartFinances";
 import { cancelPolicy, schedulePolicy } from "../../reducers/GameActions";
 import uiReducer, { requestEvidence } from "../../reducers/UI";
 import cardReducer, { navigate } from "../../reducers/Card";
@@ -258,7 +260,7 @@ jest.mock("../base/ChartFinances", () => ({
     format,
     formatAxis,
     formatProjected,
-  }: ChartMockProps) => (
+  }: ChartFinancesProps) => (
     <div
       role="img"
       id={id}
@@ -269,10 +271,9 @@ jest.mock("../base/ChartFinances", () => ({
           (point) => (point as { projected: boolean }).projected === false,
         ).length
       }
-      data-projected-points={
-        timeline?.filter(
-          (point) => (point as { projected: boolean }).projected === true,
-        ).length
+      data-projected-points={timeline.filter((point) => point.projected).length}
+      data-first-negative-projected-month={
+        timeline.find((point) => point.projected && point.value < 0)?.month
       }
       data-inspected-value={format?.(123456)}
       data-projected-value={formatProjected?.(123456)}
@@ -851,6 +852,7 @@ describe("Insights layers", () => {
 
   it.each([
     ["SPARE_CAPACITY", "Lowest reserve"],
+    ["CASH", "Cash"],
     [undefined, "Supply & Demand"],
     ["retired-capacity", "Supply & Demand"],
     ["constructor", "Supply & Demand"],
@@ -2717,6 +2719,42 @@ it("binds finance table and chart metadata to the game's local currency", async 
   const thisYear = within(revenue).getAllByRole("cell")[1];
   expect(thisYear).toHaveTextContent("€");
   expect(thisYear).not.toHaveTextContent("$");
+});
+
+it("shows cash running out in the same month as the header after a balance change", () => {
+  localStorage.setItem("insightsLayers", JSON.stringify(["cash"]));
+  const game = createGame({ scenarioId: 111, seed: 7 });
+  game.dollarsPerkWh = 0;
+  game.rateFollowsInflation = false;
+  game.timeline = GameModule.generateNewTimeline(
+    game,
+    5_000_000,
+    game.timeline[0].customers,
+  );
+  const props = { game, selectedFacilityId: null, facilityDragActive: false };
+  const { rerender } = render(<Insights {...props} />);
+  const cash = screen.getByTestId("chartInsightsCashPlot");
+  const runway = (state: GameType) =>
+    cashRunwayMonths(state, undefined, "top-bar")!;
+  const normal = runway(game);
+  const chartMonth = (months: number) =>
+    String(game.startingYear * 12 + months);
+  expect(cash).toHaveAttribute(
+    "data-first-negative-projected-month",
+    chartMonth(normal),
+  );
+
+  const afterExpense = createNextState(game, (draft) => {
+    for (const tick of draft.timeline) tick.cash -= 2_000_000;
+  });
+  expect(projectionSignature(afterExpense)).toBe(projectionSignature(game));
+  expect(runway(afterExpense)).toBeLessThan(normal);
+  rerender(<Insights {...props} game={afterExpense} />);
+  expect(cash).toHaveAttribute(
+    "data-first-negative-projected-month",
+    chartMonth(runway(afterExpense)),
+  );
+  localStorage.clear();
 });
 
 it.each(["evidence", "tutorial"] as const)(
