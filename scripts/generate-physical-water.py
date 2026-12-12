@@ -17,6 +17,7 @@ from shapely.strtree import STRtree
 DETAIL_KM = 205
 SCALE = 500  # two thousandths of a degree per encoded step
 LAND, LAKE, RIVER, TIDAL, MARINE_PASSAGE, LAND_POINT, JUNCTION, SEA = 0, 1, 2, 3, 4, 6, 7, 8
+SEASONAL_LAKE, SURVEYED_MOUTH = 9, 10
 CASPIAN_HYDROLAKES_ID = 1
 ROOT = Path(__file__).resolve().parent.parent
 
@@ -73,7 +74,7 @@ def append_path(data, points, x, y, polygon):
 
 def append_shape(data, kind, identity, geom, x, y):
     paths = bytearray()
-    polygon = kind in (LAND, LAKE, SEA)
+    polygon = kind in (LAND, LAKE, SEA, SEASONAL_LAKE)
     if polygon:
         if not append_path(paths, geom.exterior.coords, x, y, True):
             return
@@ -213,7 +214,13 @@ def generate(directory, cities, shared, supplement):
         for feature in read_features(directory, "ne_10m_land.geojson")
         for p in parts(shape(feature["geometry"]), "Polygon")
     ]
-    land = [part for polygon in land for part in parts(make_valid(polygon), "Polygon")]
+    # Simplify the shoreline itself. A later simplification would move the
+    # artificial clip edge independently on each side of a bucket boundary.
+    land = [
+        part.simplify(0.015)
+        for polygon in land
+        for part in parts(make_valid(polygon), "Polygon")
+    ]
     land_index = STRtree(land)
     by_bucket = defaultdict(list)
     lakes = read_features(directory, "HydroLAKES_10km2_simplified.geojson")
@@ -271,13 +278,38 @@ def generate(directory, cities, shared, supplement):
         identity = len(source_ids) + index + offset + 1
         if f in preferred_supplements:
             identity = len(preferred) + preferred_supplements.index(f) + 1
+        properties = f["properties"]
+        if shared and properties.get("catalogueDetailOnly"):
+            continue
         geom = shape(f["geometry"])
+        if geom.geom_type in ("Polygon", "MultiPolygon"):
+            water = properties["water"]
+            if water not in ("freshwater", "seasonal"):
+                raise ValueError(f"Unsupported polygon water type: {water}")
+            kind = LAKE if water == "freshwater" else SEASONAL_LAKE
+            for polygon in parts(make_valid(geom), "Polygon"):
+                west, south, east, north = polygon.bounds
+                for x in range(math.floor(west), math.floor(east) + 1):
+                    for y in range(math.floor(south), math.floor(north) + 1):
+                        by_bucket[x, y].extend(
+                            (kind, identity, clipped)
+                            for clipped in parts(
+                                polygon.intersection(box(x, y, x + 1, y + 1)),
+                                "Polygon",
+                            )
+                        )
+            continue
         if geom.geom_type == "Point":
             by_bucket[math.floor(geom.x), math.floor(geom.y)].append(
                 (LAND_POINT, identity, geom)
             )
             continue
-        kind = MARINE_PASSAGE if f["properties"].get("marine", False) else RIVER
+        if properties.get("marine"):
+            kind = MARINE_PASSAGE
+        elif properties.get("surveyedMarineMouth"):
+            kind = SURVEYED_MOUTH
+        else:
+            kind = RIVER
         lines.append((kind, identity, geom, True))
     junctions_by_bucket = defaultdict(list)
     for point, ids in sorted(put_lines(lines, by_bucket, detail).items()):
@@ -295,7 +327,7 @@ def generate(directory, cities, shared, supplement):
                 data.append(1)
             else:
                 data.append(0)
-                cut = union_all([land[i].intersection(square) for i in polygons]).simplify(0.015)
+                cut = union_all([land[i].intersection(square) for i in polygons])
                 for item in parts(cut, "Polygon"):
                     if item.area >= 0.00017:
                         append_shape(data, LAND, 0, item, x, y)

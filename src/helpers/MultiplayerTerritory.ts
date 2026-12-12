@@ -111,6 +111,7 @@ type Cell = HexCoordinate & {
   urbanRiver?: true;
   waterMask?: number;
   passageOnly?: true;
+  seasonalLake?: true;
   landMarket?: LocationType;
 };
 const idAt = (q: number, r: number): FrontierTerritoryId =>
@@ -258,6 +259,7 @@ function boardFor(
         ...(urban ? { urbanRiver: true as const } : {}),
         ...(water?.terrain ? { waterMask: water.mask } : {}),
         ...(water?.passageOnly ? { passageOnly: true as const } : {}),
+        ...(water?.seasonalLake ? { seasonalLake: true as const } : {}),
         landMarket: locations[area],
       };
     }
@@ -355,8 +357,8 @@ function boardFor(
   const namedHydro = new Set<FrontierTerritoryId>();
   const ordinaryPad = (tile: BoardTile) =>
     !isCityTerrain(tile) && !wet(tile.terrain) && tile.siteKind === "general";
-  const freshwater = ({ terrain }: BoardTile) =>
-    terrain === "river" || terrain === "lake";
+  const freshwater = ({ terrain, seasonalLake }: BoardTile) =>
+    !seasonalLake && (terrain === "river" || terrain === "lake");
   const positionOfDam = (siteId: string) => {
     const { lat, lon } = HYDRO_SITES[siteId];
     return projection!.project({ lat, long: lon });
@@ -591,7 +593,7 @@ function boardFor(
           : kind === "offshore"
             ? tile.terrain === "ocean" && !tile.passageOnly
             : kind === "hydro"
-              ? tile.terrain === "river" || tile.terrain === "lake"
+              ? freshwater(tile)
               : kind === "pumpedHydro"
                 ? tile.terrain === "hills" || tile.terrain === "mountain"
                 : tile.siteKind === "geothermal" ||
@@ -614,25 +616,34 @@ function boardFor(
       )[0];
       if (shared && (!plot || !native(plot) || hydroSiteId)) {
         const position = hydroSiteId ? positionOfDam(hydroSiteId) : undefined;
+        const outside = position !== undefined && hexRadius(position) > radius;
         const target =
-          position && hexRadius(position) > radius
+          position && outside
             ? {
                 q: (position.q * radius) / hexRadius(position),
                 r: (position.r * radius) / hexRadius(position),
               }
             : position;
         const reachable = openingPath(candidates);
-        const preferred = reachable.filter(
-          ({ tile }) =>
-            !namedHydro.has(tile.id) &&
-            native(tile) &&
-            (!position || distance(tile, position) <= 1.15),
+        const nativePlots = reachable.filter(
+          ({ tile }) => !namedHydro.has(tile.id) && native(tile),
+        );
+        const preferred = nativePlots.filter(
+          ({ tile }) => !position || distance(tile, position) <= 1.15,
         );
         const overlay =
           kind === "land"
             ? []
             : reachable.filter(({ tile }) => ordinaryPad(tile));
-        const selected = (preferred.length > 0 ? preferred : overlay).sort(
+        // A named dam beyond the opening still needs its inherited plot.
+        // Use reachable freshwater only after its spare-land option runs out.
+        const nearby =
+          preferred.length > 0
+            ? preferred
+            : overlay.length === 0 && outside && kind === "hydro"
+              ? nativePlots
+              : overlay;
+        const selected = nearby.sort(
           (a, b) =>
             (target
               ? distance(a.tile, target) - distance(b.tile, target)

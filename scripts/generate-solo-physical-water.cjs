@@ -33,17 +33,21 @@ for (const id of Object.keys(cities).sort()) {
     atlas,
   );
   const passages = [];
+  const seasonalLakes = [];
   const grid = cells
     .map((cell, index) => {
       const water = sample(cell);
       if (water.passageOnly) passages.push(index);
+      if (water.seasonalLake) seasonalLakes.push(index);
       return digits[(code[water.terrain] ?? 0) | ((water.mask & 7) << 2)];
     })
     .join("")
     .replace(/\.+$/, "");
-  regions[id] = passages.length
-    ? [lat, long, grid, passages]
-    : [lat, long, grid];
+  regions[id] = seasonalLakes.length
+    ? [lat, long, grid, passages, seasonalLakes]
+    : passages.length
+      ? [lat, long, grid, passages]
+      : [lat, long, grid];
 }
 require("prettier")
   .format(JSON.stringify({ version: 1, radius, regions }), {

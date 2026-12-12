@@ -665,6 +665,7 @@ export interface RegionalGeography {
   landTerrainAt: (cell: HexCoordinate) => TerrainType;
   waterMaskAt?: (cell: HexCoordinate) => number | undefined;
   passageOnlyAt?: (cell: HexCoordinate) => boolean;
+  seasonalLakeAt?: (cell: HexCoordinate) => boolean;
 }
 
 export function getRegionalGeography(
@@ -815,13 +816,14 @@ export function getRegionalGeography(
       return "hills";
     return roll < treeChance ? "forest" : "plains";
   };
+  const hub = includeCity ? physical?.({ q: 0, r: 0 }) : undefined;
+  const coastalHub = hub?.terrain === "ocean" && hub.mask !== 0;
   const terrainAt = ({ q, r }: HexCoordinate): TerrainType => {
     const wet = wetAt({ q, r });
     if (q === 0 && r === 0) {
       if (physical && includeCity) {
         if (wet === "river") return "river";
-        const water = physical({ q, r });
-        if (wet === "ocean" && water?.passageOnly && water.mask) return "ocean";
+        if (coastalHub) return "ocean";
       }
       return includeCity ? "city" : "plains";
     }
@@ -854,7 +856,10 @@ export function getRegionalGeography(
     ...(physical
       ? {
           waterMaskAt: (cell: HexCoordinate) => physical(cell)?.mask,
+          seasonalLakeAt: (cell: HexCoordinate) =>
+            physical(cell)?.seasonalLake === true,
           passageOnlyAt: (cell: HexCoordinate) =>
+            (coastalHub && cell.q === 0 && cell.r === 0) ||
             physical(cell)?.passageOnly === true,
         }
       : {}),

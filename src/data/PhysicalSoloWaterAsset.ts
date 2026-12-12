@@ -9,15 +9,16 @@ type AtlasRow = readonly [
   long: number,
   grid: string,
   passageIndices?: readonly number[],
+  seasonalLakeIndices?: readonly number[],
 ];
 type AtlasRegions = Readonly<Partial<Record<string, AtlasRow>>>;
 
 let regions: AtlasRegions | undefined;
 
 function readRow(value: unknown): AtlasRow {
-  if (!Array.isArray(value) || (value.length !== 3 && value.length !== 4))
+  if (!Array.isArray(value) || value.length < 3 || value.length > 5)
     throw new Error("Invalid regional water region");
-  const [lat, long, grid, passageIndices] = value;
+  const [lat, long, grid, passageIndices, seasonalLakeIndices] = value;
   if (
     !Number.isFinite(lat) ||
     Math.abs(lat) > 90 ||
@@ -30,20 +31,33 @@ function readRow(value: unknown): AtlasRow {
     throw new Error("Invalid regional water region");
   }
   if (value.length === 3) return Object.freeze([lat, long, grid]);
-  if (
-    !Array.isArray(passageIndices) ||
-    !passageIndices.every(
-      (index, i) =>
-        Number.isInteger(index) &&
-        index >= 0 &&
-        index < grid.length &&
-        (i === 0 || index > passageIndices[i - 1]) &&
-        (PHYSICAL_SOLO_WATER_DIGITS.indexOf(grid[index]) & 3) === 1,
+  const readIndices = (
+    indices: unknown,
+    terrainCode: number,
+  ): readonly number[] => {
+    if (
+      !Array.isArray(indices) ||
+      !indices.every(
+        (index, i) =>
+          Number.isInteger(index) &&
+          index >= 0 &&
+          index < grid.length &&
+          (i === 0 || index > indices[i - 1]) &&
+          (PHYSICAL_SOLO_WATER_DIGITS.indexOf(grid[index]) & 3) === terrainCode,
+      )
     )
-  ) {
-    throw new Error("Invalid regional water passages");
-  }
-  return Object.freeze([lat, long, grid, Object.freeze([...passageIndices])]);
+      throw new Error("Invalid regional water feature indices");
+    return Object.freeze([...indices]);
+  };
+  const passages = readIndices(passageIndices, 1);
+  if (value.length === 4) return Object.freeze([lat, long, grid, passages]);
+  return Object.freeze([
+    lat,
+    long,
+    grid,
+    passages,
+    readIndices(seasonalLakeIndices, 2),
+  ]);
 }
 
 /** Install once per simulation context. Failed input must leave it empty for retry. */

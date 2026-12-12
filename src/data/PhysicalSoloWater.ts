@@ -29,7 +29,7 @@ function indexedRegions() {
   return Object.entries(physicalSoloWaterRegions()).flatMap(
     ([id, entry], index) => {
       if (!entry) return [];
-      const [lat, long, grid, passages] = entry;
+      const [lat, long, grid, passages, seasonalLakes] = entry;
       const center = { lat, long };
       return [
         {
@@ -37,6 +37,7 @@ function indexedRegions() {
           center,
           grid,
           passages: new Set(passages),
+          seasonalLakes: new Set(seasonalLakes),
           projection: regionalProjection(center),
           index,
         },
@@ -63,6 +64,7 @@ function sampleAt(
   grid: string,
   cell: HexCoordinate,
   passages?: ReadonlySet<number>,
+  seasonalLakes?: ReadonlySet<number>,
 ): PhysicalWaterSample | undefined {
   if (hexRadius(cell) > PHYSICAL_SOLO_WATER_RADIUS) return undefined;
   const code = codeAt(grid, cell);
@@ -80,20 +82,24 @@ function sampleAt(
     ...(index !== undefined && passages?.has(index)
       ? { passageOnly: true }
       : {}),
+    ...(index !== undefined && seasonalLakes?.has(index)
+      ? { seasonalLake: true }
+      : {}),
   };
 }
 
 export function catalogueWater(location: LocationType) {
   const entries = physicalSoloWaterRegions();
   if (!Object.hasOwn(entries, location.id)) return undefined;
-  const [lat, long, grid, passages] = entries[location.id]!;
+  const [lat, long, grid, passages, seasonalLakes] = entries[location.id]!;
   if (
     Math.abs(lat - location.lat) >= 0.05 ||
     Math.abs(long - location.long) >= 0.05
   )
     return undefined;
   const connectors = new Set(passages);
-  return (cell: HexCoordinate) => sampleAt(grid, cell, connectors);
+  const seasonal = new Set(seasonalLakes);
+  return (cell: HexCoordinate) => sampleAt(grid, cell, connectors, seasonal);
 }
 
 type Region = ReturnType<typeof indexedRegions>[number];
@@ -174,6 +180,7 @@ export function catalogueWaterCoverage(
           region.grid,
           nearestRegionalHex(region.projection.project(point)),
           region.passages,
+          region.seasonalLakes,
         )
       );
     },

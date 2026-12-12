@@ -61,6 +61,7 @@ interface Cell extends HexCoordinate {
   urbanRiver?: true;
   waterMask?: number;
   passageOnly?: true;
+  seasonalLake?: true;
   schematicResource?: true;
 }
 type RegionalTile = TerritoryTileDefinition & {
@@ -76,8 +77,8 @@ const offshoreWater = ({ terrain, passageOnly }: Cell) =>
 export const regionalConnectionTerrain = (tile: TerritoryTileDefinition) =>
   buildingLand(tile) || tile.terrain === "river" || tile.singleLake === true;
 
-const freshwater = ({ terrain }: Cell) =>
-  terrain === "river" || terrain === "lake";
+const freshwater = ({ terrain, seasonalLake }: Cell) =>
+  !seasonalLake && (terrain === "river" || terrain === "lake");
 
 // The four historical reactors share one site northwest of the Dnipro in the Kyiv region.
 // Their compressed schematic positions leave their runtime identities and dispatch untouched.
@@ -192,6 +193,7 @@ function layoutFor(
       terrain,
       ...(geography.urbanRiverAt(cell) ? { urbanRiver: true } : {}),
       ...(geography.passageOnlyAt?.(cell) ? { passageOnly: true } : {}),
+      ...(geography.seasonalLakeAt?.(cell) ? { seasonalLake: true } : {}),
       ...(physical &&
       (terrain === "river" || terrain === "lake" || terrain === "ocean")
         ? { waterMask: geography.waterMaskAt?.(cell) ?? 0 }
@@ -695,6 +697,7 @@ export function regionalProjectSites(
       ? available.filter(
           ({ tile }) =>
             required.includes(tile.terrain) &&
+            !tile.seasonalLake &&
             (facility.fuel !== "Offshore Wind" || offshoreWater(tile)),
         )
       : available.filter(({ buildSite }) => buildSite)

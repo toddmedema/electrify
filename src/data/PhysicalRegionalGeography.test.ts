@@ -144,7 +144,6 @@ function connectedPhysicalWater(
 }
 
 it.each([
-  ["Hamburg", [-1, 0], [-2, 0], true],
   ["Nagoya", [-3, 2], [-2, 0], true],
   ["Asuncion", [-1, 2], [-2, 4], false],
 ] as const)(
@@ -157,6 +156,22 @@ it.each([
     ).toBe(true);
   },
 );
+
+test("the Lower Elbe joins the tidal estuary west of Hamburg", () => {
+  const map = geography("Hamburg");
+  const inland = connectedPhysicalWater("Hamburg", [0, 0], false);
+  expect(inland.some(({ q, r }) => q === -1 && r === 0)).toBe(true);
+  const from = map.terrainAt({ q: -1, r: 0 });
+  const to = map.terrainAt({ q: -2, r: 0 });
+  const tidal = connectedPhysicalWater(
+    "Hamburg",
+    [-1, 0],
+    from === "ocean" && to === "ocean",
+  );
+  expect(tidal.some(({ q, r }) => q === -2 && r === 0)).toBe(true);
+  expect(tidal.map(map.terrainAt)).toContain("ocean");
+  expect(map.terrainAt({ q: -1, r: -1 })).not.toBe("ocean");
+});
 
 it.each([
   ["Istanbul", [-1, 1], [4, -4], [-1, -1]],
@@ -180,7 +195,7 @@ test("the Caspian supports offshore water without turning Charvak into marine wa
 
 function sampledSource(
   lines: readonly (readonly (readonly [number, number])[])[],
-  join = false,
+  junction: readonly number[] = [],
   coast = false,
 ) {
   const scale = 500;
@@ -226,8 +241,8 @@ function sampledSource(
       }),
     );
   }
-  if (join) {
-    bytes.push(7, 2, 1, 2);
+  if (junction.length) {
+    bytes.push(7, junction.length, ...junction);
     delta(250);
     delta(250);
   }
@@ -249,7 +264,7 @@ test("crossings on different reaches connect only at a shared source junction", 
         [0, 2],
       ],
     ],
-    true,
+    [1, 2],
   );
   expect(joined({ q: 0, r: 0 })).toMatchObject({
     terrain: "river",
@@ -281,7 +296,7 @@ test("the source river crosses the shoreline face into open sea", () => {
         [2, 0],
       ],
     ],
-    false,
+    [],
     true,
   );
   expect(sample({ q: 1, r: 0 })).toMatchObject({
@@ -408,7 +423,16 @@ test("Colombo keeps the mapped coastal outlet and a developed city", () => {
     developed: true,
     tile: { terrain: "ocean", passageOnly: true },
   });
-  expect(board.some(({ buildSite }) => buildSite)).toBe(true);
+  expect(
+    board.filter(({ buildSite, tile }) => buildSite && tile.terrain !== "city")
+      .length,
+  ).toBeGreaterThanOrEqual(2);
+  const river = board.find(({ tile }) => tile.q === 1 && tile.r === -1)!.tile;
+  const topology = new Map(
+    board.map(({ tile }) => [`${tile.q},${tile.r}`, tile.terrain]),
+  );
+  expect(waterPorts(river, topology)).toContain(3);
+  expect(waterPorts(hub.tile, topology)).toContain(0);
   for (const project of [
     { name: "Offshore Wind", fuel: "Offshore Wind" },
     { name: "Hydro", fuel: "Hydro" },
@@ -421,13 +445,103 @@ test("Colombo keeps the mapped coastal outlet and a developed city", () => {
 
 test("Oslo's inner fjord joins the outer water through the Drøbak narrows", () => {
   const reached = connectedPhysicalWater("Oslo", [-1, 1], true);
-  expect(reached.some(({ q, r }) => q === -2 && r === 4)).toBe(true);
+  expect(reached.some(({ q, r }) => q === -4 && r === 6)).toBe(true);
+  expect(geography("Oslo").terrainAt({ q: -2, r: 4 })).not.toBe("ocean");
+  expect(geography("Oslo").terrainAt({ q: -2, r: 5 })).not.toBe("ocean");
 });
 
 it.each([
-  ["Ouagadougou", 5, -1],
+  ["Ouagadougou", 6, -3],
   ["PortoAlegre", -1, 1],
-  ["Jaipur", -7, -1],
+  ["Jaipur", -7, 0],
 ] as const)("%s retains the documented water body at %i,%i", (city, q, r) => {
   expect(geography(city).terrainAt({ q, r })).toBe("lake");
+});
+
+test("a longer coherent channel takes both contested cells without joining their crossings", () => {
+  const sample = sampledSource([
+    [
+      [0, -1.5],
+      [0, 1.5],
+    ],
+    [
+      [1, -1.5],
+      [1, 1.5],
+    ],
+    [
+      [-3, 0],
+      [3, 0],
+    ],
+  ]);
+  const straight = (1 << 1) | (1 << 4);
+  expect(sample({ q: 0, r: 0 })?.mask).toBe(straight);
+  expect(sample({ q: 1, r: 0 })?.mask).toBe(straight);
+});
+
+test("a real source node joins all three surveyed arms in its own cell", () => {
+  const sample = sampledSource(
+    [
+      [
+        [-2, 0],
+        [0, 0],
+      ],
+      [
+        [0, 0],
+        [2, 0],
+      ],
+      [
+        [0, 0],
+        [0, 2],
+      ],
+    ],
+    [1, 2, 3],
+  );
+  expect(sample({ q: 0, r: 0 })?.mask).toBe((1 << 1) | (1 << 2) | (1 << 4));
+  expect(sample({ q: 0, r: 1 })?.mask).toBeGreaterThan(0);
+});
+
+test("Sambhar appears as a seasonal basin outside the freshwater and offshore project inventories", () => {
+  const board = openingBoard("Jaipur");
+  const basin = board.find(({ tile }) => tile.seasonalLake)!;
+  expect(basin.tile).toMatchObject({ terrain: "lake", siteKind: "general" });
+  for (const project of [
+    { name: "Hydro", fuel: "Hydro" },
+    { name: "Offshore Wind", fuel: "Offshore Wind" },
+  ] as const) {
+    expect(
+      regionalProjectSites(board, project).some(
+        ({ seasonalLake }) => seasonalLake,
+      ),
+    ).toBe(false);
+  }
+});
+
+it.each([
+  ["Melbourne", [-1, 0], [7, -1]],
+  ["Medellin", [-1, 1], [2, -2]],
+  ["Kigali", [2, -2], [-1, 0]],
+  ["Sapporo", [0, 0], [1, -1]],
+  ["Yerevan", [-1, 1], [-2, 3]],
+] as const)(
+  "%s follows the newly mapped river from %j to %j",
+  (city, from, to) => {
+    const reached = connectedPhysicalWater(city, from, false);
+    expect(reached.some(({ q, r }) => q === to[0] && r === to[1])).toBe(true);
+  },
+);
+
+test("the Karaj and Jajrud retain separate surveyed corridors around Tehran", () => {
+  const map = geography("Tehran");
+  expect(map.terrainAt({ q: -1, r: -3 })).toBe("river");
+  expect(map.terrainAt({ q: 3, r: -1 })).toBe("river");
+  expect(
+    connectedPhysicalWater("Tehran", [-1, -3], false).some(
+      ({ q, r }) => q === 3 && r === -1,
+    ),
+  ).toBe(false);
+});
+
+test("Toyohira and the lower Ishikari reach the surveyed marine opening", () => {
+  const reached = connectedPhysicalWater("Sapporo", [0, 0], false);
+  expect(reached.map(geography("Sapporo").terrainAt)).toContain("ocean");
 });

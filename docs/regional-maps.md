@@ -59,7 +59,7 @@ Receipts live in `regionalConnections` on the saved game and exist only after th
 
 ## Updating the physical water atlases
 
-The published solo version 4 and regional co-op version 5 share these offline source layers:
+Solo version 4 and regional co-op version 5 share these offline source layers:
 
 - Use [Natural Earth v5.1.2](https://github.com/nvkelso/natural-earth-vector/tree/v5.1.2/geojson)
   public-domain 1:10m land, lakes and ranked river centerlines, including the lake and river
@@ -81,9 +81,25 @@ The published solo version 4 and regional co-op version 5 share these offline so
 - The supplement uses selected named reaches from the [World Bank World Perennial Water Courses](https://datacatalog.worldbank.org/search/dataset/0042072/world-perennial-water-courses)
   dataset under [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). Archive SHA-256
   `b7d37845cc0537528b5bccde68e5004985a63bc62ceb81dae5361cb3e95de261`. The supplement retains
-  source record and junction IDs. The Japanese Kiso entry comes from the NII National Land Numerical
+  source record and junction IDs. The Kiso River entry comes from the NII National Land Numerical
   Information River Dataset, adapted from Japanese Ministry of Land, Infrastructure, Transport and
-  Tourism data under CC BY 4.0. [Japanese river dataset](https://geoshape.ex.nii.ac.jp/river/)
+  Tourism data under CC BY 4.0, as does the lower Ishikari survey.
+  [Japanese river dataset](https://geoshape.ex.nii.ac.jp/river/)
+- Grill et al.’s [Free-flowing Rivers of the World v1](https://doi.org/10.6084/m9.figshare.7688801)
+  supplies selected named reaches under CC BY 4.0. The supplement records each backbone ID and
+  original segment IDs. The source archive has MD5 `2df6c603904f61f5dc482d3f9873900f`. Only these
+  clipped reaches enter catalogue sampling. The complete archive stays offline.
+- Ziga uses the reservoir footprint from [Lehner et al., GLWD v2.0](https://doi.org/10.6084/m9.figshare.28519994)
+  under CC BY 4.0. Guaíba uses the Natural Earth shoreline within the
+  [FEPAM lake zoning limits](https://www.fepam.rs.gov.br/upload/arquivos/202402/27153106-00-p04-modulo-iii-final.pdf#page=11).
+  The Oslofjord passage uses the Norwegian Coastal Administration’s published fairway under the
+  Norwegian Licence for Open Government Data.
+  [Norwegian fairway data](https://data.norge.no/nb/datasets/27a196fa-e586-448b-8c5e-e3c91048289e/hovedled-og-biled)
+- Sambhar uses a representative seasonal core from EC JRC and Google’s Global Surface Water
+  v1.5 occurrence data. It appears on the board without hydro or offshore project sites.
+  [Pekel et al. (2016)](https://doi.org/10.1038/nature20584) ·
+  [Surface water data](https://global-surface-water.appspot.com/download) ·
+  [Ramsar wetland inventory](https://rsis.ramsar.org/ris/464)
 
 Place the Natural Earth GeoJSON files in one local source directory and extract the GRWL
 and HydroLAKES shapefiles outside the repo. The upstream ZIP SHA-256 hashes are
