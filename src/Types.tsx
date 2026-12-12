@@ -1178,6 +1178,8 @@ export interface ScenarioType {
   /** Optional mission gate evaluated at the authored end date. */
   minimumCustomerRetention?: number;
   dollarsPerkWh: number;
+  /** A public utility's lifetime scoring benchmark in starting-year dollars per kWh. */
+  publicRateTarget?: number;
   durationMonths: number;
   endTitle?: string;
   endMessage?: string;

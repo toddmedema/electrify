@@ -60,6 +60,16 @@ test("shows pricing and the market benchmark without a customer-program requirem
   expect(screen.getByRole("slider")).toBeVisible();
 });
 
+test("shows the wildfire scoring benchmark separately from the opening rate and cap", () => {
+  renderRates(111);
+  expect(
+    screen.getByRole("region", { name: "Electricity pricing" }),
+  ).toHaveAccessibleDescription(
+    /Rate \$0\.03 per kilowatt-hour; target \$0\.05;/,
+  );
+  expect(screen.getByRole("slider")).toHaveAttribute("aria-valuemax", "0.06");
+});
+
 test("commits a rate change", () => {
   const game = createGame({ scenarioId: 100 });
   const onDelta = jest.fn();

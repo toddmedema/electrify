@@ -15,6 +15,7 @@ import { legacyMarketReferenceRate } from "../helpers/LegacyCampaign";
 import { currentTick } from "../helpers/GameSelectors";
 import { getScenario } from "../data/Scenarios";
 import { gameObjectiveResults } from "../helpers/ObjectiveRules";
+import { scoredMonthEnd } from "../helpers/MonthEndResult";
 import {
   buildFacility,
   continueLegacyCampaign,
@@ -200,6 +201,7 @@ test.each<{ difficulty: DifficultyType; steamFirst: boolean }>([
       });
     }
     const savedHandovers: boolean[] = [];
+    let finalVerdict: ReturnType<typeof tickState>;
     for (let month = 0; month < 2160; month++) {
       const scenario = getScenario(game.scenarioId)!;
       const marketRate = getMarketRate(
@@ -300,7 +302,10 @@ test.each<{ difficulty: DifficultyType; steamFirst: boolean }>([
         ))
           game = officialCommand(game, sellFacility(facility.id));
       }
-      for (let tick = 0; tick < TICKS_PER_MONTH; tick++) tickState(game);
+      for (let tick = 0; tick < TICKS_PER_MONTH; tick++) {
+        const verdict = tickState(game);
+        if (verdict) finalVerdict = verdict;
+      }
       const failed = gameObjectiveResults(game).find(
         (goal) => goal.required && goal.status === "failed",
       );
@@ -352,6 +357,13 @@ test.each<{ difficulty: DifficultyType; steamFirst: boolean }>([
     }
     expect(game.date.monthsElapsed).toBe(2160);
     expect(game.campaign?.completedTerms).toHaveLength(9);
+    expect(finalVerdict?.outcome).toBe("completed");
+    const result = finalVerdict && scoredMonthEnd(game, finalVerdict);
+    expect(result).toMatchObject({
+      ranked: true,
+      scenarioId: LEGACY_CAMPAIGN_ID,
+    });
+    expect(result?.score).toBeGreaterThanOrEqual(0);
     expect(savedHandovers).toEqual(Array(8).fill(true));
     expect(parseSave(serializeSave(game))).not.toBeNull();
   },
