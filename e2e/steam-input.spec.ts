@@ -632,6 +632,39 @@ test("menu movement under a stationary pointer preserves keyboard navigation @do
   await expect(mods).toBeFocused();
 });
 
+test("D-pad reaches the Settings footer and hands off to the keyboard @docked-controller", async ({
+  page,
+}) => {
+  await page.goto("/");
+  await waitForDesktopInput(page);
+  await expect(page.locator("#appStartup")).toHaveCount(0);
+  await page.getByRole("button", { name: "Settings", exact: true }).click();
+  const shortcuts = page.locator("#keyboard-shortcuts-summary");
+  await expect(shortcuts).toHaveAttribute("aria-expanded", "false");
+  await shortcuts.focus();
+  await expect(shortcuts).toBeFocused();
+
+  const credits = page.getByRole("button", { name: "Credits and licenses" });
+  await test.step("one D-pad Down focuses Credits from the last Settings row", async () => {
+    await input(page, "down");
+    await expect(credits).toBeFocused();
+    await test
+      .info()
+      .attach(
+        "repair-proof:one D-pad Down focuses Credits from the last Settings row",
+        { body: "passed", contentType: "text/plain" },
+      );
+  });
+
+  // A physical arrow still uses the Settings row navigation after controller input.
+  const root = page.locator("html");
+  await expect(root).toHaveAttribute("data-controller-input", "true");
+  await shortcuts.focus();
+  await page.keyboard.press("ArrowDown");
+  await expect(root).not.toHaveAttribute("data-controller-input");
+  await expect(shortcuts).toBeFocused();
+});
+
 test("TV home controller navigation includes every footer icon and wraps", async ({
   page,
 }) => {
