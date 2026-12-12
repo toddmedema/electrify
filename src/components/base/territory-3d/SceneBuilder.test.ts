@@ -174,6 +174,54 @@ test("keeps other companies' streets and buildings independent of player grid se
 });
 
 test.each(["standard", "high"] as const)(
+  "keeps tower footings clear of %s city buildings without clearing nearby lots",
+  (graphicsQuality) => {
+    const builder = new SceneBuilder({
+      graphicsQuality,
+      terrain: getTerrainModel,
+      structure: getStructureModel,
+    });
+    const site = view(1);
+    const tile = { ...site.tile, terrain: "city" as const };
+    const tiles = [
+      tile,
+      ...HEX_NEIGHBORS.map(([dq, dr], index) => ({
+        ...tile,
+        id: `neighbor:${index}`,
+        q: tile.q + dq,
+        r: tile.r + dr,
+      })),
+    ];
+    const scene = builder.build([{ ...site, tile }], tiles, [], 0, "run");
+    expect(
+      scene.find(({ id }) => id === `structure:${tile.id}`)?.model.key,
+    ).toBe("structure:tower");
+    const buildings = scene.find(
+      ({ id }) => id === `city-buildings:${tile.id}`,
+    )!;
+    const { positions } = buildings.model.parts[0].mesh;
+    expect(positions.length).toBeGreaterThan(0);
+
+    // A triangle can cross the tower pad even when all its vertices lie outside it.
+    const crossing = [];
+    for (let i = 0; i < positions.length; i += 9) {
+      const x = [positions[i], positions[i + 3], positions[i + 6]];
+      const y = [positions[i + 1], positions[i + 4], positions[i + 7]];
+      const z = [positions[i + 2], positions[i + 5], positions[i + 8]];
+      if (
+        Math.min(...x) < 0.057 &&
+        Math.max(...x) > -0.057 &&
+        Math.min(...z) < 0.037 &&
+        Math.max(...z) > -0.037 &&
+        Math.max(...y) > 0.01
+      )
+        crossing.push(i);
+    }
+    expect(crossing).toHaveLength(0);
+  },
+);
+
+test.each(["standard", "high"] as const)(
   "builds one %s building across vacant city lots and clears both lots for a project",
   (graphicsQuality) => {
     const builder = new SceneBuilder({
