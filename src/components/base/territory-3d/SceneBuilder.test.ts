@@ -187,7 +187,7 @@ test.each(["standard", "high"] as const)(
       tile,
       ...HEX_NEIGHBORS.map(([dq, dr], index) => ({
         ...tile,
-        id: `neighbor:${index}`,
+        id: `green-uplands:site-${index + 3}` as const,
         q: tile.q + dq,
         r: tile.r + dr,
       })),
