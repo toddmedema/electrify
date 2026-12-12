@@ -1518,9 +1518,12 @@ it.each([360, 390])(
     expect(
       screen.queryByRole("region", { name: "Build" }),
     ).not.toBeInTheDocument();
-    expect(
-      screen.getByRole("button", { name: `Inspect ${site.id}` }),
-    ).toHaveAttribute("aria-pressed", "true");
+    const target = screen.getByRole("button", { name: `Inspect ${site.id}` });
+    expect(target).toHaveAttribute("aria-pressed", "true");
+    fireEvent.click(
+      within(surface()).getByRole("button", { name: "Close tile" }),
+    );
+    expect(target).toHaveFocus();
   },
 );
 

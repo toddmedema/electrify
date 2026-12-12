@@ -18,7 +18,7 @@ import { createDataCenterScenario } from "./DataCenterScenario";
 import { HEX_NEIGHBORS } from "./HexNeighbors";
 import { getScenarioLocation } from "./Locations";
 import { getBuildFacilityQuote } from "../data/Facilities";
-import { getHydroSite } from "../data/HydroSites";
+import { getHydroAvailability, getHydroSite } from "../data/HydroSites";
 import gameReducer, { buildFacility, sellFacility } from "../reducers/Game";
 import { currentTick } from "./GameSelectors";
 import { regionalMapViews, regionalProjectSites } from "./RegionalMap";
@@ -542,6 +542,26 @@ it("keeps two connected sites with a dense fleet or a Data Center start", () => 
 
 it("also provides two connected sites in the opening Legacy generation", () => {
   expectConnectedBuildSites(createGame({ scenarioId: 117, seed: 931 }));
+});
+
+it("adds a Legacy dam to the cached map when its era offers it", () => {
+  const game = createGame({ scenarioId: 117, seed: 123 });
+  const siteId = "legacy-sierra-first-falls";
+  const opening = regionalMapViews(game);
+  expect(opening.some(({ tile }) => tile.hydroSiteId === siteId)).toBe(false);
+
+  const later = { ...game, date: { ...game.date, year: 1895 } };
+  const offered = getHydroAvailability(later, 1e6).remaining.find(
+    ({ id }) => id === siteId,
+  );
+  expect(offered).toBeDefined();
+  const available = regionalProjectSites(regionalMapViews(later), {
+    name: "Hydro",
+    fuel: "Hydro",
+  }).filter(({ hydroSiteId }) => hydroSiteId === siteId);
+  expect(available).toEqual([
+    expect.objectContaining({ maxPeakW: offered?.maxPeakW }),
+  ]);
 });
 
 it("keeps all four historical reactors on adjacent, distinct plots north of Kyiv", () => {
