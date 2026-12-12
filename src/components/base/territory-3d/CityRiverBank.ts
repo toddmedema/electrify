@@ -135,10 +135,13 @@ const bankPlots = new WeakMap<MapModel, GroundBounds | undefined>();
 
 function projectPlot(river: MapModel): GroundBounds | undefined {
   if (bankPlots.has(river)) return bankPlots.get(river);
-  const coordinates = [0, -0.1, 0.1, -0.2, 0.2, -0.3, 0.3, -0.4, 0.4];
-  for (const half of [0.17, 0.14, 0.11, 0.08]) {
-    for (const x of coordinates) {
-      for (const z of coordinates) {
+  const grid = [0, -0.1, 0.1, -0.2, 0.2, -0.3, 0.3, -0.4, 0.4];
+  const denseGrid = Array.from({ length: 19 }, (_, index) => (index - 9) / 20);
+  for (const half of [0.17, 0.14, 0.11, 0.08, 0.06, 0.045, 0.03]) {
+    // Junctions with several channels can leave dry land only between the main grid points.
+    const offsets = half >= 0.08 ? grid : denseGrid;
+    for (const x of offsets) {
+      for (const z of offsets) {
         const lot = {
           west: x - half,
           east: x + half,
