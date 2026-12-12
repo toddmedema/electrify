@@ -319,7 +319,11 @@ test("both native couch seats show controller focus", async () => {
     "both native seats show their Build focus with only one keyboard owner";
   await test.step(step, async () => {
     for (const action of review) {
-      await expect(action).toBeFocused();
+      await expect
+        .poll(() =>
+          action.evaluate((element) => element === document.activeElement),
+        )
+        .toBe(true);
       await expect(action).toHaveCSS("outline-style", "solid");
     }
     await test.info().attach(`repair-proof:${step}`, {
@@ -327,6 +331,17 @@ test("both native couch seats show controller focus", async () => {
       contentType: "text/plain",
     });
   });
+  await input(0, ["down"]);
+  const chart = firstSeat
+    .locator("[data-build-option]")
+    .first()
+    .getByRole("group", { name: /^Typical monthly output$/ });
+  await expect(chart).toHaveCSS("outline-style", "solid");
+  await expect(review[0]).toHaveCSS("outline-style", "none");
+  await expect(review[1]).toHaveCSS("outline-style", "solid");
+  await expect
+    .poll(() => firstSeat.evaluate(() => document.hasFocus()))
+    .toBe(false);
 });
 
 test("native couch views isolate roles, storage, ports and zoom and dispose on exit", async () => {
