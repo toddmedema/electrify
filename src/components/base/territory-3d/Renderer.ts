@@ -87,6 +87,9 @@ const MAX_PIXELS = 2500000;
 const HIGH_MAX_PIXELS = 4000000;
 // Software rasterization shares CPU time with input, co-op and forecast workers.
 const SOFTWARE_MAX_PIXELS = 650000;
+// A multisampled High frame can take ~80 ms on SwiftShader. Leave CPU
+// headroom for input and the rest of the page between decorative draws.
+const SOFTWARE_HIGH_FRAME_MS = 100;
 const CAMERA_OVERSCAN = HEX_WIDTH / 2;
 const FOG_MIX = [0, 0.07, 0.14, 0.22];
 const FOG_SATURATION = [1, 0.9, 0.78, 0.66];
@@ -1104,17 +1107,25 @@ export class MapRenderer {
     const started = performance.now();
     try {
       const gl = this.gl!;
-      // Repaint changed game or camera inputs on this frame. For decorative motion
-      // alone, leave the GPU time to finish the last scene and composite the UI.
-      if (this.animationFence) {
+      // Changes to the camera or game always paint on the next frame.
+      // Decorative animation uses elapsed time, so it can skip a busy frame.
+      if (
+        this.frame === this.paintedFrame &&
+        this.instances === this.sceneInstances
+      ) {
         if (
-          this.frame === this.paintedFrame &&
-          this.instances === this.sceneInstances &&
-          gl.clientWaitSync(this.animationFence, 0, 0) === gl.TIMEOUT_EXPIRED
+          (this.software &&
+            this.graphicsQuality === "high" &&
+            this.paintedAtmosphereAt !== undefined &&
+            timestamp - this.paintedAtmosphereAt < SOFTWARE_HIGH_FRAME_MS) ||
+          (this.animationFence &&
+            gl.clientWaitSync(this.animationFence, 0, 0) === gl.TIMEOUT_EXPIRED)
         ) {
           this.schedule();
           return;
         }
+      }
+      if (this.animationFence) {
         gl.deleteSync(this.animationFence);
         this.animationFence = null;
       }
