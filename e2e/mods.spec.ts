@@ -621,7 +621,7 @@ test("desktop menu keyboard navigation includes Mods between Manual and Settings
   await page.goto("/");
   // Use the first-time-player journey, just like the packaged desktop fixture.
   await page.evaluate(() => localStorage.removeItem("plays"));
-  await verifyMenuKeyboard(page);
+  await verifyMenuKeyboard(page, "desktop");
 });
 
 async function dismissToast(page: Page) {

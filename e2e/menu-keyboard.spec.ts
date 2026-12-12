@@ -25,7 +25,7 @@ test("main menu and settings work entirely with the keyboard", async ({
 }) => {
   await page.goto("/");
   await expect(page.locator("#appStartup")).toHaveCount(0);
-  await verifyMenuKeyboard(page);
+  await verifyMenuKeyboard(page, "web");
 });
 
 test("Space activates Play", async ({ page }) => {

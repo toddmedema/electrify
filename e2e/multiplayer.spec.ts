@@ -471,7 +471,7 @@ test("desktop menu keyboard journey includes Play online in both directions", as
 }) => {
   const campaign = new V2Campaign(newIsolatedContext);
   const page = await campaign.addPlayer(1280, false);
-  await verifyMenuKeyboard(page);
+  await verifyMenuKeyboard(page, "desktop");
 });
 
 test("V2 joins immediately by invite and lets the host remove a guest", async ({

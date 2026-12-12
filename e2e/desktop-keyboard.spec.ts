@@ -46,7 +46,7 @@ test.afterEach(async ({}, testInfo) => {
 });
 
 test("packaged fullscreen menus support the same keyboard journey as web", async () => {
-  await verifyMenuKeyboard(desktop.page);
+  await verifyMenuKeyboard(desktop.page, "desktop");
   expect(desktop.errors).toEqual([]);
   expect(desktop.externalRequests).toEqual([]);
 });
