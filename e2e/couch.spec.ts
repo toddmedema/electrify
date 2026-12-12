@@ -567,6 +567,116 @@ test(
 );
 
 test(
+  "TV couch Build here fits the tile inspector in a short seat",
+  { tag: "@tv-behavior" },
+  async ({ context, page }) => {
+    await page.addInitScript(() => {
+      if (!new URLSearchParams(location.search).has("couchSeat"))
+        localStorage.setItem("screenEdgePadding", "2");
+    });
+    const couch = await createCouchFixture(context, page, { embedded: true });
+    await startCouch(page, couch, { seed: 314159 });
+    await couch.resize(1280, 720);
+    const seat = couch.seats.get("local-p1")!.page;
+    const tile = seat
+      .locator(
+        'button[data-terrain="plains"][data-owned="true"]:not([data-map-facility])',
+      )
+      .first();
+    await tile.focus();
+    await couch.input({ "101": ["confirm"] });
+    const inspector = seat.getByRole("dialog", { name: "Plains", exact: true });
+    const buildHere = inspector.getByRole("button", { name: "Build here" });
+    await expect(buildHere).toBeFocused();
+    const step = "Build here inspector has no vertical overflow";
+    await test.step(step, async () => {
+      await expect
+        .poll(() =>
+          inspector
+            .locator(".tileWorkspaceBody")
+            .evaluate((body) => body.scrollHeight - body.clientHeight),
+        )
+        .toBe(0);
+      await test.info().attach(`repair-proof:${step}`, {
+        body: "passed",
+        contentType: "text/plain",
+      });
+    });
+    await expect(buildHere).toBeInViewport({ ratio: 1 });
+  },
+);
+
+test(
+  "TV couch Build follows project rows and reaches the catalogue controls",
+  { tag: "@tv-behavior" },
+  async ({ context, page }) => {
+    const couch = await createCouchFixture(context, page, { embedded: true });
+    await startCouch(page, couch, { seed: 314159 });
+    const seat = couch.seats.get("local-p1")!.page;
+    const press = (action: DesktopInputAction) =>
+      couch.input({ "101": [action] });
+    await press("build");
+    const build = seat.getByRole("region", { name: "Build", exact: true });
+    const options = build.getByRole("list", { name: "Generator options" });
+    const review = options.getByRole("button", { name: /^Select site for / });
+    const first = options.locator("[data-build-option]").first();
+    const chart = first.getByRole("group", { name: /^Typical monthly / });
+    const compare = first.getByRole("button", { name: /^Compare / });
+    const details = first.getByRole("button", { name: /^Show .* details$/ });
+    const step = "Build opens on the first project action";
+    await test.step(step, async () => {
+      await expect(review.first()).toBeFocused();
+      await test.info().attach(`repair-proof:${step}`, {
+        body: "passed",
+        contentType: "text/plain",
+      });
+    });
+    await press("down");
+    await expect(chart).toBeFocused();
+    await expect(chart).toHaveCSS("outline-style", "solid");
+    await press("down");
+    await expect(compare).toBeFocused();
+    const slider = build.getByRole("slider", { name: "Generator capacity" });
+    const capacity = await slider.inputValue();
+    await press("left");
+    await expect(details).toBeFocused();
+    await press("right");
+    await expect(compare).toBeFocused();
+    await expect(slider).toHaveValue(capacity);
+    await press("down");
+    await expect(review.nth(1)).toBeFocused();
+    await press("up");
+    await expect(compare).toBeFocused();
+    await press("up");
+    await expect(chart).toBeFocused();
+    await press("up");
+    await expect(review.first()).toBeFocused();
+    await press("up");
+    await expect(
+      build.getByRole("combobox", { name: "Sort facilities" }),
+    ).toBeFocused();
+    await press("left");
+    await expect(slider).toBeFocused();
+    await expect(build.locator(".MuiSlider-thumb:focus-within")).toHaveCSS(
+      "outline-style",
+      "solid",
+    );
+    await press("right");
+    await expect(slider).toHaveValue(String(Number(capacity) + 1));
+    await press("up");
+    await expect(build.getByRole("tab", { name: "Generators" })).toBeFocused();
+    await press("right");
+    const storage = build.getByRole("tab", { name: "Storage" });
+    await expect(storage).toBeFocused();
+    await press("confirm");
+    await expect(storage).toHaveAttribute("aria-selected", "true");
+    await expect(
+      build.getByRole("slider", { name: "Storage capacity" }),
+    ).toBeVisible();
+  },
+);
+
+test(
   "TV couch aims on the map and navigates Build, Programs and Insights",
   { tag: "@tv-behavior" },
   async ({ context, page }) => {
