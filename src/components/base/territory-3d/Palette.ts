@@ -51,25 +51,25 @@ export const PALETTE = {
 export const GROUND_PALETTES = {
   arid: {
     turf: rgb("#D6B78B"),
-    forestFloor: rgb("#BF9F77"),
+    fieldMargin: rgb("#BF9F77"),
     duneGrass: rgb("#D8C395"),
   },
   dry: {
     turf: rgb("#C8C696"),
-    forestFloor: rgb("#A9AE80"),
+    fieldMargin: rgb("#A9AE80"),
     duneGrass: rgb("#CABF8A"),
   },
   temperate: {
     turf: PALETTE.grass,
-    forestFloor: PALETTE.grassShade,
+    fieldMargin: PALETTE.grassShade,
     duneGrass: PALETTE.duneGrass,
   },
   lush: {
     turf: rgb("#98C38A"),
-    forestFloor: rgb("#7CA77C"),
+    fieldMargin: rgb("#7CA77C"),
     duneGrass: rgb("#A5B97F"),
   },
 } satisfies Record<
   RegionalGroundClimate,
-  { turf: RGB; forestFloor: RGB; duneGrass: RGB }
+  { turf: RGB; fieldMargin: RGB; duneGrass: RGB }
 >;
