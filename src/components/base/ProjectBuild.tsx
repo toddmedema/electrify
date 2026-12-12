@@ -188,11 +188,12 @@ export default function ProjectBuild({
       if (alive.current) setProgress("");
     }
   };
+  const readyTile = ready?.tile;
   const hydroSite =
     ready?.facility.fuel === "Hydro" &&
     ready.facility.peakWh === undefined &&
-    ready.tile.hydroSiteId
-      ? getHydroSite(ready.tile.hydroSiteId)
+    readyTile?.hydroSiteId
+      ? getHydroSite(readyTile.hydroSiteId)
       : undefined;
   const facility = ready?.facility;
   const oil =
@@ -417,11 +418,11 @@ export default function ProjectBuild({
               </Alert>
             )}
           </div>
-          {ready && hydroSite && (
+          {ready && hydroSite && readyTile && !readyTile.city && (
             <p className="projectSitePurchaseNote">
               {hydroSitePurchaseNote(
                 hydroSite.name,
-                ready.tile.maxPeakW,
+                readyTile.maxPeakW,
                 ready.facility.peakW,
               )}
             </p>

@@ -304,33 +304,39 @@ export default function DesktopBuildRail({
     generatorMax,
     Math.max(generatorMin, generatorTick),
   );
-  const [hydroTick, setHydroTick] = React.useState<number | null>(null);
-  const hydroEngaged = previewName === "Hydro" || project?.name === "Hydro";
-  if (hydroEngaged && hydroTick === null) setHydroTick(generatorSize);
-  else if (!hydroEngaged && hydroTick !== null) setHydroTick(null);
-  const hydroLogicalTick = hydroTick ?? generatorSize;
+  const [hydroTick, setHydroTick] = React.useState<number>();
+  const hydroProject = project?.name === "Hydro" ? project : undefined;
+  const hydroEngaged = previewName === "Hydro" || !!hydroProject;
+  if (!hydroEngaged && hydroTick !== undefined) setHydroTick(undefined);
+  const hydroWatts =
+    hydroProject?.peakW ?? sliderTickToW(hydroTick ?? generatorSize);
   const hydroCapTick = hydroEngaged
-    ? hydroSliderMaxTick(game, sliderTickToW(hydroLogicalTick), siteId)
+    ? hydroSliderMaxTick(game, hydroWatts, siteId)
     : undefined;
   const generatorControlMax =
     hydroCapTick === undefined
       ? generatorMax
       : Math.max(generatorMin, hydroCapTick);
-  const generatorControlTick = hydroEngaged ? hydroLogicalTick : generatorSize;
+  const generatorControlTick = hydroEngaged
+    ? wToSliderTick(hydroWatts)
+    : generatorSize;
   const generatorSliderTick = Math.min(
     generatorControlMax,
     Math.max(generatorMin, generatorControlTick),
   );
-  const generatorBounds = React.useRef({
-    min: generatorMin,
-    max: generatorMax,
-    hydro: false,
-  });
-  generatorBounds.current = {
+  const resizeHydro = (tick: number) => {
+    if (hydroProject && onHydroSize)
+      onHydroSize({ ...hydroProject, peakW: sliderTickToW(tick) });
+    else setHydroTick(tick);
+  };
+  const generatorControls = {
     min: generatorMin,
     max: generatorControlMax,
-    hydro: hydroEngaged,
+    tick: generatorControlTick,
+    resizeHydro: hydroEngaged ? resizeHydro : undefined,
   };
+  const generatorBounds = React.useRef(generatorControls);
+  generatorBounds.current = generatorControls;
   const currentGeneratorSize = React.useRef(generatorSize);
   React.useLayoutEffect(() => {
     currentGeneratorSize.current = generatorSize;
@@ -391,7 +397,6 @@ export default function DesktopBuildRail({
         : sliderTickToW(generatorSize);
     const sized = catalogue(sharedWatts);
     if (!hydroEngaged || buildGuide) return sized;
-    const hydroWatts = sliderTickToW(hydroLogicalTick);
     if (hydroWatts === sharedWatts) return sized;
     const hydro = withTerritoryCatalogueLimits(
       game,
@@ -414,7 +419,7 @@ export default function DesktopBuildRail({
     pricingKey,
     generatorSize,
     hydroEngaged,
-    hydroLogicalTick,
+    hydroWatts,
     storageSize,
     forecast,
     catalogueMode,
@@ -430,12 +435,6 @@ export default function DesktopBuildRail({
     // eslint-disable-next-line react-hooks/exhaustive-deps
     [pricingKey, options, catalogueMode, siteId],
   );
-  React.useEffect(() => {
-    if (!onHydroSize || project?.name !== "Hydro") return;
-    const hydro = options.find((item) => item.name === "Hydro");
-    if (!hydro || isStorage(hydro) || hydro.peakW === project.peakW) return;
-    onHydroSize(selectProject(hydro));
-  }, [onHydroSize, options, project]);
   React.useLayoutEffect(() => {
     const railElement = rail.current;
     const list = technologyList.current;
@@ -550,20 +549,20 @@ export default function DesktopBuildRail({
 
       event.preventDefault();
       event.stopPropagation();
-      const { min, max, hydro } = isStorageSize
-        ? { ...storageBounds, hydro: false }
-        : generatorBounds.current;
+      const controls = generatorBounds.current;
+      const { min, max } = isStorageSize ? storageBounds : controls;
+      const resizeHydro = isStorageSize ? undefined : controls.resizeHydro;
       const step = Math.sign(delta);
       if (isStorageSize)
         setStorageSize((tick) => Math.max(min, Math.min(max, tick + step)));
-      else if (hydro)
-        setHydroTick((tick) =>
-          Math.max(min, Math.min(max, (tick ?? min) + step)),
-        );
-      else
+      else if (resizeHydro) {
+        const tick = Math.max(min, Math.min(max, controls.tick + step));
+        controls.tick = tick;
+        resizeHydro(tick);
+      } else
         setGeneratorSize((tick) => Math.max(min, Math.min(max, tick + step)));
       // Wheel and trackpad gestures can pass through the taught size before the player stops.
-      if (!isStorageSize && onGeneratorPowerCommit && !hydro) {
+      if (!isStorageSize && onGeneratorPowerCommit && !resizeHydro) {
         clearTimeout(wheelCommitTimer.current);
         wheelCommitTimer.current = setTimeout(
           () => commitGeneratorPower(currentGeneratorSize.current),
@@ -724,8 +723,6 @@ export default function DesktopBuildRail({
     const due = quoted?.minimumDue;
     // An incoming size above every hydro site still opens the project at that size.
     if ((due ?? Infinity) <= cash || quoted?.hydroTooLarge) {
-      if (!isStorage(selected) && selected.name === "Hydro")
-        setHydroTick(wToSliderTick(selected.peakW));
       dismiss();
       onProject?.(selectProject(selected));
     }
@@ -1080,7 +1077,7 @@ export default function DesktopBuildRail({
               if (sizing.category === "storage") setStorageSize(tick);
               else {
                 clearTimeout(wheelCommitTimer.current);
-                if (hydroEngaged) setHydroTick(tick);
+                if (hydroEngaged) resizeHydro(tick);
                 else setGeneratorSize(tick);
               }
             }}
@@ -1090,7 +1087,7 @@ export default function DesktopBuildRail({
               event.preventDefault();
               const tick =
                 event.key === "End" ? generatorControlMax : generatorMin;
-              if (hydroEngaged) setHydroTick(tick);
+              if (hydroEngaged) resizeHydro(tick);
               else setGeneratorSize(tick);
             }}
             onPointerUp={(event) => {

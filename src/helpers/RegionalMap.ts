@@ -9,6 +9,7 @@ import type {
 } from "../Types";
 import type { DataCenterCustomerSources } from "../data/DataCenterCustomers";
 import { CHERNOBYL_SCENARIO_ID } from "../data/ChernobylScenario";
+import { isLegacyEraGame, LEGACY_HYDRO_SITES } from "../data/LegacyEra";
 import {
   getHydroAvailability,
   getHydroSite,
@@ -142,12 +143,12 @@ function remainingNamedDams(
     | "scenarioId"
     | "customScenario"
     | "commissionedHydroSiteIds"
+    | "date"
     | "utilityExpansion"
     | "territoryNetwork"
   >,
   facilities: readonly FacilityOperatingType[],
 ): HydroSite[] {
-  // The year is left out so every unbuilt dam shows its direction, whatever its start date.
   const { status, remaining } = getHydroAvailability(
     { ...game, facilities: [...facilities] },
     1e6,
@@ -165,6 +166,7 @@ function layoutFor(
     | "scenarioId"
     | "customScenario"
     | "commissionedHydroSiteIds"
+    | "date"
     | "retiredRegionalDams"
     | "utilityExpansion"
     | "territoryNetwork"
@@ -566,6 +568,11 @@ export function regionalMapViews(
 ): TerritoryTileView[] {
   const facilities = [...game.facilities].sort((a, b) => a.id - b.id);
   const citySize = growCitySize(game);
+  const legacyHydroOffers = isLegacyEraGame(game)
+    ? LEGACY_HYDRO_SITES.filter(
+        ({ availableFromYear }) => game.date.year >= availableFromYear,
+      ).length
+    : undefined;
   const key = JSON.stringify([
     game.scenarioId,
     game.customScenario?.hydroInventoryKey,
@@ -573,6 +580,7 @@ export function regionalMapViews(
     game.startingYear,
     game.regionalMapVersion,
     citySize,
+    legacyHydroOffers,
     game.commissionedHydroSiteIds,
     game.retiredRegionalDams,
     game.regionalConnections?.map(({ tileId }) => tileId),

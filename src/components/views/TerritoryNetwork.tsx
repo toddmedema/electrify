@@ -650,6 +650,7 @@ function TileNetwork(props: Props) {
       setMapRevealRequest({ key });
       if (!desktopRail) {
         clearProject();
+        lastTile.current = key;
         setInspected(key);
         setInspectedFacilityId(undefined);
         returnToMap?.(true);
