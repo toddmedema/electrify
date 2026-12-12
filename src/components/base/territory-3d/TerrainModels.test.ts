@@ -186,34 +186,31 @@ function groundColorsAtX(model: MapModel, x: number) {
 }
 
 it.each(["arid", "dry", "temperate", "lush"] as const)(
-  "feathers the %s forest floor to neighboring land's turf",
+  "uses the same %s turf under forest canopies, hills, and city paving",
   (groundClimate) => {
-    const forest = getTerrainModel("forest", { groundClimate });
-    const land = getTerrainModel("plains", { groundClimate });
-    const turf = new Set(groundColorsAtX(land, -0.5).values());
-    const shade = Float32Array.from(
-      GROUND_PALETTES[groundClimate].forestFloor,
-    ).join(",");
-    expect(turf.size).toBe(1);
-    expect(new Set(groundColorsAtX(forest, 0.5).values())).toEqual(turf);
-    expect(groundColorsAtX(forest, 0).get(0)).toBe(shade);
+    const turf = Float32Array.from(GROUND_PALETTES[groundClimate].turf).join(
+      ",",
+    );
+    for (const terrain of ["forest", "hills", "city"] as const) {
+      const { colors, normals, positions } = getTerrainModel(terrain, {
+        groundClimate,
+        adjacentEdges: 0b111111,
+      }).parts[0].mesh;
+      const level = new Set<string>();
+      for (let i = 0; i < positions.length; i += 3)
+        if (positions[i + 1] === 0 && normals[i + 1] > 0.99)
+          level.add(colors.slice(i, i + 3).join(","));
+      expect({ terrain, colors: [...level] }).toEqual({
+        terrain,
+        colors: [turf],
+      });
+    }
+    const plains = getTerrainModel("plains", { groundClimate });
+    expect(new Set(groundColorsAtX(plains, 0.5).values())).toEqual(
+      new Set([turf]),
+    );
   },
 );
-
-it("keeps adjoining forest floors continuous even where the shared edge meets open land", () => {
-  const west = getTerrainModel("forest", { adjacentEdges: 0b000011 });
-  const east = getTerrainModel("forest", {
-    adjacentEdges: 0b110000,
-    variant: 3,
-  });
-  const shared = groundColorsAtX(west, 0.5);
-  expect(shared).toEqual(groundColorsAtX(east, -0.5));
-  expect(shared.get(0)).toBe(Float32Array.from(PALETTE.grassShade).join(","));
-  expect(shared.get(Math.fround(-GROUND_RADIUS / 2))).toBe(shared.get(0));
-  expect(shared.get(Math.fround(GROUND_RADIUS / 2))).toBe(
-    Float32Array.from(PALETTE.grass).join(","),
-  );
-});
 
 it.each(["plains", "hills", "forest", "river", "lake"] as const)(
   "uses dry soil or lush vegetation on exposed %s ground",
