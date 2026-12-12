@@ -660,6 +660,45 @@ it("checks GPU errors on allocation without synchronizing an animated buffer upd
   renderer.dispose();
 });
 
+it.each([
+  ["SwiftShader", "high", 1],
+  ["SwiftShader", "standard", 3],
+  ["ANGLE Metal Renderer", "high", 3],
+] as const)(
+  "paces only decorative software High frames on %s at %s",
+  (backend, graphicsQuality, expectedFrames) => {
+    const gl = Object.assign(mockContext(), {
+      getExtension: () => ({ UNMASKED_RENDERER_WEBGL: 0x9246 }),
+      getParameter: () => backend,
+    });
+    const { renderer } = setup(gl);
+    const instances = scene();
+    const view = { ...frame, width: 1920, height: 1080, graphicsQuality };
+    renderer.update(instances, view);
+    flush(0);
+    flush(16);
+    flush(64);
+    expect(renderer.diagnostics()).toMatchObject({
+      frames: expectedFrames,
+      graphicsQuality,
+    });
+    expect(callbacks.size).toBe(1);
+
+    flush(100);
+    const animated = renderer.diagnostics();
+    expect(animated.frames).toBe(expectedFrames + 1);
+    expect(animated.phases["facility-0"]).toBeGreaterThan(0);
+    renderer.update(instances, { ...view, cameraX: 1 });
+    flush(116);
+    expect(renderer.diagnostics().frames).toBe(animated.frames + 1);
+    renderer.update(scene(false), { ...view, cameraX: 1 });
+    flush(132);
+    expect(renderer.diagnostics().frames).toBe(animated.frames + 2);
+    expect(callbacks.size).toBe(0);
+    renderer.dispose();
+  },
+);
+
 it("waits for outstanding GPU work before animating but paints a changed map immediately", () => {
   const { renderer, gl, canvas } = setup();
   const instances = scene();
