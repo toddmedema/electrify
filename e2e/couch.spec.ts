@@ -462,9 +462,16 @@ test(
     const waiting = first.getByRole("button", { name: "Ready?", exact: true });
     await couch.input({ "101": ["pause"] });
     await expect(ready).toHaveAttribute("aria-pressed", "true");
-    await expect(
-      second.getByRole("timer", { name: "Starting grid countdown" }),
-    ).toBeVisible();
+    for (const [seat, message] of [
+      [first, "Waiting for the other companies."],
+      [second, "Finish your grid before the countdown ends."],
+    ] as const) {
+      const status = seat.getByRole("status").filter({ hasText: message });
+      await expect(status).toContainText(`s. ${message}`);
+      await expect(
+        status.getByRole("timer", { name: "Starting grid countdown" }),
+      ).toHaveText(/^Game starts in \d+s$/);
+    }
     expect((await readCouchRoomView(second))?.game?.date.minute).toBe(minute);
     await couch.input({ "101": ["pause"] });
     await expect(waiting).toHaveAttribute("aria-pressed", "false");
