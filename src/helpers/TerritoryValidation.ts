@@ -239,11 +239,6 @@ function validRetiredRegionalDams(game: GameType): boolean {
     game.facilities.map((facility) => facility?.hydroSiteId),
   );
   const plots = new Set<TerritoryTileId>();
-  const connected = new Set<TerritoryTileId>(
-    Array.isArray(game.regionalConnections)
-      ? game.regionalConnections.map((receipt) => receipt?.tileId)
-      : [],
-  );
   return dams.every((dam) => {
     if (
       !record(dam) ||
@@ -253,8 +248,7 @@ function validRetiredRegionalDams(game: GameType): boolean {
       !getHydroSite(dam.siteId) ||
       !regionalTileCoordinates(dam.tileId) ||
       sites.has(dam.siteId) ||
-      plots.has(dam.tileId) ||
-      connected.has(dam.tileId)
+      plots.has(dam.tileId)
     )
       return false;
     sites.add(dam.siteId);
@@ -270,6 +264,8 @@ export function validTerritoryNetwork(game: GameType): boolean {
     (game.regionalMapVersion !== 3 || game.multiplayer)
   )
     return false;
+  // A paid connection can outlast the dam on its river tile. Connection validation
+  // still rejects a retired dry plot that the map now renders as a lake.
   if (!validRetiredRegionalDams(game)) return false;
   if (!isUtilityExpansionGame(game) && !isTutorialMapGame(game)) {
     return (
