@@ -7,6 +7,7 @@ import type {
 import { citySizeForTerritory } from "../helpers/CityProfiles";
 import {
   HEX_NEIGHBORS,
+  isSingleLakeTile,
   STARTING_TERRITORY_BUFFER,
 } from "../helpers/HexNeighbors";
 import {
@@ -34,6 +35,8 @@ type TileBase = {
   passageOnly?: true;
   /** Project plot supplied by the opening when the physical map lacks a native site. */
   schematicResource?: true;
+  /** A permanent lake hex with no adjacent lake or ocean. */
+  singleLake?: true;
 };
 /** A dam a starting grid traded for cash, which setup may put back on its old plot. */
 export interface InheritedDam {
@@ -359,7 +362,7 @@ export const isValleyWaterScenery = (tile: TerritoryTileDefinition) =>
   tile.siteKind === "general" &&
   (tile.terrain === "lake" || tile.terrain === "river");
 
-export const VALLEY_BOARD: readonly TerritoryTileDefinition[] = Array.from(
+const valleyTerrain: readonly TerritoryTileDefinition[] = Array.from(
   { length: rMax - rMin + 1 },
   (_, row) => {
     const r = row + rMin;
@@ -377,6 +380,17 @@ export const VALLEY_BOARD: readonly TerritoryTileDefinition[] = Array.from(
     });
   },
 ).flat();
+const valleyByCoordinate = new Map(
+  valleyTerrain.map((tile) => [coordinateKey(tile), tile.terrain]),
+);
+export const VALLEY_BOARD: readonly TerritoryTileDefinition[] =
+  valleyTerrain.map((tile) =>
+    isSingleLakeTile(tile, (cell) =>
+      valleyByCoordinate.get(coordinateKey(cell)),
+    )
+      ? { ...tile, singleLake: true }
+      : tile,
+  );
 const valleyBoardById = new Map<string, TerritoryTileDefinition>(
   VALLEY_BOARD.map((tile) => [tile.id, tile]),
 );

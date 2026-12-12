@@ -326,7 +326,13 @@ const CONNECTION_TERMINAL_COST_2005 = 2.4e6;
 const CONNECTION_LINE_COST_PER_HEX_2005 = 0.6e6;
 
 export function isOrdinaryTileConnection(tile: TerritoryTile): boolean {
-  return isGeneralBuildingLand(tile) && !municipalUtilityAt(tile);
+  // Rural rivers and single lakes can carry wires without providing a build site.
+  return (
+    !municipalUtilityAt(tile) &&
+    (isGeneralBuildingLand(tile) ||
+      ((tile.terrain === "river" || tile.singleLake === true) &&
+        tile.siteKind === "general"))
+  );
 }
 
 export function ordinaryTileConnectionPrice(
@@ -351,7 +357,9 @@ function availableLand(
   return (
     isLandTerritoryId(tile.territoryId) &&
     isValleyBoardTile(tile.id) &&
-    !isValleyWaterScenery(tile) &&
+    (tile.terrain === "river" ||
+      tile.singleLake ||
+      !isValleyWaterScenery(tile)) &&
     !owns(tile)
   );
 }

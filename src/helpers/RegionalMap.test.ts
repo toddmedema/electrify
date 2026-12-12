@@ -450,7 +450,10 @@ it("projects real facilities, reserves their cells and connects them to the city
   for (const view of connectable) {
     expect(view).toMatchObject({ owned: false, reserved: false });
     expect(view.tile.city).toBeUndefined();
-    expect(isGeneralBuildingLand(view.tile)).toBe(true);
+    expect(
+      isGeneralBuildingLand(view.tile) ||
+        (view.tile.terrain === "river" && !view.buildSite),
+    ).toBe(true);
     expect(
       HEX_NEIGHBORS.some(([dq, dr]) =>
         owned.has(`${view.tile.q + dq}:${view.tile.r + dr}`),

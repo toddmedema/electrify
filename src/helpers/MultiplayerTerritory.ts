@@ -53,6 +53,7 @@ import type {
 import { CUSTOMER_MARKET_MULTIPLIER } from "./Customers";
 import {
   HEX_NEIGHBORS,
+  isSingleLakeTile,
   STARTING_TERRITORY_BUFFER,
   territoryFade,
 } from "./HexNeighbors";
@@ -97,7 +98,7 @@ type BoardTile = TerritoryTileDefinition & {
   territoryId: FrontierTerritoryId;
   groundClimate?: RegionalGroundClimate;
   landMarket?: LocationType;
-  /** Regional grids can buy transmission rights across water. */
+  /** Earlier regional grids allowed rights across all water. Used to replay saved claims. */
   waterRightOfWay?: boolean;
 };
 type BoardGame = Pick<
@@ -313,7 +314,9 @@ function boardFor(
             groundClimate: geographies[area].groundClimate,
           }
         : {}),
-      ...(regional && wet(cell.terrain) ? { waterRightOfWay: true } : {}),
+      ...(regional && !shared && wet(cell.terrain)
+        ? { waterRightOfWay: true }
+        : {}),
     };
   };
   const byId = new Map<FrontierTerritoryId, BoardTile>(
@@ -791,6 +794,17 @@ function boardFor(
     byId.set(id, unclaimedTile(sample(cell)));
   }
 
+  for (const [id, tile] of byId) {
+    if (
+      !tile.schematicResource &&
+      isSingleLakeTile(
+        tile,
+        ({ q, r }) => byId.get(idAt(q, r))?.terrain ?? sample({ q, r }).terrain,
+      )
+    )
+      byId.set(id, { ...tile, singleLake: true });
+  }
+
   const board = { byId, homes: homes.map(({ id }) => id), starts };
   cachedBoards.set(location, { key, board });
   return board;
@@ -945,12 +959,11 @@ export function multiplayerOwnedTileIds(game: GameType): FrontierTerritoryId[] {
     : [];
 }
 
-export function multiplayerTerritoryClaimable(
-  tile: TerritoryTileDefinition & Pick<BoardTile, "waterRightOfWay">,
-) {
+export function multiplayerTerritoryClaimable(tile: TerritoryTileDefinition) {
   return (
     !tile.city &&
-    (tile.waterRightOfWay ||
+    (tile.terrain === "river" ||
+      tile.singleLake ||
       !wet(tile.terrain) ||
       (tile.terrain === "ocean"
         ? tile.siteKind === "wind"
@@ -973,17 +986,28 @@ const canClaimTile = (
   game: GameType,
   tile: BoardTile,
   owned: ReadonlySet<FrontierTerritoryId>,
+  replayingClaims = false,
 ) =>
-  multiplayerTerritoryClaimable(tile) &&
+  (multiplayerTerritoryClaimable(tile) ||
+    (replayingClaims && !tile.city && tile.waterRightOfWay)) &&
   !game.multiplayer?.tileOwners?.[tile.id] &&
   !owned.has(tile.id) &&
   neighbors(tile).some((neighbor) => owned.has(neighbor));
 
-export function multiplayerClaimQuote(game: GameType, id: unknown) {
+export function multiplayerClaimQuote(
+  game: GameType,
+  id: unknown,
+  { replayingClaims = false } = {},
+) {
   const tile = multiplayerTerritoryTile(game, id);
   if (
     !tile ||
-    !canClaimTile(game, tile, new Set(multiplayerOwnedTileIds(game)))
+    !canClaimTile(
+      game,
+      tile,
+      new Set(multiplayerOwnedTileIds(game)),
+      replayingClaims,
+    )
   )
     return undefined;
   const price = claimPrice[tile.terrain];

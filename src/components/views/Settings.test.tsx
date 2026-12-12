@@ -341,22 +341,40 @@ describe("Settings", () => {
     ).toBeInTheDocument();
   });
 
-  it("keeps physical keyboard shortcuts out of active controller help", () => {
+  it("keeps keyboard shortcuts available while a controller is active outside local co-op", () => {
     renderSettings();
     expect(
       screen.getByRole("heading", { name: "Keyboard shortcuts" }),
     ).toBeInTheDocument();
-    act(() => updateInputPresentation({ active: true }));
+    act(() => updateInputPresentation({ active: true, connected: true }));
     expect(
-      screen.queryByRole("heading", { name: "Keyboard shortcuts" }),
-    ).not.toBeInTheDocument();
+      screen.getByRole("heading", { name: "Keyboard shortcuts" }),
+    ).toBeInTheDocument();
     expect(
       screen.getByRole("combobox", { name: "Interface scale" }),
     ).toBeVisible();
     act(() => updateInputPresentation({ active: false }));
-    expect(
-      screen.getByRole("heading", { name: "Keyboard shortcuts" }),
-    ).toBeInTheDocument();
+  });
+
+  it("hides keyboard shortcut help for a local co-op controller", () => {
+    window.electrifyCouch = {
+      role: "seat",
+      seatId: "local-p1",
+      getGeneration: () => 1,
+      ready: async () => {},
+      onMessage: () => () => {},
+      post: () => {},
+    };
+    try {
+      renderSettings();
+      act(() => updateInputPresentation({ active: true, connected: true }));
+      expect(
+        screen.queryByRole("heading", { name: "Keyboard shortcuts" }),
+      ).not.toBeInTheDocument();
+    } finally {
+      delete window.electrifyCouch;
+      act(() => updateInputPresentation({ active: false }));
+    }
   });
 
   it("controls independent volumes while sound is enabled and hides them otherwise", () => {

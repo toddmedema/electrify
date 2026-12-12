@@ -57,6 +57,12 @@ export function resetInputPresentation(): void {
   updateInputPresentation(initial);
 }
 
+/** Local co-op seats replace pointer layout with the controller. Single player and online
+ * multiplayer keep mouse, keyboard and map windows while a controller is connected. */
+export function controllerReplacesPointer(): boolean {
+  return typeof window !== "undefined" && !!window.electrifyCouch;
+}
+
 /** Device presentation stays light enough to share with the web UI. */
 export function useControllerInput(): boolean {
   return useSyncExternalStore(

@@ -31,6 +31,7 @@ import type { TerritoryTileDefinition } from "../data/TerritoryTiles";
 import { CUSTOMER_MARKET_MULTIPLIER } from "./Customers";
 import {
   HEX_NEIGHBORS,
+  isSingleLakeTile,
   STARTING_TERRITORY_BUFFER,
   territoryFade,
 } from "./HexNeighbors";
@@ -72,6 +73,9 @@ const land = ({ terrain }: Cell) =>
 const buildingLand = (cell: Cell) => land(cell) || isCityRiver(cell);
 const offshoreWater = ({ terrain, passageOnly }: Cell) =>
   terrain === "ocean" && !passageOnly;
+export const regionalConnectionTerrain = (tile: TerritoryTileDefinition) =>
+  buildingLand(tile) || tile.terrain === "river" || tile.singleLake === true;
+
 const freshwater = ({ terrain }: Cell) =>
   terrain === "river" || terrain === "lake";
 
@@ -232,8 +236,7 @@ function layoutFor(
     plotNear(game.location, geography.offshore.lat, geography.offshore.long);
   const available = (cell: HexCoordinate) =>
     !placements.has(tileId(cell)) && !reserved.has(tileId(cell));
-  // A reservoir is drawn on spare land. It never takes land the company has paid to connect:
-  // the purchase would sit under water, and a saved receipt on a lake is refused.
+  // Illustrative reservoirs stay off paid land so the permanent connection keeps its terrain.
   const unbought = (cell: HexCoordinate) =>
     available(cell) &&
     !isCityTerrain(cells.get(tileId(cell))) &&
@@ -475,7 +478,16 @@ function layoutFor(
       });
       offMapRiverEdges.set(id, edge >= 0 ? edge : null);
     }
-    const base = { ...cell, id, territoryId: id };
+    const singleLake =
+      cell.terrain === "lake" &&
+      geography.terrainAt(cell) === "lake" &&
+      isSingleLakeTile(cell, geography.terrainAt);
+    const base = {
+      ...cell,
+      id,
+      territoryId: id,
+      ...(singleLake ? { singleLake: true as const } : {}),
+    };
     const facility = placements.get(id);
     tiles.push(
       id === tileId(HOME)
@@ -629,7 +641,7 @@ export function regionalMapViews(
     };
   });
   if (game.multiplayer) return views;
-  // Land beside company property, including a tower still going up, can be connected.
+  // Company property, including a tower still going up, can anchor another connection.
   const reached = new Set(
     views.filter(({ owned }) => owned).map(({ tile }) => tile.id),
   );
@@ -638,7 +650,7 @@ export function regionalMapViews(
     return !view.owned &&
       !view.reserved &&
       !tile.city &&
-      buildingLand(tile) &&
+      regionalConnectionTerrain(tile) &&
       HEX_NEIGHBORS.some(([dq, dr]) =>
         reached.has(tileId({ q: tile.q + dq, r: tile.r + dr })),
       ) &&

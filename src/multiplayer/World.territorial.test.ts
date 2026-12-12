@@ -224,10 +224,18 @@ test("a published regional v4 checkpoint restores its original board and its pai
   const restored = restoreWorld(checkpoint, "restored-published");
   for (const world of [hydrated, restored]) {
     const [sf] = world.grids;
-    const board = multiplayerTerritoryTiles(sf);
+    const board = multiplayerTerritoryTiles(sf).map(
+      ({ id, terrain, hydroSiteId, siteKind, city }) => [
+        id,
+        terrain,
+        hydroSiteId,
+        siteKind,
+        city,
+      ],
+    );
     expect(
       createHash("sha256").update(JSON.stringify(board)).digest("hex"),
-    ).toBe("681c88a5ce4846226bb146c7a648322634b7d6c200ed0540e6b3237d64be8953");
+    ).toBe("fb5846cf16ec95e978dcc16179f973e6c6600716f542f2026bd9d30bb2a2bf4e");
     expect(sf.multiplayer?.territorial?.claims).toEqual([
       { tileId: "frontier:-3:2", minute: 0, price: 3_500_000 },
     ]);

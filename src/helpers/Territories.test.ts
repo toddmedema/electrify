@@ -11,12 +11,17 @@ import {
   hasTerritoryNetwork,
   landPurchaseQuote,
   purchaseLand,
+  purchaseTile,
   ownedTerritories,
   territoryBuildAvailability,
   territorySiteInventory,
   territoryDemandShares,
+  tilePurchaseQuote,
   unavailableTileConnectionReason,
 } from "./Territories";
+import { territoryTileViews } from "./TerritoryMapState";
+import { tileSupportsFacilityTechnology } from "./TerritoryTiles";
+import { HEX_NEIGHBORS } from "./HexNeighbors";
 import { transferUtility, acquisitionQuote } from "./Expansion";
 import reducer, { buildFacility, sellFacility } from "../reducers/Game";
 
@@ -46,9 +51,54 @@ it("distinguishes disconnected land from unconnectable water", () => {
   expect(
     unavailableTileConnectionReason({ ...game, scenarioId: 100 }, distantLand),
   ).toBeUndefined();
+  expect(unavailableTileConnectionReason(game, "frontier:-5:-5")).toBe(
+    "This tile cannot be connected.",
+  );
   expect(unavailableTileConnectionReason(game, "frontier:-5:-2")).toBe(
     "This tile cannot be connected.",
   );
+});
+
+it("connects a river that is not a city without making it a building site", () => {
+  const game = ready();
+  const views = territoryTileViews(game);
+  const owned = new Set(
+    views.filter(({ owned }) => owned).map(({ tile }) => `${tile.q},${tile.r}`),
+  );
+  const river = views.find(
+    ({ tile, connectable }) =>
+      connectable && tile.terrain === "river" && tile.urbanRiver !== true,
+  );
+  expect(river).toBeDefined();
+  expect(tileSupportsFacilityTechnology(river!.tile, { fuel: "Sun" })).toBe(
+    false,
+  );
+  const quote = tilePurchaseQuote(game, river!.tile.id)!;
+  expect(quote.purchases[0].connectionDistance).toBeGreaterThan(0);
+  expect(
+    purchaseTile(game, { tileId: quote.tileId, quoteKey: quote.quoteKey }),
+  ).toBe(true);
+  const after = territoryTileViews(game);
+  expect(after.find(({ tile }) => tile.id === river!.tile.id)).toMatchObject({
+    owned: true,
+  });
+  expect(
+    tileSupportsFacilityTechnology(
+      after.find(({ tile }) => tile.id === river!.tile.id)!.tile,
+      { fuel: "Sun" },
+    ),
+  ).toBe(false);
+  const reached = after.some(
+    ({ tile, connectable }) =>
+      connectable &&
+      tile.id !== river!.tile.id &&
+      HEX_NEIGHBORS.some(
+        ([dq, dr]) =>
+          tile.q + dq === river!.tile.q && tile.r + dr === river!.tile.r,
+      ) &&
+      !owned.has(`${tile.q},${tile.r}`),
+  );
+  expect(reached).toBe(true);
 });
 
 it("enables site budgets only in the expansion scenario", () => {
