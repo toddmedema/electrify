@@ -2748,16 +2748,12 @@ export function previewFacilityBuild(
   }
   const hydroSite = isConventionalHydro(facility)
     ? (snapshot.multiplayer?.territorial
-        ? multiplayerHydroAvailability(
-            snapshot,
-            facility.peakW,
-            placement?.tileId,
-          )
+        ? multiplayerHydroAvailability(snapshot, facility.peakW, selectedTileId)
         : getHydroAvailability(
             snapshot,
             facility.peakW,
             territoryId,
-            placement?.tileId,
+            selectedTileId,
           )
       ).selected
     : undefined;
@@ -3027,12 +3023,16 @@ function applyBuildFacility(
   const hydro = isConventionalHydro(requested);
   const hydroSite = hydro
     ? territorial
-      ? multiplayerHydroAvailability(state, requested.peakW, placement?.tileId)
+      ? multiplayerHydroAvailability(
+          state,
+          requested.peakW,
+          placement?.tileId ?? regionalTileId,
+        )
       : getHydroAvailability(
           placementGame,
           requested.peakW,
           territoryId,
-          placement?.tileId,
+          placement?.tileId ?? regionalTileId,
         )
     : undefined;
   if (hydro && (state.date.year <= 1882 || hydroSite?.status !== "available"))

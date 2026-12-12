@@ -4,6 +4,7 @@ import { GameToolMemoryContext } from "../base/GameToolMemory";
 import { GameWorkspaceLayoutContext } from "../base/GameWorkspaceContext";
 import { workspaceLayout } from "../../WorkspaceLayout";
 import { getHydroAvailability, HYDRO_SITES } from "../../data/HydroSites";
+import { regionalMapViews } from "../../helpers/RegionalMap";
 import { LOCATIONS } from "../../Constants";
 import * as React from "react";
 import { configureStore, createNextState } from "@reduxjs/toolkit";
@@ -224,7 +225,7 @@ it("buys the early 750 kW hydro site without expanding the steam size range", ()
   );
   const slider = screen.getByRole("slider");
   expect(slider).toHaveAttribute("max", "-5");
-  expect(slider).toHaveAttribute("aria-valuetext", "500kW");
+  expect(slider).toHaveAttribute("aria-valuetext", "100kW");
   fireEvent.click(
     screen.getByRole("button", { name: "Review purchase of Hydro" }),
   );
@@ -1304,7 +1305,9 @@ it("remembers dismissal of Hydro help when reopening the build screen", () => {
     screen.getByRole("button", { name: "Use max size for Hydro" }),
   );
   const help = screen.getByRole("region", { name: "About Hydro" });
-  expect(help).toHaveTextContent("Each plant uses a whole site");
+  expect(help).toHaveTextContent(
+    "Each plant uses a whole hydro site, even a smaller one",
+  );
   fireEvent.click(
     within(help).getByRole("button", { name: "Dismiss About Hydro" }),
   );
@@ -1322,7 +1325,7 @@ it("remembers dismissal of Hydro help when reopening the build screen", () => {
   localStorage.removeItem("hydroPrimerSeen");
 });
 
-it("quotes a Hydro site maximum and updates the shared slider", () => {
+it("quotes a chosen Hydro site without moving the shared slider", () => {
   const game = createGame({ scenarioId: 104, difficulty: "CEO" });
   game.location = LOCATIONS.PIT;
   game.facilities = [];
@@ -1334,11 +1337,16 @@ it("quotes a Hydro site maximum and updates the shared slider", () => {
   game.commissionedHydroSiteIds = remaining
     .filter((candidate) => candidate.id !== site.id)
     .map((candidate) => candidate.id);
+  const tile = regionalMapViews(game).find(
+    (view) => view.tile.hydroSiteId === site.id,
+  );
+  expect(tile?.tile.hydroSiteId).toBe(site.id);
   game.timeline[0].cash = 1e12;
   const onBuild = jest.fn();
   render(
     <BuildGenerators
       game={game}
+      lockedTileId={tile!.tile.id}
       onBack={jest.fn()}
       onBuildGenerator={onBuild}
     />,
@@ -1351,7 +1359,7 @@ it("quotes a Hydro site maximum and updates the shared slider", () => {
   fireEvent.click(
     screen.getByRole("button", { name: "Use max size for Hydro" }),
   );
-  expect(slider).not.toHaveAttribute("aria-valuenow", before!);
+  expect(slider).toHaveAttribute("aria-valuenow", before!);
   expect(
     screen.queryByRole("button", { name: "Use max size for Hydro" }),
   ).not.toBeInTheDocument();
@@ -1362,14 +1370,14 @@ it("quotes a Hydro site maximum and updates the shared slider", () => {
     screen.getByRole("button", { name: "Review purchase of Hydro" }),
   );
   expect(screen.getByRole("dialog")).toHaveTextContent(
-    "Only canceling before completion frees it",
+    "uses the whole site. Cancel before it opens to free the site.",
   );
   fireEvent.click(screen.getByRole("button", { name: "Pay cash" }));
   expect(onBuild).toHaveBeenCalledWith(
     expect.objectContaining({ name: "Hydro", peakW: site.maxPeakW }),
     false,
     undefined,
-    undefined,
+    tile!.tile.id,
     expect.any(String),
   );
 });

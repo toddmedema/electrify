@@ -1,4 +1,5 @@
 import { generatorMaxPeakW, storageMaxPeakWh } from "../data/FacilityCapacity";
+import { getHydroSite } from "../data/HydroSites";
 import type { TerritoryTileDefinition } from "../data/TerritoryTiles";
 import type { FuelNameType, GameType, TerrainType } from "../Types";
 import {
@@ -86,6 +87,12 @@ export function tileSiteLimitLabel(
   tile: TerritoryTileDefinition,
 ): string | undefined {
   if (tile.city) return undefined;
+  if (tile.terrain === "river" || tile.terrain === "lake") {
+    if (tile.siteKind !== "hydro" || !(tile.maxPeakW > 0)) return undefined;
+    const name = tile.hydroSiteId && getHydroSite(tile.hydroSiteId)?.name;
+    if (!name) return undefined;
+    return `${name} · ${formatWatts(territoryTilePowerLimit(tile))} max`;
+  }
   if (isGeneralBuildingLand(tile)) {
     const limits = ordinarySiteLimitList(
       isCityRiver(tile) ? "city" : tile.terrain,

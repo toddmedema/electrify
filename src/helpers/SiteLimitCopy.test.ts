@@ -128,10 +128,14 @@ describe("tile and menu labels", () => {
   });
 
   it("keeps a named site to its own cap", () => {
-    expect(tileSiteLimitLabel(tile("lake", "hydro", 36e6))).toBe(
-      "Site limit · 36MW hydro",
-    );
+    expect(
+      tileSiteLimitLabel({
+        ...tile("lake", "hydro", 20e6),
+        hydroSiteId: "scenario-116-parcel-7-hydro",
+      }),
+    ).toBe("Valley development · 20MW max");
     expect(tileSiteLimitLabel(tile("lake", "general", 0))).toBeUndefined();
+    expect(tileSiteLimitLabel(tile("river", "general", 0))).toBeUndefined();
   });
 });
 

@@ -69,6 +69,7 @@ export default function ProjectBuild({
   onClose,
   onBusy,
   onBuilt,
+  onShowMap,
 }: {
   game: GameType;
   project?: ProjectSelection;
@@ -86,6 +87,7 @@ export default function ProjectBuild({
   onClose: (dismissedBy?: KeyboardEvent) => void;
   onBusy: (busy: boolean) => void;
   onBuilt: (site: ReadyProjectSite, facilityId: number) => void;
+  onShowMap?: () => void;
 }) {
   const dispatch = useAppDispatch();
   const network = hasTerritoryNetwork(game);
@@ -216,6 +218,7 @@ export default function ProjectBuild({
           onCategoryChange={onCategoryChange}
           reviewAtSelectedSite={candidate !== undefined && !buildGuide}
           onPickSite={(option) => onProject(selectProject(option))}
+          onShowMap={onShowMap}
         />
       ) : (
         <div className="projectCandidateContent">

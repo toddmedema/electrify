@@ -3,7 +3,11 @@ import {
   initDataCenterCustomers,
   type DataCenterCustomerSources,
 } from "../../data/DataCenterCustomers";
-import { multiplayerTerritoryViews } from "../../helpers/MultiplayerTerritory";
+import { getHydroAvailability } from "../../data/HydroSites";
+import {
+  multiplayerHydroAvailability,
+  multiplayerTerritoryViews,
+} from "../../helpers/MultiplayerTerritory";
 import { regionalMapViews } from "../../helpers/RegionalMap";
 import { unavailableMapConnectionReason } from "../../helpers/MapConnections";
 import "./MultiplayerTerritory.scss";
@@ -636,6 +640,32 @@ function TileNetwork(props: Props) {
   React.useEffect(() => {
     if (regional && inspected && !view && !planning) setInspected(undefined);
   }, [inspected, planning, regional, view]);
+  const showLargestHydroSite = React.useCallback(() => {
+    const largest = (
+      territorial
+        ? multiplayerHydroAvailability(game, 1)
+        : getHydroAvailability(game, 1)
+    ).largest;
+    if (!largest) return;
+    const site = views.find(
+      (view) => view.tile.hydroSiteId === largest.id && !view.reserved,
+    );
+    if (!site) return;
+    const key = territoryMapTileKey(site.tile);
+    setSelected(key);
+    if ((layout?.effectiveWidth ?? Infinity) <= 360) {
+      setInspected(key);
+      setActivation((value) => value + 1);
+      returnToMap?.(true);
+    }
+  }, [
+    game,
+    layout?.effectiveWidth,
+    returnToMap,
+    setSelected,
+    territorial,
+    views,
+  ]);
   const projectVisible =
     (showingLiveProject ||
       (reviewingPowerCatalogue && !reviewCatalogueDismissed)) &&
@@ -878,6 +908,7 @@ function TileNetwork(props: Props) {
               : undefined
           }
           onProject={openRailProject}
+          onShowMap={showLargestHydroSite}
           onProjectDrag={
             reviewedStep === undefined ? setDraggedProject : undefined
           }
@@ -997,6 +1028,7 @@ function TileNetwork(props: Props) {
                     if (!projectBusy.current) setProject(selection);
                   }}
                   onClose={dismissProject}
+                  onShowMap={showLargestHydroSite}
                   onBuilt={({ tile, connection }, facilityId) => {
                     const key = territoryMapTileKey(tile);
                     if (regional && inspected === key)

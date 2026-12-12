@@ -44,8 +44,6 @@ import type { TerritoryTileView } from "./TerritoryMapState";
 const HOME = { q: 0, r: 0 };
 const CORE_CELLS = regionalHexes(REGIONAL_MAP_RADIUS);
 const MIN_CONNECTED_BUILD_SITES = 2;
-/** Vacant reservoirs kept on the board while named dams remain to be built. */
-const MIN_RESERVOIR_OFFERS = 2;
 // Allow validated plots in the new outer rings as well as the original placement area.
 const MAX_REGIONAL_PLACEMENT_RADIUS =
   REGIONAL_MAP_RADIUS + 8 + STARTING_TERRITORY_BUFFER;
@@ -359,21 +357,82 @@ function layoutFor(
     placements.set(tileId(cell), facility);
   }
 
-  // A named dam outside the window is drawn as an illustrative reservoir in its direction, as
-  // for the commissioned dams above. A new dam therefore always has a reservoir to claim and is
-  // never offered dry land. Placed after the fleet, so no existing plant moves.
-  for (const dam of remainingNamedDams(game, facilities)) {
-    if (reservoirs.filter(available).length >= MIN_RESERVOIR_OFFERS) break;
+  // One remaining named site per free water hex. Standing plants and retired receipts
+  // are already reserved, so a new name cannot move them. The closer site keeps a
+  // contested hex. A lake is added only when no free water remains.
+  const siteOnTile = new Map<
+    FrontierTerritoryId,
+    { hydroSiteId: string; maxPeakW: number }
+  >();
+  for (const [id, facility] of placements) {
+    if (!isConventionalHydro(facility) || !facility.hydroSiteId) continue;
+    const site = getHydroSite(facility.hydroSiteId);
+    siteOnTile.set(id, {
+      hydroSiteId: facility.hydroSiteId,
+      maxPeakW: site?.maxPeakW ?? facility.peakW,
+    });
+  }
+  const freeWater = (cell: Cell) => {
+    const id = tileId(cell);
+    const current = cells.get(id);
+    return (
+      !!current &&
+      freshwater(current) &&
+      available(current) &&
+      !isCityTerrain(current) &&
+      !bought.has(id) &&
+      !siteOnTile.has(id)
+    );
+  };
+  const unassigned = remainingNamedDams(game, facilities);
+  while (unassigned.length) {
+    const open = reservoirs.filter(freeWater);
+    if (!open.length) break;
+    let best: { index: number; cell: Cell; span: number } | undefined;
+    for (let index = 0; index < unassigned.length; index++) {
+      const site = unassigned[index];
+      const position = plotNear(game.location, site.lat, site.lon);
+      for (const cell of open) {
+        const span = distance(cell, position);
+        const claimed = best && unassigned[best.index];
+        if (
+          !best ||
+          span < best.span ||
+          (span === best.span &&
+            (site.id < claimed!.id ||
+              (site.id === claimed!.id &&
+                (cell.q < best.cell.q ||
+                  (cell.q === best.cell.q && cell.r < best.cell.r)))))
+        )
+          best = { index, cell, span };
+      }
+    }
+    if (!best) break;
+    const site = unassigned[best.index];
+    siteOnTile.set(tileId(best.cell), {
+      hydroSiteId: site.id,
+      maxPeakW: site.maxPeakW,
+    });
+    unassigned.splice(best.index, 1);
+  }
+  for (const site of unassigned) {
     const spare = firstSite(
       spareLand(unbought),
       1,
       unbought,
-      plotNear(game.location, dam.lat, dam.lon),
-    )!;
+      plotNear(game.location, site.lat, site.lon),
+    );
+    if (!spare) continue;
     const reservoir = { ...spare, terrain: "lake" as const };
-    cells.set(tileId(reservoir), reservoir);
-    ordinary.splice(ordinary.indexOf(spare), 1);
+    const id = tileId(reservoir);
+    cells.set(id, reservoir);
+    const ordinaryIndex = ordinary.indexOf(spare);
+    if (ordinaryIndex >= 0) ordinary.splice(ordinaryIndex, 1);
     reservoirs.push(reservoir);
+    siteOnTile.set(id, {
+      hydroSiteId: site.id,
+      maxPeakW: site.maxPeakW,
+    });
   }
 
   // The existing renderer uses the developed hex graph to draw suspended and submerged
@@ -456,20 +515,22 @@ function layoutFor(
     }
     const base = { ...cell, id, territoryId: id };
     const facility = placements.get(id);
+    const named = siteOnTile.get(id);
+    const water = freshwater(cell);
     tiles.push(
       id === tileId(HOME)
         ? { ...base, city: { name: geography.city, size: citySize } }
         : {
             ...base,
-            siteKind: freshwater(cell)
-              ? "hydro"
+            siteKind: water
+              ? named
+                ? "hydro"
+                : "general"
               : cell.terrain === "ocean"
                 ? "wind"
                 : "general",
-            maxPeakW: facility?.peakW ?? 0,
-            ...(facility?.hydroSiteId
-              ? { hydroSiteId: facility.hydroSiteId }
-              : {}),
+            maxPeakW: water ? (named?.maxPeakW ?? 0) : (facility?.peakW ?? 0),
+            ...(named ? { hydroSiteId: named.hydroSiteId } : {}),
           },
     );
   }
@@ -656,11 +717,15 @@ export function regionalProjectSites(
     ({ tile, reserved }) =>
       !reserved && !tile.city && regionalTileCoordinates(tile.id),
   );
+  const conventionalHydro =
+    facility.fuel === "Hydro" && facility.peakWh === undefined;
   const required = requiredTerrain(facility);
   return (
-    required
-      ? available.filter(({ tile }) => required.includes(tile.terrain))
-      : available.filter(({ buildSite }) => buildSite)
+    conventionalHydro
+      ? available.filter(({ tile }) => tile.hydroSiteId)
+      : required
+        ? available.filter(({ tile }) => required.includes(tile.terrain))
+        : available.filter(({ buildSite }) => buildSite)
   ).map(({ tile }) => tile);
 }
 

@@ -16,6 +16,8 @@ import {
   type TerritoryTileDefinition,
 } from "../../data/TerritoryTiles";
 import { terrainLabel } from "../../data/TerrainLabels";
+import { getHydroSite } from "../../data/HydroSites";
+import { formatWatts } from "../../helpers/Format";
 import {
   territoryMapTileKey,
   type TerritoryMapTileKey,
@@ -177,6 +179,22 @@ export function projectSiteHoverReason(
     tileFitsFacility(view.tile, project)
     ? "Connect to this tile to build here"
     : "Unavailable for this project";
+}
+function placingConventionalHydro(project?: ProjectSelection): boolean {
+  return project?.fuel === "Hydro" && project.peakWh === undefined;
+}
+function hydroSiteHover(tile: TerritoryTileDefinition): string | undefined {
+  if (!tile.hydroSiteId) return undefined;
+  const site = getHydroSite(tile.hydroSiteId);
+  return site
+    ? `${site.name} · ${formatWatts(tile.maxPeakW, 6)} max`
+    : undefined;
+}
+function waterCrossing(tile: TerritoryTileDefinition): boolean {
+  return (
+    (tile as TerritoryTileDefinition & { waterRightOfWay?: boolean })
+      .waterRightOfWay === true
+  );
 }
 function sameTile(a: TerritoryTileView["tile"], b: TerritoryTileView["tile"]) {
   return (
@@ -1135,6 +1153,8 @@ export default function TerritoryHexMap({
   }, [mode, orderedPeers, ownColor, peerColors, seatIndex]);
   const tileHover = (view: TerritoryTileView) => {
     const { tile } = view;
+    const conventionalHydro = placingConventionalHydro(project);
+    const hydroLabel = conventionalHydro ? hydroSiteHover(tile) : undefined;
     const unavailable = (reason: string) => ({
       color: "var(--blackout-red)",
       reason,
@@ -1144,10 +1164,18 @@ export default function TerritoryHexMap({
       reason,
     });
     if (showingProjectSites && projectSites?.has(territoryMapTileKey(tile)))
-      return available("Compatible site");
+      return available(hydroLabel ?? "Compatible site");
     if (view.ownerKey && !view.owned)
       return { color: color(view.ownerKey), reason: "" };
     if (showingProjectSites && !view.facility && !tile.city) {
+      if (conventionalHydro && waterCrossing(tile) && !tile.hydroSiteId)
+        return available("Connect to cross. Not a hydro site.");
+      if (
+        conventionalHydro &&
+        (tile.terrain === "river" || tile.terrain === "lake") &&
+        !tile.hydroSiteId
+      )
+        return unavailable("Not a hydro site.");
       const siteProject =
         guidedSite && tile.id !== guidedSite ? undefined : project;
       return unavailable(projectSiteHoverReason(game, view, siteProject));
@@ -1946,6 +1974,9 @@ export default function TerritoryHexMap({
               ? money(projectSiteCapitalCost(projectSite))
               : undefined;
             const hover = tileHover(view);
+            const hydroLabel = placingConventionalHydro(project)
+              ? hydroSiteHover(tile)
+              : undefined;
             const pending = pendingIds.has(tile.id);
             const unaffordable = !!quote && quote.price > availableCash;
             const ownerText = view.ownerKey
@@ -2048,7 +2079,9 @@ export default function TerritoryHexMap({
                   undefined
                 }
                 data-unaffordable={unaffordable}
-                data-tooltip={projectSite ? projectLabel : tileTooltip}
+                data-tooltip={
+                  hydroLabel ?? (projectSite ? projectLabel : tileTooltip)
+                }
                 aria-busy={pending || undefined}
                 className={`territoryTileTarget${showName ? " territoryUtilityLabel" : ""}`}
                 style={
@@ -2066,11 +2099,13 @@ export default function TerritoryHexMap({
                 tabIndex={key === activeRoving ? 0 : -1}
                 aria-label={
                   showingProjectSites
-                    ? projectLabel
-                      ? `Inspect ${territoryTileLabel(tile)} · ${projectLabel}`
-                      : facility || tile.city
-                        ? label
-                        : `Inspect ${territoryTileLabel(tile)} · ${hover.reason || "unavailable for this project"}`
+                    ? hydroLabel
+                      ? `Inspect ${hydroLabel}`
+                      : projectLabel
+                        ? `Inspect ${territoryTileLabel(tile)} · ${projectLabel}`
+                        : facility || tile.city
+                          ? label
+                          : `Inspect ${territoryTileLabel(tile)} · ${hover.reason || "unavailable for this project"}`
                     : quote && pricePreview
                       ? `Connection price for ${territoryTileLabel(tile)} · ${money(quote.price)}`
                       : quote

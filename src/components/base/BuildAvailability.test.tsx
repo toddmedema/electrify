@@ -47,6 +47,7 @@ describe("getBuildAvailability", () => {
         remaining: [],
         eligible: [],
         selected: undefined,
+        pinnedToTile: false,
         largest: undefined,
       },
     });
@@ -78,6 +79,7 @@ describe("getBuildAvailability", () => {
         remaining: [],
         eligible: [],
         selected: undefined,
+        pinnedToTile: false,
         largest: undefined,
       },
     });

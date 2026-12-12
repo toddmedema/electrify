@@ -61,7 +61,7 @@ Prices use 2005 dollars, indexed by the existing seeded CPI:
   each with demand equivalent to 20 ordinary accounts. Account transfers scale with
   the existing dated market growth and update the company's demand mix.
   These city tiles have no building sites or inherited plants.
-- Hydro tiles cost $16 million and provide one fictional 20 MW hydro site.
+- Hydro tiles cost $16 million and provide one Valley development, capped at 20 MW.
   Geothermal tiles cost $14 million and provide one fictional 25 MW site.
   Facility construction is a separate purchase using the existing technologies,
   construction schedules and operating models. A commissioned hydro site remains
@@ -168,7 +168,8 @@ allowance for inventory displays. `tileFitsFacility` applies it at site selectio
 and authoritative purchase validation.
 
 Construction and paused projects reserve their cell immediately. Cities cannot be
-built over. Inland water supports only its designated hydro sites.
+built over. Inland water supports only its designated hydro sites. Other rivers
+and lakes are scenery.
 
 Across the Valley and its modded variants run in single-player. On custom co-op
 maps, the host resolves competing claims in command order. Each player's map

@@ -33,8 +33,8 @@ export default function HydroPrimer(props: {
           About Hydro
         </Typography>
         <Typography variant="body2">
-          Each plant uses a whole site. Reservoirs refill from rain and
-          snowmelt.
+          Each plant uses a whole hydro site, even a smaller one. Reservoirs
+          refill from rain and snowmelt.
         </Typography>
       </div>
       <IconButton

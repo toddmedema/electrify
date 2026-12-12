@@ -214,6 +214,7 @@ export default function DesktopBuildRail({
   onStorageEnergyCommit,
   onProject,
   onProjectDrag,
+  onShowMap,
 }: {
   game: GameType;
   project?: ProjectSelection;
@@ -225,6 +226,7 @@ export default function DesktopBuildRail({
   onStorageEnergyCommit?: (wattHours: number) => void;
   onProject?: (project: ProjectSelection | undefined) => void;
   onProjectDrag?: (project: ProjectSelection | undefined) => void;
+  onShowMap?: () => void;
 }) {
   const rail = React.useRef<HTMLElement>(null);
   const technologyList = React.useRef<HTMLDivElement>(null);
@@ -1035,7 +1037,7 @@ export default function DesktopBuildRail({
                             game,
                             facility.peakW,
                             ownedSite?.territoryId,
-                            ownedSite?.id,
+                            ownedSite?.id ?? siteId,
                           )
                       : undefined
                   }
@@ -1053,6 +1055,7 @@ export default function DesktopBuildRail({
                   territoryId={ownedSite?.territoryId}
                   tileId={ownedSite?.id}
                   lockedTile={!!ownedSite}
+                  onShowMap={facility.name === "Hydro" ? onShowMap : undefined}
                   resilienceOptions={resilienceBuildOptions(facility, game)}
                   onUseSiteMaximum={(size) => choose(facility, size)}
                   onUseMaxSize={(size) => choose(facility, size)}

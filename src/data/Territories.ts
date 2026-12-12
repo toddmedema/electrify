@@ -118,7 +118,7 @@ export const TERRITORIES: readonly TerritoryDefinition[] = [
           : benefit === "industrial"
             ? "Connect 400 larger service accounts in a mixed city. No plants or building sites transfer."
             : benefit === "hydro"
-              ? "One fictional 20 MW hydro development site. Construction and water limits still apply."
+              ? "Valley development · 20 MW. Construction and water limits still apply."
               : benefit === "geothermal"
                 ? "One fictional 25 MW underground heat site. Build a geothermal plant to use it."
                 : "Two general building sites for generators or storage.",
