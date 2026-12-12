@@ -39,6 +39,7 @@ jest.mock("firebase/firestore", () => ({
 }));
 
 jest.mock("../../Globals", () => ({
+  isDesktopScreen: () => false,
   getDb: jest.fn(() => ({})),
   getLocalStorage: jest.fn(() => globalThis.localStorage),
   login: jest.fn(),
