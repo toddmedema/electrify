@@ -142,7 +142,7 @@ test.each(["standard", "high"] as const)(
     const views = regionalMapViews(
       createGame({ scenarioId: 115, seed: 12345 }),
     );
-    const site = views.find(({ tile }) => tile.id === "frontier:1:0")!;
+    const site = views.find(({ tile }) => tile.id === "frontier:1:-1")!;
     expect(site.tile.terrain).toBe("river");
     const builder = new SceneBuilder({
       graphicsQuality,

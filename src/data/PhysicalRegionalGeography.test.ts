@@ -152,8 +152,9 @@ it.each([
   (city, from, to, estuary) => {
     const reached = connectedPhysicalWater(city, from, false);
     expect(reached.some(({ q, r }) => q === to[0] && r === to[1])).toBe(true);
-    if (estuary)
-      expect(reached.map(geography(city).terrainAt)).toContain("ocean");
+    expect(
+      !estuary || reached.map(geography(city).terrainAt).includes("ocean"),
+    ).toBe(true);
   },
 );
 
