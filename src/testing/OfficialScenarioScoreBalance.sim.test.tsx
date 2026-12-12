@@ -4,7 +4,6 @@ import {
   startingDollarRevenue,
   totalScore,
 } from "../helpers/Scoring";
-import { INTERN_ONE_BUILD_PLAYS } from "./BalancePlaybooks";
 import { expectNoViolations } from "./SimulationTestHelpers";
 import { runSimulation, type SimResultType } from "./Simulator";
 
@@ -28,7 +27,14 @@ it("scores a funded Wildfire Emergency win on Easy at zero or higher", () => {
     scenarioId: 111,
     difficulty: "Employee",
     seed: 12345,
-    ...INTERN_ONE_BUILD_PLAYS[111],
+    scheduledActions: [
+      { month: 0, type: "rate", dollarsPerkWh: 0.05 },
+      {
+        month: 10,
+        type: "build",
+        build: { name: "Solar", peakW: 8e6, financed: true },
+      },
+    ],
   });
   expectNoViolations(result);
   expect(result.builds).toHaveLength(1);
