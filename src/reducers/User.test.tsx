@@ -117,6 +117,46 @@ describe("scenario score versions", () => {
     },
   );
 
+  it.each([
+    [108, 300, 9900],
+    [111, 300, 9900],
+    [108, 10000, 10000],
+    [111, 10000, 10000],
+  ])(
+    "keeps scenario %i's higher archived best when a delayed profile reports %i",
+    async (scenarioId, score, expected) => {
+      const key = "v2:" + scenarioId;
+      const store = makeStore({
+        ...SIGNED_IN,
+        bests: { [key]: archived, local: archived },
+      });
+      let finish!: (value: unknown) => void;
+      mockGetDoc.mockReturnValueOnce(
+        new Promise((resolve) => {
+          finish = resolve;
+        }),
+      );
+      const pending = store.dispatch(loadProfile({ uid: SIGNED_IN.uid! }));
+      await store.dispatch(submitHighscore({ ...aSubmission(), scenarioId }));
+      finish({
+        exists: () => true,
+        data: () => ({
+          bests: { [key]: { ...archived, score }, remote: archived },
+        }),
+      });
+      await pending;
+      expect(store.getState().user.bests).toEqual({
+        local: archived,
+        remote: archived,
+        [key]: { ...archived, score: expected },
+        ["v3:" + scenarioId]: expect.objectContaining({
+          scoreVersion: 3,
+          score: 420,
+        }),
+      });
+      expect(mockSetDoc).toHaveBeenCalledTimes(1);
+    },
+  );
   it("only restores canonical current Steam bests", () => {
     const store = makeStore({ ...SIGNED_IN, bests: { "v2:108": archived } });
     const best = { ...archived, scoreVersion: 3, score: 400 };
