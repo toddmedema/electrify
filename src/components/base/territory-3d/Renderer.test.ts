@@ -383,7 +383,7 @@ test.each(["standard", "high"] as const)(
       siteKind: "open-land",
       maxPeakW: Infinity,
     });
-    const adjacentEdges = 0b111111;
+    const adjacentEdges = 0b000001;
     const streets = getCityStreetModel({ q: 0, r: 0, adjacentEdges });
     const buildings = getCityBuildingsModel(
       { variant: 0, adjacentEdges, hasTower: false },
