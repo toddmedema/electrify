@@ -1006,9 +1006,18 @@ async function checkCouchPurchases(
   ).toBeVisible();
   // Run again, so the menu below is what stops the clock.
   await runNormally(p1, p2);
-  await couch.input({ "101": ["menu"] });
   const gameMenu = page.getByRole("dialog", { name: "Game menu", exact: true });
-  await expectSharedMenu(page, gameMenu);
+  await test.step("simultaneous Menu presses open one shared menu", async () => {
+    await couch.input({ "101": ["menu"], "202": ["menu"] });
+    await expectSharedMenu(page, gameMenu);
+    await info.attach(
+      "repair-proof:simultaneous Menu presses open one shared menu",
+      {
+        body: "passed",
+        contentType: "text/plain",
+      },
+    );
+  });
   await expect(clock(p1)).toHaveAttribute("data-active-speed", "PAUSED");
   await expect(clock(p2)).toHaveAttribute("data-active-speed", "PAUSED");
   const forecast = p2.locator(".insights:visible .uplot").first();
@@ -1690,8 +1699,19 @@ test("TV couch applies padded bounds and exposes shared clock reasons through co
   await keepPlaying.focus();
   await couch.input({ "101": ["confirm"] });
   await expect(exit).toBeVisible();
-  await couch.input({ "202": ["confirm"] });
-  await expect(exit).toHaveCount(0);
+  await test.step("Back cancels Save & Quit for the requesting controller", async () => {
+    await couch.input({ "101": ["back"] });
+    await expect(exit).toBeVisible();
+    await couch.input({ "202": ["back"] });
+    await expect(exit).toHaveCount(0);
+    await info.attach(
+      "repair-proof:Back cancels Save & Quit for the requesting controller",
+      {
+        body: "passed",
+        contentType: "text/plain",
+      },
+    );
+  });
 
   const displaySettings = page.getByRole("button", {
     name: "Display settings",
