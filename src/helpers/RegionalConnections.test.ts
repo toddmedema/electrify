@@ -125,6 +125,7 @@ describe("connecting tiles in every scenario", () => {
     expect(built.facilities[0]).toMatchObject({
       tileId: city.tile.id,
       buildCost: city.facility.buildCost,
+      landCost: city.facility.landCost,
     });
     expect(currentTick(built)!.cash).toBeCloseTo(cash - review.required, 2);
 
@@ -175,7 +176,11 @@ describe("connecting tiles in every scenario", () => {
     expect(
       regionalMapViews(built).find(({ tile }) => tile.id === site.tile.id),
     ).toMatchObject({
-      operatingFacility: { name: "Solar", buildCost: site.facility.buildCost },
+      operatingFacility: {
+        name: "Solar",
+        buildCost: site.facility.buildCost,
+        landCost: riverFront,
+      },
     });
     expect(currentTick(built)!.cash).toBeCloseTo(cash - review.required, 2);
   });
