@@ -1,5 +1,6 @@
 import { expect, test } from "./fixtures";
 import { openFleet } from "./layout";
+import { waitForSavedGame } from "./save-fixture";
 
 test("one online visit stores everything a styled offline launch needs", async ({
   page,
@@ -195,4 +196,80 @@ test("installed play preloads official weather and enables custom cities after s
   await expect(
     page.getByRole("button", { name: "Start exploring", exact: true }),
   ).toBeEnabled();
+});
+
+test("a cold offline launch restores a paid regional connection and rejects corrupt atlas bytes", async ({
+  page,
+  context,
+}) => {
+  await page.addInitScript(() => localStorage.setItem("audioEnabled", "false"));
+  await page.goto("/?scenario=100");
+  await page.getByRole("button", { name: "Start game", exact: true }).click();
+  const pause = page.getByRole("button", { name: "pause", exact: true });
+  await expect(pause).toBeVisible();
+  if ((await pause.getAttribute("aria-pressed")) !== "true")
+    await pause.click();
+  const map = page.getByRole("region", { name: "Regional map workspace" });
+  await map.getByRole("button", { name: "Rapid connection mode" }).click();
+  await map
+    .getByRole("button", { name: /^Connect / })
+    .first()
+    .press("Enter");
+  const paid = (
+    await waitForSavedGame(
+      page,
+      (game) =>
+        game.regionalMapVersion === 4 && game.regionalConnections?.length === 1,
+      "the v4 connection receipt is saved",
+    )
+  ).regionalConnections;
+
+  await expect
+    .poll(async () =>
+      page.evaluate(() => Boolean(navigator.serviceWorker.controller)),
+    )
+    .toBe(true);
+  await context.setOffline(true);
+  await page.goto("/");
+  const resume = page.getByRole("button", { name: "Continue", exact: true });
+  await resume.click();
+  await expect(map).toBeVisible();
+  const resumed = await waitForSavedGame(
+    page,
+    (game) => game.regionalConnections?.at(0)?.tileId === paid?.[0].tileId,
+    "the cold offline game restores the same paid connection",
+  );
+  expect(resumed.regionalConnections).toEqual(paid);
+
+  const replaced = await page.evaluate(async () => {
+    for (const name of await caches.keys()) {
+      const cache = await caches.open(name);
+      const atlas = (await cache.keys()).find(
+        ({ url }) =>
+          new URL(url).pathname === "/data/physical-solo-water-v4.json",
+      );
+      if (!atlas) continue;
+      // This is valid atlas-shaped JSON with an incorrect build hash.
+      await cache.put(
+        atlas,
+        Response.json({
+          version: 1,
+          radius: 19,
+          regions: { SF: [37.8, -122.4, "1"] },
+        }),
+      );
+      return true;
+    }
+    return false;
+  });
+  expect(replaced).toBe(true);
+  await page.goto("/");
+  await expect(page.getByRole("alert")).toContainText(
+    "couldn't finish loading",
+  );
+  await expect(resume).toHaveCount(0);
+
+  await context.setOffline(false);
+  await page.getByRole("button", { name: "Retry", exact: true }).click();
+  await expect(resume).toBeVisible();
 });

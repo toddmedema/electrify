@@ -23,6 +23,7 @@ export async function loadPhysicalSoloWater(): Promise<void> {
   return (physicalSoloWater ??= fetch(PHYSICAL_SOLO_WATER_PATH, {
     integrity,
     mode: "same-origin",
+    cache: "no-cache",
   })
     .then(async (response) => {
       if (!response.ok)
