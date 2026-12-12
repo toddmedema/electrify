@@ -469,7 +469,14 @@ export function startDesktopInput(
     childList: true,
     subtree: true,
     attributes: true,
-    attributeFilter: ["aria-hidden", "hidden", "inert", "class", "style"],
+    attributeFilter: [
+      "aria-hidden",
+      "aria-modal",
+      "hidden",
+      "inert",
+      "class",
+      "style",
+    ],
   });
   // Text, disclosure and chart layout can settle after focus moves. Keep that actual
   // control exposed as its ancestors resize, without changing focus or a remembered scroll.

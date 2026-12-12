@@ -29,7 +29,17 @@ export function panMapWithController(
   }
   const length = Math.hypot(x, y);
   if (!length) return;
-  scope.querySelector(".territoryMapViewport:not([inert] *)")?.dispatchEvent(
+  const viewport = scope.querySelector<HTMLElement>(
+    ".territoryMapViewport:not([inert] *)",
+  );
+  if (!viewport) return;
+  // A stick movement from the site picker moves Confirm onto the map.
+  if (
+    document.activeElement?.closest('.tileWorkspaceProject[aria-modal="false"]')
+  ) {
+    viewport.focus({ preventScroll: true });
+  }
+  viewport.dispatchEvent(
     new CustomEvent<MapPan>(controllerMapPanEvent, {
       detail: { x: x / length, y: y / length },
     }),
