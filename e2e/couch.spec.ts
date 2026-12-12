@@ -1883,7 +1883,7 @@ test("TV couch applies padded bounds and fits the pause menu to its buttons", as
   await expect(
     menu.getByRole("button", { name: "Return to game", exact: true }),
   ).toBeFocused();
-  for (const label of ["Manual", "Settings", "Quit"]) {
+  for (const label of ["Manual", "Settings", "Main menu"]) {
     await couch.input({ "101": ["down"] });
     await expect(
       menu.getByRole("button", { name: label, exact: true }),
