@@ -31,7 +31,6 @@ import { generatorMaxPeakW } from "../../data/FacilityCapacity";
 import {
   catalogueLimitWatts,
   hydroSitePurchaseNote,
-  NEW_VALLEY_DAM_REASON,
   sizeContextLine,
 } from "../../helpers/SiteLimitCopy";
 import { useMoney } from "../base/CurrencyContext";
@@ -301,8 +300,6 @@ interface GeneratorBuildItemProps {
   ) => FacilityPurchaseSubmission;
   onBuilt?: () => void;
   onPickSite?: () => void;
-  /** Focus the largest remaining hydro site with the map's existing selection. */
-  onShowMap?: () => void;
   reviewAtSelectedSite?: boolean;
 }
 
@@ -320,7 +317,6 @@ export function GeneratorBuildItem(
   );
   const [open, setOpen] = React.useState(false);
   const siteSummary = React.useRef<HTMLDivElement>(null);
-  const showOnMap = React.useRef<HTMLButtonElement>(null);
   const resilienceOptions = props.resilienceOptions ?? [];
   const hasOptions = resilienceOptions.length > 0 && !!props.withResilience;
   const defaultSelection = (): ResilienceSelectionType =>
@@ -823,52 +819,22 @@ export function GeneratorBuildItem(
                   </Typography>
                 ) : (
                   !props.hydroAvailability.pinnedToTile && (
-                    <>
-                      <Typography variant="body2">
-                        {props.hydroAvailability.eligible.length} hydro{" "}
-                        {props.hydroAvailability.eligible.length === 1
-                          ? "site fits"
-                          : "sites fit"}
-                        {props.hydroAvailability.largest &&
-                          ` · largest ${formatWatts(props.hydroAvailability.largest.maxPeakW, 6)}`}
-                      </Typography>
-                      {props.onShowMap && props.hydroAvailability.largest && (
-                        <Button
-                          ref={showOnMap}
-                          size="small"
-                          aria-label={`Show ${props.hydroAvailability.largest.name} on map`}
-                          onClick={(event) => {
-                            event.stopPropagation();
-                            props.onShowMap?.();
-                          }}
-                        >
-                          Show on map
-                        </Button>
-                      )}
-                    </>
+                    <Typography variant="body2">
+                      {props.hydroAvailability.eligible.length} hydro{" "}
+                      {props.hydroAvailability.eligible.length === 1
+                        ? "site fits"
+                        : "sites fit"}
+                      {props.hydroAvailability.largest &&
+                        ` · largest ${formatWatts(props.hydroAvailability.largest.maxPeakW, 6)}`}
+                    </Typography>
                   )
                 )}
-              </Box>
-            )}
-          {props.previewSiteIssue === NEW_VALLEY_DAM_REASON &&
-            props.onShowMap && (
-              <Box sx={{ px: 2, pb: 1 }}>
-                <Button
-                  size="small"
-                  aria-label="Show Valley development on map"
-                  onClick={(event) => {
-                    event.stopPropagation();
-                    props.onShowMap?.();
-                  }}
-                >
-                  Show on map
-                </Button>
               </Box>
             )}
           {props.onDismissHydroPrimer && (
             <HydroPrimer
               onDismiss={() => {
-                (showOnMap.current ?? siteSummary.current)?.focus();
+                siteSummary.current?.focus();
                 props.onDismissHydroPrimer?.();
               }}
             />
@@ -1321,7 +1287,6 @@ export type Props = StateProps &
     buildGuide?: TutorialBuildGuide;
     reviewAtSelectedSite?: boolean;
     onPickSite?: (facility: GeneratorShoppingType) => void;
-    onShowMap?: () => void;
   };
 
 function BuildGenerators(props: Props): React.JSX.Element {
@@ -1765,7 +1730,6 @@ function BuildGenerators(props: Props): React.JSX.Element {
                     ? hydroAvailability
                     : undefined
                 }
-                onShowMap={g.name === "Hydro" ? props.onShowMap : undefined}
                 onUseSiteMaximum={
                   canUseSiteMaximum
                     ? (peakW) => {

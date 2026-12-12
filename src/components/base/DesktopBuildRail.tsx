@@ -253,7 +253,6 @@ export default function DesktopBuildRail({
   onProject,
   onHydroSize,
   onProjectDrag,
-  onShowMap,
 }: {
   game: GameType;
   project?: ProjectSelection;
@@ -267,7 +266,6 @@ export default function DesktopBuildRail({
   /** Resize the open Hydro project without writing the shared generator tick. */
   onHydroSize?: (project: ProjectSelection) => void;
   onProjectDrag?: (project: ProjectSelection | undefined) => void;
-  onShowMap?: () => void;
 }) {
   const rail = React.useRef<HTMLElement>(null);
   const technologyList = React.useRef<HTMLDivElement>(null);
@@ -1184,7 +1182,6 @@ export default function DesktopBuildRail({
                   territoryId={ownedSite?.territoryId}
                   tileId={ownedSite?.id}
                   lockedTile={!!ownedSite}
-                  onShowMap={facility.name === "Hydro" ? onShowMap : undefined}
                   resilienceOptions={resilienceBuildOptions(facility, game)}
                   onUseSiteMaximum={(size) => choose(facility, size)}
                   onUseMaxSize={(size) => choose(facility, size)}

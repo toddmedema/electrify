@@ -19,14 +19,12 @@ export default function BuildFacilities({
   onCategoryChange,
   onPickSite,
   reviewAtSelectedSite,
-  onShowMap,
 }: {
   category?: string;
   buildGuide?: TutorialBuildGuide;
   onCategoryChange?: (category: (typeof categories)[number][0]) => void;
   onPickSite?: (facility: FacilityShoppingType) => void;
   reviewAtSelectedSite?: boolean;
-  onShowMap?: () => void;
 }): React.JSX.Element {
   const dispatch = useAppDispatch();
   const game = useAppSelector((state) => state.game);
@@ -159,7 +157,6 @@ export default function BuildFacilities({
             onPickSite={onPickSite}
             reviewAtSelectedSite={reviewAtSelectedSite}
             buildGuide={buildGuide}
-            onShowMap={onShowMap}
           />
         )}
         {active === "BUILD_STORAGE" && (

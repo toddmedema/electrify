@@ -287,7 +287,6 @@ interface Props {
   detailFacilityId?: number | null;
   selected?: TerritoryMapTileKey;
   inspected?: TerritoryMapTileKey;
-  revealRequest?: { key: TerritoryMapTileKey };
   onSelect: (id: TerritoryMapTileKey, inspect?: boolean) => void;
   onCloseInspection?: (restoreTileFocus?: boolean) => void;
   onCloseProject?: (event: KeyboardEvent) => void;
@@ -315,7 +314,6 @@ export default function TerritoryHexMap({
   detailFacilityId,
   selected,
   inspected,
-  revealRequest,
   onSelect,
   onCloseInspection,
   onCloseProject,
@@ -586,7 +584,6 @@ export default function TerritoryHexMap({
   const worldWidth = size.width / scale;
   const worldHeight = size.height / scale;
   const focusAfterNavigation = React.useRef<TerritoryMapTileKey>();
-  const handledReveal = React.useRef<typeof revealRequest>();
   const pointer = React.useRef<{
     id: number;
     x: number;
@@ -1319,21 +1316,13 @@ export default function TerritoryHexMap({
     [scale, setCamera, worldHeight, worldWidth],
   );
   React.useLayoutEffect(() => {
-    if (!revealRequest || handledReveal.current === revealRequest) return;
-    const tile = byKey.get(revealRequest.key)?.tile;
-    if (!tile) return;
-    handledReveal.current = revealRequest;
-    focusAfterNavigation.current = revealRequest.key;
-    revealTile(tile);
-  }, [byKey, revealRequest, revealTile]);
-  React.useLayoutEffect(() => {
     if (!focusAfterNavigation.current) return;
     const target = stage.current?.querySelector<HTMLButtonElement>(
       `[data-map-target="${focusAfterNavigation.current}"]`,
     );
     target?.focus({ preventScroll: true });
     if (target) focusAfterNavigation.current = undefined;
-  }, [selected, cullCenter, revealRequest]);
+  }, [selected, cullCenter]);
   const inspectTile = (
     tile: TerritoryTileView["tile"],
     fromPointer: boolean,

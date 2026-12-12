@@ -3,11 +3,7 @@ import {
   initDataCenterCustomers,
   type DataCenterCustomerSources,
 } from "../../data/DataCenterCustomers";
-import { getHydroAvailability, getHydroSite } from "../../data/HydroSites";
-import {
-  multiplayerHydroAvailability,
-  multiplayerTerritoryViews,
-} from "../../helpers/MultiplayerTerritory";
+import { multiplayerTerritoryViews } from "../../helpers/MultiplayerTerritory";
 import { regionalMapViews } from "../../helpers/RegionalMap";
 import { unavailableMapConnectionReason } from "../../helpers/MapConnections";
 import "./MultiplayerTerritory.scss";
@@ -284,9 +280,6 @@ function TileNetwork(props: Props) {
     !reviewingBuildOpening &&
     !guidedBuildHidden;
   const [railFocusRequest, setRailFocusRequest] = React.useState(0);
-  const [mapRevealRequest, setMapRevealRequest] = React.useState<{
-    key: TerritoryMapTileKey;
-  }>();
   const [railSite, setRailSite] = React.useState<TerritoryTileId>();
   const [projectPending, setProjectPending] = React.useState(false);
   const [selected, setSelected] = useToolState<TerritoryMapTileKey | undefined>(
@@ -643,54 +636,6 @@ function TileNetwork(props: Props) {
   React.useEffect(() => {
     if (regional && inspected && !view && !planning) setInspected(undefined);
   }, [inspected, planning, regional, view]);
-  const showLargestHydroSite = React.useCallback(() => {
-    const focus = (site: (typeof views)[number]) => {
-      const key = territoryMapTileKey(site.tile);
-      setSelected(key);
-      setMapRevealRequest({ key });
-      if (!desktopRail) {
-        clearProject();
-        lastTile.current = key;
-        setInspected(key);
-        setInspectedFacilityId(undefined);
-        returnToMap?.(true);
-      }
-    };
-    const largest = (
-      territorial
-        ? multiplayerHydroAvailability(game, 1)
-        : getHydroAvailability(game, 1)
-    ).largest;
-    if (!largest) {
-      const parcel = views
-        .filter((view) => {
-          if (view.owned || view.reserved || !view.tile.hydroSiteId)
-            return false;
-          return (
-            getHydroSite(view.tile.hydroSiteId)?.name === "Valley development"
-          );
-        })
-        .sort(
-          (a, b) =>
-            Number(!!b.connectable) - Number(!!a.connectable) ||
-            a.visibilityDistance - b.visibilityDistance,
-        )[0];
-      if (parcel) focus(parcel);
-      return;
-    }
-    const site = views.find(
-      (view) => view.tile.hydroSiteId === largest.id && !view.reserved,
-    );
-    if (site) focus(site);
-  }, [
-    clearProject,
-    desktopRail,
-    game,
-    returnToMap,
-    setSelected,
-    territorial,
-    views,
-  ]);
   const projectVisible =
     (showingLiveProject ||
       (reviewingPowerCatalogue && !reviewCatalogueDismissed)) &&
@@ -961,7 +906,6 @@ function TileNetwork(props: Props) {
           onHydroSize={(selection) => {
             if (!projectBusy.current) setProject(selection);
           }}
-          onShowMap={showLargestHydroSite}
           onProjectDrag={
             reviewedStep === undefined ? setDraggedProject : undefined
           }
@@ -970,7 +914,6 @@ function TileNetwork(props: Props) {
       {views.length > 0 && (
         <TerritoryHexMap
           regional={!network}
-          revealRequest={mapRevealRequest}
           onCloseInspection={view ? closeTileWindow : undefined}
           onCloseProject={showingLiveProject ? dismissProject : undefined}
           inspectionWindow={
@@ -1082,7 +1025,6 @@ function TileNetwork(props: Props) {
                     if (!projectBusy.current) setProject(selection);
                   }}
                   onClose={dismissProject}
-                  onShowMap={showLargestHydroSite}
                   onBuilt={({ tile, connection }, facilityId) => {
                     const key = territoryMapTileKey(tile);
                     if (regional && inspected === key)

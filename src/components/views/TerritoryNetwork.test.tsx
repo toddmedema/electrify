@@ -1415,6 +1415,9 @@ it("sizes an oversized Hydro project to the largest site and restores the previo
   expect(preview).not.toHaveTextContent(
     /Not available here yet|Not enough cash/,
   );
+  expect(
+    within(preview).queryByRole("button", { name: /^Show .* on map$/i }),
+  ).not.toBeInTheDocument();
   await openProjectPlanner(
     screen.getByRole("button", { name: "Choose sites for Hydro" }),
   );
@@ -1504,29 +1507,32 @@ it("names a fitting hydro site and refuses one that cannot hold the plant", asyn
 });
 
 it.each([360, 390])(
-  "shows the largest named Hydro site after closing the %i px catalogue",
+  "uses only Select site to reach a named Hydro site from the %i px catalogue",
   async (width) => {
     const game = createGame({ scenarioId: 103, seed: 123 });
+    currentTick(game)!.cash = 1e9;
     const largest = getHydroAvailability(game, 1).largest!;
     const site = regionalMapViews(game).find(
       ({ tile }) => tile.hydroSiteId === largest.id,
     )!.tile;
     show(game, width);
     await openProjectPlanner(screen.getByRole("button", { name: "Build" }));
-    fireEvent.click(
-      within(catalogue()).getByRole("button", {
-        name: `Show ${largest.name} on map`,
-      }),
-    );
+    const build = within(catalogue());
     expect(
-      screen.queryByRole("region", { name: "Build" }),
+      build.queryByRole("button", { name: /^Show .* on map$/i }),
     ).not.toBeInTheDocument();
-    const target = screen.getByRole("button", { name: `Inspect ${site.id}` });
-    expect(target).toHaveAttribute("aria-pressed", "true");
-    fireEvent.click(
-      within(surface()).getByRole("button", { name: "Close tile" }),
-    );
-    expect(target).toHaveFocus();
+    const selectSite = build.getByRole("button", {
+      name: "Select site for Hydro",
+    });
+    expect(selectSite).toBeEnabled();
+    fireEvent.click(selectSite);
+    expect(
+      within(surface()).getByText("Choose a highlighted site."),
+    ).toBeVisible();
+    inspect(site.id);
+    expect(
+      within(surface()).getByRole("button", { name: "Cash" }),
+    ).toBeEnabled();
   },
 );
 
@@ -1548,17 +1554,9 @@ it("asks for a Valley development before a new dam and keeps the inherited lake 
   expect(
     screen.getByRole("button", { name: "Choose sites for Hydro" }),
   ).toHaveAttribute("aria-disabled", "true");
-  fireEvent.click(
-    within(preview).getByRole("button", {
-      name: "Show Valley development on map",
-    }),
-  );
   expect(
-    screen.getByRole("button", {
-      pressed: true,
-      name: /Valley development · 20MW/,
-    }),
-  ).toBeInTheDocument();
+    within(preview).queryByRole("button", { name: /^Show .* on map$/i }),
+  ).not.toBeInTheDocument();
   const dam = game.facilities.find(
     (facility) => facility.hydroSiteId === "scenario-116-champlain-hydro-site",
   )!;

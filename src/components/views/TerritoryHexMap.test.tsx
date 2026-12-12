@@ -1913,19 +1913,12 @@ function showNamedHydroMap() {
   function Workspace() {
     const live = useAppSelector((state) => state.game);
     const [selected, select] = React.useState(racine);
-    const [revealRequest, reveal] = React.useState<{
-      key: TerritoryMapTileKey;
-    }>();
     return (
       <TerritoryTilePurchasesProvider game={live}>
         <button type="button" onClick={() => select(yough)}>
           Show Yough
         </button>
-        <button type="button" onClick={() => reveal({ key: racine })}>
-          Reveal Racine
-        </button>
         <TerritoryHexMap
-          revealRequest={revealRequest}
           regional
           game={live}
           views={regionalMapViews(live)}
@@ -1945,41 +1938,6 @@ function showNamedHydroMap() {
   );
   return formatPurchasePrice(projectSiteCapitalCost(sites.get(racine)!));
 }
-
-it("reveals and focuses a selected Hydro site again after the camera pans away", () => {
-  jest.spyOn(HTMLElement.prototype, "clientWidth", "get").mockReturnValue(600);
-  jest.spyOn(HTMLElement.prototype, "clientHeight", "get").mockReturnValue(450);
-  showNamedHydroMap();
-  const viewport = screen.getByRole("region", { name: "Regional map" });
-  const racine = screen.getByRole("button", { name: /Inspect Racine/ });
-  const offset = () =>
-    viewport.style.getPropertyValue("--map-weather-offset-x");
-  const original = offset();
-  fireEvent.pointerDown(viewport, {
-    button: 1,
-    pointerId: 1,
-    clientX: 510,
-    clientY: 100,
-  });
-  fireEvent.pointerMove(viewport, {
-    buttons: 4,
-    pointerId: 1,
-    clientX: 30,
-    clientY: 100,
-  });
-  fireEvent.pointerUp(viewport, {
-    button: 1,
-    pointerId: 1,
-    clientX: 30,
-    clientY: 100,
-  });
-  const panned = offset();
-  expect(panned).not.toBe(original);
-  expect(racine).toHaveAttribute("aria-pressed", "true");
-  fireEvent.click(screen.getByRole("button", { name: "Reveal Racine" }));
-  expect(racine).toHaveFocus();
-  expect(offset()).not.toBe(panned);
-});
 
 it("prices only the named hydro sites that can hold the plant", () => {
   const price = showNamedHydroMap();
