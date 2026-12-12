@@ -373,6 +373,7 @@ export class SceneBuilder {
               view.offMapRiverEdge,
             )
           : undefined;
+      const onCityGrid = view.owned && view.developed ? true : undefined;
       let sharedCityBlock: TileScene["sharedCityBlock"];
       if (tile.terrain === "city" && cityBlockLots.has(`${tile.q},${tile.r}`)) {
         const { q, r } = tile;
@@ -570,7 +571,7 @@ export class SceneBuilder {
                   position,
                   fog: view.visibilityDistance,
                   active: false,
-                  onPlayerGrid: view.developed ? true : undefined,
+                  onPlayerGrid: onCityGrid,
                   model: getCityStreetModel(
                     { q: tile.q, r: tile.r, adjacentEdges: cityEdges },
                     cityOccupant,
@@ -585,7 +586,7 @@ export class SceneBuilder {
                   position,
                   fog: view.visibilityDistance,
                   active: false,
-                  onPlayerGrid: view.developed ? true : undefined,
+                  onPlayerGrid: onCityGrid,
                   model: getCityBuildingsModel(
                     terrainArtHash(tile.q, tile.r) >>> 28,
                     this.factories.graphicsQuality,
@@ -658,7 +659,6 @@ export class SceneBuilder {
       endpoints.set(tileKey, endpoint);
       instances.push(cell.terrain);
       if (cell.coast) instances.push(cell.coast);
-      const onCityGrid = view.developed ? true : undefined;
       if (cell.cityStreets) {
         if (cell.cityStreets.onPlayerGrid !== onCityGrid)
           cell.cityStreets = { ...cell.cityStreets, onPlayerGrid: onCityGrid };
