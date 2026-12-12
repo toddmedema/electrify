@@ -28,18 +28,27 @@ const occupiedModels = new WeakMap<MapModel, Map<number, MapModel>>();
 
 /** Share a few street layouts. Fixed roadside lots give large projects a separate silhouette. */
 export function getCityBuildingsModel(
-  variant: number,
+  {
+    variant,
+    adjacentEdges,
+    sharedBlock,
+    hasTower,
+  }: {
+    variant: number;
+    adjacentEdges: number;
+    sharedBlock?: "west" | "east";
+    hasTower: boolean;
+  },
   quality: GraphicsQuality = "standard",
   occupant?: MapModel,
-  adjacentEdges = 0,
-  sharedBlock?: "west" | "east",
 ): MapModel {
   const high = quality === "high";
   const urbanCore = adjacentEdges === 0b111111;
-  const blockVariant =
+  const sharedVariant =
     sharedBlock === "east" ? 2 : Number(sharedBlock === "west");
+  const layoutVariant = sharedVariant * 2 + Number(hasTower);
   const key =
-    (variant * 128 + 64 * Number(high) + adjacentEdges) * 3 + blockVariant;
+    (variant * 128 + 64 * Number(high) + adjacentEdges) * 6 + layoutVariant;
   const models = occupant
     ? (occupiedModels.get(occupant) ?? new Map<number, MapModel>())
     : vacantModels;
@@ -70,14 +79,6 @@ export function getCityBuildingsModel(
         roofColors[2],
       );
     }
-    if (high)
-      addContactPatch(contacts, {
-        x,
-        z: 0,
-        width: 0.102,
-        depth: 0.068,
-        opacity: 0.32,
-      });
   }
 
   const addBuilding = (
@@ -156,6 +157,7 @@ export function getCityBuildingsModel(
   };
 
   lots.forEach(([x, z], index) => {
+    if (hasTower && x === 0 && z === 0) return;
     // Reserve higher silhouettes for a few blocks and leave small greens between them.
     const districtCenter =
       !occupant &&
@@ -264,7 +266,7 @@ export function getCityBuildingsModel(
 
   const shadow = high ? contactShadowPart(contacts) : undefined;
   const result = model(
-    `city-buildings:${variant}:${quality}:${adjacentEdges}:${blockVariant}:${occupant?.key ?? "open"}`,
+    `city-buildings:${variant}:${quality}:${adjacentEdges}:${layoutVariant}:${occupant?.key ?? "open"}`,
     body,
     [],
     [

@@ -588,11 +588,14 @@ export class SceneBuilder {
                   active: false,
                   onPlayerGrid: onCityGrid,
                   model: getCityBuildingsModel(
-                    terrainArtHash(tile.q, tile.r) >>> 28,
+                    {
+                      variant: terrainArtHash(tile.q, tile.r) >>> 28,
+                      adjacentEdges: cityEdges,
+                      sharedBlock: sharedCityBlock,
+                      hasTower: kind === "tower",
+                    },
                     this.factories.graphicsQuality,
                     cityOccupant,
-                    cityEdges,
-                    sharedCityBlock,
                   ),
                 }
               : undefined,
