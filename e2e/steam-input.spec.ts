@@ -1,6 +1,6 @@
 import { expect, test, Page, Locator, TestInfo } from "./fixtures";
 import path from "node:path";
-import { waitForDesktopInput } from "./menu-keyboard";
+import { verifyMenuKeyboard, waitForDesktopInput } from "./menu-keyboard";
 import { expectReadableText, foregroundContrast } from "./contrast";
 import { decodeSave } from "../src/SaveEncoding";
 import type { SaveGameType, TerritoryTileId } from "../src/Types";
@@ -520,6 +520,46 @@ test.beforeEach(async ({ page }, info) => {
       },
     };
   }, setup);
+});
+
+test("desktop keyboard navigation waits for native display state", async ({
+  page,
+}) => {
+  await page.goto("/");
+  await page.evaluate(() => {
+    sessionStorage.setItem("mockKeepPreferencesOnReload", "true");
+    localStorage.setItem("musicVolume", "0.5");
+  });
+  await page.reload();
+  await waitForDesktopInput(page);
+  await expect(
+    page.getByRole("button", { name: "Play", exact: true }),
+  ).toBeFocused();
+  await page.evaluate(() => {
+    const desktop = window.electrifyDesktop!;
+    const getState = desktop.getState;
+    desktop.getState = async () => {
+      // Delay native replies after startup so Settings first renders disabled.
+      await new Promise((resolve) => setTimeout(resolve, 3000));
+      return getState();
+    };
+  });
+
+  const fullscreen = page.getByRole("switch", {
+    name: "Fullscreen",
+    exact: true,
+  });
+  const step = "ArrowDown focuses Fullscreen after native display state loads";
+  await test.step(step, async () => {
+    await Promise.all([
+      expect(fullscreen).toBeDisabled(),
+      verifyMenuKeyboard(page, "desktop"),
+    ]);
+    await test.info().attach(`repair-proof:${step}`, {
+      body: "passed",
+      contentType: "text/plain",
+    });
+  });
 });
 
 test("desktop home buttons share a width and Escape returns from menu pages @short-deck", async ({

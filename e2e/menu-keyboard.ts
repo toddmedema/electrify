@@ -68,7 +68,10 @@ export async function openSettingsWithKeyboard(page: Page): Promise<void> {
 }
 
 /** The same keyboard-only journey runs in Chromium and the packaged game. */
-export async function verifyMenuKeyboard(page: Page): Promise<void> {
+export async function verifyMenuKeyboard(
+  page: Page,
+  target?: "web" | "desktop",
+): Promise<void> {
   await openSettingsWithKeyboard(page);
   const appearance = page.getByRole("group", {
     name: "Appearance",
@@ -128,7 +131,7 @@ export async function verifyMenuKeyboard(page: Page): Promise<void> {
     exact: true,
   });
   await page.keyboard.press("ArrowDown");
-  if ((await fullscreen.count()) > 0) {
+  if (target !== "web" && (await fullscreen.count()) > 0) {
     await expect(fullscreen).toBeFocused();
     await expect(scale).toHaveValue("1");
     await page.keyboard.press("ArrowDown");
@@ -164,7 +167,8 @@ export async function verifyMenuKeyboard(page: Page): Promise<void> {
   await page.keyboard.press("Tab");
   await expect(scale).toHaveValue("1");
   await expect(page.locator("html")).toHaveCSS("font-size", "16px");
-  if ((await fullscreen.count()) > 0) await expect(fullscreen).toBeFocused();
+  if (target !== "web" && (await fullscreen.count()) > 0)
+    await expect(fullscreen).toBeFocused();
   else await expect(advanced).toBeFocused();
   // The desktop renderer can expose additional display controls before Sound.
   const sound = page.getByRole("switch", { name: "Sound", exact: true });
