@@ -29,9 +29,14 @@ import {
 } from "../data/RegionalGeography";
 import { territoryCoordinateHash } from "../data/Territories";
 import type { TerritoryTileDefinition } from "../data/TerritoryTiles";
+import {
+  LA_WILDFIRE_FOOTPRINT,
+  LA_WILDFIRE_SCENARIO_ID,
+} from "../data/WildfireFootprints";
 import { CUSTOMER_MARKET_MULTIPLIER } from "./Customers";
 import {
   HEX_NEIGHBORS,
+  isSingleLakeTile,
   STARTING_TERRITORY_BUFFER,
   territoryFade,
 } from "./HexNeighbors";
@@ -67,6 +72,9 @@ type RegionalTile = TerritoryTileDefinition & {
 const land = ({ terrain }: Cell) =>
   terrain !== "ocean" && terrain !== "lake" && terrain !== "river";
 const buildingLand = (cell: Cell) => land(cell) || isCityRiver(cell);
+export const regionalConnectionTerrain = (tile: TerritoryTileDefinition) =>
+  buildingLand(tile) || tile.terrain === "river" || tile.singleLake === true;
+
 const freshwater = ({ terrain }: Cell) =>
   terrain === "river" || terrain === "lake";
 
@@ -216,8 +224,7 @@ function layoutFor(
     plotNear(game.location, geography.offshore.lat, geography.offshore.long);
   const available = (cell: HexCoordinate) =>
     !placements.has(tileId(cell)) && !reserved.has(tileId(cell));
-  // A reservoir is drawn on spare land. It never takes land the company has paid to connect:
-  // the purchase would sit under water, and a saved receipt on a lake is refused.
+  // Illustrative reservoirs stay off paid land so the permanent connection keeps its terrain.
   const unbought = (cell: HexCoordinate) =>
     available(cell) &&
     !isCityTerrain(cells.get(tileId(cell))) &&
@@ -374,6 +381,7 @@ function layoutFor(
       maxPeakW: site?.maxPeakW ?? facility.peakW,
     });
   }
+  // Buying a connection to existing water doesn't change its named dam offer.
   const freeWater = (cell: Cell) => {
     const id = tileId(cell);
     const current = cells.get(id);
@@ -382,7 +390,6 @@ function layoutFor(
       freshwater(current) &&
       available(current) &&
       !isCityTerrain(current) &&
-      !bought.has(id) &&
       !siteOnTile.has(id)
     );
   };
@@ -418,11 +425,16 @@ function layoutFor(
     });
     unassigned.splice(best.index, 1);
   }
+  // The wildfire drill needs its authored fire path to remain combustible.
+  const reservoirLand = (cell: Cell) =>
+    unbought(cell) &&
+    (game.scenarioId !== LA_WILDFIRE_SCENARIO_ID ||
+      !LA_WILDFIRE_FOOTPRINT.includes(tileId(cell)));
   for (const site of unassigned) {
     const spare = firstSite(
-      spareLand(unbought),
+      spareLand(reservoirLand),
       1,
-      unbought,
+      reservoirLand,
       plotNear(game.location, site.lat, site.lon),
     );
     if (!spare) continue;
@@ -516,7 +528,16 @@ function layoutFor(
       });
       offMapRiverEdges.set(id, edge >= 0 ? edge : null);
     }
-    const base = { ...cell, id, territoryId: id };
+    const singleLake =
+      cell.terrain === "lake" &&
+      geography.terrainAt(cell) === "lake" &&
+      isSingleLakeTile(cell, geography.terrainAt);
+    const base = {
+      ...cell,
+      id,
+      territoryId: id,
+      ...(singleLake ? { singleLake: true as const } : {}),
+    };
     const facility = placements.get(id);
     const named = siteOnTile.get(id);
     const water = freshwater(cell);
@@ -678,7 +699,7 @@ export function regionalMapViews(
     };
   });
   if (game.multiplayer) return views;
-  // Land beside company property, including a tower still going up, can be connected.
+  // Company property, including a tower still going up, can anchor another connection.
   const reached = new Set(
     views.filter(({ owned }) => owned).map(({ tile }) => tile.id),
   );
@@ -687,7 +708,7 @@ export function regionalMapViews(
     return !view.owned &&
       !view.reserved &&
       !tile.city &&
-      buildingLand(tile) &&
+      regionalConnectionTerrain(tile) &&
       HEX_NEIGHBORS.some(([dq, dr]) =>
         reached.has(tileId({ q: tile.q + dq, r: tile.r + dr })),
       ) &&

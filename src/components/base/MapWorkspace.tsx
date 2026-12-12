@@ -4,7 +4,7 @@ import MapPanelSlide from "./MapPanelSlide";
 import { useAppDispatch, useAppSelector } from "../../Store";
 import { restoreToolTriggerFocus } from "../../FocusVisibility";
 import { navigate, tutorialViewedMapTool } from "../../reducers/GameActions";
-import { useControllerInput } from "../../desktop/InputPresentation";
+import { controllerReplacesPointer } from "../../desktop/InputPresentation";
 import { SIDE_TOOL_MIN_WIDTH, useWorkspaceLayout } from "../../WorkspaceLayout";
 import { BuildForecastProvider } from "./BuildForecast";
 import GameAppBar from "./GameAppBar";
@@ -65,9 +65,7 @@ export default function MapWorkspace({
   const presentation = useWorkspaceLayout(workspace, settings.interfaceScale);
   const { effectiveWidth } = presentation;
   const desktopMap = effectiveWidth >= SIDE_TOOL_MIN_WIDTH;
-  const controllerInput = useControllerInput();
-  const floating =
-    desktopMap && !controllerInput && window.electrifyCouch?.role !== "seat";
+  const floating = desktopMap && !controllerReplacesPointer();
   const requestedPanel = building ? undefined : candidate;
   const destination = projectBusy ? undefined : requestedPanel;
   const tileClose = React.useRef<() => void>();

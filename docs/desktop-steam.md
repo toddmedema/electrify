@@ -327,8 +327,10 @@ rate and capacity adjustments, chart inspection and Save & Quit.
 On Windows and Linux, the packaged manifest lives at `resources/steam-input/actions.vdf`; on
 macOS it lives at `Electrify.app/Contents/Resources/steam-input/actions.vdf`. The native process
 registers its absolute path with Steam Input. Button hints use Steam's current action origins and labels,
-so they follow the controller and the player's bindings. The hints appear after controller
-input and yield to keyboard or pointer input. Directional actions repeat while held; selection,
+so they follow the controller and the player's bindings. In single-player and online
+multiplayer, a connected controller does not replace the mouse or keyboard: clicks, typing,
+shortcuts and desktop map windows keep working. Local co-op seats still use the controller
+layout. The hints appear after controller input and yield to keyboard or pointer input. Directional actions repeat while held; selection,
 Back and gameplay shortcuts require a new press. Returning from an overlay, changing action sets
 or reconnecting requires held buttons to be released first. A disconnected controller pauses
 the game; reconnecting does not resume it automatically.
@@ -401,9 +403,10 @@ Before release, launch a private Steam build with the real App ID and test:
 
 Settings offers Standard (100%), Large (112.5%) and Larger (125%) text. This preference stays on
 the device. It scales interface typography, chart labels and controller hints together without
-changing the OS resolution or zooming the viewport. Controller navigation suppresses keyboard-only
-shortcut prompts; a physical keyboard restores them. Native mod import/template dialogs and the
-save-failure close warning temporarily request Steam's controller-to-mouse/keyboard navigation.
+changing the OS resolution or zooming the viewport. Solo and online play retain the fullscreen
+keyboard shortcuts alongside controller hints. Local co-op hides the shortcuts during controller
+navigation. Native mod import/template dialogs and the save-failure close warning temporarily
+request Steam's controller-to-mouse/keyboard navigation.
 Returning from a native dialog restores semantic controls and requires held buttons to be released.
 This integration still needs an actual SteamOS file-portal acceptance pass.
 
