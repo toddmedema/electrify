@@ -1,3 +1,6 @@
+import { buildSelectionBorder } from "./BorderGeometry";
+import { getCityBuildingsModel } from "./CityBuildings";
+import { getCityStreetModel } from "./CityStreets";
 import { facingDam, hydroTerrain } from "./HydroWater";
 import { WATERSHED_LEVEL_OFFSETS } from "./WaterSurface";
 import { hailModel, hailstoneRise } from "./Hailstones";
@@ -367,6 +370,60 @@ it.each(["wind", "offshore-wind"] as const)(
     renderer.dispose();
   },
 );
+test.each(["standard", "high"] as const)(
+  "draws %s city streets below selection and buildings above it",
+  (graphicsQuality) => {
+    const { renderer, gl } = setup();
+    const selection = buildSelectionBorder({
+      id: "green-uplands:site-1",
+      territoryId: "green-uplands",
+      q: 0,
+      r: 0,
+      terrain: "city",
+      siteKind: "open-land",
+      maxPeakW: Infinity,
+    });
+    const adjacentEdges = 0b111111;
+    const streets = getCityStreetModel({ q: 0, r: 0, adjacentEdges });
+    const buildings = getCityBuildingsModel(
+      { variant: 0, adjacentEdges, hasTower: false },
+      graphicsQuality,
+    );
+    renderer.update(
+      [
+        { ...selection, id: "city-streets", model: streets },
+        { ...selection, id: "city-buildings", model: buildings },
+        selection,
+      ],
+      { ...frame, graphicsQuality, motionAllowed: false },
+    );
+    flush(0);
+    // Identify each mesh by its distinct vertex count. A building can also
+    // appear in the earlier shadow pass, so compare its final draw.
+    const vertices = (part: MapModel["parts"][number]) =>
+      part.mesh.positions.length / 3;
+    const counts = [
+      ...streets.parts,
+      ...buildings.parts,
+      ...selection.model.parts,
+    ].map(vertices);
+    expect(new Set(counts).size).toBe(counts.length);
+    const draws = gl.drawArraysInstanced.mock.calls.map(([, , count]) => count);
+    const border = draws.indexOf(vertices(selection.model.parts[0]));
+    expect(border).toBeGreaterThanOrEqual(0);
+    expect(streets.parts).toHaveLength(2);
+    for (const street of streets.parts) {
+      const road = draws.lastIndexOf(vertices(street));
+      expect(road).toBeGreaterThanOrEqual(0);
+      expect(road).toBeLessThan(border);
+    }
+    expect(draws.lastIndexOf(vertices(buildings.parts[0]))).toBeGreaterThan(
+      border,
+    );
+    renderer.dispose();
+  },
+);
+
 it("draws the three existing border batches above relief, without depth writes or covering foreground objects", () => {
   const { renderer, gl } = setup();
   const part = (
