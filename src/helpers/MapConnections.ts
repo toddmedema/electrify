@@ -9,7 +9,10 @@ import {
   regionalConnectionQuote,
   regionalConnectionQuotes,
 } from "./RegionalConnections";
-import { regionalTileCoordinates } from "./RegionalMap";
+import {
+  regionalConnectionTerrain,
+  regionalTileCoordinates,
+} from "./RegionalMap";
 import { tilePurchaseQuote, tilePurchaseQuotes } from "./Territories";
 import { hasTerritoryNetwork, ownsTerritoryTile } from "./TerritoryTiles";
 import type { TerritoryTileView } from "./TerritoryMapState";
@@ -92,8 +95,7 @@ export function unavailableMapConnectionReason(
       ? multiplayerTerritoryClaimable(tile)
       : !tile.city &&
         !reserved &&
-        tile.terrain !== "lake" &&
-        tile.terrain !== "ocean" &&
+        regionalConnectionTerrain(tile) &&
         (mode !== "regional" || regionalTileCoordinates(tile.id));
   return ordinary
     ? "Connect an adjacent tile first."

@@ -1,4 +1,5 @@
 import {
+  regionalConnectionTerrain,
   regionalMapViews,
   regionalTileCoordinates,
   validRegionalPlacements,
@@ -162,8 +163,7 @@ function validRegionalConnectionStructure(game: GameType): boolean {
     return (
       !!tile &&
       !tile.city &&
-      tile.terrain !== "lake" &&
-      tile.terrain !== "ocean" &&
+      regionalConnectionTerrain(tile) &&
       connectionDistance ===
         Math.max(1, territoryHexDistance({ q: 0, r: 0 }, tile))
     );
@@ -264,8 +264,7 @@ export function validTerritoryNetwork(game: GameType): boolean {
     (game.regionalMapVersion !== 3 || game.multiplayer)
   )
     return false;
-  // A paid connection can outlast the dam on its river tile. Connection validation
-  // still rejects a retired dry plot that the map now renders as a lake.
+  // Paid corridors can outlast a dam. A flooded dry plot has no geographic lake to validate.
   if (!validRetiredRegionalDams(game)) return false;
   if (!isUtilityExpansionGame(game) && !isTutorialMapGame(game)) {
     return (

@@ -326,11 +326,12 @@ const CONNECTION_TERMINAL_COST_2005 = 2.4e6;
 const CONNECTION_LINE_COST_PER_HEX_2005 = 0.6e6;
 
 export function isOrdinaryTileConnection(tile: TerritoryTile): boolean {
-  // A rural river can be wired as a corridor. It is not a place to build.
+  // Rural rivers and single lakes can carry wires without providing a build site.
   return (
     !municipalUtilityAt(tile) &&
     (isGeneralBuildingLand(tile) ||
-      (tile.terrain === "river" && tile.siteKind === "general"))
+      ((tile.terrain === "river" || tile.singleLake === true) &&
+        tile.siteKind === "general"))
   );
 }
 
@@ -356,7 +357,9 @@ function availableLand(
   return (
     isLandTerritoryId(tile.territoryId) &&
     isValleyBoardTile(tile.id) &&
-    (tile.terrain === "river" || !isValleyWaterScenery(tile)) &&
+    (tile.terrain === "river" ||
+      tile.singleLake ||
+      !isValleyWaterScenery(tile)) &&
     !owns(tile)
   );
 }
