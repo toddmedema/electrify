@@ -112,6 +112,9 @@ test("TV controllers join, pick separate logos and start in a different region",
       openingWorld ??= world;
     },
   });
+  await page.addInitScript(() => {
+    Math.random = () => 0.25;
+  });
   await page.goto("/");
   const local = page.getByRole("button", { name: "Local Co-op", exact: true });
   await expect(local).toBeVisible();
@@ -299,6 +302,41 @@ test("TV controllers join, pick separate logos and start in a different region",
       seat.getByRole("dialog", { name: "This screen couldn't load" }),
     ).toHaveCount(0);
   }
+  await test.step("Back from a stick-aimed tile restores map control", async () => {
+    const p1 = couch.seats.get("local-p1")!.page;
+    const p2 = couch.seats.get("local-p2")!.page;
+    const rapidConnection = p2.getByRole("button", {
+      name: "Rapid connection mode",
+      exact: true,
+    });
+    const inspector = p2.locator(".tileWorkspaceInspector");
+    await couch.input({ "202": ["nextPane"] });
+    await expect(
+      p2.getByRole("region", { name: "Fleet", exact: true }),
+    ).toBeVisible();
+    await couch.input({ "202": ["previousPane"] });
+    await expect(rapidConnection).toBeFocused();
+    await couch.input({ "202": ["panLeft"] });
+    await expect(p2.locator('[data-controller-hovered="true"]')).toHaveCount(1);
+    await couch.input({ "202": ["confirm"] });
+    await expect(inspector).toBeVisible();
+    await couch.input({ "202": ["back"] });
+    await expect(inspector).toBeHidden();
+    await expect(rapidConnection).toBeFocused();
+    await couch.input({ "202": ["confirm"] });
+    await expect(rapidConnection).toHaveAttribute("aria-pressed", "true");
+    await expect(inspector).toBeHidden();
+    await expect(
+      p1.getByRole("button", { name: "Rapid connection mode" }),
+    ).toHaveAttribute("aria-pressed", "false");
+    await info.attach(
+      "repair-proof:Back from a stick-aimed tile restores map control",
+      {
+        body: "passed",
+        contentType: "text/plain",
+      },
+    );
+  });
   await couch.input({ "202": ["menu"] });
   await page
     .getByRole("dialog", { name: "Game menu", exact: true })
