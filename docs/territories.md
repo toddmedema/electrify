@@ -125,6 +125,11 @@ and authoritative purchase validation.
 
 On co-op maps, the host resolves competing claims in command order. Each player's
 map fades from their own property, including land they claim during play.
+The shared board grows by the same rule as the [regional map](regional-maps.md):
+every company's land keeps five spare rings beyond it, up to ring 18. Each client
+reads every company's land from the shared owners, so all players draw the same
+board, and a claim always borders the claimant's own land, which is enough for the
+host to check it. Appended rings never change the opening board.
 
 ## Capacity upgrades
 

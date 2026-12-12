@@ -35,7 +35,10 @@ import {
   type MultiplayerOpeningSite,
   type RegionalOpeningPlot,
 } from "../data/MultiplayerRegions";
-import { territoryCoordinateHash } from "../data/Territories";
+import {
+  frontierCoordinates,
+  territoryCoordinateHash,
+} from "../data/Territories";
 import type {
   InheritedDam,
   TerritoryTileDefinition,
@@ -46,6 +49,7 @@ import {
   STARTING_TERRITORY_BUFFER,
   territoryFade,
 } from "./HexNeighbors";
+import { grownBoardRadius } from "./BoardGrowth";
 import { cos } from "./Libm";
 import { terrainSuitsTechnology } from "./TechnologySiting";
 import {
@@ -126,6 +130,10 @@ interface Board {
   byId: Map<FrontierTerritoryId, BoardTile>;
   homes: FrontierTerritoryId[];
   starts: FrontierTerritoryId[][];
+  /** The outermost ring of `byId`. */
+  radius: number;
+  /** Unclaimed common land for a ring past the opening board. */
+  outerTile: (cell: HexCoordinate) => BoardTile;
 }
 
 const cachedBoards = new WeakMap<
@@ -520,7 +528,13 @@ function boardFor(
     byId.set(id, unclaimedTile(sample(cell)));
   }
 
-  const board = { byId, homes: homes.map(({ id }) => id), starts };
+  const board = {
+    byId,
+    homes: homes.map(({ id }) => id),
+    starts,
+    radius: mapRadius,
+    outerTile: (cell: HexCoordinate) => unclaimedTile(sample(cell)),
+  };
   cachedBoards.set(location, { key, board });
   return board;
 }
@@ -613,6 +627,38 @@ export function createMultiplayerTerritory(
   };
 }
 
+const grownBoards = new WeakMap<Board, Map<number, Board>>();
+
+/**
+ * The common board grows as companies do: every company's land keeps spare rings beyond it
+ * (`grownBoardRadius`). Each client reads all companies' land from the shared owners, so they
+ * draw the same board; a claim always borders the claimant's own land, which is enough to
+ * check it. Rings are appended, so the opening board and its tiles never change.
+ */
+function grown(game: GameType, board: Board): Board {
+  const rings = [
+    ...multiplayerOwnedTileIds(game),
+    ...(Object.keys(game.multiplayer?.tileOwners ?? {}) as TerritoryTileId[]),
+  ].flatMap((id) => {
+    const position = frontierCoordinates(id);
+    return position ? [hexRadius(position)] : [];
+  });
+  const radius = grownBoardRadius(board.radius, rings);
+  if (radius === board.radius) return board;
+  let sizes = grownBoards.get(board);
+  if (!sizes) grownBoards.set(board, (sizes = new Map()));
+  let result = sizes.get(radius);
+  if (!result) {
+    const byId = new Map(board.byId);
+    for (const cell of regionalHexes(radius))
+      if (hexRadius(cell) > board.radius)
+        byId.set(idAt(cell.q, cell.r), board.outerTile(cell));
+    result = { ...board, byId, radius };
+    sizes.set(radius, result);
+  }
+  return result;
+}
+
 function territories(game: GameType) {
   const state = game.multiplayer?.territorial;
   if (!state) return undefined;
@@ -631,7 +677,7 @@ function territories(game: GameType) {
     };
     boardsByOpening.set(openings, board);
   }
-  return board.map;
+  return grown(game, board.map);
 }
 
 const damTiles = new WeakMap<InheritedDam, BoardTile>();

@@ -31,11 +31,8 @@ import {
 import { territoryCoordinateHash } from "../data/Territories";
 import type { TerritoryTileDefinition } from "../data/TerritoryTiles";
 import { CUSTOMER_MARKET_MULTIPLIER } from "./Customers";
-import {
-  HEX_NEIGHBORS,
-  STARTING_TERRITORY_BUFFER,
-  territoryFade,
-} from "./HexNeighbors";
+import { HEX_NEIGHBORS, territoryFade } from "./HexNeighbors";
+import { grownBoardRadius, MAX_REGIONAL_PLACEMENT_RADIUS } from "./BoardGrowth";
 import { cos } from "./Libm";
 import { marketCompetitor, utilityMarketFor } from "./UtilityMarket";
 import { requiredTerrain } from "./TechnologySiting";
@@ -49,8 +46,6 @@ const MIN_CONNECTED_BUILD_SITES = 2;
 /** Vacant reservoirs kept on the board while named dams remain to be built. */
 const MIN_RESERVOIR_OFFERS = 2;
 // Allow validated plots in the new outer rings as well as the original placement area.
-const MAX_REGIONAL_PLACEMENT_RADIUS =
-  REGIONAL_MAP_RADIUS + 8 + STARTING_TERRITORY_BUFFER;
 const KM_PER_DEGREE = 111.195;
 const distance = (a: HexCoordinate, b: HexCoordinate) =>
   hexRadius({ q: a.q - b.q, r: a.r - b.r });
@@ -556,15 +551,17 @@ function layoutFor(
   const openingExtent = Math.max(
     ...Array.from(developed, (id) => hexRadius(cells.get(id)!)),
   );
-  while (radius < openingExtent + STARTING_TERRITORY_BUFFER) addRing();
-
-  // Keep paid sites on the board even after the fleet shrinks. Extend the layout
-  // after siting plants and their connections so purchased rings cannot move them.
-  for (const id of bought) {
-    const position = regionalTileCoordinates(id);
-    if (!position) continue;
-    while (radius < hexRadius(position)) addRing();
-  }
+  // The board grows as the company does: wired, acquired and bought land keeps spare rings
+  // beyond it. Paid sites stay on the board even after the fleet shrinks. Rings are appended
+  // after siting plants and their connections, so growth never moves an existing tile.
+  const boardRadius = grownBoardRadius(radius, [
+    openingExtent,
+    ...[...bought].flatMap((id) => {
+      const position = regionalTileCoordinates(id);
+      return position ? [hexRadius(position)] : [];
+    }),
+  ]);
+  while (radius < boardRadius) addRing();
 
   const tiles: RegionalTile[] = [];
   const offMapRiverEdges = new Map<FrontierTerritoryId, number | null>();
