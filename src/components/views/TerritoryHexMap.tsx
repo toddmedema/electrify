@@ -1468,6 +1468,8 @@ export default function TerritoryHexMap({
           : "Terrain, structures and utility ownership"
       }
       style={ownerPalette as MapStyle}
+      // Returning focus to a map control ends the previous stick aim.
+      onFocusCapture={clearControllerHover}
     >
       <MapStatusLayers
         showStatus={showStatusLayer}
