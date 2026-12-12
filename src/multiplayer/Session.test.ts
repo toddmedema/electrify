@@ -37,6 +37,7 @@ import type { BrowseState } from "./Browse";
 import type { WorkerRequest, WorkerResponse } from "./WorkerProtocol";
 import { COOP_TEST_SPEC } from "../testing/MultiplayerFixtures";
 import { DEFAULT_CUSTOM_SCENARIO } from "../data/Scenarios";
+import { REGIONAL_MULTIPLAYER_VERSION } from "../data/MultiplayerRegions";
 import { coopSelection } from "./Choosing";
 import { getBuildFacilityQuote } from "../data/Facilities";
 import { newMatchSpec } from "./WorkerProtocol";
@@ -1083,7 +1084,7 @@ test("a host can leave the interruption only after a confirmed epoch replaces it
       kind: "create",
       spec: expect.objectContaining({
         ...COOP_TEST_SPEC,
-        territorialVersion: 4,
+        territorialVersion: REGIONAL_MULTIPLAYER_VERSION,
         regionalLocations: [
           expect.objectContaining({ id: "SF" }),
           expect.objectContaining({ id: "Sacramento" }),
