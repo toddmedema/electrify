@@ -415,7 +415,9 @@ test("the first offline walkthrough leads to a mission that saves, resumes after
     page.getByRole("button", { name: "pause", exact: true }),
   ).toHaveAttribute("aria-pressed", "true");
   await page.getByRole("button", { name: "menu", exact: true }).click();
-  const quit = page.getByRole("menuitem", { name: "Quit", exact: true });
+  const quit = page
+    .getByRole("dialog", { name: "Game menu" })
+    .getByRole("button", { name: "Quit", exact: true });
   await expect(quit).toBeVisible();
   const closed = desktop.app.waitForEvent("close");
   await quit.click();
@@ -490,7 +492,10 @@ test("a failed desktop checkpoint keeps the game open and recovers before quitti
     });
   });
   await page.getByRole("button", { name: "menu", exact: true }).click();
-  await page.getByRole("menuitem", { name: "Quit", exact: true }).click();
+  await page
+    .getByRole("dialog", { name: "Game menu" })
+    .getByRole("button", { name: "Quit", exact: true })
+    .click();
   // Only the native warning asks the player what to do; the game shows the failed save inline.
   await expect(
     page.getByRole("button", { name: "Save failed · Manage saves" }),
@@ -539,7 +544,10 @@ test("a failed desktop checkpoint keeps the game open and recovers before quitti
   });
   const closed = app.waitForEvent("close");
   await page.getByRole("button", { name: "menu", exact: true }).click();
-  await page.getByRole("menuitem", { name: "Quit", exact: true }).click();
+  await page
+    .getByRole("dialog", { name: "Game menu" })
+    .getByRole("button", { name: "Quit", exact: true })
+    .click();
   await closed;
   await testInfo.attach("injected-save-failure.json", {
     body: JSON.stringify({

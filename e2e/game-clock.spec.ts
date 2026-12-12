@@ -57,7 +57,10 @@ test("the analog clock shows the game time and leaves every speed reachable @min
 
   const visibleMonth = await clock.locator(".gameClockDate").innerText();
   await bar.getByRole("button", { name: "menu", exact: true }).click();
-  await page.getByRole("menuitem", { name: "Settings", exact: true }).click();
+  await page
+    .getByRole("dialog", { name: "Game menu" })
+    .getByRole("button", { name: "Settings", exact: true })
+    .click();
   const preference = page.getByRole("combobox", { name: "Clock type" });
   await expect(preference).toHaveValue("analog");
   await preference.selectOption("digital");

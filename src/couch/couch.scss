@@ -20,6 +20,11 @@ html[data-couch-seat] {
     outline: 3px solid var(--focus-ring) !important;
     outline-offset: -3px;
   }
+  // The chart's caption and plot sit flush to the metric, unlike padded buttons.
+  &[data-controller-input="true"]
+    .buildOptionOutput[role="group"]#{focus.$controller-target} {
+    outline-offset: 4px;
+  }
   // That ring sits inside the border box, where a filled button's own blue would swallow it
   &[data-controller-input="true"]
     .MuiButton-contained#{focus.$controller-target} {
@@ -60,24 +65,6 @@ html[data-couch-shell-active="true"]
 .couchSettingsDialog .MuiDialog-paper > .screenPage {
   flex: 1 1 auto;
   overflow: hidden;
-}
-.couchPauseMenu {
-  padding: 24px;
-  .MuiButton-root {
-    min-height: 40px;
-    @media (pointer: coarse) {
-      min-height: 44px;
-    }
-    transition: none;
-    &:hover {
-      background: transparent;
-    }
-    &.MuiButton-text.MuiButton-colorPrimary:focus {
-      background: var(--interactive-blue);
-      color: var(--interactive-contrast);
-      outline-color: var(--filled-focus-ring) !important;
-    }
-  }
 }
 .couchControlsLegend {
   position: fixed;

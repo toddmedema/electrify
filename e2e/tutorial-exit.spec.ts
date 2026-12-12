@@ -51,7 +51,10 @@ test("the game menu returns directly to the main menu and leaves the unfinished 
     hud.getByRole("button", { name: "Exit", exact: true }),
   ).toHaveCount(0);
   await page.getByRole("button", { name: "menu", exact: true }).click();
-  await page.getByRole("menuitem", { name: "Main menu", exact: true }).click();
+  await page
+    .getByRole("dialog", { name: "Game menu" })
+    .getByRole("button", { name: "Main menu", exact: true })
+    .click();
   await expect(page.locator(".tutorialHud")).toBeHidden();
   await expect(
     page.getByRole("button", { name: "Play", exact: true }),

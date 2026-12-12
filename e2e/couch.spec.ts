@@ -9,6 +9,7 @@ import type {
   TestInfo,
 } from "@playwright/test";
 import { contrastRatio } from "./contrast";
+import { expectBuildChartFocusClearance } from "./build-chart-focus";
 import { createHash } from "node:crypto";
 import path from "node:path";
 import { TICK_MINUTES } from "../src/Constants";
@@ -676,6 +677,7 @@ test(
     await press("down");
     await expect(chart).toBeFocused();
     await expect(chart).toHaveCSS("outline-style", "solid");
+    await expectBuildChartFocusClearance(chart);
     await reviewScreenshot(first, {
       path: info.outputPath("build-chart-focus.png"),
       animations: "disabled",
@@ -2097,9 +2099,11 @@ test("TV couch applies padded bounds and fits the pause menu to its buttons", as
     ).toBeFocused();
   }
   await expect(menu.getByRole("button")).toHaveCount(4);
+  const stack = menu.locator(".pauseMenu");
+  await expect(stack).toBeVisible();
   expect(
-    await menu.evaluate((paper) => {
-      const stack = paper.querySelector<HTMLElement>(".couchPauseMenu")!;
+    await stack.evaluate((stack) => {
+      const paper = stack.closest('[role="dialog"]')!;
       const style = getComputedStyle(stack);
       const button = stack.querySelector("button")!.getBoundingClientRect();
       return Math.round(

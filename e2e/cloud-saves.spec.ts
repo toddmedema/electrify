@@ -256,9 +256,12 @@ for (const theme of ["dark"] as const) {
     await expect(invitation).toBeHidden();
     await expect(page.locator("#appbar:visible .saveStatus")).toHaveCount(0);
     await page.getByRole("button", { name: "menu", exact: true }).click();
-    await expect(page.getByRole("menuitem", { name: /Rename/ })).toHaveCount(0);
-    await page
-      .getByRole("menuitem", { name: "Save & Quit", exact: true })
+    const gameMenu = page.getByRole("dialog", { name: "Game menu" });
+    await expect(gameMenu.getByRole("button", { name: /Rename/ })).toHaveCount(
+      0,
+    );
+    await gameMenu
+      .getByRole("button", { name: "Save & Quit", exact: true })
       .click();
     await expect(invitation).toBeVisible();
     await expectSignInButtonsToFit(invitation);

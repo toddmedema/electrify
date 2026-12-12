@@ -182,7 +182,10 @@ test("Escape matches Back for Manual, Settings, and Saved games", async ({
       await page.keyboard.press("e");
       await expect(page.locator("main.base_main")).toHaveCount(1);
       await page.locator(".gameMenuButton").click();
-      await page.getByRole("menuitem", { name: title, exact: true }).click();
+      await page
+        .getByRole("dialog", { name: "Game menu" })
+        .getByRole("button", { name: title, exact: true })
+        .click();
       const heading = page.getByRole("heading", { name: title, exact: true });
       await expect(heading).toBeVisible();
       await expect(page.locator("main.base_main")).toHaveCount(1);
@@ -255,4 +258,55 @@ test("Escape returns from main menu pages without starting a game", async ({
   await expect(page.locator(".screenPage")).toHaveCount(0);
   await page.keyboard.press("Escape");
   await expect(page.locator("#menuCard")).toBeVisible();
+});
+
+test("Escape opens the center game menu when nothing is selected and closes it", async ({
+  page,
+}) => {
+  await page.addInitScript(() => {
+    localStorage.clear();
+    localStorage.setItem("audioEnabled", "false");
+  });
+  await page.goto("/?scenario=111");
+  await page.getByRole("button", { name: "Start game", exact: true }).click();
+  await expect(page.locator("#mapPane")).toBeVisible();
+  await expect(page.locator("main.base_main")).toHaveCount(1);
+  await page.keyboard.press("0");
+  await page.evaluate(() =>
+    (document.activeElement as HTMLElement | null)?.blur(),
+  );
+  await page.keyboard.press("Escape");
+  const menu = page.getByRole("dialog", { name: "Game menu" });
+  await expect(menu).toBeVisible();
+  await expect(menu).toHaveCSS("transform", "none");
+  const fit = await menu.evaluate((dialog) => {
+    const buttons = Array.from(dialog.querySelectorAll("button"));
+    const dialogBox = dialog.getBoundingClientRect();
+    const union = buttons.reduce(
+      (bounds, button) => {
+        const box = button.getBoundingClientRect();
+        return {
+          top: Math.min(bounds.top, box.top),
+          left: Math.min(bounds.left, box.left),
+          right: Math.max(bounds.right, box.right),
+          bottom: Math.max(bounds.bottom, box.bottom),
+        };
+      },
+      { top: Infinity, left: Infinity, right: 0, bottom: 0 },
+    );
+    return {
+      count: buttons.length,
+      widthGap: dialogBox.width - (union.right - union.left),
+      heightGap: dialogBox.height - (union.bottom - union.top),
+    };
+  });
+  expect(fit.count).toBeGreaterThan(1);
+  // 16px of padding on each side, plus the dialog border. Extra actions add height only.
+  expect(fit.widthGap).toBeGreaterThanOrEqual(24);
+  expect(fit.widthGap).toBeLessThanOrEqual(40);
+  expect(fit.heightGap).toBeGreaterThanOrEqual(24);
+  expect(fit.heightGap).toBeLessThanOrEqual(40);
+  await page.keyboard.press("Escape");
+  await expect(menu).toHaveCount(0);
+  await expect(page.locator("#mapPane")).toBeVisible();
 });

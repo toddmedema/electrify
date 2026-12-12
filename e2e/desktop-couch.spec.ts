@@ -7,6 +7,7 @@ import type {
 import { createWorld, roomViewBuilder } from "../src/multiplayer/World";
 import { COOP_TEST_SPEC } from "../src/testing/MultiplayerFixtures";
 import { loadSimData } from "../src/testing/SimData";
+import { expectBuildChartFocusClearance } from "./build-chart-focus";
 import {
   closeDesktop,
   createDesktopProfile,
@@ -336,6 +337,7 @@ test("both native couch seats show controller focus", async () => {
   const chart = card.getByRole("group", { name: "Typical monthly output" });
   await expect(chart).toHaveCSS("outline-style", "solid");
   await expect(chart).toBeInViewport();
+  await expectBuildChartFocusClearance(chart);
   await expect(review[0]).toHaveCSS("outline-style", "none");
   await expect(review[1]).toHaveCSS("outline-style", "solid");
   await expect
