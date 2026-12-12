@@ -26,6 +26,8 @@ type TileBase = {
   q: number;
   r: number;
   terrain: TerrainType;
+  /** Urban land on the banks of a river channel. */
+  urbanRiver?: true;
 };
 /** A dam a starting grid traded for cash, which setup may put back on its old plot. */
 export interface InheritedDam {

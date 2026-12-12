@@ -1,3 +1,12 @@
+import {
+  clipGroundPolygon,
+  clipToRiverBanks,
+  groundPlane,
+  groundRectangle,
+  isDryRiverLot,
+  type GroundBounds as Bounds,
+  type GroundPoint as Point,
+} from "./CityRiverBank";
 import { MeshBuilder } from "./MeshBuilder";
 import { rgb } from "./Palette";
 import {
@@ -7,14 +16,12 @@ import {
 } from "./Projection";
 import type { MapModel, RGB, Vec3 } from "./Types";
 
-type Point = readonly [x: number, z: number];
-type Bounds = { west: number; east: number; north: number; south: number };
-
 export interface CityStreetSite {
   q: number;
   r: number;
   /** City neighbors in HEX_NEIGHBORS order. */
   adjacentEdges: number;
+  river?: MapModel;
 }
 
 const blockWidth = 0.25;
@@ -34,44 +41,53 @@ const tileBounds: Bounds = {
   south: GROUND_RADIUS,
 };
 
-const planes = GROUND_HEX_CORNERS.map(([ax, az], edge) => {
-  const [bx, bz] = GROUND_HEX_CORNERS[(edge + 1) % 6];
-  const x = bz - az;
-  const z = ax - bx;
-  return { x, z, distance: x * ax + z * az };
-});
+const planes = GROUND_HEX_CORNERS.map((corner, edge) =>
+  groundPlane(corner, GROUND_HEX_CORNERS[(edge + 1) % 6]),
+);
 
-const edgeDistance = (edge: number, adjacentEdges: number): number =>
-  planes[edge].distance -
-  (adjacentEdges & (1 << edge) ? 0 : outerSetback * GROUND_RADIUS);
+function cityPlanes(adjacentEdges: number) {
+  return planes.map((plane, edge) => ({
+    ...plane,
+    distance:
+      plane.distance -
+      (adjacentEdges & (1 << edge) ? 0 : outerSetback * GROUND_RADIUS),
+  }));
+}
 
-function clipToCity(bounds: Bounds, adjacentEdges: number): Point[] {
-  let polygon: Point[] = [
-    [bounds.west, bounds.north],
-    [bounds.west, bounds.south],
-    [bounds.east, bounds.south],
-    [bounds.east, bounds.north],
-  ];
+/** Full blocks continue across shared edges. Along open land, leave a staggered row of
+ * smaller paved lots set back from the diagonal boundary. */
+function featheredPavement(
+  x: number,
+  z: number,
+  halfWidth: number,
+  halfDepth: number,
+  adjacentEdges: number,
+  variation: number,
+): Bounds | undefined {
+  let ratio = 1;
+  let joinsNextBlock = false;
   for (const [edge, plane] of planes.entries()) {
-    if (!polygon.length) break;
-    const limit = edgeDistance(edge, adjacentEdges);
-    const distance = ([x, z]: Point) => plane.x * x + plane.z * z - limit;
-    const clipped: Point[] = [];
-    let a = polygon[polygon.length - 1];
-    let da = distance(a);
-    for (const b of polygon) {
-      const db = distance(b);
-      if ((da < 0 && db > 0) || (da > 0 && db < 0)) {
-        const t = da / (da - db);
-        clipped.push([a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t]);
-      }
-      if (db <= 0) clipped.push(b);
-      a = b;
-      da = db;
+    const halfSpan =
+      Math.abs(plane.x) * halfWidth + Math.abs(plane.z) * halfDepth;
+    const clearance = plane.distance - plane.x * x - plane.z * z;
+    if (adjacentEdges & (1 << edge)) {
+      if (clearance <= halfSpan + 1e-8) joinsNextBlock = true;
+    } else {
+      ratio = Math.min(ratio, (clearance - 0.095 * GROUND_RADIUS) / halfSpan);
     }
-    polygon = clipped;
   }
-  return polygon;
+  if (!joinsNextBlock && ratio < 1) {
+    if (ratio < 0.34) return undefined;
+    // Rectangles step down independently at different block frontages.
+    halfWidth *= ratio * (0.82 + 0.03 * variation);
+    halfDepth *= ratio * (0.9 + 0.02 * (4 - variation));
+  }
+  return {
+    west: x - halfWidth,
+    east: x + halfWidth,
+    north: z - halfDepth,
+    south: z + halfDepth,
+  };
 }
 
 /** Low streets and buildings can sit beneath moving blades, but the site's fixed yard stays clear. */
@@ -101,7 +117,9 @@ function streetPainter(
   mesh: MeshBuilder,
   adjacentEdges: number,
   occupant?: MapModel,
+  river?: MapModel,
 ) {
+  const edgePlanes = cityPlanes(adjacentEdges);
   const footprint = occupant && cityProjectBounds(occupant);
   const margin = 0.018;
   const pad =
@@ -117,15 +135,19 @@ function streetPainter(
   return (bounds: Bounds, height: number, color: RGB) => {
     const paint = (part: Bounds) => {
       if (part.west >= part.east || part.north >= part.south) return;
-      const polygon = clipToCity(part, adjacentEdges);
+      const polygon = clipGroundPolygon(groundRectangle(part), edgePlanes);
+      const patches = river
+        ? clipToRiverBanks(polygon, part, river)
+        : [polygon];
       const lift = ([x, z]: Point): Vec3 => [x, height, z];
-      for (let i = 1; i < polygon.length - 1; i++)
-        mesh.triangle(
-          lift(polygon[0]),
-          lift(polygon[i]),
-          lift(polygon[i + 1]),
-          color,
-        );
+      for (const patch of patches)
+        for (let i = 1; i < patch.length - 1; i++)
+          mesh.triangle(
+            lift(patch[0]),
+            lift(patch[i]),
+            lift(patch[i + 1]),
+            color,
+          );
     };
     if (
       !pad ||
@@ -167,36 +189,48 @@ export function cityLotFits(
   halfWidth: number,
   halfDepth: number,
   adjacentEdges: number,
+  river?: MapModel,
 ): boolean {
-  return planes.every(
+  const fits = planes.every(
     (plane, edge) =>
       plane.x * x +
         plane.z * z +
         Math.abs(plane.x) * halfWidth +
         Math.abs(plane.z) * halfDepth <
-      edgeDistance(edge, adjacentEdges),
+      plane.distance -
+        (adjacentEdges & (1 << edge) ? 0 : outerSetback * GROUND_RADIUS),
+  );
+  return (
+    fits &&
+    (!river ||
+      isDryRiverLot(
+        {
+          west: x - halfWidth,
+          east: x + halfWidth,
+          north: z - halfDepth,
+          south: z + halfDepth,
+        },
+        river,
+      ))
   );
 }
 
-const streetModels = new Map<number, MapModel>();
-const occupiedStreetModels = new WeakMap<MapModel, Map<number, MapModel>>();
+const streetModels = new Map<string, MapModel>();
+const occupiedStreetModels = new WeakMap<MapModel, Map<string, MapModel>>();
 const phase = (index: number) =>
   ((index % avenueInterval) + avenueInterval) % avenueInterval;
 
 /** The lattice repeats in board space. Only zoning at the outer urban edges clips it early. */
 export function getCityStreetModel(
-  { q, r, adjacentEdges }: CityStreetSite,
+  { q, r, adjacentEdges, river }: CityStreetSite,
   occupant?: MapModel,
 ): MapModel {
   // Axial centers advance in whole block intervals along both of the board axes.
   const xPhase = phase(4 * q + 2 * r);
   const zPhase = phase(4 * r);
-  const key =
-    adjacentEdges * avenueInterval * avenueInterval +
-    xPhase * avenueInterval +
-    zPhase;
+  const key = `${adjacentEdges}:${xPhase}:${zPhase}:${river?.key ?? "land"}`;
   const models = occupant
-    ? (occupiedStreetModels.get(occupant) ?? new Map<number, MapModel>())
+    ? (occupiedStreetModels.get(occupant) ?? new Map<string, MapModel>())
     : streetModels;
   if (occupant) occupiedStreetModels.set(occupant, models);
   const cached = models.get(key);
@@ -204,8 +238,8 @@ export function getCityStreetModel(
 
   const mesh = new MeshBuilder();
   const avenues = new MeshBuilder();
-  const paint = streetPainter(mesh, adjacentEdges, occupant);
-  const paintAvenue = streetPainter(avenues, adjacentEdges, occupant);
+  const paint = streetPainter(mesh, adjacentEdges, occupant, river);
+  const paintAvenue = streetPainter(avenues, adjacentEdges, occupant, river);
   for (const column of columns) {
     for (const row of rows) {
       const x = column * blockWidth;
@@ -213,16 +247,15 @@ export function getCityStreetModel(
       // Extend paving under the asphalt to avoid a bright turf strip between them.
       const marginX = blockWidth / 2 - 0.012;
       const marginZ = blockDepth / 2 - 0.012;
-      paint(
-        {
-          west: x - marginX,
-          east: x + marginX,
-          north: z - marginZ,
-          south: z + marginZ,
-        },
-        0.0019,
-        sidewalk,
+      const lot = featheredPavement(
+        x,
+        z,
+        marginX,
+        marginZ,
+        adjacentEdges,
+        phase(column + row * 2 + xPhase + zPhase),
       );
+      if (lot) paint(lot, 0.0019, sidewalk);
     }
   }
   for (const i of columns.slice(0, -1)) {

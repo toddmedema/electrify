@@ -181,7 +181,7 @@ test.each(["standard", "high"] as const)(
     }
 
     expect(pavement).toBeDefined();
-    expect(buildings).toBeDefined();
+    expect(buildings?.model.parts[0].mesh.positions.length).toBeGreaterThan(0);
     const bank = pavement!.model.parts[0].mesh.positions;
     expect(bank.length).toBeGreaterThan(0);
     for (const part of [pavement!, buildings!].flatMap(
@@ -208,6 +208,36 @@ test.each(["standard", "high"] as const)(
         ),
     );
     expect(meetsBank).toBe(true);
+
+    const solar = {
+      name: "Solar",
+      fuel: "Sun",
+      peakW: 1e6,
+      yearsToBuildLeft: 0,
+    } as const;
+    const built = builder.build(
+      [{ ...site, facility: solar }],
+      views.map(({ tile }) => tile),
+      [],
+      0,
+      "run",
+    );
+    const facility = built.find(
+      ({ id }) => id === `structure:${site.tile.id}`,
+    )!;
+    expect(facility.model.terminals.length).toBeGreaterThan(0);
+    for (const {
+      mesh: { positions },
+      position,
+      motion,
+    } of facility.model.parts) {
+      if (motion) continue;
+      const [dx, , dz] = position ?? [0, 0, 0];
+      for (let i = 0; i < positions.length; i += 3)
+        expect(underwater(dx + positions[i], dz + positions[i + 2])).toBe(
+          false,
+        );
+    }
   },
 );
 

@@ -23,8 +23,8 @@ const courtyardTrees = rgb("#4e6245");
 
 const edgeLots = GROUND_HEX_CORNERS.map(([x, z]) => [x * 0.87, z * 0.87]);
 
-const vacantModels = new Map<number, MapModel>();
-const occupiedModels = new WeakMap<MapModel, Map<number, MapModel>>();
+const vacantModels = new Map<string, MapModel>();
+const occupiedModels = new WeakMap<MapModel, Map<string, MapModel>>();
 
 /** Share a few street layouts. Fixed roadside lots give large projects a separate silhouette. */
 export function getCityBuildingsModel(
@@ -33,11 +33,13 @@ export function getCityBuildingsModel(
     adjacentEdges,
     sharedBlock,
     hasTower,
+    river,
   }: {
     variant: number;
     adjacentEdges: number;
     sharedBlock?: "west" | "east";
     hasTower: boolean;
+    river?: MapModel;
   },
   quality: GraphicsQuality = "standard",
   occupant?: MapModel,
@@ -47,10 +49,9 @@ export function getCityBuildingsModel(
   const sharedVariant =
     sharedBlock === "east" ? 2 : Number(sharedBlock === "west");
   const layoutVariant = sharedVariant * 2 + Number(hasTower);
-  const key =
-    (variant * 128 + 64 * Number(high) + adjacentEdges) * 6 + layoutVariant;
+  const key = `${variant}:${quality}:${adjacentEdges}:${layoutVariant}:${river?.key ?? "land"}`;
   const models = occupant
-    ? (occupiedModels.get(occupant) ?? new Map<number, MapModel>())
+    ? (occupiedModels.get(occupant) ?? new Map<string, MapModel>())
     : vacantModels;
   if (occupant) occupiedModels.set(occupant, models);
   const cached = models.get(key);
@@ -168,7 +169,7 @@ export function getCityBuildingsModel(
       !occupant &&
       ((variant === 0 && adjacentEdges !== 0 && index === 6) ||
         (variant === 2 && urbanCore && index === 18)) &&
-      cityLotFits(x, z, 0.085, 0.071, adjacentEdges);
+      cityLotFits(x, z, 0.085, 0.071, adjacentEdges, river);
     if (!occupant) {
       if (
         z === 0 &&
@@ -203,6 +204,7 @@ export function getCityBuildingsModel(
       !occupant &&
       !districtCenter &&
       !tower &&
+      !river &&
       style === 0 &&
       Math.abs(x) < 0.4 &&
       (index + variant) % 2 === 0;
@@ -213,6 +215,7 @@ export function getCityBuildingsModel(
         ? 0.058
         : [0.082, 0.118, 0.106][buildingStyle];
     const depth = occupant ? 0.049 : [0.095, 0.114, 0.118][buildingStyle];
+    const bankScale = river ? 0.8 : 1;
     const height = occupant
       ? [0.022, 0.03, 0.027][buildingStyle]
       : tower
@@ -221,10 +224,17 @@ export function getCityBuildingsModel(
           ? 0.12
           : [0.044, 0.064, 0.068][buildingStyle] +
             ((index + variant) % 3) * 0.006;
-    const halfWidth = width / 2 + (paired ? 0.043 : 0);
+    const halfWidth = (width * bankScale) / 2 + (paired ? 0.043 : 0);
     if (
-      !occupant &&
-      !cityLotFits(x, z, halfWidth + 0.01, depth / 2 + 0.01, adjacentEdges)
+      (!occupant || river) &&
+      !cityLotFits(
+        x,
+        z,
+        halfWidth + 0.01,
+        (depth * bankScale) / 2 + 0.01,
+        adjacentEdges,
+        river,
+      )
     )
       return;
     const gap = 0.018;
@@ -260,13 +270,22 @@ export function getCityBuildingsModel(
         floors,
       );
     } else {
-      addBuilding(x, z, index, buildingStyle, width, depth, height, floors);
+      addBuilding(
+        x,
+        z,
+        index,
+        buildingStyle,
+        width * bankScale,
+        depth * bankScale,
+        height,
+        floors,
+      );
     }
   });
 
   const shadow = high ? contactShadowPart(contacts) : undefined;
   const result = model(
-    `city-buildings:${variant}:${quality}:${adjacentEdges}:${layoutVariant}:${occupant?.key ?? "open"}`,
+    `city-buildings:${key}:${occupant?.key ?? "open"}`,
     body,
     [],
     [

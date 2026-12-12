@@ -1,8 +1,10 @@
 import type { LocationType, TerrainType } from "../Types";
+import { isCityTerrain } from "../helpers/CityTerrain";
 import { closestHexEdge, HEX_NEIGHBORS } from "../helpers/HexNeighbors";
 import { cos } from "../helpers/Libm";
 import type { DataCenterCustomerSources } from "./DataCenterCustomers";
 import { territoryCoordinateHash } from "./Territories";
+import type { TerritoryTileDefinition } from "./TerritoryTiles";
 import terrainAtlas from "./RegionalTerrain.json";
 import urbanAtlas from "./RegionalUrban.json";
 import {
@@ -294,12 +296,13 @@ const urbanIndices = new Map(
 
 /** City terrain joined to the grid hub by adjacent City hexes. */
 export function connectedCityTiles<
-  T extends HexCoordinate & { terrain: TerrainType },
+  T extends HexCoordinate &
+    Pick<TerritoryTileDefinition, "terrain" | "urbanRiver">,
 >(tiles: Iterable<T>, home: HexCoordinate): T[] {
   const key = ({ q, r }: HexCoordinate) => `${q}:${r}`;
   const urban = new Map(
     Array.from(tiles)
-      .filter(({ terrain }) => terrain === "city")
+      .filter(isCityTerrain)
       .map((tile) => [key(tile), tile]),
   );
   const core = urban.get(key(home));
@@ -651,6 +654,7 @@ export interface RegionalGeography {
   offshore?: GeographicPoint;
   groundClimate?: RegionalGroundClimate;
   terrainAt: (cell: HexCoordinate) => TerrainType;
+  urbanRiverAt: (cell: HexCoordinate) => boolean;
 }
 
 export function getRegionalGeography(
@@ -754,19 +758,28 @@ export function getRegionalGeography(
     scenarioId === LA_WILDFIRE_SCENARIO_ID
       ? new Set<string>(LA_WILDFIRE_FOOTPRINT)
       : undefined;
+  const urbanLand = (q: number, r: number) => {
+    const key = `${q}:${r}`;
+    const index = urbanIndices.get(key);
+    return (
+      includeCity &&
+      !wildfireTerrain?.has(`frontier:${key}`) &&
+      ((q === 0 && r === 0) || (index !== undefined && urban?.[index] === "u"))
+    );
+  };
+  const urbanRiverAt = ({ q, r }: HexCoordinate) =>
+    water.get(`${q}:${r}`) === "river" &&
+    (urbanLand(q, r) ||
+      HEX_NEIGHBORS.filter(
+        ([dq, dr]) =>
+          !water.has(`${q + dq}:${r + dr}`) && urbanLand(q + dq, r + dr),
+      ).length >= 3);
   const terrainAt = ({ q, r }: HexCoordinate): TerrainType => {
     if (q === 0 && r === 0) return includeCity ? "city" : "plains";
     const key = `${q}:${r}`;
     const wet = water.get(key);
     if (wet) return wet;
-    const urbanIndex = urban ? urbanIndices.get(key) : undefined;
-    if (
-      includeCity &&
-      urbanIndex !== undefined &&
-      urban?.[urbanIndex] === "u" &&
-      !wildfireTerrain?.has(`frontier:${key}`)
-    )
-      return "city";
+    if (urbanLand(q, r)) return "city";
     const beyondAtlas = hexRadius({ q, r }) - REGIONAL_MAP_RADIUS;
     if (
       beyondAtlas > 0 &&
@@ -799,5 +812,6 @@ export function getRegionalGeography(
     offshore,
     groundClimate: sample?.groundClimate,
     terrainAt,
+    urbanRiverAt,
   };
 }

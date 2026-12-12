@@ -44,7 +44,7 @@ import type {
   UtilityAcquisitionId,
 } from "../../Types";
 import { UTILITY_AREAS } from "../../data/UtilityExpansion";
-import { TERRAIN_LABELS } from "../../data/TerrainLabels";
+import { terrainLabel } from "../../data/TerrainLabels";
 import {
   hasTerritoryNetwork,
   tileFitsFacility,
@@ -795,7 +795,7 @@ function TileNetwork(props: Props) {
     ? (operatingFacility?.name ??
       (tile.city
         ? (tile.city.name ?? citySizeLabel(tile.city.size))
-        : (view?.facility?.name ?? TERRAIN_LABELS[tile.terrain])))
+        : (view?.facility?.name ?? terrainLabel(tile))))
     : "Tile";
   const preferredSite =
     candidate ??

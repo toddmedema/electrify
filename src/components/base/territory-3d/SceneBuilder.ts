@@ -5,6 +5,7 @@ import type {
   TerritoryId,
 } from "../../../Types";
 import { isStorage } from "../../../Types";
+import { isCityTerrain } from "../../../helpers/CityTerrain";
 import type { CityGrowthSector } from "../../../helpers/CityDemand";
 import { farmLayout, terrainArtHash } from "./TerrainVariants";
 import type { TerritoryTileDefinition } from "../../../data/TerritoryTiles";
@@ -22,7 +23,8 @@ import {
 import { HEX_NEIGHBORS, waterPorts } from "../TerritoryHexGeometry";
 import type { HexWire } from "../TerritoryHexGeometry";
 import { getCityBuildingsModel } from "./CityBuildings";
-import { getCityStreetModel } from "./CityStreets";
+import { cityProjectBounds, getCityStreetModel } from "./CityStreets";
+import { riverProjectPlacement } from "./CityRiverBank";
 import { facilityContactModel } from "./ContactShadows";
 import { hailModel } from "./Hailstones";
 import { getTowerConstructionModel } from "./StructureModels";
@@ -73,6 +75,7 @@ interface TileScene {
   cabled: boolean;
   model?: MapModel;
   structureTerrain?: MapModel;
+  riverProject?: ReturnType<typeof riverProjectPlacement>;
   construction?: { stage: FacilityConstructionStage; model: MapModel };
   gridJunction?: MapInstance;
   structure?: MapInstance;
@@ -269,6 +272,7 @@ export class SceneBuilder {
   private wireModels: MapInstance[] = [];
   private tiles?: readonly TerritoryTileDefinition[];
   private terrainAt = new Map<string, TerrainType>();
+  private cityTiles = new Set<string>();
   private waterFlow: ReturnType<typeof waterwayFlow> = {
     direction: new Map(),
     stepsToOutlet: new Map(),
@@ -297,6 +301,9 @@ export class SceneBuilder {
       this.downstream = downstream;
       this.terrainAt = new Map(
         allTiles.map(({ q, r, terrain }) => [`${q},${r}`, terrain]),
+      );
+      this.cityTiles = new Set(
+        allTiles.filter(isCityTerrain).map(({ q, r }) => `${q},${r}`),
       );
       this.waterFlow = waterwayFlow(
         allTiles,
@@ -373,6 +380,7 @@ export class SceneBuilder {
               view.offMapRiverEdge,
             )
           : undefined;
+      const urban = isCityTerrain(tile);
       const onCityGrid = view.owned && view.developed ? true : undefined;
       let sharedCityBlock: TileScene["sharedCityBlock"];
       if (tile.terrain === "city" && cityBlockLots.has(`${tile.q},${tile.r}`)) {
@@ -486,7 +494,7 @@ export class SceneBuilder {
           terrain.supportY ?? 0,
           position[2],
         ];
-        const model = followsTerrain
+        const unfitted = followsTerrain
           ? this.factories.structure(kind, growth, size, undefined, terrain)
           : standardModel && kind === "hydro" && damAngle !== undefined
             ? facingDam(standardModel, damAngle)
@@ -508,7 +516,23 @@ export class SceneBuilder {
               : bits | (1 << edge),
           mouths,
         );
-        const cityEdges = tile.terrain === "city" ? neighborEdges("city") : 0;
+        const cityEdges = urban
+          ? HEX_NEIGHBORS.reduce(
+              (edges, [dq, dr], edge) =>
+                this.cityTiles.has(`${tile.q + dq},${tile.r + dr}`)
+                  ? edges | (1 << edge)
+                  : edges,
+              0,
+            )
+          : 0;
+        const urbanRiver =
+          urban && tile.terrain === "river" ? terrain : undefined;
+        const riverProject =
+          urbanRiver && unfitted && kind !== "hydro"
+            ? riverProjectPlacement(urbanRiver, cityProjectBounds(unfitted))
+            : undefined;
+        const model =
+          unfitted && riverProject ? riverProject(unfitted) : unfitted;
         const cityOccupant = kind === "tower" ? undefined : model;
         const coastModel = shoreline
           ? getCoastModel(
@@ -540,6 +564,7 @@ export class SceneBuilder {
           weather,
           cabled,
           structureTerrain: followsTerrain ? terrain : undefined,
+          riverProject,
           kind,
           size,
           growth,
@@ -564,41 +589,45 @@ export class SceneBuilder {
               },
             }),
           },
-          cityStreets:
-            tile.terrain === "city"
-              ? {
-                  id: `city-streets:${tileKey}`,
-                  position,
-                  fog: view.visibilityDistance,
-                  active: false,
-                  onPlayerGrid: onCityGrid,
-                  model: getCityStreetModel(
-                    { q: tile.q, r: tile.r, adjacentEdges: cityEdges },
-                    cityOccupant,
-                  ),
-                }
-              : undefined,
+          cityStreets: urban
+            ? {
+                id: `city-streets:${tileKey}`,
+                position,
+                fog: view.visibilityDistance,
+                active: false,
+                onPlayerGrid: onCityGrid,
+                model: getCityStreetModel(
+                  {
+                    q: tile.q,
+                    r: tile.r,
+                    adjacentEdges: cityEdges,
+                    river: urbanRiver,
+                  },
+                  cityOccupant,
+                ),
+              }
+            : undefined,
           sharedCityBlock,
-          cityBuildings:
-            tile.terrain === "city"
-              ? {
-                  id: `city-buildings:${tileKey}`,
-                  position,
-                  fog: view.visibilityDistance,
-                  active: false,
-                  onPlayerGrid: onCityGrid,
-                  model: getCityBuildingsModel(
-                    {
-                      variant: terrainArtHash(tile.q, tile.r) >>> 28,
-                      adjacentEdges: cityEdges,
-                      sharedBlock: sharedCityBlock,
-                      hasTower: kind === "tower",
-                    },
-                    this.factories.graphicsQuality,
-                    cityOccupant,
-                  ),
-                }
-              : undefined,
+          cityBuildings: urban
+            ? {
+                id: `city-buildings:${tileKey}`,
+                position,
+                fog: view.visibilityDistance,
+                active: false,
+                onPlayerGrid: onCityGrid,
+                model: getCityBuildingsModel(
+                  {
+                    variant: terrainArtHash(tile.q, tile.r) >>> 28,
+                    adjacentEdges: cityEdges,
+                    sharedBlock: sharedCityBlock,
+                    hasTower: kind === "tower",
+                    river: urbanRiver,
+                  },
+                  this.factories.graphicsQuality,
+                  cityOccupant,
+                ),
+              }
+            : undefined,
           coast: coastModel
             ? {
                 id: `coast:${tileKey}`,
@@ -704,9 +733,9 @@ export class SceneBuilder {
         cell.construction = {
           stage,
           model:
-            kind !== "hydro" || damAngle === undefined
-              ? construction
-              : facingDam(construction, damAngle),
+            kind === "hydro" && damAngle !== undefined
+              ? facingDam(construction, damAngle)
+              : (cell.riverProject?.(construction) ?? construction),
         };
       } else if (stage === undefined) cell.construction = undefined;
       const connection = view.connection;
@@ -885,8 +914,8 @@ export class SceneBuilder {
             );
           }
           const conductorColor =
-            byId.get(wire.from)?.tile.terrain === "city" &&
-            byId.get(wire.to)?.tile.terrain === "city"
+            isCityTerrain(byId.get(wire.from)?.tile) &&
+            isCityTerrain(byId.get(wire.to)?.tile)
               ? urbanConductor
               : PALETTE.steel;
           for (const span of route.spans) {

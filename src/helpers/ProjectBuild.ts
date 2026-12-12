@@ -1,3 +1,4 @@
+import { isCityTerrain } from "./CityTerrain";
 import {
   multiplayerBuildAvailability,
   multiplayerTerritoryTile,
@@ -245,7 +246,7 @@ export function projectMapSites(
     const quotes = new Map<boolean, FacilityShoppingType | undefined>();
     return new Map<TerritoryMapTileKey, ReadyProjectSite>(
       regionalProjectSites(views, project).flatMap((tile) => {
-        const urban = tile.terrain === "city";
+        const urban = isCityTerrain(tile);
         if (!quotes.has(urban))
           quotes.set(
             urban,

@@ -142,7 +142,7 @@ describe("connecting tiles in every scenario", () => {
   });
 
   it("quotes urban river frontage at the city land rate and rural river land at the outlying rate", () => {
-    const game = createGame({ scenarioId: 115, seed: 12345 });
+    const game = richGame(createGame({ scenarioId: 115, seed: 12345 }));
     const project = { name: "Solar", fuel: "Sun", peakW: 1e6 } as const;
     const landCost = (tileId: GameType["facilities"][number]["tileId"]) =>
       getBuildFacilityQuote(game, project, undefined, tileId)?.landCost;
@@ -152,6 +152,32 @@ describe("connecting tiles in every scenario", () => {
     const ruralRiver = landCost("frontier:2:-4");
     expect(riverFront).toBe(dryCity);
     expect(riverFront).toBeGreaterThan(ruralRiver!);
+
+    const sites = projectMapSites(game, project, regionalMapViews(game));
+    const site = sites.get("frontier:1:0")!;
+    expect(site).toMatchObject({
+      tile: { terrain: "river", urbanRiver: true },
+      owned: true,
+    });
+    expect(sites.has("frontier:2:-4")).toBe(false);
+    expect(site.facility.landCost).toBe(riverFront);
+    const review = projectReview(game, site, false);
+    const cash = currentTick(game)!.cash;
+    const built = gameReducer(
+      game,
+      buildFacility({
+        facility: site.facility,
+        tileId: site.tile.id,
+        financed: false,
+        reviewKey: review.buildKey,
+      }),
+    );
+    expect(
+      regionalMapViews(built).find(({ tile }) => tile.id === site.tile.id),
+    ).toMatchObject({
+      operatingFacility: { name: "Solar", buildCost: site.facility.buildCost },
+    });
+    expect(currentTick(built)!.cash).toBeCloseTo(cash - review.required, 2);
   });
 
   it("prices distance from the home city with the Valley's terrain-scaled hookup", () => {

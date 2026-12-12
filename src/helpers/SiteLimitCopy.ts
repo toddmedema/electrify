@@ -6,6 +6,7 @@ import {
   formatWattHours,
   formatWatts,
 } from "./Format";
+import { isCityRiver } from "./CityTerrain";
 import { terrainBuildingPowerLimit } from "./TerritoryCapacity";
 import {
   isGeneralBuildingLand,
@@ -86,7 +87,9 @@ export function tileSiteLimitLabel(
 ): string | undefined {
   if (tile.city) return undefined;
   if (isGeneralBuildingLand(tile)) {
-    const limits = ordinarySiteLimitList(tile.terrain);
+    const limits = ordinarySiteLimitList(
+      isCityRiver(tile) ? "city" : tile.terrain,
+    );
     return limits ? `Site limit · ${limits}` : undefined;
   }
   const limit = territoryTilePowerLimit(tile);

@@ -1,3 +1,4 @@
+import { isCityTerrain } from "./CityTerrain";
 import {
   type CitySizeType,
   type FacilityOperatingType,
@@ -100,6 +101,7 @@ type BoardGame = Pick<
 type Cell = HexCoordinate & {
   id: FrontierTerritoryId;
   terrain: TerrainType;
+  urbanRiver?: true;
   landMarket?: LocationType;
 };
 const idAt = (q: number, r: number): FrontierTerritoryId =>
@@ -225,6 +227,9 @@ function boardFor(
       ...point,
       id: idAt(point.q, point.r),
       terrain: geographies[area].terrainAt(local),
+      ...(geographies[area].urbanRiverAt(local)
+        ? { urbanRiver: true as const }
+        : {}),
       ...(regional ? { landMarket: locations[area] } : {}),
     };
   };
@@ -851,7 +856,7 @@ export function multiplayerBuildAvailability(
     .sort(
       (a, b) =>
         preference(a.tile) - preference(b.tile) ||
-        Number(a.tile.terrain === "city") - Number(b.tile.terrain === "city"),
+        Number(isCityTerrain(a.tile)) - Number(isCityTerrain(b.tile)),
     )[0]?.tile;
   const openLimitW = available.flatMap(({ limit }) =>
     limit > 0 ? [limit] : [],
