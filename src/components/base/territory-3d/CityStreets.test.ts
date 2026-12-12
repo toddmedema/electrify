@@ -17,6 +17,29 @@ test("sets urban pavement back when it reaches open terrain", () => {
   }
 });
 
+test("paving meets the asphalt without a strip of exposed ground", () => {
+  const { parts } = getCityStreetModel({ q: 0, r: 0, adjacentEdges: 63 });
+  // Compare the center block's east pavement to the west edge of its avenue.
+  const pavingEdges: number[] = [];
+  const roadEdges: number[] = [];
+  for (const {
+    mesh: { positions },
+    material,
+  } of parts) {
+    for (let i = 0; i < positions.length; i += 3) {
+      const [x, y, z] = positions.subarray(i, i + 3);
+      if (x <= 0 || x >= 0.125) continue;
+      if (!material && y < 0.002 && Math.abs(z) < 0.12) pavingEdges.push(x);
+      if (material === "city-avenue" && y < 0.0042) roadEdges.push(x);
+    }
+  }
+  expect(pavingEdges).not.toHaveLength(0);
+  expect(roadEdges).not.toHaveLength(0);
+  expect(Math.max(...pavingEdges)).toBeGreaterThanOrEqual(
+    Math.min(...roadEdges),
+  );
+});
+
 test("cuts street and pavement triangles away from an occupied lot", () => {
   const occupant: MapModel = {
     key: "facility-pad",
