@@ -37,7 +37,11 @@ import {
   multiplayerTerritoryViews,
 } from "../../helpers/MultiplayerTerritory";
 import { applyCommand, createWorld, roomView } from "../../multiplayer/World";
-import { COOP_TEST_SPEC, coopSeats } from "../../testing/MultiplayerFixtures";
+import {
+  COOP_TEST_SPEC,
+  LEGACY_DAM_TEST_SPEC,
+  coopSeats,
+} from "../../testing/MultiplayerFixtures";
 import { registerMultiplayerRuntime } from "../../multiplayer/Registry";
 import type { GameType, TerritoryTileId } from "../../Types";
 import { TICK_MINUTES } from "../../Constants";
@@ -1855,6 +1859,53 @@ it.each([
     );
   },
 );
+
+it("shows the inherited dam capacity on water even when Hydro is too large", () => {
+  loadSimData("SF");
+  const game = createWorld(
+    LEGACY_DAM_TEST_SPEC,
+    coopSeats(4),
+    "hydro-placement",
+    "opening",
+  ).grids[0];
+  const water = "frontier:-1:-1";
+  // Use the real inherited dam and quotes, with freshwater at the map boundary.
+  const views = multiplayerTerritoryViews(game).map((view) =>
+    view.tile.id === water
+      ? { ...view, tile: { ...view.tile, terrain: "lake" as const } }
+      : view,
+  );
+  const dam = views.find(({ tile }) => tile.id === water)!.tile;
+  expect(dam.hydroSiteId).toBeUndefined();
+  expect(dam.inheritedDam?.hydroSiteId).toBe("kelly-ridge-us");
+  const store = configureStore({ reducer: { game: () => game } });
+  const surface = (peakW: number) => {
+    const project = { name: "Hydro", fuel: "Hydro", peakW } as const;
+    return (
+      <Provider store={store}>
+        <TerritoryTilePurchasesProvider game={game}>
+          <TerritoryHexMap
+            game={game}
+            views={views}
+            project={project}
+            projectPlanning
+            projectSites={projectMapSites(game, project, views)}
+            selected={water}
+            onSelect={jest.fn()}
+          />
+        </TerritoryTilePurchasesProvider>
+      </Provider>
+    );
+  };
+  const { rerender } = render(surface(1e6));
+  const selected = () =>
+    screen.getByRole("button", { pressed: true, name: /Inspect/ });
+  expect(selected()).toHaveAccessibleName(/Already connected/);
+  rerender(surface(2e6));
+  expect(selected()).toHaveAccessibleName(
+    /Hydro is too large for this site\. Up to 1MW here\./,
+  );
+});
 
 it("offers Hydro crossing connections only when the river can be claimed", () => {
   const game = createGame({ scenarioId: 116, seed: 188 });
