@@ -36,6 +36,7 @@ import {
 import { territoryCoordinateHash } from "../data/Territories";
 import type { TerritoryTileDefinition } from "../data/TerritoryTiles";
 import { CUSTOMER_MARKET_MULTIPLIER } from "./Customers";
+import { scenarioOpeningMinute } from "./DateTime";
 import {
   HEX_NEIGHBORS,
   isSingleLakeTile,
@@ -192,6 +193,7 @@ function layoutFor(
     | "commissionedHydroSiteIds"
     | "date"
     | "retiredRegionalDams"
+    | "startingMonth"
     | "utilityExpansion"
     | "territoryNetwork"
     | "regionalMapVersion"
@@ -316,7 +318,7 @@ function layoutFor(
     if (
       namedSiting &&
       isConventionalHydro(facility) &&
-      (facility.minuteOperational ?? Infinity) > 0 &&
+      !operatingAtOpening(game.startingMonth, facility) &&
       !freshwater(cell)
     )
       continue;
@@ -358,7 +360,7 @@ function layoutFor(
     // supply the grid from the wider region.
     if (
       namedSiting &&
-      (!namedFacility || (namedFacility.minuteOperational ?? Infinity) > 0)
+      (!namedFacility || !operatingAtOpening(game.startingMonth, namedFacility))
     )
       continue;
     const site = getHydroSite(siteId);
@@ -386,7 +388,8 @@ function layoutFor(
 
   for (const facility of facilities) {
     if (projectedFacilities.has(facility.id)) continue;
-    if (isOffMapRegionalHydro(namedSiting, facility)) continue;
+    if (isOffMapRegionalHydro(namedSiting, facility, game.startingMonth))
+      continue;
     const fixed =
       isChernobyl(game) &&
       facility.startingAssetId &&
@@ -636,6 +639,7 @@ function regionalLayout(game: GameType, sources?: DataCenterCustomerSources) {
     game.customScenario?.hydroInventoryKey,
     game.seed,
     game.startingYear,
+    game.startingMonth,
     game.regionalMapVersion,
     namedSiting,
     citySize,
@@ -659,7 +663,7 @@ function regionalLayout(game: GameType, sources?: DataCenterCustomerSources) {
         name,
         startingAssetId,
         hydroSiteId,
-        (minuteOperational ?? Infinity) <= 0,
+        minuteOperational,
         peakW,
         tileId,
       ],
@@ -692,17 +696,29 @@ function regionalLayout(game: GameType, sources?: DataCenterCustomerSources) {
   return cached;
 }
 
+/** An inherited plant is already operating at the scenario's actual opening minute. */
+export function operatingAtOpening(
+  startingMonth: number | undefined,
+  facility: Pick<FacilityOperatingType, "minuteOperational">,
+): boolean {
+  return (
+    facility.minuteOperational !== undefined &&
+    facility.minuteOperational <= scenarioOpeningMinute(startingMonth)
+  );
+}
+
 /** A constructed regional dam without a tile is supplied from the wider region. */
 export function isOffMapRegionalHydro(
   soloRegional: boolean,
   facility: FacilityOperatingType,
+  startingMonth?: number,
 ): boolean {
   return (
     soloRegional &&
     isConventionalHydro(facility) &&
     !!facility.hydroSiteId &&
     facility.tileId === undefined &&
-    (facility.minuteOperational ?? Infinity) > 0
+    !operatingAtOpening(startingMonth, facility)
   );
 }
 

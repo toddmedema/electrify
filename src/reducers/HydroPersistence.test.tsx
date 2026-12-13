@@ -49,10 +49,12 @@ it.each([1, 7])(
       );
     const site = placed(game);
     expect(site).toBeDefined();
-    expect(isOffMapRegionalHydro(true, dam)).toBe(false);
+    expect(isOffMapRegionalHydro(true, dam, game.startingMonth)).toBe(false);
     for (const minuteOperational of [undefined, opening + 1]) {
       const project = { ...dam, minuteOperational };
-      expect(isOffMapRegionalHydro(true, project)).toBe(true);
+      expect(isOffMapRegionalHydro(true, project, game.startingMonth)).toBe(
+        true,
+      );
       expect(placed({ ...game, facilities: [project] })).toBeUndefined();
     }
     const sold = dispatch(game, sellFacility(dam.id));

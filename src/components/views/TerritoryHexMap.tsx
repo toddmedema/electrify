@@ -165,7 +165,7 @@ export function projectSiteHoverReason(
   const namedHydro =
     project?.fuel === "Hydro" &&
     project.peakWh === undefined &&
-    !!view.tile.hydroSiteId;
+    !!(view.tile.hydroSiteId || view.tile.inheritedDam);
   if (
     project &&
     (hasTerritoryNetwork(game) ||
@@ -1173,7 +1173,9 @@ export default function TerritoryHexMap({
   }, [mode, orderedPeers, ownColor, peerColors, seatIndex]);
   const tileHover = (view: TerritoryTileView) => {
     const { tile } = view;
-    const requiresNamedHydro =
+    const missingHydroSite =
+      !tile.hydroSiteId &&
+      !tile.inheritedDam &&
       placingConventionalHydro(project) &&
       (!regional || territorial || isSoloRegionalGame(game));
     const unavailable = (reason: string) => ({
@@ -1189,17 +1191,11 @@ export default function TerritoryHexMap({
     if (view.ownerKey && !view.owned)
       return { color: color(view.ownerKey), reason: "" };
     if (showingProjectSites && !view.facility && !tile.city) {
-      if (
-        requiresNamedHydro &&
-        view.connectable &&
-        waterCrossing(tile) &&
-        !tile.hydroSiteId
-      )
+      if (missingHydroSite && view.connectable && waterCrossing(tile))
         return available("Connect to cross. Not a hydro site.");
       if (
-        requiresNamedHydro &&
-        (tile.terrain === "river" || tile.terrain === "lake") &&
-        !tile.hydroSiteId
+        missingHydroSite &&
+        (tile.terrain === "river" || tile.terrain === "lake")
       )
         return unavailable("Not a hydro site.");
       const siteProject =

@@ -232,7 +232,11 @@ function FacilityListItem(props: FacilityListItemProps): React.JSX.Element {
       "facilityActions",
     )
   );
-  const offMapDam = isOffMapRegionalHydro(isSoloRegionalGame(game), facility)
+  const offMapDam = isOffMapRegionalHydro(
+    isSoloRegionalGame(game),
+    facility,
+    game.startingMonth,
+  )
     ? getHydroSite(facility.hydroSiteId ?? "")?.name
     : undefined;
   const underConstruction = facility.yearsToBuildLeft > 0;

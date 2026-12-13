@@ -4,6 +4,7 @@ import {
 } from "../data/TutorialMap";
 import { nextFacilityId } from "../helpers/FacilityIds";
 import {
+  operatingAtOpening,
   regionalMapViews,
   regionalProjectSite,
   regionalTileCoordinates,
@@ -255,6 +256,7 @@ import {
   getMonthYearFromMinute,
   getTimeFromTimeline,
   MINUTES_PER_MONTH,
+  scenarioOpeningMinute,
   summarizeHistory,
   summarizeTimeline,
 } from "../helpers/DateTime";
@@ -1790,7 +1792,7 @@ export const gameSlice = createSlice({
       const startingRate = checkpoint?.dollarsPerkWh ?? scenario.dollarsPerkWh;
       state.startingMonth = scenario.startingMonth;
       state.date = getDateFromMinute(
-        ((scenario.startingMonth ?? 1) - 1) * MINUTES_PER_MONTH,
+        scenarioOpeningMinute(scenario.startingMonth),
         scenario.startingYear,
       );
       state.startingYear = scenario.startingYear;
@@ -3248,7 +3250,8 @@ function applySellFacility(state: GameType, id: number): boolean {
   ) {
     const damTile =
       sold.tileId ??
-      (isSoloRegionalGame(state) && (sold.minuteOperational ?? Infinity) <= 0
+      (isSoloRegionalGame(state) &&
+      operatingAtOpening(state.startingMonth, sold)
         ? regionalMapViews(state).find(
             ({ operatingFacility }) => operatingFacility?.id === sold.id,
           )?.tile.id

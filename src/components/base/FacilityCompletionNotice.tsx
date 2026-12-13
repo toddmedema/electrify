@@ -54,6 +54,7 @@ export default function FacilityCompletionNotice({
   const notice = useAppSelector(selectConstructionPause);
   const facilities = useAppSelector(({ game }) => game.facilities);
   const soloRegional = useAppSelector(({ game }) => isSoloRegionalGame(game));
+  const startingMonth = useAppSelector(({ game }) => game.startingMonth);
   const card = useAppSelector(({ card }) => card.name);
   const [menu, setMenu] = React.useState<HTMLElement | null>(null);
   const selectedProject = React.useRef<number>();
@@ -70,7 +71,7 @@ export default function FacilityCompletionNotice({
   if (!notice || !completed?.length) return null;
 
   function facilityDestination(facility: FacilityOperatingType) {
-    return isOffMapRegionalHydro(soloRegional, facility)
+    return isOffMapRegionalHydro(soloRegional, facility, startingMonth)
       ? "FLEET"
       : "FACILITIES";
   }
