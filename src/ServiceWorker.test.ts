@@ -498,15 +498,10 @@ describe("cacheBuild", () => {
   const css = "/static/css/main.new.css";
   const js = "/static/js/main.new.js";
   const chunk = "/static/js/menu.new.chunk.js";
-  const atlas = "/data/physical-solo-water-v4.json";
+  const atlas = "/data/physical-solo-water-v5.json";
   const atlasBody =
     '{"version":1,"radius":19,"regions":{"SF":[37.8,-122.4,"1"]}}';
-  const atlases = [
-    atlas,
-    "/data/physical-solo-water-v5.json",
-    "/data/physical-shared-water-v5.json",
-    "/data/physical-shared-water-v6.json",
-  ];
+  const atlases = [atlas, "/data/physical-shared-water-v6.json"];
   const integrity = Object.fromEntries(
     atlases.map((path) => [
       path,
@@ -563,6 +558,9 @@ describe("cacheBuild", () => {
       const sw = buildWorker();
       await Promise.all(run(sw));
 
+      expect(
+        fetched(sw).filter((path) => /^\/data\/physical-/.test(path)),
+      ).toEqual(atlases);
       expect(sw.entries.has(css) && sw.entries.has(js)).toBe(true);
       expect(sw.entries.has(chunk)).toBe(true);
       expect(await sw.entries.get("/")!.text()).toBe(newPage);
