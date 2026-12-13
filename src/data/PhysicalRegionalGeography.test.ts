@@ -1583,3 +1583,15 @@ test("the downstream Nile keeps its surveyed face and both upstream branches in 
   expect(route).toContainEqual({ q: 3, r: -7 });
   expect(route).toContainEqual({ q: -2, r: 3 });
 });
+
+test("Stones River reaches Percy Priest Lake and the surveyed Cumberland from Nashville", () => {
+  const map = geography("Nashville");
+  expect((map.waterMaskAt?.({ q: 1, r: 0 }) ?? 0) & 2).toBe(2);
+  expect((map.waterMaskAt?.({ q: 2, r: 0 }) ?? 0) & 16).toBe(16);
+  const route = connectedPhysicalWater("Nashville", [2, 0], false);
+  expect(route).toContainEqual({ q: 1, r: 1 });
+  expect(route).toContainEqual({ q: 2, r: 1 });
+  expect(route).toContainEqual({ q: 0, r: -1 });
+  expect(route).toContainEqual({ q: -2, r: -1 });
+  expect(route).toContainEqual({ q: 4, r: -2 });
+});
