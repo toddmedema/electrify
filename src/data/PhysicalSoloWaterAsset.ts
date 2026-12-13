@@ -165,8 +165,12 @@ function readSharedWater(value: unknown): PhysicalWaterAtlas {
   const entries = Object.entries(atlas.buckets);
   if (!entries.length) throw new Error("Invalid shared regional water buckets");
   for (const [key, packed] of entries) {
+    // The sampler addresses each degree square by its canonical integer pair.
+    const [long, lat] = key.split(",", 2).map(Number);
     if (
-      !/^-?\d+,-?\d+$/.test(key) ||
+      !Number.isSafeInteger(long) ||
+      !Number.isSafeInteger(lat) ||
+      key !== `${long},${lat}` ||
       typeof packed !== "string" ||
       packed.length % 4 !== 0 ||
       !/^[A-Za-z0-9+/]+={0,2}$/.test(packed)
