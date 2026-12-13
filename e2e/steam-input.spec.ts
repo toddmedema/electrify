@@ -128,12 +128,11 @@ async function select(
       };
       if (!element || !active || active === document.body || state.focused)
         return { ...state, directions: ["down"], key: "body" };
-      if (
-        active.matches(".worldMapMarker,.territoryTileTarget") &&
-        !element.matches(".worldMapMarker,.territoryTileTarget")
-      ) {
+      const geography =
+        ".worldMapMarker,.territoryTileTarget,.territoryMapViewport";
+      if (active.matches(geography) && !element.matches(geography)) {
         // Every arrow belongs to map geography. Back returns to its toolbar.
-        return { ...state, directions: ["back"], key: "map" };
+        return { ...state, directions: [], key: "map" };
       }
       const target = element.getBoundingClientRect();
       const from = active.getBoundingClientRect();
@@ -254,7 +253,13 @@ async function select(
         "left",
       ]),
     ];
-    await input(page, directions[count % directions.length] as InputAction);
+    // Even on a repeat visit, arrows only move the map.
+    await input(
+      page,
+      movement.key === "map"
+        ? "back"
+        : (directions[count % directions.length] as InputAction),
+    );
     movement = await navigation();
   }
   expect(
