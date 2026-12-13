@@ -1495,6 +1495,9 @@ test("controller advances the first tutorial through inspection, chart and clock
   await expect(
     page.getByRole("button", { name: "Map layers", exact: true }),
   ).toBeFocused();
+  // Re-enter aim so reaching Next requires escaping the viewport, too.
+  await input(page, "panLeft");
+  await expect(viewport).toBeFocused();
   await select(page, hud.getByRole("button", { name: "Next", exact: true }));
   await input(page, "confirm");
   await expect(hud).toContainText("Start the clock");
