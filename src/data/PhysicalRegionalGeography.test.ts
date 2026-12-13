@@ -1172,3 +1172,76 @@ test("catalogue reach at Étang de Berre keeps its brackish salinity", () => {
   expect(map.terrainAt({ q: -1, r: -2 })).toBe("lake");
   expect(map.seasonalLakeAt?.({ q: -1, r: -2 })).toBe(true);
 });
+
+it.each([
+  ["Helsinki", 1, -1, "the Vantaanjoki near the coast"],
+  ["Krakow", 1, 2, "the Raba at Gdów"],
+  ["Krakow", -1, 3, "the Raba upstream of Dobczyce Reservoir"],
+  ["Bucharest", 1, -1, "the Colentina corridor"],
+  ["Vilnius", 1, 0, "the Vilnia east of Vilnius"],
+  ["Tallinn", 2, 0, "the Jägala east of Tallinn"],
+  ["Beirut", 0, 2, "the lower Damour"],
+  ["TelAviv", 0, 1, "the Ayalon south of Tel Aviv"],
+  ["Tashkent", 2, 0, "the middle Chirchiq east of Tashkent"],
+  ["Almaty", 0, 1, "the Almaty river near the mountain front"],
+  ["Tunis", -2, 0, "the Medjerda west of Tunis"],
+  ["Tunis", 1, -3, "the lower Medjerda near Utique"],
+] as const)("atlas audit %s shows %s,%s on %s", (id, q, r, _reach) => {
+  const map = geography(id);
+  expect(map.terrainAt({ q, r })).toBe("river");
+  expect(map.waterMaskAt?.({ q, r })).toBeGreaterThan(0);
+});
+
+it.each([
+  ["Bucharest", [0, 0], [1, 1], "the Dâmbovița through Bucharest"],
+  ["Sofia", [0, 1], [1, 0], "the upper Iskar near Pancharevo and Sofia"],
+  ["Minsk", [0, 0], [1, 1], "the Svislach across Minsk"],
+  ["Tallinn", [1, 0], [1, 3], "the Pirita from Tallinn into its upper basin"],
+  ["Moscow", [1, -1], [2, -2], "the Yauza through Moscow"],
+  ["Marrakesh", [0, -1], [-2, -1], "the Tensift north and west of Marrakesh"],
+] as const)(
+  "atlas audit %s links %j to %j along %s",
+  (id, start, [q, r], _reach) => {
+    expect(connectedPhysicalWater(id, start, false)).toContainEqual({ q, r });
+  },
+);
+
+it.each([
+  ["Tunis", -1, 1, "Sebkhet Sejoumi"],
+  ["Amman", -5, 3, "the hypersaline Dead Sea"],
+  ["Jerusalem", 2, 1, "the hypersaline Dead Sea"],
+  ["Cairo", -9, 7, "saline Lake Qarun"],
+  ["Istanbul", -2, 0, "Küçükçekmece Lagoon"],
+] as const)(
+  "atlas audit %s at %s,%s excludes freshwater builds on %s",
+  (id, q, r, _reach) => {
+    const map = geography(id);
+    expect(map.terrainAt({ q, r })).toBe("lake");
+    expect(map.seasonalLakeAt?.({ q, r })).toBe(true);
+  },
+);
+
+it.each([
+  ["Miami", 1, -1, "northern Biscayne Bay"],
+  ["Miami", -5, 7, "Card Sound"],
+] as const)(
+  "atlas audit %s at %s,%s maps seawater in %s",
+  (id, q, r, _reach) => {
+    expect(geography(id).terrainAt({ q, r })).toBe("ocean");
+  },
+);
+
+it.each([
+  ["Manama", -2, 7, "the main Hawar island"],
+  ["Naples", -4, 2, "Mount Epomeo on Ischia"],
+] as const)("atlas audit %s keeps %s,%s as land at %s", (id, q, r, _reach) => {
+  const map = geography(id);
+  expect(map.terrainAt({ q, r })).toBe(map.landTerrainAt({ q, r }));
+});
+
+test("atlas audit Istanbul keeps the charted southern face open to Marmara", () => {
+  expect(connectedPhysicalWater("Istanbul", [0, 0], false)).toContainEqual({
+    q: -1,
+    r: 1,
+  });
+});
