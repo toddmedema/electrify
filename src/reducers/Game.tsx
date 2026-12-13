@@ -3005,9 +3005,10 @@ function applyBuildFacility(
         )
       : undefined;
   if (placement && !placement.buildable) return false;
-  // Legacy callers submit a complete catalogue snapshot without a review. In
-  // that form a site ID is preview metadata, rather than a named project order.
+  // Unreviewed catalogue snapshots on published boards treat the site ID as
+  // preview metadata. On versioned solo boards, it identifies the requested dam.
   const order =
+    state.regionalHydroSitingVersion !== 1 &&
     "buildCost" in project &&
     payload.reviewKey === undefined &&
     project.hydroSiteId !== undefined
