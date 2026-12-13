@@ -1048,3 +1048,63 @@ test("Chennai retains separate urban rivers, restricted Pulicat water and Srihar
   expect(map.terrainAt({ q: 3, r: -7 })).not.toMatch(/^(lake|ocean|river)$/);
   expect(map.terrainAt({ q: 4, r: -8 })).toBe("ocean");
 });
+
+it.each([
+  ["SanDiego", 1, -1, "San Diego River in Mission Valley"],
+  ["Dallas", 3, 0, "East Fork Trinity below Lake Ray Hubbard"],
+  ["Manassas", 1, -1, "Bull Run near Manassas Park"],
+  ["Manassas", 0, 1, "the Bull Run and Occoquan junction"],
+  ["Columbus", 1, -2, "the Olentangy at Worthington"],
+  ["Columbus", 2, -1, "Big Walnut Creek at Gahanna"],
+  ["Indianapolis", -1, 0, "Eagle Creek at 10th Street"],
+  ["BurlingtonVT", -2, 4, "lower Otter Creek at Vergennes"],
+  ["Memphis", 2, -1, "the Wolf River northeast of Memphis"],
+  ["KansasCity", -1, 2, "the urban Blue River corridor"],
+  ["Perth", 0, 1, "the Canning River near Kent Street Weir"],
+  ["Ankara", -2, 0, "the west Ankara Çayı"],
+  ["Havana", -1, 1, "the middle Almendares"],
+  ["Manchester", -1, 0, "the Irwell and Ship Canal corridor"],
+  ["Johannesburg", 1, -2, "the Jukskei near the Lone Hill gauge"],
+  ["Ulaanbaatar", 0, 0, "the Tuul at the city gauge"],
+  ["Lima", 4, -1, "the upstream Rímac near Chosica"],
+] as const)("audited city %s at %s,%s shows %s", (id, q, r) => {
+  const map = geography(id);
+  expect(map.terrainAt({ q, r })).toBe("river");
+  expect(map.waterMaskAt?.({ q, r })).toBeGreaterThan(0);
+});
+
+it.each([
+  ["PIT", [1, 1], [0, 0], "Monongahela into the Ohio at the Point"],
+  ["Phoenix", [5, -3], [4, -1], "middle and lower Verde"],
+  ["SanAntonio", [0, 1], [0, 2], "lower urban San Antonio River"],
+  ["RutlandVT", [0, -1], [0, -2], "Otter Creek from Pittsford to Brandon"],
+  [
+    "WhiteRiverJunctionVT",
+    [0, -1],
+    [0, -2],
+    "the White River tributary corridor",
+  ],
+  ["Boston", [-1, 0], [-2, 1], "the Charles through Watertown and Waltham"],
+  ["Damascus", [0, 0], [-1, -1], "the Barada through Ghouta and Damascus"],
+  ["Recife", [0, 0], [-1, 0], "the Capibaribe from the city to port"],
+  ["Harare", [-3, 1], [-4, 0], "the Manyame links between its reservoirs"],
+] as const)("audited city %s links %j to %j along %s", (id, start, [q, r]) => {
+  expect(connectedPhysicalWater(id, start, false)).toContainEqual({ q, r });
+});
+
+it.each([
+  ["Cancun", 0, 1, "Laguna Nichupté"],
+  ["PortAuPrince", 3, 0, "Lake Azuei"],
+  ["PortAuPrince", 6, 1, "Lake Enriquillo"],
+] as const)(
+  "audited city %s at %s,%s excludes freshwater projects on %s",
+  (id, q, r) => {
+    const map = geography(id);
+    expect(map.terrainAt({ q, r })).toBe("lake");
+    expect(map.seasonalLakeAt?.({ q, r })).toBe(true);
+  },
+);
+
+test("audited city San Salvador keeps the charted Coatepeque caldera lake", () => {
+  expect(geography("SanSalvador").terrainAt({ q: -2, r: -2 })).toBe("lake");
+});
