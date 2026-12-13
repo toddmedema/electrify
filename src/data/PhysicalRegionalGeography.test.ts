@@ -1104,3 +1104,68 @@ it.each([
     expect(map.seasonalLakeAt?.({ q, r })).toBe(true);
   },
 );
+
+it.each([
+  ["SantoDomingo", 0, -1, "the Isabela north of Santo Domingo"],
+  ["SantoDomingo", 2, -2, "the upper Ozama corridor"],
+  ["PortAuPrince", 1, 0, "the Rivière Grise through Cul-de-Sac"],
+  ["Kingston", -1, -1, "the Rio Cobre corridor"],
+  ["GuatemalaCity", 0, 0, "upper Las Vacas"],
+  ["GuatemalaCity", -1, 2, "the Villalobos above Amatitlán"],
+  ["SanSalvador", 1, -2, "Acelhuate at Guazapa"],
+  ["Tegucigalpa", -1, 0, "Guacerique and Choluteca west arm"],
+  ["SanJoseCR", 1, -1, "Virilla north of San José"],
+  ["Quito", 0, 0, "the urban Machángara"],
+  ["BuenosAires", -1, 1, "the Matanza–Riachuelo upstream corridor"],
+  ["Cordoba", 3, 0, "the lower Suquía"],
+  ["Mendoza", -2, 2, "the Mendoza River near Dique Cipolletti"],
+  ["Edinburgh", -4, -2, "the Forth at Stirling"],
+  ["Marseille", 2, 0, "the Huveaune at Aubagne"],
+  ["Barcelona", 1, -2, "the Besòs north of Barcelona"],
+  ["Seville", 1, 1, "the Guadaíra tributary"],
+  ["Porto", 5, -1, "the Tâmega east of Porto"],
+  ["Porto", 2, 3, "the Paiva south of the Douro"],
+  ["Porto", 1, -1, "the Leça near Barreiros"],
+  ["Rome", 1, 0, "the eastern Aniene"],
+  ["Berlin", -1, -1, "the Havel north of Spandau"],
+  ["Berlin", 1, 2, "the Dahme and Schmöckwitz corridor"],
+  ["Munich", -1, 0, "the Würm in western Munich"],
+  ["Hamburg", 1, -1, "the upper Alster"],
+  ["Cologne", 2, -2, "the Wupper downstream of Wuppertal"],
+  ["Vienna", -1, 0, "the Wienfluss at Hütteldorf"],
+] as const)("catalogue reach %s at %s,%s shows %s", (id, q, r) => {
+  const map = geography(id);
+  expect(map.terrainAt({ q, r })).toBe("river");
+  expect(map.waterMaskAt?.({ q, r })).toBeGreaterThan(0);
+});
+
+it.each([
+  ["Caracas", [-1, 0], [1, 0], "Guaire through Caracas"],
+  ["LaPaz", [0, -1], [0, 2], "Choqueyapu through La Paz"],
+  ["Dublin", [-2, 0], [0, 0], "the Liffey from Leixlip to Dublin"],
+  ["Madrid", [0, 0], [0, -1], "the city Manzanares"],
+  ["Milan", [2, -2], [1, 0], "the Lambro between Monza and Milan"],
+  ["Palermo", [-1, 1], [0, 0], "the Oreto through Palermo"],
+  ["Munich", [-2, -1], [0, -2], "the Amper through Fürstenfeldbruck"],
+  ["Hamburg", [1, 1], [3, 0], "the Bille through Bergedorf"],
+  ["Cologne", [-2, -2], [-2, 0], "the Erft west of Cologne"],
+  ["Cologne", [1, 2], [2, 2], "the lower Sieg"],
+] as const)(
+  "catalogue reach %s connects %j to %j along %s",
+  (id, start, [q, r]) => {
+    expect(connectedPhysicalWater(id, start, false)).toContainEqual({ q, r });
+  },
+);
+
+test("catalogue reach from central Oslofjord continues to the outer fairway", () => {
+  expect(connectedPhysicalWater("Oslo", [-4, 6], true)).toContainEqual({
+    q: -5,
+    r: 8,
+  });
+});
+
+test("catalogue reach at Étang de Berre keeps its brackish salinity", () => {
+  const map = geography("Marseille");
+  expect(map.terrainAt({ q: -1, r: -2 })).toBe("lake");
+  expect(map.seasonalLakeAt?.({ q: -1, r: -2 })).toBe(true);
+});
