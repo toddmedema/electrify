@@ -135,6 +135,16 @@ describe("tile and menu labels", () => {
     expect(tileSiteLimitLabel(river)).toBeUndefined();
   });
 
+  it("keeps a named dam's cap on an urban riverbank", () => {
+    expect(
+      tileSiteLimitLabel({
+        ...tile("river", "hydro", 20e6),
+        urbanRiver: true,
+        hydroSiteId: "scenario-116-parcel-7-hydro",
+      }),
+    ).toBe("Valley development · 20MW max");
+  });
+
   it("keeps a named site to its own cap", () => {
     expect(
       tileSiteLimitLabel({
