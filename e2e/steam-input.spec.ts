@@ -1470,6 +1470,32 @@ test("controller advances the first tutorial through inspection, chart and clock
   await expect(hud).toContainText("nothing to zoom");
   await input(page, "confirm");
   await expect(hud).toContainText("Explore Map layers");
+  await test.step("Map layers explains how to leave map aiming", async () => {
+    await expect(prompt).toContainText("If the D-pad moves the map, press");
+    await expect(prompt).toContainText("to return to the map tools.");
+    await expect(
+      prompt.getByRole("img", { name: "B", exact: true }),
+    ).toHaveCount(2);
+    await test
+      .info()
+      .attach("repair-proof:Map layers explains how to leave map aiming", {
+        body: "passed",
+        contentType: "text/plain",
+      });
+  });
+  const viewport = page.locator(".territoryMapViewport");
+  await input(page, "panRight");
+  await expect(viewport).toBeFocused();
+  await expect(
+    viewport.locator('[data-controller-hovered="true"]'),
+  ).toHaveCount(1);
+  await input(page, "right");
+  await expect(viewport).toBeFocused();
+  await input(page, "back");
+  await expect(
+    page.getByRole("button", { name: "Map layers", exact: true }),
+  ).toBeFocused();
+  await select(page, hud.getByRole("button", { name: "Next", exact: true }));
   await input(page, "confirm");
   await expect(hud).toContainText("Start the clock");
   await expect(
