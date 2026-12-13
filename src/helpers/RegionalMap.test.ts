@@ -553,6 +553,26 @@ it("keeps two connected sites with a dense fleet or a Data Center start", () => 
   });
 });
 
+it("keeps the surveyed Carbon Fee terrain when its hydro catalogue exceeds the visible water", () => {
+  const game = createGame({ scenarioId: 100, seed: 931 });
+  const geography = getRegionalGeography(
+    game.location,
+    game.startingYear,
+    game.scenarioId,
+    undefined,
+    game.regionalMapVersion,
+  );
+  const landConvertedToWater = regionalMapViews(game).flatMap(({ tile }) =>
+    tile.schematicResource &&
+    tile.terrain === "lake" &&
+    geography.terrainAt(tile) !== "river" &&
+    geography.terrainAt(tile) !== "lake"
+      ? [tile.id]
+      : [],
+  );
+  expect(landConvertedToWater).toEqual([]);
+});
+
 it("also provides two connected sites in the opening Legacy generation", () => {
   expectConnectedBuildSites(createGame({ scenarioId: 117, seed: 931 }));
 });
