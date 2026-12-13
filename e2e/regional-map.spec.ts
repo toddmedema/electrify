@@ -4,7 +4,6 @@ import {
   openBuild,
   openCustomSetup,
   openFacilityInspectorDetails,
-  openMapProjectCatalogue,
   selectRegionalMapFacility,
   setMapProjectCapacity,
   showMapFacilityStatus,
@@ -42,7 +41,7 @@ test("builds a named off-map hydro project and saves its dam identity @minimum-p
 }) => {
   await page.emulateMedia({ reducedMotion: "reduce" });
   await startRegionalGame(page);
-  const build = await openMapProjectCatalogue(page);
+  const build = await openBuild(page);
   await setMapProjectCapacity(build, false, String(wToSliderTick(20e6)));
   await build
     .getByRole("button", { name: /^(Choose sites for|Select site for) Hydro$/ })
