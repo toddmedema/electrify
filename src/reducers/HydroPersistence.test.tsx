@@ -6,7 +6,7 @@ import { currentTick } from "../helpers/GameSelectors";
 import cloneDeep from "lodash.clonedeep";
 import { LOCATIONS, YEARS_PER_TICK } from "../Constants";
 import { DEFAULT_CUSTOM_SCENARIO } from "../data/Scenarios";
-import { GENERATORS } from "../data/Facilities";
+import { GENERATORS, getBuildFacilityQuote } from "../data/Facilities";
 import { getHydroAvailability } from "../data/HydroSites";
 import { createGame } from "../testing/Simulator";
 import { parseSave, serializeSave } from "../SaveGame";
@@ -20,6 +20,41 @@ function dispatch(state: GameType, action: Parameters<typeof gameReducer>[1]) {
 function quote(state: GameType) {
   return GENERATORS(state, 1000000, [], []).find((g) => g.name === "Hydro")!;
 }
+
+it("frees a cancelled off-map Hydro project and keeps a commissioned claim after save and sale", () => {
+  const starting = createGame({ scenarioId: 100, seed: 931 });
+  currentTick(starting)!.cash = 1e12;
+  const facility = {
+    name: "Hydro",
+    fuel: "Hydro",
+    peakW: 10e6,
+    hydroSiteId: "edward-c-hyatt-us",
+  } as const;
+  const order = buildFacility({ facility, financed: false });
+  const built = dispatch(starting, order);
+  const project = built.facilities.find(
+    ({ hydroSiteId }) => hydroSiteId === facility.hydroSiteId,
+  )!;
+  expect(project).toBeDefined();
+  expect(project.tileId).toBeUndefined();
+  expect(getBuildFacilityQuote(built, facility)).toBeUndefined();
+
+  const cancelled = dispatch(built, sellFacility(project.id));
+  expect(getBuildFacilityQuote(cancelled, facility)?.hydroSiteId).toBe(
+    facility.hydroSiteId,
+  );
+
+  project.yearsToBuildLeft = YEARS_PER_TICK / 2;
+  tickState(built);
+  const reopened = parseSave(JSON.parse(JSON.stringify(serializeSave(built))))!;
+  expect(reopened.game.commissionedHydroSiteIds).toContain(
+    facility.hydroSiteId,
+  );
+  const retired = dispatch(reopened.game, sellFacility(project.id));
+  expect(retired.retiredRegionalDams).toBeUndefined();
+  expect(getBuildFacilityQuote(retired, facility)).toBeUndefined();
+});
+
 it("round trips historical and reserved claims through real save validation after sale", () => {
   let state = createGame(options);
   state = buildFacilityWithDuration(state, quote(state), 0);

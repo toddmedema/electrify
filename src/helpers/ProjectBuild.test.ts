@@ -19,7 +19,11 @@ import {
 import { tilePurchaseQuotes } from "./Territories";
 import { territoryTileViews } from "./TerritoryMapState";
 import cloneDeep from "lodash.clonedeep";
-import gameReducer, { buildFacility, tickState } from "../reducers/Game";
+import gameReducer, {
+  buildFacility,
+  previewFacilityBuild,
+  tickState,
+} from "../reducers/Game";
 import { getDateFromMinute } from "./DateTime";
 import { TICK_MINUTES, TICKS_PER_YEAR } from "../Constants";
 import { parseSave, serializeSave } from "../SaveGame";
@@ -82,6 +86,44 @@ it("builds and restores a regional project on the selected plot", () => {
 });
 
 const hydroProject = { name: "Hydro", fuel: "Hydro", peakW: 10e6 } as const;
+
+it("prices and builds the requested off-map dam and rejects a stale review", () => {
+  const game = createGame({ scenarioId: 100, seed: 931 });
+  currentTick(game)!.cash = 1e12;
+  const choice = { ...hydroProject, hydroSiteId: "edward-c-hyatt-us" };
+  const otherChoice = { ...hydroProject, hydroSiteId: "donnells-us" };
+  const selected = getBuildFacilityQuote(game, choice)!;
+  expect(selected).toMatchObject({
+    hydroSiteId: "edward-c-hyatt-us",
+    maxPeakW: 400e6,
+  });
+  const other = getBuildFacilityQuote(game, otherChoice)!;
+  expect(other.buildCost).toBe(selected.buildCost);
+  expect(
+    getBuildFacilityQuote(game, { ...choice, peakW: 400e6 + 1 }),
+  ).toBeUndefined();
+
+  const reviewKey = facilityConstructionReview(game, selected, false).key;
+  const order = { facility: choice, financed: false, reviewKey };
+  expect(
+    gameReducer(game, buildFacility({ ...order, facility: otherChoice })),
+  ).toBe(game);
+
+  const built = gameReducer(game, buildFacility(order));
+  const plant = built.facilities.find(
+    ({ hydroSiteId }) => hydroSiteId === choice.hydroSiteId,
+  );
+  expect(plant).toBeDefined();
+  expect(plant?.tileId).toBeUndefined();
+  expect(currentTick(built)!.cash).toBeCloseTo(
+    currentTick(game)!.cash - selected.buildCost,
+    2,
+  );
+  expect(gameReducer(built, buildFacility(order))).toBe(built);
+  expect(() => previewFacilityBuild(built, selected)).toThrow(
+    "This facility is unavailable at the selected site",
+  );
+});
 
 it("rejects a reviewed regional Hydro purchase when the same-priced dam on the plot changes", () => {
   const game = createGame({ scenarioId: 100, seed: 123 });
