@@ -20,6 +20,7 @@ import {
 } from "../data/HydroSites";
 import {
   connectedCityTiles,
+  CURRENT_REGIONAL_MAP_VERSION,
   getRegionalGeography,
   hexRadius,
   regionalGroundClimate,
@@ -168,7 +169,8 @@ function boardFor(
 ): Board {
   const regional = isRegionalMultiplayerVersion(version);
   const publishedV5 = version === PUBLISHED_SHARED_MULTIPLAYER_VERSION;
-  const shared = publishedV5 || version === REGIONAL_MULTIPLAYER_VERSION;
+  const current = version === REGIONAL_MULTIPLAYER_VERSION;
+  const shared = publishedV5 || current;
   if (
     regional &&
     (regionalOpening?.locations.length !== seatCount ||
@@ -198,7 +200,7 @@ function boardFor(
       game.startingYear,
       game.scenarioId,
       undefined,
-      regional ? 3 : version,
+      current ? CURRENT_REGIONAL_MAP_VERSION : regional ? 3 : version,
       // Only new regional boards allocate a city footprint to each company.
       regional,
     ),
@@ -218,8 +220,9 @@ function boardFor(
   );
   const anchorDistance = Math.max(3, radius - 4);
   const mapRadius = radius + STARTING_TERRITORY_BUFFER + (seatCount - 2);
+  const seatCenters = geographies.map(({ center }) => center);
   const projection = shared
-    ? sharedRegionalProjection(locations, anchorDistance)
+    ? sharedRegionalProjection(seatCenters, anchorDistance)
     : undefined;
   const physical =
     projection &&
@@ -231,10 +234,12 @@ function boardFor(
       publishedV5 ? "published-v5" : "current",
     );
   const seatProjections = shared
-    ? locations.map((city) => regionalProjection(city))
+    ? seatCenters.map((center) => regionalProjection(center))
     : [];
   const anchors = projection
-    ? locations.map((city) => nearestRegionalHex(projection.project(city)))
+    ? seatCenters.map((center) =>
+        nearestRegionalHex(projection.project(center)),
+      )
     : regional
       ? regionalMultiplayerAnchors(locations, anchorDistance)
       : HEADQUARTERS_DIRECTIONS[seatCount].map((index) => {
@@ -254,8 +259,12 @@ function boardFor(
     const center = anchors[area];
     if (projection && physical) {
       const world = projection.coordinates(point);
-      const local = nearestRegionalHex(seatProjections[area].project(world));
-      const land = geographies[area].landTerrainAt(local);
+      const local = seatProjections[area].project(world);
+      const landCell =
+        seatCenters[area] === locations[area]
+          ? nearestRegionalHex(local)
+          : local;
+      const land = geographies[area].landTerrainAt(landCell);
       const water = physical(point);
       const urban = land === "city" && water?.terrain === "river";
       return {

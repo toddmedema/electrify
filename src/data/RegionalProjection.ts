@@ -1,8 +1,27 @@
 import type { LocationType } from "../Types";
 import type { HexCoordinate } from "./RegionalGeography";
 import { cos } from "../helpers/Libm";
+import surveyedCenters from "./RegionalMapCenters.json";
 
 export type GeographicPoint = Pick<LocationType, "lat" | "long">;
+
+const mapCenters: Readonly<
+  Partial<Record<string, { sampled: GeographicPoint; center: GeographicPoint }>>
+> = surveyedCenters;
+
+/** Current physical boards may have a different center from the weather location. */
+export function regionalMapCenter(
+  location: Pick<LocationType, "id" | "lat" | "long">,
+): GeographicPoint {
+  const entry = Object.hasOwn(mapCenters, location.id)
+    ? mapCenters[location.id]
+    : undefined;
+  return entry &&
+    Math.abs(entry.sampled.lat - location.lat) < 0.05 &&
+    Math.abs(entry.sampled.long - location.long) < 0.05
+    ? entry.center
+    : location;
+}
 
 const KM_PER_DEGREE = 111.195;
 const HEX_ROW_HEIGHT = Math.sqrt(3) / 2;

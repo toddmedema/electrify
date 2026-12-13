@@ -26,6 +26,7 @@ import {
   type RegionalGeography,
   type RegionalGroundClimate,
 } from "../data/RegionalGeography";
+import type { GeographicPoint } from "../data/RegionalProjection";
 import { territoryCoordinateHash } from "../data/Territories";
 import type { TerritoryTileDefinition } from "../data/TerritoryTiles";
 import { CUSTOMER_MARKET_MULTIPLIER } from "./Customers";
@@ -99,14 +100,14 @@ function isChernobyl(game: Pick<GameType, "scenarioId" | "location">) {
 }
 
 function plotNear(
-  location: GameType["location"],
+  center: GeographicPoint,
   lat: number,
   long: number,
 ): HexCoordinate {
-  const latitudeKm = (location.lat - lat) * KM_PER_DEGREE;
-  const longitude = ((long - location.long + 540) % 360) - 180;
+  const latitudeKm = (center.lat - lat) * KM_PER_DEGREE;
+  const longitude = ((long - center.long + 540) % 360) - 180;
   const longitudeKm =
-    longitude * KM_PER_DEGREE * cos((location.lat * Math.PI) / 180);
+    longitude * KM_PER_DEGREE * cos((center.lat * Math.PI) / 180);
   const r = (latitudeKm / REGIONAL_MAP_TILE_KM) * (2 / Math.sqrt(3));
   const q = longitudeKm / REGIONAL_MAP_TILE_KM - r / 2;
   const scale = Math.min(1, REGIONAL_MAP_RADIUS / hexRadius({ q, r }));
@@ -244,7 +245,7 @@ function layoutFor(
   const sea = plotOrder.filter(offshoreWater);
   const offshoreSite =
     geography.offshore &&
-    plotNear(game.location, geography.offshore.lat, geography.offshore.long);
+    plotNear(geography.center, geography.offshore.lat, geography.offshore.long);
   const available = (cell: HexCoordinate) =>
     !placements.has(tileId(cell)) && !reserved.has(tileId(cell));
   // Illustrative reservoirs stay off paid land so the permanent connection keeps its terrain.
@@ -332,7 +333,7 @@ function layoutFor(
     if (namedFacility && projectedFacilities.has(namedFacility.id)) continue;
     const site = getHydroSite(siteId);
     if (!site) continue;
-    const position = plotNear(game.location, site.lat, site.lon);
+    const position = plotNear(geography.center, site.lat, site.lon);
     const nearby = firstSite(reservoirs, 1, available, position);
     const cell =
       nearby && distance(nearby, position) <= 2
@@ -403,7 +404,7 @@ function layoutFor(
       spareLand(unbought),
       1,
       unbought,
-      plotNear(game.location, dam.lat, dam.lon),
+      plotNear(geography.center, dam.lat, dam.lon),
     )!;
     const reservoir = { ...spare, terrain: "lake" as const, ...schematic };
     cells.set(tileId(reservoir), reservoir);
