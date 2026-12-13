@@ -1,6 +1,6 @@
 import { expect, test as base, Page, Locator, TestInfo } from "./fixtures";
 import path from "node:path";
-import { waitForDesktopInput } from "./menu-keyboard";
+import { verifyMenuKeyboard, waitForDesktopInput } from "./menu-keyboard";
 import { expectReadableText, foregroundContrast } from "./contrast";
 import { decodeSave } from "../src/SaveEncoding";
 import type { SaveGameType, TerritoryTileId } from "../src/Types";
@@ -529,6 +529,46 @@ test.beforeEach(async ({ page, initialInterfaceScale }, info) => {
   }, setup);
 });
 
+test("desktop keyboard navigation waits for native display state", async ({
+  page,
+}) => {
+  await page.goto("/");
+  await page.evaluate(() => {
+    sessionStorage.setItem("mockKeepPreferencesOnReload", "true");
+    localStorage.setItem("musicVolume", "0.5");
+  });
+  await page.reload();
+  await waitForDesktopInput(page);
+  await expect(
+    page.getByRole("button", { name: "Play", exact: true }),
+  ).toBeFocused();
+  await page.evaluate(() => {
+    const desktop = window.electrifyDesktop!;
+    const getState = desktop.getState;
+    desktop.getState = async () => {
+      // Delay native replies after startup so Settings first renders disabled.
+      await new Promise((resolve) => setTimeout(resolve, 3000));
+      return getState();
+    };
+  });
+
+  const fullscreen = page.getByRole("switch", {
+    name: "Fullscreen",
+    exact: true,
+  });
+  const step = "ArrowDown focuses Fullscreen after native display state loads";
+  await test.step(step, async () => {
+    await Promise.all([
+      expect(fullscreen).toBeDisabled(),
+      verifyMenuKeyboard(page, "desktop"),
+    ]);
+    await test.info().attach(`repair-proof:${step}`, {
+      body: "passed",
+      contentType: "text/plain",
+    });
+  });
+});
+
 test("desktop home buttons share a width and Escape returns from menu pages @short-deck", async ({
   page,
 }, testInfo) => {
@@ -1002,7 +1042,9 @@ test("semantic actions play, build, adjust pricing, inspect charts and save at 1
     page.getByRole("region", { name: "Fleet", exact: true }),
   ).toBeHidden();
   await input(page, "back");
-  const quit = page.getByRole("menuitem", { name: "Save & Quit", exact: true });
+  const quit = page
+    .getByRole("dialog", { name: "Game menu" })
+    .getByRole("button", { name: "Save & Quit", exact: true });
   await select(page, quit);
   await input(page, "confirm");
   await expect(
@@ -2373,7 +2415,9 @@ async function tvJourney(page: Page, testInfo: TestInfo, maximum: boolean) {
       await expect(menu).toBeFocused();
       await input(page, "confirm");
       await focusControl(
-        page.getByRole("menuitem", { name: "Settings", exact: true }),
+        page
+          .getByRole("dialog", { name: "Game menu" })
+          .getByRole("button", { name: "Settings", exact: true }),
       );
       await input(page, "confirm");
       await expect(page.locator(".gameWorkspace")).toHaveCount(0);
@@ -2586,7 +2630,9 @@ async function tvJourney(page: Page, testInfo: TestInfo, maximum: boolean) {
     await expect(menu).toBeFocused();
     await input(page, "confirm");
     await focusControl(
-      page.getByRole("menuitem", { name: "Settings", exact: true }),
+      page
+        .getByRole("dialog", { name: "Game menu" })
+        .getByRole("button", { name: "Settings", exact: true }),
     );
     await input(page, "confirm");
     const sound = page.getByRole("switch", { name: "Sound", exact: true });
@@ -2616,10 +2662,12 @@ async function tvJourney(page: Page, testInfo: TestInfo, maximum: boolean) {
     await input(page, "back");
     // The exiting Settings screen owns input until the transition is finished.
     await expect(page.locator("#gameCard")).toHaveCount(0);
-    const manual = page.getByRole("menuitem", {
-      name: "Manual",
-      exact: true,
-    });
+    const manual = page
+      .getByRole("dialog", { name: "Game menu" })
+      .getByRole("button", {
+        name: "Manual",
+        exact: true,
+      });
     // Back leaves map geography before opening the game menu.
     for (let step = 0; step < 2 && !(await manual.isVisible()); step++) {
       await input(page, "back");

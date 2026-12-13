@@ -1693,7 +1693,7 @@ export interface GameType {
   /** Chosen tiles of sold conventional dams. Their reservoirs stay on the regional map. */
   retiredRegionalDams?: { siteId: string; tileId: TerritoryTileId }[];
   /** Absent on published solo boards, which keep the version 2 terrain. */
-  regionalMapVersion?: 3;
+  regionalMapVersion?: 3 | 4;
   utilityExpansion?: UtilityExpansionState;
   /** Isolated co-op grid; never publish its score or run the single-player clock/effects. */
   multiplayer?: {

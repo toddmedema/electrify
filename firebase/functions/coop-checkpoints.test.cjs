@@ -186,6 +186,26 @@ test("validates a regional checkpoint with the weather of each company", async (
   await handle("save/publish", context(), encoded(world));
   assert.equal(state.head.revision, world.revision);
 
+  // Run a fresh copy of the deployed validator before any atlas can be cached in memory.
+  const scratch = mkdtempSync(
+    path.join(tmpdir(), "electrify-atlas-validation-"),
+  );
+  t.after(() => rmSync(scratch, { recursive: true, force: true }));
+  const runtime = path.join(scratch, "runtime/server");
+  const data = path.join(scratch, "public/data");
+  fs.mkdirSync(runtime, { recursive: true });
+  fs.mkdirSync(data, { recursive: true });
+  const validator = path.join(runtime, "checkpoint.cjs");
+  fs.copyFileSync(checkpointValidatorPath, validator);
+  fs.writeFileSync(
+    path.join(data, "physical-solo-water-v4.json"),
+    '{"version":1,"radius":19,"regions":{"Austin":[30.27,-97.74,"2"]}}',
+  );
+  assert.throws(
+    () => require(validator).validateCheckpoint(encodeWire(world)),
+    /Regional water data does not match this build/,
+  );
+
   const existsSync = fs.existsSync;
   t.mock.method(fs, "existsSync", (file) =>
     typeof file === "string" && path.basename(file) === "Houston.bin"

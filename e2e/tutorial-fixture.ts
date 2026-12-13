@@ -45,7 +45,10 @@ export async function startTutorialMission(
 
 export async function openTutorialChapterMenu(page: Page, action: string) {
   await page.getByRole("button", { name: "menu", exact: true }).click();
-  await page.getByRole("menuitem", { name: action, exact: true }).click();
+  await page
+    .getByRole("dialog", { name: "Game menu" })
+    .getByRole("button", { name: action, exact: true })
+    .click();
 }
 
 export async function skipTutorialChapter(page: Page) {

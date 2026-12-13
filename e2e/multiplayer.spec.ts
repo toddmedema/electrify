@@ -438,7 +438,10 @@ const captureState = (page: Page) =>
 
 async function leaveMatch(page: Page) {
   await page.getByRole("button", { name: /^menu/i }).click();
-  await page.getByRole("menuitem", { name: "Leave", exact: true }).click();
+  await page
+    .getByRole("dialog", { name: "Game menu" })
+    .getByRole("button", { name: "Leave", exact: true })
+    .click();
   await expect(entry(page)).toBeVisible();
 }
 
@@ -471,7 +474,7 @@ test("desktop menu keyboard journey includes Play online in both directions", as
 }) => {
   const campaign = new V2Campaign(newIsolatedContext);
   const page = await campaign.addPlayer(1280, false);
-  await verifyMenuKeyboard(page);
+  await verifyMenuKeyboard(page, "desktop");
 });
 
 test("V2 joins immediately by invite and lets the host remove a guest", async ({
@@ -831,8 +834,11 @@ for (const count of [2, 4]) {
             tile.id,
           ) &&
           !tile.city &&
+          tileFitsFacility(tile, { fuel: "Wind", peakW: sliderTickToW(10) }) &&
           !buyerGame.facilities.some(({ tileId }) => tileId === tile.id),
-      )!;
+      );
+      if (!site)
+        throw new Error("Expected an owned vacant plot for 20 MW of wind");
       await selectTerritoryMapTile(buyer, site, territorialMap(buyer));
       await buyer
         .getByRole("button", { name: "Build here", exact: true })
