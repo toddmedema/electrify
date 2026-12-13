@@ -259,14 +259,6 @@ function validRetiredRegionalDams(game: GameType): boolean {
 
 /** Derived balances may be absent in historical frames; they are never migration inputs. */
 export function validTerritoryNetwork(game: GameType): boolean {
-  if (
-    game.regionalMapVersion !== undefined &&
-    ((game.regionalMapVersion !== 3 &&
-      game.regionalMapVersion !== 4 &&
-      game.regionalMapVersion !== 5) ||
-      game.multiplayer)
-  )
-    return false;
   // Paid corridors can outlast a dam. A flooded dry plot has no geographic lake to validate.
   if (!validRetiredRegionalDams(game)) return false;
   if (!isUtilityExpansionGame(game) && !isTutorialMapGame(game)) {

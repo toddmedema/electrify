@@ -1816,7 +1816,9 @@ export function savedMatchSpec(value: unknown): MatchSpec {
     !raw?.spec ||
     raw.schema !== 3 ||
     raw.gameSchema !== SAVE_SCHEMA_VERSION ||
-    raw.rules !== RULES
+    raw.rules !== RULES ||
+    (raw.spec.territorialVersion !== undefined &&
+      !isTerritorialMapVersion(raw.spec.territorialVersion))
   )
     throw new Error(INCOMPLETE_SAVE);
   matchScenario(raw.spec);

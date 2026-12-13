@@ -335,7 +335,7 @@ import {
   FORECASTING_HEAT_WAVE_KEY,
   FORECASTING_HEAT_WAVE_MONTH,
 } from "../data/OfficialScenarioRules";
-import { CURRENT_REGIONAL_MAP_VERSION } from "../data/RegionalGeography";
+import { soloMapVersion } from "../helpers/SoloMapVersion";
 import {
   basinWeatherId,
   getRawSolarIrradianceWM2,
@@ -2033,13 +2033,8 @@ export const gameSlice = createSlice({
 
       const utilityExpansion = isUtilityExpansionGame(state);
       const tutorialMap = isTutorialMapGame(state);
-      if (
-        !state.multiplayer &&
-        !utilityExpansion &&
-        !tutorialMap &&
-        !authoredWildfire(state)
-      )
-        state.regionalMapVersion = CURRENT_REGIONAL_MAP_VERSION;
+      const mapVersion = soloMapVersion(state);
+      if (mapVersion !== undefined) state.regionalMapVersion = mapVersion;
       if (utilityExpansion || tutorialMap) {
         const tutorialStarter =
           tutorialMap && hasCompactTutorialMap(scenario.id);
