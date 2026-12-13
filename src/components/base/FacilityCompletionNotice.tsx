@@ -1,10 +1,15 @@
 import * as React from "react";
 import { Menu, MenuItem } from "@mui/material";
-import type { AppStateType, SnackbarType } from "../../Types";
+import type {
+  AppStateType,
+  FacilityOperatingType,
+  SnackbarType,
+} from "../../Types";
 import { useAppDispatch, useAppSelector } from "../../Store";
 import { constructionCompletionTitle } from "../../helpers/BuildConsequences";
 import { formatFacilitySize } from "../../helpers/Format";
 import { navigate } from "../../reducers/Card";
+import { isOffMapRegionalHydro } from "../../helpers/RegionalMap";
 import { NotificationCard, NotificationLink } from "./NotificationActions";
 import {
   constructionNoticeHoldsClock,
@@ -45,6 +50,9 @@ export default function FacilityCompletionNotice({
   const dispatch = useAppDispatch();
   const notice = useAppSelector(selectConstructionPause);
   const facilities = useAppSelector(({ game }) => game.facilities);
+  const regionalHydroSitingVersion = useAppSelector(
+    ({ game }) => game.regionalHydroSitingVersion,
+  );
   const card = useAppSelector(({ card }) => card.name);
   const [menu, setMenu] = React.useState<HTMLElement | null>(null);
   const selectedProject = React.useRef<number>();
@@ -60,10 +68,23 @@ export default function FacilityCompletionNotice({
 
   if (!notice || !completed?.length) return null;
 
-  function showOnMap(id: number) {
-    if (card !== "FACILITIES") dispatch(navigate("FACILITIES"));
-    dispatch(setMapFocus({ flashFacilityId: id }));
+  function facilityDestination(facility: FacilityOperatingType) {
+    return isOffMapRegionalHydro({ regionalHydroSitingVersion }, facility)
+      ? "FLEET"
+      : "FACILITIES";
   }
+
+  function showFacility(facility: FacilityOperatingType) {
+    const destination = facilityDestination(facility);
+    if (card !== destination) dispatch(navigate(destination));
+    if (destination === "FACILITIES")
+      dispatch(setMapFocus({ flashFacilityId: facility.id }));
+  }
+
+  const buttonLabel = (facility: FacilityOperatingType) =>
+    facilityDestination(facility) === "FLEET"
+      ? `Show ${facility.name} in Fleet`
+      : `Show ${facility.name} on map`;
 
   const stayPaused = () => dispatch(dismissFacilityCompletionPause());
 
@@ -83,13 +104,19 @@ export default function FacilityCompletionNotice({
         waitingLabel={waitingLabel}
         message={
           <NotificationLink
-            label={single ? "Show on map" : "Show projects"}
-            aria-label={single ? `Show ${single.name} on map` : undefined}
+            label={
+              single
+                ? facilityDestination(single) === "FLEET"
+                  ? "Show in Fleet"
+                  : "Show on map"
+                : "Show projects"
+            }
+            aria-label={single ? buttonLabel(single) : undefined}
             aria-haspopup={single ? undefined : "menu"}
             aria-expanded={single ? undefined : !!menu}
             aria-controls={menu ? menuId : undefined}
             onClick={(event) =>
-              single ? showOnMap(single.id) : setMenu(event.currentTarget)
+              single ? showFacility(single) : setMenu(event.currentTarget)
             }
           >
             <span role="status">
@@ -111,7 +138,8 @@ export default function FacilityCompletionNotice({
               onExited: () => {
                 const id = selectedProject.current;
                 selectedProject.current = undefined;
-                if (id !== undefined) showOnMap(id);
+                const facility = completed.find((entry) => entry.id === id);
+                if (facility) showFacility(facility);
               },
             },
           }}
@@ -125,7 +153,7 @@ export default function FacilityCompletionNotice({
                 minHeight: 40,
                 "@media (pointer: coarse)": { minHeight: 44 },
               }}
-              aria-label={`Show ${facility.name} on map`}
+              aria-label={buttonLabel(facility)}
               onClick={() => {
                 selectedProject.current = facility.id;
                 closeMenu();
