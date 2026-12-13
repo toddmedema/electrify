@@ -60,7 +60,16 @@ test("builds a named off-map hydro project and saves its dam identity @minimum-p
     name: "Union Valley 40MW max",
     exact: true,
   });
+  await unionValley.scrollIntoViewIfNeeded();
+  await expect
+    .poll(() =>
+      project.locator(".projectCandidateScroll").evaluate((el) => el.scrollTop),
+    )
+    .toBeGreaterThan(0);
   await unionValley.click();
+  await expect(
+    project.getByRole("columnheader", { name: "Cash", exact: true }),
+  ).toBeInViewport({ ratio: 1 });
   await expect(
     project.getByText(
       /^Union Valley · 40MW max\. This 20MW plant uses the whole site\./,
