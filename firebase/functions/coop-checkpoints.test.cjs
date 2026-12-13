@@ -163,6 +163,27 @@ test("publishes immutable checkpoints and repeats an exact authorized save", asy
   });
 });
 
+test("rebuilt validators stage the current atlases and remove retired copies only", async (t) => {
+  const output = mkdtempSync(path.join(tmpdir(), "electrify-atlas-rebuild-"));
+  t.after(() => rmSync(output, { recursive: true, force: true }));
+  const data = path.join(output, "public/data");
+  fs.mkdirSync(data, { recursive: true });
+  const retired = [
+    path.join(data, "physical-solo-water-v4.json"),
+    path.join(data, "physical-shared-water-v1.json"),
+  ];
+  for (const old of retired) fs.writeFileSync(old, "{}");
+  const unrelated = path.join(data, "other-output.json");
+  fs.writeFileSync(unrelated, "preserve me");
+
+  await buildCheckpointValidator(output);
+
+  for (const old of retired) assert.equal(fs.existsSync(old), false, old);
+  assert.equal(fs.readFileSync(unrelated, "utf8"), "preserve me");
+  assert.ok(fs.existsSync(path.join(data, "physical-solo-water-v5.json")));
+  assert.ok(fs.existsSync(path.join(data, "physical-shared-water-v6.json")));
+});
+
 test("validates a regional checkpoint with the weather of each company", async (t) => {
   const spec = newMatchSpec(
     {
