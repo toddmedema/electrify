@@ -80,6 +80,13 @@ Solo version 5 and regional co-op version 6 share these offline source layers:
   plots. Narrow tidal rivers retain their source faces without granting freshwater hydro sites.
   Surveyed terminal points remain separate from the edges of the packed line fragments. The
   Caspian uses its source shoreline and supports offshore construction.
+- Selected U.S. harbor passages use the NOAA Office of Coast Survey Electronic Navigational
+  Charts. The supplement records the source chart cells and traces the mapped waterways through
+  the charted depth and dredged-area geometry. The 10 km board renders these as passage water
+  without offshore project sites. [NOAA ENC dataset](https://repository.library.noaa.gov/view/noaa/71555)
+- The supplement can classify a matching HydroLAKES polygon as brackish or marine using
+  the surveyed water type. Confirmed navigation and managed drainage corridors can also retain
+  their source faces without offering conventional hydro. [HydroLAKES](https://www.hydrosheds.org/products/hydrolakes)
 - Cần Giờ’s land correction uses modified Copernicus Sentinel data (2021) processed by the
   ESA WorldCover consortium under CC BY 4.0. The St. Lawrence classification extent uses the
   Canada–Québec freshwater boundary and retains independently mapped river reaches and islands.

@@ -18,6 +18,7 @@ type Lake = { id: number; shore: Shore; seasonalLake?: true; charted?: true };
 export type Reach = { id: number; kind: number; line: Point[] };
 type WaterTerrain = "ocean" | "lake" | "river";
 type WaterAtlas = PhysicalWaterAtlas;
+const RESTRICTED_RIVER = 16;
 export type PhysicalWaterSample = {
   terrain?: WaterTerrain;
   mask: number;
@@ -357,7 +358,12 @@ function addReach(
               reach.id,
               (neighbor.links.get(reach.id) ?? 0) | (1 << opposite(edge)),
             );
-            if (!publishedV5 && reach.kind !== 3 && reach.kind !== 4) {
+            if (
+              !publishedV5 &&
+              reach.kind !== 3 &&
+              reach.kind !== 4 &&
+              reach.kind !== RESTRICTED_RIVER
+            ) {
               const fresh = (cell.freshLinks ??= new Map());
               fresh.set(reach.id, (fresh.get(reach.id) ?? 0) | (1 << edge));
             }

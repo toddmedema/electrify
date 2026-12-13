@@ -18,6 +18,7 @@ DETAIL_KM = 205
 SCALE = 500  # two thousandths of a degree per encoded step
 LAND, LAKE, RIVER, TIDAL, MARINE_PASSAGE, LAND_POINT, JUNCTION, SEA = 0, 1, 2, 3, 4, 6, 7, 8
 SEASONAL_LAKE, SURVEYED_MOUTH, FRESHWATER_EXTENT, OBSERVED_LAND, MOUTH_POINT, CHARTED_LAKE, LAND_BARRIER = 9, 10, 11, 12, 13, 14, 15
+RESTRICTED_RIVER = 16
 CASPIAN_HYDROLAKES_ID = 1
 POLYGON_WATER_KINDS = {
     "freshwater": LAKE,
@@ -349,6 +350,8 @@ def generate(directory, cities, shared, supplement):
             kind = SURVEYED_MOUTH
         elif properties.get("tidal"):
             kind = TIDAL
+        elif properties.get("resourceRestricted"):
+            kind = RESTRICTED_RIVER
         else:
             kind = RIVER
         lines.append((kind, identity, geom, True))
