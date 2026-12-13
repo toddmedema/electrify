@@ -816,8 +816,8 @@ export function parseSave(
   // Validate the frozen definition before interpreting its receipts. Native/custom catalog
   // compilation can also reject unsupported saved setup; an import must return null, not throw.
   try {
-    const soloRegional =
-      territorySites === undefined && isSoloRegionalGame(game as GameType);
+    const projectedCoop = territorySites !== undefined;
+    const soloRegional = !projectedCoop && isSoloRegionalGame(game as GameType);
     const expectedMapVersion = soloRegional
       ? soloMapVersion(game as GameType)
       : undefined;
@@ -826,7 +826,7 @@ export function parseSave(
       game.regionalHydroSitingVersion !== (soloRegional ? 1 : undefined) ||
       !validLegacyCampaign(game as GameType) ||
       !validLegacyCampaignEvidence(game as GameType) ||
-      !validUtilityExpansion(game as GameType) ||
+      !validUtilityExpansion(game as GameType, projectedCoop) ||
       !validGameTerritoryWeather(game.territoryWeather, game as GameType) ||
       !validHydroClaims(game as GameType, territorySites) ||
       !game.facilities.every((facility) =>

@@ -164,16 +164,16 @@ function remainingNamedDams(
     | "customScenario"
     | "commissionedHydroSiteIds"
     | "date"
-    | "multiplayer"
     | "utilityExpansion"
     | "territoryNetwork"
   >,
   facilities: readonly FacilityOperatingType[],
+  namedSiting: boolean,
 ): HydroSite[] {
   const { status, remaining } = getHydroAvailability(
     {
       ...game,
-      date: isSoloRegionalGame(game) ? game.date : undefined,
+      date: namedSiting ? game.date : undefined,
       facilities: [...facilities],
     },
     1e6,
@@ -197,16 +197,15 @@ function layoutFor(
     | "utilityExpansion"
     | "territoryNetwork"
     | "regionalMapVersion"
-    | "multiplayer"
   >,
   geography: RegionalGeography,
   facilities: readonly FacilityOperatingType[],
   citySize: CitySizeType,
+  namedSiting: boolean,
   bought: ReadonlySet<FrontierTerritoryId> = new Set(),
 ) {
   const physical = geography.waterMaskAt !== undefined;
   const bankedWater = game.regionalMapVersion === 5;
-  const namedSiting = isSoloRegionalGame(game);
   const sample = (cell: HexCoordinate): Cell => {
     const terrain = geography.terrainAt(cell);
     const passageOnly = geography.passageOnlyAt?.(cell);
@@ -431,7 +430,7 @@ function layoutFor(
 
   if (!namedSiting) {
     // Regional grids outside solo play use their inventory for untargeted offers.
-    for (const dam of remainingNamedDams(game, facilities)) {
+    for (const dam of remainingNamedDams(game, facilities, namedSiting)) {
       if (reservoirs.filter(available).length >= MIN_RESERVOIR_OFFERS) break;
       const spare = firstSite(
         spareLand(unbought),
@@ -515,7 +514,7 @@ function layoutFor(
   const siteOnTile = new Map<FrontierTerritoryId, HydroSite>();
   const offMapHydroSites: HydroSite[] = [];
   if (namedSiting) {
-    const dams = remainingNamedDams(game, facilities);
+    const dams = remainingNamedDams(game, facilities, namedSiting);
     const projection = regionalProjection(geography.center);
     const candidates = dams.flatMap((site) => {
       const position = projection.project({ lat: site.lat, long: site.lon });
@@ -624,10 +623,13 @@ const layouts = new WeakMap<
   }
 >();
 
-function regionalLayout(game: GameType, sources?: DataCenterCustomerSources) {
+function regionalLayout(
+  game: GameType,
+  sources?: DataCenterCustomerSources,
+  namedSiting = isSoloRegionalGame(game),
+) {
   const facilities = [...game.facilities].sort((a, b) => a.id - b.id);
   const citySize = growCitySize(game);
-  const namedSiting = isSoloRegionalGame(game);
   const legacyHydroOffers =
     namedSiting && isLegacyEraGame(game)
       ? LEGACY_HYDRO_SITES.filter(
@@ -688,6 +690,7 @@ function regionalLayout(game: GameType, sources?: DataCenterCustomerSources) {
         geography,
         facilities,
         citySize,
+        namedSiting,
         new Set(game.regionalConnections?.map(({ tileId }) => tileId)),
       ),
     };
@@ -872,18 +875,22 @@ export const regionalProjectSite = (
     ({ id: candidate }) => candidate === id,
   );
 
-export function validRegionalPlacements(game: GameType): boolean {
+export function validRegionalPlacements(
+  game: GameType,
+  projectedCoop = false,
+): boolean {
   const placements = game.facilities.filter(
     ({ tileId }) => tileId !== undefined,
   );
   if (!placements.length) return true;
-  if (!placements.every(({ tileId }) => regionalTileCoordinates(tileId)))
-    return false;
-  const sites = new Map(
-    regionalMapViews(game).map(({ tile, operatingFacility }) => [
-      tile.id,
-      operatingFacility?.id,
-    ]),
-  );
-  return placements.every(({ id, tileId }) => sites.get(tileId!) === id);
+  // Shared checkpoints validate a solo-shaped copy of the grid. Keep its shared siting rules.
+  const { facilityIds } = regionalLayout(
+    game,
+    undefined,
+    !projectedCoop && isSoloRegionalGame(game),
+  ).layout;
+  return placements.every(({ id, tileId: plot }) => {
+    const position = regionalTileCoordinates(plot);
+    return position !== undefined && facilityIds.get(tileId(position)) === id;
+  });
 }
