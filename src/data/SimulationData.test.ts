@@ -67,10 +67,13 @@ const soloV5 = {
   regions: { SF: [37.8, -122.4, "112", [0, 1]] },
 };
 const sharedV5 = { version: 1, scale: 500, buckets: { "0,0": "AA==" } };
+const sharedV6Path = "/data/physical-shared-water-v6.json";
+const sharedV6 = { version: 1, scale: 500, buckets: { "0,0": "Ag==" } };
 const atlasResponses: Record<string, unknown> = {
   [PHYSICAL_SOLO_WATER_PATHS[4]]: soloV4,
   [PHYSICAL_SOLO_WATER_PATHS[5]]: soloV5,
   [PHYSICAL_SHARED_WATER_V5_PATH]: sharedV5,
+  [sharedV6Path]: sharedV6,
 };
 const response = (value: unknown) =>
   ({
@@ -118,7 +121,10 @@ it("coalesces versioned atlas downloads and retries only the failed one", async 
     failed = false;
     await load.loadPhysicalWater();
     await load.loadPhysicalWater();
-    expect(fetchAtlas).toHaveBeenCalledTimes(4);
+    expect(
+      fetchAtlas.mock.calls.filter(([url]) => url === sharedV6Path),
+    ).toHaveLength(1);
+    expect(fetchAtlas).toHaveBeenCalledTimes(5);
     expect(fetchAtlas).toHaveBeenLastCalledWith(PHYSICAL_SOLO_WATER_PATHS[5], {
       integrity: expect.stringMatching(/^sha256-/),
       mode: "same-origin",
