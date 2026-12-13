@@ -11,13 +11,13 @@ import math
 from pathlib import Path
 
 from shapely import box, make_valid, union_all
-from shapely.geometry import LineString, shape
+from shapely.geometry import LineString, Point, shape
 from shapely.strtree import STRtree
 
 DETAIL_KM = 205
 SCALE = 500  # two thousandths of a degree per encoded step
 LAND, LAKE, RIVER, TIDAL, MARINE_PASSAGE, LAND_POINT, JUNCTION, SEA = 0, 1, 2, 3, 4, 6, 7, 8
-SEASONAL_LAKE, SURVEYED_MOUTH = 9, 10
+SEASONAL_LAKE, SURVEYED_MOUTH, FRESHWATER_EXTENT, OBSERVED_LAND, MOUTH_POINT, CHARTED_LAKE, LAND_BARRIER = 9, 10, 11, 12, 13, 14, 15
 CASPIAN_HYDROLAKES_ID = 1
 ROOT = Path(__file__).resolve().parent.parent
 
@@ -74,12 +74,12 @@ def append_path(data, points, x, y, polygon):
 
 def append_shape(data, kind, identity, geom, x, y):
     paths = bytearray()
-    polygon = kind in (LAND, LAKE, SEA, SEASONAL_LAKE)
+    polygon = kind in (LAND, LAKE, SEA, SEASONAL_LAKE, FRESHWATER_EXTENT, OBSERVED_LAND, CHARTED_LAKE)
     if polygon:
         if not append_path(paths, geom.exterior.coords, x, y, True):
             return
         holes = sum(append_path(paths, ring.coords, x, y, True) for ring in geom.interiors)
-    elif kind == LAND_POINT:
+    elif kind in (LAND_POINT, MOUTH_POINT, LAND_BARRIER):
         append_uint(paths, 1)
         for delta in (round((geom.x - x) * SCALE), round((geom.y - y) * SCALE)):
             append_uint(paths, 2 * delta if delta >= 0 else -2 * delta - 1)
@@ -126,9 +126,11 @@ def collect_lines(directory, filename, source_ids, shared, rank_limit, preferred
             if line.bounds[2] - line.bounds[0] > 180:
                 continue
             endpoints = frozenset((tuple(line.coords[0]), tuple(line.coords[-1])))
-            priority = preferred.get(endpoints) if grwl else None
+            priority = preferred.get(endpoints)
             identity = source_ids.setdefault(
-                (filename, p.get("dissolve") or index),
+                # The ranked Natural Earth file reuses dissolve IDs on distant
+                # segments. A surveyed preference applies only to the exact reach.
+                (filename, p.get("dissolve") or index, None if grwl else priority),
                 priority if priority is not None else len(source_ids) + 1 + offset,
             )
             coarse = not grwl and rank <= (1 if shared else 4)
@@ -179,6 +181,11 @@ def put_lines(lines, by_bucket, detail):
                 node_ids[key].add(identity)
     junctions = {key: sorted(ids) for key, ids in node_ids.items() if len(ids) > 1}
     for kind, identity, line, keys in active:
+        if kind == SURVEYED_MOUTH:
+            # Only surveyed endpoints qualify, never the edges of clipped fragments.
+            for endpoint in (line.coords[0], line.coords[-1]):
+                x, y = (value // SCALE for value in quantize(endpoint))
+                by_bucket[x, y].append((MOUTH_POINT, identity, Point(endpoint)))
         if kind == MARINE_PASSAGE:
             fragments = [line]
         else:
@@ -209,6 +216,7 @@ def generate(directory, cities, shared, supplement):
     # global outline plus higher precision where a narrow passage spans cities.
     detail = ({(-123, 37), (-123, 38), (-122, 37), (-122, 38)}
               if shared else detail_keys(cities))
+    supplemental = json.loads(supplement.read_text())
     land = [
         p
         for feature in read_features(directory, "ne_10m_land.geojson")
@@ -258,13 +266,21 @@ def generate(directory, cities, shared, supplement):
                         for item in parts((polygon if (x, y) in detail else coarse_polygon).intersection(box(x, y, x + 1, y + 1), grid_size=0.00001), "Polygon")
                     )
 
-    supplemental = json.loads(supplement.read_text())
     preferred = {
         frozenset((tuple(reach["first"]), tuple(reach["last"]))): index + 1
         for index, reach in enumerate(supplemental.get("grwlPrecedence", ()))
     }
     preferred_supplements = [f for f in supplemental["features"] if f["properties"].get("preferred")]
-    offset = len(preferred) + len(preferred_supplements)
+    natural_earth_preferred = {
+        frozenset((tuple(reach["first"]), tuple(reach["last"]))): len(preferred) + index + 1
+        for index, reach in enumerate(supplemental.get("naturalEarthPrecedence", ()))
+    }
+    native_preferred = {
+        "GRWL_summaryStats.geojson": preferred,
+        "ne_10m_rivers_lake_centerlines_scale_rank.geojson": natural_earth_preferred,
+    }
+    native_count = len(preferred) + len(natural_earth_preferred)
+    offset = native_count + len(preferred_supplements)
     source_ids, lines = {}, []
     for filename, rank_limit in (
         ("ne_10m_rivers_lake_centerlines_scale_rank.geojson", 10),
@@ -272,21 +288,28 @@ def generate(directory, cities, shared, supplement):
         ("ne_10m_rivers_north_america.geojson", 12),
         ("GRWL_summaryStats.geojson", 8),
     ):
-        lines.extend(collect_lines(directory, filename, source_ids, shared, rank_limit, preferred, offset))
+        lines.extend(collect_lines(directory, filename, source_ids, shared, rank_limit,
+                                   native_preferred.get(filename, {}), offset))
 
+    marine_barriers = {}
     for index, f in enumerate(supplemental["features"]):
         identity = len(source_ids) + index + offset + 1
         if f in preferred_supplements:
-            identity = len(preferred) + preferred_supplements.index(f) + 1
+            identity = native_count + preferred_supplements.index(f) + 1
         properties = f["properties"]
         if shared and properties.get("catalogueDetailOnly"):
             continue
         geom = shape(f["geometry"])
         if geom.geom_type in ("Polygon", "MultiPolygon"):
-            water = properties["water"]
-            if water not in ("freshwater", "seasonal"):
-                raise ValueError(f"Unsupported polygon water type: {water}")
-            kind = LAKE if water == "freshwater" else SEASONAL_LAKE
+            water_kinds = {
+                "freshwater": LAKE,
+                "chartedLake": CHARTED_LAKE,
+                "seasonal": SEASONAL_LAKE,
+                "brackish": SEASONAL_LAKE,  # Neither can supply fresh-water or offshore sites.
+                "freshwaterExtent": FRESHWATER_EXTENT,
+            }
+            kind = (OBSERVED_LAND if properties.get("kind") == "land"
+                    else water_kinds[properties["water"]])
             for polygon in parts(make_valid(geom), "Polygon"):
                 west, south, east, north = polygon.bounds
                 for x in range(math.floor(west), math.floor(east) + 1):
@@ -300,14 +323,24 @@ def generate(directory, cities, shared, supplement):
                         )
             continue
         if geom.geom_type == "Point":
+            barrier = properties.get("kind") == "landBarrier"
             by_bucket[math.floor(geom.x), math.floor(geom.y)].append(
-                (LAND_POINT, identity, geom)
+                (LAND_BARRIER, 0, geom) if barrier else (LAND_POINT, identity, geom)
             )
             continue
         if properties.get("marine"):
             kind = MARINE_PASSAGE
+            if barrier := properties.get("separatedBy"):
+                # These surveyed approach lines start on opposite sides of the barrier.
+                marker = Point(geom.coords[0])
+                barrier_id = marine_barriers.setdefault(barrier, len(marine_barriers) + 1)
+                by_bucket[math.floor(marker.x), math.floor(marker.y)].append(
+                    (LAND_BARRIER, barrier_id, marker)
+                )
         elif properties.get("surveyedMarineMouth"):
             kind = SURVEYED_MOUTH
+        elif properties.get("tidal"):
+            kind = TIDAL
         else:
             kind = RIVER
         lines.append((kind, identity, geom, True))

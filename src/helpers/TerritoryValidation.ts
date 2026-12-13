@@ -261,7 +261,9 @@ function validRetiredRegionalDams(game: GameType): boolean {
 export function validTerritoryNetwork(game: GameType): boolean {
   if (
     game.regionalMapVersion !== undefined &&
-    ((game.regionalMapVersion !== 3 && game.regionalMapVersion !== 4) ||
+    ((game.regionalMapVersion !== 3 &&
+      game.regionalMapVersion !== 4 &&
+      game.regionalMapVersion !== 5) ||
       game.multiplayer)
   )
     return false;

@@ -1,7 +1,11 @@
 const CACHE_VERSION = "electrify-v2";
 const WEATHER_INDEX = "/data/weather/index.json";
 const DATA_CENTER_CUSTOMERS = "/data/data-center-customers.json";
-const PHYSICAL_SOLO_WATER = "/data/physical-solo-water-v4.json";
+const PHYSICAL_WATER_ASSETS = [
+  "/data/physical-solo-water-v4.json",
+  "/data/physical-solo-water-v5.json",
+  "/data/physical-shared-water-v5.json",
+];
 const SHA256_INTEGRITY = /^sha256-[A-Za-z0-9+/]{43}=$/;
 // Generated from public/images at build time (scripts/generate-icon-manifest.js).
 const ICON_MANIFEST = "/icons.json";
@@ -46,15 +50,19 @@ function absoluteUrl(request) {
   ).href;
 }
 
-function physicalSoloWaterRequest(integrity) {
-  if (typeof integrity === "string" && SHA256_INTEGRITY.test(integrity))
-    return new Request(absoluteUrl(PHYSICAL_SOLO_WATER), { integrity });
+function physicalWaterRequests(integrities) {
+  return PHYSICAL_WATER_ASSETS.flatMap((path) => {
+    const integrity = integrities?.[path];
+    return typeof integrity === "string" && SHA256_INTEGRITY.test(integrity)
+      ? [new Request(absoluteUrl(path), { integrity })]
+      : [];
+  });
 }
 
 function cacheKey(request) {
   if (typeof request !== "string" && request.integrity) {
     const url = new URL(request.url);
-    if (url.pathname === PHYSICAL_SOLO_WATER) {
+    if (PHYSICAL_WATER_ASSETS.includes(url.pathname)) {
       // A partial deploy must leave the last page and its matching atlas playable.
       url.searchParams.set("integrity", request.integrity);
       return url.href;
@@ -149,10 +157,11 @@ async function cacheBuild() {
   if (!manifestResponse.ok) {
     throw new Error(`${manifestResponse.status} fetching ${ASSET_MANIFEST}`);
   }
-  const { files, entrypoints, physicalSoloWaterIntegrity } =
+  const { files, entrypoints, physicalWaterIntegrity } =
     await manifestResponse.json();
-  const atlas = physicalSoloWaterRequest(physicalSoloWaterIntegrity);
-  if (!atlas) throw new Error("The build is missing regional water integrity");
+  const atlases = physicalWaterRequests(physicalWaterIntegrity);
+  if (atlases.length !== PHYSICAL_WATER_ASSETS.length)
+    throw new Error("The build is missing regional water integrity");
   const assets = Object.values(files).filter(
     (file) => file.startsWith("/static/") && !/\.(map|txt)$/.test(file),
   );
@@ -164,7 +173,7 @@ async function cacheBuild() {
     .filter(({ cached }) => !cached)
     .map(({ url }) => url);
   await Promise.all([
-    cacheWhenNeeded(cache, atlas),
+    ...atlases.map((atlas) => cacheWhenNeeded(cache, atlas)),
     ...missing.map((url) => fetchAndCache(cache, url, true)),
   ]);
 
@@ -213,7 +222,7 @@ async function cacheWhenNeeded(cache, request) {
 async function cacheScenarioData({
   locationIds,
   weather,
-  physicalSoloWaterIntegrity,
+  physicalWaterIntegrity,
 }) {
   const requests = Array.isArray(weather)
     ? weatherRequests(weather)
@@ -223,8 +232,7 @@ async function cacheScenarioData({
           .map((id) => `/data/weather/${id}.bin`)
       : [];
   const cache = await caches.open(CACHE_VERSION);
-  const atlas = physicalSoloWaterRequest(physicalSoloWaterIntegrity);
-  if (atlas) requests.push(atlas);
+  requests.push(...physicalWaterRequests(physicalWaterIntegrity));
   await Promise.allSettled(
     [...MARKET_DATA, ...requests].map((request) =>
       cacheWhenNeeded(cache, request),

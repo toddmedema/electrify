@@ -31,9 +31,11 @@ type TileBase = {
   urbanRiver?: true;
   /** Reciprocal physical links in HEX_NEIGHBORS order. Older maps infer links. */
   waterMask?: number;
-  /** A real marine channel below the scale of an offshore building parcel. */
+  /** A narrow channel with no freshwater hydro or offshore project sites. */
   passageOnly?: true;
-  /** A seasonally flooded basin has no reliable freshwater power. */
+  /** Use the banked surface for a narrow coastal channel or lake city. */
+  bankedWater?: true;
+  /** A seasonal or brackish basin without hydro or offshore sites. */
   seasonalLake?: true;
   /** Project plot supplied by the opening when the physical map lacks a native site. */
   schematicResource?: true;

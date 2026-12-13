@@ -15,6 +15,7 @@ import { waterwayFlow } from "../components/base/territory-3d/WaterwayFlow";
 import type { LocationType } from "../Types";
 import type { TerritoryTileDefinition } from "./TerritoryTiles";
 import { physicalWater } from "./PhysicalWater";
+import { catalogueWaterCoverage } from "./PhysicalSoloWater";
 import { createDataCenterScenario } from "../helpers/DataCenterScenario";
 import { regionalMapViews, regionalProjectSites } from "../helpers/RegionalMap";
 import { createGame } from "../testing/Simulator";
@@ -157,27 +158,39 @@ test("the Xian connectivity proof rejects a missing reciprocal face", () => {
   expect(reached).not.toContainEqual({ q: 2, r: -1 });
 });
 
-test("Montreal opens the mapped lake face into the estuary", () => {
-  const map = geography("Montreal");
-  const lake = { q: 0, r: 1 };
-  const topology = new Map(
-    regionalHexes(2).map((cell) => [
-      `${cell.q},${cell.r}`,
-      map.terrainAt(cell),
-    ]),
-  );
-  expect(topology.get("-1,1")).toBe("ocean");
-  expect(
-    waterPorts(
-      {
-        ...lake,
-        terrain: map.terrainAt(lake),
-        waterMask: map.waterMaskAt?.(lake),
-      },
-      topology,
-    ),
-  ).toContain(4);
-});
+test.each([
+  [4, "ocean"],
+  [5, "river"],
+] as const)(
+  "Montreal v%s opens the mapped lake face to its neighboring %s",
+  (version, expected) => {
+    const map = getRegionalGeography(
+      cities.Montreal,
+      2025,
+      999,
+      undefined,
+      version,
+    );
+    const lake = { q: 0, r: 1 };
+    const topology = new Map(
+      regionalHexes(2).map((cell) => [
+        `${cell.q},${cell.r}`,
+        map.terrainAt(cell),
+      ]),
+    );
+    expect(topology.get("-1,1")).toBe(expected);
+    expect(
+      waterPorts(
+        {
+          ...lake,
+          terrain: map.terrainAt(lake),
+          waterMask: map.waterMaskAt?.(lake),
+        },
+        topology,
+      ),
+    ).toContain(4);
+  },
+);
 
 test.each([
   ["turns back", 1, false],
@@ -272,6 +285,9 @@ function sampledSource(
   lines: readonly (readonly (readonly [number, number])[])[],
   junction: readonly number[] = [],
   coast = false,
+  lake?: readonly (readonly [number, number])[],
+  kind = 2,
+  junctionAt = { q: 0, r: 0 },
 ) {
   const scale = 500;
   const projection = regionalProjection({ lat: 0.5, long: 0.5 });
@@ -307,8 +323,12 @@ function sampledSource(
       [0, 1],
     ]);
   }
+  if (lake) {
+    bytes.push(1, 1, 0);
+    path(lake);
+  }
   for (const [index, line] of lines.entries()) {
-    bytes.push(2, index + 1);
+    bytes.push(kind, index + 1);
     path(
       line.map(([q, r]) => {
         const { long, lat } = projection.coordinates({ q, r });
@@ -318,8 +338,9 @@ function sampledSource(
   }
   if (junction.length) {
     bytes.push(7, junction.length, ...junction);
-    delta(250);
-    delta(250);
+    const { long, lat } = projection.coordinates(junctionAt);
+    delta(Math.round(long * scale));
+    delta(Math.round(lat * scale));
   }
   return physicalWater(projection, 3, {
     scale,
@@ -639,4 +660,391 @@ test("the Karaj and Jajrud retain separate surveyed corridors around Tehran", ()
 test("Toyohira and the lower Ishikari reach the surveyed marine opening", () => {
   const reached = connectedPhysicalWater("Sapporo", [0, 0], false);
   expect(reached.map(geography("Sapporo").terrainAt)).toContain("ocean");
+});
+
+test("tidal channels around Ho Chi Minh City keep surveyed passage without flooding Cần Giờ", () => {
+  const map = geography("HoChiMinhCity");
+  for (const cell of [
+    { q: 0, r: 2 },
+    { q: 0, r: 4 },
+    { q: 0, r: 5 },
+  ]) {
+    expect(map.terrainAt(cell)).toBe("river");
+    expect(map.waterMaskAt?.(cell)).toBeGreaterThan(0);
+    expect(map.passageOnlyAt?.(cell)).toBe(true);
+  }
+  expect(map.terrainAt({ q: 1, r: 4 })).not.toBe("ocean");
+  expect(map.terrainAt({ q: 1, r: 5 })).toBe("ocean");
+  const opening = openingBoard("HoChiMinhCity");
+  expect(
+    opening.find(({ tile }) => tile.q === 0 && tile.r === 2)?.tile,
+  ).toMatchObject({ terrain: "river", passageOnly: true });
+  expect(
+    regionalProjectSites(opening, { name: "Hydro", fuel: "Hydro" }).some(
+      ({ id }) => id === "frontier:0:2",
+    ),
+  ).toBe(false);
+});
+
+test("Queenstown retains a playable city and reciprocal Wakatipu faces at the mapped hub", () => {
+  const board = openingBoard("Queenstown");
+  const hub = board.find(({ tile }) => tile.city)!;
+  expect(hub).toMatchObject({
+    developed: true,
+    tile: { terrain: "lake", waterMask: 14 },
+  });
+  expect(
+    board.filter(({ buildSite }) => buildSite).length,
+  ).toBeGreaterThanOrEqual(2);
+  expect(connectedPhysicalWater("Queenstown", [-1, 1], false)).toContainEqual({
+    q: 1,
+    r: 0,
+  });
+  for (const [edge, [dq, dr]] of HEX_NEIGHBORS.entries()) {
+    if (!((hub.tile.waterMask ?? 0) & (1 << edge))) continue;
+    const other = board.find(
+      ({ tile }) => tile.q === dq && tile.r === dr,
+    )!.tile;
+    expect((other.waterMask ?? 0) & (1 << ((edge + 3) % 6))).toBeGreaterThan(0);
+  }
+  expect(
+    regionalProjectSites(board, { name: "Hydro", fuel: "Hydro" }).some(
+      ({ id }) => id === hub.tile.id,
+    ),
+  ).toBe(false);
+});
+
+it.each([
+  ["Cordoba", [0, 0], [1, 0]],
+  ["Pune", [-1, 1], [0, 0]],
+  ["Jakarta", [-1, 2], [0, 0]],
+  ["Lyon", [0, -1], [0, 0]],
+  ["Manaus", [0, 0], [1, 0]],
+] as const)(
+  "%s keeps its surveyed river between %j and %j",
+  (city, from, to) => {
+    expect(
+      connectedPhysicalWater(city, from, false).some(
+        ({ q, r }) => q === to[0] && r === to[1],
+      ),
+    ).toBe(true);
+  },
+);
+
+test("the surveyed lagoon outlet retains its visible and draining Atlantic face", () => {
+  const tile = {
+    id: "frontier:0:0",
+    territoryId: "champlain",
+    q: 0,
+    r: 0,
+    terrain: "lake",
+    siteKind: "hydro",
+    maxPeakW: 0,
+    waterMask: 1 << 1,
+  } as const;
+  const topology = new Map([
+    ["0,0", "lake"],
+    ["1,0", "ocean"],
+  ] as const);
+  expect(waterPorts(tile, topology)).toEqual([1]);
+  expect(waterwayFlow([tile], topology, []).direction.get("0,0")).toBe(1);
+});
+
+it.each([
+  ["Brisbane", [0, 0], [2, -1]],
+  ["Riga", [0, 0], [0, -2]],
+  ["Georgetown", [-1, 1], [1, -1]],
+  ["Porto", [1, 1], [-1, 0]],
+  ["Tokyo", [0, 1], [0, 3]],
+  ["Tokyo", [2, 0], [1, 1]],
+  ["Lagos", [0, 1], [-1, 2]],
+  ["Guayaquil", [0, 2], [0, 1]],
+] as const)(
+  "%s keeps a surveyed channel from %j to marine water at %j",
+  (city, from, [q, r]) => {
+    const reached = connectedPhysicalWater(city, from, false);
+    expect(reached).toContainEqual({ q, r });
+    expect(geography(city).terrainAt({ q, r })).toBe("ocean");
+  },
+);
+
+test("Guayaquil's upper Guayas estuary is visibly continuous past Isla Santay", () => {
+  const sample = geography("Guayaquil");
+  expect(sample.terrainAt({ q: 0, r: 0 })).toBe("ocean");
+  expect(sample.terrainAt({ q: 0, r: 1 })).toBe("ocean");
+  expect(sample.terrainAt({ q: 1, r: 0 })).not.toBe("ocean");
+});
+
+test("Montréal's fluvial St. Lawrence is freshwater even near the islands", () => {
+  const map = geography("Montreal");
+  const path = connectedPhysicalWater("Montreal", [-1, 1], false);
+  for (const cell of [
+    { q: -1, r: 1 },
+    { q: 1, r: -1 },
+    { q: 5, r: -5 },
+  ]) {
+    expect(map.terrainAt(cell)).toBe("river");
+    expect(path).toContainEqual(cell);
+  }
+  expect(
+    regionalProjectSites(openingBoard("Montreal"), {
+      name: "Offshore Wind",
+      fuel: "Offshore Wind",
+    }),
+  ).toHaveLength(0);
+  const estuary = physicalWater(
+    regionalProjection({ lat: 48.61, long: -68.82 }),
+    1,
+  );
+  expect(estuary({ q: 0, r: 0 })?.terrain).toBe("ocean");
+});
+
+test("lake edges require water on the finite shared face", () => {
+  const lakeWithBridge = (north: number) =>
+    sampledSource([], [], false, [
+      [0.485, 0.53],
+      [0.516, 0.53],
+      [0.516, north],
+      [0.57, north],
+      [0.57, 0.53],
+      [0.604, 0.53],
+      [0.604, 0.45],
+      [0.485, 0.45],
+    ]);
+  const left = { q: 0, r: 0 };
+  const right = { q: 1, r: 0 };
+  const aroundTheCorner = lakeWithBridge(0.47);
+  expect(aroundTheCorner(left)?.terrain).toBe("lake");
+  expect(aroundTheCorner(right)?.terrain).toBe("lake");
+  expect((aroundTheCorner(left)?.mask ?? 0) & (1 << 1)).toBe(0);
+  const acrossTheFace = lakeWithBridge(0.48);
+  expect((acrossTheFace(left)?.mask ?? 0) & (1 << 1)).toBe(1 << 1);
+  expect((acrossTheFace(right)?.mask ?? 0) & (1 << 4)).toBe(1 << 4);
+});
+
+test("the Kampong Ayer channel reaches Brunei Bay without offering freshwater hydro", () => {
+  const map = geography("BandarSeriBegawan");
+  const hub = { q: 0, r: 0 };
+  expect(map.terrainAt(hub)).toBe("river");
+  expect(map.passageOnlyAt?.(hub)).toBe(true);
+  expect(
+    connectedPhysicalWater("BandarSeriBegawan", [-1, 1], false),
+  ).toContainEqual({ q: 1, r: 0 });
+});
+
+test("the Arkavathy runs through the T.G. Halli reservoir reach", () => {
+  const map = geography("Bengaluru");
+  expect(map.terrainAt({ q: -3, r: 0 })).toBe("river");
+  expect(connectedPhysicalWater("Bengaluru", [-3, 0], false)).toContainEqual({
+    q: -3,
+    r: 1,
+  });
+});
+
+test("the lower Jordan reaches the Dead Sea", () => {
+  const mouth = { q: -6, r: 3 };
+  expect(geography("Amman").terrainAt(mouth)).toBe("lake");
+  expect(connectedPhysicalWater("Amman", [-3, -2], false)).toContainEqual(
+    mouth,
+  );
+});
+
+test("a shifted shared lattice preserves the Lagos lagoon outlet and Cần Giờ siting", () => {
+  const shifted = (city: string, tileKm: number) => {
+    const { lat, long } = cities[city];
+    const projection = regionalProjection(
+      {
+        lat: lat + 0.005,
+        long: long + 0.005,
+      },
+      tileKm,
+    );
+    return physicalWater(
+      projection,
+      10,
+      undefined,
+      catalogueWaterCoverage(projection, 10),
+    );
+  };
+  const lagos = shifted("Lagos", 11);
+  expect(lagos({ q: 0, r: 1 })).toMatchObject({ terrain: "lake", mask: 43 });
+  expect(lagos({ q: -1, r: 2 })).toMatchObject({ terrain: "ocean", mask: 1 });
+  const saigon = shifted("HoChiMinhCity", 10);
+  expect(saigon({ q: 0, r: 2 })).toMatchObject({
+    terrain: "river",
+    mask: 3,
+    passageOnly: true,
+  });
+  expect(saigon({ q: 1, r: 5 })).toMatchObject({ terrain: "ocean" });
+});
+
+test("the Zarqa stays mapped from Al-Sukhna through King Talal", () => {
+  const dam = { q: 0, r: -3 };
+  expect(geography("Amman").terrainAt(dam)).toBe("river");
+  expect(connectedPhysicalWater("Amman", [2, -2], false)).toContainEqual(dam);
+});
+
+test("a surveyed marine approach retains its reciprocal ports in open water", () => {
+  const approach = sampledSource(
+    [
+      [
+        [2, 0],
+        [3, 0],
+      ],
+    ],
+    [],
+    true,
+    undefined,
+    4,
+  );
+  expect(approach({ q: 2, r: 0 })).toMatchObject({ terrain: "ocean", mask: 2 });
+  expect(approach({ q: 3, r: 0 })).toMatchObject({
+    terrain: "ocean",
+    mask: 16,
+  });
+  expect(approach({ q: 2, r: 1 })).toMatchObject({ terrain: "ocean", mask: 0 });
+});
+
+it.each([
+  ["Kathmandu", [1, 0], [-1, 1]],
+  ["Bogota", [-1, 0], [-3, 2]],
+  ["Taipei", [-1, -1], [-1, -2]],
+  ["Kyiv", [1, -3], [1, -2]],
+] as const)(
+  "%s preserves the surveyed water route between %j and %j",
+  (city, from, [q, r]) => {
+    expect(connectedPhysicalWater(city, from, false)).toContainEqual({ q, r });
+  },
+);
+
+test("the charted Kilindini approach runs from Port Reitz past Mombasa's city hub", () => {
+  const route = connectedPhysicalWater("Mombasa", [-1, 0], false);
+  expect(route).toContainEqual({ q: 0, r: 0 });
+  expect(route).toContainEqual({ q: 0, r: 1 });
+  expect(geography("Mombasa").terrainAt({ q: 0, r: 1 })).toBe("ocean");
+  const board = openingBoard("Mombasa");
+  expect(board.find(({ tile }) => tile.city)).toMatchObject({
+    developed: true,
+    tile: { terrain: "ocean", passageOnly: true },
+  });
+  expect(
+    board.filter(({ buildSite }) => buildSite).length,
+  ).toBeGreaterThanOrEqual(2);
+  expect(openingBoard("Male").find(({ tile }) => tile.city)?.tile.terrain).toBe(
+    "city",
+  );
+});
+
+test("the Johor Strait arms stay distinct at the Causeway", () => {
+  const east = connectedPhysicalWater("Singapore", [0, -1], false);
+  expect(east).toContainEqual({ q: 2, r: -1 });
+  const west = connectedPhysicalWater("Singapore", [-1, -1], false);
+  expect(west).toContainEqual({ q: -2, r: 0 });
+  expect(east).not.toContainEqual({ q: -1, r: -1 });
+  expect(west).not.toContainEqual({ q: 0, r: -1 });
+
+  const { lat, long } = cities.Singapore;
+  const projection = regionalProjection(
+    { lat: lat + 0.005, long: long + 0.005 },
+    13,
+  );
+  const shifted = physicalWater(
+    projection,
+    9,
+    undefined,
+    catalogueWaterCoverage(projection, 9),
+  );
+  expect(shifted({ q: 0, r: -1 })).toMatchObject({ mask: 0 });
+  expect(shifted({ q: 0, r: -1 })?.terrain).toBeUndefined();
+  expect(shifted({ q: -1, r: -1 })).toMatchObject({
+    terrain: "ocean",
+    mask: 4,
+  });
+  expect(shifted({ q: 1, r: -1 })).toMatchObject({
+    terrain: "ocean",
+    mask: 34,
+  });
+});
+
+test("Canberra's developed city retains the lake and its Molonglo outlet", () => {
+  const board = openingBoard("Canberra");
+  expect(board.find(({ tile }) => tile.city)).toMatchObject({
+    developed: true,
+    tile: { terrain: "lake" },
+  });
+  expect(connectedPhysicalWater("Canberra", [0, 0], false)).toContainEqual({
+    q: -1,
+    r: 0,
+  });
+});
+
+test("two channels sharing a face retain both approaches to their observed next-cell confluence", () => {
+  const lines = [
+    [
+      [-2, 0],
+      [0, 0],
+      [1, 0],
+      [2, 0],
+    ],
+    [
+      [0, -2],
+      [0, -0.2],
+      [1, 0],
+    ],
+  ] as const;
+  const cell = { q: 0, r: 0 };
+  const westAndEast = (1 << 4) | (1 << 1);
+  const north = 1 << 5;
+  const disconnected = sampledSource(lines);
+  expect(disconnected(cell)?.mask).toBe(westAndEast);
+  const joined = sampledSource(lines, [1, 2], false, undefined, 2, {
+    q: 1,
+    r: 0,
+  });
+  expect(joined(cell)?.mask).toBe(westAndEast | north);
+});
+
+it.each([
+  ["KualaLumpur", [0, 0], [-6, 2]],
+  ["Fukuoka", [-2, 4], [-4, 6]],
+  ["Shanghai", [1, -2], [2, -2]],
+  ["Novosibirsk", [0, 0], [0, 3]],
+  ["PhnomPenh", [0, -1], [0, 0]],
+  ["Hanoi", [0, 1], [1, -1]],
+  ["Suva", [1, -2], [1, 0]],
+  ["Adelaide", [0, 0], [-1, 0]],
+] as const)(
+  "%s retains its mapped route from %j to %j",
+  (city, from, [q, r]) => {
+    expect(connectedPhysicalWater(city, from, false)).toContainEqual({ q, r });
+  },
+);
+
+test("the White Nile and Blue Nile join the main Nile north of Khartoum", () => {
+  const branch = connectedPhysicalWater("Khartoum", [-1, 0], false);
+  expect(branch).toContainEqual({ q: 1, r: 0 });
+  expect(branch).toContainEqual({ q: 0, r: -2 });
+});
+
+test("Manila keeps the Pasig to both receiving waters and the Marikina arm", () => {
+  const path = connectedPhysicalWater("Manila", [0, 0], false);
+  expect(path).toContainEqual({ q: -1, r: 0 });
+  expect(path).toContainEqual({ q: 1, r: 1 });
+  expect(path).toContainEqual({ q: 2, r: -1 });
+});
+
+test("Chennai retains separate urban rivers, restricted Pulicat water and Sriharikota land", () => {
+  const map = geography("Chennai");
+  const cooum = { q: 0, r: 0 };
+  const adyar = { q: -2, r: 1 };
+  expect(map.terrainAt(cooum)).toBe("river");
+  expect(map.terrainAt(adyar)).toBe("river");
+  const route = connectedPhysicalWater("Chennai", [-2, 1], false);
+  expect(route).toContainEqual({ q: 0, r: 1 });
+  expect(route).not.toContainEqual(cooum);
+  const pulicat = { q: 2, r: -6 };
+  expect(map.terrainAt(pulicat)).toBe("lake");
+  expect(map.seasonalLakeAt?.(pulicat)).toBe(true);
+  expect(map.terrainAt({ q: 3, r: -7 })).not.toMatch(/^(lake|ocean|river)$/);
+  expect(map.terrainAt({ q: 4, r: -8 })).toBe("ocean");
 });

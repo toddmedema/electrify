@@ -10,14 +10,16 @@ import { hexRadius, type HexCoordinate } from "./RegionalGeography";
 import { WORLD_LAND_PATHS } from "./WorldLand";
 
 export const LEGACY_REGIONAL_MULTIPLAYER_VERSION = 4;
-export const REGIONAL_MULTIPLAYER_VERSION = 5;
-export type TerritorialMapVersion = 1 | 2 | 3 | 4 | 5;
+export const PUBLISHED_SHARED_MULTIPLAYER_VERSION = 5;
+export const REGIONAL_MULTIPLAYER_VERSION = 6;
+export type TerritorialMapVersion = 1 | 2 | 3 | 4 | 5 | 6;
 
 export function isRegionalMultiplayerVersion(
   version: unknown,
-): version is 4 | 5 {
+): version is 4 | 5 | 6 {
   return (
     version === LEGACY_REGIONAL_MULTIPLAYER_VERSION ||
+    version === PUBLISHED_SHARED_MULTIPLAYER_VERSION ||
     version === REGIONAL_MULTIPLAYER_VERSION
   );
 }
