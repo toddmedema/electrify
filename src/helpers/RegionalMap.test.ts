@@ -637,6 +637,32 @@ it("keeps distant Pittsburgh dams available without pulling them onto the board"
   );
 });
 
+it("keeps a dam selectable when surveyed water extends past the build radius", () => {
+  const base = createDataCenterScenario(cities.Dublin, 2025, 5e6);
+  const scenario = {
+    ...base,
+    facilities: base.facilities.filter(
+      ({ fuel, name }) => fuel !== "Hydro" && name !== "Hydro",
+    ),
+  };
+  const game = createGame({ scenarioId: scenario.id, scenario, seed: 931 });
+  const dam = getHydroSite("ardnacrusha-irl");
+  expect(dam).toBeDefined();
+  expect(regionalOffMapHydroSites(game)).toContainEqual(dam);
+  const expanded: GameType = {
+    ...game,
+    facilities: game.facilities.map((facility, index) =>
+      index === 0 ? { ...facility, tileId: "frontier:-14:0" } : facility,
+    ),
+  };
+  expect(
+    regionalMapViews(expanded).some(
+      ({ tile }) => tile.id === "frontier:-19:8" && tile.terrain === "river",
+    ),
+  ).toBe(true);
+  expect(regionalOffMapHydroSites(expanded)).toContainEqual(dam);
+});
+
 it("keeps map terrain and local offers stable through an off-map Hydro build and cancellation", () => {
   const game = createGame({ scenarioId: 100, seed: 931 });
   currentTick(game)!.cash = 1e12;
