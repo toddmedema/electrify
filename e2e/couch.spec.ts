@@ -795,7 +795,9 @@ test(
     await expect(
       card.getByRole("button", { name: /^Select site for / }),
     ).toBeFocused();
-    await couch.input({ "101": ["down"] });
+    await couch.input({}, [], {
+      "101": { sticks: { leftStick: { x: 0, y: 1 } } },
+    });
     const chart = card.getByRole("group", { name: /^Typical monthly / });
     await expect(chart).toBeFocused();
     await expect(chart).toHaveCSS("outline-style", "solid");

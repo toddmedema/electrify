@@ -126,9 +126,10 @@ async function bindNativeTestControllers(seatIds: string[]) {
     player?: number,
     actions: DesktopInputAction[] = [],
     context: DesktopInputContext = "Gameplay",
+    sticks?: DesktopInputFrame["sticks"],
   ) =>
     desktop.app.evaluate(
-      (_, { ids, player, actions, context }) => {
+      (_, { ids, player, actions, context, sticks }) => {
         (globalThis as InputDriver).couchInputDriver!.inputFrame(
           ids.map((id, index) => ({
             id,
@@ -136,10 +137,11 @@ async function bindNativeTestControllers(seatIds: string[]) {
             context: index === player ? context : "Gameplay",
             glyphs: {},
             actions: index === player ? actions : [],
+            sticks: index === player ? sticks : undefined,
           })),
         );
       },
-      { ids, player, actions, context },
+      { ids, player, actions, context, sticks },
     );
   const inputContext = (seatId: string) =>
     desktop.app.evaluate(
@@ -332,7 +334,8 @@ test("both native couch seats show controller focus", async () => {
       contentType: "text/plain",
     });
   });
-  await input(0, ["down"]);
+  // In Build the D-pad sizes, so focus moves with the left stick.
+  await input(0, [], "Gameplay", { leftStick: { x: 0, y: 1 } });
   const card = firstSeat.locator("[data-build-option]").first();
   const chart = card.getByRole("group", { name: "Typical monthly output" });
   await expect(chart).toHaveCSS("outline-style", "solid");

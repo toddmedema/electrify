@@ -25,30 +25,40 @@ export default React.forwardRef<HTMLDivElement, Props>(function ScreenPage(
   ref,
 ): React.JSX.Element {
   const page = React.useRef<HTMLDivElement>(null);
+  // Set once focus has been on this screen. A later render must not pull the player
+  // back from a notice or other control outside it.
+  const reached = React.useRef(false);
   React.useImperativeHandle(ref, () => page.current!, []);
   React.useLayoutEffect(() => {
-    if (!document.documentElement.hasAttribute("data-controller-input")) return;
-    // Options and saves can arrive after the screen mounts. Leave focus alone
-    // once the player has reached a control on this screen.
+    // Options and saves can arrive after the screen mounts, so this looks again on
+    // each render until focus gets here.
     if (
-      page.current?.contains(document.activeElement) ||
+      reached.current ||
+      !document.documentElement.hasAttribute("data-controller-input") ||
       hasVisibleEscapeOverlay(page.current ?? undefined, true)
     )
       return;
-    const control =
-      primaryAction(page.current) ??
-      (controllerEntry
-        ? primaryAction(page.current, controllerEntry)
-        : undefined);
-    if (!control) return;
-    control.focus({ preventScroll: true });
-    revealControl(control);
+    if (!page.current?.contains(document.activeElement)) {
+      const control =
+        primaryAction(page.current) ??
+        (controllerEntry
+          ? primaryAction(page.current, controllerEntry)
+          : undefined);
+      if (!control) return;
+      control.focus({ preventScroll: true });
+      revealControl(control);
+    }
+    reached.current = true;
   });
   return (
     <div
       {...pageProps}
       ref={page}
       className={("screenPage flexContainer " + className).trim()}
+      onFocus={(event) => {
+        reached.current = true;
+        pageProps.onFocus?.(event);
+      }}
     >
       <ScreenHeader
         title={title}

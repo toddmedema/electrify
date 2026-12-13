@@ -2431,8 +2431,9 @@ async function tvJourney(page: Page, testInfo: TestInfo, maximum: boolean) {
     const build = page.getByRole("region", { name: "Build", exact: true });
     await expect(page.locator(".gameMapStage")).toBeVisible();
     const floating = !maximum || testInfo.project.name === "tv-2160-dark";
+    // The heading holds focus only until the catalogue loads.
     await expect(
-      build.getByRole("heading", { name: "Build", exact: true }),
+      build.getByRole("button", { name: /^Select site for / }).first(),
     ).toBeFocused();
     if (floating) {
       await expect(page.locator(".gameWorkspace")).toHaveAttribute(

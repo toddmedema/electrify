@@ -106,14 +106,16 @@ test("a tapped city gives more of the mobile inspector to its demand chart", asy
     const graphic = body.querySelector('[role="img"]')!.getBoundingClientRect();
     return {
       ratio: height / ordinaryHeight,
+      overflow: body.scrollHeight - body.clientHeight,
       visibleChartHeight:
         Math.min(graphic.bottom, body.getBoundingClientRect().bottom) -
         graphic.top,
     };
   });
   expect(geometry.ratio).toBeGreaterThanOrEqual(1.45);
+  // The card follows its content, so a tall phone shows all of it without scrolling.
   if (page.viewportSize()!.height > 720)
-    expect(geometry.ratio).toBeLessThanOrEqual(1.51);
+    expect(geometry.overflow).toBeLessThanOrEqual(1);
   expect(geometry.visibleChartHeight).toBeGreaterThan(80);
   await expect(
     inspector.getByRole("button", { name: "Close tile" }),

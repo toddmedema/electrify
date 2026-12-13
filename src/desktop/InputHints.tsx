@@ -244,10 +244,7 @@ function FullControlsHelp({
           ? "Both sticks aim on the map. In an open tool, the left stick moves between controls and the right stick scrolls. In Build, use the bumpers to switch categories."
           : "Use the left stick to move between controls. The right stick aims on the map and scrolls an open tool."}
       </p>
-      <p>
-        In Build, use the D-pad to adjust size and the left stick to move
-        between controls.
-      </p>
+      <p>In Build, use the D-pad to adjust size.</p>
       <div className="controllerHelpGrid">
         {allHints.map((hint) => helpRow(hint, state.glyphs, true))}
         {legacyPanHints.map((hint) => helpRow(hint, openingGlyphs, false))}
