@@ -85,11 +85,8 @@ export function startDesktopInput(
   let mapFocusFrame: number | undefined;
   let editingText = false;
   let choosingTextOption: HTMLElement | null = null;
-  let markedControl: HTMLElement | undefined;
   const repeatStick = inputRepeater<InputDirection>();
   const repeatSize = inputRepeater<number>(sizeRepeatInterval);
-  let sizeHold:
-    { direction: number; slider: HTMLInputElement | null } | undefined;
   const couchSeat = window.electrifyCouch?.role === "seat";
   const gameplay = () =>
     !!document.querySelector(".base_main:not([inert]) .gameWorkspace");
@@ -111,29 +108,7 @@ export function startDesktopInput(
     present({ pausedAfterDisconnect: true });
     store.dispatch(setSpeed("PAUSED"));
   };
-  // A native couch view retains its active element when the other seat owns
-  // keyboard focus. Chromium stops matching :focus in that view.
-  const syncControllerFocus = () => {
-    const active = document.activeElement;
-    const target =
-      live &&
-      getInputPresentation().connected &&
-      active instanceof HTMLElement &&
-      active !== document.body
-        ? active
-        : undefined;
-    if (target === markedControl) return;
-    markedControl?.removeAttribute("data-controller-focus");
-    target?.setAttribute("data-controller-focus", "");
-    markedControl = target;
-  };
   const updateFrame = (frame: DesktopInputFrame) => {
-    const connectionChanged =
-      frame.connected !== getInputPresentation().connected;
-    document.documentElement.toggleAttribute(
-      "data-controller-connected",
-      frame.connected,
-    );
     if (!frame.connected)
       delete document.documentElement.dataset.controllerInput;
     present({
@@ -141,7 +116,6 @@ export function startDesktopInput(
       glyphs: frame.glyphs,
       active: frame.connected && getInputPresentation().active,
     });
-    if (connectionChanged) syncControllerFocus();
     if (frame.disconnected) pauseDisconnected();
   };
   const sync = () => {
@@ -167,7 +141,7 @@ export function startDesktopInput(
       })
       .catch(() => {
         if (!live || request !== generation) return;
-        updateFrame({ connected: false, actions: [], glyphs: {} });
+        present({ active: false, connected: false, glyphs: {} });
       });
   };
   /** Change the owning seat's requested speed, preserving its last running choice and ready-up intent.
@@ -460,17 +434,7 @@ export function startDesktopInput(
       const cardBefore = store.getState().card;
       if (!backInput() && !blocked && store.getState().card === cardBefore) {
         if (gameplay()) {
-          const dismiss = scope.querySelector<HTMLButtonElement>(
-            "[data-notification-front] [data-notification-dismiss]",
-          );
-          if (
-            dismiss &&
-            !dismiss.disabled &&
-            isVisibleInputElement(dismiss) &&
-            !activeTool(scope)
-          )
-            dismiss.click();
-          else if (!couchSeat)
+          if (!couchSeat)
             document
               .querySelector<HTMLElement>(
                 ".base_main:not([inert]) .gameMenuButton",
@@ -512,7 +476,6 @@ export function startDesktopInput(
     )
       return;
     updateFrame(frame);
-    if (sizeHold?.direction !== frame.dpadHorizontal) sizeHold = undefined;
     sync();
     if (
       // A tagged native frame confirms its own action set, even before the IPC reply.
@@ -556,28 +519,18 @@ export function startDesktopInput(
       const scope = inputScope();
       const inGame = gameplay() && !overlay(scope);
       const tool = inGame ? activeTool(scope) : null;
-      const focused = document.activeElement;
       const slider =
-        couchSeat &&
-        tool?.dataset.gameTool === "BUILD_GENERATORS" &&
-        focused instanceof HTMLInputElement &&
-        tool.contains(focused) &&
-        focused.matches(
-          '.constructionCapacitySlider input[type="range"]:not(:disabled)',
-        )
-          ? focused
+        couchSeat && tool?.dataset.gameTool === "BUILD_GENERATORS"
+          ? tool.querySelector<HTMLInputElement>(
+              '.constructionCapacitySlider input[type="range"]:not(:disabled)',
+            )
           : null;
       const sizeDirection = slider
         ? (frame.dpadHorizontal ??
           (actions.includes("left") ? -1 : actions.includes("right") ? 1 : 0))
         : 0;
-      // A continuous press that moved focus onto the slider starts sizing on the next press.
-      if (frame.dpadHorizontal && !sizeHold)
-        sizeHold = { direction: frame.dpadHorizontal, slider };
       const sizeStep = repeatSize(
-        !sizeHold || sizeHold.slider === slider
-          ? sizeDirection || undefined
-          : undefined,
+        sizeDirection || undefined,
         slider ?? undefined,
       );
       const viewport = inGame && !tool ? mapViewport(scope) : null;
@@ -623,7 +576,6 @@ export function startDesktopInput(
       }
     }
     sync();
-    syncControllerFocus();
   });
   const stopFocus = desktop.onGameFocusChanged((focused) => {
     foreground = focused;
@@ -651,8 +603,6 @@ export function startDesktopInput(
     node instanceof Element &&
     (node.matches(surfaceSelector) || !!node.querySelector(surfaceSelector));
   const observer = new MutationObserver((mutations) => {
-    // Deferred panels can take focus without dispatching focusin in an inactive view.
-    syncControllerFocus();
     if (
       getInputPresentation().active &&
       mutations.some(
@@ -708,7 +658,6 @@ export function startDesktopInput(
       ? new ResizeObserver(scheduleReveal)
       : undefined;
   const trackFocus = () => {
-    syncControllerFocus();
     revealObserver?.disconnect();
     const target = document.activeElement;
     if (!(target instanceof HTMLElement)) return;
@@ -719,9 +668,7 @@ export function startDesktopInput(
     )
       revealObserver?.observe(element);
   };
-  const trackBlur = () => queueMicrotask(syncControllerFocus);
   document.addEventListener("focusin", trackFocus);
-  document.addEventListener("focusout", trackBlur);
   let pointerPending = false;
   let pointerHandoff: number | undefined;
   const clearPointer = () => {
@@ -734,7 +681,6 @@ export function startDesktopInput(
     choosingTextOption = null;
     repeatStick();
     repeatSize();
-    sizeHold = undefined;
     delete document.documentElement.dataset.controllerInput;
     present({ active: false });
   };
@@ -797,7 +743,6 @@ export function startDesktopInput(
     revealObserver?.disconnect();
     if (revealFrame !== undefined) cancelAnimationFrame(revealFrame);
     document.removeEventListener("focusin", trackFocus);
-    document.removeEventListener("focusout", trackBlur);
     stopInput();
     stopFocus();
     stopQuit();
@@ -808,8 +753,6 @@ export function startDesktopInput(
     document.removeEventListener("keydown", keyboard, true);
     document.removeEventListener("click", click, true);
     delete document.documentElement.dataset.controllerInput;
-    delete document.documentElement.dataset.controllerConnected;
-    syncControllerFocus();
     resetInputPresentation();
   };
 }

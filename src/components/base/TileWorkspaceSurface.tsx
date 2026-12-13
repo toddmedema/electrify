@@ -45,7 +45,6 @@ type SurfaceProps = {
   subtitle?: React.ReactNode;
   operatingFacility?: { facility: FacilityOperatingType; minute: number };
   wide?: boolean;
-  fitContent?: boolean;
   initialFocusSelector?: string;
   returnFocusSelector?: string;
   onClose: () => void;
@@ -92,7 +91,6 @@ export default function TileWorkspaceSurface({
   subtitle,
   operatingFacility,
   wide,
-  fitContent,
   initialFocusSelector,
   returnFocusSelector = ".territoryMapBuyToggle",
   onClose,
@@ -183,7 +181,7 @@ export default function TileWorkspaceSurface({
       hidden={hidden}
       aria-labelledby={titleId}
       id={stacked ? "tool-TILE" : id}
-      className={`tileWorkspaceSurface${inspector ? " tileWorkspaceInspector" : ""}${wide ? " tileWorkspaceWide" : ""}${fitContent ? " tileWorkspaceFitContent" : ""}`}
+      className={`tileWorkspaceSurface${inspector ? " tileWorkspaceInspector" : ""}${wide ? " tileWorkspaceWide" : ""}`}
       data-game-tool={stacked ? "TILE" : undefined}
       data-map-window-front={front}
       style={window && { zIndex: window.stackingIndex }}

@@ -1,14 +1,4 @@
 // Scope gameplay focus cues to explicit navigation while preserving native focus elsewhere.
-$controller-focus: 'html:is([data-controller-input="true"], [data-controller-connected])';
-$controller-target: ":is(:focus, [data-controller-focus])";
-$workspace-without-navigation: 'html:not([data-keyboard-navigation="true"], [data-controller-input="true"], [data-controller-connected]) .gameWorkspace';
+$workspace-without-navigation: 'html:not([data-keyboard-navigation="true"], [data-controller-input="true"]) .gameWorkspace';
 $without-navigation: "#{$workspace-without-navigation} :not([data-keyboard-restored-focus])";
-$visible: ":is(:focus-visible, [data-controller-focus]):where(:not(#{$without-navigation}))";
-
-// Tutorial targets and focused buttons share the same blue stroke and breathing room.
-$guide-ring-width: 3px;
-$guide-ring-gap: 4px;
-// The normal palette's focus ink is interactive blue; retain per-control
-// system ink overrides in forced colors.
-$guide-ring-stroke: $guide-ring-width solid var(--focus-ring);
-$guide-button: ":is(button, .MuiButtonBase-root)";
+$visible: ":focus-visible:where(:not(#{$without-navigation}))";

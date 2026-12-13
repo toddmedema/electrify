@@ -292,8 +292,7 @@ const WATER_TERRAIN = { o: "ocean", l: "lake", r: "river" } as const;
 const waterEntries: Readonly<
   Partial<Record<string, readonly (string | number)[]>>
 > = waterAtlas.regions;
-export const coreHexes: readonly HexCoordinate[] =
-  regionalHexes(REGIONAL_MAP_RADIUS);
+const coreHexes = regionalHexes(REGIONAL_MAP_RADIUS);
 const urbanRegions: Readonly<Partial<Record<string, string>>> =
   urbanAtlas.regions;
 const urbanIndices = new Map(

@@ -9,22 +9,11 @@ import { projectCatalogue } from "../../helpers/ProjectBuild";
 import { isStorage, type GameType, type TerritoryTileId } from "../../Types";
 import { getHydroAvailability } from "../../data/HydroSites";
 import {
-  regionalMapViews,
-  regionalOffMapHydroSites,
-  regionalProjectSites,
-} from "../../helpers/RegionalMap";
-import { LEGACY_CAMPAIGN_ID } from "../../data/LegacyCampaign";
-import { LEGACY_HYDRO_SITES } from "../../data/LegacyEra";
-import {
   TUTORIAL_SOLAR,
   type TutorialBuildGuide,
 } from "../../data/TutorialMap";
 import { hasVisibleEscapeOverlay } from "./VisibleEscapeOverlay";
-import {
-  projectSiteQuote,
-  selectProject,
-  type ProjectSelection,
-} from "../../helpers/ProjectBuild";
+import { projectSiteQuote, selectProject } from "../../helpers/ProjectBuild";
 import { formatPurchasePrice } from "../../helpers/Format";
 import { wToSliderTick } from "../../helpers/BuildSizing";
 import {
@@ -46,22 +35,14 @@ afterEach(() => {
   delete document.documentElement.dataset.keyboardNavigation;
 });
 
-function show(
-  siteId?: TerritoryTileId,
-  prepare?: (game: GameType) => void,
-  project?: ProjectSelection,
-  scenarioId = 116,
-) {
-  const game = createGame({ scenarioId, seed: 188 });
-  if (scenarioId === 116) {
-    game.startingYear = 2025;
-    game.date.year = 2025;
-  }
+function show(siteId?: TerritoryTileId, prepare?: (game: GameType) => void) {
+  const game = createGame({ scenarioId: 116, seed: 188 });
+  game.startingYear = 2025;
+  game.date.year = 2025;
   currentTick(game)!.cash = 1e12;
   prepare?.(game);
   const memory = new Map<string, unknown>();
   const onProject = jest.fn();
-  const onHydroSize = jest.fn();
   const onGeneratorPowerCommit = jest.fn();
   const onStorageEnergyCommit = jest.fn();
   const content = (
@@ -72,8 +53,6 @@ function show(
     <GameToolMemoryContext.Provider value={memory}>
       <DesktopBuildRail
         game={game}
-        project={project}
-        onHydroSize={onHydroSize}
         siteId={siteId}
         busy={busy}
         buildGuide={buildGuide}
@@ -88,7 +67,6 @@ function show(
   return {
     game,
     memory,
-    onHydroSize,
     onProject,
     onGeneratorPowerCommit,
     onStorageEnergyCommit,
@@ -99,19 +77,6 @@ function show(
 }
 const wind = () =>
   screen.getByRole("button", { name: "Choose sites for Wind" });
-
-it("can plan Hydro from the rail when all available dams are off the map", () => {
-  const { game, onProject } = show(undefined, undefined, undefined, 100);
-  const project = { name: "Hydro", fuel: "Hydro" as const, peakW: 20e6 };
-  expect(regionalProjectSites(regionalMapViews(game), project)).toHaveLength(0);
-  expect(regionalOffMapHydroSites(game)).toContainEqual(
-    expect.objectContaining({ id: "union-valley-us", maxPeakW: 40e6 }),
-  );
-  const choose = screen.getByRole("button", { name: "Choose sites for Hydro" });
-  expect(choose).toBeEnabled();
-  fireEvent.click(choose);
-  expect(onProject).toHaveBeenCalledWith(expect.objectContaining(project));
-});
 
 it("keeps every current catalogue technology discoverable with its canonical icon", () => {
   const { game } = show();
@@ -383,95 +348,6 @@ it.each([
     expect(onProject).not.toHaveBeenCalled();
   },
 );
-
-it("routes Shift-scroll over Solar to shared generator size while a dam is open", () => {
-  jest.useFakeTimers();
-  try {
-    const { onGeneratorPowerCommit, onHydroSize, onProject } = show(
-      undefined,
-      undefined,
-      { name: "Hydro", fuel: "Hydro", peakW: 20e6 },
-    );
-    const solar = screen.getByRole("button", {
-      name: "Choose sites for Solar",
-    });
-    fireEvent.mouseEnter(solar);
-    fireEvent.wheel(within(solar).getByRole("presentation"), {
-      deltaY: -100,
-      shiftKey: true,
-    });
-    act(() => jest.runOnlyPendingTimers());
-
-    expect(onGeneratorPowerCommit.mock.calls).toEqual([[30e6]]);
-    expect(onHydroSize).not.toHaveBeenCalled();
-    fireEvent.click(solar);
-    expect(onProject).toHaveBeenCalledWith(
-      expect.objectContaining({ name: "Solar", peakW: 30e6 }),
-    );
-
-    const hydro = screen.getByRole("button", {
-      name: "Choose sites for Hydro",
-    });
-    fireEvent.mouseEnter(hydro);
-    fireEvent.wheel(within(hydro).getByRole("presentation"), {
-      deltaY: 100,
-      shiftKey: true,
-    });
-    act(() => jest.runOnlyPendingTimers());
-    expect(onHydroSize.mock.calls).toEqual([
-      [{ name: "Hydro", fuel: "Hydro", peakW: 10e6 }],
-    ]);
-    expect(onGeneratorPowerCommit.mock.calls).toEqual([[30e6]]);
-  } finally {
-    jest.useRealTimers();
-  }
-});
-
-it("keeps the Shift-scroll Hydro size through a pointer click", () => {
-  const { onProject, memory } = show(undefined, undefined, undefined, 103);
-  fireEvent.click(screen.getByRole("button", { name: /Generators:/ }));
-  const slider = screen.getByRole("slider", { name: "Generator capacity" });
-  fireEvent.change(slider, { target: { value: String(wToSliderTick(20e6)) } });
-  fireEvent.keyDown(slider, { key: "Escape" });
-  const shared = memory.get("project.generatorSize");
-  const hydro = screen.getByRole("button", { name: "Choose sites for Hydro" });
-  fireEvent.mouseEnter(hydro);
-  fireEvent.wheel(hydro, { deltaY: -100, shiftKey: true });
-  fireEvent.pointerDown(hydro, { button: 0 });
-  fireEvent.focus(hydro);
-  fireEvent.pointerUp(hydro, { button: 0 });
-  fireEvent.click(hydro);
-  expect(onProject).toHaveBeenCalledWith(
-    expect.objectContaining({ name: "Hydro", peakW: 30e6 }),
-  );
-  expect(memory.get("project.generatorSize")).toBe(shared);
-});
-
-function showFirstFalls() {
-  const firstFalls = LEGACY_HYDRO_SITES[0];
-  show(
-    undefined,
-    (game) => {
-      game.date.year = firstFalls.availableFromYear;
-    },
-    { name: "Hydro", fuel: "Hydro", peakW: firstFalls.maxPeakW },
-    LEGACY_CAMPAIGN_ID,
-  );
-  return screen.getByRole("button", { name: /^Generators:/ });
-}
-
-it("shows First Falls' exact 750kW Hydro capacity in the sizing trigger", () => {
-  const trigger = showFirstFalls();
-  expect(trigger).toHaveTextContent("750kW");
-  expect(trigger).toHaveAccessibleName("Generators: 750kW");
-});
-
-it("announces First Falls' exact 750kW Hydro capacity on the sizing slider", () => {
-  fireEvent.click(showFirstFalls());
-  const slider = screen.getByRole("slider", { name: "Generator capacity" });
-  expect(slider).toHaveAttribute("aria-valuetext", "750kW");
-  expect(slider).toHaveValue(String(wToSliderTick(750_000)));
-});
 
 it("restores wheel sizing after leaving guided build mode", () => {
   const { update } = show();

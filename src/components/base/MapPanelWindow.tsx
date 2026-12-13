@@ -6,18 +6,13 @@ import { XIcon } from "@phosphor-icons/react/dist/csr/X";
 import { ChevronLeftGlyph } from "./Glyphs";
 import { getStorageJson, setStorageKeyValue } from "../../LocalStorage";
 import { isControllerKey } from "../../desktop/InputNavigation";
-import {
-  cancelRememberedScrollOnPath,
-  useRememberedScroll,
-  useToolState,
-} from "./GameToolMemory";
+import { useToolScroll, useToolState } from "./GameToolMemory";
 import {
   MapWindowFrontContext,
   MapWorkspacePanelContext,
 } from "./GameWorkspaceContext";
 import ConceptIcon from "./ConceptIcon";
 import { hasVisibleEscapeOverlay } from "./VisibleEscapeOverlay";
-import { revealControl } from "./RevealControl";
 
 type Size = { width: number; height: number };
 type MapWindowLayout = {
@@ -169,11 +164,8 @@ export default function MapPanelWindow({
   const gesture = React.useRef<Gesture>();
   const title = React.useRef<HTMLHeadingElement>(null);
   const closeButton = React.useRef<HTMLButtonElement>(null);
-  const body = React.useRef<HTMLDivElement>(null);
-  useRememberedScroll(body, `workspace.${tool}.scroll`);
   const titleId = React.useId();
   const projectFocus = project?.focusKey;
-  const catalogue = project?.catalogue;
   const handoff = React.useContext(ProjectFocusHandoff);
   // The key this panel opened with, until the first time it changes.
   const openingFocus = React.useRef(projectFocus);
@@ -195,20 +187,11 @@ export default function MapPanelWindow({
       projectFocus !== undefined &&
       !hasVisibleEscapeOverlay(title.current?.closest(".gameToolPanel"), true)
     ) {
-      const firstReview =
-        catalogue && document.documentElement.dataset.controllerInput === "true"
-          ? body.current?.querySelector<HTMLButtonElement>(
-              ".buildFacilities .cardList .buy-button:not(:disabled)",
-            )
-          : undefined;
-      (firstReview ?? title.current)?.focus({ preventScroll: true });
-      if (firstReview) {
-        cancelRememberedScrollOnPath(firstReview);
-        revealControl(firstReview);
-      }
+      title.current?.focus({ preventScroll: true });
       if (handoff) handoff.current = true;
     }
-  }, [projectFocus, catalogue, handoff]);
+  }, [projectFocus, handoff]);
+  const body = useToolScroll<HTMLDivElement>(`workspace.${tool}.scroll`);
   const area = floating?.area;
   const scale = floating?.scale ?? 1;
   const minimum = {

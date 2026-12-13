@@ -66,23 +66,3 @@ it("shows the top of a target taller than its pane", () => {
   expect(pane.scrollTop).toBe(66);
   jest.restoreAllMocks();
 });
-
-it("leaves room below a focused control at the pane edge", () => {
-  render(
-    <div data-testid="pane" style={{ overflowY: "auto" }}>
-      <button style={{ scrollMarginBottom: "12px" }}>Monthly output</button>
-    </div>,
-  );
-  const pane = screen.getByTestId("pane");
-  const control = screen.getByRole("button");
-  Object.defineProperty(pane, "clientHeight", { value: 200 });
-  jest
-    .spyOn(pane, "getBoundingClientRect")
-    .mockReturnValue({ top: 20 } as DOMRect);
-  jest
-    .spyOn(control, "getBoundingClientRect")
-    .mockReturnValue({ top: 178, bottom: 218 } as DOMRect);
-  revealControl(control);
-  expect(pane.scrollTop).toBe(10);
-  jest.restoreAllMocks();
-});
