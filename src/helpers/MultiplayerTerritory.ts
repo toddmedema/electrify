@@ -128,6 +128,7 @@ const wet = (terrain: TerrainType) =>
   terrain === "river" || terrain === "lake" || terrain === "ocean";
 const COMPACT_SITE_LIMIT_W = 1e9;
 const OPENING_EMPTY_PLOTS = 2;
+const OPENING_TIE_BREAK_ATTEMPTS = 4;
 const REGIONAL_TERRAIN_SCALE = 3;
 const HEADQUARTERS_DIRECTIONS = [
   [],
@@ -210,7 +211,7 @@ function boardFor(
   const rotation = rank({ q: 0, r: 0 }) % HEX_NEIGHBORS.length;
   const plotCount =
     Math.max(...fleets.map((sites) => sites.length)) + OPENING_EMPTY_PLOTS;
-  const radius = Math.max(
+  const usualRadius = Math.max(
     REGIONAL_MAP_RADIUS +
       (regional &&
       fleets.some((fleet) => fleet.some(({ kind }) => kind === "offshore"))
@@ -218,7 +219,14 @@ function boardFor(
         : 1),
     3 + Math.ceil(Math.sqrt(plotCount + 1)),
   );
-  const anchorDistance = Math.max(3, radius - 4);
+  const usualAnchorDistance = Math.max(3, usualRadius - 4);
+  // If the coarse board cannot fit both openings, sample more cells across the
+  // same region. Keep every successful layout from the usual projection.
+  const refineOpening = current && openingAttempt >= OPENING_TIE_BREAK_ATTEMPTS;
+  const anchorDistance = usualAnchorDistance + (refineOpening ? 1 : 0);
+  const radius = refineOpening
+    ? Math.ceil((usualRadius * anchorDistance) / usualAnchorDistance)
+    : usualRadius;
   const mapRadius = radius + STARTING_TERRITORY_BUFFER + (seatCount - 2);
   const seatCenters = geographies.map(({ center }) => center);
   const projection = shared
@@ -679,10 +687,10 @@ function boardFor(
             rank(a.tile) - rank(b.tile),
         )[0];
         if (!selected) {
-          // The seeded greedy allocation can seal off the last seat before
-          // siting its inherited resource. Try another deterministic tie-break
-          // before rejecting the board, without changing prior successful maps.
-          if (openingAttempt < 3)
+          // Try deterministic allocation orders at the usual resolution first.
+          // Current boards get the same number of tries at a finer resolution.
+          const attempts = OPENING_TIE_BREAK_ATTEMPTS * (current ? 2 : 1);
+          if (openingAttempt + 1 < attempts)
             return boardFor(
               game,
               seatCount,
