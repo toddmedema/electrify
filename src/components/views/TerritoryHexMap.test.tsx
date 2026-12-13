@@ -12,6 +12,7 @@ import {
 import userEvent from "@testing-library/user-event";
 import { configureStore } from "@reduxjs/toolkit";
 import { Provider } from "react-redux";
+import { LOCATIONS } from "../../Constants";
 import { useAppSelector } from "../../Store";
 import { createGame } from "../../testing/Simulator";
 import { loadSimData } from "../../testing/SimData";
@@ -1949,19 +1950,22 @@ it("names the Valley development before a dam is placed", () => {
 });
 
 function showNamedHydroMap() {
-  const game = createGame({ scenarioId: 103, seed: 123 });
+  const game = createGame({ scenarioId: 100, seed: 931 });
+  loadSimData("CAMountains");
+  game.location = LOCATIONS.CAMountains;
   currentTick(game)!.cash = 1e9;
   const project = {
     name: "Hydro" as const,
     fuel: "Hydro" as const,
-    peakW: 20e6,
+    peakW: 50e6,
   };
   const views = regionalMapViews(game);
   const sites = projectMapSites(game, project, views);
-  const racine = views.find((view) => view.tile.hydroSiteId === "racine-us")!
-    .tile.id;
-  const yough = views.find(
-    (view) => view.tile.hydroSiteId === "yough-hydro-power-us",
+  const tigerCreek = views.find(
+    (view) => view.tile.hydroSiteId === "tiger-creek-us",
+  )!.tile.id;
+  const saltSprings = views.find(
+    (view) => view.tile.hydroSiteId === "salt-springs-us",
   )!.tile.id;
   const store = configureStore({
     reducer: {
@@ -1972,11 +1976,11 @@ function showNamedHydroMap() {
   });
   function Workspace() {
     const live = useAppSelector((state) => state.game);
-    const [selected, select] = React.useState(racine);
+    const [selected, select] = React.useState(tigerCreek);
     return (
       <TerritoryTilePurchasesProvider game={live}>
-        <button type="button" onClick={() => select(yough)}>
-          Show Yough
+        <button type="button" onClick={() => select(saltSprings)}>
+          Show Salt Springs
         </button>
         <TerritoryHexMap
           regional
@@ -1996,26 +2000,28 @@ function showNamedHydroMap() {
       <Workspace />
     </Provider>,
   );
-  return formatPurchasePrice(projectSiteCapitalCost(sites.get(racine)!));
+  return formatPurchasePrice(projectSiteCapitalCost(sites.get(tigerCreek)!));
 }
 
 it("prices only the named hydro sites that can hold the plant", () => {
   const price = showNamedHydroMap();
-  const racineButton = screen.getByRole("button", { name: /Inspect Racine/ });
-  expect(within(racineButton).getByText(price)).toBeVisible();
-  expect(racineButton).toHaveAccessibleName(
-    `Inspect Racine · 50MW max · Total project cost ${price} · Available site`,
+  const tigerCreekButton = screen.getByRole("button", {
+    name: /Inspect Tiger Creek/,
+  });
+  expect(within(tigerCreekButton).getByText(price)).toBeVisible();
+  expect(tigerCreekButton).toHaveAccessibleName(
+    `Inspect Tiger Creek · 50MW max · Total project cost ${price} · Available site`,
   );
-  expect(racineButton).toHaveAttribute(
+  expect(tigerCreekButton).toHaveAttribute(
     "data-tooltip",
     expect.stringContaining(`Total project cost ${price}`),
   );
-  fireEvent.click(screen.getByRole("button", { name: "Show Yough" }));
-  const youghButton = screen.getByRole("button", {
-    name: /Hydro is too large for this site\. Up to 10MW here\./,
+  fireEvent.click(screen.getByRole("button", { name: "Show Salt Springs" }));
+  const saltSpringsButton = screen.getByRole("button", {
+    name: /Hydro is too large for this site\. Up to 40MW here\./,
     pressed: true,
   });
-  expect(within(youghButton).queryByText(/^\$/)).not.toBeInTheDocument();
+  expect(within(saltSpringsButton).queryByText(/^\$/)).not.toBeInTheDocument();
 });
 
 it("offers Rapid connection mode on a regional map and starts a priced connection", async () => {

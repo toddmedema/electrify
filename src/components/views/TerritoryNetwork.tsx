@@ -331,6 +331,8 @@ function TileNetwork(props: Props) {
     [regional, windSpeeds],
   );
   const [candidate, setCandidate] = React.useState<TerritoryTileId>();
+  const [regionalHydroSiteId, setRegionalHydroSiteId] =
+    React.useState<string>();
   const [guidedSitePrompt, setGuidedSitePrompt] =
     React.useState<HTMLParagraphElement | null>(null);
   const projectBusy = React.useRef(false);
@@ -519,6 +521,7 @@ function TileNetwork(props: Props) {
   const clearProject = React.useCallback(() => {
     setPlanning(false);
     setCandidate(undefined);
+    setRegionalHydroSiteId(undefined);
     setRailSite(undefined);
   }, []);
   const close = React.useCallback(() => {
@@ -603,6 +606,7 @@ function TileNetwork(props: Props) {
       projectOrigin.current = { rail: false };
       setSelected(site && territoryMapTileKey(site.tile));
       setCandidate(site?.tile.id);
+      setRegionalHydroSiteId(undefined);
       setCatalogue(true);
       setRailSite(undefined);
       // On desktop this lesson opens the rail. On narrow layouts it opens the catalogue.
@@ -770,6 +774,7 @@ function TileNetwork(props: Props) {
     if (!mode && planning && !catalogue) {
       // A peer's retained alias can share an economic ID with a local site.
       const site = activated.owned || id === key ? id : undefined;
+      setRegionalHydroSiteId(undefined);
       if (site && site === candidate) {
         setSelected(undefined);
         setCandidate(undefined);
@@ -782,6 +787,7 @@ function TileNetwork(props: Props) {
     if (planning) {
       setPlanning(false);
       setCandidate(undefined);
+      setRegionalHydroSiteId(undefined);
     }
     setExpandRequest(mode === "expand" ? activation + 1 : undefined);
     setActivation((value) => value + 1);
@@ -870,6 +876,7 @@ function TileNetwork(props: Props) {
         fromRail && preferredKey === inspected ? inspected : undefined,
     };
     setCandidate(preferredTile?.id);
+    setRegionalHydroSiteId(undefined);
     setSelected(preferredKey);
   };
   return (
@@ -890,6 +897,9 @@ function TileNetwork(props: Props) {
         <DesktopBuildRail
           game={game}
           project={showingLiveProject && !catalogue ? project : undefined}
+          regionalHydroSiteId={
+            showingLiveProject ? regionalHydroSiteId : undefined
+          }
           siteId={buildGuide ? undefined : preferredSite}
           buildGuide={buildGuide}
           busy={projectPending || pendingIds.size > 0}
@@ -1013,6 +1023,7 @@ function TileNetwork(props: Props) {
                   game={game}
                   project={project}
                   candidate={candidate}
+                  regionalHydroSiteId={regionalHydroSiteId}
                   compatibleSites={projectSites?.size ?? 0}
                   siteConstructionMonths={siteConstructionMonths}
                   catalogue={showingCatalogue}
@@ -1026,12 +1037,22 @@ function TileNetwork(props: Props) {
                   onUpdateProject={(selection) => {
                     if (!projectBusy.current) setProject(selection);
                   }}
+                  onRegionalHydroSite={
+                    regional
+                      ? (siteId) => {
+                          if (projectBusy.current) return;
+                          setCandidate(undefined);
+                          setSelected(undefined);
+                          setRegionalHydroSiteId(siteId);
+                        }
+                      : undefined
+                  }
                   onClose={dismissProject}
                   onBuilt={({ tile, connection }, facilityId) => {
-                    const key = territoryMapTileKey(tile);
-                    if (regional && inspected === key)
+                    const key = tile && territoryMapTileKey(tile);
+                    if (key && regional && inspected === key)
                       setInspectedFacilityId(facilityId);
-                    if (!connection) {
+                    if (!key || !connection) {
                       closeProject();
                       return;
                     }

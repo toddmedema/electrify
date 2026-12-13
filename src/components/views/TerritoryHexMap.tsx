@@ -1172,7 +1172,11 @@ export default function TerritoryHexMap({
   }, [mode, orderedPeers, ownColor, peerColors, seatIndex]);
   const tileHover = (view: TerritoryTileView) => {
     const { tile } = view;
-    const conventionalHydro = placingConventionalHydro(project);
+    const requiresNamedHydro =
+      placingConventionalHydro(project) &&
+      (!regional ||
+        territorial ||
+        game.regionalHydroSitingVersion !== undefined);
     const unavailable = (reason: string) => ({
       color: "var(--blackout-red)",
       reason,
@@ -1187,14 +1191,14 @@ export default function TerritoryHexMap({
       return { color: color(view.ownerKey), reason: "" };
     if (showingProjectSites && !view.facility && !tile.city) {
       if (
-        conventionalHydro &&
+        requiresNamedHydro &&
         view.connectable &&
         waterCrossing(tile) &&
         !tile.hydroSiteId
       )
         return available("Connect to cross. Not a hydro site.");
       if (
-        conventionalHydro &&
+        requiresNamedHydro &&
         (tile.terrain === "river" || tile.terrain === "lake") &&
         !tile.hydroSiteId
       )

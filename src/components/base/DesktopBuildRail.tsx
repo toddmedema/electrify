@@ -229,7 +229,12 @@ function hydroSliderMaxTick(
   game: GameType,
   watts: number,
   siteId?: TerritoryTileId,
+  regionalHydroSiteId?: string,
 ): number | undefined {
+  if (regionalHydroSiteId !== undefined) {
+    const site = getHydroSite(regionalHydroSiteId);
+    return site && wToSliderTick(site.maxPeakW);
+  }
   const tile = siteId !== undefined ? getTerritoryTile(siteId) : undefined;
   const availability = game.multiplayer?.territorial
     ? multiplayerHydroAvailability(game, watts, siteId)
@@ -244,6 +249,7 @@ function hydroSliderMaxTick(
 export default function DesktopBuildRail({
   game,
   project,
+  regionalHydroSiteId,
   siteId,
   buildGuide,
   busy,
@@ -256,6 +262,7 @@ export default function DesktopBuildRail({
 }: {
   game: GameType;
   project?: ProjectSelection;
+  regionalHydroSiteId?: string;
   siteId?: TerritoryTileId;
   buildGuide?: TutorialBuildGuide;
   busy: boolean;
@@ -309,7 +316,7 @@ export default function DesktopBuildRail({
   const hydroWatts =
     hydroProject?.peakW ?? sliderTickToW(hydroTick ?? generatorSize);
   const hydroCapTick = hydroEngaged
-    ? hydroSliderMaxTick(game, hydroWatts, siteId)
+    ? hydroSliderMaxTick(game, hydroWatts, siteId, regionalHydroSiteId)
     : undefined;
   const generatorControlMax =
     hydroCapTick === undefined
