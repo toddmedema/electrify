@@ -691,7 +691,8 @@ test("Queenstown retains a playable city and reciprocal Wakatipu faces at the ma
   const hub = board.find(({ tile }) => tile.city)!;
   expect(hub).toMatchObject({
     developed: true,
-    tile: { terrain: "lake", waterMask: 14 },
+    // The mapped Shotover approach adds the northeast port to the three Wakatipu ports.
+    tile: { terrain: "lake", waterMask: 15 },
   });
   expect(
     board.filter(({ buildSite }) => buildSite).length,
