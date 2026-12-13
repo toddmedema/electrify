@@ -590,6 +590,7 @@ describe("connecting tiles in every scenario", () => {
 
   it("never draws an illustrative reservoir over land the company has connected", () => {
     const game = createGame({ scenarioId: 111, seed: 4 });
+    delete game.regionalHydroSitingVersion;
     const { terrainAt } = getRegionalGeography(
       game.location,
       game.startingYear,

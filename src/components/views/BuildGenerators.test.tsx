@@ -1371,14 +1371,9 @@ it("keeps the map catalogue Hydro shortcut off the shared generator slider", () 
 });
 
 it("quotes a chosen Hydro site without moving the shared slider", () => {
-  const game = createGame({ scenarioId: 104, difficulty: "CEO" });
-  game.location = LOCATIONS.PIT;
-  game.facilities = [];
-  game.commissionedHydroSiteIds = [];
-  const remaining = getHydroAvailability(game, 1000000).remaining;
-  const site =
-    remaining.find((site) => site.maxPeakW === 24000000) || remaining[0];
-  expect(site).toBeDefined();
+  const game = createGame({ scenarioId: 103, seed: 123, difficulty: "CEO" });
+  const remaining = getHydroAvailability(game, 1e6).remaining;
+  const site = HYDRO_SITES["conemaugh-hydro-plant-us"];
   game.commissionedHydroSiteIds = remaining
     .filter((candidate) => candidate.id !== site.id)
     .map((candidate) => candidate.id);

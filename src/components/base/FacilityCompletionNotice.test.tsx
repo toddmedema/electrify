@@ -156,7 +156,10 @@ it("opens Fleet from the completion notice for an off-map Hydro project", () => 
       <FacilityCompletionNotice />
     </Provider>,
   );
-  fireEvent.click(screen.getByRole("button", { name: "Show Hydro in Fleet" }));
+  fireEvent.click(
+    screen.getByRole("button", { name: "Show Kafue Gorge in Fleet" }),
+  );
   expect(store.getState().card.name).toBe("FLEET");
+  expect(store.getState().ui.selectedFacilityId).toBe(facility.id);
   expect(store.getState().ui.mapFocus).toBeUndefined();
 });

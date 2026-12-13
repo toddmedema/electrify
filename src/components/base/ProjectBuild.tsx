@@ -323,7 +323,7 @@ export default function ProjectBuild({
               )}
             </dl>
           )}
-          <div className="projectCandidateScroll">
+          <div className="projectCandidateScroll" key={regionalHydroSiteId}>
             {payment && startingGrid && (
               <dl className="projectFacts">
                 <div>

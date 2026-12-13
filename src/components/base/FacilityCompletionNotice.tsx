@@ -9,11 +9,13 @@ import { useAppDispatch, useAppSelector } from "../../Store";
 import { constructionCompletionTitle } from "../../helpers/BuildConsequences";
 import { formatFacilitySize } from "../../helpers/Format";
 import { navigate } from "../../reducers/Card";
+import { getHydroSite } from "../../data/HydroSites";
 import { isOffMapRegionalHydro } from "../../helpers/RegionalMap";
 import { NotificationCard, NotificationLink } from "./NotificationActions";
 import {
   constructionNoticeHoldsClock,
   dismissFacilityCompletionPause,
+  selectFacility,
   setMapFocus,
 } from "../../reducers/UI";
 
@@ -77,13 +79,17 @@ export default function FacilityCompletionNotice({
   function showFacility(facility: FacilityOperatingType) {
     const destination = facilityDestination(facility);
     if (card !== destination) dispatch(navigate(destination));
-    if (destination === "FACILITIES")
-      dispatch(setMapFocus({ flashFacilityId: facility.id }));
+    if (destination === "FLEET") dispatch(selectFacility(facility.id));
+    else dispatch(setMapFocus({ flashFacilityId: facility.id }));
   }
 
+  const projectName = (facility: FacilityOperatingType) =>
+    facilityDestination(facility) === "FLEET" && facility.hydroSiteId
+      ? (getHydroSite(facility.hydroSiteId)?.name ?? facility.name)
+      : facility.name;
   const buttonLabel = (facility: FacilityOperatingType) =>
     facilityDestination(facility) === "FLEET"
-      ? `Show ${facility.name} in Fleet`
+      ? `Show ${projectName(facility)} in Fleet`
       : `Show ${facility.name} on map`;
 
   const stayPaused = () => dispatch(dismissFacilityCompletionPause());
@@ -121,7 +127,7 @@ export default function FacilityCompletionNotice({
           >
             <span role="status">
               {single
-                ? constructionCompletionTitle(single.name)
+                ? constructionCompletionTitle(projectName(single))
                 : constructionCompletionTitle(completed.length + " projects")}
             </span>
           </NotificationLink>
@@ -159,7 +165,7 @@ export default function FacilityCompletionNotice({
                 closeMenu();
               }}
             >
-              {facility.name} · {formatFacilitySize(facility)}
+              {projectName(facility)} · {formatFacilitySize(facility)}
             </MenuItem>
           ))}
         </Menu>
