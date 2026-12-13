@@ -45,7 +45,7 @@ export function facilityConstructionReview(
   const buildYears = facilityBuildYears(game, facility);
   const online = estimatedFacilityOnlineDate(game, buildYears);
   const hydroSiteId =
-    tileId !== undefined &&
+    (tileId !== undefined || game.regionalHydroSitingVersion === 1) &&
     !game.multiplayer?.territorial &&
     !hasTerritoryNetwork(game)
       ? facility.hydroSiteId

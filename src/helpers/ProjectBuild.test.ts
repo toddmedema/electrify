@@ -14,6 +14,7 @@ import {
   projectSiteCapitalCost,
   projectCatalogue,
   projectMapSites,
+  regionalHydroProjectQuote,
   selectProject,
 } from "./ProjectBuild";
 import { tilePurchaseQuotes } from "./Territories";
@@ -125,47 +126,34 @@ it("prices and builds the requested off-map dam and rejects a stale review", () 
   );
 });
 
-it("rejects a reviewed regional Hydro purchase when the same-priced dam on the plot changes", () => {
-  const game = createGame({ scenarioId: 100, seed: 123 });
+it("validates the exact named dam selected on a surveyed water tile", () => {
+  const game = createGame({ scenarioId: 107, seed: 123 });
   currentTick(game)!.cash = 1e12;
-  const tileId = "frontier:-2:-3";
-  const original = projectSiteQuote(game, hydroProject, tileId);
-  if (!original.facility) throw new Error(original.reason);
-  const offMapQuote = getBuildFacilityQuote(game, hydroProject)!;
-  const changed = gameReducer(
-    game,
-    buildFacility({ facility: offMapQuote, financed: false }),
-  );
-  expect(changed.facilities).toHaveLength(game.facilities.length + 1);
-  const updated = projectSiteQuote(changed, hydroProject, tileId);
-  if (!updated.facility) throw new Error(updated.reason);
-  expect(original.tile.hydroSiteId).toBe("tiger-creek-us");
-  expect(updated.tile.hydroSiteId).toBe("donnells-us");
-  expect(updated.facility.buildCost).toBe(original.facility.buildCost);
-  const order = {
-    facility: original.facility,
-    financed: false,
-    tileId: original.tile.id,
-    reviewKey: projectReview(game, original, false).buildKey,
-  };
-  const rejected = gameReducer(changed, buildFacility(order));
-  expect(rejected.facilities).toHaveLength(changed.facilities.length);
-  expect(currentTick(rejected)!.cash).toBe(currentTick(changed)!.cash);
-  expect(rejected.commissionedHydroSiteIds).toEqual(
-    changed.commissionedHydroSiteIds,
-  );
-
-  const accepted = gameReducer(
-    changed,
-    buildFacility({
-      ...order,
-      facility: updated.facility,
-      reviewKey: projectReview(changed, updated, false).buildKey,
-    }),
-  );
+  const tileId = "frontier:0:-1";
+  const mapped = projectSiteQuote(game, hydroProject, tileId);
+  const remote = regionalHydroProjectQuote(game, hydroProject, "whitney-us");
+  if (!mapped.facility || !remote.facility)
+    throw new Error("Expected an eligible local and off-map project");
+  expect(mapped.tile.hydroSiteId).toBe("austin-us");
+  expect(mapped.facility.hydroSiteId).toBe("austin-us");
+  expect(remote.facility.buildCost).toBe(mapped.facility.buildCost);
+  expect(remote.tile).toBeUndefined();
   expect(
-    accepted.facilities.find(({ tileId }) => tileId === updated.tile.id),
-  ).toMatchObject({ hydroSiteId: updated.tile.hydroSiteId });
+    regionalHydroProjectQuote(game, hydroProject, "austin-us").facility,
+  ).toBeUndefined();
+  const order = {
+    facility: mapped.facility,
+    financed: false,
+    tileId,
+    reviewKey: projectReview(game, mapped, false).buildKey,
+  } as const;
+  expect(
+    gameReducer(game, buildFacility({ ...order, facility: remote.facility })),
+  ).toBe(game);
+  const accepted = gameReducer(game, buildFacility(order));
+  expect(
+    accepted.facilities.find((facility) => facility.tileId === tileId),
+  ).toMatchObject({ hydroSiteId: "austin-us" });
 });
 
 it("quotes Hydro only at named regional sites when a plot is selected", () => {
@@ -192,6 +180,20 @@ it("quotes Hydro only at named regional sites when a plot is selected", () => {
   expect(
     getBuildFacilityQuote(game, hydroProject, undefined, scenery.id),
   ).toBeUndefined();
+
+  const published = {
+    ...game,
+    regionalMapVersion: 4,
+    regionalHydroSitingVersion: undefined,
+  } as const;
+  const legacyQuotes = projectMapSites(
+    published,
+    hydroProject,
+    regionalMapViews(published),
+  );
+  expect(
+    [...legacyQuotes.values()].some(({ tile }) => tile.maxPeakW === 0),
+  ).toBe(true);
 });
 
 it("keeps the selected dam's cap available when the requested plant is oversized", () => {

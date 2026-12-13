@@ -2709,6 +2709,23 @@ export function previewUtilityAcquisition(
   };
 }
 
+/** Use the priced site's identity, or the standard best fit for an untargeted build. */
+function constructionHydroSiteId(
+  game: GameType,
+  facility: FacilityShoppingType,
+  territoryId: TerritoryId,
+  tileId?: import("../Types").TerritoryTileId,
+): string | undefined {
+  if (!isConventionalHydro(facility)) return undefined;
+  return (
+    facility.hydroSiteId ??
+    (game.multiplayer?.territorial
+      ? multiplayerHydroAvailability(game, facility.peakW, tileId)
+      : getHydroAvailability(game, facility.peakW, territoryId, tileId)
+    ).selected?.id
+  );
+}
+
 /** Forecast the year on either side of the selected project's actual commissioning tick. */
 export function previewFacilityBuild(
   game: GameType,
@@ -2733,7 +2750,7 @@ export function previewFacilityBuild(
       : undefined;
   if (placement && !placement.buildable) throw new Error(placement.reason);
   const selectedTileId = placement?.tileId ?? tileId;
-  if (selectedTileId !== undefined) {
+  if (selectedTileId !== undefined || facility.hydroSiteId !== undefined) {
     const priced = getMatchingBuildFacilityQuote(
       snapshot,
       facility,
@@ -2745,20 +2762,15 @@ export function previewFacilityBuild(
     // Reprice the quote while retaining preview-only construction timing overrides.
     facility = { ...priced, yearsToBuild: facility.yearsToBuild };
   }
-  const hydroSite = isConventionalHydro(facility)
-    ? (snapshot.multiplayer?.territorial
-        ? multiplayerHydroAvailability(snapshot, facility.peakW, selectedTileId)
-        : getHydroAvailability(
-            snapshot,
-            facility.peakW,
-            territoryId,
-            selectedTileId,
-          )
-      ).selected
-    : undefined;
+  const hydroSiteId = constructionHydroSiteId(
+    snapshot,
+    facility,
+    territoryId,
+    selectedTileId,
+  );
   buildFacilityHelper(
     snapshot,
-    { ...facility, ...(hydroSite ? { hydroSiteId: hydroSite.id } : {}) },
+    { ...facility, ...(hydroSiteId ? { hydroSiteId } : {}) },
     { financed: false },
   );
   const added = snapshot.facilities.find(({ id }) => !existingIds.has(id));
@@ -2993,9 +3005,17 @@ function applyBuildFacility(
         )
       : undefined;
   if (placement && !placement.buildable) return false;
+  // Legacy callers submit a complete catalogue snapshot without a review. In
+  // that form a site ID is preview metadata, rather than a named project order.
+  const order =
+    "buildCost" in project &&
+    payload.reviewKey === undefined &&
+    project.hydroSiteId !== undefined
+      ? { ...project, hydroSiteId: undefined }
+      : project;
   const requested = getMatchingBuildFacilityQuote(
     placementGame,
-    project,
+    order,
     territoryId,
     placement?.tileId ?? regionalTileId,
   );
@@ -3020,25 +3040,14 @@ function applyBuildFacility(
       return false;
   }
   const hydro = isConventionalHydro(requested);
-  const hydroSite = hydro
-    ? territorial
-      ? multiplayerHydroAvailability(
-          state,
-          requested.peakW,
-          placement?.tileId ?? regionalTileId,
-        )
-      : getHydroAvailability(
-          placementGame,
-          requested.peakW,
-          territoryId,
-          placement?.tileId ?? regionalTileId,
-        )
-    : undefined;
-  if (hydro && (state.date.year <= 1882 || hydroSite?.status !== "available"))
-    return false;
-  const built = hydro
-    ? { ...requested, hydroSiteId: hydroSite!.selected!.id }
-    : requested;
+  const hydroSiteId = constructionHydroSiteId(
+    placementGame,
+    requested,
+    territoryId,
+    placement?.tileId ?? regionalTileId,
+  );
+  if (hydro && (state.date.year <= 1882 || !hydroSiteId)) return false;
+  const built = hydroSiteId ? { ...requested, hydroSiteId } : requested;
   const now = getTimeFromTimeline(state.date.minute, state.timeline);
   const { amountDue } = purchaseTerms(
     built.buildCost,
@@ -3086,7 +3095,7 @@ function applyBuildFacility(
     payload.reviewKey !==
       facilityConstructionReview(
         state,
-        built,
+        requested,
         payload.financed,
         placement?.tileId ?? regionalTileId,
       ).key

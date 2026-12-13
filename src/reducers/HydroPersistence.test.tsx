@@ -39,7 +39,7 @@ it("frees a cancelled off-map Hydro project and keeps a commissioned claim after
   expect(project.tileId).toBeUndefined();
   expect(getBuildFacilityQuote(built, facility)).toBeUndefined();
 
-  const cancelled = dispatch(built, sellFacility(project.id));
+  const cancelled = dispatch(cloneDeep(built), sellFacility(project.id));
   expect(getBuildFacilityQuote(cancelled, facility)?.hydroSiteId).toBe(
     facility.hydroSiteId,
   );
@@ -147,20 +147,20 @@ it("restores a sold dam's chosen river tile when its save is reopened", () => {
   expect(parseSave(active)).toBeNull();
 });
 
-it.each([3, 4] as const)(
+it.each([3, 4, 5] as const)(
   "reopens a paid river connection after the commissioned dam is sold on map v%i",
   checkPaidDam,
 );
 
-function checkPaidDam(regionalMapVersion: 3 | 4) {
+function checkPaidDam(regionalMapVersion: 3 | 4 | 5) {
   let state: GameType = {
     ...createGame({ scenarioId: 114, seed: 123 }),
     regionalMapVersion,
   };
-  // On the physical map, reach Victoria Falls from the opening grid before
-  // buying the river. The previous map already borders Kafue Gorge.
+  if (regionalMapVersion < 5) delete state.regionalHydroSitingVersion;
+  // The physical maps need a route from the opening grid to the Kafue.
   const route =
-    regionalMapVersion === 4
+    regionalMapVersion >= 4
       ? ([
           "frontier:-2:2",
           "frontier:-3:2",
@@ -176,9 +176,11 @@ function checkPaidDam(regionalMapVersion: 3 | 4) {
   const quotes = regionalConnectionQuotes(state, views);
   const river = views.find(
     ({ tile }) =>
-      tile.terrain === "river" && tile.hydroSiteId && quotes.has(tile.id),
+      tile.terrain === "river" &&
+      (regionalMapVersion < 5 || tile.hydroSiteId === "kafue-gorge-zmb") &&
+      quotes.has(tile.id),
   )?.tile;
-  if (!river) throw new Error("Expected a connectable named river site");
+  if (!river) throw new Error("Expected a connectable Hydro river site");
   const dry = views.find(
     ({ tile }) => tile.terrain !== "river" && quotes.has(tile.id),
   )!.tile;
@@ -197,9 +199,11 @@ function checkPaidDam(regionalMapVersion: 3 | 4) {
     dry.id,
   ]);
   const connections = state.regionalConnections;
-  expect(
-    regionalMapViews(state).find(({ tile }) => tile.id === river.id)?.tile,
-  ).toMatchObject({ terrain: "river", hydroSiteId: river.hydroSiteId });
+  const paidTile = regionalMapViews(state).find(
+    ({ tile }) => tile.id === river.id,
+  )?.tile;
+  expect(paidTile?.terrain).toBe("river");
+  expect(paidTile?.hydroSiteId).toBe(river.hydroSiteId);
 
   const site = projectSiteQuote(
     state,
