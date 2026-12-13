@@ -12,7 +12,11 @@ import {
   isGatedStep,
 } from "../../Types";
 import { useControllerInput } from "../../desktop/InputPresentation";
-import { inputScope } from "../../desktop/InputNavigation";
+import {
+  inputScope,
+  isVisibleInputElement,
+  visibleControls,
+} from "../../desktop/InputNavigation";
 import { tutorialInputText } from "../tutorials/TutorialPrompt";
 
 export type PresentedTutorialStep = TutorialStepRules &
@@ -705,6 +709,7 @@ export default function TutorialHud({
   const progressText = `${stepIndex + 1} of ${totalSteps}`;
   const advanceOnClick = onAutoAdvance ?? onNext;
   const nextControl = React.useRef<HTMLButtonElement>(null);
+  const inspectControl = React.useRef<HTMLButtonElement>(null);
   const prompt = React.useRef<HTMLElement>(null);
   // Hidden until a targeted desktop card can be placed, so it never flashes in the header.
   const [awaitingTarget, setAwaitingTarget] = React.useState(
@@ -718,40 +723,81 @@ export default function TutorialHud({
   }, []);
 
   React.useEffect(() => {
-    if (
-      !controllerInput ||
-      !requiresNext ||
-      reviewing ||
-      nextDisabled ||
-      awaitingTarget
-    )
-      return;
-    const focusNext = () => {
-      const button = nextControl.current;
-      if (!button || !inputScope().contains(button)) return false;
-      button.focus({ preventScroll: true });
-      return document.activeElement === button;
+    if (!controllerInput || awaitingTarget) return;
+    const button = inspectControl.current ?? nextControl.current;
+    const selector =
+      step.controllerFocusTarget ?? step.continueOnClick ?? target;
+    if (button?.disabled || (!button && !selector)) return;
+    const objectiveControls = (scope: HTMLElement) => {
+      if (!selector) return [];
+      try {
+        const elements = scope.matches(selector)
+          ? [scope]
+          : scope.querySelectorAll<HTMLElement>(selector);
+        return Array.from(elements).flatMap((element) =>
+          visibleControls(element, { tabStopsOnly: false }),
+        );
+      } catch {
+        return [];
+      }
     };
-    const observer = new MutationObserver(() => {
-      if (focusNext()) observer.disconnect();
+    let previous: HTMLElement | undefined;
+    const focusObjective = () => {
+      const scope = inputScope();
+      if (
+        previous &&
+        scope.contains(previous) &&
+        isVisibleInputElement(previous) &&
+        !previous.matches(":disabled,[aria-disabled=true]") &&
+        (button || (selector && previous.closest(selector)))
+      )
+        return;
+      const control = button
+        ? scope.contains(button) && isVisibleInputElement(button) && button
+        : objectiveControls(scope)[0];
+      if (!control) return;
+      control.focus({ preventScroll: true });
+      if (document.activeElement === control) {
+        previous = control;
+        if (button) observer.disconnect();
+      }
+    };
+    // A card transition, popup, or multi-action objective can replace the available control.
+    // Recheck after the commit without taking focus back while its original control still works.
+    let frame = 0;
+    const schedule = () => {
+      if (frame) return;
+      frame = requestAnimationFrame(() => {
+        frame = 0;
+        focusObjective();
+      });
+    };
+    const observer = new MutationObserver(schedule);
+    observer.observe(document.body, {
+      childList: true,
+      subtree: true,
+      attributeFilter: [
+        "aria-disabled",
+        "aria-expanded",
+        "aria-hidden",
+        "aria-selected",
+        "disabled",
+        "hidden",
+        "inert",
+        "data-project-site",
+      ],
     });
-    const frame = requestAnimationFrame(() => {
-      // Inspections and other popups own input until dismissed. D-pad navigation
-      // can stay inside the map after one closes, so hand the reading step back to Next.
-      if (focusNext()) return;
-      const app = nextControl.current?.closest(".appFrame");
-      if (app) observer.observe(app, { childList: true, subtree: true });
-      observer.observe(document.body, { childList: true, subtree: !app });
-    });
+    schedule();
     return () => {
       cancelAnimationFrame(frame);
       observer.disconnect();
     };
   }, [
     controllerInput,
-    requiresNext,
-    reviewing,
+    step.controllerFocusTarget,
+    step.continueOnClick,
     stepIndex,
+    target,
     inspectFirst,
     nextDisabled,
     awaitingTarget,
@@ -1036,7 +1082,7 @@ export default function TutorialHud({
             </p>
             {onInspectResult && (
               <Button
-                ref={nextControl}
+                ref={inspectControl}
                 size="small"
                 variant="contained"
                 sx={{
@@ -1080,7 +1126,7 @@ export default function TutorialHud({
         )}
         {(reviewing || !gated) && (
           <Button
-            ref={inspectFirst ? undefined : nextControl}
+            ref={nextControl}
             className="tutorialHudNav"
             color="primary"
             size="small"

@@ -5,7 +5,9 @@ import TutorialHud, {
   TutorialHudProps,
   PresentedTutorialStep,
 } from "./TutorialHud";
-import TutorialPrompt from "../tutorials/TutorialPrompt";
+import TutorialPrompt, {
+  TutorialFleetPrompt,
+} from "../tutorials/TutorialPrompt";
 import {
   resetInputPresentation,
   updateInputPresentation,
@@ -170,6 +172,75 @@ describe("TutorialHud", () => {
     act(() => updateInputPresentation({ active: false }));
     expect(screen.getByText("Tap the target")).toBeInTheDocument();
   });
+
+  it("shows the Fleet controller bindings as accessible glyphs and follows remaps", () => {
+    act(() =>
+      updateInputPresentation({
+        active: true,
+        connected: true,
+        glyphs: {
+          confirm: { label: "A" },
+          speedDown: { label: "LB" },
+          speedUp: { label: "RB" },
+        },
+      }),
+    );
+    render(<TutorialFleetPrompt />);
+    for (const name of ["A", "LB", "RB"])
+      expect(screen.getByRole("img", { name })).toBeInTheDocument();
+
+    act(() =>
+      updateInputPresentation({ glyphs: { confirm: { label: "Cross" } } }),
+    );
+    expect(screen.getByRole("img", { name: "Cross" })).toBeInTheDocument();
+    expect(screen.queryByRole("img", { name: "A" })).not.toBeInTheDocument();
+    expect(
+      screen.getByText(/left bumper or the right bumper/),
+    ).toBeInTheDocument();
+
+    act(() => updateInputPresentation({ active: false }));
+    expect(screen.queryByRole("img")).not.toBeInTheDocument();
+    expect(screen.getByText(/The map shows where/)).toBeInTheDocument();
+  });
+
+  it.each([
+    ["Next", { continueOnClick: "#tutorial-target button" }],
+    ["Required action", { advanceOn: () => false }],
+    [
+      "Preferred action",
+      {
+        advanceOn: () => false,
+        controllerFocusTarget: "#preferred-action",
+      },
+    ],
+  ] as [string, Partial<PresentedTutorialStep>][])(
+    "focuses %s as the controller's first action",
+    async (name, rule) => {
+      jest.useFakeTimers();
+      jest
+        .spyOn(HTMLElement.prototype, "getClientRects")
+        .mockReturnValue([{}] as unknown as DOMRectList);
+      try {
+        act(() => updateInputPresentation({ active: true, connected: true }));
+        render(
+          <>
+            <div id="tutorial-target">
+              <button disabled>Unavailable</button>
+              <button tabIndex={-1}>Required action</button>
+            </div>
+            <button id="preferred-action">Preferred action</button>
+            <TutorialHud {...props({ step: objective(rule) })} />
+          </>,
+        );
+        await act(async () => {
+          jest.advanceTimersByTime(20);
+        });
+        expect(screen.getByRole("button", { name })).toHaveFocus();
+      } finally {
+        jest.restoreAllMocks();
+      }
+    },
+  );
   it("asks controller players to move sliders rather than drag them", () => {
     act(() => updateInputPresentation({ active: true, connected: true }));
     render(

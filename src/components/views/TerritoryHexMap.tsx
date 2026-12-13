@@ -1,4 +1,7 @@
-import { isControllerKey } from "../../desktop/InputNavigation";
+import {
+  isControllerKey,
+  isVisibleInputElement,
+} from "../../desktop/InputNavigation";
 import { controllerMapPanEvent, type MapPan } from "../../desktop/MapPan";
 import { restoreToolTriggerFocus } from "../../FocusVisibility";
 import { couchPlayerColor } from "../../couch/PlayerColor";
@@ -463,7 +466,13 @@ export default function TerritoryHexMap({
         (inspectionWindow &&
           (inspectionWindow !== "front" ||
             (!buyMode && !isControllerKey(event)))) ||
-        !(onCloseInspection || onCloseProject || activeSelected || buyMode) ||
+        !(
+          onCloseInspection ||
+          onCloseProject ||
+          activeSelected ||
+          buyMode ||
+          (event.target === viewport.current && controllerHoverHex.current)
+        ) ||
         hasVisibleEscapeOverlay()
       )
         return;
@@ -509,9 +518,11 @@ export default function TerritoryHexMap({
       }
       onCloseInspection?.(false);
       onDeselect?.();
+      const rapidConnection = buyingControl.current;
       const entry =
-        buyingControl.current ??
-        map.querySelector<HTMLButtonElement>(".territoryMapLayerToggle");
+        rapidConnection && isVisibleInputElement(rapidConnection)
+          ? rapidConnection
+          : map.querySelector<HTMLButtonElement>(".territoryMapLayerToggle");
       restoreToolTriggerFocus(entry ?? null, event);
     };
     window.addEventListener("keydown", escape, true);
@@ -635,12 +646,18 @@ export default function TerritoryHexMap({
     const element = viewport.current;
     if (!element || covered) return;
     const move = (event: Event) => {
-      const { x, y, continuous } = (event as CustomEvent<MapPan>).detail;
+      const { x, y, continuous, fromTile } = (event as CustomEvent<MapPan>)
+        .detail;
       const length = Math.hypot(x, y);
       if (!length) return;
       clearPointerHover();
       const pose = camera.getSnapshot();
-      const origin = controllerHoverHex.current ?? hexNearestTo(pose, tiles);
+      const focusedTile =
+        !continuous && fromTile
+          ? byKey.get(fromTile as TerritoryMapTileKey)?.tile
+          : undefined;
+      const origin =
+        controllerHoverHex.current ?? focusedTile ?? hexNearestTo(pose, tiles);
       if (!origin) return;
       if (continuous) {
         // Steam samples at 30 Hz. Full deflection moves half the old maximum
@@ -668,6 +685,7 @@ export default function TerritoryHexMap({
     return () => element.removeEventListener(controllerMapPanEvent, move);
   }, [
     board,
+    byKey,
     camera,
     clearPointerHover,
     covered,

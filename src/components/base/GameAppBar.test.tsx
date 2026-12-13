@@ -34,6 +34,7 @@ import {
   stableGridSummary,
 } from "./GameAppBar";
 import { openPauseMenuFromEscape } from "./openPauseMenu";
+import { getScenario } from "../../data/Scenarios";
 
 let mockDesktop = false;
 let mockPaneLayout = true;
@@ -260,6 +261,45 @@ describe("GameAppBar", () => {
     fireEvent.click(screen.getByRole("button", { name: "menu" }));
     fireEvent.click(screen.getByRole("button", { name: "Share feedback" }));
     expect(onFeedback).toHaveBeenCalledWith(101);
+  });
+
+  const removedChapterActions = [
+    "Review this chapter",
+    "Skip chapter",
+    "Restart chapter",
+  ];
+
+  it("offers no way to cut a tutorial chapter short from the game menu", () => {
+    const game = createGame({ scenarioId: 0 });
+    renderAppBar({
+      game: { ...game, inGame: true, tutorialCampaign: true, tutorialStep: 3 },
+    });
+    fireEvent.click(screen.getByRole("button", { name: "menu" }));
+    const menu = screen.getByRole("dialog", { name: "Game menu" });
+    for (const removed of [...removedChapterActions, "Next chapter"])
+      expect(within(menu).queryByRole("button", { name: removed })).toBeNull();
+    expect(
+      within(menu).getByRole("button", { name: "Main menu" }),
+    ).toBeVisible();
+  });
+
+  it("offers the next chapter from the game menu once the chapter is done", () => {
+    const game = createGame({ scenarioId: 0 });
+    renderAppBar({
+      game: {
+        ...game,
+        inGame: true,
+        tutorialCampaign: true,
+        tutorialStep: getScenario(0)!.tutorialSteps!.length,
+      },
+    });
+    fireEvent.click(screen.getByRole("button", { name: "menu" }));
+    const menu = screen.getByRole("dialog", { name: "Game menu" });
+    for (const removed of removedChapterActions)
+      expect(within(menu).queryByRole("button", { name: removed })).toBeNull();
+    expect(
+      within(menu).getByRole("button", { name: "Next chapter" }),
+    ).toBeVisible();
   });
 
   it("keeps the menu action named consistently while announcing offline saving", () => {

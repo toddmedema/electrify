@@ -14,6 +14,7 @@ import { navigate } from "../reducers/Card";
 import { getInputPresentation, startDesktopInput } from "./Input";
 import { buildSpeedOptions } from "../components/base/SpeedControls";
 import InputHints from "./InputHints";
+import { controllerMapPanEvent } from "./MapPan";
 import { dialogClose } from "../reducers/UI";
 import { registerMultiplayerRuntime } from "../multiplayer/Registry";
 
@@ -1019,6 +1020,69 @@ it("confirms the current map tile before any directional input in couch play", a
   f.emit({ actions: ["confirm"] });
   expect(inspect).toHaveBeenCalledTimes(1);
 });
+
+it.each([
+  ["D-pad", { actions: ["right"] }, false],
+  ["left stick", { sticks: { leftStick: { x: 1, y: 0 } } }, true],
+  ["right stick", { sticks: { rightStick: { x: 1, y: 0 } } }, true],
+] as const)(
+  "aims the 3D map with the %s while a tile is focused",
+  async (_name, input, continuous) => {
+    render(
+      <main className="base_main">
+        <div className="gameWorkspace territoryMap">
+          <div
+            className="territoryMapViewport"
+            role="region"
+            aria-label="Territory map"
+            tabIndex={-1}
+          >
+            <button data-map-target="home">Home tile</button>
+          </div>
+        </div>
+      </main>,
+    );
+    const tile = screen.getByRole("button", { name: "Home tile" });
+    tile.focus();
+    const viewport = screen.getByRole("region", { name: "Territory map" });
+    const pan = jest.fn();
+    viewport.addEventListener(controllerMapPanEvent, pan);
+    const f = bridge();
+    stop = startDesktopInput(store, f.desktop);
+    await act(async () => Promise.resolve());
+    f.emit({ ...input, actions: "actions" in input ? [...input.actions] : [] });
+    expect(pan).toHaveBeenCalledTimes(1);
+    expect(pan.mock.calls[0][0].detail).toMatchObject({ x: 1, y: 0 });
+    expect(Boolean(pan.mock.calls[0][0].detail.continuous)).toBe(continuous);
+    expect(viewport).toHaveFocus();
+  },
+);
+
+it.each(["speedDown", "speedUp"] as const)(
+  "opens the tutorial Fleet with %s when the clock is hidden",
+  async (action) => {
+    store.dispatch(delta({ inGame: true, scenarioId: 0, tutorialStep: 2 }));
+    store.dispatch(navigate("FACILITIES"));
+    const open = jest.fn();
+    render(
+      <main className="base_main">
+        <div className="gameWorkspace">
+          <nav className="gameActionDock">
+            <button data-game-destination="FLEET" onClick={open}>
+              Fleet
+            </button>
+          </nav>
+        </div>
+        <section className="tutorialHud" />
+      </main>,
+    );
+    const f = bridge();
+    stop = startDesktopInput(store, f.desktop);
+    await act(async () => Promise.resolve());
+    f.emit({ actions: [action] });
+    expect(open).toHaveBeenCalledTimes(1);
+  },
+);
 
 function hoverConfirmScenario(focusInMap: boolean) {
   store.dispatch(delta({ inGame: true }));

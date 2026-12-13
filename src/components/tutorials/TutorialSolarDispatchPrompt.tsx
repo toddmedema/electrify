@@ -29,7 +29,11 @@ export function solarDispatchPromptText(
 }
 
 export default connect(
-  ({ game, ui }: AppStateType, { result = false }: { result?: boolean }) => ({
-    text: solarDispatchPromptText(game, !!ui.tutorialReview, result),
-  }),
+  ({ game, ui }: AppStateType, { result = false }: { result?: boolean }) => {
+    const text = solarDispatchPromptText(game, !!ui.tutorialReview, result);
+    return {
+      text,
+      controllerText: `${text} Open Fleet if needed, then select ${result ? "Resume Solar" : "Pause Solar"}.`,
+    };
+  },
 )(TutorialPrompt);

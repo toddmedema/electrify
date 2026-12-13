@@ -18,6 +18,7 @@ import type { MenuCue } from "../audio/MenuFeedback";
 import type { CardNameType } from "../Types";
 import { setSpeed } from "../reducers/Game";
 import { navigate } from "../reducers/Card";
+import { selectPresentedTutorialStep } from "../reducers/Tutorial";
 import {
   adjustInputRange,
   backInput,
@@ -367,20 +368,6 @@ export function startDesktopInput(
       feedback("confirm");
     } else if (directionAction(action)) {
       const tool = !overlay(scope) && activeTool(scope);
-      if (
-        couchSeat &&
-        gameplay() &&
-        !overlay(scope) &&
-        !tool &&
-        mapViewport(scope)
-      ) {
-        panMapWithController(scope, {
-          x: action === "right" ? 1 : action === "left" ? -1 : 0,
-          y: action === "down" ? 1 : action === "up" ? -1 : 0,
-        });
-        feedback("select");
-        return;
-      }
       const textControl = focusedTextControl();
       // A focused window heading enters the tool body. Solo players can
       // otherwise navigate between that body and the shared tutorial HUD.
@@ -497,7 +484,18 @@ export function startDesktopInput(
       }
       feedback("back");
     } else if (!overlay(scope) && gameplay()) {
-      if (action === "pause" || action === "speedUp" || action === "speedDown")
+      const fleetLesson =
+        !couchSeat &&
+        (action === "speedUp" || action === "speedDown") &&
+        selectPresentedTutorialStep(store.getState())?.id ===
+          "electricity.openFleet";
+      // The solo bumpers normally change speed. The Fleet lesson hides the clock.
+      if (fleetLesson) pane(action === "speedUp" ? 1 : -1);
+      else if (
+        action === "pause" ||
+        action === "speedUp" ||
+        action === "speedDown"
+      )
         speed(action);
       else if (action === "previousPane" || action === "nextPane")
         pane(action === "nextPane" ? 1 : -1);
@@ -571,9 +569,12 @@ export function startDesktopInput(
         ? frame.dpadHorizontal || undefined
         : undefined;
       const repeatCapacity = repeatSize(sizeDirection, slider);
-      const aiming = inGame && !tool && !!mapViewport(scope);
-      const focusDirection =
-        aiming && couchSeat ? undefined : stickDirection(leftStick);
+      const viewport = inGame && !tool ? mapViewport(scope) : null;
+      const aimWithDirections =
+        !!viewport && (couchSeat || viewport.contains(document.activeElement));
+      const focusDirection = aimWithDirections
+        ? undefined
+        : stickDirection(leftStick);
       const stickStep = repeatStick(focusDirection, tool ?? scope);
       const direction =
         (slider ? undefined : digitalDirection) ??
@@ -592,22 +593,26 @@ export function startDesktopInput(
             slider,
             digitalDirection === "right" || digitalDirection === "up" ? 1 : -1,
           );
+      } else if (direction && aimWithDirections) {
+        panMapWithController(scope, {
+          x: direction === "right" ? 1 : direction === "left" ? -1 : 0,
+          y: direction === "down" ? 1 : direction === "up" ? -1 : 0,
+        });
+        feedback("select");
       } else if (direction) act(direction);
 
       if (!button && inGame) {
         const digitalPan = digitalMapPan(frame.actions);
         if (tool) scrollControllerPane(tool, rightStick?.y ?? digitalPan.y);
-        else if (aiming && !direction) {
+        else if (viewport && !direction) {
+          const leftAim = aimWithDirections ? leftStick : undefined;
           const stick =
-            rightStick &&
-            (!leftStick ||
-              !couchSeat ||
-              Math.hypot(rightStick.x, rightStick.y) >=
-                Math.hypot(leftStick.x, leftStick.y))
-              ? rightStick
-              : couchSeat
-                ? leftStick
-                : undefined;
+            leftAim &&
+            (!rightStick ||
+              Math.hypot(leftAim.x, leftAim.y) >
+                Math.hypot(rightStick.x, rightStick.y))
+              ? leftAim
+              : rightStick;
           panMapWithController(scope, {
             ...(stick ?? digitalPan),
             continuous: !!stick,
