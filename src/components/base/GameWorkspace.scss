@@ -371,7 +371,8 @@ html:has(
     flex: 1 0 max(44px, 2.75rem);
     min-width: max(44px, 2.75rem);
     border-radius: var(--radius-md);
-    &:focus-visible {
+    // The scrollable dock clips the outer ring, including after a pointer handoff.
+    &#{focus.$visible} {
       outline-offset: -2px;
     }
   }

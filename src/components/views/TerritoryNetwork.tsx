@@ -804,6 +804,7 @@ function TileNetwork(props: Props) {
   const preferredSite =
     candidate ??
     (building || (view?.owned && view.connection) ? tile?.id : railSite);
+  const showBuildHere = building && buildAllowed && (!network || !desktopRail);
   const openRailProject = (
     selection: ProjectSelection | undefined,
     dropSite?: ReadyProjectSite,
@@ -1033,6 +1034,7 @@ function TileNetwork(props: Props) {
         <TileInspectionSurface
           map={map}
           showClose
+          fitContent={showBuildHere}
           hidden={inspectionHidden}
           title={title}
           titleIconSrc={buildingFacility && facilityIconSrc(buildingFacility)}
@@ -1201,7 +1203,7 @@ function TileNetwork(props: Props) {
               {((regional && tile.city) || localTerritorialCity) && (
                 <CityDemand game={game} timeline={cityTimeline} />
               )}
-              {building && buildAllowed && (
+              {showBuildHere && (
                 <Button variant="contained" onClick={() => startProject(view)}>
                   Build here
                 </Button>
@@ -1228,7 +1230,7 @@ function TileNetwork(props: Props) {
             <>
               <TileSiteLimit tile={tile} occupied={false} />
               <TileTerrainModifiers terrain={tile.terrain} />
-              {buildAllowed && !desktopRail && (
+              {showBuildHere && (
                 <Button variant="contained" onClick={() => startProject(view)}>
                   Build here
                 </Button>

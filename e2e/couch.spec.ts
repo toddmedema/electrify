@@ -8,6 +8,8 @@ import type {
   Page,
   TestInfo,
 } from "@playwright/test";
+import { contrastRatio } from "./contrast";
+import { expectBuildChartFocusClearance } from "./build-chart-focus";
 import { createHash } from "node:crypto";
 import path from "node:path";
 import { TICK_MINUTES } from "../src/Constants";
@@ -22,6 +24,7 @@ import { createCouchFixture, readCouchRoomView } from "./couch-fixture";
 import type { CouchFixture } from "./couch-fixture";
 import type { World } from "../src/multiplayer/Types";
 import { claimToPeerBorder } from "./territorial-multiplayer";
+import { reviewScreenshot } from "./review-screenshot";
 
 const localSetup = (page: Page) => page.locator(".couchSetupRoster");
 const coOpTitle = (page: Page) =>
@@ -71,6 +74,13 @@ test("TV controller opens Play online without highlighting Play behind it", asyn
   const online = page.getByRole("button", { name: "Play online", exact: true });
   await expect(online).toBeVisible();
   await findWithController(couch, page, online);
+  await expect(online).toHaveCSS("outline-style", "solid");
+  await expect(online).toHaveCSS("outline-offset", "4px");
+  const { ring, fill } = await online.evaluate((button) => {
+    const style = getComputedStyle(button);
+    return { ring: style.outlineColor, fill: style.backgroundColor };
+  });
+  expect(ring).toBe(fill); // Both use the menu's blue at rest, separated by a gap.
   await couch.input({ "101": ["confirm"] });
   const lobby = page.getByRole("dialog", { name: "Play online" });
   await expect(
@@ -567,6 +577,309 @@ test(
 );
 
 test(
+  "TV couch Build here fits the tile inspector in a short seat",
+  { tag: "@tv-behavior" },
+  async ({ context, page }, info) => {
+    await page.addInitScript(() => {
+      localStorage.setItem("theme", "dark");
+      if (!new URLSearchParams(location.search).has("couchSeat"))
+        localStorage.setItem("screenEdgePadding", "2");
+    });
+    const couch = await createCouchFixture(context, page, { embedded: true });
+    await startCouch(page, couch, { seed: 314159 });
+    await couch.resize(1280, 720);
+    const seat = couch.seats.get("local-p1")!.page;
+    await test.step("Pointer-focused compact dock has a complete ring", async () => {
+      const dock = seat.locator("#navfooter.gameActionDock");
+      await expect(
+        seat.locator('.gameWorkspace[data-compact-dock="true"]').locator(dock),
+      ).toBeVisible();
+      await expect(seat.locator("html")).toHaveAttribute(
+        "data-controller-connected",
+        "",
+      );
+      const action = dock.locator("button#insightsNav");
+      const box = await action.boundingBox();
+      if (!box) throw new Error("Compact dock action is not visible");
+      await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
+      await page.mouse.down();
+      try {
+        await expect(action).toBeFocused();
+        await expect(action).toHaveAttribute("data-controller-focus", "");
+        const room = await action.evaluate((button) => {
+          const dock = button.closest<HTMLElement>(".gameActionDock")!;
+          const clip = dock.getBoundingClientRect();
+          const bounds = button.getBoundingClientRect();
+          const style = getComputedStyle(button);
+          const outset =
+            parseFloat(style.outlineWidth) + parseFloat(style.outlineOffset);
+          const top = clip.top + dock.clientTop;
+          return {
+            keyboard: button.matches(":focus-visible"),
+            outline: style.outlineStyle,
+            top: bounds.top - outset - top,
+            bottom: top + dock.clientHeight - bounds.bottom - outset,
+          };
+        });
+        expect(room.keyboard).toBe(false);
+        expect(room.outline).toBe("solid");
+        expect(
+          room.top,
+          "space for the compact dock's top stroke",
+        ).toBeGreaterThanOrEqual(0);
+        expect(
+          room.bottom,
+          "space for the compact dock's bottom stroke",
+        ).toBeGreaterThanOrEqual(0);
+      } finally {
+        await page.mouse.move(1, 1);
+        await page.mouse.up();
+      }
+    });
+    const tile = seat
+      .locator(
+        'button[data-terrain="plains"][data-owned="true"]:not([data-map-facility])',
+      )
+      .first();
+    await tile.focus();
+    await couch.input({ "101": ["confirm"] });
+    const inspector = seat.getByRole("dialog", { name: "Plains", exact: true });
+    const buildHere = inspector.getByRole("button", { name: "Build here" });
+    await expect(buildHere).toBeFocused();
+    await expect(seat.locator("html")).toHaveAttribute("data-theme", "dark");
+    const focusStep = "Build here uses the visible gapped tutorial ring";
+    await test.step(focusStep, async () => {
+      await expect(buildHere).toHaveCSS("outline-style", "solid");
+      const focusStyle = () =>
+        buildHere.evaluate((button) => {
+          const style = getComputedStyle(button);
+          const ring = document.createElement("div");
+          ring.className = "tutorialTargetRing";
+          document.body.append(ring);
+          const tutorial = getComputedStyle(ring);
+          const tutorialColor = tutorial.borderTopColor;
+          const tutorialWidth = parseFloat(tutorial.borderTopWidth);
+          ring.remove();
+
+          const width = parseFloat(style.outlineWidth);
+          const gap = parseFloat(style.outlineOffset);
+          const bounds = button.getBoundingClientRect();
+          let space = Math.min(
+            bounds.left,
+            bounds.top,
+            innerWidth - bounds.right,
+            innerHeight - bounds.bottom,
+          );
+          let surface: string | undefined;
+          for (
+            let parent = button.parentElement;
+            parent;
+            parent = parent.parentElement
+          ) {
+            const css = getComputedStyle(parent);
+            if (!surface && css.backgroundColor !== "rgba(0, 0, 0, 0)") {
+              surface = css.backgroundColor;
+            }
+            const clip = parent.getBoundingClientRect();
+            if (css.overflowX !== "visible") {
+              const left = clip.left + parent.clientLeft;
+              space = Math.min(
+                space,
+                bounds.left - left,
+                left + parent.clientWidth - bounds.right,
+              );
+            }
+            if (css.overflowY !== "visible") {
+              const top = clip.top + parent.clientTop;
+              space = Math.min(
+                space,
+                bounds.top - top,
+                top + parent.clientHeight - bounds.bottom,
+              );
+            }
+          }
+          return {
+            color: style.outlineColor,
+            width,
+            gap,
+            space,
+            surface,
+            tutorialColor,
+            tutorialWidth,
+          };
+        });
+      const assertRing = async () => {
+        const {
+          color,
+          width,
+          gap,
+          space,
+          surface,
+          tutorialColor,
+          tutorialWidth,
+        } = await focusStyle();
+        expect(gap, "space between the button and focus stroke").toBe(4);
+        expect(color).toBe(tutorialColor);
+        expect(width).toBe(tutorialWidth);
+        expect(
+          space,
+          "room for the full stroke in every clipping ancestor",
+        ).toBeGreaterThanOrEqual(gap + width);
+        expect(surface).toBeDefined();
+        expect(contrastRatio(color, surface!)).toBeGreaterThanOrEqual(3);
+      };
+      await assertRing();
+      await buildHere.hover();
+      await assertRing();
+      await expect(
+        buildHere.locator(".MuiTouchRipple-ripplePulsate"),
+      ).toBeHidden();
+      await info.attach(`repair-proof:${focusStep}`, {
+        body: "passed",
+        contentType: "text/plain",
+      });
+    });
+    const step = "Build here inspector has no vertical overflow";
+    await test.step(step, async () => {
+      await expect
+        .poll(() =>
+          inspector
+            .locator(".tileWorkspaceBody")
+            .evaluate((body) => body.scrollHeight - body.clientHeight),
+        )
+        .toBe(0);
+      await test.info().attach(`repair-proof:${step}`, {
+        body: "passed",
+        contentType: "text/plain",
+      });
+    });
+    await expect(buildHere).toBeInViewport({ ratio: 1 });
+    await reviewScreenshot(inspector, {
+      path: info.outputPath("build-here.png"),
+      animations: "disabled",
+    });
+  },
+);
+
+async function inspectBuildChartEndpoints(
+  chart: Locator,
+  card: Locator,
+  info: TestInfo,
+) {
+  for (const [key, month] of [
+    ["Home", "Jan"],
+    ["End", "Dec"],
+  ]) {
+    await chart.press(key);
+    await expect(chart.getByRole("status")).toContainText(`${month}:`);
+    await expectBuildChartFocusClearance(chart);
+    await reviewScreenshot(card, {
+      path: info.outputPath(`build-chart-focus-${month}.png`),
+      animations: "disabled",
+    });
+  }
+}
+
+test(
+  "TV couch Build sparkline keeps its ring clear in a short seat",
+  { tag: "@tv-behavior" },
+  async ({ context, page }, info) => {
+    await page.addInitScript(() => localStorage.setItem("theme", "dark"));
+    const couch = await createCouchFixture(context, page, { embedded: true });
+    await startCouch(page, couch, { seed: 314159 });
+    await couch.resize(1280, 720);
+    const seat = couch.seats.get("local-p1")!.page;
+    const build = seat.getByRole("region", { name: "Build", exact: true });
+    await couch.input({ "101": ["build"] });
+    const card = build.locator("[data-build-option]").first();
+    await expect(
+      card.getByRole("button", { name: /^Select site for / }),
+    ).toBeFocused();
+    await couch.input({ "101": ["down"] });
+    const chart = card.getByRole("group", { name: /^Typical monthly / });
+    await expect(chart).toBeFocused();
+    await expect(chart).toHaveCSS("outline-style", "solid");
+    await expect(seat.locator("html")).toHaveAttribute("data-theme", "dark");
+    await inspectBuildChartEndpoints(chart, card, info);
+  },
+);
+
+test(
+  "TV couch Build follows project rows and reaches the catalogue controls",
+  { tag: "@tv-behavior" },
+  async ({ context, page }, info) => {
+    const couch = await createCouchFixture(context, page, { embedded: true });
+    await startCouch(page, couch, { seed: 314159 });
+    const seat = couch.seats.get("local-p1")!.page;
+    const press = (action: DesktopInputAction) =>
+      couch.input({ "101": [action] });
+    await press("build");
+    const build = seat.getByRole("region", { name: "Build", exact: true });
+    const options = build.getByRole("list", { name: "Generator options" });
+    const review = options.getByRole("button", { name: /^Select site for / });
+    const first = options.locator("[data-build-option]").first();
+    const chart = first.getByRole("group", { name: /^Typical monthly / });
+    const compare = first.getByRole("button", { name: /^Compare / });
+    const details = first.getByRole("button", { name: /^Show .* details$/ });
+    const step = "Build opens on the first project action";
+    await test.step(step, async () => {
+      await expect(review.first()).toBeFocused();
+      await test.info().attach(`repair-proof:${step}`, {
+        body: "passed",
+        contentType: "text/plain",
+      });
+    });
+    await press("down");
+    await expect(chart).toBeFocused();
+    await expect(chart).toHaveCSS("outline-style", "solid");
+    await inspectBuildChartEndpoints(chart, first, info);
+    await press("down");
+    await expect(compare).toBeFocused();
+    const slider = build.getByRole("slider", { name: "Generator capacity" });
+    const capacity = await slider.inputValue();
+    await press("left");
+    await expect(details).toBeFocused();
+    await press("right");
+    await expect(compare).toBeFocused();
+    await expect(slider).toHaveValue(capacity);
+    await press("down");
+    await expect(review.nth(1)).toBeFocused();
+    await press("up");
+    await expect(compare).toBeFocused();
+    await press("up");
+    await expect(chart).toBeFocused();
+    await expectBuildChartFocusClearance(chart);
+    await press("up");
+    await expect(review.first()).toBeFocused();
+    await press("up");
+    await expect(
+      build.getByRole("combobox", { name: "Sort facilities" }),
+    ).toBeFocused();
+    await press("left");
+    await expect(slider).toBeFocused();
+    await expect(build.locator(".MuiSlider-thumb:focus-within")).toHaveCSS(
+      "outline-style",
+      "solid",
+    );
+    await press("right");
+    await expect(slider).toHaveValue(String(Number(capacity) + 1));
+    await press("up");
+    await expect(build.getByRole("tab", { name: "Generators" })).toBeFocused();
+    await press("right");
+    const storage = build.getByRole("tab", { name: "Storage" });
+    await expect(storage).toBeFocused();
+    await press("confirm");
+    await expect(storage).toHaveAttribute("aria-selected", "true");
+    await expect(
+      build.getByRole("slider", { name: "Storage capacity" }),
+    ).toBeVisible();
+    await expect(
+      build.getByText("Set energy capacity in MWh.", { exact: false }),
+    ).toHaveCount(0);
+  },
+);
+
+test(
   "TV couch aims on the map and navigates Build, Programs and Insights",
   { tag: "@tv-behavior" },
   async ({ context, page }) => {
@@ -640,6 +953,9 @@ test(
       "true",
     );
     const slider = build.getByRole("slider");
+    await input("down");
+    await input("left");
+    await expect(slider).toBeFocused();
     const capacity = Number(await slider.inputValue());
     await input("right");
     await expect(slider).toHaveValue(String(capacity + 1));
@@ -1524,6 +1840,53 @@ test("TV couch pauses across focus and sleep and resumes the same seats", async 
   await expect.poll(clock).toEqual(["NORMAL", "NORMAL"]);
 });
 
+test("TV couch companies can approve and use a connection during grid setup", async ({
+  context,
+  page,
+}, info) => {
+  test.skip(info.project.name !== "tv-1080-light", "Opening intertie journey");
+  const couch = await createCouchFixture(context, page, {
+    nativeBindings: true,
+  });
+  await startCouch(page, couch, { seed: 1, buildStartingGrid: true });
+  const p1 = couch.seats.get("local-p1")!.page;
+  const p2 = couch.seats.get("local-p2")!.page;
+  const readP1 = () => readCouchRoomView(p1).then((view) => view!.game!);
+  await expect(
+    p1.getByRole("button", { name: "Ready?", exact: true }),
+  ).toBeVisible();
+  const minute = (await readP1()).date.minute;
+  await claimToPeerBorder(p1, "local-p2", readP1);
+  for (const seat of [p1, p2])
+    await seat.getByRole("button", { name: "Trade", exact: true }).click();
+  await p1
+    .getByRole("button", { name: "Review connection with P2 Utility" })
+    .click();
+  const offer = p1.getByRole("dialog");
+  await expect(offer.getByText("Instant", { exact: true })).toBeVisible();
+  await offer.getByRole("button", { name: "Propose connection" }).click();
+  await expect(p1.getByText("P2 Utility must approve")).toBeVisible();
+  await p2
+    .getByRole("button", { name: "Review connection from P1 Utility" })
+    .click();
+  const accept = p2
+    .getByRole("dialog")
+    .getByRole("button", { name: "Accept connection" });
+  await accept.focus();
+  await couch.input({ "202": ["confirm"] });
+  for (const seat of [p1, p2]) {
+    const trade = seat.getByRole("region", { name: "Trade", exact: true });
+    await expect(trade.getByText("Connected", { exact: true })).toBeVisible();
+    await expect(
+      trade.getByRole("region", { name: "Co-op trade rules" }),
+    ).toBeVisible();
+    await expect(
+      seat.getByRole("button", { name: "Ready?", exact: true }),
+    ).toBeVisible();
+  }
+  expect((await readP1()).date.minute).toBe(minute);
+});
+
 test("TV couch intertie construction requires approval from both company owners", async ({
   context,
   page,
@@ -1699,10 +2062,8 @@ async function verifyMonthlyBankruptcyResults(
     const warning = seat
       .locator(".gameNotification [data-notification-front]")
       .filter({ hasText: "Bankruptcy imminent" });
-    await warning
-      .getByRole("button", { name: "Dismiss notification", exact: true })
-      .focus();
-    await couch.input({ [device]: ["confirm"] });
+    await expect(warning).toBeVisible();
+    await couch.input({ [device]: ["back"] });
     await expect(warning).toHaveCount(0);
     const cash = seat.locator(".gameBalance > .gameStatusValue");
     await expect(cash).toHaveAttribute("data-couch-player", id);
