@@ -19,6 +19,7 @@ const root = path.resolve(__dirname, "../..");
 const buildDir = path.resolve(root, process.env.BUILD_PATH || "build");
 const baselinesPath = path.join(__dirname, "bundle-baselines.json");
 const tolerance = 0.1;
+const regionalWaterData = "data/physical-solo-water-v4.json";
 
 const metrics = [
   { key: "mainJs", label: "Main JS chunk" },
@@ -132,6 +133,7 @@ function main() {
   const args = new Set(process.argv.slice(2));
   const started = Date.now();
   const current = measure();
+  const transfer = gzipBytes(regionalWaterData);
 
   if (args.has("--update")) {
     const baselines = {
@@ -154,7 +156,11 @@ function main() {
   const regressions = rows.filter((row) => row.status === "regressed");
 
   if (process.env.GITHUB_STEP_SUMMARY) {
-    fs.appendFileSync(process.env.GITHUB_STEP_SUMMARY, summaryTable(rows));
+    fs.appendFileSync(
+      process.env.GITHUB_STEP_SUMMARY,
+      summaryTable(rows) +
+        `\nRegional water data transfer: ${kb(transfer)} gzip.\n`,
+    );
   }
 
   if (args.has("--json")) {
@@ -168,6 +174,7 @@ function main() {
             node: baselines.node,
           },
           metrics: rows,
+          transfers: { regionalWaterData: transfer },
           passed: regressions.length === 0,
         },
         null,
@@ -175,6 +182,7 @@ function main() {
       ),
     );
   } else {
+    print(`Regional water data transfer: ${kb(transfer)} gzip`);
     for (const row of rows) {
       const detail =
         row.ceiling === null

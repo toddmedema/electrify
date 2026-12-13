@@ -90,7 +90,7 @@ and published evidence. A partial viewport/speed run establishes only that scope
 
 ### High Quality desktop profile
 
-Settings → Display → High quality graphics enables the detailed materials, geometry and
+Settings → Display → Graphics quality → High enables the detailed materials, geometry and
 weather. The High Quality profile targets 60 Hz on desktop. It uses the production timing
 journey above, with `ELECTRIFY_MAP_GRAPHICS=high` and a desktop project such as
 `--project=desktop-1440px`. The timing report verifies that the requested renderer actually

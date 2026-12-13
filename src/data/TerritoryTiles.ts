@@ -29,6 +29,14 @@ type TileBase = {
   terrain: TerrainType;
   /** Urban land on the banks of a river channel. */
   urbanRiver?: true;
+  /** Reciprocal physical links in HEX_NEIGHBORS order. Older maps infer links. */
+  waterMask?: number;
+  /** A real marine channel below the scale of an offshore building parcel. */
+  passageOnly?: true;
+  /** A seasonally flooded basin has no reliable freshwater power. */
+  seasonalLake?: true;
+  /** Project plot supplied by the opening when the physical map lacks a native site. */
+  schematicResource?: true;
   /** A permanent lake hex with no adjacent lake or ocean. */
   singleLake?: true;
 };

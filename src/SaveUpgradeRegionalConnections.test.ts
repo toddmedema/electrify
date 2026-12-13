@@ -15,11 +15,12 @@ const raw = (game: GameType) =>
   > & { game: Record<string, unknown> };
 
 /** A regional map with one connection already under construction. */
-const connected = (scenarioId = 111) => {
+const connected = (scenarioId = 111, replay?: { version?: 3 }) => {
   const opening = createNextState(
     createGame({ scenarioId, seed: 4 }),
     (draft) => {
       currentTick(draft)!.cash = 1e12;
+      if (replay) draft.regionalMapVersion = replay.version;
     },
   );
   const quote = [...regionalConnectionQuotes(opening).values()][0];
@@ -49,12 +50,15 @@ it("loads a schema 31 regional save with its fleet, cash and wired land unchange
 });
 
 it.each([
-  [111, undefined],
-  [100, 3],
-])(
+  [111, undefined, undefined],
+  [100, undefined, {}],
+  [100, 3, { version: 3 as const }],
+  [100, 4, undefined],
+] as const)(
   "keeps regional map %i and its receipts through a round trip and resumed play",
-  (scenarioId, version) => {
-    const game = connected(scenarioId);
+  (scenarioId, version, replay) => {
+    const game = connected(scenarioId, replay);
+    expect(game.regionalConnections).toHaveLength(1);
     expect(game.regionalMapVersion).toBe(version);
     const parsed = parseSave(raw(game));
     expect(parsed).not.toBeNull();
@@ -94,7 +98,7 @@ it("rejects edited receipts, receipts outside regional maps and future schemas",
     parseSave({ ...raw(game), schemaVersion: SAVE_SCHEMA_VERSION + 1 }),
   ).toBeNull();
   const unsupportedMap = raw(game);
-  Object.assign(unsupportedMap.game, { regionalMapVersion: 4 });
+  Object.assign(unsupportedMap.game, { regionalMapVersion: 5 });
   expect(parseSave(unsupportedMap)).toBeNull();
   const wrongShape = raw(game);
   Object.assign(wrongShape.game, { regionalConnections: {} });

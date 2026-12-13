@@ -1,4 +1,12 @@
 import "../Store";
+import { regionalStartingFleet } from "./RegionalStartingFleet";
+import { resolveStartingHydroSites } from "../data/HydroSites";
+import * as PhysicalWater from "../data/PhysicalWater";
+import {
+  multiplayerOpeningSite,
+  type RegionalOpeningPlot,
+  REGIONAL_MULTIPLAYER_VERSION,
+} from "../data/MultiplayerRegions";
 import reducer, { gameSlice } from "../reducers/Game";
 import { acquireTile } from "../reducers/GameActions";
 import { LOCATIONS } from "../Constants";
@@ -258,3 +266,153 @@ test("the reducer debits verified adjacent claims and enforces occupancy for rea
   });
   expect(reducer(built, build)).toBe(built);
 });
+
+function californiaSharedTiles() {
+  const sacramento = { ...getSimLocation("Sacramento")! };
+  const sanFrancisco = getSimLocation("SF")!;
+  return multiplayerTerritoryTiles(
+    createMultiplayerTerritory(
+      { ...initial, facilities: [], location: sacramento },
+      0,
+      2,
+      REGIONAL_MULTIPLAYER_VERSION,
+      {
+        locations: [sacramento, sanFrancisco],
+        plots: [[], []],
+        backupW: [0, 0],
+      },
+    ),
+  );
+}
+
+test("a claimed river face does not hide another mappable named dam", () => {
+  const physical = jest
+    .spyOn(PhysicalWater, "physicalWater")
+    .mockReturnValue(({ q, r }) =>
+      r === 0 && (q === 3 || q === 4)
+        ? { terrain: "river", mask: 0 }
+        : undefined,
+    );
+  try {
+    const board = californiaSharedTiles();
+    expect(board.find(({ id }) => id === "frontier:4:0")).toMatchObject({
+      terrain: "river",
+      hydroSiteId: "pardee-us",
+    });
+    expect(board.find(({ id }) => id === "frontier:3:0")).toMatchObject({
+      terrain: "river",
+      hydroSiteId: "camanche-us",
+    });
+  } finally {
+    physical.mockRestore();
+  }
+});
+
+test("only physical water neighbors prevent a claim on a standalone physical lake", () => {
+  const physical = jest.spyOn(PhysicalWater, "physicalWater");
+  const basin = { terrain: "lake", seasonalLake: true, mask: 0 } as const;
+  try {
+    physical.mockReturnValue(({ q, r }) =>
+      q === 6 && r === -6 ? basin : undefined,
+    );
+    const board = californiaSharedTiles();
+    expect(board.find(({ id }) => id === "frontier:5:-6")).toMatchObject({
+      terrain: "lake",
+      schematicResource: true,
+    });
+    const isolated = board.find(({ id }) => id === "frontier:6:-6")!;
+    expect(isolated).toMatchObject({ terrain: "lake", singleLake: true });
+    expect(multiplayerTerritoryClaimable(isolated)).toBe(true);
+    physical.mockReturnValue(({ q, r }) =>
+      (q === 6 || q === 7) && r === -6 ? basin : undefined,
+    );
+    const connected = californiaSharedTiles().find(
+      ({ id }) => id === "frontier:6:-6",
+    )!;
+    expect(connected.terrain).toBe("lake");
+    expect(multiplayerTerritoryClaimable(connected)).toBe(false);
+  } finally {
+    physical.mockRestore();
+  }
+});
+
+function fourCityCalifornianOpening(seed: number) {
+  const cities = ["SF", "Sacramento", "Fresno", "LA"].map((id) =>
+    getSimLocation(id)!,
+  );
+  const occupiedHydro = new Set<string>();
+  const plots = cities.map((city) => {
+    const fleet = regionalStartingFleet(
+      city,
+      2020,
+      500e6,
+      "custom",
+      occupiedHydro,
+    );
+    const hydroIds = resolveStartingHydroSites(city, fleet);
+    for (const id of hydroIds) if (id) occupiedHydro.add(id);
+    return fleet.map<RegionalOpeningPlot>((plant, slot) => ({
+      kind: multiplayerOpeningSite(plant),
+      hydroSiteId: hydroIds[slot],
+      label: plant.label,
+    }));
+  });
+  const opening = { locations: cities, plots, backupW: [0, 0, 0, 0] };
+  const grids = cities.map((location, seat) =>
+    createMultiplayerTerritory(
+      { ...initial, location, startingYear: 2020, facilities: [], seed },
+      seat,
+      cities.length,
+      REGIONAL_MULTIPLAYER_VERSION,
+      opening,
+    ),
+  );
+  return { grids, plots };
+}
+
+test.each([8, 28])(
+  "four California companies preserve their inherited geothermal and spare plots on seed %i",
+  (seed) => {
+    const { grids, plots } = fourCityCalifornianOpening(seed);
+    const board = multiplayerTerritoryTiles(grids[0]);
+    const byId = new Map(board.map((tile) => [tile.id, tile]));
+    const claimed = new Set<string>();
+    for (const [seat, grid] of grids.entries()) {
+      const { homeTileId, startingTileIds } = grid.multiplayer!.territorial!;
+      expect(startingTileIds[0]).toBe(homeTileId);
+      for (const id of startingTileIds) {
+        expect(claimed.has(id)).toBe(false);
+        claimed.add(id);
+      }
+      const connected = new Set([homeTileId]);
+      for (const id of connected) {
+        for (const next of adjacent(id))
+          if (startingTileIds.includes(next)) connected.add(next);
+      }
+      expect(connected.size).toBe(startingTileIds.length);
+      const installed = startingTileIds.slice(1, 1 + plots[seat].length);
+      for (const [index, { kind }] of plots[seat].entries()) {
+        if (kind !== "geothermal") continue;
+        expect(byId.get(installed[index])).toMatchObject({
+          siteKind: "geothermal",
+        });
+        expect(["hills", "mountain"]).toContain(
+          byId.get(installed[index])?.terrain,
+        );
+      }
+      const spare = startingTileIds.slice(
+        1 + plots[seat].length,
+        3 + plots[seat].length,
+      );
+      expect(spare).toHaveLength(2);
+      expect(
+        spare.every((id) =>
+          tileFitsFacility(byId.get(id)!, { fuel: "Wind", peakW: 20e6 }),
+        ),
+      ).toBe(true);
+    }
+    expect(
+      fourCityCalifornianOpening(seed).grids.map(multiplayerOwnedTileIds),
+    ).toEqual(grids.map(multiplayerOwnedTileIds));
+  },
+);

@@ -1,6 +1,7 @@
 const { deferStyles } = require("./site/defer-styles");
 const { spawnSync } = require("node:child_process");
 const path = require("node:path");
+const fs = require("node:fs");
 const { buildVersion, writeBuildVersion } = require("./build-version");
 const { verifyEditionBundle } = require("./verify-edition-bundle");
 
@@ -39,6 +40,19 @@ if (result.status !== 0) process.exit(result.status || 1);
 deferStyles(path.resolve(output, "index.html"));
 const {
   multiplayerCompatibilityId,
+  dataIntegrity,
 } = require("../src/data/RunCompatibility.json");
 writeBuildVersion(version, output, multiplayerCompatibilityId);
 verifyEditionBundle(output, "web");
+
+// The service worker installs this exact atlas before it advances the offline page.
+const assetManifestPath = path.join(output, "asset-manifest.json");
+const assetManifest = JSON.parse(fs.readFileSync(assetManifestPath, "utf8"));
+assetManifest.physicalSoloWaterIntegrity =
+  dataIntegrity["/data/physical-solo-water-v4.json"];
+if (!assetManifest.physicalSoloWaterIntegrity)
+  throw new Error("Build is missing regional water data");
+fs.writeFileSync(
+  assetManifestPath,
+  JSON.stringify(assetManifest, null, 2) + "\n",
+);

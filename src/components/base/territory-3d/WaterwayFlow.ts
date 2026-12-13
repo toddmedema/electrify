@@ -38,7 +38,10 @@ function connectedEdges(
     ? ports
     : ports.concat(
         HEX_NEIGHBORS.flatMap((_, edge) =>
-          terrainAt.get(key(nextAt(tile, edge))) === "lake" ? [edge] : [],
+          terrainAt.get(key(nextAt(tile, edge))) === "lake" &&
+          (tile.waterMask === undefined || (tile.waterMask & (1 << edge)) !== 0)
+            ? [edge]
+            : [],
         ),
       );
 }

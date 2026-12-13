@@ -58,6 +58,7 @@ jest.mock("../multiplayer/World", () => {
 
 beforeEach(() => {
   jest.resetModules();
+  require("../testing/PhysicalSoloWater").loadPhysicalSoloWaterFromDisk();
   jest.clearAllMocks();
   Object.assign(globalThis, { TextEncoder, crypto: webcrypto });
 });

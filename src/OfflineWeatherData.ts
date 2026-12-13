@@ -1,5 +1,6 @@
 import type { LocationType } from "./Types";
 import { isDesktopApp } from "./Desktop";
+import { PHYSICAL_SOLO_WATER_PATH } from "./data/PhysicalSoloWaterAsset";
 import { simulationDataRequest } from "./helpers/SimulationDataIntegrity";
 import { weatherLocationIds } from "./helpers/WeatherLocations";
 
@@ -20,6 +21,9 @@ export async function prefetchLocationWeather(location: LocationType) {
       type: "CACHE_SCENARIO_DATA",
       locationIds, // Older active workers can still prefetch missing files during an update.
       weather,
+      physicalSoloWaterIntegrity: simulationDataRequest(
+        PHYSICAL_SOLO_WATER_PATH,
+      ).integrity,
     });
   } catch {
     // Loading can retry a failed prefetch.
