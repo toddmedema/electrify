@@ -5,6 +5,7 @@ import {
 } from "../data/AdjacentMarkets";
 import { getScenario } from "../data/Scenarios";
 import { getDateFromMinute } from "../helpers/DateTime";
+import { soloMapVersion } from "../helpers/SoloMapVersion";
 import type { GameType, SaveFileType, SavedRunResult } from "../Types";
 import { serializeSave } from "../SaveGame";
 
@@ -33,6 +34,12 @@ export function fakeSaveGame(overrides: Partial<GameType> = {}): GameType {
     meaningfulDecisionGateWaived: false,
     ...overrides,
   } as unknown as GameType;
+  const mapVersion = soloMapVersion(game);
+  if (
+    mapVersion !== undefined &&
+    !Object.hasOwn(overrides, "regionalMapVersion")
+  )
+    game.regionalMapVersion = mapVersion;
   const scenario = getScenario(game.scenarioId, game.customScenario);
   if (scenario && intertiesEnabledForScenario(scenario, game.location))
     game.transmission = emptyTransmissionState();
