@@ -269,7 +269,10 @@ test("the Caspian supports offshore water without turning Charvak into marine wa
   expect(geography("Tashkent").terrainAt({ q: 9, r: -4 })).toBe("lake");
 });
 
-function sampledSource(
+const sampleProjection = regionalProjection({ lat: 0.5, long: 0.5 });
+const sampleScale = 500;
+
+function sampledBucket(
   lines: readonly (readonly (readonly [number, number])[])[],
   junction: readonly number[] = [],
   coast = false,
@@ -277,8 +280,8 @@ function sampledSource(
   kind = 2,
   junctionAt = { q: 0, r: 0 },
 ) {
-  const scale = 500;
-  const projection = regionalProjection({ lat: 0.5, long: 0.5 });
+  const scale = sampleScale;
+  const projection = sampleProjection;
   const bytes = [coast ? 0 : 1];
   const append = (value: number) => {
     while (value >= 128) {
@@ -330,9 +333,13 @@ function sampledSource(
     delta(Math.round(long * scale));
     delta(Math.round(lat * scale));
   }
-  return physicalWater(projection, 3, {
-    scale,
-    buckets: { "0,0": Buffer.from(bytes).toString("base64") },
+  return Buffer.from(bytes).toString("base64");
+}
+
+function sampledSource(...args: Parameters<typeof sampledBucket>) {
+  return physicalWater(sampleProjection, 3, {
+    scale: sampleScale,
+    buckets: { "0,0": sampledBucket(...args) },
   });
 }
 
@@ -809,6 +816,43 @@ test("lake edges require water on the finite shared face", () => {
   const acrossTheFace = lakeWithBridge(0.48);
   expect((acrossTheFace(left)?.mask ?? 0) & (1 << 1)).toBe(1 << 1);
   expect((acrossTheFace(right)?.mask ?? 0) & (1 << 4)).toBe(1 << 4);
+});
+
+test("a shared lake needs interior on both sides of a clipped bucket seam", () => {
+  // Place the face between (0,0) and (1,0) exactly on longitude 1.
+  const halfStep = sampleProjection.coordinates({ q: 0.5, r: 0 }).long - 0.5;
+  const projection = regionalProjection({ lat: 0.5, long: 1 - halfStep });
+  const ports = (westEnd: number, contactStart: number) => {
+    const water = physicalWater(projection, 1, {
+      scale: sampleScale,
+      buckets: {
+        "0,0": sampledBucket([], [], false, [
+          [0.94, 0.47],
+          [westEnd, 0.47],
+          [westEnd, 0.53],
+          [0.94, 0.53],
+        ]),
+        // Same lake ID. Coordinates are relative to the eastern bucket.
+        "1,0": sampledBucket([], [], false, [
+          [0, contactStart],
+          [0.02, contactStart],
+          [0.02, 0.47],
+          [0.06, 0.47],
+          [0.06, 0.53],
+          [0, 0.53],
+        ]),
+      },
+    });
+    const west = water({ q: 0, r: 0 });
+    const east = water({ q: 1, r: 0 });
+    expect(west?.terrain).toBe("lake");
+    expect(east?.terrain).toBe("lake");
+    return [(west?.mask ?? 0) & (1 << 1), (east?.mask ?? 0) & (1 << 4)];
+  };
+
+  expect(ports(1, 0.52)).toEqual([1 << 1, 1 << 4]);
+  expect(ports(0.98, 0.52)).toEqual([0, 0]);
+  expect(ports(0.98, 0.49)).toEqual([0, 0]);
 });
 
 test("the Kampong Ayer channel reaches Brunei Bay without offering freshwater hydro", () => {
