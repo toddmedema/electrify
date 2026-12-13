@@ -1526,3 +1526,36 @@ test("the Darwin Harbour correction keeps the city and its separate freshwater r
     r: 5,
   });
 });
+
+test("Hobart keeps the developed city on the Derwent passage and freshwater farther inland", () => {
+  const map = geography("Hobart");
+  expect(connectedPhysicalWater("Hobart", [0, 2], false)).toContainEqual({
+    q: 0,
+    r: -2,
+  });
+  expect(map.passageOnlyAt?.({ q: 0, r: -2 })).toBe(true);
+  expect(map.terrainAt({ q: -2, r: -1 })).toBe("river");
+  expect(map.passageOnlyAt?.({ q: -2, r: -1 })).toBe(false);
+
+  const board = openingBoard("Hobart");
+  expect(board.find(({ tile }) => tile.city)).toMatchObject({
+    developed: true,
+    tile: {
+      q: 0,
+      r: 0,
+      terrain: "ocean",
+      passageOnly: true,
+      bankedWater: true,
+    },
+  });
+  expect(
+    board.filter(({ buildSite }) => buildSite).length,
+  ).toBeGreaterThanOrEqual(2);
+  for (const fuel of ["Hydro", "Offshore Wind"] as const) {
+    expect(
+      regionalProjectSites(board, { name: fuel, fuel }).every(
+        ({ passageOnly }) => !passageOnly,
+      ),
+    ).toBe(true);
+  }
+});
