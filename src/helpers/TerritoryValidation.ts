@@ -267,6 +267,11 @@ export function validTerritoryNetwork(game: GameType): boolean {
       game.multiplayer)
   )
     return false;
+  if (
+    game.regionalHydroSitingVersion !== undefined &&
+    (game.regionalHydroSitingVersion !== 1 || game.multiplayer)
+  )
+    return false;
   // Paid corridors can outlast a dam. A flooded dry plot has no geographic lake to validate.
   if (!validRetiredRegionalDams(game)) return false;
   if (!isUtilityExpansionGame(game) && !isTutorialMapGame(game)) {
@@ -287,6 +292,7 @@ export function validTerritoryNetwork(game: GameType): boolean {
     game.regionalConnections !== undefined ||
     game.retiredRegionalDams !== undefined ||
     game.regionalMapVersion !== undefined ||
+    game.regionalHydroSitingVersion !== undefined ||
     !record(game.territoryNetwork) ||
     game.territoryNetwork.version !== 3 ||
     Object.keys(game.territoryNetwork).some(
