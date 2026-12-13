@@ -1067,7 +1067,7 @@ it.each([
   ["Johannesburg", 1, -2, "the Jukskei near the Lone Hill gauge"],
   ["Ulaanbaatar", 0, 0, "the Tuul at the city gauge"],
   ["Lima", 4, -1, "the upstream Rímac near Chosica"],
-] as const)("audited city %s at %s,%s shows %s", (id, q, r) => {
+] as const)("audited city %s at %s,%s shows %s", (id, q, r, _reach) => {
   const map = geography(id);
   expect(map.terrainAt({ q, r })).toBe("river");
   expect(map.waterMaskAt?.({ q, r })).toBeGreaterThan(0);
@@ -1088,9 +1088,12 @@ it.each([
   ["Damascus", [0, 0], [-1, -1], "the Barada through Ghouta and Damascus"],
   ["Recife", [0, 0], [-1, 0], "the Capibaribe from the city to port"],
   ["Harare", [-3, 1], [-4, 0], "the Manyame links between its reservoirs"],
-] as const)("audited city %s links %j to %j along %s", (id, start, [q, r]) => {
-  expect(connectedPhysicalWater(id, start, false)).toContainEqual({ q, r });
-});
+] as const)(
+  "audited city %s links %j to %j along %s",
+  (id, start, [q, r], _reach) => {
+    expect(connectedPhysicalWater(id, start, false)).toContainEqual({ q, r });
+  },
+);
 
 it.each([
   ["Cancun", 0, 1, "Laguna Nichupté"],
@@ -1098,7 +1101,7 @@ it.each([
   ["PortAuPrince", 6, 1, "Lake Enriquillo"],
 ] as const)(
   "audited city %s at %s,%s excludes freshwater projects on %s",
-  (id, q, r) => {
+  (id, q, r, _reach) => {
     const map = geography(id);
     expect(map.terrainAt({ q, r })).toBe("lake");
     expect(map.seasonalLakeAt?.({ q, r })).toBe(true);
@@ -1133,7 +1136,7 @@ it.each([
   ["Hamburg", 1, -1, "the upper Alster"],
   ["Cologne", 2, -2, "the Wupper downstream of Wuppertal"],
   ["Vienna", -1, 0, "the Wienfluss at Hütteldorf"],
-] as const)("catalogue reach %s at %s,%s shows %s", (id, q, r) => {
+] as const)("catalogue reach %s at %s,%s shows %s", (id, q, r, _reach) => {
   const map = geography(id);
   expect(map.terrainAt({ q, r })).toBe("river");
   expect(map.waterMaskAt?.({ q, r })).toBeGreaterThan(0);
@@ -1152,7 +1155,7 @@ it.each([
   ["Cologne", [1, 2], [2, 2], "the lower Sieg"],
 ] as const)(
   "catalogue reach %s connects %j to %j along %s",
-  (id, start, [q, r]) => {
+  (id, start, [q, r], _reach) => {
     expect(connectedPhysicalWater(id, start, false)).toContainEqual({ q, r });
   },
 );
