@@ -146,6 +146,29 @@ describe("MainMenu", () => {
       ).not.toBeInTheDocument();
     },
   );
+  it("keeps the website explore links out of the desktop home screen", () => {
+    window.electrifyDesktop = desktopBridge();
+    renderMainMenu(<MainMenu {...props()} />);
+    expect(
+      screen.queryByRole("navigation", { name: "Explore Electrify" }),
+    ).toBeNull();
+  });
+  it("offers the website explore links in the browser home screen", () => {
+    renderMainMenu(<MainMenu {...props()} />);
+    expect(
+      within(screen.getByRole("navigation", { name: "Explore Electrify" }))
+        .getAllByRole("link")
+        .map((link) => link.textContent),
+    ).toEqual([
+      "How to play",
+      "Scenarios",
+      "Classroom",
+      "Data centers",
+      "Compare simulators",
+      "About",
+      "Privacy",
+    ]);
+  });
   it("opens game selection from Play", async () => {
     const onStart = jest.fn();
     const user = userEvent.setup();

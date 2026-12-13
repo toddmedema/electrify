@@ -388,22 +388,6 @@ export function resetTutorialCampaignExercise(
   return true;
 }
 
-export function confirmTutorialChapterSkip(
-  dispatch: AppDispatch,
-  scenarioId: number,
-  nextScenarioId: number,
-): void {
-  dispatch(
-    dialogOpen({
-      title: "Skip this chapter?",
-      message: tutorialChapterHandoff(scenarioId, nextScenarioId),
-      open: true,
-      actionLabel: "Skip chapter",
-      action: () => continueTutorialCampaign(dispatch, nextScenarioId),
-    }),
-  );
-}
-
 export function confirmTutorialChapterAdvance(
   dispatch: AppDispatch,
   scenarioId: number,
@@ -424,20 +408,6 @@ export function restartTutorialChapter(dispatch: AppDispatch): void {
   void saveBeforeLeaving(dispatch, (session) => {
     if (session.opening) restoreCheckpoint(dispatch, session.opening);
   });
-}
-
-export function confirmTutorialChapterRestart(dispatch: AppDispatch): void {
-  dispatch(
-    dialogOpen({
-      title: "Restart this chapter?",
-      message:
-        "Your grid returns to the start of this chapter. You’ll lose changes made in this chapter.",
-      open: true,
-      actionLabel: "Restart chapter",
-      destructive: true,
-      action: () => restartTutorialChapter(dispatch),
-    }),
-  );
 }
 
 export function isActiveTutorialCampaign(): boolean {

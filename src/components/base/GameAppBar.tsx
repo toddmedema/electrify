@@ -19,8 +19,6 @@ import {
   TUTORIALS,
 } from "../../data/Scenarios";
 import {
-  confirmTutorialChapterRestart,
-  confirmTutorialChapterSkip,
   confirmTutorialChapterAdvance,
   hasTutorialPracticeGrid,
   isActiveTutorialCampaign,
@@ -74,10 +72,7 @@ import GameMenu from "./GameMenu";
 import { GameDate, YearProgressBar } from "./GameCalendar";
 import GridStatus from "./GridStatus";
 import { getGridHealth } from "../../helpers/GridStatus";
-import {
-  reviewTutorialStep,
-  selectTutorialActions,
-} from "../../reducers/Tutorial";
+import { selectTutorialActions } from "../../reducers/Tutorial";
 import TutorialPrompt from "../tutorials/TutorialPrompt";
 import "./GameAppBar.scss";
 
@@ -126,8 +121,7 @@ export interface StateProps {
   saveError?: string;
 }
 
-type TutorialCampaignMenuAction =
-  "restart" | "review" | "earlier" | "next" | "practice";
+type TutorialCampaignMenuAction = "earlier" | "next" | "practice";
 
 export interface DispatchProps {
   onEvidence?: (target: EvidenceTargetType) => void;
@@ -302,7 +296,6 @@ export function GameAppBar(props: Props) {
   const chapterIndex = inCampaign
     ? TUTORIALS.findIndex(({ id }) => id === game.scenarioId)
     : -1;
-  const canReview = inCampaign && game.tutorialStep > 0;
   const chapterComplete =
     inCampaign && !!tutorialSteps && game.tutorialStep >= tutorialSteps.length;
   const hasPracticeGrid = inCampaign && hasTutorialPracticeGrid();
@@ -421,37 +414,28 @@ export function GameAppBar(props: Props) {
           </Button>
         )}
         {/* Mid-tutorial, the thing a player who has seen enough wants is the next tutorial,
-              not the scenario list they would have to go back through to reach it */}
-        {inCampaign && canReview && (
-          <Button size="large" onClick={() => campaignAction("review")}>
-            Review this chapter
-          </Button>
-        )}
+              not the scenario list they would have to go back through to reach it. A chapter
+              advances when it is done; the menu offers no way to cut it short */}
         {inCampaign && chapterIndex > 0 && (
           <Button size="large" onClick={() => campaignAction("earlier")}>
             Earlier chapters
           </Button>
         )}
-        {nextTutorial && (
-          <Button
-            size="large"
-            onClick={() => {
-              if (inCampaign) campaignAction("next");
-              else onNextTutorial(nextTutorial.id);
-            }}
-          >
-            {inCampaign
-              ? chapterComplete
-                ? "Next chapter"
-                : "Skip chapter"
-              : "Next tutorial"}
-          </Button>
-        )}
-        {inCampaign && (
-          <Button size="large" onClick={() => campaignAction("restart")}>
-            Restart chapter
-          </Button>
-        )}
+        {inCampaign
+          ? chapterComplete &&
+            nextTutorial && (
+              <Button size="large" onClick={() => campaignAction("next")}>
+                Next chapter
+              </Button>
+            )
+          : nextTutorial && (
+              <Button
+                size="large"
+                onClick={() => onNextTutorial(nextTutorial.id)}
+              >
+                Next tutorial
+              </Button>
+            )}
         {hasPracticeGrid && (
           <Button size="large" onClick={() => campaignAction("practice")}>
             Practice on your grid
@@ -493,7 +477,6 @@ export function GameAppBar(props: Props) {
       isTutorial,
       inCampaign,
       chapterIndex,
-      canReview,
       chapterComplete,
       hasPracticeGrid,
       campaignAction,
@@ -742,12 +725,6 @@ const mapDispatchToProps = (dispatch: AppDispatch): DispatchProps => {
       const { game } = getStore().getState();
       if (!isActiveTutorialCampaign()) return;
       switch (action) {
-        case "restart":
-          confirmTutorialChapterRestart(dispatch);
-          break;
-        case "review":
-          dispatch(reviewTutorialStep(0));
-          break;
         case "earlier":
           dispatch(
             dialogOpen({
@@ -786,10 +763,8 @@ const mapDispatchToProps = (dispatch: AppDispatch): DispatchProps => {
         case "next": {
           const next = getNextTutorial(game.scenarioId);
           const steps = getScenario(game.scenarioId)?.tutorialSteps;
-          if (!next || !steps) break;
-          if (game.tutorialStep >= steps.length)
-            confirmTutorialChapterAdvance(dispatch, game.scenarioId, next.id);
-          else confirmTutorialChapterSkip(dispatch, game.scenarioId, next.id);
+          if (!next || !steps || game.tutorialStep < steps.length) break;
+          confirmTutorialChapterAdvance(dispatch, game.scenarioId, next.id);
           break;
         }
         case "practice":

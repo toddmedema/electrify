@@ -97,15 +97,6 @@ const MainMenu = (props: Props): React.JSX.Element => {
       clearTouchPress();
   };
   const desktopApp = process.env.REACT_APP_DESKTOP === "true" && isDesktopApp();
-  // The desktop game bundles no website pages, so those open in the player's browser.
-  const sitePage = (path: string) =>
-    desktopApp
-      ? {
-          href: `https://electrifygame.com${path}`,
-          target: "_blank",
-          rel: "noopener noreferrer",
-        }
-      : { href: path };
   const { hasSavedGames, onSavedGamesVisible } = props;
   React.useEffect(() => {
     if (hasSavedGames) onSavedGamesVisible?.();
@@ -354,21 +345,24 @@ const MainMenu = (props: Props): React.JSX.Element => {
           </MenuIconButton>
         )}
       </footer>
-      <nav className="homeExplore" aria-label="Explore Electrify">
-        {[
-          ["/power-grid-simulator.html", "How to play"],
-          ["/scenarios.html", "Scenarios"],
-          ["/classroom.html", "Classroom"],
-          ["/data-centers.html", "Data centers"],
-          ["/energy-simulators.html", "Compare simulators"],
-          ["/about.html", "About"],
-          ["/privacy.html", "Privacy"],
-        ].map(([path, label]) => (
-          <a key={path} {...sitePage(path)}>
-            {label}
-          </a>
-        ))}
-      </nav>
+      {/* The desktop game bundles no website pages, so it has no explore links to offer. */}
+      {!desktopApp && (
+        <nav className="homeExplore" aria-label="Explore Electrify">
+          {[
+            ["/power-grid-simulator.html", "How to play"],
+            ["/scenarios.html", "Scenarios"],
+            ["/classroom.html", "Classroom"],
+            ["/data-centers.html", "Data centers"],
+            ["/energy-simulators.html", "Compare simulators"],
+            ["/about.html", "About"],
+            ["/privacy.html", "Privacy"],
+          ].map(([path, label]) => (
+            <a key={path} href={path}>
+              {label}
+            </a>
+          ))}
+        </nav>
+      )}
     </div>
   );
 };
