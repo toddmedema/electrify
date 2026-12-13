@@ -209,6 +209,16 @@ test("San Francisco's Pacific coast joins the western edge of the shared Sacrame
   ).toHaveLength(0);
 });
 
+test.each([4, 5])(
+  "rejects a regional checkpoint stamped with retired map version %i",
+  (territorialVersion) => {
+    const spec = newMatchSpec(COOP_TEST_SPEC, 2, simCities());
+    const checkpoint = save(createWorld(spec, coopSeats(2), "region", "epoch"));
+    Object.assign(checkpoint.spec, { territorialVersion });
+    expect(() => savedMatchSpec(checkpoint)).toThrow();
+  },
+);
+
 test("a published regional v4 checkpoint restores its original board and its paid claim", () => {
   const checkpoint: World = JSON.parse(
     gunzipSync(

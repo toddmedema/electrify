@@ -85,6 +85,15 @@ it.each([
   },
 );
 
+it.each([undefined, 3, 4])(
+  "rejects a retired solo regional map stamped %s",
+  (version) => {
+    const save = raw(createGame({ scenarioId: 100, seed: 4 }));
+    Object.assign(save.game, { regionalMapVersion: version });
+    expect(parseSave(save)).toBeNull();
+  },
+);
+
 it("rejects edited receipts, receipts outside regional maps and future schemas", () => {
   const game = connected();
   const edited = raw(game);
