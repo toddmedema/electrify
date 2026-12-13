@@ -312,37 +312,63 @@ test("both native couch seats show controller focus", async () => {
     .poll(() => firstSeat.evaluate(() => document.hasFocus()))
     .toBe(false);
   for (const index of [0, 1]) await input(index, ["build"]);
-  const review = pages.map((seat) =>
-    seat
-      .getByRole("region", { name: "Build", exact: true })
-      .locator("button.buy-button:enabled")
-      .first(),
+  const builds = pages.map((seat) =>
+    seat.getByRole("region", { name: "Build", exact: true }),
   );
   const step =
     "both native seats show their Build focus with only one keyboard owner";
-  await test.step(step, async () => {
-    for (const action of review) {
+  const [firstCard, secondCard] = await test.step(step, async () => {
+    const cards = [];
+    for (const build of builds) {
+      const action = build.locator("button.buy-button:enabled").first();
       await expect
         .poll(() =>
           action.evaluate((element) => element === document.activeElement),
         )
         .toBe(true);
       await expect(action).toHaveCSS("outline-style", "solid");
+      const option = await action.evaluate(
+        (element) =>
+          element.closest<HTMLElement>("[data-build-option]")!.dataset
+            .buildOption,
+      );
+      cards.push(
+        build.locator(`[data-build-option=${JSON.stringify(option)}]`),
+      );
     }
     await test.info().attach(`repair-proof:${step}`, {
       body: "passed",
       contentType: "text/plain",
     });
+    return cards;
   });
-  // In Build the D-pad sizes, so focus moves with the left stick.
+  const firstReview = firstCard.locator("button.buy-button");
+  const secondReview = secondCard.locator("button.buy-button");
+  const [firstSlider, secondSlider] = builds.map((build) =>
+    build.getByRole("slider", { name: "Generator capacity" }),
+  );
+  const firstCapacity = Number(await firstSlider.inputValue());
+  const secondCapacity = Number(await secondSlider.inputValue());
+
+  // Each seat must process its own size change, in opposite directions, over IPC.
+  await input(0, ["up"]);
+  await expect(firstSlider).toHaveValue(String(firstCapacity + 1));
+  await expect(firstReview).toHaveCSS("outline-style", "solid");
+  await input(1, ["down"]);
+  await expect(secondSlider).toHaveValue(String(secondCapacity - 1));
+  await expect(secondReview).toHaveCSS("outline-style", "solid");
+
   await input(0, [], "Gameplay", { leftStick: { x: 0, y: 1 } });
-  const card = firstSeat.locator("[data-build-option]").first();
-  const chart = card.getByRole("group", { name: "Typical monthly output" });
+  const chart = firstCard.getByRole("group", {
+    name: "Typical monthly output",
+  });
   await expect(chart).toHaveCSS("outline-style", "solid");
   await expect(chart).toBeInViewport();
   await expectBuildChartFocusClearance(chart);
-  await expect(review[0]).toHaveCSS("outline-style", "none");
-  await expect(review[1]).toHaveCSS("outline-style", "solid");
+  await expect(firstReview).toHaveCSS("outline-style", "none");
+  await expect(secondReview).toHaveCSS("outline-style", "solid");
+  await expect(firstSlider).toHaveValue(String(firstCapacity + 1));
+  await expect(secondSlider).toHaveValue(String(secondCapacity - 1));
   await expect
     .poll(() => firstSeat.evaluate(() => document.hasFocus()))
     .toBe(false);
