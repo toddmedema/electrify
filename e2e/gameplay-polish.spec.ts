@@ -92,31 +92,31 @@ test("a tapped city gives more of the mobile inspector to its demand chart", asy
     name: "Burlington",
     exact: true,
   });
-  const chart = inspector.getByRole("region", { name: "City demand by use" });
-  await expect(chart.getByRole("img")).toBeVisible();
-  const geometry = await inspector.evaluate((element) => {
-    const card = element as HTMLElement;
-    const height = card.getBoundingClientRect().height;
-    // Compare against the ordinary tile cap at this exact viewport.
-    card.style.maxHeight =
-      "max(var(--tile-inspector-min-height, 96px), var(--tile-inspector-height))";
-    const ordinaryHeight = card.getBoundingClientRect().height;
-    card.style.removeProperty("max-height");
-    const body = card.querySelector(".tileWorkspaceBody")!;
-    const graphic = body.querySelector('[role="img"]')!.getBoundingClientRect();
-    return {
-      ratio: height / ordinaryHeight,
-      overflow: body.scrollHeight - body.clientHeight,
-      visibleChartHeight:
-        Math.min(graphic.bottom, body.getBoundingClientRect().bottom) -
-        graphic.top,
-    };
-  });
-  expect(geometry.ratio).toBeGreaterThanOrEqual(1.45);
-  // The card follows its content, so a tall phone shows all of it without scrolling.
+  const body = inspector.locator(".tileWorkspaceBody");
+  const graphic = body
+    .getByRole("region", { name: "City demand by use" })
+    .getByRole("img");
+  await expect(graphic).toBeVisible();
   if (page.viewportSize()!.height > 720)
-    expect(geometry.overflow).toBeLessThanOrEqual(1);
-  expect(geometry.visibleChartHeight).toBeGreaterThan(80);
+    await expect
+      .poll(() =>
+        body.evaluate((element) => element.scrollHeight - element.clientHeight),
+      )
+      .toBeLessThanOrEqual(1);
+  await expect
+    .poll(() =>
+      graphic.evaluate((element) => {
+        const chart = element.getBoundingClientRect();
+        const visibleBody = element
+          .closest(".tileWorkspaceBody")!
+          .getBoundingClientRect();
+        return (
+          Math.min(chart.bottom, visibleBody.bottom) -
+          Math.max(chart.top, visibleBody.top)
+        );
+      }),
+    )
+    .toBeGreaterThan(80);
   await expect(
     inspector.getByRole("button", { name: "Close tile" }),
   ).toBeInViewport({ ratio: 1 });

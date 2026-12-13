@@ -312,11 +312,11 @@ test("both native couch seats show controller focus", async () => {
     .poll(() => firstSeat.evaluate(() => document.hasFocus()))
     .toBe(false);
   for (const index of [0, 1]) await input(index, ["build"]);
-  const review = pages.map((seat) =>
-    seat
-      .getByRole("region", { name: "Build", exact: true })
-      .locator("button.buy-button:enabled")
-      .first(),
+  const builds = pages.map((seat) =>
+    seat.getByRole("region", { name: "Build", exact: true }),
+  );
+  const review = builds.map((build) =>
+    build.locator("button.buy-button:enabled").first(),
   );
   const step =
     "both native seats show their Build focus with only one keyboard owner";
@@ -334,10 +334,23 @@ test("both native couch seats show controller focus", async () => {
       contentType: "text/plain",
     });
   });
-  // In Build the D-pad sizes, so focus moves with the left stick.
+  const sliders = builds.map((build) =>
+    build.getByRole("slider", { name: "Generator capacity" }),
+  );
+  const [firstCapacity, secondCapacity] = await Promise.all(
+    sliders.map((slider) => slider.inputValue()),
+  );
+  await input(0, ["up"]);
+  await expect(sliders[0]).toHaveValue(String(Number(firstCapacity) + 1));
+  await expect(sliders[1]).toHaveValue(secondCapacity);
+  await expect(review[0]).toHaveCSS("outline-style", "solid");
+  await expect(review[1]).toHaveCSS("outline-style", "solid");
+
   await input(0, [], "Gameplay", { leftStick: { x: 0, y: 1 } });
-  const card = firstSeat.locator("[data-build-option]").first();
-  const chart = card.getByRole("group", { name: "Typical monthly output" });
+  const chart = builds[0]
+    .locator("[data-build-option]")
+    .first()
+    .getByRole("group", { name: "Typical monthly output" });
   await expect(chart).toHaveCSS("outline-style", "solid");
   await expect(chart).toBeInViewport();
   await expectBuildChartFocusClearance(chart);
