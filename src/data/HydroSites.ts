@@ -247,14 +247,18 @@ export function getHydroAvailability(
     state.territoryNetwork?.version !== 3 &&
     typeof tileId === "string" &&
     tileId.startsWith("frontier:");
+  const namedRegionalGame =
+    state.seed !== undefined && state.regionalHydroSitingVersion === 1
+      ? state
+      : undefined;
   const tile =
     tileId === undefined
       ? undefined
       : regionalTile
-        ? state.seed === undefined
-          ? undefined
-          : regionalMapViews(state).find((view) => view.tile.id === tileId)
-              ?.tile
+        ? namedRegionalGame &&
+          regionalMapViews(namedRegionalGame).find(
+            (view) => view.tile.id === tileId,
+          )?.tile
         : (getAuthoredTerritoryTile(tileId) ??
           getGeneratedTerritoryTile(tileId));
   // A shared co-op board can put another city's dam on this company's land, so the land it
@@ -317,8 +321,9 @@ export function getHydroAvailability(
             : !eligible.length
               ? "too-large"
               : "available";
-  // A chosen regional plot must offer a named dam. A pinned dam keeps its own ceiling.
-  const pinnedToTile = regionalTile || !!tile?.hydroSiteId;
+  // Surveyed projects pin the exact named dam. Published boards use inventory best fit.
+  const pinnedToTile =
+    (regionalTile && !!namedRegionalGame) || !!tile?.hydroSiteId;
   const site = tile?.hydroSiteId
     ? remaining.find(({ id }) => id === tile.hydroSiteId)
     : undefined;

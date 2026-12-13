@@ -1711,6 +1711,7 @@ export const gameSlice = createSlice({
       delete state.regionalConnections;
       delete state.retiredRegionalDams;
       delete state.regionalMapVersion;
+      delete state.regionalHydroSitingVersion;
       delete state.territoryWeather;
       delete state.campaign;
       delete state.desktopAchievements;
@@ -2033,13 +2034,11 @@ export const gameSlice = createSlice({
 
       const utilityExpansion = isUtilityExpansionGame(state);
       const tutorialMap = isTutorialMapGame(state);
-      if (
-        !state.multiplayer &&
-        !utilityExpansion &&
-        !tutorialMap &&
-        !authoredWildfire(state)
-      )
-        state.regionalMapVersion = CURRENT_REGIONAL_MAP_VERSION;
+      if (!state.multiplayer && !utilityExpansion && !tutorialMap) {
+        state.regionalHydroSitingVersion = 1;
+        if (!authoredWildfire(state))
+          state.regionalMapVersion = CURRENT_REGIONAL_MAP_VERSION;
+      }
       if (utilityExpansion || tutorialMap) {
         const tutorialStarter =
           tutorialMap && hasCompactTutorialMap(scenario.id);
@@ -3234,16 +3233,24 @@ function applySellFacility(state: GameType, id: number): boolean {
   const ownedState = `${sold.name}:${sold.peakWh ?? sold.peakW}:${sold.loanAmountTotal > 0 || sold.repowerLoan ? "financed" : "cash"}`;
   if (
     !state.multiplayer &&
-    sold.tileId &&
-    regionalTileCoordinates(sold.tileId) &&
     isConventionalHydro(sold) &&
     sold.hydroSiteId &&
     state.commissionedHydroSiteIds.includes(sold.hydroSiteId)
-  )
-    (state.retiredRegionalDams ??= []).push({
-      siteId: sold.hydroSiteId,
-      tileId: sold.tileId,
-    });
+  ) {
+    const damTile =
+      sold.tileId ??
+      (state.regionalHydroSitingVersion === 1 &&
+      (sold.minuteOperational ?? Infinity) <= 0
+        ? regionalMapViews(state).find(
+            ({ operatingFacility }) => operatingFacility?.id === sold.id,
+          )?.tile.id
+        : undefined);
+    if (damTile && regionalTileCoordinates(damTile))
+      (state.retiredRegionalDams ??= []).push({
+        siteId: sold.hydroSiteId,
+        tileId: damTile,
+      });
+  }
   // Before the opening clock starts, selling an instant build also releases its dam site.
   if (state.multiplayer?.buildingStartingGrid && isConventionalHydro(sold))
     state.commissionedHydroSiteIds = state.commissionedHydroSiteIds.filter(

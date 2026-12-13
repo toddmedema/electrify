@@ -85,6 +85,23 @@ it.each([
   },
 );
 
+it("retains the new solo Hydro siting policy through save and resume", () => {
+  const game = connected(100);
+  expect(game.regionalHydroSitingVersion).toBe(1);
+  const parsed = parseSave(raw(game));
+  expect(parsed?.game.regionalHydroSitingVersion).toBe(1);
+  tickState(parsed!.game);
+  expect(parseSave(raw(parsed!.game))?.game.regionalHydroSitingVersion).toBe(1);
+
+  const invalid = raw(game);
+  Object.assign(invalid.game, { regionalHydroSitingVersion: 2 });
+  expect(parseSave(invalid)).toBeNull();
+  const valley = raw(createGame({ scenarioId: 116, seed: 4 }));
+  expect(valley.game.regionalHydroSitingVersion).toBeUndefined();
+  Object.assign(valley.game, { regionalHydroSitingVersion: 1 });
+  expect(parseSave(valley)).toBeNull();
+});
+
 it("rejects edited receipts, receipts outside regional maps and future schemas", () => {
   const game = connected();
   const edited = raw(game);
