@@ -112,8 +112,31 @@ it("restores a sold dam's chosen river tile when its save is reopened", () => {
   expect(parseSave(active)).toBeNull();
 });
 
-it("reopens a paid river connection after the commissioned dam is sold", () => {
-  let state = createGame({ scenarioId: 114, seed: 123 });
+it.each([3, 4] as const)(
+  "reopens a paid river connection after the commissioned dam is sold on map v%i",
+  checkPaidDam,
+);
+
+function checkPaidDam(regionalMapVersion: 3 | 4) {
+  let state: GameType = {
+    ...createGame({ scenarioId: 114, seed: 123 }),
+    regionalMapVersion,
+  };
+  // On the physical map, reach Victoria Falls from the opening grid before
+  // buying the river. The previous map already borders Kafue Gorge.
+  const route =
+    regionalMapVersion === 4
+      ? ([
+          "frontier:-2:2",
+          "frontier:-3:2",
+          "frontier:-4:2",
+          "frontier:-4:3",
+        ] as const)
+      : [];
+  for (const tileId of route) {
+    const quote = regionalConnectionQuotes(state).get(tileId)!;
+    state = dispatch(state, acquireTile({ tileId, quoteKey: quote.quoteKey }));
+  }
   const views = regionalMapViews(state);
   const quotes = regionalConnectionQuotes(state, views);
   const river = views.find(
@@ -134,6 +157,7 @@ it("reopens a paid river connection after the commissioned dam is sold", () => {
     expect(currentTick(state)!.cash).toBeCloseTo(cash - quote.price, 2);
   }
   expect(state.regionalConnections?.map(({ tileId }) => tileId)).toEqual([
+    ...route,
     river.id,
     dry.id,
   ]);
@@ -199,7 +223,7 @@ it("reopens a paid river connection after the commissioned dam is sold", () => {
     reserved: true,
   });
   expect(plot?.operatingFacility).toBeUndefined();
-});
+}
 
 it("rejects invalid starting Hydro through initialization without silently dropping plants", () => {
   for (const facilities of [
