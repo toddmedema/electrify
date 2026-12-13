@@ -14,6 +14,7 @@ import {
 import waterAtlas from "./RegionalWater.json";
 import { coarsePhysicalWater } from "./PhysicalWater";
 import { catalogueWater } from "./PhysicalSoloWater";
+import { physicalSharedWaterV5 } from "./PhysicalSoloWaterAsset";
 import { regionalProjection } from "./RegionalProjection";
 
 export interface HexCoordinate {
@@ -37,9 +38,9 @@ export function regionalHexes(radius: number): HexCoordinate[] {
 }
 
 type Ridge = readonly [q: number, r: number, width: number];
-export type RegionalMapVersion = 1 | 2 | 3 | 4;
+export type RegionalMapVersion = 1 | 2 | 3 | 4 | 5;
 export type RegionalGroundClimate = "arid" | "dry" | "temperate" | "lush";
-export const CURRENT_REGIONAL_MAP_VERSION = 4;
+export const CURRENT_REGIONAL_MAP_VERSION = 5;
 
 const terrainEntries: Readonly<
   Partial<Record<string, readonly (string | number)[]>>
@@ -311,10 +312,10 @@ export function connectedCityTiles<
       .filter(
         (tile) =>
           isCityTerrain(tile) ||
-          (tile.q === home.q &&
-            tile.r === home.r &&
-            (tile.passageOnly ||
-              (tile.terrain === "lake" && !!tile.waterMask))),
+          ((tile.passageOnly ||
+            (tile.terrain === "lake" && !!tile.waterMask)) &&
+            tile.q === home.q &&
+            tile.r === home.r),
       )
       .map((tile) => [key(tile), tile]),
   );
@@ -690,8 +691,11 @@ export function getRegionalGeography(
     entry &&
     Math.abs(Number(entry[0]) - location.lat) < 0.05 &&
     Math.abs(Number(entry[1]) - location.long) < 0.05;
-  const terrainVersion = version === 4 ? 3 : version;
-  const physical = version === 4 ? catalogueWater(location) : undefined;
+  const terrainVersion = version >= 4 ? 3 : version;
+  const physical =
+    version === 4 || version === 5
+      ? catalogueWater(location, version)
+      : undefined;
   const projection = physical ? regionalProjection(location) : undefined;
   const region =
     sameLocation && Object.hasOwn(RESEARCHED_REGIONS, location.id)
@@ -794,7 +798,11 @@ export function getRegionalGeography(
     physical && projection
       ? (
           physical({ q, r }) ?? {
-            terrain: coarsePhysicalWater(projection, { q, r }),
+            terrain: coarsePhysicalWater(
+              projection,
+              { q, r },
+              version === 4 ? physicalSharedWaterV5() : undefined,
+            ),
           }
         ).terrain
       : water.get(`${q}:${r}`);
@@ -823,13 +831,14 @@ export function getRegionalGeography(
     return roll < treeChance ? "forest" : "plains";
   };
   const hub = includeCity ? physical?.({ q: 0, r: 0 }) : undefined;
-  const connectedWaterHub = hub?.mask ? hub.terrain : undefined;
+  const coastalHub = hub?.terrain === "ocean" && hub.mask !== 0;
   const terrainAt = ({ q, r }: HexCoordinate): TerrainType => {
     const wet = wetAt({ q, r });
     if (q === 0 && r === 0) {
       if (physical && includeCity) {
         if (wet === "river") return "river";
-        if (connectedWaterHub) return connectedWaterHub;
+        if (coastalHub) return "ocean";
+        if (hub?.terrain === "lake" && hub.mask !== 0) return "lake";
       }
       return includeCity ? "city" : "plains";
     }
@@ -865,7 +874,7 @@ export function getRegionalGeography(
           seasonalLakeAt: (cell: HexCoordinate) =>
             physical(cell)?.seasonalLake === true,
           passageOnlyAt: (cell: HexCoordinate) =>
-            (connectedWaterHub === "ocean" && cell.q === 0 && cell.r === 0) ||
+            (coastalHub && cell.q === 0 && cell.r === 0) ||
             physical(cell)?.passageOnly === true,
         }
       : {}),

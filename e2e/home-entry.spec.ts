@@ -92,8 +92,9 @@ test("a fresh production title defers the game until an action and preserves the
   const atlasRequests: string[] = [];
   page.on("request", (request) => {
     if (request.url().endsWith(".woff2")) fonts.push(request.url());
-    if (request.url().endsWith("/data/physical-solo-water-v4.json"))
-      atlasRequests.push(request.url());
+    const path = new URL(request.url()).pathname;
+    if (/^\/data\/physical-(solo|shared)-water-v\d+\.json$/.test(path))
+      atlasRequests.push(path);
   });
   await page.goto("/");
   await expect(
@@ -133,7 +134,11 @@ test("a fresh production title defers the game until an action and preserves the
   await expect(
     page.getByRole("heading", { name: "Settings", exact: true }),
   ).toBeVisible();
-  expect(atlasRequests).toHaveLength(1);
+  expect(atlasRequests.sort()).toEqual([
+    "/data/physical-shared-water-v5.json",
+    "/data/physical-solo-water-v4.json",
+    "/data/physical-solo-water-v5.json",
+  ]);
 });
 
 test("a failed direct-link entry download offers a working reload", async ({

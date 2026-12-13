@@ -31,6 +31,7 @@ import {
 } from "../data/RegionalGeography";
 import {
   REGIONAL_MULTIPLAYER_VERSION,
+  PUBLISHED_SHARED_MULTIPLAYER_VERSION,
   isRegionalMultiplayerVersion,
   type TerritorialMapVersion,
   multiplayerOpeningSite,
@@ -40,6 +41,7 @@ import {
 } from "../data/MultiplayerRegions";
 import { physicalWater } from "../data/PhysicalWater";
 import { catalogueWaterCoverage } from "../data/PhysicalSoloWater";
+import { physicalSharedWaterV5 } from "../data/PhysicalSoloWaterAsset";
 import {
   nearestRegionalHex,
   regionalProjection,
@@ -111,6 +113,7 @@ type Cell = HexCoordinate & {
   urbanRiver?: true;
   waterMask?: number;
   passageOnly?: true;
+  bankedWater?: true;
   seasonalLake?: true;
   landMarket?: LocationType;
 };
@@ -164,7 +167,8 @@ function boardFor(
   openingAttempt = 0,
 ): Board {
   const regional = isRegionalMultiplayerVersion(version);
-  const shared = version === REGIONAL_MULTIPLAYER_VERSION;
+  const publishedV5 = version === PUBLISHED_SHARED_MULTIPLAYER_VERSION;
+  const shared = publishedV5 || version === REGIONAL_MULTIPLAYER_VERSION;
   if (
     regional &&
     (regionalOpening?.locations.length !== seatCount ||
@@ -194,7 +198,7 @@ function boardFor(
       game.startingYear,
       game.scenarioId,
       undefined,
-      version === 4 || version === 5 ? 3 : version,
+      regional ? 3 : version,
       // Only new regional boards allocate a city footprint to each company.
       regional,
     ),
@@ -222,8 +226,9 @@ function boardFor(
     physicalWater(
       projection,
       mapRadius,
-      undefined,
-      catalogueWaterCoverage(projection, mapRadius),
+      publishedV5 ? physicalSharedWaterV5() : undefined,
+      catalogueWaterCoverage(projection, mapRadius, publishedV5 ? 4 : 5),
+      publishedV5 ? "published-v5" : "current",
     );
   const seatProjections = shared
     ? locations.map((city) => regionalProjection(city))
@@ -260,6 +265,9 @@ function boardFor(
         ...(urban ? { urbanRiver: true as const } : {}),
         ...(water?.terrain ? { waterMask: water.mask } : {}),
         ...(water?.passageOnly ? { passageOnly: true as const } : {}),
+        ...(!publishedV5 && water?.terrain === "ocean" && water.passageOnly
+          ? { bankedWater: true as const }
+          : {}),
         ...(water?.seasonalLake ? { seasonalLake: true as const } : {}),
         landMarket: locations[area],
       };
@@ -358,8 +366,10 @@ function boardFor(
   const namedHydro = new Set<FrontierTerritoryId>();
   const ordinaryPad = (tile: BoardTile) =>
     !isCityTerrain(tile) && !wet(tile.terrain) && tile.siteKind === "general";
-  const freshwater = ({ terrain, seasonalLake }: BoardTile) =>
-    !seasonalLake && (terrain === "river" || terrain === "lake");
+  const freshwater = ({ terrain, seasonalLake, passageOnly }: BoardTile) =>
+    !seasonalLake &&
+    !passageOnly &&
+    (terrain === "river" || terrain === "lake");
   const positionOfDam = (siteId: string) => {
     const { lat, lon } = HYDRO_SITES[siteId];
     return projection!.project({ lat, long: lon });
@@ -642,12 +652,12 @@ function boardFor(
           kind === "land"
             ? []
             : reachable.filter(({ tile }) => ordinaryPad(tile));
-        // A named dam beyond the opening still needs its inherited plot.
-        // Use reachable freshwater only after its spare-land option runs out.
+        // A named dam on the repaired map may also need reachable freshwater
+        // if it lies inside the opening but cannot use any nearby plot.
         const nearby =
           preferred.length > 0
             ? preferred
-            : overlay.length === 0 && outside && kind === "hydro"
+            : overlay.length === 0 && hydroSiteId && (outside || !publishedV5)
               ? nativePlots
               : overlay;
         const selected = nearby.sort(

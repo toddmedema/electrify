@@ -384,7 +384,10 @@ export class SceneBuilder {
             )
           : undefined;
       const urban = isCityTerrain(tile);
-      const surface = isCityMarinePassage(tile) ? "river" : tile.terrain;
+      const narrowMarine =
+        isCityMarinePassage(tile) ||
+        (tile.terrain === "ocean" && tile.passageOnly && tile.bankedWater);
+      const surface = narrowMarine ? "river" : tile.terrain;
       const onCityGrid = view.owned && view.developed ? true : undefined;
       let sharedCityBlock: TileScene["sharedCityBlock"];
       if (tile.terrain === "city" && cityBlockLots.has(`${tile.q},${tile.r}`)) {
@@ -534,10 +537,13 @@ export class SceneBuilder {
               0,
             )
           : 0;
-        const urbanRiver = urban && surface === "river" ? terrain : undefined;
+        const urbanBank =
+          urban && (surface === "river" || surface === "lake")
+            ? terrain
+            : undefined;
         const riverProject =
-          urbanRiver && unfitted && kind !== "hydro"
-            ? riverProjectPlacement(urbanRiver, cityProjectBounds(unfitted))
+          urbanBank && unfitted && kind !== "hydro"
+            ? riverProjectPlacement(urbanBank, cityProjectBounds(unfitted))
             : undefined;
         const model =
           unfitted && riverProject ? riverProject(unfitted) : unfitted;
@@ -609,7 +615,7 @@ export class SceneBuilder {
                     q: tile.q,
                     r: tile.r,
                     adjacentEdges: cityEdges,
-                    river: urbanRiver,
+                    river: urbanBank,
                   },
                   cityOccupant,
                 ),
@@ -629,7 +635,7 @@ export class SceneBuilder {
                     adjacentEdges: cityEdges,
                     sharedBlock: sharedCityBlock,
                     hasTower: kind === "tower",
-                    river: urbanRiver,
+                    river: urbanBank,
                   },
                   this.factories.graphicsQuality,
                   cityOccupant,

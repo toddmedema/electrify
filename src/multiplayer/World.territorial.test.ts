@@ -226,7 +226,7 @@ test("a published regional v4 checkpoint restores its original board and its pai
   expect(() =>
     savedMatchSpec({
       ...checkpoint,
-      spec: { ...checkpoint.spec, territorialVersion: 6 },
+      spec: { ...checkpoint.spec, territorialVersion: 7 },
     }),
   ).toThrow();
   const hydrated = hydrateWorld(checkpoint);

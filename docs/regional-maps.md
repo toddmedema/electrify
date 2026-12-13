@@ -77,7 +77,22 @@ Solo version 4 and regional co-op version 5 share these offline source layers:
   each narrow passage, survey addition or small island below the global data’s resolution.
   It includes the charted San Francisco Bay, Bosphorus and Hvalfjörður passages and surveyed
   islands around Malé. Narrow passage hexes show the water route and have no offshore building
-  plots. The Caspian uses its source shoreline and supports offshore construction.
+  plots. Narrow tidal rivers retain their source faces without granting freshwater hydro sites.
+  Surveyed terminal points remain separate from the edges of the packed line fragments. The
+  Caspian uses its source shoreline and supports offshore construction.
+- Cần Giờ’s land correction uses modified Copernicus Sentinel data (2021) processed by the
+  ESA WorldCover consortium under CC BY 4.0. The St. Lawrence classification extent uses the
+  Canada–Québec freshwater boundary and retains independently mapped river reaches and islands.
+  [WorldCover](https://doi.org/10.5281/zenodo.7254221) ·
+  [St. Lawrence Action Plan](https://www.planstlaurent.qc.ca/en/st-lawrence-river)
+- The surveyed Johor arms remain separate across the Causeway. The Pulicat Lagoon uses
+  WorldCover water and shoreline samples checked against the Indian wetland atlas. Its brackish
+  water has no freshwater hydro or offshore wind sites. The sampled Sriharikota barrier stays dry.
+  [Johor charts](https://www.mpa.gov.sg/port-marine-ops/marine-services/charts-tidal-info-atons-and-hydrography/dual-badged-nautical-charts) ·
+  [Indian wetland atlas](https://www.sac.gov.in/data/Publication/193/NWIA_Andhra_Pradesh_Atlas.pdf#page=154)
+- Lake Burley Griffin uses the measured Geoscience Australia footprint. Its explicit small-lake
+  representative preserves the documented lake where both the center and nearby samples miss.
+  [DEA Waterbodies](https://knowledge.dea.ga.gov.au/notebooks/DEA_products/DEA_Waterbodies/)
 - The supplement uses selected named reaches from the [World Bank World Perennial Water Courses](https://datacatalog.worldbank.org/search/dataset/0042072/world-perennial-water-courses)
   dataset under [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). Archive SHA-256
   `b7d37845cc0537528b5bccde68e5004985a63bc62ceb81dae5361cb3e95de261`. The supplement retains
@@ -116,12 +131,15 @@ node scripts/generate-solo-physical-water.cjs /path/to/detail.json
 ```
 
 The solo sampler emits compact terrain and reciprocal face masks in
-`public/data/physical-solo-water-v4.json`. The full game, simulation workers and headless tools verify
-this asset before using it. The web build warms it for offline launch and the desktop inventory
-includes its exact bytes. The bundle check reports its gzip transfer separately. The co-op sampler reads that local detail
-in the board’s common coordinates and uses the coarse water data in
-`src/data/PhysicalWaterBuckets.json` outside the detail. Both files are derived
-artifacts. Keep unfiltered source data and the intermediate vectors out of commits.
+`public/data/physical-solo-water-v5.json`. New co-op boards use that local detail
+in their common coordinates and use `src/data/PhysicalWaterBuckets.json` outside it.
+Solo v4 and co-op v5 saves use the deployed bytes in `public/data/physical-solo-water-v4.json`
+and `public/data/physical-shared-water-v5.json`. Keep those two files frozen.
+
+The full game, simulation workers and headless tools verify all three public atlases before
+opening a board. The web build warms them for offline launch and the desktop inventory
+includes their exact bytes. The bundle check reports their combined gzip transfer.
+Keep unfiltered source data and intermediate vectors out of commits.
 
 ## Rebuilding the legacy water atlas
 
