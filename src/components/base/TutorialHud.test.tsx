@@ -5,7 +5,9 @@ import TutorialHud, {
   TutorialHudProps,
   PresentedTutorialStep,
 } from "./TutorialHud";
-import TutorialPrompt from "../tutorials/TutorialPrompt";
+import TutorialPrompt, {
+  TutorialFleetPrompt,
+} from "../tutorials/TutorialPrompt";
 import {
   resetInputPresentation,
   updateInputPresentation,
@@ -169,6 +171,36 @@ describe("TutorialHud", () => {
     ).not.toBeInTheDocument();
     act(() => updateInputPresentation({ active: false }));
     expect(screen.getByText("Tap the target")).toBeInTheDocument();
+  });
+
+  it("shows the Fleet controller bindings as accessible glyphs and follows remaps", () => {
+    act(() =>
+      updateInputPresentation({
+        active: true,
+        connected: true,
+        glyphs: {
+          confirm: { label: "A" },
+          speedDown: { label: "LB" },
+          speedUp: { label: "RB" },
+        },
+      }),
+    );
+    render(<TutorialFleetPrompt />);
+    for (const name of ["A", "LB", "RB"])
+      expect(screen.getByRole("img", { name })).toBeInTheDocument();
+
+    act(() =>
+      updateInputPresentation({ glyphs: { confirm: { label: "Cross" } } }),
+    );
+    expect(screen.getByRole("img", { name: "Cross" })).toBeInTheDocument();
+    expect(screen.queryByRole("img", { name: "A" })).not.toBeInTheDocument();
+    expect(
+      screen.getByText(/left bumper or the right bumper/),
+    ).toBeInTheDocument();
+
+    act(() => updateInputPresentation({ active: false }));
+    expect(screen.queryByRole("img")).not.toBeInTheDocument();
+    expect(screen.getByText(/The map shows where/)).toBeInTheDocument();
   });
 
   it.each([
