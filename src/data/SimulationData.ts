@@ -36,7 +36,7 @@ async function loadWaterAsset(path: PhysicalWaterAssetPath): Promise<void> {
     }));
 }
 
-/** Save validation and all simulation workers use the same set of verified atlases. */
+/** Save validation and all simulation workers use the same verified atlases. */
 export async function loadPhysicalWater(): Promise<void> {
   await Promise.all(PHYSICAL_WATER_ASSET_PATHS.map(loadWaterAsset));
 }
