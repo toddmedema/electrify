@@ -92,7 +92,7 @@ export function tileSiteLimitLabel(
     if (!(tile.maxPeakW > 0)) return undefined;
     const name = tile.hydroSiteId && getHydroSite(tile.hydroSiteId)?.name;
     if (!name) return undefined;
-    return `${name} · ${formatWatts(territoryTilePowerLimit(tile))} max`;
+    return `${name} · ${formatWatts(tile.maxPeakW)} max`;
   }
   if (inlandWater && !(tile.siteKind === "general" && isCityRiver(tile)))
     return undefined;
