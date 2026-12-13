@@ -1286,9 +1286,19 @@ it("keeps Rapid connection off during a pending project confirmation", () => {
   expect(rapid).toHaveAttribute("aria-pressed", "false");
 });
 
+function giveRapidConnectionLayout() {
+  // JSDOM has no layout. Only the visible toolbar button needs a client rect.
+  const buy = screen.getByRole("button", { name: "Rapid connection mode" });
+  expect(buy).toBeVisible();
+  jest
+    .spyOn(buy, "getClientRects")
+    .mockReturnValue([{}] as unknown as DOMRectList);
+}
+
 it("closes inspection, exits buying and deselects with one Escape on the map", () => {
   const map = show(1e9, true);
   map.buyMode();
+  giveRapidConnectionLayout();
   const tile = map.candidates()[0];
   fireEvent.keyDown(tile, { key: "Escape" });
   expect(map.closeInspection).toHaveBeenCalledTimes(1);
@@ -1304,6 +1314,7 @@ it("closes inspection, exits buying and deselects with one Escape on the map", (
 it("returns from map geography to its buying control after closing inspection and buying mode, then releases Escape", () => {
   const map = show(1e9, true);
   map.buyMode();
+  giveRapidConnectionLayout();
   const tile = map.target("champlain:city");
   act(() => tile.focus());
   expect(fireEvent.keyDown(tile, { key: "Escape" })).toBe(false);

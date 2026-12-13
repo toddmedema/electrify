@@ -193,11 +193,18 @@ function spatialDestination(
       : null;
   const cx = (from.left + from.right) / 2;
   const cy = (from.top + from.bottom) / 2;
+  const leavingLayerLesson =
+    direction === "up" &&
+    target.matches(".territoryMapLayerToggle.tutorialTarget");
   const candidates = controls.flatMap((element) => {
     if (element === target) return [];
     // Back exits a location marker to the zoom controls. Up must let the
     // player continue to the setup fields above the map.
     if (locationMap?.contains(element) && element.matches(".worldMapMarker"))
+      return [];
+    // Back from aiming lands on Map layers. During its lesson, let Up reach
+    // the tutorial card above the map instead of immediately re-entering aim.
+    if (leavingLayerLesson && element.matches(".territoryTileTarget"))
       return [];
     // Up/Down follows this pane to its boundary; Left/Right crosses columns.
     const otherPane = element.closest("[data-game-tool],.gameMapStage");

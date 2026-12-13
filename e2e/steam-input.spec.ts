@@ -128,12 +128,11 @@ async function select(
       };
       if (!element || !active || active === document.body || state.focused)
         return { ...state, directions: ["down"], key: "body" };
-      if (
-        active.matches(".worldMapMarker,.territoryTileTarget") &&
-        !element.matches(".worldMapMarker,.territoryTileTarget")
-      ) {
+      const geography =
+        ".worldMapMarker,.territoryTileTarget,.territoryMapViewport";
+      if (active.matches(geography) && !element.matches(geography)) {
         // Every arrow belongs to map geography. Back returns to its toolbar.
-        return { ...state, directions: ["back"], key: "map" };
+        return { ...state, directions: [], key: "map" };
       }
       const target = element.getBoundingClientRect();
       const from = active.getBoundingClientRect();
@@ -254,7 +253,13 @@ async function select(
         "left",
       ]),
     ];
-    await input(page, directions[count % directions.length] as InputAction);
+    // Even on a repeat visit, arrows only move the map.
+    await input(
+      page,
+      movement.key === "map"
+        ? "back"
+        : (directions[count % directions.length] as InputAction),
+    );
     movement = await navigation();
   }
   expect(
@@ -1470,6 +1475,35 @@ test("controller advances the first tutorial through inspection, chart and clock
   await expect(hud).toContainText("nothing to zoom");
   await input(page, "confirm");
   await expect(hud).toContainText("Explore Map layers");
+  await test.step("Map layers explains how to leave map aiming", async () => {
+    await expect(prompt).toContainText("If the D-pad moves the map, press");
+    await expect(prompt).toContainText("to return to the map tools.");
+    await expect(
+      prompt.getByRole("img", { name: "B", exact: true }),
+    ).toHaveCount(2);
+    await test
+      .info()
+      .attach("repair-proof:Map layers explains how to leave map aiming", {
+        body: "passed",
+        contentType: "text/plain",
+      });
+  });
+  const viewport = page.locator(".territoryMapViewport");
+  await input(page, "panRight");
+  await expect(viewport).toBeFocused();
+  await expect(
+    viewport.locator('[data-controller-hovered="true"]'),
+  ).toHaveCount(1);
+  await input(page, "right");
+  await expect(viewport).toBeFocused();
+  await input(page, "back");
+  await expect(
+    page.getByRole("button", { name: "Map layers", exact: true }),
+  ).toBeFocused();
+  // Re-enter aim so reaching Next requires escaping the viewport, too.
+  await input(page, "panLeft");
+  await expect(viewport).toBeFocused();
+  await select(page, hud.getByRole("button", { name: "Next", exact: true }));
   await input(page, "confirm");
   await expect(hud).toContainText("Start the clock");
   await expect(

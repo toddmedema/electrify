@@ -172,8 +172,10 @@ export function TutorialMapLayersPrompt(): React.JSX.Element {
       text="Open Map layers to show Facility status or Names on the map."
       controllerText={
         <>
-          Use the D-pad to reach Map layers. Select Facility status or Names to
-          toggle it, then press{" "}
+          If the D-pad moves the map, press{" "}
+          <TutorialBinding action="back" fallback="Back" /> to return to the map
+          tools. Use the D-pad to reach Map layers. Select Facility status or
+          Names to toggle it, then press{" "}
           <TutorialBinding action="back" fallback="Back" /> to close the list.
         </>
       }

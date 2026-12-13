@@ -1,4 +1,7 @@
-import { isControllerKey } from "../../desktop/InputNavigation";
+import {
+  isControllerKey,
+  isVisibleInputElement,
+} from "../../desktop/InputNavigation";
 import { controllerMapPanEvent, type MapPan } from "../../desktop/MapPan";
 import { restoreToolTriggerFocus } from "../../FocusVisibility";
 import { couchPlayerColor } from "../../couch/PlayerColor";
@@ -515,9 +518,11 @@ export default function TerritoryHexMap({
       }
       onCloseInspection?.(false);
       onDeselect?.();
+      const rapidConnection = buyingControl.current;
       const entry =
-        buyingControl.current ??
-        map.querySelector<HTMLButtonElement>(".territoryMapLayerToggle");
+        rapidConnection && isVisibleInputElement(rapidConnection)
+          ? rapidConnection
+          : map.querySelector<HTMLButtonElement>(".territoryMapLayerToggle");
       restoreToolTriggerFocus(entry ?? null, event);
     };
     window.addEventListener("keydown", escape, true);
