@@ -99,6 +99,52 @@ function readSoloWater(value: unknown): AtlasRegions {
   );
 }
 
+/** Read the same record headers at installation and during lazy geometry decoding. */
+export function waterBucketReader(packed: string) {
+  const bytes = atob(packed);
+  let offset = 0;
+  const uint = () => {
+    let value = 0;
+    for (let shift = 0; ; shift += 7) {
+      const byte = bytes.charCodeAt(offset++);
+      if (!Number.isFinite(byte) || (shift === 28 && byte > 15))
+        throw new Error("Invalid shared regional water integer");
+      value |= (byte & 127) << shift;
+      if (!(byte & 128)) return value >>> 0;
+    }
+  };
+  const next = () => {
+    if (offset === bytes.length) return undefined;
+    const kind = uint();
+    if (kind === 7) return { reachCount: uint() };
+    const id = kind === 0 ? 0 : uint();
+    const polygon =
+      kind <= 1 ||
+      kind === 8 ||
+      kind === 9 ||
+      kind === 11 ||
+      kind === 12 ||
+      kind === 14;
+    return { kind, id, rings: polygon ? 1 + uint() : 0 };
+  };
+  return { land: uint(), next, uint };
+}
+
+function validatePackedBucket(packed: string) {
+  const { next, uint } = waterBucketReader(packed);
+  const skip = (count: number) => {
+    for (let i = 0; i < count; i++) uint();
+  };
+  for (let record = next(); record; record = next()) {
+    if (record.reachCount !== undefined) {
+      skip(record.reachCount + 2); // Reach IDs and a junction point.
+    } else {
+      // One line or marker path, or the exterior and holes of a polygon.
+      for (let i = 0; i < (record.rings || 1); i++) skip(2 * uint());
+    }
+  }
+}
+
 function readSharedWater(value: unknown): PhysicalWaterAtlas {
   const atlas = value as
     (Partial<PhysicalWaterAtlas> & { version?: unknown }) | null;
@@ -117,17 +163,16 @@ function readSharedWater(value: unknown): PhysicalWaterAtlas {
     throw new Error("Invalid shared regional water atlas");
   }
   const entries = Object.entries(atlas.buckets);
-  if (
-    !entries.length ||
-    entries.some(
-      ([key, packed]) =>
-        !/^-?\d+,-?\d+$/.test(key) ||
-        typeof packed !== "string" ||
-        packed.length % 4 !== 0 ||
-        !/^[A-Za-z0-9+/]+={0,2}$/.test(packed),
+  if (!entries.length) throw new Error("Invalid shared regional water buckets");
+  for (const [key, packed] of entries) {
+    if (
+      !/^-?\d+,-?\d+$/.test(key) ||
+      typeof packed !== "string" ||
+      packed.length % 4 !== 0 ||
+      !/^[A-Za-z0-9+/]+={0,2}$/.test(packed)
     )
-  ) {
-    throw new Error("Invalid shared regional water buckets");
+      throw new Error("Invalid shared regional water buckets");
+    validatePackedBucket(packed);
   }
   return Object.freeze({
     scale: atlas.scale,

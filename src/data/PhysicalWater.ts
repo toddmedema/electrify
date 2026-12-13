@@ -8,6 +8,7 @@ import {
 } from "./RegionalProjection";
 import {
   physicalSharedWater,
+  waterBucketReader,
   type PhysicalWaterAtlas,
 } from "./PhysicalSoloWaterAsset";
 import { worldLandmass } from "./MultiplayerRegions";
@@ -71,20 +72,7 @@ function atlasBuckets(source: WaterAtlas) {
     const cached = decoded.get(key);
     if (cached) return cached;
     const [x, y] = key.split(",").map(Number);
-    const bytes = atob(packed);
-    let offset = 0;
-
-    const uint = () => {
-      let value = 0;
-      let shift = 0;
-      let byte: number;
-      do {
-        byte = bytes.charCodeAt(offset++);
-        value |= (byte & 127) << shift;
-        shift += 7;
-      } while (byte & 128);
-      return value;
-    };
+    const { land, next, uint } = waterBucketReader(packed);
     const delta = () => {
       const value = uint();
       return (value & 1) === 0 ? value / 2 : -(value + 1) / 2;
@@ -99,7 +87,7 @@ function atlasBuckets(source: WaterAtlas) {
       });
     };
     const bucket: WaterBucket = {
-      land: uint(),
+      land,
       shores: [],
       smallIslands: [],
       seas: [],
@@ -111,10 +99,9 @@ function atlasBuckets(source: WaterAtlas) {
       lakes: [],
       reaches: [],
     };
-    while (offset < bytes.length) {
-      const kind = uint();
-      if (kind === 7) {
-        const reaches = Array.from({ length: uint() }, uint);
+    for (let record = next(); record; record = next()) {
+      if (record.reachCount !== undefined) {
+        const reaches = Array.from({ length: record.reachCount }, uint);
         const point = [
           x + delta() / source.scale,
           y + delta() / source.scale,
@@ -122,16 +109,9 @@ function atlasBuckets(source: WaterAtlas) {
         bucket.junctions.push({ point, reaches });
         continue;
       }
-      const id = kind === 0 ? 0 : uint();
-      if (
-        kind <= 1 ||
-        kind === 8 ||
-        kind === 9 ||
-        kind === 11 ||
-        kind === 12 ||
-        kind === 14
-      ) {
-        const shore = Array.from({ length: 1 + uint() }, path);
+      const { kind, id, rings } = record;
+      if (rings) {
+        const shore = Array.from({ length: rings }, path);
         if (kind === 0) bucket.shores.push(shore);
         else if (kind === 8) bucket.seas.push(shore);
         else if (kind === 11) bucket.freshwaterExtents.push(shore);
@@ -433,12 +413,11 @@ function sharedLakeFace(
   const point = onPath(a, b, 0.5);
   const [dq, dr] = HEX_NEIGHBORS[(edge + 1) % 6];
   const [eq, er] = HEX_NEIGHBORS[(edge + 5) % 6];
-  const onFace = (offset: number) =>
+  const onFace = (offset: number, side = 0) =>
     projection.coordinates({
-      q: point.q + (dq - eq) * offset,
-      r: point.r + (dr - er) * offset,
+      q: point.q + (dq - eq) * offset + (b.q - a.q) * side,
+      r: point.r + (dr - er) * offset + (b.r - a.r) * side,
     });
-  if (lakeAt(onFace(0), bucketAt)?.id === a.lake) return true;
 
   // Intersect the finite face with the shoreline and test wet intervals,
   // excluding an isolated corner or tangent contact.
@@ -448,8 +427,12 @@ function sharedLakeFace(
   const dy = end.lat - start.lat;
   const crossings = [0, 1];
   const endLong = start.long + dx;
+  // A face on an integer meridian can have independently clipped shores in
+  // both buckets. Either shore may split an otherwise continuous interval.
+  const west = Math.min(start.long, endLong);
+
   for (
-    let x = Math.floor(Math.min(start.long, endLong));
+    let x = Number.isInteger(west) ? west - 1 : Math.floor(west);
     x <= Math.floor(Math.max(start.long, endLong));
     x++
   ) {
@@ -492,9 +475,14 @@ function sharedLakeFace(
   crossings.sort((first, second) => first - second);
   return crossings.some((last, i) => {
     const first = crossings[i - 1];
+    if (i === 0 || last - first <= 1e-9) return false;
+    const offset = ((first + last) / 2 - 0.5) / 3;
+    // Step a tiny fraction of a hex toward each center. A boundary point
+    // alone can pass the point-in-polygon test on a one-sided shoreline.
+    const step = 1e-8;
     return (
-      last - first > 1e-9 &&
-      lakeAt(onFace(((first + last) / 2 - 0.5) / 3), bucketAt)?.id === a.lake
+      lakeAt(onFace(offset, -step), bucketAt)?.id === a.lake &&
+      lakeAt(onFace(offset, step), bucketAt)?.id === a.lake
     );
   });
 }
