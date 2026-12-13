@@ -1516,9 +1516,7 @@ it("switches between a surveyed hydro site and an off-map dam at the project siz
   );
   inspect(conemaugh.id);
   expect(
-    screen.getByText(
-      "Conemaugh Hydro Plant · 20MW max. This 20MW plant uses the whole site. Cancel before it opens to free the site.",
-    ),
+    screen.getByText(/^20MW$/, { selector: ".projectQuoteTiming dd" }),
   ).toBeVisible();
   expect(screen.getByRole("button", { name: "Cash" })).toBeEnabled();
   const conemaughButton = screen.getByRole("button", {
@@ -1531,16 +1529,26 @@ it("switches between a surveyed hydro site and an off-map dam at the project siz
   fireEvent.click(riverButton);
   expect(conemaughButton).toHaveAttribute("aria-pressed", "true");
   expect(screen.getByRole("button", { name: "Cash" })).toBeEnabled();
-  fireEvent.click(screen.getByRole("button", { name: "Choose another site" }));
+  fireEvent.click(screen.getByRole("button", { name: "Cancel" }));
+  await openProjectPlanner(
+    screen.getByRole("button", { name: "Choose sites for Hydro" }),
+  );
   fireEvent.click(screen.getByRole("button", { name: "Off-map hydro sites" }));
   fireEvent.click(screen.getByRole("button", { name: "Racine 50MW max" }));
-  expect(screen.getByText(/^Racine · 50MW max\./)).toBeVisible();
+  expect(
+    screen.getByText(/^50MW$/, { selector: ".projectQuoteTiming dd" }),
+  ).toBeVisible();
   expect(screen.getByRole("heading", { name: "Hydro · 20MW" })).toHaveFocus();
   expect(conemaughButton).toHaveAttribute("aria-pressed", "false");
   setGeneratorCapacity(wToSliderTick(30e6));
-  expect(screen.getByText(/Racine · 50MW max\. This 30MW plant/)).toBeVisible();
+  expect(screen.getByRole("heading", { name: "Hydro · 30MW" })).toBeVisible();
+  expect(
+    screen.getByText(/^50MW$/, { selector: ".projectQuoteTiming dd" }),
+  ).toBeVisible();
   inspect(conemaugh.id);
-  expect(screen.queryByText(/^Racine · 50MW max\./)).not.toBeInTheDocument();
+  expect(
+    screen.queryByText("Site max", { exact: true }),
+  ).not.toBeInTheDocument();
   expect(
     screen.getByText("Hydro is too large for this site. Up to 20MW here."),
   ).toBeVisible();

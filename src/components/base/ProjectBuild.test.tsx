@@ -511,10 +511,12 @@ it("shows the off-map dam limit in the quote summary", () => {
   fireEvent.click(
     screen.getByRole("button", { name: "Union Valley 40MW max" }),
   );
-  const siteMax = screen.getByText("Site max", { exact: true });
-  expect(siteMax.nextElementSibling).toHaveTextContent(/^40MW$/);
-  expect(siteMax.closest("dl")).toHaveTextContent("Estimated online");
-  expect(siteMax.closest("dl")).toHaveTextContent("Land included");
+  expect(
+    screen.getByText("Site max", { selector: ".projectQuoteTiming dt" }),
+  ).toBeVisible();
+  expect(
+    screen.getByText(/^40MW$/, { selector: ".projectQuoteTiming dd" }),
+  ).toBeVisible();
   expect(screen.queryByText(/uses the whole site/)).not.toBeInTheDocument();
   expect(
     screen.queryByRole("button", { name: "Choose another site" }),
@@ -523,7 +525,7 @@ it("shows the off-map dam limit in the quote summary", () => {
   expect(screen.getByRole("button", { name: "Loan" })).toBeEnabled();
 });
 
-it("names the available inherited dam rather than a spent named site", () => {
+it("shows the available inherited dam capacity after another site is used", () => {
   loadSimData("SF");
   const world = createWorld(
     LEGACY_DAM_TEST_SPEC,
@@ -556,10 +558,12 @@ it("names the available inherited dam rather than a spent named site", () => {
     expect.objectContaining({ tileId, hydroSiteId: "dutch-flat-us" }),
   ]);
   reviewNamedHydro(world.grids[0], "frontier:-3:-3", 1e6);
-  expect(screen.getByText(/^Beardsley · 1MW max\./)).toBeVisible();
+  expect(
+    screen.getByText(/^1MW$/, { selector: ".projectQuoteTiming dd" }),
+  ).toBeVisible();
 });
 
-it("discloses the whole-site claim before connecting and building a Valley dam", () => {
+it("shows the site capacity before connecting and building a Valley dam", () => {
   const game = createGame({ scenarioId: 116, seed: 188 });
   (game.territoryNetwork!.tilePurchases ??= []).push({
     tileId: "parcel-6:site-0",
@@ -571,8 +575,6 @@ it("discloses the whole-site claim before connecting and building a Valley dam",
     screen.getByRole("button", { name: /^Connect & build ·/ }),
   ).toBeEnabled();
   expect(
-    screen.getByText(
-      "Valley development · 20MW max. This 10MW plant uses the whole site. Cancel before it opens to free the site.",
-    ),
+    screen.getByText(/^20MW$/, { selector: ".projectQuoteTiming dd" }),
   ).toBeVisible();
 });

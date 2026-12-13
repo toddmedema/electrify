@@ -936,7 +936,9 @@ for (const theme of ["light", "dark"] as const) {
         await project
           .getByRole("button", { name: "Racine 50MW max", exact: true })
           .click();
-        await expect(project.getByText(/^Racine · 50MW max\./)).toBeVisible();
+        await expect(
+          project.locator(".projectQuoteSiteMax > :is(dt, dd)"),
+        ).toHaveText(["Site max", "50MW"]);
       }
       await expect(project.locator(".projectOutput")).toHaveCount(0);
       await expect(

@@ -50,7 +50,6 @@ import { getFuelPricesPerMBTU } from "../../data/FuelPrices";
 import { directEmissionsPerMWh } from "./BuildPreviewComparison";
 import { getHydroSite } from "../../data/HydroSites";
 import { multiplayerHydroAvailability } from "../../helpers/MultiplayerTerritory";
-import { hydroSitePurchaseNote } from "../../helpers/SiteLimitCopy";
 import { useTerritoryTilePurchases } from "./TerritoryTilePurchases";
 import ConceptIcon from "./ConceptIcon";
 import { MapProjectPanel } from "./MapPanelWindow";
@@ -105,7 +104,7 @@ export default function ProjectBuild({
   onProject: (project: ProjectSelection) => void;
   /** Update options without discarding the chosen geographic site. */
   onUpdateProject?: (project: ProjectSelection) => void;
-  onRegionalHydroSite?: (siteId: string | undefined) => void;
+  onRegionalHydroSite?: (siteId: string) => void;
   onClose: (dismissedBy?: KeyboardEvent) => void;
   onBusy: (busy: boolean) => void;
   onBuilt: (
@@ -291,6 +290,19 @@ export default function ProjectBuild({
                   <dd>{price(ready.facility.landCost)}</dd>
                 </div>
               )}
+              {hydroSite && !readyTile?.city && (
+                <div className="projectQuoteSiteMax">
+                  <dt>Site max</dt>
+                  <dd>
+                    {formatWatts(
+                      game.multiplayer?.territorial
+                        ? hydroSite.maxPeakW
+                        : (readyTile?.maxPeakW ?? hydroSite.maxPeakW),
+                      6,
+                    )}
+                  </dd>
+                </div>
+              )}
               {(connection || network || game.multiplayer?.territorial) && (
                 <div>
                   <dt>Connection</dt>
@@ -414,19 +426,6 @@ export default function ProjectBuild({
                   )}
                 </div>
               )}
-            {siteSelected &&
-              onRegionalHydroSite &&
-              (regionalHydroSiteId || regionalHydroSites.length > 0) && (
-                <Button
-                  className="projectChangeSite"
-                  disabled={!!progress}
-                  onClick={() => {
-                    if (!lock.current) onRegionalHydroSite(undefined);
-                  }}
-                >
-                  Choose another site
-                </Button>
-              )}
             {pendingConnection ? (
               <TileConnectionBuildStatus
                 connection={pendingConnection}
@@ -511,17 +510,6 @@ export default function ProjectBuild({
               </Alert>
             )}
           </div>
-          {ready && hydroSite && !readyTile?.city && (
-            <p className="projectSitePurchaseNote">
-              {hydroSitePurchaseNote(
-                hydroSite.name,
-                game.multiplayer?.territorial
-                  ? hydroSite.maxPeakW
-                  : (readyTile?.maxPeakW ?? hydroSite.maxPeakW),
-                ready.facility.peakW,
-              )}
-            </p>
-          )}
           {connection && combinedPayment && (
             <div className="projectCandidateActions projectConnectActions">
               <RadioGroup

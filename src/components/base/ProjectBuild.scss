@@ -40,6 +40,10 @@
   padding: 4px 16px 8px;
   border-bottom: 1px solid var(--border-subtle);
 
+  &:has(> .projectQuoteSiteMax):has(> :nth-child(3)) {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+
   dd {
     margin-top: 0;
   }
@@ -49,13 +53,6 @@
   margin: 4px 0;
   color: var(--font-color-secondary);
   font-size: 13px;
-}
-.projectSitePurchaseNote {
-  flex-shrink: 0;
-  margin: 0;
-  padding: 4px 16px 8px;
-  font-size: 13px;
-  line-height: 1.4;
 }
 .projectRegionalHydroSites {
   margin-top: 8px;
@@ -81,9 +78,6 @@
       white-space: nowrap;
     }
   }
-}
-.projectChangeSite {
-  min-height: 44px;
 }
 .projectCandidateActions {
   display: flex;

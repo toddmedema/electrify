@@ -70,19 +70,26 @@ test("builds a named off-map hydro project and saves its dam identity @minimum-p
   await expect(
     project.getByRole("columnheader", { name: "Cash", exact: true }),
   ).toBeInViewport({ ratio: 1 });
+  const timing = project.locator(".projectQuoteTiming");
+  await expect(timing.locator("dt")).toHaveText([
+    "Estimated online",
+    "Land included",
+    "Site max",
+  ]);
+  await expect(timing.locator("dd").nth(2)).toHaveText("40MW");
+  const rowPositions = await timing
+    .locator("dt")
+    .evaluateAll((labels) =>
+      labels.map((label) => label.getBoundingClientRect().top),
+    );
+  expect(rowPositions).toEqual(Array(3).fill(rowPositions[0]));
+  await expect(project.getByText(/uses the whole site/)).toHaveCount(0);
   await expect(
-    project.getByText(
-      /^Union Valley · 40MW max\. This 20MW plant uses the whole site\./,
-    ),
-  ).toBeVisible();
+    project.getByRole("button", { name: "Choose another site", exact: true }),
+  ).toHaveCount(0);
   await expect(
     project.getByRole("heading", { name: "Hydro · 20MW" }),
   ).toBeFocused();
-  await project
-    .getByRole("button", { name: "Choose another site", exact: true })
-    .click();
-  await expect(unionValley).toBeVisible();
-  await unionValley.click();
   await expect(
     project.getByRole("table", { name: "Cash and loan comparison" }),
   ).toBeVisible();
