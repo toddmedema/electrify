@@ -18,6 +18,7 @@ import {
 } from "../data/HydroSites";
 import {
   connectedCityTiles,
+  coreHexes,
   getRegionalGeography,
   hexRadius,
   regionalHexes,
@@ -48,12 +49,8 @@ import { pendingTileConnections } from "./TerritoryConnections";
 import type { TerritoryTileView } from "./TerritoryMapState";
 
 const HOME = { q: 0, r: 0 };
-const CORE_CELLS = regionalHexes(REGIONAL_MAP_RADIUS);
 const MIN_CONNECTED_BUILD_SITES = 2;
 const MAX_HYDRO_WATER_DISTANCE = 2;
-// Allow validated plots in the new outer rings as well as the original placement area.
-const MAX_REGIONAL_PLACEMENT_RADIUS =
-  REGIONAL_MAP_RADIUS + 8 + STARTING_TERRITORY_BUFFER;
 const KM_PER_DEGREE = 111.195;
 const distance = (a: HexCoordinate, b: HexCoordinate) =>
   hexRadius({ q: a.q - b.q, r: a.r - b.r });
@@ -208,7 +205,8 @@ function layoutFor(
   const schematic = physical
     ? { waterMask: 0, schematicResource: true as const }
     : {};
-  const cells = new Map(CORE_CELLS.map((cell) => [tileId(cell), sample(cell)]));
+  // Physical geography imports Hydro. Read its grid only after both modules load.
+  const cells = new Map(coreHexes.map((cell) => [tileId(cell), sample(cell)]));
   const reserved = new Set([tileId(HOME)]);
   const reshaped = new Set<FrontierTerritoryId>();
   const placements = new Map<FrontierTerritoryId, FacilityOperatingType>();
@@ -749,9 +747,11 @@ export function regionalTileCoordinates(
   const match = /^frontier:(-?\d{1,2}):(-?\d{1,2})$/.exec(id);
   if (!match) return undefined;
   const position = { q: Number(match[1]), r: Number(match[2]) };
+  // Allow validated plots in the new outer rings as well as the original placement area.
+  const maxRadius = REGIONAL_MAP_RADIUS + 8 + STARTING_TERRITORY_BUFFER;
   return tileId(position) === id &&
     hexRadius(position) > 0 &&
-    hexRadius(position) <= MAX_REGIONAL_PLACEMENT_RADIUS
+    hexRadius(position) <= maxRadius
     ? position
     : undefined;
 }
