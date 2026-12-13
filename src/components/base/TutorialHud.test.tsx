@@ -170,6 +170,34 @@ describe("TutorialHud", () => {
     act(() => updateInputPresentation({ active: false }));
     expect(screen.getByText("Tap the target")).toBeInTheDocument();
   });
+
+  it.each([
+    ["Next", { continueOnClick: "#tutorial-target button" }],
+    ["Required action", { advanceOn: () => false }],
+  ])("focuses %s as the controller's first action", (name, rule) => {
+    jest.useFakeTimers();
+    jest
+      .spyOn(HTMLElement.prototype, "getClientRects")
+      .mockReturnValue([{}] as unknown as DOMRectList);
+    try {
+      act(() => updateInputPresentation({ active: true, connected: true }));
+      render(
+        <>
+          <div id="tutorial-target">
+            <button disabled>Unavailable</button>
+            <button tabIndex={-1}>Required action</button>
+          </div>
+          <TutorialHud {...props({ step: objective(rule) })} />
+        </>,
+      );
+      act(() => jest.advanceTimersByTime(20));
+      expect(
+        screen.getByRole("button", { name: name as string }),
+      ).toHaveFocus();
+    } finally {
+      jest.restoreAllMocks();
+    }
+  });
   it("asks controller players to move sliders rather than drag them", () => {
     act(() => updateInputPresentation({ active: true, connected: true }));
     render(
