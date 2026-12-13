@@ -2,17 +2,21 @@ export const PHYSICAL_SOLO_WATER_PATHS = {
   4: "/data/physical-solo-water-v4.json",
   5: "/data/physical-solo-water-v5.json",
 } as const;
-export const PHYSICAL_SHARED_WATER_V5_PATH =
-  "/data/physical-shared-water-v5.json";
+export const PHYSICAL_SHARED_WATER_PATHS = {
+  5: "/data/physical-shared-water-v5.json",
+  6: "/data/physical-shared-water-v6.json",
+} as const;
 export const PHYSICAL_WATER_ASSET_PATHS = [
   PHYSICAL_SOLO_WATER_PATHS[4],
   PHYSICAL_SOLO_WATER_PATHS[5],
-  PHYSICAL_SHARED_WATER_V5_PATH,
+  PHYSICAL_SHARED_WATER_PATHS[5],
+  PHYSICAL_SHARED_WATER_PATHS[6],
 ] as const;
 
 export type PhysicalWaterAssetPath =
   (typeof PHYSICAL_WATER_ASSET_PATHS)[number];
 export type PhysicalSoloWaterVersion = keyof typeof PHYSICAL_SOLO_WATER_PATHS;
+type PhysicalSharedWaterVersion = keyof typeof PHYSICAL_SHARED_WATER_PATHS;
 export type PhysicalWaterAtlas = {
   readonly scale: number;
   readonly preferredReachCount?: number;
@@ -34,7 +38,9 @@ type AtlasRow = readonly [
 type AtlasRegions = Readonly<Partial<Record<string, AtlasRow>>>;
 
 const soloRegions: Partial<Record<PhysicalSoloWaterVersion, AtlasRegions>> = {};
-let sharedWaterV5: PhysicalWaterAtlas | undefined;
+const sharedWater: Partial<
+  Record<PhysicalSharedWaterVersion, PhysicalWaterAtlas>
+> = {};
 
 function readRow(value: unknown): AtlasRow {
   if (!Array.isArray(value) || value.length < 3 || value.length > 5)
@@ -149,9 +155,11 @@ function soloVersion(
 }
 
 export function hasPhysicalWaterAsset(path: PhysicalWaterAssetPath): boolean {
-  return path === PHYSICAL_SHARED_WATER_V5_PATH
-    ? sharedWaterV5 !== undefined
-    : soloRegions[soloVersion(path)] !== undefined;
+  if (path === PHYSICAL_SHARED_WATER_PATHS[5])
+    return sharedWater[5] !== undefined;
+  if (path === PHYSICAL_SHARED_WATER_PATHS[6])
+    return sharedWater[6] !== undefined;
+  return soloRegions[soloVersion(path)] !== undefined;
 }
 
 /** Install each atlas once per simulation context. Failed input leaves that asset retryable. */
@@ -159,8 +167,10 @@ export function initPhysicalWaterAsset(
   path: PhysicalWaterAssetPath,
   value: unknown,
 ): void {
-  if (path === PHYSICAL_SHARED_WATER_V5_PATH)
-    sharedWaterV5 ??= readSharedWater(value);
+  if (path === PHYSICAL_SHARED_WATER_PATHS[5])
+    sharedWater[5] ??= readSharedWater(value);
+  else if (path === PHYSICAL_SHARED_WATER_PATHS[6])
+    sharedWater[6] ??= readSharedWater(value);
   else soloRegions[soloVersion(path)] ??= readSoloWater(value);
 }
 
@@ -172,8 +182,10 @@ export function physicalSoloWaterRegions(
   return regions;
 }
 
-export function physicalSharedWaterV5(): PhysicalWaterAtlas {
-  if (!sharedWaterV5)
-    throw new Error("Shared regional water data has not loaded");
-  return sharedWaterV5;
+export function physicalSharedWater(
+  version: PhysicalSharedWaterVersion = 6,
+): PhysicalWaterAtlas {
+  const atlas = sharedWater[version];
+  if (!atlas) throw new Error("Shared regional water data has not loaded");
+  return atlas;
 }

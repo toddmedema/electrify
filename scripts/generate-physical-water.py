@@ -377,15 +377,18 @@ def generate(directory, cities, shared, supplement):
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("directory", type=Path)
-    parser.add_argument("--output", type=Path, default=ROOT / "src/data/PhysicalWaterBuckets.json")
+    parser.add_argument("--output", type=Path)
     parser.add_argument("--catalogue", type=Path, default=ROOT / "public/data/weather/index.json")
     parser.add_argument("--supplement", type=Path, default=ROOT / "scripts/physical-water-supplement.geojson")
     parser.add_argument("--shared", action="store_true")
     args = parser.parse_args()
+    if args.output is None and not args.shared:
+        parser.error("--output is required for the detailed input")
+    output_path = args.output or ROOT / "public/data/physical-shared-water-v6.json"
     cities = json.loads(args.catalogue.read_text())["cities"]
     result = generate(args.directory, cities, args.shared, args.supplement)
     output = (json.dumps(result, indent=2) + "\n").encode()
-    args.output.write_bytes(output)
+    output_path.write_bytes(output)
     print(f"{len(result['buckets'])} buckets, {len(output)} bytes, {len(gzip.compress(output, 9))} gzip bytes")
     print(f"SHA-256 {sha256(output).hexdigest()}")
 

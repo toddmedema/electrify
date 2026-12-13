@@ -3,7 +3,7 @@ import fs from "fs";
 import path from "path";
 import { LOCATIONS } from "../Constants";
 import {
-  PHYSICAL_SHARED_WATER_V5_PATH,
+  PHYSICAL_SHARED_WATER_PATHS,
   PHYSICAL_SOLO_WATER_PATHS,
   PHYSICAL_WATER_ASSET_PATHS,
 } from "./PhysicalSoloWaterAsset";
@@ -72,7 +72,7 @@ const sharedV6 = { version: 1, scale: 500, buckets: { "0,0": "Ag==" } };
 const atlasResponses: Record<string, unknown> = {
   [PHYSICAL_SOLO_WATER_PATHS[4]]: soloV4,
   [PHYSICAL_SOLO_WATER_PATHS[5]]: soloV5,
-  [PHYSICAL_SHARED_WATER_V5_PATH]: sharedV5,
+  [PHYSICAL_SHARED_WATER_PATHS[5]]: sharedV5,
   [sharedV6Path]: sharedV6,
 };
 const response = (value: unknown) =>
@@ -115,7 +115,8 @@ it("coalesces versioned atlas downloads and retries only the failed one", async 
       PHYSICAL_WATER_ASSET_PATHS,
     );
     expect(data.physicalSoloWaterRegions(4).SF).toEqual(soloV4.regions.SF);
-    expect(data.physicalSharedWaterV5().buckets).toEqual(sharedV5.buckets);
+    expect(data.physicalSharedWater(5).buckets).toEqual(sharedV5.buckets);
+    expect(data.physicalSharedWater().buckets).toEqual(sharedV6.buckets);
     expect(() => data.physicalSoloWaterRegions(5)).toThrow("has not loaded");
 
     failed = false;

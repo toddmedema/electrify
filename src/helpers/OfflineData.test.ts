@@ -35,6 +35,8 @@ describe("prefetchLocationWeather", () => {
         "/data/physical-solo-water-v5.json": expect.stringMatching(/^sha256-/),
         "/data/physical-shared-water-v5.json":
           expect.stringMatching(/^sha256-/),
+        "/data/physical-shared-water-v6.json":
+          expect.stringMatching(/^sha256-/),
       },
       weather: [
         { id: "PIT", integrity: expect.stringMatching(/^sha256-/) },
@@ -60,6 +62,8 @@ describe("prefetchLocationWeather", () => {
         "/data/physical-solo-water-v4.json": expect.stringMatching(/^sha256-/),
         "/data/physical-solo-water-v5.json": expect.stringMatching(/^sha256-/),
         "/data/physical-shared-water-v5.json":
+          expect.stringMatching(/^sha256-/),
+        "/data/physical-shared-water-v6.json":
           expect.stringMatching(/^sha256-/),
       },
     });

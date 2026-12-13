@@ -23,6 +23,7 @@ const regionalWaterPaths = [
   "data/physical-solo-water-v4.json",
   "data/physical-solo-water-v5.json",
   "data/physical-shared-water-v5.json",
+  "data/physical-shared-water-v6.json",
 ];
 
 const metrics = [
