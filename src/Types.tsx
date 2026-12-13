@@ -1694,6 +1694,8 @@ export interface GameType {
   retiredRegionalDams?: { siteId: string; tileId: TerritoryTileId }[];
   /** Absent on published solo boards, which keep the version 2 terrain. */
   regionalMapVersion?: 3 | 4 | 5;
+  /** Named Hydro offers on surveyed water or in the regional project list. */
+  regionalHydroSitingVersion?: 1;
   utilityExpansion?: UtilityExpansionState;
   /** Isolated co-op grid; never publish its score or run the single-player clock/effects. */
   multiplayer?: {

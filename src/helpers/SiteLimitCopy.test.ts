@@ -15,7 +15,7 @@ function tile(
   terrain: TerritoryTileDefinition["terrain"],
   siteKind: NonNullable<TerritoryTileDefinition["siteKind"]>,
   maxPeakW = 0,
-): TerritoryTileDefinition {
+): Extract<TerritoryTileDefinition, { maxPeakW: number }> {
   return {
     id: `${terrain}-${siteKind}` as TerritoryTileDefinition["id"],
     territoryId: "champlain",
@@ -127,11 +127,33 @@ describe("tile and menu labels", () => {
     );
   });
 
-  it("keeps a named site to its own cap", () => {
-    expect(tileSiteLimitLabel(tile("lake", "hydro", 36e6))).toBe(
-      "Site limit · 36MW hydro",
+  it("lists city limits on a buildable urban riverbank, not on scenic water", () => {
+    const river = tile("river", "general");
+    expect(tileSiteLimitLabel({ ...river, urbanRiver: true })).toBe(
+      "Site limit · solar 150MW, wind 300MW, other plants and storage 1GW",
     );
+    expect(tileSiteLimitLabel(river)).toBeUndefined();
+  });
+
+  it("keeps a named dam's cap on an urban riverbank", () => {
+    expect(
+      tileSiteLimitLabel({
+        ...tile("river", "hydro", 20e6),
+        urbanRiver: true,
+        hydroSiteId: "scenario-116-parcel-7-hydro",
+      }),
+    ).toBe("Valley development · 20MW max");
+  });
+
+  it("keeps a named site to its own cap", () => {
+    expect(
+      tileSiteLimitLabel({
+        ...tile("lake", "hydro", 20e6),
+        hydroSiteId: "scenario-116-parcel-7-hydro",
+      }),
+    ).toBe("Valley development · 20MW max");
     expect(tileSiteLimitLabel(tile("lake", "general", 0))).toBeUndefined();
+    expect(tileSiteLimitLabel(tile("river", "general", 0))).toBeUndefined();
   });
 });
 

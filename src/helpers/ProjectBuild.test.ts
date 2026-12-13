@@ -6,19 +6,25 @@ import {
 } from "./TerritoryTiles";
 import { createGame } from "../testing/Simulator";
 import { currentTick } from "./GameSelectors";
-import { GENERATORS, STORAGE } from "../data/Facilities";
+import { GENERATORS, getBuildFacilityQuote, STORAGE } from "../data/Facilities";
+import { getHydroAvailability } from "../data/HydroSites";
 import {
   projectReview,
   projectSiteQuote,
   projectSiteCapitalCost,
   projectCatalogue,
   projectMapSites,
+  regionalHydroProjectQuote,
   selectProject,
 } from "./ProjectBuild";
 import { tilePurchaseQuotes } from "./Territories";
 import { territoryTileViews } from "./TerritoryMapState";
 import cloneDeep from "lodash.clonedeep";
-import gameReducer, { buildFacility, tickState } from "../reducers/Game";
+import gameReducer, {
+  buildFacility,
+  previewFacilityBuild,
+  tickState,
+} from "../reducers/Game";
 import { getDateFromMinute } from "./DateTime";
 import { TICK_MINUTES, TICKS_PER_YEAR } from "../Constants";
 import { parseSave, serializeSave } from "../SaveGame";
@@ -78,6 +84,165 @@ it("builds and restores a regional project on the selected plot", () => {
     ),
   };
   expect(validTerritoryNetwork(malformed)).toBe(false);
+});
+
+const hydroProject = { name: "Hydro", fuel: "Hydro", peakW: 10e6 } as const;
+
+it("prices and builds the requested off-map dam and rejects a stale review", () => {
+  const game = createGame({ scenarioId: 100, seed: 931 });
+  currentTick(game)!.cash = 1e12;
+  const choice = { ...hydroProject, hydroSiteId: "edward-c-hyatt-us" };
+  const otherChoice = { ...hydroProject, hydroSiteId: "donnells-us" };
+  const selected = getBuildFacilityQuote(game, choice)!;
+  expect(selected).toMatchObject({
+    hydroSiteId: "edward-c-hyatt-us",
+    maxPeakW: 400e6,
+  });
+  const other = getBuildFacilityQuote(game, otherChoice)!;
+  expect(other.buildCost).toBe(selected.buildCost);
+  expect(
+    getBuildFacilityQuote(game, { ...choice, peakW: 400e6 + 1 }),
+  ).toBeUndefined();
+
+  const reviewKey = facilityConstructionReview(game, selected, false).key;
+  const order = { facility: choice, financed: false, reviewKey };
+  expect(
+    gameReducer(game, buildFacility({ ...order, facility: otherChoice })),
+  ).toBe(game);
+
+  const built = gameReducer(game, buildFacility(order));
+  const plant = built.facilities.find(
+    ({ hydroSiteId }) => hydroSiteId === choice.hydroSiteId,
+  );
+  expect(plant).toBeDefined();
+  expect(plant?.tileId).toBeUndefined();
+  expect(currentTick(built)!.cash).toBeCloseTo(
+    currentTick(game)!.cash - selected.buildCost,
+    2,
+  );
+  expect(gameReducer(built, buildFacility(order))).toBe(built);
+  expect(() => previewFacilityBuild(built, selected)).toThrow(
+    "This facility is unavailable at the selected site",
+  );
+});
+
+it("keeps an explicit site on an unreviewed full regional Hydro quote", () => {
+  const game = createGame({ scenarioId: 100, seed: 931 });
+  currentTick(game)!.cash = 1e12;
+  const hydroSiteId = "edward-c-hyatt-us";
+  const quote = regionalHydroProjectQuote(game, hydroProject, hydroSiteId);
+  if (!quote.facility) throw new Error(quote.reason);
+
+  const order = buildFacility({ facility: quote.facility, financed: false });
+  const built = gameReducer(game, order);
+  expect(built.facilities).toHaveLength(game.facilities.length + 1);
+  const dam = built.facilities.find(
+    (facility) => facility.hydroSiteId === hydroSiteId,
+  );
+  expect(dam).toBeDefined();
+  expect(dam?.tileId).toBeUndefined();
+  // Other dams still fit this request, but the same order may not buy one.
+  expect(
+    getHydroAvailability(built, hydroProject.peakW).selected,
+  ).toBeDefined();
+  expect(gameReducer(built, order)).toBe(built);
+});
+
+it("validates the exact named dam selected on a surveyed water tile", () => {
+  const game = createGame({ scenarioId: 107, seed: 123 });
+  currentTick(game)!.cash = 1e12;
+  const tileId = "frontier:0:-1";
+  const mapped = projectSiteQuote(game, hydroProject, tileId);
+  const remote = regionalHydroProjectQuote(game, hydroProject, "whitney-us");
+  if (!mapped.facility || !remote.facility)
+    throw new Error("Expected an eligible local and off-map project");
+  expect(mapped.tile.hydroSiteId).toBe("austin-us");
+  expect(mapped.facility.hydroSiteId).toBe("austin-us");
+  expect(remote.facility.buildCost).toBe(mapped.facility.buildCost);
+  expect(remote.tile).toBeUndefined();
+  expect(
+    regionalHydroProjectQuote(game, hydroProject, "austin-us").facility,
+  ).toBeUndefined();
+  const mappedOrder = {
+    facility: mapped.facility,
+    financed: false,
+    tileId,
+  } as const;
+  expect(
+    gameReducer(
+      game,
+      buildFacility({ ...mappedOrder, facility: remote.facility }),
+    ),
+  ).toBe(game);
+  const order = {
+    ...mappedOrder,
+    reviewKey: projectReview(game, mapped, false).buildKey,
+  };
+  expect(
+    gameReducer(game, buildFacility({ ...order, facility: remote.facility })),
+  ).toBe(game);
+  const accepted = gameReducer(game, buildFacility(order));
+  expect(
+    accepted.facilities.find((facility) => facility.tileId === tileId),
+  ).toMatchObject({ hydroSiteId: "austin-us" });
+});
+
+it("quotes Hydro only at named regional sites when a plot is selected", () => {
+  const game = createGame({ scenarioId: 107, seed: 123 });
+  const views = regionalMapViews(game);
+  const scenery = views.find(
+    ({ tile, facility, reserved }) =>
+      !facility &&
+      !reserved &&
+      !tile.hydroSiteId &&
+      (tile.terrain === "river" || tile.terrain === "lake"),
+  )!.tile;
+  const named = views.find(
+    ({ tile, facility, reserved }) =>
+      !facility &&
+      !reserved &&
+      !!tile.hydroSiteId &&
+      tile.maxPeakW! >= hydroProject.peakW,
+  )!.tile;
+  expect(getBuildFacilityQuote(game, hydroProject)).toBeDefined();
+  expect(
+    getBuildFacilityQuote(game, hydroProject, undefined, named.id),
+  ).toBeDefined();
+  expect(
+    getBuildFacilityQuote(game, hydroProject, undefined, scenery.id),
+  ).toBeUndefined();
+
+  const published = {
+    ...game,
+    regionalMapVersion: 4,
+    regionalHydroSitingVersion: undefined,
+  } as const;
+  const legacyQuotes = projectMapSites(
+    published,
+    hydroProject,
+    regionalMapViews(published),
+  );
+  expect(
+    [...legacyQuotes.values()].some(({ tile }) => tile.maxPeakW === 0),
+  ).toBe(true);
+});
+
+it("keeps the selected dam's cap available when the requested plant is oversized", () => {
+  const game = createGame({ scenarioId: 107, seed: 123 });
+  const austin = regionalMapViews(game).find(
+    ({ tile }) => tile.hydroSiteId === "austin-us",
+  )!.tile;
+  const availability = getHydroAvailability(
+    game,
+    20e6 + 1,
+    undefined,
+    austin.id,
+  );
+  expect(availability).toMatchObject({
+    status: "too-large",
+    selected: undefined,
+    tileSite: { id: "austin-us", maxPeakW: 20e6 },
+  });
 });
 
 it("offers terrain-bounded map catalogue maxima while retaining lower technology limits and off-map sizes", () => {

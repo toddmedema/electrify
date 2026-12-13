@@ -50,6 +50,41 @@
   color: var(--font-color-secondary);
   font-size: 13px;
 }
+.projectSitePurchaseNote {
+  flex-shrink: 0;
+  margin: 0;
+  padding: 4px 16px 8px;
+  font-size: 13px;
+  line-height: 1.4;
+}
+.projectRegionalHydroSites {
+  margin-top: 8px;
+
+  ul {
+    list-style: none;
+    padding: 0;
+    margin: 0;
+  }
+
+  button {
+    min-height: 44px;
+    text-align: left;
+  }
+
+  li button {
+    width: 100%;
+    justify-content: space-between;
+    gap: 8px;
+    border-bottom: 1px solid var(--border-subtle);
+
+    span:last-child {
+      white-space: nowrap;
+    }
+  }
+}
+.projectChangeSite {
+  min-height: 44px;
+}
 .projectCandidateActions {
   display: flex;
   gap: 8px;

@@ -226,6 +226,8 @@ const migrations: readonly Migration[] = [
   // 41 -> 42: purchases keep the land share of buildCost for repairs. Older assets have no
   // recorded split, so keep their original replacement basis instead of estimating it.
   (save) => save,
+  // 42 -> 43: new solo games record their Hydro siting policy. Earlier boards keep theirs.
+  (save) => save,
 ];
 
 /** Structure versions are independent of app releases and simulation compatibility. */
