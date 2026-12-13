@@ -132,6 +132,28 @@ it("coalesces current atlas downloads and retries only the failed one", async ()
   }
 });
 
+it("rejects noncanonical shared bucket keys and accepts a corrected atlas", () => {
+  jest.isolateModules(() => {
+    const data: typeof import("./PhysicalSoloWaterAsset") = require("./PhysicalSoloWaterAsset");
+    const install = (buckets: Record<string, string>) =>
+      data.initPhysicalWaterAsset(PHYSICAL_SHARED_WATER_PATH, {
+        ...sharedV6,
+        buckets,
+      });
+    for (const key of ["01,0", "0,-01", "-0,1", "1,-0"]) {
+      expect(() => install({ [key]: "Ag==" })).toThrow(
+        /shared regional water/i,
+      );
+      expect(data.hasPhysicalWaterAsset(PHYSICAL_SHARED_WATER_PATH)).toBe(
+        false,
+      );
+    }
+    const canonical = { "1,0": "Ag==", "-1,0": "Ag==", "0,-1": "Ag==" };
+    install(canonical);
+    expect(data.physicalSharedWater().buckets).toEqual(canonical);
+  });
+});
+
 it("leaves a truncated shared atlas retryable without reloading the solo atlas", async () => {
   const original = global.fetch;
   let packed = "gICA"; // Unterminated land header.
