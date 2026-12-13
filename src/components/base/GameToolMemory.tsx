@@ -28,6 +28,12 @@ export function useToolState<T>(
 
 // About two seconds at 60fps: long enough for a sheet to lay out and a forecast to arrive.
 const RESTORE_FRAMES = 120;
+const CANCEL_SCROLL_RESTORE = "electrify:cancel-scroll-restoration";
+
+/** Explicit navigation wins on every remembered scroll surface enclosing its target. */
+export function cancelRememberedScrollOnPath(target: HTMLElement) {
+  target.dispatchEvent(new Event(CANCEL_SCROLL_RESTORE, { bubbles: true }));
+}
 
 /**
  * Keeps an element's scroll position in the workspace memory, so a tool closed and reopened (or
@@ -86,7 +92,13 @@ export function useRememberedScroll(
     const remember = () => {
       if (pending.current === undefined) memory.set(key, element.scrollTop);
     };
-    const intents = ["wheel", "touchstart", "pointerdown", "keydown"] as const;
+    const intents = [
+      "wheel",
+      "touchstart",
+      "pointerdown",
+      "keydown",
+      CANCEL_SCROLL_RESTORE,
+    ] as const;
     intents.forEach((type) =>
       element.addEventListener(type, cancelRestoration, { passive: true }),
     );
@@ -103,7 +115,6 @@ export function useRememberedScroll(
       document.removeEventListener("click", remember, true);
     };
   });
-  return cancelRestoration;
 }
 
 export function useToolScroll<T extends HTMLElement>(key: string) {

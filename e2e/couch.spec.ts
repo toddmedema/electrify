@@ -589,6 +589,53 @@ test(
     await startCouch(page, couch, { seed: 314159 });
     await couch.resize(1280, 720);
     const seat = couch.seats.get("local-p1")!.page;
+    await test.step("Pointer-focused compact dock has a complete ring", async () => {
+      const dock = seat.locator("#navfooter.gameActionDock");
+      await expect(
+        seat.locator('.gameWorkspace[data-compact-dock="true"]').locator(dock),
+      ).toBeVisible();
+      await expect(seat.locator("html")).toHaveAttribute(
+        "data-controller-connected",
+        "",
+      );
+      const action = dock.locator("button#insightsNav");
+      const box = await action.boundingBox();
+      if (!box) throw new Error("Compact dock action is not visible");
+      await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
+      await page.mouse.down();
+      try {
+        await expect(action).toBeFocused();
+        await expect(action).toHaveAttribute("data-controller-focus", "");
+        const room = await action.evaluate((button) => {
+          const dock = button.closest<HTMLElement>(".gameActionDock")!;
+          const clip = dock.getBoundingClientRect();
+          const bounds = button.getBoundingClientRect();
+          const style = getComputedStyle(button);
+          const outset =
+            parseFloat(style.outlineWidth) + parseFloat(style.outlineOffset);
+          const top = clip.top + dock.clientTop;
+          return {
+            keyboard: button.matches(":focus-visible"),
+            outline: style.outlineStyle,
+            top: bounds.top - outset - top,
+            bottom: top + dock.clientHeight - bounds.bottom - outset,
+          };
+        });
+        expect(room.keyboard).toBe(false);
+        expect(room.outline).toBe("solid");
+        expect(
+          room.top,
+          "space for the compact dock's top stroke",
+        ).toBeGreaterThanOrEqual(0);
+        expect(
+          room.bottom,
+          "space for the compact dock's bottom stroke",
+        ).toBeGreaterThanOrEqual(0);
+      } finally {
+        await page.mouse.move(1, 1);
+        await page.mouse.up();
+      }
+    });
     const tile = seat
       .locator(
         'button[data-terrain="plains"][data-owned="true"]:not([data-map-facility])',

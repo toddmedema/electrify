@@ -1,7 +1,7 @@
 import * as React from "react";
 import { act, render, screen } from "@testing-library/react";
 import { MapProjectPanel } from "./MapPanelWindow";
-import { GameToolMemoryContext } from "./GameToolMemory";
+import { GameToolMemoryContext, ToolScrollMemory } from "./GameToolMemory";
 import { revealControl } from "./RevealControl";
 
 jest.mock("./RevealControl");
@@ -106,48 +106,65 @@ it("still takes focus when a lighter overlay outside the panel is visible", () =
   expect(heading).toHaveFocus();
 });
 
-it("keeps the controller's first Review revealed when a saved offset cannot fit", () => {
-  const memory = new Map([["workspace.BUILD_GENERATORS.scroll", 180]]);
-  let scrollTop = 0;
-  const scroll = jest.spyOn(HTMLElement.prototype, "scrollTop", "set");
-  const read = jest.spyOn(HTMLElement.prototype, "scrollTop", "get");
-  scroll.mockImplementation((value: number) => {
-    scrollTop = Math.min(value, 100);
-  });
-  read.mockImplementation(() => scrollTop);
-  reveal.mockImplementation(() => {
-    scrollTop = 0;
-  });
-  jest.useFakeTimers();
-  document.documentElement.dataset.controllerInput = "true";
-  try {
-    render(
-      <GameToolMemoryContext.Provider value={memory}>
-        <MapProjectPanel
-          title="Build"
-          catalogue
-          focusKey="sites"
-          onClose={() => undefined}
-        >
-          <div className="buildFacilities">
-            <div className="cardList">
-              <button className="buy-button">Review Solar</button>
+it.each([
+  { disabled: false, focus: "first Review", position: 0 },
+  { disabled: true, focus: "title", position: 100 },
+])(
+  "hands focus to the $focus while a nested saved offset cannot fit",
+  ({ disabled, position }) => {
+    const catalogueKey = "project.catalogue.scroll";
+    const memory = new Map([
+      ["workspace.BUILD_GENERATORS.scroll", 180],
+      [catalogueKey, 180],
+    ]);
+    const list = React.createRef<HTMLDivElement>();
+    const positions = new Map<HTMLElement, number>();
+    const scroll = jest.spyOn(HTMLElement.prototype, "scrollTop", "set");
+    const read = jest.spyOn(HTMLElement.prototype, "scrollTop", "get");
+    scroll.mockImplementation(function (this: HTMLElement, value: number) {
+      positions.set(this, Math.min(value, 100));
+    });
+    read.mockImplementation(function (this: HTMLElement) {
+      return positions.get(this) ?? 0;
+    });
+    reveal.mockImplementation(() => {
+      for (const scroller of positions.keys()) scroller.scrollTop = 0;
+    });
+    jest.useFakeTimers();
+    document.documentElement.dataset.controllerInput = "true";
+    try {
+      render(
+        <GameToolMemoryContext.Provider value={memory}>
+          <MapProjectPanel
+            title="Build"
+            catalogue
+            focusKey="sites"
+            onClose={() => undefined}
+          >
+            <div className="buildFacilities">
+              <div className="cardList" ref={list}>
+                <button className="buy-button" disabled={disabled}>
+                  Review Solar
+                </button>
+              </div>
+              <ToolScrollMemory id={catalogueKey} scrollRef={list} />
             </div>
-          </div>
-        </MapProjectPanel>
-      </GameToolMemoryContext.Provider>,
-    );
-    const review = screen.getByRole("button", { name: "Review Solar" });
-    expect(review).toHaveFocus();
-    expect(reveal).toHaveBeenCalledWith(review);
-    expect(scrollTop).toBe(0);
-    act(() => jest.advanceTimersByTime(48));
-    expect(scrollTop).toBe(0);
-  } finally {
-    delete document.documentElement.dataset.controllerInput;
-    jest.useRealTimers();
-    scroll.mockRestore();
-    read.mockRestore();
-    reveal.mockReset();
-  }
-});
+          </MapProjectPanel>
+        </GameToolMemoryContext.Provider>,
+      );
+      const review = screen.getByRole("button", { name: "Review Solar" });
+      const heading = screen.getByRole("heading", { name: "Build" });
+      expect(disabled ? heading : review).toHaveFocus();
+      expect(reveal.mock.calls).toEqual(disabled ? [] : [[review]]);
+      expect(list.current!.scrollTop).toBe(position);
+      act(() => jest.advanceTimersByTime(48));
+      expect(list.current!.scrollTop).toBe(position);
+    } finally {
+      delete document.documentElement.dataset.controllerInput;
+      jest.useRealTimers();
+      scroll.mockRestore();
+      read.mockRestore();
+      reveal.mockReset();
+    }
+  },
+);
