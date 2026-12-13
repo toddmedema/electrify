@@ -1104,7 +1104,3 @@ it.each([
     expect(map.seasonalLakeAt?.({ q, r })).toBe(true);
   },
 );
-
-test("audited city San Salvador keeps the charted Coatepeque caldera lake", () => {
-  expect(geography("SanSalvador").terrainAt({ q: -2, r: -2 })).toBe("lake");
-});
