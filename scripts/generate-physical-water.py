@@ -19,6 +19,13 @@ SCALE = 500  # two thousandths of a degree per encoded step
 LAND, LAKE, RIVER, TIDAL, MARINE_PASSAGE, LAND_POINT, JUNCTION, SEA = 0, 1, 2, 3, 4, 6, 7, 8
 SEASONAL_LAKE, SURVEYED_MOUTH, FRESHWATER_EXTENT, OBSERVED_LAND, MOUTH_POINT, CHARTED_LAKE, LAND_BARRIER = 9, 10, 11, 12, 13, 14, 15
 CASPIAN_HYDROLAKES_ID = 1
+POLYGON_WATER_KINDS = {
+    "freshwater": LAKE,
+    "chartedLake": CHARTED_LAKE,
+    "seasonal": SEASONAL_LAKE,
+    "brackish": SEASONAL_LAKE,  # Neither can supply fresh-water or offshore sites.
+    "freshwaterExtent": FRESHWATER_EXTENT,
+}
 ROOT = Path(__file__).resolve().parent.parent
 
 
@@ -236,6 +243,12 @@ def generate(directory, cities, shared, supplement):
         (f["properties"]["Hylak_id"], f["properties"]["Lake_area"], shape(f["geometry"]))
         for f in lakes if f["geometry"]
     ]
+    lake_types = {
+        int(entry["id"]): POLYGON_WATER_KINDS[entry["water"]]
+        for entry in supplemental.get("hydroLakeTypes", [])
+    }
+    if missing := lake_types.keys() - {identity for identity, _, _ in lake_polygons}:
+        raise ValueError(f"Unknown typed HydroLAKES IDs: {sorted(missing)}")
     hydro_index = STRtree([geom for _, _, geom in lake_polygons])
     for offset, filename in enumerate(("ne_10m_lakes.geojson", "ne_10m_lakes_europe.geojson",
                                        "ne_10m_lakes_north_america.geojson"), 1):
@@ -251,6 +264,7 @@ def generate(directory, cities, shared, supplement):
     for identity, area, geometry in lake_polygons:
         if area < 10:
             continue
+        kind = SEA if identity == CASPIAN_HYDROLAKES_ID else lake_types.get(identity, LAKE)
         for polygon in parts(geometry, "Polygon"):
             west, south, east, north = polygon.bounds
             if east - west > 180:
@@ -262,7 +276,7 @@ def generate(directory, cities, shared, supplement):
                     if (x, y) not in detail and area < (2500 if shared else 500):
                         continue
                     by_bucket[x, y].extend(
-                        (SEA if identity == CASPIAN_HYDROLAKES_ID else LAKE, identity, item)
+                        (kind, identity, item)
                         for item in parts((polygon if (x, y) in detail else coarse_polygon).intersection(box(x, y, x + 1, y + 1), grid_size=0.00001), "Polygon")
                     )
 
@@ -301,15 +315,8 @@ def generate(directory, cities, shared, supplement):
             continue
         geom = shape(f["geometry"])
         if geom.geom_type in ("Polygon", "MultiPolygon"):
-            water_kinds = {
-                "freshwater": LAKE,
-                "chartedLake": CHARTED_LAKE,
-                "seasonal": SEASONAL_LAKE,
-                "brackish": SEASONAL_LAKE,  # Neither can supply fresh-water or offshore sites.
-                "freshwaterExtent": FRESHWATER_EXTENT,
-            }
             kind = (OBSERVED_LAND if properties.get("kind") == "land"
-                    else water_kinds[properties["water"]])
+                    else POLYGON_WATER_KINDS[properties["water"]])
             for polygon in parts(make_valid(geom), "Polygon"):
                 west, south, east, north = polygon.bounds
                 for x in range(math.floor(west), math.floor(east) + 1):
