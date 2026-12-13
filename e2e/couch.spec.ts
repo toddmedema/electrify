@@ -1161,8 +1161,7 @@ async function checkCouchPurchases(
   ).toHaveCount(0);
   await expect(page.locator("#yearProgressBar")).toHaveCount(1);
   await expect(page.locator(".missionSummary")).toBeVisible();
-  await expectSeatChromeRemoved(p1);
-  await expectSeatChromeRemoved(p2);
+  await Promise.all([expectSeatChromeRemoved(p1), expectSeatChromeRemoved(p2)]);
   await runNormally(p1, p2);
   await expect.poll(() => couch.checkpoint()?.grids.length).toBe(2);
   const originalCounts = couch
@@ -1172,18 +1171,25 @@ async function checkCouchPurchases(
   // review that trails the shared clock across a month rollover. Hold the clock while both
   // companies buy, so this journey checks independent dialogs and not how far a seat's view lags.
   await couch.input({ "101": ["pause"] });
-  for (const seat of [p1, p2])
-    await expect(clock(seat)).toHaveAttribute("data-active-speed", "PAUSED");
+  await Promise.all(
+    [p1, p2].map((seat) =>
+      expect(clock(seat)).toHaveAttribute("data-active-speed", "PAUSED"),
+    ),
+  );
   await couch.input({ "101": ["build"], "202": ["build"] });
   const build1 = p1.getByRole("region", { name: "Build", exact: true });
   const build2 = p2.getByRole("region", { name: "Build", exact: true });
-  await expect(build1).toBeVisible();
-  await expect(build2).toBeVisible();
-  const sizeSolar = (build: Locator) =>
-    build
-      .getByRole("slider", { name: "Generator capacity" })
-      .fill(String(wToSliderTick(megawatts * 1e6)));
-  await Promise.all([sizeSolar(build1), sizeSolar(build2)]);
+  await Promise.all([
+    expect(build1).toBeVisible(),
+    expect(build2).toBeVisible(),
+  ]);
+  const solarSize = String(wToSliderTick(megawatts * 1e6));
+  const capacity = (build: Locator) =>
+    build.getByRole("slider", { name: "Generator capacity" });
+  await Promise.all([
+    capacity(build1).fill(solarSize),
+    capacity(build2).fill(solarSize),
+  ]);
   const review1 = build1.getByRole("button", {
     name: "Select site for Solar",
     exact: true,
@@ -1192,8 +1198,10 @@ async function checkCouchPurchases(
     name: "Select site for Solar",
     exact: true,
   });
-  await expect(review1).toBeEnabled();
-  await expect(review2).toBeEnabled();
+  await Promise.all([
+    expect(review1).toBeEnabled(),
+    expect(review2).toBeEnabled(),
+  ]);
   // Each document retains its own real focus; both devices confirm in the same sample.
   await review1.focus();
   await review2.focus();
@@ -1204,8 +1212,10 @@ async function checkCouchPurchases(
   const purchase2 = p2.getByRole("dialog", {
     name: `Solar · ${megawatts}MW`,
   });
-  await expect(purchase1).toBeVisible();
-  await expect(purchase2).toBeVisible();
+  await Promise.all([
+    expect(purchase1).toBeVisible(),
+    expect(purchase2).toBeVisible(),
+  ]);
   await test.step("the right stick can aim while choosing a build site", async () => {
     await expect(
       purchase1.getByText("Choose a highlighted site."),
@@ -1247,8 +1257,14 @@ async function checkCouchPurchases(
   await expect(
     p2.getByRole("region", { name: "Insights", exact: true }),
   ).toBeVisible();
-  // Run again, so the menu below is what stops the clock.
-  await runNormally(p1, p2);
+  // Clear P1's pause vote. P2 is still at Normal; clicking its already-selected
+  // speed delays the menu while the forecast is running.
+  await couch.input({ "101": ["pause"] });
+  await Promise.all(
+    [p1, p2].map((seat) =>
+      expect(clock(seat)).toHaveAttribute("data-active-speed", "NORMAL"),
+    ),
+  );
   const gameMenu = page.getByRole("dialog", { name: "Game menu", exact: true });
   await test.step("simultaneous Menu presses open one shared menu", async () => {
     await couch.input({ "101": ["menu"], "202": ["menu"] });
@@ -1332,7 +1348,7 @@ async function checkCouchPurchases(
   await expect(forecast).toBeVisible();
   // A purchase review remains usable while the partner's real forecast/chart is open.
   await couch.input({ "101": ["build"] });
-  await sizeSolar(build1);
+  await expect(capacity(build1)).toHaveValue(solarSize);
   await expect(review1).toBeEnabled();
   await review1.focus();
   await couch.input({ "101": ["confirm"] });
@@ -1799,6 +1815,10 @@ test("TV couch applies padded bounds and fits the pause menu to its buttons", as
       "map",
     );
   }
+  const term = band.getByRole("button", { name: /^\d+ months? left$/ });
+  // The countdown starts at 120. Its live label can change while controller
+  // actions and their assertions run.
+  await expect(term).toHaveAccessibleName("120 months left");
 
   await runNormally(p1, p2);
   await couch.input({ "101": ["speedUp"] });
@@ -1809,10 +1829,6 @@ test("TV couch applies padded bounds and fits the pause menu to its buttons", as
   await expect(band.getByRole("group", { name: "Shared clock" })).toHaveCount(
     0,
   );
-  const term = band.getByRole("button", {
-    name: "120 months left",
-    exact: true,
-  });
   await expect(term).toBeVisible();
   const termBox = (await term.boundingBox())!;
   expect(termBox.x).toBeGreaterThan(width / 2);
