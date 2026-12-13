@@ -2,9 +2,7 @@ const CACHE_VERSION = "electrify-v2";
 const WEATHER_INDEX = "/data/weather/index.json";
 const DATA_CENTER_CUSTOMERS = "/data/data-center-customers.json";
 const PHYSICAL_WATER_ASSETS = [
-  "/data/physical-solo-water-v4.json",
   "/data/physical-solo-water-v5.json",
-  "/data/physical-shared-water-v5.json",
   "/data/physical-shared-water-v6.json",
 ];
 const SHA256_INTEGRITY = /^sha256-[A-Za-z0-9+/]{43}=$/;

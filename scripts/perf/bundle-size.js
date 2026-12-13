@@ -20,9 +20,7 @@ const buildDir = path.resolve(root, process.env.BUILD_PATH || "build");
 const baselinesPath = path.join(__dirname, "bundle-baselines.json");
 const tolerance = 0.1;
 const regionalWaterPaths = [
-  "data/physical-solo-water-v4.json",
   "data/physical-solo-water-v5.json",
-  "data/physical-shared-water-v5.json",
   "data/physical-shared-water-v6.json",
 ];
 

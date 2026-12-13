@@ -158,39 +158,27 @@ test("the Xian connectivity proof rejects a missing reciprocal face", () => {
   expect(reached).not.toContainEqual({ q: 2, r: -1 });
 });
 
-test.each([
-  [4, "ocean"],
-  [5, "river"],
-] as const)(
-  "Montreal v%s opens the mapped lake face to its neighboring %s",
-  (version, expected) => {
-    const map = getRegionalGeography(
-      cities.Montreal,
-      2025,
-      999,
-      undefined,
-      version,
-    );
-    const lake = { q: 0, r: 1 };
-    const topology = new Map(
-      regionalHexes(2).map((cell) => [
-        `${cell.q},${cell.r}`,
-        map.terrainAt(cell),
-      ]),
-    );
-    expect(topology.get("-1,1")).toBe(expected);
-    expect(
-      waterPorts(
-        {
-          ...lake,
-          terrain: map.terrainAt(lake),
-          waterMask: map.waterMaskAt?.(lake),
-        },
-        topology,
-      ),
-    ).toContain(4);
-  },
-);
+test("Montreal opens the mapped lake face to its neighboring river", () => {
+  const map = geography("Montreal");
+  const lake = { q: 0, r: 1 };
+  const topology = new Map(
+    regionalHexes(2).map((cell) => [
+      `${cell.q},${cell.r}`,
+      map.terrainAt(cell),
+    ]),
+  );
+  expect(topology.get("-1,1")).toBe("river");
+  expect(
+    waterPorts(
+      {
+        ...lake,
+        terrain: map.terrainAt(lake),
+        waterMask: map.waterMaskAt?.(lake),
+      },
+      topology,
+    ),
+  ).toContain(4);
+});
 
 test.each([
   ["turns back", 1, false],

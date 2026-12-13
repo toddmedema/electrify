@@ -14,7 +14,6 @@ import {
 import waterAtlas from "./RegionalWater.json";
 import { coarsePhysicalWater } from "./PhysicalWater";
 import { catalogueWater } from "./PhysicalSoloWater";
-import { physicalSharedWater } from "./PhysicalSoloWaterAsset";
 import {
   nearestRegionalHex,
   regionalMapCenter,
@@ -42,7 +41,7 @@ export function regionalHexes(radius: number): HexCoordinate[] {
 }
 
 type Ridge = readonly [q: number, r: number, width: number];
-export type RegionalMapVersion = 1 | 2 | 3 | 4 | 5;
+export type RegionalMapVersion = 1 | 2 | 3 | 5;
 export type RegionalGroundClimate = "arid" | "dry" | "temperate" | "lush";
 export const CURRENT_REGIONAL_MAP_VERSION = 5;
 
@@ -697,16 +696,12 @@ export function getRegionalGeography(
     entry &&
     Math.abs(Number(entry[0]) - location.lat) < 0.05 &&
     Math.abs(Number(entry[1]) - location.long) < 0.05;
-  const terrainVersion = version >= 4 ? 3 : version;
-  const center = version === 5 ? regionalMapCenter(location) : location;
+  const surveyed = version === CURRENT_REGIONAL_MAP_VERSION;
+  const center = surveyed ? regionalMapCenter(location) : location;
   const anchorMoved = center !== location;
-  const physical =
-    version === 4 || version === 5
-      ? catalogueWater(
-          anchorMoved ? { id: location.id, ...center } : location,
-          version,
-        )
-      : undefined;
+  const physical = surveyed
+    ? catalogueWater(anchorMoved ? { id: location.id, ...center } : location)
+    : undefined;
   const projection =
     physical || anchorMoved ? regionalProjection(center) : undefined;
   const sampleProjection = anchorMoved
@@ -791,8 +786,8 @@ export function getRegionalGeography(
   // Version 1 match saves replay the published board from the original samples.
   if (version !== 1) routeRivers(water);
   const exits = version !== 1 ? riverExits(water) : [];
-  const extendsCoast =
-    terrainVersion === 3 && [...water.values()].includes("ocean");
+  const sampledTerrain = surveyed || version === 3;
+  const extendsCoast = sampledTerrain && [...water.values()].includes("ocean");
   // Texture between landmarks is schematic and fixed to the location, across starts and saves.
   const treeChance =
     region?.treeCover === "wooded"
@@ -822,11 +817,7 @@ export function getRegionalGeography(
     physical && projection
       ? (
           physical({ q, r }) ?? {
-            terrain: coarsePhysicalWater(
-              projection,
-              { q, r },
-              version === 4 ? physicalSharedWater(5) : undefined,
-            ),
+            terrain: coarsePhysicalWater(projection, { q, r }),
           }
         ).terrain
       : water.get(`${q}:${r}`);
@@ -839,7 +830,7 @@ export function getRegionalGeography(
       ).length >= 3);
   const landTerrainAt = ({ q, r }: HexCoordinate): TerrainType => {
     if (urbanLand(q, r)) return "city";
-    if (terrainVersion === 3 && sample) {
+    if (sampledTerrain && sample) {
       const index = terrainIndices.get(sampledKey(q, r));
       const code = index === undefined ? "" : (sample.terrain[index] ?? "");
       return SAMPLED_TERRAIN[code] ?? "plains";

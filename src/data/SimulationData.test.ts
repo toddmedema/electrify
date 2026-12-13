@@ -1,10 +1,9 @@
-import { createHash } from "node:crypto";
 import fs from "fs";
 import path from "path";
 import { LOCATIONS } from "../Constants";
 import {
-  PHYSICAL_SHARED_WATER_PATHS,
-  PHYSICAL_SOLO_WATER_PATHS,
+  PHYSICAL_SHARED_WATER_PATH,
+  PHYSICAL_SOLO_WATER_PATH,
   PHYSICAL_WATER_ASSET_PATHS,
 } from "./PhysicalSoloWaterAsset";
 import { loadSimulationData } from "./SimulationData";
@@ -60,20 +59,15 @@ it("shares in-flight city and basin downloads and retries only the missing recor
   }
 });
 
-const soloV4 = { version: 1, radius: 19, regions: { SF: [37.8, -122.4, "1"] } };
 const soloV5 = {
   version: 1,
   radius: 19,
   regions: { SF: [37.8, -122.4, "112", [0, 1]] },
 };
-const sharedV5 = { version: 1, scale: 500, buckets: { "0,0": "AA==" } };
-const sharedV6Path = "/data/physical-shared-water-v6.json";
 const sharedV6 = { version: 1, scale: 500, buckets: { "0,0": "Ag==" } };
 const atlasResponses: Record<string, unknown> = {
-  [PHYSICAL_SOLO_WATER_PATHS[4]]: soloV4,
-  [PHYSICAL_SOLO_WATER_PATHS[5]]: soloV5,
-  [PHYSICAL_SHARED_WATER_PATHS[5]]: sharedV5,
-  [sharedV6Path]: sharedV6,
+  [PHYSICAL_SOLO_WATER_PATH]: soloV5,
+  [PHYSICAL_SHARED_WATER_PATH]: sharedV6,
 };
 const response = (value: unknown) =>
   ({
@@ -81,7 +75,7 @@ const response = (value: unknown) =>
     json: async () => value,
   }) as Response;
 
-it("coalesces versioned atlas downloads and retries only the failed one", async () => {
+it("coalesces current atlas downloads and retries only the failed one", async () => {
   const original = global.fetch;
   const invalid = {
     ...soloV5,
@@ -90,7 +84,7 @@ it("coalesces versioned atlas downloads and retries only the failed one", async 
   let failed = true;
   const fetchAtlas = jest.fn(async (url: RequestInfo | URL) =>
     response(
-      failed && url === PHYSICAL_SOLO_WATER_PATHS[5]
+      failed && url === PHYSICAL_SOLO_WATER_PATH
         ? invalid
         : atlasResponses[String(url)],
     ),
@@ -114,27 +108,25 @@ it("coalesces versioned atlas downloads and retries only the failed one", async 
     expect(fetchAtlas.mock.calls.map(([url]) => url)).toEqual(
       PHYSICAL_WATER_ASSET_PATHS,
     );
-    expect(data.physicalSoloWaterRegions(4).SF).toEqual(soloV4.regions.SF);
-    expect(data.physicalSharedWater(5).buckets).toEqual(sharedV5.buckets);
     expect(data.physicalSharedWater().buckets).toEqual(sharedV6.buckets);
-    expect(() => data.physicalSoloWaterRegions(5)).toThrow("has not loaded");
+    expect(() => data.physicalSoloWaterRegions()).toThrow("has not loaded");
 
     failed = false;
     await load.loadPhysicalWater();
     await load.loadPhysicalWater();
     expect(
-      fetchAtlas.mock.calls.filter(([url]) => url === sharedV6Path),
+      fetchAtlas.mock.calls.filter(
+        ([url]) => url === PHYSICAL_SHARED_WATER_PATH,
+      ),
     ).toHaveLength(1);
-    expect(fetchAtlas).toHaveBeenCalledTimes(5);
-    expect(fetchAtlas).toHaveBeenLastCalledWith(PHYSICAL_SOLO_WATER_PATHS[5], {
+    expect(fetchAtlas).toHaveBeenCalledTimes(3);
+    expect(fetchAtlas).toHaveBeenLastCalledWith(PHYSICAL_SOLO_WATER_PATH, {
       integrity: expect.stringMatching(/^sha256-/),
       mode: "same-origin",
       cache: "no-cache",
     });
-    expect(data.physicalSoloWaterRegions(5).SF).toEqual(soloV5.regions.SF);
-    expect(Object.isFrozen(data.physicalSoloWaterRegions(5).SF?.[3])).toBe(
-      true,
-    );
+    expect(data.physicalSoloWaterRegions().SF).toEqual(soloV5.regions.SF);
+    expect(Object.isFrozen(data.physicalSoloWaterRegions().SF?.[3])).toBe(true);
   } finally {
     global.fetch = original;
   }
@@ -143,7 +135,7 @@ it("coalesces versioned atlas downloads and retries only the failed one", async 
 it("revalidates a same-URL HTTP cache entry when retrying stale atlas bytes", async () => {
   const original = global.fetch;
   const stale = new TypeError("Subresource integrity mismatch");
-  const stalePath = PHYSICAL_SOLO_WATER_PATHS[5];
+  const stalePath = PHYSICAL_SOLO_WATER_PATH;
   let first = true;
   const fetchAtlas = jest.fn(
     async (url: RequestInfo | URL, options?: RequestInit) => {
@@ -169,19 +161,4 @@ it("revalidates a same-URL HTTP cache entry when retrying stale atlas bytes", as
   } finally {
     global.fetch = original;
   }
-});
-
-it.each([
-  [
-    "physical-solo-water-v4.json",
-    "fdf15136c1cbacc00010d30145a1d3e424f67d8a5f2e72a798928b32948eb291",
-  ],
-  [
-    "physical-shared-water-v5.json",
-    "17a43d008fcef47b92bf7fd35c7f9603a67e2189b357ea6ce7d596d6c0b6977c",
-  ],
-])("ships the exact published bytes for %s", (asset, expected) => {
-  const bytes = fs.readFileSync(path.join(process.cwd(), "public/data", asset));
-  // Deployed by 69195a087. Existing boards and paid connection receipts use these bytes.
-  expect(createHash("sha256").update(bytes).digest("hex")).toBe(expected);
 });
