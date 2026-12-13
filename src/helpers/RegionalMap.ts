@@ -28,6 +28,7 @@ import {
   type RegionalGeography,
   type RegionalGroundClimate,
 } from "../data/RegionalGeography";
+import type { GeographicPoint } from "../data/RegionalProjection";
 import { territoryCoordinateHash } from "../data/Territories";
 import type { TerritoryTileDefinition } from "../data/TerritoryTiles";
 import {
@@ -62,6 +63,7 @@ interface Cell extends HexCoordinate {
   urbanRiver?: true;
   waterMask?: number;
   passageOnly?: true;
+  bankedWater?: true;
   seasonalLake?: true;
   schematicResource?: true;
 }
@@ -78,8 +80,8 @@ const offshoreWater = ({ terrain, passageOnly }: Cell) =>
 export const regionalConnectionTerrain = (tile: TerritoryTileDefinition) =>
   buildingLand(tile) || tile.terrain === "river" || tile.singleLake === true;
 
-const freshwater = ({ terrain, seasonalLake }: Cell) =>
-  !seasonalLake && (terrain === "river" || terrain === "lake");
+const freshwater = ({ terrain, seasonalLake, passageOnly }: Cell) =>
+  !seasonalLake && !passageOnly && (terrain === "river" || terrain === "lake");
 
 // The four historical reactors share one site northwest of the Dnipro in the Kyiv region.
 // Their compressed schematic positions leave their runtime identities and dispatch untouched.
@@ -99,14 +101,14 @@ function isChernobyl(game: Pick<GameType, "scenarioId" | "location">) {
 }
 
 function plotNear(
-  location: GameType["location"],
+  center: GeographicPoint,
   lat: number,
   long: number,
 ): HexCoordinate {
-  const latitudeKm = (location.lat - lat) * KM_PER_DEGREE;
-  const longitude = ((long - location.long + 540) % 360) - 180;
+  const latitudeKm = (center.lat - lat) * KM_PER_DEGREE;
+  const longitude = ((long - center.long + 540) % 360) - 180;
   const longitudeKm =
-    longitude * KM_PER_DEGREE * cos((location.lat * Math.PI) / 180);
+    longitude * KM_PER_DEGREE * cos((center.lat * Math.PI) / 180);
   const r = (latitudeKm / REGIONAL_MAP_TILE_KM) * (2 / Math.sqrt(3));
   const q = longitudeKm / REGIONAL_MAP_TILE_KM - r / 2;
   const scale = Math.min(1, REGIONAL_MAP_RADIUS / hexRadius({ q, r }));
@@ -181,6 +183,7 @@ function layoutFor(
     | "retiredRegionalDams"
     | "utilityExpansion"
     | "territoryNetwork"
+    | "regionalMapVersion"
   >,
   geography: RegionalGeography,
   facilities: readonly FacilityOperatingType[],
@@ -188,13 +191,20 @@ function layoutFor(
   bought: ReadonlySet<FrontierTerritoryId> = new Set(),
 ) {
   const physical = geography.waterMaskAt !== undefined;
+  const bankedWater = game.regionalMapVersion === 5;
   const sample = (cell: HexCoordinate): Cell => {
     const terrain = geography.terrainAt(cell);
+    const passageOnly = geography.passageOnlyAt?.(cell);
     return {
       ...cell,
       terrain,
       ...(geography.urbanRiverAt(cell) ? { urbanRiver: true } : {}),
-      ...(geography.passageOnlyAt?.(cell) ? { passageOnly: true } : {}),
+      ...(passageOnly ? { passageOnly: true } : {}),
+      ...(bankedWater &&
+      ((terrain === "ocean" && passageOnly) ||
+        (terrain === "lake" && cell.q === HOME.q && cell.r === HOME.r))
+        ? { bankedWater: true }
+        : {}),
       ...(geography.seasonalLakeAt?.(cell) ? { seasonalLake: true } : {}),
       ...(physical &&
       (terrain === "river" || terrain === "lake" || terrain === "ocean")
@@ -238,7 +248,7 @@ function layoutFor(
   const sea = plotOrder.filter(offshoreWater);
   const offshoreSite =
     geography.offshore &&
-    plotNear(game.location, geography.offshore.lat, geography.offshore.long);
+    plotNear(geography.center, geography.offshore.lat, geography.offshore.long);
   const available = (cell: HexCoordinate) =>
     !placements.has(tileId(cell)) && !reserved.has(tileId(cell));
   // Illustrative reservoirs stay off paid land so the permanent connection keeps its terrain.
@@ -326,7 +336,7 @@ function layoutFor(
     if (namedFacility && projectedFacilities.has(namedFacility.id)) continue;
     const site = getHydroSite(siteId);
     if (!site) continue;
-    const position = plotNear(game.location, site.lat, site.lon);
+    const position = plotNear(geography.center, site.lat, site.lon);
     const nearby = firstSite(reservoirs, 1, available, position);
     const cell =
       nearby && distance(nearby, position) <= MAX_HYDRO_WATER_DISTANCE
@@ -421,7 +431,7 @@ function layoutFor(
     let best: { index: number; cell: Cell; span: number } | undefined;
     for (let index = 0; index < unassigned.length; index++) {
       const site = unassigned[index];
-      const position = plotNear(game.location, site.lat, site.lon);
+      const position = plotNear(geography.center, site.lat, site.lon);
       for (const cell of open) {
         const span = distance(cell, position);
         if (span > MAX_HYDRO_WATER_DISTANCE) continue;
@@ -456,7 +466,7 @@ function layoutFor(
       spareLand(reservoirLand),
       1,
       reservoirLand,
-      plotNear(game.location, site.lat, site.lon),
+      plotNear(geography.center, site.lat, site.lon),
     );
     if (!spare) continue;
     const reservoir = { ...spare, terrain: "lake" as const, ...schematic };
@@ -785,8 +795,8 @@ export function regionalProjectSites(
           ({ tile }) =>
             required.includes(tile.terrain) &&
             !tile.seasonalLake &&
-            (!conventionalHydro || !!tile.hydroSiteId) &&
-            (facility.fuel !== "Offshore Wind" || offshoreWater(tile)),
+            !tile.passageOnly &&
+            (!conventionalHydro || !!tile.hydroSiteId),
         )
       : available.filter(({ buildSite }) => buildSite)
   ).map(({ tile }) => tile);

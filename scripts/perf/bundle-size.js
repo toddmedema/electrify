@@ -19,7 +19,12 @@ const root = path.resolve(__dirname, "../..");
 const buildDir = path.resolve(root, process.env.BUILD_PATH || "build");
 const baselinesPath = path.join(__dirname, "bundle-baselines.json");
 const tolerance = 0.1;
-const regionalWaterData = "data/physical-solo-water-v4.json";
+const regionalWaterPaths = [
+  "data/physical-solo-water-v4.json",
+  "data/physical-solo-water-v5.json",
+  "data/physical-shared-water-v5.json",
+  "data/physical-shared-water-v6.json",
+];
 
 const metrics = [
   { key: "mainJs", label: "Main JS chunk" },
@@ -133,7 +138,7 @@ function main() {
   const args = new Set(process.argv.slice(2));
   const started = Date.now();
   const current = measure();
-  const transfer = gzipBytes(regionalWaterData);
+  const transfer = sum(regionalWaterPaths);
 
   if (args.has("--update")) {
     const baselines = {

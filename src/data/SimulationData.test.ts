@@ -1,6 +1,12 @@
+import { createHash } from "node:crypto";
 import fs from "fs";
 import path from "path";
 import { LOCATIONS } from "../Constants";
+import {
+  PHYSICAL_SHARED_WATER_PATHS,
+  PHYSICAL_SOLO_WATER_PATHS,
+  PHYSICAL_WATER_ASSET_PATHS,
+} from "./PhysicalSoloWaterAsset";
 import { loadSimulationData } from "./SimulationData";
 import { getRecordedWeatherRows, hasWeather } from "./Weather";
 
@@ -54,19 +60,41 @@ it("shares in-flight city and basin downloads and retries only the missing recor
   }
 });
 
-it("shares a cold atlas fetch and retries without exposing a partially accepted board", async () => {
+const soloV4 = { version: 1, radius: 19, regions: { SF: [37.8, -122.4, "1"] } };
+const soloV5 = {
+  version: 1,
+  radius: 19,
+  regions: { SF: [37.8, -122.4, "112", [0, 1]] },
+};
+const sharedV5 = { version: 1, scale: 500, buckets: { "0,0": "AA==" } };
+const sharedV6Path = "/data/physical-shared-water-v6.json";
+const sharedV6 = { version: 1, scale: 500, buckets: { "0,0": "Ag==" } };
+const atlasResponses: Record<string, unknown> = {
+  [PHYSICAL_SOLO_WATER_PATHS[4]]: soloV4,
+  [PHYSICAL_SOLO_WATER_PATHS[5]]: soloV5,
+  [PHYSICAL_SHARED_WATER_PATHS[5]]: sharedV5,
+  [sharedV6Path]: sharedV6,
+};
+const response = (value: unknown) =>
+  ({
+    ok: true,
+    json: async () => value,
+  }) as Response;
+
+it("coalesces versioned atlas downloads and retries only the failed one", async () => {
   const original = global.fetch;
-  const region = [37.8, -122.4, "112", [0, 1]] as const;
-  const atlas = { version: 1, radius: 19, regions: { SF: region } };
   const invalid = {
-    ...atlas,
-    regions: { SF: region, LA: [34, -118, "2", [0]] },
+    ...soloV5,
+    regions: { ...soloV5.regions, LA: [34, -118, "2", [0]] },
   };
-  const response = (value: unknown) => ({ ok: true, json: async () => value });
-  const fetchAtlas = jest
-    .fn()
-    .mockResolvedValueOnce(response(invalid))
-    .mockResolvedValueOnce(response(atlas));
+  let failed = true;
+  const fetchAtlas = jest.fn(async (url: RequestInfo | URL) =>
+    response(
+      failed && url === PHYSICAL_SOLO_WATER_PATHS[5]
+        ? invalid
+        : atlasResponses[String(url)],
+    ),
+  );
   global.fetch = fetchAtlas;
   try {
     let load!: typeof import("./SimulationData");
@@ -76,26 +104,37 @@ it("shares a cold atlas fetch and retries without exposing a partially accepted 
       data = require("./PhysicalSoloWaterAsset");
     });
     const results = await Promise.allSettled([
-      load.loadPhysicalSoloWater(),
-      load.loadPhysicalSoloWater(),
+      load.loadPhysicalWater(),
+      load.loadPhysicalWater(),
     ]);
     expect(results.map(({ status }) => status)).toEqual([
       "rejected",
       "rejected",
     ]);
-    expect(fetchAtlas).toHaveBeenCalledTimes(1);
-    expect(() => data.physicalSoloWaterRegions()).toThrow("has not loaded");
+    expect(fetchAtlas.mock.calls.map(([url]) => url)).toEqual(
+      PHYSICAL_WATER_ASSET_PATHS,
+    );
+    expect(data.physicalSoloWaterRegions(4).SF).toEqual(soloV4.regions.SF);
+    expect(data.physicalSharedWater(5).buckets).toEqual(sharedV5.buckets);
+    expect(data.physicalSharedWater().buckets).toEqual(sharedV6.buckets);
+    expect(() => data.physicalSoloWaterRegions(5)).toThrow("has not loaded");
 
-    await load.loadPhysicalSoloWater();
-    await load.loadPhysicalSoloWater();
-    expect(fetchAtlas).toHaveBeenCalledTimes(2);
-    expect(fetchAtlas).toHaveBeenLastCalledWith(data.PHYSICAL_SOLO_WATER_PATH, {
+    failed = false;
+    await load.loadPhysicalWater();
+    await load.loadPhysicalWater();
+    expect(
+      fetchAtlas.mock.calls.filter(([url]) => url === sharedV6Path),
+    ).toHaveLength(1);
+    expect(fetchAtlas).toHaveBeenCalledTimes(5);
+    expect(fetchAtlas).toHaveBeenLastCalledWith(PHYSICAL_SOLO_WATER_PATHS[5], {
       integrity: expect.stringMatching(/^sha256-/),
       mode: "same-origin",
       cache: "no-cache",
     });
-    expect(data.physicalSoloWaterRegions().SF).toEqual(region);
-    expect(Object.isFrozen(data.physicalSoloWaterRegions().SF?.[3])).toBe(true);
+    expect(data.physicalSoloWaterRegions(5).SF).toEqual(soloV5.regions.SF);
+    expect(Object.isFrozen(data.physicalSoloWaterRegions(5).SF?.[3])).toBe(
+      true,
+    );
   } finally {
     global.fetch = original;
   }
@@ -103,30 +142,46 @@ it("shares a cold atlas fetch and retries without exposing a partially accepted 
 
 it("revalidates a same-URL HTTP cache entry when retrying stale atlas bytes", async () => {
   const original = global.fetch;
-  const atlas = {
-    version: 1,
-    radius: 19,
-    regions: { SF: [37.8, -122.4, "1"] },
-  };
   const stale = new TypeError("Subresource integrity mismatch");
-  const fetchAtlas = jest
-    .fn(async (_url: RequestInfo | URL, options?: RequestInit) => {
-      // A fresh HTTP cache entry still has a previous build's bytes. The origin
-      // now has the expected version, but only a revalidation can pick it up.
-      if (options?.cache !== "no-cache") throw stale;
-      return { ok: true, json: async () => atlas } as Response;
-    })
-    .mockRejectedValueOnce(stale);
+  const stalePath = PHYSICAL_SOLO_WATER_PATHS[5];
+  let first = true;
+  const fetchAtlas = jest.fn(
+    async (url: RequestInfo | URL, options?: RequestInit) => {
+      // The origin now has the expected version, but only a revalidation can pick it up.
+      if (url === stalePath && (first || options?.cache !== "no-cache")) {
+        first = false;
+        throw stale;
+      }
+      return response(atlasResponses[String(url)]);
+    },
+  );
   global.fetch = fetchAtlas;
   try {
     let load!: typeof import("./SimulationData");
     jest.isolateModules(() => {
       load = require("./SimulationData");
     });
-    await expect(load.loadPhysicalSoloWater()).rejects.toBe(stale);
-    await expect(load.loadPhysicalSoloWater()).resolves.toBeUndefined();
-    expect(fetchAtlas.mock.calls[0][0]).toBe(fetchAtlas.mock.calls[1][0]);
+    await expect(load.loadPhysicalWater()).rejects.toBe(stale);
+    await expect(load.loadPhysicalWater()).resolves.toBeUndefined();
+    expect(
+      fetchAtlas.mock.calls.filter(([url]) => url === stalePath),
+    ).toHaveLength(2);
   } finally {
     global.fetch = original;
   }
+});
+
+it.each([
+  [
+    "physical-solo-water-v4.json",
+    "fdf15136c1cbacc00010d30145a1d3e424f67d8a5f2e72a798928b32948eb291",
+  ],
+  [
+    "physical-shared-water-v5.json",
+    "17a43d008fcef47b92bf7fd35c7f9603a67e2189b357ea6ce7d596d6c0b6977c",
+  ],
+])("ships the exact published bytes for %s", (asset, expected) => {
+  const bytes = fs.readFileSync(path.join(process.cwd(), "public/data", asset));
+  // Deployed by 69195a087. Existing boards and paid connection receipts use these bytes.
+  expect(createHash("sha256").update(bytes).digest("hex")).toBe(expected);
 });

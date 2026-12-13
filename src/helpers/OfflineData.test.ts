@@ -30,7 +30,14 @@ describe("prefetchLocationWeather", () => {
     expect(postMessage).toHaveBeenCalledWith({
       type: "CACHE_SCENARIO_DATA",
       locationIds: ["PIT", "AlleghenyUpper"],
-      physicalSoloWaterIntegrity: expect.stringMatching(/^sha256-/),
+      physicalWaterIntegrity: {
+        "/data/physical-solo-water-v4.json": expect.stringMatching(/^sha256-/),
+        "/data/physical-solo-water-v5.json": expect.stringMatching(/^sha256-/),
+        "/data/physical-shared-water-v5.json":
+          expect.stringMatching(/^sha256-/),
+        "/data/physical-shared-water-v6.json":
+          expect.stringMatching(/^sha256-/),
+      },
       weather: [
         { id: "PIT", integrity: expect.stringMatching(/^sha256-/) },
         { id: "AlleghenyUpper", integrity: expect.stringMatching(/^sha256-/) },
@@ -51,7 +58,14 @@ describe("prefetchLocationWeather", () => {
       weather: [
         { id: "BurlingtonVT", integrity: expect.stringMatching(/^sha256-/) },
       ],
-      physicalSoloWaterIntegrity: expect.stringMatching(/^sha256-/),
+      physicalWaterIntegrity: {
+        "/data/physical-solo-water-v4.json": expect.stringMatching(/^sha256-/),
+        "/data/physical-solo-water-v5.json": expect.stringMatching(/^sha256-/),
+        "/data/physical-shared-water-v5.json":
+          expect.stringMatching(/^sha256-/),
+        "/data/physical-shared-water-v6.json":
+          expect.stringMatching(/^sha256-/),
+      },
     });
   });
 

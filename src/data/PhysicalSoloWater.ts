@@ -25,8 +25,8 @@ import {
 const terrain = [undefined, "ocean", "lake", "river"] as const;
 const cells = regionalHexes(PHYSICAL_SOLO_WATER_RADIUS);
 const indices = new Map(cells.map(({ q, r }, index) => [`${q}:${r}`, index]));
-function indexedRegions() {
-  return Object.entries(physicalSoloWaterRegions()).flatMap(
+function indexedRegions(version: 4 | 5) {
+  return Object.entries(physicalSoloWaterRegions(version)).flatMap(
     ([id, entry], index) => {
       if (!entry) return [];
       const [lat, long, grid, passages, seasonalLakes] = entry;
@@ -36,6 +36,7 @@ function indexedRegions() {
           id,
           center,
           grid,
+          version,
           passages: new Set(passages),
           seasonalLakes: new Set(seasonalLakes),
           projection: regionalProjection(center),
@@ -46,7 +47,7 @@ function indexedRegions() {
   );
 }
 
-let regions: ReturnType<typeof indexedRegions> | undefined;
+const regions = new Map<4 | 5, ReturnType<typeof indexedRegions>>();
 
 function nextAt({ q, r }: HexCoordinate, edge: number) {
   const [dq, dr] = HEX_NEIGHBORS[edge];
@@ -88,8 +89,11 @@ function sampleAt(
   };
 }
 
-export function catalogueWater(location: LocationType) {
-  const entries = physicalSoloWaterRegions();
+export function catalogueWater(
+  location: Pick<LocationType, "id" | "lat" | "long">,
+  version: 4 | 5,
+) {
+  const entries = physicalSoloWaterRegions(version);
   if (!Object.hasOwn(entries, location.id)) return undefined;
   const [lat, long, grid, passages, seasonalLakes] = entries[location.id]!;
   if (
@@ -111,8 +115,8 @@ function reachesFor(region: Region): Reach[] {
   const visited = new Set<number>();
   const reaches: Reach[] = [];
   const edgeLimit = cells.length;
-  const hasRiver = (cell: HexCoordinate) =>
-    terrain[codeAt(region.grid, cell) & 3] === "river";
+  const terrainAt = (cell: HexCoordinate) =>
+    terrain[codeAt(region.grid, cell) & 3];
   for (const [index, cell] of cells.entries()) {
     if (visited.has(index) || !sampleAt(region.grid, cell)?.mask) continue;
     const id = 100_000 + region.index * edgeLimit + index;
@@ -132,9 +136,30 @@ function reachesFor(region: Region): Reach[] {
         if (edge >= 3) continue;
         const a = region.projection.coordinates(point);
         const b = region.projection.coordinates(other);
+        const riverEnds = [point, other].filter(
+          (cell) => terrainAt(cell) === "river",
+        );
+        const seaPassage = [point, other].some(
+          (cell) => terrainAt(cell) === "ocean",
+        );
+        const tidal = riverEnds.every((end) => {
+          const index = indices.get(`${end.q}:${end.r}`)!;
+          return region.passages.has(index);
+        });
         reaches.push({
           id,
-          kind: hasRiver(point) || hasRiver(other) ? 2 : 5,
+          kind:
+            region.version === 4
+              ? riverEnds.length === 0
+                ? 5
+                : 2
+              : riverEnds.length === 0
+                ? seaPassage
+                  ? 4
+                  : 5
+                : tidal
+                  ? 3
+                  : 2,
           line: [
             [a.long, a.lat],
             [b.long, b.lat],
@@ -151,9 +176,11 @@ function reachesFor(region: Region): Reach[] {
 export function catalogueWaterCoverage(
   projection: RegionalProjection,
   radius: number,
+  version: 4 | 5 = 5,
 ): LocalWaterCoverage {
-  regions ??= indexedRegions();
-  const relevant = regions.filter(
+  let indexed = regions.get(version);
+  if (!indexed) regions.set(version, (indexed = indexedRegions(version)));
+  const relevant = indexed.filter(
     ({ center }) =>
       hexRadius(projection.project(center)) <=
       radius + 2 + (PHYSICAL_SOLO_WATER_RADIUS * 12) / projection.tileKm,

@@ -45,13 +45,21 @@ const {
 writeBuildVersion(version, output, multiplayerCompatibilityId);
 verifyEditionBundle(output, "web");
 
-// The service worker installs this exact atlas before it advances the offline page.
+// The service worker installs these exact atlases before it advances the offline page.
 const assetManifestPath = path.join(output, "asset-manifest.json");
 const assetManifest = JSON.parse(fs.readFileSync(assetManifestPath, "utf8"));
-assetManifest.physicalSoloWaterIntegrity =
-  dataIntegrity["/data/physical-solo-water-v4.json"];
-if (!assetManifest.physicalSoloWaterIntegrity)
-  throw new Error("Build is missing regional water data");
+assetManifest.physicalWaterIntegrity = Object.fromEntries(
+  [
+    "/data/physical-solo-water-v4.json",
+    "/data/physical-solo-water-v5.json",
+    "/data/physical-shared-water-v5.json",
+    "/data/physical-shared-water-v6.json",
+  ].map((path) => {
+    if (!dataIntegrity[path])
+      throw new Error("Build is missing regional water data: " + path);
+    return [path, dataIntegrity[path]];
+  }),
+);
 fs.writeFileSync(
   assetManifestPath,
   JSON.stringify(assetManifest, null, 2) + "\n",

@@ -10,7 +10,7 @@ import { installFocusVisibility } from "./FocusVisibility";
 import { getDesktop, isDesktopApp } from "./Desktop";
 import { waitForAppStyles } from "./StartupStyles";
 import { showBootstrapFailure } from "./StartupFailure";
-import { loadPhysicalSoloWater } from "./data/SimulationData";
+import { loadPhysicalWater } from "./data/SimulationData";
 import {
   prepareDesktopStartup,
   failDesktopStartup,
@@ -73,7 +73,7 @@ const prepareAchievements = () =>
     ({ initializeAchievements }) => initializeAchievements(),
   );
 const prepareGame = () =>
-  Promise.all([prepareAchievements(), loadPhysicalSoloWater()]);
+  Promise.all([prepareAchievements(), loadPhysicalWater()]);
 const startDesktop: () => Promise<void> =
   process.env.REACT_APP_DESKTOP === "true"
     ? async () => {
@@ -110,7 +110,7 @@ if (couchSeat) {
   void Promise.all([
     window.electrifyCouch!.ready(),
     import(/* webpackChunkName: "couch-seat" */ "./couch/Seat"),
-    loadPhysicalSoloWater(),
+    loadPhysicalWater(),
   ])
     .then(([, { default: Seat }]) => {
       root.render(
