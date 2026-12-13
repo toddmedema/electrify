@@ -12,7 +12,9 @@ import {
   type StorageTutorialStepId,
 } from "../../data/StorageTutorial";
 import TutorialPrompt from "./TutorialPrompt";
-import StorageChargingPrompt from "./StorageChargingPrompt";
+import StorageChargingPrompt, {
+  coalReorderControllerText,
+} from "./StorageChargingPrompt";
 import {
   BUILD_DOCK,
   PROJECT_PAYMENT,
@@ -95,7 +97,7 @@ const storagePrompts: Record<StorageTutorialStepId, TutorialStepPresentation> =
             <TutorialPrompt text="Facilities run from the top down." />
             <TutorialPrompt
               text="Drag Coal by the dots on its left. If you’re using a keyboard, focus the dots and press Space, Up, then Space."
-              controllerText="Select the dots beside Coal, press Up to move it above Pumped Hydro, then select again to drop it."
+              controllerText={coalReorderControllerText}
             />
           </>
         ),
@@ -106,7 +108,7 @@ const storagePrompts: Record<StorageTutorialStepId, TutorialStepPresentation> =
           <TutorialPrompt text="Facilities run from the top down." />
           <TutorialPrompt
             text="Touch and hold the dots on Coal’s left, then drag it above Pumped Hydro."
-            controllerText="Select the dots beside Coal, press Up to move it above Pumped Hydro, then select again to drop it."
+            controllerText={coalReorderControllerText}
           />
         </>
       ),

@@ -7,6 +7,7 @@ import type {
 import type { StorageTutorialStepId } from "../../data/StorageTutorial";
 import CustomerGrowthChallenge from "./CustomerGrowthChallenge";
 import TutorialPrompt, {
+  TutorialBinding,
   TutorialCoalPrompt,
   TutorialFleetPrompt,
   TutorialMapLayersPrompt,
@@ -249,7 +250,13 @@ export const chapterPrompts: Record<
     content: (
       <TutorialPrompt
         text="The expand button at a chart’s edge shows it full screen, with room to zoom. Expand the Cash chart, then close it to come back."
-        controllerText="Move to the expand button on the Cash chart and select it for a full-screen view. Press Back to return."
+        controllerText={
+          <>
+            Move to the expand button on the Cash chart and select it for a
+            full-screen view. Press{" "}
+            <TutorialBinding action="back" fallback="Back" /> to return.
+          </>
+        }
       />
     ),
   },

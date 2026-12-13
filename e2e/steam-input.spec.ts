@@ -35,6 +35,7 @@ const glyphs: InputFrame["glyphs"] = {
   build: { label: "X" },
   previousChart: { label: "Left stick click" },
   nextChart: { label: "Right stick click" },
+  rightStick: { label: "Right stick" },
 };
 
 function mockInputFrame(
@@ -1423,6 +1424,10 @@ test("controller advances the first tutorial through inspection, chart and clock
   await input(page, "confirm");
   const hud = page.locator(".tutorialHud");
   await expect(hud).toBeVisible();
+  const prompt = hud.locator(".tutorialPrompt");
+  await expect(
+    prompt.getByRole("img", { name: "A", exact: true }),
+  ).toBeVisible();
   const coal = page.locator('[data-map-facility="Coal"][data-owned="true"]');
   await expect(coal).toBeFocused();
   await input(page, "confirm");
@@ -1437,19 +1442,26 @@ test("controller advances the first tutorial through inspection, chart and clock
   await input(page, "confirm");
   await expect(hud.locator(".tutorialHudAction")).toHaveText("Open Fleet");
   await expect(inspector).toBeHidden();
-  await expect(hud).toContainText("Press A on Fleet, or press LB or RB.");
+  for (const name of ["A", "LB", "RB"])
+    await expect(prompt.getByRole("img", { name, exact: true })).toBeVisible();
+  await expect(prompt).toContainText("Fleet shows plant output");
   await expect(
     page.getByRole("button", { name: "Fleet", exact: true }),
   ).toBeFocused();
   await input(page, "speedUp"); // The solo default right bumper sends Faster.
   const chartObjective = "Find the supply and demand chart";
   await expect(hud.locator(".tutorialHudAction")).toHaveText(chartObjective);
+  for (const name of ["Right stick click", "A", "B"])
+    await expect(prompt.getByRole("img", { name, exact: true })).toBeVisible();
   await expect(
     hud.getByRole("button", { name: "Next", exact: true }),
   ).toBeFocused();
   await input(page, "confirm");
   await expect(hud).toContainText("Pan the map");
-  await expect(hud).toContainText("Move the right stick");
+  await expect(
+    prompt.getByRole("img", { name: "Right stick", exact: true }),
+  ).toBeVisible();
+  await expect(prompt).toContainText("to pan the map.");
   await expect(
     hud.getByRole("button", { name: "Next", exact: true }),
   ).toBeFocused();
