@@ -499,7 +499,7 @@ it("withholds cash when the hydro plant is too large for the named site", () => 
   ).not.toBeInTheDocument();
 });
 
-it("names the off-map dam and its whole-site commitment before cash and loan", () => {
+it("shows the off-map dam limit in the quote summary", () => {
   const game = createGame({ scenarioId: 100, seed: 931 });
   reviewNamedHydro(game);
   const disclosure = screen.getByRole("button", {
@@ -511,20 +511,16 @@ it("names the off-map dam and its whole-site commitment before cash and loan", (
   fireEvent.click(
     screen.getByRole("button", { name: "Union Valley 40MW max" }),
   );
+  const siteMax = screen.getByText("Site max", { exact: true });
+  expect(siteMax.nextElementSibling).toHaveTextContent(/^40MW$/);
+  expect(siteMax.closest("dl")).toHaveTextContent("Estimated online");
+  expect(siteMax.closest("dl")).toHaveTextContent("Land included");
+  expect(screen.queryByText(/uses the whole site/)).not.toBeInTheDocument();
   expect(
-    screen.getByText(
-      "Union Valley · 40MW max. This 20MW plant uses the whole site. Cancel before it opens to free the site.",
-    ),
-  ).toBeVisible();
+    screen.queryByRole("button", { name: "Choose another site" }),
+  ).not.toBeInTheDocument();
   expect(screen.getByRole("button", { name: "Cash" })).toBeEnabled();
   expect(screen.getByRole("button", { name: "Loan" })).toBeEnabled();
-  fireEvent.click(screen.getByRole("button", { name: "Choose another site" }));
-  expect(
-    screen.getByRole("button", { name: "Union Valley 40MW max" }),
-  ).toBeEnabled();
-  expect(
-    screen.queryByRole("button", { name: "Cash" }),
-  ).not.toBeInTheDocument();
 });
 
 it("names the available inherited dam rather than a spent named site", () => {
