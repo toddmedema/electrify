@@ -687,7 +687,7 @@ it("keeps map terrain and local offers stable through an off-map Hydro build and
   const dam = built.facilities.find(
     ({ hydroSiteId }) => hydroSiteId === selected.id,
   )!;
-  expect(isOffMapRegionalHydro(built, dam)).toBe(true);
+  expect(isOffMapRegionalHydro(true, dam)).toBe(true);
   expect(regionalOffMapHydroSites(built)).not.toContainEqual(selected);
   expect(board(built)).toEqual(before);
   const canceled = gameReducer(built, sellFacility(dam.id));

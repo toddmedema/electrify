@@ -22,6 +22,7 @@ import type {
   TerritoryTileId,
 } from "../Types";
 import { isStorage } from "../Types";
+import { isSoloRegionalGame } from "./ExpansionContext";
 import {
   tilePurchaseQuote,
   tilePurchaseQuotes,
@@ -281,7 +282,7 @@ export function projectMapSites(
   if (regional) {
     const conventionalHydro =
       project.fuel === "Hydro" && project.peakWh === undefined;
-    if (conventionalHydro && game.regionalHydroSitingVersion === 1) {
+    if (conventionalHydro && isSoloRegionalGame(game)) {
       // Each named site is quoted on its own cap. A small site must not
       // blank the price of a larger one, or paint a price where it cannot fit.
       return new Map<TerritoryMapTileKey, ReadyProjectSite>(

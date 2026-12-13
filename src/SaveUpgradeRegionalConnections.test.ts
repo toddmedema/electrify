@@ -22,7 +22,6 @@ const connected = (scenarioId = 111, replay?: { version?: 3 | 4 | 5 }) => {
       currentTick(draft)!.cash = 1e12;
       if (replay) {
         draft.regionalMapVersion = replay.version;
-        delete draft.regionalHydroSitingVersion;
       }
     },
   );
@@ -34,12 +33,7 @@ const connected = (scenarioId = 111, replay?: { version?: 3 | 4 | 5 }) => {
 };
 
 it("loads a schema 31 regional save with its fleet, cash and wired land unchanged", () => {
-  const game = createNextState(
-    createGame({ scenarioId: 111, seed: 4 }),
-    (draft) => {
-      delete draft.regionalHydroSitingVersion;
-    },
-  );
+  const game = createGame({ scenarioId: 111, seed: 4 });
   const old = raw(game);
   old.schemaVersion = 31;
   const parsed = parseSave(old);
@@ -48,7 +42,6 @@ it("loads a schema 31 regional save with its fleet, cash and wired land unchange
   expect(parsed!.game.facilities).toEqual(old.game.facilities);
   expect(currentTick(parsed!.game)!.cash).toBe(currentTick(game)!.cash);
   expect(parsed!.game.regionalConnections).toBeUndefined();
-  expect(parsed!.game.regionalHydroSitingVersion).toBeUndefined();
   // Ownership comes from the fleet, so the same tiles are company property as before.
   const owned = (state: GameType) =>
     regionalMapViews(state)
@@ -74,9 +67,6 @@ it.each([
     const parsed = parseSave(raw(game));
     expect(parsed).not.toBeNull();
     expect(parsed!.game.regionalMapVersion).toBe(version);
-    expect(parsed!.game.regionalHydroSitingVersion).toBe(
-      replay ? undefined : 1,
-    );
     expect(parsed!.game.regionalConnections).toEqual(game.regionalConnections);
     const board = (state: GameType) =>
       regionalMapViews(state).map(({ tile, owned, facility }) => [
@@ -97,23 +87,6 @@ it.each([
     expect(a.regionalConnections).toEqual(game.regionalConnections);
   },
 );
-
-it("retains the new solo Hydro siting policy through save and resume", () => {
-  const game = connected(100);
-  expect(game.regionalHydroSitingVersion).toBe(1);
-  const parsed = parseSave(raw(game));
-  expect(parsed?.game.regionalHydroSitingVersion).toBe(1);
-  tickState(parsed!.game);
-  expect(parseSave(raw(parsed!.game))?.game.regionalHydroSitingVersion).toBe(1);
-
-  const invalid = raw(game);
-  Object.assign(invalid.game, { regionalHydroSitingVersion: 2 });
-  expect(parseSave(invalid)).toBeNull();
-  const valley = raw(createGame({ scenarioId: 116, seed: 4 }));
-  expect(valley.game.regionalHydroSitingVersion).toBeUndefined();
-  Object.assign(valley.game, { regionalHydroSitingVersion: 1 });
-  expect(parseSave(valley)).toBeNull();
-});
 
 it("rejects edited receipts, receipts outside regional maps and future schemas", () => {
   const game = connected();

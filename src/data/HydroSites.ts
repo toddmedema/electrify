@@ -5,7 +5,10 @@ import {
   availableTerritorySpecialSites,
   territoryHydroSiteId,
 } from "./Territories";
-import { isUtilityExpansionGame } from "../helpers/ExpansionContext";
+import {
+  isSoloRegionalGame,
+  isUtilityExpansionGame,
+} from "../helpers/ExpansionContext";
 import { UTILITY_AREAS, UTILITY_TARGETS } from "./UtilityExpansion";
 import {
   getAuthoredTerritoryTile,
@@ -248,9 +251,7 @@ export function getHydroAvailability(
     typeof tileId === "string" &&
     tileId.startsWith("frontier:");
   const namedRegionalGame =
-    state.seed !== undefined && state.regionalHydroSitingVersion === 1
-      ? state
-      : undefined;
+    state.seed !== undefined && isSoloRegionalGame(state) ? state : undefined;
   const tile =
     tileId === undefined
       ? undefined
@@ -321,7 +322,7 @@ export function getHydroAvailability(
             : !eligible.length
               ? "too-large"
               : "available";
-  // Surveyed projects pin the exact named dam. Published boards use inventory best fit.
+  // Surveyed regional projects and designated territory sites pin the exact named dam.
   const pinnedToTile =
     (regionalTile && !!namedRegionalGame) || !!tile?.hydroSiteId;
   const site = tile?.hydroSiteId

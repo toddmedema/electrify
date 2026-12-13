@@ -80,6 +80,7 @@ import {
   type CombinedUtilityDemandProfile,
 } from "../helpers/CombinedUtilityDemand";
 import {
+  isSoloRegionalGame,
   isTutorialMapGame,
   isUtilityExpansionGame,
   ownedUtilityConnection,
@@ -1711,7 +1712,6 @@ export const gameSlice = createSlice({
       delete state.regionalConnections;
       delete state.retiredRegionalDams;
       delete state.regionalMapVersion;
-      delete state.regionalHydroSitingVersion;
       delete state.territoryWeather;
       delete state.campaign;
       delete state.desktopAchievements;
@@ -2034,11 +2034,8 @@ export const gameSlice = createSlice({
 
       const utilityExpansion = isUtilityExpansionGame(state);
       const tutorialMap = isTutorialMapGame(state);
-      if (!state.multiplayer && !utilityExpansion && !tutorialMap) {
-        state.regionalHydroSitingVersion = 1;
-        if (!authoredWildfire(state))
-          state.regionalMapVersion = CURRENT_REGIONAL_MAP_VERSION;
-      }
+      if (isSoloRegionalGame(state) && !authoredWildfire(state))
+        state.regionalMapVersion = CURRENT_REGIONAL_MAP_VERSION;
       if (utilityExpansion || tutorialMap) {
         const tutorialStarter =
           tutorialMap && hasCompactTutorialMap(scenario.id);
@@ -3005,10 +3002,10 @@ function applyBuildFacility(
         )
       : undefined;
   if (placement && !placement.buildable) return false;
-  // Unreviewed catalogue snapshots on published boards treat the site ID as
-  // preview metadata. On versioned solo boards, it identifies the requested dam.
+  // Non-regional catalogue snapshots may carry an inventory suggestion. The
+  // governing board resolves the dam for an unreviewed order.
   const order =
-    state.regionalHydroSitingVersion !== 1 &&
+    !isSoloRegionalGame(state) &&
     "buildCost" in project &&
     payload.reviewKey === undefined &&
     project.hydroSiteId !== undefined
@@ -3249,8 +3246,7 @@ function applySellFacility(state: GameType, id: number): boolean {
   ) {
     const damTile =
       sold.tileId ??
-      (state.regionalHydroSitingVersion === 1 &&
-      (sold.minuteOperational ?? Infinity) <= 0
+      (isSoloRegionalGame(state) && (sold.minuteOperational ?? Infinity) <= 0
         ? regionalMapViews(state).find(
             ({ operatingFacility }) => operatingFacility?.id === sold.id,
           )?.tile.id

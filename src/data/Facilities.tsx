@@ -5,7 +5,10 @@ import {
   storagePowerW,
 } from "./FacilityCapacity";
 import { availableTerritorySpecialSites } from "./Territories";
-import { isUtilityExpansionGame } from "../helpers/ExpansionContext";
+import {
+  isSoloRegionalGame,
+  isUtilityExpansionGame,
+} from "../helpers/ExpansionContext";
 import {
   multiplayerBuildAvailability,
   multiplayerHydroAvailability,
@@ -1233,9 +1236,7 @@ export function getBuildFacilityQuote(
     (typeof requestedHydroSiteId !== "string" ||
       requested.name !== "Hydro" ||
       !isConventionalHydro(requested) ||
-      game.regionalHydroSitingVersion !== 1 ||
-      game.multiplayer ||
-      hasTerritoryNetwork(game))
+      !isSoloRegionalGame(game))
   )
     return undefined;
   const offMapSite =

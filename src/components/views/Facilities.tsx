@@ -41,6 +41,7 @@ import FacilityContextMenu, { FacilityMenuTarget } from "./FacilityContextMenu";
 import { facilityGroupMoves } from "./FacilitySelection";
 import { TickThrottle } from "../../helpers/RenderThrottle";
 import { currentGenerationW } from "../../helpers/GameSelectors";
+import { isSoloRegionalGame } from "../../helpers/ExpansionContext";
 import { isOffMapRegionalHydro } from "../../helpers/RegionalMap";
 import { getHydroSite } from "../../data/HydroSites";
 import {
@@ -231,7 +232,7 @@ function FacilityListItem(props: FacilityListItemProps): React.JSX.Element {
       "facilityActions",
     )
   );
-  const offMapDam = isOffMapRegionalHydro(game, facility)
+  const offMapDam = isOffMapRegionalHydro(isSoloRegionalGame(game), facility)
     ? getHydroSite(facility.hydroSiteId ?? "")?.name
     : undefined;
   const underConstruction = facility.yearsToBuildLeft > 0;

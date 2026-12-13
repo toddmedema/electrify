@@ -19,7 +19,6 @@ import {
   regionalMapViews,
   regionalOffMapHydroSites,
   regionalProjectSites,
-  validRegionalPlacements,
 } from "./RegionalMap";
 import {
   requiredTerrain,
@@ -334,45 +333,6 @@ describe("Los Angeles wildfire (scenario 111)", () => {
       ).toBe(true);
     },
   );
-});
-
-describe("plants an earlier version placed on ordinary land", () => {
-  it("keep their regional tile", () => {
-    const game = createGame({ scenarioId: 111, seed: 20261201 });
-    delete game.regionalHydroSitingVersion;
-    currentTick(game)!.cash = 5e10;
-    const views = regionalMapViews(game);
-    const plains = views.find(
-      ({ tile, reserved, buildSite }) =>
-        tile.terrain === "plains" && !reserved && buildSite,
-    )!.tile;
-    for (const tech of BOUND.filter(({ name }) => name.includes("Hydro"))) {
-      const quote = getBuildFacilityQuote(game, selection(tech))!;
-      const [site] = regionalProjectSites(views, siting(tech));
-      const built = gameReducer(
-        game,
-        buildFacility({
-          facility: quote,
-          financed: false,
-          tileId: site.id,
-        }),
-      );
-      const plant = built.facilities.find(({ tileId }) => tileId === site.id)!;
-      const legacy = {
-        ...built,
-        facilities: built.facilities.map((facility) =>
-          facility.id === plant.id
-            ? { ...facility, tileId: plains.id }
-            : facility,
-        ),
-      };
-      expect(validRegionalPlacements(legacy)).toBe(true);
-      expect(
-        regionalMapViews(legacy).find(({ tile }) => tile.id === plains.id)
-          ?.operatingFacility?.id,
-      ).toBe(plant.id);
-    }
-  });
 });
 
 describe("multiplayer boards", () => {

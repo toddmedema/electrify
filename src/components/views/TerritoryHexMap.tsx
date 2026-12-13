@@ -44,6 +44,7 @@ import {
 import { TUTORIAL_MAP_FOCUS } from "../../data/TutorialMap";
 import { getSunriseSunset, MINUTES_PER_MONTH } from "../../helpers/DateTime";
 import { currentTick } from "../../helpers/GameSelectors";
+import { isSoloRegionalGame } from "../../helpers/ExpansionContext";
 import type { RendererState } from "../base/territory-3d/TerritoryCanvas3D";
 import useTerritoryCamera, { PAN_OVERSCAN } from "./useTerritoryCamera";
 import { isRegionalMultiplayerVersion } from "../../data/MultiplayerRegions";
@@ -1174,9 +1175,7 @@ export default function TerritoryHexMap({
     const { tile } = view;
     const requiresNamedHydro =
       placingConventionalHydro(project) &&
-      (!regional ||
-        territorial ||
-        game.regionalHydroSitingVersion !== undefined);
+      (!regional || territorial || isSoloRegionalGame(game));
     const unavailable = (reason: string) => ({
       color: "var(--blackout-red)",
       reason,

@@ -1956,7 +1956,6 @@ it("keeps a running plant's reading and glyph while showing capacity constructio
 
 it("identifies an off-map dam by name in Fleet", () => {
   const game = createGame({ scenarioId: 114, seed: 931 });
-  game.regionalHydroSitingVersion = 1;
   const facility = game.facilities.find(({ fuel }) => fuel === "Hydro")!;
   delete facility.tileId;
   delete facility.startingAssetId;

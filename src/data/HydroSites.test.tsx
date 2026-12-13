@@ -12,14 +12,15 @@ import {
 } from "./HydroSites";
 import { getViableLocationCount } from "./FacilitySites";
 import { createGame } from "../testing/Simulator";
-import { GENERATORS } from "./Facilities";
+import { GENERATORS, getBuildFacilityQuote } from "./Facilities";
+import { regionalOffMapHydroSites } from "../helpers/RegionalMap";
 import gameReducer, {
   buildFacility,
   sellFacility,
   generateNewTimeline,
   tickState,
 } from "../reducers/Game";
-import { FacilityShoppingType, GameType } from "../Types";
+import { FacilityShoppingType, GameType, isStorage } from "../Types";
 const MW = 1000000;
 const sites = [10, 25, 80].map((n) => ({
   id: String(n),
@@ -89,30 +90,25 @@ it("reserves explicit starts first and preserves authored fleet order and exact 
   s.location.resources = { hydro: false };
   expect(resolveStartingHydroSites(s.location, [fleet[1]])).toEqual([large.id]);
 });
-it("ignores unreviewed site metadata on published boards and rejects invalid Hydro orders", () => {
+it("reserves exactly the requested off-map dam and rejects invalid orders", () => {
   const s = state();
-  delete s.regionalHydroSitingVersion;
-  const largest = getHydroAvailability(s, MW).largest!;
-  // Rounding creates equal ceilings; leave one largest site for these exhaustion checks.
-  s.commissionedHydroSiteIds = getHydroAvailability(s, MW)
-    .remaining.filter(
-      (site) => site.maxPeakW === largest.maxPeakW && site.id !== largest.id,
-    )
-    .map((site) => site.id);
-  const q = quote(s, largest.maxPeakW);
-  const first = gameReducer(
-    s,
-    buildFacility({
-      facility: { ...q, hydroSiteId: "forged" },
-      financed: false,
-    }),
-  );
+  const [largest] = regionalOffMapHydroSites(s);
+  const q = getBuildFacilityQuote(s, {
+    name: "Hydro",
+    fuel: "Hydro",
+    hydroSiteId: largest.id,
+    peakW: largest.maxPeakW,
+  });
+  if (!q || isStorage(q)) throw new Error("Expected an off-map Hydro quote");
+  expect(q.hydroSiteId).toBe(largest.id);
+  const first = gameReducer(s, buildFacility({ facility: q, financed: false }));
   expect(first.facilities[0].hydroSiteId).toBe(largest.id);
   expect(first.facilities[0].peakW).toBe(largest.maxPeakW);
   expect(
     gameReducer(first, buildFacility({ facility: q, financed: false })),
   ).toEqual(first);
   for (const facility of [
+    { ...q, hydroSiteId: "forged" },
     { ...q, peakW: largest.maxPeakW + 1, maxPeakW: 1e15 },
     { ...q, name: "Wind" },
     { ...q, fuel: "Wind" as const },

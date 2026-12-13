@@ -43,6 +43,7 @@ import {
   territoryFade,
 } from "./HexNeighbors";
 import { cos } from "./Libm";
+import { isSoloRegionalGame } from "./ExpansionContext";
 import { requiredTerrain } from "./TechnologySiting";
 import { readTerritoryDisasters } from "./TerritoryDisasters";
 import { isCityRiver, isCityTerrain } from "./CityTerrain";
@@ -51,7 +52,7 @@ import type { TerritoryTileView } from "./TerritoryMapState";
 
 const HOME = { q: 0, r: 0 };
 const MIN_CONNECTED_BUILD_SITES = 2;
-/** Published boards supply a pair of illustrative reservoirs when freshwater is scarce. */
+/** Regional co-op grids without shared territory offer illustrative reservoirs. */
 const MIN_RESERVOIR_OFFERS = 2;
 /** Use the same local matching tolerance as the surveyed shared map. */
 const MAX_SURVEYED_DAM_DISTANCE = 0.85;
@@ -162,7 +163,7 @@ function remainingNamedDams(
     | "customScenario"
     | "commissionedHydroSiteIds"
     | "date"
-    | "regionalHydroSitingVersion"
+    | "multiplayer"
     | "utilityExpansion"
     | "territoryNetwork"
   >,
@@ -171,7 +172,7 @@ function remainingNamedDams(
   const { status, remaining } = getHydroAvailability(
     {
       ...game,
-      date: game.regionalHydroSitingVersion === 1 ? game.date : undefined,
+      date: isSoloRegionalGame(game) ? game.date : undefined,
       facilities: [...facilities],
     },
     1e6,
@@ -194,7 +195,7 @@ function layoutFor(
     | "utilityExpansion"
     | "territoryNetwork"
     | "regionalMapVersion"
-    | "regionalHydroSitingVersion"
+    | "multiplayer"
   >,
   geography: RegionalGeography,
   facilities: readonly FacilityOperatingType[],
@@ -203,7 +204,7 @@ function layoutFor(
 ) {
   const physical = geography.waterMaskAt !== undefined;
   const bankedWater = game.regionalMapVersion === 5;
-  const namedSiting = game.regionalHydroSitingVersion === 1;
+  const namedSiting = isSoloRegionalGame(game);
   const sample = (cell: HexCoordinate): Cell => {
     const terrain = geography.terrainAt(cell);
     const passageOnly = geography.passageOnlyAt?.(cell);
@@ -385,7 +386,7 @@ function layoutFor(
 
   for (const facility of facilities) {
     if (projectedFacilities.has(facility.id)) continue;
-    if (isOffMapRegionalHydro(game, facility)) continue;
+    if (isOffMapRegionalHydro(namedSiting, facility)) continue;
     const fixed =
       isChernobyl(game) &&
       facility.startingAssetId &&
@@ -426,7 +427,7 @@ function layoutFor(
   }
 
   if (!namedSiting) {
-    // Replay the two-offer placement rule used on published solo boards.
+    // Regional grids outside solo play use their inventory for untargeted offers.
     for (const dam of remainingNamedDams(game, facilities)) {
       if (reservoirs.filter(available).length >= MIN_RESERVOIR_OFFERS) break;
       const spare = firstSite(
@@ -623,8 +624,9 @@ const layouts = new WeakMap<
 function regionalLayout(game: GameType, sources?: DataCenterCustomerSources) {
   const facilities = [...game.facilities].sort((a, b) => a.id - b.id);
   const citySize = growCitySize(game);
+  const namedSiting = isSoloRegionalGame(game);
   const legacyHydroOffers =
-    game.regionalHydroSitingVersion === 1 && isLegacyEraGame(game)
+    namedSiting && isLegacyEraGame(game)
       ? LEGACY_HYDRO_SITES.filter(
           ({ availableFromYear }) => game.date.year >= availableFromYear,
         ).length
@@ -635,7 +637,7 @@ function regionalLayout(game: GameType, sources?: DataCenterCustomerSources) {
     game.seed,
     game.startingYear,
     game.regionalMapVersion,
-    game.regionalHydroSitingVersion,
+    namedSiting,
     citySize,
     legacyHydroOffers,
     game.commissionedHydroSiteIds,
@@ -692,12 +694,13 @@ function regionalLayout(game: GameType, sources?: DataCenterCustomerSources) {
 
 /** A constructed regional dam without a tile is supplied from the wider region. */
 export function isOffMapRegionalHydro(
-  game: Pick<GameType, "regionalHydroSitingVersion">,
+  soloRegional: boolean,
   facility: FacilityOperatingType,
 ): boolean {
   return (
-    game.regionalHydroSitingVersion === 1 &&
+    soloRegional &&
     isConventionalHydro(facility) &&
+    !!facility.hydroSiteId &&
     facility.tileId === undefined &&
     (facility.minuteOperational ?? Infinity) > 0
   );
@@ -705,7 +708,7 @@ export function isOffMapRegionalHydro(
 
 /** Remaining names without a surveyed, vacant freshwater hex on the active board. */
 export function regionalOffMapHydroSites(game: GameType): readonly HydroSite[] {
-  if (game.regionalHydroSitingVersion !== 1) return [];
+  if (!isSoloRegionalGame(game)) return [];
   return regionalLayout(game, layouts.get(game.location)?.sources).layout
     .offMapHydroSites;
 }

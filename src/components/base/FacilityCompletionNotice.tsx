@@ -10,6 +10,7 @@ import { constructionCompletionTitle } from "../../helpers/BuildConsequences";
 import { formatFacilitySize } from "../../helpers/Format";
 import { navigate } from "../../reducers/Card";
 import { getHydroSite } from "../../data/HydroSites";
+import { isSoloRegionalGame } from "../../helpers/ExpansionContext";
 import { isOffMapRegionalHydro } from "../../helpers/RegionalMap";
 import { NotificationCard, NotificationLink } from "./NotificationActions";
 import {
@@ -52,9 +53,7 @@ export default function FacilityCompletionNotice({
   const dispatch = useAppDispatch();
   const notice = useAppSelector(selectConstructionPause);
   const facilities = useAppSelector(({ game }) => game.facilities);
-  const regionalHydroSitingVersion = useAppSelector(
-    ({ game }) => game.regionalHydroSitingVersion,
-  );
+  const soloRegional = useAppSelector(({ game }) => isSoloRegionalGame(game));
   const card = useAppSelector(({ card }) => card.name);
   const [menu, setMenu] = React.useState<HTMLElement | null>(null);
   const selectedProject = React.useRef<number>();
@@ -71,7 +70,7 @@ export default function FacilityCompletionNotice({
   if (!notice || !completed?.length) return null;
 
   function facilityDestination(facility: FacilityOperatingType) {
-    return isOffMapRegionalHydro({ regionalHydroSitingVersion }, facility)
+    return isOffMapRegionalHydro(soloRegional, facility)
       ? "FLEET"
       : "FACILITIES";
   }

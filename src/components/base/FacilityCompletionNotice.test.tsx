@@ -133,7 +133,6 @@ it("doesn't repeat a finished project's pause after changing speed and pausing b
 
 it("opens Fleet from the completion notice for an off-map Hydro project", () => {
   const game = createGame({ scenarioId: 114, seed: 931 });
-  game.regionalHydroSitingVersion = 1;
   const facility = game.facilities.find(({ fuel }) => fuel === "Hydro")!;
   delete facility.tileId;
   delete facility.startingAssetId;

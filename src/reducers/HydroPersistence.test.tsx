@@ -147,27 +147,15 @@ it("restores a sold dam's chosen river tile when its save is reopened", () => {
   expect(parseSave(active)).toBeNull();
 });
 
-it.each([3, 4, 5] as const)(
-  "reopens a paid river connection after the commissioned dam is sold on map v%i",
-  checkPaidDam,
-);
-
-function checkPaidDam(regionalMapVersion: 3 | 4 | 5) {
-  let state: GameType = {
-    ...createGame({ scenarioId: 114, seed: 123 }),
-    regionalMapVersion,
-  };
-  if (regionalMapVersion < 5) delete state.regionalHydroSitingVersion;
-  // The physical maps need a route from the opening grid to the Kafue.
-  const route =
-    regionalMapVersion >= 4
-      ? ([
-          "frontier:-2:2",
-          "frontier:-3:2",
-          "frontier:-4:2",
-          "frontier:-4:3",
-        ] as const)
-      : [];
+it("reopens a paid river connection after the commissioned dam is sold", () => {
+  let state = createGame({ scenarioId: 114, seed: 123 });
+  // Extend the grid from Lusaka to the Kafue.
+  const route = [
+    "frontier:-2:2",
+    "frontier:-3:2",
+    "frontier:-4:2",
+    "frontier:-4:3",
+  ] as const;
   for (const tileId of route) {
     const quote = regionalConnectionQuotes(state).get(tileId)!;
     state = dispatch(state, acquireTile({ tileId, quoteKey: quote.quoteKey }));
@@ -177,7 +165,7 @@ function checkPaidDam(regionalMapVersion: 3 | 4 | 5) {
   const river = views.find(
     ({ tile }) =>
       tile.terrain === "river" &&
-      (regionalMapVersion < 5 || tile.hydroSiteId === "kafue-gorge-zmb") &&
+      tile.hydroSiteId === "kafue-gorge-zmb" &&
       quotes.has(tile.id),
   )?.tile;
   if (!river) throw new Error("Expected a connectable Hydro river site");
@@ -262,7 +250,7 @@ function checkPaidDam(regionalMapVersion: 3 | 4 | 5) {
     reserved: true,
   });
   expect(plot?.operatingFacility).toBeUndefined();
-}
+});
 
 it("rejects invalid starting Hydro through initialization without silently dropping plants", () => {
   for (const facilities of [

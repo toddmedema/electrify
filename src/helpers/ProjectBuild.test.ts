@@ -211,20 +211,6 @@ it("quotes Hydro only at named regional sites when a plot is selected", () => {
   expect(
     getBuildFacilityQuote(game, hydroProject, undefined, scenery.id),
   ).toBeUndefined();
-
-  const published = {
-    ...game,
-    regionalMapVersion: 4,
-    regionalHydroSitingVersion: undefined,
-  } as const;
-  const legacyQuotes = projectMapSites(
-    published,
-    hydroProject,
-    regionalMapViews(published),
-  );
-  expect(
-    [...legacyQuotes.values()].some(({ tile }) => tile.maxPeakW === 0),
-  ).toBe(true);
 });
 
 it("keeps the selected dam's cap available when the requested plant is oversized", () => {

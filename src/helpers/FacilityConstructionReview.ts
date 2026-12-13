@@ -1,6 +1,7 @@
 import { TICK_MINUTES, YEARS_PER_TICK } from "../Constants";
 import type { FacilityShoppingType, GameType, TerritoryTileId } from "../Types";
 import { getDateFromMinute } from "./DateTime";
+import { isSoloRegionalGame } from "./ExpansionContext";
 import { facilityLoanMonths, purchaseTerms } from "./Financials";
 import { hasTerritoryNetwork } from "./TerritoryTiles";
 
@@ -45,7 +46,7 @@ export function facilityConstructionReview(
   const buildYears = facilityBuildYears(game, facility);
   const online = estimatedFacilityOnlineDate(game, buildYears);
   const hydroSiteId =
-    (tileId !== undefined || game.regionalHydroSitingVersion === 1) &&
+    (tileId !== undefined || isSoloRegionalGame(game)) &&
     !game.multiplayer?.territorial &&
     !hasTerritoryNetwork(game)
       ? facility.hydroSiteId
