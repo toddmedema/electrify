@@ -17,7 +17,6 @@ import {
 import { projectMapSites, selectProject } from "./ProjectBuild";
 import {
   regionalMapViews,
-  regionalOffMapHydroSites,
   regionalProjectSites,
   validRegionalPlacements,
 } from "./RegionalMap";
@@ -264,46 +263,17 @@ describe("Los Angeles wildfire (scenario 111)", () => {
     return game;
   };
 
-  it("offers conventional Hydro off-map and keeps Pumped Hydro on suitable land", () => {
+  it("offers Hydro and Pumped Hydro no plains, forest or other unsuitable tile", () => {
     const game = base();
     const views = regionalMapViews(game);
-    const [hydro, pumped] = BOUND;
-    expect(regionalProjectSites(views, siting(hydro))).toEqual([]);
-    expect(regionalOffMapHydroSites(game).length).toBeGreaterThan(0);
-    const pumpedSites = regionalProjectSites(views, siting(pumped));
-    expect(pumpedSites.length).toBeGreaterThan(0);
-    expectOnlyNeededTerrain(pumpedSites, pumped, "LA");
+    for (const tech of BOUND.filter(({ name }) => name.includes("Hydro"))) {
+      const sites = regionalProjectSites(views, siting(tech));
+      expect(sites.length).toBeGreaterThan(0);
+      expectOnlyNeededTerrain(sites, tech, "LA");
+    }
   });
 
-  it("buys a named off-map Hydro project and refuses to put it on plains", () => {
-    const game = base();
-    const hydro = BOUND[0];
-    const site = regionalOffMapHydroSites(game).find(
-      ({ maxPeakW }) => maxPeakW >= peakW(hydro),
-    )!;
-    const facility = { ...selection(hydro), hydroSiteId: site.id };
-    const plains = regionalMapViews(game).find(
-      ({ tile, buildSite }) => tile.terrain === "plains" && buildSite,
-    )!.tile;
-    expect(
-      gameReducer(
-        game,
-        buildFacility({ facility, financed: false, tileId: plains.id }),
-      ),
-    ).toBe(game);
-    const built = gameReducer(
-      game,
-      buildFacility({ facility, financed: false }),
-    );
-    expect(built.facilities).toHaveLength(game.facilities.length + 1);
-    const plant = built.facilities.find(
-      ({ hydroSiteId }) => hydroSiteId === site.id,
-    );
-    expect(plant).toBeDefined();
-    expect(plant?.tileId).toBeUndefined();
-  });
-
-  it.each(["Pumped Hydro", "Geothermal"] as const)(
+  it.each(["Hydro", "Pumped Hydro", "Geothermal"] as const)(
     "builds %s on a suited tile and refuses a plains tile",
     (name) => {
       const game = base();
@@ -339,7 +309,6 @@ describe("Los Angeles wildfire (scenario 111)", () => {
 describe("plants an earlier version placed on ordinary land", () => {
   it("keep their regional tile", () => {
     const game = createGame({ scenarioId: 111, seed: 20261201 });
-    delete game.regionalHydroSitingVersion;
     currentTick(game)!.cash = 5e10;
     const views = regionalMapViews(game);
     const plains = views.find(
@@ -351,11 +320,7 @@ describe("plants an earlier version placed on ordinary land", () => {
       const [site] = regionalProjectSites(views, siting(tech));
       const built = gameReducer(
         game,
-        buildFacility({
-          facility: quote,
-          financed: false,
-          tileId: site.id,
-        }),
+        buildFacility({ facility: quote, financed: false, tileId: site.id }),
       );
       const plant = built.facilities.find(({ tileId }) => tileId === site.id)!;
       const legacy = {

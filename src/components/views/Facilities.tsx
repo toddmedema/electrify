@@ -41,8 +41,6 @@ import FacilityContextMenu, { FacilityMenuTarget } from "./FacilityContextMenu";
 import { facilityGroupMoves } from "./FacilitySelection";
 import { TickThrottle } from "../../helpers/RenderThrottle";
 import { currentGenerationW } from "../../helpers/GameSelectors";
-import { isOffMapRegionalHydro } from "../../helpers/RegionalMap";
-import { getHydroSite } from "../../data/HydroSites";
 import {
   AcquireUtilityAction,
   FacilityOperatingType,
@@ -231,9 +229,6 @@ function FacilityListItem(props: FacilityListItemProps): React.JSX.Element {
       "facilityActions",
     )
   );
-  const offMapDam = isOffMapRegionalHydro(game, facility)
-    ? getHydroSite(facility.hydroSiteId ?? "")?.name
-    : undefined;
   const underConstruction = facility.yearsToBuildLeft > 0;
   const waitingForGrid = facility.yearsToBuildLeft === AWAITING_TILE_CONNECTION;
   const permanentlyShutdown = facilityPermanentlyShutdown(
@@ -530,7 +525,6 @@ function FacilityListItem(props: FacilityListItemProps): React.JSX.Element {
               aria-describedby={repowering ? repowerProgressId : undefined}
               aria-label={
                 `Inspect ${facility.name}` +
-                (offMapDam ? `, ${offMapDam}` : "") +
                 (hasTerritoryNetwork(game) &&
                 territoryName(facilityTerritoryId(facility))
                   ? `, ${territoryName(facilityTerritoryId(facility))}`
@@ -553,11 +547,6 @@ function FacilityListItem(props: FacilityListItemProps): React.JSX.Element {
                   name={
                     <>
                       <span className="facilityName">{facility.name}</span>
-                      {offMapDam && (
-                        <span className="facilityTerritoryLabel">
-                          {offMapDam}
-                        </span>
-                      )}
                       {hasTerritoryNetwork(game) &&
                         territoryName(facilityTerritoryId(facility)) && (
                           <span className="facilityTerritoryLabel">

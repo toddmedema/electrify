@@ -130,36 +130,3 @@ it("doesn't repeat a finished project's pause after changing speed and pausing b
   });
   expect(completion()).not.toBeInTheDocument();
 });
-
-it("opens Fleet from the completion notice for an off-map Hydro project", () => {
-  const game = createGame({ scenarioId: 114, seed: 931 });
-  game.regionalHydroSitingVersion = 1;
-  const facility = game.facilities.find(({ fuel }) => fuel === "Hydro")!;
-  delete facility.tileId;
-  delete facility.startingAssetId;
-  facility.hydroSiteId = "kafue-gorge-zmb";
-  facility.minuteCreated = 1;
-  facility.minuteOperational = 1440;
-  store.dispatch(quit());
-  store.dispatch(resume(game));
-  store.dispatch(loaded());
-  store.dispatch(setSpeed("PAUSED"));
-  store.dispatch(
-    showFacilityCompletionPause({
-      facilityIds: [facility.id],
-      minute: game.date.minute,
-      resumeSpeed: "NORMAL",
-    }),
-  );
-  render(
-    <Provider store={store}>
-      <FacilityCompletionNotice />
-    </Provider>,
-  );
-  fireEvent.click(
-    screen.getByRole("button", { name: "Show Kafue Gorge in Fleet" }),
-  );
-  expect(store.getState().card.name).toBe("FLEET");
-  expect(store.getState().ui.selectedFacilityId).toBe(facility.id);
-  expect(store.getState().ui.mapFocus).toBeUndefined();
-});

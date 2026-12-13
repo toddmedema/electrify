@@ -43,22 +43,19 @@ import {
 } from "./TerritoryConnections";
 import { currentTick } from "./GameSelectors";
 import { facilityConstructionReview } from "./FacilityConstructionReview";
-import { projectSiteSizeIssue } from "./SiteLimitCopy";
 import { getDateFromMinute, MINUTES_PER_MONTH } from "./DateTime";
 
 /** Only identity, options and size survive a site change; prices are always resolved again. */
-export type ProjectSelection = Pick<FacilityShoppingType, "hydroSiteId"> &
-  (
-    | (Pick<
-        GeneratorShoppingType,
-        "name" | "fuel" | "peakW" | "gasCycle" | "resilience"
-      > & { peakWh?: undefined })
-    | (Pick<StorageShoppingType, "name" | "peakW" | "peakWh"> & {
-        fuel?: undefined;
-        gasCycle?: undefined;
-        resilience?: undefined;
-      })
-  );
+export type ProjectSelection =
+  | (Pick<
+      GeneratorShoppingType,
+      "name" | "fuel" | "peakW" | "gasCycle" | "resilience"
+    > & { peakWh?: undefined })
+  | (Pick<StorageShoppingType, "name" | "peakW" | "peakWh"> & {
+      fuel?: undefined;
+      gasCycle?: undefined;
+      resilience?: undefined;
+    });
 export const selectProject = (
   facility: FacilityShoppingType,
 ): ProjectSelection =>
@@ -163,11 +160,7 @@ export function projectSiteQuote(
     const facility =
       tile && getBuildFacilityQuote(game, project, undefined, tileId);
     if (!tile || !facility || facility.viableLocationsRemaining === 0)
-      return {
-        reason:
-          (tile && projectSiteSizeIssue(tile, project)) ||
-          "This technology or size is unavailable at this site.",
-      };
+      return { reason: "This technology or size is unavailable at this site." };
     if (territorial) {
       const availability = multiplayerBuildAvailability(game, facility, tileId);
       if (!availability.buildable) return { reason: availability.reason };
@@ -187,10 +180,7 @@ export function projectSiteQuote(
     !territoryTileInventory(game, tileId).remaining
   )
     return {
-      reason:
-        project.fuel === "Hydro" && project.peakWh === undefined
-          ? (projectSiteSizeIssue(tile, project) ?? "No sites available")
-          : "No sites available",
+      reason: "No sites available",
     };
   const pending = pendingTileConnections(game).get(tileId);
   if (pending)
@@ -218,11 +208,7 @@ export function projectSiteQuote(
     tileId,
   );
   if (!facility)
-    return {
-      reason:
-        projectSiteSizeIssue(tile, project) ??
-        "This technology or size is unavailable at this site.",
-    };
+    return { reason: "This technology or size is unavailable at this site." };
   const availability = territoryBuildAvailability(
     projected,
     facility,
@@ -245,29 +231,6 @@ export type ReadyProjectSite = Extract<
   { facility: FacilityShoppingType }
 >;
 
-/** Quote a named Hydro project away from the visible map with no connection purchase. */
-export function regionalHydroProjectQuote(
-  game: GameType,
-  project: ProjectSelection,
-  hydroSiteId: string,
-) {
-  const facility = getBuildFacilityQuote(game, { ...project, hydroSiteId });
-  if (!facility)
-    return { reason: "This technology or size is unavailable at this site." };
-  return {
-    facility,
-    tile: undefined,
-    owned: true,
-    connection: undefined,
-    connectionCost: 0,
-  };
-}
-
-export type ReadyRegionalHydroProject = Extract<
-  ReturnType<typeof regionalHydroProjectQuote>,
-  { facility: FacilityShoppingType }
->;
-
 /** Price the displayed sites for all map modes using their authoritative placement rules. */
 export function projectMapSites(
   game: GameType,
@@ -279,37 +242,6 @@ export function projectMapSites(
   const regional = !territorial && !network;
   const connections = network ? tilePurchaseQuotes(game, views) : undefined;
   if (regional) {
-    const conventionalHydro =
-      project.fuel === "Hydro" && project.peakWh === undefined;
-    if (conventionalHydro && game.regionalHydroSitingVersion === 1) {
-      // Each named site is quoted on its own cap. A small site must not
-      // blank the price of a larger one, or paint a price where it cannot fit.
-      return new Map<TerritoryMapTileKey, ReadyProjectSite>(
-        regionalProjectSites(views, project).flatMap((tile) => {
-          if (!(project.peakW <= tile.maxPeakW)) return [];
-          const facility = getBuildFacilityQuote(
-            game,
-            project,
-            undefined,
-            tile.id,
-          );
-          return facility && facility.viableLocationsRemaining !== 0
-            ? [
-                [
-                  territoryMapTileKey(tile),
-                  {
-                    facility,
-                    tile,
-                    owned: true,
-                    connection: undefined,
-                    connectionCost: 0,
-                  },
-                ],
-              ]
-            : [];
-        }),
-      );
-    }
     // Regional engineering prices are shared. Only the urban parcel premium varies by site.
     const quotes = new Map<boolean, FacilityShoppingType | undefined>();
     return new Map<TerritoryMapTileKey, ReadyProjectSite>(
@@ -352,18 +284,13 @@ export function projectMapSites(
 }
 
 /** Total capital price, before choosing cash or loan terms in the final review. */
-export function projectSiteCapitalCost(
-  quote: ReadyProjectSite | ReadyRegionalHydroProject,
-): number {
+export function projectSiteCapitalCost(quote: ReadyProjectSite): number {
   return quote.connectionCost + quote.facility.buildCost;
 }
 
 export function projectReview(
   game: GameType,
-  quote: Pick<
-    ReadyProjectSite | ReadyRegionalHydroProject,
-    "facility" | "tile" | "connection"
-  >,
+  quote: Pick<ReadyProjectSite, "facility" | "tile" | "connection">,
   financed: boolean,
   availableCash = currentTick(game)?.cash ?? 0,
 ) {
@@ -371,7 +298,7 @@ export function projectReview(
     game,
     quote.facility,
     financed,
-    quote.tile?.id,
+    quote.tile.id,
   );
   const required =
     (quote.connection?.price ?? 0) + construction.terms.amountDue;

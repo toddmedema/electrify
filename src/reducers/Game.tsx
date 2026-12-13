@@ -1711,7 +1711,6 @@ export const gameSlice = createSlice({
       delete state.regionalConnections;
       delete state.retiredRegionalDams;
       delete state.regionalMapVersion;
-      delete state.regionalHydroSitingVersion;
       delete state.territoryWeather;
       delete state.campaign;
       delete state.desktopAchievements;
@@ -2034,11 +2033,13 @@ export const gameSlice = createSlice({
 
       const utilityExpansion = isUtilityExpansionGame(state);
       const tutorialMap = isTutorialMapGame(state);
-      if (!state.multiplayer && !utilityExpansion && !tutorialMap) {
-        state.regionalHydroSitingVersion = 1;
-        if (!authoredWildfire(state))
-          state.regionalMapVersion = CURRENT_REGIONAL_MAP_VERSION;
-      }
+      if (
+        !state.multiplayer &&
+        !utilityExpansion &&
+        !tutorialMap &&
+        !authoredWildfire(state)
+      )
+        state.regionalMapVersion = CURRENT_REGIONAL_MAP_VERSION;
       if (utilityExpansion || tutorialMap) {
         const tutorialStarter =
           tutorialMap && hasCompactTutorialMap(scenario.id);
@@ -2709,23 +2710,6 @@ export function previewUtilityAcquisition(
   };
 }
 
-/** Use the priced site's identity, or the standard best fit for an untargeted build. */
-function constructionHydroSiteId(
-  game: GameType,
-  facility: FacilityShoppingType,
-  territoryId: TerritoryId,
-  tileId?: import("../Types").TerritoryTileId,
-): string | undefined {
-  if (!isConventionalHydro(facility)) return undefined;
-  return (
-    facility.hydroSiteId ??
-    (game.multiplayer?.territorial
-      ? multiplayerHydroAvailability(game, facility.peakW, tileId)
-      : getHydroAvailability(game, facility.peakW, territoryId, tileId)
-    ).selected?.id
-  );
-}
-
 /** Forecast the year on either side of the selected project's actual commissioning tick. */
 export function previewFacilityBuild(
   game: GameType,
@@ -2750,7 +2734,7 @@ export function previewFacilityBuild(
       : undefined;
   if (placement && !placement.buildable) throw new Error(placement.reason);
   const selectedTileId = placement?.tileId ?? tileId;
-  if (selectedTileId !== undefined || facility.hydroSiteId !== undefined) {
+  if (selectedTileId !== undefined) {
     const priced = getMatchingBuildFacilityQuote(
       snapshot,
       facility,
@@ -2762,15 +2746,24 @@ export function previewFacilityBuild(
     // Reprice the quote while retaining preview-only construction timing overrides.
     facility = { ...priced, yearsToBuild: facility.yearsToBuild };
   }
-  const hydroSiteId = constructionHydroSiteId(
-    snapshot,
-    facility,
-    territoryId,
-    selectedTileId,
-  );
+  const hydroSite = isConventionalHydro(facility)
+    ? (snapshot.multiplayer?.territorial
+        ? multiplayerHydroAvailability(
+            snapshot,
+            facility.peakW,
+            placement?.tileId,
+          )
+        : getHydroAvailability(
+            snapshot,
+            facility.peakW,
+            territoryId,
+            placement?.tileId,
+          )
+      ).selected
+    : undefined;
   buildFacilityHelper(
     snapshot,
-    { ...facility, ...(hydroSiteId ? { hydroSiteId } : {}) },
+    { ...facility, ...(hydroSite ? { hydroSiteId: hydroSite.id } : {}) },
     { financed: false },
   );
   const added = snapshot.facilities.find(({ id }) => !existingIds.has(id));
@@ -3005,18 +2998,9 @@ function applyBuildFacility(
         )
       : undefined;
   if (placement && !placement.buildable) return false;
-  // Unreviewed catalogue snapshots on published boards treat the site ID as
-  // preview metadata. On versioned solo boards, it identifies the requested dam.
-  const order =
-    state.regionalHydroSitingVersion !== 1 &&
-    "buildCost" in project &&
-    payload.reviewKey === undefined &&
-    project.hydroSiteId !== undefined
-      ? { ...project, hydroSiteId: undefined }
-      : project;
   const requested = getMatchingBuildFacilityQuote(
     placementGame,
-    order,
+    project,
     territoryId,
     placement?.tileId ?? regionalTileId,
   );
@@ -3041,14 +3025,21 @@ function applyBuildFacility(
       return false;
   }
   const hydro = isConventionalHydro(requested);
-  const hydroSiteId = constructionHydroSiteId(
-    placementGame,
-    requested,
-    territoryId,
-    placement?.tileId ?? regionalTileId,
-  );
-  if (hydro && (state.date.year <= 1882 || !hydroSiteId)) return false;
-  const built = hydroSiteId ? { ...requested, hydroSiteId } : requested;
+  const hydroSite = hydro
+    ? territorial
+      ? multiplayerHydroAvailability(state, requested.peakW, placement?.tileId)
+      : getHydroAvailability(
+          placementGame,
+          requested.peakW,
+          territoryId,
+          placement?.tileId,
+        )
+    : undefined;
+  if (hydro && (state.date.year <= 1882 || hydroSite?.status !== "available"))
+    return false;
+  const built = hydro
+    ? { ...requested, hydroSiteId: hydroSite!.selected!.id }
+    : requested;
   const now = getTimeFromTimeline(state.date.minute, state.timeline);
   const { amountDue } = purchaseTerms(
     built.buildCost,
@@ -3096,7 +3087,7 @@ function applyBuildFacility(
     payload.reviewKey !==
       facilityConstructionReview(
         state,
-        requested,
+        built,
         payload.financed,
         placement?.tileId ?? regionalTileId,
       ).key
@@ -3243,24 +3234,16 @@ function applySellFacility(state: GameType, id: number): boolean {
   const ownedState = `${sold.name}:${sold.peakWh ?? sold.peakW}:${sold.loanAmountTotal > 0 || sold.repowerLoan ? "financed" : "cash"}`;
   if (
     !state.multiplayer &&
+    sold.tileId &&
+    regionalTileCoordinates(sold.tileId) &&
     isConventionalHydro(sold) &&
     sold.hydroSiteId &&
     state.commissionedHydroSiteIds.includes(sold.hydroSiteId)
-  ) {
-    const damTile =
-      sold.tileId ??
-      (state.regionalHydroSitingVersion === 1 &&
-      (sold.minuteOperational ?? Infinity) <= 0
-        ? regionalMapViews(state).find(
-            ({ operatingFacility }) => operatingFacility?.id === sold.id,
-          )?.tile.id
-        : undefined);
-    if (damTile && regionalTileCoordinates(damTile))
-      (state.retiredRegionalDams ??= []).push({
-        siteId: sold.hydroSiteId,
-        tileId: damTile,
-      });
-  }
+  )
+    (state.retiredRegionalDams ??= []).push({
+      siteId: sold.hydroSiteId,
+      tileId: sold.tileId,
+    });
   // Before the opening clock starts, selling an instant build also releases its dam site.
   if (state.multiplayer?.buildingStartingGrid && isConventionalHydro(sold))
     state.commissionedHydroSiteIds = state.commissionedHydroSiteIds.filter(
@@ -3402,8 +3385,6 @@ function applyBuildTransmissionLine(
   );
   if (now.cash < amountDue) return false;
   now.cash -= amountDue;
-  const instant =
-    state.multiplayer?.buildingStartingGrid && isPeerCorridorId(corridor.id);
   const line: TransmissionLineOperatingType = {
     id:
       state.transmission.lines.reduce(
@@ -3415,15 +3396,15 @@ function applyBuildTransmissionLine(
     capacityW: corridor.capacityW,
     buildCost: corridor.buildCost,
     annualOperatingCost: corridor.annualOperatingCost,
-    yearsToBuildLeft: instant ? 0 : corridor.yearsToBuild,
+    yearsToBuildLeft: corridor.yearsToBuild,
     minuteCreated: state.date.minute,
     financed,
     loanAmountLeft: loanAmount,
     loanMonthlyPayment: monthlyPayment,
     interestRate: financed ? state.interestRate : 0,
-    // A line never flows until settlement, even if it is already energized.
+    // Nothing flows until the line is energised, which is years away
     currentFlowW: 0,
-    constructionKgco2eTotal: instant ? 0 : corridor.constructionKgco2eTotal,
+    constructionKgco2eTotal: corridor.constructionKgco2eTotal,
   };
   state.transmission.lines.push(line);
   if (financed) refreshInterestRate(state, now.cash);

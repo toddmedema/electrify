@@ -28,12 +28,6 @@ export function useToolState<T>(
 
 // About two seconds at 60fps: long enough for a sheet to lay out and a forecast to arrive.
 const RESTORE_FRAMES = 120;
-const CANCEL_SCROLL_RESTORE = "electrify:cancel-scroll-restoration";
-
-/** Explicit navigation wins on every remembered scroll surface enclosing its target. */
-export function cancelRememberedScrollOnPath(target: HTMLElement) {
-  target.dispatchEvent(new Event(CANCEL_SCROLL_RESTORE, { bubbles: true }));
-}
 
 /**
  * Keeps an element's scroll position in the workspace memory, so a tool closed and reopened (or
@@ -51,11 +45,6 @@ export function useRememberedScroll(
   const tracked = React.useRef<{ element: HTMLElement; key: string }>();
   const pending = React.useRef<number>();
   const frame = React.useRef<number>();
-  const cancelRestoration = React.useCallback(() => {
-    if (frame.current !== undefined) cancelAnimationFrame(frame.current);
-    frame.current = undefined;
-    pending.current = undefined;
-  }, []);
   React.useEffect(
     () => () => {
       if (frame.current !== undefined) cancelAnimationFrame(frame.current);
@@ -88,19 +77,15 @@ export function useRememberedScroll(
   React.useLayoutEffect(() => {
     const element = ref.current;
     if (!element) return;
+    // The player taking over cancels a restore that is still waiting for content.
+    const takeOver = () => (pending.current = undefined);
     // While a restore is pending, clamped positions are ours, not the player's.
     const remember = () => {
       if (pending.current === undefined) memory.set(key, element.scrollTop);
     };
-    const intents = [
-      "wheel",
-      "touchstart",
-      "pointerdown",
-      "keydown",
-      CANCEL_SCROLL_RESTORE,
-    ] as const;
+    const intents = ["wheel", "touchstart", "pointerdown", "keydown"] as const;
     intents.forEach((type) =>
-      element.addEventListener(type, cancelRestoration, { passive: true }),
+      element.addEventListener(type, takeOver, { passive: true }),
     );
     element.addEventListener("scroll", remember);
     // Scroll events are asynchronous. A tab or dock button outside the list
@@ -108,9 +93,7 @@ export function useRememberedScroll(
     const document = element.ownerDocument;
     document.addEventListener("click", remember, true);
     return () => {
-      intents.forEach((type) =>
-        element.removeEventListener(type, cancelRestoration),
-      );
+      intents.forEach((type) => element.removeEventListener(type, takeOver));
       element.removeEventListener("scroll", remember);
       document.removeEventListener("click", remember, true);
     };

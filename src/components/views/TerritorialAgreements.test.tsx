@@ -138,7 +138,7 @@ it("submits the proposal opened for review after the host withdraws and replaces
   });
 });
 
-it("offers a connection with instant construction during starting grid setup", () => {
+it("waits for the clock before offering a connection from a starting grid", () => {
   const original = opening.multiplayer!.peers![0];
   render(
     view({
@@ -156,13 +156,12 @@ it("offers a connection with instant construction during starting grid setup", (
       },
     }),
   );
-  fireEvent.click(
-    screen.getByRole("button", {
+  expect(
+    screen.queryByRole("button", {
       name: `Review connection with ${original.name}`,
     }),
-  );
-  const review = screen.getByRole("dialog", {
-    name: `Propose connection to ${original.name}?`,
-  });
-  expect(within(review).getByText("Instant", { exact: true })).toBeVisible();
+  ).not.toBeInTheDocument();
+  expect(
+    screen.getByText("Shared border. Connect once the clock starts."),
+  ).toBeVisible();
 });

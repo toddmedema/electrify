@@ -1,5 +1,4 @@
 @use "../../layout-tokens" as *;
-@use "../../focus-visibility" as focus;
 
 // A tutorial step leaves the grid interactive. Phones reserve a row above the game.
 // Desktop cards float beside their target, or under the speed controls, and never take a row.
@@ -501,14 +500,13 @@
 }
 
 .tutorialTargetRing {
-  --tutorial-ring-line: #{focus.$guide-ring-width};
-  --tutorial-ring-gap: #{focus.$guide-ring-gap};
+  --tutorial-ring-line: 3px;
   --tutorial-ring-halo: 7px;
   position: fixed;
   z-index: 1240; // above the game, below the objective HUD (1250) and any dialog
   box-sizing: border-box;
   pointer-events: none;
-  border: focus.$guide-ring-stroke;
+  border: var(--tutorial-ring-line) solid var(--interactive-blue);
 
   // Absolutely positioned children of a bordered box start at its padding edge, so pulling
   // them out by the line width puts their outer edge exactly on the ring's outer edge.

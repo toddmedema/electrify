@@ -35,7 +35,6 @@ export const purchaseFacility =
     const beforeIds = new Set(
       getState().game.facilities.map((candidate) => candidate.id),
     );
-    const hydroSiteId = facility.hydroSiteId;
     const findBuilt = () =>
       getState().game.facilities.find(
         (candidate) =>
@@ -48,8 +47,6 @@ export const purchaseFacility =
             !!facility.resilience?.coldWeatherPackage &&
           !!candidate.resilience?.solarTrackers ===
             !!facility.resilience?.solarTrackers &&
-          (hydroSiteId === undefined ||
-            candidate.hydroSiteId === hydroSiteId) &&
           (tileId === undefined || candidate.tileId === tileId) &&
           (territoryId === undefined || candidate.territoryId === territoryId),
       );
@@ -77,10 +74,7 @@ export const purchaseFacility =
           message: "Reconnect to your match to start construction.",
         };
       const payload = {
-        facility: {
-          ...selectProject(facility),
-          ...(hydroSiteId !== undefined && { hydroSiteId }),
-        },
+        facility: selectProject(facility),
         financed,
         territoryId,
         ...(tileId !== undefined ? { tileId } : {}),
