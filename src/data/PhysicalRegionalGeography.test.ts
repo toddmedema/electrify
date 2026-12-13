@@ -1453,3 +1453,76 @@ it.each([
     expect(map.seasonalLakeAt?.({ q, r })).toBe(true);
   },
 );
+
+it.each([
+  [
+    "Bogota",
+    [-3, 2],
+    [-10, 5],
+    "the lower Bogotá through Tequendama toward the Magdalena",
+  ],
+  ["Calgary", [-1, 1], [-4, 1], "the Elbow through Glenmore and the foothills"],
+  ["Medellin", [4, -3], [6, -4], "the Aburrá toward the Porce"],
+  ["Bangkok", [7, 1], [4, 3], "the Bang Pakong across its lower river seam"],
+  ["Papeete", [1, 1], [2, -1], "the Papenoo gauge and surveyed marine outlet"],
+  [
+    "Papeete",
+    [-1, 1],
+    [0, 1],
+    "the Punaruu between its lower and upper valleys",
+  ],
+  ["Sydney", [-1, 0], [-1, -1], "the upper tidal Parramatta"],
+  ["Chittagong", [1, 0], [2, -1], "the Karnaphuli port face"],
+  ["Chittagong", [0, 1], [6, -2], "the Karnaphuli from the port to Kaptai"],
+  ["Seoul", [-1, -1], [-2, -1], "the western Han through Seoul"],
+  ["Seoul", [-1, -1], [1, 1], "the Han and Tancheon confluence"],
+  ["Darwin", [0, -1], [0, 2], "the surveyed Beagle Gulf passage to Middle Arm"],
+] as const)(
+  "surveyed geography %s connects %j to %j through %s",
+  (city, start, [q, r], _reach) => {
+    expect(connectedPhysicalWater(city, start, false)).toContainEqual({ q, r });
+  },
+);
+
+test("the Taravao isthmus stays dry between Tahiti's mountain peninsulas", () => {
+  const map = geography("Papeete");
+  expect(map.terrainAt({ q: 2, r: 2 })).toBe("hills");
+  expect(map.landTerrainAt({ q: 0, r: 1 })).toBe("mountain");
+  expect(map.terrainAt({ q: 2, r: -1 })).toBe("ocean");
+  expect(connectedPhysicalWater("Papeete", [-1, 1], false)).not.toContainEqual({
+    q: 2,
+    r: -1,
+  });
+});
+
+test("the Chittagong port correction keeps the north Halda branch connected to Kaptai", () => {
+  const route = connectedPhysicalWater("Chittagong", [2, -4], false);
+  expect(route).toContainEqual({ q: 6, r: -2 });
+  expect(route).toContainEqual({ q: 0, r: 1 });
+  expect(route).not.toContainEqual({ q: 0, r: 2 });
+});
+
+test("the corrected Han still reaches Paldang Lake and keeps the Jungnang branch", () => {
+  const map = geography("Seoul");
+  expect(map.terrainAt({ q: 3, r: 0 })).toBe("lake");
+  expect(map.waterMaskAt?.({ q: 1, r: 1 })).toBe(24);
+  expect(connectedPhysicalWater("Seoul", [-1, -1], false)).toContainEqual({
+    q: 3,
+    r: 0,
+  });
+  expect(connectedPhysicalWater("Seoul", [1, -1], false)).toContainEqual({
+    q: 2,
+    r: -2,
+  });
+});
+
+test("the Darwin Harbour correction keeps the city and its separate freshwater reservoir", () => {
+  const map = geography("Darwin");
+  expect(map.terrainAt({ q: 0, r: 0 })).toBe("city");
+  expect(map.terrainAt({ q: -1, r: 5 })).toBe("lake");
+  expect(map.passageOnlyAt?.({ q: 0, r: 2 })).toBe(true);
+  expect(connectedPhysicalWater("Darwin", [0, -1], false)).not.toContainEqual({
+    q: -1,
+    r: 5,
+  });
+});
