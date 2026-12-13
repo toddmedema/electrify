@@ -1,6 +1,13 @@
 import path from "node:path";
 import type { MapCanvas } from "../src/components/base/territory-3d/Types";
-import { expect, Page, test, enableMapFallback } from "./fixtures";
+import { TICK_MINUTES, TICK_MS } from "../src/Constants";
+import {
+  expect,
+  type Locator,
+  type Page,
+  test,
+  enableMapFallback,
+} from "./fixtures";
 import { openFleet } from "./layout";
 import { pauseBrowserClock } from "./browser-clock";
 
@@ -55,11 +62,17 @@ async function openChart(page: Page, theme: string, interfaceScale: number) {
   return pane;
 }
 
-async function start(page: Page, theme: string, interfaceScale = 1) {
+async function start(
+  page: Page,
+  theme: string,
+  interfaceScale = 1,
+  readyMap?: Locator,
+) {
   // Drive the real chart/tick timers on one clock. Shared-runner scheduling must not turn
   // a 100 ms midpoint into a >150 ms gap or move ticks outside the observation window.
   await page.clock.install();
   const pane = await openChart(page, theme, interfaceScale);
+  await readyMap?.waitFor();
   await pauseBrowserClock(page);
   await page.evaluate(() => {
     const probe = {
@@ -152,21 +165,66 @@ async function sample(page: Page) {
   return page.evaluate(() => window.__productionMotion!.stopSampling!());
 }
 
-async function startMotion(page: Page, projectName: string) {
+function readyMap(page: Page) {
+  return page.locator('canvas.territory3DCanvas[data-renderer="ready"]');
+}
+
+async function warmUpChart(
+  page: Page,
+  appbar: Locator,
+  map: Locator,
+  warmupTicks: number,
+) {
+  const readMap = () =>
+    map.evaluate((canvas: MapCanvas) => canvas.map3DDiagnostics!());
+  const clock = appbar.locator("[data-game-minute]");
+  await expect(clock).toHaveAttribute("data-game-minute", /^\d+$/);
+  const minute = Number(await clock.getAttribute("data-game-minute"));
+  await appbar.getByRole("button", { name: "slow speed", exact: true }).click();
+  const initialMap = await readMap();
+  await page.clock.runFor(warmupTicks * TICK_MS.SLOW);
+  const warmedMap = await readMap();
+  await expect(clock).toHaveAttribute(
+    "data-game-minute",
+    String(minute + warmupTicks * TICK_MINUTES),
+  );
+  await test.step("chart warmup paints at most once per game tick", async () => {
+    expect(warmedMap.graphicsQuality).toBe("high");
+    expect(warmedMap.motionAllowed).toBe(true);
+    const frames = warmedMap.frames - initialMap.frames;
+    expect(frames).toBeGreaterThan(0);
+    expect(frames).toBeLessThanOrEqual(warmupTicks);
+    await test
+      .info()
+      .attach("repair-proof:chart warmup paints at most once per game tick", {
+        body: "passed",
+        contentType: "text/plain",
+      });
+  });
+}
+
+async function startMotion(page: Page, projectName: string, map?: Locator) {
   await page.emulateMedia({ reducedMotion: "no-preference" });
   if (projectName === "desktop-chromium")
     await page.setViewportSize({ width: 1920, height: 1080 });
   const pane = await start(
     page,
     projectName.startsWith("mobile") ? "dark" : "light",
+    1,
+    map,
   );
   const appbar = page.locator("#appbar:visible").first();
   const chart = pane.getByRole("img", {
     name: /electricity supply and demand over the day/,
   });
-  await appbar.getByRole("button", { name: "slow speed", exact: true }).click();
   // The label stays clamped near the day's edges, then moves with the guide.
-  await page.clock.runFor(1200);
+  if (map) await warmUpChart(page, appbar, map, 6);
+  else {
+    await appbar
+      .getByRole("button", { name: "slow speed", exact: true })
+      .click();
+    await page.clock.runFor(1200);
+  }
   return { chart, appbar };
 }
 
@@ -204,7 +262,9 @@ test("1x advances the desktop chart and default High map together", async ({
 test("1x smoothly advances Now with stationary curves and snaps for inspection", async ({
   page,
 }, info) => {
-  const { chart } = await startMotion(page, info.project.name);
+  const map =
+    info.project.name === "desktop-chromium" ? readyMap(page) : undefined;
+  const { chart } = await startMotion(page, info.project.name, map);
   const canvas = chart.locator(".u-wrap > canvas");
   // Starting playback can finish status/layout changes; anchor the stationary-curve
   // observation after their debounced chart rebuild, before sampling ongoing ticks.
@@ -305,13 +365,9 @@ test.describe("larger chart text at high pixel density", () => {
     test.skip(info.project.name !== "desktop-chromium");
     await page.setViewportSize({ width: 1920, height: 1080 });
     await page.emulateMedia({ reducedMotion: "no-preference" });
-    await start(page, "dark", 1.25);
-    await page
-      .locator("#appbar:visible")
-      .first()
-      .getByRole("button", { name: "slow speed", exact: true })
-      .click();
-    await page.clock.runFor(2000);
+    const map = readyMap(page);
+    await start(page, "dark", 1.25, map);
+    await warmUpChart(page, page.locator("#appbar:visible").first(), map, 10);
     const marker = page.locator("#chartSupplyDemand [data-production-now]");
     await expect(marker).toBeVisible();
     const label = await marker.locator("span").boundingBox();
