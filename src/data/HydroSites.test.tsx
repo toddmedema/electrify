@@ -89,8 +89,9 @@ it("reserves explicit starts first and preserves authored fleet order and exact 
   s.location.resources = { hydro: false };
   expect(resolveStartingHydroSites(s.location, [fleet[1]])).toEqual([large.id]);
 });
-it("rejects forged identities and capacity before any side effects; stale quotes allocate authoritatively", () => {
+it("ignores unreviewed site metadata on published boards and rejects invalid Hydro orders", () => {
   const s = state();
+  delete s.regionalHydroSitingVersion;
   const largest = getHydroAvailability(s, MW).largest!;
   // Rounding creates equal ceilings; leave one largest site for these exhaustion checks.
   s.commissionedHydroSiteIds = getHydroAvailability(s, MW)

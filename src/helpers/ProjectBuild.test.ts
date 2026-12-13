@@ -126,6 +126,28 @@ it("prices and builds the requested off-map dam and rejects a stale review", () 
   );
 });
 
+it("keeps an explicit site on an unreviewed full regional Hydro quote", () => {
+  const game = createGame({ scenarioId: 100, seed: 931 });
+  currentTick(game)!.cash = 1e12;
+  const hydroSiteId = "edward-c-hyatt-us";
+  const quote = regionalHydroProjectQuote(game, hydroProject, hydroSiteId);
+  if (!quote.facility) throw new Error(quote.reason);
+
+  const order = buildFacility({ facility: quote.facility, financed: false });
+  const built = gameReducer(game, order);
+  expect(built.facilities).toHaveLength(game.facilities.length + 1);
+  const dam = built.facilities.find(
+    (facility) => facility.hydroSiteId === hydroSiteId,
+  );
+  expect(dam).toBeDefined();
+  expect(dam?.tileId).toBeUndefined();
+  // Other dams still fit this request, but the same order may not buy one.
+  expect(
+    getHydroAvailability(built, hydroProject.peakW).selected,
+  ).toBeDefined();
+  expect(gameReducer(built, order)).toBe(built);
+});
+
 it("validates the exact named dam selected on a surveyed water tile", () => {
   const game = createGame({ scenarioId: 107, seed: 123 });
   currentTick(game)!.cash = 1e12;
@@ -141,12 +163,21 @@ it("validates the exact named dam selected on a surveyed water tile", () => {
   expect(
     regionalHydroProjectQuote(game, hydroProject, "austin-us").facility,
   ).toBeUndefined();
-  const order = {
+  const mappedOrder = {
     facility: mapped.facility,
     financed: false,
     tileId,
-    reviewKey: projectReview(game, mapped, false).buildKey,
   } as const;
+  expect(
+    gameReducer(
+      game,
+      buildFacility({ ...mappedOrder, facility: remote.facility }),
+    ),
+  ).toBe(game);
+  const order = {
+    ...mappedOrder,
+    reviewKey: projectReview(game, mapped, false).buildKey,
+  };
   expect(
     gameReducer(game, buildFacility({ ...order, facility: remote.facility })),
   ).toBe(game);
