@@ -1245,3 +1245,116 @@ test("atlas audit Istanbul keeps the charted southern face open to Marmara", () 
     r: 1,
   });
 });
+
+it.each([
+  ["Accra", -1, -1, "Densu upstream of Weija"],
+  ["AddisAbaba", -1, 1, "the Little Akaki at Mekanissa"],
+  ["Luanda", 4, -5, "the lower Dande near the coast"],
+  ["Lusaka", 1, 1, "the Chalimbana east of Lusaka"],
+  ["Maputo", -1, -1, "the Matola upstream of Maputo"],
+  ["Chennai", -1, -2, "the Kosasthalaiyar northwest of Chennai"],
+  ["Hyderabad", -2, 1, "the Esi below Himayat Sagar"],
+  ["Lucknow", -2, 3, "the Sai south of Lucknow"],
+  ["Karachi", 1, -1, "the Lyari inland of Karachi Harbour"],
+  ["Osaka", 5, -3, "the Seta below Lake Biwa"],
+  ["Fukuoka", -1, 1, "the Muromi west of Fukuoka"],
+  ["Fukuoka", 1, 0, "the Tatara east of Hakata Bay"],
+  ["Nagoya", 0, 1, "the Tenpaku southeast of Nagoya"],
+  ["Shenzhen", 0, -1, "the Dasha north of Shenzhen"],
+] as const)("surveyed reach %s at %s,%s shows %s", (id, q, r, _reach) => {
+  const map = geography(id);
+  expect(map.terrainAt({ q, r })).toBe("river");
+  expect(map.waterMaskAt?.({ q, r })).toBeGreaterThan(0);
+});
+
+it.each([
+  [
+    "Lagos",
+    [-6, 1],
+    [-5, 1],
+    "the Badagry channel through its inland corridor",
+  ],
+  ["Abuja", [-7, 3], [-9, 4], "the lower Gurara southwest of Abuja"],
+  ["Kano", [-5, 7], [-5, 6], "the Kano River below Tiga Reservoir"],
+  ["Accra", [0, 0], [0, -1], "the Odaw through Accra"],
+  ["Ouagadougou", [2, -2], [3, 0], "the Massili past Loumbila Dam"],
+  ["AddisAbaba", [0, 0], [-1, 3], "the Big Akaki around Addis Ababa"],
+  ["Nairobi", [0, 0], [2, -1], "the Nairobi River through the city"],
+  ["Mombasa", [-1, -1], [-2, -1], "the Mwache upstream of Port Reitz"],
+  ["Kampala", [3, 0], [4, -1], "the Sezibwa near the falls and northward"],
+  [
+    "DarEsSalaam",
+    [-4, -2],
+    [-2, -4],
+    "the lower Ruvu west of the Dar es Salaam coast",
+  ],
+  ["Kinshasa", [1, 0], [2, -1], "the Ndjili through Kinshasa"],
+  ["Luanda", [3, -1], [3, 0], "the Bengo northeast of Luanda"],
+  ["Lusaka", [4, -2], [5, 0], "the Chongwe east of Lusaka"],
+  ["Durban", [-1, -1], [0, -1], "the uMngeni east of Inanda Reservoir"],
+  ["Mumbai", [0, 0], [1, -1], "the Mithi between Mumbai and Vihar"],
+  ["Lahore", [2, 0], [-1, 2], "the Hudiara from the border into Lahore"],
+  ["Islamabad", [3, 0], [1, 2], "the Soan below Simly Dam"],
+  ["Islamabad", [2, -1], [0, 1], "the Korang through Rawal"],
+  ["Sapporo", [-1, 3], [1, 3], "the Chitose east of Lake Shikotsu"],
+  ["Nagoya", [0, 0], [2, 0], "the Shōnai around Nagoya"],
+  ["Seoul", [1, -1], [2, -2], "the Jungnang above its city confluence"],
+  ["Busan", [0, 0], [1, -1], "the Suyeong through Busan"],
+  ["Beijing", [4, -3], [5, -5], "the Chaobai below Miyun"],
+  ["Shenzhen", [0, 0], [1, 0], "the Shenzhen River along the urban boundary"],
+  ["Shenzhen", [-1, -3], [0, -3], "the western Maozhou corridor"],
+] as const)(
+  "surveyed reach %s links %j to %j along %s",
+  (id, start, [q, r], _reach) => {
+    expect(connectedPhysicalWater(id, start, false)).toContainEqual({ q, r });
+  },
+);
+
+it.each([
+  ["Baltimore", [0, 0], [1, 1], "the Patapsco approach and inner harbor"],
+  [
+    "NewOrleans",
+    [4, -3],
+    [5, -3],
+    "the Rigolets between Pontchartrain and Lake Borgne",
+  ],
+] as const)(
+  "surveyed reach %s keeps chart water between %j and %j along %s",
+  (id, start, [q, r], _reach) => {
+    expect(connectedPhysicalWater(id, start, false)).toContainEqual({ q, r });
+  },
+);
+
+it.each([
+  ["Lagos", 2, 0, "the brackish Lagos Lagoon"],
+  ["Abidjan", -1, 1, "the brackish Ébrié Lagoon"],
+  ["Mumbai", 1, 0, "estuarine Thane Creek"],
+] as const)(
+  "surveyed reach %s at %s,%s excludes freshwater builds on %s",
+  (id, q, r, _reach) => {
+    const map = geography(id);
+    expect(map.terrainAt({ q, r })).toBe("lake");
+    expect(map.seasonalLakeAt?.({ q, r })).toBe(true);
+  },
+);
+
+it.each([["HNL", -1, 0, "the charted Pearl Harbor entrance"]] as const)(
+  "surveyed reach %s at %s,%s maps seawater in %s",
+  (id, q, r, _reach) => {
+    expect(geography(id).terrainAt({ q, r })).toBe("ocean");
+  },
+);
+
+it.each([["Maputo", 3, 1, "Inhaca Island"]] as const)(
+  "surveyed reach %s keeps %s,%s as land at %s",
+  (id, q, r, _reach) => {
+    const map = geography(id);
+    expect(map.terrainAt({ q, r })).toBe(map.landTerrainAt({ q, r }));
+  },
+);
+
+test("surveyed reach on Lahore's Hudiara preserves drainage without hydro sites", () => {
+  const map = geography("Lahore");
+  expect(map.terrainAt({ q: 2, r: 0 })).toBe("river");
+  expect(map.passageOnlyAt?.({ q: 2, r: 0 })).toBe(true);
+});
