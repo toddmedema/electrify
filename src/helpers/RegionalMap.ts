@@ -521,6 +521,7 @@ function layoutFor(
         const cell = cells.get(id);
         if (
           !cell ||
+          !regionalTileCoordinates(id) ||
           !available(cell) ||
           isCityTerrain(cell) ||
           !freshwater(cell) ||
