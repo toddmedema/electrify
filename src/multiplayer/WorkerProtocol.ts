@@ -3,10 +3,10 @@ import { getScenarioLocation } from "../helpers/Locations";
 import type { LocationType } from "../Types";
 import {
   REGIONAL_MULTIPLAYER_VERSION,
+  isRegionalMultiplayerVersion,
   regionalMultiplayerLocations,
   validRegionalMultiplayerLocations,
 } from "../data/MultiplayerRegions";
-import { CURRENT_REGIONAL_MAP_VERSION } from "../data/RegionalGeography";
 import { CUSTOM_SCENARIO_ID } from "../data/Scenarios";
 import type { ReplicaBaseline, ReplicaRecord } from "./Replication";
 import type { AuthorityWindow } from "./SessionTransport";
@@ -38,12 +38,12 @@ export function newMatchSpec(
     spec.regionalLocations === undefined &&
     (spec.territorialVersion === 1 ||
       spec.territorialVersion === 2 ||
-      spec.territorialVersion === CURRENT_REGIONAL_MAP_VERSION)
+      spec.territorialVersion === 3)
   )
     return spec;
   const location = getScenarioLocation(spec.customScenario);
   if (
-    spec.territorialVersion === REGIONAL_MULTIPLAYER_VERSION &&
+    isRegionalMultiplayerVersion(spec.territorialVersion) &&
     location &&
     spec.regionalLocations?.length === seatCount &&
     validRegionalMultiplayerLocations(spec.regionalLocations, location)

@@ -44,7 +44,7 @@ import { getSunriseSunset, MINUTES_PER_MONTH } from "../../helpers/DateTime";
 import { currentTick } from "../../helpers/GameSelectors";
 import type { RendererState } from "../base/territory-3d/TerritoryCanvas3D";
 import useTerritoryCamera, { PAN_OVERSCAN } from "./useTerritoryCamera";
-import { REGIONAL_MULTIPLAYER_VERSION } from "../../data/MultiplayerRegions";
+import { isRegionalMultiplayerVersion } from "../../data/MultiplayerRegions";
 import { readMapWeather } from "../base/territory-3d/MapWeather";
 import WeatherAtmosphere from "../base/territory-3d/WeatherAtmosphere";
 import { useAppDispatch, useAppSelector } from "../../Store";
@@ -187,6 +187,11 @@ function sameTile(a: TerritoryTileView["tile"], b: TerritoryTileView["tile"]) {
       a.q === b.q &&
       a.r === b.r &&
       a.terrain === b.terrain &&
+      a.urbanRiver === b.urbanRiver &&
+      a.waterMask === b.waterMask &&
+      a.passageOnly === b.passageOnly &&
+      a.seasonalLake === b.seasonalLake &&
+      a.schematicResource === b.schematicResource &&
       (a.city
         ? a.city.size === b.city?.size && a.city.name === b.city.name
         : !b.city &&
@@ -525,8 +530,9 @@ export default function TerritoryHexMap({
     views.find(({ owned }) => owned)?.tile ??
     tiles[0];
   const homeKey = homeTile && territoryMapTileKey(homeTile);
-  const regionalMultiplayer =
-    game.multiplayer?.territorial?.version === REGIONAL_MULTIPLAYER_VERSION;
+  const regionalMultiplayer = isRegionalMultiplayerVersion(
+    game.multiplayer?.territorial?.version,
+  );
   const [rovingId, setRovingId] = React.useState(
     () => activeSelected ?? homeKey,
   );

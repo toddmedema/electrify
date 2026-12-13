@@ -22,7 +22,7 @@ const mockDesktopScores = jest.fn();
 jest.mock("../../DesktopScores", () => ({
   desktopScores: (...args: unknown[]) => mockDesktopScores(...args),
 }));
-const mockPrefetchScenarioData = jest.fn();
+const mockPrefetchLocationWeather = jest.fn();
 const mockWhere = jest.fn((field: string, op: string, value: unknown) => ({
   field,
   op,
@@ -45,9 +45,9 @@ jest.mock("../../Globals", () => ({
   login: jest.fn(),
 }));
 
-jest.mock("../../helpers/OfflineData", () => ({
-  prefetchScenarioData: (...args: unknown[]) =>
-    mockPrefetchScenarioData(...args),
+jest.mock("../../OfflineWeatherData", () => ({
+  prefetchLocationWeather: (...args: unknown[]) =>
+    mockPrefetchLocationWeather(...args),
 }));
 
 function game(difficulty: GameType["difficulty"]): GameType {
@@ -128,13 +128,13 @@ describe("NewGameDetails leaderboard", () => {
   });
   beforeEach(() => {
     mockGetDocs.mockResolvedValue({ docs: [] });
-    mockPrefetchScenarioData.mockClear();
+    mockPrefetchLocationWeather.mockClear();
     mockWhere.mockClear();
   });
 
   it("prefetches scenario data and keeps the leaderboard visible at the selected difficulty", async () => {
     const { rerender } = render(<NewGameDetails {...props()} />);
-    expect(mockPrefetchScenarioData).toHaveBeenCalledWith(
+    expect(mockPrefetchLocationWeather).toHaveBeenCalledWith(
       expect.objectContaining({ id: "SF" }),
     );
     await screen.findByText("Complete this mission to join the leaderboard");
@@ -392,7 +392,7 @@ describe("NewGameDetails reads every difficulty up front", () => {
 
   beforeEach(() => {
     mockGetDocs.mockResolvedValue({ docs: [] });
-    mockPrefetchScenarioData.mockClear();
+    mockPrefetchLocationWeather.mockClear();
     mockWhere.mockClear();
   });
   afterEach(() => {

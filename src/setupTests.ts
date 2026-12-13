@@ -1,6 +1,9 @@
 // jest-dom adds custom jest matchers for asserting on DOM nodes.
 // https://github.com/testing-library/jest-dom
 import "@testing-library/jest-dom";
+import { loadPhysicalSoloWaterFromDisk } from "./testing/PhysicalSoloWater";
+
+loadPhysicalSoloWaterFromDisk();
 
 // Every test starts on real timers, so one that fails before restoring fake timers cannot stall
 // the real-timer waits of the tests after it. This runs before each file's own beforeEach, so

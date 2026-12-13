@@ -834,8 +834,11 @@ for (const count of [2, 4]) {
             tile.id,
           ) &&
           !tile.city &&
+          tileFitsFacility(tile, { fuel: "Wind", peakW: sliderTickToW(10) }) &&
           !buyerGame.facilities.some(({ tileId }) => tileId === tile.id),
-      )!;
+      );
+      if (!site)
+        throw new Error("Expected an owned vacant plot for 20 MW of wind");
       await selectTerritoryMapTile(buyer, site, territorialMap(buyer));
       await buyer
         .getByRole("button", { name: "Build here", exact: true })

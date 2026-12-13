@@ -59,6 +59,10 @@ const tileId = ({ q, r }: HexCoordinate): FrontierTerritoryId =>
 interface Cell extends HexCoordinate {
   terrain: TerrainType;
   urbanRiver?: true;
+  waterMask?: number;
+  passageOnly?: true;
+  seasonalLake?: true;
+  schematicResource?: true;
 }
 type RegionalTile = TerritoryTileDefinition & {
   id: FrontierTerritoryId;
@@ -68,11 +72,13 @@ type RegionalTile = TerritoryTileDefinition & {
 const land = ({ terrain }: Cell) =>
   terrain !== "ocean" && terrain !== "lake" && terrain !== "river";
 const buildingLand = (cell: Cell) => land(cell) || isCityRiver(cell);
+const offshoreWater = ({ terrain, passageOnly }: Cell) =>
+  terrain === "ocean" && !passageOnly;
 export const regionalConnectionTerrain = (tile: TerritoryTileDefinition) =>
   buildingLand(tile) || tile.terrain === "river" || tile.singleLake === true;
 
-const freshwater = ({ terrain }: Cell) =>
-  terrain === "river" || terrain === "lake";
+const freshwater = ({ terrain, seasonalLake }: Cell) =>
+  !seasonalLake && (terrain === "river" || terrain === "lake");
 
 // The four historical reactors share one site northwest of the Dnipro in the Kyiv region.
 // Their compressed schematic positions leave their runtime identities and dispatch untouched.
@@ -179,11 +185,24 @@ function layoutFor(
   citySize: CitySizeType,
   bought: ReadonlySet<FrontierTerritoryId> = new Set(),
 ) {
-  const sample = (cell: HexCoordinate): Cell => ({
-    ...cell,
-    terrain: geography.terrainAt(cell),
-    ...(geography.urbanRiverAt(cell) ? { urbanRiver: true } : {}),
-  });
+  const physical = geography.waterMaskAt !== undefined;
+  const sample = (cell: HexCoordinate): Cell => {
+    const terrain = geography.terrainAt(cell);
+    return {
+      ...cell,
+      terrain,
+      ...(geography.urbanRiverAt(cell) ? { urbanRiver: true } : {}),
+      ...(geography.passageOnlyAt?.(cell) ? { passageOnly: true } : {}),
+      ...(geography.seasonalLakeAt?.(cell) ? { seasonalLake: true } : {}),
+      ...(physical &&
+      (terrain === "river" || terrain === "lake" || terrain === "ocean")
+        ? { waterMask: geography.waterMaskAt?.(cell) ?? 0 }
+        : {}),
+    };
+  };
+  const schematic = physical
+    ? { waterMask: 0, schematicResource: true as const }
+    : {};
   const cells = new Map(CORE_CELLS.map((cell) => [tileId(cell), sample(cell)]));
   const reserved = new Set([tileId(HOME)]);
   const reshaped = new Set<FrontierTerritoryId>();
@@ -213,7 +232,7 @@ function layoutFor(
     );
   const ordinary = plotOrder.filter(land);
   const reservoirs = plotOrder.filter(freshwater);
-  const sea = plotOrder.filter(({ terrain }) => terrain === "ocean");
+  const sea = plotOrder.filter(offshoreWater);
   const offshoreSite =
     geography.offshore &&
     plotNear(game.location, geography.offshore.lat, geography.offshore.long);
@@ -249,6 +268,7 @@ function layoutFor(
     cells.set(id, {
       ...cell,
       terrain: freshwater(cell) ? cell.terrain : "lake",
+      ...(!freshwater(cell) ? schematic : {}),
     });
     reserved.add(id);
     reshaped.add(id);
@@ -270,7 +290,7 @@ function layoutFor(
     if (!(
       buildingLand(cell) ||
       (hydro && freshwater(cell)) ||
-      (offshore && cell.terrain === "ocean")
+      (offshore && offshoreWater(cell))
     ))
       continue;
     if (offshore) cells.set(id, { ...cell, terrain: "ocean" });
@@ -279,6 +299,7 @@ function layoutFor(
       cells.set(id, {
         ...cell,
         terrain: freshwater(cell) ? cell.terrain : "lake",
+        ...(!freshwater(cell) ? schematic : {}),
       });
     placements.set(id, facility);
     projectedFacilities.add(facility.id);
@@ -310,6 +331,7 @@ function layoutFor(
         : {
             ...firstSite(spareLand(unbought), 1, unbought, position)!,
             terrain: "lake" as const,
+            ...schematic,
           };
     const id = tileId(cell);
     // Reserve the geometry itself, even when there is no operating asset.
@@ -356,6 +378,7 @@ function layoutFor(
       cell = {
         ...fallback,
         terrain: hydro ? "lake" : offshore ? "ocean" : fallback.terrain,
+        ...(hydro || offshore ? schematic : {}),
       };
       cells.set(tileId(cell), cell);
     }
@@ -373,7 +396,7 @@ function layoutFor(
       unbought,
       plotNear(game.location, dam.lat, dam.lon),
     )!;
-    const reservoir = { ...spare, terrain: "lake" as const };
+    const reservoir = { ...spare, terrain: "lake" as const, ...schematic };
     cells.set(tileId(reservoir), reservoir);
     ordinary.splice(ordinary.indexOf(spare), 1);
     reservoirs.push(reservoir);
@@ -448,7 +471,7 @@ function layoutFor(
   const tiles: RegionalTile[] = [];
   const offMapRiverEdges = new Map<FrontierTerritoryId, number | null>();
   for (const [id, cell] of cells) {
-    if (cell.terrain === "river") {
+    if (cell.terrain === "river" && cell.waterMask === undefined) {
       const edge = HEX_NEIGHBORS.findIndex(([dq, dr]) => {
         const next = { q: cell.q + dq, r: cell.r + dr };
         return (
@@ -475,7 +498,7 @@ function layoutFor(
             ...base,
             siteKind: freshwater(cell)
               ? "hydro"
-              : cell.terrain === "ocean"
+              : offshoreWater(cell)
                 ? "wind"
                 : "general",
             maxPeakW: facility?.peakW ?? 0,
@@ -671,7 +694,12 @@ export function regionalProjectSites(
   const required = requiredTerrain(facility);
   return (
     required
-      ? available.filter(({ tile }) => required.includes(tile.terrain))
+      ? available.filter(
+          ({ tile }) =>
+            required.includes(tile.terrain) &&
+            !tile.seasonalLake &&
+            (facility.fuel !== "Offshore Wind" || offshoreWater(tile)),
+        )
       : available.filter(({ buildSite }) => buildSite)
   ).map(({ tile }) => tile);
 }

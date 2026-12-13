@@ -89,8 +89,11 @@ test("a fresh production title defers the game until an action and preserves the
     "The small entry is a production delivery feature.",
   );
   const fonts: string[] = [];
+  const atlasRequests: string[] = [];
   page.on("request", (request) => {
     if (request.url().endsWith(".woff2")) fonts.push(request.url());
+    if (request.url().endsWith("/data/physical-solo-water-v4.json"))
+      atlasRequests.push(request.url());
   });
   await page.goto("/");
   await expect(
@@ -111,6 +114,7 @@ test("a fresh production title defers the game until an action and preserves the
     fonts.some((url) => /InterVariable-latin\.[a-f0-9]+\.woff2$/.test(url)),
   ).toBe(true);
   expect(fonts.some((url) => /\/InterVariable\.woff2$/.test(url))).toBe(false);
+  expect(atlasRequests).toEqual([]);
   await page.evaluate(() => document.fonts.load("16px Inter", "Ж"));
   expect(fonts.some((url) => /\/InterVariable\.woff2$/.test(url))).toBe(true);
   let release!: () => void;
@@ -129,6 +133,7 @@ test("a fresh production title defers the game until an action and preserves the
   await expect(
     page.getByRole("heading", { name: "Settings", exact: true }),
   ).toBeVisible();
+  expect(atlasRequests).toHaveLength(1);
 });
 
 test("a failed direct-link entry download offers a working reload", async ({

@@ -9,7 +9,29 @@ import { isConventionalHydro } from "./HydroSites";
 import { hexRadius, type HexCoordinate } from "./RegionalGeography";
 import { WORLD_LAND_PATHS } from "./WorldLand";
 
-export const REGIONAL_MULTIPLAYER_VERSION = 4;
+export const LEGACY_REGIONAL_MULTIPLAYER_VERSION = 4;
+export const REGIONAL_MULTIPLAYER_VERSION = 5;
+export type TerritorialMapVersion = 1 | 2 | 3 | 4 | 5;
+
+export function isRegionalMultiplayerVersion(
+  version: unknown,
+): version is 4 | 5 {
+  return (
+    version === LEGACY_REGIONAL_MULTIPLAYER_VERSION ||
+    version === REGIONAL_MULTIPLAYER_VERSION
+  );
+}
+
+export function isTerritorialMapVersion(
+  version: unknown,
+): version is TerritorialMapVersion {
+  return (
+    version === 1 ||
+    version === 2 ||
+    version === 3 ||
+    isRegionalMultiplayerVersion(version)
+  );
+}
 
 export function multiplayerOpeningSite(plant: ScenarioFacilityType) {
   if (isConventionalHydro(plant) || plant.name === "Hydro") return "hydro";
@@ -131,7 +153,7 @@ function ringContains(points: Point[], x: number, y: number) {
   return inside;
 }
 
-function landmass(lat: number, longitude: number) {
+export function worldLandmass(lat: number, longitude: number) {
   const x = ((longitudeDelta(longitude, 0) + 180) * 1000) / 360;
   const y = ((90 - lat) * 500) / 180;
   land ??= landPolygons();
@@ -147,7 +169,7 @@ function landmass(lat: number, longitude: number) {
 }
 
 function coastalLandmass(city: Coordinates) {
-  const actual = landmass(city.lat, city.long);
+  const actual = worldLandmass(city.lat, city.long);
   if (actual >= 0) return actual;
   // The published coastline is coarse enough to put some coastal city centers at sea.
   let nearest = -1;
@@ -173,7 +195,7 @@ function shortWaterCrossing(a: Coordinates, b: Coordinates, km: number) {
   for (let i = 0; i < intervals; i++) {
     const fraction = (i + 0.5) / intervals;
     water =
-      landmass(a.lat + north * fraction, a.long + east * fraction) >= 0
+      worldLandmass(a.lat + north * fraction, a.long + east * fraction) >= 0
         ? 0
         : water + km / intervals;
     if (water > MAX_WATER_CROSSING_KM) return false;
