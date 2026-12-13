@@ -431,7 +431,7 @@ it("chooses the exact storage technology limit without requiring affordable cash
 
 function reviewNamedHydro(
   game: GameType,
-  tileId: TerritoryTileId,
+  tileId?: TerritoryTileId,
   peakW = 20e6,
 ) {
   currentTick(game)!.cash = 1e9;
@@ -456,15 +456,18 @@ function reviewNamedHydro(
   };
   function Workspace() {
     const current = useSelector((state: { game: GameType }) => state.game);
+    const [regionalHydroSiteId, selectRegionalHydro] = React.useState<string>();
     return (
       <TerritoryTilePurchasesProvider game={current}>
         <ProjectBuild
           game={current}
           project={project}
           candidate={tileId}
-          compatibleSites={1}
+          regionalHydroSiteId={regionalHydroSiteId}
+          compatibleSites={tileId ? 1 : 0}
           catalogue={false}
           onProject={() => undefined}
+          onRegionalHydroSite={selectRegionalHydro}
           onClose={() => undefined}
           onBuilt={() => undefined}
           onBusy={() => undefined}
@@ -480,13 +483,13 @@ function reviewNamedHydro(
 }
 
 it("withholds cash when the hydro plant is too large for the named site", () => {
-  const game = createGame({ scenarioId: 103 });
-  const yough = regionalMapViews(game).find(
-    (view) => view.tile.hydroSiteId === "yough-hydro-power-us",
+  const game = createGame({ scenarioId: 103, seed: 123 });
+  const conemaugh = regionalMapViews(game).find(
+    (view) => view.tile.hydroSiteId === "conemaugh-hydro-plant-us",
   )!.tile.id;
-  reviewNamedHydro(game, yough);
+  reviewNamedHydro(game, conemaugh, 30e6);
   expect(
-    screen.getByText("Hydro is too large for this site. Up to 10MW here."),
+    screen.getByText("Hydro is too large for this site. Up to 20MW here."),
   ).toBeVisible();
   expect(
     screen.queryByRole("button", { name: "Cash" }),
@@ -496,19 +499,32 @@ it("withholds cash when the hydro plant is too large for the named site", () => 
   ).not.toBeInTheDocument();
 });
 
-it("names the hydro site in the review before cash and loan", () => {
-  const game = createGame({ scenarioId: 103 });
-  const racine = regionalMapViews(game).find(
-    (view) => view.tile.hydroSiteId === "racine-us",
-  )!.tile.id;
-  reviewNamedHydro(game, racine);
+it("names the off-map dam and its whole-site commitment before cash and loan", () => {
+  const game = createGame({ scenarioId: 100, seed: 931 });
+  reviewNamedHydro(game);
+  const disclosure = screen.getByRole("button", {
+    name: "Off-map hydro sites",
+  });
+  expect(disclosure).toHaveAttribute("aria-expanded", "false");
+  fireEvent.click(disclosure);
+  expect(disclosure).toHaveAttribute("aria-expanded", "true");
+  fireEvent.click(
+    screen.getByRole("button", { name: "Union Valley 40MW max" }),
+  );
   expect(
     screen.getByText(
-      "Racine · 50MW max. This 20MW plant uses the whole site. Cancel before it opens to free the site.",
+      "Union Valley · 40MW max. This 20MW plant uses the whole site. Cancel before it opens to free the site.",
     ),
   ).toBeVisible();
   expect(screen.getByRole("button", { name: "Cash" })).toBeEnabled();
   expect(screen.getByRole("button", { name: "Loan" })).toBeEnabled();
+  fireEvent.click(screen.getByRole("button", { name: "Choose another site" }));
+  expect(
+    screen.getByRole("button", { name: "Union Valley 40MW max" }),
+  ).toBeEnabled();
+  expect(
+    screen.queryByRole("button", { name: "Cash" }),
+  ).not.toBeInTheDocument();
 });
 
 it("names the available inherited dam rather than a spent named site", () => {
