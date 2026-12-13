@@ -1,6 +1,13 @@
 import path from "node:path";
 import type { MapCanvas } from "../src/components/base/territory-3d/Types";
-import { expect, Page, test, enableMapFallback } from "./fixtures";
+import { TICK_MINUTES, TICK_MS } from "../src/Constants";
+import {
+  expect,
+  type Locator,
+  type Page,
+  test,
+  enableMapFallback,
+} from "./fixtures";
 import { openFleet } from "./layout";
 import { pauseBrowserClock } from "./browser-clock";
 
@@ -55,11 +62,17 @@ async function openChart(page: Page, theme: string, interfaceScale: number) {
   return pane;
 }
 
-async function start(page: Page, theme: string, interfaceScale = 1) {
+async function start(
+  page: Page,
+  theme: string,
+  interfaceScale = 1,
+  readyMap?: Locator,
+) {
   // Drive the real chart/tick timers on one clock. Shared-runner scheduling must not turn
   // a 100 ms midpoint into a >150 ms gap or move ticks outside the observation window.
   await page.clock.install();
   const pane = await openChart(page, theme, interfaceScale);
+  await readyMap?.waitFor();
   await pauseBrowserClock(page);
   await page.evaluate(() => {
     const probe = {
@@ -305,13 +318,25 @@ test.describe("larger chart text at high pixel density", () => {
     test.skip(info.project.name !== "desktop-chromium");
     await page.setViewportSize({ width: 1920, height: 1080 });
     await page.emulateMedia({ reducedMotion: "no-preference" });
-    await start(page, "dark", 1.25);
-    await page
-      .locator("#appbar:visible")
-      .first()
+    const map = page.locator('canvas.territory3DCanvas[data-renderer="ready"]');
+    const readMap = () =>
+      map.evaluate((canvas: MapCanvas) => canvas.map3DDiagnostics!());
+    await start(page, "dark", 1.25, map);
+    const appbar = page.locator("#appbar:visible").first();
+    const clock = appbar.locator("[data-game-minute]");
+    await expect(clock).toHaveAttribute("data-game-minute", /^\d+$/);
+    const minute = Number(await clock.getAttribute("data-game-minute"));
+    await appbar
       .getByRole("button", { name: "slow speed", exact: true })
       .click();
-    await page.clock.runFor(2000);
+    const initialMap = await readMap();
+    const warmupTicks = 10;
+    await page.clock.runFor(warmupTicks * TICK_MS.SLOW);
+    const warmedMap = await readMap();
+    await expect(clock).toHaveAttribute(
+      "data-game-minute",
+      String(minute + warmupTicks * TICK_MINUTES),
+    );
     const marker = page.locator("#chartSupplyDemand [data-production-now]");
     await expect(marker).toBeVisible();
     const label = await marker.locator("span").boundingBox();
@@ -328,5 +353,19 @@ test.describe("larger chart text at high pixel density", () => {
     const motion = await sample(page);
     expect(interpolates(motion.samples)).toBe(true);
     expect(motion.canvasDraws).toBeLessThanOrEqual(5);
+    await test.step("chart warmup paints at most once per game tick", async () => {
+      expect(warmedMap.graphicsQuality).toBe("high");
+      expect(warmedMap.motionAllowed).toBe(true);
+      const frames = warmedMap.frames - initialMap.frames;
+      expect(frames).toBeGreaterThan(0);
+      expect(frames).toBeLessThanOrEqual(warmupTicks);
+      await info.attach(
+        "repair-proof:chart warmup paints at most once per game tick",
+        {
+          body: "passed",
+          contentType: "text/plain",
+        },
+      );
+    });
   });
 });
