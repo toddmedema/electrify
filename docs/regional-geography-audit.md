@@ -11,7 +11,7 @@ The verified repair column records specific conditions exercised by regression t
 - Ranked global source layers omit some real channels and small shorelines. Simplifying a measured line can also erase a crossing, as at Nashville’s Cumberland bend. Surveyed passages, measured reaches, and verified land points cover specific gaps listed below. Jakarta’s lower Ciliwung still needs an exact engineered canal and gate alignment with suitable redistribution terms.
 - The graph can reserve a hex for one reach when two passes compete. Restoring a local port alone can break a genuine tributary or reservoir connection farther along the route. Measured reaches resolve this locally at Khartoum, Chittagong, and Seoul. A Santiago trial restored the Maipo while severing the existing Mapocho connection, so that trial was set aside.
 - Shorelines can classify inland or seasonally brackish water as marine. Revised Guajará, Bartica, and inland Meghna cells use their observed hydrology. The lower Essequibo still needs a source-backed brackish extent.
-- The usual shared projection on distant coastal pairs left too little ordinary land at the opening scale. Current co-op uses a finer resolution after deterministic placement attempts fail. Published versions keep their original projection and water assets.
+- The usual shared projection on distant coastal pairs left too little ordinary land at the opening scale. Current co-op uses a finer resolution after deterministic placement attempts fail.
 
 ## Shard 01
 
