@@ -5,6 +5,7 @@ const PHYSICAL_WATER_ASSETS = [
   "/data/physical-solo-water-v4.json",
   "/data/physical-solo-water-v5.json",
   "/data/physical-shared-water-v5.json",
+  "/data/physical-shared-water-v6.json",
 ];
 const SHA256_INTEGRITY = /^sha256-[A-Za-z0-9+/]{43}=$/;
 // Generated from public/images at build time (scripts/generate-icon-manifest.js).

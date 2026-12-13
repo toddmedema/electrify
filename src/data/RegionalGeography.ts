@@ -14,7 +14,7 @@ import {
 import waterAtlas from "./RegionalWater.json";
 import { coarsePhysicalWater } from "./PhysicalWater";
 import { catalogueWater } from "./PhysicalSoloWater";
-import { physicalSharedWaterV5 } from "./PhysicalSoloWaterAsset";
+import { physicalSharedWater } from "./PhysicalSoloWaterAsset";
 import { regionalProjection } from "./RegionalProjection";
 
 export interface HexCoordinate {
@@ -801,7 +801,7 @@ export function getRegionalGeography(
             terrain: coarsePhysicalWater(
               projection,
               { q, r },
-              version === 4 ? physicalSharedWaterV5() : undefined,
+              version === 4 ? physicalSharedWater(5) : undefined,
             ),
           }
         ).terrain

@@ -6,7 +6,10 @@ import {
   nearestRegionalHex,
   wrapLongitude,
 } from "./RegionalProjection";
-import atlas from "./PhysicalWaterBuckets.json";
+import {
+  physicalSharedWater,
+  type PhysicalWaterAtlas,
+} from "./PhysicalSoloWaterAsset";
 import { worldLandmass } from "./MultiplayerRegions";
 
 type Point = readonly [long: number, lat: number];
@@ -14,11 +17,7 @@ type Shore = readonly Point[][];
 type Lake = { id: number; shore: Shore; seasonalLake?: true; charted?: true };
 export type Reach = { id: number; kind: number; line: Point[] };
 type WaterTerrain = "ocean" | "lake" | "river";
-type WaterAtlas = {
-  scale: number;
-  preferredReachCount?: number;
-  buckets: Readonly<Partial<Record<string, string>>>;
-};
+type WaterAtlas = PhysicalWaterAtlas;
 export type PhysicalWaterSample = {
   terrain?: WaterTerrain;
   mask: number;
@@ -551,7 +550,7 @@ function representativePoint(shore: Shore, projection: RegionalProjection) {
 export function coarsePhysicalWater(
   projection: RegionalProjection,
   cell: HexCoordinate,
-  source: WaterAtlas = atlas,
+  source: WaterAtlas = physicalSharedWater(),
 ) {
   return waterAt(cell, projection, atlasBuckets(source)).terrain;
 }
@@ -763,7 +762,7 @@ function selectRiverGroups(
 export function physicalWater(
   projection: RegionalProjection,
   radius: number,
-  source: WaterAtlas = atlas,
+  source: WaterAtlas = physicalSharedWater(),
   local?: LocalWaterCoverage,
   rules: "current" | "published-v5" = "current",
 ): (cell: HexCoordinate) => PhysicalWaterSample | undefined {

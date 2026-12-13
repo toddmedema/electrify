@@ -132,11 +132,11 @@ node scripts/generate-solo-physical-water.cjs /path/to/detail.json
 
 The solo sampler emits compact terrain and reciprocal face masks in
 `public/data/physical-solo-water-v5.json`. New co-op boards use that local detail
-in their common coordinates and use `src/data/PhysicalWaterBuckets.json` outside it.
+in their common coordinates and use `public/data/physical-shared-water-v6.json` outside it.
 Solo v4 and co-op v5 saves use the deployed bytes in `public/data/physical-solo-water-v4.json`
 and `public/data/physical-shared-water-v5.json`. Keep those two files frozen.
 
-The full game, simulation workers and headless tools verify all three public atlases before
+The full game, simulation workers and headless tools verify the four versioned atlases before
 opening a board. The web build warms them for offline launch and the desktop inventory
 includes their exact bytes. The bundle check reports their combined gzip transfer.
 Keep unfiltered source data and intermediate vectors out of commits.

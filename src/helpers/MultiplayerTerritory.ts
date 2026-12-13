@@ -41,7 +41,7 @@ import {
 } from "../data/MultiplayerRegions";
 import { physicalWater } from "../data/PhysicalWater";
 import { catalogueWaterCoverage } from "../data/PhysicalSoloWater";
-import { physicalSharedWaterV5 } from "../data/PhysicalSoloWaterAsset";
+import { physicalSharedWater } from "../data/PhysicalSoloWaterAsset";
 import {
   nearestRegionalHex,
   regionalProjection,
@@ -226,7 +226,7 @@ function boardFor(
     physicalWater(
       projection,
       mapRadius,
-      publishedV5 ? physicalSharedWaterV5() : undefined,
+      publishedV5 ? physicalSharedWater(5) : undefined,
       catalogueWaterCoverage(projection, mapRadius, publishedV5 ? 4 : 5),
       publishedV5 ? "published-v5" : "current",
     );

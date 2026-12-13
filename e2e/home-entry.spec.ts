@@ -136,6 +136,7 @@ test("a fresh production title defers the game until an action and preserves the
   ).toBeVisible();
   expect(atlasRequests.sort()).toEqual([
     "/data/physical-shared-water-v5.json",
+    "/data/physical-shared-water-v6.json",
     "/data/physical-solo-water-v4.json",
     "/data/physical-solo-water-v5.json",
   ]);

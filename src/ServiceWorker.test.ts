@@ -505,6 +505,7 @@ describe("cacheBuild", () => {
     atlas,
     "/data/physical-solo-water-v5.json",
     "/data/physical-shared-water-v5.json",
+    "/data/physical-shared-water-v6.json",
   ];
   const integrity = Object.fromEntries(
     atlases.map((path) => [
