@@ -1,7 +1,12 @@
 import type { DesktopInputAction } from "../Desktop";
 
 export const controllerMapPanEvent = "electrify:controller-map-pan";
-export type MapPan = { x: number; y: number; continuous?: boolean };
+export type MapPan = {
+  x: number;
+  y: number;
+  continuous?: boolean;
+  fromTile?: string;
+};
 
 const panDirections = {
   panUp: { x: 0, y: -1 },
@@ -21,10 +26,15 @@ export function panMapWithController(scope: HTMLElement, motion: MapPan) {
     ".territoryMapViewport:not([inert] *,[hidden] *,[aria-hidden=true] *)",
   );
   if (!viewport || (!motion.x && !motion.y)) return;
+  const focused = document.activeElement;
+  const fromTile =
+    focused instanceof HTMLElement && viewport.contains(focused)
+      ? focused.dataset.mapTarget
+      : undefined;
   viewport.focus({ preventScroll: true });
   viewport.dispatchEvent(
     new CustomEvent<MapPan>(controllerMapPanEvent, {
-      detail: motion,
+      detail: { ...motion, fromTile },
     }),
   );
 }
