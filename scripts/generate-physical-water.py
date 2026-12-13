@@ -21,6 +21,7 @@ SEASONAL_LAKE, SURVEYED_MOUTH, FRESHWATER_EXTENT, OBSERVED_LAND, MOUTH_POINT, CH
 CASPIAN_HYDROLAKES_ID = 1
 POLYGON_WATER_KINDS = {
     "freshwater": LAKE,
+    "marine": SEA,
     "chartedLake": CHARTED_LAKE,
     "seasonal": SEASONAL_LAKE,
     "brackish": SEASONAL_LAKE,  # Neither can supply fresh-water or offshore sites.
