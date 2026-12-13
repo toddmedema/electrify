@@ -14,6 +14,7 @@ import {
 import { configureStore } from "@reduxjs/toolkit";
 import { Provider, useSelector } from "react-redux";
 import { createGame } from "../../testing/Simulator";
+import { loadSimData } from "../../testing/SimData";
 import {
   tilePurchaseQuote,
   territoryDemandShares,
@@ -60,6 +61,13 @@ import { acquisitionQuote, transferUtility } from "../../helpers/Expansion";
 import { acquireTile, acquireUtility } from "../../reducers/GameActions";
 import { registerMultiplayerRuntime } from "../../multiplayer/Registry";
 import type { Command } from "../../multiplayer/Types";
+
+import {
+  LEGACY_DAM_TEST_SPEC,
+  coopSeats,
+} from "../../testing/MultiplayerFixtures";
+import { createWorld } from "../../multiplayer/World";
+import * as multiplayerTerritory from "../../helpers/MultiplayerTerritory";
 
 let mockProjectLoadFailure = false;
 function setControllerInput() {
@@ -1446,6 +1454,52 @@ it("sizes an oversized Hydro project to the largest site and restores the previo
   const slider = screen.getByRole("slider", { name: "Generator capacity" });
   expect(slider).toHaveAttribute("max", String(tick));
   expect(slider).toHaveValue(String(tick));
+});
+
+it("switches a Hydro review directly to owned water with an inherited dam", async () => {
+  loadSimData("SF");
+  const game = createWorld(
+    LEGACY_DAM_TEST_SPEC,
+    coopSeats(4),
+    "hydro-placement",
+    "opening",
+  ).grids[0];
+  const water = "frontier:-1:-1";
+  const other = "frontier:-3:-3";
+  const readViews = multiplayerTerritory.multiplayerTerritoryViews;
+  const inherited = readViews(game).find(({ tile }) => tile.id === water)!;
+  expect(inherited).toMatchObject({
+    owned: true,
+    tile: { inheritedDam: { hydroSiteId: "kelly-ridge-us" } },
+  });
+  expect(inherited.tile.hydroSiteId).toBeUndefined();
+  // Exercise freshwater at the selection boundary. The real inherited-dam quote
+  // is independent of the ground this opening assigns to the old dam's plot.
+  jest
+    .spyOn(multiplayerTerritory, "multiplayerTerritoryViews")
+    .mockImplementation((state) =>
+      readViews(state).map((view) =>
+        view.tile.id === water
+          ? { ...view, tile: { ...view.tile, terrain: "lake" } }
+          : view,
+      ),
+    );
+  show(game, 1280);
+  setGeneratorCapacity(wToSliderTick(1e6));
+  await openProjectPlanner(
+    screen.getByRole("button", { name: "Choose sites for Hydro" }),
+  );
+  inspect(other);
+  expect(screen.getByTestId(`tile-${other}`)).toHaveAttribute(
+    "aria-pressed",
+    "true",
+  );
+  inspect(water);
+  expect(screen.getByTestId(`tile-${water}`)).toHaveAttribute(
+    "aria-pressed",
+    "true",
+  );
+  expect(screen.getByRole("button", { name: "Build now" })).toBeEnabled();
 });
 
 it("names a fitting hydro site and refuses one that cannot hold the plant", async () => {

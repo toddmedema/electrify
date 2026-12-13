@@ -46,6 +46,7 @@ import { getTutorialStep } from "../../data/Scenarios";
 import { getFuelPricesPerMBTU } from "../../data/FuelPrices";
 import { directEmissionsPerMWh } from "./BuildPreviewComparison";
 import { getHydroSite } from "../../data/HydroSites";
+import { multiplayerHydroAvailability } from "../../helpers/MultiplayerTerritory";
 import { hydroSitePurchaseNote } from "../../helpers/SiteLimitCopy";
 import { useTerritoryTilePurchases } from "./TerritoryTilePurchases";
 import ConceptIcon from "./ConceptIcon";
@@ -190,8 +191,13 @@ export default function ProjectBuild({
   const hydroSite =
     ready?.facility.fuel === "Hydro" &&
     ready.facility.peakWh === undefined &&
-    readyTile?.hydroSiteId
-      ? getHydroSite(readyTile.hydroSiteId)
+    readyTile
+      ? game.multiplayer?.territorial
+        ? multiplayerHydroAvailability(game, ready.facility.peakW, readyTile.id)
+            .selected
+        : readyTile.hydroSiteId
+          ? getHydroSite(readyTile.hydroSiteId)
+          : undefined
       : undefined;
   const facility = ready?.facility;
   const oil =
@@ -419,7 +425,9 @@ export default function ProjectBuild({
             <p className="projectSitePurchaseNote">
               {hydroSitePurchaseNote(
                 hydroSite.name,
-                readyTile.maxPeakW,
+                game.multiplayer?.territorial
+                  ? hydroSite.maxPeakW
+                  : readyTile.maxPeakW,
                 ready.facility.peakW,
               )}
             </p>

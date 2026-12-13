@@ -409,6 +409,26 @@ it("routes Shift-scroll over Solar to shared generator size while a dam is open"
   }
 });
 
+it("keeps the Shift-scroll Hydro size through a pointer click", () => {
+  const { onProject, memory } = show(undefined, undefined, undefined, 103);
+  fireEvent.click(screen.getByRole("button", { name: /Generators:/ }));
+  const slider = screen.getByRole("slider", { name: "Generator capacity" });
+  fireEvent.change(slider, { target: { value: String(wToSliderTick(20e6)) } });
+  fireEvent.keyDown(slider, { key: "Escape" });
+  const shared = memory.get("project.generatorSize");
+  const hydro = screen.getByRole("button", { name: "Choose sites for Hydro" });
+  fireEvent.mouseEnter(hydro);
+  fireEvent.wheel(hydro, { deltaY: -100, shiftKey: true });
+  fireEvent.pointerDown(hydro, { button: 0 });
+  fireEvent.focus(hydro);
+  fireEvent.pointerUp(hydro, { button: 0 });
+  fireEvent.click(hydro);
+  expect(onProject).toHaveBeenCalledWith(
+    expect.objectContaining({ name: "Hydro", peakW: 30e6 }),
+  );
+  expect(memory.get("project.generatorSize")).toBe(shared);
+});
+
 function showFirstFalls() {
   const firstFalls = LEGACY_HYDRO_SITES[0];
   show(

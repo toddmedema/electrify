@@ -12,6 +12,7 @@ import { Provider, useSelector } from "react-redux";
 import ProjectBuild from "./ProjectBuild";
 import { TerritoryTilePurchasesProvider } from "./TerritoryTilePurchases";
 import { createGame } from "../../testing/Simulator";
+import { loadSimData } from "../../testing/SimData";
 import { currentTick } from "../../helpers/GameSelectors";
 import {
   formatMoneyConcise,
@@ -36,6 +37,14 @@ import cardReducer from "../../reducers/Card";
 import uiReducer from "../../reducers/UI";
 import type { GameType, TerritoryTileId } from "../../Types";
 import type { Command } from "../../multiplayer/Types";
+
+import {
+  LEGACY_DAM_TEST_SPEC,
+  coopSeats,
+} from "../../testing/MultiplayerFixtures";
+import { applyCommand, createWorld } from "../../multiplayer/World";
+import { getBuildFacilityQuote } from "../../data/Facilities";
+import { facilityConstructionReview } from "../../helpers/FacilityConstructionReview";
 
 const replace = createAction<GameType>("test/replace");
 afterEach(() => {
@@ -500,6 +509,42 @@ it("names the hydro site in the review before cash and loan", () => {
   ).toBeVisible();
   expect(screen.getByRole("button", { name: "Cash" })).toBeEnabled();
   expect(screen.getByRole("button", { name: "Loan" })).toBeEnabled();
+});
+
+it("names the available inherited dam rather than a spent named site", () => {
+  loadSimData("SF");
+  const world = createWorld(
+    LEGACY_DAM_TEST_SPEC,
+    coopSeats(4),
+    "hydro-placement",
+    "opening",
+  );
+  const game = world.grids[0];
+  const tileId = "frontier:-2:-3";
+  const project = { name: "Hydro", fuel: "Hydro" as const, peakW: 1e6 };
+  const quote = getBuildFacilityQuote(game, project, undefined, tileId)!;
+  expect(
+    applyCommand(world, "0", {
+      matchId: world.matchId,
+      epoch: world.epoch,
+      sequence: 1,
+      command: {
+        kind: "action",
+        name: "buildFacility",
+        payload: {
+          facility: project,
+          tileId,
+          financed: false,
+          reviewKey: facilityConstructionReview(game, quote, false, tileId).key,
+        },
+      },
+    }),
+  ).toBeUndefined();
+  expect(world.grids[0].facilities).toEqual([
+    expect.objectContaining({ tileId, hydroSiteId: "dutch-flat-us" }),
+  ]);
+  reviewNamedHydro(world.grids[0], "frontier:-3:-3", 1e6);
+  expect(screen.getByText(/^Beardsley · 1MW max\./)).toBeVisible();
 });
 
 it("discloses the whole-site claim before connecting and building a Valley dam", () => {

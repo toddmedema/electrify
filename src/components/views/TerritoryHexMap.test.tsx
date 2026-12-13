@@ -214,6 +214,7 @@ function show(
   projectPending = false,
   project?: ProjectSelection,
   floatingFleet = false,
+  veto?: (id: TerritoryMapTileKey) => boolean,
 ) {
   const game = createGame({ scenarioId: 116, seed: 188 });
   currentTick(game)!.cash = cash;
@@ -286,8 +287,9 @@ function show(
           onDeselect={() => select(undefined)}
           onTileMenu={onTileMenu}
           onSelect={(id, activate) => {
-            select(id);
             onSelect(id, activate);
+            if (veto?.(id)) return false;
+            select(id);
           }}
         />
       </TerritoryTilePurchasesProvider>
@@ -1137,6 +1139,28 @@ it("keeps a resumed selected tile a full cell from the phone viewport edges", ()
   );
 });
 
+it("keeps focus from following a rejected map arrow", () => {
+  const first = "champlain:site-13";
+  const map = show(
+    1e9,
+    false,
+    first,
+    undefined,
+    false,
+    undefined,
+    false,
+    (id) => id !== first,
+  );
+  const control = map.target(first);
+  act(() => control.focus());
+  fireEvent.keyDown(control, { key: "ArrowRight" });
+  expect(map.onSelect).toHaveBeenCalledWith(
+    expect.not.stringMatching(first),
+    undefined,
+  );
+  expect(control).toHaveFocus();
+});
+
 it("keeps focus, arrows and repeated activation keys free of purchases", () => {
   const map = show();
   map.buyMode();
@@ -1830,6 +1854,42 @@ it.each([
     );
   },
 );
+
+it("offers Hydro crossing connections only when the river can be claimed", () => {
+  const game = createGame({ scenarioId: 116, seed: 188 });
+  const views = territoryTileViews(game);
+  const river = views.find(
+    (view) => isValleyWaterScenery(view.tile) && view.tile.terrain === "river",
+  )!;
+  const tile = { ...river.tile, waterRightOfWay: true };
+  const store = configureStore({ reducer: { game: () => game } });
+  const surface = (owned: boolean) => (
+    <Provider store={store}>
+      <TerritoryTilePurchasesProvider game={game}>
+        <TerritoryHexMap
+          game={game}
+          views={views.map((view) =>
+            view === river
+              ? { ...view, tile, owned, connectable: !owned }
+              : view,
+          )}
+          project={{ name: "Hydro", fuel: "Hydro", peakW: 20e6 }}
+          projectPlanning
+          projectSites={new Map()}
+          selected={tile.id}
+          onSelect={jest.fn()}
+        />
+      </TerritoryTilePurchasesProvider>
+    </Provider>
+  );
+  const { rerender } = render(surface(false));
+  const crossing = screen.getByRole("button", {
+    name: /Inspect River · Connect to cross/,
+    pressed: true,
+  });
+  rerender(surface(true));
+  expect(crossing).toHaveAccessibleName("Inspect River · Not a hydro site.");
+});
 
 it("names scenery water without calling it a building site", () => {
   const game = createGame({ scenarioId: 116, seed: 188 });

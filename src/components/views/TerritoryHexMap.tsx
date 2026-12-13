@@ -292,7 +292,7 @@ interface Props {
   detailFacilityId?: number | null;
   selected?: TerritoryMapTileKey;
   inspected?: TerritoryMapTileKey;
-  onSelect: (id: TerritoryMapTileKey, inspect?: boolean) => void;
+  onSelect: (id: TerritoryMapTileKey, inspect?: boolean) => false | void;
   onCloseInspection?: (restoreTileFocus?: boolean) => void;
   onCloseProject?: (event: KeyboardEvent) => void;
   inspectionWindow?: "front" | "background";
@@ -1185,7 +1185,12 @@ export default function TerritoryHexMap({
     if (view.ownerKey && !view.owned)
       return { color: color(view.ownerKey), reason: "" };
     if (showingProjectSites && !view.facility && !tile.city) {
-      if (conventionalHydro && waterCrossing(tile) && !tile.hydroSiteId)
+      if (
+        conventionalHydro &&
+        view.connectable &&
+        waterCrossing(tile) &&
+        !tile.hydroSiteId
+      )
         return available("Connect to cross. Not a hydro site.");
       if (
         conventionalHydro &&
@@ -1504,13 +1509,16 @@ export default function TerritoryHexMap({
     event.preventDefault();
     // Directional input re-aims the map, so the stick's hover no longer matches the view.
     clearControllerHover();
+    const key = territoryMapTileKey(next.tile);
+    if (onSelect(key) === false) {
+      focusAfterNavigation.current = undefined;
+      return;
+    }
     // The arrows are the map's pan keys: move the camera with the key, about a hex per
     // press. revealTile still runs afterwards and pulls a selection back into view only
     // when the fixed step is not enough.
     panBy(-direction[0] * ARROW_PAN_PX, -direction[1] * ARROW_PAN_PX);
-    const key = territoryMapTileKey(next.tile);
     focusAfterNavigation.current = key;
-    onSelect(key);
     revealTile(next.tile);
   };
   return (

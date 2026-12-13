@@ -721,7 +721,7 @@ function TileNetwork(props: Props) {
     mode?: "expand",
   ) => {
     if (retainingProject || projectBusy.current || restoringFocus.current)
-      return;
+      return false;
     const offered = views.find(({ tile }) => territoryMapTileKey(tile) === key);
     const buyingHydro =
       mapProject?.fuel === "Hydro" &&
@@ -732,9 +732,10 @@ function TileNetwork(props: Props) {
       buyingHydro &&
       offered &&
       !offered.tile.hydroSiteId &&
+      !projectSites?.has(key) &&
       (offered.tile.terrain === "river" || offered.tile.terrain === "lake")
     )
-      return;
+      return false;
     // Site planning only accepts highlighted plots and tiles already being connected.
     // A named hydro site that cannot hold the plant still opens its explanation.
     // An operating plant or the city stays inspectable later and must not replace the prompt.
@@ -753,7 +754,7 @@ function TileNetwork(props: Props) {
           namedHydro
         )
       )
-        return;
+        return false;
     }
     setSelected(key);
     if (!activate) return;

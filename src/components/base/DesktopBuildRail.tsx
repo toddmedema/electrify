@@ -928,8 +928,17 @@ export default function DesktopBuildRail({
         onWheel={() => {
           if (!sizing?.pinned) dismiss();
         }}
-        onPointerDown={() => {
-          if (!sizing) dismiss();
+        onPointerDown={(event) => {
+          if (sizing) return;
+          // Keep the active Hydro draft through the button's pointer activation.
+          const target = event.target;
+          if (
+            previewName === "Hydro" &&
+            target instanceof Element &&
+            target.closest('button[data-build-size="hydro"]') === origin.current
+          )
+            return;
+          dismiss();
         }}
         onScroll={(event) => {
           if (sizing) {
