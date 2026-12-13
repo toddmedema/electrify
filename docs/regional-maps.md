@@ -59,7 +59,7 @@ Receipts live in `regionalConnections` on the saved game and exist only after th
 
 ## Updating the physical water atlases
 
-Solo version 4 and regional co-op version 5 share these offline source layers:
+Solo version 5 and regional co-op version 6 share these offline source layers:
 
 - Use [Natural Earth v5.1.2](https://github.com/nvkelso/natural-earth-vector/tree/v5.1.2/geojson)
   public-domain 1:10m land, lakes and ranked river centerlines, including the lake and river
