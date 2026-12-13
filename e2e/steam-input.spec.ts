@@ -25,6 +25,7 @@ const glyphs: InputFrame["glyphs"] = {
   up: { label: "D-pad up" },
   down: { label: "D-pad down" },
   left: { label: "D-pad left" },
+  leftStick: { label: "Left stick" },
   right: { label: "D-pad right" },
   confirm: { label: "A" },
   back: { label: "B" },
@@ -54,20 +55,40 @@ async function input(
   page: Page,
   action?: InputAction | InputAction[],
   connection?: Pick<InputFrame, "connected" | "disconnected">,
+  useStick = false,
 ) {
-  await page.evaluate(
-    (detail) => {
-      window.dispatchEvent(new CustomEvent("mockSteamInput", { detail }));
-      // Await the post-dispatch frame in this browser call. A second round trip
-      // can wait behind another expensive map paint on software-rendered CI.
-      // Each journey still awaits the action's observable result: a frame alone
-      // does not establish dialog, native context, or text-entry readiness.
-      return new Promise<void>((resolve) =>
-        requestAnimationFrame(() => resolve()),
+  const frame = mockInputFrame(action, connection);
+  if (
+    useStick &&
+    (action === "left" ||
+      action === "right" ||
+      action === "up" ||
+      action === "down")
+  ) {
+    frame.actions = [];
+    frame.sticks = {
+      leftStick: {
+        x: action === "left" ? -1 : action === "right" ? 1 : 0,
+        y: action === "up" ? -1 : action === "down" ? 1 : 0,
+      },
+    };
+  }
+  await page.evaluate((detail) => {
+    if (detail.sticks)
+      window.dispatchEvent(
+        new CustomEvent("mockSteamInput", {
+          detail: { ...detail, sticks: {} },
+        }),
       );
-    },
-    mockInputFrame(action, connection),
-  );
+    window.dispatchEvent(new CustomEvent("mockSteamInput", { detail }));
+    // Await the post-dispatch frame in this browser call. A second round trip
+    // can wait behind another expensive map paint on software-rendered CI.
+    // Each journey still awaits the action's observable result: a frame alone
+    // does not establish dialog, native context, or text-entry readiness.
+    return new Promise<void>((resolve) =>
+      requestAnimationFrame(() => resolve()),
+    );
+  }, frame);
 }
 
 /** Find controls using only the controller's normal focus traversal. */
@@ -81,7 +102,7 @@ async function select(
   await expect(page.locator("#appStartup")).toHaveCount(0);
   await expect(control).toBeVisible();
   await expect(control).toBeEnabled();
-  // Resolve the target and inspect each real D-pad stop in one browser call. Re-running
+  // Resolve the target and inspect each controller stop in one browser call. Re-running
   // role queries across the map for every focus and geometry read dominates the journey on CI.
   const navigation = () =>
     control.evaluateAll((targets) => {
@@ -106,6 +127,19 @@ async function select(
           : undefined;
       const state = {
         count: targets.length,
+        useStick:
+          !visibleSurfaces.some(
+            (node) => node.getAttribute("aria-modal") !== "false",
+          ) &&
+          !!Array.from(
+            document.querySelectorAll(
+              ".tileWorkspaceBuilding .constructionCapacitySlider input:not(:disabled)",
+            ),
+          ).find(
+            (slider) =>
+              !slider.closest('[aria-hidden="true"],[inert]') &&
+              slider.checkVisibility({ visibilityProperty: true }),
+          ),
         homeLoop:
           !!element?.closest("#menuCard") &&
           !document.querySelector(".couchSettingsPrompt"),
@@ -254,7 +288,12 @@ async function select(
         "left",
       ]),
     ];
-    await input(page, directions[count % directions.length] as InputAction);
+    await input(
+      page,
+      directions[count % directions.length] as InputAction,
+      undefined,
+      movement.useStick,
+    );
     movement = await navigation();
   }
   expect(
@@ -920,14 +959,19 @@ test("semantic actions play, build, adjust pricing, inspect charts and save at 1
   const purchase = page.getByRole("dialog");
   await expect(purchase.getByText("Choose a highlighted site.")).toBeVisible();
   const site = page.locator('[data-project-site="owned"]').first();
-  await site.press("Enter");
+  await site.focus();
+  await input(page, "confirm");
+  await expect(page.locator("html")).toHaveAttribute(
+    "data-controller-input",
+    "true",
+  );
   await expect(
     purchase.getByRole("button", { name: "Loan", exact: true }),
   ).toBeVisible();
-  await select(
-    page,
-    purchase.getByRole("button", { name: "Loan", exact: true }),
-  );
+  const cash = purchase.getByRole("button", { name: "Cash", exact: true });
+  const loan = purchase.getByRole("button", { name: "Loan", exact: true });
+  await expect((await cash.isEnabled()) ? cash : loan).toBeFocused();
+  await select(page, loan);
   await input(page, "confirm");
   await expect(purchase).toHaveCount(0);
   await expect(build).toHaveCount(0);

@@ -44,9 +44,8 @@ function shouldReplaceInitialFocus(
 function isUnfocusable(element: HTMLElement): boolean {
   return (
     !!element.closest("[hidden],[inert],[aria-hidden=true]") ||
-    element.matches("[aria-disabled=true]") ||
-    element.hasAttribute("disabled") ||
-    (element instanceof HTMLButtonElement && element.disabled)
+    element.matches(":disabled,[aria-disabled=true]") ||
+    element.checkVisibility?.({ visibilityProperty: true }) === false
   );
 }
 
@@ -67,11 +66,22 @@ function isChromeControl(element: HTMLElement): boolean {
   return /^(close|back)(\b|$)/.test(name);
 }
 
+export function primaryAction(
+  root: HTMLElement | null | undefined,
+  selector = "[data-dialog-primary]",
+): HTMLElement | undefined {
+  return Array.from(root?.querySelectorAll<HTMLElement>(selector) ?? []).find(
+    (control) => !isUnfocusable(control),
+  );
+}
+
 function initialDialogAction(dialog: HTMLElement): HTMLElement | null {
   const marked = Array.from(dialog.querySelectorAll<HTMLElement>("*")).find(
     (element) => hasAutoFocus(element) && !isUnfocusable(element),
   );
   if (marked) return marked;
+  const primary = primaryAction(dialog);
+  if (primary) return primary;
 
   const buttons = Array.from(
     dialog.querySelectorAll<HTMLButtonElement>("button"),
@@ -80,11 +90,15 @@ function initialDialogAction(dialog: HTMLElement): HTMLElement | null {
   const actionable = enabled.filter((button) => !isChromeControl(button));
   const candidates = actionable.length ? actionable : enabled;
   return (
-    candidates.find((button) => button.hasAttribute("data-dialog-primary")) ??
     candidates.find((button) => button.matches(".MuiButton-contained")) ??
     candidates[0] ??
     null
   );
+}
+
+export function focusInitialControllerDialogAction(node: HTMLElement): void {
+  if (document.documentElement.dataset.controllerInput === "true")
+    focusInitialDialogAction(node);
 }
 
 export function focusInitialDialogAction(

@@ -18,6 +18,7 @@ import {
 import ConceptIcon from "./ConceptIcon";
 import { hasVisibleEscapeOverlay } from "./VisibleEscapeOverlay";
 import { revealControl } from "./RevealControl";
+import { primaryAction } from "./dialogFocus";
 
 type Size = { width: number; height: number };
 type MapWindowLayout = {
@@ -131,6 +132,25 @@ const WINDOW_SHORTCUTS = [
   ...ARROW_KEYS.map((key) => `Shift+${key}`),
 ].join(" ");
 
+export function focusMapPanelEntry(
+  heading: HTMLElement | null | undefined,
+  body?: HTMLElement | null,
+  catalogue?: boolean,
+) {
+  const action =
+    document.documentElement.dataset.controllerInput === "true"
+      ? primaryAction(
+          body,
+          catalogue ? ".buildFacilities .cardList .buy-button" : undefined,
+        )
+      : undefined;
+  (action ?? heading)?.focus({ preventScroll: true });
+  if (action) {
+    cancelRememberedScrollOnPath(action);
+    revealControl(action);
+  }
+}
+
 export default function MapPanelWindow({
   tool,
   label,
@@ -195,17 +215,7 @@ export default function MapPanelWindow({
       projectFocus !== undefined &&
       !hasVisibleEscapeOverlay(title.current?.closest(".gameToolPanel"), true)
     ) {
-      const firstReview =
-        catalogue && document.documentElement.dataset.controllerInput === "true"
-          ? body.current?.querySelector<HTMLButtonElement>(
-              ".buildFacilities .cardList .buy-button:not(:disabled)",
-            )
-          : undefined;
-      (firstReview ?? title.current)?.focus({ preventScroll: true });
-      if (firstReview) {
-        cancelRememberedScrollOnPath(firstReview);
-        revealControl(firstReview);
-      }
+      focusMapPanelEntry(title.current, body.current, catalogue);
       if (handoff) handoff.current = true;
     }
   }, [projectFocus, catalogue, handoff]);

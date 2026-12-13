@@ -1029,9 +1029,7 @@ test(
         exact: true,
       })
       .click();
-    await guest
-      .getByRole("button", { name: "Accept connection", exact: true })
-      .click();
+    await guest.getByRole("button", { name: "Pay cash", exact: true }).click();
     await expect(guestTrade).not.toHaveAccessibleDescription(
       "A connection to review",
     );
