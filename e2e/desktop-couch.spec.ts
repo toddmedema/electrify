@@ -315,47 +315,60 @@ test("both native couch seats show controller focus", async () => {
   const builds = pages.map((seat) =>
     seat.getByRole("region", { name: "Build", exact: true }),
   );
-  const review = builds.map((build) =>
-    build.locator("button.buy-button:enabled").first(),
-  );
   const step =
     "both native seats show their Build focus with only one keyboard owner";
-  await test.step(step, async () => {
-    for (const action of review) {
+  const [firstCard, secondCard] = await test.step(step, async () => {
+    const cards = [];
+    for (const build of builds) {
+      const action = build.locator("button.buy-button:enabled").first();
       await expect
         .poll(() =>
           action.evaluate((element) => element === document.activeElement),
         )
         .toBe(true);
       await expect(action).toHaveCSS("outline-style", "solid");
+      const option = await action.evaluate(
+        (element) =>
+          element.closest<HTMLElement>("[data-build-option]")!.dataset
+            .buildOption,
+      );
+      cards.push(
+        build.locator(`[data-build-option=${JSON.stringify(option)}]`),
+      );
     }
     await test.info().attach(`repair-proof:${step}`, {
       body: "passed",
       contentType: "text/plain",
     });
+    return cards;
   });
-  const sliders = builds.map((build) =>
+  const firstReview = firstCard.locator("button.buy-button");
+  const secondReview = secondCard.locator("button.buy-button");
+  const [firstSlider, secondSlider] = builds.map((build) =>
     build.getByRole("slider", { name: "Generator capacity" }),
   );
-  const [firstCapacity, secondCapacity] = await Promise.all(
-    sliders.map((slider) => slider.inputValue()),
-  );
+  const firstCapacity = Number(await firstSlider.inputValue());
+  const secondCapacity = Number(await secondSlider.inputValue());
+
+  // Each seat must process its own size change, in opposite directions, over IPC.
   await input(0, ["up"]);
-  await expect(sliders[0]).toHaveValue(String(Number(firstCapacity) + 1));
-  await expect(sliders[1]).toHaveValue(secondCapacity);
-  await expect(review[0]).toHaveCSS("outline-style", "solid");
-  await expect(review[1]).toHaveCSS("outline-style", "solid");
+  await expect(firstSlider).toHaveValue(String(firstCapacity + 1));
+  await expect(firstReview).toHaveCSS("outline-style", "solid");
+  await input(1, ["down"]);
+  await expect(secondSlider).toHaveValue(String(secondCapacity - 1));
+  await expect(secondReview).toHaveCSS("outline-style", "solid");
 
   await input(0, [], "Gameplay", { leftStick: { x: 0, y: 1 } });
-  const chart = builds[0]
-    .locator("[data-build-option]")
-    .first()
-    .getByRole("group", { name: "Typical monthly output" });
+  const chart = firstCard.getByRole("group", {
+    name: "Typical monthly output",
+  });
   await expect(chart).toHaveCSS("outline-style", "solid");
   await expect(chart).toBeInViewport();
   await expectBuildChartFocusClearance(chart);
-  await expect(review[0]).toHaveCSS("outline-style", "none");
-  await expect(review[1]).toHaveCSS("outline-style", "solid");
+  await expect(firstReview).toHaveCSS("outline-style", "none");
+  await expect(secondReview).toHaveCSS("outline-style", "solid");
+  await expect(firstSlider).toHaveValue(String(firstCapacity + 1));
+  await expect(secondSlider).toHaveValue(String(secondCapacity - 1));
   await expect
     .poll(() => firstSeat.evaluate(() => document.hasFocus()))
     .toBe(false);
