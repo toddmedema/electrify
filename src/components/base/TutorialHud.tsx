@@ -50,9 +50,6 @@ function resolveStep(step: TutorialStepPresentation, desktop: boolean) {
   };
 }
 
-// The gap between the control and the ring's line when there is room for it on every side.
-const RING_GAP_PX = 4;
-
 type Bounds = { left: number; top: number; right: number; bottom: number };
 
 /** The floating dock covers only the columns it crosses, and never its own tutorial target. */
@@ -179,7 +176,12 @@ const EDGE_EPSILON = 0.5;
  * side of the ring follows the visible edge. Only reads layout, so every ring can be measured
  * before any is moved.
  */
-function measureTargetRing(elements: Element[], line: number): RingBox | null {
+type RingStroke = { line: number; gap: number };
+
+function measureTargetRing(
+  elements: Element[],
+  { line, gap }: RingStroke,
+): RingBox | null {
   const rect = elements
     .map((element): Bounds => element.getBoundingClientRect())
     .reduce((union, next) => ({
@@ -215,7 +217,7 @@ function measureTargetRing(elements: Element[], line: number): RingBox | null {
   ].filter((value): value is number => value !== false);
   // Less room than the line plus a sliver of gap would put the line across the control's edge,
   // which reads as a mistake; frame it from inside instead.
-  const available = Math.min(RING_GAP_PX + line, ...space);
+  const available = Math.min(gap + line, ...space);
   const outset = available >= line + 1 ? available : 0;
   const left = cut.left ? edges.left : rect.left - outset;
   const top = cut.top ? edges.top : rect.top - outset;
@@ -337,7 +339,7 @@ function singlePromptAnchor(
     box: RingBox | null;
     visibleBox: RingBox | null;
   }[],
-  line: number,
+  stroke: RingStroke,
 ) {
   let anchor: { element: Element; ring: RingBox } | undefined;
   for (const { elements, box, visibleBox } of groups) {
@@ -346,7 +348,9 @@ function singlePromptAnchor(
       // Modal steps keep their target ring in the dialog and their prompt in the header.
       if (element.closest('[aria-modal="true"]')) continue;
       const ring =
-        elements.length === 1 ? visibleBox : measureTargetRing([element], line);
+        elements.length === 1
+          ? visibleBox
+          : measureTargetRing([element], stroke);
       if (
         !ring ||
         (elements.length > 1 && isCoveredByToolWindow(element, ring))
@@ -948,13 +952,17 @@ export default function TutorialHud({
       // Measure every ring before moving any, so one ring's write does not force a fresh
       // layout for the next one's read. Touching targets share the first one's ring.
       const first = rings.values().next();
-      const line =
-        (!first.done &&
-          parseFloat(window.getComputedStyle(first.value).borderTopWidth)) ||
-        3;
+      const style = first.done
+        ? undefined
+        : window.getComputedStyle(first.value);
+      const stroke = {
+        line: parseFloat(style?.borderTopWidth ?? "") || 3,
+        gap:
+          parseFloat(style?.getPropertyValue("--tutorial-ring-gap") ?? "") || 0,
+      };
       const groups = groupTouchingTargets(Array.from(rings.keys())).map(
         (elements) => {
-          const box = measureTargetRing(elements, line);
+          const box = measureTargetRing(elements, stroke);
           const visibleBox =
             box && !isCoveredByToolWindow(elements[0], box) ? box : null;
           return { elements, box, visibleBox };
@@ -972,7 +980,7 @@ export default function TutorialHud({
           applyIfChanged(undefined);
         } else {
           hasShownPrompt = true;
-          const anchor = singlePromptAnchor(groups, line);
+          const anchor = singlePromptAnchor(groups, stroke);
           const beside = anchor
             ? placePrompt(promptElement, anchor.ring, anchor.element)
             : undefined;

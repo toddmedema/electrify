@@ -1,5 +1,6 @@
 import { render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
+import * as peaks from "../../helpers/ScenarioStartingPeak";
 import { modScenario } from "../../mods/ModScenario";
 import type { ModPackage } from "../../mods/ModSchema";
 import { buildModAuthorReport } from "../../mods/ModAuthoring";
@@ -52,6 +53,18 @@ const pack: ModPackage = {
 };
 
 beforeAll(() => loadSimData("SF"));
+
+// This pack has the same starting demand at every difficulty. Reuse its real
+// Employee forecast for both views while compiling all the rules as usual.
+beforeEach(() => {
+  const resolve = peaks.resolvedScenarioStartingPeak;
+  jest
+    .spyOn(peaks, "resolvedScenarioStartingPeak")
+    .mockImplementation((scenario, _difficulty, seed) =>
+      resolve(scenario, "Employee", seed),
+    );
+});
+afterEach(() => jest.restoreAllMocks());
 
 test("player details separate author claims from engine facts and hide surprise rules", async () => {
   const scenario = modScenario(pack, undefined, "Employee");

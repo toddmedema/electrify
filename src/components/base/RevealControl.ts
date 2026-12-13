@@ -3,8 +3,10 @@ export function revealControl(
   element: HTMLElement,
   block: "nearest" | "start" = "nearest",
 ) {
-  // Content below a pinned bar says how much room it needs above itself, as native focus honors.
-  const margin = parseFloat(getComputedStyle(element).scrollMarginTop) || 0;
+  // Match the margins native focus honors, for pinned chrome and visible outlines.
+  const targetStyle = getComputedStyle(element);
+  const marginTop = parseFloat(targetStyle.scrollMarginTop) || 0;
+  const marginBottom = parseFloat(targetStyle.scrollMarginBottom) || 0;
   for (
     let parent = element.parentElement;
     parent;
@@ -16,13 +18,13 @@ export function revealControl(
     if (/(auto|scroll)/.test(style.overflowY)) {
       const top = bounds.top + parent.clientTop;
       const bottom = top + parent.clientHeight;
-      if (block === "start" || target.top - margin < top)
-        parent.scrollTop += target.top - margin - top;
+      if (block === "start" || target.top - marginTop < top)
+        parent.scrollTop += target.top - marginTop - top;
       // Never so far that a tall target's own top leaves the pane
-      else if (target.bottom > bottom)
+      else if (target.bottom + marginBottom > bottom)
         parent.scrollTop += Math.min(
-          target.bottom - bottom,
-          target.top - margin - top,
+          target.bottom + marginBottom - bottom,
+          target.top - marginTop - top,
         );
     }
     if (/(auto|scroll)/.test(style.overflowX)) {

@@ -3380,6 +3380,8 @@ function applyBuildTransmissionLine(
   );
   if (now.cash < amountDue) return false;
   now.cash -= amountDue;
+  const instant =
+    state.multiplayer?.buildingStartingGrid && isPeerCorridorId(corridor.id);
   const line: TransmissionLineOperatingType = {
     id:
       state.transmission.lines.reduce(
@@ -3391,15 +3393,15 @@ function applyBuildTransmissionLine(
     capacityW: corridor.capacityW,
     buildCost: corridor.buildCost,
     annualOperatingCost: corridor.annualOperatingCost,
-    yearsToBuildLeft: corridor.yearsToBuild,
+    yearsToBuildLeft: instant ? 0 : corridor.yearsToBuild,
     minuteCreated: state.date.minute,
     financed,
     loanAmountLeft: loanAmount,
     loanMonthlyPayment: monthlyPayment,
     interestRate: financed ? state.interestRate : 0,
-    // Nothing flows until the line is energised, which is years away
+    // A line never flows until settlement, even if it is already energized.
     currentFlowW: 0,
-    constructionKgco2eTotal: corridor.constructionKgco2eTotal,
+    constructionKgco2eTotal: instant ? 0 : corridor.constructionKgco2eTotal,
   };
   state.transmission.lines.push(line);
   if (financed) refreshInterestRate(state, now.cash);

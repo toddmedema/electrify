@@ -330,8 +330,12 @@ html[data-interface-scale]:not([data-interface-scale="1"])
 
 html[data-interface-scale]:not([data-interface-scale="1"]) {
   .gameToolBody:has(> .buildFacilities) {
-    overflow-y: auto;
     display: block;
+
+    // In short views the outer Build panel scrolls, including its title and filters.
+    @media (width > 740px) or (height > 420px) {
+      overflow-y: auto;
+    }
   }
   .gameToolBody > .buildFacilities {
     height: auto;

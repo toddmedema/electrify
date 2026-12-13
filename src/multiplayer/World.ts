@@ -943,15 +943,17 @@ function coSignBuild(
       ),
     );
   });
-  if (
-    built.some(
-      (grid) =>
-        !grid.transmission?.lines.some(
-          (line) => line.corridorId === target.corridorId,
-        ),
-    )
-  )
+  const lines = built.map((grid) =>
+    grid.transmission?.lines.find(
+      (line) => line.corridorId === target.corridorId,
+    ),
+  );
+  if (!lines.every((line) => line !== undefined))
     return "Both companies need enough cash for their half";
+  if (a.multiplayer?.buildingStartingGrid) {
+    edge.disabled = false;
+    edge.ratingW = edge.capacityW;
+  }
   owners.forEach((owner, index) => {
     world.grids[owner] = built[index];
   });
