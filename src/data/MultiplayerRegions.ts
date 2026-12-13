@@ -6,22 +6,16 @@ import type {
 import { isValidLocation } from "../helpers/Locations";
 import { cos } from "../helpers/Libm";
 import { isConventionalHydro } from "./HydroSites";
-import { hexRadius, type HexCoordinate } from "./RegionalGeography";
 import { WORLD_LAND_PATHS } from "./WorldLand";
 
-export const LEGACY_REGIONAL_MULTIPLAYER_VERSION = 4;
-export const PUBLISHED_SHARED_MULTIPLAYER_VERSION = 5;
 export const REGIONAL_MULTIPLAYER_VERSION = 6;
-export type TerritorialMapVersion = 1 | 2 | 3 | 4 | 5 | 6;
+export type TerritorialMapVersion =
+  1 | 2 | 3 | typeof REGIONAL_MULTIPLAYER_VERSION;
 
 export function isRegionalMultiplayerVersion(
   version: unknown,
-): version is 4 | 5 | 6 {
-  return (
-    version === LEGACY_REGIONAL_MULTIPLAYER_VERSION ||
-    version === PUBLISHED_SHARED_MULTIPLAYER_VERSION ||
-    version === REGIONAL_MULTIPLAYER_VERSION
-  );
+): version is typeof REGIONAL_MULTIPLAYER_VERSION {
+  return version === REGIONAL_MULTIPLAYER_VERSION;
 }
 
 export function isTerritorialMapVersion(
@@ -267,27 +261,4 @@ export function validRegionalMultiplayerLocations(
           .some((linked) => canConnect(linked, city, distanceKm(linked, city))),
     )
   );
-}
-
-/** Project city bearings onto a bounded board with room for expansion and trade. */
-export function regionalMultiplayerAnchors(
-  cities: readonly LocationType[],
-  distance: number,
-): HexCoordinate[] {
-  const origin = cities[0].long;
-  const center = cities.reduce(
-    ({ lat, east }, city) => ({
-      lat: lat + city.lat / cities.length,
-      east: east + longitudeDelta(city.long, origin) / cities.length,
-    }),
-    { lat: 0, east: 0 },
-  );
-  const longitudeScale = cos((center.lat * Math.PI) / 180);
-  const offsets = cities.map((city) => {
-    const r = ((center.lat - city.lat) * 2) / Math.sqrt(3);
-    const east = longitudeDelta(city.long, origin) - center.east;
-    return { q: east * longitudeScale - r / 2, r };
-  });
-  const scale = distance / Math.max(...offsets.map(hexRadius));
-  return offsets.map(({ q, r }) => ({ q: q * scale, r: r * scale }));
 }

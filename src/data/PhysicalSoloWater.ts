@@ -25,8 +25,8 @@ import {
 const terrain = [undefined, "ocean", "lake", "river"] as const;
 const cells = regionalHexes(PHYSICAL_SOLO_WATER_RADIUS);
 const indices = new Map(cells.map(({ q, r }, index) => [`${q}:${r}`, index]));
-function indexedRegions(version: 4 | 5) {
-  return Object.entries(physicalSoloWaterRegions(version)).flatMap(
+function indexedRegions() {
+  return Object.entries(physicalSoloWaterRegions()).flatMap(
     ([id, entry], index) => {
       if (!entry) return [];
       const [lat, long, grid, passages, seasonalLakes] = entry;
@@ -36,7 +36,6 @@ function indexedRegions(version: 4 | 5) {
           id,
           center,
           grid,
-          version,
           passages: new Set(passages),
           seasonalLakes: new Set(seasonalLakes),
           projection: regionalProjection(center),
@@ -47,7 +46,7 @@ function indexedRegions(version: 4 | 5) {
   );
 }
 
-const regions = new Map<4 | 5, ReturnType<typeof indexedRegions>>();
+let regions: ReturnType<typeof indexedRegions> | undefined;
 
 function nextAt({ q, r }: HexCoordinate, edge: number) {
   const [dq, dr] = HEX_NEIGHBORS[edge];
@@ -91,9 +90,8 @@ function sampleAt(
 
 export function catalogueWater(
   location: Pick<LocationType, "id" | "lat" | "long">,
-  version: 4 | 5,
 ) {
-  const entries = physicalSoloWaterRegions(version);
+  const entries = physicalSoloWaterRegions();
   if (!Object.hasOwn(entries, location.id)) return undefined;
   const [lat, long, grid, passages, seasonalLakes] = entries[location.id]!;
   if (
@@ -148,18 +146,7 @@ function reachesFor(region: Region): Reach[] {
         });
         reaches.push({
           id,
-          kind:
-            region.version === 4
-              ? riverEnds.length === 0
-                ? 5
-                : 2
-              : riverEnds.length === 0
-                ? seaPassage
-                  ? 4
-                  : 5
-                : tidal
-                  ? 3
-                  : 2,
+          kind: riverEnds.length === 0 ? (seaPassage ? 4 : 5) : tidal ? 3 : 2,
           line: [
             [a.long, a.lat],
             [b.long, b.lat],
@@ -176,11 +163,9 @@ function reachesFor(region: Region): Reach[] {
 export function catalogueWaterCoverage(
   projection: RegionalProjection,
   radius: number,
-  version: 4 | 5 = 5,
 ): LocalWaterCoverage {
-  let indexed = regions.get(version);
-  if (!indexed) regions.set(version, (indexed = indexedRegions(version)));
-  const relevant = indexed.filter(
+  regions ??= indexedRegions();
+  const relevant = regions.filter(
     ({ center }) =>
       hexRadius(projection.project(center)) <=
       radius + 2 + (PHYSICAL_SOLO_WATER_RADIUS * 12) / projection.tileKm,

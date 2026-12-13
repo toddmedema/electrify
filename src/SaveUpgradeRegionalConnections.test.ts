@@ -15,12 +15,11 @@ const raw = (game: GameType) =>
   > & { game: Record<string, unknown> };
 
 /** A regional map with one connection already under construction. */
-const connected = (scenarioId = 111, replay?: { version?: 3 | 4 }) => {
+const connected = (scenarioId = 111) => {
   const opening = createNextState(
     createGame({ scenarioId, seed: 4 }),
     (draft) => {
       currentTick(draft)!.cash = 1e12;
-      if (replay) draft.regionalMapVersion = replay.version;
     },
   );
   const quote = [...regionalConnectionQuotes(opening).values()][0];
@@ -50,15 +49,12 @@ it("loads a schema 31 regional save with its fleet, cash and wired land unchange
 });
 
 it.each([
-  [111, undefined, undefined],
-  [100, undefined, {}],
-  [100, 3, { version: 3 as const }],
-  [100, 4, { version: 4 as const }],
-  [100, 5, undefined],
+  [111, undefined],
+  [100, 5],
 ] as const)(
   "keeps regional map %i and its receipts through a round trip and resumed play",
-  (scenarioId, version, replay) => {
-    const game = connected(scenarioId, replay);
+  (scenarioId, version) => {
+    const game = connected(scenarioId);
     expect(game.regionalConnections).toHaveLength(1);
     expect(game.regionalMapVersion).toBe(version);
     const parsed = parseSave(raw(game));

@@ -146,7 +146,7 @@ opening a board. The web build warms them for offline launch and the desktop inv
 includes their exact bytes. The bundle check reports their combined gzip transfer.
 Keep unfiltered source data and intermediate vectors out of commits.
 
-## Rebuilding the legacy water atlas
+## Rebuilding the fallback water atlas
 
 Download `ne_10m_land.geojson`, `ne_10m_lakes.geojson` and `ne_10m_rivers_lake_centerlines.geojson` from the pinned [Natural Earth v5.1.2 GeoJSON release](https://github.com/nvkelso/natural-earth-vector/tree/v5.1.2/geojson) into one directory. After changing the weather catalogue, regenerate the water samples from the repository root.
 
@@ -154,8 +154,8 @@ Download `ne_10m_land.geojson`, `ne_10m_lakes.geojson` and `ne_10m_rivers_lake_c
 node scripts/generate-regional-water.js /path/to/natural-earth-geojson
 ```
 
-The generator writes `src/data/RegionalWater.json` for replaying solo versions 1–3 and regional
-co-op version 4. Preserve the published file when updating maps for new runs.
+The generator writes `src/data/RegionalWater.json` for schematic coverage where the surveyed
+atlas lacks a match and for authored boards. The terrain sampler also uses its map scale.
 
 ## Updating the terrain atlas
 
