@@ -15,7 +15,11 @@ import waterAtlas from "./RegionalWater.json";
 import { coarsePhysicalWater } from "./PhysicalWater";
 import { catalogueWater } from "./PhysicalSoloWater";
 import { physicalSharedWater } from "./PhysicalSoloWaterAsset";
-import { regionalProjection } from "./RegionalProjection";
+import {
+  nearestRegionalHex,
+  regionalMapCenter,
+  regionalProjection,
+} from "./RegionalProjection";
 
 export interface HexCoordinate {
   q: number;
@@ -663,6 +667,7 @@ function nearestOffshore(location: LocationType): GeographicPoint | undefined {
 }
 
 export interface RegionalGeography {
+  center: GeographicPoint;
   city: string;
   utility: string;
   offshore?: GeographicPoint;
@@ -692,11 +697,28 @@ export function getRegionalGeography(
     Math.abs(Number(entry[0]) - location.lat) < 0.05 &&
     Math.abs(Number(entry[1]) - location.long) < 0.05;
   const terrainVersion = version >= 4 ? 3 : version;
+  const center = version === 5 ? regionalMapCenter(location) : location;
+  const anchorMoved = center !== location;
   const physical =
     version === 4 || version === 5
-      ? catalogueWater(location, version)
+      ? catalogueWater(
+          anchorMoved ? { id: location.id, ...center } : location,
+          version,
+        )
       : undefined;
-  const projection = physical ? regionalProjection(location) : undefined;
+  const projection =
+    physical || anchorMoved ? regionalProjection(center) : undefined;
+  const sampleProjection = anchorMoved
+    ? regionalProjection(location)
+    : undefined;
+  // Elevation and urban footprints were sampled around the weather location.
+  const sampledKey = (q: number, r: number) => {
+    if (!sampleProjection || !projection) return `${q}:${r}`;
+    const cell = nearestRegionalHex(
+      sampleProjection.project(projection.coordinates({ q, r })),
+    );
+    return `${cell.q}:${cell.r}`;
+  };
   const region =
     sameLocation && Object.hasOwn(RESEARCHED_REGIONS, location.id)
       ? RESEARCHED_REGIONS[location.id]
@@ -786,12 +808,13 @@ export function getRegionalGeography(
       ? new Set<string>(LA_WILDFIRE_FOOTPRINT)
       : undefined;
   const urbanLand = (q: number, r: number) => {
-    const key = `${q}:${r}`;
-    const index = urbanIndices.get(key);
+    const cell = anchorMoved ? nearestRegionalHex({ q, r }) : { q, r };
+    const index = urbanIndices.get(sampledKey(q, r));
     return (
       includeCity &&
-      !wildfireTerrain?.has(`frontier:${key}`) &&
-      ((q === 0 && r === 0) || (index !== undefined && urban?.[index] === "u"))
+      !wildfireTerrain?.has(`frontier:${cell.q}:${cell.r}`) &&
+      ((cell.q === 0 && cell.r === 0) ||
+        (index !== undefined && urban?.[index] === "u"))
     );
   };
   const wetAt = ({ q, r }: HexCoordinate) =>
@@ -816,7 +839,7 @@ export function getRegionalGeography(
   const landTerrainAt = ({ q, r }: HexCoordinate): TerrainType => {
     if (urbanLand(q, r)) return "city";
     if (terrainVersion === 3 && sample) {
-      const index = terrainIndices.get(`${q}:${r}`);
+      const index = terrainIndices.get(sampledKey(q, r));
       const code = index === undefined ? "" : (sample.terrain[index] ?? "");
       return SAMPLED_TERRAIN[code] ?? "plains";
     }
@@ -855,12 +878,13 @@ export function getRegionalGeography(
     )
       return "river";
     if (beyondAtlas > 0 && extendsCoast && sample) {
-      const index = terrainIndices.get(`${q}:${r}`);
+      const index = terrainIndices.get(sampledKey(q, r));
       if (index !== undefined && sample.terrain[index] === "o") return "ocean";
     }
     return landTerrainAt({ q, r });
   };
   return {
+    center,
     city,
     utility,
     offshore,

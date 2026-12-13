@@ -89,7 +89,10 @@ function sampleAt(
   };
 }
 
-export function catalogueWater(location: LocationType, version: 4 | 5) {
+export function catalogueWater(
+  location: Pick<LocationType, "id" | "lat" | "long">,
+  version: 4 | 5,
+) {
   const entries = physicalSoloWaterRegions(version);
   if (!Object.hasOwn(entries, location.id)) return undefined;
   const [lat, long, grid, passages, seasonalLakes] = entries[location.id]!;

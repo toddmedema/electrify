@@ -42,8 +42,10 @@ def parts(geometry, kind):
 
 
 def detail_keys(cities):
+    centers = json.loads((ROOT / "src/data/RegionalMapCenters.json").read_text())
+    mapped = (entry["center"] for id, entry in centers.items() if id in cities)
     keys = set()
-    for city in cities.values():
+    for city in chain(cities.values(), mapped):
         lat = city["lat"]
         north = DETAIL_KM / 111.195
         east = north / max(0.05, math.cos(math.radians(abs(lat) + north)))
