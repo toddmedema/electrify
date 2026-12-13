@@ -350,6 +350,50 @@ test("regional map starts with two connected sites and keeps Fleet and intertie 
   );
 });
 
+test("Build here stays reachable on a short City parcel", async ({ page }) => {
+  await page.setViewportSize({ width: 640, height: 390 });
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  await page.addInitScript(() =>
+    localStorage.setItem("interfaceScale", "1.25"),
+  );
+  await startRegionalGame(page, 111);
+  const city = vacantSites(regionalMap(page))
+    .and(regionalMap(page).locator('[data-terrain="city"]'))
+    .first();
+  await city.press("Enter");
+  const buildHere = page.getByRole("button", {
+    name: "Build here",
+    exact: true,
+  });
+  const inspector = page.getByRole("dialog").filter({ has: buildHere });
+  await expect(buildHere).toBeInViewport({ ratio: 1 });
+  await expect
+    .poll(() =>
+      inspector.evaluate((tile) => tile.scrollHeight - tile.clientHeight),
+    )
+    .toBe(0);
+
+  await page.setViewportSize({ width: 640, height: 320 });
+  await expect
+    .poll(() =>
+      inspector.evaluate((tile) => {
+        const stage = tile.closest(".gameStage")!;
+        return (
+          tile.getBoundingClientRect().bottom -
+          stage.getBoundingClientRect().bottom
+        );
+      }),
+    )
+    .toBeLessThanOrEqual(0);
+  await inspector.hover();
+  await page.mouse.wheel(0, 400);
+  await expect(buildHere).toBeInViewport({ ratio: 1 });
+  await buildHere.click();
+  await expect(
+    page.getByRole("region", { name: "Build", exact: true }),
+  ).toBeVisible();
+});
+
 test("a Los Angeles City site shows its land charge before construction", async ({
   page,
 }) => {

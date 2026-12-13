@@ -8,6 +8,7 @@ import {
   waitFor,
 } from "@testing-library/react";
 import { DEFAULT_CUSTOM_SCENARIO, SCENARIOS } from "../../data/Scenarios";
+import { initCities } from "../../data/Cities";
 import { getFuelEscalation } from "../../data/FuelPrices";
 import { inEraRate } from "../../data/RetailRates";
 import { COOP_CUSTOM_FACILITY_LIMIT, LOCATIONS } from "../../Constants";
@@ -88,13 +89,20 @@ function answerFleet(
   return request;
 }
 
-// Check one labelled control instead of recomputing names for every setup select.
-function setupCombobox(name: string) {
-  const control = screen.getByLabelText(name);
-  expect(control).toHaveRole("combobox");
+// Check one control instead of recomputing names for every select and facility row.
+function setupControl(
+  control: HTMLElement,
+  role: "button" | "combobox",
+  name: string,
+) {
+  expect(control).toHaveRole(role);
   expect(control).toHaveAccessibleName(name);
   expect(isInaccessible(control)).toBe(false);
   return control;
+}
+
+function setupCombobox(name: string) {
+  return setupControl(screen.getByLabelText(name), "combobox", name);
 }
 
 it("opens after economic data is loaded and names every setup control", () => {
@@ -470,11 +478,31 @@ it("allows a co-op host to reach the facility limit and prevents another additio
     />,
   );
 
+  const start = () =>
+    setupControl(
+      screen.getByText("Start", { selector: "button" }),
+      "button",
+      "Start",
+    );
+  expect(start()).toBeDisabled();
+  expect(onScenarioChange.mock.calls).toEqual([[undefined, true]]);
+  // Settle the same city catalogue the host is waiting for before editing the fleet.
+  await act(async () => {
+    await initCities();
+  });
+  expect(onScenarioChange.mock.lastCall?.[0]?.facilities).toHaveLength(
+    COOP_CUSTOM_FACILITY_LIMIT - 1,
+  );
+
   fireEvent.mouseDown(setupCombobox("Starting grid"));
   fireEvent.click(screen.getByRole("option", { name: "Regional blend" }));
   fireEvent.mouseDown(setupCombobox("Facility type"));
   fireEvent.click(screen.getByRole("option", { name: "Coal" }));
-  const add = screen.getByRole("button", { name: "Add facility" });
+  const add = setupControl(
+    screen.getByLabelText("Add facility"),
+    "button",
+    "Add facility",
+  );
   expect(add).toBeEnabled();
   fireEvent.click(add);
   await waitFor(() =>
@@ -483,9 +511,7 @@ it("allows a co-op host to reach the facility limit and prevents another additio
     ),
   );
   expect(add).toBeDisabled();
-  await waitFor(() =>
-    expect(screen.getByRole("button", { name: "Start" })).toBeEnabled(),
-  );
+  await waitFor(() => expect(start()).toBeEnabled());
   expect(screen.getByText(/co-op games support up to/i)).toBeVisible();
 });
 

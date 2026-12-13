@@ -1,3 +1,5 @@
+@use "../focus-visibility" as focus;
+
 html[data-couch-shell-active="true"] {
   body,
   .appFrame {
@@ -14,13 +16,11 @@ html[data-couch-seat] {
   .MuiIconButton-root {
     min-height: 40px;
   }
-  &[data-controller-input="true"] :focus {
+  // Buttons use the shared guide ring; keep the inset fallback for other seat controls.
+  &[data-controller-input="true"]
+    #{focus.$controller-target}:where(:not(#{focus.$guide-button})) {
     outline: 3px solid var(--focus-ring) !important;
     outline-offset: -3px;
-  }
-  // That ring sits inside the border box, where a filled button's own blue would swallow it
-  &[data-controller-input="true"] .MuiButton-contained:focus {
-    outline-color: var(--interactive-contrast) !important;
   }
 }
 .couchBand {
