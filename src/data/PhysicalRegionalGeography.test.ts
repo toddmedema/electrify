@@ -1358,3 +1358,97 @@ test("surveyed reach on Lahore's Hudiara preserves drainage without hydro sites"
   expect(map.terrainAt({ q: 2, r: 0 })).toBe("river");
   expect(map.passageOnlyAt?.({ q: 2, r: 0 })).toBe(true);
 });
+
+it.each([
+  ["Hanoi", -2, 1, "the Đáy drainage route"],
+  ["Surabaya", 0, 1, "the Wonokromo east of Jagir"],
+  ["Denpasar", 0, 0, "the Tukad Badung through Denpasar"],
+  ["Medan", -1, 1, "the Babura through Medan"],
+  ["Cebu", 1, -1, "the Butuanon near Mandaue"],
+  ["Davao", -1, 2, "the Talomo southwest of Davao"],
+  ["Davao", 0, 2, "the Matina and Talomo approaches to Davao Gulf"],
+  ["Brisbane", -4, 2, "the Bremer at Ipswich"],
+  ["Brisbane", -5, 0, "the Lockyer above its Brisbane River junction"],
+  ["Queenstown", 1, -1, "the lower Shotover near Frankton"],
+  ["Suva", 0, -2, "the Waidina near Nabukaluka"],
+  ["Suva", 0, -1, "the Waimanu above Suva"],
+  ["Georgetown", -8, 5, "the inland Essequibo at Bartica"],
+] as const)("measured geography %s at %s,%s shows %s", (id, q, r, _reach) => {
+  const map = geography(id);
+  expect(map.terrainAt({ q, r })).toBe("river");
+  expect(map.waterMaskAt?.({ q, r })).toBeGreaterThan(0);
+});
+
+it.each([
+  ["Xian", [0, 2], [0, 1], "the Chan River southeast of Xi'an"],
+  ["Harbin", [2, 0], [2, 4], "the Ashi east of Harbin"],
+  [
+    "Urumqi",
+    [0, 0],
+    [-4, 4],
+    "the Ürümqi River from the city into its upper valley",
+  ],
+  ["Urumqi", [-1, 1], [-2, 2], "the Ürümqi upstream city corridor"],
+  ["Taipei", [-3, 1], [-5, 3], "the Dahan above Taipei and near Shihmen"],
+  ["Singapore", [4, -5], [4, -4], "the Johor River north of Singapore"],
+  [
+    "Surabaya",
+    [-2, 1],
+    [0, 0],
+    "the Kalimas and Kali Surabaya through the city",
+  ],
+  ["Manila", [1, -2], [0, -2], "the Meycauayan above Manila Bay"],
+  [
+    "Adelaide",
+    [-1, 2],
+    [-2, 3],
+    "the Onkaparinga through Clarendon and its gorge",
+  ],
+  [
+    "Queenstown",
+    [3, 0],
+    [4, 0],
+    "the Kawarau through its gorge below Lake Wakatipu",
+  ],
+  ["PortMoresby", [1, -1], [3, 0], "the Laloki from the lowlands toward Rouna"],
+  ["Noumea", [1, -2], [2, -2], "the Dumbéa by Koé and its upstream dam"],
+] as const)(
+  "measured geography %s links %j to %j along %s",
+  (id, start, [q, r], _reach) => {
+    expect(connectedPhysicalWater(id, start, false)).toContainEqual({ q, r });
+  },
+);
+
+it.each([
+  [
+    "Sydney",
+    [1, -1],
+    [0, 0],
+    "Sydney Harbour through the Heads and under the Harbour Bridge",
+  ],
+  [
+    "Sydney",
+    [0, 0],
+    [-1, 0],
+    "the charted Parramatta River west of Sydney Harbour",
+  ],
+] as const)(
+  "measured geography %s keeps chart water between %j and %j along %s",
+  (id, start, [q, r], _reach) => {
+    expect(connectedPhysicalWater(id, start, false)).toContainEqual({ q, r });
+  },
+);
+
+it.each([
+  ["Christchurch", -3, 3, "Te Waihora lake behind its coastal barrier"],
+  ["Belem", -1, 0, "Guajará Bay south of Belém"],
+  ["Belem", 0, -1, "the Guajará corridor north of Belém"],
+  ["Belem", 1, -5, "the measured near-Mosqueiro estuarine reach"],
+] as const)(
+  "measured geography %s at %s,%s excludes freshwater builds on %s",
+  (id, q, r, _reach) => {
+    const map = geography(id);
+    expect(map.terrainAt({ q, r })).toBe("lake");
+    expect(map.seasonalLakeAt?.({ q, r })).toBe(true);
+  },
+);
