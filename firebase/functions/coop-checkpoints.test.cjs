@@ -198,7 +198,7 @@ test("validates a regional checkpoint with the weather of each company", async (
   const validator = path.join(runtime, "checkpoint.cjs");
   fs.copyFileSync(checkpointValidatorPath, validator);
   fs.writeFileSync(
-    path.join(data, "physical-solo-water-v4.json"),
+    path.join(data, "physical-solo-water-v5.json"),
     '{"version":1,"radius":19,"regions":{"Austin":[30.27,-97.74,"2"]}}',
   );
   assert.throws(
