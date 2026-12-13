@@ -147,6 +147,20 @@ function runtime(submit: (command: Command) => Promise<void>) {
   });
 }
 
+it("focuses the cash build action when a controller picks an owned site", () => {
+  document.documentElement.dataset.controllerInput = "true";
+  try {
+    const { choose } = show();
+    choose();
+    fireEvent.click(screen.getByRole("button", { name: "Owned site" }));
+    expect(
+      screen.getByRole("button", { name: "Cash", exact: true }),
+    ).toHaveFocus();
+  } finally {
+    delete document.documentElement.dataset.controllerInput;
+  }
+});
+
 it("quotes payment without the site, build cost, output, or emissions note", () => {
   show();
   fireEvent.click(screen.getByRole("button", { name: "Select site for Oil" }));
