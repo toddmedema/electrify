@@ -993,7 +993,12 @@ it.each([
     render(
       <main className="base_main">
         <div className="gameWorkspace territoryMap">
-          <div className="territoryMapViewport" tabIndex={-1}>
+          <div
+            className="territoryMapViewport"
+            role="region"
+            aria-label="Territory map"
+            tabIndex={-1}
+          >
             <button data-map-target="home">Home tile</button>
           </div>
         </div>
@@ -1001,7 +1006,7 @@ it.each([
     );
     const tile = screen.getByRole("button", { name: "Home tile" });
     tile.focus();
-    const viewport = tile.parentElement!;
+    const viewport = screen.getByRole("region", { name: "Territory map" });
     const pan = jest.fn();
     viewport.addEventListener(controllerMapPanEvent, pan);
     const f = bridge();

@@ -29,6 +29,8 @@ export default connect(
     if (coal > hydro && hydro >= 0) {
       return {
         text: "Coal needs to serve customers first. Use its dots to move Coal above Pumped Hydro again.",
+        controllerText:
+          "Select the dots beside Coal, press Up to move it above Pumped Hydro, then select again to drop it.",
       };
     }
     return {

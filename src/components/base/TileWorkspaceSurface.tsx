@@ -35,6 +35,7 @@ type SurfaceProps = {
   closeLabel?: string;
   showClose?: boolean;
   hidden?: boolean;
+  shareInput?: boolean;
   title: string;
   titleIconSrc?: string;
   /** Inline glyph (for example a MUI icon) shown before the title instead of `titleIconSrc`. */
@@ -83,6 +84,7 @@ export default function TileWorkspaceSurface({
   closeLabel = "Close tile",
   showClose = false,
   hidden,
+  shareInput,
   title,
   titleIconSrc,
   titleIcon,
@@ -176,6 +178,7 @@ export default function TileWorkspaceSurface({
     <section
       ref={surface}
       role="dialog"
+      aria-modal={shareInput ? false : undefined}
       tabIndex={-1}
       hidden={hidden}
       aria-labelledby={titleId}

@@ -89,7 +89,10 @@ export default function DataCenterGuide() {
         continueOnClick: "#tab-BUILD_STORAGE",
         action: "Compare generators, then tap Storage",
         content: (
-          <TutorialPrompt text="Set Capacity, compare Build cost and Build time, then use Review before buying. Construction must finish before a plant supplies power." />
+          <TutorialPrompt
+            text="Set Capacity, compare Build cost and Build time, then use Review before buying. Construction must finish before a plant supplies power."
+            controllerText="Move left or right on the Capacity slider. Compare Build cost and Build time, then use Review before buying. Construction must finish before a plant supplies power."
+          />
         ),
       },
       {
@@ -243,8 +246,8 @@ export default function DataCenterGuide() {
         <DialogContent>
           <Typography>
             Take a short tour of your grid, building tools and customer
-            programs. Tap each highlighted control to continue. Time will stay
-            paused.
+            programs. Select each highlighted control to continue. Time will
+            stay paused.
           </Typography>
         </DialogContent>
         <DialogActions

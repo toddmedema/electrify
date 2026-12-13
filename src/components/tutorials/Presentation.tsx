@@ -13,7 +13,12 @@ import {
 } from "../../data/StorageTutorial";
 import TutorialPrompt from "./TutorialPrompt";
 import StorageChargingPrompt from "./StorageChargingPrompt";
-import { BUILD_DOCK, PROJECT_PAYMENT, SLOW_CLOCK } from "./Targets";
+import {
+  BUILD_DOCK,
+  PROJECT_PAYMENT,
+  SLOW_CLOCK,
+  projectTarget,
+} from "./Targets";
 
 const STORAGE_BEFORE_DEMO: TutorialUiIdType[] = [
   "speed",
@@ -32,18 +37,27 @@ const storagePrompts: Record<StorageTutorialStepId, TutorialStepPresentation> =
         target:
           '.desktopBuildSize[aria-label^="Storage:"][aria-expanded="false"], .desktopBuildSizePopover input[aria-label="Storage capacity"]',
         content: (
-          <TutorialPrompt text="Storage is how much energy a battery can hold. Set it to 200 MWh in the left bar." />
+          <TutorialPrompt
+            text="Storage is how much energy a battery can hold. Set it to 200 MWh in the left bar."
+            controllerText="Select Storage in the left bar to open its size slider. Move left or right to set it to 200 MWh."
+          />
         ),
       },
       action: "Set Storage to 200 MWh",
       content: (
-        <TutorialPrompt text="Storage is how much energy a battery can hold. Open Build, choose Storage, and set it to 200 MWh." />
+        <TutorialPrompt
+          text="Storage is how much energy a battery can hold. Open Build, choose Storage, and set it to 200 MWh."
+          controllerText="Open Build and select Storage. Move to the Storage capacity slider and use left or right to set it to 200 MWh."
+        />
       ),
     },
     "storage.orderBattery": {
       skipBeacon: true,
       hideUi: STORAGE_BEFORE_DEMO,
       target: `${BUILD_DOCK}, #tab-BUILD_STORAGE:not([aria-selected="true"]), [aria-label="Select site for Lithium Battery"]:not([aria-disabled="true"]), ${PROJECT_PAYMENT}`,
+      controllerFocusTarget: `${BUILD_DOCK}, #tab-BUILD_STORAGE:not([aria-selected="true"]), ${projectTarget(
+        ':is([aria-label="Choose sites for Battery"], [aria-label="Select site for Lithium Battery"])',
+      )}`,
       desktop: {
         target: `:is([aria-label="Choose sites for Battery"], [aria-label="Select site for Lithium Battery"]):not([aria-disabled="true"]), #tab-BUILD_STORAGE:not([aria-selected="true"]), ${PROJECT_PAYMENT}`,
         content: (
@@ -73,20 +87,27 @@ const storagePrompts: Record<StorageTutorialStepId, TutorialStepPresentation> =
     },
     "storage.reorderCoal": {
       target: `[aria-label="Reorder Coal"], .facilityRow[data-facility="Pumped Hydro"] .facilityDisclosure`,
+      controllerFocusTarget: '[aria-label="Reorder Coal"]',
       hideUi: ["balance", "speed"],
       desktop: {
         content: (
           <>
-            <TutorialPrompt text="Facilities run from the top down. Drag one higher to use its power first." />
-            <TutorialPrompt text="Drag Coal by the dots on its left. If you’re using a keyboard, focus the dots and press Space, Up, then Space." />
+            <TutorialPrompt text="Facilities run from the top down." />
+            <TutorialPrompt
+              text="Drag Coal by the dots on its left. If you’re using a keyboard, focus the dots and press Space, Up, then Space."
+              controllerText="Select the dots beside Coal, press Up to move it above Pumped Hydro, then select again to drop it."
+            />
           </>
         ),
       },
       action: "Move Coal above Pumped Hydro",
       content: (
         <>
-          <TutorialPrompt text="Facilities run from the top down. Drag one higher to use its power first." />
-          <TutorialPrompt text="Touch and hold the dots on Coal’s left, then drag it above Pumped Hydro." />
+          <TutorialPrompt text="Facilities run from the top down." />
+          <TutorialPrompt
+            text="Touch and hold the dots on Coal’s left, then drag it above Pumped Hydro."
+            controllerText="Select the dots beside Coal, press Up to move it above Pumped Hydro, then select again to drop it."
+          />
         </>
       ),
     },

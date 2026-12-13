@@ -7,13 +7,22 @@ import type {
 import type { StorageTutorialStepId } from "../../data/StorageTutorial";
 import CustomerGrowthChallenge from "./CustomerGrowthChallenge";
 import TutorialPrompt, {
+  TutorialCoalPrompt,
+  TutorialFleetPrompt,
   TutorialMapLayersPrompt,
   TutorialMapPanPrompt,
   TutorialMapZoomPrompt,
+  TutorialSupplyChartPrompt,
 } from "./TutorialPrompt";
 import TutorialSolarDispatchPrompt from "./TutorialSolarDispatchPrompt";
 import TutorialResultPrompt from "./TutorialResultPrompt";
-import { BUILD_DOCK, PROJECT_PAYMENT, SLOW_CLOCK } from "./Targets";
+import {
+  BUILD_DOCK,
+  FAST_CLOCK,
+  PROJECT_PAYMENT,
+  SLOW_CLOCK,
+  projectTarget,
+} from "./Targets";
 const MISSION_ONE_LESSON: TutorialUiIdType[] = ["balance", "rapidConnection"];
 const MISSION_ONE_DEMO_CONTROLS_HIDDEN: TutorialUiIdType[] = [
   ...MISSION_ONE_LESSON,
@@ -49,15 +58,6 @@ const RESUME_SOLAR = '[aria-label="Resume Solar"]';
 const MAP_COAL = '[data-map-facility="Coal"][data-owned="true"]';
 const MAP_LAYERS = ".territoryMapLayerToggle";
 const RAPID_CONNECTION = ".territoryMapBuyToggle";
-const OWNED_PROJECT_SITE = '[data-project-site="owned"]';
-
-function projectTarget(technology: string) {
-  return [
-    `${technology}:not([aria-disabled="true"])`,
-    `.territoryNetwork:not(:has(.projectCandidateActions)) ${OWNED_PROJECT_SITE}`,
-    PROJECT_PAYMENT,
-  ].join(", ");
-}
 
 const OPEN_BUILD_PROMPT = {
   target: BUILD_DOCK,
@@ -75,9 +75,7 @@ export const chapterPrompts: Record<
     hideUi: MISSION_ONE_OPENING,
     target: MAP_COAL,
     action: "Inspect the coal plant on the map",
-    content: (
-      <TutorialPrompt text="You run a power company. Your coal and solar plants supply electricity to the grid." />
-    ),
+    content: <TutorialCoalPrompt />,
   },
   "electricity.readOutput": {
     hideUi: MISSION_ONE_OPENING,
@@ -89,19 +87,15 @@ export const chapterPrompts: Record<
   },
   "electricity.openFleet": {
     target: "#fleetNav",
-    hideUi: MISSION_ONE_OPENING,
+    hideUi: [...MISSION_ONE_OPENING, "inspector"],
     action: "Open Fleet",
-    content: (
-      <TutorialPrompt text="The map shows where your power plants are. Fleet shows their output and the grid’s demand in one list." />
-    ),
+    content: <TutorialFleetPrompt />,
   },
   "electricity.readSupply": {
     target: "#chartSupplyDemand",
     hideUi: MISSION_ONE_OPENING,
     action: "Find the supply and demand chart",
-    content: (
-      <TutorialPrompt text="The supply and demand chart shows how well your power plants are meeting demand. Supply above demand is unused surplus." />
-    ),
+    content: <TutorialSupplyChartPrompt />,
   },
   "electricity.panMap": {
     hideUi: MISSION_ONE_CLOCK_HIDDEN,
@@ -129,7 +123,10 @@ export const chapterPrompts: Record<
     hideUi: MISSION_ONE_WATCH,
     action: "Start the clock",
     content: (
-      <TutorialPrompt text="The clock starts at midnight. Select 1× or press 1 to see demand rise as the city wakes up." />
+      <TutorialPrompt
+        text="The clock starts at midnight. Select 1× or press 1 to see demand rise as the city wakes up."
+        controllerText="Select the highlighted 1× speed to start the clock and see demand rise as the city wakes up."
+      />
     ),
   },
   "electricity.watchNoon": {
@@ -137,7 +134,10 @@ export const chapterPrompts: Record<
     hideUi: MISSION_ONE_WATCH,
     action: "Watch the grid until noon",
     content: (
-      <TutorialPrompt text="Solar output rises after sunrise. You can pause with the pause button or Space. At noon the clock pauses. Select Next when you’re ready." />
+      <TutorialPrompt
+        text="Solar output rises after sunrise. You can pause with the pause button or Space. At noon the clock pauses. Select Next when you’re ready."
+        controllerText="Solar output rises after sunrise. You can move to Pause to stop the clock. At noon it pauses on its own. Select Next when you’re ready."
+      />
     ),
   },
   "electricity.pauseSolar": {
@@ -164,9 +164,13 @@ export const chapterPrompts: Record<
   },
   "electricity.reachMidnight": {
     hideUi: MISSION_ONE_LESSON,
+    controllerFocusTarget: FAST_CLOCK,
     action: "Reach midnight without a blackout",
     content: (
-      <TutorialPrompt text="Solar fades in the evening, so coal picks up the load. Select 12× or press 3 to watch the rest of the day." />
+      <TutorialPrompt
+        text="Solar fades in the evening, so coal picks up the load. Select 12× or press 3 to watch the rest of the day."
+        controllerText="Select 12× in the clock controls to watch Coal pick up the load as Solar fades."
+      />
     ),
   },
   "generators.openBuild": {
@@ -178,15 +182,24 @@ export const chapterPrompts: Record<
     hideUi: ["balance", "rapidConnection"],
     // The worked site already has a map highlight.
     target: `${BUILD_DOCK}, [aria-label="Select site for Natural Gas Peaker"]:not([aria-disabled="true"]), ${PROJECT_PAYMENT}`,
+    controllerFocusTarget: `${BUILD_DOCK}, ${projectTarget(
+      ':is([aria-label="Choose sites for Natural Gas Peaker"], [aria-label="Select site for Natural Gas Peaker"])',
+    )}`,
     desktop: {
       target: `:is([aria-label="Choose sites for Natural Gas Peaker"], [aria-label="Select site for Natural Gas Peaker"]):not([aria-disabled="true"]), ${PROJECT_PAYMENT}`,
       content: (
-        <TutorialPrompt text="Choose the 20 MW Natural Gas Peaker in the left bar. Select the marked site, then choose Cash or Loan." />
+        <TutorialPrompt
+          text="Choose the 20 MW Natural Gas Peaker in the left bar. Select the marked site, then choose Cash or Loan."
+          controllerText="Select the 20 MW Natural Gas Peaker in the left bar. Use the D-pad to reach the marked site if needed, then select it and choose Cash or Loan."
+        />
       ),
     },
     action: "Build a gas peaker",
     content: (
-      <TutorialPrompt text="Choose the 20 MW Natural Gas Peaker in Build. Select the marked site, then choose Cash or Loan." />
+      <TutorialPrompt
+        text="Choose the 20 MW Natural Gas Peaker in Build. Select the marked site, then choose Cash or Loan."
+        controllerText="Select the 20 MW Natural Gas Peaker in Build. Use the D-pad to reach the marked site if needed, then select it and choose Cash or Loan."
+      />
     ),
   },
   "generators.inspectConnections": {
@@ -194,7 +207,10 @@ export const chapterPrompts: Record<
     hideUi: ["balance", "speed", "build"],
     action: "Check connection prices",
     content: (
-      <TutorialPrompt text="Turn on Rapid connection to compare site prices." />
+      <TutorialPrompt
+        text="Turn on Rapid connection to compare site prices."
+        controllerText="Move to Rapid connection and select it to show site prices. Select it again to exit."
+      />
     ),
   },
   "generators.watchConstruction": {
@@ -231,7 +247,10 @@ export const chapterPrompts: Record<
     target: '.insightsTrack[data-layer="cash"] .insightsExpandChart',
     action: "Expand the chart full screen",
     content: (
-      <TutorialPrompt text="The expand button at a chart’s edge shows it full screen, with room to zoom. Expand the Cash chart, then close it to come back." />
+      <TutorialPrompt
+        text="The expand button at a chart’s edge shows it full screen, with room to zoom. Expand the Cash chart, then close it to come back."
+        controllerText="Move to the expand button on the Cash chart and select it for a full-screen view. Press Back to return."
+      />
     ),
   },
   "finances.openPrograms": {
@@ -245,13 +264,20 @@ export const chapterPrompts: Record<
     target: "#rateSlider",
     action: "Raise the electricity rate",
     content: (
-      <TutorialPrompt text="Set the rate to at least 5¢ per kWh to help cover costs." />
+      <TutorialPrompt
+        text="Set the rate to at least 5¢ per kWh to help cover costs."
+        controllerText="Move right on the rate slider to reach at least 5¢ per kWh and help cover costs."
+      />
     ),
   },
   "finances.earnProfit": {
+    controllerFocusTarget: FAST_CLOCK,
     action: "Finish the month with a profit",
     content: (
-      <TutorialPrompt text="Run the clock to the end of the month to see whether the higher rate covered your costs." />
+      <TutorialPrompt
+        text="Run the clock to the end of the month to see whether the higher rate covered your costs."
+        controllerText="Select 12× to run the clock to the end of the month and see whether the higher rate covered your costs."
+      />
     ),
   },
   "finances.reviewMonth": {
@@ -271,7 +297,10 @@ export const chapterPrompts: Record<
     target: "#rateSlider",
     action: "Set a rate below the market price",
     content: (
-      <TutorialPrompt text="Set a rate of 6¢ per kWh or less. You still need to cover costs." />
+      <TutorialPrompt
+        text="Set a rate of 6¢ per kWh or less. You still need to cover costs."
+        controllerText="Move left on the rate slider to reach 6¢ per kWh or less. Make sure you can still cover costs."
+      />
     ),
   },
   "pricing.findGrowth": {
@@ -313,10 +342,19 @@ export const chapterPrompts: Record<
       action: "Set Generators to 70 MW",
       target:
         '.desktopBuildSize[aria-label^="Generators:"][aria-expanded="false"], .desktopBuildSizePopover input[aria-label="Generator capacity"]',
+      content: (
+        <TutorialPrompt
+          text="Power is how much a plant can supply at once. Set it to 70 MW."
+          controllerText="Select Generators in the left bar to open its size slider. Move left or right to set it to 70 MW."
+        />
+      ),
     },
     action: "Set Power to 70 MW",
     content: (
-      <TutorialPrompt text="Power is how much a plant can supply at once. Set it to 70 MW." />
+      <TutorialPrompt
+        text="Power is how much a plant can supply at once. Set it to 70 MW."
+        controllerText="Open Build and move left or right on the Power slider to set it to 70 MW."
+      />
     ),
   },
   "forecasting.orderOil": {
@@ -332,9 +370,13 @@ export const chapterPrompts: Record<
     ),
   },
   "forecasting.coverAugust": {
+    controllerFocusTarget: FAST_CLOCK,
     action: "Keep the lights on through August",
     content: (
-      <TutorialPrompt text="Run the clock through August. When the heat wave pauses the game, start the clock again." />
+      <TutorialPrompt
+        text="Run the clock through August. When the heat wave pauses the game, start the clock again."
+        controllerText="Select 12× to run through August. Select Resume on the construction notice. When the heat wave pauses the game, select 12× again."
+      />
     ),
   },
   "forecasting.inspectOpening": {
@@ -388,9 +430,13 @@ export const chapterPrompts: Record<
   },
   "trade.importPower": {
     target: "#speedChangeButtons",
+    controllerFocusTarget: SLOW_CLOCK,
     action: "Run the clock until your grid imports power",
     content: (
-      <TutorialPrompt text="Watch for imports in Trade below the Fleet chart." />
+      <TutorialPrompt
+        text="Watch for imports in Trade below the Fleet chart."
+        controllerText="Select 1× in the clock controls. Watch for imports in Trade below the Fleet chart."
+      />
     ),
   },
   "trade.readFlows": {
@@ -398,7 +444,10 @@ export const chapterPrompts: Record<
     nextLabel: "Finish tutorial",
     action: "Read your trade flows",
     content: (
-      <TutorialPrompt text="Drag a supplier higher to use its power first." />
+      <TutorialPrompt
+        text="Drag a supplier higher to use its power first."
+        controllerText="To use a supplier’s power first, focus the dots beside it and select them. Move up or down, then select again to drop it."
+      />
     ),
   },
 };

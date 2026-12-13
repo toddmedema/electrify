@@ -6,8 +6,7 @@ import { decodeSave } from "../src/SaveEncoding";
 import type { SaveGameType, TerritoryTileId } from "../src/Types";
 import { territoryTileViews } from "../src/helpers/TerritoryMapState";
 import type { TerritoryTileDefinition } from "../src/data/TerritoryTiles";
-import { TUTORIAL_BOARD } from "../src/data/TutorialMap";
-import { hexCenter } from "../src/components/base/TerritoryHexGeometry";
+import { hexStepToward } from "../src/components/base/TerritoryHexGeometry";
 import type {
   DesktopInputAction as InputAction,
   DesktopInputFrame as InputFrame,
@@ -29,8 +28,8 @@ const glyphs: InputFrame["glyphs"] = {
   confirm: { label: "A" },
   back: { label: "B" },
   pause: { label: "Y" },
-  speedUp: { label: "Right stick up" },
-  speedDown: { label: "Right stick down" },
+  speedUp: { label: "RB" },
+  speedDown: { label: "LB" },
   previousPane: { label: "LT" },
   nextPane: { label: "RT" },
   build: { label: "X" },
@@ -296,7 +295,11 @@ async function reopenReorderedFleetChart(
 /** Enter the roving map stop, then let D-pad movement reveal virtualized cells. */
 async function selectMapTile(page: Page, id: TerritoryTileId) {
   const target = page.locator(`[data-map-target="${id}"]`);
-  if (!(await page.locator("[data-map-target]:focus").count())) {
+  if (
+    !(await page
+      .locator(".territoryMapViewport:focus, [data-map-target]:focus")
+      .count())
+  ) {
     const entry = page.getByRole("button", {
       name: "Rapid connection mode",
       exact: true,
@@ -333,12 +336,21 @@ async function navigateMapTiles(
   id: TerritoryTileId,
   tiles: readonly Pick<TerritoryTileDefinition, "id" | "q" | "r">[],
 ) {
-  const currentId = (await page
-    .locator("[data-map-target]:focus")
-    .getAttribute("data-map-target")) as TerritoryTileId;
+  const cursor = page.locator(
+    '[data-map-target][data-controller-hovered="true"]',
+  );
+  const current = (await cursor.count())
+    ? cursor
+    : page.locator("[data-map-target]:focus");
+  const currentId = (await current.getAttribute(
+    "data-map-target",
+  )) as TerritoryTileId;
   // Plan over revealed geography, including cells outside the mounted viewport.
   // The map's flattened hexes can make vertical movement skip a staggered row.
-  const points = tiles.map((tile) => ({ id: tile.id, ...hexCenter(tile) }));
+  const positions = new Map(
+    tiles.map((tile) => [`${tile.q},${tile.r}`, tile.id]),
+  );
+  const board = new Set(positions.keys());
   const directions = [
     ["left", -1, 0],
     ["right", 1, 0],
@@ -349,20 +361,13 @@ async function navigateMapTiles(
   const queue = [currentId];
   for (const fromId of queue) {
     if (routes.has(id)) break;
-    const from = points.find((point) => point.id === fromId)!;
+    const from = tiles.find((tile) => tile.id === fromId)!;
     for (const [action, x, y] of directions) {
-      const next = points
-        .filter((point) => (point.x - from.x) * x + (point.y - from.y) * y > 1)
-        .sort(
-          (a, b) =>
-            (a.x - from.x) * (a.x - from.x) * (x ? 1 : 4) +
-            (a.y - from.y) * (a.y - from.y) * (y ? 1 : 4) -
-            ((b.x - from.x) * (b.x - from.x) * (x ? 1 : 4) +
-              (b.y - from.y) * (b.y - from.y) * (y ? 1 : 4)),
-        )[0];
-      if (!next || routes.has(next.id)) continue;
-      routes.set(next.id, [...routes.get(fromId)!, action]);
-      queue.push(next.id);
+      const step = hexStepToward(from, board, { x, y });
+      const next = step && positions.get(`${step.q},${step.r}`);
+      if (!next || routes.has(next)) continue;
+      routes.set(next, [...routes.get(fromId)!, action]);
+      queue.push(next);
     }
   }
   expect(routes.has(id), "tile is reachable through the D-pad map graph").toBe(
@@ -370,9 +375,11 @@ async function navigateMapTiles(
   );
   for (const action of routes.get(id)!) await input(page, action);
   await expect(
-    page.locator(`[data-map-target="${id}"]`),
+    page.locator(
+      `[data-map-target="${id}"]:is(:focus,[data-controller-hovered="true"])`,
+    ),
     "reachable through map geography",
-  ).toBeFocused();
+  ).toHaveCount(1);
 }
 
 test.beforeEach(async ({ page, initialInterfaceScale }, info) => {
@@ -1400,7 +1407,7 @@ test("controller opens Workshop and enters a multiplayer invite with Steam text 
   ).toBeVisible();
 });
 
-test("controller advances the first tutorial through inspection, chart and clock", async ({
+test("controller advances the first tutorial through inspection, chart and clock @controller-touch @controller-minimum", async ({
   page,
 }) => {
   await page.addInitScript(() => localStorage.removeItem("plays"));
@@ -1417,46 +1424,32 @@ test("controller advances the first tutorial through inspection, chart and clock
   const hud = page.locator(".tutorialHud");
   await expect(hud).toBeVisible();
   const coal = page.locator('[data-map-facility="Coal"][data-owned="true"]');
-  await expect(coal).toBeVisible();
-  const coalId = (await coal.getAttribute(
-    "data-map-target",
-  )) as TerritoryTileId;
-  // Menu-launched tutorials use the authored teaching grid before a saved game is available.
-  await select(page, page.locator('[data-map-target][tabindex="0"]'));
-  await navigateMapTiles(page, coalId, TUTORIAL_BOARD);
+  await expect(coal).toBeFocused();
   await input(page, "confirm");
   const inspector = page.getByRole("dialog", { name: "Coal", exact: true });
   await expect(inspector).toBeVisible();
   await expect(hud.locator(".tutorialHudAction")).toHaveText(
     "Read the plant’s output",
   );
-  await expect(page.locator("html")).toHaveAttribute(
-    "data-mock-input-context",
-    "Menu",
-  );
-  await input(page, "back");
-  await expect(inspector).toHaveCount(0);
-  await expect(page.locator("html")).toHaveAttribute(
-    "data-mock-input-context",
-    "Gameplay",
-  );
   await expect(
     hud.getByRole("button", { name: "Next", exact: true }),
   ).toBeFocused();
   await input(page, "confirm");
   await expect(hud.locator(".tutorialHudAction")).toHaveText("Open Fleet");
-  await input(page, "nextPane");
+  await expect(inspector).toBeHidden();
+  await expect(hud).toContainText("Press A on Fleet, or press LB or RB.");
+  await expect(
+    page.getByRole("button", { name: "Fleet", exact: true }),
+  ).toBeFocused();
+  await input(page, "speedUp"); // The solo default right bumper sends Faster.
   const chartObjective = "Find the supply and demand chart";
   await expect(hud.locator(".tutorialHudAction")).toHaveText(chartObjective);
-  const chart = page.locator('#chartSupplyDemand [role="img"]');
-  await input(page, "nextChart");
-  await expect(chart).toBeFocused();
-  await input(page, "confirm");
-  await expect(hud.locator(".tutorialHudAction")).toHaveText(chartObjective);
-  await select(page, hud.getByRole("button", { name: "Next", exact: true }));
+  await expect(
+    hud.getByRole("button", { name: "Next", exact: true }),
+  ).toBeFocused();
   await input(page, "confirm");
   await expect(hud).toContainText("Pan the map");
-  await expect(hud).toContainText("Use the direction controls");
+  await expect(hud).toContainText("Move the right stick");
   await expect(
     hud.getByRole("button", { name: "Next", exact: true }),
   ).toBeFocused();
@@ -1467,8 +1460,6 @@ test("controller advances the first tutorial through inspection, chart and clock
   await expect(hud).toContainText("Explore Map layers");
   await input(page, "confirm");
   await expect(hud).toContainText("Start the clock");
-  await select(page, page.getByRole("button", { name: "pause", exact: true }));
-  await input(page, "right");
   await expect(
     page.getByRole("button", { name: "slow speed", exact: true }),
   ).toBeFocused();
@@ -1774,7 +1765,7 @@ test("controller buys one map tile, saves its receipt and returns to navigation"
   await expect(tile).toHaveAttribute("data-purchasable", "true");
   await input(page, "confirm");
   await expect(tile).toHaveAttribute("data-owned", "true");
-  await expect(tile).toBeFocused();
+  await expect(page.locator(".territoryMapViewport")).toBeFocused();
   await expect(buy).toHaveAttribute("aria-pressed", "true");
   expect((await readSavedGame(page))?.territoryNetwork?.tilePurchases).toEqual([
     expect.objectContaining({ tileId: "green-uplands:site-0" }),
