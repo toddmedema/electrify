@@ -839,7 +839,50 @@ it("leaves the shared menu closed when Back has no local action", async () => {
   }
 });
 
-it("adjusts Build capacity by one on tap and accelerates only while the D-pad is held", async () => {
+it("dismisses the front game notification with Back when no tool or dialog is open", async () => {
+  const dismiss = jest.fn();
+  const menu = jest.fn();
+  const closePanel = jest.fn();
+  render(
+    <main className="base_main">
+      <div className="gameWorkspace">
+        <button className="gameMenuButton" onClick={menu}>
+          Menu
+        </button>
+        <section
+          data-game-tool="FLEET"
+          data-map-window-front="true"
+          onKeyDown={(event) => {
+            if (event.key !== "Escape") return;
+            event.preventDefault();
+            closePanel();
+            event.currentTarget.hidden = true;
+          }}
+        >
+          <button>Inspect Solar</button>
+        </section>
+      </div>
+      <div className="gameNotification" data-notification-front>
+        <button data-notification-dismiss onClick={dismiss}>
+          Dismiss notification
+        </button>
+      </div>
+    </main>,
+  );
+  const f = bridge();
+  stop = startDesktopInput(store, f.desktop);
+  await act(async () => Promise.resolve());
+  screen.getByRole("button", { name: "Inspect Solar" }).focus();
+  f.emit({ actions: ["back"] });
+  expect(closePanel).toHaveBeenCalledTimes(1);
+  expect(dismiss).not.toHaveBeenCalled();
+  screen.getByRole("button", { name: "Menu" }).focus();
+  f.emit({ actions: ["back"] });
+  expect(dismiss).toHaveBeenCalledTimes(1);
+  expect(menu).not.toHaveBeenCalled();
+});
+
+it("adjusts the focused Build capacity slider and accelerates while the D-pad is held", async () => {
   store.dispatch(delta({ inGame: true }));
   store.dispatch(navigate("BUILD_GENERATORS"));
   window.electrifyCouch = {
@@ -876,6 +919,13 @@ it("adjusts Build capacity by one on tap and accelerates only while the D-pad is
     f.emit({ dpadHorizontal });
   };
   sample(1);
+  expect(size.value).toBe("20");
+  expect(selected).toHaveFocus();
+  size.focus();
+  sample(1, 120);
+  expect(size.value).toBe("20");
+  sample(0);
+  sample(1);
   expect(size.value).toBe("21");
   sample(1, 499);
   expect(size.value).toBe("21");
@@ -897,7 +947,7 @@ it("adjusts Build capacity by one on tap and accelerates only while the D-pad is
   expect(size.value).toBe(String(afterRamp));
   sample(-1, 100);
   expect(size.value).toBe(String(afterRamp));
-  expect(selected).toHaveFocus();
+  expect(size).toHaveFocus();
 });
 
 it("confirms the current map tile before any directional input in couch play", async () => {

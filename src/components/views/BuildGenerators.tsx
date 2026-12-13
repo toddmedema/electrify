@@ -194,6 +194,7 @@ const EMPTY_FORECAST: BuildForecast = {
 function ExpectedOutputMetric(props: {
   shape?: ExpectedOutputShape;
   ceiling: number;
+  focusOnDemand?: boolean;
 }): React.JSX.Element {
   const { shape, ceiling } = props;
   let caption = shape ? "" : "Calculating output…";
@@ -242,8 +243,14 @@ function ExpectedOutputMetric(props: {
       />
     );
   }
+  const focusable = props.focusOnDemand && !!chart;
   return (
-    <div className="buildOptionMetric buildOptionOutput">
+    <div
+      className="buildOptionMetric buildOptionOutput"
+      role={focusable ? "group" : undefined}
+      tabIndex={focusable ? 0 : undefined}
+      aria-label={focusable ? "Typical monthly output" : undefined}
+    >
       <Typography
         className="buildOptionOutputCaption"
         variant="caption"
@@ -563,6 +570,7 @@ export function GeneratorBuildItem(
       }
       aria-pressed={props.compared}
       aria-label={`Compare ${generator.name}`}
+      data-build-compare
       disabled={props.compareDisabled && !props.compared}
       onClick={(event) => {
         event.stopPropagation();
@@ -708,6 +716,7 @@ export function GeneratorBuildItem(
         <ExpectedOutputMetric
           shape={outputShape}
           ceiling={props.outputCeiling || 1}
+          focusOnDemand
         />
       )}
       {props.secondaryMetric === "lcWh" && (

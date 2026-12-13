@@ -50,6 +50,15 @@ function props(overrides: Partial<TutorialHudProps> = {}): TutorialHudProps {
 }
 
 describe("TutorialHud", () => {
+  // Jest does not load SCSS. Supply the ring's styles for the geometry tests.
+  const ringStyles = document.createElement("style");
+  beforeEach(() => {
+    ringStyles.textContent =
+      ".tutorialTargetRing { border: 3px solid blue; --tutorial-ring-gap: 4px; }";
+    document.head.append(ringStyles);
+  });
+  afterEach(() => ringStyles.remove());
+
   it.each([
     ["manual", {}, true],
     ["optional state advance", { continueOn: () => false }, false],
