@@ -5,6 +5,7 @@ import {
 } from "../data/AdjacentMarkets";
 import { getScenario } from "../data/Scenarios";
 import { getDateFromMinute } from "../helpers/DateTime";
+import { isSoloRegionalGame } from "../helpers/ExpansionContext";
 import { soloMapVersion } from "../helpers/SoloMapVersion";
 import type { GameType, SaveFileType, SavedRunResult } from "../Types";
 import { serializeSave } from "../SaveGame";
@@ -40,6 +41,11 @@ export function fakeSaveGame(overrides: Partial<GameType> = {}): GameType {
     !Object.hasOwn(overrides, "regionalMapVersion")
   )
     game.regionalMapVersion = mapVersion;
+  if (
+    isSoloRegionalGame(game) &&
+    !Object.hasOwn(overrides, "regionalHydroSitingVersion")
+  )
+    game.regionalHydroSitingVersion = 1;
   const scenario = getScenario(game.scenarioId, game.customScenario);
   if (scenario && intertiesEnabledForScenario(scenario, game.location))
     game.transmission = emptyTransmissionState();
