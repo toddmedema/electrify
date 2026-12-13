@@ -331,7 +331,11 @@ test.describe("larger chart text at high pixel density", () => {
       .click();
     const initialMap = await readMap();
     const warmupTicks = 10;
-    await page.clock.runFor(warmupTicks * TICK_MS.SLOW);
+    // Warm up one simulation tick per step. During setup we only need the chart
+    // to reach its settled position; runFor would also paint the High map between
+    // those ticks. The 600 ms sample below still exercises every animation frame.
+    for (let tick = 0; tick < warmupTicks; tick++)
+      await page.clock.fastForward(TICK_MS.SLOW);
     const warmedMap = await readMap();
     await expect(clock).toHaveAttribute(
       "data-game-minute",
