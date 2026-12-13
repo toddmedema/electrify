@@ -1,5 +1,6 @@
 import { validGameTerritoryWeather } from "./helpers/AuthoredWildfire";
 import { soloMapVersion } from "./helpers/SoloMapVersion";
+import { isSoloRegionalGame } from "./helpers/ExpansionContext";
 import { isUtilityLogo } from "./data/UtilityLogos";
 import { validFacilityExpansion } from "./helpers/FacilityExpansion";
 import { validPowerAgreements } from "./helpers/PowerAgreements";
@@ -815,12 +816,14 @@ export function parseSave(
   // Validate the frozen definition before interpreting its receipts. Native/custom catalog
   // compilation can also reject unsupported saved setup; an import must return null, not throw.
   try {
-    const expectedMapVersion =
-      territorySites === undefined
-        ? soloMapVersion(game as GameType)
-        : undefined;
+    const soloRegional =
+      territorySites === undefined && isSoloRegionalGame(game as GameType);
+    const expectedMapVersion = soloRegional
+      ? soloMapVersion(game as GameType)
+      : undefined;
     if (
       game.regionalMapVersion !== expectedMapVersion ||
+      game.regionalHydroSitingVersion !== (soloRegional ? 1 : undefined) ||
       !validLegacyCampaign(game as GameType) ||
       !validLegacyCampaignEvidence(game as GameType) ||
       !validUtilityExpansion(game as GameType) ||

@@ -1712,6 +1712,7 @@ export const gameSlice = createSlice({
       delete state.regionalConnections;
       delete state.retiredRegionalDams;
       delete state.regionalMapVersion;
+      delete state.regionalHydroSitingVersion;
       delete state.territoryWeather;
       delete state.campaign;
       delete state.desktopAchievements;
@@ -2036,6 +2037,7 @@ export const gameSlice = createSlice({
       const tutorialMap = isTutorialMapGame(state);
       const mapVersion = soloMapVersion(state);
       if (mapVersion !== undefined) state.regionalMapVersion = mapVersion;
+      if (isSoloRegionalGame(state)) state.regionalHydroSitingVersion = 1;
       if (utilityExpansion || tutorialMap) {
         const tutorialStarter =
           tutorialMap && hasCompactTutorialMap(scenario.id);

@@ -11,6 +11,11 @@ cloud, shared and file-import payloads use this boundary. Loading never overwrit
 the stored original; normal successful saves persist the upgraded structure through
 the existing revision-checked repository.
 
+New solo regional saves record the named Hydro siting version, including the
+authored Wildfire Emergency board. The save loader rejects earlier regional
+layouts because a dam's plot can change when the named sites are applied.
+Across the Valley, tutorials, and co-op use their own board rules.
+
 Schema 42 retains the land cost included in a new facility's purchase price. Hail repairs
 apply only to the indexed construction cost. Facilities without a recorded split keep their
 previous replacement value.

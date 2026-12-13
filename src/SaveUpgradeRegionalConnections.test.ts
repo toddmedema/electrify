@@ -29,25 +29,6 @@ const connected = (scenarioId = 111) => {
   );
 };
 
-it("loads a schema 31 regional save with its fleet, cash and wired land unchanged", () => {
-  const game = createGame({ scenarioId: 111, seed: 4 });
-  const old = raw(game);
-  old.schemaVersion = 31;
-  const parsed = parseSave(old);
-  expect(parsed).not.toBeNull();
-  expect(parsed!.schemaVersion).toBe(SAVE_SCHEMA_VERSION);
-  expect(parsed!.game.facilities).toEqual(old.game.facilities);
-  expect(currentTick(parsed!.game)!.cash).toBe(currentTick(game)!.cash);
-  expect(parsed!.game.regionalConnections).toBeUndefined();
-  // Ownership comes from the fleet, so the same tiles are company property as before.
-  const owned = (state: GameType) =>
-    regionalMapViews(state)
-      .filter(({ owned }) => owned)
-      .map(({ tile }) => tile.id);
-  expect(owned(parsed!.game)).toEqual(owned(game));
-  expect(parseSave(JSON.parse(JSON.stringify(parsed)))).toEqual(parsed);
-});
-
 it.each([
   [111, undefined],
   [100, 5],
@@ -60,6 +41,7 @@ it.each([
     const parsed = parseSave(raw(game));
     expect(parsed).not.toBeNull();
     expect(parsed!.game.regionalMapVersion).toBe(version);
+    expect(parsed!.game.regionalHydroSitingVersion).toBe(1);
     expect(parsed!.game.regionalConnections).toEqual(game.regionalConnections);
     const board = (state: GameType) =>
       regionalMapViews(state).map(({ tile, owned, facility }) => [
@@ -106,6 +88,10 @@ it("rejects edited receipts, receipts outside regional maps and future schemas",
   expect(parseSave(edited)).toBeNull();
 
   const valley = raw(createGame({ scenarioId: 116, seed: 4 }));
+  expect(parseSave(valley)).not.toBeNull();
+  valley.game.regionalHydroSitingVersion = 1;
+  expect(parseSave(valley)).toBeNull();
+  delete valley.game.regionalHydroSitingVersion;
   valley.game.regionalConnections = raw(game).game.regionalConnections;
   expect(parseSave(valley)).toBeNull();
 
