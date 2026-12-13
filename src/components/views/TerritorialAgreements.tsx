@@ -74,7 +74,7 @@ function PeerAgreement({ game, peer }: { game: GameType; peer: Peer }) {
   const request = peer.connectionRequestedBy;
   const requestedHere = peer.connectionRequestedBySelf;
   const building = !!game.multiplayer?.buildingStartingGrid;
-  const canReview = !building && !ceased && !line && !!peer.border;
+  const canReview = !ceased && !line && !!peer.border;
   const { connectionProposalRevision: proposalRevision } = peer;
   const activeReview = canReview && !requestedHere ? review : undefined;
   const reviewLabel =
@@ -139,10 +139,7 @@ function PeerAgreement({ game, peer }: { game: GameType; peer: Peer }) {
         ? `${peer.name} must approve`
         : `${peer.name} proposed a connection`;
     if (peer.connected) return "Connected";
-    if (peer.border)
-      return building
-        ? "Shared border. Connect once the clock starts."
-        : "Shared border";
+    if (peer.border) return "Shared border";
     return "Expand to a shared border to connect.";
   }
 
@@ -207,7 +204,9 @@ function PeerAgreement({ game, peer }: { game: GameType; peer: Peer }) {
           buildCost={corridor.buildCost}
           interestRate={game.interestRate}
           upkeepPerMonth={(corridor.annualOperatingCost * costIndex) / 12}
-          onlineInMonths={Math.round(corridor.yearsToBuild * 12)}
+          onlineInMonths={
+            building ? undefined : Math.round(corridor.yearsToBuild * 12)
+          }
           cashButtonLabel={reviewLabel}
           extraFacts={[
             {
@@ -215,6 +214,15 @@ function PeerAgreement({ game, peer }: { game: GameType; peer: Peer }) {
               label: "Design capacity",
               value: formatWatts(corridor.capacityW),
             },
+            ...(building
+              ? [
+                  {
+                    concept: "time" as const,
+                    label: "Construction",
+                    value: "Instant",
+                  },
+                ]
+              : []),
           ]}
           preface={
             <Typography variant="body2" sx={{ px: 2, pb: 1 }}>

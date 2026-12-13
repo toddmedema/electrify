@@ -8,6 +8,7 @@ import {
   setMapProjectCapacity,
   showMapFacilityStatus,
 } from "./layout";
+import { wToSliderTick } from "../src/helpers/BuildSizing";
 import { editSavedGame, readSavedGame, waitForSavedGame } from "./save-fixture";
 import { reviewScreenshot } from "./review-screenshot";
 
@@ -34,6 +35,71 @@ async function startRegionalGame(page: Page, scenario = 100) {
     await pause.click();
   await expect(regionalMap(page)).toBeVisible();
 }
+
+test("builds a named off-map hydro project and saves its dam identity @minimum-phone", async ({
+  page,
+}) => {
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  await startRegionalGame(page);
+  const build = await openBuild(page);
+  await setMapProjectCapacity(build, false, String(wToSliderTick(20e6)));
+  await build
+    .getByRole("button", { name: /^(Choose sites for|Select site for) Hydro$/ })
+    .click();
+  const project = page.getByRole("dialog", {
+    name: "Hydro · 20MW",
+    exact: true,
+  });
+  const offMap = project.getByRole("button", {
+    name: "Off-map hydro sites",
+    exact: true,
+  });
+  await expect(offMap).toHaveAttribute("aria-expanded", "false");
+  await offMap.click();
+  const unionValley = project.getByRole("button", {
+    name: "Union Valley 40MW max",
+    exact: true,
+  });
+  await unionValley.scrollIntoViewIfNeeded();
+  await expect
+    .poll(() =>
+      project.locator(".projectCandidateScroll").evaluate((el) => el.scrollTop),
+    )
+    .toBeGreaterThan(0);
+  await unionValley.click();
+  await expect(
+    project.getByRole("columnheader", { name: "Cash", exact: true }),
+  ).toBeInViewport({ ratio: 1 });
+  await expect(
+    project.getByText(
+      /^Union Valley · 40MW max\. This 20MW plant uses the whole site\./,
+    ),
+  ).toBeVisible();
+  await expect(
+    project.getByRole("heading", { name: "Hydro · 20MW" }),
+  ).toBeFocused();
+  await project
+    .getByRole("button", { name: "Choose another site", exact: true })
+    .click();
+  await expect(unionValley).toBeVisible();
+  await unionValley.click();
+  await expect(
+    project.getByRole("table", { name: "Cash and loan comparison" }),
+  ).toBeVisible();
+  await project.getByRole("button", { name: "Cash", exact: true }).click();
+  await expect(project).toHaveCount(0);
+  await waitForSavedGame(
+    page,
+    (game) =>
+      game.facilities.some(
+        (facility) =>
+          facility.hydroSiteId === "union-valley-us" &&
+          facility.peakW === 20e6 &&
+          facility.tileId === undefined,
+      ),
+    "the saved off-map plant uses Union Valley without claiming a map tile",
+  );
+});
 
 test("the facility card balances its actions and aligns expanded sections", async ({
   page,
@@ -348,6 +414,50 @@ test("regional map starts with two connected sites and keeps Fleet and intertie 
       ),
     "Build here saves the Solar project on the original site",
   );
+});
+
+test("Build here stays reachable on a short City parcel", async ({ page }) => {
+  await page.setViewportSize({ width: 640, height: 390 });
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  await page.addInitScript(() =>
+    localStorage.setItem("interfaceScale", "1.25"),
+  );
+  await startRegionalGame(page, 111);
+  const city = vacantSites(regionalMap(page))
+    .and(regionalMap(page).locator('[data-terrain="city"]'))
+    .first();
+  await city.press("Enter");
+  const buildHere = page.getByRole("button", {
+    name: "Build here",
+    exact: true,
+  });
+  const inspector = page.getByRole("dialog").filter({ has: buildHere });
+  await expect(buildHere).toBeInViewport({ ratio: 1 });
+  await expect
+    .poll(() =>
+      inspector.evaluate((tile) => tile.scrollHeight - tile.clientHeight),
+    )
+    .toBe(0);
+
+  await page.setViewportSize({ width: 640, height: 320 });
+  await expect
+    .poll(() =>
+      inspector.evaluate((tile) => {
+        const stage = tile.closest(".gameStage")!;
+        return (
+          tile.getBoundingClientRect().bottom -
+          stage.getBoundingClientRect().bottom
+        );
+      }),
+    )
+    .toBeLessThanOrEqual(0);
+  await inspector.hover();
+  await page.mouse.wheel(0, 400);
+  await expect(buildHere).toBeInViewport({ ratio: 1 });
+  await buildHere.click();
+  await expect(
+    page.getByRole("region", { name: "Build", exact: true }),
+  ).toBeVisible();
 });
 
 test("a Los Angeles City site shows its land charge before construction", async ({

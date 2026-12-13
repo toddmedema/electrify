@@ -15,8 +15,10 @@ import { gasHeatRate } from "./GasPlantVintages";
 import {
   getHydroAvailability,
   getHydroSite,
+  isConventionalHydro,
   validHydroCapacity,
 } from "./HydroSites";
+import { regionalOffMapHydroSites } from "../helpers/RegionalMap";
 import {
   batteryYearsToBuild,
   naturalGasCCYearsToBuild,
@@ -392,12 +394,7 @@ export function GENERATORS(
 
   let hydroAvailability = state.multiplayer?.territorial
     ? multiplayerHydroAvailability(state, peakW, tileId)
-    : getHydroAvailability(
-        state,
-        peakW,
-        territoryId,
-        hasTerritoryNetwork(state) ? tileId : undefined,
-      );
+    : getHydroAvailability(state, peakW, territoryId, tileId);
   // Only standing-capacity expansion passes its already-owned site. Fresh builds retain the
   // inventory rules above; this does not release or change any real site reservation.
   if (pinnedHydroSiteId) {
@@ -408,6 +405,8 @@ export function GENERATORS(
         remaining: [site],
         eligible: peakW <= site.maxPeakW ? [site] : [],
         selected: peakW <= site.maxPeakW ? site : undefined,
+        pinnedToTile: true,
+        tileSite: site,
         largest: site,
       };
   }
@@ -837,6 +836,12 @@ export function GENERATORS(
       description:
         "Low direct emissions and controllable output, but limited by water and suitable sites",
       available: year > 1882 && hydroAvailability.status === "available",
+      ...(tileId !== undefined &&
+        !state.multiplayer?.territorial &&
+        !hasTerritoryNetwork(state) &&
+        hydroAvailability.tileSite && {
+          hydroSiteId: hydroAvailability.tileSite.id,
+        }),
       buildCost: scaledBuildCost(
         hydroCostPerW(year),
         100000000,
@@ -850,7 +855,9 @@ export function GENERATORS(
       maxPeakW: generatorMaxPeakW(
         state,
         "Hydro",
-        hydroAvailability.largest?.maxPeakW ?? 0,
+        (hydroAvailability.pinnedToTile
+          ? hydroAvailability.tileSite?.maxPeakW
+          : hydroAvailability.largest?.maxPeakW) ?? 0,
       ),
       btuPerWh: 0,
       spinMinutes: 1,
@@ -1220,6 +1227,29 @@ export function getBuildFacilityQuote(
       ? generatorMaxPeakW(game, requested.name, Number.MAX_SAFE_INTEGER)
       : storageMaxPeakWh(requested.name, game.date.year);
   if (size > limit) return undefined;
+  const requestedHydroSiteId = requested.hydroSiteId;
+  if (
+    requestedHydroSiteId !== undefined &&
+    (typeof requestedHydroSiteId !== "string" ||
+      requested.name !== "Hydro" ||
+      !isConventionalHydro(requested) ||
+      game.regionalHydroSitingVersion !== 1 ||
+      game.multiplayer ||
+      hasTerritoryNetwork(game))
+  )
+    return undefined;
+  const offMapSite =
+    requestedHydroSiteId !== undefined && tileId === undefined
+      ? regionalOffMapHydroSites(game).find(
+          ({ id }) => id === requestedHydroSiteId,
+        )
+      : undefined;
+  if (
+    requestedHydroSiteId !== undefined &&
+    tileId === undefined &&
+    (!offMapSite || size > offMapSite.maxPeakW)
+  )
+    return undefined;
   const options: FacilityShoppingType[] =
     requested.peakWh === undefined
       ? GENERATORS(
@@ -1242,8 +1272,16 @@ export function getBuildFacilityQuote(
       candidate.name === requested.name &&
       candidate.gasCycle === requested.gasCycle,
   );
+  if (!quote) return undefined;
+  if (offMapSite && !isStorage(quote))
+    quote = {
+      ...quote,
+      hydroSiteId: offMapSite.id,
+      maxPeakW: Math.min(quote.maxPeakW, offMapSite.maxPeakW),
+    };
   if (
-    !quote ||
+    (requestedHydroSiteId !== undefined &&
+      quote.hydroSiteId !== requestedHydroSiteId) ||
     quote.yearsToBuild < 0 ||
     (isStorage(quote)
       ? quote.peakWh > quote.maxPeakWh

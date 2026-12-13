@@ -263,6 +263,18 @@
   pointer-events: auto;
   box-shadow: 0 4px 16px var(--shadow-ring);
 
+  &.tileWorkspaceFitContent {
+    // The compact inspector fits naturally until it hits the stage boundary.
+    // Scroll the whole card when there isn't enough room for both heading and action.
+    overflow-y: auto;
+    overscroll-behavior: contain;
+
+    .tileWorkspaceBody {
+      flex: 0 0 auto;
+      overflow: visible;
+    }
+  }
+
   &.tileWorkspaceWide {
     width: min(23.5rem, calc(100% - 16px));
   }
@@ -408,7 +420,7 @@
     padding: 12px;
   }
   .gameWorkspace:has(.territoryMap)
-    .tileWorkspaceSurface.tileWorkspaceInspector {
+    .tileWorkspaceSurface.tileWorkspaceInspector:not(.tileWorkspaceFitContent) {
     --tile-inspector-height: calc(
       min(calc(50% - 40px), calc(100% - 50dvh - 44px)) - var(
           --territory-map-inset,
