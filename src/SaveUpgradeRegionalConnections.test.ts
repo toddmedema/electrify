@@ -90,6 +90,15 @@ it.each([undefined, 3, 4])(
   },
 );
 
+it.each([100, 111])(
+  "rejects regional saves from before named Hydro in scenario %i",
+  (scenarioId) => {
+    const prior = raw(connected(scenarioId));
+    delete prior.game.regionalHydroSitingVersion;
+    expect(parseSave(prior)).toBeNull();
+  },
+);
+
 it("rejects edited receipts, receipts outside regional maps and future schemas", () => {
   const game = connected();
   const edited = raw(game);
