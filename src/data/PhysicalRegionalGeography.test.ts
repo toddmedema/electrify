@@ -1559,3 +1559,27 @@ test("Hobart keeps the developed city on the Derwent passage and freshwater fart
     ).toBe(true);
   }
 });
+
+test("the inland Meghna stays fresh and keeps the observed Dhonagoda and downstream faces", () => {
+  const map = geography("Dhaka");
+  expect(map.terrainAt({ q: 0, r: 3 })).toBe("river");
+  expect(map.terrainAt({ q: -1, r: 6 })).toBe("river");
+  expect(map.waterMaskAt?.({ q: -1, r: 6 })).toBe(38);
+  expect((map.waterMaskAt?.({ q: 0, r: 6 }) ?? 0) & 16).toBe(16);
+  expect((map.waterMaskAt?.({ q: -1, r: 7 }) ?? 0) & 52).toBe(52);
+  const route = connectedPhysicalWater("Dhaka", [0, 3], false);
+  expect(route).toContainEqual({ q: 0, r: 6 });
+  expect(route).toContainEqual({ q: -2, r: 8 });
+});
+
+test("the downstream Nile keeps its surveyed face and both upstream branches in Khartoum", () => {
+  const map = geography("Khartoum");
+  expect((map.waterMaskAt?.({ q: 1, r: -2 }) ?? 0) & 32).toBe(32);
+  expect((map.waterMaskAt?.({ q: 1, r: -3 }) ?? 0) & 4).toBe(4);
+  const route = connectedPhysicalWater("Khartoum", [1, -3], false);
+  expect(route).toContainEqual({ q: -1, r: 0 });
+  expect(route).toContainEqual({ q: 1, r: -1 });
+  expect(route).toContainEqual({ q: 0, r: -1 });
+  expect(route).toContainEqual({ q: 3, r: -7 });
+  expect(route).toContainEqual({ q: -2, r: 3 });
+});
