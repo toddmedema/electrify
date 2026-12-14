@@ -35,21 +35,9 @@
   object-fit: contain;
 }
 
-@media (max-width: 699px) {
-  #topbar .gameBalance:has(> .gameCompanyLogo) {
-    display: grid;
-    grid-template-columns: auto 1fr;
-    align-items: center;
-    column-gap: 4px;
-
-    .gameCompanyLogo {
-      grid-row: 1 / span 2;
-    }
-
-    .gameStatusValue,
-    .gameMonthlyProfit {
-      grid-column: 2;
-    }
+@media (width < 700px) {
+  html:not([data-couch-seat]) #topbar .gameCompanyLogo {
+    display: none;
   }
 }
 
@@ -91,8 +79,7 @@ html[data-couch-seat] #appbar #topbar {
     overflow: visible;
   }
 
-  .gameBalance,
-  .gameBalance:has(> .gameCompanyLogo) {
+  .gameBalance {
     display: flex;
     flex-direction: row;
     align-items: center;
