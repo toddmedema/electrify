@@ -184,7 +184,8 @@ test("high quality graphics changes the live map and restores the saved choice",
       return gl.getParameter(gl.SAMPLES) as number;
     });
   expect(await samples()).toBe(0);
-  const cityId = "structure:champlain:city";
+  // Burlington, the regional board's home city.
+  const cityId = "structure:frontier:0:0";
   const standardCity = standard.scene!.find(({ id }) => id === cityId)!;
   expect(standardCity).toBeDefined();
 
