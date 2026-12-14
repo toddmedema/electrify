@@ -795,7 +795,9 @@ test(
     await expect(
       card.getByRole("button", { name: /^Select site for / }),
     ).toBeFocused();
-    await couch.input({ "101": ["down"] });
+    await couch.input({}, [], {
+      "101": { sticks: { leftStick: { x: 0, y: 1 } } },
+    });
     const chart = card.getByRole("group", { name: /^Typical monthly / });
     await expect(chart).toBeFocused();
     await expect(chart).toHaveCSS("outline-style", "solid");
@@ -813,6 +815,10 @@ test(
     const seat = couch.seats.get("local-p1")!.page;
     const press = (action: DesktopInputAction) =>
       couch.input({ "101": [action] });
+    const move = async (x: number, y: number) => {
+      await couch.input({});
+      await couch.input({}, [], { "101": { sticks: { leftStick: { x, y } } } });
+    };
     await press("build");
     const build = seat.getByRole("region", { name: "Build", exact: true });
     const options = build.getByRole("list", { name: "Generator options" });
@@ -829,13 +835,13 @@ test(
         contentType: "text/plain",
       });
     });
-    await press("down");
+    await move(0, 1);
     await expect(chart).toBeFocused();
     await expect(chart).toHaveCSS("outline-style", "solid");
     await inspectBuildChartEndpoints(chart, first, info);
-    await press("left");
+    await move(-1, 0);
     await expect(chart.getByRole("status")).toContainText("Nov:");
-    await press("right");
+    await move(1, 0);
     await expect(chart.getByRole("status")).toContainText("Dec:");
     await expect(chart).toBeFocused();
     const cost = first.getByRole("button", {
@@ -849,42 +855,46 @@ test(
     const helpStep =
       "Build reaches both metric help buttons from the output chart";
     await test.step(helpStep, async () => {
-      await press("down");
+      await move(0, 1);
       await expect(cost).toBeFocused();
-      await press("down");
+      await move(0, 1);
       await expect(time).toBeFocused();
       await info.attach(`repair-proof:${helpStep}`, {
         body: "passed",
         contentType: "text/plain",
       });
     });
-    await press("down");
+    await move(0, 1);
     await expect(compare).toBeFocused();
     const slider = build.getByRole("slider", { name: "Generator capacity" });
     const capacity = await slider.inputValue();
-    await press("left");
+    await move(-1, 0);
     await expect(details).toBeFocused();
+    await move(1, 0);
+    await expect(compare).toBeFocused();
     await press("right");
+    await expect(slider).toHaveValue(String(Number(capacity) + 1));
     await expect(compare).toBeFocused();
+    await press("left");
     await expect(slider).toHaveValue(capacity);
-    await press("down");
+    await move(0, 1);
     await expect(review.nth(1)).toBeFocused();
-    await press("up");
+    await move(0, -1);
     await expect(compare).toBeFocused();
-    await press("up");
+    await move(0, -1);
     await expect(time).toBeFocused();
-    await press("up");
+    await move(0, -1);
     await expect(cost).toBeFocused();
-    await press("up");
+    await move(0, -1);
     await expect(chart).toBeFocused();
     await expectBuildChartFocusClearance(chart);
-    await press("up");
+    await move(0, -1);
     await expect(review.first()).toBeFocused();
-    await press("up");
+    await move(0, -1);
     await expect(
       build.getByRole("combobox", { name: "Sort facilities" }),
     ).toBeFocused();
-    await press("left");
+    await move(-1, 0);
     await expect(slider).toBeFocused();
     await expect(build.locator(".MuiSlider-thumb:focus-within")).toHaveCSS(
       "outline-style",
@@ -892,9 +902,9 @@ test(
     );
     await press("right");
     await expect(slider).toHaveValue(String(Number(capacity) + 1));
-    await press("up");
+    await move(0, -1);
     await expect(build.getByRole("tab", { name: "Generators" })).toBeFocused();
-    await press("right");
+    await move(1, 0);
     const storage = build.getByRole("tab", { name: "Storage" });
     await expect(storage).toBeFocused();
     await press("confirm");
@@ -982,12 +992,12 @@ test(
       "true",
     );
     const slider = build.getByRole("slider");
-    await input("down");
-    await input("left");
-    await expect(slider).toBeFocused();
+    const storage = build.getByRole("tab", { name: "Storage" });
+    await expect(storage).toBeFocused();
     const capacity = Number(await slider.inputValue());
     await input("right");
     await expect(slider).toHaveValue(String(capacity + 1));
+    await expect(storage).toBeFocused();
     await input("previousPane");
     await expect(
       build.getByRole("tab", { name: "Generators" }),
@@ -1919,11 +1929,12 @@ test("TV couch companies can approve and use a connection during grid setup", as
   await expect(p1.getByText("P2 Utility must approve")).toBeVisible();
   await p2
     .getByRole("button", { name: "Review connection from P1 Utility" })
-    .click();
+    .focus();
+  await couch.input({ "202": ["confirm"] });
   const accept = p2
     .getByRole("dialog")
-    .getByRole("button", { name: "Accept connection" });
-  await accept.focus();
+    .getByRole("button", { name: "Pay cash" });
+  await expect(accept).toBeFocused();
   await couch.input({ "202": ["confirm"] });
   for (const seat of [p1, p2]) {
     const trade = seat.getByRole("region", { name: "Trade", exact: true });
@@ -1980,7 +1991,7 @@ test("TV couch intertie construction requires approval from both company owners"
     .click();
   const p2Cash = p2
     .getByRole("dialog")
-    .getByRole("button", { name: "Accept connection" });
+    .getByRole("button", { name: "Pay cash" });
   const p1Normal = speedControls(p1).getByRole("button", {
     name: "normal speed",
     exact: true,

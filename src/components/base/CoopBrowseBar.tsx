@@ -379,6 +379,7 @@ export function CoopStartButton({
     return (
       <Button
         className={className}
+        data-dialog-primary
         size={size}
         variant="contained"
         color="primary"
@@ -399,6 +400,7 @@ export function CoopStartButton({
   return (
     <Button
       className={className}
+      data-dialog-primary
       size={size}
       variant={coop.ready ? "outlined" : "contained"}
       color="primary"

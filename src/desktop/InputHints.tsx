@@ -42,6 +42,20 @@ const menuHint = (): Hint => [
   window.electrifyCouch ? "Game menu" : "Pause / back",
 ];
 function contextualHints(target: Element | null, gameplay: boolean): Hint[] {
+  if (
+    gameplay &&
+    document
+      .querySelector(
+        '.tileWorkspaceBuilding:not([hidden], [aria-hidden="true"]) .constructionCapacitySlider input[type="range"]:not(:disabled)',
+      )
+      ?.closest('[inert],[aria-hidden="true"]') === null
+  )
+    return [
+      ["right", "Adjust size"],
+      ["leftStick", "Navigate"],
+      ["confirm", "Select"],
+      ["back", "Back"],
+    ];
   if (target?.matches('input[type="range"],[role="slider"],select'))
     return [
       ["left", "Adjust value"],
@@ -227,9 +241,10 @@ function FullControlsHelp({
     <>
       <p>
         {window.electrifyCouch?.role === "seat"
-          ? "Both sticks aim on the map. In an open tool, the left stick moves between controls and the right stick scrolls. In Build, use the bumpers to switch categories. Move left or right on the capacity slider to adjust it."
+          ? "Both sticks aim on the map. In an open tool, the left stick moves between controls and the right stick scrolls. In Build, use the bumpers to switch categories."
           : "Use the left stick to move between controls. The right stick aims on the map and scrolls an open tool."}
       </p>
+      <p>In Build, use the D-pad to adjust size.</p>
       <div className="controllerHelpGrid">
         {allHints.map((hint) => helpRow(hint, state.glyphs, true))}
         {legacyPanHints.map((hint) => helpRow(hint, openingGlyphs, false))}

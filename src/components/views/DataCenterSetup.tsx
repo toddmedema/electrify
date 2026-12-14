@@ -184,6 +184,7 @@ export default function DataCenterSetup({ onBack, onStart, onResume }: Props) {
     <ScreenPage
       id="listCard"
       className="screenDataCenterSetup"
+      controllerEntry=".locationPicker input[role=combobox]"
       title="Explore data center growth"
       onBack={onBack}
     >
@@ -192,7 +193,11 @@ export default function DataCenterSetup({ onBack, onStart, onResume }: Props) {
           {onResume && (
             <div className="dataCenterSetupResume">
               <Typography>Resume your current save?</Typography>
-              <Button variant="outlined" onClick={onResume}>
+              <Button
+                variant="outlined"
+                data-dialog-primary={!scenario || undefined}
+                onClick={onResume}
+              >
                 Resume game
               </Button>
             </div>
@@ -567,6 +572,7 @@ export default function DataCenterSetup({ onBack, onStart, onResume }: Props) {
                 color="primary"
                 size="large"
                 endIcon={<AppIcon glyph={ArrowRightIcon} weight="bold" />}
+                data-dialog-primary
                 onClick={() => onStart(scenario)}
               >
                 Start exploring

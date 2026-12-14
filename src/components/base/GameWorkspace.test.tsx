@@ -1,6 +1,13 @@
 import { StrictMode } from "react";
 import { configureStore } from "@reduxjs/toolkit";
-import { act, fireEvent, render, screen, within } from "@testing-library/react";
+import {
+  act,
+  fireEvent,
+  render,
+  screen,
+  waitFor,
+  within,
+} from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { Provider } from "react-redux";
 import cardReducer, { initialCard, navigate } from "../../reducers/Card";
@@ -8,6 +15,9 @@ import gameReducer from "../../reducers/Game";
 import uiReducer from "../../reducers/UI";
 import settingsReducer, { initialSettings } from "../../reducers/Settings";
 import type { GameType, SettingsType } from "../../Types";
+import { createWorld } from "../../multiplayer/World";
+import { COOP_TEST_SPEC, coopSeats } from "../../testing/MultiplayerFixtures";
+import { loadSimData } from "../../testing/SimData";
 import { createGame } from "../../testing/Simulator";
 import { createMultiplayerTerritory } from "../../helpers/MultiplayerTerritory";
 import { SIDE_TOOL_MIN_WIDTH } from "../../WorkspaceLayout";
@@ -28,6 +38,9 @@ jest.mock("../views/FacilitiesContainer", () => {
   const TerritoryNetwork = jest.requireActual(
     "../views/TerritoryNetwork",
   ).default;
+  const TerritorialAgreements = jest.requireActual(
+    "../views/TerritorialAgreements",
+  ).default;
   const facilityActions = {
     onSell: jest.fn(),
     onTogglePause: jest.fn(),
@@ -46,6 +59,13 @@ jest.mock("../views/FacilitiesContainer", () => {
           Facility notes
           <input aria-label="Facility notes" defaultValue="" />
         </label>
+        {territoryView === "AGREEMENTS" && game.multiplayer && (
+          <TerritorialAgreements
+            game={game}
+            onBuyingRule={jest.fn()}
+            onSellingRule={jest.fn()}
+          />
+        )}
         {territoryView === "FACILITIES" && (
           <TerritoryNetwork game={game} facilityActions={facilityActions} />
         )}
@@ -105,7 +125,8 @@ function resize(width: number) {
 function setup(
   width = 390,
   settings: Partial<SettingsType> = {},
-  map: boolean | "multiplayer" = false,
+  map: boolean | "multiplayer" | GameType = false,
+  memory?: Map<string, unknown>,
 ) {
   resize(width);
   const solo = {
@@ -128,7 +149,9 @@ function setup(
           2,
           2,
         )
-      : solo;
+      : typeof map === "object"
+        ? map
+        : solo;
   const store = configureStore({
     reducer: {
       card: cardReducer,
@@ -145,14 +168,16 @@ function setup(
       },
     },
   });
-  const view = render(
+  const workspace = (
     <StrictMode>
       <Provider store={store}>
-        <MapWorkspace />
+        <MapWorkspace memory={memory} />
       </Provider>
-    </StrictMode>,
+    </StrictMode>
   );
+  const view = render(workspace);
   return {
+    workspace,
     store,
     rerender: view.rerender,
     user: userEvent.setup({ delay: null }),
@@ -164,6 +189,7 @@ function setup(
 }
 
 afterEach(() => {
+  delete document.documentElement.dataset.controllerInput;
   act(() => resetInputPresentation());
   resize(originalWidth);
   jest.restoreAllMocks();
@@ -196,6 +222,55 @@ it.each([390, 1280])(
     ).toBeVisible();
     expect(map).toBeVisible();
     expect(notes).toHaveValue("Keep the map state");
+  },
+);
+
+it.each([390, 1280])(
+  "restores Close Trade after Settings without suppressing fresh controller entry at %ipx",
+  async (width) => {
+    loadSimData("SF");
+    const game = createWorld(COOP_TEST_SPEC, coopSeats(2), "match", "epoch")
+      .grids[0];
+    const peer = game.multiplayer!.peers![0];
+    document.documentElement.dataset.controllerInput = "true";
+    const app = setup(
+      width,
+      {},
+      {
+        ...game,
+        multiplayer: {
+          ...game.multiplayer!,
+          peers: [
+            {
+              ...peer,
+              border: { here: "frontier:1:0", there: "frontier:2:0" },
+            },
+          ],
+        },
+        transmission: { ...game.transmission!, lines: [] },
+      },
+      new Map(),
+    );
+    fireEvent.click(app.action("Fleet"));
+    act(() => screen.getByRole("button", { name: "Close Fleet" }).focus());
+    fireEvent.click(app.action("Trade"));
+    const review = () =>
+      screen.getByRole("button", {
+        name: `Review connection with ${peer.name}`,
+      });
+    expect(review()).toBeEnabled();
+    expect(review()).toHaveFocus();
+    const close = screen.getByRole("button", { name: "Close Trade" });
+    act(() => close.focus());
+    expect(close).toHaveFocus();
+
+    // Settings replaces the workspace but the compositor retains the run's tool memory.
+    app.rerender(<button>Settings</button>);
+    expect(close).not.toBeInTheDocument();
+    app.rerender(app.workspace);
+    expect(review()).toBeEnabled();
+    const restored = screen.getByRole("button", { name: "Close Trade" });
+    await waitFor(() => expect(restored).toHaveFocus());
   },
 );
 

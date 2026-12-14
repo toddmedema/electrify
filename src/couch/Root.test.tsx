@@ -30,6 +30,7 @@ import { COOP_TEST_SPEC } from "../testing/MultiplayerFixtures";
 import { loadSimData, simCities } from "../testing/SimData";
 import { couchPlatformActive, couchPlatformMatch } from "./Platform";
 import CouchRoot from "./Root";
+import { ROSTER_ADVANCE_MS } from "./JoinRoster";
 import { setSetupRosterSlot } from "./SetupRosterSlot";
 import { delta as uiDelta } from "../reducers/UI";
 
@@ -265,7 +266,7 @@ async function confirmLocalGame() {
     if (button.getAttribute("aria-pressed") === "false")
       fireEvent.click(button);
   }
-  act(() => jest.advanceTimersByTime(800));
+  act(() => jest.advanceTimersByTime(ROSTER_ADVANCE_MS));
   act(() => coopControls()!.start(COOP_TEST_SPEC));
 }
 
@@ -321,7 +322,11 @@ it("cancels a partial join and keeps the logo cursors separate", async () => {
   expect(
     screen.getByRole("progressbar", { name: "Opening co-op setup" }),
   ).toBeInTheDocument();
-  act(() => jest.advanceTimersByTime(800));
+  act(() => jest.advanceTimersByTime(959));
+  expect(
+    screen.getByRole("progressbar", { name: "Opening co-op setup" }),
+  ).toBeInTheDocument();
+  act(() => jest.advanceTimersByTime(1));
   expect(store.getState().card.name).toBe("CUSTOM_GAME");
 });
 
