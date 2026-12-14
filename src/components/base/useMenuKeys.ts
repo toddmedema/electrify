@@ -114,8 +114,14 @@ export function useMenuKeys(settings = false, onBack?: () => void) {
         (interaction.current === 1 && ref.current?.contains(active)))
     ) {
       const items = rows()[0] || [];
+      const primary =
+        document.documentElement.dataset.controllerInput === "true"
+          ? items.find((item) => item.hasAttribute("data-dialog-primary"))
+          : undefined;
       focus(
-        ref.current?.id === "menuCard" ? homeAction(items) : preferred(items),
+        ref.current?.id === "menuCard"
+          ? homeAction(items)
+          : (primary ?? preferred(items)),
         true,
       );
     }

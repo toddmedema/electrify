@@ -463,6 +463,7 @@ export default function ProjectBuild({
               </Button>
               <Button
                 variant={loanLeads ? "outlined" : "contained"}
+                data-dialog-primary
                 disabled={!!progress || payment.cash.remaining < 0}
                 aria-describedby={
                   payment.cash.remaining < 0 ? cashLeftId : undefined
@@ -475,6 +476,7 @@ export default function ProjectBuild({
               {!startingGrid && (
                 <Button
                   variant={loanLeads ? "contained" : "outlined"}
+                  data-dialog-primary
                   disabled={!!progress || payment.loan.remaining < 0}
                   onClick={() => void confirm(true)}
                   aria-label="Loan"

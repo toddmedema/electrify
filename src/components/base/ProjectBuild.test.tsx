@@ -138,6 +138,40 @@ function runtime(submit: (command: Command) => Promise<void>) {
   });
 }
 
+it.each(["Cash", "Loan"])(
+  "focuses %s when it is the first available payment after choosing an owned site",
+  (method) => {
+    document.documentElement.dataset.controllerInput = "true";
+    try {
+      const { choose, game, store, onSelection } = show();
+      choose();
+      if (method === "Loan") {
+        const [selection] = onSelection.mock.lastCall!;
+        const quote = projectSiteQuote(game, selection, SITE);
+        if (!quote.facility)
+          throw new Error("Expected an available project site");
+        const loan = projectReview(game, quote, true);
+        const limited = {
+          ...game,
+          timeline: game.timeline.map((tick) => ({ ...tick })),
+        };
+        currentTick(limited)!.cash = loan.required;
+        act(() => {
+          store.dispatch(replace(limited));
+        });
+      }
+      fireEvent.click(screen.getByRole("button", { name: "Owned site" }));
+      expect(screen.getByRole("button", { name: "Cash" })).toHaveProperty(
+        "disabled",
+        method === "Loan",
+      );
+      expect(screen.getByRole("button", { name: method })).toHaveFocus();
+    } finally {
+      delete document.documentElement.dataset.controllerInput;
+    }
+  },
+);
+
 it("quotes payment without the site, build cost, output, or emissions note", () => {
   show();
   fireEvent.click(screen.getByRole("button", { name: "Select site for Oil" }));

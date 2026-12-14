@@ -2,6 +2,7 @@ import { expect, test as base, Page, Locator, TestInfo } from "./fixtures";
 import path from "node:path";
 import { verifyMenuKeyboard, waitForDesktopInput } from "./menu-keyboard";
 import { expectReadableText, foregroundContrast } from "./contrast";
+import { emptyPolicies } from "../src/helpers/Policies";
 import { decodeSave } from "../src/SaveEncoding";
 import type { GameType, SaveGameType, TerritoryTileId } from "../src/Types";
 import {
@@ -36,6 +37,7 @@ const glyphs: InputFrame["glyphs"] = {
   up: { label: "D-pad up" },
   down: { label: "D-pad down" },
   left: { label: "D-pad left" },
+  leftStick: { label: "Left stick" },
   right: { label: "D-pad right" },
   confirm: { label: "A" },
   back: { label: "B" },
@@ -66,20 +68,40 @@ async function input(
   page: Page,
   action?: InputAction | InputAction[],
   connection?: Pick<InputFrame, "connected" | "disconnected">,
+  useStick = false,
 ) {
-  await page.evaluate(
-    (detail) => {
-      window.dispatchEvent(new CustomEvent("mockSteamInput", { detail }));
-      // Await the post-dispatch frame in this browser call. A second round trip
-      // can wait behind another expensive map paint on software-rendered CI.
-      // Each journey still awaits the action's observable result: a frame alone
-      // does not establish dialog, native context, or text-entry readiness.
-      return new Promise<void>((resolve) =>
-        requestAnimationFrame(() => resolve()),
+  const frame = mockInputFrame(action, connection);
+  if (
+    useStick &&
+    (action === "left" ||
+      action === "right" ||
+      action === "up" ||
+      action === "down")
+  ) {
+    frame.actions = [];
+    frame.sticks = {
+      leftStick: {
+        x: action === "left" ? -1 : action === "right" ? 1 : 0,
+        y: action === "up" ? -1 : action === "down" ? 1 : 0,
+      },
+    };
+  }
+  await page.evaluate((detail) => {
+    if (detail.sticks)
+      window.dispatchEvent(
+        new CustomEvent("mockSteamInput", {
+          detail: { ...detail, sticks: {} },
+        }),
       );
-    },
-    mockInputFrame(action, connection),
-  );
+    window.dispatchEvent(new CustomEvent("mockSteamInput", { detail }));
+    // Await the post-dispatch frame in this browser call. A second round trip
+    // can wait behind another expensive map paint on software-rendered CI.
+    // Each journey still awaits the action's observable result: a frame alone
+    // does not establish dialog, native context, or text-entry readiness.
+    return new Promise<void>((resolve) =>
+      requestAnimationFrame(() => resolve()),
+    );
+  }, frame);
 }
 
 /** Find controls using only the controller's normal focus traversal. */
@@ -93,7 +115,7 @@ async function select(
   await expect(page.locator("#appStartup")).toHaveCount(0);
   await expect(control).toBeVisible();
   await expect(control).toBeEnabled();
-  // Resolve the target and inspect each real D-pad stop in one browser call. Re-running
+  // Resolve the target and inspect each controller stop in one browser call. Re-running
   // role queries across the map for every focus and geometry read dominates the journey on CI.
   const navigation = () =>
     control.evaluateAll((targets) => {
@@ -118,6 +140,19 @@ async function select(
           : undefined;
       const state = {
         count: targets.length,
+        useStick:
+          !visibleSurfaces.some(
+            (node) => node.getAttribute("aria-modal") !== "false",
+          ) &&
+          !!Array.from(
+            document.querySelectorAll(
+              ".tileWorkspaceBuilding .constructionCapacitySlider input:not(:disabled)",
+            ),
+          ).find(
+            (slider) =>
+              !slider.closest('[aria-hidden="true"],[inert]') &&
+              slider.checkVisibility({ visibilityProperty: true }),
+          ),
         homeLoop:
           !!element?.closest("#menuCard") &&
           !document.querySelector(".couchSettingsPrompt"),
@@ -271,6 +306,8 @@ async function select(
       movement.key === "map"
         ? "back"
         : (directions[count % directions.length] as InputAction),
+      undefined,
+      movement.useStick,
     );
     movement = await navigation();
   }
@@ -945,14 +982,19 @@ test("semantic actions play, build, adjust pricing, inspect charts and save at 1
   const purchase = page.getByRole("dialog");
   await expect(purchase.getByText("Choose a highlighted site.")).toBeVisible();
   const site = page.locator('[data-project-site="owned"]').first();
-  await site.press("Enter");
+  await site.focus();
+  await input(page, "confirm");
+  await expect(page.locator("html")).toHaveAttribute(
+    "data-controller-input",
+    "true",
+  );
   await expect(
     purchase.getByRole("button", { name: "Loan", exact: true }),
   ).toBeVisible();
-  await select(
-    page,
-    purchase.getByRole("button", { name: "Loan", exact: true }),
-  );
+  const cash = purchase.getByRole("button", { name: "Cash", exact: true });
+  const loan = purchase.getByRole("button", { name: "Loan", exact: true });
+  await expect((await cash.isEnabled()) ? cash : loan).toBeFocused();
+  await select(page, loan);
   await input(page, "confirm");
   await expect(purchase).toHaveCount(0);
   await expect(build).toHaveCount(0);
@@ -1120,6 +1162,68 @@ test("semantic actions play, build, adjust pricing, inspect charts and save at 1
   await expect(
     page.getByRole("article", { name: "Deck renamed save", exact: true }),
   ).toBeVisible();
+});
+
+test("controller restores the program decision Back button after Settings", async ({
+  page,
+}) => {
+  await page.addInitScript(() => {
+    Math.random = () => 0.25;
+  });
+  await page.goto("/?scenario=106");
+  await select(
+    page,
+    page.getByRole("button", { name: "Start game", exact: true }),
+  );
+  await input(page, "confirm");
+  await expect(page.locator("#appbar:visible")).toBeVisible();
+  await editSavedGame(page, ({ game }) => {
+    game.policies ??= emptyPolicies(game.date.monthsElapsed);
+    Object.assign(game.policies.programs.timeOfUse, {
+      tier: "On",
+      startHour: 17,
+    });
+  });
+  await page.goto("/");
+  await select(
+    page,
+    page.getByRole("button", { name: "Continue", exact: true }),
+  );
+  await input(page, "confirm");
+  await expect(page.locator("#programsNav")).toBeVisible();
+  await page.locator("#programsNav").focus();
+  await input(page, "confirm");
+  const programs = page.getByRole("region", { name: "Programs", exact: true });
+  const tariff = programs.getByRole("button", {
+    name: "Time-of-use tariff · On",
+    exact: true,
+  });
+  await tariff.focus();
+  await input(page, "confirm");
+  const footer = programs.locator(".customerProgramsActions");
+  const turnOff = footer.getByRole("button", { name: "Turn off next month" });
+  await expect(turnOff).toBeEnabled();
+  await expect(turnOff).toBeFocused();
+  const back = footer.getByRole("button", { name: "Back", exact: true });
+  await back.focus();
+  await expect(back).toBeFocused();
+
+  // Jump directly to the app bar so no other tool control replaces the remembered Back.
+  await page.locator(".gameMenuButton").focus();
+  await input(page, "confirm");
+  const menu = page.getByRole("dialog", { name: "Game menu" });
+  await select(
+    page,
+    menu.getByRole("button", { name: "Settings", exact: true }),
+  );
+  await input(page, "confirm");
+  await expect(
+    page.getByRole("heading", { name: "Settings", exact: true }),
+  ).toBeVisible();
+  await expect(page.locator(".gameWorkspace")).toHaveCount(0);
+  await input(page, "back");
+  await expect(turnOff).toBeEnabled();
+  await expect(back).toBeFocused();
 });
 
 test("controller Build remembers Storage when reopened at 125% interface scale", async ({
