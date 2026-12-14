@@ -2035,19 +2035,25 @@ for (const theme of ["dark"] as const) {
     await expect(buy).toHaveAttribute("aria-pressed", "false");
   });
 
-  test(`connects land to Vergennes and acquires it from its plant border in ${theme}`, async ({
+  test(`connects land to Middlebury and acquires it from its plant border in ${theme}`, async ({
     page,
   }, info) => {
     const map = await startMap(page, theme);
     const opening = (await readSavedGame(page))!;
     loadSimData(opening.location);
-    const sold = sellerTiles(opening, "vergennes-electric");
+    const sold = sellerTiles(opening, "middlebury-municipal-light");
     const city = sold.find(({ tile }) => tile.city)!.tile;
     const plant = sold.find(({ facility }) => facility)!.tile;
-    // The shortest run of vacant land that touches Vergennes' plant without touching its town.
-    const approach = approachToSeller(opening, "vergennes-electric", true);
-    expect(approach, "land that borders only Vergennes' plant").toBeDefined();
-    expect(acquisitionQuote(opening, "vergennes-electric")).toBeUndefined();
+    // The shortest run of vacant land that touches Middlebury's plant without touching its town.
+    const approach = approachToSeller(
+      opening,
+      "middlebury-municipal-light",
+      true,
+    );
+    expect(approach, "land that borders only Middlebury's plant").toBeDefined();
+    expect(
+      acquisitionQuote(opening, "middlebury-municipal-light"),
+    ).toBeUndefined();
     expect(regionalConnectionQuote(opening, city.id)).toBeUndefined();
 
     await map.getByRole("button", { name: "Rapid connection mode" }).click();
@@ -2056,7 +2062,7 @@ for (const theme of ["dark"] as const) {
     await expect(plantTarget).toHaveAttribute("data-purchasable", "false");
     await plantTarget.click();
     const surface = tileSurface(page);
-    const offer = utilityOffer(opening, "vergennes-electric")!;
+    const offer = utilityOffer(opening, "middlebury-municipal-light")!;
     // The price is public before the land is connected; the sale is not.
     await surface
       .getByRole("button", {
@@ -2093,7 +2099,9 @@ for (const theme of ["dark"] as const) {
       approach!.map(({ tile }) => tile.id),
     );
     // Land still under construction is not yet connected land.
-    expect(acquisitionQuote(connecting, "vergennes-electric")).toBeUndefined();
+    expect(
+      acquisitionQuote(connecting, "middlebury-municipal-light"),
+    ).toBeUndefined();
     await finishConnections(page);
 
     const before = (await readSavedGame(page))!;
@@ -2101,7 +2109,7 @@ for (const theme of ["dark"] as const) {
     expect(viewOf(before, plant.id).owned).toBe(false);
     expect(viewOf(before, plant.id).connectable).toBeFalsy();
     expect(viewOf(before, city.id).owned).toBe(false);
-    const quote = acquisitionQuote(before, "vergennes-electric")!;
+    const quote = acquisitionQuote(before, "middlebury-municipal-light")!;
     expect(quote).toBeDefined();
     await panToTile(page, plant);
     await expect(plantTarget).toHaveAttribute("data-purchasable", "false");
@@ -2118,9 +2126,7 @@ for (const theme of ["dark"] as const) {
       review.getByText("Operating plants", { exact: true }),
     ).toBeVisible();
     await expect(
-      review
-        .getByLabel("Operating plants")
-        .getByText("Natural Gas Peaker", { exact: true }),
+      review.getByLabel("Operating plants").getByText("Oil", { exact: true }),
     ).toBeVisible();
     await expect(
       review.getByRole("button", { name: "Pay cash" }),
@@ -2178,15 +2184,15 @@ for (const theme of ["dark"] as const) {
     expect(
       saved.facilities.find(({ tileId }) => tileId === plant.id),
     ).toMatchObject({
-      name: "Natural Gas Peaker",
-      peakW: 55e6,
+      name: "Oil",
+      peakW: 30e6,
       yearsToBuildLeft: 0,
     });
     // The sale replaces the seller's tile with company property; return to the map for its town.
     await returnToTerritoryMap(page);
     await selectTerritoryMapTile(page, city);
     const cityPanel = tileSurface(page);
-    await expect(cityPanel).toHaveAccessibleName("Vergennes");
+    await expect(cityPanel).toHaveAccessibleName("Middlebury");
     await expect(cityPanel).toContainText("Customers transferred");
     await expectCityDemand(cityPanel);
   });

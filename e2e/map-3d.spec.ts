@@ -2109,8 +2109,11 @@ test("solar assembly resumes at its saved stage and adds panels as the clock adv
       `structure:${site}`,
     );
   const rails = await readPlant();
+  // A plant on a slope adds the terrain it is fitted to after its stage.
   expect(rails).toMatchObject({
-    modelKey: "structure:solar:small:construction:1",
+    modelKey: expect.stringMatching(
+      /^structure:solar:small:construction:1(:on:|$)/,
+    ),
     active: false,
   });
   await target.blur();
@@ -2136,7 +2139,7 @@ test("solar assembly resumes at its saved stage and adds panels as the clock adv
       panels = await readPlant();
       return panels?.modelKey;
     })
-    .toBe("structure:solar:small:construction:2");
+    .toMatch(/^structure:solar:small:construction:2(:on:|$)/);
   await page.getByRole("button", { name: "pause", exact: true }).click();
   expect(panels).toMatchObject({ active: false, producing: false });
   expect(panels!.triangles).toBeGreaterThan(rails!.triangles);
