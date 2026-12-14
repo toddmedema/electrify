@@ -208,6 +208,7 @@ export function getHydroAvailability(
     if (isConventionalHydro(f) && f.hydroSiteId) used.add(f.hydroSiteId);
   });
   if (
+    tileId !== undefined &&
     state.seed !== undefined &&
     state.multiplayer &&
     !state.multiplayer.territorial
