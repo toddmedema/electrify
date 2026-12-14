@@ -285,11 +285,11 @@ test("native couch storage reopens a world with chosen and random company marks"
       new LocalCoopSaveStore(directory, "offline", nativeCodec);
     const saved = await open().save(checkpointWorld(world));
     const restored = restoreWorld(await open().select(saved.id), "resumed");
-    expect(restored.seats).toEqual(world.seats);
-    expect(restored.seats[0].name).toBe("Sunburst");
-    expect(restored.seats[1].name).toBe(
-      utilityLogoName(restored.seats[1].utilityLogo!),
-    );
+    expect(restored.seats).toEqual(seats);
+    const names = (match: World) =>
+      roomView(match, seats[0].id).grids.map(({ seat }) => seat.name);
+    expect(names(restored)[0]).toBe("Sunburst");
+    expect(names(restored)).toEqual(names(world));
     expect(restored.grids.map((grid) => grid.date)).toEqual(
       world.grids.map((grid) => grid.date),
     );
@@ -313,9 +313,8 @@ test("retired logos return saved co-op companies to Random without reusing anoth
     })),
   };
   const reopened = restoreWorld(previous, "resumed");
-  expect(reopened.seats[0].name).toBe(
-    utilityLogoName(reopened.seats[0].utilityLogo!),
-  );
+  expect(reopened.seats[0].name).toBe(world.seats[0].name);
+  expect(reopened.seats[0].utilityLogo).toBeUndefined();
   expect(reopened.seats[1].utilityLogo).toBe("sunburst");
   expect(reopened.grids[0].date).toEqual(world.grids[0].date);
   const logos = roomView(reopened, "0").game!.multiplayer!.utilityLogos!;
@@ -345,17 +344,19 @@ test("resuming hands saved companies to the players who claimed them", () => {
   ]);
   expect(Object.keys(restored.outcomes)).toEqual(["0"]);
   expect(restored.edges[0]).toMatchObject({ a: "1", b: "9" });
-  const [first, second, third] = world.seats.map(({ name }) => name);
+  const [first, second] = roomView(world, "0").grids.map(
+    ({ seat }) => seat.name,
+  );
   const peers = restored.grids[0].multiplayer!.peers!;
   expect(peers.map((p) => [p.id, p.name, p.corridor.adjacentMarketId])).toEqual(
     [
-      ["9", second, "9"],
-      ["0", third, "0"],
+      ["9", "Hedy", "9"],
+      ["0", "Player 2", "0"],
     ],
   );
   expect(restored.grids[0].transmission!.lines.map((l) => l.name)).toEqual([
-    second,
-    third,
+    "Hedy",
+    "Player 2",
   ]);
   expect(roomView(restored, "9").game!.multiplayer!.clock!.players).toEqual([
     expect.objectContaining({ id: "1", name: first }),
@@ -364,7 +365,7 @@ test("resuming hands saved companies to the players who claimed them", () => {
   // The handed-over roster is a valid save of its own.
   expect(
     restoreWorld(checkpointWorld(restored), "again").seats.map((s) => s.name),
-  ).toEqual([first, second, third]);
+  ).toEqual(["Grace", "Hedy", "Player 2"]);
   expect(() =>
     restoreWorld(checkpointWorld(world), "duplicate", [
       { id: "1", name: "Grace" },

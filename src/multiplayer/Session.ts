@@ -7,7 +7,7 @@ import {
   type UtilityLogoClaims,
   type UtilityLogoId,
 } from "../data/UtilityLogos";
-import { brandedUtilitySeats } from "../helpers/UtilityLogoAssignment";
+import { utilitySeatsWithLogos } from "../helpers/UtilityLogoAssignment";
 import { storyHash } from "../data/WorldEvents";
 import type {
   Command,
@@ -1456,7 +1456,10 @@ export class MultiplayerSession {
       if (!validPendingCampaign(campaign))
         throw new Error("This multiplayer save could not be read");
       if (typeof world.matchId === "string")
-        campaign.players = brandedUtilitySeats(seats, storyHash(world.matchId));
+        campaign.players = utilitySeatsWithLogos(
+          seats,
+          storyHash(world.matchId),
+        );
       if (this.state.lobby.lobbyId && !this.isHost())
         throw new Error("Only the host can choose a save");
       if (!this.state.lobby.lobbyId) {

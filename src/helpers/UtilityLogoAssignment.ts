@@ -33,11 +33,10 @@ export function assignUtilityLogos(
   );
 }
 
-/** A match uses the company name attached to each resolved mark, including Random. */
-export function brandedUtilitySeats(
+export function utilitySeatsWithLogos(
   seats: readonly Seat[],
   seed: number,
-): Seat[] {
+): (Seat & { utilityLogo: UtilityLogoId })[] {
   const logos = assignUtilityLogos(
     seed,
     seats.map(({ id, utilityLogo }) => ({
@@ -45,8 +44,22 @@ export function brandedUtilitySeats(
       utilityLogo: isUtilityLogo(utilityLogo) ? utilityLogo : undefined,
     })),
   );
-  return seats.map((seat) => {
-    const utilityLogo = logos[seat.id];
-    return { ...seat, name: utilityLogoName(utilityLogo), utilityLogo };
-  });
+  return seats.map((seat) => ({ ...seat, utilityLogo: logos[seat.id] }));
+}
+
+export function companyDisplayName(seat: Seat): string {
+  return isUtilityLogo(seat.utilityLogo)
+    ? utilityLogoName(seat.utilityLogo)
+    : seat.name;
+}
+
+/** A match uses the company name attached to each resolved mark, including Random. */
+export function brandedUtilitySeats(
+  seats: readonly Seat[],
+  seed: number,
+): Seat[] {
+  return utilitySeatsWithLogos(seats, seed).map((seat) => ({
+    ...seat,
+    name: companyDisplayName(seat),
+  }));
 }

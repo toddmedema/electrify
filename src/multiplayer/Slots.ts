@@ -1,3 +1,4 @@
+import { companyDisplayName } from "../helpers/UtilityLogoAssignment";
 import type { LobbyMember, PendingCampaign } from "./Native";
 import type { Seat } from "./Types";
 
@@ -81,7 +82,7 @@ export function resumeBlocker(
       campaign.requiredPlayerIds.includes(player.id) && !bySeat.has(player.id),
   );
   if (open.length)
-    return `Someone must take ${open.map((player) => player.name).join(", ")}'s company`;
+    return `Someone must take ${open.map(companyDisplayName).join(", ")}'s company`;
   if ([...bySeat.values()].some((member) => !connected(member.id)))
     return "Every player must be connected";
   return undefined;

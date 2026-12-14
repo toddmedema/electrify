@@ -1068,8 +1068,9 @@ it("updates the tooltip and company color after a peer claims a tile", async () 
       command: { kind: "action", name: "acquireTile", payload: quote },
     }),
   ).toBeUndefined();
-  rerender(surface(roomView(world, "0").game!));
-  const owner = world.seats[1].name;
+  const view = roomView(world, "0");
+  rerender(surface(view.game!));
+  const owner = view.grids[1].seat.name;
   expect(tile).toHaveAccessibleDescription(new RegExp(owner));
   expect(screen.getByRole("tooltip")).toHaveTextContent(owner);
   expect(hoverColor(tile)).toBe("var(--territory-owner-peer-0)");

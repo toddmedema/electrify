@@ -1922,8 +1922,9 @@ test("two bordering owners co-sign atomically, restore the crossing and trade on
   expect(
     action(world, "0", "buildTransmissionLine", { ...propose, border }),
   ).toBeUndefined();
-  expect(roomView(world, "1").game!.multiplayer!.peers![0]).toMatchObject({
-    connectionRequestedBy: world.seats[0].name,
+  const guestView = roomView(world, "1");
+  expect(guestView.game!.multiplayer!.peers![0]).toMatchObject({
+    connectionRequestedBy: guestView.grids[0].seat.name,
     connectionProposalRevision: world.revision,
     connected: false,
   });

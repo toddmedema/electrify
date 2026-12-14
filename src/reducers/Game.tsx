@@ -3257,6 +3257,7 @@ function applySellFacility(state: GameType, id: number): boolean {
   const ownedState = `${sold.name}:${sold.peakWh ?? sold.peakW}:${sold.loanAmountTotal > 0 || sold.repowerLoan ? "financed" : "cash"}`;
   if (
     !state.multiplayer?.territorial &&
+    !state.multiplayer?.buildingStartingGrid &&
     isConventionalHydro(sold) &&
     sold.hydroSiteId &&
     state.commissionedHydroSiteIds.includes(sold.hydroSiteId) &&
