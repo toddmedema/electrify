@@ -3,7 +3,8 @@ export const WATERSHED_LEVEL_OFFSETS = [-0.077, -0.009] as const;
 export const WATERSHED_BANK_DEPTH = -0.083;
 export const DAM_WATER_CUT = 0.06;
 /** Fit both the foundation and the projected silhouette inside the map hex. */
-export const MAP_DAM_SCALE = 0.68;
+export const MAP_DAM_SCALE = 0.66;
+export const MAP_DAM_HEIGHT_SCALE = 0.76;
 export const DAM_DOWNSTREAM_OFFSET = 0.18 + DAM_WATER_CUT * (1 - MAP_DAM_SCALE);
 export const RESERVOIR_DAM_CUT =
   DAM_WATER_CUT * MAP_DAM_SCALE + DAM_DOWNSTREAM_OFFSET;

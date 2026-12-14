@@ -1,11 +1,14 @@
 import { MeshBuilder } from "./MeshBuilder";
-import { PALETTE } from "./Palette";
+import { GROUND_PALETTES, PALETTE } from "./Palette";
+import type { RegionalGroundClimate } from "../../../data/RegionalGeography";
 import { GROUND_HEX_CORNERS } from "./Projection";
 import type { MapMesh, MapModel, ModelPart, RGB, Vec3 } from "./Types";
 import {
   DAM_DOWNSTREAM_OFFSET,
   MAP_DAM_SCALE,
+  MAP_DAM_HEIGHT_SCALE,
   RESERVOIR_DAM_CUT,
+  RESERVOIR_FULL_HEIGHT,
   WATERSHED_BANK_DEPTH,
   WATERSHED_LEVEL_OFFSETS,
   reservoirLift,
@@ -14,7 +17,7 @@ import {
 
 const damTerrains = new WeakMap<MapModel, Map<string, MapModel>>();
 const lakeReservoirs = new WeakMap<MapModel, MapModel>();
-const damScale: Vec3 = [MAP_DAM_SCALE, MAP_DAM_SCALE, MAP_DAM_SCALE];
+const damScale: Vec3 = [MAP_DAM_SCALE, MAP_DAM_HEIGHT_SCALE, MAP_DAM_SCALE];
 const facingDams = new WeakMap<MapModel, Map<number, MapModel>>();
 // Leave a dry margin at tile joins outside the original water mouths.
 const FLOODPLAIN_LIMIT = 0.47;
@@ -28,14 +31,14 @@ export function damPosition([x, y, z]: Vec3, bearing: number): Vec3 {
   const angle = (bearing * Math.PI) / 6;
   return [
     x + Math.sin(angle) * DAM_DOWNSTREAM_OFFSET,
-    y + WATERSHED_BANK_DEPTH * (1 - MAP_DAM_SCALE),
+    y + WATERSHED_BANK_DEPTH * (1 - MAP_DAM_HEIGHT_SCALE),
     z + Math.cos(angle) * DAM_DOWNSTREAM_OFFSET,
   ];
 }
 
 const fitDamPoint = ([x, y, z]: Vec3, c: number, s: number): Vec3 => [
   MAP_DAM_SCALE * (c * x + s * z),
-  MAP_DAM_SCALE * y,
+  MAP_DAM_HEIGHT_SCALE * y,
   MAP_DAM_SCALE * (-s * x + c * z),
 ];
 
@@ -54,7 +57,7 @@ export function facingDam(model: MapModel, bearing: number): MapModel {
     ...model,
     key: `${model.key}:flow:${bearing}`,
     footprint: model.footprint * MAP_DAM_SCALE,
-    height: model.height * MAP_DAM_SCALE,
+    height: model.height * MAP_DAM_HEIGHT_SCALE,
     parts: model.parts.map((part) => ({
       ...part,
       mesh: new MeshBuilder()
@@ -237,17 +240,97 @@ export function lakeReservoirTerrain(model: MapModel): MapModel {
   return reservoir;
 }
 
+interface DamBanks {
+  waterMask: number;
+  bankMask?: number;
+  climate?: RegionalGroundClimate;
+}
+
+/** Fill from each abutment out to its bank edge. A retained tributary opens
+ * at mid-edge, so its bank connects to the dry shoulder beyond the mouth. */
+function damBanks(
+  bearing: number,
+  sharedReservoir: boolean,
+  banks: DamBanks,
+): ModelPart {
+  const mesh = new MeshBuilder();
+  const turf = GROUND_PALETTES[banks.climate ?? "temperate"].turf;
+  const angle = (bearing * Math.PI) / 6;
+  const sin = Math.sin(angle);
+  const cos = Math.cos(angle);
+  const outlet = ((5 - bearing) / 2 + 6) % 6;
+  const cut = RESERVOIR_DAM_CUT;
+  const height = sharedReservoir ? 0.013 : RESERVOIR_FULL_HEIGHT + 0.01;
+  const channelHalfWidth = 0.16;
+  const downstream = ([x, , z]: Vec3) => x * sin + z * cos;
+  const edgePoint = ([x, z]: readonly [number, number]): Vec3 => [x, 0.002, z];
+  const rim = (across: number, along: number): Vec3 => [
+    cos * across + sin * along,
+    height,
+    -sin * across + cos * along,
+  ];
+  const top = (a: Vec3, b: Vec3, c: Vec3) => {
+    const upward =
+      (b[2] - a[2]) * (c[0] - a[0]) - (b[0] - a[0]) * (c[2] - a[2]);
+    mesh.triangle(a, upward > 0 ? b : c, upward > 0 ? c : b, turf);
+  };
+  const bankMask =
+    banks.bankMask ?? (1 << ((outlet + 5) % 6)) | (1 << ((outlet + 1) % 6));
+  for (const [edge] of GROUND_HEX_CORNERS.entries()) {
+    if (!(bankMask & (1 << edge))) continue;
+    const corners = [
+      edgePoint(GROUND_HEX_CORNERS[edge]),
+      edgePoint(GROUND_HEX_CORNERS[(edge + 1) % 6]),
+    ].sort((a, b) => downstream(a) - downstream(b));
+    const [back, front] = corners;
+    const anchor =
+      banks.waterMask & (1 << edge) ? blend(back, front, 0.9) : back;
+    const side = Math.sign(front[0] * cos - front[2] * sin);
+    const innerBack = rim(side * channelHalfWidth, cut - 0.09);
+    const innerFront = rim(side * channelHalfWidth, cut + 0.065);
+    top(anchor, front, innerFront);
+    top(anchor, innerFront, innerBack);
+    const lower = ([x, , z]: Vec3): Vec3 => [x, WATERSHED_BANK_DEPTH, z];
+    // The cut under the wall has solid banks all the way to the channel bed.
+    const [a, b] = side > 0 ? [innerBack, innerFront] : [innerFront, innerBack];
+    mesh.quad(a, b, lower(b), lower(a), PALETTE.lakeSilt);
+    mesh.quad(
+      anchor,
+      innerBack,
+      lower(innerBack),
+      lower(anchor),
+      PALETTE.lakeSilt,
+    );
+    mesh.quad(
+      innerFront,
+      front,
+      lower(front),
+      lower(innerFront),
+      PALETTE.lakeSilt,
+    );
+  }
+  return {
+    mesh: mesh.build(),
+    material: "freshwater-ground",
+    receivesShadow: true,
+  };
+}
+
 export function hydroTerrain(
   model: MapModel,
   bearing: number,
   sharedReservoir = false,
+  banks?: DamBanks,
 ): MapModel {
   let variants = damTerrains.get(model);
   if (!variants) {
     variants = new Map();
     damTerrains.set(model, variants);
   }
-  const key = `${model.key}:hydro:${bearing}${sharedReservoir ? ":lake" : ""}`;
+  const bankKey = banks
+    ? `:banks:${banks.bankMask}:${banks.waterMask}:${banks.climate ?? "temperate"}`
+    : "";
+  const key = `${model.key}:hydro:${bearing}${sharedReservoir ? ":lake" : ""}${bankKey}`;
   const cached = variants.get(key);
   if (cached) return cached;
   const angle = (bearing * Math.PI) / 6;
@@ -320,6 +403,7 @@ export function hydroTerrain(
       );
     }),
   };
+  if (banks) split.parts.push(damBanks(bearing, sharedReservoir, banks));
   variants.set(key, split);
   return split;
 }

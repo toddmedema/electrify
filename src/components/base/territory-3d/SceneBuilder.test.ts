@@ -1972,6 +1972,16 @@ it("banks both ends of the Burlington dam on the generated Lake Champlain map", 
   expect(shorelineAt(0.185, 0.24)).toBeGreaterThan(0.003);
   expect(shorelineAt(0, 0.24)).toBe(0);
   expect(dam.tile).toHaveProperty("damOutlet", 0);
+  const banks = HEX_NEIGHBORS.flatMap(([dq, dr], edge) =>
+    (dam.tile.damBankMask ?? 0) & (1 << edge)
+      ? views.filter(
+          ({ tile }) =>
+            tile.q === dam.tile.q + dq && tile.r === dam.tile.r + dr,
+        )
+      : [],
+  );
+  expect(banks).toHaveLength(2);
+  expect(banks.map(({ tile }) => tile.terrain)).toEqual(["hills", "plains"]);
 });
 
 it("drives the connected lake upstream of a dam from a single reservoir level", () => {

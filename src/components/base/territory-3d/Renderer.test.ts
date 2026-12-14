@@ -2,7 +2,7 @@ import { buildSelectionBorder } from "./BorderGeometry";
 import { getCityBuildingsModel } from "./CityBuildings";
 import { getCityStreetModel } from "./CityStreets";
 import { facingDam, hydroTerrain, lakeReservoirTerrain } from "./HydroWater";
-import { MAP_DAM_SCALE, WATERSHED_LEVEL_OFFSETS } from "./WaterSurface";
+import { MAP_DAM_HEIGHT_SCALE, WATERSHED_LEVEL_OFFSETS } from "./WaterSurface";
 import { hailModel, hailstoneRise } from "./Hailstones";
 import { TICK_MS } from "../../../Constants";
 import { facilityContactModel } from "./ContactShadows";
@@ -1729,7 +1729,7 @@ it.each([
     sample(0);
     const highest = sample(2000);
     const lowest = sample(6000);
-    expect(highest - lowest).toBeGreaterThan(0.025 * MAP_DAM_SCALE);
+    expect(highest - lowest).toBeGreaterThan(0.025 * MAP_DAM_HEIGHT_SCALE);
     renderer.dispose();
   },
 );

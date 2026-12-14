@@ -1,3 +1,4 @@
+import { bankDamSites } from "./WaterwayFlow";
 import { isCityTerrain } from "./CityTerrain";
 import {
   type CitySizeType,
@@ -819,7 +820,15 @@ function boardFor(
   };
 
   const board = {
-    byId,
+    byId: new Map(
+      bankDamSites(
+        [...byId.values()],
+        (tile) => tile.siteKind === "hydro",
+        undefined,
+        undefined,
+        (tile) => used.has(tile.id),
+      ).map((tile) => [tile.id, tile] as const),
+    ),
     homes: homes.map(({ id }) => id),
     starts,
     radius: mapRadius,

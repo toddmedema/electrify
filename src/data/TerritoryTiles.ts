@@ -17,6 +17,12 @@ type TileBase = {
   urbanRiver?: true;
   /** Reciprocal physical links in HEX_NEIGHBORS order. Older maps infer links. */
   waterMask?: number;
+  /** Downstream edge of a Hydro channel with a land bank at each abutment. */
+  damOutlet?: number;
+  /** Edges along the two land banks, in HEX_NEIGHBORS order. */
+  damBankMask?: number;
+  /** Open water joins narrowed to leave a bank beside a dam. */
+  narrowWaterMask?: number;
   /** A narrow channel with no freshwater hydro or offshore project sites. */
   passageOnly?: true;
   /** Use the banked surface for a narrow coastal channel or lake city. */

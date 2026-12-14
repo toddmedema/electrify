@@ -180,6 +180,12 @@ export function structureKind(
     return "enhanced-geothermal";
   if (facility?.fuel === "Sun" && view.disaster?.hail)
     return "solar-hail-damaged";
+  if (
+    facility?.fuel === "Hydro" &&
+    view.tile.terrain !== "river" &&
+    view.tile.terrain !== "lake"
+  )
+    return undefined;
   if (facility?.fuel) return fuelModels[facility.fuel];
   if (
     (!view.developed && !view.connection) ||
@@ -413,7 +419,9 @@ export class SceneBuilder {
             ? "scorched"
             : undefined;
       const damAngle =
-        (kind === "hydro" || view.reservoirSite) &&
+        (kind === "hydro" ||
+          view.reservoirSite ||
+          tile.damOutlet !== undefined) &&
         (tile.terrain === "river" || tile.terrain === "lake")
           ? damBearing(
               tile,
@@ -477,10 +485,6 @@ export class SceneBuilder {
             : undefined;
         const footprint = standardModel?.footprint ?? 0;
         const position = tilePosition3D(tile);
-        const ports =
-          surface === "river" || surface === "lake"
-            ? waterPorts(tile, this.terrainAt, view.offMapRiverEdge)
-            : undefined;
         const neighborEdges = (terrain: TerrainType) =>
           HEX_NEIGHBORS.reduce(
             (edges, [dq, dr], edge) =>
@@ -492,6 +496,18 @@ export class SceneBuilder {
                 : edges,
             0,
           );
+        const lakeEdges = tile.terrain === "lake" ? neighborEdges("lake") : 0;
+        const narrowLakeEdges = lakeEdges & (tile.narrowWaterMask ?? 0);
+        const wideLakeEdges = lakeEdges & ~narrowLakeEdges;
+        const ports =
+          surface === "river" || surface === "lake"
+            ? [
+                ...waterPorts(tile, this.terrainAt, view.offMapRiverEdge),
+                ...HEX_NEIGHBORS.flatMap((_, edge) =>
+                  narrowLakeEdges & (1 << edge) ? [edge] : [],
+                ),
+              ]
+            : undefined;
         const artHash = terrainArtHash(tile.q, tile.r);
         const terrainVariant = artHash >>> 30;
         const riverKey = `${tile.q},${tile.r}`;
@@ -538,13 +554,22 @@ export class SceneBuilder {
                   adjacentEdges: neighborEdges("mountain"),
                   foothillEdges: neighborEdges("hills"),
                 }
-              : tile.terrain === "forest" || tile.terrain === "lake"
-                ? { adjacentEdges: neighborEdges(tile.terrain) }
-                : {}),
+              : tile.terrain === "forest"
+                ? { adjacentEdges: neighborEdges("forest") }
+                : tile.terrain === "lake"
+                  ? { adjacentEdges: wideLakeEdges }
+                  : {}),
         });
         const terrain =
           damAngle !== undefined
-            ? hydroTerrain(ground, damAngle, sharedReservoir)
+            ? hydroTerrain(ground, damAngle, sharedReservoir, {
+                climate: groundClimate,
+                bankMask: tile.damBankMask,
+                waterMask: (ports ?? []).reduce(
+                  (mask, edge) => mask | (1 << edge),
+                  lakeEdges,
+                ),
+              })
             : sharedReservoir
               ? lakeReservoirTerrain(ground)
               : ground;

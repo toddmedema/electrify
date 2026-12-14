@@ -43,6 +43,7 @@ import { scenarioOpeningMinute } from "./DateTime";
 import { HEX_NEIGHBORS, isSingleLakeTile, territoryFade } from "./HexNeighbors";
 import { grownBoardRadius, MAX_REGIONAL_PLACEMENT_RADIUS } from "./BoardGrowth";
 import { cos } from "./Libm";
+import { bankDamSites, regionalDrainage } from "./WaterwayFlow";
 import { isSoloRegionalGame } from "./SoloMapVersion";
 import { marketCompetitor, utilityMarketFor } from "./UtilityMarket";
 import { requiredTerrain } from "./TechnologySiting";
@@ -814,8 +815,23 @@ function layoutFor(
             },
     );
   }
-  return {
+  const occupiedDam = ({ id }: RegionalTile) => {
+    const facility = placements.get(id) ?? competitorSites.get(id)?.facility;
+    return reshaped.has(id) || (!!facility && isConventionalHydro(facility));
+  };
+  const bankedTiles = bankDamSites(
     tiles,
+    (tile) => tile.siteKind === "hydro" || occupiedDam(tile),
+    regionalDrainage(game.location),
+    offMapRiverEdges,
+    occupiedDam,
+  );
+  for (const tile of bankedTiles) {
+    const site = siteOnTile.get(tile.id);
+    if (site && tile.damOutlet === undefined) offMapHydroSites.push(site);
+  }
+  return {
+    tiles: bankedTiles,
     offMapRiverEdges,
     offMapHydroSites,
     developed,

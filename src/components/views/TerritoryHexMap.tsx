@@ -191,6 +191,9 @@ function sameTile(a: TerritoryTileView["tile"], b: TerritoryTileView["tile"]) {
       a.terrain === b.terrain &&
       a.urbanRiver === b.urbanRiver &&
       a.waterMask === b.waterMask &&
+      a.damOutlet === b.damOutlet &&
+      a.damBankMask === b.damBankMask &&
+      a.narrowWaterMask === b.narrowWaterMask &&
       a.passageOnly === b.passageOnly &&
       a.bankedWater === b.bankedWater &&
       a.seasonalLake === b.seasonalLake &&
