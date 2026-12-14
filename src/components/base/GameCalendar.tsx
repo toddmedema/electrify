@@ -37,11 +37,12 @@ export function GameDate({
           aria-label="Game clock"
           data-game-minute={date.minute}
         >
-          {calendar},{" "}
           {compact ? (
-            compactTime
+            `${date.month}'${String(date.year).slice(-2).padStart(2, "0")} ${compactTime}`
           ) : (
-            <span className="gameDigitalTime">{clockTime}</span>
+            <>
+              {calendar}, <span className="gameDigitalTime">{clockTime}</span>
+            </>
           )}
         </span>
       </Tooltip>
