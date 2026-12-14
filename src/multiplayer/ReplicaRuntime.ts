@@ -11,6 +11,7 @@ import {
 import type { ReplicaRequest, ReplicaResponse } from "./ReplicaProtocol";
 import { savedMatchSpec } from "./World";
 import { ViewPublication } from "./ViewPublication";
+import { OutlookPublication } from "./OutlookPublication";
 
 const MAX_BUFFERED_RECORDS = 1024;
 const MAX_BUFFERED_BYTES = 4 * 1024 * 1024;
@@ -40,6 +41,8 @@ export class ReplicaRuntime {
   private verified?: { index: number; hash: string };
   private lastResync = -Infinity;
   private publication = new ViewPublication();
+  private outlook?: OutlookPublication;
+  private outlookOpen = false;
   private viewPending = false;
   private viewTimer?: ReturnType<typeof setTimeout>;
   private viewDue = Infinity;
@@ -48,7 +51,13 @@ export class ReplicaRuntime {
     private loadData: (spec: MatchSpec, seatCount: number) => Promise<void>,
     private now = () => performance.now(),
     private digest?: DigestFunction,
-  ) {}
+    outlookWorker?: () => Worker,
+  ) {
+    if (outlookWorker)
+      this.outlook = new OutlookPublication(outlookWorker, () =>
+        this.requestViews({ force: true }),
+      );
+  }
 
   /** Messages received during asynchronous data loading remain bounded before entering the queue. */
   receive(request: ReplicaRequest): Promise<void> {
@@ -57,6 +66,7 @@ export class ReplicaRuntime {
     let records = 0,
       bytes = 0;
     if (request.kind === "baseline") {
+      this.outlook?.reset();
       this.installing = true;
       this.state = "waiting";
       this.generation++;
@@ -96,6 +106,10 @@ export class ReplicaRuntime {
           this.viewPending = false;
           this.publication.consumed(this.now());
           this.requestViews();
+        } else if (request.kind === "scenario-outlook") {
+          this.outlookOpen = request.open;
+          this.outlook?.watch(this.seat, request.open);
+          this.requestViews({ force: true });
         } else if (this.state === "live") this.apply(request);
       } catch (error) {
         if (generation !== this.generation) return;
@@ -154,6 +168,7 @@ export class ReplicaRuntime {
     this.installing = false;
     this.state = "live";
     this.publication = new ViewPublication();
+    this.outlook?.watch(this.seat, this.outlookOpen);
     this.report();
     this.requestViews({ force: true });
   }
@@ -246,6 +261,7 @@ export class ReplicaRuntime {
       this.seat,
     ]);
     if (!Object.keys(views).length) return;
+    this.outlook?.apply(this.replica.world, views);
     this.viewPending = true;
     this.post({ kind: "views", views });
   }

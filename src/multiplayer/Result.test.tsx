@@ -7,7 +7,7 @@ import settingsReducer from "../reducers/Settings";
 import CoopResult from "./Result";
 import type { CompanyResultType } from "../Types";
 
-const results: CompanyResultType[] = [
+const results: (CompanyResultType & { score: number })[] = [
   {
     id: "grace",
     name: "Grace",
@@ -17,6 +17,19 @@ const results: CompanyResultType[] = [
     cash: 1000,
     kgco2e: 1000,
     reliability: 1,
+    score: 500,
+  },
+  {
+    id: "ada",
+    name: "Ada",
+    outcome: "bankrupt",
+    title: "Bankrupt!",
+    reason: "Your company ran out of money.",
+    month: 3,
+    cash: -10,
+    kgco2e: 200,
+    reliability: 0.9,
+    score: -75,
   },
 ];
 
@@ -79,6 +92,14 @@ test("a host cannot choose twice while the next game is being prepared", () => {
   show({ working: true });
   for (const name of ["Main menu", "Return to lobby", "Restart"])
     expect(screen.getByRole("button", { name })).toBeDisabled();
+});
+
+test("the match result adds both scores and explains which company lost and why", () => {
+  show();
+  expect(screen.queryByLabelText("Combined score 425 points")).toBeVisible();
+  expect(screen.getByText(/Grace \(you\)/)).toBeVisible();
+  expect(screen.getByText(/Ada/)).toBeVisible();
+  expect(screen.getByText("The company ran out of money.")).toBeVisible();
 });
 
 test("a guest waits for the host to choose the next game", () => {

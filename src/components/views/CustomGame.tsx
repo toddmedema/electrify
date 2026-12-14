@@ -36,6 +36,8 @@ import { InfoIcon } from "@phosphor-icons/react/dist/csr/Info";
 import { PlayCircleIcon } from "@phosphor-icons/react/dist/csr/PlayCircle";
 import LocationPicker from "../base/LocationPicker";
 import CouchLocationPicker from "../../couch/LocationPicker";
+import CoopLeaderboard from "../../multiplayer/LeaderboardTable";
+import { coopScoreBoard } from "../../multiplayer/Leaderboard";
 import { useOfflineWeather } from "../base/useOfflineWeather";
 import ConceptIcon from "../base/ConceptIcon";
 import InfoDialog from "../base/InfoDialog";
@@ -486,6 +488,16 @@ export default function CustomGame(props: Props): React.JSX.Element {
   const weatherUnavailable = !!current && !!isLocationUnavailable?.(current);
   const players = props.coop?.players;
   const gridCount = Math.max(2, players?.length ?? 0);
+  const scoreBoard =
+    coop && coopScoreBoard(scenario, game.difficulty, gridCount);
+  const leaderboard = scoreBoard && current && (
+    <CoopLeaderboard
+      key={JSON.stringify(scoreBoard)}
+      board={scoreBoard}
+      locationName={current.name}
+      local={local}
+    />
+  );
   const plannedLocations = React.useMemo(
     () =>
       coop && !guest
@@ -1456,7 +1468,13 @@ export default function CustomGame(props: Props): React.JSX.Element {
     </div>
   );
 
-  if (local) return editor;
+  if (local)
+    return (
+      <>
+        {editor}
+        {leaderboard}
+      </>
+    );
   return (
     <ScreenPage
       id="listCard"
@@ -1467,6 +1485,7 @@ export default function CustomGame(props: Props): React.JSX.Element {
       <CoopBrowseBar coop={props.coop} />
       {editor}
       {props.coop && <div className="coopSetupStart">{startAction}</div>}
+      {leaderboard}
     </ScreenPage>
   );
 }

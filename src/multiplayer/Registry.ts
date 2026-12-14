@@ -9,6 +9,7 @@ interface Runtime {
   command: (command: Command) => void;
   submit: (command: Command) => Promise<void>;
   activity: (reason: string | null) => void;
+  scenarioOutlook?: (open: boolean) => void;
   /** Leaves the match; skipSave uses the last multiplayer save instead of a fresh checkpoint. */
   leave: (options?: { skipSave?: boolean }) => Promise<void>;
   exportSave?: () => Promise<void>;
@@ -134,6 +135,11 @@ export const multiplayerMiddleware: Middleware<object, AppStateType> =
 
 /** What the scenario screens ask of a co-op lobby while it chooses a game together. */
 interface CoopControls {
+  readScores?: (
+    board: import("./Leaderboard").CoopScoreBoard,
+    signal: AbortSignal,
+    retry: boolean,
+  ) => Promise<unknown>;
   /** Host: start the chosen scenario for everyone. */
   start: (spec: import("./Types").MatchSpec) => void;
   /** Guest: mark Ready for the selection on screen, or clear it. */

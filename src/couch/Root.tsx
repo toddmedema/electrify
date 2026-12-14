@@ -24,6 +24,13 @@ import { afterPaint } from "../components/base/AfterPaint";
 import type { DesktopInputFrame, DesktopPowerState } from "../Desktop";
 import { shallowEqual } from "react-redux";
 import type { MatchSpec, Seat, World } from "../multiplayer/Types";
+import { MatchResult, MatchResultTitle } from "../multiplayer/MatchResult";
+import { activeScenario } from "../helpers/GameSelectors";
+import {
+  coopScoreBoard,
+  saveLocalCoopScore,
+  winningScore,
+} from "../multiplayer/Leaderboard";
 import { registerLocalCoopControls } from "../multiplayer/Registry";
 import { setCouchShellPlaying } from "./ShellPlay";
 import { navigate } from "../reducers/Card";
@@ -192,6 +199,7 @@ export default function CouchRoot({ onClose }: { onClose: () => void }) {
   const [busy, setBusy] = useState(false);
   const [saveTime, setSaveTime] = useState<number>();
   const [summary, setSummary] = useState<CouchSummary>();
+  const [scoreSaveFailure, setScoreSaveFailure] = useState<string>();
   const [commonGame, setCommonGame] = useState<GameType>();
   const [menuOwner, setMenuOwner] = useState<string>();
   const [manualOwner, setManualOwner] = useState<string>();
@@ -1636,6 +1644,22 @@ export default function CouchRoot({ onClose }: { onClose: () => void }) {
       commonGame && { ...commonGame, date: summary?.date ?? commonGame.date },
     [commonGame, summary?.date],
   );
+  const completedLocalMatch = summary?.complete ? summary : undefined;
+  const localScenario = commonGame && activeScenario(commonGame);
+  const localDifficulty = commonGame?.difficulty;
+  useEffect(() => {
+    if (!completedLocalMatch || !localDifficulty) return;
+    const playerCount = completedLocalMatch.players.length;
+    const board = coopScoreBoard(localScenario, localDifficulty, playerCount);
+    const entry =
+      board && winningScore(completedLocalMatch.results ?? [], playerCount);
+    if (!board || !entry) return;
+    try {
+      saveLocalCoopScore(board, completedLocalMatch.matchId, entry);
+    } catch (_error) {
+      setScoreSaveFailure(completedLocalMatch.matchId);
+    }
+  }, [completedLocalMatch, localScenario, localDifficulty]);
   const sharedState = sharedGame && { ...store.getState(), game: sharedGame };
   const exitPending = !!exitOwner && routedExit !== globalRequest.current?.id;
   const keepPlaying = () => {
@@ -1893,9 +1917,11 @@ export default function CouchRoot({ onClose }: { onClose: () => void }) {
         open={!!summary?.complete && !exitOwner}
         fullWidth
         maxWidth="sm"
+        aria-labelledby="coop-result-title"
+        className="coopMatchDialog"
         slotProps={confirmClaimsController}
       >
-        <DialogTitle>Match complete</DialogTitle>
+        <MatchResultTitle results={summary?.results ?? []} />
         <DialogContent>
           {!seats.some((seat) =>
             devices.some(
@@ -1910,17 +1936,26 @@ export default function CouchRoot({ onClose }: { onClose: () => void }) {
               . Company results keep their original identities.
             </Typography>
           )}
-          {summary?.players.map((player, index) => (
-            <Typography key={player.id}>
-              <CouchPlayerText seatId={player.id}>
-                P{index + 1} · {player.name}
+          <MatchResult
+            results={summary?.results ?? []}
+            scenario={localScenario}
+            companyName={(company) => (
+              <CouchPlayerText seatId={company.id}>
+                {company.name}
               </CouchPlayerText>
-              : {summary.outcomes[player.id]?.title ?? "Company retired"}
+            )}
+          />
+          {scoreSaveFailure && scoreSaveFailure === summary?.matchId && (
+            <Typography role="alert" variant="body2" sx={{ mt: 2 }}>
+              Couldn’t save the team score on this device.
             </Typography>
-          ))}
+          )}
         </DialogContent>
         <DialogActions>
-          <Button onClick={() => requestExit(globalOwner ?? "local-p1")}>
+          <Button
+            variant="contained"
+            onClick={() => requestExit(globalOwner ?? "local-p1")}
+          >
             Save & return to setup
           </Button>
         </DialogActions>
@@ -1944,8 +1979,7 @@ export default function CouchRoot({ onClose }: { onClose: () => void }) {
               {seats.find((seat) => seat.id === exitOwner)?.name}
             </CouchPlayerText>{" "}
             wants to end this TV session. Save all companies together on this
-            device. Accepted decisions are saved; unsent decisions are
-            cancelled.
+            device.
           </Typography>
           {error && <Typography role="alert">{error}</Typography>}
           {discarding && (

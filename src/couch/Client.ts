@@ -212,6 +212,9 @@ export class CouchClient {
     this.activityReason = reason;
     this.flushActivity();
   };
+  scenarioOutlook = (open: boolean) => {
+    this.send({ kind: "scenario-outlook", open });
+  };
   private flushActivity() {
     const own = this.state.view?.grids.find(
       (grid) => grid.seat.id === this.seatId,
