@@ -197,6 +197,13 @@ function spatialDestination(
     direction === "up" &&
     target.matches(".territoryMapLayerToggle") &&
     controls.some((control) => control.closest(".tutorialHud"));
+  if (leavingLayerLesson) {
+    // The dock can be nearer than the tutorial on a compact screen.
+    const objective = controls.find((control) =>
+      control.matches(".tutorialHud [data-tutorial-controller-objective]"),
+    );
+    if (objective) return objective;
+  }
   const candidates = controls.flatMap((element) => {
     if (element === target) return [];
     // Back exits a location marker to the zoom controls. Up must let the
