@@ -41,7 +41,11 @@ import type { TerritoryTileDefinition } from "../data/TerritoryTiles";
 import { CUSTOMER_MARKET_MULTIPLIER } from "./Customers";
 import { scenarioOpeningMinute } from "./DateTime";
 import { HEX_NEIGHBORS, isSingleLakeTile, territoryFade } from "./HexNeighbors";
-import { grownBoardRadius, MAX_REGIONAL_PLACEMENT_RADIUS } from "./BoardGrowth";
+import {
+  DAM_WATER_RADIUS,
+  grownBoardRadius,
+  MAX_REGIONAL_PLACEMENT_RADIUS,
+} from "./BoardGrowth";
 import { cos } from "./Libm";
 import { bankDamSites, regionalDrainage } from "./WaterwayFlow";
 import { isSoloRegionalGame } from "./SoloMapVersion";
@@ -762,7 +766,9 @@ function layoutFor(
       return position ? [hexRadius(position)] : [];
     }),
   ]);
-  while (radius < boardRadius) addRing();
+  // Sample past a small board for the dam banks below, which then draws only its own rings.
+  const waterRadius = Math.max(surveyedRadius, DAM_WATER_RADIUS);
+  while (radius < Math.max(boardRadius, waterRadius)) addRing();
 
   const siteOnTile = new Map<FrontierTerritoryId, HydroSite>();
   const offMapHydroSites: HydroSite[] = [];
@@ -805,16 +811,23 @@ function layoutFor(
   }
 
   const tiles: RegionalTile[] = [];
+  // Unsurveyed rivers leave a board by its rim: the drawn one, and the banks' wider one.
   const offMapRiverEdges = new Map<FrontierTerritoryId, number | null>();
+  const bankRiverEdges = new Map<FrontierTerritoryId, number | null>();
+  const riverExit = (cell: Cell, rings: number) => {
+    const edge = HEX_NEIGHBORS.findIndex(([dq, dr]) => {
+      const next = { q: cell.q + dq, r: cell.r + dr };
+      return (
+        !(cells.has(tileId(next)) && hexRadius(next) <= rings) &&
+        geography.terrainAt(next) === "river"
+      );
+    });
+    return edge >= 0 ? edge : null;
+  };
   for (const [id, cell] of cells) {
     if (cell.terrain === "river" && cell.waterMask === undefined) {
-      const edge = HEX_NEIGHBORS.findIndex(([dq, dr]) => {
-        const next = { q: cell.q + dq, r: cell.r + dr };
-        return (
-          !cells.has(tileId(next)) && geography.terrainAt(next) === "river"
-        );
-      });
-      offMapRiverEdges.set(id, edge >= 0 ? edge : null);
+      offMapRiverEdges.set(id, riverExit(cell, boardRadius));
+      bankRiverEdges.set(id, riverExit(cell, waterRadius));
     }
     const singleLake =
       cell.terrain === "lake" &&
@@ -865,13 +878,18 @@ function layoutFor(
     const facility = placements.get(id) ?? competitorSites.get(id)?.facility;
     return reshaped.has(id) || (!!facility && isConventionalHydro(facility));
   };
-  const bankedTiles = bankDamSites(
-    tiles,
-    (tile) => tile.siteKind === "hydro" || occupiedDam(tile),
-    regionalDrainage(game.location),
-    offMapRiverEdges,
-    occupiedDam,
+  const banked = new Map(
+    bankDamSites(
+      tiles.filter((tile) => hexRadius(tile) <= waterRadius),
+      (tile) => tile.siteKind === "hydro" || occupiedDam(tile),
+      regionalDrainage(game.location),
+      bankRiverEdges,
+      occupiedDam,
+    ).map((tile) => [tile.id, tile] as const),
   );
+  const bankedTiles = tiles
+    .filter((tile) => hexRadius(tile) <= boardRadius)
+    .map((tile) => banked.get(tile.id) ?? tile);
   for (const tile of bankedTiles) {
     const site = siteOnTile.get(tile.id);
     if (site && tile.damOutlet === undefined) offMapHydroSites.push(site);

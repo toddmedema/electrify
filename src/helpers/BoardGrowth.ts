@@ -10,6 +10,13 @@ export const MAX_REGIONAL_PLACEMENT_RADIUS =
   waterAtlas.radius + 8 + STARTING_TERRITORY_BUFFER;
 
 /**
+ * The rings dam banks are sited on, drawn or not. A river's flow is solved over whatever
+ * tiles it is given, so a window that grew with the board would move banks under the player.
+ */
+export const DAM_WATER_RADIUS =
+  waterAtlas.radius + 2 * STARTING_TERRITORY_BUFFER;
+
+/**
  * Rings a board needs around company land: the land the company owns, connects, acquires or
  * builds on keeps `STARTING_TERRITORY_BUFFER` spare rings beyond it, up to the ring limit.
  * Boards only grow outward: a board already larger than that keeps its size.
