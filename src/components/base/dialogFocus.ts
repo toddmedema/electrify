@@ -17,7 +17,6 @@ function resolveDialog(node: HTMLElement | null): HTMLElement | null {
 function isDialogTitle(active: HTMLElement): boolean {
   // Back and Close sit in the title bar. A player who reached one has already chosen.
   if (active.closest("button, a, input, select, textarea")) return false;
-  if (active.classList.contains("MuiDialogTitle-root")) return true;
   if (active.closest(".MuiDialogTitle-root")) return true;
   return /^H[1-6]$/.test(active.tagName);
 }
@@ -41,29 +40,22 @@ function shouldReplaceInitialFocus(
   );
 }
 
-export function isUnfocusable(element: HTMLElement): boolean {
+export function isAvailableControl(element: HTMLElement): boolean {
   return (
-    !!element.closest("[hidden],[inert],[aria-hidden=true]") ||
-    element.matches(":disabled,[aria-disabled=true]") ||
-    element.checkVisibility?.({ visibilityProperty: true }) === false
+    !element.closest("[hidden],[inert],[aria-hidden=true]") &&
+    !element.matches(":disabled,[aria-disabled=true]") &&
+    element.checkVisibility?.({ visibilityProperty: true }) !== false
   );
 }
 
 function hasAutoFocus(element: HTMLElement): boolean {
-  return (
-    element.hasAttribute("autofocus") ||
-    ("autofocus" in element &&
-      (element as HTMLButtonElement).autofocus === true)
-  );
+  return element.hasAttribute("autofocus") || element.autofocus === true;
 }
 
 function isChromeControl(element: HTMLElement): boolean {
   if (!element.classList.contains("MuiIconButton-root")) return false;
-  const name = (element.getAttribute("aria-label") || element.textContent || "")
-    .replace(/\s+/g, " ")
-    .trim()
-    .toLowerCase();
-  return /^(close|back)(\b|$)/.test(name);
+  const name = element.getAttribute("aria-label") || element.textContent || "";
+  return /^(close|back)\b/.test(name.trim().toLowerCase());
 }
 
 export function primaryAction(
@@ -71,22 +63,21 @@ export function primaryAction(
   selector = "[data-dialog-primary]",
 ): HTMLElement | undefined {
   return Array.from(root?.querySelectorAll<HTMLElement>(selector) ?? []).find(
-    (control) => !isUnfocusable(control),
+    isAvailableControl,
   );
 }
 
 function initialDialogAction(dialog: HTMLElement): HTMLElement | null {
   const marked = Array.from(dialog.querySelectorAll<HTMLElement>("*")).find(
-    (element) => hasAutoFocus(element) && !isUnfocusable(element),
+    (element) => hasAutoFocus(element) && isAvailableControl(element),
   );
   if (marked) return marked;
   const primary = primaryAction(dialog);
   if (primary) return primary;
 
-  const buttons = Array.from(
-    dialog.querySelectorAll<HTMLButtonElement>("button"),
-  ).filter((button) => !button.closest("[aria-hidden='true']"));
-  const enabled = buttons.filter((button) => !isUnfocusable(button));
+  const enabled = Array.from(dialog.querySelectorAll("button")).filter(
+    isAvailableControl,
+  );
   const actionable = enabled.filter((button) => !isChromeControl(button));
   const candidates = actionable.length ? actionable : enabled;
   return (

@@ -2,7 +2,7 @@ import * as React from "react";
 import ScreenHeader from "./ScreenHeader";
 import { revealControl } from "./RevealControl";
 import { hasVisibleEscapeOverlay } from "./VisibleEscapeOverlay";
-import { isUnfocusable, primaryAction } from "./dialogFocus";
+import { isAvailableControl, primaryAction } from "./dialogFocus";
 
 type Props = React.ComponentProps<typeof ScreenHeader> &
   Omit<React.HTMLAttributes<HTMLDivElement>, "title"> & {
@@ -16,7 +16,7 @@ function hasFocusChoice(page: HTMLElement) {
     !(active instanceof HTMLElement) ||
     active === document.body ||
     active === document.documentElement ||
-    isUnfocusable(active)
+    !isAvailableControl(active)
   )
     return false;
 
