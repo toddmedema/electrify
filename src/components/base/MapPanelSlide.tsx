@@ -3,6 +3,7 @@ import { useMediaQuery } from "@mui/material";
 import { CSSTransition } from "react-transition-group";
 import { SIDE_TOOL_MIN_WIDTH } from "../../WorkspaceLayout";
 import { useGameWorkspaceLayout } from "./GameWorkspaceContext";
+import { focusMapPanelEntry } from "./MapPanelWindow";
 
 const SLIDE_MS = 180;
 
@@ -29,11 +30,17 @@ export default function MapPanelSlide({
   React.useLayoutEffect(() => {
     const wrapper = node.current;
     wrapper?.toggleAttribute("inert", present === false);
-    // Reopening during the slide reuses the mounted panel and its heading.
-    if (present && wasPresent.current === false)
-      wrapper
-        ?.querySelector<HTMLElement>(".gameToolTitle")
-        ?.focus({ preventScroll: true });
+    // A panel reopened during its slide keeps the same mounted controls.
+    if (present && wasPresent.current === false) {
+      const project = wrapper?.querySelector(
+        ".tileWorkspaceProject,.tileWorkspaceBuilding",
+      );
+      focusMapPanelEntry(
+        wrapper?.querySelector<HTMLElement>(".gameToolTitle"),
+        project?.querySelector<HTMLElement>(".gameToolBody"),
+        project?.classList.contains("tileWorkspaceBuilding"),
+      );
+    }
     wasPresent.current = present;
   }, [present]);
   return (

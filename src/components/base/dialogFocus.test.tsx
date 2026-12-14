@@ -10,6 +10,7 @@ import {
 } from "@mui/material";
 import { ThemeProvider } from "@mui/material/styles";
 import { createAppTheme } from "../../Theme";
+import { focusInitialDialogAction } from "./dialogFocus";
 
 beforeEach(() => jest.useFakeTimers());
 afterEach(() => {
@@ -114,4 +115,27 @@ test("focusing the first action after the open animation keeps a scrolled dialog
   });
   expect(first).toHaveFocus();
   expect(focus).toHaveBeenCalledWith({ preventScroll: true });
+});
+
+test("explicit autofocus wins over a marked primary action, then unavailable controls are skipped", () => {
+  show(
+    <div role="dialog">
+      <div aria-hidden="true">
+        <button data-dialog-primary>Hidden</button>
+      </div>
+      <button data-dialog-primary disabled>
+        Unavailable
+      </button>
+      <button data-dialog-primary>Load</button>
+      <button>Cancel</button>
+    </div>,
+  );
+  const dialog = screen.getByRole("dialog");
+  const cancel = screen.getByRole("button", { name: "Cancel" });
+  cancel.autofocus = true;
+  focusInitialDialogAction(dialog);
+  expect(cancel).toHaveFocus();
+  cancel.setAttribute("disabled", "");
+  focusInitialDialogAction(dialog, { force: true });
+  expect(screen.getByRole("button", { name: "Load" })).toHaveFocus();
 });

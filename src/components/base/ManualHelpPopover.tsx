@@ -12,6 +12,7 @@ import {
 import { ManualEntryNavigation } from "./ManualEntryLink";
 import { useControllerInput } from "../../desktop/InputPresentation";
 import { useScreenEdgeMargin } from "../../ScreenEdgePadding";
+import { focusInitialControllerDialogAction } from "./dialogFocus";
 
 // The term the player tapped. A DOM node has no place in the store, so it lives here beside the
 // popover that reads it; ManualLink records it just before asking for the entry
@@ -65,6 +66,7 @@ export function ManualHelpContent(props: ContentProps): React.JSX.Element {
         <IconButton
           onClick={onClose}
           aria-label="close"
+          data-dialog-primary
           color="primary"
           size="small"
         >
@@ -139,6 +141,7 @@ export default function ManualHelpPopover(
       marginThreshold={edgeMargin}
       data-manual-help="true"
       slotProps={{
+        transition: { onEntered: focusInitialControllerDialogAction },
         paper: {
           className: "manual-popover",
           role: "dialog",

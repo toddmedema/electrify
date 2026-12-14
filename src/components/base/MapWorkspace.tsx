@@ -10,8 +10,15 @@ import { BuildForecastProvider } from "./BuildForecast";
 import GameAppBar from "./GameAppBar";
 import Navigation, { gameToolForCard, MapEventStatus } from "./Navigation";
 import { GAME_TOOLS, type GameTool, type MapPanelView } from "./GameNavigation";
-import { GameToolMemoryContext, useToolFocusMemory } from "./GameToolMemory";
-import MapPanelWindow, { useMapWindowArea } from "./MapPanelWindow";
+import {
+  GameToolMemoryContext,
+  rememberedToolFocus,
+  useToolFocusMemory,
+} from "./GameToolMemory";
+import MapPanelWindow, {
+  focusMapPanelEntry,
+  useMapWindowArea,
+} from "./MapPanelWindow";
 import {
   GameWorkspaceLayoutContext,
   GameToolCloseContext,
@@ -258,14 +265,21 @@ export default function MapWorkspace({
     },
     [floating],
   );
-  const focusHeading = React.useCallback((item: MapWindow) => {
-    const panel = workspace.current?.querySelector(`#tool-${item}`);
-    // In-panel actions such as inspecting a Fleet row already have a focus target.
-    if (panel && !panel.contains(document.activeElement))
-      panel
-        .querySelector<HTMLElement>(".gameToolTitle")
-        ?.focus({ preventScroll: true });
-  }, []);
+  const focusHeading = React.useCallback(
+    (item: MapWindow) => {
+      const panel = workspace.current?.querySelector(`#tool-${item}`);
+      // In-panel actions such as inspecting a Fleet row already have a focus target.
+      if (panel && !panel.contains(document.activeElement))
+        focusMapPanelEntry(
+          panel.querySelector<HTMLElement>(".gameToolTitle"),
+          // Leave the heading for the memory hook to replace on the next frame.
+          rememberedToolFocus(memory, item)
+            ? undefined
+            : panel.querySelector<HTMLElement>(".gameToolBody"),
+        );
+    },
+    [memory],
+  );
   const toggleTool = React.useCallback(
     (tool: GameTool) => {
       if (projectBusy) return;

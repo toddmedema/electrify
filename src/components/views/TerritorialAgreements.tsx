@@ -181,6 +181,7 @@ function PeerAgreement({ game, peer }: { game: GameType; peer: Peer }) {
       {canReview && !requestedHere && (
         <Button
           variant="outlined"
+          data-dialog-primary
           aria-label={
             request
               ? `Review connection from ${peer.name}`
@@ -207,7 +208,9 @@ function PeerAgreement({ game, peer }: { game: GameType; peer: Peer }) {
           onlineInMonths={
             building ? undefined : Math.round(corridor.yearsToBuild * 12)
           }
-          cashButtonLabel={reviewLabel}
+          cashButtonLabel={
+            activeReview.intent === "accept" ? "Pay cash" : reviewLabel
+          }
           extraFacts={[
             {
               concept: "supply",

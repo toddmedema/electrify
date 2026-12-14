@@ -2,13 +2,12 @@ import { Button, Typography } from "@mui/material";
 import type { DesktopInputFrame } from "../Desktop";
 import type { Seat } from "../multiplayer/Types";
 import ControllerGlyph from "../desktop/ControllerGlyph";
-import FlowBar from "../components/base/FlowBar";
 import UtilityLogoIcon from "../components/base/UtilityLogoIcon";
 import { UTILITY_LOGOS, type UtilityLogoId } from "../data/UtilityLogos";
 import { CouchPlayerText } from "./PlayerColor";
 
 export const JOIN_HOLD_MS = 1000;
-export const ROSTER_ADVANCE_MS = 800;
+export const ROSTER_ADVANCE_MS = 960;
 export const LOGO_COLUMNS = 3;
 
 export function JoinRoster({
@@ -140,7 +139,7 @@ export function JoinRoster({
           className="couchRosterAdvance"
           style={{ animationDuration: `${ROSTER_ADVANCE_MS}ms` }}
         >
-          <FlowBar fraction={1} />
+          <div className="couchRosterAdvanceFill" aria-hidden="true" />
         </div>
       )}
     </>
