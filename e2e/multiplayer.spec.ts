@@ -1478,6 +1478,15 @@ test("V2 speed controls fit the toolbar and expose shared status across themes",
           expect(box.x).toBeGreaterThanOrEqual(menuBox.x + menuBox.width - 1);
           expect(box.x + box.width).toBeLessThanOrEqual(optionsBox.x + 1);
         }
+        expect(
+          await calendar.evaluate((element) => {
+            const { x, y, width, height } = element.getBoundingClientRect();
+            return element.contains(
+              document.elementFromPoint(x + width / 2, y + height / 2),
+            );
+          }),
+          "the forecast touch target leaves the clock reachable",
+        ).toBe(true);
         await profit.click({ trial: true });
         for (const option of await options.all()) {
           const { width, height } = (await option.boundingBox())!;
