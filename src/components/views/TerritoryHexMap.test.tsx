@@ -25,13 +25,12 @@ import {
 } from "../../data/LegacyCampaign";
 import { regionalMapViews } from "../../helpers/RegionalMap";
 import { getDateFromMinute, MINUTES_PER_MONTH } from "../../helpers/DateTime";
-import { tilePurchaseQuote } from "../../helpers/Territories";
 import {
-  territoryTileViews,
-  type TerritoryMapTileKey,
-} from "../../helpers/TerritoryMapState";
-import { ownsTerritoryTile } from "../../helpers/TerritoryTiles";
-import { isValleyWaterScenery } from "../../data/TerritoryTiles";
+  ownsRegionalTile,
+  regionalConnectionQuote,
+} from "../../helpers/RegionalConnections";
+import type { TerritoryMapTileKey } from "../../helpers/TerritoryMapState";
+import { coopBoardGame } from "../../testing/CoopBoardFixtures";
 import {
   multiplayerClaimQuote,
   multiplayerTerritoryViews,
@@ -67,8 +66,8 @@ import type { RendererState } from "../base/territory-3d/TerritoryCanvas3D";
 import {
   projectCatalogue,
   projectMapSites,
-  projectSiteQuote,
   projectSiteCapitalCost,
+  projectSiteQuote,
   selectProject,
 } from "../../helpers/ProjectBuild";
 import type {
@@ -113,9 +112,28 @@ jest.mock("../base/territory-3d/TerritoryScene3D", () => {
   };
 });
 
+/** Across the Valley's regional board with seed 188: its home city and nearby land. */
+const HOME = "frontier:0:0";
+/** Vacant land already wired to the city. */
+const SITE = "frontier:2:-1";
+const SECOND_SITE = "frontier:2:-3";
+/** Land beside the grid that the company has not connected. */
+const OPEN_HILLS = "frontier:1:3";
+const OTHER_OPEN_HILLS = "frontier:2:0";
+/** The first two competitors' towns. */
+const VALLEY_TOWN = "frontier:-3:11";
+const RIDGE_TOWN = "frontier:3:10";
+/** Waterbury, two rings from the company's land. */
+const NEAREST_TOWN = "frontier:3:1";
+
+const boardViews = (game: GameType) =>
+  game.multiplayer?.territorial
+    ? multiplayerTerritoryViews(game)
+    : regionalMapViews(game);
+
 it("releases arrow navigation to surrounding controls at the known map boundary", () => {
   const game = createGame({ scenarioId: 116, seed: 188 });
-  const north = territoryTileViews(game)
+  const north = regionalMapViews(game)
     .map(({ tile }) => tile)
     .sort((a, b) => hexCenter(a).y - hexCenter(b).y)[0];
   const map = show(1e9, false, north.id);
@@ -166,7 +184,6 @@ it("widens the Legacy map at every handover and restores the same view on a cold
     const surface = (game: GameType) => (
       <Provider store={store}>
         <TerritoryHexMap
-          regional
           game={game}
           views={regionalMapViews(game)}
           onSelect={jest.fn()}
@@ -220,14 +237,14 @@ it("widens the Legacy map at every handover and restores the same view on a cold
 function show(
   cash = 1e9,
   inspectionInitiallyOpen = false,
-  initialSelected: TerritoryTileId = "champlain:city",
+  initialSelected: TerritoryTileId = HOME,
   projectSites?: ReadonlyMap<TerritoryTileId, ReadyProjectSite>,
   projectPending = false,
   project?: ProjectSelection,
   floatingFleet = false,
   veto?: (id: TerritoryMapTileKey) => boolean,
+  game = createGame({ scenarioId: 116, seed: 188 }),
 ) {
-  const game = createGame({ scenarioId: 116, seed: 188 });
   currentTick(game)!.cash = cash;
   const store = configureStore({
     reducer: {
@@ -278,7 +295,7 @@ function show(
         <OtherPurchaseControl />
         <TerritoryHexMap
           game={activeGame}
-          views={territoryTileViews(activeGame)}
+          views={boardViews(activeGame)}
           highlightedFacilityId={cue.highlightedFacilityId}
           detailFacilityId={cue.detailFacilityId}
           project={project}
@@ -316,7 +333,9 @@ function show(
       </div>
     </Provider>,
   );
-  const viewport = screen.getByRole("region", { name: "Territory map" });
+  const viewport = screen.getByRole("region", {
+    name: /^(Regional|Territorial) map$/,
+  });
   // jsdom cannot compute layout. Read the camera transform to recover tile positions.
   // eslint-disable-next-line testing-library/no-node-access
   const stage = viewport.querySelector<HTMLElement>(".territoryMapStage")!;
@@ -369,8 +388,8 @@ it("highlights a fleet facility and centers the map when its details open", asyn
     .mockReturnValue(800);
   try {
     const map = show();
-    const facility = territoryTileViews(map.store.getState().game).find(
-      (view) => view.operatingFacility && view.tile.id !== "champlain:city",
+    const facility = regionalMapViews(map.store.getState().game).find(
+      (view) => view.operatingFacility && view.tile.id !== HOME,
     )!;
     const button = map.target(facility.tile.id);
     map.setFleetCue({ highlightedFacilityId: facility.operatingFacility!.id });
@@ -396,15 +415,7 @@ it("highlights a fleet facility and centers the map when its details open", asyn
 });
 it("centers fleet details in a free part of the map when Fleet covers its midpoint", () => {
   jest.spyOn(HTMLElement.prototype, "clientHeight", "get").mockReturnValue(800);
-  const map = show(
-    1e9,
-    false,
-    "champlain:city",
-    undefined,
-    false,
-    undefined,
-    true,
-  );
+  const map = show(1e9, false, HOME, undefined, false, undefined, true);
   const rect = (left: number, top: number, width: number, height: number) => ({
     x: left,
     y: top,
@@ -423,8 +434,8 @@ it("centers fleet details in a free part of the map when Fleet covers its midpoi
   jest
     .spyOn(panel, "getBoundingClientRect")
     .mockReturnValue(rect(440, 200, 400, 400));
-  const facility = territoryTileViews(map.store.getState().game).find(
-    (view) => view.operatingFacility && view.tile.id !== "champlain:city",
+  const facility = regionalMapViews(map.store.getState().game).find(
+    (view) => view.operatingFacility && view.tile.id !== HOME,
   )!;
   const button = map.target(facility.tile.id);
   map.setFleetCue({ detailFacilityId: facility.operatingFacility!.id });
@@ -517,7 +528,7 @@ it("pans with the middle button without connecting or selecting a tile", () => {
   expect(
     screen.queryByRole("button", { name: "Build" }),
   ).not.toBeInTheDocument();
-  expect(map.store.getState().game.territoryNetwork!.tilePurchases).toEqual([]);
+  expect(map.store.getState().game.regionalConnections).toBeUndefined();
 });
 
 const controllerHoverTargets = () =>
@@ -535,7 +546,7 @@ function controllerPan(viewport: HTMLElement, x: number, y = 0) {
 it("steps the controller hover one tile per stick input, with the view following", async () => {
   const map = show();
   const { viewport, stage, onSelect } = map;
-  const tiles = territoryTileViews(map.store.getState().game).map(
+  const tiles = regionalMapViews(map.store.getState().game).map(
     ({ tile }) => tile,
   );
   const board = new Set(tiles.map((tile) => `${tile.q},${tile.r}`));
@@ -579,16 +590,41 @@ it("steps the controller hover one tile per stick input, with the view following
   expect(onSelect).toHaveBeenLastCalledWith(keyAt(origin), true);
 });
 
+/** The tiles the controller visits stepping east from where the camera starts. */
+function eastwardSteps(game: GameType, map: ReturnType<typeof show>) {
+  const tiles = regionalMapViews(game).map(({ tile }) => tile);
+  const board = new Set(tiles.map((tile) => `${tile.q},${tile.r}`));
+  const match = /translate\(([-\d.]+)px, ([-\d.]+)px\)/.exec(
+    map.stage.style.transform,
+  )!;
+  const scale = Number(map.viewport.dataset.cameraScale);
+  let point = hexNearestTo(
+    { x: -Number(match[1]) / scale, y: -Number(match[2]) / scale },
+    tiles,
+  )!;
+  const path: TerritoryTileId[] = [];
+  for (let step = 0; step < 100; step++) {
+    const next = hexStepToward(point, board, { x: 1, y: 0 });
+    if (!next) return path;
+    point = next;
+    path.push(tiles.find(({ q, r }) => q === next.q && r === next.r)!.id);
+  }
+  throw new Error("The board has no eastern edge");
+}
+
 it("keeps the controller's confirm target when an outward step hits the board edge", () => {
   const matchMedia = window.matchMedia;
   jest.spyOn(window, "matchMedia").mockImplementation((query) => ({
     ...matchMedia(query),
     matches: query === "(prefers-reduced-motion: reduce)",
   }));
-  const { viewport, target, onSelect } = show();
-  // Continue east past Valley Electric and along the rim to the corner.
-  for (let step = 0; step < 14; step++) controllerPan(viewport, 1);
-  const corner = "frontier:8:1";
+  const map = show();
+  const { viewport, target, onSelect } = map;
+  // Continue east along the rim to the corner.
+  const path = eastwardSteps(map.store.getState().game, map);
+  expect(path.length).toBeGreaterThan(0);
+  for (let step = 0; step < path.length; step++) controllerPan(viewport, 1);
+  const corner = path[path.length - 1];
   const edge = target(corner);
   expect(edge).toBeInTheDocument();
   expect(controllerHoverTargets()).toEqual([edge]);
@@ -604,22 +640,26 @@ it("marks the controller target when a quick series of steps outruns the camera"
   jest.spyOn(document, "hidden", "get").mockReturnValue(false);
   jest.spyOn(HTMLElement.prototype, "clientWidth", "get").mockReturnValue(360);
   try {
-    const { viewport, stage, target, onSelect } = show();
+    const map = show();
+    const { viewport, stage, target, onSelect } = map;
     const transform = stage.style.transform;
-    expect(target("valley-electric:site-6")).toBeUndefined();
+    const path = eastwardSteps(map.store.getState().game, map);
+    const distant = path.findIndex((id) => !target(id));
+    expect(distant).toBeGreaterThanOrEqual(0);
+    const destinationId = path[distant];
 
     // Each sample arrives before the camera can paint, and the last tile is
     // outside the initial set of mounted buttons.
-    for (let step = 0; step < 4; step++) controllerPan(viewport, 1);
+    for (let step = 0; step <= distant; step++) controllerPan(viewport, 1);
     expect(stage.style.transform).toBe(transform);
-    expect(target("valley-electric:site-6")).toBeUndefined();
+    expect(target(destinationId)).toBeUndefined();
 
     act(() => jest.advanceTimersByTime(250));
-    const destination = target("valley-electric:site-6");
+    const destination = target(destinationId);
     expect(destination).toBeInTheDocument();
     expect(controllerHoverTargets()).toEqual([destination]);
     fireEvent.click(destination);
-    expect(onSelect).toHaveBeenLastCalledWith("valley-electric:site-6", true);
+    expect(onSelect).toHaveBeenLastCalledWith(destinationId, true);
   } finally {
     jest.useRealTimers();
   }
@@ -630,7 +670,7 @@ it("releases controller hover when pointer hover takes over", async () => {
   controllerPan(viewport, 1);
   expect(controllerHoverTargets()).toHaveLength(1);
 
-  fireEvent.pointerMove(target("champlain:site-13"), {
+  fireEvent.pointerMove(target(SITE), {
     clientX: 130,
     clientY: 120,
   });
@@ -638,35 +678,22 @@ it("releases controller hover when pointer hover takes over", async () => {
   expect(controllerHoverTargets()).toHaveLength(0);
 });
 
-it("explains and colors physical building eligibility without guessing from terrain", () => {
+it("names and describes land, plants and the home city", () => {
   const map = show();
-  const vacant = map.target("champlain:site-13"),
-    occupied = territoryTileViews(map.store.getState().game).find(
+  const vacant = map.target(SITE),
+    occupied = regionalMapViews(map.store.getState().game).find(
       (view) => view.operatingFacility,
     )!;
   expect(hoverColor(vacant)).toBe("var(--interactive-blue)");
-  expect(vacant).toHaveAccessibleDescription("Plains");
-  expect(hoverColor(map.target("champlain:city"))).toBe("var(--blackout-red)");
-  const capital = map.target("champlain:city");
-  expect(capital).toHaveAccessibleName("Inspect territory · Burlington");
+  expect(vacant).toHaveAccessibleDescription("Hills");
+  const capital = map.target(HOME);
+  expect(capital).toHaveAccessibleName("Inspect Burlington on map");
   expect(capital).not.toHaveAccessibleDescription();
   expect(capital).toHaveAttribute("data-tooltip", "Burlington");
-  expect(hoverColor(map.target(occupied.tile.id))).toBe("var(--blackout-red)");
   expect(map.target(occupied.tile.id)).toHaveAccessibleDescription(
     new RegExp(occupied.facility!.name),
   );
-  expect(hoverColor(map.target("champlain:site-14"))).toBe(
-    "var(--blackout-red)",
-  );
-  expect(map.target("champlain:site-14")).toHaveAccessibleDescription(
-    /No compatible technology/,
-  );
-  expect(hoverColor(map.target("green-uplands:site-0"))).toBe(
-    "var(--interactive-blue)",
-  );
-  expect(map.target("green-uplands:site-0")).toHaveAccessibleDescription(
-    "Plains · Unconnected",
-  );
+  expect(map.target(OPEN_HILLS)).toHaveAccessibleDescription("Hills");
 });
 
 function readySites(...ids: TerritoryTileId[]) {
@@ -685,13 +712,11 @@ function readySites(...ids: TerritoryTileId[]) {
 
 it("hides city names while rapid connection prices are visible and restores them on exit", () => {
   const map = show();
-  const capital = within(map.target("champlain:city"));
+  const capital = within(map.target(HOME));
   expect(capital.getByText("Burlington", { exact: true })).toBeVisible();
 
   map.buyMode();
-  expect(
-    within(map.target("green-uplands:site-0")).getByText(/^\$/),
-  ).toBeVisible();
+  expect(within(map.target(OPEN_HILLS)).getByText(/^\$/)).toBeVisible();
   expect(capital.queryByText("Burlington", { exact: true })).toBeNull();
 
   map.buyMode();
@@ -699,18 +724,14 @@ it("hides city names while rapid connection prices are visible and restores them
 });
 
 it("uses project candidates for construction and connection quotes for Rapid eligibility", () => {
-  const sites = readySites("champlain:site-13", "green-uplands:site-0");
-  const project = show(1e9, false, "champlain:city", sites);
-  expect(hoverColor(project.target("champlain:site-13"))).toBe(
+  const sites = readySites(SITE, SECOND_SITE);
+  const project = show(1e9, false, HOME, sites);
+  expect(hoverColor(project.target(SITE))).toBe("var(--interactive-blue)");
+  expect(hoverColor(project.target(SECOND_SITE))).toBe(
     "var(--interactive-blue)",
   );
-  expect(hoverColor(project.target("green-uplands:site-0"))).toBe(
-    "var(--interactive-blue)",
-  );
-  expect(hoverColor(project.target("champlain:site-12"))).toBe(
-    "var(--blackout-red)",
-  );
-  expect(project.target("champlain:site-12")).toHaveAccessibleDescription(
+  expect(hoverColor(project.target(OPEN_HILLS))).toBe("var(--blackout-red)");
+  expect(project.target(OPEN_HILLS)).toHaveAccessibleDescription(
     /Unavailable for this project/,
   );
   const occupied = screen
@@ -722,18 +743,11 @@ it("uses project candidates for construction and connection quotes for Rapid eli
 
   const rapid = show();
   rapid.buyMode();
-  expect(hoverColor(rapid.target("green-uplands:site-0"))).toBe(
-    "var(--interactive-blue)",
-  );
-  expect(hoverColor(rapid.target("champlain:site-13"))).toBe(
-    "var(--blackout-red)",
-  );
-  expect(rapid.target("champlain:site-13")).toHaveAccessibleDescription(
-    /^Plains/,
-  );
-  expect(
-    rapid.store.getState().game.territoryNetwork!.tilePurchases,
-  ).toHaveLength(0);
+  expect(rapid.target(OPEN_HILLS)).toHaveAttribute("data-purchasable", "true");
+  expect(rapid.target(OPEN_HILLS)).toHaveAccessibleName(/^Connect .* · \$/);
+  expect(rapid.target(SITE)).toHaveAttribute("data-purchasable", "false");
+  expect(rapid.target(SITE)).toHaveAccessibleDescription("Hills");
+  expect(rapid.store.getState().game.regionalConnections).toBeUndefined();
 });
 
 const solarProject: ProjectSelection = {
@@ -742,60 +756,16 @@ const solarProject: ProjectSelection = {
   peakW: 6e6,
 };
 
-it("swaps the project dead end for a connect-first hint on distant unclaimed build land", () => {
-  const game = createGame({ scenarioId: 116, seed: 188 });
-  const views = territoryTileViews(game);
-  const unclaimed = (view: (typeof views)[number]) =>
-    !view.owned && !view.ownerKey;
-  const distantLand = views.find(
-    (view) =>
-      unclaimed(view) &&
-      view.visibilityDistance > 1 &&
-      view.tile.terrain === "plains",
+function coopMountain() {
+  const { game, tiles } = coopBoardGame(["mountain"]);
+  const site = multiplayerTerritoryViews(game).find(
+    ({ tile }) => tile.id === tiles.mountain,
   )!;
-  const sceneryWater = views.find(
-    (view) =>
-      unclaimed(view) &&
-      view.visibilityDistance > 1 &&
-      isValleyWaterScenery(view.tile),
-  )!;
-  const adjacentLand = views.find(
-    (view) =>
-      unclaimed(view) &&
-      view.visibilityDistance === 1 &&
-      !isValleyWaterScenery(view.tile),
-  )!;
-  const ownedVacant = views.find(
-    (view) => view.owned && !view.facility && !view.tile.city,
-  )!;
-  for (const view of [distantLand, sceneryWater, adjacentLand, ownedVacant])
-    expect(view).toBeDefined();
-  // Only unclaimed land beyond the player's border earns the connect hint.
-  expect(projectSiteHoverReason(game, distantLand, solarProject)).toBe(
-    "Connect to this tile to build here",
-  );
-  for (const view of [
-    sceneryWater,
-    adjacentLand,
-    ownedVacant,
-    { ...distantLand, reserved: true },
-  ])
-    expect(projectSiteHoverReason(game, view, solarProject)).toBe(
-      "Unavailable for this project",
-    );
-  // Outside a territory-network game the connect mechanic does not exist.
-  const noNetwork = { ...game, territoryNetwork: undefined };
-  expect(projectSiteHoverReason(noNetwork, distantLand, solarProject)).toBe(
-    "Unavailable for this project",
-  );
-});
+  return { game, site };
+}
 
-it("explains the size limit on an empty site that supports the selected technology", () => {
-  const game = createGame({ scenarioId: 116, seed: 188 });
-  const site = territoryTileViews(game).find(
-    (view) =>
-      !view.reserved && !view.tile.city && view.tile.terrain === "mountain",
-  )!;
+it("explains the size limit on an empty co-op site that supports the selected technology", () => {
+  const { game, site } = coopMountain();
   const project = { ...solarProject, peakW: 40e6 };
   expect(projectSiteHoverReason(game, site, project)).toBe(
     "Solar is too large for this site. Up to 25MW here.",
@@ -806,13 +776,19 @@ it("explains the size limit on an empty site that supports the selected technolo
 });
 
 it("uses the pointerdown input to explain rejection when touch sends a mouse click", () => {
-  const game = createGame({ scenarioId: 116, seed: 188 });
-  const site = territoryTileViews(game).find(
-    (view) =>
-      !view.reserved && view.connectable && view.tile.terrain === "mountain",
-  )!;
+  const { game, site } = coopMountain();
   const project = { ...solarProject, peakW: 40e6 };
-  const map = show(1e9, false, site.tile.id, new Map(), false, project);
+  const map = show(
+    1e9,
+    false,
+    site.tile.id,
+    new Map(),
+    false,
+    project,
+    false,
+    undefined,
+    game,
+  );
   const target = map.target(site.tile.id);
   const reason = "Solar is too large for this site. Up to 25MW here.";
   expect(target).toHaveAccessibleName(new RegExp("Up to 25MW here"));
@@ -828,63 +804,56 @@ it("uses the pointerdown input to explain rejection when touch sends a mouse cli
   expect(screen.queryByRole("tooltip")).not.toBeInTheDocument();
 });
 
-it.each([
-  {
-    project: solarProject,
-    message: "Connect to this tile to build here",
-  },
-  {
-    project: { name: "Hydro", fuel: "Hydro", peakW: 6e6 },
-    message: "Unavailable for this project",
-  },
-] satisfies { project: ProjectSelection; message: string }[])(
-  "describes a distant plains site while choosing a site for $project.name",
-  async ({ project, message }) => {
-    const game = createGame({ scenarioId: 116, seed: 188 });
-    const land = territoryTileViews(game).find(
-      (view) =>
-        !view.owned &&
-        !view.ownerKey &&
-        view.visibilityDistance > 1 &&
-        view.tile.terrain === "plains",
-    )!;
-    expect(land).toBeDefined();
-    // Center the camera on the site so the culled map renders it.
-    const map = show(1e9, false, land.tile.id, new Map(), false, project);
-    const target = map.target(land.tile.id);
-    expect(target).toHaveAccessibleDescription(
-      expect.stringContaining(message),
-    );
-    fireEvent.pointerMove(target, { pointerId: 1, clientX: 100, clientY: 100 });
-    expect(await screen.findByRole("tooltip")).toHaveTextContent(message);
-  },
-);
+it("describes a distant site while choosing where to build", async () => {
+  const game = createGame({ scenarioId: 116, seed: 188 });
+  const land = regionalMapViews(game).find(
+    (view) =>
+      !view.owned &&
+      !view.ownerKey &&
+      view.visibilityDistance > 1 &&
+      view.tile.terrain === "plains",
+  )!;
+  expect(land).toBeDefined();
+  // Center the camera on the site so the culled map renders it.
+  const map = show(1e9, false, land.tile.id, new Map(), false, solarProject);
+  const target = map.target(land.tile.id);
+  expect(target).toHaveAccessibleDescription(
+    expect.stringContaining("Unavailable for this project"),
+  );
+  fireEvent.pointerMove(target, { pointerId: 1, clientX: 100, clientY: 100 });
+  expect(await screen.findByRole("tooltip")).toHaveTextContent(
+    "Unavailable for this project",
+  );
+});
 
 it("keeps foreign company hover colors ahead of project eligibility", () => {
-  const map = show(1e9, false, "champlain:city", new Map());
-  expect(hoverColor(map.target("valley-electric:city"))).toBe(
+  // The towns are far south of Burlington, so each is selected to bring it into view.
+  const valley = show(1e9, false, VALLEY_TOWN, new Map());
+  expect(hoverColor(valley.target(VALLEY_TOWN))).toBe(
     "var(--territory-owner-valley)",
   );
-  expect(hoverColor(map.target("ridge-electric:city"))).toBe(
+  valley.unmount();
+  const ridge = show(1e9, false, RIDGE_TOWN, new Map());
+  expect(hoverColor(ridge.target(RIDGE_TOWN))).toBe(
     "var(--territory-owner-ridge)",
   );
 });
 
-it("shows full terrain-specific capital costs on owned and unconnected project markers without spending", async () => {
+it("shows the capital cost on every project marker without spending", async () => {
   const restore = enable3D();
   try {
-    const sites = readySites("champlain:site-13", "green-uplands:site-0");
-    const map = show(1e9, false, "champlain:city", sites);
+    const sites = readySites(SITE, SECOND_SITE);
+    const map = show(1e9, false, HOME, sites);
     await screen.findByTestId("map-scene");
-    const capital = map.target("champlain:city");
-    expect(capital).toHaveAccessibleName("Inspect territory · Burlington");
+    const capital = map.target(HOME);
+    expect(capital).toHaveAccessibleName("Inspect Burlington on map");
     expect(
       within(capital).queryByText("Burlington", { exact: true }),
     ).toBeNull();
     for (const [id, quote] of sites) {
       const target = map.target(id);
-      const price = formatPurchasePrice(projectSiteCapitalCost(quote));
-      const title = `Total project cost ${price} · ${quote.owned ? "Already connected" : "Connection included"}`;
+      const price = formatPurchasePrice(quote.facility.buildCost);
+      const title = `Total project cost ${price} · Available site`;
       expect(target).toHaveAccessibleName(expect.stringContaining(title));
       act(() => target.focus());
       expect(screen.getByRole("tooltip")).toHaveTextContent(title);
@@ -902,9 +871,7 @@ it("shows full terrain-specific capital costs on owned and unconnected project m
         expect(screen.getByRole("tooltip")).toHaveTextContent(title),
       );
     }
-    expect(map.store.getState().game.territoryNetwork!.tilePurchases).toEqual(
-      [],
-    );
+    expect(map.store.getState().game.regionalConnections).toBeUndefined();
   } finally {
     restore();
   }
@@ -917,7 +884,7 @@ function tileCenter(tile: HTMLButtonElement, stage: HTMLElement) {
     .map(Number.parseFloat);
   // CSS puts the stage origin at the viewport center, which jsdom does not lay out.
   const { clientWidth, clientHeight } = screen.getByRole("region", {
-    name: "Territory map",
+    name: /^(Regional|Territorial) map$/,
   });
   return {
     x: clientWidth / 2 + x + Number.parseFloat(tile.style.left),
@@ -976,35 +943,26 @@ it.each([1280, 360])(
       .mockReturnValue(width);
     const map = show();
     map.buyMode();
-    const candidate = map
-      .candidates()
-      .find(
-        (button) =>
-          territoryTileViews(map.store.getState().game).find(
-            ({ tile }) => tile.id === idOf(button),
-          )?.visibilityDistance === 1,
-      )!;
+    const candidate = map.candidates()[0];
     const id = idOf(candidate);
     fireEvent.click(
       screen.getByRole("button", { name: "Rapid connection mode" }),
     );
     tap(candidate);
     expect(map.onSelect).toHaveBeenLastCalledWith(id, true);
-    expect(ownsTerritoryTile(map.store.getState().game, id)).toBe(false);
+    expect(ownsRegionalTile(map.store.getState().game, id)).toBe(false);
     map.buyMode();
-    const initialCount = territoryTileViews(map.store.getState().game).length;
+    const initialCount = regionalMapViews(map.store.getState().game).length;
     const position = { left: candidate.style.left, top: candidate.style.top };
     const camera = map.stage.style.transform;
     tap(candidate);
-    expect(ownsTerritoryTile(map.store.getState().game, id)).toBe(true);
-    expect(
-      map.store.getState().game.territoryNetwork!.tilePurchases,
-    ).toHaveLength(1);
+    expect(ownsRegionalTile(map.store.getState().game, id)).toBe(true);
+    expect(map.store.getState().game.regionalConnections).toHaveLength(1);
     expect(map.target(id)).toHaveAttribute("aria-pressed", "true");
     expect(map.target(id).style.left).toBe(position.left);
     expect(map.target(id).style.top).toBe(position.top);
     expect(map.stage.style.transform).toBe(camera);
-    expect(territoryTileViews(map.store.getState().game).length).toBe(
+    expect(regionalMapViews(map.store.getState().game).length).toBe(
       initialCount,
     );
     expect(
@@ -1016,16 +974,14 @@ it.each([1280, 360])(
   },
 );
 
-it("describes unconnected land without repeating local ownership", () => {
+it("describes a connection under construction once it is bought", () => {
   const map = show();
   map.buyMode();
-  tap(map.target("green-uplands:site-0"));
-  expect(map.target("green-uplands:site-0")).toHaveAccessibleDescription(
-    /^Plains(?!.*Unconnected)/,
+  tap(map.target(OPEN_HILLS));
+  expect(map.target(OPEN_HILLS)).toHaveAccessibleDescription(
+    /^Hills · .*0% complete$/,
   );
-  expect(map.target("green-uplands:site-1")).toHaveAccessibleDescription(
-    "Forest · Unconnected",
-  );
+  expect(map.target(OTHER_OPEN_HILLS)).toHaveAccessibleDescription("Hills");
 });
 
 it("updates the tooltip and company color after a peer claims a tile", async () => {
@@ -1062,9 +1018,9 @@ it("updates the tooltip and company color after a peer claims a tile", async () 
     .getAllByRole<HTMLButtonElement>("button")
     .find((button) => button.dataset.mapTarget === candidate.id)!;
   fireEvent.pointerMove(tile, { pointerId: 1, clientX: 100, clientY: 100 });
-  await waitFor(() =>
-    expect(screen.getByRole("tooltip")).toHaveTextContent("Unconnected"),
-  );
+  const owner = world.seats[1].name;
+  await waitFor(() => expect(screen.getByRole("tooltip")).toBeVisible());
+  expect(screen.getByRole("tooltip")).not.toHaveTextContent(owner);
 
   expect(
     applyCommand(world, "1", {
@@ -1075,7 +1031,6 @@ it("updates the tooltip and company color after a peer claims a tile", async () 
     }),
   ).toBeUndefined();
   rerender(surface(roomView(world, "0").game!));
-  const owner = world.seats[1].name;
   expect(tile).toHaveAccessibleDescription(new RegExp(owner));
   expect(screen.getByRole("tooltip")).toHaveTextContent(owner);
   expect(hoverColor(tile)).toBe("var(--territory-owner-peer-0)");
@@ -1110,11 +1065,7 @@ it("keeps surviving company badge and map colors after an earlier seat retires",
         onSpeedChange={noop}
       />
       <TerritoryTilePurchasesProvider game={game}>
-        <TerritoryHexMap
-          game={game}
-          views={territoryTileViews(game)}
-          onSelect={noop}
-        />
+        <TerritoryHexMap game={game} views={boardViews(game)} onSelect={noop} />
       </TerritoryTilePurchasesProvider>
     </Provider>
   );
@@ -1122,9 +1073,7 @@ it("keeps surviving company badge and map colors after an earlier seat retires",
     const cash = screen.getByText(formatMoneyStable(currentTick(game)!.cash));
     // eslint-disable-next-line testing-library/no-node-access -- The decorative badge sits beside cash.
     const badge = cash.previousElementSibling as HTMLElement;
-    const map = screen.getByLabelText(
-      "Terrain, structures and utility ownership",
-    );
+    const map = screen.getByLabelText("Terrain and grid facilities");
     return {
       badge: badge.style.filter,
       local: map.style.getPropertyValue("--territory-owner-you"),
@@ -1170,10 +1119,10 @@ it("keeps surviving company badge and map colors after an earlier seat retires",
 
 it("shows the tile status tooltip on keyboard focus and dismisses it on blur", () => {
   const map = show();
-  const tile = map.target("green-uplands:site-2");
+  const tile = map.target(OPEN_HILLS);
   act(() => tile.focus());
   expect(tile).toHaveFocus();
-  expect(screen.getByRole("tooltip")).toHaveTextContent("Plains · Unconnected");
+  expect(screen.getByRole("tooltip")).toHaveTextContent("Hills");
   expect(tile).toHaveAccessibleDescription(
     screen.getByRole("tooltip").textContent!,
   );
@@ -1181,9 +1130,7 @@ it("shows the tile status tooltip on keyboard focus and dismisses it on blur", (
     screen.getByRole("button", { name: "Rapid connection mode" }).focus(),
   );
   expect(screen.queryByRole("tooltip")).not.toBeInTheDocument();
-  expect(
-    map.store.getState().game.territoryNetwork!.tilePurchases,
-  ).toHaveLength(0);
+  expect(map.store.getState().game.regionalConnections).toBeUndefined();
 });
 
 it.each([360, 390])(
@@ -1199,7 +1146,7 @@ it.each([360, 390])(
     expect(
       owned.filter((tile) => fullyVisible(tile, map.stage, width)).length,
     ).toBeGreaterThanOrEqual(8);
-    const capital = map.target("champlain:city");
+    const capital = map.target(HOME);
     expect(fullyVisible(capital, map.stage, width)).toBe(true);
     // Keep a full cell from the edge to its center, including the city artwork.
     expect(tileCenter(capital, map.stage).x).toBeGreaterThanOrEqual(
@@ -1209,26 +1156,24 @@ it.each([360, 390])(
   },
 );
 
-it("initially shows the owned land and named utilities on desktop", () => {
+it("initially shows all company land and the nearest town on desktop", () => {
   const map = show();
   const owned = screen
     .getAllByRole<HTMLButtonElement>("button")
     .filter((tile) => tile.dataset.owned === "true");
   expect(
     owned.filter((tile) => fullyVisible(tile, map.stage, 1280)),
-  ).toHaveLength(16);
-  expect(
-    fullyVisible(map.target("valley-electric:city"), map.stage, 1280),
-  ).toBe(true);
-  expect(fullyVisible(map.target("ridge-electric:city"), map.stage, 1280)).toBe(
-    true,
+  ).toHaveLength(
+    regionalMapViews(map.store.getState().game).filter(({ owned }) => owned)
+      .length,
   );
+  expect(fullyVisible(map.target(NEAREST_TOWN), map.stage, 1280)).toBe(true);
 });
 
 it("keeps a resumed selected tile a full cell from the phone viewport edges", () => {
   jest.spyOn(HTMLElement.prototype, "clientWidth", "get").mockReturnValue(360);
-  const map = show(1e9, false, "champlain:site-13");
-  const selected = map.target("champlain:site-13");
+  const map = show(1e9, false, SITE);
+  const selected = map.target(SITE);
   const cellWidth = Number.parseFloat(selected.style.width);
   expect(selected).toHaveAttribute("aria-pressed", "true");
   expect(tileCenter(selected, map.stage).x).toBeGreaterThanOrEqual(cellWidth);
@@ -1238,7 +1183,7 @@ it("keeps a resumed selected tile a full cell from the phone viewport edges", ()
 });
 
 it("keeps focus from following a rejected map arrow", () => {
-  const first = "champlain:site-13";
+  const first = SITE;
   const map = show(
     1e9,
     false,
@@ -1271,9 +1216,7 @@ it("keeps focus, arrows and repeated activation keys free of purchases", () => {
     map.onSelect.mock.calls[map.onSelect.mock.calls.length - 1][0];
   expect(map.target(selectedId)).toHaveFocus();
   expect(map.target(selectedId)).not.toBe(tile);
-  expect(
-    map.store.getState().game.territoryNetwork!.tilePurchases,
-  ).toHaveLength(0);
+  expect(map.store.getState().game.regionalConnections).toBeUndefined();
   expect(map.onSelect.mock.calls.some((call) => call[1] === true)).toBe(false);
   expect(
     screen
@@ -1297,21 +1240,15 @@ it("suppresses clicks after panning and a second touch, and allows the next deli
   fireEvent.pointerMove(tile, { pointerId: 1, clientX: 130, clientY: 120 });
   fireEvent.pointerUp(tile, { pointerId: 1, clientX: 130, clientY: 120 });
   fireEvent.click(tile, { detail: 1 });
-  expect(
-    map.store.getState().game.territoryNetwork!.tilePurchases,
-  ).toHaveLength(0);
+  expect(map.store.getState().game.regionalConnections).toBeUndefined();
   fireEvent.pointerDown(tile, { pointerId: 1 });
   fireEvent.pointerDown(tile, { pointerId: 2 });
   fireEvent.pointerUp(tile, { pointerId: 2 });
   fireEvent.pointerUp(tile, { pointerId: 1 });
   fireEvent.click(tile, { detail: 1 });
-  expect(
-    map.store.getState().game.territoryNetwork!.tilePurchases,
-  ).toHaveLength(0);
+  expect(map.store.getState().game.regionalConnections).toBeUndefined();
   tap(tile);
-  expect(
-    map.store.getState().game.territoryNetwork!.tilePurchases,
-  ).toHaveLength(1);
+  expect(map.store.getState().game.regionalConnections).toHaveLength(1);
 });
 
 it("shares pending cash with surface purchases, prevents duplicates, and waits for authoritative ownership after the receipt", async () => {
@@ -1321,7 +1258,7 @@ it("shares pending cash with surface purchases, prevents duplicates, and waits f
   map.buyMode();
   const game = map.store.getState().game;
   const prices = (button: HTMLButtonElement) =>
-    tilePurchaseQuote(game, idOf(button))!.price;
+    regionalConnectionQuote(game, idOf(button))!.price;
   const [tile, other] = map
     .candidates()
     .filter((button) => prices(button) <= cash);
@@ -1339,8 +1276,8 @@ it("shares pending cash with surface purchases, prevents duplicates, and waits f
   expect(tile).toHaveAttribute("aria-busy", "true");
   await act(async () => host.complete());
   expect(tile).toHaveAttribute("aria-busy", "true");
-  expect(ownsTerritoryTile(map.store.getState().game, id)).toBe(false);
-  const quote = tilePurchaseQuote(map.store.getState().game, id)!;
+  expect(ownsRegionalTile(map.store.getState().game, id)).toBe(false);
+  const quote = regionalConnectionQuote(map.store.getState().game, id)!;
   act(() => {
     map.store.dispatch(acquireTile({ tileId: id, quoteKey: quote.quoteKey }));
   });
@@ -1379,7 +1316,7 @@ it("does not spend when an Inspect gesture becomes affordable before release", a
   const host = fakeHost();
   map.buyMode();
   const affordable = map.candidates().filter((button) => {
-    const price = tilePurchaseQuote(
+    const price = regionalConnectionQuote(
       map.store.getState().game,
       idOf(button),
     )!.price;
@@ -1428,7 +1365,7 @@ it("closes inspection, exits buying and deselects with one Escape on the map", (
   expect(
     screen.getByRole("button", { name: "Rapid connection mode" }),
   ).toHaveAttribute("aria-pressed", "false");
-  expect(map.target("champlain:city")).toHaveAttribute("aria-pressed", "false");
+  expect(map.target(HOME)).toHaveAttribute("aria-pressed", "false");
   expect(
     screen.getByRole("button", { name: "Rapid connection mode" }),
   ).toHaveFocus();
@@ -1438,7 +1375,7 @@ it("returns from map geography to its buying control after closing inspection an
   const map = show(1e9, true);
   map.buyMode();
   giveRapidConnectionLayout();
-  const tile = map.target("champlain:city");
+  const tile = map.target(HOME);
   act(() => tile.focus());
   expect(fireEvent.keyDown(tile, { key: "Escape" })).toBe(false);
   expect(map.closeInspection).toHaveBeenCalledTimes(1);
@@ -1460,7 +1397,7 @@ it("requires a fresh activation if a displayed quote changes during a pointer ge
   const id = idOf(tile);
   fireEvent.pointerDown(tile, { pointerId: 1, clientX: 100, clientY: 100 });
   const before = map.store.getState().game;
-  const quotedPrice = tilePurchaseQuote(before, id)!.price;
+  const quotedPrice = regionalConnectionQuote(before, id)!.price;
   act(() => {
     map.store.dispatch(
       delta({
@@ -1475,9 +1412,9 @@ it("requires a fresh activation if a displayed quote changes during a pointer ge
       }),
     );
   });
-  expect(tilePurchaseQuote(map.store.getState().game, id)!.price).not.toBe(
-    quotedPrice,
-  );
+  expect(
+    regionalConnectionQuote(map.store.getState().game, id)!.price,
+  ).not.toBe(quotedPrice);
   fireEvent.pointerUp(map.target(id), {
     pointerId: 1,
     clientX: 100,
@@ -1543,7 +1480,7 @@ it("hands the phone camera back to a drag during a tile inspection shift", () =>
   try {
     const map = show();
     const initial = map.stage.style.transform;
-    tap(map.target("champlain:city"));
+    tap(map.target(HOME));
     act(() => jest.advanceTimersByTime(64));
     const shifting = map.stage.style.transform;
     expect(shifting).not.toBe(initial);
@@ -1576,9 +1513,7 @@ it("keeps phone targets large and unaffordable land inspectable with its currenc
   await waitFor(() => {
     expect(tileCenter(tile, map.stage).y).toBeLessThan(900 * 0.38);
   });
-  expect(
-    map.store.getState().game.territoryNetwork!.tilePurchases,
-  ).toHaveLength(0);
+  expect(map.store.getState().game.regionalConnections).toBeUndefined();
 });
 
 it.each([
@@ -1598,7 +1533,7 @@ it.each([
       .candidates()
       .find(
         (button) =>
-          tilePurchaseQuote(map.store.getState().game, idOf(button))
+          regionalConnectionQuote(map.store.getState().game, idOf(button))
             ?.benefit === "general",
       )!;
     expect(tile).toHaveTextContent(/\$/);
@@ -1612,7 +1547,7 @@ it.each([
 
 it("keeps an unselected map unselected across game updates with one reachable tile", () => {
   const map = show();
-  const tile = map.target("champlain:city");
+  const tile = map.target(HOME);
   fireEvent.keyDown(tile, { key: "Escape" });
   const targets = () =>
     screen
@@ -1710,7 +1645,7 @@ it("applies Safari trackpad gesture scales across renders", () => {
 it("leaves uncaptured pointer exits to the browser", () => {
   const map = show();
   const before = { ...map.viewport.dataset };
-  const tile = map.target("champlain:city");
+  const tile = map.target(HOME);
   fireEvent.pointerDown(tile, { clientX: 20, clientY: 20, buttons: 1 });
   fireEvent.pointerLeave(map.viewport, {
     clientX: -1,
@@ -1758,7 +1693,7 @@ it("hovers and activates the hex under the pointer while keyboard and explicit p
   try {
     const map = show();
     await screen.findByTestId("map-scene");
-    const facility = territoryTileViews(map.store.getState().game).find(
+    const facility = regionalMapViews(map.store.getState().game).find(
       (view) => view.operatingFacility,
     )!;
     map.buyMode();
@@ -1769,7 +1704,7 @@ it("hovers and activates the hex under the pointer while keyboard and explicit p
     await waitFor(() =>
       expect(model).toHaveAttribute("data-model-hovered", "true"),
     );
-    expect(hoverColor(model)).toBe("var(--blackout-red)");
+    expect(hoverColor(model)).toBe("var(--interactive-blue)");
     expect(ground).not.toHaveAttribute("data-model-hovered");
     expect(screen.getByRole("tooltip")).toHaveTextContent(
       facility.facility!.name,
@@ -1777,9 +1712,7 @@ it("hovers and activates the hex under the pointer while keyboard and explicit p
     expect(model).not.toHaveAttribute("title");
     tap(model);
     expect(map.onSelect).toHaveBeenLastCalledWith(facility.tile.id, true);
-    expect(
-      map.store.getState().game.territoryNetwork!.tilePurchases,
-    ).toHaveLength(0);
+    expect(map.store.getState().game.regionalConnections).toBeUndefined();
     fireEvent.pointerLeave(map.viewport);
     expect(model).not.toHaveAttribute("data-model-hovered");
     expect(screen.queryByRole("tooltip")).not.toBeInTheDocument();
@@ -1792,17 +1725,17 @@ it("hovers and activates the hex under the pointer while keyboard and explicit p
     fireEvent.pointerDown(price, { pointerId: 1, clientX: 100, clientY: 100 });
     fireEvent.pointerUp(price, { pointerId: 1, clientX: 100, clientY: 100 });
     fireEvent.click(price, { detail: 1 });
-    expect(ownsTerritoryTile(map.store.getState().game, idOf(ground))).toBe(
+    expect(ownsRegionalTile(map.store.getState().game, idOf(ground))).toBe(
       true,
     );
     const keyboard = map.candidates()[0];
     fireEvent.click(keyboard, { detail: 0 });
-    expect(ownsTerritoryTile(map.store.getState().game, idOf(keyboard))).toBe(
+    expect(ownsRegionalTile(map.store.getState().game, idOf(keyboard))).toBe(
       true,
     );
     map.buyMode();
-    const company = map.target("valley-electric:city"),
-      companyLabel = within(company).getByText("Winooski");
+    const company = map.target(NEAREST_TOWN),
+      companyLabel = within(company).getByText("Waterbury");
     fireEvent.pointerMove(companyLabel, {
       pointerId: 1,
       clientX: 100,
@@ -1811,7 +1744,7 @@ it("hovers and activates the hex under the pointer while keyboard and explicit p
     await waitFor(() =>
       expect(company).toHaveAttribute("data-model-hovered", "true"),
     );
-    expect(hoverColor(company)).toBe("var(--territory-owner-valley)");
+    expect(hoverColor(company)).toBe("var(--territory-owner-municipal)");
   } finally {
     restore();
   }
@@ -1838,10 +1771,10 @@ it("requires a tile press before buying when the renderer recovers during a gest
     changeMockRendererState("ready");
     fireEvent.pointerUp(map.viewport, gesture);
     fireEvent.click(map.viewport, { detail: 1, ...gesture });
-    expect(ownsTerritoryTile(map.store.getState().game, id)).toBe(false);
+    expect(ownsRegionalTile(map.store.getState().game, id)).toBe(false);
 
     tap(candidate);
-    expect(ownsTerritoryTile(map.store.getState().game, id)).toBe(true);
+    expect(ownsRegionalTile(map.store.getState().game, id)).toBe(true);
   } finally {
     restore();
   }
@@ -1900,7 +1833,7 @@ it("offers a reload and keeps keyboard inspection available when the lazy scene 
       await screen.findByText("The 3D map couldn’t load."),
     ).toHaveAttribute("role", "status");
     expect(screen.getByRole("button", { name: "Reload page" })).toBeEnabled();
-    const tile = map.target("champlain:site-13");
+    const tile = map.target(SITE);
     act(() => tile.focus());
     await userEvent.setup().keyboard("{Enter}");
     expect(map.onSelect).toHaveBeenLastCalledWith(idOf(tile), true);
@@ -1914,26 +1847,26 @@ it("opens the actions for the hovered tile on right-click and for the focused ti
   try {
     const map = show();
     await screen.findByTestId("map-scene");
-    const site = map.target("champlain:site-0"),
-      city = map.target("champlain:city");
+    const site = map.target(SITE),
+      city = map.target(HOME);
 
     expect(fireEvent.contextMenu(site, { clientX: 100, clientY: 120 })).toBe(
       false,
     );
     expect(map.onTileMenu).toHaveBeenLastCalledWith({
-      key: "champlain:site-0",
+      key: SITE,
       left: 100,
       top: 120,
     });
     expect(site).toHaveFocus();
     expect(fireEvent.keyDown(city, { key: "F10", shiftKey: true })).toBe(false);
     expect(map.onTileMenu).toHaveBeenLastCalledWith(
-      expect.objectContaining({ key: "champlain:city" }),
+      expect.objectContaining({ key: HOME }),
     );
     // Opening the menu moves focus and its highlight, without activating inspection.
     expect(map.onSelect.mock.calls).toEqual([
-      ["champlain:site-0", undefined],
-      ["champlain:city", undefined],
+      [SITE, undefined],
+      [HOME, undefined],
     ]);
   } finally {
     restore();
@@ -1941,18 +1874,29 @@ it("opens the actions for the hovered tile on right-click and for the focused ti
 });
 
 it.each([
-  ["green-uplands:site-1", "−20%", "false"],
-  ["champlain:site-9", "+29%", "true"],
+  ["forest", "−20%", "false"],
+  ["mountain", "+29%", "true"],
 ] as const)(
-  "shows the estimated wind output modifier on %s",
-  (id, modifier, favorable) => {
-    const game = createGame({ scenarioId: 116, seed: 188 });
+  "shows the estimated wind output modifier on a co-op %s site",
+  (terrain, modifier, favorable) => {
+    const { game, tiles } = coopBoardGame(["forest", "mountain"]);
+    const id = tiles[terrain];
     const wind = projectCatalogue(game, 20e6, false).find(
       ({ name }) => name === "Wind",
     )!;
     const quote = projectSiteQuote(game, selectProject(wind), id);
     if (!quote.facility) throw new Error(quote.reason);
-    const map = show(1e9, false, "champlain:city", new Map([[id, quote]]));
+    const map = show(
+      1e9,
+      false,
+      id,
+      new Map([[id, quote]]),
+      false,
+      undefined,
+      false,
+      undefined,
+      game,
+    );
     const target = map.target(id);
     expect(target).toHaveAccessibleName(
       expect.stringContaining(`${modifier} estimated output vs flat terrain`),
@@ -2011,12 +1955,24 @@ it("shows the inherited dam capacity on water even when Hydro is too large", () 
   );
 });
 
+/** Water with no named dam, away from towns and other companies. */
+const sceneryWater = (game: GameType, terrain: "lake" | "river") =>
+  regionalMapViews(game).find(
+    ({ tile, facility, reserved, ownerKey, connectable }) =>
+      !facility &&
+      !reserved &&
+      !ownerKey &&
+      !connectable &&
+      !tile.city &&
+      !tile.urbanRiver &&
+      !tile.hydroSiteId &&
+      tile.terrain === terrain,
+  )!;
+
 it("offers Hydro crossing connections only when the river can be claimed", () => {
   const game = createGame({ scenarioId: 116, seed: 188 });
-  const views = territoryTileViews(game);
-  const river = views.find(
-    (view) => isValleyWaterScenery(view.tile) && view.tile.terrain === "river",
-  )!;
+  const views = regionalMapViews(game);
+  const river = sceneryWater(game, "river");
   const tile = { ...river.tile, waterRightOfWay: true };
   const store = configureStore({ reducer: { game: () => game } });
   const surface = (owned: boolean) => (
@@ -2025,7 +1981,7 @@ it("offers Hydro crossing connections only when the river can be claimed", () =>
         <TerritoryHexMap
           game={game}
           views={views.map((view) =>
-            view === river
+            view.tile.id === river.tile.id
               ? { ...view, tile, owned, connectable: !owned }
               : view,
           )}
@@ -2049,16 +2005,10 @@ it("offers Hydro crossing connections only when the river can be claimed", () =>
 
 it("names scenery water without calling it a building site", () => {
   const game = createGame({ scenarioId: 116, seed: 188 });
-  const views = territoryTileViews(game);
-  const shore = views.find(
-    (view) => isValleyWaterScenery(view.tile) && view.tile.terrain === "lake",
-  )!.tile;
-  const river = views.find(
-    (view) => isValleyWaterScenery(view.tile) && view.tile.terrain === "river",
-  )!.tile;
+  const shore = sceneryWater(game, "lake").tile;
+  const river = sceneryWater(game, "river").tile;
   const idle = show(1e9, false, shore.id);
-  expect(idle.target(shore.id)).toHaveAccessibleName("Inspect Lake");
-  expect(idle.target(shore.id)).not.toHaveAccessibleName(/Building site/);
+  expect(idle.target(shore.id)).toHaveAccessibleName("Inspect Lake on map");
   idle.unmount();
 
   const hydro = {
@@ -2080,25 +2030,29 @@ it("names scenery water without calling it a building site", () => {
   expect(channel.target(river.id)).not.toHaveAccessibleName(/Building site/);
 });
 
-it("names the Valley development before a dam is placed", () => {
-  const game = createGame({ scenarioId: 116, seed: 188 });
-  const parcel = territoryTileViews(game).find(
-    (view) =>
-      view.tile.hydroSiteId &&
-      view.tile.siteKind === "hydro" &&
-      !view.facility &&
-      view.tile.maxPeakW === 20e6,
+it("names a hydro site and its cap before a dam is placed", () => {
+  const game = createGame({ scenarioId: 107, seed: 123 });
+  loadSimData("CAMountains");
+  const austin = regionalMapViews(game).find(
+    (view) => view.tile.hydroSiteId === "austin-us",
   )!.tile;
-  const map = show(1e9, false, parcel.id);
-  const button = map.target(parcel.id);
-  expect(button).toHaveAccessibleName(/Valley development · 20MW/);
-  expect(button).not.toHaveAccessibleName(/Building site/);
-  expect(button).toHaveAccessibleDescription(/Valley development · 20MW/);
-  expect(button).not.toHaveAccessibleDescription(/No compatible technology/);
-  expect(button).not.toHaveAccessibleDescription(/Lake · Building site/);
-  expect(button.getAttribute("data-tooltip")).toMatch(
-    /Valley development · 20MW/,
+  const map = show(
+    1e9,
+    false,
+    austin.id,
+    undefined,
+    false,
+    undefined,
+    false,
+    undefined,
+    game,
   );
+  const button = map.target(austin.id);
+  expect(button).toHaveAccessibleName(/Austin.* · 20MW/);
+  expect(button).not.toHaveAccessibleName(/Building site/);
+  expect(button).toHaveAccessibleDescription(/Austin.* · 20MW/);
+  expect(button).not.toHaveAccessibleDescription(/No compatible technology/);
+  expect(button.getAttribute("data-tooltip")).toMatch(/Austin.* · 20MW/);
   expect(button.getAttribute("data-tooltip")).not.toMatch(
     /Building site|No compatible technology/,
   );
@@ -2138,7 +2092,6 @@ function showNamedHydroMap() {
           Show Salt Springs
         </button>
         <TerritoryHexMap
-          regional
           game={live}
           views={regionalMapViews(live)}
           project={project}
@@ -2194,7 +2147,6 @@ it("offers Rapid connection mode on a regional map and starts a priced connectio
     return (
       <TerritoryTilePurchasesProvider game={live}>
         <TerritoryHexMap
-          regional
           game={live}
           views={regionalMapViews(live)}
           onSelect={jest.fn()}

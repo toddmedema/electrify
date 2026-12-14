@@ -1,4 +1,5 @@
-import { TERRITORY_TILES } from "../../data/TerritoryTiles";
+import { regionalMapViews } from "../../helpers/RegionalMap";
+import { createGame } from "../../testing/Simulator";
 import { citySizeLabel } from "./TerritoryTileFacts";
 import {
   territoryTileLabel,
@@ -13,7 +14,12 @@ it("gives all other companies distinct borders even when seat hashes collide", (
 });
 
 it("labels each city by size and connects mixed service accounts with one customer label", () => {
-  for (const tile of TERRITORY_TILES.filter((tile) => tile.city)) {
+  const game = createGame({ scenarioId: 116, seed: 188 });
+  const cities = regionalMapViews(game)
+    .map(({ tile }) => tile)
+    .filter((tile) => tile.city);
+  expect(cities.length).toBeGreaterThan(1);
+  for (const tile of cities) {
     expect(territoryTileLabel(tile)).toContain(
       tile.city!.name ?? citySizeLabel(tile.city!.size),
     );

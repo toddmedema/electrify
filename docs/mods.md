@@ -69,6 +69,17 @@ To adapt a built-in challenge instead, set `baseScenarioId` to an ID from the
 defaults; use `officialArcs: []` to omit its events. Explicit `scenario` fields and
 `objectives` replace those defaults. Existing saved runs keep their frozen setup.
 
+A base with neighboring utilities, such as Across the Valley (116), brings them
+along: its competitors, their plants and debt, inherited supply contracts, dated
+notices and ownership goal all apply to your package, on the base's own regional
+map. Those dated portfolios were written for one opening, so the package keeps the
+base's `startingYear`, `durationMonths`, `startingCustomers`,
+`startingDemandScale`, location and starting fleet. Setting any of them to a
+different value, or supplying `scenario.location` or `scenario.startingFleet`,
+is an `expansion-opening` error. Cash, tariffs, construction and program
+modifiers and events can still change. A `utilityOwnership` goal names competitor
+IDs from the base; replace the inherited goal by listing your own `objectives`.
+
 `seed` is optional, with a default of `0`. It selects a repeatable weather and
 random-event sequence for balancing or reproducing a report. Most packages should
 omit it; the arc-import example shows a pinned sequence. Use the simulator's

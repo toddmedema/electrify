@@ -5,13 +5,13 @@ import type {
   TickPresentFutureType,
 } from "../Types";
 import { DAYS_PER_YEAR } from "../Constants";
-import type { UtilityEnergyShares } from "../data/UtilityExpansion";
+import type { UtilityEnergySharesType as UtilityEnergyShares } from "../Types";
 import { cityProfile } from "./CityProfiles";
 import { demandByTypeAt } from "../data/DemandProfiles";
 import { areaBaselineDemand } from "./AreaDemand";
 import { customerMarketSizeAt } from "./Customers";
 import { getDateFromMinute } from "./DateTime";
-import { territoryDemandByType } from "./Territories";
+import { ownedCityDemandByType } from "./CombinedUtilityDemand";
 
 export type CityGrowthSector = keyof UtilityEnergyShares;
 
@@ -31,16 +31,16 @@ const CITY_GROWTH_VARIANTS = Array.from(
 
 /** Derive visible development from the city's public long-term demand profile. */
 export function cityGrowthAt(
-  {
-    seed,
-    startingYear,
-    location,
-  }: Pick<GameType, "seed" | "startingYear" | "location">,
+  game: Pick<
+    GameType,
+    "seed" | "startingYear" | "location" | "scenarioId" | "customScenario"
+  >,
   year: number,
   id: TerritoryId,
 ): readonly CityGrowthSector[] {
+  const { startingYear, location } = game;
   if (year <= startingYear) return CITY_GROWTH_VARIANTS[0];
-  const profile = cityProfile(seed, id);
+  const profile = cityProfile(game, id);
   if (!profile) return CITY_GROWTH_VARIANTS[0];
 
   // Sample the same hour each January. Its daily shape cancels in the ratio
@@ -75,8 +75,9 @@ export function cityDemandByType(
   id: TerritoryId,
   owned: boolean,
 ): DemandByTypeType {
-  if (owned) return territoryDemandByType(game, tick, id);
-  const profile = cityProfile(game.seed, id);
+  if (owned)
+    return ownedCityDemandByType(game, tick.demandByType, tick.minute, id);
+  const profile = cityProfile(game, id);
   if (!profile)
     return Object.fromEntries(
       Object.keys(tick.demandByType).map((sector) => [sector, 0]),

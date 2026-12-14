@@ -11,7 +11,7 @@ import { getBuildFacilityQuote, GENERATORS } from "../data/Facilities";
 import { createGame } from "../testing/Simulator";
 import { GeneratorShoppingType } from "../Types";
 import { registerMultiplayerRuntime } from "../multiplayer/Registry";
-import { availableTerritoryTiles } from "./TerritoryTiles";
+import { regionalMapViews, regionalProjectSites } from "./RegionalMap";
 import { currentTick } from "./GameSelectors";
 import { getDateFromMinute, MINUTES_PER_MONTH } from "./DateTime";
 import {
@@ -123,7 +123,10 @@ it("waits for the requested tile and project rather than acknowledging an unrela
   const facility = GENERATORS(game, 20e6, [], []).find(
     (option) => option.name === "Wind",
   )!;
-  const [target, other] = availableTerritoryTiles(game, facility, "champlain");
+  const [target, other] = regionalProjectSites(
+    regionalMapViews(game),
+    facility,
+  );
   expect(other).toBeDefined();
   registerMultiplayerRuntime({
     submit: async () => undefined,
@@ -133,13 +136,12 @@ it("waits for the requested tile and project rather than acknowledging an unrela
   });
   try {
     const result = store.dispatch(
-      purchaseFacility(facility, false, target.territoryId, target.id),
+      purchaseFacility(facility, false, undefined, target.id),
     );
     store.dispatch(
       buildFacility({
         facility,
         financed: false,
-        territoryId: other.territoryId,
         tileId: other.id,
       }),
     );
@@ -149,7 +151,6 @@ it("waits for the requested tile and project rather than acknowledging an unrela
       buildFacility({
         facility,
         financed: false,
-        territoryId: target.territoryId,
         tileId: target.id,
       }),
     );
@@ -213,7 +214,10 @@ it.each([
         },
       }
     : facility;
-  const [target, other] = availableTerritoryTiles(game, facility, "champlain");
+  const [target, other] = regionalProjectSites(
+    regionalMapViews(game),
+    facility,
+  );
   expect(other).toBeDefined();
   const build = () =>
     store.dispatch(
@@ -223,7 +227,6 @@ it.each([
             ? { ...facility, peakW: facility.peakW * 2 }
             : facility,
         financed: false,
-        territoryId: target.territoryId,
         tileId: projection === "another tile" ? other.id : target.id,
       }),
     );
@@ -241,7 +244,7 @@ it.each([
   });
   try {
     const result = await store.dispatch(
-      purchaseFacility(reviewed, false, target.territoryId, target.id),
+      purchaseFacility(reviewed, false, undefined, target.id),
     );
     const accepted = projection === "same run" || updatedEquipment;
     const built = store

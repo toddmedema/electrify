@@ -1,3 +1,4 @@
+import { facilityReservoirLevel } from "../helpers/TerritoryMapState";
 import {
   isRegionalMultiplayerVersion,
   isTerritorialMapVersion,
@@ -6,7 +7,6 @@ import {
   validRegionalMultiplayerLocations,
   type RegionalOpeningPlot,
 } from "../data/MultiplayerRegions";
-import { upgradeSave } from "../SaveUpgrade";
 import { currencyForLocation } from "../helpers/Currency";
 import { formatMoneyFull } from "../helpers/Format";
 import { supportsCoopScenario } from "./ScenarioAvailability";
@@ -67,15 +67,17 @@ import { startingFacilityQuote } from "../helpers/StartingFacilities";
 import { STARTING_FLEET_SUPPLY_MARGIN } from "../helpers/StartingFleetSizing";
 import { storyHash } from "../data/WorldEvents";
 import {
-  isRetiredUtilityLogo,
   validUtilityLogoRoster,
   type UtilityLogoClaims,
 } from "../data/UtilityLogos";
-import { assignUtilityLogos } from "../helpers/UtilityLogoAssignment";
+import {
+  assignUtilityLogos,
+  brandedUtilitySeats,
+} from "../helpers/UtilityLogoAssignment";
 import manifest from "../data/RunCompatibility.json";
 import { hasPersistedSeatFields } from "./PersistedSeats";
-import publishedOnlineRules from "./PublishedOnlineRules.json";
 import { currentTick } from "../helpers/GameSelectors";
+import { companyScore } from "./Scoring";
 import { purchaseTerms } from "../helpers/Financials";
 import {
   multiplayerBorderConnection,
@@ -384,7 +386,7 @@ export function createWorld(
     throw new Error("A shared game needs two to four players");
   if (!validUtilityLogoRoster(seats))
     throw new Error("Each company needs a different logo");
-  seats = seats.map((seat) => ({ ...seat }));
+  seats = brandedUtilitySeats(seats, storyHash(matchId));
   // A running match owns its selection; later library edits cannot replace its snapshot.
   spec = cloneDeep(spec);
   const { scenario, location, regionalLocations } = matchScenario(spec);
@@ -1086,7 +1088,7 @@ export function stepWorld(world: World): void {
 }
 
 /** One row per company whose run has ended, for the co-op result table. */
-function companyResults(world: World): CompanyResultType[] {
+export function companyResults(world: World): CompanyResultType[] {
   return world.seats.flatMap((seat, i) => {
     const outcome = world.outcomes[seat.id];
     if (!outcome) return [];
@@ -1097,6 +1099,8 @@ function companyResults(world: World): CompanyResultType[] {
         ...outcome,
         id: seat.id,
         name: seat.name,
+        score: companyScore(grid, summary),
+        location: grid.location,
         cash: currentTick(grid)?.cash ?? 0,
         kgco2e: summary.kgco2e,
         reliability:
@@ -1111,6 +1115,7 @@ function companyResults(world: World): CompanyResultType[] {
 export function roomViewBuilder(world: World) {
   let tileOwners: ReturnType<typeof worldTileOwners> | undefined;
   let utilityLogos: UtilityLogoClaims | undefined;
+  let results: CompanyResultType[] | undefined;
   return (seatId: string): RoomView =>
     buildRoomView(
       world,
@@ -1120,6 +1125,7 @@ export function roomViewBuilder(world: World) {
         storyHash(world.matchId),
         world.seats,
       )),
+      (results ??= companyResults(world)),
     );
 }
 
@@ -1128,6 +1134,7 @@ export function roomView(world: World, seatId: string): RoomView {
 }
 
 function publicFacility(facility: FacilityOperatingType, seat: string) {
+  const reservoirLevel = facilityReservoirLevel(facility);
   return {
     seat,
     name: facility.name,
@@ -1138,6 +1145,7 @@ function publicFacility(facility: FacilityOperatingType, seat: string) {
       : {}),
     ...(facility.fuel !== undefined ? { fuel: facility.fuel } : {}),
     ...(facility.peakWh !== undefined ? { peakWh: facility.peakWh } : {}),
+    ...(reservoirLevel !== undefined ? { reservoirLevel } : {}),
   };
 }
 
@@ -1152,6 +1160,7 @@ function buildRoomView(
   seatId: string,
   tileOwners: ReturnType<typeof worldTileOwners>,
   utilityLogos: UtilityLogoClaims,
+  results: CompanyResultType[],
 ): RoomView {
   const index = world.seats.findIndex((s) => s.id === seatId);
   if (index < 0) throw new Error("Player is not in this match");
@@ -1212,9 +1221,7 @@ function buildRoomView(
         }),
       };
     }),
-    results: Object.keys(world.outcomes).length
-      ? companyResults(world)
-      : undefined,
+    results: results.length ? results : undefined,
     tileOwners,
     ...(territorial && {
       tileReservoirs: [
@@ -1489,9 +1496,12 @@ function validGrid(world: World, initial: World, i: number) {
   const lineCount =
     expectedConnections.length + constructedPeerCorridors.length;
   // Read from the full grid: the single-player copy below drops its place on the shared board.
-  const territorySites = multiplayerOwnedTileIds(g).flatMap(
-    (id) => multiplayerTerritoryTile(g, id)?.hydroSiteId ?? [],
-  );
+  const territorySites = multiplayerOwnedTileIds(g).flatMap((id) => {
+    const tile = multiplayerTerritoryTile(g, id);
+    return [tile?.hydroSiteId, tile?.inheritedDam?.hydroSiteId].filter(
+      (siteId): siteId is string => siteId !== undefined,
+    );
+  });
   return (
     !!parseSave(
       serializeSave({
@@ -1524,9 +1534,11 @@ function validGrid(world: World, initial: World, i: number) {
       const expected = initial.grids[i].multiplayer!.peers!.find(
         (p) => p.id === peer.id,
       );
+      // Older saves store player names in the roster and its peer references.
+      const savedSeat = world.seats.find(({ id }) => id === peer.id);
       return (
         !!expected &&
-        peer.name === expected.name &&
+        peer.name === savedSeat?.name &&
         peer.locationId === expected.locationId &&
         !!peer.corridor &&
         [
@@ -1539,13 +1551,14 @@ function validGrid(world: World, initial: World, i: number) {
           Object.keys(peer).length === Object.keys(expected).length) &&
         Object.keys(peer.corridor).length ===
           Object.keys(expected.corridor).length &&
-        Object.entries(expected.corridor).every(
-          ([key, value]) =>
-            (!territorial &&
-              ["capacityW", "buildCost", "annualOperatingCost"].includes(
-                key,
-              )) ||
-            peer.corridor[key as keyof typeof peer.corridor] === value,
+        Object.entries(expected.corridor).every(([key, value]) =>
+          key === "name"
+            ? peer.corridor.name === savedSeat?.name
+            : (!territorial &&
+                ["capacityW", "buildCost", "annualOperatingCost"].includes(
+                  key,
+                )) ||
+              peer.corridor[key as keyof typeof peer.corridor] === value,
         )
       );
     }) &&
@@ -1663,14 +1676,17 @@ function reassignSeats(world: World, seats: Seat[]) {
   )
     throw new Error("Every saved company needs one player");
   const ids = new Map(world.seats.map((seat, i) => [seat.id, seats[i].id]));
-  const names = new Map(seats.map((seat) => [seat.id, seat.name]));
   const id = (old: string) => ids.get(old) ?? old;
   const rekey = <T>(record: Record<string, T>) =>
     Object.fromEntries(Object.entries(record).map(([k, v]) => [id(k), v]));
-  world.seats = seats.map(({ id, name }, index) => {
-    const { utilityLogo } = world.seats[index];
-    return { id, name, ...(utilityLogo && { utilityLogo }) };
-  });
+  world.seats = brandedUtilitySeats(
+    seats.map(({ id, name }, index) => {
+      const { utilityLogo } = world.seats[index];
+      return { id, name, ...(utilityLogo && { utilityLogo }) };
+    }),
+    storyHash(world.matchId),
+  );
+  const names = new Map(world.seats.map((seat) => [seat.id, seat.name]));
   world.outcomes = rekey(world.outcomes);
   world.selectedSpeeds = rekey(world.selectedSpeeds);
   world.activities = rekey(world.activities);
@@ -1699,7 +1715,7 @@ function reassignSeats(world: World, seats: Seat[]) {
 /** Validate and detach a live checkpoint without changing its epoch or player state. */
 export function hydrateWorld(value: unknown): World {
   savedMatchSpec(value);
-  const world = upgradeTerritoryWorld(value) as World;
+  const world = value as World;
   const ids = new Set(world?.seats?.map?.((s) => s?.id));
   if (
     !validRoster(world) ||
@@ -1708,7 +1724,6 @@ export function hydrateWorld(value: unknown): World {
     !validGridHeaders(world)
   )
     throw new Error(INCOMPLETE_SAVE);
-  const result = cloneDeep(world);
   if (!validClock(world, ids))
     throw new Error(
       "Multiplayer save contains invalid player speeds or pauses",
@@ -1722,11 +1737,22 @@ export function hydrateWorld(value: unknown): World {
     world.epoch,
     world.grids[0].multiplayer?.territorial?.regionalOpening?.backupW,
   );
+  const result = cloneDeep(world);
+  // Older matches only stored inherited dam records during custom grid setup.
+  if (!world.spec.buildStartingGrid) {
+    result.grids.forEach(({ multiplayer }, index) => {
+      const state = multiplayer?.territorial;
+      const inherited =
+        initial.grids[index].multiplayer?.territorial?.inheritedDams;
+      if (state && inherited && !Object.hasOwn(state, "inheritedDams"))
+        state.inheritedDams = inherited;
+    });
+  }
   if (
-    !validTerritorialOwnership(world, initial) ||
+    !validTerritorialOwnership(result, initial) ||
     // A malformed territorial edge must be rejected before deriving any per-company line list.
     !world.edges.every((edge) => edge && typeof edge === "object") ||
-    !world.grids.every((_grid, i) => validGrid(world, initial, i)) ||
+    !result.grids.every((_grid, i) => validGrid(result, initial, i)) ||
     !validEdges(world, ids, initial)
   )
     throw new Error(INVALID_GRIDS);
@@ -1737,6 +1763,13 @@ export function hydrateWorld(value: unknown): World {
     if (outcome) multiplayer.ending = outcome;
   });
   restoreCommitments(world, result);
+  if (
+    brandedUtilitySeats(result.seats, storyHash(result.matchId)).some(
+      (seat, i) =>
+        seat.name !== result.seats[i].name || !result.seats[i].utilityLogo,
+    )
+  )
+    reassignSeats(result, result.seats);
   return result;
 }
 
@@ -1777,44 +1810,9 @@ function worldTileOwners(
   );
 }
 
-/** Recognized published worlds follow ordered migrations; arbitrary runtime identities never do. */
-function upgradeTerritoryWorld(value: unknown): unknown {
-  const old = value as Partial<World> | null;
-  const publishedOnline =
-    typeof old?.rules === "string" &&
-    Object.hasOwn(publishedOnlineRules, old.rules) &&
-    old.gameSchema ===
-      publishedOnlineRules[old.rules as keyof typeof publishedOnlineRules];
-  if (
-    !old ||
-    old.schema !== 3 ||
-    !publishedOnline ||
-    !Array.isArray(old.grids) ||
-    !old.grids.every((grid) => grid && typeof grid === "object")
-  )
-    return value;
-  const result = cloneDeep(old) as World;
-  if (old.gameSchema === 30 && Array.isArray(result.seats)) {
-    for (const seat of result.seats) {
-      if (seat && isRetiredUtilityLogo(seat.utilityLogo))
-        delete seat.utilityLogo;
-    }
-  }
-  for (let i = 0; i < result.grids.length; i++) {
-    const upgraded = upgradeSave({
-      schemaVersion: old.gameSchema,
-      game: result.grids[i],
-    });
-    if (!upgraded) return value;
-    result.grids[i] = upgraded.game as GameType;
-  }
-  result.gameSchema = SAVE_SCHEMA_VERSION;
-  result.rules = RULES;
-  return result;
-}
 /** Check the envelope before the worker attempts to load another version's scenario data. */
 export function savedMatchSpec(value: unknown): MatchSpec {
-  const raw = upgradeTerritoryWorld(value) as {
+  const raw = value as {
     schema?: number;
     gameSchema?: number;
     spec?: MatchSpec;

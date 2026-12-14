@@ -6,9 +6,12 @@ import type {
   FrontierTerritoryId,
   GameType,
   TerrainType,
+  UtilityCompetitorType,
 } from "../Types";
 import type { DataCenterCustomerSources } from "../data/DataCenterCustomers";
 import { CHERNOBYL_SCENARIO_ID } from "../data/ChernobylScenario";
+import { getTutorialStep } from "../data/Scenarios";
+import { type TutorialBuildGuide, withinGuidedMap } from "../data/TutorialMap";
 import { isLegacyEraGame, LEGACY_HYDRO_SITES } from "../data/LegacyEra";
 import {
   getHydroAvailability,
@@ -37,14 +40,16 @@ import { territoryCoordinateHash } from "../data/Territories";
 import type { TerritoryTileDefinition } from "../data/TerritoryTiles";
 import { CUSTOMER_MARKET_MULTIPLIER } from "./Customers";
 import { scenarioOpeningMinute } from "./DateTime";
+import { HEX_NEIGHBORS, isSingleLakeTile, territoryFade } from "./HexNeighbors";
 import {
-  HEX_NEIGHBORS,
-  isSingleLakeTile,
-  STARTING_TERRITORY_BUFFER,
-  territoryFade,
-} from "./HexNeighbors";
+  DAM_WATER_RADIUS,
+  grownBoardRadius,
+  MAX_REGIONAL_PLACEMENT_RADIUS,
+} from "./BoardGrowth";
 import { cos } from "./Libm";
-import { isSoloRegionalGame } from "./ExpansionContext";
+import { bankDamSites, regionalDrainage } from "./WaterwayFlow";
+import { isSoloRegionalGame } from "./SoloMapVersion";
+import { marketCompetitor, utilityMarketFor } from "./UtilityMarket";
 import { requiredTerrain } from "./TechnologySiting";
 import { readTerritoryDisasters } from "./TerritoryDisasters";
 import { isCityRiver, isCityTerrain } from "./CityTerrain";
@@ -82,6 +87,8 @@ type RegionalTile = TerritoryTileDefinition & {
 const land = ({ terrain }: Cell) =>
   terrain !== "ocean" && terrain !== "lake" && terrain !== "river";
 const buildingLand = (cell: Cell) => land(cell) || isCityRiver(cell);
+const neighborIds = ({ q, r }: HexCoordinate) =>
+  HEX_NEIGHBORS.map(([dq, dr]) => tileId({ q: q + dq, r: r + dr }));
 const offshoreWater = ({ terrain, passageOnly }: Cell) =>
   terrain === "ocean" && !passageOnly;
 export const regionalConnectionTerrain = (tile: TerritoryTileDefinition) =>
@@ -112,14 +119,140 @@ function plotNear(
   lat: number,
   long: number,
 ): HexCoordinate {
+  const { q, r } = towards(center, lat, long);
+  const scale = Math.min(1, REGIONAL_MAP_RADIUS / hexRadius({ q, r }));
+  return { q: q * scale, r: r * scale };
+}
+
+/** Rings from the board's center, without the opening board's scale-down. */
+function towards(
+  center: GeographicPoint,
+  lat: number,
+  long: number,
+): HexCoordinate {
   const latitudeKm = (center.lat - lat) * KM_PER_DEGREE;
   const longitude = ((long - center.long + 540) % 360) - 180;
   const longitudeKm =
     longitude * KM_PER_DEGREE * cos((center.lat * Math.PI) / 180);
   const r = (latitudeKm / REGIONAL_MAP_TILE_KM) * (2 / Math.sqrt(3));
   const q = longitudeKm / REGIONAL_MAP_TILE_KM - r / 2;
-  const scale = Math.min(1, REGIONAL_MAP_RADIUS / hexRadius({ q, r }));
-  return { q: q * scale, r: r * scale };
+  return { q, r };
+}
+
+/** Hexes ordered by distance from a point, then by a fixed sweep, for stable tie-breaking. */
+function nearestCells(near: HexCoordinate, maxRadius: number): HexCoordinate[] {
+  const centre = { q: Math.round(near.q), r: Math.round(near.r) };
+  return regionalHexes(maxRadius)
+    .filter((cell) => hexRadius(cell) > 0)
+    .map((cell) => ({
+      cell,
+      key:
+        (cell.q - near.q) ** 2 +
+        (cell.q - near.q) * (cell.r - near.r) +
+        (cell.r - near.r) ** 2,
+      ring: distance(cell, centre),
+    }))
+    .sort(
+      (a, b) =>
+        a.ring - b.ring ||
+        a.key - b.key ||
+        a.cell.q - b.cell.q ||
+        a.cell.r - b.cell.r,
+    )
+    .map(({ cell }) => cell);
+}
+
+function citySizeFor(customers: number): CitySizeType {
+  return customers < 50_000
+    ? "small"
+    : customers < 500_000
+      ? "medium"
+      : "large";
+}
+
+interface CompetitorSite {
+  competitor: UtilityCompetitorType;
+  /** Absent on the competitor's town. */
+  assetId?: string;
+  facility?: UtilityCompetitorType["facilities"][number];
+}
+
+/**
+ * Competitors' towns and plants, placed from their real coordinates and the regional terrain
+ * only. A town that lands on water or another site moves to the nearest free land hex; each
+ * plant takes the nearest free suitable hex to its town. Every site stays within the board's
+ * limit, and neither the company's fleet nor its purchases can move them.
+ */
+function placeCompetitors(
+  geography: RegionalGeography,
+  competitors: readonly UtilityCompetitorType[],
+  homeCity: ReadonlySet<FrontierTerritoryId>,
+) {
+  const sites = new Map<FrontierTerritoryId, CompetitorSite>();
+  const terrain = new Map<FrontierTerritoryId, TerrainType>();
+  const terrainAt = (cell: HexCoordinate) =>
+    terrain.get(tileId(cell)) ?? geography.terrainAt(cell);
+  const isLand = (cell: HexCoordinate) =>
+    land({ ...cell, terrain: terrainAt(cell) });
+  for (const competitor of competitors) {
+    // No site touches the home city or another company, so every purchase needs its own link.
+    const free = (cell: HexCoordinate) =>
+      !sites.has(tileId(cell)) &&
+      !homeCity.has(tileId(cell)) &&
+      neighborIds(cell).every((id) => {
+        const site = sites.get(id);
+        return !homeCity.has(id) && (!site || site.competitor === competitor);
+      });
+    const target = towards(geography.center, competitor.lat, competitor.long);
+    const scale = Math.min(
+      1,
+      (MAX_REGIONAL_PLACEMENT_RADIUS - 1) / Math.max(1, hexRadius(target)),
+    );
+    const candidates = nearestCells(
+      { q: target.q * scale, r: target.r * scale },
+      MAX_REGIONAL_PLACEMENT_RADIUS - 1,
+    ).filter((cell) => free(cell) && hexRadius(cell) > 1);
+    // A board that is nearly all water, such as a small island's, fills in land for the town.
+    const town = candidates.find(isLand) ?? candidates[0];
+    if (!isLand(town)) terrain.set(tileId(town), "plains");
+    sites.set(tileId(town), { competitor });
+    const around = nearestCells(town, MAX_REGIONAL_PLACEMENT_RADIUS).filter(
+      (cell) => hexRadius(cell) > 1,
+    );
+    for (const facility of competitor.facilities) {
+      const hydro =
+        isConventionalHydro(facility) || facility.name === "Pumped Hydro";
+      const reservoir =
+        hydro &&
+        around.find(
+          (cell) =>
+            free(cell) &&
+            distance(cell, town) <= 2 &&
+            freshwater({
+              ...cell,
+              terrain: terrainAt(cell),
+              ...(geography.seasonalLakeAt?.(cell)
+                ? { seasonalLake: true as const }
+                : {}),
+              ...(geography.passageOnlyAt?.(cell)
+                ? { passageOnly: true as const }
+                : {}),
+            }),
+        );
+      const cell =
+        reservoir ||
+        around.find((cell) => free(cell) && isLand(cell)) ||
+        around.find(free)!;
+      if (hydro && !reservoir) terrain.set(tileId(cell), "lake");
+      else if (!reservoir && !isLand(cell)) terrain.set(tileId(cell), "plains");
+      sites.set(tileId(cell), {
+        competitor,
+        assetId: facility.assetId,
+        facility,
+      });
+    }
+  }
+  return { sites, terrain };
 }
 
 function firstSite(
@@ -165,7 +298,6 @@ function remainingNamedDams(
     | "commissionedHydroSiteIds"
     | "date"
     | "utilityExpansion"
-    | "territoryNetwork"
   >,
   facilities: readonly FacilityOperatingType[],
   namedSiting: boolean,
@@ -195,7 +327,6 @@ function layoutFor(
     | "retiredRegionalDams"
     | "startingMonth"
     | "utilityExpansion"
-    | "territoryNetwork"
     | "regionalMapVersion"
   >,
   geography: RegionalGeography,
@@ -203,6 +334,8 @@ function layoutFor(
   citySize: CitySizeType,
   namedSiting: boolean,
   bought: ReadonlySet<FrontierTerritoryId> = new Set(),
+  competitors: readonly UtilityCompetitorType[] = [],
+  acquired: ReadonlySet<string> = new Set(),
 ) {
   const physical = geography.waterMaskAt !== undefined;
   const bankedWater = game.regionalMapVersion === 5;
@@ -267,7 +400,7 @@ function layoutFor(
     !placements.has(tileId(cell)) && !reserved.has(tileId(cell));
   // Illustrative reservoirs stay off paid land so the permanent connection keeps its terrain.
   const unbought = (cell: HexCoordinate) =>
-    available(cell) &&
+    clear(cell) &&
     !isCityTerrain(cells.get(tileId(cell))) &&
     !bought.has(tileId(cell));
 
@@ -282,13 +415,89 @@ function layoutFor(
     }
   };
   const spareLand = (isAvailable: (cell: Cell) => boolean = available) => {
-    while (!ordinary.some(isAvailable)) addRing();
+    while (
+      !ordinary.some(isAvailable) &&
+      radius < MAX_REGIONAL_PLACEMENT_RADIUS
+    )
+      addRing();
+    if (!ordinary.some(isAvailable)) {
+      // A small island's board can run out of land within the ring limit. Fill in the
+      // open water nearest home rather than growing past the limit.
+      const fill = [...cells.values()]
+        .filter(
+          (cell) =>
+            !land(cell) &&
+            isAvailable({ q: cell.q, r: cell.r, terrain: "plains" }),
+        )
+        .sort(
+          (a, b) =>
+            hexRadius(a) - hexRadius(b) || shuffleRank(a) - shuffleRank(b),
+        )[0];
+      if (fill) {
+        const plot: Cell = { q: fill.q, r: fill.r, terrain: "plains" };
+        cells.set(tileId(plot), plot);
+        ordinary.push(plot);
+        const water = reservoirs.findIndex(
+          (cell) => tileId(cell) === tileId(plot),
+        );
+        if (water >= 0) reservoirs.splice(water, 1);
+        const marine = sea.findIndex((cell) => tileId(cell) === tileId(plot));
+        if (marine >= 0) sea.splice(marine, 1);
+      }
+    }
     return ordinary;
   };
+  // Competitors are drawn before anything the company owns, so buying never moves them.
+  const competition = placeCompetitors(
+    geography,
+    competitors,
+    new Set(
+      [HOME, ...connectedCityTiles([...cells.values()], HOME)].map(tileId),
+    ),
+  );
+  const competitorSites = competition.sites;
+  // The company is handed nothing beside a competitor: its plants, spare sites and opening
+  // lines all keep clear, and land that touches a competitor has to be bought or built to.
+  const besideCompetitor = new Set(
+    [...competitorSites.keys()]
+      .flatMap((id) => neighborIds(regionalTileCoordinates(id)!))
+      .filter((id) => !competitorSites.has(id)),
+  );
+  const clear = (cell: HexCoordinate) =>
+    available(cell) && !besideCompetitor.has(tileId(cell));
+  const acquiredSites = new Set<FrontierTerritoryId>();
+  for (const [id, site] of competitorSites) {
+    const position = regionalTileCoordinates(id)!;
+    while (
+      radius < Math.min(MAX_REGIONAL_PLACEMENT_RADIUS, hexRadius(position) + 1)
+    )
+      addRing();
+    const terrain = competition.terrain.get(id);
+    if (terrain) {
+      // The town or plant replaces whatever water the survey drew there.
+      const { q, r } = cells.get(id)!;
+      cells.set(id, {
+        q,
+        r,
+        terrain,
+        ...(terrain === "lake" ? schematic : {}),
+      });
+    }
+    reserved.add(id);
+    if (acquired.has(site.competitor.id)) acquiredSites.add(id);
+  }
+  // An acquired plant keeps its seller's site while the company operates it.
+  const acquiredPlantSite = (id: FrontierTerritoryId) =>
+    acquiredSites.has(id) &&
+    !!competitorSites.get(id)?.assetId &&
+    !placements.has(id);
+
   const retired = new Set<string>();
+  const pinnedDams = new Map<FrontierTerritoryId, HydroSite>();
   for (const receipt of game.retiredRegionalDams ?? []) {
     const position = regionalTileCoordinates(receipt.tileId);
-    if (!position) continue;
+    const site = getHydroSite(receipt.siteId);
+    if (!position || !site) continue;
     while (radius < hexRadius(position)) addRing();
     const id = tileId(position);
     const cell = cells.get(id)!;
@@ -300,6 +509,7 @@ function layoutFor(
     reserved.add(id);
     reshaped.add(id);
     retired.add(receipt.siteId);
+    pinnedDams.set(id, site);
   }
 
   // Reserve chosen plots before assigning illustrative positions to older plants.
@@ -310,7 +520,7 @@ function layoutFor(
     while (radius < hexRadius(position)) addRing();
     const id = tileId(position);
     const cell = cells.get(id);
-    if (!cell || !available(cell)) continue;
+    if (!cell || !(available(cell) || acquiredPlantSite(id))) continue;
     const hydro =
       isConventionalHydro(facility) || facility.name === "Pumped Hydro";
     const offshore = facility.fuel === "Offshore Wind";
@@ -339,8 +549,7 @@ function layoutFor(
     projectedFacilities.add(facility.id);
   }
 
-  // A conventional site's reservoir remains after the plant retires. The existing
-  // commissioned inventory keeps its place reserved when several dams share one direction.
+  // Commissioned reservoirs keep their illustrative placements on older map versions.
   const namedHydro = new Map(
     facilities.flatMap((facility) =>
       isConventionalHydro(facility) && facility.hydroSiteId
@@ -365,7 +574,7 @@ function layoutFor(
     const site = getHydroSite(siteId);
     if (!site) continue;
     const position = plotNear(geography.center, site.lat, site.lon);
-    const nearby = firstSite(reservoirs, 1, available, position);
+    const nearby = firstSite(reservoirs, 1, clear, position);
     const cell =
       nearby && distance(nearby, position) <= 2
         ? nearby
@@ -403,13 +612,21 @@ function layoutFor(
       isConventionalHydro(facility) || facility.name === "Pumped Hydro";
     const offshore = facility.fuel === "Offshore Wind";
     const sites = hydro ? reservoirs : offshore ? sea : ordinary;
-    // A build without a selected parcel pays the outlying land price.
+    // A build without a selected parcel pays the outlying land price, and leaves land the
+    // company connected for a project of its own choosing.
+    const opening =
+      facility.minuteOperational !== undefined &&
+      facility.minuteOperational <= 0;
     const availableSite = (cell: Cell) =>
-      available(cell) &&
-      ((facility.minuteOperational !== undefined &&
-        facility.minuteOperational <= 0) ||
-        cell.terrain !== "city");
-    let cell = firstSite(sites, facility.id, availableSite);
+      clear(cell) && (opening || cell.terrain !== "city");
+    let cell =
+      (!opening &&
+        firstSite(
+          sites,
+          facility.id,
+          (cell) => availableSite(cell) && !bought.has(tileId(cell)),
+        )) ||
+      firstSite(sites, facility.id, availableSite);
     if (!cell) {
       // Off-window water resources use an illustrative site in their general direction.
       const fallback = firstSite(
@@ -447,21 +664,52 @@ function layoutFor(
 
   // The existing renderer uses the developed hex graph to draw suspended and submerged
   // connections. Trace representative paths to the home city without adding dispatch rules.
+  // The home city's own urban area is wired; a competitor's town and plants stop it.
   const developed = new Set(
-    connectedCityTiles(cells.values(), HOME).map(tileId),
+    connectedCityTiles(
+      [...cells.values()].filter((cell) => !competitorSites.has(tileId(cell))),
+      HOME,
+    ).map(tileId),
   );
+  const clearForLine = (cell: Cell) =>
+    !competitorSites.has(tileId(cell)) && !besideCompetitor.has(tileId(cell));
+  /** The shortest line to company land that stays clear of every competitor. */
+  const lineAround = (from: Cell) => {
+    const previous = new Map<Cell, Cell | undefined>([[from, undefined]]);
+    for (const [cell] of previous) {
+      for (const id of neighborIds(cell)) {
+        const next = cells.get(id);
+        if (!next || previous.has(next) || !clearForLine(next)) continue;
+        previous.set(next, cell);
+        if (!developed.has(id)) continue;
+        const line: Cell[] = [];
+        for (let at: Cell | undefined = cell; at; at = previous.get(at))
+          line.push(at);
+        return line;
+      }
+    }
+    return undefined;
+  };
   const connectToCity = (cell: Cell) => {
     let current = cell;
     while (!developed.has(tileId(current))) {
       developed.add(tileId(current));
       const { q, r } = current;
       const distanceFromCity = hexRadius(current);
-      const next = HEX_NEIGHBORS.flatMap(([dq, dr]) => {
+      const inward = HEX_NEIGHBORS.flatMap(([dq, dr]) => {
         const adjacent = cells.get(tileId({ q: q + dq, r: r + dr }));
         return adjacent && hexRadius(adjacent) < distanceFromCity
           ? [adjacent]
           : [];
       });
+      // Wires route around a competitor's town and plants where they can.
+      const open = inward.filter(clearForLine);
+      const detour = open.length ? undefined : lineAround(current);
+      if (detour) {
+        for (const step of detour) developed.add(tileId(step));
+        return;
+      }
+      const next = open.length ? open : inward;
       current =
         next.find((cell) => developed.has(tileId(cell))) ??
         next.find(land) ??
@@ -471,11 +719,12 @@ function layoutFor(
   // A plant on a bought tile is already wired by its receipt. Tracing a representative path
   // from it would hand over every tile along the way without paying for them.
   for (const id of placements.keys())
-    if (!bought.has(id)) connectToCity(cells.get(id)!);
+    if (!bought.has(id) && !acquiredSites.has(id))
+      connectToCity(cells.get(id)!);
 
   // Keep space for the next projects, even when all current wires end at occupied sites.
   // Choose the nearest vacant land after placing the fleet to preserve plant positions.
-  const vacant = (cell: Cell) => available(cell) && buildingLand(cell);
+  const vacant = (cell: Cell) => clear(cell) && buildingLand(cell);
   const connectedVacant = (cell: Cell) =>
     vacant(cell) && developed.has(tileId(cell));
   const unconnectedVacant = (cell: Cell) =>
@@ -497,24 +746,38 @@ function layoutFor(
   const buildSites = new Set(
     [...cells.values()].filter(connectedVacant).map(tileId),
   );
+  // The board the fleet needs before any land or company is bought. Named dams are surveyed
+  // on it: rings appended as the company grows never hold one, so buying land neither moves a
+  // dam nor takes it off the map list.
+  const surveyedRadius = grownBoardRadius(radius, [
+    Math.max(...Array.from(developed, (id) => hexRadius(cells.get(id)!))),
+  ]);
+  // A bought company's town and plants are wired by the purchase itself.
+  for (const id of acquiredSites) developed.add(id);
   // Extend after siting and wiring the fleet so the extra land never moves an opening plot.
   const openingExtent = Math.max(
     ...Array.from(developed, (id) => hexRadius(cells.get(id)!)),
   );
-  while (radius < openingExtent + STARTING_TERRITORY_BUFFER) addRing();
+  // The board grows as the company does: wired, acquired and bought land keeps spare rings
+  // beyond it. Paid sites stay on the board even after the fleet shrinks. Rings are appended
+  // after siting plants and their connections, so growth never moves an existing tile.
+  const boardRadius = grownBoardRadius(radius, [
+    openingExtent,
+    ...[...bought].flatMap((id) => {
+      const position = regionalTileCoordinates(id);
+      return position ? [hexRadius(position)] : [];
+    }),
+  ]);
+  // Sample past a small board for the dam banks below, which then draws only its own rings.
+  const waterRadius = Math.max(surveyedRadius, DAM_WATER_RADIUS);
+  while (radius < Math.max(boardRadius, waterRadius)) addRing();
 
-  // Keep paid sites on the board even after the fleet shrinks. Extend the layout
-  // after siting plants and their connections so purchased rings cannot move them.
-  for (const id of bought) {
-    const position = regionalTileCoordinates(id);
-    if (!position) continue;
-    while (radius < hexRadius(position)) addRing();
-  }
-
-  const siteOnTile = new Map<FrontierTerritoryId, HydroSite>();
+  const siteOnTile = new Map(pinnedDams);
   const offMapHydroSites: HydroSite[] = [];
   if (namedSiting) {
-    const dams = remainingNamedDams(game, facilities, namedSiting);
+    const dams = remainingNamedDams(game, facilities, namedSiting).filter(
+      ({ id }) => !retired.has(id),
+    );
     const projection = regionalProjection(geography.center);
     const candidates = dams.flatMap((site) => {
       const position = projection.project({ lat: site.lat, long: site.lon });
@@ -525,6 +788,7 @@ function layoutFor(
         if (
           !cell ||
           !regionalTileCoordinates(id) ||
+          hexRadius(cell) > surveyedRadius ||
           !available(cell) ||
           isCityTerrain(cell) ||
           !freshwater(cell) ||
@@ -550,17 +814,25 @@ function layoutFor(
     offMapHydroSites.push(...dams.filter(({ id }) => !mapped.has(id)));
   }
 
+  for (const id of pinnedDams.keys()) reserved.delete(id);
   const tiles: RegionalTile[] = [];
+  // Unsurveyed rivers leave a board by its rim: the drawn one, and the banks' wider one.
   const offMapRiverEdges = new Map<FrontierTerritoryId, number | null>();
+  const bankRiverEdges = new Map<FrontierTerritoryId, number | null>();
+  const riverExit = (cell: Cell, rings: number) => {
+    const edge = HEX_NEIGHBORS.findIndex(([dq, dr]) => {
+      const next = { q: cell.q + dq, r: cell.r + dr };
+      return (
+        !(cells.has(tileId(next)) && hexRadius(next) <= rings) &&
+        geography.terrainAt(next) === "river"
+      );
+    });
+    return edge >= 0 ? edge : null;
+  };
   for (const [id, cell] of cells) {
     if (cell.terrain === "river" && cell.waterMask === undefined) {
-      const edge = HEX_NEIGHBORS.findIndex(([dq, dr]) => {
-        const next = { q: cell.q + dq, r: cell.r + dr };
-        return (
-          !cells.has(tileId(next)) && geography.terrainAt(next) === "river"
-        );
-      });
-      offMapRiverEdges.set(id, edge >= 0 ? edge : null);
+      offMapRiverEdges.set(id, riverExit(cell, boardRadius));
+      bankRiverEdges.set(id, riverExit(cell, waterRadius));
     }
     const singleLake =
       cell.terrain === "lake" &&
@@ -573,39 +845,70 @@ function layoutFor(
       ...(singleLake ? { singleLake: true as const } : {}),
     };
     const facility = placements.get(id);
+    const competitorTown = competitorSites.get(id);
     const named = siteOnTile.get(id);
     const occupiedSiteId = facility?.hydroSiteId;
     const hydroSiteId = named?.id ?? occupiedSiteId;
     tiles.push(
       id === tileId(HOME)
         ? { ...base, city: { name: geography.city, size: citySize } }
-        : {
-            ...base,
-            siteKind:
-              freshwater(cell) && (!namedSiting || hydroSiteId)
-                ? "hydro"
-                : offshoreWater(cell)
-                  ? "wind"
-                  : "general",
-            maxPeakW:
-              named?.maxPeakW ??
-              (namedSiting && occupiedSiteId
-                ? getHydroSite(occupiedSiteId)?.maxPeakW
-                : undefined) ??
-              facility?.peakW ??
-              0,
-            ...(hydroSiteId ? { hydroSiteId } : {}),
-          },
+        : competitorTown && !competitorTown.assetId
+          ? {
+              ...base,
+              city: {
+                name: competitorTown.competitor.town,
+                size: citySizeFor(competitorTown.competitor.customers),
+              },
+            }
+          : {
+              ...base,
+              siteKind:
+                freshwater(cell) && (!namedSiting || hydroSiteId)
+                  ? "hydro"
+                  : offshoreWater(cell)
+                    ? "wind"
+                    : "general",
+              maxPeakW:
+                named?.maxPeakW ??
+                (namedSiting && occupiedSiteId
+                  ? getHydroSite(occupiedSiteId)?.maxPeakW
+                  : undefined) ??
+                facility?.peakW ??
+                0,
+              ...(hydroSiteId ? { hydroSiteId } : {}),
+            },
     );
   }
+  const occupiedDam = ({ id }: RegionalTile) => {
+    const facility = placements.get(id) ?? competitorSites.get(id)?.facility;
+    return reshaped.has(id) || (!!facility && isConventionalHydro(facility));
+  };
+  const banked = new Map(
+    bankDamSites(
+      tiles.filter((tile) => hexRadius(tile) <= waterRadius),
+      (tile) => tile.siteKind === "hydro" || occupiedDam(tile),
+      regionalDrainage(game.location),
+      bankRiverEdges,
+      occupiedDam,
+    ).map((tile) => [tile.id, tile] as const),
+  );
+  const bankedTiles = tiles
+    .filter((tile) => hexRadius(tile) <= boardRadius)
+    .map((tile) => banked.get(tile.id) ?? tile);
+  for (const tile of bankedTiles) {
+    const site = siteOnTile.get(tile.id);
+    if (site && tile.damOutlet === undefined) offMapHydroSites.push(site);
+  }
   return {
-    tiles,
+    tiles: bankedTiles,
     offMapRiverEdges,
     offMapHydroSites,
     developed,
     reserved,
     reshaped,
     buildSites,
+    competitorSites,
+    acquiredSites,
     facilityIds: new Map(
       [...placements].map(([id, facility]) => [id, facility.id]),
     ),
@@ -649,6 +952,7 @@ function regionalLayout(
     game.commissionedHydroSiteIds,
     game.retiredRegionalDams,
     game.regionalConnections?.map(({ tileId }) => tileId),
+    game.utilityExpansion?.acquisitions.map(({ targetId }) => targetId),
     facilities.map(
       ({
         id,
@@ -692,6 +996,10 @@ function regionalLayout(
         citySize,
         namedSiting,
         new Set(game.regionalConnections?.map(({ tileId }) => tileId)),
+        utilityMarketFor(game)?.competitors,
+        new Set(
+          game.utilityExpansion?.acquisitions.map(({ targetId }) => targetId),
+        ),
       ),
     };
     layouts.set(game.location, cached);
@@ -745,6 +1053,8 @@ export function regionalMapViews(
       reserved,
       reshaped,
       buildSites,
+      competitorSites,
+      acquiredSites,
       facilityIds,
     },
     utility,
@@ -760,8 +1070,20 @@ export function regionalMapViews(
     (game.regionalConnections ?? []).map(({ tileId }) => tileId),
   );
   const pending = pendingTileConnections(game);
-  const owns = ({ id }: RegionalTile) => developed.has(id) || receipts.has(id);
+  // A competitor's town and plants stay its own until the company buys it.
+  const competitorOwned = (id: FrontierTerritoryId) =>
+    competitorSites.has(id) && !acquiredSites.has(id);
+  const owns = ({ id }: RegionalTile) =>
+    !competitorOwned(id) && (developed.has(id) || receipts.has(id));
   const fade = territoryFade(tiles.filter(owns));
+  const homeUtility = utilityMarketFor(game)?.home.id;
+  const cityUtility = ({ id, city }: TerritoryTileDefinition) => {
+    const utilityId =
+      city &&
+      (competitorSites.get(id as FrontierTerritoryId)?.competitor.id ??
+        homeUtility);
+    return utilityId ? { utilityId } : {};
+  };
   const views = tiles.map((tile): TerritoryTileView => {
     const bought = receipts.has(tile.id);
     const connection = pending.get(tile.id);
@@ -770,6 +1092,37 @@ export function regionalMapViews(
     const facilityId = facilityIds.get(tile.id);
     const facility =
       facilityId === undefined ? undefined : current.get(facilityId);
+    const seller = competitorOwned(tile.id)
+      ? competitorSites.get(tile.id)
+      : undefined;
+    if (seller) {
+      const asset = seller.facility;
+      return {
+        tile,
+        groundClimate,
+        offMapRiverEdge: offMapRiverEdges.get(tile.id),
+        ownerName: seller.competitor.name,
+        ownerKey: seller.competitor.id,
+        owned: false,
+        developed: true,
+        acquisitionId: seller.competitor.id,
+        ...cityUtility(tile),
+        ...(asset
+          ? {
+              facility: {
+                name: asset.name ?? asset.fuel ?? "Generator",
+                ...(asset.fuel !== undefined ? { fuel: asset.fuel } : {}),
+                peakW: asset.peakW ?? 0,
+                ...(asset.peakWh !== undefined ? { peakWh: asset.peakWh } : {}),
+                yearsToBuildLeft: 0,
+              },
+            }
+          : {}),
+        reserved: true,
+        visibilityDistance: fade(tile),
+        disaster: readDisaster(tile, undefined),
+      };
+    }
     return {
       tile,
       groundClimate,
@@ -778,6 +1131,7 @@ export function regionalMapViews(
       ownerKey: owned ? "you" : undefined,
       owned,
       developed: wired,
+      ...cityUtility(tile),
       ...(connection ? { connection } : {}),
       facility,
       operatingFacility: facility,
@@ -799,7 +1153,7 @@ export function regionalMapViews(
   const reached = new Set(
     views.filter(({ owned }) => owned).map(({ tile }) => tile.id),
   );
-  return views.map((view) => {
+  const offered = views.map((view) => {
     const { tile } = view;
     return !view.owned &&
       !view.reserved &&
@@ -812,6 +1166,50 @@ export function regionalMapViews(
       ? { ...view, connectable: true }
       : view;
   });
+  return holdLessonSite(game, offered);
+}
+
+/**
+ * The connected site nearest home, inside the guided view, that suits a lesson's project.
+ * Outlying land comes first: a city parcel costs a lesson's budget far more.
+ */
+export function guidedProjectSite(
+  views: readonly TerritoryTileView[],
+  guide: TutorialBuildGuide,
+): TerritoryTileDefinition | undefined {
+  const technology = {
+    name: guide.name,
+    fuel: guide.fuel,
+    peakWh: guide.storage ? guide.size : undefined,
+  } as Pick<FacilityShoppingType, "name" | "fuel" | "peakWh">;
+  return regionalProjectSites(views, technology)
+    .filter((tile) => withinGuidedMap(tile))
+    .sort(
+      (a, b) =>
+        Number(isCityTerrain(a)) - Number(isCityTerrain(b)) ||
+        hexRadius(a) - hexRadius(b) ||
+        a.q - b.q ||
+        a.r - b.r,
+    )[0];
+}
+
+/** A lesson step that prepares an order keeps other projects off the site it will guide to. */
+function holdLessonSite(
+  game: GameType,
+  views: TerritoryTileView[],
+): TerritoryTileView[] {
+  const guide =
+    game.tutorialStep >= 0
+      ? getTutorialStep(game)?.reservedBuildGuide
+      : undefined;
+  const held = guide && guidedProjectSite(views, guide)?.id;
+  return held
+    ? views.map((view) =>
+        view.tile.id === held
+          ? { ...view, buildSite: false, reserved: true }
+          : view,
+      )
+    : views;
 }
 
 /** Regional plots can extend beyond the original atlas as a fleet grows. */
@@ -823,7 +1221,7 @@ export function regionalTileCoordinates(
   if (!match) return undefined;
   const position = { q: Number(match[1]), r: Number(match[2]) };
   // Allow validated plots in the new outer rings as well as the original placement area.
-  const maxRadius = REGIONAL_MAP_RADIUS + 8 + STARTING_TERRITORY_BUFFER;
+  const maxRadius = MAX_REGIONAL_PLACEMENT_RADIUS;
   return tileId(position) === id &&
     hexRadius(position) > 0 &&
     hexRadius(position) <= maxRadius
@@ -899,4 +1297,50 @@ export function validRegionalPlacements(
     const position = regionalTileCoordinates(plot);
     return position !== undefined && facilityIds.get(tileId(position)) === id;
   });
+}
+
+/** Where each competitor's town and plants stand on this game's regional board. */
+export function regionalCompetitorSites(
+  game: GameType,
+): ReadonlyMap<
+  FrontierTerritoryId,
+  { competitorId: string; assetId?: string }
+> {
+  regionalMapViews(game);
+  const sites = layouts.get(game.location)?.layout.competitorSites;
+  return new Map(
+    [...(sites ?? [])].map(([id, site]) => [
+      id,
+      {
+        competitorId: site.competitor.id,
+        ...(site.assetId ? { assetId: site.assetId } : {}),
+      },
+    ]),
+  );
+}
+
+/**
+ * A competitor can be bought once company territory touches it: any wired tile the company
+ * owns, on land or water, beside one of the competitor's tiles.
+ */
+export function bordersCompetitor(
+  game: GameType,
+  competitorId: string,
+): boolean {
+  if (!marketCompetitor(utilityMarketFor(game), competitorId)) return false;
+  const views = regionalMapViews(game);
+  const wired = new Set(
+    views
+      .filter(
+        ({ owned, developed, connection }) => owned && developed && !connection,
+      )
+      .map(({ tile }) => tileId(tile)),
+  );
+  return views.some(
+    ({ tile, acquisitionId }) =>
+      acquisitionId === competitorId &&
+      HEX_NEIGHBORS.some(([dq, dr]) =>
+        wired.has(tileId({ q: tile.q + dq, r: tile.r + dr })),
+      ),
+  );
 }

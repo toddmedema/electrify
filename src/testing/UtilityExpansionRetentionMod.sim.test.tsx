@@ -60,7 +60,11 @@ it("preserves completed mod retention goals through acquisitions and save/resume
   const fixture = EXPANSION_BALANCE_CASES.find(
     ({ id }) => id === "valley-electric-firm-loan",
   )!;
-  const scheduledActions = expansionBalanceActions(fixture, 12345);
+  const scheduledActions = [
+    ...expansionBalanceActions(fixture, 12345),
+    // Wire land to Ridge's border so the late purchase below can be quoted.
+    { month: 200, type: "connect" as const, targetId: "ridge-electric" },
+  ];
   let completed: ReturnType<typeof gameObjectiveResults>[number] | undefined;
   let beforeObservations:
     ObjectiveProgress["entries"][number]["observations"] | undefined;
@@ -187,7 +191,16 @@ it("preserves completed mod retention goals through acquisitions and save/resume
       quoteKey: earlierQuote.quoteKey,
     }),
   );
-  expect(earlier.utilityExpansion!.acquisitions).toHaveLength(2);
+  // Valley and the two towns, then Ridge.
+  expect(
+    earlier.utilityExpansion!.acquisitions.map(({ targetId }) => targetId),
+  ).toEqual([
+    ...beforeDeadline!.utilityExpansion!.acquisitions.map(
+      ({ targetId }) => targetId,
+    ),
+    "ridge-electric",
+  ]);
+  expect(beforeDeadline!.utilityExpansion!.acquisitions).toHaveLength(3);
   expect(earlier.objectiveProgress!.retentionBaseline).toBe(
     oldBaseline + earlierQuote.customers,
   );
@@ -214,7 +227,12 @@ it("preserves completed mod retention goals through acquisitions and save/resume
       quoteKey: laterQuote.quoteKey,
     }),
   );
-  expect(later.utilityExpansion!.acquisitions).toHaveLength(2);
+  expect(
+    later.utilityExpansion!.acquisitions.map(({ targetId }) => targetId),
+  ).toEqual([
+    ...game.utilityExpansion!.acquisitions.map(({ targetId }) => targetId),
+    "ridge-electric",
+  ]);
   expect(expansionRetentionBaseline(later)).toBe(
     scoredProgress.retentionBaseline + laterQuote.customers,
   );

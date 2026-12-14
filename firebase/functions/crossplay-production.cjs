@@ -9,6 +9,7 @@ const { CrossplayError } = require("./crossplay-errors.cjs");
 const { createCrossplay } = require("./crossplay-http.cjs");
 const { steamUser } = require("./crossplay-identity.cjs");
 const { createStore, createWriter } = require("./crossplay-store.cjs");
+const { createCoopScores } = require("./coop-scores.cjs");
 
 const secrets = {
   writer: defineSecret("COOP_FIREBASE_WRITER_API_KEY"),
@@ -47,7 +48,6 @@ function registerCrossplay(adminApp) {
       relayPolicy,
     });
     const checkpoints = require("./coop-checkpoints.cjs");
-    const campaignRules = require("./build/compatibility.json");
     const bucket = getStorage(adminApp).bucket(checkpointBucket);
     const transfer = (operation, context, body) =>
       checkpoints.handle(operation, { ...context, bucket }, body);
@@ -56,7 +56,7 @@ function registerCrossplay(adminApp) {
       (await db.doc("coopSettings/runtime").get()).data()?.stopped === true;
     const service = createCrossplay({
       store,
-      campaignRules,
+      scores: createCoopScores(db),
       verifyGoogle: (token) => auth.verifyIdToken(token, true),
       verifySteam: steamKey
         ? (ticket) =>

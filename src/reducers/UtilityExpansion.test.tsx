@@ -10,7 +10,8 @@ import cloneDeep from "lodash.clonedeep";
 import { createGame } from "../testing/Simulator";
 import { copyOfficialGame } from "../testing/OfficialScenarioExecutionFixtures";
 import { GENERATORS } from "../data/Facilities";
-import { MUNICIPAL_UTILITIES } from "../data/MunicipalUtilities";
+import { ACROSS_THE_VALLEY_MARKET } from "../data/UtilityExpansion";
+import { borderingGame } from "../testing/AcquisitionFixtures";
 import { MINUTES_PER_MONTH, getDateFromMinute } from "../helpers/DateTime";
 import { facilityCashBack } from "../helpers/Financials";
 import { currentTick } from "../helpers/GameSelectors";
@@ -38,7 +39,8 @@ import reducer, {
 } from "./Game";
 import { acquireUtility } from "./GameActions";
 
-function ready(_targetId: UtilityTargetId = "valley-electric") {
+/** The opening game: listings are visible, but no seller borders company land yet. */
+function opening() {
   const game = createGame({
     scenarioId: 116,
     seed: 12345,
@@ -46,6 +48,10 @@ function ready(_targetId: UtilityTargetId = "valley-electric") {
   });
   currentTick(game)!.cash = 2e9;
   return game;
+}
+/** Company land borders both regional utilities, so either can be bought. */
+function ready(_targetId: UtilityTargetId = "valley-electric") {
+  return borderingGame(["valley-electric", "ridge-electric"]);
 }
 function buy(
   game: GameType,
@@ -63,12 +69,8 @@ function buy(
 }
 
 it("gives regional and municipal sellers stable, seed-specific opening ages", () => {
-  const game = ready();
-  const sellers = [
-    "valley-electric",
-    "ridge-electric",
-    ...MUNICIPAL_UTILITIES.map(({ id }) => id),
-  ];
+  const game = opening();
+  const sellers = ACROSS_THE_VALLEY_MARKET.competitors.map(({ id }) => id);
   const sellerAges = (state: GameType) =>
     sellers.flatMap((id) =>
       utilityOffer(state, id)!.facilities.map(({ ageYears }) => ageYears),
@@ -81,7 +83,7 @@ it("gives regional and municipal sellers stable, seed-specific opening ages", ()
     expect(age).toBeLessThanOrEqual(30);
   }
   expect(new Set(ages).size).toBeGreaterThan(1);
-  expect(sellerAges(ready())).toEqual(ages);
+  expect(sellerAges(opening())).toEqual(ages);
   expect(sellerAges({ ...game, seed: 61 })).not.toEqual(ages);
   const restored = parseSave(serializeSave(game))!.game;
   expect(sellerAges(restored)).toEqual(ages);
@@ -90,7 +92,7 @@ it("gives regional and municipal sellers stable, seed-specific opening ages", ()
 });
 
 it("updates the listing and financed purchase when a seller's generators are older", () => {
-  const game = ready();
+  const game = opening();
   const purchase = utilityOffer(game, "valley-electric")!;
   const totalPlantValue = (openingBookValue: boolean) =>
     acquisitionAssets(game, "valley-electric", openingBookValue)!.reduce(
@@ -102,10 +104,27 @@ it("updates the listing and financed purchase when a seller's generators are old
     totalPlantValue(false) - totalPlantValue(true),
     4,
   );
-  const bought = buy(game);
+  const bought = buy(ready());
   expect(
     parseSave(serializeSave(bought))?.game.utilityExpansion?.loans,
   ).toEqual(bought.utilityExpansion!.loans);
+});
+
+it("refuses a seller until wired company land borders one of its tiles", () => {
+  const game = opening();
+  expect(utilityOffer(game, "valley-electric")).toBeDefined();
+  expect(acquisitionQuote(game, "valley-electric")).toBeUndefined();
+  const listed = acquisitionQuote(ready(), "valley-electric")!;
+  expect(
+    reducer(
+      game,
+      acquireUtility({
+        targetId: "valley-electric",
+        financed: true,
+        quoteKey: listed.quoteKey,
+      }),
+    ),
+  ).toBe(game);
 });
 
 it("requires a current quote and enough cash without a connection before changing any state", () => {
@@ -373,7 +392,7 @@ it.each([
 );
 
 it("announces inherited supply expiry exactly once at the end of the term", () => {
-  const game = ready();
+  const game = opening();
   game.date = getDateFromMinute(239 * MINUTES_PER_MONTH, 2005);
   recordExpansionMilestones(game);
   expect(game.reportedEventKeys).not.toContain("scenario-116-contract-expiry");

@@ -6,8 +6,8 @@ fixed 2020s snapshot. This replaces the six fixed proxies (and the 445 kg/MWh wo
 fallback most neighbours used) from `ImportEmissions.ts`.
 
 The legacy Green Uplands catalogue record remains fallback metadata for old saves.
-Across the Valley now offers this land as an unnamed general-building parcel, with no
-transmission or market purchase. The catalogue record reuses the ISO New England proxy
+Across the Valley no longer has a separate parcel for it; the regional map's ordinary
+land replaces it, with no transmission or market purchase. The catalogue record reuses the ISO New England proxy
 already used by Valley and Ridge. Its external supply, demand and base price are zero;
 it does not provide a market or attribute regional-grid emissions to plants built there.
 

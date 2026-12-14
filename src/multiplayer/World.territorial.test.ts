@@ -22,13 +22,7 @@ import { sizeCustomGameFleet } from "../helpers/CustomGameFleet";
 import { generateNewTimeline } from "../reducers/Game";
 import { GENERATORS, STORAGE, getBuildFacilityQuote } from "../data/Facilities";
 import { facilityConstructionReview } from "../helpers/FacilityConstructionReview";
-import {
-  projectMapSites,
-  projectReview,
-  projectSiteCapitalCost,
-  projectSiteQuote,
-  selectProject,
-} from "../helpers/ProjectBuild";
+import { selectProject } from "../helpers/ProjectBuild";
 import { hexRadius, regionalHexes } from "../data/RegionalGeography";
 import { peerCorridorId } from "../data/Multiplayer";
 import { facilityExpansionQuote } from "../helpers/FacilityExpansion";
@@ -44,10 +38,7 @@ import {
 } from "../helpers/MultiplayerTerritory";
 import { getTerrainModifiers } from "../helpers/TerrainModifiers";
 import { HEX_NEIGHBORS } from "../helpers/HexNeighbors";
-import {
-  territoryHexDistance,
-  tileFitsFacility,
-} from "../helpers/TerritoryTiles";
+import { territoryHexDistance } from "../helpers/TerritoryTiles";
 import { withRegionalStartingFleet } from "../helpers/RegionalStartingFleet";
 import { COOP_TEST_SPEC, coopSeats } from "../testing/MultiplayerFixtures";
 import { getSimLocation, loadSimData, simCities } from "../testing/SimData";
@@ -764,7 +755,7 @@ test("fades from each player's property and leaves the fade unchanged when a lin
   expect(distances(roomView(world, "0").game!)[target]).toBe(0);
 });
 
-test("loads both published territorial board versions and preserves the sampled board on resume", () => {
+test("preserves the sampled territory board across current-format saves", () => {
   loadSimData("PIT");
   try {
     const spec: MatchSpec = {
@@ -783,18 +774,14 @@ test("loads both published territorial board versions and preserves the sampled 
       "pit-1",
       "epoch",
     );
-    // Exact match recorded on the deployed master d6745546.
-    const old = save(v1);
-    old.gameSchema = 28;
-    old.rules =
-      "coop-2-2042c23bfc633ac2af2ed66e310f561043f220bd925052f9167d9ef9b7d9db0a";
-    expect(old.grids[3].multiplayer?.territorial?.startingTileIds).toEqual([
+    const savedV1 = save(v1);
+    expect(savedV1.grids[3].multiplayer?.territorial?.startingTileIds).toEqual([
       "frontier:3:-3",
       "frontier:2:-3",
       pinnedTile,
       "frontier:4:-4",
     ]);
-    const restored = hydrateWorld(old);
+    const restored = hydrateWorld(savedV1);
     expect(restored.grids[3].multiplayer?.territorial).toEqual(
       v1.grids[3].multiplayer?.territorial,
     );
@@ -815,19 +802,7 @@ test("loads both published territorial board versions and preserves the sampled 
     expect(multiplayerTerritoryTile(v2.grids[3], pinnedTile)?.terrain).toBe(
       "river",
     );
-    const published = save(v2);
-    published.gameSchema = 32;
-    published.rules =
-      "coop-2-b7d45265d297f8febbae5da0c7dc7c76581fb81683cc487aadbafa5e92b67f2d";
-    expect(hydrateWorld(published).grids[3].multiplayer?.territorial).toEqual(
-      v2.grids[3].multiplayer?.territorial,
-    );
-    // The deployed master af940266 used schema 33 and the version 2 board.
-    const previous = save(v2);
-    previous.gameSchema = 33;
-    previous.rules =
-      "coop-2-da933e89864edba489bd3074ebf1a90b936e22a37770f032745296722bfe5f82";
-    expect(multiplayerTerritoryTiles(hydrateWorld(previous).grids[3])).toEqual(
+    expect(multiplayerTerritoryTiles(hydrateWorld(save(v2)).grids[3])).toEqual(
       multiplayerTerritoryTiles(v2.grids[3]),
     );
     const v3 = createWorld(
@@ -1234,7 +1209,7 @@ test.each([
   },
 );
 
-test("lets a starting grid put its inherited dams back on their own plots", () => {
+test("rebuilds inherited shared dams at equal output during setup and after play starts", () => {
   const spec: MatchSpec = {
     ...COOP_TEST_SPEC,
     territorialVersion: 3,
@@ -1328,17 +1303,21 @@ test("lets a starting grid put its inherited dams back on their own plots", () =
   expect(
     action(world, seats[0].id, "sellFacility", built().id),
   ).toBeUndefined();
-  // Once the clock runs a sold dam stays sold, and its plot is as the map drew it.
+  for (const { id } of seats)
+    expect(send(world, id, { kind: "speed", speed: "SLOW" })).toBeUndefined();
+  const openingMinute = world.grids[0].date.minute;
+  stepWorld(world);
+  expect(world.grids[0].date.minute).toBeGreaterThan(openingMinute);
+  // The opening plot remains reusable after the clock starts.
   expect(
     multiplayerBuildAvailability(world.grids[0], dam, dam.tileId).buildable,
-  ).toBe(false);
+  ).toBe(true);
   expect(multiplayerTerritoryTile(world.grids[0], dam.tileId)).toEqual(
     multiplayerTerritoryTile(standard.grids[0], dam.tileId),
   );
-  // The other companies keep theirs through a save.
-  expect(sites(restoreWorld(save(world), "running")).slice(1)).toEqual(
-    sites(standard).slice(1),
-  );
+  expect(rebuild(0, dam)).toBeUndefined();
+  expect(built().yearsToBuildLeft).toBeGreaterThan(0);
+  expect(sites(restoreWorld(save(world), "running"))).toEqual(sites(standard));
 });
 
 test("automatic Hydro placement skips a named site already rebuilt on another legacy plot", () => {
@@ -1542,151 +1521,6 @@ test("opening forecasts reflect each company's wind site before anyone acts", ()
   expect(forest).toBeDefined();
   expect(hills!.currentSupply).toBeGreaterThan(forest!.currentSupply);
   expect(hills!.nextSupply).toBeGreaterThan(forest!.nextSupply);
-});
-
-const adjacentSolar = { name: "Solar", fuel: "Sun", peakW: 1e6 } as const;
-
-test("co-op project maps price buildable adjacent tiles alongside owned sites", () => {
-  const world = create();
-  const game = roomView(world, "0").game!;
-  const views = multiplayerTerritoryViews(game);
-  const candidate = views.find(
-    ({ tile, connectable, reserved }) =>
-      connectable && !reserved && tileFitsFacility(tile, adjacentSolar),
-  )!;
-  const claim = multiplayerClaimQuote(game, candidate.tile.id)!;
-  const sites = projectMapSites(game, adjacentSolar, views);
-  expect(sites.get(candidate.tile.id)).toMatchObject({
-    owned: false,
-    connection: claim,
-    connectionCost: claim.price,
-  });
-  const offered = sites.get(candidate.tile.id)!;
-  expect(projectSiteQuote(game, adjacentSolar, candidate.tile.id)).toEqual(
-    offered,
-  );
-  expect(projectSiteCapitalCost(offered)).toBe(
-    offered.facility.buildCost + claim.price,
-  );
-  expect([...sites.values()].some(({ owned }) => owned)).toBe(true);
-  expect(
-    [...sites.values()].every(({ tile }) =>
-      views.some(
-        (view) => view.tile.id === tile.id && (view.owned || view.connectable),
-      ),
-    ),
-  ).toBe(true);
-});
-
-test.each([
-  [false, false],
-  [false, true],
-  [true, false],
-])(
-  "the host settles a combined claim and build with starting-grid=%s, financed=%s",
-  (buildingStartingGrid, financed) => {
-    const world = createWorld(
-      {
-        ...COOP_TEST_SPEC,
-        territorialVersion: 1,
-        buildStartingGrid: buildingStartingGrid,
-      },
-      coopSeats(2),
-      "adjacent-build",
-      "opening",
-    );
-    const game = roomView(world, "0").game!;
-    const candidate = multiplayerTerritoryViews(game).find(
-      ({ tile, connectable, reserved }) =>
-        connectable && !reserved && tileFitsFacility(tile, adjacentSolar),
-    )!.tile;
-    const claim = multiplayerClaimQuote(game, candidate.id)!;
-    const facility = getBuildFacilityQuote(
-      game,
-      adjacentSolar,
-      undefined,
-      candidate.id,
-    )!;
-    const construction = facilityConstructionReview(
-      game,
-      facility,
-      financed,
-      candidate.id,
-    );
-    const order = {
-      facility: adjacentSolar,
-      tileId: candidate.id,
-      financed,
-      reviewKey: construction.key,
-      connectionQuoteKey: claim.quoteKey,
-    };
-    const before = currentTick(world.grids[0])!.cash;
-    const required = claim.price + construction.terms.amountDue;
-    const short = hydrateWorld(save(world));
-    currentTick(short.grids[0])!.cash = required - 1;
-    expect(action(short, "0", "buildFacility", order)).toMatch(/cash/i);
-    expect(currentTick(short.grids[0])!.cash).toBe(required - 1);
-    expect(short.grids[0].multiplayer!.territorial!.claims).toEqual([]);
-    expect(short.grids[0].facilities).toHaveLength(game.facilities.length);
-    expect(
-      action(world, "0", "buildFacility", { ...order, reviewKey: "old terms" }),
-    ).toMatch(/review/i);
-    expect(currentTick(world.grids[0])!.cash).toBe(before);
-
-    expect(action(world, "0", "buildFacility", order)).toBeUndefined();
-    const built = world.grids[0];
-    expect(built.facilities).toHaveLength(game.facilities.length + 1);
-    expect(built.facilities[0]).toMatchObject({
-      name: "Solar",
-      tileId: candidate.id,
-    });
-    expect(built.facilities[0].yearsToBuildLeft > 0).toBe(
-      !buildingStartingGrid,
-    );
-    expect(currentTick(built)!.cash).toBeCloseTo(before - required, 2);
-    const claims = [
-      { tileId: candidate.id, price: claim.price, minute: game.date.minute },
-    ];
-    expect(built.multiplayer!.territorial!.claims).toEqual(claims);
-    expect(
-      roomView(world, "1").game!.multiplayer!.tileOwners![candidate.id]?.seat,
-    ).toBe("0");
-    expect(
-      hydrateWorld(save(world)).grids[0].multiplayer!.territorial!.claims,
-    ).toEqual(claims);
-    expect(action(world, "0", "buildFacility", order)).toMatch(
-      /unavailable|changed/i,
-    );
-    expect(currentTick(world.grids[0])!.cash).toBeCloseTo(before - required, 2);
-  },
-);
-
-test("a competing shared claim invalidates the combined order without charging the loser", () => {
-  const world = create();
-  const first = roomView(world, "0").game!;
-  const candidate = multiplayerTerritoryTiles(first).find(
-    (tile) =>
-      tileFitsFacility(tile, adjacentSolar) &&
-      multiplayerClaimQuote(first, tile.id),
-  )!;
-  const reviewed = projectSiteQuote(first, adjacentSolar, candidate.id);
-  if (!reviewed.facility || !reviewed.connection)
-    throw new Error("Expected a shared adjacent quote");
-  const order = {
-    facility: adjacentSolar,
-    tileId: candidate.id,
-    financed: false,
-    reviewKey: projectReview(first, reviewed, false).buildKey,
-    connectionQuoteKey: reviewed.connection.quoteKey,
-  };
-  const cash = currentTick(world.grids[0])!.cash;
-  claimUntil(world, "1", ({ id }) => id === candidate.id);
-  expect(action(world, "0", "buildFacility", order)).toMatch(/unavailable/i);
-  expect(currentTick(world.grids[0])!.cash).toBe(cash);
-  expect(world.grids[0].facilities).toHaveLength(first.facilities.length);
-  expect(
-    roomView(world, "0").game!.multiplayer!.tileOwners![candidate.id]?.seat,
-  ).toBe("1");
 });
 
 test("a host orders competing claims and charges only the winning company", () => {
@@ -2002,7 +1836,7 @@ test("two bordering owners co-sign atomically, restore the crossing and trade on
     action(world, "0", "buildTransmissionLine", { ...propose, border }),
   ).toBeUndefined();
   expect(roomView(world, "1").game!.multiplayer!.peers![0]).toMatchObject({
-    connectionRequestedBy: "Player 0",
+    connectionRequestedBy: world.seats[0].name,
     connectionProposalRevision: world.revision,
     connected: false,
   });

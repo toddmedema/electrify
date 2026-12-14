@@ -25,10 +25,7 @@ import {
   terrainSuitsTechnology,
   type SitedTechnology,
 } from "./TechnologySiting";
-import { territoryBuildAvailability } from "./Territories";
 import {
-  getTerritoryTiles,
-  hasTerritoryNetwork,
   tileFitsFacility,
   tileSupportsFacilityTechnology,
 } from "./TerritoryTiles";
@@ -113,8 +110,8 @@ describe("tile-level eligibility, for every terrain and site label", () => {
     terrain: TerrainType,
     siteKind: (typeof SITE_KINDS)[number],
   ): TerritoryTileDefinition => ({
-    id: `parcel-1:site-0`,
-    territoryId: "parcel-1",
+    id: "frontier:1:0",
+    territoryId: "frontier:1:0",
     q: 0,
     r: 0,
     terrain,
@@ -171,12 +168,10 @@ describe("tile-level eligibility, for every terrain and site label", () => {
 describe.each(allScenarioIds)("scenario %i", (scenarioId) => {
   const game = createGame({ scenarioId, seed: 20261201 });
   currentTick(game)!.cash = 5e10;
-  const network = hasTerritoryNetwork(game);
 
   it("offers bound technologies only on tiles with their resource", () => {
-    const tiles = network
-      ? getTerritoryTiles(game)
-      : regionalMapViews(game).map(({ tile }) => tile);
+    const views = regionalMapViews(game);
+    const tiles = views.map(({ tile }) => tile);
     expect(tiles.length).toBeGreaterThan(0);
     for (const tech of BOUND) {
       expectOnlyNeededTerrain(
@@ -186,24 +181,6 @@ describe.each(allScenarioIds)("scenario %i", (scenarioId) => {
         tech,
         `scenario ${scenarioId} supports`,
       );
-      if (network) {
-        for (const tile of tiles) {
-          const availability = territoryBuildAvailability(
-            game,
-            asFacility(tech),
-            tile.territoryId,
-            tile.id,
-          );
-          if (availability.buildable)
-            expectOnlyNeededTerrain(
-              [tile],
-              tech,
-              `scenario ${scenarioId} build`,
-            );
-        }
-        continue;
-      }
-      const views = regionalMapViews(game);
       expectOnlyNeededTerrain(
         regionalProjectSites(views, siting(tech)),
         tech,
@@ -219,41 +196,40 @@ describe.each(allScenarioIds)("scenario %i", (scenarioId) => {
     }
   });
 
-  if (!network)
-    it("has the reducer refuse a bound technology on a tile without its resource", () => {
-      const views = regionalMapViews(game);
-      for (const tech of BOUND) {
-        const quote = getBuildFacilityQuote(game, selection(tech));
-        if (!quote) continue;
-        // One vacant tile of each terrain the technology cannot use.
-        const wrong = TERRAINS.flatMap((terrain) => {
-          const view = views.find(
-            ({ tile, reserved }) =>
-              tile.terrain === terrain &&
-              !reserved &&
-              !tile.city &&
-              !(tech.needs as readonly TerrainType[]).includes(terrain),
-          );
-          return view ? [view.tile] : [];
-        });
-        expect(wrong.length).toBeGreaterThan(0);
-        for (const tile of wrong) {
-          const result = gameReducer(
-            game,
-            buildFacility({
-              facility: quote,
-              financed: false,
-              tileId: tile.id,
-            }),
-          );
-          expect([tech.name, tile.terrain, result.facilities.length]).toEqual([
-            tech.name,
-            tile.terrain,
-            game.facilities.length,
-          ]);
-        }
+  it("has the reducer refuse a bound technology on a tile without its resource", () => {
+    const views = regionalMapViews(game);
+    for (const tech of BOUND) {
+      const quote = getBuildFacilityQuote(game, selection(tech));
+      if (!quote) continue;
+      // One vacant tile of each terrain the technology cannot use.
+      const wrong = TERRAINS.flatMap((terrain) => {
+        const view = views.find(
+          ({ tile, reserved }) =>
+            tile.terrain === terrain &&
+            !reserved &&
+            !tile.city &&
+            !(tech.needs as readonly TerrainType[]).includes(terrain),
+        );
+        return view ? [view.tile] : [];
+      });
+      expect(wrong.length).toBeGreaterThan(0);
+      for (const tile of wrong) {
+        const result = gameReducer(
+          game,
+          buildFacility({
+            facility: quote,
+            financed: false,
+            tileId: tile.id,
+          }),
+        );
+        expect([tech.name, tile.terrain, result.facilities.length]).toEqual([
+          tech.name,
+          tile.terrain,
+          game.facilities.length,
+        ]);
       }
-    });
+    }
+  });
 });
 
 describe("Los Angeles wildfire (scenario 111)", () => {

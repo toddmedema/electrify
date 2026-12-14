@@ -11,7 +11,7 @@ import { previewPolicy } from "../helpers/PolicyPreview";
 import { parseSave, serializeSave } from "../SaveGame";
 import { copyOfficialGame } from "../testing/OfficialScenarioExecutionFixtures";
 import { runMonths } from "../testing/SimulationTestHelpers";
-import { createGame } from "../testing/Simulator";
+import { borderingGame } from "../testing/AcquisitionFixtures";
 import type { GameType, UtilityTargetId } from "../Types";
 import reducer, {
   buildFacility,
@@ -22,8 +22,11 @@ import reducer, {
 import { acquireUtility, schedulePolicy } from "./GameActions";
 
 function preparedCompany(): GameType {
-  let game = createGame({ scenarioId: 116, difficulty: "Intern", seed: 12345 });
-  currentTick(game)!.cash = 3e9;
+  // Company land already borders both regional utilities.
+  let game = borderingGame(["valley-electric", "ridge-electric"], {
+    difficulty: "Intern",
+    cash: 3e9,
+  });
   const gas = GENERATORS(game, 250e6, [], []).find(
     (plant) => plant.name === "Natural Gas CC",
   )!;
@@ -35,9 +38,6 @@ function preparedCompany(): GameType {
     (plant) => plant.yearsToBuildLeft > 0,
   )!.yearsToBuildLeft = YEARS_PER_TICK / 2;
   return game;
-}
-function connection(game: GameType, _targetId: UtilityTargetId): GameType {
-  return copyOfficialGame(game);
 }
 function buy(game: GameType, targetId: UtilityTargetId): GameType {
   const quote = acquisitionQuote(game, targetId)!;
@@ -51,9 +51,16 @@ function buy(game: GameType, targetId: UtilityTargetId): GameType {
 }
 
 it("enlarging one company preserves installed efficiency and reopens its unfinished rollout", () => {
-  let game = connection(preparedCompany(), "valley-electric");
+  let game = preparedCompany();
   game = copyOfficialGame(
-    reducer(game, schedulePolicy({ id: "efficiency", tier: "On", month: 1 })),
+    reducer(
+      game,
+      schedulePolicy({
+        id: "efficiency",
+        tier: "On",
+        month: game.date.monthsElapsed + 1,
+      }),
+    ),
   );
   runMonths(game, POLICIES.efficiency.buildoutMonths);
   expect(game.policies!.programs.efficiency.adoption).toBe(1);
@@ -118,18 +125,15 @@ it("enlarging one company preserves installed efficiency and reopens its unfinis
 });
 
 it("policy previews apply the same company-wide choice as the owning action", () => {
-  const game = buy(
-    connection(preparedCompany(), "ridge-electric"),
-    "ridge-electric",
-  );
+  const game = buy(preparedCompany(), "ridge-electric");
   const before = JSON.stringify(game);
   const change = {
     id: "timeOfUse",
     tier: "On",
-    month: 1,
+    month: game.date.monthsElapsed + 1,
     startHour: 18,
   } as const;
-  const preview = previewPolicy(game, change, 1);
+  const preview = previewPolicy(game, change, change.month);
   const scheduled = copyOfficialGame(reducer(game, schedulePolicy(change)));
   const now = currentTick(game)!;
   const forecast = generateForecastTimeline(
@@ -145,13 +149,10 @@ it("policy previews apply the same company-wide choice as the owning action", ()
 });
 
 it("a purchase preserves one installed battery fleet, stored energy and demand queues through month rollover", () => {
-  let game = buy(
-    connection(preparedCompany(), "ridge-electric"),
-    "ridge-electric",
-  );
+  let game = buy(preparedCompany(), "ridge-electric");
   const firstVppMonth =
     (CUSTOMER_BATTERIES.offerFromYear - game.startingYear) * 12;
-  runMonths(game, firstVppMonth - 1);
+  runMonths(game, firstVppMonth - 1 - game.date.monthsElapsed);
   for (const policy of [
     { id: "battery", tier: "On", month: firstVppMonth, startHour: 17 },
     { id: "timeOfUse", tier: "On", month: firstVppMonth, startHour: 21 },
@@ -179,7 +180,6 @@ it("a purchase preserves one installed battery fleet, stored energy and demand q
   expect(capacity).toBeGreaterThan(0);
   currentTick(game)!.customerBatteryWh = capacity / 2;
   currentTick(game)!.customerBatteryWhStart = capacity / 2;
-  game = connection(game, "valley-electric");
   game = copyOfficialGame(reducer(game, delta({ dollarsPerkWh: 0.2 })));
   const before = cloneDeep(currentTick(game)!);
   const policies = cloneDeep(game.policies!);

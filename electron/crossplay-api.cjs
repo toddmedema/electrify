@@ -61,7 +61,25 @@ const description = (value) =>
       sdp.length <= 16_384 &&
       /^[\x20-\x7e\r\n]+$/.test(sdp),
   });
+const scoreBoard = {
+  locationId: (value) =>
+    typeof value === "string" && /^[A-Za-z0-9_-]{1,32}$/.test(value),
+  difficulty: values(["Intern", "Employee", "Manager", "VP", "CEO"]),
+  playerCount: values([2, 3, 4]),
+};
 const REQUESTS = {
+  "scores/read": [scoreBoard],
+  "scores/submit": [
+    {
+      ...scoreBoard,
+      score: Number.isSafeInteger,
+      companies: (value) =>
+        Array.isArray(value) &&
+        value.length >= 2 &&
+        value.length <= 4 &&
+        value.every(text(80)),
+    },
+  ],
   "room/create": [{ rules: id, name: text(64) }],
   "room/join": [{ rules: id, invite, name: text(64) }],
   "room/state": [room],

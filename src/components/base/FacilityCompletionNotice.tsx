@@ -10,7 +10,7 @@ import { constructionCompletionTitle } from "../../helpers/BuildConsequences";
 import { formatFacilitySize } from "../../helpers/Format";
 import { navigate } from "../../reducers/Card";
 import { getHydroSite } from "../../data/HydroSites";
-import { isSoloRegionalGame } from "../../helpers/ExpansionContext";
+import { isSoloRegionalGame } from "../../helpers/SoloMapVersion";
 import { isOffMapRegionalHydro } from "../../helpers/RegionalMap";
 import { NotificationCard, NotificationLink } from "./NotificationActions";
 import {

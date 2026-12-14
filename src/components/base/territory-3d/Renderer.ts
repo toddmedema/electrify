@@ -98,6 +98,8 @@ const MAP_BORDER_MATERIAL = 4;
 const CITY_WINDOW_MATERIAL = 5;
 const CITY_AVENUE_MATERIAL = 22;
 const RIVER_WATER_MATERIAL = 6;
+// The river route slot uses zero for standing water and positive values for routed current.
+const RIVER_FIXED_HEIGHT = -1;
 const MAP_BORDER_GLOW_MATERIAL = 8;
 const FOREST_CANOPY_MATERIAL = 9;
 const HILL_MATERIAL = 10;
@@ -108,6 +110,9 @@ const isRiverWater = (material: ModelPart["material"]) =>
   material === "river-water" || material === "reservoir-water";
 const hasReservoirLevel = (part: ModelPart) =>
   !!part.waterLevelRange || part.material === "reservoir-water";
+const usesWatershedLevel = (part: ModelPart, instance: MapInstance) =>
+  part.material === "watershed-water" &&
+  (part.waterLevelRange === undefined || instance.waterLevel === undefined);
 const rippleSurface = (material: ModelPart["material"]) =>
   material === "water" ||
   material === "watershed-water" ||
@@ -170,7 +175,9 @@ void main() {
   vec4 world = aTransform * vec4(aPosition, 1.0);
   bool reservoir = aMaterial.z == ${RESERVOIR_WATER_MATERIAL}.0;
   bool river = aMaterial.z == ${RIVER_WATER_MATERIAL}.0 || reservoir;
-  if (aMaterial.z == 2.0 || river) {
+  // A connected reservoir supplies its height through the instance transform.
+  bool fixedWaterHeight = aMaterial.z == ${RIVER_WATER_MATERIAL}.0 && aMaterial.x == ${RIVER_FIXED_HEIGHT}.0;
+  if ((aMaterial.z == 2.0 || river) && !fixedWaterHeight) {
     world.y += mix(${WATERSHED_LEVEL_OFFSETS[0]}, ${WATERSHED_LEVEL_OFFSETS[1]}, uWeather.z);
     // Elevated headwater vertices represent a higher *dry* channel only.
     if (river) world.y -= aPosition.y * uWeather.z;
@@ -676,7 +683,6 @@ export class MapRenderer {
   constructor(
     private canvas: MapCanvas,
     private onState?: (state: State) => void,
-    private readonly inlandOnly = false,
     private readonly contextQuality: GraphicsQuality = "standard",
   ) {
     Object.defineProperty(canvas, "map3DDiagnostics", {
@@ -855,7 +861,7 @@ export class MapRenderer {
         triangles += vertices.length / 9;
         const river = isRiverWater(part.material);
         const reservoir = part.material === "reservoir-water";
-        const watershed = river || part.material === "watershed-water";
+        const watershed = river || usesWatershedLevel(part, instance);
         const waterLevel = this.paintedAtmosphere?.waterLevel;
         const riverRiseFade = river ? waterLevelOffset([0, 1], waterLevel) : 0;
         const surfaceOffset = watershed
@@ -874,7 +880,8 @@ export class MapRenderer {
           return ambient + (RESERVOIR_FULL_HEIGHT - y - ambient) * fill;
         };
         if (
-          watershed ||
+          river ||
+          part.material === "watershed-water" ||
           part.material === "water" ||
           part.material === "ocean-water"
         )
@@ -990,8 +997,6 @@ export class MapRenderer {
   }
 
   private createStandardProgram(gl: WebGL2RenderingContext): MapShader {
-    // Even an unused ocean branch slows land draws on software WebGL.
-    if (this.inlandOnly) return linkMapShader(gl, vertex(false), fragment());
     const coastalVertex = vertex(true);
     // A software renderer can compile the shoreline shader and then stall every
     // frame at TV resolution. Draw the flat sea there, and fall back to it if a
@@ -1017,8 +1022,8 @@ export class MapRenderer {
           quality: "high",
           primary: linkMapShader(
             gl,
-            vertex(!this.inlandOnly, true),
-            fragment(this.inlandOnly ? "" : HIGH_QUALITY_OCEAN_FRAGMENT, true),
+            vertex(true, true),
+            fragment(HIGH_QUALITY_OCEAN_FRAGMENT, true),
           ),
         };
       } catch {
@@ -1026,7 +1031,7 @@ export class MapRenderer {
       }
     }
     const shaders = (wantsHigh && this.highShaders) || this.standardShaders!;
-    if (!this.inlandOnly && shaders.land === undefined && this.hasLandBatch) {
+    if (shaders.land === undefined && this.hasLandBatch) {
       try {
         shaders.land = linkMapShader(
           gl,
@@ -1585,9 +1590,13 @@ export class MapRenderer {
     pose[10] = scale;
     pose[15] = 1;
     pose[12] = instance.position[0] + (part.position?.[0] ?? 0) + shiftX;
-    const waterOffset = part.waterLevelRange
-      ? waterLevelOffset(part.waterLevelRange, instance.waterLevel)
-      : 0;
+    const watershed = usesWatershedLevel(part, instance);
+    const sharedReservoir =
+      part.material === "watershed-water" && part.waterLevelRange !== undefined;
+    const waterOffset =
+      part.waterLevelRange && !watershed
+        ? waterLevelOffset(part.waterLevelRange, instance.waterLevel)
+        : 0;
     pose[13] =
       instance.position[1] + (part.position?.[1] ?? 0) + rise + waterOffset;
     pose[14] = instance.position[2] + (part.position?.[2] ?? 0) + shiftZ;
@@ -1618,6 +1627,7 @@ export class MapRenderer {
     if (part.material === "reservoir-water")
       pose[20] = instance.waterLevel ?? 0;
     if (part.material === "river-water") pose[20] = instance.riverCurrent ?? 0;
+    if (sharedReservoir && !watershed) pose[20] = RIVER_FIXED_HEIGHT;
     if (part.material === "spillway-water")
       pose[20] = part.spillwayBearing ?? 0;
     pose[21] =
@@ -1630,7 +1640,9 @@ export class MapRenderer {
       part.material === "water"
         ? 1
         : part.material === "watershed-water"
-          ? 2
+          ? sharedReservoir
+            ? RIVER_WATER_MATERIAL
+            : 2
           : part.material === "mountain"
             ? 3
             : part.material === "map-border"
@@ -1667,7 +1679,7 @@ export class MapRenderer {
     pose[23] =
       pose[22] === OCEAN_WATER_MATERIAL
         ? (instance.shore ?? 0)
-        : isRiverWater(part.material)
+        : isRiverWater(part.material) || sharedReservoir
           ? (instance.lakeFog ?? 0)
           : instance.frost &&
               pose[22] !== 1 &&

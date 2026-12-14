@@ -3,6 +3,12 @@ import { reviewScreenshot } from "./review-screenshot";
 import { TUTORIALS } from "../src/data/Scenarios";
 import { tutorialPresentation } from "../src/components/tutorials/Presentation";
 import {
+  TUTORIAL_BATTERY,
+  TUTORIAL_OIL,
+  TUTORIAL_PEAKER,
+  TUTORIAL_SOLAR,
+} from "../src/data/TutorialMap";
+import {
   buildTutorialProject,
   setTutorialStorageEnergy,
   completeTutorialSolarDemonstration,
@@ -140,14 +146,18 @@ test("Mission 1 · inspect the 3D map, read Fleet and keep a full day supplied",
   const calendar = page.getByRole("progressbar", { name: "Year 2019 elapsed" });
   await expect(layers).toBeHidden();
   await expect(rapid).toBeHidden();
-  // The campaign keeps the game menu, so the top bar stays with just its menu button.
+  // The campaign keeps the game menu, so the top bar keeps its menu button.
   await expect(
     page.getByRole("button", { name: "menu", exact: true }),
   ).toBeVisible();
   await expect(date).toBeHidden();
   await expect(gridStatus).toBeHidden();
   await expect(calendar).toBeHidden();
-  await expect(page.locator("#appbar .gameBalance")).toBeHidden();
+  // Cash stays visible through the tutorial; only the monthly profit forecast is withheld.
+  await expect(
+    page.locator("#appbar .gameBalance .gameStatusValue"),
+  ).toBeVisible();
+  await expect(page.locator("#appbar .gameMonthlyProfit")).toBeHidden();
   await expect(tutorialCoal(page)).toHaveClass(/tutorialTarget/);
   await tutorialMap(page).evaluate((map) => {
     new MutationObserver((records) => {
@@ -285,7 +295,7 @@ test("Mission 2 · buy two generators on the map and find construction", async (
   }
   await buildTutorialProject(page, "Natural Gas Peaker", {
     siteCue: "absent",
-    guidedSite: "champlain:site-9",
+    guide: TUTORIAL_PEAKER,
   });
   await goal(page, "Check connection prices");
   await expect(build).toBeHidden();
@@ -333,7 +343,7 @@ test("Mission 2 · buy two generators on the map and find construction", async (
   );
   await pause.click();
   await buildTutorialProject(page, "Solar", {
-    guidedSite: "champlain:site-1",
+    guide: TUTORIAL_SOLAR,
   });
   await complete(page);
   await page.getByRole("button", { name: /^(Keep playing|Practice)$/ }).click();
@@ -484,7 +494,7 @@ for (const theme of ["dark"] as const) {
       storage: true,
       openCatalogue,
       paymentCue: "visible",
-      guidedSite: "champlain:site-8",
+      guide: TUTORIAL_BATTERY,
     });
     await goal(page, "Open Fleet to see how storage works");
   });
@@ -807,7 +817,7 @@ test("Mission 6 · read a shortage forecast and finish a new generator", async (
   await buildTutorialProject(page, "Oil", {
     openCatalogue: catalogue,
     checkProjectDetails: { heading: "Oil · 70MW" },
-    guidedSite: "champlain:site-1",
+    guide: TUTORIAL_OIL,
   });
   await goal(page, "Keep the lights on through August");
   await openPane(page.locator("#insightsPane"), gameAction(page, "Insights"));

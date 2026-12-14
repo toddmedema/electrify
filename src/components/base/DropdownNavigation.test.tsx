@@ -12,11 +12,9 @@ import {
   ThemeProvider,
 } from "@mui/material";
 import { moveInputFocus } from "../../desktop/InputNavigation";
-import { createGame } from "../../testing/Simulator";
 import ConstructionBuildHeader from "./ConstructionBuildHeader";
 import DifficultyPicker from "./DifficultyPicker";
 import { listenForDropdownKeys } from "./DropdownKeys";
-import TerritoryBuildDestination from "./TerritoryBuildDestination";
 
 /**
  * Every kind of dropdown the game uses, arrowed through with the real focus navigation. Arrow
@@ -79,7 +77,6 @@ function TestTheme({ children }: { children: React.ReactNode }) {
 function Dropdowns() {
   const [region, setRegion] = useState("north");
   const [year, setYear] = useState("2030");
-  const [game] = useState(() => createGame({ scenarioId: 116, seed: 12 }));
   return (
     <main className="base_main">
       <Button>First</Button>
@@ -107,12 +104,6 @@ function Dropdowns() {
         <option value="100">100%</option>
         <option value="125">125%</option>
       </select>
-      <TerritoryBuildDestination
-        game={game}
-        value="champlain"
-        onChange={() => {}}
-        onTileChange={() => {}}
-      />
       <ConstructionBuildHeader
         capacity="100 MW"
         sliderValue={50}
@@ -153,7 +144,7 @@ test.each(["ArrowDown", "ArrowUp"])(
   (key) => {
     render(<Dropdowns />, { wrapper: TestTheme });
     const dropdowns = screen.getAllByRole("combobox");
-    expect(dropdowns.length).toBeGreaterThanOrEqual(7);
+    expect(dropdowns.length).toBeGreaterThanOrEqual(5);
     for (const dropdown of dropdowns) {
       const before = readout(dropdown);
       focus(dropdown);
@@ -173,8 +164,8 @@ test("Enter opens a dropdown, choosing closes it onto the dropdown, and the arro
   const custom = screen
     .getAllByRole("combobox")
     .filter((dropdown) => !(dropdown instanceof HTMLSelectElement));
-  // Difficulty, Region, Build destination, Build tile and Sort.
-  expect(custom).toHaveLength(5);
+  // Difficulty, Region and Sort.
+  expect(custom).toHaveLength(3);
   for (const dropdown of custom) {
     focus(dropdown);
     press("Enter");

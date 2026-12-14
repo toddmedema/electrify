@@ -1,19 +1,5 @@
-import {
-  LAND_TERRITORIES,
-  purchasedLandTerritories,
-  getTerritoryDefinition,
-  availableTerritorySpecialSites,
-  territoryHydroSiteId,
-} from "./Territories";
-import {
-  isSoloRegionalGame,
-  isUtilityExpansionGame,
-} from "../helpers/ExpansionContext";
-import { UTILITY_AREAS, UTILITY_TARGETS } from "./UtilityExpansion";
-import {
-  getAuthoredTerritoryTile,
-  getGeneratedTerritoryTile,
-} from "./TerritoryTiles";
+import { utilityMarketFor } from "../helpers/UtilityMarket";
+import { isSoloRegionalGame } from "../helpers/SoloMapVersion";
 import { regionalMapViews } from "../helpers/RegionalMap";
 import type {
   GameType,
@@ -52,35 +38,13 @@ export interface HydroInventory {
 }
 export const HYDRO_SITES: Readonly<Record<string, HydroSite>> =
   Object.fromEntries(
-    [
-      ...catalogue.sites,
-      ...LEGACY_HYDRO_SITES,
-      ...LAND_TERRITORIES.filter(
-        (territory) => territory.benefit === "hydro",
-      ).map((territory) => ({
-        id: territoryHydroSiteId(territory.id),
-        name: "Valley development",
-        maxPeakW: territory.sites.hydro.maxPeakW,
-        lat: 44.4759,
-        lon: -73.2121,
-      })),
-    ].map((site) => [site.id, site]),
+    [...catalogue.sites, ...LEGACY_HYDRO_SITES].map((site) => [site.id, site]),
   );
 /** Generated named sites have the same bounded capacity as the authored fictional sites. */
 export function getHydroSite(id: string): HydroSite | undefined {
   const authored = HYDRO_SITES[id];
   if (authored) return authored;
-  const match = /^scenario-116-(frontier:[^:]+:[^:]+)-hydro$/.exec(id);
-  const territory = match ? getTerritoryDefinition(match[1]) : undefined;
-  return territory?.benefit === "hydro"
-    ? {
-        id,
-        name: "Valley development",
-        maxPeakW: territory.sites.hydro.maxPeakW,
-        lat: 44.4759,
-        lon: -73.2121,
-      }
-    : undefined;
+  return undefined;
 }
 export const HYDRO_INVENTORIES: Record<string, HydroInventory> = {
   ...(catalogue.inventories as Record<string, HydroInventory>),
@@ -103,7 +67,6 @@ type HydroInventoryState = Pick<
   | "scenarioId"
   | "customScenario"
   | "utilityExpansion"
-  | "territoryNetwork"
 > & {
   seed?: never;
   date?: Pick<GameType["date"], "year"> &
@@ -240,46 +203,32 @@ export function getHydroAvailability(
     state.location,
     getHydroInventoryKey(state),
   );
-  const used = new Set(state.commissionedHydroSiteIds || []);
+  const used = new Set<string>();
   state.facilities.forEach((f) => {
     if (isConventionalHydro(f) && f.hydroSiteId) used.add(f.hydroSiteId);
   });
-  const frontier = isUtilityExpansionGame(state) && !!state.utilityExpansion;
   const regionalTile =
     territorySites === undefined &&
-    state.territoryNetwork?.version !== 3 &&
     typeof tileId === "string" &&
     tileId.startsWith("frontier:");
   const namedRegionalGame =
-    state.seed !== undefined && isSoloRegionalGame(state) ? state : undefined;
+    state.seed !== undefined &&
+    (isSoloRegionalGame(state) ||
+      state.retiredRegionalDams?.some((dam) => dam.tileId === tileId))
+      ? state
+      : undefined;
   const tile =
-    tileId === undefined
-      ? undefined
-      : regionalTile
-        ? namedRegionalGame &&
-          regionalMapViews(namedRegionalGame).find(
-            (view) => view.tile.id === tileId,
-          )?.tile
-        : (getAuthoredTerritoryTile(tileId) ??
-          getGeneratedTerritoryTile(tileId));
+    regionalTile && namedRegionalGame
+      ? regionalMapViews(namedRegionalGame).find(
+          (view) => view.tile.id === tileId,
+        )?.tile
+      : undefined;
   // A shared co-op board can put another city's dam on this company's land, so the land it
   // holds, not its own city's inventory, names the sites it may use.
   const offered = territorySites
     ? [...territorySites.keys()]
     : inventory && offeredHydroSiteIds(inventory);
-  const sites = frontier
-    ? availableTerritorySpecialSites(
-        state,
-        "hydro",
-        territoryId,
-        state.date?.minute,
-      )
-        .flatMap((territory) => {
-          const site = getHydroSite(territoryHydroSiteId(territory.id));
-          return site ? [site] : [];
-        })
-        .filter((site) => tileId === undefined || tile?.hydroSiteId === site.id)
-    : offered?.map((id) => HYDRO_SITES[id]).filter(Boolean) || [];
+  const sites = offered?.map((id) => HYDRO_SITES[id]).filter(Boolean) || [];
   const allowedSites = territorySites
     ? sites.flatMap((site) => {
         const limit = territorySites.get(site.id);
@@ -301,7 +250,7 @@ export function getHydroAvailability(
     : [];
   // A dam on held co-op land came from an inventory that allows building it, whatever the
   // company's own city lists.
-  const ownCityRules = !frontier && !territorySites?.size;
+  const ownCityRules = !territorySites?.size;
   let status:
     | "available"
     | "prohibited"
@@ -441,8 +390,9 @@ export function validHydroClaims(
   territorySites: Iterable<string> = [],
 ): boolean {
   if (state.utilityExpansion) {
+    const market = utilityMarketFor(state);
     if (
-      !isUtilityExpansionGame(state) ||
+      !market ||
       !Array.isArray(state.utilityExpansion.acquisitions) ||
       !validHydroInventorySource(state) ||
       !Array.isArray(state.commissionedHydroSiteIds)
@@ -451,32 +401,19 @@ export function validHydroClaims(
     const owned = new Set(
       state.utilityExpansion.acquisitions.map(({ targetId }) => targetId),
     );
-    const definitions = [
-      UTILITY_AREAS.champlain,
-      ...UTILITY_TARGETS.filter(({ id }) => owned.has(id)).map(
-        ({ id }) => UTILITY_AREAS[id],
-      ),
-    ];
-    const allowed = new Set(
-      definitions.flatMap(
-        (definition) =>
-          resolveHydroInventory(definition.location)?.siteIds ?? [],
-      ),
-    );
-    for (const territory of purchasedLandTerritories(state).filter(
-      (territory) => territory.benefit === "hydro",
-    ))
-      allowed.add(territoryHydroSiteId(territory.id));
-    return (
-      validHydroClaimSet(state, allowed) &&
-      state.facilities.every(
-        (facility) =>
-          (!facility.hydroSiteId?.startsWith("scenario-116-parcel-") &&
-            !facility.hydroSiteId?.startsWith("scenario-116-frontier:")) ||
-          facility.hydroSiteId ===
-            territoryHydroSiteId(facility.territoryId ?? "champlain"),
-      )
-    );
+    // The home inventory, plus the dams that came with each acquired seller.
+    const allowed = new Set([
+      ...(resolveHydroInventory(state.location, getHydroInventoryKey(state))
+        ?.siteIds ?? []),
+      ...market.competitors
+        .filter(({ id }) => owned.has(id))
+        .flatMap(({ facilities }) =>
+          facilities.flatMap(({ hydroSiteId }) =>
+            hydroSiteId ? [hydroSiteId] : [],
+          ),
+        ),
+    ]);
+    return validHydroClaimSet(state, allowed);
   }
   if (
     !Array.isArray(state.commissionedHydroSiteIds) ||
@@ -534,6 +471,6 @@ function validHydroClaimSet(
     )
       return false;
     current.add(id);
-    return f.yearsToBuildLeft === 0 ? history.has(id) : !history.has(id);
+    return f.yearsToBuildLeft > 0 || history.has(id);
   });
 }

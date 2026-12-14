@@ -4,28 +4,13 @@ import {
 } from "../../helpers/FacilityConstructionReview";
 import { getTutorialStep } from "../../data/Scenarios";
 import type { TutorialBuildGuide } from "../../data/TutorialMap";
-import TerritoryBuildDestination, {
-  useTerritoryBuildDestination,
-  useTerritoryBuildTile,
-  territoryBuildTileName,
-  territoryName,
-} from "../base/TerritoryBuildDestination";
-import {
-  hasTerritoryNetwork,
-  territoryBuildAvailability,
-} from "../../helpers/Territories";
 import type { DateType, TerritoryId, TerritoryTileId } from "../../Types";
 import {
-  getTerritoryTile,
-  getTerritoryTiles,
   territoryTilePowerLimit,
   tileSupportsFacilityTechnology,
 } from "../../helpers/TerritoryTiles";
 import { storageMaxPeakWh } from "../../data/FacilityCapacity";
-import {
-  catalogueLimitWatts,
-  sizeContextLine,
-} from "../../helpers/SiteLimitCopy";
+import { sizeContextLine } from "../../helpers/SiteLimitCopy";
 import { useMoney } from "../base/CurrencyContext";
 import { GameBuildCompleteContext } from "../base/GameWorkspaceContext";
 import * as React from "react";
@@ -46,12 +31,9 @@ import {
   formatWattHours,
   formatWatts,
 } from "../../helpers/Format";
-import { withTerritoryCatalogueLimits } from "../../helpers/ProjectBuild";
 import {
-  multiplayerAdjacentClaimQuotes,
   multiplayerBuildAvailability,
   multiplayerTerritoryTile,
-  withMultiplayerProjectClaims,
 } from "../../helpers/MultiplayerTerritory";
 import { STORAGE } from "../../data/Facilities";
 import { MANUAL_ENTRY } from "../base/ManualEntries";
@@ -108,10 +90,9 @@ interface StorageBuildItemProps {
   location?: LocationType;
   storage: StorageShoppingType;
   minimumBuildCost: number;
-  territoryAvailability?: ReturnType<typeof territoryBuildAvailability>;
-  territoryId?: TerritoryId;
+  /** Co-op only: the company's remaining sites for this technology. */
+  territoryAvailability?: ReturnType<typeof multiplayerBuildAvailability>;
   tileId?: TerritoryTileId;
-  lockedTile?: boolean;
   onUseMaxSize: (peakWh: number) => void;
   onBuild: (
     financed: boolean,
@@ -164,8 +145,6 @@ export function StorageBuildItem(
   );
   const pickingSite = !!props.onPickSite;
   const showSelectSite = pickingSite && !props.reviewAtSelectedSite;
-  const canPlanConnection =
-    pickingSite && props.game && hasTerritoryNetwork(props.game);
   const generalAvailability = getBuildAvailability({
     name: storage.name,
     description: storage.description,
@@ -175,22 +154,16 @@ export function StorageBuildItem(
     location: props.location,
     viableLocationsRemaining: storage.viableLocationsRemaining,
   });
-  const buildable = canPlanConnection
-    ? sizeBuildable && maxSizeWh > 0
-    : generalAvailability.buildable &&
-      (props.territoryAvailability?.buildable ?? true);
-  const secondaryText = canPlanConnection
-    ? maxSizeWh <= 0
-      ? "No suitable sites currently available."
-      : sizeBuildable
-        ? undefined
-        : "Lower storage capacity to select a site."
-    : props.territoryAvailability && !props.territoryAvailability.buildable
+  const buildable =
+    generalAvailability.buildable &&
+    (props.territoryAvailability?.buildable ?? true);
+  const secondaryText =
+    props.territoryAvailability && !props.territoryAvailability.buildable
       ? props.territoryAvailability.reason
       : generalAvailability.secondaryText;
   const tile = props.game?.multiplayer?.territorial
     ? multiplayerTerritoryTile(props.game, props.tileId)
-    : getTerritoryTile(props.tileId);
+    : undefined;
   const offerMaxSize =
     (!tile || tileSupportsFacilityTechnology(tile, storage)) &&
     ((pickingSite && !sizeBuildable && maxSizeWh > 0) ||
@@ -216,12 +189,6 @@ export function StorageBuildItem(
   const buildSubtitle = (buildable && shortfall) || secondaryText;
   const offerAffordableSize = buildable && !!shortfall && minimumAffordable;
   const buildTileId = props.tileId ?? props.territoryAvailability?.tileId;
-  const buildLocation = [
-    props.territoryId && territoryName(props.territoryId),
-    buildTileId && territoryBuildTileName(buildTileId, props.game, storage),
-  ]
-    .filter(Boolean)
-    .join(" · ");
 
   const openReview = (e: React.SyntheticEvent) => {
     e.stopPropagation();
@@ -247,11 +214,7 @@ export function StorageBuildItem(
   const selectedTile = props.tileId ? tile : undefined;
   const hours = storage.peakW > 0 ? storage.peakWh / storage.peakW : 0;
   const technologyLimit = storageMaxPeakWh(storage.name, props.game.date.year);
-  const siteWattsLimits =
-    props.territoryAvailability?.openLimitW ??
-    (hasTerritoryNetwork(props.game)
-      ? catalogueLimitWatts(getTerritoryTiles(props.game), storage)
-      : []);
+  const siteWattsLimits = props.territoryAvailability?.openLimitW ?? [];
   const siteLimits = siteWattsLimits.map((watts) => watts * hours);
   const bestSite = siteLimits.reduce((best, limit) => Math.max(best, limit), 0);
   const siteWatts = selectedTile
@@ -423,20 +386,10 @@ export function StorageBuildItem(
       <BuildPurchaseReviewDialog
         game={props.game}
         facility={storage}
-        territoryId={props.territoryId}
         tileId={buildTileId}
         open={open}
         onClose={() => setOpen(false)}
         title={`Build ${formatWattHours(storage.peakWh)} ${displayName}?`}
-        preface={
-          props.territoryId &&
-          !props.lockedTile && (
-            <Typography sx={{ px: 2, mb: 2 }}>
-              {buildLocation ? `Build in ${buildLocation}. ` : ""}Storage
-              charges from and supplies your company power pool.
-            </Typography>
-          )
-        }
         cash={cash}
         buildCost={storage.buildCost}
         interestRate={props.interestRate}
@@ -470,7 +423,7 @@ export function StorageBuildItem(
             label: "Efficiency",
             value: `${Math.round(storage.roundTripEfficiency * 100)}%`,
           },
-          ...(sites && !props.lockedTile
+          ...(sites
             ? [
                 {
                   concept: "build" as const,
@@ -518,7 +471,6 @@ export interface DispatchProps {
 
 export type Props = StateProps &
   DispatchProps & {
-    lockedTileId?: TerritoryTileId;
     buildGuide?: TutorialBuildGuide;
     reviewAtSelectedSite?: boolean;
     onPickSite?: (facility: StorageShoppingType) => void;
@@ -527,22 +479,8 @@ export type Props = StateProps &
 function StorageBuildDialog(props: Props): React.JSX.Element {
   const completeBuild = React.useContext(GameBuildCompleteContext);
   const { game, onBack } = props;
-  const [rememberedTerritoryId, setTerritoryId] =
-    useTerritoryBuildDestination();
-  const [rememberedTileId, setTileId] = useTerritoryBuildTile();
   const territorial = !!game.multiplayer?.territorial;
-  const tileId =
-    props.lockedTileId ?? (territorial ? undefined : rememberedTileId);
-  const territoryId =
-    (props.lockedTileId
-      ? getTerritoryTile(props.lockedTileId)?.territoryId
-      : undefined) ?? rememberedTerritoryId;
   const { onPickSite, buildGuide } = props;
-  const planningGame =
-    onPickSite && territorial
-      ? withMultiplayerProjectClaims(game, multiplayerAdjacentClaimQuotes(game))
-      : game;
-  const territoryNetwork = hasTerritoryNetwork(game) && !onPickSite;
   const memoryKey = onPickSite ? "project.storage" : "storage";
   const now = getTimeFromTimeline(game.date.minute, game.timeline);
   const readCash = useBuildCashReader(now?.cash ?? 0);
@@ -572,17 +510,9 @@ function StorageBuildDialog(props: Props): React.JSX.Element {
   );
 
   const cash = now?.cash ?? 0;
-  const quoteStorage = (peakWh: number) =>
-    STORAGE(
-      planningGame,
-      peakWh,
-      onPickSite ? undefined : tileId,
-      territoryNetwork ? territoryId : undefined,
-    );
+  const quoteStorage = (peakWh: number) => STORAGE(game, peakWh);
   const minimumStorage = quoteStorage(sliderTickToW(4));
-  const sizedStorage = quoteStorage(
-    buildGuide?.size ?? sliderTickToW(sliderTick),
-  )
+  const storage = quoteStorage(buildGuide?.size ?? sliderTickToW(sliderTick))
     .filter(({ name }) => !buildGuide || name === buildGuide.name)
     .map((candidate) =>
       !buildGuide && exactSizes[candidate.name] !== undefined
@@ -591,17 +521,10 @@ function StorageBuildDialog(props: Props): React.JSX.Element {
           ) || candidate
         : candidate,
     );
-  const storage = onPickSite
-    ? withTerritoryCatalogueLimits(game, sizedStorage)
-    : sizedStorage;
   const territoryAvailabilityByName = new Map(
     storage.map((candidate) => [
       candidate.name,
-      territorial
-        ? multiplayerBuildAvailability(planningGame, candidate, tileId)
-        : territoryNetwork
-          ? territoryBuildAvailability(game, candidate, territoryId, tileId)
-          : undefined,
+      territorial ? multiplayerBuildAvailability(game, candidate) : undefined,
     ]),
   );
   const affordability = useBuildAffordabilityKey(
@@ -645,15 +568,6 @@ function StorageBuildDialog(props: Props): React.JSX.Element {
 
   return (
     <div className="flexContainer screenCatalog">
-      {territoryNetwork && !props.lockedTileId && (
-        <TerritoryBuildDestination
-          game={game}
-          value={territoryId}
-          onChange={setTerritoryId}
-          tileId={tileId}
-          onTileChange={setTileId}
-        />
-      )}
       {!buildGuide && (
         <ConstructionBuildHeader
           capacity={valueLabelFormat(sliderTick)}
@@ -689,11 +603,8 @@ function StorageBuildDialog(props: Props): React.JSX.Element {
       <List ref={listRef} dense className="scrollable cardList">
         {storage.map((g: StorageShoppingType) => (
           <StorageBuildItem
-            lockedTile={!!props.lockedTileId}
             game={game}
             storage={g}
-            territoryId={territoryNetwork ? territoryId : undefined}
-            tileId={onPickSite ? undefined : tileId}
             territoryAvailability={territoryAvailabilityByName.get(g.name)}
             key={g.name}
             cash={cash}
@@ -724,12 +635,11 @@ function StorageBuildDialog(props: Props): React.JSX.Element {
             interestRate={game.interestRate}
             location={game.location}
             onBuild={(financed, reviewDate) => {
-              const site =
-                tileId ?? territoryAvailabilityByName.get(g.name)?.tileId;
+              const site = territoryAvailabilityByName.get(g.name)?.tileId;
               return props.onBuildStorage(
                 g,
                 financed,
-                territoryNetwork ? territoryId : undefined,
+                undefined,
                 site,
                 facilityConstructionReview(
                   { ...game, date: reviewDate ?? game.date },

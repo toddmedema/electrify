@@ -10,7 +10,6 @@ import {
   getTerrainWindOutputFactor,
   terrainModifiers,
 } from "./TerrainModifiers";
-import { hasTerritoryNetwork } from "./TerritoryTiles";
 import { MINUTES_PER_MONTH } from "./DateTime";
 import {
   getAirborneWindCapacityFactor,
@@ -98,7 +97,7 @@ export function technologyCapacityFactor(
   }
   if (
     context &&
-    hasTerritoryNetwork(context.game) &&
+    !!context.game.multiplayer?.territorial &&
     (technology.fuel === "Wind" || technology.fuel === "Offshore Wind")
   ) {
     return (

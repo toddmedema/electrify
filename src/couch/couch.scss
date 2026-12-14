@@ -96,8 +96,7 @@ html[data-couch-shell-active="true"]
   }
 }
 .couchCompanyResult {
-  padding: 16px;
-  button {
+  .MuiButton-root {
     min-height: 40px;
   }
 }

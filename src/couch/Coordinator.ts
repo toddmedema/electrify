@@ -10,6 +10,8 @@ import type {
   WorkerResponse,
 } from "../multiplayer/WorkerProtocol";
 import { newMatchSpec } from "../multiplayer/WorkerProtocol";
+import { storyHash } from "../data/WorldEvents";
+import { brandedUtilitySeats } from "../helpers/UtilityLogoAssignment";
 import { SAVE_TIMEOUT_MS } from "../multiplayer/Timing";
 import { isLocalRoster, isSeatMessage } from "./Protocol";
 import type { CouchSummary, SeatEvent, SeatMessage } from "./Protocol";
@@ -136,12 +138,12 @@ export class CouchCoordinator {
   }
   /** Commit the immutable logical roster once, before creating or restoring a world.
    * Native routes outside that roster lose authority before startup publications begin. */
-  private prepare(seats: Seat[]) {
+  private prepare(seats: Seat[], matchId: string) {
     if (this.state.phase !== "setup")
       throw new Error("This local session already started");
     if (!isLocalRoster(seats))
       throw new Error("A local match needs two to four named logical seats");
-    this.roster = seats.map((seat) => ({ ...seat }));
+    this.roster = brandedUtilitySeats(seats, storyHash(matchId));
     for (const id of this.routes.keys())
       if (!this.roster.some((seat) => seat.id === id)) this.routes.delete(id);
     this.update({ phase: "starting", error: undefined });
@@ -153,7 +155,7 @@ export class CouchCoordinator {
     epoch: string = crypto.randomUUID(),
   ) {
     const matchSpec = newMatchSpec(spec, seats.length);
-    this.prepare(seats);
+    this.prepare(seats, matchId);
     this.post({
       kind: "create",
       local: true,
@@ -164,7 +166,7 @@ export class CouchCoordinator {
     });
   }
   restore(world: World, epoch: string = crypto.randomUUID()) {
-    this.prepare(world.seats);
+    this.prepare(world.seats, world.matchId);
     this.post({ kind: "restore", local: true, world, epoch });
   }
   /** Replacing a renderer revokes its old generation before the baseline is delivered. */
@@ -208,6 +210,8 @@ export class CouchCoordinator {
     route.failed = true;
     route.latest = undefined;
     this.pacedSeats.delete(seatId);
+    if (this.state.phase === "playing")
+      this.post({ kind: "scenario-outlook", seat: seatId, open: false });
     if (this.active(seatId)) {
       this.setBlocker(
         `seat:${seatId}`,
@@ -321,6 +325,11 @@ export class CouchCoordinator {
     }
     if (input.kind === "leave") {
       this.options.onLeave?.(seatId, generation, input);
+      return true;
+    }
+    if (input.kind === "scenario-outlook") {
+      if (this.state.phase !== "playing") return false;
+      this.post({ kind: "scenario-outlook", seat: seatId, open: input.open });
       return true;
     }
     const view = this.views.get(seatId);

@@ -10,6 +10,7 @@ import {
 import { installSimulationHooks } from "./SimulationHooks";
 import { createGame } from "../testing/Simulator";
 import { runMonths } from "../testing/SimulationTestHelpers";
+import { borderingGame } from "../testing/AcquisitionFixtures";
 import { SCENARIOS } from "../data/Scenarios";
 import { STORAGE } from "../data/Facilities";
 import gameReducer, {
@@ -68,9 +69,9 @@ function finished(patch: Partial<MonthlyHistoryType> = {}, id = 101): GameType {
   return state;
 }
 const earned = (state: GameType) => state.desktopAchievements!.earned;
+// Company land must border a utility before it can be bought, so wire it first.
 function connectedUtility(targetIds: UtilityTargetId[]): GameType {
-  const state = game(116);
-  currentTick(state)!.cash = 2e9;
+  const state = borderingGame(targetIds);
   for (const targetId of targetIds)
     expect(acquisitionQuote(state, targetId)).toBeDefined();
   return state;

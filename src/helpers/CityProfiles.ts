@@ -1,32 +1,33 @@
-import type { CitySizeType, TerritoryId } from "../Types";
-import { getTerritoryDefinition } from "../data/Territories";
-import { UTILITY_AREAS, UtilityEnergyShares } from "../data/UtilityExpansion";
+import type {
+  CitySizeType,
+  GameType,
+  UtilityEnergySharesType,
+  UtilityId,
+} from "../Types";
 import { randomAt, RANDOM_STREAM } from "./Math";
+import { marketUtility, utilityMarketFor } from "./UtilityMarket";
 
 export interface CityProfile {
-  id: TerritoryId;
+  id: UtilityId;
   size: CitySizeType;
   customers: number;
   demandScale: number;
   demandShapeExponent: number;
-  energyShares: UtilityEnergyShares;
+  energyShares: UtilityEnergySharesType;
 }
 
+type ProfileGame = Pick<GameType, "seed" | "scenarioId" | "customScenario">;
+
 /** Account counts are retained economic identities, including historical purchase receipts. */
-export function cityCustomerCount(id: TerritoryId): number {
-  return (
-    Object.values(UTILITY_AREAS).find((area) => area.id === id)?.customers ??
-    getTerritoryDefinition(id)?.customers ??
-    0
-  );
+export function cityCustomerCount(game: ProfileGame, id: UtilityId): number {
+  return marketUtility(utilityMarketFor(game), id)?.customers ?? 0;
 }
-export function citySizeForTerritory(id: TerritoryId): CitySizeType {
-  const customers = cityCustomerCount(id);
+export function citySizeForCustomers(customers: number): CitySizeType {
   return customers < 8000 ? "small" : customers < 50000 ? "medium" : "large";
 }
 
 /** One address per city, independent of discovery, purchase order and the weather streams. */
-function cityMixIndex(id: TerritoryId): number {
+function cityMixIndex(id: UtilityId): number {
   let hash = 2166136261;
   for (const character of `city-mix-v1:${id}`)
     hash = Math.imul(hash ^ character.charCodeAt(0), 16777619);
@@ -35,10 +36,10 @@ function cityMixIndex(id: TerritoryId): number {
 
 function mixedEnergyShares(
   seed: number,
-  id: TerritoryId,
-  base: UtilityEnergyShares,
+  id: UtilityId,
+  base: UtilityEnergySharesType,
   variation: number,
-): UtilityEnergyShares {
+): UtilityEnergySharesType {
   const index = cityMixIndex(id);
   const weight = (value: number, offset: number) =>
     value *
@@ -54,43 +55,27 @@ function mixedEnergyShares(
   return { Residential, Commercial, Industrial: 1 - Residential - Commercial };
 }
 
-/** Shared by public inspection and the company demand owner. Utilities retain calibrated totals.
- * Small neutral cities retain fewer, larger service accounts; size is not a sector category.
+/** Shared by public inspection and the company demand owner. Utilities retain calibrated totals,
+ * with a seeded sector mix for each city.
  */
 export function cityProfile(
-  seed: number,
-  id: TerritoryId,
+  game: ProfileGame,
+  id: UtilityId,
 ): CityProfile | undefined {
-  const size = citySizeForTerritory(id);
-  const utility = Object.values(UTILITY_AREAS).find((area) => area.id === id);
-  if (utility) {
-    const { customers, demandScale, demandShapeExponent, energyShares } =
-      utility;
-    return {
-      id,
-      size,
-      customers,
-      demandScale,
-      demandShapeExponent,
-      energyShares: mixedEnergyShares(seed, id, energyShares, 0.1),
-    };
-  }
-  const territory = getTerritoryDefinition(id);
-  const customers = cityCustomerCount(id);
-  if (!territory || customers <= 0) return undefined;
+  const utility = marketUtility(utilityMarketFor(game), id);
+  if (!utility) return undefined;
+  const { customers, demandScale, demandShapeExponent, energyShares } = utility;
   return {
     id,
-    size,
+    size: citySizeForCustomers(customers),
     customers,
-    demandScale:
-      UTILITY_AREAS.champlain.demandScale *
-      (territory.customerLoadMultiplier ?? 1),
-    demandShapeExponent: UTILITY_AREAS.champlain.demandShapeExponent,
+    demandScale,
+    demandShapeExponent,
     energyShares: mixedEnergyShares(
-      seed,
+      game.seed,
       id,
-      { Residential: 0.35, Commercial: 0.4, Industrial: 0.25 },
-      0.5,
+      energyShares,
+      utility.energyMixVariation ?? 0.1,
     ),
   };
 }

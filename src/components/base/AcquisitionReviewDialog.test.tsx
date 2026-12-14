@@ -12,7 +12,7 @@ import {
   formatForecastWatts,
 } from "../../helpers/Format";
 import { copyOfficialGame } from "../../testing/OfficialScenarioExecutionFixtures";
-import { createGame } from "../../testing/Simulator";
+import { borderingGame } from "../../testing/AcquisitionFixtures";
 import {
   generateForecastTimeline,
   previewUtilityAcquisition,
@@ -23,12 +23,8 @@ import { UtilityTargetId } from "../../Types";
 import AcquisitionReviewDialog from "./AcquisitionReviewDialog";
 
 function review(targetId: UtilityTargetId, year = 2005, customers = 90000) {
-  const initial = createGame({
-    scenarioId: 116,
-    seed: 12345,
-    difficulty: "Employee",
-  });
-  currentTick(initial)!.cash = 2e9;
+  // Purchases need the company's land to border the target.
+  const initial = borderingGame([targetId], { cash: 2e9 });
   currentTick(initial)!.customers = customers;
   const game = copyOfficialGame(initial);
   if (year !== 2005) {
@@ -36,6 +32,8 @@ function review(targetId: UtilityTargetId, year = 2005, customers = 90000) {
       (year - game.startingYear) * 12 * MINUTES_PER_MONTH,
       game.startingYear,
     );
+    // The jump skips the months the wiring spent, so settle agreements afresh from here.
+    if (game.transmission) game.transmission.agreementAccounts = [];
     game.timeline = generateForecastTimeline(game, 2e9, 90000, 2);
   }
   const quote = acquisitionQuote(game, targetId)!;
@@ -159,12 +157,22 @@ it("keeps Valley’s inherited supply and future reduction discoverable", async 
   expect(schedule).toHaveTextContent("Jan 2017");
   expect(schedule).toHaveTextContent("76MW deliverable");
   expect(within(assets).getByText(/January 2017/)).toHaveTextContent(
-    "152 to 76 MW",
+    "Valley Electric’s regional nuclear purchase falls from 152 to 76 MW",
   );
   expect(assets).toHaveTextContent("Regional nuclear");
   expect(assets).toHaveTextContent("Québec hydro");
   expect(assets).not.toHaveTextContent("New England balancing");
   expect(screen.queryByText(/Plan replacement supply/)).not.toBeInTheDocument();
+});
+
+it("leaves out the trades and network review a town utility doesn't have", () => {
+  const { quote } = review("vergennes-electric");
+  expect(quote.contracts).toEqual([]);
+  const assets = disclosure("Plants & trade");
+  expect(within(assets).getByText("Operating plants")).toBeVisible();
+  expect(assets).not.toHaveTextContent("Supply trades");
+  expect(assets).not.toHaveTextContent("No supply trades transfer.");
+  expect(screen.queryByText("Supply & operating changes")).toBeNull();
 });
 
 it.each([2017, 2024])(
@@ -192,7 +200,7 @@ it("explains expired power rights from a 2025 purchase", () => {
 });
 
 it.each([
-  [50000, "50k → 209k (+318%)"],
+  [50000, "50k → 209k (+319%)"],
   [0, "0 → 159k"],
 ] as const)(
   "shows customer impact from an existing base of %i",

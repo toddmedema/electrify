@@ -1,11 +1,11 @@
 # Power purchase agreements
 
-Across the Valley uses finite power contracts. Players acquire utilities by
-reaching an owned border. The acquisition transfers the seller's existing
-contracts with their original reduction and expiry dates. Contracts use
-fictional supplier interfaces, with no separate construction, financing,
-upgrade or upkeep charge. Across the Valley, its base mods and the agreement
-tutorial share the contract rules.
+A scenario with neighboring utilities declares finite power contracts in its
+`utilityMarket`. Players acquire utilities by connecting land to their border. The
+acquisition transfers the seller's existing contracts with their original
+reduction and expiry dates. Contracts use fictional supplier interfaces, with no
+separate construction, financing, upgrade or upkeep charge. Across the Valley, its
+base mods and the agreement tutorial share the contract rules.
 
 ## Inherited supply and renewals
 

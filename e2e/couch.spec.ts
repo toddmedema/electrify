@@ -204,8 +204,8 @@ test("TV controllers join, pick separate logos and start in a different region",
   await expect(
     setup.getByRole("progressbar", { name: "Opening co-op setup" }),
   ).toBeVisible();
-  await expect(setup.getByRole("img", { name: "Sunburst" })).toBeVisible();
-  await expect(setup.getByRole("img", { name: "Plume" })).toBeVisible();
+  await expect(setup.getByRole("heading", { name: "Sunburst" })).toBeVisible();
+  await expect(setup.getByRole("heading", { name: "Plume" })).toBeVisible();
   await expect(coOpTitle(page)).toBeVisible();
   await expect(
     page.getByRole("button", { name: "Browse scenarios", exact: true }),
@@ -1816,9 +1816,7 @@ async function checkCouchPurchases(
     name: "Save & Quit",
     exact: true,
   });
-  await expect(saveDialog).toContainText(
-    "P2 Utility wants to end this TV session",
-  );
+  await expect(saveDialog).toContainText("Bolt wants to end this TV session");
   await expect(save).toBeEnabled();
   couch.setSaveFailure(true);
   const previousSave = couch.checkpoint();
@@ -1869,8 +1867,8 @@ async function checkCouchPurchases(
     name: "Local Co-op",
     exact: true,
   });
-  await expect(reconnect.getByText("P1 Utility")).toBeVisible();
-  await expect(reconnect.getByText("P2 Utility")).toBeVisible();
+  await expect(reconnect.getByText("Sunburst")).toBeVisible();
+  await expect(reconnect.getByText("Bolt")).toBeVisible();
   await expect(
     page.getByRole("button", { name: "Review saved game", exact: true }),
   ).toBeDisabled();
@@ -1969,15 +1967,13 @@ test("TV couch companies can approve and use a connection during grid setup", as
   await claimToPeerBorder(p1, "local-p2", readP1);
   for (const seat of [p1, p2])
     await seat.getByRole("button", { name: "Trade", exact: true }).click();
-  await p1
-    .getByRole("button", { name: "Review connection with P2 Utility" })
-    .click();
+  await p1.getByRole("button", { name: "Review connection with Bolt" }).click();
   const offer = p1.getByRole("dialog");
   await expect(offer.getByText("Instant", { exact: true })).toBeVisible();
   await offer.getByRole("button", { name: "Propose connection" }).click();
-  await expect(p1.getByText("P2 Utility must approve")).toBeVisible();
+  await expect(p1.getByText("Bolt must approve")).toBeVisible();
   await p2
-    .getByRole("button", { name: "Review connection from P1 Utility" })
+    .getByRole("button", { name: "Review connection from Sunburst" })
     .focus();
   await couch.input({ "202": ["confirm"] });
   const accept = p2
@@ -2023,20 +2019,18 @@ test("TV couch intertie construction requires approval from both company owners"
   await claimToPeerBorder(p1, "local-p2", readP1);
   for (const seat of [p1, p2])
     await seat.getByRole("button", { name: "Trade", exact: true }).click();
-  await p1
-    .getByRole("button", { name: "Review connection with P2 Utility" })
-    .click();
+  await p1.getByRole("button", { name: "Review connection with Bolt" }).click();
   const p1Cash = p1
     .getByRole("dialog")
     .getByRole("button", { name: "Propose connection" });
   await p1Cash.focus();
   await couch.input({ "101": ["confirm"] });
   await expect(p1Cash).toHaveCount(0);
-  const waitingForP2 = p1.getByText(/P2 Utility must approve/);
+  const waitingForP2 = p1.getByText(/Bolt must approve/);
   await expect(waitingForP2).toBeVisible();
 
   await p2
-    .getByRole("button", { name: "Review connection from P1 Utility" })
+    .getByRole("button", { name: "Review connection from Sunburst" })
     .click();
   const p2Cash = p2
     .getByRole("dialog")
@@ -2099,16 +2093,31 @@ for (const withP2 of [false, true]) {
   );
 }
 
+test("TV couch focuses a retiring company's result while its peer plays on", async ({
+  context,
+  page,
+}, info) => {
+  test.skip(info.project.name !== "tv-1080-dark");
+  await verifyMonthlyBankruptcyResults(
+    context,
+    page,
+    true,
+    "rgb(239, 83, 80)",
+    true,
+  );
+});
+
 async function verifyMonthlyBankruptcyResults(
   context: BrowserContext,
   page: Page,
   withP2: boolean,
   warningColor: string,
+  onlyP2Fails = false,
 ) {
   const couch = await createCouchFixture(context, page, {
     nativeBindings: true,
   });
-  await startCouch(page, couch);
+  await startCouch(page, couch, onlyP2Fails ? { seed: 4242 } : {});
   await couch.input({ "101": ["menu"] });
   await page
     .getByRole("dialog", { name: "Game menu", exact: true })
@@ -2126,7 +2135,8 @@ async function verifyMonthlyBankruptcyResults(
     const offset = beforeRollover - grid.date.minute;
     grid.date = getDateFromMinute(beforeRollover, grid.startingYear);
     for (const tick of grid.timeline) tick.minute += offset;
-    getTimeFromTimeline(beforeRollover, grid.timeline)!.cash = -1e12;
+    getTimeFromTimeline(beforeRollover, grid.timeline)!.cash =
+      onlyP2Fails && grid === firstGrid ? 1e12 : -1e12;
   }
   if (!withP2) {
     const ending = {
@@ -2174,57 +2184,108 @@ async function verifyMonthlyBankruptcyResults(
   await expect.poll(() => couch.seats.size).toBe(2);
   const p1 = couch.seats.get("local-p1")!.page;
   const p2 = couch.seats.get("local-p2")!.page;
-  if (!withP2)
-    await expect(
-      p2.getByRole("region", { name: "Company result" }),
-    ).toContainText("Bankrupt!");
+  if (!withP2) {
+    // The result is a dialog over the frozen grid, not a full-window text panel.
+    const result = p2.getByRole("dialog", { name: "Bankrupt!" });
+    await expect(result).toContainText("Bankrupt!");
+    await expect(result).toContainText("The other companies can play on");
+    await expect(p2.locator(".gameStage")).toBeVisible();
+  }
   await expect(
-    page.getByText(/P2 Utility: controller disconnected/),
+    page.getByText(/Bolt: controller disconnected/),
   ).toHaveCount(0);
   await expect(clock(p1)).toHaveAttribute("data-active-speed", "PAUSED");
   const players = [{ seat: p1, device: "101", id: "local-p1" }];
   if (withP2) players.push({ seat: p2, device: "202", id: "local-p2" });
   for (const { seat, device, id } of players) {
-    const warning = seat
-      .locator(".gameNotification [data-notification-front]")
-      .filter({ hasText: "Bankruptcy imminent" });
-    await expect(warning).toBeVisible();
-    await couch.input({ [device]: ["back"] });
-    await expect(warning).toHaveCount(0);
-    const cash = seat.locator(".gameBalance > .gameStatusValue");
-    await expect(cash).toHaveAttribute("data-couch-player", id);
-    await expect(cash).toHaveCSS("color", warningColor);
-    if (process.env.REVIEW_SCREENSHOT_DIR && id === "local-p1")
-      await seat.locator("#topbar").screenshot({
-        path: path.join(
-          process.env.REVIEW_SCREENSHOT_DIR,
-          `couch-cash-${withP2 ? "dark" : "light"}.png`,
-        ),
-        animations: "disabled",
-      });
-    await speedControls(seat)
-      .getByRole("button", { name: "slow speed", exact: true })
-      .focus();
-    await couch.input({ [device]: ["confirm"] });
+    if (!onlyP2Fails || seat === p2) {
+      const warning = seat
+        .locator(".gameNotification [data-notification-front]")
+        .filter({ hasText: "Bankruptcy imminent" });
+      await expect(warning).toBeVisible();
+      await couch.input({ [device]: ["back"] });
+      await expect(warning).toHaveCount(0);
+      const cash = seat.locator(".gameBalance > .gameStatusValue");
+      await expect(cash).toHaveAttribute("data-couch-player", id);
+      await expect(cash).toHaveCSS("color", warningColor);
+      if (process.env.REVIEW_SCREENSHOT_DIR && id === "local-p1")
+        await seat.locator("#topbar").screenshot({
+          path: path.join(
+            process.env.REVIEW_SCREENSHOT_DIR,
+            `couch-cash-${withP2 ? "dark" : "light"}.png`,
+          ),
+          animations: "disabled",
+        });
+    }
+    if (onlyP2Fails && seat === p2) {
+      // Ready up without moving focus to the clock, which is disabled on retirement.
+      const build = seat.getByRole("button", { name: "Build", exact: true });
+      await build.focus();
+      await expect(build).toBeFocused();
+      await couch.input({ [device]: ["pause"] });
+    } else {
+      await speedControls(seat)
+        .getByRole("button", { name: "slow speed", exact: true })
+        .focus();
+      await couch.input({ [device]: ["confirm"] });
+    }
   }
   await expect(clock(p1)).toHaveAttribute("data-active-speed", "SLOW");
 
-  const results = page.getByRole("dialog", {
-    name: "Match complete",
-    exact: true,
-  });
-  await expect(results).toContainText("P1 · P1 Utility: Bankrupt!", {
-    timeout: 30000,
-  });
-  await expect(results).toContainText("P2 · P2 Utility: Bankrupt!");
-  await results.getByRole("button", { name: "Save & return to setup" }).focus();
+  if (onlyP2Fails) {
+    const shellFocus = await page.evaluateHandle(() => document.activeElement);
+    const result = p2.getByRole("dialog", { name: "Bankrupt!" });
+    await expect(result).toContainText("The other companies can play on");
+    await expect(p2.locator(".territoryMapStage")).toBeVisible();
+    await expect(p2.locator("#buildNav")).toBeEnabled();
+    const step = "the company result focuses Save & Quit on opening";
+    await test.step(step, async () => {
+      await expect(
+        result.getByRole("button", { name: "Save & Quit for everyone" }),
+      ).toBeFocused();
+      await test.info().attach(`repair-proof:${step}`, {
+        body: "passed",
+        contentType: "text/plain",
+      });
+    });
+    await expect(
+      speedControls(p1).getByRole("button", {
+        name: "slow speed",
+        exact: true,
+      }),
+    ).toBeFocused();
+    expect(
+      await shellFocus.evaluate(
+        (element) => document.activeElement === element,
+      ),
+    ).toBe(true);
+    await expect(
+      page.getByRole("dialog", { name: "Match complete" }),
+    ).toHaveCount(0);
+  } else {
+    const results = page.getByRole("dialog", {
+      name: "Match complete",
+      exact: true,
+    });
+    await expect(
+      results.getByRole("group", { name: /^Combined score/ }),
+    ).toBeVisible({ timeout: 30000 });
+    for (const name of ["Sunburst", "Bolt"]) {
+      const company = results.getByRole("listitem", { name, exact: true });
+      await expect(company).toContainText("Bankrupt!");
+      await expect(company).toContainText(/run out of money|ran out of money/);
+    }
+    await results
+      .getByRole("button", { name: "Save & return to setup" })
+      .focus();
+  }
   const requester = withP2 ? "202" : "101";
   await couch.input({ [requester]: ["confirm"] });
   const confirmation = page.getByRole("dialog", {
     name: "Save & Quit for everyone?",
   });
   await expect(confirmation).toContainText(
-    `P${withP2 ? 2 : 1} Utility wants to end this TV session`,
+    `${withP2 ? "Bolt" : "Sunburst"} wants to end this TV session`,
   );
   const save = confirmation.getByRole("button", {
     name: "Save & Quit",
@@ -2234,21 +2295,28 @@ async function verifyMonthlyBankruptcyResults(
   await save.focus();
   await couch.input({ [requester]: ["confirm"] });
   await expect.poll(() => couch.seats.size).toBe(0);
-  await expect(coOpTitle(page)).toBeVisible();
-  if (withP2) {
-    await holdToJoin(couch, "101", "202");
-    await expect(logoGrids(setup)).toHaveCount(2);
+  if (onlyP2Fails)
     await expect(
-      logoGrids(setup)
-        .first()
-        .getByRole("button", { name: "Pylon", exact: true }),
-    ).toHaveAttribute("data-couch-cursor", "true");
+      page.getByRole("button", { name: "Local Co-op", exact: true }),
+    ).toBeVisible();
+  else {
+    await expect(coOpTitle(page)).toBeVisible();
+    if (withP2) {
+      await holdToJoin(couch, "101", "202");
+      await expect(logoGrids(setup)).toHaveCount(2);
+      await expect(
+        logoGrids(setup)
+          .first()
+          .getByRole("button", { name: "Pylon", exact: true }),
+      ).toHaveAttribute("data-couch-cursor", "true");
+    }
   }
   const finished = couch.checkpoint()!;
   expect(finished.outcomes).toMatchObject({
-    "local-p1": { outcome: "bankrupt" },
     "local-p2": { outcome: "bankrupt" },
   });
+  if (onlyP2Fails) expect(finished.outcomes["local-p1"]).toBeUndefined();
+  else expect(finished.outcomes["local-p1"]?.outcome).toBe("bankrupt");
   expect(finished.grids[0].date.minute).toBeGreaterThanOrEqual(
     MINUTES_PER_MONTH,
   );
@@ -2364,10 +2432,10 @@ test("TV couch applies padded bounds and fits the pause menu to its buttons", as
     await seat.getByRole("button", { name: "Trade", exact: true }).click();
   const peerInP1 = p1
     .locator('[data-peer-id="local-p2"]')
-    .getByText("P2 Utility", { exact: true });
+    .getByText("Bolt", { exact: true });
   const peerInP2 = p2
     .locator('[data-peer-id="local-p1"]')
-    .getByText("P1 Utility", { exact: true });
+    .getByText("Sunburst", { exact: true });
   await expect(peerInP1).toHaveAttribute("data-couch-player", "local-p2");
   await expect(peerInP1).toHaveCSS("color", p2Color);
   await expect(peerInP2).toHaveAttribute("data-couch-player", "local-p1");
@@ -2446,7 +2514,7 @@ test("TV couch applies padded bounds and fits the pause menu to its buttons", as
     .focus();
   await couch.input({ "202": ["confirm"] });
   const exit = page.getByRole("dialog", { name: "Save & Quit for everyone?" });
-  await expect(exit).toContainText("P2 Utility wants to end this TV session");
+  await expect(exit).toContainText("Bolt wants to end this TV session");
   const keepPlaying = exit.getByRole("button", {
     name: "Keep playing",
     exact: true,
@@ -3113,7 +3181,7 @@ test("TV couch lost Steam text owner recovers without dismissing newer text", as
   await nativeEvent({ ...oldText, open: true });
   await expect(
     page.getByRole("heading", {
-      name: "P1 Utility: entering text",
+      name: "Sunburst: entering text",
       exact: true,
     }),
   ).toBeVisible();
@@ -3126,7 +3194,7 @@ test("TV couch lost Steam text owner recovers without dismissing newer text", as
   await expect.poll(couch.cancelledText).toContain("old-p1-text");
   await expect(
     page.getByRole("heading", {
-      name: "P1 Utility: entering text",
+      name: "Sunburst: entering text",
       exact: true,
     }),
   ).toHaveCount(0);
@@ -3145,7 +3213,7 @@ test("TV couch lost Steam text owner recovers without dismissing newer text", as
   };
   await nativeEvent({ ...newText, open: true });
   const newerDialog = page.getByRole("heading", {
-    name: "P2 Utility: entering text",
+    name: "Bolt: entering text",
     exact: true,
   });
   await expect(newerDialog).toBeVisible();
@@ -3519,14 +3587,14 @@ test("TV couch play controller binding recovery preserves the other company and 
   await expect
     .soft(
       paused.getByText(
-        "P1 Utility: controller disconnected. Reconnect its assigned controller.",
+        "Sunburst: controller disconnected. Reconnect its assigned controller.",
         { exact: true },
       ),
     )
     .toBeVisible();
   await expect(
     paused.getByText(
-      "P2 Utility: controller disconnected. Reconnect its assigned controller.",
+      "Bolt: controller disconnected. Reconnect its assigned controller.",
       { exact: true },
     ),
   ).toBeVisible();
@@ -3535,7 +3603,7 @@ test("TV couch play controller binding recovery preserves the other company and 
   await expect
     .soft(
       paused.getByText(
-        "P1 Utility: controller disconnected. Reconnect its assigned controller.",
+        "Sunburst: controller disconnected. Reconnect its assigned controller.",
         { exact: true },
       ),
     )
@@ -3575,7 +3643,7 @@ test("TV couch play controller binding recovery preserves the other company and 
     { generation: lost.generation },
   );
   const restoreP2 = paused.getByRole("button", {
-    name: "Restore P2 Utility",
+    name: "Restore Bolt",
     exact: true,
   });
   await expect(restoreP2).toBeVisible();
@@ -3592,12 +3660,12 @@ test("TV couch play controller binding recovery preserves the other company and 
     .toEqual({ "local-p1": "404", "local-p2": "202" });
   await expect(
     paused.getByText(
-      "P1 Utility: controller disconnected. Reconnect its assigned controller.",
+      "Sunburst: controller disconnected. Reconnect its assigned controller.",
       { exact: true },
     ),
   ).toHaveCount(0);
   await expect(
-    paused.getByRole("button", { name: "Restore P2 Utility", exact: true }),
+    paused.getByRole("button", { name: "Restore Bolt", exact: true }),
   ).toBeVisible();
 });
 
@@ -3657,18 +3725,18 @@ for (const statusFailure of [false, true]) {
       exact: true,
     });
     await expect(
-      paused.getByRole("button", { name: "Restore P2 Utility", exact: true }),
+      paused.getByRole("button", { name: "Restore Bolt", exact: true }),
     ).toBeVisible();
     await expect(
       paused.getByText(
-        "P2 Utility: controller disconnected. Reconnect its assigned controller.",
+        "Bolt: controller disconnected. Reconnect its assigned controller.",
         { exact: true },
       ),
     ).toBeVisible();
     await couch.setConnected({ "101": false });
     await expect(
       paused.getByText(
-        "P1 Utility: controller disconnected. Reconnect its assigned controller.",
+        "Sunburst: controller disconnected. Reconnect its assigned controller.",
         { exact: true },
       ),
     ).toBeVisible();
@@ -3706,16 +3774,16 @@ for (const statusFailure of [false, true]) {
     });
     await expect(
       paused.getByText(
-        "P2 Utility: controller disconnected. Reconnect its assigned controller.",
+        "Bolt: controller disconnected. Reconnect its assigned controller.",
         { exact: true },
       ),
     ).toHaveCount(0);
     await expect(
-      paused.getByRole("button", { name: "Restore P2 Utility", exact: true }),
+      paused.getByRole("button", { name: "Restore Bolt", exact: true }),
     ).toHaveCount(0);
     await expect(
       paused.getByText(
-        "P1 Utility: controller disconnected. Reconnect its assigned controller.",
+        "Sunburst: controller disconnected. Reconnect its assigned controller.",
         { exact: true },
       ),
     ).toBeVisible();

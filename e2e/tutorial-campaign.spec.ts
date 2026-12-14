@@ -9,6 +9,7 @@ import {
   tutorialMap,
 } from "./tutorial-fixture";
 import { reviewScreenshot } from "./review-screenshot";
+import { TUTORIAL_PEAKER, TUTORIAL_SOLAR } from "../src/data/TutorialMap";
 
 const hud = (page: Page) => page.locator(".tutorialHud");
 const goal = (page: Page, text: string, timeout?: number) =>
@@ -104,7 +105,7 @@ test("a tutorial campaign carries its grid, saves exercises, and restores the ch
   await goal(page, "Build a gas peaker");
   await buildTutorialProject(page, "Natural Gas Peaker", {
     siteCue: "absent",
-    guidedSite: "champlain:site-9",
+    guide: TUTORIAL_PEAKER,
   });
   await goal(page, "Check connection prices");
   const rapid = page.getByRole("button", {
@@ -127,7 +128,7 @@ test("a tutorial campaign carries its grid, saves exercises, and restores the ch
   await slow.click();
   await goal(page, "Build a second type of generator");
   await page.getByRole("button", { name: "pause", exact: true }).click();
-  await buildTutorialProject(page, "Solar", { guidedSite: "champlain:site-1" });
+  await buildTutorialProject(page, "Solar", { guide: TUTORIAL_SOLAR });
   await expect(
     page.getByRole("dialog", { name: /Chapter complete!/ }),
   ).toBeVisible({ timeout: 45000 });

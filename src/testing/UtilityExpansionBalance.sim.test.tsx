@@ -4,13 +4,13 @@ import { MINUTES_PER_MONTH } from "../helpers/DateTime";
 import { DIFFICULTY_IDS } from "../Constants";
 import { acquisitionAssets, utilityAcquisitions } from "../helpers/Expansion";
 import { facilityCashBack } from "../helpers/Financials";
-import { UTILITY_TARGETS } from "../data/UtilityExpansion";
 import { DifficultyType } from "../Types";
 import { expectNoViolations } from "./SimulationTestHelpers";
 import { createGame, runSimulation } from "./Simulator";
 import {
   EXPANSION_BALANCE_CASES,
   expansionBalanceActions,
+  REGIONAL_TARGETS,
 } from "./UtilityExpansionBalanceFixtures";
 
 jest.setTimeout(180000);
@@ -61,7 +61,7 @@ it.each(DIFFICULTY_IDS)(
       (sum, asset) => sum + facilityCashBack(asset, 0),
       0,
     );
-    const purchased = UTILITY_TARGETS.map((target) => {
+    const purchased = REGIONAL_TARGETS.map((target) => {
       const assets = acquisitionAssets(game, target.id)!;
       expect(assets).toHaveLength(3);
       const residual = assets.reduce(
@@ -112,7 +112,6 @@ for (const difficulty of difficulties)
       }
       const acquisitions = utilityAcquisitions({
         utilityExpansion: result.finalUtilityExpansion,
-        territoryNetwork: result.finalTerritoryNetwork,
       });
       evidence.push({
         difficulty,
@@ -177,12 +176,18 @@ for (const difficulty of difficulties)
             action.type === "build" && action.month < result.months.length,
         ).length,
       );
-      expect(result.finalUtilityExpansion?.acquisitions.length).toBe(
-        fixture.portfolio === "standalone"
-          ? 0
-          : fixture.portfolio === "both"
-            ? 2
-            : 1,
+      // Every scheduled purchase completes: the regional utilities and, for prepared
+      // portfolios, the towns that complete the ownership goal.
+      expect(
+        (result.finalUtilityExpansion?.acquisitions ?? [])
+          .map(({ targetId }) => targetId)
+          .sort(),
+      ).toEqual(
+        scheduledActions
+          .flatMap((action) =>
+            action.type === "acquire" ? [action.targetId] : [],
+          )
+          .sort(),
       );
       const mustComplete = ["firm", "mixed", "both"].includes(
         fixture.portfolio,
