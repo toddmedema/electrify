@@ -1372,6 +1372,25 @@ test("automatic Hydro placement skips a named site already rebuilt on another le
   expect(getBuildFacilityQuote(grid, large)?.peakW).toBe(large.peakW);
   const quote = getBuildFacilityQuote(grid, large, undefined, alternative)!;
   expect(quote.peakW).toBe(large.peakW);
+  const inherited = hydrateWorld(save(world));
+  const dam = getBuildFacilityQuote(grid, small, undefined, mixed)!;
+  expect(
+    action(inherited, "0", "buildFacility", {
+      facility: small,
+      tileId: mixed,
+      financed: false,
+      reviewKey: facilityConstructionReview(grid, dam, false, mixed).key,
+    }),
+  ).toBeUndefined();
+  for (const seat of inherited.seats)
+    expect(send(inherited, seat.id, { kind: "ready" })).toBeUndefined();
+  const built = hydrateWorld(save(inherited)).grids[0];
+  const beardsley = built.facilities.find((f) => f.tileId === mixed)!;
+  expect(beardsley.hydroSiteId).toBe("beardsley-us");
+  expect(facilityExpansionQuote(built, beardsley.id, 2e6)).toMatchObject({
+    status: "unavailable",
+    maxSize: 1e6,
+  });
   const inventory = multiplayerBuildAvailability(grid, large, mixed);
   const result = action(world, "0", "buildFacility", {
     facility: large,
@@ -1934,4 +1953,42 @@ test("two bordering owners co-sign atomically, restore the crossing and trade on
     ),
   ).toMatchObject({ retired: true, connected: false, ratingW: 0 });
   expect(hydrateWorld(save(world)).edges[0]).toEqual(resumed);
+});
+
+test.each([1, 2])("expires setup offers on launch with %i ready", (count) => {
+  const world = createWorld(
+    { ...COOP_TEST_SPEC, territorialVersion: 1, buildStartingGrid: true },
+    coopSeats(2),
+    "setup-intertie",
+    "opening",
+  );
+  for (const tile of expansionPath(world)) claim(world, "0", tile);
+  const corridorId = peerCorridorId(world.edges[0].id);
+  const border = roomView(world, "0").game!.multiplayer!.peers![0].border!;
+  expect(
+    action(world, "0", "buildTransmissionLine", {
+      corridorId,
+      financed: false,
+      intent: "propose",
+      border,
+    }),
+  ).toBeUndefined();
+  const proposalRevision = world.edges[0].proposal!.revision;
+  const cash = () => world.grids.map((g) => currentTick(g)!.cash);
+  const before = cash();
+  for (const seat of world.seats.slice(0, count))
+    expect(send(world, seat.id, { kind: "ready" })).toBeUndefined();
+  expireStartingGrid(world, STARTING_GRID_COUNTDOWN_MS);
+  expect(
+    action(world, "1", "buildTransmissionLine", {
+      corridorId,
+      financed: false,
+      intent: "accept",
+      proposalRevision,
+    }),
+  ).toMatch(/proposal changed/i);
+  expect(cash()).toEqual(before);
+  const [edge] = hydrateWorld(save(world)).edges;
+  expect(edge.proposal).toBeUndefined();
+  expect(edge.crossing).toBeUndefined();
 });
