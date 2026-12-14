@@ -202,8 +202,12 @@ for (const theme of ["light", "dark"] as const) {
       "green-uplands:site-1",
     );
     expect(connectionQuote.facility).toBeDefined();
-    if (!connectionQuote.facility)
-      throw new Error("Adjacent site has no project quote");
+    if (
+      !connectionQuote.facility ||
+      !connectionQuote.connection ||
+      !("connectionMinute" in connectionQuote.connection)
+    )
+      throw new Error("Adjacent site has no timed connection quote");
     expect(connectionQuote.connectionCost).toBeGreaterThan(0);
     expect(connectionQuote.facility.buildCost).not.toBe(
       ownedQuote.facility.buildCost,
@@ -366,7 +370,7 @@ for (const theme of ["light", "dark"] as const) {
     expect(built.territoryNetwork!.tilePurchases!.at(-1)).toMatchObject({
       tileId: "green-uplands:site-1",
       minute: before.date.minute,
-      connectionMinute: connectionQuote.connection!.connectionMinute,
+      connectionMinute: connectionQuote.connection.connectionMinute,
     });
     expect(currentTick(built)!.cash).toBeCloseTo(
       currentTick(before)!.cash - review.required,
