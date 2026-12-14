@@ -500,12 +500,13 @@ export function GameAppBar(props: Props) {
 
   const gridHealth = getGridHealth(game, now);
   const cashNegative = now.cash < 0;
-  const logo =
-    selectedPlayerLogo(
-      game.utilityLogo,
-      multiplayer?.utilityLogos,
-      multiplayer?.seat,
-    ) ?? shuffledUtilityLogos(game.seed)[0];
+  const logo = multiplayer
+    ? (selectedPlayerLogo(
+        game.utilityLogo,
+        multiplayer.utilityLogos,
+        multiplayer.seat,
+      ) ?? shuffledUtilityLogos(game.seed)[0])
+    : undefined;
   const inBlackout = gridHealth.state === "blackout";
   const activeEvents = (!isTutorial && props.activeEvents) || NO_ACTIVE_EVENTS;
   const statusRow = (
@@ -540,11 +541,13 @@ export function GameAppBar(props: Props) {
           {!couchSeat && menu}
           <Typography variant="h6" component="div" className="gameStatus">
             <span className="gameBalance">
-              <UtilityLogoIcon
-                logo={logo}
-                color={gamePlayerColor(colorMode, multiplayer)}
-                className="gameCompanyLogo"
-              />
+              {logo && (
+                <UtilityLogoIcon
+                  logo={logo}
+                  color={gamePlayerColor(colorMode, multiplayer)}
+                  className="gameCompanyLogo"
+                />
+              )}
               <CouchPlayerText
                 seatId={multiplayer?.seat}
                 useSeatColor={!cashNegative}
