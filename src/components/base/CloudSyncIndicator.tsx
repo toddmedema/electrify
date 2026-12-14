@@ -18,6 +18,7 @@ import { useAppSelector } from "../../Store";
 import { retryCloudSync } from "../../CloudSaves";
 import { isDesktopApp } from "../../Desktop";
 import { useScreenEdgeMargin } from "../../ScreenEdgePadding";
+import { focusInitialControllerDialogAction } from "./dialogFocus";
 
 type IndicatorState = "synced" | "syncing" | "offline" | "failed";
 
@@ -181,6 +182,7 @@ export default function CloudSyncIndicator(): React.JSX.Element | null {
       {state === "failed" && (
         <Button
           variant="outlined"
+          data-dialog-primary
           onClick={() => {
             close();
             setAnnounced({ state, text: "", retried: true });
@@ -276,6 +278,7 @@ export default function CloudSyncIndicator(): React.JSX.Element | null {
         transformOrigin={{ vertical: "top", horizontal: "center" }}
         marginThreshold={edgeMargin}
         slotProps={{
+          transition: { onEntered: focusInitialControllerDialogAction },
           paper: {
             className: "cloudSyncCard cloudSyncCardPinned",
             role: "dialog",

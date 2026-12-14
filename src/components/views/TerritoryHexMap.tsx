@@ -1156,9 +1156,11 @@ export default function TerritoryHexMap({
     game.multiplayer?.peers?.map(({ id }) => id) ?? [],
     (a, b) => a === b,
   );
-  const clockSeats = useStableArray(
+  const seatOrder = useStableArray(
     seatIndex === undefined
-      ? (game.multiplayer?.clock?.players.map(({ id }) => id) ?? [])
+      ? (game.multiplayer?.seatOrder ??
+          game.multiplayer?.clock?.players.map(({ id }) => id) ??
+          [])
       : [],
     (a, b) => a === b,
   );
@@ -1168,7 +1170,7 @@ export default function TerritoryHexMap({
       ...TERRITORY_OWNER_PALETTE[mode],
       "--territory-owner-you": playerColor(
         mode,
-        seatIndex ?? Math.max(0, clockSeats.indexOf(seatId ?? "")),
+        seatIndex ?? Math.max(0, seatOrder.indexOf(seatId ?? "")),
         seatId,
       ),
     };
@@ -1179,13 +1181,13 @@ export default function TerritoryHexMap({
           ? index >= seatIndex
             ? index + 1
             : index
-          : clockSeats.indexOf(id);
+          : seatOrder.indexOf(id);
       const peerColor =
         slot >= 0 ? playerColor(mode, slot, id) : couchPlayerColor(id, mode);
       if (peerColor) palette[variable.slice(4, -1)] = peerColor;
     }
     return palette;
-  }, [mode, orderedPeers, clockSeats, seatId, peerColors, seatIndex]);
+  }, [mode, orderedPeers, seatOrder, seatId, peerColors, seatIndex]);
   const tileHover = (view: TerritoryTileView) => {
     const { tile } = view;
     const missingHydroSite =

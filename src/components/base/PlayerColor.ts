@@ -29,6 +29,8 @@ export function gamePlayerColor(
     if (peer >= 0) return playerColor(mode, peer >= ownIndex ? peer + 1 : peer);
   }
   const index =
-    multiplayer.clock?.players.findIndex(({ id }) => id === seatId) ?? -1;
+    multiplayer.seatOrder?.indexOf(seatId) ??
+    multiplayer.clock?.players.findIndex(({ id }) => id === seatId) ??
+    -1;
   return playerColor(mode, index >= 0 ? index : 0);
 }
