@@ -1269,10 +1269,10 @@ test("co-op forecasts both companies and publishes a team win to the setup high 
     const outlook = panel.getByRole("region", { name: "Team score outlook" });
     await expect(outlook).toContainText("Combined score now");
     await expect(
-      outlook.getByRole("listitem").filter({ hasText: "SolarSam" }),
+      outlook.getByRole("listitem").filter({ hasText: saved.seats[0].name }),
     ).toContainText("Projected win");
     await expect(
-      outlook.getByRole("listitem").filter({ hasText: "WindyWren" }),
+      outlook.getByRole("listitem").filter({ hasText: saved.seats[1].name }),
     ).toContainText("Projected win");
   }
   await Promise.all(
@@ -1301,7 +1301,9 @@ test("co-op forecasts both companies and publishes a team win to the setup high 
   await result.getByRole("button", { name: "Return to lobby" }).click();
   const board = host.getByRole("region", { name: "Co-op high scores" });
   await expect(
-    board.getByRole("row", { name: /1 SolarSam · WindyWren/ }),
+    board.getByRole("row", {
+      name: `1 ${saved.seats.map((s) => s.name).join(" · ")}`,
+    }),
   ).toBeVisible();
   await reviewScreenshot(board, {
     path: test.info().outputPath("coop-score-board.png"),

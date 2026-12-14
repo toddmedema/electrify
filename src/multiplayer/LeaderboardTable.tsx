@@ -33,7 +33,8 @@ export default function CoopLeaderboard({
   const [attempt, setAttempt] = useState(0);
   const requestedRetry = useRef(false);
   const [revision, setRevision] = useState(0);
-  const { locationId, difficulty, playerCount } = board;
+  const { locationId, difficulty, playerCount, ownership, durationMonths } =
+    board;
   useEffect(
     () =>
       local
@@ -42,7 +43,13 @@ export default function CoopLeaderboard({
     [local],
   );
   useEffect(() => {
-    const selection = { locationId, difficulty, playerCount };
+    const selection = {
+      locationId,
+      difficulty,
+      playerCount,
+      ownership,
+      durationMonths,
+    };
     if (local) {
       setEntries(localCoopScores(selection));
       return;
@@ -67,8 +74,17 @@ export default function CoopLeaderboard({
         if (!controller.signal.aborted) setFailed(true);
       });
     return () => controller.abort();
-  }, [locationId, difficulty, playerCount, local, attempt, revision]);
-  const selection = `${locationName} · ${DIFFICULTY_LABELS[difficulty]} · ${playerCount} players`;
+  }, [
+    locationId,
+    difficulty,
+    playerCount,
+    ownership,
+    durationMonths,
+    local,
+    attempt,
+    revision,
+  ]);
+  const selection = `${locationName} · ${DIFFICULTY_LABELS[difficulty]} · ${playerCount} players · ${ownership === "Public" ? "Public" : "Investor-owned"} · ${durationMonths} ${durationMonths === 1 ? "month" : "months"}`;
   return (
     <Box
       component="section"
@@ -104,7 +120,7 @@ export default function CoopLeaderboard({
               <TableCell align="right">{formatScore(entry.score)}</TableCell>
             </TableRow>
           ))}
-          {!entries?.length && (
+          {(failed || !entries?.length) && (
             <TableRow>
               <TableCell colSpan={3}>
                 <Typography role="status" variant="body2">

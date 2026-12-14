@@ -641,7 +641,16 @@ export default function MultiplayerRoot() {
   const entry =
     board &&
     winningScore(finishedGame?.multiplayer?.results ?? [], playerCount);
-  const submission = entry && board && JSON.stringify({ ...board, ...entry });
+  const submission =
+    entry &&
+    board &&
+    lobbyId &&
+    JSON.stringify({
+      ...board,
+      ...entry,
+      roomId: lobbyId,
+      matchId: finishedView?.matchId,
+    });
   const completedMatch = submission ? finishedView?.matchId : undefined;
   const scoreRetryMatch = useRef<string>();
   const [scoreAttempt, setScoreAttempt] = useState(0);
@@ -655,10 +664,14 @@ export default function MultiplayerRoot() {
     scoreRetryMatch.current = undefined;
     let active = true;
     setScoreStatus({ matchId: completedMatch, state: "saving" });
-    void scoreApi
-      .request("scores/submit", JSON.parse(submission), {
-        userAction,
-      })
+    // The service derives the ranking from this explicit, confirmed head.
+    void session
+      .save()
+      .then(() =>
+        scoreApi.request("scores/submit", JSON.parse(submission), {
+          userAction,
+        }),
+      )
       .then(
         () => {
           notifyCoopScoreSaved();
@@ -673,7 +686,7 @@ export default function MultiplayerRoot() {
     return () => {
       active = false;
     };
-  }, [completedMatch, submission, scoreApi, scoreAttempt]);
+  }, [completedMatch, submission, scoreApi, scoreAttempt, session]);
 
   return (
     <>

@@ -4,10 +4,17 @@ const { loadSimData } = require("../../src/testing/SimData");
 const { decodeWire, encodeWire } = require("../../src/multiplayer/WireJson");
 const {
   hydrateWorld,
+  companyResults,
   matchLocations,
   RULES,
   savedMatchSpec,
 } = require("../../src/multiplayer/World");
+const {
+  coopScoreBoard,
+  winningScore,
+} = require("../../src/multiplayer/Leaderboard");
+const { monthEndVerdict } = require("../../src/helpers/ObjectiveRules");
+const { currentTick } = require("../../src/helpers/GameSelectors");
 const { SAVE_SCHEMA_VERSION } = require("../../src/SaveSchema");
 
 // Sort only object keys. Arrays and the wire codec's exceptional values retain their meaning.
@@ -41,6 +48,25 @@ function validateCheckpoint(json) {
   )
     throw new Error("Inconsistent company branding");
   const { matchId, epoch, revision, schema, gameSchema, rules, seats } = input;
+  const scenario = spec.customScenario;
+  const board = coopScoreBoard(scenario, spec.difficulty, seats.length);
+  const entry =
+    board &&
+    hydrated.grids.every((grid, i) => {
+      const outcome = hydrated.outcomes[seats[i].id];
+      if (
+        outcome?.outcome !== "completed" ||
+        outcome.month !== grid.date.monthsElapsed ||
+        grid.monthlyHistory.length !== scenario.durationMonths
+      )
+        return false;
+      const verdict = monthEndVerdict(grid, scenario, currentTick(grid));
+      return (
+        verdict.outcome === "completed" &&
+        verdict.month === scenario.durationMonths
+      );
+    }) &&
+    winningScore(companyResults(hydrated), seats.length);
   const scenarioDigest = createHash("sha256")
     .update(canonicalRuleJson(spec))
     .digest("hex");
@@ -58,6 +84,7 @@ function validateCheckpoint(json) {
     schema,
     gameSchema,
     rules,
+    ...(entry && { ranking: { ...board, ...entry } }),
     seats: seats.map(({ id, name }) => ({ id, name })),
     activeSeatIds: seats
       .filter(({ id }) => !input.outcomes[id])

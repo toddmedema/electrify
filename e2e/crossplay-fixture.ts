@@ -834,6 +834,8 @@ export function crossplayFixture() {
         body.locationId,
         body.difficulty,
         body.playerCount,
+        body.ownership,
+        body.durationMonths,
       ]);
       const scores =
         leaderboards.get(key) ??

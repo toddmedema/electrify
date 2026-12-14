@@ -7,11 +7,7 @@ import { gameObjectiveResults } from "../../helpers/ObjectiveRules";
 import { allowedBlackouts } from "../../helpers/ObjectiveGoalCopy";
 import { objectiveValueText } from "../../helpers/ObjectivePresentation";
 import { ProjectionView } from "../../helpers/Projection";
-import {
-  MINUTES_PER_MONTH,
-  reduceHistories,
-  summarizeTimeline,
-} from "../../helpers/DateTime";
+import { MINUTES_PER_MONTH, summarizeTimeline } from "../../helpers/DateTime";
 import {
   projectScore,
   ScoreProjectionType,
@@ -68,17 +64,14 @@ export function scenarioOpenMonth(
   const ahead = forecast.forecast.filter(
     (tick) => tick.minute >= now && tick.minute < openEnd,
   );
-  if (played.length && ahead.length) {
-    return reduceHistories(
-      summarizeTimeline(played, startingYear, undefined, objectiveMeters),
-      summarizeTimeline(ahead, startingYear, undefined, objectiveMeters),
-    );
-  }
-  if (ahead.length)
-    return summarizeTimeline(ahead, startingYear, undefined, objectiveMeters);
-  if (played.length)
-    return summarizeTimeline(played, startingYear, undefined, objectiveMeters);
-  return undefined;
+  return played.length || ahead.length
+    ? summarizeTimeline(
+        [...played, ...ahead],
+        startingYear,
+        undefined,
+        objectiveMeters,
+      )
+    : undefined;
 }
 
 /**
