@@ -1,5 +1,6 @@
 import type { KeyboardEvent } from "react";
 import { FormControl, InputLabel, MenuItem, Select } from "@mui/material";
+import { useTheme } from "@mui/material/styles";
 import { CheckCircleIcon } from "@phosphor-icons/react/dist/csr/CheckCircle";
 import { LockIcon } from "@phosphor-icons/react/dist/csr/Lock";
 import { QuestionMarkIcon } from "@phosphor-icons/react/dist/csr/QuestionMark";
@@ -12,6 +13,7 @@ import {
 } from "../../data/UtilityLogos";
 
 import UtilityLogoIcon from "./UtilityLogoIcon";
+import { playerColor } from "./PlayerColor";
 
 const sortedLogos = UTILITY_LOGOS.toSorted((a, b) =>
   a.name.localeCompare(b.name),
@@ -19,22 +21,25 @@ const sortedLogos = UTILITY_LOGOS.toSorted((a, b) =>
 
 function Choice({
   logo,
+  color,
   selected = false,
   taken = false,
 }: {
   logo?: UtilityLogoId;
+  color: string;
   selected?: boolean;
   taken?: boolean;
 }) {
   return (
     <span className="utilityLogoChoice">
       {logo ? (
-        <UtilityLogoIcon logo={logo} />
+        <UtilityLogoIcon logo={logo} color={color} />
       ) : (
         <AppIcon
           glyph={QuestionMarkIcon}
           weight="bold"
           className="utilityLogoIcon"
+          style={{ color }}
           aria-hidden
         />
       )}
@@ -96,17 +101,21 @@ function handleGridKeyDown(event: KeyboardEvent<HTMLUListElement>) {
 
 export default function UtilityLogoPicker({
   logo,
+  color,
   onChange,
   taken,
   disabled,
   label = "Company logo",
 }: {
   logo?: UtilityLogoId;
+  color?: string;
   onChange: (logo: UtilityLogoId | null) => void;
-  taken?: ReadonlyMap<UtilityLogoId, string>;
+  taken?: ReadonlyMap<UtilityLogoId, { name: string; color: string }>;
   disabled?: boolean;
   label?: string;
 }) {
+  const mode = useTheme().palette.mode;
+  const ownColor = color ?? playerColor(mode, 0);
   return (
     <FormControl size="small" className="utilityLogoPicker" disabled={disabled}>
       <InputLabel>{label}</InputLabel>
@@ -117,7 +126,10 @@ export default function UtilityLogoPicker({
           onChange(isUtilityLogo(value) ? value : null)
         }
         renderValue={(value) => (
-          <Choice logo={isUtilityLogo(value) ? value : undefined} />
+          <Choice
+            logo={isUtilityLogo(value) ? value : undefined}
+            color={ownColor}
+          />
         )}
         SelectDisplayProps={{
           "aria-label": `${label}: ${logo ? utilityLogoName(logo) : "Random"}`,
@@ -139,27 +151,35 @@ export default function UtilityLogoPicker({
           className="utilityLogoOption utilityLogoRandomOption"
           aria-label="Random"
         >
-          <Choice selected={!logo} />
+          <Choice color={ownColor} selected={!logo} />
           <span className="srOnly utilityLogoName">Random</span>
         </MenuItem>
-        {sortedLogos.map(({ id }) => (
-          <MenuItem
-            key={id}
-            value={id}
-            disabled={taken?.has(id)}
-            className="utilityLogoOption"
-            aria-label={
-              taken?.has(id)
-                ? `${utilityLogoName(id)} · Taken by ${taken.get(id)}`
-                : utilityLogoName(id)
-            }
-          >
-            <Choice logo={id} selected={logo === id} taken={taken?.has(id)} />
-            <span className="srOnly utilityLogoName">
-              {utilityLogoName(id)}
-            </span>
-          </MenuItem>
-        ))}
+        {sortedLogos.map(({ id }) => {
+          const owner = taken?.get(id);
+          return (
+            <MenuItem
+              key={id}
+              value={id}
+              disabled={!!owner}
+              className="utilityLogoOption"
+              aria-label={
+                owner
+                  ? `${utilityLogoName(id)} · Taken by ${owner.name}`
+                  : utilityLogoName(id)
+              }
+            >
+              <Choice
+                logo={id}
+                color={owner?.color ?? ownColor}
+                selected={logo === id}
+                taken={!!owner}
+              />
+              <span className="srOnly utilityLogoName">
+                {utilityLogoName(id)}
+              </span>
+            </MenuItem>
+          );
+        })}
       </Select>
     </FormControl>
   );

@@ -131,6 +131,21 @@ describe("GameAppBar", () => {
     expect(progress).toHaveAttribute("aria-valuenow", "45");
   });
 
+  it("keeps the solo balance free of a player badge when a company logo is selected", () => {
+    const game = createGame({ scenarioId: 101 });
+    renderAppBar({
+      game: { ...game, inGame: true, utilityLogo: "sunburst" },
+    });
+    const balance = screen.getByText(
+      formatMoneyStable(
+        getTimeFromTimeline(game.date.minute, game.timeline)!.cash,
+      ),
+    );
+    expect(balance).toBeVisible();
+    // eslint-disable-next-line testing-library/no-node-access -- The decorative badge would sit beside this cash value.
+    expect(balance.previousElementSibling).toBeNull();
+  });
+
   it.each<{ seat: string; selectedSpeed: SpeedType; selectedLabel: string }>([
     { seat: "local-p1", selectedSpeed: "FAST", selectedLabel: "fast speed" },
     {
@@ -155,6 +170,7 @@ describe("GameAppBar", () => {
         game.speed = "SLOW";
         game.multiplayer = {
           seat,
+          utilityLogos: { "local-p1": "sunburst", "local-p2": "grid-pylon" },
           clock: {
             activeSpeed: "SLOW",
             selectedSpeed,
@@ -169,13 +185,19 @@ describe("GameAppBar", () => {
         };
         const onSpeedChange = jest.fn();
         renderAppBar({ game, onSpeedChange });
-        expect(
-          screen.getByText(
-            formatMoneyStable(
-              getTimeFromTimeline(game.date.minute, game.timeline)!.cash,
-            ),
+        const balance = screen.getByText(
+          formatMoneyStable(
+            getTimeFromTimeline(game.date.minute, game.timeline)!.cash,
           ),
-        ).toBeVisible();
+        );
+        expect(balance).toBeVisible();
+        // eslint-disable-next-line testing-library/no-node-access -- The decorative logo must sit beside this cash value.
+        const logo = balance.previousElementSibling;
+        expect(logo).toHaveAttribute(
+          "data-utility-logo",
+          seat === "local-p1" ? "sunburst" : "grid-pylon",
+        );
+        expect((logo as HTMLElement).style.filter).toContain("url(");
         expect(
           screen.getByRole("button", {
             name: /Current grid status:|Open the Reserve manual entry/,

@@ -1154,6 +1154,7 @@ function buildRoomView(
   const territorial = game.multiplayer?.territorial !== undefined;
   game.multiplayer = {
     ...game.multiplayer!,
+    seatOrder: world.seats.map(({ id }) => id),
     utilityLogos,
     peers: game.multiplayer!.peers?.map((peer) => {
       const other =

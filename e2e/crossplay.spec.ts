@@ -5,7 +5,11 @@ import path from "node:path";
 import { crossplayFixture, installSteamBridge } from "./crossplay-fixture";
 import { createCouchFixture } from "./couch-fixture";
 import { reviewScreenshot } from "./review-screenshot";
-import { settleSharedClock, sharedClock as clock } from "./shared-clock";
+import {
+  observeRunningClocks,
+  settleSharedClock,
+  sharedClock as clock,
+} from "./shared-clock";
 
 const lobby = (page: Page) => page.getByRole("dialog", { name: "Play online" });
 const mainEntry = (page: Page) =>
@@ -263,6 +267,26 @@ test("two browsers can start, rejoin and resume a shared game through TURN (simu
         ),
     ).toBe(false);
     await expect(clock(page)).toHaveAttribute("data-active-speed", "PAUSED");
+    const disconnected =
+      "The clock never confirms a speed while the guest is disconnected";
+    await test.step(disconnected, async () => {
+      await expect(clock(page)).toHaveAttribute("data-resume", "true");
+      await expect(clock(page)).toHaveAttribute(
+        "data-themed-tooltip",
+        /disconnected/i,
+      );
+      expect(await observeRunningClocks([page])()).toEqual([
+        expect.stringMatching(/disconnected/i),
+      ]);
+      await expect(clock(page)).toHaveAttribute("data-active-speed", "PAUSED");
+      await expect(
+        page.getByText("Wait for every player to reconnect"),
+      ).toHaveCount(0);
+      await testInfo.attach(`repair-proof:${disconnected}`, {
+        body: "passed",
+        contentType: "text/plain",
+      });
+    });
     await loadCampaign(guest);
     await expect(clock(guest)).toBeVisible();
     expect(fixture.seatId(guest)).toBe(guestSeat);
