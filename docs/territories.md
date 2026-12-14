@@ -129,7 +129,9 @@ The shared board grows by the same rule as the [regional map](regional-maps.md):
 every company's land keeps five spare rings beyond it, up to ring 18. Each client
 reads every company's land from the shared owners, so all players draw the same
 board, and a claim always borders the claimant's own land, which is enough for the
-host to check it. Appended rings never change the opening board.
+host to check it. Appended rings never change the opening board. On the shared
+projected board, appended rings sample water traced out to ring 18, while the opening
+keeps the water it was built with.
 
 ## Capacity upgrades
 
