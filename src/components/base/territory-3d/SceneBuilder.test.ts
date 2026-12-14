@@ -2,6 +2,14 @@ import type { MapInstance } from "./Types";
 import type { CityGrowthSector } from "../../../helpers/CityDemand";
 import { STORAGE } from "../../../data/Facilities";
 import { createGame } from "../../../testing/Simulator";
+import {
+  COOP_TEST_SPEC,
+  coopSeats,
+} from "../../../testing/MultiplayerFixtures";
+import { getSimLocation, loadSimData } from "../../../testing/SimData";
+import { multiplayerTerritoryViews } from "../../../helpers/MultiplayerTerritory";
+import { newMatchSpec } from "../../../multiplayer/WorkerProtocol";
+import { createWorld, roomView } from "../../../multiplayer/World";
 import { regionalMapViews } from "../../../helpers/RegionalMap";
 import { isStorage } from "../../../Types";
 import type { StorageOperatingType } from "../../../Types";
@@ -2019,12 +2027,22 @@ it("drives the connected lake upstream of a dam from a single reservoir level", 
     operatingFacility: hydro,
   };
   const near = water(-1, 0, "lake");
-  const far = water(-2, 0, "lake");
+  const far = water(-3, 0, "lake");
+  const upstreamRiver = water(-2, 0, "river");
   const separate = water(-2, 1, "lake", 0);
   const tailwater = water(1, 0, "lake");
   const mouth = water(2, 0, "river");
   const ocean = water(3, 0, "ocean");
-  const views = [dam, near, far, separate, tailwater, mouth, ocean];
+  const views = [
+    dam,
+    near,
+    far,
+    separate,
+    tailwater,
+    mouth,
+    ocean,
+    upstreamRiver,
+  ];
   const tiles = views.map(({ tile }) => tile);
   const build = (visible = views, board = views) => {
     const instances = builder.build(
@@ -2044,8 +2062,10 @@ it("drives the connected lake upstream of a dam from a single reservoir level", 
     0.27, 0.27, 0.27,
   ]);
   expect(
-    [separate, tailwater, mouth, ocean].map((item) => low(item).waterLevel),
-  ).toEqual([undefined, undefined, undefined, undefined]);
+    [separate, tailwater, mouth, ocean, upstreamRiver].map(
+      (item) => low(item).waterLevel,
+    ),
+  ).toEqual([undefined, undefined, undefined, undefined, undefined]);
   const levelRange = (item: MapInstance) =>
     item.model.parts.find(({ waterLevelRange }) => waterLevelRange)
       ?.waterLevelRange;
@@ -2079,6 +2099,63 @@ it("drives the connected lake upstream of a dam from a single reservoir level", 
   expect(released(dam).model).toBe(low(dam).model);
   expect(released(far).model).toBe(low(far).model);
   expect(released(far).waterLevel).toBeUndefined();
+});
+
+it("shows the changing reservoir level to both the owner and a co-op peer", () => {
+  const cities = [getSimLocation("Sacramento")!, getSimLocation("SF")!];
+  cities.forEach(loadSimData);
+  const spec = newMatchSpec(
+    {
+      ...COOP_TEST_SPEC,
+      customScenario: {
+        ...COOP_TEST_SPEC.customScenario!,
+        locationId: "Sacramento",
+        location: cities[0],
+        seed: 931,
+        facilities: [
+          {
+            name: "Hydro",
+            fuel: "Hydro",
+            peakW: 10e6,
+            hydroSiteId: "folsom-us",
+          },
+        ],
+      },
+    },
+    2,
+    cities,
+  );
+  const world = createWorld(spec, coopSeats(2), "folsom-reservoir", "opening");
+  const hydro = world.grids[0].facilities[0];
+  if (isStorage(hydro) || hydro.fuel !== "Hydro")
+    throw new Error("Expected a conventional hydro dam");
+  const builders = world.seats.map(
+    () =>
+      new SceneBuilder({
+        terrain: getTerrainModel,
+        structure: getStructureModel,
+      }),
+  );
+  for (const level of [0.25, 0.75, 0]) {
+    hydro.reservoirWh = hydro.reservoirCapacityWh! * level;
+    expect(
+      world.seats.map(({ id }, i) => {
+        const views = multiplayerTerritoryViews(roomView(world, id).game!);
+        const dam = views.find(({ tile }) => tile.id === hydro.tileId)!;
+        return builders[i]
+          .build(
+            [dam],
+            views.map(({ tile }) => tile),
+            [],
+            0,
+            "run",
+            undefined,
+            views,
+          )
+          .find(({ id }) => id === `terrain:${dam.tile.id}`)?.waterLevel;
+      }),
+    ).toEqual([level, level]);
+  }
 });
 
 it("follows the conventional hydro reservoir without rebuilding the terrain", () => {
