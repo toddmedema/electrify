@@ -135,7 +135,19 @@ test("remembers only confirmed online logos, including Random", () => {
   expect(readLogoPreference()).toBe("grid-pylon");
 
   choose("Random");
-  rerender(<CoopBrowseBar coop={coop({ selfId: "b", utilityLogos: {} })} />);
+  rerender(
+    <CoopBrowseBar
+      key="resized"
+      coop={coop({ ...confirmed, utilityLogoPending: true })}
+    />,
+  );
+  rerender(
+    <CoopBrowseBar
+      key="resized"
+      coop={coop({ selfId: "b", utilityLogos: {} })}
+    />,
+  );
+  expect(controls.pickUtilityLogo).toHaveBeenCalledTimes(3);
   expect(readLogoPreference()).toBeUndefined();
 });
 

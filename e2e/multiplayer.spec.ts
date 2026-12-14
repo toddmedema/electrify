@@ -1735,6 +1735,28 @@ test("V2 speed controls fit the toolbar and expose shared status across themes",
   await expect(guestCalendar).toBeInViewport({ ratio: 1 });
   for (const option of await clock(guest).getByRole("button").all())
     await expect(option).toBeInViewport({ ratio: 1 });
+  for (const player of campaign.players)
+    await selectSpeed(player, "ultra speed");
+  await expect(clock(guest)).toHaveAttribute("data-active-speed", "ULTRA");
+  await expect(async () => {
+    const { rows, offset } = await clock(guest).evaluate((group) => {
+      const buttons = Array.from(group.querySelectorAll("button")).map(
+        (button) => button.getBoundingClientRect(),
+      );
+      const thumb = getComputedStyle(group, "::before");
+      const x =
+        group.getBoundingClientRect().x +
+        parseFloat(thumb.left) +
+        new DOMMatrix(thumb.transform).m41 +
+        parseFloat(thumb.width) / 2;
+      return {
+        rows: new Set(buttons.map((button) => button.y)).size,
+        offset: Math.abs(buttons[4].x + buttons[4].width / 2 - x),
+      };
+    });
+    expect(rows).toBe(1);
+    expect(offset).toBeLessThan(1);
+  }).toPass();
   const enlargedClock = (await clock(guest).boundingBox())!;
   const enlargedMenu = (await menuButton(guest).boundingBox())!;
   expect(enlargedClock.y).toBeGreaterThanOrEqual(

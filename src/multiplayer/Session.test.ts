@@ -17,6 +17,7 @@ import {
 import { getSimLocation, loadSimData } from "../testing/SimData";
 import { modScenario } from "../mods/ModScenario";
 import { modBrowseSummary } from "./ModBrowse";
+import { readLogoPreference, rememberLogo } from "./SetupPreferences";
 import { selectionKey, validBrowseState } from "./Browse";
 import { utf8Bytes } from "../helpers/RuleIdentity";
 import {
@@ -2906,4 +2907,26 @@ test("the host builds the exact project site selected through a public session",
   });
   await submitted;
   f.session.dispose();
+});
+
+test("guest logo preference changes only after confirmation even without a mounted picker", async () => {
+  const f = fixture();
+  await f.session.initialize();
+  sendBrowse(f, browse());
+  rememberLogo("sunburst");
+  for (const error of ["taken", undefined] as const) {
+    await f.session.selectUtilityLogo(null);
+    const requestId = f.session.getSnapshot().utilityLogoRequest!;
+    expect(readLogoPreference()).toBe("sunburst");
+    f.event({
+      kind: "message",
+      sender: host,
+      payload: {
+        kind: "utility-logo-claims",
+        claims: {},
+        reply: { requestId, ...(error ? { error } : {}) },
+      },
+    });
+    expect(readLogoPreference()).toBe(error ? "sunburst" : undefined);
+  }
 });

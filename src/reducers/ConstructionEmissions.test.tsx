@@ -10,6 +10,7 @@ import {
   deriveExpandedSummary,
   getTimeFromTimeline,
 } from "../helpers/DateTime";
+import { openEvidence } from "../helpers/Evidence";
 import { createGame } from "../testing/Simulator";
 import gameReducer, {
   buildFacility,
@@ -556,18 +557,30 @@ describe("facility commissioning pauses", () => {
     expect(store.getState().game.speed).toBe("PAUSED");
   });
 
-  it.each([false, true])(
-    "activates a queued commissioning map action with sale %s",
-    (sale) => {
-      const game = richGame();
+  it.each([
+    { sale: false, offMap: false },
+    { sale: true, offMap: false },
+    { sale: false, offMap: true },
+  ])(
+    "activates a queued commissioning action with sale $sale and offMap $offMap",
+    ({ sale, offMap }) => {
+      const game = richGame(offMap ? 114 : 100);
       const built = buildFacilityWithDuration(
         game,
         quoteFor(game, "Wind", 20e6),
         1 / TICKS_PER_YEAR,
       );
-      const id = built.facilities.find(
+      const plant = built.facilities.find(
         ({ yearsToBuildLeft }) => yearsToBuildLeft > 0,
-      )!.id;
+      )!;
+      const id = plant.id;
+      if (offMap)
+        Object.assign(plant, {
+          name: "Hydro",
+          fuel: "Hydro",
+          hydroSiteId: "kafue-gorge-zmb",
+          tileId: undefined,
+        });
       let now = 0;
       jest.spyOn(performance, "now").mockImplementation(() => now);
       store.dispatch(changeSettings({ autoPauseOnFacilityCompletion: false }));
@@ -599,6 +612,17 @@ describe("facility commissioning pauses", () => {
       );
       const after = store.getState();
       expect(after.ui.snackbar.id).not.toBe(notice.id);
+      if (offMap) {
+        expect(notice.actionLabel).toBe("Show in Fleet");
+        expect(after.card.name).toBe("FLEET");
+        expect(after.ui.selectedFacilityId).toBe(id);
+        expect(after.ui.mapFocus).toBeUndefined();
+        store.dispatch(navigate("EVENTS"));
+        store.dispatch(openEvidence({ card: "FACILITIES", facilityId: id }));
+        expect(store.getState().card.name).toBe("FLEET");
+        expect(store.getState().ui.selectedFacilityId).toBe(id);
+        return;
+      }
       expect(after.card.name).toBe(sale ? "EVENTS" : "FACILITIES");
       expect(after.ui.mapFocus).toEqual(
         sale ? before.ui.mapFocus : { flashFacilityId: id },
