@@ -38,6 +38,7 @@ import {
 } from "../../helpers/MultiplayerTerritory";
 import {
   applyCommand,
+  checkpointWorld,
   createWorld,
   roomView,
   stepWorld,
@@ -48,6 +49,7 @@ import {
   coopSeats,
 } from "../../testing/MultiplayerFixtures";
 import { registerMultiplayerRuntime } from "../../multiplayer/Registry";
+import type { Seat } from "../../multiplayer/Types";
 import type { GameType, TerritoryTileId } from "../../Types";
 import { TICK_MINUTES } from "../../Constants";
 import type { MapFrame } from "../base/territory-3d/Types";
@@ -1084,8 +1086,12 @@ it("updates the tooltip and company color after a peer claims a tile", async () 
 
 it("keeps surviving company badge and map colors after an earlier seat retires", () => {
   loadSimData("SF");
-  const seats = coopSeats(3).reverse();
-  const [retiring, local, peer] = seats;
+  const seats: Seat[] = [
+    { id: "2", name: "Player 2", utilityLogo: "heavy-flywheel" },
+    { id: "1", name: "Player 1", utilityLogo: "sunburst" },
+    { id: "0", name: "Player 0", utilityLogo: "riven-peak" },
+  ];
+  const [retiring, local] = seats;
   const world = createWorld(COOP_TEST_SPEC, seats, "stable-colors", "opening");
   for (const { id } of seats) {
     expect(
@@ -1142,7 +1148,7 @@ it("keeps surviving company badge and map colors after an earlier seat retires",
   expect(before.peer).toMatch(/^#[0-9a-f]{6}$/);
   expect(before.peer).not.toBe(before.local);
   expect(speedControls()).toHaveAccessibleDescription(
-    new RegExp(retiring.name),
+    /Flywheel selected.*Sunburst \(you\) selected.*Peak selected/,
   );
 
   currentTick(world.grids[0])!.cash = -1e12;
@@ -1150,13 +1156,14 @@ it("keeps surviving company badge and map colors after an earlier seat retires",
     stepWorld(world);
   }
   expect(world.outcomes[retiring.id]?.outcome).toBe("bankrupt");
+  expect(checkpointWorld(world).seats).toEqual(seats);
 
   const after = roomView(world, local.id).game!;
   rerender(surface(after));
-  expect(speedControls()).not.toHaveAccessibleDescription(
-    new RegExp(retiring.name),
+  expect(speedControls()).not.toHaveAccessibleDescription(/Flywheel/);
+  expect(speedControls()).toHaveAccessibleDescription(
+    /Sunburst \(you\) selected.*Peak selected/,
   );
-  expect(speedControls()).toHaveAccessibleDescription(new RegExp(peer.name));
   const updated = colors(after);
   expect({
     badgeTintPreserved: updated.badge === before.badge,
