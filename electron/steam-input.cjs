@@ -12,10 +12,13 @@ const MENU_ACTIONS = [
   "menu",
   "menuAlt",
 ];
+// Gameplay keeps the menu's Back, but its Select/View button toggles the map layers,
+// so it drops the menu's alternate menu action in favor of a dedicated select.
 const ACTION_SETS = {
   Menu: MENU_ACTIONS,
   Gameplay: [
-    ...MENU_ACTIONS,
+    ...MENU_ACTIONS.filter((action) => action !== "menuAlt"),
+    "select",
     "pause",
     "speedUp",
     "speedDown",

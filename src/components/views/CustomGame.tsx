@@ -21,6 +21,8 @@ import {
   TableCell,
   TableRow,
   TextField,
+  ToggleButton,
+  ToggleButtonGroup,
   Typography,
 } from "@mui/material";
 import AppIcon from "../base/AppIcon";
@@ -328,7 +330,7 @@ export default function CustomGame(props: Props): React.JSX.Element {
   const nextFacilityKey = React.useRef(0);
   const removedKey = React.useRef<string>();
   const focusAfterRemoval = React.useRef<{ target: HTMLElement | null }>();
-  const startingGridControl = React.useRef<HTMLInputElement>(null);
+  const startingGridControl = React.useRef<HTMLButtonElement>(null);
   const facilityKey = (facility: ScenarioFacilityType) => {
     let key = facilityKeys.current.get(facility);
     if (key === undefined) {
@@ -1132,21 +1134,37 @@ export default function CustomGame(props: Props): React.JSX.Element {
                     <TableRow>
                       <TableCell>Starting grid</TableCell>
                       <TableCell>
-                        <Select
+                        <ToggleButtonGroup
+                          exclusive
                           disabled={guest || props.coop?.starting}
                           value={buildStartingGrid ? "own" : "blend"}
-                          sx={{
-                            "& .MuiSelect-select": { whiteSpace: "normal" },
+                          aria-label="Starting grid"
+                          onChange={(_event, value) => {
+                            if (value === "own" || value === "blend")
+                              setStartingGrid(value === "own");
                           }}
-                          inputRef={startingGridControl}
-                          inputProps={{ "aria-label": "Starting grid" }}
-                          onChange={(event: SelectChangeEvent) =>
-                            setStartingGrid(event.target.value === "own")
-                          }
                         >
-                          <MenuItem value="own">Build your own</MenuItem>
-                          <MenuItem value="blend">Regional blend</MenuItem>
-                        </Select>
+                          <ToggleButton
+                            value="own"
+                            ref={
+                              buildStartingGrid
+                                ? startingGridControl
+                                : undefined
+                            }
+                          >
+                            Build your own
+                          </ToggleButton>
+                          <ToggleButton
+                            value="blend"
+                            ref={
+                              !buildStartingGrid
+                                ? startingGridControl
+                                : undefined
+                            }
+                          >
+                            Regional blend
+                          </ToggleButton>
+                        </ToggleButtonGroup>
                         {buildStartingGrid && fleetSizing && (
                           <Typography role="status" variant="body2">
                             Calculating the starting budget…

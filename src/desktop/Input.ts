@@ -485,6 +485,34 @@ export function startDesktopInput(
             ?.click();
       }
       feedback("back");
+    } else if (action === "select") {
+      // The map layers are a map display: Select toggles them only with no nav screen
+      // open. An open layers panel closes; everything else keeps Select inert.
+      if (gameplay()) {
+        if (
+          overlay(scope) &&
+          scope.classList.contains("mapStatusLayersPanel")
+        ) {
+          backInput();
+          feedback("back");
+          return;
+        }
+        if (
+          !overlay(scope) &&
+          store.getState().card.name === "FACILITIES" &&
+          !activeTool(scope)
+        ) {
+          const trigger = Array.from(
+            document.querySelectorAll<HTMLElement>(
+              ".base_main:not([inert]) .territoryMapLayerToggle",
+            ),
+          ).find(isVisibleInputElement);
+          if (trigger) {
+            trigger.click();
+            feedback("confirm");
+          }
+        }
+      }
     } else if (!overlay(scope) && gameplay()) {
       const fleetLesson =
         !couchSeat &&

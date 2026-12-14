@@ -23,7 +23,63 @@ export function wToSliderTick(w: number): number {
   return frontNumber + exponent * 9 - 1;
 }
 
-/** Slider sizes plus the exact technology/site limit used by the catalog's resize shortcut. */
+/** The inverse of sliderTickToW, rounding up to the tick at or above the size. */
+export function wToSliderTickCeil(w: number): number {
+  if (w <= 0) return 0;
+  const tick = wToSliderTick(w);
+  // A size exactly on a step stays there; between steps it rounds up to the next one.
+  return sliderTickToW(tick) >= w * (1 - 1e-9) ? tick : tick + 1;
+}
+
+export interface BuildSliderBounds {
+  minTick: number;
+  maxTick: number;
+}
+
+/**
+ * Narrows a construction catalog's size range to what its menu can actually build. The top
+ * becomes the smallest of the options' own maxima, rounded down to the nearest step, and the
+ * floor becomes 1% of the current demand, rounded up, so the slider neither offers a size no
+ * technology in the menu can reach nor one the grid would not meaningfully use. An option
+ * constrains the top while it can still be built at some size: a site-limited option counts
+ * while any site remains (its "available" flag only describes the quote at the current slider
+ * size), an uncapped one counts while its era, region, or board offers it, and a zero
+ * maximum counts for nothing. The era's own bounds (when it has them) still win the wider
+ * ends; if the two limits ever cross, the slider collapses to the largest buildable size.
+ */
+export function buildSliderBounds(
+  bounds: BuildSliderBounds,
+  demandW: number | undefined,
+  options: readonly {
+    /** True when a plant of the current slider size could be built. */
+    available: boolean;
+    /** The largest plant this option supports; zero when it supports none. */
+    maxSize: number;
+    /** Unbuilt sites for a site-limited option; undefined when geography doesn't cap it. */
+    viableLocationsRemaining?: number;
+  }[],
+): BuildSliderBounds {
+  let minTick = bounds.minTick;
+  let maxTick = bounds.maxTick;
+  if (demandW && demandW > 0)
+    minTick = Math.max(minTick, wToSliderTickCeil(demandW * 0.01));
+  for (const option of options) {
+    const buildable =
+      option.viableLocationsRemaining === undefined
+        ? option.available
+        : option.viableLocationsRemaining > 0;
+    if (!buildable || option.maxSize <= 0) continue;
+    maxTick = Math.min(maxTick, wToSliderTick(option.maxSize));
+  }
+  if (minTick > maxTick) minTick = maxTick;
+  return { minTick, maxTick };
+}
+
+/**
+ * Slider sizes up to the limit, plus the exact limit itself when it sits between steps.
+ * The exact limit is offered even above the slider's top step: the shortcut may resize a
+ * technology past the catalog's shared maximum, where only that option's size moves.
+ */
 export function buildSizeOptions(
   minTick: number,
   maxTick: number,
@@ -32,12 +88,7 @@ export function buildSizeOptions(
   const sizes = Array.from({ length: maxTick - minTick + 1 }, (_, index) =>
     sliderTickToW(minTick + index),
   ).filter((size) => size <= limit);
-  if (
-    sizes.length &&
-    limit < sliderTickToW(maxTick) &&
-    sizes[sizes.length - 1] !== limit
-  )
-    sizes.push(limit);
+  if (sizes.length && sizes[sizes.length - 1] !== limit) sizes.push(limit);
   return sizes;
 }
 

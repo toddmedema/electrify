@@ -627,7 +627,7 @@ describe("authored tutorial capstones", () => {
   it("records only the first settled generation from a new Forecasting plant", () => {
     const game = createGame({
       scenarioId: 5,
-      initialBuild: { name: "Oil", peakW: 70000000, financed: false },
+      initialBuild: { name: "Oil", peakW: 50000000, financed: false },
     });
     expect(game.tutorialForecastFirstSupply).toBeUndefined();
     expect(
@@ -672,7 +672,7 @@ describe("authored tutorial capstones", () => {
     const objective = capstone(5);
     const prepared = createGame({
       scenarioId: 5,
-      initialBuild: { name: "Oil", peakW: 70e6, financed: false },
+      initialBuild: { name: "Oil", peakW: 50e6, financed: false },
     });
     const unprepared = createGame({ scenarioId: 5 });
 
@@ -725,7 +725,7 @@ describe("authored tutorial capstones", () => {
       const withOil = projection(
         createGame({
           scenarioId: 5,
-          initialBuild: { name: "Oil", peakW: 70e6, financed: false },
+          initialBuild: { name: "Oil", peakW: 50e6, financed: false },
         }),
       );
       expect(augustPeakShortfall(withOil)).toBe(0);
@@ -829,7 +829,7 @@ describe("authored tutorial capstones", () => {
       const gate = steps[openingIndex].advanceOn!;
       const game = createGame({
         scenarioId: 5,
-        initialBuild: { name: "Oil", peakW: 70e6, financed: false },
+        initialBuild: { name: "Oil", peakW: 50e6, financed: false },
       });
       const oil = game.facilities.find(({ name }) => name === "Oil")!;
       const coal = game.facilities.find(({ name }) => name === "Coal")!;

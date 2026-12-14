@@ -31,7 +31,7 @@ export const TUTORIAL_BATTERY = {
 export const TUTORIAL_OIL = {
   name: "Oil",
   site: "champlain:site-1",
-  size: 70_000_000,
+  size: 50_000_000,
 } as const satisfies TutorialBuildGuide;
 
 const compactLessons = new Set([0, 1, 2, 3, 4, FORECASTING_TUTORIAL_ID]);

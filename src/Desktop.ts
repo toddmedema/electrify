@@ -71,6 +71,7 @@ export type DesktopInputAction =
   | "back"
   | "menu"
   | "menuAlt"
+  | "select"
   | "pause"
   | "speedUp"
   | "speedDown"

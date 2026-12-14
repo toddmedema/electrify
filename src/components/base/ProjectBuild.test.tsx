@@ -386,27 +386,28 @@ it("cancels the pending project continuation when the run changes", async () => 
   expect(store.getState().game.facilities).toHaveLength(game.facilities.length);
 });
 
-it("corrects an oversized technology to the map's terrain maximum before choosing sites", () => {
+it("keeps the shared slider within the menu's buildable range and rejects a site too small for the size", () => {
   const { store, game } = show();
-  fireEvent.change(screen.getByRole("slider", { name: "Generator capacity" }), {
-    target: { value: "34" },
-  });
-  const choose = screen.getByRole("button", { name: "Select site for Wind" });
-  expect(choose).toBeDisabled();
-  fireEvent.click(
-    screen.getByRole("button", { name: "Use max size for Wind" }),
-  );
-  fireEvent.click(screen.getByRole("button", { name: "Select site for Wind" }));
-  fireEvent.click(screen.getByRole("button", { name: "Owned site" }));
-  expect(screen.getByRole("heading", { name: "Wind · 450MW" })).toBeVisible();
+  const slider = screen.getByRole("slider", { name: "Generator capacity" });
+  // The shared slider is bounded by the menu: the smallest technology maximum (biomass)
+  // caps it, so an 8 GW request lands on the 50 MW step rather than sizing plants the map
+  // cannot host.
+  fireEvent.change(slider, { target: { value: "34" } });
+  expect(slider).toHaveAttribute("aria-valuemax", "13");
+  expect(slider).toHaveAttribute("aria-valuenow", "13");
+  const choose = screen.getByRole("button", { name: "Select site for Solar" });
+  expect(choose).toBeEnabled();
+  fireEvent.click(choose);
+  // The first ridge plot is a mountain, whose 25 MW solar ceiling is below the 50 MW size.
+  fireEvent.click(screen.getByRole("button", { name: "Ridge site" }));
+  expect(screen.getByRole("heading", { name: "Solar · 50MW" })).toBeVisible();
   expect(
     screen.queryByRole("button", { name: "Cash" }),
   ).not.toBeInTheDocument();
   expect(screen.getByRole("alert")).toHaveTextContent("No sites available");
-  fireEvent.click(screen.getByRole("button", { name: "Ridge site" }));
-  expect(
-    screen.getByRole("button", { name: /^Connect & build ·/ }),
-  ).toBeEnabled();
+  // The owned plains plot allows 150 MW of solar, so the same size builds there.
+  fireEvent.click(screen.getByRole("button", { name: "Owned site" }));
+  expect(screen.getByRole("button", { name: "Cash" })).toBeEnabled();
   expect(currentTick(store.getState().game)!.cash).toBe(
     currentTick(game)!.cash,
   );

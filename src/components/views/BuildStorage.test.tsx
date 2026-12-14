@@ -56,15 +56,22 @@ it("explains how to resize a battery whose technology limits its capacity", () =
       onPickSite={jest.fn()}
     />,
   );
+  // The picker opens at 100 MWh, but the catalog's range stops at the battery's 50 MWh cap,
+  // so the card never needs to ask for a lower capacity.
+  const slider = screen.getByRole("slider", { name: "Storage capacity" });
+  expect(slider).toHaveAttribute("aria-valuetext", "50MWh");
   const card = screen.getByRole("listitem");
   expect(card).toHaveTextContent("50MWh technology limit");
-  expect(card).toHaveTextContent("Lower storage capacity to select a site.");
+  expect(card).toHaveTextContent("Select site");
+  expect(card).not.toHaveTextContent(
+    "Lower storage capacity to select a site.",
+  );
   expect(card).not.toHaveTextContent("Maximum size per site");
   expect(
-    within(card).getByRole("button", {
+    within(card).queryByRole("button", {
       name: "Use max size for Lithium Battery",
     }),
-  ).toBeEnabled();
+  ).not.toBeInTheDocument();
 });
 
 it.each([false, true])(
@@ -383,32 +390,30 @@ it("shows a single cash and loan comparison for storage purchases", async () => 
   }
 });
 
-it("offers an oversized storage project its max size", () => {
-  // Batteries exist by 2020 but can't yet reach the slider's largest size
+it("stops the storage slider at the largest size its menu can build", () => {
+  // Batteries exist by 2020 but cap out far below the old slider's 20 GW top.
   const state = game();
   render(
     <BuildStorage
-      game={{ ...state, date: { ...state.date, year: 2020 } }}
+      game={{
+        ...state,
+        date: { ...state.date, year: 2020 },
+        timeline: state.timeline.map((tick) => ({ ...tick, cash: 1e12 })),
+      }}
       onBuildStorage={jest.fn()}
       onBack={jest.fn()}
     />,
   );
   const slider = screen.getByRole("slider");
   fireEvent.keyDown(slider, { key: "End" });
+  expect(slider).toHaveAttribute("aria-valuetext", "200MWh");
   expect(
     screen.getByRole("button", { name: "Review purchase of Lithium Battery" }),
-  ).toBeDisabled();
+  ).toBeEnabled();
   const battery = screen.getByText(
     (_text, element) =>
       element?.getAttribute("data-build-option") === "Lithium Battery",
   );
-  const useMaxSize = within(battery).getByRole("button", {
-    name: "Use max size",
-  });
-
-  const before = slider.getAttribute("aria-valuenow");
-  fireEvent.click(useMaxSize);
-  expect(slider).not.toHaveAttribute("aria-valuenow", before!);
   expect(
     within(battery).queryByRole("button", { name: "Use max size" }),
   ).not.toBeInTheDocument();

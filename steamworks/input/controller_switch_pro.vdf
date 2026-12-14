@@ -5,7 +5,7 @@
   "description" "Navigate with the D-pad or left stick. Confirm, back, pause, speed, map panning, panes, build, and charts are independently rebindable."
   "controller_type" "controller_switch_pro"
   "major_revision" "1"
-  "minor_revision" "4"
+  "minor_revision" "5"
   "actions"
   {
     "Menu"
@@ -42,7 +42,7 @@
         "Gameplay_confirm" "#Action_confirm"
         "Gameplay_back" "#Action_back"
         "Gameplay_menu" "#Action_menu"
-        "Gameplay_menuAlt" "#Action_menuAlt"
+        "Gameplay_select" "#Action_select"
         "Gameplay_pause" "#Action_pause"
         "Gameplay_speedUp" "#Action_speedUp"
         "Gameplay_speedDown" "#Action_speedDown"
@@ -72,6 +72,7 @@
       "Action_back" "Back"
       "Action_menu" "Open game menu"
       "Action_menuAlt" "Select / View: game menu or back"
+      "Action_select" "Toggle map layers"
       "Action_pause" "Pause or resume"
       "Action_speedUp" "Increase speed (Local Co-op: Next pane)"
       "Action_speedDown" "Decrease speed (Local Co-op: Previous pane)"
@@ -174,7 +175,7 @@
     "inputs"
     {
       "button_escape" { "activators" { "Full_Press" { "bindings" { "binding" "game_action Gameplay Gameplay_menu" } } } }
-      "button_menu" { "activators" { "Full_Press" { "bindings" { "binding" "game_action Gameplay Gameplay_menuAlt" } } } }
+      "button_menu" { "activators" { "Full_Press" { "bindings" { "binding" "game_action Gameplay Gameplay_select" } } } }
       "left_bumper" { "activators" { "Full_Press" { "bindings" { "binding" "game_action Gameplay Gameplay_speedDown" } } } }
       "right_bumper" { "activators" { "Full_Press" { "bindings" { "binding" "game_action Gameplay Gameplay_speedUp" } } } }
     }

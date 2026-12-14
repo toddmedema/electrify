@@ -20,6 +20,7 @@ const gameHints: Hint[] = [
   ["down", "Navigate"],
   ["confirm", "Select"],
   ["back", "Back"],
+  ["select", "Map layers"],
   ["pause", "Pause / resume"],
   ["speedDown", "Slower"],
   ["speedUp", "Faster"],

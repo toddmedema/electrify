@@ -258,8 +258,8 @@ test("manifest supplies unique, localized actions and every default layout binds
       );
       assert.equal(
         byInput.get("button_menu"),
-        `${context}_menuAlt`,
-        `${file} View/Select has its own couch menu action`,
+        context === "Gameplay" ? "Gameplay_select" : "Menu_menuAlt",
+        `${file} View/Select toggles map layers in gameplay and stays menuAlt in menus`,
       );
       assert.equal(
         byInput.get("button_a"),
