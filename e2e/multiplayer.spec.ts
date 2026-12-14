@@ -38,7 +38,7 @@ import {
   sharedClock as clock,
 } from "./shared-clock";
 
-const companies = ["SolarSam", "WindyWren", "HydroHal", "VoltVera"];
+const accounts = ["SolarSam", "WindyWren", "HydroHal", "VoltVera"];
 // Stagger parallel app boots so a slow runner does not parse and mount every player's
 // app at once. The loads still overlap, so journeys keep most of their speed; the lower
 // peak keeps the shared-clock settles and fast UI deadlines that follow reliable.
@@ -90,7 +90,7 @@ class V2Campaign {
   constructor(
     private readonly newIsolatedContext: NewIsolatedContext,
     private readonly installedMods: InstalledMod[][] = [],
-    private readonly names: readonly string[] = companies,
+    private readonly names: readonly string[] = accounts,
   ) {}
 
   /**
@@ -1013,12 +1013,13 @@ for (const count of [2, 4]) {
         }
       }
       for (const page of guests) await selectSpeed(page, "slow speed");
+      const { seats } = (await campaign.fixture.checkpoint())!;
       const expectBuyerSpeed = (speed: string) =>
         Promise.all(
           campaign.players.map((page) =>
             expect(clock(page)).toHaveAccessibleDescription(
               new RegExp(
-                `${companies[count - 1]}(?: \\(you\\))? selected ${speed}×`,
+                `${seats[count - 1].name}(?: \\(you\\))? selected ${speed}×`,
               ),
             ),
           ),
@@ -1028,7 +1029,7 @@ for (const count of [2, 4]) {
       await expectBuyerSpeed("1");
       await selectSpeed(host, "ultra speed");
       await expect(clock(host)).toHaveAccessibleDescription(
-        /SolarSam \(you\) selected 24×/,
+        new RegExp(`${seats[0].name} \\(you\\) selected 24×`),
       );
       await settleSharedClock(campaign.players, "SLOW", 20000);
       await selectSpeed(host, "pause");
@@ -1124,11 +1125,12 @@ test(
       )
       .toBeTruthy();
 
+    const { seats } = (await campaign.fixture.checkpoint())!;
     for (const page of [host, guest])
       await page.getByRole("button", { name: "Trade", exact: true }).click();
     await host
       .getByRole("button", {
-        name: "Review connection with WindyWren",
+        name: `Review connection with ${seats[1].name}`,
         exact: true,
       })
       .click();
@@ -1166,7 +1168,7 @@ test(
     expect((await hostGame()).transmission!.lines).toEqual([]);
     await guest
       .getByRole("button", {
-        name: "Review connection from SolarSam",
+        name: `Review connection from ${seats[0].name}`,
         exact: true,
       })
       .click();
@@ -1553,6 +1555,7 @@ test("V2 speed controls fit the toolbar and expose shared status across themes",
     return context;
   };
   const campaign = await startCustom(fixedSeedContext, 2, false, true);
+  const { seats } = (await campaign.fixture.checkpoint())!;
   const [host, guest] = campaign.players;
   for (const page of campaign.players) await selectSpeed(page, "slow speed");
   const menuButton = (page: Page) =>
@@ -1695,7 +1698,7 @@ test("V2 speed controls fit the toolbar and expose shared status across themes",
         expect(Math.abs(gap)).toBeLessThanOrEqual(1);
       }).toPass();
       await expect(clock(player)).toHaveAccessibleDescription(
-        player === host ? /WindyWren selected 1×/ : /SolarSam selected 1×/,
+        new RegExp(`${seats[player === host ? 1 : 0].name} selected 1×`),
       );
     }
   }
@@ -1935,20 +1938,24 @@ test(
   { tag: "@mobile" },
   async ({ newIsolatedContext }, info) => {
     const mobile = !!info.project.use.isMobile;
-    const { players: pages, errors } =
-      await test.step("Start two-player match", async () => {
-        const campaign = new V2Campaign(newIsolatedContext);
-        const width = mobile ? 390 : 1280;
-        // Keep software WebGL from competing with the video and CPU workloads.
-        const [host, guest] = await campaign.addPlayers([width, width], {
-          beforeLoad: enableMapFallback,
-        });
-        const invite = await campaign.create(host);
-        await campaign.join(host, [guest], invite);
-        await campaign.start(host);
-        return campaign;
+    const {
+      players: pages,
+      errors,
+      fixture,
+    } = await test.step("Start two-player match", async () => {
+      const campaign = new V2Campaign(newIsolatedContext);
+      const width = mobile ? 390 : 1280;
+      // Keep software WebGL from competing with the video and CPU workloads.
+      const [host, guest] = await campaign.addPlayers([width, width], {
+        beforeLoad: enableMapFallback,
       });
+      const invite = await campaign.create(host);
+      await campaign.join(host, [guest], invite);
+      await campaign.start(host);
+      return campaign;
+    });
     const [host, guest] = pages;
+    const { seats } = (await fixture.checkpoint())!;
     const cdp = await host.context().newCDPSession(host);
     const startVideo = async () => {
       const canvas = document.createElement("canvas");
@@ -2234,7 +2241,7 @@ test(
             ["fast speed", "12×", "FAST"],
           ]) {
             await changeSpeed(
-              companies[index],
+              seats[index].name,
               label,
               speed,
               `tap ${button}`,
@@ -2253,14 +2260,14 @@ test(
           ["0", "Paused", "PAUSED"],
           ["3", "12×", "FAST"],
         ]) {
-          await changeSpeed(companies[index], label, speed, `key ${key}`, () =>
+          await changeSpeed(seats[index].name, label, speed, `key ${key}`, () =>
             page.keyboard.press(key),
           );
         }
-        await changeSpeed(companies[index], "3×", "NORMAL", "click 3x", () =>
+        await changeSpeed(seats[index].name, "3×", "NORMAL", "click 3x", () =>
           clickNormalSpeed(page),
         );
-        await changeSpeed(companies[index], "12×", "FAST", "key 3", () =>
+        await changeSpeed(seats[index].name, "12×", "FAST", "key 3", () =>
           page.keyboard.press("3"),
         );
       }
@@ -2581,7 +2588,9 @@ for (const [scenarioId, width] of [
     await expect(dialogs[1]).toBeVisible();
     await expect.poll(async () => (await captureState(guest)).month).toBe(due);
     for (const [index, dialog] of dialogs.entries()) {
-      await expect(dialog).toContainText(`Your company: ${companies[index]}`);
+      await expect(dialog).toContainText(
+        `Your company: ${world!.seats[index].name}`,
+      );
       await expect(dialog).toContainText(
         "Each company chooses for its own grid.",
       );
@@ -2606,7 +2615,9 @@ for (const [scenarioId, width] of [
         : [/^Retrofit remaining plants/, /^Keep construction budget$/];
     await dialogs[0].getByRole("button", { name: buttons[0] }).click();
     await expect(dialogs[0]).toBeHidden();
-    await expect(dialogs[1]).toContainText("Still deciding: WindyWren");
+    await expect(dialogs[1]).toContainText(
+      `Still deciding: ${world!.seats[1].name}`,
+    );
     await selectSpeed(host, "pause");
     await dialogs[1].getByRole("button", { name: buttons[1] }).click();
     await expect(dialogs[1]).toBeHidden();

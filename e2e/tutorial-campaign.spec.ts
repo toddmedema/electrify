@@ -6,6 +6,7 @@ import {
   openTutorialChapterMenu,
   reachableTutorialTile,
   readTutorialSupplyChart,
+  tutorialGameAtGuide,
   tutorialMap,
 } from "./tutorial-fixture";
 import { reviewScreenshot } from "./review-screenshot";
@@ -123,6 +124,8 @@ test("a tutorial campaign carries its grid, saves exercises, and restores the ch
     .getByRole("button", { name: "Cancel construction", exact: true })
     .click();
   await goal(page, "Build a gas peaker");
+  // Reload can beat the paused campaign’s 500 ms autosave. Wait for the rewound checkpoint.
+  await tutorialGameAtGuide(page, TUTORIAL_PEAKER);
   await page.reload();
   await page
     .getByRole("button", { name: "Resume tutorial", exact: true })
