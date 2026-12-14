@@ -1940,6 +1940,40 @@ it.each(["standard", "high"] as const)(
   },
 );
 
+it("banks both ends of the Burlington dam on the generated Lake Champlain map", () => {
+  const game = createGame({ scenarioId: 116, seed: 0x40000000 });
+  const views = regionalMapViews(game);
+  const dam = views.find(
+    ({ operatingFacility }) => operatingFacility?.fuel === "Hydro",
+  )!;
+  expect(dam.tile.id).toBe("frontier:0:-1");
+  const builder = new SceneBuilder({
+    terrain: getTerrainModel,
+    structure: getStructureModel,
+  });
+  const scene = builder.build(
+    [dam],
+    views.map(({ tile }) => tile),
+    [],
+    0,
+    "run",
+    undefined,
+    views,
+  );
+  const ground = scene.find(({ id }) => id === `terrain:${dam.tile.id}`)!;
+  const bearing = (5 * Math.PI) / 6;
+  const shorelineAt = (across: number, downstream: number) =>
+    surfaceHeight(
+      ground.model,
+      across * Math.cos(bearing) + downstream * Math.sin(bearing),
+      -across * Math.sin(bearing) + downstream * Math.cos(bearing),
+    );
+  expect(shorelineAt(-0.185, 0.24)).toBeGreaterThan(0.003);
+  expect(shorelineAt(0.185, 0.24)).toBeGreaterThan(0.003);
+  expect(shorelineAt(0, 0.24)).toBe(0);
+  expect(dam.tile).toHaveProperty("damOutlet", 0);
+});
+
 it("drives the connected lake upstream of a dam from a single reservoir level", () => {
   const builder = new SceneBuilder({
     terrain: getTerrainModel,
