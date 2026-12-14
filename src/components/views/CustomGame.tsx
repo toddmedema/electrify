@@ -794,6 +794,7 @@ export default function CustomGame(props: Props): React.JSX.Element {
   ) : (
     <Button
       className="screenHeaderStart"
+      data-dialog-primary
       size="medium"
       variant="contained"
       color="primary"

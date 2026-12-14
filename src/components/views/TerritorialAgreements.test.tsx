@@ -122,9 +122,7 @@ it("submits the proposal opened for review after the host withdraws and replaces
     name: `Accept connection to ${original.name}?`,
   });
   rerender(view(game(11)));
-  fireEvent.click(
-    within(review).getByRole("button", { name: "Accept connection" }),
-  );
+  fireEvent.click(within(review).getByRole("button", { name: "Pay cash" }));
   expect(await within(review).findByText(error)).toBeVisible();
   expect(submit).toHaveBeenCalledWith({
     kind: "action",

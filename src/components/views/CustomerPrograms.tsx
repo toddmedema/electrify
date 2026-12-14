@@ -7,6 +7,8 @@ import {
 } from "../../helpers/GameSelectors";
 import * as React from "react";
 import { useToolState, useToolScroll } from "../base/GameToolMemory";
+import { primaryAction } from "../base/dialogFocus";
+import { revealControl } from "../base/RevealControl";
 import { MapWindowFrontContext } from "../base/GameWorkspaceContext";
 import {
   Alert,
@@ -720,13 +722,24 @@ export function ProgramsScreen({
   }, [onBackChange, selected, setSelected]);
   const screenRef = React.useRef<HTMLDivElement>(null);
   const headingRef = React.useRef<HTMLHeadingElement>(null);
-  const lastSelection = React.useRef<Selection>();
+  // null means the workspace just mounted. Only a transition from the list
+  // (undefined) should focus an action. A restored decision uses focus memory.
+  const lastSelection = React.useRef<Selection | undefined | null>(null);
   React.useLayoutEffect(() => {
     const previous = lastSelection.current;
     lastSelection.current = selected;
     if (!embedded || mapWindowFront === false || previous === selected) return;
     if (selected) {
-      headingRef.current?.focus({ preventScroll: true });
+      const action =
+        previous === undefined &&
+        document.documentElement.dataset.controllerInput === "true"
+          ? primaryAction(
+              screenRef.current,
+              ".customerProgramsActions .MuiButton-contained",
+            )
+          : undefined;
+      (action ?? headingRef.current)?.focus({ preventScroll: true });
+      if (action) revealControl(action);
     } else if (previous) {
       const name = POLICIES[previous].name;
       Array.from(

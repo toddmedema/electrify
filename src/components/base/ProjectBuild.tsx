@@ -551,6 +551,7 @@ export default function ProjectBuild({
               )}
               <Button
                 variant="contained"
+                data-dialog-primary
                 aria-label={`Connect & build · ${price(combinedPayment.required)}`}
                 disabled={!!progress || combinedPayment.remaining < 0}
                 onClick={() => void confirm(combinedMethod === "loan")}
@@ -572,6 +573,7 @@ export default function ProjectBuild({
               </Button>
               <Button
                 variant={loanLeads ? "outlined" : "contained"}
+                data-dialog-primary
                 disabled={!!progress || payment.cash.remaining < 0}
                 aria-describedby={
                   payment.cash.remaining < 0 ? cashLeftId : undefined
@@ -584,6 +586,7 @@ export default function ProjectBuild({
               {!startingGrid && (
                 <Button
                   variant={loanLeads ? "contained" : "outlined"}
+                  data-dialog-primary
                   disabled={!!progress || payment.loan.remaining < 0}
                   onClick={() => void confirm(true)}
                   aria-label="Loan"
