@@ -15,7 +15,6 @@ import {
   multiplayerTerritoryTile,
 } from "../helpers/MultiplayerTerritory";
 import {
-  inheritedDamReplacementLimit,
   territoryHexDistance,
   tileFitsFacility,
 } from "../helpers/TerritoryTiles";
@@ -206,13 +205,11 @@ export function validTerritorialOwnership(world: World, initial: World) {
       const expansion = facility.expansionInProgress;
       if (
         expansion &&
-        (expansion.targetPeakW >
-          (inheritedDamReplacementLimit(tile, facility) ?? Infinity) ||
-          !tileFitsFacility(tile, {
-            ...facility,
-            peakW: expansion.targetPeakW,
-            peakWh: expansion.targetPeakWh,
-          }))
+        !tileFitsFacility(tile, {
+          ...facility,
+          peakW: expansion.targetPeakW,
+          peakWh: expansion.targetPeakWh,
+        })
       )
         return false;
       occupied.add(tile.id);
