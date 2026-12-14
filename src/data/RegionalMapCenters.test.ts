@@ -43,6 +43,20 @@ test("the current solo map puts Echo Summit on land and Lake Tahoe to its north"
   expect(geography.terrainAt(lake)).toBe("lake");
 });
 
+test("a mod outside the Echo Summit survey keeps its own origin and terrain", () => {
+  const location = { ...LOCATIONS.CAMountains, lat: 38.86, long: -120.03 };
+  const map = getRegionalGeography(
+    location,
+    2025,
+    999,
+    undefined,
+    CURRENT_REGIONAL_MAP_VERSION,
+  );
+  expect(map.center).toMatchObject({ lat: location.lat, long: location.long });
+  expect(map.terrainAt(hub)).toBe("city");
+  expect(map.waterMaskAt).toBeUndefined();
+});
+
 test("the current solo atlas centers on Bridgetown's surveyed historic district", () => {
   const location = getSimLocation("Bridgetown")!;
   expect(physicalSoloWaterRegions().Bridgetown?.slice(0, 2)).toEqual([

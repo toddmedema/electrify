@@ -821,16 +821,24 @@ test("lake edges require water on the finite shared face", () => {
 test("a shared lake needs interior on both sides of a clipped bucket seam", () => {
   // Place the face between (0,0) and (1,0) exactly on longitude 1.
   const halfStep = sampleProjection.coordinates({ q: 0.5, r: 0 }).long - 0.5;
-  const projection = regionalProjection({ lat: 0.5, long: 1 - halfStep });
-  const ports = (westEnd: number, contactStart: number) => {
+  const ports = (
+    westEnd: number,
+    contactStart: number,
+    westNorth = 0.53,
+    shift = 0,
+  ) => {
+    const projection = regionalProjection({
+      lat: 0.5,
+      long: 1 - halfStep + shift,
+    });
     const water = physicalWater(projection, 1, {
       scale: sampleScale,
       buckets: {
         "0,0": sampledBucket([], [], false, [
           [0.94, 0.47],
           [westEnd, 0.47],
-          [westEnd, 0.53],
-          [0.94, 0.53],
+          [westEnd, westNorth],
+          [0.94, westNorth],
         ]),
         // Same lake ID. Coordinates are relative to the eastern bucket.
         "1,0": sampledBucket([], [], false, [
@@ -853,6 +861,10 @@ test("a shared lake needs interior on both sides of a clipped bucket seam", () =
   expect(ports(1, 0.52)).toEqual([1 << 1, 1 << 4]);
   expect(ports(0.98, 0.52)).toEqual([0, 0]);
   expect(ports(0.98, 0.49)).toEqual([0, 0]);
+  // The face lies in the east bucket while its west probe still samples the
+  // western shore. Only the narrow overlap from 0.520 to 0.522 is open.
+  expect(ports(1, 0.52, 0.522, 1e-10)).toEqual([1 << 1, 1 << 4]);
+  expect(ports(1, 0.52, 0.52, 1e-10)).toEqual([0, 0]);
 });
 
 test("the Kampong Ayer channel reaches Brunei Bay without offering freshwater hydro", () => {
@@ -1198,6 +1210,23 @@ test("catalogue reach from central Oslofjord continues to the outer fairway", ()
     q: -5,
     r: 8,
   });
+});
+
+test("Oslofjord carries reciprocal ports from the inner fjord to the outer fairway", () => {
+  const map = geography("Oslo");
+  let cell = { q: -1, r: 1 };
+  for (const edge of [3, 2, 3, 2, 3, 2, 3]) {
+    const [dq, dr] = HEX_NEIGHBORS[edge];
+    const next = { q: cell.q + dq, r: cell.r + dr };
+    const opposite = (edge + 3) % 6;
+    expect(map.terrainAt(next)).toBe("ocean");
+    expect((map.waterMaskAt?.(cell) ?? 0) & (1 << edge)).toBe(1 << edge);
+    expect((map.waterMaskAt?.(next) ?? 0) & (1 << opposite)).toBe(
+      1 << opposite,
+    );
+    cell = next;
+  }
+  expect(cell).toEqual({ q: -5, r: 8 });
 });
 
 test("catalogue reach at Étang de Berre keeps its brackish salinity", () => {
