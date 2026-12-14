@@ -29,6 +29,7 @@ import {
 import { surfaceClearance, surfaceHeight } from "./SurfaceHeight";
 import { getTerrainModel } from "./TerrainModels";
 import { getStructureModel } from "./StructureModels";
+import { isDryRiverLot } from "./CityRiverBank";
 import { buildOwnershipBorder, buildSelectionBorder } from "./BorderGeometry";
 import { TERRITORY_OWNER_PALETTE } from "../TerritoryMapLayout";
 import { buildWildfireEmitters, isBurningTerrain } from "./WildfireFront";
@@ -2439,4 +2440,66 @@ test("raises a tower from the foundation, then connects wires to its finished te
   expect(framing.wires).toHaveLength(0);
   expect(ready.wires).toHaveLength(1);
   expect(ready.wires[0].start[1]).toBeCloseTo(ready.terminal[1]);
+});
+
+test("gives a city on a lake a shore big enough to read it by", () => {
+  // Burlington's home hex is lake: its sliver of bank shrank the city to a speck.
+  const views = regionalMapViews(createGame({ scenarioId: 116, seed: 188 }));
+  const home = views.find(({ tile }) => tile.id === "frontier:0:0")!;
+  expect(home.tile.terrain).toBe("lake");
+  const size = home.tile.city!.size;
+  const scene = new SceneBuilder({
+    terrain: getTerrainModel,
+    structure: getStructureModel,
+  }).build(
+    views,
+    views.map(({ tile }) => tile),
+    [],
+    0,
+    "run",
+  );
+  const part = (name: string) =>
+    scene.find(({ id }) => id === `${name}:${home.tile.id}`)!.model;
+  const city = part("structure");
+  expect(
+    city.height / getStructureModel(`city-${size}`).height,
+  ).toBeGreaterThan(0.4);
+  // Every corner of its pavement is still on the drawn shore, not in the water.
+  const ground = part("terrain");
+  const paving = city.parts[0];
+  const [px, py, pz] = paving.position ?? [0, 0, 0];
+  const { positions } = paving.mesh;
+  for (let i = 0; i < positions.length; i += 3) {
+    if (positions[i + 1] + py > 1e-6) continue;
+    const x = positions[i] + px,
+      z = positions[i + 2] + pz;
+    const spot = {
+      west: x - 1e-4,
+      east: x + 1e-4,
+      north: z - 1e-4,
+      south: z + 1e-4,
+    };
+    expect([x, z, isDryRiverLot(spot, ground)]).toEqual([x, z, true]);
+  }
+});
+
+test("draws every shape of lake city shore", () => {
+  for (let ports = 1; ports < 64; ports++)
+    for (const adjacentEdges of [
+      0,
+      ports & 0b101101,
+      ports & 0b011010,
+      ports,
+    ]) {
+      const edges = [0, 1, 2, 3, 4, 5].filter((edge) => ports & (1 << edge));
+      for (let variant = 0; variant < 4; variant++)
+        expect(() =>
+          getTerrainModel("lake", {
+            ports: edges,
+            adjacentEdges,
+            variant,
+            waterfront: true,
+          }),
+        ).not.toThrow();
+    }
 });

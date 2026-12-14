@@ -533,7 +533,7 @@ export class SceneBuilder {
               : tile.terrain === "forest"
                 ? { adjacentEdges: neighborEdges("forest") }
                 : tile.terrain === "lake"
-                  ? { adjacentEdges: wideLakeEdges }
+                  ? { adjacentEdges: wideLakeEdges, waterfront: urban }
                   : {}),
         });
         const terrain =
@@ -591,7 +591,10 @@ export class SceneBuilder {
             : undefined;
         const riverProject =
           urbanBank && unfitted && kind !== "hydro"
-            ? riverProjectPlacement(urbanBank, cityProjectBounds(unfitted))
+            ? riverProjectPlacement(urbanBank, cityProjectBounds(unfitted), {
+                // A lake's shore is long and shallow: turn the site to run along it.
+                turnToFit: surface === "lake",
+              })
             : undefined;
         const model =
           unfitted && riverProject ? riverProject(unfitted) : unfitted;
