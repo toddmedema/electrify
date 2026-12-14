@@ -8,6 +8,8 @@ const board = {
   locationId: "SF",
   difficulty: "Manager",
   playerCount: 2,
+  ownership: "Public",
+  durationMonths: 60,
 } satisfies CoopScoreBoard;
 const teams = { score: 105, companies: ["North", "Bay"] };
 
@@ -21,5 +23,7 @@ test("a couch win persists once and appears only for the same setup", () => {
   expect(localCoopScores(board).map(({ score }) => score)).toEqual([105, 45]);
   expect(localCoopScores({ ...board, locationId: "Sacramento" })).toEqual([]);
   expect(localCoopScores({ ...board, difficulty: "CEO" })).toEqual([]);
+  expect(localCoopScores({ ...board, ownership: "Investor" })).toEqual([]);
+  expect(localCoopScores({ ...board, durationMonths: 12 })).toEqual([]);
   expect(localCoopScores({ ...board, playerCount: 3 })).toEqual([]);
 });

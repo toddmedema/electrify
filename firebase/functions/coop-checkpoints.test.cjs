@@ -511,3 +511,42 @@ test("binds branded companies to the locked account ids through revisions", asyn
   }
   assert.equal(state.head.revision, 5);
 });
+
+test("only a completed custom checkpoint carries the derived team score", async () => {
+  const { COOP_TEST_SPEC } = require("../../src/testing/MultiplayerFixtures");
+  const {
+    applyCommand,
+    stepWorld,
+    companyResults,
+  } = require("../../src/multiplayer/World");
+  const spec = {
+    ...COOP_TEST_SPEC,
+    customScenario: { ...COOP_TEST_SPEC.customScenario, durationMonths: 1 },
+  };
+  const { context, state, world } = fixture(spec);
+  await handle("save/publish", context(), encoded(world));
+  assert.equal(state.head.ranking, undefined);
+  for (const seat of world.seats)
+    applyCommand(world, seat.id, {
+      matchId: world.matchId,
+      epoch: world.epoch,
+      sequence: 1,
+      command: { kind: "ready" },
+    });
+  for (let i = 0; i < 192 && !world.paused; i++) stepWorld(world);
+  const results = companyResults(world);
+  assert.deepEqual(
+    results.map((r) => r.outcome),
+    ["completed", "completed"],
+  );
+  await handle("save/publish", context(), encoded(checkpointWorld(world)));
+  assert.deepEqual(state.head.ranking, {
+    locationId: "SF",
+    difficulty: spec.difficulty,
+    playerCount: 2,
+    ownership: spec.customScenario.ownership,
+    durationMonths: 1,
+    companies: results.map((r) => r.name),
+    score: results.reduce((n, r) => n + r.score, 0),
+  });
+});

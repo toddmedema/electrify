@@ -1,4 +1,4 @@
-import { act, render, screen } from "@testing-library/react";
+import { act, fireEvent, render, screen } from "@testing-library/react";
 import CoopLeaderboard from "./LeaderboardTable";
 import { notifyCoopScoreSaved } from "./Leaderboard";
 import { coopControls } from "./Registry";
@@ -9,7 +9,9 @@ test("setup refreshes its board if a team score finishes saving after the result
   const readScores = jest
     .fn()
     .mockResolvedValueOnce([])
-    .mockResolvedValueOnce([{ score: 73, companies: ["North", "Bay"] }]);
+    .mockResolvedValueOnce([{ score: 73, companies: ["North", "Bay"] }])
+    .mockRejectedValueOnce(new Error("Offline"))
+    .mockResolvedValueOnce([{ score: 90, companies: ["North", "Bay"] }]);
   jest.mocked(coopControls).mockReturnValue({
     readScores,
     start: jest.fn(),
@@ -20,7 +22,13 @@ test("setup refreshes its board if a team score finishes saving after the result
   });
   render(
     <CoopLeaderboard
-      board={{ locationId: "SF", difficulty: "Manager", playerCount: 2 }}
+      board={{
+        locationId: "SF",
+        difficulty: "Manager",
+        playerCount: 2,
+        ownership: "Public",
+        durationMonths: 60,
+      }}
       locationName="San Francisco"
       local={false}
     />,
@@ -30,4 +38,11 @@ test("setup refreshes its board if a team score finishes saving after the result
   expect(
     await screen.findByRole("row", { name: "1 North · Bay 73" }),
   ).toBeVisible();
+  act(notifyCoopScoreSaved);
+  const retry = await screen.findByRole("button", { name: "Try again" });
+  expect(screen.getByText("73")).toBeVisible();
+  fireEvent.click(retry);
+  expect(await screen.findByText("90")).toBeVisible();
+  expect(screen.queryByRole("button", { name: "Try again" })).toBeNull();
+  expect(screen.getByText(/Public.*60 months/)).toBeVisible();
 });
