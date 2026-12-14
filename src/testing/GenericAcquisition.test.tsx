@@ -2,15 +2,19 @@ import { getScenario } from "../data/Scenarios";
 import { acquisitionQuote, ownedUtility } from "../helpers/Expansion";
 import { validUtilityExpansion } from "../helpers/ExpansionValidation";
 import { currentTick } from "../helpers/GameSelectors";
-import { regionalMapViews } from "../helpers/RegionalMap";
+import { HEX_NEIGHBORS } from "../helpers/HexNeighbors";
+import {
+  bordersCompetitor,
+  regionalMapViews,
+} from "../helpers/RegionalMap";
 import { utilityMarketFor } from "../helpers/UtilityMarket";
 import reducer from "../reducers/Game";
 import { acquireUtility } from "../reducers/GameActions";
 import { parseSave, serializeSave } from "../SaveGame";
-import type { ScenarioType, UtilityMarketType } from "../Types";
+import type { GameType, ScenarioType, UtilityMarketType } from "../Types";
 import { borderingGame } from "./AcquisitionFixtures";
 import { copyOfficialGame } from "./OfficialScenarioExecutionFixtures";
-import { createGame } from "./Simulator";
+import { competitorRoute, createGame } from "./Simulator";
 
 /**
  * Nothing about acquisitions belongs to Across the Valley: a scenario in another city declares a
@@ -130,4 +134,68 @@ it("lets a scenario in another city declare a competitor and buy it on its regio
   expect(validUtilityExpansion(bought)).toBe(true);
   const restored = parseSave(JSON.parse(JSON.stringify(serializeSave(bought))));
   expect(restored?.game.utilityExpansion).toEqual(bought.utilityExpansion);
+});
+
+/** Pairs of neighboring tiles held by two different companies, "you" or a competitor. */
+function touching(game: GameType) {
+  const holders = new Map(
+    regionalMapViews(game).flatMap(({ tile, owned, acquisitionId }) => {
+      const holder = owned ? "you" : acquisitionId;
+      return holder ? [[`${tile.q},${tile.r}`, { tile, holder }] as const] : [];
+    }),
+  );
+  return [...holders.values()].flatMap(({ tile, holder }) =>
+    HEX_NEIGHBORS.flatMap(([dq, dr]) => {
+      const other = holders.get(`${tile.q + dq},${tile.r + dr}`)?.holder;
+      return other && other !== holder ? [`${holder} beside ${other}`] : [];
+    }),
+  );
+}
+
+/** At the opening every competitor stands apart, with land the company can buy to reach it. */
+function expectEachNeedsItsOwnLink(game: GameType) {
+  expect(touching(game)).toEqual([]);
+  for (const { id } of utilityMarketFor(game)!.competitors) {
+    expect([id, bordersCompetitor(game, id)]).toEqual([id, false]);
+    expect([id, competitorRoute(game, id)?.length ?? 0]).not.toEqual([id, 0]);
+  }
+}
+
+it.each([112, 116])(
+  "scenario %i starts every competitor out of reach",
+  (scenarioId) => {
+    for (const seed of [1, 2, 3, 12345])
+      expectEachNeedsItsOwnLink(createGame({ scenarioId, seed }));
+  },
+);
+
+it("keeps competitors apart even when their real locations would collide", () => {
+  const scenario = pittsburghWithNeighbor();
+  const market = scenario.utilityMarket!;
+  const [neighbor] = market.competitors;
+  // Two sellers addressed to the middle of the home city.
+  const downtown = (id: string, name: string) => ({
+    ...neighbor,
+    id,
+    name,
+    lat: 40.4406,
+    long: -79.9959,
+    facilities: neighbor.facilities.map((facility) => ({
+      ...facility,
+      assetId: `${id}-peaker`,
+    })),
+  });
+  const crowded: ScenarioType = {
+    ...scenario,
+    utilityMarket: {
+      ...market,
+      competitors: [
+        downtown("east-power", "East Power"),
+        downtown("west-power", "West Power"),
+      ],
+    },
+  };
+  expectEachNeedsItsOwnLink(
+    createGame({ scenario: crowded, scenarioId: crowded.id, seed: 12345 }),
+  );
 });

@@ -83,6 +83,8 @@ type RegionalTile = TerritoryTileDefinition & {
 const land = ({ terrain }: Cell) =>
   terrain !== "ocean" && terrain !== "lake" && terrain !== "river";
 const buildingLand = (cell: Cell) => land(cell) || isCityRiver(cell);
+const neighborIds = ({ q, r }: HexCoordinate) =>
+  HEX_NEIGHBORS.map(([dq, dr]) => tileId({ q: q + dq, r: r + dr }));
 const offshoreWater = ({ terrain, passageOnly }: Cell) =>
   terrain === "ocean" && !passageOnly;
 export const regionalConnectionTerrain = (tile: TerritoryTileDefinition) =>
@@ -180,15 +182,23 @@ interface CompetitorSite {
 function placeCompetitors(
   geography: RegionalGeography,
   competitors: readonly UtilityCompetitorType[],
+  homeCity: ReadonlySet<FrontierTerritoryId>,
 ) {
   const sites = new Map<FrontierTerritoryId, CompetitorSite>();
   const terrain = new Map<FrontierTerritoryId, TerrainType>();
   const terrainAt = (cell: HexCoordinate) =>
     terrain.get(tileId(cell)) ?? geography.terrainAt(cell);
-  const free = (cell: HexCoordinate) => !sites.has(tileId(cell));
   const isLand = (cell: HexCoordinate) =>
     land({ ...cell, terrain: terrainAt(cell) });
   for (const competitor of competitors) {
+    // No site touches the home city or another company, so every purchase needs its own link.
+    const free = (cell: HexCoordinate) =>
+      !sites.has(tileId(cell)) &&
+      !homeCity.has(tileId(cell)) &&
+      neighborIds(cell).every((id) => {
+        const site = sites.get(id);
+        return !homeCity.has(id) && (!site || site.competitor === competitor);
+      });
     const target = towards(geography.center, competitor.lat, competitor.long);
     const scale = Math.min(
       1,
@@ -386,7 +396,7 @@ function layoutFor(
     !placements.has(tileId(cell)) && !reserved.has(tileId(cell));
   // Illustrative reservoirs stay off paid land so the permanent connection keeps its terrain.
   const unbought = (cell: HexCoordinate) =>
-    available(cell) &&
+    clear(cell) &&
     !isCityTerrain(cells.get(tileId(cell))) &&
     !bought.has(tileId(cell));
 
@@ -434,8 +444,23 @@ function layoutFor(
     return ordinary;
   };
   // Competitors are drawn before anything the company owns, so buying never moves them.
-  const competition = placeCompetitors(geography, competitors);
+  const competition = placeCompetitors(
+    geography,
+    competitors,
+    new Set(
+      [HOME, ...connectedCityTiles([...cells.values()], HOME)].map(tileId),
+    ),
+  );
   const competitorSites = competition.sites;
+  // The company is handed nothing beside a competitor: its plants, spare sites and opening
+  // lines all keep clear, and land that touches a competitor has to be bought or built to.
+  const besideCompetitor = new Set(
+    [...competitorSites.keys()]
+      .flatMap((id) => neighborIds(regionalTileCoordinates(id)!))
+      .filter((id) => !competitorSites.has(id)),
+  );
+  const clear = (cell: HexCoordinate) =>
+    available(cell) && !besideCompetitor.has(tileId(cell));
   const acquiredSites = new Set<FrontierTerritoryId>();
   for (const [id, site] of competitorSites) {
     const position = regionalTileCoordinates(id)!;
@@ -543,7 +568,7 @@ function layoutFor(
     const site = getHydroSite(siteId);
     if (!site) continue;
     const position = plotNear(geography.center, site.lat, site.lon);
-    const nearby = firstSite(reservoirs, 1, available, position);
+    const nearby = firstSite(reservoirs, 1, clear, position);
     const cell =
       nearby && distance(nearby, position) <= 2
         ? nearby
@@ -587,7 +612,7 @@ function layoutFor(
       facility.minuteOperational !== undefined &&
       facility.minuteOperational <= 0;
     const availableSite = (cell: Cell) =>
-      available(cell) && (opening || cell.terrain !== "city");
+      clear(cell) && (opening || cell.terrain !== "city");
     let cell =
       (!opening &&
         firstSite(
@@ -640,6 +665,25 @@ function layoutFor(
       HOME,
     ).map(tileId),
   );
+  const clearForLine = (cell: Cell) =>
+    !competitorSites.has(tileId(cell)) && !besideCompetitor.has(tileId(cell));
+  /** The shortest line to company land that stays clear of every competitor. */
+  const lineAround = (from: Cell) => {
+    const previous = new Map<Cell, Cell | undefined>([[from, undefined]]);
+    for (const [cell] of previous) {
+      for (const id of neighborIds(cell)) {
+        const next = cells.get(id);
+        if (!next || previous.has(next) || !clearForLine(next)) continue;
+        previous.set(next, cell);
+        if (!developed.has(id)) continue;
+        const line: Cell[] = [];
+        for (let at: Cell | undefined = cell; at; at = previous.get(at))
+          line.push(at);
+        return line;
+      }
+    }
+    return undefined;
+  };
   const connectToCity = (cell: Cell) => {
     let current = cell;
     while (!developed.has(tileId(current))) {
@@ -653,10 +697,12 @@ function layoutFor(
           : [];
       });
       // Wires route around a competitor's town and plants where they can.
-      const open = inward.filter(
-        (cell) =>
-          !competitorSites.has(tileId(cell)) || acquiredSites.has(tileId(cell)),
-      );
+      const open = inward.filter(clearForLine);
+      const detour = open.length ? undefined : lineAround(current);
+      if (detour) {
+        for (const step of detour) developed.add(tileId(step));
+        return;
+      }
       const next = open.length ? open : inward;
       current =
         next.find((cell) => developed.has(tileId(cell))) ??
@@ -672,7 +718,7 @@ function layoutFor(
 
   // Keep space for the next projects, even when all current wires end at occupied sites.
   // Choose the nearest vacant land after placing the fleet to preserve plant positions.
-  const vacant = (cell: Cell) => available(cell) && buildingLand(cell);
+  const vacant = (cell: Cell) => clear(cell) && buildingLand(cell);
   const connectedVacant = (cell: Cell) =>
     vacant(cell) && developed.has(tileId(cell));
   const unconnectedVacant = (cell: Cell) =>
@@ -1244,7 +1290,10 @@ export function regionalCompetitorSites(
   );
 }
 
-/** A competitor can be bought once wired company land borders one of its tiles. */
+/**
+ * A competitor can be bought once company territory touches it: any wired tile the company
+ * owns, on land or water, beside one of the competitor's tiles.
+ */
 export function bordersCompetitor(
   game: GameType,
   competitorId: string,

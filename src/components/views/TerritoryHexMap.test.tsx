@@ -115,11 +115,11 @@ jest.mock("../base/territory-3d/TerritoryScene3D", () => {
 /** Across the Valley's regional board with seed 188: its home city and nearby land. */
 const HOME = "frontier:0:0";
 /** Vacant land already wired to the city. */
-const SITE = "frontier:2:0";
-const SECOND_SITE = "frontier:2:-1";
+const SITE = "frontier:2:-1";
+const SECOND_SITE = "frontier:2:-3";
 /** Land beside the grid that the company has not connected. */
-const OPEN_HILLS = "frontier:1:2";
-const OTHER_OPEN_HILLS = "frontier:1:3";
+const OPEN_HILLS = "frontier:1:3";
+const OTHER_OPEN_HILLS = "frontier:2:0";
 /** The first two competitors' towns. */
 const VALLEY_TOWN = "frontier:-3:11";
 const RIDGE_TOWN = "frontier:3:10";
