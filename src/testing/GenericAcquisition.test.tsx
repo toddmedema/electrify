@@ -3,10 +3,7 @@ import { acquisitionQuote, ownedUtility } from "../helpers/Expansion";
 import { validUtilityExpansion } from "../helpers/ExpansionValidation";
 import { currentTick } from "../helpers/GameSelectors";
 import { HEX_NEIGHBORS } from "../helpers/HexNeighbors";
-import {
-  bordersCompetitor,
-  regionalMapViews,
-} from "../helpers/RegionalMap";
+import { bordersCompetitor, regionalMapViews } from "../helpers/RegionalMap";
 import { utilityMarketFor } from "../helpers/UtilityMarket";
 import reducer from "../reducers/Game";
 import { acquireUtility } from "../reducers/GameActions";
