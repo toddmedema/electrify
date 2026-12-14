@@ -163,9 +163,7 @@ it.each([true, false])(
     );
     screen.getByText("Map layers").focus();
     moveInputFocus("up");
-    expect(
-      screen.getByText(highlighted ? "Next" : "Inspect Plains"),
-    ).toHaveFocus();
+    expect(screen.getByText("Next")).toHaveFocus();
   },
 );
 

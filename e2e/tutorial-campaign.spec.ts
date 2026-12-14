@@ -108,6 +108,32 @@ test("a tutorial campaign carries its grid, saves exercises, and restores the ch
     guide: TUTORIAL_PEAKER,
   });
   await goal(page, "Check connection prices");
+  await action(page, "Fleet");
+  const peaker = page.locator(
+    '.facilityRow[data-facility="Natural Gas Peaker"]',
+  );
+  const disclosure = peaker.locator(".facilityDisclosure");
+  if ((await disclosure.getAttribute("aria-expanded")) !== "true")
+    await disclosure.click();
+  await peaker
+    .getByRole("button", { name: "Cancel construction of Natural Gas Peaker" })
+    .click();
+  await page
+    .getByRole("dialog")
+    .getByRole("button", { name: "Cancel construction", exact: true })
+    .click();
+  await goal(page, "Build a gas peaker");
+  await page.reload();
+  await page
+    .getByRole("button", { name: "Resume tutorial", exact: true })
+    .click();
+  await goal(page, "Build a gas peaker");
+  await action(page, "Build");
+  await buildTutorialProject(page, "Natural Gas Peaker", {
+    siteCue: "absent",
+    guide: TUTORIAL_PEAKER,
+  });
+  await goal(page, "Check connection prices");
   const rapid = page.getByRole("button", {
     name: "Rapid connection mode",
     exact: true,

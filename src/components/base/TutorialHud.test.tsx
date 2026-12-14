@@ -204,7 +204,7 @@ describe("TutorialHud", () => {
   });
 
   it.each([
-    ["Next", { continueOnClick: "#tutorial-target button" }],
+    ["Efficiency rebates", { continueOnClick: "#preferred-action" }],
     ["Required action", { advanceOn: () => false }],
     [
       "Preferred action",
@@ -228,7 +228,9 @@ describe("TutorialHud", () => {
               <button disabled>Unavailable</button>
               <button tabIndex={-1}>Required action</button>
             </div>
-            <button id="preferred-action">Preferred action</button>
+            <button id="preferred-action">
+              {rule.continueOnClick ? "Efficiency rebates" : "Preferred action"}
+            </button>
             <TutorialHud {...props({ step: objective(rule) })} />
           </>,
         );
@@ -236,6 +238,8 @@ describe("TutorialHud", () => {
           jest.advanceTimersByTime(20);
         });
         expect(screen.getByRole("button", { name })).toHaveFocus();
+        if (rule.continueOnClick)
+          expect(screen.getByRole("button", { name: "Next" })).toBeEnabled();
       } finally {
         jest.restoreAllMocks();
       }
