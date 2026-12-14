@@ -29,6 +29,18 @@
   container: game-topbar / inline-size;
 }
 
+#topbar .gameCompanyLogo {
+  inline-size: var(--clock-face-size);
+  block-size: var(--clock-face-size);
+  object-fit: contain;
+}
+
+@media (width < 700px) {
+  html:not([data-couch-seat]) #topbar .gameCompanyLogo {
+    display: none;
+  }
+}
+
 // Enlarged status and speed controls get separate rows before either loses text.
 @container game-topbar (max-width: 24rem) {
   html[data-interface-scale]:not([data-interface-scale="1"])

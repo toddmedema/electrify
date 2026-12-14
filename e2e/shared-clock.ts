@@ -10,13 +10,14 @@ export function observeRunningClocks(pages: Page[]) {
       pages.map(async (page) => {
         const state = await sharedClock(page).evaluateAll(([clock]) => {
           if (!clock) return { speed: "Waiting for the shared clock" };
-          const title = clock.getAttribute("title") ?? "";
+          const description = clock.getAttribute("data-themed-tooltip") ?? "";
           const resume = clock.getAttribute("data-resume") === "true";
           const blocked =
             !!document
               .querySelector("#multiplayer-interruption-title")
-              ?.getClientRects().length || /disconnected|catch up/i.test(title);
-          if (blocked) return { speed: title };
+              ?.getClientRects().length ||
+            /disconnected|catch up/i.test(description);
+          if (blocked) return { speed: description };
           if (!resume)
             return { speed: clock.getAttribute("data-active-speed") };
           const selected = clock.querySelectorAll<HTMLButtonElement>(
@@ -27,11 +28,11 @@ export function observeRunningClocks(pages: Page[]) {
           if (selected.length === 1) {
             selected[0].click();
             return {
-              speed: title,
+              speed: description,
               confirmed: selected[0].getAttribute("aria-label"),
             };
           }
-          return { speed: title || "Select a speed to resume" };
+          return { speed: description || "Select a speed to resume" };
         });
         if (state.confirmed)
           test.info().annotations.push({

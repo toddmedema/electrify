@@ -3,6 +3,7 @@ import { TransitionGroup } from "react-transition-group";
 import RemovalCollapse from "../base/RemovalCollapse";
 import { corridorsForGame } from "../../data/IntertieAccess";
 import UtilityLogoIcon from "../base/UtilityLogoIcon";
+import { gamePlayerColor } from "../base/PlayerColor";
 import { gameUtilityBranding } from "../../helpers/UtilityBranding";
 import { CouchPlayerText } from "../../couch/PlayerColor";
 import { CurrencyType } from "../../helpers/Currency";
@@ -725,6 +726,14 @@ export default function TransmissionPanel({
                   {logo ? (
                     <UtilityLogoIcon
                       logo={logo}
+                      color={
+                        peer &&
+                        gamePlayerColor(
+                          theme.palette.mode,
+                          game.multiplayer,
+                          peer.id,
+                        )
+                      }
                       className="transmissionListIcon facilityRowIcon"
                     />
                   ) : (

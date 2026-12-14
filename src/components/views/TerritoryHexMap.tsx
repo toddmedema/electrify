@@ -10,6 +10,7 @@ import { Button, useTheme } from "@mui/material";
 import { Tooltip } from "../base/ThemedTooltip";
 import ConceptIcon from "../base/ConceptIcon";
 import UtilityLogoIcon from "../base/UtilityLogoIcon";
+import { playerColor } from "../base/PlayerColor";
 import { utilityBranding } from "../../helpers/UtilityBranding";
 import RapidConnectionIcon from "../base/RapidConnectionIcon";
 import type { GameType, TerrainType, TerritoryId } from "../../Types";
@@ -1146,47 +1147,45 @@ export default function TerritoryHexMap({
   );
   const color = (id: string) =>
     territoryOwnerColor(id, peerColors, competitorIds);
-  const ownColor = couchPlayerColor(game.multiplayer?.seat, mode);
+  const seatId = game.multiplayer?.seat;
   const seatIndex = territorial?.seatIndex;
   // Replicas keep peers in seat order. Use that order so company colors agree across views.
   const orderedPeers = useStableArray(
     game.multiplayer?.peers?.map(({ id }) => id) ?? [],
     (a, b) => a === b,
   );
+  const seatOrder = useStableArray(
+    seatIndex === undefined
+      ? (game.multiplayer?.seatOrder ??
+          game.multiplayer?.clock?.players.map(({ id }) => id) ??
+          [])
+      : [],
+    (a, b) => a === b,
+  );
   const ownerPalette = React.useMemo(() => {
-    const palette = TERRITORY_OWNER_PALETTE[mode];
-    if (seatIndex !== undefined) {
-      const colors = [
-        palette["--territory-owner-you"],
-        palette["--territory-owner-peer-0"],
-        palette["--territory-owner-peer-1"],
-        palette["--territory-owner-peer-2"],
-      ];
-      const sharedPalette: Record<string, string> = {
-        ...palette,
-        "--territory-owner-you": ownColor ?? colors[seatIndex],
-      };
-      orderedPeers.forEach((id, index) => {
-        const variable = peerColors[id];
-        if (!variable) return;
-        sharedPalette[variable.slice(4, -1)] =
-          couchPlayerColor(id, mode) ??
-          colors[index >= seatIndex ? index + 1 : index];
-      });
-      return sharedPalette;
-    }
-    if (!ownColor) return palette;
     // Both the SVG overlay and the 3D borders resolve these same palette variables.
-    const couchPalette: Record<string, string> = {
-      ...palette,
-      "--territory-owner-you": ownColor,
+    const palette: Record<string, string> = {
+      ...TERRITORY_OWNER_PALETTE[mode],
+      "--territory-owner-you": playerColor(
+        mode,
+        seatIndex ?? Math.max(0, seatOrder.indexOf(seatId ?? "")),
+        seatId,
+      ),
     };
     for (const [id, variable] of Object.entries(peerColors)) {
-      const peerColor = couchPlayerColor(id, mode);
-      if (peerColor) couchPalette[variable.slice(4, -1)] = peerColor;
+      const index = orderedPeers.indexOf(id);
+      const slot =
+        seatIndex !== undefined && index >= 0
+          ? index >= seatIndex
+            ? index + 1
+            : index
+          : seatOrder.indexOf(id);
+      const peerColor =
+        slot >= 0 ? playerColor(mode, slot, id) : couchPlayerColor(id, mode);
+      if (peerColor) palette[variable.slice(4, -1)] = peerColor;
     }
-    return couchPalette;
-  }, [mode, orderedPeers, ownColor, peerColors, seatIndex]);
+    return palette;
+  }, [mode, orderedPeers, seatOrder, seatId, peerColors, seatIndex]);
   const tileHover = (view: TerritoryTileView) => {
     const { tile } = view;
     const missingHydroSite =
@@ -2004,6 +2003,10 @@ export default function TerritoryHexMap({
             const cityLogo = showName
               ? branding.forOwner(view.ownerKey)
               : undefined;
+            const cityLogoColor =
+              view.ownerKey === "you" || view.ownerKey?.startsWith("peer:")
+                ? ownerPalette[color(view.ownerKey).slice(4, -1)]
+                : undefined;
             const projectPrice = projectSite
               ? money(projectSite.facility.buildCost)
               : undefined;
@@ -2194,6 +2197,7 @@ export default function TerritoryHexMap({
                     {cityLogo && (
                       <UtilityLogoIcon
                         logo={cityLogo}
+                        color={cityLogoColor}
                         className="territoryCityLogo"
                       />
                     )}
