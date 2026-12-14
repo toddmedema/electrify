@@ -254,33 +254,24 @@ it("finances added capacity independently, settles its equity on cancellation an
   const raw = JSON.parse(JSON.stringify(serializeSave(started)));
   const restored = parseSave(raw);
   expect(restored?.game.facilities[0].expansionInProgress).toEqual(job);
-  const mapBranchSave = { ...raw, schemaVersion: 23 };
-  const restoredMapBranch = parseSave(mapBranchSave);
-  expect(restoredMapBranch?.game.facilities[0].expansionInProgress).toEqual(
-    job,
-  );
-  expect(parseSave(restoredMapBranch)).toEqual(restoredMapBranch);
   for (const corrupt of [
     { interestRate: game.interestRate + 0.01 },
     { loanAmountLeft: 0 },
     { loanMonthlyPayment: Infinity },
     { startsMinute: game.date.minute + TICK_MINUTES },
   ]) {
-    const malformed = cloneDeep(mapBranchSave);
+    const malformed = cloneDeep(raw);
     Object.assign(
       malformed.game.facilities[0].expansionInProgress.loan,
       corrupt,
     );
     expect(parseSave(malformed)).toBeNull();
-    expect(
-      parseSave({ ...malformed, schemaVersion: raw.schemaVersion }),
-    ).toBeNull();
   }
 
   const advancing = cloneDeep(started);
   tickState(advancing);
-  tickState(restoredMapBranch!.game);
-  expect(restoredMapBranch!.game.facilities[0].expansionInProgress).toEqual(
+  tickState(restored!.game);
+  expect(restored!.game.facilities[0].expansionInProgress).toEqual(
     advancing.facilities[0].expansionInProgress,
   );
   const active = advancing.facilities[0].expansionInProgress!;

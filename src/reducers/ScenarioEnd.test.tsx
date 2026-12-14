@@ -138,7 +138,7 @@ describe("ending a scenario from inside the reducer", () => {
     expect(victory?.ranked).toBe(true);
   });
 
-  it.each(["current", "schema-only", "changed-rules"])(
+  it.each(["current", "changed-rules"])(
     "credits the closing tick exactly once after resuming a %s save",
     (upgrade) => {
       const submitHighscore = jest.spyOn(User, "submitHighscore");
@@ -153,20 +153,19 @@ describe("ending a scenario from inside the reducer", () => {
       });
       while (state.date.monthsElapsed < duration - 1) tickState(state);
       const raw = JSON.parse(JSON.stringify(serializeSave(state)));
-      if (upgrade !== "current") raw.schemaVersion = 8;
       if (upgrade === "changed-rules")
         raw.game.runIdentity.compatibilityId = `rules-1-${"0".repeat(64)}`;
-      const migrated = parseSave(raw);
-      expect(migrated).not.toBeNull();
-      expect(migrated!.schemaVersion).toBe(SAVE_SCHEMA_VERSION);
-      expect(migrated!.game.rulesChanged).toBe(
+      const restored = parseSave(raw);
+      expect(restored).not.toBeNull();
+      expect(restored!.schemaVersion).toBe(SAVE_SCHEMA_VERSION);
+      expect(restored!.game.rulesChanged).toBe(
         upgrade === "changed-rules" ? true : undefined,
       );
       expect(getPlayedScenarioIds()).not.toContain(scenario.id);
       const save = jest.spyOn(SaveSession, "saveRunOutcome");
       const log = jest.spyOn(runEffects, "logEvent");
       const credit = jest.spyOn(runEffects, "recordScenarioPlayed");
-      const detached = cloneDeep(migrated!.game);
+      const detached = cloneDeep(restored!.game);
       for (let i = 0; i < TICKS_PER_MONTH; i++) tickState(detached);
       jest.runOnlyPendingTimers();
       expect(
@@ -182,7 +181,7 @@ describe("ending a scenario from inside the reducer", () => {
         if (displayed) shown.add(displayed);
       });
       try {
-        playOutOnTheStore(migrated!.game, duration);
+        playOutOnTheStore(restored!.game, duration);
         jest.runOnlyPendingTimers();
       } finally {
         unsubscribe();

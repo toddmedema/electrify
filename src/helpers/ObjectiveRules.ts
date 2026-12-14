@@ -42,8 +42,6 @@ import {
   validObjectiveProgress,
   objectiveMonthObservation,
   rebaseObjectiveRetention,
-  reissueObjectiveProgress,
-  keepObjectiveEvidence,
 } from "./ScenarioObjectives";
 
 /** Read a scenario's market with a game's receipts, whether or not the scenario is built in. */
@@ -573,25 +571,6 @@ export function rebaseGameRetentionBaseline(
   );
 }
 
-/**
- * A save migration that recasts the acquisition ledger, or the objectives that count it, rebinds
- * the recorded evidence to the current definitions and retention baseline, even after the scored
- * term has ended. Returns false when the evidence can't be rebound.
- */
-export function reissueMigratedObjectiveProgress(game: GameType): boolean {
-  const scenario = getScenario(game.scenarioId, game.customScenario);
-  if (!scenario || !game.objectiveProgress) return true;
-  const progress = reissueObjectiveProgress(
-    game.objectiveProgress,
-    scenarioObjectiveDefinitions(scenario, game),
-    objectiveContextForGame(game, scenario),
-    objectiveRetentionBaseline(game, scenario),
-  );
-  if (!progress) return false;
-  game.objectiveProgress = progress;
-  return true;
-}
-
 const resultCache = new WeakMap<
   ObjectiveProgress,
   {
@@ -945,23 +924,6 @@ function validGameObjectiveProgressForDefinitions(
     }
   }
   return true;
-}
-
-/** Verify under the prior rules before dropping conditions from a continuing official run. */
-export function migrateSingleOfficialGoal(
-  game: GameType,
-): ObjectiveProgress | null {
-  const scenario = getScenario(game.scenarioId)!;
-  const progress = game.objectiveProgress;
-  if (!progress) return null;
-  const current = scenarioObjectiveDefinitions(scenario, game);
-  const context = objectiveContextForDefinitions(game, scenario, current);
-  if (progress.rulesDigest === context.rulesDigest) return progress;
-  if (!isLegacyCampaignScenario(game.scenarioId)) return null;
-  const previous = retiredLegacyScenarioObjectives(scenario, game);
-  if (!validGameObjectiveProgressForDefinitions(game, scenario, previous))
-    return null;
-  return keepObjectiveEvidence(progress, current[0], context);
 }
 
 type VerdictRules = Pick<

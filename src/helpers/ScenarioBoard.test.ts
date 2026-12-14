@@ -349,10 +349,6 @@ it("reserves one selected site during construction and pause; selling makes it a
   );
 });
 
-/**
- * A schema 15 save holding retained storage of every kind. Valley saves that old are refused
- * outright, so the fields are checked on another scenario.
- */
 function retainedStorageSave() {
   const game = createGame({ scenarioId: 103, seed: 12345 });
   tickState(game);
@@ -388,9 +384,7 @@ function retainedStorageSave() {
     game.facilities.push(facility);
   }
   currentTick(game)!.storedWh = 50e6;
-  const raw = JSON.parse(JSON.stringify(serializeSave(game)));
-  raw.schemaVersion = 15;
-  return raw;
+  return JSON.parse(JSON.stringify(serializeSave(game)));
 }
 
 it.each([
@@ -401,7 +395,7 @@ it.each([
   ["fractional identity", { id: 100.5 }],
   ["invalid operating cost", { annualOperatingCost: "bad" }],
 ])(
-  "rejects schema15 storage with %s without modifying the input",
+  "rejects a saved storage facility with %s without modifying the input",
   (_label, changes) => {
     const raw = retainedStorageSave();
     expect(parseSave(raw)).not.toBeNull();
@@ -443,9 +437,7 @@ it("refuses a saved intertie line in a game that trades through its utility mark
     constructionKgco2eTotal: corridor.constructionKgco2eTotal,
     constructionKgco2eEmitted: corridor.constructionKgco2eTotal,
   };
-  expect(validTransmissionLine(line, accessContextForGame(game), 2005)).toBe(
-    true,
-  );
+  expect(validTransmissionLine(line, accessContextForGame(game))).toBe(true);
   raw.game.transmission.lines = [line];
   expect(parseSave(raw)).toBeNull();
 });

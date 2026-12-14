@@ -193,9 +193,6 @@ it("restores a sold dam's chosen river tile when its save is reopened", () => {
   edited.game.retiredRegionalDams[0].tileId = "frontier:0:0";
   expect(parseSave(edited)).toBeNull();
 
-  const old = JSON.parse(JSON.stringify(serializeSave(placed)));
-  old.schemaVersion = 36;
-  expect(parseSave(old)?.game.facilities).toEqual(old.game.facilities);
   const active = JSON.parse(JSON.stringify(serializeSave(placed)));
   active.game.retiredRegionalDams = saved.game.retiredRegionalDams;
   expect(parseSave(active)).toBeNull();

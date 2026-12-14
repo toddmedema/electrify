@@ -206,26 +206,6 @@ export function createObjectiveProgress(
   return { ...plain, checksum: progressChecksum(plain) };
 }
 
-/** Rebind verified observations for a surviving objective to its revised scenario rules. */
-export function keepObjectiveEvidence(
-  progress: ObjectiveProgress,
-  objective: CompiledRuleObjective,
-  context: ObjectiveContext,
-): ObjectiveProgress | null {
-  const entry = progress.entries.find(({ id }) => id === objective.id);
-  if (!entry) return null;
-  const digest = entry.observations.reduce(
-    nextEvidenceDigest,
-    initialEvidenceDigest(objective, context, progress.retentionBaseline),
-  );
-  const plain = {
-    ...progress,
-    rulesDigest: context.rulesDigest,
-    entries: [{ ...entry, digest }],
-  };
-  return { ...plain, checksum: progressChecksum(plain) };
-}
-
 /** A finished deadline keeps the customers admitted before that deadline, even after a merger. */
 function retentionBaselineFor(
   objective: CompiledRuleObjective & { metric: "customerRetention" },
@@ -245,26 +225,6 @@ export function rebaseObjectiveRetention(
   if (progress.retentionBaseline === retentionBaseline) return progress;
   return withRetentionBaseline(
     progress,
-    objectives,
-    context,
-    retentionBaseline,
-  );
-}
-
-/**
- * A trusted save migration that rewrote the objective definitions rebinds the recorded monthly
- * facts to them. Returns null when an entry has no surviving definition.
- */
-export function reissueObjectiveProgress(
-  progress: ObjectiveProgress,
-  objectives: readonly CompiledRuleObjective[],
-  context: ObjectiveContext,
-  retentionBaseline: number,
-): ObjectiveProgress | null {
-  const ids = new Set(objectives.map(({ id }) => id));
-  if (!progress.entries.every(({ id }) => ids.has(id))) return null;
-  return withRetentionBaseline(
-    { ...progress, rulesDigest: context.rulesDigest },
     objectives,
     context,
     retentionBaseline,
