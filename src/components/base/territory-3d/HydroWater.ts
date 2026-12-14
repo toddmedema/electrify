@@ -1,16 +1,20 @@
 import { MeshBuilder } from "./MeshBuilder";
 import { PALETTE } from "./Palette";
 import { GROUND_HEX_CORNERS } from "./Projection";
-import type { MapMesh, MapModel, RGB, Vec3 } from "./Types";
+import type { MapMesh, MapModel, ModelPart, RGB, Vec3 } from "./Types";
 import {
   DAM_DOWNSTREAM_OFFSET,
+  MAP_DAM_SCALE,
   RESERVOIR_DAM_CUT,
   WATERSHED_BANK_DEPTH,
+  WATERSHED_LEVEL_OFFSETS,
   reservoirLift,
   waterEdgeBlend,
 } from "./WaterSurface";
 
-const damTerrains = new WeakMap<MapModel, Map<number, MapModel>>();
+const damTerrains = new WeakMap<MapModel, Map<string, MapModel>>();
+const lakeReservoirs = new WeakMap<MapModel, MapModel>();
+const damScale: Vec3 = [MAP_DAM_SCALE, MAP_DAM_SCALE, MAP_DAM_SCALE];
 const facingDams = new WeakMap<MapModel, Map<number, MapModel>>();
 // Leave a dry margin at tile joins outside the original water mouths.
 const FLOODPLAIN_LIMIT = 0.47;
@@ -24,19 +28,18 @@ export function damPosition([x, y, z]: Vec3, bearing: number): Vec3 {
   const angle = (bearing * Math.PI) / 6;
   return [
     x + Math.sin(angle) * DAM_DOWNSTREAM_OFFSET,
-    y,
+    y + WATERSHED_BANK_DEPTH * (1 - MAP_DAM_SCALE),
     z + Math.cos(angle) * DAM_DOWNSTREAM_OFFSET,
   ];
 }
 
-const rotateY = ([x, y, z]: Vec3, c: number, s: number): Vec3 => [
-  c * x + s * z,
-  y,
-  -s * x + c * z,
+const fitDamPoint = ([x, y, z]: Vec3, c: number, s: number): Vec3 => [
+  MAP_DAM_SCALE * (c * x + s * z),
+  MAP_DAM_SCALE * y,
+  MAP_DAM_SCALE * (-s * x + c * z),
 ];
 
 export function facingDam(model: MapModel, bearing: number): MapModel {
-  if (bearing === 0) return model;
   let variants = facingDams.get(model);
   if (!variants) {
     variants = new Map();
@@ -50,18 +53,20 @@ export function facingDam(model: MapModel, bearing: number): MapModel {
   const rotated = {
     ...model,
     key: `${model.key}:flow:${bearing}`,
+    footprint: model.footprint * MAP_DAM_SCALE,
+    height: model.height * MAP_DAM_SCALE,
     parts: model.parts.map((part) => ({
       ...part,
       mesh: new MeshBuilder()
-        .merge(part.mesh, [0, 0, 0], [0, angle, 0])
+        .merge(part.mesh, [0, 0, 0], [0, angle, 0], damScale)
         .build(),
       ...(part.material === "spillway-water" && { spillwayBearing: angle }),
-      ...(part.position && { position: rotateY(part.position, c, s) }),
+      ...(part.position && { position: fitDamPoint(part.position, c, s) }),
       ...(part.flowAmplitude && {
-        flowAmplitude: rotateY(part.flowAmplitude, c, s),
+        flowAmplitude: fitDamPoint(part.flowAmplitude, c, s),
       }),
     })),
-    terminals: model.terminals.map((point) => rotateY(point, c, s)),
+    terminals: model.terminals.map((point) => fitDamPoint(point, c, s)),
   };
   variants.set(bearing, rotated);
   return rotated;
@@ -186,7 +191,7 @@ function carveReservoir(
 }
 
 function addFloodplain(
-  emit: ReturnType<typeof waterEmitter>,
+  emit: (a: Vertex, b: Vertex, c: Vertex) => void,
   floor: MapMesh,
   depth: (point: Vec3) => number,
 ) {
@@ -206,13 +211,44 @@ function addFloodplain(
   }
 }
 
-export function hydroTerrain(model: MapModel, bearing: number): MapModel {
+function isFreshWaterSurface(part: ModelPart) {
+  return part.material === "river-water" || part.material === "watershed-water";
+}
+
+function sharedWaterSurface(part: ModelPart): ModelPart {
+  return {
+    ...part,
+    material: "watershed-water",
+    waterLevelRange: WATERSHED_LEVEL_OFFSETS,
+  };
+}
+
+export function lakeReservoirTerrain(model: MapModel): MapModel {
+  const cached = lakeReservoirs.get(model);
+  if (cached) return cached;
+  const reservoir = {
+    ...model,
+    key: `${model.key}:reservoir`,
+    parts: model.parts.map((part) =>
+      isFreshWaterSurface(part) ? sharedWaterSurface(part) : part,
+    ),
+  };
+  lakeReservoirs.set(model, reservoir);
+  return reservoir;
+}
+
+export function hydroTerrain(
+  model: MapModel,
+  bearing: number,
+  sharedReservoir = false,
+): MapModel {
   let variants = damTerrains.get(model);
   if (!variants) {
     variants = new Map();
     damTerrains.set(model, variants);
   }
-  const cached = variants.get(bearing);
+  const key = `${model.key}:hydro:${bearing}${sharedReservoir ? ":lake" : ""}`;
+  const cached = variants.get(key);
   if (cached) return cached;
   const angle = (bearing * Math.PI) / 6;
   const sin = Math.sin(angle);
@@ -223,19 +259,31 @@ export function hydroTerrain(model: MapModel, bearing: number): MapModel {
   )?.mesh;
   const split = {
     ...model,
-    key: `${model.key}:hydro:${bearing}`,
+    key,
     parts: model.parts.flatMap((part) => {
-      if (part.material === "freshwater-ground" || part.terrainRelief)
-        return [{ ...part, mesh: carveReservoir(part.mesh, angle, depth) }];
       if (
-        part.material !== "river-water" &&
-        part.material !== "watershed-water"
+        !sharedReservoir &&
+        (part.material === "freshwater-ground" || part.terrainRelief)
       )
-        return [part];
+        return [{ ...part, mesh: carveReservoir(part.mesh, angle, depth) }];
+      if (!isFreshWaterSurface(part)) return [part];
       return (["reservoir-water", "river-water"] as const).flatMap(
         (material, index) => {
           const water = new MeshBuilder();
-          const emit = waterEmitter(water);
+          const plane = sharedReservoir && index === 0;
+          const emit = plane
+            ? (a: Vertex, b: Vertex, c: Vertex) => {
+                const flat = ({ point: [x, , z] }: Vertex): Vec3 => [x, 0, z];
+                water.triangle(
+                  flat(a),
+                  flat(b),
+                  flat(c),
+                  a.color,
+                  b.color,
+                  c.color,
+                );
+              }
+            : waterEmitter(water);
           for (let i = 0; i < part.mesh.positions.length; i += 9) {
             const area = clip(
               faceVertices(part.mesh, i),
@@ -248,13 +296,15 @@ export function hydroTerrain(model: MapModel, bearing: number): MapModel {
                 area[0],
                 area[j],
                 area[j + 1],
-                index === 0 ? 2 : 0,
+                index === 0 && !plane ? 2 : 0,
               );
           }
-          if (index === 0 && floor) addFloodplain(emit, floor, depth);
+          if (index === 0 && !plane && floor) addFloodplain(emit, floor, depth);
           const mesh = water.build();
-          return mesh.positions.length
-            ? [
+          if (!mesh.positions.length) return [];
+          return plane
+            ? [sharedWaterSurface({ ...part, mesh })]
+            : [
                 {
                   ...part,
                   mesh,
@@ -263,12 +313,11 @@ export function hydroTerrain(model: MapModel, bearing: number): MapModel {
                     ? { reservoirBearing: angle }
                     : { spillwayBearing: angle }),
                 },
-              ]
-            : [];
+              ];
         },
       );
     }),
   };
-  variants.set(bearing, split);
+  variants.set(key, split);
   return split;
 }

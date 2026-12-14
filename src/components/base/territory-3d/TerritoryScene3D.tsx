@@ -33,6 +33,7 @@ export interface SceneCamera {
 /** Lazy boundary keeps GPU/model code outside the initial game shell. */
 export default function TerritoryScene3D({
   views,
+  boardViews,
   tiles,
   location,
   cityGrowth,
@@ -55,6 +56,7 @@ export default function TerritoryScene3D({
   onState,
 }: {
   views: readonly TerritoryTileView[];
+  boardViews: readonly TerritoryTileView[];
   tiles: readonly TerritoryTileDefinition[];
   location: LocationType;
   cityGrowth: ReadonlyMap<TerritoryId, readonly CityGrowthSector[]>;
@@ -131,7 +133,7 @@ export default function TerritoryScene3D({
         minute,
         runKey,
         cityGrowth,
-        ownership,
+        boardViews,
         downstream,
       ),
     [
@@ -142,7 +144,7 @@ export default function TerritoryScene3D({
       minute,
       runKey,
       cityGrowth,
-      ownership,
+      boardViews,
       downstream,
     ],
   );

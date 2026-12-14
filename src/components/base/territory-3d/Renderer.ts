@@ -108,6 +108,9 @@ const isRiverWater = (material: ModelPart["material"]) =>
   material === "river-water" || material === "reservoir-water";
 const hasReservoirLevel = (part: ModelPart) =>
   !!part.waterLevelRange || part.material === "reservoir-water";
+const usesWatershedLevel = (part: ModelPart, instance: MapInstance) =>
+  part.material === "watershed-water" &&
+  (part.waterLevelRange === undefined || instance.waterLevel === undefined);
 const rippleSurface = (material: ModelPart["material"]) =>
   material === "water" ||
   material === "watershed-water" ||
@@ -854,7 +857,7 @@ export class MapRenderer {
         triangles += vertices.length / 9;
         const river = isRiverWater(part.material);
         const reservoir = part.material === "reservoir-water";
-        const watershed = river || part.material === "watershed-water";
+        const watershed = river || usesWatershedLevel(part, instance);
         const waterLevel = this.paintedAtmosphere?.waterLevel;
         const riverRiseFade = river ? waterLevelOffset([0, 1], waterLevel) : 0;
         const surfaceOffset = watershed
@@ -873,7 +876,8 @@ export class MapRenderer {
           return ambient + (RESERVOIR_FULL_HEIGHT - y - ambient) * fill;
         };
         if (
-          watershed ||
+          river ||
+          part.material === "watershed-water" ||
           part.material === "water" ||
           part.material === "ocean-water"
         )
@@ -1582,9 +1586,11 @@ export class MapRenderer {
     pose[10] = scale;
     pose[15] = 1;
     pose[12] = instance.position[0] + (part.position?.[0] ?? 0) + shiftX;
-    const waterOffset = part.waterLevelRange
-      ? waterLevelOffset(part.waterLevelRange, instance.waterLevel)
-      : 0;
+    const watershed = usesWatershedLevel(part, instance);
+    const waterOffset =
+      part.waterLevelRange && !watershed
+        ? waterLevelOffset(part.waterLevelRange, instance.waterLevel)
+        : 0;
     pose[13] =
       instance.position[1] + (part.position?.[1] ?? 0) + rise + waterOffset;
     pose[14] = instance.position[2] + (part.position?.[2] ?? 0) + shiftZ;
@@ -1627,7 +1633,9 @@ export class MapRenderer {
       part.material === "water"
         ? 1
         : part.material === "watershed-water"
-          ? 2
+          ? watershed
+            ? 2
+            : 1
           : part.material === "mountain"
             ? 3
             : part.material === "map-border"

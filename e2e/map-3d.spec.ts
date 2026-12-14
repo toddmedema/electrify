@@ -151,6 +151,45 @@ async function readyDiagnostics(canvas: Locator, scene = false) {
   return diagnostics!;
 }
 
+test("Lake Champlain follows its Hydro reservoir across tile joins after resume", async ({
+  page,
+}) => {
+  await startPausedMap(page, "light");
+  const lakeTiles = ["-1:0", "0:0", "-1:1", "-2:2"].map(
+    (coordinate) => `terrain:frontier:${coordinate}`,
+  );
+  const damTile = "terrain:frontier:0:-1";
+
+  async function resumeAtFill(fraction: number) {
+    await editSavedGame(page, ({ game }) => {
+      const hydro = game.facilities.find(
+        (facility) => facility.fuel === "Hydro",
+      );
+      if (!hydro?.reservoirCapacityWh)
+        throw new Error("Expected Burlington's reservoir");
+      hydro.reservoirWh = hydro.reservoirCapacityWh * fraction;
+      game.speed = "PAUSED";
+    });
+    await page.goto("/");
+    await page.getByRole("button", { name: "Continue", exact: true }).click();
+    const map = await returnToTerritoryMap(page);
+    const canvas = map.locator("canvas.territory3DCanvas");
+    await expect(canvas).toHaveAttribute("data-renderer", "ready");
+    const { scene } = await readyDiagnostics(canvas, true);
+    const waterHeights = (id: string) =>
+      scene!.find((item) => item.id === id)?.waterSurfaceY;
+    const height = waterHeights(lakeTiles[0])?.[0];
+    expect(height).toBeDefined();
+    for (const lake of lakeTiles) expect(waterHeights(lake)).toEqual([height]);
+    expect(waterHeights(damTile)).toContain(height);
+    return height!;
+  }
+
+  const dry = await resumeAtFill(0.05);
+  const full = await resumeAtFill(0.95);
+  expect(full - dry).toBeGreaterThan(0.05);
+});
+
 test("high quality graphics changes the live map and restores the saved choice", async ({
   page,
   isMobile,

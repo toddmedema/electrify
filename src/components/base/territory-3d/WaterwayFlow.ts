@@ -60,9 +60,16 @@ export function waterwayFlow(
   const waterways = new Map(
     tiles.filter(freshWater).map((tile) => {
       const ports = connectedEdges(tile, terrainAt, metadata.get(key(tile)));
-      return [key(tile), { tile, ports }] as const;
+      return [key(tile), { tile, ports }];
     }),
   );
+  // Surveyed masks can close one side of a neighboring basin.
+  for (const entry of waterways.values()) {
+    entry.ports = entry.ports.filter((edge) => {
+      const next = waterways.get(key(nextAt(entry.tile, edge)));
+      return !next || next.ports.includes((edge + 3) % 6);
+    });
+  }
   const direction = new Map<string, number>();
   const stepsToOutlet = new Map<string, number>();
   const visited = new Set<string>();
@@ -127,7 +134,18 @@ export function waterwayFlow(
       }
     }
   }
-  return { direction, stepsToOutlet };
+  const upstreamLakes = new Map<string, string[]>();
+  for (const { tile, ports } of waterways.values()) {
+    if (tile.terrain !== "lake") continue;
+    const id = key(tile);
+    const edge = direction.get(id);
+    if (edge === undefined || !ports.includes(edge)) continue;
+    const receiver = key(nextAt(tile, edge));
+    const lakes = upstreamLakes.get(receiver);
+    if (lakes) lakes.push(id);
+    else upstreamLakes.set(receiver, [id]);
+  }
+  return { direction, stepsToOutlet, upstreamLakes };
 }
 
 /** As the dam approaches the edge, align it to the channel at its outlet. */

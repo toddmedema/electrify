@@ -1982,7 +1982,7 @@ it("drives the connected lake upstream of a dam from a single reservoir level", 
   const ocean = water(3, 0, "ocean");
   const views = [dam, near, far, separate, tailwater, mouth, ocean];
   const tiles = views.map(({ tile }) => tile);
-  const build = (visible = views) => {
+  const build = (visible = views, board = views) => {
     const instances = builder.build(
       visible,
       tiles,
@@ -1990,7 +1990,7 @@ it("drives the connected lake upstream of a dam from a single reservoir level", 
       0,
       "run",
       undefined,
-      views,
+      board,
     );
     return (item: TerritoryTileView) =>
       instances.find(({ id }) => id === `terrain:${item.tile.id}`)!;
@@ -2010,9 +2010,31 @@ it("drives the connected lake upstream of a dam from a single reservoir level", 
   expect(levelRange(low(far))).toEqual(levelRange(low(dam)));
 
   hydro.reservoirWh = 0;
-  const dry = build([dam, far]);
+  const dry = build([far]);
   expect(dry(far).waterLevel).toBe(0);
   expect(dry(far).model).toBe(low(far).model);
+
+  const second = { ...hydro, reservoirWh: 62 };
+  const upstreamDam = { ...near, facility: second, operatingFacility: second };
+  const cascade = build(
+    [dam, upstreamDam, far],
+    [dam, upstreamDam, ...views.slice(2)],
+  );
+  expect(cascade(dam).waterLevel).toBe(0);
+  expect(cascade(upstreamDam).waterLevel).toBe(0.62);
+  expect(cascade(far).waterLevel).toBe(0.62);
+
+  const retired: TerritoryTileView = {
+    ...dam,
+    facility: undefined,
+    operatingFacility: undefined,
+    reservoirSite: true,
+  };
+  const retiredBoard = [retired, ...views.slice(1)];
+  const released = build(retiredBoard, retiredBoard);
+  expect(released(dam).model).toBe(low(dam).model);
+  expect(released(far).model).toBe(low(far).model);
+  expect(released(far).waterLevel).toBeUndefined();
 });
 
 it("follows the conventional hydro reservoir without rebuilding the terrain", () => {

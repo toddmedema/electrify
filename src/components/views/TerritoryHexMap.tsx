@@ -1844,6 +1844,7 @@ export default function TerritoryHexMap({
             <React.Suspense fallback={null}>
               <TerritoryScene3D
                 views={renderedViews}
+                boardViews={views}
                 tiles={tiles}
                 location={location}
                 cityGrowth={cityGrowth}
