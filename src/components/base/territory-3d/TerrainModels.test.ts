@@ -211,6 +211,13 @@ it.each(["arid", "dry", "temperate", "lush"] as const)(
   },
 );
 
+it("shares an unsplit dry edge with the terrain next to a closed lake", () => {
+  const lakeEdge = groundColorsAtX(getTerrainModel("lake"), 0.5);
+  const forestEdge = groundColorsAtX(getTerrainModel("forest"), 0.5);
+  expect(forestEdge.size).toBe(2);
+  expect(lakeEdge).toEqual(forestEdge);
+});
+
 it.each(["arid", "dry", "temperate", "lush"] as const)(
   "carries %s terrain color to the lake bank",
   (groundClimate) => {
