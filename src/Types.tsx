@@ -943,6 +943,8 @@ export interface TutorialStepPresentation {
   // Optional for unguided capstones: ordinary objectives can point at a control for a restrained
   // outline, while a capstone deliberately leaves the player to find the answer themselves.
   target?: string;
+  // A specific action for the controller to focus independently of the target ring.
+  controllerFocusTarget?: string;
   // The action or reading target, displayed after the context in content.
   action: string;
   content: React.JSX.Element;

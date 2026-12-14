@@ -79,6 +79,13 @@
   font-size: var(--font-size-body1);
   font-weight: 400;
   line-height: 1.4;
+
+  .controllerGlyph {
+    width: 1.5em;
+    height: 1.5em;
+    vertical-align: -0.4em;
+    object-fit: contain;
+  }
 }
 
 // A separate clipped layer keeps the sweep behind the HUD without changing its scrolling.

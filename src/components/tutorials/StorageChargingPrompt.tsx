@@ -1,6 +1,16 @@
 import { connect } from "react-redux";
 import type { AppStateType } from "../../Types";
-import TutorialPrompt from "./TutorialPrompt";
+import TutorialPrompt, { TutorialBinding } from "./TutorialPrompt";
+
+export const coalReorderControllerText = (
+  <>
+    With Coal’s dots focused, press{" "}
+    <TutorialBinding action="confirm" fallback="Select" />, then{" "}
+    <TutorialBinding action="up" fallback="Up" /> to move it above Pumped Hydro.
+    Press <TutorialBinding action="confirm" fallback="Select" /> again to drop
+    it.
+  </>
+);
 
 interface StorageChargingPromptProps {
   coalAssetId: string;
@@ -29,6 +39,7 @@ export default connect(
     if (coal > hydro && hydro >= 0) {
       return {
         text: "Coal needs to serve customers first. Use its dots to move Coal above Pumped Hydro again.",
+        controllerText: coalReorderControllerText,
       };
     }
     return {

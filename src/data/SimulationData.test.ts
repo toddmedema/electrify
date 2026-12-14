@@ -132,6 +132,72 @@ it("coalesces current atlas downloads and retries only the failed one", async ()
   }
 });
 
+it("rejects noncanonical shared bucket keys and accepts a corrected atlas", () => {
+  jest.isolateModules(() => {
+    const data: typeof import("./PhysicalSoloWaterAsset") = require("./PhysicalSoloWaterAsset");
+    const install = (buckets: Record<string, string>) =>
+      data.initPhysicalWaterAsset(PHYSICAL_SHARED_WATER_PATH, {
+        ...sharedV6,
+        buckets,
+      });
+    for (const key of ["01,0", "0,-01", "-0,1", "1,-0"]) {
+      expect(() => install({ [key]: "Ag==" })).toThrow(
+        /shared regional water/i,
+      );
+      expect(data.hasPhysicalWaterAsset(PHYSICAL_SHARED_WATER_PATH)).toBe(
+        false,
+      );
+    }
+    const canonical = { "1,0": "Ag==", "-1,0": "Ag==", "0,-1": "Ag==" };
+    install(canonical);
+    expect(data.physicalSharedWater().buckets).toEqual(canonical);
+  });
+});
+
+it("leaves a truncated shared atlas retryable without reloading the solo atlas", async () => {
+  const original = global.fetch;
+  let packed = "gICA"; // Unterminated land header.
+  const fetchAtlas = jest.fn(async (url: RequestInfo | URL) =>
+    response(
+      url === PHYSICAL_SHARED_WATER_PATH
+        ? { ...sharedV6, buckets: { "0,0": packed } }
+        : atlasResponses[String(url)],
+    ),
+  );
+  global.fetch = fetchAtlas;
+  try {
+    let load!: typeof import("./SimulationData");
+    let data!: typeof import("./PhysicalSoloWaterAsset");
+    jest.isolateModules(() => {
+      load = require("./SimulationData");
+      data = require("./PhysicalSoloWaterAsset");
+    });
+    await expect(load.loadPhysicalWater()).rejects.toThrow(
+      /shared regional water/i,
+    );
+    expect(data.hasPhysicalWaterAsset(PHYSICAL_SHARED_WATER_PATH)).toBe(false);
+    expect(data.physicalSoloWaterRegions().SF).toEqual(soloV5.regions.SF);
+
+    // Complete header, then a lake whose last coordinate is missing.
+    packed = Buffer.from([2, 1, 1, 0, 3, 0, 0, 2, 0, 0]).toString("base64");
+    await expect(load.loadPhysicalWater()).rejects.toThrow(
+      /shared regional water/i,
+    );
+    expect(data.hasPhysicalWaterAsset(PHYSICAL_SHARED_WATER_PATH)).toBe(false);
+
+    packed = sharedV6.buckets["0,0"];
+    await load.loadPhysicalWater();
+    expect(data.physicalSharedWater().buckets).toEqual(sharedV6.buckets);
+    expect(fetchAtlas.mock.calls.map(([url]) => url)).toEqual([
+      ...PHYSICAL_WATER_ASSET_PATHS,
+      PHYSICAL_SHARED_WATER_PATH,
+      PHYSICAL_SHARED_WATER_PATH,
+    ]);
+  } finally {
+    global.fetch = original;
+  }
+});
+
 it("revalidates a same-URL HTTP cache entry when retrying stale atlas bytes", async () => {
   const original = global.fetch;
   const stale = new TypeError("Subresource integrity mismatch");

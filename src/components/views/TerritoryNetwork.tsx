@@ -1082,6 +1082,7 @@ function TileNetwork(props: Props) {
           showClose
           fitContent={showBuildHere}
           hidden={inspectionHidden}
+          shareInput={tutorialStep?.id === "electricity.readOutput"}
           title={title}
           titleIconSrc={buildingFacility && facilityIconSrc(buildingFacility)}
           operatingFacility={
