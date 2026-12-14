@@ -1456,12 +1456,29 @@ test("V2 speed controls fit the toolbar and expose shared status across themes",
       }
       for (const option of await options.all())
         await expect(option).toBeInViewport({ ratio: 1 });
-      if (width === 360) {
-        const calendarBox = (await calendar.boundingBox())!;
+      if (width <= 390) {
+        const toolbar = player.locator("#topbar");
+        const menu = toolbar.getByRole("button", { name: "menu", exact: true });
+        const menuBox = (await menu.boundingBox())!;
         const optionsBox = (await clock(player).boundingBox())!;
-        expect(optionsBox.y).toBeGreaterThanOrEqual(
-          calendarBox.y + calendarBox.height,
+        expect(
+          Math.abs(
+            menuBox.y +
+              menuBox.height / 2 -
+              optionsBox.y -
+              optionsBox.height / 2,
+          ),
+          `the menu and shared speed controls share one row at ${width}px`,
+        ).toBeLessThanOrEqual(1);
+        expect(Math.min(menuBox.width, menuBox.height)).toBeGreaterThanOrEqual(
+          44,
         );
+        for (const readout of [calendar, cash, profit]) {
+          const box = (await readout.boundingBox())!;
+          expect(box.x).toBeGreaterThanOrEqual(menuBox.x + menuBox.width - 1);
+          expect(box.x + box.width).toBeLessThanOrEqual(optionsBox.x + 1);
+        }
+        await profit.click({ trial: true });
         for (const option of await options.all()) {
           const { width, height } = (await option.boundingBox())!;
           expect(Math.min(width, height)).toBeGreaterThanOrEqual(44);
