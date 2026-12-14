@@ -1,7 +1,9 @@
 import { CAMERA_COS, CAMERA_SIN } from "./Projection";
+import { FOOTHILL_RIM_ELEVATION } from "./HillModels";
 import { STRUCTURE_FINISH } from "./StructureFinishes";
 
 export const TERRAIN_SURFACE_MATERIAL = 14;
+export const FRESHWATER_GROUND_MATERIAL = 13;
 export const FACILITY_SURFACE_MATERIAL = 15;
 export const GRID_CONDUCTOR_MATERIAL = 16;
 export const CLOUD_SHADOW_PERIOD = 32;
@@ -59,8 +61,9 @@ vec3 naturalSurfaceLit(vec3 base, vec3 normal, float footprint) {
   float material = vMaterial.z;
   bool mountain = material == 3.0;
   bool canopy = material == 9.0;
-  bool earth = mountain || canopy || material == 10.0 || material == 13.0 ||
-    material == ${TERRAIN_SURFACE_MATERIAL}.0;
+  bool ground = mountain || material == 10.0 ||
+    material == ${FRESHWATER_GROUND_MATERIAL}.0 || material == ${TERRAIN_SURFACE_MATERIAL}.0;
+  bool earth = ground || canopy;
   bool painted = material == ${STRUCTURE_FINISH.paintedMetal}.0;
   bool masonry = material == ${STRUCTURE_FINISH.masonry}.0;
   bool glass = material == ${STRUCTURE_FINISH.glass}.0;
@@ -70,15 +73,18 @@ vec3 naturalSurfaceLit(vec3 base, vec3 normal, float footprint) {
   float cloud = uWeather.x;
   float wet = uSurfaceRain * smoothstep(-0.05, 0.9, normal.y);
   float luma = dot(base, vec3(0.2126, 0.7152, 0.0722));
-  float meadow = (material == ${TERRAIN_SURFACE_MATERIAL}.0 || material == 10.0)
+  float meadow = ground
     ? smoothstep(0.022, 0.068, base.g - base.r) * smoothstep(0.42, 0.90, normal.y)
     : 0.0;
   if (earth) {
-    float mottle = surfaceNoise(site * (canopy ? 5.5 : 2.5));
-    float frequency = canopy ? 30.0 : (mountain ? 24.0 : 36.0);
+    // Grade, slopes, and exposed banks use one world-space ground texture.
+    // Rock strata and the canopy's needle pattern are separate surface details.
+    vec2 grainSite = canopy ? site : position.xz;
+    float mottle = surfaceNoise(grainSite * (canopy ? 5.5 : 2.5));
+    float frequency = canopy ? 30.0 : 36.0;
     float detail = resolvedDetail(footprint, frequency);
-    vec3 fleck = materialNoise(site * frequency + 7.0);
-    float rockFace = mountain ? smoothstep(0.07, 0.35, position.y) *
+    vec3 fleck = materialNoise(grainSite * frequency + 7.0);
+    float rockFace = mountain ? smoothstep(${FOOTHILL_RIM_ELEVATION}, 0.38, position.y) *
       smoothstep(0.08, 0.53, 1.0 - normal.y) : 0.0;
     float texture = (mottle - 0.5) * mix(canopy ? 0.38 : 0.13, 0.050, meadow) +
       (fleck.x - 0.5) * detail * mix(canopy ? 0.38 : (0.12 + 0.11 * rockFace), 0.022, meadow);

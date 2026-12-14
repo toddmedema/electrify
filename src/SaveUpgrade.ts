@@ -223,7 +223,10 @@ const migrations: readonly Migration[] = [
       ? save
       : { ...save, game: { ...game, tutorialStep: step + 1 } };
   },
-  // 41 -> 42: Across the Valley and the map tutorials move from the hand-made board to the
+  // 41 -> 42: purchases keep the land share of buildCost for repairs. Older assets have no
+  // recorded split, so keep their original replacement basis instead of estimating it.
+  (save) => save,
+  // 42 -> 43: Across the Valley and the map tutorials move from the hand-made board to the
   // regional board of their location. Acquisitions, contracts and debt carry over; town lots
   // become acquisitions of the town's utility, and other lots are refunded. Co-op is unchanged.
   (save) => {

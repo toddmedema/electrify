@@ -1,11 +1,12 @@
 import { HEX_NEIGHBORS } from "../TerritoryHexGeometry";
 import {
   foothillCorner,
+  foothillEdgeNormal,
   FOOTHILL_APPROACH_SLOPE,
   FOOTHILL_RIM_ELEVATION,
 } from "./HillModels";
 import type { MeshBuilder } from "./MeshBuilder";
-import { PALETTE, rgb } from "./Palette";
+import { rgb } from "./Palette";
 import { GROUND_HEX_CORNERS, tilePosition3D } from "./Projection";
 import { RELIEF_EDGE_STEPS, reliefGrid, reliefNormal } from "./ReliefMesh";
 import type { RGB, Vec3 } from "./Types";
@@ -90,7 +91,7 @@ function mountainRim(mountainEdges: number, foothillEdges: number) {
       approach: foothill ? FOOTHILL_APPROACH_SLOPE : 0,
     };
   });
-  return (x: number, z: number) => {
+  const sample = (x: number, z: number) => {
     let radius = 0;
     let edge = edges[0];
     for (const candidate of edges) {
@@ -119,6 +120,25 @@ function mountainRim(mountainEdges: number, foothillEdges: number) {
       approach: edge.approach * smooth(across / 0.55),
     };
   };
+  // The hill sees the opposite edge. Use its traversal direction and endpoints.
+  const foothills = edges.flatMap(
+    ({ ax, az, dx, dz, nx, nz, start, end, approach }) =>
+      approach
+        ? [
+            {
+              ax: ax + dx,
+              az: az + dz,
+              dx: -dx,
+              dz: -dz,
+              nx: -nx,
+              nz: -nz,
+              start: end.height,
+              end: start.height,
+            },
+          ]
+        : [],
+  );
+  return { sample, foothills };
 }
 
 function mountainCrest(adjacentEdges: number, variant: number) {
@@ -188,9 +208,10 @@ export function buildMountainRelief(
   adjacentEdges: number,
   variant: number,
   foothillEdges: number,
+  turf: RGB,
 ) {
   const { pad, elevation } = MOUNTAIN_PROFILES[profile];
-  const rim = mountainRim(adjacentEdges, foothillEdges);
+  const { sample: rim, foothills } = mountainRim(adjacentEdges, foothillEdges);
   const crest = mountainCrest(adjacentEdges || foothillEdges, variant);
   const height = (x: number, z: number) => {
     const edge = rim(x, z);
@@ -208,7 +229,7 @@ export function buildMountainRelief(
       smooth((1 - edge.radius) / 0.25);
     const rock = blend(LOWER_ROCK, UPPER_ROCK, clamp(0.13 + y + strata));
     const exposure = mix(edge.rock, 1, smooth((1 - edge.radius) / 0.46));
-    return blend(PALETTE.grass, rock, exposure);
+    return blend(turf, rock, exposure);
   };
   const face = (a: Vec3, b: Vec3, c: Vec3) => {
     if (Math.max(a[1], b[1], c[1]) > 1e-9)
@@ -216,5 +237,10 @@ export function buildMountainRelief(
   };
   if (pad) gradeTerrace(pad, height, face);
   else reliefGrid(height, face);
-  return { supportY: elevation, normal: reliefNormal(height) };
+  const normal = reliefNormal(height);
+  return {
+    supportY: elevation,
+    normal: (x: number, z: number) =>
+      foothillEdgeNormal(foothills, x, z) ?? normal(x, z),
+  };
 }

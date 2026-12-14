@@ -1,7 +1,6 @@
 import { loadMultiplayerSimulationData } from "../multiplayer/SimulationData";
 import { installSimulationHooks } from "../achievements/SimulationHooks";
 import { TICK_MS } from "../Constants";
-import { pendingScenarioChoice } from "../helpers/ScenarioChoices";
 import {
   checkpointWorld,
   createWorld,
@@ -194,24 +193,10 @@ function publish() {
           epoch: match.epoch,
           revision: match.revision,
           date: game.date,
-          speed: match.speed,
-          reason: match.reason,
-          systemBlockers: worldBlockers(match),
-          readyRequired: match.readyRequired,
-          ready: [...match.ready],
-          players: match.seats.map((seat, index) => {
-            const retired = !!match.outcomes[seat.id];
-            return {
-              ...seat,
-              selectedSpeed: match.selectedSpeeds[seat.id],
-              pauseReason: match.activities[seat.id],
-              pendingChoice:
-                match.speed === "PAUSED" && !retired
-                  ? pendingScenarioChoice(match.grids[index])?.title
-                  : undefined,
-              retired,
-            };
-          }),
+          players: match.seats.map((seat) => ({
+            ...seat,
+            retired: !!match.outcomes[seat.id],
+          })),
           complete: match.seats.every((seat) => !!match.outcomes[seat.id]),
           outcomes: match.outcomes,
         },

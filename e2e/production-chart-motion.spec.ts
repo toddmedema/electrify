@@ -1,5 +1,13 @@
 import path from "node:path";
-import { expect, Page, test, enableMapFallback } from "./fixtures";
+import type { MapCanvas } from "../src/components/base/territory-3d/Types";
+import { TICK_MINUTES, TICK_MS } from "../src/Constants";
+import {
+  expect,
+  type Locator,
+  type Page,
+  test,
+  enableMapFallback,
+} from "./fixtures";
 import { openFleet } from "./layout";
 import { pauseBrowserClock } from "./browser-clock";
 
@@ -31,10 +39,7 @@ function interpolates(samples: MotionSample[]) {
       ).length >= 2
   );
 }
-async function start(page: Page, theme: string, interfaceScale = 1) {
-  // Drive the real chart/tick timers on one clock. Shared-runner scheduling must not turn
-  // a 100 ms midpoint into a >150 ms gap or move ticks outside the observation window.
-  await page.clock.install();
+async function openChart(page: Page, theme: string, interfaceScale: number) {
   await page.addInitScript(
     ({ mode, size }) => {
       localStorage.clear();
@@ -54,6 +59,20 @@ async function start(page: Page, theme: string, interfaceScale = 1) {
   // Scenario 103's first forecast replaces its pending mission headline with an announced
   // event. The worker runs outside the test clock and can still change the mobile row height.
   await expect(page.getByRole("button", { name: /^Upcoming:/ })).toBeVisible();
+  return pane;
+}
+
+async function start(
+  page: Page,
+  theme: string,
+  interfaceScale = 1,
+  readyMap?: Locator,
+) {
+  // Drive the real chart/tick timers on one clock. Shared-runner scheduling must not turn
+  // a 100 ms midpoint into a >150 ms gap or move ticks outside the observation window.
+  await page.clock.install();
+  const pane = await openChart(page, theme, interfaceScale);
+  await readyMap?.waitFor();
   await pauseBrowserClock(page);
   await page.evaluate(() => {
     const probe = {
@@ -146,28 +165,110 @@ async function sample(page: Page) {
   return page.evaluate(() => window.__productionMotion!.stopSampling!());
 }
 
-async function startMotion(page: Page, projectName: string) {
+function readyMap(page: Page) {
+  return page.locator('canvas.territory3DCanvas[data-renderer="ready"]');
+}
+
+async function warmUpChart(
+  page: Page,
+  appbar: Locator,
+  map: Locator,
+  warmupTicks: number,
+) {
+  const readMap = () =>
+    map.evaluate((canvas: MapCanvas) => canvas.map3DDiagnostics!());
+  const clock = appbar.locator("[data-game-minute]");
+  await expect(clock).toHaveAttribute("data-game-minute", /^\d+$/);
+  const minute = Number(await clock.getAttribute("data-game-minute"));
+  await appbar.getByRole("button", { name: "slow speed", exact: true }).click();
+  const initialMap = await readMap();
+  // Warm up one simulation tick per step. During setup we only need the chart
+  // to reach its settled position; runFor would also paint the High map between
+  // those ticks. The 600 ms sample below still exercises every animation frame.
+  for (let tick = 0; tick < warmupTicks; tick++)
+    await page.clock.fastForward(TICK_MS.SLOW);
+  const warmedMap = await readMap();
+  await expect(clock).toHaveAttribute(
+    "data-game-minute",
+    String(minute + warmupTicks * TICK_MINUTES),
+  );
+  await test.step("chart warmup paints at most once per game tick", async () => {
+    expect(warmedMap.graphicsQuality).toBe("high");
+    expect(warmedMap.motionAllowed).toBe(true);
+    const frames = warmedMap.frames - initialMap.frames;
+    expect(frames).toBeGreaterThan(0);
+    expect(frames).toBeLessThanOrEqual(warmupTicks);
+    await test
+      .info()
+      .attach("repair-proof:chart warmup paints at most once per game tick", {
+        body: "passed",
+        contentType: "text/plain",
+      });
+  });
+}
+
+async function startMotion(page: Page, projectName: string, map?: Locator) {
   await page.emulateMedia({ reducedMotion: "no-preference" });
   if (projectName === "desktop-chromium")
     await page.setViewportSize({ width: 1920, height: 1080 });
   const pane = await start(
     page,
     projectName.startsWith("mobile") ? "dark" : "light",
+    1,
+    map,
   );
   const appbar = page.locator("#appbar:visible").first();
   const chart = pane.getByRole("img", {
     name: /electricity supply and demand over the day/,
   });
-  await appbar.getByRole("button", { name: "slow speed", exact: true }).click();
   // The label stays clamped near the day's edges, then moves with the guide.
-  await page.clock.runFor(1200);
+  if (map) await warmUpChart(page, appbar, map, 6);
+  else {
+    await appbar
+      .getByRole("button", { name: "slow speed", exact: true })
+      .click();
+    await page.clock.runFor(1200);
+  }
   return { chart, appbar };
 }
+
+test("1x advances the desktop chart and default High map together", async ({
+  page,
+}, info) => {
+  test.skip(info.project.name !== "desktop-chromium");
+  await page.setViewportSize({ width: 1920, height: 1080 });
+  await page.emulateMedia({ reducedMotion: "no-preference" });
+  await openChart(page, "light", 1);
+
+  const canvas = page.locator("canvas.territory3DCanvas");
+  await expect(canvas).toHaveAttribute("data-renderer", "ready");
+  const readMap = () =>
+    canvas.evaluate((map: MapCanvas) => map.map3DDiagnostics!());
+  const appbar = page.locator("#appbar:visible").first();
+  await appbar.getByRole("button", { name: "slow speed", exact: true }).click();
+  const marker = page.locator("#chartSupplyDemand [data-production-now]");
+  await expect(marker).toBeVisible();
+  const clock = appbar.locator("[data-game-minute]");
+  const minute = await clock.getAttribute("data-game-minute");
+  expect(minute).toMatch(/^\d+$/);
+  const initial = await readMap();
+  expect(initial.graphicsQuality).toBe("high");
+  expect(initial.motionAllowed).toBe(true);
+  const position = () => marker.evaluate((el) => el.getBoundingClientRect().x);
+  const x = await position();
+  await expect.poll(position).not.toBe(x);
+  await expect(clock).not.toHaveAttribute("data-game-minute", minute!);
+  await expect
+    .poll(async () => (await readMap()).frames)
+    .toBeGreaterThan(initial.frames);
+});
 
 test("1x smoothly advances Now with stationary curves and snaps for inspection", async ({
   page,
 }, info) => {
-  const { chart } = await startMotion(page, info.project.name);
+  const map =
+    info.project.name === "desktop-chromium" ? readyMap(page) : undefined;
+  const { chart } = await startMotion(page, info.project.name, map);
   const canvas = chart.locator(".u-wrap > canvas");
   // Starting playback can finish status/layout changes; anchor the stationary-curve
   // observation after their debounced chart rebuild, before sampling ongoing ticks.
@@ -268,13 +369,9 @@ test.describe("larger chart text at high pixel density", () => {
     test.skip(info.project.name !== "desktop-chromium");
     await page.setViewportSize({ width: 1920, height: 1080 });
     await page.emulateMedia({ reducedMotion: "no-preference" });
-    await start(page, "dark", 1.25);
-    await page
-      .locator("#appbar:visible")
-      .first()
-      .getByRole("button", { name: "slow speed", exact: true })
-      .click();
-    await page.clock.runFor(2000);
+    const map = readyMap(page);
+    await start(page, "dark", 1.25, map);
+    await warmUpChart(page, page.locator("#appbar:visible").first(), map, 10);
     const marker = page.locator("#chartSupplyDemand [data-production-now]");
     await expect(marker).toBeVisible();
     const label = await marker.locator("span").boundingBox();

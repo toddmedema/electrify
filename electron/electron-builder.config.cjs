@@ -24,6 +24,7 @@ module.exports = {
     "src/helpers/ScenarioRulesSchema.js",
     "src/helpers/ScenarioText.js",
     "src/helpers/RuleIdentity.js",
+    "src/helpers/ScoreVersion.js",
     "src/multiplayer/CrossplayHttp.js",
     "src/multiplayer/PersistedSeats.js",
     "src/data/UtilityLogoCatalog.js",

@@ -83,6 +83,8 @@ export type DesktopInputAction =
   | "build"
   | "previousChart"
   | "nextChart";
+export type DesktopInputStick = "leftStick" | "rightStick";
+export type DesktopStickPosition = { x: number; y: number };
 export interface DesktopInputFrame {
   connected: boolean;
   disconnected?: boolean;
@@ -90,8 +92,15 @@ export interface DesktopInputFrame {
   context?: DesktopInputContext;
   confirmHeld?: boolean;
   actions: DesktopInputAction[];
+  /** Axes use screen coordinates. An empty sample indicates both sticks are neutral. */
+  sticks?: Partial<Record<DesktopInputStick, DesktopStickPosition>>;
+  /** A sampled D-pad horizontal hold, including zero on release. */
+  dpadHorizontal?: -1 | 0 | 1;
   glyphs: Partial<
-    Record<DesktopInputAction, { label: string; image?: string }>
+    Record<
+      DesktopInputAction | DesktopInputStick,
+      { label: string; image?: string }
+    >
   >;
 }
 export interface DesktopTextInput {

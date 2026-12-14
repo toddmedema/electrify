@@ -364,6 +364,88 @@ test("regional map starts with two connected sites and keeps Fleet and intertie 
   );
 });
 
+test("Build here stays reachable on a short City parcel", async ({ page }) => {
+  await page.setViewportSize({ width: 640, height: 390 });
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  await page.addInitScript(() =>
+    localStorage.setItem("interfaceScale", "1.25"),
+  );
+  await startRegionalGame(page, 111);
+  const city = vacantSites(regionalMap(page))
+    .and(regionalMap(page).locator('[data-terrain="city"]'))
+    .first();
+  await city.press("Enter");
+  const buildHere = page.getByRole("button", {
+    name: "Build here",
+    exact: true,
+  });
+  const inspector = page.getByRole("dialog").filter({ has: buildHere });
+  await expect(buildHere).toBeInViewport({ ratio: 1 });
+  await expect
+    .poll(() =>
+      inspector.evaluate((tile) => tile.scrollHeight - tile.clientHeight),
+    )
+    .toBe(0);
+
+  await page.setViewportSize({ width: 640, height: 320 });
+  await expect
+    .poll(() =>
+      inspector.evaluate((tile) => {
+        const stage = tile.closest(".gameStage")!;
+        return (
+          tile.getBoundingClientRect().bottom -
+          stage.getBoundingClientRect().bottom
+        );
+      }),
+    )
+    .toBeLessThanOrEqual(0);
+  await inspector.hover();
+  await page.mouse.wheel(0, 400);
+  await expect(buildHere).toBeInViewport({ ratio: 1 });
+  await buildHere.click();
+  await expect(
+    page.getByRole("region", { name: "Build", exact: true }),
+  ).toBeVisible();
+});
+
+test("a Los Angeles City site shows its land charge before construction", async ({
+  page,
+}) => {
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  await startRegionalGame(page, 111);
+  const catalogue = await openBuild(page);
+  await setMapProjectCapacity(catalogue, false, "0");
+  await catalogue
+    .getByRole("button", { name: "Select site for Solar" })
+    .click();
+  const project = page.getByRole("dialog", { name: "Solar · 1MW" });
+  const city = regionalMap(page)
+    .getByRole("button", {
+      name: /^Inspect City · Building site · Total project cost/,
+    })
+    .first();
+  const tileId = await city.getAttribute("data-map-target");
+  expect(tileId).toBeTruthy();
+
+  await city.press("Enter");
+  await expect(project.getByText("Estimated online")).toBeVisible();
+  await expect(
+    project.getByText("Land included", { exact: true }),
+  ).toBeVisible();
+  await project.getByRole("button", { name: "Cash", exact: true }).click();
+  await waitForSavedGame(
+    page,
+    (game) =>
+      game.facilities.some(
+        (facility) =>
+          facility.name === "Solar" &&
+          facility.peakW === 1e6 &&
+          facility.tileId === tileId,
+      ),
+    "the city Solar project is purchased at the selected parcel",
+  );
+});
+
 test("the regional Build dock selects a real site and saves the chosen construction", async ({
   page,
 }, info) => {

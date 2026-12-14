@@ -109,7 +109,12 @@ it.each(["forest", "hills", "mountain"] as const)(
     const local = quote(game, LOCAL, "Wind", wind);
     const baseline = quote(game, FLAT, "Wind", wind);
     const modifiers = getTerrainModifiers(game, "Wind", LOCAL);
-    expect(local.buildCost).toBe(baseline.buildCost * modifiers.buildCost);
+    expect(local.landCost).toBeGreaterThan(0);
+    expect(local.landCost).toBe(baseline.landCost);
+    expect(local.buildCost).toBe(
+      (baseline.buildCost - baseline.landCost!) * modifiers.buildCost +
+        local.landCost!,
+    );
     expect(local.capacityFactor).toBe(
       wind.reduce(
         (total, speed) =>
@@ -135,11 +140,19 @@ it.each(["forest", "hills", "mountain"] as const)(
     );
     const solar = quote(game, LOCAL, "Solar");
     const flatSolar = quote(game, FLAT, "Solar");
-    expect(solar.buildCost).toBe(flatSolar.buildCost * modifiers.buildCost);
+    expect(solar.landCost).toBe(flatSolar.landCost);
+    expect(solar.buildCost).toBe(
+      (flatSolar.buildCost - flatSolar.landCost!) * modifiers.buildCost +
+        solar.landCost!,
+    );
     expect(solar.capacityFactor).toBe(flatSolar.capacityFactor);
     expect(solar.annualOperatingCost).toBe(flatSolar.annualOperatingCost);
-    expect(quote(game, LOCAL, "Natural Gas Peaker").buildCost).toBe(
-      quote(game, FLAT, "Natural Gas Peaker").buildCost * modifiers.buildCost,
+    const localGas = quote(game, LOCAL, "Natural Gas Peaker");
+    const flatGas = quote(game, FLAT, "Natural Gas Peaker");
+    expect(localGas.landCost).toBe(flatGas.landCost);
+    expect(localGas.buildCost).toBe(
+      (flatGas.buildCost - flatGas.landCost!) * modifiers.buildCost +
+        localGas.landCost!,
     );
   },
 );
@@ -210,10 +223,18 @@ it("prices solar terrain before the independently toggleable tracker add-on", ()
   const battery = STORAGE(game, 100e6).find(
     (candidate) => candidate.name === "Battery",
   )!;
-  expect(
-    getBuildFacilityQuote(game, battery, undefined, tileId)?.buildCost,
-  ).toBeCloseTo(
-    getBuildFacilityQuote(game, battery, undefined, FLAT)!.buildCost * 1.05,
+  const forestBattery = getBuildFacilityQuote(
+    game,
+    battery,
+    undefined,
+    tileId,
+  )!;
+  const flatBattery = getBuildFacilityQuote(game, battery, undefined, FLAT)!;
+  expect(forestBattery.landCost).toBeGreaterThan(0);
+  expect(forestBattery.landCost).toBe(flatBattery.landCost);
+  expect(forestBattery.buildCost).toBeCloseTo(
+    (flatBattery.buildCost - flatBattery.landCost!) * 1.05 +
+      forestBattery.landCost!,
   );
 });
 

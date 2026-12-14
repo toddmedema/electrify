@@ -84,6 +84,22 @@ it("counts purchased emissions in the score just like the same local total", () 
   expect(imports).toEqual(local);
 });
 
+it("scores public bills against the benchmark independently of the opening tariff", () => {
+  const wildfire = SCENARIOS.find(({ id }) => id === 111)!;
+  const summary = { ...EMPTY_HISTORY, supplyWh: 1e9, demandWh: 1e9 };
+  const sales = summary.supplyWh / 1000;
+  expect(wildfire.dollarsPerkWh).toBe(0.03);
+  expect(computeScoreBreakdown(wildfire, summary, sales * 0.05).financial).toBe(
+    0,
+  );
+  expect(computeScoreBreakdown(wildfire, summary, sales * 0.04).financial).toBe(
+    80,
+  );
+  expect(computeScoreBreakdown(wildfire, summary, sales * 0.06).financial).toBe(
+    -80,
+  );
+});
+
 describe("inflation and the public rate target", () => {
   const scenario = {
     ...SCENARIOS.find((s) => s.ownership === "Public")!,

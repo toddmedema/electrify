@@ -161,7 +161,7 @@ const buildFacility: Validator = (game, payload) => {
     game,
     { ...requested, resilience: undefined },
     undefined,
-    territorial ? tileId : undefined,
+    tileId,
   );
   if (!quote) return { error: "That build is unavailable" };
   if (!validResilienceRecord(quote.fuel, requested.resilience))
@@ -314,7 +314,6 @@ export const isGameCommand = (name: string): name is GameCommandName =>
 // Opening cash can buy sites and complete facilities. Projects that require time
 // become available when the shared clock starts.
 const AFTER_START: ReadonlySet<GameCommandName> = new Set([
-  "buildTransmissionLine",
   "expandFacility",
   "retrofitFacility",
   "schedulePolicy",

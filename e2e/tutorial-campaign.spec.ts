@@ -1,12 +1,26 @@
 import { expect, test, type Page } from "./fixtures";
 import {
+  buildTutorialProject,
+  completeTutorialSolarDemonstration,
+  continueAfterTutorialNoon,
   openTutorialChapterMenu,
-  skipTutorialChapter,
+  reachableTutorialTile,
+  readTutorialSupplyChart,
   tutorialMap,
 } from "./tutorial-fixture";
 import { reviewScreenshot } from "./review-screenshot";
+import { TUTORIAL_PEAKER, TUTORIAL_SOLAR } from "../src/data/TutorialMap";
 
 const hud = (page: Page) => page.locator(".tutorialHud");
+const goal = (page: Page, text: string, timeout?: number) =>
+  expect(hud(page).locator(".tutorialHudAction")).toHaveText(text, { timeout });
+const next = (page: Page, name = "Next") =>
+  hud(page).getByRole("button", { name, exact: true }).click();
+const gameAction = (page: Page, name: string) =>
+  page
+    .getByRole("navigation", { name: "Game actions" })
+    .getByRole("button", { name, exact: true });
+const action = (page: Page, name: string) => gameAction(page, name).click();
 
 const solar = (page: Page) =>
   tutorialMap(page).locator('[data-map-facility="Solar"][data-owned="true"]');
@@ -14,7 +28,8 @@ const solar = (page: Page) =>
 test("a tutorial campaign carries its grid, saves exercises, and restores the chapter checklist", async ({
   page,
 }, testInfo) => {
-  test.setTimeout(90000);
+  test.setTimeout(240000);
+  await page.emulateMedia({ reducedMotion: "reduce" });
   await page.addInitScript(
     (theme) => {
       localStorage.setItem("audioEnabled", "false");
@@ -43,48 +58,94 @@ test("a tutorial campaign carries its grid, saves exercises, and restores the ch
   }
   const cameraScale = await viewport.getAttribute("data-camera-scale");
 
-  await skipTutorialChapter(page);
+  // The game menu offers no skip or restart: a chapter advances when it is done.
+  await readTutorialSupplyChart(page);
+  if (testInfo.project.use.hasTouch)
+    await page.getByRole("button", { name: "slow speed", exact: true }).click();
+  else await page.keyboard.press("1");
+  await continueAfterTutorialNoon(page);
+  await completeTutorialSolarDemonstration(page);
+  await page.getByRole("button", { name: "fast speed", exact: true }).click();
+  await expect(
+    page.getByRole("dialog", { name: /Chapter complete!/ }),
+  ).toBeVisible({ timeout: 45000 });
+  // The clock froze when the capstone succeeded; the handoff must keep it exactly there.
+  const handoffMinute = await clock.getAttribute("data-game-minute");
+  await page.getByRole("button", { name: "Next chapter", exact: true }).click();
+
   await expect(hud(page)).toContainText("Chapter 2: Generators");
   await expect(solar(page)).toHaveAttribute("data-map-target", startingSite!);
-  await expect(clock).toHaveAttribute("data-game-minute", openingMinute!);
+  expect(Number(handoffMinute)).toBeGreaterThan(Number(openingMinute));
+  await expect(clock).toHaveAttribute("data-game-minute", handoffMinute!);
   await expect(viewport).toHaveAttribute("data-camera-scale", cameraScale!);
   await reviewScreenshot(hud(page), {
     path: testInfo.outputPath("campaign-chapter-2.png"),
     animations: "disabled",
   });
 
-  const openingGoal = await hud(page).locator(".tutorialHudAction").innerText();
-  await page
-    .getByRole("navigation", { name: "Game actions" })
-    .getByRole("button", { name: "Build", exact: true })
-    .click();
-  await expect(hud(page).locator(".tutorialHudAction")).not.toHaveText(
-    openingGoal,
-  );
-  const restart = page.getByRole("dialog", { name: "Restart this chapter?" });
-  await openTutorialChapterMenu(page, "Restart chapter");
-  await expect(restart.getByRole("button", { name: "Cancel" })).toBeFocused();
+  // The menu still gets a look mid-chapter: it offers no way to cut the chapter short.
+  await page.getByRole("button", { name: "menu", exact: true }).click();
+  const gameMenu = page.getByRole("dialog", { name: "Game menu" });
+  for (const removed of [
+    "Review this chapter",
+    "Skip chapter",
+    "Restart chapter",
+    "Next chapter",
+  ])
+    await expect(
+      gameMenu.getByRole("button", { name: removed, exact: true }),
+    ).toHaveCount(0);
+  await expect(
+    gameMenu.getByRole("button", { name: "Main menu", exact: true }),
+  ).toBeVisible();
   await page.keyboard.press("Escape");
-  await expect(restart).toBeHidden();
-  await expect(hud(page).locator(".tutorialHudAction")).not.toHaveText(
-    openingGoal,
-  );
+  await expect(gameMenu).toBeHidden();
 
-  await openTutorialChapterMenu(page, "Restart chapter");
-  await restart.getByRole("button", { name: "Restart chapter" }).click();
-  await expect(hud(page).locator(".tutorialHudAction")).toHaveText(openingGoal);
-
-  await openTutorialChapterMenu(page, "Skip chapter");
-  const handoff = page.getByRole("dialog", { name: "Skip this chapter?" });
-  await reviewScreenshot(handoff, {
-    path: testInfo.outputPath("campaign-skip-handoff.png"),
+  await action(page, "Build");
+  await goal(page, "Build a gas peaker");
+  await buildTutorialProject(page, "Natural Gas Peaker", {
+    siteCue: "absent",
+    guide: TUTORIAL_PEAKER,
   });
-  await handoff.getByRole("button", { name: "Skip chapter" }).click();
+  await goal(page, "Check connection prices");
+  const rapid = page.getByRole("button", {
+    name: "Rapid connection mode",
+    exact: true,
+  });
+  await expect(rapid).toHaveClass(/tutorialTarget/);
+  await rapid.click();
+  const pricedSite = await reachableTutorialTile(
+    page,
+    page.getByRole("button", { name: /^Connection price for / }),
+  );
+  await expect(pricedSite).toHaveAttribute("data-owned", "false");
+  await pricedSite.click();
+  await rapid.click();
+  await next(page);
+  await goal(page, "Select 1× to watch construction advance");
+  const slow = page.getByRole("button", { name: "slow speed", exact: true });
+  await expect(slow).toHaveClass(/tutorialTarget/);
+  await slow.click();
+  await goal(page, "Build a second type of generator");
+  await page.getByRole("button", { name: "pause", exact: true }).click();
+  await buildTutorialProject(page, "Solar", { guide: TUTORIAL_SOLAR });
+  await expect(
+    page.getByRole("dialog", { name: /Chapter complete!/ }),
+  ).toBeVisible({ timeout: 45000 });
+  await page.getByRole("button", { name: "Next chapter", exact: true }).click();
+
   await expect(hud(page)).toContainText("Chapter 3: Storage");
   await expect(solar(page)).toHaveCount(0);
   await openTutorialChapterMenu(page, "Practice on your grid");
   await expect(hud(page)).toHaveCount(0);
-  await expect(solar(page)).toHaveAttribute("data-map-target", startingSite!);
+  // Practice restores the grid the chapter left: the carried-forward chapter one solar plus
+  // the one built in chapter two.
+  await expect(solar(page)).toHaveCount(2);
+  await expect(
+    tutorialMap(page).locator(
+      `[data-map-facility="Solar"][data-map-target="${startingSite}"]`,
+    ),
+  ).toHaveCount(1);
 
   await page.reload();
   await page

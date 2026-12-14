@@ -181,6 +181,9 @@ export default function ProjectBuild({
       catalogue={catalogue}
       title={catalogue ? "Build" : title}
       focusKey={`${catalogue}:${candidate ?? "sites"}`}
+      selectingSite={
+        !catalogue && candidate === undefined && compatibleSites > 0
+      }
       onClose={(dismissedBy) => {
         if (!lock.current) onClose(dismissedBy);
       }}
@@ -205,6 +208,12 @@ export default function ProjectBuild({
                     : `${payment.cash.online.month} ${payment.cash.online.year}`}
                 </dd>
               </div>
+              {!!ready?.facility.landCost && (
+                <div>
+                  <dt>Land included</dt>
+                  <dd>{price(ready.facility.landCost)}</dd>
+                </div>
+              )}
               {game.multiplayer?.territorial && (
                 <div>
                   <dt>Connection</dt>

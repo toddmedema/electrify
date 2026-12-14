@@ -1,10 +1,16 @@
 import { focusInitialDialogAction } from "../components/base/dialogFocus";
 import { revealControl } from "../components/base/RevealControl";
 
+export type InputDirection = "up" | "down" | "left" | "right";
+
 const controlSelector =
   "button,a[href],input,select,textarea,summary,[role=button],[tabindex]";
 const popupSelector = "[role=dialog],[role=menu],[role=listbox]";
 const secondaryControl = "[data-controller-secondary]";
+const buildRowSelector =
+  ".constructionTabs,.constructionControls,.buildOptionHeaderActions,.buildOptionMetrics,.buildOptionFooter";
+const buildRowEntry =
+  ".constructionSortButton,.constructionSortSelect [role=combobox],.buy-button,.buildOptionOutput,[data-build-compare]";
 const keyCodes: Record<string, number> = {
   Enter: 13,
   Escape: 27,
@@ -15,7 +21,7 @@ const keyCodes: Record<string, number> = {
   ArrowDown: 40,
 };
 
-function visible(element: HTMLElement): boolean {
+export function isVisibleInputElement(element: HTMLElement): boolean {
   // Native closed disclosures retain geometry for content-visibility layout, but cannot take focus.
   for (
     let details = element.closest("details:not([open])");
@@ -33,8 +39,8 @@ function visible(element: HTMLElement): boolean {
 }
 
 function activePopup(popup: HTMLElement): boolean {
-  if (!visible(popup)) return false;
-  // A scenario choice pauses the clock without taking the controller away from the grid.
+  if (!isVisibleInputElement(popup)) return false;
+  // Scenario choices and project site selection share input with the workspace.
   if (popup.getAttribute("aria-modal") === "false") return false;
   if (!popup.matches('[role="listbox"].MuiMenu-list')) return true;
   // MUI Select restores focus and removes aria-controls when closing, while its listbox
@@ -54,7 +60,7 @@ export function inputScope(): HTMLElement {
   if (popups.length) return popups[popups.length - 1];
   const screens = Array.from(
     document.querySelectorAll<HTMLElement>(".base_main:not([inert])"),
-  ).filter(visible);
+  ).filter(isVisibleInputElement);
   const screen = screens[screens.length - 1];
   const container = screen?.closest<HTMLElement>(".app_container");
   const tutorial = container?.querySelector<HTMLElement>(".tutorialHud");
@@ -62,7 +68,9 @@ export function inputScope(): HTMLElement {
   // Popups above still own input, and inert outgoing screens stay unavailable.
   const frame = screen?.closest<HTMLElement>(".appFrame");
   if (frame) return frame;
-  return tutorial && visible(tutorial) ? container! : (screen ?? document.body);
+  return tutorial && isVisibleInputElement(tutorial)
+    ? container!
+    : (screen ?? document.body);
 }
 
 export function visibleControls(
@@ -77,19 +85,25 @@ export function visibleControls(
       element.matches(controlSelector) &&
       (!tabStopsOnly || element.tabIndex >= 0) &&
       !element.matches(":disabled,[aria-disabled=true]") &&
-      visible(element),
+      isVisibleInputElement(element),
   );
 }
 
 function actionTarget(scope: HTMLElement): HTMLElement {
   const active = document.activeElement;
-  if (active instanceof HTMLElement && visible(active)) {
+  if (active instanceof HTMLElement && isVisibleInputElement(active)) {
     if (scope.contains(active)) return active;
     // Autocomplete keeps real focus in its input while its listbox is portaled.
     const owned = `${active.getAttribute("aria-controls") ?? ""} ${active.getAttribute("aria-owns") ?? ""}`;
     if (scope.id && owned.split(/\s+/).includes(scope.id)) return active;
   }
   return scope;
+}
+
+// Hints describe the last device, not the origin of an individual key.
+const controllerKeys = new WeakSet<KeyboardEvent>();
+export function isControllerKey(event: KeyboardEvent): boolean {
+  return controllerKeys.has(event);
 }
 
 function key(target: HTMLElement, value: string): KeyboardEvent {
@@ -104,8 +118,11 @@ function key(target: HTMLElement, value: string): KeyboardEvent {
     cancelable: true,
   };
   const event = new KeyboardEvent("keydown", options);
+  const release = new KeyboardEvent("keyup", options);
+  controllerKeys.add(event);
+  controllerKeys.add(release);
   target.dispatchEvent(event);
-  target.dispatchEvent(new KeyboardEvent("keyup", options));
+  target.dispatchEvent(release);
   return event;
 }
 
@@ -132,11 +149,23 @@ function changeValue(
   element.dispatchEvent(new Event("change", { bubbles: true }));
 }
 
+export function adjustInputRange(element: HTMLInputElement, step: number) {
+  const min = Number(element.min || 0);
+  const max = Number(element.max || 100);
+  const increment = element.step === "any" ? 1 : Number(element.step || 1);
+  changeValue(
+    element,
+    String(
+      Math.max(min, Math.min(max, Number(element.value) + step * increment)),
+    ),
+  );
+}
+
 /** Follow rendered rows, keeping a scrolling list together before leaving for fixed chrome. */
 function spatialDestination(
   target: HTMLElement,
   controls: HTMLElement[],
-  direction: "up" | "down" | "left" | "right",
+  direction: InputDirection,
 ): HTMLElement | undefined {
   const from = target.getBoundingClientRect();
   if (!from.width || !from.height) return undefined;
@@ -164,11 +193,18 @@ function spatialDestination(
       : null;
   const cx = (from.left + from.right) / 2;
   const cy = (from.top + from.bottom) / 2;
+  const leavingLayerLesson =
+    direction === "up" &&
+    target.matches(".territoryMapLayerToggle.tutorialTarget");
   const candidates = controls.flatMap((element) => {
     if (element === target) return [];
     // Back exits a location marker to the zoom controls. Up must let the
     // player continue to the setup fields above the map.
     if (locationMap?.contains(element) && element.matches(".worldMapMarker"))
+      return [];
+    // Back from aiming lands on Map layers. During its lesson, let Up reach
+    // the tutorial card above the map instead of immediately re-entering aim.
+    if (leavingLayerLesson && element.matches(".territoryTileTarget"))
       return [];
     // Up/Down follows this pane to its boundary; Left/Right crosses columns.
     const otherPane = element.closest("[data-game-tool],.gameMapStage");
@@ -207,7 +243,12 @@ function spatialDestination(
           : 0,
         cross,
         aligned: overlap > 0,
-        sameScroll: !!scrolling && scrollParent(element) === scrolling,
+        // A tutorial prompt beside a tool can sit between two rows in its
+        // scroll area. Keep those actions in the route through the tool.
+        sameScroll:
+          !!scrolling &&
+          (scrollParent(element) === scrolling ||
+            (!!pane && !!element.closest(".tutorialHud"))),
       },
     ];
   });
@@ -223,11 +264,48 @@ function spatialDestination(
   return candidates[0]?.element;
 }
 
+function moveBuildFocus(
+  target: HTMLElement,
+  controls: HTMLElement[],
+  direction: InputDirection,
+): boolean {
+  const catalog = target.closest(".buildFacilities");
+  if (!catalog) return false;
+  const rowOf = (control: HTMLElement) =>
+    control.closest<HTMLElement>(buildRowSelector) ?? control;
+  const row = rowOf(target);
+  if (direction === "left" || direction === "right") {
+    if (row === target) return false;
+    const next = spatialDestination(
+      target,
+      controls.filter((control) => rowOf(control) === row),
+      direction,
+    );
+    if (next) focus(next);
+    return true;
+  }
+  // Card geometry changes with sizing shortcuts and wrapped metrics. Use the
+  // rendered order of the rows and land on each row's main control.
+  const rows = new Map<HTMLElement, HTMLElement>();
+  for (const control of controls) {
+    if (!catalog.contains(control)) continue;
+    const controlRow = rowOf(control);
+    if (!rows.has(controlRow) || control.matches(buildRowEntry))
+      rows.set(controlRow, control);
+  }
+  const order = [...rows.keys()];
+  const index = order.indexOf(row);
+  const next = rows.get(order[index + (direction === "down" ? 1 : -1)]);
+  if (index < 0 || !next) return false;
+  focus(next);
+  return true;
+}
+
 /** Widget handlers get the first opportunity; native browser defaults need an explicit update. */
 export function moveInputFocus(
-  direction: "up" | "down" | "left" | "right",
+  direction: InputDirection,
+  scope = inputScope(),
 ): void {
-  const scope = inputScope();
   const target = actionTarget(scope);
   const vertical = direction === "up" || direction === "down";
   const step = direction === "up" || direction === "left" ? -1 : 1;
@@ -235,6 +313,18 @@ export function moveInputFocus(
   const select = target instanceof HTMLSelectElement;
   const row = target.closest<HTMLTableRowElement>("#gameSetupTable tr");
   const secondary = target.matches(secondaryControl);
+  // The tool heading's arrow keys move floating windows for keyboard users.
+  // Controller directions enter the panel body from its heading or the dock.
+  if (
+    scope.matches("[data-game-tool]") &&
+    (target === scope || target.matches(".gameToolTitle"))
+  ) {
+    const body = scope.querySelector<HTMLElement>(".gameToolBody");
+    const controls = visibleControls(body ?? scope);
+    const next = step > 0 ? controls[0] : controls.at(-1);
+    if (next) focus(next);
+    return;
+  }
   if (!vertical && row) {
     const controls = visibleControls(row);
     const paired = secondary
@@ -254,15 +344,7 @@ export function moveInputFocus(
     const arrow = `Arrow${direction[0].toUpperCase()}${direction.slice(1)}`;
     if (key(target, arrow).defaultPrevented) return;
     if (range) {
-      const min = Number(target.min || 0);
-      const max = Number(target.max || 100);
-      const increment = target.step === "any" ? 1 : Number(target.step || 1);
-      changeValue(
-        target,
-        String(
-          Math.max(min, Math.min(max, Number(target.value) + step * increment)),
-        ),
-      );
+      adjustInputRange(target, step);
       return;
     }
     if (select) {
@@ -283,6 +365,7 @@ export function moveInputFocus(
     (control) => !control.matches(secondaryControl),
   );
   if (!controls.length) return;
+  if (moveBuildFocus(target, controls, direction)) return;
   const origin =
     (vertical && row && secondary
       ? controls.find((control) => row.contains(control))
@@ -316,7 +399,10 @@ export function confirmInput(): void {
     // Focus a newly entered surface without choosing its first action immediately.
     return;
   }
-  if (!visible(target) || target.matches(":disabled,[aria-disabled=true]"))
+  if (
+    !isVisibleInputElement(target) ||
+    target.matches(":disabled,[aria-disabled=true]")
+  )
     return;
   // Confirm lifts/drops a reorder; arrows move it and Back cancels through its own sensor.
   if (target.matches("[data-rfd-drag-handle-draggable-id]")) {
@@ -345,7 +431,7 @@ export function confirmElement(element: HTMLElement): void {
   )
     element.click();
   requestAnimationFrame(() => {
-    if (document.activeElement === element && visible(element))
+    if (document.activeElement === element && isVisibleInputElement(element))
       revealControl(element);
   });
 }

@@ -84,6 +84,27 @@ beforeEach(() => {
 });
 
 describe("VictoryDialog", () => {
+  it.each([108, 111])(
+    "keeps historical scenario %i scores visible without current standings",
+    (scenarioId) => {
+      renderDialog({ victory: aVictory({ scenarioId, scoreVersion: 2 }) });
+      expect(screen.getByLabelText("Final score 812 points")).toBeVisible();
+      expect(
+        screen.queryByRole("region", { name: "Result leaderboard" }),
+      ).toBeNull();
+      expect(screen.queryByText(/personal best/i)).toBeNull();
+    },
+  );
+
+  it("shows guests a current v3 board", () => {
+    renderDialog({
+      loggedIn: false,
+      victory: aVictory({ scenarioId: 108, scoreVersion: 3, ranked: false }),
+    });
+    expect(
+      screen.getByRole("region", { name: "Result leaderboard" }),
+    ).toHaveTextContent("108 · CEO");
+  });
   it("shows the completed campaign's leaderboard and personal best", () => {
     renderDialog({
       victory: aVictory({ scenarioId: 117, scenarioName: "Legacy campaign" }),

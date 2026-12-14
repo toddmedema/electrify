@@ -93,3 +93,28 @@ it.each([
     expect(getCountFromServer).toHaveBeenCalledTimes(2);
   },
 );
+
+it.each([
+  [108, 3],
+  [111, 3],
+  [101, 2],
+])(
+  "uses the same completed board for scenario %i, its player rows and its rank",
+  async (scenarioId, scoreVersion) => {
+    (getDocs as jest.Mock).mockResolvedValue({ docs: [] });
+    (getCountFromServer as jest.Mock).mockResolvedValue({
+      data: () => ({ count: 0 }),
+    });
+    await loadLeaderboard(scenarioId, "CEO");
+    await loadLeaderboard(scenarioId, "CEO", "player", "alice");
+    await loadLeaderboardRank(scenarioId, "CEO", 420);
+    const filters = expect.arrayContaining([
+      ["scenarioId", "==", scenarioId],
+      ["scoreVersion", "==", scoreVersion],
+      ["outcome", "==", "completed"],
+    ]);
+    expect(getDocs).toHaveBeenNthCalledWith(1, filters);
+    expect(getDocs).toHaveBeenNthCalledWith(2, filters);
+    expect(getCountFromServer).toHaveBeenCalledWith(filters);
+  },
+);

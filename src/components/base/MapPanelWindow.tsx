@@ -5,13 +5,19 @@ import AppIcon from "./AppIcon";
 import { XIcon } from "@phosphor-icons/react/dist/csr/X";
 import { ChevronLeftGlyph } from "./Glyphs";
 import { getStorageJson, setStorageKeyValue } from "../../LocalStorage";
-import { useToolScroll, useToolState } from "./GameToolMemory";
+import { isControllerKey } from "../../desktop/InputNavigation";
+import {
+  cancelRememberedScrollOnPath,
+  useRememberedScroll,
+  useToolState,
+} from "./GameToolMemory";
 import {
   MapWindowFrontContext,
   MapWorkspacePanelContext,
 } from "./GameWorkspaceContext";
 import ConceptIcon from "./ConceptIcon";
 import { hasVisibleEscapeOverlay } from "./VisibleEscapeOverlay";
+import { revealControl } from "./RevealControl";
 
 type Size = { width: number; height: number };
 type MapWindowLayout = {
@@ -150,6 +156,7 @@ export default function MapPanelWindow({
   project?: {
     catalogue: boolean;
     focusKey: React.Key;
+    selectingSite?: boolean;
     headerRef?: React.Ref<HTMLElement>;
   };
   children: React.ReactNode;
@@ -162,8 +169,11 @@ export default function MapPanelWindow({
   const gesture = React.useRef<Gesture>();
   const title = React.useRef<HTMLHeadingElement>(null);
   const closeButton = React.useRef<HTMLButtonElement>(null);
+  const body = React.useRef<HTMLDivElement>(null);
+  useRememberedScroll(body, `workspace.${tool}.scroll`);
   const titleId = React.useId();
   const projectFocus = project?.focusKey;
+  const catalogue = project?.catalogue;
   const handoff = React.useContext(ProjectFocusHandoff);
   // The key this panel opened with, until the first time it changes.
   const openingFocus = React.useRef(projectFocus);
@@ -185,11 +195,20 @@ export default function MapPanelWindow({
       projectFocus !== undefined &&
       !hasVisibleEscapeOverlay(title.current?.closest(".gameToolPanel"), true)
     ) {
-      title.current?.focus({ preventScroll: true });
+      const firstReview =
+        catalogue && document.documentElement.dataset.controllerInput === "true"
+          ? body.current?.querySelector<HTMLButtonElement>(
+              ".buildFacilities .cardList .buy-button:not(:disabled)",
+            )
+          : undefined;
+      (firstReview ?? title.current)?.focus({ preventScroll: true });
+      if (firstReview) {
+        cancelRememberedScrollOnPath(firstReview);
+        revealControl(firstReview);
+      }
       if (handoff) handoff.current = true;
     }
-  }, [projectFocus, handoff]);
-  const body = useToolScroll<HTMLDivElement>(`workspace.${tool}.scroll`);
+  }, [projectFocus, catalogue, handoff]);
   const area = floating?.area;
   const scale = floating?.scale ?? 1;
   const minimum = {
@@ -207,7 +226,11 @@ export default function MapPanelWindow({
                 (36 + floating.slot * 20) * scale,
               y: floating.slot * 24 * scale,
               width: floating.defaultWidth,
-              height: Math.round(area.height * 0.78),
+              // The scaled Insights controls need the full tray to fit the first plot.
+              height:
+                tool === "INSIGHTS" && scale > 1
+                  ? area.height
+                  : Math.round(area.height * 0.78),
             },
           area,
           minimum,
@@ -294,6 +317,8 @@ export default function MapPanelWindow({
     if (
       !rect ||
       !area ||
+      // Controller arrows traverse the panel. Physical arrows move or resize it.
+      isControllerKey(event.nativeEvent) ||
       gesture.current ||
       event.altKey ||
       event.ctrlKey ||
@@ -328,6 +353,7 @@ export default function MapPanelWindow({
           : "gameToolPanel"
       }
       role={project && !project.catalogue ? "dialog" : undefined}
+      aria-modal={project?.selectingSite ? false : undefined}
       data-resizable={floating ? "true" : undefined}
       aria-label={project ? undefined : label}
       aria-labelledby={project ? titleId : undefined}
@@ -439,12 +465,14 @@ export function MapProjectPanel({
   title,
   catalogue,
   focusKey,
+  selectingSite,
   onClose,
   children,
 }: {
   title: string;
   catalogue: boolean;
   focusKey: React.Key;
+  selectingSite?: boolean;
   onClose: (dismissedBy?: KeyboardEvent) => void;
   children: React.ReactNode;
 }) {
@@ -456,7 +484,7 @@ export function MapProjectPanel({
       tool="BUILD_GENERATORS"
       label={title}
       icon={catalogue && <ConceptIcon concept="build" decorative />}
-      project={{ catalogue, focusKey, headerRef }}
+      project={{ catalogue, focusKey, selectingSite, headerRef }}
       onClose={onClose}
     >
       {children}

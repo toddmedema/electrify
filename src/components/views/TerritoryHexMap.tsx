@@ -1,3 +1,7 @@
+import {
+  isControllerKey,
+  isVisibleInputElement,
+} from "../../desktop/InputNavigation";
 import { controllerMapPanEvent, type MapPan } from "../../desktop/MapPan";
 import { restoreToolTriggerFocus } from "../../FocusVisibility";
 import { couchPlayerColor } from "../../couch/PlayerColor";
@@ -9,7 +13,7 @@ import UtilityLogoIcon from "../base/UtilityLogoIcon";
 import { utilityBranding } from "../../helpers/UtilityBranding";
 import RapidConnectionIcon from "../base/RapidConnectionIcon";
 import type { GameType, TerrainType, TerritoryId } from "../../Types";
-import { TERRAIN_LABELS } from "../../data/TerrainLabels";
+import { terrainLabel } from "../../data/TerrainLabels";
 import {
   territoryMapTileKey,
   type TerritoryMapTileKey,
@@ -36,7 +40,7 @@ import { getSunriseSunset, MINUTES_PER_MONTH } from "../../helpers/DateTime";
 import { currentTick } from "../../helpers/GameSelectors";
 import type { RendererState } from "../base/territory-3d/TerritoryCanvas3D";
 import useTerritoryCamera, { PAN_OVERSCAN } from "./useTerritoryCamera";
-import { REGIONAL_MULTIPLAYER_VERSION } from "../../data/MultiplayerRegions";
+import { isRegionalMultiplayerVersion } from "../../data/MultiplayerRegions";
 import { readMapWeather } from "../base/territory-3d/MapWeather";
 import WeatherAtmosphere from "../base/territory-3d/WeatherAtmosphere";
 import { useAppDispatch, useAppSelector } from "../../Store";
@@ -160,6 +164,11 @@ function sameTile(a: TerritoryTileView["tile"], b: TerritoryTileView["tile"]) {
       a.q === b.q &&
       a.r === b.r &&
       a.terrain === b.terrain &&
+      a.urbanRiver === b.urbanRiver &&
+      a.waterMask === b.waterMask &&
+      a.passageOnly === b.passageOnly &&
+      a.seasonalLake === b.seasonalLake &&
+      a.schematicResource === b.schematicResource &&
       (a.city
         ? a.city.size === b.city?.size && a.city.name === b.city.name
         : !b.city &&
@@ -436,10 +445,18 @@ export default function TerritoryHexMap({
         event.key !== "Escape" ||
         event.repeat ||
         event.defaultPrevented ||
-        // The desktop stack owns window dismissal. The map still exits rapid
-        // connection mode when its own inspector has the foreground.
-        (inspectionWindow && (inspectionWindow !== "front" || !buyMode)) ||
-        !(onCloseInspection || onCloseProject || activeSelected || buyMode) ||
+        // Keyboard dismissal belongs to the window stack. Controller Back
+        // exits a front inspector to the toolbar, just like rapid connection.
+        (inspectionWindow &&
+          (inspectionWindow !== "front" ||
+            (!buyMode && !isControllerKey(event)))) ||
+        !(
+          onCloseInspection ||
+          onCloseProject ||
+          activeSelected ||
+          buyMode ||
+          (event.target === viewport.current && controllerHoverHex.current)
+        ) ||
         hasVisibleEscapeOverlay()
       )
         return;
@@ -485,9 +502,11 @@ export default function TerritoryHexMap({
       }
       onCloseInspection?.(false);
       onDeselect?.();
+      const rapidConnection = buyingControl.current;
       const entry =
-        buyingControl.current ??
-        map.querySelector<HTMLButtonElement>(".territoryMapLayerToggle");
+        rapidConnection && isVisibleInputElement(rapidConnection)
+          ? rapidConnection
+          : map.querySelector<HTMLButtonElement>(".territoryMapLayerToggle");
       restoreToolTriggerFocus(entry ?? null, event);
     };
     window.addEventListener("keydown", escape, true);
@@ -506,8 +525,9 @@ export default function TerritoryHexMap({
     views.find(({ owned }) => owned)?.tile ??
     tiles[0];
   const homeKey = homeTile && territoryMapTileKey(homeTile);
-  const regionalMultiplayer =
-    game.multiplayer?.territorial?.version === REGIONAL_MULTIPLAYER_VERSION;
+  const regionalMultiplayer = isRegionalMultiplayerVersion(
+    game.multiplayer?.territorial?.version,
+  );
   const [rovingId, setRovingId] = React.useState(
     () => activeSelected ?? homeKey,
   );
@@ -610,29 +630,46 @@ export default function TerritoryHexMap({
     const element = viewport.current;
     if (!element || covered) return;
     const move = (event: Event) => {
-      const { x, y } = (event as CustomEvent<MapPan>).detail;
+      const { x, y, continuous, fromTile } = (event as CustomEvent<MapPan>)
+        .detail;
       const length = Math.hypot(x, y);
       if (!length) return;
       clearPointerHover();
+      const pose = camera.getSnapshot();
+      const focusedTile =
+        !continuous && fromTile
+          ? byKey.get(fromTile as TerritoryMapTileKey)?.tile
+          : undefined;
       const origin =
-        controllerHoverHex.current ?? hexNearestTo(camera.getSnapshot(), tiles);
+        controllerHoverHex.current ?? focusedTile ?? hexNearestTo(pose, tiles);
       if (!origin) return;
-      const next = hexStepToward(origin, board.coordinates, {
-        x: x / length,
-        y: y / length,
-      });
+      if (continuous) {
+        // Steam samples at 30 Hz. Full deflection moves half the old maximum
+        // of one hex width per sample. Partial deflection scales it linearly.
+        setCamera({
+          x: pose.x + (x * HEX_WIDTH) / 2,
+          y: pose.y + (y * HEX_WIDTH) / 2,
+        });
+      }
+      const next = continuous
+        ? hexNearestTo(camera.getSnapshot(), tiles)
+        : (hexStepToward(origin, board.coordinates, {
+            x: x / length,
+            y: y / length,
+          }) ?? origin);
       if (!next) return;
       const key = board.keys.get(`${next.q},${next.r}`);
       if (!key) return;
       controllerHoverHex.current = { ...next, key };
       syncControllerHover();
       // The hovered tile is the view's center, so the view moves with it.
-      setCamera(hexCenter(next), motion.allowed);
+      if (!continuous) setCamera(hexCenter(next), motion.allowed);
     };
     element.addEventListener(controllerMapPanEvent, move);
     return () => element.removeEventListener(controllerMapPanEvent, move);
   }, [
     board,
+    byKey,
     camera,
     clearPointerHover,
     covered,
@@ -1456,6 +1493,8 @@ export default function TerritoryHexMap({
       data-live-peer-links={territorial ? activeInterties.length : undefined}
       aria-label="Terrain and grid facilities"
       style={ownerPalette as MapStyle}
+      // Returning focus to a map control ends the previous stick aim.
+      onFocusCapture={clearControllerHover}
     >
       <MapStatusLayers
         showStatus={showStatusLayer}
@@ -1931,8 +1970,7 @@ export default function TerritoryHexMap({
             const ownerText = view.ownerKey
               ? view.ownerName
               : "Unclaimed territory";
-            const subject =
-              facility?.name ?? cityLabel ?? TERRAIN_LABELS[tile.terrain];
+            const subject = facility?.name ?? cityLabel ?? terrainLabel(tile);
             const label = territorial
               ? `Inspect ${subject}${ownerText ? ` · ${ownerText}` : ""}`
               : `Inspect ${subject}${view.acquisitionId ? ` · ${view.ownerName}` : ""} on map`;
@@ -1950,7 +1988,7 @@ export default function TerritoryHexMap({
               : undefined;
             const growth = tile.city && cityGrowth.get(tile.territoryId);
             const terrainAndStatus = [
-              cityLabel ?? TERRAIN_LABELS[tile.terrain],
+              cityLabel ?? terrainLabel(tile),
               growth &&
                 `New buildings: ${growth.map((sector) => CITY_GROWTH_LABEL[sector]).join(", ")}`,
               facility?.name,

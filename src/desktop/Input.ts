@@ -1,5 +1,11 @@
 import { flushSync } from "react-dom";
-import { isMapPanAction, panMapWithController } from "./MapPan";
+import { digitalMapPan, isMapPanAction, panMapWithController } from "./MapPan";
+import {
+  inputRepeater,
+  scrollControllerPane,
+  sizeRepeatInterval,
+  stickDirection,
+} from "./InputMotion";
 import { revealControl } from "../components/base/RevealControl";
 import type { AppStore } from "../Store";
 import type {
@@ -12,13 +18,17 @@ import type { MenuCue } from "../audio/MenuFeedback";
 import type { CardNameType } from "../Types";
 import { setSpeed } from "../reducers/Game";
 import { navigate } from "../reducers/Card";
+import { selectPresentedTutorialStep } from "../reducers/Tutorial";
 import {
+  adjustInputRange,
   backInput,
   confirmElement,
   confirmInput,
   inputScope,
+  isVisibleInputElement,
   moveInputFocus,
   visibleControls,
+  type InputDirection,
 } from "./InputNavigation";
 import {
   applyTextInput,
@@ -42,6 +52,19 @@ const overlay = (scope: HTMLElement) =>
   scope.matches(
     '[role="dialog"],[role="menu"],[role="listbox"],.MuiModal-root,[data-manual-help],[data-scenario-choice],[data-data-center-guide]',
   );
+const directions = ["up", "down", "left", "right"] as const;
+const directionAction = (
+  action: DesktopInputAction,
+): action is InputDirection =>
+  (directions as readonly string[]).includes(action);
+const activeTool = (scope: HTMLElement) =>
+  Array.from(
+    scope.querySelectorAll<HTMLElement>(
+      '.tileWorkspaceBuilding, [data-map-window-front="true"]:not([data-game-tool="TILE"])',
+    ),
+  ).find(isVisibleInputElement);
+const mapViewport = (scope: HTMLElement) =>
+  scope.querySelector<HTMLElement>(".territoryMapViewport");
 
 /** Semantic actions operate the existing controls, including their tutorial and co-op rules. */
 export function startDesktopInput(
@@ -62,6 +85,12 @@ export function startDesktopInput(
   let mapFocusFrame: number | undefined;
   let editingText = false;
   let choosingTextOption: HTMLElement | null = null;
+  let markedControl: HTMLElement | undefined;
+  const repeatStick = inputRepeater<InputDirection>();
+  const repeatSize = inputRepeater<number>(sizeRepeatInterval);
+  let sizeHold:
+    { direction: number; slider: HTMLInputElement | null } | undefined;
+  const couchSeat = window.electrifyCouch?.role === "seat";
   const gameplay = () =>
     !!document.querySelector(".base_main:not([inert]) .gameWorkspace");
   const controls = () => visibleControls(inputScope());
@@ -82,7 +111,29 @@ export function startDesktopInput(
     present({ pausedAfterDisconnect: true });
     store.dispatch(setSpeed("PAUSED"));
   };
+  // A native couch view retains its active element when the other seat owns
+  // keyboard focus. Chromium stops matching :focus in that view.
+  const syncControllerFocus = () => {
+    const active = document.activeElement;
+    const target =
+      live &&
+      getInputPresentation().connected &&
+      active instanceof HTMLElement &&
+      active !== document.body
+        ? active
+        : undefined;
+    if (target === markedControl) return;
+    markedControl?.removeAttribute("data-controller-focus");
+    target?.setAttribute("data-controller-focus", "");
+    markedControl = target;
+  };
   const updateFrame = (frame: DesktopInputFrame) => {
+    const connectionChanged =
+      frame.connected !== getInputPresentation().connected;
+    document.documentElement.toggleAttribute(
+      "data-controller-connected",
+      frame.connected,
+    );
     if (!frame.connected)
       delete document.documentElement.dataset.controllerInput;
     present({
@@ -90,6 +141,7 @@ export function startDesktopInput(
       glyphs: frame.glyphs,
       active: frame.connected && getInputPresentation().active,
     });
+    if (connectionChanged) syncControllerFocus();
     if (frame.disconnected) pauseDisconnected();
   };
   const sync = () => {
@@ -115,13 +167,21 @@ export function startDesktopInput(
       })
       .catch(() => {
         if (!live || request !== generation) return;
-        present({ active: false, connected: false, glyphs: {} });
+        updateFrame({ connected: false, actions: [], glyphs: {} });
       });
   };
   /** Change the owning seat's requested speed, preserving its last running choice and ready-up intent.
    * Solo input activates only the speed buttons available in the current layout. */
   const speed = (action: "pause" | "speedUp" | "speedDown") => {
-    const clock = store.getState().game.multiplayer?.clock;
+    const multiplayer = store.getState().game.multiplayer;
+    if (couchSeat && multiplayer?.buildingStartingGrid) {
+      if (action === "pause")
+        controls()
+          .find((button) => button.hasAttribute("data-starting-grid-ready"))
+          ?.click();
+      return;
+    }
+    const clock = multiplayer?.clock;
     if (clock) {
       const speeds = ["PAUSED", "SLOW", "NORMAL", "FAST", "ULTRA"] as const;
       const selected = clock?.selectedSpeed ?? "PAUSED";
@@ -175,19 +235,50 @@ export function startDesktopInput(
   const pane = (delta: number) => {
     if (mapFocusFrame !== undefined) cancelAnimationFrame(mapFocusFrame);
     mapFocusFrame = undefined;
-    const buttons = controls().filter(
+    const tool = activeTool(inputScope());
+    if (couchSeat && tool?.dataset.gameTool === "BUILD_GENERATORS") {
+      const tabs = visibleControls(tool, { tabStopsOnly: false }).filter(
+        (button) => button.matches('.constructionTabs [role="tab"]'),
+      );
+      const next =
+        tabs[
+          tabs.findIndex(
+            (tab) => tab.getAttribute("aria-selected") === "true",
+          ) + delta
+        ];
+      if (next) {
+        next.click();
+        next.focus({ preventScroll: true });
+        return;
+      }
+      if (!tabs.length) return;
+    }
+    const available = controls();
+    // The Build catalogue overlays the entire window stack. Dismiss it through
+    // the dock before a pane shortcut focuses a tool underneath it.
+    if (!couchSeat && document.activeElement?.closest(".tileWorkspaceBuilding"))
+      available
+        .find((control) =>
+          control.matches('.gameDockBuild[aria-expanded="true"]'),
+        )
+        ?.click();
+    const buttons = available.filter(
       (button) =>
         button.matches(".gameActionDock button") &&
         button.dataset.gameDestination !== "FACILITIES" &&
-        // A territorial Build action starts project selection outside the tool stack.
-        !button.matches(".gameDockBuild:not([data-game-destination])"),
+        (couchSeat ||
+          !button.matches(".gameDockBuild:not([data-game-destination])")),
     );
     const card = store.getState().card.name;
     const active =
+      tool?.dataset.gameTool ??
       document.activeElement?.closest<HTMLElement>("[data-game-tool]")?.dataset
-        .gameTool ?? (card.startsWith("BUILD_") ? "BUILD_GENERATORS" : card);
+        .gameTool ??
+      (card.startsWith("BUILD_") ? "BUILD_GENERATORS" : card);
     const opened = buttons.findIndex(
-      (button) => button.getAttribute("aria-controls") === `tool-${active}`,
+      (button) =>
+        button.getAttribute("aria-controls") === `tool-${active}` ||
+        button.dataset.gameDestination === active,
     );
     const current = opened + 1;
     const next = (current + delta + buttons.length + 1) % (buttons.length + 1);
@@ -199,6 +290,7 @@ export function startDesktopInput(
           return;
         const mapControls = controls();
         const entry =
+          (couchSeat ? mapViewport(inputScope()) : null) ??
           mapControls.find((control) =>
             control.matches(".territoryMapBuyToggle"),
           ) ??
@@ -273,9 +365,16 @@ export function startDesktopInput(
         return;
       }
       feedback("confirm");
-    } else if (["up", "down", "left", "right"].includes(action)) {
+    } else if (directionAction(action)) {
+      const tool = !overlay(scope) && activeTool(scope);
       const textControl = focusedTextControl();
-      moveInputFocus(action as "up" | "down" | "left" | "right");
+      // A focused window heading enters the tool body. Solo players can
+      // otherwise navigate between that body and the shared tutorial HUD.
+      const navigationScope =
+        tool && (couchSeat || document.activeElement?.matches(".gameToolTitle"))
+          ? tool
+          : scope;
+      moveInputFocus(action, navigationScope);
       choosingTextOption =
         (action === "up" || action === "down") &&
         textControl &&
@@ -340,7 +439,20 @@ export function startDesktopInput(
         target === document.body ||
         (target instanceof HTMLElement && !!target.closest(".territoryMap"));
       if (hoveredTile && aimingAtMap) confirmElement(hoveredTile);
-      else confirmInput();
+      else {
+        const currentTile =
+          couchSeat &&
+          gameplay() &&
+          !overlay(scope) &&
+          !activeTool(scope) &&
+          (target === document.body || target === mapViewport(scope))
+            ? mapViewport(scope)?.querySelector<HTMLElement>(
+                'button[data-map-target][tabindex="0"]',
+              )
+            : null;
+        if (currentTile) confirmElement(currentTile);
+        else confirmInput();
+      }
       feedback("confirm");
     } else if (action === "back") {
       choosingTextOption = null;
@@ -348,12 +460,17 @@ export function startDesktopInput(
       const cardBefore = store.getState().card;
       if (!backInput() && !blocked && store.getState().card === cardBefore) {
         if (gameplay()) {
-          if (window.electrifyCouch?.role === "seat")
-            window.electrifyCouch.post({
-              kind: "global-menu",
-              requestId: crypto.randomUUID(),
-            });
-          else
+          const dismiss = scope.querySelector<HTMLButtonElement>(
+            "[data-notification-front] [data-notification-dismiss]",
+          );
+          if (
+            dismiss &&
+            !dismiss.disabled &&
+            isVisibleInputElement(dismiss) &&
+            !activeTool(scope)
+          )
+            dismiss.click();
+          else if (!couchSeat)
             document
               .querySelector<HTMLElement>(
                 ".base_main:not([inert]) .gameMenuButton",
@@ -366,7 +483,18 @@ export function startDesktopInput(
       }
       feedback("back");
     } else if (!overlay(scope) && gameplay()) {
-      if (action === "pause" || action === "speedUp" || action === "speedDown")
+      const fleetLesson =
+        !couchSeat &&
+        (action === "speedUp" || action === "speedDown") &&
+        selectPresentedTutorialStep(store.getState())?.id ===
+          "electricity.openFleet";
+      // The solo bumpers normally change speed. The Fleet lesson hides the clock.
+      if (fleetLesson) pane(action === "speedUp" ? 1 : -1);
+      else if (
+        action === "pause" ||
+        action === "speedUp" ||
+        action === "speedDown"
+      )
         speed(action);
       else if (action === "previousPane" || action === "nextPane")
         pane(action === "nextPane" ? 1 : -1);
@@ -384,6 +512,7 @@ export function startDesktopInput(
     )
       return;
     updateFrame(frame);
+    if (sizeHold?.direction !== frame.dpadHorizontal) sizeHold = undefined;
     sync();
     if (
       // A tagged native frame confirms its own action set, even before the IPC reply.
@@ -392,36 +521,114 @@ export function startDesktopInput(
       !foreground ||
       (!window.electrifyCouch && document.visibilityState === "hidden") ||
       store.getState().saves.transitioning ||
-      !frame.connected ||
-      !frame.actions.length
-    )
+      !frame.connected
+    ) {
+      repeatStick();
+      repeatSize();
       return;
+    }
+    const leftStick = frame.sticks?.leftStick;
+    const rightStick = frame.sticks?.rightStick;
+    if (
+      !frame.actions.length &&
+      !leftStick &&
+      !rightStick &&
+      !frame.dpadHorizontal
+    ) {
+      repeatStick();
+      repeatSize();
+      return;
+    }
     document.documentElement.dataset.controllerInput = "true";
     // Prefer one-shot intent over a held direction repeating in the same sample.
     // One intent per sample also keeps simultaneous buttons out of a newly opened dialog.
     const actions = frame.actions.filter((action) => !isMapPanAction(action));
-    const action =
-      actions.find(
-        (action) => !["up", "down", "left", "right"].includes(action),
-      ) ?? actions[0];
+    const button = actions.find((action) => !directionAction(action));
     const entering = !getInputPresentation().active;
     // Confirm belongs to the control the player focused. Entering controller
     // layout can unmount it (for example, the floating left bar).
-    if (entering && action === "confirm") {
-      act(action);
+    if (entering && button === "confirm") {
+      act(button);
       present({ active: true });
     } else {
       // Navigation must see the new dock and its pane order on the first press.
       if (entering) flushSync(() => present({ active: true }));
-      if (action) act(action);
       const scope = inputScope();
-      if (gameplay() && !overlay(scope))
-        panMapWithController(scope, frame.actions);
+      const inGame = gameplay() && !overlay(scope);
+      const tool = inGame ? activeTool(scope) : null;
+      const focused = document.activeElement;
+      const slider =
+        couchSeat &&
+        tool?.dataset.gameTool === "BUILD_GENERATORS" &&
+        focused instanceof HTMLInputElement &&
+        tool.contains(focused) &&
+        focused.matches(
+          '.constructionCapacitySlider input[type="range"]:not(:disabled)',
+        )
+          ? focused
+          : null;
+      const sizeDirection = slider
+        ? (frame.dpadHorizontal ??
+          (actions.includes("left") ? -1 : actions.includes("right") ? 1 : 0))
+        : 0;
+      // A continuous press that moved focus onto the slider starts sizing on the next press.
+      if (frame.dpadHorizontal && !sizeHold)
+        sizeHold = { direction: frame.dpadHorizontal, slider };
+      const sizeStep = repeatSize(
+        !sizeHold || sizeHold.slider === slider
+          ? sizeDirection || undefined
+          : undefined,
+        slider ?? undefined,
+      );
+      const viewport = inGame && !tool ? mapViewport(scope) : null;
+      const aimWithDirections =
+        !!viewport && (couchSeat || viewport.contains(focused));
+      const focusDirection = aimWithDirections
+        ? undefined
+        : stickDirection(leftStick);
+      const stickStep = repeatStick(focusDirection, tool ?? scope);
+      const direction =
+        actions.find(
+          (action) =>
+            directionAction(action) &&
+            !(slider && (action === "left" || action === "right")),
+        ) ?? (stickStep ? focusDirection : undefined);
+      if (button) act(button);
+      else if (sizeStep && slider) adjustInputRange(slider, sizeDirection);
+      else if (direction && aimWithDirections) {
+        panMapWithController(scope, {
+          x: direction === "right" ? 1 : direction === "left" ? -1 : 0,
+          y: direction === "down" ? 1 : direction === "up" ? -1 : 0,
+        });
+        feedback("select");
+      } else if (direction) act(direction);
+
+      if (!button && inGame) {
+        const digitalPan = digitalMapPan(frame.actions);
+        if (tool) scrollControllerPane(tool, rightStick?.y ?? digitalPan.y);
+        else if (viewport && !direction) {
+          const leftAim = aimWithDirections ? leftStick : undefined;
+          const stick =
+            leftAim &&
+            (!rightStick ||
+              Math.hypot(leftAim.x, leftAim.y) >
+                Math.hypot(rightStick.x, rightStick.y))
+              ? leftAim
+              : rightStick;
+          panMapWithController(scope, {
+            ...(stick ?? digitalPan),
+            continuous: !!stick,
+          });
+        }
+      }
     }
     sync();
+    syncControllerFocus();
   });
   const stopFocus = desktop.onGameFocusChanged((focused) => {
     foreground = focused;
+    repeatStick();
+    repeatSize();
   });
   const stopQuit = desktop.onBeforeQuit(() => {
     foreground = false;
@@ -444,6 +651,8 @@ export function startDesktopInput(
     node instanceof Element &&
     (node.matches(surfaceSelector) || !!node.querySelector(surfaceSelector));
   const observer = new MutationObserver((mutations) => {
+    // Deferred panels can take focus without dispatching focusin in an inactive view.
+    syncControllerFocus();
     if (
       getInputPresentation().active &&
       mutations.some(
@@ -469,7 +678,14 @@ export function startDesktopInput(
     childList: true,
     subtree: true,
     attributes: true,
-    attributeFilter: ["aria-hidden", "hidden", "inert", "class", "style"],
+    attributeFilter: [
+      "aria-hidden",
+      "aria-modal",
+      "hidden",
+      "inert",
+      "class",
+      "style",
+    ],
   });
   // Text, disclosure and chart layout can settle after focus moves. Keep that actual
   // control exposed as its ancestors resize, without changing focus or a remembered scroll.
@@ -492,6 +708,7 @@ export function startDesktopInput(
       ? new ResizeObserver(scheduleReveal)
       : undefined;
   const trackFocus = () => {
+    syncControllerFocus();
     revealObserver?.disconnect();
     const target = document.activeElement;
     if (!(target instanceof HTMLElement)) return;
@@ -502,7 +719,9 @@ export function startDesktopInput(
     )
       revealObserver?.observe(element);
   };
+  const trackBlur = () => queueMicrotask(syncControllerFocus);
   document.addEventListener("focusin", trackFocus);
+  document.addEventListener("focusout", trackBlur);
   let pointerPending = false;
   let pointerHandoff: number | undefined;
   const clearPointer = () => {
@@ -513,6 +732,9 @@ export function startDesktopInput(
   const handoff = () => {
     clearPointer();
     choosingTextOption = null;
+    repeatStick();
+    repeatSize();
+    sizeHold = undefined;
     delete document.documentElement.dataset.controllerInput;
     present({ active: false });
   };
@@ -575,6 +797,7 @@ export function startDesktopInput(
     revealObserver?.disconnect();
     if (revealFrame !== undefined) cancelAnimationFrame(revealFrame);
     document.removeEventListener("focusin", trackFocus);
+    document.removeEventListener("focusout", trackBlur);
     stopInput();
     stopFocus();
     stopQuit();
@@ -585,6 +808,8 @@ export function startDesktopInput(
     document.removeEventListener("keydown", keyboard, true);
     document.removeEventListener("click", click, true);
     delete document.documentElement.dataset.controllerInput;
+    delete document.documentElement.dataset.controllerConnected;
+    syncControllerFocus();
     resetInputPresentation();
   };
 }

@@ -6,6 +6,7 @@ import {
   formatWattHours,
   formatWatts,
 } from "./Format";
+import { isCityRiver } from "./CityTerrain";
 import { terrainBuildingPowerLimit } from "./TerritoryCapacity";
 import {
   isGeneralBuildingLand,
@@ -29,6 +30,8 @@ export type SizedProject = {
 /** Where the allowance sits, in the same words on the card, the map, and the upgrade. */
 export function terrainSizePhrase(terrain: TerrainType): string {
   switch (terrain) {
+    case "city":
+      return "in this city";
     case "plains":
       return "on these plains";
     case "forest":
@@ -84,7 +87,9 @@ export function tileSiteLimitLabel(
 ): string | undefined {
   if (tile.city) return undefined;
   if (isGeneralBuildingLand(tile)) {
-    const limits = ordinarySiteLimitList(tile.terrain);
+    const limits = ordinarySiteLimitList(
+      isCityRiver(tile) ? "city" : tile.terrain,
+    );
     return limits ? `Site limit · ${limits}` : undefined;
   }
   const limit = territoryTilePowerLimit(tile);

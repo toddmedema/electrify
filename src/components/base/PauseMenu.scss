@@ -1,0 +1,60 @@
+// The pause menu is a centered dialog that hugs its actions. The column is as wide as the
+// widest button; shorter labels stretch to that width, and extra actions only add height.
+.pauseMenuPaper.MuiDialog-paper {
+  width: max-content;
+  max-width: calc(100vw - 32px);
+  max-height: calc(100dvh - 32px);
+  margin: 16px;
+}
+
+.pauseMenu {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  box-sizing: border-box;
+  width: max-content;
+  max-width: 100%;
+  padding: 16px;
+
+  .pauseMenuActions {
+    display: grid;
+    grid-template-columns: max-content;
+    gap: 8px;
+    width: max-content;
+    max-width: 100%;
+  }
+
+  .MuiButton-root {
+    width: 100%;
+    min-height: 40px;
+    justify-content: center;
+    white-space: normal;
+    text-align: center;
+    transition: none;
+
+    @media (pointer: coarse) {
+      min-height: 44px;
+    }
+
+    &:hover {
+      background: transparent;
+    }
+
+    &.MuiButton-text.MuiButton-colorPrimary:focus {
+      background: var(--interactive-blue);
+      color: var(--interactive-contrast);
+      outline: none !important;
+    }
+  }
+}
+
+.pauseMenuOffline {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: 0;
+  min-width: 100%;
+  margin: 0;
+  color: var(--font-color-faded);
+  font-size: var(--font-size-body2);
+}

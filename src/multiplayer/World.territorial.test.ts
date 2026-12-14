@@ -1,4 +1,7 @@
 import "../Store";
+import { createHash } from "node:crypto";
+import { readFileSync } from "node:fs";
+import { gunzipSync } from "node:zlib";
 import {
   COOP_CUSTOM_FACILITY_LIMIT,
   TICK_MINUTES,
@@ -23,7 +26,7 @@ import { generateNewTimeline } from "../reducers/Game";
 import { GENERATORS, STORAGE, getBuildFacilityQuote } from "../data/Facilities";
 import { facilityConstructionReview } from "../helpers/FacilityConstructionReview";
 import { selectProject } from "../helpers/ProjectBuild";
-import { regionalHexes } from "../data/RegionalGeography";
+import { hexRadius, regionalHexes } from "../data/RegionalGeography";
 import { peerCorridorId } from "../data/Multiplayer";
 import { facilityExpansionQuote } from "../helpers/FacilityExpansion";
 import { currentTick } from "../helpers/GameSelectors";
@@ -37,6 +40,7 @@ import {
   multiplayerTerritoryViews,
 } from "../helpers/MultiplayerTerritory";
 import { getTerrainModifiers } from "../helpers/TerrainModifiers";
+import { HEX_NEIGHBORS } from "../helpers/HexNeighbors";
 import { territoryHexDistance } from "../helpers/TerritoryTiles";
 import { withRegionalStartingFleet } from "../helpers/RegionalStartingFleet";
 import { COOP_TEST_SPEC, coopSeats } from "../testing/MultiplayerFixtures";
@@ -54,6 +58,7 @@ import {
   hydrateWorld,
   restoreWorld,
   roomView,
+  savedMatchSpec,
   stepWorld,
 } from "./World";
 
@@ -127,11 +132,126 @@ test("an Austin co-op match opens separate Austin and Houston grids on one regio
   expect(home(houston).q + home(houston).r / 2).toBeGreaterThan(
     home(austin).q + home(austin).r / 2,
   );
+  const houstonCityLots = board.filter(
+    (tile) =>
+      tile.terrain === "city" &&
+      tile.landMarket?.id === "Houston" &&
+      territoryHexDistance(tile, home(houston)) === 1,
+  );
+  expect(houstonCityLots.length).toBeGreaterThan(0);
+  expect(multiplayerOwnedTileIds(houston)).toEqual(
+    expect.arrayContaining(houstonCityLots.map(({ id }) => id)),
+  );
   expect(currentTick(austin)?.demandW).not.toBe(currentTick(houston)?.demandW);
   expect(austin.multiplayer!.peers![0].locationId).toBe("Houston");
   expect(hydrateWorld(save(world)).grids.map((grid) => home(grid).id)).toEqual(
     world.grids.map((grid) => home(grid).id),
   );
+});
+
+test("San Francisco's Pacific coast joins the western edge of the shared Sacramento board", () => {
+  const locations = [getSimLocation("SF")!, getSimLocation("Sacramento")!];
+  const spec = newMatchSpec(
+    {
+      ...COOP_TEST_SPEC,
+      customScenario: {
+        ...COOP_TEST_SPEC.customScenario!,
+        seed: 931,
+      },
+    },
+    2,
+    locations,
+  );
+  const world = createWorld(spec, coopSeats(2), "geography-audit", "opening");
+  const [sf, sacramento] = world.grids;
+  const board = multiplayerTerritoryTiles(sf);
+  expect(multiplayerTerritoryTiles(sacramento)).toEqual(board);
+  const home = multiplayerTerritoryTile(
+    sf,
+    sf.multiplayer!.territorial!.homeTileId,
+  )!;
+  const ocean = board.filter(({ terrain }) => terrain === "ocean");
+  const pacific = ocean
+    .filter((tile) => tile.q + tile.r / 2 < home.q + home.r / 2)
+    .sort(
+      (a, b) => territoryHexDistance(a, home) - territoryHexDistance(b, home),
+    )[0];
+  expect(pacific).toBeDefined();
+  const connected = new Set([pacific]);
+  for (const tile of connected) {
+    for (const neighbor of ocean) {
+      if (territoryHexDistance(tile, neighbor) === 1) connected.add(neighbor);
+    }
+  }
+  const radius = Math.max(...board.map(hexRadius));
+  expect([...connected].some((tile) => tile.q === -radius)).toBe(true);
+  const folsom = board.find(({ hydroSiteId }) => hydroSiteId === "folsom-us")!;
+  const capital = multiplayerTerritoryTile(
+    sacramento,
+    sacramento.multiplayer!.territorial!.homeTileId,
+  )!;
+  expect(folsom).toMatchObject({ terrain: "lake" });
+  expect(folsom.r).toBeLessThan(capital.r);
+  expect(folsom.q).toBeGreaterThan(capital.q);
+  // Folsom connects west to the American River on the shared board.
+  const west = HEX_NEIGHBORS.findIndex(([dq, dr]) => dq === -1 && dr === 0);
+  const americanRiver = board.find(
+    ({ q, r }) => q === folsom.q - 1 && r === folsom.r,
+  );
+  expect(americanRiver?.terrain).toBe("river");
+  expect((folsom.waterMask ?? 0) & (1 << west)).not.toBe(0);
+  expect((americanRiver?.waterMask ?? 0) & (1 << ((west + 3) % 6))).not.toBe(0);
+  expect([...connected].some((tile) => tile.q === -1 && tile.r === 1)).toBe(
+    true,
+  );
+  expect(
+    board.filter(({ schematicResource }) => schematicResource),
+  ).toHaveLength(0);
+});
+
+test("a published regional v4 checkpoint restores its original board and its paid claim", () => {
+  const checkpoint: World = JSON.parse(
+    gunzipSync(
+      readFileSync("src/testing/fixtures/published-coop-v4.json.gz"),
+    ).toString(),
+  );
+  expect(checkpoint.rules).toBe(
+    "coop-3-18e9822f687f8ee7fe24ead4041713990af18289a585180ba035d7f3f2d2689e",
+  );
+  expect(checkpoint.gameSchema).toBe(42);
+  expect(savedMatchSpec(checkpoint).territorialVersion).toBe(4);
+  expect(() =>
+    savedMatchSpec({ ...checkpoint, rules: "coop-3-unknown" }),
+  ).toThrow();
+  expect(() =>
+    savedMatchSpec({
+      ...checkpoint,
+      spec: { ...checkpoint.spec, territorialVersion: 6 },
+    }),
+  ).toThrow();
+  const hydrated = hydrateWorld(checkpoint);
+  const restored = restoreWorld(checkpoint, "restored-published");
+  for (const world of [hydrated, restored]) {
+    const [sf] = world.grids;
+    const board = multiplayerTerritoryTiles(sf).map(
+      ({ id, terrain, hydroSiteId, siteKind, city }) => [
+        id,
+        terrain,
+        hydroSiteId,
+        siteKind,
+        city,
+      ],
+    );
+    expect(
+      createHash("sha256").update(JSON.stringify(board)).digest("hex"),
+    ).toBe("fb5846cf16ec95e978dcc16179f973e6c6600716f542f2026bd9d30bb2a2bf4e");
+    expect(sf.multiplayer?.territorial?.claims).toEqual([
+      { tileId: "frontier:-3:2", minute: 0, price: 3_500_000 },
+    ]);
+    expect(world.grids.map(({ facilities }) => facilities)).toEqual(
+      checkpoint.grids.map(({ facilities }) => facilities),
+    );
+  }
 });
 
 test("four California cities inherit unique dams on the shared map and resume with those sites", () => {
@@ -968,7 +1088,7 @@ test("opens empty grids, spends the opening budget instantly, and keeps regular 
       "sellFacility",
       restored.grids[0].facilities[0].id,
     ),
-  ).toMatch(/keep building/i);
+  ).toMatch(/clear your ready status/i);
   stepWorld(restored);
   expect(restored.grids[0].date.minute).toBe(minute);
   expect(send(restored, company.id, { kind: "pause" })).toBeUndefined();
@@ -1670,6 +1790,72 @@ test("a withdrawn or replaced proposal cannot be accepted from an older room vie
   expect(
     submit("1", { intent: "accept", proposalRevision: secondRevision }),
   ).toBeUndefined();
+});
+
+test("both companies can complete an intertie before starting the clock", () => {
+  let world = createWorld(
+    { ...COOP_TEST_SPEC, territorialVersion: 1, buildStartingGrid: true },
+    coopSeats(2),
+    "setup-intertie",
+    "opening",
+  );
+  for (const tile of expansionPath(world)) claim(world, "0", tile);
+  const minute = world.grids[0].date.minute;
+  const cash = world.grids.map((grid) => currentTick(grid)!.cash);
+  const projectedConstruction = (grid: GameType) =>
+    grid.timeline
+      .filter((tick) => tick.minute > minute)
+      .map((tick) => tick.constructionKgco2e);
+  const baselineConstruction = world.grids.map(projectedConstruction);
+  const corridorId = peerCorridorId(world.edges[0].id);
+  const border = roomView(world, "0").game!.multiplayer!.peers![0].border!;
+  expect(
+    action(world, "0", "buildTransmissionLine", {
+      corridorId,
+      financed: false,
+      intent: "propose",
+      border,
+    }),
+  ).toBeUndefined();
+  expect(world.grids.map((grid) => currentTick(grid)!.cash)).toEqual(cash);
+  expect(
+    action(world, "1", "buildTransmissionLine", {
+      corridorId,
+      financed: false,
+      intent: "accept",
+      proposalRevision: world.edges[0].proposal!.revision,
+    }),
+  ).toBeUndefined();
+  // Check the published setup state before save/reopen or starting the clock.
+  expect(world.grids.map(projectedConstruction)).toEqual(baselineConstruction);
+  world = hydrateWorld(save(world));
+  expect(world.edges[0]).toMatchObject({
+    disabled: false,
+    ratingW: world.edges[0].capacityW,
+    flowW: 0,
+  });
+  for (const [i, grid] of world.grids.entries()) {
+    const [line] = grid.transmission!.lines;
+    expect(line).toMatchObject({
+      corridorId,
+      yearsToBuildLeft: 0,
+      minuteCreated: minute,
+    });
+    expect(currentTick(grid)!.cash).toBe(cash[i] - line.buildCost);
+    expect(grid.date.minute).toBe(minute);
+    expect(grid.multiplayer!.buildingStartingGrid).toBe(true);
+    expect(
+      roomView(world, String(i)).game!.multiplayer!.peers![0],
+    ).toMatchObject({
+      connected: true,
+      ratingW: world.edges[0].capacityW,
+    });
+  }
+  for (const { id } of world.seats)
+    expect(send(world, id, { kind: "ready" })).toBeUndefined();
+  stepWorld(world);
+  expect(world.grids[0].date.minute).toBe(minute + TICK_MINUTES);
+  expect(world.edges[0].disabled).toBe(false);
 });
 
 test("two bordering owners co-sign atomically, restore the crossing and trade only when it opens", () => {

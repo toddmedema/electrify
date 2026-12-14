@@ -1,7 +1,12 @@
 import type { DesktopInputAction } from "../Desktop";
 
 export const controllerMapPanEvent = "electrify:controller-map-pan";
-export type MapPan = { x: number; y: number };
+export type MapPan = {
+  x: number;
+  y: number;
+  continuous?: boolean;
+  fromTile?: string;
+};
 
 const panDirections = {
   panUp: { x: 0, y: -1 },
@@ -16,22 +21,33 @@ export function isMapPanAction(
   return Object.hasOwn(panDirections, action);
 }
 
-export function panMapWithController(
-  scope: HTMLElement,
-  actions: DesktopInputAction[],
-) {
-  let x = 0;
-  let y = 0;
-  for (const action of actions) {
-    if (!isMapPanAction(action)) continue;
-    x += panDirections[action].x;
-    y += panDirections[action].y;
-  }
-  const length = Math.hypot(x, y);
-  if (!length) return;
-  scope.querySelector(".territoryMapViewport:not([inert] *)")?.dispatchEvent(
+export function panMapWithController(scope: HTMLElement, motion: MapPan) {
+  const viewport = scope.querySelector<HTMLElement>(
+    ".territoryMapViewport:not([inert] *,[hidden] *,[aria-hidden=true] *)",
+  );
+  if (!viewport || (!motion.x && !motion.y)) return;
+  const focused = document.activeElement;
+  const fromTile =
+    focused instanceof HTMLElement && viewport.contains(focused)
+      ? focused.dataset.mapTarget
+      : undefined;
+  viewport.focus({ preventScroll: true });
+  viewport.dispatchEvent(
     new CustomEvent<MapPan>(controllerMapPanEvent, {
-      detail: { x: x / length, y: y / length },
+      detail: { ...motion, fromTile },
     }),
+  );
+}
+
+export function digitalMapPan(actions: DesktopInputAction[]): MapPan {
+  return actions.reduce(
+    (motion, action) => {
+      if (isMapPanAction(action)) {
+        motion.x += panDirections[action].x;
+        motion.y += panDirections[action].y;
+      }
+      return motion;
+    },
+    { x: 0, y: 0 },
   );
 }

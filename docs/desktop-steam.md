@@ -327,8 +327,10 @@ rate and capacity adjustments, chart inspection and Save & Quit.
 On Windows and Linux, the packaged manifest lives at `resources/steam-input/actions.vdf`; on
 macOS it lives at `Electrify.app/Contents/Resources/steam-input/actions.vdf`. The native process
 registers its absolute path with Steam Input. Button hints use Steam's current action origins and labels,
-so they follow the controller and the player's bindings. The hints appear after controller
-input and yield to keyboard or pointer input. Directional actions repeat while held; selection,
+so they follow the controller and the player's bindings. In single-player and online
+multiplayer, a connected controller does not replace the mouse or keyboard: clicks, typing,
+shortcuts and desktop map windows keep working. Local co-op seats still use the controller
+layout. The hints appear after controller input and yield to keyboard or pointer input. Directional actions repeat while held; selection,
 Back and gameplay shortcuts require a new press. Returning from an overlay, changing action sets
 or reconnecting requires held buttons to be released first. A disconnected controller pauses
 the game; reconnecting does not resume it automatically.
@@ -342,15 +344,16 @@ such as `Menu_confirm` and `Gameplay_confirm`. The repository files alone do not
 Steamworks configuration. See Valve's [action manifest setup](https://partner.steamgames.com/doc/features/steam_controller/action_manifest_file).
 
 The default Xbox layout uses the D-pad or left stick to navigate, A to select, B to go back,
-X to open Build, Y or Start to pause or resume, and the left and right bumpers to slow down or
-speed up time. Move the right stick to aim the map's hover at a tile; the view follows the
-hovered tile, and A clicks it. Use the triggers to open bottom-nav panes in order, and click
-either stick to switch charts. Steam's displayed origins describe the equivalent inputs
+X to open Build, and Y or Start to pause or resume in solo play. In solo play, the bumpers
+change speed and the triggers cycle bottom-nav panes. Click either stick to switch charts.
+Use the right stick to aim at a tile or scroll an open tool.
+Steam's displayed origins describe the equivalent inputs
 on other controllers and follow player customization.
 
 In couch co-op, Start/Menu and Select/View toggle a centered shared menu and pause
 every company. Either controller can navigate the menu and shared Settings, which
-apply to all players. Each player pane has its own speed selector. B stays local
+apply to all players. The bumpers cycle tools and switch categories within Build.
+Each player pane has its own speed selector, with shortcuts on the triggers. B stays local
 Back during play; the full Controls legend appears along the bottom while the
 shared menu, Settings or Manual is open.
 
@@ -400,9 +403,10 @@ Before release, launch a private Steam build with the real App ID and test:
 
 Settings offers Standard (100%), Large (112.5%) and Larger (125%) text. This preference stays on
 the device. It scales interface typography, chart labels and controller hints together without
-changing the OS resolution or zooming the viewport. Controller navigation suppresses keyboard-only
-shortcut prompts; a physical keyboard restores them. Native mod import/template dialogs and the
-save-failure close warning temporarily request Steam's controller-to-mouse/keyboard navigation.
+changing the OS resolution or zooming the viewport. Solo and online play retain the fullscreen
+keyboard shortcuts alongside controller hints. Local co-op hides the shortcuts during controller
+navigation. Native mod import/template dialogs and the save-failure close warning temporarily
+request Steam's controller-to-mouse/keyboard navigation.
 Returning from a native dialog restores semantic controls and requires held buttons to be released.
 This integration still needs an actual SteamOS file-portal acceptance pass.
 

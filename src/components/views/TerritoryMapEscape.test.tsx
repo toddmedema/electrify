@@ -85,6 +85,11 @@ it.each([false, true])(
   (buying) => {
     show();
     const buy = screen.getByRole("button", { name: "Rapid connection mode" });
+    // JSDOM returns no client rects even for a visible toolbar button.
+    expect(buy).toBeVisible();
+    jest
+      .spyOn(buy, "getClientRects")
+      .mockReturnValue([{}] as unknown as DOMRectList);
     if (buying) fireEvent.click(buy);
     const outside = screen.getByRole("button", { name: "Controller help" });
     act(() => outside.focus());

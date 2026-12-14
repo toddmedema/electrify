@@ -1,3 +1,5 @@
+import type { TerrainType } from "../Types";
+
 // Five visible rings beyond the outermost opening property.
 export const STARTING_TERRITORY_BUFFER = 5;
 
@@ -9,6 +11,20 @@ export const HEX_NEIGHBORS = [
   [-1, 0],
   [0, -1],
 ] as const;
+
+/** Rivers can enter a pond without making it part of a larger body of still water. */
+export function isSingleLakeTile(
+  { q, r, terrain }: { q: number; r: number; terrain: TerrainType },
+  terrainAt: (cell: { q: number; r: number }) => TerrainType | undefined,
+): boolean {
+  return (
+    terrain === "lake" &&
+    HEX_NEIGHBORS.every(([dq, dr]) => {
+      const neighbor = terrainAt({ q: q + dq, r: r + dr });
+      return neighbor !== "lake" && neighbor !== "ocean";
+    })
+  );
+}
 
 export function closestHexEdge(edges: readonly number[], preferred: number) {
   const distance = (edge: number) => {

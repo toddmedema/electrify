@@ -75,9 +75,10 @@ test("Escape dismisses the app menu before leaving an unsaved program decision",
     target: { value: "22" },
   });
   fireEvent.click(screen.getByRole("button", { name: "menu" }));
-  fireEvent.keyDown(screen.getByRole("menu"), { key: "Escape" });
+  const gameMenu = { name: "Game menu", exact: true };
+  fireEvent.keyDown(screen.getByRole("dialog", gameMenu), { key: "Escape" });
   act(() => jest.advanceTimersByTime(300));
-  expect(screen.queryByRole("menu")).not.toBeInTheDocument();
+  expect(screen.queryByRole("dialog", gameMenu)).not.toBeInTheDocument();
   expect(screen.getByRole("region", { name: "Program details" })).toBeVisible();
   expect(screen.queryByRole("radio")).not.toBeInTheDocument();
   expect(screen.getByLabelText("Daily window")).toHaveValue("22");

@@ -1,6 +1,6 @@
-import { CURRENT_REGIONAL_MAP_VERSION } from "../data/RegionalGeography";
 import {
-  REGIONAL_MULTIPLAYER_VERSION,
+  isRegionalMultiplayerVersion,
+  isTerritorialMapVersion,
   multiplayerOpeningSite,
   regionalFleetsForPeers,
   validRegionalMultiplayerLocations,
@@ -330,7 +330,7 @@ export function matchScenario(spec: MatchSpec): {
       ? getScenario(spec.scenarioId, spec.customScenario)
       : undefined;
   const location = getScenarioLocation(scenario);
-  const regional = spec?.territorialVersion === REGIONAL_MULTIPLAYER_VERSION;
+  const regional = isRegionalMultiplayerVersion(spec?.territorialVersion);
   if (
     !scenario ||
     scenario.id !== spec.scenarioId ||
@@ -344,10 +344,7 @@ export function matchScenario(spec: MatchSpec): {
         !!scenario.mod)) ||
     (scenario.id === CUSTOM_SCENARIO_ID && scenario.rules !== undefined) ||
     (spec.territorialVersion !== undefined &&
-      ((!regional &&
-        spec.territorialVersion !== 1 &&
-        spec.territorialVersion !== 2 &&
-        spec.territorialVersion !== CURRENT_REGIONAL_MAP_VERSION) ||
+      (!isTerritorialMapVersion(spec.territorialVersion) ||
         !validCoopCustomScenario(spec.customScenario))) ||
     (spec.scenarioId === CUSTOM_SCENARIO_ID) !== !!spec.customScenario ||
     !DIFFICULTY_IDS.includes(spec.difficulty) ||
@@ -775,7 +772,7 @@ function applyCommandOnce(
   // A retired company can still change its speed or menus, but its grid no longer moves.
   if (!isActive(world, sender)) return "Your company's run has ended";
   if (building && world.ready.includes(sender))
-    return "Choose Keep building to make more changes";
+    return "Clear your ready status to make more changes";
   if (command.kind === "action") {
     if (!isGameCommand(command.name)) return "That game action is unavailable";
     const name = command.name;
@@ -946,15 +943,17 @@ function coSignBuild(
       ),
     );
   });
-  if (
-    built.some(
-      (grid) =>
-        !grid.transmission?.lines.some(
-          (line) => line.corridorId === target.corridorId,
-        ),
-    )
-  )
+  const lines = built.map((grid) =>
+    grid.transmission?.lines.find(
+      (line) => line.corridorId === target.corridorId,
+    ),
+  );
+  if (!lines.every((line) => line !== undefined))
     return "Both companies need enough cash for their half";
+  if (a.multiplayer?.buildingStartingGrid) {
+    edge.disabled = false;
+    edge.ratingW = edge.capacityW;
+  }
   owners.forEach((owner, index) => {
     world.grids[owner] = built[index];
   });

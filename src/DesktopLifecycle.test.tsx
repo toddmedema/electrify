@@ -57,6 +57,15 @@ it("restores only current completed official bests after a Steam restart and kee
   const results = [
     result({ score: 800 }),
     result({ score: 600 }),
+    result({ scenarioId: 108, score: 9000 }),
+    result({ scenarioId: 108, scoreVersion: 3, score: 350 }),
+    result({
+      scenarioId: 108,
+      scoreVersion: 3,
+      score: 9001,
+      outcome: "bankrupt",
+    }),
+    result({ scenarioId: 111, score: 9100 }),
     result({ score: 9000, outcome: "bankrupt" }),
     result({ score: 9001, outcome: "fired" }),
     result({ score: 9999, scoreVersion: undefined }),
@@ -99,6 +108,11 @@ it("restores only current completed official bests after a Steam restart and kee
       ),
     );
     expect(store.getState().user.bests?.["101"]).toBeUndefined();
+    expect(competitiveBest(store.getState().user.bests, 108)).toMatchObject({
+      score: 350,
+      scoreVersion: 3,
+    });
+    expect(competitiveBest(store.getState().user.bests, 111)).toBeUndefined();
     expect(competitiveBest(store.getState().user.bests, 999)).toBeUndefined();
     expect(competitiveBest(store.getState().user.bests, 0)).toBeUndefined();
     expect(competitiveBest(store.getState().user.bests, 117)?.score).toBe(700);

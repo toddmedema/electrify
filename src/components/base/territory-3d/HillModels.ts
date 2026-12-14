@@ -1,6 +1,10 @@
 import type { TerrainType } from "../../../Types";
 import { HEX_NEIGHBORS } from "../TerritoryHexGeometry";
-import { GROUND_HEX_CORNERS, tilePosition3D } from "./Projection";
+import {
+  GROUND_HEX_CORNERS,
+  GROUND_RADIUS,
+  tilePosition3D,
+} from "./Projection";
 import { RELIEF_EDGE_STEPS, reliefGrid, reliefNormal } from "./ReliefMesh";
 import type { HillSite, Vec3 } from "./Types";
 
@@ -35,6 +39,43 @@ export function foothillCorner(
 }
 
 type GroundEdge = { ax: number; az: number; dx: number; dz: number };
+type FoothillEdge = GroundEdge & {
+  nx: number;
+  nz: number;
+  start: number;
+  end: number;
+};
+
+/** Both meshes use the same normal at the shared rim, facing toward the mountain.
+ * Taper the slope into the corner so an adjoining grade can share it too. */
+export function foothillEdgeNormal(
+  edges: readonly FoothillEdge[],
+  x: number,
+  z: number,
+): Vec3 | undefined {
+  for (const { ax, az, dx, dz, nx, nz, start, end } of edges) {
+    const px = x - ax;
+    const pz = z - az;
+    if (Math.abs(px * nx + pz * nz) > 1e-7) continue;
+    const t = (px * dx + pz * dz) / (GROUND_RADIUS * GROUND_RADIUS);
+    if (t < -1e-7 || t > 1 + 1e-7) continue;
+    if (t < 1e-7 || t > 1 - 1e-7) return [0, 1, 0];
+    const weight = smooth(Math.min(t, 1 - t) / 0.23);
+    const blend = smooth((t - 0.36) / 0.28);
+    const left = FOOTHILL_RIM_ELEVATION - start;
+    const right = end - FOOTHILL_RIM_ELEVATION;
+    const along =
+      ((left * (1 - blend) + right * blend) * 2 * weight) / GROUND_RADIUS;
+    const approach = FOOTHILL_APPROACH_SLOPE * weight;
+    const length = Math.hypot(along, 1, approach);
+    return [
+      (nz * along - nx * approach) / length,
+      1 / length,
+      (-nx * along - nz * approach) / length,
+    ];
+  }
+  return undefined;
+}
 
 // A mountain approach can reach past the first ring of neighboring hills.
 const AXIAL_OFFSETS = [-2, -1, 0, 1, 2];
@@ -54,12 +95,7 @@ function hillSurface(site: HillSite | undefined, variant: number) {
   const r = site?.r ?? 0;
   const [worldX, , worldZ] = tilePosition3D({ q, r });
   const grades: (GroundEdge & { width: number })[] = [];
-  const foothills: (GroundEdge & {
-    nx: number;
-    nz: number;
-    start: number;
-    end: number;
-  })[] = [];
+  const foothills: FoothillEdge[] = [];
   for (const [dq, dr] of HILL_NEIGHBORHOOD) {
     if ((dq || dr) && site?.terrainAt.get(`${q + dq},${r + dr}`) !== "hills")
       continue;
@@ -94,7 +130,7 @@ function hillSurface(site: HillSite | undefined, variant: number) {
     }
   }
 
-  return (x: number, z: number) => {
+  const height = (x: number, z: number) => {
     const wx = x + worldX + variant * 1.27;
     const wz = z + worldZ;
     // A broad wandering ridge carries smaller cross-slopes and shallow swales.
@@ -157,6 +193,7 @@ function hillSurface(site: HillSite | undefined, variant: number) {
       ? turf * turfShare + (sum / totalWeight) * (1 - turfShare)
       : turf;
   };
+  return { height, foothills };
 }
 
 /** Use the same lattice on both sides of a shared edge, including its corners. */
@@ -167,7 +204,7 @@ export function buildHillRelief(
   hexPad: number,
   squarePad: number,
 ) {
-  const naturalHeight = hillSurface(site, variant);
+  const { height: naturalHeight, foothills } = hillSurface(site, variant);
   const height = (x: number, z: number) => {
     if (!squarePad) return naturalHeight(x, z);
     const distance = Math.max(Math.abs(x), Math.abs(z)) - squarePad;
@@ -196,5 +233,7 @@ export function buildHillRelief(
       }
     }
   }
-  return reliefNormal(height);
+  const normal = reliefNormal(height);
+  return (x: number, z: number) =>
+    foothillEdgeNormal(foothills, x, z) ?? (hexPad ? undefined : normal(x, z));
 }

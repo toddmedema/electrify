@@ -12,6 +12,7 @@ import {
 import type { FacilityPurchaseResult } from "../../helpers/PurchaseFacility";
 import { getDateFromMinute, MINUTES_PER_MONTH } from "../../helpers/DateTime";
 import { signature } from "./DeferredProjection";
+import { useMoney } from "./CurrencyContext";
 import { forecastWorkerSnapshot } from "./ForecastWorkerSnapshot";
 import {
   computeOutlook,
@@ -65,6 +66,7 @@ export default function BuildPurchaseReviewDialog({
   tileId?: TerritoryTileId;
 }) {
   const startingGrid = !!game?.multiplayer?.buildingStartingGrid;
+  const { formatPurchasePrice } = useMoney();
   const gameKey =
     purchase.open && game && !startingGrid ? signature(game) : undefined;
   const runScope = game?.runIdentity ?? game?.location ?? game?.monthlyHistory;
@@ -136,6 +138,18 @@ export default function BuildPurchaseReviewDialog({
     <PurchaseReviewDialog
       {...purchase}
       comparePayments
+      leadingFacts={[
+        ...(purchase.leadingFacts ?? []),
+        ...(facility.landCost
+          ? [
+              {
+                concept: "money" as const,
+                label: "Land included",
+                value: formatPurchasePrice(facility.landCost),
+              },
+            ]
+          : []),
+      ]}
       cashOnly={startingGrid || purchase.cashOnly}
       cashButtonLabel={startingGrid ? "Build now" : purchase.cashButtonLabel}
       onlineInMonths={startingGrid ? undefined : purchase.onlineInMonths}

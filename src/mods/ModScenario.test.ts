@@ -203,7 +203,13 @@ test("facility and program modifiers are run-local and survive save loading", ()
   const modded = moddedGame();
   const solar = (game: GameType) =>
     GENERATORS(game, 1e8, [10], [100]).find((g) => g.name === "Solar")!;
-  expect(solar(modded).buildCost).toBe(solar(regular).buildCost * 0.5);
+  const moddedSolar = solar(modded);
+  const standardSolar = solar(regular);
+  expect(moddedSolar.landCost).toBeGreaterThan(0);
+  expect(moddedSolar.landCost).toBe(standardSolar.landCost);
+  expect(moddedSolar.buildCost - moddedSolar.landCost!).toBe(
+    (standardSolar.buildCost - standardSolar.landCost!) * 0.5,
+  );
   expect(STORAGE(modded, 1e8)[0].annualOperatingCost).toBe(
     STORAGE(regular, 1e8)[0].annualOperatingCost * 2,
   );

@@ -22,6 +22,20 @@ it("separates requirements from points", () => {
   expect(within(scoring).getByText(/Environmental impact/)).toBeInTheDocument();
 });
 
+it("explains the funded wildfire benchmark before starting", () => {
+  render(
+    <VictoryConditions
+      scenario={SCENARIOS.find(({ id }) => id === 111)!}
+      difficulty="Employee"
+    />,
+  );
+  expect(
+    within(screen.getByRole("region", { name: "Scoring" })).getByText(
+      /below the \$0\.05\/kWh target/,
+    ),
+  ).toBeInTheDocument();
+});
+
 it.each(["Public", "Investor"] as const)(
   "shows canonical required retention objectives for %s ownership",
   (ownership) => {

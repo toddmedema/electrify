@@ -15,6 +15,13 @@
   --speed-lift: 2px;
 }
 
+[data-starting-grid-ready] .controllerGlyph {
+  display: block;
+  width: 1.25em;
+  height: 1.25em;
+  object-fit: contain;
+}
+
 .base_main {
   .speedToggles.MuiToggleButtonGroup-root {
     position: relative;

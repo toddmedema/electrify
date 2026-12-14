@@ -168,6 +168,46 @@ test("corrupt device and score queue files do not stop offline startup", async (
   );
 });
 
+test("replays a mixed offline queue on the original Steam boards after restart", async (t) => {
+  const { boardName } = require("./steam-native.cjs");
+  const root = directory(t);
+  const offline = new SteamService();
+  offline.configureScoreQueue(root);
+  const legacy = {
+    scenarioId: 108,
+    difficulty: "CEO",
+    challengeId: "rules-previous",
+    score: 890,
+  };
+  const old = {
+    ...legacy,
+    scoreVersion: 2,
+    outcome: "completed",
+    appVersion: "prior",
+  };
+  const fresh = { ...old, scoreVersion: 3, score: 250, appVersion: "current" };
+  const expected = [legacy, old, fresh];
+  for (const entry of expected) await offline.submitScore(entry);
+  assert.deepEqual(offline.pending, expected);
+  const restarted = new SteamService();
+  restarted.configureScoreQueue(root);
+  assert.deepEqual(restarted.pending, expected);
+  const uploaded = [];
+  restarted.state = () => ({ online: true });
+  restarted.leaderboards = { upload: async (entry) => uploaded.push(entry) };
+  await restarted.flushScores();
+  assert.deepEqual(uploaded, expected);
+  const digest = require("node:crypto")
+    .createHash("sha256")
+    .update(legacy.challengeId)
+    .digest("hex")
+    .slice(0, 24);
+  assert.deepEqual(
+    uploaded.map(boardName),
+    [1, 2, 3].map((version) => "electrify-v" + version + "-s108-ceo-" + digest),
+  );
+  assert.deepEqual(restarted.pending, []);
+});
 test("offline score queue keeps best scores and retries through the real board adapter", async (t) => {
   const service = new SteamService();
   const root = directory(t);

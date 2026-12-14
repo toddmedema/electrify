@@ -250,19 +250,46 @@ describe("Settings", () => {
     expect(onUnitsChange).toHaveBeenCalledWith("imperial");
   });
 
-  it("labels the graphics switch and offers it on an existing settings profile", () => {
+  it("changes graphics quality and clock type with side-by-side choices", () => {
     const onHighQualityGraphicsChange = jest.fn();
-    renderSettings({ onHighQualityGraphicsChange });
+    const onClockTypeChange = jest.fn();
+    renderSettings({ onHighQualityGraphicsChange, onClockTypeChange });
 
-    const graphics = screen.getByRole("switch", {
-      name: "High quality graphics",
-    });
-    expect(graphics).not.toBeChecked();
-    expect(graphics).toHaveAccessibleDescription(
-      "More detailed 3D maps and weather. Best on desktop.",
-    );
-    fireEvent.click(graphics);
+    const graphics = screen.getByRole("group", { name: "Graphics quality" });
+    const clock = screen.getByRole("group", { name: "Clock type" });
+    expect(
+      screen.queryByText("More detailed 3D maps and weather. Best on desktop."),
+    ).toBeNull();
+    expect(
+      within(graphics).getByRole("button", { name: "Low" }),
+    ).toHaveAttribute("aria-pressed", "true");
+    expect(
+      within(clock).getByRole("button", { name: "Analog" }),
+    ).toHaveAttribute("aria-pressed", "true");
+    fireEvent.click(within(graphics).getByRole("button", { name: "High" }));
+    fireEvent.click(within(clock).getByRole("button", { name: "Digital" }));
     expect(onHighQualityGraphicsChange).toHaveBeenCalledWith(true);
+    expect(onClockTypeChange).toHaveBeenCalledWith("digital");
+  });
+
+  it("shows a saved high graphics choice and can return to Low", () => {
+    const onHighQualityGraphicsChange = jest.fn();
+    renderSettings({
+      onHighQualityGraphicsChange,
+      settings: {
+        musicVolume: 1,
+        soundEffectsVolume: 1,
+        units: "metric",
+        theme: "system",
+        highQualityGraphics: true,
+      },
+    });
+    const graphics = screen.getByRole("group", { name: "Graphics quality" });
+    expect(
+      within(graphics).getByRole("button", { name: "High" }),
+    ).toHaveAttribute("aria-pressed", "true");
+    fireEvent.click(within(graphics).getByRole("button", { name: "Low" }));
+    expect(onHighQualityGraphicsChange).toHaveBeenCalledWith(false);
   });
 
   it("offers explicit interface scales from 100% through 200%", async () => {
@@ -302,6 +329,11 @@ describe("Settings", () => {
     expect(scale.compareDocumentPosition(advanced)).toBe(
       Node.DOCUMENT_POSITION_FOLLOWING,
     );
+    act(() => scale.focus());
+    await userEvent.tab();
+    expect(advanced).toHaveFocus();
+    await userEvent.tab();
+    expect(screen.getByRole("switch", { name: "Sound" })).toHaveFocus();
     expect(advanced).toHaveAttribute("aria-expanded", "false");
     await userEvent.click(advanced);
     expect(advanced).toHaveAttribute("aria-expanded", "true");
@@ -341,22 +373,40 @@ describe("Settings", () => {
     ).toBeInTheDocument();
   });
 
-  it("keeps physical keyboard shortcuts out of active controller help", () => {
+  it("keeps keyboard shortcuts available while a controller is active outside local co-op", () => {
     renderSettings();
     expect(
       screen.getByRole("heading", { name: "Keyboard shortcuts" }),
     ).toBeInTheDocument();
-    act(() => updateInputPresentation({ active: true }));
+    act(() => updateInputPresentation({ active: true, connected: true }));
     expect(
-      screen.queryByRole("heading", { name: "Keyboard shortcuts" }),
-    ).not.toBeInTheDocument();
+      screen.getByRole("heading", { name: "Keyboard shortcuts" }),
+    ).toBeInTheDocument();
     expect(
       screen.getByRole("combobox", { name: "Interface scale" }),
     ).toBeVisible();
     act(() => updateInputPresentation({ active: false }));
-    expect(
-      screen.getByRole("heading", { name: "Keyboard shortcuts" }),
-    ).toBeInTheDocument();
+  });
+
+  it("hides keyboard shortcut help for a local co-op controller", () => {
+    window.electrifyCouch = {
+      role: "seat",
+      seatId: "local-p1",
+      getGeneration: () => 1,
+      ready: async () => {},
+      onMessage: () => () => {},
+      post: () => {},
+    };
+    try {
+      renderSettings();
+      act(() => updateInputPresentation({ active: true, connected: true }));
+      expect(
+        screen.queryByRole("heading", { name: "Keyboard shortcuts" }),
+      ).not.toBeInTheDocument();
+    } finally {
+      delete window.electrifyCouch;
+      act(() => updateInputPresentation({ active: false }));
+    }
   });
 
   it("controls independent volumes while sound is enabled and hides them otherwise", () => {

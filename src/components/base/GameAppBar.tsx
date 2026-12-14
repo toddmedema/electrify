@@ -4,7 +4,7 @@ import { useMoney } from "./CurrencyContext";
 import { useGameWorkspaceLayout } from "./GameWorkspaceContext";
 import type { AppDispatch } from "../../Store";
 import * as React from "react";
-import { MenuItem, Toolbar, Typography, useMediaQuery } from "@mui/material";
+import { Button, Toolbar, Typography, useMediaQuery } from "@mui/material";
 import { Tooltip } from "./ThemedTooltip";
 import { getTimeFromTimeline, MINUTES_PER_MONTH } from "../../helpers/DateTime";
 import { projectionSignature } from "../../helpers/Projection";
@@ -19,8 +19,6 @@ import {
   TUTORIALS,
 } from "../../data/Scenarios";
 import {
-  confirmTutorialChapterRestart,
-  confirmTutorialChapterSkip,
   confirmTutorialChapterAdvance,
   hasTutorialPracticeGrid,
   isActiveTutorialCampaign,
@@ -46,7 +44,11 @@ import {
 } from "../../Types";
 import { connectToStore } from "./ConnectToStore";
 import { useOnline } from "./OnlineStatus";
-import { buildSpeedOptions, sharedClockSpeedProps } from "./SpeedControls";
+import {
+  buildSpeedOptions,
+  sharedClockSpeedProps,
+  StartingGridCountdown,
+} from "./SpeedControls";
 import MissionSummary from "./MissionSummary";
 import { EvidenceRequestType, EvidenceTargetType } from "../../Types";
 import {
@@ -70,10 +72,7 @@ import GameMenu from "./GameMenu";
 import { GameDate, YearProgressBar } from "./GameCalendar";
 import GridStatus from "./GridStatus";
 import { getGridHealth } from "../../helpers/GridStatus";
-import {
-  reviewTutorialStep,
-  selectTutorialActions,
-} from "../../reducers/Tutorial";
+import { selectTutorialActions } from "../../reducers/Tutorial";
 import TutorialPrompt from "../tutorials/TutorialPrompt";
 import "./GameAppBar.scss";
 
@@ -122,8 +121,7 @@ export interface StateProps {
   saveError?: string;
 }
 
-type TutorialCampaignMenuAction =
-  "restart" | "review" | "earlier" | "next" | "practice";
+type TutorialCampaignMenuAction = "earlier" | "next" | "practice";
 
 export interface DispatchProps {
   onEvidence?: (target: EvidenceTargetType) => void;
@@ -241,9 +239,7 @@ export function GameAppBar(props: Props) {
     props;
   const date = game.date;
   const now = getTimeFromTimeline(date.minute, game.timeline);
-  const [menuAnchorEl, setMenuAnchorEl] = React.useState<HTMLElement | null>(
-    null,
-  );
+  const [menuOpen, setMenuOpen] = React.useState(false);
   const online = useOnline();
   // The Scenario tool opens by navigation (see evidenceCard); there is nothing in it to point at
   React.useEffect(() => {
@@ -286,6 +282,8 @@ export function GameAppBar(props: Props) {
   const multiplayer = game.multiplayer;
   const inMultiplayer = !!multiplayer;
   const clock = multiplayer?.clock;
+  const startingGridDeadline = clock?.startingGridDeadline;
+  const inlineCountdown = couchSeat && startingGridDeadline !== undefined;
   const speed = clock?.selectedSpeed ?? game.speed;
   // Undefined outside a tutorial, and on the last one - so this doubles as "is there a next
   // tutorial to offer?" for the menu item below.
@@ -298,7 +296,6 @@ export function GameAppBar(props: Props) {
   const chapterIndex = inCampaign
     ? TUTORIALS.findIndex(({ id }) => id === game.scenarioId)
     : -1;
-  const canReview = inCampaign && game.tutorialStep > 0;
   const chapterComplete =
     inCampaign && !!tutorialSteps && game.tutorialStep >= tutorialSteps.length;
   const hasPracticeGrid = inCampaign && hasTutorialPracticeGrid();
@@ -309,16 +306,15 @@ export function GameAppBar(props: Props) {
   const { onCampaignAction } = props;
   const campaignAction = React.useCallback(
     (action: TutorialCampaignMenuAction) => {
-      setMenuAnchorEl(null);
+      setMenuOpen(false);
       onCampaignAction?.(action);
     },
     [onCampaignAction],
   );
-  const handleMenuClick = (event: React.MouseEvent<HTMLElement>) =>
-    setMenuAnchorEl(event.currentTarget);
-  const handleMenuClose = () => setMenuAnchorEl(null);
+  const handleMenuClick = () => setMenuOpen(true);
+  const handleMenuClose = () => setMenuOpen(false);
   const handleQuit = React.useCallback(() => {
-    setMenuAnchorEl(null);
+    setMenuOpen(false);
     onQuit();
     restoreMenuFocus("[data-main-action]");
   }, [onQuit]);
@@ -374,13 +370,16 @@ export function GameAppBar(props: Props) {
   const menu = React.useMemo(
     () => (
       <GameMenu
-        anchorEl={menuAnchorEl}
+        open={menuOpen}
         online={online}
         onOpen={handleMenuClick}
         onClose={handleMenuClose}
       >
-        <MenuItem onClick={onManual}>Manual</MenuItem>
-        <MenuItem
+        <Button size="large" onClick={onManual}>
+          Manual
+        </Button>
+        <Button
+          size="large"
           onClick={() => {
             if (window.electrifyCouch) {
               handleMenuClose();
@@ -392,79 +391,77 @@ export function GameAppBar(props: Props) {
           }}
         >
           Settings
-        </MenuItem>
+        </Button>
         {!steamAvailable && (
-          <MenuItem onClick={props.onAchievements}>Achievements</MenuItem>
+          <Button size="large" onClick={props.onAchievements}>
+            Achievements
+          </Button>
         )}
         {!inMultiplayer && (
-          <MenuItem onClick={props.onSavedGames}>Saved games</MenuItem>
+          <Button size="large" onClick={props.onSavedGames}>
+            Saved games
+          </Button>
         )}
         {props.onFeedback && (
-          <MenuItem
+          <Button
+            size="large"
             onClick={() => {
               handleMenuClose();
               props.onFeedback?.(game.scenarioId);
             }}
           >
             Share feedback
-          </MenuItem>
+          </Button>
         )}
         {/* Mid-tutorial, the thing a player who has seen enough wants is the next tutorial,
-              not the scenario list they would have to go back through to reach it */}
-        {inCampaign && canReview && (
-          <MenuItem onClick={() => campaignAction("review")}>
-            Review this chapter
-          </MenuItem>
-        )}
+              not the scenario list they would have to go back through to reach it. A chapter
+              advances when it is done; the menu offers no way to cut it short */}
         {inCampaign && chapterIndex > 0 && (
-          <MenuItem onClick={() => campaignAction("earlier")}>
+          <Button size="large" onClick={() => campaignAction("earlier")}>
             Earlier chapters
-          </MenuItem>
+          </Button>
         )}
-        {nextTutorial && (
-          <MenuItem
-            onClick={() => {
-              if (inCampaign) campaignAction("next");
-              else onNextTutorial(nextTutorial.id);
-            }}
-          >
-            {inCampaign
-              ? chapterComplete
-                ? "Next chapter"
-                : "Skip chapter"
-              : "Next tutorial"}
-          </MenuItem>
-        )}
-        {inCampaign && (
-          <MenuItem onClick={() => campaignAction("restart")}>
-            Restart chapter
-          </MenuItem>
-        )}
+        {inCampaign
+          ? chapterComplete &&
+            nextTutorial && (
+              <Button size="large" onClick={() => campaignAction("next")}>
+                Next chapter
+              </Button>
+            )
+          : nextTutorial && (
+              <Button
+                size="large"
+                onClick={() => onNextTutorial(nextTutorial.id)}
+              >
+                Next tutorial
+              </Button>
+            )}
         {hasPracticeGrid && (
-          <MenuItem onClick={() => campaignAction("practice")}>
+          <Button size="large" onClick={() => campaignAction("practice")}>
             Practice on your grid
-          </MenuItem>
+          </Button>
         )}
-        <MenuItem onClick={handleQuit}>
+        <Button size="large" onClick={handleQuit}>
           {isTutorial ? "Main menu" : inMultiplayer ? "Leave" : "Save & Quit"}
-        </MenuItem>
+        </Button>
         {process.env.REACT_APP_DESKTOP === "true" &&
           isDesktopApp() &&
           !window.electrifyCouch && (
-            <MenuItem
+            <Button
+              size="large"
               onClick={() => {
                 handleMenuClose();
                 void getDesktop()?.quit();
               }}
             >
               Quit
-            </MenuItem>
+            </Button>
           )}
       </GameMenu>
     ),
     // eslint-disable-next-line react-hooks/exhaustive-deps
     [
-      menuAnchorEl,
+      menuOpen,
       online,
       onManual,
       onSettings,
@@ -480,7 +477,6 @@ export function GameAppBar(props: Props) {
       isTutorial,
       inCampaign,
       chapterIndex,
-      canReview,
       chapterComplete,
       hasPracticeGrid,
       campaignAction,
@@ -604,14 +600,31 @@ export function GameAppBar(props: Props) {
         <Typography
           component="p"
           variant="body2"
-          sx={{ px: 2, py: 0.5 }}
+          sx={{
+            px: 2,
+            py: 0.5,
+            ...(inlineCountdown && {
+              "@media (max-width: 480px)": {
+                fontSize: "var(--font-size-caption-sm)",
+              },
+            }),
+          }}
           role="status"
         >
+          {inlineCountdown && (
+            <>
+              <StartingGridCountdown
+                key={startingGridDeadline}
+                deadline={startingGridDeadline}
+              />
+              {". "}
+            </>
+          )}
           {clock?.ready
             ? "Waiting for the other companies."
-            : clock?.startingGridDeadline !== undefined
+            : startingGridDeadline !== undefined
               ? "Finish your grid before the countdown ends."
-              : "Pay cash to build instantly. The first ready company starts a 60-second countdown."}
+              : "Setup phase: Facilities and connections built instantly."}
         </Typography>
       )}
       {!singleRow && statusRow}
@@ -712,12 +725,6 @@ const mapDispatchToProps = (dispatch: AppDispatch): DispatchProps => {
       const { game } = getStore().getState();
       if (!isActiveTutorialCampaign()) return;
       switch (action) {
-        case "restart":
-          confirmTutorialChapterRestart(dispatch);
-          break;
-        case "review":
-          dispatch(reviewTutorialStep(0));
-          break;
         case "earlier":
           dispatch(
             dialogOpen({
@@ -756,10 +763,8 @@ const mapDispatchToProps = (dispatch: AppDispatch): DispatchProps => {
         case "next": {
           const next = getNextTutorial(game.scenarioId);
           const steps = getScenario(game.scenarioId)?.tutorialSteps;
-          if (!next || !steps) break;
-          if (game.tutorialStep >= steps.length)
-            confirmTutorialChapterAdvance(dispatch, game.scenarioId, next.id);
-          else confirmTutorialChapterSkip(dispatch, game.scenarioId, next.id);
+          if (!next || !steps || game.tutorialStep < steps.length) break;
+          confirmTutorialChapterAdvance(dispatch, game.scenarioId, next.id);
           break;
         }
         case "practice":

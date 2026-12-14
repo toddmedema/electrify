@@ -681,7 +681,10 @@ it("shows a town's plant capacity without a vacant site limit", () => {
 it("starts construction on exactly the inspected tile and keeps building locked", () => {
   setControllerInput();
   const game = ready();
-  const tile = connectableTiles(game)[0];
+  // Rivers and single lakes carry wires but are not building sites.
+  const tile = connectableTiles(game).find(
+    ({ terrain }) => terrain !== "river" && terrain !== "lake",
+  )!;
   const quote = regionalConnectionQuote(game, tile.id)!;
   const before = currentTick(game)!.cash;
   const { store } = show(game);

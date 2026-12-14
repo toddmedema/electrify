@@ -46,7 +46,7 @@ import type {
   TerritoryTileId,
   UtilityAcquisitionId,
 } from "../../Types";
-import { TERRAIN_LABELS } from "../../data/TerrainLabels";
+import { terrainLabel } from "../../data/TerrainLabels";
 import {
   territoryMapTileKey,
   type TerritoryMapTileKey,
@@ -698,8 +698,12 @@ function TileNetwork(props: Props) {
     if (tutorialActions && activated.operatingFacility)
       dispatch(tutorialInspectedMapFacility(activated.operatingFacility.id));
     setRailSite(undefined);
+    const couchController =
+      window.electrifyCouch?.role === "seat" &&
+      document.documentElement.hasAttribute("data-controller-input");
     if (
       showBuildRail &&
+      !couchController &&
       activated.owned &&
       (regional
         ? activated.buildSite
@@ -716,11 +720,12 @@ function TileNetwork(props: Props) {
     ? (operatingFacility?.name ??
       (tile.city
         ? (tile.city.name ?? citySizeLabel(tile.city.size))
-        : (view?.facility?.name ?? TERRAIN_LABELS[tile.terrain])))
+        : (view?.facility?.name ?? terrainLabel(tile))))
     : "Tile";
   const preferredSite =
     candidate ??
     (building || (view?.owned && view.connection) ? tile?.id : railSite);
+  const showBuildHere = building && buildAllowed;
   const openRailProject = (
     selection: ProjectSelection | undefined,
     dropSite?: ReadyProjectSite,
@@ -920,7 +925,9 @@ function TileNetwork(props: Props) {
         <TileInspectionSurface
           map={map}
           showClose
+          fitContent={showBuildHere}
           hidden={inspectionHidden}
+          shareInput={tutorialStep?.id === "electricity.readOutput"}
           title={title}
           titleIconSrc={buildingFacility && facilityIconSrc(buildingFacility)}
           operatingFacility={
@@ -1110,7 +1117,7 @@ function TileNetwork(props: Props) {
                 showHeading={!acquirableTown}
               />
             )}
-            {building && buildAllowed && (
+            {showBuildHere && (
               <Button variant="contained" onClick={() => startProject(view)}>
                 Build here
               </Button>

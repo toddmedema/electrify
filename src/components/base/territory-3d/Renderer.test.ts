@@ -1,9 +1,15 @@
+import { buildSelectionBorder } from "./BorderGeometry";
+import { getCityBuildingsModel } from "./CityBuildings";
+import { getCityStreetModel } from "./CityStreets";
 import { facingDam, hydroTerrain } from "./HydroWater";
 import { WATERSHED_LEVEL_OFFSETS } from "./WaterSurface";
 import { hailModel, hailstoneRise } from "./Hailstones";
 import { TICK_MS } from "../../../Constants";
 import { facilityContactModel } from "./ContactShadows";
-import { GRID_CONDUCTOR_MATERIAL } from "./HighQualitySurface";
+import {
+  GRID_CONDUCTOR_MATERIAL,
+  TERRAIN_SURFACE_MATERIAL,
+} from "./HighQualitySurface";
 import { MeshBuilder } from "./MeshBuilder";
 import { MapRenderer } from "./Renderer";
 import { OCEAN_WATER_MATERIAL } from "./OceanShader";
@@ -367,6 +373,110 @@ it.each(["wind", "offshore-wind"] as const)(
     renderer.dispose();
   },
 );
+test.each(["standard", "high"] as const)(
+  "draws %s city streets below selection and buildings above it",
+  (graphicsQuality) => {
+    const { renderer, gl } = setup();
+    const selection = buildSelectionBorder({
+      id: "green-uplands:site-1",
+      territoryId: "green-uplands",
+      q: 0,
+      r: 0,
+      terrain: "city",
+      siteKind: "open-land",
+      maxPeakW: Infinity,
+    });
+    const adjacentEdges = 0b000001;
+    const streets = getCityStreetModel({ q: 0, r: 0, adjacentEdges });
+    const buildings = getCityBuildingsModel(
+      { variant: 0, adjacentEdges, hasTower: false },
+      graphicsQuality,
+    );
+    renderer.update(
+      [
+        { ...selection, id: "city-streets", model: streets },
+        { ...selection, id: "city-buildings", model: buildings },
+        selection,
+      ],
+      { ...frame, graphicsQuality, motionAllowed: false },
+    );
+    flush(0);
+    // Identify each mesh by its distinct vertex count. A building can also
+    // appear in the earlier shadow pass, so compare its final draw.
+    const vertices = (part: MapModel["parts"][number]) =>
+      part.mesh.positions.length / 3;
+    const counts = [
+      ...streets.parts,
+      ...buildings.parts,
+      ...selection.model.parts,
+    ].map(vertices);
+    expect(new Set(counts).size).toBe(counts.length);
+    const draws = gl.drawArraysInstanced.mock.calls.map(([, , count]) => count);
+    const border = draws.indexOf(vertices(selection.model.parts[0]));
+    expect(border).toBeGreaterThanOrEqual(0);
+    expect(streets.parts).toHaveLength(2);
+    for (const street of streets.parts) {
+      const road = draws.lastIndexOf(vertices(street));
+      expect(road).toBeGreaterThanOrEqual(0);
+      expect(road).toBeLessThan(border);
+    }
+    expect(draws.lastIndexOf(vertices(buildings.parts[0]))).toBeGreaterThan(
+      border,
+    );
+    renderer.dispose();
+  },
+);
+
+it("keeps High water surfaces outside the moving ground shadow pass", () => {
+  const { renderer, gl } = setup();
+  const [instance] = scene(false);
+  const terrains = ["city", "river", "lake", "ocean"] as const;
+  const terrain = terrains.map((kind, index) => ({
+    ...instance,
+    id: `terrain:${kind}`,
+    model: getTerrainModel(kind),
+    position: tilePosition3D({ q: index, r: 0 }),
+  }));
+  const paint = new Map<number, number>();
+  const materialIds = new Map<unknown, number>();
+  let boundBuffer: unknown;
+  let reference = -1;
+  gl.bindBuffer.mockImplementation((_target, buffer) => {
+    boundBuffer = buffer;
+  });
+  gl.bufferSubData.mockImplementation(
+    (_target, _offset, pose: Float32Array) => {
+      materialIds.set(boundBuffer, pose[22]);
+    },
+  );
+  gl.stencilFunc.mockImplementation((_func, value) => {
+    reference = value;
+  });
+  gl.drawArraysInstanced.mockImplementation(() => {
+    const material = materialIds.get(boundBuffer);
+    if (material !== undefined && !paint.has(material))
+      paint.set(material, reference);
+  });
+  const high = {
+    ...frame,
+    graphicsQuality: "high",
+    motionAllowed: false,
+  } as const;
+  for (const horizontal of [-0.6, 0.6]) {
+    paint.clear();
+    renderer.update(terrain, {
+      ...high,
+      lighting: { ...high.lighting, direction: [horizontal, 0.6, 0.53] },
+    });
+    flush(horizontal < 0 ? 0 : 16);
+    expect(paint.get(TERRAIN_SURFACE_MATERIAL)).toBe(1);
+    expect(paint.get(6)).toBe(0); // River
+    expect(paint.get(2)).toBe(0); // Lake
+    expect(paint.get(OCEAN_WATER_MATERIAL)).toBe(0);
+  }
+  renderer.dispose();
+});
+
 it("draws the three existing border batches above relief, without depth writes or covering foreground objects", () => {
   const { renderer, gl } = setup();
   const part = (
@@ -547,6 +657,79 @@ it("checks GPU errors on allocation without synchronizing an animated buffer upd
   renderer.update(scene(), { ...frame, width: frame.width + 1 });
   flush(2000);
   expect(gl.getError).toHaveBeenCalledTimes(2);
+  renderer.dispose();
+});
+
+it.each([
+  ["SwiftShader", "high", 1],
+  ["SwiftShader", "standard", 3],
+  ["ANGLE Metal Renderer", "high", 3],
+] as const)(
+  "paces only decorative software High frames on %s at %s",
+  (backend, graphicsQuality, expectedFrames) => {
+    const gl = Object.assign(mockContext(), {
+      getExtension: () => ({ UNMASKED_RENDERER_WEBGL: 0x9246 }),
+      getParameter: () => backend,
+    });
+    const { renderer } = setup(gl);
+    const instances = scene();
+    const view = { ...frame, width: 1920, height: 1080, graphicsQuality };
+    renderer.update(instances, view);
+    flush(0);
+    flush(16);
+    flush(64);
+    expect(renderer.diagnostics()).toMatchObject({
+      frames: expectedFrames,
+      graphicsQuality,
+    });
+    expect(callbacks.size).toBe(1);
+
+    flush(100);
+    const animated = renderer.diagnostics();
+    expect(animated.frames).toBe(expectedFrames + 1);
+    expect(animated.phases["facility-0"]).toBeGreaterThan(0);
+    renderer.update(instances, { ...view, cameraX: 1 });
+    flush(116);
+    expect(renderer.diagnostics().frames).toBe(animated.frames + 1);
+    renderer.update(scene(false), { ...view, cameraX: 1 });
+    flush(132);
+    expect(renderer.diagnostics().frames).toBe(animated.frames + 2);
+    expect(callbacks.size).toBe(0);
+    renderer.dispose();
+  },
+);
+
+it("lets other work run after a slow software High draw without delaying new map input", () => {
+  const gl = Object.assign(mockContext(), {
+    getExtension: () => ({ UNMASKED_RENDERER_WEBGL: 0x9246 }),
+    getParameter: () => "SwiftShader",
+  });
+  const { renderer } = setup(gl);
+  const instances = scene();
+  const view = {
+    ...frame,
+    width: 1920,
+    height: 1080,
+    graphicsQuality: "high" as const,
+  };
+  renderer.update(instances, view);
+  flush(0);
+
+  // The previous draw and main-thread work occupied five nominal 100 ms
+  // intervals. Don't immediately submit another decorative draw.
+  flush(500);
+  expect(renderer.diagnostics().frames).toBe(1);
+  flush(999);
+  expect(renderer.diagnostics().frames).toBe(1);
+  flush(1000);
+  expect(renderer.diagnostics().frames).toBe(2);
+
+  // A changed camera remains responsive even during the next cooldown.
+  flush(1500);
+  expect(renderer.diagnostics().frames).toBe(2);
+  renderer.update(instances, { ...view, cameraX: 1 });
+  flush(1516);
+  expect(renderer.diagnostics().frames).toBe(3);
   renderer.dispose();
 });
 
@@ -1747,9 +1930,10 @@ it.each([false, true])(
       },
     ];
     const expected = [
+      [landProgram, 0], // Land receivers
       ["ocean", 0],
       ["ocean", 0],
-      [landProgram, 0],
+      [landProgram, 0], // Opaque casters
       [landProgram, 1],
     ];
     renderer.update(instances, frame);

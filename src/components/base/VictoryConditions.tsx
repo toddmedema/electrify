@@ -6,7 +6,11 @@ import { Box, Typography } from "@mui/material";
 import { objectiveGoalGroups } from "../../helpers/ObjectivePresentation";
 import { formatLargeMassApprox, KG_PER_MEGATONNE } from "../../helpers/Units";
 import { useUnits } from "./UnitsContext";
-import { scoreLabel, scoreRuleText } from "../../helpers/Scoring";
+import {
+  scoredPublicRateTarget,
+  scoreLabel,
+  scoreRuleText,
+} from "../../helpers/Scoring";
 import { scenarioObjectiveDefinitions } from "../../helpers/ObjectiveRules";
 import {
   reliabilityRuleText,
@@ -31,7 +35,7 @@ export default function VictoryConditions({
   );
   const rules = scoreRuleText(
     scenario.ownership,
-    scenario.dollarsPerkWh,
+    scoredPublicRateTarget(scenario),
     formatLargeMassApprox(KG_PER_MEGATONNE, units),
     currency,
   );

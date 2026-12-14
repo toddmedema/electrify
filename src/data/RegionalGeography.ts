@@ -1,10 +1,20 @@
 import type { LocationType, TerrainType } from "../Types";
+import { isCityTerrain } from "../helpers/CityTerrain";
 import { closestHexEdge, HEX_NEIGHBORS } from "../helpers/HexNeighbors";
 import { cos } from "../helpers/Libm";
 import type { DataCenterCustomerSources } from "./DataCenterCustomers";
 import { territoryCoordinateHash } from "./Territories";
+import type { TerritoryTileDefinition } from "./TerritoryTiles";
 import terrainAtlas from "./RegionalTerrain.json";
+import urbanAtlas from "./RegionalUrban.json";
+import {
+  LA_WILDFIRE_FOOTPRINT,
+  LA_WILDFIRE_SCENARIO_ID,
+} from "./WildfireFootprints";
 import waterAtlas from "./RegionalWater.json";
+import { coarsePhysicalWater } from "./PhysicalWater";
+import { catalogueWater } from "./PhysicalSoloWater";
+import { regionalProjection } from "./RegionalProjection";
 
 export interface HexCoordinate {
   q: number;
@@ -27,9 +37,9 @@ export function regionalHexes(radius: number): HexCoordinate[] {
 }
 
 type Ridge = readonly [q: number, r: number, width: number];
-export type RegionalMapVersion = 1 | 2 | 3;
+export type RegionalMapVersion = 1 | 2 | 3 | 4;
 export type RegionalGroundClimate = "arid" | "dry" | "temperate" | "lush";
-export const CURRENT_REGIONAL_MAP_VERSION = 3;
+export const CURRENT_REGIONAL_MAP_VERSION = 4;
 
 const terrainEntries: Readonly<
   Partial<Record<string, readonly (string | number)[]>>
@@ -278,6 +288,51 @@ const waterEntries: Readonly<
   Partial<Record<string, readonly (string | number)[]>>
 > = waterAtlas.regions;
 const coreHexes = regionalHexes(REGIONAL_MAP_RADIUS);
+const urbanRegions: Readonly<Partial<Record<string, string>>> =
+  urbanAtlas.regions;
+const urbanIndices = new Map(
+  regionalHexes(urbanAtlas.radius).map(({ q, r }, index) => [
+    `${q}:${r}`,
+    index,
+  ]),
+);
+
+/** City terrain joined to the grid hub by adjacent City hexes. */
+export function connectedCityTiles<
+  T extends HexCoordinate &
+    Pick<
+      TerritoryTileDefinition,
+      "terrain" | "urbanRiver" | "passageOnly" | "waterMask"
+    >,
+>(tiles: Iterable<T>, home: HexCoordinate): T[] {
+  const key = ({ q, r }: HexCoordinate) => `${q}:${r}`;
+  const urban = new Map(
+    Array.from(tiles)
+      .filter(
+        (tile) =>
+          isCityTerrain(tile) ||
+          (tile.q === home.q &&
+            tile.r === home.r &&
+            (tile.passageOnly ||
+              (tile.terrain === "lake" && !!tile.waterMask))),
+      )
+      .map((tile) => [key(tile), tile]),
+  );
+  const core = urban.get(key(home));
+  if (!core) return [];
+  const connected = [core];
+  urban.delete(key(home));
+  for (const { q, r } of connected) {
+    for (const [dq, dr] of HEX_NEIGHBORS) {
+      const neighbor = key({ q: q + dq, r: r + dr });
+      const tile = urban.get(neighbor);
+      if (!tile) continue;
+      connected.push(tile);
+      urban.delete(neighbor);
+    }
+  }
+  return connected;
+}
 
 const regionalWaterCells = new Map(
   coreHexes.map((cell) => [
@@ -612,6 +667,11 @@ export interface RegionalGeography {
   offshore?: GeographicPoint;
   groundClimate?: RegionalGroundClimate;
   terrainAt: (cell: HexCoordinate) => TerrainType;
+  urbanRiverAt: (cell: HexCoordinate) => boolean;
+  landTerrainAt: (cell: HexCoordinate) => TerrainType;
+  waterMaskAt?: (cell: HexCoordinate) => number | undefined;
+  passageOnlyAt?: (cell: HexCoordinate) => boolean;
+  seasonalLakeAt?: (cell: HexCoordinate) => boolean;
 }
 
 export function getRegionalGeography(
@@ -620,6 +680,7 @@ export function getRegionalGeography(
   scenarioId: number,
   sources?: DataCenterCustomerSources,
   version: RegionalMapVersion = 2,
+  includeCity = true,
 ): RegionalGeography {
   const sample = terrainSample(location);
   const entry = Object.hasOwn(waterEntries, location.id)
@@ -629,6 +690,9 @@ export function getRegionalGeography(
     entry &&
     Math.abs(Number(entry[0]) - location.lat) < 0.05 &&
     Math.abs(Number(entry[1]) - location.long) < 0.05;
+  const terrainVersion = version === 4 ? 3 : version;
+  const physical = version === 4 ? catalogueWater(location) : undefined;
+  const projection = physical ? regionalProjection(location) : undefined;
   const region =
     sameLocation && Object.hasOwn(RESEARCHED_REGIONS, location.id)
       ? RESEARCHED_REGIONS[location.id]
@@ -659,7 +723,7 @@ export function getRegionalGeography(
   const offshore =
     mappedCoast ?? (location.offshore ? nearestOffshore(location) : undefined);
   const water = new Map<string, TerrainType>();
-  if (typeof samples === "string") {
+  if (!physical && typeof samples === "string") {
     coreHexes.forEach(({ q, r }, index) => {
       const terrain =
         WATER_TERRAIN[samples[index] as keyof typeof WATER_TERRAIN];
@@ -670,14 +734,16 @@ export function getRegionalGeography(
     if (version !== 1 && !mappedCoast) classifyInlandWater(water);
   }
   const additions = version !== 1 ? region?.riverAddedInVersion2 : undefined;
-  for (const [q, r] of [...(region?.river ?? []), ...(additions ?? [])]) {
+  for (const [q, r] of physical
+    ? []
+    : [...(region?.river ?? []), ...(additions ?? [])]) {
     const key = `${q}:${r}`;
     if (!water.has(key)) water.set(key, "river");
   }
   // Fill missing coverage for an explicitly declared resource. An offshore weather
   // point supplies the direction. A watershed without sampled geography gets a schematic river.
   const salt = `regional-landscape-v1:${location.id}:${location.lat}:${location.long}`;
-  if (offshore && ![...water.values()].includes("ocean")) {
+  if (!physical && offshore && ![...water.values()].includes("ocean")) {
     const { east, south, distance } = towardOffshore(location, offshore);
     for (const { q, r } of coreHexes) {
       const projection =
@@ -698,7 +764,8 @@ export function getRegionalGeography(
   // Version 1 match saves replay the published board from the original samples.
   if (version !== 1) routeRivers(water);
   const exits = version !== 1 ? riverExits(water) : [];
-  const extendsCoast = version === 3 && [...water.values()].includes("ocean");
+  const extendsCoast =
+    terrainVersion === 3 && [...water.values()].includes("ocean");
   // Texture between landmarks is schematic and fixed to the location, across starts and saves.
   const treeChance =
     region?.treeCover === "wooded"
@@ -706,24 +773,43 @@ export function getRegionalGeography(
       : region?.treeCover === "sparse"
         ? 12
         : 25;
-  const terrainAt = ({ q, r }: HexCoordinate): TerrainType => {
-    if (q === 0 && r === 0) return "plains";
-    const wet = water.get(`${q}:${r}`);
-    if (wet) return wet;
-    const beyondAtlas = hexRadius({ q, r }) - REGIONAL_MAP_RADIUS;
-    if (
-      beyondAtlas > 0 &&
-      exits.some(
-        (exit) =>
-          q === exit.q + beyondAtlas * exit.dq &&
-          r === exit.r + beyondAtlas * exit.dr,
-      )
-    )
-      return "river";
-    if (version === 3 && sample) {
+  const urban =
+    sameLocation && Object.hasOwn(urbanRegions, location.id)
+      ? urbanRegions[location.id]
+      : undefined;
+  const wildfireTerrain =
+    scenarioId === LA_WILDFIRE_SCENARIO_ID
+      ? new Set<string>(LA_WILDFIRE_FOOTPRINT)
+      : undefined;
+  const urbanLand = (q: number, r: number) => {
+    const key = `${q}:${r}`;
+    const index = urbanIndices.get(key);
+    return (
+      includeCity &&
+      !wildfireTerrain?.has(`frontier:${key}`) &&
+      ((q === 0 && r === 0) || (index !== undefined && urban?.[index] === "u"))
+    );
+  };
+  const wetAt = ({ q, r }: HexCoordinate) =>
+    physical && projection
+      ? (
+          physical({ q, r }) ?? {
+            terrain: coarsePhysicalWater(projection, { q, r }),
+          }
+        ).terrain
+      : water.get(`${q}:${r}`);
+  const urbanRiverAt = ({ q, r }: HexCoordinate) =>
+    wetAt({ q, r }) === "river" &&
+    (urbanLand(q, r) ||
+      HEX_NEIGHBORS.filter(
+        ([dq, dr]) =>
+          !wetAt({ q: q + dq, r: r + dr }) && urbanLand(q + dq, r + dr),
+      ).length >= 3);
+  const landTerrainAt = ({ q, r }: HexCoordinate): TerrainType => {
+    if (urbanLand(q, r)) return "city";
+    if (terrainVersion === 3 && sample) {
       const index = terrainIndices.get(`${q}:${r}`);
       const code = index === undefined ? "" : (sample.terrain[index] ?? "");
-      if (code === "o" && beyondAtlas > 0 && extendsCoast) return "ocean";
       return SAMPLED_TERRAIN[code] ?? "plains";
     }
     const roll = territoryCoordinateHash(q, r, salt) % 100;
@@ -736,11 +822,52 @@ export function getRegionalGeography(
       return "hills";
     return roll < treeChance ? "forest" : "plains";
   };
+  const hub = includeCity ? physical?.({ q: 0, r: 0 }) : undefined;
+  const connectedWaterHub = hub?.mask ? hub.terrain : undefined;
+  const terrainAt = ({ q, r }: HexCoordinate): TerrainType => {
+    const wet = wetAt({ q, r });
+    if (q === 0 && r === 0) {
+      if (physical && includeCity) {
+        if (wet === "river") return "river";
+        if (connectedWaterHub) return connectedWaterHub;
+      }
+      return includeCity ? "city" : "plains";
+    }
+    if (wet) return wet;
+    if (urbanLand(q, r)) return "city";
+    const beyondAtlas = hexRadius({ q, r }) - REGIONAL_MAP_RADIUS;
+    if (
+      beyondAtlas > 0 &&
+      exits.some(
+        (exit) =>
+          q === exit.q + beyondAtlas * exit.dq &&
+          r === exit.r + beyondAtlas * exit.dr,
+      )
+    )
+      return "river";
+    if (beyondAtlas > 0 && extendsCoast && sample) {
+      const index = terrainIndices.get(`${q}:${r}`);
+      if (index !== undefined && sample.terrain[index] === "o") return "ocean";
+    }
+    return landTerrainAt({ q, r });
+  };
   return {
     city,
     utility,
     offshore,
     groundClimate: sample?.groundClimate,
     terrainAt,
+    urbanRiverAt,
+    landTerrainAt,
+    ...(physical
+      ? {
+          waterMaskAt: (cell: HexCoordinate) => physical(cell)?.mask,
+          seasonalLakeAt: (cell: HexCoordinate) =>
+            physical(cell)?.seasonalLake === true,
+          passageOnlyAt: (cell: HexCoordinate) =>
+            (connectedWaterHub === "ocean" && cell.q === 0 && cell.r === 0) ||
+            physical(cell)?.passageOnly === true,
+        }
+      : {}),
   };
 }

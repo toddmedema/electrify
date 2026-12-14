@@ -21,6 +21,7 @@ import {
   naturalGasYearsToBuild,
 } from "../helpers/BuildLeadTime";
 import { LCWH } from "../helpers/Financials";
+import { facilityLandMarket } from "../helpers/FacilityLand";
 import { buildStorySnapshot } from "../helpers/Story";
 import { getDateFromMinute, MINUTES_PER_MONTH } from "../helpers/DateTime";
 import { hasFuelPrices } from "./FuelPrices";
@@ -317,6 +318,11 @@ export function airborneWindCostPerW(year: number): number {
   return costBetween(year, 2028, 7, 2035, 4.1);
 }
 
+interface FacilityQuoteOptions {
+  inherited?: boolean;
+  pinnedHydroSiteId?: string;
+}
+
 export function GENERATORS(
   state: GameType,
   peakW: number,
@@ -326,7 +332,7 @@ export function GENERATORS(
   airborneWindSpeedsKph: number[] = [],
   territoryId?: TerritoryId,
   tileId?: TerritoryTileId,
-  pinnedHydroSiteId?: string,
+  { inherited, pinnedHydroSiteId }: FacilityQuoteOptions = {},
 ) {
   const magnitude = log10(peakW) - 6; // 0 = 1MW, 4 = 10GW (+1 for each 10x)
   const year = state.date.year;
@@ -906,6 +912,9 @@ export function GENERATORS(
   // update with calculations that occur across all entries, like difficulty multipliers
   const difficulty = DIFFICULTIES[state.difficulty];
   const inflation = getCostInflation(state);
+  const requestedMarket = inherited
+    ? undefined
+    : facilityLandMarket(state, inflation, tileId);
   generators = generators.filter((g: GeneratorShoppingType) => {
     const selectedTileId =
       tileId ??
@@ -945,6 +954,14 @@ export function GENERATORS(
     g.buildCost *= terrain.buildCost;
     g.buildCost *=
       currentStoryEffects.buildCostMultipliersByFuel?.[g.fuel] || 1;
+    if (requestedMarket) {
+      const market =
+        selectedTileId === tileId
+          ? requestedMarket
+          : facilityLandMarket(state, inflation, selectedTileId);
+      g.landCost = market(g);
+      g.buildCost += g.landCost;
+    }
     g.annualOperatingCost *= difficulty.expensesOM * inflation;
     if (g.variableOperatingCostPerMWh !== undefined) {
       g.variableOperatingCostPerMWh *= difficulty.expensesOM * inflation;
@@ -1005,6 +1022,7 @@ export function STORAGE(
   state: GameType,
   peakWh: number,
   tileId?: TerritoryTileId,
+  { inherited }: FacilityQuoteOptions = {},
 ) {
   // 0 = 1MW, 4 = 10GW (+1 for each 10x)
   const magnitude = log10(peakWh) - 6;
@@ -1108,6 +1126,9 @@ export function STORAGE(
   // update with calculations that occur across all entries, like difficulty multipliers
   const difficulty = DIFFICULTIES[state.difficulty];
   const inflation = getCostInflation(state);
+  const requestedMarket = inherited
+    ? undefined
+    : facilityLandMarket(state, inflation, tileId);
   storage = storage.filter((g: StorageShoppingType) => {
     applyLegacyStorageEra(state, g);
     const mod = facilityModifier(state, g.name);
@@ -1134,6 +1155,14 @@ export function STORAGE(
         : undefined);
     const terrain = getTerrainModifiers(state, undefined, selectedTileId);
     g.buildCost *= terrain.buildCost;
+    if (requestedMarket) {
+      const market =
+        selectedTileId === tileId
+          ? requestedMarket
+          : facilityLandMarket(state, inflation, selectedTileId);
+      g.landCost = market(g);
+      g.buildCost += g.landCost;
+    }
     g.annualOperatingCost *= difficulty.expensesOM * inflation;
     g.yearsToBuild *= difficulty.buildTime * terrain.buildTime;
     if (
@@ -1178,7 +1207,7 @@ export function getBuildFacilityQuote(
           game.timeline.map((tick) => tick.windAirborneKph),
           territoryId,
           tileId,
-          pinnedHydroSiteId,
+          { pinnedHydroSiteId },
         )
       : STORAGE(game, requested.peakWh, tileId);
   let quote = options.find(

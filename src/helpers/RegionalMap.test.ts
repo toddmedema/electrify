@@ -2,6 +2,7 @@ import { readFileSync } from "node:fs";
 import { waterPorts } from "../components/base/TerritoryHexGeometry";
 import { resolve } from "node:path";
 import {
+  connectedCityTiles,
   getRegionalGeography,
   hexRadius,
   regionalHexes,
@@ -183,11 +184,15 @@ it.each([
   { city: "Belgrade", q: 0, r: -5, ports: [1, 5] },
   { city: "MexicoCity", q: -3, r: -2, ports: [0] },
 ])(
-  "keeps the river approach stable at $city's opening map edge",
+  "keeps the published river approach at the $city opening map edge",
   ({ city, q, r, ports }) => {
     const game = createGame({ scenarioId: 106, seed: 931 });
     const location = cities[city];
-    const board = regionalMapViews({ ...game, location });
+    const board = regionalMapViews({
+      ...game,
+      location,
+      regionalMapVersion: 3,
+    });
     const cell = board.find(({ tile }) => tile.q === q && tile.r === r)!;
     expect(cell.tile.terrain).toBe("river");
     const visibleTerrain = new Map(
@@ -196,7 +201,13 @@ it.each([
     expect(waterPorts(cell.tile, visibleTerrain, cell.offMapRiverEdge)).toEqual(
       ports,
     );
-    const { terrainAt } = getRegionalGeography(location, 2026, 106);
+    const { terrainAt } = getRegionalGeography(
+      location,
+      2026,
+      106,
+      undefined,
+      3,
+    );
     const expandedTerrain = new Map(
       regionalHexes(REGIONAL_MAP_RADIUS + 1).map((coordinate) => [
         `${coordinate.q},${coordinate.r}`,
@@ -325,7 +336,7 @@ it("keeps every selectable city's center and renders it without a customer-sourc
     expect(geography.groundClimate).toMatch(/^(arid|dry|temperate|lush)$/);
     expect(geography.city).toMatch(/\S/);
     expect(geography.utility).toMatch(/\S/);
-    expect(geography.terrainAt({ q: 0, r: 0 })).toBe("plains");
+    expect(geography.terrainAt({ q: 0, r: 0 })).toBe("city");
   }
 });
 
@@ -340,7 +351,7 @@ it("honors offshore and hydro metadata on an embedded location without an atlas 
   const terrainAt = getRegionalGeography(embedded, 2026, 999).terrainAt;
   const terrains = regionalHexes(5).map(terrainAt);
   expect(terrains).toEqual(expect.arrayContaining(["river", "ocean"]));
-  expect(terrainAt({ q: 0, r: 0 })).toBe("plains");
+  expect(terrainAt({ q: 0, r: 0 })).toBe("city");
 });
 
 const positions = (game: GameType) =>
@@ -439,7 +450,10 @@ it("projects real facilities, reserves their cells and connects them to the city
   for (const view of connectable) {
     expect(view).toMatchObject({ owned: false, reserved: false });
     expect(view.tile.city).toBeUndefined();
-    expect(isGeneralBuildingLand(view.tile)).toBe(true);
+    expect(
+      isGeneralBuildingLand(view.tile) ||
+        (view.tile.terrain === "river" && !view.buildSite),
+    ).toBe(true);
     expect(
       HEX_NEIGHBORS.some(([dq, dr]) =>
         owned.has(`${view.tile.q + dq}:${view.tile.r + dr}`),
@@ -479,6 +493,46 @@ it("starts every regional map with two vacant connected sites even without a fle
   const empty = { ...game, facilities: [], commissionedHydroSiteIds: [] };
   for (const location of Object.values(cities))
     expectConnectedBuildSites({ ...empty, location });
+});
+
+it("connects every urban hex contiguous with the city grid across the catalogue", () => {
+  const game = createGame({ scenarioId: 106, seed: 931 });
+  for (const location of Object.values(cities)) {
+    const views = regionalMapViews({ ...game, location, facilities: [] });
+    const atHome = views.find(({ tile }) => tile.q === 0 && tile.r === 0)!;
+    const owned = new Set(
+      views
+        .filter(({ owned, developed }) => owned && developed)
+        .map(({ tile }) => tile.id),
+    );
+    const city = connectedCityTiles(
+      views.map(({ tile }) => tile),
+      atHome.tile,
+    );
+    expect(city.map(({ id }) => id)).toEqual(
+      expect.arrayContaining([atHome.tile.id]),
+    );
+    expect(city.every(({ id }) => owned.has(id))).toBe(true);
+    for (const tile of city.slice(1)) {
+      expect(views.find((view) => view.tile === tile)?.buildSite).toBe(true);
+    }
+    expect(
+      views.filter(
+        ({ tile, buildSite }) => buildSite && tile.terrain !== "city",
+      ).length,
+    ).toBeGreaterThanOrEqual(2);
+  }
+  for (const id of ["LA", "SF", "NewYork", "Paris", "Delhi"]) {
+    const tiles = regionalMapViews({
+      ...game,
+      location: cities[id],
+      facilities: [],
+    });
+    expect(
+      tiles.filter(({ tile, owned }) => owned && tile.terrain === "city")
+        .length,
+    ).toBeGreaterThan(1);
+  }
 });
 
 it("keeps two connected sites with a dense fleet or a Data Center start", () => {

@@ -139,6 +139,36 @@ it("includes the tutorial's sibling actions while skipping an outgoing inert scr
   expect(screen.getByText("Next step")).toHaveFocus();
 });
 
+it.each([true, false])(
+  "Up from Map layers returns to its tutorial when highlighted (%s)",
+  (highlighted) => {
+    render(
+      <div className="app_container">
+        <section className="tutorialHud">
+          <button>Next</button>
+        </section>
+        <main className="base_main">
+          <button className="territoryTileTarget">Inspect Plains</button>
+          <button
+            className={
+              highlighted
+                ? "territoryMapLayerToggle tutorialTarget"
+                : "territoryMapLayerToggle"
+            }
+          >
+            Map layers
+          </button>
+        </main>
+      </div>,
+    );
+    screen.getByText("Map layers").focus();
+    moveInputFocus("up");
+    expect(
+      screen.getByText(highlighted ? "Next" : "Inspect Plains"),
+    ).toHaveFocus();
+  },
+);
+
 it("routes portaled listbox keys through its combobox owner", () => {
   const choose = jest.fn();
   render(

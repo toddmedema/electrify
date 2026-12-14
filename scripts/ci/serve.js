@@ -40,9 +40,18 @@ function createServer(root = path.resolve("build")) {
   });
 }
 
-if (require.main === module)
-  createServer(path.resolve(process.env.E2E_BUILD_DIR || "build")).listen(
-    Number(process.env.E2E_PORT || 3100),
-    "127.0.0.1",
-  );
+if (require.main === module) {
+  const root = path.resolve(process.env.E2E_BUILD_DIR || "build");
+  if (process.argv[2] === "--verify-desktop") {
+    try {
+      require("../verify-edition-bundle").verifyEditionBundle(root, "desktop");
+    } catch (error) {
+      throw new Error(
+        `Multiplayer tests need a verified desktop renderer. Run npm run desktop:build first. ${error instanceof Error ? error.message : String(error)}`,
+        { cause: error },
+      );
+    }
+  }
+  createServer(root).listen(Number(process.env.E2E_PORT || 3100), "127.0.0.1");
+}
 module.exports = { createServer };

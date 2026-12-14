@@ -67,6 +67,7 @@ it("prices and builds on the co-op tile it picks automatically", () => {
   const site = multiplayerBuildAvailability(game, battery).tileId!;
   expect(site).toBeDefined();
   const quote = getBuildFacilityQuote(game, battery, undefined, site)!;
+  expect(quote.landCost).toBeGreaterThan(0);
   const onBuild = jest.fn();
   render(
     <GameToolMemoryContext.Provider
@@ -78,17 +79,19 @@ it("prices and builds on the co-op tile it picks automatically", () => {
   fireEvent.click(
     screen.getByRole("button", { name: "Review purchase of Lithium Battery" }),
   );
+  expect(screen.getByRole("dialog")).toHaveTextContent("Land included");
   fireEvent.click(screen.getByRole("button", { name: "Pay cash" }));
   expect(onBuild).toHaveBeenCalledWith(
     expect.objectContaining({
       name: "Battery",
       peakWh: 100e6,
+      landCost: quote.landCost,
       buildCost: quote.buildCost,
     }),
     false,
     undefined,
     site,
-    expect.any(String),
+    facilityConstructionReview(game, quote, false, site).key,
   );
 });
 

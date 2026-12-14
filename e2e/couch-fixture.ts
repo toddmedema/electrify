@@ -27,10 +27,12 @@ const defaultDevices: Device[] = ["101", "202"].map((id) => ({
     menu: { label: id === "101" ? "Start" : "Options" },
     menuAlt: { label: id === "101" ? "View" : "PlayStation Share" },
     pause: { label: id === "101" ? "Y" : "Triangle" },
-    speedUp: { label: "Right stick up" },
-    speedDown: { label: "Right stick down" },
-    previousPane: { label: id === "101" ? "LT" : "L2" },
-    nextPane: { label: id === "101" ? "RT" : "R2" },
+    speedUp: { label: id === "101" ? "RT" : "R2" },
+    speedDown: { label: id === "101" ? "LT" : "L2" },
+    previousPane: { label: id === "101" ? "LB" : "L1" },
+    nextPane: { label: id === "101" ? "RB" : "R1" },
+    leftStick: { label: "Left stick" },
+    rightStick: { label: "Right stick" },
     build: { label: id === "101" ? "X" : "Square" },
     previousChart: { label: id === "101" ? "Left stick click" : "L3" },
     nextChart: { label: id === "101" ? "Right stick click" : "R3" },
@@ -82,6 +84,10 @@ export interface CouchFixture<Actor extends Page | Frame> {
   input: (
     actions: Record<string, DesktopInputAction[]>,
     holdingConfirm?: readonly string[],
+    motion?: Record<
+      string,
+      Pick<DesktopInputFrame, "sticks" | "dpadHorizontal">
+    >,
   ) => Promise<void>;
 }
 const {
@@ -974,7 +980,7 @@ export async function createCouchFixture(
     setShellInputDelivery: (enabled) => {
       shellInputDelivery = enabled;
     },
-    async input(actions, holdingConfirm = []) {
+    async input(actions, holdingConfirm = [], motion = {}) {
       // Native capturePage never changes the shell's DOM. Embedded capture
       // temporarily suppresses only that outer DOM, so finish its capture work
       // before resolving semantic keyboard scope or focus for a controller frame.
@@ -989,6 +995,7 @@ export async function createCouchFixture(
         ...device,
         actions: actions[device.id] ?? [],
         confirmHeld: holdingConfirm.includes(device.id),
+        ...motion[device.id],
       }));
       const nativeSetupFrame =
         native?.manager.setup && !sampledPlaying

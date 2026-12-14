@@ -1,3 +1,4 @@
+import { scoreVersionForScenario } from "./ScoreVersion";
 import { CurrencyType, USD_CURRENCY } from "./Currency";
 import {
   formatMoneyConcise,
@@ -14,17 +15,18 @@ import {
   ScoreCategoryType,
 } from "../Types";
 
-// Independent of build/run compatibility: a different formula must never inherit an old best.
-export const SCORE_VERSION = 2;
 export function competitiveBestKey(scenarioId: number): string {
-  return `v${SCORE_VERSION}:${scenarioId}`;
+  return `v${scoreVersionForScenario(scenarioId)}:${scenarioId}`;
 }
 export function competitiveBest(
   bests: Record<string, BestScoreType> | undefined,
   scenarioId: number,
 ): BestScoreType | undefined {
   const best = bests?.[competitiveBestKey(scenarioId)];
-  return best?.scoreVersion === SCORE_VERSION ? best : undefined;
+  return best?.scoreVersion === scoreVersionForScenario(scenarioId) &&
+    Number.isFinite(best.score)
+    ? best
+    : undefined;
 }
 
 // Current category headings and original labels for recorded historical results.
@@ -49,6 +51,13 @@ export const SCORE_LABELS: Record<
  */
 export function scoreLabel(category: string): string {
   return (SCORE_LABELS as Record<string, string>)[category] || category;
+}
+
+/** A deliberately underfunded opening can have a higher long-run rate benchmark. */
+export function scoredPublicRateTarget(
+  scenario: Pick<ScenarioType, "dollarsPerkWh" | "publicRateTarget">,
+): number {
+  return scenario.publicRateTarget ?? scenario.dollarsPerkWh;
 }
 
 interface ScoreInputsType {
@@ -203,17 +212,18 @@ export function computeScoreBreakdown(
 ): ScoreBreakdownType {
   const blackoutsTWh =
     Math.max(0, summary.demandWh - summary.supplyWh) / 1000000000000;
+  const targetRate = scoredPublicRateTarget(scenario);
   // A public utility that fails before supplying any electricity still needs a valid final score.
   // Its effective rate is unknowable, so leave that category neutral instead of dividing 0 / 0
   // and sending NaN to the score screen and Firestore.
   const effectiveRate = lifetimeRate(
     { revenue: revenueInStartingDollars, supplyWh: summary.supplyWh },
-    scenario.dollarsPerkWh,
+    targetRate,
   );
   const inputs: ScoreInputsType = {
     summary,
     blackoutsTWh,
-    targetRate: scenario.dollarsPerkWh,
+    targetRate,
     effectiveRate,
   };
   const breakdown: ScoreBreakdownType = {};

@@ -1,3 +1,4 @@
+const assert = require("node:assert/strict");
 const { after, before, beforeEach, test } = require("node:test");
 const { readFileSync } = require("node:fs");
 const {
@@ -11,6 +12,8 @@ const {
   doc,
   getDoc,
   getDocs,
+  query,
+  where,
   setDoc,
   setLogLevel,
 } = require("firebase/firestore");
@@ -164,6 +167,72 @@ test("current competitive scores require completion and the three numeric catego
   );
 });
 
+test("v3 starts separate completed boards for Heatwave and Wildfire while v2 rows survive", async () => {
+  const db = environment.authenticatedContext("alice").firestore();
+  const guest = environment.unauthenticatedContext().firestore();
+  for (const scenarioId of [108, 111]) {
+    const score = {
+      uid: "alice",
+      scenarioId,
+      difficulty: "CEO",
+      scoreVersion: 3,
+      outcome: "completed",
+      score: 95,
+      scoreBreakdown: { service: 80, financial: 20, environmental: -5 },
+    };
+    const archived = doc(db, "scores", "v2-" + scenarioId);
+    await assertSucceeds(
+      setDoc(archived, { ...score, scoreVersion: 2, score: 999.5 }),
+    );
+    const current = doc(db, "scores", "v3-" + scenarioId);
+    await assertSucceeds(setDoc(current, score));
+    const board = await assertSucceeds(
+      getDocs(
+        query(
+          collection(guest, "scores"),
+          where("scenarioId", "==", scenarioId),
+          where("scoreVersion", "==", 3),
+          where("outcome", "==", "completed"),
+        ),
+      ),
+    );
+    assert.deepEqual(
+      board.docs.map((row) => row.data()),
+      [score],
+    );
+    assert.equal((await getDoc(archived)).data().score, 999.5);
+    await assertFails(setDoc(archived, score));
+    await assertFails(deleteDoc(archived));
+    await assertFails(setDoc(doc(collection(guest, "scores")), score));
+    const invalid = [
+      { uid: "bob" },
+      { scenarioId: "108" },
+      { scenarioId: 101 },
+      { scoreVersion: 4 },
+      { outcome: "bankrupt" },
+      { outcome: "fired" },
+      { outcome: null },
+      { scoreBreakdown: { service: 80, financial: 20 } },
+      { scoreBreakdown: { ...score.scoreBreakdown, customers: 3 } },
+    ];
+    for (const value of [NaN, Infinity, -Infinity, 1.5]) {
+      invalid.push({ score: value });
+      for (const key of Object.keys(score.scoreBreakdown))
+        invalid.push({
+          scoreBreakdown: { ...score.scoreBreakdown, [key]: value },
+        });
+    }
+    for (const patch of invalid)
+      await assertFails(
+        setDoc(doc(collection(db, "scores")), { ...score, ...patch }),
+      );
+    for (const key of ["scenarioId", "outcome"]) {
+      const partial = { ...score };
+      delete partial[key];
+      await assertFails(setDoc(doc(collection(db, "scores")), partial));
+    }
+  }
+});
 test("unconfigured collections reject reads and writes", async () => {
   for (const context of [
     environment.authenticatedContext("alice"),

@@ -15,7 +15,6 @@ import {
   continueAfterTutorialNoon,
   openTutorialChapterMenu,
   reachableTutorialTile,
-  startTutorialCampaignChapter,
   startTutorialMission,
   tutorialCoal,
   tutorialMap,
@@ -767,11 +766,7 @@ test("Mission 6 · read a shortage forecast and finish a new generator", async (
   await page.addInitScript(() => {
     localStorage.setItem("eventHistoryFilters", JSON.stringify(["BLACKOUTS"]));
   });
-  await startTutorialCampaignChapter(
-    page,
-    5,
-    info.project.use.hasTouch ? "dark" : "light",
-  );
+  await startMission(page, 5, info.project.use.hasTouch ? "dark" : "light");
   await expect(
     tutorialMap(page).locator("canvas.territory3DCanvas"),
   ).toHaveAttribute("data-renderer", "ready");

@@ -14,6 +14,7 @@ import { navigate } from "../reducers/Card";
 import { getInputPresentation, startDesktopInput } from "./Input";
 import { buildSpeedOptions } from "../components/base/SpeedControls";
 import InputHints from "./InputHints";
+import { controllerMapPanEvent } from "./MapPan";
 import { dialogClose } from "../reducers/UI";
 import { registerMultiplayerRuntime } from "../multiplayer/Registry";
 
@@ -744,6 +745,304 @@ it.each([
     await Promise.resolve();
     f.emit({ actions: [action] });
     expect(store.getState().card.name).toBe(expected);
+  },
+);
+
+it("includes territorial Build when cycling from the map", async () => {
+  store.dispatch(delta({ inGame: true }));
+  store.dispatch(navigate("FACILITIES"));
+  window.electrifyCouch = {
+    role: "seat",
+    seatId: "local-p1",
+    getGeneration: () => 1,
+    ready: async () => {},
+    onMessage: () => () => {},
+    post: jest.fn(),
+  };
+  const open = jest.fn();
+  render(
+    <main className="base_main">
+      <div className="gameWorkspace">
+        <nav className="gameActionDock">
+          <button id="buildNav" className="gameDockBuild" onClick={open}>
+            Build
+          </button>
+          <button data-game-destination="FLEET">Fleet</button>
+        </nav>
+      </div>
+    </main>,
+  );
+  const f = bridge();
+  stop = startDesktopInput(store, f.desktop);
+  await act(async () => Promise.resolve());
+  f.emit({ actions: ["nextPane"] });
+  expect(open).toHaveBeenCalledTimes(1);
+});
+
+it("moves controller focus into a floating tool without moving its window", async () => {
+  store.dispatch(delta({ inGame: true }));
+  store.dispatch(navigate("INSIGHTS"));
+  const moveWindow = jest.fn((event) => event.preventDefault());
+  render(
+    <main className="base_main">
+      <div className="gameWorkspace">
+        <section data-game-tool="INSIGHTS" data-map-window-front="true">
+          <h2 tabIndex={0} className="gameToolTitle" onKeyDown={moveWindow}>
+            Insights
+          </h2>
+          <div className="gameToolBody">
+            <button>Time range</button>
+          </div>
+        </section>
+      </div>
+    </main>,
+  );
+  screen.getByRole("heading", { name: "Insights" }).focus();
+  const f = bridge();
+  stop = startDesktopInput(store, f.desktop);
+  await act(async () => Promise.resolve());
+  f.emit({ actions: ["down"] });
+  expect(screen.getByRole("button", { name: "Time range" })).toHaveFocus();
+  expect(moveWindow).not.toHaveBeenCalled();
+});
+
+it("leaves the shared menu closed when Back has no local action", async () => {
+  store.dispatch(delta({ inGame: true }));
+  store.dispatch(navigate("FACILITIES"));
+  const post = jest.fn();
+  window.electrifyCouch = {
+    role: "seat",
+    seatId: "local-p1",
+    getGeneration: () => 1,
+    ready: async () => {},
+    onMessage: () => () => {},
+    post,
+  };
+  const crypto = Object.getOwnPropertyDescriptor(globalThis, "crypto");
+  Object.defineProperty(globalThis, "crypto", {
+    configurable: true,
+    value: { randomUUID: () => "00000000-0000-4000-8000-000000000000" },
+  });
+  render(
+    <main className="base_main">
+      <div className="gameWorkspace" />
+    </main>,
+  );
+  const f = bridge();
+  stop = startDesktopInput(store, f.desktop);
+  await act(async () => Promise.resolve());
+  try {
+    f.emit({ actions: ["back"] });
+    expect(post).not.toHaveBeenCalled();
+  } finally {
+    if (crypto) Object.defineProperty(globalThis, "crypto", crypto);
+    else Reflect.deleteProperty(globalThis, "crypto");
+  }
+});
+
+it("dismisses the front game notification with Back when no tool or dialog is open", async () => {
+  const dismiss = jest.fn();
+  const menu = jest.fn();
+  const closePanel = jest.fn();
+  render(
+    <main className="base_main">
+      <div className="gameWorkspace">
+        <button className="gameMenuButton" onClick={menu}>
+          Menu
+        </button>
+        <section
+          data-game-tool="FLEET"
+          data-map-window-front="true"
+          onKeyDown={(event) => {
+            if (event.key !== "Escape") return;
+            event.preventDefault();
+            closePanel();
+            event.currentTarget.hidden = true;
+          }}
+        >
+          <button>Inspect Solar</button>
+        </section>
+      </div>
+      <div className="gameNotification" data-notification-front>
+        <button data-notification-dismiss onClick={dismiss}>
+          Dismiss notification
+        </button>
+      </div>
+    </main>,
+  );
+  const f = bridge();
+  stop = startDesktopInput(store, f.desktop);
+  await act(async () => Promise.resolve());
+  screen.getByRole("button", { name: "Inspect Solar" }).focus();
+  f.emit({ actions: ["back"] });
+  expect(closePanel).toHaveBeenCalledTimes(1);
+  expect(dismiss).not.toHaveBeenCalled();
+  screen.getByRole("button", { name: "Menu" }).focus();
+  f.emit({ actions: ["back"] });
+  expect(dismiss).toHaveBeenCalledTimes(1);
+  expect(menu).not.toHaveBeenCalled();
+});
+
+it("adjusts the focused Build capacity slider and accelerates while the D-pad is held", async () => {
+  store.dispatch(delta({ inGame: true }));
+  store.dispatch(navigate("BUILD_GENERATORS"));
+  window.electrifyCouch = {
+    role: "seat",
+    seatId: "local-p1",
+    getGeneration: () => 1,
+    ready: async () => {},
+    onMessage: () => () => {},
+    post: jest.fn(),
+  };
+  render(
+    <main className="base_main">
+      <div className="gameWorkspace">
+        <section
+          data-game-tool="BUILD_GENERATORS"
+          className="tileWorkspaceBuilding"
+        >
+          <button>Choose turbine</button>
+          <span className="constructionCapacitySlider">
+            <input type="range" min={0} max={100} defaultValue={20} />
+          </span>
+        </section>
+      </div>
+    </main>,
+  );
+  const selected = screen.getByRole("button", { name: "Choose turbine" });
+  selected.focus();
+  const size = screen.getByRole("slider") as HTMLInputElement;
+  const f = bridge();
+  stop = startDesktopInput(store, f.desktop);
+  await act(async () => Promise.resolve());
+  const sample = (dpadHorizontal: -1 | 0 | 1, delay = 0) => {
+    act(() => jest.advanceTimersByTime(delay));
+    f.emit({ dpadHorizontal });
+  };
+  sample(1);
+  expect(size.value).toBe("20");
+  expect(selected).toHaveFocus();
+  size.focus();
+  sample(1, 120);
+  expect(size.value).toBe("20");
+  sample(0);
+  sample(1);
+  expect(size.value).toBe("21");
+  sample(1, 499);
+  expect(size.value).toBe("21");
+  sample(1, 1);
+  expect(size.value).toBe("22");
+  sample(1, 99);
+  expect(size.value).toBe("22");
+  sample(1, 1);
+  expect(size.value).toBe("23");
+
+  for (let sampleIndex = 0; sampleIndex < 10; sampleIndex++) sample(1, 100);
+  const afterRamp = Number(size.value);
+  sample(1, 50);
+  expect(size.value).toBe(String(afterRamp + 1));
+  sample(0);
+  sample(0, 500);
+  expect(size.value).toBe(String(afterRamp + 1));
+  sample(-1);
+  expect(size.value).toBe(String(afterRamp));
+  sample(-1, 100);
+  expect(size.value).toBe(String(afterRamp));
+  expect(size).toHaveFocus();
+});
+
+it("confirms the current map tile before any directional input in couch play", async () => {
+  store.dispatch(delta({ inGame: true }));
+  store.dispatch(navigate("FACILITIES"));
+  window.electrifyCouch = {
+    role: "seat",
+    seatId: "local-p1",
+    getGeneration: () => 1,
+    ready: async () => {},
+    onMessage: () => () => {},
+    post: jest.fn(),
+  };
+  const inspect = jest.fn();
+  render(
+    <main className="base_main">
+      <div className="gameWorkspace">
+        <div className="territoryMap">
+          <div className="territoryMapViewport" tabIndex={-1}>
+            <button data-map-target="home" tabIndex={0} onClick={inspect}>
+              Home tile
+            </button>
+          </div>
+        </div>
+      </div>
+    </main>,
+  );
+  const f = bridge();
+  stop = startDesktopInput(store, f.desktop);
+  await act(async () => Promise.resolve());
+  f.emit({ actions: ["confirm"] });
+  expect(inspect).toHaveBeenCalledTimes(1);
+});
+
+it.each([
+  ["D-pad", { actions: ["right"] }, false],
+  ["left stick", { sticks: { leftStick: { x: 1, y: 0 } } }, true],
+  ["right stick", { sticks: { rightStick: { x: 1, y: 0 } } }, true],
+] as const)(
+  "aims the 3D map with the %s while a tile is focused",
+  async (_name, input, continuous) => {
+    render(
+      <main className="base_main">
+        <div className="gameWorkspace territoryMap">
+          <div
+            className="territoryMapViewport"
+            role="region"
+            aria-label="Territory map"
+            tabIndex={-1}
+          >
+            <button data-map-target="home">Home tile</button>
+          </div>
+        </div>
+      </main>,
+    );
+    const tile = screen.getByRole("button", { name: "Home tile" });
+    tile.focus();
+    const viewport = screen.getByRole("region", { name: "Territory map" });
+    const pan = jest.fn();
+    viewport.addEventListener(controllerMapPanEvent, pan);
+    const f = bridge();
+    stop = startDesktopInput(store, f.desktop);
+    await act(async () => Promise.resolve());
+    f.emit({ ...input, actions: "actions" in input ? [...input.actions] : [] });
+    expect(pan).toHaveBeenCalledTimes(1);
+    expect(pan.mock.calls[0][0].detail).toMatchObject({ x: 1, y: 0 });
+    expect(Boolean(pan.mock.calls[0][0].detail.continuous)).toBe(continuous);
+    expect(viewport).toHaveFocus();
+  },
+);
+
+it.each(["speedDown", "speedUp"] as const)(
+  "opens the tutorial Fleet with %s when the clock is hidden",
+  async (action) => {
+    store.dispatch(delta({ inGame: true, scenarioId: 0, tutorialStep: 2 }));
+    store.dispatch(navigate("FACILITIES"));
+    const open = jest.fn();
+    render(
+      <main className="base_main">
+        <div className="gameWorkspace">
+          <nav className="gameActionDock">
+            <button data-game-destination="FLEET" onClick={open}>
+              Fleet
+            </button>
+          </nav>
+        </div>
+        <section className="tutorialHud" />
+      </main>,
+    );
+    const f = bridge();
+    stop = startDesktopInput(store, f.desktop);
+    await act(async () => Promise.resolve());
+    f.emit({ actions: [action] });
+    expect(open).toHaveBeenCalledTimes(1);
   },
 );
 

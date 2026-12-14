@@ -1828,6 +1828,11 @@ export const gameSlice = createSlice({
             facilitySearch.peakW || 1000000,
             [],
             [],
+            [],
+            [],
+            undefined,
+            undefined,
+            { inherited: true },
           ).find((g: FacilityShoppingType) =>
             matchesStartingFacility(g, facilitySearch),
           );
@@ -1876,6 +1881,8 @@ export const gameSlice = createSlice({
             const storage = STORAGE(
               state,
               facilitySearch.peakWh || 1000000,
+              undefined,
+              { inherited: true },
             ).find((g: FacilityShoppingType) =>
               matchesStartingFacility(g, facilitySearch),
             );
@@ -2590,12 +2597,13 @@ export function previewFacilityBuild(
     ? multiplayerBuildAvailability(snapshot, facility, tileId)
     : undefined;
   if (placement && !placement.buildable) throw new Error(placement.reason);
-  if (placement) {
+  const selectedTileId = placement?.tileId ?? tileId;
+  if (selectedTileId !== undefined) {
     const priced = getMatchingBuildFacilityQuote(
       snapshot,
       facility,
       territoryId,
-      placement.tileId,
+      selectedTileId,
     );
     if (!priced)
       throw new Error("This facility is unavailable at the selected site");
@@ -2624,8 +2632,7 @@ export function previewFacilityBuild(
   );
   const added = snapshot.facilities.find(({ id }) => !existingIds.has(id));
   if (!added) throw new Error("No facility added to the forecast");
-  if (placement) added.tileId = placement.tileId;
-  else if (tileId && regionalTileCoordinates(tileId)) added.tileId = tileId;
+  if (selectedTileId !== undefined) added.tileId = selectedTileId;
   const year = TICKS_PER_YEAR * TICK_MINUTES;
   const step = TICK_MINUTES;
   let commissionedMinute: number | undefined;
@@ -2839,7 +2846,7 @@ function applyBuildFacility(
     placementGame,
     project,
     territoryId,
-    placement?.tileId,
+    placement?.tileId ?? regionalTileId,
   );
   if (
     !requested ||
@@ -3211,6 +3218,8 @@ function applyBuildTransmissionLine(
   );
   if (now.cash < amountDue) return false;
   now.cash -= amountDue;
+  const instant =
+    state.multiplayer?.buildingStartingGrid && isPeerCorridorId(corridor.id);
   const line: TransmissionLineOperatingType = {
     id:
       state.transmission.lines.reduce(
@@ -3222,15 +3231,15 @@ function applyBuildTransmissionLine(
     capacityW: corridor.capacityW,
     buildCost: corridor.buildCost,
     annualOperatingCost: corridor.annualOperatingCost,
-    yearsToBuildLeft: corridor.yearsToBuild,
+    yearsToBuildLeft: instant ? 0 : corridor.yearsToBuild,
     minuteCreated: state.date.minute,
     financed,
     loanAmountLeft: loanAmount,
     loanMonthlyPayment: monthlyPayment,
     interestRate: financed ? state.interestRate : 0,
-    // Nothing flows until the line is energised, which is years away
+    // A line never flows until settlement, even if it is already energized.
     currentFlowW: 0,
-    constructionKgco2eTotal: corridor.constructionKgco2eTotal,
+    constructionKgco2eTotal: instant ? 0 : corridor.constructionKgco2eTotal,
   };
   state.transmission.lines.push(line);
   if (financed) refreshInterestRate(state, now.cash);

@@ -35,7 +35,7 @@ export function getMarketRate(
 
 /**
  * A public utility's customers cannot switch away, so its board caps the rate instead: at most
- * this multiple of the authored target rate, carried forward by the same inflation index the
+ * this multiple of the authored opening rate, carried forward by the same inflation index the
  * score deflates by. Investors face the competitor benchmark rather than a cap.
  */
 export const PUBLIC_RATE_CAP_MULTIPLE = 2;

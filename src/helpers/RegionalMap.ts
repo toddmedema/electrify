@@ -19,6 +19,7 @@ import {
   type HydroSite,
 } from "../data/HydroSites";
 import {
+  connectedCityTiles,
   getRegionalGeography,
   hexRadius,
   regionalHexes,
@@ -31,12 +32,13 @@ import {
 import { territoryCoordinateHash } from "../data/Territories";
 import type { TerritoryTileDefinition } from "../data/TerritoryTiles";
 import { CUSTOMER_MARKET_MULTIPLIER } from "./Customers";
-import { HEX_NEIGHBORS, territoryFade } from "./HexNeighbors";
+import { HEX_NEIGHBORS, isSingleLakeTile, territoryFade } from "./HexNeighbors";
 import { grownBoardRadius, MAX_REGIONAL_PLACEMENT_RADIUS } from "./BoardGrowth";
 import { cos } from "./Libm";
 import { marketCompetitor, utilityMarketFor } from "./UtilityMarket";
 import { requiredTerrain } from "./TechnologySiting";
 import { readTerritoryDisasters } from "./TerritoryDisasters";
+import { isCityRiver, isCityTerrain } from "./CityTerrain";
 import { pendingTileConnections } from "./TerritoryConnections";
 import type { TerritoryTileView } from "./TerritoryMapState";
 
@@ -54,6 +56,11 @@ const tileId = ({ q, r }: HexCoordinate): FrontierTerritoryId =>
 
 interface Cell extends HexCoordinate {
   terrain: TerrainType;
+  urbanRiver?: true;
+  waterMask?: number;
+  passageOnly?: true;
+  seasonalLake?: true;
+  schematicResource?: true;
 }
 type RegionalTile = TerritoryTileDefinition & {
   id: FrontierTerritoryId;
@@ -62,8 +69,14 @@ type RegionalTile = TerritoryTileDefinition & {
 
 const land = ({ terrain }: Cell) =>
   terrain !== "ocean" && terrain !== "lake" && terrain !== "river";
-const freshwater = ({ terrain }: Cell) =>
-  terrain === "river" || terrain === "lake";
+const buildingLand = (cell: Cell) => land(cell) || isCityRiver(cell);
+const offshoreWater = ({ terrain, passageOnly }: Cell) =>
+  terrain === "ocean" && !passageOnly;
+export const regionalConnectionTerrain = (tile: TerritoryTileDefinition) =>
+  buildingLand(tile) || tile.terrain === "river" || tile.singleLake === true;
+
+const freshwater = ({ terrain, seasonalLake }: Cell) =>
+  !seasonalLake && (terrain === "river" || terrain === "lake");
 
 // The four historical reactors share one site northwest of the Dnipro in the Kyiv region.
 // Their compressed schematic positions leave their runtime identities and dispatch untouched.
@@ -274,15 +287,25 @@ function layoutFor(
   competitors: readonly UtilityCompetitorType[] = [],
   acquired: ReadonlySet<string> = new Set(),
 ) {
-  const cells = new Map(
-    CORE_CELLS.map((cell) => [
-      tileId(cell),
-      {
-        ...cell,
-        terrain: geography.terrainAt(cell),
-      },
-    ]),
-  );
+  const physical = geography.waterMaskAt !== undefined;
+  const sample = (cell: HexCoordinate): Cell => {
+    const terrain = geography.terrainAt(cell);
+    return {
+      ...cell,
+      terrain,
+      ...(geography.urbanRiverAt(cell) ? { urbanRiver: true } : {}),
+      ...(geography.passageOnlyAt?.(cell) ? { passageOnly: true } : {}),
+      ...(geography.seasonalLakeAt?.(cell) ? { seasonalLake: true } : {}),
+      ...(physical &&
+      (terrain === "river" || terrain === "lake" || terrain === "ocean")
+        ? { waterMask: geography.waterMaskAt?.(cell) ?? 0 }
+        : {}),
+    };
+  };
+  const schematic = physical
+    ? { waterMask: 0, schematicResource: true as const }
+    : {};
+  const cells = new Map(CORE_CELLS.map((cell) => [tileId(cell), sample(cell)]));
   const reserved = new Set([tileId(HOME)]);
   const reshaped = new Set<FrontierTerritoryId>();
   const placements = new Map<FrontierTerritoryId, FacilityOperatingType>();
@@ -311,25 +334,23 @@ function layoutFor(
     );
   const ordinary = plotOrder.filter(land);
   const reservoirs = plotOrder.filter(freshwater);
-  const sea = plotOrder.filter(({ terrain }) => terrain === "ocean");
+  const sea = plotOrder.filter(offshoreWater);
   const offshoreSite =
     geography.offshore &&
     plotNear(game.location, geography.offshore.lat, geography.offshore.long);
   const available = (cell: HexCoordinate) =>
     !placements.has(tileId(cell)) && !reserved.has(tileId(cell));
-  // A reservoir is drawn on spare land. It never takes land the company has paid to connect:
-  // the purchase would sit under water, and a saved receipt on a lake is refused.
+  // Illustrative reservoirs stay off paid land so the permanent connection keeps its terrain.
   const unbought = (cell: HexCoordinate) =>
-    available(cell) && !bought.has(tileId(cell));
+    available(cell) &&
+    !isCityTerrain(cells.get(tileId(cell))) &&
+    !bought.has(tileId(cell));
 
   const addRing = () => {
     radius++;
     for (const coordinates of regionalHexes(radius)) {
       if (hexRadius(coordinates) !== radius) continue;
-      const extra = {
-        ...coordinates,
-        terrain: geography.terrainAt(coordinates),
-      };
+      const extra = sample(coordinates);
       cells.set(tileId(extra), extra);
       if (land(extra)) ordinary.push(extra);
       if (freshwater(extra)) reservoirs.push(extra);
@@ -370,6 +391,7 @@ function layoutFor(
     cells.set(id, {
       ...cell,
       terrain: freshwater(cell) ? cell.terrain : "lake",
+      ...(!freshwater(cell) ? schematic : {}),
     });
     reserved.add(id);
     reshaped.add(id);
@@ -389,9 +411,9 @@ function layoutFor(
       isConventionalHydro(facility) || facility.name === "Pumped Hydro";
     const offshore = facility.fuel === "Offshore Wind";
     if (!(
-      land(cell) ||
+      buildingLand(cell) ||
       (hydro && freshwater(cell)) ||
-      (offshore && cell.terrain === "ocean")
+      (offshore && offshoreWater(cell))
     ))
       continue;
     if (offshore) cells.set(id, { ...cell, terrain: "ocean" });
@@ -400,6 +422,7 @@ function layoutFor(
       cells.set(id, {
         ...cell,
         terrain: freshwater(cell) ? cell.terrain : "lake",
+        ...(!freshwater(cell) ? schematic : {}),
       });
     placements.set(id, facility);
     projectedFacilities.add(facility.id);
@@ -431,6 +454,7 @@ function layoutFor(
         : {
             ...firstSite(spareLand(unbought), 1, unbought, position)!,
             terrain: "lake" as const,
+            ...schematic,
           };
     const id = tileId(cell);
     // Reserve the geometry itself, even when there is no operating asset.
@@ -459,7 +483,13 @@ function layoutFor(
       isConventionalHydro(facility) || facility.name === "Pumped Hydro";
     const offshore = facility.fuel === "Offshore Wind";
     const sites = hydro ? reservoirs : offshore ? sea : ordinary;
-    let cell = firstSite(sites, facility.id, available);
+    // A build without a selected parcel pays the outlying land price.
+    const availableSite = (cell: Cell) =>
+      available(cell) &&
+      ((facility.minuteOperational !== undefined &&
+        facility.minuteOperational <= 0) ||
+        cell.terrain !== "city");
+    let cell = firstSite(sites, facility.id, availableSite);
     if (!cell) {
       // Off-window water resources use an illustrative site in their general direction.
       const fallback = firstSite(
@@ -471,6 +501,7 @@ function layoutFor(
       cell = {
         ...fallback,
         terrain: hydro ? "lake" : offshore ? "ocean" : fallback.terrain,
+        ...(hydro || offshore ? schematic : {}),
       };
       cells.set(tileId(cell), cell);
     }
@@ -488,7 +519,7 @@ function layoutFor(
       unbought,
       plotNear(game.location, dam.lat, dam.lon),
     )!;
-    const reservoir = { ...spare, terrain: "lake" as const };
+    const reservoir = { ...spare, terrain: "lake" as const, ...schematic };
     cells.set(tileId(reservoir), reservoir);
     ordinary.splice(ordinary.indexOf(spare), 1);
     reservoirs.push(reservoir);
@@ -496,7 +527,9 @@ function layoutFor(
 
   // The existing renderer uses the developed hex graph to draw suspended and submerged
   // connections. Trace representative paths to the home city without adding dispatch rules.
-  const developed = new Set([tileId(HOME)]);
+  const developed = new Set(
+    connectedCityTiles(cells.values(), HOME).map(tileId),
+  );
   const connectToCity = (cell: Cell) => {
     let current = cell;
     while (!developed.has(tileId(current))) {
@@ -529,22 +562,28 @@ function layoutFor(
 
   // Keep space for the next projects, even when all current wires end at occupied sites.
   // Choose the nearest vacant land after placing the fleet to preserve plant positions.
-  const vacant = (cell: Cell) => available(cell) && land(cell);
+  const vacant = (cell: Cell) => available(cell) && buildingLand(cell);
   const connectedVacant = (cell: Cell) =>
     vacant(cell) && developed.has(tileId(cell));
   const unconnectedVacant = (cell: Cell) =>
     vacant(cell) && !developed.has(tileId(cell));
-  while (ordinary.filter(connectedVacant).length < MIN_CONNECTED_BUILD_SITES) {
+  const outskirts = (cell: Cell) => cell.terrain !== "city";
+  while (
+    ordinary.filter((cell) => outskirts(cell) && connectedVacant(cell)).length <
+    MIN_CONNECTED_BUILD_SITES
+  ) {
     const site = firstSite(
-      spareLand(unconnectedVacant),
+      spareLand((cell) => outskirts(cell) && unconnectedVacant(cell)),
       1,
-      unconnectedVacant,
+      (cell) => outskirts(cell) && unconnectedVacant(cell),
       HOME,
     )!;
     connectToCity(site);
   }
 
-  const buildSites = new Set(ordinary.filter(connectedVacant).map(tileId));
+  const buildSites = new Set(
+    [...cells.values()].filter(connectedVacant).map(tileId),
+  );
   // A bought company's town and plants are wired by the purchase itself.
   for (const id of acquiredSites) developed.add(id);
   // Extend after siting and wiring the fleet so the extra land never moves an opening plot.
@@ -566,7 +605,7 @@ function layoutFor(
   const tiles: RegionalTile[] = [];
   const offMapRiverEdges = new Map<FrontierTerritoryId, number | null>();
   for (const [id, cell] of cells) {
-    if (cell.terrain === "river") {
+    if (cell.terrain === "river" && cell.waterMask === undefined) {
       const edge = HEX_NEIGHBORS.findIndex(([dq, dr]) => {
         const next = { q: cell.q + dq, r: cell.r + dr };
         return (
@@ -575,7 +614,16 @@ function layoutFor(
       });
       offMapRiverEdges.set(id, edge >= 0 ? edge : null);
     }
-    const base = { ...cell, id, territoryId: id };
+    const singleLake =
+      cell.terrain === "lake" &&
+      geography.terrainAt(cell) === "lake" &&
+      isSingleLakeTile(cell, geography.terrainAt);
+    const base = {
+      ...cell,
+      id,
+      territoryId: id,
+      ...(singleLake ? { singleLake: true as const } : {}),
+    };
     const facility = placements.get(id);
     const competitorTown = competitorSites.get(id);
     tiles.push(
@@ -593,7 +641,7 @@ function layoutFor(
               ...base,
               siteKind: freshwater(cell)
                 ? "hydro"
-                : cell.terrain === "ocean"
+                : offshoreWater(cell)
                   ? "wind"
                   : "general",
               maxPeakW: facility?.peakW ?? 0,
@@ -779,7 +827,11 @@ export function regionalMapViews(
       operatingFacility: facility,
       buildSite:
         buildSites.has(tile.id) ||
-        (bought && wired && !facility && !reserved.has(tile.id) && land(tile)),
+        (bought &&
+          wired &&
+          !facility &&
+          !reserved.has(tile.id) &&
+          buildingLand(tile)),
       reserved: !!facility || reserved.has(tile.id),
       reservoirSite: reshaped.has(tile.id),
       visibilityDistance: fade(tile),
@@ -787,7 +839,7 @@ export function regionalMapViews(
     };
   });
   if (game.multiplayer) return views;
-  // Land beside company property, including a tower still going up, can be connected.
+  // Company property, including a tower still going up, can anchor another connection.
   const reached = new Set(
     views.filter(({ owned }) => owned).map(({ tile }) => tile.id),
   );
@@ -796,7 +848,7 @@ export function regionalMapViews(
     return !view.owned &&
       !view.reserved &&
       !tile.city &&
-      land(tile) &&
+      regionalConnectionTerrain(tile) &&
       HEX_NEIGHBORS.some(([dq, dr]) =>
         reached.has(tileId({ q: tile.q + dq, r: tile.r + dr })),
       ) &&
@@ -873,7 +925,12 @@ export function regionalProjectSites(
   const required = requiredTerrain(facility);
   return (
     required
-      ? available.filter(({ tile }) => required.includes(tile.terrain))
+      ? available.filter(
+          ({ tile }) =>
+            required.includes(tile.terrain) &&
+            !tile.seasonalLake &&
+            (facility.fuel !== "Offshore Wind" || offshoreWater(tile)),
+        )
       : available.filter(({ buildSite }) => buildSite)
   ).map(({ tile }) => tile);
 }

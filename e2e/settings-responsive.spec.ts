@@ -160,11 +160,14 @@ test("settings controls and sound remain usable on phones", async ({
 
   await expect(page.getByRole("group", { name: "Appearance" })).toBeVisible();
   await expect(page.getByRole("group", { name: "Units" })).toBeVisible();
-  const graphics = page.getByRole("switch", { name: "High quality graphics" });
+  const graphics = page.getByRole("group", { name: "Graphics quality" });
   await expect(graphics).toBeVisible();
-  await expect(graphics).toHaveAccessibleDescription(
-    "More detailed 3D maps and weather. Best on desktop.",
-  );
+  await expect(
+    graphics.getByRole("button", { name: "Low", exact: true }),
+  ).toHaveAttribute("aria-pressed", "true");
+  await expect(
+    page.getByRole("group", { name: "Clock type", exact: true }),
+  ).toBeVisible();
   await expect(
     page.getByRole("heading", { name: "Keyboard shortcuts" }),
   ).toBeHidden();

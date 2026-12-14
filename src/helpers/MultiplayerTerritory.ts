@@ -1,3 +1,4 @@
+import { isCityTerrain } from "./CityTerrain";
 import {
   type CitySizeType,
   type FacilityOperatingType,
@@ -18,6 +19,7 @@ import {
   HYDRO_SITES,
 } from "../data/HydroSites";
 import {
+  connectedCityTiles,
   getRegionalGeography,
   hexRadius,
   regionalGroundClimate,
@@ -26,15 +28,23 @@ import {
   REGIONAL_MAP_TILE_KM,
   type HexCoordinate,
   type RegionalGroundClimate,
-  type RegionalMapVersion,
 } from "../data/RegionalGeography";
 import {
   REGIONAL_MULTIPLAYER_VERSION,
+  isRegionalMultiplayerVersion,
+  type TerritorialMapVersion,
   multiplayerOpeningSite,
   regionalMultiplayerAnchors,
   type MultiplayerOpeningSite,
   type RegionalOpeningPlot,
 } from "../data/MultiplayerRegions";
+import { physicalWater } from "../data/PhysicalWater";
+import { catalogueWaterCoverage } from "../data/PhysicalSoloWater";
+import {
+  nearestRegionalHex,
+  regionalProjection,
+  sharedRegionalProjection,
+} from "../data/RegionalProjection";
 import {
   frontierCoordinates,
   territoryCoordinateHash,
@@ -46,10 +56,11 @@ import type {
 import { CUSTOMER_MARKET_MULTIPLIER } from "./Customers";
 import {
   HEX_NEIGHBORS,
+  isSingleLakeTile,
   STARTING_TERRITORY_BUFFER,
   territoryFade,
 } from "./HexNeighbors";
-import { grownBoardRadius } from "./BoardGrowth";
+import { grownBoardRadius, MAX_REGIONAL_PLACEMENT_RADIUS } from "./BoardGrowth";
 import { cos } from "./Libm";
 import { terrainSuitsTechnology } from "./TechnologySiting";
 import {
@@ -60,8 +71,6 @@ import {
 import type { TerritoryTileView } from "./TerritoryMapState";
 
 type OpeningSite = MultiplayerOpeningSite;
-type TerritorialMapVersion =
-  RegionalMapVersion | typeof REGIONAL_MULTIPLAYER_VERSION;
 
 export interface RegionalOpening {
   locations: LocationType[];
@@ -92,14 +101,23 @@ type BoardTile = TerritoryTileDefinition & {
   id: FrontierTerritoryId;
   territoryId: FrontierTerritoryId;
   groundClimate?: RegionalGroundClimate;
-  /** Regional grids can buy transmission rights across water. */
+  landMarket?: LocationType;
+  /** Earlier regional grids allowed rights across all water. Used to replay saved claims. */
   waterRightOfWay?: boolean;
 };
 type BoardGame = Pick<
   GameType,
   "location" | "startingYear" | "scenarioId" | "seed" | "customScenario"
 >;
-type Cell = HexCoordinate & { id: FrontierTerritoryId; terrain: TerrainType };
+type Cell = HexCoordinate & {
+  id: FrontierTerritoryId;
+  terrain: TerrainType;
+  urbanRiver?: true;
+  waterMask?: number;
+  passageOnly?: true;
+  seasonalLake?: true;
+  landMarket?: LocationType;
+};
 const idAt = (q: number, r: number): FrontierTerritoryId =>
   `frontier:${q}:${r}`;
 const distance = (a: HexCoordinate, b: HexCoordinate) =>
@@ -151,8 +169,10 @@ function boardFor(
   openingSites: readonly OpeningSite[],
   version: TerritorialMapVersion,
   regionalOpening?: RegionalOpening,
+  openingAttempt = 0,
 ): Board {
-  const regional = version === REGIONAL_MULTIPLAYER_VERSION;
+  const regional = isRegionalMultiplayerVersion(version);
+  const shared = version === REGIONAL_MULTIPLAYER_VERSION;
   if (
     regional &&
     (regionalOpening?.locations.length !== seatCount ||
@@ -182,10 +202,12 @@ function boardFor(
       game.startingYear,
       game.scenarioId,
       undefined,
-      regional ? 3 : version,
+      version === 4 || version === 5 ? 3 : version,
+      // Only new regional boards allocate a city footprint to each company.
+      regional,
     ),
   );
-  const salt = `multiplayer-territory-v1:${location.id}:${game.seed}`;
+  const salt = `multiplayer-territory-v1:${location.id}:${game.seed}${openingAttempt ? `:opening-${openingAttempt}` : ""}`;
   const rank = ({ q, r }: HexCoordinate) => territoryCoordinateHash(q, r, salt);
   const rotation = rank({ q: 0, r: 0 }) % HEX_NEIGHBORS.length;
   const plotCount =
@@ -199,12 +221,30 @@ function boardFor(
     3 + Math.ceil(Math.sqrt(plotCount + 1)),
   );
   const anchorDistance = Math.max(3, radius - 4);
-  const anchors = regional
-    ? regionalMultiplayerAnchors(locations, anchorDistance)
-    : HEADQUARTERS_DIRECTIONS[seatCount].map((index) => {
-        const [q, r] = HEX_NEIGHBORS[(index + rotation) % HEX_NEIGHBORS.length];
-        return { q: q * anchorDistance, r: r * anchorDistance };
-      });
+  const mapRadius = radius + STARTING_TERRITORY_BUFFER + (seatCount - 2);
+  const projection = shared
+    ? sharedRegionalProjection(locations, anchorDistance)
+    : undefined;
+  const physical =
+    projection &&
+    physicalWater(
+      projection,
+      mapRadius,
+      undefined,
+      catalogueWaterCoverage(projection, mapRadius),
+    );
+  const seatProjections = shared
+    ? locations.map((city) => regionalProjection(city))
+    : [];
+  const anchors = projection
+    ? locations.map((city) => nearestRegionalHex(projection.project(city)))
+    : regional
+      ? regionalMultiplayerAnchors(locations, anchorDistance)
+      : HEADQUARTERS_DIRECTIONS[seatCount].map((index) => {
+          const [q, r] =
+            HEX_NEIGHBORS[(index + rotation) % HEX_NEIGHBORS.length];
+          return { q: q * anchorDistance, r: r * anchorDistance };
+        });
   const localArea = (point: HexCoordinate) => {
     let area = 0;
     for (let index = 1; index < locations.length; index++)
@@ -212,9 +252,26 @@ function boardFor(
         area = index;
     return area;
   };
-  const sample = (point: HexCoordinate): Cell => {
+  const sample = (point: HexCoordinate, waterAt = physical): Cell => {
     const area = localArea(point);
     const center = anchors[area];
+    if (projection && waterAt) {
+      const world = projection.coordinates(point);
+      const local = nearestRegionalHex(seatProjections[area].project(world));
+      const land = geographies[area].landTerrainAt(local);
+      const water = waterAt(point);
+      const urban = land === "city" && water?.terrain === "river";
+      return {
+        ...point,
+        id: idAt(point.q, point.r),
+        terrain: water?.terrain ?? land,
+        ...(urban ? { urbanRiver: true as const } : {}),
+        ...(water?.terrain ? { waterMask: water.mask } : {}),
+        ...(water?.passageOnly ? { passageOnly: true as const } : {}),
+        ...(water?.seasonalLake ? { seasonalLake: true as const } : {}),
+        landMarket: locations[area],
+      };
+    }
     const local = regional
       ? {
           q: Math.round((point.q - center.q) * REGIONAL_TERRAIN_SCALE),
@@ -225,9 +282,13 @@ function boardFor(
       ...point,
       id: idAt(point.q, point.r),
       terrain: geographies[area].terrainAt(local),
+      ...(geographies[area].urbanRiverAt(local)
+        ? { urbanRiver: true as const }
+        : {}),
+      ...(regional ? { landMarket: locations[area] } : {}),
     };
   };
-  const cells = regionalHexes(radius).map(sample);
+  const cells = regionalHexes(radius).map((cell) => sample(cell));
   const byCell = new Map(cells.map((cell) => [cell.id, cell]));
   const used = new Map<FrontierTerritoryId, number>();
   const homes = anchors.map((anchor, seat) => {
@@ -235,11 +296,11 @@ function boardFor(
       .filter(
         (cell) =>
           !used.has(cell.id) &&
-          !wet(cell.terrain) &&
+          (!wet(cell.terrain) || (shared && cell.urbanRiver === true)) &&
           (!regional ||
             (hexRadius(cell) <= radius - 2 &&
               [...used.keys()].every(
-                (id) => distance(byCell.get(id)!, cell) >= 3,
+                (id) => distance(byCell.get(id)!, cell) >= (shared ? 1 : 3),
               ))),
       )
       .sort(
@@ -252,14 +313,21 @@ function boardFor(
 
   const unclaimedTile = (cell: Cell): BoardTile => {
     const area = localArea(cell);
-    const offshore = cell.terrain === "ocean" && locations[area].offshore;
+    const offshore =
+      cell.terrain === "ocean" && !cell.passageOnly && locations[area].offshore;
     return {
       ...cell,
       territoryId: cell.id,
       siteKind: offshore ? "wind" : "general",
       maxPeakW: offshore ? COMPACT_SITE_LIMIT_W : 0,
-      ...(regional ? { groundClimate: geographies[area].groundClimate } : {}),
-      ...(regional && wet(cell.terrain) ? { waterRightOfWay: true } : {}),
+      ...(regional
+        ? {
+            groundClimate: geographies[area].groundClimate,
+          }
+        : {}),
+      ...(regional && !shared && wet(cell.terrain)
+        ? { waterRightOfWay: true }
+        : {}),
     };
   };
   const byId = new Map<FrontierTerritoryId, BoardTile>(
@@ -269,120 +337,224 @@ function boardFor(
     const geography = geographies[regional ? seat : 0];
     byId.set(cell.id, {
       ...cell,
+      terrain: shared && cell.urbanRiver ? "river" : "city",
       territoryId: cell.id,
       city: { name: geography.city, size: "small" },
       ...(regional ? { groundClimate: geography.groundClimate } : {}),
     });
   });
 
+  const access = homes.map((home, seat) => {
+    const urban = cells.filter(
+      (cell) =>
+        !used.has(cell.id) &&
+        (regional
+          ? localArea(cell) === seat
+          : homes.every(
+              (other, index) =>
+                index === seat || distance(cell, home) < distance(cell, other),
+            )),
+    );
+    const connected = connectedCityTiles(
+      [{ ...home, terrain: "city" }, ...urban],
+      home,
+    ).slice(1);
+    for (const { id } of connected) used.set(id, seat);
+    return connected.map(({ id }) => id);
+  });
+
   const namedHydro = new Set<FrontierTerritoryId>();
+  const ordinaryPad = (tile: BoardTile) =>
+    !isCityTerrain(tile) && !wet(tile.terrain) && tile.siteKind === "general";
+  const freshwater = ({ terrain, seasonalLake }: BoardTile) =>
+    !seasonalLake && (terrain === "river" || terrain === "lake");
+  const positionOfDam = (siteId: string) => {
+    const { lat, lon } = HYDRO_SITES[siteId];
+    return projection!.project({ lat, long: lon });
+  };
+  const damPlot = (tile: BoardTile, siteId: string): BoardTile => ({
+    ...tile,
+    city: undefined,
+    terrain: freshwater(tile) ? tile.terrain : "lake",
+    ...(!freshwater(tile) ? { waterMask: 0, schematicResource: true } : {}),
+    siteKind: "hydro",
+    hydroSiteId: siteId,
+    maxPeakW: HYDRO_SITES[siteId].maxPeakW,
+  });
   const sitedHydro = new Set(
     regionalOpening?.plots.flatMap((plots) =>
       plots.flatMap(({ hydroSiteId }) => (hydroSiteId ? [hydroSiteId] : [])),
     ),
   );
-  locations.forEach((location, area) => {
-    const inventory = resolveHydroInventory(
-      location,
-      getHydroInventoryKey({ ...game, location }),
-    );
-    if (
-      inventory?.status !== "researched" ||
-      inventory.newConstructionAllowed === false ||
-      location.resources?.hydro === false
-    )
-      return;
-    for (const siteId of offeredHydroSiteIds(inventory)) {
-      if (sitedHydro.has(siteId)) continue;
-      const site = HYDRO_SITES[siteId];
-      const kmPerDegree = 111.195;
-      const latitude = location.lat - site.lat;
-      const longitude = ((site.lon - location.long + 540) % 360) - 180;
-      const r =
-        (latitude * kmPerDegree * 2) / (Math.sqrt(3) * REGIONAL_MAP_TILE_KM);
-      const q =
-        (longitude * kmPerDegree * cos((location.lat * Math.PI) / 180)) /
-          REGIONAL_MAP_TILE_KM -
-        r / 2;
-      const scale = Math.min(1, radius / hexRadius({ q, r }));
-      const nearest = regional
-        ? {
-            q: homes[area].q + q / REGIONAL_TERRAIN_SCALE,
-            r: homes[area].r + r / REGIONAL_TERRAIN_SCALE,
-          }
-        : { q: q * scale, r: r * scale };
-      const cell = cells
-        .filter(
-          (cell) =>
-            !used.has(cell.id) &&
-            !namedHydro.has(cell.id) &&
-            cell.terrain !== "ocean" &&
-            (wet(cell.terrain) ||
-              // Reserve ordinary land for growth. Several real dams can fall in one
-              // coarse cell; a sparse set of implied reservoirs preserves that scale.
-              (rank(cell) % 4 === 0 &&
-                homes.every((home) => distance(home, cell) > 2))),
-        )
-        .sort(
-          (a, b) =>
-            distance(a, nearest) +
-              (wet(a.terrain) ? 0 : 1) -
-              distance(b, nearest) -
-              (wet(b.terrain) ? 0 : 1) || rank(a) - rank(b),
-        )[0];
-      if (!cell) continue;
-      namedHydro.add(cell.id);
-      sitedHydro.add(siteId);
-      byId.set(cell.id, {
-        ...cell,
-        ...(regional
-          ? { groundClimate: byId.get(cell.id)?.groundClimate }
-          : {}),
-        terrain: wet(cell.terrain) ? cell.terrain : "lake",
-        territoryId: cell.id,
-        siteKind: "hydro",
-        hydroSiteId: siteId,
-        maxPeakW: site.maxPeakW,
-      });
-    }
-  });
-
-  locations.forEach((location, area) => {
-    const inherited =
-      regionalOpening?.plots[area].filter(({ kind }) => kind === "geothermal")
-        .length ?? 0;
-    const geothermal =
-      (getViableLocationCount(location, "Geothermal") ?? 0) *
-        (regional ? 1 : seatCount) -
-      inherited;
-    if (geothermal <= 0) return;
-    cells
-      .filter(
-        (cell) =>
-          // Conventional geothermal sits on relief; a plain gets no named site.
-          terrainSuitsTechnology(cell.terrain, { fuel: "Geothermal" }) &&
-          (!regional || localArea(cell) === area) &&
-          !used.has(cell.id) &&
-          !namedHydro.has(cell.id) &&
-          homes.every((home) => distance(home, cell) > 1),
+  const fallbackDams: { siteId: string; area: number }[] = [];
+  const placeNamedDams = () =>
+    locations.forEach((location, area) => {
+      const inventory = resolveHydroInventory(
+        location,
+        getHydroInventoryKey({ ...game, location }),
+      );
+      if (
+        inventory?.status !== "researched" ||
+        inventory.newConstructionAllowed === false ||
+        location.resources?.hydro === false
       )
-      .sort((a, b) => rank(a) - rank(b))
-      .slice(0, geothermal)
-      .forEach((cell) => {
+        return;
+      const offers = offeredHydroSiteIds(inventory);
+      if (shared) {
+        let hasMapped = false;
+        for (const siteId of [...offers].sort(
+          (a, b) =>
+            HYDRO_SITES[b].maxPeakW - HYDRO_SITES[a].maxPeakW ||
+            a.localeCompare(b, "en"),
+        )) {
+          if (sitedHydro.has(siteId)) {
+            // An offer shared between local inventories can already have its
+            // real plot. Count that without selecting another plot for the ID.
+            if (
+              [...namedHydro].some((id) => byId.get(id)?.hydroSiteId === siteId)
+            )
+              hasMapped = true;
+            continue;
+          }
+          const position = positionOfDam(siteId);
+          if (hexRadius(position) > radius + 0.5) continue;
+          const candidate = byId.get(
+            idAt(
+              nearestRegionalHex(position).q,
+              nearestRegionalHex(position).r,
+            ),
+          );
+          const choices = candidate
+            ? [
+                candidate,
+                ...neighbors(candidate).flatMap((id) => {
+                  const nearby = byId.get(id);
+                  return nearby ? [nearby] : [];
+                }),
+              ]
+            : [];
+          const mapped = choices
+            .filter(
+              (tile) =>
+                !used.has(tile.id) &&
+                !namedHydro.has(tile.id) &&
+                freshwater(tile) &&
+                distance(tile, position) <= 0.85,
+            )
+            .sort(
+              (a, b) =>
+                distance(a, position) - distance(b, position) ||
+                rank(a) - rank(b),
+            )[0];
+          if (!mapped) continue;
+          namedHydro.add(mapped.id);
+          sitedHydro.add(siteId);
+          hasMapped = true;
+          byId.set(mapped.id, damPlot(mapped, siteId));
+        }
+        if (!hasMapped) {
+          const siteId = offers.find((id) => !sitedHydro.has(id));
+          if (siteId) fallbackDams.push({ siteId, area });
+        }
+        return;
+      }
+      for (const siteId of offers) {
+        if (sitedHydro.has(siteId)) continue;
+        const site = HYDRO_SITES[siteId];
+        const kmPerDegree = 111.195;
+        const latitude = location.lat - site.lat;
+        const longitude = ((site.lon - location.long + 540) % 360) - 180;
+        const r =
+          (latitude * kmPerDegree * 2) / (Math.sqrt(3) * REGIONAL_MAP_TILE_KM);
+        const q =
+          (longitude * kmPerDegree * cos((location.lat * Math.PI) / 180)) /
+            REGIONAL_MAP_TILE_KM -
+          r / 2;
+        const scale = Math.min(1, radius / hexRadius({ q, r }));
+        const nearest = regional
+          ? {
+              q: homes[area].q + q / REGIONAL_TERRAIN_SCALE,
+              r: homes[area].r + r / REGIONAL_TERRAIN_SCALE,
+            }
+          : { q: q * scale, r: r * scale };
+        const cell = cells
+          .filter(
+            (cell) =>
+              !used.has(cell.id) &&
+              !namedHydro.has(cell.id) &&
+              cell.terrain !== "ocean" &&
+              (wet(cell.terrain) ||
+                // Reserve ordinary land for growth. Several real dams can fall in one
+                // coarse cell; a sparse set of implied reservoirs preserves that scale.
+                (cell.terrain !== "city" &&
+                  rank(cell) % 4 === 0 &&
+                  homes.every((home) => distance(home, cell) > 2))),
+          )
+          .sort(
+            (a, b) =>
+              distance(a, nearest) +
+                (wet(a.terrain) ? 0 : 1) -
+                distance(b, nearest) -
+                (wet(b.terrain) ? 0 : 1) || rank(a) - rank(b),
+          )[0];
+        if (!cell) continue;
+        namedHydro.add(cell.id);
+        sitedHydro.add(siteId);
         byId.set(cell.id, {
           ...cell,
           ...(regional
             ? { groundClimate: byId.get(cell.id)?.groundClimate }
             : {}),
+          terrain: wet(cell.terrain) ? cell.terrain : "lake",
           territoryId: cell.id,
-          siteKind: "geothermal",
-          maxPeakW: COMPACT_SITE_LIMIT_W,
+          siteKind: "hydro",
+          hydroSiteId: siteId,
+          maxPeakW: site.maxPeakW,
         });
-      });
-  });
+      }
+    });
+
+  const placeGeothermal = () =>
+    locations.forEach((location, area) => {
+      const inherited =
+        regionalOpening?.plots[area].filter(({ kind }) => kind === "geothermal")
+          .length ?? 0;
+      const geothermal =
+        (getViableLocationCount(location, "Geothermal") ?? 0) *
+          (regional ? 1 : seatCount) -
+        inherited;
+      if (geothermal <= 0) return;
+      cells
+        .filter(
+          (cell) =>
+            // Conventional geothermal sits on relief; a plain gets no named site.
+            terrainSuitsTechnology(cell.terrain, { fuel: "Geothermal" }) &&
+            (!regional || localArea(cell) === area) &&
+            !used.has(cell.id) &&
+            !namedHydro.has(cell.id) &&
+            homes.every((home) => distance(home, cell) > 1),
+        )
+        .sort((a, b) => rank(a) - rank(b))
+        .slice(0, geothermal)
+        .forEach((cell) => {
+          byId.set(cell.id, {
+            ...cell,
+            ...(regional
+              ? { groundClimate: byId.get(cell.id)?.groundClimate }
+              : {}),
+            territoryId: cell.id,
+            siteKind: "geothermal",
+            maxPeakW: COMPACT_SITE_LIMIT_W,
+          });
+        });
+    });
+
+  if (!shared) {
+    placeNamedDams();
+    placeGeothermal();
+  }
 
   const starts = homes.map(({ id }) => [id]);
-  const access = homes.map((): FrontierTerritoryId[] => []);
   // Grow all openings together. Favor compact neighborhoods and leave neutral border cells when
   // the terrain permits. The spare plots are assigned before inherited special facilities, so
   // every company can build immediately even with a very specialized opening fleet.
@@ -394,6 +566,23 @@ function boardFor(
       .map((plot, slot) => ({ ...plot, slot }))
       .sort((a, b) => Number(b.kind === "land") - Number(a.kind === "land")),
   );
+  const openingPath = (initial: BoardTile[]) => {
+    const visited = new Set([...used.keys(), ...initial.map(({ id }) => id)]);
+    const steps = initial.map((tile) => ({
+      tile,
+      path: [] as FrontierTerritoryId[],
+    }));
+    for (const { tile, path } of steps) {
+      if (namedHydro.has(tile.id) || tile.city) continue;
+      for (const id of neighbors(tile)) {
+        const next = byId.get(id);
+        if (!next || visited.has(id) || namedHydro.has(id)) continue;
+        visited.add(id);
+        steps.push({ tile: next, path: [...path, tile.id] });
+      }
+    }
+    return steps;
+  };
   for (let index = 0; index < plotCount; index++) {
     for (const [seat, home] of homes.entries()) {
       const plotSpec = plotOrders[seat][index];
@@ -414,11 +603,12 @@ function boardFor(
         });
       const native = (tile: BoardTile) =>
         kind === "land"
-          ? !wet(tile.terrain) && tile.siteKind === "general"
+          ? (!wet(tile.terrain) || (shared && tile.urbanRiver === true)) &&
+            tile.siteKind === "general"
           : kind === "offshore"
-            ? tile.terrain === "ocean"
+            ? tile.terrain === "ocean" && !tile.passageOnly
             : kind === "hydro"
-              ? tile.terrain === "river" || tile.terrain === "lake"
+              ? freshwater(tile)
               : kind === "pumpedHydro"
                 ? tile.terrain === "hills" || tile.terrain === "mountain"
                 : tile.siteKind === "geothermal" ||
@@ -430,6 +620,7 @@ function boardFor(
         distance(tile, home) +
         (native(tile) ? 0 : wet(tile.terrain) ? 12 : 5) +
         (namedHydro.has(tile.id) ? 8 : 0) +
+        (kind === "land" && tile.terrain === "city" ? 6 : 0) +
         (neighbors(tile).some(
           (near) => used.has(near) && used.get(near) !== seat,
         )
@@ -438,8 +629,69 @@ function boardFor(
       let plot = candidates.sort(
         (a, b) => cost(a) - cost(b) || rank(a) - rank(b),
       )[0];
+      if (shared && (!plot || !native(plot) || hydroSiteId)) {
+        const position = hydroSiteId ? positionOfDam(hydroSiteId) : undefined;
+        const outside = position !== undefined && hexRadius(position) > radius;
+        const target =
+          position && outside
+            ? {
+                q: (position.q * radius) / hexRadius(position),
+                r: (position.r * radius) / hexRadius(position),
+              }
+            : position;
+        const reachable = openingPath(candidates);
+        const nativePlots = reachable.filter(
+          ({ tile }) => !namedHydro.has(tile.id) && native(tile),
+        );
+        const preferred = nativePlots.filter(
+          ({ tile }) => !position || distance(tile, position) <= 1.15,
+        );
+        const overlay =
+          kind === "land"
+            ? []
+            : reachable.filter(({ tile }) => ordinaryPad(tile));
+        // A named dam beyond the opening still needs its inherited plot.
+        // Use reachable freshwater only after its spare-land option runs out.
+        const nearby =
+          preferred.length > 0
+            ? preferred
+            : overlay.length === 0 && outside && kind === "hydro"
+              ? nativePlots
+              : overlay;
+        const selected = nearby.sort(
+          (a, b) =>
+            (target
+              ? distance(a.tile, target) - distance(b.tile, target)
+              : 0) ||
+            a.path.length - b.path.length ||
+            cost(a.tile) - cost(b.tile) ||
+            rank(a.tile) - rank(b.tile),
+        )[0];
+        if (!selected) {
+          // The seeded greedy allocation can seal off the last seat before
+          // siting its inherited resource. Try another deterministic tie-break
+          // before rejecting the board, without changing prior successful maps.
+          if (openingAttempt < 3)
+            return boardFor(
+              game,
+              seatCount,
+              openingSites,
+              version,
+              regionalOpening,
+              openingAttempt + 1,
+            );
+          throw new Error(
+            `No space for a connected opening territory (${locations[seat].id}, ${kind})`,
+          );
+        }
+        plot = selected.tile;
+        for (const id of selected.path) {
+          used.set(id, seat);
+          access[seat].push(id);
+        }
+      }
       if (!plot) throw new Error("No space for a connected opening territory");
-      if (regional && kind === "offshore" && !native(plot)) {
+      if (!shared && regional && kind === "offshore" && !native(plot)) {
         const visited = new Set([
           ...used.keys(),
           ...namedHydro,
@@ -468,6 +720,31 @@ function boardFor(
       }
       used.set(plot.id, seat);
       owned[slot + 1] = plot.id;
+      if (shared) {
+        if (hydroSiteId) byId.set(plot.id, damPlot(plot, hydroSiteId));
+        else if (kind === "offshore" || kind === "geothermal")
+          byId.set(plot.id, {
+            ...plot,
+            city: undefined,
+            terrain:
+              kind === "offshore"
+                ? "ocean"
+                : native(plot)
+                  ? plot.terrain
+                  : "hills",
+            siteKind: kind === "offshore" ? "wind" : "geothermal",
+            maxPeakW: COMPACT_SITE_LIMIT_W,
+            ...(!native(plot) ? { waterMask: 0, schematicResource: true } : {}),
+          });
+        else if ((kind === "pumpedHydro" || kind === "hydro") && !native(plot))
+          byId.set(plot.id, {
+            ...plot,
+            terrain: kind === "pumpedHydro" ? "hills" : "lake",
+            waterMask: 0,
+            schematicResource: true,
+          });
+        continue;
+      }
       if (hydroSiteId) {
         byId.set(plot.id, {
           ...plot,
@@ -517,23 +794,84 @@ function boardFor(
       }
     }
   }
+  if (shared) {
+    placeNamedDams();
+    placeGeothermal();
+  }
+  for (const { siteId, area } of fallbackDams) {
+    if (sitedHydro.has(siteId)) continue;
+    const position = positionOfDam(siteId);
+    const scale = Math.min(1, radius / hexRadius(position));
+    const target = { q: position.q * scale, r: position.r * scale };
+    const reachable = new Set([...starts[area], ...access[area]]);
+    for (const id of reachable) {
+      for (const next of neighbors(byCell.get(id)!)) {
+        const tile = byId.get(next);
+        if (tile && !tile.city && (!used.has(next) || used.get(next) === area))
+          reachable.add(next);
+      }
+    }
+    const tile = [...reachable]
+      .map((id) => byId.get(id)!)
+      .filter((candidate) => !used.has(candidate.id) && ordinaryPad(candidate))
+      .sort(
+        (a, b) =>
+          distance(a, target) - distance(b, target) || rank(a) - rank(b),
+      )[0];
+    if (!tile) continue;
+    sitedHydro.add(siteId);
+    byId.set(tile.id, damPlot(tile, siteId));
+  }
   starts.forEach((owned, seat) => owned.push(...access[seat]));
 
   // Extra companies get more common frontier. Append it after siting headquarters, the
   // inherited fleet and named resources so saved companies retain their exact opening layout.
-  const mapRadius = radius + STARTING_TERRITORY_BUFFER + (seatCount - 2);
   for (const cell of regionalHexes(mapRadius)) {
     if (hexRadius(cell) <= radius) continue;
     const id = idAt(cell.q, cell.r);
     byId.set(id, unclaimedTile(sample(cell)));
   }
 
+  for (const [id, tile] of byId) {
+    if (
+      !tile.schematicResource &&
+      isSingleLakeTile(tile, ({ q, r }) =>
+        physical
+          ? physical({ q, r })?.terrain
+          : (byId.get(idAt(q, r))?.terrain ?? sample({ q, r }).terrain),
+      )
+    )
+      byId.set(id, { ...tile, singleLake: true });
+  }
+
+  // Rings past the opening are sampled from water traced out to the ring limit. The opening's
+  // own water keeps its original extent, so growth never changes an existing tile.
+  let outerWater: typeof physical;
+  const grownWater = () =>
+    projection &&
+    (outerWater ??= physicalWater(
+      projection,
+      MAX_REGIONAL_PLACEMENT_RADIUS,
+      undefined,
+      catalogueWaterCoverage(projection, MAX_REGIONAL_PLACEMENT_RADIUS),
+    ));
+  const outerTile = (cell: HexCoordinate): BoardTile => {
+    const water = grownWater();
+    const tile = unclaimedTile(sample(cell, water));
+    return !tile.schematicResource &&
+      isSingleLakeTile(tile, (near) =>
+        water ? water(near)?.terrain : sample(near).terrain,
+      )
+      ? { ...tile, singleLake: true }
+      : tile;
+  };
+
   const board = {
     byId,
     homes: homes.map(({ id }) => id),
     starts,
     radius: mapRadius,
-    outerTile: (cell: HexCoordinate) => unclaimedTile(sample(cell)),
+    outerTile,
   };
   cachedBoards.set(location, { key, board });
   return board;
@@ -720,12 +1058,11 @@ export function multiplayerOwnedTileIds(game: GameType): FrontierTerritoryId[] {
     : [];
 }
 
-export function multiplayerTerritoryClaimable(
-  tile: TerritoryTileDefinition & Pick<BoardTile, "waterRightOfWay">,
-) {
+export function multiplayerTerritoryClaimable(tile: TerritoryTileDefinition) {
   return (
     !tile.city &&
-    (tile.waterRightOfWay ||
+    (tile.terrain === "river" ||
+      tile.singleLake ||
       !wet(tile.terrain) ||
       (tile.terrain === "ocean"
         ? tile.siteKind === "wind"
@@ -735,6 +1072,7 @@ export function multiplayerTerritoryClaimable(
 
 const claimPrice: Record<TerrainType, number> = {
   plains: 2_400_000,
+  city: 2_400_000,
   forest: 3_000_000,
   hills: 2_800_000,
   mountain: 3_500_000,
@@ -747,17 +1085,28 @@ const canClaimTile = (
   game: GameType,
   tile: BoardTile,
   owned: ReadonlySet<FrontierTerritoryId>,
+  replayingClaims = false,
 ) =>
-  multiplayerTerritoryClaimable(tile) &&
+  (multiplayerTerritoryClaimable(tile) ||
+    (replayingClaims && !tile.city && tile.waterRightOfWay)) &&
   !game.multiplayer?.tileOwners?.[tile.id] &&
   !owned.has(tile.id) &&
   neighbors(tile).some((neighbor) => owned.has(neighbor));
 
-export function multiplayerClaimQuote(game: GameType, id: unknown) {
+export function multiplayerClaimQuote(
+  game: GameType,
+  id: unknown,
+  { replayingClaims = false } = {},
+) {
   const tile = multiplayerTerritoryTile(game, id);
   if (
     !tile ||
-    !canClaimTile(game, tile, new Set(multiplayerOwnedTileIds(game)))
+    !canClaimTile(
+      game,
+      tile,
+      new Set(multiplayerOwnedTileIds(game)),
+      replayingClaims,
+    )
   )
     return undefined;
   const price = claimPrice[tile.terrain];
@@ -859,7 +1208,11 @@ export function multiplayerBuildAvailability(
       : Number(!!inheritedDam);
   const selected = available
     .filter(({ fits }) => fits)
-    .sort((a, b) => preference(a.tile) - preference(b.tile))[0]?.tile;
+    .sort(
+      (a, b) =>
+        preference(a.tile) - preference(b.tile) ||
+        Number(isCityTerrain(a.tile)) - Number(isCityTerrain(b.tile)),
+    )[0]?.tile;
   const openLimitW = available.flatMap(({ limit }) =>
     limit > 0 ? [limit] : [],
   );

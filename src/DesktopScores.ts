@@ -1,7 +1,8 @@
 import { getDesktop } from "./Desktop";
 import { APP_VERSION } from "./AppVersion";
 import type { DifficultyType, ScoreType, VictoryType, UserType } from "./Types";
-import { competitiveBestKey, SCORE_VERSION } from "./helpers/Scoring";
+import { competitiveBestKey } from "./helpers/Scoring";
+import { scoreVersionForScenario } from "./helpers/ScoreVersion";
 import type { SaveRepository } from "./SaveRepository";
 import { isRankedScenarioId } from "./data/Scenarios";
 import manifest from "./data/RunCompatibility.json";
@@ -17,7 +18,7 @@ export async function readDesktopCompetitiveBests(
       const { result } = await repository.read(entry.id);
       if (
         !result ||
-        result.scoreVersion !== SCORE_VERSION ||
+        result.scoreVersion !== scoreVersionForScenario(result.scenarioId) ||
         result.outcome !== "completed" ||
         entry.status !== "completed" ||
         !isRankedScenarioId(result.scenarioId)
@@ -26,7 +27,7 @@ export async function readDesktopCompetitiveBests(
       const key = competitiveBestKey(result.scenarioId);
       if (result.score > (bests[key]?.score ?? -Infinity))
         bests[key] = {
-          scoreVersion: SCORE_VERSION,
+          scoreVersion: result.scoreVersion,
           score: result.score,
           difficulty: result.difficulty,
           date: Date.parse(entry.savedAt),
@@ -36,6 +37,14 @@ export async function readDesktopCompetitiveBests(
     }
   }
   return bests;
+}
+
+function liveBoard(scenarioId: number) {
+  return {
+    scenarioId,
+    challengeId: manifest.compatibilityId,
+    scoreVersion: scoreVersionForScenario(scenarioId),
+  };
 }
 
 /**
@@ -52,14 +61,12 @@ export async function desktopScores(
   const desktop = getDesktop();
   if (!desktop) return [];
   const entries = await desktop.getLeaderboard({
-    scenarioId,
     difficulty,
     scope,
     ...(scope === "global" && topRows !== undefined
       ? { startRank: 1, endRank: topRows }
       : {}),
-    challengeId: manifest.compatibilityId,
-    scoreVersion: SCORE_VERSION,
+    ...liveBoard(scenarioId),
   });
   return entries.map((entry) => ({
     ...entry,
@@ -81,8 +88,7 @@ export async function submitDesktopScore(submission: {
     await getDesktop()?.submitScore({
       ...submission,
       appVersion: APP_VERSION,
-      challengeId: manifest.compatibilityId,
-      scoreVersion: SCORE_VERSION,
+      ...liveBoard(submission.scenarioId),
     });
   })();
   submissions.add(request);
@@ -108,11 +114,9 @@ export async function desktopGlobalRank(
   for (let attempt = 1; attempt <= RANK_ATTEMPTS; attempt++) {
     await Promise.allSettled([...submissions]);
     const scores = await getDesktop()?.getLeaderboard({
-      scenarioId,
       difficulty,
       scope: "player",
-      challengeId: manifest.compatibilityId,
-      scoreVersion: SCORE_VERSION,
+      ...liveBoard(scenarioId),
     });
     const entry = scores?.[0];
     if (entry && entry.score === target && entry.rank) return entry.rank;
@@ -134,10 +138,8 @@ export async function desktopScoreRank(
   const desktop = getDesktop();
   if (!desktop) throw new Error("Steam rank is unavailable.");
   const selection = {
-    scenarioId,
     difficulty,
-    challengeId: manifest.compatibilityId,
-    scoreVersion: SCORE_VERSION,
+    ...liveBoard(scenarioId),
   };
   const target = Math.round(score);
   const own = (

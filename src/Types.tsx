@@ -819,6 +819,7 @@ interface SharedShoppingType {
   description: string;
   available: boolean;
   buildCost: number; // Partially fixed, partially variable (such as size dependent)
+  landCost?: number; // Acquisition share of buildCost, locked at purchase and excluded from repairs.
   // When more information is not available, assume that average costs = 1/4 fixed (for avg size), 3/4 variable
   // all costs should be in that year's $ / not account for inflation when possible
   annualOperatingCost: number;
@@ -945,6 +946,8 @@ export interface TutorialStepPresentation {
   // Optional for unguided capstones: ordinary objectives can point at a control for a restrained
   // outline, while a capstone deliberately leaves the player to find the answer themselves.
   target?: string;
+  // A specific action for the controller to focus independently of the target ring.
+  controllerFocusTarget?: string;
   // The action or reading target, displayed after the context in content.
   action: string;
   content: React.JSX.Element;
@@ -1187,6 +1190,8 @@ export interface ScenarioType {
   /** Optional mission gate evaluated at the authored end date. */
   minimumCustomerRetention?: number;
   dollarsPerkWh: number;
+  /** A public utility's lifetime scoring benchmark in starting-year dollars per kWh. */
+  publicRateTarget?: number;
   durationMonths: number;
   endTitle?: string;
   endMessage?: string;
@@ -1658,7 +1663,14 @@ export type LandTerritoryId =
 export type TerritoryId = UtilityId | LandTerritoryId;
 export type UtilityAcquisitionId = UtilityTargetId | LandTerritoryId;
 export type TerrainType =
-  "plains" | "forest" | "hills" | "mountain" | "river" | "lake" | "ocean";
+  | "plains"
+  | "city"
+  | "forest"
+  | "hills"
+  | "mountain"
+  | "river"
+  | "lake"
+  | "ocean";
 export type CitySizeType = "small" | "medium" | "large";
 export type TerritoryTileId =
   FrontierTerritoryId | `${TerritoryId}:city` | `${TerritoryId}:site-${number}`;
@@ -1780,7 +1792,7 @@ export interface GameType {
   /** Chosen tiles of sold conventional dams. Their reservoirs stay on the regional map. */
   retiredRegionalDams?: { siteId: string; tileId: TerritoryTileId }[];
   /** Absent on published solo boards, which keep the version 2 terrain. */
-  regionalMapVersion?: 3;
+  regionalMapVersion?: 3 | 4;
   utilityExpansion?: UtilityExpansionState;
   /** Isolated co-op grid; never publish its score or run the single-player clock/effects. */
   multiplayer?: {
@@ -2291,7 +2303,7 @@ export interface UserType {
   // The name the identity provider knows them by. Kept only to seed the name dialog -- it is
   // never what the board shows, since it is neither unique nor within the board's charset
   googleDisplayName?: string;
-  // Keyed by scenario id as a string, which is how it comes back out of Firestore
+  // Current and archived v<version>:<scenarioId> keys, plus older unversioned scenario ids.
   bests?: { [scenarioId: string]: BestScoreType };
   // Set once users/{uid} has been read or created, so the UI can tell "this player has no name"
   // apart from "we have not looked yet"

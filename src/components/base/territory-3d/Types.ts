@@ -20,6 +20,7 @@ export interface ModelPart {
     | "facility-surface"
     | "facility-window"
     | "city-window"
+    | "city-avenue"
     | "contact-shadow"
     | "water"
     | "ocean-water"

@@ -70,19 +70,23 @@ The manifest represents the data shipped with this build. Deployment must publis
 application code and its matching `public/data` together; it must not replace
 simulation data independently under an already-published build.
 
-Competitive scoring has its own `SCORE_VERSION` (currently 2), independent of run
-compatibility and app build metadata. Version 2 combines separately rounded supply
-and blackout points into Service, removes investor customer points, and ranks only
-completed missions. Firebase board, player-best and rank queries require both
-`scoreVersion: 2` and `outcome: completed`; profile bests use `v2:<scenarioId>` keys.
-Legacy score documents and profile bests remain stored, and recorded result
-breakdowns retain their original category names and totals. This does not add an
-old simulation runtime; continued saves run the current simulation rules.
+Competitive scoring selects a version per scenario, independently of app build metadata.
+Heatwave + Drought (108) and Wildfire Emergency (111) use version 3 for their revised
+lifetime-rate targets. All other ranked missions keep version 2. Both versions combine
+separately rounded supply and blackout points into Service, omit investor customer points
+and rank only completed missions.
 
-Deploy the added `firebase/firestore.indexes.json` indexes and wait for them to
-finish building before releasing the web client; deploy the matching Firestore
-rules before release as well. The rules reject failed or malformed version 2
-scores while allowing unversioned legacy clients to keep their historical records.
-Steam leaderboard names include the score version separately from the run hash;
-legacy queued scores retain version 1 board identity, while new version 2
-submissions require a completed outcome. No score migration or deletion is needed.
+Firebase board and rank queries require the scenario's current score version and a completed
+outcome. Profile bests use `v<version>:<scenarioId>` keys. Old scores, bests and recorded
+breakdowns retain their original identities and totals. Completing an unfinished save uses
+the current simulation and score rules.
+
+Production deploys Firestore rules and indexes before the web client. Existing versioned
+indexes serve both formulas. Older clients may still submit v2 or unversioned scores.
+The rules allow v3 only on 108 and 111 and require integer points for those rows.
+
+Steam board names include both the score version and a digest of the run compatibility ID.
+A change in simulation compatibility can select a different Steam board across builds even
+when a mission keeps its v2 prefix. Pending submissions retain their original challenge ID
+and version, including legacy v1 boards. Both v2 and v3 require a completed outcome.
+No score migration or deletion is needed.

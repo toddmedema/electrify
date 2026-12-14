@@ -56,6 +56,15 @@ describe("SaveModel", () => {
     );
     for (const scoreVersion of ["2", 0, 1.5, Infinity])
       expect(parseSavedRunResult({ ...current, scoreVersion })).toBeNull();
+
+    expect(parseSavedRunResult({ ...current, scoreVersion: 3 })).toBeNull();
+    expect(
+      parseSavedRunResult({ ...current, scenarioId: 108, scoreVersion: 4 }),
+    ).toBeNull();
+    for (const scoreVersion of [1, 2, 3]) {
+      const recorded = { ...current, scenarioId: 111, scoreVersion };
+      expect(parseSavedRunResult(recorded)).toEqual(recorded);
+    }
   });
   it("reads current and recorded legacy breakdowns without changing their totals", () => {
     for (const breakdown of [

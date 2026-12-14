@@ -7,7 +7,8 @@ import type { TerritorySiteKind } from "../data/Territories";
 import type { TerritoryTileDefinition } from "../data/TerritoryTiles";
 import { isConventionalHydro } from "../data/HydroSites";
 import { terrainBuildingPowerLimit } from "./TerritoryCapacity";
-import { terrainSuitsTechnology } from "./TechnologySiting";
+import { isCityRiver } from "./CityTerrain";
+import { requiredTerrain, terrainSuitsTechnology } from "./TechnologySiting";
 
 /**
  * Tile siting rules shared by the co-op board: which technology a tile suits and how much power
@@ -37,9 +38,10 @@ const water = (terrain: TerrainType) =>
 export function isGeneralBuildingLand(tile: TerritoryTileDefinition): boolean {
   return (
     !tile.city &&
-    !water(tile.terrain) &&
-    tile.siteKind !== "hydro" &&
-    tile.siteKind !== "geothermal"
+    (isCityRiver(tile) ||
+      (!water(tile.terrain) &&
+        tile.siteKind !== "hydro" &&
+        tile.siteKind !== "geothermal"))
   );
 }
 /** Catalogue compatibility ignores size, ownership, occupancy and affordability. */
@@ -52,6 +54,7 @@ export function tileSupportsFacilityTechnology(
   if (tile.inheritedDam && isConventionalHydro(facility)) return true;
   // The physical resource comes first: a named or general site label never overrides terrain.
   if (!terrainSuitsTechnology(tile.terrain, facility)) return false;
+  if (isCityRiver(tile) && requiredTerrain(facility) === undefined) return true;
   if (tile.terrain === "ocean")
     return (
       !isStorage(facility) &&
@@ -72,9 +75,12 @@ export function territoryTilePowerLimit(
   facility?: Pick<FacilityShoppingType, "fuel" | "peakWh">,
 ): number {
   if (tile.city) return 0;
-  const limit = isGeneralBuildingLand(tile)
-    ? terrainBuildingPowerLimit(tile.terrain, facility)
-    : tile.maxPeakW;
+  const river = isCityRiver(tile);
+  const limit =
+    isGeneralBuildingLand(tile) &&
+    (!river || !facility || !isConventionalHydro(facility))
+      ? terrainBuildingPowerLimit(river ? "city" : tile.terrain, facility)
+      : tile.maxPeakW;
   const dam = facility && isConventionalHydro(facility) && tile.inheritedDam;
   if (!dam) return limit;
   // A plot with a named dam site of its own keeps that allowance too.

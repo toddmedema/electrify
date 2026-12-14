@@ -39,15 +39,34 @@ afterEach(() => {
   act(() => updateInputPresentation({ active: false }));
   delete window.electrifyDesktop;
 });
-it("keeps fullscreen instructions appropriate to the active input device", async () => {
+it("keeps fullscreen keyboard instructions while a controller is active outside local co-op", async () => {
   render(<DesktopDisplaySettings />);
   await waitFor(() =>
     expect(screen.getByRole("switch", { name: "Fullscreen" })).toBeEnabled(),
   );
   expect(screen.getByText(/F11 or Alt\+Enter/)).toBeInTheDocument();
-  act(() => updateInputPresentation({ active: true }));
-  expect(screen.queryByText(/F11 or Alt\+Enter/)).not.toBeInTheDocument();
+  act(() => updateInputPresentation({ active: true, connected: true }));
+  expect(screen.getByText(/F11 or Alt\+Enter/)).toBeInTheDocument();
   expect(screen.getByText(/monitor's native resolution/)).toBeInTheDocument();
+});
+
+it("hides fullscreen keyboard instructions for a local co-op controller", () => {
+  window.electrifyCouch = {
+    role: "seat",
+    seatId: "local-p1",
+    getGeneration: () => 1,
+    ready: async () => {},
+    onMessage: () => () => {},
+    post: () => {},
+  };
+  act(() => updateInputPresentation({ active: true, connected: true }));
+  try {
+    render(<DesktopDisplaySettings />);
+    expect(screen.queryByText(/F11 or Alt\+Enter/)).not.toBeInTheDocument();
+    expect(screen.getByText(/monitor's native resolution/)).toBeInTheDocument();
+  } finally {
+    delete window.electrifyCouch;
+  }
 });
 it("describes native fullscreen and saves a window size through the preload bridge", async () => {
   render(<DesktopDisplaySettings />);

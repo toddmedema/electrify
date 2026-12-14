@@ -1,6 +1,6 @@
-import { expect, test, Page, Locator, TestInfo } from "./fixtures";
+import { expect, test as base, Page, Locator, TestInfo } from "./fixtures";
 import path from "node:path";
-import { waitForDesktopInput } from "./menu-keyboard";
+import { verifyMenuKeyboard, waitForDesktopInput } from "./menu-keyboard";
 import { expectReadableText, foregroundContrast } from "./contrast";
 import { decodeSave } from "../src/SaveEncoding";
 import type { GameType, SaveGameType, TerritoryTileId } from "../src/Types";
@@ -17,7 +17,7 @@ import { HEX_NEIGHBORS } from "../src/helpers/HexNeighbors";
 import { TERRAIN_LABELS } from "../src/data/TerrainLabels";
 import { loadSimData } from "../src/testing/SimData";
 import type { TerritoryTileDefinition } from "../src/data/TerritoryTiles";
-import { hexCenter } from "../src/components/base/TerritoryHexGeometry";
+import { hexStepToward } from "../src/components/base/TerritoryHexGeometry";
 import type {
   DesktopInputAction as InputAction,
   DesktopInputFrame as InputFrame,
@@ -27,6 +27,10 @@ import type { InstalledMod } from "../src/mods/Types";
 import type { LobbyState } from "../src/multiplayer/SessionTransport";
 import { editSavedGame, readSavedGame, readSaveRecords } from "./save-fixture";
 
+const test = base.extend<{ initialInterfaceScale: string | undefined }>({
+  initialInterfaceScale: [undefined, { option: true }],
+});
+
 const glyphs: InputFrame["glyphs"] = {
   up: { label: "D-pad up" },
   down: { label: "D-pad down" },
@@ -35,13 +39,14 @@ const glyphs: InputFrame["glyphs"] = {
   confirm: { label: "A" },
   back: { label: "B" },
   pause: { label: "Y" },
-  speedUp: { label: "Right stick up" },
-  speedDown: { label: "Right stick down" },
+  speedUp: { label: "RB" },
+  speedDown: { label: "LB" },
   previousPane: { label: "LT" },
   nextPane: { label: "RT" },
   build: { label: "X" },
   previousChart: { label: "Left stick click" },
   nextChart: { label: "Right stick click" },
+  rightStick: { label: "Right stick" },
 };
 
 function mockInputFrame(
@@ -134,12 +139,11 @@ async function select(
       };
       if (!element || !active || active === document.body || state.focused)
         return { ...state, directions: ["down"], key: "body" };
-      if (
-        active.matches(".worldMapMarker,.territoryTileTarget") &&
-        !element.matches(".worldMapMarker,.territoryTileTarget")
-      ) {
+      const geography =
+        ".worldMapMarker,.territoryTileTarget,.territoryMapViewport";
+      if (active.matches(geography) && !element.matches(geography)) {
         // Every arrow belongs to map geography. Back returns to its toolbar.
-        return { ...state, directions: ["back"], key: "map" };
+        return { ...state, directions: [], key: "map" };
       }
       const target = element.getBoundingClientRect();
       const from = active.getBoundingClientRect();
@@ -260,7 +264,13 @@ async function select(
         "left",
       ]),
     ];
-    await input(page, directions[count % directions.length] as InputAction);
+    // Even on a repeat visit, arrows only move the map.
+    await input(
+      page,
+      movement.key === "map"
+        ? "back"
+        : (directions[count % directions.length] as InputAction),
+    );
     movement = await navigation();
   }
   expect(
@@ -302,7 +312,11 @@ async function reopenReorderedFleetChart(
 /** Enter the roving map stop, then let D-pad movement reveal virtualized cells. */
 async function selectMapTile(page: Page, id: TerritoryTileId) {
   const target = page.locator(`[data-map-target="${id}"]`);
-  if (!(await page.locator("[data-map-target]:focus").count())) {
+  if (
+    !(await page
+      .locator(".territoryMapViewport:focus, [data-map-target]:focus")
+      .count())
+  ) {
     const entry = page.getByRole("button", {
       name: "Rapid connection mode",
       exact: true,
@@ -339,12 +353,21 @@ async function navigateMapTiles(
   id: TerritoryTileId,
   tiles: readonly Pick<TerritoryTileDefinition, "id" | "q" | "r">[],
 ) {
-  const currentId = (await page
-    .locator("[data-map-target]:focus")
-    .getAttribute("data-map-target")) as TerritoryTileId;
+  const cursor = page.locator(
+    '[data-map-target][data-controller-hovered="true"]',
+  );
+  const current = (await cursor.count())
+    ? cursor
+    : page.locator("[data-map-target]:focus");
+  const currentId = (await current.getAttribute(
+    "data-map-target",
+  )) as TerritoryTileId;
   // Plan over revealed geography, including cells outside the mounted viewport.
   // The map's flattened hexes can make vertical movement skip a staggered row.
-  const points = tiles.map((tile) => ({ id: tile.id, ...hexCenter(tile) }));
+  const positions = new Map(
+    tiles.map((tile) => [`${tile.q},${tile.r}`, tile.id]),
+  );
+  const board = new Set(positions.keys());
   const directions = [
     ["left", -1, 0],
     ["right", 1, 0],
@@ -355,20 +378,13 @@ async function navigateMapTiles(
   const queue = [currentId];
   for (const fromId of queue) {
     if (routes.has(id)) break;
-    const from = points.find((point) => point.id === fromId)!;
+    const from = tiles.find((tile) => tile.id === fromId)!;
     for (const [action, x, y] of directions) {
-      const next = points
-        .filter((point) => (point.x - from.x) * x + (point.y - from.y) * y > 1)
-        .sort(
-          (a, b) =>
-            (a.x - from.x) * (a.x - from.x) * (x ? 1 : 4) +
-            (a.y - from.y) * (a.y - from.y) * (y ? 1 : 4) -
-            ((b.x - from.x) * (b.x - from.x) * (x ? 1 : 4) +
-              (b.y - from.y) * (b.y - from.y) * (y ? 1 : 4)),
-        )[0];
-      if (!next || routes.has(next.id)) continue;
-      routes.set(next.id, [...routes.get(fromId)!, action]);
-      queue.push(next.id);
+      const step = hexStepToward(from, board, { x, y });
+      const next = step && positions.get(`${step.q},${step.r}`);
+      if (!next || routes.has(next)) continue;
+      routes.set(next, [...routes.get(fromId)!, action]);
+      queue.push(next);
     }
   }
   expect(routes.has(id), "tile is reachable through the D-pad map graph").toBe(
@@ -376,22 +392,27 @@ async function navigateMapTiles(
   );
   for (const action of routes.get(id)!) await input(page, action);
   await expect(
-    page.locator(`[data-map-target="${id}"]`),
+    page.locator(
+      `[data-map-target="${id}"]:is(:focus,[data-controller-hovered="true"])`,
+    ),
     "reachable through map geography",
-  ).toBeFocused();
+  ).toHaveCount(1);
 }
 
-test.beforeEach(async ({ page }, info) => {
+test.beforeEach(async ({ page, initialInterfaceScale }, info) => {
   const showPrompt = info.title.startsWith("TV first launch");
   const setup = {
     glyphs,
+    initialInterfaceScale,
     showPrompt,
     connected: !showPrompt || info.title.includes("connected-controller"),
   };
   await page.addInitScript((setup) => {
-    const { glyphs, showPrompt, connected } = setup;
+    const { glyphs, initialInterfaceScale, showPrompt, connected } = setup;
     if (sessionStorage.getItem("mockKeepPreferencesOnReload") !== "true")
       localStorage.clear();
+    if (initialInterfaceScale !== undefined)
+      localStorage.setItem("interfaceScale", initialInterfaceScale);
     if (!showPrompt) localStorage.setItem("couchPromptShown", "true");
     // Keep game hazards independent of retries, wall time and worker scheduling.
     Math.random = () => 0.25;
@@ -532,6 +553,46 @@ test.beforeEach(async ({ page }, info) => {
   }, setup);
 });
 
+test("desktop keyboard navigation waits for native display state", async ({
+  page,
+}) => {
+  await page.goto("/");
+  await page.evaluate(() => {
+    sessionStorage.setItem("mockKeepPreferencesOnReload", "true");
+    localStorage.setItem("musicVolume", "0.5");
+  });
+  await page.reload();
+  await waitForDesktopInput(page);
+  await expect(
+    page.getByRole("button", { name: "Play", exact: true }),
+  ).toBeFocused();
+  await page.evaluate(() => {
+    const desktop = window.electrifyDesktop!;
+    const getState = desktop.getState;
+    desktop.getState = async () => {
+      // Delay native replies after startup so Settings first renders disabled.
+      await new Promise((resolve) => setTimeout(resolve, 3000));
+      return getState();
+    };
+  });
+
+  const fullscreen = page.getByRole("switch", {
+    name: "Fullscreen",
+    exact: true,
+  });
+  const step = "ArrowDown focuses Fullscreen after native display state loads";
+  await test.step(step, async () => {
+    await Promise.all([
+      expect(fullscreen).toBeDisabled(),
+      verifyMenuKeyboard(page, "desktop"),
+    ]);
+    await test.info().attach(`repair-proof:${step}`, {
+      body: "passed",
+      contentType: "text/plain",
+    });
+  });
+});
+
 test("desktop home buttons share a width and Escape returns from menu pages @short-deck", async ({
   page,
 }, testInfo) => {
@@ -640,6 +701,39 @@ test("menu movement under a stationary pointer preserves keyboard navigation @do
   // Moving the mouse intentionally still selects the hovered control.
   await mods.hover();
   await expect(mods).toBeFocused();
+});
+
+test("D-pad reaches the Settings footer and hands off to the keyboard @docked-controller", async ({
+  page,
+}) => {
+  await page.goto("/");
+  await waitForDesktopInput(page);
+  await expect(page.locator("#appStartup")).toHaveCount(0);
+  await page.getByRole("button", { name: "Settings", exact: true }).click();
+  const shortcuts = page.locator("#keyboard-shortcuts-summary");
+  await expect(shortcuts).toHaveAttribute("aria-expanded", "false");
+  await shortcuts.focus();
+  await expect(shortcuts).toBeFocused();
+
+  const credits = page.getByRole("button", { name: "Credits and licenses" });
+  await test.step("one D-pad Down focuses Credits from the last Settings row", async () => {
+    await input(page, "down");
+    await expect(credits).toBeFocused();
+    await test
+      .info()
+      .attach(
+        "repair-proof:one D-pad Down focuses Credits from the last Settings row",
+        { body: "passed", contentType: "text/plain" },
+      );
+  });
+
+  // A physical arrow still uses the Settings row navigation after controller input.
+  const root = page.locator("html");
+  await expect(root).toHaveAttribute("data-controller-input", "true");
+  await shortcuts.focus();
+  await page.keyboard.press("ArrowDown");
+  await expect(root).not.toHaveAttribute("data-controller-input");
+  await expect(shortcuts).toBeFocused();
 });
 
 test("TV home controller navigation includes every footer icon and wraps", async ({
@@ -972,7 +1066,9 @@ test("semantic actions play, build, adjust pricing, inspect charts and save at 1
     page.getByRole("region", { name: "Fleet", exact: true }),
   ).toBeHidden();
   await input(page, "back");
-  const quit = page.getByRole("menuitem", { name: "Save & Quit", exact: true });
+  const quit = page
+    .getByRole("dialog", { name: "Game menu" })
+    .getByRole("button", { name: "Save & Quit", exact: true });
   await select(page, quit);
   await input(page, "confirm");
   await expect(
@@ -1043,12 +1139,37 @@ test("controller Build remembers Storage when reopened at 125% interface scale",
   await page.getByRole("tab", { name: "Storage", exact: true }).click();
   await input(page, "nextPane");
   await expect(build).toHaveCount(0);
+  const heading = page.getByRole("heading", { name: "Fleet", exact: true });
+  await expect(heading).toBeFocused();
+  await expect(heading).toBeInViewport();
   await input(page, "previousPane");
   await input(page, "build");
   await expect(build).toBeVisible();
   await expect(
     page.getByRole("tab", { name: "Storage", exact: true }),
   ).toHaveAttribute("aria-selected", "true");
+});
+
+test("connected controller keeps the focus ring after pointer input", async ({
+  page,
+}) => {
+  await startControllerCarbonFee(page);
+  await input(page, "build");
+  const build = page.getByRole("region", { name: "Build", exact: true });
+  const tab = build.getByRole("tab", { name: "Generators" });
+  await tab.click();
+  await expect(tab).toBeFocused();
+  const step = "a connected controller keeps the pointer-focused tab ring";
+  await test.step(step, async () => {
+    await expect(tab).toHaveCSS("outline-style", "solid");
+    await test.info().attach(`repair-proof:${step}`, {
+      body: "passed",
+      contentType: "text/plain",
+    });
+  });
+  await input(page, undefined, { connected: false });
+  await expect(tab).toBeFocused();
+  await expect(tab).toHaveCSS("outline-style", "none");
 });
 
 test("controller hints follow the active device without blocking keyboard navigation @controller-touch", async ({
@@ -1142,6 +1263,17 @@ test("controller chooses an autocomplete city and starts a custom game", async (
   await input(page, "up");
   await expect(search).toBeFocused();
   await expect(page.getByRole("listbox")).toHaveCount(0);
+  // A trusted keyboard or pointer can still open the picker after a D-pad pass.
+  await page.keyboard.press("Tab");
+  await page.keyboard.press("Shift+Tab");
+  await expect(search).toBeFocused();
+  await expect(page.getByRole("listbox")).toBeVisible();
+  await page.keyboard.press("Escape");
+  await input(page, "down");
+  await expect(search).not.toBeFocused();
+  await search.click();
+  await expect(page.getByRole("listbox")).toBeVisible();
+  await page.keyboard.press("Escape");
   const start = page
     .locator("#topbar")
     .getByRole("button", { name: "Start", exact: true });
@@ -1178,7 +1310,8 @@ test("controller changes interface scale, keeps settings reachable and persists 
   await expect(scale).toBeFocused();
   await expect(scale).toHaveValue("1.25");
   await expect(page.locator("html")).toHaveCSS("font-size", "20px");
-  await expect(page.getByText(/F11 or Alt\+Enter/)).toHaveCount(0);
+  // This solo desktop bridge supports keyboard shortcuts alongside the controller.
+  await expect(page.getByText(/F11 or Alt\+Enter/)).toBeVisible();
   await expect(
     page.getByRole("complementary", { name: "Controller controls" }),
   ).toBeVisible();
@@ -1205,6 +1338,11 @@ test("controller changes interface scale, keeps settings reachable and persists 
   );
   await input(page, "confirm");
   await expect(scale).toHaveValue("1.25");
+  await page.keyboard.press("Tab");
+  await expect(page.locator("html")).not.toHaveAttribute(
+    "data-controller-input",
+  );
+  await expect(page.getByText(/F11 or Alt\+Enter/)).toBeVisible();
   expect(
     await page.evaluate(() => localStorage.getItem("interfaceScale")),
   ).toBe("1.25");
@@ -1286,7 +1424,7 @@ test("controller opens Workshop and enters a multiplayer invite with Steam text 
   ).toBeVisible();
 });
 
-test("controller advances the first tutorial through inspection, chart and clock", async ({
+test("controller advances the first tutorial through inspection, chart and clock @controller-touch @controller-minimum", async ({
   page,
 }) => {
   await page.addInitScript(() => localStorage.removeItem("plays"));
@@ -1302,62 +1440,44 @@ test("controller advances the first tutorial through inspection, chart and clock
   await input(page, "confirm");
   const hud = page.locator(".tutorialHud");
   await expect(hud).toBeVisible();
+  const prompt = hud.locator(".tutorialPrompt");
+  await expect(
+    prompt.getByRole("img", { name: "A", exact: true }),
+  ).toBeVisible();
   const coal = page.locator('[data-map-facility="Coal"][data-owned="true"]');
-  await expect(coal).toBeVisible();
-  const coalId = (await coal.getAttribute(
-    "data-map-target",
-  )) as TerritoryTileId;
-  // The tutorial's guided view is a small radius of the regional board around home, so the
-  // mounted tiles are the whole board before a saved game is available.
-  await select(page, page.locator('[data-map-target][tabindex="0"]'));
-  const guided = await page
-    .locator("[data-map-target]")
-    .evaluateAll((elements) =>
-      elements.map((element) => element.getAttribute("data-map-target")!),
-    );
-  await navigateMapTiles(
-    page,
-    coalId,
-    guided.flatMap((id) => {
-      const [, q, r] = /^frontier:(-?\d+):(-?\d+)$/.exec(id) ?? [];
-      return q === undefined
-        ? []
-        : [{ id: id as TerritoryTileId, q: Number(q), r: Number(r) }];
-    }),
-  );
+  await expect(coal).toBeFocused();
   await input(page, "confirm");
   const inspector = page.getByRole("dialog", { name: "Coal", exact: true });
   await expect(inspector).toBeVisible();
   await expect(hud.locator(".tutorialHudAction")).toHaveText(
     "Read the plant’s output",
   );
-  await expect(page.locator("html")).toHaveAttribute(
-    "data-mock-input-context",
-    "Menu",
-  );
-  await input(page, "back");
-  await expect(inspector).toHaveCount(0);
-  await expect(page.locator("html")).toHaveAttribute(
-    "data-mock-input-context",
-    "Gameplay",
-  );
   await expect(
     hud.getByRole("button", { name: "Next", exact: true }),
   ).toBeFocused();
   await input(page, "confirm");
   await expect(hud.locator(".tutorialHudAction")).toHaveText("Open Fleet");
-  await input(page, "nextPane");
+  await expect(inspector).toBeHidden();
+  for (const name of ["A", "LB", "RB"])
+    await expect(prompt.getByRole("img", { name, exact: true })).toBeVisible();
+  await expect(prompt).toContainText("Fleet shows plant output");
+  await expect(
+    page.getByRole("button", { name: "Fleet", exact: true }),
+  ).toBeFocused();
+  await input(page, "speedUp"); // The solo default right bumper sends Faster.
   const chartObjective = "Find the supply and demand chart";
   await expect(hud.locator(".tutorialHudAction")).toHaveText(chartObjective);
-  const chart = page.locator('#chartSupplyDemand [role="img"]');
-  await input(page, "nextChart");
-  await expect(chart).toBeFocused();
-  await input(page, "confirm");
-  await expect(hud.locator(".tutorialHudAction")).toHaveText(chartObjective);
-  await select(page, hud.getByRole("button", { name: "Next", exact: true }));
+  for (const name of ["Right stick click", "A", "B"])
+    await expect(prompt.getByRole("img", { name, exact: true })).toBeVisible();
+  await expect(
+    hud.getByRole("button", { name: "Next", exact: true }),
+  ).toBeFocused();
   await input(page, "confirm");
   await expect(hud).toContainText("Pan the map");
-  await expect(hud).toContainText("Use the direction controls");
+  await expect(
+    prompt.getByRole("img", { name: "Right stick", exact: true }),
+  ).toBeVisible();
+  await expect(prompt).toContainText("to pan the map.");
   await expect(
     hud.getByRole("button", { name: "Next", exact: true }),
   ).toBeFocused();
@@ -1366,10 +1486,37 @@ test("controller advances the first tutorial through inspection, chart and clock
   await expect(hud).toContainText("nothing to zoom");
   await input(page, "confirm");
   await expect(hud).toContainText("Explore Map layers");
+  await test.step("Map layers explains how to leave map aiming", async () => {
+    await expect(prompt).toContainText("If the D-pad moves the map, press");
+    await expect(prompt).toContainText("to return to the map tools.");
+    await expect(
+      prompt.getByRole("img", { name: "B", exact: true }),
+    ).toHaveCount(2);
+    await test
+      .info()
+      .attach("repair-proof:Map layers explains how to leave map aiming", {
+        body: "passed",
+        contentType: "text/plain",
+      });
+  });
+  const viewport = page.locator(".territoryMapViewport");
+  await input(page, "panRight");
+  await expect(viewport).toBeFocused();
+  await expect(
+    viewport.locator('[data-controller-hovered="true"]'),
+  ).toHaveCount(1);
+  await input(page, "right");
+  await expect(viewport).toBeFocused();
+  await input(page, "back");
+  await expect(
+    page.getByRole("button", { name: "Map layers", exact: true }),
+  ).toBeFocused();
+  // Re-enter aim so reaching Next requires escaping the viewport, too.
+  await input(page, "panLeft");
+  await expect(viewport).toBeFocused();
+  await select(page, hud.getByRole("button", { name: "Next", exact: true }));
   await input(page, "confirm");
   await expect(hud).toContainText("Start the clock");
-  await select(page, page.getByRole("button", { name: "pause", exact: true }));
-  await input(page, "right");
   await expect(
     page.getByRole("button", { name: "slow speed", exact: true }),
   ).toBeFocused();
@@ -1588,7 +1735,26 @@ test("first controller Confirm opens the keyboard-focused left bar @docked-contr
 test("controller cycles six tools around the persistent map", async ({
   page,
 }) => {
+  await cycleTools(page, true);
+});
+
+test.describe(() => {
+  test.use({ initialInterfaceScale: "1.5" });
+
+  test("controller cycles one tool at a time in a compact workspace", async ({
+    page,
+  }) => {
+    await cycleTools(page, false);
+  });
+});
+
+async function cycleTools(page: Page, floating: boolean) {
   await page.goto("/?scenario=116");
+  if (!floating)
+    await expect(page.locator("html")).toHaveAttribute(
+      "data-interface-scale",
+      "1.5",
+    );
   await select(
     page,
     page.getByRole("button", { name: "Start game", exact: true }),
@@ -1605,9 +1771,22 @@ test("controller cycles six tools around the persistent map", async ({
   const viewport = map.locator(".territoryMapViewport");
   const original = await viewport.elementHandle();
   await input(page, "nextPane");
+  const firstPanel = page.getByRole("region", { name: "Fleet", exact: true });
+  const title = firstPanel.getByRole("heading", { name: "Fleet", exact: true });
+  await expect(title).toBeFocused();
+  if (floating) {
+    const bounds = () =>
+      firstPanel.evaluate((panel) => panel.getAttribute("style"));
+    const originalBounds = await bounds();
+    await input(page, "down");
+    await expect(title).not.toBeFocused();
+    await expect(firstPanel.locator(":focus")).toHaveCount(1);
+    expect(await bounds()).toBe(originalBounds);
+  }
   const { rows, firstId } = await reorderFirstFleetRow(page);
   await input(page, "previousPane");
   await expect(page.locator(".gameToolPanel:visible")).toHaveCount(0);
+  let open = 0;
   for (const name of [
     "Fleet",
     "Trade",
@@ -1619,8 +1798,15 @@ test("controller cycles six tools around the persistent map", async ({
     await input(page, "nextPane");
     const panel = page.getByRole("region", { name, exact: true });
     await expect(panel).toBeVisible();
-    await expect(page.locator(".gameToolPanel:visible")).toHaveCount(1);
-    await expect(panel).not.toHaveAttribute("data-resizable", "true");
+    await expect(panel).toHaveAttribute("data-map-window-front", "true");
+    await expect(panel.locator(":focus")).toHaveCount(1);
+    if (floating) {
+      await expect(page.locator(".gameToolPanel:visible")).toHaveCount(++open);
+      await expect(panel).toHaveAttribute("data-resizable", "true");
+    } else {
+      await expect(page.locator(".gameToolPanel:visible")).toHaveCount(1);
+      await expect(panel).not.toHaveAttribute("data-resizable", "true");
+    }
     await expect(map).toBeVisible();
     expect(
       await original!.evaluate(
@@ -1658,7 +1844,7 @@ test("controller cycles six tools around the persistent map", async ({
   const fleet = page.getByRole("region", { name: "Fleet", exact: true });
   await expect(fleet).toBeVisible();
   await expect(fleet.locator('#chartSupplyDemand [role="img"]')).toBeFocused();
-});
+}
 
 async function startControllerMapAtToolbar(page: Page) {
   await page.goto("/?scenario=116");
@@ -1723,7 +1909,7 @@ test("controller buys one map tile, saves its receipt and returns to navigation"
   await expect(tile).toHaveAttribute("data-purchasable", "true");
   await input(page, "confirm");
   await expect(tile).toHaveAttribute("data-owned", "true");
-  await expect(tile).toBeFocused();
+  await expect(page.locator(".territoryMapViewport")).toBeFocused();
   await expect(buy).toHaveAttribute("aria-pressed", "true");
   expect((await readSavedGame(page))?.regionalConnections).toEqual([
     expect.objectContaining({ tileId: CONNECTABLE_SITE }),
@@ -1742,16 +1928,20 @@ test("controller buys one map tile, saves its receipt and returns to navigation"
   ).toBeVisible();
 });
 
-test("TV couch settings keep gameplay and controls readable with explicit device setup", async ({
-  page,
-}, info) => {
-  await tvJourney(page, info, false);
-});
-test("TV maximum interface scale and screen-edge padding keep focused controls clear", async ({
-  page,
-}, info) => {
-  await tvJourney(page, info, true);
-});
+test(
+  "TV couch settings keep gameplay and controls readable with explicit device setup",
+  { tag: "@tv-layout" },
+  async ({ page }, info) => {
+    await tvJourney(page, info, false);
+  },
+);
+test(
+  "TV maximum interface scale and screen-edge padding keep focused controls clear",
+  { tag: "@tv-layout" },
+  async ({ page }, info) => {
+    await tvJourney(page, info, true);
+  },
+);
 
 test("controller help accepts pointer and physical keyboard activation without a layout preference @controller-palette", async ({
   page,
@@ -2180,10 +2370,6 @@ test("TV maximum custom setup gives location and select values enough room", asy
 });
 
 async function tvJourney(page: Page, testInfo: TestInfo, maximum: boolean) {
-  test.skip(
-    !testInfo.project.name.startsWith("tv-"),
-    "TV projects cover couch-scale layouts",
-  );
   // One real controller journey makes roughly 800 browser calls. A hosted runner needs 85 to
   // 95 seconds for them, so the shared 90 second budget timed out about half the time on a
   // runner that was only slightly slow. Keep every step's own deadline and give the whole walk
@@ -2335,7 +2521,24 @@ async function tvJourney(page: Page, testInfo: TestInfo, maximum: boolean) {
     await input(page, "build");
     const build = page.getByRole("region", { name: "Build", exact: true });
     await expect(page.locator(".gameMapStage")).toBeVisible();
-    await expect(page.locator("#facilitiesPane")).toBeHidden();
+    const floating = !maximum || testInfo.project.name === "tv-2160-dark";
+    await expect(
+      build.getByRole("heading", { name: "Build", exact: true }),
+    ).toBeFocused();
+    if (floating) {
+      await expect(page.locator(".gameWorkspace")).toHaveAttribute(
+        "data-map-windows",
+        "true",
+      );
+      await expect(page.locator("#facilitiesPane")).toBeVisible();
+      await expect(inspect).toHaveAttribute("aria-expanded", "true");
+    } else {
+      await expect(page.locator(".gameWorkspace")).not.toHaveAttribute(
+        "data-map-windows",
+        "true",
+      );
+      await expect(page.locator("#facilitiesPane")).toBeHidden();
+    }
     await expect(build.locator("summary")).toHaveCount(0);
     const compareSolar = build.getByRole("button", {
       name: "Compare Solar",
@@ -2369,7 +2572,9 @@ async function tvJourney(page: Page, testInfo: TestInfo, maximum: boolean) {
       await expect(menu).toBeFocused();
       await input(page, "confirm");
       await focusControl(
-        page.getByRole("menuitem", { name: "Settings", exact: true }),
+        page
+          .getByRole("dialog", { name: "Game menu" })
+          .getByRole("button", { name: "Settings", exact: true }),
       );
       await input(page, "confirm");
       await expect(page.locator(".gameWorkspace")).toHaveCount(0);
@@ -2394,6 +2599,11 @@ async function tvJourney(page: Page, testInfo: TestInfo, maximum: boolean) {
     await expect(purchase).toHaveCount(0);
     if ((await build.count()) > 0) await input(page, "back");
     await expect(build).toHaveCount(0);
+    if (floating && !fullJourney) {
+      await expect(inspect).toHaveAttribute("aria-expanded", "true");
+      await page.keyboard.press("Escape");
+      await expect(page.locator("#facilitiesPane")).toBeHidden();
+    }
     await focusControl(
       page.getByRole("button", { name: "Insights", exact: true }),
     );
@@ -2577,7 +2787,9 @@ async function tvJourney(page: Page, testInfo: TestInfo, maximum: boolean) {
     await expect(menu).toBeFocused();
     await input(page, "confirm");
     await focusControl(
-      page.getByRole("menuitem", { name: "Settings", exact: true }),
+      page
+        .getByRole("dialog", { name: "Game menu" })
+        .getByRole("button", { name: "Settings", exact: true }),
     );
     await input(page, "confirm");
     const sound = page.getByRole("switch", { name: "Sound", exact: true });
@@ -2607,10 +2819,12 @@ async function tvJourney(page: Page, testInfo: TestInfo, maximum: boolean) {
     await input(page, "back");
     // The exiting Settings screen owns input until the transition is finished.
     await expect(page.locator("#gameCard")).toHaveCount(0);
-    const manual = page.getByRole("menuitem", {
-      name: "Manual",
-      exact: true,
-    });
+    const manual = page
+      .getByRole("dialog", { name: "Game menu" })
+      .getByRole("button", {
+        name: "Manual",
+        exact: true,
+      });
     // Back leaves map geography before opening the game menu.
     for (let step = 0; step < 2 && !(await manual.isVisible()); step++) {
       await input(page, "back");

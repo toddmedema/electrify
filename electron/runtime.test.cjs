@@ -180,6 +180,38 @@ test("current Steam scoring accepts only completed missions and preserves legacy
     );
 });
 
+test("Steam accepts v3 only for the two rebalanced missions and still validates their v2 queues", () => {
+  for (const scenarioId of [108, 111]) {
+    for (const scoreVersion of [2, 3]) {
+      const board = {
+        scenarioId,
+        scoreVersion,
+        difficulty: "CEO",
+        challengeId: "rules-old",
+      };
+      assert.deepEqual(validateBoard(board), board);
+      const record = { ...board, score: 95, outcome: "completed" };
+      assert.deepEqual(validateScore(record), record);
+      for (const outcome of ["bankrupt", "fired", undefined])
+        assert.throws(
+          () => validateScore({ ...record, outcome }),
+          /Only completed/,
+        );
+      assert.throws(
+        () => validateScore({ ...record, score: NaN }),
+        /integer range/,
+      );
+      assert.throws(
+        () => validateScore({ ...record, challengeId: "" }),
+        /Invalid leaderboard/,
+      );
+      assert.throws(
+        () => validateBoard({ ...board, scoreVersion: 4 }),
+        /Invalid leaderboard/,
+      );
+    }
+  }
+});
 test("native save boundary bounds JSON while renderer owns domain validation", () => {
   const library = { version: 1, records: [{ id: "a", deleted: true }] };
   assert.deepEqual(parseLibrary(libraryJson(library)), library);

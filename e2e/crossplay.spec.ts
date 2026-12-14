@@ -95,10 +95,10 @@ async function attachOperations(
 
 async function leaveMatch(page: Page) {
   await page.getByRole("button", { name: "menu", exact: true }).click();
-  const menu = page.getByRole("menu", { name: "Game menu" });
-  // The menu paper scales into place and can move the item during the click.
-  await expect(menu.locator("..")).toHaveCSS("transform", "none");
-  await menu.getByRole("menuitem", { name: "Leave", exact: true }).click();
+  const menu = page.getByRole("dialog", { name: "Game menu" });
+  // The dialog scales into place and can move an action during the click.
+  await expect(menu).toHaveCSS("transform", "none");
+  await menu.getByRole("button", { name: "Leave", exact: true }).click();
   await expect(mainEntry(page)).toBeVisible();
 }
 

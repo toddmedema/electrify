@@ -1,3 +1,4 @@
+import type { DesktopInputAction } from "../src/Desktop";
 import { enableMapFallback, expect, test } from "./fixtures";
 import { errors } from "@playwright/test";
 import type {
@@ -7,6 +8,8 @@ import type {
   Page,
   TestInfo,
 } from "@playwright/test";
+import { contrastRatio } from "./contrast";
+import { expectBuildChartFocusClearance } from "./build-chart-focus";
 import { createHash } from "node:crypto";
 import path from "node:path";
 import { TICK_MINUTES } from "../src/Constants";
@@ -21,6 +24,7 @@ import { createCouchFixture, readCouchRoomView } from "./couch-fixture";
 import type { CouchFixture } from "./couch-fixture";
 import type { World } from "../src/multiplayer/Types";
 import { claimToPeerBorder } from "./territorial-multiplayer";
+import { reviewScreenshot } from "./review-screenshot";
 
 const localSetup = (page: Page) => page.locator(".couchSetupRoster");
 const coOpTitle = (page: Page) =>
@@ -70,6 +74,13 @@ test("TV controller opens Play online without highlighting Play behind it", asyn
   const online = page.getByRole("button", { name: "Play online", exact: true });
   await expect(online).toBeVisible();
   await findWithController(couch, page, online);
+  await expect(online).toHaveCSS("outline-style", "solid");
+  await expect(online).toHaveCSS("outline-offset", "4px");
+  const { ring, fill } = await online.evaluate((button) => {
+    const style = getComputedStyle(button);
+    return { ring: style.outlineColor, fill: style.backgroundColor };
+  });
+  expect(ring).toBe(fill); // Both use the menu's blue at rest, separated by a gap.
   await couch.input({ "101": ["confirm"] });
   const lobby = page.getByRole("dialog", { name: "Play online" });
   await expect(
@@ -86,19 +97,20 @@ test("TV controller opens Play online without highlighting Play behind it", asyn
   await expect(online).toBeFocused();
 });
 
-test("TV home leaves Local Co-op hidden without Steam Input", async ({
-  context,
-  page,
-}) => {
-  await createCouchFixture(context, page, { steamInputAvailable: false });
-  await page.goto("/");
-  await expect(
-    page.getByRole("button", { name: "Play online", exact: true }),
-  ).toBeVisible();
-  await expect(
-    page.getByRole("button", { name: "Local Co-op", exact: true }),
-  ).toHaveCount(0);
-});
+test(
+  "TV home leaves Local Co-op hidden without Steam Input",
+  { tag: "@tv-behavior" },
+  async ({ context, page }) => {
+    await createCouchFixture(context, page, { steamInputAvailable: false });
+    await page.goto("/");
+    await expect(
+      page.getByRole("button", { name: "Play online", exact: true }),
+    ).toBeVisible();
+    await expect(
+      page.getByRole("button", { name: "Local Co-op", exact: true }),
+    ).toHaveCount(0);
+  },
+);
 
 test("TV controllers join, pick separate logos and start in a different region", async ({
   context,
@@ -111,6 +123,9 @@ test("TV controllers join, pick separate logos and start in a different region",
     onCheckpoint: (world) => {
       openingWorld ??= world;
     },
+  });
+  await page.addInitScript(() => {
+    Math.random = () => 0.25;
   });
   await page.goto("/");
   const local = page.getByRole("button", { name: "Local Co-op", exact: true });
@@ -299,10 +314,45 @@ test("TV controllers join, pick separate logos and start in a different region",
       seat.getByRole("dialog", { name: "This screen couldn't load" }),
     ).toHaveCount(0);
   }
+  await test.step("Back from a stick-aimed tile restores map control", async () => {
+    const p1 = couch.seats.get("local-p1")!.page;
+    const p2 = couch.seats.get("local-p2")!.page;
+    const rapidConnection = p2.getByRole("button", {
+      name: "Rapid connection mode",
+      exact: true,
+    });
+    const inspector = p2.locator(".tileWorkspaceInspector");
+    await couch.input({ "202": ["nextPane"] });
+    await expect(
+      p2.getByRole("region", { name: "Fleet", exact: true }),
+    ).toBeVisible();
+    await couch.input({ "202": ["previousPane"] });
+    await expect(p2.locator(".territoryMapViewport")).toBeFocused();
+    await couch.input({ "202": ["panLeft"] });
+    await expect(p2.locator('[data-controller-hovered="true"]')).toHaveCount(1);
+    await couch.input({ "202": ["confirm"] });
+    await expect(inspector).toBeVisible();
+    await couch.input({ "202": ["back"] });
+    await expect(inspector).toBeHidden();
+    await expect(rapidConnection).toBeFocused();
+    await couch.input({ "202": ["confirm"] });
+    await expect(rapidConnection).toHaveAttribute("aria-pressed", "true");
+    await expect(inspector).toBeHidden();
+    await expect(
+      p1.getByRole("button", { name: "Rapid connection mode" }),
+    ).toHaveAttribute("aria-pressed", "false");
+    await info.attach(
+      "repair-proof:Back from a stick-aimed tile restores map control",
+      {
+        body: "passed",
+        contentType: "text/plain",
+      },
+    );
+  });
   await couch.input({ "202": ["menu"] });
   await page
     .getByRole("dialog", { name: "Game menu", exact: true })
-    .getByRole("button", { name: "Quit", exact: true })
+    .getByRole("button", { name: "Main menu", exact: true })
     .click();
   const leave = page.getByRole("dialog", { name: "Save & Quit for everyone?" });
   await leave.getByRole("button", { name: "Save & Quit", exact: true }).click();
@@ -368,67 +418,612 @@ async function startCouch<Actor extends Page | Frame>(
   }
 }
 
-test("TV local co-op keeps its starting-grid choice when a controller reconnects", async ({
-  context,
-  page,
-}, info) => {
-  const couch = await createCouchFixture(context, page);
-  await page.emulateMedia({ reducedMotion: "reduce" });
-  await openCouchSetup(page, couch);
-  const grid = page.getByRole("combobox", { name: "Starting grid" });
-  await expect(grid).toContainText("Build your own");
-  await grid.click();
-  await page
-    .getByRole("option", { name: "Regional blend", exact: true })
-    .click();
-  await expect(grid).toContainText("Regional blend");
-
-  await couch.setConnected({ "202": false });
-  await expect(grid).toHaveCount(0);
-  await couch.setConnected({ "202": true });
-  await expect(grid).toBeVisible();
-  const step = "starting-grid choice survives controller reconnect";
-  await test.step(step, async () => {
+test(
+  "TV local co-op keeps its starting-grid choice when a controller reconnects",
+  { tag: "@tv-behavior" },
+  async ({ context, page }, info) => {
+    const couch = await createCouchFixture(context, page);
+    await page.emulateMedia({ reducedMotion: "reduce" });
+    await openCouchSetup(page, couch);
+    const grid = page.getByRole("combobox", { name: "Starting grid" });
+    await expect(grid).toContainText("Build your own");
+    await grid.click();
+    await page
+      .getByRole("option", { name: "Regional blend", exact: true })
+      .click();
     await expect(grid).toContainText("Regional blend");
-    await info.attach(`repair-proof:${step}`, {
-      body: "passed",
-      contentType: "text/plain",
-    });
-  });
-  await expect(startCoop(page)).toBeVisible();
-});
 
-test("TV local co-op starts both empty grids together", async ({
-  context,
-  page,
-}) => {
-  const couch = await createCouchFixture(context, page);
-  await startCouch(page, couch, { buildStartingGrid: true });
-  const [first, second] = [...couch.seats.values()].map(({ page }) => page);
-  for (const seat of [first, second]) {
-    expect((await readCouchRoomView(seat))?.game?.facilities).toEqual([]);
+    await couch.setConnected({ "202": false });
+    await expect(grid).toHaveCount(0);
+    await couch.setConnected({ "202": true });
+    await expect(grid).toBeVisible();
+    const step = "starting-grid choice survives controller reconnect";
+    await test.step(step, async () => {
+      await expect(grid).toContainText("Regional blend");
+      await info.attach(`repair-proof:${step}`, {
+        body: "passed",
+        contentType: "text/plain",
+      });
+    });
+    await expect(startCoop(page)).toBeVisible();
+  },
+);
+
+test(
+  "TV local co-op starts both empty grids together",
+  { tag: "@tv-behavior" },
+  async ({ context, page }) => {
+    const couch = await createCouchFixture(context, page);
+    await startCouch(page, couch, { buildStartingGrid: true });
+    const [first, second] = [...couch.seats.values()].map(({ page }) => page);
+    for (const seat of [first, second]) {
+      expect((await readCouchRoomView(seat))?.game?.facilities).toEqual([]);
+      await expect(
+        seat.getByRole("button", { name: "Ready?", exact: true }),
+      ).toBeVisible();
+    }
+    const minute = (await readCouchRoomView(first))!.game!.date.minute;
     await expect(
-      seat.getByRole("button", { name: "Ready to start", exact: true }),
+      first.getByText(
+        "Setup phase: Facilities and connections built instantly.",
+      ),
     ).toBeVisible();
+    const ready = first.getByRole("button", { name: "Ready", exact: true });
+    const waiting = first.getByRole("button", { name: "Ready?", exact: true });
+    await couch.input({ "101": ["pause"] });
+    await expect(ready).toHaveAttribute("aria-pressed", "true");
+    for (const [seat, message] of [
+      [first, "Waiting for the other companies."],
+      [second, "Finish your grid before the countdown ends."],
+    ] as const) {
+      const status = seat.getByRole("status").filter({ hasText: message });
+      await expect(status).toContainText(`s. ${message}`);
+      await expect(
+        status.getByRole("timer", { name: "Starting grid countdown" }),
+      ).toHaveText(/^Game starts in \d+s$/);
+    }
+    await couch.resize(1280, 800);
+    await expect.poll(() => first.evaluate(() => innerWidth)).toBeLessThan(480);
+    const readyStatus = first
+      .getByRole("status")
+      .filter({ hasText: "Waiting for the other companies." });
+    await expect
+      .poll(() =>
+        readyStatus.evaluate((element) => {
+          const { lineHeight, paddingTop, paddingBottom } =
+            getComputedStyle(element);
+          const height =
+            element.clientHeight -
+            parseFloat(paddingTop) -
+            parseFloat(paddingBottom);
+          return Math.round(height / parseFloat(lineHeight));
+        }),
+      )
+      .toBe(1);
+    expect((await readCouchRoomView(second))?.game?.date.minute).toBe(minute);
+    await couch.input({ "101": ["pause"] });
+    await expect(waiting).toHaveAttribute("aria-pressed", "false");
+    await couch.input({ "101": ["pause"] });
+    await expect(ready).toHaveAttribute("aria-pressed", "true");
+    await couch.input({ "202": ["pause"] });
+    await expect
+      .poll(async () => (await readCouchRoomView(first))?.game?.date.minute)
+      .toBeGreaterThan(minute);
+  },
+);
+
+test(
+  "TV couch right stick scrolls Build in a short seat",
+  { tag: "@tv-behavior" },
+  async ({ context, page }) => {
+    // At 720p the measured shared band leaves a 430px seat without padding.
+    await page.addInitScript(() => {
+      if (!new URLSearchParams(location.search).has("couchSeat"))
+        localStorage.setItem("screenEdgePadding", "2");
+    });
+    const couch = await createCouchFixture(context, page, { embedded: true });
+    await startCouch(page, couch, { seed: 314159 });
+    await couch.resize(1280, 720);
+    const seat = couch.seats.get("local-p1")!.page;
+    await expect
+      .poll(() =>
+        seat.evaluate(
+          () =>
+            matchMedia("(max-width: 740px) and (max-height: 420px)").matches,
+        ),
+      )
+      .toBe(true);
+    await couch.input({ "101": ["build"] });
+    const build = seat.getByRole("region", { name: "Build", exact: true });
+    await expect(build).toHaveCSS("overflow-y", "auto");
+    await expect(build.locator(".gameToolBody")).toHaveCSS(
+      "overflow-y",
+      "visible",
+    );
+    await expect(build.locator(".cardList")).toHaveCSS("overflow-y", "visible");
+    await expect(build.locator(":focus")).toHaveCount(1);
+    const focused = await build.locator(":focus").elementHandle();
+    const camera = () =>
+      seat
+        .locator(".territoryMapViewport")
+        .evaluate((element: HTMLElement) =>
+          ["x", "y"].map((axis) =>
+            element.style.getPropertyValue(`--map-weather-offset-${axis}`),
+          ),
+        );
+    const beforeCamera = await camera();
+    const scrollTop = () => build.evaluate((panel) => panel.scrollTop);
+    const beforeScroll = await scrollTop();
+    expect(
+      await build.evaluate((panel) => panel.scrollHeight - panel.clientHeight),
+    ).toBeGreaterThan(beforeScroll);
+    await couch.input({}, [], {
+      "101": { sticks: { rightStick: { x: 0, y: 1 } } },
+    });
+    await test.step("right stick scrolls the Build panel", async () => {
+      await expect.poll(scrollTop).toBeGreaterThan(beforeScroll);
+      await test
+        .info()
+        .attach("repair-proof:right stick scrolls the Build panel", {
+          body: "passed",
+          contentType: "text/plain",
+        });
+    });
+    expect(await camera()).toEqual(beforeCamera);
+    expect(
+      await focused.evaluate((element) => element === document.activeElement),
+    ).toBe(true);
+  },
+);
+
+test(
+  "TV couch Build here fits the tile inspector in a short seat",
+  { tag: "@tv-behavior" },
+  async ({ context, page }, info) => {
+    await page.addInitScript(() => {
+      localStorage.setItem("theme", "dark");
+      if (!new URLSearchParams(location.search).has("couchSeat"))
+        localStorage.setItem("screenEdgePadding", "2");
+    });
+    const couch = await createCouchFixture(context, page, { embedded: true });
+    await startCouch(page, couch, { seed: 314159 });
+    await couch.resize(1280, 720);
+    const seat = couch.seats.get("local-p1")!.page;
+    await test.step("Pointer-focused compact dock has a complete ring", async () => {
+      const dock = seat.locator("#navfooter.gameActionDock");
+      await expect(
+        seat.locator('.gameWorkspace[data-compact-dock="true"]').locator(dock),
+      ).toBeVisible();
+      await expect(seat.locator("html")).toHaveAttribute(
+        "data-controller-connected",
+        "",
+      );
+      const action = dock.locator("button#insightsNav");
+      const box = await action.boundingBox();
+      if (!box) throw new Error("Compact dock action is not visible");
+      await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
+      await page.mouse.down();
+      try {
+        await expect(action).toBeFocused();
+        await expect(action).toHaveAttribute("data-controller-focus", "");
+        const room = await action.evaluate((button) => {
+          const dock = button.closest<HTMLElement>(".gameActionDock")!;
+          const clip = dock.getBoundingClientRect();
+          const bounds = button.getBoundingClientRect();
+          const style = getComputedStyle(button);
+          const outset =
+            parseFloat(style.outlineWidth) + parseFloat(style.outlineOffset);
+          const top = clip.top + dock.clientTop;
+          return {
+            keyboard: button.matches(":focus-visible"),
+            outline: style.outlineStyle,
+            top: bounds.top - outset - top,
+            bottom: top + dock.clientHeight - bounds.bottom - outset,
+          };
+        });
+        expect(room.keyboard).toBe(false);
+        expect(room.outline).toBe("solid");
+        expect(
+          room.top,
+          "space for the compact dock's top stroke",
+        ).toBeGreaterThanOrEqual(0);
+        expect(
+          room.bottom,
+          "space for the compact dock's bottom stroke",
+        ).toBeGreaterThanOrEqual(0);
+      } finally {
+        await page.mouse.move(1, 1);
+        await page.mouse.up();
+      }
+    });
+    const tile = seat
+      .locator(
+        'button[data-terrain="plains"][data-owned="true"]:not([data-map-facility])',
+      )
+      .first();
+    await tile.focus();
+    await couch.input({ "101": ["confirm"] });
+    const inspector = seat.getByRole("dialog", { name: "Plains", exact: true });
+    const buildHere = inspector.getByRole("button", { name: "Build here" });
+    await expect(buildHere).toBeFocused();
+    await expect(seat.locator("html")).toHaveAttribute("data-theme", "dark");
+    const focusStep = "Build here uses the visible gapped tutorial ring";
+    await test.step(focusStep, async () => {
+      await expect(buildHere).toHaveCSS("outline-style", "solid");
+      const focusStyle = () =>
+        buildHere.evaluate((button) => {
+          const style = getComputedStyle(button);
+          const ring = document.createElement("div");
+          ring.className = "tutorialTargetRing";
+          document.body.append(ring);
+          const tutorial = getComputedStyle(ring);
+          const tutorialColor = tutorial.borderTopColor;
+          const tutorialWidth = parseFloat(tutorial.borderTopWidth);
+          ring.remove();
+
+          const width = parseFloat(style.outlineWidth);
+          const gap = parseFloat(style.outlineOffset);
+          const bounds = button.getBoundingClientRect();
+          let space = Math.min(
+            bounds.left,
+            bounds.top,
+            innerWidth - bounds.right,
+            innerHeight - bounds.bottom,
+          );
+          let surface: string | undefined;
+          for (
+            let parent = button.parentElement;
+            parent;
+            parent = parent.parentElement
+          ) {
+            const css = getComputedStyle(parent);
+            if (!surface && css.backgroundColor !== "rgba(0, 0, 0, 0)") {
+              surface = css.backgroundColor;
+            }
+            const clip = parent.getBoundingClientRect();
+            if (css.overflowX !== "visible") {
+              const left = clip.left + parent.clientLeft;
+              space = Math.min(
+                space,
+                bounds.left - left,
+                left + parent.clientWidth - bounds.right,
+              );
+            }
+            if (css.overflowY !== "visible") {
+              const top = clip.top + parent.clientTop;
+              space = Math.min(
+                space,
+                bounds.top - top,
+                top + parent.clientHeight - bounds.bottom,
+              );
+            }
+          }
+          return {
+            color: style.outlineColor,
+            width,
+            gap,
+            space,
+            surface,
+            tutorialColor,
+            tutorialWidth,
+          };
+        });
+      const assertRing = async () => {
+        const {
+          color,
+          width,
+          gap,
+          space,
+          surface,
+          tutorialColor,
+          tutorialWidth,
+        } = await focusStyle();
+        expect(gap, "space between the button and focus stroke").toBe(4);
+        expect(color).toBe(tutorialColor);
+        expect(width).toBe(tutorialWidth);
+        expect(
+          space,
+          "room for the full stroke in every clipping ancestor",
+        ).toBeGreaterThanOrEqual(gap + width);
+        expect(surface).toBeDefined();
+        expect(contrastRatio(color, surface!)).toBeGreaterThanOrEqual(3);
+      };
+      await assertRing();
+      await buildHere.hover();
+      await assertRing();
+      await expect(
+        buildHere.locator(".MuiTouchRipple-ripplePulsate"),
+      ).toBeHidden();
+      await info.attach(`repair-proof:${focusStep}`, {
+        body: "passed",
+        contentType: "text/plain",
+      });
+    });
+    const step = "Build here inspector has no vertical overflow";
+    await test.step(step, async () => {
+      await expect
+        .poll(() =>
+          inspector
+            .locator(".tileWorkspaceBody")
+            .evaluate((body) => body.scrollHeight - body.clientHeight),
+        )
+        .toBe(0);
+      await test.info().attach(`repair-proof:${step}`, {
+        body: "passed",
+        contentType: "text/plain",
+      });
+    });
+    await expect(buildHere).toBeInViewport({ ratio: 1 });
+    await reviewScreenshot(inspector, {
+      path: info.outputPath("build-here.png"),
+      animations: "disabled",
+    });
+  },
+);
+
+async function inspectBuildChartEndpoints(
+  chart: Locator,
+  card: Locator,
+  info: TestInfo,
+) {
+  for (const [key, month] of [
+    ["Home", "Jan"],
+    ["End", "Dec"],
+  ]) {
+    await chart.press(key);
+    await expect(chart.getByRole("status")).toContainText(`${month}:`);
+    await expectBuildChartFocusClearance(chart);
+    await reviewScreenshot(card, {
+      path: info.outputPath(`build-chart-focus-${month}.png`),
+      animations: "disabled",
+    });
   }
-  const minute = (await readCouchRoomView(first))!.game!.date.minute;
-  await first
-    .getByRole("button", { name: "Ready to start", exact: true })
-    .click();
-  await expect(
-    first.getByRole("button", { name: "Keep building", exact: true }),
-  ).toBeVisible();
-  await expect(
-    second.getByRole("timer", { name: "Starting grid countdown" }),
-  ).toBeVisible();
-  expect((await readCouchRoomView(second))?.game?.date.minute).toBe(minute);
-  await second
-    .getByRole("button", { name: "Ready to start", exact: true })
-    .click();
-  await expect
-    .poll(async () => (await readCouchRoomView(first))?.game?.date.minute)
-    .toBeGreaterThan(minute);
-});
+}
+
+test(
+  "TV couch Build sparkline keeps its ring clear in a short seat",
+  { tag: "@tv-behavior" },
+  async ({ context, page }, info) => {
+    await page.addInitScript(() => localStorage.setItem("theme", "dark"));
+    const couch = await createCouchFixture(context, page, { embedded: true });
+    await startCouch(page, couch, { seed: 314159 });
+    await couch.resize(1280, 720);
+    const seat = couch.seats.get("local-p1")!.page;
+    const build = seat.getByRole("region", { name: "Build", exact: true });
+    await couch.input({ "101": ["build"] });
+    const card = build.locator("[data-build-option]").first();
+    await expect(
+      card.getByRole("button", { name: /^Select site for / }),
+    ).toBeFocused();
+    await couch.input({ "101": ["down"] });
+    const chart = card.getByRole("group", { name: /^Typical monthly / });
+    await expect(chart).toBeFocused();
+    await expect(chart).toHaveCSS("outline-style", "solid");
+    await expect(seat.locator("html")).toHaveAttribute("data-theme", "dark");
+    await inspectBuildChartEndpoints(chart, card, info);
+  },
+);
+
+test(
+  "TV couch Build follows project rows and reaches the catalogue controls",
+  { tag: "@tv-behavior" },
+  async ({ context, page }, info) => {
+    const couch = await createCouchFixture(context, page, { embedded: true });
+    await startCouch(page, couch, { seed: 314159 });
+    const seat = couch.seats.get("local-p1")!.page;
+    const press = (action: DesktopInputAction) =>
+      couch.input({ "101": [action] });
+    await press("build");
+    const build = seat.getByRole("region", { name: "Build", exact: true });
+    const options = build.getByRole("list", { name: "Generator options" });
+    const review = options.getByRole("button", { name: /^Select site for / });
+    const first = options.locator("[data-build-option]").first();
+    const chart = first.getByRole("group", { name: /^Typical monthly / });
+    const compare = first.getByRole("button", { name: /^Compare / });
+    const details = first.getByRole("button", { name: /^Show .* details$/ });
+    const step = "Build opens on the first project action";
+    await test.step(step, async () => {
+      await expect(review.first()).toBeFocused();
+      await test.info().attach(`repair-proof:${step}`, {
+        body: "passed",
+        contentType: "text/plain",
+      });
+    });
+    await press("down");
+    await expect(chart).toBeFocused();
+    await expect(chart).toHaveCSS("outline-style", "solid");
+    await inspectBuildChartEndpoints(chart, first, info);
+    await press("down");
+    await expect(compare).toBeFocused();
+    const slider = build.getByRole("slider", { name: "Generator capacity" });
+    const capacity = await slider.inputValue();
+    await press("left");
+    await expect(details).toBeFocused();
+    await press("right");
+    await expect(compare).toBeFocused();
+    await expect(slider).toHaveValue(capacity);
+    await press("down");
+    await expect(review.nth(1)).toBeFocused();
+    await press("up");
+    await expect(compare).toBeFocused();
+    await press("up");
+    await expect(chart).toBeFocused();
+    await expectBuildChartFocusClearance(chart);
+    await press("up");
+    await expect(review.first()).toBeFocused();
+    await press("up");
+    await expect(
+      build.getByRole("combobox", { name: "Sort facilities" }),
+    ).toBeFocused();
+    await press("left");
+    await expect(slider).toBeFocused();
+    await expect(build.locator(".MuiSlider-thumb:focus-within")).toHaveCSS(
+      "outline-style",
+      "solid",
+    );
+    await press("right");
+    await expect(slider).toHaveValue(String(Number(capacity) + 1));
+    await press("up");
+    await expect(build.getByRole("tab", { name: "Generators" })).toBeFocused();
+    await press("right");
+    const storage = build.getByRole("tab", { name: "Storage" });
+    await expect(storage).toBeFocused();
+    await press("confirm");
+    await expect(storage).toHaveAttribute("aria-selected", "true");
+    await expect(
+      build.getByRole("slider", { name: "Storage capacity" }),
+    ).toBeVisible();
+    await expect(
+      build.getByText("Set energy capacity in MWh.", { exact: false }),
+    ).toHaveCount(0);
+  },
+);
+
+test(
+  "TV couch aims on the map and navigates Build, Programs and Insights",
+  { tag: "@tv-behavior" },
+  async ({ context, page }) => {
+    const couch = await createCouchFixture(context, page, { embedded: true });
+    await startCouch(page, couch, { seed: 314159 });
+    const seat = couch.seats.get("local-p1")!.page;
+    const input = (action: DesktopInputAction) =>
+      couch.input({ "101": [action] });
+    const stick = (which: "leftStick" | "rightStick", x: number, y: number) =>
+      couch.input({}, [], { "101": { sticks: { [which]: { x, y } } } });
+    const viewport = seat.locator(".territoryMapViewport");
+    const cameraX = () =>
+      viewport.evaluate(
+        (element: HTMLElement) =>
+          -parseFloat(element.style.getPropertyValue("--map-weather-offset-x")),
+      );
+    const hovered = seat.locator('[data-controller-hovered="true"]');
+    const inspector = seat.locator(".tileWorkspaceInspector");
+
+    await input("back");
+    await expect(page.getByRole("dialog", { name: "Game menu" })).toHaveCount(
+      0,
+    );
+    const start = await cameraX();
+    await stick("rightStick", 1, 0);
+    await expect.poll(cameraX).toBeCloseTo(start + 64);
+    await stick("rightStick", -0.3, 0);
+    await expect.poll(cameraX).toBeCloseTo(start + 44.8);
+    await stick("leftStick", -0.3, 0);
+    await expect.poll(cameraX).toBeCloseTo(start + 25.6);
+    await expect(hovered).toHaveCount(1);
+    const beforeDpad = await hovered.getAttribute("data-map-target");
+    await input("right");
+    await expect(hovered).not.toHaveAttribute("data-map-target", beforeDpad!);
+    await expect.poll(cameraX).toBeGreaterThan(start + 25.6);
+    await input("confirm");
+    await expect(inspector).toBeVisible();
+    await input("back");
+    await expect(inspector).toBeHidden();
+
+    const connection = seat.locator('button[data-purchasable="true"]').first();
+    await expect(connection).toBeVisible();
+    const connectionKey = await connection.getAttribute("data-map-target");
+    await connection.focus();
+    await input("confirm");
+    const connect = inspector.getByRole("button", { name: /^Connect \(/ });
+    await expect(connect).toBeFocused();
+    await input("confirm");
+    await expect(
+      seat.locator(`[data-map-target="${connectionKey}"]`),
+    ).toHaveAttribute("data-owned", "true");
+    await input("back");
+    await expect(inspector).toBeHidden();
+
+    // Fleet is first on the dock, followed by Build.
+    await input("nextPane");
+    await expect(
+      seat.getByRole("region", { name: "Fleet", exact: true }),
+    ).toBeVisible();
+    await input("nextPane");
+    const build = seat.getByRole("region", { name: "Build", exact: true });
+    await expect(
+      build.getByRole("tab", { name: "Generators" }),
+    ).toHaveAttribute("aria-selected", "true");
+    await stick("leftStick", 0, 1);
+    await expect(build.locator(":focus")).toHaveCount(1);
+    await expect(build.locator(".gameToolTitle")).not.toBeFocused();
+    await input("nextPane");
+    await expect(build.getByRole("tab", { name: "Storage" })).toHaveAttribute(
+      "aria-selected",
+      "true",
+    );
+    const slider = build.getByRole("slider");
+    await input("down");
+    await input("left");
+    await expect(slider).toBeFocused();
+    const capacity = Number(await slider.inputValue());
+    await input("right");
+    await expect(slider).toHaveValue(String(capacity + 1));
+    await input("previousPane");
+    await expect(
+      build.getByRole("tab", { name: "Generators" }),
+    ).toHaveAttribute("aria-selected", "true");
+
+    await input("previousPane");
+    await input("nextPane");
+    await input("nextPane");
+    await input("nextPane");
+    await expect(
+      seat.getByRole("region", { name: "Trade", exact: true }),
+    ).toBeVisible();
+    await input("nextPane");
+    const programs = seat.getByRole("region", {
+      name: "Programs",
+      exact: true,
+    });
+    await expect(programs).toBeVisible();
+    await stick("leftStick", 0, 1);
+    await expect(programs.locator(".gameToolBody :focus")).toHaveCount(1);
+
+    await input("nextPane");
+    const insights = seat.getByRole("region", {
+      name: "Insights",
+      exact: true,
+    });
+    const scroll = insights.locator(".insights .scrollable");
+    await expect(insights.locator(".insightsTrack").first()).toBeVisible();
+    await expect
+      .poll(() =>
+        scroll.evaluate(
+          (element) => element.scrollHeight > element.clientHeight,
+        ),
+      )
+      .toBe(true);
+    const beforeScroll = await cameraX();
+    await stick("rightStick", 0, 1);
+    await expect
+      .poll(() => scroll.evaluate((element) => element.scrollTop))
+      .toBeGreaterThan(0);
+    expect(await cameraX()).toBe(beforeScroll);
+
+    const chart = insights.locator(
+      '.accessibleChart > [role="img"][tabindex="0"]',
+    );
+    for (
+      let row = 0;
+      row < 15 && !(await chart.and(insights.locator(":focus")).count());
+      row++
+    ) {
+      await couch.input({});
+      await stick("leftStick", 0, 1);
+    }
+    await expect(chart.and(insights.locator(":focus"))).toHaveCount(1);
+    const reading = chart
+      .and(insights.locator(":focus"))
+      .locator("..")
+      .getByRole("status");
+    await stick("leftStick", 1, 0);
+    await expect(reading).not.toBeEmpty();
+    const nextReading = await reading.textContent();
+    await stick("leftStick", -1, 0);
+    await expect(reading).not.toHaveText(nextReading!);
+  },
+);
 
 async function useShortfallFixture(
   page: Page,
@@ -474,72 +1069,72 @@ async function useShortfallFixture(
 }
 
 for (const nativeBindings of [false, true]) {
-  test(`TV couch startup waits for delayed P2 navigation (native bindings=${nativeBindings})`, async ({
-    context,
-    page,
-  }, info) => {
-    test.skip(
-      !["tv-1080-light", "tv-1080-dark"].includes(info.project.name),
-      "Seat startup readiness in both palettes and transports",
-    );
-    const couch = nativeBindings
-      ? await createCouchFixture(context, page, { nativeBindings: true })
-      : await createCouchFixture(context, page);
-    let documentReleased = false;
-    let releaseDocument!: () => void;
-    const heldDocument = new Promise<void>((resolve) => {
-      releaseDocument = resolve;
-    });
-    let releaseTimer: ReturnType<typeof setTimeout> | undefined;
-    await context.route(/\?couchSeat=local-p2&generation=/, async (route) => {
-      // Fault injection only: make the real second-seat document slower than
-      // the map-size poll. Startup must await readiness, not an assumed delay.
-      releaseTimer = setTimeout(() => {
-        documentReleased = true;
-        releaseDocument();
-      }, 1000);
-      await heldDocument;
-      await route.continue();
-    });
-    try {
-      await startCouch(page, couch);
-      const openReplies = await couch.settledNativeRequests("open");
-      await info.attach("startup-readiness", {
-        body: JSON.stringify({
-          documentReleased,
-          openReplies,
-          seats: [...couch.seats].map(([id, route]) => ({
-            id,
-            generation: route.generation,
-            url: route.page.url(),
-          })),
-        }),
-        contentType: "application/json",
+  test(
+    `TV couch startup waits for delayed P2 navigation (native bindings=${nativeBindings})`,
+    { tag: "@tv-behavior" },
+    async ({ context, page }, info) => {
+      const couch = nativeBindings
+        ? await createCouchFixture(context, page, { nativeBindings: true })
+        : await createCouchFixture(context, page);
+      let documentReleased = false;
+      let releaseDocument!: () => void;
+      const heldDocument = new Promise<void>((resolve) => {
+        releaseDocument = resolve;
       });
-      expect(documentReleased).toBe(true);
-      expect(openReplies).toBe(1);
-      const p1 = couch.seats.get("local-p1")!.page;
-      const p2 = couch.seats.get("local-p2")!.page;
-      await couch.input({ "101": ["menu"] });
-      const menu = page.getByRole("dialog", { name: "Game menu", exact: true });
-      await expect(menu).toBeVisible();
-      await menu
-        .getByRole("button", { name: "Return to game", exact: true })
-        .click();
-      await expect(menu).toHaveCount(0);
-      await couch.input({ "202": ["build"] });
-      await expect(
-        p2.getByRole("region", { name: "Build", exact: true }),
-      ).toBeVisible();
-      await expect(
-        p1.getByRole("region", { name: "Build", exact: true }),
-      ).toHaveCount(0);
-    } finally {
-      clearTimeout(releaseTimer);
-      releaseDocument();
-      await context.unrouteAll({ behavior: "wait" });
-    }
-  });
+      let releaseTimer: ReturnType<typeof setTimeout> | undefined;
+      await context.route(/\?couchSeat=local-p2&generation=/, async (route) => {
+        // Fault injection only: make the real second-seat document slower than
+        // the map-size poll. Startup must await readiness, not an assumed delay.
+        releaseTimer = setTimeout(() => {
+          documentReleased = true;
+          releaseDocument();
+        }, 1000);
+        await heldDocument;
+        await route.continue();
+      });
+      try {
+        await startCouch(page, couch);
+        const openReplies = await couch.settledNativeRequests("open");
+        await info.attach("startup-readiness", {
+          body: JSON.stringify({
+            documentReleased,
+            openReplies,
+            seats: [...couch.seats].map(([id, route]) => ({
+              id,
+              generation: route.generation,
+              url: route.page.url(),
+            })),
+          }),
+          contentType: "application/json",
+        });
+        expect(documentReleased).toBe(true);
+        expect(openReplies).toBe(1);
+        const p1 = couch.seats.get("local-p1")!.page;
+        const p2 = couch.seats.get("local-p2")!.page;
+        await couch.input({ "101": ["menu"] });
+        const menu = page.getByRole("dialog", {
+          name: "Game menu",
+          exact: true,
+        });
+        await expect(menu).toBeVisible();
+        await menu
+          .getByRole("button", { name: "Return to game", exact: true })
+          .click();
+        await expect(menu).toHaveCount(0);
+        await couch.input({ "202": ["build"] });
+        await expect(
+          p2.getByRole("region", { name: "Build", exact: true }),
+        ).toBeVisible();
+        await expect(
+          p1.getByRole("region", { name: "Build", exact: true }),
+        ).toHaveCount(0);
+      } finally {
+        clearTimeout(releaseTimer);
+        releaseDocument();
+        await context.unrouteAll({ behavior: "wait" });
+      }
+    },
+  );
 }
 
 const speedControls = (seat: Page | Frame) =>
@@ -668,7 +1263,7 @@ async function expectSharedSettings(globalSettings: Locator) {
 
 async function expectSharedMenu(page: Page, menu: Locator) {
   await expect(menu).toBeVisible();
-  for (const name of ["Return to game", "Manual", "Settings", "Quit"])
+  for (const name of ["Return to game", "Manual", "Settings", "Main menu"])
     await expect(menu.getByRole("button", { name, exact: true })).toBeVisible();
   const controls = menu.getByRole("complementary", {
     name: "Controller controls",
@@ -832,7 +1427,7 @@ async function expectSeatChromeRemoved(seat: Page | Frame) {
 }
 
 for (const purchase of [
-  { megawatts: 20, seed: undefined, project: "tv-1080-light" }, // Fits every opening terrain, including mountains.
+  { megawatts: 20, seed: 1, project: "tv-1080-light" }, // Fits every opening terrain, including mountains.
   { megawatts: 50, seed: 4242, project: "tv-1080-dark" }, // Both companies and the second review have room for 50 MW.
 ]) {
   test(`TV couch companies keep independent dialogs and purchases through atomic save and resume (${purchase.megawatts} MW)`, async ({
@@ -882,8 +1477,7 @@ async function checkCouchPurchases(
   ).toHaveCount(0);
   await expect(page.locator("#yearProgressBar")).toHaveCount(1);
   await expect(page.locator(".missionSummary")).toBeVisible();
-  await expectSeatChromeRemoved(p1);
-  await expectSeatChromeRemoved(p2);
+  await Promise.all([expectSeatChromeRemoved(p1), expectSeatChromeRemoved(p2)]);
   await runNormally(p1, p2);
   await expect.poll(() => couch.checkpoint()?.grids.length).toBe(2);
   const originalCounts = couch
@@ -893,18 +1487,25 @@ async function checkCouchPurchases(
   // review that trails the shared clock across a month rollover. Hold the clock while both
   // companies buy, so this journey checks independent dialogs and not how far a seat's view lags.
   await couch.input({ "101": ["pause"] });
-  for (const seat of [p1, p2])
-    await expect(clock(seat)).toHaveAttribute("data-active-speed", "PAUSED");
+  await Promise.all(
+    [p1, p2].map((seat) =>
+      expect(clock(seat)).toHaveAttribute("data-active-speed", "PAUSED"),
+    ),
+  );
   await couch.input({ "101": ["build"], "202": ["build"] });
   const build1 = p1.getByRole("region", { name: "Build", exact: true });
   const build2 = p2.getByRole("region", { name: "Build", exact: true });
-  await expect(build1).toBeVisible();
-  await expect(build2).toBeVisible();
-  const sizeSolar = (build: Locator) =>
-    build
-      .getByRole("slider", { name: "Generator capacity" })
-      .fill(String(wToSliderTick(megawatts * 1e6)));
-  await Promise.all([sizeSolar(build1), sizeSolar(build2)]);
+  await Promise.all([
+    expect(build1).toBeVisible(),
+    expect(build2).toBeVisible(),
+  ]);
+  const solarSize = String(wToSliderTick(megawatts * 1e6));
+  const capacity = (build: Locator) =>
+    build.getByRole("slider", { name: "Generator capacity" });
+  await Promise.all([
+    capacity(build1).fill(solarSize),
+    capacity(build2).fill(solarSize),
+  ]);
   const review1 = build1.getByRole("button", {
     name: "Select site for Solar",
     exact: true,
@@ -913,8 +1514,10 @@ async function checkCouchPurchases(
     name: "Select site for Solar",
     exact: true,
   });
-  await expect(review1).toBeEnabled();
-  await expect(review2).toBeEnabled();
+  await Promise.all([
+    expect(review1).toBeEnabled(),
+    expect(review2).toBeEnabled(),
+  ]);
   // Each document retains its own real focus; both devices confirm in the same sample.
   await review1.focus();
   await review2.focus();
@@ -925,8 +1528,33 @@ async function checkCouchPurchases(
   const purchase2 = p2.getByRole("dialog", {
     name: `Solar · ${megawatts}MW`,
   });
-  await expect(purchase1).toBeVisible();
-  await expect(purchase2).toBeVisible();
+  await Promise.all([
+    expect(purchase1).toBeVisible(),
+    expect(purchase2).toBeVisible(),
+  ]);
+  await test.step("the right stick can aim while choosing a build site", async () => {
+    await expect(
+      purchase1.getByText("Choose a highlighted site."),
+    ).toBeVisible();
+    await expect(
+      purchase2.getByText("Choose a highlighted site."),
+    ).toBeVisible();
+    const hoveredSite = '[data-map-target][data-controller-hovered="true"]';
+    await couch.input({ "101": ["panRight"] });
+    await expect(p1.locator(hoveredSite)).toHaveCount(1);
+    await expect(p2.locator(hoveredSite)).toHaveCount(0);
+    await expect(p1.locator(".territoryMapViewport")).toBeFocused();
+    await couch.input({ "202": ["panLeft"] });
+    await expect(p2.locator(hoveredSite)).toHaveCount(1);
+    await expect(p2.locator(".territoryMapViewport")).toBeFocused();
+    await info.attach(
+      "repair-proof:the right stick can aim while choosing a build site",
+      {
+        body: "passed",
+        contentType: "text/plain",
+      },
+    );
+  });
   await p1.locator('[data-project-site="owned"]').first().press("Enter");
   await p2.locator('[data-project-site="owned"]').first().press("Enter");
   await purchase1.getByRole("button", { name: "Loan", exact: true }).focus();
@@ -945,11 +1573,26 @@ async function checkCouchPurchases(
   await expect(
     p2.getByRole("region", { name: "Insights", exact: true }),
   ).toBeVisible();
-  // Run again, so the menu below is what stops the clock.
-  await runNormally(p1, p2);
-  await couch.input({ "101": ["menu"] });
+  // Clear P1's pause vote. P2 is still at Normal; clicking its already-selected
+  // speed delays the menu while the forecast is running.
+  await couch.input({ "101": ["pause"] });
+  await Promise.all(
+    [p1, p2].map((seat) =>
+      expect(clock(seat)).toHaveAttribute("data-active-speed", "NORMAL"),
+    ),
+  );
   const gameMenu = page.getByRole("dialog", { name: "Game menu", exact: true });
-  await expectSharedMenu(page, gameMenu);
+  await test.step("simultaneous Menu presses open one shared menu", async () => {
+    await couch.input({ "101": ["menu"], "202": ["menu"] });
+    await expectSharedMenu(page, gameMenu);
+    await info.attach(
+      "repair-proof:simultaneous Menu presses open one shared menu",
+      {
+        body: "passed",
+        contentType: "text/plain",
+      },
+    );
+  });
   await expect(clock(p1)).toHaveAttribute("data-active-speed", "PAUSED");
   await expect(clock(p2)).toHaveAttribute("data-active-speed", "PAUSED");
   const forecast = p2.locator(".insights:visible .uplot").first();
@@ -967,7 +1610,7 @@ async function checkCouchPurchases(
         name: "Controller controls",
         exact: true,
       })
-      .getByRole("img", { name: "Right stick up", exact: true }),
+      .getByRole("img", { name: /^(RT|R2)$/ }),
   ).toBeVisible();
   await couch.input({ "202": ["down"] });
   await expect(
@@ -1021,7 +1664,7 @@ async function checkCouchPurchases(
   await expect(forecast).toBeVisible();
   // A purchase review remains usable while the partner's real forecast/chart is open.
   await couch.input({ "101": ["build"] });
-  await sizeSolar(build1);
+  await expect(capacity(build1)).toHaveValue(solarSize);
   await expect(review1).toBeEnabled();
   await review1.focus();
   await couch.input({ "101": ["confirm"] });
@@ -1051,7 +1694,7 @@ async function checkCouchPurchases(
   await expect(
     gameMenu.getByRole("button", { name: "Return to game", exact: true }),
   ).toBeFocused();
-  const quit = gameMenu.getByRole("button", { name: "Quit", exact: true });
+  const quit = gameMenu.getByRole("button", { name: "Main menu", exact: true });
   await couch.input({ "202": ["up"] });
   await expect(quit).toBeFocused();
   await couch.input({ "202": ["confirm"] });
@@ -1197,6 +1840,53 @@ test("TV couch pauses across focus and sleep and resumes the same seats", async 
   await expect.poll(clock).toEqual(["NORMAL", "NORMAL"]);
 });
 
+test("TV couch companies can approve and use a connection during grid setup", async ({
+  context,
+  page,
+}, info) => {
+  test.skip(info.project.name !== "tv-1080-light", "Opening intertie journey");
+  const couch = await createCouchFixture(context, page, {
+    nativeBindings: true,
+  });
+  await startCouch(page, couch, { seed: 1, buildStartingGrid: true });
+  const p1 = couch.seats.get("local-p1")!.page;
+  const p2 = couch.seats.get("local-p2")!.page;
+  const readP1 = () => readCouchRoomView(p1).then((view) => view!.game!);
+  await expect(
+    p1.getByRole("button", { name: "Ready?", exact: true }),
+  ).toBeVisible();
+  const minute = (await readP1()).date.minute;
+  await claimToPeerBorder(p1, "local-p2", readP1);
+  for (const seat of [p1, p2])
+    await seat.getByRole("button", { name: "Trade", exact: true }).click();
+  await p1
+    .getByRole("button", { name: "Review connection with P2 Utility" })
+    .click();
+  const offer = p1.getByRole("dialog");
+  await expect(offer.getByText("Instant", { exact: true })).toBeVisible();
+  await offer.getByRole("button", { name: "Propose connection" }).click();
+  await expect(p1.getByText("P2 Utility must approve")).toBeVisible();
+  await p2
+    .getByRole("button", { name: "Review connection from P1 Utility" })
+    .click();
+  const accept = p2
+    .getByRole("dialog")
+    .getByRole("button", { name: "Accept connection" });
+  await accept.focus();
+  await couch.input({ "202": ["confirm"] });
+  for (const seat of [p1, p2]) {
+    const trade = seat.getByRole("region", { name: "Trade", exact: true });
+    await expect(trade.getByText("Connected", { exact: true })).toBeVisible();
+    await expect(
+      trade.getByRole("region", { name: "Co-op trade rules" }),
+    ).toBeVisible();
+    await expect(
+      seat.getByRole("button", { name: "Ready?", exact: true }),
+    ).toBeVisible();
+  }
+  expect((await readP1()).date.minute).toBe(minute);
+});
+
 test("TV couch intertie construction requires approval from both company owners", async ({
   context,
   page,
@@ -1259,7 +1949,7 @@ test("TV couch intertie construction requires approval from both company owners"
   await couch.input({ "202": ["menu"] });
   await page
     .getByRole("dialog", { name: "Game menu", exact: true })
-    .getByRole("button", { name: "Quit", exact: true })
+    .getByRole("button", { name: "Main menu", exact: true })
     .click();
   await page.getByRole("button", { name: "Save & Quit", exact: true }).click();
   await expect.poll(() => couch.seats.size).toBe(0);
@@ -1311,7 +2001,7 @@ async function verifyMonthlyBankruptcyResults(
   await couch.input({ "101": ["menu"] });
   await page
     .getByRole("dialog", { name: "Game menu", exact: true })
-    .getByRole("button", { name: "Quit", exact: true })
+    .getByRole("button", { name: "Main menu", exact: true })
     .click();
   await page.getByRole("button", { name: "Save & Quit", exact: true }).click();
   await expect.poll(() => couch.seats.size).toBe(0);
@@ -1372,10 +2062,8 @@ async function verifyMonthlyBankruptcyResults(
     const warning = seat
       .locator(".gameNotification [data-notification-front]")
       .filter({ hasText: "Bankruptcy imminent" });
-    await warning
-      .getByRole("button", { name: "Dismiss notification", exact: true })
-      .focus();
-    await couch.input({ [device]: ["confirm"] });
+    await expect(warning).toBeVisible();
+    await couch.input({ [device]: ["back"] });
     await expect(warning).toHaveCount(0);
     const cash = seat.locator(".gameBalance > .gameStatusValue");
     await expect(cash).toHaveAttribute("data-couch-player", id);
@@ -1439,13 +2127,13 @@ async function verifyMonthlyBankruptcyResults(
   }
 }
 
-test("TV couch applies padded bounds and exposes shared clock reasons through controller navigation", async ({
+test("TV couch applies padded bounds and fits the pause menu to its buttons", async ({
   context,
   page,
 }, info) => {
   test.skip(
     !["tv-1080-light", "tv-2160-dark"].includes(info.project.name),
-    "Screen edge and clock verification at 1080p and 4K",
+    "Screen edge and menu verification at 1080p and 4K",
   );
   await context.addInitScript(() => {
     if (!new URLSearchParams(window.location.search).has("couchSeat")) {
@@ -1488,6 +2176,10 @@ test("TV couch applies padded bounds and exposes shared clock reasons through co
       "map",
     );
   }
+  const term = band.getByRole("button", { name: /^\d+ months? left$/ });
+  // The countdown starts at 120. Its live label can change while controller
+  // actions and their assertions run.
+  await expect(term).toHaveAccessibleName("120 months left");
 
   await runNormally(p1, p2);
   await couch.input({ "101": ["speedUp"] });
@@ -1498,10 +2190,6 @@ test("TV couch applies padded bounds and exposes shared clock reasons through co
   await expect(band.getByRole("group", { name: "Shared clock" })).toHaveCount(
     0,
   );
-  const term = band.getByRole("button", {
-    name: "120 months left",
-    exact: true,
-  });
   await expect(term).toBeVisible();
   const termBox = (await term.boundingBox())!;
   expect(termBox.x).toBeGreaterThan(width / 2);
@@ -1572,33 +2260,28 @@ test("TV couch applies padded bounds and exposes shared clock reasons through co
   await expect(
     menu.getByRole("button", { name: "Return to game", exact: true }),
   ).toBeFocused();
-  for (const label of ["Manual", "Settings", "Clock status"]) {
+  for (const label of ["Manual", "Settings", "Main menu"]) {
     await couch.input({ "101": ["down"] });
     await expect(
       menu.getByRole("button", { name: label, exact: true }),
     ).toBeFocused();
   }
-  await couch.input({ "101": ["confirm"] });
-  const details = page.getByRole("dialog", {
-    name: "Clock status",
-    exact: true,
-  });
-  const sharedClock = details.getByRole("group", { name: "Shared clock" });
-  for (const label of ["Clock Paused", "P1 12×", "P2 Paused"])
-    await expect(sharedClock.getByText(label, { exact: true })).toBeVisible();
-  await expect(sharedClock).toContainText("Held by System, P2");
-  await expect(sharedClock.getByText("P2 Paused", { exact: true })).toHaveCSS(
-    "color",
-    p2Color,
-  );
-  await expect(details).toContainText("P2 · P2 Utility");
-  await expect(details).toContainText("Selected pause");
-  await expect(details).toContainText("TV session dialog open");
-  await expect(
-    details.getByRole("button", { name: "Back to game menu", exact: true }),
-  ).toBeFocused();
-  await couch.input({ "101": ["confirm"] });
-  await expect(menu).toBeVisible();
+  await expect(menu.getByRole("button")).toHaveCount(4);
+  const stack = menu.locator(".pauseMenu");
+  await expect(stack).toBeVisible();
+  expect(
+    await stack.evaluate((stack) => {
+      const paper = stack.closest('[role="dialog"]')!;
+      const style = getComputedStyle(stack);
+      const button = stack.querySelector("button")!.getBoundingClientRect();
+      return Math.round(
+        paper.getBoundingClientRect().width -
+          button.width -
+          parseFloat(style.paddingLeft) -
+          parseFloat(style.paddingRight),
+      );
+    }),
+  ).toBe(0);
   await couch.input({ "101": ["menu"] });
   await expect(menu).toHaveCount(0);
   await expect(clock(p1)).toHaveAttribute("data-active-speed", "PAUSED");
@@ -1631,8 +2314,19 @@ test("TV couch applies padded bounds and exposes shared clock reasons through co
   await keepPlaying.focus();
   await couch.input({ "101": ["confirm"] });
   await expect(exit).toBeVisible();
-  await couch.input({ "202": ["confirm"] });
-  await expect(exit).toHaveCount(0);
+  await test.step("Back cancels Save & Quit for the requesting controller", async () => {
+    await couch.input({ "101": ["back"] });
+    await expect(exit).toBeVisible();
+    await couch.input({ "202": ["back"] });
+    await expect(exit).toHaveCount(0);
+    await info.attach(
+      "repair-proof:Back cancels Save & Quit for the requesting controller",
+      {
+        body: "passed",
+        contentType: "text/plain",
+      },
+    );
+  });
 
   const displaySettings = page.getByRole("button", {
     name: "Display settings",
@@ -1709,35 +2403,32 @@ test("TV couch player toolbars match named warning captions after a plant pause"
   await expectSharedCaptionSize(page, seat, couch.layout()!.zoom);
 });
 
-test("TV shared menu retains focus while refreshing player captures", async ({
-  context,
-  page,
-}, info) => {
-  test.skip(
-    !["tv-1080-light", "tv-1080-dark"].includes(info.project.name),
-    "Embedded two-company capture in both palettes",
-  );
-  const couch = await createCouchFixture(context, page, { embedded: true });
-  await startCouch(page, couch);
-  await couch.input({ "101": ["menu"] });
-  const menu = page.getByRole("dialog", { name: "Game menu", exact: true });
-  await expect(menu).toBeVisible();
-  await couch.settleCaptures();
-  const focused = menu.getByRole("button", {
-    name: "Return to game",
-    exact: true,
-  });
-  await focused.focus();
-  await expect(focused).toBeFocused();
-  const revision = couch.backdropRevision();
-  await page.evaluate(() =>
-    window.electrifyDesktop!.couchRequest!({ kind: "refresh-overlay" }),
-  );
-  await couch.settleCaptures();
-  await expect.poll(couch.backdropRevision).toBeGreaterThan(revision);
-  await expect(focused).toBeFocused();
-  await expectSharedMenu(page, menu);
-});
+test(
+  "TV shared menu retains focus while refreshing player captures",
+  { tag: "@tv-behavior" },
+  async ({ context, page }) => {
+    const couch = await createCouchFixture(context, page, { embedded: true });
+    await startCouch(page, couch);
+    await couch.input({ "101": ["menu"] });
+    const menu = page.getByRole("dialog", { name: "Game menu", exact: true });
+    await expect(menu).toBeVisible();
+    await couch.settleCaptures();
+    const focused = menu.getByRole("button", {
+      name: "Return to game",
+      exact: true,
+    });
+    await focused.focus();
+    await expect(focused).toBeFocused();
+    const revision = couch.backdropRevision();
+    await page.evaluate(() =>
+      window.electrifyDesktop!.couchRequest!({ kind: "refresh-overlay" }),
+    );
+    await couch.settleCaptures();
+    await expect.poll(couch.backdropRevision).toBeGreaterThan(revision);
+    await expect(focused).toBeFocused();
+    await expectSharedMenu(page, menu);
+  },
+);
 
 test("TV couch player toolbars own speed with edge-to-edge panes and global pause", async ({
   context,
@@ -1967,7 +2658,7 @@ test("TV couch player toolbars own speed with edge-to-edge panes and global paus
   });
   // The native fixture intentionally supplies labels without images. Recognized
   // bindings still need visible icons with their actual accessible origin names.
-  for (const name of ["Cross", "Options", "Right stick up", "Right stick down"])
+  for (const name of ["Cross", "Options", "R2", "L2"])
     await expect(legend.getByRole("img", { name, exact: true })).toBeVisible();
   for (const action of ["Game menu", "Pause / resume", "Slower", "Faster"])
     await expect(legend.getByText(action, { exact: true })).toBeVisible();
@@ -2513,53 +3204,50 @@ test("TV couch coalesces visual preferences without capturing audio changes", as
 });
 
 for (const committed of [false, true]) {
-  test(`TV couch rejected controller binding retries without false ownership (native committed=${committed})`, async ({
-    context,
-    page,
-  }, info) => {
-    test.skip(
-      !["tv-1080-light", "tv-1080-dark"].includes(info.project.name),
-      "Binding recovery in both palettes",
-    );
-    const couch = await createCouchFixture(context, page);
-    await page.goto("/");
-    const setupReplies = await couch.settledNativeRequests("setup");
-    await page
-      .getByRole("button", { name: "Local Co-op", exact: true })
-      .click();
-    const setup = localSetup(page);
-    await expect(setup).toBeVisible();
-    await expect
-      .poll(() => couch.settledNativeRequests("setup"))
-      .toBeGreaterThan(setupReplies);
-    await holdToJoin(couch, "202");
-    await expect(logoGrids(setup)).toHaveCount(1);
-    const nativeBefore = couch.nativeBindings();
-    expect(nativeBefore).toEqual({ "local-p1": "202" });
-    const pending = couch.deferNextBind(committed);
-    await holdToJoin(couch, "101");
-    await pending.requested;
-    await expect.soft(logoGrids(setup)).toHaveCount(1);
-    await holdToJoin(couch, "101");
-    expect(couch.bindAttempts()).toHaveLength(2);
-    pending.settle("reject");
-    await expect
-      .soft(setup.getByRole("alert"))
-      .toHaveText(
-        `Error: Fixture bind failure${committed ? ". Native routing changed but recovery did not finish. Hold Confirm again." : ""}`,
+  test(
+    `TV couch rejected controller binding retries without false ownership (native committed=${committed})`,
+    { tag: "@tv-behavior" },
+    async ({ context, page }) => {
+      const couch = await createCouchFixture(context, page);
+      await page.goto("/");
+      const setupReplies = await couch.settledNativeRequests("setup");
+      await page
+        .getByRole("button", { name: "Local Co-op", exact: true })
+        .click();
+      const setup = localSetup(page);
+      await expect(setup).toBeVisible();
+      await expect
+        .poll(() => couch.settledNativeRequests("setup"))
+        .toBeGreaterThan(setupReplies);
+      await holdToJoin(couch, "202");
+      await expect(logoGrids(setup)).toHaveCount(1);
+      const nativeBefore = couch.nativeBindings();
+      expect(nativeBefore).toEqual({ "local-p1": "202" });
+      const pending = couch.deferNextBind(committed);
+      await holdToJoin(couch, "101");
+      await pending.requested;
+      await expect.soft(logoGrids(setup)).toHaveCount(1);
+      await holdToJoin(couch, "101");
+      expect(couch.bindAttempts()).toHaveLength(2);
+      pending.settle("reject");
+      await expect
+        .soft(setup.getByRole("alert"))
+        .toHaveText(
+          `Error: Fixture bind failure${committed ? ". Native routing changed but recovery did not finish. Hold Confirm again." : ""}`,
+        );
+      await expect.soft(logoGrids(setup)).toHaveCount(1);
+      expect(couch.nativeBindings()).toEqual(
+        committed ? { ...nativeBefore, "local-p2": "101" } : nativeBefore,
       );
-    await expect.soft(logoGrids(setup)).toHaveCount(1);
-    expect(couch.nativeBindings()).toEqual(
-      committed ? { ...nativeBefore, "local-p2": "101" } : nativeBefore,
-    );
-    await holdToJoin(couch, "101");
-    await expect.poll(() => couch.bindAttempts().length).toBe(3);
-    await expect(logoGrids(setup)).toHaveCount(2);
-    expect(couch.nativeBindings()).toEqual({
-      "local-p1": "202",
-      "local-p2": "101",
-    });
-  });
+      await holdToJoin(couch, "101");
+      await expect.poll(() => couch.bindAttempts().length).toBe(3);
+      await expect(logoGrids(setup)).toHaveCount(2);
+      expect(couch.nativeBindings()).toEqual({
+        "local-p1": "202",
+        "local-p2": "101",
+      });
+    },
+  );
 }
 
 for (const outcome of ["resolve", "reject"] as const) {
@@ -2919,64 +3607,61 @@ for (const statusFailure of [false, true]) {
   });
 }
 
-test("TV couch keeps controller input usable when one backdrop capture stalls", async ({
-  context,
-  page,
-}, info) => {
-  test.skip(
-    !["tv-1080-light", "tv-1080-dark"].includes(info.project.name),
-    "Bounded native capture behavior in both palettes",
-  );
-  let requested = false;
-  let timeOutCapture!: () => void;
-  const stalled = new Promise<void>((resolve) => {
-    timeOutCapture = resolve;
-  });
-  let healthyBackdrop: Buffer | undefined;
-  const couch = await createCouchFixture(context, page, {
-    nativeBindings: true,
-    captureSeat: async (seatId, capture) => {
-      if (!healthyBackdrop) return capture();
-      if (seatId === "local-p2") return healthyBackdrop;
-      requested = true;
-      await stalled;
-      throw new errors.TimeoutError("Player one's native capture stalled");
-    },
-  });
-  await startCouch(page, couch);
-  const p1 = couch.seats.get("local-p1")!.page;
-  const p2 = couch.seats.get("local-p2")!.page;
-  for (const seat of [p1, p2])
-    await expect(seat.locator("#appbar:visible")).toBeVisible();
-  await couch.settleCaptures();
-  const revision = couch.backdropRevision();
-  // Model two native capture outcomes. Taking P2's image before the stall keeps
-  // Playwright screenshot preparation out of the simulated native deadline.
-  healthyBackdrop = await p2.screenshot();
-  try {
-    await couch.input({ "101": ["menu"] });
-    const menu = page.getByRole("dialog", { name: "Game menu", exact: true });
-    await expect(menu).toBeVisible();
-    await expect.poll(() => requested).toBe(true);
-    expect(couch.backdropRevision()).toBe(revision);
-    timeOutCapture();
-    await expect.poll(couch.backdropRevision).toBeGreaterThan(revision);
-    await expect(
-      page.locator('[data-couch-backdrop-seat="local-p1"]'),
-    ).toHaveCount(0);
-    await expect(
-      page.locator('[data-couch-backdrop-seat="local-p2"]'),
-    ).toBeVisible();
-    await couch.input({ "101": ["back"] });
-    await expect(menu).toHaveCount(0);
-    await couch.input({ "202": ["build"] });
-    await expect(
-      p2.getByRole("region", { name: "Build", exact: true }),
-    ).toBeVisible();
-    await expect(
-      p1.getByRole("region", { name: "Build", exact: true }),
-    ).toHaveCount(0);
-  } finally {
-    timeOutCapture();
-  }
-});
+test(
+  "TV couch keeps controller input usable when one backdrop capture stalls",
+  { tag: "@tv-behavior" },
+  async ({ context, page }) => {
+    let requested = false;
+    let timeOutCapture!: () => void;
+    const stalled = new Promise<void>((resolve) => {
+      timeOutCapture = resolve;
+    });
+    let healthyBackdrop: Buffer | undefined;
+    const couch = await createCouchFixture(context, page, {
+      nativeBindings: true,
+      captureSeat: async (seatId, capture) => {
+        if (!healthyBackdrop) return capture();
+        if (seatId === "local-p2") return healthyBackdrop;
+        requested = true;
+        await stalled;
+        throw new errors.TimeoutError("Player one's native capture stalled");
+      },
+    });
+    await startCouch(page, couch);
+    const p1 = couch.seats.get("local-p1")!.page;
+    const p2 = couch.seats.get("local-p2")!.page;
+    for (const seat of [p1, p2])
+      await expect(seat.locator("#appbar:visible")).toBeVisible();
+    await couch.settleCaptures();
+    const revision = couch.backdropRevision();
+    // Model two native capture outcomes. Taking P2's image before the stall keeps
+    // Playwright screenshot preparation out of the simulated native deadline.
+    healthyBackdrop = await p2.screenshot();
+    try {
+      await couch.input({ "101": ["menu"] });
+      const menu = page.getByRole("dialog", { name: "Game menu", exact: true });
+      await expect(menu).toBeVisible();
+      await expect.poll(() => requested).toBe(true);
+      expect(couch.backdropRevision()).toBe(revision);
+      timeOutCapture();
+      await expect.poll(couch.backdropRevision).toBeGreaterThan(revision);
+      await expect(
+        page.locator('[data-couch-backdrop-seat="local-p1"]'),
+      ).toHaveCount(0);
+      await expect(
+        page.locator('[data-couch-backdrop-seat="local-p2"]'),
+      ).toBeVisible();
+      await couch.input({ "101": ["back"] });
+      await expect(menu).toHaveCount(0);
+      await couch.input({ "202": ["build"] });
+      await expect(
+        p2.getByRole("region", { name: "Build", exact: true }),
+      ).toBeVisible();
+      await expect(
+        p1.getByRole("region", { name: "Build", exact: true }),
+      ).toHaveCount(0);
+    } finally {
+      timeOutCapture();
+    }
+  },
+);

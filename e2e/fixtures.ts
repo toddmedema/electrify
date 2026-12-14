@@ -6,6 +6,7 @@ import {
   test as base,
 } from "@playwright/test";
 import { isolateFirebase } from "./firebase-isolation";
+import { loadPhysicalSoloWaterFromDisk } from "../src/testing/PhysicalSoloWater";
 
 export * from "@playwright/test";
 
@@ -35,12 +36,23 @@ async function isolateAnalytics(context: BrowserContext): Promise<void> {
 
 export type NewIsolatedContext = Browser["newContext"];
 
-export const test = base.extend<{
-  showCloudSaveInvitation: boolean;
-  cloudSaveInvitationSetup: void;
-  networkDiagnostics: void;
-  newIsolatedContext: NewIsolatedContext;
-}>({
+export const test = base.extend<
+  {
+    showCloudSaveInvitation: boolean;
+    cloudSaveInvitationSetup: void;
+    networkDiagnostics: void;
+    newIsolatedContext: NewIsolatedContext;
+  },
+  { regionalWater: void }
+>({
+  // Geometry helpers also run in the Playwright worker, outside the page's bootstrap.
+  regionalWater: [
+    async ({}, use) => {
+      loadPhysicalSoloWaterFromDisk();
+      await use();
+    },
+    { auto: true, scope: "worker" },
+  ],
   showCloudSaveInvitation: [false, { option: true }],
   newIsolatedContext: [
     async ({ browser, context }, use) => {

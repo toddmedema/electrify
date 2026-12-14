@@ -11,6 +11,7 @@ import { DRY_CANOPY, PARCHED_CANOPY } from "./TerrainWeatherMaterials";
 import {
   CLOUD_SHADOW_PERIOD,
   FACILITY_SURFACE_MATERIAL,
+  FRESHWATER_GROUND_MATERIAL,
   GRID_CONDUCTOR_MATERIAL,
   HIGH_QUALITY_SURFACE,
   TERRAIN_SURFACE_MATERIAL,
@@ -86,18 +87,22 @@ const MAX_PIXELS = 2500000;
 const HIGH_MAX_PIXELS = 4000000;
 // Software rasterization shares CPU time with input, co-op and forecast workers.
 const SOFTWARE_MAX_PIXELS = 650000;
+// A multisampled High frame can take ~80 ms on SwiftShader. Leave CPU
+// headroom for input and the rest of the page between decorative draws.
+const SOFTWARE_HIGH_FRAME_MS = 100;
+const SOFTWARE_HIGH_MAX_YIELD_MS = 1000;
 const CAMERA_OVERSCAN = HEX_WIDTH / 2;
 const FOG_MIX = [0, 0.07, 0.14, 0.22];
 const FOG_SATURATION = [1, 0.9, 0.78, 0.66];
 const MAP_BORDER_MATERIAL = 4;
 const CITY_WINDOW_MATERIAL = 5;
+const CITY_AVENUE_MATERIAL = 22;
 const RIVER_WATER_MATERIAL = 6;
 const MAP_BORDER_GLOW_MATERIAL = 8;
 const FOREST_CANOPY_MATERIAL = 9;
 const HILL_MATERIAL = 10;
 const RESERVOIR_WATER_MATERIAL = 11;
 const SPILLWAY_WATER_MATERIAL = 12;
-const FRESHWATER_GROUND_MATERIAL = 13;
 const CONTACT_SHADOW_MATERIAL = 21;
 const isRiverWater = (material: ModelPart["material"]) =>
   material === "river-water" || material === "reservoir-water";
@@ -246,8 +251,10 @@ ${high ? "  if (aColor.a > 1.0) vMaterial.z = aColor.a;\n" : ""}  if (reservoir)
   if (aMaterial.z == ${SPILLWAY_WATER_MATERIAL}.0) vMaterial.x = 0.0;
   if (aMaterial.z == ${CITY_WINDOW_MATERIAL}.0) {
     float service = mix(1.0, uCityService, aMaterial.x);
-    vMaterial.x = step(aColor.r, service);
+    vMaterial.x = step(aColor.r, service) * (1.0 - aColor.g);
   }
+  if (aMaterial.z == ${CITY_AVENUE_MATERIAL}.0)
+    vMaterial.x = mix(0.55, uCityService, aMaterial.x);
 }`;
 const fragment = (ocean = "", high = false) => `#version 300 es
 precision highp float;
@@ -347,9 +354,10 @@ ${
   float band = 0.48 + 0.28 * smoothstep(0.14, 0.36, incidence)
     + 0.24 * smoothstep(0.58, 0.82, incidence);
   bool cityWindow = vMaterial.z == ${CITY_WINDOW_MATERIAL}.0;
+  bool cityAvenue = vMaterial.z == ${CITY_AVENUE_MATERIAL}.0;
 ${ocean ? `  bool ocean = vMaterial.z == ${OCEAN_WATER_MATERIAL}.0;\n` : ""}  vec3 base = cityWindow
     ? mix(vec3(0.22, 0.33, 0.37), vec3(0.39, 0.69, 0.66), vMaterial.x)
-    : mix(vColor, vec3(1.0, 0.71, 0.32), vMaterial.x);
+    : mix(vColor, vec3(1.0, 0.71, 0.32), cityAvenue ? 0.0 : vMaterial.x);
   bool riverWater = vMaterial.z == ${RIVER_WATER_MATERIAL}.0 ||
     vMaterial.z == ${RESERVOIR_WATER_MATERIAL}.0 ||
     vMaterial.z == ${SPILLWAY_WATER_MATERIAL}.0;
@@ -372,10 +380,6 @@ ${
       // Continuous lighting carries the relief through a rocky ridge or a grassy slope.
       float flatBand = uLight.y < 0.25 ? 0.48 : (uLight.y < 0.7 ? 0.76 : 1.0);
       band = max(0.38, flatBand + 0.92 * (incidence - uLight.y));
-    }
-    if (vMaterial.z == ${HILL_MATERIAL}.0) {
-      float rise = smoothstep(0.0, 0.24, vSurfacePosition.y);
-      base *= mix(vec3(1.0), vec3(1.045, 1.015, 0.975), rise);
     }
     if (vMaterial.z == ${FRESHWATER_GROUND_MATERIAL}.0 && vSurfacePosition.y < 0.0 && normal.y > 0.18) {
       // Colour varies across the exposed mineral shelf and the finer sediment below.
@@ -443,6 +447,8 @@ ${
 `
 }  if (cityWindow) {
     lit = mix(lit, vec3(1.0, 0.78, 0.40), vMaterial.x * (0.10 + uNight * 0.83));
+  } else if (cityAvenue) {
+    lit += vec3(0.14, 0.095, 0.052) * smoothstep(0.12, 0.9, uNight) * vMaterial.x;
   } else {
     lit += base * (vStyle.z + vMaterial.x * 0.42);
   }
@@ -475,6 +481,7 @@ interface Batch {
 }
 interface Passes {
   receivers: Batch[];
+  water: Batch[];
   relief: Batch[];
   opaque: Batch[];
   borderGlow: Batch[];
@@ -486,6 +493,7 @@ interface Passes {
 }
 const emptyPasses = (): Passes => ({
   receivers: [],
+  water: [],
   relief: [],
   opaque: [],
   borderGlow: [],
@@ -655,6 +663,7 @@ export class MapRenderer {
   private poseRevision = 0;
   private paintedAtmosphere: PaintedAtmosphere | undefined;
   private paintedAtmosphereAt: number | undefined;
+  private softwareHighResumeAt: number | undefined;
   private paintedFrame: MapFrame | undefined;
   private heldAtmosphere: PaintedAtmosphere | undefined;
   private atmosphereTransition:
@@ -822,6 +831,7 @@ export class MapRenderer {
     const instances = new Map<string, RenderItem[]>();
     for (const batch of [
       ...this.passes.receivers,
+      ...this.passes.water,
       ...this.passes.relief,
       ...this.passes.opaque,
       ...this.passes.borderGlow,
@@ -1084,6 +1094,7 @@ export class MapRenderer {
     if (this.raf !== undefined)
       this.canvas.ownerDocument.defaultView?.cancelAnimationFrame(this.raf);
     this.raf = undefined;
+    this.softwareHighResumeAt = undefined;
     this.clock.resetTimestamp();
     this.wildfire.resetTimestamp();
     this.waterTimestamp = undefined;
@@ -1096,17 +1107,44 @@ export class MapRenderer {
     const started = performance.now();
     try {
       const gl = this.gl!;
-      // Repaint changed game or camera inputs on this frame. For decorative motion
-      // alone, leave the GPU time to finish the last scene and composite the UI.
-      if (this.animationFence) {
+      // Changes to the camera or game always paint on the next frame.
+      // Decorative animation uses elapsed time, so it can skip a busy frame.
+      if (
+        this.frame === this.paintedFrame &&
+        this.instances === this.sceneInstances
+      ) {
+        const softwareHighAge =
+          this.software &&
+          this.graphicsQuality === "high" &&
+          this.paintedAtmosphereAt !== undefined
+            ? timestamp - this.paintedAtmosphereAt
+            : undefined;
         if (
-          this.frame === this.paintedFrame &&
-          this.instances === this.sceneInstances &&
-          gl.clientWaitSync(this.animationFence, 0, 0) === gl.TIMEOUT_EXPIRED
+          (softwareHighAge !== undefined &&
+            (softwareHighAge < SOFTWARE_HIGH_FRAME_MS ||
+              timestamp < (this.softwareHighResumeAt ?? 0))) ||
+          (this.animationFence &&
+            gl.clientWaitSync(this.animationFence, 0, 0) === gl.TIMEOUT_EXPIRED)
         ) {
           this.schedule();
           return;
         }
+        // A slow software draw can occupy the whole nominal interval. Once
+        // the draw completes, yield a comparable window to input and forecast
+        // publication rather than keeping the renderer continuously busy.
+        if (
+          softwareHighAge !== undefined &&
+          softwareHighAge >= 2 * SOFTWARE_HIGH_FRAME_MS &&
+          this.softwareHighResumeAt === undefined
+        ) {
+          this.softwareHighResumeAt =
+            timestamp + Math.min(softwareHighAge, SOFTWARE_HIGH_MAX_YIELD_MS);
+          this.schedule();
+          return;
+        }
+      }
+      this.softwareHighResumeAt = undefined;
+      if (this.animationFence) {
         gl.deleteSync(this.animationFence);
         this.animationFence = null;
       }
@@ -1322,6 +1360,7 @@ export class MapRenderer {
     this.hasFacilityNightLights = false;
     const grouped = {
       receivers: new Map<GpuMesh, RenderItem[]>(),
+      water: new Map<GpuMesh, RenderItem[]>(),
       relief: new Map<GpuMesh, RenderItem[]>(),
       opaque: new Map<GpuMesh, RenderItem[]>(),
       borderGlow: new Map<GpuMesh, RenderItem[]>(),
@@ -1388,7 +1427,10 @@ export class MapRenderer {
           else if (part.material === "map-border") add(grouped.borders);
           else if (part.material === "contact-shadow") add(grouped.contacts);
           else if (part.motion === "steam") add(grouped.transparent);
-          else if (part.receivesShadow) add(grouped.receivers);
+          else if (part.receivesShadow)
+            add(
+              rippleSurface(part.material) ? grouped.water : grouped.receivers,
+            );
           else if (part.terrainRelief) add(grouped.relief);
           else add(grouped.opaque);
           if (part.castsShadow && part.motion !== "steam") add(grouped.shadows);
@@ -1562,8 +1604,9 @@ export class MapRenderer {
       : 1;
     pose[19] = FOG_SATURATION[instance.fog] * saturation;
     const cityWindow = part.material === "city-window";
+    const cityAvenue = part.material === "city-avenue";
     pose[20] = (
-      cityWindow
+      cityWindow || cityAvenue
         ? instance.onPlayerGrid
         : part.material === "facility-window" && instance.producing
     )
@@ -1616,6 +1659,7 @@ export class MapRenderer {
                                       ? GRID_CONDUCTOR_MATERIAL
                                       : 0;
     if (part.material === "contact-shadow") pose[22] = CONTACT_SHADOW_MATERIAL;
+    if (cityAvenue) pose[22] = CITY_AVENUE_MATERIAL;
     // Water reuses the frost slot for shoreline or fog data.
     pose[23] =
       pose[22] === OCEAN_WATER_MATERIAL
@@ -1739,6 +1783,13 @@ export class MapRenderer {
     this.drawCalls = 0;
     this.triangles = 0;
     this.drawBatches(this.passes.receivers, bind, false);
+    if (this.passes.water.length) {
+      // A flat shadow projection crosses the lowered water at the wrong
+      // height, outlining banks and dams as the sun moves. Water still
+      // reflects the sky while its shaded silhouette stays on the geometry.
+      if (quality === "high") gl.stencilFunc(gl.ALWAYS, 0, 0xff);
+      this.drawBatches(this.passes.water, bind, false);
+    }
     gl.stencilMask(0);
     this.drawBatches(this.passes.relief, bind, false);
     const hasBorders =
