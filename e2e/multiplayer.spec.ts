@@ -1419,7 +1419,8 @@ test("V2 speed controls fit the toolbar and expose shared status across themes",
     ).toBeLessThanOrEqual(1);
     return { menuBox, optionsBox };
   };
-  const clockPartReachable = (part: Locator) =>
+  const compactDateAndHour = /^[A-Z][a-z]{2} \d{4}, (?:[1-9]|1[0-2])[ap]m$/;
+  const clockReadoutReachable = (part: Locator) =>
     part.evaluate((element) => {
       const { x, y, width, height } = element.getBoundingClientRect();
       return element.contains(
@@ -1476,6 +1477,11 @@ test("V2 speed controls fit the toolbar and expose shared status across themes",
       for (const option of await options.all())
         await expect(option).toBeInViewport({ ratio: 1 });
       if (width <= 390) {
+        await expect(
+          calendar,
+          "the phone shows the date followed by the hour",
+        ).toHaveText(compactDateAndHour);
+        await expect(calendar.locator(".gameClockFace")).toHaveCount(0);
         const { menuBox, optionsBox } = await expectSharedToolbarRow(player);
         expect(Math.min(menuBox.width, menuBox.height)).toBeGreaterThanOrEqual(
           44,
@@ -1485,12 +1491,10 @@ test("V2 speed controls fit the toolbar and expose shared status across themes",
           expect(box.x).toBeGreaterThanOrEqual(menuBox.x + menuBox.width - 1);
           expect(box.x + box.width).toBeLessThanOrEqual(optionsBox.x + 1);
         }
-        for (const part of [calendar, calendar.locator(".gameClockDate")]) {
-          expect(
-            await clockPartReachable(part),
-            "the forecast touch target leaves the clock reachable",
-          ).toBe(true);
-        }
+        expect(
+          await clockReadoutReachable(calendar),
+          "the forecast touch target leaves the clock reachable",
+        ).toBe(true);
         expect(
           await profit.evaluate((button) => {
             const { left, right, top, bottom, height } = button
@@ -1544,12 +1548,11 @@ test("V2 speed controls fit the toolbar and expose shared status across themes",
     .getByRole("button", { name: "Digital", exact: true })
     .click();
   await back.click();
-  const digitalTime = guest.locator("#topbar .gameDigitalTime");
-  await expect(digitalTime).toBeInViewport({ ratio: 1 });
-  const { optionsBox } = await expectSharedToolbarRow(guest);
-  const timeBox = (await digitalTime.boundingBox())!;
-  expect(timeBox.x + timeBox.width).toBeLessThanOrEqual(optionsBox.x + 1);
-  expect(await clockPartReachable(digitalTime)).toBe(true);
+  const guestCalendar = guest.getByRole("group", { name: "Game clock" });
+  await expect(guestCalendar).toHaveText(compactDateAndHour);
+  await expect(guestCalendar).toBeInViewport({ ratio: 1 });
+  await expectSharedToolbarRow(guest);
+  expect(await clockReadoutReachable(guestCalendar)).toBe(true);
 
   await openSettings();
   await guest
@@ -1560,7 +1563,8 @@ test("V2 speed controls fit the toolbar and expose shared status across themes",
     "data-interface-scale",
     "1.5",
   );
-  await expect(digitalTime).toBeInViewport({ ratio: 1 });
+  await expect(guestCalendar).toHaveText(compactDateAndHour);
+  await expect(guestCalendar).toBeInViewport({ ratio: 1 });
   for (const option of await clock(guest).getByRole("button").all())
     await expect(option).toBeInViewport({ ratio: 1 });
   const enlargedClock = (await clock(guest).boundingBox())!;
