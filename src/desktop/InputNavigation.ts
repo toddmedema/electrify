@@ -195,7 +195,8 @@ function spatialDestination(
   const cy = (from.top + from.bottom) / 2;
   const leavingLayerLesson =
     direction === "up" &&
-    target.matches(".territoryMapLayerToggle.tutorialTarget");
+    target.matches(".territoryMapLayerToggle") &&
+    controls.some((control) => control.closest(".tutorialHud"));
   const candidates = controls.flatMap((element) => {
     if (element === target) return [];
     // Back exits a location marker to the zoom controls. Up must let the

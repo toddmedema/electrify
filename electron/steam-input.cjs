@@ -306,7 +306,9 @@ class SteamInput {
 
   readSticks(controller, context) {
     const sticks = {};
-    if (context !== "Gameplay" || !this.api.analogData) return sticks;
+    let navigationStickAvailable = false;
+    if (context !== "Gameplay" || !this.api.analogData)
+      return { sticks, navigationStickAvailable };
     for (const stick of STICKS) {
       const handle = this.handle(
         this.analogHandles,
@@ -319,13 +321,14 @@ class SteamInput {
         controller,
         handle,
       );
+      if (stick === "leftStick") navigationStickAvailable = !!bActive;
       const length = Math.hypot(x, y);
       if (bActive && Number.isFinite(length) && length >= STICK_DEAD_ZONE) {
         const divisor = Math.max(1, length);
         sticks[stick] = { x: x / divisor, y: -y / divisor };
       }
     }
-    return sticks;
+    return { sticks, navigationStickAvailable };
   }
 
   /** Convert an optional SDK failure into one disconnected frame, then stop polling safely. */
@@ -385,6 +388,7 @@ class SteamInput {
     const actionSet = this.handle(this.sets, this.context, api.actionSet);
     const actions = new Set();
     let sticks;
+    let navigationStickAvailable;
     let stickInputChanged = false;
     let horizontalInputChanged = false;
     let heldHorizontal = 0;
@@ -416,7 +420,8 @@ class SteamInput {
       let held = false;
       let confirmHeld = false;
       let dpadHorizontal = 0;
-      const sampledSticks = this.readSticks(controller, context);
+      const { sticks: sampledSticks, navigationStickAvailable: available } =
+        this.readSticks(controller, context);
       const moving = Object.keys(sampledSticks).length > 0;
       for (const action of ACTION_SETS[context]) {
         const handle = this.handle(
@@ -453,6 +458,8 @@ class SteamInput {
         this.enabled && state.armed && (!disconnected || this.deviceMode);
       const stickSample = accepting ? sampledSticks : {};
       const horizontal = accepting ? dpadHorizontal : 0;
+      if (context === "Gameplay" && (deviceActions.size || horizontal))
+        navigationStickAvailable = available;
       horizontalInputChanged ||= !!horizontal || !!state.horizontal;
       if (horizontal) heldHorizontal = horizontal;
       const motion = !!accepting && moving;
@@ -493,7 +500,9 @@ class SteamInput {
         connected: true,
         actions: [...deviceActions],
         ...(deviceActions.size || motionSample ? { context } : {}),
-        ...(context === "Gameplay" ? { sticks: stickSample } : {}),
+        ...(context === "Gameplay"
+          ? { sticks: stickSample, navigationStickAvailable: available }
+          : {}),
         ...(horizontal || motionSample ? { dpadHorizontal: horizontal } : {}),
         ...(confirmHeld ? { confirmHeld } : {}),
         glyphs: state.glyphs ?? {},
@@ -567,6 +576,9 @@ class SteamInput {
         ...(actions.size || stickInputChanged || horizontalInputChanged
           ? { context: this.context }
           : {}),
+        ...(navigationStickAvailable === undefined
+          ? {}
+          : { navigationStickAvailable }),
         ...(stickInputChanged ? { sticks: sticks ?? {} } : {}),
         ...(horizontalInputChanged ? { dpadHorizontal: heldHorizontal } : {}),
         ...(disconnected ? { disconnected: true } : {}),

@@ -1000,7 +1000,7 @@ it.each(["Generator", "Storage"])(
             <h2 className="gameToolTitle" tabIndex={-1}>
               Build
             </h2>
-            <div className="gameToolBody">
+            <div className="gameToolBody buildFacilities">
               <button>Select site</button>
               <button>Second generator</button>
               <span className="constructionCapacitySlider">
