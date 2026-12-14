@@ -1409,6 +1409,18 @@ test("V2 speed controls fit the toolbar and expose shared status across themes",
       await expect(calendar).toBeInViewport({ ratio: 1 });
       const options = clock(player).getByRole("button");
       await expect(options).toHaveCount(5);
+      if (width < 600) {
+        const logo = player.locator("#topbar .gameCompanyLogo");
+        const cash = player.locator("#topbar .gameBalance > .gameStatusValue");
+        await expect(logo).toBeInViewport({ ratio: 1 });
+        await expect(cash).toBeInViewport({ ratio: 1 });
+        const logoBox = (await logo.boundingBox())!;
+        const cashBox = (await cash.boundingBox())!;
+        expect(logoBox.x + logoBox.width).toBeLessThanOrEqual(cashBox.x);
+        expect(logoBox.y + logoBox.height).toBeGreaterThan(cashBox.y);
+        for (const option of await options.all())
+          await expect(option).toBeInViewport({ ratio: 1 });
+      }
       if (width === 360) {
         const calendarBox = (await calendar.boundingBox())!;
         const optionsBox = (await clock(player).boundingBox())!;
