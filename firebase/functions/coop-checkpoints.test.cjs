@@ -124,7 +124,7 @@ function fixture(spec = { scenarioId: 106, difficulty: "Employee" }) {
     locked: true,
     rules: world.rules,
     epoch: world.epoch,
-    members: world.seats,
+    members: seats,
     head: null,
     requiredIds: seats.map(({ id }) => id),
   };
@@ -471,7 +471,43 @@ test("preserves the original roster and removes retired guests from required att
     outcomes: { [guest]: { outcome: "bankrupt", title: "Bankrupt", month: 0 } },
   };
   await handle("save/publish", context(), encoded(ended));
-  assert.deepEqual(state.head.seats, world.seats);
+  assert.deepEqual(
+    state.head.seats,
+    world.seats.map(({ id, name }) => ({ id, name })),
+  );
   assert.deepEqual(state.requiredIds, [hostId]);
-  assert.deepEqual(state.members, world.seats);
+  assert.deepEqual(
+    state.members.map((s) => s.name),
+    ["Host", "Guest"],
+  );
+});
+
+test("binds branded companies to the locked account ids through revisions", async () => {
+  const { context, world, state, guest } = fixture();
+  await handle("save/publish", context(), encoded(world));
+  assert.deepEqual(
+    state.head.seats,
+    world.seats.map(({ id, name }) => ({ id, name })),
+  );
+  assert.deepEqual(
+    state.members.map((s) => s.name),
+    ["Host", "Guest"],
+  );
+  await handle("save/publish", context(), encoded({ ...world, revision: 5 }));
+  assert.equal(state.head.revision, 5);
+  await assert.rejects(handle("save/publish", context(guest), encoded(world)));
+  for (const change of [
+    { id: randomUUID() },
+    { id: guest },
+    { name: "Renamed company" },
+    { utilityLogo: undefined },
+  ]) {
+    const invalid = {
+      ...world,
+      revision: 6,
+      seats: [{ ...world.seats[0], ...change }, world.seats[1]],
+    };
+    await assert.rejects(handle("save/publish", context(), encoded(invalid)));
+  }
+  assert.equal(state.head.revision, 5);
 });

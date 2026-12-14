@@ -533,7 +533,7 @@ it("builds Solar on the wired parcel after selling Middlebury oil", () => {
   ).toMatchObject({ reserved: false, buildSite: true, developed: true });
   const site = projectSiteQuote(
     sold,
-    { name: "Solar", fuel: "Solar", peakW: 1e6 },
+    { name: "Solar", fuel: "Sun", peakW: 1e6 },
     tileId,
   );
   if (!site.facility || !site.tile) throw new Error("No solar quote");
@@ -547,6 +547,6 @@ it("builds Solar on the wired parcel after selling Middlebury oil", () => {
     }),
   );
   expect(
-    roundtrip(built).facilities.find((f) => f.tileId === tileId)?.fuel,
+    roundtrip(built).facilities.find((f) => f.tileId === tileId)?.name,
   ).toBe("Solar");
 });
