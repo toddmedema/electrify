@@ -1242,7 +1242,8 @@ test("co-op forecasts both companies and publishes a team win to the setup high 
   for (const game of saved.grids) {
     const offset = beforeRollover - game.date.minute;
     game.date = getDateFromMinute(beforeRollover, game.startingYear);
-    game.monthlyHistory = [term - 2, term - 3].map((month) => {
+    game.monthlyHistory = Array.from({ length: term - 1 }, (_, index) => {
+      const month = term - 2 - index;
       const date = getDateFromMinute(
         month * MINUTES_PER_MONTH,
         game.startingYear,

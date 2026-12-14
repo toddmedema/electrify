@@ -210,8 +210,10 @@ export default function CoopBrowseBar({
   coop?: CoopSelectionType;
 }): React.JSX.Element | null {
   const kicked = React.useRef<string>();
-  const triedPreference = React.useRef(false);
+  // A resized setup can remount this bar between the pick and its reply.
+  const triedPreference = React.useRef(!!coop?.utilityLogoPending);
   const requestedLogo = React.useRef<UtilityLogoId | null>();
+  const pendingOnMount = React.useRef(!!coop?.utilityLogoPending);
   const mode = useTheme().palette.mode;
   const pickUtilityLogo =
     coop && !coop.local ? coopControls()?.pickUtilityLogo : undefined;
@@ -241,7 +243,12 @@ export default function CoopBrowseBar({
   const logoPending = coop?.utilityLogoPending;
   const logoError = coop?.utilityLogoError;
   React.useEffect(() => {
-    if (!selfId || logoPending || requestedLogo.current === undefined) return;
+    if (!selfId || logoPending) return;
+    if (pendingOnMount.current) {
+      pendingOnMount.current = false;
+      if (!logoError) rememberLogo(selfLogo ?? null);
+    }
+    if (requestedLogo.current === undefined) return;
     if (selfLogo === (requestedLogo.current ?? undefined)) {
       rememberLogo(requestedLogo.current);
       requestedLogo.current = undefined;

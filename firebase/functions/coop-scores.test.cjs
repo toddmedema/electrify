@@ -10,47 +10,9 @@ const board = {
   durationMonths: 60,
 };
 const match = { roomId: "room", matchId: "match" };
-function setup(room = {}) {
-  const boards = new Map();
-  return createCoopScores({
-    collection: (name) => ({
-      doc: (key) => {
-        if (name === "coopRooms") return { room };
-        const entries = boards.get(key) ?? new Map();
-        boards.set(key, entries);
-        return {
-          collection: () => ({
-            doc: (account) => ({ entries, account }),
-            orderBy: (field, direction) => ({
-              limit: (limit) => ({
-                get: async () => {
-                  assert.equal(direction, "desc");
-                  return {
-                    docs: [...entries.values()]
-                      .sort((a, b) => b[field] - a[field])
-                      .slice(0, limit)
-                      .map((entry) => ({ data: () => entry })),
-                  };
-                },
-              }),
-            }),
-          }),
-        };
-      },
-    }),
-    runTransaction: (apply) =>
-      apply({
-        get: ({ entries, account, room }) =>
-          room
-            ? { exists: true, data: () => ({ room }) }
-            : Promise.resolve({
-                exists: entries.has(account),
-                data: () => entries.get(account),
-              }),
-        set: ({ entries, account }, score) => entries.set(account, score),
-      }),
-  });
-}
+const { scoreStore } = require("../../scripts/testing/coop-score-store");
+const setup = (room = {}) =>
+  createCoopScores(scoreStore(new Map([[match.roomId, room]])));
 
 function confirmed(account, score, companies, rule = board) {
   return {

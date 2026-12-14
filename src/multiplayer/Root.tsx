@@ -148,7 +148,16 @@ export default function MultiplayerRoot() {
     );
     if (host) next.buildStartingGrid = app.ui.coop?.buildStartingGrid;
     if (JSON.stringify(next) !== JSON.stringify(app.ui.coop))
-      store.dispatch(uiDelta({ coop: next }));
+      store.dispatch(
+        uiDelta({
+          coop: next,
+          ...(host &&
+            !app.ui.coop && {
+              previewDifficulty:
+                readSetupPreferences(false)?.difficulty ?? app.game.difficulty,
+            }),
+        }),
+      );
     if (view) return;
     if (host) {
       if (isBrowseCard(app.card.name) && app.card.name !== "CUSTOM_GAME") {
@@ -226,13 +235,7 @@ export default function MultiplayerRoot() {
   /** The host shows the scenario screens to the lobby, which friends can join meanwhile. */
   const startChoosing = useCallback(() => {
     setOpen(false);
-    const { card, game } = store.getState();
-    store.dispatch(
-      uiDelta({
-        previewDifficulty:
-          readSetupPreferences(false)?.difficulty ?? game.difficulty,
-      }),
-    );
+    const { card } = store.getState();
     choosing.current = true;
     if (card.name !== "CUSTOM_GAME") store.dispatch(navigate("CUSTOM_GAME"));
     syncCoop();

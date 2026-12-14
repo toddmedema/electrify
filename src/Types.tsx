@@ -179,6 +179,7 @@ export interface TransmissionStateType {
 // the path of a weather file.
 export type LocationIdType = string;
 export interface LocationType {
+  aliases?: readonly string[];
   id: LocationIdType;
   name: string;
   lat: number;
@@ -2222,6 +2223,7 @@ export interface UIType {
   challengeHref?: string;
   scenarioPreview?: number;
   previewDifficulty?: DifficultyType;
+  soloPreviewDifficulty?: DifficultyType;
   // The Insights date range outlives the pane, which unmounts when a narrow layout switches cards.
   insightsViewport?: { viewport: [number, number]; month: number };
   // The chart Insights is holding full screen. Transient presentation state; the tutorial uses

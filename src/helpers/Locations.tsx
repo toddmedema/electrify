@@ -1,3 +1,4 @@
+import { validCityAliases } from "./CityNames";
 import { LOCATIONS } from "../Constants";
 import { LocationIdType, LocationType, ScenarioType } from "../Types";
 
@@ -51,6 +52,7 @@ export function isValidLocation(value: unknown): value is LocationType {
   return (
     isValidLocationId(location.id) &&
     typeof location.name === "string" &&
+    (location.aliases === undefined || validCityAliases(location.aliases)) &&
     typeof location.lat === "number" &&
     Number.isFinite(location.lat) &&
     Math.abs(location.lat) <= 90 &&

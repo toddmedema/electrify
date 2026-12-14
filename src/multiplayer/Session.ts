@@ -7,6 +7,7 @@ import {
   type UtilityLogoClaims,
   type UtilityLogoId,
 } from "../data/UtilityLogos";
+import { rememberLogo } from "./SetupPreferences";
 import { brandedUtilitySeats } from "../helpers/UtilityLogoAssignment";
 import { storyHash } from "../data/WorldEvents";
 import type {
@@ -521,7 +522,12 @@ export class MultiplayerSession {
           const { claims, reply } = event.payload;
           const acknowledged =
             reply && reply.requestId === this.state.utilityLogoRequest;
-          if (acknowledged) clearTimeout(this.utilityLogoTimer);
+          if (acknowledged) {
+            clearTimeout(this.utilityLogoTimer);
+            const self = this.state.lobby.selfId;
+            if (!reply.error && self)
+              rememberLogo(claimedUtilityLogo(claims, self) ?? null);
+          }
           this.update({
             utilityLogos: claims,
             ...(acknowledged && {
