@@ -104,7 +104,7 @@ test("repeated transport drops stop recovery after eight baseline starts", () =>
   f.time(8_000);
   expect(f.recovery.baseline("1")).toBe(false);
   expect(worldBlockers(f.host.world)).toEqual([
-    "Player 1 could not stay in sync. Save and resume the match.",
+    `${f.host.world.seats[1].name} could not stay in sync. Save and resume the match.`,
   ]);
 });
 
@@ -132,7 +132,7 @@ test("two slow online baseline deliveries still exhaust the failure budget", () 
   f.time(220_000);
   expect(f.recovery.baseline("1")).toBe(false);
   expect(worldBlockers(f.host.world)).toEqual([
-    "Player 1 could not stay in sync. Save and resume the match.",
+    `${f.host.world.seats[1].name} could not stay in sync. Save and resume the match.`,
   ]);
 });
 
@@ -206,7 +206,7 @@ test("two hash mismatches after baseline install exhaust the budget despite appl
   await report("00".repeat(32));
   expect(f.baselines()).toHaveLength(5);
   expect(worldBlockers(f.host.world)).toEqual([
-    "Player 1 could not stay in sync. Save and resume the match.",
+    `${f.host.world.seats[1].name} could not stay in sync. Save and resume the match.`,
   ]);
 });
 
@@ -316,7 +316,7 @@ test("slow replicas hold and release the clock without Ready; progress extends t
   f.time(2001);
   f.recovery.pulse();
   expect(worldBlockers(f.host.world)).toEqual([
-    "Waiting for Player 1 to catch up",
+    `Waiting for ${f.host.world.seats[1].name} to catch up`,
   ]);
   expect(f.host.world.paused).toBe(true);
   expect(f.host.world.readyRequired).toBe(false);
@@ -386,7 +386,7 @@ test("disconnected and retired peers cannot hold time, and two failed baselines 
   f.time(26000);
   f.recovery.pulse();
   expect(f.baselines()).toHaveLength(3);
-  const reason = "Player 1 could not stay in sync. Save and resume the match.";
+  const reason = `${f.host.world.seats[1].name} could not stay in sync. Save and resume the match.`;
   expect(f.host.world.reason).toBe(reason);
   expect(f.host.world.readyRequired).toBe(true);
   f.recovery.setShellBlockers(["System dialog"]);
@@ -452,8 +452,7 @@ test.each(["disconnect", "retire"])(
     expect(f.host.step()).toBe(true);
     f.time(20000);
     expect(f.recovery.baseline("1")).toBe(false);
-    const reason =
-      "Player 1 could not stay in sync. Save and resume the match.";
+    const reason = `${f.host.world.seats[1].name} could not stay in sync. Save and resume the match.`;
     expect(worldBlockers(f.host.world)).toEqual([reason]);
     expect(f.host.world.readyRequired).toBe(true);
     f.command("0", { kind: "ready" });

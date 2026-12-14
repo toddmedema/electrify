@@ -164,8 +164,12 @@ test("each company answers its own choice before the shared clock advances; gran
     "mod:coop-decisions:funding",
     "mod:coop-decisions:funding",
   ]);
-  expect(created.reason).toContain("Player 0: Choosing a response");
-  expect(created.reason).toContain("Player 1: Choosing a response");
+  expect(created.reason).toContain(
+    `${created.seats[0].name}: Choosing a response`,
+  );
+  expect(created.reason).toContain(
+    `${created.seats[1].name}: Choosing a response`,
+  );
   const accounting = cloneDeep(currentTick(created.grids[0])!);
   const before = created.grids.map((grid) => currentTick(grid)!.cash);
   stepWorld(created);
@@ -179,12 +183,17 @@ test("each company answers its own choice before the shared clock advances; gran
   expect(currentTick(created.grids[0])!.expensesOM).toBe(accounting.expensesOM);
   expect(currentTick(created.grids[1])!.cash).toBe(before[1]);
   expect(created.paused).toBe(true);
-  expect(created.reason).not.toContain("Player 0: Choosing");
-  expect(created.reason).toContain("Player 1: Choosing a response");
+  expect(created.reason).not.toContain(`${created.seats[0].name}: Choosing`);
+  expect(created.reason).toContain(
+    `${created.seats[1].name}: Choosing a response`,
+  );
   expect(roomView(created, "0").game!.multiplayer!.clock!.players).toEqual([
-    expect.objectContaining({ name: "Player 0", pauseReason: undefined }),
     expect.objectContaining({
-      name: "Player 1",
+      name: created.seats[0].name,
+      pauseReason: undefined,
+    }),
+    expect.objectContaining({
+      name: created.seats[1].name,
       pauseReason: "Choosing a response",
     }),
   ]);
@@ -223,11 +232,11 @@ test("a pending choice names each deciding company ahead of generic reading acti
     roomView(created, "0").game!.multiplayer!.clock!.players;
   expect(players()).toEqual([
     expect.objectContaining({
-      name: "Player 0",
+      name: created.seats[0].name,
       pauseReason: "Choosing a response",
     }),
     expect.objectContaining({
-      name: "Player 1",
+      name: created.seats[1].name,
       pauseReason: "Choosing a response",
     }),
   ]);
@@ -238,11 +247,11 @@ test("a pending choice names each deciding company ahead of generic reading acti
   expect(command(created, 0, answer("accept"))).toBeUndefined();
   expect(players()).toEqual([
     expect.objectContaining({
-      name: "Player 0",
+      name: created.seats[0].name,
       pauseReason: "Reading notification",
     }),
     expect.objectContaining({
-      name: "Player 1",
+      name: created.seats[1].name,
       pauseReason: "Choosing a response",
     }),
   ]);
