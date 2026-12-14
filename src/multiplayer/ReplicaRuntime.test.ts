@@ -42,13 +42,18 @@ const command = (world: ReplicatedWorld, seat: string, value: Command) =>
     sequence: (world.world.sequences[seat] ?? 0) + 1,
     command: value,
   });
-function fixture(load = async () => {}, hash = digest) {
+function fixture(
+  load = async () => {},
+  hash = digest,
+  outlookWorker?: () => Worker,
+) {
   const responses: ReplicaResponse[] = [];
   const runtime = new ReplicaRuntime(
     (response) => responses.push(response),
     load,
     () => performance.now(),
     hash,
+    outlookWorker,
   );
   const source = host();
   const baseline = parse(stringify(source.baseline()));
@@ -465,4 +470,22 @@ test("a modded baseline requires the pinned scenario and its seed, difficulty an
   expect(responses).toContainEqual(
     expect.objectContaining({ kind: "progress", state: "live" }),
   );
+});
+
+test("a superseding baseline retains the queued outlook preference", async () => {
+  const postMessage = jest.fn();
+  const f = fixture(
+    undefined,
+    undefined,
+    () => ({ postMessage, terminate: jest.fn() }) as unknown as Worker,
+  );
+  const opening = f.runtime.receive({ kind: "scenario-outlook", open: true });
+  await f.install();
+  await opening;
+  expect(postMessage).toHaveBeenCalledTimes(1);
+  const closing = f.runtime.receive({ kind: "scenario-outlook", open: false });
+  await f.install();
+  await closing;
+  await f.runtime.receive({ kind: "views-applied" });
+  expect(postMessage).toHaveBeenCalledTimes(1);
 });

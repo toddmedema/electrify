@@ -378,30 +378,32 @@ describe("a running two-seat session", () => {
         reliability: 1,
         kgco2e: 500,
       }));
-      act(() =>
-        worker.onmessage!(
-          new MessageEvent("message", {
-            data: {
-              kind: "summary",
-              summary: {
-                matchId: baseline.matchId,
-                epoch: baseline.epoch,
-                date: baseline.grids[0].date,
-                revision: baseline.revision + 1,
-                players: baseline.seats.map((seat) => ({
-                  ...seat,
-                  retired: true,
-                })),
-                complete: true,
-                outcomes: Object.fromEntries(
-                  results.map((result) => [result.id, result]),
-                ),
-                results,
-              },
-            } satisfies WorkerResponse,
-          }),
-        ),
-      );
+      const publish = () =>
+        act(() =>
+          worker.onmessage!(
+            new MessageEvent("message", {
+              data: {
+                kind: "summary",
+                summary: {
+                  matchId: baseline.matchId,
+                  epoch: baseline.epoch,
+                  date: baseline.grids[0].date,
+                  revision: baseline.revision + 1,
+                  players: baseline.seats.map((seat) => ({
+                    ...seat,
+                    retired: true,
+                  })),
+                  complete: true,
+                  outcomes: Object.fromEntries(
+                    results.map((result) => [result.id, result]),
+                  ),
+                  results,
+                },
+              } satisfies WorkerResponse,
+            }),
+          ),
+        );
+      publish();
       const dialog = within(
         await screen.findByRole("dialog", { name: "Match complete" }),
       );
@@ -411,6 +413,9 @@ describe("a running two-seat session", () => {
       expect(
         dialog.getByRole("button", { name: "Save & return to setup" }),
       ).toBeEnabled();
+      storage.mockRestore();
+      publish();
+      await waitFor(() => expect(dialog.queryByRole("alert")).toBeNull());
     } finally {
       storage.mockRestore();
     }

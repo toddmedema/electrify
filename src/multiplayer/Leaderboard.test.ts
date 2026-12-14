@@ -23,3 +23,15 @@ test("a couch win persists once and appears only for the same setup", () => {
   expect(localCoopScores({ ...board, difficulty: "CEO" })).toEqual([]);
   expect(localCoopScores({ ...board, playerCount: 3 })).toEqual([]);
 });
+
+test("an unreadable board cannot be overwritten by the next win", () => {
+  saveLocalCoopScore(board, "first", teams);
+  const key = localStorage.key(0)!;
+  const records = JSON.parse(localStorage.getItem(key)!);
+  for (const invalid of [{ score: 0 }, teams]) {
+    const original = JSON.stringify([...records, invalid]);
+    localStorage.setItem(key, original);
+    expect(() => saveLocalCoopScore(board, "next", teams)).toThrow();
+    expect(localStorage.getItem(key)).toBe(original);
+  }
+});

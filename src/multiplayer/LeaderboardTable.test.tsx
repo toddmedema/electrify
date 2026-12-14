@@ -1,4 +1,4 @@
-import { act, render, screen } from "@testing-library/react";
+import { act, fireEvent, render, screen } from "@testing-library/react";
 import CoopLeaderboard from "./LeaderboardTable";
 import { notifyCoopScoreSaved } from "./Leaderboard";
 import { coopControls } from "./Registry";
@@ -30,4 +30,15 @@ test("setup refreshes its board if a team score finishes saving after the result
   expect(
     await screen.findByRole("row", { name: "1 North · Bay 73" }),
   ).toBeVisible();
+  readScores
+    .mockRejectedValueOnce(new Error("offline"))
+    .mockResolvedValueOnce([{ score: 92, companies: ["North", "Bay"] }]);
+  act(notifyCoopScoreSaved);
+  const retry = await screen.findByRole("button", { name: "Try again" });
+  expect(screen.getByRole("row", { name: "1 North · Bay 73" })).toBeVisible();
+  fireEvent.click(retry);
+  expect(
+    await screen.findByRole("row", { name: "1 North · Bay 92" }),
+  ).toBeVisible();
+  expect(screen.queryByText(/Couldn’t load/)).toBeNull();
 });
