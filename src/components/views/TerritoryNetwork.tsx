@@ -493,7 +493,7 @@ function TileNetwork(props: Props) {
   const canConnectHere =
     canBuyConnection && !view?.owned && !view?.acquisitionId && !companyEnded;
   const canPlanHere = !!(
-    network &&
+    (network || territorial) &&
     buildAllowed &&
     tile &&
     view &&

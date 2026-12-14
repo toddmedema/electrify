@@ -38,6 +38,7 @@ import {
   multiplayerBuildAvailability,
   multiplayerClaimQuote,
   multiplayerHydroAvailability,
+  withMultiplayerProjectClaims,
 } from "../helpers/MultiplayerTerritory";
 import {
   hasTerritoryNetwork,
@@ -2997,17 +2998,24 @@ function applyBuildFacility(
     payload.tileId
       ? tilePurchaseQuote(state, payload.tileId)
       : undefined;
+  const claim =
+    territorial && payload.connectionQuoteKey !== undefined
+      ? multiplayerClaimQuote(state, payload.tileId)
+      : undefined;
   const connection = regionalConnection ?? territoryConnection;
   if (
     payload.connectionQuoteKey !== undefined &&
-    (!connection || connection.quoteKey !== payload.connectionQuoteKey)
+    ((claim ?? connection)?.quoteKey !== payload.connectionQuoteKey ||
+      typeof payload.reviewKey !== "string")
   )
     return false;
-  const placementGame = territoryConnection
-    ? withProjectSiteOwnership(state, territoryConnection)
-    : state;
+  const placementGame = claim
+    ? withMultiplayerProjectClaims(state, [claim])
+    : territoryConnection
+      ? withProjectSiteOwnership(state, territoryConnection)
+      : state;
   const placement = territorial
-    ? multiplayerBuildAvailability(state, project, payload.tileId)
+    ? multiplayerBuildAvailability(placementGame, project, payload.tileId)
     : hasTerritoryNetwork(state)
       ? territoryBuildAvailability(
           placementGame,
@@ -3074,7 +3082,7 @@ function applyBuildFacility(
   );
   // The dialog's quote can be stale by the time an action lands (or an import can be
   // malformed). Never let a purchase drive cash below zero merely because the UI once enabled it.
-  if (!now || now.cash < amountDue + (connection?.price ?? 0)) {
+  if (!now || now.cash < amountDue + (claim?.price ?? connection?.price ?? 0)) {
     return false;
   }
   const viableLocationsRemaining = getViableLocationsRemaining(
@@ -3132,6 +3140,14 @@ function applyBuildFacility(
   }
   const existingIds = new Set(state.facilities.map(({ id }) => id));
   const instant = state.multiplayer?.buildingStartingGrid === true;
+  if (claim && territorial) {
+    now.cash -= claim.price;
+    territorial.claims.push({
+      tileId: claim.tileId,
+      price: claim.price,
+      minute: state.date.minute,
+    });
+  }
   logGameEvent(
     state,
     "BUILD",
@@ -3151,7 +3167,8 @@ function applyBuildFacility(
   if (placement || regionalTileId !== undefined)
     added.tileId = placement?.tileId ?? regionalTileId;
   // Book this loan at the quoted rate, then price the next one against the new debt and cash.
-  if (payload.financed || connection) refreshInterestRate(state, now.cash);
+  if (payload.financed || claim || connection)
+    refreshInterestRate(state, now.cash);
   if (isMaterialCapacityDecision(state, added.peakW)) {
     recordMeaningfulDecision(state, {
       lever: `asset-build:${added.id}`,

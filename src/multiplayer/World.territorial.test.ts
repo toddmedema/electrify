@@ -1661,6 +1661,34 @@ test.each([
   },
 );
 
+test("a competing shared claim invalidates the combined order without charging the loser", () => {
+  const world = create();
+  const first = roomView(world, "0").game!;
+  const candidate = multiplayerTerritoryTiles(first).find(
+    (tile) =>
+      tileFitsFacility(tile, adjacentSolar) &&
+      multiplayerClaimQuote(first, tile.id),
+  )!;
+  const reviewed = projectSiteQuote(first, adjacentSolar, candidate.id);
+  if (!reviewed.facility || !reviewed.connection)
+    throw new Error("Expected a shared adjacent quote");
+  const order = {
+    facility: adjacentSolar,
+    tileId: candidate.id,
+    financed: false,
+    reviewKey: projectReview(first, reviewed, false).buildKey,
+    connectionQuoteKey: reviewed.connection.quoteKey,
+  };
+  const cash = currentTick(world.grids[0])!.cash;
+  claimUntil(world, "1", ({ id }) => id === candidate.id);
+  expect(action(world, "0", "buildFacility", order)).toMatch(/unavailable/i);
+  expect(currentTick(world.grids[0])!.cash).toBe(cash);
+  expect(world.grids[0].facilities).toHaveLength(first.facilities.length);
+  expect(
+    roomView(world, "0").game!.multiplayer!.tileOwners![candidate.id]?.seat,
+  ).toBe("1");
+});
+
 test("a host orders competing claims and charges only the winning company", () => {
   const world = create();
   const board = multiplayerTerritoryTiles(world.grids[0]);

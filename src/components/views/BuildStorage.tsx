@@ -48,8 +48,10 @@ import {
 } from "../../helpers/Format";
 import { withTerritoryCatalogueLimits } from "../../helpers/ProjectBuild";
 import {
+  multiplayerAdjacentClaimQuotes,
   multiplayerBuildAvailability,
   multiplayerTerritoryTile,
+  withMultiplayerProjectClaims,
 } from "../../helpers/MultiplayerTerritory";
 import { STORAGE } from "../../data/Facilities";
 import { MANUAL_ENTRY } from "../base/ManualEntries";
@@ -536,6 +538,10 @@ function StorageBuildDialog(props: Props): React.JSX.Element {
       ? getTerritoryTile(props.lockedTileId)?.territoryId
       : undefined) ?? rememberedTerritoryId;
   const { onPickSite, buildGuide } = props;
+  const planningGame =
+    onPickSite && territorial
+      ? withMultiplayerProjectClaims(game, multiplayerAdjacentClaimQuotes(game))
+      : game;
   const territoryNetwork = hasTerritoryNetwork(game) && !onPickSite;
   const memoryKey = onPickSite ? "project.storage" : "storage";
   const now = getTimeFromTimeline(game.date.minute, game.timeline);
@@ -568,7 +574,7 @@ function StorageBuildDialog(props: Props): React.JSX.Element {
   const cash = now?.cash ?? 0;
   const quoteStorage = (peakWh: number) =>
     STORAGE(
-      game,
+      planningGame,
       peakWh,
       onPickSite ? undefined : tileId,
       territoryNetwork ? territoryId : undefined,
@@ -592,7 +598,7 @@ function StorageBuildDialog(props: Props): React.JSX.Element {
     storage.map((candidate) => [
       candidate.name,
       territorial
-        ? multiplayerBuildAvailability(game, candidate, tileId)
+        ? multiplayerBuildAvailability(planningGame, candidate, tileId)
         : territoryNetwork
           ? territoryBuildAvailability(game, candidate, territoryId, tileId)
           : undefined,

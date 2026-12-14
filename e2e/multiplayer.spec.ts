@@ -19,7 +19,7 @@ import {
 } from "./layout";
 import type { InstalledMod, ModLibrary, ModRequest } from "../src/mods/Types";
 import type { RoomView } from "../src/multiplayer/Types";
-import type { GameType } from "../src/Types";
+import type { FrontierTerritoryId, GameType } from "../src/Types";
 import { sliderTickToW, wToSliderTick } from "../src/helpers/BuildSizing";
 import { tileFitsFacility } from "../src/helpers/TerritoryTiles";
 import { multiplayerTerritoryTiles } from "../src/helpers/MultiplayerTerritory";
@@ -855,6 +855,56 @@ for (const count of [2, 4]) {
           ({ tileId }) => tileId === site.id,
         )?.name,
       ).toBe("Wind");
+      if (count === 2) {
+        const build = await openBuild(buyer);
+        await setMapProjectCapacity(build, false, "0");
+        await build
+          .getByRole("button", { name: "Select site for Solar" })
+          .click();
+        const adjacent = territorialMap(buyer)
+          .locator('[data-project-site="connection"]')
+          .first();
+        await expect(adjacent).toHaveAccessibleName(
+          /Total project cost.*Connection included/,
+        );
+        const tileId = await adjacent.getAttribute("data-map-target");
+        await adjacent.press("Enter");
+        const combined = buyer.getByRole("dialog", { name: "Solar · 1MW" });
+        await expect(
+          combined.getByText("Transmission connection"),
+        ).toBeVisible();
+        await expect(combined.getByText("Total project cost")).toBeVisible();
+        await reviewScreenshot(combined, {
+          path: info.outputPath("shared-site-build-review.png"),
+          animations: "disabled",
+        });
+        await combined
+          .getByRole("button", { name: /^Connect & build ·/ })
+          .click();
+        await expect(combined).toHaveCount(0);
+        await expect
+          .poll(async () => {
+            const game = (await projection(buyer))!.game!;
+            return (
+              !!game.multiplayer!.territorial!.claims.find(
+                (claim) => claim.tileId === tileId && claim.price > 0,
+              ) &&
+              game.facilities.some(
+                (facility) =>
+                  facility.tileId === tileId && facility.name === "Solar",
+              )
+            );
+          })
+          .toBe(true);
+        await expect
+          .poll(
+            async () =>
+              (await projection(host))!.game!.multiplayer!.tileOwners?.[
+                tileId as FrontierTerritoryId
+              ]?.seat,
+          )
+          .toBe(buyerGame.multiplayer!.seat);
+      }
       if (count === 4) {
         await Promise.all(
           campaign.players.map((page) =>
@@ -912,7 +962,7 @@ for (const count of [2, 4]) {
             (await campaign.fixture.checkpoint())?.grids.at(-1)?.facilities
               .length,
         )
-        .toBe(before + 1);
+        .toBe(before + (count === 2 ? 2 : 1));
       expect(campaign.errors).toEqual([]);
     },
   );

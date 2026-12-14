@@ -284,7 +284,9 @@ describe("connecting tiles in every scenario", () => {
     const site = [
       ...projectMapSites(game, project, regionalMapViews(game)).values(),
     ].find(({ connection }) => !!connection)!;
-    const connection = site.connection!;
+    const connection = site.connection;
+    if (!connection || !("connectionMinute" in connection))
+      throw new Error("Expected a timed regional connection");
     const built = gameReducer(
       game,
       buildFacility({

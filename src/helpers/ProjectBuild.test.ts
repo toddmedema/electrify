@@ -434,7 +434,12 @@ it.each([
       selectProject(option!),
       "green-uplands:site-1",
     );
-    if (!quote.facility || !quote.connection) throw new Error(quote.reason);
+    if (
+      !quote.facility ||
+      !quote.connection ||
+      !("connectionMinute" in quote.connection)
+    )
+      throw new Error(quote.reason);
     const review = projectReview(game, quote, financed);
     const facilityOnly = facilityConstructionReview(
       game,
