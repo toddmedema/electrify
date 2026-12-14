@@ -386,6 +386,8 @@ class SteamInput {
     const actions = new Set();
     let sticks;
     let stickInputChanged = false;
+    let horizontalInputChanged = false;
+    let heldHorizontal = 0;
     const deviceFrames = [];
     const snapshot = new Map();
     const now = this.now();
@@ -450,8 +452,9 @@ class SteamInput {
       const accepting =
         this.enabled && state.armed && (!disconnected || this.deviceMode);
       const stickSample = accepting ? sampledSticks : {};
-      const horizontal =
-        accepting && context === "Gameplay" ? dpadHorizontal : 0;
+      const horizontal = accepting ? dpadHorizontal : 0;
+      horizontalInputChanged ||= !!horizontal || !!state.horizontal;
+      if (horizontal) heldHorizontal = horizontal;
       const motion = !!accepting && moving;
       const motionSample =
         motion || state.moving || horizontal || state.horizontal;
@@ -490,9 +493,8 @@ class SteamInput {
         connected: true,
         actions: [...deviceActions],
         ...(deviceActions.size || motionSample ? { context } : {}),
-        ...(context === "Gameplay"
-          ? { sticks: stickSample, dpadHorizontal: horizontal }
-          : {}),
+        ...(context === "Gameplay" ? { sticks: stickSample } : {}),
+        ...(horizontal || motionSample ? { dpadHorizontal: horizontal } : {}),
         ...(confirmHeld ? { confirmHeld } : {}),
         glyphs: state.glyphs ?? {},
       });
@@ -552,12 +554,21 @@ class SteamInput {
       next.connected !== this.frame.connected ||
       next.glyphs !== this.frame.glyphs;
     this.frame = next;
-    if (actions.size || stickInputChanged || disconnected || changed) {
+    if (
+      actions.size ||
+      stickInputChanged ||
+      horizontalInputChanged ||
+      disconnected ||
+      changed
+    ) {
       this.publish({
         ...this.frame,
         actions: [...actions],
-        ...(actions.size || stickInputChanged ? { context: this.context } : {}),
+        ...(actions.size || stickInputChanged || horizontalInputChanged
+          ? { context: this.context }
+          : {}),
         ...(stickInputChanged ? { sticks: sticks ?? {} } : {}),
+        ...(horizontalInputChanged ? { dpadHorizontal: heldHorizontal } : {}),
         ...(disconnected ? { disconnected: true } : {}),
       });
     }

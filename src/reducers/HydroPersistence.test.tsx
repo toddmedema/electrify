@@ -8,7 +8,7 @@ import { regionalConnectionQuotes } from "../helpers/RegionalConnections";
 import { projectReview, projectSiteQuote } from "../helpers/ProjectBuild";
 import { currentTick } from "../helpers/GameSelectors";
 import cloneDeep from "lodash.clonedeep";
-import { LOCATIONS, YEARS_PER_TICK } from "../Constants";
+import { LOCATIONS, TICK_MINUTES, YEARS_PER_TICK } from "../Constants";
 import { DEFAULT_CUSTOM_SCENARIO } from "../data/Scenarios";
 import { GENERATORS, getBuildFacilityQuote } from "../data/Facilities";
 import { getHydroAvailability } from "../data/HydroSites";
@@ -266,13 +266,27 @@ it("reopens a paid river connection after the commissioned dam is sold", () => {
     }),
   );
   const dam = state.facilities.find(({ tileId }) => tileId === river.id)!;
-  expect(dam.hydroSiteId).toBeDefined();
+  expect(dam.hydroSiteId).toBe("kafue-gorge-zmb");
   expect(dam.yearsToBuildLeft).toBeGreaterThan(0);
-  expect(state.commissionedHydroSiteIds).not.toContain(dam.hydroSiteId);
 
-  // Put construction on its final tick and let settlement commission the dam.
+  // Finish the dam while the paid river connection is still under construction.
+  const { connectionMinute } = quotes.get(river.id)!;
   dam.yearsToBuildLeft = YEARS_PER_TICK / 2;
   tickState(state);
+  expect(state.date.minute).toBeLessThan(connectionMinute);
+  expect(dam.minuteOperational).toBeUndefined();
+  expect(state.commissionedHydroSiteIds).not.toContain(dam.hydroSiteId);
+
+  for (
+    let minute = state.date.minute;
+    minute < connectionMinute;
+    minute += TICK_MINUTES
+  )
+    tickState(state);
+  expect(state.date.minute).toBe(connectionMinute);
+  expect(
+    state.facilities.find(({ id }) => id === dam.id)?.minuteOperational,
+  ).toBe(connectionMinute);
   expect(state.commissionedHydroSiteIds).toContain(dam.hydroSiteId);
   expect(
     parseSave(JSON.parse(JSON.stringify(serializeSave(state)))),
