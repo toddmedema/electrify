@@ -100,6 +100,15 @@ jest.mock("./components/base/ProjectionWorkerClient", () => ({
   }),
 }));
 
+jest.mock("./multiplayer/OutlookWorkerClient", () => ({
+  createCoopOutlookWorker: () => ({
+    onmessage: null,
+    onerror: null,
+    postMessage: () => undefined,
+    terminate: () => undefined,
+  }),
+}));
+
 jest.mock("./components/base/OutlookWorkerClient", () => ({
   createOutlookWorker: () => ({
     onmessage: null,
