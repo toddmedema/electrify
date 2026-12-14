@@ -87,8 +87,7 @@ html[data-couch-seat] #appbar #topbar {
   }
 }
 
-// Keep every readout and all five co-op speed choices legible at 360 px.
-// When they cannot share a row, move the clock below instead of clipping profit.
+// Let narrow couch panes and enlarged controls wrap before any readout clips.
 @media (max-width: 599px) {
   #appbar {
     container: phone-appbar / inline-size;
@@ -112,6 +111,80 @@ html[data-couch-seat] #appbar #topbar {
     .MuiToolbar-root:has(.multiplayerSpeedToggles)
     > .gameStatus:has(> .gameAnalogClock) {
     flex-basis: calc(100% - 3.5rem);
+  }
+}
+
+// Fit all five touch-sized choices beside the full phone readout at normal text size.
+@media (max-width: 599px) {
+  html:not(
+      [data-couch-seat],
+      [data-interface-scale]:not([data-interface-scale="1"])
+    )
+    #appbar:not(.couchSharedToolbar)
+    #topbar
+    > .MuiToolbar-root:has(> .gameStatus):has(.multiplayerSpeedToggles) {
+    padding-bottom: 0;
+
+    .gameMenuButton {
+      flex: none;
+      inline-size: 44px;
+      block-size: 44px;
+    }
+
+    .gameStatus {
+      --clock-face-size: 24px;
+      position: relative;
+      display: flex;
+      flex: 1 1 0;
+      align-self: stretch;
+      justify-content: center;
+      min-inline-size: max-content;
+      margin-inline-end: 4px;
+      gap: 0;
+
+      @container game-topbar (max-width: 23rem) {
+        --clock-face-size: 20px;
+      }
+    }
+
+    :is(.gameAnalogClock, .gameDigitalClock).gameStatusValue.weak {
+      order: -1;
+      font-size: var(--font-size-caption-sm);
+      line-height: 1.1;
+    }
+
+    .gameAnalogClock.gameStatusValue.weak {
+      display: flex;
+      gap: 4px;
+    }
+
+    .gameDigitalClock {
+      display: block;
+    }
+
+    .gameDigitalTime {
+      display: block;
+    }
+
+    .gameBalance {
+      margin-inline-start: 0;
+      line-height: 1.1;
+    }
+
+    .gameBalance .gameStatusValue,
+    .gameMonthlyProfit {
+      font-size: var(--font-size-caption);
+      line-height: 1.1;
+    }
+
+    // Center the expanded forecast target inside the toolbar, clear of grid status below.
+    .gameMonthlyProfitButton {
+      position: static;
+    }
+
+    .multiplayerSpeedToggles {
+      --speed-segment: 44px;
+    }
   }
 }
 
