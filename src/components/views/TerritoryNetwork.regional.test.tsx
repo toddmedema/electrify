@@ -121,7 +121,9 @@ it("keeps a facility inspector through updates and closes it when a dam takes it
   const damBuilt = {
     ...built,
     facilities: built.facilities.map((facility) =>
-      facility.name === "Hydro" ? { ...facility, hydroSiteId } : facility,
+      facility.name === "Hydro"
+        ? { ...facility, hydroSiteId, minuteOperational: 0 }
+        : facility,
     ),
     commissionedHydroSiteIds: [...game.commissionedHydroSiteIds, hydroSiteId],
   };

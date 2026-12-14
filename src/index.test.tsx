@@ -1,10 +1,13 @@
 import { render, screen, waitFor } from "@testing-library/react";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
-import { PHYSICAL_SOLO_WATER_PATH } from "./data/PhysicalSoloWaterAsset";
+import { PHYSICAL_WATER_ASSET_PATHS } from "./data/PhysicalSoloWaterAsset";
 
-const atlas = JSON.parse(
-  readFileSync(join(__dirname, "../public", PHYSICAL_SOLO_WATER_PATH), "utf8"),
+const atlasResponses: Record<string, unknown> = Object.fromEntries(
+  PHYSICAL_WATER_ASSET_PATHS.map((path) => [
+    path,
+    JSON.parse(readFileSync(join(__dirname, "../public", path), "utf8")),
+  ]),
 );
 const fetchBefore = global.fetch;
 
@@ -37,9 +40,10 @@ beforeEach(() => {
   jest.resetModules();
   mockRender.mockReset();
   mockChunkFailure = false;
-  global.fetch = jest
-    .fn()
-    .mockResolvedValue({ ok: true, json: async () => atlas });
+  global.fetch = jest.fn(
+    async (url: RequestInfo | URL) =>
+      ({ ok: true, json: async () => atlasResponses[String(url)] }) as Response,
+  );
   process.env.REACT_APP_DESKTOP = "true";
   document.body.innerHTML =
     '<div id="root"></div><div id="appStartup"><span role="status">Loading this company</span></div>';

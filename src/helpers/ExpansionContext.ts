@@ -51,6 +51,16 @@ export function isUtilityExpansionGame(
         game.scenarioId === AGREEMENTS_TUTORIAL_ID;
 }
 
+export function isSoloRegionalGame(
+  game: Pick<GameType, "scenarioId" | "customScenario" | "multiplayer">,
+): boolean {
+  return (
+    !game.multiplayer &&
+    !isUtilityExpansionGame(game) &&
+    !isTutorialMapGame(game)
+  );
+}
+
 export function validUtilityExpansionParameters(
   value: Record<string, unknown>,
 ): boolean {

@@ -161,20 +161,19 @@ it.each(TERRAINS)(
   },
 );
 
-it.each(TERRAINS.filter((terrain) => terrain !== "forest"))(
-  "uses one base color across level %s land and water",
-  (terrain) => {
-    const model = getTerrainModel(terrain);
-    for (const { mesh } of model.parts.filter((part) => part.receivesShadow)) {
-      const colors = new Set<string>();
-      triangles(mesh).forEach((face, index) => {
-        if (face.every((p) => p[1] === 0))
-          colors.add(mesh.colors.slice(index * 9, index * 9 + 3).join(","));
-      });
-      expect(colors.size).toBeLessThanOrEqual(1);
-    }
-  },
-);
+it.each(
+  TERRAINS.filter((terrain) => terrain !== "forest" && terrain !== "lake"),
+)("uses one base color across level %s land and water", (terrain) => {
+  const model = getTerrainModel(terrain);
+  for (const { mesh } of model.parts.filter((part) => part.receivesShadow)) {
+    const colors = new Set<string>();
+    triangles(mesh).forEach((face, index) => {
+      if (face.every((p) => p[1] === 0))
+        colors.add(mesh.colors.slice(index * 9, index * 9 + 3).join(","));
+    });
+    expect(colors.size).toBeLessThanOrEqual(1);
+  }
+});
 
 function groundColorsAtX(model: MapModel, x: number) {
   const { positions, normals, colors } = model.parts[0].mesh;
@@ -209,6 +208,36 @@ it.each(["arid", "dry", "temperate", "lush"] as const)(
     expect(new Set(groundColorsAtX(plains, 0.5).values())).toEqual(
       new Set([turf]),
     );
+  },
+);
+
+it("shares an unsplit dry edge with the terrain next to a closed lake", () => {
+  const lakeEdge = groundColorsAtX(getTerrainModel("lake"), 0.5);
+  const forestEdge = groundColorsAtX(getTerrainModel("forest"), 0.5);
+  expect(forestEdge.size).toBe(2);
+  expect(lakeEdge).toEqual(forestEdge);
+});
+
+it.each(["arid", "dry", "temperate", "lush"] as const)(
+  "carries %s terrain color to the lake bank",
+  (groundClimate) => {
+    const turf = Float32Array.from(GROUND_PALETTES[groundClimate].turf).join(
+      ",",
+    );
+    for (const adjacentEdges of [0, 1 << 1]) {
+      const { mesh } = getTerrainModel("lake", {
+        adjacentEdges,
+        groundClimate,
+        variant: 1,
+      }).parts[0];
+      const dryColors = new Set<string>();
+      for (let i = 0; i < mesh.positions.length; i += 3) {
+        if (mesh.positions[i + 1] === 0 && mesh.normals[i + 1] === 1)
+          dryColors.add(mesh.colors.slice(i, i + 3).join(","));
+      }
+      expect(dryColors.size).toBe(1);
+      expect(dryColors.has(turf)).toBe(true);
+    }
   },
 );
 
@@ -409,7 +438,7 @@ it("adds High Quality farm tracks and scrub within the existing mesh batches and
 
 it("keeps every terrain mesh finite and inside its own ground hex", () => {
   for (const terrain of TERRAINS) {
-    for (const { mesh } of getTerrainModel(terrain).parts) {
+    for (const { material, mesh } of getTerrainModel(terrain).parts) {
       expect(mesh.positions.length % 9).toBe(0);
       expect(mesh.normals).toHaveLength(mesh.positions.length);
       expect(mesh.colors).toHaveLength(mesh.positions.length);
@@ -429,7 +458,12 @@ it("keeps every terrain mesh finite and inside its own ground hex", () => {
           Math.hypot(mesh.normals[i], mesh.normals[i + 1], mesh.normals[i + 2]),
         ).toBeCloseTo(1, 5);
       }
-      if (terrain === "hills" || terrain === "mountain") continue;
+      if (
+        terrain === "hills" ||
+        terrain === "mountain" ||
+        (terrain === "lake" && material === "freshwater-ground")
+      )
+        continue;
       for (let i = 0; i < mesh.normals.length; i += 9) {
         expect(Array.from(mesh.normals.slice(i, i + 3))).toEqual(
           Array.from(mesh.normals.slice(i + 3, i + 6)),
@@ -826,8 +860,15 @@ it("keeps opaque water level, lake water enclosed and ocean water continuous at 
     expect(edgeWater(getTerrainModel("lake"), edge)).toHaveLength(0);
     expect(edgeWater(getTerrainModel("ocean"), edge)).toHaveLength(2);
   }
-  expect(getTerrainModel("lake").height).toBeGreaterThan(0.02);
 });
+
+it.each([0, 1, 2, 3])(
+  "lets the banks of closed lake variant %i descend from the surrounding ground",
+  (variant) => {
+    const lake = getTerrainModel("lake", { variant });
+    expect(lake.height).toBe(0);
+  },
+);
 
 it.each(["river", "lake"] as const)(
   "fits both sides of a hydro dam into the %s terrain without closing its mouths",

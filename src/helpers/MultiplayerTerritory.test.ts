@@ -109,7 +109,6 @@ test("a company can claim every river tile, including ones with nowhere to build
     if (
       (tile.terrain !== "lake" && tile.terrain !== "ocean") ||
       tile.hydroSiteId ||
-      tile.waterRightOfWay ||
       tile.siteKind === "wind"
     )
       continue;

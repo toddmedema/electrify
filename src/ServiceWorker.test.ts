@@ -498,13 +498,20 @@ describe("cacheBuild", () => {
   const css = "/static/css/main.new.css";
   const js = "/static/js/main.new.js";
   const chunk = "/static/js/menu.new.chunk.js";
-  const atlas = "/data/physical-solo-water-v4.json";
+  const atlas = "/data/physical-solo-water-v5.json";
   const atlasBody =
     '{"version":1,"radius":19,"regions":{"SF":[37.8,-122.4,"1"]}}';
-  const atlasIntegrity = integrityFor(atlasBody);
+  const atlases = [atlas, "/data/physical-shared-water-v6.json"];
+  const integrity = Object.fromEntries(
+    atlases.map((path) => [
+      path,
+      integrityFor(path === atlas ? atlasBody : path),
+    ]),
+  );
+  const atlasIntegrity = integrity[atlas];
   const atlasKey = atlas + "?integrity=" + encodeURIComponent(atlasIntegrity);
   const manifest = {
-    physicalSoloWaterIntegrity: atlasIntegrity,
+    physicalWaterIntegrity: integrity,
     files: {
       "main.css": css,
       "main.js": js,
@@ -551,6 +558,9 @@ describe("cacheBuild", () => {
       const sw = buildWorker();
       await Promise.all(run(sw));
 
+      expect(
+        fetched(sw).filter((path) => /^\/data\/physical-/.test(path)),
+      ).toEqual(atlases);
       expect(sw.entries.has(css) && sw.entries.has(js)).toBe(true);
       expect(sw.entries.has(chunk)).toBe(true);
       expect(await sw.entries.get("/")!.text()).toBe(newPage);
@@ -565,7 +575,12 @@ describe("cacheBuild", () => {
     const sw = buildWorker();
     await Promise.all(sw.install());
 
-    expect(await sw.entries.get(atlasKey)?.text()).toBe(atlasBody);
+    for (const path of atlases) {
+      const key = path + "?integrity=" + encodeURIComponent(integrity[path]);
+      expect(await sw.entries.get(key)?.text()).toBe(
+        path === atlas ? atlasBody : path,
+      );
+    }
     sw.fetch.mockRejectedValue(new Error("offline"));
     expect(
       await (await sw.request("cors", atlas, atlasIntegrity).result).text(),
@@ -584,6 +599,14 @@ describe("cacheBuild", () => {
 
     expect(await sw.entries.get("/")?.text()).toBe("old page");
     expect(sw.entries.has(atlasKey)).toBe(false);
+  });
+
+  it("retains the last complete build when any versioned atlas is unavailable", async () => {
+    for (const missing of atlases) {
+      const sw = buildWorker({ missing });
+      await Promise.all(sw.message({ type: "CACHE_BUILD" }));
+      expect(await sw.entries.get("/")?.text()).toBe("old page");
+    }
   });
 
   it("adds the local analytics runtime, fonts and logos on install", async () => {

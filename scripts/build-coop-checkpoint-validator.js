@@ -1,5 +1,13 @@
 const path = require("node:path");
-const { cpSync, mkdirSync, readFileSync, writeFileSync } = require("node:fs");
+const {
+  cpSync,
+  existsSync,
+  mkdirSync,
+  readFileSync,
+  readdirSync,
+  unlinkSync,
+  writeFileSync,
+} = require("node:fs");
 const webpack = require("webpack");
 
 const root = path.resolve(__dirname, "..");
@@ -64,10 +72,19 @@ async function buildCheckpointValidator(output = defaultOutput) {
       });
     });
   });
-  mkdirSync(path.join(output, "public"), { recursive: true });
-  cpSync(path.join(root, "public/data"), path.join(output, "public/data"), {
-    recursive: true,
-  });
+  const sourceData = path.join(root, "public/data");
+  const outputData = path.join(output, "public/data");
+  mkdirSync(path.dirname(outputData), { recursive: true });
+  cpSync(sourceData, outputData, { recursive: true });
+  // A reused output can still contain atlases retired from the public inputs.
+  for (const entry of readdirSync(outputData, { withFileTypes: true })) {
+    if (
+      entry.isFile() &&
+      /^physical-(?:solo|shared)-water-v\d+\.json$/.test(entry.name) &&
+      !existsSync(path.join(sourceData, entry.name))
+    )
+      unlinkSync(path.join(outputData, entry.name));
+  }
   const { multiplayerCompatibilityId } = JSON.parse(
     readFileSync(path.join(root, "src/data/RunCompatibility.json"), "utf8"),
   );

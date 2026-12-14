@@ -47,6 +47,36 @@ function command(world: World, player: number, action: Command) {
   });
 }
 
+test("reopens a shared dam built on an illustrative regional reservoir", () => {
+  loadSimData("LA");
+  const world = createWorld(
+    { scenarioId: 111, difficulty: "Employee" },
+    coopSeats(2),
+    "hydro-resume",
+    "first",
+  );
+  const tileId = "frontier:0:-4";
+  expect(
+    command(world, 0, {
+      kind: "action",
+      name: "buildFacility",
+      payload: {
+        facility: { name: "Hydro", fuel: "Hydro", peakW: 1e6 },
+        financed: true,
+        tileId,
+      },
+    }),
+  ).toBeUndefined();
+  const dam = world.grids[0].facilities.find(
+    (facility) => facility.tileId === tileId,
+  );
+  expect(dam).toMatchObject({ hydroSiteId: "isabella-hydro-project-us" });
+  const reopened = hydrateWorld(checkpointWorld(world));
+  expect(
+    reopened.grids[0].facilities.find((facility) => facility.tileId === tileId),
+  ).toEqual(dam);
+});
+
 test.each(["new", "restored"])(
   "%s campaigns start with every player's speed paused",
   (state) => {

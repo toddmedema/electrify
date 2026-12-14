@@ -15,12 +15,11 @@ const raw = (game: GameType) =>
   > & { game: Record<string, unknown> };
 
 /** A regional map with one connection already under construction. */
-const connected = (scenarioId = 111, replay?: { version?: 3 }) => {
+const connected = (scenarioId = 111) => {
   const opening = createNextState(
     createGame({ scenarioId, seed: 4 }),
     (draft) => {
       currentTick(draft)!.cash = 1e12;
-      if (replay) draft.regionalMapVersion = replay.version;
     },
   );
   const quote = [...regionalConnectionQuotes(opening).values()][0];
@@ -30,39 +29,19 @@ const connected = (scenarioId = 111, replay?: { version?: 3 }) => {
   );
 };
 
-it("loads a schema 31 regional save with its fleet, cash and wired land unchanged", () => {
-  const game = createGame({ scenarioId: 111, seed: 4 });
-  const old = raw(game);
-  old.schemaVersion = 31;
-  const parsed = parseSave(old);
-  expect(parsed).not.toBeNull();
-  expect(parsed!.schemaVersion).toBe(SAVE_SCHEMA_VERSION);
-  expect(parsed!.game.facilities).toEqual(old.game.facilities);
-  expect(currentTick(parsed!.game)!.cash).toBe(currentTick(game)!.cash);
-  expect(parsed!.game.regionalConnections).toBeUndefined();
-  // Ownership comes from the fleet, so the same tiles are company property as before.
-  const owned = (state: GameType) =>
-    regionalMapViews(state)
-      .filter(({ owned }) => owned)
-      .map(({ tile }) => tile.id);
-  expect(owned(parsed!.game)).toEqual(owned(game));
-  expect(parseSave(JSON.parse(JSON.stringify(parsed)))).toEqual(parsed);
-});
-
 it.each([
-  [111, undefined, undefined],
-  [100, undefined, {}],
-  [100, 3, { version: 3 as const }],
-  [100, 4, undefined],
+  [111, undefined],
+  [100, 5],
 ] as const)(
   "keeps regional map %i and its receipts through a round trip and resumed play",
-  (scenarioId, version, replay) => {
-    const game = connected(scenarioId, replay);
+  (scenarioId, version) => {
+    const game = connected(scenarioId);
     expect(game.regionalConnections).toHaveLength(1);
     expect(game.regionalMapVersion).toBe(version);
     const parsed = parseSave(raw(game));
     expect(parsed).not.toBeNull();
     expect(parsed!.game.regionalMapVersion).toBe(version);
+    expect(parsed!.game.regionalHydroSitingVersion).toBe(1);
     expect(parsed!.game.regionalConnections).toEqual(game.regionalConnections);
     const board = (state: GameType) =>
       regionalMapViews(state).map(({ tile, owned, facility }) => [
@@ -84,6 +63,24 @@ it.each([
   },
 );
 
+it.each([undefined, 3, 4])(
+  "rejects a retired solo regional map stamped %s",
+  (version) => {
+    const save = raw(createGame({ scenarioId: 100, seed: 4 }));
+    Object.assign(save.game, { regionalMapVersion: version });
+    expect(parseSave(save)).toBeNull();
+  },
+);
+
+it.each([100, 111])(
+  "rejects regional saves from before named Hydro in scenario %i",
+  (scenarioId) => {
+    const prior = raw(connected(scenarioId));
+    delete prior.game.regionalHydroSitingVersion;
+    expect(parseSave(prior)).toBeNull();
+  },
+);
+
 it("rejects edited receipts, receipts outside regional maps and future schemas", () => {
   const game = connected();
   const edited = raw(game);
@@ -91,6 +88,10 @@ it("rejects edited receipts, receipts outside regional maps and future schemas",
   expect(parseSave(edited)).toBeNull();
 
   const valley = raw(createGame({ scenarioId: 116, seed: 4 }));
+  expect(parseSave(valley)).not.toBeNull();
+  valley.game.regionalHydroSitingVersion = 1;
+  expect(parseSave(valley)).toBeNull();
+  delete valley.game.regionalHydroSitingVersion;
   valley.game.regionalConnections = raw(game).game.regionalConnections;
   expect(parseSave(valley)).toBeNull();
 
@@ -98,7 +99,7 @@ it("rejects edited receipts, receipts outside regional maps and future schemas",
     parseSave({ ...raw(game), schemaVersion: SAVE_SCHEMA_VERSION + 1 }),
   ).toBeNull();
   const unsupportedMap = raw(game);
-  Object.assign(unsupportedMap.game, { regionalMapVersion: 5 });
+  Object.assign(unsupportedMap.game, { regionalMapVersion: 6 });
   expect(parseSave(unsupportedMap)).toBeNull();
   const wrongShape = raw(game);
   Object.assign(wrongShape.game, { regionalConnections: {} });

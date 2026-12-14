@@ -873,6 +873,31 @@ test(
     await expect(chart).toBeFocused();
     await expect(chart).toHaveCSS("outline-style", "solid");
     await inspectBuildChartEndpoints(chart, first, info);
+    await press("left");
+    await expect(chart.getByRole("status")).toContainText("Nov:");
+    await press("right");
+    await expect(chart.getByRole("status")).toContainText("Dec:");
+    await expect(chart).toBeFocused();
+    const cost = first.getByRole("button", {
+      name: "What is build cost?",
+      exact: true,
+    });
+    const time = first.getByRole("button", {
+      name: "What is build time?",
+      exact: true,
+    });
+    const helpStep =
+      "Build reaches both metric help buttons from the output chart";
+    await test.step(helpStep, async () => {
+      await press("down");
+      await expect(cost).toBeFocused();
+      await press("down");
+      await expect(time).toBeFocused();
+      await info.attach(`repair-proof:${helpStep}`, {
+        body: "passed",
+        contentType: "text/plain",
+      });
+    });
     await press("down");
     await expect(compare).toBeFocused();
     const slider = build.getByRole("slider", { name: "Generator capacity" });
@@ -886,6 +911,10 @@ test(
     await expect(review.nth(1)).toBeFocused();
     await press("up");
     await expect(compare).toBeFocused();
+    await press("up");
+    await expect(time).toBeFocused();
+    await press("up");
+    await expect(cost).toBeFocused();
     await press("up");
     await expect(chart).toBeFocused();
     await expectBuildChartFocusClearance(chart);
@@ -2255,9 +2284,16 @@ test("TV couch applies padded bounds and fits the pause menu to its buttons", as
     ).toEqual({ color, width: "2px" });
     return color;
   };
-  const p1Color = await verifySeatPalette(p1, "local-p1", "fast speed");
-  const p2Color = await verifySeatPalette(p2, "local-p2", "normal speed");
+  const [p1Color, p2Color] = await Promise.all([
+    verifySeatPalette(p1, "local-p1", "fast speed"),
+    verifySeatPalette(p2, "local-p2", "normal speed"),
+  ]);
   expect(p1Color).not.toBe(p2Color);
+
+  // Peer colors are static. Pause both maps before opening Trade so live
+  // simulation and rendering don't compete with the two pointer clicks.
+  await couch.input({ "202": ["pause"] });
+  await expect(clock(p1)).toHaveAttribute("data-active-speed", "PAUSED");
   for (const seat of [p1, p2])
     await seat.getByRole("button", { name: "Trade", exact: true }).click();
   const peerInP1 = p1
@@ -2293,7 +2329,6 @@ test("TV couch applies padded bounds and fits the pause menu to its buttons", as
     }
   }
 
-  await couch.input({ "202": ["pause"] });
   await expect(clock(p1)).toHaveAttribute("data-active-speed", "PAUSED");
   await couch.input({ "101": ["menu"] });
   const menu = page.getByRole("dialog", { name: "Game menu", exact: true });

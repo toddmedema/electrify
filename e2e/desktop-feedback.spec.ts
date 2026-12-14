@@ -171,6 +171,8 @@ test.beforeEach(async () => {
   desktop = await launchDesktop(profile);
   await auditFeedbackAudio(desktop.page);
   await desktop.page.reload();
+  // Play can receive focus while the startup overlay still blocks input.
+  await expect(desktop.page.locator("#appStartup")).toHaveCount(0);
   await expect(
     desktop.page.getByRole("button", { name: "Play", exact: true }),
   ).toBeFocused();
