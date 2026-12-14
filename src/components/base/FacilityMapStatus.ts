@@ -1,14 +1,12 @@
 import { FacilityOperatingType, isStorage } from "../../Types";
 import { AWAITING_TILE_CONNECTION } from "../../helpers/TerritoryConnections";
-import { MINUTES_PER_MONTH } from "../../helpers/DateTime";
 import { facilityPermanentlyShutdown } from "../../helpers/Financials";
-import {
-  isUpgradingAt,
-  retrofitOutputMultiplier,
-  upgradeProgress,
-} from "../../helpers/Hazards";
+import { isUpgradingAt, retrofitOutputMultiplier } from "../../helpers/Hazards";
 import type { TerritoryTileView } from "../../helpers/TerritoryMapState";
-import { constructionFraction } from "./ConstructionProgress";
+import {
+  constructionFraction,
+  facilityUpgradeWork,
+} from "./ConstructionProgress";
 import type { FacilityConstructionStage } from "./territory-3d/Types";
 
 export type FacilityMapStatusKind =
@@ -118,26 +116,9 @@ export function facilityMapStatus(
             ? undefined
             : Math.ceil(facility.yearsToBuildLeft * 12),
       };
-    if (status.kind === "construction" && facility.upgradeInProgress)
-      return {
-        ...status,
-        progress: upgradeProgress(facility.upgradeInProgress, minute),
-        monthsLeft: Math.max(
-          1,
-          Math.ceil(
-            (facility.upgradeInProgress.completesMinute - minute) /
-              MINUTES_PER_MONTH,
-          ),
-        ),
-      };
-    const expansion = facility.expansionInProgress;
-    return includeConstruction && expansion
-      ? {
-          kind: "construction",
-          label: status.label,
-          progress: constructionFraction(expansion),
-          monthsLeft: Math.ceil(expansion.yearsToBuildLeft * 12),
-        }
+    const work = facilityUpgradeWork(facility, minute);
+    return work && (includeConstruction || status.kind === "construction")
+      ? { ...status, progress: work.progress, monthsLeft: work.monthsLeft }
       : status;
   }
   if (view.facility.yearsToBuildLeft > 0)

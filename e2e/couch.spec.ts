@@ -1644,17 +1644,39 @@ async function checkCouchPurchases(
     );
   });
   await p1.locator('[data-project-site="owned"]').first().press("Enter");
-  await p2.locator('[data-project-site="owned"]').first().press("Enter");
+  const adjacent = p2.locator('[data-project-site="connection"]').first();
+  await expect(adjacent).toHaveAccessibleName(
+    /Total project cost.*Connection included/,
+  );
+  const adjacentId = await adjacent.getAttribute("data-map-target");
+  await adjacent.press("Enter");
+  await expect(purchase2.getByText("Transmission connection")).toBeVisible();
+  await purchase2.getByRole("radio", { name: "Loan", exact: true }).check();
+  const combined = purchase2.getByRole("button", {
+    name: /^Connect & build ·/,
+  });
   await purchase1.getByRole("button", { name: "Loan", exact: true }).focus();
-  await purchase2.getByRole("button", { name: "Loan", exact: true }).focus();
+  await combined.focus();
   await couch.input({ "101": ["confirm"] });
   await expect(purchase1).toHaveCount(0);
   await expect(purchase2).toBeVisible();
-  await expect(
-    purchase2.getByRole("button", { name: "Loan", exact: true }),
-  ).toBeFocused();
+  await expect(combined).toBeFocused();
   await couch.input({ "202": ["confirm"] });
   await expect(purchase2).toHaveCount(0);
+  await expect
+    .poll(() => {
+      const second = couch.checkpoint()?.grids[1];
+      const claim = second?.multiplayer?.territorial?.claims.find(
+        ({ tileId }) => tileId === adjacentId,
+      );
+      return (
+        !!claim?.price &&
+        second!.facilities.some(
+          ({ name, tileId }) => name === "Solar" && tileId === adjacentId,
+        )
+      );
+    })
+    .toBe(true);
   await expect(build1).toHaveCount(0);
   await expect(build2).toHaveCount(0);
   await p2.getByRole("button", { name: "Insights", exact: true }).click();

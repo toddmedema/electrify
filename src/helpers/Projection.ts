@@ -233,7 +233,14 @@ export function projectionSignature(game: GameType): string {
         ])
       : "",
     // Regional connections spend cash the same way, so they refresh the forecast too.
-    game.regionalConnections ? JSON.stringify(game.regionalConnections) : "",
+    game.regionalConnections
+      ? JSON.stringify([
+          game.regionalConnections,
+          game.regionalConnections.filter(
+            ({ connectionMinute }) => connectionMinute <= game.date.minute,
+          ).length,
+        ])
+      : "",
     game.creditPremium,
     JSON.stringify(game.loadAdditions),
     game.storyEffectsDisabled,

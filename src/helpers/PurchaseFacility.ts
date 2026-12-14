@@ -57,10 +57,12 @@ export const purchaseFacility =
       dispatch(facilityPurchased(built.id));
       dispatch(
         snackbarOpen({
-          message: connectionQuoteKey
-            ? `Connection and ${facility.name} construction started.`
-            : initial.game.multiplayer?.buildingStartingGrid
-              ? `${facility.name} is online`
+          message: initial.game.multiplayer?.buildingStartingGrid
+            ? `${facility.name} is online`
+            : connectionQuoteKey
+              ? initial.game.multiplayer?.territorial
+                ? `Site connected. ${facility.name} construction started.`
+                : `Connection and ${facility.name} construction started.`
               : buildConsequenceMessage(facility),
           open: true,
           timeout: 8000,
@@ -79,7 +81,8 @@ export const purchaseFacility =
       const payload = {
         facility: {
           ...selectProject(facility),
-          ...(hydroSiteId !== undefined && { hydroSiteId }),
+          ...(hydroSiteId !== undefined &&
+            !initial.game.multiplayer?.territorial && { hydroSiteId }),
         },
         financed,
         territoryId,

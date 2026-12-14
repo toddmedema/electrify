@@ -85,6 +85,24 @@ export default function FacilityMapStatusArtwork({
         <>
           <circle r={42} fill="#FFF8E1" stroke="#000" strokeWidth={12} />
           {glyph(kind)}
+          {progress !== undefined && (
+            <g transform="translate(-46 48)">
+              <rect
+                width={92}
+                height={16}
+                rx={4}
+                fill="#fff"
+                stroke="#000"
+                strokeWidth={6}
+              />
+              <rect
+                className="facilityMapUpgradeProgressFill"
+                width={92 * progress}
+                height={16}
+                rx={4}
+              />
+            </g>
+          )}
         </>
       )}
     </g>

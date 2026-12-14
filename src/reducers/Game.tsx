@@ -9,7 +9,10 @@ import {
   regionalProjectSite,
   regionalTileCoordinates,
 } from "../helpers/RegionalMap";
-import { purchaseRegionalConnection } from "../helpers/RegionalConnections";
+import {
+  purchaseRegionalConnection,
+  regionalConnectionQuote,
+} from "../helpers/RegionalConnections";
 import {
   projectReview,
   type ProjectSelection,
@@ -35,6 +38,7 @@ import {
   multiplayerBuildAvailability,
   multiplayerClaimQuote,
   multiplayerHydroAvailability,
+  withMultiplayerProjectClaims,
 } from "../helpers/MultiplayerTerritory";
 import {
   hasTerritoryNetwork,
@@ -2983,20 +2987,35 @@ function applyBuildFacility(
     payload.tileId !== undefined && !hasTerritoryNetwork(state) && !territorial
       ? payload.tileId
       : undefined;
-  const connection =
-    !territorial && payload.connectionQuoteKey !== undefined && payload.tileId
+  const regionalConnection =
+    regionalTileId !== undefined && payload.connectionQuoteKey !== undefined
+      ? regionalConnectionQuote(state, regionalTileId)
+      : undefined;
+  const territoryConnection =
+    !territorial &&
+    regionalTileId === undefined &&
+    payload.connectionQuoteKey !== undefined &&
+    payload.tileId
       ? tilePurchaseQuote(state, payload.tileId)
       : undefined;
+  const claim =
+    territorial && payload.connectionQuoteKey !== undefined
+      ? multiplayerClaimQuote(state, payload.tileId)
+      : undefined;
+  const connection = regionalConnection ?? territoryConnection;
   if (
     payload.connectionQuoteKey !== undefined &&
-    (!connection || connection.quoteKey !== payload.connectionQuoteKey)
+    ((claim ?? connection)?.quoteKey !== payload.connectionQuoteKey ||
+      typeof payload.reviewKey !== "string")
   )
     return false;
-  const placementGame = connection
-    ? withProjectSiteOwnership(state, connection)
-    : state;
+  const placementGame = claim
+    ? withMultiplayerProjectClaims(state, [claim])
+    : territoryConnection
+      ? withProjectSiteOwnership(state, territoryConnection)
+      : state;
   const placement = territorial
-    ? multiplayerBuildAvailability(state, project, payload.tileId)
+    ? multiplayerBuildAvailability(placementGame, project, payload.tileId)
     : hasTerritoryNetwork(state)
       ? territoryBuildAvailability(
           placementGame,
@@ -3021,12 +3040,17 @@ function applyBuildFacility(
     territoryId,
     placement?.tileId ?? regionalTileId,
   );
-  if (
-    !requested ||
-    (regionalTileId !== undefined &&
-      !regionalProjectSite(regionalMapViews(state), requested, regionalTileId))
-  )
-    return false;
+  if (!requested) return false;
+  const regionalSite =
+    regionalTileId !== undefined
+      ? regionalProjectSite(
+          regionalMapViews(state),
+          requested,
+          regionalTileId,
+          !!regionalConnection,
+        )
+      : undefined;
+  if (regionalTileId !== undefined && !regionalSite) return false;
   if (isLegacyCampaignScenario(state.scenarioId) && !state.customScenario) {
     const bounds = getLegacyBuildBounds(state);
     if (!isStorage(requested) && bounds && requested.peakW < bounds.minW)
@@ -3058,7 +3082,7 @@ function applyBuildFacility(
   );
   // The dialog's quote can be stale by the time an action lands (or an import can be
   // malformed). Never let a purchase drive cash below zero merely because the UI once enabled it.
-  if (!now || now.cash < amountDue + (connection?.price ?? 0)) {
+  if (!now || now.cash < amountDue + (claim?.price ?? connection?.price ?? 0)) {
     return false;
   }
   const viableLocationsRemaining = getViableLocationsRemaining(
@@ -3077,7 +3101,7 @@ function applyBuildFacility(
     return false;
   }
   if (connection) {
-    const tile = getTerritoryTile(connection.tileId)!;
+    const tile = regionalSite ?? getTerritoryTile(connection.tileId)!;
     const review = projectReview(
       state,
       {
@@ -3087,11 +3111,21 @@ function applyBuildFacility(
       },
       payload.financed,
     );
-    if (
-      payload.reviewKey !== review.buildKey ||
-      !transferTerritorySites(state, { ...connection, customers: 0 })
-    )
+    if (payload.reviewKey !== review.buildKey) return false;
+    if (regionalConnection) {
+      if (
+        !purchaseRegionalConnection(state, {
+          tileId: regionalConnection.tileId,
+          quoteKey: regionalConnection.quoteKey,
+        })
+      )
+        return false;
+    } else if (
+      territoryConnection &&
+      !transferTerritorySites(state, { ...territoryConnection, customers: 0 })
+    ) {
       return false;
+    }
   } else if (
     payload.reviewKey !== undefined &&
     payload.reviewKey !==
@@ -3106,6 +3140,14 @@ function applyBuildFacility(
   }
   const existingIds = new Set(state.facilities.map(({ id }) => id));
   const instant = state.multiplayer?.buildingStartingGrid === true;
+  if (claim && territorial) {
+    now.cash -= claim.price;
+    territorial.claims.push({
+      tileId: claim.tileId,
+      price: claim.price,
+      minute: state.date.minute,
+    });
+  }
   logGameEvent(
     state,
     "BUILD",
@@ -3125,7 +3167,8 @@ function applyBuildFacility(
   if (placement || regionalTileId !== undefined)
     added.tileId = placement?.tileId ?? regionalTileId;
   // Book this loan at the quoted rate, then price the next one against the new debt and cash.
-  if (payload.financed || connection) refreshInterestRate(state, now.cash);
+  if (payload.financed || claim || connection)
+    refreshInterestRate(state, now.cash);
   if (isMaterialCapacityDecision(state, added.peakW)) {
     recordMeaningfulDecision(state, {
       lever: `asset-build:${added.id}`,
