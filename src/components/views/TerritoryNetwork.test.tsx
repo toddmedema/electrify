@@ -1514,11 +1514,12 @@ it("switches between a surveyed hydro site and an off-map dam at the project siz
   await openProjectPlanner(
     screen.getByRole("button", { name: "Choose sites for Hydro" }),
   );
+  const planner = () => within(surface());
   inspect(conemaugh.id);
   expect(
-    screen.getByText(/^20MW$/, { selector: ".projectQuoteTiming dd" }),
+    planner().getByText(/^20MW$/, { selector: ".projectQuoteTiming dd" }),
   ).toBeVisible();
-  expect(screen.getByRole("button", { name: "Cash" })).toBeEnabled();
+  expect(planner().getByRole("button", { name: "Cash" })).toBeEnabled();
   const conemaughButton = screen.getByRole("button", {
     name: `Inspect ${conemaugh.id}`,
   });
@@ -1528,22 +1529,31 @@ it("switches between a surveyed hydro site and an off-map dam at the project siz
   fireEvent.focus(riverButton);
   fireEvent.click(riverButton);
   expect(conemaughButton).toHaveAttribute("aria-pressed", "true");
-  expect(screen.getByRole("button", { name: "Cash" })).toBeEnabled();
-  fireEvent.click(screen.getByRole("button", { name: "Cancel" }));
+  expect(planner().getByRole("button", { name: "Cash" })).toBeEnabled();
+  fireEvent.click(planner().getByRole("button", { name: "Cancel" }));
   await openProjectPlanner(
     screen.getByRole("button", { name: "Choose sites for Hydro" }),
   );
-  fireEvent.click(screen.getByRole("button", { name: "Off-map hydro sites" }));
-  fireEvent.click(screen.getByRole("button", { name: "Racine 50MW max" }));
+  fireEvent.click(
+    planner().getByRole("button", { name: "Off-map hydro sites" }),
+  );
+  const offMapSites = within(
+    planner().getByRole("list", { name: "Off-map hydro sites" }),
+  );
+  fireEvent.click(offMapSites.getByRole("button", { name: "Racine 50MW max" }));
   expect(
-    screen.getByText(/^50MW$/, { selector: ".projectQuoteTiming dd" }),
+    planner().getByText(/^50MW$/, { selector: ".projectQuoteTiming dd" }),
   ).toBeVisible();
-  expect(screen.getByRole("heading", { name: "Hydro · 20MW" })).toHaveFocus();
+  expect(
+    planner().getByRole("heading", { name: "Hydro · 20MW" }),
+  ).toHaveFocus();
   expect(conemaughButton).toHaveAttribute("aria-pressed", "false");
   setGeneratorCapacity(wToSliderTick(30e6));
-  expect(screen.getByRole("heading", { name: "Hydro · 30MW" })).toBeVisible();
   expect(
-    screen.getByText(/^50MW$/, { selector: ".projectQuoteTiming dd" }),
+    planner().getByRole("heading", { name: "Hydro · 30MW" }),
+  ).toBeVisible();
+  expect(
+    planner().getByText(/^50MW$/, { selector: ".projectQuoteTiming dd" }),
   ).toBeVisible();
   inspect(conemaugh.id);
   expect(
@@ -1564,11 +1574,13 @@ it("switches between a surveyed hydro site and an off-map dam at the project siz
   fireEvent.keyDown(slider, { key: "End" });
   await act(async () => Promise.resolve());
   expect(slider).toHaveValue(String(wToSliderTick(20e6)));
-  expect(screen.getByRole("heading", { name: "Hydro · 20MW" })).toBeVisible();
+  expect(
+    planner().getByRole("heading", { name: "Hydro · 20MW" }),
+  ).toBeVisible();
   expect(
     screen.getByRole("button", { name: `Inspect ${conemaugh.id}` }),
   ).toHaveAttribute("aria-pressed", "true");
-  expect(screen.getByRole("button", { name: "Cash" })).toBeEnabled();
+  expect(planner().getByRole("button", { name: "Cash" })).toBeEnabled();
 });
 
 it.each([360, 390])(
