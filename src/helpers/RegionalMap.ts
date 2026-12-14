@@ -43,7 +43,6 @@ import { scenarioOpeningMinute } from "./DateTime";
 import {
   HEX_NEIGHBORS,
   isSingleLakeTile,
-  STARTING_TERRITORY_BUFFER,
   territoryFade,
 } from "./HexNeighbors";
 import { grownBoardRadius, MAX_REGIONAL_PLACEMENT_RADIUS } from "./BoardGrowth";
@@ -698,6 +697,12 @@ function layoutFor(
   const buildSites = new Set(
     [...cells.values()].filter(connectedVacant).map(tileId),
   );
+  // The board the fleet needs before any land or company is bought. Named dams are surveyed
+  // on it: rings appended as the company grows never hold one, so buying land neither moves a
+  // dam nor takes it off the map list.
+  const surveyedRadius = grownBoardRadius(radius, [
+    Math.max(...Array.from(developed, (id) => hexRadius(cells.get(id)!))),
+  ]);
   // A bought company's town and plants are wired by the purchase itself.
   for (const id of acquiredSites) developed.add(id);
   // Extend after siting and wiring the fleet so the extra land never moves an opening plot.
@@ -716,21 +721,6 @@ function layoutFor(
   ]);
   while (radius < boardRadius) addRing();
 
-  // Named dams are surveyed on the board a run opens with. Rings appended as the company
-  // grows never hold one, so buying land neither moves a dam nor takes it off the map list.
-  const surveyedRadius = Math.max(
-    REGIONAL_MAP_RADIUS,
-    ...[...competitorSites.keys()].map(
-      (id) => hexRadius(regionalTileCoordinates(id)!) + 1,
-    ),
-    ...[...placements].flatMap(([id, facility]) =>
-      operatingAtOpening(game.startingMonth, facility) &&
-      !bought.has(id) &&
-      !acquiredSites.has(id)
-        ? [hexRadius(cells.get(id)!) + STARTING_TERRITORY_BUFFER]
-        : [],
-    ),
-  );
   const siteOnTile = new Map<FrontierTerritoryId, HydroSite>();
   const offMapHydroSites: HydroSite[] = [];
   if (namedSiting) {

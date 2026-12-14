@@ -599,6 +599,16 @@ it("keeps distant Pittsburgh dams available without pulling them onto the board"
   );
 });
 
+it("surveys named dams over the whole board a run opens with", () => {
+  // Austin's wires end three rings out, and Inks Dam sits in the spare rings beyond them.
+  const tiles = regionalMapViews(createGame({ scenarioId: 107, seed: 4 })).map(
+    ({ tile }) => tile,
+  );
+  expect(tiles.find(({ id }) => id === "frontier:-3:-6")?.hydroSiteId).toBe(
+    "inks-us",
+  );
+});
+
 it("keeps a dam selectable when surveyed water extends past the build radius", () => {
   const base = createDataCenterScenario(cities.Dublin, 2025, 5e6);
   const scenario = {
