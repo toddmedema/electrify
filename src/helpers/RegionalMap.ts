@@ -1056,6 +1056,17 @@ export function isOffMapRegionalHydro(
   );
 }
 
+/** Activity notices and history open a plant where the player can inspect it. */
+export function facilityDestination(
+  soloRegional: boolean,
+  facility: FacilityOperatingType,
+  startingMonth?: number,
+) {
+  return isOffMapRegionalHydro(soloRegional, facility, startingMonth)
+    ? "FLEET"
+    : "FACILITIES";
+}
+
 /** Remaining names without a surveyed, vacant freshwater hex on the active board. */
 export function regionalOffMapHydroSites(game: GameType): readonly HydroSite[] {
   if (!isSoloRegionalGame(game)) return [];

@@ -468,7 +468,8 @@ it("announces First Falls' exact 750kW Hydro capacity on the sizing slider", () 
   fireEvent.click(showFirstFalls().trigger);
   const slider = screen.getByRole("slider", { name: "Generator capacity" });
   expect(slider).toHaveAttribute("aria-valuetext", "750kW");
-  expect(slider).toHaveValue(String(wToSliderTick(750_000)));
+  expect(slider).toHaveValue(String(wToSliderTick(700_000) + 1));
+  expect(slider).toHaveAttribute("max", String(wToSliderTick(700_000) + 1));
 });
 
 it("restores wheel sizing after leaving guided build mode", () => {

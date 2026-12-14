@@ -605,20 +605,20 @@ describe("facility commissioning pauses", () => {
       );
       const after = store.getState();
       expect(after.ui.snackbar.id).not.toBe(notice.id);
-      if (offMap) {
-        expect(notice.actionLabel).toBe("Show in Fleet");
-        expect(after.card.name).toBe("FLEET");
-        expect(after.ui.selectedFacilityId).toBe(id);
-        expect(after.ui.mapFocus).toBeUndefined();
-        store.dispatch(navigate("EVENTS"));
-        store.dispatch(openEvidence({ card: "FACILITIES", facilityId: id }));
-        expect(store.getState().card.name).toBe("FLEET");
-        expect(store.getState().ui.selectedFacilityId).toBe(id);
-        return;
-      }
-      expect(after.card.name).toBe(sale ? "EVENTS" : "FACILITIES");
+      const destination = sale ? "EVENTS" : offMap ? "FLEET" : "FACILITIES";
+      expect(notice.actionLabel).toBe(offMap ? "Show in Fleet" : "Show on map");
+      expect(after.card.name).toBe(destination);
+      expect(after.ui.selectedFacilityId).toBe(
+        offMap ? id : before.ui.selectedFacilityId,
+      );
       expect(after.ui.mapFocus).toEqual(
-        sale ? before.ui.mapFocus : { flashFacilityId: id },
+        sale || offMap ? before.ui.mapFocus : { flashFacilityId: id },
+      );
+      store.dispatch(navigate("EVENTS"));
+      store.dispatch(openEvidence({ card: "FACILITIES", facilityId: id }));
+      expect(store.getState().card.name).toBe(destination);
+      expect(store.getState().ui.selectedFacilityId).toBe(
+        offMap ? id : before.ui.selectedFacilityId,
       );
     },
   );
