@@ -1,3 +1,4 @@
+import { parseSave, serializeSave } from "../SaveGame";
 import "../Store";
 import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
@@ -320,4 +321,34 @@ describe("the co-op board", () => {
       peerViews.filter(({ ownerKey }) => ownerKey === "peer:peer"),
     ).toHaveLength(claimed.length);
   });
+});
+
+it("buys the 401st affordable connection and reopens the expanded board", () => {
+  const game = createGame({ scenarioId: 114, seed: 123 });
+  currentTick(game)!.cash = 1e12;
+  game.regionalConnections = [];
+  while (game.regionalConnections.length < 400) {
+    const before = game.regionalConnections.length;
+    for (const quote of regionalConnectionQuotes(game).values()) {
+      game.regionalConnections.push({
+        ...quote.purchases[0],
+        minute: game.date.minute,
+      });
+      currentTick(game)!.cash -= quote.price;
+      if (game.regionalConnections.length === 400) break;
+    }
+    expect(game.regionalConnections.length).toBeGreaterThan(before);
+  }
+  const [quote] = Array.from(regionalConnectionQuotes(game).values());
+  const next = gameReducer(
+    game,
+    acquireTile({ tileId: quote.tileId, quoteKey: quote.quoteKey }),
+  );
+  expect(next.regionalConnections?.length).toBe(401);
+  const wire = JSON.parse(JSON.stringify(serializeSave(next)));
+  expect(parseSave(wire)?.game.regionalConnections?.length).toBe(401);
+  wire.game.regionalConnections = Array(1028).fill(
+    wire.game.regionalConnections[0],
+  );
+  expect(parseSave(wire)).toBeNull();
 });

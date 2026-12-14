@@ -1,5 +1,6 @@
 import {
   isControllerKey,
+  inputScope,
   isVisibleInputElement,
 } from "../../desktop/InputNavigation";
 import { controllerMapPanEvent, type MapPan } from "../../desktop/MapPan";
@@ -529,13 +530,24 @@ export default function TerritoryHexMap({
         onCloseProject(event);
         return;
       }
-      onCloseInspection?.(false);
-      onDeselect?.();
+      const objective = inputScope().querySelector<HTMLElement>(
+        "[data-tutorial-controller-objective]",
+      );
       const rapidConnection = buyingControl.current;
       const entry =
         rapidConnection && isVisibleInputElement(rapidConnection)
           ? rapidConnection
           : map.querySelector<HTMLButtonElement>(".territoryMapLayerToggle");
+      if (
+        (!entry || !isVisibleInputElement(entry)) &&
+        objective &&
+        isVisibleInputElement(objective)
+      ) {
+        restoreToolTriggerFocus(objective, event);
+        return;
+      }
+      onCloseInspection?.(false);
+      onDeselect?.();
       restoreToolTriggerFocus(entry ?? null, event);
     };
     window.addEventListener("keydown", escape, true);
@@ -1629,6 +1641,9 @@ export default function TerritoryHexMap({
         data-camera-scale={scale}
         tabIndex={-1}
         ref={viewport}
+        onBlur={(event) => {
+          if (event.target === event.currentTarget) clearControllerHover();
+        }}
         onKeyDown={(event) => {
           // The region itself holds focus after the map jumps to news. Arrow keys then pan
           // exactly as they do over a focused tile; keys aimed at a child control pass on.

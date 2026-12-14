@@ -207,6 +207,14 @@ export function getHydroAvailability(
   state.facilities.forEach((f) => {
     if (isConventionalHydro(f) && f.hydroSiteId) used.add(f.hydroSiteId);
   });
+  if (
+    tileId !== undefined &&
+    state.seed !== undefined &&
+    state.multiplayer &&
+    !state.multiplayer.territorial
+  )
+    for (const dam of state.retiredRegionalDams ?? [])
+      if (dam.tileId !== tileId) used.add(dam.siteId);
   const regionalTile =
     territorySites === undefined &&
     typeof tileId === "string" &&

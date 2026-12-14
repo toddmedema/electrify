@@ -7,6 +7,7 @@ import {
   type UtilityLogoClaims,
   type UtilityLogoId,
 } from "../data/UtilityLogos";
+import { rememberLogo } from "./SetupPreferences";
 import { brandedUtilitySeats } from "../helpers/UtilityLogoAssignment";
 import { storyHash } from "../data/WorldEvents";
 import type {
@@ -220,6 +221,7 @@ export class MultiplayerSession {
   private browseRevision = 0;
   private publishedSelection?: string;
   private browseTimer?: ReturnType<typeof setTimeout>;
+  private requestedLogo?: UtilityLogoId | null;
   private utilityLogoTimer?: ReturnType<typeof setTimeout>;
   private lastBrowseSend = 0;
   private lastLogoClaimsRefresh = 0;
@@ -521,7 +523,18 @@ export class MultiplayerSession {
           const { claims, reply } = event.payload;
           const acknowledged =
             reply && reply.requestId === this.state.utilityLogoRequest;
-          if (acknowledged) clearTimeout(this.utilityLogoTimer);
+          if (acknowledged) {
+            clearTimeout(this.utilityLogoTimer);
+            const self = this.state.lobby.selfId;
+            if (
+              !reply.error &&
+              self &&
+              this.requestedLogo !== undefined &&
+              (claimedUtilityLogo(claims, self) ?? null) === this.requestedLogo
+            )
+              rememberLogo(this.requestedLogo);
+            this.requestedLogo = undefined;
+          }
           this.update({
             utilityLogos: claims,
             ...(acknowledged && {
@@ -2056,6 +2069,7 @@ export class MultiplayerSession {
     )
       return;
     const requestId = crypto.randomUUID();
+    this.requestedLogo = logo;
     this.update({ utilityLogoRequest: requestId, utilityLogoError: undefined });
     const failed = () => {
       if (this.state.utilityLogoRequest === requestId)
@@ -2110,6 +2124,7 @@ export class MultiplayerSession {
       else this.update({ utilityLogoError: UTILITY_LOGO_TAKEN });
       return;
     }
+    if (id === this.state.lobby.selfId) rememberLogo(logo);
     this.update({ utilityLogos: claims, utilityLogoError: undefined });
     this.sendUtilityLogoClaims(
       lobby.connected,

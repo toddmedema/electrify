@@ -73,7 +73,7 @@ test("a scenario choice holds the shared clock until every company answers", () 
   for (let tick = 0; tick < 49 * 96 && !world.paused; tick++) stepWorld(world);
   expect(world.grids.every((g) => pendingScenarioChoice(g))).toBe(true);
   expect(world.paused).toBe(true);
-  expect(world.reason).toMatch(/Player 0: Choosing a response/);
+  expect(world.reason).toMatch(`${world.seats[0].name}: Choosing a response`);
   const minute = world.grids[0].date.minute;
   stepWorld(world);
   expect(world.grids[0].date.minute).toBe(minute);
@@ -87,8 +87,8 @@ test("a scenario choice holds the shared clock until every company answers", () 
   };
   expect(command(world, 0, answer)).toBeUndefined();
   expect(world.paused).toBe(true);
-  expect(world.reason).not.toMatch(/Player 0/);
-  expect(world.reason).toMatch(/Player 1: Choosing a response/);
+  expect(world.reason).not.toMatch(world.seats[0].name);
+  expect(world.reason).toMatch(`${world.seats[1].name}: Choosing a response`);
   expect(
     roomView(world, "0").game!.multiplayer!.clock!.players[1].pauseReason,
   ).toBe("Choosing a response");
@@ -139,11 +139,11 @@ test("a forecast worker startup failure preserves the match and still projects t
     publication.apply(world, views);
     expect(views["0"].game!.multiplayer!.outlook?.companies).toEqual([
       expect.objectContaining({
-        name: "Player 0",
+        name: world.seats[0].name,
         forecast: expect.objectContaining({ status: "win" }),
       }),
       expect.objectContaining({
-        name: "Player 1",
+        name: world.seats[1].name,
         forecast: expect.objectContaining({
           status: "loss",
           reasons: [expect.stringContaining("Cash below")],

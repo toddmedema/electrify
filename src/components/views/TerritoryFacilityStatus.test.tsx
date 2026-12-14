@@ -352,7 +352,7 @@ it("reports staged retrofit output rather than an outage in the inspector", () =
 });
 
 it("shows added-capacity progress in the tile inspector while the plant runs", () => {
-  const { game, facility } = ready();
+  const { game, facility, tileId } = ready();
   facility.expansionInProgress = {
     projectSequence: 1,
     targetSize: facility.peakW + 1e6,
@@ -365,7 +365,7 @@ it("shows added-capacity progress in the tile inspector while the plant runs", (
     yearsToBuildLeft: 0.75,
     quoteKey: "capacity-upgrade",
   };
-  const { target, badge, updateGame } = show(game, facility.tileId!, {
+  const { target, badge, updateGame } = show(game, tileId, {
     "network.showStatusLayer": true,
   });
   expect(badge()).toHaveAttribute("data-facility-status", "producing");
@@ -446,7 +446,10 @@ it("toggles map names and the construction badge independently", () => {
   const toggle = screen.getByRole("checkbox", { name: "Facility status" });
   expect(toggle).not.toBeChecked();
   fireEvent.click(toggle);
-  expect(badge()).toHaveAttribute("data-facility-status", "construction");
+  expect(badge()).toHaveAttribute("data-facility-status", "producing");
+  expect(
+    decorativeChild(badge()!, ".facilityMapUpgradeProgressFill"),
+  ).toBeInTheDocument();
   expect(within(city).getByText("Burlington")).toBeVisible();
   const names = screen.getByRole("checkbox", { name: "Names" });
   fireEvent.click(names);

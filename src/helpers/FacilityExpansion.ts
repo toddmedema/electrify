@@ -127,11 +127,17 @@ export function facilityExpansionSite(
   const wattsPerSize = isStorage(facility)
     ? storagePowerW(facility.name, 1)
     : 1;
+  // A mixed plot may offer a second dam on vacant land. The occupied
+  // reservoir keeps the allowance of its own site.
+  const siteLimit =
+    facility.hydroSiteId && tile.inheritedDam
+      ? facility.hydroSiteId === tile.inheritedDam.hydroSiteId
+        ? tile.inheritedDam.maxPeakW
+        : tile.maxPeakW
+      : territoryTilePowerLimit(tile, facility);
   const maxSize =
     wattsPerSize > 0
-      ? size +
-        (territoryTilePowerLimit(tile, facility) - facility.peakW) /
-          wattsPerSize
+      ? size + (siteLimit - facility.peakW) / wattsPerSize
       : undefined;
   return { tile, maxSize };
 }

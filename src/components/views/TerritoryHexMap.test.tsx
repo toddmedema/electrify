@@ -1039,8 +1039,8 @@ it("updates the tooltip and company color after a peer claims a tile", async () 
 it("keeps surviving company badge and map colors after an earlier seat retires", () => {
   loadSimData("SF");
   const seats = coopSeats(3).reverse();
-  const [retiring, local, peer] = seats;
   const world = createWorld(COOP_TEST_SPEC, seats, "stable-colors", "opening");
+  const [retiring, local, peer] = world.seats;
   for (const { id } of seats) {
     expect(
       applyCommand(world, id, {

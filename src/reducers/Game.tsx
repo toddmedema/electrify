@@ -3089,6 +3089,7 @@ function applySellFacility(state: GameType, id: number): boolean {
   const ownedState = `${sold.name}:${sold.peakWh ?? sold.peakW}:${sold.loanAmountTotal > 0 || sold.repowerLoan ? "financed" : "cash"}`;
   if (
     !state.multiplayer?.territorial &&
+    !state.multiplayer?.buildingStartingGrid &&
     isConventionalHydro(sold) &&
     sold.hydroSiteId &&
     state.commissionedHydroSiteIds.includes(sold.hydroSiteId) &&
@@ -5131,10 +5132,20 @@ function* supplyFacilitiesFinancesPhases(
   // Update facility construction status
   facilities.forEach((f: FacilityOperatingType) => {
     if (advanceConstruction && f.yearsToBuildLeft > 0) {
-      f.yearsToBuildLeft = Math.max(
-        0,
-        f.yearsToBuildLeft - YEARS_PER_TICK * tickScale,
-      );
+      const remaining = f.yearsToBuildLeft - YEARS_PER_TICK * tickScale;
+      // Hold the final construction step until the parcel is wired. Dispatch,
+      // construction emissions and commissioning all use this same clock.
+      if (
+        remaining <= 0 &&
+        f.tileId &&
+        state.regionalConnections?.some(
+          (receipt) =>
+            receipt.tileId === f.tileId &&
+            receipt.connectionMinute > now.minute,
+        )
+      )
+        return;
+      f.yearsToBuildLeft = Math.max(0, remaining);
       if (f.yearsToBuildLeft === 0) {
         f.minuteOperational = now.minute;
         if (

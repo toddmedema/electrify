@@ -4,7 +4,8 @@ import { activeScenario, currentTick } from "../../helpers/GameSelectors";
 import { selectProjection } from "../../helpers/Projection";
 import { projectScore } from "../../helpers/ScoreProjection";
 import gameReducer, { delta, tickState } from "../../reducers/Game";
-import { scenarioScoreProjection } from "./ScenarioOutlook";
+import { summarizeTimeline } from "../../helpers/DateTime";
+import { scenarioOpenMonth, scenarioScoreProjection } from "./ScenarioOutlook";
 
 it("keeps the initial score at zero and places every estimated month in the projected series", () => {
   const game = createGame({ scenarioId: 111 });
@@ -118,3 +119,34 @@ it("falls back to the recent pace while the forecast is still on its way", () =>
     projectScore(scenario, game.monthlyHistory, game.startingYear, game.seed),
   );
 });
+
+it.each([false, true])(
+  "counts projected evening outages in the open month (missing efficiency %s)",
+  (missing) => {
+    const game = createGame({ scenarioId: 111, seed: 123 });
+    const projection = selectProjection(game, game.timeline[0]);
+    const ticks = [15, 16, 17, 18].map((hour) => ({
+      ...game.timeline[0],
+      minute: hour * 60,
+      demandW: 100,
+      supplyW: hour < 17 ? 100 : 0,
+      rebateEligibleW: 100,
+      efficiencySavedW: missing && hour === 17 ? undefined : 10,
+    }));
+    const open = scenarioOpenMonth(
+      {
+        ...projection,
+        cashBaseline: ticks.slice(0, 1),
+        forecast: ticks.slice(1),
+      },
+      game.startingYear,
+      true,
+    )!;
+    const full = summarizeTimeline(ticks, game.startingYear, undefined, true);
+    expect(full.eveningUnservedWh).toBeGreaterThan(0);
+    expect(open.eveningUnservedWh).toBe(full.eveningUnservedWh);
+    expect(open.eveningDemandWh).toBe(full.eveningDemandWh);
+    expect(open.efficiencySavedWh).toBe(full.efficiencySavedWh);
+    expect(open.efficiencyEligibleWh).toBe(full.efficiencyEligibleWh);
+  },
+);

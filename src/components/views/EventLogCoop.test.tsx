@@ -95,12 +95,12 @@ test("a retired company's real timeline retains its name outside the active cloc
   ).not.toContain("1");
   expect(
     retired.multiplayer!.results!.find((result) => result.id === "1")?.name,
-  ).toBe("Player 1");
+  ).toBe(world.seats[1].name);
   const props = { events: [], onOpen: jest.fn(), onSelect: jest.fn() };
   const view = render(<EventLog {...props} game={active} />);
-  expect(screen.getByText("Events for Player 0.")).toBeVisible();
+  expect(screen.getByText(`Events for ${world.seats[0].name}.`)).toBeVisible();
   view.rerender(<EventLog {...props} game={retired} />);
-  expect(screen.getByText("Events for Player 1.")).toBeVisible();
+  expect(screen.getByText(`Events for ${world.seats[1].name}.`)).toBeVisible();
   view.rerender(
     <EventLog {...props} game={{ ...retired, multiplayer: undefined }} />,
   );

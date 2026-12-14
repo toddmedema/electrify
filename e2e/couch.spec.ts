@@ -2191,9 +2191,7 @@ async function verifyMonthlyBankruptcyResults(
     await expect(result).toContainText("The other companies can play on");
     await expect(p2.locator(".gameStage")).toBeVisible();
   }
-  await expect(
-    page.getByText(/Bolt: controller disconnected/),
-  ).toHaveCount(0);
+  await expect(page.getByText(/Bolt: controller disconnected/)).toHaveCount(0);
   await expect(clock(p1)).toHaveAttribute("data-active-speed", "PAUSED");
   const players = [{ seat: p1, device: "101", id: "local-p1" }];
   if (withP2) players.push({ seat: p2, device: "202", id: "local-p2" });

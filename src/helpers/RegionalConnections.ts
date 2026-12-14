@@ -1,3 +1,4 @@
+import { MAX_REGIONAL_PLACEMENT_RADIUS } from "./BoardGrowth";
 import type {
   AcquireTileAction,
   FrontierTerritoryId,
@@ -13,7 +14,8 @@ import { tileConnectionDuration } from "./TerritoryConnections";
 import type { TerritoryTileView } from "./TerritoryMapState";
 
 /** Receipts cannot outgrow the largest board a fleet can unfold. */
-export const MAX_REGIONAL_CONNECTIONS = 400;
+export const MAX_REGIONAL_CONNECTIONS =
+  3 * MAX_REGIONAL_PLACEMENT_RADIUS * (MAX_REGIONAL_PLACEMENT_RADIUS + 1);
 
 const CITY = { q: 0, r: 0 };
 const hexDistance = (a: { q: number; r: number }, b: typeof a) =>
@@ -54,6 +56,8 @@ export function regionalConnectionQuotes(
   views: readonly TerritoryTileView[] = regionalMapViews(game),
 ): Map<TerritoryTileId, RegionalConnectionQuote> {
   const result = new Map<TerritoryTileId, RegionalConnectionQuote>();
+  if ((game.regionalConnections?.length ?? 0) >= MAX_REGIONAL_CONNECTIONS)
+    return result;
   const duration = tileConnectionDuration(game.difficulty);
   const towerMinute = game.date.minute + duration;
   // When each owned hex's route is live: wired land now, a tower under construction later.
