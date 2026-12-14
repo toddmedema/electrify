@@ -7,6 +7,7 @@ import {
   IconButton,
 } from "@mui/material";
 import type { CityType } from "../data/Cities";
+import { cityPickerName } from "../helpers/CityNames";
 import { ChevronLeftGlyph, ChevronRightGlyph } from "../components/base/Glyphs";
 import { revealControl } from "../components/base/RevealControl";
 
@@ -104,7 +105,7 @@ export default function CouchLocationPicker({
             .filter((city) => countryOf(city) === page.country)
             .map((city) => ({
               key: city.id,
-              label: city.name,
+              label: cityPickerName(city),
               disabled: isUnavailable?.(city),
               select: () => {
                 onChange(city);
@@ -121,13 +122,15 @@ export default function CouchLocationPicker({
       (row) => row.key === highlight && !("disabled" in row && row.disabled),
     ) ?? rows.find((row) => !("disabled" in row && row.disabled));
 
+  const locationLabel = value ? cityPickerName(value) : "Choose a city";
+
   return (
     <>
       <Button
         ref={trigger}
         className="couchLocationTrigger"
         variant="outlined"
-        aria-label={`Location: ${value?.name ?? "Choose a city"}`}
+        aria-label={`Location: ${locationLabel}`}
         aria-haspopup="dialog"
         onClick={() => {
           setHighlight(value?.region);
@@ -135,7 +138,7 @@ export default function CouchLocationPicker({
         }}
         endIcon={<ChevronRightGlyph />}
       >
-        {value?.name ?? "Choose a city"}
+        {locationLabel}
       </Button>
       <Dialog
         open={!!page}

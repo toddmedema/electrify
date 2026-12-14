@@ -89,6 +89,9 @@
     "NewYork": {
       "id": "NewYork",
       "name": "New York, NY",
+      "aliases": [
+        "New York City"
+      ],
       "region": "North America",
       "country": "United States",
       "admin": "NY",
@@ -646,6 +649,9 @@
     "Toronto": {
       "id": "Toronto",
       "name": "Toronto, ON",
+      "aliases": [
+        "Tkaronto"
+      ],
       "region": "North America",
       "country": "Canada",
       "admin": "ON",
@@ -659,6 +665,10 @@
     "Montreal": {
       "id": "Montreal",
       "name": "Montreal, QC",
+      "aliases": [
+        "Tiohtià:ke",
+        "Mooniyang"
+      ],
       "region": "North America",
       "country": "Canada",
       "admin": "QC",
@@ -686,6 +696,9 @@
     "Calgary": {
       "id": "Calgary",
       "name": "Calgary, AB",
+      "aliases": [
+        "Mohkinstsis"
+      ],
       "region": "North America",
       "country": "Canada",
       "admin": "AB",
@@ -712,6 +725,9 @@
     "Halifax": {
       "id": "Halifax",
       "name": "Halifax, NS",
+      "aliases": [
+        "Kjipuktuk"
+      ],
       "region": "North America",
       "country": "Canada",
       "admin": "NS",
@@ -726,6 +742,9 @@
     "Yellowknife": {
       "id": "Yellowknife",
       "name": "Yellowknife, NT",
+      "aliases": [
+        "Sǫ̀mbak'è"
+      ],
       "region": "North America",
       "country": "Canada",
       "admin": "NT",
@@ -753,6 +772,9 @@
     "MexicoCity": {
       "id": "MexicoCity",
       "name": "Mexico City, Mexico",
+      "aliases": [
+        "Ciudad de México"
+      ],
       "region": "North America",
       "country": "Mexico",
       "lat": 19.4326,
@@ -815,6 +837,9 @@
     "Havana": {
       "id": "Havana",
       "name": "Havana, Cuba",
+      "aliases": [
+        "La Habana"
+      ],
       "region": "North America",
       "country": "Cuba",
       "lat": 23.1136,
@@ -841,6 +866,9 @@
     "PortAuPrince": {
       "id": "PortAuPrince",
       "name": "Port-au-Prince, Haiti",
+      "aliases": [
+        "Pòtoprens"
+      ],
       "region": "North America",
       "country": "Haiti",
       "lat": 18.5944,
@@ -893,6 +921,9 @@
     "GuatemalaCity": {
       "id": "GuatemalaCity",
       "name": "Guatemala City, Guatemala",
+      "aliases": [
+        "Ciudad de Guatemala"
+      ],
       "region": "North America",
       "country": "Guatemala",
       "lat": 14.6349,
@@ -958,6 +989,9 @@
     "PanamaCity": {
       "id": "PanamaCity",
       "name": "Panama City, Panama",
+      "aliases": [
+        "Ciudad de Panamá"
+      ],
       "region": "North America",
       "country": "Panama",
       "lat": 8.9824,
@@ -1058,6 +1092,9 @@
     "Santiago": {
       "id": "Santiago",
       "name": "Santiago, Chile",
+      "aliases": [
+        "Santiago de Chile"
+      ],
       "region": "South America",
       "country": "Chile",
       "lat": -33.4489,
@@ -1071,6 +1108,9 @@
     "BuenosAires": {
       "id": "BuenosAires",
       "name": "Buenos Aires, Argentina",
+      "aliases": [
+        "Capital Federal"
+      ],
       "region": "South America",
       "country": "Argentina",
       "lat": -34.6037,
@@ -1184,6 +1224,9 @@
     "Salvador": {
       "id": "Salvador",
       "name": "Salvador, Brazil",
+      "aliases": [
+        "Salvador da Bahia"
+      ],
       "region": "South America",
       "country": "Brazil",
       "lat": -12.9777,
@@ -1313,6 +1356,9 @@
     "Edinburgh": {
       "id": "Edinburgh",
       "name": "Edinburgh, United Kingdom",
+      "aliases": [
+        "Dùn Èideann"
+      ],
       "region": "Europe",
       "country": "United Kingdom",
       "lat": 55.9533,
@@ -1326,6 +1372,9 @@
     "Dublin": {
       "id": "Dublin",
       "name": "Dublin, Ireland",
+      "aliases": [
+        "Baile Átha Cliath"
+      ],
       "region": "Europe",
       "country": "Ireland",
       "lat": 53.3498,
@@ -1351,6 +1400,9 @@
     "Marseille": {
       "id": "Marseille",
       "name": "Marseille, France",
+      "aliases": [
+        "Marseilles"
+      ],
       "region": "Europe",
       "country": "France",
       "lat": 43.2965,
@@ -1401,6 +1453,9 @@
     "Seville": {
       "id": "Seville",
       "name": "Seville, Spain",
+      "aliases": [
+        "Sevilla"
+      ],
       "region": "Europe",
       "country": "Spain",
       "lat": 37.3891,
@@ -1414,6 +1469,9 @@
     "Lisbon": {
       "id": "Lisbon",
       "name": "Lisbon, Portugal",
+      "aliases": [
+        "Lisboa"
+      ],
       "region": "Europe",
       "country": "Portugal",
       "lat": 38.7223,
@@ -1427,6 +1485,9 @@
     "Porto": {
       "id": "Porto",
       "name": "Porto, Portugal",
+      "aliases": [
+        "Oporto"
+      ],
       "region": "Europe",
       "country": "Portugal",
       "lat": 41.1579,
@@ -1440,6 +1501,9 @@
     "Rome": {
       "id": "Rome",
       "name": "Rome, Italy",
+      "aliases": [
+        "Roma"
+      ],
       "region": "Europe",
       "country": "Italy",
       "lat": 41.9028,
@@ -1453,6 +1517,9 @@
     "Milan": {
       "id": "Milan",
       "name": "Milan, Italy",
+      "aliases": [
+        "Milano"
+      ],
       "region": "Europe",
       "country": "Italy",
       "lat": 45.4642,
@@ -1465,6 +1532,9 @@
     "Naples": {
       "id": "Naples",
       "name": "Naples, Italy",
+      "aliases": [
+        "Napoli"
+      ],
       "region": "Europe",
       "country": "Italy",
       "lat": 40.8518,
@@ -1503,6 +1573,9 @@
     "Munich": {
       "id": "Munich",
       "name": "Munich, Germany",
+      "aliases": [
+        "München"
+      ],
       "region": "Europe",
       "country": "Germany",
       "lat": 48.1351,
@@ -1540,6 +1613,9 @@
     "Cologne": {
       "id": "Cologne",
       "name": "Cologne, Germany",
+      "aliases": [
+        "Köln"
+      ],
       "region": "Europe",
       "country": "Germany",
       "lat": 50.9375,
@@ -1552,6 +1628,9 @@
     "Vienna": {
       "id": "Vienna",
       "name": "Vienna, Austria",
+      "aliases": [
+        "Wien"
+      ],
       "region": "Europe",
       "country": "Austria",
       "lat": 48.2082,
@@ -1576,6 +1655,9 @@
     "Geneva": {
       "id": "Geneva",
       "name": "Geneva, Switzerland",
+      "aliases": [
+        "Genève"
+      ],
       "region": "Europe",
       "country": "Switzerland",
       "lat": 46.2044,
@@ -1614,6 +1696,10 @@
     "Brussels": {
       "id": "Brussels",
       "name": "Brussels, Belgium",
+      "aliases": [
+        "Bruxelles",
+        "Brussel"
+      ],
       "region": "Europe",
       "country": "Belgium",
       "lat": 50.8503,
@@ -1627,6 +1713,9 @@
     "Copenhagen": {
       "id": "Copenhagen",
       "name": "Copenhagen, Denmark",
+      "aliases": [
+        "København"
+      ],
       "region": "Europe",
       "country": "Denmark",
       "lat": 55.6761,
@@ -1692,6 +1781,9 @@
     "Gothenburg": {
       "id": "Gothenburg",
       "name": "Gothenburg, Sweden",
+      "aliases": [
+        "Göteborg"
+      ],
       "region": "Europe",
       "country": "Sweden",
       "lat": 57.7089,
@@ -1705,6 +1797,9 @@
     "Helsinki": {
       "id": "Helsinki",
       "name": "Helsinki, Finland",
+      "aliases": [
+        "Helsingfors"
+      ],
       "region": "Europe",
       "country": "Finland",
       "lat": 60.1699,
@@ -1731,6 +1826,9 @@
     "Warsaw": {
       "id": "Warsaw",
       "name": "Warsaw, Poland",
+      "aliases": [
+        "Warszawa"
+      ],
       "region": "Europe",
       "country": "Poland",
       "lat": 52.2297,
@@ -1743,6 +1841,9 @@
     "Krakow": {
       "id": "Krakow",
       "name": "Krakow, Poland",
+      "aliases": [
+        "Cracow"
+      ],
       "region": "Europe",
       "country": "Poland",
       "lat": 50.0647,
@@ -1755,6 +1856,9 @@
     "Prague": {
       "id": "Prague",
       "name": "Prague, Czechia",
+      "aliases": [
+        "Praha"
+      ],
       "region": "Europe",
       "country": "Czechia",
       "lat": 50.0755,
@@ -1779,6 +1883,9 @@
     "Bucharest": {
       "id": "Bucharest",
       "name": "Bucharest, Romania",
+      "aliases": [
+        "București"
+      ],
       "region": "Europe",
       "country": "Romania",
       "lat": 44.4268,
@@ -1803,6 +1910,9 @@
     "Belgrade": {
       "id": "Belgrade",
       "name": "Belgrade, Serbia",
+      "aliases": [
+        "Beograd"
+      ],
       "region": "Europe",
       "country": "Serbia",
       "lat": 44.7866,
@@ -1827,6 +1937,9 @@
     "Athens": {
       "id": "Athens",
       "name": "Athens, Greece",
+      "aliases": [
+        "Athína"
+      ],
       "region": "Europe",
       "country": "Greece",
       "lat": 37.9838,
@@ -1840,6 +1953,9 @@
     "Kyiv": {
       "id": "Kyiv",
       "name": "Kyiv, Ukraine",
+      "aliases": [
+        "Kiev"
+      ],
       "region": "Europe",
       "country": "Ukraine",
       "lat": 50.4501,
@@ -1902,6 +2018,9 @@
     "Moscow": {
       "id": "Moscow",
       "name": "Moscow, Russia",
+      "aliases": [
+        "Moskva"
+      ],
       "region": "Europe",
       "country": "Russia",
       "lat": 55.7558,
@@ -2016,6 +2135,9 @@
     "Jeddah": {
       "id": "Jeddah",
       "name": "Jeddah, Saudi Arabia",
+      "aliases": [
+        "Jiddah"
+      ],
       "region": "Middle East",
       "country": "Saudi Arabia",
       "lat": 21.4858,
@@ -2080,6 +2202,9 @@
     "Tehran": {
       "id": "Tehran",
       "name": "Tehran, Iran",
+      "aliases": [
+        "Teheran"
+      ],
       "region": "Middle East",
       "country": "Iran",
       "lat": 35.6892,
@@ -2104,6 +2229,9 @@
     "Beirut": {
       "id": "Beirut",
       "name": "Beirut, Lebanon",
+      "aliases": [
+        "Beyrouth"
+      ],
       "region": "Middle East",
       "country": "Lebanon",
       "lat": 33.8938,
@@ -2143,6 +2271,10 @@
     "Jerusalem": {
       "id": "Jerusalem",
       "name": "Jerusalem, Israel",
+      "aliases": [
+        "Al-Quds",
+        "Yerushalayim"
+      ],
       "region": "Middle East",
       "country": "Israel",
       "lat": 31.7683,
@@ -2181,6 +2313,9 @@
     "Yerevan": {
       "id": "Yerevan",
       "name": "Yerevan, Armenia",
+      "aliases": [
+        "Erevan"
+      ],
       "region": "Caucasus",
       "country": "Armenia",
       "lat": 40.1792,
@@ -2193,6 +2328,9 @@
     "Tashkent": {
       "id": "Tashkent",
       "name": "Tashkent, Uzbekistan",
+      "aliases": [
+        "Toshkent"
+      ],
       "region": "Central Asia",
       "country": "Uzbekistan",
       "lat": 41.2995,
@@ -2205,6 +2343,9 @@
     "Almaty": {
       "id": "Almaty",
       "name": "Almaty, Kazakhstan",
+      "aliases": [
+        "Alma-Ata"
+      ],
       "region": "Central Asia",
       "country": "Kazakhstan",
       "lat": 43.222,
@@ -2217,6 +2358,9 @@
     "Astana": {
       "id": "Astana",
       "name": "Astana, Kazakhstan",
+      "aliases": [
+        "Nur-Sultan"
+      ],
       "region": "Central Asia",
       "country": "Kazakhstan",
       "lat": 51.1694,
@@ -2241,6 +2385,9 @@
     "Cairo": {
       "id": "Cairo",
       "name": "Cairo, Egypt",
+      "aliases": [
+        "Al Qāhirah"
+      ],
       "region": "Africa",
       "country": "Egypt",
       "lat": 30.0444,
@@ -2266,6 +2413,9 @@
     "Casablanca": {
       "id": "Casablanca",
       "name": "Casablanca, Morocco",
+      "aliases": [
+        "Dar al-Bayda"
+      ],
       "region": "Africa",
       "country": "Morocco",
       "lat": 33.5731,
@@ -2279,6 +2429,9 @@
     "Marrakesh": {
       "id": "Marrakesh",
       "name": "Marrakesh, Morocco",
+      "aliases": [
+        "Marrakech"
+      ],
       "region": "Africa",
       "country": "Morocco",
       "lat": 31.6295,
@@ -2291,6 +2444,9 @@
     "Algiers": {
       "id": "Algiers",
       "name": "Algiers, Algeria",
+      "aliases": [
+        "Alger"
+      ],
       "region": "Africa",
       "country": "Algeria",
       "lat": 36.7538,
@@ -2454,6 +2610,9 @@
     "AddisAbaba": {
       "id": "AddisAbaba",
       "name": "Addis Ababa, Ethiopia",
+      "aliases": [
+        "Finfinne"
+      ],
       "region": "Africa",
       "country": "Ethiopia",
       "lat": 9.03,
@@ -2614,6 +2773,9 @@
     "Johannesburg": {
       "id": "Johannesburg",
       "name": "Johannesburg, South Africa",
+      "aliases": [
+        "eGoli"
+      ],
       "region": "Africa",
       "country": "South Africa",
       "lat": -26.2041,
@@ -2626,6 +2788,10 @@
     "CapeTown": {
       "id": "CapeTown",
       "name": "Cape Town, South Africa",
+      "aliases": [
+        "Kaapstad",
+        "eKapa"
+      ],
       "region": "Africa",
       "country": "South Africa",
       "lat": -33.9249,
@@ -2639,6 +2805,9 @@
     "Durban": {
       "id": "Durban",
       "name": "Durban, South Africa",
+      "aliases": [
+        "eThekwini"
+      ],
       "region": "Africa",
       "country": "South Africa",
       "lat": -29.8587,
@@ -2652,6 +2821,9 @@
     "Antananarivo": {
       "id": "Antananarivo",
       "name": "Antananarivo, Madagascar",
+      "aliases": [
+        "Tananarive"
+      ],
       "region": "Africa",
       "country": "Madagascar",
       "lat": -18.8792,
@@ -2689,6 +2861,9 @@
     "Mumbai": {
       "id": "Mumbai",
       "name": "Mumbai, India",
+      "aliases": [
+        "Bombay"
+      ],
       "region": "South Asia",
       "country": "India",
       "lat": 19.076,
@@ -2717,6 +2892,9 @@
     "Chennai": {
       "id": "Chennai",
       "name": "Chennai, India",
+      "aliases": [
+        "Madras"
+      ],
       "region": "South Asia",
       "country": "India",
       "lat": 13.0827,
@@ -2730,6 +2908,9 @@
     "Kolkata": {
       "id": "Kolkata",
       "name": "Kolkata, India",
+      "aliases": [
+        "Calcutta"
+      ],
       "region": "South Asia",
       "country": "India",
       "lat": 22.5726,
@@ -2754,6 +2935,10 @@
     "Ahmedabad": {
       "id": "Ahmedabad",
       "name": "Ahmedabad, India",
+      "aliases": [
+        "Amdavad",
+        "Ahmadabad"
+      ],
       "region": "South Asia",
       "country": "India",
       "lat": 23.0225,
@@ -2852,6 +3037,9 @@
     "Chittagong": {
       "id": "Chittagong",
       "name": "Chittagong, Bangladesh",
+      "aliases": [
+        "Chattogram"
+      ],
       "region": "South Asia",
       "country": "Bangladesh",
       "lat": 22.3569,
@@ -2981,6 +3169,9 @@
     "Busan": {
       "id": "Busan",
       "name": "Busan, South Korea",
+      "aliases": [
+        "Pusan"
+      ],
       "region": "East Asia",
       "country": "South Korea",
       "lat": 35.1796,
@@ -2994,6 +3185,9 @@
     "Beijing": {
       "id": "Beijing",
       "name": "Beijing, China",
+      "aliases": [
+        "Peking"
+      ],
       "region": "East Asia",
       "country": "China",
       "lat": 39.9042,
@@ -3019,6 +3213,9 @@
     "Guangzhou": {
       "id": "Guangzhou",
       "name": "Guangzhou, China",
+      "aliases": [
+        "Canton"
+      ],
       "region": "East Asia",
       "country": "China",
       "lat": 23.1291,
@@ -3155,6 +3352,9 @@
     "Ulaanbaatar": {
       "id": "Ulaanbaatar",
       "name": "Ulaanbaatar, Mongolia",
+      "aliases": [
+        "Ulan Bator"
+      ],
       "region": "East Asia",
       "country": "Mongolia",
       "lat": 47.8864,
@@ -3204,6 +3404,9 @@
     "Bangkok": {
       "id": "Bangkok",
       "name": "Bangkok, Thailand",
+      "aliases": [
+        "Krung Thep Maha Nakhon"
+      ],
       "region": "Southeast Asia",
       "country": "Thailand",
       "lat": 13.7563,
@@ -3229,6 +3432,9 @@
     "HoChiMinhCity": {
       "id": "HoChiMinhCity",
       "name": "Ho Chi Minh City, Vietnam",
+      "aliases": [
+        "Saigon"
+      ],
       "region": "Southeast Asia",
       "country": "Vietnam",
       "lat": 10.8231,
@@ -3267,6 +3473,9 @@
     "Vientiane": {
       "id": "Vientiane",
       "name": "Vientiane, Laos",
+      "aliases": [
+        "Viangchan"
+      ],
       "region": "Southeast Asia",
       "country": "Laos",
       "lat": 17.9757,
@@ -3279,6 +3488,9 @@
     "Yangon": {
       "id": "Yangon",
       "name": "Yangon, Myanmar",
+      "aliases": [
+        "Rangoon"
+      ],
       "region": "Southeast Asia",
       "country": "Myanmar",
       "lat": 16.8661,
@@ -3371,6 +3583,9 @@
     "Manila": {
       "id": "Manila",
       "name": "Manila, Philippines",
+      "aliases": [
+        "Maynila"
+      ],
       "region": "Southeast Asia",
       "country": "Philippines",
       "lat": 14.5995,
@@ -3397,6 +3612,9 @@
     "Davao": {
       "id": "Davao",
       "name": "Davao, Philippines",
+      "aliases": [
+        "Dabaw"
+      ],
       "region": "Southeast Asia",
       "country": "Philippines",
       "lat": 7.1907,
@@ -3436,6 +3654,9 @@
     "Melbourne": {
       "id": "Melbourne",
       "name": "Melbourne, Australia",
+      "aliases": [
+        "Naarm"
+      ],
       "region": "Oceania",
       "country": "Australia",
       "lat": -37.8136,
@@ -3449,6 +3670,9 @@
     "Brisbane": {
       "id": "Brisbane",
       "name": "Brisbane, Australia",
+      "aliases": [
+        "Meanjin"
+      ],
       "region": "Oceania",
       "country": "Australia",
       "lat": -27.4698,
@@ -3462,6 +3686,9 @@
     "Perth": {
       "id": "Perth",
       "name": "Perth, Australia",
+      "aliases": [
+        "Boorloo"
+      ],
       "region": "Oceania",
       "country": "Australia",
       "lat": -31.9505,
@@ -3475,6 +3702,9 @@
     "Adelaide": {
       "id": "Adelaide",
       "name": "Adelaide, Australia",
+      "aliases": [
+        "Tarntanya"
+      ],
       "region": "Oceania",
       "country": "Australia",
       "lat": -34.9285,
@@ -3488,6 +3718,9 @@
     "Hobart": {
       "id": "Hobart",
       "name": "Hobart, Australia",
+      "aliases": [
+        "nipaluna"
+      ],
       "region": "Oceania",
       "country": "Australia",
       "lat": -42.8821,
@@ -3501,6 +3734,9 @@
     "Darwin": {
       "id": "Darwin",
       "name": "Darwin, Australia",
+      "aliases": [
+        "Garramilla"
+      ],
       "region": "Oceania",
       "country": "Australia",
       "lat": -12.4634,
@@ -3526,6 +3762,9 @@
     "AliceSprings": {
       "id": "AliceSprings",
       "name": "Alice Springs, Australia",
+      "aliases": [
+        "Mparntwe"
+      ],
       "region": "Oceania",
       "country": "Australia",
       "lat": -23.698,
@@ -3538,6 +3777,9 @@
     "Auckland": {
       "id": "Auckland",
       "name": "Auckland, New Zealand",
+      "aliases": [
+        "Tāmaki Makaurau"
+      ],
       "region": "Oceania",
       "country": "New Zealand",
       "lat": -36.8485,
@@ -3551,6 +3793,9 @@
     "Wellington": {
       "id": "Wellington",
       "name": "Wellington, New Zealand",
+      "aliases": [
+        "Te Whanganui-a-Tara"
+      ],
       "region": "Oceania",
       "country": "New Zealand",
       "lat": -41.2865,
@@ -3564,6 +3809,9 @@
     "Christchurch": {
       "id": "Christchurch",
       "name": "Christchurch, New Zealand",
+      "aliases": [
+        "Ōtautahi"
+      ],
       "region": "Oceania",
       "country": "New Zealand",
       "lat": -43.5321,
@@ -3577,6 +3825,9 @@
     "Queenstown": {
       "id": "Queenstown",
       "name": "Queenstown, New Zealand",
+      "aliases": [
+        "Tāhuna"
+      ],
       "region": "Oceania",
       "country": "New Zealand",
       "lat": -45.0312,

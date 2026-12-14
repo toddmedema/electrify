@@ -663,9 +663,12 @@ test(
     await expect(
       guest.getByRole("button", { name: "I'm ready" }),
     ).toBeDisabled();
-    await city.fill("Helsinki");
+    await city.fill("Helsingfors");
     await host
-      .getByRole("option", { name: "Helsinki, Finland", exact: true })
+      .getByRole("option", {
+        name: "Helsinki (Helsingfors), Finland",
+        exact: true,
+      })
       .click();
     await expect(
       guest.getByText(

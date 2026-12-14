@@ -154,6 +154,27 @@ it.each(["Bangalore", "Bengaluru, India", "Bangalore, India"])(
   },
 );
 
+it.each(["Bruxelles", "Brussel, Belgium"])(
+  "finds one Brussels option when searching for %s",
+  async (query) => {
+    const user = userEvent.setup();
+    const brussels = catalogue.cities.Brussels;
+    const onChange = jest.fn();
+    render(
+      <LocationPicker locations={[...cities, brussels]} onChange={onChange} />,
+    );
+
+    await user.type(screen.getByRole("combobox"), query);
+    const options = screen.getAllByRole("option");
+    expect(options).toHaveLength(1);
+    expect(options[0]).toHaveAccessibleName(
+      "Brussels (Bruxelles, Brussel), Belgium",
+    );
+    await user.click(options[0]);
+    expect(onChange).toHaveBeenCalledWith(brussels);
+  },
+);
+
 it("releases the search field after choosing a city with the keyboard", async () => {
   const user = userEvent.setup();
   const onChange = jest.fn();

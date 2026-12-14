@@ -17,7 +17,8 @@ import {
   useMediaQuery,
 } from "@mui/material";
 import { Tooltip, TooltipGroup } from "./ThemedTooltip";
-import { CityType } from "../../data/Cities";
+import type { CityType } from "../../data/Cities";
+import { cityPickerName } from "../../helpers/CityNames";
 import {
   getInterfaceScale,
   subscribeInterfaceScale,
@@ -144,8 +145,16 @@ export default function LocationPicker({
     const byId = new Map(locations.map((location) => [location.id, location]));
     const filterOptions = createFilterOptions<string>({
       stringify: (id) => {
-        const { name, aliases } = byId.get(id)!;
-        return [name, ...(aliases ?? [])].join(" ");
+        const city = byId.get(id)!;
+        const { name, aliases } = city;
+        if (!aliases?.length) return name;
+        const separator = name.indexOf(",");
+        const qualifier = separator === -1 ? "" : name.slice(separator);
+        return [
+          name,
+          cityPickerName(city),
+          ...aliases.map((alias) => alias + qualifier),
+        ].join("\n");
       },
     });
     return { byId, ids: [...byId.keys()], filterOptions };
@@ -571,10 +580,12 @@ export default function LocationPicker({
             filterOptions={searchCities.filterOptions}
             groupBy={(id) => searchCities.byId.get(id)!.region}
             getOptionKey={(id) => id}
-            getOptionLabel={(id) =>
-              searchCities.byId.get(id)?.name ??
-              (value?.id === id ? value.name : id)
-            }
+            getOptionLabel={(id) => {
+              const city =
+                searchCities.byId.get(id) ??
+                (value?.id === id ? value : undefined);
+              return city ? cityPickerName(city) : id;
+            }}
             getOptionDisabled={(id) =>
               !!isLocationUnavailable?.(searchCities.byId.get(id)!)
             }
@@ -592,7 +603,7 @@ export default function LocationPicker({
                   }
                 >
                   <div>
-                    {location.name}
+                    {cityPickerName(location)}
                     {isLocationUnavailable?.(location) && (
                       <Typography
                         variant="caption"
@@ -854,7 +865,7 @@ export default function LocationPicker({
               setMenuAnchor(null);
             }}
           >
-            {location.name}{" "}
+            {cityPickerName(location)}{" "}
             {locationDetail(location) && `— ${locationDetail(location)}`}
           </MenuItem>
         ))}
