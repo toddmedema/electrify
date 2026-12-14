@@ -2105,6 +2105,21 @@ async function verifyMonthlyBankruptcyResults(
     : { "101": ["confirm"] };
 
   await page.getByRole("button", { name: "Local Co-op", exact: true }).click();
+  const setup = localSetup(page);
+  if (withP2) {
+    // Pick a different logo by pointer, then finish a saved campaign in the same shell.
+    await holdToJoin(couch, "101", "202");
+    await expect(logoGrids(setup)).toHaveCount(2);
+    await logoGrids(setup)
+      .first()
+      .getByRole("button", { name: "Pylon", exact: true })
+      .click();
+    await couch.input({ "202": ["confirm"] });
+    await expect(
+      setup.getByRole("img", { name: "Pylon", exact: true }),
+    ).toBeVisible();
+    await expect(startCoop(page)).toBeVisible();
+  }
   await page.getByRole("button", { name: "Load multiplayer save" }).click();
   await page.getByRole("button", { name: /^Resume Local campaign/ }).click();
   const review = page.getByRole("button", {
@@ -2181,6 +2196,15 @@ async function verifyMonthlyBankruptcyResults(
   await couch.input({ [requester]: ["confirm"] });
   await expect.poll(() => couch.seats.size).toBe(0);
   await expect(coOpTitle(page)).toBeVisible();
+  if (withP2) {
+    await holdToJoin(couch, "101", "202");
+    await expect(logoGrids(setup)).toHaveCount(2);
+    await expect(
+      logoGrids(setup)
+        .first()
+        .getByRole("button", { name: "Pylon", exact: true }),
+    ).toHaveAttribute("data-couch-cursor", "true");
+  }
   const finished = couch.checkpoint()!;
   expect(finished.outcomes).toMatchObject({
     "local-p1": { outcome: "bankrupt" },
