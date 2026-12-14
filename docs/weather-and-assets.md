@@ -49,6 +49,11 @@ resumed.
 To add somewhere that isn't listed, add it to `scripts/cities.json` and fetch it. The `id` must match
 the generated weather filename and the location references in the game data.
 
+Cities can declare an `aliases` array in `scripts/cities.json` for common former names,
+alternate spellings, or local names still in use after 2000. The location pickers show
+them in parentheses, and city search finds the same entry by any of its names. After
+editing aliases, run `npm run fetch-weather -- --reindex` to update the catalogue from disk.
+
 To enable offshore wind for a location, add a representative sea coordinate in its `offshore`
 field. Fetching a location that has no weather file downloads both points. If its onshore weather
 already exists, the fetcher downloads only the offshore history and adds it to the existing binary,

@@ -261,6 +261,14 @@ const RESEARCHED_REGIONS: Readonly<Partial<Record<string, ResearchedRegion>>> =
       ],
       treeCover: "sparse",
     },
+    Bengaluru: {
+      city: "Bengaluru",
+      utility: [
+        [2002, "Bangalore Electricity Supply Company"],
+        [2000, "Karnataka Power Transmission Corporation"],
+        [1973, "Karnataka Electricity Board"],
+      ],
+    },
     BurlingtonVT: {
       city: "Burlington",
       utility: [[1905, "Burlington Electric Department"]],

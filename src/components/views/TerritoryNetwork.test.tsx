@@ -6,6 +6,7 @@ import cloneDeep from "lodash.clonedeep";
 import {
   act,
   fireEvent,
+  isInaccessible,
   render,
   screen,
   waitFor,
@@ -1393,8 +1394,11 @@ it("opens the capacity upgrade directly from the tile actions", async () => {
   ).toBeVisible();
 });
 
+const buildRail = () =>
+  within(screen.getByRole("complementary", { name: "Build facilities" }));
+
 function setGeneratorCapacity(tick: number) {
-  fireEvent.click(screen.getByRole("button", { name: /Generators:/ }));
+  fireEvent.click(buildRail().getByRole("button", { name: /Generators:/ }));
   fireEvent.change(screen.getByRole("slider", { name: "Generator capacity" }), {
     target: { value: String(tick) },
   });
@@ -1512,7 +1516,7 @@ it("switches between a surveyed hydro site and an off-map dam at the project siz
   show(game, 1280);
   setGeneratorCapacity(wToSliderTick(20e6));
   await openProjectPlanner(
-    screen.getByRole("button", { name: "Choose sites for Hydro" }),
+    buildRail().getByRole("button", { name: "Choose sites for Hydro" }),
   );
   const planner = () => within(surface());
   inspect(conemaugh.id);
@@ -1520,19 +1524,23 @@ it("switches between a surveyed hydro site and an off-map dam at the project siz
     planner().getByText(/^20MW$/, { selector: ".projectQuoteTiming dd" }),
   ).toBeVisible();
   expect(planner().getByRole("button", { name: "Cash" })).toBeEnabled();
-  const conemaughButton = screen.getByRole("button", {
-    name: `Inspect ${conemaugh.id}`,
-  });
-  const riverButton = screen.getByRole("button", {
-    name: `Inspect ${river.id}`,
-  });
+  // Check the target's accessible role and name without scanning every map button.
+  const inspectButton = (id: TerritoryTileId) => {
+    const button = screen.getByTestId(`tile-${id}`);
+    expect(button).toHaveRole("button");
+    expect(button).toHaveAccessibleName(`Inspect ${id}`);
+    expect(isInaccessible(button)).toBe(false);
+    return button;
+  };
+  const conemaughButton = inspectButton(conemaugh.id);
+  const riverButton = inspectButton(river.id);
   fireEvent.focus(riverButton);
   fireEvent.click(riverButton);
   expect(conemaughButton).toHaveAttribute("aria-pressed", "true");
   expect(planner().getByRole("button", { name: "Cash" })).toBeEnabled();
   fireEvent.click(planner().getByRole("button", { name: "Cancel" }));
   await openProjectPlanner(
-    screen.getByRole("button", { name: "Choose sites for Hydro" }),
+    buildRail().getByRole("button", { name: "Choose sites for Hydro" }),
   );
   fireEvent.click(
     planner().getByRole("button", { name: "Off-map hydro sites" }),
@@ -1569,7 +1577,7 @@ it("switches between a surveyed hydro site and an off-map dam at the project siz
     screen.queryByRole("button", { name: "Loan" }),
   ).not.toBeInTheDocument();
 
-  fireEvent.click(screen.getByRole("button", { name: /Generators:/ }));
+  fireEvent.click(buildRail().getByRole("button", { name: /Generators:/ }));
   const slider = screen.getByRole("slider", { name: "Generator capacity" });
   fireEvent.keyDown(slider, { key: "End" });
   await act(async () => Promise.resolve());
@@ -1577,9 +1585,7 @@ it("switches between a surveyed hydro site and an off-map dam at the project siz
   expect(
     planner().getByRole("heading", { name: "Hydro · 20MW" }),
   ).toBeVisible();
-  expect(
-    screen.getByRole("button", { name: `Inspect ${conemaugh.id}` }),
-  ).toHaveAttribute("aria-pressed", "true");
+  expect(inspectButton(conemaugh.id)).toHaveAttribute("aria-pressed", "true");
   expect(planner().getByRole("button", { name: "Cash" })).toBeEnabled();
 });
 

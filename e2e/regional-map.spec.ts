@@ -36,6 +36,33 @@ async function startRegionalGame(page: Page, scenario = 100) {
   await expect(regionalMap(page)).toBeVisible();
 }
 
+test("starts a Bengaluru map by searching for Bangalore @phone @minimum-phone", async ({
+  page,
+}) => {
+  await openCustomSetup(page);
+
+  const search = page.getByRole("combobox", { name: "Search playable cities" });
+  await search.fill("Bangalore");
+  await page
+    .getByRole("option", { name: "Bengaluru (Bangalore), India", exact: true })
+    .click();
+  await expect(search).toHaveValue("Bengaluru (Bangalore), India");
+
+  const start = page
+    .locator("#topbar")
+    .getByRole("button", { name: "Start", exact: true });
+  await expect(start).toBeEnabled({ timeout: 30000 });
+  await start.click();
+  await expect(regionalMap(page)).toBeVisible();
+  await waitForSavedGame(
+    page,
+    (game) =>
+      game.location?.id === "Bengaluru" &&
+      game.location.name === "Bengaluru, India",
+    "the custom game saves its canonical Bengaluru location",
+  );
+});
+
 test("builds a named off-map hydro project and saves its dam identity @minimum-phone", async ({
   page,
 }) => {

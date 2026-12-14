@@ -32,6 +32,11 @@
   white-space: nowrap;
 }
 
+#topbar .gameCompactClock.gameStatusValue.weak {
+  color: var(--font-color-primary);
+  white-space: nowrap;
+}
+
 #topbar {
   --clock-face-size: 48px;
 }
