@@ -1,3 +1,5 @@
+import { projectReview, projectSiteQuote } from "../helpers/ProjectBuild";
+import { regionalMapViews } from "../helpers/RegionalMap";
 import * as Economy from "../data/Economy";
 import { loanBalanceAfterTicks } from "../helpers/Financials";
 import { TICKS_PER_MONTH, TICK_MINUTES } from "../Constants";
@@ -11,6 +13,7 @@ import reducer, {
   generateForecastTimeline,
   tickState,
   sellFacility,
+  retrofitFacility,
   buildFacility,
   delta,
 } from "../reducers/Game";
@@ -459,4 +462,91 @@ it("restores acquisition deadline receipts during the verdict fallback", () => {
       false,
     ),
   ).toBeUndefined();
+});
+
+it.each([true, false])(
+  "reopens an inflated municipal purchase before CPI loads (financed %s)",
+  (financed) => {
+    const targetId = "middlebury-municipal-light";
+    const opening = ready(targetId);
+    runMonths(opening, 12);
+    const quote = acquisitionQuote(opening, targetId)!;
+    const bought = reducer(
+      opening,
+      acquireUtility({ targetId, financed, quoteKey: quote.quoteKey }),
+    );
+    const wire = JSON.parse(JSON.stringify(serializeSave(bought)));
+    expect(wire.game.utilityExpansion.networkAssets).toHaveLength(1);
+    const cold = jest.spyOn(Economy, "hasEconomy").mockReturnValue(false);
+    try {
+      expect(parseSave(wire)).not.toBeNull();
+    } finally {
+      cold.mockRestore();
+    }
+    expect(parseSave(wire)).not.toBeNull();
+    if (financed) {
+      const edited = cloneDeep(wire);
+      edited.game.utilityExpansion.loans[0].principal += 1000;
+      expect(parseSave(edited)).toBeNull();
+    }
+    wire.game.utilityExpansion.networkAssets[0].initialValue += 1000;
+    expect(parseSave(wire)).toBeNull();
+  },
+);
+it("resumes the converted Vergennes peaker with its original identity", () => {
+  const game = buy(ready("vergennes-electric"), "vergennes-electric");
+  const plant = game.facilities.find(
+    (f) => f.startingAssetId === "scenario-116-vergennes-peaker",
+  )!;
+  const upgraded = copyOfficialGame(
+    reducer(
+      game,
+      retrofitFacility({ facilityId: plant.id, upgrade: "combinedCycle" }),
+    ),
+  );
+  runMonths(upgraded, 6);
+  const converted = upgraded.facilities.find((f) => f.id === plant.id)!;
+  expect(converted.gasCycle).toBe("combined");
+  const resumed = roundtrip(upgraded);
+  const asset = resumed.facilities.find((f) => f.id === plant.id)!;
+  expect(asset.peakW).toBe(plant.peakW);
+  asset.gasCycle = "simple";
+  expect(validUtilityExpansion(resumed)).toBe(false);
+  asset.gasCycle = "combined";
+  asset.name = plant.name;
+  expect(validUtilityExpansion(resumed)).toBe(false);
+});
+it("builds Solar on the wired parcel after selling Middlebury oil", () => {
+  const game = buy(
+    ready("middlebury-municipal-light"),
+    "middlebury-municipal-light",
+  );
+  const plant = game.facilities.find(
+    (f) => f.startingAssetId === "scenario-116-middlebury-oil",
+  )!;
+  const tileId = regionalMapViews(game).find(
+    (v) => v.operatingFacility?.id === plant.id,
+  )!.tile.id;
+  const sold = reducer(game, sellFacility(plant.id));
+  expect(
+    regionalMapViews(sold).find((v) => v.tile.id === tileId),
+  ).toMatchObject({ reserved: false, buildSite: true, developed: true });
+  const site = projectSiteQuote(
+    sold,
+    { name: "Solar", fuel: "Solar", peakW: 1e6 },
+    tileId,
+  );
+  if (!site.facility || !site.tile) throw new Error("No solar quote");
+  const built = reducer(
+    sold,
+    buildFacility({
+      facility: site.facility,
+      financed: false,
+      tileId,
+      reviewKey: projectReview(sold, site, false).buildKey,
+    }),
+  );
+  expect(
+    roundtrip(built).facilities.find((f) => f.tileId === tileId)?.fuel,
+  ).toBe("Solar");
 });
