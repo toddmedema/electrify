@@ -12,6 +12,12 @@ import { getDesktop } from "../Desktop";
 import { firebaseAppAuth, login } from "../Globals";
 import type { GameType } from "../Types";
 import { CUSTOM_SCENARIO_ID } from "../data/Scenarios";
+import { activeScenario } from "../helpers/GameSelectors";
+import {
+  coopScoreBoard,
+  notifyCoopScoreSaved,
+  winningScore,
+} from "./Leaderboard";
 import { store, useAppSelector } from "../Store";
 import { multiplayerSnapshot, quit } from "../reducers/GameActions";
 import { navigate } from "../reducers/Card";
@@ -82,11 +88,12 @@ export default function MultiplayerRoot() {
   // The host has opened the scenario screens for the lobby; guests follow once it publishes.
   const choosing = useRef(false);
   const [watching, setWatching] = useState<string>();
+  const [scoreApi] = useState(createCrossplayApi);
   const [session] = useState(
     () =>
       new MultiplayerSession(
         onlineSessionServices(
-          createCrossplayApi(),
+          scoreApi,
           () => currentSteamName.current ?? store.getState().user.displayName,
         ),
         async () => (await import("./WorkerClient")).createMultiplayerWorker(),
@@ -330,6 +337,7 @@ export default function MultiplayerRoot() {
               command: (command) => session.command(command),
               submit: (command) => session.submit(command),
               activity: (reason) => session.setActivity(reason),
+              scenarioOutlook: (open) => session.setScenarioOutlook(open),
               leave: (options) => session.leave(options),
               exportSave: () => session.exportSave(),
             });
@@ -374,6 +382,8 @@ export default function MultiplayerRoot() {
     const stopCoop = session.subscribe(syncCoop);
     const stopStore = store.subscribe(syncCoop);
     registerCoopControls({
+      readScores: (board, signal, retry) =>
+        scoreApi.request("scores/read", board, { signal, userAction: retry }),
       start: (spec) => {
         if (
           spec.scenarioId !== CUSTOM_SCENARIO_ID ||
@@ -490,6 +500,7 @@ export default function MultiplayerRoot() {
     };
   }, [
     session,
+    scoreApi,
     syncCoop,
     leaveLobby,
     copyCode,
@@ -609,6 +620,50 @@ export default function MultiplayerRoot() {
     hasView &&
     !interrupted &&
     (complete || (!!ending && watching !== endingKey));
+  const finishedView =
+    host && complete && !interrupted ? state.view : undefined;
+  const finishedGame = finishedView?.game;
+  const playerCount = finishedView?.grids.length ?? 0;
+  const board =
+    finishedGame &&
+    coopScoreBoard(
+      activeScenario(finishedGame),
+      finishedGame.difficulty,
+      playerCount,
+    );
+  const entry =
+    board &&
+    winningScore(finishedGame?.multiplayer?.results ?? [], playerCount);
+  const submission = entry && board && JSON.stringify({ ...board, ...entry });
+  const completedMatch = submission ? finishedView?.matchId : undefined;
+  const [scoreAttempt, setScoreAttempt] = useState(0);
+  const [scoreStatus, setScoreStatus] = useState<{
+    matchId: string;
+    state: "saving" | "saved" | "failed";
+  }>();
+  useEffect(() => {
+    if (!submission || !completedMatch) return;
+    let active = true;
+    setScoreStatus({ matchId: completedMatch, state: "saving" });
+    void scoreApi
+      .request("scores/submit", JSON.parse(submission), {
+        userAction: scoreAttempt > 0,
+      })
+      .then(
+        () => {
+          notifyCoopScoreSaved();
+          if (active)
+            setScoreStatus({ matchId: completedMatch, state: "saved" });
+        },
+        () => {
+          if (active)
+            setScoreStatus({ matchId: completedMatch, state: "failed" });
+        },
+      );
+    return () => {
+      active = false;
+    };
+  }, [completedMatch, submission, scoreApi, scoreAttempt]);
 
   return (
     <>
@@ -683,6 +738,12 @@ export default function MultiplayerRoot() {
           selfId={state.lobby.selfId}
           onWatch={() => setWatching(endingKey)}
           working={finishing}
+          scoreStatus={
+            scoreStatus?.matchId === completedMatch
+              ? scoreStatus?.state
+              : undefined
+          }
+          onRetryScore={() => setScoreAttempt((attempt) => attempt + 1)}
           onRestart={() =>
             finishMatch(
               () => session.restart(),

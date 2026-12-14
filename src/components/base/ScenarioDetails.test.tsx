@@ -55,6 +55,63 @@ function renderDetails(game = createGame({ scenarioId: 103 })) {
   );
 }
 
+it("shows the combined score, frozen losses, and the reason for each company at risk", () => {
+  const game = createGame({ scenarioId: 103 });
+  renderDetails({
+    ...game,
+    multiplayer: {
+      seat: "north",
+      outlook: {
+        updating: false,
+        companies: [
+          {
+            id: "north",
+            name: "North",
+            score: 180,
+            forecast: { status: "win", reasons: [], projectedScore: 250 },
+          },
+          {
+            id: "bay",
+            name: "Bay",
+            score: -10,
+            forecast: {
+              status: "loss",
+              reasons: ["Cash below $0 by May 2020."],
+              projectedScore: 25,
+            },
+          },
+          {
+            id: "west",
+            name: "West",
+            score: 15,
+            ending: {
+              outcome: "fired",
+              title: "Fired!",
+              reason:
+                "You served less than 95% of demand for 3 months in a row, so the utility board ended your term.",
+              month: 3,
+            },
+          },
+        ],
+      },
+    },
+  });
+  const outlook = within(
+    screen.getByRole("region", { name: "Team score outlook" }),
+  );
+  expect(outlook.getByText("185")).toBeVisible();
+  expect(outlook.getByText("290")).toBeVisible();
+  expect(outlook.getByText("North (you) · Projected win")).toBeVisible();
+  expect(outlook.getByText("Bay · Projected loss")).toBeVisible();
+  expect(outlook.getByText("Cash below $0 by May 2020.")).toBeVisible();
+  expect(outlook.getByText("West · Lost")).toBeVisible();
+  expect(
+    outlook.getByText(
+      "The company served less than 95% of demand for 3 months in a row, so its utility board ended its term.",
+    ),
+  ).toBeVisible();
+});
+
 it("shows the score forecast immediately and waits for a completed month for the breakdown", () => {
   renderDetails();
   expect(screen.getByText("The Shale Boom")).toBeInTheDocument();

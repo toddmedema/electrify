@@ -353,6 +353,64 @@ describe("a running two-seat session", () => {
     else Reflect.deleteProperty(window, "crypto");
   });
 
+  it("shows a team score storage failure on Match complete and keeps the exit available", async () => {
+    const original = Storage.prototype.setItem;
+    const storage = jest
+      .spyOn(Storage.prototype, "setItem")
+      .mockImplementation(function (this: Storage, key, value) {
+        if (key.startsWith("electrify.coop-scores.v1:"))
+          throw new Error("Storage full");
+        original.call(this, key, value);
+      });
+    try {
+      const results = baseline.seats.map((seat) => ({
+        ...seat,
+        outcome: "completed" as const,
+        title: "Mission complete!",
+        month: 60,
+        score: 500,
+        cash: 200e6,
+        reliability: 1,
+        kgco2e: 500,
+      }));
+      act(() =>
+        worker.onmessage!(
+          new MessageEvent("message", {
+            data: {
+              kind: "summary",
+              summary: {
+                matchId: baseline.matchId,
+                epoch: baseline.epoch,
+                date: baseline.grids[0].date,
+                revision: baseline.revision + 1,
+                players: baseline.seats.map((seat) => ({
+                  ...seat,
+                  retired: true,
+                })),
+                complete: true,
+                outcomes: Object.fromEntries(
+                  results.map((result) => [result.id, result]),
+                ),
+                results,
+              },
+            } satisfies WorkerResponse,
+          }),
+        ),
+      );
+      const dialog = within(
+        await screen.findByRole("dialog", { name: "Match complete" }),
+      );
+      expect(await dialog.findByRole("alert")).toHaveTextContent(
+        "Couldn’t save the team score on this device.",
+      );
+      expect(
+        dialog.getByRole("button", { name: "Save & return to setup" }),
+      ).toBeEnabled();
+    } finally {
+      storage.mockRestore();
+    }
+  });
+
   it("keeps the worker cause in session recovery after a seat is lost", async () => {
     const cause = "Worker publication failed";
     act(() =>

@@ -2176,10 +2176,16 @@ async function verifyMonthlyBankruptcyResults(
       name: "Match complete",
       exact: true,
     });
-    await expect(results).toContainText("P1 · P1 Utility: Bankrupt!", {
-      timeout: 30000,
-    });
-    await expect(results).toContainText("P2 · P2 Utility: Bankrupt!");
+    await expect(
+      results.getByRole("group", { name: /^Combined score/ }),
+    ).toBeVisible({ timeout: 30000 });
+    for (const name of ["P1 Utility", "P2 Utility"]) {
+      const company = results
+        .getByRole("listitem")
+        .filter({ has: results.getByRole("heading", { name, exact: true }) });
+      await expect(company).toContainText("Bankrupt!");
+      await expect(company).toContainText(/run out of money|ran out of money/);
+    }
     await results
       .getByRole("button", { name: "Save & return to setup" })
       .focus();

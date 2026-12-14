@@ -99,7 +99,7 @@ test("the match result adds both scores and explains which company lost and why"
   expect(screen.queryByLabelText("Combined score 425 points")).toBeVisible();
   expect(screen.getByText(/Grace \(you\)/)).toBeVisible();
   expect(screen.getByText(/Ada/)).toBeVisible();
-  expect(screen.getByText("Your company ran out of money.")).toBeVisible();
+  expect(screen.getByText("The company ran out of money.")).toBeVisible();
 });
 
 test("a guest waits for the host to choose the next game", () => {
