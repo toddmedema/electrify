@@ -15,10 +15,7 @@ import {
   tileSupportsFacilityTechnology,
 } from "../../helpers/TerritoryTiles";
 import { generatorMaxPeakW } from "../../data/FacilityCapacity";
-import {
-  hydroSitePurchaseNote,
-  sizeContextLine,
-} from "../../helpers/SiteLimitCopy";
+import { sizeContextLine } from "../../helpers/SiteLimitCopy";
 import { useMoney } from "../base/CurrencyContext";
 import {
   GameBuildCompleteContext,
@@ -548,9 +545,7 @@ export function GeneratorBuildItem(
   );
 
   const availability = props.hydroAvailability;
-  const siteMaximum = availability?.pinnedToTile
-    ? availability.tileSite
-    : (availability?.selected ?? availability?.largest);
+  const siteMaximum = availability?.selected ?? availability?.largest;
   const useSiteMaximumAction = siteMaximum &&
     generator.peakW !== siteMaximum.maxPeakW &&
     props.onUseSiteMaximum && (
@@ -781,25 +776,14 @@ export function GeneratorBuildItem(
             (!props.previewSiteIssue ||
               props.hydroAvailability.eligible.length > 0) && (
               <Box ref={siteSummary} tabIndex={-1} sx={{ px: 2, pb: 1 }}>
-                {props.hydroAvailability.pinnedToTile &&
-                props.hydroAvailability.selected ? (
-                  <Typography variant="body2">
-                    Site: {props.hydroAvailability.selected.name} ·{" "}
-                    {formatWatts(props.hydroAvailability.selected.maxPeakW, 6)}{" "}
-                    max
-                  </Typography>
-                ) : (
-                  !props.hydroAvailability.pinnedToTile && (
-                    <Typography variant="body2">
-                      {props.hydroAvailability.eligible.length} hydro{" "}
-                      {props.hydroAvailability.eligible.length === 1
-                        ? "site fits"
-                        : "sites fit"}
-                      {props.hydroAvailability.largest &&
-                        ` · largest ${formatWatts(props.hydroAvailability.largest.maxPeakW, 6)}`}
-                    </Typography>
-                  )
-                )}
+                <Typography variant="body2">
+                  {props.hydroAvailability.eligible.length} hydro{" "}
+                  {props.hydroAvailability.eligible.length === 1
+                    ? "site fits"
+                    : "sites fit"}
+                  {props.hydroAvailability.largest &&
+                    ` · largest ${formatWatts(props.hydroAvailability.largest.maxPeakW, 6)}`}
+                </Typography>
               </Box>
             )}
           {props.onDismissHydroPrimer && (
@@ -999,16 +983,6 @@ export function GeneratorBuildItem(
         }
         preface={
           <>
-            {props.hydroAvailability?.pinnedToTile &&
-              props.hydroAvailability.selected && (
-                <Typography variant="body2" sx={{ px: 2, mb: 2 }}>
-                  {hydroSitePurchaseNote(
-                    props.hydroAvailability.selected.name,
-                    props.hydroAvailability.selected.maxPeakW,
-                    generator.peakW,
-                  )}
-                </Typography>
-              )}
             {hasOptions &&
               resilienceOptions.map((option, index) => {
                 const describedBy = `${resilienceOptionId}-${option.upgrade}`;
