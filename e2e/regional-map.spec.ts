@@ -505,6 +505,47 @@ test("a Los Angeles City site shows its land charge before construction", async 
   );
 });
 
+test("Build offers adjacent regional land with the connection price included", async ({
+  page,
+}) => {
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  await startRegionalGame(page, 111);
+  const catalogue = await openBuild(page);
+  await setMapProjectCapacity(catalogue, false, "0");
+  await catalogue
+    .getByRole("button", { name: "Select site for Solar" })
+    .click();
+  const project = page.getByRole("dialog", { name: "Solar · 1MW" });
+  const tile = regionalMap(page)
+    .locator('[data-project-site="connection"]')
+    .first();
+  await expect(tile).toHaveAccessibleName(
+    /Total project cost.*Connection included/,
+  );
+  const tileId = await tile.getAttribute("data-map-target");
+  await tile.press("Enter");
+
+  await expect(project.getByText("Total project cost")).toBeVisible();
+  await expect(project.getByText("Facility construction")).toBeVisible();
+  await expect(project.getByText("Transmission connection")).toBeVisible();
+  await project.getByRole("button", { name: /^Connect & build ·/ }).click();
+  await expect(project).toHaveCount(0);
+  await waitForSavedGame(
+    page,
+    (game) =>
+      !!game.regionalConnections?.some(
+        (receipt) => receipt.tileId === tileId && receipt.price > 0,
+      ) &&
+      game.facilities.some(
+        (facility) =>
+          facility.name === "Solar" &&
+          facility.peakW === 1e6 &&
+          facility.tileId === tileId,
+      ),
+    "the selected site receives both a paid connection and the solar project",
+  );
+});
+
 test("the regional Build dock selects a real site and saves the chosen construction", async ({
   page,
 }, info) => {

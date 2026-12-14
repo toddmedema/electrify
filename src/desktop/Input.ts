@@ -558,13 +558,15 @@ export function startDesktopInput(
       const tool = inGame ? activeTool(scope) : null;
       const focused = document.activeElement;
       const slider =
-        couchSeat &&
-        tool?.dataset.gameTool === "BUILD_GENERATORS" &&
         focused instanceof HTMLInputElement &&
-        tool.contains(focused) &&
-        focused.matches(
-          '.constructionCapacitySlider input[type="range"]:not(:disabled)',
-        )
+        focused.matches('input[type="range"]:not(:disabled)') &&
+        ((scope.matches('[role="dialog"]') &&
+          scope.contains(focused) &&
+          focused.closest("[data-controller-capacity-slider]")) ||
+          (couchSeat &&
+            tool?.dataset.gameTool === "BUILD_GENERATORS" &&
+            tool.contains(focused) &&
+            focused.closest(".constructionCapacitySlider")))
           ? focused
           : null;
       const sizeDirection = slider

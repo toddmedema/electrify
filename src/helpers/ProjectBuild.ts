@@ -1,4 +1,5 @@
 import { isCityTerrain } from "./CityTerrain";
+import { regionalConnectionQuotes } from "./RegionalConnections";
 import {
   multiplayerBuildAvailability,
   multiplayerTerritoryTile,
@@ -158,9 +159,16 @@ export function projectSiteQuote(
 ) {
   if (!hasTerritoryNetwork(game)) {
     const territorial = game.multiplayer?.territorial;
-    const tile = territorial
+    const views = territorial ? [] : regionalMapViews(game);
+    const connectedSite = territorial
       ? multiplayerTerritoryTile(game, tileId)
-      : regionalProjectSite(regionalMapViews(game), project, tileId);
+      : regionalProjectSite(views, project, tileId);
+    const connection = connectedSite
+      ? undefined
+      : regionalConnectionQuotes(game, views).get(tileId);
+    const tile =
+      connectedSite ??
+      (connection && regionalProjectSite(views, project, tileId, true));
     const facility =
       tile && getBuildFacilityQuote(game, project, undefined, tileId);
     if (!tile || !facility || facility.viableLocationsRemaining === 0)
@@ -176,9 +184,9 @@ export function projectSiteQuote(
     return {
       facility,
       tile,
-      owned: true,
-      connection: undefined,
-      connectionCost: 0,
+      owned: !connection,
+      connection,
+      connectionCost: connection?.price ?? 0,
     };
   }
   const tile = getTerritoryTile(tileId);
@@ -313,8 +321,16 @@ export function projectMapSites(
     }
     // Regional engineering prices are shared. Only the urban parcel premium varies by site.
     const quotes = new Map<boolean, FacilityShoppingType | undefined>();
+    const connected = new Set(
+      regionalProjectSites(views, project).map(({ id }) => id),
+    );
+    const regionalConnections = regionalConnectionQuotes(game, views);
     return new Map<TerritoryMapTileKey, ReadyProjectSite>(
-      regionalProjectSites(views, project).flatMap((tile) => {
+      regionalProjectSites(views, project, true).flatMap((tile) => {
+        const connection = connected.has(tile.id)
+          ? undefined
+          : regionalConnections.get(tile.id);
+        if (!connected.has(tile.id) && !connection) return [];
         const urban = isCityTerrain(tile);
         if (!quotes.has(urban))
           quotes.set(
@@ -329,9 +345,9 @@ export function projectMapSites(
                 {
                   facility,
                   tile,
-                  owned: true,
-                  connection: undefined,
-                  connectionCost: 0,
+                  owned: !connection,
+                  connection,
+                  connectionCost: connection?.price ?? 0,
                 },
               ],
             ]

@@ -9,7 +9,10 @@ import {
   regionalProjectSite,
   regionalTileCoordinates,
 } from "../helpers/RegionalMap";
-import { purchaseRegionalConnection } from "../helpers/RegionalConnections";
+import {
+  purchaseRegionalConnection,
+  regionalConnectionQuote,
+} from "../helpers/RegionalConnections";
 import {
   projectReview,
   type ProjectSelection,
@@ -2983,17 +2986,25 @@ function applyBuildFacility(
     payload.tileId !== undefined && !hasTerritoryNetwork(state) && !territorial
       ? payload.tileId
       : undefined;
-  const connection =
-    !territorial && payload.connectionQuoteKey !== undefined && payload.tileId
+  const regionalConnection =
+    regionalTileId !== undefined && payload.connectionQuoteKey !== undefined
+      ? regionalConnectionQuote(state, regionalTileId)
+      : undefined;
+  const territoryConnection =
+    !territorial &&
+    regionalTileId === undefined &&
+    payload.connectionQuoteKey !== undefined &&
+    payload.tileId
       ? tilePurchaseQuote(state, payload.tileId)
       : undefined;
+  const connection = regionalConnection ?? territoryConnection;
   if (
     payload.connectionQuoteKey !== undefined &&
     (!connection || connection.quoteKey !== payload.connectionQuoteKey)
   )
     return false;
-  const placementGame = connection
-    ? withProjectSiteOwnership(state, connection)
+  const placementGame = territoryConnection
+    ? withProjectSiteOwnership(state, territoryConnection)
     : state;
   const placement = territorial
     ? multiplayerBuildAvailability(state, project, payload.tileId)
@@ -3021,12 +3032,17 @@ function applyBuildFacility(
     territoryId,
     placement?.tileId ?? regionalTileId,
   );
-  if (
-    !requested ||
-    (regionalTileId !== undefined &&
-      !regionalProjectSite(regionalMapViews(state), requested, regionalTileId))
-  )
-    return false;
+  if (!requested) return false;
+  const regionalSite =
+    regionalTileId !== undefined
+      ? regionalProjectSite(
+          regionalMapViews(state),
+          requested,
+          regionalTileId,
+          !!regionalConnection,
+        )
+      : undefined;
+  if (regionalTileId !== undefined && !regionalSite) return false;
   if (isLegacyCampaignScenario(state.scenarioId) && !state.customScenario) {
     const bounds = getLegacyBuildBounds(state);
     if (!isStorage(requested) && bounds && requested.peakW < bounds.minW)
@@ -3077,7 +3093,7 @@ function applyBuildFacility(
     return false;
   }
   if (connection) {
-    const tile = getTerritoryTile(connection.tileId)!;
+    const tile = regionalSite ?? getTerritoryTile(connection.tileId)!;
     const review = projectReview(
       state,
       {
@@ -3087,11 +3103,21 @@ function applyBuildFacility(
       },
       payload.financed,
     );
-    if (
-      payload.reviewKey !== review.buildKey ||
-      !transferTerritorySites(state, { ...connection, customers: 0 })
-    )
+    if (payload.reviewKey !== review.buildKey) return false;
+    if (regionalConnection) {
+      if (
+        !purchaseRegionalConnection(state, {
+          tileId: regionalConnection.tileId,
+          quoteKey: regionalConnection.quoteKey,
+        })
+      )
+        return false;
+    } else if (
+      territoryConnection &&
+      !transferTerritorySites(state, { ...territoryConnection, customers: 0 })
+    ) {
       return false;
+    }
   } else if (
     payload.reviewKey !== undefined &&
     payload.reviewKey !==

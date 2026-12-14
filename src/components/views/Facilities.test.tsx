@@ -1981,7 +1981,7 @@ it("keeps a running plant's reading and glyph while showing capacity constructio
   expect(
     within(row).getByRole("img", { name: `${plant.name} running` }),
   ).toBeInTheDocument();
-  expect(row).toHaveTextContent("Upgrading ·");
+  expect(row).toHaveTextContent("Upgrading 0% ·");
   expect(row).toHaveTextContent("50%");
   expect(row).not.toHaveTextContent("offline for an upgrade");
 });

@@ -10,7 +10,13 @@ import { acquireTile } from "../reducers/GameActions";
 import { createGame } from "../testing/Simulator";
 import { getSimLocation } from "../testing/SimData";
 import type { GameType, LocationType, ScenarioType } from "../Types";
+import { YEARS_PER_TICK } from "../Constants";
 import { getDateFromMinute } from "./DateTime";
+import {
+  AWAITING_TILE_CONNECTION,
+  facilityBuildConnectionMinute,
+} from "./TerritoryConnections";
+import { parseSave, serializeSave } from "../SaveGame";
 import { currentTick } from "./GameSelectors";
 import { HEX_NEIGHBORS } from "./HexNeighbors";
 import {
@@ -261,8 +267,54 @@ describe("connecting tiles in every scenario", () => {
         2,
       );
       expect(gameReducer(built, action)).toBe(built);
+      const loaded = parseSave(
+        JSON.parse(JSON.stringify(serializeSave(built))),
+      )?.game;
+      expect(loaded?.regionalConnections).toEqual(built.regionalConnections);
+      expect(loaded?.facilities[0].tileId).toBe(adjacent.tile.id);
+      expect(facilityBuildConnectionMinute(built, built.facilities[0])).toBe(
+        connection.connectionMinute,
+      );
     },
   );
+
+  it("waits for an unfinished regional connection before commissioning the facility", () => {
+    const { game } = losAngeles();
+    const project = { name: "Solar", fuel: "Sun", peakW: 1e6 } as const;
+    const site = [
+      ...projectMapSites(game, project, regionalMapViews(game)).values(),
+    ].find(({ connection }) => !!connection)!;
+    const connection = site.connection!;
+    const built = gameReducer(
+      game,
+      buildFacility({
+        facility: site.facility,
+        tileId: site.tile.id,
+        financed: false,
+        reviewKey: projectReview(game, site, false).buildKey,
+        connectionQuoteKey: connection.quoteKey,
+      }),
+    );
+    const waiting = createNextState(built, (draft) => {
+      draft.facilities[0].yearsToBuildLeft = YEARS_PER_TICK / 2;
+      tickState(draft);
+    });
+    expect(waiting.facilities[0].yearsToBuildLeft).toBe(
+      AWAITING_TILE_CONNECTION,
+    );
+    const online = createNextState(waiting, (draft) => {
+      for (
+        let i = 0;
+        i < 2000 && draft.date.minute < connection.connectionMinute;
+        i++
+      )
+        tickState(draft);
+    });
+    expect(online.facilities[0]).toMatchObject({
+      yearsToBuildLeft: 0,
+      minuteOperational: connection.connectionMinute,
+    });
+  });
 
   it("takes the cost and starts a pending connection that becomes a build site", () => {
     const { game, quote } = losAngeles();

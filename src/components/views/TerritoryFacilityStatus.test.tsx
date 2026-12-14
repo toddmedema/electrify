@@ -438,13 +438,19 @@ it("toggles map names and the construction badge independently", () => {
   const toggle = screen.getByRole("checkbox", { name: "Facility status" });
   expect(toggle).not.toBeChecked();
   fireEvent.click(toggle);
-  expect(badge()).toHaveAttribute("data-facility-status", "construction");
+  expect(badge()).toHaveAttribute("data-facility-status", "producing");
+  expect(
+    decorativeChild(badge()!, ".facilityMapUpgradeProgressFill"),
+  ).toBeInTheDocument();
   expect(within(city).getByText("Winooski")).toBeVisible();
   const names = screen.getByRole("checkbox", { name: "Names" });
   fireEvent.click(names);
   expect(within(city).queryByText("Winooski")).not.toBeInTheDocument();
   expect(city).toHaveAccessibleName(cityName);
-  expect(badge()).toHaveAttribute("data-facility-status", "construction");
+  expect(badge()).toHaveAttribute("data-facility-status", "producing");
+  expect(
+    decorativeChild(badge()!, ".facilityMapUpgradeProgressFill"),
+  ).toBeInTheDocument();
   fireEvent.click(toggle);
   expect(badge()).toBeNull();
   expect(within(city).queryByText("Winooski")).not.toBeInTheDocument();
