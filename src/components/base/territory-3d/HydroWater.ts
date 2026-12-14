@@ -271,18 +271,20 @@ export function hydroTerrain(
         (material, index) => {
           const water = new MeshBuilder();
           const plane = sharedReservoir && index === 0;
-          const emit = plane
-            ? (a: Vertex, b: Vertex, c: Vertex) => {
-                const flat = ({ point: [x, , z] }: Vertex): Vec3 => [x, 0, z];
+          // Preserve the lake palette on both sides of the split. Only the
+          // upstream vertices move to the reservoir's flat water plane.
+          const point = ({ point }: Vertex): Vec3 =>
+            plane ? [point[0], 0, point[2]] : point;
+          const emit = sharedReservoir
+            ? (a: Vertex, b: Vertex, c: Vertex) =>
                 water.triangle(
-                  flat(a),
-                  flat(b),
-                  flat(c),
+                  point(a),
+                  point(b),
+                  point(c),
                   a.color,
                   b.color,
                   c.color,
-                );
-              }
+                )
             : waterEmitter(water);
           for (let i = 0; i < part.mesh.positions.length; i += 9) {
             const area = clip(

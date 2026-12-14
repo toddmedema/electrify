@@ -98,6 +98,8 @@ const MAP_BORDER_MATERIAL = 4;
 const CITY_WINDOW_MATERIAL = 5;
 const CITY_AVENUE_MATERIAL = 22;
 const RIVER_WATER_MATERIAL = 6;
+// The river route slot uses zero for standing water and positive values for routed current.
+const RIVER_FIXED_HEIGHT = -1;
 const MAP_BORDER_GLOW_MATERIAL = 8;
 const FOREST_CANOPY_MATERIAL = 9;
 const HILL_MATERIAL = 10;
@@ -173,7 +175,9 @@ void main() {
   vec4 world = aTransform * vec4(aPosition, 1.0);
   bool reservoir = aMaterial.z == ${RESERVOIR_WATER_MATERIAL}.0;
   bool river = aMaterial.z == ${RIVER_WATER_MATERIAL}.0 || reservoir;
-  if (aMaterial.z == 2.0 || river) {
+  // A connected reservoir supplies its height through the instance transform.
+  bool fixedWaterHeight = aMaterial.z == ${RIVER_WATER_MATERIAL}.0 && aMaterial.x == ${RIVER_FIXED_HEIGHT}.0;
+  if ((aMaterial.z == 2.0 || river) && !fixedWaterHeight) {
     world.y += mix(${WATERSHED_LEVEL_OFFSETS[0]}, ${WATERSHED_LEVEL_OFFSETS[1]}, uWeather.z);
     // Elevated headwater vertices represent a higher *dry* channel only.
     if (river) world.y -= aPosition.y * uWeather.z;
@@ -1587,6 +1591,8 @@ export class MapRenderer {
     pose[15] = 1;
     pose[12] = instance.position[0] + (part.position?.[0] ?? 0) + shiftX;
     const watershed = usesWatershedLevel(part, instance);
+    const sharedReservoir =
+      part.material === "watershed-water" && part.waterLevelRange !== undefined;
     const waterOffset =
       part.waterLevelRange && !watershed
         ? waterLevelOffset(part.waterLevelRange, instance.waterLevel)
@@ -1621,6 +1627,7 @@ export class MapRenderer {
     if (part.material === "reservoir-water")
       pose[20] = instance.waterLevel ?? 0;
     if (part.material === "river-water") pose[20] = instance.riverCurrent ?? 0;
+    if (sharedReservoir && !watershed) pose[20] = RIVER_FIXED_HEIGHT;
     if (part.material === "spillway-water")
       pose[20] = part.spillwayBearing ?? 0;
     pose[21] =
@@ -1633,9 +1640,9 @@ export class MapRenderer {
       part.material === "water"
         ? 1
         : part.material === "watershed-water"
-          ? watershed
-            ? 2
-            : 1
+          ? sharedReservoir
+            ? RIVER_WATER_MATERIAL
+            : 2
           : part.material === "mountain"
             ? 3
             : part.material === "map-border"
@@ -1672,7 +1679,7 @@ export class MapRenderer {
     pose[23] =
       pose[22] === OCEAN_WATER_MATERIAL
         ? (instance.shore ?? 0)
-        : isRiverWater(part.material)
+        : isRiverWater(part.material) || sharedReservoir
           ? (instance.lakeFog ?? 0)
           : instance.frost &&
               pose[22] !== 1 &&
