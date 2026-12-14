@@ -119,6 +119,16 @@ const defaultSeats: Seat[] = [
   { id: "local-p2", name: "P2 Utility" },
 ];
 
+function recalledLogoCursors(): Record<string, number> {
+  return Object.fromEntries(
+    defaultSeats.map(({ id }, index) => {
+      const logo = readLogoPreference(id);
+      const choice = UTILITY_LOGOS.findIndex((entry) => entry.id === logo);
+      return [id, choice >= 0 ? choice : index];
+    }),
+  );
+}
+
 /** Dialogs where Confirm joins, readies or claims a company. The shell also
  * delivers that press to the focused element, so focus stays on the dialog
  * instead of the theme's first action (Back or Save & Quit for everyone). */
@@ -157,15 +167,7 @@ export default function CouchRoot({ onClose }: { onClose: () => void }) {
       { controllerId: string; timeout: ReturnType<typeof setTimeout> }
     >(),
   );
-  const [cursors, setCursors] = useState<Record<string, number>>(() =>
-    Object.fromEntries(
-      defaultSeats.map(({ id }, index) => {
-        const logo = readLogoPreference(id);
-        const choice = UTILITY_LOGOS.findIndex((entry) => entry.id === logo);
-        return [id, choice >= 0 ? choice : index];
-      }),
-    ),
-  );
+  const [cursors, setCursors] = useState(recalledLogoCursors);
   const logoCursors = useRef(cursors);
   const launch = useRef<(choice: MatchSpec) => void>();
   const [bindings, setBindings] = useState<Record<string, string>>({});
@@ -696,6 +698,8 @@ export default function CouchRoot({ onClose }: { onClose: () => void }) {
     setControlsController(undefined);
     setSaved(undefined);
     setSeats(defaultSeats);
+    logoCursors.current = recalledLogoCursors();
+    setCursors(logoCursors.current);
     beforeLibrary.current = "join";
     setStage(destination);
     store.dispatch(uiDelta({ coop: undefined }));

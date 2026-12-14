@@ -25,7 +25,14 @@ export function readSetupPreferences(
     setup.difficulty !== undefined &&
     DIFFICULTY_IDS.includes(setup.difficulty) &&
     typeof setup.buildStartingGrid === "boolean" &&
-    validCoopCustomScenario(setup.scenario)
+    validCoopCustomScenario(setup.scenario) &&
+    setup.scenario.facilities.every(
+      (facility) =>
+        facility &&
+        typeof facility === "object" &&
+        !Array.isArray(facility) &&
+        (facility.name === undefined || typeof facility.name === "string"),
+    )
   )
     return {
       difficulty: setup.difficulty,

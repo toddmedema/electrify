@@ -29,6 +29,12 @@
   container: game-topbar / inline-size;
 }
 
+#topbar .gameCompanyLogo {
+  inline-size: var(--clock-face-size);
+  block-size: var(--clock-face-size);
+  object-fit: contain;
+}
+
 @media (max-width: 699px) {
   #topbar .gameBalance:has(> .gameCompanyLogo) {
     display: grid;
@@ -36,6 +42,11 @@
     align-items: center;
     column-gap: 4px;
 
+    .gameCompanyLogo {
+      grid-row: 1 / span 2;
+    }
+
+    .gameStatusValue,
     .gameMonthlyProfit {
       grid-column: 2;
     }

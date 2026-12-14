@@ -211,6 +211,7 @@ export default function CoopBrowseBar({
 }): React.JSX.Element | null {
   const kicked = React.useRef<string>();
   const triedPreference = React.useRef(false);
+  const requestedLogo = React.useRef<UtilityLogoId | null>();
   const mode = useTheme().palette.mode;
   const pickUtilityLogo =
     coop && !coop.local ? coopControls()?.pickUtilityLogo : undefined;
@@ -236,6 +237,18 @@ export default function CoopBrowseBar({
     )
       pickUtilityLogo(preferred);
   }, [coop?.utilityLogos, logoLocked, pickUtilityLogo, selfId, selfLogo]);
+
+  const logoPending = coop?.utilityLogoPending;
+  const logoError = coop?.utilityLogoError;
+  React.useEffect(() => {
+    if (!selfId || logoPending || requestedLogo.current === undefined) return;
+    if (selfLogo === (requestedLogo.current ?? undefined)) {
+      rememberLogo(requestedLogo.current);
+      requestedLogo.current = undefined;
+    } else if (logoError) {
+      requestedLogo.current = undefined;
+    }
+  }, [logoError, logoPending, selfId, selfLogo]);
 
   if (!coop || coop.local) return null;
   const choices = coop.utilityLogos ?? {};
@@ -328,7 +341,7 @@ export default function CoopBrowseBar({
               )}
               onChange={(logo) => {
                 triedPreference.current = true;
-                rememberLogo(logo);
+                requestedLogo.current = logo;
                 pickUtilityLogo(logo);
               }}
               taken={taken}
