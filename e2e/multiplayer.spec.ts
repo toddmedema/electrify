@@ -1419,7 +1419,7 @@ test("V2 speed controls fit the toolbar and expose shared status across themes",
     ).toBeLessThanOrEqual(1);
     return { menuBox, optionsBox };
   };
-  const compactDateAndHour = /^[A-Z][a-z]{2} \d{4}, (?:[1-9]|1[0-2])[ap]m$/;
+  const compactDateAndHour = /^[A-Z][a-z]{2}'\d{2} (?:[1-9]|1[0-2])[ap]m$/;
   const clockReadoutReachable = (part: Locator) =>
     part.evaluate((element) => {
       const { x, y, width, height } = element.getBoundingClientRect();
@@ -1477,6 +1477,27 @@ test("V2 speed controls fit the toolbar and expose shared status across themes",
       for (const option of await options.all())
         await expect(option).toBeInViewport({ ratio: 1 });
       if (width <= 390) {
+        const readouts = [calendar, cash, profit];
+        const [dateStyle, cashStyle, profitStyle] = await Promise.all(
+          readouts.map((readout) =>
+            readout.evaluate((element) => {
+              const { fontSize, fontWeight, lineHeight, letterSpacing } =
+                getComputedStyle(element);
+              return { fontSize, fontWeight, lineHeight, letterSpacing };
+            }),
+          ),
+        );
+        expect(
+          [cashStyle, profitStyle],
+          "date, cash and profit have the same text styling",
+        ).toEqual([dateStyle, dateStyle]);
+        const [dateBox, cashBox, profitBox] = await Promise.all(
+          readouts.map(async (readout) => (await readout.boundingBox())!),
+        );
+        expect(
+          Math.abs(cashBox.y - dateBox.y - (profitBox.y - cashBox.y)),
+          "the three readouts are evenly spaced",
+        ).toBeLessThanOrEqual(0.5);
         await expect(
           calendar,
           "the phone shows the date followed by the hour",
@@ -1486,8 +1507,7 @@ test("V2 speed controls fit the toolbar and expose shared status across themes",
         expect(Math.min(menuBox.width, menuBox.height)).toBeGreaterThanOrEqual(
           44,
         );
-        for (const readout of [calendar, cash, profit]) {
-          const box = (await readout.boundingBox())!;
+        for (const box of [dateBox, cashBox, profitBox]) {
           expect(box.x).toBeGreaterThanOrEqual(menuBox.x + menuBox.width - 1);
           expect(box.x + box.width).toBeLessThanOrEqual(optionsBox.x + 1);
         }
