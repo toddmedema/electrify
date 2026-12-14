@@ -132,7 +132,6 @@ html[data-couch-seat] #appbar #topbar {
     }
 
     .gameStatus {
-      --clock-face-size: 24px;
       display: flex;
       flex: 1 1 0;
       align-self: stretch;
@@ -140,55 +139,20 @@ html[data-couch-seat] #appbar #topbar {
       min-inline-size: max-content;
       margin-inline-end: 4px;
       gap: 0;
-
-      @container game-topbar (max-width: 23rem) {
-        --clock-face-size: 20px;
-      }
     }
 
-    :is(.gameAnalogClock, .gameDigitalClock).gameStatusValue.weak {
+    .gameCompactClock {
       order: -1;
-      font-size: var(--font-size-caption-sm);
-      line-height: 1.1;
     }
 
-    .gameAnalogClock.gameStatusValue.weak {
-      display: flex;
-      gap: 4px;
-    }
-
-    .gameClockFace::after {
-      inline-size: 2px;
-      block-size: 2px;
-    }
-
-    .gameClockMark {
-      inset: 1px;
-
-      &:not(:nth-child(3n + 1)) {
-        display: none;
+    @container game-topbar (max-width: 23.5rem) {
+      .gameStatus {
+        margin-inline-end: 0;
       }
 
-      &::before {
-        inline-size: 1px;
-        block-size: 2px;
+      .gameCompactClock {
+        letter-spacing: -0.045em;
       }
-    }
-
-    .gameClockHourHand {
-      block-size: 22%;
-    }
-
-    .gameClockMinuteHand {
-      block-size: 30%;
-    }
-
-    .gameDigitalClock {
-      display: block;
-    }
-
-    .gameDigitalTime {
-      display: block;
     }
 
     .gameBalance {
