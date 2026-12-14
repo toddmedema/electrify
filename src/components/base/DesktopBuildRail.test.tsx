@@ -401,10 +401,17 @@ it("opens a territorial project without requiring cash for default winterization
   });
   update(false, 0, undefined, siteId!);
   expect(gas).toHaveAttribute("aria-disabled", "true");
+  fireEvent.focus(gas);
+  const preview = screen.getByLabelText(
+    "Natural Gas Peaker technology preview",
+  );
+  expect(preview).toHaveTextContent("Not enough cash.");
 
   currentTick(game)!.cash += 1;
   update(false, 0, undefined, siteId!);
   expect(gas).toHaveAttribute("aria-disabled", "false");
+  expect(preview).toBeVisible();
+  expect(preview).not.toHaveTextContent("Not enough cash.");
   fireEvent.click(gas);
   expect(onProject).toHaveBeenCalledWith(
     expect.objectContaining({
