@@ -1569,10 +1569,10 @@ export const MANUAL_ENTRIES: ManualEntryType[] = [
             Build
           </GameNavigationLabel>{" "}
           and choose <strong>Select site</strong> to highlight compatible tiles
-          on the 3D map. You can also select an eligible tile and choose{" "}
-          <strong>Plan project here</strong>. Each site holds one facility.
-          Select a site to compare its cost, construction time and expected
-          output before committing.
+          on the 3D map. You can also select an eligible tile you own and choose{" "}
+          <strong>Build here</strong>. Each site holds one facility. Select a
+          site to compare its cost, construction time and expected output before
+          committing.
         </p>
         <p>
           Every map lets you extend your grid onto land beside it. Select a
