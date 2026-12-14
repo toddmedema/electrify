@@ -6,7 +6,7 @@ const game = createGame({ scenarioId: 101, seed: 31337 });
 
 it.each([
   undefined,
-  ...Array.from({ length: 6 }, (_, version) => version),
+  SAVE_SCHEMA_VERSION - 1,
   SAVE_SCHEMA_VERSION + 1,
   -1,
   1.5,

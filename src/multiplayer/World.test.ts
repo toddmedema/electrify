@@ -745,6 +745,12 @@ test.each(publishedCoopIdentities)(
 test("future and unsupported shared schemas are rejected without mutating the checkpoint", () => {
   const saved = checkpointWorld(create(2));
   for (const bad of [
+    {
+      ...saved,
+      gameSchema: 30,
+      rules:
+        "coop-2-39f519a24b392d1e5797644a6590744f142e054e3ddd2c63b12fb9b0e1fbe3b7",
+    },
     { ...saved, schema: 99 },
     { ...saved, gameSchema: 99 },
     { ...saved, schema: 1 },
