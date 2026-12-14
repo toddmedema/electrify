@@ -8,11 +8,12 @@ for (const theme of ["dark"] as const) {
   test(`facility selection, context actions and group drag in ${theme}`, async ({
     page,
   }, info) => {
-    await page.addInitScript((mode) => {
-      localStorage.setItem("theme", mode);
+    await page.emulateMedia({ colorScheme: theme });
+    await page.addInitScript(() => {
+      localStorage.setItem("theme", "system");
       localStorage.setItem("audioEnabled", "false");
       Math.random = () => 0.25;
-    }, theme);
+    });
     await page.goto("/?scenario=100");
     await page.getByRole("button", { name: "Start game", exact: true }).click();
     const pane = page.locator(".facilities:visible");
