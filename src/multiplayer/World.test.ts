@@ -7,6 +7,7 @@ import * as nativeCodec from "../../electron/coop-codec.cjs";
 import cloneDeep from "lodash.clonedeep";
 import { loadSimData } from "../testing/SimData";
 import { utilityLogoName } from "../data/UtilityLogos";
+import { getHydroAvailability } from "../data/HydroSites";
 import { getBuildFacilityQuote } from "../data/Facilities";
 import { facilityConstructionReview } from "../helpers/FacilityConstructionReview";
 import { currentTick } from "../helpers/GameSelectors";
@@ -121,17 +122,20 @@ test("rebuilds a sold dam at its original legacy co-op reservoir", () => {
   const other = Array.from(offers.values()).find(
     ({ tile }) => !tile.hydroSiteId,
   )!;
-  expect(other.facility.hydroSiteId).toBeDefined();
-  expect([dam.hydroSiteId, small.hydroSiteId]).not.toContain(
-    other.facility.hydroSiteId,
-  );
+  const alternateSite = getHydroAvailability(
+    grid,
+    dam.peakW,
+    undefined,
+    other.tile.id,
+  ).selected!.id;
+  expect([dam.hydroSiteId, small.hydroSiteId]).not.toContain(alternateSite);
   const alternate = hydrateWorld(checkpointWorld(world));
   expect(
     command(alternate, 0, {
       kind: "action",
       name: "buildFacility",
       payload: {
-        facility: { ...replacement, hydroSiteId: other.facility.hydroSiteId },
+        facility: replacement,
         financed: true,
         tileId: other.tile.id,
         reviewKey: facilityConstructionReview(
@@ -145,7 +149,7 @@ test("rebuilds a sold dam at its original legacy co-op reservoir", () => {
   ).toBeUndefined();
   expect(
     hydrateWorld(checkpointWorld(alternate)).grids[0].facilities[0].hydroSiteId,
-  ).toBe(other.facility.hydroSiteId);
+  ).toBe(alternateSite);
   const quote = offers.get(site.id)!.facility;
   expect(quote).toMatchObject({
     hydroSiteId: dam.hydroSiteId,
