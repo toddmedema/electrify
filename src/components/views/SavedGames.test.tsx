@@ -158,6 +158,21 @@ describe("replacing the page shell while the screen's code downloads", () => {
     expect(back).toHaveFocus();
   });
 
+  it("keeps controller focus on a notice across the shell handoff", async () => {
+    document.documentElement.dataset.controllerInput = "true";
+    try {
+      const finishLoading = mountShellThenScreen();
+      render(<button>Notice action</button>);
+      const notice = screen.getByRole("button", { name: "Notice action" });
+      notice.focus();
+      await finishLoading();
+      expect(screen.getByRole("button", { name: "Load" })).toBeEnabled();
+      expect(notice).toHaveFocus();
+    } finally {
+      delete document.documentElement.dataset.controllerInput;
+    }
+  });
+
   it("does not take focus the player never put on the shell", async () => {
     const finishLoading = mountShellThenScreen();
     expect(document.body).toHaveFocus();

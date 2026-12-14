@@ -285,6 +285,7 @@ export default function PurchaseReviewDialog(
           <Button
             color="primary"
             variant={loanLeads ? "outlined" : "contained"}
+            data-dialog-primary
             disabled={cashDisabled}
             aria-describedby={cashShort ? cashDetailId : undefined}
             onClick={(event) => submit(false, event)}
@@ -298,6 +299,7 @@ export default function PurchaseReviewDialog(
               id={props.loanButtonId}
               color="primary"
               variant={loanLeads ? "contained" : "outlined"}
+              data-dialog-primary
               disabled={loanDisabled}
               aria-describedby={
                 comparePayments && !props.hideFacts ? loanTermsId : undefined

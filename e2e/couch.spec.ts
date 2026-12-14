@@ -169,6 +169,22 @@ test("TV controllers join, pick separate logos and start in a different region",
   await expect(logoGrids(setup)).toHaveCount(2);
   const p1 = logoGrids(setup).nth(0);
   const p2 = logoGrids(setup).nth(1);
+  const p1Sunburst = p1
+    .getByRole("button", { name: "Sunburst" })
+    .locator("img");
+  const p2Sunburst = p2
+    .getByRole("button", { name: "Sunburst" })
+    .locator("img");
+  await expect(p1Sunburst).toHaveCSS("width", "34px");
+  const violet = await p1Sunburst.evaluate(
+    (img) => getComputedStyle(img).filter,
+  );
+  const copper = await p2Sunburst.evaluate(
+    (img) => getComputedStyle(img).filter,
+  );
+  expect(violet).toContain("url(");
+  expect(copper).toContain("url(");
+  expect(violet).not.toBe(copper);
   await couch.input({ "202": ["down"] });
   await expect(p1.getByRole("button", { name: "Sunburst" })).toHaveAttribute(
     "data-couch-cursor",
@@ -225,12 +241,12 @@ test("TV controllers join, pick separate logos and start in a different region",
   await findWithController(couch, page, finland);
   await couch.input({ "101": ["confirm"] });
   const helsinki = page.getByRole("button", {
-    name: "Helsinki, Finland",
+    name: "Helsinki (Helsingfors), Finland",
     exact: true,
   });
   await expect(helsinki).toBeFocused();
   await couch.input({ "101": ["confirm"] });
-  await expect(location).toHaveText("Helsinki, Finland");
+  await expect(location).toHaveText("Helsinki (Helsingfors), Finland");
   await expect(location).toBeFocused();
   const difficulty = page.getByRole("combobox", {
     name: "Difficulty",
@@ -272,6 +288,25 @@ test("TV controllers join, pick separate logos and start in a different region",
   await couch.input({ "101": ["confirm"] });
   await expect(startingGrid).toHaveText("Regional blend");
 
+  await page.getByRole("button", { name: "Back", exact: true }).click();
+  await expect(local).toBeVisible();
+  await local.click();
+  await expect(coOpTitle(page)).toBeVisible();
+  await holdToJoin(couch, "101", "202");
+  await expect(logoGrids(setup)).toHaveCount(2);
+  await expect(p1.getByRole("button", { name: "Sunburst" })).toHaveAttribute(
+    "data-couch-cursor",
+    "true",
+  );
+  await expect(p2.getByRole("button", { name: "Plume" })).toHaveAttribute(
+    "data-couch-cursor",
+    "true",
+  );
+  await couch.input({ "101": ["confirm"], "202": ["confirm"] });
+  await expect(location).toHaveText("Helsinki (Helsingfors), Finland");
+  await expect(difficulty).toHaveText("Medium");
+  await expect(startingGrid).toHaveText("Regional blend");
+
   await expect(startCoop(page)).toBeEnabled({ timeout: 30000 });
   await findWithController(couch, page, startCoop(page), "down");
   await couch.input({ "101": ["confirm"] });
@@ -308,8 +343,16 @@ test("TV controllers join, pick separate logos and start in a different region",
   expect(first.seed).toBe(second.seed);
   expect(first.facilities.length).toBeGreaterThan(0);
   expect(second.facilities.length).toBeGreaterThan(0);
-  for (const { page: seat } of couch.seats.values()) {
+  for (const [id, { page: seat }] of couch.seats) {
     await expect(seat.locator(".gameWorkspace")).toBeVisible();
+    const logo = world.seats.find((player) => player.id === id)?.utilityLogo;
+    const badge = seat.locator("#topbar .gameCompanyLogo");
+    await expect(badge).toHaveAttribute("data-utility-logo", logo!);
+    const faceSize = await page
+      .locator(".couchSharedToolbar .gameClockFace")
+      .evaluate((face) => getComputedStyle(face).width);
+    await expect(badge).toHaveCSS("width", faceSize);
+    await expect(badge).toHaveCSS("height", faceSize);
     await expect(
       seat.getByRole("dialog", { name: "This screen couldn't load" }),
     ).toHaveCount(0);
@@ -636,14 +679,20 @@ test(
         await page.mouse.up();
       }
     });
+    // The short viewport can leave the starting Plains outside the rendered map.
+    const openLand =
+      'button[data-map-target][data-owned="true"][data-build-site="true"]:not([data-map-facility], [data-connection-building], [aria-busy="true"])';
+    const terrain = (await seat
+      .locator(`${openLand}[data-terrain="plains"]`)
+      .count())
+      ? "Plains"
+      : "Hills";
     const tile = seat
-      .locator(
-        'button[data-terrain="plains"][data-owned="true"]:not([data-map-facility])',
-      )
+      .locator(`${openLand}[data-terrain="${terrain.toLowerCase()}"]`)
       .first();
     await tile.focus();
     await couch.input({ "101": ["confirm"] });
-    const inspector = seat.getByRole("dialog", { name: "Plains", exact: true });
+    const inspector = seat.getByRole("dialog", { name: terrain, exact: true });
     const buildHere = inspector.getByRole("button", { name: "Build here" });
     await expect(buildHere).toBeFocused();
     await expect(seat.locator("html")).toHaveAttribute("data-theme", "dark");
@@ -795,7 +844,9 @@ test(
     await expect(
       card.getByRole("button", { name: /^Select site for / }),
     ).toBeFocused();
-    await couch.input({ "101": ["down"] });
+    await couch.input({}, [], {
+      "101": { sticks: { leftStick: { x: 0, y: 1 } } },
+    });
     const chart = card.getByRole("group", { name: /^Typical monthly / });
     await expect(chart).toBeFocused();
     await expect(chart).toHaveCSS("outline-style", "solid");
@@ -813,6 +864,10 @@ test(
     const seat = couch.seats.get("local-p1")!.page;
     const press = (action: DesktopInputAction) =>
       couch.input({ "101": [action] });
+    const move = async (x: number, y: number) => {
+      await couch.input({});
+      await couch.input({}, [], { "101": { sticks: { leftStick: { x, y } } } });
+    };
     await press("build");
     const build = seat.getByRole("region", { name: "Build", exact: true });
     const options = build.getByRole("list", { name: "Generator options" });
@@ -829,13 +884,13 @@ test(
         contentType: "text/plain",
       });
     });
-    await press("down");
+    await move(0, 1);
     await expect(chart).toBeFocused();
     await expect(chart).toHaveCSS("outline-style", "solid");
     await inspectBuildChartEndpoints(chart, first, info);
-    await press("left");
+    await move(-1, 0);
     await expect(chart.getByRole("status")).toContainText("Nov:");
-    await press("right");
+    await move(1, 0);
     await expect(chart.getByRole("status")).toContainText("Dec:");
     await expect(chart).toBeFocused();
     const cost = first.getByRole("button", {
@@ -849,42 +904,46 @@ test(
     const helpStep =
       "Build reaches both metric help buttons from the output chart";
     await test.step(helpStep, async () => {
-      await press("down");
+      await move(0, 1);
       await expect(cost).toBeFocused();
-      await press("down");
+      await move(0, 1);
       await expect(time).toBeFocused();
       await info.attach(`repair-proof:${helpStep}`, {
         body: "passed",
         contentType: "text/plain",
       });
     });
-    await press("down");
+    await move(0, 1);
     await expect(compare).toBeFocused();
     const slider = build.getByRole("slider", { name: "Generator capacity" });
     const capacity = await slider.inputValue();
-    await press("left");
+    await move(-1, 0);
     await expect(details).toBeFocused();
+    await move(1, 0);
+    await expect(compare).toBeFocused();
     await press("right");
+    await expect(slider).toHaveValue(String(Number(capacity) + 1));
     await expect(compare).toBeFocused();
+    await press("left");
     await expect(slider).toHaveValue(capacity);
-    await press("down");
+    await move(0, 1);
     await expect(review.nth(1)).toBeFocused();
-    await press("up");
+    await move(0, -1);
     await expect(compare).toBeFocused();
-    await press("up");
+    await move(0, -1);
     await expect(time).toBeFocused();
-    await press("up");
+    await move(0, -1);
     await expect(cost).toBeFocused();
-    await press("up");
+    await move(0, -1);
     await expect(chart).toBeFocused();
     await expectBuildChartFocusClearance(chart);
-    await press("up");
+    await move(0, -1);
     await expect(review.first()).toBeFocused();
-    await press("up");
+    await move(0, -1);
     await expect(
       build.getByRole("combobox", { name: "Sort facilities" }),
     ).toBeFocused();
-    await press("left");
+    await move(-1, 0);
     await expect(slider).toBeFocused();
     await expect(build.locator(".MuiSlider-thumb:focus-within")).toHaveCSS(
       "outline-style",
@@ -892,9 +951,9 @@ test(
     );
     await press("right");
     await expect(slider).toHaveValue(String(Number(capacity) + 1));
-    await press("up");
+    await move(0, -1);
     await expect(build.getByRole("tab", { name: "Generators" })).toBeFocused();
-    await press("right");
+    await move(1, 0);
     const storage = build.getByRole("tab", { name: "Storage" });
     await expect(storage).toBeFocused();
     await press("confirm");
@@ -982,12 +1041,12 @@ test(
       "true",
     );
     const slider = build.getByRole("slider");
-    await input("down");
-    await input("left");
-    await expect(slider).toBeFocused();
+    const storage = build.getByRole("tab", { name: "Storage" });
+    await expect(storage).toBeFocused();
     const capacity = Number(await slider.inputValue());
     await input("right");
     await expect(slider).toHaveValue(String(capacity + 1));
+    await expect(storage).toBeFocused();
     await input("previousPane");
     await expect(
       build.getByRole("tab", { name: "Generators" }),
@@ -1897,11 +1956,12 @@ test("TV couch companies can approve and use a connection during grid setup", as
   await expect(p1.getByText("P2 Utility must approve")).toBeVisible();
   await p2
     .getByRole("button", { name: "Review connection from P1 Utility" })
-    .click();
+    .focus();
+  await couch.input({ "202": ["confirm"] });
   const accept = p2
     .getByRole("dialog")
-    .getByRole("button", { name: "Accept connection" });
-  await accept.focus();
+    .getByRole("button", { name: "Pay cash" });
+  await expect(accept).toBeFocused();
   await couch.input({ "202": ["confirm"] });
   for (const seat of [p1, p2]) {
     const trade = seat.getByRole("region", { name: "Trade", exact: true });
@@ -1958,7 +2018,7 @@ test("TV couch intertie construction requires approval from both company owners"
     .click();
   const p2Cash = p2
     .getByRole("dialog")
-    .getByRole("button", { name: "Accept connection" });
+    .getByRole("button", { name: "Pay cash" });
   const p1Normal = speedControls(p1).getByRole("button", {
     name: "normal speed",
     exact: true,
@@ -2078,6 +2138,21 @@ async function verifyMonthlyBankruptcyResults(
     : { "101": ["confirm"] };
 
   await page.getByRole("button", { name: "Local Co-op", exact: true }).click();
+  const setup = localSetup(page);
+  if (withP2) {
+    // Pick a different logo by pointer, then finish a saved campaign in the same shell.
+    await holdToJoin(couch, "101", "202");
+    await expect(logoGrids(setup)).toHaveCount(2);
+    await logoGrids(setup)
+      .first()
+      .getByRole("button", { name: "Pylon", exact: true })
+      .click();
+    await couch.input({ "202": ["confirm"] });
+    await expect(
+      setup.getByRole("img", { name: "Pylon", exact: true }),
+    ).toBeVisible();
+    await expect(startCoop(page)).toBeVisible();
+  }
   await page.getByRole("button", { name: "Load multiplayer save" }).click();
   await page.getByRole("button", { name: /^Resume Local campaign/ }).click();
   const review = page.getByRole("button", {
@@ -2209,6 +2284,15 @@ async function verifyMonthlyBankruptcyResults(
       page.getByRole("button", { name: "Local Co-op", exact: true }),
     ).toBeVisible();
   else await expect(coOpTitle(page)).toBeVisible();
+  if (withP2 && !onlyP2Fails) {
+    await holdToJoin(couch, "101", "202");
+    await expect(logoGrids(setup)).toHaveCount(2);
+    await expect(
+      logoGrids(setup)
+        .first()
+        .getByRole("button", { name: "Pylon", exact: true }),
+    ).toHaveAttribute("data-couch-cursor", "true");
+  }
   const finished = couch.checkpoint()!;
   expect(finished.outcomes).toMatchObject({
     "local-p2": { outcome: "bankrupt" },

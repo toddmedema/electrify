@@ -57,6 +57,11 @@ import {
 } from "../desktop/InputNavigation";
 import { updateInputPresentation } from "../desktop/InputPresentation";
 import { useSetupRosterSlot } from "./SetupRosterSlot";
+import {
+  readSetupPreferences,
+  readLogoPreference,
+  rememberLogo,
+} from "../multiplayer/SetupPreferences";
 import ManualContainer from "../components/views/ManualContainer";
 import {
   selectActiveEventGroups,
@@ -64,6 +69,7 @@ import {
 } from "../components/views/StoryEventSelectors";
 import {
   JoinRoster,
+  logoCursor,
   JOIN_HOLD_MS,
   LOGO_COLUMNS,
   ROSTER_ADVANCE_MS,
@@ -120,6 +126,16 @@ const defaultSeats: Seat[] = [
   { id: "local-p2", name: "P2 Utility" },
 ];
 
+function recalledLogoCursors(): Record<string, number> {
+  return Object.fromEntries(
+    defaultSeats.map(({ id }, index) => {
+      const logo = readLogoPreference(id);
+      const choice = UTILITY_LOGOS.findIndex((entry) => entry.id === logo);
+      return [id, choice >= 0 ? choice : index];
+    }),
+  );
+}
+
 /** Dialogs where Confirm joins, readies or claims a company. The shell also
  * delivers that press to the focused element, so focus stays on the dialog
  * instead of the theme's first action (Back or Save & Quit for everyone). */
@@ -158,8 +174,8 @@ export default function CouchRoot({ onClose }: { onClose: () => void }) {
       { controllerId: string; timeout: ReturnType<typeof setTimeout> }
     >(),
   );
-  const [cursors, setCursors] = useState<Record<string, number>>({});
-  const logoCursors = useRef<Record<string, number>>({});
+  const [cursors, setCursors] = useState(recalledLogoCursors);
+  const logoCursors = useRef(cursors);
   const launch = useRef<(choice: MatchSpec) => void>();
   const [bindings, setBindings] = useState<Record<string, string>>({});
   const [devices, setDevices] = useState<Device[]>([]);
@@ -406,7 +422,11 @@ export default function CouchRoot({ onClose }: { onClose: () => void }) {
 
   const logoInput = (seat: Seat, device: Device, roster: Seat[]) => {
     if (seat.utilityLogo) return;
-    const index = logoCursors.current[seat.id] ?? roster.indexOf(seat);
+    const index = logoCursor(
+      roster,
+      seat,
+      logoCursors.current[seat.id] ?? roster.indexOf(seat),
+    );
     if (device.actions.includes("confirm")) {
       pickLogo(seat.id, UTILITY_LOGOS[index].id);
       return;
@@ -686,6 +706,8 @@ export default function CouchRoot({ onClose }: { onClose: () => void }) {
     setControlsController(undefined);
     setSaved(undefined);
     setSeats(defaultSeats);
+    logoCursors.current = recalledLogoCursors();
+    setCursors(logoCursors.current);
     beforeLibrary.current = "join";
     setStage(destination);
     store.dispatch(uiDelta({ coop: undefined }));
@@ -1153,6 +1175,12 @@ export default function CouchRoot({ onClose }: { onClose: () => void }) {
   const setupReady =
     stage === "configure" ||
     (stage === "library" && beforeLibrary.current === "configure");
+  useEffect(() => {
+    if (stage === "configure") {
+      for (const seat of seats)
+        if (seat.utilityLogo) rememberLogo(seat.utilityLogo, seat.id);
+    }
+  }, [stage, seats]);
   useLayoutEffect(() => {
     if (!freshSetup) return;
     document.documentElement.dataset.couchSetupInput = "true";
@@ -1165,7 +1193,12 @@ export default function CouchRoot({ onClose }: { onClose: () => void }) {
     const entering = !store.getState().ui.coop?.local;
     store.dispatch(
       uiDelta({
-        ...(entering ? { previewDifficulty: undefined } : {}),
+        ...(entering
+          ? {
+              previewDifficulty:
+                readSetupPreferences(true)?.difficulty ?? "Employee",
+            }
+          : {}),
         coop: {
           local: true,
           localSetupReady: setupReady,
@@ -1704,7 +1737,7 @@ export default function CouchRoot({ onClose }: { onClose: () => void }) {
         fullWidth
         maxWidth="sm"
         aria-labelledby="couch-title"
-        slotProps={confirmClaimsController}
+        slotProps={stage === "library" ? undefined : confirmClaimsController}
         onClose={(_event, reason) => {
           if (reason !== "escapeKeyDown" || busy) return;
           if (stage === "library") {
@@ -1775,6 +1808,7 @@ export default function CouchRoot({ onClose }: { onClose: () => void }) {
                   <div>
                     <Button
                       disabled={busy}
+                      data-dialog-primary
                       onClick={() => void resumeSave(slot)}
                     >
                       Resume {slot.name} ·{" "}

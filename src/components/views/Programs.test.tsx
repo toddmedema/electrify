@@ -7,11 +7,16 @@ import uiReducer from "../../reducers/UI";
 import { createGame } from "../../testing/Simulator";
 import Programs from "./Programs";
 import { manualHelpOpen } from "../../reducers/UI";
-import { GameToolMemoryContext } from "../base/GameToolMemory";
+import { emptyPolicies } from "../../helpers/Policies";
+import {
+  GameToolMemoryContext,
+  useToolFocusMemory,
+} from "../base/GameToolMemory";
 import cardReducer, { initialCard } from "../../reducers/Card";
 import { GameAppBar } from "../base/GameAppBar";
 
 afterEach(() => {
+  delete document.documentElement.dataset.controllerInput;
   jest.clearAllTimers();
   jest.useRealTimers();
 });
@@ -179,4 +184,60 @@ test("remembers a hidden program's draft and scroll while releasing its clock pa
   expect(
     screen.getByRole("region", { name: "Customer programs" }).scrollTop,
   ).toBe(0);
+});
+
+test("restores the program decision Back button after Settings", async () => {
+  jest.useFakeTimers();
+  document.documentElement.dataset.controllerInput = "true";
+  const game = createGame({ scenarioId: 106 });
+  game.policies = emptyPolicies();
+  Object.assign(game.policies.programs.timeOfUse, {
+    tier: "On",
+    startHour: 17,
+  });
+  const store = configureStore({
+    reducer: { game: createLiveGameReducer(), ui: uiReducer },
+    preloadedState: { game },
+  });
+  const memory = new Map<string, unknown>();
+  function Workspace() {
+    const ref = React.useRef<HTMLDivElement>(null);
+    useToolFocusMemory(ref, memory, "Programs");
+    return (
+      <div ref={ref}>
+        <button>Menu</button>
+        <section data-game-tool="Programs">
+          <Programs onClose={jest.fn()} />
+        </section>
+      </div>
+    );
+  }
+  const content = (
+    <Provider store={store}>
+      <GameToolMemoryContext.Provider value={memory}>
+        <Workspace />
+      </GameToolMemoryContext.Provider>
+    </Provider>
+  );
+  const view = render(content);
+  fireEvent.click(
+    screen.getByRole("button", { name: "Time-of-use tariff · On" }),
+  );
+  const action = screen.getByRole("button", { name: "Turn off next month" });
+  expect(action).toBeEnabled();
+  expect(action).toHaveFocus();
+  const back = screen.getByRole("button", { name: "Back" });
+  act(() => back.focus());
+  expect(back).toHaveFocus();
+  act(() => screen.getByRole("button", { name: "Menu" }).focus());
+  view.rerender(<button>Settings</button>);
+  expect(back).not.toBeInTheDocument();
+  view.rerender(content);
+  await act(async () => {
+    jest.advanceTimersByTime(32);
+  });
+  expect(screen.getByRole("button", { name: "Back" })).toHaveFocus();
+  expect(
+    store.getState().game.policies!.programs.timeOfUse.pending,
+  ).toBeUndefined();
 });

@@ -188,7 +188,7 @@ html[data-couch-shell-active="true"]
     padding: 4px;
   }
   .utilityLogoIcon {
-    width: min(100%, 28px);
+    width: min(100%, 34px);
     height: auto;
   }
   [data-couch-cursor="true"] {
@@ -198,17 +198,19 @@ html[data-couch-shell-active="true"]
   }
 }
 .couchRosterAdvance {
-  position: absolute;
-  inset: auto 0 0;
-  height: 8px;
+  height: 12px;
+  margin-top: 12px;
+  overflow: hidden;
+  border: 1px solid var(--border-strong);
+  border-radius: 6px;
   background: var(--bg-sunken);
-  .outputProgressBar {
-    height: 100%;
-    background: var(--flow-fill);
-    transform-origin: left;
-    animation: couchRosterFill linear both;
-    animation-duration: inherit;
-  }
+}
+.couchRosterAdvanceFill {
+  height: 100%;
+  background: var(--interactive-blue);
+  transform-origin: left;
+  animation: couchRosterFill linear both;
+  animation-duration: inherit;
 }
 @keyframes couchRosterFill {
   from {
@@ -220,7 +222,7 @@ html[data-couch-shell-active="true"]
 }
 @media (prefers-reduced-motion: reduce) {
   .couchJoinProgressFill,
-  .couchRosterAdvance .outputProgressBar {
+  .couchRosterAdvanceFill {
     animation-timing-function: steps(4, end);
   }
 }

@@ -6265,7 +6265,7 @@ html:is(:not([data-touch-input="true"]), [data-controller-input="true"])
   .MuiSelect-select {
     display: flex;
     align-items: center;
-    min-height: 24px;
+    min-height: 34px;
     box-sizing: content-box;
   }
 }
@@ -6276,8 +6276,10 @@ html:is(:not([data-touch-input="true"]), [data-controller-input="true"])
 }
 
 .utilityLogoGrid {
+  --utility-logo-option-size: 48px;
+  --utility-logo-button-size: calc(var(--utility-logo-option-size) + 8px);
   display: grid;
-  grid-template-columns: repeat(4, 48px);
+  grid-template-columns: repeat(4, var(--utility-logo-button-size));
   justify-content: center;
   gap: 4px;
   padding: 8px;
@@ -6286,8 +6288,8 @@ html:is(:not([data-touch-input="true"]), [data-controller-input="true"])
 .utilityLogoOption.MuiMenuItem-root {
   box-sizing: border-box;
   justify-content: center;
-  width: 48px;
-  min-height: 48px;
+  width: var(--utility-logo-button-size);
+  min-height: var(--utility-logo-button-size);
   padding: 4px;
   border-radius: var(--radius-sm);
 
@@ -6321,8 +6323,8 @@ html:is(:not([data-touch-input="true"]), [data-controller-input="true"])
 }
 
 .utilityLogoOption .utilityLogoChoice {
-  width: 40px;
-  height: 40px;
+  width: var(--utility-logo-option-size);
+  height: var(--utility-logo-option-size);
 }
 
 .utilityLogoState {
@@ -6356,13 +6358,13 @@ html:is(:not([data-touch-input="true"]), [data-controller-input="true"])
 }
 
 .utilityLogoPicker .utilityLogoIcon {
-  width: 28px;
-  height: 28px;
+  width: 34px;
+  height: 34px;
 }
 
 .utilityLogoOption .utilityLogoIcon {
-  width: 40px;
-  height: 40px;
+  width: var(--utility-logo-option-size);
+  height: var(--utility-logo-option-size);
 }
 
 .tradeUtilityName {
@@ -6373,21 +6375,6 @@ html:is(:not([data-touch-input="true"]), [data-controller-input="true"])
 
 @media (pointer: coarse) {
   .utilityLogoGrid {
-    grid-template-columns: repeat(4, 52px);
-  }
-
-  .utilityLogoOption.MuiMenuItem-root {
-    width: 52px;
-    min-height: 52px;
-  }
-
-  .utilityLogoRandomOption.MuiMenuItem-root {
-    width: 100%;
-  }
-
-  .utilityLogoOption .utilityLogoChoice,
-  .utilityLogoOption .utilityLogoIcon {
-    width: 44px;
-    height: 44px;
+    --utility-logo-option-size: 52px;
   }
 }

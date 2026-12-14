@@ -80,11 +80,41 @@ const nameMatches = (a, b) =>
   words(a).some(
     (word) => word.length >= 5 && !generic.has(word) && words(b).includes(word),
   );
-const reviewed = new Set([
-  "kariba-zmb",
-  "kafue-gorge-zmb",
-  "victoria-falls-zmb",
-  "azutan-2-esp",
+const zambianReview = {
+  evidence:
+    "ZESCO generation catalogue corroborates the physical dam and conventional technology. Kariba combines both national powerhouses at one dam; retain the cited GPPD vintage, not a year-dependent ceiling.",
+};
+const reviewed = new Map([
+  ["kariba-zmb", zambianReview],
+  ["kafue-gorge-zmb", zambianReview],
+  ["victoria-falls-zmb", zambianReview],
+  [
+    "azutan-2-esp",
+    {
+      evidence:
+        "Conventional Azutan dam corroborated by Iberdrola Tagus-basin description and JRC H272; retain REE/GPPD 198.01 MW nameplate rather than JRC 180 MW older figure.",
+    },
+  ],
+  [
+    "shimsapura-ind",
+    {
+      name: "Shimsha",
+      accessed: "2026-12-13",
+      sourceUrl: "https://kptclsldc.in/StateGen.aspx",
+      evidence:
+        "KPTCL and the Karnataka Legislative Council corroborate 17.2 MW. KPCL procurement documents describe conventional reservoir, channel and penstock operation. The mapped powerhouse is within 1 km of the GPPD point.",
+    },
+  ],
+  [
+    "sivasamundrum-ind",
+    {
+      name: "Shivanasamudra",
+      accessed: "2026-12-13",
+      sourceUrl: "https://kptclsldc.in/StateGen.aspx",
+      evidence:
+        "KPTCL and CEA corroborate 42 MW. Global Hydropower Tracker classifies the station as run of river and corroborates the GPPD point.",
+    },
+  ],
 ]);
 // GPPD rows with known physical-site or technology ambiguity are not promoted to gameplay.
 const exclusions = new Set([
@@ -96,6 +126,21 @@ const exclusions = new Set([
   "valdecanas-3-esp",
   "torrejon-1-esp",
 ]);
+// Across the Valley's inherited claims are fictional and stay out of the geographic search.
+const inheritedValleyHydro = new Map([
+  [
+    "BurlingtonVT",
+    ["scenario-116-champlain-hydro-site", "Champlain inherited hydro", 40],
+  ],
+  [
+    "RutlandVT",
+    ["scenario-116-valley-hydro-site", "Valley inherited hydro", 50],
+  ],
+  ["WhiteRiverJunctionVT", []],
+]);
+const valleySourceUrl = "https://github.com/toddmedema/electrify/issues/683";
+const valleyDisposition =
+  "Issue 683 fictional inherited utility portfolio only. No additional conventional hydro, pumped hydro or geothermal sites have been researched or permitted for this scenario.";
 const candidates = [];
 for (const [id, site] of Object.entries(input.sites)) {
   if (exclusions.has(id)) continue;
@@ -111,15 +156,12 @@ for (const [id, site] of Object.entries(input.sites)) {
     Math.abs(site.lon) > 180
   )
     throw new Error(`Invalid source site: ${id}`);
+  const review = reviewed.get(id);
   let evidence;
   if (site.country === "USA" && site.source.includes("prime mover HY"))
     evidence =
       "EIA HY classification; plant-level conventional nameplate only.";
-  else if (reviewed.has(id))
-    evidence =
-      id === "azutan-2-esp"
-        ? "Conventional Azutan dam corroborated by Iberdrola Tagus-basin description and JRC H272; retain REE/GPPD 198.01 MW nameplate rather than JRC 180 MW older figure."
-        : "ZESCO generation catalogue corroborates the physical dam and conventional technology. Kariba combines both national powerhouses at one dam; retain the cited GPPD vintage, not a year-dependent ceiling.";
+  else if (review) evidence = review.evidence;
   else {
     const nearby = jrc.filter(
       (row) =>
@@ -145,13 +187,13 @@ for (const [id, site] of Object.entries(input.sites)) {
   }
   candidates.push({
     id,
-    name: site.name,
+    name: review?.name ?? site.name,
     maxPeakW: Number(site.maxPeakW.toPrecision(1)),
     lat: site.lat,
     lon: site.lon,
     source: site.source,
-    sourceUrl: site.sourceUrl,
-    accessed,
+    sourceUrl: review?.sourceUrl ?? site.sourceUrl,
+    accessed: review?.accessed ?? accessed,
     datasetVersion: site.country === "USA" ? "EIA-860M 2026-07" : "GPPD 1.3.0",
     originalValue,
     originalUnit: "MW",
@@ -171,7 +213,37 @@ const sites = candidates
   .filter((s) => !collocated.has(s.id))
   .sort((a, b) => (a.id < b.id ? -1 : a.id > b.id ? 1 : 0));
 const inventories = {};
+const inheritedSites = [];
+for (const [locationId, [id, name, originalValue]] of inheritedValleyHydro) {
+  const { lat, long } = cities.find((city) => city.id === locationId);
+  if (id) {
+    inheritedSites.push({
+      id,
+      name,
+      maxPeakW: originalValue * 1e6,
+      lat,
+      lon: long,
+      source: "Issue 683 authored fictional utility portfolio",
+      sourceUrl: valleySourceUrl,
+      accessed: "2026-10-30",
+      datasetVersion: "Issue 683 initial portfolio",
+      originalValue,
+      originalUnit: "MW",
+      notes:
+        "Fictional inherited portfolio claim, not a researched physical development site. Only the authored operating asset can claim this inventory; new hydro is prohibited.",
+    });
+  }
+  inventories[locationId] = {
+    status: id ? "researched" : "unresearched",
+    ...(id ? { newConstructionAllowed: false } : {}),
+    locationLat: lat,
+    locationLong: long,
+    siteIds: id ? [id] : [],
+    researchDisposition: valleyDisposition,
+  };
+}
 for (const city of cities) {
+  if (inheritedValleyHydro.has(city.id)) continue;
   const point = { lat: city.lat, lon: city.long };
   const siteIds = sites
     .filter((s) => s.originalValue >= 10 && distance(point, s) <= 250)
@@ -183,12 +255,20 @@ for (const city of cities) {
     sites.some((s) => distance(point, s) <= 250) || inEiaCoverage
       ? "researched"
       : "unresearched";
+  const coverage =
+    city.id === "Bengaluru"
+      ? "Partial source coverage: two individually corroborated Cauvery basin stations. Other candidates still lack independent physical-site or technology verification."
+      : inEiaCoverage
+        ? "EIA coverage: US conventional HY units >=1 MW; excludes non-powered-dam potential and cross-border projects without corroboration."
+        : status === "researched"
+          ? "Partial source coverage only: EIA US plants, JRC-correlated European plants and individually reviewed Zambian sites. Remaining GPPD records lack corroborated technology, capacity or physical-site identity; omitted pending source resolution."
+          : "Source gap: GPPD Hydro does not identify pumped storage and includes aggregate/mislocated records; no candidate passed the conventional physical-site corroboration method. This is unavailable research, not a zero-potential finding.";
   inventories[city.id] = {
     status,
     locationLat: city.lat,
     locationLong: city.long,
     siteIds,
-    researchDisposition: `Reviewed issue #417 GPPD/EIA candidate inventory (${originalIds.length} records), plus JRC conventional cross-check; ${siteIds.length} qualifying verified sites within 250 km. ${inEiaCoverage ? "EIA coverage: US conventional HY units >=1 MW; excludes non-powered-dam potential and cross-border projects without corroboration." : status === "researched" ? "Partial source coverage only: EIA US plants, JRC-correlated European plants and individually reviewed Zambian sites. Remaining GPPD records lack corroborated technology, capacity or physical-site identity; omitted pending source resolution." : "Source gap: GPPD Hydro does not identify pumped storage and includes aggregate/mislocated records; no candidate passed the conventional physical-site corroboration method. This is unavailable research, not a zero-potential finding."}`,
+    researchDisposition: `Reviewed issue #417 GPPD/EIA candidate inventory (${originalIds.length} records), plus JRC conventional cross-check; ${siteIds.length} qualifying verified sites within 250 km. ${coverage}`,
   };
 }
 inventories["scenario:114"] = {
@@ -217,17 +297,21 @@ const output = {
     methodology: "docs/hydro-sites.md",
     collocatedRecordsExcluded: [...collocated].sort(),
   },
-  sites: sites.filter((s) => used.has(s.id)),
+  sites: [...inheritedSites, ...sites.filter((s) => used.has(s.id))],
   inventories,
 };
+const catalogueJson = JSON.stringify(output, null, 2).replace(
+  /[\u0080-\uffff]/g,
+  (character) => `\\u${character.charCodeAt(0).toString(16).padStart(4, "0")}`,
+);
 fs.writeFileSync(
   path.join(__dirname, "../src/data/HydroSiteCatalogue.json"),
-  JSON.stringify(output, null, 2) + "\n",
+  catalogueJson + "\n",
 );
 const lines = [
   "# Hydro research disposition by location",
   "",
-  "Generated by `scripts/import-hydro-sites.js`. All 285 authored city records were reviewed against the issue catalogue. Counts describe a partial, corroborated inventory, never a complete potential estimate. See [methodology](hydro-sites.md).",
+  "Generated by `scripts/import-hydro-sites.js`. Locations have an issue catalogue review or a documented authored inventory. Counts describe a partial, corroborated inventory, never a complete potential estimate. See [methodology](hydro-sites.md).",
   "",
   "| Location | Status | Sites | Reviewed candidates | Source disposition |",
   "| --- | --- | ---: | ---: | --- |",
@@ -235,7 +319,7 @@ const lines = [
 for (const city of cities) {
   const i = inventories[city.id];
   lines.push(
-    `| ${city.id} | ${i.status} | ${i.siteIds.length} | ${input.locations[city.id].siteIds.length} | ${i.researchDisposition} |`,
+    `| ${city.id} | ${i.status} | ${i.siteIds.length} | ${input.locations[city.id]?.siteIds.length ?? 0} | ${i.researchDisposition} |`,
   );
 }
 fs.writeFileSync(

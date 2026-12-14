@@ -1,4 +1,3 @@
-import { useState } from "react";
 import { useUnlockedDifficulty } from "../../achievements/useAchievements";
 import { achievementJournal } from "../../achievements/Journal";
 import {
@@ -88,7 +87,7 @@ export const mapStateToProps = (
     coop,
     game,
     unlockedThrough,
-    scenario: coop?.local
+    scenario: coop
       ? DEFAULT_CUSTOM_SETUP
       : (current ?? getCustomScenario(DEFAULT_CUSTOM_SETUP)),
   };
@@ -119,7 +118,6 @@ export const mapDispatchToProps = (dispatch: AppDispatch): DispatchProps => {
       const role = coopRole();
       if (role) {
         if (role === "host") {
-          if (!store.getState().ui.coop?.local) recordCustomScenario(scenario);
           coopControls()?.start({
             scenarioId: CUSTOM_SCENARIO_ID,
             difficulty: selectedDifficulty(),
@@ -142,7 +140,6 @@ function LocalCustomGameView({
   scenario,
   ...props
 }: SetupProps & DispatchProps) {
-  const [buildStartingGrid, setBuildStartingGrid] = useState(true);
   return (
     <ScreenPage
       id="listCard"
@@ -153,14 +150,7 @@ function LocalCustomGameView({
       <div className="scrollable">
         <div ref={setSetupRosterSlot} className="couchSetupRoster" />
         {props.coop?.localSetupReady && scenario && (
-          <CustomGame
-            {...props}
-            scenario={scenario}
-            startingGrid={{
-              checked: buildStartingGrid,
-              onChange: setBuildStartingGrid,
-            }}
-          />
+          <CustomGame {...props} scenario={scenario} />
         )}
       </div>
     </ScreenPage>
@@ -170,7 +160,14 @@ function LocalCustomGameView({
 function CustomGameView({ scenario, ...props }: SetupProps & DispatchProps) {
   if (props.coop?.local)
     return <LocalCustomGameView {...props} scenario={scenario} />;
-  if (scenario) return <CustomGame {...props} scenario={scenario} />;
+  if (scenario)
+    return (
+      <CustomGame
+        key={props.coop?.role ?? "solo"}
+        {...props}
+        scenario={scenario}
+      />
+    );
   return (
     <ScreenPage
       id="listCard"

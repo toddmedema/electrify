@@ -16,6 +16,7 @@ import { isValidLocation } from "../helpers/Locations";
  */
 
 export interface CityType extends LocationType {
+  aliases?: readonly string[];
   region: string;
   country?: string;
   admin?: string;
@@ -76,10 +77,14 @@ export function getCities(): CityType[] {
 }
 
 function isCity(value: unknown): value is CityType {
+  if (!isValidLocation(value)) return false;
+  const { aliases, region } = value as CityType;
   return (
-    isValidLocation(value) &&
-    typeof (value as CityType).region === "string" &&
-    (value as CityType).region.length > 0
+    typeof region === "string" &&
+    region.length > 0 &&
+    (aliases === undefined ||
+      (Array.isArray(aliases) &&
+        aliases.every((alias) => typeof alias === "string")))
   );
 }
 

@@ -1,8 +1,10 @@
 import * as React from "react";
 import { Button, Typography } from "@mui/material";
+import { useTheme } from "@mui/material/styles";
 import type { GameType } from "../../Types";
 import { CouchPlayerText } from "../../couch/PlayerColor";
 import UtilityLogoIcon from "../base/UtilityLogoIcon";
+import { gamePlayerColor } from "../base/PlayerColor";
 import { claimedUtilityLogo } from "../../data/UtilityLogos";
 import { getCostTableIndex } from "../../data/Economy";
 import { formatBuildMonths, formatWatts } from "../../helpers/Format";
@@ -56,6 +58,7 @@ export default function TerritorialAgreements({
 }
 
 function PeerAgreement({ game, peer }: { game: GameType; peer: Peer }) {
+  const mode = useTheme().palette.mode;
   const [review, setReview] = React.useState<ConnectionDecision>();
   const [busy, setBusy] = React.useState(false);
   const [notice, setNotice] = React.useState<string>();
@@ -156,7 +159,12 @@ function PeerAgreement({ game, peer }: { game: GameType; peer: Peer }) {
         id={title}
         className="tradeUtilityName"
       >
-        {logo && <UtilityLogoIcon logo={logo} />}
+        {logo && (
+          <UtilityLogoIcon
+            logo={logo}
+            color={gamePlayerColor(mode, game.multiplayer, peer.id)}
+          />
+        )}
         <CouchPlayerText seatId={peer.id}>{peer.name}</CouchPlayerText>
       </Typography>
       <Typography variant="body2" color="textSecondary" role="status">
@@ -181,6 +189,7 @@ function PeerAgreement({ game, peer }: { game: GameType; peer: Peer }) {
       {canReview && !requestedHere && (
         <Button
           variant="outlined"
+          data-dialog-primary
           aria-label={
             request
               ? `Review connection from ${peer.name}`
@@ -207,7 +216,9 @@ function PeerAgreement({ game, peer }: { game: GameType; peer: Peer }) {
           onlineInMonths={
             building ? undefined : Math.round(corridor.yearsToBuild * 12)
           }
-          cashButtonLabel={reviewLabel}
+          cashButtonLabel={
+            activeReview.intent === "accept" ? "Pay cash" : reviewLabel
+          }
           extraFacts={[
             {
               concept: "supply",

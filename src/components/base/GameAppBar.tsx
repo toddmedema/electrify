@@ -5,6 +5,7 @@ import { useGameWorkspaceLayout } from "./GameWorkspaceContext";
 import type { AppDispatch } from "../../Store";
 import * as React from "react";
 import { Button, Toolbar, Typography, useMediaQuery } from "@mui/material";
+import { useTheme } from "@mui/material/styles";
 import { Tooltip } from "./ThemedTooltip";
 import { getTimeFromTimeline, MINUTES_PER_MONTH } from "../../helpers/DateTime";
 import { projectionSignature } from "../../helpers/Projection";
@@ -74,6 +75,10 @@ import GridStatus from "./GridStatus";
 import { getGridHealth } from "../../helpers/GridStatus";
 import { selectTutorialActions } from "../../reducers/Tutorial";
 import TutorialPrompt from "../tutorials/TutorialPrompt";
+import UtilityLogoIcon from "./UtilityLogoIcon";
+import { gamePlayerColor } from "./PlayerColor";
+import { selectedPlayerLogo } from "../../helpers/UtilityBranding";
+import { shuffledUtilityLogos } from "../../helpers/UtilityLogoAssignment";
 import "./GameAppBar.scss";
 
 function staticTutorialPrompts(content: React.JSX.Element): React.ReactNode {
@@ -254,6 +259,7 @@ export function GameAppBar(props: Props) {
     noSsr: true,
   });
   const wideSpeedControls = useMediaQuery(SIDE_LAYOUT_MEDIA, { noSsr: true });
+  const phoneToolbar = useMediaQuery("(max-width: 599px)", { noSsr: true });
   const singleRow = workspace
     ? workspace.effectiveWidth >= SINGLE_ROW_MIN_WIDTH
     : wideRow;
@@ -280,6 +286,7 @@ export function GameAppBar(props: Props) {
   }, [singleRow]);
   const couchSeat = !!window.electrifyCouch;
   const multiplayer = game.multiplayer;
+  const colorMode = useTheme().palette.mode;
   const inMultiplayer = !!multiplayer;
   const clock = multiplayer?.clock;
   const startingGridDeadline = clock?.startingGridDeadline;
@@ -494,6 +501,13 @@ export function GameAppBar(props: Props) {
 
   const gridHealth = getGridHealth(game, now);
   const cashNegative = now.cash < 0;
+  const logo = multiplayer
+    ? (selectedPlayerLogo(
+        game.utilityLogo,
+        multiplayer.utilityLogos,
+        multiplayer.seat,
+      ) ?? shuffledUtilityLogos(game.seed)[0])
+    : undefined;
   const inBlackout = gridHealth.state === "blackout";
   const activeEvents = (!isTutorial && props.activeEvents) || NO_ACTIVE_EVENTS;
   const statusRow = (
@@ -528,6 +542,13 @@ export function GameAppBar(props: Props) {
           {!couchSeat && menu}
           <Typography variant="h6" component="div" className="gameStatus">
             <span className="gameBalance">
+              {logo && (
+                <UtilityLogoIcon
+                  logo={logo}
+                  color={gamePlayerColor(colorMode, multiplayer)}
+                  className="gameCompanyLogo"
+                />
+              )}
               <CouchPlayerText
                 seatId={multiplayer?.seat}
                 useSeatColor={!cashNegative}
@@ -564,7 +585,9 @@ export function GameAppBar(props: Props) {
               <GameDate
                 date={date}
                 location={game.location}
-                clockType={props.clockType}
+                clockType={
+                  inMultiplayer && phoneToolbar ? "compact" : props.clockType
+                }
               />
             )}
           </Typography>

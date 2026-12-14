@@ -59,6 +59,7 @@ beforeEach(() => {
 });
 
 afterEach(() => {
+  localStorage.clear();
   jest.useRealTimers();
   mockCreateForecastWorker.mockReset();
   mockCreateFleetWorker.mockReset();
@@ -183,6 +184,70 @@ it("hides the fiddly numbers (seed, customers, cash) for co-op, keeping the core
   expect(
     screen.queryByRole("slider", { name: "Starting customers" }),
   ).not.toBeInTheDocument();
+});
+
+it.each([false, true])(
+  "reopens the host's last edited setup without launching a match (local: %s)",
+  (local) => {
+    const props = {
+      game: createGame({ scenarioId: 100 }),
+      scenario: SIZED,
+      coop: { ...readyCoopHost, local: local ? (true as const) : undefined },
+      onBack: jest.fn(),
+      onDelta: jest.fn(),
+      onStart: jest.fn(),
+    };
+    const choices = [
+      ["Starting year", "2030"],
+      ["Duration", "20 years"],
+      ["Ownership", "Publicly owned utility"],
+      ["Starting grid", "Regional blend"],
+    ];
+    const { unmount: closeFirstSetup } = render(<CustomGame {...props} />);
+    for (const [control, option] of choices) {
+      fireEvent.mouseDown(setupCombobox(control));
+      fireEvent.click(screen.getByRole("option", { name: option }));
+    }
+    closeFirstSetup();
+
+    const { unmount: closeOtherSetup } = render(
+      <CustomGame
+        {...props}
+        coop={{ ...props.coop, local: local ? undefined : true }}
+      />,
+    );
+    expect(setupCombobox("Starting grid")).toHaveTextContent("Build your own");
+    closeOtherSetup();
+
+    render(<CustomGame {...props} />);
+    for (const [control, option] of choices)
+      expect(setupCombobox(control)).toHaveTextContent(option);
+  },
+);
+
+it("opens the default setup when the remembered fleet contains an invalid facility", () => {
+  localStorage.setItem(
+    "onlineGameSetup",
+    JSON.stringify({
+      scenario: { ...SIZED, startingYear: 2040, facilities: [null] },
+      difficulty: "Employee",
+      buildStartingGrid: false,
+    }),
+  );
+  render(
+    <CustomGame
+      game={createGame({ scenarioId: 100 })}
+      scenario={SIZED}
+      coop={readyCoopHost}
+      onBack={jest.fn()}
+      onDelta={jest.fn()}
+      onStart={jest.fn()}
+    />,
+  );
+  expect(setupCombobox("Starting year")).toHaveTextContent(
+    String(SIZED.startingYear),
+  );
+  expect(setupCombobox("Starting grid")).toHaveTextContent("Build your own");
 });
 
 it("shows an accessible Year 1 outlook and starts with its preview seed", () => {
