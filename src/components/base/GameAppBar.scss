@@ -133,7 +133,6 @@ html[data-couch-seat] #appbar #topbar {
 
     .gameStatus {
       --clock-face-size: 24px;
-      position: relative;
       display: flex;
       flex: 1 1 0;
       align-self: stretch;
@@ -158,6 +157,32 @@ html[data-couch-seat] #appbar #topbar {
       gap: 4px;
     }
 
+    .gameClockFace::after {
+      inline-size: 2px;
+      block-size: 2px;
+    }
+
+    .gameClockMark {
+      inset: 1px;
+
+      &:not(:nth-child(3n + 1)) {
+        display: none;
+      }
+
+      &::before {
+        inline-size: 1px;
+        block-size: 2px;
+      }
+    }
+
+    .gameClockHourHand {
+      block-size: 22%;
+    }
+
+    .gameClockMinuteHand {
+      block-size: 30%;
+    }
+
     .gameDigitalClock {
       display: block;
     }
@@ -167,6 +192,10 @@ html[data-couch-seat] #appbar #topbar {
     }
 
     .gameBalance {
+      position: relative;
+      align-self: stretch;
+      justify-content: center;
+      min-block-size: 44px;
       margin-inline-start: 0;
       line-height: 1.1;
     }
@@ -177,7 +206,7 @@ html[data-couch-seat] #appbar #topbar {
       line-height: 1.1;
     }
 
-    // Center the expanded forecast target inside the toolbar, clear of grid status below.
+    // The balance anchors the forecast hit area below the clock.
     .gameMonthlyProfitButton {
       position: static;
     }

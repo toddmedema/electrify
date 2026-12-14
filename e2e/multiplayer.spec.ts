@@ -2,6 +2,7 @@
 import {
   enableMapFallback,
   expect,
+  type Locator,
   type NewIsolatedContext,
   type Page,
 } from "./fixtures";
@@ -1407,6 +1408,26 @@ test("V2 speed controls fit the toolbar and expose shared status across themes",
   const campaign = await startCustom(fixedSeedContext, 2, false, true);
   const [host, guest] = campaign.players;
   for (const page of campaign.players) await selectSpeed(page, "slow speed");
+  const menuButton = (page: Page) =>
+    page.locator("#topbar").getByRole("button", { name: "menu", exact: true });
+  const expectSharedToolbarRow = async (page: Page) => {
+    const menuBox = (await menuButton(page).boundingBox())!;
+    const optionsBox = (await clock(page).boundingBox())!;
+    const menuCenter = menuBox.y + menuBox.height / 2;
+    const speedCenter = optionsBox.y + optionsBox.height / 2;
+    expect(
+      Math.abs(menuCenter - speedCenter),
+      `the menu and shared speed controls share one row at ${page.viewportSize()!.width}px`,
+    ).toBeLessThanOrEqual(1);
+    return { menuBox, optionsBox };
+  };
+  const clockPartReachable = (part: Locator) =>
+    part.evaluate((element) => {
+      const { x, y, width, height } = element.getBoundingClientRect();
+      return element.contains(
+        document.elementFromPoint(x + width / 2, y + height / 2),
+      );
+    });
   for (const width of [1440, 1280, 800, 700, 699, 390, 360]) {
     const player = width < 700 ? guest : host;
     await player.setViewportSize({ width, height: 900 });
@@ -1457,19 +1478,7 @@ test("V2 speed controls fit the toolbar and expose shared status across themes",
       for (const option of await options.all())
         await expect(option).toBeInViewport({ ratio: 1 });
       if (width <= 390) {
-        const toolbar = player.locator("#topbar");
-        const menu = toolbar.getByRole("button", { name: "menu", exact: true });
-        const menuBox = (await menu.boundingBox())!;
-        const optionsBox = (await clock(player).boundingBox())!;
-        expect(
-          Math.abs(
-            menuBox.y +
-              menuBox.height / 2 -
-              optionsBox.y -
-              optionsBox.height / 2,
-          ),
-          `the menu and shared speed controls share one row at ${width}px`,
-        ).toBeLessThanOrEqual(1);
+        const { menuBox, optionsBox } = await expectSharedToolbarRow(player);
         expect(Math.min(menuBox.width, menuBox.height)).toBeGreaterThanOrEqual(
           44,
         );
@@ -1478,14 +1487,24 @@ test("V2 speed controls fit the toolbar and expose shared status across themes",
           expect(box.x).toBeGreaterThanOrEqual(menuBox.x + menuBox.width - 1);
           expect(box.x + box.width).toBeLessThanOrEqual(optionsBox.x + 1);
         }
+        for (const part of [calendar, calendar.locator(".gameClockDate")]) {
+          expect(
+            await clockPartReachable(part),
+            "the forecast touch target leaves the clock reachable",
+          ).toBe(true);
+        }
         expect(
-          await calendar.evaluate((element) => {
-            const { x, y, width, height } = element.getBoundingClientRect();
-            return element.contains(
-              document.elementFromPoint(x + width / 2, y + height / 2),
+          await profit.evaluate((button) => {
+            const { left, right, top, bottom, height } = button
+              .closest(".gameBalance")!
+              .getBoundingClientRect();
+            return (
+              height >= 44 &&
+              document.elementFromPoint(left + 1, top + 1) === button &&
+              document.elementFromPoint(right - 1, bottom - 1) === button
             );
           }),
-          "the forecast touch target leaves the clock reachable",
+          "the forecast has a 44px touch target inside the balance area",
         ).toBe(true);
         await profit.click({ trial: true });
         for (const option of await options.all()) {
@@ -1513,6 +1532,44 @@ test("V2 speed controls fit the toolbar and expose shared status across themes",
     path: test.info().outputPath("v2-mobile-speed.png"),
     animations: "disabled",
   });
+  const openSettings = async () => {
+    await menuButton(guest).click();
+    await guest
+      .getByRole("dialog", { name: "Game menu" })
+      .getByRole("button", { name: "Settings", exact: true })
+      .click();
+  };
+  const back = guest.getByRole("button", { name: "Back", exact: true });
+  await openSettings();
+  await guest
+    .getByRole("group", { name: "Clock type" })
+    .getByRole("button", { name: "Digital", exact: true })
+    .click();
+  await back.click();
+  const digitalTime = guest.locator("#topbar .gameDigitalTime");
+  await expect(digitalTime).toBeInViewport({ ratio: 1 });
+  const { optionsBox } = await expectSharedToolbarRow(guest);
+  const timeBox = (await digitalTime.boundingBox())!;
+  expect(timeBox.x + timeBox.width).toBeLessThanOrEqual(optionsBox.x + 1);
+  expect(await clockPartReachable(digitalTime)).toBe(true);
+
+  await openSettings();
+  await guest
+    .getByRole("combobox", { name: "Interface scale" })
+    .selectOption("1.5");
+  await back.click();
+  await expect(guest.locator("html")).toHaveAttribute(
+    "data-interface-scale",
+    "1.5",
+  );
+  await expect(digitalTime).toBeInViewport({ ratio: 1 });
+  for (const option of await clock(guest).getByRole("button").all())
+    await expect(option).toBeInViewport({ ratio: 1 });
+  const enlargedClock = (await clock(guest).boundingBox())!;
+  const enlargedMenu = (await menuButton(guest).boundingBox())!;
+  expect(enlargedClock.y).toBeGreaterThanOrEqual(
+    enlargedMenu.y + enlargedMenu.height,
+  );
   expect(campaign.errors).toEqual([]);
 });
 
