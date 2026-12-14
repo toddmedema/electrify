@@ -225,6 +225,31 @@ it.each([false, true])(
   },
 );
 
+it("opens the default setup when the remembered fleet contains an invalid facility", () => {
+  localStorage.setItem(
+    "onlineGameSetup",
+    JSON.stringify({
+      scenario: { ...SIZED, startingYear: 2040, facilities: [null] },
+      difficulty: "Employee",
+      buildStartingGrid: false,
+    }),
+  );
+  render(
+    <CustomGame
+      game={createGame({ scenarioId: 100 })}
+      scenario={SIZED}
+      coop={readyCoopHost}
+      onBack={jest.fn()}
+      onDelta={jest.fn()}
+      onStart={jest.fn()}
+    />,
+  );
+  expect(setupCombobox("Starting year")).toHaveTextContent(
+    String(SIZED.startingYear),
+  );
+  expect(setupCombobox("Starting grid")).toHaveTextContent("Build your own");
+});
+
 it("shows an accessible Year 1 outlook and starts with its preview seed", () => {
   jest.useFakeTimers();
   const onStart = jest.fn();

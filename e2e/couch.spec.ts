@@ -346,10 +346,13 @@ test("TV controllers join, pick separate logos and start in a different region",
   for (const [id, { page: seat }] of couch.seats) {
     await expect(seat.locator(".gameWorkspace")).toBeVisible();
     const logo = world.seats.find((player) => player.id === id)?.utilityLogo;
-    await expect(seat.locator("#topbar .gameCompanyLogo")).toHaveAttribute(
-      "data-utility-logo",
-      logo!,
-    );
+    const badge = seat.locator("#topbar .gameCompanyLogo");
+    await expect(badge).toHaveAttribute("data-utility-logo", logo!);
+    const faceSize = await page
+      .locator(".couchSharedToolbar .gameClockFace")
+      .evaluate((face) => getComputedStyle(face).width);
+    await expect(badge).toHaveCSS("width", faceSize);
+    await expect(badge).toHaveCSS("height", faceSize);
     await expect(
       seat.getByRole("dialog", { name: "This screen couldn't load" }),
     ).toHaveCount(0);
