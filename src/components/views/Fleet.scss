@@ -165,7 +165,8 @@
   }
   // The disclosure excludes the grip. Draw its keyboard ring around the whole header,
   // inside the scroll pane so both vertical edges remain visible.
-  &:has(> .facilityDisclosure#{focus.$visible})::before {
+  &:has(> .facilityDisclosure#{focus.$visible})::before,
+  #{focus.$controller-focus} &:has(> .facilityDisclosure:focus)::before {
     content: "";
     position: absolute;
     inset: 0;

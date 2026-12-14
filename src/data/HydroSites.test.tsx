@@ -1,4 +1,7 @@
-import { buildFacilityWithDuration } from "../testing/BuildFacilityWithDuration";
+import {
+  buildFacilityWithDuration,
+  occupyHydroSites,
+} from "../testing/BuildFacilityWithDuration";
 import cloneDeep from "lodash.clonedeep";
 import { LOCATIONS } from "../Constants";
 import {
@@ -63,8 +66,9 @@ it("distinguishes permission, missing research, custom coordinates and exhausted
   s.location = { ...LOCATIONS.PIT, lat: 0, resources: { hydro: true } };
   expect(getHydroAvailability(s, MW).status).toBe("unavailable");
   s.location = { ...LOCATIONS.PIT };
-  s.commissionedHydroSiteIds = getHydroAvailability(s, MW).remaining.map(
-    (v) => v.id,
+  occupyHydroSites(
+    s,
+    getHydroAvailability(s, MW).remaining.map(({ id }) => id),
   );
   expect(getHydroAvailability(s, MW).status).toBe("exhausted");
 });
@@ -125,24 +129,30 @@ it("reserves exactly the requested off-map dam and rejects invalid orders", () =
       gameReducer(s, buildFacility({ facility, financed: false })),
     ).toEqual(s);
 });
-it("releases cancellations but commissioning and sale preserve claims; projections own claims", () => {
+it("releases both canceled and sold sites while forecasts preserve commissioning history", () => {
   const s = state();
   const largest = getHydroAvailability(s, MW).largest!;
   // Rounding creates equal ceilings; leave one largest site for these exhaustion checks.
-  s.commissionedHydroSiteIds = getHydroAvailability(s, MW)
-    .remaining.filter(
-      (site) => site.maxPeakW === largest.maxPeakW && site.id !== largest.id,
-    )
-    .map((site) => site.id);
+  occupyHydroSites(
+    s,
+    getHydroAvailability(s, MW)
+      .remaining.filter(
+        (site) => site.maxPeakW === largest.maxPeakW && site.id !== largest.id,
+      )
+      .map(({ id }) => id),
+  );
   const built = gameReducer(
     s,
     buildFacility({ facility: quote(s, largest.maxPeakW), financed: false }),
   );
   let copy = cloneDeep(built);
-  copy.facilities[0].yearsToBuildLeft = 0.00000001;
+  const plant = copy.facilities.find(
+    ({ hydroSiteId }) => hydroSiteId === largest.id,
+  )!;
+  plant.yearsToBuildLeft = 0.00000001;
   generateNewTimeline(copy, 1e12, 100);
   expect(copy.commissionedHydroSiteIds).toEqual(s.commissionedHydroSiteIds);
-  const cancelled = gameReducer(copy, sellFacility(copy.facilities[0].id));
+  const cancelled = gameReducer(copy, sellFacility(plant.id));
   expect(getHydroAvailability(cancelled, largest.maxPeakW).selected?.id).toBe(
     largest.id,
   );
@@ -150,9 +160,11 @@ it("releases cancellations but commissioning and sale preserve claims; projectio
   tickState(copy);
   expect(copy.commissionedHydroSiteIds).toContain(largest.id);
   expect(validHydroClaims(copy)).toBe(true);
-  const sold = gameReducer(copy, sellFacility(copy.facilities[0].id));
+  const sold = gameReducer(copy, sellFacility(plant.id));
   expect(sold.commissionedHydroSiteIds).toContain(largest.id);
-  expect(getHydroAvailability(sold, largest.maxPeakW).status).toBe("too-large");
+  expect(getHydroAvailability(sold, largest.maxPeakW).selected?.id).toBe(
+    largest.id,
+  );
   expect(validHydroClaims(sold)).toBe(true);
   const immediate = buildFacilityWithDuration(s, quote(s, largest.maxPeakW), 0);
   expect(immediate.commissionedHydroSiteIds).toEqual([
@@ -173,7 +185,10 @@ it("validates historical claims, labeled facilities, reservation collisions and 
   expect(validHydroClaims(built)).toBe(false);
   built.commissionedHydroSiteIds = [site.id];
   built.facilities[0].yearsToBuildLeft = 1;
+  expect(validHydroClaims(built)).toBe(true);
+  built.facilities.push({ ...built.facilities[0], id: 90 });
   expect(validHydroClaims(built)).toBe(false);
+  built.facilities.pop();
   built.commissionedHydroSiteIds = [];
   expect(validHydroClaims(built)).toBe(true);
   built.facilities[0].peakW = HYDRO_SITES[site.id].maxPeakW + 1;

@@ -194,8 +194,8 @@ beforeAll(() => {
   baseline = createWorld(
     newMatchSpec(COOP_TEST_SPEC, 2, simCities()),
     [
-      { id: "local-p1", name: "P1 Utility" },
-      { id: "local-p2", name: "P2 Utility" },
+      { id: "local-p1", name: "Sunburst", utilityLogo: "sunburst" },
+      { id: "local-p2", name: "Bolt", utilityLogo: "clipped-bolt" },
     ],
     "couch-fixture",
     "fixture-epoch",
@@ -211,10 +211,7 @@ function mockCouchWorker() {
       if (message.kind !== "create") return;
       const { seats, matchId, epoch } = message;
       expect(message.spec).toEqual(baseline.spec);
-      expect(seats).toEqual([
-        { ...baseline.seats[0], utilityLogo: "sunburst" },
-        { ...baseline.seats[1], utilityLogo: "clipped-bolt" },
-      ]);
+      expect(seats).toEqual(baseline.seats);
       const view = roomView(
         { ...baseline, seats, matchId, epoch },
         seats[0].id,
@@ -377,7 +374,7 @@ describe("a running two-seat session", () => {
       }),
     );
     expect(
-      recovery.queryByRole("button", { name: "Restore P1 Utility" }),
+      recovery.queryByRole("button", { name: "Restore Sunburst" }),
     ).not.toBeInTheDocument();
     act(() =>
       emit({
@@ -389,7 +386,7 @@ describe("a running two-seat session", () => {
     );
     expect(recovery.getByRole("alert")).toHaveTextContent(cause);
     expect(
-      recovery.getByRole("button", { name: "Restore P1 Utility" }),
+      recovery.getByRole("button", { name: "Restore Sunburst" }),
     ).toBeInTheDocument();
     fireEvent.click(
       recovery.getByRole("button", { name: "Return to local saved games" }),

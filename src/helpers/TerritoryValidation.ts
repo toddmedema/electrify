@@ -231,12 +231,16 @@ function validRetiredRegionalDams(game: GameType): boolean {
   if (dams === undefined) return true;
   if (
     !Array.isArray(dams) ||
-    game.multiplayer ||
+    game.multiplayer?.territorial ||
     !Array.isArray(game.commissionedHydroSiteIds)
   )
     return false;
-  const sites = new Set(
-    game.facilities.map((facility) => facility?.hydroSiteId),
+  const sites = new Set<string>();
+  const occupied = new Map(
+    game.facilities.map((facility) => [
+      facility?.hydroSiteId,
+      facility?.tileId,
+    ]),
   );
   const plots = new Set<TerritoryTileId>();
   return dams.every((dam) => {
@@ -248,6 +252,7 @@ function validRetiredRegionalDams(game: GameType): boolean {
       !getHydroSite(dam.siteId) ||
       !regionalTileCoordinates(dam.tileId) ||
       sites.has(dam.siteId) ||
+      (occupied.has(dam.siteId) && occupied.get(dam.siteId) !== dam.tileId) ||
       plots.has(dam.tileId)
     )
       return false;

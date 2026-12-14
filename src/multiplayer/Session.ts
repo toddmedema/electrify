@@ -7,6 +7,8 @@ import {
   type UtilityLogoClaims,
   type UtilityLogoId,
 } from "../data/UtilityLogos";
+import { brandedUtilitySeats } from "../helpers/UtilityLogoAssignment";
+import { storyHash } from "../data/WorldEvents";
 import type {
   Command,
   CommandEnvelope,
@@ -1433,7 +1435,7 @@ export class MultiplayerSession {
       if (!world) throw new Error("This multiplayer save could not be found");
       if (!Array.isArray(world.seats))
         throw new Error("This multiplayer save could not be read");
-      const players = world.seats.map((seat) => ({
+      const seats = world.seats.map((seat) => ({
         ...seat,
         name:
           seat?.name === undefined ||
@@ -1446,13 +1448,15 @@ export class MultiplayerSession {
       const campaign: PendingCampaign = {
         id,
         name,
-        players,
-        requiredPlayerIds: players
+        players: seats,
+        requiredPlayerIds: seats
           .filter((seat) => !world.outcomes?.[seat.id])
           .map((seat) => seat.id),
       };
       if (!validPendingCampaign(campaign))
         throw new Error("This multiplayer save could not be read");
+      if (typeof world.matchId === "string")
+        campaign.players = brandedUtilitySeats(seats, storyHash(world.matchId));
       if (this.state.lobby.lobbyId && !this.isHost())
         throw new Error("Only the host can choose a save");
       if (!this.state.lobby.lobbyId) {

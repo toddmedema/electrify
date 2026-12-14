@@ -20,6 +20,7 @@ import {
 } from "@testing-library/react";
 import { GENERATORS, getBuildFacilityQuote } from "../../data/Facilities";
 import { createGame } from "../../testing/Simulator";
+import { occupyHydroSites } from "../../testing/BuildFacilityWithDuration";
 import * as ExpectedOutput from "../../helpers/ExpectedOutput";
 import * as GameReducer from "../../reducers/Game";
 import * as Facilities from "../../data/Facilities";
@@ -282,11 +283,11 @@ it("discards an early site shortcut at the later minimum and hides sites below i
     expect.any(String),
   );
   unmountLater();
-  game.commissionedHydroSiteIds = [
+  occupyHydroSites(game, [
     "legacy-sierra-upper-river",
     "legacy-sierra-valley-reservoir",
     "legacy-sierra-regional-reservoir",
-  ];
+  ]);
   expect(getHydroAvailability(game, 1000000).largest?.maxPeakW).toBe(750000);
   render(catalog());
   const hydro = screen.getByText(
@@ -1374,9 +1375,12 @@ it("quotes a chosen Hydro site without moving the shared slider", () => {
   const game = createGame({ scenarioId: 103, seed: 123, difficulty: "CEO" });
   const remaining = getHydroAvailability(game, 1e6).remaining;
   const site = HYDRO_SITES["conemaugh-hydro-plant-us"];
-  game.commissionedHydroSiteIds = remaining
-    .filter((candidate) => candidate.id !== site.id)
-    .map((candidate) => candidate.id);
+  occupyHydroSites(
+    game,
+    remaining
+      .filter((candidate) => candidate.id !== site.id)
+      .map(({ id }) => id),
+  );
   const tile = regionalMapViews(game).find(
     (view) => view.tile.hydroSiteId === site.id,
   );
@@ -1410,7 +1414,7 @@ it("quotes a chosen Hydro site without moving the shared slider", () => {
     screen.getByRole("button", { name: "Review purchase of Hydro" }),
   );
   expect(screen.getByRole("dialog")).toHaveTextContent(
-    "uses the whole site. Cancel before it opens to free the site.",
+    "uses the whole site. Cancel construction or sell the dam to free the site.",
   );
   fireEvent.click(screen.getByRole("button", { name: "Pay cash" }));
   expect(onBuild).toHaveBeenCalledWith(
@@ -1554,7 +1558,10 @@ it("updates fit counts and distinguishes exhausted and unavailable Hydro invento
   );
   const sites = getHydroAvailability(game, 1000000).remaining;
   expect(sites.length).toBeGreaterThan(0);
-  game.commissionedHydroSiteIds = sites.map((site) => site.id);
+  occupyHydroSites(
+    game,
+    sites.map(({ id }) => id),
+  );
   rerender(
     <BuildGenerators
       game={{ ...game }}

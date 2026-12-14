@@ -133,12 +133,7 @@ it("round trips historical and reserved claims through real save validation afte
   expect(parsed).not.toBeNull();
   expect(parsed.game.commissionedHydroSiteIds).toEqual([id]);
   expect(parsed.game.facilities).toEqual(state.facilities);
-  const malformed = [
-    undefined,
-    [id, id],
-    ["invented"],
-    [state.facilities[0].hydroSiteId],
-  ];
+  const malformed = [undefined, [id, id], ["invented"]];
   for (const claims of malformed) {
     const bad = cloneDeep(saved);
     bad.game.commissionedHydroSiteIds = claims;
@@ -207,7 +202,9 @@ it("restores a sold dam's chosen river tile when its save is reopened", () => {
   old.schemaVersion = 36;
   expect(parseSave(old)?.game.facilities).toEqual(old.game.facilities);
   const active = JSON.parse(JSON.stringify(serializeSave(placed)));
-  active.game.retiredRegionalDams = saved.game.retiredRegionalDams;
+  active.game.retiredRegionalDams = [
+    { siteId: dam.hydroSiteId, tileId: original.tile.id },
+  ];
   expect(parseSave(active)).toBeNull();
 });
 
@@ -298,7 +295,7 @@ it("reopens a paid river connection after the commissioned dam is sold", () => {
   forged.game.retiredRegionalDams[0].tileId = dry.id;
   expect(
     regionalMapViews(forged.game).find(({ tile }) => tile.id === dry.id),
-  ).toMatchObject({ tile: { terrain: "lake" }, owned: true, reserved: true });
+  ).toMatchObject({ tile: { terrain: "lake" }, owned: true, reserved: false });
   expect(parseSave(forged)).toBeNull();
 
   const reopened = parseSave(saved);

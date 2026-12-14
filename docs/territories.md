@@ -64,8 +64,7 @@ Prices use 2005 dollars, indexed by the existing seeded CPI:
 - Hydro tiles cost $16 million and provide one Valley development, capped at 20 MW.
   Geothermal tiles cost $14 million and provide one fictional 25 MW site.
   Facility construction is a separate purchase using the existing technologies,
-  construction schedules and operating models. A commissioned hydro site remains
-  consumed after the plant is retired.
+  construction schedules and operating models. Selling a dam leaves its reservoir in place and opens the site for another hydro project.
 
 The fixed hookup and per-distance line cost follow the structure of
 [NREL's bottom-up transmission cost model, §§4.3.7–8](https://www.nrel.gov/docs/fy23osti/84875.pdf#page=24).

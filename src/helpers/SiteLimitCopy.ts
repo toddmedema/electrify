@@ -205,7 +205,7 @@ export function hydroSitePurchaseNote(
   capW: number,
   plantW: number,
 ): string {
-  return `${name} · ${formatWatts(capW, 6)} max. This ${formatWatts(plantW, 6)} plant uses the whole site. Cancel before it opens to free the site.`;
+  return `${name} · ${formatWatts(capW, 6)} max. This ${formatWatts(plantW, 6)} plant uses the whole site. Cancel construction or sell the dam to free the site.`;
 }
 
 /** Across the Valley, before the hydro parcel is bought. */

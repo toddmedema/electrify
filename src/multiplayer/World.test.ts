@@ -6,9 +6,12 @@ import { LocalCoopSaveStore } from "../../electron/local-coop-storage.cjs";
 import * as nativeCodec from "../../electron/coop-codec.cjs";
 import cloneDeep from "lodash.clonedeep";
 import { loadSimData } from "../testing/SimData";
+import { utilityLogoName } from "../data/UtilityLogos";
 import { getBuildFacilityQuote } from "../data/Facilities";
 import { facilityConstructionReview } from "../helpers/FacilityConstructionReview";
 import { currentTick } from "../helpers/GameSelectors";
+import { regionalMapViews } from "../helpers/RegionalMap";
+import { projectMapSites } from "../helpers/ProjectBuild";
 import {
   applyCommand,
   checkpointWorld,
@@ -77,6 +80,73 @@ test("reopens a shared dam built on an illustrative regional reservoir", () => {
   ).toEqual(dam);
 });
 
+test("rebuilds a sold dam at its original legacy co-op reservoir", () => {
+  const world = createWorld(
+    {
+      ...COOP_TEST_SPEC,
+      customScenario: {
+        ...COOP_TEST_SPEC.customScenario!,
+        facilities: [
+          { name: "Hydro", fuel: "Hydro", peakW: 45e6 },
+          { name: "Hydro", fuel: "Hydro", peakW: 75e6 },
+        ],
+      },
+    },
+    coopSeats(2),
+    "legacy-resale",
+    "first",
+  );
+  const before = world.grids[0];
+  const [small, dam] = before.facilities;
+  const views = regionalMapViews(before);
+  const tileFor = (id: number) =>
+    views.find(({ operatingFacility }) => operatingFacility?.id === id)!.tile;
+  const site = tileFor(dam.id);
+  expect(dam.tileId).toBeUndefined();
+  for (const { id } of [small, dam])
+    expect(
+      command(world, 0, {
+        kind: "action",
+        name: "sellFacility",
+        payload: id,
+      }),
+    ).toBeUndefined();
+  const replacement = {
+    name: "Hydro",
+    fuel: "Hydro",
+    peakW: dam.peakW,
+  } as const;
+  const grid = world.grids[0];
+  const offers = projectMapSites(grid, replacement, regionalMapViews(grid));
+  expect(offers.has(tileFor(small.id).id)).toBe(false);
+  const quote = offers.get(site.id)!.facility;
+  expect(quote).toMatchObject({
+    hydroSiteId: dam.hydroSiteId,
+    peakW: dam.peakW,
+  });
+  expect(
+    command(world, 0, {
+      kind: "action",
+      name: "buildFacility",
+      payload: {
+        facility: { ...replacement, hydroSiteId: quote.hydroSiteId },
+        financed: true,
+        tileId: site.id,
+        reviewKey: facilityConstructionReview(grid, quote, true, site.id).key,
+      },
+    }),
+  ).toBeUndefined();
+  expect(
+    hydrateWorld(checkpointWorld(world)).grids[0].facilities,
+  ).toContainEqual(
+    expect.objectContaining({
+      hydroSiteId: dam.hydroSiteId,
+      peakW: dam.peakW,
+      tileId: site.id,
+    }),
+  );
+});
+
 test.each(["new", "restored"])(
   "%s campaigns start with every player's speed paused",
   (state) => {
@@ -115,6 +185,9 @@ test("co-op logos are unique across viewpoints and follow saved companies to new
     expect.objectContaining({ id: "1", name: "Sunburst" }),
   );
   expect(new Set(Object.values(logos)).size).toBe(3);
+  expect(world.seats.map(({ name }) => name)).toEqual(
+    Object.values(logos).map(utilityLogoName),
+  );
   expect(roomView(world, "1").game!.multiplayer!.utilityLogos).toEqual(logos);
   const restored = restoreWorld(checkpointWorld(world), "claimed", [
     { id: "4", name: "First" },
@@ -135,7 +208,7 @@ test("co-op logos are unique across viewpoints and follow saved companies to new
   ).toThrow("Each company needs a different logo");
 });
 
-test("native couch storage reopens a world with chosen and unbranded seats", async () => {
+test("native couch storage reopens a world with chosen and random company marks", async () => {
   const directory = mkdtempSync(join(tmpdir(), "electrify-couch-"));
   try {
     const seats = [
@@ -147,7 +220,11 @@ test("native couch storage reopens a world with chosen and unbranded seats", asy
       new LocalCoopSaveStore(directory, "offline", nativeCodec);
     const saved = await open().save(checkpointWorld(world));
     const restored = restoreWorld(await open().select(saved.id), "resumed");
-    expect(restored.seats).toEqual(seats);
+    expect(restored.seats).toEqual(world.seats);
+    expect(restored.seats[0].name).toBe("Sunburst");
+    expect(restored.seats[1].name).toBe(
+      utilityLogoName(restored.seats[1].utilityLogo!),
+    );
     expect(restored.grids.map((grid) => grid.date)).toEqual(
       world.grids.map((grid) => grid.date),
     );
@@ -166,11 +243,14 @@ test("retired logos return saved co-op companies to Random without reusing anoth
       "coop-2-39f519a24b392d1e5797644a6590744f142e054e3ddd2c63b12fb9b0e1fbe3b7",
     seats: saved.seats.map((seat, index) => ({
       ...seat,
-      ...(index < 2 && { utilityLogo: index === 0 ? "hookwater" : "sunburst" }),
+      utilityLogo:
+        index === 0 ? "hookwater" : index === 1 ? "sunburst" : undefined,
     })),
   };
   const reopened = restoreWorld(previous, "resumed");
-  expect(reopened.seats[0].utilityLogo).toBeUndefined();
+  expect(reopened.seats[0].name).toBe(
+    utilityLogoName(reopened.seats[0].utilityLogo!),
+  );
   expect(reopened.seats[1].utilityLogo).toBe("sunburst");
   expect(reopened.grids[0].date).toEqual(world.grids[0].date);
   const logos = roomView(reopened, "0").game!.multiplayer!.utilityLogos!;
@@ -200,25 +280,26 @@ test("resuming hands saved companies to the players who claimed them", () => {
   ]);
   expect(Object.keys(restored.outcomes)).toEqual(["0"]);
   expect(restored.edges[0]).toMatchObject({ a: "1", b: "9" });
+  const [first, second, third] = world.seats.map(({ name }) => name);
   const peers = restored.grids[0].multiplayer!.peers!;
   expect(peers.map((p) => [p.id, p.name, p.corridor.adjacentMarketId])).toEqual(
     [
-      ["9", "Hedy", "9"],
-      ["0", "Player 2", "0"],
+      ["9", second, "9"],
+      ["0", third, "0"],
     ],
   );
   expect(restored.grids[0].transmission!.lines.map((l) => l.name)).toEqual([
-    "Hedy",
-    "Player 2",
+    second,
+    third,
   ]);
   expect(roomView(restored, "9").game!.multiplayer!.clock!.players).toEqual([
-    expect.objectContaining({ id: "1", name: "Grace" }),
-    expect.objectContaining({ id: "9", name: "Hedy" }),
+    expect.objectContaining({ id: "1", name: first }),
+    expect.objectContaining({ id: "9", name: second }),
   ]);
   // The handed-over roster is a valid save of its own.
   expect(
     restoreWorld(checkpointWorld(restored), "again").seats.map((s) => s.name),
-  ).toEqual(["Grace", "Hedy", "Player 2"]);
+  ).toEqual([first, second, third]);
   expect(() =>
     restoreWorld(checkpointWorld(world), "duplicate", [
       { id: "1", name: "Grace" },

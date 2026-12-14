@@ -1,4 +1,11 @@
-import { UTILITY_LOGOS, type UtilityLogoId } from "../data/UtilityLogos";
+import {
+  UTILITY_LOGOS,
+  isUtilityLogo,
+  utilityLogoName,
+  type UtilityLogoId,
+} from "../data/UtilityLogos";
+import type { Seat } from "../multiplayer/Types";
+
 import { RANDOM_STREAM, newSeed, randomAt } from "./Math";
 
 /** Non-economic seeded assignment, stable across saves and independent of other random draws. */
@@ -24,4 +31,22 @@ export function assignUtilityLogos(
   return Object.fromEntries(
     seats.map(({ id, utilityLogo }) => [id, utilityLogo ?? unclaimed.shift()!]),
   );
+}
+
+/** A match uses the company name attached to each resolved mark, including Random. */
+export function brandedUtilitySeats(
+  seats: readonly Seat[],
+  seed: number,
+): Seat[] {
+  const logos = assignUtilityLogos(
+    seed,
+    seats.map(({ id, utilityLogo }) => ({
+      id,
+      utilityLogo: isUtilityLogo(utilityLogo) ? utilityLogo : undefined,
+    })),
+  );
+  return seats.map((seat) => {
+    const utilityLogo = logos[seat.id];
+    return { ...seat, name: utilityLogoName(utilityLogo), utilityLogo };
+  });
 }

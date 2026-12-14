@@ -237,10 +237,7 @@ export function purchasedLandTerritories(
 
 /** Catalogue access shared by quotes and purchase validation; construction reserves the site. */
 export function availableTerritorySpecialSites(
-  game: Pick<
-    import("../Types").GameType,
-    "territoryNetwork" | "facilities" | "commissionedHydroSiteIds"
-  >,
+  game: Pick<import("../Types").GameType, "territoryNetwork" | "facilities">,
   benefit: "hydro" | "geothermal",
   id?: TerritoryId,
   minute = Infinity,
@@ -255,10 +252,6 @@ export function availableTerritorySpecialSites(
           (benefit === "hydro"
             ? facility.fuel === "Hydro" && facility.peakWh === undefined
             : facility.fuel === "Geothermal"),
-      ) &&
-      (benefit !== "hydro" ||
-        !game.commissionedHydroSiteIds.includes(
-          territoryHydroSiteId(territory.id),
-        )),
+      ),
   );
 }

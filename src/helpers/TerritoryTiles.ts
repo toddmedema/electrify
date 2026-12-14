@@ -164,7 +164,6 @@ type TileGame = Pick<GameType, "facilities"> &
       | "territoryNetwork"
       | "tutorialStep"
       | "utilityExpansion"
-      | "commissionedHydroSiteIds"
       | "date"
       | "transmission"
       | "multiplayer"
@@ -339,9 +338,7 @@ function tileReserved(game: TileGame, tile: TerritoryTileDefinition) {
       : undefined;
   return (
     tile.id === tutorialStep?.reservedBuildSite ||
-    !!facilityOnTile(game, tile.id) ||
-    (!!tile.hydroSiteId &&
-      !!game.commissionedHydroSiteIds?.includes(tile.hydroSiteId))
+    !!facilityOnTile(game, tile.id)
   );
 }
 /** Physical inventory stays available for a too-large quote so the UI can offer a smaller size. */

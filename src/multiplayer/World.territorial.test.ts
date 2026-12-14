@@ -1225,7 +1225,7 @@ test.each([
   },
 );
 
-test("lets a starting grid put its inherited dams back on their own plots", () => {
+test("rebuilds inherited shared dams at equal output during setup and after play starts", () => {
   const spec: MatchSpec = {
     ...COOP_TEST_SPEC,
     territorialVersion: 3,
@@ -1319,17 +1319,21 @@ test("lets a starting grid put its inherited dams back on their own plots", () =
   expect(
     action(world, seats[0].id, "sellFacility", built().id),
   ).toBeUndefined();
-  // Once the clock runs a sold dam stays sold, and its plot is as the map drew it.
+  for (const { id } of seats)
+    expect(send(world, id, { kind: "speed", speed: "SLOW" })).toBeUndefined();
+  const openingMinute = world.grids[0].date.minute;
+  stepWorld(world);
+  expect(world.grids[0].date.minute).toBeGreaterThan(openingMinute);
+  // The opening plot remains reusable after the clock starts.
   expect(
     multiplayerBuildAvailability(world.grids[0], dam, dam.tileId).buildable,
-  ).toBe(false);
+  ).toBe(true);
   expect(multiplayerTerritoryTile(world.grids[0], dam.tileId)).toEqual(
     multiplayerTerritoryTile(standard.grids[0], dam.tileId),
   );
-  // The other companies keep theirs through a save.
-  expect(sites(restoreWorld(save(world), "running")).slice(1)).toEqual(
-    sites(standard).slice(1),
-  );
+  expect(rebuild(0, dam)).toBeUndefined();
+  expect(built().yearsToBuildLeft).toBeGreaterThan(0);
+  expect(sites(restoreWorld(save(world), "running"))).toEqual(sites(standard));
 });
 
 test("automatic Hydro placement skips a named site already rebuilt on another legacy plot", () => {
@@ -1848,7 +1852,7 @@ test("two bordering owners co-sign atomically, restore the crossing and trade on
     action(world, "0", "buildTransmissionLine", { ...propose, border }),
   ).toBeUndefined();
   expect(roomView(world, "1").game!.multiplayer!.peers![0]).toMatchObject({
-    connectionRequestedBy: "Player 0",
+    connectionRequestedBy: world.seats[0].name,
     connectionProposalRevision: world.revision,
     connected: false,
   });

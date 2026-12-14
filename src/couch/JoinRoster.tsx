@@ -60,16 +60,10 @@ export function JoinRoster({
               aria-label={`Player ${index + 1}`}
             >
               <Typography component="h3" variant="body1">
-                <CouchPlayerText seatId={seat.id}>P{index + 1}</CouchPlayerText>
+                <CouchPlayerText seatId={seat.id}>{seat.name}</CouchPlayerText>
               </Typography>
               {complete && seat.utilityLogo ? (
-                <UtilityLogoIcon
-                  logo={seat.utilityLogo}
-                  alt={
-                    UTILITY_LOGOS.find(({ id }) => id === seat.utilityLogo)
-                      ?.name
-                  }
-                />
+                <UtilityLogoIcon logo={seat.utilityLogo} />
               ) : pending ? (
                 <div
                   role="progressbar"

@@ -510,6 +510,41 @@ it("paces routine four-seat views across paints and delivers a pause immediately
   }
 });
 
+it("uses the saved company mark in recovery messages for an older couch roster", () => {
+  const world = createWorld(COOP_TEST_SPEC, seats, "couch-brand", "old");
+  const oldSave = {
+    ...world,
+    seats: [
+      { id: "local-p1", name: "P1 Utility", utilityLogo: "sunburst" as const },
+      {
+        id: "local-p2",
+        name: "P2 Utility",
+        utilityLogo: "clipped-bolt" as const,
+      },
+    ],
+  };
+  const worker = {
+    onmessage: null,
+    onerror: null,
+    postMessage: jest.fn(),
+    terminate: jest.fn(),
+  };
+  const coordinator = new CouchCoordinator(worker as unknown as Worker, {
+    refreshLifecycle: jest.fn(),
+    persist: jest.fn(),
+  });
+  coordinator.restore(oldSave, "resumed");
+  coordinator.attachSeat("local-p1", 1, jest.fn());
+  coordinator.detachSeat("local-p1", 1);
+  expect(coordinator.getSnapshot().blockers).toContain(
+    "Sunburst: Game view unavailable",
+  );
+  expect(worker.postMessage).toHaveBeenCalledWith(
+    expect.objectContaining({ kind: "restore", world: oldSave }),
+  );
+  coordinator.dispose();
+});
+
 it("saves a complete FIFO command barrier and acknowledges only the successful durable write", async () => {
   let finish = () => {};
   const persist = jest.fn().mockImplementation(
