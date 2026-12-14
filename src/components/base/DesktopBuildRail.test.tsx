@@ -960,11 +960,11 @@ it("dismisses on outside activation and scrolling, and guards all rail actions d
 });
 
 it("shows the owning site quote directly in the preview build cost", () => {
-  const { game, onProject } = show("frontier:2:0");
+  const { game, onProject } = show("frontier:2:-1");
   const option = projectCatalogue(game, 2e7, false).find(
     ({ name }) => name === "Wind",
   )!;
-  const quote = projectSiteQuote(game, selectProject(option), "frontier:2:0");
+  const quote = projectSiteQuote(game, selectProject(option), "frontier:2:-1");
   if (!quote.facility) throw new Error("Expected an owned Wind site quote");
   fireEvent.mouseEnter(wind());
   const preview = screen.getByLabelText("Wind technology preview");

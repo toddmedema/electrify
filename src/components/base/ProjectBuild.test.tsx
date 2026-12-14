@@ -44,8 +44,8 @@ import { facilityConstructionReview } from "../../helpers/FacilityConstructionRe
 
 const replace = createAction<GameType>("test/replace");
 // Vacant, connected land beside the home city on the seed-188 regional board.
-const SITE = "frontier:2:0";
-const SECOND_SITE = "frontier:2:-1";
+const SITE = "frontier:2:-1";
+const SECOND_SITE = "frontier:2:-3";
 afterEach(() => {
   registerMultiplayerRuntime(undefined);
 });
