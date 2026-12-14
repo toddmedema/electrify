@@ -411,7 +411,7 @@ it("opens a territorial project without requiring cash for default winterization
   update(false, 0, undefined, siteId!);
   expect(gas).toHaveAttribute("aria-disabled", "false");
   expect(preview).toBeVisible();
-  expect(preview).not.toHaveTextContent("Not enough cash.");
+  expect(preview).not.toHaveTextContent(/Not enough cash\.|Need .* cash/);
   fireEvent.click(gas);
   expect(onProject).toHaveBeenCalledWith(
     expect.objectContaining({
