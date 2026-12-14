@@ -2048,10 +2048,13 @@ async function verifyMonthlyBankruptcyResults(
   await expect.poll(() => couch.seats.size).toBe(2);
   const p1 = couch.seats.get("local-p1")!.page;
   const p2 = couch.seats.get("local-p2")!.page;
-  if (!withP2)
-    await expect(
-      p2.getByRole("region", { name: "Company result" }),
-    ).toContainText("Bankrupt!");
+  if (!withP2) {
+    // The result is a dialog over the frozen grid, not a full-window text panel.
+    const result = p2.getByRole("dialog", { name: "Bankrupt!" });
+    await expect(result).toContainText("Bankrupt!");
+    await expect(result).toContainText("The other companies can play on");
+    await expect(p2.locator(".gameStage")).toBeVisible();
+  }
   await expect(
     page.getByText(/P2 Utility: controller disconnected/),
   ).toHaveCount(0);

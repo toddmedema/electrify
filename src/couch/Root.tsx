@@ -1910,8 +1910,7 @@ export default function CouchRoot({ onClose }: { onClose: () => void }) {
               {seats.find((seat) => seat.id === exitOwner)?.name}
             </CouchPlayerText>{" "}
             wants to end this TV session. Save all companies together on this
-            device. Accepted decisions are saved; unsent decisions are
-            cancelled.
+            device.
           </Typography>
           {error && <Typography role="alert">{error}</Typography>}
           {discarding && (

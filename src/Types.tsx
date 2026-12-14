@@ -1028,7 +1028,7 @@ export type TutorialUiIdType =
   | "date" // the game date and time
   | "yearProgress" // the thin year progress bar
   | "gridStatus" // reserve and shortfall readouts
-  | "balance" // cash and the monthly profit forecast
+  | "balance" // the monthly profit forecast; the cash readout stays visible
   | "mapLayers" // map annotations
   | "rapidConnection" // connection price preview
   | "sidePanes"; // Insights and Events beside Facilities on tablets and desktops
