@@ -9,18 +9,25 @@ const mapCenters: Readonly<
   Partial<Record<string, { sampled: GeographicPoint; center: GeographicPoint }>>
 > = surveyedCenters;
 
-/** Current physical boards may have a different center from the weather location. */
-export function regionalMapCenter(
+/** A mod reusing a surveyed ID must match the original weather sample
+ * before it can use the relocated atlas row. */
+export function regionalAtlasCenter(
   location: Pick<LocationType, "id" | "lat" | "long">,
-): GeographicPoint {
+): GeographicPoint | undefined {
   const entry = Object.hasOwn(mapCenters, location.id)
     ? mapCenters[location.id]
     : undefined;
-  return entry &&
-    Math.abs(entry.sampled.lat - location.lat) < 0.05 &&
+  if (!entry) return location;
+  return Math.abs(entry.sampled.lat - location.lat) < 0.05 &&
     Math.abs(entry.sampled.long - location.long) < 0.05
     ? entry.center
-    : location;
+    : undefined;
+}
+
+export function regionalMapCenter(
+  location: Pick<LocationType, "id" | "lat" | "long">,
+): GeographicPoint {
+  return regionalAtlasCenter(location) ?? location;
 }
 
 const KM_PER_DEGREE = 111.195;

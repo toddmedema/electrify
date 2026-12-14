@@ -16,7 +16,7 @@ import { coarsePhysicalWater } from "./PhysicalWater";
 import { catalogueWater } from "./PhysicalSoloWater";
 import {
   nearestRegionalHex,
-  regionalMapCenter,
+  regionalAtlasCenter,
   regionalProjection,
 } from "./RegionalProjection";
 
@@ -697,10 +697,11 @@ export function getRegionalGeography(
     Math.abs(Number(entry[0]) - location.lat) < 0.05 &&
     Math.abs(Number(entry[1]) - location.long) < 0.05;
   const surveyed = version === CURRENT_REGIONAL_MAP_VERSION;
-  const center = surveyed ? regionalMapCenter(location) : location;
+  const atlasCenter = surveyed ? regionalAtlasCenter(location) : undefined;
+  const center = atlasCenter ?? location;
   const anchorMoved = center !== location;
-  const physical = surveyed
-    ? catalogueWater(anchorMoved ? { id: location.id, ...center } : location)
+  const physical = atlasCenter
+    ? catalogueWater({ id: location.id, ...atlasCenter })
     : undefined;
   const projection =
     physical || anchorMoved ? regionalProjection(center) : undefined;

@@ -402,37 +402,30 @@ function waterAt(
   return {};
 }
 
-function sharedLakeFace(
-  a: WaterCell,
-  b: WaterCell,
-  edge: number,
-  projection: RegionalProjection,
+function splitLakeProbe(
+  start: GeographicPoint,
+  end: GeographicPoint,
   bucketAt: BucketsAt,
+  crossings: number[],
 ) {
-  if (a.lake === undefined || a.lake !== b.lake) return false;
-  const point = onPath(a, b, 0.5);
-  const [dq, dr] = HEX_NEIGHBORS[(edge + 1) % 6];
-  const [eq, er] = HEX_NEIGHBORS[(edge + 5) % 6];
-  const onFace = (offset: number, side = 0) =>
-    projection.coordinates({
-      q: point.q + (dq - eq) * offset + (b.q - a.q) * side,
-      r: point.r + (dr - er) * offset + (b.r - a.r) * side,
-    });
-
-  // Intersect the finite face with the shoreline and test wet intervals,
-  // excluding an isolated corner or tangent contact.
-  const start = onFace(-1 / 6);
-  const end = onFace(1 / 6);
   const dx = wrapLongitude(end.long - start.long);
   const dy = end.lat - start.lat;
-  const crossings = [0, 1];
   const endLong = start.long + dx;
-  // A face on an integer meridian can have independently clipped shores in
-  // both buckets. Either shore may split an otherwise continuous interval.
-  const west = Math.min(start.long, endLong);
+  // Bucket edges can separate independently clipped shores.
+  for (const [from, to] of [
+    [start.long, endLong],
+    [start.lat, end.lat],
+  ]) {
+    for (
+      let boundary = Math.floor(Math.min(from, to)) + 1;
+      boundary < Math.max(from, to);
+      boundary++
+    )
+      crossings.push((boundary - from) / (to - from));
+  }
 
   for (
-    let x = Number.isInteger(west) ? west - 1 : Math.floor(west);
+    let x = Math.floor(Math.min(start.long, endLong));
     x <= Math.floor(Math.max(start.long, endLong));
     x++
   ) {
@@ -442,8 +435,9 @@ function sharedLakeFace(
       y++
     ) {
       const bucket = bucketAt(`${wrapLongitude(x)},${y}`);
-      for (const { id, shore } of bucket?.lakes ?? []) {
-        if (id !== a.lake) continue;
+      // lakeAt returns the first matching lake, so another lake can also
+      // change the result on an overlap.
+      for (const { shore } of bucket?.lakes ?? []) {
         for (const ring of shore) {
           for (
             let i = 0, previous = ring.length - 1;
@@ -472,14 +466,41 @@ function sharedLakeFace(
       }
     }
   }
+}
+
+function sharedLakeFace(
+  a: WaterCell,
+  b: WaterCell,
+  edge: number,
+  projection: RegionalProjection,
+  bucketAt: BucketsAt,
+) {
+  if (a.lake === undefined || a.lake !== b.lake) return false;
+  const point = onPath(a, b, 0.5);
+  const [dq, dr] = HEX_NEIGHBORS[(edge + 1) % 6];
+  const [eq, er] = HEX_NEIGHBORS[(edge + 5) % 6];
+  const onFace = (offset: number, side: number) =>
+    projection.coordinates({
+      q: point.q + (dq - eq) * offset + (b.q - a.q) * side,
+      r: point.r + (dr - er) * offset + (b.r - a.r) * side,
+    });
+
+  // Split at changes along either interior probe. The centerline can
+  // miss a narrow wet interval just across a bucket edge.
+  const step = 1e-8;
+  const crossings = [0, 1];
+  for (const side of [-step, step])
+    splitLakeProbe(
+      onFace(-1 / 6, side),
+      onFace(1 / 6, side),
+      bucketAt,
+      crossings,
+    );
   crossings.sort((first, second) => first - second);
   return crossings.some((last, i) => {
     const first = crossings[i - 1];
     if (i === 0 || last - first <= 1e-9) return false;
     const offset = ((first + last) / 2 - 0.5) / 3;
-    // Step a tiny fraction of a hex toward each center. A boundary point
-    // alone can pass the point-in-polygon test on a one-sided shoreline.
-    const step = 1e-8;
     return (
       lakeAt(onFace(offset, -step), bucketAt)?.id === a.lake &&
       lakeAt(onFace(offset, step), bucketAt)?.id === a.lake
