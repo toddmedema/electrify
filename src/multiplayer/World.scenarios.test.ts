@@ -104,7 +104,7 @@ function retireBankrupt(world: World, player: number) {
     stepWorld(world);
 }
 
-test("a forecast worker startup failure preserves the match and still projects the named losses", () => {
+test("a forecast worker startup failure preserves the match and still projects the named losses", async () => {
   loadSimData("SF");
   const world = start(
     {
@@ -123,7 +123,7 @@ test("a forecast worker startup failure preserves the match and still projects t
   };
   const refresh = jest.fn();
   const publication = new OutlookPublication(
-    () => worker as unknown as Worker,
+    async () => () => worker as unknown as Worker,
     refresh,
   );
   const views = { "0": roomView(world, "0") };
@@ -131,6 +131,7 @@ test("a forecast worker startup failure preserves the match and still projects t
   jest.useFakeTimers();
   try {
     publication.apply(world, views);
+    await Promise.resolve();
     const error = new Event("error", { cancelable: true });
     worker.onerror!(error);
     expect(error.defaultPrevented).toBe(true);
@@ -324,4 +325,29 @@ test("co-op lights the wildfire mission's map fire for every company and restore
   // A checkpoint cannot move the fire.
   saved.grids[1].territoryWeather.fires[0].tiles[0].tileId = "frontier:2:-4";
   expect(() => restoreWorld(saved, "forged-fire")).toThrow();
+});
+
+test("closing the outlook cancels a pending worker load and reopening snapshots the current match", async () => {
+  loadSimData("SF");
+  const world = start(COOP_TEST_SPEC, 2);
+  const views = { "0": roomView(world, "0") };
+  const postMessage = jest.fn();
+  const create = jest.fn(
+    () => ({ postMessage, terminate: jest.fn() }) as unknown as Worker,
+  );
+  const publication = new OutlookPublication(async () => create, jest.fn());
+  publication.watch("0", true);
+  publication.apply(world, views);
+  publication.watch("0", false);
+  await Promise.resolve();
+  expect(create).not.toHaveBeenCalled();
+  const tick = currentTick(world.grids[0])!;
+  tick.cash = 123;
+  publication.watch("0", true);
+  publication.apply(world, views);
+  tick.cash = 456;
+  await Promise.resolve();
+  expect(create).toHaveBeenCalledTimes(1);
+  expect(currentTick(postMessage.mock.calls[0][0][0].game)!.cash).toBe(123);
+  publication.reset();
 });

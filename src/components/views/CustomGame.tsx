@@ -1448,6 +1448,7 @@ export default function CustomGame(props: Props): React.JSX.Element {
         ) : null}
       </>
 
+      {!local && leaderboard}
       <VictoryConditionsDialog
         open={victoryDialogOpen}
         onClose={() => setVictoryDialogOpen(false)}
@@ -1485,7 +1486,6 @@ export default function CustomGame(props: Props): React.JSX.Element {
       <CoopBrowseBar coop={props.coop} />
       {editor}
       {props.coop && <div className="coopSetupStart">{startAction}</div>}
-      {leaderboard}
     </ScreenPage>
   );
 }

@@ -44,7 +44,12 @@ export default function CoopLeaderboard({
   useEffect(() => {
     const selection = { locationId, difficulty, playerCount };
     if (local) {
-      setEntries(localCoopScores(selection));
+      try {
+        setEntries(localCoopScores(selection));
+        setFailed(false);
+      } catch (_error) {
+        setFailed(true);
+      }
       return;
     }
     const controller = new AbortController();
@@ -104,7 +109,7 @@ export default function CoopLeaderboard({
               <TableCell align="right">{formatScore(entry.score)}</TableCell>
             </TableRow>
           ))}
-          {!entries?.length && (
+          {(failed || !entries?.length) && (
             <TableRow>
               <TableCell colSpan={3}>
                 <Typography role="status" variant="body2">

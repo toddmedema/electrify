@@ -95,16 +95,20 @@ const localKey = (board: CoopScoreBoard) =>
 type LocalScore = CoopScoreEntry & { matchId: string };
 
 export function localCoopScores(board: CoopScoreBoard): LocalScore[] {
-  try {
-    const raw = localStorage.getItem(localKey(board));
-    const entries = readScoreEntries(
-      raw ? JSON.parse(raw) : [],
-      board,
-    ) as LocalScore[];
-    return entries.filter(({ matchId }) => typeof matchId === "string");
-  } catch (_error) {
-    return [];
-  }
+  const raw = localStorage.getItem(localKey(board));
+  if (raw === null) return [];
+  // Never replace an unreadable board with a single new score.
+  const entries = readScoreEntries(JSON.parse(raw), board);
+  if (
+    !entries.every(
+      (entry): entry is LocalScore =>
+        "matchId" in entry &&
+        typeof entry.matchId === "string" &&
+        !!entry.matchId.trim(),
+    )
+  )
+    throw new Error("Invalid local co-op scores");
+  return entries;
 }
 
 export function saveLocalCoopScore(

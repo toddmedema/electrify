@@ -67,12 +67,25 @@ export function forecastCompany(
       : forecast,
   );
   const lastMinute = forecast.forecast.at(-1)?.minute;
+  // Keep every projected hour for loss detection. Score extrapolation needs
+  // whole months, even when the bounded fallback stops mid-month.
+  const completeMonths =
+    lastMinute === undefined
+      ? 0
+      : Math.floor(
+          (lastMinute + forecast.projectionStepMinutes) / MINUTES_PER_MONTH,
+        ) - Math.floor(game.date.minute / MINUTES_PER_MONTH);
+  const scoreForecast = {
+    ...forecast,
+    financeProjected: forecast.financeProjected.slice(0, completeMonths),
+  };
   return {
     status: mission.status,
     reasons: scenarioLossSummary(game, mission).failures.map(
       ({ text }) => text,
     ),
-    projectedScore: scenarioScoreProjection(game, scenario, forecast)?.final,
+    projectedScore: scenarioScoreProjection(game, scenario, scoreForecast)
+      ?.final,
     partialThrough:
       lastMinute !== undefined &&
       lastMinute + forecast.projectionStepMinutes < termEnd

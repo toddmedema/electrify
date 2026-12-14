@@ -51,7 +51,7 @@ export class ReplicaRuntime {
     private loadData: (spec: MatchSpec, seatCount: number) => Promise<void>,
     private now = () => performance.now(),
     private digest?: DigestFunction,
-    outlookWorker?: () => Worker,
+    outlookWorker?: ConstructorParameters<typeof OutlookPublication>[0],
   ) {
     if (outlookWorker)
       this.outlook = new OutlookPublication(outlookWorker, () =>
@@ -63,6 +63,8 @@ export class ReplicaRuntime {
   receive(request: ReplicaRequest): Promise<void> {
     if (request.kind === "records" && this.state === "stopped")
       return Promise.resolve();
+    // Preferences outlive a baseline generation, including queued open/close requests.
+    if (request.kind === "scenario-outlook") this.outlookOpen = request.open;
     let records = 0,
       bytes = 0;
     if (request.kind === "baseline") {
@@ -107,7 +109,6 @@ export class ReplicaRuntime {
           this.publication.consumed(this.now());
           this.requestViews();
         } else if (request.kind === "scenario-outlook") {
-          this.outlookOpen = request.open;
           this.outlook?.watch(this.seat, request.open);
           this.requestViews({ force: true });
         } else if (this.state === "live") this.apply(request);

@@ -69,10 +69,33 @@ export function scenarioOpenMonth(
     (tick) => tick.minute >= now && tick.minute < openEnd,
   );
   if (played.length && ahead.length) {
-    return reduceHistories(
-      summarizeTimeline(played, startingYear, undefined, objectiveMeters),
-      summarizeTimeline(ahead, startingYear, undefined, objectiveMeters),
+    // Played and projected ticks can have different durations. Summarize each
+    // cadence separately and keep a missing legacy observation missing.
+    const past = summarizeTimeline(
+      played,
+      startingYear,
+      undefined,
+      objectiveMeters,
     );
+    const future = summarizeTimeline(
+      ahead,
+      startingYear,
+      undefined,
+      objectiveMeters,
+    );
+    if (objectiveMeters) {
+      for (const meter of [
+        "efficiencySavedWh",
+        "efficiencyEligibleWh",
+        "eveningDemandWh",
+        "eveningUnservedWh",
+      ] as const) {
+        if (past[meter] === undefined || future[meter] === undefined)
+          delete past[meter];
+        else past[meter] += future[meter];
+      }
+    }
+    return reduceHistories(past, future);
   }
   if (ahead.length)
     return summarizeTimeline(ahead, startingYear, undefined, objectiveMeters);

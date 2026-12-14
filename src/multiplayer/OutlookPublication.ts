@@ -13,6 +13,11 @@ type Forecasts = Record<string, CompanyForecast>;
 type Inputs = { match: string; key: string };
 const INLINE_FORECAST_MONTHS = 3;
 
+// Keep webpack's worker constructor outside the simulation startup graph.
+export async function loadOutlookWorker() {
+  return (await import("./OutlookWorkerClient")).createCoopOutlookWorker;
+}
+
 export class OutlookPublication {
   private readers = new Set<string>();
   private worker?: Worker;
@@ -21,7 +26,7 @@ export class OutlookPublication {
   private latest?: Inputs & { forecasts: Forecasts };
 
   constructor(
-    private createWorker: () => Worker,
+    private loadWorker: typeof loadOutlookWorker,
     private refresh: () => void,
   ) {}
 
@@ -43,7 +48,7 @@ export class OutlookPublication {
     this.latest = undefined;
   }
 
-  private dispatch(
+  private async dispatch(
     world: World,
     input: Inputs,
     active: { id: string; index: number }[],
@@ -60,6 +65,14 @@ export class OutlookPublication {
       this.latest = { ...input, forecasts };
       this.refresh();
     };
+    // The world may advance while loading the worker or before falling back.
+    let games: ReturnType<typeof snapshots>;
+    try {
+      games = cloneDeep(snapshots());
+    } catch (_error) {
+      queueMicrotask(() => finish({}));
+      return;
+    }
     const failed = () => {
       if (this.pending !== input) return;
       this.worker?.terminate();
@@ -68,13 +81,6 @@ export class OutlookPublication {
       // The simulation worker already has each city's data. Limit its own work to 72 hourly
       // buckets per company and yield to the shared clock between companies.
       const forecasts: Forecasts = {};
-      let games: ReturnType<typeof snapshots>;
-      try {
-        games = cloneDeep(snapshots());
-      } catch (_error) {
-        finish(forecasts);
-        return;
-      }
       const next = (index: number) => {
         if (this.pending !== input) return;
         const snapshot = games[index];
@@ -93,7 +99,11 @@ export class OutlookPublication {
     };
     if (this.workerUnavailable) return failed();
     try {
-      this.worker ??= this.createWorker();
+      if (!this.worker) {
+        const createWorker = await this.loadWorker();
+        if (this.pending !== input) return;
+        this.worker = createWorker();
+      }
       this.worker.onmessage = ({ data }: MessageEvent<Forecasts>) =>
         finish(data);
       this.worker.onerror = (event) => {
@@ -102,7 +112,7 @@ export class OutlookPublication {
         failed();
       };
       this.worker.onmessageerror = failed;
-      this.worker.postMessage(snapshots());
+      this.worker.postMessage(games);
     } catch (_error) {
       // Keep the recorded score visible even when a forecast worker is unavailable.
       queueMicrotask(failed);
@@ -126,7 +136,8 @@ export class OutlookPublication {
     );
     const latest = this.latest?.match === match ? this.latest : undefined;
     const updating = active.length > 0 && latest?.key !== key;
-    if (updating && !this.pending) this.dispatch(world, { match, key }, active);
+    if (updating && !this.pending)
+      void this.dispatch(world, { match, key }, active);
     const outlook: CoopOutlook = {
       updating,
       canTrade: world.edges.some(

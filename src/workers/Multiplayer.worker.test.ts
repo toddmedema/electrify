@@ -10,10 +10,6 @@ import type {
 } from "../multiplayer/WorkerProtocol";
 import { SAVE_SCHEMA_VERSION } from "../SaveSchema";
 
-jest.mock("../multiplayer/OutlookWorkerClient", () => ({
-  createCoopOutlookWorker: jest.fn(),
-}));
-
 jest.mock("../data/Economy", () => ({
   hasEconomy: () => false,
   initEconomy: (done: () => void) => done(),

@@ -709,7 +709,6 @@ export class MultiplayerSession {
     )
       return;
     if (previous?.epoch !== view.epoch) {
-      if (this.outlookOpen) this.setScenarioOutlook(true);
       this.completion?.reject(new Error("The shared session changed"));
       this.queued.forEach((q) =>
         q.reject(new Error("The shared session changed")),
@@ -888,6 +887,7 @@ export class MultiplayerSession {
               return;
             }
             this.replica = worker;
+            if (this.outlookOpen) this.setScenarioOutlook(true);
             worker.onmessage = ({ data }: MessageEvent<ReplicaResponse>) => {
               if (
                 generation !== this.replicaGeneration ||
@@ -1798,6 +1798,9 @@ export class MultiplayerSession {
         }
         const view = data.views[this.state.lobby.selfId!];
         if (view) {
+          // The host can only subscribe once the worker has installed the world.
+          if (!receivedView && !initialView && this.outlookOpen)
+            this.setScenarioOutlook(true);
           view.disconnected = view.grids
             .filter(
               (grid) =>

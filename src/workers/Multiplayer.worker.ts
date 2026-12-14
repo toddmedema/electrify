@@ -14,8 +14,10 @@ import { ReplicaRecovery } from "../multiplayer/ReplicaRecovery";
 import { fitsJsonShape } from "../multiplayer/TurnWire";
 import { encodeWire } from "../multiplayer/WireJson";
 import { ViewPublication } from "../multiplayer/ViewPublication";
-import { OutlookPublication } from "../multiplayer/OutlookPublication";
-import { createCoopOutlookWorker } from "../multiplayer/OutlookWorkerClient";
+import {
+  OutlookPublication,
+  loadOutlookWorker,
+} from "../multiplayer/OutlookPublication";
 import {
   CHECKPOINT_INTERVAL_MS,
   CONTROL_HEARTBEAT_TIMEOUT_MS,
@@ -96,7 +98,7 @@ let viewDue = Infinity;
 let viewPending = false;
 let keepaliveTimer: ReturnType<typeof setInterval> | undefined;
 const publication = new ViewPublication();
-const outlook = new OutlookPublication(createCoopOutlookWorker, () =>
+const outlook = new OutlookPublication(loadOutlookWorker, () =>
   requestViews({ force: true }),
 );
 const post = (event: WorkerResponse) => worker.postMessage(event);

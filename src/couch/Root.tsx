@@ -1656,6 +1656,7 @@ export default function CouchRoot({ onClose }: { onClose: () => void }) {
     if (!board || !entry) return;
     try {
       saveLocalCoopScore(board, completedLocalMatch.matchId, entry);
+      setScoreSaveFailure(undefined);
     } catch (_error) {
       setScoreSaveFailure(completedLocalMatch.matchId);
     }

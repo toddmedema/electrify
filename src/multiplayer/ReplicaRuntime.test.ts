@@ -53,7 +53,7 @@ function fixture(
     load,
     () => performance.now(),
     hash,
-    outlookWorker,
+    outlookWorker && (async () => outlookWorker),
   );
   const source = host();
   const baseline = parse(stringify(source.baseline()));

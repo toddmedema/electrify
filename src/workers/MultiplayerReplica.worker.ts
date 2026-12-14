@@ -1,7 +1,7 @@
 import { loadMultiplayerSimulationData } from "../multiplayer/SimulationData";
 import { ReplicaRuntime } from "../multiplayer/ReplicaRuntime";
 import type { ReplicaRequest } from "../multiplayer/ReplicaProtocol";
-import { createCoopOutlookWorker } from "../multiplayer/OutlookWorkerClient";
+import { loadOutlookWorker } from "../multiplayer/OutlookPublication";
 
 const worker = globalThis as unknown as Worker;
 const runtime = new ReplicaRuntime(
@@ -9,7 +9,7 @@ const runtime = new ReplicaRuntime(
   loadMultiplayerSimulationData,
   undefined,
   undefined,
-  createCoopOutlookWorker,
+  loadOutlookWorker,
 );
 // Replica workers deliberately never install account achievement hooks.
 worker.onmessage = ({ data }: MessageEvent<ReplicaRequest>) => {
