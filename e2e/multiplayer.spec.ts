@@ -20,6 +20,13 @@ import {
 import type { InstalledMod, ModLibrary, ModRequest } from "../src/mods/Types";
 import type { RoomView } from "../src/multiplayer/Types";
 import type { GameType } from "../src/Types";
+import { TICK_MINUTES } from "../src/Constants";
+import {
+  EMPTY_HISTORY,
+  getDateFromMinute,
+  getTimeFromTimeline,
+  MINUTES_PER_MONTH,
+} from "../src/helpers/DateTime";
 import { sliderTickToW, wToSliderTick } from "../src/helpers/BuildSizing";
 import { tileFitsFacility } from "../src/helpers/TerritoryTiles";
 import { multiplayerTerritoryTiles } from "../src/helpers/MultiplayerTerritory";
@@ -1086,6 +1093,89 @@ test("V2 restores the confirmed save with the original host and keeps both compa
     expect(now.epoch).not.toBe(original[index].epoch);
     await expect(clock(page)).toHaveAttribute("data-active-speed", "PAUSED");
   }
+  expect(campaign.errors).toEqual([]);
+});
+
+test("co-op forecasts both companies and publishes a team win to the setup high scores", async ({
+  newIsolatedContext,
+}) => {
+  const campaign = await startCustom(newIsolatedContext, 2, false, true);
+  const [host, guest] = campaign.players;
+  await leaveMatch(guest);
+  const roomId = campaign.fixture.roomId(host);
+  await leaveMatch(host);
+  const saved = (await campaign.fixture.checkpoint(roomId))!;
+  const term = saved.spec.customScenario!.durationMonths;
+  const beforeRollover = term * MINUTES_PER_MONTH - 8 * TICK_MINUTES;
+  for (const game of saved.grids) {
+    const offset = beforeRollover - game.date.minute;
+    game.date = getDateFromMinute(beforeRollover, game.startingYear);
+    game.monthlyHistory = [term - 2, term - 3].map((month) => {
+      const date = getDateFromMinute(
+        month * MINUTES_PER_MONTH,
+        game.startingYear,
+      );
+      return {
+        ...EMPTY_HISTORY,
+        year: date.year,
+        month: date.monthNumber,
+        supplyWh: 1e12,
+        demandWh: 1e12,
+      };
+    });
+    for (const tick of game.timeline) tick.minute += offset;
+    getTimeFromTimeline(beforeRollover, game.timeline)!.cash = 1e9;
+  }
+  await campaign.fixture.replaceCheckpoint(saved, roomId);
+  await campaign.resume(host);
+  for (const page of campaign.players) {
+    const panel = page.getByRole("region", { name: "Scenario", exact: true });
+    await openPane(
+      panel,
+      page.getByRole("button", { name: "Scenario", exact: true }),
+    );
+    const outlook = panel.getByRole("region", { name: "Team score outlook" });
+    await expect(outlook).toContainText("Combined score now");
+    await expect(
+      outlook.getByRole("listitem").filter({ hasText: "SolarSam" }),
+    ).toContainText("Projected win");
+    await expect(
+      outlook.getByRole("listitem").filter({ hasText: "WindyWren" }),
+    ).toContainText("Projected win");
+  }
+  await Promise.all(
+    campaign.players.map((page) =>
+      clock(page)
+        .getByRole("button", { name: "slow speed", exact: true })
+        .click(),
+    ),
+  );
+  for (const [index, page] of campaign.players.entries()) {
+    const result = page.getByRole("dialog", { name: "Match complete" });
+    await expect(result).toContainText("Every company won!");
+    await expect(
+      result.getByRole("group", { name: /^Combined score .+ points$/ }),
+    ).toBeVisible();
+    await reviewScreenshot(result, {
+      path: test
+        .info()
+        .outputPath(`coop-result-${index ? "390-dark" : "1280-light"}.png`),
+      animations: "disabled",
+      scale: "css",
+    });
+  }
+  const result = host.getByRole("dialog", { name: "Match complete" });
+  await expect(result.getByRole("status")).toHaveText("Team score submitted.");
+  await result.getByRole("button", { name: "Return to lobby" }).click();
+  const board = host.getByRole("region", { name: "Co-op high scores" });
+  await expect(
+    board.getByRole("row", { name: /1 SolarSam · WindyWren/ }),
+  ).toBeVisible();
+  await reviewScreenshot(board, {
+    path: test.info().outputPath("coop-score-board.png"),
+    animations: "disabled",
+    scale: "css",
+  });
   expect(campaign.errors).toEqual([]);
 });
 

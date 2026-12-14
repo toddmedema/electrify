@@ -1529,6 +1529,8 @@ export interface CompanyResultType extends CompanyOutcomeType {
   objectiveResults?: ObjectiveResult[];
   id: string;
   name: string;
+  score: number;
+  location?: LocationType;
   cash: number;
   kgco2e: number;
   /** Share of demand served over the whole run. */
@@ -1730,6 +1732,8 @@ export interface GameType {
     ending?: CompanyOutcomeType;
     /** Every company whose run has ended, including this one; published by the host. */
     results?: CompanyResultType[];
+    /** Requested locally when the co-op Scenario panel is open. */
+    outlook?: import("./multiplayer/Outlook").CoopOutlook;
     peers?: {
       id: string;
       name: string;

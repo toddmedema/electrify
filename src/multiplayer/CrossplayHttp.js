@@ -146,7 +146,9 @@ function crossplayUserAction(operation) {
     operation === "room/create" ||
     operation === "room/join" ||
     operation === "room/list" ||
-    operation === "room/reconnect"
+    operation === "room/reconnect" ||
+    operation === "scores/read" ||
+    operation === "scores/submit"
   );
 }
 

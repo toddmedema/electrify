@@ -194,6 +194,7 @@ export class MultiplayerSession {
     reject: (error: Error) => void;
   }[] = [];
   private activity: string | null = null;
+  private outlookOpen = false;
   private sequence = 0;
   private closing = false;
   private departingLobbyId?: string;
@@ -708,6 +709,7 @@ export class MultiplayerSession {
     )
       return;
     if (previous?.epoch !== view.epoch) {
+      if (this.outlookOpen) this.setScenarioOutlook(true);
       this.completion?.reject(new Error("The shared session changed"));
       this.queued.forEach((q) =>
         q.reject(new Error("The shared session changed")),
@@ -1090,6 +1092,20 @@ export class MultiplayerSession {
   setActivity(reason: string | null) {
     this.activity = reason;
     this.flushActivity();
+  }
+  setScenarioOutlook(open: boolean) {
+    this.outlookOpen = open;
+    if (this.worker && this.state.lobby.selfId)
+      this.post({
+        kind: "scenario-outlook",
+        seat: this.state.lobby.selfId,
+        open,
+      });
+    else
+      this.replica?.postMessage({
+        kind: "scenario-outlook",
+        open,
+      } satisfies ReplicaRequest);
   }
   dismissError() {
     this.update({

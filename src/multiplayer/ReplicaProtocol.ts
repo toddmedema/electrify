@@ -30,7 +30,8 @@ export type ReplicaRequest =
       from: number;
       records: ReplicaRecord[];
     }
-  | { kind: "views-applied" };
+  | { kind: "views-applied" }
+  | { kind: "scenario-outlook"; open: boolean };
 export type ReplicaResponse =
   | { kind: "views"; views: Record<string, RoomView> }
   | (ReplicaProgress & {

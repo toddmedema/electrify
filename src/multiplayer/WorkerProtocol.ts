@@ -76,6 +76,7 @@ export type WorkerRequest =
   | { kind: "replication-open"; connected: string[] }
   /** The shell consumed the previous view bundle; allow the newest projection to follow. */
   | { kind: "views-applied" }
+  | { kind: "scenario-outlook"; seat: string; open: boolean }
   | { kind: "local-clock-ready" }
   | (WorkerMode & {
       kind: "create";

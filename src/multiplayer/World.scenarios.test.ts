@@ -14,6 +14,7 @@ import {
   stepWorld,
 } from "./World";
 import type { Command, MatchSpec, World } from "./Types";
+import { OutlookPublication } from "./OutlookPublication";
 
 function command(world: World, player: number, action: Command) {
   return applyCommand(world, String(player), {
@@ -102,6 +103,58 @@ function retireBankrupt(world: World, player: number) {
   for (let tick = 0; tick < 2 * 96 && !world.outcomes[player]; tick++)
     stepWorld(world);
 }
+
+test("a forecast worker startup failure preserves the match and still projects the named losses", () => {
+  loadSimData("SF");
+  const world = start(
+    {
+      ...COOP_TEST_SPEC,
+      customScenario: { ...COOP_TEST_SPEC.customScenario!, durationMonths: 1 },
+    },
+    2,
+  );
+  currentTick(world.grids[0])!.cash = 1e9;
+  currentTick(world.grids[1])!.cash = -1e12;
+  const revision = world.revision;
+  const worker = {
+    postMessage: jest.fn(),
+    terminate: jest.fn(),
+    onerror: null as ((event: Event) => void) | null,
+  };
+  const refresh = jest.fn();
+  const publication = new OutlookPublication(
+    () => worker as unknown as Worker,
+    refresh,
+  );
+  const views = { "0": roomView(world, "0") };
+  publication.watch("0", true);
+  jest.useFakeTimers();
+  try {
+    publication.apply(world, views);
+    const error = new Event("error", { cancelable: true });
+    worker.onerror!(error);
+    expect(error.defaultPrevented).toBe(true);
+    jest.runAllTimers();
+    expect(refresh).toHaveBeenCalledTimes(1);
+    publication.apply(world, views);
+    expect(views["0"].game!.multiplayer!.outlook?.companies).toEqual([
+      expect.objectContaining({
+        name: "Player 0",
+        forecast: expect.objectContaining({ status: "win" }),
+      }),
+      expect.objectContaining({
+        name: "Player 1",
+        forecast: expect.objectContaining({
+          status: "loss",
+          reasons: [expect.stringContaining("Cash below")],
+        }),
+      }),
+    ]);
+    expect(world.revision).toBe(revision);
+  } finally {
+    jest.useRealTimers();
+  }
+});
 
 test("a bankrupt company retires while everyone else keeps playing", () => {
   loadSimData("SF");
