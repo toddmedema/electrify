@@ -36,11 +36,16 @@ import {
   multiplayerTerritoryTiles,
   multiplayerTerritoryViews,
 } from "../helpers/MultiplayerTerritory";
+import * as territorialSites from "../helpers/MultiplayerTerritory";
 import { getTerrainModifiers } from "../helpers/TerrainModifiers";
 import { HEX_NEIGHBORS } from "../helpers/HexNeighbors";
 import { territoryHexDistance } from "../helpers/TerritoryTiles";
 import { withRegionalStartingFleet } from "../helpers/RegionalStartingFleet";
-import { COOP_TEST_SPEC, coopSeats } from "../testing/MultiplayerFixtures";
+import {
+  COOP_TEST_SPEC,
+  coopSeats,
+  LEGACY_DAM_TEST_SPEC,
+} from "../testing/MultiplayerFixtures";
 import { getSimLocation, loadSimData, simCities } from "../testing/SimData";
 import type { Command, MatchSpec, World } from "./Types";
 import { newMatchSpec } from "./WorkerProtocol";
@@ -1483,6 +1488,68 @@ test("automatic Hydro placement skips a named site already rebuilt on another le
       ({ tileId }) => tileId === mixed,
     ),
   ).toEqual(plant());
+});
+
+test("resumes an already booked expansion on a legacy mixed Hydro plot", () => {
+  const seats = coopSeats(4);
+  const world = createWorld(
+    LEGACY_DAM_TEST_SPEC,
+    seats,
+    "hydro-placement",
+    "opening",
+  );
+  const mixed = "frontier:-3:-3";
+  const dam = () =>
+    world.grids[0].facilities.find(({ tileId }) => tileId === mixed)!;
+  const facility = { name: "Hydro", fuel: "Hydro", peakW: 1e6 } as const;
+
+  for (const tileId of ["frontier:-2:-3", mixed] as const) {
+    const grid = world.grids[0];
+    const quote = getBuildFacilityQuote(grid, facility, undefined, tileId)!;
+    expect(
+      action(world, "0", "buildFacility", {
+        facility,
+        tileId,
+        financed: false,
+        reviewKey: facilityConstructionReview(grid, quote, false, tileId).key,
+      }),
+    ).toBeUndefined();
+  }
+  expect(dam()).toMatchObject({ hydroSiteId: "beardsley-us", peakW: 1e6 });
+  for (const { id } of seats)
+    expect(send(world, id, { kind: "ready" })).toBeUndefined();
+
+  // Published builds omitted the inherited site from active expansion quotes.
+  const multiplayerTerritoryTileBeforeSpy = multiplayerTerritoryTile;
+  const oldTile = jest
+    .spyOn(territorialSites, "multiplayerTerritoryTile")
+    .mockImplementation((game, id) => {
+      const tile = multiplayerTerritoryTileBeforeSpy(game, id);
+      return tile?.id === mixed ? { ...tile, inheritedDam: undefined } : tile;
+    });
+  try {
+    const quote = facilityExpansionQuote(world.grids[0], dam().id, 2e6);
+    if (quote.status !== "ready") throw new Error(quote.reason);
+    expect(
+      action(world, "0", "expandFacility", {
+        facilityId: dam().id,
+        targetSize: quote.targetSize,
+        quoteKey: quote.quoteKey,
+        financed: false,
+      }),
+    ).toBeUndefined();
+  } finally {
+    oldTile.mockRestore();
+  }
+
+  const checkpoint = save(world);
+  const reopened = hydrateWorld(checkpoint);
+  expect(
+    reopened.grids[0].facilities.find(({ tileId }) => tileId === mixed),
+  ).toMatchObject({
+    hydroSiteId: "beardsley-us",
+    expansionInProgress: expect.objectContaining({ targetPeakW: 2e6 }),
+  });
 });
 
 function claim(world: World, seat: string, tileId: FrontierTerritoryId) {
