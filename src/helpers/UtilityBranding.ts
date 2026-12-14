@@ -18,6 +18,17 @@ const NPC_UTILITIES = [
   "quebec-hydro",
 ];
 
+export function selectedPlayerLogo(
+  selected: UtilityLogoId | undefined,
+  players: NonNullable<GameType["multiplayer"]>["utilityLogos"],
+  seat?: string,
+) {
+  return (
+    (seat && players ? claimedUtilityLogo(players, seat) : undefined) ??
+    selected
+  );
+}
+
 export function utilityBranding(
   seed: number,
   selected: UtilityLogoId | undefined,
@@ -25,10 +36,7 @@ export function utilityBranding(
   seat?: string,
 ) {
   const shuffled = shuffledUtilityLogos(seed);
-  const player =
-    (seat && players && claimedUtilityLogo(players, seat)) ||
-    selected ||
-    shuffled[0];
+  const player = selectedPlayerLogo(selected, players, seat) ?? shuffled[0];
   const assigned = new Set([player, ...Object.values(players ?? {})]);
   const pool = shuffled.filter((id) => !assigned.has(id));
   // With four players the remaining palette can repeat across NPCs.

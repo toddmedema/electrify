@@ -203,21 +203,21 @@ it.each([false, true])(
       ["Ownership", "Publicly owned utility"],
       ["Starting grid", "Regional blend"],
     ];
-    const first = render(<CustomGame {...props} />);
+    const { unmount: closeFirstSetup } = render(<CustomGame {...props} />);
     for (const [control, option] of choices) {
       fireEvent.mouseDown(setupCombobox(control));
       fireEvent.click(screen.getByRole("option", { name: option }));
     }
-    first.unmount();
+    closeFirstSetup();
 
-    const other = render(
+    const { unmount: closeOtherSetup } = render(
       <CustomGame
         {...props}
         coop={{ ...props.coop, local: local ? undefined : true }}
       />,
     );
     expect(setupCombobox("Starting grid")).toHaveTextContent("Build your own");
-    other.unmount();
+    closeOtherSetup();
 
     render(<CustomGame {...props} />);
     for (const [control, option] of choices)

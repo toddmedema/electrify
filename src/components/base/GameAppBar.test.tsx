@@ -176,6 +176,7 @@ describe("GameAppBar", () => {
           ),
         );
         expect(balance).toBeVisible();
+        // eslint-disable-next-line testing-library/no-node-access -- The decorative logo must sit beside this cash value.
         const logo = balance.previousElementSibling;
         expect(logo).toHaveAttribute(
           "data-utility-logo",

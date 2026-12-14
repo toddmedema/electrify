@@ -30,6 +30,7 @@ const controls = {
   pickUtilityLogo: jest.fn(),
 };
 beforeEach(() => {
+  localStorage.clear();
   jest.clearAllMocks();
   registerCoopControls(controls);
 });

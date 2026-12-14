@@ -29,6 +29,19 @@
   container: game-topbar / inline-size;
 }
 
+@media (max-width: 699px) {
+  #topbar .gameBalance:has(> .gameCompanyLogo) {
+    display: grid;
+    grid-template-columns: auto 1fr;
+    align-items: center;
+    column-gap: 4px;
+
+    .gameMonthlyProfit {
+      grid-column: 2;
+    }
+  }
+}
+
 // Enlarged status and speed controls get separate rows before either loses text.
 @container game-topbar (max-width: 24rem) {
   html[data-interface-scale]:not([data-interface-scale="1"])
@@ -67,7 +80,8 @@ html[data-couch-seat] #appbar #topbar {
     overflow: visible;
   }
 
-  .gameBalance {
+  .gameBalance,
+  .gameBalance:has(> .gameCompanyLogo) {
     display: flex;
     flex-direction: row;
     align-items: center;

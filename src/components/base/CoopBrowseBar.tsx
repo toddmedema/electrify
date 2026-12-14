@@ -3,6 +3,7 @@ import * as React from "react";
 import { TransitionGroup } from "react-transition-group";
 import RemovalCollapse from "./RemovalCollapse";
 import { Button, Typography, useMediaQuery } from "@mui/material";
+import { useTheme } from "@mui/material/styles";
 import { Tooltip } from "./ThemedTooltip";
 import AppIcon from "./AppIcon";
 import { CheckIcon } from "@phosphor-icons/react/dist/csr/Check";
@@ -18,6 +19,11 @@ import type { CoopSelectionType } from "../../Types";
 import CoopInviteCode from "./CoopInviteCode";
 import UtilityLogoIcon from "./UtilityLogoIcon";
 import UtilityLogoPicker from "./UtilityLogoPicker";
+import { playerColor } from "./PlayerColor";
+import {
+  readLogoPreference,
+  rememberLogo,
+} from "../../multiplayer/SetupPreferences";
 import {
   claimedUtilityLogo,
   type UtilityLogoId,
@@ -68,14 +74,25 @@ function PlayerState({
 }
 
 /** The company a player picked for the match, or the picker's "?" for Random. */
-function PlayerLogo({ logo }: { logo?: UtilityLogoId }): React.JSX.Element {
+function PlayerLogo({
+  logo,
+  color,
+}: {
+  logo?: UtilityLogoId;
+  color: string;
+}): React.JSX.Element {
   return logo ? (
-    <UtilityLogoIcon logo={logo} className="coopBrowsePlayerLogo" />
+    <UtilityLogoIcon
+      logo={logo}
+      color={color}
+      className="coopBrowsePlayerLogo"
+    />
   ) : (
     <AppIcon
       glyph={QuestionMarkIcon}
       weight="bold"
       className="coopBrowsePlayerLogo"
+      style={{ color }}
       aria-hidden
     />
   );
@@ -85,11 +102,13 @@ function PlayerLogo({ logo }: { logo?: UtilityLogoId }): React.JSX.Element {
 function RosterPlayer({
   player,
   logo,
+  color,
   canKick,
   onKick,
 }: {
   player: CoopSelectionType["players"][number];
   logo?: UtilityLogoId;
+  color: string;
   canKick: boolean;
   onKick: (id: string, trigger: HTMLButtonElement) => void;
 }): React.JSX.Element {
@@ -120,7 +139,7 @@ function RosterPlayer({
     return (
       <div className="coopBrowsePlayer">
         {identity}
-        <PlayerLogo logo={logo} />
+        <PlayerLogo logo={logo} color={color} />
         <PlayerState player={player} />
       </div>
     );
@@ -169,7 +188,7 @@ function RosterPlayer({
         }}
       >
         {identity}
-        <PlayerLogo logo={logo} />
+        <PlayerLogo logo={logo} color={color} />
         {armed ? (
           <span className="coopBrowseKick">Kick?</span>
         ) : (
@@ -191,14 +210,42 @@ export default function CoopBrowseBar({
   coop?: CoopSelectionType;
 }): React.JSX.Element | null {
   const kicked = React.useRef<string>();
+  const triedPreference = React.useRef(false);
+  const mode = useTheme().palette.mode;
+  const pickUtilityLogo =
+    coop && !coop.local ? coopControls()?.pickUtilityLogo : undefined;
+  const selfId = coop?.selfId;
+  const selfLogo =
+    selfId && coop?.utilityLogos
+      ? claimedUtilityLogo(coop.utilityLogos, selfId)
+      : undefined;
+  const logoLocked = !!(
+    coop?.starting ||
+    coop?.ready ||
+    coop?.utilityLogoPending
+  );
+  React.useEffect(() => {
+    if (!selfId || !pickUtilityLogo || logoLocked || triedPreference.current)
+      return;
+    triedPreference.current = true;
+    const preferred = readLogoPreference();
+    if (
+      preferred &&
+      !selfLogo &&
+      !Object.values(coop?.utilityLogos ?? {}).includes(preferred)
+    )
+      pickUtilityLogo(preferred);
+  }, [coop?.utilityLogos, logoLocked, pickUtilityLogo, selfId, selfLogo]);
+
   if (!coop || coop.local) return null;
-  const pickUtilityLogo = coopControls()?.pickUtilityLogo;
   const choices = coop.utilityLogos ?? {};
-  const taken = new Map<UtilityLogoId, string>();
-  for (const player of coop.players) {
+  const taken = new Map<UtilityLogoId, { name: string; color: string }>();
+  const colorFor = (id: string, index: number) => playerColor(mode, index, id);
+  coop.players.forEach((player, index) => {
     const logo = claimedUtilityLogo(choices, player.id);
-    if (logo && player.id !== coop.selfId) taken.set(logo, player.name);
-  }
+    if (logo && player.id !== selfId)
+      taken.set(logo, { name: player.name, color: colorFor(player.id, index) });
+  });
   const guests = coop.players.filter((player) => !player.host);
   const ready = guests.filter((player) => player.ready).length;
   const host = coop.role === "host";
@@ -236,7 +283,7 @@ export default function CoopBrowseBar({
               })
             }
           >
-            {coop.players.map((player) => (
+            {coop.players.map((player, index) => (
               <RemovalCollapse
                 orientation="horizontal"
                 component="li"
@@ -246,6 +293,7 @@ export default function CoopBrowseBar({
                 <RosterPlayer
                   player={player}
                   logo={claimedUtilityLogo(choices, player.id)}
+                  color={colorFor(player.id, index)}
                   canKick={
                     host &&
                     !coop.starting &&
@@ -271,12 +319,20 @@ export default function CoopBrowseBar({
               </RemovalCollapse>
             ))}
           </TransitionGroup>
-          {coop.selfId && pickUtilityLogo && (
+          {selfId && pickUtilityLogo && (
             <UtilityLogoPicker
-              logo={claimedUtilityLogo(choices, coop.selfId)}
-              onChange={pickUtilityLogo}
+              logo={selfLogo}
+              color={colorFor(
+                selfId,
+                coop.players.findIndex(({ id }) => id === selfId),
+              )}
+              onChange={(logo) => {
+                triedPreference.current = true;
+                rememberLogo(logo);
+                pickUtilityLogo(logo);
+              }}
               taken={taken}
-              disabled={coop.starting || coop.ready || coop.utilityLogoPending}
+              disabled={logoLocked}
             />
           )}
           {coop.utilityLogoPending && (
