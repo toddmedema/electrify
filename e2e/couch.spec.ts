@@ -679,14 +679,20 @@ test(
         await page.mouse.up();
       }
     });
+    // The short viewport can leave the starting Plains outside the rendered map.
+    const openLand =
+      'button[data-map-target][data-owned="true"][data-build-site="true"]:not([data-map-facility], [data-connection-building], [aria-busy="true"])';
+    const terrain = (await seat
+      .locator(`${openLand}[data-terrain="plains"]`)
+      .count())
+      ? "Plains"
+      : "Hills";
     const tile = seat
-      .locator(
-        'button[data-terrain="plains"][data-owned="true"]:not([data-map-facility])',
-      )
+      .locator(`${openLand}[data-terrain="${terrain.toLowerCase()}"]`)
       .first();
     await tile.focus();
     await couch.input({ "101": ["confirm"] });
-    const inspector = seat.getByRole("dialog", { name: "Plains", exact: true });
+    const inspector = seat.getByRole("dialog", { name: terrain, exact: true });
     const buildHere = inspector.getByRole("button", { name: "Build here" });
     await expect(buildHere).toBeFocused();
     await expect(seat.locator("html")).toHaveAttribute("data-theme", "dark");
