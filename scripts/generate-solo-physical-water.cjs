@@ -8,7 +8,10 @@ require("../scripts/testing/replication-runtime.js")();
 
 const { physicalWater } = require("../src/data/PhysicalWater.ts");
 const { regionalHexes } = require("../src/data/RegionalGeography.ts");
-const { regionalProjection } = require("../src/data/RegionalProjection.ts");
+const {
+  regionalMapCenter,
+  regionalProjection,
+} = require("../src/data/RegionalProjection.ts");
 const { cities } = require("../public/data/weather/index.json");
 const {
   PHYSICAL_SOLO_WATER_PATH,
@@ -26,7 +29,7 @@ const code = { ocean: 1, lake: 2, river: 3 };
 const regions = {};
 
 for (const id of Object.keys(cities).sort()) {
-  const { lat, long } = cities[id];
+  const { lat, long } = regionalMapCenter({ id, ...cities[id] });
   const sample = physicalWater(
     regionalProjection({ lat, long }),
     radius - 1,

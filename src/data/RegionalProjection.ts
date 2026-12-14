@@ -1,8 +1,34 @@
 import type { LocationType } from "../Types";
 import type { HexCoordinate } from "./RegionalGeography";
 import { cos } from "../helpers/Libm";
+import surveyedCenters from "./RegionalMapCenters.json";
 
 export type GeographicPoint = Pick<LocationType, "lat" | "long">;
+
+const mapCenters: Readonly<
+  Partial<Record<string, { sampled: GeographicPoint; center: GeographicPoint }>>
+> = surveyedCenters;
+
+/** A mod reusing a surveyed ID must match the original weather sample
+ * before it can use the relocated atlas row. */
+export function regionalAtlasCenter(
+  location: Pick<LocationType, "id" | "lat" | "long">,
+): GeographicPoint | undefined {
+  const entry = Object.hasOwn(mapCenters, location.id)
+    ? mapCenters[location.id]
+    : undefined;
+  if (!entry) return location;
+  return Math.abs(entry.sampled.lat - location.lat) < 0.05 &&
+    Math.abs(entry.sampled.long - location.long) < 0.05
+    ? entry.center
+    : undefined;
+}
+
+export function regionalMapCenter(
+  location: Pick<LocationType, "id" | "lat" | "long">,
+): GeographicPoint {
+  return regionalAtlasCenter(location) ?? location;
+}
 
 const KM_PER_DEGREE = 111.195;
 const HEX_ROW_HEIGHT = Math.sqrt(3) / 2;

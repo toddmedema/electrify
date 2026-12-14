@@ -1,7 +1,4 @@
 import "../Store";
-import { createHash } from "node:crypto";
-import { readFileSync } from "node:fs";
-import { gunzipSync } from "node:zlib";
 import {
   COOP_CUSTOM_FACILITY_LIMIT,
   TICK_MINUTES,
@@ -209,50 +206,15 @@ test("San Francisco's Pacific coast joins the western edge of the shared Sacrame
   ).toHaveLength(0);
 });
 
-test("a published regional v4 checkpoint restores its original board and its paid claim", () => {
-  const checkpoint: World = JSON.parse(
-    gunzipSync(
-      readFileSync("src/testing/fixtures/published-coop-v4.json.gz"),
-    ).toString(),
-  );
-  expect(checkpoint.rules).toBe(
-    "coop-3-18e9822f687f8ee7fe24ead4041713990af18289a585180ba035d7f3f2d2689e",
-  );
-  expect(checkpoint.gameSchema).toBe(42);
-  expect(savedMatchSpec(checkpoint).territorialVersion).toBe(4);
-  expect(() =>
-    savedMatchSpec({ ...checkpoint, rules: "coop-3-unknown" }),
-  ).toThrow();
-  expect(() =>
-    savedMatchSpec({
-      ...checkpoint,
-      spec: { ...checkpoint.spec, territorialVersion: 6 },
-    }),
-  ).toThrow();
-  const hydrated = hydrateWorld(checkpoint);
-  const restored = restoreWorld(checkpoint, "restored-published");
-  for (const world of [hydrated, restored]) {
-    const [sf] = world.grids;
-    const board = multiplayerTerritoryTiles(sf).map(
-      ({ id, terrain, hydroSiteId, siteKind, city }) => [
-        id,
-        terrain,
-        hydroSiteId,
-        siteKind,
-        city,
-      ],
-    );
-    expect(
-      createHash("sha256").update(JSON.stringify(board)).digest("hex"),
-    ).toBe("fb5846cf16ec95e978dcc16179f973e6c6600716f542f2026bd9d30bb2a2bf4e");
-    expect(sf.multiplayer?.territorial?.claims).toEqual([
-      { tileId: "frontier:-3:2", minute: 0, price: 3_500_000 },
-    ]);
-    expect(world.grids.map(({ facilities }) => facilities)).toEqual(
-      checkpoint.grids.map(({ facilities }) => facilities),
-    );
-  }
-});
+test.each([4, 5])(
+  "rejects a regional checkpoint stamped with retired map version %i",
+  (territorialVersion) => {
+    const spec = newMatchSpec(COOP_TEST_SPEC, 2, simCities());
+    const checkpoint = save(createWorld(spec, coopSeats(2), "region", "epoch"));
+    Object.assign(checkpoint.spec, { territorialVersion });
+    expect(() => savedMatchSpec(checkpoint)).toThrow();
+  },
+);
 
 test("four California cities inherit unique dams on the shared map and resume with those sites", () => {
   const spec = newMatchSpec(

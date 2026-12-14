@@ -12,12 +12,14 @@ import { Provider, useSelector } from "react-redux";
 import ProjectBuild from "./ProjectBuild";
 import { TerritoryTilePurchasesProvider } from "./TerritoryTilePurchases";
 import { createGame } from "../../testing/Simulator";
+import { loadSimData } from "../../testing/SimData";
 import { currentTick } from "../../helpers/GameSelectors";
 import {
   formatMoneyConcise,
   formatPurchasePrice,
   formatWatts,
 } from "../../helpers/Format";
+import { regionalMapViews } from "../../helpers/RegionalMap";
 import {
   projectCatalogue,
   projectReview,
@@ -35,6 +37,14 @@ import cardReducer from "../../reducers/Card";
 import uiReducer from "../../reducers/UI";
 import type { GameType, TerritoryTileId } from "../../Types";
 import type { Command } from "../../multiplayer/Types";
+
+import {
+  LEGACY_DAM_TEST_SPEC,
+  coopSeats,
+} from "../../testing/MultiplayerFixtures";
+import { applyCommand, createWorld } from "../../multiplayer/World";
+import { getBuildFacilityQuote } from "../../data/Facilities";
+import { facilityConstructionReview } from "../../helpers/FacilityConstructionReview";
 
 const replace = createAction<GameType>("test/replace");
 afterEach(() => {
@@ -417,4 +427,154 @@ it("chooses the exact storage technology limit without requiring affordable cash
   expect(screen.getByRole("button", { name: "Cash" })).toBeDisabled();
   expect(screen.getByRole("button", { name: "Loan" })).toBeDisabled();
   expect(currentTick(store.getState().game)!.cash).toBe(0);
+});
+
+function reviewNamedHydro(
+  game: GameType,
+  tileId?: TerritoryTileId,
+  peakW = 20e6,
+) {
+  currentTick(game)!.cash = 1e9;
+  const store = configureStore({
+    reducer: {
+      game: (
+        state: GameType = game,
+        action: Parameters<typeof gameReducer>[1],
+      ) =>
+        replace.match(action) ? action.payload : gameReducer(state, action),
+      card: cardReducer,
+      ui: uiReducer,
+    },
+    preloadedState: { game },
+    middleware: (defaults) =>
+      defaults({ serializableCheck: false, immutableCheck: false }),
+  });
+  const project: ProjectSelection = {
+    name: "Hydro",
+    fuel: "Hydro",
+    peakW,
+  };
+  function Workspace() {
+    const current = useSelector((state: { game: GameType }) => state.game);
+    const [regionalHydroSiteId, selectRegionalHydro] = React.useState<string>();
+    return (
+      <TerritoryTilePurchasesProvider game={current}>
+        <ProjectBuild
+          game={current}
+          project={project}
+          candidate={tileId}
+          regionalHydroSiteId={regionalHydroSiteId}
+          compatibleSites={tileId ? 1 : 0}
+          catalogue={false}
+          onProject={() => undefined}
+          onRegionalHydroSite={selectRegionalHydro}
+          onClose={() => undefined}
+          onBuilt={() => undefined}
+          onBusy={() => undefined}
+        />
+      </TerritoryTilePurchasesProvider>
+    );
+  }
+  render(
+    <Provider store={store}>
+      <Workspace />
+    </Provider>,
+  );
+}
+
+it("withholds cash when the hydro plant is too large for the named site", () => {
+  const game = createGame({ scenarioId: 103, seed: 123 });
+  const conemaugh = regionalMapViews(game).find(
+    (view) => view.tile.hydroSiteId === "conemaugh-hydro-plant-us",
+  )!.tile.id;
+  reviewNamedHydro(game, conemaugh, 30e6);
+  expect(
+    screen.getByText("Hydro is too large for this site. Up to 20MW here."),
+  ).toBeVisible();
+  expect(
+    screen.queryByRole("button", { name: "Cash" }),
+  ).not.toBeInTheDocument();
+  expect(
+    screen.queryByRole("button", { name: "Loan" }),
+  ).not.toBeInTheDocument();
+});
+
+it("shows the off-map dam limit in the quote summary", () => {
+  const game = createGame({ scenarioId: 100, seed: 931 });
+  reviewNamedHydro(game);
+  const disclosure = screen.getByRole("button", {
+    name: "Off-map hydro sites",
+  });
+  expect(disclosure).toHaveAttribute("aria-expanded", "false");
+  fireEvent.click(disclosure);
+  expect(disclosure).toHaveAttribute("aria-expanded", "true");
+  fireEvent.click(
+    screen.getByRole("button", { name: "Union Valley 40MW max" }),
+  );
+  expect(
+    screen.getByText("Site max", { selector: ".projectQuoteTiming dt" }),
+  ).toBeVisible();
+  expect(
+    screen.getByText(/^40MW$/, { selector: ".projectQuoteTiming dd" }),
+  ).toBeVisible();
+  expect(screen.queryByText(/uses the whole site/)).not.toBeInTheDocument();
+  expect(
+    screen.queryByRole("button", { name: "Choose another site" }),
+  ).not.toBeInTheDocument();
+  expect(screen.getByRole("button", { name: "Cash" })).toBeEnabled();
+  expect(screen.getByRole("button", { name: "Loan" })).toBeEnabled();
+});
+
+it("shows the available inherited dam capacity after another site is used", () => {
+  loadSimData("SF");
+  const world = createWorld(
+    LEGACY_DAM_TEST_SPEC,
+    coopSeats(4),
+    "hydro-placement",
+    "opening",
+  );
+  const game = world.grids[0];
+  const tileId = "frontier:-2:-3";
+  const project = { name: "Hydro", fuel: "Hydro" as const, peakW: 1e6 };
+  const quote = getBuildFacilityQuote(game, project, undefined, tileId)!;
+  expect(
+    applyCommand(world, "0", {
+      matchId: world.matchId,
+      epoch: world.epoch,
+      sequence: 1,
+      command: {
+        kind: "action",
+        name: "buildFacility",
+        payload: {
+          facility: project,
+          tileId,
+          financed: false,
+          reviewKey: facilityConstructionReview(game, quote, false, tileId).key,
+        },
+      },
+    }),
+  ).toBeUndefined();
+  expect(world.grids[0].facilities).toEqual([
+    expect.objectContaining({ tileId, hydroSiteId: "dutch-flat-us" }),
+  ]);
+  reviewNamedHydro(world.grids[0], "frontier:-3:-3", 1e6);
+  expect(
+    screen.getByText(/^1MW$/, { selector: ".projectQuoteTiming dd" }),
+  ).toBeVisible();
+});
+
+it("shows the site capacity before connecting and building a Valley dam", () => {
+  const game = createGame({ scenarioId: 116, seed: 188 });
+  (game.territoryNetwork!.tilePurchases ??= []).push({
+    tileId: "parcel-6:site-0",
+    minute: game.date.minute,
+    price: 0,
+  });
+  reviewNamedHydro(game, "parcel-7:site-0", 10e6);
+  expect(
+    screen.getByRole("button", { name: /^Connect & build ·/ }),
+  ).toBeEnabled();
+  expect(
+    screen.getByText(/^20MW$/, { selector: ".projectQuoteTiming dd" }),
+  ).toBeVisible();
 });

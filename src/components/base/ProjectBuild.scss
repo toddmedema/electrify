@@ -40,6 +40,10 @@
   padding: 4px 16px 8px;
   border-bottom: 1px solid var(--border-subtle);
 
+  &:has(> .projectQuoteSiteMax):has(> :nth-child(3)) {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+
   dd {
     margin-top: 0;
   }
@@ -49,6 +53,31 @@
   margin: 4px 0;
   color: var(--font-color-secondary);
   font-size: 13px;
+}
+.projectRegionalHydroSites {
+  margin-top: 8px;
+
+  ul {
+    list-style: none;
+    padding: 0;
+    margin: 0;
+  }
+
+  button {
+    min-height: 44px;
+    text-align: left;
+  }
+
+  li button {
+    width: 100%;
+    justify-content: space-between;
+    gap: 8px;
+    border-bottom: 1px solid var(--border-subtle);
+
+    span:last-child {
+      white-space: nowrap;
+    }
+  }
 }
 .projectCandidateActions {
   display: flex;

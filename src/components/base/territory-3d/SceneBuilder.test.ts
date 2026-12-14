@@ -76,6 +76,33 @@ function setup() {
   };
 }
 
+test("draws a narrow surveyed marine passage as a banked channel", () => {
+  const { builder, terrain } = setup();
+  const passage = view();
+  passage.tile = {
+    ...passage.tile,
+    terrain: "ocean",
+    passageOnly: true,
+    bankedWater: true,
+    waterMask: 1 << 1,
+  };
+  const sea = view(1);
+  sea.tile = { ...sea.tile, terrain: "ocean", waterMask: 1 << 4 };
+  const views = [passage, sea];
+  builder.build(
+    views,
+    views.map(({ tile }) => tile),
+    [],
+    0,
+    "run",
+  );
+  expect(terrain).toHaveBeenCalledWith(
+    "river",
+    expect.objectContaining({ ports: [1] }),
+  );
+  expect(terrain).toHaveBeenCalledWith("ocean", expect.anything());
+});
+
 test("gives standing trees contact shadows only in high graphics", () => {
   const contactParts = (
     terrain: "forest" | "plains",

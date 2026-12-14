@@ -1694,8 +1694,10 @@ export interface GameType {
   regionalConnections?: RegionalConnectionReceipt[];
   /** Chosen tiles of sold conventional dams. Their reservoirs stay on the regional map. */
   retiredRegionalDams?: { siteId: string; tileId: TerritoryTileId }[];
-  /** Absent on published solo boards, which keep the version 2 terrain. */
-  regionalMapVersion?: 3 | 4;
+  /** Surveyed map version for ordinary solo runs. Scenario-authored boards have no stamp. */
+  regionalMapVersion?: typeof import("./data/RegionalGeography").CURRENT_REGIONAL_MAP_VERSION;
+  /** Save boundary for solo projects committed on the named Hydro board. */
+  regionalHydroSitingVersion?: 1;
   utilityExpansion?: UtilityExpansionState;
   /** Isolated co-op grid; never publish its score or run the single-player clock/effects. */
   multiplayer?: {

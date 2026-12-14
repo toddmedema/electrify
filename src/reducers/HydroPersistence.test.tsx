@@ -1,12 +1,16 @@
 import { buildFacilityWithDuration } from "../testing/BuildFacilityWithDuration";
-import { regionalMapViews } from "../helpers/RegionalMap";
+import { MINUTES_PER_MONTH } from "../helpers/DateTime";
+import {
+  isOffMapRegionalHydro,
+  regionalMapViews,
+} from "../helpers/RegionalMap";
 import { regionalConnectionQuotes } from "../helpers/RegionalConnections";
 import { projectReview, projectSiteQuote } from "../helpers/ProjectBuild";
 import { currentTick } from "../helpers/GameSelectors";
 import cloneDeep from "lodash.clonedeep";
 import { LOCATIONS, YEARS_PER_TICK } from "../Constants";
 import { DEFAULT_CUSTOM_SCENARIO } from "../data/Scenarios";
-import { GENERATORS } from "../data/Facilities";
+import { GENERATORS, getBuildFacilityQuote } from "../data/Facilities";
 import { getHydroAvailability } from "../data/HydroSites";
 import { createGame } from "../testing/Simulator";
 import { parseSave, serializeSave } from "../SaveGame";
@@ -20,6 +24,91 @@ function dispatch(state: GameType, action: Parameters<typeof gameReducer>[1]) {
 function quote(state: GameType) {
   return GENERATORS(state, 1000000, [], []).find((g) => g.name === "Hydro")!;
 }
+
+it.each([1, 7])(
+  "keeps a zero-age inherited dam on the map through sale in opening month %i",
+  (startingMonth) => {
+    const game = createGame({
+      scenarioId: DEFAULT_CUSTOM_SCENARIO.id,
+      seed: 123,
+      scenario: {
+        ...DEFAULT_CUSTOM_SCENARIO,
+        location: LOCATIONS.PIT,
+        startingMonth,
+        facilities: [{ name: "Hydro", peakW: 1e6, initialAgeYears: 0 }],
+      },
+    });
+    const [dam] = game.facilities;
+    const opening = (startingMonth - 1) * MINUTES_PER_MONTH;
+    expect(dam.minuteOperational).toBe(opening);
+    expect(dam.hydroSiteId).toBeDefined();
+    expect(dam.tileId).toBeUndefined();
+    const placed = (state: GameType) =>
+      regionalMapViews(state).find(
+        ({ operatingFacility }) => operatingFacility?.id === dam.id,
+      );
+    const site = placed(game);
+    expect(site).toBeDefined();
+    expect(isOffMapRegionalHydro(true, dam, game.startingMonth)).toBe(false);
+    for (const minuteOperational of [undefined, opening + 1]) {
+      const project = { ...dam, minuteOperational };
+      expect(isOffMapRegionalHydro(true, project, game.startingMonth)).toBe(
+        true,
+      );
+      expect(placed({ ...game, facilities: [project] })).toBeUndefined();
+    }
+    const sold = dispatch(game, sellFacility(dam.id));
+    expect(sold.retiredRegionalDams).toEqual([
+      { siteId: dam.hydroSiteId, tileId: site!.tile.id },
+    ]);
+    expect(
+      regionalMapViews(sold).find(({ tile }) => tile.id === site!.tile.id)?.tile
+        .terrain,
+    ).toBe(site!.tile.terrain);
+  },
+);
+
+it("frees a cancelled off-map Hydro project and keeps a commissioned claim after save and sale", () => {
+  const starting = createGame({ scenarioId: 100, seed: 931 });
+  currentTick(starting)!.cash = 1e12;
+  const facility = {
+    name: "Hydro",
+    fuel: "Hydro",
+    peakW: 10e6,
+    hydroSiteId: "edward-c-hyatt-us",
+  } as const;
+  const order = buildFacility({ facility, financed: false });
+  const built = dispatch(starting, order);
+  const project = built.facilities.find(
+    ({ hydroSiteId }) => hydroSiteId === facility.hydroSiteId,
+  )!;
+  expect(project).toBeDefined();
+  expect(project.tileId).toBeUndefined();
+  expect(isOffMapRegionalHydro(true, project)).toBe(true);
+  expect(getBuildFacilityQuote(built, facility)).toBeUndefined();
+
+  const cancelled = dispatch(cloneDeep(built), sellFacility(project.id));
+  expect(getBuildFacilityQuote(cancelled, facility)?.hydroSiteId).toBe(
+    facility.hydroSiteId,
+  );
+
+  project.yearsToBuildLeft = YEARS_PER_TICK / 2;
+  tickState(built);
+  const reopened = parseSave(JSON.parse(JSON.stringify(serializeSave(built))))!;
+  expect(reopened.game.commissionedHydroSiteIds).toContain(
+    facility.hydroSiteId,
+  );
+  expect(
+    isOffMapRegionalHydro(
+      true,
+      reopened.game.facilities.find(({ id }) => id === project.id)!,
+    ),
+  ).toBe(true);
+  const retired = dispatch(reopened.game, sellFacility(project.id));
+  expect(retired.retiredRegionalDams).toBeUndefined();
+  expect(getBuildFacilityQuote(retired, facility)).toBeUndefined();
+});
+
 it("round trips historical and reserved claims through real save validation after sale", () => {
   let state = createGame(options);
   state = buildFacilityWithDuration(state, quote(state), 0);
@@ -114,11 +203,26 @@ it("restores a sold dam's chosen river tile when its save is reopened", () => {
 
 it("reopens a paid river connection after the commissioned dam is sold", () => {
   let state = createGame({ scenarioId: 114, seed: 123 });
+  // Extend the grid from Lusaka to the Kafue.
+  const route = [
+    "frontier:-2:2",
+    "frontier:-3:2",
+    "frontier:-4:2",
+    "frontier:-4:3",
+  ] as const;
+  for (const tileId of route) {
+    const quote = regionalConnectionQuotes(state).get(tileId)!;
+    state = dispatch(state, acquireTile({ tileId, quoteKey: quote.quoteKey }));
+  }
   const views = regionalMapViews(state);
   const quotes = regionalConnectionQuotes(state, views);
   const river = views.find(
-    ({ tile }) => tile.terrain === "river" && quotes.has(tile.id),
-  )!.tile;
+    ({ tile }) =>
+      tile.terrain === "river" &&
+      tile.hydroSiteId === "kafue-gorge-zmb" &&
+      quotes.has(tile.id),
+  )?.tile;
+  if (!river) throw new Error("Expected a connectable Hydro river site");
   const dry = views.find(
     ({ tile }) => tile.terrain !== "river" && quotes.has(tile.id),
   )!.tile;
@@ -132,10 +236,16 @@ it("reopens a paid river connection after the commissioned dam is sold", () => {
     expect(currentTick(state)!.cash).toBeCloseTo(cash - quote.price, 2);
   }
   expect(state.regionalConnections?.map(({ tileId }) => tileId)).toEqual([
+    ...route,
     river.id,
     dry.id,
   ]);
   const connections = state.regionalConnections;
+  const paidTile = regionalMapViews(state).find(
+    ({ tile }) => tile.id === river.id,
+  )?.tile;
+  expect(paidTile?.terrain).toBe("river");
+  expect(paidTile?.hydroSiteId).toBe(river.hydroSiteId);
 
   const site = projectSiteQuote(
     state,
