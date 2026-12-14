@@ -52,7 +52,9 @@ export function isValidLocation(value: unknown): value is LocationType {
   return (
     isValidLocationId(location.id) &&
     typeof location.name === "string" &&
-    (location.aliases === undefined || validCityAliases(location.aliases)) &&
+    (!("aliases" in location) ||
+      location.aliases === undefined ||
+      validCityAliases(location.aliases)) &&
     typeof location.lat === "number" &&
     Number.isFinite(location.lat) &&
     Math.abs(location.lat) <= 90 &&

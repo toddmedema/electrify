@@ -2914,19 +2914,23 @@ test("guest logo preference changes only after confirmation even without a mount
   await f.session.initialize();
   sendBrowse(f, browse());
   rememberLogo("sunburst");
-  for (const error of ["taken", undefined] as const) {
-    await f.session.selectUtilityLogo(null);
+  for (const [logo, error, previous] of [
+    ["grid-pylon", "taken", "sunburst"],
+    ["grid-pylon", undefined, "sunburst"],
+    [null, undefined, "grid-pylon"],
+  ] as const) {
+    await f.session.selectUtilityLogo(logo);
     const requestId = f.session.getSnapshot().utilityLogoRequest!;
-    expect(readLogoPreference()).toBe("sunburst");
+    expect(readLogoPreference()).toBe(previous);
     f.event({
       kind: "message",
       sender: host,
       payload: {
         kind: "utility-logo-claims",
-        claims: {},
+        claims: logo ? { [guest]: logo } : {},
         reply: { requestId, ...(error ? { error } : {}) },
       },
     });
-    expect(readLogoPreference()).toBe(error ? "sunburst" : undefined);
+    expect(readLogoPreference()).toBe(error ? previous : (logo ?? undefined));
   }
 });

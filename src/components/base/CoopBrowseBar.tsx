@@ -20,10 +20,7 @@ import CoopInviteCode from "./CoopInviteCode";
 import UtilityLogoIcon from "./UtilityLogoIcon";
 import UtilityLogoPicker from "./UtilityLogoPicker";
 import { playerColor } from "./PlayerColor";
-import {
-  readLogoPreference,
-  rememberLogo,
-} from "../../multiplayer/SetupPreferences";
+import { readLogoPreference } from "../../multiplayer/SetupPreferences";
 import {
   claimedUtilityLogo,
   type UtilityLogoId,
@@ -212,8 +209,6 @@ export default function CoopBrowseBar({
   const kicked = React.useRef<string>();
   // A resized setup can remount this bar between the pick and its reply.
   const triedPreference = React.useRef(!!coop?.utilityLogoPending);
-  const requestedLogo = React.useRef<UtilityLogoId | null>();
-  const pendingOnMount = React.useRef(!!coop?.utilityLogoPending);
   const mode = useTheme().palette.mode;
   const pickUtilityLogo =
     coop && !coop.local ? coopControls()?.pickUtilityLogo : undefined;
@@ -239,23 +234,6 @@ export default function CoopBrowseBar({
     )
       pickUtilityLogo(preferred);
   }, [coop?.utilityLogos, logoLocked, pickUtilityLogo, selfId, selfLogo]);
-
-  const logoPending = coop?.utilityLogoPending;
-  const logoError = coop?.utilityLogoError;
-  React.useEffect(() => {
-    if (!selfId || logoPending) return;
-    if (pendingOnMount.current) {
-      pendingOnMount.current = false;
-      if (!logoError) rememberLogo(selfLogo ?? null);
-    }
-    if (requestedLogo.current === undefined) return;
-    if (selfLogo === (requestedLogo.current ?? undefined)) {
-      rememberLogo(requestedLogo.current);
-      requestedLogo.current = undefined;
-    } else if (logoError) {
-      requestedLogo.current = undefined;
-    }
-  }, [logoError, logoPending, selfId, selfLogo]);
 
   if (!coop || coop.local) return null;
   const choices = coop.utilityLogos ?? {};
@@ -348,7 +326,6 @@ export default function CoopBrowseBar({
               )}
               onChange={(logo) => {
                 triedPreference.current = true;
-                requestedLogo.current = logo;
                 pickUtilityLogo(logo);
               }}
               taken={taken}

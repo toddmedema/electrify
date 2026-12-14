@@ -179,7 +179,6 @@ export interface TransmissionStateType {
 // the path of a weather file.
 export type LocationIdType = string;
 export interface LocationType {
-  aliases?: readonly string[];
   id: LocationIdType;
   name: string;
   lat: number;

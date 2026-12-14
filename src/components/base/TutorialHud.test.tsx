@@ -238,8 +238,9 @@ describe("TutorialHud", () => {
           jest.advanceTimersByTime(20);
         });
         expect(screen.getByRole("button", { name })).toHaveFocus();
-        if (rule.continueOnClick)
-          expect(screen.getByRole("button", { name: "Next" })).toBeEnabled();
+        expect(screen.queryByRole("button", { name: "Next" }) !== null).toBe(
+          !!rule.continueOnClick,
+        );
       } finally {
         jest.restoreAllMocks();
       }

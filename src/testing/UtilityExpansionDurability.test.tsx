@@ -484,11 +484,10 @@ it.each([true, false])(
       cold.mockRestore();
     }
     expect(parseSave(wire)).not.toBeNull();
-    if (financed) {
-      const edited = cloneDeep(wire);
-      edited.game.utilityExpansion.loans[0].principal += 1000;
-      expect(parseSave(edited)).toBeNull();
-    }
+    const edited = cloneDeep(wire);
+    expect(edited.game.utilityExpansion.loans).toHaveLength(financed ? 1 : 0);
+    if (financed) edited.game.utilityExpansion.loans[0].principal += 1000;
+    expect(parseSave(edited) === null).toBe(financed);
     wire.game.utilityExpansion.networkAssets[0].initialValue += 1000;
     expect(parseSave(wire)).toBeNull();
   },

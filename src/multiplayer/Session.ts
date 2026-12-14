@@ -221,6 +221,7 @@ export class MultiplayerSession {
   private browseRevision = 0;
   private publishedSelection?: string;
   private browseTimer?: ReturnType<typeof setTimeout>;
+  private requestedLogo?: UtilityLogoId | null;
   private utilityLogoTimer?: ReturnType<typeof setTimeout>;
   private lastBrowseSend = 0;
   private lastLogoClaimsRefresh = 0;
@@ -525,8 +526,14 @@ export class MultiplayerSession {
           if (acknowledged) {
             clearTimeout(this.utilityLogoTimer);
             const self = this.state.lobby.selfId;
-            if (!reply.error && self)
-              rememberLogo(claimedUtilityLogo(claims, self) ?? null);
+            if (
+              !reply.error &&
+              self &&
+              this.requestedLogo !== undefined &&
+              (claimedUtilityLogo(claims, self) ?? null) === this.requestedLogo
+            )
+              rememberLogo(this.requestedLogo);
+            this.requestedLogo = undefined;
           }
           this.update({
             utilityLogos: claims,
@@ -2062,6 +2069,7 @@ export class MultiplayerSession {
     )
       return;
     const requestId = crypto.randomUUID();
+    this.requestedLogo = logo;
     this.update({ utilityLogoRequest: requestId, utilityLogoError: undefined });
     const failed = () => {
       if (this.state.utilityLogoRequest === requestId)
@@ -2116,6 +2124,7 @@ export class MultiplayerSession {
       else this.update({ utilityLogoError: UTILITY_LOGO_TAKEN });
       return;
     }
+    if (id === this.state.lobby.selfId) rememberLogo(logo);
     this.update({ utilityLogos: claims, utilityLogoError: undefined });
     this.sendUtilityLogoClaims(
       lobby.connected,

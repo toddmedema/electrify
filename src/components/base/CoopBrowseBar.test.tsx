@@ -132,7 +132,7 @@ test("remembers only confirmed online logos, including Random", () => {
   choose("Pylon");
   const confirmed = { selfId: "b", utilityLogos: { b: "grid-pylon" as const } };
   rerender(<CoopBrowseBar coop={coop(confirmed)} />);
-  expect(readLogoPreference()).toBe("grid-pylon");
+  expect(controls.pickUtilityLogo).toHaveBeenLastCalledWith("grid-pylon");
 
   choose("Random");
   rerender(
@@ -148,7 +148,7 @@ test("remembers only confirmed online logos, including Random", () => {
     />,
   );
   expect(controls.pickUtilityLogo).toHaveBeenCalledTimes(3);
-  expect(readLogoPreference()).toBeUndefined();
+  expect(controls.pickUtilityLogo).toHaveBeenLastCalledWith(null);
 });
 
 test("a host alone invites friends first, can copy the code and cannot start yet", () => {
