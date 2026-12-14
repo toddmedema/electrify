@@ -576,8 +576,12 @@ function layoutFor(
 
   // The existing renderer uses the developed hex graph to draw suspended and submerged
   // connections. Trace representative paths to the home city without adding dispatch rules.
+  // The home city's own urban area is wired; a competitor's town and plants stop it.
   const developed = new Set(
-    connectedCityTiles(cells.values(), HOME).map(tileId),
+    connectedCityTiles(
+      [...cells.values()].filter((cell) => !competitorSites.has(tileId(cell))),
+      HOME,
+    ).map(tileId),
   );
   const connectToCity = (cell: Cell) => {
     let current = cell;
