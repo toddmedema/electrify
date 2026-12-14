@@ -163,7 +163,7 @@ function carveReservoir(
     const sediment = blend(PALETTE.lakeSilt, PALETTE.lakeMud, grade);
     return {
       point: [x, y + (bed - y) * upstream, z],
-      color: blend(color, sediment, upstream * smoothstep(0.09, 0.28, shore)),
+      color: blend(color, sediment, upstream * grade),
     };
   };
   const emit = (a: Vertex, b: Vertex, c: Vertex) => {

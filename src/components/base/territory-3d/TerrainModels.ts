@@ -717,17 +717,20 @@ const mixColor = (a: RGB, b: RGB, t: number): RGB => [
 ];
 
 const LAKE_WATER = mixColor(PALETTE.deepWater, PALETTE.riverWater, 0.26);
-const LAKE_SHALLOWS = mixColor(LAKE_WATER, rgb("#7FB9AB"), 0.64);
+const LAKE_SHALLOWS = mixColor(LAKE_WATER, rgb("#82C6AE"), 0.82);
 
 function lakeBankColors(turf: RGB, beach: number, river = 0) {
   return {
-    land: mixColor(turf, PALETTE.lakeSilt, beach * 0.32),
     shelf: mixColor(
-      mixColor(turf, PALETTE.lakeSilt, 0.32 + beach * 0.6),
+      mixColor(turf, PALETTE.lakeSilt, 0.22 + beach * 0.39),
       PALETTE.riverShelf,
       river,
     ),
-    sediment: mixColor(PALETTE.lakeMud, PALETTE.riverShallows, river),
+    sediment: mixColor(
+      mixColor(PALETTE.lakeMud, turf, beach * 0.22),
+      PALETTE.riverShallows,
+      river,
+    ),
     water: mixColor(LAKE_SHALLOWS, PALETTE.riverWater, river),
     deep: mixColor(LAKE_WATER, PALETTE.riverWater, river),
   };
@@ -747,7 +750,7 @@ function lakeBankStrip(
 ) {
   const [rimA, shelfA, bedA] = riverShelfProfile(a.rim, a.bed);
   const [rimB, shelfB, bedB] = riverShelfProfile(b.rim, b.bed);
-  const beach = [a.land, b.land, b.shelf, a.shelf];
+  const beach = [floor.turf, floor.turf, b.shelf, a.shelf];
   const sediment = [a.shelf, b.shelf, b.sediment, a.sediment];
   const shallows = [a.water, b.water, b.deep, a.deep];
   surface(floor, [rimA, rimB, shelfB, shelfA], (i) => beach[i]);
@@ -877,7 +880,6 @@ function connectedLake(
       basin.push(HEX[(first + 1) % 6]);
       continue;
     }
-    const land = new Map(bank.map(({ rim, land }) => [rim, land]));
     const patch: GroundPoint[] = [bank[0].rim];
     for (let edge = (first + 1) % 6; ; edge = (edge + 1) % 6) {
       patch.push(HEX[edge]);
@@ -889,7 +891,7 @@ function connectedLake(
         .reverse()
         .map(({ rim }) => rim),
     );
-    shorelineSurface(floor, patch, (p) => land.get(p) ?? floor.turf);
+    shorelineSurface(floor, patch, floor.turf);
 
     for (const [i, a] of bank.entries()) {
       const b = bank[i + 1];
@@ -915,7 +917,6 @@ function lake(
   const corners = LAKE_CORNERS[variant];
   const bulges = LAKE_BULGES[variant];
   const samples: LakeBankSample[] = [];
-  const outside: GroundPoint[] = [];
   for (let side = 0; side < HEX.length; side++) {
     const next = (side + 1) % HEX.length;
     for (let step = 0; step < LAKE_SIDE_STEPS; step++) {
@@ -938,18 +939,25 @@ function lake(
         shallow: bed,
         ...lakeBankColors(floor.turf, beach),
       });
-      outside.push(lerp(HEX[side], HEX[next], t));
     }
   }
-  for (const [i, a] of samples.entries()) {
-    const next = (i + 1) % samples.length;
-    const b = samples[next];
-    const land = [a.land, floor.turf, floor.turf, b.land];
-    surface(
+  // Each outer edge uses the same two corners as the adjoining dry terrain.
+  for (let side = 0; side < HEX.length; side++) {
+    const start = side * LAKE_SIDE_STEPS;
+    const end = start + LAKE_SIDE_STEPS;
+    const shore = samples
+      .slice(start, end)
+      .map(({ rim }) => rim)
+      .reverse();
+    const next = (side + 1) % HEX.length;
+    shorelineSurface(
       floor,
-      [a.rim, outside[i], outside[next], b.rim].map((p) => point(p)),
-      (j) => land[j],
+      [HEX[side], HEX[next], samples[end % samples.length].rim, ...shore],
+      floor.turf,
     );
+  }
+  for (const [i, a] of samples.entries()) {
+    const b = samples[(i + 1) % samples.length];
     lakeBankStrip(floor, water, a, b);
     surface(water, [point(a.bed), point(b.bed), [0, 0, 0]], LAKE_WATER);
   }
