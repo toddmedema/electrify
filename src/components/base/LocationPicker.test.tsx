@@ -8,6 +8,7 @@ import {
 } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { CityType } from "../../data/Cities";
+import catalogue from "../../../public/data/weather/index.json";
 import LocationPicker from "./LocationPicker";
 import { updateInputPresentation } from "../../desktop/InputPresentation";
 import { applyInterfaceScale } from "../../InterfaceScale";
@@ -134,6 +135,22 @@ it("keeps the typed city query when the catalogue refreshes the selected city", 
   await user.click(screen.getByRole("option", { name: "East City" }));
   expect(onChange).toHaveBeenCalledWith(remote);
 });
+
+it.each(["Bangalore", "Bengaluru"])(
+  "finds the catalogue’s Bengaluru location when searching for %s",
+  async (query) => {
+    const user = userEvent.setup();
+    const bengaluru = catalogue.cities.Bengaluru;
+    const onChange = jest.fn();
+    render(
+      <LocationPicker locations={[...cities, bengaluru]} onChange={onChange} />,
+    );
+
+    await user.type(screen.getByRole("combobox"), query);
+    await user.click(screen.getByRole("option", { name: bengaluru.name }));
+    expect(onChange).toHaveBeenCalledWith(bengaluru);
+  },
+);
 
 it("releases the search field after choosing a city with the keyboard", async () => {
   const user = userEvent.setup();

@@ -68,6 +68,20 @@ it("distinguishes permission, missing research, custom coordinates and exhausted
   );
   expect(getHydroAvailability(s, MW).status).toBe("exhausted");
 });
+it("offers researched Cauvery basin projects for Bengaluru", () => {
+  const { cities } = require("../../public/data/weather/index.json");
+  const s = state();
+  s.location = cities.Bengaluru;
+  const { status, remaining } = getHydroAvailability(s, MW);
+  expect(status).toBe("available");
+  expect(remaining).toEqual(
+    expect.arrayContaining([
+      expect.objectContaining({ id: "shimsapura-ind", maxPeakW: 20 * MW }),
+      expect.objectContaining({ id: "sivasamundrum-ind", maxPeakW: 40 * MW }),
+    ]),
+  );
+});
+
 it("reserves explicit starts first and preserves authored fleet order and exact capacity", () => {
   const s = state();
   const available = getHydroAvailability(s, MW).remaining;
