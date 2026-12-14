@@ -40,11 +40,7 @@ import { territoryCoordinateHash } from "../data/Territories";
 import type { TerritoryTileDefinition } from "../data/TerritoryTiles";
 import { CUSTOMER_MARKET_MULTIPLIER } from "./Customers";
 import { scenarioOpeningMinute } from "./DateTime";
-import {
-  HEX_NEIGHBORS,
-  isSingleLakeTile,
-  territoryFade,
-} from "./HexNeighbors";
+import { HEX_NEIGHBORS, isSingleLakeTile, territoryFade } from "./HexNeighbors";
 import { grownBoardRadius, MAX_REGIONAL_PLACEMENT_RADIUS } from "./BoardGrowth";
 import { cos } from "./Libm";
 import { isSoloRegionalGame } from "./SoloMapVersion";
