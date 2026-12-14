@@ -237,7 +237,7 @@ test("city demand fits the available stage height before it scrolls", async ({
   test.skip(info.project.name !== "desktop-chromium");
   await page.setViewportSize({ width: 650, height: 900 });
   await start(page, "dark");
-  await selectTerritoryMapTile(page, getTerritoryTile("champlain:city")!);
+  await selectTerritoryMapTile(page, homeCity((await readSavedGame(page))!));
   const inspector = page.locator(".tileWorkspaceInspector").filter({
     has: page.getByRole("region", { name: "City demand by use" }),
   });
@@ -337,7 +337,8 @@ for (const theme of ["light", "dark"] as const) {
     await expect(surface).not.toContainText(/Residential city|Industrial city/);
     await expect
       .poll(async () => (await sceneFacility(map, city.id))?.modelKey)
-      .toBe(`structure:city-${city.city!.size}`);
+      // Burlington sits on a lake bank, which fits the same city model to the dry ground.
+      .toMatch(new RegExp(`^structure:city-${city.city!.size}(:riverbank:|$)`));
     await closeTileSurface(surface);
 
     await selectTerritoryMapTile(page, activeTile);

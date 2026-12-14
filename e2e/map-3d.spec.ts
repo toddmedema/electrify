@@ -112,6 +112,7 @@ async function startPausedMap(
   page: Page,
   theme?: "light" | "dark",
   renderer: "ready" | "unavailable" | "loading" = "ready",
+  scenarioId = 116,
 ) {
   await page.addInitScript(pinSeed);
   if (theme)
@@ -119,7 +120,7 @@ async function startPausedMap(
       localStorage.setItem("theme", mode);
       localStorage.setItem("audioEnabled", "false");
     }, theme);
-  await page.goto("/?scenario=116");
+  await page.goto(`/?scenario=${scenarioId}`);
   await page.getByRole("button", { name: "Start game", exact: true }).click();
   const pause = page.getByRole("button", { name: "pause", exact: true });
   await expect(pause).toBeVisible();
@@ -184,10 +185,14 @@ test("high quality graphics changes the live map and restores the saved choice",
       return gl.getParameter(gl.SAMPLES) as number;
     });
   expect(await samples()).toBe(0);
-  // Burlington, the regional board's home city.
-  const cityId = "structure:frontier:0:0";
-  const standardCity = standard.scene!.find(({ id }) => id === cityId)!;
+  // A town on dry ground. Burlington's lake bank moves its wire ends a hair with shore detail.
+  const standardCity = standard.scene!.find(
+    ({ modelKey }) =>
+      modelKey.startsWith("structure:city-") &&
+      !modelKey.includes(":riverbank:"),
+  )!;
   expect(standardCity).toBeDefined();
+  const cityId = standardCity.id;
 
   const openGraphics = async () => {
     const menu = page.locator("#appbar:visible").getByRole("button", {
@@ -406,7 +411,9 @@ for (const theme of ["dark"] as const) {
     page,
   }, info) => {
     await page.emulateMedia({ reducedMotion: "reduce" });
-    await startPausedMap(page, theme);
+    // Burlington is drawn small on its lake bank, with no room for further buildings, so the
+    // home city's floors are read on San Francisco's dry ground.
+    await startPausedMap(page, theme, "ready", 100);
 
     async function resumeAt(minute: number, served: number) {
       await editSavedGame(page, ({ game }) => {
@@ -436,16 +443,16 @@ for (const theme of ["dark"] as const) {
       const home = regionalMapViews(game).find(
         ({ owned, tile }) => owned && tile.city,
       )!.tile;
-      // The nearest competitor town keeps its own lights, whatever Burlington's service.
-      const neighbor = regionalMapViews(game)
+      // The nearest competitor town keeps its own lights, whatever the home city's service.
+      const rival = regionalMapViews(game)
         .filter(
           ({ owned, tile, acquisitionId }) =>
             !owned && tile.city && acquisitionId,
         )
         .sort(
           (a, b) => hexDistance(a.tile, home) - hexDistance(b.tile, home),
-        )[0].tile;
-      const cities = [home.id, neighbor.id].map((city) => {
+        )[0]?.tile;
+      const cities = [home, rival ?? home].map(({ id: city }) => {
         const { min, max } = scene!.find(
           ({ id }) => id === `structure:${city}`,
         )!;
@@ -559,9 +566,15 @@ for (const theme of ["dark"] as const) {
     expect(proportion).toBeLessThan(0.75);
     // Higher floors light up on recovery, pulling the center of the glow up.
     expect(partial.ownedMeanY).toBeGreaterThan(restored.ownedMeanY);
-    expect(dark.neighbor).toBeGreaterThan(0);
-    expect(partial.neighbor).toBe(dark.neighbor);
-    expect(restored.neighbor).toBe(dark.neighbor);
+
+    // Across the Valley has competitor towns: their lights ignore Burlington's service.
+    await startPausedMap(page, theme);
+    const rivalDark = await resumeAt(0, 0);
+    const rivalPartial = await resumeAt(0, 0.5);
+    const rivalRestored = await resumeAt(0, 1);
+    expect(rivalDark.neighbor).toBeGreaterThan(0);
+    expect(rivalPartial.neighbor).toBe(rivalDark.neighbor);
+    expect(rivalRestored.neighbor).toBe(rivalDark.neighbor);
   });
 }
 
@@ -598,7 +611,10 @@ test("Valley town growth survives resume and adds buildings to the map", async (
   }
 
   const opening = await resumeTown(0);
-  expect(opening.city?.modelKey).toBe(`structure:city-${size}`);
+  // Burlington sits on a lake bank, which fits the same city model to the dry ground.
+  expect(opening.city?.modelKey).toMatch(
+    new RegExp(`^structure:city-${size}(:riverbank:|$)`),
+  );
   await expect(opening.capital).not.toHaveAccessibleDescription(
     /New buildings/,
   );
