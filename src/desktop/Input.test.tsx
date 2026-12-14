@@ -951,6 +951,44 @@ it("adjusts the focused Build capacity slider and accelerates while the D-pad is
   expect(size).toHaveFocus();
 });
 
+it("adjusts and holds the D-pad on a focused upgrade capacity slider in a dialog", async () => {
+  render(
+    <main className="base_main">
+      <div className="gameWorkspace">
+        <section role="dialog" aria-label="Upgrade capacity">
+          <button>Cash</button>
+          <span
+            className="constructionCapacitySlider"
+            data-controller-capacity-slider
+          >
+            <input
+              aria-label="New capacity"
+              type="range"
+              min={0}
+              max={6}
+              defaultValue={2}
+            />
+          </span>
+        </section>
+      </div>
+    </main>,
+  );
+  const size = screen.getByRole("slider", { name: "New capacity" });
+  const f = bridge();
+  stop = startDesktopInput(store, f.desktop);
+  await act(async () => Promise.resolve());
+  size.focus();
+  f.emit({ context: "Menu", actions: ["right"], dpadHorizontal: 1 });
+  expect(size).toHaveValue("3");
+  act(() => jest.advanceTimersByTime(500));
+  f.emit({ context: "Menu", dpadHorizontal: 1 });
+  expect(size).toHaveValue("4");
+  f.emit({ context: "Menu", dpadHorizontal: 0 });
+  f.emit({ context: "Menu", actions: ["left"], dpadHorizontal: -1 });
+  expect(size).toHaveValue("3");
+  expect(size).toHaveFocus();
+});
+
 it("confirms the current map tile before any directional input in couch play", async () => {
   store.dispatch(delta({ inGame: true }));
   store.dispatch(navigate("FACILITIES"));
