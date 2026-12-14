@@ -80,6 +80,65 @@ test("reopens a shared dam built on an illustrative regional reservoir", () => {
   ).toEqual(dam);
 });
 
+test("selling a Hydro plant during legacy starting-grid setup leaves a resumable match", () => {
+  loadSimData("LA");
+  const seats = coopSeats(2);
+  const world = createWorld(
+    {
+      ...COOP_TEST_SPEC,
+      buildStartingGrid: true,
+      customScenario: {
+        ...COOP_TEST_SPEC.customScenario!,
+        locationId: "LA",
+        cash: 10e9,
+      },
+    },
+    seats,
+    "hydro-setup-sale",
+    "first",
+  );
+  const [grid] = world.grids;
+  const tileId = "frontier:0:-4";
+  const facility = { name: "Hydro", fuel: "Hydro", peakW: 1e6 } as const;
+  expect(grid.multiplayer?.buildingStartingGrid).toBe(true);
+  const quote = getBuildFacilityQuote(grid, facility, undefined, tileId)!;
+  expect(quote).toBeDefined();
+  expect(
+    command(world, 0, {
+      kind: "action",
+      name: "buildFacility",
+      payload: {
+        facility,
+        tileId,
+        financed: false,
+        reviewKey: facilityConstructionReview(grid, quote, false, tileId).key,
+      },
+    }),
+  ).toBeUndefined();
+  const dam = world.grids[0].facilities.find(
+    (plant) => plant.tileId === tileId,
+  )!;
+  expect(dam).toMatchObject({
+    yearsToBuildLeft: 0,
+    hydroSiteId: expect.any(String),
+  });
+  expect(world.grids[0].commissionedHydroSiteIds).toContain(dam.hydroSiteId);
+  expect(
+    command(world, 0, {
+      kind: "action",
+      name: "sellFacility",
+      payload: dam.id,
+    }),
+  ).toBeUndefined();
+  for (const [index] of seats.entries())
+    expect(command(world, index, { kind: "ready" })).toBeUndefined();
+  const saved = hydrateWorld(checkpointWorld(world));
+  expect(saved.grids[0].commissionedHydroSiteIds).not.toContain(
+    dam.hydroSiteId,
+  );
+  expect(saved.grids[0].retiredRegionalDams).toBeUndefined();
+});
+
 test("rebuilds a sold dam at its original legacy co-op reservoir", () => {
   const world = createWorld(
     {
@@ -185,7 +244,8 @@ test("co-op logos are unique across viewpoints and follow saved companies to new
     expect.objectContaining({ id: "1", name: "Sunburst" }),
   );
   expect(new Set(Object.values(logos)).size).toBe(3);
-  expect(world.seats.map(({ name }) => name)).toEqual(
+  expect(checkpointWorld(world).seats).toEqual(seats);
+  expect(roomView(world, "0").grids.map(({ seat }) => seat.name)).toEqual(
     Object.values(logos).map(utilityLogoName),
   );
   expect(roomView(world, "1").game!.multiplayer!.utilityLogos).toEqual(logos);
@@ -193,6 +253,11 @@ test("co-op logos are unique across viewpoints and follow saved companies to new
     { id: "4", name: "First" },
     { id: "5", name: "Second" },
     { id: "6", name: "Third" },
+  ]);
+  expect(checkpointWorld(restored).seats.map(({ name }) => name)).toEqual([
+    "First",
+    "Second",
+    "Third",
   ]);
   expect(roomView(restored, "5").game!.multiplayer!.utilityLogos).toEqual({
     4: logos["0"],

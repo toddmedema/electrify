@@ -1412,6 +1412,77 @@ test("automatic Hydro placement skips a named site already rebuilt on another le
       peakW: large.peakW,
     }),
   );
+
+  for (const { id } of world.seats)
+    expect(send(world, id, { kind: "ready" })).toBeUndefined();
+  const smaller = { ...small, peakW: small.peakW / 2 };
+  const replacementGrid = world.grids[0];
+  const replacementQuote = getBuildFacilityQuote(
+    replacementGrid,
+    smaller,
+    undefined,
+    mixed,
+  )!;
+  expect(
+    action(world, "0", "buildFacility", {
+      facility: smaller,
+      tileId: mixed,
+      financed: false,
+      reviewKey: facilityConstructionReview(
+        replacementGrid,
+        replacementQuote,
+        false,
+        mixed,
+      ).key,
+    }),
+  ).toBeUndefined();
+  const plant = () =>
+    world.grids[0].facilities.find(({ tileId }) => tileId === mixed)!;
+  expect(plant()).toMatchObject({
+    hydroSiteId: "beardsley-us",
+    peakW: smaller.peakW,
+  });
+  plant().yearsToBuildLeft = YEARS_PER_TICK / 2;
+  stepWorld(world);
+  expect(plant().yearsToBuildLeft).toBe(0);
+  expect(facilityExpansionQuote(world.grids[0], plant().id, 2e6)).toMatchObject(
+    {
+      status: "unavailable",
+      maxSize: small.peakW,
+    },
+  );
+  const expansion = facilityExpansionQuote(
+    world.grids[0],
+    plant().id,
+    small.peakW,
+  );
+  if (expansion.status !== "ready") throw new Error(expansion.reason);
+  expect(
+    action(world, "0", "expandFacility", {
+      facilityId: plant().id,
+      targetSize: expansion.targetSize,
+      quoteKey: expansion.quoteKey,
+      financed: false,
+    }),
+  ).toBeUndefined();
+  expect(
+    hydrateWorld(save(world)).grids[0].facilities.find(
+      ({ tileId }) => tileId === mixed,
+    ),
+  ).toMatchObject({
+    expansionInProgress: expect.objectContaining({ targetPeakW: small.peakW }),
+  });
+  plant().expansionInProgress!.yearsToBuildLeft = YEARS_PER_TICK / 2;
+  stepWorld(world);
+  expect(plant()).toMatchObject({
+    hydroSiteId: "beardsley-us",
+    peakW: small.peakW,
+  });
+  expect(
+    hydrateWorld(save(world)).grids[0].facilities.find(
+      ({ tileId }) => tileId === mixed,
+    ),
+  ).toEqual(plant());
 });
 
 function claim(world: World, seat: string, tileId: FrontierTerritoryId) {
