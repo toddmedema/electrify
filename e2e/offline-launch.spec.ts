@@ -221,8 +221,8 @@ test("a cold offline launch restores a paid regional connection and rejects corr
     await waitForSavedGame(
       page,
       (game) =>
-        game.regionalMapVersion === 4 && game.regionalConnections?.length === 1,
-      "the v4 connection receipt is saved",
+        game.regionalMapVersion === 5 && game.regionalConnections?.length === 1,
+      "the v5 connection receipt is saved",
     )
   ).regionalConnections;
   const paidId = paid?.[0].tileId;
@@ -254,7 +254,7 @@ test("a cold offline launch restores a paid regional connection and rejects corr
       const cache = await caches.open(name);
       const atlas = (await cache.keys()).find(
         ({ url }) =>
-          new URL(url).pathname === "/data/physical-solo-water-v4.json",
+          new URL(url).pathname === "/data/physical-solo-water-v5.json",
       );
       if (!atlas) continue;
       // This is valid atlas-shaped JSON with an incorrect build hash.

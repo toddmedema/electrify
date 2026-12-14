@@ -1,6 +1,6 @@
 import fs from "fs";
 import path from "path";
-import { PHYSICAL_SOLO_WATER_PATH } from "../data/PhysicalSoloWaterAsset";
+import { PHYSICAL_WATER_ASSET_PATHS } from "../data/PhysicalSoloWaterAsset";
 import type {
   GameType,
   PowerAgreementReceipt,
@@ -55,7 +55,7 @@ beforeEach(() => {
   }));
   global.fetch = jest.fn((input) => {
     const url = String(input);
-    if (url === PHYSICAL_SOLO_WATER_PATH)
+    if (PHYSICAL_WATER_ASSET_PATHS.some((path) => path === url))
       return Promise.resolve({
         ok: true,
         json: async () =>
@@ -106,8 +106,9 @@ it("keeps initialized data and its forecast caches between requests for the same
   expect(
     jest
       .mocked(global.fetch)
-      .mock.calls.filter(([url]) => url === PHYSICAL_SOLO_WATER_PATH),
-  ).toHaveLength(1);
+      .mock.calls.map(([url]) => url)
+      .filter((url) => PHYSICAL_WATER_ASSET_PATHS.some((path) => path === url)),
+  ).toEqual(PHYSICAL_WATER_ASSET_PATHS);
   expect(mockPackProjection).toHaveBeenCalledTimes(2);
   expect(reply).toHaveBeenLastCalledWith(
     { requestId, transport: { forecast: [] } },

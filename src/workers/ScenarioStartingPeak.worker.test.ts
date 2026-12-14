@@ -33,7 +33,7 @@ beforeEach(() => {
   mockPeak.mockReset().mockReturnValue(500);
   reply = jest.spyOn(worker, "postMessage").mockImplementation(() => undefined);
   jest.isolateModules(() => {
-    require("../testing/PhysicalSoloWater").loadPhysicalSoloWaterFromDisk();
+    require("../testing/PhysicalWater").loadPhysicalWaterFromDisk();
     require("./ScenarioStartingPeak.worker");
   });
 });

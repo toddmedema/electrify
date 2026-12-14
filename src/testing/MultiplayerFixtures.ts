@@ -22,6 +22,25 @@ export const COOP_TEST_SPEC: MatchSpec = {
   },
 };
 
+const smallTestDam = { name: "Hydro", fuel: "Hydro" as const, peakW: 1e6 };
+
+export const LEGACY_DAM_TEST_SPEC: MatchSpec = {
+  ...COOP_TEST_SPEC,
+  territorialVersion: 3,
+  buildStartingGrid: true,
+  customScenario: {
+    ...COOP_TEST_SPEC.customScenario!,
+    locationId: "SF",
+    seed: 1,
+    startingYear: 2020,
+    cash: 10e9,
+    facilities: [
+      { ...smallTestDam, hydroSiteId: "dutch-flat-us" },
+      ...Array(5).fill(smallTestDam),
+    ],
+  },
+};
+
 export const coopSeats = (count: number, prefix = ""): Seat[] =>
   Array.from({ length: count }, (_, i) => ({
     id: `${prefix}${i}`,

@@ -1,5 +1,4 @@
 import "../Store";
-import { REGIONAL_MULTIPLAYER_VERSION } from "../data/MultiplayerRegions";
 import { COOP_TEST_SPEC, coopSeats } from "../testing/MultiplayerFixtures";
 import { createGame } from "../testing/Simulator";
 import { getSimLocation, simCities } from "../testing/SimData";
@@ -25,12 +24,11 @@ test("starts a two-company region anywhere nearby playable cities can connect", 
     2,
     [location, nearby],
   );
-  // New regional launches use the physical shared board, not the published v4 board.
-  expect(spec.territorialVersion).toBe(5);
   expect(spec.regionalLocations?.map(({ id }) => id)).toEqual([
     "Helsinki",
     "Tallinn",
   ]);
+  expect(spec.territorialVersion).toBe(6);
   expect(newMatchSpec(spec, 2, [])).toBe(spec);
 });
 
@@ -58,7 +56,7 @@ test.each([
     2,
     simCities(),
   );
-  expect(spec.territorialVersion).toBe(REGIONAL_MULTIPLAYER_VERSION);
+  expect(spec.territorialVersion).toBe(6);
   expect(spec.regionalLocations).toHaveLength(2);
   expect(spec.regionalLocations?.[0].id).toBe(id);
 });

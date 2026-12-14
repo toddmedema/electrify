@@ -10,7 +10,7 @@ import {
 import { initEconomyFromCsv } from "../data/Economy";
 import { initFuelPricesFromCsv } from "../data/FuelPrices";
 import { initWeatherFromBinary } from "../data/Weather";
-import { loadPhysicalSoloWaterFromDisk } from "./PhysicalSoloWater";
+import { loadPhysicalWaterFromDisk } from "./PhysicalWater";
 import { getLocation, isValidLocationId } from "../helpers/Locations";
 import { LocationIdType, LocationType } from "../Types";
 
@@ -107,7 +107,7 @@ export function loadSimData(locationOrId: LocationIdType | LocationType) {
     typeof locationOrId === "string"
       ? getSimLocation(locationId)
       : locationOrId;
-  loadPhysicalSoloWaterFromDisk();
+  loadPhysicalWaterFromDisk();
   const weatherIds = weatherLocationIds(location ?? locationId);
   weatherIds.forEach((id) => {
     const file = path.join(DATA_DIR, "weather", `${id}.bin`);
