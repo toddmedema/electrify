@@ -136,8 +136,8 @@ it("keeps the typed city query when the catalogue refreshes the selected city", 
   expect(onChange).toHaveBeenCalledWith(remote);
 });
 
-it.each(["Bangalore", "Bengaluru"])(
-  "finds the catalogue’s Bengaluru location when searching for %s",
+it.each(["Bangalore", "Bengaluru, India", "Bangalore, India"])(
+  "shows both Bengaluru names when searching for %s",
   async (query) => {
     const user = userEvent.setup();
     const bengaluru = catalogue.cities.Bengaluru;
@@ -147,7 +147,9 @@ it.each(["Bangalore", "Bengaluru"])(
     );
 
     await user.type(screen.getByRole("combobox"), query);
-    await user.click(screen.getByRole("option", { name: bengaluru.name }));
+    await user.click(
+      screen.getByRole("option", { name: "Bengaluru (Bangalore), India" }),
+    );
     expect(onChange).toHaveBeenCalledWith(bengaluru);
   },
 );

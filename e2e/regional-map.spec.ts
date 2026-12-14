@@ -44,9 +44,9 @@ test("starts a Bengaluru map by searching for Bangalore @phone @minimum-phone", 
   const search = page.getByRole("combobox", { name: "Search playable cities" });
   await search.fill("Bangalore");
   await page
-    .getByRole("option", { name: "Bengaluru, India", exact: true })
+    .getByRole("option", { name: "Bengaluru (Bangalore), India", exact: true })
     .click();
-  await expect(search).toHaveValue("Bengaluru, India");
+  await expect(search).toHaveValue("Bengaluru (Bangalore), India");
 
   const start = page
     .locator("#topbar")
@@ -56,7 +56,9 @@ test("starts a Bengaluru map by searching for Bangalore @phone @minimum-phone", 
   await expect(regionalMap(page)).toBeVisible();
   await waitForSavedGame(
     page,
-    (game) => game.location?.id === "Bengaluru",
+    (game) =>
+      game.location?.id === "Bengaluru" &&
+      game.location.name === "Bengaluru, India",
     "the custom game saves its canonical Bengaluru location",
   );
 });
