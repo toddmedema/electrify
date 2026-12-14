@@ -2226,9 +2226,16 @@ test("TV couch applies padded bounds and fits the pause menu to its buttons", as
     ).toEqual({ color, width: "2px" });
     return color;
   };
-  const p1Color = await verifySeatPalette(p1, "local-p1", "fast speed");
-  const p2Color = await verifySeatPalette(p2, "local-p2", "normal speed");
+  const [p1Color, p2Color] = await Promise.all([
+    verifySeatPalette(p1, "local-p1", "fast speed"),
+    verifySeatPalette(p2, "local-p2", "normal speed"),
+  ]);
   expect(p1Color).not.toBe(p2Color);
+
+  // Peer colors are static. Pause both maps before opening Trade so live
+  // simulation and rendering don't compete with the two pointer clicks.
+  await couch.input({ "202": ["pause"] });
+  await expect(clock(p1)).toHaveAttribute("data-active-speed", "PAUSED");
   for (const seat of [p1, p2])
     await seat.getByRole("button", { name: "Trade", exact: true }).click();
   const peerInP1 = p1
@@ -2264,7 +2271,6 @@ test("TV couch applies padded bounds and fits the pause menu to its buttons", as
     }
   }
 
-  await couch.input({ "202": ["pause"] });
   await expect(clock(p1)).toHaveAttribute("data-active-speed", "PAUSED");
   await couch.input({ "101": ["menu"] });
   const menu = page.getByRole("dialog", { name: "Game menu", exact: true });
