@@ -5,6 +5,7 @@ import { expectReadableText, foregroundContrast } from "./contrast";
 import { decodeSave } from "../src/SaveEncoding";
 import type { GameType, SaveGameType, TerritoryTileId } from "../src/Types";
 import {
+  regionalConnectionTerrain,
   regionalMapViews,
   regionalTileCoordinates,
 } from "../src/helpers/RegionalMap";
@@ -1531,10 +1532,26 @@ test("controller advances the first tutorial through inspection, chart and clock
 
 /** Burlington stands at the origin of the regional board, whatever the run's seed. */
 const HOME_CITY = "frontier:0:0" as TerritoryTileId;
-/** Burlington's connected forest two rings north, clear of the city's label. */
-const OWNED_SITE = "frontier:0:-2" as TerritoryTileId;
-/** Unowned forest beside Burlington that a connection can reach. */
-const CONNECTABLE_SITE = "frontier:1:0" as TerritoryTileId;
+const ringOf = ({ q, r }: { q: number; r: number }) =>
+  Math.max(Math.abs(q), Math.abs(r), Math.abs(q + r));
+const nearestFirst = (a: TerritoryTileView, b: TerritoryTileView) =>
+  ringOf(a.tile) - ringOf(b.tile) || a.tile.id.localeCompare(b.tile.id);
+/** A vacant building site the company owns, two rings out where possible, clear of the city's label. */
+async function ownedSite(page: Page) {
+  const views = regionalMapViews((await readSavedGame(page))!)
+    .filter(
+      ({ owned, buildSite, operatingFacility }) =>
+        owned && buildSite && !operatingFacility,
+    )
+    .sort(nearestFirst);
+  return (views.find(({ tile }) => ringOf(tile) === 2) ?? views[0]).tile;
+}
+/** The dry land beside the company's grid, nearest Burlington, that a connection can reach. */
+async function connectableSite(page: Page) {
+  return regionalMapViews((await readSavedGame(page))!)
+    .filter(({ connectable, tile }) => connectable && !WATER.has(tile.terrain))
+    .sort(nearestFirst)[0].tile;
+}
 
 const WATER = new Set(["lake", "river", "ocean"]);
 const positionKey = ({ q, r }: { q: number; r: number }) => `${q},${r}`;
@@ -1560,7 +1577,7 @@ function approachToSeller(
     !view.reserved &&
     !view.acquisitionId &&
     !view.tile.city &&
-    !WATER.has(view.tile.terrain) &&
+    regionalConnectionTerrain(view.tile) &&
     !!regionalTileCoordinates(view.tile.id);
   const queue = views
     .filter(({ connectable }) => connectable)
@@ -1883,7 +1900,7 @@ test("controller toggles rapid connection mode and returns from map geography to
   await input(page, "confirm");
   await expect(buy).toHaveAttribute("aria-pressed", "false");
   await input(page, "confirm");
-  const tile = await selectMapTile(page, CONNECTABLE_SITE);
+  const tile = await selectMapTile(page, (await connectableSite(page)).id);
   await input(page, "back");
   await expect(buy).toHaveAttribute("aria-pressed", "false");
   await expect(tile).toHaveAttribute("aria-pressed", "false");
@@ -1903,7 +1920,8 @@ test("controller buys one map tile, saves its receipt and returns to navigation"
 }) => {
   const buy = await startControllerMapAtToolbar(page);
   await input(page, "confirm");
-  const tile = await selectMapTile(page, CONNECTABLE_SITE);
+  const site = (await connectableSite(page)).id;
+  const tile = await selectMapTile(page, site);
   const before = await readSavedGame(page);
   expect(before?.regionalConnections ?? []).toHaveLength(0);
   await expect(tile).toHaveAttribute("data-purchasable", "true");
@@ -1912,7 +1930,7 @@ test("controller buys one map tile, saves its receipt and returns to navigation"
   await expect(page.locator(".territoryMapViewport")).toBeFocused();
   await expect(buy).toHaveAttribute("aria-pressed", "true");
   expect((await readSavedGame(page))?.regionalConnections).toEqual([
-    expect.objectContaining({ tileId: CONNECTABLE_SITE }),
+    expect.objectContaining({ tileId: site }),
   ]);
   await input(page, "back");
   await expect(buy).toHaveAttribute("aria-pressed", "false");
@@ -2107,12 +2125,13 @@ test("TV saved display preferences style direct scenario links before play", asy
     ? rail.getByRole("button", { name: /^Generators:/ })
     : page.getByRole("button", { name: "Build", exact: true });
   await expect(buildEntry).toBeInViewport({ ratio: 1 });
-  const tile = await selectMapTile(page, OWNED_SITE);
+  const site = await ownedSite(page);
+  const tile = await selectMapTile(page, site.id);
   await expect(tile).toHaveAttribute("data-owned", "true");
   await input(page, "confirm");
   await expect(tile).toHaveAttribute("aria-pressed", "true");
   const builder = page.getByRole("dialog", {
-    name: TERRAIN_LABELS.forest,
+    name: TERRAIN_LABELS[site.terrain],
     exact: true,
   });
   await expect(builder).toBeVisible();
