@@ -10,15 +10,25 @@ type Props = React.ComponentProps<typeof ScreenHeader> &
     controllerEntry?: string;
   };
 
-// An outgoing card can still hold focus as it becomes inert. Only an available
-// control counts as a choice, including one outside a replaced loading shell.
-function hasFocusChoice() {
+function hasFocusChoice(page: HTMLElement) {
   const active = document.activeElement;
+  if (
+    !(active instanceof HTMLElement) ||
+    active === document.body ||
+    active === document.documentElement ||
+    isUnfocusable(active)
+  )
+    return false;
+
+  // TransitionGroup can mount the next card before Compositor makes the old
+  // one inert. Only a sibling in this transition is an outgoing card.
+  const card = page.closest(".cardTransitions > .base_main");
+  const focusedCard = active.closest(".cardTransitions > .base_main");
   return (
-    active instanceof HTMLElement &&
-    active !== document.body &&
-    active !== document.documentElement &&
-    !isUnfocusable(active)
+    !card ||
+    !focusedCard ||
+    card === focusedCard ||
+    card.parentElement !== focusedCard.parentElement
   );
 }
 
@@ -48,7 +58,7 @@ export default React.forwardRef<HTMLDivElement, Props>(function ScreenPage(
       hasVisibleEscapeOverlay(root, true)
     )
       return;
-    if (root.contains(document.activeElement) || hasFocusChoice()) {
+    if (root.contains(document.activeElement) || hasFocusChoice(root)) {
       entryPending.current = false;
       return;
     }
@@ -64,7 +74,7 @@ export default React.forwardRef<HTMLDivElement, Props>(function ScreenPage(
     // Options and saves can arrive later. A notice chosen while waiting may
     // already have gone away by the next render.
     const onFocus = () => {
-      if (hasFocusChoice() && !hasVisibleEscapeOverlay(root, true)) {
+      if (hasFocusChoice(root) && !hasVisibleEscapeOverlay(root, true)) {
         entryPending.current = false;
         document.removeEventListener("focusin", onFocus);
       }
