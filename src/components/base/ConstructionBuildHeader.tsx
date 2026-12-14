@@ -20,7 +20,6 @@ function SortGlyph(props: SvgIconProps) {
 interface Props {
   capacity: string;
   capacityLabel?: string;
-  capacityShortLabel?: string;
   sliderDisabled?: boolean;
   sliderValueText?: (value: number) => string;
   sortLabel?: string;
@@ -63,11 +62,7 @@ export default function ConstructionBuildHeader(
           className="constructionCapacity"
           variant="body2"
         >
-          {props.capacityShortLabel ? (
-            <span>{props.capacityShortLabel} </span>
-          ) : (
-            <span className="srOnly">{props.capacityLabel || "Capacity"} </span>
-          )}
+          <span className="srOnly">{props.capacityLabel || "Capacity"} </span>
           <Typography component="strong">{props.capacity}</Typography>
         </Typography>
         <Slider

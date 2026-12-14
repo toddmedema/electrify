@@ -1667,7 +1667,6 @@ function BuildGenerators(props: Props): React.JSX.Element {
         <ConstructionBuildHeader
           capacity={valueLabelFormat(shownSliderTick)}
           capacityLabel={onPickSite ? "Generator capacity" : undefined}
-          capacityShortLabel={onPickSite ? "Power" : undefined}
           sliderValue={shownSliderTick}
           sliderValueText={valueLabelFormat}
           sliderMin={minTick}
