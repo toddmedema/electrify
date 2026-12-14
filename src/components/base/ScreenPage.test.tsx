@@ -1,5 +1,7 @@
 import * as React from "react";
 import { render, screen } from "@testing-library/react";
+import { CSSTransition, TransitionGroup } from "react-transition-group";
+import { CARD_TRANSITION_ANIMATION_MS } from "../../Constants";
 import ScreenPage from "./ScreenPage";
 
 beforeEach(() => {
@@ -95,4 +97,55 @@ it("leaves a choice on the page alone while loading", () => {
   search.focus();
   rerender(content(true));
   expect(search).toHaveFocus();
+});
+
+// Like Compositor, retain the outgoing card and mark it inert only in onExit.
+function cards(key: string, children: React.ReactNode) {
+  const nodeRef = React.createRef<HTMLElement>();
+  return (
+    <TransitionGroup className="cardTransitions">
+      <CSSTransition
+        key={key}
+        nodeRef={nodeRef}
+        timeout={CARD_TRANSITION_ANIMATION_MS}
+        onExit={() => nodeRef.current?.setAttribute("inert", "")}
+      >
+        <main ref={nodeRef} className="base_main">
+          {children}
+        </main>
+      </CSSTransition>
+    </TransitionGroup>
+  );
+}
+
+it("enters the next card before the outgoing card becomes inert", () => {
+  const { rerender } = render(cards("home", <button>Play</button>));
+  const play = screen.getByRole("button", { name: "Play" });
+  play.focus();
+  expect(play).toHaveFocus();
+  rerender(
+    cards(
+      "games",
+      <ScreenPage title="Choose a game" controllerEntry=".mission">
+        <button className="mission">View game</button>
+      </ScreenPage>,
+    ),
+  );
+  expect(play).toBeInTheDocument();
+  expect(screen.getByRole("button", { name: "View game" })).toHaveFocus();
+});
+
+it("respects a notice in another card stack", () => {
+  render(cards("other", <button>Notice action</button>));
+  const notice = screen.getByRole("button", { name: "Notice action" });
+  notice.focus();
+  render(
+    cards(
+      "games",
+      <ScreenPage title="Saved games">
+        <button data-dialog-primary>Load</button>
+      </ScreenPage>,
+    ),
+  );
+  expect(notice).toHaveFocus();
 });
