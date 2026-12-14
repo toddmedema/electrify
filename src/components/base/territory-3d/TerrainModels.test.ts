@@ -826,8 +826,15 @@ it("keeps opaque water level, lake water enclosed and ocean water continuous at 
     expect(edgeWater(getTerrainModel("lake"), edge)).toHaveLength(0);
     expect(edgeWater(getTerrainModel("ocean"), edge)).toHaveLength(2);
   }
-  expect(getTerrainModel("lake").height).toBeGreaterThan(0.02);
 });
+
+it.each([0, 1, 2, 3])(
+  "lets the banks of closed lake variant %i descend from the surrounding ground",
+  (variant) => {
+    const lake = getTerrainModel("lake", { variant });
+    expect(lake.height).toBe(0);
+  },
+);
 
 it.each(["river", "lake"] as const)(
   "fits both sides of a hydro dam into the %s terrain without closing its mouths",
