@@ -339,8 +339,8 @@ it("buys the 401st affordable connection and reopens the expanded board", () => 
     }
     expect(game.regionalConnections.length).toBeGreaterThan(before);
   }
-  const [quote] = regionalConnectionQuotes(game).values();
-  const next = reducer(
+  const [quote] = Array.from(regionalConnectionQuotes(game).values());
+  const next = gameReducer(
     game,
     acquireTile({ tileId: quote.tileId, quoteKey: quote.quoteKey }),
   );
