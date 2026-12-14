@@ -31,11 +31,6 @@ import {
 } from "../../helpers/ProjectBuild";
 import { formatPurchasePrice } from "../../helpers/Format";
 import { wToSliderTick } from "../../helpers/BuildSizing";
-import {
-  getTerritoryTile,
-  territoryTilePowerLimit,
-  tileFitsFacility,
-} from "../../helpers/TerritoryTiles";
 
 import {
   createMultiplayerTerritory,
@@ -268,7 +263,6 @@ it("keeps a fixed icon order and fades technologies the company cannot afford", 
 
 it("offers a financed project as soon as starting-grid cash pricing ends", () => {
   const { game, update, onProject } = show(undefined, (game) => {
-    delete game.territoryNetwork;
     game.multiplayer = { seat: "host", buildingStartingGrid: true };
     const solar = projectCatalogue(game, 20e6, false).find(
       ({ name }) => name === "Solar",
@@ -1062,51 +1056,30 @@ it.each(["Solar", "Wind"])(
   },
 );
 
-it.each([
-  ["Hydro", "parcel-7:site-0", "Use max size for Hydro"],
-  ["Geothermal", "parcel-3:site-0", "Use max size"],
-] as const)(
-  "offers an owned %s site's exact maximum even when an oversized project has no quote",
-  (name, siteId, shortcut) => {
-    const { game, onProject } = show(siteId, (game) => {
-      (game.territoryNetwork!.tilePurchases ??= []).push({
-        tileId: siteId,
-        minute: game.date.minute,
-        price: 0,
-      });
-    });
-    fireEvent.click(screen.getByRole("button", { name: /Generators:/ }));
-    fireEvent.change(
-      screen.getByRole("slider", { name: "Generator capacity" }),
-      {
-        target: { value: wToSliderTick(8e7) },
-      },
-    );
-    fireEvent.keyDown(screen.getByRole("slider"), { key: "Escape" });
-    const option = projectCatalogue(game, 8e7, false).find(
-      (option) => option.name === name,
-    )!;
-    expect(
-      projectSiteQuote(game, selectProject(option), siteId).facility,
-    ).toBeUndefined();
-    const maximum =
-      name === "Hydro"
-        ? getHydroAvailability(game, option.peakW, "parcel-7", siteId).largest!
-            .maxPeakW
-        : territoryTilePowerLimit(getTerritoryTile(siteId)!);
-    fireEvent.mouseEnter(
-      screen.getByRole("button", { name: `Choose sites for ${name}` }),
-    );
-    const preview = screen.getByLabelText(`${name} technology preview`);
-    expect(
-      within(preview).queryByText("Price for the inspected site"),
-    ).not.toBeInTheDocument();
-    fireEvent.click(within(preview).getByRole("button", { name: shortcut }));
-    expect(onProject).toHaveBeenCalledWith(
-      expect.objectContaining({ name, peakW: maximum }),
-    );
-  },
-);
+it("offers the largest hydro site's exact maximum even when an oversized project has no quote", () => {
+  // Only some regional scenarios allow new hydro; Across the Valley prohibits it.
+  const { game, onProject } = show(undefined, undefined, undefined, 100);
+  fireEvent.click(screen.getByRole("button", { name: /Generators:/ }));
+  fireEvent.change(screen.getByRole("slider", { name: "Generator capacity" }), {
+    target: { value: wToSliderTick(5e8) },
+  });
+  fireEvent.keyDown(screen.getByRole("slider"), { key: "Escape" });
+  const option = projectCatalogue(game, 5e8, false).find(
+    (option) => option.name === "Hydro",
+  )!;
+  const maximum = getHydroAvailability(game, option.peakW).largest!.maxPeakW;
+  expect(option.peakW).toBeGreaterThan(maximum);
+  fireEvent.mouseEnter(
+    screen.getByRole("button", { name: "Choose sites for Hydro" }),
+  );
+  const preview = screen.getByLabelText("Hydro technology preview");
+  fireEvent.click(
+    within(preview).getByRole("button", { name: "Use max size for Hydro" }),
+  );
+  expect(onProject).toHaveBeenCalledWith(
+    expect.objectContaining({ name: "Hydro", peakW: maximum }),
+  );
+});
 
 it("dismisses on outside activation and scrolling, and guards all rail actions during host work", () => {
   const { update, onProject } = show();
@@ -1137,15 +1110,11 @@ it("dismisses on outside activation and scrolling, and guards all rail actions d
 });
 
 it("shows the owning site quote directly in the preview build cost", () => {
-  const { game, onProject } = show("champlain:site-13");
+  const { game, onProject } = show("frontier:2:-1");
   const option = projectCatalogue(game, 2e7, false).find(
     ({ name }) => name === "Wind",
   )!;
-  const quote = projectSiteQuote(
-    game,
-    selectProject(option),
-    "champlain:site-13",
-  );
+  const quote = projectSiteQuote(game, selectProject(option), "frontier:2:-1");
   if (!quote.facility) throw new Error("Expected an owned Wind site quote");
   fireEvent.mouseEnter(wind());
   const preview = screen.getByLabelText("Wind technology preview");
@@ -1164,18 +1133,6 @@ it("shows the owning site quote directly in the preview build cost", () => {
     within(preview).queryByText(/Compared with typical buildable generators/),
   ).not.toBeInTheDocument();
   expect(onProject).not.toHaveBeenCalled();
-});
-
-it("explains why construction is unavailable when inspecting a city", () => {
-  show("champlain:city");
-  fireEvent.mouseEnter(wind());
-  const preview = screen.getByRole("region", {
-    name: "Wind technology preview",
-  });
-  expect(within(preview).getByText("Can't build on cities.")).toBeVisible();
-  expect(
-    within(preview).queryByText(/Compared with typical/),
-  ).not.toBeInTheDocument();
 });
 
 it("disables an oversized project until the player changes the sizing", () => {

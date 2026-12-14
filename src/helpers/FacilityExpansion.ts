@@ -18,6 +18,7 @@ import {
   type FacilityExpansionLoanType,
   type FacilityOperatingType,
   type GameType,
+  type UtilityMarketType,
 } from "../Types";
 import {
   facilityLoanMonths,
@@ -26,14 +27,10 @@ import {
   loanBalanceAfterTicks,
   purchaseTerms,
 } from "./Financials";
-import {
-  getTerritoryTile,
-  hasTerritoryNetwork,
-  territoryTilePowerLimit,
-  tileFitsFacility,
-} from "./TerritoryTiles";
+import { territoryTilePowerLimit, tileFitsFacility } from "./TerritoryTiles";
 import { formatWattHours, formatWatts } from "./Format";
 import { sizeCeilingLabel } from "./SiteLimitCopy";
+import { assetSeller } from "./UtilityMarket";
 
 // Pumped hydro reaches twelve base years at the 1 TWh input cap. Scenario modifiers
 // can multiply that duration by ten; difficulty can only shorten it.
@@ -124,9 +121,7 @@ export function facilityExpansionSite(
 ) {
   const tile = game.multiplayer?.territorial
     ? multiplayerTerritoryTile(game, facility.tileId)
-    : hasTerritoryNetwork(game)
-      ? getTerritoryTile(facility.tileId)
-      : undefined;
+    : undefined;
   if (!tile) return undefined;
   const size = facility.peakWh ?? facility.peakW;
   const wattsPerSize = isStorage(facility)
@@ -211,7 +206,7 @@ export function facilityExpansionQuote(
     return unavailable("This technology is unavailable for expansion.");
   const site = facilityExpansionSite(game, facility);
   const tile = site?.tile;
-  if ((game.multiplayer?.territorial || hasTerritoryNetwork(game)) && !tile)
+  if (game.multiplayer?.territorial && !tile)
     return unavailable("This plant has no expandable building tile.");
   const maxSize = Math.min(
     isStorage(small) ? small.maxPeakWh : small.maxPeakW,
@@ -334,6 +329,7 @@ export function facilityExpansionRefund(
 
 /** Retain post-acquisition changes separately from the immutable purchase terms. */
 export function recordAcquiredExpansion(
+  market: UtilityMarketType | undefined,
   facility: FacilityOperatingType,
   addedCapacityW: number,
   investedCapital: number,
@@ -341,9 +337,7 @@ export function recordAcquiredExpansion(
   emitted: number,
 ): void {
   if (
-    !facility.startingAssetId ||
-    (facility.territoryId !== "valley-electric" &&
-      facility.territoryId !== "ridge-electric") ||
+    !assetSeller(market, facility.startingAssetId) ||
     (addedCapacityW === 0 && emitted === 0)
   )
     return;
@@ -360,10 +354,12 @@ export function recordAcquiredExpansion(
 /** Apply only extensive changes. Added investment shares the existing asset's depreciation age. */
 export function completeFacilityExpansion(
   facility: FacilityOperatingType,
+  market?: UtilityMarketType,
 ): void {
   const expansion = facility.expansionInProgress;
   if (!expansion || expansion.yearsToBuildLeft > 0) return;
   recordAcquiredExpansion(
+    market,
     facility,
     expansion.targetPeakW - facility.peakW,
     expansion.cost,
@@ -418,16 +414,7 @@ export function validExpandedFacilityCapacity(
     (hydro && (!hydroSite || !validHydroCapacity(targetPeakW)))
   )
     return false;
-  if (!hasTerritoryNetwork(game)) return true;
-  const tile = facility.tileId && getTerritoryTile(facility.tileId);
-  return (
-    !!tile &&
-    tileFitsFacility(tile, {
-      ...facility,
-      peakW: targetPeakW,
-      peakWh: targetPeakWh,
-    })
-  );
+  return true;
 }
 
 function validFacilityExpansionLoan(

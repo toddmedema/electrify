@@ -72,7 +72,7 @@ test("dismissing an achievement notification during loading leaves the next miss
         }),
     ).toBeVisible({ timeout: 30000 });
     await expect(
-      page.getByRole("region", { name: "Territory map workspace" }),
+      page.getByRole("region", { name: "Regional map workspace" }),
     ).toBeVisible({ timeout: 30000 });
   } finally {
     release();

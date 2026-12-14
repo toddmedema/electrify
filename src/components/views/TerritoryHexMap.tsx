@@ -14,13 +14,8 @@ import { playerColor } from "../base/PlayerColor";
 import { utilityBranding } from "../../helpers/UtilityBranding";
 import RapidConnectionIcon from "../base/RapidConnectionIcon";
 import type { GameType, TerrainType, TerritoryId } from "../../Types";
-import { isLandTerritoryId } from "../../data/Territories";
-import {
-  isValleyBoardTile,
-  isValleyWaterScenery,
-  type TerritoryTileDefinition,
-} from "../../data/TerritoryTiles";
 import { terrainLabel } from "../../data/TerrainLabels";
+import type { TerritoryTileDefinition } from "../../data/TerritoryTiles";
 import { getHydroSite } from "../../data/HydroSites";
 import { formatWatts } from "../../helpers/Format";
 import {
@@ -36,7 +31,6 @@ import {
 import { mapConnectionQuotes } from "../../helpers/MapConnections";
 import { cityGrowthAt, type CityGrowthSector } from "../../helpers/CityDemand";
 import {
-  projectSiteCapitalCost,
   type ProjectSelection,
   type ReadyProjectSite,
 } from "../../helpers/ProjectBuild";
@@ -48,7 +42,7 @@ import {
 import { TUTORIAL_MAP_FOCUS } from "../../data/TutorialMap";
 import { getSunriseSunset, MINUTES_PER_MONTH } from "../../helpers/DateTime";
 import { currentTick } from "../../helpers/GameSelectors";
-import { isSoloRegionalGame } from "../../helpers/ExpansionContext";
+import { isSoloRegionalGame } from "../../helpers/SoloMapVersion";
 import type { RendererState } from "../base/territory-3d/TerritoryCanvas3D";
 import useTerritoryCamera, { PAN_OVERSCAN } from "./useTerritoryCamera";
 import { isRegionalMultiplayerVersion } from "../../data/MultiplayerRegions";
@@ -62,10 +56,6 @@ import {
   tileHasConstructionTechnology,
 } from "../base/TerritoryTileFacts";
 import {
-  hasTerritoryNetwork,
-  tileFitsFacility,
-} from "../../helpers/TerritoryTiles";
-import {
   facilityMapStatus,
   needsSubmergedCable,
 } from "../base/FacilityMapStatus";
@@ -78,6 +68,8 @@ import { hasVisibleEscapeOverlay } from "../base/VisibleEscapeOverlay";
 import { useGameWorkspaceLayout } from "../base/GameWorkspaceContext";
 import { useMoney } from "../base/CurrencyContext";
 import { useTerritoryTilePurchases } from "../base/TerritoryTilePurchases";
+import { getScenario } from "../../data/Scenarios";
+import { utilityMarketFor } from "../../helpers/UtilityMarket";
 import {
   HEX_WIDTH,
   HEX_HEIGHT,
@@ -93,7 +85,6 @@ import {
 import {
   TERRITORY_OWNER_PALETTE,
   territoryTileLabel,
-  valleyDevelopmentLabel,
   tilePurchaseBenefitLabel,
   territoryOwnerColor,
   territoryPeerColors,
@@ -152,15 +143,7 @@ function useStableArray<T>(next: T[], equal: (a: T, b: T) => boolean): T[] {
     retained.current = next;
   return retained.current;
 }
-/** Unclaimed board land the player can connect to once their territory reaches it. */
-function isConnectableBuildLand(tile: TerritoryTileDefinition): boolean {
-  return (
-    isLandTerritoryId(tile.territoryId) &&
-    isValleyBoardTile(tile.id) &&
-    !isValleyWaterScenery(tile)
-  );
-}
-/** Distant unclaimed build land earns a connect-first hint instead of a dead end. */
+/** Co-op sites explain a size limit; the regional board offers only the sites that fit. */
 export function projectSiteHoverReason(
   game: GameType,
   view: TerritoryTileView,
@@ -172,9 +155,7 @@ export function projectSiteHoverReason(
     !!(view.tile.hydroSiteId || view.tile.inheritedDam);
   if (
     project &&
-    (hasTerritoryNetwork(game) ||
-      !!game.multiplayer?.territorial ||
-      namedHydro) &&
+    (game.multiplayer?.territorial || namedHydro) &&
     !view.reserved &&
     !view.connection &&
     (view.owned || !view.ownerKey)
@@ -182,16 +163,7 @@ export function projectSiteHoverReason(
     const sizeIssue = projectSiteSizeIssue(view.tile, project);
     if (sizeIssue) return sizeIssue;
   }
-  return project &&
-    hasTerritoryNetwork(game) &&
-    !view.owned &&
-    !view.ownerKey &&
-    !view.reserved &&
-    view.visibilityDistance > 1 &&
-    isConnectableBuildLand(view.tile) &&
-    tileFitsFacility(view.tile, project)
-    ? "Connect to this tile to build here"
-    : "Unavailable for this project";
+  return "Unavailable for this project";
 }
 function placingConventionalHydro(project?: ProjectSelection): boolean {
   return project?.fuel === "Hydro" && project.peakWh === undefined;
@@ -219,6 +191,9 @@ function sameTile(a: TerritoryTileView["tile"], b: TerritoryTileView["tile"]) {
       a.terrain === b.terrain &&
       a.urbanRiver === b.urbanRiver &&
       a.waterMask === b.waterMask &&
+      a.damOutlet === b.damOutlet &&
+      a.damBankMask === b.damBankMask &&
+      a.narrowWaterMask === b.narrowWaterMask &&
       a.passageOnly === b.passageOnly &&
       a.bankedWater === b.bankedWater &&
       a.seasonalLake === b.seasonalLake &&
@@ -292,8 +267,6 @@ function uncoveredMapCenterShift(viewport: HTMLElement | null, scale: number) {
 interface Props {
   game: GameType;
   views: readonly TerritoryTileView[];
-  authoredInland?: true;
-  regional?: boolean;
   highlightedFacilityId?: number | null;
   detailFacilityId?: number | null;
   selected?: TerritoryMapTileKey;
@@ -319,8 +292,6 @@ interface Props {
 export default function TerritoryHexMap({
   game,
   views,
-  authoredInland,
-  regional = false,
   highlightedFacilityId,
   detailFacilityId,
   selected,
@@ -385,7 +356,7 @@ export default function TerritoryHexMap({
   const runId = useAppSelector((state) => state.ui?.evidenceRunId);
   const { formatPurchasePrice: money } = useMoney();
   const { pendingIds, availableCash, message, purchase } =
-    useTerritoryTilePurchases(!regional);
+    useTerritoryTilePurchases(false);
   const [buying, setBuying] = React.useState(false);
   const [previewing, setPreviewing] = React.useState(false);
   const pricePreview = previewConnections && previewing;
@@ -413,6 +384,7 @@ export default function TerritoryHexMap({
       tile: view.tile,
       offMapRiverEdge: view.offMapRiverEdge,
       ownerKey: view.ownerKey,
+      utilityId: view.utilityId,
       developed: view.developed,
       submerged: needsSubmergedCable(view),
     })),
@@ -420,6 +392,7 @@ export default function TerritoryHexMap({
       sameTile(a.tile, b.tile) &&
       a.offMapRiverEdge === b.offMapRiverEdge &&
       a.ownerKey === b.ownerKey &&
+      a.utilityId === b.utilityId &&
       a.developed === b.developed &&
       a.submerged === b.submerged,
   );
@@ -443,29 +416,41 @@ export default function TerritoryHexMap({
     seed,
     startingYear,
     location,
+    scenarioId,
+    customScenario,
     utilityLogo,
     date: { year },
   } = game;
+  const market = utilityMarketFor(game);
+  const compactLesson = !!getScenario(scenarioId, customScenario)?.guidedMap;
   const seat = game.multiplayer?.seat;
   const utilityLogos = game.multiplayer?.utilityLogos;
   const branding = React.useMemo(
-    () => utilityBranding(seed, utilityLogo, utilityLogos, seat),
-    [seed, utilityLogo, utilityLogos, seat],
+    () => utilityBranding(seed, utilityLogo, utilityLogos, seat, market),
+    [seed, utilityLogo, utilityLogos, seat, market],
   );
   const cityGrowth = React.useMemo(() => {
     const growth = new Map<TerritoryId, readonly CityGrowthSector[]>();
-    if (regional) return growth;
-    for (const tile of tiles) {
-      if (!tile.city) continue;
+    // Only a market names its cities' own demand profiles.
+    for (const { tile, utilityId } of topology) {
+      if (!utilityId) continue;
       const sectors = cityGrowthAt(
-        { seed, startingYear, location },
+        { seed, startingYear, location, scenarioId, customScenario },
         year,
-        tile.territoryId,
+        utilityId,
       );
       if (sectors.length) growth.set(tile.territoryId, sectors);
     }
     return growth;
-  }, [tiles, seed, startingYear, location, year, regional]);
+  }, [
+    topology,
+    seed,
+    startingYear,
+    location,
+    scenarioId,
+    customScenario,
+    year,
+  ]);
   const byKey = React.useMemo(
     () => new Map(views.map((view) => [territoryMapTileKey(view.tile), view])),
     [views],
@@ -729,9 +714,7 @@ export default function TerritoryHexMap({
     activation.current = undefined;
     suppressClick.current = true;
   };
-  const legacyGeneration = regional
-    ? game.campaign?.generationIndex
-    : undefined;
+  const legacyGeneration = game.campaign?.generationIndex;
   const legacyTermStart =
     (game.campaign?.termStartMonth ?? 0) * MINUTES_PER_MONTH;
   // A compatible tutorial chapter keeps the same run and camera. Isolated exercises load a
@@ -793,11 +776,25 @@ export default function TerritoryHexMap({
         ? homeTile
         : byKey.get(activeSelected ?? activeRoving!)?.tile) ?? { q: 0, r: 0 },
     );
-    if (game.territoryNetwork?.tutorialStarter) {
-      setCamera({
-        ...hexCenter(TUTORIAL_MAP_FOCUS),
-        zoom: Math.max(minZoom, 1),
-      });
+    if (compactLesson) {
+      // The lesson opens on home. On a screen too narrow for the company's whole opening grid,
+      // zoom out until its farthest tile is in view, since a lesson's first target can be there.
+      const home = hexCenter(TUTORIAL_MAP_FOCUS);
+      const reach = views.reduce(
+        (reach, { tile, owned }) => {
+          if (!owned) return reach;
+          const point = hexCenter(tile);
+          return {
+            x: Math.max(reach.x, Math.abs(point.x - home.x) + HEX_WIDTH / 2),
+            y: Math.max(reach.y, Math.abs(point.y - home.y) + HEX_HEIGHT / 2),
+          };
+        },
+        { x: HEX_WIDTH / 2, y: HEX_HEIGHT / 2 },
+      );
+      const fit =
+        Math.min(size.width / (2 * reach.x), size.height / (2 * reach.y)) /
+        baseScale;
+      setCamera({ ...home, zoom: Math.max(minZoom, Math.min(1, fit)) });
       closeBuyMode();
       return;
     }
@@ -863,7 +860,7 @@ export default function TerritoryHexMap({
     cameraScope,
     runId,
     game.seed,
-    game.territoryNetwork?.tutorialStarter,
+    compactLesson,
     closeBuyMode,
     sceneId,
     legacyGeneration,
@@ -1113,8 +1110,7 @@ export default function TerritoryHexMap({
     renderedTiles,
     syncControllerHover,
   ]);
-  const siteLimitsApply =
-    !!game.multiplayer?.territorial || hasTerritoryNetwork(game);
+  const siteLimitsApply = !!game.multiplayer?.territorial;
   const placementCatalogue = React.useMemo(
     () =>
       project && siteLimitsApply
@@ -1144,11 +1140,16 @@ export default function TerritoryHexMap({
     (a, b) => a === b,
   );
   const mode = dark ? "dark" : "light";
+  const competitorIds = React.useMemo(
+    () => market?.competitors.map((competitor) => competitor.id),
+    [market],
+  );
   const peerColors = React.useMemo(
     () => territoryPeerColors(peerIds),
     [peerIds],
   );
-  const color = (id: string) => territoryOwnerColor(id, peerColors);
+  const color = (id: string) =>
+    territoryOwnerColor(id, peerColors, competitorIds);
   const seatId = game.multiplayer?.seat;
   const seatIndex = territorial?.seatIndex;
   // Replicas keep peers in seat order. Use that order so company colors agree across views.
@@ -1194,7 +1195,7 @@ export default function TerritoryHexMap({
       !tile.hydroSiteId &&
       !tile.inheritedDam &&
       placingConventionalHydro(project) &&
-      (!regional || territorial || isSoloRegionalGame(game));
+      (!!territorial || isSoloRegionalGame(game));
     const unavailable = (reason: string) => ({
       color: "var(--blackout-red)",
       reason,
@@ -1219,16 +1220,7 @@ export default function TerritoryHexMap({
         guidedSite && tile.id !== guidedSite ? undefined : project;
       return unavailable(projectSiteHoverReason(game, view, siteProject));
     }
-    if (territorial || regional) return available("");
-    if (buyMode && view.connectable) return available("");
-    if (view.connection) return unavailable("");
-    if (buyMode || tile.city) return unavailable("");
-    if (view.reserved)
-      return unavailable(view.facility ? "" : "Site already used");
-    if (!view.facility && valleyDevelopmentLabel(tile)) return available("");
-    if (!tileHasConstructionTechnology(tile))
-      return unavailable("No compatible technology");
-    return !view.owned && !view.connectable ? unavailable("") : available("");
+    return available("");
   };
   const activeInterties = useStableArray(
     territorial
@@ -1544,11 +1536,7 @@ export default function TerritoryHexMap({
       data-buy-mode={buyMode}
       data-renderer={rendererState}
       data-live-peer-links={territorial ? activeInterties.length : undefined}
-      aria-label={
-        regional
-          ? "Terrain and grid facilities"
-          : "Terrain, structures and utility ownership"
-      }
+      aria-label="Terrain and grid facilities"
       style={ownerPalette as MapStyle}
       // Returning focus to a map control ends the previous stick aim.
       onFocusCapture={clearControllerHover}
@@ -1637,13 +1625,7 @@ export default function TerritoryHexMap({
       <div
         className="territoryMapViewport"
         role="region"
-        aria-label={
-          territorial
-            ? "Territorial map"
-            : regional
-              ? "Regional map"
-              : "Territory map"
-        }
+        aria-label={territorial ? "Territorial map" : "Regional map"}
         data-camera-scale={scale}
         tabIndex={-1}
         ref={viewport}
@@ -1865,13 +1847,14 @@ export default function TerritoryHexMap({
             <React.Suspense fallback={null}>
               <TerritoryScene3D
                 views={renderedViews}
+                boardViews={views}
                 tiles={tiles}
-                authoredInland={authoredInland}
                 location={location}
                 cityGrowth={cityGrowth}
                 ownership={topology}
                 ownerPalette={ownerPalette}
                 peerColors={peerColors}
+                competitorIds={competitorIds}
                 selectedTile={selectedTile}
                 highlightedTile={
                   highlightedView &&
@@ -2029,14 +2012,14 @@ export default function TerritoryHexMap({
                 ? ownerPalette[color(view.ownerKey).slice(4, -1)]
                 : undefined;
             const projectPrice = projectSite
-              ? money(projectSiteCapitalCost(projectSite))
+              ? money(projectSite.facility.buildCost)
               : undefined;
             const hover = tileHover(view);
             const hydroLabel =
               !view.reserved &&
               !facility &&
               (placingConventionalHydro(project) ||
-                (!showingProjectSites && regional && !territorial))
+                (!showingProjectSites && !territorial))
                 ? hydroSiteHover(tile)
                 : undefined;
             const pending = pendingIds.has(tile.id);
@@ -2044,13 +2027,10 @@ export default function TerritoryHexMap({
             const ownerText = view.ownerKey
               ? view.ownerName
               : "Unclaimed territory";
+            const subject = facility?.name ?? cityLabel ?? terrainLabel(tile);
             const label = territorial
-              ? `Inspect ${facility?.name ?? cityLabel ?? terrainLabel(tile)}${ownerText ? ` · ${ownerText}` : ""}`
-              : regional
-                ? `Inspect ${facility?.name ?? cityLabel ?? hydroLabel ?? terrainLabel(tile)} on map`
-                : utility
-                  ? `Inspect ${[view.owned ? "" : view.ownerName, "territory"].filter(Boolean).join(" ")}${cityLabel ? ` · ${cityLabel}` : ""}`
-                  : `Inspect ${territoryTileLabel(tile)}`;
+              ? `Inspect ${subject}${ownerText ? ` · ${ownerText}` : ""}`
+              : `Inspect ${facility?.name ?? cityLabel ?? hydroLabel ?? terrainLabel(tile)}${view.acquisitionId ? ` · ${view.ownerName}` : ""} on map`;
             const outputFactor = projectWindOutput?.[tile.terrain] ?? 1;
             const outputModifier =
               Math.abs(outputFactor - 1) >= 0.005
@@ -2062,14 +2042,11 @@ export default function TerritoryHexMap({
                 ? projectPlacementNote(tile, project, placementCatalogue)
                 : undefined);
             const projectLabel = projectSite
-              ? `${siteNote ? `${siteNote} · ` : ""}Total project cost ${projectPrice} · ${projectSite.connection ? "Connection included" : regional && !territorial ? "Available site" : "Already connected"}${outputModifier ? ` · ${outputModifier} estimated output vs flat terrain` : ""}`
+              ? `${siteNote ? `${siteNote} · ` : ""}Total project cost ${projectPrice} · ${territorial ? "Already connected" : "Available site"}${outputModifier ? ` · ${outputModifier} estimated output vs flat terrain` : ""}`
               : undefined;
             const growth = tile.city && cityGrowth.get(tile.territoryId);
             const terrainAndStatus = [
-              valleyDevelopmentLabel(tile) ??
-                cityLabel ??
-                hydroLabel ??
-                terrainLabel(tile),
+              cityLabel ?? hydroLabel ?? terrainLabel(tile),
               growth &&
                 `New buildings: ${growth.map((sector) => CITY_GROWTH_LABEL[sector]).join(", ")}`,
               facility?.name,
@@ -2087,21 +2064,9 @@ export default function TerritoryHexMap({
             ]
               .filter(Boolean)
               .join(" · ");
-            const unconnected =
-              !regional && !view.owned && !view.ownerKey
-                ? "Unconnected"
-                : undefined;
-            const tileDescription = [
-              terrainAndStatus,
-              unconnected,
-              hover.reason,
-            ]
+            const tileDescription = [terrainAndStatus, hover.reason]
               .filter(Boolean)
               .join(" · ");
-            const tileTooltip =
-              threeDReady && unconnected
-                ? [terrainAndStatus, hover.reason].filter(Boolean).join(" · ")
-                : tileDescription;
             // The city is already named in the button label.
             const descriptionId =
               utility && tileDescription === cityLabel
@@ -2124,16 +2089,7 @@ export default function TerritoryHexMap({
                 data-connection-building={view.connection ? true : undefined}
                 data-terrain={tile.terrain}
                 data-ground-condition={disaster?.ground}
-                data-municipal-city={
-                  !regional && tile.city && isLandTerritoryId(tile.territoryId)
-                }
-                data-project-site={
-                  projectSite
-                    ? projectSite.owned
-                      ? "owned"
-                      : "connection"
-                    : undefined
-                }
+                data-project-site={projectSite ? "owned" : undefined}
                 data-purchasable={territorial ? !!view.connectable : !!quote}
                 data-build-site={
                   view.buildSite ||
@@ -2145,7 +2101,7 @@ export default function TerritoryHexMap({
                   undefined
                 }
                 data-unaffordable={unaffordable}
-                data-tooltip={projectLabel ?? tileTooltip}
+                data-tooltip={projectLabel ?? tileDescription}
                 aria-busy={pending || undefined}
                 className={`territoryTileTarget${showName ? " territoryUtilityLabel" : ""}`}
                 style={
@@ -2171,7 +2127,7 @@ export default function TerritoryHexMap({
                     : quote && pricePreview
                       ? `Connection price for ${territoryTileLabel(tile)} · ${money(quote.price)}`
                       : quote
-                        ? `${unaffordable ? "Inspect" : "Connect"} ${territoryTileLabel(tile)} · ${money(quote.price)} · ${tilePurchaseBenefitLabel(quote)}${"buildMonths" in quote ? ` · ${formatConnectionDuration(quote.buildMonths)}` : ""}${unaffordable ? "; not enough available cash" : ""}`
+                        ? `${unaffordable ? "Inspect" : "Connect"} ${territoryTileLabel(tile)} · ${money(quote.price)} · ${tilePurchaseBenefitLabel(quote)}${quote.buildMonths !== undefined ? ` · ${formatConnectionDuration(quote.buildMonths)}` : ""}${unaffordable ? "; not enough available cash" : ""}`
                         : label
                 }
                 aria-pressed={key === activeSelected}

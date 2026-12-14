@@ -1,17 +1,22 @@
-import { VALLEY_BOARD } from "../data/TerritoryTiles";
 import { createGame } from "../testing/Simulator";
 import type { GameType } from "../Types";
 import { getDateFromMinute } from "./DateTime";
 import { COLD_DEFINITION_ID, HAIL_DEFINITION_ID } from "./Hazards";
 import { readTerritoryDisasters } from "./TerritoryDisasters";
-import { getFacilityTile } from "./TerritoryTiles";
+import { regionalMapViews } from "./RegionalMap";
 
 it("shows hail impacts only on damaged tiles and distinguishes strikes, repair works and frost", () => {
   const game = createGame({ scenarioId: 116, seed: 188 });
   const [hailed, frozen] = game.facilities;
-  const hailSite = getFacilityTile(hailed)!;
-  const coldSite = getFacilityTile(frozen)!;
-  const forest = VALLEY_BOARD.find(({ terrain }) => terrain === "forest")!;
+  const views = regionalMapViews(game);
+  const siteOf = (id: number) =>
+    views.find(({ operatingFacility }) => operatingFacility?.id === id)!.tile;
+  const hailSite = siteOf(hailed.id);
+  const coldSite = siteOf(frozen.id);
+  const forest = views.find(
+    ({ tile, operatingFacility }) =>
+      !tile.city && !operatingFacility && tile.terrain === "forest",
+  )!.tile;
   const state: GameType = {
     ...game,
     territoryWeather: { dryness: 0.78, fires: [] },
@@ -87,7 +92,9 @@ it("shows hail impacts only on damaged tiles and distinguishes strikes, repair w
 
 it("names dry forest and leaves parched forest unlabeled", () => {
   const game = createGame({ scenarioId: 116, seed: 188 });
-  const forest = VALLEY_BOARD.find(({ terrain }) => terrain === "forest")!;
+  const forest = regionalMapViews(game).find(
+    ({ tile }) => !tile.city && tile.terrain === "forest",
+  )!.tile;
   const described = (dryness: number) =>
     readTerritoryDisasters({
       ...game,

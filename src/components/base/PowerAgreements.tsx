@@ -9,13 +9,12 @@ import type {
   UtilityId,
 } from "../../Types";
 import {
-  AGREEMENT_UTILITIES,
   agreementCorridorId,
   agreementDate,
+  agreementUtilities,
   agreementYearMinute,
   connectionAgreements,
   inheritedUtilityForCorridor,
-  POWER_AGREEMENT_BLOCKS,
   powerAgreementQuote,
   utilityOwnedAt,
 } from "../../helpers/PowerAgreements";
@@ -39,13 +38,13 @@ import { useAgreementForecast } from "./useAgreementForecast";
 import DecisionDialog from "./DecisionDialog";
 import UtilityLogoIcon from "./UtilityLogoIcon";
 import { gameUtilityBranding } from "../../helpers/UtilityBranding";
-import { getTerritoryDefinition } from "../../data/Territories";
+import { marketUtility, utilityMarketFor } from "../../helpers/UtilityMarket";
 import BuildDetails, { BuildDetailRow } from "./BuildDetails";
 import BuildMetric from "./BuildMetric";
 import BuildOptionCard from "./BuildOptionCard";
 
 export function agreementSummary(game: GameType, corridorId: string) {
-  const utility = inheritedUtilityForCorridor(corridorId);
+  const utility = inheritedUtilityForCorridor(game, corridorId);
   if (!utility) return undefined;
   const coverage = connectionAgreements(game, utility).reduce(
     (sum, source) =>
@@ -55,7 +54,7 @@ export function agreementSummary(game: GameType, corridorId: string) {
         : 0),
     0,
   );
-  const replacement = POWER_AGREEMENT_BLOCKS.some(
+  const replacement = utilityMarketFor(game)?.agreementBlocks.some(
     (block) =>
       block.utilityId === utility &&
       powerAgreementQuote(game, block.id)?.direction === "buy",
@@ -254,12 +253,14 @@ export default function PowerAgreements({
   const [forecastCommitted, setForecastCommitted] = React.useState(true);
   const [accepting, setAccepting] = React.useState(false);
   const [acceptanceError, setAcceptanceError] = React.useState<string>();
-  const corridorUtility = line && inheritedUtilityForCorridor(line.corridorId);
+  const market = utilityMarketFor(game);
+  const corridorUtility =
+    line && inheritedUtilityForCorridor(game, line.corridorId);
   const utilities = line
     ? corridorUtility
       ? [corridorUtility]
       : []
-    : AGREEMENT_UTILITIES.filter((id) =>
+    : (market ? agreementUtilities(market) : []).filter((id) =>
         utilityOwnedAt(game, id, game.date.minute),
       );
   const sources = utilities.flatMap((utility) =>
@@ -271,7 +272,7 @@ export default function PowerAgreements({
   const expired = sources.filter(
     ({ source }) => game.date.minute >= source.endMinute,
   );
-  const offers = POWER_AGREEMENT_BLOCKS.flatMap((block) => {
+  const offers = (market?.agreementBlocks ?? []).flatMap((block) => {
     if (!utilities.includes(block.utilityId)) return [];
     const quote = powerAgreementQuote(game, block.id);
     return quote ? [quote] : [];
@@ -285,7 +286,9 @@ export default function PowerAgreements({
     : acceptanceError;
   const replacement = review && !selling && isReplacement(review);
   const territoryContext = (utility: UtilityId) =>
-    utilities.length > 1 ? getTerritoryDefinition(utility)?.name : undefined;
+    market && utilities.length > 1
+      ? marketUtility(market, utility)?.name
+      : undefined;
   const reviewTitle = (quote: AgreementQuote) => {
     const territory = territoryContext(quote.utilityId);
     const action =
@@ -330,13 +333,13 @@ export default function PowerAgreements({
       dispatch(closePolicyDecision(token));
     };
   }, [dispatch, token, reviewing, historyId]);
-  if (utilities.length === 0) return null;
+  if (!market || utilities.length === 0) return null;
   const now = currentTick(game);
   const marketContext = intertieContextForGame(game);
   const marketPriceFor = (sourceId: string, utility: UtilityId) =>
     now
       ? adjacentMarketPricePerMWh(
-          agreementCorridorId(sourceId, utility),
+          agreementCorridorId(market, sourceId, utility),
           marketContext,
           now.minute,
           now,
@@ -399,7 +402,8 @@ export default function PowerAgreements({
             const startsLater = source.startMinute > game.date.minute;
             const reduction =
               source.reductionYear !== undefined &&
-              game.date.minute < agreementYearMinute(source.reductionYear) &&
+              game.date.minute <
+                agreementYearMinute(market, source.reductionYear) &&
               (source.reducedNominalW ?? 0) > 0
                 ? {
                     year: source.reductionYear,

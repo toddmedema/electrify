@@ -1,3 +1,4 @@
+import { facilityReservoirLevel } from "../helpers/TerritoryMapState";
 import {
   isRegionalMultiplayerVersion,
   isTerritorialMapVersion,
@@ -6,7 +7,6 @@ import {
   validRegionalMultiplayerLocations,
   type RegionalOpeningPlot,
 } from "../data/MultiplayerRegions";
-import { upgradeSave } from "../SaveUpgrade";
 import { currencyForLocation } from "../helpers/Currency";
 import { formatMoneyFull } from "../helpers/Format";
 import { supportsCoopScenario } from "./ScenarioAvailability";
@@ -67,7 +67,6 @@ import { startingFacilityQuote } from "../helpers/StartingFacilities";
 import { STARTING_FLEET_SUPPLY_MARGIN } from "../helpers/StartingFleetSizing";
 import { storyHash } from "../data/WorldEvents";
 import {
-  isRetiredUtilityLogo,
   validUtilityLogoRoster,
   type UtilityLogoClaims,
 } from "../data/UtilityLogos";
@@ -77,7 +76,6 @@ import {
 } from "../helpers/UtilityLogoAssignment";
 import manifest from "../data/RunCompatibility.json";
 import { hasPersistedSeatFields } from "./PersistedSeats";
-import publishedOnlineRules from "./PublishedOnlineRules.json";
 import { currentTick } from "../helpers/GameSelectors";
 import { companyScore } from "./Scoring";
 import { purchaseTerms } from "../helpers/Financials";
@@ -1136,6 +1134,7 @@ export function roomView(world: World, seatId: string): RoomView {
 }
 
 function publicFacility(facility: FacilityOperatingType, seat: string) {
+  const reservoirLevel = facilityReservoirLevel(facility);
   return {
     seat,
     name: facility.name,
@@ -1146,6 +1145,7 @@ function publicFacility(facility: FacilityOperatingType, seat: string) {
       : {}),
     ...(facility.fuel !== undefined ? { fuel: facility.fuel } : {}),
     ...(facility.peakWh !== undefined ? { peakWh: facility.peakWh } : {}),
+    ...(reservoirLevel !== undefined ? { reservoirLevel } : {}),
   };
 }
 
@@ -1715,7 +1715,7 @@ function reassignSeats(world: World, seats: Seat[]) {
 /** Validate and detach a live checkpoint without changing its epoch or player state. */
 export function hydrateWorld(value: unknown): World {
   savedMatchSpec(value);
-  const world = upgradeTerritoryWorld(value) as World;
+  const world = value as World;
   const ids = new Set(world?.seats?.map?.((s) => s?.id));
   if (
     !validRoster(world) ||
@@ -1810,44 +1810,9 @@ function worldTileOwners(
   );
 }
 
-/** Recognized published worlds follow ordered migrations; arbitrary runtime identities never do. */
-function upgradeTerritoryWorld(value: unknown): unknown {
-  const old = value as Partial<World> | null;
-  const publishedOnline =
-    typeof old?.rules === "string" &&
-    Object.hasOwn(publishedOnlineRules, old.rules) &&
-    old.gameSchema ===
-      publishedOnlineRules[old.rules as keyof typeof publishedOnlineRules];
-  if (
-    !old ||
-    old.schema !== 3 ||
-    !publishedOnline ||
-    !Array.isArray(old.grids) ||
-    !old.grids.every((grid) => grid && typeof grid === "object")
-  )
-    return value;
-  const result = cloneDeep(old) as World;
-  if (old.gameSchema === 30 && Array.isArray(result.seats)) {
-    for (const seat of result.seats) {
-      if (seat && isRetiredUtilityLogo(seat.utilityLogo))
-        delete seat.utilityLogo;
-    }
-  }
-  for (let i = 0; i < result.grids.length; i++) {
-    const upgraded = upgradeSave({
-      schemaVersion: old.gameSchema,
-      game: result.grids[i],
-    });
-    if (!upgraded) return value;
-    result.grids[i] = upgraded.game as GameType;
-  }
-  result.gameSchema = SAVE_SCHEMA_VERSION;
-  result.rules = RULES;
-  return result;
-}
 /** Check the envelope before the worker attempts to load another version's scenario data. */
 export function savedMatchSpec(value: unknown): MatchSpec {
-  const raw = upgradeTerritoryWorld(value) as {
+  const raw = value as {
     schema?: number;
     gameSchema?: number;
     spec?: MatchSpec;

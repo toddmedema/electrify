@@ -764,7 +764,7 @@ test("fades from each player's property and leaves the fade unchanged when a lin
   expect(distances(roomView(world, "0").game!)[target]).toBe(0);
 });
 
-test("loads both published territorial board versions and preserves the sampled board on resume", () => {
+test("preserves the sampled territory board across current-format saves", () => {
   loadSimData("PIT");
   try {
     const spec: MatchSpec = {
@@ -783,18 +783,14 @@ test("loads both published territorial board versions and preserves the sampled 
       "pit-1",
       "epoch",
     );
-    // Exact match recorded on the deployed master d6745546.
-    const old = save(v1);
-    old.gameSchema = 28;
-    old.rules =
-      "coop-2-2042c23bfc633ac2af2ed66e310f561043f220bd925052f9167d9ef9b7d9db0a";
-    expect(old.grids[3].multiplayer?.territorial?.startingTileIds).toEqual([
+    const savedV1 = save(v1);
+    expect(savedV1.grids[3].multiplayer?.territorial?.startingTileIds).toEqual([
       "frontier:3:-3",
       "frontier:2:-3",
       pinnedTile,
       "frontier:4:-4",
     ]);
-    const restored = hydrateWorld(old);
+    const restored = hydrateWorld(savedV1);
     expect(restored.grids[3].multiplayer?.territorial).toEqual(
       v1.grids[3].multiplayer?.territorial,
     );
@@ -815,19 +811,7 @@ test("loads both published territorial board versions and preserves the sampled 
     expect(multiplayerTerritoryTile(v2.grids[3], pinnedTile)?.terrain).toBe(
       "river",
     );
-    const published = save(v2);
-    published.gameSchema = 32;
-    published.rules =
-      "coop-2-b7d45265d297f8febbae5da0c7dc7c76581fb81683cc487aadbafa5e92b67f2d";
-    expect(hydrateWorld(published).grids[3].multiplayer?.territorial).toEqual(
-      v2.grids[3].multiplayer?.territorial,
-    );
-    // The deployed master af940266 used schema 33 and the version 2 board.
-    const previous = save(v2);
-    previous.gameSchema = 33;
-    previous.rules =
-      "coop-2-da933e89864edba489bd3074ebf1a90b936e22a37770f032745296722bfe5f82";
-    expect(multiplayerTerritoryTiles(hydrateWorld(previous).grids[3])).toEqual(
+    expect(multiplayerTerritoryTiles(hydrateWorld(save(v2)).grids[3])).toEqual(
       multiplayerTerritoryTiles(v2.grids[3]),
     );
     const v3 = createWorld(

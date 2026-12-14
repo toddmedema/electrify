@@ -33,7 +33,6 @@ export default function TerritoryTileMenu({
   onClose,
   onChooseSite,
   onBuild,
-  onPlan,
   onExpand,
   onAcquire,
 }: {
@@ -49,7 +48,6 @@ export default function TerritoryTileMenu({
   onClose: () => void;
   onChooseSite: () => void;
   onBuild?: () => void;
-  onPlan?: () => void;
   onExpand: () => void;
   onAcquire: (id: UtilityAcquisitionId) => void;
 }) {
@@ -79,16 +77,6 @@ export default function TerritoryTileMenu({
     !view.reserved &&
     !view.facility &&
     (view.buildSite ?? tileHasConstructionTechnology(tile));
-  const planProject =
-    !projectSite &&
-    quote &&
-    tile &&
-    view &&
-    !view.reserved &&
-    !view.facility &&
-    tileHasConstructionTechnology(tile)
-      ? onPlan
-      : undefined;
   const tileActions: ContextMenuAction[] = [];
   if (projectSite) {
     tileActions.push({
@@ -108,14 +96,6 @@ export default function TerritoryTileMenu({
       onSelect: () => onAcquire(acquisitionId),
     });
   } else if (quote) {
-    if (planProject) {
-      tileActions.push({
-        label: "Plan project here",
-        icon: <ConceptIcon concept="build" fontSize="small" decorative />,
-        disabled: busy || pendingIds.size > 0,
-        onSelect: planProject,
-      });
-    }
     tileActions.push({
       label: `Connect (${formatPurchasePrice(quote.price)})`,
       detail:

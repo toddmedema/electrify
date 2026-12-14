@@ -1,5 +1,7 @@
 import { expect, type Locator, type Page, test } from "./fixtures";
 import {
+  panToTerritoryMapTile,
+  readTerritoryMapCamera,
   openAvailableInterties,
   openBuild,
   openCustomSetup,
@@ -10,6 +12,18 @@ import {
 } from "./layout";
 import { wToSliderTick } from "../src/helpers/BuildSizing";
 import { editSavedGame, readSavedGame, waitForSavedGame } from "./save-fixture";
+import { hexRadius } from "../src/data/RegionalGeography";
+import {
+  HEX_WIDTH,
+  hexCenter,
+} from "../src/components/base/TerritoryHexGeometry";
+import { currentTick } from "../src/helpers/GameSelectors";
+import {
+  purchaseRegionalConnection,
+  regionalConnectionQuotes,
+} from "../src/helpers/RegionalConnections";
+import { regionalMapViews } from "../src/helpers/RegionalMap";
+import { loadSimData } from "../src/testing/SimData";
 import { reviewScreenshot } from "./review-screenshot";
 
 const regionalMap = (page: Page) =>
@@ -922,4 +936,88 @@ test("map layers align with the desktop dock and clear the flush phone dock", as
   }
   await layers.click();
   await expect(page.getByRole("dialog", { name: "Map layers" })).toBeVisible();
+});
+
+test("connecting outward grows the board to ring 18 and the map follows it", async ({
+  page,
+}, info) => {
+  test.setTimeout(120_000);
+  await startRegionalGame(page, 100);
+  const opening = (await readSavedGame(page))!;
+  loadSimData(opening.location);
+  // Connect the farthest connectable land, as a player pushing outward does, until ring 18.
+  const grown = structuredClone(opening);
+  currentTick(grown)!.cash = 1e12;
+  const ownedRing = () =>
+    Math.max(
+      ...regionalMapViews(grown)
+        .filter(({ owned }) => owned)
+        .map(({ tile }) => hexRadius(tile)),
+    );
+  while (ownedRing() < 18) {
+    const quote = [...regionalConnectionQuotes(grown).values()].sort(
+      (a, b) =>
+        b.connectionDistance - a.connectionDistance ||
+        a.tileId.localeCompare(b.tileId),
+    )[0];
+    expect(
+      purchaseRegionalConnection(grown, {
+        tileId: quote.tileId,
+        quoteKey: quote.quoteKey,
+      }),
+    ).toBe(true);
+  }
+  const receipts = grown.regionalConnections!;
+  const farthest = receipts.at(-1)!;
+  await editSavedGame(page, ({ game }) => {
+    game.regionalConnections = receipts;
+    currentTick(game)!.cash = currentTick(grown)!.cash;
+  });
+  await page.reload();
+  await page.getByRole("button", { name: "Continue", exact: true }).click();
+  const map = regionalMap(page);
+  await expect(map).toBeVisible();
+  const saved = (await readSavedGame(page))!;
+  expect(saved.regionalConnections).toEqual(receipts);
+  const views = regionalMapViews(saved);
+  expect(Math.max(...views.map(({ tile }) => hexRadius(tile)))).toBe(18);
+  const edge = views.find(({ tile }) => tile.id === farthest.tileId)!.tile;
+  const target = await panToTerritoryMapTile(page, edge, map);
+  await expect(target).toHaveAttribute("data-owned", "true");
+  await reviewScreenshot(map, {
+    path: info.outputPath(`grown-board-${info.project.name}.png`),
+  });
+  // Nothing is drawn past ring 18, and the camera stops at the board's edge.
+  const viewport = map.locator(".territoryMapViewport");
+  const centers = views.map(({ tile }) => hexCenter(tile));
+  const edgeX = Math.max(...centers.map(({ x }) => Math.abs(x)));
+  const edgeY = Math.max(...centers.map(({ y }) => Math.abs(y)));
+  const box = (await viewport.boundingBox())!;
+  for (const direction of [-1, 1])
+    for (let drag = 0; drag < 6; drag++) {
+      const x = box.x + box.width / 2;
+      const y = box.y + box.height * 0.35;
+      await page.mouse.move(x, y);
+      await page.mouse.down();
+      await page.mouse.move(
+        x + direction * box.width * 0.3,
+        y + direction * box.height * 0.2,
+        { steps: 4 },
+      );
+      await page.mouse.up();
+      const camera = await readTerritoryMapCamera(viewport);
+      expect(Math.abs(camera.x)).toBeLessThanOrEqual(edgeX + HEX_WIDTH);
+      expect(Math.abs(camera.y)).toBeLessThanOrEqual(edgeY + HEX_WIDTH);
+    }
+  const drawn = await map
+    .locator("[data-map-target]")
+    .evaluateAll((elements) =>
+      elements.map((element) => element.getAttribute("data-map-target")!),
+    );
+  expect(
+    drawn.filter((id) => {
+      const [, q, r] = /^frontier:(-?\d+):(-?\d+)$/.exec(id) ?? [];
+      return q !== undefined && hexRadius({ q: +q, r: +r }) > 18;
+    }),
+  ).toEqual([]);
 });

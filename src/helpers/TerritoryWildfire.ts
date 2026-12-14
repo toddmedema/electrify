@@ -1,21 +1,15 @@
-import {
-  VALLEY_BOARD,
-  type TerritoryTileDefinition,
-} from "../data/TerritoryTiles";
+import type { TerritoryTileDefinition } from "../data/TerritoryTiles";
 import { getWeather } from "../data/Weather";
 import { storyHash } from "../data/WorldEvents";
 import type { GameType, TerritoryTileId } from "../Types";
 import { getDateFromMinute, MINUTES_PER_MONTH } from "./DateTime";
 import { randomAt, RANDOM_STREAM } from "./Math";
-import { getFacilityTile, hasTerritoryNetwork } from "./TerritoryTiles";
 
 export const FIRE_SPREAD_MINUTES = 120;
 export const FIRE_BURN_MINUTES = 240;
 export const FIRE_REPAIR_MINUTES = 480;
 export const FIRE_SCAR_MINUTES = 6 * MINUTES_PER_MONTH;
 const MAX_BURN_TILES = 8;
-const MIN_FIRE_SPACING = 3 * MINUTES_PER_MONTH;
-const MAX_FIRE_HISTORY = 3;
 
 interface FireTile {
   tileId: TerritoryTileId;
@@ -50,10 +44,6 @@ export const combustibleTile = ({
 const tileCoordinate = ({ q, r }: Pick<TerritoryTileDefinition, "q" | "r">) =>
   `${q},${r}`;
 
-const fuelTiles = VALLEY_BOARD.filter(combustibleTile);
-const fuelAt = new Map(fuelTiles.map((tile) => [tileCoordinate(tile), tile]));
-const fuelById = new Map(fuelTiles.map((tile) => [tile.id, tile]));
-
 /** Regional boards address every cell by its coordinates, so a fire needs no tile table to place itself. */
 export function regionalFireCoordinates(
   id: string,
@@ -81,14 +71,9 @@ export function wildfireFront(
 ): FireTile[] {
   if (!combustibleTile(origin)) return [];
   const month = Math.floor(startsMinute / MINUTES_PER_MONTH);
-  const fuels =
-    board === VALLEY_BOARD
-      ? fuelAt
-      : new Map(
-          board
-            .filter(combustibleTile)
-            .map((tile) => [tileCoordinate(tile), tile]),
-        );
+  const fuels = new Map(
+    board.filter(combustibleTile).map((tile) => [tileCoordinate(tile), tile]),
+  );
   const visited = new Set([origin.id]);
   const queue = [{ tile: origin, ignitesMinute: startsMinute }];
   for (const { tile, ignitesMinute } of queue) {
@@ -152,50 +137,6 @@ export function monthlyDryness(
   };
 }
 
-export function advanceTerritoryWeather(
-  game: GameType,
-): TerritoryWeatherState | undefined {
-  if (
-    !hasTerritoryNetwork(game) ||
-    game.storyEffectsDisabled ||
-    game.weatherHazardsDisabled
-  )
-    return game.territoryWeather;
-  const month = game.date.monthsElapsed;
-  const startsMinute = month * MINUTES_PER_MONTH;
-  const prior = game.territoryWeather;
-  const { warmth, dryness } = monthlyDryness(
-    game,
-    startsMinute,
-    prior?.dryness,
-  );
-  const fires = (prior?.fires ?? []).filter((fire) =>
-    fire.tiles.some(
-      ({ ignitesMinute }) =>
-        startsMinute < ignitesMinute + FIRE_BURN_MINUTES + FIRE_SCAR_MINUTES,
-    ),
-  );
-  const last = fires.at(-1);
-  if (
-    (!last || startsMinute - last.startsMinute >= MIN_FIRE_SPACING) &&
-    warmth >= 24 &&
-    dryness >= 0.54 &&
-    draw(game.seed, month, "ignition") < 0.12 + (dryness - 0.54) * 0.4
-  ) {
-    const ignition =
-      fuelTiles[
-        Math.floor(draw(game.seed, month, "origin") * fuelTiles.length)
-      ];
-    if (ignition) {
-      fires.push({
-        startsMinute,
-        tiles: wildfireFront(VALLEY_BOARD, ignition, startsMinute, game.seed),
-      });
-    }
-  }
-  return { dryness, fires };
-}
-
 export function wildfireTileConditions(
   weather: TerritoryWeatherState | undefined,
   minute: number,
@@ -204,7 +145,7 @@ export function wildfireTileConditions(
   for (const fire of weather?.fires ?? []) {
     for (const { tileId, ignitesMinute } of fire.tiles) {
       const elapsed = minute - ignitesMinute;
-      const tile = fuelById.get(tileId) ?? regionalFireCoordinates(tileId);
+      const tile = regionalFireCoordinates(tileId);
       if (
         tile &&
         elapsed >= 0 &&
@@ -217,108 +158,4 @@ export function wildfireTileConditions(
     }
   }
   return conditions;
-}
-
-/** Resolve occupants only at arrival. A replacement elsewhere or a sold facility never inherits a hit. */
-export function wildfireContacts(
-  game: GameType,
-  constructionYearsElapsed: number,
-) {
-  const minute = game.date.minute;
-  const fire = game.territoryWeather?.fires.at(-1);
-  if (
-    !fire ||
-    minute < fire.startsMinute ||
-    minute >= fire.startsMinute + MINUTES_PER_MONTH ||
-    (minute - fire.startsMinute) % FIRE_SPREAD_MINUTES !== 0
-  )
-    return [];
-  const arrivals = fire.tiles.filter(
-    ({ ignitesMinute }) => ignitesMinute === minute,
-  );
-  if (!arrivals.length) return [];
-  const hitTiles = new Set(
-    arrivals.map(({ tileId }) => {
-      const tile = fuelById.get(tileId)!;
-      return `${tile.q},${tile.r}`;
-    }),
-  );
-  return game.facilities.flatMap((facility) => {
-    if (facility.yearsToBuildLeft > constructionYearsElapsed) return [];
-    const tile = getFacilityTile(facility);
-    if (!tile || !combustibleTile(tile) || !hitTiles.has(`${tile.q},${tile.r}`))
-      return [];
-    const availableFraction =
-      0.4 +
-      0.25 *
-        draw(game.seed, game.date.monthsElapsed, `damage:${tile.q},${tile.r}`);
-    return [{ facility, availableFraction }];
-  });
-}
-
-const record = (value: unknown): value is Record<string, unknown> =>
-  !!value && typeof value === "object" && !Array.isArray(value);
-const boundedNumber = (value: unknown, max: number): value is number =>
-  typeof value === "number" &&
-  Number.isFinite(value) &&
-  value >= 0 &&
-  value <= max;
-
-/** The weather state is optional in old saves. A supplied footprint must stay on its physical board. */
-export function validTerritoryWeather(value: unknown, game: GameType): boolean {
-  if (value === undefined) return true;
-  if (
-    !hasTerritoryNetwork(game) ||
-    !record(value) ||
-    !boundedNumber(value.dryness, 1) ||
-    !Array.isArray(value.fires) ||
-    value.fires.length > MAX_FIRE_HISTORY
-  )
-    return false;
-  let previousStart = -MIN_FIRE_SPACING;
-  return value.fires.every((fire: unknown) => {
-    if (
-      !record(fire) ||
-      !boundedNumber(fire.startsMinute, game.date.minute) ||
-      fire.startsMinute % MINUTES_PER_MONTH !== 0 ||
-      fire.startsMinute - previousStart < MIN_FIRE_SPACING ||
-      !Array.isArray(fire.tiles) ||
-      fire.tiles.length < 1 ||
-      fire.tiles.length > MAX_BURN_TILES
-    )
-      return false;
-    const start = fire.startsMinute;
-    previousStart = start;
-    const visited = new Map<TerritoryTileId, number>();
-    return fire.tiles.every((entry: unknown, index: number) => {
-      if (
-        !record(entry) ||
-        typeof entry.tileId !== "string" ||
-        !boundedNumber(
-          entry.ignitesMinute,
-          start + MINUTES_PER_MONTH - FIRE_BURN_MINUTES,
-        ) ||
-        entry.ignitesMinute < start ||
-        (entry.ignitesMinute - start) % FIRE_SPREAD_MINUTES !== 0
-      )
-        return false;
-      const tile = fuelById.get(entry.tileId as TerritoryTileId);
-      if (!tile || visited.has(tile.id)) return false;
-      const minute = entry.ignitesMinute;
-      if (
-        index === 0
-          ? minute !== start
-          : !neighbors.some(([dq, dr]) => {
-              const source = fuelAt.get(`${tile.q + dq},${tile.r + dr}`);
-              return (
-                source &&
-                visited.get(source.id) === minute - FIRE_SPREAD_MINUTES
-              );
-            })
-      )
-        return false;
-      visited.set(tile.id, minute);
-      return true;
-    });
-  });
 }

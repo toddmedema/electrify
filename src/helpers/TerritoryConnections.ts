@@ -21,22 +21,9 @@ export type TileConnection = {
 /** Keeps an installed facility in the construction state until its line energizes. */
 export const AWAITING_TILE_CONNECTION = Number.MIN_VALUE;
 
-export function facilityBuildConnectionMinute(
-  game: Pick<GameType, "territoryNetwork" | "regionalConnections">,
-  facility: Pick<GameType["facilities"][number], "tileId" | "minuteCreated">,
-): number | undefined {
-  if (!facility.tileId) return undefined;
-  const receipts =
-    game.territoryNetwork?.tilePurchases ?? game.regionalConnections;
-  return receipts?.find(
-    ({ tileId, minute }) =>
-      tileId === facility.tileId && minute === facility.minuteCreated,
-  )?.connectionMinute;
-}
-
-/** Valley receipts and regional-map receipts share one construction clock. */
+/** Regional-map receipts share one construction clock. */
 export function pendingTileConnections(
-  game: Pick<GameType, "date" | "difficulty" | "territoryNetwork"> &
+  game: Pick<GameType, "date" | "difficulty"> &
     Partial<Pick<GameType, "regionalConnections">>,
 ): ReadonlyMap<TerritoryTileId, TileConnection> {
   const result = new Map<TerritoryTileId, TileConnection>();
@@ -44,10 +31,7 @@ export function pendingTileConnections(
     tileId: TerritoryTileId;
     minute: number;
     connectionMinute?: number;
-  }[] = [
-    ...(game.territoryNetwork?.tilePurchases ?? []),
-    ...(game.regionalConnections ?? []),
-  ];
+  }[] = game.regionalConnections ?? [];
   for (const { tileId, minute, connectionMinute } of receipts) {
     if (connectionMinute !== undefined && connectionMinute > game.date.minute)
       result.set(tileId, {

@@ -1,5 +1,4 @@
-import { UTILITY_EXPANSION_FIXED_SETUP } from "../helpers/ExpansionContext";
-import { UTILITY_EXPANSION_OBJECTIVES } from "../data/UtilityExpansionObjectives";
+import { utilityMarketFixedSetup } from "../helpers/UtilityMarket";
 import { renderScenarioText } from "../helpers/ScenarioText";
 import {
   ModPackage,
@@ -78,13 +77,12 @@ export function modIssue(pack: ModPackage): string | undefined {
 }
 /** Replace-ready inherited objective definitions use the base's fixed offsets, including preparation. */
 export function inheritedModObjectives(base: ScenarioType): RuleObjective[] {
-  const objectives: RuleObjective[] =
-    base.id === 116
-      ? (UTILITY_EXPANSION_OBJECTIVES.map((goal) => ({
-          ...goal,
-          deadlineMonth: ("deadlineMonth" in goal ? goal.deadlineMonth : 0) + 1,
-        })) as RuleObjective[])
-      : [];
+  const objectives: RuleObjective[] = base.utilityMarket?.objectives
+    ? (base.utilityMarket.objectives.map((goal) => ({
+        ...goal,
+        deadlineMonth: ("deadlineMonth" in goal ? goal.deadlineMonth : 0) + 1,
+      })) as RuleObjective[])
+    : [];
   if (base.minimumCustomerRetention !== undefined)
     objectives.push({
       id: `base-${base.id}-retention`,
@@ -104,11 +102,12 @@ function resolveModSetup(input: unknown) {
       ? DEFAULT_CUSTOM_SCENARIO
       : SCENARIOS.find((s) => s.id === baseScenarioId && !s.tutorialSteps)!;
   const { startingFleet, ...overrides } = pack.scenario ?? {};
-  if (baseScenarioId === 116) {
+  // A mod of a market scenario inherits its competitors and contracts, and with them the
+  // opening those dated portfolios were written for.
+  const fixedSetup = utilityMarketFixedSetup(base);
+  if (fixedSetup) {
     const diagnostics: ModDiagnostic[] = [];
-    for (const [key, expected] of Object.entries(
-      UTILITY_EXPANSION_FIXED_SETUP,
-    )) {
+    for (const [key, expected] of Object.entries(fixedSetup)) {
       const value = (pack.scenario as Record<string, unknown> | undefined)?.[
         key
       ];
@@ -117,7 +116,7 @@ function resolveModSetup(input: unknown) {
           code: "expansion-opening",
           path: `scenario.${key}`,
           severity: "error",
-          message: `Across the Valley keeps ${key} at ${expected} so its dated seller portfolios and obligations remain consistent.`,
+          message: `${base.name} keeps ${key} at ${expected} so its dated seller portfolios and obligations remain consistent.`,
         });
     }
     for (const [key, changed] of [
@@ -129,7 +128,7 @@ function resolveModSetup(input: unknown) {
           code: "expansion-opening",
           path: `scenario.${key}`,
           severity: "error",
-          message: `Across the Valley keeps its authored Burlington location and opening fleet. Omit scenario.${key}; construction, cash, tariff, programs and events can still be customized.`,
+          message: `${base.name} keeps its authored location and opening fleet. Omit scenario.${key}; construction, cash, tariff, programs and events can still be customized.`,
         });
     if (diagnostics.length) throw new ModValidationError(diagnostics);
   }
