@@ -723,12 +723,17 @@ export function ProgramsScreen({
   const screenRef = React.useRef<HTMLDivElement>(null);
   const headingRef = React.useRef<HTMLHeadingElement>(null);
   const lastSelection = React.useRef<Selection>();
+  // A decision restored with the workspace leaves focus to useToolFocusMemory.
+  const opening = React.useRef<Selection>();
   React.useLayoutEffect(() => {
     const previous = lastSelection.current;
     lastSelection.current = selected;
+    const freshSelection = opening.current === selected;
+    opening.current = undefined;
     if (!embedded || mapWindowFront === false || previous === selected) return;
     if (selected) {
       const action =
+        freshSelection &&
         document.documentElement.dataset.controllerInput === "true"
           ? primaryAction(
               screenRef.current,
@@ -855,6 +860,7 @@ export function ProgramsScreen({
       startHour === (current?.pending?.startHour ?? current?.startHour ?? 17));
   const open = (id: PolicyId) => {
     const program = programs[id];
+    opening.current = id;
     setSelected(id);
     // Build-outs offer one decision: the opposite of the plan, or undoing a scheduled change.
     setTier(

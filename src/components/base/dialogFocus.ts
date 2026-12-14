@@ -41,7 +41,7 @@ function shouldReplaceInitialFocus(
   );
 }
 
-function isUnfocusable(element: HTMLElement): boolean {
+export function isUnfocusable(element: HTMLElement): boolean {
   return (
     !!element.closest("[hidden],[inert],[aria-hidden=true]") ||
     element.matches(":disabled,[aria-disabled=true]") ||
