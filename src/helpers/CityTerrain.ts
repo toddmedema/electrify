@@ -2,7 +2,7 @@ import type { TerritoryTileDefinition } from "../data/TerritoryTiles";
 
 type TerrainTile = Pick<
   TerritoryTileDefinition,
-  "terrain" | "urbanRiver" | "city" | "passageOnly"
+  "terrain" | "urbanRiver" | "city" | "passageOnly" | "bankedWater"
 >;
 
 export function isCityMarinePassage(tile: TerrainTile | undefined): boolean {
@@ -15,6 +15,9 @@ export function isCityRiver(tile: TerrainTile | undefined): boolean {
 
 export function isCityTerrain(tile: TerrainTile | undefined): boolean {
   return (
-    tile?.terrain === "city" || isCityRiver(tile) || isCityMarinePassage(tile)
+    tile?.terrain === "city" ||
+    isCityRiver(tile) ||
+    isCityMarinePassage(tile) ||
+    (tile?.terrain === "lake" && !!tile.bankedWater && !!tile.city)
   );
 }

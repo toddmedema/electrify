@@ -1,0 +1,12 @@
+{
+  "CAMountains": {
+    "sampled": { "lat": 38.93, "long": -120.03 },
+    "center": { "lat": 38.8129628, "long": -120.0301833 },
+    "source": "https://edits.nationalmap.gov/apps/gaz-domestic/public/search/names/259792"
+  },
+  "Bridgetown": {
+    "sampled": { "lat": 13.1939, "long": -59.5432 },
+    "center": { "lat": 13.097, "long": -59.614 },
+    "source": "https://whc.unesco.org/document/217831#page=1"
+  }
+}

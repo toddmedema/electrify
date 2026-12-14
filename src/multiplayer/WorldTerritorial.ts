@@ -158,9 +158,8 @@ export function validTerritorialOwnership(world: World, initial: World) {
         receipt.price <= 0 ||
         !validMinute(receipt.minute, grid.date.minute) ||
         receipt.minute < lastMinute ||
-        multiplayerClaimQuote(quotingGrid, receipt.tileId, {
-          replayingClaims: true,
-        })?.price !== receipt.price
+        multiplayerClaimQuote(quotingGrid, receipt.tileId)?.price !==
+          receipt.price
       )
         return false;
       lastMinute = receipt.minute;

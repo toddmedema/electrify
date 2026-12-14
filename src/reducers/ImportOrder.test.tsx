@@ -15,6 +15,12 @@ describe("module import order", () => {
     jest.resetModules();
   });
 
+  it("accepts saved regional plots when geography loads before Hydro", () => {
+    require("../data/RegionalGeography");
+    const { regionalTileCoordinates } = require("../helpers/RegionalMap");
+    expect(regionalTileCoordinates("frontier:1:0")).toEqual({ q: 1, r: 0 });
+  });
+
   it("builds the store when the game reducer is loaded first", () => {
     const gameReducer = require("./Game").default;
     expect(typeof gameReducer).toBe("function");

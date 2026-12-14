@@ -839,6 +839,31 @@ test(
     await expect(chart).toBeFocused();
     await expect(chart).toHaveCSS("outline-style", "solid");
     await inspectBuildChartEndpoints(chart, first, info);
+    await move(-1, 0);
+    await expect(chart.getByRole("status")).toContainText("Nov:");
+    await move(1, 0);
+    await expect(chart.getByRole("status")).toContainText("Dec:");
+    await expect(chart).toBeFocused();
+    const cost = first.getByRole("button", {
+      name: "What is build cost?",
+      exact: true,
+    });
+    const time = first.getByRole("button", {
+      name: "What is build time?",
+      exact: true,
+    });
+    const helpStep =
+      "Build reaches both metric help buttons from the output chart";
+    await test.step(helpStep, async () => {
+      await move(0, 1);
+      await expect(cost).toBeFocused();
+      await move(0, 1);
+      await expect(time).toBeFocused();
+      await info.attach(`repair-proof:${helpStep}`, {
+        body: "passed",
+        contentType: "text/plain",
+      });
+    });
     await move(0, 1);
     await expect(compare).toBeFocused();
     const slider = build.getByRole("slider", { name: "Generator capacity" });
@@ -856,6 +881,10 @@ test(
     await expect(review.nth(1)).toBeFocused();
     await move(0, -1);
     await expect(compare).toBeFocused();
+    await move(0, -1);
+    await expect(time).toBeFocused();
+    await move(0, -1);
+    await expect(cost).toBeFocused();
     await move(0, -1);
     await expect(chart).toBeFocused();
     await expectBuildChartFocusClearance(chart);

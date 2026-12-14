@@ -276,18 +276,26 @@ function moveBuildFocus(
     if (next) focus(next);
     return true;
   }
-  // Card geometry changes with sizing shortcuts and wrapped metrics. Use the
-  // rendered order of the rows and land on each row's main control.
-  const rows = new Map<HTMLElement, HTMLElement>();
+  // Follow rendered rows, entering each on its main control. The output chart
+  // uses Left/Right to inspect months, so its metric help also needs vertical stops.
+  const rows = new Map<HTMLElement, HTMLElement[]>();
   for (const control of controls) {
     if (!catalog.contains(control)) continue;
     const controlRow = rowOf(control);
-    if (!rows.has(controlRow) || control.matches(buildRowEntry))
-      rows.set(controlRow, control);
+    const stops = rows.get(controlRow) ?? [];
+    if (control.matches(buildRowEntry)) stops.unshift(control);
+    else stops.push(control);
+    rows.set(controlRow, stops);
   }
-  const order = [...rows.keys()];
-  const index = order.indexOf(row);
-  const next = rows.get(order[index + (direction === "down" ? 1 : -1)]);
+  const order = [...rows].flatMap(([element, stops]) =>
+    element.matches(".buildOptionMetrics") ? stops : stops[0],
+  );
+  const current = row.matches(".buildOptionMetrics")
+    ? target
+    : rows.get(row)?.[0];
+  if (!current) return false;
+  const index = order.indexOf(current);
+  const next = order[index + (direction === "down" ? 1 : -1)];
   if (index < 0 || !next) return false;
   focus(next);
   return true;

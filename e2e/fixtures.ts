@@ -6,7 +6,7 @@ import {
   test as base,
 } from "@playwright/test";
 import { isolateFirebase } from "./firebase-isolation";
-import { loadPhysicalSoloWaterFromDisk } from "../src/testing/PhysicalSoloWater";
+import { loadPhysicalWaterFromDisk } from "../src/testing/PhysicalWater";
 
 export * from "@playwright/test";
 
@@ -48,7 +48,7 @@ export const test = base.extend<
   // Geometry helpers also run in the Playwright worker, outside the page's bootstrap.
   regionalWater: [
     async ({}, use) => {
-      loadPhysicalSoloWaterFromDisk();
+      loadPhysicalWaterFromDisk();
       await use();
     },
     { auto: true, scope: "worker" },
