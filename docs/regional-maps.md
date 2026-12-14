@@ -31,6 +31,17 @@ The seed and facility IDs place ordinary plants on distinct sites. Local dams an
 
 New projects follow one terrain rule on every map, from `requiredTerrain` in `src/helpers/TechnologySiting.ts`. Conventional hydro needs a named site, offshore wind the ocean, and conventional geothermal and pumped hydro hills or mountains: the model's pumped hydro is closed-loop storage, which needs elevation separation rather than a waterway. Enhanced geothermal and every other technology use ordinary land. A map never offers ordinary land to a technology that needs a resource, so a window without that resource offers no site for it. A resource tile is offered whether or not it is connected, as water and the sea always were: its link to the home city is drawn when the plant is built, with no separate connection charge. Ordinary technologies need connected land. On a solo regional map, a named Hydro site can use a vacant surveyed freshwater hex near its projected coordinates. The closest dam gets a contested hex. Dams beyond the board or between samples are available as regional projects and supply the grid from off the map. Land, waterways, and paid connections keep their surveyed layout as those offers change. Some opening plants still use schematic plots. Chernobyl's four historical reactor units share a compact site north of Kyiv in the regional schematic. Links trace representative connections to the home city. Facility commissioning, dispatch, construction and maintenance use the live game.
 
+## Bengaluru
+
+Bengaluru (also called Bangalore) sits on Karnataka's inland plateau. The regional map samples the
+Arkavathy and Dakshina Pinakini drainage systems. The existing ERA5 record uses 12.9716° N,
+77.5946° E and covers 1980–2025. The distribution label follows Karnataka Electricity Board,
+Karnataka Power Transmission Corporation from 2000, and Bangalore Electricity Supply Company
+(BESCOM) from 2002. [Karnataka district profile](https://investkarnataka.co.in/our-districts/bengaluru-urban/),
+[IISc watershed survey](https://wgbis.ces.iisc.ac.in/sdss/BLIS/about.html),
+[Open-Meteo historical archive](https://open-meteo.com/en/docs/historical-weather-api),
+[Forum of Regulators utility history](https://forumofregulators.gov.in/data/HomePage/Assessment_of_reasons_for_financial_viability_of_utilities.pdf#page=19)
+
 ## Connecting more land
 
 Every map can extend the player's grid, not only Across the Valley. Land the schematic already wires to the home city is company property, so older saves keep every site they had. Vacant ordinary land beside that property, or beside a tower still going up, can be connected. Select it and choose **Connect**, or turn on **Rapid connection mode** to show every price and connect repeatedly. Rivers, lakes and the sea cannot be connected, because dams and offshore wind already use their own sites. A reservoir is never drawn over land the company has connected.

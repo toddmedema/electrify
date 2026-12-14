@@ -8,6 +8,7 @@ import {
 } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { CityType } from "../../data/Cities";
+import catalogue from "../../../public/data/weather/index.json";
 import LocationPicker from "./LocationPicker";
 import { updateInputPresentation } from "../../desktop/InputPresentation";
 import { applyInterfaceScale } from "../../InterfaceScale";
@@ -134,6 +135,45 @@ it("keeps the typed city query when the catalogue refreshes the selected city", 
   await user.click(screen.getByRole("option", { name: "East City" }));
   expect(onChange).toHaveBeenCalledWith(remote);
 });
+
+it.each(["Bangalore", "Bengaluru, India", "Bangalore, India"])(
+  "shows both Bengaluru names when searching for %s",
+  async (query) => {
+    const user = userEvent.setup();
+    const bengaluru = catalogue.cities.Bengaluru;
+    const onChange = jest.fn();
+    render(
+      <LocationPicker locations={[...cities, bengaluru]} onChange={onChange} />,
+    );
+
+    await user.type(screen.getByRole("combobox"), query);
+    await user.click(
+      screen.getByRole("option", { name: "Bengaluru (Bangalore), India" }),
+    );
+    expect(onChange).toHaveBeenCalledWith(bengaluru);
+  },
+);
+
+it.each(["Bruxelles", "Brussel, Belgium"])(
+  "finds one Brussels option when searching for %s",
+  async (query) => {
+    const user = userEvent.setup();
+    const brussels = catalogue.cities.Brussels;
+    const onChange = jest.fn();
+    render(
+      <LocationPicker locations={[...cities, brussels]} onChange={onChange} />,
+    );
+
+    await user.type(screen.getByRole("combobox"), query);
+    const options = screen.getAllByRole("option");
+    expect(options).toHaveLength(1);
+    expect(options[0]).toHaveAccessibleName(
+      "Brussels (Bruxelles, Brussel), Belgium",
+    );
+    await user.click(options[0]);
+    expect(onChange).toHaveBeenCalledWith(brussels);
+  },
+);
 
 it("releases the search field after choosing a city with the keyboard", async () => {
   const user = userEvent.setup();
