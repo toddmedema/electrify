@@ -102,7 +102,7 @@ export function territoryTileViews(
     const id = facilityTileId(facility);
     if (id && !facilities.has(id)) facilities.set(id, facility);
   }
-  const usedHydroSites = new Set(game.commissionedHydroSiteIds);
+  const commissionedHydroSites = new Set(game.commissionedHydroSiteIds);
   const inherited = Object.values(UTILITY_AREAS).flatMap(
     (area) => area.facilities,
   );
@@ -157,7 +157,7 @@ export function territoryTileViews(
           }
         : undefined);
     const reservoirSite =
-      !!tile.hydroSiteId && usedHydroSites.has(tile.hydroSiteId);
+      !!tile.hydroSiteId && commissionedHydroSites.has(tile.hydroSiteId);
     return {
       tile,
       visibilityDistance,
@@ -174,7 +174,7 @@ export function territoryTileViews(
       connectable: connectable(tile),
       acquisitionId,
       reservoirSite,
-      reserved: !!operatingFacility || reservoirSite,
+      reserved: !!operatingFacility,
     };
   });
 }

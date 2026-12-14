@@ -1597,8 +1597,8 @@ export const MANUAL_ENTRIES: ManualEntryType[] = [
           <EntryLink to={MANUAL_ENTRY.HYDROPOWER}>dams</EntryLink> need a named
           hydro site. On new solo maps, choose a highlighted site or open{" "}
           <strong>Off-map hydro sites</strong> to see other available dams. A
-          smaller plant still uses the whole site. Cancel before it opens to
-          free the site. After it opens, the site stays used. Pumped hydro and
+          smaller plant still uses the whole site. Canceling construction or
+          selling the dam frees the site for another plant. Pumped hydro and
           conventional geothermal need hills or mountains.
         </p>
         <section>

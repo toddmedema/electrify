@@ -417,6 +417,32 @@ for (const theme of ["light"] as const) {
   });
 }
 
+test("keyboard focus outlines the whole facility stat once", async ({
+  page,
+}, info) => {
+  await page.addInitScript(() => localStorage.clear());
+  await page.goto("/?scenario=108");
+  await page.getByRole("button", { name: "Start game", exact: true }).click();
+  await openFleet(page);
+  const row = page.locator('.facilityRow[data-fuel="Hydro"]:visible').first();
+  await row.locator(".facilityDisclosure").click();
+  const water = row.getByRole("region", { name: "Water", exact: true });
+  const reservoir = water.getByRole("button", { name: "What is reservoir?" });
+  await page.keyboard.press("Tab");
+  await reservoir.focus();
+  await expect(reservoir).toBeFocused();
+  await expect(reservoir).toHaveCSS("outline-style", "none");
+  expect(
+    await reservoir.evaluate(
+      (button) => getComputedStyle(button, "::after").outlineStyle,
+    ),
+  ).toBe("solid");
+  await reviewScreenshot(water, {
+    path: info.outputPath("facility-stat-focus.png"),
+    animations: "disabled",
+  });
+});
+
 for (const theme of ["light"] as const) {
   test(`reservoir sparklines inspect fleet months in ${theme}`, async ({
     page,

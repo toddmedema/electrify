@@ -2781,7 +2781,11 @@ export function previewFacilityBuild(
   const added = snapshot.facilities.find(({ id }) => !existingIds.has(id));
   if (!added) throw new Error("No facility added to the forecast");
   if (hasTerritoryNetwork(snapshot)) added.territoryId = territoryId;
-  if (selectedTileId !== undefined) added.tileId = selectedTileId;
+  const damTileId = snapshot.retiredRegionalDams?.find(
+    ({ siteId }) => siteId === hydroSiteId,
+  )?.tileId;
+  if (selectedTileId !== undefined || damTileId !== undefined)
+    added.tileId = selectedTileId ?? damTileId;
   const year = TICKS_PER_YEAR * TICK_MINUTES;
   const step = TICK_MINUTES;
   let commissionedMinute: number | undefined;
@@ -3073,6 +3077,15 @@ function applyBuildFacility(
     placement?.tileId ?? regionalTileId,
   );
   if (hydro && (state.date.year <= 1882 || !hydroSiteId)) return false;
+  const damTileId = state.retiredRegionalDams?.find(
+    ({ siteId }) => siteId === hydroSiteId,
+  )?.tileId;
+  if (
+    damTileId !== undefined &&
+    regionalTileId !== undefined &&
+    regionalTileId !== damTileId
+  )
+    return false;
   const built = hydroSiteId ? { ...requested, hydroSiteId } : requested;
   const now = getTimeFromTimeline(state.date.minute, state.timeline);
   const { amountDue } = purchaseTerms(
@@ -3164,8 +3177,8 @@ function applyBuildFacility(
   const added = state.facilities.find(({ id }) => !existingIds.has(id));
   if (!added) return false;
   if (hasTerritoryNetwork(state)) added.territoryId = territoryId;
-  if (placement || regionalTileId !== undefined)
-    added.tileId = placement?.tileId ?? regionalTileId;
+  if (placement || regionalTileId !== undefined || damTileId !== undefined)
+    added.tileId = placement?.tileId ?? regionalTileId ?? damTileId;
   // Book this loan at the quoted rate, then price the next one against the new debt and cash.
   if (payload.financed || claim || connection)
     refreshInterestRate(state, now.cash);
@@ -3286,15 +3299,19 @@ function applySellFacility(state: GameType, id: number): boolean {
   );
   const ownedState = `${sold.name}:${sold.peakWh ?? sold.peakW}:${sold.loanAmountTotal > 0 || sold.repowerLoan ? "financed" : "cash"}`;
   if (
-    !state.multiplayer &&
+    !state.multiplayer?.territorial &&
     isConventionalHydro(sold) &&
     sold.hydroSiteId &&
-    state.commissionedHydroSiteIds.includes(sold.hydroSiteId)
+    state.commissionedHydroSiteIds.includes(sold.hydroSiteId) &&
+    !state.retiredRegionalDams?.some(
+      ({ siteId }) => siteId === sold.hydroSiteId,
+    )
   ) {
     const damTile =
       sold.tileId ??
+      (state.multiplayer ||
       (isSoloRegionalGame(state) &&
-      operatingAtOpening(state.startingMonth, sold)
+        operatingAtOpening(state.startingMonth, sold))
         ? regionalMapViews(state).find(
             ({ operatingFacility }) => operatingFacility?.id === sold.id,
           )?.tile.id
@@ -3305,7 +3322,7 @@ function applySellFacility(state: GameType, id: number): boolean {
         tileId: damTile,
       });
   }
-  // Before the opening clock starts, selling an instant build also releases its dam site.
+  // An instant build sold during setup leaves no commissioned reservoir.
   if (state.multiplayer?.buildingStartingGrid && isConventionalHydro(sold))
     state.commissionedHydroSiteIds = state.commissionedHydroSiteIds.filter(
       (site) => site !== sold.hydroSiteId,

@@ -71,7 +71,10 @@ import {
   validUtilityLogoRoster,
   type UtilityLogoClaims,
 } from "../data/UtilityLogos";
-import { assignUtilityLogos } from "../helpers/UtilityLogoAssignment";
+import {
+  assignUtilityLogos,
+  brandedUtilitySeats,
+} from "../helpers/UtilityLogoAssignment";
 import manifest from "../data/RunCompatibility.json";
 import { hasPersistedSeatFields } from "./PersistedSeats";
 import publishedOnlineRules from "./PublishedOnlineRules.json";
@@ -385,7 +388,7 @@ export function createWorld(
     throw new Error("A shared game needs two to four players");
   if (!validUtilityLogoRoster(seats))
     throw new Error("Each company needs a different logo");
-  seats = seats.map((seat) => ({ ...seat }));
+  seats = brandedUtilitySeats(seats, storyHash(matchId));
   // A running match owns its selection; later library edits cannot replace its snapshot.
   spec = cloneDeep(spec);
   const { scenario, location, regionalLocations } = matchScenario(spec);
@@ -1493,9 +1496,12 @@ function validGrid(world: World, initial: World, i: number) {
   const lineCount =
     expectedConnections.length + constructedPeerCorridors.length;
   // Read from the full grid: the single-player copy below drops its place on the shared board.
-  const territorySites = multiplayerOwnedTileIds(g).flatMap(
-    (id) => multiplayerTerritoryTile(g, id)?.hydroSiteId ?? [],
-  );
+  const territorySites = multiplayerOwnedTileIds(g).flatMap((id) => {
+    const tile = multiplayerTerritoryTile(g, id);
+    return [tile?.hydroSiteId, tile?.inheritedDam?.hydroSiteId].filter(
+      (siteId): siteId is string => siteId !== undefined,
+    );
+  });
   return (
     !!parseSave(
       serializeSave({
@@ -1528,9 +1534,11 @@ function validGrid(world: World, initial: World, i: number) {
       const expected = initial.grids[i].multiplayer!.peers!.find(
         (p) => p.id === peer.id,
       );
+      // Older saves store player names in the roster and its peer references.
+      const savedSeat = world.seats.find(({ id }) => id === peer.id);
       return (
         !!expected &&
-        peer.name === expected.name &&
+        peer.name === savedSeat?.name &&
         peer.locationId === expected.locationId &&
         !!peer.corridor &&
         [
@@ -1543,13 +1551,14 @@ function validGrid(world: World, initial: World, i: number) {
           Object.keys(peer).length === Object.keys(expected).length) &&
         Object.keys(peer.corridor).length ===
           Object.keys(expected.corridor).length &&
-        Object.entries(expected.corridor).every(
-          ([key, value]) =>
-            (!territorial &&
-              ["capacityW", "buildCost", "annualOperatingCost"].includes(
-                key,
-              )) ||
-            peer.corridor[key as keyof typeof peer.corridor] === value,
+        Object.entries(expected.corridor).every(([key, value]) =>
+          key === "name"
+            ? peer.corridor.name === savedSeat?.name
+            : (!territorial &&
+                ["capacityW", "buildCost", "annualOperatingCost"].includes(
+                  key,
+                )) ||
+              peer.corridor[key as keyof typeof peer.corridor] === value,
         )
       );
     }) &&
@@ -1667,14 +1676,17 @@ function reassignSeats(world: World, seats: Seat[]) {
   )
     throw new Error("Every saved company needs one player");
   const ids = new Map(world.seats.map((seat, i) => [seat.id, seats[i].id]));
-  const names = new Map(seats.map((seat) => [seat.id, seat.name]));
   const id = (old: string) => ids.get(old) ?? old;
   const rekey = <T>(record: Record<string, T>) =>
     Object.fromEntries(Object.entries(record).map(([k, v]) => [id(k), v]));
-  world.seats = seats.map(({ id, name }, index) => {
-    const { utilityLogo } = world.seats[index];
-    return { id, name, ...(utilityLogo && { utilityLogo }) };
-  });
+  world.seats = brandedUtilitySeats(
+    seats.map(({ id, name }, index) => {
+      const { utilityLogo } = world.seats[index];
+      return { id, name, ...(utilityLogo && { utilityLogo }) };
+    }),
+    storyHash(world.matchId),
+  );
+  const names = new Map(world.seats.map((seat) => [seat.id, seat.name]));
   world.outcomes = rekey(world.outcomes);
   world.selectedSpeeds = rekey(world.selectedSpeeds);
   world.activities = rekey(world.activities);
@@ -1712,7 +1724,6 @@ export function hydrateWorld(value: unknown): World {
     !validGridHeaders(world)
   )
     throw new Error(INCOMPLETE_SAVE);
-  const result = cloneDeep(world);
   if (!validClock(world, ids))
     throw new Error(
       "Multiplayer save contains invalid player speeds or pauses",
@@ -1726,11 +1737,22 @@ export function hydrateWorld(value: unknown): World {
     world.epoch,
     world.grids[0].multiplayer?.territorial?.regionalOpening?.backupW,
   );
+  const result = cloneDeep(world);
+  // Older matches only stored inherited dam records during custom grid setup.
+  if (!world.spec.buildStartingGrid) {
+    result.grids.forEach(({ multiplayer }, index) => {
+      const state = multiplayer?.territorial;
+      const inherited =
+        initial.grids[index].multiplayer?.territorial?.inheritedDams;
+      if (state && inherited && !Object.hasOwn(state, "inheritedDams"))
+        state.inheritedDams = inherited;
+    });
+  }
   if (
-    !validTerritorialOwnership(world, initial) ||
+    !validTerritorialOwnership(result, initial) ||
     // A malformed territorial edge must be rejected before deriving any per-company line list.
     !world.edges.every((edge) => edge && typeof edge === "object") ||
-    !world.grids.every((_grid, i) => validGrid(world, initial, i)) ||
+    !result.grids.every((_grid, i) => validGrid(result, initial, i)) ||
     !validEdges(world, ids, initial)
   )
     throw new Error(INVALID_GRIDS);
@@ -1741,6 +1763,13 @@ export function hydrateWorld(value: unknown): World {
     if (outcome) multiplayer.ending = outcome;
   });
   restoreCommitments(world, result);
+  if (
+    brandedUtilitySeats(result.seats, storyHash(result.matchId)).some(
+      (seat, i) =>
+        seat.name !== result.seats[i].name || !result.seats[i].utilityLogo,
+    )
+  )
+    reassignSeats(result, result.seats);
   return result;
 }
 

@@ -656,7 +656,7 @@ it("keeps map terrain and local offers stable through an off-map Hydro build and
   expect(board(canceled)).toEqual(before);
 });
 
-it("offers only named hydro sites and spends the chosen tile", () => {
+it("offers only named hydro sites and opens the same tile after sale", () => {
   const game = createGame({ scenarioId: 114, seed: 123 });
   currentTick(game)!.cash = 1e12;
   const views = regionalMapViews(game);
@@ -728,7 +728,11 @@ it("offers only named hydro sites and spends the chosen tile", () => {
   )!;
   expect(kept.tile.q).toBe(home.tile.q);
   expect(kept.tile.r).toBe(home.tile.r);
-  expect(kept.reserved).toBe(true);
+  expect(kept.reserved).toBe(false);
+  expect(kept.tile).toMatchObject({
+    hydroSiteId: operating.hydroSiteId,
+    maxPeakW: home.tile.city ? 0 : home.tile.maxPeakW,
+  });
   expect(kept.tile.terrain === "river" || kept.tile.terrain === "lake").toBe(
     true,
   );
