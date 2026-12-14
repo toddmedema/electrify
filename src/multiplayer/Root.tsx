@@ -36,6 +36,7 @@ import { runSaveTransition } from "../SaveSession";
 import HostConnectionWarning from "./HostConnectionWarning";
 import { selectionKey } from "./Browse";
 import { coopSelection, hostSelection, isBrowseCard } from "./Choosing";
+import { readSetupPreferences } from "./SetupPreferences";
 import { useDesktopState } from "../DesktopState";
 import { createCrossplayApi } from "./CrossplayApi";
 import {
@@ -218,9 +219,15 @@ export default function MultiplayerRoot() {
   /** The host shows the scenario screens to the lobby, which friends can join meanwhile. */
   const startChoosing = useCallback(() => {
     setOpen(false);
-    const card = store.getState().card.name;
+    const { card, game } = store.getState();
+    store.dispatch(
+      uiDelta({
+        previewDifficulty:
+          readSetupPreferences(false)?.difficulty ?? game.difficulty,
+      }),
+    );
     choosing.current = true;
-    if (card !== "CUSTOM_GAME") store.dispatch(navigate("CUSTOM_GAME"));
+    if (card.name !== "CUSTOM_GAME") store.dispatch(navigate("CUSTOM_GAME"));
     syncCoop();
     // The saves bar appears once this computer's multiplayer saves are known, including one
     // just written by the match that ended.

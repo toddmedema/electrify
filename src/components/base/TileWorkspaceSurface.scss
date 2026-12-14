@@ -1,3 +1,5 @@
+@use "../../focus-visibility" as focus;
+
 .tileWorkspaceSurface {
   position: absolute;
   z-index: 8;
@@ -272,6 +274,11 @@
     .tileWorkspaceBody {
       flex: 0 0 auto;
       overflow: visible;
+    }
+
+    // Keep the controller ring inside the scrollport, including fractional zoom.
+    .multiplayerTileDetails > .MuiButton-root {
+      scroll-margin-block: focus.$guide-ring-gap + focus.$guide-ring-width + 1px;
     }
   }
 
