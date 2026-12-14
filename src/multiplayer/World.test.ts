@@ -80,6 +80,38 @@ test("reopens a shared dam built on an illustrative regional reservoir", () => {
   ).toEqual(dam);
 });
 
+test("the Hydro catalogue still offers the only reservoir large enough after sale", () => {
+  const peakW = 400e6;
+  const world = createWorld(
+    {
+      ...COOP_TEST_SPEC,
+      customScenario: {
+        ...COOP_TEST_SPEC.customScenario!,
+        facilities: [{ name: "Hydro", fuel: "Hydro", peakW }],
+      },
+    },
+    coopSeats(2),
+    "legacy-catalogue",
+    "first",
+  );
+  const [dam] = world.grids[0].facilities;
+  expect(
+    command(world, 0, {
+      kind: "action",
+      name: "sellFacility",
+      payload: dam.id,
+    }),
+  ).toBeUndefined();
+  const grid = world.grids[0];
+  const [{ tileId }] = grid.retiredRegionalDams!;
+  expect(
+    getHydroAvailability(grid, peakW, undefined, tileId).selected?.id,
+  ).toBe("edward-c-hyatt-us");
+  expect(getHydroAvailability(grid, peakW).selected?.id).toBe(
+    "edward-c-hyatt-us",
+  );
+});
+
 test("rebuilds a sold dam at its original legacy co-op reservoir", () => {
   const world = createWorld(
     {
