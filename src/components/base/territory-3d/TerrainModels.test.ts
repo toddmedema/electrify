@@ -211,6 +211,29 @@ it.each(["arid", "dry", "temperate", "lush"] as const)(
   },
 );
 
+it.each(["arid", "dry", "temperate", "lush"] as const)(
+  "carries %s terrain color to the lake bank",
+  (groundClimate) => {
+    const turf = Float32Array.from(GROUND_PALETTES[groundClimate].turf).join(
+      ",",
+    );
+    for (const adjacentEdges of [0, 1 << 1]) {
+      const { mesh } = getTerrainModel("lake", {
+        adjacentEdges,
+        groundClimate,
+        variant: 1,
+      }).parts[0];
+      const dryColors = new Set<string>();
+      for (let i = 0; i < mesh.positions.length; i += 3) {
+        if (mesh.positions[i + 1] === 0 && mesh.normals[i + 1] === 1)
+          dryColors.add(mesh.colors.slice(i, i + 3).join(","));
+      }
+      expect(dryColors.size).toBe(1);
+      expect(dryColors.has(turf)).toBe(true);
+    }
+  },
+);
+
 it.each(["plains", "hills", "forest", "river", "lake"] as const)(
   "uses dry soil or lush vegetation on exposed %s ground",
   (terrain) => {
