@@ -68,7 +68,7 @@ it.each([1, 7])(
   },
 );
 
-it("frees a cancelled off-map Hydro project and keeps a commissioned claim after save and sale", () => {
+it("releases an off-map Hydro site after cancellation or sale of the commissioned dam", () => {
   const starting = createGame({ scenarioId: 100, seed: 931 });
   currentTick(starting)!.cash = 1e12;
   const facility = {
@@ -106,7 +106,17 @@ it("frees a cancelled off-map Hydro project and keeps a commissioned claim after
   ).toBe(true);
   const retired = dispatch(reopened.game, sellFacility(project.id));
   expect(retired.retiredRegionalDams).toBeUndefined();
-  expect(getBuildFacilityQuote(retired, facility)).toBeUndefined();
+  expect(getBuildFacilityQuote(retired, facility)).toMatchObject(facility);
+  const replacement = dispatch(retired, order);
+  expect(replacement.facilities).toContainEqual(
+    expect.objectContaining({
+      ...facility,
+      yearsToBuildLeft: expect.any(Number),
+    }),
+  );
+  expect(
+    parseSave(JSON.parse(JSON.stringify(serializeSave(replacement)))),
+  ).not.toBeNull();
 });
 
 it("round trips historical and reserved claims through real save validation after sale", () => {
@@ -301,9 +311,40 @@ it("reopens a paid river connection after the commissioned dam is sold", () => {
   expect(plot).toMatchObject({
     tile: { terrain: "river" },
     owned: true,
-    reserved: true,
+    reserved: false,
   });
   expect(plot?.operatingFacility).toBeUndefined();
+  const replacementQuote = projectSiteQuote(
+    reopened!.game,
+    { name: "Hydro", fuel: "Hydro", peakW: dam.peakW },
+    river.id,
+  );
+  expect(replacementQuote.facility).toMatchObject({
+    hydroSiteId: dam.hydroSiteId,
+    peakW: dam.peakW,
+  });
+  if (!replacementQuote.facility || !replacementQuote.tile)
+    throw new Error("Expected a buildable replacement site");
+  const replacement = dispatch(
+    reopened!.game,
+    buildFacility({
+      facility: replacementQuote.facility,
+      financed: false,
+      tileId: river.id,
+      reviewKey: projectReview(reopened!.game, replacementQuote, false)
+        .buildKey,
+    }),
+  );
+  expect(
+    regionalMapViews(replacement).find(({ tile }) => tile.id === river.id),
+  ).toMatchObject({
+    reserved: true,
+    reservoirSite: true,
+    operatingFacility: { hydroSiteId: dam.hydroSiteId, peakW: dam.peakW },
+  });
+  expect(
+    parseSave(JSON.parse(JSON.stringify(serializeSave(replacement)))),
+  ).not.toBeNull();
 });
 
 it("rejects invalid starting Hydro through initialization without silently dropping plants", () => {

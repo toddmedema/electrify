@@ -457,6 +457,20 @@ for (const theme of ["light"] as const) {
       name: "What is reservoir forecast?",
     });
     await help.scrollIntoViewIfNeeded();
+    if (!info.project.use.hasTouch) {
+      const reservoir = water.getByRole("button", {
+        name: "What is reservoir?",
+      });
+      await page.keyboard.press("Tab");
+      await reservoir.focus();
+      await expect(reservoir).toBeFocused();
+      await expect(reservoir).toHaveCSS("outline-style", "none");
+      expect(
+        await reservoir.evaluate(
+          (button) => getComputedStyle(button, "::after").outlineStyle,
+        ),
+      ).toBe("solid");
+    }
     const geometry = await water.evaluate((element) => {
       const reservoir = element.querySelector(".facilityStat dt")!;
       const forecast = element.querySelector(".facilityWaterOutlook dt")!;

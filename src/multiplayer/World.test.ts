@@ -104,6 +104,16 @@ test("co-op logos are unique across viewpoints and follow saved companies to new
   const world = createWorld(COOP_TEST_SPEC, seats, "logo-match", "epoch");
   const logos = roomView(world, "0").game!.multiplayer!.utilityLogos!;
   expect(logos["1"]).toBe("sunburst");
+  expect(roomView(world, "0").game!.multiplayer!.peers).toContainEqual(
+    expect.objectContaining({
+      id: "1",
+      name: "Sunburst",
+      corridor: expect.objectContaining({ name: "Sunburst" }),
+    }),
+  );
+  expect(roomView(world, "0").game!.multiplayer!.clock?.players).toContainEqual(
+    expect.objectContaining({ id: "1", name: "Sunburst" }),
+  );
   expect(new Set(Object.values(logos)).size).toBe(3);
   expect(roomView(world, "1").game!.multiplayer!.utilityLogos).toEqual(logos);
   const restored = restoreWorld(checkpointWorld(world), "claimed", [
@@ -116,6 +126,9 @@ test("co-op logos are unique across viewpoints and follow saved companies to new
     5: logos["1"],
     6: logos["2"],
   });
+  expect(roomView(restored, "4").game!.multiplayer!.peers).toContainEqual(
+    expect.objectContaining({ id: "5", name: "Sunburst" }),
+  );
   seats[2].utilityLogo = "sunburst";
   expect(() =>
     createWorld(COOP_TEST_SPEC, seats, "duplicate", "epoch"),
