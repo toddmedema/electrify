@@ -1,7 +1,7 @@
 import { buildSelectionBorder } from "./BorderGeometry";
 import { getCityBuildingsModel } from "./CityBuildings";
 import { getCityStreetModel } from "./CityStreets";
-import { facingDam, hydroTerrain } from "./HydroWater";
+import { facingDam, hydroTerrain, lakeReservoirTerrain } from "./HydroWater";
 import { MAP_DAM_SCALE, WATERSHED_LEVEL_OFFSETS } from "./WaterSurface";
 import { hailModel, hailstoneRise } from "./Hailstones";
 import { TICK_MS } from "../../../Constants";
@@ -1487,6 +1487,68 @@ it("raises river and lake water in the same draw passes when the watershed gets 
   expect(wet.drawCalls).toBe(dry.drawCalls);
   expect(gl.bufferSubData).not.toHaveBeenCalled();
   expect(callbacks.size).toBe(0);
+  renderer.dispose();
+});
+
+it("shades joined reservoir water like the tailwater while applying independent heights", () => {
+  const { renderer, gl } = setup();
+  const lake = getTerrainModel("lake", { ports: [1, 4] });
+  const start: MapInstance = {
+    id: "terrain:dam",
+    model: hydroTerrain(lake, 3, true),
+    position: [0, 0, 0],
+    active: false,
+    fog: 0,
+  };
+  const basin = {
+    ...start,
+    id: "terrain:reservoir",
+    model: lakeReservoirTerrain(lake),
+    position: [-1, 0, 0] as const,
+  };
+  const render = (fill: number | undefined, weatherLevel: number) => {
+    const waterOnly = (instance: MapInstance) => ({
+      ...instance,
+      waterLevel: fill,
+      model: {
+        ...instance.model,
+        parts: instance.model.parts.filter(
+          (part) => part.material === "river-water" || part.waterLevelRange,
+        ),
+      },
+    });
+    renderer.update([waterOnly(start), waterOnly(basin)], {
+      ...frame,
+      weather: {
+        rain: 0,
+        snowfall: 0,
+        cloud: 0,
+        wind: 0,
+        waterLevel: weatherLevel,
+        snowpack: 0,
+      },
+    });
+    gl.bufferSubData.mockClear();
+    flush(0);
+    const poses = gl.bufferSubData.mock.calls.flatMap(([, , data]) =>
+      Array.from({ length: data.length / 24 }, (_, i) => data[i * 24 + 22]),
+    );
+    expect(new Set(poses).size).toBe(1);
+
+    const drawn = renderer.diagnostics(true).scene!;
+    const [level] = drawn.find(({ id }) => id === basin.id)!.waterSurfaceY!;
+    const dam = drawn.find(({ id }) => id === start.id)!.waterSurfaceY!;
+    const tailwater = WATERSHED_LEVEL_OFFSETS[weatherLevel];
+    expect(dam).toEqual(expect.arrayContaining([level]));
+    expect(
+      dam.find((height) => Math.abs(height - tailwater) < 1e-7),
+    ).toBeDefined();
+    return level;
+  };
+
+  expect(render(0, 1)).toBeCloseTo(WATERSHED_LEVEL_OFFSETS[0]);
+  expect(render(1, 0)).toBeCloseTo(WATERSHED_LEVEL_OFFSETS[1]);
+  expect(render(undefined, 1)).toBeCloseTo(WATERSHED_LEVEL_OFFSETS[1]);
   renderer.dispose();
 });
 
