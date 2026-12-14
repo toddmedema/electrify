@@ -173,8 +173,7 @@ export default function CouchSeat() {
                 <p role="status">Preparing your company…</p>
               )}
             </div>
-            {/* The frozen grid stays mounted behind the result so the company's
-                map remains visible instead of the whole window turning to text. */}
+            {/* Keep the frozen map mounted and put entry focus on the result action. */}
             {loaded && !loadError && ending && (
               <Dialog
                 open
@@ -196,6 +195,7 @@ export default function CouchSeat() {
                 </DialogContent>
                 <DialogActions>
                   <Button
+                    autoFocus
                     onClick={() => void client.leave().catch(() => undefined)}
                   >
                     Save & Quit for everyone
