@@ -1065,11 +1065,7 @@ it("keeps surviving company badge and map colors after an earlier seat retires",
         onSpeedChange={noop}
       />
       <TerritoryTilePurchasesProvider game={game}>
-        <TerritoryHexMap
-          game={game}
-          views={territoryTileViews(game)}
-          onSelect={noop}
-        />
+        <TerritoryHexMap game={game} views={boardViews(game)} onSelect={noop} />
       </TerritoryTilePurchasesProvider>
     </Provider>
   );
@@ -1077,9 +1073,7 @@ it("keeps surviving company badge and map colors after an earlier seat retires",
     const cash = screen.getByText(formatMoneyStable(currentTick(game)!.cash));
     // eslint-disable-next-line testing-library/no-node-access -- The decorative badge sits beside cash.
     const badge = cash.previousElementSibling as HTMLElement;
-    const map = screen.getByLabelText(
-      "Terrain, structures and utility ownership",
-    );
+    const map = screen.getByLabelText("Terrain and grid facilities");
     return {
       badge: badge.style.filter,
       local: map.style.getPropertyValue("--territory-owner-you"),
