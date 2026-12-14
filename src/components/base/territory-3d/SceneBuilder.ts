@@ -710,7 +710,12 @@ export class SceneBuilder {
           cell.cityStreets = { ...cell.cityStreets, onPlayerGrid: onCityGrid };
         instances.push(cell.cityStreets);
       }
-      if (cell.cityBuildings) {
+      // A city fitted onto a narrow water bank can have no room for any further building.
+      if (
+        cell.cityBuildings?.model.parts.some(
+          ({ mesh }) => mesh.positions.length,
+        )
+      ) {
         if (cell.cityBuildings.onPlayerGrid !== onCityGrid)
           cell.cityBuildings = {
             ...cell.cityBuildings,
