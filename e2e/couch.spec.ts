@@ -241,12 +241,12 @@ test("TV controllers join, pick separate logos and start in a different region",
   await findWithController(couch, page, finland);
   await couch.input({ "101": ["confirm"] });
   const helsinki = page.getByRole("button", {
-    name: "Helsinki, Finland",
+    name: "Helsinki (Helsingfors), Finland",
     exact: true,
   });
   await expect(helsinki).toBeFocused();
   await couch.input({ "101": ["confirm"] });
-  await expect(location).toHaveText("Helsinki, Finland");
+  await expect(location).toHaveText("Helsinki (Helsingfors), Finland");
   await expect(location).toBeFocused();
   const difficulty = page.getByRole("combobox", {
     name: "Difficulty",
@@ -303,7 +303,7 @@ test("TV controllers join, pick separate logos and start in a different region",
     "true",
   );
   await couch.input({ "101": ["confirm"], "202": ["confirm"] });
-  await expect(location).toHaveText("Helsinki, Finland");
+  await expect(location).toHaveText("Helsinki (Helsingfors), Finland");
   await expect(difficulty).toHaveText("Medium");
   await expect(startingGrid).toHaveText("Regional blend");
 

@@ -249,6 +249,7 @@ it.each([
   "SF",
   "HNL",
   "Delhi",
+  "Bengaluru",
   "Reykjavik",
   "Phoenix",
   "Johannesburg",

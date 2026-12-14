@@ -208,6 +208,7 @@ function writeIndex(fetched) {
     cities[city.id] = {
       id: city.id,
       name: displayName(city),
+      ...(city.aliases?.length ? { aliases: city.aliases } : {}),
       region: city.region,
       country: city.country,
       ...(city.admin ? { admin: city.admin } : {}),

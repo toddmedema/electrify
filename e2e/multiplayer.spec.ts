@@ -519,7 +519,10 @@ test(
     const city = host.getByRole("combobox", { name: "Search playable cities" });
     await city.fill("Helsinki");
     await host
-      .getByRole("option", { name: "Helsinki, Finland", exact: true })
+      .getByRole("option", {
+        name: "Helsinki (Helsingfors), Finland",
+        exact: true,
+      })
       .click();
     const picks = [
       ["Difficulty", "Hard"],
@@ -544,7 +547,7 @@ test(
     await entry(host).click();
     await campaign.create(host);
 
-    await expect(city).toHaveValue("Helsinki, Finland");
+    await expect(city).toHaveValue("Helsinki (Helsingfors), Finland");
     for (const [label, choice] of picks)
       await expect(
         host.getByRole("combobox", { name: label, exact: true }),
@@ -740,9 +743,12 @@ test(
     await expect(
       guest.getByRole("button", { name: "I'm ready" }),
     ).toBeDisabled();
-    await city.fill("Helsinki");
+    await city.fill("Helsingfors");
     await host
-      .getByRole("option", { name: "Helsinki, Finland", exact: true })
+      .getByRole("option", {
+        name: "Helsinki (Helsingfors), Finland",
+        exact: true,
+      })
       .click();
     await expect(
       guest.getByText(
