@@ -80,9 +80,11 @@ import { getHydroAvailability } from "../../data/HydroSites";
 import { regionalMapViews } from "../../helpers/RegionalMap";
 import { withTerritoryCatalogueLimits } from "../../helpers/ProjectBuild";
 import {
+  multiplayerAdjacentClaimQuotes,
   multiplayerBuildAvailability,
   multiplayerHydroAvailability,
   multiplayerTerritoryTile,
+  withMultiplayerProjectClaims,
 } from "../../helpers/MultiplayerTerritory";
 import { GENERATORS } from "../../data/Facilities";
 import {
@@ -1319,6 +1321,10 @@ function BuildGenerators(props: Props): React.JSX.Element {
       ? getTerritoryTile(props.lockedTileId)?.territoryId
       : undefined) ?? rememberedTerritoryId;
   const { onPickSite, buildGuide } = props;
+  const planningGame =
+    onPickSite && territorial
+      ? withMultiplayerProjectClaims(game, multiplayerAdjacentClaimQuotes(game))
+      : game;
   const territoryNetwork = hasTerritoryNetwork(game) && !onPickSite;
   const memoryKey = onPickSite ? "project.generators" : "generators";
   const specialSite = territoryNetwork
@@ -1409,7 +1415,7 @@ function BuildGenerators(props: Props): React.JSX.Element {
   } = forecast ?? EMPTY_FORECAST;
   const hydroSize = exactSizeFor("Hydro") ?? sliderTickToW(shownSliderTick);
   const hydroAvailability = territorial
-    ? multiplayerHydroAvailability(game, hydroSize, tileId)
+    ? multiplayerHydroAvailability(planningGame, hydroSize, tileId)
     : getHydroAvailability(
         game,
         hydroSize,
@@ -1427,7 +1433,7 @@ function BuildGenerators(props: Props): React.JSX.Element {
     hydroSiteMaximum.maxPeakW >= legacyBounds.minW;
   const quoteGenerators = (capacity: number) =>
     GENERATORS(
-      game,
+      planningGame,
       capacity,
       windSpeeds,
       solarIrradiances,
@@ -1468,7 +1474,7 @@ function BuildGenerators(props: Props): React.JSX.Element {
     shownGenerators.map((generator) => [
       generator.name,
       territorial
-        ? multiplayerBuildAvailability(game, generator, tileId)
+        ? multiplayerBuildAvailability(planningGame, generator, tileId)
         : territoryNetwork
           ? territoryBuildAvailability(game, generator, territoryId, tileId)
           : undefined,

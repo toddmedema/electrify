@@ -319,20 +319,69 @@ it("reports staged retrofit output rather than an outage in the inspector", () =
   facility.upgradeInProgress = {
     upgrade: "coldWeatherPackage",
     cost: 1e6,
-    startsMinute: game.date.minute,
+    startsMinute: game.date.minute - 100,
     completesMinute: game.date.minute + 100,
   };
   const { target, badge } = show(game, facility.tileId!, {
     "network.showStatusLayer": true,
   });
   expect(badge()).toHaveAttribute("data-facility-status", "producing");
+  expect(
+    decorativeChild(badge()!, ".facilityMapUpgradeProgressFill"),
+  ).toHaveAttribute("width", "46");
+  expect(target).toHaveAccessibleDescription(
+    expect.stringContaining("50% complete"),
+  );
   expect(target).toHaveAccessibleDescription(
     expect.stringContaining("Generating; retrofit in progress"),
   );
   fireEvent.click(target);
   const inspector = within(screen.getByRole("dialog"));
   expect(inspector.getByText("Generating; retrofit in progress")).toBeVisible();
+  expect(
+    inspector.getByRole("progressbar", { name: "Retrofit progress" }),
+  ).toHaveAttribute("aria-valuenow", "50");
   expect(inspector.getByText(/^20\/.*MW · \d+%$/)).toBeVisible();
+});
+
+it("shows added-capacity progress in the tile inspector while the plant runs", () => {
+  const { game, facility } = ready();
+  facility.expansionInProgress = {
+    projectSequence: 1,
+    targetSize: facility.peakW + 1e6,
+    targetPeakW: facility.peakW + 1e6,
+    cost: 1e6,
+    annualOperatingCostDelta: 0,
+    costPerStartDelta: 0,
+    startsMinute: game.date.minute,
+    yearsToBuild: 1,
+    yearsToBuildLeft: 0.75,
+    quoteKey: "capacity-upgrade",
+  };
+  const { target, badge, updateGame } = show(game, facility.tileId!, {
+    "network.showStatusLayer": true,
+  });
+  expect(badge()).toHaveAttribute("data-facility-status", "producing");
+  expect(target).toHaveAccessibleDescription(
+    expect.stringContaining("25% complete"),
+  );
+  fireEvent.click(target);
+  const inspector = within(screen.getByRole("dialog"));
+  expect(
+    inspector.getByText("Generating; capacity upgrade in progress"),
+  ).toBeVisible();
+  expect(
+    inspector.getByRole("progressbar", { name: "Capacity upgrade progress" }),
+  ).toHaveAttribute("aria-valuenow", "25");
+  updateGame({
+    ...game,
+    facilities: game.facilities.map((plant) =>
+      plant.id === facility.id
+        ? { ...plant, expansionInProgress: undefined }
+        : plant,
+    ),
+  });
+  expect(inspector.queryByRole("progressbar")).toBeNull();
 });
 
 it("shows the foreign facility without an unavailable status", () => {
@@ -389,13 +438,19 @@ it("toggles map names and the construction badge independently", () => {
   const toggle = screen.getByRole("checkbox", { name: "Facility status" });
   expect(toggle).not.toBeChecked();
   fireEvent.click(toggle);
-  expect(badge()).toHaveAttribute("data-facility-status", "construction");
+  expect(badge()).toHaveAttribute("data-facility-status", "producing");
+  expect(
+    decorativeChild(badge()!, ".facilityMapUpgradeProgressFill"),
+  ).toBeInTheDocument();
   expect(within(city).getByText("Winooski")).toBeVisible();
   const names = screen.getByRole("checkbox", { name: "Names" });
   fireEvent.click(names);
   expect(within(city).queryByText("Winooski")).not.toBeInTheDocument();
   expect(city).toHaveAccessibleName(cityName);
-  expect(badge()).toHaveAttribute("data-facility-status", "construction");
+  expect(badge()).toHaveAttribute("data-facility-status", "producing");
+  expect(
+    decorativeChild(badge()!, ".facilityMapUpgradeProgressFill"),
+  ).toBeInTheDocument();
   fireEvent.click(toggle);
   expect(badge()).toBeNull();
   expect(within(city).queryByText("Winooski")).not.toBeInTheDocument();

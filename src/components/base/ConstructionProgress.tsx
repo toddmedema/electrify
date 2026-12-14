@@ -1,4 +1,7 @@
 import * as React from "react";
+import type { FacilityOperatingType } from "../../Types";
+import { MINUTES_PER_MONTH } from "../../helpers/DateTime";
+import { isUpgradingAt, upgradeProgress } from "../../helpers/Hazards";
 
 export function constructionFraction({
   yearsToBuild,
@@ -13,6 +16,35 @@ export function constructionFraction({
     0,
     Math.min(1, (yearsToBuild - yearsToBuildLeft) / yearsToBuild),
   );
+}
+
+/** Work on an existing facility follows its own clock, independent of output and pause. */
+export function facilityUpgradeWork(
+  facility: FacilityOperatingType,
+  minute: number,
+) {
+  if (facility.yearsToBuildLeft > 0) return undefined;
+  const retrofit = facility.upgradeInProgress;
+  if (retrofit && isUpgradingAt(facility, minute)) {
+    return {
+      label: "Retrofit progress",
+      progress: upgradeProgress(retrofit, minute),
+      monthsLeft: Math.ceil(
+        (retrofit.completesMinute - minute) / MINUTES_PER_MONTH,
+      ),
+    };
+  }
+  const expansion = facility.expansionInProgress;
+  if (expansion && expansion.yearsToBuildLeft > 0) {
+    const progress = constructionFraction(expansion);
+    if (progress !== undefined) {
+      return {
+        label: "Capacity upgrade progress",
+        progress,
+        monthsLeft: Math.ceil(expansion.yearsToBuildLeft * 12),
+      };
+    }
+  }
 }
 
 /**

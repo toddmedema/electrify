@@ -559,15 +559,6 @@
   flex-shrink: 0;
   gap: 4px;
 }
-.facilitySelectionSlot {
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  flex-shrink: 0;
-  width: 40px;
-  height: 20px;
-  color: var(--interactive-blue);
-}
 .facilityContextMenu .MuiMenuItem-root {
   min-height: 40px;
   max-width: min(360px, calc(100vw - 32px));

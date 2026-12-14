@@ -847,12 +847,13 @@ export function regionalTileCoordinates(
 /**
  * Sites a project may use. A technology that needs a physical resource (see `requiredTerrain`)
  * is offered only the vacant tiles that have it. It never falls back to ordinary land, so a map
- * without that resource offers no site rather than a wrong one. Other technologies use the
- * vacant land already connected to the city.
+ * without that resource offers no site rather than a wrong one. Other technologies use vacant
+ * land connected to the city or, when buying a connection, vacant land they can connect.
  */
 export function regionalProjectSites(
   views: readonly TerritoryTileView[],
   facility: Pick<FacilityShoppingType, "name" | "fuel" | "peakWh">,
+  includeConnectable = false,
 ): Array<Extract<TerritoryTileDefinition, { maxPeakW: number }>> {
   const available = views.filter(
     (
@@ -875,7 +876,11 @@ export function regionalProjectSites(
             !tile.passageOnly &&
             (!conventionalHydro || tile.siteKind === "hydro"),
         )
-      : available.filter(({ buildSite }) => buildSite)
+      : available.filter(
+          ({ buildSite, connectable, tile }) =>
+            buildSite ||
+            (includeConnectable && connectable && buildingLand(tile)),
+        )
   ).map(({ tile }) => tile);
 }
 
@@ -883,8 +888,9 @@ export const regionalProjectSite = (
   views: readonly TerritoryTileView[],
   facility: Pick<FacilityShoppingType, "name" | "fuel" | "peakWh">,
   id: TerritoryTileId,
+  includeConnectable = false,
 ) =>
-  regionalProjectSites(views, facility).find(
+  regionalProjectSites(views, facility, includeConnectable).find(
     ({ id: candidate }) => candidate === id,
   );
 

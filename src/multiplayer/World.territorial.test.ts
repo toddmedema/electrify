@@ -22,7 +22,13 @@ import { sizeCustomGameFleet } from "../helpers/CustomGameFleet";
 import { generateNewTimeline } from "../reducers/Game";
 import { GENERATORS, STORAGE, getBuildFacilityQuote } from "../data/Facilities";
 import { facilityConstructionReview } from "../helpers/FacilityConstructionReview";
-import { selectProject } from "../helpers/ProjectBuild";
+import {
+  projectMapSites,
+  projectReview,
+  projectSiteCapitalCost,
+  projectSiteQuote,
+  selectProject,
+} from "../helpers/ProjectBuild";
 import { hexRadius, regionalHexes } from "../data/RegionalGeography";
 import { peerCorridorId } from "../data/Multiplayer";
 import { facilityExpansionQuote } from "../helpers/FacilityExpansion";
@@ -39,7 +45,10 @@ import {
 import * as territorialSites from "../helpers/MultiplayerTerritory";
 import { getTerrainModifiers } from "../helpers/TerrainModifiers";
 import { HEX_NEIGHBORS } from "../helpers/HexNeighbors";
-import { territoryHexDistance } from "../helpers/TerritoryTiles";
+import {
+  territoryHexDistance,
+  tileFitsFacility,
+} from "../helpers/TerritoryTiles";
 import { withRegionalStartingFleet } from "../helpers/RegionalStartingFleet";
 import {
   COOP_TEST_SPEC,
@@ -1675,6 +1684,151 @@ test("opening forecasts reflect each company's wind site before anyone acts", ()
   expect(forest).toBeDefined();
   expect(hills!.currentSupply).toBeGreaterThan(forest!.currentSupply);
   expect(hills!.nextSupply).toBeGreaterThan(forest!.nextSupply);
+});
+
+const adjacentSolar = { name: "Solar", fuel: "Sun", peakW: 1e6 } as const;
+
+test("co-op project maps price buildable adjacent tiles alongside owned sites", () => {
+  const world = create();
+  const game = roomView(world, "0").game!;
+  const views = multiplayerTerritoryViews(game);
+  const candidate = views.find(
+    ({ tile, connectable, reserved }) =>
+      connectable && !reserved && tileFitsFacility(tile, adjacentSolar),
+  )!;
+  const claim = multiplayerClaimQuote(game, candidate.tile.id)!;
+  const sites = projectMapSites(game, adjacentSolar, views);
+  expect(sites.get(candidate.tile.id)).toMatchObject({
+    owned: false,
+    connection: claim,
+    connectionCost: claim.price,
+  });
+  const offered = sites.get(candidate.tile.id)!;
+  expect(projectSiteQuote(game, adjacentSolar, candidate.tile.id)).toEqual(
+    offered,
+  );
+  expect(projectSiteCapitalCost(offered)).toBe(
+    offered.facility.buildCost + claim.price,
+  );
+  expect([...sites.values()].some(({ owned }) => owned)).toBe(true);
+  expect(
+    [...sites.values()].every(({ tile }) =>
+      views.some(
+        (view) => view.tile.id === tile.id && (view.owned || view.connectable),
+      ),
+    ),
+  ).toBe(true);
+});
+
+test.each([
+  [false, false],
+  [false, true],
+  [true, false],
+])(
+  "the host settles a combined claim and build with starting-grid=%s, financed=%s",
+  (buildingStartingGrid, financed) => {
+    const world = createWorld(
+      {
+        ...COOP_TEST_SPEC,
+        territorialVersion: 1,
+        buildStartingGrid: buildingStartingGrid,
+      },
+      coopSeats(2),
+      "adjacent-build",
+      "opening",
+    );
+    const game = roomView(world, "0").game!;
+    const candidate = multiplayerTerritoryViews(game).find(
+      ({ tile, connectable, reserved }) =>
+        connectable && !reserved && tileFitsFacility(tile, adjacentSolar),
+    )!.tile;
+    const claim = multiplayerClaimQuote(game, candidate.id)!;
+    const facility = getBuildFacilityQuote(
+      game,
+      adjacentSolar,
+      undefined,
+      candidate.id,
+    )!;
+    const construction = facilityConstructionReview(
+      game,
+      facility,
+      financed,
+      candidate.id,
+    );
+    const order = {
+      facility: adjacentSolar,
+      tileId: candidate.id,
+      financed,
+      reviewKey: construction.key,
+      connectionQuoteKey: claim.quoteKey,
+    };
+    const before = currentTick(world.grids[0])!.cash;
+    const required = claim.price + construction.terms.amountDue;
+    const short = hydrateWorld(save(world));
+    currentTick(short.grids[0])!.cash = required - 1;
+    expect(action(short, "0", "buildFacility", order)).toMatch(/cash/i);
+    expect(currentTick(short.grids[0])!.cash).toBe(required - 1);
+    expect(short.grids[0].multiplayer!.territorial!.claims).toEqual([]);
+    expect(short.grids[0].facilities).toHaveLength(game.facilities.length);
+    expect(
+      action(world, "0", "buildFacility", { ...order, reviewKey: "old terms" }),
+    ).toMatch(/review/i);
+    expect(currentTick(world.grids[0])!.cash).toBe(before);
+
+    expect(action(world, "0", "buildFacility", order)).toBeUndefined();
+    const built = world.grids[0];
+    expect(built.facilities).toHaveLength(game.facilities.length + 1);
+    expect(built.facilities[0]).toMatchObject({
+      name: "Solar",
+      tileId: candidate.id,
+    });
+    expect(built.facilities[0].yearsToBuildLeft > 0).toBe(
+      !buildingStartingGrid,
+    );
+    expect(currentTick(built)!.cash).toBeCloseTo(before - required, 2);
+    const claims = [
+      { tileId: candidate.id, price: claim.price, minute: game.date.minute },
+    ];
+    expect(built.multiplayer!.territorial!.claims).toEqual(claims);
+    expect(
+      roomView(world, "1").game!.multiplayer!.tileOwners![candidate.id]?.seat,
+    ).toBe("0");
+    expect(
+      hydrateWorld(save(world)).grids[0].multiplayer!.territorial!.claims,
+    ).toEqual(claims);
+    expect(action(world, "0", "buildFacility", order)).toMatch(
+      /unavailable|changed/i,
+    );
+    expect(currentTick(world.grids[0])!.cash).toBeCloseTo(before - required, 2);
+  },
+);
+
+test("a competing shared claim invalidates the combined order without charging the loser", () => {
+  const world = create();
+  const first = roomView(world, "0").game!;
+  const candidate = multiplayerTerritoryTiles(first).find(
+    (tile) =>
+      tileFitsFacility(tile, adjacentSolar) &&
+      multiplayerClaimQuote(first, tile.id),
+  )!;
+  const reviewed = projectSiteQuote(first, adjacentSolar, candidate.id);
+  if (!reviewed.facility || !reviewed.connection)
+    throw new Error("Expected a shared adjacent quote");
+  const order = {
+    facility: adjacentSolar,
+    tileId: candidate.id,
+    financed: false,
+    reviewKey: projectReview(first, reviewed, false).buildKey,
+    connectionQuoteKey: reviewed.connection.quoteKey,
+  };
+  const cash = currentTick(world.grids[0])!.cash;
+  claimUntil(world, "1", ({ id }) => id === candidate.id);
+  expect(action(world, "0", "buildFacility", order)).toMatch(/unavailable/i);
+  expect(currentTick(world.grids[0])!.cash).toBe(cash);
+  expect(world.grids[0].facilities).toHaveLength(first.facilities.length);
+  expect(
+    roomView(world, "0").game!.multiplayer!.tileOwners![candidate.id]?.seat,
+  ).toBe("1");
 });
 
 test("a host orders competing claims and charges only the winning company", () => {

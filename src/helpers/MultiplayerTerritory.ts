@@ -974,6 +974,15 @@ const canClaimTile = (
   !owned.has(tile.id) &&
   neighbors(tile).some((neighbor) => owned.has(neighbor));
 
+function quoteClaim(tile: BoardTile) {
+  const price = claimPrice[tile.terrain];
+  return {
+    tileId: tile.id,
+    price,
+    quoteKey: `territorial-v1:${tile.id}:${price}`,
+  };
+}
+
 export function multiplayerClaimQuote(game: GameType, id: unknown) {
   const tile = multiplayerTerritoryTile(game, id);
   if (
@@ -981,11 +990,45 @@ export function multiplayerClaimQuote(game: GameType, id: unknown) {
     !canClaimTile(game, tile, new Set(multiplayerOwnedTileIds(game)))
   )
     return undefined;
-  const price = claimPrice[tile.terrain];
+  return quoteClaim(tile);
+}
+
+export function multiplayerAdjacentClaimQuotes(game: GameType) {
+  const board = territories(game);
+  if (!board) return [];
+  const owned = new Set(multiplayerOwnedTileIds(game));
+  return [...board.byId.values()].flatMap((tile) =>
+    canClaimTile(game, tile, owned) ? [quoteClaim(tile)] : [],
+  );
+}
+
+/** Use prospective rights for site and Hydro inventory pricing without spending cash. */
+export function withMultiplayerProjectClaims(
+  game: GameType,
+  claims: readonly Pick<
+    TerritorialState["claims"][number],
+    "tileId" | "price"
+  >[],
+): GameType {
+  const multiplayer = game.multiplayer;
+  const territory = multiplayer?.territorial;
+  if (!multiplayer || !territory || !claims.length) return game;
   return {
-    tileId: tile.id,
-    price,
-    quoteKey: `territorial-v1:${tile.id}:${price}`,
+    ...game,
+    multiplayer: {
+      ...multiplayer,
+      territorial: {
+        ...territory,
+        claims: [
+          ...territory.claims,
+          ...claims.map(({ tileId, price }) => ({
+            tileId,
+            price,
+            minute: game.date.minute,
+          })),
+        ],
+      },
+    },
   };
 }
 

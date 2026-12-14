@@ -62,9 +62,11 @@ it("builds and restores a regional project on the selected plot", () => {
   currentTick(game)!.cash = 1e9;
   const project = { name: "Solar", fuel: "Sun", peakW: 30e6 } as const;
   const views = regionalMapViews(game);
-  const sites = projectMapSites(game, project, views);
-  expect(sites.size).toBeGreaterThanOrEqual(2);
-  const { tile, facility } = [...sites.values()][1];
+  const connected = [...projectMapSites(game, project, views).values()].filter(
+    ({ owned }) => owned,
+  );
+  expect(connected.length).toBeGreaterThanOrEqual(2);
+  const { tile, facility } = connected[1];
   const order = { facility, financed: false, tileId: tile.id };
   const built = gameReducer(game, buildFacility(order));
   const plant = built.facilities.find(({ tileId }) => tileId === tile.id)!;
@@ -432,7 +434,12 @@ it.each([
       selectProject(option!),
       "green-uplands:site-1",
     );
-    if (!quote.facility || !quote.connection) throw new Error(quote.reason);
+    if (
+      !quote.facility ||
+      !quote.connection ||
+      !("connectionMinute" in quote.connection)
+    )
+      throw new Error(quote.reason);
     const review = projectReview(game, quote, financed);
     const facilityOnly = facilityConstructionReview(
       game,

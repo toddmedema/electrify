@@ -816,6 +816,35 @@ describe("weather hazards in the fleet", () => {
     });
   }
 
+  it("shows capacity upgrade progress alongside the plant's output in Fleet", () => {
+    const game = gameWithSolar();
+    const facility = game.facilities[0];
+    facility.yearsToBuildLeft = 0;
+    facility.currentW = facility.peakW / 2;
+    facility.expansionInProgress = {
+      projectSequence: 1,
+      targetSize: facility.peakW + 1e6,
+      targetPeakW: facility.peakW + 1e6,
+      cost: 1e6,
+      annualOperatingCostDelta: 0,
+      costPerStartDelta: 0,
+      startsMinute: game.date.minute,
+      yearsToBuild: 1,
+      yearsToBuildLeft: 0.75,
+      quoteKey: "capacity-upgrade",
+    };
+    renderFacilities(game, null);
+    const row = screen.getByRole("button", {
+      name: new RegExp(`^Inspect ${facility.name}`),
+    });
+    // The visual meter repeats progress from the row and is hidden from assistive technology.
+    // eslint-disable-next-line testing-library/no-node-access
+    expect(row.querySelector(".constructionProgressFill")).toHaveStyle({
+      width: "25%",
+    });
+    expect(row).toHaveTextContent(/50%/);
+  });
+
   it("shows an upgrading plant's progress and lets the player cancel it", async () => {
     const state = gameWithSolar();
     const gas = state.facilities.find((f) => f.fuel === "Natural Gas")!;
@@ -1401,7 +1430,7 @@ describe("mouse facility selection", () => {
     await waitFor(() => expect(rows()[0]).toHaveFocus());
   });
 
-  it("marks selected rows with a check and separates toggling from inspection", async () => {
+  it("highlights selected rows without a checkmark and separates toggling from inspection", async () => {
     renderFacilities(fleet(), null);
     fireEvent.click(rows()[0]);
     expect(screen.queryByRole("checkbox")).toBeNull();
@@ -1410,6 +1439,9 @@ describe("mouse facility selection", () => {
     expect(screen.queryByRole("checkbox")).toBeNull();
     expect(rows()[0]).toHaveAttribute("aria-pressed", "true");
     expect(rows()[2]).toHaveAttribute("aria-pressed", "true");
+    // The removed checkmark was decorative and had no accessible role.
+    // eslint-disable-next-line testing-library/no-node-access
+    expect(rows()[2].querySelector(".facilitySelectionSlot")).toBeNull();
     fireEvent.click(rows()[1], { metaKey: true });
     fireEvent.keyUp(document.body, { key: "Meta" });
     expect(
@@ -1949,7 +1981,7 @@ it("keeps a running plant's reading and glyph while showing capacity constructio
   expect(
     within(row).getByRole("img", { name: `${plant.name} running` }),
   ).toBeInTheDocument();
-  expect(row).toHaveTextContent("Upgrading ·");
+  expect(row).toHaveTextContent("Upgrading 0% ·");
   expect(row).toHaveTextContent("50%");
   expect(row).not.toHaveTextContent("offline for an upgrade");
 });
