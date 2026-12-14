@@ -27,7 +27,19 @@ function validateCheckpoint(json) {
     throw new Error("Incompatible multiplayer checkpoint");
   const spec = savedMatchSpec(input);
   matchLocations(spec, input.seats?.length ?? 0).forEach(loadSimData);
-  hydrateWorld(input);
+  const hydrated = hydrateWorld(input);
+  // Lobby names belong to the account. Checkpoints carry canonical company branding.
+  if (
+    input.seats.some(({ id, name, utilityLogo }, i) => {
+      const company = hydrated.seats[i];
+      return (
+        id !== company.id ||
+        name !== company.name ||
+        utilityLogo !== company.utilityLogo
+      );
+    })
+  )
+    throw new Error("Inconsistent company branding");
   const { matchId, epoch, revision, schema, gameSchema, rules, seats } = input;
   const scenarioDigest = createHash("sha256")
     .update(canonicalRuleJson(spec))

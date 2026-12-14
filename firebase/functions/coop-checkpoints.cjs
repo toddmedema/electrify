@@ -103,7 +103,7 @@ async function validateCheckpoint(bytes, runtimePath = defaultValidatorPath) {
 }
 
 function validateWorld(world, room) {
-  const seats = new Map(room.members.map(({ id, name }) => [id, name]));
+  const seats = new Set(room.members.map(({ id }) => id));
   if (
     !world ||
     world.schema !== 3 ||
@@ -115,9 +115,10 @@ function validateWorld(world, room) {
     world.epoch !== room.epoch ||
     world.rules !== room.rules ||
     !Array.isArray(world.seats) ||
+    room.members.length !== seats.size ||
     world.seats.length !== seats.size ||
     new Set(world.seats.map((seat) => seat?.id)).size !== seats.size ||
-    !world.seats.every((seat) => seat && seats.get(seat.id) === seat.name) ||
+    !world.seats.every((seat) => seat && seats.has(seat.id)) ||
     !HASH.test(world.scenarioDigest)
   )
     refuse("invalid-checkpoint");
@@ -273,7 +274,9 @@ async function publish(context, body) {
       (head.matchId !== matchId ||
         head.scenarioDigest !== scenarioDigest ||
         !head.seats.every(
-          (entry, index) => entry.id === fields.seats[index]?.id,
+          (entry, index) =>
+            entry.id === fields.seats[index]?.id &&
+            entry.name === fields.seats[index].name,
         ) ||
         (head.epoch === epoch &&
           (head.revision > revision ||
