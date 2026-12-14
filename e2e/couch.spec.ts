@@ -169,6 +169,22 @@ test("TV controllers join, pick separate logos and start in a different region",
   await expect(logoGrids(setup)).toHaveCount(2);
   const p1 = logoGrids(setup).nth(0);
   const p2 = logoGrids(setup).nth(1);
+  const p1Sunburst = p1
+    .getByRole("button", { name: "Sunburst" })
+    .locator("img");
+  const p2Sunburst = p2
+    .getByRole("button", { name: "Sunburst" })
+    .locator("img");
+  await expect(p1Sunburst).toHaveCSS("width", "34px");
+  const violet = await p1Sunburst.evaluate(
+    (img) => getComputedStyle(img).filter,
+  );
+  const copper = await p2Sunburst.evaluate(
+    (img) => getComputedStyle(img).filter,
+  );
+  expect(violet).toContain("url(");
+  expect(copper).toContain("url(");
+  expect(violet).not.toBe(copper);
   await couch.input({ "202": ["down"] });
   await expect(p1.getByRole("button", { name: "Sunburst" })).toHaveAttribute(
     "data-couch-cursor",
@@ -272,6 +288,25 @@ test("TV controllers join, pick separate logos and start in a different region",
   await couch.input({ "101": ["confirm"] });
   await expect(startingGrid).toHaveText("Regional blend");
 
+  await page.getByRole("button", { name: "Back", exact: true }).click();
+  await expect(local).toBeVisible();
+  await local.click();
+  await expect(coOpTitle(page)).toBeVisible();
+  await holdToJoin(couch, "101", "202");
+  await expect(logoGrids(setup)).toHaveCount(2);
+  await expect(p1.getByRole("button", { name: "Sunburst" })).toHaveAttribute(
+    "data-couch-cursor",
+    "true",
+  );
+  await expect(p2.getByRole("button", { name: "Plume" })).toHaveAttribute(
+    "data-couch-cursor",
+    "true",
+  );
+  await couch.input({ "101": ["confirm"], "202": ["confirm"] });
+  await expect(location).toHaveText("Helsinki, Finland");
+  await expect(difficulty).toHaveText("Medium");
+  await expect(startingGrid).toHaveText("Regional blend");
+
   await expect(startCoop(page)).toBeEnabled({ timeout: 30000 });
   await findWithController(couch, page, startCoop(page), "down");
   await couch.input({ "101": ["confirm"] });
@@ -308,8 +343,16 @@ test("TV controllers join, pick separate logos and start in a different region",
   expect(first.seed).toBe(second.seed);
   expect(first.facilities.length).toBeGreaterThan(0);
   expect(second.facilities.length).toBeGreaterThan(0);
-  for (const { page: seat } of couch.seats.values()) {
+  for (const [id, { page: seat }] of couch.seats) {
     await expect(seat.locator(".gameWorkspace")).toBeVisible();
+    const logo = world.seats.find((player) => player.id === id)?.utilityLogo;
+    const badge = seat.locator("#topbar .gameCompanyLogo");
+    await expect(badge).toHaveAttribute("data-utility-logo", logo!);
+    const faceSize = await page
+      .locator(".couchSharedToolbar .gameClockFace")
+      .evaluate((face) => getComputedStyle(face).width);
+    await expect(badge).toHaveCSS("width", faceSize);
+    await expect(badge).toHaveCSS("height", faceSize);
     await expect(
       seat.getByRole("dialog", { name: "This screen couldn't load" }),
     ).toHaveCount(0);
@@ -636,14 +679,20 @@ test(
         await page.mouse.up();
       }
     });
+    // The short viewport can leave the starting Plains outside the rendered map.
+    const openLand =
+      'button[data-map-target][data-owned="true"][data-build-site="true"]:not([data-map-facility], [data-connection-building], [aria-busy="true"])';
+    const terrain = (await seat
+      .locator(`${openLand}[data-terrain="plains"]`)
+      .count())
+      ? "Plains"
+      : "Hills";
     const tile = seat
-      .locator(
-        'button[data-terrain="plains"][data-owned="true"]:not([data-map-facility])',
-      )
+      .locator(`${openLand}[data-terrain="${terrain.toLowerCase()}"]`)
       .first();
     await tile.focus();
     await couch.input({ "101": ["confirm"] });
-    const inspector = seat.getByRole("dialog", { name: "Plains", exact: true });
+    const inspector = seat.getByRole("dialog", { name: terrain, exact: true });
     const buildHere = inspector.getByRole("button", { name: "Build here" });
     await expect(buildHere).toBeFocused();
     await expect(seat.locator("html")).toHaveAttribute("data-theme", "dark");
@@ -2095,6 +2144,21 @@ async function verifyMonthlyBankruptcyResults(
     : { "101": ["confirm"] };
 
   await page.getByRole("button", { name: "Local Co-op", exact: true }).click();
+  const setup = localSetup(page);
+  if (withP2) {
+    // Pick a different logo by pointer, then finish a saved campaign in the same shell.
+    await holdToJoin(couch, "101", "202");
+    await expect(logoGrids(setup)).toHaveCount(2);
+    await logoGrids(setup)
+      .first()
+      .getByRole("button", { name: "Pylon", exact: true })
+      .click();
+    await couch.input({ "202": ["confirm"] });
+    await expect(
+      setup.getByRole("img", { name: "Pylon", exact: true }),
+    ).toBeVisible();
+    await expect(startCoop(page)).toBeVisible();
+  }
   await page.getByRole("button", { name: "Load multiplayer save" }).click();
   await page.getByRole("button", { name: /^Resume Local campaign/ }).click();
   const review = page.getByRole("button", {
@@ -2171,6 +2235,15 @@ async function verifyMonthlyBankruptcyResults(
   await couch.input({ [requester]: ["confirm"] });
   await expect.poll(() => couch.seats.size).toBe(0);
   await expect(coOpTitle(page)).toBeVisible();
+  if (withP2) {
+    await holdToJoin(couch, "101", "202");
+    await expect(logoGrids(setup)).toHaveCount(2);
+    await expect(
+      logoGrids(setup)
+        .first()
+        .getByRole("button", { name: "Pylon", exact: true }),
+    ).toHaveAttribute("data-couch-cursor", "true");
+  }
   const finished = couch.checkpoint()!;
   expect(finished.outcomes).toMatchObject({
     "local-p1": { outcome: "bankrupt" },

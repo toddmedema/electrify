@@ -510,6 +510,51 @@ test("V2 joins immediately by invite and lets the host remove a guest", async ({
 });
 
 test(
+  "online setup remembers the host's choices after reopening",
+  { tag: ["@mobile", "@territorial"] },
+  async ({ newIsolatedContext }, info) => {
+    const campaign = new V2Campaign(newIsolatedContext);
+    const host = await campaign.addPlayer(info.project.use.viewport?.width);
+    await campaign.create(host);
+    const city = host.getByRole("combobox", { name: "Search playable cities" });
+    await city.fill("Helsinki");
+    await host
+      .getByRole("option", { name: "Helsinki, Finland", exact: true })
+      .click();
+    const picks = [
+      ["Difficulty", "Hard"],
+      ["Starting year", "2040"],
+      ["Duration", "40 years"],
+      ["Ownership", "Publicly owned utility"],
+      ["Starting grid", "Regional blend"],
+    ];
+    for (const [label, choice] of picks) {
+      await host.getByRole("combobox", { name: label, exact: true }).click();
+      await host.getByRole("option", { name: choice, exact: true }).click();
+    }
+    const logo = host.getByRole("combobox", { name: /Company logo/ });
+    await logo.click();
+    await host.getByRole("option", { name: "Sunburst", exact: true }).click();
+    await expect(logo).toHaveAccessibleName("Company logo: Sunburst");
+
+    await host.getByRole("button", { name: "Back", exact: true }).click();
+    await host
+      .getByRole("button", { name: "Leave lobby", exact: true })
+      .click();
+    await entry(host).click();
+    await campaign.create(host);
+
+    await expect(city).toHaveValue("Helsinki, Finland");
+    for (const [label, choice] of picks)
+      await expect(
+        host.getByRole("combobox", { name: label, exact: true }),
+      ).toHaveText(choice);
+    await expect(logo).toHaveAccessibleName("Company logo: Sunburst");
+    expect(campaign.errors).toEqual([]);
+  },
+);
+
+test(
   "co-op players cannot use another company's claimed logo",
   { tag: "@mobile" },
   async ({ newIsolatedContext }, info) => {
@@ -535,6 +580,22 @@ test(
     const claimed = guest.getByRole("option", {
       name: /Sunburst.*Taken by SolarSam/,
     });
+    const available = guest.getByRole("option", { name: "Pylon", exact: true });
+    const claimedFilter = await claimed
+      .locator("img")
+      .evaluate((img) => getComputedStyle(img).filter);
+    const ownFilter = await available
+      .locator("img")
+      .evaluate((img) => getComputedStyle(img).filter);
+    expect(claimedFilter).toContain("url(");
+    expect(ownFilter).toContain("url(");
+    expect(ownFilter).not.toBe(claimedFilter);
+    const { badgeSize, buttonSize } = await available.evaluate((button) => ({
+      badgeSize: button.querySelector("img")!.getBoundingClientRect().width,
+      buttonSize: button.getBoundingClientRect().width,
+    }));
+    expect(badgeSize).toBeGreaterThanOrEqual(48);
+    expect(buttonSize).toBeGreaterThan(badgeSize);
     await expect(claimed).toBeDisabled();
     await claimed.focus();
     await expect(claimed).toBeFocused();
@@ -571,6 +632,22 @@ test(
       expect(new Set(Object.values(logos)).size).toBe(2);
       const guestSeat = page === guest ? view.seat : view.peers![0].id;
       expect(logos[guestSeat]).toBe("sunburst");
+      const cashLogo = page.locator("#topbar .gameCompanyLogo");
+      if (width < 700) {
+        await expect(cashLogo).toBeHidden();
+        continue;
+      }
+      await expect(cashLogo).toBeVisible();
+      await expect(cashLogo).toHaveAttribute(
+        "data-utility-logo",
+        logos[view.seat],
+      );
+      const badge = (await cashLogo.boundingBox())!;
+      const cash = (await page
+        .locator("#topbar .gameBalance > .gameStatusValue")
+        .boundingBox())!;
+      expect(badge.x + badge.width).toBeLessThanOrEqual(cash.x);
+      expect(badge.y + badge.height).toBeGreaterThan(cash.y);
     }
     expect(campaign.errors).toEqual([]);
   },
@@ -1368,11 +1445,18 @@ test(
 test("V2 speed controls fit the toolbar and expose shared status across themes", async ({
   newIsolatedContext,
 }) => {
-  const campaign = await startCustom(newIsolatedContext, 2, false, true);
+  const fixedSeedContext: NewIsolatedContext = async (options) => {
+    const context = await newIsolatedContext(options);
+    await context.addInitScript(() => {
+      Math.random = () => 0.25;
+    });
+    return context;
+  };
+  const campaign = await startCustom(fixedSeedContext, 2, false, true);
   const [host, guest] = campaign.players;
   for (const page of campaign.players) await selectSpeed(page, "slow speed");
-  for (const width of [1440, 1280, 800, 390, 360]) {
-    const player = width < 600 ? guest : host;
+  for (const width of [1440, 1280, 800, 700, 699, 390, 360]) {
+    const player = width < 700 ? guest : host;
     await player.setViewportSize({ width, height: 900 });
     for (const colorScheme of ["light", "dark"] as const) {
       await player.emulateMedia({ colorScheme });
@@ -1385,6 +1469,41 @@ test("V2 speed controls fit the toolbar and expose shared status across themes",
       await expect(calendar).toBeInViewport({ ratio: 1 });
       const options = clock(player).getByRole("button");
       await expect(options).toHaveCount(5);
+      const logo = player.locator("#topbar .gameCompanyLogo");
+      const cash = player.locator("#topbar .gameBalance > .gameStatusValue");
+      const profit = player.locator("#topbar .gameMonthlyProfit");
+      await expect(cash).toBeInViewport({ ratio: 1 });
+      await expect(profit).toBeInViewport({ ratio: 1 });
+      if (width < 700) {
+        await test.step("the company badge is hidden on phones", async () => {
+          await expect(logo).toBeHidden();
+          await test
+            .info()
+            .attach("repair-proof:the company badge is hidden on phones", {
+              body: "passed",
+              contentType: "text/plain",
+            });
+        });
+      } else {
+        await expect(logo).toBeInViewport({ ratio: 1 });
+        const logoBox = (await logo.boundingBox())!;
+        const cashBox = (await cash.boundingBox())!;
+        const face = (await calendar.locator(".gameClockFace").boundingBox())!;
+        await test.step("the company badge matches the clock face", async () => {
+          expect(logoBox.width).toBeCloseTo(face.width);
+          expect(logoBox.height).toBeCloseTo(face.height);
+          await test
+            .info()
+            .attach("repair-proof:the company badge matches the clock face", {
+              body: "passed",
+              contentType: "text/plain",
+            });
+        });
+        expect(logoBox.x + logoBox.width).toBeLessThanOrEqual(cashBox.x);
+        expect(logoBox.y + logoBox.height).toBeGreaterThan(cashBox.y);
+      }
+      for (const option of await options.all())
+        await expect(option).toBeInViewport({ ratio: 1 });
       if (width === 360) {
         const calendarBox = (await calendar.boundingBox())!;
         const optionsBox = (await clock(player).boundingBox())!;
