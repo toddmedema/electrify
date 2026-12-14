@@ -12,7 +12,12 @@ import { facilityContactModel } from "./ContactShadows";
 import { MeshBuilder } from "./MeshBuilder";
 import { SceneBuilder, structureKind } from "./SceneBuilder";
 import type { MapModel } from "./Types";
-import { GROUND_HEX_CORNERS, tilePosition3D } from "./Projection";
+import {
+  CAMERA_COS,
+  CAMERA_SIN,
+  GROUND_HEX_CORNERS,
+  tilePosition3D,
+} from "./Projection";
 import { surfaceClearance, surfaceHeight } from "./SurfaceHeight";
 import { getTerrainModel } from "./TerrainModels";
 import { getStructureModel } from "./StructureModels";
@@ -1859,6 +1864,156 @@ it.each([10e6, 200e6, 600e6])(
     expect(construction.model.terminals).toEqual(model.terminals);
   },
 );
+
+it.each(["standard", "high"] as const)(
+  "keeps the %s dam and powerhouse inside their hex throughout construction",
+  (graphicsQuality) => {
+    const builder = new SceneBuilder({
+      graphicsQuality,
+      terrain: getTerrainModel,
+      structure: (kind, growth, size, stage, terrain) =>
+        getStructureModel(kind, growth, size, stage, terrain, graphicsQuality),
+    });
+    const site = view();
+    site.tile = { ...site.tile, terrain: "river" };
+    for (const [q, r] of HEX_NEIGHBORS) {
+      const coast = { ...view(1).tile, q, r, terrain: "ocean" as const };
+      const tiles = [site.tile, coast];
+      for (const peakW of [10e6, 200e6, 600e6]) {
+        for (const yearsToBuildLeft of [1, 0.7, 0.45, 0.15, 0]) {
+          const [dam] = builder
+            .build(
+              [
+                {
+                  ...site,
+                  facility: {
+                    name: "Hydro",
+                    fuel: "Hydro",
+                    peakW,
+                    yearsToBuild: 1,
+                    yearsToBuildLeft,
+                  },
+                },
+              ],
+              tiles,
+              [],
+              0,
+              "run",
+            )
+            .filter(({ id }) => id.startsWith("structure:"));
+          expect(dam).toBeDefined();
+          let farthest = 0;
+          for (const { mesh, position, flowAmplitude } of dam.model.parts) {
+            for (let i = 0; i < mesh.positions.length; i += 3) {
+              for (const phase of [-1, 1]) {
+                const x = Math.abs(
+                  mesh.positions[i] +
+                    dam.position[0] +
+                    (position?.[0] ?? 0) +
+                    phase * (flowAmplitude?.[0] ?? 0),
+                );
+                const z =
+                  mesh.positions[i + 2] +
+                  dam.position[2] +
+                  (position?.[2] ?? 0) +
+                  phase * (flowAmplitude?.[2] ?? 0);
+                const y =
+                  mesh.positions[i + 1] +
+                  dam.position[1] +
+                  (position?.[1] ?? 0) +
+                  phase * (flowAmplitude?.[1] ?? 0);
+                const extent = (z: number) =>
+                  x / 2 + (Math.abs(z) * Math.sqrt(3)) / 2;
+                farthest = Math.max(
+                  farthest,
+                  x,
+                  extent(z),
+                  extent(z - (y * CAMERA_COS) / CAMERA_SIN),
+                );
+              }
+            }
+          }
+          expect(farthest).toBeLessThanOrEqual(0.500001);
+        }
+      }
+    }
+  },
+);
+
+it("drives the connected lake upstream of a dam from a single reservoir level", () => {
+  const builder = new SceneBuilder({
+    terrain: getTerrainModel,
+    structure: getStructureModel,
+  });
+  const { facility } = operatingView();
+  if (isStorage(facility)) throw new Error("Expected a starting generator");
+  const hydro = {
+    ...facility,
+    fuel: "Hydro" as const,
+    reservoirCapacityWh: 100,
+    reservoirWh: 27,
+  };
+  const water = (
+    q: number,
+    r: number,
+    terrain: "lake" | "river" | "ocean",
+    waterMask?: number,
+  ): TerritoryTileView => ({
+    ...view(),
+    tile: {
+      ...view().tile,
+      id: `frontier:${q}:${r}`,
+      q,
+      r,
+      terrain,
+      waterMask,
+    },
+  });
+  const dam = {
+    ...water(0, 0, "river"),
+    facility: hydro,
+    operatingFacility: hydro,
+  };
+  const near = water(-1, 0, "lake");
+  const far = water(-2, 0, "lake");
+  const separate = water(-2, 1, "lake", 0);
+  const tailwater = water(1, 0, "lake");
+  const mouth = water(2, 0, "river");
+  const ocean = water(3, 0, "ocean");
+  const views = [dam, near, far, separate, tailwater, mouth, ocean];
+  const tiles = views.map(({ tile }) => tile);
+  const build = (visible = views) => {
+    const instances = builder.build(
+      visible,
+      tiles,
+      [],
+      0,
+      "run",
+      undefined,
+      views,
+    );
+    return (item: TerritoryTileView) =>
+      instances.find(({ id }) => id === `terrain:${item.tile.id}`)!;
+  };
+  const low = build();
+  expect([dam, near, far].map((item) => low(item).waterLevel)).toEqual([
+    0.27, 0.27, 0.27,
+  ]);
+  expect(
+    [separate, tailwater, mouth, ocean].map((item) => low(item).waterLevel),
+  ).toEqual([undefined, undefined, undefined, undefined]);
+  const levelRange = (item: MapInstance) =>
+    item.model.parts.find(({ waterLevelRange }) => waterLevelRange)
+      ?.waterLevelRange;
+  expect(levelRange(low(dam))).toBeDefined();
+  expect(levelRange(low(near))).toEqual(levelRange(low(dam)));
+  expect(levelRange(low(far))).toEqual(levelRange(low(dam)));
+
+  hydro.reservoirWh = 0;
+  const dry = build([dam, far]);
+  expect(dry(far).waterLevel).toBe(0);
+  expect(dry(far).model).toBe(low(far).model);
+});
 
 it("follows the conventional hydro reservoir without rebuilding the terrain", () => {
   const builder = new SceneBuilder({
