@@ -23,7 +23,6 @@ import type {
 import { WATERSHED_BANK_DEPTH } from "./WaterSurface";
 
 type GroundPoint = readonly [number, number];
-type RaisedPoint = readonly [number, number, number];
 
 const CLEAR_WIDTHS = [0.55, 0.65, 0.8, 1.2] as const;
 const FARM_CLEAR_WIDTHS = [0, 0.26, ...CLEAR_WIDTHS];
@@ -75,7 +74,7 @@ const LAKE_BULGES = [
   [0.05, 0.04, 0.03, 0.055, 0.025, 0.04],
   [0.035, 0.05, 0.045, 0.025, 0.05, 0.035],
 ] as const;
-const LAKE_SIDE_STEPS = 4;
+const LAKE_SIDE_STEPS = 6;
 const DESERT_SOIL: readonly (readonly [GroundPoint, RGB])[] = [
   [[-0.13, 0.06], rgb("#C3A477")],
   [[0.15, 0.15], rgb("#E3C596")],
@@ -191,17 +190,16 @@ function desertGround(builder: GroundBuilder, variant: number) {
   }
 }
 
-/** Clip a convex raised face and grade its cut edge down to the level building pad. */
+/** Clip a convex face at one edge of the building pad. */
 function clip(
-  polygon: readonly RaisedPoint[],
+  polygon: readonly Vec3[],
   axis: 0 | 2,
   boundary: number,
   sign: number,
   keepOutside: boolean,
-  cutToGrade = true,
-): RaisedPoint[] {
-  const output: RaisedPoint[] = [];
-  const distance = (p: RaisedPoint) => (p[axis] - boundary) * sign;
+): Vec3[] {
+  const output: Vec3[] = [];
+  const distance = (p: Vec3) => (p[axis] - boundary) * sign;
   for (let i = 0; i < polygon.length; i++) {
     const a = polygon[i],
       b = polygon[(i + 1) % polygon.length];
@@ -214,33 +212,12 @@ function clip(
       const t = da / (da - db);
       output.push([
         a[0] + (b[0] - a[0]) * t,
-        cutToGrade ? 0 : a[1] + (b[1] - a[1]) * t,
+        a[1] + (b[1] - a[1]) * t,
         a[2] + (b[2] - a[2]) * t,
       ]);
     }
   }
   return output;
-}
-
-function raisedFace(
-  builder: MeshBuilder,
-  polygon: readonly RaisedPoint[],
-  clear: number,
-  color: RGB,
-) {
-  if (!polygon.some((p) => p[1] > 0)) return;
-  // Disjoint exterior regions avoid both overlapping relief and triangles spanning the pad.
-  let remaining = polygon;
-  for (const [axis, sign] of [
-    [0, -1],
-    [0, 1],
-    [2, -1],
-    [2, 1],
-  ] as const) {
-    const exterior = clip(remaining, axis, sign * clear, sign, true);
-    if (exterior.some((p) => p[1] > 0)) surface(builder, exterior, color);
-    remaining = clip(remaining, axis, sign * clear, sign, false);
-  }
 }
 
 /** Grade only the square itself. Keep the original heights on the extensions
@@ -256,16 +233,9 @@ function hillFace(
     return;
   }
   const strips = (poly: readonly Vec3[], axis: 0 | 2) => [
-    clip(poly, axis, -clear, -1, true, false),
-    clip(
-      clip(poly, axis, -clear, -1, false, false),
-      axis,
-      clear,
-      1,
-      false,
-      false,
-    ),
-    clip(poly, axis, clear, 1, true, false),
+    clip(poly, axis, -clear, -1, true),
+    clip(clip(poly, axis, -clear, -1, false), axis, clear, 1, false),
+    clip(poly, axis, clear, 1, true),
   ];
   strips(face, 0).forEach((column, x) => {
     if (column.length < 3) return;
@@ -279,40 +249,6 @@ function hillFace(
       if (graded.some((p) => p[1] > 0)) surface(builder, graded, builder.turf);
     });
   });
-}
-
-/** A low sandy berm between two shore points, pushed outward by each point's own offset. */
-function bank(
-  builder: GroundBuilder,
-  a: GroundPoint,
-  b: GroundPoint,
-  outA: GroundPoint,
-  outB: GroundPoint,
-  clear: number,
-) {
-  const outer = (p: GroundPoint, out: GroundPoint, share = 1): GroundPoint => [
-    p[0] + out[0] * share,
-    p[1] + out[1] * share,
-  ];
-  const ridge = (p: GroundPoint, out: GroundPoint): Vec3 =>
-    point(outer(p, out, 0.6), 0.022);
-  raisedFace(
-    builder,
-    [point(a), point(b), ridge(b, outB), ridge(a, outA)],
-    clear,
-    PALETTE.sand,
-  );
-  raisedFace(
-    builder,
-    [
-      ridge(a, outA),
-      ridge(b, outB),
-      point(outer(b, outB)),
-      point(outer(a, outA)),
-    ],
-    clear,
-    builder.turf,
-  );
 }
 
 /** A shallow submerged shelf exposes shoreline as the surface drops. */
@@ -781,7 +717,47 @@ const mixColor = (a: RGB, b: RGB, t: number): RGB => [
 ];
 
 const LAKE_WATER = mixColor(PALETTE.deepWater, PALETTE.riverWater, 0.26);
-const LAKE_SHALLOWS = mixColor(PALETTE.oceanShallow, PALETTE.riverShelf, 0.42);
+const LAKE_SHALLOWS = mixColor(LAKE_WATER, rgb("#7FB9AB"), 0.64);
+
+function lakeBankColors(turf: RGB, beach: number, river = 0) {
+  return {
+    land: mixColor(turf, PALETTE.lakeSilt, beach * 0.32),
+    shelf: mixColor(
+      mixColor(turf, PALETTE.lakeSilt, 0.32 + beach * 0.6),
+      PALETTE.riverShelf,
+      river,
+    ),
+    sediment: mixColor(PALETTE.lakeMud, PALETTE.riverShallows, river),
+    water: mixColor(LAKE_SHALLOWS, PALETTE.riverWater, river),
+    deep: mixColor(LAKE_WATER, PALETTE.riverWater, river),
+  };
+}
+
+type LakeBankSample = ReturnType<typeof lakeBankColors> & {
+  rim: GroundPoint;
+  bed: GroundPoint;
+  shallow: GroundPoint;
+};
+
+function lakeBankStrip(
+  floor: GroundBuilder,
+  water: MeshBuilder,
+  a: LakeBankSample,
+  b: LakeBankSample,
+) {
+  const [rimA, shelfA, bedA] = riverShelfProfile(a.rim, a.bed);
+  const [rimB, shelfB, bedB] = riverShelfProfile(b.rim, b.bed);
+  const beach = [a.land, b.land, b.shelf, a.shelf];
+  const sediment = [a.shelf, b.shelf, b.sediment, a.sediment];
+  const shallows = [a.water, b.water, b.deep, a.deep];
+  surface(floor, [rimA, rimB, shelfB, shelfA], (i) => beach[i]);
+  surface(floor, [shelfA, shelfB, bedB, bedA], (i) => sediment[i]);
+  surface(
+    water,
+    [a.rim, b.rim, b.shallow, a.shallow].map((p) => point(p)),
+    (i) => shallows[i],
+  );
+}
 const distance = (a: GroundPoint, b: GroundPoint) =>
   Math.hypot(b[0] - a[0], b[1] - a[1]);
 
@@ -834,7 +810,7 @@ function lakeBank(
   const bedEnd = riverBed(end, lastRight)[0];
   const startsAtRiver = !(lakeEdges & (1 << first));
   const endsAtRiver = !(lakeEdges & (1 << last));
-  const samples = [];
+  const samples: LakeBankSample[] = [];
   const steps = 6;
   for (let i = 1; i < guides.length; i++) {
     const a = guides[i - 1],
@@ -870,24 +846,13 @@ function lakeBank(
           : [rim[0] - dz * offset, rim[1] + dx * offset];
       const shallow =
         (atStart && startsAtRiver) || (atEnd && endsAtRiver) ? rim : bed;
-      const sand = Math.min(1, Math.min(fromStart, fromEnd) * 2);
-      const beach = 0.4 + 0.55 * (1 - swell);
+      const seamBlend = Math.min(1, Math.min(fromStart, fromEnd) * 2);
+      const beach = seamBlend * (1 - 0.65 * swell);
       samples.push({
         rim,
         bed,
         shallow,
-        land: mixColor(turf, PALETTE.lakeShore, sand * beach),
-        wet: mixColor(
-          mixColor(
-            PALETTE.riverShelf,
-            PALETTE.lakeShore,
-            0.2 + sand * beach * 0.65,
-          ),
-          PALETTE.riverShelf,
-          river,
-        ),
-        water: mixColor(LAKE_SHALLOWS, PALETTE.riverWater, river),
-        deep: mixColor(LAKE_WATER, PALETTE.riverWater, river),
+        ...lakeBankColors(turf, beach, river),
       });
     }
   }
@@ -930,24 +895,7 @@ function connectedLake(
       const b = bank[i + 1];
       basin.push(a.shallow);
       colors.set(a.shallow, a.deep);
-      if (!b) continue;
-      const [rimA, shelfA, bedA] = riverShelfProfile(a.rim, a.bed);
-      const [rimB, shelfB, bedB] = riverShelfProfile(b.rim, b.bed);
-      const beachColors = [a.land, b.land, b.wet, a.wet];
-      const underwaterColors = [
-        a.wet,
-        b.wet,
-        PALETTE.riverShallows,
-        PALETTE.riverShallows,
-      ];
-      surface(floor, [rimA, rimB, shelfB, shelfA], (i) => beachColors[i]);
-      surface(floor, [shelfA, shelfB, bedB, bedA], (i) => underwaterColors[i]);
-      const waterColors = [a.water, b.water, b.deep, a.deep];
-      surface(
-        water,
-        [a.rim, b.rim, b.shallow, a.shallow].map((p) => point(p)),
-        (i) => waterColors[i],
-      );
+      if (b) lakeBankStrip(floor, water, a, b);
     }
   }
   shorelineSurface(water, basin, (p) => colors.get(p) ?? LAKE_WATER);
@@ -955,63 +903,80 @@ function connectedLake(
 
 function lake(
   floor: GroundBuilder,
-  relief: GroundBuilder,
   water: MeshBuilder,
-  clear: number,
   ports: number,
   variant: number,
   lakeEdges: number,
 ) {
-  const shore = HEX.map((p, index) =>
-    scaled(p, LAKE_CORNERS[variant & 3][index]),
-  );
   if (ports) {
     connectedLake(floor, water, ports, lakeEdges, variant);
     return;
   }
-  // Bow each side outward between pinned corners, so a closed lake reads as a
-  // natural basin rather than a hexagonal reservoir. The bulges keep it convex.
-  const bulges = LAKE_BULGES[variant & 3];
-  const curved: GroundPoint[] = [];
-  const rim: GroundPoint[] = [];
-  const berm: GroundPoint[] = [];
-  for (let side = 0; side < 6; side++) {
-    const a = shore[side],
-      b = shore[(side + 1) % 6];
-    const length = Math.hypot(b[0] - a[0], b[1] - a[1]);
-    const normal: GroundPoint = [
-      (b[1] - a[1]) / length,
-      -(b[0] - a[0]) / length,
-    ];
-    const outwardSign = normal[0] * a[0] + normal[1] * a[1] > 0 ? 1 : -1;
+  const corners = LAKE_CORNERS[variant];
+  const bulges = LAKE_BULGES[variant];
+  const samples: LakeBankSample[] = [];
+  const outside: GroundPoint[] = [];
+  for (let side = 0; side < HEX.length; side++) {
+    const next = (side + 1) % HEX.length;
     for (let step = 0; step < LAKE_SIDE_STEPS; step++) {
       const t = step / LAKE_SIDE_STEPS;
-      const bow = bulges[side] * 4 * t * (1 - t) * outwardSign;
-      const p = lerp(a, b, t);
-      curved.push([p[0] + normal[0] * bow, p[1] + normal[1] * bow]);
-      rim.push(lerp(HEX[side], HEX[(side + 1) % 6], t));
-      // The berm widens and narrows around the shore.
-      const width = 0.009 * (0.5 + ((side * 7 + step * 3 + variant) % 5) / 4);
-      const radius = Math.hypot(...curved[curved.length - 1]);
-      berm.push(scaled(curved[curved.length - 1], width / radius));
+      const smooth = t * t * (3 - 2 * t);
+      const swell = bulges[side] + (bulges[next] - bulges[side]) * smooth;
+      const beach = (0.055 - swell) / 0.03;
+      const angle = ((side + t) * 2 * Math.PI) / HEX.length - Math.PI / 2;
+      const direction: GroundPoint = [Math.cos(angle), Math.sin(angle)];
+      // Wide coves expose more sediment than the steeper headlands.
+      const radius =
+        GROUND_RADIUS *
+          (corners[side] + (corners[next] - corners[side]) * smooth) +
+        bulges[side] * Math.sin(Math.PI * t) ** 2;
+      const rim = scaled(direction, radius);
+      const bed = scaled(direction, radius - (0.09 + 0.095 * beach));
+      samples.push({
+        rim,
+        bed,
+        shallow: bed,
+        ...lakeBankColors(floor.turf, beach),
+      });
+      outside.push(lerp(HEX[side], HEX[next], t));
     }
   }
-  surface(
-    water,
-    curved.map((p) => point(p)),
-    PALETTE.water,
-  );
-  for (let i = 0; i < curved.length; i++) {
-    const next = (i + 1) % curved.length;
-    const a = curved[i],
-      b = curved[next];
+  for (const [i, a] of samples.entries()) {
+    const next = (i + 1) % samples.length;
+    const b = samples[next];
+    const land = [a.land, floor.turf, floor.turf, b.land];
     surface(
       floor,
-      [point(a), point(rim[i]), point(rim[next]), point(b)],
-      floor.turf,
+      [a.rim, outside[i], outside[next], b.rim].map((p) => point(p)),
+      (j) => land[j],
     );
-    riverShelf(floor, a, b, scaled(a, 0.69), scaled(b, 0.69));
-    bank(relief, a, b, berm[i], berm[next], clear);
+    lakeBankStrip(floor, water, a, b);
+    surface(water, [point(a.bed), point(b.bed), [0, 0, 0]], LAKE_WATER);
+  }
+}
+
+/** Blend the bank normals across the dry ground, shelf and sediment. */
+function smoothLakeBanks({ positions, normals }: MapMesh) {
+  const samples = new Map<string, [number, number, number]>();
+  const bankVertices: [number, [number, number, number]][] = [];
+  for (let i = 0; i < positions.length; i += 3) {
+    // The side walls and underside keep their own face normals.
+    if (normals[i + 1] <= 0.01 || normals[i + 1] === 1) continue;
+    if (positions[i + 1] === 0) {
+      normals.set([0, 1, 0], i);
+      continue;
+    }
+    const key = `${positions[i]},${positions[i + 1]},${positions[i + 2]}`;
+    const sum = samples.get(key) ?? [0, 0, 0];
+    sum[0] += normals[i];
+    sum[1] += normals[i + 1];
+    sum[2] += normals[i + 2];
+    samples.set(key, sum);
+    bankVertices.push([i, sum]);
+  }
+  for (const [i, [x, y, z]] of bankVertices) {
+    const length = Math.hypot(x, y, z);
+    normals.set([x / length, y / length, z / length], i);
   }
 }
 
@@ -1057,7 +1022,7 @@ function build(
       river(floor, water, mask, variant);
       break;
     case "lake":
-      lake(floor, relief, water, clear, mask, variant, lakeEdges);
+      lake(floor, water, mask, variant, lakeEdges);
       break;
     case "ocean":
       // The ocean shader derives depth, texture and foam from nearby land.
@@ -1159,6 +1124,7 @@ function build(
   for (let i = 1; i < raised.positions.length; i += 3)
     height = Math.max(height, raised.positions[i]);
   const floorMesh = sharedFloor ?? floor.build();
+  if (terrain === "lake") smoothLakeBanks(floorMesh);
   const groundKey = climate === "temperate" ? "" : `:${climate}`;
   const contact = contacts && contactShadowPart(contacts);
   return {

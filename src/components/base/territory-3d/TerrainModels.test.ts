@@ -161,20 +161,19 @@ it.each(TERRAINS)(
   },
 );
 
-it.each(TERRAINS.filter((terrain) => terrain !== "forest"))(
-  "uses one base color across level %s land and water",
-  (terrain) => {
-    const model = getTerrainModel(terrain);
-    for (const { mesh } of model.parts.filter((part) => part.receivesShadow)) {
-      const colors = new Set<string>();
-      triangles(mesh).forEach((face, index) => {
-        if (face.every((p) => p[1] === 0))
-          colors.add(mesh.colors.slice(index * 9, index * 9 + 3).join(","));
-      });
-      expect(colors.size).toBeLessThanOrEqual(1);
-    }
-  },
-);
+it.each(
+  TERRAINS.filter((terrain) => terrain !== "forest" && terrain !== "lake"),
+)("uses one base color across level %s land and water", (terrain) => {
+  const model = getTerrainModel(terrain);
+  for (const { mesh } of model.parts.filter((part) => part.receivesShadow)) {
+    const colors = new Set<string>();
+    triangles(mesh).forEach((face, index) => {
+      if (face.every((p) => p[1] === 0))
+        colors.add(mesh.colors.slice(index * 9, index * 9 + 3).join(","));
+    });
+    expect(colors.size).toBeLessThanOrEqual(1);
+  }
+});
 
 function groundColorsAtX(model: MapModel, x: number) {
   const { positions, normals, colors } = model.parts[0].mesh;
@@ -409,7 +408,7 @@ it("adds High Quality farm tracks and scrub within the existing mesh batches and
 
 it("keeps every terrain mesh finite and inside its own ground hex", () => {
   for (const terrain of TERRAINS) {
-    for (const { mesh } of getTerrainModel(terrain).parts) {
+    for (const { material, mesh } of getTerrainModel(terrain).parts) {
       expect(mesh.positions.length % 9).toBe(0);
       expect(mesh.normals).toHaveLength(mesh.positions.length);
       expect(mesh.colors).toHaveLength(mesh.positions.length);
@@ -429,7 +428,12 @@ it("keeps every terrain mesh finite and inside its own ground hex", () => {
           Math.hypot(mesh.normals[i], mesh.normals[i + 1], mesh.normals[i + 2]),
         ).toBeCloseTo(1, 5);
       }
-      if (terrain === "hills" || terrain === "mountain") continue;
+      if (
+        terrain === "hills" ||
+        terrain === "mountain" ||
+        (terrain === "lake" && material === "freshwater-ground")
+      )
+        continue;
       for (let i = 0; i < mesh.normals.length; i += 9) {
         expect(Array.from(mesh.normals.slice(i, i + 3))).toEqual(
           Array.from(mesh.normals.slice(i + 3, i + 6)),

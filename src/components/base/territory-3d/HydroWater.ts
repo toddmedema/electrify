@@ -160,7 +160,7 @@ function carveReservoir(
     const shore = reservoirLift(x, z, 1, angle);
     const grade = smoothstep(0.16, 0.92, shore);
     const bed = Math.min(y, WATERSHED_BANK_DEPTH * grade * grade);
-    const sediment = blend(PALETTE.lakeShore, PALETTE.riverShallows, grade);
+    const sediment = blend(PALETTE.lakeSilt, PALETTE.lakeMud, grade);
     return {
       point: [x, y + (bed - y) * upstream, z],
       color: blend(color, sediment, upstream * smoothstep(0.09, 0.28, shore)),
