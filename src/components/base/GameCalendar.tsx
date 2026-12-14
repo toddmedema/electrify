@@ -20,21 +20,30 @@ export function GameDate({
 }: {
   date: DateType;
   location: LocationType;
-  clockType?: ClockType;
+  clockType?: ClockType | "compact";
 }) {
   const calendar = `${date.month} ${date.year}`;
   const clockTime = formatClockTime(date);
   const tooltip = `${calendar}, ${clockTime}`;
-  if (clockType === "digital") {
+  if (clockType !== "analog") {
+    const compact = clockType === "compact";
+    const hour = Math.floor(date.minuteOfDay / 60);
+    const compactTime = `${hour % 12 || 12}${hour < 12 ? "am" : "pm"}`;
     return (
       <Tooltip title={tooltip} describeChild>
         <span
-          className="gameDigitalClock gameStatusValue weak"
+          className={`${compact ? "gameCompactClock" : "gameDigitalClock"} gameStatusValue weak`}
           role="group"
           aria-label="Game clock"
           data-game-minute={date.minute}
         >
-          {calendar}, <span className="gameDigitalTime">{clockTime}</span>
+          {compact ? (
+            `${date.month}'${String(date.year).slice(-2).padStart(2, "0")} ${compactTime}`
+          ) : (
+            <>
+              {calendar}, <span className="gameDigitalTime">{clockTime}</span>
+            </>
+          )}
         </span>
       </Tooltip>
     );

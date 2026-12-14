@@ -259,6 +259,7 @@ export function GameAppBar(props: Props) {
     noSsr: true,
   });
   const wideSpeedControls = useMediaQuery(SIDE_LAYOUT_MEDIA, { noSsr: true });
+  const phoneToolbar = useMediaQuery("(max-width: 599px)", { noSsr: true });
   const singleRow = workspace
     ? workspace.effectiveWidth >= SINGLE_ROW_MIN_WIDTH
     : wideRow;
@@ -584,7 +585,9 @@ export function GameAppBar(props: Props) {
               <GameDate
                 date={date}
                 location={game.location}
-                clockType={props.clockType}
+                clockType={
+                  inMultiplayer && phoneToolbar ? "compact" : props.clockType
+                }
               />
             )}
           </Typography>
