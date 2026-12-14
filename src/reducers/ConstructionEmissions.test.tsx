@@ -564,23 +564,16 @@ describe("facility commissioning pauses", () => {
   ])(
     "activates a queued commissioning action with sale $sale and offMap $offMap",
     ({ sale, offMap }) => {
-      const game = richGame(offMap ? 114 : 100);
+      const game = richGame(offMap ? 103 : 100);
       const built = buildFacilityWithDuration(
         game,
-        quoteFor(game, "Wind", 20e6),
+        offMap ? quoteFor(game, "Hydro", 1e6) : quoteFor(game, "Wind", 20e6),
         1 / TICKS_PER_YEAR,
       );
       const plant = built.facilities.find(
         ({ yearsToBuildLeft }) => yearsToBuildLeft > 0,
       )!;
       const id = plant.id;
-      if (offMap)
-        Object.assign(plant, {
-          name: "Hydro",
-          fuel: "Hydro",
-          hydroSiteId: "kafue-gorge-zmb",
-          tileId: undefined,
-        });
       let now = 0;
       jest.spyOn(performance, "now").mockImplementation(() => now);
       store.dispatch(changeSettings({ autoPauseOnFacilityCompletion: false }));
