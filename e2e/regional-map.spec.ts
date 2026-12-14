@@ -8,6 +8,7 @@ import {
   setMapProjectCapacity,
   showMapFacilityStatus,
 } from "./layout";
+import { wToSliderTick } from "../src/helpers/BuildSizing";
 import { editSavedGame, readSavedGame, waitForSavedGame } from "./save-fixture";
 import { reviewScreenshot } from "./review-screenshot";
 
@@ -34,6 +35,78 @@ async function startRegionalGame(page: Page, scenario = 100) {
     await pause.click();
   await expect(regionalMap(page)).toBeVisible();
 }
+
+test("builds a named off-map hydro project and saves its dam identity @minimum-phone", async ({
+  page,
+}) => {
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  await startRegionalGame(page);
+  const build = await openBuild(page);
+  await setMapProjectCapacity(build, false, String(wToSliderTick(20e6)));
+  await build
+    .getByRole("button", { name: /^(Choose sites for|Select site for) Hydro$/ })
+    .click();
+  const project = page.getByRole("dialog", {
+    name: "Hydro · 20MW",
+    exact: true,
+  });
+  const offMap = project.getByRole("button", {
+    name: "Off-map hydro sites",
+    exact: true,
+  });
+  await expect(offMap).toHaveAttribute("aria-expanded", "false");
+  await offMap.click();
+  const unionValley = project.getByRole("button", {
+    name: "Union Valley 40MW max",
+    exact: true,
+  });
+  await unionValley.scrollIntoViewIfNeeded();
+  await expect
+    .poll(() =>
+      project.locator(".projectCandidateScroll").evaluate((el) => el.scrollTop),
+    )
+    .toBeGreaterThan(0);
+  await unionValley.click();
+  await expect(
+    project.getByRole("columnheader", { name: "Cash", exact: true }),
+  ).toBeInViewport({ ratio: 1 });
+  const timing = project.locator(".projectQuoteTiming");
+  await expect(timing.locator("dt")).toHaveText([
+    "Estimated online",
+    "Land included",
+    "Site max",
+  ]);
+  await expect(timing.locator("dd").nth(2)).toHaveText("40MW");
+  const rowPositions = await timing
+    .locator("dt")
+    .evaluateAll((labels) =>
+      labels.map((label) => label.getBoundingClientRect().top),
+    );
+  expect(rowPositions).toEqual(Array(3).fill(rowPositions[0]));
+  await expect(project.getByText(/uses the whole site/)).toHaveCount(0);
+  await expect(
+    project.getByRole("button", { name: "Choose another site", exact: true }),
+  ).toHaveCount(0);
+  await expect(
+    project.getByRole("heading", { name: "Hydro · 20MW" }),
+  ).toBeFocused();
+  await expect(
+    project.getByRole("table", { name: "Cash and loan comparison" }),
+  ).toBeVisible();
+  await project.getByRole("button", { name: "Cash", exact: true }).click();
+  await expect(project).toHaveCount(0);
+  await waitForSavedGame(
+    page,
+    (game) =>
+      game.facilities.some(
+        (facility) =>
+          facility.hydroSiteId === "union-valley-us" &&
+          facility.peakW === 20e6 &&
+          facility.tileId === undefined,
+      ),
+    "the saved off-map plant uses Union Valley without claiming a map tile",
+  );
+});
 
 test("the facility card balances its actions and aligns expanded sections", async ({
   page,

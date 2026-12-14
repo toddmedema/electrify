@@ -25,6 +25,11 @@ import {
 /** A game month, in minutes -- the unit the forecast charts step their x axis in. */
 export const MINUTES_PER_MONTH = DAYS_PER_MONTH * 1440;
 
+/** Scenario dates count minutes from January, even for a later opening. */
+export function scenarioOpeningMinute(startingMonth = 1): number {
+  return (startingMonth - 1) * MINUTES_PER_MONTH;
+}
+
 export const EMPTY_HISTORY: MonthlyHistoryType = {
   month: 0,
   year: 0,
