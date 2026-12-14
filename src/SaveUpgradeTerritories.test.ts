@@ -35,8 +35,8 @@ jest.mock("./helpers/RegionalMap", () => ({
   bordersCompetitor: () => true,
 }));
 
-// Schema 41 was the last format with the hand-made board.
-const RETIRED_BOARD_SCHEMA = 41;
+// Schema 42 was the last format with the hand-made board; 41 predates recorded land costs.
+const RETIRED_BOARD_SCHEMA = 42;
 const json = <T>(value: T): T => JSON.parse(JSON.stringify(value));
 
 function advance(game: GameType, months: number) {
@@ -101,7 +101,10 @@ function retiredEvidence(game: RetiredGame, scenario: ScenarioType) {
  * A Valley run as the hand-made board saved it: Valley Electric bought with the old loan IDs,
  * Vergennes bought on credit through its town lot, an ordinary lot and placed plants.
  */
-function retiredValleySave(monthsAfterPurchase = 2) {
+function retiredValleySave(
+  monthsAfterPurchase = 2,
+  schema = RETIRED_BOARD_SCHEMA,
+) {
   const game = advance(createGame({ scenarioId: 116, seed: 61 }), 3);
   currentTick(game)!.cash = 2e9;
   const quote = acquisitionQuote(game, "valley-electric")!;
@@ -121,7 +124,7 @@ function retiredValleySave(monthsAfterPurchase = 2) {
   const old = raw.game;
   // Bought this month, so no recorded month close predates the town's acquisition.
   const minute = old.date.minute;
-  raw.schemaVersion = RETIRED_BOARD_SCHEMA;
+  raw.schemaVersion = schema;
   delete old.regionalMapVersion;
   old.territoryNetwork = {
     version: 3,
@@ -155,6 +158,9 @@ function retiredValleySave(monthsAfterPurchase = 2) {
     territoryId: "champlain",
     tileId: "champlain:site-1",
   };
+  // Schema 42 recorded the land share of a purchase; schema 41 had no such field.
+  if (schema >= 42) old.facilities[0].landCost = 1.5e6;
+  else delete old.facilities[0].landCost;
   old.timeline = old.timeline.map((tick) => ({
     ...tick,
     territories: {},
@@ -163,40 +169,44 @@ function retiredValleySave(monthsAfterPurchase = 2) {
   return raw;
 }
 
-it("moves a Valley run onto the regional board with its acquisitions, debt and net worth", () => {
-  const raw = retiredValleySave();
-  const before = bookValue(raw.game);
-  const game = parseSave(json(raw))!.game;
-  expect(game).toBeDefined();
-  expect(game).not.toHaveProperty("territoryNetwork");
-  expect(game.regionalMapVersion).toBe(3);
-  expect(game.facilities[0]).not.toHaveProperty("tileId");
-  expect(game.facilities[0]).not.toHaveProperty("territoryId");
-  expect(game.timeline.some((tick) => "territories" in tick)).toBe(false);
-  const state = game.utilityExpansion!;
-  expect(state.acquisitions.map((receipt) => receipt.targetId)).toEqual([
-    "valley-electric",
-    "vergennes-electric",
-  ]);
-  expect(state.acquisitions[1]).toMatchObject({
-    minute: raw.game.date.minute,
-    financed: true,
-  });
-  expect(state.loans.map((loan) => loan.id).sort()).toEqual([
-    "acquisition-valley-electric-assumed",
-    "acquisition-valley-electric-purchase",
-    "acquisition-vergennes-electric-purchase",
-  ]);
-  const valleyLoans = raw.game.utilityExpansion!.loans.filter(
-    (loan: { targetId: string }) => loan.targetId === "valley-electric",
-  );
-  for (const loan of valleyLoans)
-    expect(state.loans).toContainEqual({
-      ...loan,
-      id: `acquisition-${loan.targetId}-${loan.kind}`,
+it.each([41, 42])(
+  "moves a schema %i Valley run onto the regional board with its acquisitions, debt and net worth",
+  (schema) => {
+    const raw = retiredValleySave(2, schema);
+    const before = bookValue(raw.game);
+    const game = parseSave(json(raw))!.game;
+    expect(game).toBeDefined();
+    expect(game).not.toHaveProperty("territoryNetwork");
+    expect(game.regionalMapVersion).toBe(4);
+    expect(game.facilities[0]).not.toHaveProperty("tileId");
+    expect(game.facilities[0].landCost).toBe(schema >= 42 ? 1.5e6 : undefined);
+    expect(game.facilities[0]).not.toHaveProperty("territoryId");
+    expect(game.timeline.some((tick) => "territories" in tick)).toBe(false);
+    const state = game.utilityExpansion!;
+    expect(state.acquisitions.map((receipt) => receipt.targetId)).toEqual([
+      "valley-electric",
+      "vergennes-electric",
+    ]);
+    expect(state.acquisitions[1]).toMatchObject({
+      minute: raw.game.date.minute,
+      financed: true,
     });
-  expect(bookValue(game)).toBeCloseTo(before, 0);
-});
+    expect(state.loans.map((loan) => loan.id).sort()).toEqual([
+      "acquisition-valley-electric-assumed",
+      "acquisition-valley-electric-purchase",
+      "acquisition-vergennes-electric-purchase",
+    ]);
+    const valleyLoans = raw.game.utilityExpansion!.loans.filter(
+      (loan: { targetId: string }) => loan.targetId === "valley-electric",
+    );
+    for (const loan of valleyLoans)
+      expect(state.loans).toContainEqual({
+        ...loan,
+        id: `acquisition-${loan.targetId}-${loan.kind}`,
+      });
+    expect(bookValue(game)).toBeCloseTo(before, 0);
+  },
+);
 
 it("moves a Valley run kept going after its final month", () => {
   // Bought in month 3; 237 more months reach the 240-month term's end.

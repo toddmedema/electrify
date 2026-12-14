@@ -73,7 +73,7 @@ Schema 32 records connections bought on regional maps. Land the layout already
 wires to the home city stays derived from the fleet, so older runs need no receipts
 and keep every facility, price and balance. Current saves validate each receipt's
 tile, hookup price, distance and construction lead time, and reject receipts in
-co-op runs. Across the Valley and the tutorials record them too since schema 42.
+co-op runs. Across the Valley and the tutorials record them too since schema 43.
 Every Wildfire Emergency (scenario 111) run now also carries `territoryWeather`
 from its first month, holding the dry-ground reading and, once the outage begins, the
 authored fire. Builds that predate the connect-tiles work report such a save as newer than
@@ -101,10 +101,12 @@ Schema 41 inserts Mission 7’s Trade explanation before the import-clock step.
 A save already on that clock step, on the following reorder step, or finished
 moves forward with it. Earlier steps stay put.
 
-Schema 42 moves Across the Valley and the map tutorials from the retired hand-made
-board to the regional board of their location. The old board record, facility lot
-placements and per-tick territory readings are dropped; the regional board places
-the fleet again, and the save is stamped `regionalMapVersion: 3`. Valley Electric and Ridge Electric purchases keep their receipts,
+Schema 43 moves Across the Valley and the map tutorials from the retired hand-made
+board to the regional board of their location. It reads hand-made-board saves from
+schema 42 too, including the land cost recorded on their facilities, which is kept.
+The old board record, facility lot placements and per-tick territory readings are
+dropped; the regional board places the fleet again, and the save is stamped
+`regionalMapVersion: 4`, the board a new run of the same scenario gets. Valley Electric and Ridge Electric purchases keep their receipts,
 contracts and debt, with loans renamed to `acquisition-*`. A town lot bought on the
 old board (Vergennes, Waterbury, Bristol or Middlebury) becomes an acquisition of
 that town's utility on the date it connected, valued and financed at today's

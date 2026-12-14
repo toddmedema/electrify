@@ -150,7 +150,8 @@ export function migrateRetiredBoard(
   const { territoryNetwork: _network, ...rest } = source;
   const next = {
     ...rest,
-    regionalMapVersion: 3,
+    // The current board at this step: shorelines and connectable rivers.
+    regionalMapVersion: 4,
     facilities,
     timeline,
     commissionedHydroSiteIds: old.commissionedHydroSiteIds.filter(
