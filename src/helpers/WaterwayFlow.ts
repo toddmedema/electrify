@@ -132,18 +132,20 @@ export function waterwayFlow(
       }
     }
   }
-  const upstreamLakes = new Map<string, string[]>();
-  for (const { tile, ports } of waterways.values()) {
-    if (tile.terrain !== "lake") continue;
+  const upstreamWater = new Map<string, string[]>();
+  for (const { tile } of waterways.values()) {
     const id = key(tile);
     const edge = direction.get(id);
-    if (edge === undefined || !ports.includes(edge)) continue;
+    if (edge === undefined) continue;
     const receiver = key(nextAt(tile, edge));
-    const lakes = upstreamLakes.get(receiver);
-    if (lakes) lakes.push(id);
-    else upstreamLakes.set(receiver, [id]);
+    // An off-map outlet has no receiving tile in this drainage tree.
+    if ((stepsToOutlet.get(receiver) ?? Infinity) >= stepsToOutlet.get(id)!)
+      continue;
+    const inputs = upstreamWater.get(receiver);
+    if (inputs) inputs.push(id);
+    else upstreamWater.set(receiver, [id]);
   }
-  return { direction, stepsToOutlet, upstreamLakes };
+  return { direction, stepsToOutlet, upstreamWater };
 }
 
 export function waterwayOutlet(

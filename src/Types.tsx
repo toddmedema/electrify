@@ -1799,14 +1799,8 @@ export interface GameType {
     tileFacilities?: Partial<
       Record<
         TerritoryTileId,
-        {
+        import("./helpers/TerritoryMapState").TileFacilityView & {
           seat: string;
-          name: FacilityOperatingType["name"];
-          fuel?: FuelNameType;
-          peakW: number;
-          peakWh?: number;
-          yearsToBuildLeft: number;
-          yearsToBuild?: number;
         }
       >
     >;

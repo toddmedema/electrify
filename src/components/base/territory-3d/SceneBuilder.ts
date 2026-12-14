@@ -1,10 +1,4 @@
-import type {
-  FacilityOperatingType,
-  FuelNameType,
-  TerrainType,
-  TerritoryId,
-} from "../../../Types";
-import { isStorage } from "../../../Types";
+import type { FuelNameType, TerrainType, TerritoryId } from "../../../Types";
 import {
   isCityMarinePassage,
   isCityTerrain,
@@ -13,6 +7,7 @@ import type { CityGrowthSector } from "../../../helpers/CityDemand";
 import { farmLayout, terrainArtHash } from "./TerrainVariants";
 import type { TerritoryTileDefinition } from "../../../data/TerritoryTiles";
 import {
+  facilityReservoirLevel,
   territoryMapTileKey,
   type TerritoryMapTileKey,
   type TerritoryTileView,
@@ -102,30 +97,10 @@ function hasEastCityBlock(q: number, r: number): boolean {
   return (q + 2 * r) % 5 === 0;
 }
 
-function fillFraction(
-  stored: number | undefined,
-  capacity: number | undefined,
-) {
-  if (
-    stored === undefined ||
-    !Number.isFinite(stored) ||
-    capacity === undefined ||
-    !Number.isFinite(capacity) ||
-    capacity <= 0
-  )
-    return undefined;
-  return Math.max(0, Math.min(1, stored / capacity));
-}
-
-function reservoirFill(facility?: FacilityOperatingType) {
-  if (!facility) return undefined;
-  if (isStorage(facility))
-    return facility.name === "Pumped Hydro"
-      ? fillFraction(facility.currentWh, facility.peakWh)
-      : undefined;
-  return facility.fuel === "Hydro"
-    ? fillFraction(facility.reservoirWh, facility.reservoirCapacityWh)
-    : undefined;
+function reservoirLevel(view: TerritoryTileView) {
+  return view.operatingFacility
+    ? facilityReservoirLevel(view.operatingFacility)
+    : view.facility?.reservoirLevel;
 }
 
 export interface ModelFactories {
@@ -281,7 +256,8 @@ function gridJunction(
 /** Follow the basin upstream from each dam until the shore or the next dam. */
 function sharedReservoirLevels(
   views: readonly TerritoryTileView[],
-  upstreamLakes: ReadonlyMap<string, readonly string[]>,
+  upstreamWater: ReadonlyMap<string, readonly string[]>,
+  terrainAt: ReadonlyMap<string, TerrainType>,
 ) {
   const dams = new Map<string, number | undefined>();
   for (const view of views) {
@@ -289,22 +265,21 @@ function sharedReservoirLevels(
     if (tile.terrain !== "lake" && tile.terrain !== "river") continue;
     const hydro = structureKind(view) === "hydro";
     if (hydro || view.reservoirSite)
-      dams.set(
-        `${tile.q},${tile.r}`,
-        hydro ? reservoirFill(view.operatingFacility) : undefined,
-      );
+      dams.set(`${tile.q},${tile.r}`, hydro ? reservoirLevel(view) : undefined);
   }
   const levels = new Map<string, number | undefined>();
   for (const [dam, level] of dams) {
     const basin = [dam];
     for (const id of basin) {
-      for (const lake of upstreamLakes.get(id) ?? []) {
-        if (dams.has(lake)) continue;
-        basin.push(lake);
-        levels.set(lake, level);
+      for (const upstream of upstreamWater.get(id) ?? []) {
+        if (dams.has(upstream)) continue;
+        basin.push(upstream);
+        if (terrainAt.get(upstream) === "lake") {
+          levels.set(upstream, level);
+          levels.set(dam, level);
+        }
       }
     }
-    if (basin.length > 1) levels.set(dam, level);
   }
   return levels;
 }
@@ -322,7 +297,7 @@ export class SceneBuilder {
   private waterFlow: ReturnType<typeof waterwayFlow> = {
     direction: new Map(),
     stepsToOutlet: new Map(),
-    upstreamLakes: new Map(),
+    upstreamWater: new Map(),
   };
   private downstream?: readonly [number, number];
   private farms = new Map<string, number>();
@@ -399,7 +374,8 @@ export class SceneBuilder {
     }
     const reservoirLevels = sharedReservoirLevels(
       boardViews,
-      this.waterFlow.upstreamLakes,
+      this.waterFlow.upstreamWater,
+      this.terrainAt,
     );
     const instances: MapInstance[] = [];
     for (const view of views) {
@@ -756,7 +732,7 @@ export class SceneBuilder {
         cell.terrain = { ...cell.terrain, frost, lakeFog };
       if (cell.coast && cell.coast.frost !== frost)
         cell.coast = { ...cell.coast, frost };
-      const reservoir = reservoirFill(view.operatingFacility);
+      const reservoir = reservoirLevel(view);
       const terrainWaterLevel = kind === "hydro" ? reservoir : sharedWaterLevel;
       if (cell.terrain.waterLevel !== terrainWaterLevel)
         cell.terrain = { ...cell.terrain, waterLevel: terrainWaterLevel };

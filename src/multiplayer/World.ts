@@ -1,3 +1,4 @@
+import { facilityReservoirLevel } from "../helpers/TerritoryMapState";
 import {
   isRegionalMultiplayerVersion,
   isTerritorialMapVersion,
@@ -1120,6 +1121,7 @@ export function roomView(world: World, seatId: string): RoomView {
 }
 
 function publicFacility(facility: FacilityOperatingType, seat: string) {
+  const reservoirLevel = facilityReservoirLevel(facility);
   return {
     seat,
     name: facility.name,
@@ -1130,6 +1132,7 @@ function publicFacility(facility: FacilityOperatingType, seat: string) {
       : {}),
     ...(facility.fuel !== undefined ? { fuel: facility.fuel } : {}),
     ...(facility.peakWh !== undefined ? { peakWh: facility.peakWh } : {}),
+    ...(reservoirLevel !== undefined ? { reservoirLevel } : {}),
   };
 }
 

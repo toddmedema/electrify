@@ -1,3 +1,4 @@
+import { isStorage } from "../Types";
 import type {
   FacilityOperatingType,
   FuelNameType,
@@ -16,7 +17,36 @@ export interface TileFacilityView {
   peakWh?: number;
   yearsToBuildLeft: number;
   yearsToBuild?: number;
+  /** Normalized fill for the map when this company belongs to another player. */
+  reservoirLevel?: number;
 }
+
+function fillFraction(
+  stored: number | undefined,
+  capacity: number | undefined,
+) {
+  if (
+    stored === undefined ||
+    !Number.isFinite(stored) ||
+    capacity === undefined ||
+    !Number.isFinite(capacity) ||
+    capacity <= 0
+  )
+    return undefined;
+  return Math.max(0, Math.min(1, stored / capacity));
+}
+
+export function facilityReservoirLevel(facility?: FacilityOperatingType) {
+  if (!facility) return undefined;
+  if (isStorage(facility))
+    return facility.name === "Pumped Hydro"
+      ? fillFraction(facility.currentWh, facility.peakWh)
+      : undefined;
+  return facility.fuel === "Hydro"
+    ? fillFraction(facility.reservoirWh, facility.reservoirCapacityWh)
+    : undefined;
+}
+
 /** Retained facility IDs are company-local; the map identifies them by physical position. */
 export type TerritoryMapTileKey = TerritoryTileId;
 
