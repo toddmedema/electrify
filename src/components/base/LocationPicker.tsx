@@ -8,6 +8,7 @@ import { CrosshairIcon } from "@phosphor-icons/react/dist/csr/Crosshair";
 import {
   Autocomplete,
   CircularProgress,
+  createFilterOptions,
   IconButton,
   Menu,
   MenuItem,
@@ -141,7 +142,13 @@ export default function LocationPicker({
   // Stable city IDs preserve an active query when the downloaded catalogue replaces city objects.
   const searchCities = React.useMemo(() => {
     const byId = new Map(locations.map((location) => [location.id, location]));
-    return { byId, ids: [...byId.keys()] };
+    const filterOptions = createFilterOptions<string>({
+      stringify: (id) => {
+        const { name, aliases } = byId.get(id)!;
+        return [name, ...(aliases ?? [])].join(" ");
+      },
+    });
+    return { byId, ids: [...byId.keys()], filterOptions };
   }, [locations]);
   React.useEffect(
     () => () => {
@@ -561,6 +568,7 @@ export default function LocationPicker({
           <Autocomplete
             id="location"
             options={searchCities.ids}
+            filterOptions={searchCities.filterOptions}
             groupBy={(id) => searchCities.byId.get(id)!.region}
             getOptionKey={(id) => id}
             getOptionLabel={(id) =>

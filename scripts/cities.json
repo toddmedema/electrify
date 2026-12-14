@@ -221,7 +221,7 @@
 
     { "id": "Delhi", "city": "Delhi", "country": "India", "region": "South Asia", "lat": 28.6139, "long": 77.209 },
     { "id": "Mumbai", "city": "Mumbai", "country": "India", "region": "South Asia", "lat": 19.076, "long": 72.8777, "offshore": { "lat": 18.9, "long": 72.7 } },
-    { "id": "Bengaluru", "city": "Bengaluru", "country": "India", "region": "South Asia", "lat": 12.9716, "long": 77.5946 },
+    { "id": "Bengaluru", "city": "Bengaluru", "aliases": ["Bangalore"], "country": "India", "region": "South Asia", "lat": 12.9716, "long": 77.5946 },
     { "id": "Chennai", "city": "Chennai", "country": "India", "region": "South Asia", "lat": 13.0827, "long": 80.2707, "offshore": { "lat": 12.8, "long": 80.8 } },
     { "id": "Kolkata", "city": "Kolkata", "country": "India", "region": "South Asia", "lat": 22.5726, "long": 88.3639 },
     { "id": "Hyderabad", "city": "Hyderabad", "country": "India", "region": "South Asia", "lat": 17.385, "long": 78.4867 },
