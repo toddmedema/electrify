@@ -155,6 +155,7 @@ describe("GameAppBar", () => {
         game.speed = "SLOW";
         game.multiplayer = {
           seat,
+          utilityLogos: { "local-p1": "sunburst", "local-p2": "grid-pylon" },
           clock: {
             activeSpeed: "SLOW",
             selectedSpeed,
@@ -169,13 +170,18 @@ describe("GameAppBar", () => {
         };
         const onSpeedChange = jest.fn();
         renderAppBar({ game, onSpeedChange });
-        expect(
-          screen.getByText(
-            formatMoneyStable(
-              getTimeFromTimeline(game.date.minute, game.timeline)!.cash,
-            ),
+        const balance = screen.getByText(
+          formatMoneyStable(
+            getTimeFromTimeline(game.date.minute, game.timeline)!.cash,
           ),
-        ).toBeVisible();
+        );
+        expect(balance).toBeVisible();
+        const logo = balance.previousElementSibling;
+        expect(logo).toHaveAttribute(
+          "data-utility-logo",
+          seat === "local-p1" ? "sunburst" : "grid-pylon",
+        );
+        expect((logo as HTMLElement).style.filter).toContain("url(");
         expect(
           screen.getByRole("button", {
             name: /Current grid status:|Open the Reserve manual entry/,
