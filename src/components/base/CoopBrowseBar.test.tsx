@@ -75,7 +75,7 @@ test("players can choose from an icon-only grid unless another company has claim
   const optionNames = [
     "Random",
     "Bolt",
-    "Flyhweel",
+    "Flywheel",
     "Lowreach",
     "Northmere",
     "Peak",

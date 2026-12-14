@@ -1,5 +1,6 @@
 import "../../Store";
 import type { ReactNode } from "react";
+import type { GameEventType } from "../../Types";
 import { render, screen } from "@testing-library/react";
 import { TICKS_PER_MONTH } from "../../Constants";
 import * as Globals from "../../Globals";
@@ -7,12 +8,12 @@ import { getScenarioLocation } from "../../helpers/Locations";
 import { modScenario } from "../../mods/ModScenario";
 import {
   applyCommand,
+  checkpointWorld,
   createWorld,
   roomView,
   stepWorld,
 } from "../../multiplayer/World";
-import type { Command } from "../../multiplayer/Types";
-import { coopSeats } from "../../testing/MultiplayerFixtures";
+import type { Command, Seat } from "../../multiplayer/Types";
 import { loadSimData } from "../../testing/SimData";
 import EventLog from "./EventLog";
 
@@ -68,9 +69,13 @@ test("a retired company's real timeline retains its name outside the active cloc
   const location = getScenarioLocation(scenario);
   if (!location) throw new Error("The fixture must resolve its base location");
   loadSimData(location);
+  const seats: Seat[] = [
+    { id: "0", name: "Player 0", utilityLogo: "sunburst" },
+    { id: "1", name: "Player 1", utilityLogo: "clipped-bolt" },
+  ];
   const world = createWorld(
     { scenarioId: 999, difficulty: "Employee", customScenario: scenario },
-    coopSeats(2),
+    seats,
     "timeline",
     "epoch",
   );
@@ -88,19 +93,31 @@ test("a retired company's real timeline retains its name outside the active cloc
     stepWorld(world);
   expect(world.outcomes["1"]).toMatchObject({ outcome: "fired", month: 1 });
   expect(world.outcomes["0"]).toBeUndefined();
+  const history = world.grids[0].eventLog;
+  const legacyEvent: GameEventType = {
+    id: (history[0]?.id ?? 0) + 1,
+    kind: "BUILD",
+    label: "Jan 2020",
+    message: "Started intertie with Player 1: 100MW",
+  };
+  history.unshift({ ...legacyEvent });
   const active = roomView(world, "0").game!;
   const retired = roomView(world, "1").game!;
+  const saved = checkpointWorld(world);
+  expect(saved.seats).toEqual(seats);
+  expect(saved.grids[0].eventLog).toContainEqual(legacyEvent);
+  expect(active.eventLog).toContainEqual(legacyEvent);
   expect(
     retired.multiplayer!.clock!.players.map((player) => player.id),
   ).not.toContain("1");
   expect(
     retired.multiplayer!.results!.find((result) => result.id === "1")?.name,
-  ).toBe("Player 1");
+  ).toBe("Bolt");
   const props = { events: [], onOpen: jest.fn(), onSelect: jest.fn() };
   const view = render(<EventLog {...props} game={active} />);
-  expect(screen.getByText("Events for Player 0.")).toBeVisible();
+  expect(screen.getByText("Events for Sunburst.")).toBeVisible();
   view.rerender(<EventLog {...props} game={retired} />);
-  expect(screen.getByText("Events for Player 1.")).toBeVisible();
+  expect(screen.getByText("Events for Bolt.")).toBeVisible();
   view.rerender(
     <EventLog {...props} game={{ ...retired, multiplayer: undefined }} />,
   );
