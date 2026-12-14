@@ -11,6 +11,7 @@ import type { RoomView, World } from "./Types";
 
 type Forecasts = Record<string, CompanyForecast>;
 type Inputs = { match: string; key: string };
+const INLINE_FORECAST_MONTHS = 3;
 
 export class OutlookPublication {
   private readers = new Set<string>();
@@ -64,8 +65,8 @@ export class OutlookPublication {
       this.worker?.terminate();
       this.worker = undefined;
       this.workerUnavailable = true;
-      // The simulation worker already has each city's data. Yield between companies so a
-      // child-worker startup failure can't block the shared clock for the entire roster.
+      // The simulation worker already has each city's data. Limit its own work to 72 hourly
+      // buckets per company and yield to the shared clock between companies.
       const forecasts: Forecasts = {};
       let games: ReturnType<typeof snapshots>;
       try {
@@ -79,7 +80,10 @@ export class OutlookPublication {
         const snapshot = games[index];
         if (!snapshot) return finish(forecasts);
         try {
-          forecasts[snapshot.id] = forecastCompany(snapshot.game);
+          forecasts[snapshot.id] = forecastCompany(
+            snapshot.game,
+            INLINE_FORECAST_MONTHS,
+          );
         } catch (_error) {
           forecasts[snapshot.id] = { status: "unknown", reasons: [] };
         }
@@ -125,6 +129,10 @@ export class OutlookPublication {
     if (updating && !this.pending) this.dispatch(world, { match, key }, active);
     const outlook: CoopOutlook = {
       updating,
+      canTrade: world.edges.some(
+        ({ a, b, disabled, ratingW }) =>
+          !disabled && ratingW > 0 && !world.outcomes[a] && !world.outcomes[b],
+      ),
       companies: world.seats.map((seat, index) => {
         const ending = world.outcomes[seat.id];
         return {

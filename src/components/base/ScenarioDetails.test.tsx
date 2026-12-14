@@ -63,6 +63,7 @@ it("shows the combined score, frozen losses, and the reason for each company at 
       seat: "north",
       outlook: {
         updating: false,
+        canTrade: true,
         companies: [
           {
             id: "north",
@@ -92,6 +93,17 @@ it("shows the combined score, frozen losses, and the reason for each company at 
               month: 3,
             },
           },
+          {
+            id: "ridge",
+            name: "Ridge",
+            score: 0,
+            forecast: {
+              status: "unknown",
+              reasons: [],
+              projectedScore: 0,
+              partialThrough: "Dec 2040",
+            },
+          },
         ],
       },
     },
@@ -105,6 +117,14 @@ it("shows the combined score, frozen losses, and the reason for each company at 
   expect(outlook.getByText("Bay · Projected loss")).toBeVisible();
   expect(outlook.getByText("Cash below $0 by May 2020.")).toBeVisible();
   expect(outlook.getByText("West · Lost")).toBeVisible();
+  expect(
+    outlook.getByText("Ridge · No loss projected through Dec 2040"),
+  ).toBeVisible();
+  expect(
+    outlook.getByText(
+      "Forecasts assume no future power trades between companies.",
+    ),
+  ).toBeVisible();
   expect(
     outlook.getByText(
       "The company served less than 95% of demand for 3 months in a row, so its utility board ended its term.",

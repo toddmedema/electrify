@@ -58,7 +58,7 @@ export default function CoopScoreOutlook({
             <dt>
               {hasProjectedLoss
                 ? "If all active companies continued"
-                : "Projected final score"}
+                : "Estimated final score"}
             </dt>
             <dd>{formatForecastNumber(projectedScore)}</dd>
           </div>
@@ -67,6 +67,11 @@ export default function CoopScoreOutlook({
       {(!outlook || outlook.updating) && (
         <Typography role="status" variant="body2" color="text.secondary">
           Updating company forecasts…
+        </Typography>
+      )}
+      {outlook?.canTrade && (
+        <Typography variant="body2" color="text.secondary" sx={{ my: 1 }}>
+          Forecasts assume no future power trades between companies.
         </Typography>
       )}
       {!!companies.length && (
@@ -87,7 +92,9 @@ export default function CoopScoreOutlook({
                   ? "Projected loss"
                   : outlook?.updating
                     ? "Forecast pending"
-                    : "Forecast incomplete";
+                    : forecast?.partialThrough
+                      ? `No loss projected through ${forecast.partialThrough}`
+                      : "Forecast incomplete";
             const reasons = ending
               ? ending.outcome === "completed"
                 ? []

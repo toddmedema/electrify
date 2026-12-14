@@ -2180,9 +2180,7 @@ async function verifyMonthlyBankruptcyResults(
       results.getByRole("group", { name: /^Combined score/ }),
     ).toBeVisible({ timeout: 30000 });
     for (const name of ["P1 Utility", "P2 Utility"]) {
-      const company = results
-        .getByRole("listitem")
-        .filter({ has: results.getByRole("heading", { name, exact: true }) });
+      const company = results.getByRole("listitem", { name, exact: true });
       await expect(company).toContainText("Bankrupt!");
       await expect(company).toContainText(/run out of money|ran out of money/);
     }

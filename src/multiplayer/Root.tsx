@@ -636,7 +636,10 @@ export default function MultiplayerRoot() {
     winningScore(finishedGame?.multiplayer?.results ?? [], playerCount);
   const submission = entry && board && JSON.stringify({ ...board, ...entry });
   const completedMatch = submission ? finishedView?.matchId : undefined;
-  const [scoreAttempt, setScoreAttempt] = useState(0);
+  const [scoreRetry, setScoreRetry] = useState<{
+    matchId: string;
+    attempt: number;
+  }>();
   const [scoreStatus, setScoreStatus] = useState<{
     matchId: string;
     state: "saving" | "saved" | "failed";
@@ -647,7 +650,7 @@ export default function MultiplayerRoot() {
     setScoreStatus({ matchId: completedMatch, state: "saving" });
     void scoreApi
       .request("scores/submit", JSON.parse(submission), {
-        userAction: scoreAttempt > 0,
+        userAction: scoreRetry?.matchId === completedMatch,
       })
       .then(
         () => {
@@ -663,7 +666,7 @@ export default function MultiplayerRoot() {
     return () => {
       active = false;
     };
-  }, [completedMatch, submission, scoreApi, scoreAttempt]);
+  }, [completedMatch, submission, scoreApi, scoreRetry]);
 
   return (
     <>
@@ -743,7 +746,14 @@ export default function MultiplayerRoot() {
               ? scoreStatus?.state
               : undefined
           }
-          onRetryScore={() => setScoreAttempt((attempt) => attempt + 1)}
+          onRetryScore={() => {
+            if (completedMatch)
+              setScoreRetry((retry) => ({
+                matchId: completedMatch,
+                attempt:
+                  retry?.matchId === completedMatch ? retry.attempt + 1 : 1,
+              }));
+          }}
           onRestart={() =>
             finishMatch(
               () => session.restart(),
