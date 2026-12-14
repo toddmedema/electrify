@@ -56,6 +56,7 @@ function registerCrossplay(adminApp) {
       (await db.doc("coopSettings/runtime").get()).data()?.stopped === true;
     const service = createCrossplay({
       store,
+      scores: createCoopScores(db),
       verifyGoogle: (token) => auth.verifyIdToken(token, true),
       verifySteam: steamKey
         ? (ticket) =>

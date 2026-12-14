@@ -23,7 +23,6 @@ import {
   multiplayerBuildAvailability,
   multiplayerClaimQuote,
   multiplayerHydroAvailability,
-  withMultiplayerProjectClaims,
 } from "../helpers/MultiplayerTerritory";
 import type { TerritoryId } from "../Types";
 import { getTerrainWindOutputFactor } from "../helpers/TerrainModifiers";
@@ -2869,17 +2868,12 @@ function applyBuildFacility(
     territoryId,
     placement?.tileId ?? regionalTileId,
   );
-  if (!requested) return false;
-  const regionalSite =
-    regionalTileId !== undefined
-      ? regionalProjectSite(
-          regionalMapViews(state),
-          requested,
-          regionalTileId,
-          !!regionalConnection,
-        )
-      : undefined;
-  if (regionalTileId !== undefined && !regionalSite) return false;
+  if (
+    !requested ||
+    (regionalTileId !== undefined &&
+      !regionalProjectSite(regionalMapViews(state), requested, regionalTileId))
+  )
+    return false;
   if (isLegacyCampaignScenario(state.scenarioId) && !state.customScenario) {
     const bounds = getLegacyBuildBounds(state);
     if (!isStorage(requested) && bounds && requested.peakW < bounds.minW)
@@ -2951,14 +2945,6 @@ function applyBuildFacility(
   }
   const existingIds = new Set(state.facilities.map(({ id }) => id));
   const instant = state.multiplayer?.buildingStartingGrid === true;
-  if (claim && territorial) {
-    now.cash -= claim.price;
-    territorial.claims.push({
-      tileId: claim.tileId,
-      price: claim.price,
-      minute: state.date.minute,
-    });
-  }
   logGameEvent(
     state,
     "BUILD",

@@ -36,6 +36,7 @@ function createCrossplay({
   origins,
   quotaKey,
   extensions,
+  scores,
   isStopped = async () => false,
   healthy = async () => true,
   audit = () => undefined,

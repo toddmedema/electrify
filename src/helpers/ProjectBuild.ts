@@ -1,10 +1,7 @@
 import { isCityTerrain } from "./CityTerrain";
-import { regionalConnectionQuotes } from "./RegionalConnections";
 import {
   multiplayerBuildAvailability,
-  multiplayerClaimQuote,
   multiplayerTerritoryTile,
-  withMultiplayerProjectClaims,
 } from "./MultiplayerTerritory";
 import {
   regionalMapViews,
@@ -154,16 +151,8 @@ export function projectMapSites(
       TerritoryMapTileKey | boolean,
       FacilityShoppingType | undefined
     >();
-    const connected = new Set(
-      regionalProjectSites(views, project).map(({ id }) => id),
-    );
-    const regionalConnections = regionalConnectionQuotes(game, views);
     return new Map<TerritoryMapTileKey, ReadyProjectSite>(
-      regionalProjectSites(views, project, true).flatMap((tile) => {
-        const connection = connected.has(tile.id)
-          ? undefined
-          : regionalConnections.get(tile.id);
-        if (!connected.has(tile.id) && !connection) return [];
+      regionalProjectSites(views, project).flatMap((tile) => {
         const key =
           conventionalHydro && tile.hydroSiteId
             ? territoryMapTileKey(tile)

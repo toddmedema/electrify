@@ -32,10 +32,8 @@ import {
   formatWatts,
 } from "../../helpers/Format";
 import {
-  multiplayerAdjacentClaimQuotes,
   multiplayerBuildAvailability,
   multiplayerTerritoryTile,
-  withMultiplayerProjectClaims,
 } from "../../helpers/MultiplayerTerritory";
 import { STORAGE } from "../../data/Facilities";
 import { MANUAL_ENTRY } from "../base/ManualEntries";

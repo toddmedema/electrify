@@ -62,11 +62,9 @@ import {
 import { getHydroAvailability } from "../../data/HydroSites";
 import { regionalMapViews } from "../../helpers/RegionalMap";
 import {
-  multiplayerAdjacentClaimQuotes,
   multiplayerBuildAvailability,
   multiplayerHydroAvailability,
   multiplayerTerritoryTile,
-  withMultiplayerProjectClaims,
 } from "../../helpers/MultiplayerTerritory";
 import { GENERATORS } from "../../data/Facilities";
 import {
@@ -1337,7 +1335,7 @@ function BuildGenerators(props: Props): React.JSX.Element {
     hydroSiteMaximum.maxPeakW >= legacyBounds.minW;
   const quoteGenerators = (capacity: number) =>
     GENERATORS(
-      planningGame,
+      game,
       capacity,
       windSpeeds,
       solarIrradiances,

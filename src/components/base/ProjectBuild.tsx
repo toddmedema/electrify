@@ -36,10 +36,7 @@ import { getTutorialStep } from "../../data/Scenarios";
 import { getFuelPricesPerMBTU } from "../../data/FuelPrices";
 import { directEmissionsPerMWh } from "./BuildPreviewComparison";
 import { getHydroSite } from "../../data/HydroSites";
-import {
-  multiplayerHydroAvailability,
-  withMultiplayerProjectClaims,
-} from "../../helpers/MultiplayerTerritory";
+import { multiplayerHydroAvailability } from "../../helpers/MultiplayerTerritory";
 import { useTerritoryTilePurchases } from "./TerritoryTilePurchases";
 import ConceptIcon from "./ConceptIcon";
 import { MapProjectPanel } from "./MapPanelWindow";
@@ -214,13 +211,8 @@ export default function ProjectBuild({
   const hydroSite =
     ready?.facility.fuel === "Hydro" && ready.facility.peakWh === undefined
       ? game.multiplayer?.territorial && readyTile
-        ? multiplayerHydroAvailability(
-            territorialClaim
-              ? withMultiplayerProjectClaims(game, [territorialClaim])
-              : game,
-            ready.facility.peakW,
-            readyTile.id,
-          ).selected
+        ? multiplayerHydroAvailability(game, ready.facility.peakW, readyTile.id)
+            .selected
         : getHydroSite(
             readyTile?.hydroSiteId ?? ready.facility.hydroSiteId ?? "",
           )
