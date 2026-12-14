@@ -1,7 +1,10 @@
 import { isCityTerrain } from "./CityTerrain";
+import { regionalConnectionQuotes } from "./RegionalConnections";
 import {
   multiplayerBuildAvailability,
+  multiplayerClaimQuote,
   multiplayerTerritoryTile,
+  withMultiplayerProjectClaims,
 } from "./MultiplayerTerritory";
 import {
   regionalMapViews,
@@ -158,11 +161,28 @@ export function projectSiteQuote(
 ) {
   if (!hasTerritoryNetwork(game)) {
     const territorial = game.multiplayer?.territorial;
-    const tile = territorial
+    const claim = territorial ? multiplayerClaimQuote(game, tileId) : undefined;
+    const placementGame = claim
+      ? withMultiplayerProjectClaims(game, [claim])
+      : game;
+    const views = territorial ? [] : regionalMapViews(game);
+    const connectedSite = territorial
       ? multiplayerTerritoryTile(game, tileId)
-      : regionalProjectSite(regionalMapViews(game), project, tileId);
+      : regionalProjectSite(views, project, tileId);
+    const regionalConnection = connectedSite
+      ? undefined
+      : regionalConnectionQuotes(game, views).get(tileId);
+    const tile =
+      connectedSite ??
+      (regionalConnection && regionalProjectSite(views, project, tileId, true));
+    if (territorial && tile && !tileFitsFacility(tile, project))
+      return {
+        reason:
+          projectSiteSizeIssue(tile, project) ??
+          "This technology cannot be built on this tile.",
+      };
     const facility =
-      tile && getBuildFacilityQuote(game, project, undefined, tileId);
+      tile && getBuildFacilityQuote(placementGame, project, undefined, tileId);
     if (!tile || !facility || facility.viableLocationsRemaining === 0)
       return {
         reason:
@@ -170,15 +190,20 @@ export function projectSiteQuote(
           "This technology or size is unavailable at this site.",
       };
     if (territorial) {
-      const availability = multiplayerBuildAvailability(game, facility, tileId);
+      const availability = multiplayerBuildAvailability(
+        placementGame,
+        facility,
+        tileId,
+      );
       if (!availability.buildable) return { reason: availability.reason };
     }
+    const connection = claim ?? regionalConnection;
     return {
       facility,
       tile,
-      owned: true,
-      connection: undefined,
-      connectionCost: 0,
+      owned: !connection,
+      connection,
+      connectionCost: connection?.price ?? 0,
     };
   }
   const tile = getTerritoryTile(tileId);
@@ -313,8 +338,16 @@ export function projectMapSites(
     }
     // Regional engineering prices are shared. Only the urban parcel premium varies by site.
     const quotes = new Map<boolean, FacilityShoppingType | undefined>();
+    const connected = new Set(
+      regionalProjectSites(views, project).map(({ id }) => id),
+    );
+    const regionalConnections = regionalConnectionQuotes(game, views);
     return new Map<TerritoryMapTileKey, ReadyProjectSite>(
-      regionalProjectSites(views, project).flatMap((tile) => {
+      regionalProjectSites(views, project, true).flatMap((tile) => {
+        const connection = connected.has(tile.id)
+          ? undefined
+          : regionalConnections.get(tile.id);
+        if (!connected.has(tile.id) && !connection) return [];
         const urban = isCityTerrain(tile);
         if (!quotes.has(urban))
           quotes.set(
@@ -329,9 +362,9 @@ export function projectMapSites(
                 {
                   facility,
                   tile,
-                  owned: true,
-                  connection: undefined,
-                  connectionCost: 0,
+                  owned: !connection,
+                  connection,
+                  connectionCost: connection?.price ?? 0,
                 },
               ],
             ]
@@ -341,8 +374,7 @@ export function projectMapSites(
   }
   return new Map(
     views.flatMap(({ tile, owned, connectable, reserved }) => {
-      if ((!owned && !(network && connectable)) || (territorial && reserved))
-        return [];
+      if ((!owned && !connectable) || (territorial && reserved)) return [];
       const key = territoryMapTileKey(tile);
       const quote = projectSiteQuote(game, project, tile.id, connections);
       return quote.facility && territoryMapTileKey(quote.tile) === key
@@ -377,15 +409,16 @@ export function projectReview(
   const required =
     (quote.connection?.price ?? 0) + construction.terms.amountDue;
   const connection = quote.connection;
-  const connects = connection
-    ? getDateFromMinute(
-        Math.max(
-          connection.connectionMinute,
-          game.date.minute + connection.buildMonths * MINUTES_PER_MONTH,
-        ),
-        game.startingYear,
-      )
-    : undefined;
+  const connects =
+    connection && "connectionMinute" in connection
+      ? getDateFromMinute(
+          Math.max(
+            connection.connectionMinute,
+            game.date.minute + connection.buildMonths * MINUTES_PER_MONTH,
+          ),
+          game.startingYear,
+        )
+      : undefined;
   const online =
     connects && connects.minute > construction.online.minute
       ? connects
