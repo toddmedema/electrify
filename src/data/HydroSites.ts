@@ -1,4 +1,6 @@
 import { utilityMarketFor } from "../helpers/UtilityMarket";
+import { isSoloRegionalGame } from "../helpers/SoloMapVersion";
+import { regionalMapViews } from "../helpers/RegionalMap";
 import type {
   GameType,
   LocationType,
@@ -57,7 +59,7 @@ export const HYDRO_INVENTORIES: Record<string, HydroInventory> = {
 const authoredInventories = Object.entries(HYDRO_INVENTORIES).filter(
   ([, inventory]) => inventory.authoredScenarioId !== undefined,
 );
-type HydroState = Pick<
+type HydroInventoryState = Pick<
   GameType,
   | "location"
   | "facilities"
@@ -66,9 +68,11 @@ type HydroState = Pick<
   | "customScenario"
   | "utilityExpansion"
 > & {
+  seed?: never;
   date?: Pick<GameType["date"], "year"> &
     Partial<Pick<GameType["date"], "minute">>;
 };
+type HydroState = GameType | HydroInventoryState;
 /**
  * The most sites one location offers for new construction: its largest. A longer researched list
  * is a long scroll in the build card for sites too small to matter, so the rest stay in the
@@ -203,6 +207,18 @@ export function getHydroAvailability(
   state.facilities.forEach((f) => {
     if (isConventionalHydro(f) && f.hydroSiteId) used.add(f.hydroSiteId);
   });
+  const regionalTile =
+    territorySites === undefined &&
+    typeof tileId === "string" &&
+    tileId.startsWith("frontier:");
+  const namedRegionalGame =
+    state.seed !== undefined && isSoloRegionalGame(state) ? state : undefined;
+  const tile =
+    regionalTile && namedRegionalGame
+      ? regionalMapViews(namedRegionalGame).find(
+          (view) => view.tile.id === tileId,
+        )?.tile
+      : undefined;
   // A shared co-op board can put another city's dam on this company's land, so the land it
   // holds, not its own city's inventory, names the sites it may use.
   const offered = territorySites
@@ -231,7 +247,7 @@ export function getHydroAvailability(
   // A dam on held co-op land came from an inventory that allows building it, whatever the
   // company's own city lists.
   const ownCityRules = !territorySites?.size;
-  const status:
+  let status:
     | "available"
     | "prohibited"
     | "unavailable"
@@ -251,11 +267,40 @@ export function getHydroAvailability(
             : !eligible.length
               ? "too-large"
               : "available";
+  // Surveyed regional projects and designated territory sites pin the exact named dam.
+  const pinnedToTile =
+    (regionalTile && !!namedRegionalGame) || !!tile?.hydroSiteId;
+  const site = tile?.hydroSiteId
+    ? remaining.find(({ id }) => id === tile.hydroSiteId)
+    : undefined;
+  const tileSite = site && {
+    ...site,
+    maxPeakW: Math.min(site.maxPeakW, tile?.maxPeakW ?? site.maxPeakW),
+  };
+  let selected: HydroSite | undefined;
+  if (status !== "prohibited" && status !== "unavailable") {
+    if (pinnedToTile) {
+      if (tileSite && validHydroCapacity(peakW) && peakW <= tileSite.maxPeakW) {
+        selected = tileSite;
+        status = "available";
+      } else {
+        status = tileSite
+          ? "too-large"
+          : tile?.hydroSiteId
+            ? "exhausted"
+            : "empty";
+      }
+    } else {
+      selected = eligible[0];
+    }
+  }
   return {
     status,
     remaining,
     eligible,
-    selected: eligible[0] as HydroSite | undefined,
+    selected,
+    pinnedToTile,
+    tileSite,
     largest: remaining[remaining.length - 1] as HydroSite | undefined,
   };
 }

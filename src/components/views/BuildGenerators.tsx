@@ -15,7 +15,10 @@ import {
   tileSupportsFacilityTechnology,
 } from "../../helpers/TerritoryTiles";
 import { generatorMaxPeakW } from "../../data/FacilityCapacity";
-import { sizeContextLine } from "../../helpers/SiteLimitCopy";
+import {
+  hydroSitePurchaseNote,
+  sizeContextLine,
+} from "../../helpers/SiteLimitCopy";
 import { useMoney } from "../base/CurrencyContext";
 import {
   GameBuildCompleteContext,
@@ -60,6 +63,7 @@ import {
   WEATHER_DEPENDENT_FUELS,
 } from "../../Constants";
 import { getHydroAvailability } from "../../data/HydroSites";
+import { regionalMapViews } from "../../helpers/RegionalMap";
 import {
   multiplayerBuildAvailability,
   multiplayerHydroAvailability,
@@ -367,7 +371,11 @@ export function GeneratorBuildItem(
       : generalAvailability.secondaryText;
   const tile = props.game?.multiplayer?.territorial
     ? multiplayerTerritoryTile(props.game, props.tileId)
-    : undefined;
+    : props.game && props.tileId !== undefined
+      ? regionalMapViews(props.game).find(
+          (view) => view.tile.id === props.tileId,
+        )?.tile
+      : undefined;
   const offerMaxSize =
     (!tile || tileSupportsFacilityTechnology(tile, generator)) &&
     ((pickingSite && !sizeBuildable && maxSizeW > 0) ||
@@ -539,8 +547,10 @@ export function GeneratorBuildItem(
     </Button>
   );
 
-  const siteMaximum =
-    props.hydroAvailability?.selected || props.hydroAvailability?.largest;
+  const availability = props.hydroAvailability;
+  const siteMaximum = availability?.pinnedToTile
+    ? availability.tileSite
+    : (availability?.selected ?? availability?.largest);
   const useSiteMaximumAction = siteMaximum &&
     generator.peakW !== siteMaximum.maxPeakW &&
     props.onUseSiteMaximum && (
@@ -771,20 +781,24 @@ export function GeneratorBuildItem(
             (!props.previewSiteIssue ||
               props.hydroAvailability.eligible.length > 0) && (
               <Box ref={siteSummary} tabIndex={-1} sx={{ px: 2, pb: 1 }}>
-                <Typography variant="body2">
-                  {props.hydroAvailability.eligible.length}{" "}
-                  {props.hydroAvailability.eligible.length === 1
-                    ? "fits"
-                    : "fit"}
-                  {props.hydroAvailability.largest &&
-                    ` · largest: ${formatWatts(props.hydroAvailability.largest.maxPeakW, 6)}`}
-                </Typography>
-                {props.hydroAvailability.selected && (
+                {props.hydroAvailability.pinnedToTile &&
+                props.hydroAvailability.selected ? (
                   <Typography variant="body2">
                     Site: {props.hydroAvailability.selected.name} ·{" "}
                     {formatWatts(props.hydroAvailability.selected.maxPeakW, 6)}{" "}
                     max
                   </Typography>
+                ) : (
+                  !props.hydroAvailability.pinnedToTile && (
+                    <Typography variant="body2">
+                      {props.hydroAvailability.eligible.length} hydro{" "}
+                      {props.hydroAvailability.eligible.length === 1
+                        ? "site fits"
+                        : "sites fit"}
+                      {props.hydroAvailability.largest &&
+                        ` · largest ${formatWatts(props.hydroAvailability.largest.maxPeakW, 6)}`}
+                    </Typography>
+                  )
                 )}
               </Box>
             )}
@@ -985,13 +999,16 @@ export function GeneratorBuildItem(
         }
         preface={
           <>
-            {props.hydroAvailability?.selected && (
-              <Typography variant="body2" sx={{ px: 2, mb: 2 }}>
-                {props.hydroAvailability.selected.name} ·{" "}
-                {formatWatts(props.hydroAvailability.selected.maxPeakW, 6)} max.
-                Uses the whole site. Only canceling before completion frees it.
-              </Typography>
-            )}
+            {props.hydroAvailability?.pinnedToTile &&
+              props.hydroAvailability.selected && (
+                <Typography variant="body2" sx={{ px: 2, mb: 2 }}>
+                  {hydroSitePurchaseNote(
+                    props.hydroAvailability.selected.name,
+                    props.hydroAvailability.selected.maxPeakW,
+                    generator.peakW,
+                  )}
+                </Typography>
+              )}
             {hasOptions &&
               resilienceOptions.map((option, index) => {
                 const describedBy = `${resilienceOptionId}-${option.upgrade}`;
@@ -1281,6 +1298,8 @@ function BuildGenerators(props: Props): React.JSX.Element {
     `${memoryKey}.exactSizes`,
     {},
   );
+  // The map's Hydro shortcut sizes this project without changing the next generator.
+  const [projectHydroSize, setProjectHydroSize] = React.useState<number>();
   // A remembered site/technology shortcut can outlive the era's minimum project size.
   // Hydro may exceed the global slider maximum because its physical site owns that limit.
   const shownExactSizes = legacyBounds
@@ -1293,6 +1312,8 @@ function BuildGenerators(props: Props): React.JSX.Element {
         ),
       )
     : exactSizes;
+  const exactSizeFor = (name: string) =>
+    name === "Hydro" && onPickSite ? projectHydroSize : shownExactSizes[name];
   const [preferredSort, setSort] = useToolState<GeneratorSortKey>(
     `${memoryKey}.sort`,
     "buildCost",
@@ -1327,12 +1348,13 @@ function BuildGenerators(props: Props): React.JSX.Element {
     airborneWindSpeeds,
     solarIrradiances,
   } = forecast ?? EMPTY_FORECAST;
-  const hydroSize = shownExactSizes.Hydro ?? sliderTickToW(shownSliderTick);
+  const hydroSize = exactSizeFor("Hydro") ?? sliderTickToW(shownSliderTick);
   const hydroAvailability = territorial
     ? multiplayerHydroAvailability(game, hydroSize)
     : getHydroAvailability(game, hydroSize);
   const hydroSiteMaximum =
     hydroAvailability.selected ?? hydroAvailability.largest;
+  const showRegionalHydroSummary = !!onPickSite && !buildGuide && !territorial;
   const canUseSiteMaximum =
     !legacyBounds ||
     !hydroSiteMaximum ||
@@ -1351,13 +1373,14 @@ function BuildGenerators(props: Props): React.JSX.Element {
     buildGuide?.size ?? sliderTickToW(shownSliderTick),
   )
     .filter(({ name }) => !buildGuide || name === buildGuide.name)
-    .map((generator) =>
-      !buildGuide && shownExactSizes[generator.name] !== undefined
-        ? quoteGenerators(shownExactSizes[generator.name]).find(
+    .map((generator) => {
+      const size = exactSizeFor(generator.name);
+      return !buildGuide && size !== undefined
+        ? (quoteGenerators(size).find(
             (candidate) => candidate.name === generator.name,
-          ) || generator
-        : generator,
-    )
+          ) ?? generator)
+        : generator;
+    })
     .filter(
       (generator) =>
         getTutorialStep(game)?.phase !== "GENERATOR_CHOICES" ||
@@ -1552,6 +1575,7 @@ function BuildGenerators(props: Props): React.JSX.Element {
           onSliderChange={(value) => {
             setSliderTick(value);
             setExactSizes({});
+            setProjectHydroSize(undefined);
             if (value !== sliderTick) props.onSizeChange?.();
           }}
           onSliderCommit={
@@ -1603,7 +1627,8 @@ function BuildGenerators(props: Props): React.JSX.Element {
                   showPrimer && g.name === "Hydro" ? dismissPrimer : undefined
                 }
                 hydroAvailability={
-                  !onPickSite && g.name === "Hydro"
+                  g.name === "Hydro" &&
+                  (!onPickSite || showRegionalHydroSummary)
                     ? hydroAvailability
                     : undefined
                 }
@@ -1611,8 +1636,12 @@ function BuildGenerators(props: Props): React.JSX.Element {
                   canUseSiteMaximum
                     ? (peakW) => {
                         revealResizedRow(g.name);
-                        setSliderTick(clampSizeTick(wToSliderTick(peakW)));
-                        setExactSizes((sizes) => ({ ...sizes, Hydro: peakW }));
+                        if (onPickSite) setProjectHydroSize(peakW);
+                        else
+                          setExactSizes((sizes) => ({
+                            ...sizes,
+                            Hydro: peakW,
+                          }));
                       }
                     : undefined
                 }
@@ -1622,13 +1651,15 @@ function BuildGenerators(props: Props): React.JSX.Element {
                   legacyBounds && g.maxPeakW < legacyBounds.minW
                     ? undefined
                     : (peakW) => {
-                        const limit =
+                        const siteCap =
                           g.name === "Hydro" && !onPickSite
-                            ? Math.min(
-                                peakW,
-                                hydroAvailability.largest?.maxPeakW ?? peakW,
-                              )
+                            ? hydroSiteMaximum?.maxPeakW
+                            : undefined;
+                        const limit =
+                          siteCap !== undefined && siteCap < peakW
+                            ? siteCap
                             : peakW;
+                        const hydroCap = limit < peakW;
                         const size =
                           (onPickSite
                             ? undefined
@@ -1648,11 +1679,16 @@ function BuildGenerators(props: Props): React.JSX.Element {
                                 startingGrid,
                               )) ?? limit;
                         revealResizedRow(g.name);
-                        setSliderTick(clampSizeTick(wToSliderTick(size)));
+                        if (g.name === "Hydro" && onPickSite) {
+                          setProjectHydroSize(size);
+                          return;
+                        }
                         setExactSizes((sizes) => ({
                           ...sizes,
                           [g.name]: size,
                         }));
+                        if (!hydroCap)
+                          setSliderTick(clampSizeTick(wToSliderTick(size)));
                       }
                 }
                 date={game.date}

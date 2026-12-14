@@ -1,9 +1,13 @@
-import { REGIONAL_MAP_RADIUS } from "../data/RegionalGeography";
+import waterAtlas from "../data/RegionalWater.json";
 import { STARTING_TERRITORY_BUFFER } from "./HexNeighbors";
 
-/** The outermost ring any regional board, single-player or co-op, may reach. */
+/**
+ * The outermost ring any regional board, single-player or co-op, may reach.
+ * The opening radius comes from the atlas: this module can load while
+ * RegionalGeography is still initialising, when its constants are undefined.
+ */
 export const MAX_REGIONAL_PLACEMENT_RADIUS =
-  REGIONAL_MAP_RADIUS + 8 + STARTING_TERRITORY_BUFFER;
+  waterAtlas.radius + 8 + STARTING_TERRITORY_BUFFER;
 
 /**
  * Rings a board needs around company land: the land the company owns, connects, acquires or

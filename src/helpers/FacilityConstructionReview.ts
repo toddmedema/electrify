@@ -1,6 +1,7 @@
 import { TICK_MINUTES, YEARS_PER_TICK } from "../Constants";
 import type { FacilityShoppingType, GameType, TerritoryTileId } from "../Types";
 import { getDateFromMinute } from "./DateTime";
+import { isSoloRegionalGame } from "./SoloMapVersion";
 import { facilityLoanMonths, purchaseTerms } from "./Financials";
 
 export function estimatedFacilityOnlineDate(
@@ -43,6 +44,11 @@ export function facilityConstructionReview(
   );
   const buildYears = facilityBuildYears(game, facility);
   const online = estimatedFacilityOnlineDate(game, buildYears);
+  const hydroSiteId =
+    (tileId !== undefined || isSoloRegionalGame(game)) &&
+    !game.multiplayer?.territorial
+      ? facility.hydroSiteId
+      : undefined;
   const key = JSON.stringify([
     tileId,
     facility.name,
@@ -59,6 +65,7 @@ export function facilityConstructionReview(
     financed ? loanMonths : undefined,
     !!facility.resilience?.coldWeatherPackage,
     !!facility.resilience?.solarTrackers,
+    ...(hydroSiteId ? [hydroSiteId] : []),
   ]);
   return { key, terms, online, interestRate, loanMonths };
 }

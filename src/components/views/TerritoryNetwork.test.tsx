@@ -13,6 +13,7 @@ import {
 import { configureStore } from "@reduxjs/toolkit";
 import { Provider, useSelector } from "react-redux";
 import { createGame } from "../../testing/Simulator";
+import { loadSimData } from "../../testing/SimData";
 import {
   ownsRegionalTile,
   regionalConnectionQuote,
@@ -53,10 +54,18 @@ import uiReducer from "../../reducers/UI";
 import { GENERATORS } from "../../data/Facilities";
 import { getScenario } from "../../data/Scenarios";
 import { wToSliderTick } from "../../helpers/BuildSizing";
+import { getHydroAvailability } from "../../data/HydroSites";
 import { acquisitionQuote, transferUtility } from "../../helpers/Expansion";
 import { acquireUtility } from "../../reducers/GameActions";
 import { registerMultiplayerRuntime } from "../../multiplayer/Registry";
 import type { Command } from "../../multiplayer/Types";
+
+import {
+  LEGACY_DAM_TEST_SPEC,
+  coopSeats,
+} from "../../testing/MultiplayerFixtures";
+import { createWorld } from "../../multiplayer/World";
+import * as multiplayerTerritory from "../../helpers/MultiplayerTerritory";
 
 let mockProjectLoadFailure = false;
 function setControllerInput() {
@@ -122,6 +131,9 @@ jest.mock("./TerritoryHexMap", () => ({
             owned ||
             tile.city ||
             connectable ||
+            !!tile.hydroSiteId ||
+            tile.terrain === "river" ||
+            tile.terrain === "lake" ||
             mockTerritoryMapTileKey(tile) === props.selected,
         )
         .map(({ tile }) => {
@@ -130,6 +142,7 @@ jest.mock("./TerritoryHexMap", () => ({
             <button
               className="territoryTileTarget"
               data-map-target={key}
+              data-testid={`tile-${key}`}
               tabIndex={props.selected === key ? 0 : -1}
               key={key}
               aria-pressed={props.selected === key}
@@ -260,9 +273,7 @@ function show(
   };
 }
 const inspect = (id: TerritoryTileId) =>
-  fireEvent.click(
-    screen.getByLabelText(`Inspect ${id}`, { selector: "button" }),
-  );
+  fireEvent.click(screen.getByTestId(`tile-${id}`));
 const surface = () => screen.getByRole("dialog");
 const catalogue = () => screen.getByRole("region", { name: "Build" });
 async function openProjectPlanner(button: HTMLElement) {
@@ -1347,3 +1358,209 @@ it("opens the capacity upgrade directly from the tile actions", async () => {
     await screen.findByRole("dialog", { name: "Upgrade Wind capacity?" }),
   ).toBeVisible();
 });
+
+function setGeneratorCapacity(tick: number) {
+  fireEvent.click(screen.getByRole("button", { name: /Generators:/ }));
+  fireEvent.change(screen.getByRole("slider", { name: "Generator capacity" }), {
+    target: { value: String(tick) },
+  });
+  fireEvent.keyDown(
+    screen.getByRole("slider", { name: "Generator capacity" }),
+    {
+      key: "Escape",
+    },
+  );
+}
+
+it("sizes an oversized Hydro project to the largest site and restores the previous generator tick", async () => {
+  const game = createGame({ scenarioId: 103, seed: 123 });
+  currentTick(game)!.cash = 1e9;
+  const cap = getHydroAvailability(game, 8e9).largest!.maxPeakW;
+  const tick = wToSliderTick(8e9);
+  show(game, 1280);
+  setGeneratorCapacity(tick);
+  const hydro = screen.getByRole("button", { name: "Choose sites for Hydro" });
+  expect(hydro).toHaveAttribute("aria-disabled", "false");
+  fireEvent.mouseEnter(hydro);
+  const preview = screen.getByLabelText("Hydro technology preview");
+  expect(preview).toHaveTextContent(
+    `0 hydro sites fit · largest ${formatWatts(cap, 6)}`,
+  );
+  expect(preview).not.toHaveTextContent(
+    /Not available here yet|Not enough cash/,
+  );
+  expect(
+    within(preview).queryByRole("button", { name: /^Show .* on map$/i }),
+  ).not.toBeInTheDocument();
+  await openProjectPlanner(
+    screen.getByRole("button", { name: "Choose sites for Hydro" }),
+  );
+  fireEvent.click(screen.getByRole("button", { name: /Generators:/ }));
+  fireEvent.keyDown(
+    screen.getByRole("slider", { name: "Generator capacity" }),
+    { key: "End" },
+  );
+  await act(async () => Promise.resolve());
+  expect(
+    screen.getByRole("heading", { name: `Hydro · ${formatWatts(cap)}` }),
+  ).toBeVisible();
+  fireEvent.click(screen.getByRole("button", { name: "Off-map hydro sites" }));
+  fireEvent.click(screen.getByRole("button", { name: "Racine 50MW max" }));
+  expect(screen.getByRole("button", { name: "Cash" })).toBeEnabled();
+  fireEvent.click(
+    screen.getByRole("button", { name: "Choose sites for Hydro" }),
+  );
+  fireEvent.mouseEnter(
+    screen.getByRole("button", { name: "Choose sites for Coal" }),
+  );
+  fireEvent.click(screen.getByRole("button", { name: /Generators:/ }));
+  const slider = screen.getByRole("slider", { name: "Generator capacity" });
+  expect(slider).toHaveAttribute("max", String(tick));
+  expect(slider).toHaveValue(String(tick));
+});
+
+it("switches a Hydro review directly to owned water with an inherited dam", async () => {
+  loadSimData("SF");
+  const game = createWorld(
+    LEGACY_DAM_TEST_SPEC,
+    coopSeats(4),
+    "hydro-placement",
+    "opening",
+  ).grids[0];
+  const water = "frontier:-1:-1";
+  const other = "frontier:-3:-3";
+  const readViews = multiplayerTerritory.multiplayerTerritoryViews;
+  const inherited = readViews(game).find(({ tile }) => tile.id === water)!;
+  expect(inherited).toMatchObject({
+    owned: true,
+    tile: { inheritedDam: { hydroSiteId: "kelly-ridge-us" } },
+  });
+  expect(inherited.tile.hydroSiteId).toBeUndefined();
+  // Exercise freshwater at the selection boundary. The real inherited-dam quote
+  // is independent of the ground this opening assigns to the old dam's plot.
+  jest
+    .spyOn(multiplayerTerritory, "multiplayerTerritoryViews")
+    .mockImplementation((state) =>
+      readViews(state).map((view) =>
+        view.tile.id === water
+          ? { ...view, tile: { ...view.tile, terrain: "lake" } }
+          : view,
+      ),
+    );
+  show(game, 1280);
+  setGeneratorCapacity(wToSliderTick(1e6));
+  await openProjectPlanner(
+    screen.getByRole("button", { name: "Choose sites for Hydro" }),
+  );
+  inspect(other);
+  expect(screen.getByTestId(`tile-${other}`)).toHaveAttribute(
+    "aria-pressed",
+    "true",
+  );
+  inspect(water);
+  expect(screen.getByTestId(`tile-${water}`)).toHaveAttribute(
+    "aria-pressed",
+    "true",
+  );
+  expect(screen.getByRole("button", { name: "Build now" })).toBeEnabled();
+});
+
+it("switches between a surveyed hydro site and an off-map dam at the project size", async () => {
+  const game = createGame({ scenarioId: 103, seed: 123 });
+  currentTick(game)!.cash = 1e9;
+  const views = regionalMapViews(game);
+  const conemaugh = views.find(
+    (view) => view.tile.hydroSiteId === "conemaugh-hydro-plant-us",
+  )!.tile;
+  const river = views.find(
+    (view) => view.tile.terrain === "river" && !view.tile.hydroSiteId,
+  )!.tile;
+  show(game, 1280);
+  setGeneratorCapacity(wToSliderTick(20e6));
+  await openProjectPlanner(
+    screen.getByRole("button", { name: "Choose sites for Hydro" }),
+  );
+  inspect(conemaugh.id);
+  expect(
+    screen.getByText(/^20MW$/, { selector: ".projectQuoteTiming dd" }),
+  ).toBeVisible();
+  expect(screen.getByRole("button", { name: "Cash" })).toBeEnabled();
+  const conemaughButton = screen.getByRole("button", {
+    name: `Inspect ${conemaugh.id}`,
+  });
+  const riverButton = screen.getByRole("button", {
+    name: `Inspect ${river.id}`,
+  });
+  fireEvent.focus(riverButton);
+  fireEvent.click(riverButton);
+  expect(conemaughButton).toHaveAttribute("aria-pressed", "true");
+  expect(screen.getByRole("button", { name: "Cash" })).toBeEnabled();
+  fireEvent.click(screen.getByRole("button", { name: "Cancel" }));
+  await openProjectPlanner(
+    screen.getByRole("button", { name: "Choose sites for Hydro" }),
+  );
+  fireEvent.click(screen.getByRole("button", { name: "Off-map hydro sites" }));
+  fireEvent.click(screen.getByRole("button", { name: "Racine 50MW max" }));
+  expect(
+    screen.getByText(/^50MW$/, { selector: ".projectQuoteTiming dd" }),
+  ).toBeVisible();
+  expect(screen.getByRole("heading", { name: "Hydro · 20MW" })).toHaveFocus();
+  expect(conemaughButton).toHaveAttribute("aria-pressed", "false");
+  setGeneratorCapacity(wToSliderTick(30e6));
+  expect(screen.getByRole("heading", { name: "Hydro · 30MW" })).toBeVisible();
+  expect(
+    screen.getByText(/^50MW$/, { selector: ".projectQuoteTiming dd" }),
+  ).toBeVisible();
+  inspect(conemaugh.id);
+  expect(
+    screen.queryByText("Site max", { exact: true }),
+  ).not.toBeInTheDocument();
+  expect(
+    screen.getByText("Hydro is too large for this site. Up to 20MW here."),
+  ).toBeVisible();
+  expect(
+    screen.queryByRole("button", { name: "Cash" }),
+  ).not.toBeInTheDocument();
+  expect(
+    screen.queryByRole("button", { name: "Loan" }),
+  ).not.toBeInTheDocument();
+
+  fireEvent.click(screen.getByRole("button", { name: /Generators:/ }));
+  const slider = screen.getByRole("slider", { name: "Generator capacity" });
+  fireEvent.keyDown(slider, { key: "End" });
+  await act(async () => Promise.resolve());
+  expect(slider).toHaveValue(String(wToSliderTick(20e6)));
+  expect(screen.getByRole("heading", { name: "Hydro · 20MW" })).toBeVisible();
+  expect(
+    screen.getByRole("button", { name: `Inspect ${conemaugh.id}` }),
+  ).toHaveAttribute("aria-pressed", "true");
+  expect(screen.getByRole("button", { name: "Cash" })).toBeEnabled();
+});
+
+it.each([360, 390])(
+  "uses only Select site to reach a named off-map dam from the %i px catalogue",
+  async (width) => {
+    const game = createGame({ scenarioId: 103, seed: 123 });
+    currentTick(game)!.cash = 1e9;
+    show(game, width);
+    await openProjectPlanner(screen.getByRole("button", { name: "Build" }));
+    const build = within(catalogue());
+    expect(
+      build.queryByRole("button", { name: /^Show .* on map$/i }),
+    ).not.toBeInTheDocument();
+    const selectSite = build.getByRole("button", {
+      name: "Select site for Hydro",
+    });
+    expect(selectSite).toBeEnabled();
+    fireEvent.click(selectSite);
+    fireEvent.click(
+      within(surface()).getByRole("button", { name: "Off-map hydro sites" }),
+    );
+    fireEvent.click(
+      within(surface()).getByRole("button", { name: "Racine 50MW max" }),
+    );
+    expect(
+      within(surface()).getByRole("button", { name: "Cash" }),
+    ).toBeEnabled();
+  },
+);

@@ -1,4 +1,5 @@
 import { generatorMaxPeakW, storageMaxPeakWh } from "../data/FacilityCapacity";
+import { getHydroSite } from "../data/HydroSites";
 import type { TerritoryTileDefinition } from "../data/TerritoryTiles";
 import type { FuelNameType, GameType, TerrainType } from "../Types";
 import {
@@ -86,6 +87,15 @@ export function tileSiteLimitLabel(
   tile: TerritoryTileDefinition,
 ): string | undefined {
   if (tile.city) return undefined;
+  const inlandWater = tile.terrain === "river" || tile.terrain === "lake";
+  if (inlandWater && tile.siteKind === "hydro") {
+    if (!(tile.maxPeakW > 0)) return undefined;
+    const name = tile.hydroSiteId && getHydroSite(tile.hydroSiteId)?.name;
+    if (!name) return undefined;
+    return `${name} · ${formatWatts(tile.maxPeakW)} max`;
+  }
+  if (inlandWater && !(tile.siteKind === "general" && isCityRiver(tile)))
+    return undefined;
   if (isGeneralBuildingLand(tile)) {
     const limits = ordinarySiteLimitList(
       isCityRiver(tile) ? "city" : tile.terrain,
@@ -187,6 +197,15 @@ export function projectSiteSizeIssue(
     floorToTwoSignificantDigits(limitInUnit(watts, project)),
   );
   return `${project.name} is too large for this site. Up to ${limit} here.`;
+}
+
+/** The map review and the purchase dialog name the site the same way. */
+export function hydroSitePurchaseNote(
+  name: string,
+  capW: number,
+  plantW: number,
+): string {
+  return `${name} · ${formatWatts(capW, 6)} max. This ${formatWatts(plantW, 6)} plant uses the whole site. Cancel before it opens to free the site.`;
 }
 
 /** The roomiest supporting tile, after the technology ceiling, in the project's size unit. */

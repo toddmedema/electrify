@@ -35,7 +35,7 @@ jest.mock("./helpers/RegionalMap", () => ({
   bordersCompetitor: () => true,
 }));
 
-// Schema 42 was the last format with the hand-made board; 41 predates recorded land costs.
+// Schemas 42 and 43 saved the hand-made board; 41 predates recorded land costs.
 const RETIRED_BOARD_SCHEMA = 42;
 const json = <T>(value: T): T => JSON.parse(JSON.stringify(value));
 
@@ -169,7 +169,7 @@ function retiredValleySave(
   return raw;
 }
 
-it.each([41, 42])(
+it.each([41, 42, 43])(
   "moves a schema %i Valley run onto the regional board with its acquisitions, debt and net worth",
   (schema) => {
     const raw = retiredValleySave(2, schema);
@@ -177,7 +177,13 @@ it.each([41, 42])(
     const game = parseSave(json(raw))!.game;
     expect(game).toBeDefined();
     expect(game).not.toHaveProperty("territoryNetwork");
-    expect(game.regionalMapVersion).toBe(4);
+    // A migrated run carries the same map fields as a new one, or it could not be loaded again.
+    const fresh = createGame({ scenarioId: 116, seed: 61 });
+    expect(game.regionalMapVersion).toBe(fresh.regionalMapVersion);
+    expect(game.regionalHydroSitingVersion).toBe(
+      fresh.regionalHydroSitingVersion,
+    );
+    expect(parseSave(json(serializeSave(game)))).not.toBeNull();
     expect(game.facilities[0]).not.toHaveProperty("tileId");
     expect(game.facilities[0].landCost).toBe(schema >= 42 ? 1.5e6 : undefined);
     expect(game.facilities[0]).not.toHaveProperty("territoryId");

@@ -1,8 +1,6 @@
-import {
-  authoredWildfire,
-  validGameTerritoryWeather,
-} from "./helpers/AuthoredWildfire";
+import { validGameTerritoryWeather } from "./helpers/AuthoredWildfire";
 import { utilityMarketFor } from "./helpers/UtilityMarket";
+import { isSoloRegionalGame, soloMapVersion } from "./helpers/SoloMapVersion";
 import { isUtilityLogo } from "./data/UtilityLogos";
 import { validFacilityExpansion } from "./helpers/FacilityExpansion";
 import { validPowerAgreements } from "./helpers/PowerAgreements";
@@ -828,12 +826,17 @@ export function parseSave(
   // Validate the frozen definition before interpreting its receipts. Native/custom catalog
   // compilation can also reject unsupported saved setup; an import must return null, not throw.
   try {
+    const projectedCoop = territorySites !== undefined;
+    const soloRegional = !projectedCoop && isSoloRegionalGame(game as GameType);
+    const expectedMapVersion = soloRegional
+      ? soloMapVersion(game as GameType)
+      : undefined;
     if (
+      game.regionalMapVersion !== expectedMapVersion ||
+      game.regionalHydroSitingVersion !== (soloRegional ? 1 : undefined) ||
       !validLegacyCampaign(game as GameType) ||
       !validLegacyCampaignEvidence(game as GameType) ||
-      !validUtilityExpansion(game as GameType) ||
-      (game.regionalMapVersion !== undefined &&
-        authoredWildfire(game as GameType)) ||
+      !validUtilityExpansion(game as GameType, projectedCoop) ||
       !validGameTerritoryWeather(game.territoryWeather, game as GameType) ||
       !validHydroClaims(game as GameType, territorySites) ||
       !game.facilities.every((facility) =>

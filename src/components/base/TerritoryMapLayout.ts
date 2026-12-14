@@ -4,6 +4,12 @@ import { formatCount } from "../../helpers/Format";
 import { terrainLabel } from "../../data/TerrainLabels";
 export function territoryTileLabel(tile: TerritoryTileDefinition): string {
   if (tile.city) return tile.city.name ?? citySizeLabel(tile.city.size);
+  // Rivers and lakes without a named site are scenery, not building plots.
+  if (
+    (tile.terrain === "river" || tile.terrain === "lake") &&
+    !tile.hydroSiteId
+  )
+    return terrainLabel(tile);
   if (tile.id.startsWith("frontier:"))
     return `${terrainLabel(tile)} · Building site`;
   const ordinal = Number(tile.id.slice(tile.id.lastIndexOf("-") + 1)) + 1;

@@ -139,13 +139,10 @@ function validRetiredRegionalDams(game: GameType): boolean {
 }
 
 /** Every solo board is the regional board; its receipts and placements must still hold. */
-export function validTerritoryNetwork(game: GameType): boolean {
-  if (
-    game.regionalMapVersion !== undefined &&
-    ((game.regionalMapVersion !== 3 && game.regionalMapVersion !== 4) ||
-      game.multiplayer)
-  )
-    return false;
+export function validTerritoryNetwork(
+  game: GameType,
+  projectedCoop = false,
+): boolean {
   // Paid corridors can outlast a dam. A flooded dry plot has no geographic lake to validate.
   if (!validRetiredRegionalDams(game)) return false;
   return (
@@ -157,7 +154,7 @@ export function validTerritoryNetwork(game: GameType): boolean {
         facility.territoryId === undefined ||
         facility.territoryId === "champlain",
     ) &&
-    validRegionalPlacements(game) &&
+    validRegionalPlacements(game, projectedCoop) &&
     game.timeline.every((tick) => tick.territories === undefined)
   );
 }

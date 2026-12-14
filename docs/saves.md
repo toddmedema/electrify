@@ -11,6 +11,13 @@ cloud, shared and file-import payloads use this boundary. Loading never overwrit
 the stored original; normal successful saves persist the upgraded structure through
 the existing revision-checked repository.
 
+Schema 43 prevents earlier app versions from projecting named Hydro purchases on
+the old regional board. New solo regional saves record the named Hydro siting
+version, including the authored Wildfire Emergency board. The current app rejects
+earlier regional layouts because a dam's plot can change when the named sites
+are applied. Across the Valley and the tutorials follow the same rules from schema
+44. Co-op keeps its own board rules.
+
 Schema 42 retains the land cost included in a new facility's purchase price. Hail repairs
 apply only to the indexed construction cost. Facilities without a recorded split keep their
 previous replacement value.
@@ -73,7 +80,7 @@ Schema 32 records connections bought on regional maps. Land the layout already
 wires to the home city stays derived from the fleet, so older runs need no receipts
 and keep every facility, price and balance. Current saves validate each receipt's
 tile, hookup price, distance and construction lead time, and reject receipts in
-co-op runs. Across the Valley and the tutorials record them too since schema 43.
+co-op runs. Across the Valley and the tutorials record them too since schema 44.
 Every Wildfire Emergency (scenario 111) run now also carries `territoryWeather`
 from its first month, holding the dry-ground reading and, once the outage begins, the
 authored fire. Builds that predate the connect-tiles work report such a save as newer than
@@ -81,9 +88,10 @@ they understand, and the schema 32 tag already covers that, so there is no furth
 migration. A run saved before the fire existed gains the reading at its next monthly check,
 and one already past the outage never gets a fire.
 
-Schema 34 records sampled terrain on new regional boards. Previously saved
-regional terrain keeps its original layout and connection prices. Territorial
-co-op checkpoints pick their board from the saved match specification.
+Surveyed regional saves use solo map version 5 or co-op map version 6.
+Earlier regional saves and co-op checkpoints are unsupported. Scenarios with
+fixed authored boards keep their own map rules.
+Territorial co-op checkpoints pick their board from the saved match specification.
 
 Recognized published custom co-op identities can be upgraded when their state
 can still be validated.
@@ -101,12 +109,14 @@ Schema 41 inserts Mission 7’s Trade explanation before the import-clock step.
 A save already on that clock step, on the following reorder step, or finished
 moves forward with it. Earlier steps stay put.
 
-Schema 43 moves Across the Valley and the map tutorials from the retired hand-made
+Schema 44 moves Across the Valley and the map tutorials from the retired hand-made
 board to the regional board of their location. It reads hand-made-board saves from
-schema 42 too, including the land cost recorded on their facilities, which is kept.
+schemas 41, 42 and 43, including the land cost recorded on their facilities from
+schema 42, which is kept.
 The old board record, facility lot placements and per-tick territory readings are
 dropped; the regional board places the fleet again, and the save is stamped
-`regionalMapVersion: 4`, the board a new run of the same scenario gets. Valley Electric and Ridge Electric purchases keep their receipts,
+`regionalMapVersion: 5` and the named Hydro siting version, as on a new run of the
+same scenario. Valley Electric and Ridge Electric purchases keep their receipts,
 contracts and debt, with loans renamed to `acquisition-*`. A town lot bought on the
 old board (Vergennes, Waterbury, Bristol or Middlebury) becomes an acquisition of
 that town's utility on the date it connected, valued and financed at today's

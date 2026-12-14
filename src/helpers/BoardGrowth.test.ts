@@ -2,6 +2,10 @@ import "../Store";
 import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { createNextState } from "@reduxjs/toolkit";
+import {
+  REGIONAL_MULTIPLAYER_VERSION,
+  regionalMultiplayerLocations,
+} from "../data/MultiplayerRegions";
 import { hexRadius } from "../data/RegionalGeography";
 import { DEFAULT_CUSTOM_SCENARIO, getScenario } from "../data/Scenarios";
 import { createWorld } from "../multiplayer/World";
@@ -28,7 +32,11 @@ import {
   multiplayerTerritoryViews,
 } from "./MultiplayerTerritory";
 import { regionalConnectionQuotes } from "./RegionalConnections";
-import { regionalMapViews, regionalTileCoordinates } from "./RegionalMap";
+import {
+  regionalMapViews,
+  regionalOffMapHydroSites,
+  regionalTileCoordinates,
+} from "./RegionalMap";
 
 const { cities } = JSON.parse(
   readFileSync(
@@ -102,6 +110,18 @@ describe.each(singlePlayerModes)("the regional board of %s", (_, start) => {
         regionalMapViews({ ...base, location, regionalConnections }).map(
           ({ tile }) => tile,
         );
+      // Named dams stay where the run opened: none appears on an appended ring.
+      const dams = (regionalConnections: RegionalConnectionReceipt[]) => ({
+        onMap: at(regionalConnections).flatMap(({ id, hydroSiteId }) =>
+          hydroSiteId ? [`${id} ${hydroSiteId}`] : [],
+        ),
+        offMap: regionalOffMapHydroSites({
+          ...base,
+          location,
+          regionalConnections,
+        }).map(({ id }) => id),
+      });
+      const openingDams = dams([]);
       const opening = at([]);
       const openingRing = ring(opening);
       expect({ where: location.id, openingRing }).toEqual({
@@ -123,6 +143,11 @@ describe.each(singlePlayerModes)("the regional board of %s", (_, start) => {
         });
         expectAppended(before, grown, `${location.id} at ring ${outer}`);
         expectAppended(definitions(previous), grown, location.id);
+        expect({
+          where: location.id,
+          outer,
+          ...dams([receipt(outer, 0)]),
+        }).toEqual({ where: location.id, outer, ...openingDams });
         expect(invalidIds(grown)).toEqual([]);
         previous = grown;
       }
@@ -194,7 +219,7 @@ describe("the co-op board", () => {
         { ...grid, location, facilities: [] },
         seat,
         2,
-        4,
+        REGIONAL_MULTIPLAYER_VERSION,
         { locations: [location, other], plots: [[], []], backupW: [0, 0] },
       ),
     );
@@ -209,11 +234,13 @@ describe("the co-op board", () => {
   });
 
   it("grows to ring 18 at every location, the same for every company, and keeps its tiles", () => {
-    for (const [index, location] of locations.entries()) {
-      const pair = companies(
-        location,
-        locations[(index + 1) % locations.length],
-      );
+    let paired = 0;
+    for (const location of locations) {
+      // The lobby only seats cities that a line can join.
+      const partner = regionalMultiplayerLocations(location, 2, locations)?.[1];
+      if (!partner) continue;
+      paired++;
+      const pair = companies(location, partner);
       const opening = multiplayerTerritoryTiles(pair[0]);
       const before = definitions(opening);
       for (const [outer, expected] of [
@@ -237,6 +264,7 @@ describe("the co-op board", () => {
         expect(invalidIds(boards[0])).toEqual([]);
       }
     }
+    expect(paired).toBeGreaterThan(locations.length / 2);
   });
 
   it("lets a company claim outward to ring 18 and draws the grown board for its peer", () => {

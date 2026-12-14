@@ -226,7 +226,9 @@ const migrations: readonly Migration[] = [
   // 41 -> 42: purchases keep the land share of buildCost for repairs. Older assets have no
   // recorded split, so keep their original replacement basis instead of estimating it.
   (save) => save,
-  // 42 -> 43: Across the Valley and the map tutorials move from the hand-made board to the
+  // 42 -> 43: older readers cannot rebuild a named Hydro site from the current solo map.
+  (save) => save,
+  // 43 -> 44: Across the Valley and the map tutorials move from the hand-made board to the
   // regional board of their location. Acquisitions, contracts and debt carry over; town lots
   // become acquisitions of the town's utility, and other lots are refunded. Co-op is unchanged.
   (save) => {

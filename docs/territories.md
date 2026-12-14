@@ -78,7 +78,8 @@ start planning a project to exit. Dragging, changing focus and using the arrow k
 leave cash available.
 
 Construction and paused projects reserve their cell immediately. Cities cannot be
-built over. Inland water supports only its designated hydro sites.
+built over. Inland water supports only its designated hydro sites. Other rivers
+and lakes are scenery.
 
 ## Co-op site allowances
 

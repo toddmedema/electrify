@@ -14,8 +14,7 @@ The [data-center utility research](data-center-customers.md) supplies a verified
 when its date fits the run. Unresearched locations use a city-named model grid.
 
 New regional boards sample local terrain across the weather catalogue. Within each hex, elevation range determines hills and mountains, and substantial tree cover shows as forest on lower terrain. A high, level plateau stays flat. The current water atlas extends through the legal solo placement radius plus one look-ahead ring.
-The coarse world outline supplies water outside that detail. Older boards replay their original
-water and relief rules. Lowland desert stays open, while a dry region can still have rugged mountains. The area around the city determines the ground palette. Terrain on the authored Los Angeles wildfire board and in saves from earlier map versions follows the original layouts. This keeps their facility sites, wildfire footprint and saved connection prices consistent.
+The coarse world outline supplies water outside that detail. Lowland desert stays open, while a dry region can still have rugged mountains. The area around the city determines the ground palette. The authored Los Angeles wildfire board keeps its fixed terrain and fire footprint.
 
 City terrain follows 2021 built-up land samples at the same 10 km spacing, including in historical
 scenarios. The center is the grid hub. Every adjacent city hex reachable from it through city
@@ -28,15 +27,15 @@ fire front.
 
 A local account reference supplies the map label from its published observation year. Undated references use 2026, the year of the customer research. Where utility histories are documented, the map uses their chronology. London starts show the London Electricity Board in 1980, EDF Energy Networks in 2005, and UK Power Networks from 2010. [Data center customer research](data-center-customers.md), [UK Power Networks history](https://www.ukpowernetworks.co.uk/our-company/our-history), [London Electricity Board archives](https://www.nationalarchives.gov.uk/accessions/2000/00returns/00ac74.htm), [1990 London Electricity record](https://www.legislation.gov.uk/uksi/1990/1319/schedule/made)
 
-The seed and facility IDs place ordinary plants on distinct sites. Local dams and offshore wind use water. A named site outside the window is represented in its general direction near the edge.
+The seed and facility IDs place ordinary plants on distinct sites. Local dams and offshore wind use water. A starting dam outside the window is represented in its general direction near the edge.
 
-New projects follow one terrain rule on every map, from `requiredTerrain` in `src/helpers/TechnologySiting.ts`. Conventional hydro needs a river or lake, offshore wind the ocean, and conventional geothermal and pumped hydro hills or mountains: the model's pumped hydro is closed-loop storage, which needs elevation separation rather than a waterway. Enhanced geothermal and every other technology use ordinary land. A map never offers ordinary land to a technology that needs a resource, so a window without that resource offers no site for it. A resource tile is offered whether or not it is connected, as water and the sea always were: its link to the home city is drawn when the plant is built, with no separate connection charge. Ordinary technologies need connected land. The one exception is conventional hydro whose named dams lie outside the window: while any remain unbuilt, the map keeps two vacant illustrative reservoirs at the edge, nearest the direction of the largest remaining dams. These sit after the existing fleet is placed, so no plant moves. Saves from before this rule keep any plant already standing on ordinary land. Some existing plants require a schematic water plot because their site falls between samples or outside the local window. Chernobyl's four historical reactor units share a compact site north of Kyiv in the regional schematic. Links trace representative connections to the home city. Facility commissioning, dispatch, construction and maintenance use the live game. The procedure also displays old saves without assigning new property to a utility or altering an operating plant.
+New projects follow one terrain rule on every map, from `requiredTerrain` in `src/helpers/TechnologySiting.ts`. Conventional hydro needs a named site, offshore wind the ocean, and conventional geothermal and pumped hydro hills or mountains: the model's pumped hydro is closed-loop storage, which needs elevation separation rather than a waterway. Enhanced geothermal and every other technology use ordinary land. A map never offers ordinary land to a technology that needs a resource, so a window without that resource offers no site for it. A resource tile is offered whether or not it is connected, as water and the sea always were: its link to the home city is drawn when the plant is built, with no separate connection charge. Ordinary technologies need connected land. On a solo regional map, a named Hydro site can use a vacant surveyed freshwater hex near its projected coordinates. The closest dam gets a contested hex. Dams beyond the board or between samples are available as regional projects and supply the grid from off the map. Land, waterways, and paid connections keep their surveyed layout as those offers change. Some opening plants still use schematic plots. Chernobyl's four historical reactor units share a compact site north of Kyiv in the regional schematic. Links trace representative connections to the home city. Facility commissioning, dispatch, construction and maintenance use the live game.
 
 ## Connecting more land
 
 Every single-player map extends the player's grid the same way, Across the Valley and the tutorials included. Land the schematic already wires to the home city is company property, so older saves keep every site they had. Vacant ordinary land beside that property, or beside a tower still going up, can be connected. Select it and choose **Connect**, or turn on **Rapid connection mode** to show every price and connect repeatedly. Rural rivers and single-hex lakes carry a connection but take no plant, so land across a river can be reached; other lakes and the sea cannot be connected, because dams and offshore wind already use their own sites. A reservoir is never drawn over land the company has connected, and a project ordered without a chosen site leaves connected land for one the player picks.
 
-The board grows with the company. Whenever land the company owns, connects, acquires or builds on comes within five rings of the edge, rings are appended so that five spare rings surround the farthest such tile, up to the 18-ring limit (1,027 hexes). `grownBoardRadius` in `src/helpers/BoardGrowth.ts` states the rule once for single-player games, tutorials, custom and mod scenarios and co-op. Growth is derived from the saved receipts, acquisitions and fleet, so it needs no saved field: an older save opens on the board it had and grows from there. Rings are appended after every plant, town and site is placed, so growth never moves or re-terrains an existing tile. A lesson's compact view stays in place while it runs; the board beneath it grows like any other. On version 4 boards the physical water samples reach ring 19, so rings 13 to 18 show real coasts, lakes and rivers; land there is drawn as plains because the terrain atlas ends at ring 12. Older boards keep the terrain they were saved with. A small island's board can run out of land within the limit; spare land is then filled in from the open water nearest home rather than growing past ring 18.
+The board grows with the company. Whenever land the company owns, connects, acquires or builds on comes within five rings of the edge, rings are appended so that five spare rings surround the farthest such tile, up to the 18-ring limit (1,027 hexes). `grownBoardRadius` in `src/helpers/BoardGrowth.ts` states the rule once for single-player games, tutorials, custom and mod scenarios and co-op. Growth is derived from the saved receipts, acquisitions and fleet, so it needs no saved field: an older save opens on the board it had and grows from there. Rings are appended after every plant, town and site is placed, so growth never moves or re-terrains an existing tile. A lesson's compact view stays in place while it runs; the board beneath it grows like any other. Named dams are surveyed only on the board a run opens with. Appended rings never hold one, so buying land neither moves a dam nor takes it off the off-map list. The physical water samples reach ring 19, so rings 13 to 18 show real coasts, lakes and rivers; land there is drawn as plains because the terrain atlas ends at ring 12. A small island's board can run out of land within the limit; spare land is then filled in from the open water nearest home rather than growing past ring 18.
 
 A connection's price is a fixed hookup of $2.4 million plus $600,000 per hex of distance from the home city (2005 dollars, indexed to the game's date), scaled by the destination's terrain: 1.00 on plains, 2.25 in forest, 1.40 on hills and 1.75 on mountains. It is paid when work starts. The work takes the difficulty's lead time (1 month on Intern up to 6 on CEO) and finishes no sooner than a neighboring tile it depends on. The tile then becomes a connected build site. The purchase counts as an asset in net worth. A plant on a bought tile does not wire the tiles around it. Co-op boards keep their own claims. [Territories](territories.md) gives the sources for the hookup, line and terrain figures.
 
@@ -71,7 +70,7 @@ The map lessons run on the regional board of their own location. A lesson's work
 
 ## Updating the physical water atlases
 
-Solo version 4 and regional co-op version 5 share these offline source layers:
+Solo version 5 and regional co-op version 6 share these offline source layers:
 
 - Use [Natural Earth v5.1.2](https://github.com/nvkelso/natural-earth-vector/tree/v5.1.2/geojson)
   public-domain 1:10m land, lakes and ranked river centerlines, including the lake and river
@@ -89,7 +88,29 @@ Solo version 4 and regional co-op version 5 share these offline source layers:
   each narrow passage, survey addition or small island below the global data’s resolution.
   It includes the charted San Francisco Bay, Bosphorus and Hvalfjörður passages and surveyed
   islands around Malé. Narrow passage hexes show the water route and have no offshore building
-  plots. The Caspian uses its source shoreline and supports offshore construction.
+  plots. Narrow tidal rivers retain their source faces without granting freshwater hydro sites.
+  Surveyed terminal points remain separate from the edges of the packed line fragments. The
+  Caspian uses its source shoreline and supports offshore construction.
+- Selected U.S. harbor passages use the NOAA Office of Coast Survey Electronic Navigational
+  Charts. The supplement records the source chart cells and traces the mapped waterways through
+  the charted depth and dredged-area geometry. The 10 km board renders these as passage water
+  without offshore project sites. [NOAA ENC dataset](https://repository.library.noaa.gov/view/noaa/71555)
+- The supplement can classify a matching HydroLAKES polygon as brackish or marine using
+  the surveyed water type. Confirmed navigation and managed drainage corridors can also retain
+  their source faces without offering conventional hydro. [HydroLAKES](https://www.hydrosheds.org/products/hydrolakes)
+- Cần Giờ’s land correction uses modified Copernicus Sentinel data (2021) processed by the
+  ESA WorldCover consortium under CC BY 4.0. The St. Lawrence classification extent uses the
+  Canada–Québec freshwater boundary and retains independently mapped river reaches and islands.
+  [WorldCover](https://doi.org/10.5281/zenodo.7254221) ·
+  [St. Lawrence Action Plan](https://www.planstlaurent.qc.ca/en/st-lawrence-river)
+- The surveyed Johor arms remain separate across the Causeway. The Pulicat Lagoon uses
+  WorldCover water and shoreline samples checked against the Indian wetland atlas. Its brackish
+  water has no freshwater hydro or offshore wind sites. The sampled Sriharikota barrier stays dry.
+  [Johor charts](https://www.mpa.gov.sg/port-marine-ops/marine-services/charts-tidal-info-atons-and-hydrography/dual-badged-nautical-charts) ·
+  [Indian wetland atlas](https://www.sac.gov.in/data/Publication/193/NWIA_Andhra_Pradesh_Atlas.pdf#page=154)
+- Lake Burley Griffin uses the measured Geoscience Australia footprint. Its explicit small-lake
+  representative preserves the documented lake where both the center and nearby samples miss.
+  [DEA Waterbodies](https://knowledge.dea.ga.gov.au/notebooks/DEA_products/DEA_Waterbodies/)
 - The supplement uses selected named reaches from the [World Bank World Perennial Water Courses](https://datacatalog.worldbank.org/search/dataset/0042072/world-perennial-water-courses)
   dataset under [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). Archive SHA-256
   `b7d37845cc0537528b5bccde68e5004985a63bc62ceb81dae5361cb3e95de261`. The supplement retains
@@ -128,14 +149,15 @@ node scripts/generate-solo-physical-water.cjs /path/to/detail.json
 ```
 
 The solo sampler emits compact terrain and reciprocal face masks in
-`public/data/physical-solo-water-v4.json`. The full game, simulation workers and headless tools verify
-this asset before using it. The web build warms it for offline launch and the desktop inventory
-includes its exact bytes. The bundle check reports its gzip transfer separately. The co-op sampler reads that local detail
-in the board’s common coordinates and uses the coarse water data in
-`src/data/PhysicalWaterBuckets.json` outside the detail. Both files are derived
-artifacts. Keep unfiltered source data and the intermediate vectors out of commits.
+`public/data/physical-solo-water-v5.json`. New co-op boards use that local detail
+in their common coordinates and use `public/data/physical-shared-water-v6.json` outside it.
 
-## Rebuilding the legacy water atlas
+The full game, simulation workers, and headless tools verify these two atlases before
+opening a board. The web build warms them for offline launch and the desktop inventory
+includes their exact bytes. The bundle check reports their combined gzip transfer.
+Keep unfiltered source data and intermediate vectors out of commits.
+
+## Rebuilding the fallback water atlas
 
 Download `ne_10m_land.geojson`, `ne_10m_lakes.geojson` and `ne_10m_rivers_lake_centerlines.geojson` from the pinned [Natural Earth v5.1.2 GeoJSON release](https://github.com/nvkelso/natural-earth-vector/tree/v5.1.2/geojson) into one directory. After changing the weather catalogue, regenerate the water samples from the repository root.
 
@@ -143,8 +165,8 @@ Download `ne_10m_land.geojson`, `ne_10m_lakes.geojson` and `ne_10m_rivers_lake_c
 node scripts/generate-regional-water.js /path/to/natural-earth-geojson
 ```
 
-The generator writes `src/data/RegionalWater.json` for replaying solo versions 1–3 and regional
-co-op version 4. Preserve the published file when updating maps for new runs.
+The generator writes `src/data/RegionalWater.json` for schematic coverage where the surveyed
+atlas lacks a match and for authored boards. The terrain sampler also uses its map scale.
 
 ## Updating the terrain atlas
 

@@ -322,6 +322,8 @@ function TileNetwork(props: Props) {
     [regional, windSpeeds],
   );
   const [candidate, setCandidate] = React.useState<TerritoryTileId>();
+  const [regionalHydroSiteId, setRegionalHydroSiteId] =
+    React.useState<string>();
   const [guidedSitePrompt, setGuidedSitePrompt] =
     React.useState<HTMLParagraphElement | null>(null);
   const projectBusy = React.useRef(false);
@@ -457,6 +459,7 @@ function TileNetwork(props: Props) {
   const clearProject = React.useCallback(() => {
     setPlanning(false);
     setCandidate(undefined);
+    setRegionalHydroSiteId(undefined);
     setRailSite(undefined);
   }, []);
   const close = React.useCallback(() => {
@@ -530,6 +533,7 @@ function TileNetwork(props: Props) {
       projectOrigin.current = { rail: false };
       setSelected(site && territoryMapTileKey(site.tile));
       setCandidate(site?.tile.id);
+      setRegionalHydroSiteId(undefined);
       setCatalogue(true);
       setRailSite(undefined);
       // On desktop this lesson opens the rail. On narrow layouts it opens the catalogue.
@@ -646,18 +650,40 @@ function TileNetwork(props: Props) {
     mode?: "expand",
   ) => {
     if (retainingProject || projectBusy.current || restoringFocus.current)
-      return;
+      return false;
+    const offered = views.find(({ tile }) => territoryMapTileKey(tile) === key);
+    const buyingHydro =
+      mapProject?.fuel === "Hydro" &&
+      mapProject.peakWh === undefined &&
+      candidate !== undefined;
+    // Scenery water can be read, but it must not leave the site being bought.
+    if (
+      buyingHydro &&
+      offered &&
+      !offered.tile.hydroSiteId &&
+      !projectSites?.has(key) &&
+      (offered.tile.terrain === "river" || offered.tile.terrain === "lake")
+    )
+      return false;
     // Site planning only accepts highlighted plots and tiles already being connected.
+    // A named hydro site that cannot hold the plant still opens its explanation.
     // An operating plant or the city stays inspectable later and must not replace the prompt.
     if (activate && !mode && planning && !catalogue) {
-      const offered = views.find(
-        ({ tile }) => territoryMapTileKey(tile) === key,
-      );
+      const namedHydro =
+        mapProject?.fuel === "Hydro" &&
+        mapProject.peakWh === undefined &&
+        !!offered?.tile.hydroSiteId &&
+        !offered.reserved &&
+        !offered.facility;
       if (
         !offered ||
-        !(projectSites?.has(key) || (!buildGuide && offered.connection))
+        !(
+          projectSites?.has(key) ||
+          (!buildGuide && offered.connection) ||
+          namedHydro
+        )
       )
-        return;
+        return false;
     }
     setSelected(key);
     if (!activate) return;
@@ -673,6 +699,7 @@ function TileNetwork(props: Props) {
     if (!mode && planning && !catalogue) {
       // A peer's retained alias can share an economic ID with a local site.
       const site = activated.owned || id === key ? id : undefined;
+      setRegionalHydroSiteId(undefined);
       if (site && site === candidate) {
         setSelected(undefined);
         setCandidate(undefined);
@@ -685,6 +712,7 @@ function TileNetwork(props: Props) {
     if (planning) {
       setPlanning(false);
       setCandidate(undefined);
+      setRegionalHydroSiteId(undefined);
     }
     setExpandRequest(mode === "expand" ? activation + 1 : undefined);
     setActivation((value) => value + 1);
@@ -757,6 +785,7 @@ function TileNetwork(props: Props) {
         fromRail && preferredKey === inspected ? inspected : undefined,
     };
     setCandidate(preferredTile?.id);
+    setRegionalHydroSiteId(undefined);
     setSelected(preferredKey);
   };
   return (
@@ -773,6 +802,9 @@ function TileNetwork(props: Props) {
         <DesktopBuildRail
           game={game}
           project={showingLiveProject && !catalogue ? project : undefined}
+          regionalHydroSiteId={
+            showingLiveProject ? regionalHydroSiteId : undefined
+          }
           siteId={buildGuide ? undefined : preferredSite}
           buildGuide={buildGuide}
           busy={projectPending || pendingIds.size > 0}
@@ -788,6 +820,9 @@ function TileNetwork(props: Props) {
               : undefined
           }
           onProject={openRailProject}
+          onHydroSize={(selection) => {
+            if (!projectBusy.current) setProject(selection);
+          }}
           onProjectDrag={
             reviewedStep === undefined ? setDraggedProject : undefined
           }
@@ -886,6 +921,7 @@ function TileNetwork(props: Props) {
                   game={game}
                   project={project}
                   candidate={candidate}
+                  regionalHydroSiteId={regionalHydroSiteId}
                   compatibleSites={projectSites?.size ?? 0}
                   siteConstructionMonths={siteConstructionMonths}
                   catalogue={showingCatalogue}
@@ -899,9 +935,24 @@ function TileNetwork(props: Props) {
                   onUpdateProject={(selection) => {
                     if (!projectBusy.current) setProject(selection);
                   }}
+                  onRegionalHydroSite={
+                    regional
+                      ? (siteId) => {
+                          if (projectBusy.current) return;
+                          setCandidate(undefined);
+                          setSelected(undefined);
+                          setRegionalHydroSiteId(siteId);
+                        }
+                      : undefined
+                  }
                   onClose={dismissProject}
                   onBuilt={({ tile }, facilityId) => {
-                    if (regional && inspected === territoryMapTileKey(tile))
+                    // An off-map dam has no tile to inspect.
+                    if (
+                      tile &&
+                      regional &&
+                      inspected === territoryMapTileKey(tile)
+                    )
                       setInspectedFacilityId(facilityId);
                     closeProject();
                   }}

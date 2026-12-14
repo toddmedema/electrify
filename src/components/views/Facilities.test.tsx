@@ -1971,3 +1971,18 @@ it("keeps a running plant's reading and glyph while showing capacity constructio
   expect(row).toHaveTextContent("50%");
   expect(row).not.toHaveTextContent("offline for an upgrade");
 });
+
+it("identifies an off-map dam by name in Fleet", () => {
+  const game = createGame({ scenarioId: 114, seed: 931 });
+  const facility = game.facilities.find(({ fuel }) => fuel === "Hydro")!;
+  delete facility.tileId;
+  delete facility.startingAssetId;
+  facility.hydroSiteId = "kafue-gorge-zmb";
+  facility.minuteCreated = 1;
+  facility.minuteOperational = 1440;
+  renderFacilities(game, null);
+
+  expect(
+    screen.getByRole("button", { name: /^Inspect Hydro, Kafue Gorge/ }),
+  ).toHaveTextContent("Kafue Gorge");
+});

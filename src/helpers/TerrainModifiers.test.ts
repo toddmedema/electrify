@@ -364,9 +364,32 @@ it.each([116, 106])(
         buildCost: 1,
         buildTime: 1,
       });
+      const onTile = GENERATORS(
+        game,
+        50e6,
+        [20],
+        [500],
+        [],
+        [],
+        undefined,
+        tile.id,
+      );
+      const anywhere = GENERATORS(game, 50e6, [20], [500]);
+      // A dam needs its named site, so only Hydro's offer depends on the tile.
       expect(
-        GENERATORS(game, 50e6, [20], [500], [], [], undefined, tile.id),
-      ).toEqual(GENERATORS(game, 50e6, [20], [500]));
+        onTile.find(({ name }) => name === "Hydro")?.available,
+      ).toBeFalsy();
+      expect(
+        onTile.map((option, i) =>
+          option.name === "Hydro"
+            ? {
+                ...option,
+                available: anywhere[i].available,
+                maxPeakW: anywhere[i].maxPeakW,
+              }
+            : option,
+        ),
+      ).toEqual(anywhere);
       expect(
         getTerrainWindOutputFactor(game, { fuel: "Wind", tileId: tile.id }, 20),
       ).toBe(getWindOutputFactor(20));

@@ -4,6 +4,7 @@ import {
   storageMaxPeakWh,
   storagePowerW,
 } from "./FacilityCapacity";
+import { isSoloRegionalGame } from "../helpers/SoloMapVersion";
 import {
   multiplayerBuildAvailability,
   multiplayerHydroAvailability,
@@ -13,8 +14,10 @@ import { gasHeatRate } from "./GasPlantVintages";
 import {
   getHydroAvailability,
   getHydroSite,
+  isConventionalHydro,
   validHydroCapacity,
 } from "./HydroSites";
+import { regionalOffMapHydroSites } from "../helpers/RegionalMap";
 import {
   batteryYearsToBuild,
   naturalGasCCYearsToBuild,
@@ -396,6 +399,8 @@ export function GENERATORS(
         remaining: [site],
         eligible: peakW <= site.maxPeakW ? [site] : [],
         selected: peakW <= site.maxPeakW ? site : undefined,
+        pinnedToTile: true,
+        tileSite: site,
         largest: site,
       };
   }
@@ -820,6 +825,11 @@ export function GENERATORS(
       description:
         "Low direct emissions and controllable output, but limited by water and suitable sites",
       available: year > 1882 && hydroAvailability.status === "available",
+      ...(tileId !== undefined &&
+        !state.multiplayer?.territorial &&
+        hydroAvailability.tileSite && {
+          hydroSiteId: hydroAvailability.tileSite.id,
+        }),
       buildCost: scaledBuildCost(
         hydroCostPerW(year),
         100000000,
@@ -833,7 +843,9 @@ export function GENERATORS(
       maxPeakW: generatorMaxPeakW(
         state,
         "Hydro",
-        hydroAvailability.largest?.maxPeakW ?? 0,
+        (hydroAvailability.pinnedToTile
+          ? hydroAvailability.tileSite?.maxPeakW
+          : hydroAvailability.largest?.maxPeakW) ?? 0,
       ),
       btuPerWh: 0,
       spinMinutes: 1,
@@ -1194,6 +1206,27 @@ export function getBuildFacilityQuote(
       ? generatorMaxPeakW(game, requested.name, Number.MAX_SAFE_INTEGER)
       : storageMaxPeakWh(requested.name, game.date.year);
   if (size > limit) return undefined;
+  const requestedHydroSiteId = requested.hydroSiteId;
+  if (
+    requestedHydroSiteId !== undefined &&
+    (typeof requestedHydroSiteId !== "string" ||
+      requested.name !== "Hydro" ||
+      !isConventionalHydro(requested) ||
+      !isSoloRegionalGame(game))
+  )
+    return undefined;
+  const offMapSite =
+    requestedHydroSiteId !== undefined && tileId === undefined
+      ? regionalOffMapHydroSites(game).find(
+          ({ id }) => id === requestedHydroSiteId,
+        )
+      : undefined;
+  if (
+    requestedHydroSiteId !== undefined &&
+    tileId === undefined &&
+    (!offMapSite || size > offMapSite.maxPeakW)
+  )
+    return undefined;
   const options: FacilityShoppingType[] =
     requested.peakWh === undefined
       ? GENERATORS(
@@ -1216,8 +1249,16 @@ export function getBuildFacilityQuote(
       candidate.name === requested.name &&
       candidate.gasCycle === requested.gasCycle,
   );
+  if (!quote) return undefined;
+  if (offMapSite && !isStorage(quote))
+    quote = {
+      ...quote,
+      hydroSiteId: offMapSite.id,
+      maxPeakW: Math.min(quote.maxPeakW, offMapSite.maxPeakW),
+    };
   if (
-    !quote ||
+    (requestedHydroSiteId !== undefined &&
+      quote.hydroSiteId !== requestedHydroSiteId) ||
     quote.yearsToBuild < 0 ||
     (isStorage(quote)
       ? quote.peakWh > quote.maxPeakWh

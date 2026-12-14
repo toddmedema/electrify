@@ -1,11 +1,7 @@
 import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { createNextState } from "@reduxjs/toolkit";
-import {
-  getRegionalGeography,
-  hexRadius,
-  REGIONAL_MAP_RADIUS,
-} from "../data/RegionalGeography";
+import { hexRadius, REGIONAL_MAP_RADIUS } from "../data/RegionalGeography";
 import { DEFAULT_CUSTOM_SCENARIO, SCENARIOS } from "../data/Scenarios";
 import { LEGACY_SCENARIOS } from "../data/LegacyCampaign";
 import { getBuildFacilityQuote } from "../data/Facilities";
@@ -299,11 +295,12 @@ describe("connecting tiles in every scenario", () => {
   });
 
   it("keeps a paid hillside and its receipt when a pumped-storage project occupies it", () => {
-    const { game } = losAngeles();
+    const game = richGame(createGame({ scenarioId: 111, seed: 2 }));
     const quotes = regionalConnectionQuotes(game);
     const hillside = regionalMapViews(game).find(
       ({ tile }) => tile.terrain === "hills" && quotes.has(tile.id),
-    )!.tile;
+    )?.tile;
+    if (!hillside) throw new Error("Expected a connectable hillside");
     const quote = quotes.get(hillside.id)!;
     const connected = {
       ...buy(game, quote),
@@ -497,77 +494,70 @@ describe("connecting tiles in every scenario", () => {
     );
   });
 
-  it.each([
-    ["Buffalo", 3, "frontier:0:-1"],
-    ["Managua", 4, "frontier:1:2"],
-  ] as const)(
-    "connects a single lake in %s on map v%i, restores it and blocks a larger lake",
-    (locationId, regionalMapVersion, pond) => {
-      const game = richGame({
-        ...createGame({
-          scenarioId: DEFAULT_CUSTOM_SCENARIO.id,
-          scenario: {
-            ...DEFAULT_CUSTOM_SCENARIO,
-            locationId,
-            location: getSimLocation(locationId),
-          },
-          seed: 4,
-        }),
-        regionalMapVersion,
-      });
-      const views = regionalMapViews(game);
-      const view = views.find(({ tile }) => tile.id === pond)!;
-      expect(view).toMatchObject({
-        tile: { terrain: "lake" },
-        buildSite: false,
-      });
-      const quote = mapConnectionQuote(game, pond);
-      expect(quote?.tileId).toBe(pond);
-      const bought = buy(game, quote!);
-      expect(validTerritoryNetwork(bought)).toBe(true);
-      expect(validTerritoryPurchasePrices(bought)).toBe(true);
-      expect(
-        regionalMapViews(bought).find(({ tile }) => tile.id === pond),
-      ).toMatchObject({
-        tile: { terrain: "lake" },
-        owned: true,
-        buildSite: false,
-      });
-      const large = views.find(
-        ({ tile }) =>
-          tile.id !== pond &&
-          tile.terrain === "lake" &&
-          views.some(
-            ({ tile: other }) =>
-              other.terrain === "lake" &&
-              HEX_NEIGHBORS.some(
-                ([dq, dr]) =>
-                  other.q === tile.q + dq && other.r === tile.r + dr,
-              ),
-          ),
-      )!;
-      expect(large).toBeDefined();
-      expect(mapConnectionQuote(game, large.tile.id)).toBeUndefined();
-      expect(unavailableMapConnectionReason(game, large)).toBe(
-        "This tile cannot be connected.",
-      );
-      const rejected = {
-        ...bought,
-        regionalConnections: [
-          {
-            ...bought.regionalConnections![0],
-            tileId: large.tile.id,
-            connectionDistance: Math.max(
-              Math.abs(large.tile.q),
-              Math.abs(large.tile.r),
-              Math.abs(large.tile.q + large.tile.r),
+  it("connects a single lake in Managua, restores it and blocks a larger lake", () => {
+    const pond = "frontier:1:2";
+    const game = richGame(
+      createGame({
+        scenarioId: DEFAULT_CUSTOM_SCENARIO.id,
+        scenario: {
+          ...DEFAULT_CUSTOM_SCENARIO,
+          locationId: "Managua",
+          location: getSimLocation("Managua"),
+        },
+        seed: 4,
+      }),
+    );
+    const views = regionalMapViews(game);
+    const view = views.find(({ tile }) => tile.id === pond)!;
+    expect(view).toMatchObject({
+      tile: { terrain: "lake" },
+      buildSite: false,
+    });
+    const quote = mapConnectionQuote(game, pond);
+    expect(quote?.tileId).toBe(pond);
+    const bought = buy(game, quote!);
+    expect(validTerritoryNetwork(bought)).toBe(true);
+    expect(validTerritoryPurchasePrices(bought)).toBe(true);
+    expect(
+      regionalMapViews(bought).find(({ tile }) => tile.id === pond),
+    ).toMatchObject({
+      tile: { terrain: "lake" },
+      owned: true,
+      buildSite: false,
+    });
+    const large = views.find(
+      ({ tile }) =>
+        tile.id !== pond &&
+        tile.terrain === "lake" &&
+        views.some(
+          ({ tile: other }) =>
+            other.terrain === "lake" &&
+            HEX_NEIGHBORS.some(
+              ([dq, dr]) => other.q === tile.q + dq && other.r === tile.r + dr,
             ),
-          },
-        ],
-      } as GameType;
-      expect(validTerritoryNetwork(rejected)).toBe(false);
-    },
-  );
+        ),
+    )!;
+    expect(large).toBeDefined();
+    expect(mapConnectionQuote(game, large.tile.id)).toBeUndefined();
+    expect(unavailableMapConnectionReason(game, large)).toBe(
+      "This tile cannot be connected.",
+    );
+    const rejected = {
+      ...bought,
+      regionalConnections: [
+        {
+          ...bought.regionalConnections![0],
+          tileId: large.tile.id,
+          connectionDistance: Math.max(
+            Math.abs(large.tile.q),
+            Math.abs(large.tile.r),
+            Math.abs(large.tile.q + large.tile.r),
+          ),
+        },
+      ],
+    } as GameType;
+    expect(validTerritoryNetwork(rejected)).toBe(false);
+  });
 
   it("keeps wired land that older saves derive from the fleet", () => {
     const game = createGame({ scenarioId: 111, seed: 4 });
@@ -583,41 +573,6 @@ describe("connecting tiles in every scenario", () => {
       views.filter(({ buildSite }) => buildSite).length,
     ).toBeGreaterThanOrEqual(2);
     expect(views.every(({ connection }) => !connection)).toBe(true);
-  });
-
-  it("never draws an illustrative reservoir over land the company has connected", () => {
-    const game = createGame({ scenarioId: 111, seed: 4 });
-    const { terrainAt } = getRegionalGeography(
-      game.location,
-      game.startingYear,
-      game.scenarioId,
-    );
-    const drawn = (state: GameType) =>
-      regionalMapViews(state).filter(
-        ({ tile }) => tile.terrain === "lake" && terrainAt(tile) !== "lake",
-      );
-    const reservoirs = drawn(game);
-    expect(reservoirs.length).toBeGreaterThan(0);
-    const { tile } = reservoirs[0];
-    const connected: GameType = {
-      ...game,
-      regionalConnections: [
-        {
-          tileId: tile.id as `frontier:${number}:${number}`,
-          minute: 0,
-          price: 1,
-          connectionDistance: 1,
-          connectionMinute: 0,
-        },
-      ],
-    };
-    const view = regionalMapViews(connected).find(
-      ({ tile: other }) => other.id === tile.id,
-    )!;
-    // A saved receipt on a lake is refused, so the board keeps the land and draws elsewhere.
-    expect(view.tile.terrain).toBe(terrainAt(tile));
-    expect(view.owned).toBe(true);
-    expect(drawn(connected).length).toBe(reservoirs.length);
   });
 
   it("does not offer regional connections in co-op, where claims own the board", () => {

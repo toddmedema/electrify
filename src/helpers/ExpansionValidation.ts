@@ -125,7 +125,10 @@ function validMarketHeader(game: GameType, market: UtilityMarketType): boolean {
 }
 
 /** Current saves contain one company and one bounded, receipt-owned acquisition ledger. */
-export function validUtilityExpansion(game: GameType): boolean {
+export function validUtilityExpansion(
+  game: GameType,
+  projectedCoop = false,
+): boolean {
   if (obsoleteAreaState(game)) return false;
   const state = game.utilityExpansion;
   const market = utilityMarketFor(game);
@@ -135,7 +138,7 @@ export function validUtilityExpansion(game: GameType): boolean {
       game.facilities.every(
         (facility) => facility.acquiredExpansion === undefined,
       ) &&
-      validTerritoryNetwork(game)
+      validTerritoryNetwork(game, projectedCoop)
     );
   if (
     !state ||
@@ -152,7 +155,7 @@ export function validUtilityExpansion(game: GameType): boolean {
     !validMarketHeader(game, market)
   )
     return false;
-  if (!validTerritoryNetwork(game)) return false;
+  if (!validTerritoryNetwork(game, projectedCoop)) return false;
   const targets = new Set<UtilityTargetId>();
   for (const receipt of state.acquisitions) {
     if (

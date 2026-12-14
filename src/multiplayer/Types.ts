@@ -20,7 +20,7 @@ export interface MatchSpec {
   difficulty: DifficultyType;
   customScenario?: ScenarioType;
   buildStartingGrid?: boolean;
-  /** New launches stamp the world rules. Old checkpoints keep their opening layout. */
+  /** The map rules for this match's fixed opening layout. */
   territorialVersion?: TerritorialState["version"];
   /** The host's chosen anchor, followed by the other cities in company order. */
   regionalLocations?: readonly LocationType[];
