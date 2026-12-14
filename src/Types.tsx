@@ -1704,6 +1704,8 @@ export interface GameType {
     seat: string;
     /** The shared opening build phase is still active. */
     buildingStartingGrid?: true;
+    /** Match seat IDs in palette order, including retired companies. Published for rendering. */
+    seatOrder?: string[];
     /** Resolved marks for the shared roster. Published for rendering. */
     utilityLogos?: import("./data/UtilityLogos").UtilityLogoClaims;
     territorial?: import("./helpers/MultiplayerTerritory").TerritorialState;

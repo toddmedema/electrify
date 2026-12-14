@@ -1,6 +1,10 @@
 import { fireEvent, render, screen, within } from "@testing-library/react";
 import { SCENARIOS, TUTORIALS } from "../../data/Scenarios";
 import { registerCoopControls } from "../../multiplayer/Registry";
+import {
+  readLogoPreference,
+  rememberLogo,
+} from "../../multiplayer/SetupPreferences";
 import NewGame from "../views/NewGame";
 import CoopBrowseBar, {
   CoopSavesButton,
@@ -30,6 +34,7 @@ const controls = {
   pickUtilityLogo: jest.fn(),
 };
 beforeEach(() => {
+  localStorage.clear();
   jest.clearAllMocks();
   registerCoopControls(controls);
 });
@@ -102,6 +107,36 @@ test("players can choose from an icon-only grid unless another company has claim
   ).toHaveAttribute("aria-disabled", "true");
   fireEvent.click(screen.getByRole("option", { name: "Pylon" }));
   expect(controls.pickUtilityLogo).toHaveBeenCalledWith("grid-pylon");
+});
+
+test("remembers only confirmed online logos, including Random", () => {
+  rememberLogo("sunburst");
+  const guest = { selfId: "b", utilityLogos: { b: "sunburst" as const } };
+  const { rerender } = render(<CoopBrowseBar coop={coop(guest)} />);
+  const choose = (name: string) => {
+    fireEvent.mouseDown(screen.getByRole("combobox", { name: /Company logo/ }));
+    fireEvent.click(screen.getByRole("option", { name }));
+  };
+
+  choose("Pylon");
+  expect(controls.pickUtilityLogo).toHaveBeenLastCalledWith("grid-pylon");
+  rerender(
+    <CoopBrowseBar coop={coop({ ...guest, utilityLogoPending: true })} />,
+  );
+  expect(readLogoPreference()).toBe("sunburst");
+  rerender(
+    <CoopBrowseBar coop={coop({ ...guest, utilityLogoError: "Logo taken" })} />,
+  );
+  expect(readLogoPreference()).toBe("sunburst");
+
+  choose("Pylon");
+  const confirmed = { selfId: "b", utilityLogos: { b: "grid-pylon" as const } };
+  rerender(<CoopBrowseBar coop={coop(confirmed)} />);
+  expect(readLogoPreference()).toBe("grid-pylon");
+
+  choose("Random");
+  rerender(<CoopBrowseBar coop={coop({ selfId: "b", utilityLogos: {} })} />);
+  expect(readLogoPreference()).toBeUndefined();
 });
 
 test("a host alone invites friends first, can copy the code and cannot start yet", () => {

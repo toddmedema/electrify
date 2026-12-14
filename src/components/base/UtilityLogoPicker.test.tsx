@@ -10,7 +10,7 @@ test("supports name typeahead and spatial navigation without selecting taken log
   render(
     <UtilityLogoPicker
       onChange={onChange}
-      taken={new Map([["sunburst", "Alice"]])}
+      taken={new Map([["sunburst", { name: "Alice", color: "#32766a" }]])}
     />,
   );
   const picker = screen.getByRole("combobox", {
