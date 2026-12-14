@@ -875,7 +875,7 @@ export default function DesktopBuildRail({
             quotedSiteIssue,
             sizeControlLabel(isStorage(option)),
           )
-        : quote?.facility
+        : quote?.facility && !catalogueMode
           ? quote.connectionCost + quote.facility.buildCost * paymentShare >
             cash
             ? "Not enough cash."
@@ -1300,6 +1300,12 @@ export default function DesktopBuildRail({
                   tileId={ownedSite?.id}
                   lockedTile={!!ownedSite}
                   resilienceOptions={resilienceBuildOptions(facility, game)}
+                  withResilience={
+                    catalogueMode
+                      ? (selection) =>
+                          withResilienceOptions(facility, game, selection)
+                      : undefined
+                  }
                   onUseSiteMaximum={(size) => choose(facility, size)}
                   onUseMaxSize={(size) => choose(facility, size)}
                   onBuild={() => undefined}
