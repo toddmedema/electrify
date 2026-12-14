@@ -407,7 +407,11 @@ export default function SavedGames(): React.JSX.Element {
                         direction={{ xs: "column", sm: "row" }}
                         spacing={1}
                       >
-                        <Button variant="contained" onClick={loadUnsavedGame}>
+                        <Button
+                          variant="contained"
+                          data-dialog-primary
+                          onClick={loadUnsavedGame}
+                        >
                           Load
                         </Button>
                         <Button
@@ -505,6 +509,7 @@ export default function SavedGames(): React.JSX.Element {
                         </IconButton>
                         <Button
                           variant="contained"
+                          data-dialog-primary
                           sx={{ flexShrink: 0 }}
                           disabled={
                             busy || (!current && !!saves.unavailable?.[save.id])
@@ -587,6 +592,7 @@ export default function SavedGames(): React.JSX.Element {
                 </Typography>
                 <Button
                   variant="contained"
+                  data-dialog-primary
                   onClick={() => dispatch(navigate("NEW_GAME"))}
                 >
                   New game

@@ -143,16 +143,28 @@ interface FocusMemory {
   tag: string;
 }
 
-/** Track intent for the memory owner's lifetime, including while Settings replaces the workspace. */
-export function rememberToolInput(memory: () => Map<string, unknown>) {
-  const keyboard = () => memory().set("focus.keyboard", true);
-  const pointer = () => memory().set("focus.keyboard", false);
+export function rememberedToolFocus(
+  memory: Map<string, unknown>,
+  tool: string,
+) {
+  return memory.get(`focus.${tool}`) as FocusMemory | undefined;
+}
+
+function onToolInput(keyboard: () => void, pointer: () => void) {
   document.addEventListener("keydown", keyboard, true);
   document.addEventListener("pointerdown", pointer, true);
   return () => {
     document.removeEventListener("keydown", keyboard, true);
     document.removeEventListener("pointerdown", pointer, true);
   };
+}
+
+/** Track intent for the memory owner's lifetime, including while Settings replaces the workspace. */
+export function rememberToolInput(memory: () => Map<string, unknown>) {
+  return onToolInput(
+    () => memory().set("focus.keyboard", true),
+    () => memory().set("focus.keyboard", false),
+  );
 }
 
 /** Focus shares the workspace lifetime and scroll memory; no DOM nodes enter a game save. */
@@ -195,7 +207,7 @@ export function useToolFocusMemory(
       !memory.get("focus.keyboard")
     )
       return;
-    const saved = memory.get(`focus.${active}`) as FocusMemory | undefined;
+    const saved = rememberedToolFocus(memory, active);
     if (!saved && active !== "map") return;
     let frame: number | undefined;
     let cancelled = false;
@@ -210,14 +222,10 @@ export function useToolFocusMemory(
       // Only replace an unfocused document or the workspace's initial tool heading. The map
       // stage has no tool heading of its own: a heading focused over it belongs to a window
       // that took focus on purpose, such as Build.
-      const toolHeading =
-        active !== "map" &&
-        focused instanceof HTMLElement &&
-        focused.matches("h1,h2,h3,h4,h5,h6");
       if (
         focused instanceof HTMLElement &&
         focused !== document.body &&
-        !toolHeading &&
+        (active === "map" || !focused.matches("h1,h2,h3,h4,h5,h6")) &&
         !focused.closest("[hidden],[inert],[aria-hidden=true]")
       )
         return;
@@ -257,12 +265,10 @@ export function useToolFocusMemory(
         frame = requestAnimationFrame(() => restore(attempt + 1));
     };
     frame = requestAnimationFrame(() => restore(0));
-    document.addEventListener("keydown", cancel, true);
-    document.addEventListener("pointerdown", cancel, true);
+    const stopInput = onToolInput(cancel, cancel);
     return () => {
       cancel();
-      document.removeEventListener("keydown", cancel, true);
-      document.removeEventListener("pointerdown", cancel, true);
+      stopInput();
     };
   }, [active, memory, ref]);
 }

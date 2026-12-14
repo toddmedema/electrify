@@ -433,27 +433,7 @@
     );
 
     &:has(.tileCityDemand) {
-      // Give the chart 50% more room. The smallest phones also need a floor:
-      // their headline and legend can otherwise fill the entire enlarged card.
-      max-height: min(
-        calc(
-          100% - var(--game-dock-clearance, 80px) - var(
-              --territory-map-inset,
-              0px
-            ) -
-            16px
-        ),
-        max(
-          calc(13rem + var(--control-size)),
-          calc(
-            max(
-                var(--tile-inspector-min-height, 96px),
-                var(--tile-inspector-height)
-              ) *
-              1.5
-          )
-        )
-      );
+      max-height: var(--tile-inspector-available-height);
     }
 
     &:has(> .tileWorkspaceBody > .tilePurchaseSummary) {
