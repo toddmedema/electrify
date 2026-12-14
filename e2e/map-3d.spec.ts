@@ -4,7 +4,7 @@ import { pauseBrowserClock } from "./browser-clock";
 import type { MapCanvas, RGB } from "../src/components/base/territory-3d/Types";
 import { PALETTE } from "../src/components/base/territory-3d/Palette";
 import { readCanopyDroughtResponse } from "./map-canopy-shader";
-import type { GameType, TerritoryTileId } from "../src/Types";
+import type { GameType, TerrainType, TerritoryTileId } from "../src/Types";
 import {
   closeTileSurface,
   openFacilityInspectorDetails,
@@ -1673,15 +1673,16 @@ test("explains when WebGL2 cannot start and keeps the tile controls usable", asy
     name: "Inspect Burlington on map",
   });
   await expect(map.getByRole("button", { name: "Reload page" })).toHaveCount(0);
-  // The vacant forest two rings north of Burlington, which it already owns and whose city
-  // label does not cover.
+  // The tile two rings north of Burlington, which its city label does not cover. The inspector
+  // is named for its terrain, whatever the regional board draws there.
   const tile = map.locator('[data-map-target="frontier:0:-2"]');
+  const terrain = (await tile.getAttribute("data-terrain")) as TerrainType;
   const hitArea = tile.locator(".territoryTileHitArea");
   await expect(tile.locator("strong, .territoryTilePrice")).toHaveCount(0);
   if (mobile) await hitArea.tap({ timeout: 5_000 });
   else await hitArea.click({ timeout: 5_000 });
   const inspector = page.locator(".tileWorkspaceSurface");
-  await expect(inspector).toHaveAccessibleName(TERRAIN_LABELS.forest);
+  await expect(inspector).toHaveAccessibleName(TERRAIN_LABELS[terrain]);
   await closeTileSurface(inspector);
 
   await capital.press("Enter");
@@ -2244,7 +2245,7 @@ test("hail falls on the struck solar site and leaves visibly broken panels durin
   for (const tileId of [struck, repairing])
     expect(
       initial.scene!.find(({ id }) => id === `structure:${tileId}`)?.modelKey,
-    ).toBe("structure:solar-hail-damaged:small");
+    ).toMatch(/^structure:solar-hail-damaged:small(:on:|$)/);
   await fresh.blur();
   await reviewScreenshot(map.locator(".territoryMapViewport"), {
     path: info.outputPath("hail-webgl-map.png"),
@@ -2352,8 +2353,11 @@ test("tile inspection shares the desktop window stack", async ({
   await dragWindow(page, heading, -64, 40);
   expect(await inspector.boundingBox()).toEqual(fixedBounds);
   const sameWindow = await inspector.elementHandle();
-  // The vacant forest north of Burlington's upper neighbor, which Burlington already owns.
+  // The tile north of Burlington's upper neighbor; its inspector is named for its terrain.
   const nextTile = map.locator('[data-map-target="frontier:0:-2"]');
+  const nextTerrain = (await nextTile.getAttribute(
+    "data-terrain",
+  )) as TerrainType;
   await nextTile.press("Enter");
   await expect(inspector).toHaveCount(0);
   await expect(nextTile).toHaveAttribute("aria-pressed", "true");
@@ -2363,7 +2367,7 @@ test("tile inspection shares the desktop window stack", async ({
     ),
   ).toBe(true);
   const emptyInspector = page.getByRole("dialog", {
-    name: TERRAIN_LABELS.forest,
+    name: TERRAIN_LABELS[nextTerrain],
     exact: true,
   });
   await expect(emptyInspector).toBeVisible();

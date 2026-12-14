@@ -20,6 +20,7 @@ import {
   regionalConnectionQuote,
 } from "../src/helpers/RegionalConnections";
 import {
+  regionalConnectionTerrain,
   regionalMapViews,
   regionalProjectSites,
   regionalTileCoordinates,
@@ -149,7 +150,6 @@ const sellerTiles = (game: GameType, targetId: string) =>
 const connectableViews = (game: GameType) =>
   regionalMapViews(game).filter(({ connectable }) => connectable);
 
-const WATER = new Set(["lake", "river", "ocean"]);
 const positionKey = ({ q, r }: { q: number; r: number }) => `${q},${r}`;
 
 /**
@@ -186,7 +186,7 @@ function approachToSeller(
     !view.reserved &&
     !view.acquisitionId &&
     !view.tile.city &&
-    !WATER.has(view.tile.terrain) &&
+    regionalConnectionTerrain(view.tile) &&
     !!regionalTileCoordinates(view.tile.id);
   const queue = views
     .filter(({ connectable }) => connectable)
@@ -515,11 +515,25 @@ async function expectPhysicalMap(network: Locator, game: GameType) {
       // A steep line can sag below its straight path while still climbing. The one exception is a
       // wire at a mountain: the scene routes it over the ridge on a pole, so its middle span can
       // rise above the straight path (Waterbury's oil plant stands on a mountain beside its town).
-      const overRidge = [from, to].some(
+      // The scene routes over any mountain whose cell reaches the span's corridor, which
+      // includes cells near both ends, not just the ends themselves.
+      const near = (a: { q: number; r: number }, b: { q: number; r: number }) =>
+        Math.max(
+          Math.abs(a.q - b.q),
+          Math.abs(a.r - b.r),
+          Math.abs(a.q + a.r - b.q - b.r),
+        ) <= 2;
+      const shared = views.filter(({ tile }) =>
+        [from, to].every((end) => near(tile, end.tile)),
+      );
+      const overRidge = [from, to, ...shared].some(
         ({ tile }) => tile.terrain === "mountain",
       );
       if (!overRidge)
-        expect((startY + endY) / 2 - shape.midY).toBeGreaterThan(0.001);
+        expect(
+          (startY + endY) / 2 - shape.midY,
+          `sag of ${from.tile.id} (${from.tile.terrain}) to ${to.tile.id} (${to.tile.terrain})`,
+        ).toBeGreaterThan(0.001);
       expect(shape.lowY).toBeGreaterThan(0);
     }
   }
@@ -1178,10 +1192,12 @@ for (const theme of ["dark"] as const) {
           exact: true,
         });
     await expect(returnFocus).toBeFocused();
-    // Water cannot carry a connection, so the board never offers it for sale or for a project.
+    // A lake joined to other water cannot carry a connection (a single-hex lake can), so the
+    // board never offers it for sale or for a project.
     const lake = regionalMapViews(before).find(
       (view) =>
         view.tile.terrain === "lake" &&
+        !view.tile.singleLake &&
         !view.owned &&
         !view.facility &&
         !view.acquisitionId,
@@ -1424,8 +1440,12 @@ for (const theme of ["dark"] as const) {
     ).toEqual(["assumed", "purchase"]);
     expect(saved.transmission!.lines).toEqual([]);
     await expectPhysicalMap(network, saved);
-    // The wiring that led to Ridge is company land too, so projects can still go on it.
-    const windTile = viewOf(saved, approach!.at(-1)!.tile.id).tile;
+    // The wiring that led to Ridge is company land too, so projects can still go on its dry
+    // land (a river on the way carries the wire but takes no plant).
+    const dryStep = [...approach!]
+      .reverse()
+      .find(({ tile }) => !["river", "lake", "ocean"].includes(tile.terrain))!;
+    const windTile = viewOf(saved, dryStep.tile.id).tile;
     expect(viewOf(saved, windTile.id)).toMatchObject({
       owned: true,
       buildSite: true,
