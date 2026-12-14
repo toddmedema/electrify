@@ -220,6 +220,33 @@ test("the Hydro inspector keeps operation in view and reservoir help in Details 
   });
 });
 
+test("city demand fits the available stage height before it scrolls", async ({
+  page,
+}, info) => {
+  test.skip(info.project.name !== "desktop-chromium");
+  await page.setViewportSize({ width: 650, height: 900 });
+  await start(page, "dark");
+  await selectTerritoryMapTile(page, getTerritoryTile("champlain:city")!);
+  const inspector = page.locator(".tileWorkspaceInspector").filter({
+    has: page.getByRole("region", { name: "City demand by use" }),
+  });
+  const body = inspector.locator(".tileWorkspaceBody");
+  const overflow = () =>
+    body.evaluate((element) => element.scrollHeight - element.clientHeight);
+  await expect(inspector.locator(".uplot")).toBeVisible();
+  await expect
+    .poll(overflow, { message: "tall city inspector should fit its content" })
+    .toBeLessThanOrEqual(1);
+
+  await page.setViewportSize({ width: 650, height: 360 });
+  await expect
+    .poll(overflow, { message: "short city inspector should scroll" })
+    .toBeGreaterThan(1);
+  await expect(
+    inspector.getByRole("button", { name: "Close tile" }),
+  ).toBeInViewport();
+});
+
 for (const theme of ["light", "dark"] as const) {
   test(`city demand legend and plot share the inspector surface · ${theme} @minimum-phone`, async ({
     page,

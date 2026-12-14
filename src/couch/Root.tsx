@@ -1713,7 +1713,7 @@ export default function CouchRoot({ onClose }: { onClose: () => void }) {
         fullWidth
         maxWidth="sm"
         aria-labelledby="couch-title"
-        slotProps={confirmClaimsController}
+        slotProps={stage === "library" ? undefined : confirmClaimsController}
         onClose={(_event, reason) => {
           if (reason !== "escapeKeyDown" || busy) return;
           if (stage === "library") {
@@ -1784,6 +1784,7 @@ export default function CouchRoot({ onClose }: { onClose: () => void }) {
                   <div>
                     <Button
                       disabled={busy}
+                      data-dialog-primary
                       onClick={() => void resumeSave(slot)}
                     >
                       Resume {slot.name} ·{" "}
