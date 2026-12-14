@@ -45,8 +45,14 @@ it("acquires and builds in a neighboring utility without a line", () => {
         ),
       ),
   );
+  // Rivers carry connections but aren't building sites, so connect dry land.
+  const terrain = new Map(
+    regionalMapViews(game).map(({ tile }) => [tile.id, tile.terrain]),
+  );
   const connection = [...regionalConnectionQuotes(game).values()].find(
-    ({ tileId }) => besideRidge.has(tileId),
+    ({ tileId }) =>
+      besideRidge.has(tileId) &&
+      !["river", "lake", "ocean"].includes(terrain.get(tileId)!),
   )!;
   expect(connection).toBeDefined();
   game = copyOfficialGame(

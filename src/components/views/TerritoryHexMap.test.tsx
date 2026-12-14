@@ -103,15 +103,15 @@ jest.mock("../base/territory-3d/TerritoryScene3D", () => {
 const HOME = "frontier:0:0";
 /** Vacant land already wired to the city. */
 const SITE = "frontier:2:0";
-const SECOND_SITE = "frontier:2:-2";
+const SECOND_SITE = "frontier:0:2";
 /** Land beside the grid that the company has not connected. */
-const OPEN_HILLS = "frontier:0:1";
-const OPEN_FOREST = "frontier:0:-1";
+const OPEN_HILLS = "frontier:1:2";
+const OTHER_OPEN_HILLS = "frontier:2:-1";
 /** The first two competitors' towns. */
 const VALLEY_TOWN = "frontier:-4:11";
-const RIDGE_TOWN = "frontier:2:11";
+const RIDGE_TOWN = "frontier:3:10";
 /** Waterbury, two rings from the company's land. */
-const NEAREST_TOWN = "frontier:3:2";
+const NEAREST_TOWN = "frontier:3:1";
 
 const boardViews = (game: GameType) =>
   game.multiplayer?.territorial
@@ -965,7 +965,7 @@ it("describes a connection under construction once it is bought", () => {
   expect(map.target(OPEN_HILLS)).toHaveAccessibleDescription(
     /^Hills · .*0% complete$/,
   );
-  expect(map.target(OPEN_FOREST)).toHaveAccessibleDescription("Forest");
+  expect(map.target(OTHER_OPEN_HILLS)).toHaveAccessibleDescription("Hills");
 });
 
 it("updates the tooltip and company color after a peer claims a tile", async () => {

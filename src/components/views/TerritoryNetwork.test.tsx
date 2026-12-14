@@ -28,7 +28,7 @@ import {
   type TerritoryMapTileKey,
   type TerritoryTileView,
 } from "../../helpers/TerritoryMapState";
-import { withinGuidedMap } from "../../data/TutorialMap";
+import { guidedMapViews } from "../../data/TutorialMap";
 import { borderingGame } from "../../testing/AcquisitionFixtures";
 import { coopBoardGame } from "../../testing/CoopBoardFixtures";
 import type { ReadyProjectSite } from "../../helpers/ProjectBuild";
@@ -285,8 +285,9 @@ const connectableTiles = (game: GameType) =>
   regionalMapViews(game).flatMap(({ tile, connectable }) =>
     connectable && !tile.city ? [tile] : [],
   );
-const connectableForest = (game: GameType) =>
-  connectableTiles(game).find(({ terrain }) => terrain === "forest")!.id;
+/** Connectable building land (rivers carry wires but aren't building sites). */
+const connectableHills = (game: GameType) =>
+  connectableTiles(game).find(({ terrain }) => terrain === "hills")!.id;
 const townTile = (game: GameType, competitorId: string) =>
   [...regionalCompetitorSites(game)].find(
     ([, site]) => site.competitorId === competitorId && !site.assetId,
@@ -392,9 +393,7 @@ it("keeps connection purchases out of the tutorial's price preview menu and insp
   );
   expect(tutorialStep).toBeGreaterThanOrEqual(0);
   const { store } = show({ ...game, inGame: true, tutorialStep });
-  const views = regionalMapViews(game).filter(({ tile }) =>
-    withinGuidedMap(tile),
-  );
+  const views = guidedMapViews(regionalMapViews(game));
   const view = views.find(
     ({ tile, connectable }) => connectable && !tile.city,
   )!;
@@ -1215,7 +1214,7 @@ it("retains an inspected site when its oversized rail preview chooses the techno
 
 it("offers no project on a tile while its connection is being built", async () => {
   const game = ready();
-  const site = connectableForest(game);
+  const site = connectableHills(game);
   const { store } = show(game, 1280);
   inspect(site);
   fireEvent.click(within(surface()).getByRole("button", { name: /Connect/ }));
@@ -1272,7 +1271,7 @@ it("keeps inspection available through primary activation", async () => {
   const game = ready();
   show(game);
   const tile = screen.getByRole("button", {
-    name: `Inspect ${connectableForest(game)}`,
+    name: `Inspect ${connectableHills(game)}`,
   });
   act(() => tile.focus());
   fireEvent.contextMenu(tile);
@@ -1284,9 +1283,10 @@ it("keeps inspection available through primary activation", async () => {
   await userEvent.keyboard("{Escape}");
   setControllerInput();
   fireEvent.click(tile);
-  expect(
-    await screen.findByRole("heading", { name: "Forest" }),
-  ).toHaveAttribute("tabindex", "-1");
+  expect(await screen.findByRole("heading", { name: "Hills" })).toHaveAttribute(
+    "tabindex",
+    "-1",
+  );
   expect(
     within(surface()).getByRole("button", { name: /^Connect/ }),
   ).toHaveFocus();
@@ -1304,7 +1304,7 @@ function openConnectMenu(game: GameType, tileId: TerritoryTileId) {
 
 it("lets keyboard players read the Connect shortfall without activating it", async () => {
   const game = ready();
-  const tileId = connectableForest(game);
+  const tileId = connectableHills(game);
   currentTick(game)!.cash = 1;
   const { store, menu, connect } = openConnectMenu(game, tileId);
   await userEvent.keyboard("{ArrowDown}");
@@ -1319,7 +1319,7 @@ it("lets keyboard players read the Connect shortfall without activating it", asy
 
 it("connects an affordable tile from the keyboard", async () => {
   const game = ready();
-  const tileId = connectableForest(game);
+  const tileId = connectableHills(game);
   currentTick(game)!.cash = regionalConnectionQuote(game, tileId)!.price;
   const { store, connect } = openConnectMenu(game, tileId);
   await userEvent.keyboard("{ArrowDown}");

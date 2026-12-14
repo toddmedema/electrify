@@ -20,10 +20,7 @@ import {
   tutorialActionsForGame,
 } from "../../reducers/Tutorial";
 import { getScenario, getTutorialStep } from "../../data/Scenarios";
-import {
-  showsGuidedTutorialMap,
-  withinGuidedMap,
-} from "../../data/TutorialMap";
+import { showsGuidedTutorialMap, guidedMapViews } from "../../data/TutorialMap";
 import { tutorialGuideSite } from "../../helpers/TutorialGuide";
 import DesktopBuildRail from "../base/DesktopBuildRail";
 import { restoreToolTriggerFocus } from "../../FocusVisibility";
@@ -364,9 +361,7 @@ function TileNetwork(props: Props) {
   const views = React.useMemo(() => {
     if (territorial) return multiplayerTerritoryViews(game);
     const board = regionalMapViews(game, sources);
-    return guidedMap
-      ? board.filter(({ tile }) => withinGuidedMap(tile))
-      : board;
+    return guidedMap ? guidedMapViews(board) : board;
   }, [game, guidedMap, sources, territorial]);
   // The lesson's site comes from this seeded board, so it moves with the player's own city.
   const guideSite = React.useMemo(

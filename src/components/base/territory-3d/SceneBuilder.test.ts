@@ -1162,7 +1162,10 @@ function minimumWireClearance(
   return clearance;
 }
 
-/** A mountain with all six neighbors on the seed-188 regional board, and that board's tiles. */
+/**
+ * A mountain ringed by dry land on the seed-188 regional board, and that board's tiles. Water
+ * neighbors draw their own banks, so they aren't the rock this checks the feeder against.
+ */
 function mountainWithNeighbors() {
   const board = regionalMapViews(
     createGame({ scenarioId: 116, seed: 188 }),
@@ -1171,7 +1174,14 @@ function mountainWithNeighbors() {
     (tile) =>
       tile.terrain === "mountain" &&
       HEX_NEIGHBORS.every(([dq, dr]) =>
-        board.some(({ q, r }) => q === tile.q + dq && r === tile.r + dr),
+        board.some(
+          ({ q, r, terrain }) =>
+            q === tile.q + dq &&
+            r === tile.r + dr &&
+            terrain !== "river" &&
+            terrain !== "lake" &&
+            terrain !== "ocean",
+        ),
       ),
   );
   if (!mountain) throw new Error("Expected an interior mountain tile");

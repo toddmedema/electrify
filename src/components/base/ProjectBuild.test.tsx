@@ -35,7 +35,7 @@ import type { Command } from "../../multiplayer/Types";
 const replace = createAction<GameType>("test/replace");
 // Vacant, connected land beside the home city on the seed-188 regional board.
 const SITE = "frontier:2:0";
-const SECOND_SITE = "frontier:2:-2";
+const SECOND_SITE = "frontier:0:2";
 afterEach(() => {
   registerMultiplayerRuntime(undefined);
 });

@@ -1,6 +1,7 @@
 import { regionalConnectionQuote } from "../helpers/RegionalConnections";
 import {
   regionalMapViews,
+  regionalConnectionTerrain,
   regionalTileCoordinates,
 } from "../helpers/RegionalMap";
 import { HEX_NEIGHBORS } from "../helpers/HexNeighbors";
@@ -253,12 +254,11 @@ export function competitorRoute(
       ([dq, dr]) =>
         byKey.get(hexKey(q + dq, r + dr))?.acquisitionId === targetId,
     );
-  const water = new Set(["ocean", "lake", "river"]);
   const open = (view: (typeof views)[number]) =>
     !view.owned &&
     !view.reserved &&
     !view.tile.city &&
-    !water.has(view.tile.terrain) &&
+    regionalConnectionTerrain(view.tile) &&
     !!regionalTileCoordinates(view.tile.id);
   const owned = views.filter(({ owned }) => owned);
   if (owned.some(({ tile }) => borders(tile.q, tile.r))) return [];

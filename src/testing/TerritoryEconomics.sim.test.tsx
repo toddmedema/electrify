@@ -10,6 +10,7 @@ import {
   type ScheduledSimActionType,
 } from "./Simulator";
 import { regionalConnectionQuotes } from "../helpers/RegionalConnections";
+import { regionalMapViews } from "../helpers/RegionalMap";
 
 jest.setTimeout(180000);
 
@@ -19,14 +20,26 @@ it.each(DIFFICULTY_IDS)(
     const fixture = EXPANSION_BALANCE_CASES.find(
       ({ id }) => id === "valley-electric-firm-loan",
     )!;
-    const [site] = [
-      ...regionalConnectionQuotes(
-        createGame({ scenarioId: 116, seed: 12345, difficulty }),
-      ).values(),
-    ].sort((a, b) => a.price - b.price);
+    const opening = createGame({ scenarioId: 116, seed: 12345, difficulty });
+    const prepared = expansionBalanceActions(fixture, 12345);
+    const routed = new Set(
+      prepared.flatMap((action) =>
+        action.type === "tile" ? [action.tileId] : [],
+      ),
+    );
+    // Rivers carry connections but take no plant, so develop dry land off the route.
+    const dry = new Set(
+      regionalMapViews(opening).flatMap(({ tile }) =>
+        ["river", "lake", "ocean"].includes(tile.terrain) ? [] : [tile.id],
+      ),
+    );
+    const [site] = [...regionalConnectionQuotes(opening).values()]
+      .filter(({ tileId }) => dry.has(tileId) && !routed.has(tileId))
+      .sort((a, b) => a.price - b.price);
+    // Connect first, so the opening plant isn't sited on this land the same month.
     const actions: ScheduledSimActionType[] = [
-      ...expansionBalanceActions(fixture, 12345),
       { month: 0, type: "tile", tileId: site.tileId },
+      ...prepared,
       {
         month: 48,
         type: "build",

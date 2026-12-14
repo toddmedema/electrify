@@ -19,11 +19,10 @@ import {
   TUTORIAL_PEAKER,
   TUTORIAL_SOLAR,
   type TutorialBuildGuide,
-  withinGuidedMap,
+  guidedMapViews,
 } from "./TutorialMap";
 
-const guidedViews = (game: GameType) =>
-  regionalMapViews(game).filter(({ tile }) => withinGuidedMap(tile));
+const guidedViews = (game: GameType) => guidedMapViews(regionalMapViews(game));
 
 /** Every worked project any lesson asks for, in the order its walkthrough asks. */
 const LESSON_GUIDES = SCENARIOS.flatMap(({ id, tutorialSteps }) => {

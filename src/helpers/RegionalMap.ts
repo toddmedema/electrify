@@ -182,10 +182,13 @@ function placeCompetitors(
       1,
       (MAX_REGIONAL_PLACEMENT_RADIUS - 1) / Math.max(1, hexRadius(target)),
     );
-    const town = nearestCells(
+    const candidates = nearestCells(
       { q: target.q * scale, r: target.r * scale },
       MAX_REGIONAL_PLACEMENT_RADIUS - 1,
-    ).find((cell) => free(cell) && isLand(cell) && hexRadius(cell) > 1)!;
+    ).filter((cell) => free(cell) && hexRadius(cell) > 1);
+    // A board that is nearly all water, such as a small island's, fills in land for the town.
+    const town = candidates.find(isLand) ?? candidates[0];
+    if (!isLand(town)) terrain.set(tileId(town), "plains");
     sites.set(tileId(town), { competitor });
     const around = nearestCells(town, MAX_REGIONAL_PLACEMENT_RADIUS).filter(
       (cell) => hexRadius(cell) > 1,
@@ -199,11 +202,20 @@ function placeCompetitors(
           (cell) =>
             free(cell) &&
             distance(cell, town) <= 2 &&
-            freshwater({ ...cell, terrain: terrainAt(cell) }),
+            freshwater({
+              ...cell,
+              terrain: terrainAt(cell),
+              ...(geography.seasonalLakeAt?.(cell)
+                ? { seasonalLake: true as const }
+                : {}),
+            }),
         );
       const cell =
-        reservoir || around.find((cell) => free(cell) && isLand(cell))!;
+        reservoir ||
+        around.find((cell) => free(cell) && isLand(cell)) ||
+        around.find(free)!;
       if (hydro && !reservoir) terrain.set(tileId(cell), "lake");
+      else if (!reservoir && !isLand(cell)) terrain.set(tileId(cell), "plains");
       sites.set(tileId(cell), {
         competitor,
         assetId: facility.assetId,
@@ -357,7 +369,36 @@ function layoutFor(
     }
   };
   const spareLand = (isAvailable: (cell: Cell) => boolean = available) => {
-    while (!ordinary.some(isAvailable)) addRing();
+    while (
+      !ordinary.some(isAvailable) &&
+      radius < MAX_REGIONAL_PLACEMENT_RADIUS
+    )
+      addRing();
+    if (!ordinary.some(isAvailable)) {
+      // A small island's board can run out of land within the ring limit. Fill in the
+      // open water nearest home rather than growing past the limit.
+      const fill = [...cells.values()]
+        .filter(
+          (cell) =>
+            !land(cell) &&
+            isAvailable({ q: cell.q, r: cell.r, terrain: "plains" }),
+        )
+        .sort(
+          (a, b) =>
+            hexRadius(a) - hexRadius(b) || shuffleRank(a) - shuffleRank(b),
+        )[0];
+      if (fill) {
+        const plot: Cell = { q: fill.q, r: fill.r, terrain: "plains" };
+        cells.set(tileId(plot), plot);
+        ordinary.push(plot);
+        const water = reservoirs.findIndex(
+          (cell) => tileId(cell) === tileId(plot),
+        );
+        if (water >= 0) reservoirs.splice(water, 1);
+        const marine = sea.findIndex((cell) => tileId(cell) === tileId(plot));
+        if (marine >= 0) sea.splice(marine, 1);
+      }
+    }
     return ordinary;
   };
   // Competitors are drawn before anything the company owns, so buying never moves them.
@@ -483,13 +524,21 @@ function layoutFor(
       isConventionalHydro(facility) || facility.name === "Pumped Hydro";
     const offshore = facility.fuel === "Offshore Wind";
     const sites = hydro ? reservoirs : offshore ? sea : ordinary;
-    // A build without a selected parcel pays the outlying land price.
+    // A build without a selected parcel pays the outlying land price, and leaves land the
+    // company connected for a project of its own choosing.
+    const opening =
+      facility.minuteOperational !== undefined &&
+      facility.minuteOperational <= 0;
     const availableSite = (cell: Cell) =>
-      available(cell) &&
-      ((facility.minuteOperational !== undefined &&
-        facility.minuteOperational <= 0) ||
-        cell.terrain !== "city");
-    let cell = firstSite(sites, facility.id, availableSite);
+      available(cell) && (opening || cell.terrain !== "city");
+    let cell =
+      (!opening &&
+        firstSite(
+          sites,
+          facility.id,
+          (cell) => availableSite(cell) && !bought.has(tileId(cell)),
+        )) ||
+      firstSite(sites, facility.id, availableSite);
     if (!cell) {
       // Off-window water resources use an illustrative site in their general direction.
       const fallback = firstSite(
@@ -859,7 +908,10 @@ export function regionalMapViews(
   return holdLessonSite(game, offered);
 }
 
-/** The connected site nearest home, inside the guided view, that suits a lesson's project. */
+/**
+ * The connected site nearest home, inside the guided view, that suits a lesson's project.
+ * Outlying land comes first: a city parcel costs a lesson's budget far more.
+ */
 export function guidedProjectSite(
   views: readonly TerritoryTileView[],
   guide: TutorialBuildGuide,
@@ -870,8 +922,14 @@ export function guidedProjectSite(
     peakWh: guide.storage ? guide.size : undefined,
   } as Pick<FacilityShoppingType, "name" | "fuel" | "peakWh">;
   return regionalProjectSites(views, technology)
-    .filter(withinGuidedMap)
-    .sort((a, b) => hexRadius(a) - hexRadius(b) || a.q - b.q || a.r - b.r)[0];
+    .filter((tile) => withinGuidedMap(tile))
+    .sort(
+      (a, b) =>
+        Number(isCityTerrain(a)) - Number(isCityTerrain(b)) ||
+        hexRadius(a) - hexRadius(b) ||
+        a.q - b.q ||
+        a.r - b.r,
+    )[0];
 }
 
 /** A lesson step that prepares an order keeps other projects off the site it will guide to. */

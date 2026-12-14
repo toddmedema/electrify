@@ -154,8 +154,10 @@ describe("connecting tiles in every scenario", () => {
     const site = sites.get("frontier:1:-1")!;
     expect(site).toMatchObject({
       tile: { terrain: "river", urbanRiver: true },
-      owned: true,
     });
+    expect(
+      regionalMapViews(game).find(({ tile }) => tile.id === site.tile.id),
+    ).toMatchObject({ owned: true, buildSite: true });
     expect(sites.has("frontier:2:-4")).toBe(false);
     expect(site.facility.landCost).toBe(riverFront);
     const review = projectReview(game, site, false);

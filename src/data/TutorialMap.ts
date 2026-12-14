@@ -52,5 +52,26 @@ export function showsGuidedTutorialMap(
   return compact && (activeStep || tutorialStep === -1);
 }
 
-export const withinGuidedMap = (tile: { q: number; r: number }) =>
-  hexRadius(tile) <= GUIDED_MAP_RADIUS;
+export const withinGuidedMap = (
+  tile: { q: number; r: number },
+  radius = GUIDED_MAP_RADIUS,
+) => hexRadius(tile) <= radius;
+
+/**
+ * The guided view keeps every plant the company runs in sight: it widens past
+ * `GUIDED_MAP_RADIUS` to the farthest one, for instance a reservoir past a city's coast.
+ */
+export function guidedMapViews<
+  T extends { tile: { q: number; r: number }; owned?: boolean } & {
+    operatingFacility?: unknown;
+  },
+>(views: readonly T[]): T[] {
+  const radius = views.reduce(
+    (farthest, { tile, owned, operatingFacility }) =>
+      owned && operatingFacility
+        ? Math.max(farthest, hexRadius(tile))
+        : farthest,
+    GUIDED_MAP_RADIUS,
+  );
+  return views.filter(({ tile }) => withinGuidedMap(tile, radius));
+}
