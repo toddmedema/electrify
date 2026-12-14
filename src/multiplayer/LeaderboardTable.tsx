@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import {
   Box,
   Button,
@@ -31,6 +31,7 @@ export default function CoopLeaderboard({
   const [entries, setEntries] = useState<CoopScoreEntry[]>();
   const [failed, setFailed] = useState(false);
   const [attempt, setAttempt] = useState(0);
+  const requestedRetry = useRef(false);
   const [revision, setRevision] = useState(0);
   const { locationId, difficulty, playerCount } = board;
   useEffect(
@@ -52,7 +53,9 @@ export default function CoopLeaderboard({
       setFailed(true);
       return;
     }
-    void read(selection, controller.signal, attempt > 0)
+    const retry = requestedRetry.current;
+    requestedRetry.current = false;
+    void read(selection, controller.signal, retry)
       .then((value) => {
         const scores = readScoreEntries(value, selection);
         if (!controller.signal.aborted) {
@@ -114,6 +117,7 @@ export default function CoopLeaderboard({
                 {failed && (
                   <Button
                     onClick={() => {
+                      requestedRetry.current = true;
                       setFailed(false);
                       setAttempt((value) => value + 1);
                     }}
