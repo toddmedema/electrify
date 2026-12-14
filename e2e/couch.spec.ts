@@ -2017,16 +2017,31 @@ for (const withP2 of [false, true]) {
   );
 }
 
+test("TV couch focuses a retiring company's result while its peer plays on", async ({
+  context,
+  page,
+}, info) => {
+  test.skip(info.project.name !== "tv-1080-dark");
+  await verifyMonthlyBankruptcyResults(
+    context,
+    page,
+    true,
+    "rgb(239, 83, 80)",
+    true,
+  );
+});
+
 async function verifyMonthlyBankruptcyResults(
   context: BrowserContext,
   page: Page,
   withP2: boolean,
   warningColor: string,
+  onlyP2Fails = false,
 ) {
   const couch = await createCouchFixture(context, page, {
     nativeBindings: true,
   });
-  await startCouch(page, couch);
+  await startCouch(page, couch, onlyP2Fails ? { seed: 4242 } : {});
   await couch.input({ "101": ["menu"] });
   await page
     .getByRole("dialog", { name: "Game menu", exact: true })
@@ -2044,7 +2059,8 @@ async function verifyMonthlyBankruptcyResults(
     const offset = beforeRollover - grid.date.minute;
     grid.date = getDateFromMinute(beforeRollover, grid.startingYear);
     for (const tick of grid.timeline) tick.minute += offset;
-    getTimeFromTimeline(beforeRollover, grid.timeline)!.cash = -1e12;
+    getTimeFromTimeline(beforeRollover, grid.timeline)!.cash =
+      onlyP2Fails && grid === firstGrid ? 1e12 : -1e12;
   }
   if (!withP2) {
     const ending = {
@@ -2091,39 +2107,83 @@ async function verifyMonthlyBankruptcyResults(
   const players = [{ seat: p1, device: "101", id: "local-p1" }];
   if (withP2) players.push({ seat: p2, device: "202", id: "local-p2" });
   for (const { seat, device, id } of players) {
-    const warning = seat
-      .locator(".gameNotification [data-notification-front]")
-      .filter({ hasText: "Bankruptcy imminent" });
-    await expect(warning).toBeVisible();
-    await couch.input({ [device]: ["back"] });
-    await expect(warning).toHaveCount(0);
-    const cash = seat.locator(".gameBalance > .gameStatusValue");
-    await expect(cash).toHaveAttribute("data-couch-player", id);
-    await expect(cash).toHaveCSS("color", warningColor);
-    if (process.env.REVIEW_SCREENSHOT_DIR && id === "local-p1")
-      await seat.locator("#topbar").screenshot({
-        path: path.join(
-          process.env.REVIEW_SCREENSHOT_DIR,
-          `couch-cash-${withP2 ? "dark" : "light"}.png`,
-        ),
-        animations: "disabled",
-      });
-    await speedControls(seat)
-      .getByRole("button", { name: "slow speed", exact: true })
-      .focus();
-    await couch.input({ [device]: ["confirm"] });
+    if (!onlyP2Fails || seat === p2) {
+      const warning = seat
+        .locator(".gameNotification [data-notification-front]")
+        .filter({ hasText: "Bankruptcy imminent" });
+      await expect(warning).toBeVisible();
+      await couch.input({ [device]: ["back"] });
+      await expect(warning).toHaveCount(0);
+      const cash = seat.locator(".gameBalance > .gameStatusValue");
+      await expect(cash).toHaveAttribute("data-couch-player", id);
+      await expect(cash).toHaveCSS("color", warningColor);
+      if (process.env.REVIEW_SCREENSHOT_DIR && id === "local-p1")
+        await seat.locator("#topbar").screenshot({
+          path: path.join(
+            process.env.REVIEW_SCREENSHOT_DIR,
+            `couch-cash-${withP2 ? "dark" : "light"}.png`,
+          ),
+          animations: "disabled",
+        });
+    }
+    if (onlyP2Fails && seat === p2) {
+      // Ready up without moving focus to the clock, which is disabled on retirement.
+      const build = seat.getByRole("button", { name: "Build", exact: true });
+      await build.focus();
+      await expect(build).toBeFocused();
+      await couch.input({ [device]: ["pause"] });
+    } else {
+      await speedControls(seat)
+        .getByRole("button", { name: "slow speed", exact: true })
+        .focus();
+      await couch.input({ [device]: ["confirm"] });
+    }
   }
   await expect(clock(p1)).toHaveAttribute("data-active-speed", "SLOW");
 
-  const results = page.getByRole("dialog", {
-    name: "Match complete",
-    exact: true,
-  });
-  await expect(results).toContainText("P1 · P1 Utility: Bankrupt!", {
-    timeout: 30000,
-  });
-  await expect(results).toContainText("P2 · P2 Utility: Bankrupt!");
-  await results.getByRole("button", { name: "Save & return to setup" }).focus();
+  if (onlyP2Fails) {
+    const shellFocus = await page.evaluateHandle(() => document.activeElement);
+    const result = p2.getByRole("dialog", { name: "Bankrupt!" });
+    await expect(result).toContainText("The other companies can play on");
+    await expect(p2.locator(".territoryMapStage")).toBeVisible();
+    await expect(p2.locator("#buildNav")).toBeEnabled();
+    const step = "the company result focuses Save & Quit on opening";
+    await test.step(step, async () => {
+      await expect(
+        result.getByRole("button", { name: "Save & Quit for everyone" }),
+      ).toBeFocused();
+      await test.info().attach(`repair-proof:${step}`, {
+        body: "passed",
+        contentType: "text/plain",
+      });
+    });
+    await expect(
+      speedControls(p1).getByRole("button", {
+        name: "slow speed",
+        exact: true,
+      }),
+    ).toBeFocused();
+    expect(
+      await shellFocus.evaluate(
+        (element) => document.activeElement === element,
+      ),
+    ).toBe(true);
+    await expect(
+      page.getByRole("dialog", { name: "Match complete" }),
+    ).toHaveCount(0);
+  } else {
+    const results = page.getByRole("dialog", {
+      name: "Match complete",
+      exact: true,
+    });
+    await expect(results).toContainText("P1 · P1 Utility: Bankrupt!", {
+      timeout: 30000,
+    });
+    await expect(results).toContainText("P2 · P2 Utility: Bankrupt!");
+    await results
+      .getByRole("button", { name: "Save & return to setup" })
+      .focus();
+  }
   const requester = withP2 ? "202" : "101";
   await couch.input({ [requester]: ["confirm"] });
   const confirmation = page.getByRole("dialog", {
@@ -2140,12 +2200,17 @@ async function verifyMonthlyBankruptcyResults(
   await save.focus();
   await couch.input({ [requester]: ["confirm"] });
   await expect.poll(() => couch.seats.size).toBe(0);
-  await expect(coOpTitle(page)).toBeVisible();
+  if (onlyP2Fails)
+    await expect(
+      page.getByRole("button", { name: "Local Co-op", exact: true }),
+    ).toBeVisible();
+  else await expect(coOpTitle(page)).toBeVisible();
   const finished = couch.checkpoint()!;
   expect(finished.outcomes).toMatchObject({
-    "local-p1": { outcome: "bankrupt" },
     "local-p2": { outcome: "bankrupt" },
   });
+  if (onlyP2Fails) expect(finished.outcomes["local-p1"]).toBeUndefined();
+  else expect(finished.outcomes["local-p1"]?.outcome).toBe("bankrupt");
   expect(finished.grids[0].date.minute).toBeGreaterThanOrEqual(
     MINUTES_PER_MONTH,
   );
