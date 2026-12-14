@@ -2,6 +2,7 @@ import { expect, test as base, Page, Locator, TestInfo } from "./fixtures";
 import path from "node:path";
 import { verifyMenuKeyboard, waitForDesktopInput } from "./menu-keyboard";
 import { expectReadableText, foregroundContrast } from "./contrast";
+import { emptyPolicies } from "../src/helpers/Policies";
 import { decodeSave } from "../src/SaveEncoding";
 import type { SaveGameType, TerritoryTileId } from "../src/Types";
 import { territoryTileViews } from "../src/helpers/TerritoryMapState";
@@ -1149,6 +1150,68 @@ test("semantic actions play, build, adjust pricing, inspect charts and save at 1
   await expect(
     page.getByRole("article", { name: "Deck renamed save", exact: true }),
   ).toBeVisible();
+});
+
+test("controller restores the program decision Back button after Settings", async ({
+  page,
+}) => {
+  await page.addInitScript(() => {
+    Math.random = () => 0.25;
+  });
+  await page.goto("/?scenario=106");
+  await select(
+    page,
+    page.getByRole("button", { name: "Start game", exact: true }),
+  );
+  await input(page, "confirm");
+  await expect(page.locator("#appbar:visible")).toBeVisible();
+  await editSavedGame(page, ({ game }) => {
+    game.policies ??= emptyPolicies(game.date.monthsElapsed);
+    Object.assign(game.policies.programs.timeOfUse, {
+      tier: "On",
+      startHour: 17,
+    });
+  });
+  await page.goto("/");
+  await select(
+    page,
+    page.getByRole("button", { name: "Continue", exact: true }),
+  );
+  await input(page, "confirm");
+  await expect(page.locator("#programsNav")).toBeVisible();
+  await page.locator("#programsNav").focus();
+  await input(page, "confirm");
+  const programs = page.getByRole("region", { name: "Programs", exact: true });
+  const tariff = programs.getByRole("button", {
+    name: "Time-of-use tariff · On",
+    exact: true,
+  });
+  await tariff.focus();
+  await input(page, "confirm");
+  const footer = programs.locator(".customerProgramsActions");
+  const turnOff = footer.getByRole("button", { name: "Turn off next month" });
+  await expect(turnOff).toBeEnabled();
+  await expect(turnOff).toBeFocused();
+  const back = footer.getByRole("button", { name: "Back", exact: true });
+  await back.focus();
+  await expect(back).toBeFocused();
+
+  // Jump directly to the app bar so no other tool control replaces the remembered Back.
+  await page.locator(".gameMenuButton").focus();
+  await input(page, "confirm");
+  const menu = page.getByRole("dialog", { name: "Game menu" });
+  await select(
+    page,
+    menu.getByRole("button", { name: "Settings", exact: true }),
+  );
+  await input(page, "confirm");
+  await expect(
+    page.getByRole("heading", { name: "Settings", exact: true }),
+  ).toBeVisible();
+  await expect(page.locator(".gameWorkspace")).toHaveCount(0);
+  await input(page, "back");
+  await expect(turnOff).toBeEnabled();
+  await expect(back).toBeFocused();
 });
 
 test("controller Build remembers Storage when reopened at 125% interface scale", async ({
