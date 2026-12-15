@@ -29,6 +29,7 @@ import {
 import {
   getTerritoryTile,
   hasTerritoryNetwork,
+  inheritedDamReplacementLimit,
   territoryTilePowerLimit,
   tileFitsFacility,
 } from "./TerritoryTiles";
@@ -132,11 +133,13 @@ export function facilityExpansionSite(
   const wattsPerSize = isStorage(facility)
     ? storagePowerW(facility.name, 1)
     : 1;
+  const powerLimit = Math.min(
+    territoryTilePowerLimit(tile, facility),
+    inheritedDamReplacementLimit(tile, facility) ?? Infinity,
+  );
   const maxSize =
     wattsPerSize > 0
-      ? size +
-        (territoryTilePowerLimit(tile, facility) - facility.peakW) /
-          wattsPerSize
+      ? size + (powerLimit - facility.peakW) / wattsPerSize
       : undefined;
   return { tile, maxSize };
 }

@@ -42,6 +42,7 @@ import {
   multiplayerTerritoryTiles,
   multiplayerTerritoryViews,
 } from "../helpers/MultiplayerTerritory";
+import * as territorialSites from "../helpers/MultiplayerTerritory";
 import { getTerrainModifiers } from "../helpers/TerrainModifiers";
 import { HEX_NEIGHBORS } from "../helpers/HexNeighbors";
 import {
@@ -49,7 +50,11 @@ import {
   tileFitsFacility,
 } from "../helpers/TerritoryTiles";
 import { withRegionalStartingFleet } from "../helpers/RegionalStartingFleet";
-import { COOP_TEST_SPEC, coopSeats } from "../testing/MultiplayerFixtures";
+import {
+  COOP_TEST_SPEC,
+  coopSeats,
+  LEGACY_DAM_TEST_SPEC,
+} from "../testing/MultiplayerFixtures";
 import { getSimLocation, loadSimData, simCities } from "../testing/SimData";
 import type { Command, MatchSpec, World } from "./Types";
 import { newMatchSpec } from "./WorkerProtocol";
@@ -1234,7 +1239,7 @@ test.each([
   },
 );
 
-test("lets a starting grid put its inherited dams back on their own plots", () => {
+test("rebuilds inherited shared dams at equal output during setup and after play starts", () => {
   const spec: MatchSpec = {
     ...COOP_TEST_SPEC,
     territorialVersion: 3,
@@ -1328,17 +1333,21 @@ test("lets a starting grid put its inherited dams back on their own plots", () =
   expect(
     action(world, seats[0].id, "sellFacility", built().id),
   ).toBeUndefined();
-  // Once the clock runs a sold dam stays sold, and its plot is as the map drew it.
+  for (const { id } of seats)
+    expect(send(world, id, { kind: "speed", speed: "SLOW" })).toBeUndefined();
+  const openingMinute = world.grids[0].date.minute;
+  stepWorld(world);
+  expect(world.grids[0].date.minute).toBeGreaterThan(openingMinute);
+  // The opening plot remains reusable after the clock starts.
   expect(
     multiplayerBuildAvailability(world.grids[0], dam, dam.tileId).buildable,
-  ).toBe(false);
+  ).toBe(true);
   expect(multiplayerTerritoryTile(world.grids[0], dam.tileId)).toEqual(
     multiplayerTerritoryTile(standard.grids[0], dam.tileId),
   );
-  // The other companies keep theirs through a save.
-  expect(sites(restoreWorld(save(world), "running")).slice(1)).toEqual(
-    sites(standard).slice(1),
-  );
+  expect(rebuild(0, dam)).toBeUndefined();
+  expect(built().yearsToBuildLeft).toBeGreaterThan(0);
+  expect(sites(restoreWorld(save(world), "running"))).toEqual(sites(standard));
 });
 
 test("automatic Hydro placement skips a named site already rebuilt on another legacy plot", () => {
@@ -1417,6 +1426,139 @@ test("automatic Hydro placement skips a named site already rebuilt on another le
       peakW: large.peakW,
     }),
   );
+
+  for (const { id } of world.seats)
+    expect(send(world, id, { kind: "ready" })).toBeUndefined();
+  const smaller = { ...small, peakW: small.peakW / 2 };
+  const replacementGrid = world.grids[0];
+  const replacementQuote = getBuildFacilityQuote(
+    replacementGrid,
+    smaller,
+    undefined,
+    mixed,
+  )!;
+  expect(
+    action(world, "0", "buildFacility", {
+      facility: smaller,
+      tileId: mixed,
+      financed: false,
+      reviewKey: facilityConstructionReview(
+        replacementGrid,
+        replacementQuote,
+        false,
+        mixed,
+      ).key,
+    }),
+  ).toBeUndefined();
+  const plant = () =>
+    world.grids[0].facilities.find(({ tileId }) => tileId === mixed)!;
+  expect(plant()).toMatchObject({
+    hydroSiteId: "beardsley-us",
+    peakW: smaller.peakW,
+  });
+  plant().yearsToBuildLeft = YEARS_PER_TICK / 2;
+  stepWorld(world);
+  expect(plant().yearsToBuildLeft).toBe(0);
+  expect(facilityExpansionQuote(world.grids[0], plant().id, 2e6)).toMatchObject(
+    {
+      status: "unavailable",
+      maxSize: small.peakW,
+    },
+  );
+  const expansion = facilityExpansionQuote(
+    world.grids[0],
+    plant().id,
+    small.peakW,
+  );
+  if (expansion.status !== "ready") throw new Error(expansion.reason);
+  expect(
+    action(world, "0", "expandFacility", {
+      facilityId: plant().id,
+      targetSize: expansion.targetSize,
+      quoteKey: expansion.quoteKey,
+      financed: false,
+    }),
+  ).toBeUndefined();
+  expect(
+    hydrateWorld(save(world)).grids[0].facilities.find(
+      ({ tileId }) => tileId === mixed,
+    ),
+  ).toMatchObject({
+    expansionInProgress: expect.objectContaining({ targetPeakW: small.peakW }),
+  });
+  plant().expansionInProgress!.yearsToBuildLeft = YEARS_PER_TICK / 2;
+  stepWorld(world);
+  expect(plant()).toMatchObject({
+    hydroSiteId: "beardsley-us",
+    peakW: small.peakW,
+  });
+  expect(
+    hydrateWorld(save(world)).grids[0].facilities.find(
+      ({ tileId }) => tileId === mixed,
+    ),
+  ).toEqual(plant());
+});
+
+test("resumes an already booked expansion on a legacy mixed Hydro plot", () => {
+  const seats = coopSeats(4);
+  const world = createWorld(
+    LEGACY_DAM_TEST_SPEC,
+    seats,
+    "hydro-placement",
+    "opening",
+  );
+  const mixed = "frontier:-3:-3";
+  const dam = () =>
+    world.grids[0].facilities.find(({ tileId }) => tileId === mixed)!;
+  const facility = { name: "Hydro", fuel: "Hydro", peakW: 1e6 } as const;
+
+  for (const tileId of ["frontier:-2:-3", mixed] as const) {
+    const grid = world.grids[0];
+    const quote = getBuildFacilityQuote(grid, facility, undefined, tileId)!;
+    expect(
+      action(world, "0", "buildFacility", {
+        facility,
+        tileId,
+        financed: false,
+        reviewKey: facilityConstructionReview(grid, quote, false, tileId).key,
+      }),
+    ).toBeUndefined();
+  }
+  expect(dam()).toMatchObject({ hydroSiteId: "beardsley-us", peakW: 1e6 });
+  for (const { id } of seats)
+    expect(send(world, id, { kind: "ready" })).toBeUndefined();
+
+  // Published builds omitted the inherited site from active expansion quotes.
+  const multiplayerTerritoryTileBeforeSpy = multiplayerTerritoryTile;
+  const oldTile = jest
+    .spyOn(territorialSites, "multiplayerTerritoryTile")
+    .mockImplementation((game, id) => {
+      const tile = multiplayerTerritoryTileBeforeSpy(game, id);
+      return tile?.id === mixed ? { ...tile, inheritedDam: undefined } : tile;
+    });
+  try {
+    const quote = facilityExpansionQuote(world.grids[0], dam().id, 2e6);
+    if (quote.status !== "ready") throw new Error(quote.reason);
+    expect(
+      action(world, "0", "expandFacility", {
+        facilityId: dam().id,
+        targetSize: quote.targetSize,
+        quoteKey: quote.quoteKey,
+        financed: false,
+      }),
+    ).toBeUndefined();
+  } finally {
+    oldTile.mockRestore();
+  }
+
+  const checkpoint = save(world);
+  const reopened = hydrateWorld(checkpoint);
+  expect(
+    reopened.grids[0].facilities.find(({ tileId }) => tileId === mixed),
+  ).toMatchObject({
+    hydroSiteId: "beardsley-us",
+    expansionInProgress: expect.objectContaining({ targetPeakW: 2e6 }),
+  });
 });
 
 function claim(world: World, seat: string, tileId: FrontierTerritoryId) {
@@ -2001,8 +2143,9 @@ test("two bordering owners co-sign atomically, restore the crossing and trade on
   expect(
     action(world, "0", "buildTransmissionLine", { ...propose, border }),
   ).toBeUndefined();
-  expect(roomView(world, "1").game!.multiplayer!.peers![0]).toMatchObject({
-    connectionRequestedBy: "Player 0",
+  const guestView = roomView(world, "1");
+  expect(guestView.game!.multiplayer!.peers![0]).toMatchObject({
+    connectionRequestedBy: guestView.grids[0].seat.name,
     connectionProposalRevision: world.revision,
     connected: false,
   });
@@ -2042,6 +2185,20 @@ test("two bordering owners co-sign atomically, restore the crossing and trade on
     );
   }
   const saveUnderConstruction = save(world);
+  const companies = roomView(world, "new0").grids.map(({ seat }) => seat.name);
+  for (const [i, grid] of saveUnderConstruction.grids.slice(0, 2).entries()) {
+    const partner = resumedSeats[1 - i];
+    expect(grid.transmission!.lines[0].name).toBe(partner.name);
+    expect(companies[1 - i]).not.toBe(partner.name);
+    expect(grid.eventLog).toContainEqual(
+      expect.objectContaining({
+        message: expect.stringContaining(
+          `Started intertie with ${companies[1 - i]}`,
+        ),
+      }),
+    );
+  }
+
   expect(hydrateWorld(saveUnderConstruction).edges[0].crossing).toEqual(
     resumed.crossing,
   );
@@ -2077,6 +2234,16 @@ test("two bordering owners co-sign atomically, restore the crossing and trade on
   }
   stepWorld(world);
   expect(resumed.disabled).toBe(false);
+  for (const [i, grid] of hydrateWorld(save(world))
+    .grids.slice(0, 2)
+    .entries()) {
+    expect(grid.eventLog).toContainEqual(
+      expect.objectContaining({
+        message: `Intertie open: ${companies[1 - i]}`,
+      }),
+    );
+    expect(grid.transmission!.lines[0].name).toBe(resumedSeats[1 - i].name);
+  }
   expect(resumed.ratingW).toBeGreaterThan(0);
   expect(resumed.flowW).toBeGreaterThan(0);
   expect(resumed.flowW).toBeLessThanOrEqual(resumed.ratingW);
@@ -2092,6 +2259,16 @@ test("two bordering owners co-sign atomically, restore the crossing and trade on
   for (let i = 0; i < 2 * TICKS_PER_DAY && !world.outcomes["new1"]; i++)
     stepWorld(world);
   expect(world.outcomes["new1"]?.outcome).toBe("bankrupt");
+  const retiredEdge = world.edges.find(
+    ({ a, b }) => [a, b].includes("new1") && [a, b].includes("new2"),
+  )!;
+  expect(
+    action(world, "new2", "buildTransmissionLine", {
+      ...propose,
+      corridorId: peerCorridorId(retiredEdge.id),
+      border,
+    }),
+  ).toBe(`${companies[1]} has retired`);
   expect(resumed).toMatchObject({ disabled: true, ratingW: 0, flowW: 0 });
   expect(currentTick(world.grids[0])!.cash).toBeGreaterThan(0);
   expect(

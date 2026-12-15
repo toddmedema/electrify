@@ -144,7 +144,8 @@ export class OutlookPublication {
         ({ a, b, disabled, ratingW }) =>
           !disabled && ratingW > 0 && !world.outcomes[a] && !world.outcomes[b],
       ),
-      companies: world.seats.map((seat, index) => {
+      // Every view carries the same branded roster in authoritative seat order.
+      companies: subscribed[0][1].grids.map(({ seat }, index) => {
         const ending = world.outcomes[seat.id];
         return {
           ...seat,

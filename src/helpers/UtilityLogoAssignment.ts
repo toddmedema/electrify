@@ -1,4 +1,11 @@
-import { UTILITY_LOGOS, type UtilityLogoId } from "../data/UtilityLogos";
+import {
+  UTILITY_LOGOS,
+  isUtilityLogo,
+  utilityLogoName,
+  type UtilityLogoId,
+} from "../data/UtilityLogos";
+import type { Seat } from "../multiplayer/Types";
+
 import { RANDOM_STREAM, newSeed, randomAt } from "./Math";
 
 /** Non-economic seeded assignment, stable across saves and independent of other random draws. */
@@ -24,4 +31,35 @@ export function assignUtilityLogos(
   return Object.fromEntries(
     seats.map(({ id, utilityLogo }) => [id, utilityLogo ?? unclaimed.shift()!]),
   );
+}
+
+export function utilitySeatsWithLogos(
+  seats: readonly Seat[],
+  seed: number,
+): (Seat & { utilityLogo: UtilityLogoId })[] {
+  const logos = assignUtilityLogos(
+    seed,
+    seats.map(({ id, utilityLogo }) => ({
+      id,
+      utilityLogo: isUtilityLogo(utilityLogo) ? utilityLogo : undefined,
+    })),
+  );
+  return seats.map((seat) => ({ ...seat, utilityLogo: logos[seat.id] }));
+}
+
+export function companyDisplayName(seat: Seat): string {
+  return isUtilityLogo(seat.utilityLogo)
+    ? utilityLogoName(seat.utilityLogo)
+    : seat.name;
+}
+
+/** A match uses the company name attached to each resolved mark, including Random. */
+export function brandedUtilitySeats(
+  seats: readonly Seat[],
+  seed: number,
+): Seat[] {
+  return utilitySeatsWithLogos(seats, seed).map((seat) => ({
+    ...seat,
+    name: companyDisplayName(seat),
+  }));
 }

@@ -140,11 +140,11 @@ test("a forecast worker startup failure preserves the match and still projects t
     publication.apply(world, views);
     expect(views["0"].game!.multiplayer!.outlook?.companies).toEqual([
       expect.objectContaining({
-        name: "Player 0",
+        name: views["0"].grids[0].seat.name,
         forecast: expect.objectContaining({ status: "win" }),
       }),
       expect.objectContaining({
-        name: "Player 1",
+        name: views["0"].grids[1].seat.name,
         forecast: expect.objectContaining({
           status: "loss",
           reasons: [expect.stringContaining("Cash below")],

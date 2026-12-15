@@ -30,7 +30,10 @@
       );
     }
   }
-  .territoryMap[data-renderer="ready"] &[aria-pressed="true"]:focus-visible {
+  .territoryMap[data-renderer="ready"] &[aria-pressed="true"]#{focus.$visible},
+  #{focus.$controller-focus}
+    .territoryMap[data-renderer="ready"]
+    &[aria-pressed="true"]:focus {
     // Focusing a tile selects it and draws the dotted hex boundary.
     outline: none !important;
   }
@@ -123,10 +126,6 @@
   &[aria-pressed="true"] strong {
     background: var(--bg-raised);
     border-color: var(--territory-owner-color);
-  }
-  &#{focus.$visible} strong {
-    outline: 3px solid var(--focus-ring);
-    outline-offset: 2px;
   }
 }
 

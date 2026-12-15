@@ -208,7 +208,7 @@ for (const territory of TERRITORIES) {
           : {}),
     });
   };
-  // Inherited hydro has its own consumed named site, separate from ordinary budgets.
+  // Inherited hydro has its own named site, separate from ordinary budgets.
   for (const asset of inherited.filter((asset) => asset.fuel === "Hydro"))
     addSite(
       "hydro",

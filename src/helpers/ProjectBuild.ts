@@ -336,8 +336,12 @@ export function projectMapSites(
         }),
       );
     }
-    // Regional engineering prices are shared. Only the urban parcel premium varies by site.
-    const quotes = new Map<boolean, FacilityShoppingType | undefined>();
+    // Ordinary regional sites share an engineering price and vary by urban land cost.
+    // Named dams on older shared maps can also have different capacity limits.
+    const quotes = new Map<
+      TerritoryMapTileKey | boolean,
+      FacilityShoppingType | undefined
+    >();
     const connected = new Set(
       regionalProjectSites(views, project).map(({ id }) => id),
     );
@@ -348,13 +352,16 @@ export function projectMapSites(
           ? undefined
           : regionalConnections.get(tile.id);
         if (!connected.has(tile.id) && !connection) return [];
-        const urban = isCityTerrain(tile);
-        if (!quotes.has(urban))
+        const key =
+          conventionalHydro && tile.hydroSiteId
+            ? territoryMapTileKey(tile)
+            : isCityTerrain(tile);
+        if (!quotes.has(key))
           quotes.set(
-            urban,
+            key,
             getBuildFacilityQuote(game, project, undefined, tile.id),
           );
-        const facility = quotes.get(urban);
+        const facility = quotes.get(key);
         return facility && facility.viableLocationsRemaining !== 0
           ? [
               [

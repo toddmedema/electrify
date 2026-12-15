@@ -105,12 +105,13 @@
     border-color: var(--interactive-blue);
     background: var(--bg-sunken);
   }
-  &#{focus.$visible} {
-    outline: none;
-    &::before {
-      outline: 2px solid var(--interactive-blue);
-      outline-offset: -2px;
-    }
+  &:focus-visible {
+    outline: none !important;
+  }
+  &#{focus.$visible}::before,
+  #{focus.$controller-focus} &:focus::before {
+    outline: 2px solid var(--focus-ring);
+    outline-offset: -2px;
   }
   &[aria-pressed="true"]::before {
     box-shadow: inset 3px 0 var(--interactive-blue);

@@ -141,6 +141,23 @@ export function territoryTilePowerLimit(
   // A plot with a named dam site of its own keeps that allowance too.
   return tile.hydroSiteId ? Math.max(limit, dam.maxPeakW) : dam.maxPeakW;
 }
+/**
+ * A dam using a different site from the tile's named reservoir is limited to its inherited plot.
+ */
+export function inheritedDamReplacementLimit(
+  tile: TerritoryTileDefinition,
+  facility: Pick<FacilityOperatingType, "fuel" | "peakWh" | "hydroSiteId">,
+): number | undefined {
+  const dam = tile.inheritedDam;
+  if (
+    dam &&
+    isConventionalHydro(facility) &&
+    facility.hydroSiteId === dam.hydroSiteId &&
+    dam.hydroSiteId !== tile.hydroSiteId
+  )
+    return dam.maxPeakW;
+}
+
 /** Technology eligibility and one-site power limits are separate from ownership/occupancy. */
 export function tileFitsFacility(
   tile: TerritoryTileDefinition,
@@ -164,7 +181,6 @@ type TileGame = Pick<GameType, "facilities"> &
       | "territoryNetwork"
       | "tutorialStep"
       | "utilityExpansion"
-      | "commissionedHydroSiteIds"
       | "date"
       | "transmission"
       | "multiplayer"
@@ -339,9 +355,7 @@ function tileReserved(game: TileGame, tile: TerritoryTileDefinition) {
       : undefined;
   return (
     tile.id === tutorialStep?.reservedBuildSite ||
-    !!facilityOnTile(game, tile.id) ||
-    (!!tile.hydroSiteId &&
-      !!game.commissionedHydroSiteIds?.includes(tile.hydroSiteId))
+    !!facilityOnTile(game, tile.id)
   );
 }
 /** Physical inventory stays available for a too-large quote so the UI can offer a smaller size. */
