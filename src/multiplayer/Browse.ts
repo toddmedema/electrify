@@ -5,7 +5,10 @@ import { storyHash } from "../data/WorldEvents";
 import { getScenarioLocation, isValidLocation } from "../helpers/Locations";
 import type { DifficultyType, LocationType, ScenarioType } from "../Types";
 import type { MatchSpec } from "./Types";
-import { supportsCoopScenario } from "./ScenarioAvailability";
+import {
+  supportsCoopBaseScenario,
+  supportsCoopScenario,
+} from "./ScenarioAvailability";
 import {
   validModBrowseSummary,
   validSelectedMod,
@@ -181,7 +184,7 @@ export function validBrowseState(value: unknown): value is BrowseState {
       (browse.card === "MODS" &&
         browse.custom === undefined &&
         validModBrowseSummary(browse.mod) &&
-        supportsCoopScenario({ id: browse.mod.baseScenarioId }) &&
+        supportsCoopBaseScenario(browse.mod.baseScenarioId) &&
         browse.mod.difficulty === browse.difficulty))
   );
 }

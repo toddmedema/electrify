@@ -1,6 +1,7 @@
 import { createNextState } from "@reduxjs/toolkit";
 import cloneDeep from "lodash.clonedeep";
 import { createGame } from "../testing/Simulator";
+import { borderingGame } from "../testing/AcquisitionFixtures";
 import reducer, {
   buildTransmissionLine,
   generateNewTimeline,
@@ -271,8 +272,7 @@ it("forecasts weather and its demand effects instead of revealing the future rec
 });
 
 function acquiredGame(seed = 12345) {
-  let game = cloneDeep(createGame({ scenarioId: 116, seed }));
-  game.timeline[0].cash = 1e9;
+  let game = borderingGame(["ridge-electric"], { seed, cash: 1e9 });
   const quote = acquisitionQuote(game, "ridge-electric")!;
   game = cloneDeep(
     reducer(
@@ -290,8 +290,9 @@ function acquiredGame(seed = 12345) {
 it("projects acquisition obligations and corporate debt from the combined company", () => {
   const game = acquiredGame();
   const before = JSON.stringify(game);
-  const projection = selectProjection(game, game.timeline[0]);
-  expect(projection.forecast[0].customers).toBe(game.timeline[0].customers);
+  const now = currentTick(game)!;
+  const projection = selectProjection(game, now);
+  expect(projection.forecast[0].customers).toBe(now.customers);
   expect(projection.objectiveAssets!.length).toBeGreaterThan(0);
   const opening = projection.objectiveAssets![0];
   expect(opening.ownedUtilities).toEqual(["ridge-electric"]);
@@ -302,15 +303,21 @@ it("projects acquisition obligations and corporate debt from the combined compan
 
 it("reuses a running company forecast between decisions and month rollovers", () => {
   const game = acquiredGame(7);
-  const initial = selectProjection(game, game.timeline[0]);
+  // The clock is moved by hand below, so no settlement history may come before it.
+  delete game.transmission!.agreementAccounts;
+  const now = currentTick(game)!;
+  const { minute } = game.date;
+  // Wiring the route ran its own forecasts; count only what the projection asks for.
+  generate.mockClear();
+  const initial = selectProjection(game, now);
   expect(generate).toHaveBeenCalledTimes(1);
-  game.date = getDateFromMinute(15, game.startingYear);
-  game.timeline[0].customers -= 1;
+  game.date = getDateFromMinute(minute + 15, game.startingYear);
+  now.customers -= 1;
   game.utilityExpansion!.networkAssets[0].retentionLowWatermark = 0.999;
-  expect(selectProjection(game, game.timeline[0])).toBe(initial);
+  expect(selectProjection(game, now)).toBe(initial);
   expect(generate).toHaveBeenCalledTimes(1);
-  game.date = getDateFromMinute(MINUTES_PER_MONTH, game.startingYear);
-  expect(selectProjection(game, game.timeline[0])).not.toBe(initial);
+  game.date = getDateFromMinute(minute + MINUTES_PER_MONTH, game.startingYear);
+  expect(selectProjection(game, now)).not.toBe(initial);
   expect(generate).toHaveBeenCalledTimes(2);
 });
 

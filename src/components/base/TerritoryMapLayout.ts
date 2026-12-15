@@ -1,28 +1,9 @@
 import { citySizeLabel } from "./TerritoryTileFacts";
-import type { TerritoryId } from "../../Types";
-import { getTerritoryDefinition } from "../../data/Territories";
 import type { TerritoryTileDefinition } from "../../data/TerritoryTiles";
-import { getHydroSite } from "../../data/HydroSites";
-import { formatCount, formatWatts } from "../../helpers/Format";
+import { formatCount } from "../../helpers/Format";
 import { terrainLabel } from "../../data/TerrainLabels";
-export function territoryMapLabel(id: TerritoryId): string {
-  if (id === "champlain") return "";
-  return getTerritoryDefinition(id)?.name ?? "Territory";
-}
-/** The unbought Valley parcel, before anyone places a dam on it. */
-export function valleyDevelopmentLabel(
-  tile: TerritoryTileDefinition,
-): string | undefined {
-  if (!tile.hydroSiteId) return undefined;
-  const site = getHydroSite(tile.hydroSiteId);
-  if (site?.name !== "Valley development") return undefined;
-  return `${site.name} · ${formatWatts(tile.maxPeakW)}`;
-}
-
 export function territoryTileLabel(tile: TerritoryTileDefinition): string {
   if (tile.city) return tile.city.name ?? citySizeLabel(tile.city.size);
-  const development = valleyDevelopmentLabel(tile);
-  if (development) return development;
   // Rivers and lakes without a named site are scenery, not building plots.
   if (
     (tile.terrain === "river" || tile.terrain === "lake") &&
@@ -71,11 +52,13 @@ export const TERRITORY_OWNER_PALETTE: Record<
 export function territoryOwnerColor(
   id: string,
   peerColors: Readonly<Record<string, string>>,
+  /** A market's competitors in authored order; the first two have their own colors. */
+  competitorIds: readonly string[] = [],
 ) {
   if (id === "you") return "var(--territory-owner-you)";
-  if (id === "valley-electric") return "var(--territory-owner-valley)";
-  if (id === "ridge-electric") return "var(--territory-owner-ridge)";
-  if (id.startsWith("municipal:")) return "var(--territory-owner-municipal)";
+  const competitor = competitorIds.indexOf(id);
+  if (competitor === 0) return "var(--territory-owner-valley)";
+  if (competitor === 1) return "var(--territory-owner-ridge)";
   return peerColors[id.slice(5)] ?? "var(--territory-owner-municipal)";
 }
 

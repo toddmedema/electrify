@@ -21,16 +21,61 @@ import { getViableLocationCount } from "./FacilitySites";
 import { importEmissionsKgco2ePerMWh } from "./ImportEmissions";
 import { getWeather, hasWeather } from "./Weather";
 import { SCENARIOS } from "./Scenarios";
-import { GREEN_UPLANDS_CORRIDOR_ID } from "./Territories";
 import {
-  UTILITY_AREAS,
-  INHERITED_COLD_PACKAGE_COST_2005,
-  UTILITY_TARGETS,
-  utilityEntitlementsAt,
+  ACROSS_THE_VALLEY_MARKET,
+  BURLINGTON,
+  CHAMPLAIN_FACILITIES,
 } from "./UtilityExpansion";
+import { entitlementsAt, marketUtility } from "../helpers/UtilityMarket";
+import type { UtilityId } from "../Types";
+
+const utility = (id: UtilityId) => marketUtility(ACROSS_THE_VALLEY_MARKET, id)!;
+const valleyCompetitor = (id: UtilityId) =>
+  ACROSS_THE_VALLEY_MARKET.competitors.find((entry) => entry.id === id)!;
+const GREEN_UPLANDS_CORRIDOR_ID = "vt-champlain-uplands";
+
+/**
+ * The 2005 targets each company's demand was fitted to, with the weather record sampled for
+ * its own town. A game samples only Burlington; these keep the authored demand scales honest.
+ */
+const CALIBRATION = [
+  {
+    ...utility("champlain"),
+    location: BURLINGTON,
+    facilities: CHAMPLAIN_FACILITIES,
+    annualEnergyMWh: 2000000,
+    peakDemandW: 352e6,
+  },
+  {
+    ...utility("valley-electric"),
+    location: {
+      ...BURLINGTON,
+      id: "RutlandVT",
+      name: "Rutland",
+      lat: 43.6106,
+      long: -72.9726,
+    },
+    facilities: valleyCompetitor("valley-electric").facilities,
+    annualEnergyMWh: 2200000,
+    peakDemandW: 406e6,
+  },
+  {
+    ...utility("ridge-electric"),
+    location: {
+      ...BURLINGTON,
+      id: "WhiteRiverJunctionVT",
+      name: "White River Junction",
+      lat: 43.6489,
+      long: -72.3193,
+    },
+    facilities: valleyCompetitor("ridge-electric").facilities,
+    annualEnergyMWh: 1000000,
+    peakDemandW: 160e6,
+  },
+];
 
 /** Fixed accounts and neutral prices: fit shape to peak/mean first, then annual energy. */
-function calibratedYear(area: typeof UTILITY_AREAS.champlain) {
+function calibratedYear(area: (typeof CALIBRATION)[number]) {
   loadSimData(area.location);
   const loads = Array.from(
     { length: (DAYS_PER_YEAR * 1440) / TICK_MINUTES },
@@ -69,7 +114,7 @@ function calibratedYear(area: typeof UTILITY_AREAS.champlain) {
 }
 
 describe("Across the Valley catalog", () => {
-  it.each(Object.values(UTILITY_AREAS))(
+  it.each(CALIBRATION)(
     "fits $name to its separately sampled 2005 weather",
     (area) => {
       const fitted = calibratedYear(area);
@@ -104,12 +149,10 @@ describe("Across the Valley catalog", () => {
   );
 
   it("requires company weather only while retaining the separately sampled playable-city records", () => {
-    loadSimData(UTILITY_AREAS.champlain.location);
-    expect(hasWeather(UTILITY_AREAS.champlain.location)).toBe(true);
-    expect(weatherLocationIds(UTILITY_AREAS.champlain.location)).toEqual([
-      "BurlingtonVT",
-    ]);
-    const temperatures = Object.values(UTILITY_AREAS).map((area) => {
+    loadSimData(BURLINGTON);
+    expect(hasWeather(BURLINGTON)).toBe(true);
+    expect(weatherLocationIds(BURLINGTON)).toEqual(["BurlingtonVT"]);
+    const temperatures = CALIBRATION.map((area) => {
       loadSimData(area.location);
       return Array.from(
         { length: 12 },
@@ -127,21 +170,27 @@ describe("Across the Valley catalog", () => {
   });
 
   it("dates Valley's reduction without mutating or restarting its entitlement", () => {
-    const original = UTILITY_AREAS["valley-electric"].entitlements[0];
-    expect(utilityEntitlementsAt("valley-electric", 2016)[0].nominalW).toBe(
-      160e6,
-    );
-    expect(utilityEntitlementsAt("valley-electric", 2017)[0].nominalW).toBe(
-      80e6,
-    );
-    expect(utilityEntitlementsAt("valley-electric", 2024)[0].nominalW).toBe(
-      80e6,
-    );
+    const original = utility("valley-electric").entitlements[0];
+    expect(
+      entitlementsAt(ACROSS_THE_VALLEY_MARKET, "valley-electric", 2016)[0]
+        .nominalW,
+    ).toBe(160e6);
+    expect(
+      entitlementsAt(ACROSS_THE_VALLEY_MARKET, "valley-electric", 2017)[0]
+        .nominalW,
+    ).toBe(80e6);
+    expect(
+      entitlementsAt(ACROSS_THE_VALLEY_MARKET, "valley-electric", 2024)[0]
+        .nominalW,
+    ).toBe(80e6);
     expect(original.nominalW).toBe(160e6);
-    expect(utilityEntitlementsAt("ridge-electric", 2017)[0].nominalW).toBe(
-      40e6,
+    expect(
+      entitlementsAt(ACROSS_THE_VALLEY_MARKET, "ridge-electric", 2017)[0]
+        .nominalW,
+    ).toBe(40e6);
+    expect(entitlementsAt(ACROSS_THE_VALLEY_MARKET, "champlain", 2025)).toEqual(
+      [],
     );
-    expect(utilityEntitlementsAt("champlain", 2025)).toEqual([]);
     expect(importEmissionsKgco2ePerMWh("vt-valley-pool", 2005)).toBe(417);
     expect(importEmissionsKgco2ePerMWh("vt-ridge-pool", 2010)).toBe(376);
     expect(importEmissionsKgco2ePerMWh("vt-valley-pool", 2024)).toBe(354);
@@ -153,7 +202,7 @@ describe("Across the Valley catalog", () => {
     expect(scenario).not.toHaveProperty("reliabilityObjective");
     expect(scenario.durationMonths).toBe(240);
     expect(scenario.ownership).toBe("Investor");
-    const allCorridors = corridorsForLocation(UTILITY_AREAS.champlain.location);
+    const allCorridors = corridorsForLocation(BURLINGTON);
     expect(
       allCorridors
         .filter((corridor) => corridor.buildCost === 0)
@@ -161,7 +210,9 @@ describe("Across the Valley catalog", () => {
     ).toEqual([300e6, 350e6, 60e6]);
     const corridors = allCorridors.filter((corridor) => corridor.buildCost > 0);
     expect(corridors.map(({ id }) => id)).toEqual([
-      ...UTILITY_TARGETS.map(({ corridorId }) => corridorId),
+      ...ACROSS_THE_VALLEY_MARKET.competitors.flatMap(({ tieCorridorId }) =>
+        tieCorridorId ? [tieCorridorId] : [],
+      ),
       GREEN_UPLANDS_CORRIDOR_ID,
     ]);
     corridors.forEach((corridor) => {
@@ -175,9 +226,12 @@ describe("Across the Valley catalog", () => {
       availableSupplyW: 0,
       availableDemandW: 0,
     });
-    const assets = Object.values(UTILITY_AREAS).flatMap(({ facilities }) =>
-      facilities.map(({ assetId }) => assetId),
-    );
+    const assets = [
+      CHAMPLAIN_FACILITIES,
+      ...ACROSS_THE_VALLEY_MARKET.competitors.map(
+        ({ facilities }) => facilities,
+      ),
+    ].flatMap((facilities) => facilities.map(({ assetId }) => assetId));
     expect(new Set(assets).size).toBe(assets.length);
     expect(assets.every((id) => id?.startsWith("scenario-116-"))).toBe(true);
   });
@@ -207,19 +261,19 @@ it("browser and worker initialization await the single company weather record", 
   global.fetch = fetchWeather;
   try {
     await new Promise<void>((resolve, reject) =>
-      initWeather(UTILITY_AREAS.champlain.location, (failure) =>
+      initWeather(BURLINGTON, (failure) =>
         failure ? reject(new Error(failure)) : resolve(),
       ),
     );
     expect(fetchWeather.mock.calls.map(([url]) => url)).toEqual([
       "/data/weather/BurlingtonVT.bin",
     ]);
-    expect(hasWeather(UTILITY_AREAS.champlain.location)).toBe(true);
+    expect(hasWeather(BURLINGTON)).toBe(true);
     global.fetch = jest.fn(() =>
       Promise.resolve({ ok: false, status: 404 } as Response),
     );
     const withBasin = {
-      ...UTILITY_AREAS.champlain.location,
+      ...BURLINGTON,
       watershedId: "MissingBasin",
     };
     const failure = await new Promise<string | undefined>((resolve) =>
@@ -227,7 +281,7 @@ it("browser and worker initialization await the single company weather record", 
     );
     expect(failure).toMatch(/Could not load the weather/);
     expect(hasWeather(withBasin)).toBe(false);
-    expect(hasWeather(UTILITY_AREAS.champlain.location)).toBe(true);
+    expect(hasWeather(BURLINGTON)).toBe(true);
     expect(global.fetch).toHaveBeenCalledTimes(1);
   } finally {
     global.fetch = originalFetch;
@@ -236,7 +290,7 @@ it("browser and worker initialization await the single company weather record", 
 
 it("inherited fictional hydro claims cannot become greenfield sites in custom games", () => {
   for (const id of ["champlain", "valley-electric"] as const) {
-    const definition = UTILITY_AREAS[id];
+    const definition = CALIBRATION.find((area) => area.id === id)!;
     const downloadedLocation = { ...definition.location, resources: undefined };
     expect(
       getHydroAvailability(
@@ -270,8 +324,10 @@ it("inherited fictional hydro claims cannot become greenfield sites in custom ga
 });
 
 it("pins inherited Ridge cold protection to its owning January 2005 winterization quote", () => {
-  loadSimData(UTILITY_AREAS.champlain.location);
-  expect(INHERITED_COLD_PACKAGE_COST_2005["scenario-116-ridge-gas-cc"]).toBe(
+  loadSimData(BURLINGTON);
+  expect(
+    ACROSS_THE_VALLEY_MARKET.coldPackageCosts!["scenario-116-ridge-gas-cc"],
+  ).toBe(
     winterizationPrice(
       { fuel: "Natural Gas", peakW: 100e6 },
       { date: getDateFromMinute(0, 2005), startingYear: 2005, seed: 12345 },

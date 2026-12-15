@@ -26,7 +26,6 @@ import {
   FIRE_SCAR_MINUTES,
   FIRE_SPREAD_MINUTES,
   monthlyDryness,
-  validTerritoryWeather,
   type TerritoryWeatherState,
 } from "./TerritoryWildfire";
 
@@ -353,12 +352,12 @@ export function validAuthoredTerritoryWeather(
   });
 }
 
-/** One validator for every game: the authored fire where a scenario has one, the territory model elsewhere. */
+/** One validator for every game: only a scenario that authors a fire keeps fire weather. */
 export function validGameTerritoryWeather(
   value: unknown,
   game: GameType,
 ): boolean {
   return authoredWildfire(game)
     ? validAuthoredTerritoryWeather(value, game)
-    : validTerritoryWeather(value, game);
+    : value === undefined;
 }

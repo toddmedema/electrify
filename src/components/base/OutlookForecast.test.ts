@@ -12,36 +12,33 @@ import { forecastWorkerSnapshot } from "./ForecastWorkerSnapshot";
 import { computeOutlook, forecastCutoffIndex } from "./OutlookForecast";
 import { GENERATORS } from "../../data/Facilities";
 import { expectedMonthlyOutputShape } from "../../helpers/ExpectedOutput";
-import {
-  availableTerritoryTiles,
-  getTerritoryTiles,
-} from "../../helpers/TerritoryTiles";
+import { multiplayerTerritoryTiles } from "../../helpers/MultiplayerTerritory";
+import { coopBoardGame } from "../../testing/CoopBoardFixtures";
 
-it("previews the selected physical build tile and rejects a city in the same territory", () => {
-  const game = createGame({ scenarioId: 116, seed: 12345 });
+it("previews the selected co-op build tile and rejects a city", () => {
+  // Terrain sets onshore wind on a co-op board only; a regional board's sites are alike.
+  const { game, tiles } = coopBoardGame(["plains", "mountain"]);
   const facility = GENERATORS(game, 50e6, [], []).find(
     (candidate) => candidate.name === "Wind",
   )!;
-  const tiles = availableTerritoryTiles(game, facility, "champlain");
-  const tile = tiles.find(({ terrain }) => terrain !== tiles[0].terrain)!;
-  const city = getTerritoryTiles(game).find(
-    (candidate) => candidate.territoryId === "champlain" && candidate.city,
+  const city = multiplayerTerritoryTiles(game).find(
+    (candidate) => candidate.city,
   )!;
   const before = JSON.stringify(game);
   const selected = computeOutlook(
     "buildImpact",
     game,
     facility,
-    "champlain",
-    tile.id,
+    undefined,
+    tiles.mountain,
   );
   expect(selected).toBeDefined();
   expect(selected).not.toEqual(
-    computeOutlook("buildImpact", game, facility, "champlain"),
+    computeOutlook("buildImpact", game, facility, undefined, tiles.plains),
   );
   expect(() =>
-    computeOutlook("buildImpact", game, facility, "champlain", city.id),
-  ).toThrow("Cities add demand and have no building slot.");
+    computeOutlook("buildImpact", game, facility, undefined, city.id),
+  ).toThrow();
   expect(JSON.stringify(game)).toBe(before);
 });
 

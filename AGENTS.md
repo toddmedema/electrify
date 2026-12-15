@@ -123,10 +123,9 @@ Examples:
 - `src/components/views/` contains screens with adjacent `*Container.tsx` Redux wiring; reusable
   UI and charts live in `src/components/base/`. `Compositor.tsx` selects the current screen from
   card-navigation state.
-- Save structure changes append an ordered migration in `src/SaveUpgrade.ts`, which derives the
-  version re-exported by `src/SaveSchema.ts`; keep old steps unchanged and validate decoded,
-  upgraded payloads before use. Cover retained progress, malformed/future-schema rejection,
-  idempotent current-format round trips and deterministic resumed simulation (`docs/saves.md`).
+- Save structure changes increment the version in `src/SaveSchema.ts`. Validate decoded
+  current-format payloads before use. Cover malformed and unsupported schema rejection,
+  current-format round trips and deterministic resumed simulation (`docs/saves.md`).
 - `src/testing/Simulator.tsx` drives the real reducer, not a second model. Add economic invariants
   to `src/testing/Invariants.tsx`; do not duplicate game formulas in the simulator.
 - See the [simulation reference links](src/testing/README.md#model-references) for domain

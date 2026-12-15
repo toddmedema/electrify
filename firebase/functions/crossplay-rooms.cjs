@@ -74,7 +74,7 @@ function invalidInvite(condition) {
   requireValue(condition, 404, "invalid_invite");
 }
 
-function createRooms({ store, inviteKey, extensions = {}, campaignRules }) {
+function createRooms({ store, inviteKey, extensions = {} }) {
   async function loadRoom(id) {
     const result = await store.getRoom(id);
     if (!result.room || result.room.expiresAt <= result.now) return null;
@@ -419,25 +419,7 @@ function createRooms({ store, inviteKey, extensions = {}, campaignRules }) {
     keys(body, "roomId", "rules");
     requireValue(typeof body.rules === "string" && RULES_ID.test(body.rules));
     await edit(id, actor, "member", async (room, self, now) => {
-      const upgrade = body.rules !== room.rules;
-      if (upgrade) {
-        const published = campaignRules?.published;
-        const checkpoint = room.head;
-        // Compatibility follows the published checkpoint. room.rules may name
-        // an intermediate build that acquired the room without publishing.
-        requireValue(
-          body.rules === campaignRules?.current &&
-            room.leaseUntil <= now &&
-            room.locked &&
-            room.hostId === self.id &&
-            checkpoint &&
-            published &&
-            Object.hasOwn(published, checkpoint.rules) &&
-            published[checkpoint.rules] === checkpoint.gameSchema,
-          409,
-          "incompatible",
-        );
-      }
+      requireValue(body.rules === room.rules, 409, "incompatible");
       const member = room.members.find(({ id }) => id === self.id);
       if (
         (room.head?.activeSeatIds ?? room.requiredIds).some((id) =>
@@ -459,7 +441,6 @@ function createRooms({ store, inviteKey, extensions = {}, campaignRules }) {
         room.leaseUntil = now + LEASE_MS;
         room.epoch = randomUUID();
         room.restoreHead = room.head;
-        if (upgrade) room.rules = body.rules;
         if (room.head?.activeSeatIds)
           room.requiredIds = Array.from(
             new Set([...room.head.activeSeatIds, self.id]),

@@ -11,7 +11,7 @@ import VictoryDialog from "./VictoryDialog";
 import SavedResultDialog from "./SavedResultDialog";
 import type { VictoryType } from "../../Types";
 import { getScenario } from "../../data/Scenarios";
-import { UTILITY_EXPANSION_OBJECTIVES } from "../../data/UtilityExpansionObjectives";
+import { ACROSS_THE_VALLEY_MARKET } from "../../data/UtilityExpansion";
 import { objectiveGoalText } from "../../helpers/ObjectivePresentation";
 
 const bills: ObjectiveResult = {
@@ -150,7 +150,7 @@ it("shows the deadline month for both checkpoint shapes without a scenario calen
 });
 
 it("shows a past Valley acquisition goal as a heading and one result line", () => {
-  const objective = UTILITY_EXPANSION_OBJECTIVES[0];
+  const objective = ACROSS_THE_VALLEY_MARKET.objectives![0];
   render(
     <RunDebrief
       outcome="fired"

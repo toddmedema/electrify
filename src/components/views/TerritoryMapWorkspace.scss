@@ -118,9 +118,6 @@
       transform: translateY(-50%);
     }
   }
-  &[data-municipal-city="true"] strong {
-    pointer-events: none;
-  }
   &:hover strong,
   &[aria-pressed="true"] strong {
     background: var(--bg-raised);

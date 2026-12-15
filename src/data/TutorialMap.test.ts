@@ -7,19 +7,61 @@ import {
   projectSiteQuote,
   selectProject,
 } from "../helpers/ProjectBuild";
-import { territoryMapBoard } from "../helpers/TerritoryMapState";
-import { ownsTerritoryTile } from "../helpers/TerritoryTiles";
+import { regionalMapViews } from "../helpers/RegionalMap";
+import { tutorialGuideSite } from "../helpers/TutorialGuide";
 import { validTerritoryNetwork } from "../helpers/TerritoryValidation";
-import { VALLEY_BOARD } from "./TerritoryTiles";
+import type { GameType } from "../Types";
+import { SCENARIOS } from "./Scenarios";
 import {
   showsGuidedTutorialMap,
   TUTORIAL_BATTERY,
   TUTORIAL_OIL,
   TUTORIAL_PEAKER,
   TUTORIAL_SOLAR,
-  TUTORIAL_STARTER_TILES,
   type TutorialBuildGuide,
+  guidedMapViews,
 } from "./TutorialMap";
+
+const guidedViews = (game: GameType) => guidedMapViews(regionalMapViews(game));
+
+/** Every worked project any lesson asks for, in the order its walkthrough asks. */
+const LESSON_GUIDES = SCENARIOS.flatMap(({ id, tutorialSteps }) => {
+  const guides = (tutorialSteps ?? []).flatMap((step, tutorialStep) =>
+    "buildGuide" in step && step.buildGuide
+      ? [{ guide: step.buildGuide as TutorialBuildGuide, tutorialStep }]
+      : [],
+  );
+  return guides.length ? [{ scenarioId: id, guides }] : [];
+});
+
+/** Order the guided project on its guided site, exactly as the lesson's map offers it. */
+function buy(game: GameType, guide: TutorialBuildGuide) {
+  const site = tutorialGuideSite(game, guide)!;
+  expect(site).toBeDefined();
+  expect(guidedViews(game).find(({ tile }) => tile.id === site)).toMatchObject({
+    owned: true,
+    buildSite: true,
+  });
+  const facility = projectCatalogue(game, guide.size, !!guide.storage).find(
+    ({ name }) => name === guide.name,
+  )!;
+  const quote = projectSiteQuote(game, selectProject(facility), site);
+  expect(quote.facility).toBeDefined();
+  const purchased = gameReducer(
+    game,
+    buildFacility({
+      facility: quote.facility!,
+      financed: false,
+      tileId: site,
+    }),
+  );
+  expect(
+    purchased.facilities.some(
+      ({ name, tileId }) => name === guide.name && tileId === site,
+    ),
+  ).toBe(true);
+  return purchased;
+}
 
 describe("guided tutorial map", () => {
   it("keeps the compact board while the first objective is still being assigned", () => {
@@ -36,84 +78,53 @@ describe("guided tutorial territory", () => {
   afterEach(() => jest.useRealTimers());
 
   it.each([0, 1, 2, 3, 4, 5])(
-    "opens lesson %i on connected authored lots",
+    "opens lesson %i on connected land around its own city",
     (scenarioId) => {
       const game = createGame({ scenarioId });
-      const { views } = territoryMapBoard(game, true);
-      expect(views.length).toBeLessThan(VALLEY_BOARD.length / 2);
+      const views = guidedViews(game);
+      expect(views.length).toBeLessThan(regionalMapViews(game).length / 2);
       expect(
-        views
-          .filter(({ owned }) => owned)
-          .map(({ tile }) => tile.id)
-          .sort(),
-      ).toEqual([...TUTORIAL_STARTER_TILES].sort());
-      expect(
-        views.some(
-          ({ tile, owned }) => owned && tile.city?.name === "Burlington",
-        ),
+        views.some(({ tile, owned }) => owned && tile.id === "frontier:0:0"),
       ).toBe(true);
       expect(views.some(({ connectable }) => connectable)).toBe(true);
       expect(
-        game.facilities.every(({ tileId }) =>
-          views.some(({ tile, owned }) => owned && tile.id === tileId),
+        game.facilities.every(({ id }) =>
+          views.some(
+            ({ owned, operatingFacility }) =>
+              owned && operatingFacility?.id === id,
+          ),
         ),
       ).toBe(true);
       expect(validTerritoryNetwork(game)).toBe(true);
     },
   );
 
-  it("exposes the full board in practice with the same connected territory", () => {
-    const game = createGame({ scenarioId: 1 });
-    const practice = territoryMapBoard(game);
-    expect(practice.views).toHaveLength(VALLEY_BOARD.length);
-    expect(practice.views.filter(({ owned }) => owned)).toHaveLength(
-      TUTORIAL_STARTER_TILES.size,
-    );
-    expect(ownsTerritoryTile(game, "champlain:site-3")).toBe(false);
-    // Old tutorial checkpoints still retain the land they started with.
+  it("covers every guided project a lesson asks for", () => {
     expect(
-      ownsTerritoryTile(
-        {
-          ...game,
-          territoryNetwork: {
-            ...game.territoryNetwork!,
-            tutorialStarter: undefined,
-          },
-        },
-        "champlain:site-3",
-      ),
-    ).toBe(true);
+      LESSON_GUIDES.flatMap(({ guides }) => guides.map(({ guide }) => guide)),
+    ).toEqual(
+      expect.arrayContaining([
+        TUTORIAL_PEAKER,
+        TUTORIAL_SOLAR,
+        TUTORIAL_BATTERY,
+        TUTORIAL_OIL,
+      ]),
+    );
   });
 
-  it("has working connected quotes for every guided project and keeps Trade neighbors", () => {
-    let generators = createGame({ scenarioId: 1 });
-    const buy = (game: typeof generators, guide: TutorialBuildGuide) => {
-      const facility = projectCatalogue(game, guide.size, !!guide.storage).find(
-        ({ name }) => name === guide.name,
-      )!;
-      const quote = projectSiteQuote(game, selectProject(facility), guide.site);
-      expect(quote.facility).toBeDefined();
-      expect(quote.owned).toBe(true);
-      expect(quote.connection).toBeUndefined();
-      const purchased = gameReducer(
-        game,
-        buildFacility({
-          facility: quote.facility!,
-          financed: false,
-          territoryId: "champlain",
-          tileId: guide.site,
-        }),
-      );
-      expect(
-        purchased.facilities.some(
-          ({ name, tileId }) => name === guide.name && tileId === guide.site,
-        ),
-      ).toBe(true);
-      return purchased;
-    };
-    generators = buy(generators, TUTORIAL_PEAKER);
-    buy(generators, TUTORIAL_SOLAR);
-    buy(createGame({ scenarioId: 2 }), TUTORIAL_BATTERY);
+  it.each(LESSON_GUIDES)(
+    "has a valid, buildable site for every guided project in lesson $scenarioId",
+    ({ scenarioId, guides }) => {
+      for (const seed of [undefined, 1, 61, 123, 12345, 20261201]) {
+        let game = createGame({ scenarioId, seed });
+        for (const { guide, tutorialStep } of guides)
+          game = buy({ ...game, tutorialStep }, guide);
+        expect(validTerritoryNetwork(game)).toBe(true);
+      }
+    },
+  );
+
+  it("brings the Forecasting lesson's guided Oil plant online before the shortfall", () => {
     const forecasting = cloneDeep(
       buy(createGame({ scenarioId: 5 }), TUTORIAL_OIL),
     );
@@ -131,19 +142,19 @@ describe("guided tutorial territory", () => {
     expect(forecasting.eventLog.some(({ kind }) => kind === "BLACKOUT")).toBe(
       false,
     );
-    const { views } = territoryMapBoard(createGame({ scenarioId: 112 }), true);
-    expect(views).toHaveLength(VALLEY_BOARD.length);
-    expect(
-      views.some(
-        ({ tile, acquisitionId }) =>
-          tile.city && acquisitionId === "valley-electric",
-      ),
-    ).toBe(true);
-    expect(
-      views.some(
-        ({ tile, acquisitionId }) =>
-          tile.city && acquisitionId === "ridge-electric",
-      ),
-    ).toBe(true);
+  });
+
+  it("keeps the Trade lesson's neighbors on its full board", () => {
+    const game = createGame({ scenarioId: 112 });
+    expect(SCENARIOS.find(({ id }) => id === 112)).not.toHaveProperty(
+      "guidedMap",
+    );
+    const views = regionalMapViews(game);
+    for (const neighbor of ["valley-electric", "ridge-electric"])
+      expect(
+        views.some(
+          ({ tile, acquisitionId }) => tile.city && acquisitionId === neighbor,
+        ),
+      ).toBe(true);
   });
 });

@@ -52,7 +52,10 @@ import {
   modPlayerDiagnostics,
 } from "../../mods/ModAuthoring";
 import CoopModPreview from "./CoopModPreview";
-import { supportsCoopScenario } from "../../multiplayer/ScenarioAvailability";
+import {
+  supportsCoopBaseScenario,
+  supportsCoopScenario,
+} from "../../multiplayer/ScenarioAvailability";
 import CoopBrowseBar from "../base/CoopBrowseBar";
 import ModDetails, { ModFacts } from "../base/ModDetails";
 import type { DifficultyType } from "../../Types";
@@ -771,7 +774,7 @@ function ModsLibrary(): React.JSX.Element {
                 const soloOnly =
                   !!coop &&
                   p.baseScenarioId !== undefined &&
-                  !supportsCoopScenario({ id: p.baseScenarioId });
+                  !supportsCoopBaseScenario(p.baseScenarioId);
                 const playable =
                   entry.enabled && !issue && peakReady && !soloOnly;
                 const offlineWorkshop =

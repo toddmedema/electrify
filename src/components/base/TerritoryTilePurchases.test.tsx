@@ -8,7 +8,7 @@ import uiReducer from "../../reducers/UI";
 import { useAppSelector } from "../../Store";
 import { currentTick } from "../../helpers/GameSelectors";
 import { mapConnectionQuote } from "../../helpers/MapConnections";
-import { territoryTileViews } from "../../helpers/TerritoryMapState";
+import { regionalMapViews } from "../../helpers/RegionalMap";
 import { getDateFromMinute, MINUTES_PER_MONTH } from "../../helpers/DateTime";
 import type { TerritoryTileId } from "../../Types";
 import {
@@ -22,7 +22,7 @@ import {
 it("rejects a purchase whose quote changed after the surface read it, then accepts the fresh quote", async () => {
   const game = createGame({ scenarioId: 116, seed: 188 });
   currentTick(game)!.cash = 1e12;
-  const tileId: TerritoryTileId = territoryTileViews(game).find(
+  const tileId: TerritoryTileId = regionalMapViews(game).find(
     ({ tile, connectable, owned, facility }) =>
       connectable && !owned && !facility && !tile.city,
   )!.tile.id;

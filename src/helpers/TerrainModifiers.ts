@@ -7,9 +7,9 @@ import type {
 } from "../Types";
 import { getOffshoreWindOutputFactor, getWindOutputFactor } from "./Energy";
 import { multiplayerTerritoryTile } from "./MultiplayerTerritory";
-import { getTerritoryTile, hasTerritoryNetwork } from "./TerritoryTiles";
 
-/** Rounded residual siting assumptions, not universal measured terrain averages.
+/** Rounded residual siting assumptions, not universal measured terrain averages, for the co-op
+ * board. The regional board's terrain draws the map but leaves output, cost and lead time alone.
  * The existing wind reference already includes height/siting; see docs/terrain-modifiers.md.
  */
 export function getTerrainModifiers(
@@ -19,9 +19,7 @@ export function getTerrainModifiers(
 ): { onshoreWindSpeed: number; buildCost: number; buildTime: number } {
   const terrain = game.multiplayer?.territorial
     ? multiplayerTerritoryTile(game, tileId)?.terrain
-    : hasTerritoryNetwork(game)
-      ? getTerritoryTile(tileId)?.terrain
-      : undefined;
+    : undefined;
   return terrainModifiers(terrain, fuel);
 }
 
@@ -57,10 +55,10 @@ export function isOceanWindTile(
   game: GameType,
   tileId?: TerritoryTileId,
 ): boolean {
-  return game.multiplayer?.territorial
-    ? multiplayerTerritoryTile(game, tileId)?.terrain === "ocean"
-    : hasTerritoryNetwork(game) &&
-        getTerritoryTile(tileId)?.terrain === "ocean";
+  return (
+    !!game.multiplayer?.territorial &&
+    multiplayerTerritoryTile(game, tileId)?.terrain === "ocean"
+  );
 }
 
 /** Apply local speed before the turbine curve, never to generated watts. */

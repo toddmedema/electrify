@@ -1,5 +1,11 @@
 import { TUTORIAL_OIL, TUTORIAL_PEAKER, TUTORIAL_SOLAR } from "./TutorialMap";
-import { UTILITY_AREAS } from "./UtilityExpansion";
+import {
+  ACROSS_THE_VALLEY_MARKET,
+  BURLINGTON,
+  CHAMPLAIN,
+  CHAMPLAIN_FACILITIES,
+  TRADE_TUTORIAL_MARKET,
+} from "./UtilityExpansion";
 import { CHERNOBYL_SCENARIO } from "./ChernobylScenario";
 import { LEGACY_CAMPAIGN_ID, LEGACY_SCENARIOS } from "./LegacyCampaign";
 import { officialRetentionMetadata } from "./OfficialScenarioRules";
@@ -137,6 +143,7 @@ const hasImportedFromAgreement = ({ game }: AppStateType) => {
 export const SCENARIOS: ScenarioType[] = [
   {
     id: 0,
+    guidedMap: true,
     name: "Mission 1: Electricity",
     icon: "solar",
     summary: "Meet your grid",
@@ -249,6 +256,7 @@ export const SCENARIOS: ScenarioType[] = [
   },
   {
     id: 1,
+    guidedMap: true,
     name: "Mission 2: Generators",
     icon: "natural gas peaker",
     summary: "Build a generator",
@@ -310,6 +318,7 @@ export const SCENARIOS: ScenarioType[] = [
   },
   {
     id: 2,
+    guidedMap: true,
     name: "Mission 3: Storage",
     icon: "pumped hydro",
     authoredStartingDispatch: true,
@@ -342,6 +351,7 @@ export const SCENARIOS: ScenarioType[] = [
   },
   {
     id: FINANCES_TUTORIAL_ID,
+    guidedMap: true,
     name: "Mission 4: Finances",
     icon: "tutorial-finances",
     summary: "Read the books",
@@ -422,6 +432,7 @@ export const SCENARIOS: ScenarioType[] = [
   },
   {
     id: 3,
+    guidedMap: true,
     name: "Mission 5: Pricing",
     icon: "tutorial-pricing",
     summary: "Grow your customers",
@@ -480,6 +491,7 @@ export const SCENARIOS: ScenarioType[] = [
   },
   {
     id: FORECASTING_TUTORIAL_ID,
+    guidedMap: true,
     name: "Mission 6: Forecasting",
     icon: "tutorial-forecasting",
     summary: "See what's coming",
@@ -577,19 +589,20 @@ export const SCENARIOS: ScenarioType[] = [
     icon: "transmission",
     summary: "Buy backup power from a neighbor",
     locationId: "BurlingtonVT",
-    location: UTILITY_AREAS.champlain.location,
+    location: BURLINGTON,
     ownership: "Investor",
     seed: 249007,
     startingYear: 2005,
-    startingCustomers: UTILITY_AREAS.champlain.customers,
-    startingDemandScale: UTILITY_AREAS.champlain.demandScale,
-    demandShapeExponent: UTILITY_AREAS.champlain.demandShapeExponent,
+    startingCustomers: CHAMPLAIN.customers,
+    startingDemandScale: CHAMPLAIN.demandScale,
+    demandShapeExponent: CHAMPLAIN.demandShapeExponent,
     cash: 120000000,
     feePerKgCO2e: 0,
     dollarsPerkWh: 0.105,
     durationMonths: 24,
     intertiesEnabled: true,
-    facilities: UTILITY_AREAS.champlain.facilities,
+    facilities: CHAMPLAIN_FACILITIES,
+    utilityMarket: TRADE_TUTORIAL_MARKET,
     tutorialSteps: [
       {
         id: "trade.openTrade",
@@ -1419,7 +1432,7 @@ export const SCENARIOS: ScenarioType[] = [
     name: "Across the Valley",
     icon: "across-the-valley",
     locationId: "BurlingtonVT",
-    location: UTILITY_AREAS.champlain.location,
+    location: BURLINGTON,
     summary: "Acquire three competing utilities by December 2014.",
     threat:
       "Purchased-power coverage shrinks in 2017 and 2020. Plan replacement supply as you expand.",
@@ -1427,13 +1440,14 @@ export const SCENARIOS: ScenarioType[] = [
     ownership: "Investor",
     startingYear: 2005,
     durationMonths: 240,
-    startingCustomers: UTILITY_AREAS.champlain.customers,
-    startingDemandScale: UTILITY_AREAS.champlain.demandScale,
-    demandShapeExponent: UTILITY_AREAS.champlain.demandShapeExponent,
+    startingCustomers: CHAMPLAIN.customers,
+    startingDemandScale: CHAMPLAIN.demandScale,
+    demandShapeExponent: CHAMPLAIN.demandShapeExponent,
     dollarsPerkWh: 0.105,
     cash: 120e6,
     feePerKgCO2e: 0,
-    facilities: UTILITY_AREAS.champlain.facilities,
+    facilities: CHAMPLAIN_FACILITIES,
+    utilityMarket: ACROSS_THE_VALLEY_MARKET,
     endTitle: "A company across the valley",
     endMessage:
       "See what expansion cost and how your larger company performed.",

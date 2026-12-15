@@ -1,4 +1,4 @@
-import type { UtilityEnergyShares } from "./UtilityExpansion";
+import type { UtilityEnergySharesType as UtilityEnergyShares } from "../Types";
 import {
   DateType,
   DemandByTypeType,

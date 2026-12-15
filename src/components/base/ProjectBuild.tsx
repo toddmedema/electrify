@@ -1,4 +1,3 @@
-import { hasTerritoryNetwork } from "../../helpers/TerritoryTiles";
 import * as React from "react";
 import { useStore } from "react-redux";
 import {
@@ -56,7 +55,7 @@ import {
 import { useTerritoryTilePurchases } from "./TerritoryTilePurchases";
 import ConceptIcon from "./ConceptIcon";
 import { MapProjectPanel } from "./MapPanelWindow";
-import TileConnectionBuildStatus from "./TileConnectionBuildStatus";
+
 import BuildPaymentComparison from "./BuildPaymentComparison";
 import BuildFacilities from "../views/BuildFacilities";
 import "./ProjectBuild.scss";
@@ -116,7 +115,7 @@ export default function ProjectBuild({
   ) => void;
 }) {
   const dispatch = useAppDispatch();
-  const network = hasTerritoryNetwork(game);
+
   const startingGrid = !!game.multiplayer?.buildingStartingGrid;
   const store = useStore<RootState>();
   const { availableCash, readAvailableCash } = useTerritoryTilePurchases();
@@ -152,8 +151,7 @@ export default function ProjectBuild({
   const connection = ready?.connection;
   const territorialClaim =
     connection && !("connectionMinute" in connection) ? connection : undefined;
-  const pendingConnection =
-    quote && "pendingConnection" in quote ? quote.pendingConnection : undefined;
+
   const siteSelected =
     candidate !== undefined || regionalHydroSiteId !== undefined;
   const regionalHydroSites =
@@ -216,7 +214,7 @@ export default function ProjectBuild({
         purchaseFacility(
           latest.facility,
           financed,
-          network ? latest.tile?.territoryId : undefined,
+          undefined,
           candidate,
           details.buildKey,
           latest.connection?.quoteKey,
@@ -316,7 +314,7 @@ export default function ProjectBuild({
                   </dd>
                 </div>
               )}
-              {(connection || network || game.multiplayer?.territorial) && (
+              {(connection || game.multiplayer?.territorial) && (
                 <div>
                   <dt>Connection</dt>
                   <dd>{connection ? "Included" : "Connected"}</dd>
@@ -400,9 +398,8 @@ export default function ProjectBuild({
               compatibleSites === 0 &&
               !hasRegionalHydroSiteThatFits && (
                 <Alert severity="info">
-                  {network
-                    ? "No compatible connected or adjacent sites are available for this project. Change the technology or size, or connect another site."
-                    : "No compatible sites are available for this project. Change the technology or size."}
+                  No compatible sites are available for this project. Change the
+                  technology or size.
                 </Alert>
               )}
             {!siteSelected &&
@@ -439,16 +436,8 @@ export default function ProjectBuild({
                   )}
                 </div>
               )}
-            {pendingConnection ? (
-              <TileConnectionBuildStatus
-                connection={pendingConnection}
-                announce
-                minute={game.date.minute}
-                paused={game.speed === "PAUSED"}
-              />
-            ) : (
-              siteSelected &&
-              !ready && <Alert severity="info">{quote?.reason}</Alert>
+            {siteSelected && !ready && (
+              <Alert severity="info">{quote?.reason}</Alert>
             )}
             {ready && payment && connection && (
               <>
