@@ -2048,7 +2048,8 @@ for (const theme of ["dark"] as const) {
     await panToTile(page, plant);
     const plantTarget = map.locator(`[data-map-target="${plant.id}"]`);
     await expect(plantTarget).not.toHaveAttribute("data-purchasable");
-    await plantTarget.click();
+    await clickVisiblePart(plantTarget);
+    await expect(plantTarget).toHaveAttribute("aria-pressed", "true");
     const surface = tileSurface(page);
     const offer = utilityOffer(opening, "middlebury-municipal-light")!;
     // The price is public before the land is connected; the sale is not.
@@ -2109,7 +2110,8 @@ for (const theme of ["dark"] as const) {
     expect(quote).toBeDefined();
     await panToTile(page, plant);
     await expect(plantTarget).not.toHaveAttribute("data-purchasable");
-    await plantTarget.click();
+    await clickVisiblePart(plantTarget);
+    await expect(plantTarget).toHaveAttribute("aria-pressed", "true");
     const acquire = surface.getByRole("button", {
       name: `Acquire (${formatPurchasePrice(quote.equityPrice)})`,
       exact: true,
