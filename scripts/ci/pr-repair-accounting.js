@@ -53,14 +53,7 @@ function classify(entry) {
     /(^|_)(repair|repairs|same_issue_followup)(_|$)/.test(kind) ||
     (Array.isArray(entry.concreteFixes) && entry.concreteFixes.length)
   ) {
-    const failed =
-      /^failed_integrated_/.test(entry.status) &&
-      (present(entry.failed) || present(entry.proof));
-    return {
-      kind: "repair",
-      outcome: failed ? "failed" : "unknown",
-      issue: entry.issue,
-    };
+    return { kind: "repair", outcome: "unknown", issue: entry.issue };
   }
   return { kind: "unknown" };
 }
@@ -83,7 +76,10 @@ function sameAttempt(a, b) {
     record.ordinal ?? record.sequence ?? record.number ?? record.attempt;
   const run = (record) => record.runId ?? record.run;
   return (
-    isDeepStrictEqual(a, b) ||
+    isDeepStrictEqual(
+      { ...a, accounting: undefined },
+      { ...b, accounting: undefined },
+    ) ||
     (a.candidate &&
       a.candidate === b.candidate &&
       ordinal(a) != null &&
@@ -133,9 +129,21 @@ function report({ prs, budgetAliases = {} }, selected = []) {
       const prior = records.slice();
       for (const [index, record] of attemptHistory.entries()) {
         const activity = classify(record);
-        const copy = prior.findIndex((other) => sameAttempt(other, record));
-        if (copy >= 0) {
-          if (!isDeepStrictEqual(activity, classify(prior[copy]))) {
+        const copy = prior.findIndex(({ record: other }) =>
+          sameAttempt(other, record),
+        );
+        const attempt = { pr: member, index, ...activity };
+        if (copy < 0) {
+          records.push({ record, attempt });
+          continue;
+        }
+        const [existing] = prior.splice(copy, 1);
+        // An alias can carry a newer annotation than the original history.
+        if (typeof record.accounting === "object") {
+          if (
+            typeof existing.record.accounting === "object" &&
+            !isDeepStrictEqual(activity, classify(existing.record))
+          ) {
             throw new Error(
               "Conflicting attempt accounting for #" +
                 member +
@@ -143,19 +151,20 @@ function report({ prs, budgetAliases = {} }, selected = []) {
                 index,
             );
           }
-          prior.splice(copy, 1);
-          continue;
+          existing.record = record;
+          existing.attempt = attempt;
         }
-        records.push(record);
-        attempts.push({ pr: member, index, ...activity });
-        summary[activity.kind]++;
-        if (activity.outcome === "failed") {
-          summary.failedRepairs++;
-          const issue = present(activity.issue)
-            ? activity.issue
-            : "(unattributed)";
-          failedByIssue.set(issue, (failedByIssue.get(issue) ?? 0) + 1);
-        }
+      }
+    }
+    for (const { attempt } of records) {
+      attempts.push(attempt);
+      summary[attempt.kind]++;
+      if (attempt.outcome === "failed") {
+        summary.failedRepairs++;
+        failedByIssue.set(
+          attempt.issue,
+          (failedByIssue.get(attempt.issue) ?? 0) + 1,
+        );
       }
     }
     for (const key of Object.keys(totals)) totals[key] += summary[key];
