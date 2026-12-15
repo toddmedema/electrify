@@ -1,24 +1,18 @@
-import { runMonths } from "../testing/SimulationTestHelpers";
-import cloneDeep from "lodash.clonedeep";
 import { GENERATORS, STORAGE } from "../data/Facilities";
 import type { TerritoryTileDefinition } from "../data/TerritoryTiles";
-import { createGame } from "../testing/Simulator";
 import reducer, { buildFacility } from "../reducers/Game";
-import { acquireTile } from "../reducers/GameActions";
-import { currentTick } from "./GameSelectors";
-import { projectSiteQuote, selectProject } from "./ProjectBuild";
-import { territoryBuildAvailability, tilePurchaseQuotes } from "./Territories";
+import { coopBoardGame } from "../testing/CoopBoardFixtures";
 import {
-  facilityOnTile,
-  getTerritoryTile,
-  territoryTileInventory,
-  territoryTilePowerLimit,
-  tileFitsFacility,
-} from "./TerritoryTiles";
+  multiplayerBuildAvailability,
+  multiplayerTerritoryTile,
+} from "./MultiplayerTerritory";
+import { projectSiteQuote, selectProject } from "./ProjectBuild";
+import { territoryTilePowerLimit, tileFitsFacility } from "./TerritoryTiles";
+import type { GameType, TerritoryTileId } from "../Types";
 
 const ordinary: TerritoryTileDefinition = {
-  id: "champlain:site-12",
-  territoryId: "champlain",
+  id: "frontier:-3:-1",
+  territoryId: "frontier:-3:-1",
   q: -3,
   r: -1,
   terrain: "plains",
@@ -69,28 +63,23 @@ it.each([NaN, -1, 0])(
   },
 );
 
+/** Co-op boards keep per-tile power limits; the company holds one mountain and one plains tile. */
 function readyMountain() {
-  const initial = createGame({ scenarioId: 116, seed: 61 });
-  currentTick(initial)!.cash = 8e9;
-  const connection = [...tilePurchaseQuotes(initial).values()].find((quote) => {
-    const tile = getTerritoryTile(quote.tileId)!;
-    return tile.terrain === "mountain" && tile.siteKind === "general";
-  })!;
-  expect(connection).toBeDefined();
-  const game = cloneDeep(
-    reducer(
-      initial,
-      acquireTile({ tileId: connection.tileId, quoteKey: connection.quoteKey }),
+  const { game, tiles } = coopBoardGame(["mountain", "plains"]);
+  const tile = multiplayerTerritoryTile(game, tiles.mountain)!;
+  expect(
+    multiplayerBuildAvailability(
+      game,
+      { name: "Wind", fuel: "Wind", peakW: 1e6 },
+      tile.id,
     ),
-  );
-  runMonths(game, connection.buildMonths);
-  const tile = getTerritoryTile(connection.tileId)!;
-  expect(territoryTileInventory(game, tile.id)).toMatchObject({
-    remaining: 1,
-    maxPeakW: 450e6,
-  });
-  return { game, tile };
+  ).toMatchObject({ buildable: true, remaining: 1 });
+  expect(territoryTilePowerLimit(tile)).toBe(450e6);
+  return { game, tile, flat: tiles.plains };
 }
+
+const builtOn = (game: GameType, tileId: TerritoryTileId) =>
+  game.facilities.find((facility) => facility.tileId === tileId);
 
 it("accepts 25 MW mountain solar and rejects one watt more through project review and the reducer", () => {
   const { game, tile } = readyMountain();
@@ -101,22 +90,19 @@ it("accepts 25 MW mountain solar and rejects one watt more through project revie
     const solar = GENERATORS(game, peakW, [], []).find(
       ({ name }) => name === "Solar",
     )!;
-    expect(
-      territoryBuildAvailability(game, solar, tile.territoryId, tile.id),
-    ).toMatchObject({ buildable, maxPeakW: 25e6, remaining: 1 });
+    expect(multiplayerBuildAvailability(game, solar, tile.id)).toMatchObject({
+      buildable,
+      maxPeakW: 25e6,
+      remaining: 1,
+    });
     expect(
       !!projectSiteQuote(game, selectProject(solar), tile.id).facility,
     ).toBe(buildable);
     const built = reducer(
       game,
-      buildFacility({
-        facility: solar,
-        financed: false,
-        territoryId: tile.territoryId,
-        tileId: tile.id,
-      }),
+      buildFacility({ facility: solar, financed: false, tileId: tile.id }),
     );
-    expect(!!facilityOnTile(built, tile.id)).toBe(buildable);
+    expect(!!builtOn(built, tile.id)).toBe(buildable);
     expect(built === game).toBe(!buildable);
   }
 });
@@ -134,18 +120,13 @@ it("converts storage energy to canonical power before applying the spatial cap",
     expect(battery.peakW).toBe(peakWh / 4);
     expect(battery.peakWh).toBeLessThan(battery.maxPeakWh);
     expect(
-      territoryBuildAvailability(future, battery, tile.territoryId, tile.id),
+      multiplayerBuildAvailability(future, battery, tile.id),
     ).toMatchObject({ buildable, maxPeakW: 400e6 });
     const built = reducer(
       future,
-      buildFacility({
-        facility: battery,
-        financed: false,
-        territoryId: tile.territoryId,
-        tileId: tile.id,
-      }),
+      buildFacility({ facility: battery, financed: false, tileId: tile.id }),
     );
-    expect(!!facilityOnTile(built, tile.id)).toBe(buildable);
+    expect(!!builtOn(built, tile.id)).toBe(buildable);
   }
 });
 
@@ -161,27 +142,21 @@ it("builds enhanced geothermal on ordinary land without consuming a named geothe
   );
   const built = reducer(
     future,
-    buildFacility({
-      facility: geothermal,
-      financed: false,
-      territoryId: tile.territoryId,
-      tileId: tile.id,
-    }),
+    buildFacility({ facility: geothermal, financed: false, tileId: tile.id }),
   );
-  expect(facilityOnTile(built, tile.id)?.name).toBe("Enhanced Geothermal");
+  expect(builtOn(built, tile.id)?.name).toBe("Enhanced Geothermal");
   expect(tileFitsFacility(tile, { fuel: "Geothermal", peakW: 20e6 })).toBe(
     false,
   );
 });
 
 it("quotes 50 percent longer construction for generators and storage on mountains", () => {
-  const { game, tile } = readyMountain();
-  const flat = "champlain:site-12";
-  const wind = (tileId: typeof tile.id) =>
+  const { game, tile, flat } = readyMountain();
+  const wind = (tileId: TerritoryTileId) =>
     GENERATORS(game, 20e6, [], [], [], [], undefined, tileId).find(
       ({ name }) => name === "Wind",
     )!;
-  const battery = (tileId: typeof tile.id) =>
+  const battery = (tileId: TerritoryTileId) =>
     STORAGE(
       { ...game, date: { ...game.date, year: 2035 } },
       100e6,

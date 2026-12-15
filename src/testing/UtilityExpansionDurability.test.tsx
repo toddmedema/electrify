@@ -5,7 +5,8 @@ import { GENERATORS } from "../data/Facilities";
 import { runMonths } from "./SimulationTestHelpers";
 import cloneDeep from "lodash.clonedeep";
 import { serializeCommitmentMetadata } from "../helpers/Commitment";
-import { createGame } from "./Simulator";
+import { borderingGame } from "./AcquisitionFixtures";
+import { ACROSS_THE_VALLEY_MARKET } from "../data/UtilityExpansion";
 import reducer, {
   generateForecastTimeline,
   tickState,
@@ -33,13 +34,12 @@ import {
 import { SCENARIOS } from "../data/Scenarios";
 import { getMissionStatus } from "../helpers/MissionStatus";
 
+/** Company land borders every competitor, so any of them can be bought. */
 function ready(targetId: UtilityTargetId): GameType {
-  const game = createGame({
-    scenarioId: 116,
-    seed: 12345,
-    difficulty: "Employee",
-  });
-  currentTick(game)!.cash = 1e9;
+  const game = borderingGame(
+    ACROSS_THE_VALLEY_MARKET.competitors.map(({ id }) => id),
+    { cash: 1e9 },
+  );
   expect(acquisitionQuote(game, targetId)).toBeDefined();
   expect(game.transmission!.lines).toEqual([]);
   return game;
@@ -276,10 +276,11 @@ it("acquisition preserves settled history and reforecasting cannot repay corpora
 
 it("month-boundary warmup cannot repeat corporate payments, cash transactions or stored-energy use", () => {
   const game = buy(ready("valley-electric"), "valley-electric");
+  const purchaseMonth = game.date.monthsElapsed;
   for (let tick = 0; tick < TICKS_PER_MONTH - 1; tick++) tickState(game);
   const closingFrame = game.timeline.at(-1)!;
   tickState(game);
-  expect(game.date.monthsElapsed).toBe(1);
+  expect(game.date.monthsElapsed).toBe(purchaseMonth + 1);
   expect(currentTick(game)!.cash).toBe(closingFrame.cash);
   for (const loan of game.utilityExpansion!.loans)
     expect(loan.loanAmountLeft).toBeCloseTo(
@@ -422,12 +423,9 @@ it.each(["storyEffectsDisabled", "weatherHazardsDisabled"] as const)(
 
 function restoredAcquisitionDeadline() {
   const game = buy(
-    buy(ready("ridge-electric"), "ridge-electric"),
-    "valley-electric",
+    buy(buy(ready("ridge-electric"), "ridge-electric"), "valley-electric"),
+    "vergennes-electric",
   );
-  game.territoryNetwork!.tilePurchases = [
-    { tileId: "parcel-1:city", minute: 0, price: 0 },
-  ];
   game.date = getDateFromMinute(121 * MINUTES_PER_MONTH, game.startingYear);
   game.monthlyHistory = Array.from({ length: 121 }, (_, month) => ({
     ...EMPTY_HISTORY,

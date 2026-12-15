@@ -1,3 +1,4 @@
+import { bankDamSites } from "./WaterwayFlow";
 import { isCityTerrain } from "./CityTerrain";
 import {
   type CitySizeType,
@@ -44,7 +45,10 @@ import {
   regionalProjection,
   sharedRegionalProjection,
 } from "../data/RegionalProjection";
-import { territoryCoordinateHash } from "../data/Territories";
+import {
+  frontierCoordinates,
+  territoryCoordinateHash,
+} from "../data/Territories";
 import type {
   InheritedDam,
   TerritoryTileDefinition,
@@ -56,6 +60,7 @@ import {
   STARTING_TERRITORY_BUFFER,
   territoryFade,
 } from "./HexNeighbors";
+import { grownBoardRadius, MAX_REGIONAL_PLACEMENT_RADIUS } from "./BoardGrowth";
 import { cos } from "./Libm";
 import { terrainSuitsTechnology } from "./TechnologySiting";
 import {
@@ -142,6 +147,10 @@ interface Board {
   byId: Map<FrontierTerritoryId, BoardTile>;
   homes: FrontierTerritoryId[];
   starts: FrontierTerritoryId[][];
+  /** The outermost ring of `byId`. */
+  radius: number;
+  /** Unclaimed common land for a ring past the opening board. */
+  outerTile: (cell: HexCoordinate) => BoardTile;
 }
 
 const cachedBoards = new WeakMap<
@@ -249,9 +258,9 @@ function boardFor(
         area = index;
     return area;
   };
-  const sample = (point: HexCoordinate): Cell => {
+  const sample = (point: HexCoordinate, waterAt = physical): Cell => {
     const area = localArea(point);
-    if (projection && physical) {
+    if (projection && waterAt) {
       const world = projection.coordinates(point);
       const local = seatProjections[area].project(world);
       const landCell =
@@ -259,7 +268,7 @@ function boardFor(
           ? nearestRegionalHex(local)
           : local;
       const land = geographies[area].landTerrainAt(landCell);
-      const water = physical(point);
+      const water = waterAt(point);
       const urban = land === "city" && water?.terrain === "river";
       return {
         ...point,
@@ -284,7 +293,7 @@ function boardFor(
         : {}),
     };
   };
-  const cells = regionalHexes(radius).map(sample);
+  const cells = regionalHexes(radius).map((cell) => sample(cell));
   const byCell = new Map(cells.map((cell) => [cell.id, cell]));
   const used = new Map<FrontierTerritoryId, number>();
   const homes = anchors.map((anchor, seat) => {
@@ -788,7 +797,43 @@ function boardFor(
       byId.set(id, { ...tile, singleLake: true });
   }
 
-  const board = { byId, homes: homes.map(({ id }) => id), starts };
+  // Rings past the opening are sampled from water traced out to the ring limit. The opening's
+  // own water keeps its original extent, so growth never changes an existing tile.
+  let outerWater: typeof physical;
+  const grownWater = () =>
+    projection &&
+    (outerWater ??= physicalWater(
+      projection,
+      MAX_REGIONAL_PLACEMENT_RADIUS,
+      undefined,
+      catalogueWaterCoverage(projection, MAX_REGIONAL_PLACEMENT_RADIUS),
+    ));
+  const outerTile = (cell: HexCoordinate): BoardTile => {
+    const water = grownWater();
+    const tile = unclaimedTile(sample(cell, water));
+    return !tile.schematicResource &&
+      isSingleLakeTile(tile, (near) =>
+        water ? water(near)?.terrain : sample(near).terrain,
+      )
+      ? { ...tile, singleLake: true }
+      : tile;
+  };
+
+  const board = {
+    byId: new Map(
+      bankDamSites(
+        [...byId.values()],
+        (tile) => tile.siteKind === "hydro",
+        undefined,
+        undefined,
+        (tile) => used.has(tile.id),
+      ).map((tile) => [tile.id, tile] as const),
+    ),
+    homes: homes.map(({ id }) => id),
+    starts,
+    radius: mapRadius,
+    outerTile,
+  };
   cachedBoards.set(location, { key, board });
   return board;
 }
@@ -882,6 +927,38 @@ export function createMultiplayerTerritory(
   };
 }
 
+const grownBoards = new WeakMap<Board, Map<number, Board>>();
+
+/**
+ * The common board grows as companies do: every company's land keeps spare rings beyond it
+ * (`grownBoardRadius`). Each client reads all companies' land from the shared owners, so they
+ * draw the same board; a claim always borders the claimant's own land, which is enough to
+ * check it. Rings are appended, so the opening board and its tiles never change.
+ */
+function grown(game: GameType, board: Board): Board {
+  const rings = [
+    ...multiplayerOwnedTileIds(game),
+    ...(Object.keys(game.multiplayer?.tileOwners ?? {}) as TerritoryTileId[]),
+  ].flatMap((id) => {
+    const position = frontierCoordinates(id);
+    return position ? [hexRadius(position)] : [];
+  });
+  const radius = grownBoardRadius(board.radius, rings);
+  if (radius === board.radius) return board;
+  let sizes = grownBoards.get(board);
+  if (!sizes) grownBoards.set(board, (sizes = new Map()));
+  let result = sizes.get(radius);
+  if (!result) {
+    const byId = new Map(board.byId);
+    for (const cell of regionalHexes(radius))
+      if (hexRadius(cell) > board.radius)
+        byId.set(idAt(cell.q, cell.r), board.outerTile(cell));
+    result = { ...board, byId, radius };
+    sizes.set(radius, result);
+  }
+  return result;
+}
+
 function territories(game: GameType) {
   const state = game.multiplayer?.territorial;
   if (!state) return undefined;
@@ -900,7 +977,7 @@ function territories(game: GameType) {
     };
     boardsByOpening.set(openings, board);
   }
-  return board.map;
+  return grown(game, board.map);
 }
 
 const damTiles = new WeakMap<InheritedDam, BoardTile>();

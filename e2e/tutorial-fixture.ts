@@ -1,8 +1,13 @@
 import type { Locator } from "@playwright/test";
 import { openMapProjectCatalogue, setMapProjectCapacity } from "./layout";
-import { TUTORIALS } from "../src/data/Scenarios";
+import { getTutorialStep, TUTORIALS } from "../src/data/Scenarios";
+import type { TutorialBuildGuide } from "../src/data/TutorialMap";
+import { tutorialGuideSite } from "../src/helpers/TutorialGuide";
 import { emptyRecord, mergeRecords } from "../src/achievements/Progress";
 import { expect, type Page } from "./fixtures";
+import { decodeSave } from "../src/SaveEncoding";
+import { SAVE_DATABASE_NAME } from "../src/SaveRepository";
+import type { GameType, SaveGameType } from "../src/Types";
 
 export function tutorialJournal(tutorials: number[]) {
   return {
@@ -51,8 +56,62 @@ export async function openTutorialChapterMenu(page: Page, action: string) {
     .click();
 }
 
+/**
+ * The tutorial's own checkpoint: a lesson is not a saved game, so its board is read from the
+ * campaign record the app writes when the page hides.
+ */
+async function readTutorialCheckpoint(
+  page: Page,
+): Promise<GameType | undefined> {
+  await page.evaluate(() => window.dispatchEvent(new Event("pagehide")));
+  const record = await page.evaluate(
+    (databaseName) =>
+      new Promise<{ current?: unknown } | undefined>((resolve, reject) => {
+        const request = indexedDB.open(databaseName);
+        request.onerror = () => reject(request.error);
+        request.onsuccess = () => {
+          const db = request.result;
+          const read = db
+            .transaction("sync", "readonly")
+            .objectStore("sync")
+            .get("tutorial-campaign");
+          read.onerror = () => reject(read.error);
+          read.onsuccess = () => {
+            db.close();
+            resolve(read.result?.value);
+          };
+        };
+      }),
+    SAVE_DATABASE_NAME,
+  );
+  await page.evaluate(() => window.dispatchEvent(new Event("pageshow")));
+  return record?.current
+    ? (decodeSave(record.current) as SaveGameType).game
+    : undefined;
+}
+
+/** The lesson's board once its checkpoint reaches the step that teaches this project. */
+async function tutorialGameAtGuide(
+  page: Page,
+  guide: TutorialBuildGuide,
+): Promise<GameType> {
+  let game: GameType | undefined;
+  await expect
+    .poll(
+      async () => {
+        game = await readTutorialCheckpoint(page);
+        return (
+          game !== undefined && getTutorialStep(game)?.buildGuide === guide
+        );
+      },
+      { message: `the tutorial checkpoint reaches the ${guide.name} step` },
+    )
+    .toBe(true);
+  return game!;
+}
+
 export const tutorialMap = (page: Page) =>
-  page.getByRole("region", { name: "Territory map workspace", exact: true });
+  page.getByRole("region", { name: "Regional map workspace", exact: true });
 
 export const tutorialCoal = (page: Page) =>
   tutorialMap(page).locator('[data-map-facility="Coal"][data-owned="true"]');
@@ -234,7 +293,7 @@ export async function buildTutorialProject(
     paymentCue,
     checkProjectDetails,
     siteCue,
-    guidedSite,
+    guide,
   }: {
     storage?: boolean;
     size?: string;
@@ -243,7 +302,8 @@ export async function buildTutorialProject(
     paymentCue?: "visible" | "absent";
     checkProjectDetails?: { heading: string };
     siteCue?: "visible" | "absent";
-    guidedSite?: string;
+    /** The lesson's worked project: the board offers exactly the site it resolves to. */
+    guide?: TutorialBuildGuide;
   } = {},
 ) {
   const catalogue =
@@ -254,7 +314,7 @@ export async function buildTutorialProject(
   if (!desktop && storage) {
     await catalogue.getByRole("tab", { name: "Storage", exact: true }).click();
   }
-  if (guidedSite) {
+  if (guide) {
     await expect(
       catalogue.getByRole("button", {
         name: /^(Choose sites|Select site) for /,
@@ -272,9 +332,15 @@ export async function buildTutorialProject(
   else await choose.click();
   const map = openMap ?? tutorialMap(page);
   const sites = map.locator('[data-project-site="owned"]:visible');
-  if (guidedSite) {
+  if (guide) {
+    // The lesson's site comes from the seeded board of its own city, not from a fixed ID.
+    const site = tutorialGuideSite(
+      await tutorialGameAtGuide(page, guide),
+      guide,
+    );
+    expect(site, "a connected, vacant site for the lesson").toBeDefined();
     await expect(sites).toHaveCount(1);
-    await expect(sites.first()).toHaveAttribute("data-map-target", guidedSite);
+    await expect(sites.first()).toHaveAttribute("data-map-target", site!);
   }
   if (storage || siteCue === "absent") {
     // These steps leave the map unringed: compatible sites stay visible, but no
@@ -330,7 +396,6 @@ export async function buildTutorialProject(
     const timing = picker.locator(".projectQuoteTiming");
     for (const [label, value] of [
       ["Estimated online", /\w+ \d{4}/],
-      ["Connection", /^Connected$/],
       ["Fuel cost", /.+\/MWh/],
       ["Direct emissions", /.+\/MWh/],
     ] as const) {

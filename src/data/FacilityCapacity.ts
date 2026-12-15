@@ -1,6 +1,5 @@
 import type { GameType } from "../Types";
 import { pow } from "../helpers/Pow";
-import { isUtilityExpansionGame } from "../helpers/ExpansionContext";
 import { legacyGeneratorMaxPeakW } from "./LegacyEra";
 import { gasSteamMaxPeakW } from "./GasPlantVintages";
 
@@ -46,9 +45,7 @@ export function generatorMaxPeakW(
     case "Hydro":
       return hydroMaxPeakW;
     case "Geothermal":
-      return game.utilityExpansion && isUtilityExpansionGame(game)
-        ? 25e6
-        : 800000000;
+      return 800000000;
     case "Enhanced Geothermal":
       return 500000000;
     default:

@@ -1,7 +1,7 @@
 import { GENERATORS, STORAGE } from "../data/Facilities";
 import { createGame } from "../testing/Simulator";
-import reducer, { buildFacility } from "../reducers/Game";
-import { availableTerritoryTiles } from "../helpers/TerritoryTiles";
+import { coopBoardGame } from "../testing/CoopBoardFixtures";
+import { regionalMapViews, regionalProjectSites } from "../helpers/RegionalMap";
 import { forecastWorkerSnapshot } from "../components/base/ForecastWorkerSnapshot";
 import {
   computeOutlook,
@@ -31,63 +31,31 @@ afterAll(() => {
 afterEach(() => postMessage.mockRestore());
 
 it.each(["generator", "storage"] as const)(
-  "keeps the selected territory in a %s worker forecast and matches the page fallback",
+  "keeps the selected regional site in a %s worker forecast and matches the page fallback",
   async (kind) => {
-    let game = createGame({ scenarioId: 116, seed: 188 });
-    game.territoryNetwork = {
-      version: 3,
-      tilePurchases: Array.from({ length: 7 }, (_, i) => ({
-        tileId: `green-uplands:site-${i}` as const,
-        minute: 0,
-        price: 3e6,
-      })),
-    };
+    const game = createGame({ scenarioId: 116, seed: 188 });
     game.date.year = 2020;
     game.timeline.forEach((tick) => {
       tick.cash = 1e12;
     });
-    // Reserve the first plains cell through a real purchase, leaving forest next remotely.
-    game = reducer(
-      game,
-      buildFacility({
-        facility: GENERATORS(game, 20e6, [], []).find(
-          (quote) => quote.name === "Wind",
-        )!,
-        financed: false,
-        territoryId: "green-uplands",
-        tileId: "green-uplands:site-0",
-      }),
-    );
     const facility =
       kind === "generator"
         ? GENERATORS(game, 100e6, [], []).find(
             (quote) => quote.name === "Wind",
           )!
         : STORAGE(game, 100e6).find((quote) => quote.name === "Battery")!;
-    const homeTile = availableTerritoryTiles(game, facility, "champlain")[0];
-    const remoteTile = availableTerritoryTiles(
-      game,
-      facility,
-      "green-uplands",
-    )[0];
-    expect([homeTile.terrain, remoteTile.terrain]).toEqual([
-      "plains",
-      "forest",
-    ]);
+    const [site] = regionalProjectSites(regionalMapViews(game), facility);
     const snapshot = forecastWorkerSnapshot(game);
     const expected = computeOutlook(
       "buildImpact",
       snapshot,
       facility,
-      "green-uplands",
+      undefined,
+      site.id,
     );
-    const home = computeOutlook("buildImpact", snapshot, facility);
     expect(expected).toBeDefined();
     expect(expected).toEqual(
-      computeOutlook("buildImpact", game, facility, "green-uplands"),
-    );
-    expect(JSON.stringify(expected) === JSON.stringify(home)).toBe(
-      kind === "storage",
+      computeOutlook("buildImpact", game, facility, undefined, site.id),
     );
     const result = await new Promise<OutlookReply>((resolve) => {
       postMessage.mockImplementationOnce(resolve);
@@ -96,7 +64,7 @@ it.each(["generator", "storage"] as const)(
         kind: "buildImpact",
         game: snapshot,
         facility,
-        territoryId: "green-uplands",
+        tileId: site.id,
       };
       worker.onmessage?.({ data: request } as MessageEvent<OutlookRequest>);
     });
@@ -104,24 +72,22 @@ it.each(["generator", "storage"] as const)(
   },
 );
 
-it("forecasts the explicit non-default site within the selected territory", async () => {
-  const game = createGame({ scenarioId: 116, seed: 188 });
+it("forecasts the explicit non-default co-op site", async () => {
+  const { game, tiles } = coopBoardGame(["plains", "mountain"]);
   const facility = GENERATORS(game, 50e6, [], []).find(
     ({ name }) => name === "Wind",
   )!;
-  const tiles = availableTerritoryTiles(game, facility, "champlain");
-  const chosen = tiles.find(({ terrain }) => terrain !== tiles[0].terrain)!;
   const snapshot = forecastWorkerSnapshot(game);
   const expected = computeOutlook(
     "buildImpact",
     snapshot,
     facility,
-    "champlain",
-    chosen.id,
+    undefined,
+    tiles.mountain,
   );
   expect(expected).toBeDefined();
   expect(expected).not.toEqual(
-    computeOutlook("buildImpact", snapshot, facility, "champlain"),
+    computeOutlook("buildImpact", snapshot, facility, undefined, tiles.plains),
   );
   const reply = await new Promise<OutlookReply>((resolve) => {
     postMessage.mockImplementationOnce(resolve);
@@ -130,8 +96,7 @@ it("forecasts the explicit non-default site within the selected territory", asyn
       kind: "buildImpact",
       game: snapshot,
       facility,
-      territoryId: "champlain",
-      tileId: chosen.id,
+      tileId: tiles.mountain,
     };
     worker.onmessage?.({ data: request } as MessageEvent<OutlookRequest>);
   });

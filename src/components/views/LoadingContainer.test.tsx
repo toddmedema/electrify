@@ -10,11 +10,10 @@ import { tickState } from "../../reducers/Game";
 import { parseSave, serializeSave } from "../../SaveGame";
 import { currentTick } from "../../helpers/GameSelectors";
 import {
-  landPurchaseQuote,
-  purchaseLand,
-  tilePrice,
-} from "../../helpers/Territories";
-import { ownsTerritoryTile } from "../../helpers/TerritoryTiles";
+  ownsRegionalTile,
+  purchaseRegionalConnection,
+  regionalConnectionQuotes,
+} from "../../helpers/RegionalConnections";
 import cardReducer, {
   initialCard,
   navigate,
@@ -96,13 +95,15 @@ it("waits for the game screen before opening a save and shares that wait across 
   expect(onError).not.toHaveBeenCalled();
 });
 
-it("restores land bought at a dated price and rejects forged prices after the economy loads", async () => {
+it("restores a connection bought at a dated price and rejects forged prices after the economy loads", async () => {
   const game = createGame({ scenarioId: 116, seed: 12345 });
   for (let i = 0; i < TICKS_PER_MONTH; i++) tickState(game);
   currentTick(game)!.cash = 3e9;
-  const { territoryId, tileId, quoteKey, price } = landPurchaseQuote(game)!;
-  expect(price).not.toBe(tilePrice(game, 0, tileId));
-  expect(purchaseLand(game, { territoryId, quoteKey })).toBe(true);
+  const { tileId, quoteKey, price } = [
+    ...regionalConnectionQuotes(game).values(),
+  ].sort((a, b) => a.price - b.price)[0];
+  expect(price).toBeGreaterThan(0);
+  expect(purchaseRegionalConnection(game, { tileId, quoteKey })).toBe(true);
   const wire = JSON.parse(JSON.stringify(serializeSave(game)));
   const economy = jest.spyOn(Economy, "initEconomy");
   const available = jest.spyOn(Economy, "hasEconomy");
@@ -118,11 +119,11 @@ it("restores land bought at a dated price and rejects forged prices after the ec
       done?.();
     });
     for (const forged of [false, true]) {
-      if (forged) wire.game.territoryNetwork.tilePurchases[0].price += 1e6;
+      if (forged) wire.game.regionalConnections[0].price += 1e6;
       available.mockReturnValue(false);
       const parsed = parseSave(wire);
       expect(parsed).not.toBeNull();
-      expect(ownsTerritoryTile(parsed!.game, tileId)).toBe(true);
+      expect(ownsRegionalTile(parsed!.game, tileId)).toBe(true);
       const dispatch = jest.fn();
       const onError = jest.fn();
       await mapDispatchToProps(dispatch as never).load(parsed!.game, onError);

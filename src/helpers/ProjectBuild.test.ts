@@ -1,24 +1,20 @@
-import { regionalMapViews } from "./RegionalMap";
-import { TERRITORY_TILES } from "../data/TerritoryTiles";
-import {
-  createTerritoryTileOwnership,
-  tileFitsFacility,
-} from "./TerritoryTiles";
+import { regionalMapViews, regionalProjectSites } from "./RegionalMap";
+import { getRegionalGeography } from "../data/RegionalGeography";
 import { createGame } from "../testing/Simulator";
 import { currentTick } from "./GameSelectors";
 import { GENERATORS, getBuildFacilityQuote, STORAGE } from "../data/Facilities";
+import { generatorMaxPeakW, storageMaxPeakWh } from "../data/FacilityCapacity";
 import { getHydroAvailability } from "../data/HydroSites";
 import {
   projectReview,
   projectSiteQuote,
-  projectSiteCapitalCost,
   projectCatalogue,
   projectMapSites,
   regionalHydroProjectQuote,
   selectProject,
+  type ProjectSelection,
 } from "./ProjectBuild";
-import { tilePurchaseQuotes } from "./Territories";
-import { territoryTileViews } from "./TerritoryMapState";
+import { regionalConnectionQuotes } from "./RegionalConnections";
 import cloneDeep from "lodash.clonedeep";
 import gameReducer, {
   buildFacility,
@@ -26,11 +22,12 @@ import gameReducer, {
   tickState,
 } from "../reducers/Game";
 import { getDateFromMinute } from "./DateTime";
-import { TICK_MINUTES, TICKS_PER_YEAR } from "../Constants";
+import { validUtilityExpansion } from "./ExpansionValidation";
+import { TICKS_PER_YEAR, TICK_MINUTES } from "../Constants";
 import { parseSave, serializeSave } from "../SaveGame";
 import { validTerritoryNetwork } from "./TerritoryValidation";
-import { validUtilityExpansion } from "./ExpansionValidation";
 import { facilityConstructionReview } from "./FacilityConstructionReview";
+import type { GameType } from "../Types";
 
 function fixture() {
   const game = createGame({ scenarioId: 116, seed: 188 });
@@ -40,18 +37,19 @@ function fixture() {
   );
   return { game, project };
 }
+const buildSite = (game: GameType, project: ProjectSelection) =>
+  regionalProjectSites(regionalMapViews(game), project)[0].id;
 
 it.each([0, 1, 5, 112, 116])(
-  "starts authored map %i with two or more connected sites for a normal project",
+  "starts scenario %i with two or more connected sites for a normal project",
   (scenarioId) => {
     const game = createGame({ scenarioId, seed: 188 });
     const project = { name: "Wind", fuel: "Wind", peakW: 20e6 } as const;
-    const sites = territoryTileViews(game).filter(
-      ({ tile, developed, owned }) => {
-        if (!developed || !owned) return false;
-        const quote = projectSiteQuote(game, project, tile.id);
-        return "facility" in quote && quote.connectionCost === 0;
-      },
+    const sites = regionalMapViews(game).filter(
+      ({ tile, developed, owned }) =>
+        developed &&
+        owned &&
+        !!projectSiteQuote(game, project, tile.id).facility,
     );
     expect(sites.length).toBeGreaterThanOrEqual(2);
   },
@@ -233,117 +231,84 @@ it("keeps the selected dam's cap available when the requested plant is oversized
   });
 });
 
-it("offers terrain-bounded map catalogue maxima while retaining lower technology limits and off-map sizes", () => {
+it("offers technology maxima without a per-tile cap on the regional board", () => {
   const { game } = fixture();
   game.date.year = 2035;
   const generators = projectCatalogue(game, 2e9, false);
-  for (const [name, maxPeakW] of [
-    ["Solar", 150e6],
-    ["Wind", 450e6],
-    ["Natural Gas CC", 1000e6],
-    ["Biomass", 50e6],
-    ["Enhanced Geothermal", 500e6],
-  ] as const)
+  for (const name of [
+    "Solar",
+    "Wind",
+    "Natural Gas CC",
+    "Biomass",
+    "Enhanced Geothermal",
+  ])
     expect(
       generators.find((facility) => facility.name === name)?.maxPeakW,
-    ).toBe(maxPeakW);
+    ).toBe(generatorMaxPeakW(game, name));
   expect(
     projectCatalogue(game, 20e9, true).find(({ name }) => name === "Battery")
       ?.maxPeakWh,
-  ).toBe(4e9);
-  const offMap = createGame({ scenarioId: 108, seed: 188 });
-  expect(
-    projectCatalogue(offMap, 2e9, false).find(({ name }) => name === "Wind")
-      ?.maxPeakW,
-  ).toBe(1500e6);
-});
-it("can offer the map's hydro ceiling after all owned sites have been commissioned", () => {
-  const { game } = fixture();
-  const owns = createTerritoryTileOwnership(game);
-  game.commissionedHydroSiteIds = TERRITORY_TILES.flatMap((tile) =>
-    owns(tile) && tile.hydroSiteId ? [tile.hydroSiteId] : [],
-  );
-  const hydro = (facilities: ReturnType<typeof GENERATORS>) =>
-    facilities.find(({ name }) => name === "Hydro");
-  expect(hydro(GENERATORS(game, 100e6, [], []))?.maxPeakW).toBe(0);
-  expect(
-    projectCatalogue(game, 100e6, false).find(({ name }) => name === "Hydro")!
-      .maxPeakW,
-  ).toBeGreaterThan(0);
+  ).toBe(storageMaxPeakWh("Battery", 2035));
 });
 
-it("quotes compatible connected and purchasable sites without spending or changing the project", () => {
+it("quotes connected and adjacent sites without spending", () => {
   const { game, project } = fixture();
   const cash = currentTick(game)!.cash;
-  const owned = projectSiteQuote(game, project, "champlain:site-13");
-  const adjacent = projectSiteQuote(game, project, "green-uplands:site-1");
-  expect(owned).toMatchObject({
-    owned: true,
-    connectionCost: 0,
-    facility: { name: "Wind", peakW: 20e6 },
-  });
-  expect(adjacent).toMatchObject({
+  expect(
+    projectSiteQuote(game, project, buildSite(game, project)),
+  ).toMatchObject({ facility: { name: "Wind", peakW: 20e6 } });
+  const adjacent = regionalMapViews(game).find(
+    ({ tile, connectable }) => connectable && tile.terrain === "plains",
+  )!.tile.id;
+  expect(projectSiteQuote(game, project, adjacent)).toMatchObject({
+    facility: { name: "Wind" },
     owned: false,
-    connectionCost: expect.any(Number),
-    facility: { name: "Wind", peakW: 20e6 },
+    connection: regionalConnectionQuotes(game).get(adjacent),
   });
   expect(currentTick(game)!.cash).toBe(cash);
-  expect(game.territoryNetwork!.tilePurchases).toHaveLength(0);
+  expect(game.regionalConnections).toBeUndefined();
   expect(project).not.toHaveProperty("buildCost");
 });
 
-it("shows the complete terrain-specific capital cost for owned and unconnected candidates", () => {
-  const { game } = fixture();
-  const project = selectProject(
-    GENERATORS(game, 20e6, [], []).find((option) => option.name === "Solar")!,
-  );
-  const owned = projectSiteQuote(game, project, "champlain:site-13");
-  const forest = projectSiteQuote(game, project, "green-uplands:site-1");
-  if (!owned.facility || !forest.facility)
-    throw new Error("Expected two candidate quotes");
-  expect(projectSiteCapitalCost(owned)).toBe(owned.facility.buildCost);
-  expect(projectSiteCapitalCost(owned)).toBeGreaterThan(0);
-  expect(forest.facility.buildCost).not.toBe(owned.facility.buildCost);
-  expect(projectSiteCapitalCost(forest)).toBe(
-    forest.facility.buildCost + forest.connectionCost,
-  );
-  expect(projectSiteCapitalCost(forest)).toBeGreaterThan(forest.connectionCost);
-  expect(game.territoryNetwork!.tilePurchases).toHaveLength(0);
-});
-it("rejects occupied, city, forbidden technology and unquoted distant sites", () => {
+it("rejects occupied, city, unreachable, water and forbidden technology sites", () => {
   const { game, project } = fixture();
   expect(
-    projectSiteQuote(game, project, "champlain:city").facility,
+    projectSiteQuote(game, project, "frontier:0:0").facility,
   ).toBeUndefined();
-  const occupied = game.facilities.find((facility) => facility.tileId)!;
-  expect(
-    projectSiteQuote(game, project, occupied.tileId!).facility,
-  ).toBeUndefined();
-  const quotes = tilePurchaseQuotes(game);
-  const unavailable = territoryTileViews(game).filter(
-    ({ tile, owned }) =>
-      (!owned && !quotes.has(tile.id)) ||
+  const views = regionalMapViews(game);
+  const unavailable = views.filter(
+    ({ tile, owned, connectable, operatingFacility, acquisitionId }) =>
+      (!owned && !connectable) ||
+      operatingFacility ||
+      acquisitionId ||
       ["river", "lake", "ocean"].includes(tile.terrain),
   );
-  expect(unavailable.length).toBeGreaterThan(0);
+  expect(unavailable.some(({ operatingFacility }) => operatingFacility)).toBe(
+    true,
+  );
+  expect(unavailable.some(({ acquisitionId }) => acquisitionId)).toBe(true);
+  const offered = projectMapSites(game, project, views);
   for (const { tile } of unavailable)
-    expect(
-      projectSiteQuote(game, project, tile.id, quotes).facility,
-    ).toBeUndefined();
+    expect([...offered.values()].some((site) => site.tile.id === tile.id)).toBe(
+      false,
+    );
+  for (const { tile } of unavailable)
+    expect(projectSiteQuote(game, project, tile.id).facility).toBeUndefined();
   const future = { name: "Iron-Air Battery", peakWh: 100e6, peakW: 1e6 };
   expect(
     STORAGE(game, 100e6).some((option) => option.name === future.name),
   ).toBe(false);
   expect(
-    projectSiteQuote(game, future, "champlain:site-13").facility,
+    projectSiteQuote(game, future, buildSite(game, project)).facility,
   ).toBeUndefined();
 });
-it("combines connection cash with the canonical project loan, and invalidates changed review details", () => {
+
+it("reviews the canonical project loan and invalidates changed review details", () => {
   const { game, project } = fixture();
-  const quote = projectSiteQuote(game, project, "green-uplands:site-1");
+  const quote = projectSiteQuote(game, project, buildSite(game, project));
   if (!quote.facility) throw new Error(quote.reason);
   const review = projectReview(game, quote, true, 100);
-  expect(review.required).toBe(quote.connectionCost + review.terms.amountDue);
+  expect(review.required).toBe(review.terms.amountDue);
   expect(review.remaining).toBeLessThan(0);
   expect(projectReview(game, quote, true, 101).key).not.toBe(review.key);
   expect(projectReview(game, quote, false, 100).key).not.toBe(review.key);
@@ -351,34 +316,11 @@ it("combines connection cash with the canonical project loan, and invalidates ch
   expect(projectReview(game, quote, true, 100).key).not.toBe(review.key);
 });
 
-it("keeps hydro, geothermal and offshore projects compatible with their physical site types", () => {
-  const { game } = fixture();
-  const options = GENERATORS(game, 20e6, [], []);
-  for (const name of ["Hydro", "Geothermal", "Offshore Wind"]) {
-    const facility = options.find((option) => option.name === name)!;
-    expect(facility).toBeDefined();
-    const kind =
-      name === "Hydro"
-        ? "hydro"
-        : name === "Geothermal"
-          ? "geothermal"
-          : "wind";
-    const authored = TERRITORY_TILES.find(
-      (tile) => tile.siteKind === kind && !tile.city,
-    )!;
-    const tile =
-      name === "Offshore Wind"
-        ? { ...authored, terrain: "ocean" as const }
-        : authored;
-    expect(tileFitsFacility(tile, selectProject(facility))).toBe(true);
-  }
-});
-
 it("shows the actual reducer completion month for fractional-month construction", () => {
   const { game, project } = fixture();
   game.difficulty = "Manager";
   expect(game.date.month).toBe("Jan");
-  const quote = projectSiteQuote(game, project, "champlain:site-13");
+  const quote = projectSiteQuote(game, project, buildSite(game, project));
   if (!quote.facility) throw new Error(quote.reason);
   const review = projectReview(game, quote, false);
   const state = cloneDeep(
@@ -387,7 +329,6 @@ it("shows the actual reducer completion month for fractional-month construction"
       buildFacility({
         facility: quote.facility,
         financed: false,
-        territoryId: quote.tile.territoryId,
         tileId: quote.tile.id,
       }),
     ),
@@ -429,17 +370,24 @@ it.each([
     const option = GENERATORS(game, peakW, [], []).find(
       ({ name }) => name === "Wind",
     );
-    const quote = projectSiteQuote(
-      game,
-      selectProject(option!),
-      "green-uplands:site-1",
+    // A shoreline extended for a dam is buildable plains on the displayed board.
+    const tileId = "frontier:0:-2";
+    const geography = getRegionalGeography(
+      game.location,
+      game.startingYear,
+      game.scenarioId,
+      undefined,
+      game.regionalMapVersion,
     );
+    expect(geography.terrainAt({ q: 0, r: -2 })).toBe("lake");
+    const quote = projectSiteQuote(game, selectProject(option!), tileId);
     if (
       !quote.facility ||
       !quote.connection ||
       !("connectionMinute" in quote.connection)
     )
       throw new Error(quote.reason);
+    expect(quote.tile.terrain).toBe("plains");
     const review = projectReview(game, quote, financed);
     const facilityOnly = facilityConstructionReview(
       game,
@@ -456,7 +404,6 @@ it.each([
     const order = {
       facility: quote.facility,
       financed,
-      territoryId: quote.tile.territoryId,
       tileId: quote.tile.id,
       connectionQuoteKey: quote.connection.quoteKey,
       reviewKey: review.buildKey,
@@ -472,7 +419,7 @@ it.each([
       review.required,
       5,
     );
-    expect(accepted.territoryNetwork?.tilePurchases).toEqual([
+    expect(accepted.regionalConnections).toEqual([
       expect.objectContaining({
         tileId: quote.tile.id,
         minute: game.date.minute,
@@ -492,6 +439,10 @@ it.each([
     expect(review.loanMonths).toBe(financed ? 240 : 0);
     expect(gameReducer(accepted, buildFacility(order))).toBe(accepted);
     expect(parseSave(serializeSave(game))).not.toBeNull();
+    expect(
+      regionalMapViews(accepted).find(({ tile }) => tile.id === tileId)
+        ?.operatingFacility?.id,
+    ).toBe(accepted.facilities[0].id);
     expect(validTerritoryNetwork(accepted)).toBe(true);
     expect(validUtilityExpansion(accepted)).toBe(true);
     const decoded = parseSave(

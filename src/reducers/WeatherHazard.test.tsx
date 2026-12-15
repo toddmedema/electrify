@@ -12,7 +12,6 @@ import gameReducer, {
 import { createGame } from "../testing/Simulator";
 import { CUSTOM_SCENARIO_ID, SCENARIOS } from "../data/Scenarios";
 import { parseSave, serializeSave } from "../SaveGame";
-import { SAVE_SCHEMA_VERSION } from "../SaveSchema";
 import { getInflationIndex } from "../data/Economy";
 import { currentTick } from "../helpers/GameSelectors";
 import { regionalMapViews } from "../helpers/RegionalMap";
@@ -24,7 +23,6 @@ import {
   hailOccurs,
   hazardEventKey,
   isWeatherHazardEligible,
-  replacementValue,
   representativeMinTempC,
   retrofitCost,
   sampleHailImpacts,
@@ -210,24 +208,6 @@ describe("hail damage", () => {
       raw.game.facilities[0].landCost = invalid;
       expect(parseSave(raw) === null).toBe(true);
     }
-  });
-
-  it("keeps the full basis and resumed progress for a schema 41 fleet without land records", () => {
-    const { state, quote } = financedDenverSolar();
-    const raw = JSON.parse(JSON.stringify(serializeSave(state)));
-    raw.schemaVersion = 41;
-    delete raw.game.facilities[0].landCost;
-    const restored = parseSave(raw)!;
-    expect(restored.schemaVersion).toBeGreaterThan(41);
-    expect(restored.schemaVersion).toBe(SAVE_SCHEMA_VERSION);
-    expect(restored.game.facilities).toEqual(raw.game.facilities);
-    expect(replacementValue(restored.game.facilities[0], restored.game)).toBe(
-      quote.buildCost,
-    );
-    const again = parseSave(JSON.parse(JSON.stringify(restored)))!;
-    tickState(restored.game);
-    tickState(again.game);
-    expect(again.game).toEqual(restored.game);
   });
 
   it("records one occurrence per damaged facility and one pausing log per storm", () => {

@@ -1,8 +1,8 @@
 import { buildSelectionBorder } from "./BorderGeometry";
 import { getCityBuildingsModel } from "./CityBuildings";
 import { getCityStreetModel } from "./CityStreets";
-import { facingDam, hydroTerrain } from "./HydroWater";
-import { WATERSHED_LEVEL_OFFSETS } from "./WaterSurface";
+import { facingDam, hydroTerrain, lakeReservoirTerrain } from "./HydroWater";
+import { MAP_DAM_HEIGHT_SCALE, WATERSHED_LEVEL_OFFSETS } from "./WaterSurface";
 import { hailModel, hailstoneRise } from "./Hailstones";
 import { TICK_MS } from "../../../Constants";
 import { facilityContactModel } from "./ContactShadows";
@@ -172,13 +172,13 @@ function flush(timestamp: number) {
   callbacks.clear();
   for (const callback of pending) callback(timestamp);
 }
-function setup(gl = mockContext(), inlandOnly?: true) {
+function setup(gl = mockContext()) {
   const canvas = document.createElement("canvas") as MapCanvas;
   jest
     .spyOn(canvas, "getContext")
     .mockReturnValue(gl as unknown as WebGL2RenderingContext);
   const state = jest.fn();
-  const renderer = new MapRenderer(canvas, state, inlandOnly);
+  const renderer = new MapRenderer(canvas, state);
   return { canvas, gl, state, renderer };
 }
 beforeEach(() => {
@@ -699,7 +699,7 @@ it.each([
   },
 );
 
-it("lets other work run after a slow software High draw without delaying new map input", () => {
+function setupSoftwareHigh() {
   const gl = Object.assign(mockContext(), {
     getExtension: () => ({ UNMASKED_RENDERER_WEBGL: 0x9246 }),
     getParameter: () => "SwiftShader",
@@ -714,6 +714,69 @@ it("lets other work run after a slow software High draw without delaying new map
   };
   renderer.update(instances, view);
   flush(0);
+  return { renderer, gl, instances, view };
+}
+
+it("retains software High recovery through consecutive late game paints without stalling input", () => {
+  const { renderer, instances, view } = setupSoftwareHigh();
+  // Each late animation callback also has a new game state to draw.
+  for (let tick = 1; tick <= 5; tick++) {
+    renderer.update(instances, { ...view, cityService: 1 - tick / 10 });
+    flush(tick * 200);
+    expect(renderer.diagnostics().frames).toBe(tick + 1);
+  }
+  const phase = renderer.diagnostics().phases["facility-0"];
+  flush(1016);
+  flush(1112);
+  expect(renderer.diagnostics().frames).toBe(6);
+  renderer.update(instances, { ...view, cameraX: 1 });
+  flush(1128);
+  expect(renderer.diagnostics().frames).toBe(7);
+  renderer.update(scene(), { ...view, cameraX: 1 });
+  flush(1144);
+  expect(renderer.diagnostics().frames).toBe(8);
+  expect(renderer.diagnostics().phases["facility-0"]).not.toBe(phase);
+
+  // Prompt callbacks during recovery must not themselves extend it.
+  for (let time = 1160; time < 2000; time += 16) flush(time);
+  expect(renderer.diagnostics().frames).toBe(8);
+  flush(2000);
+  expect(renderer.diagnostics().frames).toBe(9);
+  flush(2016);
+  flush(2100);
+  expect(renderer.diagnostics().frames).toBe(10);
+  renderer.dispose();
+});
+
+it("coalesces a software High animation when the previous draw missed a browser frame", () => {
+  const { renderer, gl } = setupSoftwareHigh();
+  gl.clientWaitSync.mockReturnValue(gl.TIMEOUT_EXPIRED);
+  flush(16);
+  gl.clientWaitSync.mockReturnValue(gl.CONDITION_SATISFIED);
+  flush(32);
+  flush(112);
+  expect(renderer.diagnostics().frames).toBe(1);
+  flush(200);
+  expect(renderer.diagnostics().frames).toBe(2);
+  renderer.dispose();
+});
+
+it("yields after a prolonged software High fence wait", () => {
+  const { renderer, gl } = setupSoftwareHigh();
+  gl.clientWaitSync.mockReturnValue(gl.TIMEOUT_EXPIRED);
+  flush(16);
+  flush(200);
+  gl.clientWaitSync.mockReturnValue(gl.CONDITION_SATISFIED);
+  flush(500);
+  flush(999);
+  expect(renderer.diagnostics().frames).toBe(1);
+  flush(1000);
+  expect(renderer.diagnostics().frames).toBe(2);
+  renderer.dispose();
+});
+
+it("lets other work run after a slow software High draw without delaying new map input", () => {
+  const { renderer, instances, view } = setupSoftwareHigh();
 
   // The previous draw and main-thread work occupied five nominal 100 ms
   // intervals. Don't immediately submit another decorative draw.
@@ -1113,41 +1176,13 @@ it("fails gracefully without WebGL2", () => {
   renderer.dispose();
 });
 
-it.each([
-  { mode: "inland", inlandOnly: true as const, attempts: 1 },
-  {
-    mode: "default ocean and flat fallback",
-    inlandOnly: undefined,
-    attempts: 2,
-  },
-])(
-  "releases every failed $mode shader and program",
-  ({ inlandOnly, attempts }) => {
-    const gl = mockContext();
-    gl.getShaderParameter.mockReturnValue(false);
-    const { renderer, state } = setup(gl, inlandOnly);
-    expect(state).toHaveBeenCalledWith("unavailable");
-    expect(gl.deleteShader).toHaveBeenCalledTimes(attempts);
-    expect(gl.deleteProgram).toHaveBeenCalledTimes(attempts);
-    renderer.dispose();
-  },
-);
-
-it("draws inland geometry without compiling an ocean program", () => {
+it("releases every failed ocean and flat fallback shader and program", () => {
   const gl = mockContext();
-  const sources = new Map<unknown, string>();
-  (gl.shaderSource as jest.Mock).mockImplementation(
-    (shader: unknown, source: string) => sources.set(shader, source),
-  );
-  (gl.getShaderParameter as jest.Mock).mockImplementation(
-    (shader: unknown) => !sources.get(shader)?.includes("shoreDistance"),
-  );
-  const { renderer, state } = setup(gl, true);
-  renderer.update(scene(), frame);
-  flush(0);
-  expect(state).toHaveBeenLastCalledWith("ready");
-  expect(renderer.diagnostics().triangles).toBeGreaterThan(0);
-  expect(gl.deleteProgram).not.toHaveBeenCalled();
+  gl.getShaderParameter.mockReturnValue(false);
+  const { renderer, state } = setup(gl);
+  expect(state).toHaveBeenCalledWith("unavailable");
+  expect(gl.deleteShader).toHaveBeenCalledTimes(2);
+  expect(gl.deleteProgram).toHaveBeenCalledTimes(2);
   renderer.dispose();
 });
 
@@ -1518,8 +1553,70 @@ it("raises river and lake water in the same draw passes when the watershed gets 
   renderer.dispose();
 });
 
+it("shades joined reservoir water like the tailwater while applying independent heights", () => {
+  const { renderer, gl } = setup();
+  const lake = getTerrainModel("lake", { ports: [1, 4] });
+  const start: MapInstance = {
+    id: "terrain:dam",
+    model: hydroTerrain(lake, 3, true),
+    position: [0, 0, 0],
+    active: false,
+    fog: 0,
+  };
+  const basin = {
+    ...start,
+    id: "terrain:reservoir",
+    model: lakeReservoirTerrain(lake),
+    position: [-1, 0, 0] as const,
+  };
+  const render = (fill: number | undefined, weatherLevel: number) => {
+    const waterOnly = (instance: MapInstance) => ({
+      ...instance,
+      waterLevel: fill,
+      model: {
+        ...instance.model,
+        parts: instance.model.parts.filter(
+          (part) => part.material === "river-water" || part.waterLevelRange,
+        ),
+      },
+    });
+    renderer.update([waterOnly(start), waterOnly(basin)], {
+      ...frame,
+      weather: {
+        rain: 0,
+        snowfall: 0,
+        cloud: 0,
+        wind: 0,
+        waterLevel: weatherLevel,
+        snowpack: 0,
+      },
+    });
+    gl.bufferSubData.mockClear();
+    flush(0);
+    const poses = gl.bufferSubData.mock.calls.flatMap(([, , data]) =>
+      Array.from({ length: data.length / 24 }, (_, i) => data[i * 24 + 22]),
+    );
+    expect(new Set(poses).size).toBe(1);
+
+    const drawn = renderer.diagnostics(true).scene!;
+    const [level] = drawn.find(({ id }) => id === basin.id)!.waterSurfaceY!;
+    const dam = drawn.find(({ id }) => id === start.id)!.waterSurfaceY!;
+    const tailwater = WATERSHED_LEVEL_OFFSETS[weatherLevel];
+    expect(dam).toEqual(expect.arrayContaining([level]));
+    expect(
+      dam.find((height) => Math.abs(height - tailwater) < 1e-7),
+    ).toBeDefined();
+    return level;
+  };
+
+  expect(render(0, 1)).toBeCloseTo(WATERSHED_LEVEL_OFFSETS[0]);
+  expect(render(1, 0)).toBeCloseTo(WATERSHED_LEVEL_OFFSETS[1]);
+  expect(render(undefined, 1)).toBeCloseTo(WATERSHED_LEVEL_OFFSETS[1]);
+  renderer.dispose();
+});
+
 it("keeps the underlying routed current submitted at the active tailwater outlet", () => {
-  const { renderer, gl } = setup(undefined, true);
+  const { renderer, gl } = setup();
   const river = getTerrainModel("river", { ports: [1, 4] });
   const bearing = Math.PI / 2;
   const damRoute = packRiverCurrent([1, 4], 1, 1, 0, false);
@@ -1695,7 +1792,7 @@ it.each([
     sample(0);
     const highest = sample(2000);
     const lowest = sample(6000);
-    expect(highest - lowest).toBeGreaterThan(0.025);
+    expect(highest - lowest).toBeGreaterThan(0.025 * MAP_DAM_HEIGHT_SCALE);
     renderer.dispose();
   },
 );
@@ -1989,7 +2086,7 @@ it.each([false, true])(
 );
 
 it("switches graphics quality on the live canvas without reuploading settled geometry", () => {
-  const { renderer, canvas, gl } = setup(undefined, true);
+  const { renderer, canvas, gl } = setup();
   const instances = scene(false);
   const desktop = {
     ...frame,
@@ -2024,7 +2121,7 @@ it("switches graphics quality on the live canvas without reuploading settled geo
 
 it("keeps drawing Standard after the driver rejects High, then retries on restoration", () => {
   const gl = mockContext();
-  const { renderer, canvas, state } = setup(gl, true);
+  const { renderer, canvas, state } = setup(gl);
   const instances = scene(false);
   const high = {
     ...frame,
@@ -2053,7 +2150,7 @@ it("keeps drawing Standard after the driver rejects High, then retries on restor
 });
 
 it("animates High water when visible and freezes its phase under reduced motion", () => {
-  const { renderer, gl } = setup(undefined, true);
+  const { renderer, gl } = setup();
   const instances: MapInstance[] = [
     {
       ...scene(false)[0],
@@ -2090,7 +2187,7 @@ it("animates High water when visible and freezes its phase under reduced motion"
 });
 
 it("batches nighttime light pools only for served cities and disclosed operating plants in High", () => {
-  const { renderer, gl } = setup(undefined, true);
+  const { renderer, gl } = setup();
   const city = getStructureModel(
     "city-medium",
     [],
@@ -2200,7 +2297,7 @@ it("batches nighttime light pools only for served cities and disclosed operating
 });
 
 it("moves High cloud shadows with wind and freezes them while hidden or reduced", () => {
-  const { renderer, gl } = setup(undefined, true);
+  const { renderer, gl } = setup();
   const instances = scene(false);
   const high = {
     ...frame,

@@ -1,5 +1,5 @@
 import { connectionAgreements } from "../helpers/PowerAgreements";
-import { UTILITY_AREAS, UTILITY_TARGETS } from "../data/UtilityExpansion";
+import { marketUtilities, utilityMarketFor } from "../helpers/UtilityMarket";
 import {
   acquisitionTargetForCorridor,
   ownedUtility,
@@ -680,18 +680,17 @@ function checkTrade(
       `purchased ${entitlementW}W of ${entitlementCapacityW}W, total imports ${importedW}W`,
     );
   }
-  if (state.utilityExpansion) {
-    const owned = new Set(
-      state.utilityExpansion.acquisitions
+  const market = utilityMarketFor(state);
+  if (state.utilityExpansion && market) {
+    const owned = new Set([
+      market.home.id,
+      ...state.utilityExpansion.acquisitions
         .filter((receipt) => receipt.minute <= now.minute)
         .map(({ targetId }) => targetId),
+    ]);
+    const definitions = marketUtilities(market).filter(({ id }) =>
+      owned.has(id),
     );
-    const definitions = [
-      UTILITY_AREAS.champlain,
-      ...UTILITY_TARGETS.filter(({ id }) => owned.has(id)).map(
-        ({ id }) => UTILITY_AREAS[id],
-      ),
-    ];
     const maximum = definitions.reduce(
       (sum, definition) =>
         sum +
@@ -779,7 +778,7 @@ function checkTrade(
     for (const line of state.transmission.lines.filter(
       (l) => l.yearsToBuildLeft <= 0,
     )) {
-      const ownedTarget = acquisitionTargetForCorridor(line.corridorId);
+      const ownedTarget = acquisitionTargetForCorridor(state, line.corridorId);
       if (
         ownedTarget &&
         state.utilityExpansion?.acquisitions.some(
@@ -853,7 +852,7 @@ function checkTrade(
           yearsToBuildLeft <= 0 &&
           !ownedUtility(
             state,
-            acquisitionTargetForCorridor(corridorId)?.id ?? "",
+            acquisitionTargetForCorridor(state, corridorId)?.id ?? "",
           ),
       )
       .map((line) => ({
