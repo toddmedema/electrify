@@ -1658,6 +1658,7 @@ async function checkCouchPurchases(
       .sort((a, b) => a.q - b.q)[0];
     const edge = await panToTerritoryMapTile(p2, west, territorialMap(p2));
     await expect(edge).toBeAttached();
+    await expect(p2.locator('[data-project-site="connection"]')).toHaveCount(0);
   }
   const adjacent = await solarConnectionTarget(p2, game, megawatts * 1e6);
   const adjacentId = await adjacent.getAttribute("data-map-target");
