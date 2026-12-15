@@ -78,11 +78,14 @@ it("describes the map limit when the starting territory has no open plains", () 
     screen
       .getAllByRole("listitem")
       .find((item) => item.getAttribute("data-build-option") === name)!;
-  expect(card("Biomass")).toHaveTextContent("50MW technology limit");
-  expect(card("Solar")).toHaveTextContent("Up to 150MW · depends on site");
+  const slider = screen.getByRole("slider", { name: "Generator capacity" });
+  fireEvent.change(slider, { target: { value: String(wToSliderTick(50e6)) } });
+  expect(card("Biomass")).not.toHaveTextContent("technology limit");
+  expect(card("Solar")).not.toHaveTextContent("depends on site");
   fireEvent.change(screen.getByRole("slider", { name: "Generator capacity" }), {
     target: { value: String(wToSliderTick(60e6)) },
   });
+  expect(card("Biomass")).toHaveTextContent("50MW technology limit");
   expect(card("Biomass")).toHaveTextContent("Lower Power to select a site.");
 });
 
@@ -100,6 +103,9 @@ it("explains whether technology or the site sets the build limit", () => {
     screen
       .getAllByRole("listitem")
       .find((item) => item.getAttribute("data-build-option") === name)!;
+  fireEvent.change(screen.getByRole("slider", { name: "Generator capacity" }), {
+    target: { value: String(wToSliderTick(200e6)) },
+  });
   expect(card("Biomass")).toHaveTextContent("50MW technology limit");
   expect(card("Solar").textContent).toMatch(
     /Up to 150MW · depends on site|150MW site limit/,

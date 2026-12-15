@@ -65,6 +65,12 @@ it("explains how to resize a battery whose technology limits its capacity", () =
       name: "Use max size for Lithium Battery",
     }),
   ).toBeEnabled();
+  fireEvent.click(
+    within(card).getByRole("button", {
+      name: "Use max size for Lithium Battery",
+    }),
+  );
+  expect(card).not.toHaveTextContent("50MWh technology limit");
 });
 
 it.each([false, true])(
