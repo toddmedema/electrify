@@ -34,6 +34,7 @@ test("only evidenced failed repairs count against an issue's quality metric", ()
   assert.deepEqual(totals, {
     reviewFinding: 1,
     repair: 3,
+    measuredRepairs: 2,
     failedRepairs: 1,
     ciRerun: 1,
     feature: 1,
@@ -106,6 +107,7 @@ test("historical integration failures do not establish a failed repair", () => {
     feature: 1,
     reviewFinding: 1,
     repair: 3,
+    measuredRepairs: 0,
     failedRepairs: 0,
     unknown: 1,
   });

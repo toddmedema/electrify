@@ -168,7 +168,9 @@ that issue. An unrelated failing job leaves the repair outcome unknown.
 }
 ```
 
-Use failed repairs per issue to decide what needs a new diagnosis. Always check
+Compare `failedRepairs` with `measuredRepairs`, which includes only passed and
+failed repairs with evidence. If neither has any entries, the failure rate is
+unknown. Use failures per issue to decide what needs a new diagnosis. Always check
 the authorized budget and outstanding reservations separately before starting
 work. The report cannot grant an attempt or change the ledger.
 

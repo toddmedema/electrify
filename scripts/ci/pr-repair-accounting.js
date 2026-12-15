@@ -10,6 +10,7 @@ function counts() {
     reviewFinding: 0,
     repair: 0,
     unknown: 0,
+    measuredRepairs: 0,
     failedRepairs: 0,
   };
 }
@@ -159,6 +160,8 @@ function report({ prs, budgetAliases = {} }, selected = []) {
     for (const { attempt } of records) {
       attempts.push(attempt);
       summary[attempt.kind]++;
+      if (attempt.outcome === "failed" || attempt.outcome === "passed")
+        summary.measuredRepairs++;
       if (attempt.outcome === "failed") {
         summary.failedRepairs++;
         failedByIssue.set(
