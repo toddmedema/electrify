@@ -1450,7 +1450,9 @@ it("sizes an oversized Hydro project to the largest site and restores the previo
   const tick = wToSliderTick(8e9);
   show(game, 1280);
   setGeneratorCapacity(tick);
-  const hydro = screen.getByRole("button", { name: "Choose sites for Hydro" });
+  const hydro = buildRail().getByRole("button", {
+    name: "Choose sites for Hydro",
+  });
   expect(hydro).toHaveAttribute("aria-disabled", "false");
   fireEvent.mouseEnter(hydro);
   const preview = screen.getByLabelText("Hydro technology preview");
@@ -1464,27 +1466,33 @@ it("sizes an oversized Hydro project to the largest site and restores the previo
     within(preview).queryByRole("button", { name: /^Show .* on map$/i }),
   ).not.toBeInTheDocument();
   await openProjectPlanner(
-    screen.getByRole("button", { name: "Choose sites for Hydro" }),
+    buildRail().getByRole("button", { name: "Choose sites for Hydro" }),
   );
-  fireEvent.click(screen.getByRole("button", { name: /Generators:/ }));
+  fireEvent.click(buildRail().getByRole("button", { name: /Generators:/ }));
   fireEvent.keyDown(
     screen.getByRole("slider", { name: "Generator capacity" }),
     { key: "End" },
   );
   await act(async () => Promise.resolve());
   expect(
-    screen.getByRole("heading", { name: `Hydro · ${formatWatts(cap)}` }),
+    within(surface()).getByRole("heading", {
+      name: `Hydro · ${formatWatts(cap)}`,
+    }),
   ).toBeVisible();
-  fireEvent.click(screen.getByRole("button", { name: "Off-map hydro sites" }));
-  fireEvent.click(screen.getByRole("button", { name: "Racine 50MW max" }));
-  expect(screen.getByRole("button", { name: "Cash" })).toBeEnabled();
   fireEvent.click(
-    screen.getByRole("button", { name: "Choose sites for Hydro" }),
+    within(surface()).getByRole("button", { name: "Off-map hydro sites" }),
+  );
+  fireEvent.click(
+    within(surface()).getByRole("button", { name: "Racine 50MW max" }),
+  );
+  expect(within(surface()).getByRole("button", { name: "Cash" })).toBeEnabled();
+  fireEvent.click(
+    buildRail().getByRole("button", { name: "Choose sites for Hydro" }),
   );
   fireEvent.mouseEnter(
-    screen.getByRole("button", { name: "Choose sites for Coal" }),
+    buildRail().getByRole("button", { name: "Choose sites for Coal" }),
   );
-  fireEvent.click(screen.getByRole("button", { name: /Generators:/ }));
+  fireEvent.click(buildRail().getByRole("button", { name: /Generators:/ }));
   const slider = screen.getByRole("slider", { name: "Generator capacity" });
   expect(slider).toHaveAttribute("max", String(tick));
   expect(slider).toHaveValue(String(tick));
@@ -1521,7 +1529,7 @@ it("switches a Hydro review directly to owned water with an inherited dam", asyn
   show(game, 1280);
   setGeneratorCapacity(wToSliderTick(1e6));
   await openProjectPlanner(
-    screen.getByRole("button", { name: "Choose sites for Hydro" }),
+    buildRail().getByRole("button", { name: "Choose sites for Hydro" }),
   );
   inspect(other);
   expect(screen.getByTestId(`tile-${other}`)).toHaveAttribute(
@@ -1533,7 +1541,9 @@ it("switches a Hydro review directly to owned water with an inherited dam", asyn
     "aria-pressed",
     "true",
   );
-  expect(screen.getByRole("button", { name: "Build now" })).toBeEnabled();
+  expect(
+    within(surface()).getByRole("button", { name: "Build now" }),
+  ).toBeEnabled();
 });
 
 it("switches between a surveyed hydro site and an off-map dam at the project size", async () => {
