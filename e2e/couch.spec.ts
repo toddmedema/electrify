@@ -25,7 +25,11 @@ import type { CouchFixture } from "./couch-fixture";
 import type { World } from "../src/multiplayer/Types";
 import { panToTerritoryMapTile } from "./layout";
 import { multiplayerTerritoryTiles } from "../src/helpers/MultiplayerTerritory";
-import { claimToPeerBorder, territorialMap } from "./territorial-multiplayer";
+import {
+  claimToPeerBorder,
+  solarConnectionTarget,
+  territorialMap,
+} from "./territorial-multiplayer";
 import { reviewScreenshot } from "./review-screenshot";
 
 const localSetup = (page: Page) => page.locator(".couchSetupRoster");
@@ -1655,10 +1659,7 @@ async function checkCouchPurchases(
     const edge = await panToTerritoryMapTile(p2, west, territorialMap(p2));
     await expect(edge).toBeAttached();
   }
-  const adjacent = p2.locator('[data-project-site="connection"]').first();
-  await expect(adjacent).toHaveAccessibleName(
-    /Total project cost.*Connection included/,
-  );
+  const adjacent = await solarConnectionTarget(p2, game, megawatts * 1e6);
   const adjacentId = await adjacent.getAttribute("data-map-target");
   await adjacent.press("Enter");
   await expect(purchase2.getByText("Transmission connection")).toBeVisible();
