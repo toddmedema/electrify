@@ -19,7 +19,7 @@ import {
   setMapProjectCapacity,
 } from "./layout";
 import type { InstalledMod, ModLibrary, ModRequest } from "../src/mods/Types";
-import type { RoomView } from "../src/multiplayer/Types";
+import type { MatchSpec, RoomView } from "../src/multiplayer/Types";
 import type { FrontierTerritoryId, GameType } from "../src/Types";
 import { sliderTickToW, wToSliderTick } from "../src/helpers/BuildSizing";
 import { tileFitsFacility } from "../src/helpers/TerritoryTiles";
@@ -45,6 +45,7 @@ const startingGrid = (page: Page) =>
   page.getByRole("combobox", { name: "Starting grid" });
 
 type MultiplayerWindow = Window & {
+  scenarioSeed?: number;
   observedRoomView?: RoomView;
   viewSequence?: number;
   crossplayInvoke?: (
@@ -212,6 +213,26 @@ class V2Campaign {
                 ...message,
                 spec: { scenarioId: legacyScenario, difficulty: "Employee" },
               };
+            if (
+              target.scenarioSeed !== undefined &&
+              message &&
+              typeof message === "object" &&
+              "kind" in message &&
+              message.kind === "create" &&
+              "spec" in message
+            ) {
+              const spec = message.spec as MatchSpec;
+              message = {
+                ...message,
+                spec: {
+                  ...spec,
+                  customScenario: {
+                    ...spec.customScenario!,
+                    seed: target.scenarioSeed,
+                  },
+                },
+              };
+            }
             if (Array.isArray(options)) super.postMessage(message, options);
             else super.postMessage(message, options);
           }
@@ -406,6 +427,7 @@ async function startCustom(
   compact: boolean,
   touchGuest = false,
   compactWidth = 390,
+  scenarioSeed?: number,
 ) {
   const campaign = new V2Campaign(newIsolatedContext);
   const [host, ...guests] = await campaign.addPlayers(
@@ -417,6 +439,10 @@ async function startCustom(
   );
   const invite = await campaign.create(host);
   await campaign.join(host, guests, invite);
+  if (scenarioSeed !== undefined)
+    await host.evaluate((seed) => {
+      (window as MultiplayerWindow).scenarioSeed = seed;
+    }, scenarioSeed);
   await campaign.start(host);
   return campaign;
 }
@@ -792,12 +818,20 @@ for (const count of [2, 4]) {
     `V2 ${count} players share a territorial map and build on their own land`,
     { tag: ["@mobile", "@territorial"] },
     async ({ newIsolatedContext }, info) => {
+      // Both phone openings put the only Solar expansion sites beyond the initial camera.
+      const seed =
+        count !== 2 || !info.project.use.isMobile
+          ? undefined
+          : info.project.use.viewport?.width === 360
+            ? 4250868075
+            : 1472067303;
       const campaign = await startCustom(
         newIsolatedContext,
         count,
         !!info.project.use.isMobile,
         false,
         info.project.use.viewport?.width,
+        seed,
       );
       const [host, ...guests] = campaign.players;
       const buyer = guests.at(-1)!;
@@ -917,6 +951,7 @@ for (const count of [2, 4]) {
         await close.click();
       }
       const buyerGame = (await projection(buyer))!.game!;
+      if (seed !== undefined) expect(buyerGame.seed).toBe(seed);
       const before = buyerGame.facilities.length;
       const site = multiplayerTerritoryTiles(buyerGame).find(
         (tile) =>
