@@ -17,6 +17,7 @@ import InputHints from "./InputHints";
 import { controllerMapPanEvent } from "./MapPan";
 import { dialogClose } from "../reducers/UI";
 import { registerMultiplayerRuntime } from "../multiplayer/Registry";
+import MapStatusLayers from "../components/base/MapStatusLayers";
 
 let stop: () => void;
 beforeEach(() => {
@@ -1404,3 +1405,163 @@ it.each(["menu", "menuAlt"] as const)(
     expect(back).toHaveBeenCalledTimes(1);
   },
 );
+
+it.each([false, true])(
+  "toggles the map layers with View across action sets (seat: %s)",
+  async (seat) => {
+    const post = jest.fn();
+    if (seat)
+      window.electrifyCouch = {
+        role: "seat",
+        seatId: "local-p2",
+        getGeneration: () => 1,
+        ready: async () => {},
+        onMessage: () => () => {},
+        post,
+      };
+    store.dispatch(delta({ inGame: true, speed: "NORMAL" }));
+    store.dispatch(navigate("FACILITIES"));
+    render(
+      <main className="base_main">
+        <div className="gameWorkspace">
+          <MapStatusLayers
+            showStatus
+            onStatusChange={() => {}}
+            showNames={false}
+            onNamesChange={() => {}}
+          />
+        </div>
+      </main>,
+    );
+    const f = bridge();
+    stop = startDesktopInput(store, f.desktop);
+    await act(async () => {
+      await Promise.resolve();
+    });
+    const toggle = screen.getByRole("button", { name: "Map layers" });
+    expect(f.desktop.setInputContext).toHaveBeenLastCalledWith("Gameplay");
+    f.emit({ context: "Gameplay", actions: ["select"] });
+    await act(async () => {
+      await Promise.resolve();
+    });
+    expect(toggle).toHaveAttribute("aria-expanded", "true");
+    expect(f.desktop.setInputContext).toHaveBeenLastCalledWith("Menu");
+    const previousCrypto = Object.getOwnPropertyDescriptor(
+      globalThis,
+      "crypto",
+    );
+    Object.defineProperty(globalThis, "crypto", {
+      configurable: true,
+      value: { randomUUID: () => "menu-request" },
+    });
+    try {
+      f.emit({ context: "Menu", actions: ["menuAlt"] });
+      expect(post).not.toHaveBeenCalledWith(
+        expect.objectContaining({ kind: "global-menu" }),
+      );
+    } finally {
+      if (previousCrypto)
+        Object.defineProperty(globalThis, "crypto", previousCrypto);
+      else Reflect.deleteProperty(globalThis, "crypto");
+    }
+    await act(async () => {
+      await Promise.resolve();
+    });
+    expect(toggle).toHaveAttribute("aria-expanded", "false");
+  },
+);
+
+it("keeps select inert while a tool is open", async () => {
+  store.dispatch(delta({ inGame: true, speed: "NORMAL" }));
+  store.dispatch(navigate("FACILITIES"));
+  const opened = jest.fn();
+  render(
+    <main className="base_main">
+      <div className="gameWorkspace">
+        <div className="tileWorkspaceBuilding">
+          <button>Generator options</button>
+        </div>
+        <button
+          className="territoryMapLayerToggle"
+          aria-label="Map layers"
+          onClick={opened}
+        >
+          Layers
+        </button>
+      </div>
+    </main>,
+  );
+  const f = bridge();
+  stop = startDesktopInput(store, f.desktop);
+  await act(async () => {
+    await Promise.resolve();
+  });
+  f.emit({ actions: ["select"] });
+  expect(opened).not.toHaveBeenCalled();
+});
+
+it("keeps select inert while another dialog owns the map", async () => {
+  store.dispatch(delta({ inGame: true, speed: "NORMAL" }));
+  store.dispatch(navigate("FACILITIES"));
+  const opened = jest.fn();
+  render(
+    <>
+      <main className="base_main">
+        <div className="gameWorkspace">
+          <button
+            className="territoryMapLayerToggle"
+            aria-label="Map layers"
+            onClick={opened}
+          >
+            Layers
+          </button>
+        </div>
+      </main>
+      <section role="dialog" aria-label="Purchase a generator">
+        <button>Pay cash</button>
+      </section>
+    </>,
+  );
+  const f = bridge();
+  stop = startDesktopInput(store, f.desktop);
+  await act(async () => {
+    await Promise.resolve();
+  });
+  f.emit({ actions: ["select"] });
+  expect(opened).not.toHaveBeenCalled();
+});
+
+it("keeps select inert outside gameplay and off the facilities map", async () => {
+  const opened = jest.fn();
+  const toggle = () => (
+    <button
+      className="territoryMapLayerToggle"
+      aria-label="Map layers"
+      onClick={opened}
+    >
+      Layers
+    </button>
+  );
+  const view = render(<main className="base_main">{toggle()}</main>);
+  const f = bridge();
+  stop = startDesktopInput(store, f.desktop);
+  await act(async () => {
+    await Promise.resolve();
+  });
+  // No game workspace: the Menu action set owns the controls, so select stays inert.
+  f.emit({ actions: ["select"] });
+  expect(opened).not.toHaveBeenCalled();
+  store.dispatch(delta({ inGame: true, speed: "NORMAL" }));
+  store.dispatch(navigate("FLEET"));
+  view.rerender(
+    <main className="base_main">
+      <div className="gameWorkspace">{toggle()}</div>
+    </main>,
+  );
+  await act(async () => {
+    await Promise.resolve();
+  });
+  // The layers live on the facilities map, not the fleet list.
+  f.emit({ actions: ["select"] });
+  expect(opened).not.toHaveBeenCalled();
+});

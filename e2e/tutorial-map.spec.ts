@@ -655,10 +655,10 @@ test("Mission 6 · reviewing Insights, Build and Power preserves the active Oil 
   await next(page);
   await goal(page, "Open Build");
   await action(page, "Build");
-  await goal(page, "Set Power to 70 MW");
+  await goal(page, "Set Power to 50 MW");
   const catalogue = page.getByRole("region", { name: "Build", exact: true });
   const size = catalogue.getByRole("slider", { name: "Generator capacity" });
-  await size.fill("14");
+  await size.fill("12");
   await size.press("ArrowRight");
   await goal(page, "Get Oil online before August");
   const quote = await reviewBuildProject(catalogue, "Oil");
@@ -674,7 +674,7 @@ test("Mission 6 · reviewing Insights, Build and Power preserves the active Oil 
   await expect(selectedSite).toHaveCount(1);
   const site = (await selectedSite.getAttribute("data-map-target"))!;
   await next(page, "Back");
-  await goal(page, "Set Power to 70 MW");
+  await goal(page, "Set Power to 50 MW");
   const closeCatalogue = catalogue.getByRole("button", { name: "Close Build" });
   await closeCatalogue.click();
   await expect(catalogue).toBeHidden();
@@ -691,12 +691,12 @@ test("Mission 6 · reviewing Insights, Build and Power preserves the active Oil 
   await next(page);
   await goal(page, "Open Build");
   await action(page, "Build");
-  await goal(page, "Set Power to 70 MW");
+  await goal(page, "Set Power to 50 MW");
   await expect(catalogue).toBeVisible();
   await next(page, "Resume");
   await goal(page, "Get Oil online before August");
   await expect(selectedSite).toHaveAttribute("data-map-target", site);
-  await expect(quote.getByRole("heading", { name: /Oil.*70/ })).toBeVisible();
+  await expect(quote.getByRole("heading", { name: /Oil.*50/ })).toBeVisible();
   await expect(loan).toBeEnabled();
   await expect(comparison).toHaveText(terms, { useInnerText: true });
 });
@@ -710,11 +710,11 @@ test("Mission 6 · reviewing Generators preserves the desktop project and site",
   await goal(page, "Find the summer shortage");
   await next(page);
   await action(page, "Build");
-  await goal(page, "Set Generators to 70 MW");
+  await goal(page, "Set Generators to 50 MW");
   const rail = await openMapProjectCatalogue(page);
   await rail.getByRole("button", { name: /^Generators:/ }).click();
   const size = rail.getByRole("slider", { name: "Generator capacity" });
-  await size.fill("14");
+  await size.fill("12");
   await size.press("ArrowRight");
   await goal(page, "Get Oil online before August");
   await page.keyboard.press("Escape");
@@ -748,12 +748,12 @@ test("Mission 6 · reviewing Generators preserves the desktop project and site",
   for (const { name, run } of interactions) {
     await test.step(name, async () => {
       await next(page, "Back");
-      await goal(page, "Set Generators to 70 MW");
+      await goal(page, "Set Generators to 50 MW");
       await run();
       await next(page, "Resume");
       await goal(page, "Get Oil online before August");
       await expect(
-        quote.getByRole("heading", { name: /Oil.*70/ }),
+        quote.getByRole("heading", { name: /Oil.*50/ }),
       ).toBeVisible();
       await expect(
         quote.getByRole("button", { name: "Loan", exact: true }),
@@ -793,8 +793,8 @@ test("Mission 6 · read a shortage forecast and finish a new generator", async (
   await goal(
     page,
     info.project.use.hasTouch
-      ? "Set Power to 70 MW"
-      : "Set Generators to 70 MW",
+      ? "Set Power to 50 MW"
+      : "Set Generators to 50 MW",
   );
   // The lesson advances before the Build panel can finish opening.
   const catalogue = tutorialMap(page).locator(
@@ -811,12 +811,12 @@ test("Mission 6 · read a shortage forecast and finish a new generator", async (
   await expect(
     desktop ? size : catalogue.locator(".constructionCapacitySlider"),
   ).toHaveClass(/tutorialTarget/);
-  await size.fill("14");
+  await size.fill("12");
   await size.press("ArrowRight");
   await goal(page, "Get Oil online before August");
   await buildTutorialProject(page, "Oil", {
     openCatalogue: catalogue,
-    checkProjectDetails: { heading: "Oil · 70MW" },
+    checkProjectDetails: { heading: "Oil · 50MW" },
     guide: TUTORIAL_OIL,
   });
   await goal(page, "Keep the lights on through August");

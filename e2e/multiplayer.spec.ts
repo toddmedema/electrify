@@ -16,6 +16,7 @@ import {
   openPane,
   selectTerritoryMapTile,
   reviewBuildProject,
+  minMapProjectCapacity,
   setMapProjectCapacity,
 } from "./layout";
 import type { InstalledMod, ModLibrary, ModRequest } from "../src/mods/Types";
@@ -52,8 +53,14 @@ const lobby = (page: Page) =>
 const entry = (page: Page) =>
   page.getByRole("button", { name: "Play online", exact: true });
 const grid = (page: Page) => page.locator("#mapPane");
+/** The starting-grid toggle group; its pressed button is the current choice. */
 const startingGrid = (page: Page) =>
-  page.getByRole("combobox", { name: "Starting grid" });
+  page.getByRole("group", { name: "Starting grid" });
+const startingGridChoice = (page: Page, value: "own" | "blend") =>
+  page.getByRole("button", {
+    name: value === "own" ? "Build your own" : "Regional blend",
+    exact: true,
+  });
 
 type MultiplayerWindow = Window & {
   scenarioSeed?: number;
@@ -358,15 +365,15 @@ class V2Campaign {
 
   async start(host = this.players[0]) {
     // These journeys begin with operating facilities and the usual speed vote.
-    await startingGrid(host).click();
-    await host
-      .getByRole("option", { name: "Regional blend", exact: true })
-      .click();
+    await startingGridChoice(host, "blend").click();
     await Promise.all(
       this.players
         .filter((page) => page !== host)
         .map(async (guest) => {
-          await expect(startingGrid(guest)).toHaveText("Regional blend");
+          await expect(startingGridChoice(guest, "blend")).toHaveAttribute(
+            "aria-pressed",
+            "true",
+          );
           const button = guest.getByRole("button", {
             name: "I'm ready",
             exact: true,
@@ -573,12 +580,15 @@ test(
       ["Starting year", "2040"],
       ["Duration", "40 years"],
       ["Ownership", "Publicly owned utility"],
-      ["Starting grid", "Regional blend"],
     ];
     for (const [label, choice] of picks) {
       await host.getByRole("combobox", { name: label, exact: true }).click();
       await host.getByRole("option", { name: choice, exact: true }).click();
     }
+    // The starting grid is a button pair, not a select: pick the blend directly.
+    await host
+      .getByRole("button", { name: "Regional blend", exact: true })
+      .click();
     const logo = host.getByRole("combobox", { name: /Company logo/ });
     await logo.click();
     await host.getByRole("option", { name: "Sunburst", exact: true }).click();
@@ -596,6 +606,9 @@ test(
       await expect(
         host.getByRole("combobox", { name: label, exact: true }),
       ).toHaveText(choice);
+    await expect(
+      host.getByRole("button", { name: "Regional blend", exact: true }),
+    ).toHaveAttribute("aria-pressed", "true");
     await expect(logo).toHaveAccessibleName("Company logo: Sunburst");
     expect(campaign.errors).toEqual([]);
   },
@@ -795,11 +808,9 @@ test(
       })
       .click();
     await expect(
-      guest.getByText(
-        "Starting grids in Helsinki (SolarSam) and Tallinn (WindyWren).",
-        { exact: true },
-      ),
-    ).toBeVisible();
+      guest.getByRole("button", { name: "I'm ready" }),
+    ).toBeEnabled();
+    await expect(guest.getByText(/^Starting grids in /)).toHaveCount(0);
     await campaign.start(host);
     expect((await projection(host))!.game!.location.id).toBe("Helsinki");
     expect((await projection(guest))!.game!.location.id).toBe("Tallinn");
@@ -999,14 +1010,25 @@ for (const { count, fixedSeed } of [
       ).toBe("Wind");
       if (count === 2) {
         const build = await openBuild(buyer);
-        await setMapProjectCapacity(build, false, "0");
+        // The intent is the smallest buildable: the shared slider's floor is the
+        // demand-derived minimum, which a raw fill of "0" no longer reaches.
+        await minMapProjectCapacity(build, false);
+        const capacity = build.getByRole("slider", {
+          name: "Generator capacity",
+          exact: true,
+        });
+        const minTick = Number((await capacity.getAttribute("min")) ?? "0");
+        await expect(capacity).toHaveValue(String(minTick));
+        const floorW = sliderTickToW(minTick);
         await build
           .getByRole("button", { name: "Select site for Solar" })
           .click();
-        const adjacent = await solarConnectionTarget(buyer, afterWind, 1e6);
+        const adjacent = await solarConnectionTarget(buyer, afterWind, floorW);
         const tileId = await adjacent.getAttribute("data-map-target");
         await adjacent.press("Enter");
-        const combined = buyer.getByRole("dialog", { name: "Solar · 1MW" });
+        const combined = buyer.getByRole("dialog", {
+          name: /Solar · /,
+        });
         await expect(
           combined.getByText("Transmission connection"),
         ).toBeVisible();
@@ -1948,7 +1970,7 @@ async function buyNativeBackup(page: Page, peakW: number, rate: number) {
   await build.getByRole("tab", { name: "Generators", exact: true }).click();
   await setMapProjectCapacity(build, false, String(wToSliderTick(peakW)));
   await expect(build.locator("#construction-capacity")).toContainText(
-    peakW === 50e6 ? /50\s?MW/ : /1\s?GW/,
+    /50\s?MW/,
   );
   const purchase = await reviewBuildProject(build, "Natural Gas Peaker");
   await purchase.getByRole("button", { name: "Loan", exact: true }).click();
@@ -2331,26 +2353,32 @@ test(
     const [host, guest] = await campaign.addPlayers([width, width]);
     await campaign.join(host, [guest], await campaign.create(host));
     const ready = guest.getByRole("button", { name: "I'm ready", exact: true });
-    await expect(startingGrid(host)).toHaveText("Build your own");
-    await expect(startingGrid(guest)).toBeDisabled();
-    await expect(startingGrid(guest)).toHaveText("Build your own");
+    await expect(startingGridChoice(host, "own")).toHaveAttribute(
+      "aria-pressed",
+      "true",
+    );
+    await expect(startingGridChoice(guest, "own")).toBeDisabled();
+    await expect(startingGridChoice(guest, "own")).toHaveAttribute(
+      "aria-pressed",
+      "true",
+    );
     await ready.click();
     await expect(
       host.getByRole("button", { name: "Start", exact: true }),
     ).toBeEnabled();
-    await startingGrid(host).click();
-    await host
-      .getByRole("option", { name: "Regional blend", exact: true })
-      .click();
-    await expect(startingGrid(guest)).toHaveText("Regional blend");
+    await startingGridChoice(host, "blend").click();
+    await expect(startingGridChoice(guest, "blend")).toHaveAttribute(
+      "aria-pressed",
+      "true",
+    );
     await expect(
       host.getByRole("button", { name: "Waiting for players", exact: true }),
     ).toBeDisabled();
-    await startingGrid(host).click();
-    await host
-      .getByRole("option", { name: "Build your own", exact: true })
-      .click();
-    await expect(startingGrid(guest)).toHaveText("Build your own");
+    await startingGridChoice(host, "own").click();
+    await expect(startingGridChoice(guest, "own")).toHaveAttribute(
+      "aria-pressed",
+      "true",
+    );
     await expect(ready).toBeEnabled();
     await reviewScreenshot(host.locator(".customSetupSettings"), {
       path: testInfo.outputPath("starting-grid-setup.png"),
@@ -2461,7 +2489,7 @@ for (const width of [1280, 360]) {
         await grid.evaluate(
           (control) => control.scrollWidth - control.clientWidth,
         ),
-        "The full starting-grid choice fits in the dropdown",
+        "The full starting-grid choice fits in its row",
       ).toBeLessThanOrEqual(1);
       const settings = page.locator(".customSetupSettings");
       const [actionBox, gridBox, settingsBox] = await Promise.all([
@@ -2566,7 +2594,9 @@ for (const [scenarioId, width] of [
       scenarioId,
       ...(scenarioId === 107 && { seed: 268107 }),
     });
-    const peak = scenarioId === 106 ? 50e6 : 1e9;
+    // Both campaigns top out at the menu's largest buildable peaker; the shared slider no
+    // longer offers the old 1 GW request, which no technology in the menu can reach.
+    const peak = 50e6;
     const rate = scenarioId === 106 ? 0.12 : 0.048;
     const goal =
       scenarioId === 106 ? "Retain the community" : "Keep the power flowing";

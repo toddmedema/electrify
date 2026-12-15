@@ -20,6 +20,7 @@ const gameHints: Hint[] = [
   ["down", "Navigate"],
   ["confirm", "Select"],
   ["back", "Back"],
+  ["select", "Map layers"],
   ["pause", "Pause / resume"],
   ["speedDown", "Slower"],
   ["speedUp", "Faster"],
@@ -246,7 +247,13 @@ function FullControlsHelp({
       </p>
       <p>In Build, use the D-pad to adjust size.</p>
       <div className="controllerHelpGrid">
-        {allHints.map((hint) => helpRow(hint, state.glyphs, true))}
+        {allHints.map((hint) =>
+          helpRow(
+            hint,
+            hint[0] === "select" ? openingGlyphs : state.glyphs,
+            true,
+          ),
+        )}
         {legacyPanHints.map((hint) => helpRow(hint, openingGlyphs, false))}
       </div>
       <p>

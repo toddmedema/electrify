@@ -286,13 +286,13 @@ test("TV controllers join, pick separate logos and start in a different region",
     page.getByRole("combobox", { name: "Ownership", exact: true }),
   ).toBeFocused();
 
-  const startingGrid = page.getByRole("combobox", { name: "Starting grid" });
+  const startingGrid = page.getByRole("button", { name: "Build your own" });
   await findWithController(couch, page, startingGrid);
+  const regionalBlend = page.getByRole("button", { name: "Regional blend" });
+  await couch.input({ "101": ["right"] });
+  await expect(regionalBlend).toBeFocused();
   await couch.input({ "101": ["confirm"] });
-  const regionalBlend = page.getByRole("option", { name: "Regional blend" });
-  await findWithController(couch, page, regionalBlend);
-  await couch.input({ "101": ["confirm"] });
-  await expect(startingGrid).toHaveText("Regional blend");
+  await expect(regionalBlend).toHaveAttribute("aria-pressed", "true");
 
   await page.getByRole("button", { name: "Back", exact: true }).click();
   await expect(local).toBeVisible();
@@ -311,7 +311,7 @@ test("TV controllers join, pick separate logos and start in a different region",
   await couch.input({ "101": ["confirm"], "202": ["confirm"] });
   await expect(location).toHaveText("Helsinki (Helsingfors), Finland");
   await expect(difficulty).toHaveText("Medium");
-  await expect(startingGrid).toHaveText("Regional blend");
+  await expect(regionalBlend).toHaveAttribute("aria-pressed", "true");
 
   await expect(startCoop(page)).toBeEnabled({ timeout: 30000 });
   await findWithController(couch, page, startCoop(page), "down");
@@ -446,13 +446,10 @@ async function startCouch<Actor extends Page | Frame>(
     await useShortfallFixture(page, options.seed, options.durationMonths);
   await openCouchSetup(page, couch);
   const openReplies = await couch.settledNativeRequests("open");
-  const grid = page.getByRole("combobox", { name: "Starting grid" });
-  if (!options.buildStartingGrid) {
-    await grid.click();
+  if (!options.buildStartingGrid)
     await page
-      .getByRole("option", { name: "Regional blend", exact: true })
+      .getByRole("button", { name: "Regional blend", exact: true })
       .click();
-  }
   const start = startCoop(page);
   await expect(start).toBeEnabled({ timeout: 30000 });
   await start.click();
@@ -474,21 +471,25 @@ test(
     const couch = await createCouchFixture(context, page);
     await page.emulateMedia({ reducedMotion: "reduce" });
     await openCouchSetup(page, couch);
-    const grid = page.getByRole("combobox", { name: "Starting grid" });
-    await expect(grid).toContainText("Build your own");
-    await grid.click();
-    await page
-      .getByRole("option", { name: "Regional blend", exact: true })
-      .click();
-    await expect(grid).toContainText("Regional blend");
+    const ownGrid = page.getByRole("button", {
+      name: "Build your own",
+      exact: true,
+    });
+    const regionalBlend = page.getByRole("button", {
+      name: "Regional blend",
+      exact: true,
+    });
+    await expect(ownGrid).toHaveAttribute("aria-pressed", "true");
+    await regionalBlend.click();
+    await expect(regionalBlend).toHaveAttribute("aria-pressed", "true");
 
     await couch.setConnected({ "202": false });
-    await expect(grid).toHaveCount(0);
+    await expect(ownGrid).toHaveCount(0);
     await couch.setConnected({ "202": true });
-    await expect(grid).toBeVisible();
+    await expect(ownGrid).toBeVisible();
     const step = "starting-grid choice survives controller reconnect";
     await test.step(step, async () => {
-      await expect(grid).toContainText("Regional blend");
+      await expect(regionalBlend).toHaveAttribute("aria-pressed", "true");
       await info.attach(`repair-proof:${step}`, {
         body: "passed",
         contentType: "text/plain",
@@ -853,6 +854,13 @@ test(
     await couch.input({}, [], {
       "101": { sticks: { leftStick: { x: 0, y: 1 } } },
     });
+    await expect(
+      card.getByRole("button", { name: "Use max size for Solar", exact: true }),
+    ).toBeFocused();
+    await couch.input({});
+    await couch.input({}, [], {
+      "101": { sticks: { leftStick: { x: 0, y: 1 } } },
+    });
     const chart = card.getByRole("group", { name: /^Typical monthly / });
     await expect(chart).toBeFocused();
     await expect(chart).toHaveCSS("outline-style", "solid");
@@ -890,6 +898,12 @@ test(
         contentType: "text/plain",
       });
     });
+    await move(0, 1);
+    const maxSize = first.getByRole("button", {
+      name: "Use max size for Solar",
+      exact: true,
+    });
+    await expect(maxSize).toBeFocused();
     await move(0, 1);
     await expect(chart).toBeFocused();
     await expect(chart).toHaveCSS("outline-style", "solid");
@@ -943,6 +957,8 @@ test(
     await move(0, -1);
     await expect(chart).toBeFocused();
     await expectBuildChartFocusClearance(chart);
+    await move(0, -1);
+    await expect(maxSize).toBeFocused();
     await move(0, -1);
     await expect(review.first()).toBeFocused();
     await move(0, -1);
