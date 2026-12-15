@@ -36,12 +36,14 @@ for (const theme of ["light"] as const) {
         await easy.click();
         await expect(easy).toHaveAttribute("aria-pressed", "true");
       }
-      const reliabilityRule = `Keep the power flowing. Don't leave more than ${scenario.id === 113 ? 5 : 10}% of demand unserved in each of 3 consecutive months.`;
-      await expect(page.getByText(reliabilityRule)).toBeVisible();
+      const reliabilityTitle = "Keep the power flowing";
+      const reliabilityDetail = `Don't leave more than ${scenario.id === 113 ? 5 : 10}% of demand unserved in each of 3 consecutive months.`;
+      const reliabilityRule = `${reliabilityTitle}. ${reliabilityDetail}`;
       await expect(page.locator("#menuCard")).toHaveCount(0);
       {
         // One description under the title, one warning, and goals behind a labelled button
         const dossier = page.locator(".scenarioDossier");
+        await expect(dossier.getByText(reliabilityRule)).toBeVisible();
         await expect(dossier.getByText("Your goal")).toHaveCount(0);
         await expect(dossier.getByRole("note")).toContainText("Watch out");
         const goals = dossier.getByRole("button", {
@@ -155,7 +157,9 @@ for (const theme of ["light"] as const) {
         );
         await expect(dialog).not.toContainText("Invest in the grid");
       }
-      await expect(dialog).toContainText(reliabilityRule);
+      const reliability = rules.filter({ hasText: reliabilityTitle });
+      await expect(reliability).toHaveText(reliabilityTitle);
+      await expect(reliability.locator("+ dd")).toHaveText(reliabilityDetail);
       await expect(
         dialog.getByRole("region", { name: "Goals" }),
       ).not.toContainText(
