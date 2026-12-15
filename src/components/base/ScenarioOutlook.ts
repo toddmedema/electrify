@@ -37,26 +37,8 @@ function scorePath(
 ): MonthlyHistoryType[] {
   const completed = [...history].reverse();
   const closed = new Set(completed.map(monthKey));
-  const now = forecast.forecast[0]?.minute;
-  if (now === undefined || room <= 0) return completed;
-
-  const openStart = Math.floor(now / MINUTES_PER_MONTH) * MINUTES_PER_MONTH;
-  const openEnd = openStart + MINUTES_PER_MONTH;
-  const played = forecast.cashBaseline.filter(
-    (tick) => tick.minute >= openStart && tick.minute < now,
-  );
-  const ahead = forecast.forecast.filter(
-    (tick) => tick.minute >= now && tick.minute < openEnd,
-  );
-  let open: MonthlyHistoryType | undefined;
-  if (played.length && ahead.length) {
-    open = reduceHistories(
-      summarizeTimeline(played, startingYear),
-      summarizeTimeline(ahead, startingYear),
-    );
-  } else if (ahead.length) open = summarizeTimeline(ahead, startingYear);
-  else if (played.length) open = summarizeTimeline(played, startingYear);
-
+  if (room <= 0) return completed;
+  const open = scenarioOpenMonth(forecast, startingYear);
   const openKey = open && datedMonth(open) ? monthKey(open) : undefined;
   const upcoming = [
     ...(open && openKey !== undefined && !closed.has(openKey) ? [open] : []),
@@ -68,6 +50,58 @@ function scorePath(
     ),
   ];
   return [...completed, ...upcoming.slice(0, room)];
+}
+
+export function scenarioOpenMonth(
+  forecast: ProjectionView,
+  startingYear: number,
+  objectiveMeters = false,
+): MonthlyHistoryType | undefined {
+  const now = forecast.forecast[0]?.minute;
+  if (now === undefined) return undefined;
+
+  const openStart = Math.floor(now / MINUTES_PER_MONTH) * MINUTES_PER_MONTH;
+  const openEnd = openStart + MINUTES_PER_MONTH;
+  const played = forecast.cashBaseline.filter(
+    (tick) => tick.minute >= openStart && tick.minute < now,
+  );
+  const ahead = forecast.forecast.filter(
+    (tick) => tick.minute >= now && tick.minute < openEnd,
+  );
+  if (played.length && ahead.length) {
+    // Played and projected ticks can have different durations. Summarize each
+    // cadence separately and keep a missing legacy observation missing.
+    const past = summarizeTimeline(
+      played,
+      startingYear,
+      undefined,
+      objectiveMeters,
+    );
+    const future = summarizeTimeline(
+      ahead,
+      startingYear,
+      undefined,
+      objectiveMeters,
+    );
+    if (objectiveMeters) {
+      for (const meter of [
+        "efficiencySavedWh",
+        "efficiencyEligibleWh",
+        "eveningDemandWh",
+        "eveningUnservedWh",
+      ] as const) {
+        if (past[meter] === undefined || future[meter] === undefined)
+          delete past[meter];
+        else past[meter] += future[meter];
+      }
+    }
+    return reduceHistories(past, future);
+  }
+  if (ahead.length)
+    return summarizeTimeline(ahead, startingYear, undefined, objectiveMeters);
+  if (played.length)
+    return summarizeTimeline(played, startingYear, undefined, objectiveMeters);
+  return undefined;
 }
 
 /**

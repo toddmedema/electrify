@@ -36,6 +36,7 @@ function createCrossplay({
   origins,
   quotaKey,
   extensions,
+  scores,
   isStopped = async () => false,
   healthy = async () => true,
   audit = () => undefined,
@@ -179,7 +180,10 @@ function createCrossplay({
           await limit("account", actor.account, 240);
           if (operation === "room/join")
             await limit("join-ip", hashedIp(request), 80);
-          result = await rooms.handle(operation, actor, requestBody, limit);
+          result =
+            scores && operation.startsWith("scores/")
+              ? await scores(operation, actor, requestBody)
+              : await rooms.handle(operation, actor, requestBody, limit);
           if (bulk && operation !== "save/publish") {
             requireValue(
               !response.destroyed && !(await isStopped()),

@@ -74,6 +74,7 @@ import { assignUtilityLogos } from "../helpers/UtilityLogoAssignment";
 import manifest from "../data/RunCompatibility.json";
 import { hasPersistedSeatFields } from "./PersistedSeats";
 import { currentTick } from "../helpers/GameSelectors";
+import { companyScore } from "./Scoring";
 import { purchaseTerms } from "../helpers/Financials";
 import {
   multiplayerBorderConnection,
@@ -1084,7 +1085,7 @@ export function stepWorld(world: World): void {
 }
 
 /** One row per company whose run has ended, for the co-op result table. */
-function companyResults(world: World): CompanyResultType[] {
+export function companyResults(world: World): CompanyResultType[] {
   return world.seats.flatMap((seat, i) => {
     const outcome = world.outcomes[seat.id];
     if (!outcome) return [];
@@ -1095,6 +1096,8 @@ function companyResults(world: World): CompanyResultType[] {
         ...outcome,
         id: seat.id,
         name: seat.name,
+        score: companyScore(grid, summary),
+        location: grid.location,
         cash: currentTick(grid)?.cash ?? 0,
         kgco2e: summary.kgco2e,
         reliability:
@@ -1109,6 +1112,7 @@ function companyResults(world: World): CompanyResultType[] {
 export function roomViewBuilder(world: World) {
   let tileOwners: ReturnType<typeof worldTileOwners> | undefined;
   let utilityLogos: UtilityLogoClaims | undefined;
+  let results: CompanyResultType[] | undefined;
   return (seatId: string): RoomView =>
     buildRoomView(
       world,
@@ -1118,6 +1122,7 @@ export function roomViewBuilder(world: World) {
         storyHash(world.matchId),
         world.seats,
       )),
+      (results ??= companyResults(world)),
     );
 }
 
@@ -1152,6 +1157,7 @@ function buildRoomView(
   seatId: string,
   tileOwners: ReturnType<typeof worldTileOwners>,
   utilityLogos: UtilityLogoClaims,
+  results: CompanyResultType[],
 ): RoomView {
   const index = world.seats.findIndex((s) => s.id === seatId);
   if (index < 0) throw new Error("Player is not in this match");
@@ -1212,9 +1218,7 @@ function buildRoomView(
         }),
       };
     }),
-    results: Object.keys(world.outcomes).length
-      ? companyResults(world)
-      : undefined,
+    results: results.length ? results : undefined,
     tileOwners,
     ...(territorial && {
       tileReservoirs: [

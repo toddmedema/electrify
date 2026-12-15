@@ -252,13 +252,17 @@ function buildProjection(
   game: GameType,
   now: TickPresentFutureType,
   scope: ProjectionScope,
+  planningLimit?: number,
 ): ProjectionView {
   const projectionStepMinutes = 60;
   const [rangeMin, planningEnd] = forecastViewportBounds(game);
   const topBar = scope === "top-bar";
   const rangeMax = topBar
     ? Math.max(game.date.minute, topBarForecastEndMinute(game))
-    : planningEnd;
+    : Math.max(
+        game.date.minute,
+        Math.min(planningEnd, planningLimit ?? planningEnd),
+      );
   const ticks = Math.ceil(
     (rangeMax - game.date.minute) / projectionStepMinutes,
   );
@@ -437,7 +441,9 @@ export function selectProjection(
   // Callers that already hold this game's signature pass it to skip rebuilding it
   key: string = projectionSignature(game),
   scope: ProjectionScope = "planning",
+  planningLimit?: number,
 ): ProjectionView {
+  if (planningLimit !== undefined) key = `${key}|until:${planningLimit}`;
   const cachedProjection = cachedProjections[scope];
   // History identity is stable during ordinary ticks, but changes on restart or save import,
   // even when both runs happen to have the same seed, decisions and month count.
@@ -447,7 +453,7 @@ export function selectProjection(
   ) {
     return cachedProjection.projection;
   }
-  const projection = buildProjection(game, now, scope);
+  const projection = buildProjection(game, now, scope, planningLimit);
   cachedProjections[scope] = { key, history: game.monthlyHistory, projection };
   return projection;
 }

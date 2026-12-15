@@ -1,5 +1,13 @@
 import { loadSimulationData } from "../data/SimulationData";
 import { useEffect, useState, useSyncExternalStore } from "react";
+import {
+  Button,
+  Dialog,
+  DialogActions,
+  DialogContent,
+  DialogTitle,
+  Typography,
+} from "@mui/material";
 import { StyledEngineProvider } from "@mui/material/styles";
 import { ThemedApp } from "../App";
 import { getDesktop } from "../Desktop";
@@ -129,6 +137,8 @@ export default function CouchSeat() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [client, bridge]);
   const location = state.view?.game?.location;
+  const ending = state.view?.game?.multiplayer?.ending;
+  const allRetired = (state.view?.grids ?? []).every((grid) => grid.retired);
   useEffect(() => {
     if (!location) return;
     let live = true;
@@ -157,29 +167,42 @@ export default function CouchSeat() {
                     Reload this company
                   </button>
                 </div>
-              ) : state.view?.game?.multiplayer?.ending ? (
-                <section
-                  className="couchCompanyResult"
-                  aria-label="Company result"
-                >
-                  <h1>{state.view.game.multiplayer.ending.title}</h1>
-                  <p>{state.view.game.multiplayer.ending.reason}</p>
-                  <p>
-                    Your grid stays as it ended. The other companies can play
-                    on.
-                  </p>
-                  <button
-                    onClick={() => void client.leave().catch(() => undefined)}
-                  >
-                    Save & Quit for everyone
-                  </button>
-                </section>
               ) : loaded ? (
                 <CompositorContainer store={store} />
               ) : (
                 <p role="status">Preparing your company…</p>
               )}
             </div>
+            {/* Keep the frozen map mounted and put entry focus on the result action. */}
+            {loaded && !loadError && ending && (
+              <Dialog
+                open
+                className="couchCompanyResult"
+                aria-labelledby="couch-result-title"
+                fullWidth
+                maxWidth="xs"
+                disableAutoFocus
+              >
+                <DialogTitle id="couch-result-title">
+                  {ending.title}
+                </DialogTitle>
+                <DialogContent>
+                  {ending.reason && <Typography>{ending.reason}</Typography>}
+                  <Typography>
+                    Your grid stays as it ended.
+                    {!allRetired && " The other companies can play on."}
+                  </Typography>
+                </DialogContent>
+                <DialogActions>
+                  <Button
+                    autoFocus
+                    onClick={() => void client.leave().catch(() => undefined)}
+                  >
+                    Save & Quit for everyone
+                  </Button>
+                </DialogActions>
+              </Dialog>
+            )}
             <ScenarioChoiceDialog />
           </div>
         </UnitsProvider>

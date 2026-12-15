@@ -1209,6 +1209,14 @@ it("pins solo Start in the header and centers co-op Start under the options", ()
   });
   expect(onlineStart.matches("#topbar button")).toBe(false);
   expect(onlineStart.matches(".coopSetupStart button")).toBe(true);
+  const body = screen.getByText(() => true, { selector: ".scrollable" });
+  expect(body).toContainElement(
+    screen.getByRole("heading", { name: "Location" }),
+  );
+  expect(body).toContainElement(
+    screen.getByRole("region", { name: "Co-op high scores" }),
+  );
+  expect(body).not.toContainElement(onlineStart);
   unmountOnline();
 
   const local = { ...readyCoopHost, local: true as const };
