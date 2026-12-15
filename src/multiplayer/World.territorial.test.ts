@@ -2045,6 +2045,30 @@ test.each([
   },
 );
 
+test("automatic territorial interties resume only as zero-cost completed links", () => {
+  const world = create(4);
+  const edge = world.edges.find((entry) => entry.crossing)!;
+  const corridorId = peerCorridorId(edge.id);
+  expect(hydrateWorld(save(world)).edges).toEqual(world.edges);
+
+  const checkpoint = save(world);
+  const linkedGrids = checkpoint.grids.filter((grid) =>
+    grid.transmission!.lines.some((line) => line.corridorId === corridorId),
+  );
+  expect(linkedGrids).toHaveLength(2);
+  for (const grid of linkedGrids) {
+    const line = grid.transmission!.lines.find(
+      (entry) => entry.corridorId === corridorId,
+    )!;
+    const corridor = grid.multiplayer!.peers!.find(
+      (peer) => peer.corridor.id === corridorId,
+    )!.corridor;
+    expect(corridor.buildCost).toBeGreaterThan(0);
+    line.buildCost = corridor.buildCost;
+  }
+  expect(() => hydrateWorld(checkpoint)).toThrow(/invalid grids/i);
+});
+
 test("published matches keep paid interties and open unsigned borders without a second purchase", () => {
   const world = create(4);
   const edge = world.edges.find((e) => e.crossing)!;
