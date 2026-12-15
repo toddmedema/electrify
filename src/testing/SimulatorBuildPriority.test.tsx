@@ -1,9 +1,9 @@
 import { createGame, runSimulation } from "./Simulator";
 import { getScenario } from "../data/Scenarios";
 import { currentTick } from "../helpers/GameSelectors";
-import { landPurchaseQuote } from "../helpers/Territories";
+import { regionalConnectionQuotes } from "../helpers/RegionalConnections";
 import gameReducer from "../reducers/Game";
-import { acquireLand } from "../reducers/GameActions";
+import { acquireTile } from "../reducers/GameActions";
 import type { InitialBuildType } from "./Simulator";
 
 const oil: InitialBuildType = { name: "Oil", peakW: 50e6, financed: true };
@@ -72,47 +72,51 @@ test("scheduled reserve orders use the same placement contract", () => {
   expect(result.finalFacilities.map(({ id }) => id)).toEqual([1, 2, 3]);
 });
 
-test("a rejected later land order cannot pass because an earlier parcel was purchased", () => {
+test("a rejected later connection order cannot pass because an earlier one was purchased", () => {
   const options = {
     scenarioId: 116,
     scenario: { ...getScenario(116)!, cash: 1e9 },
     months: 1,
   };
   const before = createGame(options);
-  const first = landPurchaseQuote(before, "green-uplands")!;
+  const [first, second] = [...regionalConnectionQuotes(before).values()].sort(
+    (a, b) => a.price - b.price,
+  );
   options.scenario.cash = first.price;
   currentTick(before)!.cash = first.price;
   const paid = gameReducer(
     before,
-    acquireLand({ territoryId: first.territoryId, quoteKey: first.quoteKey }),
+    acquireTile({ tileId: first.tileId, quoteKey: first.quoteKey }),
   );
-  expect(paid.territoryNetwork!.tilePurchases).toEqual([
-    { ...first.purchases[0], minute: before.date.minute },
+  expect(paid.regionalConnections).toEqual([
+    {
+      tileId: first.tileId,
+      minute: before.date.minute,
+      price: first.price,
+      connectionDistance: first.connectionDistance,
+      connectionMinute: first.connectionMinute,
+    },
   ]);
   expect(currentTick(paid)!.cash).toBe(options.scenario.cash - first.price);
-  const second = landPurchaseQuote(paid, "green-uplands")!;
-  expect(second).toBeDefined();
-  expect(second.tileId).not.toBe(first.tileId);
-  expect(currentTick(paid)!.cash).toBeLessThan(second.price);
+  const next = regionalConnectionQuotes(paid).get(second.tileId)!;
+  expect(next).toBeDefined();
+  expect(currentTick(paid)!.cash).toBeLessThan(next.price);
   expect(
     gameReducer(
       paid,
-      acquireLand({
-        territoryId: second.territoryId,
-        quoteKey: second.quoteKey,
-      }),
+      acquireTile({ tileId: next.tileId, quoteKey: next.quoteKey }),
     ),
   ).toEqual(paid);
 
-  const order = {
-    month: 0,
-    type: "land",
-    territoryId: "green-uplands",
-  } as const;
+  const tile = (tileId: typeof first.tileId) =>
+    ({ month: 0, type: "tile", tileId }) as const;
   expect(() =>
-    runSimulation({ ...options, scheduledActions: [order] }),
+    runSimulation({ ...options, scheduledActions: [tile(first.tileId)] }),
   ).not.toThrow();
   expect(() =>
-    runSimulation({ ...options, scheduledActions: [order, order] }),
-  ).toThrow("Land purchase rejected");
+    runSimulation({
+      ...options,
+      scheduledActions: [tile(first.tileId), tile(second.tileId)],
+    }),
+  ).toThrow("Connection rejected");
 });

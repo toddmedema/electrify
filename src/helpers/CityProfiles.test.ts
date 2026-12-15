@@ -1,23 +1,26 @@
-import type { TerritoryId } from "../Types";
-import { territoryTileAt } from "../data/TerritoryTiles";
-import { UTILITY_AREAS } from "../data/UtilityExpansion";
+import { ACROSS_THE_VALLEY_MARKET } from "../data/UtilityExpansion";
+import type { UtilityId } from "../Types";
 import { cityCustomerCount, cityProfile } from "./CityProfiles";
+import { marketUtilities } from "./UtilityMarket";
 
-const cityIds: TerritoryId[] = [
+/** A Valley run: profiles come from the scenario's utility market and the run seed. */
+const valley = (seed: number) => ({ seed, scenarioId: 116 });
+
+const cityIds: UtilityId[] = [
   "champlain",
   "valley-electric",
   "ridge-electric",
-  "parcel-1",
-  "parcel-5",
+  "vergennes-electric",
+  "waterbury-light-power",
 ];
 it.each(cityIds)(
   "derives a mixed city %s reproducibly from seed and identity",
   (id) => {
-    const profile = cityProfile(188, id)!;
+    const profile = cityProfile(valley(188), id)!;
     // Calling other cities and seeds must never advance a hidden random stream.
-    cityProfile(789, "parcel-11");
-    expect(cityProfile(188, id)).toEqual(profile);
-    expect(cityProfile(189, id)!.energyShares).not.toEqual(
+    cityProfile(valley(789), "middlebury-municipal-light");
+    expect(cityProfile(valley(188), id)).toEqual(profile);
+    expect(cityProfile(valley(189), id)!.energyShares).not.toEqual(
       profile.energyShares,
     );
     expect(
@@ -29,21 +32,25 @@ it.each(cityIds)(
         0,
       ),
     ).toBeCloseTo(1, 14);
-    expect(profile.customers).toBe(cityCustomerCount(id));
+    expect(profile.customers).toBe(cityCustomerCount(valley(188), id));
   },
 );
 it("varies nearby mixed cities independently, including equal-sized cities", () => {
-  expect(cityProfile(188, "parcel-1")!.energyShares).not.toEqual(
-    cityProfile(188, "parcel-9")!.energyShares,
-  );
-  expect(cityProfile(188, "parcel-5")!.energyShares).not.toEqual(
-    cityProfile(188, "parcel-11")!.energyShares,
+  expect(
+    cityProfile(valley(188), "vergennes-electric")!.energyShares,
+  ).not.toEqual(cityProfile(valley(188), "bristol-power")!.energyShares);
+  expect(
+    cityProfile(valley(188), "waterbury-light-power")!.energyShares,
+  ).not.toEqual(
+    cityProfile(valley(188), "middlebury-municipal-light")!.energyShares,
   );
 });
 it("gives the three visible size tiers increasing account counts and aggregate load", () => {
-  const profiles = ["parcel-5", "parcel-1", "ridge-electric"].map((id) =>
-    cityProfile(188, id as TerritoryId)!,
-  );
+  const profiles = [
+    "waterbury-light-power",
+    "vergennes-electric",
+    "ridge-electric",
+  ].map((id) => cityProfile(valley(188), id)!);
   expect(profiles.map(({ size }) => size)).toEqual([
     "small",
     "medium",
@@ -61,29 +68,28 @@ it("gives the three visible size tiers increasing account counts and aggregate l
     400, 16000, 50000,
   ]);
 });
-it.each(Object.values(UTILITY_AREAS))(
-  "retains $id customer and aggregate demand calibration",
-  (area) => {
-    const profile = cityProfile(188, area.id)!;
-    expect(profile.customers).toBe(area.customers);
-    expect(profile.demandScale).toBe(area.demandScale);
-    expect(profile.demandShapeExponent).toBe(area.demandShapeExponent);
-    for (const sector of ["Residential", "Commercial", "Industrial"] as const) {
-      expect(profile.energyShares[sector]).toBeGreaterThan(
-        area.energyShares[sector] * 0.8,
-      );
-      expect(profile.energyShares[sector]).toBeLessThan(
-        area.energyShares[sector] * 1.25,
-      );
-    }
-  },
-);
-it("sizes generated settlements from their simulated service accounts", () => {
-  const generated = Array.from({ length: 200 }, (_, q) =>
-    territoryTileAt(q + 10, 10),
-  ).find((tile) => tile?.city)!;
-  expect(generated.city!.size).toBe(
-    cityProfile(188, generated.territoryId)!.size,
+it.each(
+  marketUtilities(ACROSS_THE_VALLEY_MARKET).filter(({ entitlements }) =>
+    Boolean(entitlements.length),
+  ),
+)("retains $id customer and aggregate demand calibration", (area) => {
+  expect(["champlain", "valley-electric", "ridge-electric"]).toContain(area.id);
+  const profile = cityProfile(valley(188), area.id)!;
+  expect(profile.customers).toBe(area.customers);
+  expect(profile.demandScale).toBe(area.demandScale);
+  expect(profile.demandShapeExponent).toBe(area.demandShapeExponent);
+  for (const sector of ["Residential", "Commercial", "Industrial"] as const) {
+    expect(profile.energyShares[sector]).toBeGreaterThan(
+      area.energyShares[sector] * 0.8,
+    );
+    expect(profile.energyShares[sector]).toBeLessThan(
+      area.energyShares[sector] * 1.25,
+    );
+  }
+});
+it("has no profile for places outside the scenario's market", () => {
+  expect(cityProfile(valley(188), "green-uplands")).toBeUndefined();
+  expect(cityProfile({ seed: 188, scenarioId: 100 }, "champlain")).toBe(
+    undefined,
   );
-  expect(cityProfile(188, "green-uplands")).toBeUndefined();
 });

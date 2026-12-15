@@ -1,13 +1,13 @@
 import { GENERATORS } from "../data/Facilities";
 import {
-  UTILITY_AREAS,
-  utilityEntitlementEndYear,
-  utilityEntitlementCapacityAt,
-} from "../data/UtilityExpansion";
+  entitlementCapacityAt,
+  entitlementEndYear,
+  marketUtility,
+  utilityMarketFor,
+} from "./UtilityMarket";
 import type { GameType, UtilityId, UtilityTargetId } from "../Types";
 import type { ProjectionView } from "./Projection";
 import { getDateFromMinute, MINUTES_PER_MONTH } from "./DateTime";
-import { isUtilityExpansionGame } from "./ExpansionContext";
 import { activeScenario } from "./GameSelectors";
 import { demandServed, reliabilityThreshold } from "./ObjectiveRules";
 
@@ -37,7 +37,15 @@ export function utilityPlanning(
   forecast?: ProjectionView,
   prospectiveTarget?: UtilityTargetId,
 ) {
-  if (!isUtilityExpansionGame(game)) return undefined;
+  const market = utilityMarketFor(game);
+  if (!market) return undefined;
+  const utilityEntitlementEndYear = (
+    source: Parameters<typeof entitlementEndYear>[1],
+  ) => entitlementEndYear(market, source);
+  const utilityEntitlementCapacityAt = (
+    source: Parameters<typeof entitlementEndYear>[1],
+    year: number,
+  ) => entitlementCapacityAt(market, source, year);
   const reference = GENERATORS(game, UTILITY_PLANNING_REFERENCE_W, [], []).find(
     (facility) => facility.name === "Natural Gas CC",
   );
@@ -46,7 +54,7 @@ export function utilityPlanning(
     : undefined;
   const owned: UtilityId[] = [
     ...new Set<UtilityId>([
-      "champlain",
+      market.home.id,
       ...(game.utilityExpansion?.acquisitions
         .filter((receipt) => receipt.minute <= game.date.minute)
         .map((receipt) => receipt.targetId) ?? []),
@@ -55,9 +63,9 @@ export function utilityPlanning(
   ];
   const supplyChanges = owned
     .flatMap((id) => {
-      const sources = UTILITY_AREAS[id].entitlements.filter(
-        (source) => !source.balancing,
-      );
+      const area = marketUtility(market, id);
+      if (!area) return [];
+      const sources = area.entitlements.filter((source) => !source.balancing);
       const years = new Set(
         sources.flatMap((source) =>
           source.reductionYear === undefined
@@ -70,7 +78,7 @@ export function utilityPlanning(
           (year) => year * 12 > game.date.year * 12 + game.date.monthNumber - 1,
         )
         .map((year) => ({
-          utility: UTILITY_AREAS[id].name,
+          utility: area.name,
           year,
           startMonth:
             buildMonths === undefined

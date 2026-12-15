@@ -1,4 +1,6 @@
 import { getScenario } from "../data/Scenarios";
+import { storyHash } from "../data/WorldEvents";
+import { brandedUtilitySeats } from "../helpers/UtilityLogoAssignment";
 import type { CheckpointStore, SharedSaveLibrary } from "./SessionTransport";
 import type { World } from "./Types";
 
@@ -136,7 +138,10 @@ export function browserCheckpoints(namespace?: string): CheckpointStore {
             matchId: world.matchId,
             updatedAt: Date.now(),
             schema: world.schema,
-            players: world.seats.map((seat) => seat.name),
+            players: brandedUtilitySeats(
+              world.seats,
+              storyHash(world.matchId),
+            ).map(({ name }) => name),
             epoch: world.epoch,
             revision: world.revision,
           } satisfies Checkpoint);

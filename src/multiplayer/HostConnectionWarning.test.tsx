@@ -25,15 +25,27 @@ function warning() {
   };
 }
 
+afterEach(() => {
+  jest.useRealTimers();
+});
+
+async function finishOpening() {
+  // Let MUI hand focus from the paper to the first action within the original wait budget.
+  await act(async () => jest.advanceTimersByTime(1000));
+}
+
 test("a blocked player must choose an action to reconnect or leave", async () => {
-  const user = userEvent.setup();
+  jest.useFakeTimers();
+  const user = userEvent.setup({ advanceTimers: jest.advanceTimersByTime });
   const view = warning();
   const dialog = screen.getByRole("dialog");
   const title = screen.getByRole("heading");
   expect(title).not.toHaveAttribute("tabindex");
-  await waitFor(() =>
-    expect(screen.getByRole("button", { name: "Reconnect" })).toHaveFocus(),
-  );
+  await finishOpening();
+  const reconnect = screen.getByRole("button", { name: "Reconnect" });
+  expect(reconnect).toBeEnabled();
+  expect(reconnect).not.toHaveAttribute("aria-disabled", "true");
+  expect(reconnect).toHaveFocus();
   await user.keyboard("{Escape}");
   expect(dialog).toBeVisible();
   expect(screen.queryByRole("button", { name: "OK" })).not.toBeInTheDocument();
@@ -44,16 +56,25 @@ test("a blocked player must choose an action to reconnect or leave", async () =>
   expect(view.onReconnect).not.toHaveBeenCalled();
 });
 
+test("opening focus respects a player who already chose the menu action", async () => {
+  jest.useFakeTimers();
+  warning();
+  const leave = screen.getByRole("button", { name: "Return to main menu" });
+  act(() => leave.focus());
+  await finishOpening();
+  expect(leave).toHaveFocus();
+});
+
 test("controller Back stays within the interruption dialog", async () => {
+  jest.useFakeTimers();
   const rects = jest
     .spyOn(HTMLElement.prototype, "getClientRects")
     .mockReturnValue([{}] as unknown as DOMRectList);
   try {
     const { onReturnToMenu, onReconnect } = warning();
     const dialog = screen.getByRole("dialog");
-    await waitFor(() =>
-      expect(screen.getByRole("button", { name: "Reconnect" })).toHaveFocus(),
-    );
+    await finishOpening();
+    expect(screen.getByRole("button", { name: "Reconnect" })).toHaveFocus();
     expect(inputScope()).toBe(dialog);
     act(() => {
       backInput();

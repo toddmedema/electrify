@@ -9,7 +9,7 @@ import {
   expectedMonthlyOutputShape,
   windOutputByTerrain,
 } from "./ExpectedOutput";
-import { TERRITORY_TILES } from "../data/TerritoryTiles";
+import { coopBoardGame } from "../testing/CoopBoardFixtures";
 import { getTerrainWindOutputFactor } from "./TerrainModifiers";
 import { getOffshoreWindOutputFactor } from "./Energy";
 
@@ -137,12 +137,9 @@ describe("expectedMonthlyOutputShape", () => {
   it.each(["Wind", "Offshore Wind"] as const)(
     "uses selected tile resources for the %s monthly build forecast",
     (name) => {
-      const game = createGame({ scenarioId: 116, seed: 7 });
-      const tileId = TERRITORY_TILES.find((tile) =>
-        name === "Wind"
-          ? tile.terrain === "hills"
-          : tile.terrain === "lake" && tile.siteKind === "wind",
-      )!.id;
+      // The co-op board is the one whose tiles change wind resources.
+      const { game, tiles } = coopBoardGame(["hills", "lake"]);
+      const tileId = name === "Wind" ? tiles.hills : tiles.lake;
       const technology = { name, fuel: name, peakW: 50e6 };
       const timeline = Array.from({ length: 12 }, (_, month) => ({
         ...solarTick(month * MINUTES_PER_MONTH, 500),
@@ -178,10 +175,8 @@ describe("expectedMonthlyOutputShape", () => {
   );
 
   it("uses explicit offshore weather for a selected inland lake", () => {
-    const game = createGame({ scenarioId: 116, seed: 7 });
-    const tileId = TERRITORY_TILES.find(
-      (tile) => tile.terrain === "lake" && tile.siteKind === "wind",
-    )!.id;
+    const { game, tiles } = coopBoardGame(["lake"]);
+    const tileId = tiles.lake;
     const timeline = Array.from({ length: 12 }, (_, month) => ({
       ...solarTick(month * MINUTES_PER_MONTH, 500),
       windKph: 0,

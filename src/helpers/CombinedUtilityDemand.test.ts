@@ -1,13 +1,17 @@
 import { cityProfile } from "./CityProfiles";
-import { UTILITY_AREAS } from "../data/UtilityExpansion";
-import { GameType, UtilityTargetId } from "../Types";
+import { ACROSS_THE_VALLEY_MARKET } from "../data/UtilityExpansion";
+import { GameType, UtilityId } from "../Types";
 import { combinedUtilityDemandProfile } from "./CombinedUtilityDemand";
+import { marketUtility } from "./UtilityMarket";
+
+const area = (id: UtilityId) => marketUtility(ACROSS_THE_VALLEY_MARKET, id)!;
+const run = { seed: 188, scenarioId: 116 };
 
 function ownership(
-  ...targets: UtilityTargetId[]
-): Pick<GameType, "utilityExpansion" | "seed"> {
+  ...targets: UtilityId[]
+): Pick<GameType, "utilityExpansion" | "seed" | "scenarioId"> {
   return {
-    seed: 188,
+    ...run,
     utilityExpansion: {
       networkAssets: [],
       loans: [],
@@ -15,24 +19,24 @@ function ownership(
         targetId,
         minute: index * 1440,
         financed: true,
-        transferredCustomers: UTILITY_AREAS[targetId].customers,
+        transferredCustomers: area(targetId).customers,
       })),
     },
   };
 }
 
 it("uses the seeded Champlain profile before a purchase while retaining calibrated scale", () => {
-  expect(combinedUtilityDemandProfile({ seed: 188 })).toEqual({
-    demandScale: UTILITY_AREAS.champlain.demandScale,
-    demandShapeExponent: UTILITY_AREAS.champlain.demandShapeExponent,
-    energyShares: cityProfile(188, "champlain")!.energyShares,
+  expect(combinedUtilityDemandProfile(run)).toEqual({
+    demandScale: area("champlain").demandScale,
+    demandShapeExponent: area("champlain").demandShapeExponent,
+    energyShares: cityProfile(run, "champlain")!.energyShares,
   });
 });
 
 it("combines acquired package profiles into one customer-weighted composition", () => {
   const profile = combinedUtilityDemandProfile(ownership("valley-electric"));
-  const home = cityProfile(188, "champlain")!,
-    target = cityProfile(188, "valley-electric")!;
+  const home = cityProfile(run, "champlain")!,
+    target = cityProfile(run, "valley-electric")!;
   expect(profile.demandScale).toBe(
     (home.customers * home.demandScale +
       target.customers * target.demandScale) /
@@ -67,6 +71,6 @@ it("derives composition from identities, independently of purchase order, dates 
 it("lets Ridge's industrial composition make the merged mix steadier", () => {
   const profile = combinedUtilityDemandProfile(ownership("ridge-electric"));
   expect(profile.energyShares.Industrial).toBeGreaterThan(
-    cityProfile(188, "champlain")!.energyShares.Industrial,
+    cityProfile(run, "champlain")!.energyShares.Industrial,
   );
 });

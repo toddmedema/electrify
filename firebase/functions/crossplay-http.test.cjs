@@ -8,12 +8,7 @@ const ORIGIN = "https://electrifygame.com";
 const RULES = `coop-2-${"a".repeat(64)}`;
 const DEVICE = "d".repeat(43);
 
-function setup({
-  steamEnabled = true,
-  collisions = 0,
-  campaignRules,
-  turn = false,
-} = {}) {
+function setup({ steamEnabled = true, collisions = 0, turn = false } = {}) {
   let now = 10_000;
   const signaling = turn
     ? createTurnSignaling({
@@ -44,7 +39,6 @@ function setup({
   const service = createCrossplay({
     origins: [ORIGIN],
     quotaKey: "fixture-does-not-leave-unit-tests",
-    campaignRules,
     clock: () => now,
     audit: (event) => audits.push(event),
     isStopped: async () => stopped,
@@ -561,88 +555,6 @@ test("only the host of a finished match can reopen its saved campaign for anothe
     (await ctx.call("save/publish", { roomId }, { token: host })).status,
     200,
   );
-});
-
-test("only the original host can upgrade an expired saved campaign to the deployed build", async () => {
-  const current = `coop-2-${"b".repeat(64)}`;
-  const ctx = setup({ campaignRules: { current, published: { [RULES]: 27 } } });
-  const host = await ctx.login("host");
-  const guest = await ctx.login("guest");
-  const outsider = await ctx.login("outsider");
-  const room = await ctx.create(host);
-  const { lobby } = await ctx.joinPlayer(room, guest);
-  const roomId = lobby.lobbyId;
-  const ids = lobby.members.map(({ id }) => id);
-  const resume = (token, rules = current) =>
-    ctx.call("room/reconnect", { roomId, rules }, { token });
-  assert.equal(
-    (
-      await ctx.call(
-        "room/lock",
-        { roomId, ids, requiredIds: ids },
-        { token: host },
-      )
-    ).status,
-    200,
-  );
-  const published = await ctx.call("save/publish", { roomId }, { token: host });
-  assert.equal(published.status, 200);
-  assert.deepEqual((await resume(guest)).body, { error: "incompatible" });
-  ctx.advance(12_001);
-  assert.equal((await resume(outsider)).status, 403);
-  assert.deepEqual((await resume(guest, `coop-2-${"c".repeat(64)}`)).body, {
-    error: "incompatible",
-  });
-  assert.deepEqual((await resume(guest)).body, { error: "incompatible" });
-  const upgraded = await resume(host);
-  assert.equal(upgraded.status, 200);
-  assert.notEqual(upgraded.body.authority.epoch, room.authority.epoch);
-  assert.deepEqual(upgraded.body.authority.head, published.body);
-  assert.equal(upgraded.body.lobby.hostId, room.lobby.selfId);
-});
-
-test("a published checkpoint stays resumable after an intermediate build acquires it", async () => {
-  const intermediate = `coop-2-${"b".repeat(64)}`;
-  const current = `coop-2-${"c".repeat(64)}`;
-  const rules = { current: intermediate, published: { [RULES]: 27 } };
-  const ctx = setup({ campaignRules: rules });
-  const host = await ctx.login("host");
-  const guest = await ctx.login("guest");
-  const room = await ctx.create(host);
-  const { lobby } = await ctx.joinPlayer(room, guest);
-  const roomId = lobby.lobbyId;
-  const ids = lobby.members.map(({ id }) => id);
-  assert.equal(
-    (
-      await ctx.call(
-        "room/lock",
-        { roomId, ids, requiredIds: ids },
-        { token: host },
-      )
-    ).status,
-    200,
-  );
-  const published = await ctx.call("save/publish", { roomId }, { token: host });
-  assert.equal(published.status, 200);
-  ctx.advance(12_001);
-  const stepped = await ctx.call(
-    "room/reconnect",
-    { roomId, rules: intermediate },
-    { token: host },
-  );
-  assert.equal(stepped.status, 200);
-  assert.equal(stepped.body.authority.head.rules, RULES);
-  assert.equal(stepped.body.authority.head.gameSchema, 27);
-  rules.current = current;
-  ctx.advance(12_001);
-  const upgraded = await ctx.call(
-    "room/reconnect",
-    { roomId, rules: current },
-    { token: host },
-  );
-  assert.equal(upgraded.status, 200);
-  assert.deepEqual(upgraded.body.authority.head, published.body);
-  assert.notEqual(upgraded.body.authority.epoch, stepped.body.authority.epoch);
 });
 
 test("an expired campaign stays with the original host", async () => {

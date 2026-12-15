@@ -372,12 +372,14 @@ button,
 }
 
 #{focus.$controller-focus} {
-  #{focus.$controller-target},
+  #{focus.$controller-target}:not(#{focus.$custom-ring-button}),
   .MuiSlider-thumb:has(> input#{focus.$controller-target}),
   .MuiButtonBase-root:has(> input#{focus.$controller-target}),
-  :is(.MuiOutlinedInput-root, .MuiInput-root, .MuiFilledInput-root):has(
-    #{focus.$controller-target}
-  ) {
+  :is(
+    .MuiOutlinedInput-root:not(.Mui-focused),
+    .MuiInput-root,
+    .MuiFilledInput-root
+  ):has(#{focus.$controller-target}) {
     outline: max(2px, 0.1667rem) solid var(--focus-ring) !important;
     outline-offset: max(2px, 0.1667rem);
   }
@@ -399,9 +401,12 @@ button,
 
 // Same tutorial stroke for controller buttons in either renderer and for
 // keyboard buttons in the Build and tile tools.
-#{focus.$controller-focus} #{focus.$guide-button}#{focus.$controller-target},
+#{focus.$controller-focus}
+  #{focus.$guide-button}#{focus.$controller-target}:not(
+    #{focus.$custom-ring-button}
+  ),
 :is([data-game-tool="BUILD"], .tileWorkspaceSurface)
-  #{focus.$guide-button}#{focus.$visible} {
+  #{focus.$guide-button}#{focus.$visible}:not(#{focus.$custom-ring-button}) {
   outline: focus.$guide-ring-stroke !important;
   outline-offset: focus.$guide-ring-gap;
 }
@@ -2703,11 +2708,12 @@ $pane_header_height: 48px;
     border-radius: var(--radius-sm);
   }
   &:focus-visible {
-    outline: none;
+    outline: none !important;
   }
-  &#{focus.$visible}::after {
-    outline: 2px solid var(--interactive-blue);
-    outline-offset: -2px;
+  &#{focus.$visible}::after,
+  #{focus.$controller-focus} &:focus::after {
+    outline: 2px solid var(--focus-ring);
+    outline-offset: 2px;
   }
 }
 
@@ -6161,14 +6167,6 @@ option {
 .territoryAgreements {
   > p {
     margin: 8px 0 16px;
-  }
-}
-.territoryBuildDestination {
-  padding: 12px 16px;
-  border-bottom: 1px solid var(--border-subtle);
-  > .MuiTypography-root {
-    display: block;
-    margin-top: 8px;
   }
 }
 .facilityTerritoryLabel {

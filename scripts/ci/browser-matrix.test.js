@@ -82,7 +82,7 @@ test("viewport routing keeps shared behavior and distinct browser contracts", ()
     "dismissing an achievement notification during loading",
     [desktop, minimum],
   );
-  assertProjects(cases, "locked generator survives resume", [desktop, phone]);
+  assertProjects(cases, "its generator survives resume", [desktop, phone]);
   assertProjects(cases, "capacity review actions remain reachable", [
     desktop,
     minimum,

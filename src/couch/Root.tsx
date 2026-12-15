@@ -74,7 +74,9 @@ import {
   LOGO_COLUMNS,
   ROSTER_ADVANCE_MS,
 } from "./JoinRoster";
-import { UTILITY_LOGOS } from "../data/UtilityLogos";
+import { UTILITY_LOGOS, utilityLogoName } from "../data/UtilityLogos";
+import { brandedUtilitySeats } from "../helpers/UtilityLogoAssignment";
+import { storyHash } from "../data/WorldEvents";
 import type { UtilityLogoId } from "../data/UtilityLogos";
 import "./couch.scss";
 
@@ -122,8 +124,8 @@ type NativeEvent = {
 };
 type Saved = { id: string; name: string; updatedAt: number; players: Seat[] };
 const defaultSeats: Seat[] = [
-  { id: "local-p1", name: "P1 Utility" },
-  { id: "local-p2", name: "P2 Utility" },
+  { id: "local-p1", name: "Player 1" },
+  { id: "local-p2", name: "Player 2" },
 ];
 
 function recalledLogoCursors(): Record<string, number> {
@@ -414,8 +416,14 @@ export default function CouchRoot({ onClose }: { onClose: () => void }) {
         previous.some((seat) => seat.id !== seatId && seat.utilityLogo === logo)
       )
         return previous;
-      return previous.map((seat) =>
-        seat.id === seatId ? { ...seat, utilityLogo: logo } : seat,
+      return previous.map((seat, index) =>
+        seat.id === seatId
+          ? {
+              ...seat,
+              name: logo ? utilityLogoName(logo) : `Player ${index + 1}`,
+              utilityLogo: logo,
+            }
+          : seat,
       );
     });
   };
@@ -478,7 +486,7 @@ export default function CouchRoot({ onClose }: { onClose: () => void }) {
       setStage("join");
       setSaved(world);
       setSaveTime(slot.updatedAt);
-      setSeats(world.seats);
+      setSeats(brandedUtilitySeats(world.seats, storyHash(world.matchId)));
       setReady([]);
       setError("Assign a controller to each saved company before resuming.");
     } catch (failure) {

@@ -17,12 +17,12 @@ import { buildOwnershipBorder, buildSelectionBorder } from "./BorderGeometry";
 import type { GraphicsQuality, MapFrame } from "./Types";
 
 const rendererLoader =
-  (inlandOnly: boolean, graphicsQuality: GraphicsQuality): RendererLoader =>
+  (graphicsQuality: GraphicsQuality): RendererLoader =>
   async () => {
     if (typeof WebGL2RenderingContext === "undefined")
       throw new Error("WebGL2 unavailable");
     return (canvas, onState) =>
-      new MapRenderer(canvas, onState, inlandOnly, graphicsQuality);
+      new MapRenderer(canvas, onState, graphicsQuality);
   };
 
 export interface SceneCamera {
@@ -33,13 +33,14 @@ export interface SceneCamera {
 /** Lazy boundary keeps GPU/model code outside the initial game shell. */
 export default function TerritoryScene3D({
   views,
+  boardViews,
   tiles,
-  authoredInland,
   location,
   cityGrowth,
   ownership,
   ownerPalette,
   peerColors,
+  competitorIds,
   selectedTile,
   highlightedTile,
   wires,
@@ -55,8 +56,8 @@ export default function TerritoryScene3D({
   onState,
 }: {
   views: readonly TerritoryTileView[];
+  boardViews: readonly TerritoryTileView[];
   tiles: readonly TerritoryTileDefinition[];
-  authoredInland?: true;
   location: LocationType;
   cityGrowth: ReadonlyMap<TerritoryId, readonly CityGrowthSector[]>;
   ownership: readonly Pick<
@@ -65,6 +66,7 @@ export default function TerritoryScene3D({
   >[];
   ownerPalette: Readonly<Record<string, string>>;
   peerColors: Readonly<Record<string, string>>;
+  competitorIds?: readonly string[];
   selectedTile?: TerritoryTileDefinition;
   highlightedTile?: TerritoryTileDefinition;
   wires: readonly HexWire[];
@@ -117,17 +119,9 @@ export default function TerritoryScene3D({
       }),
     [graphicsQuality],
   );
-  // Check the whole board so an offscreen coast still gets the full shader.
-  const inlandOnly = React.useMemo(
-    () =>
-      authoredInland === true &&
-      tiles.length > 0 &&
-      tiles.every((tile) => tile.terrain !== "ocean"),
-    [authoredInland, tiles],
-  );
   const loadRenderer = React.useMemo(
-    () => rendererLoader(inlandOnly, graphicsQuality),
-    [inlandOnly, graphicsQuality],
+    () => rendererLoader(graphicsQuality),
+    [graphicsQuality],
   );
   const downstream = regionalDrainage(location);
   const scene = React.useMemo(
@@ -139,7 +133,7 @@ export default function TerritoryScene3D({
         minute,
         runKey,
         cityGrowth,
-        ownership,
+        boardViews,
         downstream,
       ),
     [
@@ -150,13 +144,14 @@ export default function TerritoryScene3D({
       minute,
       runKey,
       cityGrowth,
-      ownership,
+      boardViews,
       downstream,
     ],
   );
   const ownershipBorder = React.useMemo(
-    () => buildOwnershipBorder(ownership, ownerPalette, peerColors),
-    [ownership, ownerPalette, peerColors],
+    () =>
+      buildOwnershipBorder(ownership, ownerPalette, peerColors, competitorIds),
+    [ownership, ownerPalette, peerColors, competitorIds],
   );
   const selectionBorder = React.useMemo(
     () => (selectedTile ? buildSelectionBorder(selectedTile) : undefined),

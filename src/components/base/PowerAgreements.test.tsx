@@ -12,6 +12,7 @@ import type { AgreementForecast } from "../../helpers/AgreementForecast";
 import { getDateFromMinute } from "../../helpers/DateTime";
 import { formatMoneyFull, formatNumber } from "../../helpers/Format";
 import { currentTick } from "../../helpers/GameSelectors";
+import { utilityMarketFor } from "../../helpers/UtilityMarket";
 import {
   agreementYearMinute,
   connectionAgreements,
@@ -55,13 +56,13 @@ function fixture() {
     difficulty: "Employee",
     seed: 12345,
   });
-  const minute = agreementYearMinute(2018);
+  const minute = agreementYearMinute(utilityMarketFor(game)!, 2018);
   game.date = getDateFromMinute(minute, game.startingYear);
   for (const tick of game.timeline) tick.minute += minute;
   return game;
 }
 function mount(game = fixture()) {
-  const line = inheritedConnection("champlain", 1);
+  const line = inheritedConnection(utilityMarketFor(game)!, "champlain", 1);
   const store = configureStore({
     reducer: {
       game: gameReducer,
@@ -251,13 +252,14 @@ it("reviews the surplus terms and moves the signed sale from Offers to Active", 
 
 it("retains expired recorded history without a live commitment or forecast", () => {
   const game = fixture();
-  game.date = getDateFromMinute(agreementYearMinute(2020), game.startingYear);
+  const expired = agreementYearMinute(utilityMarketFor(game)!, 2020);
+  game.date = getDateFromMinute(expired, game.startingYear);
   game.transmission!.agreementAccounts = [
     {
       agreementId: "champlain-nuclear",
       termsVersion: 3,
-      accountingStartMinute: agreementYearMinute(2020) - 1440,
-      accountedThroughMinute: agreementYearMinute(2020),
+      accountingStartMinute: expired - 1440,
+      accountedThroughMinute: expired,
       months: [
         {
           month: 179,

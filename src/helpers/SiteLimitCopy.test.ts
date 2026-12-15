@@ -140,18 +140,18 @@ describe("tile and menu labels", () => {
       tileSiteLimitLabel({
         ...tile("river", "hydro", 20e6),
         urbanRiver: true,
-        hydroSiteId: "scenario-116-parcel-7-hydro",
+        hydroSiteId: "scenario-116-champlain-hydro-site",
       }),
-    ).toBe("Valley development · 20MW max");
+    ).toBe("Champlain inherited hydro · 20MW max");
   });
 
   it("keeps a named site to its own cap", () => {
     expect(
       tileSiteLimitLabel({
         ...tile("lake", "hydro", 20e6),
-        hydroSiteId: "scenario-116-parcel-7-hydro",
+        hydroSiteId: "scenario-116-champlain-hydro-site",
       }),
-    ).toBe("Valley development · 20MW max");
+    ).toBe("Champlain inherited hydro · 20MW max");
     expect(tileSiteLimitLabel(tile("lake", "general", 0))).toBeUndefined();
     expect(tileSiteLimitLabel(tile("river", "general", 0))).toBeUndefined();
   });

@@ -189,7 +189,6 @@ export function facilitySignature(game: GameType): string {
  * player-visible decision, which is what a rebuild is worth.
  */
 export function projectionSignature(game: GameType): string {
-  const territory = game.territoryNetwork;
   return [
     game.scenarioId,
     game.difficulty,
@@ -221,17 +220,6 @@ export function projectionSignature(game: GameType): string {
         ),
       },
     ),
-    // Property transactions and newly energized tiles affect the forecast.
-    territory
-      ? JSON.stringify([
-          territory.tilePurchases,
-          territory.tilePurchases?.filter(
-            ({ connectionMinute }) =>
-              connectionMinute !== undefined &&
-              connectionMinute <= game.date.minute,
-          ).length,
-        ])
-      : "",
     // Regional connections spend cash the same way, so they refresh the forecast too.
     game.regionalConnections
       ? JSON.stringify([

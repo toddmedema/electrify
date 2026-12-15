@@ -1,26 +1,6 @@
 import { nextFacilityId } from "./FacilityIds";
 import {
-  createTerritoryTileAdjacency,
-  getFacilityTile,
-  getTerritoryTile,
-  hasTerritoryNetwork,
-  ownedTerritoryTiles,
-} from "./TerritoryTiles";
-import {
-  MUNICIPAL_UTILITIES,
-  municipalUtility,
-  type MunicipalPlant,
-} from "../data/MunicipalUtilities";
-import { pendingTileConnections } from "./TerritoryConnections";
-import { municipalTerritoryOffer, transferTerritorySites } from "./Territories";
-import { TERRITORY_TILES } from "../data/TerritoryTiles";
-import {
-  landTransferredCustomerTotal,
-  landCustomerMarket,
-  landCustomerReceipts,
-} from "./TerritoryCustomers";
-import {
-  AGREEMENT_UTILITIES,
+  agreementUtilities,
   agreementBasePrice,
   agreementTermsAt,
   agreementDispatchComparator,
@@ -42,27 +22,24 @@ import {
   type AcquisitionLoan,
   type FacilityOperatingType,
   type GameType,
-  type LocationType,
-  type TerritoryId,
-  type TerritoryTileId,
   type FacilityShoppingType,
+  type TerritoryTileId,
+  type UtilityCompetitorType,
   type UtilityId,
-  type UtilityTargetId,
+  type UtilityMarketType,
   type UtilityNetworkAsset,
 } from "../Types";
-import { isUtilityExpansionGame } from "./ExpansionContext";
+import {
+  entitlementsAt,
+  marketCompetitor,
+  marketUtility,
+  networkAnnualOM,
+  utilityMarketFor,
+} from "./UtilityMarket";
+import { bordersCompetitor, regionalCompetitorSites } from "./RegionalMap";
 import { intertieContextForGame } from "./Transmission";
 import { DAYS_PER_YEAR, DIFFICULTIES, LOAN_MONTHS } from "../Constants";
 import { getInflationIndex, hasEconomy } from "../data/Economy";
-import {
-  EXPANSION_SCENARIO_ID,
-  INHERITED_COLD_PACKAGE_COST_2005,
-  UTILITY_AREAS,
-  UTILITY_TARGETS,
-  utilityEntitlementsAt,
-  utilityNetworkAnnualOM,
-  type UtilityTargetDefinition,
-} from "../data/UtilityExpansion";
 import {
   facilityAgeYears,
   facilityCashBack,
@@ -74,9 +51,7 @@ import {
   getTimeFromTimeline,
   MINUTES_PER_MONTH,
 } from "./DateTime";
-import { cityCustomerCount } from "./CityProfiles";
 import { customerMarketSizeAt } from "./Customers";
-import { defaultDispatchIndex } from "./DispatchOrder";
 import { getRandomRangeAt, RANDOM_STREAM } from "./Math";
 import { startingFacilityQuote } from "./StartingFacilities";
 import { startingFacilityStarts } from "./StartingFacilityStarts";
@@ -87,16 +62,31 @@ import {
   programCustomers,
 } from "./Policies";
 
-export function acquisitionTargetForCorridor(corridorId: string) {
-  return UTILITY_TARGETS.find((target) => target.corridorId === corridorId);
+/** Inflation from the market's price year to the game's date. */
+export function marketPriceIndex(
+  game: Pick<GameType, "date" | "seed">,
+  market: Pick<UtilityMarketType, "priceYear">,
+) {
+  return hasEconomy()
+    ? getInflationIndex(game.date, market.priceYear, game.seed)
+    : 1;
+}
+
+export function acquisitionTargetForCorridor(
+  game: Pick<GameType, "scenarioId" | "customScenario">,
+  corridorId: string,
+) {
+  return utilityMarketFor(game)?.competitors.find(
+    (target) => target.tieCorridorId === corridorId,
+  );
 }
 export function ownedUtility(
-  game: Pick<GameType, "utilityExpansion">,
+  game: Pick<GameType, "utilityExpansion" | "scenarioId" | "customScenario">,
   targetId: string,
 ): boolean {
   return (
     !!game.utilityExpansion &&
-    (targetId === "champlain" ||
+    (targetId === utilityMarketFor(game)?.home.id ||
       game.utilityExpansion.acquisitions.some(
         (receipt) => receipt.targetId === targetId,
       ))
@@ -104,14 +94,13 @@ export function ownedUtility(
 }
 /** Immutable transfer receipts extend the one company's retention benchmark. */
 export function expansionRetentionBaseline(
-  game: Pick<GameType, "utilityExpansion" | "territoryNetwork"> &
+  game: Pick<GameType, "utilityExpansion" | "scenarioId" | "customScenario"> &
     Partial<Pick<GameType, "date">>,
   beforeMinute = Infinity,
 ): number {
   if (game.date) beforeMinute = Math.min(beforeMinute, game.date.minute + 1);
   return (
-    UTILITY_AREAS.champlain.customers +
-    landTransferredCustomerTotal(game, beforeMinute) +
+    (utilityMarketFor(game)?.home.customers ?? 0) +
     (game.utilityExpansion?.acquisitions.reduce(
       (sum, receipt) =>
         sum +
@@ -121,8 +110,11 @@ export function expansionRetentionBaseline(
   );
 }
 /** Sellers grow neutrally until the dated transfer; they are never separately simulated. */
-export function sellerCustomers(targetId: UtilityId, minute: number) {
-  return customerMarketSizeAt(UTILITY_AREAS[targetId].customers, minute);
+export function sellerCustomers(
+  competitor: Pick<UtilityCompetitorType, "customers">,
+  minute: number,
+) {
+  return customerMarketSizeAt(competitor.customers, minute);
 }
 export function networkCarryingValue(
   asset: UtilityNetworkAsset,
@@ -151,18 +143,17 @@ export function expansionNetWorth(
     ) ?? 0)
   );
 }
-function sellerOpening(game: GameType, location: LocationType): GameType {
+/** The seller's fleet is quoted as it stood in the market's opening year, at the same place. */
+function sellerOpening(game: GameType, market: UtilityMarketType): GameType {
   return {
     ...game,
-    scenarioId: EXPANSION_SCENARIO_ID,
     customScenario: undefined,
     // Existing seller equipment keeps its authored protection even in an unscored sandbox.
     storyEffectsDisabled: false,
     weatherHazardsDisabled: false,
     utilityExpansion: undefined,
-    location,
     commissionedHydroSiteIds: [],
-    date: getDateFromMinute(0, 2005),
+    date: getDateFromMinute(0, market.priceYear),
     facilities: [],
     timeline: [],
   };
@@ -180,16 +171,16 @@ function sellerGeneratorAge(seed: number, assetId: string): number {
 
 function inheritedFacility(
   game: GameType,
+  market: UtilityMarketType,
   quote: FacilityShoppingType,
   id: number,
-  territoryId: TerritoryId,
   tileId: TerritoryTileId | undefined,
   age: number,
   startingAssetId?: string,
   hydroSiteId = quote.hydroSiteId,
 ): FacilityOperatingType {
   const { viableLocationsRemaining: _remaining, ...technology } = quote;
-  const packageCost = INHERITED_COLD_PACKAGE_COST_2005[startingAssetId ?? ""];
+  const packageCost = market.coldPackageCosts?.[startingAssetId ?? ""];
   if (packageCost !== undefined && !isStorage(technology)) {
     technology.buildCost +=
       packageCost - (technology.resilienceExtraBuildCost ?? 0);
@@ -197,12 +188,15 @@ function inheritedFacility(
   }
   return {
     ...technology,
-    territoryId,
     tileId,
     startingAssetId,
     hydroSiteId,
     ...(quote.fuel === "Wind"
-      ? { annualOutputDegradation: windAnnualOutputDegradation(2005 - age) }
+      ? {
+          annualOutputDegradation: windAnnualOutputDegradation(
+            market.priceYear - age,
+          ),
+        }
       : {}),
     id,
     currentW: 0,
@@ -229,27 +223,42 @@ function inheritedFacility(
   } as FacilityOperatingType;
 }
 
-/** Inherited assets use their opening technology and age, not a newly built 2017 plant. */
+/**
+ * Inherited assets use their opening technology and age, not a newly built plant. An asset whose
+ * technology is no longer offered by the time of the sale stays with the seller.
+ */
 export function acquisitionAssets(
   game: GameType,
-  targetId: UtilityTargetId,
+  targetId: string,
   openingBookValue = false,
 ): FacilityOperatingType[] | undefined {
-  const definition = UTILITY_AREAS[targetId];
-  const opening = sellerOpening(game, definition.location);
+  const market = utilityMarketFor(game);
+  const competitor = marketCompetitor(market, targetId);
+  if (!market || !competitor) return undefined;
+  const opening = sellerOpening(game, market);
+  const sites = openingBookValue ? undefined : regionalCompetitorSites(game);
+  const siteOf = (assetId: string | undefined) =>
+    assetId === undefined
+      ? undefined
+      : [...(sites ?? [])].find(
+          ([, site]) =>
+            site.competitorId === targetId && site.assetId === assetId,
+        )?.[0];
   let nextId = nextFacilityId(game);
   const result: FacilityOperatingType[] = [];
-  for (const search of definition.facilities) {
-    if (game.date.monthsElapsed > 227 && search.fuel === "Oil") continue;
+  for (const search of competitor.facilities) {
     const quote = startingFacilityQuote(opening, search);
-    if (!quote) return undefined;
+    if (!quote) {
+      if (openingBookValue) return undefined;
+      continue;
+    }
     result.push(
       inheritedFacility(
         game,
+        market,
         quote,
         nextId++,
-        targetId,
-        getFacilityTile({ startingAssetId: search.assetId })?.id,
+        siteOf(search.assetId),
         !openingBookValue && search.assetId && !isStorage(quote)
           ? sellerGeneratorAge(game.seed, search.assetId)
           : (search.initialAgeYears ?? 0),
@@ -261,14 +270,15 @@ export function acquisitionAssets(
   return result;
 }
 
-/** Keep the regional network's value separate from the depreciating fleet. */
+/** Keep the seller's network value separate from the depreciating fleet. */
 export function regionalAcquisitionValuation(
   game: GameType,
-  target: UtilityTargetDefinition,
+  target: UtilityCompetitorType,
   index: number,
 ) {
+  const market = utilityMarketFor(game);
   const assets = acquisitionAssets(game, target.id);
-  if (!assets) return undefined;
+  if (!assets || !market) return undefined;
   const generatorValue = assets.reduce(
     (sum, asset) => sum + facilityCashBack(asset, game.date.minute),
     0,
@@ -278,7 +288,10 @@ export function regionalAcquisitionValuation(
   {
     // The listing's base price included its original opening fleet at book value.
     // Replace that component with today's value of the actual seller fleet.
-    const opening = { ...game, date: getDateFromMinute(0, 2005) };
+    const opening = {
+      ...game,
+      date: getDateFromMinute(0, market.priceYear),
+    };
     const referenceAssets = acquisitionAssets(opening, target.id, true);
     if (!referenceAssets) return undefined;
     const referenceValue = referenceAssets.reduce(
@@ -292,10 +305,10 @@ export function regionalAcquisitionValuation(
   return { assets, equityPrice, assumedDebt, networkInitialValue };
 }
 
-interface RegionalUtilityOffer {
-  kind: "regional";
-  targetId: UtilityTargetId;
+export interface UtilityOffer {
+  targetId: string;
   name: string;
+  town: string;
   customers: number;
   addressablePool: number;
   equityPrice: number;
@@ -315,30 +328,27 @@ interface RegionalUtilityOffer {
     ageYears: number;
   }[];
   contracts: {
+    id: string;
     balancing?: boolean;
     name: string;
     nominalW: number;
     deliverableW: number;
     pricePerMWh: number;
+    reductionYear?: number;
+    reducedNominalW?: number;
   }[];
 }
-/** Read-only dated terms are visible before the player commits to a connection. */
-function regionalUtilityOffer(
+/** Read-only dated terms are visible before the player connects to the seller. */
+export function utilityOffer(
   game: GameType,
   targetId: string,
-): RegionalUtilityOffer | undefined {
-  const target = UTILITY_TARGETS.find((entry) => entry.id === targetId);
+): UtilityOffer | undefined {
+  const market = utilityMarketFor(game);
+  const target = marketCompetitor(market, targetId);
   const expansion = game.utilityExpansion;
-  if (
-    !isUtilityExpansionGame(game) ||
-    !target ||
-    !expansion ||
-    ownedUtility(game, targetId)
-  )
+  if (!market || !target || !expansion || ownedUtility(game, targetId))
     return undefined;
-  const index = hasEconomy()
-    ? getInflationIndex(game.date, 2005, game.seed)
-    : 1;
+  const index = marketPriceIndex(game, market);
   const valuation = regionalAcquisitionValuation(game, target, index);
   if (!valuation) return undefined;
   const { assets, equityPrice, assumedDebt, networkInitialValue } = valuation;
@@ -349,32 +359,33 @@ function regionalUtilityOffer(
     game.interestRate,
     LOAN_MONTHS,
   );
-  const assumedPayment = getMonthlyPayment(assumedDebt, 0.05, 240);
-  const definition = UTILITY_AREAS[target.id];
+  const assumedPayment =
+    assumedDebt > 0 ? getMonthlyPayment(assumedDebt, 0.05, 240) : 0;
   const currentCustomers = getTimeFromTimeline(
     game.date.minute,
     game.timeline,
   )?.customers;
   if (currentCustomers === undefined) return undefined;
-  const acquiredCustomers = sellerCustomers(target.id, game.date.minute);
+  const acquiredCustomers = sellerCustomers(target, game.date.minute);
   const owned: UtilityId[] = [
-    "champlain",
+    market.home.id,
     ...expansion.acquisitions
       .filter((receipt) => receipt.minute <= game.date.minute)
       .map((receipt) => receipt.targetId),
   ];
   const addedNetworkOM =
-    utilityNetworkAnnualOM(
+    networkAnnualOM(
+      market,
       [...owned, target.id],
       currentCustomers + acquiredCustomers,
-    ) - utilityNetworkAnnualOM(owned, currentCustomers);
+    ) - networkAnnualOM(market, owned, currentCustomers);
   return {
-    kind: "regional",
     targetId: target.id,
     name: target.name,
+    town: target.town,
     customers: acquiredCustomers,
     addressablePool: customerMarketSizeAt(
-      definition.addressablePool,
+      target.addressablePool,
       game.date.minute,
     ),
     equityPrice,
@@ -394,102 +405,37 @@ function regionalUtilityOffer(
       peakW: asset.peakW,
       ageYears: facilityAgeYears(asset, game.date.minute),
     })),
-    contracts: utilityEntitlementsAt(target.id, game.date.year).map(
-      (source) => ({
-        name: source.name,
-        ...(source.balancing ? { balancing: true } : {}),
-        nominalW: source.nominalW,
-        deliverableW: source.nominalW * source.deliverability,
-        pricePerMWh: source.pricePerMWh * index,
-      }),
+    contracts: entitlementsAt(market, target.id, game.date.year).map(
+      (source) => {
+        const authored = target.entitlements.find(({ id }) => id === source.id);
+        return {
+          id: source.id,
+          name: source.name,
+          ...(source.balancing ? { balancing: true } : {}),
+          nominalW: source.nominalW,
+          deliverableW: source.nominalW * source.deliverability,
+          pricePerMWh: source.pricePerMWh * index,
+          ...(authored?.reductionYear !== undefined &&
+          authored.reductionYear > game.date.year
+            ? {
+                reductionYear: authored.reductionYear,
+                reducedNominalW: authored.reducedNominalW ?? authored.nominalW,
+              }
+            : {}),
+        };
+      },
     ),
   };
 }
+/** Buying needs connected company land bordering one of the seller's tiles. */
 export function bordersUtility(game: GameType, targetId: string): boolean {
-  if (!hasTerritoryNetwork(game)) return true;
-  const pending = pendingTileConnections(game);
-  const adjacent = createTerritoryTileAdjacency(
-    ownedTerritoryTiles(game).filter(({ id }) => !pending.has(id)),
-  );
-  return TERRITORY_TILES.some(
-    (tile) => tile.territoryId === targetId && adjacent(tile),
-  );
-}
-
-/** Resolve the seller's original plant even after it has been sold or expanded by the buyer. */
-export function municipalPlantAsset(
-  game: GameType,
-  { tileId, facility }: MunicipalPlant,
-) {
-  const tile = getTerritoryTile(tileId);
-  const { name, fuel, peakW } = facility;
-  const technology = startingFacilityQuote(
-    sellerOpening(game, UTILITY_AREAS.champlain.location),
-    { name, fuel, peakW },
-  );
-  return tile && technology
-    ? inheritedFacility(
-        game,
-        technology,
-        nextFacilityId(game),
-        tile.territoryId,
-        tileId,
-        sellerGeneratorAge(game.seed, tileId),
-      )
-    : undefined;
-}
-
-function municipalOffer(game: GameType, id: string) {
-  const territory = municipalTerritoryOffer(game, id);
-  if (!territory) return undefined;
-  const plant = territory.plant && municipalPlantAsset(game, territory.plant);
-  if (territory.plant && !plant) return undefined;
-  const plantPrice = plant ? facilityCashBack(plant, game.date.minute) : 0;
-  const price = territory.price + plantPrice;
-  const financed = purchaseTerms(price, true, game.interestRate);
-  return {
-    kind: "municipal" as const,
-    territory,
-    plant,
-    plantPrice,
-    targetId: territory.utility.id,
-    name: territory.utility.name,
-    customers: territory.customers,
-    equityPrice: price,
-    fee: 0,
-    assumedDebt: 0,
-    cashDue: price,
-    financedCashDue: financed.amountDue,
-    newLoan: financed.loanAmount,
-    monthlyDebtService: financed.monthlyPayment,
-    cashMonthlyDebtService: 0,
-    networkOMPerMonth: 0,
-    facilities: plant
-      ? [
-          {
-            name: plant.name,
-            peakW: plant.peakW,
-            ageYears: facilityAgeYears(plant, game.date.minute),
-          },
-        ]
-      : [],
-    contracts: [],
-  };
-}
-
-export function utilityOffer(game: GameType, targetId: string) {
-  return municipalOffer(game, targetId) ?? regionalUtilityOffer(game, targetId);
+  return bordersCompetitor(game, targetId);
 }
 
 /** A neighboring utility can be bought without a power agreement or a line. */
 export function acquisitionQuote(game: GameType, targetId: string) {
   const offer = utilityOffer(game, targetId);
-  if (!offer) return undefined;
-  const reachable =
-    offer.kind === "municipal"
-      ? offer.territory.reachable
-      : bordersUtility(game, targetId);
-  if (!reachable) return undefined;
+  if (!offer || !bordersUtility(game, targetId)) return undefined;
   return {
     ...offer,
     quoteKey: JSON.stringify([
@@ -499,9 +445,6 @@ export function acquisitionQuote(game: GameType, targetId: string) {
       offer.equityPrice,
       offer.fee,
       offer.assumedDebt,
-      ...(offer.kind === "municipal"
-        ? [offer.territory.purchases, offer.customers]
-        : []),
     ]),
   };
 }
@@ -515,59 +458,51 @@ export function acquisitionPaymentDue(
 }
 
 export function validAcquisitionAction(
+  game: Pick<GameType, "scenarioId" | "customScenario">,
   value: unknown,
 ): value is AcquireUtilityAction {
   if (!value || typeof value !== "object" || Array.isArray(value)) return false;
   const action = value as Partial<AcquireUtilityAction>;
   return (
     Object.keys(value).length === 3 &&
-    (UTILITY_TARGETS.some((target) => target.id === action.targetId) ||
-      !!municipalUtility(action.targetId)) &&
+    !!marketCompetitor(utilityMarketFor(game), action.targetId) &&
     typeof action.financed === "boolean" &&
     typeof action.quoteKey === "string"
   );
 }
 
-/** Dated receipts for all competitors, including municipal customers transferred in older saves. */
+/** Dated receipts for all competitors the company has bought. */
 export function utilityAcquisitions(
-  game: Pick<GameType, "utilityExpansion" | "territoryNetwork"> &
-    Partial<Pick<GameType, "date">>,
+  game: Pick<GameType, "utilityExpansion"> & Partial<Pick<GameType, "date">>,
 ) {
-  const receipts = landCustomerReceipts(game).filter(
-    ({ minute }) => minute <= (game.date?.minute ?? Infinity),
+  return [...(game.utilityExpansion?.acquisitions ?? [])].sort(
+    (a, b) => a.minute - b.minute,
   );
-  return [
-    ...(game.utilityExpansion?.acquisitions ?? []),
-    ...MUNICIPAL_UTILITIES.flatMap(({ id }) => {
-      const receipt = receipts.find(({ territoryId }) => territoryId === id);
-      return receipt
-        ? [
-            {
-              targetId: id,
-              minute: receipt.minute,
-              financed:
-                game.utilityExpansion?.loans.some(
-                  (loan) =>
-                    loan.targetId === id &&
-                    loan.minuteCreated === receipt.minute,
-                ) ?? false,
-              transferredCustomers: customerMarketSizeAt(
-                cityCustomerCount(id),
-                receipt.minute,
-              ),
-            },
-          ]
-        : [];
-    }),
-  ].sort((a, b) => a.minute - b.minute);
+}
+
+/** The company's customer market: its own pool plus every acquired seller's. */
+export function acquiredCustomerMarket(
+  market: UtilityMarketType,
+  acquisitions: readonly { targetId: string }[],
+) {
+  return (
+    market.home.addressablePool +
+    acquisitions.reduce(
+      (sum, receipt) =>
+        sum + (marketUtility(market, receipt.targetId)?.addressablePool ?? 0),
+      0,
+    )
+  );
 }
 
 /** Every guard passes before ownership, money, equipment or the shared customer pool changes. */
 export function transferUtility(game: GameType, value: unknown): boolean {
-  if (!validAcquisitionAction(value)) return false;
+  if (!validAcquisitionAction(game, value)) return false;
+  const market = utilityMarketFor(game);
   const quote = acquisitionQuote(game, value.targetId);
   const now = getTimeFromTimeline(game.date.minute, game.timeline);
   if (
+    !market ||
     !quote ||
     quote.quoteKey !== value.quoteKey ||
     !now ||
@@ -582,7 +517,7 @@ export function transferUtility(game: GameType, value: unknown): boolean {
     rate: number,
     months: number,
   ): AcquisitionLoan => ({
-    id: `scenario-116-${quote.targetId}-${kind}`,
+    id: `acquisition-${quote.targetId}-${kind}`,
     targetId: quote.targetId,
     kind,
     principal,
@@ -592,20 +527,6 @@ export function transferUtility(game: GameType, value: unknown): boolean {
     months,
     minuteCreated: game.date.minute,
   });
-  if (quote.kind === "municipal") {
-    if (!transferTerritorySites(game, quote.territory, due)) return false;
-    if (quote.plant)
-      game.facilities.splice(
-        defaultDispatchIndex(game.facilities, quote.plant),
-        0,
-        quote.plant,
-      );
-    if (value.financed)
-      game.utilityExpansion.loans.push(
-        loan("purchase", quote.newLoan, game.interestRate, LOAN_MONTHS),
-      );
-    return true;
-  }
   const assets = acquisitionAssets(game, quote.targetId);
   if (!assets) return false;
   const oldProgramCustomers = programCustomers(game);
@@ -617,13 +538,10 @@ export function transferUtility(game: GameType, value: unknown): boolean {
     financed: value.financed,
     transferredCustomers: quote.customers,
   });
-  game.customerMarketSize =
-    UTILITY_AREAS.champlain.addressablePool +
-    landCustomerMarket(game) +
-    game.utilityExpansion.acquisitions.reduce(
-      (sum, receipt) => sum + UTILITY_AREAS[receipt.targetId].addressablePool,
-      0,
-    );
+  game.customerMarketSize = acquiredCustomerMarket(
+    market,
+    game.utilityExpansion.acquisitions,
+  );
   const network: UtilityNetworkAsset = {
     targetId: quote.targetId,
     activatedMinute: game.date.minute,
@@ -634,10 +552,11 @@ export function transferUtility(game: GameType, value: unknown): boolean {
     ),
   };
   game.utilityExpansion.networkAssets.push(network);
-  game.utilityExpansion.loans.push(
-    loan("assumed", quote.assumedDebt, 0.05, 240),
-  );
-  if (value.financed)
+  if (quote.assumedDebt > 0)
+    game.utilityExpansion.loans.push(
+      loan("assumed", quote.assumedDebt, 0.05, 240),
+    );
+  if (value.financed && quote.newLoan > 0)
     game.utilityExpansion.loans.push(
       loan("purchase", quote.newLoan, game.interestRate, LOAN_MONTHS),
     );
@@ -673,65 +592,68 @@ export function agreementSupplyOffers(
   excludedAgreementId?: string,
   agreementMinute = now.minute,
 ) {
-  if (!game.utilityExpansion) return [];
+  const market = utilityMarketFor(game);
+  if (!game.utilityExpansion || !market) return [];
   let context: ReturnType<typeof intertieContextForGame> | undefined;
-  return AGREEMENT_UTILITIES.flatMap((utilityId, index) => {
-    if (!utilityOwnedAt(game, utilityId, agreementMinute)) return [];
-    const line = inheritedConnection(utilityId, index + 100000);
-    return agreementTermsAt(game, utilityId, agreementMinute)
-      .filter(
-        (source) =>
-          source.direction === "buy" &&
-          source.id !== excludedAgreementId &&
-          agreementMinute >= source.startMinute &&
-          agreementMinute < source.endMinute &&
-          source.nominalW > 0,
-      )
-      .map((source) => {
-        const availableLine = {
-          ...line,
-          corridorId: agreementCorridorId(source.id, utilityId),
-          capacityW: UTILITY_AREAS[utilityId].sourceInterfaceW,
-        };
-        const limits = firmIntertieOfferLimits(
-          availableLine,
-          (context ??= intertieContextForGame(game)),
-          now.minute,
-          now,
-        );
-        const pricePerMWh = agreementRate(
-          game,
-          agreementBasePrice(game, source),
-          source.durationYears,
-          availableLine.corridorId,
-          agreementMinute,
-          now,
-          now.minute,
-        );
-        return {
-          id: source.id,
-          termsVersion: source.termsVersion,
-          startMinute: source.startMinute,
-          endMinute: source.endMinute,
-          paused: false,
-          utilityId,
-          lineId: line.id,
-          capacityW: source.nominalW * source.deliverability,
-          pricePerMWh,
-          emissionsKgPerMWh: source.emissionsKgPerMWh,
-          offer: {
-            ...limits,
-            lineId: `${game.multiplayer?.seat ?? "local"}:supplier:${availableLine.corridorId}`,
-            lineImportLimitW: transmissionRatingW(availableLine, now),
-            importLimitW: Math.min(
-              limits.importLimitW,
-              source.nominalW * source.deliverability,
-            ),
+  return agreementUtilities(market)
+    .flatMap((utilityId, index) => {
+      if (!utilityOwnedAt(game, utilityId, agreementMinute)) return [];
+      const line = inheritedConnection(market, utilityId, index + 100000);
+      return agreementTermsAt(game, utilityId, agreementMinute)
+        .filter(
+          (source) =>
+            source.direction === "buy" &&
+            source.id !== excludedAgreementId &&
+            agreementMinute >= source.startMinute &&
+            agreementMinute < source.endMinute &&
+            source.nominalW > 0,
+        )
+        .map((source) => {
+          const availableLine = {
+            ...line,
+            corridorId: agreementCorridorId(market, source.id, utilityId),
+            capacityW: marketUtility(market, utilityId)?.sourceInterfaceW ?? 0,
+          };
+          const limits = firmIntertieOfferLimits(
+            availableLine,
+            (context ??= intertieContextForGame(game)),
+            now.minute,
+            now,
+          );
+          const pricePerMWh = agreementRate(
+            game,
+            agreementBasePrice(game, source),
+            source.durationYears,
+            availableLine.corridorId,
+            agreementMinute,
+            now,
+            now.minute,
+          );
+          return {
+            id: source.id,
+            termsVersion: source.termsVersion,
+            startMinute: source.startMinute,
+            endMinute: source.endMinute,
+            paused: false,
+            utilityId,
+            lineId: line.id,
+            capacityW: source.nominalW * source.deliverability,
             pricePerMWh,
-          },
-        };
-      });
-  }).sort(compareAgreementDispatchPriority);
+            emissionsKgPerMWh: source.emissionsKgPerMWh,
+            offer: {
+              ...limits,
+              lineId: `${game.multiplayer?.seat ?? "local"}:supplier:${availableLine.corridorId}`,
+              lineImportLimitW: transmissionRatingW(availableLine, now),
+              importLimitW: Math.min(
+                limits.importLimitW,
+                source.nominalW * source.deliverability,
+              ),
+              pricePerMWh,
+            },
+          };
+        });
+    })
+    .sort(compareAgreementDispatchPriority);
 }
 
 export function allocateAgreementSources(

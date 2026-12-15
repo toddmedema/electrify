@@ -37,12 +37,12 @@ test("supports name typeahead and spatial navigation without selecting taken log
   fireEvent.keyDown(option("Random"), { key: "ArrowDown" });
   expect(option("Bolt")).toHaveFocus();
   fireEvent.keyDown(option("Bolt"), { key: "ArrowRight" });
-  expect(option("Flyhweel")).toHaveFocus();
-  fireEvent.keyDown(option("Flyhweel"), { key: "ArrowDown" });
+  expect(option("Flywheel")).toHaveFocus();
+  fireEvent.keyDown(option("Flywheel"), { key: "ArrowDown" });
   expect(option("Pinesward")).toHaveFocus();
   fireEvent.keyDown(option("Pinesward"), { key: "ArrowUp" });
-  expect(option("Flyhweel")).toHaveFocus();
-  fireEvent.keyDown(option("Flyhweel"), { key: "ArrowUp" });
+  expect(option("Flywheel")).toHaveFocus();
+  fireEvent.keyDown(option("Flywheel"), { key: "ArrowUp" });
   expect(option("Random")).toHaveFocus();
 
   focusOption("Pinesward");

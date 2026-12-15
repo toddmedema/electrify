@@ -26,13 +26,20 @@ function checkpoint(): World {
 }
 
 test("browser saves keep their checkpoint across storage instances and remove its listing with it", async () => {
-  const world = checkpoint();
+  const seats: World["seats"] = [
+    { id: "host", name: "Host", utilityLogo: "sunburst" },
+    { id: "guest", name: "Guest", utilityLogo: "clipped-bolt" },
+  ];
+  const world = { ...checkpoint(), seats: structuredClone(seats) };
   await browserCheckpoints().write(world);
   const afterReload = browserCheckpoints();
   expect((await afterReload.list(false)).slots).toContainEqual(
-    expect.objectContaining({ id: world.matchId, players: ["Host", "Guest"] }),
+    expect.objectContaining({
+      id: world.matchId,
+      players: ["Sunburst", "Bolt"],
+    }),
   );
-  expect(await afterReload.read(world.matchId)).toEqual(world);
+  expect(await afterReload.read(world.matchId)).toEqual({ ...world, seats });
   expect((await afterReload.remove(world.matchId)).slots).not.toContainEqual(
     expect.objectContaining({ id: world.matchId }),
   );

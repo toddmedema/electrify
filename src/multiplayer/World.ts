@@ -1,3 +1,4 @@
+import { facilityReservoirLevel } from "../helpers/TerritoryMapState";
 import {
   isRegionalMultiplayerVersion,
   isTerritorialMapVersion,
@@ -6,7 +7,6 @@ import {
   validRegionalMultiplayerLocations,
   type RegionalOpeningPlot,
 } from "../data/MultiplayerRegions";
-import { upgradeSave } from "../SaveUpgrade";
 import { currencyForLocation } from "../helpers/Currency";
 import { formatMoneyFull } from "../helpers/Format";
 import { supportsCoopScenario } from "./ScenarioAvailability";
@@ -67,14 +67,13 @@ import { startingFacilityQuote } from "../helpers/StartingFacilities";
 import { STARTING_FLEET_SUPPLY_MARGIN } from "../helpers/StartingFleetSizing";
 import { storyHash } from "../data/WorldEvents";
 import {
-  isRetiredUtilityLogo,
+  utilityLogoName,
   validUtilityLogoRoster,
   type UtilityLogoClaims,
 } from "../data/UtilityLogos";
 import { assignUtilityLogos } from "../helpers/UtilityLogoAssignment";
 import manifest from "../data/RunCompatibility.json";
 import { hasPersistedSeatFields } from "./PersistedSeats";
-import publishedOnlineRules from "./PublishedOnlineRules.json";
 import { currentTick } from "../helpers/GameSelectors";
 import { companyScore } from "./Scoring";
 import { purchaseTerms } from "../helpers/Financials";
@@ -220,10 +219,8 @@ export function setWorldBlockers(world: World, reasons: readonly string[]) {
   syncClock(world);
 }
 
-/** Derive the effective clock from active companies, readiness, pending choices and shell blockers.
- * Retired companies cannot hold time; a running match uses the slowest remaining player request. */
-function syncClock(world: World) {
-  const active = activeSeats(world);
+/** Pending decisions and local activity can stop the shared clock. */
+function clockHolds(world: World, active: Seat[]) {
   const blockers = shellBlockers.get(world) || [];
   const pausedBy = active.filter(
     (seat) =>
@@ -233,6 +230,32 @@ function syncClock(world: World) {
   const choosing = active.filter((seat) =>
     pendingScenarioChoice(world.grids[world.seats.indexOf(seat)]),
   );
+  return { blockers, pausedBy, choosing };
+}
+
+type CompanyName = (seatId: string) => string;
+
+function clockReason(
+  world: World,
+  { blockers, choosing, pausedBy }: ReturnType<typeof clockHolds>,
+  companyName: CompanyName,
+) {
+  return [
+    ...blockers,
+    ...choosing.map(({ id }) => `${companyName(id)}: Choosing a response`),
+    ...pausedBy.map(({ id }) =>
+      world.activities[id]
+        ? `${companyName(id)}: ${world.activities[id]}`
+        : `${companyName(id)} paused`,
+    ),
+  ].join(" · ");
+}
+
+/** Retired companies cannot hold time; a running match uses the slowest active request. */
+function syncClock(world: World) {
+  const active = activeSeats(world);
+  const holds = clockHolds(world, active);
+  const { blockers, pausedBy, choosing } = holds;
   world.speed =
     world.readyRequired ||
     blockers.length ||
@@ -250,15 +273,11 @@ function syncClock(world: World) {
   world.paused = world.speed === "PAUSED";
   if (!active.length) world.reason = "Match complete";
   else if (!world.readyRequired)
-    world.reason = [
-      ...blockers,
-      ...choosing.map((seat) => `${seat.name}: Choosing a response`),
-      ...pausedBy.map((seat) =>
-        world.activities[seat.id]
-          ? `${seat.name}: ${world.activities[seat.id]}`
-          : `${seat.name} paused`,
-      ),
-    ].join(" · ");
+    world.reason = clockReason(
+      world,
+      holds,
+      (id) => world.seats.find((seat) => seat.id === id)!.name,
+    );
 }
 function cloneGrid(game: GameType): GameType {
   const result = cloneDeep(game);
@@ -385,6 +404,7 @@ export function createWorld(
     throw new Error("A shared game needs two to four players");
   if (!validUtilityLogoRoster(seats))
     throw new Error("Each company needs a different logo");
+  // The online checkpoint binds these names to the locked room roster.
   seats = seats.map((seat) => ({ ...seat }));
   // A running match owns its selection; later library edits cannot replace its snapshot.
   spec = cloneDeep(spec);
@@ -885,11 +905,9 @@ function coSignBuild(
     return "Choose your company's intertie";
   if (edge.crossing && !edge.proposal)
     return "This connection has already been ordered";
-  const partner = world.seats.find(
-    (seat) => seat.id === (sender === edge.a ? edge.b : edge.a),
-  )!;
-  if (!isActive(world, partner.id))
-    return `${partner.name}'s company has retired`;
+  const partnerId = sender === edge.a ? edge.b : edge.a;
+  if (!isActive(world, partnerId))
+    return `${utilityLogoName(worldUtilityLogos(world)[partnerId])} has retired`;
   const proposal = edge.proposal;
   if (staleProposal(target, proposal?.revision)) return changedProposal;
   if (target.intent === "withdraw") {
@@ -913,7 +931,7 @@ function coSignBuild(
       return "This border crossing changed. Review the current connection.";
     const own = sender === edge.a ? a : b;
     const peer = own.multiplayer!.peers!.find(
-      (entry) => entry.id === partner.id,
+      (entry) => entry.id === partnerId,
     )!;
     const { amountDue } = purchaseTerms(
       peer.corridor.buildCost,
@@ -933,7 +951,8 @@ function coSignBuild(
   }
   if (!proposal || proposal.seat === sender)
     return "Only the other company can accept this proposal";
-  const built = owners.map((index) => {
+  const utilityLogos = worldUtilityLogos(world);
+  const built = owners.map((index, side) => {
     const grid = world.grids[index];
     return commandResult(
       grid,
@@ -941,6 +960,9 @@ function coSignBuild(
         cloneGrid(grid),
         buildTransmissionLine({
           corridorId: target.corridorId,
+          peerCompanyName: utilityLogoName(
+            utilityLogos[side === 0 ? edge.b : edge.a],
+          ),
           financed:
             world.seats[index].id === sender
               ? target.financed
@@ -988,6 +1010,10 @@ export function stepWorld(world: World): void {
     }
     return plan;
   };
+  // Resolve logos only on ticks when a peer line actually opens.
+  let logos: UtilityLogoClaims | undefined;
+  const companyName: CompanyName = (id) =>
+    utilityLogoName((logos ??= worldUtilityLogos(world))[id]);
   const phases = world.grids.map((g, i) => {
     // A retired company neither buys nor sells; its frozen grid only keeps its seat.
     if (!active.includes(i))
@@ -1003,7 +1029,7 @@ export function stepWorld(world: World): void {
         },
       };
     g.multiplayer!.pricePerMWh = world.pricePerMWh;
-    const phase = tickStatePhases(g);
+    const phase = tickStatePhases(g, undefined, { companyName });
     const planned = phase.next();
     if (planned.done || !("offerW" in planned.value))
       throw new Error("A grid could not prepare its shared tick");
@@ -1087,7 +1113,10 @@ export function stepWorld(world: World): void {
 }
 
 /** One row per company whose run has ended, for the co-op result table. */
-export function companyResults(world: World): CompanyResultType[] {
+function companyResults(
+  world: World,
+  companyName: CompanyName,
+): CompanyResultType[] {
   return world.seats.flatMap((seat, i) => {
     const outcome = world.outcomes[seat.id];
     if (!outcome) return [];
@@ -1097,7 +1126,7 @@ export function companyResults(world: World): CompanyResultType[] {
       {
         ...outcome,
         id: seat.id,
-        name: seat.name,
+        name: companyName(seat.id),
         score: companyScore(grid, summary),
         location: grid.location,
         cash: currentTick(grid)?.cash ?? 0,
@@ -1112,20 +1141,30 @@ export function companyResults(world: World): CompanyResultType[] {
 
 /** Share derivations only within a synchronous publication. */
 export function roomViewBuilder(world: World) {
-  let tileOwners: ReturnType<typeof worldTileOwners> | undefined;
-  let utilityLogos: UtilityLogoClaims | undefined;
-  let results: CompanyResultType[] | undefined;
+  let branding: ReturnType<typeof roomBranding> | undefined;
   return (seatId: string): RoomView =>
-    buildRoomView(
-      world,
-      seatId,
-      (tileOwners ??= worldTileOwners(world)),
-      (utilityLogos ??= assignUtilityLogos(
-        storyHash(world.matchId),
-        world.seats,
-      )),
-      (results ??= companyResults(world)),
-    );
+    buildRoomView(world, seatId, (branding ??= roomBranding(world)));
+}
+
+function worldUtilityLogos(world: World): UtilityLogoClaims {
+  return assignUtilityLogos(storyHash(world.matchId), world.seats);
+}
+
+function roomBranding(world: World) {
+  const utilityLogos = worldUtilityLogos(world);
+  const companyName: CompanyName = (id) => utilityLogoName(utilityLogos[id]);
+  const active = activeSeats(world);
+  const reason =
+    active.length && !world.readyRequired
+      ? clockReason(world, clockHolds(world, active), companyName)
+      : world.reason;
+  return {
+    utilityLogos,
+    companyName,
+    reason,
+    tileOwners: worldTileOwners(world, utilityLogos),
+    results: companyResults(world, companyName),
+  };
 }
 
 export function roomView(world: World, seatId: string): RoomView {
@@ -1133,6 +1172,7 @@ export function roomView(world: World, seatId: string): RoomView {
 }
 
 function publicFacility(facility: FacilityOperatingType, seat: string) {
+  const reservoirLevel = facilityReservoirLevel(facility);
   return {
     seat,
     name: facility.name,
@@ -1143,6 +1183,7 @@ function publicFacility(facility: FacilityOperatingType, seat: string) {
       : {}),
     ...(facility.fuel !== undefined ? { fuel: facility.fuel } : {}),
     ...(facility.peakWh !== undefined ? { peakWh: facility.peakWh } : {}),
+    ...(reservoirLevel !== undefined ? { reservoirLevel } : {}),
   };
 }
 
@@ -1155,14 +1196,33 @@ function crossingForSeat(crossing: BorderConnection, edge: Edge, seat: string) {
 function buildRoomView(
   world: World,
   seatId: string,
-  tileOwners: ReturnType<typeof worldTileOwners>,
-  utilityLogos: UtilityLogoClaims,
-  results: CompanyResultType[],
+  {
+    tileOwners,
+    utilityLogos,
+    companyName,
+    reason,
+    results,
+  }: ReturnType<typeof roomBranding>,
 ): RoomView {
   const index = world.seats.findIndex((s) => s.id === seatId);
   if (index < 0) throw new Error("Player is not in this match");
   const game = { ...world.grids[index] };
   const territorial = game.multiplayer?.territorial !== undefined;
+  const peerLineNames = new Map(
+    game.multiplayer?.peers?.map((peer) => [
+      peer.corridor.id,
+      companyName(peer.id),
+    ]),
+  );
+  if (game.transmission) {
+    game.transmission = {
+      ...game.transmission,
+      lines: game.transmission.lines.map((line) => {
+        const name = peerLineNames.get(line.corridorId);
+        return name ? { ...line, name } : line;
+      }),
+    };
+  }
   game.multiplayer = {
     ...game.multiplayer!,
     seatOrder: world.seats.map(({ id }) => id),
@@ -1197,6 +1257,8 @@ function buildRoomView(
           : undefined);
       return {
         ...peer,
+        name: companyName(peer.id),
+        corridor: { ...peer.corridor, name: companyName(peer.id) },
         retired,
         connected,
         ratingW: retired ? 0 : edge.ratingW,
@@ -1210,9 +1272,7 @@ function buildRoomView(
             endpoints: crossingForSeat(edge.crossing, edge, seatId),
           }),
         ...(edge.proposal && {
-          connectionRequestedBy: world.seats.find(
-            (seat) => seat.id === edge.proposal?.seat,
-          )?.name,
+          connectionRequestedBy: companyName(edge.proposal.seat),
           connectionRequestedBySelf: edge.proposal.seat === seatId,
           connectionProposalRevision: edge.proposal.revision,
         }),
@@ -1243,7 +1303,7 @@ function buildRoomView(
     clock: {
       activeSpeed: world.speed,
       selectedSpeed: world.selectedSpeeds[seatId],
-      reason: world.reason,
+      reason,
       readyRequired: world.readyRequired,
       ready: world.ready.includes(seatId),
       ...(game.multiplayer!.buildingStartingGrid && {
@@ -1253,7 +1313,7 @@ function buildRoomView(
       // Retired companies no longer hold the clock, so they leave the speed control.
       players: activeSeats(world).map((seat) => ({
         id: seat.id,
-        name: seat.name,
+        name: companyName(seat.id),
         selectedSpeed: world.selectedSpeeds[seat.id],
         pauseReason:
           (pendingScenarioChoice(world.grids[world.seats.indexOf(seat)])
@@ -1275,15 +1335,19 @@ function buildRoomView(
     matchId: world.matchId,
     epoch: world.epoch,
     revision: world.revision,
-    reason: world.reason,
+    reason,
     ready: [...world.ready],
     lastSequence: world.sequences[seatId] || 0,
     receipt: world.receipts[seatId],
-    grids: world.grids.map((g, i) => ({
-      seat: world.seats[i],
-      selectedSpeed: world.selectedSpeeds[world.seats[i].id],
-      pauseReason: world.activities[world.seats[i].id],
-      ...(!isActive(world, world.seats[i].id) && { retired: true }),
+    grids: world.seats.map((seat) => ({
+      seat: {
+        ...seat,
+        name: companyName(seat.id),
+        utilityLogo: utilityLogos[seat.id],
+      },
+      selectedSpeed: world.selectedSpeeds[seat.id],
+      pauseReason: world.activities[seat.id],
+      ...(!isActive(world, seat.id) && { retired: true }),
     })),
   };
 }
@@ -1493,9 +1557,12 @@ function validGrid(world: World, initial: World, i: number) {
   const lineCount =
     expectedConnections.length + constructedPeerCorridors.length;
   // Read from the full grid: the single-player copy below drops its place on the shared board.
-  const territorySites = multiplayerOwnedTileIds(g).flatMap(
-    (id) => multiplayerTerritoryTile(g, id)?.hydroSiteId ?? [],
-  );
+  const territorySites = multiplayerOwnedTileIds(g).flatMap((id) => {
+    const tile = multiplayerTerritoryTile(g, id);
+    return [tile?.hydroSiteId, tile?.inheritedDam?.hydroSiteId].filter(
+      (siteId): siteId is string => siteId !== undefined,
+    );
+  });
   return (
     !!parseSave(
       serializeSave({
@@ -1667,7 +1734,6 @@ function reassignSeats(world: World, seats: Seat[]) {
   )
     throw new Error("Every saved company needs one player");
   const ids = new Map(world.seats.map((seat, i) => [seat.id, seats[i].id]));
-  const names = new Map(seats.map((seat) => [seat.id, seat.name]));
   const id = (old: string) => ids.get(old) ?? old;
   const rekey = <T>(record: Record<string, T>) =>
     Object.fromEntries(Object.entries(record).map(([k, v]) => [id(k), v]));
@@ -1675,6 +1741,7 @@ function reassignSeats(world: World, seats: Seat[]) {
     const { utilityLogo } = world.seats[index];
     return { id, name, ...(utilityLogo && { utilityLogo }) };
   });
+  const names = new Map(world.seats.map((seat) => [seat.id, seat.name]));
   world.outcomes = rekey(world.outcomes);
   world.selectedSpeeds = rekey(world.selectedSpeeds);
   world.activities = rekey(world.activities);
@@ -1703,7 +1770,7 @@ function reassignSeats(world: World, seats: Seat[]) {
 /** Validate and detach a live checkpoint without changing its epoch or player state. */
 export function hydrateWorld(value: unknown): World {
   savedMatchSpec(value);
-  const world = upgradeTerritoryWorld(value) as World;
+  const world = value as World;
   const ids = new Set(world?.seats?.map?.((s) => s?.id));
   if (
     !validRoster(world) ||
@@ -1712,7 +1779,6 @@ export function hydrateWorld(value: unknown): World {
     !validGridHeaders(world)
   )
     throw new Error(INCOMPLETE_SAVE);
-  const result = cloneDeep(world);
   if (!validClock(world, ids))
     throw new Error(
       "Multiplayer save contains invalid player speeds or pauses",
@@ -1726,11 +1792,12 @@ export function hydrateWorld(value: unknown): World {
     world.epoch,
     world.grids[0].multiplayer?.territorial?.regionalOpening?.backupW,
   );
+  const result = cloneDeep(world);
   if (
-    !validTerritorialOwnership(world, initial) ||
+    !validTerritorialOwnership(result, initial) ||
     // A malformed territorial edge must be rejected before deriving any per-company line list.
     !world.edges.every((edge) => edge && typeof edge === "object") ||
-    !world.grids.every((_grid, i) => validGrid(world, initial, i)) ||
+    !result.grids.every((_grid, i) => validGrid(result, initial, i)) ||
     !validEdges(world, ids, initial)
   )
     throw new Error(INVALID_GRIDS);
@@ -1770,55 +1837,24 @@ export function restoreWorld(
 
 function worldTileOwners(
   world: World,
+  utilityLogos: UtilityLogoClaims = worldUtilityLogos(world),
 ): NonNullable<NonNullable<GameType["multiplayer"]>["tileOwners"]> {
   return Object.fromEntries(
     world.grids.flatMap((grid, index) =>
       multiplayerOwnedTileIds(grid).map((id) => [
         id,
-        { seat: world.seats[index].id, name: world.seats[index].name },
+        {
+          seat: world.seats[index].id,
+          name: utilityLogoName(utilityLogos[world.seats[index].id]),
+        },
       ]),
     ),
   );
 }
 
-/** Recognized published worlds follow ordered migrations; arbitrary runtime identities never do. */
-function upgradeTerritoryWorld(value: unknown): unknown {
-  const old = value as Partial<World> | null;
-  const publishedOnline =
-    typeof old?.rules === "string" &&
-    Object.hasOwn(publishedOnlineRules, old.rules) &&
-    old.gameSchema ===
-      publishedOnlineRules[old.rules as keyof typeof publishedOnlineRules];
-  if (
-    !old ||
-    old.schema !== 3 ||
-    !publishedOnline ||
-    !Array.isArray(old.grids) ||
-    !old.grids.every((grid) => grid && typeof grid === "object")
-  )
-    return value;
-  const result = cloneDeep(old) as World;
-  if (old.gameSchema === 30 && Array.isArray(result.seats)) {
-    for (const seat of result.seats) {
-      if (seat && isRetiredUtilityLogo(seat.utilityLogo))
-        delete seat.utilityLogo;
-    }
-  }
-  for (let i = 0; i < result.grids.length; i++) {
-    const upgraded = upgradeSave({
-      schemaVersion: old.gameSchema,
-      game: result.grids[i],
-    });
-    if (!upgraded) return value;
-    result.grids[i] = upgraded.game as GameType;
-  }
-  result.gameSchema = SAVE_SCHEMA_VERSION;
-  result.rules = RULES;
-  return result;
-}
 /** Check the envelope before the worker attempts to load another version's scenario data. */
 export function savedMatchSpec(value: unknown): MatchSpec {
-  const raw = upgradeTerritoryWorld(value) as {
+  const raw = value as {
     schema?: number;
     gameSchema?: number;
     spec?: MatchSpec;

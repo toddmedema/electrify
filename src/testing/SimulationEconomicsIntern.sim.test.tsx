@@ -42,7 +42,6 @@ describe("simulation economics", () => {
       expect(
         utilityAcquisitions({
           utilityExpansion: active.finalUtilityExpansion,
-          territoryNetwork: active.finalTerritoryNetwork,
         }),
       ).toHaveLength(scenario.id === 116 ? 3 : 0);
       expect(active.meaningfulDecisionCategories).toEqual(
