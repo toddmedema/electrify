@@ -34,7 +34,7 @@ interface BuildOptionCardContent {
   };
   /** Beside Review, such as Compare on a wide layout */
   headerActions?: React.ReactNode;
-  /** Under Review: Use max size. Moves the context line into the header. */
+  /** Resize the project beside its context line. */
   sizeAction?: React.ReactNode;
   /** A fixed catalog slider cannot clear an individual size override. */
   onResetSize?: () => void;
@@ -158,8 +158,11 @@ export default function BuildOptionCard(
       {props.review.pickSite ? "Select site" : "Review"}
     </Button>
   );
+  const inlineSize =
+    !props.preview && metrics !== undefined && !props.warning && sizeAction;
+  const headerSize = !inlineSize && sizeAction;
   const action =
-    reviewButton || headerDetails || props.headerActions || sizeAction ? (
+    reviewButton || headerDetails || props.headerActions || headerSize ? (
       <Box className="buildPurchaseActions">
         <Stack
           className="buildOptionHeaderActions"
@@ -170,12 +173,12 @@ export default function BuildOptionCard(
           {reviewButton}
           {headerDetails}
         </Stack>
-        {sizeAction}
+        {headerSize}
       </Box>
     ) : undefined;
   // Without metrics, or with a resize shortcut under Review, the context line moves up beside it
   const contextInHeader =
-    !props.preview && (metrics === undefined || !!sizeAction);
+    !props.preview && (metrics === undefined || !!headerSize);
   // The size line names the cap. A warning explains the current project, so it stays in the body.
   const warningInHeader =
     !props.preview && !!sizeAction && !!props.warning && !context;
@@ -196,7 +199,7 @@ export default function BuildOptionCard(
     >
       <CardHeader
         className={
-          sizeAction && !props.preview ? "stackedActionsHeader" : undefined
+          headerSize && !props.preview ? "stackedActionsHeader" : undefined
         }
         avatar={
           props.avatar ?? (
@@ -237,13 +240,29 @@ export default function BuildOptionCard(
       )}
       {(props.preview || metrics !== undefined) && (
         <>
-          {!contextInHeader && context && (
+          {!contextInHeader && (context || inlineSize) && (
             <Typography
+              component="div"
               className="buildOptionContext"
               variant="body2"
               color="textSecondary"
             >
-              {context}
+              {inlineSize ? (
+                <Box
+                  sx={{
+                    display: "flex",
+                    alignItems: "center",
+                    justifyContent: "space-between",
+                    gap: 1,
+                    "& > button": { flexShrink: 0 },
+                  }}
+                >
+                  <span>{context}</span>
+                  {inlineSize}
+                </Box>
+              ) : (
+                context
+              )}
             </Typography>
           )}
           {props.summary}
