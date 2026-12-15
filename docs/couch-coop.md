@@ -11,8 +11,9 @@ In a custom game, both companies get the same regional customers and starting
 fleet, with starting cash adjusted to the selected year.
 
 Each company starts with its own headquarters on the shared 3D map.
-Selecting **Connect** reserves the tile immediately. Construction takes one
-game month on Intern and up to six on CEO. Once two tiles from different
+During **Build your own**, **Connect** finishes immediately. Once play starts,
+**Connect** reserves the tile and starts construction, which takes one game
+month on Intern and six on CEO. Once two tiles from different
 companies share an edge and both connections are complete, open **Trade**
 to set buying and selling rules.
 

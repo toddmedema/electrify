@@ -122,7 +122,7 @@ import type {
 import { parseSave, serializeSave, validTransmissionLine } from "../SaveGame";
 import {
   pendingTileConnections,
-  tileConnectionDuration,
+  claimConnectionMinute,
 } from "../helpers/TerritoryConnections";
 import { intertiesEnabledForScenario } from "../data/AdjacentMarkets";
 import {
@@ -883,6 +883,7 @@ function applyCommandOnce(
         game.multiplayer?.territorial?.claims.length
     )
       return "This land tile is no longer available";
+    if (checkingClaim && building) connectNeighbors(world, game.date.minute);
     return;
   }
   if (command.kind === "rate") {
@@ -923,9 +924,8 @@ export function stepWorld(world: World): void {
     world.spec.territorialVersion !== undefined &&
     active.some((i) => {
       const grid = world.grids[i];
-      const start = endMinute - tileConnectionDuration(grid.difficulty);
       return grid.multiplayer!.territorial!.claims.some(
-        (c) => c.minute === start,
+        (claim) => claimConnectionMinute(claim, grid.difficulty) === endMinute,
       );
     })
   )
@@ -1750,6 +1750,18 @@ export function hydrateWorld(value: unknown): World {
         initial.grids[index].multiplayer?.territorial?.inheritedDams;
       if (state && inherited && !Object.hasOwn(state, "inheritedDams"))
         state.inheritedDams = inherited;
+    });
+  }
+  // Published setup saves predate phase markers. All claims at the opening
+  // minute were instant under those rules.
+  if (world !== value && world.spec.buildStartingGrid) {
+    result.grids.forEach(({ multiplayer }, index) => {
+      const claims = multiplayer?.territorial?.claims;
+      if (Array.isArray(claims))
+        for (const claim of claims) {
+          if (claim?.minute === initial.grids[index].date.minute)
+            claim.setup = true;
+        }
     });
   }
   if (!validTerritorialOwnership(result, initial))

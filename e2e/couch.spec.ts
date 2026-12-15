@@ -1948,7 +1948,7 @@ test("TV couch pauses across focus and sleep and resumes the same seats", async 
   await expect.poll(clock).toEqual(["NORMAL", "NORMAL"]);
 });
 
-test("TV couch tile connections wait for the clock during grid setup", async ({
+test("TV couch tile connections open trade instantly during grid setup", async ({
   context,
   page,
 }, info) => {
@@ -1965,15 +1965,12 @@ test("TV couch tile connections wait for the clock during grid setup", async ({
   ).toBeVisible();
   const minute = (await readP1()).date.minute;
   await claimToPeerBorder(p1, "local-p2", readP1);
-  for (const seat of [p1, p2])
-    await seat.getByRole("button", { name: "Trade", exact: true }).click();
   for (const seat of [p1, p2]) {
-    await expect(
-      seat.getByText("Trade starts when both tile connections are complete."),
-    ).toBeVisible();
+    await seat.getByRole("button", { name: "Trade", exact: true }).click();
+    await expect(seat.getByText("Connected", { exact: true })).toBeVisible();
     await expect(
       seat.getByRole("region", { name: "Co-op trade rules" }),
-    ).toHaveCount(0);
+    ).toBeVisible();
     await expect(
       seat.getByRole("button", { name: "Ready?", exact: true }),
     ).toBeVisible();

@@ -692,7 +692,7 @@ function TileNetwork(props: Props) {
     return hideProject;
   }, [projectVisible, showProject, hideProject, dismissProject]);
   const projectPricingKey = mapProject
-    ? `${signature(game)}|${game.interestRate}|${JSON.stringify(views.map(({ tile }) => territoryMapTileKey(tile)))}|${JSON.stringify(game.multiplayer?.tileOwners)}|${game.multiplayer?.territorial?.claims.length ?? 0}`
+    ? `${signature(game)}|${!!game.multiplayer?.buildingStartingGrid}|${game.interestRate}|${JSON.stringify(views.map(({ tile }) => territoryMapTileKey(tile)))}|${JSON.stringify(game.multiplayer?.tileOwners)}|${game.multiplayer?.territorial?.claims.length ?? 0}`
     : undefined;
   const projectSites = React.useMemo(
     () =>
@@ -1135,6 +1135,10 @@ function TileNetwork(props: Props) {
                 {pendingIds.has(tile.id)
                   ? "Connecting…"
                   : `Connect (${formatPurchasePrice(quote.price)})`}
+                {!pendingIds.has(tile.id) &&
+                  territorial &&
+                  "buildMonths" in quote &&
+                  ` · ${formatConnectionDuration(quote.buildMonths)}`}
               </Button>
               {canPlanHere && (
                 <Button
@@ -1144,7 +1148,7 @@ function TileNetwork(props: Props) {
                   Plan project here
                 </Button>
               )}
-              {quote && "buildMonths" in quote && (
+              {!territorial && "buildMonths" in quote && (
                 <Typography variant="body2">
                   {formatConnectionDuration(quote.buildMonths)} to connect
                 </Typography>

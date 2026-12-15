@@ -1,4 +1,5 @@
 import {
+  claimConnectionMinute,
   pendingTileConnections,
   tileConnectionDuration,
 } from "./TerritoryConnections";
@@ -92,7 +93,12 @@ export interface TerritorialState {
   regionalOpening?: RegionalOpening;
   startingTileIds: FrontierTerritoryId[];
   homeTileId: FrontierTerritoryId;
-  claims: { tileId: FrontierTerritoryId; minute: number; price: number }[];
+  claims: {
+    tileId: FrontierTerritoryId;
+    minute: number;
+    price: number;
+    setup?: true;
+  }[];
   /** Starting grids only: the plots of the dams that were traded for cash. */
   inheritedDams?: (InheritedDam & { tileId: FrontierTerritoryId })[];
 }
@@ -980,7 +986,9 @@ const canClaimTile = (
   neighbors(tile).some((neighbor) => owned.has(neighbor));
 
 function quoteClaim(game: GameType, tile: BoardTile) {
-  const duration = tileConnectionDuration(game.difficulty);
+  const duration = game.multiplayer?.buildingStartingGrid
+    ? 0
+    : tileConnectionDuration(game.difficulty);
   const price = claimPrice[tile.terrain];
   return {
     tileId: tile.id,
@@ -988,7 +996,7 @@ function quoteClaim(game: GameType, tile: BoardTile) {
     territorial: true as const,
     buildMonths: duration / MINUTES_PER_MONTH,
     connectionMinute: game.date.minute + duration,
-    quoteKey: `territorial-v1:${tile.id}:${price}`,
+    quoteKey: `territorial-v1:${tile.id}:${price}:${duration}`,
   };
 }
 
@@ -1011,6 +1019,22 @@ export function multiplayerAdjacentClaimQuotes(game: GameType) {
   );
 }
 
+/** Ready can end setup without advancing the clock. Keep the phase on the receipt. */
+export function multiplayerClaimReceipt(
+  game: GameType,
+  {
+    tileId,
+    price,
+  }: Pick<TerritorialState["claims"][number], "tileId" | "price">,
+): TerritorialState["claims"][number] {
+  return {
+    tileId,
+    price,
+    minute: game.date.minute,
+    ...(game.multiplayer?.buildingStartingGrid && { setup: true }),
+  };
+}
+
 /** Use prospective rights for site and Hydro inventory pricing without spending cash. */
 export function withMultiplayerProjectClaims(
   game: GameType,
@@ -1030,11 +1054,7 @@ export function withMultiplayerProjectClaims(
         ...territory,
         claims: [
           ...territory.claims,
-          ...claims.map(({ tileId, price }) => ({
-            tileId,
-            price,
-            minute: game.date.minute,
-          })),
+          ...claims.map((claim) => multiplayerClaimReceipt(game, claim)),
         ],
       },
     },
@@ -1051,10 +1071,12 @@ export function multiplayerBorderConnection(
   const eligible = (game: GameType) => {
     if (completedBy === undefined) return multiplayerOwnedTileIds(game);
     const { startingTileIds, claims } = game.multiplayer!.territorial!;
-    const cutoff = completedBy - tileConnectionDuration(game.difficulty);
+
     return [
       ...startingTileIds,
-      ...claims.filter((c) => c.minute <= cutoff).map((c) => c.tileId),
+      ...claims
+        .filter((c) => claimConnectionMinute(c, game.difficulty) <= completedBy)
+        .map((c) => c.tileId),
     ];
   };
   const ownedB = new Set(eligible(gameB));

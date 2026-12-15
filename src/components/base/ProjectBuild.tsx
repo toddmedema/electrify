@@ -146,7 +146,14 @@ export default function ProjectBuild({
     () => quoteProject(game, project, candidate, regionalHydroSiteId),
     // The shared planning signature tracks fleet, date, rules and economics without repricing on every tick.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [pricingKey, project, candidate, regionalHydroSiteId, game.tutorialStep],
+    [
+      pricingKey,
+      project,
+      candidate,
+      regionalHydroSiteId,
+      game.tutorialStep,
+      startingGrid,
+    ],
   );
   const ready = quote?.facility ? quote : undefined;
   const connection = ready?.connection;
@@ -292,8 +299,7 @@ export default function ProjectBuild({
               <div>
                 <dt>{startingGrid ? "Online" : "Estimated online"}</dt>
                 <dd>
-                  {startingGrid &&
-                  payment.cash.online.minute <= game.date.minute
+                  {startingGrid
                     ? "Immediately"
                     : `${payment.cash.online.month} ${payment.cash.online.year}`}
                 </dd>
@@ -474,14 +480,18 @@ export default function ProjectBuild({
                     <dt>Transmission connection</dt>
                     <dd>
                       {price(connection.price)} ·{" "}
-                      {`${payment.cash.connects?.month} ${payment.cash.connects?.year}`}
+                      {startingGrid
+                        ? "Immediately"
+                        : `${payment.cash.connects?.month} ${payment.cash.connects?.year}`}
                     </dd>
                   </div>
                 </dl>
-                <p className="projectLoanTerms">
-                  Both start together. The facility comes online when both are
-                  ready.
-                </p>
+                {!startingGrid && (
+                  <p className="projectLoanTerms">
+                    Both start together. The facility comes online when both are
+                    ready.
+                  </p>
+                )}
               </>
             )}
             {ready &&

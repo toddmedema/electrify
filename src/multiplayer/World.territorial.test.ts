@@ -1814,9 +1814,14 @@ test.each([
     expect(!!site.connection).toBe(!buildingStartingGrid);
     expect(currentTick(built)!.cash).toBeCloseTo(before - required, 2);
     const claims = [
-      { tileId: candidate.id, price: claim.price, minute: game.date.minute },
+      {
+        tileId: candidate.id,
+        price: claim.price,
+        minute: game.date.minute,
+        ...(buildingStartingGrid && { setup: true }),
+      },
     ];
-    expect(built.multiplayer!.territorial!.claims).toMatchObject(claims);
+    expect(built.multiplayer!.territorial!.claims).toEqual(claims);
     expect(
       roomView(world, "1").game!.multiplayer!.tileOwners![candidate.id]?.seat,
     ).toBe("0");
@@ -2088,6 +2093,13 @@ test("Intern connects instantly in setup and takes one month after Ready at the 
   );
   for (const tile of expansionPath(world)) claim(world, "0", tile);
   expect(world.edges[0].disabled).toBe(false);
+  const legacy = save(world);
+  legacy.gameSchema = 42;
+  legacy.rules =
+    "coop-3-eab2e637f8c11b6322054a970d74194910618afb161f03be3c5fb3a78066154e";
+  for (const claim of legacy.grids[0].multiplayer!.territorial!.claims)
+    delete claim.setup;
+  expect(hydrateWorld(legacy).edges).toEqual(world.edges);
   world = hydrateWorld(save(world));
   const setup = roomView(world, "0").game!;
   expect(setup.multiplayer!.peers![0].connected).toBe(true);
@@ -2099,7 +2111,7 @@ test("Intern connects instantly in setup and takes one month after Ready at the 
     expect(send(world, seat.id, { kind: "ready" })).toBeUndefined();
   expect(world.grids[0].date.minute).toBe(setup.date.minute);
   expect(action(world, "0", "acquireTile", before)).toBeDefined();
-  claim(world, "0", id);
+  claim(world, "0", before.tileId);
   world = hydrateWorld(save(world));
   expect(world.edges[0].disabled).toBe(false);
   expect(

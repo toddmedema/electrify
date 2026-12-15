@@ -12,6 +12,13 @@ const connectionMonths: Record<DifficultyType, number> = {
 export const tileConnectionDuration = (difficulty: DifficultyType) =>
   connectionMonths[difficulty] * MINUTES_PER_MONTH;
 
+export function claimConnectionMinute(
+  claim: { minute: number; setup?: true },
+  difficulty: DifficultyType,
+) {
+  return claim.minute + (claim.setup ? 0 : tileConnectionDuration(difficulty));
+}
+
 export type TileConnection = {
   startedMinute: number;
   towerMinute: number;
@@ -32,7 +39,7 @@ export function facilityBuildConnectionMinute(
   const claim = game.multiplayer?.territorial?.claims.find(
     ({ tileId }) => tileId === facility.tileId,
   );
-  if (claim) return claim.minute + tileConnectionDuration(game.difficulty);
+  if (claim) return claimConnectionMinute(claim, game.difficulty);
   const receipts =
     game.territoryNetwork?.tilePurchases ?? game.regionalConnections;
   return receipts?.find(
@@ -54,13 +61,10 @@ export function pendingTileConnections(
   }[] = [
     ...(game.territoryNetwork?.tilePurchases ?? []),
     ...(game.regionalConnections ?? []),
-    ...(game.multiplayer?.territorial?.claims ?? []).map(
-      ({ tileId, minute }) => ({
-        tileId,
-        minute,
-        connectionMinute: minute + tileConnectionDuration(game.difficulty),
-      }),
-    ),
+    ...(game.multiplayer?.territorial?.claims ?? []).map((claim) => ({
+      ...claim,
+      connectionMinute: claimConnectionMinute(claim, game.difficulty),
+    })),
   ];
   for (const { tileId, minute, connectionMinute } of receipts) {
     if (connectionMinute !== undefined && connectionMinute > game.date.minute)
@@ -104,5 +108,6 @@ export function tileConnectionStatus(
 }
 
 export function formatConnectionDuration(months: number) {
+  if (months === 0) return "Instant";
   return `${months} ${months === 1 ? "month" : "months"}`;
 }

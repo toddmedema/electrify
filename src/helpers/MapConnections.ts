@@ -55,7 +55,6 @@ export function mapConnectionQuotes(
           const quote = connectable
             ? multiplayerClaimQuote(game, tile.id)
             : undefined;
-          // Claims are immediate and flat-priced, so they carry no lead time.
           return quote
             ? [
                 [

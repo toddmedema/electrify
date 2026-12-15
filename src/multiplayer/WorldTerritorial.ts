@@ -5,6 +5,7 @@ import {
   COAL_REPOWER_OPTIONS,
   validCompletedCoalRepower,
 } from "../helpers/CoalRepower";
+import { claimConnectionMinute } from "../helpers/TerritoryConnections";
 import { getDateFromMinute } from "../helpers/DateTime";
 import {
   GAS_CONVERSION_FIRST_YEAR,
@@ -151,9 +152,16 @@ export function validTerritorialOwnership(world: World, initial: World) {
       state.startingTileIds.map((tileId) => [tileId, 0]),
     );
     let lastMinute = 0;
+    let regularPlay = false;
     for (const receipt of state.claims) {
       if (
         !receipt ||
+        (receipt.setup !== undefined &&
+          (receipt.setup !== true ||
+            !world.spec.buildStartingGrid ||
+            receipt.minute !== initial.grids[index].date.minute ||
+            regularPlay)) ||
+        (multiplayer.buildingStartingGrid && !receipt.setup) ||
         taken.has(receipt.tileId) ||
         !Number.isFinite(receipt.price) ||
         receipt.price <= 0 ||
@@ -163,6 +171,7 @@ export function validTerritorialOwnership(world: World, initial: World) {
           receipt.price
       )
         return false;
+      if (!receipt.setup) regularPlay = true;
       lastMinute = receipt.minute;
       taken.add(receipt.tileId);
       rights.set(receipt.tileId, receipt.minute);
@@ -254,37 +263,30 @@ export function validTerritorialCrossing(
     !validMinute(minute, Math.min(a.date.minute, b.date.minute))
   )
     return false;
-  if (lines.every((line) => line && line.buildCost > 0)) {
-    // Paid crossings predate tile construction. Their endpoints had to be
-    // owned on the order date, even if another border is available today.
-    const [here, there] = [
-      multiplayerTerritoryTile(a, crossing.a),
-      multiplayerTerritoryTile(b, crossing.b),
-    ];
-    if (
-      !here ||
-      !there ||
-      territoryHexDistance(here, there) !== 1 ||
-      grids.some((grid, index) => {
-        const state = grid.multiplayer!.territorial!;
-        const tileId = index === 0 ? crossing.a : crossing.b;
-        return (
-          !state.startingTileIds.includes(tileId) &&
-          !state.claims.some((c) => c.tileId === tileId && c.minute <= minute)
-        );
-      })
-    )
-      return false;
-  } else {
-    const expectedCrossing = multiplayerBorderConnection(a, b, minute);
-    if (
-      !expectedCrossing ||
-      crossing.a !== expectedCrossing.a ||
-      crossing.b !== expectedCrossing.b ||
-      lines.some((line) => line?.buildCost !== 0)
-    )
-      return false;
-  }
+  // Additional instant purchases can create other valid borders in the same
+  // minute. Validate the installed pair, not today's first sorted neighbor.
+  const paid = lines.every((line) => line && line.buildCost > 0);
+  const here = multiplayerTerritoryTile(a, crossing.a);
+  const there = multiplayerTerritoryTile(b, crossing.b);
+  if (
+    !here ||
+    !there ||
+    territoryHexDistance(here, there) !== 1 ||
+    (!paid && lines.some((line) => line?.buildCost !== 0)) ||
+    grids.some((grid, index) => {
+      const state = grid.multiplayer!.territorial!;
+      const tileId = index === 0 ? crossing.a : crossing.b;
+      if (state.startingTileIds.includes(tileId)) return false;
+      const claim = state.claims.find((c) => c.tileId === tileId);
+      // Paid crossings predate the tile construction timer.
+      return (
+        !claim ||
+        (paid ? claim.minute : claimConnectionMinute(claim, grid.difficulty)) >
+          minute
+      );
+    })
+  )
+    return false;
   const inactive = !active;
   if (
     lines.some(

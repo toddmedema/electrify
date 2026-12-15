@@ -37,6 +37,7 @@ import {
   type TerritorialState,
   multiplayerBuildAvailability,
   multiplayerClaimQuote,
+  multiplayerClaimReceipt,
   multiplayerHydroAvailability,
   withMultiplayerProjectClaims,
 } from "../helpers/MultiplayerTerritory";
@@ -2463,11 +2464,7 @@ export const gameSlice = createSlice({
         )
           return;
         tick.cash -= quote.price;
-        territorial.claims.push({
-          tileId: quote.tileId,
-          minute: state.date.minute,
-          price: quote.price,
-        });
+        territorial.claims.push(multiplayerClaimReceipt(state, quote));
         refreshInterestRate(state, tick.cash);
         state.timeline = reforecastSupply(state, { simulated: true });
         logGameEvent(state, "BUILD", "Claimed land tile");
@@ -3155,25 +3152,14 @@ function applyBuildFacility(
   }
   const existingIds = new Set(state.facilities.map(({ id }) => id));
   const instant = state.multiplayer?.buildingStartingGrid === true;
-  const waitingForGrid = !!(
-    instant &&
-    placement?.tileId &&
-    (claim || pendingTileConnections(state).has(placement.tileId))
-  );
   if (claim && territorial) {
     now.cash -= claim.price;
-    territorial.claims.push({
-      tileId: claim.tileId,
-      price: claim.price,
-      minute: state.date.minute,
-    });
+    territorial.claims.push(multiplayerClaimReceipt(state, claim));
   }
   logGameEvent(
     state,
     "BUILD",
-    instant && !waitingForGrid
-      ? `${built.name} is online`
-      : buildStartedMessage(built),
+    instant ? `${built.name} is online` : buildStartedMessage(built),
     {
       importance: "NOTABLE",
       actionTarget: { card: "FACILITIES", view: "FLEET" },
@@ -3182,7 +3168,6 @@ function applyBuildFacility(
   state = buildFacilityHelper(state, built, {
     financed: payload.financed,
     instant,
-    waitingForGrid,
   });
   const added = state.facilities.find(({ id }) => !existingIds.has(id));
   if (!added) return false;
@@ -7802,7 +7787,6 @@ function buildFacilityHelper(
     financed,
     newGame = false,
     instant = false,
-    waitingForGrid = false,
     initialAgeYears = 0,
     initialReservoirFraction = 0.5,
     hydroSiteId,
@@ -7810,7 +7794,6 @@ function buildFacilityHelper(
     financed: boolean;
     newGame?: boolean;
     instant?: boolean;
-    waitingForGrid?: boolean;
     initialAgeYears?: number;
     initialReservoirFraction?: number;
     hydroSiteId?: string;
@@ -7889,12 +7872,8 @@ function buildFacilityHelper(
       lifetimeExpenses: 0,
       lifetimeStarts: newGame ? startingFacilityStarts(g, initialAgeYears) : 0,
       id: nextFacilityId(state),
-      ...openingOutput(g, newGame || (instant && !waitingForGrid)),
-      yearsToBuildLeft: waitingForGrid
-        ? AWAITING_TILE_CONNECTION
-        : newGame || instant
-          ? 0
-          : g.yearsToBuild,
+      ...openingOutput(g, newGame || instant),
+      yearsToBuildLeft: newGame || instant ? 0 : g.yearsToBuild,
       // Resolved from the quote rather than recomputed later, so a standing plant keeps the
       // embodied emissions of the year it was actually built. The starting fleet was built
       // before the run opened and carries none: nothing of it is emitted on the player's watch.
@@ -7905,7 +7884,7 @@ function buildFacilityHelper(
             (g.constructionKgco2ePerWh || 0) * (g.peakWh || 0),
       minuteCreated: state.date.minute,
       minuteOperational:
-        newGame || (instant && !waitingForGrid)
+        newGame || instant
           ? state.date.minute - initialAgeYears * DAYS_PER_YEAR * 24 * 60
           : undefined,
     } as FacilityOperatingType;

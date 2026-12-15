@@ -609,7 +609,8 @@ a fresh whole-match checkpoint from the host before leaving.
 In non-territorial co-op, every company starts with an operating intertie to every other player,
 including islands. Four companies have three peer connections each and six shared physical
 connections overall. Each connection has a fixed capacity and maintenance cost. In local and online
-territorial games, a new tile takes one to six game months to connect, depending on difficulty.
+territorial games, tiles connect instantly during **Build your own** setup. After setup, a new
+tile takes one to six game months to connect, depending on difficulty.
 Trade opens automatically when two companies have connected tiles that share an edge. The
 companies pay for their own tiles and share maintenance costs. There’s no extra construction
 charge at the border.
