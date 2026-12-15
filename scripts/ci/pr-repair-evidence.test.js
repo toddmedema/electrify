@@ -153,3 +153,16 @@ test("unclassified flaky output keeps a failed phase independent while passed ph
     1,
   );
 });
+
+test("inventory can identify details omitted from bounded CI diagnostics", () => {
+  const log = Array.from({ length: 12 }, (_, i) => [
+    job + "\tstep\t● test " + i,
+    job + "\tstep\tgate " + i + ": FAILED",
+  ])
+    .flat()
+    .join("\n");
+  const [item] = failureEvidence(run, log, [job]).jobs;
+  assert.equal(item.tests.length, 10);
+  assert.equal(item.gates.length, 8);
+  assert.deepEqual(item.omitted, { gates: 4, tests: 2 });
+});

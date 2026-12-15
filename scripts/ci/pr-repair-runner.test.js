@@ -108,16 +108,19 @@ test(
     git("add", "scripts", "package.json");
     commit("base harness");
     const base = git("rev-parse", "HEAD");
-    writeFileSync(
-      path.join(root, "scripts/dev/run.js"),
-      "require('node:fs').writeFileSync('candidate-ran','1'); process.exit(0);\n",
-    );
-    git("add", "scripts/dev/run.js");
-    commit("candidate harness");
-    const head = git("rev-parse", "HEAD");
+    const helper = path.join(root, ".git", "runner.cjs");
+    writeFileSync(helper, readFileSync(runner));
+    const scope = {
+      pr: 1,
+      head: base,
+      base,
+      items: [{ job: "build" }, { owner: "PRRT_1" }],
+    };
+    const scopeFile = path.join(root, ".git", "pr-repair-scope.json");
+    writeFileSync(scopeFile, JSON.stringify(scope));
     const call = (...args) =>
       JSON.parse(
-        execFileSync(process.execPath, [runner, ...args], {
+        execFileSync(process.execPath, [helper, ...args], {
           cwd: root,
           env: {
             ...process.env,
@@ -128,6 +131,34 @@ test(
           timeout: 24_000,
         }),
       );
+    const plan = path.join(root, ".git", "plan.json");
+    const group = {
+      items: [1, 2],
+      cause: "shared export",
+      callers: "dev and CI",
+      checks: "types",
+    };
+    const record = (overrides) => {
+      writeFileSync(plan, JSON.stringify([{ ...group, ...overrides }]));
+      return call("inventory", plan);
+    };
+    assert.throws(() => call("start", "--base", base), /Record an inventory/);
+    assert.throws(() => record({ items: [1] }), /Missing inventory items: 2/);
+    assert.throws(() => record({ items: [2, 2] }), /repeated inventory item/);
+    assert.throws(() => record({ callers: " " }), /callers and checks/);
+    assert.deepEqual(record({}), { items: 2, groups: 1 });
+    writeFileSync(scopeFile, JSON.stringify({ ...scope, pr: 2 }));
+    assert.throws(() => call("start", "--base", base), /does not match/);
+    writeFileSync(scopeFile, JSON.stringify(scope));
+    writeFileSync(
+      path.join(root, "scripts/dev/run.js"),
+      "require('node:fs').writeFileSync('candidate-ran','1'); process.exit(0);\n",
+    );
+    assert.throws(() => record({}), /clean input head/);
+    git("add", "scripts/dev/run.js");
+    commit("candidate harness");
+    const head = git("rev-parse", "HEAD");
+    assert.throws(() => record({}), /clean input head/);
     for (const repeated of [["--base", base], [`--base=${base}`]])
       assert.throws(
         () => call("start", "--base", base, "--gate", "types", ...repeated),

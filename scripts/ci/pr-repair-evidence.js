@@ -270,7 +270,15 @@ function failureEvidence(run, log, failed) {
       .slice(0, 8)
       .map(({ job, gates, tests, assertions, reproduce: commands }) => ({
         job,
-        gates: gates.slice(0, 8).map(redact),
+        ...(gates.length > 8 || tests.length > 10
+          ? {
+              omitted: {
+                gates: Math.max(0, gates.length - 8),
+                tests: Math.max(0, tests.length - 10),
+              },
+            }
+          : {}),
+        gates: gates.slice(0, 8).map((gate) => redact(gate).slice(0, 350)),
         tests: tests.slice(0, 10).map((test) => redact(test).slice(0, 350)),
         assertions: assertions.slice(0, 5).map((entry) => ({
           ...entry,

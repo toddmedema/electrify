@@ -65,6 +65,69 @@ function logTail(log, bytes = 3_000) {
   }
 }
 
+// This is a planning guard inside the sandbox, never delivery authorization.
+// Keep the agent's notes outside the checkout and out of validation arguments.
+const scopePath = path.join(__dirname, "pr-repair-scope.json");
+const inventoryPath = path.join(__dirname, "pr-repair-inventory.json");
+
+function inventory(file, base) {
+  const scope = JSON.parse(fs.readFileSync(scopePath, "utf8"));
+  const { head, items } = scope;
+  const digest = crypto
+    .createHash("sha256")
+    .update(JSON.stringify(scope))
+    .digest("hex");
+  let groups;
+  if (file) {
+    if (
+      gitText(["rev-parse", "HEAD"]).trim() !== head ||
+      gitText(["status", "--porcelain"]).trim()
+    )
+      throw new Error(
+        "Record the inventory on the clean input head before any merge or repair.",
+      );
+    groups = JSON.parse(fs.readFileSync(file, "utf8"));
+  } else {
+    if (scope.base !== base || !fs.existsSync(inventoryPath))
+      throw new Error(
+        "Record an inventory for this base before starting validation.",
+      );
+    const saved = JSON.parse(fs.readFileSync(inventoryPath, "utf8"));
+    if (
+      saved.digest !== digest ||
+      spawnSync("git", ["merge-base", "--is-ancestor", head, "HEAD"]).status !==
+        0
+    )
+      throw new Error("Inventory does not match this repair snapshot.");
+    groups = saved.groups;
+  }
+  if (!Array.isArray(groups) || !groups.length)
+    throw new Error("Supply an array of inventory groups.");
+  const missing = new Set(items.map((_, i) => i + 1));
+  for (const group of groups) {
+    if (
+      !Array.isArray(group?.items) ||
+      !group.items.length ||
+      ![group.cause, group.callers, group.checks].every(
+        (value) => typeof value === "string" && value.trim(),
+      )
+    )
+      throw new Error(
+        "Each inventory group needs item numbers, cause, callers and checks.",
+      );
+    for (const id of group.items)
+      if (!missing.delete(id))
+        throw new Error("Unknown or repeated inventory item number.");
+  }
+  if (missing.size)
+    throw new Error("Missing inventory items: " + [...missing].join(", "));
+  if (file)
+    fs.writeFileSync(inventoryPath, JSON.stringify({ digest, groups }), {
+      mode: 0o600,
+    });
+  return { items: items.length, groups: groups.length };
+}
+
 async function start(root, self, args) {
   const base = args[0] === "--base" && args[1];
   if (
@@ -79,6 +142,7 @@ async function start(root, self, args) {
     throw new Error(
       "--reproduce is red evidence only; it cannot produce a hosted validation pass.",
     );
+  inventory(null, base);
   const head = spawnSync("git", ["rev-parse", "--verify", "HEAD"], {
     encoding: "utf8",
   }).stdout?.trim();
@@ -461,6 +525,10 @@ function validate(directory, run, head, args) {
 
 async function main([command, run, ...args]) {
   const root = runsRoot();
+  if (command === "inventory" && run && !args.length) {
+    process.stdout.write(JSON.stringify(inventory(run)) + "\n");
+    return;
+  }
   if (command === "start") {
     fs.mkdirSync(root, { recursive: true });
     const status = await start(root, __filename, [run, ...args]);
