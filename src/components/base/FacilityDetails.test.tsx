@@ -740,6 +740,9 @@ it("requires a new review if the retrofit price changes while the dialog is open
   const onRenew = jest.fn();
   const view = render(details(game, oil, jest.fn(), { onRenew }));
   fireEvent.click(screen.getByRole("button", { name: /^Retrofit / }));
+  expect(screen.getByRole("dialog")).toHaveAccessibleDescription(
+    /reset the age/,
+  );
   const later = {
     ...oil,
     minuteOperational: oil.minuteOperational! - MINUTES_PER_MONTH,

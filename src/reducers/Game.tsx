@@ -1,4 +1,4 @@
-import { reviewedRenewal } from "../helpers/FacilityRenewal";
+import { reviewedRenewal, renewalTerms } from "../helpers/FacilityRenewal";
 import {
   hasCompactTutorialMap,
   tutorialStartingTile,
@@ -266,7 +266,6 @@ import {
   summarizeTimeline,
 } from "../helpers/DateTime";
 import {
-  facilityBookValue,
   facilityCashBack,
   facilityMaintenanceCost,
   facilityPermanentlyShutdown,
@@ -1484,7 +1483,7 @@ function scheduledStoryCacheKey(date: DateType, state: GameType): string {
             facility.peakW,
             facility.yearsToBuildLeft <= 0,
             facility.paused,
-            facility.minuteOperational,
+            facility.renewal?.minute ?? facility.minuteOperational,
             facility.minuteCreated,
             facility.startingAssetId,
           ].join(":"),
@@ -2253,19 +2252,10 @@ export const gameSlice = createSlice({
       if (!reviewed || !now) return;
       const { facility, cost } = reviewed;
       const minute = state.date.minute;
-      const previousValue = facilityBookValue(facility, minute);
-      facility.renewal = {
-        minute,
-        retainedDepreciation: Math.max(
-          0,
-          facility.buildCost - previousValue - cost,
-        ),
-      };
+      const { renewal, valueGain } = renewalTerms(facility, minute, cost);
+      facility.renewal = renewal;
       now.cash -= cost;
-      now.netWorth +=
-        (facilityBookValue(facility, minute) - previousValue) *
-          (facility.cashBackMultiplier ?? 1) -
-        cost;
+      now.netWorth += valueGain - cost;
       now.expensesOM += cost;
       facility.lifetimeExpenses += cost;
       recordRetrofitTransaction(state, facility.id, "renewal", cost);

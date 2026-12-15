@@ -30,19 +30,30 @@ const FULL_LIFE_SHARE: Record<FuelNameType, number> = {
   // https://www.cbip.org/8t_%20R%26D_Conference_Feb_2024/Data/Power/PP6-%20%202.pdf#page=11
   Sun: 0.8,
   // Keep long-lived civil works, replace machinery (IEA Hydropower Special Market
-  // Report, fig. 2.2).
+  // Report, fig. 2.1, large-hydro proxy).
   Hydro: 0.3,
-  // Assume well reuse with workovers for both types. Drilling can account
-  // for half or more of capital (NREL, 2022 GETEM Geothermal Drilling Cost).
+  // Both geothermal technologies assume reusable wells. Drilling represents
+  // 30–57% of capital (IRENA, Renewable Power Generation Costs in 2024, p.160).
   Geothermal: 0.45,
 };
 
 function fullLifeShare(facility: FacilityOperatingType) {
   if (isStorage(facility)) {
-    if (facility.peakW === storagePowerW("Pumped Hydro", facility.peakWh))
+    // Inherited sites may have a different duration. Use duration as a fallback for local labels.
+    if (
+      facility.name === "Pumped Hydro" ||
+      facility.peakW === storagePowerW("Pumped Hydro", facility.peakWh)
+    )
       return FULL_LIFE_SHARE.Hydro;
+    // Form Energy's installed cost includes discounted repowering (NY study, Table B1).
+    // Estimate one 65% refit at year 20 discounted at 5%: 0.65 / (1 + 0.65 / 1.05^20).
+    if (
+      facility.name === "Iron-Air Battery" ||
+      facility.peakW === storagePowerW("Iron-Air Battery", facility.peakWh)
+    )
+      return 0.52;
     // Packs account for 56% of four-hour installed cost. Allow for fitting and
-    // commissioning, using the same estimate for iron-air pending operating data.
+    // commissioning of new lithium-ion packs.
     // https://docs.nlr.gov/docs/fy21osti/78882.pdf#page=83
     return 0.65;
   }
@@ -66,8 +77,12 @@ export function retrofitCost(
     facilityPermanentlyShutdown(facility, minute)
   )
     return undefined;
-  const age = facilityAgeYears(facility, minute) / facility.lifespanYears;
-  if (age <= 0.5 || !Number.isFinite(age)) return undefined;
+  const years = facilityAgeYears(facility, minute);
+  if (years <= facility.lifespanYears / 2 || !Number.isFinite(years))
+    return undefined;
+  // Eligibility is immediate. Quote completed service months so a co-op
+  // purchase doesn't go stale on every host tick.
+  const age = Math.floor(years * 12) / (12 * facility.lifespanYears);
   const full = fullLifeShare(facility);
   // Scale the work to years restored. Beyond design life, progressively less
   // hardware is reusable, approaching (but never exceeding) full replacement.

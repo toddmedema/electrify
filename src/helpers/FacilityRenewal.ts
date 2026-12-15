@@ -1,6 +1,28 @@
-import type { GameType, RenewFacilityAction } from "../Types";
-import { currentTick } from "./GameSelectors";
+import { facilityBookValue } from "./Financials";
+import type {
+  FacilityOperatingType,
+  GameType,
+  RenewFacilityAction,
+} from "../Types";
+import { currentCash } from "./GameSelectors";
 import { retrofitCost } from "./Retrofit";
+
+/** Only the paid work can reverse prior depreciation. Keep construction costs intact. */
+export function renewalTerms(
+  facility: FacilityOperatingType,
+  minute: number,
+  cost: number,
+) {
+  const depreciation = Math.max(
+    0,
+    facility.buildCost - facilityBookValue(facility, minute),
+  );
+  return {
+    renewal: { minute, retainedDepreciation: Math.max(0, depreciation - cost) },
+    valueGain:
+      Math.min(depreciation, cost) * (facility.cashBackMultiplier ?? 1),
+  };
+}
 
 /** Re-price at the point of purchase, including commands arriving late in co-op. */
 export function reviewedRenewal(game: GameType, payload: unknown) {
@@ -12,7 +34,7 @@ export function reviewedRenewal(game: GameType, payload: unknown) {
   if (
     cost === undefined ||
     cost !== request.quotedCost ||
-    !((currentTick(game)?.cash ?? -1) >= cost)
+    currentCash(game) < cost
   )
     return;
   return { facility, cost };
