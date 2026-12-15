@@ -26,6 +26,5 @@ export const TUTORIAL_UI_SELECTORS: Record<TutorialUiIdType, string[]> = {
   gridStatus: [".gridStatusButton"],
   balance: [".gameBalance"],
   mapLayers: [".territoryMapLayerToggle"],
-  rapidConnection: [".territoryMapBuyToggle"],
   sidePanes: ["#insightsPane", "#eventsPane"],
 };

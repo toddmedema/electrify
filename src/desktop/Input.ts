@@ -293,9 +293,6 @@ export function startDesktopInput(
         const entry =
           (couchSeat ? mapViewport(inputScope()) : null) ??
           mapControls.find((control) =>
-            control.matches(".territoryMapBuyToggle"),
-          ) ??
-          mapControls.find((control) =>
             control.matches(".territoryMapLayerToggle"),
           );
         entry?.focus({ preventScroll: true });
@@ -469,7 +466,9 @@ export function startDesktopInput(
             ...(uiState.snackbarQueue ?? []),
           ];
           const toast = !activeTool(scope)
-            ? notices.find((notice) => notice.routine && notice.id !== undefined)
+            ? notices.find(
+                (notice) => notice.routine && notice.id !== undefined,
+              )
             : undefined;
           if (toast) {
             store.dispatch(snackbarDismiss(toast.id!));

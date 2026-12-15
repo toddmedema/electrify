@@ -82,36 +82,26 @@ function show(onCloseProject?: (event: KeyboardEvent) => void) {
   };
 }
 
-it.each([false, true])(
-  "closes inspection from controller help with buying mode %s, then releases Escape",
-  (buying) => {
-    show();
-    const buy = screen.getByRole("button", { name: "Rapid connection mode" });
-    // JSDOM returns no client rects even for a visible toolbar button.
-    expect(buy).toBeVisible();
-    jest
-      .spyOn(buy, "getClientRects")
-      .mockReturnValue([{}] as unknown as DOMRectList);
-    if (buying) fireEvent.click(buy);
-    const outside = screen.getByRole("button", { name: "Controller help" });
-    act(() => outside.focus());
-    expect(outside).toHaveFocus();
-    expect(fireEvent.keyDown(outside, { key: "Escape" })).toBe(false);
-    expect(
-      screen.queryByRole("dialog", { name: "City" }),
-    ).not.toBeInTheDocument();
-    expect(buy).toHaveAttribute("aria-pressed", "false");
-    const tiles = screen
-      .getAllByRole("button")
-      .filter((button) => button.hasAttribute("data-map-target"));
-    expect(
-      tiles.filter((tile) => tile.getAttribute("aria-pressed") === "true"),
-    ).toHaveLength(0);
-    expect(tiles.filter((tile) => tile.tabIndex === 0)).toHaveLength(1);
-    expect(buy).toHaveFocus();
-    expect(fireEvent.keyDown(buy, { key: "Escape" })).toBe(true);
-  },
-);
+it("closes the front inspection from outside the map, then releases Escape", () => {
+  show();
+  const layers = screen.getByRole("button", { name: "Map layers" });
+  const outside = screen.getByRole("button", { name: "Controller help" });
+  act(() => outside.focus());
+  expect(outside).toHaveFocus();
+  expect(fireEvent.keyDown(outside, { key: "Escape" })).toBe(false);
+  expect(
+    screen.queryByRole("dialog", { name: "City" }),
+  ).not.toBeInTheDocument();
+  const tiles = screen
+    .getAllByRole("button")
+    .filter((button) => button.hasAttribute("data-map-target"));
+  expect(
+    tiles.filter((tile) => tile.getAttribute("aria-pressed") === "true"),
+  ).toHaveLength(0);
+  expect(tiles.filter((tile) => tile.tabIndex === 0)).toHaveLength(1);
+  expect(layers).toHaveFocus();
+  expect(fireEvent.keyDown(layers, { key: "Escape" })).toBe(true);
+});
 
 it("lets the open project own Escape and keep the focus it restores", () => {
   const closeProject = jest.fn();

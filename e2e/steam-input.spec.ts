@@ -307,7 +307,7 @@ async function selectMapTile(page: Page, id: TerritoryTileId) {
       .count())
   ) {
     const entry = page.getByRole("button", {
-      name: "Rapid connection mode",
+      name: "Map layers",
       exact: true,
     });
     await expect(page.locator("html")).toHaveAttribute(
@@ -1581,7 +1581,7 @@ test("controller reviews, cancels and confirms a utility acquisition", async ({
     page.locator('[data-map-target][aria-pressed="true"]'),
   ).toHaveCount(0);
   await expect(
-    page.getByRole("button", { name: "Rapid connection mode", exact: true }),
+    page.getByRole("button", { name: "Map layers", exact: true }),
   ).toBeFocused();
   const saved = await readSavedGame(page);
   expect(
@@ -1726,7 +1726,7 @@ async function cycleTools(page: Page, floating: boolean) {
   await input(page, "back");
   await expect(page.locator(".tileWorkspaceSurface")).toHaveCount(0);
   await expect(
-    page.getByRole("button", { name: "Rapid connection mode", exact: true }),
+    page.getByRole("button", { name: "Map layers", exact: true }),
   ).toBeFocused();
   // The right stick aims the map's hover at the centered tile, and the view follows it.
   const stage = map.locator(".territoryMapStage");
@@ -1764,32 +1764,32 @@ async function startControllerMapAtToolbar(page: Page) {
     page.getByRole("region", { name: "Scenario", exact: true }),
   ).toBeVisible();
   await input(page, "nextPane");
-  const buy = page.getByRole("button", {
-    name: "Rapid connection mode",
+  const layers = page.getByRole("button", {
+    name: "Map layers",
     exact: true,
   });
-  await expect(buy).toBeFocused();
-  return buy;
+  await expect(layers).toBeFocused();
+  return layers;
 }
 
-test("controller toggles rapid connection mode and returns from map geography to navigation", async ({
+test("controller toggles the map layers and returns from map geography to navigation", async ({
   page,
 }) => {
-  const buy = await startControllerMapAtToolbar(page);
+  const layers = await startControllerMapAtToolbar(page);
   await selectMapTile(page, "champlain:city");
   await input(page, "back");
-  await expect(buy).toBeFocused();
+  await expect(layers).toBeFocused();
   await input(page, "confirm");
-  await expect(buy).toHaveAttribute("aria-pressed", "true");
-  await expect(buy).toBeFocused();
-  await input(page, "confirm");
-  await expect(buy).toHaveAttribute("aria-pressed", "false");
+  await expect(layers).toHaveAttribute("aria-expanded", "true");
+  await expect(layers).toBeFocused();
+  await input(page, "back");
+  await expect(layers).toHaveAttribute("aria-expanded", "false");
   await input(page, "confirm");
   const tile = await selectMapTile(page, "green-uplands:site-0");
   await input(page, "back");
-  await expect(buy).toHaveAttribute("aria-pressed", "false");
+  await expect(layers).toHaveAttribute("aria-expanded", "false");
   await expect(tile).toHaveAttribute("aria-pressed", "false");
-  await expect(buy).toBeFocused();
+  await expect(layers).toBeFocused();
   await select(
     page,
     page.getByRole("button", { name: "Programs", exact: true }),
@@ -1803,23 +1803,25 @@ test("controller toggles rapid connection mode and returns from map geography to
 test("controller buys one map tile, saves its receipt and returns to navigation", async ({
   page,
 }) => {
-  const buy = await startControllerMapAtToolbar(page);
-  await input(page, "confirm");
+  const layers = await startControllerMapAtToolbar(page);
   const tile = await selectMapTile(page, "green-uplands:site-0");
   const before = await readSavedGame(page);
   expect(before?.territoryNetwork?.tilePurchases).toHaveLength(0);
-  await expect(tile).toHaveAttribute("data-purchasable", "true");
+  await expect(tile).not.toHaveAttribute("data-purchasable");
+  await input(page, "confirm");
+  const surface = page.locator(".tileWorkspaceSurface");
+  await expect(surface).toBeVisible();
+  const connect = surface.getByRole("button", { name: /^Connect \(/ });
+  await select(page, connect);
   await input(page, "confirm");
   await expect(tile).toHaveAttribute("data-owned", "true");
-  await expect(page.locator(".territoryMapViewport")).toBeFocused();
-  await expect(buy).toHaveAttribute("aria-pressed", "true");
   expect((await readSavedGame(page))?.territoryNetwork?.tilePurchases).toEqual([
     expect.objectContaining({ tileId: "green-uplands:site-0" }),
   ]);
   await input(page, "back");
-  await expect(buy).toHaveAttribute("aria-pressed", "false");
+  await expect(surface).toHaveCount(0);
   await expect(tile).toHaveAttribute("aria-pressed", "false");
-  await expect(buy).toBeFocused();
+  await expect(layers).toBeFocused();
   await select(
     page,
     page.getByRole("button", { name: "Programs", exact: true }),

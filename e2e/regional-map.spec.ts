@@ -5,10 +5,12 @@ import {
   openCustomSetup,
   openFacilityInspectorDetails,
   selectRegionalMapFacility,
+  selectTerritoryMapTile,
   setMapProjectCapacity,
   showMapFacilityStatus,
 } from "./layout";
 import { wToSliderTick } from "../src/helpers/BuildSizing";
+import { regionalMapViews } from "../src/helpers/RegionalMap";
 import { editSavedGame, readSavedGame, waitForSavedGame } from "./save-fixture";
 import { reviewScreenshot } from "./review-screenshot";
 
@@ -273,20 +275,23 @@ test("regional map starts with two connected sites and keeps Fleet and intertie 
   const canvas = map.locator("canvas.territory3DCanvas");
   await expect(canvas).toHaveAttribute("data-renderer", "ready");
   // Every map prices connections, not only Across the Valley.
-  const rapid = map.getByRole("button", { name: "Rapid connection mode" });
-  await expect(rapid).toBeInViewport();
-  await rapid.click();
-  await expect(rapid).toHaveAttribute("aria-pressed", "true");
   await expect(
-    map
-      .getByRole("button", { name: /^(Connect|Inspect) .* · General site/ })
-      .first(),
+    map.getByRole("button", { name: "Rapid connection mode" }),
+  ).toHaveCount(0);
+  const layers = map.getByRole("button", { name: "Map layers" });
+  await expect(layers).toBeInViewport();
+  const before = (await readSavedGame(page))!;
+  const connectionSite = regionalMapViews(before).find(
+    ({ tile, connectable, owned }) => connectable && !owned && !tile.city,
+  )!.tile;
+  await selectTerritoryMapTile(page, connectionSite, map);
+  const surface = page.locator(".tileWorkspaceSurface");
+  await expect(surface).toBeVisible();
+  await expect(
+    surface.getByRole("button", { name: /^Connect \(/ }),
   ).toBeVisible();
-  await rapid.click();
-  await expect(rapid).toHaveAttribute("aria-pressed", "false");
-  await expect(
-    map.getByRole("button", { name: "Map layers" }),
-  ).toBeInViewport();
+  await surface.getByRole("button", { name: "Close tile" }).click();
+  await expect(surface).toBeHidden();
   const city = map.getByRole("button", {
     name: "Inspect San Francisco on map",
     exact: true,
@@ -320,7 +325,7 @@ test("regional map starts with two connected sites and keeps Fleet and intertie 
   await expect(cityDetails).toHaveCount(0);
   await expect(city).toHaveAttribute("aria-pressed", "false");
   // Escape returns to the map's entry control, the same one the Valley uses.
-  await expect(stacked ? city : rapid).toBeFocused();
+  await expect(stacked ? city : layers).toBeFocused();
 
   if (page.viewportSize()!.width >= 1000) {
     const plant = map.locator("[data-map-facility]").first();

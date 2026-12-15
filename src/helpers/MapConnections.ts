@@ -7,13 +7,12 @@ import {
 import {
   ownsRegionalTile,
   regionalConnectionQuote,
-  regionalConnectionQuotes,
 } from "./RegionalConnections";
 import {
   regionalConnectionTerrain,
   regionalTileCoordinates,
 } from "./RegionalMap";
-import { tilePurchaseQuote, tilePurchaseQuotes } from "./Territories";
+import { tilePurchaseQuote } from "./Territories";
 import { hasTerritoryNetwork, ownsTerritoryTile } from "./TerritoryTiles";
 import type { TerritoryTileView } from "./TerritoryMapState";
 
@@ -42,36 +41,6 @@ export const mapConnectionQuote = (game: GameType, tileId: TerritoryTileId) => {
       return regionalConnectionQuote(game, tileId);
   }
 };
-
-/** Quotes for the displayed board, sharing one ownership pass. */
-export function mapConnectionQuotes(
-  game: GameType,
-  views: readonly TerritoryTileView[],
-) {
-  switch (mapConnectionMode(game)) {
-    case "territorial":
-      return new Map(
-        views.flatMap(({ tile, connectable }) => {
-          const quote = connectable
-            ? multiplayerClaimQuote(game, tile.id)
-            : undefined;
-          // Claims are immediate and flat-priced, so they carry no lead time.
-          return quote
-            ? [
-                [
-                  tile.id,
-                  { ...quote, benefit: "general" as const, customers: 0 },
-                ] as const,
-              ]
-            : [];
-        }),
-      );
-    case "network":
-      return tilePurchaseQuotes(game, views);
-    case "regional":
-      return regionalConnectionQuotes(game, views);
-  }
-}
 
 export function ownsMapTile(game: GameType, tileId: TerritoryTileId): boolean {
   switch (mapConnectionMode(game)) {

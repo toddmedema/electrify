@@ -317,8 +317,8 @@ test("TV controllers join, pick separate logos and start in a different region",
   await test.step("Back from a stick-aimed tile restores map control", async () => {
     const p1 = couch.seats.get("local-p1")!.page;
     const p2 = couch.seats.get("local-p2")!.page;
-    const rapidConnection = p2.getByRole("button", {
-      name: "Rapid connection mode",
+    const layers = p2.getByRole("button", {
+      name: "Map layers",
       exact: true,
     });
     const inspector = p2.locator(".tileWorkspaceInspector");
@@ -334,13 +334,14 @@ test("TV controllers join, pick separate logos and start in a different region",
     await expect(inspector).toBeVisible();
     await couch.input({ "202": ["back"] });
     await expect(inspector).toBeHidden();
-    await expect(rapidConnection).toBeFocused();
+    await expect(layers).toBeFocused();
     await couch.input({ "202": ["confirm"] });
-    await expect(rapidConnection).toHaveAttribute("aria-pressed", "true");
+    await expect(layers).toHaveAttribute("aria-expanded", "true");
+    await expect(p2.getByRole("dialog", { name: "Map layers" })).toBeVisible();
     await expect(inspector).toBeHidden();
     await expect(
-      p1.getByRole("button", { name: "Rapid connection mode" }),
-    ).toHaveAttribute("aria-pressed", "false");
+      p1.getByRole("button", { name: "Map layers", exact: true }),
+    ).toHaveAttribute("aria-expanded", "false");
     await info.attach(
       "repair-proof:Back from a stick-aimed tile restores map control",
       {

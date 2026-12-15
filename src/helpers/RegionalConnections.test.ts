@@ -16,10 +16,10 @@ import { HEX_NEIGHBORS } from "./HexNeighbors";
 import {
   mapConnectionMode,
   mapConnectionQuote,
-  mapConnectionQuotes,
   ownsMapTile,
   unavailableMapConnectionReason,
 } from "./MapConnections";
+import { tilePurchaseQuotes } from "./Territories";
 import { regionalConnectionQuotes } from "./RegionalConnections";
 import {
   projectMapSites,
@@ -75,8 +75,13 @@ describe("connecting tiles in every scenario", () => {
     "offers $name a priced connection that the reducer accepts",
     (scenario) => {
       const game = richGame(createGame({ scenarioId: scenario.id, scenario }));
-      expect(["network", "regional"]).toContain(mapConnectionMode(game));
-      const quotes = mapConnectionQuotes(game, boardViews(game));
+      const mode = mapConnectionMode(game);
+      expect(["network", "regional"]).toContain(mode);
+      const views = boardViews(game);
+      const quotes =
+        mode === "regional"
+          ? regionalConnectionQuotes(game, views)
+          : tilePurchaseQuotes(game, views);
       expect(quotes.size).toBeGreaterThan(0);
       const quote = [...quotes.values()][0];
       expect(quote.price).toBeGreaterThan(0);
@@ -368,7 +373,7 @@ describe("connecting tiles in every scenario", () => {
     expect(adjacent).toMatchObject({ owned: false, reserved: false });
     expect(adjacent.tile.city).toBeFalsy();
     expect(["ocean", "lake", "river"]).not.toContain(adjacent.tile.terrain);
-    const quote = mapConnectionQuotes(expanded, views).get(tileId);
+    const quote = regionalConnectionQuotes(expanded, views).get(tileId);
     return { expanded, adjacent, quote, tileId };
   }
 

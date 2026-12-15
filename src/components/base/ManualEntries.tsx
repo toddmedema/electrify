@@ -1588,7 +1588,7 @@ export const MANUAL_ENTRIES: ManualEntryType[] = [
           <strong>Connect &amp; build</strong> isn't offered, connect the tile
           first and build there once its tower is live, one to six months later
           depending on difficulty. Prices grow with distance from the city and
-          with rough terrain. Rapid connection mode shows each price on the map.
+          with rough terrain. Select a tile to see its price and connect it.
         </p>
         <p>
           Terrain affects what fits on a site and can change the cost, build

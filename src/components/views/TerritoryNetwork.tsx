@@ -252,13 +252,7 @@ function TileNetwork(props: Props) {
           customScenario: game.customScenario,
           tutorialStep: reviewedStep,
         })?.phase;
-  const previewConnections =
-    tutorialStep?.phase === "CONNECTION_PRICES" ||
-    reviewedPhase === "CONNECTION_PRICES";
-  const canBuyConnection =
-    !previewConnections &&
-    reviewedStep === undefined &&
-    !tutorialUi?.hideUi?.includes("rapidConnection");
+  const canBuyConnection = reviewedStep === undefined;
   const canOperateFacility =
     reviewedStep === undefined &&
     !tutorialUi?.hideUi?.includes("facilityActions");
@@ -562,7 +556,7 @@ function TileNetwork(props: Props) {
     const target =
       regional || territorial || tile?.contains(hit ?? null)
         ? tile
-        : map.current.querySelector<HTMLElement>(".territoryMapBuyToggle");
+        : map.current.querySelector<HTMLElement>(".territoryMapLayerToggle");
     restoringFocus.current = true;
     target?.focus({ preventScroll: true });
     restoringFocus.current = false;
@@ -938,8 +932,6 @@ function TileNetwork(props: Props) {
           dismissInspectionOnBlank={!!view && !planning}
           projectPlanning={showingLiveProject}
           projectPending={projectPending}
-          previewConnections={previewConnections}
-          canBuyConnection={canBuyConnection}
           project={mapProject}
           projectSites={projectSites}
           onProjectDrop={

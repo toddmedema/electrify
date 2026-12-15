@@ -33,7 +33,7 @@ New projects follow one terrain rule on every map, from `requiredTerrain` in `sr
 
 ## Connecting more land
 
-Every map can extend the player's grid, not only Across the Valley. Land the schematic already wires to the home city is company property, so older saves keep every site they had. Vacant ordinary land beside that property, or beside a tower still going up, can be connected. Select it and choose **Connect**, or turn on **Rapid connection mode** to show every price and connect repeatedly. Rivers, lakes and the sea cannot be connected, because dams and offshore wind already use their own sites. A reservoir is never drawn over land the company has connected.
+Every map can extend the player's grid, not only Across the Valley. Land the schematic already wires to the home city is company property, so older saves keep every site they had. Vacant ordinary land beside that property, or beside a tower still going up, can be connected. Select it and choose **Connect**; the inspection shows the price and lead time before work starts. Rivers, lakes and the sea cannot be connected, because dams and offshore wind already use their own sites. A reservoir is never drawn over land the company has connected.
 
 A connection follows the Across the Valley rule. The price is a fixed hookup plus a charge per hex of distance from the home city, scaled by the destination's terrain, and is paid when work starts. It takes the difficulty's lead time (1 month on Intern up to 6 on CEO) and finishes no sooner than a neighboring tile it depends on. The tile then becomes a connected build site. The purchase counts as an asset in net worth, like Valley land. A plant on a bought tile does not wire the tiles around it. Co-op boards keep their own claims.
 

@@ -1,17 +1,12 @@
-import {
-  isControllerKey,
-  isVisibleInputElement,
-} from "../../desktop/InputNavigation";
+import { isControllerKey } from "../../desktop/InputNavigation";
 import { controllerMapPanEvent, type MapPan } from "../../desktop/MapPan";
 import { restoreToolTriggerFocus } from "../../FocusVisibility";
 import { couchPlayerColor } from "../../couch/PlayerColor";
 import * as React from "react";
 import { Button, useTheme } from "@mui/material";
-import { Tooltip } from "../base/ThemedTooltip";
 import ConceptIcon from "../base/ConceptIcon";
 import UtilityLogoIcon from "../base/UtilityLogoIcon";
 import { utilityBranding } from "../../helpers/UtilityBranding";
-import RapidConnectionIcon from "../base/RapidConnectionIcon";
 import type { GameType, TerrainType, TerritoryId } from "../../Types";
 import { isLandTerritoryId } from "../../data/Territories";
 import {
@@ -28,11 +23,9 @@ import {
   type TerritoryTileView,
 } from "../../helpers/TerritoryMapState";
 import {
-  formatConnectionDuration,
   tileConnectionLabel,
   tileConnectionProgress,
 } from "../../helpers/TerritoryConnections";
-import { mapConnectionQuotes } from "../../helpers/MapConnections";
 import { cityGrowthAt, type CityGrowthSector } from "../../helpers/CityDemand";
 import {
   projectSiteCapitalCost,
@@ -76,7 +69,6 @@ import { GameToolMemoryContext, useToolState } from "../base/GameToolMemory";
 import { hasVisibleEscapeOverlay } from "../base/VisibleEscapeOverlay";
 import { useGameWorkspaceLayout } from "../base/GameWorkspaceContext";
 import { useMoney } from "../base/CurrencyContext";
-import { useTerritoryTilePurchases } from "../base/TerritoryTilePurchases";
 import {
   HEX_WIDTH,
   HEX_HEIGHT,
@@ -93,7 +85,6 @@ import {
   TERRITORY_OWNER_PALETTE,
   territoryTileLabel,
   valleyDevelopmentLabel,
-  tilePurchaseBenefitLabel,
   territoryOwnerColor,
   territoryPeerColors,
 } from "../base/TerritoryMapLayout";
@@ -306,8 +297,6 @@ interface Props {
   dismissInspectionOnBlank?: boolean;
   projectPlanning?: boolean;
   projectPending?: boolean;
-  previewConnections?: boolean;
-  canBuyConnection?: boolean;
   project?: ProjectSelection;
   projectSites?: ReadonlyMap<TerritoryMapTileKey, ReadyProjectSite>;
   guidedSite?: TerritoryMapTileKey;
@@ -333,8 +322,6 @@ export default function TerritoryHexMap({
   dismissInspectionOnBlank,
   projectPlanning = false,
   projectPending = false,
-  previewConnections = false,
-  canBuyConnection = true,
   project,
   projectSites,
   guidedSite,
@@ -362,7 +349,6 @@ export default function TerritoryHexMap({
       : 1;
   const viewport = React.useRef<HTMLDivElement>(null);
   const stage = React.useRef<HTMLDivElement>(null);
-  const buyingControl = React.useRef<HTMLButtonElement>(null);
   const dispatch = useAppDispatch();
   const mapFocus = useAppSelector((state) => state.ui?.mapFocus);
   const highQualityGraphics = useAppSelector(
@@ -383,25 +369,6 @@ export default function TerritoryHexMap({
   }, [completionFlash]);
   const runId = useAppSelector((state) => state.ui?.evidenceRunId);
   const { formatPurchasePrice: money } = useMoney();
-  const { pendingIds, availableCash, message, purchase } =
-    useTerritoryTilePurchases(!regional);
-  const [buying, setBuying] = React.useState(false);
-  const [previewing, setPreviewing] = React.useState(false);
-  const pricePreview = previewConnections && previewing;
-  const buyMode = previewConnections
-    ? pricePreview
-    : canBuyConnection && buying;
-  const toggleBuyMode = previewConnections ? setPreviewing : setBuying;
-  const closeBuyMode = React.useCallback(() => {
-    setBuying(false);
-    setPreviewing(false);
-  }, []);
-  const connectionControlDisabled =
-    projectPending || (!previewConnections && !canBuyConnection);
-  React.useEffect(() => {
-    if (!previewConnections) setPreviewing(false);
-    if (!canBuyConnection) setBuying(false);
-  }, [canBuyConnection, previewConnections]);
   const [showStatusLayer, setShowStatusLayer] = useToolState(
     "network.showStatusLayer",
     false,
@@ -469,18 +436,7 @@ export default function TerritoryHexMap({
     () => new Map(views.map((view) => [territoryMapTileKey(view.tile), view])),
     [views],
   );
-  const purchaseQuotes = React.useMemo(
-    () =>
-      buyMode && !showingProjectSites
-        ? mapConnectionQuotes(game, views)
-        : undefined,
-    [buyMode, showingProjectSites, game, views],
-  );
-  const showCityLabels =
-    showNames && !pricePreview && !projectSites?.size && !purchaseQuotes?.size;
-  React.useEffect(() => {
-    if (projectPlanning) closeBuyMode();
-  }, [closeBuyMode, projectPlanning]);
+  const showCityLabels = showNames && !projectSites?.size;
   const activeSelected = selected && byKey.has(selected) ? selected : undefined;
   React.useEffect(() => {
     const escape = (event: KeyboardEvent) => {
@@ -488,16 +444,14 @@ export default function TerritoryHexMap({
         event.key !== "Escape" ||
         event.repeat ||
         event.defaultPrevented ||
-        // Keyboard dismissal belongs to the window stack. Controller Back
-        // exits a front inspector to the toolbar, just like rapid connection.
+        // Keyboard dismissal belongs to the window stack. Controller Back exits
+        // a front inspector to the toolbar.
         (inspectionWindow &&
-          (inspectionWindow !== "front" ||
-            (!buyMode && !isControllerKey(event)))) ||
+          (inspectionWindow !== "front" || !isControllerKey(event))) ||
         !(
           onCloseInspection ||
           onCloseProject ||
           activeSelected ||
-          buyMode ||
           (event.target === viewport.current && controllerHoverHex.current)
         ) ||
         hasVisibleEscapeOverlay()
@@ -538,26 +492,21 @@ export default function TerritoryHexMap({
       // Own one dismissal before the game's document-level navigation sees Escape.
       event.preventDefault();
       event.stopPropagation();
-      closeBuyMode();
       if (onCloseProject) {
         onCloseProject(event);
         return;
       }
       onCloseInspection?.(false);
       onDeselect?.();
-      const rapidConnection = buyingControl.current;
-      const entry =
-        rapidConnection && isVisibleInputElement(rapidConnection)
-          ? rapidConnection
-          : map.querySelector<HTMLButtonElement>(".territoryMapLayerToggle");
+      const entry = map.querySelector<HTMLButtonElement>(
+        ".territoryMapLayerToggle",
+      );
       restoreToolTriggerFocus(entry ?? null, event);
     };
     window.addEventListener("keydown", escape, true);
     return () => window.removeEventListener("keydown", escape, true);
   }, [
     activeSelected,
-    buyMode,
-    closeBuyMode,
     inspectionWindow,
     onCloseInspection,
     onCloseProject,
@@ -616,7 +565,6 @@ export default function TerritoryHexMap({
   const suppressClick = React.useRef(false);
   const activation = React.useRef<{
     tileKey: TerritoryMapTileKey;
-    quoteKey?: string;
     touch: boolean;
   }>();
   const tooltip = React.useRef<HTMLDivElement>(null);
@@ -797,7 +745,6 @@ export default function TerritoryHexMap({
         ...hexCenter(TUTORIAL_MAP_FOCUS),
         zoom: Math.max(minZoom, 1),
       });
-      closeBuyMode();
       return;
     }
     const bounds = views.reduce(
@@ -856,14 +803,12 @@ export default function TerritoryHexMap({
       handover && motion.allowed,
       HANDOVER_CAMERA_SHIFT_MS,
     );
-    closeBuyMode();
   }, [
     cameraMemory,
     cameraScope,
     runId,
     game.seed,
     game.territoryNetwork?.tutorialStarter,
-    closeBuyMode,
     sceneId,
     legacyGeneration,
     legacyTermStart,
@@ -956,7 +901,6 @@ export default function TerritoryHexMap({
 
     dispatch(setMapFocus(undefined));
     clearHover();
-    closeBuyMode();
     setCamera({
       x: (left + right) / 2,
       y: (top + bottom) / 2,
@@ -974,7 +918,6 @@ export default function TerritoryHexMap({
     baseScale,
     camera,
     clearHover,
-    closeBuyMode,
     dispatch,
     homeTile,
     inspected,
@@ -1221,9 +1164,8 @@ export default function TerritoryHexMap({
       return unavailable(projectSiteHoverReason(game, view, siteProject));
     }
     if (territorial || regional) return available("");
-    if (buyMode && view.connectable) return available("");
     if (view.connection) return unavailable("");
-    if (buyMode || tile.city) return unavailable("");
+    if (tile.city) return unavailable("");
     if (view.reserved)
       return unavailable(view.facility ? "" : "Site already used");
     if (!view.facility && valleyDevelopmentLabel(tile)) return available("");
@@ -1378,44 +1320,15 @@ export default function TerritoryHexMap({
     onSelect(territoryMapTileKey(tile), true);
   };
   const rememberActivation = (key?: TerritoryMapTileKey, touch = false) => {
-    const tile = key && byKey.get(key)?.tile;
-    const quote = tile && purchaseQuotes?.get(tile.id);
-    activation.current = key
-      ? {
-          tileKey: key,
-          touch,
-          quoteKey:
-            quote &&
-            quote.price <= availableCash &&
-            !pendingIds.has(quote.tileId)
-              ? quote.quoteKey
-              : undefined,
-        }
-      : undefined;
+    activation.current = key ? { tileKey: key, touch } : undefined;
   };
   const activateTile = (key: TerritoryMapTileKey, fromPointer = false) => {
-    const started = activation.current;
     activation.current = undefined;
     const view = byKey.get(key);
     if (!view) return;
     const { tile } = view;
-    const quote = purchaseQuotes?.get(tile.id),
-      expectedQuote =
-        started?.tileKey === key ? started.quoteKey : quote?.quoteKey;
     onSelect(key);
-    if (
-      pendingIds.has(tile.id) ||
-      (quote && (!canBuyConnection || pricePreview))
-    )
-      return;
-    if (
-      expectedQuote &&
-      quote &&
-      quote.price <= availableCash &&
-      !projectPlanning
-    )
-      void purchase(tile.id, expectedQuote);
-    else if (key === inspected) onDeselect?.();
+    if (key === inspected) onDeselect?.();
     else inspectTile(tile, fromPointer);
   };
   // Hover and selection follow the hex grid's own hit areas, so terrain relief
@@ -1539,10 +1452,22 @@ export default function TerritoryHexMap({
     focusAfterNavigation.current = key;
     revealTile(next.tile);
   };
+  // The layer toggle is the map's entry control: up from it moves into the roving tile.
+  const enterMapFromControl = React.useCallback(
+    (event: React.KeyboardEvent<HTMLButtonElement>) => {
+      if (event.key !== "ArrowUp") return;
+      const entry = stage.current?.querySelector<HTMLButtonElement>(
+        "[data-map-target][tabindex='0']",
+      );
+      if (!entry) return;
+      event.preventDefault();
+      entry.focus({ preventScroll: true });
+    },
+    [],
+  );
   return (
     <div
       className="territoryMap"
-      data-buy-mode={buyMode}
       data-renderer={rendererState}
       data-live-peer-links={territorial ? activeInterties.length : undefined}
       aria-label={
@@ -1559,70 +1484,8 @@ export default function TerritoryHexMap({
         onStatusChange={setShowStatusLayer}
         showNames={showNames}
         onNamesChange={setShowNames}
+        onKeyDown={enterMapFromControl}
       />
-      <>
-        <Tooltip
-          title={
-            buyMode
-              ? "Rapid connection mode is on · Select again to exit."
-              : "Rapid connection mode · Show connection prices."
-          }
-          placement="top"
-          arrow
-        >
-          <button
-            type="button"
-            className="territoryMapControl territoryMapBuyToggle"
-            ref={buyingControl}
-            aria-label="Rapid connection mode"
-            aria-pressed={buyMode}
-            aria-disabled={connectionControlDisabled || undefined}
-            aria-describedby={`${mapId}-buy-status`}
-            onClick={() => {
-              if (connectionControlDisabled) return;
-              if (projectPlanning) onDeselect?.();
-              if (previewConnections && !buyMode) {
-                setCamera({ ...hexCenter(TUTORIAL_MAP_FOCUS), zoom: minZoom });
-              }
-              toggleBuyMode((value) => !value);
-            }}
-            onKeyDown={(event) => {
-              if (event.key !== "ArrowUp") return;
-              const entry = stage.current?.querySelector<HTMLButtonElement>(
-                "[data-map-target][tabindex='0']",
-              );
-              if (!entry) return;
-              event.preventDefault();
-              entry.focus({ preventScroll: true });
-            }}
-          >
-            <RapidConnectionIcon aria-hidden="true" />
-          </button>
-        </Tooltip>
-        <span
-          className="srOnly"
-          id={`${mapId}-buy-status`}
-          role="status"
-          aria-label="Rapid connection instructions"
-          aria-live="polite"
-          aria-atomic="true"
-        >
-          {pricePreview
-            ? "Previewing connection prices. Pan the map to compare sites."
-            : buyMode
-              ? "Rapid connection mode is on. Select a priced site to pay the displayed connection cost."
-              : ""}
-        </span>
-        <span
-          className="srOnly"
-          role="status"
-          aria-label="Connection result"
-          aria-live="polite"
-          aria-atomic="true"
-        >
-          {message}
-        </span>
-      </>
       {rendererState !== "ready" && (
         <div className="territoryRendererMessage">
           <span role="status" aria-label="3D map">
@@ -2019,7 +1882,6 @@ export default function TerritoryHexMap({
             const utility = !!tile.city && !!view.ownerKey;
             const cityLabel =
               tile.city?.name ?? (tile.city && citySizeLabel(tile.city.size));
-            const quote = purchaseQuotes?.get(tile.id);
             const projectSite = projectSites?.get(key);
             const showName = showCityLabels && !!cityLabel;
             const cityLogo = showName
@@ -2036,8 +1898,6 @@ export default function TerritoryHexMap({
                 (!showingProjectSites && regional && !territorial))
                 ? hydroSiteHover(tile)
                 : undefined;
-            const pending = pendingIds.has(tile.id);
-            const unaffordable = !!quote && quote.price > availableCash;
             const ownerText = view.ownerKey
               ? view.ownerName
               : "Unclaimed territory";
@@ -2131,7 +1991,7 @@ export default function TerritoryHexMap({
                       : "connection"
                     : undefined
                 }
-                data-purchasable={territorial ? !!view.connectable : !!quote}
+                data-purchasable={territorial ? !!view.connectable : undefined}
                 data-build-site={
                   view.buildSite ||
                   (territorial &&
@@ -2141,9 +2001,7 @@ export default function TerritoryHexMap({
                     tileHasConstructionTechnology(tile)) ||
                   undefined
                 }
-                data-unaffordable={unaffordable}
                 data-tooltip={projectLabel ?? tileTooltip}
-                aria-busy={pending || undefined}
                 className={`territoryTileTarget${showName ? " territoryUtilityLabel" : ""}`}
                 style={
                   {
@@ -2165,11 +2023,7 @@ export default function TerritoryHexMap({
                       : facility || tile.city
                         ? label
                         : `Inspect ${hydroLabel ?? territoryTileLabel(tile)} · ${hover.reason || "unavailable for this project"}`
-                    : quote && pricePreview
-                      ? `Connection price for ${territoryTileLabel(tile)} · ${money(quote.price)}`
-                      : quote
-                        ? `${unaffordable ? "Inspect" : "Connect"} ${territoryTileLabel(tile)} · ${money(quote.price)} · ${tilePurchaseBenefitLabel(quote)}${"buildMonths" in quote ? ` · ${formatConnectionDuration(quote.buildMonths)}` : ""}${unaffordable ? "; not enough available cash" : ""}`
-                        : label
+                    : label
                 }
                 aria-pressed={key === activeSelected}
                 aria-describedby={descriptionId}
@@ -2264,14 +2118,6 @@ export default function TerritoryHexMap({
                           decorative
                         />
                       </span>
-                    )}
-                  </span>
-                )}
-                {quote && !projectPlanning && (
-                  <span className="territoryTilePrice" aria-hidden="true">
-                    <b>{pending ? "Connecting…" : money(quote.price)}</b>
-                    {quote.benefit !== "general" && (
-                      <span>{tilePurchaseBenefitLabel(quote)}</span>
                     )}
                   </span>
                 )}

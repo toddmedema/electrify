@@ -10,11 +10,14 @@ export default function MapStatusLayers({
   onStatusChange,
   showNames,
   onNamesChange,
+  onKeyDown,
 }: {
   showStatus: boolean;
   onStatusChange: (value: boolean) => void;
   showNames: boolean;
   onNamesChange: (value: boolean) => void;
+  /** The owning map uses the toggle as its keyboard entry point. */
+  onKeyDown?: (event: React.KeyboardEvent<HTMLButtonElement>) => void;
 }) {
   const [anchor, setAnchor] = React.useState<HTMLButtonElement>();
   const trigger = React.useRef<HTMLButtonElement>(null);
@@ -33,6 +36,7 @@ export default function MapStatusLayers({
           aria-haspopup="dialog"
           aria-expanded={!!anchor}
           onClick={(event) => setAnchor(event.currentTarget)}
+          onKeyDown={onKeyDown}
         >
           <AppIcon glyph={StackIcon} aria-hidden="true" />
         </button>

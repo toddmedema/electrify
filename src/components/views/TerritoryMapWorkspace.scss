@@ -115,8 +115,7 @@
       transform: translateY(-50%);
     }
   }
-  &[data-municipal-city="true"] strong,
-  .territoryMap[data-buy-mode="true"] & strong {
+  &[data-municipal-city="true"] strong {
     pointer-events: none;
   }
   &:hover strong,
@@ -267,12 +266,6 @@
   &:hover .territoryTilePrice,
   &#{focus.$visible} .territoryTilePrice {
     background: var(--bg-raised);
-  }
-  &[data-unaffordable="true"] .territoryTilePrice {
-    border-color: var(--border-subtle);
-    b {
-      font-weight: var(--font-weight-regular);
-    }
   }
 }
 .territoryMapControl {

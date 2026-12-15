@@ -893,7 +893,6 @@ export interface TutorialStepRules {
     | "OPEN_BUILD"
     | "GENERATOR_POWER"
     | "STORAGE_ENERGY"
-    | "CONNECTION_PRICES"
     | "FORECASTING_BUILD"
     | "FORECASTING_OPENING"
     | "INTERTIE_STRESS_PREPARE"
@@ -982,7 +981,6 @@ export type TutorialStepId =
   | "electricity.reachMidnight"
   | "generators.openBuild"
   | "generators.orderPeaker"
-  | "generators.inspectConnections"
   | "generators.watchConstruction"
   | "generators.diversify"
   | "finances.openInsights"
@@ -1030,7 +1028,6 @@ export type TutorialUiIdType =
   | "gridStatus" // reserve and shortfall readouts
   | "balance" // cash and the monthly profit forecast
   | "mapLayers" // map annotations
-  | "rapidConnection" // connection price preview
   | "sidePanes"; // Insights and Events beside Facilities on tablets and desktops
 
 export function isGatedStep(step: TutorialStepRules): boolean {
