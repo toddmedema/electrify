@@ -33,7 +33,7 @@ export const TUTORIAL_BATTERY = {
 export const TUTORIAL_OIL = {
   name: "Oil",
   fuel: "Oil",
-  size: 70_000_000,
+  size: 50_000_000,
 } as const satisfies TutorialBuildGuide;
 
 /** The guided view is a radius around the home city on the lesson's own board. */

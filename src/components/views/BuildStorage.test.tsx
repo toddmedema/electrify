@@ -14,7 +14,7 @@ import { configureStore } from "@reduxjs/toolkit";
 import { Provider } from "react-redux";
 import { multiplayerBuildAvailability } from "../../helpers/MultiplayerTerritory";
 import { coopBoardGame } from "../../testing/CoopBoardFixtures";
-import { wToSliderTick } from "../../helpers/BuildSizing";
+import { sliderTickToW, wToSliderTick } from "../../helpers/BuildSizing";
 import { GameToolMemoryContext } from "../base/GameToolMemory";
 
 jest.mock(
@@ -37,8 +37,11 @@ it("exposes the selected energy capacity on the project picker slider", () => {
   expect(slider).toHaveAttribute("aria-valuetext", "200MWh");
 });
 
-it("explains how to resize a battery whose technology limits its capacity", () => {
-  const game = createGame({ scenarioId: 116, seed: 611 });
+it.each(["solo", "co-op"])("caps the 2010 battery at 50 MWh in %s", (mode) => {
+  const game =
+    mode === "solo"
+      ? createGame({ scenarioId: 116, seed: 611 })
+      : coopBoardGame(["plains"]).game;
   game.date.year = 2010;
   render(
     <BuildStorage
@@ -48,14 +51,34 @@ it("explains how to resize a battery whose technology limits its capacity", () =
       onPickSite={jest.fn()}
     />,
   );
-  const card = screen.getByRole("listitem");
-  expect(card).toHaveTextContent("Maximum available size: 50MWh");
+  // The picker opens at 100 MWh, but the catalog's range stops at the battery's 50 MWh cap,
+  // so the card never needs to ask for a lower capacity.
+  const slider = screen.getByRole("slider", { name: "Storage capacity" });
+  expect(slider).toHaveAttribute("aria-valuetext", "50MWh");
+  const card =
+    mode === "solo"
+      ? screen.getByRole("listitem")
+      : screen
+          .getAllByRole("listitem")
+          .find(
+            (item) =>
+              item.getAttribute("data-build-option") === "Lithium Battery",
+          )!;
+  expect(card).toHaveTextContent(
+    mode === "co-op"
+      ? "50MWh technology limit"
+      : "Fast response, four hours of power",
+  );
+  expect(card).toHaveTextContent("Select site");
+  expect(card).not.toHaveTextContent(
+    "Lower storage capacity to select a site.",
+  );
   expect(card).not.toHaveTextContent("Maximum size per site");
   expect(
-    within(card).getByRole("button", {
+    within(card).queryByRole("button", {
       name: "Use max size for Lithium Battery",
     }),
-  ).toBeEnabled();
+  ).not.toBeInTheDocument();
 });
 
 it("prices and builds on the co-op tile it picks automatically", () => {
@@ -348,32 +371,30 @@ it("shows a single cash and loan comparison for storage purchases", async () => 
   }
 });
 
-it("offers an oversized storage project its max size", () => {
-  // Batteries exist by 2020 but can't yet reach the slider's largest size
+it("stops the storage slider at the largest size its menu can build", () => {
+  // Batteries exist by 2020 but cap out far below the old slider's 20 GW top.
   const state = game();
   render(
     <BuildStorage
-      game={{ ...state, date: { ...state.date, year: 2020 } }}
+      game={{
+        ...state,
+        date: { ...state.date, year: 2020 },
+        timeline: state.timeline.map((tick) => ({ ...tick, cash: 1e12 })),
+      }}
       onBuildStorage={jest.fn()}
       onBack={jest.fn()}
     />,
   );
   const slider = screen.getByRole("slider");
   fireEvent.keyDown(slider, { key: "End" });
+  expect(slider).toHaveAttribute("aria-valuetext", "200MWh");
   expect(
     screen.getByRole("button", { name: "Review purchase of Lithium Battery" }),
-  ).toBeDisabled();
+  ).toBeEnabled();
   const battery = screen.getByText(
     (_text, element) =>
       element?.getAttribute("data-build-option") === "Lithium Battery",
   );
-  const useMaxSize = within(battery).getByRole("button", {
-    name: "Use max size",
-  });
-
-  const before = slider.getAttribute("aria-valuenow");
-  fireEvent.click(useMaxSize);
-  expect(slider).not.toHaveAttribute("aria-valuenow", before!);
   expect(
     within(battery).queryByRole("button", { name: "Use max size" }),
   ).not.toBeInTheDocument();
@@ -550,4 +571,78 @@ it("updates storage order when live cash crosses a purchase threshold", () => {
   expect(enabled.length).toBeGreaterThan(0);
   expect(reviews.slice(0, enabled.length)).toEqual(enabled);
   expect(reviews[0]).not.toBe(before);
+});
+
+it("resizes only Iron-Air Battery above the shared cap", () => {
+  const state = createGame({ scenarioId: 100, seed: 12345 });
+  state.date.year = 2030;
+  state.timeline[0].cash = 1e12;
+  const build = jest.fn();
+  render(
+    <BuildStorage game={state} onBuildStorage={build} onBack={jest.fn()} />,
+  );
+  const slider = screen.getByRole<HTMLInputElement>("slider");
+  const before = slider.value;
+  const card = (name: string) =>
+    screen
+      .getAllByRole("listitem")
+      .find((el) => el.getAttribute("data-build-option") === name)!;
+  const other = card("Lithium Battery").textContent;
+  const max = () =>
+    within(card("Iron-Air Battery")).queryByRole("button", {
+      name: "Use max size",
+    });
+  expect(max()).toBeEnabled();
+  fireEvent.click(max()!);
+  expect(max()).toBeNull();
+  expect(slider.value).toBe(before);
+  expect(card("Lithium Battery").textContent).toBe(other);
+  fireEvent.click(
+    screen.getByRole("button", { name: "Review purchase of Iron-Air Battery" }),
+  );
+  fireEvent.click(screen.getByRole("button", { name: "Take loan" }));
+  expect(build.mock.calls[0][0].peakWh).toBe(10e9);
+});
+
+it("restores Iron-Air Battery to the fixed catalog size across reopen", () => {
+  const state = createGame({ scenarioId: 100, seed: 12345 });
+  state.date.year = 2030;
+  state.timeline[0].cash = 1e12;
+  state.timeline[0].demandW = 1e12;
+  const memory = new Map<string, unknown>();
+  const build = jest.fn();
+  const open = () =>
+    render(
+      <GameToolMemoryContext.Provider value={memory}>
+        <BuildStorage game={state} onBuildStorage={build} onBack={jest.fn()} />
+      </GameToolMemoryContext.Provider>,
+    );
+  const card = (name: string) =>
+    screen
+      .getAllByRole("listitem")
+      .find((el) => el.getAttribute("data-build-option") === name)!;
+  const item = () => within(card("Iron-Air Battery"));
+  const { unmount: closeFirst } = open();
+  const slider = screen.getByRole<HTMLInputElement>("slider");
+  expect(slider).toBeDisabled();
+  const shared = sliderTickToW(Number(slider.value));
+  const other = card("Lithium Battery").textContent;
+  fireEvent.click(item().getByRole("button", { name: "Use max size" }));
+  expect(card("Lithium Battery").textContent).toBe(other);
+  expect(item().queryByRole("button", { name: "Use max size" })).toBeNull();
+  closeFirst();
+  const { unmount: closeSecond } = open();
+  fireEvent.click(
+    item().getByRole("button", { name: "Reset size for Iron-Air Battery" }),
+  );
+  expect(item().getByRole("button", { name: "Use max size" })).toBeEnabled();
+  expect(card("Lithium Battery").textContent).toBe(other);
+  closeSecond();
+  open();
+  expect(item().getByRole("button", { name: "Use max size" })).toBeEnabled();
+  fireEvent.click(
+    item().getByRole("button", { name: "Review purchase of Iron-Air Battery" }),
+  );
+  fireEvent.click(screen.getByRole("button", { name: "Take loan" }));
+  expect(build.mock.calls[0][0].peakWh).toBe(shared);
 });

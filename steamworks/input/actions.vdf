@@ -1,7 +1,7 @@
 "Action Manifest"
 {
   "major_revision" "1"
-  "minor_revision" "4"
+  "minor_revision" "5"
   "configurations"
   {
     "controller_xbox360" { "0" { "path" "controller_xbox360.vdf" } }
@@ -47,7 +47,7 @@
         "Gameplay_confirm" "#Action_confirm"
         "Gameplay_back" "#Action_back"
         "Gameplay_menu" "#Action_menu"
-        "Gameplay_menuAlt" "#Action_menuAlt"
+        "Gameplay_menuAlt" "#Action_select"
         "Gameplay_pause" "#Action_pause"
         "Gameplay_speedUp" "#Action_speedUp"
         "Gameplay_speedDown" "#Action_speedDown"
@@ -77,6 +77,7 @@
       "Action_back" "Back"
       "Action_menu" "Open game menu"
       "Action_menuAlt" "Select / View: game menu or back"
+      "Action_select" "Toggle map layers"
       "Action_pause" "Pause or resume"
       "Action_speedUp" "Increase speed (Local Co-op: Next pane)"
       "Action_speedDown" "Decrease speed (Local Co-op: Previous pane)"

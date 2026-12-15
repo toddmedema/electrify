@@ -41,6 +41,7 @@ const glyphs: InputFrame["glyphs"] = {
   right: { label: "D-pad right" },
   confirm: { label: "A" },
   back: { label: "B" },
+  select: { label: "View" },
   pause: { label: "Y" },
   speedUp: { label: "RB" },
   speedDown: { label: "LB" },
