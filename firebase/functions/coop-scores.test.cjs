@@ -96,3 +96,25 @@ test("rejects nonhosts, unfinished games, invalid and inconsistent submissions",
   await assert.rejects(submit(), { status: 409 });
   assert.deepEqual(await scores("scores/read", {}, board), []);
 });
+
+test("overlapping wins from two rooms keep the same host's best score", async () => {
+  const companies = ["North", "Bay"];
+  const rooms = new Map([
+    ["first", confirmed("host", 70, companies)],
+    ["second", confirmed("host", 10, companies)],
+  ]);
+  const scores = createCoopScores(scoreStore(rooms));
+  const actor = { account: "host", binding: "binding" };
+  const submit = (roomId, score) =>
+    scores("scores/submit", actor, {
+      ...board,
+      ...match,
+      roomId,
+      score,
+      companies,
+    });
+  await Promise.all([submit("first", 70), submit("second", 10)]);
+  assert.deepEqual(await scores("scores/read", actor, board), [
+    { score: 70, companies },
+  ]);
+});

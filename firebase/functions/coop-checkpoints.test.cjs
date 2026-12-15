@@ -488,6 +488,8 @@ test("only a completed custom checkpoint carries the derived team score", async 
     customScenario: { ...COOP_TEST_SPEC.customScenario, durationMonths: 1 },
   };
   const { context, state, world } = fixture(spec);
+  // Room and match identities vary between runs, the simulated month must not.
+  assert.equal(world.grids[0].seed, fixture(spec).world.grids[0].seed);
   await handle("save/publish", context(), encoded(world));
   assert.equal(state.head.ranking, undefined);
   for (const seat of world.seats)
