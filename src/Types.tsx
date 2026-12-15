@@ -666,6 +666,9 @@ interface SharedOperatingType
   minuteCreated: number; // That the user clicked buy, not construction complete
   // Set when construction completes; absent while the facility is still being built.
   minuteOperational?: number;
+  /** Renewal resets equipment age without changing the site's opening or purchase price.
+   * Prior depreciation not covered by the work stays off the books. */
+  renewal?: { minute: number; retainedDepreciation: number };
   // Absent until the player first toggles it
   paused?: boolean;
   // The game's inflation index on the day it was bought, which its quoted O&M, variable O&M and
@@ -1314,6 +1317,11 @@ export interface WeatherHazardProfileType {
   /** Representative-day minimum below which regional gas supply is strained; defaults by climate. */
   regionalColdThresholdC?: number;
   source: string;
+}
+
+export interface RenewFacilityAction {
+  facilityId: number;
+  quotedCost: number;
 }
 
 /** The action payload for upgrading or repowering a standing facility. */

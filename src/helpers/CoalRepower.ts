@@ -270,6 +270,7 @@ export function completeCoalRepower(
   // Retire the coal identity so its recorded limits cannot follow the replacement turbine.
   delete facility.startingAssetId;
   delete facility.acquiredExpansion;
+  delete facility.renewal;
   Object.assign(facility, technology, {
     buildCost: project.cost,
     yearsToBuild:

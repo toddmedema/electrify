@@ -48,6 +48,7 @@ import {
   isStorage,
   GameType,
   ReprioritizePowerAgreementAction,
+  RenewFacilityAction,
   RetrofitFacilityAction,
   EvidenceRequestType,
   MapWorkspaceView,
@@ -122,6 +123,7 @@ interface FacilityListItemProps extends FacilityCapacityUpgradeActions {
   hazardStatus?: FacilityHazardStatusType;
   onTogglePause: DispatchProps["onTogglePause"];
   onSell: DispatchProps["onSell"];
+  onRenew?: DispatchProps["onRenew"];
   onRetrofit?: DispatchProps["onRetrofit"];
   onCancelRetrofit?: DispatchProps["onCancelRetrofit"];
 }
@@ -636,6 +638,7 @@ function FacilityListItem(props: FacilityListItemProps): React.JSX.Element {
               game={game}
               onSell={props.onSell}
               onTogglePause={onTogglePause}
+              onRenew={props.onRenew}
               onRetrofit={props.onRetrofit}
               onExpand={props.onExpand}
               onCancelExpansion={props.onCancelExpansion}
@@ -740,6 +743,7 @@ export interface DispatchProps extends FacilityCapacityUpgradeActions {
   onSell: (id: FacilityOperatingType["id"]) => void;
   onTogglePause: (id: FacilityOperatingType["id"]) => void;
   onReprioritize: (spotInList: number, delta: number) => void;
+  onRenew?: (payload: RenewFacilityAction) => void;
   onRetrofit?: (payload: RetrofitFacilityAction) => void;
   onCancelRetrofit?: (id: FacilityOperatingType["id"]) => void;
   onFacilityDragStart: (speed: GameType["speed"]) => void;
@@ -1252,6 +1256,7 @@ export default class Facilities extends React.Component<Props, SelectionState> {
       onSell: this.sellFacility,
       onTogglePause,
       onRetrofit,
+      onRenew: this.props.onRenew,
       onExpand,
       onCancelExpansion: this.props.onCancelExpansion,
       onCancelRetrofit: this.props.onCancelRetrofit,
@@ -1421,6 +1426,7 @@ export default class Facilities extends React.Component<Props, SelectionState> {
                                 this.removedFacilityIds.delete(g.id);
                               }}
                               onTogglePause={onTogglePause}
+                              onRenew={this.props.onRenew}
                               onRetrofit={onRetrofit}
                               onExpand={onExpand}
                               onCancelExpansion={this.props.onCancelExpansion}

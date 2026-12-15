@@ -1,6 +1,7 @@
 import { currencyForLocation } from "../../helpers/Currency";
 import { useMoney } from "./CurrencyContext";
 import CoalRepower from "./CoalRepower";
+import { retrofitCost as renewalCost } from "../../helpers/Retrofit";
 import FacilityUpgradeAction from "./FacilityUpgradeAction";
 import { currentCash, currentTick } from "../../helpers/GameSelectors";
 import { combineStoryEffects } from "../../data/WorldEvents";
@@ -59,6 +60,7 @@ import {
   FuelNameType,
   GameType,
   LocationType,
+  RenewFacilityAction,
   RetrofitFacilityAction,
 } from "../../Types";
 import HydroWaterSection from "./HydroWaterSection";
@@ -126,6 +128,7 @@ export interface Props {
   location: LocationType;
   /** Needed by a hydro plant's water outlook and by the weather resilience section */
   game?: GameType;
+  onRenew?: (payload: RenewFacilityAction) => void;
   onRetrofit?: (payload: RetrofitFacilityAction) => void;
   operationSectionRef?: React.Ref<HTMLElement>;
 }
@@ -337,6 +340,13 @@ export default function FacilityDetails(props: Props): React.JSX.Element {
     date.minute,
   );
   const isHydro = fuel === "Hydro" && !!facility.reservoirCapacityWh;
+  const [reviewingRenewal, setReviewingRenewal] = React.useState(false);
+  const price =
+    props.game && props.onRenew ? renewalCost(facility, props.game) : undefined;
+  const shortfall =
+    price !== undefined && props.game
+      ? Math.max(0, price - currentCash(props.game))
+      : 0;
   const ageYears = facilityAgeYears(facility, date.minute);
   const outputFactor = facilityOutputFactor(facility, date.minute);
   const equivalentCycles = facilityEquivalentCycles(facility);
@@ -537,6 +547,48 @@ export default function FacilityDetails(props: Props): React.JSX.Element {
               />
             )}
           </dl>
+          {price !== undefined && props.onRenew && (
+            <>
+              <FacilityUpgradeAction
+                label="Retrofit"
+                cost={price}
+                shortfall={shortfall}
+                onClick={() => setReviewingRenewal(true)}
+              />
+              {reviewingRenewal && (
+                <ConfirmDialog
+                  open
+                  isolateClicks
+                  title={`Retrofit ${facility.name}?`}
+                  confirmLabel={`Pay ${formatMoneyConcise(price)}`}
+                  confirmDisabled={shortfall > 0}
+                  onCancel={() => setReviewingRenewal(false)}
+                  onConfirm={() => {
+                    setReviewingRenewal(false);
+                    props.onRenew?.({
+                      facilityId: facility.id,
+                      quotedCost: price,
+                    });
+                    if (
+                      props.operationSectionRef &&
+                      typeof props.operationSectionRef !== "function"
+                    )
+                      props.operationSectionRef.current?.focus({
+                        preventScroll: true,
+                      });
+                  }}
+                >
+                  <DialogContentText>
+                    Age resets from {formatNumber(ageYears)} years to zero
+                    immediately.{" "}
+                    {outputFactor < 1 && "This restores output lost to aging. "}
+                    Resale value rises by at most the cost of the work.{" "}
+                    {loanBalance > 0 && "Your loan balance stays the same."}
+                  </DialogContentText>
+                </ConfirmDialog>
+              )}
+            </>
+          )}
         </section>
       )}
       {isHydro && props.game && (

@@ -228,6 +228,8 @@ const migrations: readonly Migration[] = [
   (save) => save,
   // 42 -> 43: older readers cannot rebuild a named Hydro site from the current solo map.
   (save) => save,
+  // 43 -> 44: facilities without a renewal keep aging from their original opening.
+  (save) => save,
 ];
 
 /** Structure versions are independent of app releases and simulation compatibility. */

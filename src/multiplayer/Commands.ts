@@ -1,3 +1,4 @@
+import { reviewedRenewal } from "../helpers/FacilityRenewal";
 import {
   regionalMapViews,
   regionalProjectSite,
@@ -259,6 +260,12 @@ const GAME_COMMAND_VALIDATORS = {
       : facility(game, payload),
   togglePauseFacility: facility,
   reprioritizeFacility: dispatchPosition((game) => game.facilities.length),
+  renewFacility: (game, payload) => {
+    const quote = reviewedRenewal(game, payload);
+    return quote
+      ? { payload: { facilityId: quote.facility.id, quotedCost: quote.cost } }
+      : { error: "Retrofit unavailable. Check the price and your cash." };
+  },
   retrofitFacility: (game, payload) => {
     if (!validRetrofitFacility(payload))
       return { error: "Choose a valid facility upgrade" };
@@ -337,6 +344,7 @@ export const isGameCommand = (name: string): name is GameCommandName =>
 // become available when the shared clock starts.
 const AFTER_START: ReadonlySet<GameCommandName> = new Set([
   "expandFacility",
+  "renewFacility",
   "retrofitFacility",
   "schedulePolicy",
 ]);

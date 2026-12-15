@@ -1,3 +1,4 @@
+import { reviewedRenewal } from "../helpers/FacilityRenewal";
 import {
   hasCompactTutorialMap,
   tutorialStartingTile,
@@ -265,6 +266,7 @@ import {
   summarizeTimeline,
 } from "../helpers/DateTime";
 import {
+  facilityBookValue,
   facilityCashBack,
   facilityMaintenanceCost,
   facilityPermanentlyShutdown,
@@ -466,6 +468,7 @@ import {
   FacilityUpgradeType,
   LoanInfo,
   isCoalRepower,
+  RenewFacilityAction,
   RetrofitFacilityAction,
   BuyingRuleType,
   SellingRuleType,
@@ -2244,6 +2247,50 @@ export const gameSlice = createSlice({
     ) => {
       applyReprioritizeFacility(state, action.payload);
     },
+    renewFacility: (state, action: PayloadAction<RenewFacilityAction>) => {
+      const reviewed = reviewedRenewal(state, action.payload);
+      const now = getTimeFromTimeline(state.date.minute, state.timeline);
+      if (!reviewed || !now) return;
+      const { facility, cost } = reviewed;
+      const minute = state.date.minute;
+      const previousValue = facilityBookValue(facility, minute);
+      facility.renewal = {
+        minute,
+        retainedDepreciation: Math.max(
+          0,
+          facility.buildCost - previousValue - cost,
+        ),
+      };
+      now.cash -= cost;
+      now.netWorth +=
+        (facilityBookValue(facility, minute) - previousValue) *
+          (facility.cashBackMultiplier ?? 1) -
+        cost;
+      now.expensesOM += cost;
+      facility.lifetimeExpenses += cost;
+      recordRetrofitTransaction(state, facility.id, "renewal", cost);
+      const price = formatMoneyConcise(
+        cost,
+        currencyForLocation(state.location, state.startingYear),
+      );
+      logGameEvent(
+        state,
+        "BUILD",
+        `Retrofitted ${facility.name} for ${price}. Age reset to zero.`,
+        {
+          importance: "NOTABLE",
+          actionTarget: { card: "FACILITIES", view: "FLEET" },
+        },
+      );
+      recordMeaningfulDecision(state, {
+        lever: `renewal:${facility.id}`,
+        label: `Retrofit ${facility.name}`,
+        kind: "asset",
+        before: "aged",
+        after: "renewed",
+      });
+      state.timeline = reforecastSupply(state, { simulated: true });
+    },
     retrofitFacility: (
       state,
       action: PayloadAction<RetrofitFacilityAction>,
@@ -2531,6 +2578,7 @@ export const {
   sellFacility,
   togglePauseFacility,
   reprioritizeFacility,
+  renewFacility,
   retrofitFacility,
   cancelRetrofit,
   setBuyingRule,
@@ -3585,7 +3633,7 @@ function retrofitLever(upgrade: FacilityUpgradeType): string {
 function recordRetrofitTransaction(
   state: GameType,
   facilityId: number,
-  upgrade: FacilityUpgradeType,
+  upgrade: FacilityUpgradeType | "renewal",
   cost: number,
 ) {
   const refund = cost < 0;

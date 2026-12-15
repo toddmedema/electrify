@@ -13,6 +13,7 @@ import { CaretDownIcon } from "@phosphor-icons/react/dist/csr/CaretDown";
 import {
   FacilityOperatingType,
   GameType,
+  RenewFacilityAction,
   RetrofitFacilityAction,
 } from "../../Types";
 import {
@@ -42,6 +43,7 @@ import FacilityCapacityUpgrade, {
 export interface FacilityDetailActions extends FacilityCapacityUpgradeActions {
   onSell: (id: number) => void;
   onTogglePause: (id: number) => void;
+  onRenew?: (payload: RenewFacilityAction) => void;
   onRetrofit?: (payload: RetrofitFacilityAction) => void;
   onCancelRetrofit?: (id: number) => void;
 }
@@ -288,6 +290,7 @@ export default function ExpandedFacilityDetails({
         seed={game.seed}
         location={game.location}
         game={game}
+        onRenew={actions.onRenew}
         onRetrofit={actions.onRetrofit}
         operationSectionRef={operationSection}
       />

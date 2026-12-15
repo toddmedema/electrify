@@ -1490,7 +1490,7 @@ export const MANUAL_ENTRIES: ManualEntryType[] = [
           produce about 81% of its original maximum.
         </p>
         <p>
-          The decline is permanent, and no upgrade restores the lost output.{" "}
+          A retrofit restores output lost to aging.{" "}
           <strong>Current max output</strong> in facility details shows what the
           plant can produce after aging. Active events and{" "}
           <EntryLink to={MANUAL_ENTRY.WEATHER_DAMAGE}>
@@ -1509,7 +1509,7 @@ export const MANUAL_ENTRIES: ManualEntryType[] = [
   {
     title: MANUAL_ENTRY.ACCOUNTING_LIFETIME,
     group: "Money",
-    keywords: "lifespan years depreciation retirement aging",
+    keywords: "lifespan years depreciation retirement aging retrofit",
     entry: (
       <div>
         <p>
@@ -1544,8 +1544,16 @@ export const MANUAL_ENTRIES: ManualEntryType[] = [
           <EntryLink to={MANUAL_ENTRY.OUTPUT_DEGRADATION}>
             lose a little output each year
           </EntryLink>{" "}
-          as they age. Age in facility details counts years since opening. A
-          battery's cycles used counts total discharged energy divided by its
+          as they age.
+        </p>
+        <p>
+          Once a facility is past half its lifetime, open its details and choose{" "}
+          <strong>Retrofit</strong> to reset its age to zero. Larger and older
+          facilities cost more to retrofit. The work adds at most what you pay
+          to the facility's resale value. Loans and lifetime totals carry over.
+        </p>
+        <p>
+          A battery's cycles used counts total discharged energy divided by its
           energy capacity. Batteries are rated for 7,300 full cycles to 80%
           capacity and keep operating afterward.
         </p>
