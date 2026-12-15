@@ -309,6 +309,8 @@ test("Escape opens the center game menu when nothing is selected and closes it",
       const message = dialog
         .querySelector(".pauseMenuOffline")
         ?.getBoundingClientRect();
+      // The offline notice and its gap are content, not outer padding.
+      const contentTop = message?.top ?? union.top;
       return {
         noticeGap: message ? union.top - message.bottom : null,
         noticeHeight: message?.height,
@@ -316,7 +318,7 @@ test("Escape opens the center game menu when nothing is selected and closes it",
         buttonHeight: union.bottom - union.top,
         count: buttons.length,
         widthGap: dialogBox.width - (union.right - union.left),
-        heightGap: dialogBox.height - (union.bottom - union.top),
+        heightGap: dialogBox.height - (union.bottom - contentTop),
       };
     });
     await test.info().attach(online ? "online menu" : "offline menu", {
