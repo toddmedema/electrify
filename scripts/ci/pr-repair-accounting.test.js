@@ -68,7 +68,7 @@ test("rejects invented failures and reruns relabeled as repairs", () => {
   );
 });
 
-test("poll history distinguishes explicit failures from pending checks and tooling interruptions", () => {
+test("historical integration failures do not establish a failed repair", () => {
   const { totals } = report(
     ledger(
       { kind: "external_failed_job_rerun", run: 11, runAttempt: 2 },
@@ -106,7 +106,7 @@ test("poll history distinguishes explicit failures from pending checks and tooli
     feature: 1,
     reviewFinding: 1,
     repair: 3,
-    failedRepairs: 2,
+    failedRepairs: 0,
     unknown: 1,
   });
 });
@@ -141,7 +141,37 @@ test("aliases share one history while retaining distinct cycles and successor-on
   assert.equal(result.totals.ciRerun, 2);
   assert.deepEqual(report(data, ["1052"]), result);
   data.prs[1052].attemptHistory[0].accounting = { kind: "feature" };
+  assert.equal(report(data).totals.feature, 1);
+  data.prs[1046].attemptHistory[1].accounting = {
+    kind: "repair",
+    issue: "focus",
+  };
   assert.throws(() => report(data), /Conflicting attempt accounting/);
   data.budgetAliases[1046] = { canonicalPR: 1053 };
   assert.throws(() => report(data), /Circular budget alias/);
+});
+
+test("a single explicit repair outcome covers copied histories in either order", () => {
+  const record = {
+    sequence: 4,
+    kind: "repair",
+    status: "failed_integrated_other_job",
+    proof: "other job failed",
+  };
+  const accounting = {
+    kind: "repair",
+    issue: "focus",
+    outcome: "failed",
+    proof: "same focus assertion",
+  };
+  assert.equal(report(ledger(record)).totals.failedRepairs, 0);
+  for (const pr of [1, 2]) {
+    const data = ledger({ ...record });
+    data.prs[2] = { attemptHistory: [{ ...record }] };
+    data.budgetAliases = { 2: { canonicalPR: 1 } };
+    data.prs[pr].attemptHistory[0].accounting = accounting;
+    const result = report(data);
+    assert.equal(result.totals.repair, 1);
+    assert.deepEqual(result.histories[1].failedByIssue, { focus: 1 });
+  }
 });
