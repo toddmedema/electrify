@@ -257,6 +257,18 @@ export function getHydroAvailability(
       state.retiredRegionalDams?.some((dam) => dam.tileId === tileId))
       ? state
       : undefined;
+  // Shared regional reservoirs without a name use the best available site.
+  // A sold dam is still tied to its original tile even while it is idle.
+  if (
+    regionalTile &&
+    "multiplayer" in state &&
+    state.multiplayer &&
+    !state.multiplayer.territorial &&
+    !namedRegionalGame
+  ) {
+    for (const dam of state.retiredRegionalDams ?? [])
+      if (dam.tileId !== tileId) used.add(dam.siteId);
+  }
   const tile =
     tileId === undefined
       ? undefined
