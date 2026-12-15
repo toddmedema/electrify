@@ -14,6 +14,7 @@ import {
   multiplayerBuildAvailability,
   multiplayerClaimQuote,
   multiplayerTerritoryTile,
+  withMultiplayerProjectClaims,
 } from "../helpers/MultiplayerTerritory";
 import { isPeerCorridorId } from "../data/Multiplayer";
 import { getBuildFacilityQuote } from "../data/Facilities";
@@ -94,9 +95,9 @@ const peerLine: Validator = (game, payload) => {
     typeof target.financed !== "boolean"
   )
     return { error: "Choose another player's intertie" };
-  if (!game.multiplayer.territorial) return { payload };
-
   const { corridorId, financed, intent } = target;
+  if (!game.multiplayer.territorial)
+    return { payload: { corridorId, financed } };
   if (
     intent === "propose" &&
     typeof target.border?.here === "string" &&
@@ -141,7 +142,7 @@ const buildFacility: Validator = (game, payload) => {
     return {
       error: "Build for the company without an operating-area destination",
     };
-  if (build.territoryId !== undefined || build.connectionQuoteKey !== undefined)
+  if (build.territoryId !== undefined)
     return { error: "Choose a valid site on your grid" };
   const territorial = game.multiplayer?.territorial;
   if (
@@ -153,12 +154,28 @@ const buildFacility: Validator = (game, payload) => {
     return { error: "Choose a valid tile for this build" };
   // The territorial placement helper verifies actual membership and ownership below.
   const tileId = build.tileId as TerritoryTileId | undefined;
+  const claim =
+    territorial && build.connectionQuoteKey !== undefined
+      ? multiplayerClaimQuote(game, tileId)
+      : undefined;
+  if (
+    build.connectionQuoteKey !== undefined &&
+    (!claim ||
+      claim.quoteKey !== build.connectionQuoteKey ||
+      typeof build.reviewKey !== "string")
+  )
+    return {
+      error: "This site is unavailable. Review the project before building.",
+    };
+  const placementGame = claim
+    ? withMultiplayerProjectClaims(game, [claim])
+    : game;
   const requested = build.facility;
   const size = requestedFacilitySize(requested);
   if (size === undefined || size > 1e12)
     return { error: "Choose a valid facility size" };
   let quote = getBuildFacilityQuote(
-    game,
+    placementGame,
     { ...requested, resilience: undefined },
     undefined,
     tileId,
@@ -176,7 +193,11 @@ const buildFacility: Validator = (game, payload) => {
     return { error: "Choose an available site for this build" };
   let selectedTileId = tileId;
   if (territorial) {
-    const availability = multiplayerBuildAvailability(game, quote, tileId);
+    const availability = multiplayerBuildAvailability(
+      placementGame,
+      quote,
+      tileId,
+    );
     if (!availability.buildable)
       return {
         error: availability.reason ?? "That territory cannot host this build",
@@ -206,6 +227,7 @@ const buildFacility: Validator = (game, payload) => {
       facility: selectProject(quote),
       financed: build.financed,
       ...(selectedTileId ? { tileId: selectedTileId } : {}),
+      ...(claim && { connectionQuoteKey: claim.quoteKey }),
       ...(build.reviewKey !== undefined && { reviewKey: build.reviewKey }),
     },
   };

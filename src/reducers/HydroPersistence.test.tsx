@@ -8,7 +8,7 @@ import { regionalConnectionQuotes } from "../helpers/RegionalConnections";
 import { projectReview, projectSiteQuote } from "../helpers/ProjectBuild";
 import { currentTick } from "../helpers/GameSelectors";
 import cloneDeep from "lodash.clonedeep";
-import { LOCATIONS, YEARS_PER_TICK } from "../Constants";
+import { LOCATIONS, TICK_MINUTES, YEARS_PER_TICK } from "../Constants";
 import { DEFAULT_CUSTOM_SCENARIO } from "../data/Scenarios";
 import { GENERATORS, getBuildFacilityQuote } from "../data/Facilities";
 import { getHydroAvailability } from "../data/HydroSites";
@@ -68,7 +68,7 @@ it.each([1, 7])(
   },
 );
 
-it("frees a cancelled off-map Hydro project and keeps a commissioned claim after save and sale", () => {
+it("releases an off-map Hydro site after cancellation or sale of the commissioned dam", () => {
   const starting = createGame({ scenarioId: 100, seed: 931 });
   currentTick(starting)!.cash = 1e12;
   const facility = {
@@ -106,7 +106,17 @@ it("frees a cancelled off-map Hydro project and keeps a commissioned claim after
   ).toBe(true);
   const retired = dispatch(reopened.game, sellFacility(project.id));
   expect(retired.retiredRegionalDams).toBeUndefined();
-  expect(getBuildFacilityQuote(retired, facility)).toBeUndefined();
+  expect(getBuildFacilityQuote(retired, facility)).toMatchObject(facility);
+  const replacement = dispatch(retired, order);
+  expect(replacement.facilities).toContainEqual(
+    expect.objectContaining({
+      ...facility,
+      yearsToBuildLeft: expect.any(Number),
+    }),
+  );
+  expect(
+    parseSave(JSON.parse(JSON.stringify(serializeSave(replacement)))),
+  ).not.toBeNull();
 });
 
 it("round trips historical and reserved claims through real save validation after sale", () => {
@@ -123,12 +133,7 @@ it("round trips historical and reserved claims through real save validation afte
   expect(parsed).not.toBeNull();
   expect(parsed.game.commissionedHydroSiteIds).toEqual([id]);
   expect(parsed.game.facilities).toEqual(state.facilities);
-  const malformed = [
-    undefined,
-    [id, id],
-    ["invented"],
-    [state.facilities[0].hydroSiteId],
-  ];
+  const malformed = [undefined, [id, id], ["invented"]];
   for (const claims of malformed) {
     const bad = cloneDeep(saved);
     bad.game.commissionedHydroSiteIds = claims;
@@ -197,7 +202,9 @@ it("restores a sold dam's chosen river tile when its save is reopened", () => {
   old.schemaVersion = 36;
   expect(parseSave(old)?.game.facilities).toEqual(old.game.facilities);
   const active = JSON.parse(JSON.stringify(serializeSave(placed)));
-  active.game.retiredRegionalDams = saved.game.retiredRegionalDams;
+  active.game.retiredRegionalDams = [
+    { siteId: dam.hydroSiteId, tileId: original.tile.id },
+  ];
   expect(parseSave(active)).toBeNull();
 });
 
@@ -266,13 +273,27 @@ it("reopens a paid river connection after the commissioned dam is sold", () => {
     }),
   );
   const dam = state.facilities.find(({ tileId }) => tileId === river.id)!;
-  expect(dam.hydroSiteId).toBeDefined();
+  expect(dam.hydroSiteId).toBe("kafue-gorge-zmb");
   expect(dam.yearsToBuildLeft).toBeGreaterThan(0);
-  expect(state.commissionedHydroSiteIds).not.toContain(dam.hydroSiteId);
 
-  // Put construction on its final tick and let settlement commission the dam.
+  // Finish the dam while the paid river connection is still under construction.
+  const { connectionMinute } = quotes.get(river.id)!;
   dam.yearsToBuildLeft = YEARS_PER_TICK / 2;
   tickState(state);
+  expect(state.date.minute).toBeLessThan(connectionMinute);
+  expect(dam.minuteOperational).toBeUndefined();
+  expect(state.commissionedHydroSiteIds).not.toContain(dam.hydroSiteId);
+
+  for (
+    let minute = state.date.minute;
+    minute < connectionMinute;
+    minute += TICK_MINUTES
+  )
+    tickState(state);
+  expect(state.date.minute).toBe(connectionMinute);
+  expect(
+    state.facilities.find(({ id }) => id === dam.id)?.minuteOperational,
+  ).toBe(connectionMinute);
   expect(state.commissionedHydroSiteIds).toContain(dam.hydroSiteId);
   expect(
     parseSave(JSON.parse(JSON.stringify(serializeSave(state)))),
@@ -288,7 +309,7 @@ it("reopens a paid river connection after the commissioned dam is sold", () => {
   forged.game.retiredRegionalDams[0].tileId = dry.id;
   expect(
     regionalMapViews(forged.game).find(({ tile }) => tile.id === dry.id),
-  ).toMatchObject({ tile: { terrain: "lake" }, owned: true, reserved: true });
+  ).toMatchObject({ tile: { terrain: "lake" }, owned: true, reserved: false });
   expect(parseSave(forged)).toBeNull();
 
   const reopened = parseSave(saved);
@@ -301,9 +322,40 @@ it("reopens a paid river connection after the commissioned dam is sold", () => {
   expect(plot).toMatchObject({
     tile: { terrain: "river" },
     owned: true,
-    reserved: true,
+    reserved: false,
   });
   expect(plot?.operatingFacility).toBeUndefined();
+  const replacementQuote = projectSiteQuote(
+    reopened!.game,
+    { name: "Hydro", fuel: "Hydro", peakW: dam.peakW },
+    river.id,
+  );
+  expect(replacementQuote.facility).toMatchObject({
+    hydroSiteId: dam.hydroSiteId,
+    peakW: dam.peakW,
+  });
+  if (!replacementQuote.facility || !replacementQuote.tile)
+    throw new Error("Expected a buildable replacement site");
+  const replacement = dispatch(
+    reopened!.game,
+    buildFacility({
+      facility: replacementQuote.facility,
+      financed: false,
+      tileId: river.id,
+      reviewKey: projectReview(reopened!.game, replacementQuote, false)
+        .buildKey,
+    }),
+  );
+  expect(
+    regionalMapViews(replacement).find(({ tile }) => tile.id === river.id),
+  ).toMatchObject({
+    reserved: true,
+    reservoirSite: true,
+    operatingFacility: { hydroSiteId: dam.hydroSiteId, peakW: dam.peakW },
+  });
+  expect(
+    parseSave(JSON.parse(JSON.stringify(serializeSave(replacement)))),
+  ).not.toBeNull();
 });
 
 it("rejects invalid starting Hydro through initialization without silently dropping plants", () => {

@@ -5,6 +5,9 @@ $workspace-without-navigation: 'html:not([data-keyboard-navigation="true"], [dat
 $without-navigation: "#{$workspace-without-navigation} :not([data-keyboard-restored-focus])";
 $visible: ":is(:focus-visible, [data-controller-focus]):where(:not(#{$without-navigation}))";
 
+// These buttons paint the ring on the surface that includes their entire hit area.
+$custom-ring-button: ":where(.manual-link-region, .desktopBuildTechnology, .facilityDisclosure)";
+
 // Tutorial targets and focused buttons share the same blue stroke and breathing room.
 $guide-ring-width: 3px;
 $guide-ring-gap: 4px;

@@ -36,13 +36,20 @@ import {
   multiplayerClaimQuote,
   multiplayerTerritoryViews,
 } from "../../helpers/MultiplayerTerritory";
-import { applyCommand, createWorld, roomView } from "../../multiplayer/World";
+import {
+  applyCommand,
+  checkpointWorld,
+  createWorld,
+  roomView,
+  stepWorld,
+} from "../../multiplayer/World";
 import {
   COOP_TEST_SPEC,
   LEGACY_DAM_TEST_SPEC,
   coopSeats,
 } from "../../testing/MultiplayerFixtures";
 import { registerMultiplayerRuntime } from "../../multiplayer/Registry";
+import type { Seat } from "../../multiplayer/Types";
 import type { GameType, TerritoryTileId } from "../../Types";
 import { TICK_MINUTES } from "../../Constants";
 import type { MapFrame } from "../base/territory-3d/Types";
@@ -70,7 +77,8 @@ import type {
   ProjectSelection,
   ReadyProjectSite,
 } from "../../helpers/ProjectBuild";
-import { formatPurchasePrice } from "../../helpers/Format";
+import { formatPurchasePrice, formatMoneyStable } from "../../helpers/Format";
+import { GameAppBar } from "../base/GameAppBar";
 
 let mockSceneError = false;
 let mockSceneGate: Promise<void> | undefined;
@@ -1068,11 +1076,104 @@ it("updates the tooltip and company color after a peer claims a tile", async () 
       command: { kind: "action", name: "acquireTile", payload: quote },
     }),
   ).toBeUndefined();
-  rerender(surface(roomView(world, "0").game!));
-  const owner = world.seats[1].name;
+  const view = roomView(world, "0");
+  rerender(surface(view.game!));
+  const owner = view.grids[1].seat.name;
   expect(tile).toHaveAccessibleDescription(new RegExp(owner));
   expect(screen.getByRole("tooltip")).toHaveTextContent(owner);
   expect(hoverColor(tile)).toBe("var(--territory-owner-peer-0)");
+});
+
+it("keeps surviving company badge and map colors after an earlier seat retires", () => {
+  loadSimData("SF");
+  const seats: Seat[] = [
+    { id: "2", name: "Player 2", utilityLogo: "heavy-flywheel" },
+    { id: "1", name: "Player 1", utilityLogo: "sunburst" },
+    { id: "0", name: "Player 0", utilityLogo: "riven-peak" },
+  ];
+  const [retiring, local] = seats;
+  const world = createWorld(COOP_TEST_SPEC, seats, "stable-colors", "opening");
+  for (const { id } of seats) {
+    expect(
+      applyCommand(world, id, {
+        matchId: world.matchId,
+        epoch: world.epoch,
+        sequence: 1,
+        command: { kind: "ready" },
+      }),
+    ).toBeUndefined();
+  }
+  const opening = roomView(world, local.id).game!;
+  const store = configureStore({ reducer: { game: () => opening } });
+  const noop = () => undefined;
+  const surface = (game: GameType) => (
+    <Provider store={store}>
+      <GameAppBar
+        game={game}
+        onManual={noop}
+        onNextTutorial={noop}
+        onQuit={noop}
+        onSettings={noop}
+        onSpeedChange={noop}
+      />
+      <TerritoryTilePurchasesProvider game={game}>
+        <TerritoryHexMap
+          game={game}
+          views={territoryTileViews(game)}
+          onSelect={noop}
+        />
+      </TerritoryTilePurchasesProvider>
+    </Provider>
+  );
+  const colors = (game: GameType) => {
+    const cash = screen.getByText(formatMoneyStable(currentTick(game)!.cash));
+    // eslint-disable-next-line testing-library/no-node-access -- The decorative badge sits beside cash.
+    const badge = cash.previousElementSibling as HTMLElement;
+    const map = screen.getByLabelText(
+      "Terrain, structures and utility ownership",
+    );
+    return {
+      badge: badge.style.filter,
+      local: map.style.getPropertyValue("--territory-owner-you"),
+      // This peer's ID sorts before the retiring peer's ID in the map's palette variables.
+      peer: map.style.getPropertyValue("--territory-owner-peer-0"),
+    };
+  };
+  const speedControls = () =>
+    screen.getByRole("group", { name: "your game speed" });
+  const { rerender } = render(surface(opening));
+  const before = colors(opening);
+  expect(before.badge).toContain("url(");
+  expect(before.local).toMatch(/^#[0-9a-f]{6}$/);
+  expect(before.peer).toMatch(/^#[0-9a-f]{6}$/);
+  expect(before.peer).not.toBe(before.local);
+  expect(speedControls()).toHaveAccessibleDescription(
+    /Flywheel selected.*Sunburst \(you\) selected.*Peak selected/,
+  );
+
+  currentTick(world.grids[0])!.cash = -1e12;
+  for (let tick = 0; tick < 2 * 96 && !world.outcomes[retiring.id]; tick++) {
+    stepWorld(world);
+  }
+  expect(world.outcomes[retiring.id]?.outcome).toBe("bankrupt");
+  expect(checkpointWorld(world).seats).toEqual(seats);
+
+  const after = roomView(world, local.id).game!;
+  rerender(surface(after));
+  expect(speedControls()).not.toHaveAccessibleDescription(/Flywheel/);
+  expect(speedControls()).toHaveAccessibleDescription(
+    /Sunburst \(you\) selected.*Peak selected/,
+  );
+  const updated = colors(after);
+  expect({
+    badgeTintPreserved: updated.badge === before.badge,
+    localMapColor: updated.local,
+    peerMapColor: updated.peer,
+  }).toEqual({
+    badgeTintPreserved: true,
+    localMapColor: before.local,
+    peerMapColor: before.peer,
+  });
 });
 
 it("shows the tile status tooltip on keyboard focus and dismisses it on blur", () => {

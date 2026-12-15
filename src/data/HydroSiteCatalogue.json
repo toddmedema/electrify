@@ -8233,6 +8233,20 @@
       "notes": "EIA HY classification; plant-level conventional nameplate only."
     },
     {
+      "id": "shimsapura-ind",
+      "name": "Shimsha",
+      "maxPeakW": 20000000,
+      "lat": 12.3409,
+      "lon": 77.1906,
+      "source": "GPPD v1.3.0 (2024); original: Central Electricity Authority",
+      "sourceUrl": "https://kptclsldc.in/StateGen.aspx",
+      "accessed": "2026-12-13",
+      "datasetVersion": "GPPD 1.3.0",
+      "originalValue": 17.2,
+      "originalUnit": "MW",
+      "notes": "KPTCL and the Karnataka Legislative Council corroborate 17.2 MW. KPCL procurement documents describe conventional reservoir, channel and penstock operation. The mapped powerhouse is within 1 km of the GPPD point."
+    },
+    {
       "id": "shoshone-co-us",
       "name": "Shoshone (CO)",
       "maxPeakW": 10000000,
@@ -8287,6 +8301,20 @@
       "originalValue": 45,
       "originalUnit": "MW",
       "notes": "EIA HY classification; plant-level conventional nameplate only."
+    },
+    {
+      "id": "sivasamundrum-ind",
+      "name": "Shivanasamudra",
+      "maxPeakW": 40000000,
+      "lat": 12.3082,
+      "lon": 77.165,
+      "source": "GPPD v1.3.0 (2024); original: Central Electricity Authority",
+      "sourceUrl": "https://kptclsldc.in/StateGen.aspx",
+      "accessed": "2026-12-13",
+      "datasetVersion": "GPPD 1.3.0",
+      "originalValue": 42,
+      "originalUnit": "MW",
+      "notes": "KPTCL and CEA corroborate 42 MW. Global Hydropower Tracker classifies the station as run of river and corroborates the GPPD point."
     },
     {
       "id": "skedvi-swe",
@@ -13428,11 +13456,11 @@
       "researchDisposition": "Reviewed issue #417 GPPD/EIA candidate inventory (16 records), plus JRC conventional cross-check; 0 qualifying verified sites within 250 km. Source gap: GPPD Hydro does not identify pumped storage and includes aggregate/mislocated records; no candidate passed the conventional physical-site corroboration method. This is unavailable research, not a zero-potential finding."
     },
     "Bengaluru": {
-      "status": "unresearched",
+      "status": "researched",
       "locationLat": 12.9716,
       "locationLong": 77.5946,
-      "siteIds": [],
-      "researchDisposition": "Reviewed issue #417 GPPD/EIA candidate inventory (19 records), plus JRC conventional cross-check; 0 qualifying verified sites within 250 km. Source gap: GPPD Hydro does not identify pumped storage and includes aggregate/mislocated records; no candidate passed the conventional physical-site corroboration method. This is unavailable research, not a zero-potential finding."
+      "siteIds": ["shimsapura-ind", "sivasamundrum-ind"],
+      "researchDisposition": "Reviewed issue #417 GPPD/EIA candidate inventory (19 records), plus JRC conventional cross-check; 2 qualifying verified sites within 250 km. Partial source coverage: two individually corroborated Cauvery basin stations. Other candidates still lack independent physical-site or technology verification."
     },
     "Chennai": {
       "status": "unresearched",

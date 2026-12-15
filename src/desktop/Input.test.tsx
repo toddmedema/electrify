@@ -958,7 +958,7 @@ it("closes a front toast with Back before falling back to the game menu", async 
   expect(menu).toHaveBeenCalledTimes(1);
 });
 
-it("adjusts the focused Build capacity slider and accelerates while the D-pad is held", async () => {
+it("adjusts Build capacity without moving focus and accelerates while the D-pad is held", async () => {
   store.dispatch(delta({ inGame: true }));
   store.dispatch(navigate("BUILD_GENERATORS"));
   window.electrifyCouch = {
@@ -995,14 +995,8 @@ it("adjusts the focused Build capacity slider and accelerates while the D-pad is
     f.emit({ dpadHorizontal });
   };
   sample(1);
-  expect(size.value).toBe("20");
-  expect(selected).toHaveFocus();
-  size.focus();
-  sample(1, 120);
-  expect(size.value).toBe("20");
-  sample(0);
-  sample(1);
   expect(size.value).toBe("21");
+  expect(selected).toHaveFocus();
   sample(1, 499);
   expect(size.value).toBe("21");
   sample(1, 1);
@@ -1023,8 +1017,90 @@ it("adjusts the focused Build capacity slider and accelerates while the D-pad is
   expect(size.value).toBe(String(afterRamp));
   sample(-1, 100);
   expect(size.value).toBe(String(afterRamp));
+  expect(selected).toHaveFocus();
+});
+
+it("adjusts and holds the D-pad on a focused upgrade capacity slider in a dialog", async () => {
+  render(
+    <main className="base_main">
+      <div className="gameWorkspace">
+        <section role="dialog" aria-label="Upgrade capacity">
+          <button>Cash</button>
+          <span
+            className="constructionCapacitySlider"
+            data-controller-capacity-slider
+          >
+            <input
+              aria-label="New capacity"
+              type="range"
+              min={0}
+              max={6}
+              defaultValue={2}
+            />
+          </span>
+        </section>
+      </div>
+    </main>,
+  );
+  const size = screen.getByRole("slider", { name: "New capacity" });
+  const f = bridge();
+  stop = startDesktopInput(store, f.desktop);
+  await act(async () => Promise.resolve());
+  size.focus();
+  f.emit({ context: "Menu", actions: ["right"], dpadHorizontal: 1 });
+  expect(size).toHaveValue("3");
+  act(() => jest.advanceTimersByTime(500));
+  f.emit({ context: "Menu", dpadHorizontal: 1 });
+  expect(size).toHaveValue("4");
+  f.emit({ context: "Menu", dpadHorizontal: 0 });
+  f.emit({ context: "Menu", actions: ["left"], dpadHorizontal: -1 });
+  expect(size).toHaveValue("3");
   expect(size).toHaveFocus();
 });
+
+it.each(["Generator", "Storage"])(
+  "uses the D-pad to size %s and the left stick to navigate the Build catalog",
+  async (category) => {
+    store.dispatch(delta({ inGame: true }));
+    render(
+      <main className="base_main">
+        <div className="gameWorkspace">
+          <section
+            data-game-tool="BUILD_GENERATORS"
+            data-map-window-front="true"
+          >
+            <h2 className="gameToolTitle" tabIndex={-1}>
+              Build
+            </h2>
+            <div className="gameToolBody">
+              <button>Select site</button>
+              <span className="constructionCapacitySlider">
+                <input type="range" aria-label={category} defaultValue={20} />
+              </span>
+            </div>
+          </section>
+        </div>
+      </main>,
+    );
+    const title = screen.getByRole("heading", { name: "Build" });
+    const size = screen.getByRole("slider", { name: category });
+    const f = bridge();
+    stop = startDesktopInput(store, f.desktop);
+    await act(async () => Promise.resolve());
+    title.focus();
+    f.emit({ actions: ["up"] });
+    expect(size).toHaveValue("21");
+    f.emit({ actions: ["left"] });
+    expect(size).toHaveValue("20");
+    f.emit({ actions: ["right"] });
+    expect(size).toHaveValue("21");
+    f.emit({ actions: ["down"] });
+    expect(size).toHaveValue("20");
+    expect(title).toHaveFocus();
+    f.emit({ actions: [], sticks: { leftStick: { x: 0, y: 1 } } });
+    expect(screen.getByRole("button", { name: "Select site" })).toHaveFocus();
+  },
+);
 
 it("confirms the current map tile before any directional input in couch play", async () => {
   store.dispatch(delta({ inGame: true }));

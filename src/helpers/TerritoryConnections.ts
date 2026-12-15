@@ -22,11 +22,13 @@ export type TileConnection = {
 export const AWAITING_TILE_CONNECTION = Number.MIN_VALUE;
 
 export function facilityBuildConnectionMinute(
-  game: Pick<GameType, "territoryNetwork">,
+  game: Pick<GameType, "territoryNetwork" | "regionalConnections">,
   facility: Pick<GameType["facilities"][number], "tileId" | "minuteCreated">,
 ): number | undefined {
   if (!facility.tileId) return undefined;
-  return game.territoryNetwork?.tilePurchases?.find(
+  const receipts =
+    game.territoryNetwork?.tilePurchases ?? game.regionalConnections;
+  return receipts?.find(
     ({ tileId, minute }) =>
       tileId === facility.tileId && minute === facility.minuteCreated,
   )?.connectionMinute;

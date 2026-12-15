@@ -24,6 +24,13 @@ import { afterPaint } from "../components/base/AfterPaint";
 import type { DesktopInputFrame, DesktopPowerState } from "../Desktop";
 import { shallowEqual } from "react-redux";
 import type { MatchSpec, Seat, World } from "../multiplayer/Types";
+import { MatchResult, MatchResultTitle } from "../multiplayer/MatchResult";
+import { activeScenario } from "../helpers/GameSelectors";
+import {
+  coopScoreBoard,
+  saveLocalCoopScore,
+  winningScore,
+} from "../multiplayer/Leaderboard";
 import { registerLocalCoopControls } from "../multiplayer/Registry";
 import { setCouchShellPlaying } from "./ShellPlay";
 import { navigate } from "../reducers/Card";
@@ -50,6 +57,11 @@ import {
 } from "../desktop/InputNavigation";
 import { updateInputPresentation } from "../desktop/InputPresentation";
 import { useSetupRosterSlot } from "./SetupRosterSlot";
+import {
+  readSetupPreferences,
+  readLogoPreference,
+  rememberLogo,
+} from "../multiplayer/SetupPreferences";
 import ManualContainer from "../components/views/ManualContainer";
 import {
   selectActiveEventGroups,
@@ -57,11 +69,14 @@ import {
 } from "../components/views/StoryEventSelectors";
 import {
   JoinRoster,
+  logoCursor,
   JOIN_HOLD_MS,
   LOGO_COLUMNS,
   ROSTER_ADVANCE_MS,
 } from "./JoinRoster";
-import { UTILITY_LOGOS } from "../data/UtilityLogos";
+import { UTILITY_LOGOS, utilityLogoName } from "../data/UtilityLogos";
+import { brandedUtilitySeats } from "../helpers/UtilityLogoAssignment";
+import { storyHash } from "../data/WorldEvents";
 import type { UtilityLogoId } from "../data/UtilityLogos";
 import "./couch.scss";
 
@@ -109,9 +124,19 @@ type NativeEvent = {
 };
 type Saved = { id: string; name: string; updatedAt: number; players: Seat[] };
 const defaultSeats: Seat[] = [
-  { id: "local-p1", name: "P1 Utility" },
-  { id: "local-p2", name: "P2 Utility" },
+  { id: "local-p1", name: "Player 1" },
+  { id: "local-p2", name: "Player 2" },
 ];
+
+function recalledLogoCursors(): Record<string, number> {
+  return Object.fromEntries(
+    defaultSeats.map(({ id }, index) => {
+      const logo = readLogoPreference(id);
+      const choice = UTILITY_LOGOS.findIndex((entry) => entry.id === logo);
+      return [id, choice >= 0 ? choice : index];
+    }),
+  );
+}
 
 /** Dialogs where Confirm joins, readies or claims a company. The shell also
  * delivers that press to the focused element, so focus stays on the dialog
@@ -151,8 +176,8 @@ export default function CouchRoot({ onClose }: { onClose: () => void }) {
       { controllerId: string; timeout: ReturnType<typeof setTimeout> }
     >(),
   );
-  const [cursors, setCursors] = useState<Record<string, number>>({});
-  const logoCursors = useRef<Record<string, number>>({});
+  const [cursors, setCursors] = useState(recalledLogoCursors);
+  const logoCursors = useRef(cursors);
   const launch = useRef<(choice: MatchSpec) => void>();
   const [bindings, setBindings] = useState<Record<string, string>>({});
   const [devices, setDevices] = useState<Device[]>([]);
@@ -176,6 +201,7 @@ export default function CouchRoot({ onClose }: { onClose: () => void }) {
   const [busy, setBusy] = useState(false);
   const [saveTime, setSaveTime] = useState<number>();
   const [summary, setSummary] = useState<CouchSummary>();
+  const [scoreSaveFailure, setScoreSaveFailure] = useState<string>();
   const [commonGame, setCommonGame] = useState<GameType>();
   const [menuOwner, setMenuOwner] = useState<string>();
   const [manualOwner, setManualOwner] = useState<string>();
@@ -390,15 +416,25 @@ export default function CouchRoot({ onClose }: { onClose: () => void }) {
         previous.some((seat) => seat.id !== seatId && seat.utilityLogo === logo)
       )
         return previous;
-      return previous.map((seat) =>
-        seat.id === seatId ? { ...seat, utilityLogo: logo } : seat,
+      return previous.map((seat, index) =>
+        seat.id === seatId
+          ? {
+              ...seat,
+              name: logo ? utilityLogoName(logo) : `Player ${index + 1}`,
+              utilityLogo: logo,
+            }
+          : seat,
       );
     });
   };
 
   const logoInput = (seat: Seat, device: Device, roster: Seat[]) => {
     if (seat.utilityLogo) return;
-    const index = logoCursors.current[seat.id] ?? roster.indexOf(seat);
+    const index = logoCursor(
+      roster,
+      seat,
+      logoCursors.current[seat.id] ?? roster.indexOf(seat),
+    );
     if (device.actions.includes("confirm")) {
       pickLogo(seat.id, UTILITY_LOGOS[index].id);
       return;
@@ -450,7 +486,7 @@ export default function CouchRoot({ onClose }: { onClose: () => void }) {
       setStage("join");
       setSaved(world);
       setSaveTime(slot.updatedAt);
-      setSeats(world.seats);
+      setSeats(brandedUtilitySeats(world.seats, storyHash(world.matchId)));
       setReady([]);
       setError("Assign a controller to each saved company before resuming.");
     } catch (failure) {
@@ -678,6 +714,8 @@ export default function CouchRoot({ onClose }: { onClose: () => void }) {
     setControlsController(undefined);
     setSaved(undefined);
     setSeats(defaultSeats);
+    logoCursors.current = recalledLogoCursors();
+    setCursors(logoCursors.current);
     beforeLibrary.current = "join";
     setStage(destination);
     store.dispatch(uiDelta({ coop: undefined }));
@@ -1145,6 +1183,12 @@ export default function CouchRoot({ onClose }: { onClose: () => void }) {
   const setupReady =
     stage === "configure" ||
     (stage === "library" && beforeLibrary.current === "configure");
+  useEffect(() => {
+    if (stage === "configure") {
+      for (const seat of seats)
+        if (seat.utilityLogo) rememberLogo(seat.utilityLogo, seat.id);
+    }
+  }, [stage, seats]);
   useLayoutEffect(() => {
     if (!freshSetup) return;
     document.documentElement.dataset.couchSetupInput = "true";
@@ -1157,7 +1201,12 @@ export default function CouchRoot({ onClose }: { onClose: () => void }) {
     const entering = !store.getState().ui.coop?.local;
     store.dispatch(
       uiDelta({
-        ...(entering ? { previewDifficulty: undefined } : {}),
+        ...(entering
+          ? {
+              previewDifficulty:
+                readSetupPreferences(true)?.difficulty ?? "Employee",
+            }
+          : {}),
         coop: {
           local: true,
           localSetupReady: setupReady,
@@ -1603,6 +1652,23 @@ export default function CouchRoot({ onClose }: { onClose: () => void }) {
       commonGame && { ...commonGame, date: summary?.date ?? commonGame.date },
     [commonGame, summary?.date],
   );
+  const completedLocalMatch = summary?.complete ? summary : undefined;
+  const localScenario = commonGame && activeScenario(commonGame);
+  const localDifficulty = commonGame?.difficulty;
+  useEffect(() => {
+    if (!completedLocalMatch || !localDifficulty) return;
+    const playerCount = completedLocalMatch.players.length;
+    const board = coopScoreBoard(localScenario, localDifficulty, playerCount);
+    const entry =
+      board && winningScore(completedLocalMatch.results ?? [], playerCount);
+    if (!board || !entry) return;
+    try {
+      saveLocalCoopScore(board, completedLocalMatch.matchId, entry);
+      setScoreSaveFailure(undefined);
+    } catch (_error) {
+      setScoreSaveFailure(completedLocalMatch.matchId);
+    }
+  }, [completedLocalMatch, localScenario, localDifficulty]);
   const sharedState = sharedGame && { ...store.getState(), game: sharedGame };
   const exitPending = !!exitOwner && routedExit !== globalRequest.current?.id;
   const keepPlaying = () => {
@@ -1680,7 +1746,7 @@ export default function CouchRoot({ onClose }: { onClose: () => void }) {
         fullWidth
         maxWidth="sm"
         aria-labelledby="couch-title"
-        slotProps={confirmClaimsController}
+        slotProps={stage === "library" ? undefined : confirmClaimsController}
         onClose={(_event, reason) => {
           if (reason !== "escapeKeyDown" || busy) return;
           if (stage === "library") {
@@ -1751,6 +1817,7 @@ export default function CouchRoot({ onClose }: { onClose: () => void }) {
                   <div>
                     <Button
                       disabled={busy}
+                      data-dialog-primary
                       onClick={() => void resumeSave(slot)}
                     >
                       Resume {slot.name} ·{" "}
@@ -1859,9 +1926,11 @@ export default function CouchRoot({ onClose }: { onClose: () => void }) {
         open={!!summary?.complete && !exitOwner}
         fullWidth
         maxWidth="sm"
+        aria-labelledby="coop-result-title"
+        className="coopMatchDialog"
         slotProps={confirmClaimsController}
       >
-        <DialogTitle>Match complete</DialogTitle>
+        <MatchResultTitle results={summary?.results ?? []} />
         <DialogContent>
           {!seats.some((seat) =>
             devices.some(
@@ -1876,17 +1945,26 @@ export default function CouchRoot({ onClose }: { onClose: () => void }) {
               . Company results keep their original identities.
             </Typography>
           )}
-          {summary?.players.map((player, index) => (
-            <Typography key={player.id}>
-              <CouchPlayerText seatId={player.id}>
-                P{index + 1} · {player.name}
+          <MatchResult
+            results={summary?.results ?? []}
+            scenario={localScenario}
+            companyName={(company) => (
+              <CouchPlayerText seatId={company.id}>
+                {company.name}
               </CouchPlayerText>
-              : {summary.outcomes[player.id]?.title ?? "Company retired"}
+            )}
+          />
+          {scoreSaveFailure && scoreSaveFailure === summary?.matchId && (
+            <Typography role="alert" variant="body2" sx={{ mt: 2 }}>
+              Couldn’t save the team score on this device.
             </Typography>
-          ))}
+          )}
         </DialogContent>
         <DialogActions>
-          <Button onClick={() => requestExit(globalOwner ?? "local-p1")}>
+          <Button
+            variant="contained"
+            onClick={() => requestExit(globalOwner ?? "local-p1")}
+          >
             Save & return to setup
           </Button>
         </DialogActions>
@@ -1910,8 +1988,7 @@ export default function CouchRoot({ onClose }: { onClose: () => void }) {
               {seats.find((seat) => seat.id === exitOwner)?.name}
             </CouchPlayerText>{" "}
             wants to end this TV session. Save all companies together on this
-            device. Accepted decisions are saved; unsent decisions are
-            cancelled.
+            device.
           </Typography>
           {error && <Typography role="alert">{error}</Typography>}
           {discarding && (

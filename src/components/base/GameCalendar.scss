@@ -32,7 +32,17 @@
   white-space: nowrap;
 }
 
-#appbar.couchSharedToolbar #topbar .gameAnalogClock {
+#topbar .gameCompactClock.gameStatusValue.weak {
+  color: var(--font-color-primary);
+  white-space: nowrap;
+}
+
+#topbar {
+  --clock-face-size: 48px;
+}
+
+#appbar.couchSharedToolbar #topbar,
+html[data-couch-seat] #appbar #topbar {
   --clock-face-size: 40px;
 }
 
@@ -132,8 +142,11 @@
 // Give the dial a full column and stack its readout with the balance on narrow screens.
 // The existing speed segments keep their full hit areas beside it.
 @container game-topbar (max-width: 34rem) {
-  #appbar:not(.couchSharedToolbar) #topbar .gameStatus:has(> .gameAnalogClock) {
+  #topbar > .MuiToolbar-root {
     --clock-face-size: 40px;
+  }
+
+  #appbar:not(.couchSharedToolbar) #topbar .gameStatus:has(> .gameAnalogClock) {
     // Date and cash sit to the right of the dial. A 4px gap left them against the face.
     --clock-readout-gap: 12px;
     display: grid;

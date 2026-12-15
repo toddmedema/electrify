@@ -30,6 +30,7 @@ import { COOP_TEST_SPEC } from "../testing/MultiplayerFixtures";
 import { loadSimData, simCities } from "../testing/SimData";
 import { couchPlatformActive, couchPlatformMatch } from "./Platform";
 import CouchRoot from "./Root";
+import { ROSTER_ADVANCE_MS } from "./JoinRoster";
 import { setSetupRosterSlot } from "./SetupRosterSlot";
 import { delta as uiDelta } from "../reducers/UI";
 
@@ -194,8 +195,8 @@ beforeAll(() => {
   baseline = createWorld(
     newMatchSpec(COOP_TEST_SPEC, 2, simCities()),
     [
-      { id: "local-p1", name: "P1 Utility" },
-      { id: "local-p2", name: "P2 Utility" },
+      { id: "local-p1", name: "Sunburst", utilityLogo: "sunburst" },
+      { id: "local-p2", name: "Bolt", utilityLogo: "clipped-bolt" },
     ],
     "couch-fixture",
     "fixture-epoch",
@@ -211,10 +212,7 @@ function mockCouchWorker() {
       if (message.kind !== "create") return;
       const { seats, matchId, epoch } = message;
       expect(message.spec).toEqual(baseline.spec);
-      expect(seats).toEqual([
-        { ...baseline.seats[0], utilityLogo: "sunburst" },
-        { ...baseline.seats[1], utilityLogo: "clipped-bolt" },
-      ]);
+      expect(seats).toEqual(baseline.seats);
       const view = roomView(
         { ...baseline, seats, matchId, epoch },
         seats[0].id,
@@ -265,7 +263,7 @@ async function confirmLocalGame() {
     if (button.getAttribute("aria-pressed") === "false")
       fireEvent.click(button);
   }
-  act(() => jest.advanceTimersByTime(800));
+  act(() => jest.advanceTimersByTime(ROSTER_ADVANCE_MS));
   act(() => coopControls()!.start(COOP_TEST_SPEC));
 }
 
@@ -321,7 +319,11 @@ it("cancels a partial join and keeps the logo cursors separate", async () => {
   expect(
     screen.getByRole("progressbar", { name: "Opening co-op setup" }),
   ).toBeInTheDocument();
-  act(() => jest.advanceTimersByTime(800));
+  act(() => jest.advanceTimersByTime(959));
+  expect(
+    screen.getByRole("progressbar", { name: "Opening co-op setup" }),
+  ).toBeInTheDocument();
+  act(() => jest.advanceTimersByTime(1));
   expect(store.getState().card.name).toBe("CUSTOM_GAME");
 });
 
@@ -353,6 +355,69 @@ describe("a running two-seat session", () => {
     else Reflect.deleteProperty(window, "crypto");
   });
 
+  it("shows a team score storage failure on Match complete and keeps the exit available", async () => {
+    const original = Storage.prototype.setItem;
+    const storage = jest
+      .spyOn(Storage.prototype, "setItem")
+      .mockImplementation(function (this: Storage, key, value) {
+        if (key.startsWith("electrify.coop-scores.v1:"))
+          throw new Error("Storage full");
+        original.call(this, key, value);
+      });
+    try {
+      const results = baseline.seats.map((seat) => ({
+        ...seat,
+        outcome: "completed" as const,
+        title: "Mission complete!",
+        month: 60,
+        score: 500,
+        cash: 200e6,
+        reliability: 1,
+        kgco2e: 500,
+      }));
+      const publish = () =>
+        act(() =>
+          worker.onmessage!(
+            new MessageEvent("message", {
+              data: {
+                kind: "summary",
+                summary: {
+                  matchId: baseline.matchId,
+                  epoch: baseline.epoch,
+                  date: baseline.grids[0].date,
+                  revision: baseline.revision + 1,
+                  players: baseline.seats.map((seat) => ({
+                    ...seat,
+                    retired: true,
+                  })),
+                  complete: true,
+                  outcomes: Object.fromEntries(
+                    results.map((result) => [result.id, result]),
+                  ),
+                  results,
+                },
+              } satisfies WorkerResponse,
+            }),
+          ),
+        );
+      publish();
+      const dialog = within(
+        await screen.findByRole("dialog", { name: "Match complete" }),
+      );
+      expect(await dialog.findByRole("alert")).toHaveTextContent(
+        "Couldn’t save the team score on this device.",
+      );
+      expect(
+        dialog.getByRole("button", { name: "Save & return to setup" }),
+      ).toBeEnabled();
+      storage.mockRestore();
+      publish();
+      await waitFor(() => expect(dialog.queryByRole("alert")).toBeNull());
+    } finally {
+      storage.mockRestore();
+    }
+  });
+
   it("keeps the worker cause in session recovery after a seat is lost", async () => {
     const cause = "Worker publication failed";
     act(() =>
@@ -377,7 +442,7 @@ describe("a running two-seat session", () => {
       }),
     );
     expect(
-      recovery.queryByRole("button", { name: "Restore P1 Utility" }),
+      recovery.queryByRole("button", { name: "Restore Sunburst" }),
     ).not.toBeInTheDocument();
     act(() =>
       emit({
@@ -389,7 +454,7 @@ describe("a running two-seat session", () => {
     );
     expect(recovery.getByRole("alert")).toHaveTextContent(cause);
     expect(
-      recovery.getByRole("button", { name: "Restore P1 Utility" }),
+      recovery.getByRole("button", { name: "Restore Sunburst" }),
     ).toBeInTheDocument();
     fireEvent.click(
       recovery.getByRole("button", { name: "Return to local saved games" }),

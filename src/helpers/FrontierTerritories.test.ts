@@ -12,6 +12,7 @@ import {
 import { createGame } from "../testing/Simulator";
 import { customerMarketSizeAt } from "./Customers";
 import { currentTick } from "./GameSelectors";
+import { territoryTileViews } from "./TerritoryMapState";
 import {
   landPurchaseQuote,
   purchaseLand,
@@ -407,7 +408,7 @@ it.each([null, [null], [{}]])(
   },
 );
 
-it("retains a commissioned hydro site's claim after retirement", () => {
+it("releases a purchased hydro development after selling the dam", () => {
   let state = buy(game(), "parcel-7");
   state = build(state, quote(state, "Hydro", "parcel-7"), "parcel-7");
   const working = cloneDeep(state);
@@ -416,7 +417,37 @@ it("retains a commissioned hydro site's claim after retirement", () => {
   tickState(working);
   state = reducer(working, sellFacility(plant.id));
   expect(state.facilities.some((f) => f.id === plant.id)).toBe(false);
-  expect(territorySiteInventory(state, "parcel-7", "hydro").remaining).toBe(0);
-  expect(quote(state, "Hydro", "parcel-7").available).toBe(false);
+  expect(territorySiteInventory(state, "parcel-7", "hydro").remaining).toBe(1);
+  expect(quote(state, "Hydro", "parcel-7").available).toBe(true);
   expect(validHydroClaims(state)).toBe(true);
+});
+
+it("rebuilds the inherited Champlain dam at its original output and tile", () => {
+  const before = game();
+  const dam = before.facilities.find(({ fuel }) => fuel === "Hydro")!;
+  const site = dam.tileId!;
+  const sold = reducer(before, sellFacility(dam.id));
+  expect(
+    territoryTileViews(sold).find(({ tile }) => tile.id === site),
+  ).toMatchObject({ reservoirSite: true, reserved: false });
+  const replacement = getHydroAvailability(sold, dam.peakW, "champlain", site);
+  expect(replacement.selected).toMatchObject({
+    id: dam.hydroSiteId,
+    maxPeakW: dam.peakW,
+  });
+  const rebuilt = reducer(
+    sold,
+    buildFacility({
+      facility: { name: "Hydro", fuel: "Hydro", peakW: dam.peakW },
+      tileId: site,
+      financed: true,
+    }),
+  );
+  expect(
+    rebuilt.facilities.find(({ tileId }) => tileId === site),
+  ).toMatchObject({
+    hydroSiteId: dam.hydroSiteId,
+    peakW: dam.peakW,
+  });
+  expect(validHydroClaims(rebuilt)).toBe(true);
 });

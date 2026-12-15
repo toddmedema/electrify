@@ -181,10 +181,13 @@ test("each company answers its own choice before the shared clock advances; gran
   expect(created.paused).toBe(true);
   expect(created.reason).not.toContain("Player 0: Choosing");
   expect(created.reason).toContain("Player 1: Choosing a response");
-  expect(roomView(created, "0").game!.multiplayer!.clock!.players).toEqual([
-    expect.objectContaining({ name: "Player 0", pauseReason: undefined }),
+  const view = roomView(created, "0");
+  const [first, second] = view.grids.map(({ seat }) => seat.name);
+  expect(view.reason).toContain(`${second}: Choosing a response`);
+  expect(view.game!.multiplayer!.clock!.players).toEqual([
+    expect.objectContaining({ name: first, pauseReason: undefined }),
     expect.objectContaining({
-      name: "Player 1",
+      name: second,
       pauseReason: "Choosing a response",
     }),
   ]);
@@ -219,15 +222,16 @@ test("a pending choice names each deciding company ahead of generic reading acti
       }),
     ).toBeUndefined();
   });
-  const players = () =>
-    roomView(created, "0").game!.multiplayer!.clock!.players;
+  const view = () => roomView(created, "0");
+  const [first, second] = view().grids.map(({ seat }) => seat.name);
+  const players = () => view().game!.multiplayer!.clock!.players;
   expect(players()).toEqual([
     expect.objectContaining({
-      name: "Player 0",
+      name: first,
       pauseReason: "Choosing a response",
     }),
     expect.objectContaining({
-      name: "Player 1",
+      name: second,
       pauseReason: "Choosing a response",
     }),
   ]);
@@ -238,11 +242,11 @@ test("a pending choice names each deciding company ahead of generic reading acti
   expect(command(created, 0, answer("accept"))).toBeUndefined();
   expect(players()).toEqual([
     expect.objectContaining({
-      name: "Player 0",
+      name: first,
       pauseReason: "Reading notification",
     }),
     expect.objectContaining({
-      name: "Player 1",
+      name: second,
       pauseReason: "Choosing a response",
     }),
   ]);

@@ -38,6 +38,33 @@ async function startRegionalGame(page: Page, scenario = 100) {
   await expect(regionalMap(page)).toBeVisible();
 }
 
+test("starts a Bengaluru map by searching for Bangalore @phone @minimum-phone", async ({
+  page,
+}) => {
+  await openCustomSetup(page);
+
+  const search = page.getByRole("combobox", { name: "Search playable cities" });
+  await search.fill("Bangalore");
+  await page
+    .getByRole("option", { name: "Bengaluru (Bangalore), India", exact: true })
+    .click();
+  await expect(search).toHaveValue("Bengaluru (Bangalore), India");
+
+  const start = page
+    .locator("#topbar")
+    .getByRole("button", { name: "Start", exact: true });
+  await expect(start).toBeEnabled({ timeout: 30000 });
+  await start.click();
+  await expect(regionalMap(page)).toBeVisible();
+  await waitForSavedGame(
+    page,
+    (game) =>
+      game.location?.id === "Bengaluru" &&
+      game.location.name === "Bengaluru, India",
+    "the custom game saves its canonical Bengaluru location",
+  );
+});
+
 test("builds a named off-map hydro project and saves its dam identity @minimum-phone", async ({
   page,
 }) => {
@@ -507,6 +534,47 @@ test("a Los Angeles City site shows its land charge before construction", async 
           facility.tileId === tileId,
       ),
     "the city Solar project is purchased at the selected parcel",
+  );
+});
+
+test("Build offers adjacent regional land with the connection price included", async ({
+  page,
+}) => {
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  await startRegionalGame(page, 111);
+  const catalogue = await openBuild(page);
+  await setMapProjectCapacity(catalogue, false, "0");
+  await catalogue
+    .getByRole("button", { name: "Select site for Solar" })
+    .click();
+  const project = page.getByRole("dialog", { name: "Solar · 1MW" });
+  const tile = regionalMap(page)
+    .locator('[data-project-site="connection"]')
+    .first();
+  await expect(tile).toHaveAccessibleName(
+    /Total project cost.*Connection included/,
+  );
+  const tileId = await tile.getAttribute("data-map-target");
+  await tile.press("Enter");
+
+  await expect(project.getByText("Total project cost")).toBeVisible();
+  await expect(project.getByText("Facility construction")).toBeVisible();
+  await expect(project.getByText("Transmission connection")).toBeVisible();
+  await project.getByRole("button", { name: /^Connect & build ·/ }).click();
+  await expect(project).toHaveCount(0);
+  await waitForSavedGame(
+    page,
+    (game) =>
+      !!game.regionalConnections?.some(
+        (receipt) => receipt.tileId === tileId && receipt.price > 0,
+      ) &&
+      game.facilities.some(
+        (facility) =>
+          facility.name === "Solar" &&
+          facility.peakW === 1e6 &&
+          facility.tileId === tileId,
+      ),
+    "the selected site receives both a paid connection and the solar project",
   );
 });
 

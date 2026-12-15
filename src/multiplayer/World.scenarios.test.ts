@@ -14,6 +14,7 @@ import {
   stepWorld,
 } from "./World";
 import type { Command, MatchSpec, World } from "./Types";
+import { OutlookPublication } from "./OutlookPublication";
 
 function command(world: World, player: number, action: Command) {
   return applyCommand(world, String(player), {
@@ -102,6 +103,59 @@ function retireBankrupt(world: World, player: number) {
   for (let tick = 0; tick < 2 * 96 && !world.outcomes[player]; tick++)
     stepWorld(world);
 }
+
+test("a forecast worker startup failure preserves the match and still projects the named losses", async () => {
+  loadSimData("SF");
+  const world = start(
+    {
+      ...COOP_TEST_SPEC,
+      customScenario: { ...COOP_TEST_SPEC.customScenario!, durationMonths: 1 },
+    },
+    2,
+  );
+  currentTick(world.grids[0])!.cash = 1e9;
+  currentTick(world.grids[1])!.cash = -1e12;
+  const revision = world.revision;
+  const worker = {
+    postMessage: jest.fn(),
+    terminate: jest.fn(),
+    onerror: null as ((event: Event) => void) | null,
+  };
+  const refresh = jest.fn();
+  const publication = new OutlookPublication(
+    async () => () => worker as unknown as Worker,
+    refresh,
+  );
+  const views = { "0": roomView(world, "0") };
+  publication.watch("0", true);
+  jest.useFakeTimers();
+  try {
+    publication.apply(world, views);
+    await Promise.resolve();
+    const error = new Event("error", { cancelable: true });
+    worker.onerror!(error);
+    expect(error.defaultPrevented).toBe(true);
+    jest.runAllTimers();
+    expect(refresh).toHaveBeenCalledTimes(1);
+    publication.apply(world, views);
+    expect(views["0"].game!.multiplayer!.outlook?.companies).toEqual([
+      expect.objectContaining({
+        name: views["0"].grids[0].seat.name,
+        forecast: expect.objectContaining({ status: "win" }),
+      }),
+      expect.objectContaining({
+        name: views["0"].grids[1].seat.name,
+        forecast: expect.objectContaining({
+          status: "loss",
+          reasons: [expect.stringContaining("Cash below")],
+        }),
+      }),
+    ]);
+    expect(world.revision).toBe(revision);
+  } finally {
+    jest.useRealTimers();
+  }
+});
 
 test("a bankrupt company retires while everyone else keeps playing", () => {
   loadSimData("SF");
@@ -271,4 +325,29 @@ test("co-op lights the wildfire mission's map fire for every company and restore
   // A checkpoint cannot move the fire.
   saved.grids[1].territoryWeather.fires[0].tiles[0].tileId = "frontier:2:-4";
   expect(() => restoreWorld(saved, "forged-fire")).toThrow();
+});
+
+test("closing the outlook cancels a pending worker load and reopening snapshots the current match", async () => {
+  loadSimData("SF");
+  const world = start(COOP_TEST_SPEC, 2);
+  const views = { "0": roomView(world, "0") };
+  const postMessage = jest.fn();
+  const create = jest.fn(
+    () => ({ postMessage, terminate: jest.fn() }) as unknown as Worker,
+  );
+  const publication = new OutlookPublication(async () => create, jest.fn());
+  publication.watch("0", true);
+  publication.apply(world, views);
+  publication.watch("0", false);
+  await Promise.resolve();
+  expect(create).not.toHaveBeenCalled();
+  const tick = currentTick(world.grids[0])!;
+  tick.cash = 123;
+  publication.watch("0", true);
+  publication.apply(world, views);
+  tick.cash = 456;
+  await Promise.resolve();
+  expect(create).toHaveBeenCalledTimes(1);
+  expect(currentTick(postMessage.mock.calls[0][0][0].game)!.cash).toBe(123);
+  publication.reset();
 });

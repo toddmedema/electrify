@@ -275,6 +275,26 @@ test("manifest supplies unique, localized actions and every default layout binds
   }
 });
 
+test("publishes D-pad holds and release in Menu for solo and couch sliders", () => {
+  const f = fixture();
+  const devices = [];
+  f.input.setDevicePublisher((frames) => devices.push(frames));
+  f.poll();
+  f.poll();
+  f.state.down.add("Menu_right");
+  f.poll();
+  assert.deepEqual(f.frames.at(-1).actions, ["right"]);
+  assert.equal(f.frames.at(-1).dpadHorizontal, 1);
+  assert.equal(devices.at(-1)[0].dpadHorizontal, 1);
+  f.poll();
+  assert.deepEqual(f.frames.at(-1).actions, []);
+  assert.equal(f.frames.at(-1).dpadHorizontal, 1);
+  assert.equal(devices.at(-1)[0].dpadHorizontal, 1);
+  f.release();
+  assert.equal(f.frames.at(-1).dpadHorizontal, 0);
+  assert.equal(devices.at(-1)[0].dpadHorizontal, 0);
+});
+
 test("couch routes linear stick axes and a horizontal hold only to their controller", () => {
   const f = fixture();
   f.state.controllers = [1n, 2n];

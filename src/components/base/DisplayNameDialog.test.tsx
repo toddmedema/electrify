@@ -33,15 +33,21 @@ describe("DisplayNameDialog", () => {
   });
 
   it("saves a valid name and closes", async () => {
-    const onSave = jest.fn().mockResolvedValue(undefined);
-    const onClose = jest.fn();
-    renderDialog({ onSave, onClose });
+    jest.useFakeTimers();
+    try {
+      const user = userEvent.setup({ advanceTimers: jest.advanceTimersByTime });
+      const onSave = jest.fn().mockResolvedValue(undefined);
+      const onClose = jest.fn();
+      renderDialog({ onSave, onClose });
 
-    await userEvent.type(nameField(), "Grace");
-    await userEvent.click(screen.getByText("Save"));
+      await user.type(nameField(), "Grace");
+      await user.click(screen.getByText("Save"));
 
-    await waitFor(() => expect(onClose).toHaveBeenCalled());
-    expect(onSave).toHaveBeenCalledWith("Grace");
+      await waitFor(() => expect(onClose).toHaveBeenCalled());
+      expect(onSave).toHaveBeenCalledWith("Grace");
+    } finally {
+      jest.useRealTimers();
+    }
   });
 
   // Local rules first, so an obviously bad name never costs a round trip to Firestore and back

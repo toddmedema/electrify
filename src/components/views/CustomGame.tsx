@@ -36,6 +36,8 @@ import { InfoIcon } from "@phosphor-icons/react/dist/csr/Info";
 import { PlayCircleIcon } from "@phosphor-icons/react/dist/csr/PlayCircle";
 import LocationPicker from "../base/LocationPicker";
 import CouchLocationPicker from "../../couch/LocationPicker";
+import CoopLeaderboard from "../../multiplayer/LeaderboardTable";
+import { coopScoreBoard } from "../../multiplayer/Leaderboard";
 import { useOfflineWeather } from "../base/useOfflineWeather";
 import ConceptIcon from "../base/ConceptIcon";
 import InfoDialog from "../base/InfoDialog";
@@ -91,6 +93,10 @@ import { formatPricePerLargeMass, largeMassUnit } from "../../helpers/Units";
 import { useUnits } from "../base/UnitsContext";
 import { newSeed } from "../../helpers/Math";
 import {
+  readSetupPreferences,
+  rememberSetup,
+} from "../../multiplayer/SetupPreferences";
+import {
   CoopSelectionType,
   DifficultyType,
   FacilityShoppingType,
@@ -118,9 +124,7 @@ export interface DispatchProps {
   ) => void;
 }
 
-export interface Props extends StateProps, DispatchProps {
-  startingGrid?: { checked: boolean; onChange: (checked: boolean) => void };
-}
+export type Props = StateProps & DispatchProps;
 
 // Only the floor is a real constraint: the recorded weather begins in WEATHER_STARTING_YEAR and
 // the fuel prices in 1975, and a year before that has nothing to project forwards from. Forwards
@@ -292,16 +296,21 @@ export default function CustomGame(props: Props): React.JSX.Element {
   // cash) are hidden and the fleet defaults to the regional mix. Only the couch chrome - the
   // location picker, the roster bar and the page wrapper - is keyed to local alone.
   const coop = !!props.coop;
+  const host = props.coop?.role === "host";
+  const [remembered] = React.useState(() =>
+    host ? readSetupPreferences(local) : undefined,
+  );
   const [scenario, setScenario] = React.useState<ScenarioType>(() =>
     prepareCustomSetup(
-      local
-        ? withRegionalStartingFleet({
-            ...props.scenario,
-            startingCustomers: getStartingCustomers(
-              getScenarioLocation(props.scenario),
-            ),
-          })
-        : props.scenario,
+      remembered?.scenario ??
+        (local
+          ? withRegionalStartingFleet({
+              ...props.scenario,
+              startingCustomers: getStartingCustomers(
+                getScenarioLocation(props.scenario),
+              ),
+            })
+          : props.scenario),
     ),
   );
   const currency = currencyForLocation(
@@ -330,12 +339,20 @@ export default function CustomGame(props: Props): React.JSX.Element {
   };
   const previewSeed = React.useRef(scenario.seed ?? newSeed());
   const guest = props.coop?.role === "guest";
-  const [buildOwnGrid, setBuildOwnGrid] = React.useState(true);
+  const [buildOwnGrid, setStartingGrid] = React.useState(
+    remembered?.buildStartingGrid ?? true,
+  );
   const buildStartingGrid = guest
     ? !!props.coop?.buildStartingGrid
-    : coop && (props.startingGrid?.checked ?? buildOwnGrid);
-  const setStartingGrid = props.startingGrid?.onChange ?? setBuildOwnGrid;
-  const host = props.coop?.role === "host";
+    : coop && buildOwnGrid;
+  React.useEffect(() => {
+    if (host)
+      rememberSetup(local, {
+        scenario,
+        buildStartingGrid,
+        difficulty: game.difficulty,
+      });
+  }, [host, local, scenario, buildStartingGrid, game.difficulty]);
   const atCoopFacilityLimit =
     host && scenario.facilities.length >= COOP_CUSTOM_FACILITY_LIMIT;
   const overCoopFacilityLimit =
@@ -471,6 +488,16 @@ export default function CustomGame(props: Props): React.JSX.Element {
   const weatherUnavailable = !!current && !!isLocationUnavailable?.(current);
   const players = props.coop?.players;
   const gridCount = Math.max(2, players?.length ?? 0);
+  const scoreBoard =
+    coop && coopScoreBoard(scenario, game.difficulty, gridCount);
+  const leaderboard = scoreBoard && current && (
+    <CoopLeaderboard
+      key={JSON.stringify(scoreBoard)}
+      board={scoreBoard}
+      locationName={current.name}
+      local={local}
+    />
+  );
   const plannedLocations = React.useMemo(
     () =>
       coop && !guest
@@ -794,6 +821,7 @@ export default function CustomGame(props: Props): React.JSX.Element {
   ) : (
     <Button
       className="screenHeaderStart"
+      data-dialog-primary
       size="medium"
       variant="contained"
       color="primary"
@@ -1420,6 +1448,7 @@ export default function CustomGame(props: Props): React.JSX.Element {
         ) : null}
       </>
 
+      {!local && leaderboard}
       <VictoryConditionsDialog
         open={victoryDialogOpen}
         onClose={() => setVictoryDialogOpen(false)}
@@ -1440,7 +1469,13 @@ export default function CustomGame(props: Props): React.JSX.Element {
     </div>
   );
 
-  if (local) return editor;
+  if (local)
+    return (
+      <>
+        {editor}
+        {leaderboard}
+      </>
+    );
   return (
     <ScreenPage
       id="listCard"

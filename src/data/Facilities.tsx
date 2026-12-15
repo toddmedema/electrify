@@ -1236,7 +1236,8 @@ export function getBuildFacilityQuote(
     (typeof requestedHydroSiteId !== "string" ||
       requested.name !== "Hydro" ||
       !isConventionalHydro(requested) ||
-      !isSoloRegionalGame(game))
+      (!isSoloRegionalGame(game) &&
+        !(game.multiplayer && tileId !== undefined)))
   )
     return undefined;
   const offMapSite =

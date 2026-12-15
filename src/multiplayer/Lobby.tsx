@@ -18,6 +18,7 @@ import { APP_VERSION } from "../AppVersion";
 import { getDesktop } from "../Desktop";
 import { useConnectedController } from "../desktop/InputPresentation";
 import { refreshToUpdate } from "../helpers/Cache";
+import { companyDisplayName } from "../helpers/UtilityLogoAssignment";
 import type { MultiplayerSession } from "./Session";
 import { seatAssignments } from "./Slots";
 import { crossplayFailure } from "./CrossplayApi";
@@ -490,8 +491,8 @@ export default function Lobby({
 }
 
 /**
- * Each saved company, labelled with the player who saved it. Whoever is in the lobby takes an
- * open company; a returning player keeps their own unless they pick another.
+ * A lobby member can take an open company. Returning players keep their own unless they pick
+ * another.
  */
 function CampaignSlots({
   session,
@@ -525,15 +526,16 @@ function CampaignSlots({
     <>
       <ul className="coopLobbyRoster coopSlots" aria-label="Companies">
         {campaign.players.map((player) => {
+          const companyName = companyDisplayName(player);
           const retired = !campaign.requiredPlayerIds.includes(player.id);
           const occupant = bySeat.get(player.id);
           const mine = occupant?.id === lobby.selfId;
           const canTake = !occupant && (!retired || player.id === lobby.selfId);
           return (
-            <li key={player.id} aria-label={`${player.name}'s company`}>
+            <li key={player.id} aria-label={`${companyName}'s company`}>
               <span className="coopSlotName">
                 <Typography component="span" variant="subtitle2">
-                  {player.name}
+                  {companyName}
                 </Typography>
                 <Typography
                   component="span"
@@ -549,7 +551,7 @@ function CampaignSlots({
                     size="small"
                     variant="outlined"
                     disabled={busy}
-                    aria-label={`Take ${player.name}'s company`}
+                    aria-label={`Take ${companyName}'s company`}
                     onClick={() => run(() => session.claimSlot(player.id))}
                   >
                     Take

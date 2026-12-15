@@ -41,6 +41,7 @@ export default function CampaignSetup({
       title="Legacy campaign"
       onBack={onBack}
       className="campaignSetup"
+      controllerEntry=".scenarioStartButton"
     >
       <Box className="scrollable" sx={{ flex: 1, minHeight: 0 }}>
         <Stack className="campaignSetupContent" spacing={3} sx={{ py: 2 }}>

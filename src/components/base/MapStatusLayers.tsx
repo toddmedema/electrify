@@ -3,6 +3,7 @@ import { Checkbox, FormControlLabel, FormGroup, Popover } from "@mui/material";
 import { Tooltip } from "./ThemedTooltip";
 import AppIcon from "./AppIcon";
 import { StackIcon } from "@phosphor-icons/react/dist/csr/Stack";
+import { focusInitialControllerDialogAction } from "./dialogFocus";
 
 /** Workspace-only visibility; facility operation and its accessible status remain intact. */
 export default function MapStatusLayers({
@@ -49,6 +50,7 @@ export default function MapStatusLayers({
         anchorOrigin={{ vertical: "top", horizontal: "right" }}
         transformOrigin={{ vertical: "bottom", horizontal: "right" }}
         slotProps={{
+          transition: { onEntered: focusInitialControllerDialogAction },
           paper: {
             role: "dialog",
             "aria-label": "Map layers",
@@ -61,6 +63,13 @@ export default function MapStatusLayers({
             control={
               <Checkbox
                 checked={showStatus}
+                slotProps={{
+                  input: {
+                    ref: (input: HTMLInputElement | null) => {
+                      input?.setAttribute("data-dialog-primary", "");
+                    },
+                  },
+                }}
                 onChange={(_, checked) => onStatusChange(checked)}
               />
             }

@@ -2907,3 +2907,21 @@ test("the host builds the exact project site selected through a public session",
   await submitted;
   f.session.dispose();
 });
+
+test("a same-epoch replacement inherits the guest's open outlook", async () => {
+  const f = fixture();
+  await f.session.initialize();
+  await deliver(f, {});
+  f.session.setScenarioOutlook(true);
+  f.failReplica();
+  f.replicaPosts.length = 0;
+  await deliver(f, { revision: 2 });
+  expect(f.replicaPosts).toContainEqual(
+    expect.objectContaining({ kind: "baseline" }),
+  );
+  expect(f.replicaPosts).toContainEqual({
+    kind: "scenario-outlook",
+    open: true,
+  });
+  f.session.dispose();
+});

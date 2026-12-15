@@ -29,6 +29,18 @@
   container: game-topbar / inline-size;
 }
 
+#topbar .gameCompanyLogo {
+  inline-size: var(--clock-face-size);
+  block-size: var(--clock-face-size);
+  object-fit: contain;
+}
+
+@media (width < 700px) {
+  html:not([data-couch-seat]) #topbar .gameCompanyLogo {
+    display: none;
+  }
+}
+
 // Enlarged status and speed controls get separate rows before either loses text.
 @container game-topbar (max-width: 24rem) {
   html[data-interface-scale]:not([data-interface-scale="1"])
@@ -75,8 +87,7 @@ html[data-couch-seat] #appbar #topbar {
   }
 }
 
-// Keep every readout and all five co-op speed choices legible at 360 px.
-// When they cannot share a row, move the clock below instead of clipping profit.
+// Let narrow couch panes and enlarged controls wrap before any readout clips.
 @media (max-width: 599px) {
   #appbar {
     container: phone-appbar / inline-size;
@@ -92,6 +103,24 @@ html[data-couch-seat] #appbar #topbar {
       overflow: visible;
     }
   }
+
+  #appbar #topbar .gameStatus:has(> .gameCompactClock) {
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 0;
+
+    .gameCompactClock {
+      order: -1;
+    }
+
+    :is(.gameStatusValue, .gameMonthlyProfit) {
+      font-size: var(--font-size-caption);
+      font-weight: 600;
+      line-height: 1rem;
+      letter-spacing: -0.02em;
+      font-variant-numeric: lining-nums tabular-nums;
+    }
+  }
 }
 
 @container game-topbar (max-width: 23.5rem) {
@@ -100,6 +129,54 @@ html[data-couch-seat] #appbar #topbar {
     .MuiToolbar-root:has(.multiplayerSpeedToggles)
     > .gameStatus:has(> .gameAnalogClock) {
     flex-basis: calc(100% - 3.5rem);
+  }
+}
+
+// Fit all five touch-sized choices beside the full phone readout at normal text size.
+@media (max-width: 599px) {
+  html:not(
+      [data-couch-seat],
+      [data-interface-scale]:not([data-interface-scale="1"])
+    )
+    #appbar:not(.couchSharedToolbar)
+    #topbar
+    > .MuiToolbar-root:has(> .gameStatus):has(.multiplayerSpeedToggles) {
+    padding-bottom: 0;
+
+    .gameMenuButton {
+      flex: none;
+      inline-size: 44px;
+      block-size: 44px;
+    }
+
+    .gameStatus {
+      display: flex;
+      flex: 1 1 0;
+      align-self: stretch;
+      justify-content: center;
+      min-inline-size: max-content;
+      margin-inline-end: 4px;
+      padding-block-start: 8px;
+
+      @container game-topbar (max-width: 23.5rem) {
+        margin-inline-end: 0;
+      }
+    }
+
+    .gameBalance {
+      position: relative;
+      align-self: stretch;
+      min-block-size: 44px;
+    }
+
+    // The balance anchors the forecast hit area below the clock.
+    .gameMonthlyProfitButton {
+      position: static;
+    }
+
+    .multiplayerSpeedToggles {
+      --speed-segment: 44px;
+    }
   }
 }
 

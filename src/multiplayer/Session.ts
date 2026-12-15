@@ -7,6 +7,8 @@ import {
   type UtilityLogoClaims,
   type UtilityLogoId,
 } from "../data/UtilityLogos";
+import { utilitySeatsWithLogos } from "../helpers/UtilityLogoAssignment";
+import { storyHash } from "../data/WorldEvents";
 import type {
   Command,
   CommandEnvelope,
@@ -194,6 +196,7 @@ export class MultiplayerSession {
     reject: (error: Error) => void;
   }[] = [];
   private activity: string | null = null;
+  private outlookOpen = false;
   private sequence = 0;
   private closing = false;
   private departingLobbyId?: string;
@@ -886,6 +889,7 @@ export class MultiplayerSession {
               return;
             }
             this.replica = worker;
+            if (this.outlookOpen) this.setScenarioOutlook(true);
             worker.onmessage = ({ data }: MessageEvent<ReplicaResponse>) => {
               if (
                 generation !== this.replicaGeneration ||
@@ -1090,6 +1094,20 @@ export class MultiplayerSession {
   setActivity(reason: string | null) {
     this.activity = reason;
     this.flushActivity();
+  }
+  setScenarioOutlook(open: boolean) {
+    this.outlookOpen = open;
+    if (this.worker && this.state.lobby.selfId)
+      this.post({
+        kind: "scenario-outlook",
+        seat: this.state.lobby.selfId,
+        open,
+      });
+    else
+      this.replica?.postMessage({
+        kind: "scenario-outlook",
+        open,
+      } satisfies ReplicaRequest);
   }
   dismissError() {
     this.update({
@@ -1433,7 +1451,7 @@ export class MultiplayerSession {
       if (!world) throw new Error("This multiplayer save could not be found");
       if (!Array.isArray(world.seats))
         throw new Error("This multiplayer save could not be read");
-      const players = world.seats.map((seat) => ({
+      const seats = world.seats.map((seat) => ({
         ...seat,
         name:
           seat?.name === undefined ||
@@ -1446,13 +1464,18 @@ export class MultiplayerSession {
       const campaign: PendingCampaign = {
         id,
         name,
-        players,
-        requiredPlayerIds: players
+        players: seats,
+        requiredPlayerIds: seats
           .filter((seat) => !world.outcomes?.[seat.id])
           .map((seat) => seat.id),
       };
       if (!validPendingCampaign(campaign))
         throw new Error("This multiplayer save could not be read");
+      if (typeof world.matchId === "string")
+        campaign.players = utilitySeatsWithLogos(
+          seats,
+          storyHash(world.matchId),
+        );
       if (this.state.lobby.lobbyId && !this.isHost())
         throw new Error("Only the host can choose a save");
       if (!this.state.lobby.lobbyId) {
@@ -1782,6 +1805,9 @@ export class MultiplayerSession {
         }
         const view = data.views[this.state.lobby.selfId!];
         if (view) {
+          // The host can only subscribe once the worker has installed the world.
+          if (!receivedView && !initialView && this.outlookOpen)
+            this.setScenarioOutlook(true);
           view.disconnected = view.grids
             .filter(
               (grid) =>

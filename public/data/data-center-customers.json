@@ -122,6 +122,17 @@
       "sourceYear": 2024,
       "note": "About 2 million registered accounts at March 31, 2024; excludes the rest of Delhi's suppliers."
     },
+    "Bengaluru": {
+      "customers": 14939213,
+      "serviceArea": "BESCOM's eight-district Karnataka service area",
+      "sourceLabel": "BESCOM annual energy audit, FY2024-25",
+      "sourceUrl": "https://www.beeindia.gov.in/WriteReadData/RTF1984/RTF-PDF-5529319d8df310a1_1781680313.pdf#page=11",
+      "sourceYear": 2025,
+      "annualMWh": 37099780,
+      "energySourceYear": 2025,
+      "observedPeakW": 8659000000,
+      "note": "Electricity accounts, consumer sales and peak across all eight BESCOM districts, including Bengaluru Urban and Rural."
+    },
     "Johannesburg": {
       "customers": 380000,
       "serviceArea": "City Power, Johannesburg",

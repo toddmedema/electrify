@@ -9,7 +9,6 @@ import {
   selectTerritoryMapTile,
   setMapProjectCapacity,
   showMapFacilityStatus,
-  waitForTileConnection,
 } from "./layout";
 import { getTerritoryTile } from "../src/helpers/TerritoryTiles";
 import { territoryTileViews } from "../src/helpers/TerritoryMapState";
@@ -24,6 +23,8 @@ import {
   selectProject,
 } from "../src/helpers/ProjectBuild";
 import { formatPurchasePrice } from "../src/helpers/Format";
+import { TICK_MINUTES, TICK_MS } from "../src/Constants";
+import { pauseBrowserClock } from "./browser-clock";
 
 async function start(page: Page, theme: "light" | "dark") {
   await page.emulateMedia({ reducedMotion: "reduce" });
@@ -98,6 +99,10 @@ for (const theme of ["light", "dark"] as const) {
   test(`plans before connecting, retains size across sites, and builds the exact site · ${theme}`, async ({
     page,
   }, testInfo) => {
+    await page.clock.install();
+    await page.addInitScript(() => {
+      Math.random = () => 2485206553 / 2 ** 32;
+    });
     const network = await start(page, theme);
     const before = (await readSavedGame(page))!;
     await expect(network.locator(".territoryFacilityStatusLayer")).toHaveCount(
@@ -194,8 +199,12 @@ for (const theme of ["light", "dark"] as const) {
       "green-uplands:site-1",
     );
     expect(connectionQuote.facility).toBeDefined();
-    if (!connectionQuote.facility)
-      throw new Error("Adjacent site has no project quote");
+    if (
+      !connectionQuote.facility ||
+      !connectionQuote.connection ||
+      !("connectionMinute" in connectionQuote.connection)
+    )
+      throw new Error("Adjacent site has no timed connection quote");
     expect(connectionQuote.connectionCost).toBeGreaterThan(0);
     expect(connectionQuote.facility.buildCost).not.toBe(
       ownedQuote.facility.buildCost,
@@ -358,7 +367,7 @@ for (const theme of ["light", "dark"] as const) {
     expect(built.territoryNetwork!.tilePurchases!.at(-1)).toMatchObject({
       tileId: "green-uplands:site-1",
       minute: before.date.minute,
-      connectionMinute: connectionQuote.connection!.connectionMinute,
+      connectionMinute: connectionQuote.connection.connectionMinute,
     });
     expect(currentTick(built)!.cash).toBeCloseTo(
       currentTick(before)!.cash - review.required,
@@ -367,12 +376,44 @@ for (const theme of ["light", "dark"] as const) {
     await reviewScreenshot(network, {
       path: testInfo.outputPath(`project-construction-${theme}.png`),
     });
-    await waitForTileConnection(page, "green-uplands:site-1");
+    const connectionMinute = connectionQuote.connection.connectionMinute;
+    expect(connectionMinute).toBeLessThan(review.online.minute);
+    await expect(target).toHaveAttribute("data-connection-building", "true");
+    await pauseBrowserClock(page);
+    await page.getByRole("button", { name: "fast speed", exact: true }).click();
+    await expect(target).toHaveAttribute("data-owned", "true");
+    const connectionMs = Math.round(
+      ((connectionMinute - built.date.minute) / TICK_MINUTES) * TICK_MS.FAST,
+    );
+    // Advance the live reducer within its one-second frame-gap bound, then hold
+    // the clock at energization while Playwright finds and clicks pause.
+    for (let elapsed = 0; elapsed < connectionMs; elapsed += 1000)
+      await page.clock.fastForward(Math.min(1000, connectionMs - elapsed));
+    await expect(target).not.toHaveAttribute(
+      "data-connection-building",
+      "true",
+      {
+        timeout: 20_000,
+      },
+    );
+    await page.getByRole("button", { name: "pause", exact: true }).click();
+    await page.clock.resume();
     await expect(badge).toHaveCount(0);
     await expect.poll(wireCount).toBeGreaterThan(0);
     await expect(
       inspector.getByText("Under construction", { exact: true }),
     ).toBeVisible();
+    const connected = (await readSavedGame(page))!;
+    expect(connected.date.minute).toBe(connectionMinute);
+    const connectedFacility = connected.facilities.find(
+      ({ id }) => id === facility?.id,
+    );
+    expect(connectedFacility).toMatchObject({
+      name: "Wind",
+      peakW,
+      minuteCreated: before.date.minute,
+    });
+    expect(connectedFacility?.minuteOperational).toBeUndefined();
   });
 }
 

@@ -1,15 +1,23 @@
 import { Button, Typography } from "@mui/material";
+import { useTheme } from "@mui/material/styles";
 import type { DesktopInputFrame } from "../Desktop";
 import type { Seat } from "../multiplayer/Types";
 import ControllerGlyph from "../desktop/ControllerGlyph";
-import FlowBar from "../components/base/FlowBar";
 import UtilityLogoIcon from "../components/base/UtilityLogoIcon";
 import { UTILITY_LOGOS, type UtilityLogoId } from "../data/UtilityLogos";
-import { CouchPlayerText } from "./PlayerColor";
+import { couchPlayerColor, CouchPlayerText } from "./PlayerColor";
 
 export const JOIN_HOLD_MS = 1000;
-export const ROSTER_ADVANCE_MS = 800;
+export const ROSTER_ADVANCE_MS = 960;
 export const LOGO_COLUMNS = 3;
+
+export function logoCursor(seats: Seat[], seat: Seat, preferred: number) {
+  const available = ({ id }: (typeof UTILITY_LOGOS)[number]) =>
+    !seats.some((other) => other.id !== seat.id && other.utilityLogo === id);
+  return available(UTILITY_LOGOS[preferred])
+    ? preferred
+    : UTILITY_LOGOS.findIndex(available);
+}
 
 export function JoinRoster({
   seats,
@@ -30,6 +38,7 @@ export function JoinRoster({
   complete: boolean;
   onPick: (seatId: string, logo?: UtilityLogoId) => void;
 }) {
+  const mode = useTheme().palette.mode;
   const unassigned = devices.filter(
     (device) =>
       device.connected &&
@@ -46,6 +55,8 @@ export function JoinRoster({
         data-complete={complete || undefined}
       >
         {seats.map((seat, index) => {
+          const color = couchPlayerColor(seat.id, mode);
+          const cursor = logoCursor(seats, seat, cursors[seat.id] ?? index);
           const binding = joined[seat.id];
           const pending = joining[seat.id];
           const device =
@@ -60,11 +71,12 @@ export function JoinRoster({
               aria-label={`Player ${index + 1}`}
             >
               <Typography component="h3" variant="body1">
-                <CouchPlayerText seatId={seat.id}>P{index + 1}</CouchPlayerText>
+                <CouchPlayerText seatId={seat.id}>{seat.name}</CouchPlayerText>
               </Typography>
               {complete && seat.utilityLogo ? (
                 <UtilityLogoIcon
                   logo={seat.utilityLogo}
+                  color={color}
                   alt={
                     UTILITY_LOGOS.find(({ id }) => id === seat.utilityLogo)
                       ?.name
@@ -100,19 +112,19 @@ export function JoinRoster({
                   >
                     {UTILITY_LOGOS.map(({ id, name }, logoIndex) => {
                       const selected = seat.utilityLogo === id;
+                      const owner = seats.find(
+                        (other) =>
+                          other.id !== seat.id && other.utilityLogo === id,
+                      );
                       return (
                         <Button
                           key={id}
                           variant={selected ? "contained" : "outlined"}
                           aria-label={name}
                           aria-pressed={selected}
-                          disabled={seats.some(
-                            (other) =>
-                              other.id !== seat.id && other.utilityLogo === id,
-                          )}
+                          disabled={!!owner}
                           data-couch-cursor={
-                            !seat.utilityLogo &&
-                            (cursors[seat.id] ?? index) === logoIndex
+                            !seat.utilityLogo && cursor === logoIndex
                               ? "true"
                               : undefined
                           }
@@ -120,7 +132,12 @@ export function JoinRoster({
                             onPick(seat.id, selected ? undefined : id)
                           }
                         >
-                          <UtilityLogoIcon logo={id} />
+                          <UtilityLogoIcon
+                            logo={id}
+                            color={
+                              owner ? couchPlayerColor(owner.id, mode) : color
+                            }
+                          />
                         </Button>
                       );
                     })}
@@ -146,7 +163,7 @@ export function JoinRoster({
           className="couchRosterAdvance"
           style={{ animationDuration: `${ROSTER_ADVANCE_MS}ms` }}
         >
-          <FlowBar fraction={1} />
+          <div className="couchRosterAdvanceFill" aria-hidden="true" />
         </div>
       )}
     </>

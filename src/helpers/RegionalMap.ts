@@ -285,10 +285,13 @@ function layoutFor(
     while (!ordinary.some(isAvailable)) addRing();
     return ordinary;
   };
+  // Keep each previously used plot pinned while laying out the rest of the board.
   const retired = new Set<string>();
+  const pinnedDams = new Map<FrontierTerritoryId, HydroSite>();
   for (const receipt of game.retiredRegionalDams ?? []) {
     const position = regionalTileCoordinates(receipt.tileId);
-    if (!position) continue;
+    const site = getHydroSite(receipt.siteId);
+    if (!position || !site) continue;
     while (radius < hexRadius(position)) addRing();
     const id = tileId(position);
     const cell = cells.get(id)!;
@@ -300,6 +303,7 @@ function layoutFor(
     reserved.add(id);
     reshaped.add(id);
     retired.add(receipt.siteId);
+    pinnedDams.set(id, site);
   }
 
   // Reserve chosen plots before assigning illustrative positions to older plants.
@@ -310,7 +314,14 @@ function layoutFor(
     while (radius < hexRadius(position)) addRing();
     const id = tileId(position);
     const cell = cells.get(id);
-    if (!cell || !available(cell)) continue;
+    if (
+      !cell ||
+      placements.has(id) ||
+      (reserved.has(id) &&
+        (!facility.hydroSiteId ||
+          pinnedDams.get(id)?.id !== facility.hydroSiteId))
+    )
+      continue;
     const hydro =
       isConventionalHydro(facility) || facility.name === "Pumped Hydro";
     const offshore = facility.fuel === "Offshore Wind";
@@ -339,8 +350,7 @@ function layoutFor(
     projectedFacilities.add(facility.id);
   }
 
-  // A conventional site's reservoir remains after the plant retires. The existing
-  // commissioned inventory keeps its place reserved when several dams share one direction.
+  // Commissioned reservoirs keep their illustrative placements on older map versions.
   const namedHydro = new Map(
     facilities.flatMap((facility) =>
       isConventionalHydro(facility) && facility.hydroSiteId
@@ -511,10 +521,12 @@ function layoutFor(
     while (radius < hexRadius(position)) addRing();
   }
 
-  const siteOnTile = new Map<FrontierTerritoryId, HydroSite>();
+  const siteOnTile = new Map(pinnedDams);
   const offMapHydroSites: HydroSite[] = [];
   if (namedSiting) {
-    const dams = remainingNamedDams(game, facilities, namedSiting);
+    const dams = remainingNamedDams(game, facilities, namedSiting).filter(
+      ({ id }) => !retired.has(id),
+    );
     const projection = regionalProjection(geography.center);
     const candidates = dams.flatMap((site) => {
       const position = projection.project({ lat: site.lat, long: site.lon });
@@ -550,6 +562,7 @@ function layoutFor(
     offMapHydroSites.push(...dams.filter(({ id }) => !mapped.has(id)));
   }
 
+  for (const id of pinnedDams.keys()) reserved.delete(id);
   const tiles: RegionalTile[] = [];
   const offMapRiverEdges = new Map<FrontierTerritoryId, number | null>();
   for (const [id, cell] of cells) {
@@ -834,12 +847,13 @@ export function regionalTileCoordinates(
 /**
  * Sites a project may use. A technology that needs a physical resource (see `requiredTerrain`)
  * is offered only the vacant tiles that have it. It never falls back to ordinary land, so a map
- * without that resource offers no site rather than a wrong one. Other technologies use the
- * vacant land already connected to the city.
+ * without that resource offers no site rather than a wrong one. Other technologies use vacant
+ * land connected to the city or, when buying a connection, vacant land they can connect.
  */
 export function regionalProjectSites(
   views: readonly TerritoryTileView[],
   facility: Pick<FacilityShoppingType, "name" | "fuel" | "peakWh">,
+  includeConnectable = false,
 ): Array<Extract<TerritoryTileDefinition, { maxPeakW: number }>> {
   const available = views.filter(
     (
@@ -862,7 +876,11 @@ export function regionalProjectSites(
             !tile.passageOnly &&
             (!conventionalHydro || tile.siteKind === "hydro"),
         )
-      : available.filter(({ buildSite }) => buildSite)
+      : available.filter(
+          ({ buildSite, connectable, tile }) =>
+            buildSite ||
+            (includeConnectable && connectable && buildingLand(tile)),
+        )
   ).map(({ tile }) => tile);
 }
 
@@ -870,8 +888,9 @@ export const regionalProjectSite = (
   views: readonly TerritoryTileView[],
   facility: Pick<FacilityShoppingType, "name" | "fuel" | "peakWh">,
   id: TerritoryTileId,
+  includeConnectable = false,
 ) =>
-  regionalProjectSites(views, facility).find(
+  regionalProjectSites(views, facility, includeConnectable).find(
     ({ id: candidate }) => candidate === id,
   );
 

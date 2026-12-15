@@ -127,9 +127,7 @@ export default function TerritoryBuildDestination({
       tile.territoryId === value &&
       ownsTile(tile) &&
       !pending.has(tile.id) &&
-      !facilityOnTile(game, tile.id) &&
-      (!tile.hydroSiteId ||
-        !game.commissionedHydroSiteIds?.includes(tile.hydroSiteId)),
+      !facilityOnTile(game, tile.id),
   );
   const selectedTile = freeTiles.find((tile) => tile.id === tileId);
   const validTileId = selectedTile?.id;

@@ -24,7 +24,7 @@ export const TUTORIAL_UI_SELECTORS: Record<TutorialUiIdType, string[]> = {
   date: [".gameStatus [data-game-minute]"],
   yearProgress: ["#yearProgressBar"],
   gridStatus: [".gridStatusButton"],
-  balance: [".gameBalance"],
+  balance: [".gameMonthlyProfit"],
   mapLayers: [".territoryMapLayerToggle"],
   sidePanes: ["#insightsPane", "#eventsPane"],
 };

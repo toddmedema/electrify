@@ -56,6 +56,21 @@ it.each([
   expect(geography(id).terrainAt({ q, r })).toBe(expected);
 });
 
+test.each([
+  [1999, "Karnataka Electricity Board"],
+  [2000, "Karnataka Power Transmission Corporation"],
+  [2002, "Bangalore Electricity Supply Company"],
+])("Bengaluru uses its %i distribution utility", (year, utility) => {
+  const map = getRegionalGeography(
+    cities.Bengaluru,
+    year,
+    999,
+    undefined,
+    CURRENT_REGIONAL_MAP_VERSION,
+  );
+  expect(map.utility).toBe(utility);
+});
+
 test("Tegucigalpa's mountain opening contains the Choluteca without an inland ocean", () => {
   const map = geography("Tegucigalpa");
   expect(regionalHexes(5).map(map.terrainAt)).not.toContain("ocean");

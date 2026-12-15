@@ -14,7 +14,6 @@ import {
   GREEN_UPLANDS_CORRIDOR_ID,
   TERRITORIES,
   isLandTerritoryId,
-  territoryHydroSiteId,
   getTerritoryDefinition,
   purchasedLandTerritories,
 } from "../data/Territories";
@@ -637,10 +636,7 @@ function updateTileCustomerMarket(
 
 /** Owned, unreserved fictional special sites; the normal technology owner still prices plants. */
 export function territorySpecialSites(
-  game: Pick<
-    GameType,
-    "territoryNetwork" | "facilities" | "commissionedHydroSiteIds"
-  >,
+  game: Pick<GameType, "territoryNetwork" | "facilities">,
   benefit: "hydro" | "geothermal",
   id?: TerritoryId,
 ) {
@@ -652,11 +648,7 @@ export function territorySpecialSites(
         (facility) =>
           facilityTerritoryId(facility) === territory.id &&
           territorySiteKind(facility) === benefit,
-      ) &&
-      (benefit !== "hydro" ||
-        !game.commissionedHydroSiteIds.includes(
-          territoryHydroSiteId(territory.id),
-        )),
+      ),
   );
 }
 

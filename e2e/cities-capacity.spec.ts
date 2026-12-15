@@ -220,6 +220,33 @@ test("the Hydro inspector keeps operation in view and reservoir help in Details 
   });
 });
 
+test("city demand fits the available stage height before it scrolls", async ({
+  page,
+}, info) => {
+  test.skip(info.project.name !== "desktop-chromium");
+  await page.setViewportSize({ width: 650, height: 900 });
+  await start(page, "dark");
+  await selectTerritoryMapTile(page, getTerritoryTile("champlain:city")!);
+  const inspector = page.locator(".tileWorkspaceInspector").filter({
+    has: page.getByRole("region", { name: "City demand by use" }),
+  });
+  const body = inspector.locator(".tileWorkspaceBody");
+  const overflow = () =>
+    body.evaluate((element) => element.scrollHeight - element.clientHeight);
+  await expect(inspector.locator(".uplot")).toBeVisible();
+  await expect
+    .poll(overflow, { message: "tall city inspector should fit its content" })
+    .toBeLessThanOrEqual(1);
+
+  await page.setViewportSize({ width: 650, height: 360 });
+  await expect
+    .poll(overflow, { message: "short city inspector should scroll" })
+    .toBeGreaterThan(1);
+  await expect(
+    inspector.getByRole("button", { name: "Close tile" }),
+  ).toBeInViewport();
+});
+
 for (const theme of ["light", "dark"] as const) {
   test(`city demand legend and plot share the inspector surface · ${theme} @minimum-phone`, async ({
     page,
@@ -471,12 +498,20 @@ for (const theme of ["light", "dark"] as const) {
     await closeTileSurface(inspector);
     // The status layer starts off; the scene still reports operation.
     const occupant = map.locator(`[data-status-tile="${tile.id}"]`);
+    // The progress track is visible even when the newly started upgrade has an empty fill.
+    const mapProgress = occupant.locator(
+      "g:has(> .facilityMapUpgradeProgressFill)",
+    );
     await expect(occupant).toHaveCount(0);
     expect(await sceneFacility(map, tile.id)).toMatchObject({
       active: true,
       producing: true,
     });
-    await map.getByRole("button", { name: "Map layers", exact: true }).click();
+    const mapLayers = map.getByRole("button", {
+      name: "Map layers",
+      exact: true,
+    });
+    await mapLayers.click();
     const layers = page.getByRole("dialog", {
       name: "Map layers",
       exact: true,
@@ -487,10 +522,8 @@ for (const theme of ["light", "dark"] as const) {
     });
     await expect(status).not.toBeChecked();
     await status.check();
-    await expect(occupant).toHaveAttribute(
-      "data-facility-status",
-      "construction",
-    );
+    await expect(occupant).toHaveAttribute("data-facility-status", "producing");
+    await expect(mapProgress, "the map shows upgrade progress").toBeVisible();
     await status.uncheck();
     await expect(occupant.locator(".facilityMapStatusArtwork")).toHaveCount(0);
     expect(await sceneFacility(map, tile.id)).toMatchObject({
@@ -500,6 +533,14 @@ for (const theme of ["light", "dark"] as const) {
     await layers.press("Escape");
 
     await continueGame(page);
+    await mapLayers.click();
+    await status.check();
+    await layers.press("Escape");
+    await expect(occupant).toHaveAttribute("data-facility-status", "producing");
+    await expect(
+      mapProgress,
+      "the map restores upgrade progress",
+    ).toBeVisible();
     await selectTerritoryMapTile(page, tile);
     await openFacilityInspectorDetails(inspector);
     await expect(
@@ -544,5 +585,8 @@ for (const theme of ["light", "dark"] as const) {
       currentTick(before)!.cash,
       3,
     );
+    await closeTileSurface(inspector);
+    await expect(occupant).toHaveAttribute("data-facility-status", "producing");
+    await expect(mapProgress).toHaveCount(0);
   });
 }

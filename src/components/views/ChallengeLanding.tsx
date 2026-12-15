@@ -51,6 +51,7 @@ export default function ChallengeLanding() {
           </Typography>
           <Button
             variant="contained"
+            data-dialog-primary
             onClick={() => {
               if (route?.scenarioId !== undefined) {
                 store.dispatch(uiDelta({ scenarioPreview: route.scenarioId }));

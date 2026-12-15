@@ -845,19 +845,20 @@ export function createMultiplayerTerritory(
       return [facility.id, remainingPlots.splice(slot, 1)[0].id] as const;
     }),
   );
-  const inheritedDams = game.multiplayer.buildingStartingGrid
-    ? openingFleet.flatMap((plant) =>
-        isConventionalHydro(plant) && plant.hydroSiteId
-          ? [
-              {
-                tileId: tileForFacility.get(plant.id)!,
-                hydroSiteId: plant.hydroSiteId,
-                maxPeakW: plant.peakW,
-              },
-            ]
-          : [],
-      )
-    : [];
+  const inheritedDams =
+    game.multiplayer.buildingStartingGrid || !regionalOpening
+      ? openingFleet.flatMap((plant) =>
+          isConventionalHydro(plant) && plant.hydroSiteId
+            ? [
+                {
+                  tileId: tileForFacility.get(plant.id)!,
+                  hydroSiteId: plant.hydroSiteId,
+                  maxPeakW: plant.peakW,
+                },
+              ]
+            : [],
+        )
+      : [];
   return {
     ...game,
     facilities: game.facilities.map((facility) => ({
@@ -904,13 +905,11 @@ function territories(game: GameType) {
 
 const damTiles = new WeakMap<InheritedDam, BoardTile>();
 
-/** During setup a traded dam's plot also offers that dam back. */
+/** An inherited dam's plot can rebuild that dam even on older shared boards. */
 function withInheritedDam(game: GameType, tile: BoardTile): BoardTile {
-  const dam = game.multiplayer?.buildingStartingGrid
-    ? game.multiplayer.territorial?.inheritedDams?.find(
-        ({ tileId }) => tileId === tile.id,
-      )
-    : undefined;
+  const dam = game.multiplayer?.territorial?.inheritedDams?.find(
+    ({ tileId }) => tileId === tile.id,
+  );
   if (!dam || tile.city) return tile;
   let marked = damTiles.get(dam);
   if (!marked) {
@@ -975,6 +974,15 @@ const canClaimTile = (
   !owned.has(tile.id) &&
   neighbors(tile).some((neighbor) => owned.has(neighbor));
 
+function quoteClaim(tile: BoardTile) {
+  const price = claimPrice[tile.terrain];
+  return {
+    tileId: tile.id,
+    price,
+    quoteKey: `territorial-v1:${tile.id}:${price}`,
+  };
+}
+
 export function multiplayerClaimQuote(game: GameType, id: unknown) {
   const tile = multiplayerTerritoryTile(game, id);
   if (
@@ -982,11 +990,45 @@ export function multiplayerClaimQuote(game: GameType, id: unknown) {
     !canClaimTile(game, tile, new Set(multiplayerOwnedTileIds(game)))
   )
     return undefined;
-  const price = claimPrice[tile.terrain];
+  return quoteClaim(tile);
+}
+
+export function multiplayerAdjacentClaimQuotes(game: GameType) {
+  const board = territories(game);
+  if (!board) return [];
+  const owned = new Set(multiplayerOwnedTileIds(game));
+  return [...board.byId.values()].flatMap((tile) =>
+    canClaimTile(game, tile, owned) ? [quoteClaim(tile)] : [],
+  );
+}
+
+/** Use prospective rights for site and Hydro inventory pricing without spending cash. */
+export function withMultiplayerProjectClaims(
+  game: GameType,
+  claims: readonly Pick<
+    TerritorialState["claims"][number],
+    "tileId" | "price"
+  >[],
+): GameType {
+  const multiplayer = game.multiplayer;
+  const territory = multiplayer?.territorial;
+  if (!multiplayer || !territory || !claims.length) return game;
   return {
-    tileId: tile.id,
-    price,
-    quoteKey: `territorial-v1:${tile.id}:${price}`,
+    ...game,
+    multiplayer: {
+      ...multiplayer,
+      territorial: {
+        ...territory,
+        claims: [
+          ...territory.claims,
+          ...claims.map(({ tileId, price }) => ({
+            tileId,
+            price,
+            minute: game.date.minute,
+          })),
+        ],
+      },
+    },
   };
 }
 
@@ -1025,7 +1067,20 @@ export function multiplayerHydroAvailability(
     if (inheritedDam) offer(inheritedDam.hydroSiteId, inheritedDam.maxPeakW);
     if (hydroSiteId) offer(hydroSiteId, Infinity);
   }
-  return getHydroAvailability(game, peakW, undefined, undefined, sites);
+  const availability = getHydroAvailability(
+    game,
+    peakW,
+    undefined,
+    undefined,
+    sites,
+  );
+  const inherited = multiplayerTerritoryTile(game, tileId)?.inheritedDam;
+  const replacement =
+    inherited &&
+    availability.eligible.find(({ id }) => id === inherited.hydroSiteId);
+  return replacement
+    ? { ...availability, selected: replacement }
+    : availability;
 }
 
 type SiteFacility = Pick<
