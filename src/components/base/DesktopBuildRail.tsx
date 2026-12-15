@@ -331,11 +331,11 @@ export default function DesktopBuildRail({
   }, [generatorSize]);
   const wheelCommitTimer = React.useRef<ReturnType<typeof setTimeout>>();
   const commitGeneratorPower = React.useCallback(
-    (tick: number) => {
+    (watts: number) => {
       clearTimeout(wheelCommitTimer.current);
-      onGeneratorPowerCommit?.(generatorWatts(tick));
+      onGeneratorPowerCommit?.(watts);
     },
-    [onGeneratorPowerCommit, generatorWatts],
+    [onGeneratorPowerCommit],
   );
   const [storageSize, setStorageSize] = useToolState("project.storageSize", 18);
   const currentStorageSize = React.useRef(storageSize);
@@ -570,7 +570,8 @@ export default function DesktopBuildRail({
       if (!isStorageSize && onGeneratorPowerCommit && !resizeHydro) {
         clearTimeout(wheelCommitTimer.current);
         wheelCommitTimer.current = setTimeout(
-          () => commitGeneratorPower(currentGeneratorSize.current),
+          () =>
+            commitGeneratorPower(sliderTickToW(currentGeneratorSize.current)),
           WHEEL_COMMIT_DELAY_MS,
         );
       } else if (isStorageSize && onStorageEnergyCommit) {
@@ -1077,12 +1078,14 @@ export default function DesktopBuildRail({
             }}
             onPointerUp={(event) => {
               const tick = Number(event.currentTarget.value);
-              if (sizing.category === "generator") commitGeneratorPower(tick);
+              if (sizing.category === "generator")
+                commitGeneratorPower(generatorWatts(tick));
               else commitStorageEnergy(tick);
             }}
             onKeyUp={(event) => {
               const tick = Number(event.currentTarget.value);
-              if (sizing.category === "generator") commitGeneratorPower(tick);
+              if (sizing.category === "generator")
+                commitGeneratorPower(generatorWatts(tick));
               else commitStorageEnergy(tick);
             }}
           />
