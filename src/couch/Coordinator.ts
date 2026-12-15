@@ -208,6 +208,8 @@ export class CouchCoordinator {
     route.failed = true;
     route.latest = undefined;
     this.pacedSeats.delete(seatId);
+    if (this.state.phase === "playing")
+      this.post({ kind: "scenario-outlook", seat: seatId, open: false });
     if (this.active(seatId)) {
       this.setBlocker(
         `seat:${seatId}`,
@@ -321,6 +323,11 @@ export class CouchCoordinator {
     }
     if (input.kind === "leave") {
       this.options.onLeave?.(seatId, generation, input);
+      return true;
+    }
+    if (input.kind === "scenario-outlook") {
+      if (this.state.phase !== "playing") return false;
+      this.post({ kind: "scenario-outlook", seat: seatId, open: input.open });
       return true;
     }
     const view = this.views.get(seatId);

@@ -37,6 +37,7 @@ import { ScoreProjectionType } from "../../helpers/ScoreProjection";
 import { useAppSelector } from "../../Store";
 import { GameCard } from "./GameCard";
 import ChartFinances from "./ChartFinances";
+import CoopScoreOutlook from "./CoopScoreOutlook";
 import type { ProjectionView } from "../../helpers/Projection";
 import {
   scenarioLossSummary,
@@ -53,17 +54,23 @@ import {
   subscribeProjection,
 } from "./DeferredProjection";
 
-function useScenarioForecast(game: GameType): ProjectionView | undefined {
+function useScenarioForecast(
+  game: GameType,
+  enabled: boolean,
+): ProjectionView | undefined {
   const [, refresh] = React.useReducer((count: number) => count + 1, 0);
-  React.useEffect(() => subscribeProjection(refresh), []);
+  React.useEffect(
+    () => (enabled ? subscribeProjection(refresh) : undefined),
+    [enabled],
+  );
   const now = currentTick(game);
   const ended =
     legacyCompletedMonths(game) >= (activeScenario(game)?.durationMonths ?? 0);
-  const ready = projectionReady(game);
+  const ready = enabled && projectionReady(game);
   React.useEffect(() => {
-    if (now && !ended && !ready) requestProjection(game, now);
-  }, [game, now, ended, ready]);
-  if (!now || ended || (!ready && typeof Worker !== "undefined"))
+    if (enabled && now && !ended && !ready) requestProjection(game, now);
+  }, [game, now, ended, ready, enabled]);
+  if (!enabled || !now || ended || (!ready && typeof Worker !== "undefined"))
     return undefined;
   return readProjection(game, now);
 }
@@ -303,7 +310,8 @@ export function ScenarioDetailsContent({
         goals: [requirement.target],
       })),
   ];
-  const forecast = useScenarioForecast(game);
+  const coop = !!game.multiplayer;
+  const forecast = useScenarioForecast(game, !coop);
   const missionProjection = forecast
     ? projectMission(game, forecast)
     : undefined;
@@ -332,16 +340,18 @@ export function ScenarioDetailsContent({
   );
   const projection = React.useMemo(
     () =>
-      scenarioScoreProjection(
-        {
-          monthlyHistory: history,
-          startingYear: game.startingYear,
-          seed: game.seed,
-        },
-        scenario,
-        forecast,
-      ),
-    [history, game.startingYear, game.seed, scenario, forecast],
+      coop
+        ? null
+        : scenarioScoreProjection(
+            {
+              monthlyHistory: history,
+              startingYear: game.startingYear,
+              seed: game.seed,
+            },
+            scenario,
+            forecast,
+          ),
+    [history, game.startingYear, game.seed, scenario, forecast, coop],
   );
   const rules = scoreRuleText(
     scenario.ownership,
@@ -371,6 +381,7 @@ export function ScenarioDetailsContent({
       >
         {scenario.name}
       </Typography>
+      {game.multiplayer && <CoopScoreOutlook multiplayer={game.multiplayer} />}
       <Box component="section" aria-labelledby="scenario-goals-title">
         <Typography
           id="scenario-goals-title"
@@ -427,16 +438,18 @@ export function ScenarioDetailsContent({
             ))}
         </Box>
       </Box>
-      <ScoreOutlook
-        key={`${game.seed}:${scenario.id}:${game.startingYear}:${offset}`}
-        updating={
-          !forecast && legacyCompletedMonths(game) < scenario.durationMonths
-        }
-        projection={projection}
-        history={history}
-        game={game}
-        outlook={missionProjection}
-      />
+      {!game.multiplayer && (
+        <ScoreOutlook
+          key={`${game.seed}:${scenario.id}:${game.startingYear}:${offset}`}
+          updating={
+            !forecast && legacyCompletedMonths(game) < scenario.durationMonths
+          }
+          projection={projection}
+          history={history}
+          game={game}
+          outlook={missionProjection}
+        />
+      )}
       <Box component="dl" className="scenarioFacts">
         {facts.map(({ label, value }) => (
           <div key={label}>
@@ -456,7 +469,7 @@ export function ScenarioDetailsContent({
           component="h3"
           sx={{ fontWeight: 600 }}
         >
-          Score breakdown
+          {game.multiplayer ? "Your score breakdown" : "Score breakdown"}
         </Typography>
         {breakdown ? (
           <Box component="dl" sx={{ m: 0, mt: 1 }}>

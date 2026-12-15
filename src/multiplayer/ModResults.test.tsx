@@ -81,6 +81,7 @@ test("co-op debriefs display each company's supplied objective verdicts without 
       outcome: "completed",
       title: "Complete",
       month: 6,
+      score: 10,
       cash: 1000,
       kgco2e: 1000,
       reliability: 1,
@@ -92,6 +93,7 @@ test("co-op debriefs display each company's supplied objective verdicts without 
       outcome: "fired",
       title: "Evidence unavailable",
       month: 2,
+      score: -2,
       cash: 2000,
       kgco2e: 2000,
       reliability: 1,
@@ -116,11 +118,11 @@ test("co-op debriefs display each company's supplied objective verdicts without 
   expect(hedy).toHaveTextContent(missing.reason!);
   expect(hedy).toHaveTextContent("Jan–Feb 2020");
   expect(
-    within(screen.getByRole("region", { name: "Company results" })).getByRole(
-      "row",
-      { name: /Hedy \(you\)/ },
+    within(screen.getByRole("list", { name: "Company results" })).getByRole(
+      "listitem",
+      { name: "Hedy" },
     ),
-  ).toHaveTextContent("Fired in month 2");
+  ).toHaveTextContent("LostEvidence unavailable · Month 2");
   expect(screen.getByRole("status")).toHaveTextContent(
     "Waiting for Grace to choose the next game.",
   );
