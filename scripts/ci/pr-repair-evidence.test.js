@@ -154,7 +154,7 @@ test("unclassified flaky output keeps a failed phase independent while passed ph
   );
 });
 
-test("inventory can identify details omitted from bounded CI diagnostics", () => {
+test("CI evidence identifies details omitted from bounded CI diagnostics", () => {
   const log = Array.from({ length: 12 }, (_, i) => [
     job + "\tstep\t● test " + i,
     job + "\tstep\tgate " + i + ": FAILED",
@@ -167,7 +167,7 @@ test("inventory can identify details omitted from bounded CI diagnostics", () =>
   assert.deepEqual(item.omitted, { gates: 4, tests: 2 });
 });
 
-test("inventory flags partial and fully omitted job errors in a long summary", () => {
+test("CI evidence flags partial and fully omitted job errors in a long summary", () => {
   const log = [
     "Build\tstep\tFAIL " + "x".repeat(6000),
     "Windows\tstep\tFAIL missing package",
@@ -180,7 +180,7 @@ test("inventory flags partial and fully omitted job errors in a long summary", (
   );
 });
 
-test("inventory reports assertions beyond the sample even when every title fits", () => {
+test("CI evidence reports assertions beyond the sample even when every title fits", () => {
   const titles = Array.from({ length: 6 }, (_, i) => title + i);
   const log = [
     "Starting Controller journeys",

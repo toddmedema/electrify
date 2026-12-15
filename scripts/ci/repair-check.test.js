@@ -282,7 +282,7 @@ function repairFixture(t) {
     JSON.stringify({
       scripts: {
         "check:repair": script("./repair-check"),
-        "check:prepush": script("../dev/prepush"),
+        "check:prepush": script("../site/check-changed"),
         "check:ci": `${script("../check")} --ci`,
         typecheck: "node witness.cjs ok",
         lint: "node witness.cjs ok",
@@ -434,22 +434,7 @@ function repairFixture(t) {
 }
 
 test("the repair CLI serves each case from the correct renderer after both builds", (t) => {
-  const { git, invoke, base, write } = repairFixture(t);
-  // The author check would run the workspace Jest suite. A repair
-  // must use its selected cases even when reproducing this change.
-  write("src/app.scss", "/* layout */");
-  git("add", "src/app.scss");
-  git(
-    "-c",
-    "user.name=Fixture",
-    "-c",
-    "user.email=fixture@example.com",
-    "-c",
-    "commit.gpgsign=false",
-    "commit",
-    "-m",
-    "layout",
-  );
+  const { git, invoke, base } = repairFixture(t);
   const cases = [
     "--case",
     "web-all:desktop-chromium:e2e/production.spec.ts:opens",

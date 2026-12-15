@@ -80,7 +80,7 @@
     "typecheck": "node scripts/dev/run.js types",
     "check": "node scripts/dev/run.js check",
     "check:ci": "node scripts/dev/run.js check --ci",
-    "check:prepush": "node scripts/dev/prepush.js",
+    "check:prepush": "node scripts/site/check-changed.js",
     "check:repair": "node scripts/dev/run.js repair",
     "task": "node scripts/dev/task.js",
     "shot": "node scripts/dev/shot.js",

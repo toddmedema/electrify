@@ -735,8 +735,7 @@ function main(args) {
     );
   }
   print(`Repair candidate ${head}\nPR base ${options.base} at ${base}`);
-  // Repairs select their own cases below, including intentionally failing reproductions.
-  npm("check:prepush", [base], { ELECTRIFY_REPAIR_CHECK: "1" });
+  npm("check:prepush", [base]);
   const checksEnv = { ELECTRIFY_CHECK_SPLIT_BUILDS: "1" };
   const cases = [...options.cases, ...options.jestCases];
   const repros = loadRepros(options.proof, cases, head);

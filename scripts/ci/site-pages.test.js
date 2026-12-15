@@ -458,67 +458,6 @@ test("source dates reject missing records, invalid dates, future dates and backd
   await assert.rejects(generate({ root, check: true }), /--date/);
 });
 
-test("pre-push propagates a failed interaction check and runs again on the committed fix", (t) => {
-  const { root, write } = fixture(t);
-  const git = (...args) => execFileSync("git", args, { cwd: root });
-  const record = (message) => {
-    git("add", "-A");
-    commit(root, message, "2020-01-03T12:00:00Z");
-  };
-  write("package.json", {
-    scripts: {
-      "check:prepush": 'node "' + require.resolve("../dev/prepush") + '"',
-      "test:once": "node verify.cjs",
-      "test:e2e": "node browser.cjs",
-      "test:multiplayer": "node browser.cjs",
-    },
-  });
-  write(
-    "verify.cjs",
-    `
-    const assert = require("node:assert/strict");
-    assert(process.argv.includes("src/desktop/Input.test.tsx"));
-    assert(process.argv.includes("src/components/base/useMenuKeys.test.tsx"));
-    assert.equal(require("node:fs").readFileSync("src/desktop/Input.ts","utf8"), "working","input handoff");
-  `,
-  );
-  write(
-    "browser.cjs",
-    `
-    const assert = require("node:assert/strict");
-    assert.equal(process.env.E2E_BASE_URL, undefined);
-    assert.equal(process.env.MULTIPLAYER_BUILD_DIR, undefined);
-    console.log("local browser verified");
-  `,
-  );
-  record("baseline");
-  git("update-ref", "refs/remotes/origin/master", "HEAD");
-  const check = () =>
-    spawnSync("npm", ["run", "check:prepush"], {
-      cwd: root,
-      encoding: "utf8",
-      env: {
-        ...process.env,
-        E2E_BASE_URL: "https://stale.invalid",
-        MULTIPLAYER_BUILD_DIR: "stale",
-      },
-      shell: process.platform === "win32",
-    });
-  write("src/FocusVisibility.ts", "");
-  write("src/components/base/GameAppBar.tsx", "");
-  write("src/desktop/Input.ts", "broken");
-  record("break input");
-  const failed = check();
-  assert.equal(failed.status, 1);
-  assert.match(failed.stderr, /input handoff/);
-  write("src/desktop/Input.ts", "working");
-  assert.match(check().stderr, /Commit or set aside local code/);
-  record("repair input");
-  const fixed = check();
-  assert.equal(fixed.status, 0, fixed.stderr);
-  assert.equal(fixed.stdout.match(/local browser verified/g)?.length, 2);
-});
-
 test("pre-push checks committed site changes and skips unrelated changes", async (t) => {
   const { root, write } = fixture(t);
   await generate({ root });
@@ -529,10 +468,6 @@ test("pre-push checks committed site changes and skips unrelated changes", async
       "site:check": scripts["site:check"],
     },
   });
-  write(
-    "scripts/dev/prepush.js",
-    fs.readFileSync(path.join(ROOT, "scripts/dev/prepush.js"), "utf8"),
-  );
   for (const file of ["check-changed.js", "generate.js", "registry.js"]) {
     const relative = `scripts/site/${file}`;
     write(relative, fs.readFileSync(path.join(ROOT, relative), "utf8"));

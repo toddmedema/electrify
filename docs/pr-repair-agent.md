@@ -94,29 +94,6 @@ these checks when changing the template or Playwright revision.
 
 ## Validation handoff
 
-Before merging or editing, inspect `/workspace/pr-repair-scope.json` and the
-available diagnostics on the clean PR head. Group the numbered items by likely
-cause. Include every item once, starting at 1, and identify affected callers and
-checks for each group. For example, a failed browser job and its failing focus
-test could share this plan in `/tmp/plan.json`.
-
-```json
-[
-  {
-    "items": [1, 2],
-    "cause": "Closing the dialog may restore focus before the destination mounts.",
-    "callers": "Build dialog opened from the map with a controller or keyboard",
-    "checks": "Reproduce Back on TV and Escape on desktop, then verify map focus."
-  }
-]
-```
-
-From the checkout, run `node /workspace/pr-repair-runner.cjs inventory /tmp/plan.json`.
-The runner records the plan outside the checkout in `/workspace/pr-repair-inventory.json`.
-It checks coverage and the repair snapshot again at validation. The agent still
-needs to inspect missing or truncated logs, verify hypotheses and select the
-actual test commands. This receipt records planning only and grants no delivery rights.
-
 The agent submits a candidate plan with the exact base and checks to
 `/workspace/pr-repair-runner.cjs`. A sandbox worker runs `check:repair` from the PR base's
 scripts, unpacked outside the checkout. The candidate's copy of those scripts cannot decide the

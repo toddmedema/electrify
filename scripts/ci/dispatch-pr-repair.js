@@ -81,32 +81,6 @@ function listParams(metadata) {
   });
 }
 
-// Pass scope as inert JSON alongside the runner, never as shell or JS source.
-function inventoryScopeFile(
-  { pr, head, base, conflict, failed, threadIds, ownerThreadIds },
-  { jobs = [] },
-) {
-  const items = [];
-  if (conflict) items.push({ conflict: true });
-  for (const job of failed) {
-    const evidence = jobs.find((entry) => entry.job === job);
-    items.push({ job, ...(!evidence && { missingDiagnostics: true }) });
-    if (!evidence) continue;
-    for (const gate of evidence.gates) items.push({ job, gate });
-    for (const test of evidence.tests) items.push({ job, test });
-    if (evidence.omitted) items.push({ job, omitted: evidence.omitted });
-  }
-  for (const thread of threadIds) items.push({ codeRabbit: thread });
-  for (const thread of ownerThreadIds) items.push({ owner: thread });
-  return {
-    type: "inline",
-    path: "/workspace/pr-repair-scope.json",
-    data: Buffer.from(
-      JSON.stringify({ pr, head, base, items }, null, 2),
-    ).toString("base64"),
-  };
-}
-
 function repairRequest(record) {
   const {
     pr,
@@ -711,9 +685,7 @@ async function dispatchRepair({
           environment_template_id: templateId,
           files: [
             safetyHelper,
-            ...(validationHelper
-              ? [validationHelper, inventoryScopeFile(repair, ciDiagnostics)]
-              : []),
+            ...(validationHelper ? [validationHelper] : []),
           ],
         },
         metadata,
