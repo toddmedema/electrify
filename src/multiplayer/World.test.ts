@@ -140,71 +140,91 @@ test("selling a Hydro plant during legacy starting-grid setup leaves a resumable
   expect(saved.grids[0].retiredRegionalDams).toBeUndefined();
 });
 
-test("anonymous shared reservoirs offer a different site after a named dam is sold", () => {
-  const project = { name: "Hydro", fuel: "Hydro", peakW: 1e6 } as const;
-  const world = createWorld(
-    {
-      ...COOP_TEST_SPEC,
-      customScenario: {
-        ...COOP_TEST_SPEC.customScenario!,
-        facilities: [project],
+test.each(["SF", "Detroit"])(
+  "anonymous shared reservoirs in %s exclude a dam sold on another tile",
+  (locationId) => {
+    loadSimData(locationId);
+    const project = { name: "Hydro", fuel: "Hydro", peakW: 1e6 } as const;
+    const world = createWorld(
+      {
+        ...COOP_TEST_SPEC,
+        customScenario: {
+          ...COOP_TEST_SPEC.customScenario!,
+          locationId,
+          facilities: [project],
+        },
       },
-    },
-    coopSeats(2),
-    "legacy-resale",
-    "first",
-  );
-  const [dam] = world.grids[0].facilities;
-  expect(dam.hydroSiteId).toBe("beardsley-us");
-  expect(
-    command(world, 0, {
-      kind: "action",
-      name: "sellFacility",
-      payload: dam.id,
-    }),
-  ).toBeUndefined();
-  const grid = world.grids[0];
-  const [receipt] = grid.retiredRegionalDams!;
-  const offers = projectMapSites(grid, project, regionalMapViews(grid));
-  expect(offers.get(receipt.tileId)?.facility.hydroSiteId).toBe(
-    dam.hydroSiteId,
-  );
-  const { tile, facility } = [...offers.values()].find(
-    ({ tile, owned }) => owned && !tile.hydroSiteId,
-  )!;
-  expect(getHydroAvailability(grid, project.peakW).selected?.id).toBe(
-    dam.hydroSiteId,
-  );
-  expect(projectSiteQuote(grid, project, tile.id).facility).toEqual(facility);
-  const site = getHydroAvailability(
-    grid,
-    project.peakW,
-    undefined,
-    tile.id,
-  ).selected!;
-  expect(site.id).not.toBe(dam.hydroSiteId);
-  expect(
-    command(world, 0, {
-      kind: "action",
-      name: "buildFacility",
-      payload: {
-        facility: project,
-        financed: true,
+      coopSeats(2),
+      "legacy-resale",
+      "first",
+    );
+    const [dam] = world.grids[0].facilities;
+    expect(dam.hydroSiteId).toBe(
+      locationId === "SF" ? "beardsley-us" : "hardy-us",
+    );
+    expect(
+      command(world, 0, {
+        kind: "action",
+        name: "sellFacility",
+        payload: dam.id,
+      }),
+    ).toBeUndefined();
+    const grid = world.grids[0];
+    const [receipt] = grid.retiredRegionalDams!;
+    const offers = projectMapSites(grid, project, regionalMapViews(grid));
+    expect(offers.get(receipt.tileId)?.facility.hydroSiteId).toBe(
+      dam.hydroSiteId,
+    );
+    const fresh = { ...grid, retiredRegionalDams: undefined };
+    const anonymous = [
+      ...projectMapSites(fresh, project, regionalMapViews(fresh)).values(),
+    ].find(({ tile, owned }) => owned && !tile.hydroSiteId)!;
+    expect(
+      getHydroAvailability(fresh, project.peakW, undefined, anonymous.tile.id)
+        .selected?.id,
+    ).toBe(dam.hydroSiteId);
+    // Detroit's only dam is now pinned, so only the original reservoir is usable.
+    if (locationId === "Detroit") {
+      expect([...offers.keys()]).toEqual([receipt.tileId]);
+      return;
+    }
+    const { tile, facility } = [...offers.values()].find(
+      ({ tile, owned }) => owned && !tile.hydroSiteId,
+    )!;
+    expect(getHydroAvailability(grid, project.peakW).selected?.id).toBe(
+      dam.hydroSiteId,
+    );
+    expect(projectSiteQuote(grid, project, tile.id).facility).toEqual(facility);
+    const site = getHydroAvailability(
+      grid,
+      project.peakW,
+      undefined,
+      tile.id,
+    ).selected!;
+    expect(site.id).not.toBe(dam.hydroSiteId);
+    expect(
+      command(world, 0, {
+        kind: "action",
+        name: "buildFacility",
+        payload: {
+          facility: project,
+          financed: true,
+          tileId: tile.id,
+          reviewKey: facilityConstructionReview(grid, facility, true, tile.id)
+            .key,
+        },
+      }),
+    ).toBeUndefined();
+    const restored = hydrateWorld(checkpointWorld(world)).grids[0];
+    expect(restored.facilities).toContainEqual(
+      expect.objectContaining({
         tileId: tile.id,
-        reviewKey: facilityConstructionReview(grid, facility, true, tile.id)
-          .key,
-      },
-    }),
-  ).toBeUndefined();
-  const restored = hydrateWorld(checkpointWorld(world)).grids[0];
-  expect(restored.facilities).toContainEqual(
-    expect.objectContaining({
-      tileId: tile.id,
-      hydroSiteId: site.id,
-    }),
-  );
-  expect(restored.retiredRegionalDams).toEqual([receipt]);
-});
+        hydroSiteId: site.id,
+      }),
+    );
+    expect(restored.retiredRegionalDams).toEqual([receipt]);
+  },
+);
 
 test("rebuilds a sold dam at its original legacy co-op reservoir", () => {
   const world = createWorld(
