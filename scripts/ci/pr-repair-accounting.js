@@ -76,21 +76,30 @@ function sameAttempt(a, b) {
   const ordinal = (record) =>
     record.ordinal ?? record.sequence ?? record.number ?? record.attempt;
   const run = (record) => record.runId ?? record.run;
-  return (
+  if (
     isDeepStrictEqual(
       { ...a, accounting: undefined },
       { ...b, accounting: undefined },
-    ) ||
-    (a.candidate &&
-      a.candidate === b.candidate &&
-      ordinal(a) != null &&
-      ordinal(a) === ordinal(b)) ||
-    (run(a) &&
+    )
+  )
+    return true;
+  const left = classify(a).kind;
+  const right = classify(b).kind;
+  if (left === "ciRerun" || right === "ciRerun") {
+    // A single commit can have multiple workflow runs and retries.
+    return (
+      left === right &&
+      run(a) != null &&
       run(a) === run(b) &&
       a.runAttempt != null &&
-      a.runAttempt === b.runAttempt &&
-      classify(a).kind === "ciRerun" &&
-      classify(b).kind === "ciRerun")
+      a.runAttempt === b.runAttempt
+    );
+  }
+  return (
+    a.candidate &&
+    a.candidate === b.candidate &&
+    ordinal(a) != null &&
+    ordinal(a) === ordinal(b)
   );
 }
 
