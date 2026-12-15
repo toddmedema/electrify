@@ -90,6 +90,15 @@ site inputs or generated pages changed. Pass the PR's base ref after `--` for a
 different target. If the check finds stale metadata, use the actual authored
 date when regenerating the pages.
 
+For changes to shared input, workspace, chart, co-op or desktop bridge code,
+[prepush](../scripts/dev/prepush.js) also runs focused Jest or Node suites.
+Changes to focus visibility run the touch-to-keyboard journey at 390 px.
+GameAppBar and GameCalendar changes run the multiplayer toolbar journey down
+to 360 px in both themes. These two browser checks use local Chromium with
+retries disabled. Keep code and tests clean so they exercise the commit.
+Choose any additional checks for the feature itself. `check:repair` retains
+the site check and runs its own selected cases, including failing reproductions.
+
 ### Test coverage decisions
 
 Prefer a test that exercises the real boundary to one that restates an implementation detail.

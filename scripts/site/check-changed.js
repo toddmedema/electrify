@@ -18,16 +18,7 @@ function git(...args) {
   return execFileSync("git", args, { encoding: "utf8" }).trim();
 }
 
-function checkChangedSite(args) {
-  if (args.length > 1)
-    throw new Error("Usage: npm run check:prepush -- [base]");
-  const base = args[0] ?? "origin/master";
-  const commit = git(
-    "rev-parse",
-    "--verify",
-    "--end-of-options",
-    `${base}^{commit}`,
-  );
+function checkChangedSite(commit) {
   const changed = git(
     "diff",
     "--name-only",
@@ -66,9 +57,4 @@ function checkChangedSite(args) {
   return result.status ?? 1;
 }
 
-try {
-  process.exitCode = checkChangedSite(process.argv.slice(2));
-} catch (error) {
-  console.error(error.message);
-  process.exitCode = 1;
-}
+module.exports = { checkChangedSite };
