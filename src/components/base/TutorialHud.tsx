@@ -724,6 +724,8 @@ export default function TutorialHud({
 
   React.useEffect(() => {
     if (!controllerInput || awaitingTarget) return;
+    const preferTarget =
+      !requiresNext && !!step.continueOnClick && !inspectFirst;
     const button = inspectControl.current ?? nextControl.current;
     const selector =
       step.controllerFocusTarget ?? step.continueOnClick ?? target;
@@ -752,12 +754,19 @@ export default function TutorialHud({
         (button || (selector && previous.closest(selector)))
       )
         return;
-      const control = button
-        ? scope.contains(button) && isVisibleInputElement(button) && button
-        : objectiveControls(scope)[0];
+      const objective =
+        !button || preferTarget ? objectiveControls(scope)[0] : undefined;
+      const control =
+        objective ??
+        (button &&
+          scope.contains(button) &&
+          isVisibleInputElement(button) &&
+          button);
       if (!control) return;
       control.focus({ preventScroll: true });
       if (document.activeElement === control) {
+        if (previous) delete previous.dataset.tutorialControllerObjective;
+        control.dataset.tutorialControllerObjective = "";
         previous = control;
         if (button) observer.disconnect();
       }
@@ -789,11 +798,13 @@ export default function TutorialHud({
     });
     schedule();
     return () => {
+      if (previous) delete previous.dataset.tutorialControllerObjective;
       cancelAnimationFrame(frame);
       observer.disconnect();
     };
   }, [
     controllerInput,
+    requiresNext,
     step.controllerFocusTarget,
     step.continueOnClick,
     stepIndex,

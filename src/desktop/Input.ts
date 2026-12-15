@@ -592,6 +592,7 @@ export function startDesktopInput(
       const inGame = gameplay() && !overlay(scope);
       const tool = inGame ? activeTool(scope) : null;
       const buildSlider =
+        frame.navigationStickAvailable !== false &&
         tool?.dataset.gameTool === "BUILD_GENERATORS"
           ? Array.from(
               tool.querySelectorAll<HTMLInputElement>(
@@ -650,11 +651,7 @@ export function startDesktopInput(
         adjustInputRange(slider, sizeDirection);
       else if (buildSlider && digitalDirection) {
         // Native co-op's sampled horizontal hold handles its own repeat cadence.
-        if (
-          !sizeDirection ||
-          digitalDirection === "up" ||
-          digitalDirection === "down"
-        )
+        if (!sizeDirection)
           adjustInputRange(
             buildSlider,
             digitalDirection === "right" || digitalDirection === "up" ? 1 : -1,

@@ -515,6 +515,20 @@ function layoutFor(
     pinnedDams.set(id, site);
   }
 
+  const projection = regionalProjection(geography.center);
+  const surveyedDamDistance = (site: HydroSite, cell: Cell) => {
+    if (
+      !freshwater(cell) ||
+      isCityTerrain(cell) ||
+      geography.waterMaskAt?.(cell) === undefined
+    )
+      return Infinity;
+    const position = projection.project({ lat: site.lat, long: site.lon });
+    const nearest = nearestRegionalHex(position);
+    return hexRadius({ q: cell.q - nearest.q, r: cell.r - nearest.r }) <= 1
+      ? distance(position, cell)
+      : Infinity;
+  };
   // Reserve chosen plots before assigning illustrative positions to older plants.
   const projectedFacilities = new Set<number>();
   const bankProjects = new Map<FrontierTerritoryId, FacilityOperatingType>();
@@ -548,9 +562,12 @@ function layoutFor(
       namedSiting &&
       isConventionalHydro(facility) &&
       !operatingAtOpening(game.startingMonth, facility) &&
-      !freshwater(cell)
-    )
-      continue;
+      !pinned
+    ) {
+      const site = facility.hydroSiteId && getHydroSite(facility.hydroSiteId);
+      if (!site || surveyedDamDistance(site, cell) > MAX_SURVEYED_DAM_DISTANCE)
+        continue;
+    }
     if (!(
       buildingLand(cell) ||
       (hydro && freshwater(cell)) ||
@@ -798,7 +815,6 @@ function layoutFor(
     const dams = remainingNamedDams(game, facilities, namedSiting).filter(
       ({ id }) => !retired.has(id),
     );
-    const projection = regionalProjection(geography.center);
     const candidates = dams.flatMap((site) => {
       const position = projection.project({ lat: site.lat, long: site.lon });
       const { q, r } = nearestRegionalHex(position);
@@ -809,13 +825,10 @@ function layoutFor(
           !cell ||
           !regionalTileCoordinates(id) ||
           hexRadius(cell) > surveyedRadius ||
-          !available(cell) ||
-          isCityTerrain(cell) ||
-          !freshwater(cell) ||
-          geography.waterMaskAt?.(cell) === undefined
+          !available(cell)
         )
           return [];
-        const span = distance(position, cell);
+        const span = surveyedDamDistance(site, cell);
         return span <= MAX_SURVEYED_DAM_DISTANCE ? [{ id, site, span }] : [];
       });
     });
@@ -835,6 +848,13 @@ function layoutFor(
   }
 
   for (const id of pinnedDams.keys()) reserved.delete(id);
+  // Keep the competitor layout fixed through the survey, then release sold parcels.
+  for (const id of acquiredSites) {
+    if (acquiredPlantSite(id) && buildingLand(cells.get(id)!)) {
+      reserved.delete(id);
+      buildSites.add(id);
+    }
+  }
   const tiles: RegionalTile[] = [];
   // Unsurveyed rivers leave a board by its rim: the drawn one, and the banks' wider one.
   const offMapRiverEdges = new Map<FrontierTerritoryId, number | null>();
@@ -1054,6 +1074,17 @@ export function isOffMapRegionalHydro(
     facility.tileId === undefined &&
     !operatingAtOpening(startingMonth, facility)
   );
+}
+
+/** Activity notices and history open a plant where the player can inspect it. */
+export function facilityDestination(
+  soloRegional: boolean,
+  facility: FacilityOperatingType,
+  startingMonth?: number,
+) {
+  return isOffMapRegionalHydro(soloRegional, facility, startingMonth)
+    ? "FLEET"
+    : "FACILITIES";
 }
 
 /** Remaining names without a surveyed, vacant freshwater hex on the active board. */

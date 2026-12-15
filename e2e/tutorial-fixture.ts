@@ -91,7 +91,7 @@ async function readTutorialCheckpoint(
 }
 
 /** The lesson's board once its checkpoint reaches the step that teaches this project. */
-async function tutorialGameAtGuide(
+export async function tutorialGameAtGuide(
   page: Page,
   guide: TutorialBuildGuide,
 ): Promise<GameType> {

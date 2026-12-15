@@ -78,14 +78,7 @@ export function getCities(): CityType[] {
 
 function isCity(value: unknown): value is CityType {
   if (!isValidLocation(value)) return false;
-  const { aliases, region } = value as CityType;
-  return (
-    typeof region === "string" &&
-    region.length > 0 &&
-    (aliases === undefined ||
-      (Array.isArray(aliases) &&
-        aliases.every((alias) => typeof alias === "string")))
-  );
+  return typeof value.region === "string" && value.region.length > 0;
 }
 
 /**

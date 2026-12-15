@@ -134,7 +134,14 @@ export const uiSlice = createSlice({
       else delete state.insightsChartExpanded;
     },
     delta: (state, action: PayloadAction<Partial<UIType>>) => {
-      return { ...state, ...action.payload };
+      const next = { ...state, ...action.payload };
+      if (!state.coop && next.coop)
+        next.soloPreviewDifficulty = state.previewDifficulty;
+      if (state.coop && !next.coop) {
+        next.previewDifficulty = state.soloPreviewDifficulty;
+        delete next.soloPreviewDifficulty;
+      }
+      return next;
     },
     showFastForwardBlackouts: (
       state,
