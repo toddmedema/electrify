@@ -1,5 +1,5 @@
 import * as React from "react";
-import { render, screen } from "@testing-library/react";
+import { render, screen, waitFor } from "@testing-library/react";
 import { CSSTransition, TransitionGroup } from "react-transition-group";
 import { CARD_TRANSITION_ANIMATION_MS } from "../../Constants";
 import ScreenPage from "./ScreenPage";
@@ -68,7 +68,7 @@ it("enters the incoming page from an inert outgoing card", () => {
   expect(screen.getByRole("button", { name: "View game" })).toHaveFocus();
 });
 
-it("defers entry while a modal owns focus", () => {
+it("defers entry while a modal owns focus", async () => {
   const { unmount } = render(
     <div role="menu">
       <button>Option</button>
@@ -77,11 +77,12 @@ it("defers entry while a modal owns focus", () => {
   const option = screen.getByRole("button", { name: "Option" });
   option.focus();
   const content = <button data-dialog-primary>Load</button>;
-  const { rerender } = render(page(content));
+  render(page(content));
   expect(option).toHaveFocus();
   unmount();
-  rerender(page(content));
-  expect(screen.getByRole("button", { name: "Load" })).toHaveFocus();
+  await waitFor(() =>
+    expect(screen.getByRole("button", { name: "Load" })).toHaveFocus(),
+  );
 });
 
 it("leaves a choice on the page alone while loading", () => {

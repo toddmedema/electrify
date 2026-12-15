@@ -14,6 +14,7 @@ const relayAddress = "141.101.65.1";
 
 type RequestData = Record<string, unknown>;
 type Checkpoint = {
+  seats: { id: string; name: string }[];
   id: string;
   generation: string;
   digest: string;
@@ -630,10 +631,8 @@ export function crossplayFixture() {
     };
   const rooms = new Map<string, Room>();
   const accounts = new Map<string, Account>();
-  const leaderboards = new Map<
-    string,
-    Map<string, { score: number; companies: unknown }>
-  >();
+  const { createCoopScores } = require("../firebase/functions/coop-scores.cjs");
+  const { scoreStore } = require("../scripts/testing/coop-score-store");
   const acceptedGoogleProofs = new Map<string, string>();
   const acceptedSteamProofs = new Map<string, string>();
   const steamUsers = new Map<string, string>();
@@ -825,32 +824,7 @@ export function crossplayFixture() {
   const service = createCrossplay({
     origins: [fakeOrigin],
     quotaKey: "playwright-crossplay-fixture-only",
-    scores: async (
-      operation: string,
-      actor: { account: string },
-      body: RequestData,
-    ) => {
-      const key = JSON.stringify([
-        body.locationId,
-        body.difficulty,
-        body.playerCount,
-      ]);
-      const scores =
-        leaderboards.get(key) ??
-        new Map<string, { score: number; companies: unknown }>();
-      if (operation === "scores/submit") {
-        const score = Number(body.score);
-        const previous = scores.get(actor.account);
-        if (!previous || score > previous.score) {
-          scores.set(actor.account, { score, companies: body.companies });
-          leaderboards.set(key, scores);
-        }
-        return {};
-      }
-      return [...scores.values()]
-        .sort((a, b) => b.score - a.score)
-        .slice(0, 10);
-    },
+    scores: createCoopScores(scoreStore(rooms)),
     verifyGoogle: async (token: string) => ({
       uid: acceptedGoogleProofs.get(token),
       firebase: { sign_in_provider: "google.com" },
@@ -1059,8 +1033,12 @@ export function crossplayFixture() {
         fields.epoch !== head.epoch ||
         fields.scenarioDigest !== head.scenarioDigest ||
         fields.revision < head.revision ||
-        JSON.stringify(fields.seats) !==
-          JSON.stringify(room.members.map(({ id, name }) => ({ id, name })))
+        JSON.stringify(fields.seats) !== JSON.stringify(head.seats) ||
+        new Set(room.members.map((member) => member.id)).size !==
+          head.seats.length ||
+        head.seats.some(
+          (seat) => !room.members.some((member) => member.id === seat.id),
+        )
       )
         throw new Error(
           "The advanced checkpoint must continue the same campaign",

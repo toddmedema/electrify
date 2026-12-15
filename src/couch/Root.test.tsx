@@ -360,7 +360,7 @@ describe("a running two-seat session", () => {
     const storage = jest
       .spyOn(Storage.prototype, "setItem")
       .mockImplementation(function (this: Storage, key, value) {
-        if (key.startsWith("electrify.coop-scores.v1:"))
+        if (key.startsWith("electrify.coop-scores.v2:"))
           throw new Error("Storage full");
         original.call(this, key, value);
       });

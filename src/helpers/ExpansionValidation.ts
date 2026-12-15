@@ -10,6 +10,10 @@ import {
   type UtilityMarketType,
   type UtilityTargetId,
 } from "../Types";
+import {
+  GAS_CONVERSION_FIRST_YEAR,
+  GAS_CONVERSION_MINUTES,
+} from "./GasConversion";
 import { TICK_MINUTES, LOAN_MONTHS } from "../Constants";
 import { getInflationIndex, hasEconomy } from "../data/Economy";
 import {
@@ -317,11 +321,24 @@ export function validUtilityExpansion(
         !facility.resilience?.coldWeatherPackage)
     )
       return false;
+    const converted =
+      expected?.gasCycle === "simple" &&
+      expected.fuel === "Natural Gas" &&
+      facility.gasCycle === "combined" &&
+      facility.name === "Natural Gas CC" &&
+      facility.upgradeInProgress?.upgrade !== "combinedCycle" &&
+      game.date.year >= GAS_CONVERSION_FIRST_YEAR &&
+      state.acquisitions.some(
+        (receipt) =>
+          receipt.targetId === seller?.id &&
+          receipt.minute + GAS_CONVERSION_MINUTES <= game.date.minute,
+      );
     if (
       expected &&
-      (facility.name !== expected.name ||
+      ((!converted &&
+        (facility.name !== expected.name ||
+          facility.gasCycle !== expected.gasCycle)) ||
         facility.fuel !== expected.fuel ||
-        facility.gasCycle !== expected.gasCycle ||
         isStorage(facility) !== isStorage(expected) ||
         !validAcquiredFacilityExpansion(game, facility, expected) ||
         facility.minuteOperational !== expected.minuteOperational ||
@@ -379,9 +396,11 @@ function validNetworkValue(
   const economyIndex = hasEconomy()
     ? getInflationIndex(date, market.priceYear, game.seed)
     : undefined;
+  // A debt-free seller has no independent price index until CPI loads.
+  if (!assumed && economyIndex === undefined) return true;
   const index = assumed
     ? assumed.principal / target.assumedDebt
-    : (economyIndex ?? 1);
+    : economyIndex!;
   if (economyIndex !== undefined && !close(index, economyIndex)) return false;
   const purchase = game.utilityExpansion?.loans.find(
     (loan) => loan.targetId === network.targetId && loan.kind === "purchase",
