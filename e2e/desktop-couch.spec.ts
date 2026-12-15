@@ -359,6 +359,18 @@ test("both native couch seats show controller focus", async () => {
   await expect(secondReview).toHaveCSS("outline-style", "solid");
 
   await input(0, [], "Gameplay", { leftStick: { x: 0, y: 1 } });
+  const maxSize = firstCard.getByRole("button", {
+    name: "Use max size for Solar",
+    exact: true,
+  });
+  await expect
+    .poll(() =>
+      maxSize.evaluate((element) => element === document.activeElement),
+    )
+    .toBe(true);
+  await expect(maxSize).toHaveCSS("outline-style", "solid");
+  await input();
+  await input(0, [], "Gameplay", { leftStick: { x: 0, y: 1 } });
   const chart = firstCard.getByRole("group", {
     name: "Typical monthly output",
   });

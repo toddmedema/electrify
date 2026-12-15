@@ -38,9 +38,8 @@ async function start(host: Page, guest: Page) {
   await expect(
     host.getByRole("heading", { name: "Custom setup" }),
   ).toBeVisible();
-  await host.getByRole("combobox", { name: "Starting grid" }).click();
   await host
-    .getByRole("option", { name: "Regional blend", exact: true })
+    .getByRole("button", { name: "Regional blend", exact: true })
     .click();
   const code = await host.locator(".coopInviteDigits").innerText();
   expect(code).toMatch(/^[a-z0-9]{6}$/);
@@ -48,8 +47,8 @@ async function start(host: Page, guest: Page) {
   await lobby(guest).getByRole("button", { name: "Join", exact: true }).click();
 
   await expect(
-    guest.getByRole("combobox", { name: "Starting grid" }),
-  ).toHaveText("Regional blend");
+    guest.getByRole("button", { name: "Regional blend", exact: true }),
+  ).toHaveAttribute("aria-pressed", "true");
   const ready = guest.getByRole("button", { name: "I'm ready", exact: true });
   await expect(ready).toBeEnabled();
   await ready.click();
