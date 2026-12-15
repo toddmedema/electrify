@@ -1378,6 +1378,37 @@ it("lets controller Up leave the highlighted Map layers lesson without taking aw
   expect(map.target(HOME)).toHaveFocus();
 });
 
+it("lets controller Up return from Map layers to an active Pan or Zoom objective", () => {
+  render(
+    <div className="tutorialHud">
+      <button data-tutorial-controller-objective="">Next</button>
+    </div>,
+  );
+  const next = screen.getByRole("button", { name: "Next" });
+  jest
+    .spyOn(next, "getClientRects")
+    .mockReturnValue([{}] as unknown as DOMRectList);
+  const map = show();
+  const layers = layerToggleLayout();
+  expect(layers).not.toHaveClass("tutorialTarget");
+  const up = (scope = document.body) => {
+    act(() => layers.focus());
+    act(() => moveInputFocus("up", scope));
+  };
+
+  up(layers.closest<HTMLElement>(".territoryMap")!);
+  expect(map.target(HOME)).toHaveFocus();
+  next.hidden = true;
+  up();
+  expect(map.target(HOME)).toHaveFocus();
+  next.hidden = false;
+  act(() => layers.focus());
+  fireEvent.keyDown(layers, { key: "ArrowUp" });
+  expect(map.target(HOME)).toHaveFocus();
+  up();
+  expect(next).toHaveFocus();
+});
+
 it("closes inspection and deselects with one Escape on the map", () => {
   const map = show(1e9, true);
   layerToggleLayout();
