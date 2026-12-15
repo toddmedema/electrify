@@ -41,6 +41,11 @@ import {
   type FuelNameType,
 } from "../../Types";
 import { LEGACY_SCENARIOS } from "../../data/LegacyCampaign";
+import {
+  multiplayerAdjacentClaimQuotes,
+  multiplayerHydroAvailability,
+  withMultiplayerProjectClaims,
+} from "../../helpers/MultiplayerTerritory";
 import { coopBoardGame } from "../../testing/CoopBoardFixtures";
 import { sliderTickToW, wToSliderTick } from "../../helpers/BuildSizing";
 
@@ -58,8 +63,56 @@ const buildOption = (name: string) =>
     .getAllByRole("listitem")
     .find((item) => item.getAttribute("data-build-option") === name)!;
 
+function coopHydro(game: ReturnType<typeof coopSites>) {
+  return multiplayerHydroAvailability(
+    withMultiplayerProjectClaims(game, multiplayerAdjacentClaimQuotes(game)),
+    1e6,
+  );
+}
+
+it("keeps the Biomass limit separate from the available Hydro sites", () => {
+  const game = coopSites();
+  expect(multiplayerHydroAvailability(game, 1e6).remaining).toHaveLength(0);
+  expect(
+    coopHydro(game)
+      .remaining.map(({ maxPeakW }) => maxPeakW)
+      .sort((a, b) => a - b),
+  ).toEqual([30e6, 40e6]);
+  const onPickSite = jest.fn();
+  render(
+    <BuildGenerators
+      game={game}
+      onBack={jest.fn()}
+      onBuildGenerator={jest.fn()}
+      onPickSite={onPickSite}
+    />,
+  );
+  const slider = screen.getByRole("slider", { name: "Generator capacity" });
+  expect(slider).toHaveAttribute("max", "12");
+  fireEvent.change(slider, { target: { value: "14" } });
+  expect(slider).toHaveAttribute("aria-valuetext", "40MW");
+  expect(buildOption("Biomass")).toHaveTextContent("50MW technology limit");
+  expect(buildOption("Solar")).toHaveTextContent("depends on site");
+  fireEvent.click(
+    screen.getByRole("button", { name: "Use max size for Biomass" }),
+  );
+  expect(slider).toHaveAttribute("aria-valuetext", "40MW");
+  fireEvent.click(
+    screen.getByRole("button", { name: "Select site for Biomass" }),
+  );
+  expect(onPickSite).toHaveBeenCalledWith(
+    expect.objectContaining({ name: "Biomass", peakW: 50e6 }),
+  );
+});
+
 it("names the largest co-op project when the size is too large", () => {
   const game = coopSites();
+  // Exhaust the smaller Hydro sites so Biomass sets the shared maximum.
+  occupyHydroSites(
+    game,
+    coopHydro(game).remaining.map(({ id }) => id),
+  );
+  expect(coopHydro(game).remaining).toHaveLength(0);
   render(
     <BuildGenerators
       game={game}
@@ -1952,6 +2005,35 @@ it("updates the generator order when live cash crosses a purchase threshold", ()
   expect(reviews.slice(0, enabled.length)).toEqual(enabled);
   expect(reviews[0]).not.toBe(before);
 });
+
+it("selects the Airborne Wind limit between steps without moving the slider", () => {
+  const game = createGame({ scenarioId: 100, seed: 12345 });
+  game.date.year = 2030;
+  const onPickSite = jest.fn();
+  render(
+    <BuildGenerators
+      game={game}
+      onBuildGenerator={jest.fn()}
+      onBack={jest.fn()}
+      onPickSite={onPickSite}
+    />,
+  );
+  const slider = screen.getByRole("slider", { name: "Generator capacity" });
+  expect(slider).toHaveAttribute("aria-valuetext", "2MW");
+  const other = buildOption("Solar").textContent;
+  const action = { name: "Use max size for Airborne Wind" };
+  fireEvent.click(screen.getByRole("button", action));
+  expect(screen.queryByRole("button", action)).toBeNull();
+  expect(slider).toHaveAttribute("aria-valuetext", "2MW");
+  expect(buildOption("Solar").textContent).toBe(other);
+  fireEvent.click(
+    screen.getByRole("button", { name: "Select site for Airborne Wind" }),
+  );
+  expect(onPickSite).toHaveBeenCalledWith(
+    expect.objectContaining({ name: "Airborne Wind", peakW: 2.4e6 }),
+  );
+});
+
 it("resizes only Solar above the shared cap", () => {
   const state = createGame({ scenarioId: 100, seed: 12345 });
   state.date.year = 2035;

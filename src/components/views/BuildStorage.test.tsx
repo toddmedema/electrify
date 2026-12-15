@@ -37,8 +37,11 @@ it("exposes the selected energy capacity on the project picker slider", () => {
   expect(slider).toHaveAttribute("aria-valuetext", "200MWh");
 });
 
-it("explains how to resize a battery whose technology limits its capacity", () => {
-  const game = createGame({ scenarioId: 116, seed: 611 });
+it.each(["solo", "co-op"])("caps the 2010 battery at 50 MWh in %s", (mode) => {
+  const game =
+    mode === "solo"
+      ? createGame({ scenarioId: 116, seed: 611 })
+      : coopBoardGame(["plains"]).game;
   game.date.year = 2010;
   render(
     <BuildStorage
@@ -52,8 +55,18 @@ it("explains how to resize a battery whose technology limits its capacity", () =
   // so the card never needs to ask for a lower capacity.
   const slider = screen.getByRole("slider", { name: "Storage capacity" });
   expect(slider).toHaveAttribute("aria-valuetext", "50MWh");
-  const card = screen.getByRole("listitem");
-  expect(card).toHaveTextContent("50MWh technology limit");
+  const card =
+    mode === "solo"
+      ? screen.getByRole("listitem")
+      : screen
+          .getAllByRole("listitem")
+          .find(
+            (item) =>
+              item.getAttribute("data-build-option") === "Lithium Battery",
+          )!;
+  if (mode === "co-op")
+    expect(card).toHaveTextContent("50MWh technology limit");
+  else expect(card).toHaveTextContent("Fast response, four hours of power");
   expect(card).toHaveTextContent("Select site");
   expect(card).not.toHaveTextContent(
     "Lower storage capacity to select a site.",
