@@ -269,6 +269,44 @@ it.each([390, 1280])(
   },
 );
 
+it.each([390, 1280])(
+  "restores Buying focus after Settings when the controller left it there at %ipx",
+  async (width) => {
+    loadSimData("SF");
+    const game = createWorld(COOP_TEST_SPEC, coopSeats(2), "match", "epoch")
+      .grids[0];
+    const peer = game.multiplayer!.peers![0];
+    document.documentElement.dataset.controllerInput = "true";
+    const app = setup(
+      width,
+      {},
+      {
+        ...game,
+        multiplayer: {
+          ...game.multiplayer!,
+          peers: [
+            {
+              ...peer,
+              connected: true,
+            },
+          ],
+        },
+      },
+      new Map(),
+    );
+    // The trade panel opens with Buying focused, so the tool memory records the
+    // Buying control, not the Close button.
+    fireEvent.click(app.action("Trade"));
+    const buying = () => screen.getByLabelText("Buying");
+    expect(buying()).toHaveFocus();
+
+    app.rerender(<button>Settings</button>);
+    expect(screen.queryByLabelText("Buying")).not.toBeInTheDocument();
+    app.rerender(app.workspace);
+    await waitFor(() => expect(buying()).toHaveFocus());
+  },
+);
+
 it("opens the shared Build catalogue from the territorial multiplayer desktop dock and restores focus", async () => {
   const app = setup(1280, {}, "multiplayer");
   const trigger = app.action("Build");

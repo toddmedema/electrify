@@ -1842,12 +1842,17 @@ function worldTileOwners(
 ): NonNullable<NonNullable<GameType["multiplayer"]>["tileOwners"]> {
   return Object.fromEntries(
     world.grids.flatMap((grid, index) => {
-      const pending = pendingTileConnections(grid);
+      const seatId = world.seats[index].id;
+      // A retired company's clock is frozen, so its unfinished connections
+      // never finish: project its tiles as owned but unconnected.
+      const pending = isActive(world, seatId)
+        ? pendingTileConnections(grid)
+        : new Map();
       return multiplayerOwnedTileIds(grid).map((id) => [
         id,
         {
-          seat: world.seats[index].id,
-          name: utilityLogoName(utilityLogos[world.seats[index].id]),
+          seat: seatId,
+          name: utilityLogoName(utilityLogos[seatId]),
           ...(pending.has(id) && { connection: pending.get(id) }),
         },
       ]);

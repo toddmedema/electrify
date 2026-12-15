@@ -2200,6 +2200,14 @@ test("completed neighboring tiles trade on the completion tick after resume", ()
       world.grids[0].transmission!.lines[0].id,
     ),
   ).toBeDefined();
+  // Bankrupt new1 while one of its tile connections is still building.
+  const view1 = roomView(world, "new1").game!;
+  const buildingTile = [...multiplayerTerritoryTiles(view1)].find(
+    (tile) => multiplayerClaimQuote(view1, tile.id) !== undefined,
+  )?.id;
+  expect(buildingTile).toBeDefined();
+  currentTick(world.grids[1])!.cash = 1e9;
+  claim(world, "new1", buildingTile!);
   currentTick(world.grids[1])!.cash = -1e12;
   for (let i = 0; i < 2 * TICKS_PER_DAY && !world.outcomes["new1"]; i++)
     stepWorld(world);
@@ -2212,4 +2220,20 @@ test("completed neighboring tiles trade on the completion tick after resume", ()
     ),
   ).toMatchObject({ retired: true, connected: false, ratingW: 0 });
   expect(hydrateWorld(save(world)).edges[0]).toEqual(resumed);
+
+  // A retired company's unfinished connections never finish, so peers see its
+  // tile as owned but unconnected, with no countdown to project.
+  const view0 = roomView(world, "new0").game!;
+  const projected = view0.multiplayer!.tileOwners![buildingTile!];
+  expect(projected).toMatchObject({ seat: "new1" });
+  expect(projected).not.toHaveProperty("connection");
+  const retiredTile = multiplayerTerritoryViews(view0).find(
+    (view) => view.tile.id === buildingTile,
+  )!;
+  expect(retiredTile).toMatchObject({ owned: false, developed: true });
+  expect(retiredTile.connection).toBeUndefined();
+  const restoredView = roomView(hydrateWorld(save(world)), "new0").game!;
+  expect(
+    restoredView.multiplayer!.tileOwners![buildingTile!],
+  ).not.toHaveProperty("connection");
 });

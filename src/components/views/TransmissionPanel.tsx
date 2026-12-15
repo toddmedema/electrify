@@ -438,10 +438,16 @@ export function TradingControls({
           <InputLabel id={`${id}-buying`}>{buyingLabel}</InputLabel>
           <Select
             labelId={`${id}-buying`}
-            SelectDisplayProps={{
-              id: `${id}-buying-control`,
-              ...(game.multiplayer && { "data-dialog-primary": true }),
-            }}
+            SelectDisplayProps={
+              game.multiplayer
+                ? // The display node takes the panel's primary focus. It gets no
+                  // id of its own: a remount would change any useId-based id and
+                  // defeat the tool's remembered-focus restoration.
+                  ({
+                    "data-dialog-primary": true,
+                  } as React.HTMLAttributes<HTMLDivElement>)
+                : undefined
+            }
             label={buyingLabel}
             value={state.buyingRule}
             onChange={(event) =>
