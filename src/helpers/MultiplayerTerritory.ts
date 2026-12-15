@@ -98,12 +98,6 @@ export interface TerritorialState {
     minute: number;
     price: number;
     setup?: true;
-    /**
-     * Stamped when a pre-timer save is upgraded: that claim developed its tile on its own
-     * minute under the rules in force then, so it may sit outside the setup phase even
-     * though it is instant.
-     */
-    legacy?: true;
   }[];
   /** Starting grids only: the plots of the dams that were traded for cash. */
   inheritedDams?: (InheritedDam & { tileId: FrontierTerritoryId })[];

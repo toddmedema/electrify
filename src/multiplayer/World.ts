@@ -50,7 +50,6 @@ import { gameObjectiveResults } from "../helpers/ObjectiveRules";
 import { validScenarioMod } from "../helpers/ScenarioMod";
 import {
   getDateFromMinute,
-  getTimeFromTimeline,
   MINUTES_PER_MONTH,
   summarizeHistory,
 } from "../helpers/DateTime";
@@ -119,7 +118,6 @@ import type {
   ScenarioFacilityType,
   ScenarioType,
   SpeedType,
-  TransmissionLineOperatingType,
 } from "../Types";
 import { parseSave, serializeSave, validTransmissionLine } from "../SaveGame";
 import {
@@ -726,28 +724,6 @@ function installPeerLine(
     interestRate: 0,
     currentFlowW: 0,
   });
-}
-
-/**
- * Resuming a save skips the tick that would finish an in-progress build, so its unaccrued
- * construction emissions would never reach the record. Book the remaining balance once, in the
- * resumed frame, where the completion tick would have put it. Settled lines and zero-cost links
- * book nothing.
- */
-function settleCompletedLineEmissions(
-  grid: GameType,
-  line: TransmissionLineOperatingType,
-) {
-  const total = line.constructionKgco2eTotal;
-  if (!total) return;
-  const owed = total - (line.constructionKgco2eEmitted ?? 0);
-  if (owed <= 0) return;
-  line.constructionKgco2eEmitted = total;
-  // The same frame the completion tick would have charged: the tick at the resumed minute.
-  const now = getTimeFromTimeline(grid.date.minute, grid.timeline);
-  if (!now) return;
-  now.constructionKgco2e = (now.constructionKgco2e ?? 0) + owed;
-  now.kgco2e += owed;
 }
 
 /** Install both ends before planning so the completion tick can carry power. */
@@ -1504,30 +1480,22 @@ function validGrid(world: World, initial: World, i: number) {
     : [];
   const lineCount =
     expectedConnections.length + constructedPeerCorridors.length;
-  // Published matches can still carry debt from a paid crossing. Keep those
-  // original project terms, but validate automatic links as zero-cost assets.
   const context = accessContextForGame(g);
-  if (
-    territorial &&
-    Array.isArray(context.peers) &&
-    Array.isArray(transmission.lines)
-  ) {
-    context.peers = context.peers.map((peer) =>
-      transmission.lines.some(
-        (line) =>
-          line?.corridorId === peer?.corridor?.id && line?.buildCost === 0,
-      )
-        ? {
-            ...peer,
-            corridor: {
-              ...peer.corridor,
-              buildCost: 0,
-              yearsToBuild: 0,
-              constructionKgco2eTotal: 0,
-            },
-          }
-        : peer,
-    );
+  if (territorial) {
+    if (
+      !Array.isArray(context.peers) ||
+      context.peers.some((peer) => !peer?.corridor)
+    )
+      return false;
+    context.peers = context.peers.map((peer) => ({
+      ...peer,
+      corridor: {
+        ...peer.corridor,
+        buildCost: 0,
+        yearsToBuild: 0,
+        constructionKgco2eTotal: 0,
+      },
+    }));
   }
   // Read from the full grid: the single-player copy below drops its place on the shared board.
   const territorySites = multiplayerOwnedTileIds(g).flatMap((id) => {
@@ -1776,59 +1744,12 @@ export function hydrateWorld(value: unknown): World {
         state.inheritedDams = inherited;
     });
   }
-  // Published matches predate the tile construction timer, so every legacy claim
-  // developed its tile on its own minute, whether it was made in setup or after Ready.
-  // Resume them all completed, and keep the legacy stamp on the receipt so a resumed
-  // world that saves again still validates; new claims still take the normal delay.
-  if (world !== value) {
-    result.grids.forEach(({ multiplayer }) => {
-      const claims = multiplayer?.territorial?.claims;
-      if (!Array.isArray(claims)) return;
-      for (const claim of claims) {
-        if (claim) {
-          claim.setup = true;
-          claim.legacy = true;
-        }
-      }
-    });
-  }
-  if (!validTerritorialOwnership(result, initial))
-    throw new Error(INVALID_GRIDS);
-  if (world !== value && world.spec.territorialVersion !== undefined) {
-    // Prior releases allowed instant claims and paid proposals. Retain booked
-    // loans and operating flows, discard unsigned offers and open eligible borders.
-    for (const edge of result.edges) {
-      if (!edge || typeof edge !== "object") throw new Error(INVALID_GRIDS);
-      if ("proposal" in edge) {
-        delete edge.proposal;
-        delete edge.crossing;
-      }
-      if (!edge.crossing) continue;
-      for (const grid of result.grids) {
-        const line = grid.transmission?.lines.find(
-          (l) => l.corridorId === peerCorridorId(edge.id),
-        );
-        if (line && line.yearsToBuildLeft > 0) {
-          line.yearsToBuildLeft = 0;
-          settleCompletedLineEmissions(grid, line);
-          if (isActive(result, edge.a) && isActive(result, edge.b)) {
-            edge.disabled = false;
-            edge.ratingW = edge.capacityW;
-          }
-        }
-      }
-    }
-    connectNeighbors(
-      result,
-      result.grids.find((g) => isActive(result, g.multiplayer!.seat))?.date
-        .minute ?? 0,
-    );
-  }
   if (
+    !validTerritorialOwnership(result, initial) ||
     // A malformed territorial edge must be rejected before deriving any per-company line list.
     !world.edges.every((edge) => edge && typeof edge === "object") ||
     !result.grids.every((_grid, i) => validGrid(result, initial, i)) ||
-    !validEdges(result, ids, initial)
+    !validEdges(world, ids, initial)
   )
     throw new Error(INVALID_GRIDS);
   // Some checkpoints record retirement only in the world's seat outcomes.

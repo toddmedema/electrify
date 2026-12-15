@@ -156,16 +156,11 @@ export function validTerritorialOwnership(world: World, initial: World) {
     for (const receipt of state.claims) {
       if (
         !receipt ||
-        // The game writes no value other than the upgrade's `true` stamp here.
-        (receipt.legacy !== undefined && receipt.legacy !== true) ||
         (receipt.setup !== undefined &&
           (receipt.setup !== true ||
-            // Phase rules only constrain matches that ran the new setup phase. A legacy-stamped
-            // claim predates the tile construction timer, so it may sit anywhere in the match.
-            (receipt.legacy !== true &&
-              (!world.spec.buildStartingGrid ||
-                receipt.minute !== initial.grids[index].date.minute ||
-                regularPlay)))) ||
+            !world.spec.buildStartingGrid ||
+            receipt.minute !== initial.grids[index].date.minute ||
+            regularPlay)) ||
         (multiplayer.buildingStartingGrid && !receipt.setup) ||
         taken.has(receipt.tileId) ||
         !Number.isFinite(receipt.price) ||
@@ -270,25 +265,18 @@ export function validTerritorialCrossing(
     return false;
   // Additional instant purchases can create other valid borders in the same
   // minute. Validate the installed pair, not today's first sorted neighbor.
-  const paid = lines.every((line) => line && line.buildCost > 0);
   const here = multiplayerTerritoryTile(a, crossing.a);
   const there = multiplayerTerritoryTile(b, crossing.b);
   if (
     !here ||
     !there ||
     territoryHexDistance(here, there) !== 1 ||
-    (!paid && lines.some((line) => line?.buildCost !== 0)) ||
     grids.some((grid, index) => {
       const state = grid.multiplayer!.territorial!;
       const tileId = index === 0 ? crossing.a : crossing.b;
       if (state.startingTileIds.includes(tileId)) return false;
       const claim = state.claims.find((c) => c.tileId === tileId);
-      // Paid crossings predate the tile construction timer.
-      return (
-        !claim ||
-        (paid ? claim.minute : claimConnectionMinute(claim, grid.difficulty)) >
-          minute
-      );
+      return !claim || claimConnectionMinute(claim, grid.difficulty) > minute;
     })
   )
     return false;
@@ -298,6 +286,7 @@ export function validTerritorialCrossing(
       (line, index) =>
         !line ||
         line.paused ||
+        line.buildCost !== 0 ||
         line.yearsToBuildLeft !== 0 ||
         line.name !==
           world.seats.find(
