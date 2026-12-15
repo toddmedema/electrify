@@ -2079,6 +2079,57 @@ test("published matches keep paid interties and open unsigned borders without a 
   expect(hydrateWorld(published).edges).toEqual(world.edges);
 });
 
+test("books the unaccrued construction emissions when a published intertie finishes on resume", () => {
+  const world = create(4);
+  const edge = world.edges.find((e) => e.crossing)!;
+  const published = save(world);
+  published.gameSchema = 42;
+  published.rules =
+    "coop-3-eab2e637f8c11b6322054a970d74194910618afb161f03be3c5fb3a78066154e";
+  const corridorId = peerCorridorId(edge.id);
+  const paid = cloneDeep(published);
+  const changes = paid.grids.map((grid) => {
+    const line = grid.transmission!.lines.find(
+      (l) => l.corridorId === corridorId,
+    );
+    if (!line) return undefined;
+    const corridor = grid.multiplayer!.peers!.find(
+      (p) => p.corridor.id === corridorId,
+    )!.corridor;
+    // A line bought outside setup carries a construction emissions budget.
+    expect(corridor.constructionKgco2eTotal).toBeGreaterThan(0);
+    line.buildCost = corridor.buildCost;
+    line.yearsToBuildLeft = 0.1;
+    line.constructionKgco2eTotal = corridor.constructionKgco2eTotal;
+    line.constructionKgco2eEmitted = corridor.constructionKgco2eTotal / 2;
+    const now = currentTick(grid)!;
+    return {
+      owed: corridor.constructionKgco2eTotal / 2,
+      constructionBefore: now.constructionKgco2e ?? 0,
+      kgco2eBefore: now.kgco2e,
+    };
+  });
+  expect(changes.some((change) => !!change)).toBe(true);
+  const restored = hydrateWorld(paid);
+  restored.grids.forEach((grid, index) => {
+    const change = changes[index];
+    if (!change) return;
+    const line = grid.transmission!.lines.find(
+      (l) => l.corridorId === corridorId,
+    )!;
+    expect(line.yearsToBuildLeft).toBe(0);
+    // The balance reaches the asset record...
+    expect(line.constructionKgco2eEmitted).toBe(line.constructionKgco2eTotal);
+    // ...and the resumed frame, where the completion tick would have put it.
+    const now = currentTick(grid)!;
+    expect(now.constructionKgco2e).toBeCloseTo(
+      change.constructionBefore + change.owed,
+      3,
+    );
+    expect(now.kgco2e).toBeCloseTo(change.kgco2eBefore + change.owed, 3);
+  });
+});
+
 test("Intern connects instantly in setup and takes one month after Ready at the same minute", () => {
   let world = createWorld(
     {
@@ -2134,6 +2185,101 @@ test("Intern connects instantly in setup and takes one month after Ready at the 
     game.date.minute + TICKS_PER_MONTH * TICK_MINUTES,
   );
 });
+
+test.each([true, false])(
+  "resumes a published match with every legacy claim developed and its border open (buildStartingGrid: %s)",
+  (buildStartingGrid) => {
+    const world = createWorld(
+      { ...COOP_TEST_SPEC, territorialVersion: 1, buildStartingGrid },
+      coopSeats(2),
+      "legacy-claim",
+      "opening",
+    );
+    if (buildStartingGrid)
+      for (const tile of expansionPath(world)) claim(world, "0", tile);
+    for (const seat of world.seats) send(world, seat.id, { kind: "ready" });
+    stepWorld(world);
+    // Claim during regular play, just before saving, the way the published
+    // rules did: the tile developed on the spot.
+    let path = expansionPath(world);
+    if (path.length === 0) {
+      const game = roomView(world, "0").game!;
+      path = [
+        multiplayerTerritoryTiles(game).find((tile) =>
+          multiplayerClaimQuote(game, tile.id),
+        )!.id,
+      ];
+    }
+    expect(path.length).toBeGreaterThan(0);
+    for (const tile of path) claim(world, "0", tile);
+    stepWorld(world);
+
+    const published = save(world);
+    published.gameSchema = 42;
+    published.rules =
+      "coop-3-eab2e637f8c11b6322054a970d74194910618afb161f03be3c5fb3a78066154e";
+
+    const restored = hydrateWorld(published);
+    const claims = restored.grids[0].multiplayer!.territorial!.claims;
+    expect(claims.length).toBeGreaterThan(0);
+    const views = new Map(
+      multiplayerTerritoryViews(restored.grids[0]).map((view) => [
+        view.tile.id,
+        view,
+      ]),
+    );
+    const owners = roomView(restored, "0").game!.multiplayer!.tileOwners!;
+    for (const receipt of claims) {
+      // The published rules developed every claim on its own minute, so none
+      // may resume under construction, and peers must see the same.
+      expect(views.get(receipt.tileId)!).toMatchObject({
+        owned: true,
+        developed: true,
+      });
+      expect(views.get(receipt.tileId)!.connection).toBeUndefined();
+      expect(owners[receipt.tileId]).not.toHaveProperty("connection");
+    }
+    const peerViews = multiplayerTerritoryViews(roomView(restored, "1").game!);
+    for (const receipt of claims) {
+      const peerView = peerViews.find(
+        (view) => view.tile.id === receipt.tileId,
+      )!;
+      expect(peerView.developed).toBe(true);
+      expect(peerView.connection).toBeUndefined();
+    }
+    // The touching border opens on resume instead of waiting out the new timer.
+    const edge = restored.edges[0];
+    const board = multiplayerTerritoryTiles(restored.grids[0]);
+    const mine = new Set(multiplayerOwnedTileIds(restored.grids[0]));
+    const theirs = new Set(multiplayerOwnedTileIds(restored.grids[1]));
+    const touches = board.some(
+      (tile) =>
+        mine.has(tile.id) &&
+        board.some(
+          (other) =>
+            theirs.has(other.id) && territoryHexDistance(tile, other) === 1,
+        ),
+    );
+    expect(!!edge.crossing).toBe(touches);
+    expect(edge.disabled).toBe(!touches);
+    expect(edge.ratingW).toBe(touches ? edge.capacityW : 0);
+    const corridorId = peerCorridorId(edge.id);
+    for (const grid of restored.grids) {
+      const line = grid.transmission!.lines.find(
+        (l) => l.corridorId === corridorId,
+      );
+      if (!line) continue;
+      expect(line).toMatchObject({ buildCost: 0, yearsToBuildLeft: 0 });
+    }
+    // The resumed world saves and rehydrates again: the legacy stamp on the
+    // receipts keeps the strict phase rules from rejecting its own save.
+    const rehydrated = hydrateWorld(save(restored));
+    expect(rehydrated.edges).toEqual(restored.edges);
+    expect(rehydrated.grids[0].multiplayer!.territorial!.claims).toEqual(
+      claims.map((claim) => ({ ...claim })),
+    );
+  },
+);
 
 test("completed neighboring tiles trade on the completion tick after resume", () => {
   let world = create(3);

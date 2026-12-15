@@ -50,6 +50,7 @@ import { gameObjectiveResults } from "../helpers/ObjectiveRules";
 import { validScenarioMod } from "../helpers/ScenarioMod";
 import {
   getDateFromMinute,
+  getTimeFromTimeline,
   MINUTES_PER_MONTH,
   summarizeHistory,
 } from "../helpers/DateTime";
@@ -118,6 +119,7 @@ import type {
   ScenarioFacilityType,
   ScenarioType,
   SpeedType,
+  TransmissionLineOperatingType,
 } from "../Types";
 import { parseSave, serializeSave, validTransmissionLine } from "../SaveGame";
 import {
@@ -724,6 +726,28 @@ function installPeerLine(
     interestRate: 0,
     currentFlowW: 0,
   });
+}
+
+/**
+ * Resuming a save skips the tick that would finish an in-progress build, so its unaccrued
+ * construction emissions would never reach the record. Book the remaining balance once, in the
+ * resumed frame, where the completion tick would have put it. Settled lines and zero-cost links
+ * book nothing.
+ */
+function settleCompletedLineEmissions(
+  grid: GameType,
+  line: TransmissionLineOperatingType,
+) {
+  const total = line.constructionKgco2eTotal;
+  if (!total) return;
+  const owed = total - (line.constructionKgco2eEmitted ?? 0);
+  if (owed <= 0) return;
+  line.constructionKgco2eEmitted = total;
+  // The same frame the completion tick would have charged: the tick at the resumed minute.
+  const now = getTimeFromTimeline(grid.date.minute, grid.timeline);
+  if (!now) return;
+  now.constructionKgco2e = (now.constructionKgco2e ?? 0) + owed;
+  now.kgco2e += owed;
 }
 
 /** Install both ends before planning so the completion tick can carry power. */
@@ -1752,16 +1776,20 @@ export function hydrateWorld(value: unknown): World {
         state.inheritedDams = inherited;
     });
   }
-  // Published setup saves predate phase markers. All claims at the opening
-  // minute were instant under those rules.
-  if (world !== value && world.spec.buildStartingGrid) {
-    result.grids.forEach(({ multiplayer }, index) => {
+  // Published matches predate the tile construction timer, so every legacy claim
+  // developed its tile on its own minute, whether it was made in setup or after Ready.
+  // Resume them all completed, and keep the legacy stamp on the receipt so a resumed
+  // world that saves again still validates; new claims still take the normal delay.
+  if (world !== value) {
+    result.grids.forEach(({ multiplayer }) => {
       const claims = multiplayer?.territorial?.claims;
-      if (Array.isArray(claims))
-        for (const claim of claims) {
-          if (claim?.minute === initial.grids[index].date.minute)
-            claim.setup = true;
+      if (!Array.isArray(claims)) return;
+      for (const claim of claims) {
+        if (claim) {
+          claim.setup = true;
+          claim.legacy = true;
         }
+      }
     });
   }
   if (!validTerritorialOwnership(result, initial))
@@ -1782,6 +1810,7 @@ export function hydrateWorld(value: unknown): World {
         );
         if (line && line.yearsToBuildLeft > 0) {
           line.yearsToBuildLeft = 0;
+          settleCompletedLineEmissions(grid, line);
           if (isActive(result, edge.a) && isActive(result, edge.b)) {
             edge.disabled = false;
             edge.ratingW = edge.capacityW;

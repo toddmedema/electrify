@@ -156,11 +156,16 @@ export function validTerritorialOwnership(world: World, initial: World) {
     for (const receipt of state.claims) {
       if (
         !receipt ||
+        // The game writes no value other than the upgrade's `true` stamp here.
+        (receipt.legacy !== undefined && receipt.legacy !== true) ||
         (receipt.setup !== undefined &&
           (receipt.setup !== true ||
-            !world.spec.buildStartingGrid ||
-            receipt.minute !== initial.grids[index].date.minute ||
-            regularPlay)) ||
+            // Phase rules only constrain matches that ran the new setup phase. A legacy-stamped
+            // claim predates the tile construction timer, so it may sit anywhere in the match.
+            (receipt.legacy !== true &&
+              (!world.spec.buildStartingGrid ||
+                receipt.minute !== initial.grids[index].date.minute ||
+                regularPlay)))) ||
         (multiplayer.buildingStartingGrid && !receipt.setup) ||
         taken.has(receipt.tileId) ||
         !Number.isFinite(receipt.price) ||
