@@ -2185,6 +2185,20 @@ test("two bordering owners co-sign atomically, restore the crossing and trade on
     );
   }
   const saveUnderConstruction = save(world);
+  const companies = roomView(world, "new0").grids.map(({ seat }) => seat.name);
+  for (const [i, grid] of saveUnderConstruction.grids.slice(0, 2).entries()) {
+    const partner = resumedSeats[1 - i];
+    expect(grid.transmission!.lines[0].name).toBe(partner.name);
+    expect(companies[1 - i]).not.toBe(partner.name);
+    expect(grid.eventLog).toContainEqual(
+      expect.objectContaining({
+        message: expect.stringContaining(
+          `Started intertie with ${companies[1 - i]}`,
+        ),
+      }),
+    );
+  }
+
   expect(hydrateWorld(saveUnderConstruction).edges[0].crossing).toEqual(
     resumed.crossing,
   );
@@ -2220,6 +2234,16 @@ test("two bordering owners co-sign atomically, restore the crossing and trade on
   }
   stepWorld(world);
   expect(resumed.disabled).toBe(false);
+  for (const [i, grid] of hydrateWorld(save(world))
+    .grids.slice(0, 2)
+    .entries()) {
+    expect(grid.eventLog).toContainEqual(
+      expect.objectContaining({
+        message: `Intertie open: ${companies[1 - i]}`,
+      }),
+    );
+    expect(grid.transmission!.lines[0].name).toBe(resumedSeats[1 - i].name);
+  }
   expect(resumed.ratingW).toBeGreaterThan(0);
   expect(resumed.flowW).toBeGreaterThan(0);
   expect(resumed.flowW).toBeLessThanOrEqual(resumed.ratingW);
@@ -2235,6 +2259,16 @@ test("two bordering owners co-sign atomically, restore the crossing and trade on
   for (let i = 0; i < 2 * TICKS_PER_DAY && !world.outcomes["new1"]; i++)
     stepWorld(world);
   expect(world.outcomes["new1"]?.outcome).toBe("bankrupt");
+  const retiredEdge = world.edges.find(
+    ({ a, b }) => [a, b].includes("new1") && [a, b].includes("new2"),
+  )!;
+  expect(
+    action(world, "new2", "buildTransmissionLine", {
+      ...propose,
+      corridorId: peerCorridorId(retiredEdge.id),
+      border,
+    }),
+  ).toBe(`${companies[1]} has retired`);
   expect(resumed).toMatchObject({ disabled: true, ratingW: 0, flowW: 0 });
   expect(currentTick(world.grids[0])!.cash).toBeGreaterThan(0);
   expect(
