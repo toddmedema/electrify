@@ -166,3 +166,36 @@ test("inventory can identify details omitted from bounded CI diagnostics", () =>
   assert.equal(item.gates.length, 8);
   assert.deepEqual(item.omitted, { gates: 4, tests: 2 });
 });
+
+test("inventory flags partial and fully omitted job errors in a long summary", () => {
+  const log = [
+    "Build\tstep\tFAIL " + "x".repeat(6000),
+    "Windows\tstep\tFAIL missing package",
+  ].join("\n");
+  const result = failureEvidence(run, log, ["Build", "Windows"]);
+  assert.equal(result.summary.length, 6000);
+  assert.deepEqual(
+    result.jobs.map((item) => item.omitted?.errors),
+    [1, 1],
+  );
+});
+
+test("inventory reports assertions beyond the sample even when every title fits", () => {
+  const titles = Array.from({ length: 6 }, (_, i) => title + i);
+  const log = [
+    "Starting Controller journeys",
+    ...titles.flatMap((name, i) => [
+      `${i + 1}) ${name} ──────`,
+      "Error: expect(locator).toBeVisible() failed",
+      "Locator: locator('.chart')",
+    ]),
+    "6 failed",
+    ...titles,
+    "Controller journeys: FAILED",
+  ]
+    .map((line) => `${job}\tstep\t${line}`)
+    .join("\n");
+  const [item] = failureEvidence(run, log, [job]).jobs;
+  assert.equal(item.assertions.length, 5);
+  assert.equal(item.omitted?.assertions, 1);
+});
