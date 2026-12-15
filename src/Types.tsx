@@ -2219,6 +2219,7 @@ export interface UIType {
   challengeHref?: string;
   scenarioPreview?: number;
   previewDifficulty?: DifficultyType;
+  soloPreviewDifficulty?: DifficultyType;
   // The Insights date range outlives the pane, which unmounts when a narrow layout switches cards.
   insightsViewport?: { viewport: [number, number]; month: number };
   // The chart Insights is holding full screen. Transient presentation state; the tutorial uses

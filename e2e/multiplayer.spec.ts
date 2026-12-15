@@ -42,7 +42,7 @@ import {
   sharedClock as clock,
 } from "./shared-clock";
 
-const companies = ["SolarSam", "WindyWren", "HydroHal", "VoltVera"];
+const accounts = ["SolarSam", "WindyWren", "HydroHal", "VoltVera"];
 // Stagger parallel app boots so a slow runner does not parse and mount every player's
 // app at once. The loads still overlap, so journeys keep most of their speed; the lower
 // peak keeps the shared-clock settles and fast UI deadlines that follow reliable.
@@ -95,7 +95,7 @@ class V2Campaign {
   constructor(
     private readonly newIsolatedContext: NewIsolatedContext,
     private readonly installedMods: InstalledMod[][] = [],
-    private readonly names: readonly string[] = companies,
+    private readonly names: readonly string[] = accounts,
   ) {}
 
   /**
@@ -1302,7 +1302,8 @@ test("co-op forecasts both companies and publishes a team win to the setup high 
   for (const game of saved.grids) {
     const offset = beforeRollover - game.date.minute;
     game.date = getDateFromMinute(beforeRollover, game.startingYear);
-    game.monthlyHistory = [term - 2, term - 3].map((month) => {
+    game.monthlyHistory = Array.from({ length: term - 1 }, (_, index) => {
+      const month = term - 2 - index;
       const date = getDateFromMinute(
         month * MINUTES_PER_MONTH,
         game.startingYear,
@@ -1795,6 +1796,28 @@ test("V2 speed controls fit the toolbar and expose shared status across themes",
   await expect(guestCalendar).toBeInViewport({ ratio: 1 });
   for (const option of await clock(guest).getByRole("button").all())
     await expect(option).toBeInViewport({ ratio: 1 });
+  for (const player of campaign.players)
+    await selectSpeed(player, "ultra speed");
+  await expect(clock(guest)).toHaveAttribute("data-active-speed", "ULTRA");
+  await expect(async () => {
+    const { rows, offset } = await clock(guest).evaluate((group) => {
+      const buttons = Array.from(group.querySelectorAll("button")).map(
+        (button) => button.getBoundingClientRect(),
+      );
+      const thumb = getComputedStyle(group, "::before");
+      const x =
+        group.getBoundingClientRect().x +
+        parseFloat(thumb.left) +
+        new DOMMatrix(thumb.transform).m41 +
+        parseFloat(thumb.width) / 2;
+      return {
+        rows: new Set(buttons.map((button) => button.y)).size,
+        offset: Math.abs(buttons[4].x + buttons[4].width / 2 - x),
+      };
+    });
+    expect(rows).toBe(1);
+    expect(offset).toBeLessThan(1);
+  }).toPass();
   const enlargedClock = (await clock(guest).boundingBox())!;
   const enlargedMenu = (await menuButton(guest).boundingBox())!;
   expect(enlargedClock.y).toBeGreaterThanOrEqual(

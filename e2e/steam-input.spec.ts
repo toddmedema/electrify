@@ -1551,12 +1551,27 @@ test("controller advances the first tutorial through inspection, chart and clock
   ).toBeVisible();
   const coal = page.locator('[data-map-facility="Coal"][data-owned="true"]');
   await expect(coal).toBeFocused();
+  const aimAndBack = async () => {
+    const map = page.locator(".territoryMapViewport");
+    await input(page, "panRight");
+    await expect(map).toBeFocused();
+    await input(page, "back");
+    await expect(map.locator('[data-controller-hovered="true"]')).toHaveCount(
+      0,
+    );
+  };
+  await aimAndBack();
+  await expect(coal).toBeFocused();
   await input(page, "confirm");
   const inspector = page.getByRole("dialog", { name: "Coal", exact: true });
   await expect(inspector).toBeVisible();
   await expect(hud.locator(".tutorialHudAction")).toHaveText(
     "Read the plant’s output",
   );
+  await expect(
+    hud.getByRole("button", { name: "Next", exact: true }),
+  ).toBeFocused();
+  await aimAndBack();
   await expect(
     hud.getByRole("button", { name: "Next", exact: true }),
   ).toBeFocused();
@@ -1586,9 +1601,18 @@ test("controller advances the first tutorial through inspection, chart and clock
   await expect(
     hud.getByRole("button", { name: "Next", exact: true }),
   ).toBeFocused();
+  const returnToNext = async () => {
+    await aimAndBack();
+    await input(page, "up");
+    await expect(
+      hud.getByRole("button", { name: "Next", exact: true }),
+    ).toBeFocused();
+  };
+  await returnToNext();
   await input(page, "confirm");
   await expect(hud).toContainText("Zoom the map");
   await expect(hud).toContainText("nothing to zoom");
+  await returnToNext();
   await input(page, "confirm");
   await expect(hud).toContainText("Explore Map layers");
   await test.step("Map layers explains how to leave map aiming", async () => {

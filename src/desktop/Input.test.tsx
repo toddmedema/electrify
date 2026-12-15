@@ -997,7 +997,10 @@ it("adjusts Build capacity without moving focus and accelerates while the D-pad 
   sample(1);
   expect(size.value).toBe("21");
   expect(selected).toHaveFocus();
-  sample(1, 499);
+  act(() => jest.advanceTimersByTime(400));
+  f.emit({ actions: ["down"], dpadHorizontal: 1 });
+  expect(size.value).toBe("21");
+  sample(1, 99);
   expect(size.value).toBe("21");
   sample(1, 1);
   expect(size.value).toBe("22");
@@ -1072,8 +1075,9 @@ it.each(["Generator", "Storage"])(
             <h2 className="gameToolTitle" tabIndex={-1}>
               Build
             </h2>
-            <div className="gameToolBody">
+            <div className="gameToolBody buildFacilities">
               <button>Select site</button>
+              <button>Second generator</button>
               <span className="constructionCapacitySlider">
                 <input type="range" aria-label={category} defaultValue={20} />
               </span>
@@ -1099,6 +1103,11 @@ it.each(["Generator", "Storage"])(
     expect(title).toHaveFocus();
     f.emit({ actions: [], sticks: { leftStick: { x: 0, y: 1 } } });
     expect(screen.getByRole("button", { name: "Select site" })).toHaveFocus();
+    f.emit({ actions: ["down"], navigationStickAvailable: false });
+    expect(
+      screen.getByRole("button", { name: "Second generator" }),
+    ).toHaveFocus();
+    expect(size).toHaveValue("20");
   },
 );
 

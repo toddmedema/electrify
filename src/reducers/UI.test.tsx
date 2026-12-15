@@ -254,3 +254,28 @@ it("places bankruptcy in front of a stopped-clock notice without losing the othe
       .message,
   ).toBe("Storm arrived");
 });
+
+it.each(["host", "guest", "couch"] as const)(
+  "can restore solo difficulty after %s preview",
+  (role) => {
+    const solo = reducer(undefined, delta({ previewDifficulty: "Intern" }));
+    const choosing = reducer(
+      solo,
+      delta({
+        coop: {
+          role: role === "guest" ? "guest" : "host",
+          ...(role === "couch" ? { local: true } : {}),
+          hostName: "Host",
+          players: [],
+          ready: false,
+          starting: false,
+        },
+        previewDifficulty: "Employee",
+      }),
+    );
+    expect(choosing.previewDifficulty).toBe("Employee");
+    expect(
+      reducer(choosing, delta({ coop: undefined })).previewDifficulty,
+    ).toBe("Intern");
+  },
+);

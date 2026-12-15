@@ -210,6 +210,7 @@ async function withCouchStartingGrid(
     readyRequired: true,
     ready: [],
     seats,
+    edges: [],
     grids: seats.map(({ id }) => ({
       date: { minute: 0 },
       multiplayer: { seat: id, buildingStartingGrid: true },
