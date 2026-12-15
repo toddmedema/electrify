@@ -1804,23 +1804,25 @@ test.each([
       name: "Solar",
       tileId: candidate.id,
     });
-    expect(built.facilities[0].yearsToBuildLeft).toBeGreaterThan(0);
-    expect(
-      multiplayerTerritoryViews(built).find(
-        (view) => view.tile.id === candidate.id,
-      )?.connection,
-    ).toBeDefined();
+    expect(built.facilities[0].yearsToBuildLeft > 0).toBe(
+      !buildingStartingGrid,
+    );
+    const site = multiplayerTerritoryViews(built).find(
+      (view) => view.tile.id === candidate.id,
+    )!;
+    expect(site.developed).toBe(buildingStartingGrid);
+    expect(!!site.connection).toBe(!buildingStartingGrid);
     expect(currentTick(built)!.cash).toBeCloseTo(before - required, 2);
     const claims = [
       { tileId: candidate.id, price: claim.price, minute: game.date.minute },
     ];
-    expect(built.multiplayer!.territorial!.claims).toEqual(claims);
+    expect(built.multiplayer!.territorial!.claims).toMatchObject(claims);
     expect(
       roomView(world, "1").game!.multiplayer!.tileOwners![candidate.id]?.seat,
     ).toBe("0");
     expect(
       hydrateWorld(save(world)).grids[0].multiplayer!.territorial!.claims,
-    ).toEqual(claims);
+    ).toEqual(built.multiplayer!.territorial!.claims);
     expect(action(world, "0", "buildFacility", order)).toMatch(
       /unavailable|changed/i,
     );
@@ -2072,8 +2074,8 @@ test("published matches keep paid interties and open unsigned borders without a 
   expect(hydrateWorld(published).edges).toEqual(world.edges);
 });
 
-test("Intern reserves a tile but needs one game month to connect it", () => {
-  const world = createWorld(
+test("Intern connects instantly in setup and takes one month after Ready at the same minute", () => {
+  let world = createWorld(
     {
       ...COOP_TEST_SPEC,
       difficulty: "Intern",
@@ -2084,8 +2086,27 @@ test("Intern reserves a tile but needs one game month to connect it", () => {
     "setup-intertie",
     "opening",
   );
-  const [id] = expansionPath(world);
+  for (const tile of expansionPath(world)) claim(world, "0", tile);
+  expect(world.edges[0].disabled).toBe(false);
+  world = hydrateWorld(save(world));
+  const setup = roomView(world, "0").game!;
+  expect(setup.multiplayer!.peers![0].connected).toBe(true);
+  const id = multiplayerTerritoryViews(setup).find((view) => view.connectable)!
+    .tile.id;
+  const before = multiplayerClaimQuote(setup, id)!;
+  expect(before.buildMonths).toBe(0);
+  for (const seat of world.seats)
+    expect(send(world, seat.id, { kind: "ready" })).toBeUndefined();
+  expect(world.grids[0].date.minute).toBe(setup.date.minute);
+  expect(action(world, "0", "acquireTile", before)).toBeDefined();
   claim(world, "0", id);
+  world = hydrateWorld(save(world));
+  expect(world.edges[0].disabled).toBe(false);
+  expect(
+    multiplayerTerritoryViews(world.grids[0])
+      .filter((view) => view.connection)
+      .map((view) => view.tile.id),
+  ).toEqual([id]);
   const game = roomView(world, "0").game!;
   const tile = multiplayerTerritoryViews(game).find(
     (view) => view.tile.id === id,
