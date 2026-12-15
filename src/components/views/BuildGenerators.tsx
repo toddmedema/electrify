@@ -383,7 +383,10 @@ export function GeneratorBuildItem(
     buildable &&
     !props.preview &&
     generator.peakW < maxSizeW &&
-    wToSliderTick(maxSizeW) > (props.sharedMaxTick ?? Infinity) &&
+    props.sharedMaxTick !== undefined &&
+    (pickingSite
+      ? maxSizeW > sliderTickToW(props.sharedMaxTick)
+      : wToSliderTick(maxSizeW) > props.sharedMaxTick) &&
     generator.name !== "Hydro" &&
     props.quoteCost;
   const maxAffordable = useBuildAffordability(

@@ -64,9 +64,11 @@ it.each(["solo", "co-op"])("caps the 2010 battery at 50 MWh in %s", (mode) => {
             (item) =>
               item.getAttribute("data-build-option") === "Lithium Battery",
           )!;
-  if (mode === "co-op")
-    expect(card).toHaveTextContent("50MWh technology limit");
-  else expect(card).toHaveTextContent("Fast response, four hours of power");
+  expect(card).toHaveTextContent(
+    mode === "co-op"
+      ? "50MWh technology limit"
+      : "Fast response, four hours of power",
+  );
   expect(card).toHaveTextContent("Select site");
   expect(card).not.toHaveTextContent(
     "Lower storage capacity to select a site.",

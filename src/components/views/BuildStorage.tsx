@@ -174,7 +174,10 @@ export function StorageBuildItem(
     buildable &&
     !props.preview &&
     storage.peakWh < maxSizeWh &&
-    wToSliderTick(maxSizeWh) > (props.sharedMaxTick ?? Infinity) &&
+    props.sharedMaxTick !== undefined &&
+    (pickingSite
+      ? maxSizeWh > sliderTickToW(props.sharedMaxTick)
+      : wToSliderTick(maxSizeWh) > props.sharedMaxTick) &&
     props.quoteCost;
   const maxAffordable = useBuildAffordability(
     cash,
