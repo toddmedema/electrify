@@ -733,3 +733,17 @@ it("hides retrofit actions after permanent shutdown", () => {
     screen.queryByRole("region", { name: "Upgrades" }),
   ).not.toBeInTheDocument();
 });
+
+it("requires a new review if the retrofit price changes while the dialog is open", () => {
+  const game = createGame({ scenarioId: 104, seed: 4242 });
+  const oil = game.facilities.find((f) => f.fuel === "Oil")!;
+  const onRenew = jest.fn();
+  const view = render(details(game, oil, jest.fn(), { onRenew }));
+  fireEvent.click(screen.getByRole("button", { name: /^Retrofit / }));
+  const later = {
+    ...oil,
+    minuteOperational: oil.minuteOperational! - MINUTES_PER_MONTH,
+  };
+  view.rerender(details(game, later, jest.fn(), { onRenew }));
+  expect(screen.getByRole("button", { name: /^Pay / })).toBeDisabled();
+});
