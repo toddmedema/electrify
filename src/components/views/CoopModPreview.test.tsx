@@ -11,9 +11,20 @@ import { modScenario } from "../../mods/ModScenario";
 import { objectiveDefinition } from "../../helpers/ScenarioObjectives";
 import { modBrowseSummary } from "../../multiplayer/ModBrowse";
 import { registerCoopControls } from "../../multiplayer/Registry";
+import type { FirstYearStatus } from "../base/CoopBrowseBar";
 import uiReducer, { delta } from "../../reducers/UI";
 import Mods from "./Mods";
 import CoopModPreview, { KeepModCopy } from "./CoopModPreview";
+
+// The first-year forecast runs in a web worker these tests stub out. The hook is replaced;
+// the gate it stands in stays real, so each test decides whether a forecast applies.
+const mockFirstYearOutlook = {
+  value: undefined as FirstYearStatus | undefined,
+};
+jest.mock("../base/FirstYearOutlook", () => ({
+  ...jest.requireActual("../base/FirstYearOutlook"),
+  useFirstYearOutlook: () => mockFirstYearOutlook.value,
+}));
 
 Object.assign(global, { TextEncoder });
 const controls = {
@@ -147,6 +158,7 @@ function setup(selection: CoopSelectionType, wrapper = false) {
 }
 beforeEach(() => {
   jest.clearAllMocks();
+  mockFirstYearOutlook.value = undefined;
   registerCoopControls(controls);
 });
 afterEach(() => {
@@ -232,6 +244,26 @@ test("a received snapshot shows author claims and announced facts while keeping 
   expect(controls.ready).toHaveBeenCalledWith(true);
   expect(controls.start).not.toHaveBeenCalled();
   expect(mods).not.toHaveBeenCalled();
+});
+
+test("a guest cannot mark Ready while the first-year forecast falls short of the bar", async () => {
+  desktop();
+  mockFirstYearOutlook.value = {
+    status: "ready",
+    served: 0.82,
+    required: 0.95,
+  };
+  const selected = scenario();
+  setup(
+    coop({
+      modScenario: selected,
+      modSummary: modBrowseSummary(selected),
+    }),
+    true,
+  );
+  expect(screen.getByRole("button", { name: "I'm ready" })).toBeDisabled();
+  expect(screen.getByText("Year 1: 82% of demand · 95% needed")).toBeVisible();
+  expect(controls.ready).not.toHaveBeenCalled();
 });
 
 test("the host starts the exact frozen selection only after every guest is ready", async () => {

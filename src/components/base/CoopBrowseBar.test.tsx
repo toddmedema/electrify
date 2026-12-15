@@ -10,6 +10,7 @@ import CoopBrowseBar, {
   CoopSavesButton,
   CoopStartButton,
 } from "./CoopBrowseBar";
+import { firstYearReadyAllowed } from "./FirstYearOutlook";
 import type { CoopSelectionType, GameType } from "../../Types";
 
 const coop = (update: Partial<CoopSelectionType> = {}): CoopSelectionType => ({
@@ -372,6 +373,50 @@ test("starting tells the lobby the game is beginning", () => {
   expect(screen.getByRole("status")).toHaveTextContent(
     "Starting the game for everyone…",
   );
+});
+
+test("the bar stands the first-year forecast against the difficulty's bar", () => {
+  const { rerender } = render(
+    <CoopBrowseBar
+      coop={coop()}
+      firstYear={{ status: "ready", served: 0.82, required: 0.95 }}
+    />,
+  );
+  expect(screen.getByText("Year 1: 82% of demand · 95% needed")).toBeVisible();
+  rerender(
+    <CoopBrowseBar
+      coop={coop()}
+      firstYear={{ status: "ready", served: 0.98, required: 0.995 }}
+    />,
+  );
+  expect(
+    screen.getByText("Year 1: 98% of demand · 99.5% needed"),
+  ).toBeVisible();
+  rerender(<CoopBrowseBar coop={coop()} firstYear={{ status: "loading" }} />);
+  expect(screen.getByText("Checking Year 1 demand…")).toBeVisible();
+  rerender(<CoopBrowseBar coop={coop()} firstYear={undefined} />);
+  expect(screen.queryByText(/Year 1/)).not.toBeInTheDocument();
+});
+
+test("a forecast short of the bar keeps a guest from marking Ready", () => {
+  const onStart = jest.fn();
+  render(
+    <CoopStartButton
+      coop={coop()}
+      disabled={
+        !firstYearReadyAllowed({
+          status: "ready",
+          served: 0.82,
+          required: 0.95,
+        })
+      }
+      onStart={onStart}
+    />,
+  );
+  const button = screen.getByRole("button");
+  expect(button).toBeDisabled();
+  fireEvent.click(button);
+  expect(controls.ready).not.toHaveBeenCalled();
 });
 
 test("the roster shows each player's chosen logo, or a question mark for Random", () => {

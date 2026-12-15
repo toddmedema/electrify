@@ -28,6 +28,16 @@ import {
   claimedUtilityLogo,
   type UtilityLogoId,
 } from "../../data/UtilityLogos";
+import { formatRequiredShare } from "../../helpers/ObjectiveRules";
+
+/**
+ * What this player's first-year forecast stands against the difficulty's requirement: the bar's
+ * words and the Ready gate both read it.
+ */
+export type FirstYearStatus =
+  | { status: "loading" }
+  | { status: "unavailable" }
+  | { status: "ready"; served: number; required: number };
 
 /** State labels stay visible alongside the roster icons. */
 function PlayerState({
@@ -206,8 +216,11 @@ function RosterPlayer({
  */
 export default function CoopBrowseBar({
   coop,
+  firstYear,
 }: {
   coop?: CoopSelectionType;
+  /** This player's first-year forecast, for the bar's setup line and the Ready gate. */
+  firstYear?: FirstYearStatus;
 }): React.JSX.Element | null {
   const kicked = React.useRef<string>();
   const triedPreference = React.useRef(false);
@@ -251,6 +264,8 @@ export default function CoopBrowseBar({
   }, [logoError, logoPending, selfId, selfLogo]);
 
   if (!coop || coop.local) return null;
+  const firstYearMet =
+    firstYear?.status === "ready" && firstYear.served >= firstYear.required;
   const choices = coop.utilityLogos ?? {};
   const taken = new Map<UtilityLogoId, { name: string; color: string }>();
   const colorFor = (id: string, index: number) => playerColor(mode, index, id);
@@ -282,6 +297,28 @@ export default function CoopBrowseBar({
               </span>
             )}
           </div>
+          {/* Outside the status row above, which readers of the bar's exact status text rely on. */}
+          {!coop.starting &&
+            firstYear &&
+            firstYear.status !== "unavailable" && (
+              <Typography
+                component="p"
+                variant="subtitle2"
+                aria-live="polite"
+                className={
+                  "coopBrowseFirstYear " +
+                  (firstYear.status === "ready"
+                    ? firstYearMet
+                      ? "coopBrowseFirstYearMet"
+                      : "coopBrowseFirstYearShort"
+                    : "")
+                }
+              >
+                {firstYear.status === "ready"
+                  ? `Year 1: ${formatRequiredShare(firstYear.served)} of demand · ${formatRequiredShare(firstYear.required)} needed`
+                  : "Checking Year 1 demand…"}
+              </Typography>
+            )}
           <TransitionGroup
             component="ul"
             className="coopBrowseRoster"

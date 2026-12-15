@@ -3,19 +3,35 @@ import { TICKS_PER_YEAR } from "../Constants";
 import { getStartingCustomers } from "../data/LocationProfiles";
 import { CUSTOM_SCENARIO_ID } from "../data/Scenarios";
 import { getScenarioLocation } from "./Locations";
+import { reliabilityThreshold } from "./ObjectiveRules";
+import { regionalStartingFleet } from "./RegionalStartingFleet";
+import { resolveStartingHydroSites } from "../data/HydroSites";
+import { regionalFleetsForPeers } from "../data/MultiplayerRegions";
 import gameReducer, {
   delta,
   generateNewTimeline,
   initGame,
   start,
 } from "../reducers/Game";
-import { DifficultyType, ScenarioType, TickPresentFutureType } from "../Types";
+import {
+  DifficultyType,
+  LocationType,
+  ScenarioFacilityType,
+  ScenarioType,
+  TickPresentFutureType,
+} from "../Types";
 
 export interface CustomGameForecastRequest {
   requestId: number;
   scenario: ScenarioType;
   difficulty: DifficultyType;
   seed: number;
+  /**
+   * Co-op regional play: the starting city of every seat, the host's first. Each seat is
+   * forecast for the game it will actually play, so every peer can gate its own Ready on its
+   * own first year.
+   */
+  seatLocations?: LocationType[];
 }
 
 export interface YearOneOutlook {
@@ -27,11 +43,27 @@ export type CustomGameForecastResponse =
   | {
       requestId: number;
       outlook: YearOneOutlook;
+      /** One outlook per requested seat, in seat order; absent for a solo forecast. */
+      seatOutlooks?: YearOneOutlook[];
     }
   | {
       requestId: number;
       error: string;
     };
+
+/**
+ * The share of demand a run must keep served, by difficulty. The same bar the in-game
+ * reliability objective applies every month - and the bar a co-op player's first-year forecast
+ * must clear before they may mark Ready.
+ */
+export const firstYearRequirement = (difficulty: DifficultyType): number =>
+  reliabilityThreshold(difficulty);
+
+/** Whether a first-year forecast clears the bar for its difficulty. */
+export const meetsFirstYearRequirement = (
+  outlook: YearOneOutlook,
+  difficulty: DifficultyType,
+): boolean => outlook.demandServed >= firstYearRequirement(difficulty);
 
 /** Reduces an exact game forecast to the two setup decisions a player needs. */
 export function summarizeYearOneOutlook(
@@ -50,6 +82,74 @@ export function summarizeYearOneOutlook(
     // Fractions of a watt are forecast arithmetic, not a meaningful shortage.
     worstShortfallW: worstShortfallW < 1 ? 0 : worstShortfallW,
   };
+}
+
+/**
+ * The game a co-op seat plays, for its first-year forecast: the host's setup re-pointed at the
+ * seat's own starting city. Other seats take the host's fleet as-is, or their local regional
+ * blend, the way the match world builds them. The world may add calibrated backup on top of a
+ * blend, which only raises supply, so this never overstates what a seat will have.
+ */
+export function coopSeatScenario(
+  scenario: ScenarioType,
+  location: LocationType,
+  seatIndex: number,
+  occupiedHydroSites: ReadonlySet<string>,
+): ScenarioType {
+  const anchor = getScenarioLocation(scenario);
+  if (!anchor || seatIndex === 0 || location.id === anchor.id) return scenario;
+  const useLocalBlend = regionalFleetsForPeers(scenario);
+  const capacityW = scenario.facilities.reduce(
+    (total, plant) => total + (plant.peakW ?? 0),
+    0,
+  );
+  const facilities: ScenarioFacilityType[] =
+    useLocalBlend && capacityW > 0
+      ? regionalStartingFleet(
+          location,
+          scenario.startingYear,
+          capacityW,
+          "custom",
+          occupiedHydroSites,
+        )
+      : scenario.facilities;
+  return {
+    ...scenario,
+    locationId: location.id,
+    location,
+    startingCustomers:
+      scenario.startingCustomers ?? getStartingCustomers(anchor),
+    startingInterties: [],
+    facilities,
+  };
+}
+
+/**
+ * One first-year outlook per co-op seat, the way the match world opens each grid: the host
+ * plays the shared setup, and each other seat plays it in its own city. Dam claims follow the
+ * world's seat order so a blend never counts a dam another seat already takes.
+ */
+export function forecastCoopYearOne(
+  scenario: ScenarioType,
+  difficulty: DifficultyType,
+  seed: number,
+  seatLocations: readonly LocationType[],
+): YearOneOutlook[] {
+  const occupiedHydroSites = new Set<string>();
+  return seatLocations.map((location, index) => {
+    const seat = coopSeatScenario(
+      scenario,
+      location,
+      index,
+      occupiedHydroSites,
+    );
+    resolveStartingHydroSites(location, seat.facilities).forEach((id) => {
+      if (id) occupiedHydroSites.add(id);
+    });
+    return summarizeYearOneOutlook(
+      forecastCustomGameTimeline(seat, difficulty, seed),
+    );
+  });
 }
 
 /**

@@ -2,7 +2,7 @@ import { loadSimulationData } from "../data/SimulationData";
 import {
   CustomGameForecastRequest,
   CustomGameForecastResponse,
-  forecastCustomGameYearOne,
+  forecastCoopYearOne,
 } from "../helpers/CustomGameForecast";
 import { getScenarioLocation } from "../helpers/Locations";
 
@@ -11,16 +11,28 @@ let pending: CustomGameForecastRequest | undefined;
 let running = false;
 
 async function calculate(request: CustomGameForecastRequest): Promise<void> {
-  const { requestId, scenario, difficulty, seed } = request;
+  const { requestId, scenario, difficulty, seed, seatLocations } = request;
   try {
     const location = getScenarioLocation(scenario);
     if (!location) {
       throw new Error("The custom setup has no playable location");
     }
-    await loadSimulationData(location);
+    // The worker's economy and fuel loads are singletons, so the cities load one at a time;
+    // an already loaded city is a no-op, and the request queue keeps requests serial.
+    for (const city of [location, ...(seatLocations ?? [])]) {
+      await loadSimulationData(city);
+    }
+    // Seat 0 is the shared setup itself, so a solo forecast is just its first seat.
+    const seatOutlooks = forecastCoopYearOne(
+      scenario,
+      difficulty,
+      seed,
+      seatLocations ?? [location],
+    );
     const response: CustomGameForecastResponse = {
       requestId,
-      outlook: forecastCustomGameYearOne(scenario, difficulty, seed),
+      outlook: seatOutlooks[0],
+      ...(seatLocations ? { seatOutlooks } : {}),
     };
     worker.postMessage(response);
   } catch (error) {
