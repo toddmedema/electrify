@@ -2224,7 +2224,7 @@ test("completed neighboring tiles trade on the completion tick after resume", ()
   ).not.toHaveProperty("connection");
 });
 
-test.each([1, 2])("expires setup offers on launch with %i ready", (count) => {
+test.each([1, 2])("rejects paid offers across launch with %i ready", (count) => {
   const world = createWorld(
     { ...COOP_TEST_SPEC, territorialVersion: 1, buildStartingGrid: true },
     coopSeats(2),
@@ -2233,18 +2233,18 @@ test.each([1, 2])("expires setup offers on launch with %i ready", (count) => {
   );
   for (const tile of expansionPath(world)) claim(world, "0", tile);
   const corridorId = peerCorridorId(world.edges[0].id);
-  const border = roomView(world, "0").game!.multiplayer!.peers![0].border!;
+  const { crossing } = world.edges[0];
+  expect(crossing).toBeDefined();
+  const cash = () => world.grids.map((g) => currentTick(g)!.cash);
+  const before = cash();
   expect(
     action(world, "0", "buildTransmissionLine", {
       corridorId,
       financed: false,
       intent: "propose",
-      border,
+      border: crossing,
     }),
-  ).toBeUndefined();
-  const proposalRevision = world.edges[0].proposal!.revision;
-  const cash = () => world.grids.map((g) => currentTick(g)!.cash);
-  const before = cash();
+  ).toMatch(/automatically/);
   for (const seat of world.seats.slice(0, count))
     expect(send(world, seat.id, { kind: "ready" })).toBeUndefined();
   expireStartingGrid(world, STARTING_GRID_COUNTDOWN_MS);
@@ -2253,11 +2253,11 @@ test.each([1, 2])("expires setup offers on launch with %i ready", (count) => {
       corridorId,
       financed: false,
       intent: "accept",
-      proposalRevision,
+      proposalRevision: 1,
     }),
-  ).toMatch(/proposal changed/i);
+  ).toMatch(/automatically/);
   expect(cash()).toEqual(before);
   const [edge] = hydrateWorld(save(world)).edges;
-  expect(edge.proposal).toBeUndefined();
-  expect(edge.crossing).toBeUndefined();
+  expect(edge).not.toHaveProperty("proposal");
+  expect(edge.crossing).toEqual(crossing);
 });
