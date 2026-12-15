@@ -14,6 +14,7 @@ import {
   openBuild,
   openFleet,
   openPane,
+  panToTerritoryMapTile,
   selectTerritoryMapTile,
   reviewBuildProject,
   setMapProjectCapacity,
@@ -30,7 +31,10 @@ import {
 } from "../src/helpers/DateTime";
 import { sliderTickToW, wToSliderTick } from "../src/helpers/BuildSizing";
 import { tileFitsFacility } from "../src/helpers/TerritoryTiles";
-import { multiplayerTerritoryTiles } from "../src/helpers/MultiplayerTerritory";
+import {
+  multiplayerTerritoryViews,
+  multiplayerTerritoryTiles,
+} from "../src/helpers/MultiplayerTerritory";
 import { claimToPeerBorder, territorialMap } from "./territorial-multiplayer";
 import {
   observeRunningClocks,
@@ -976,10 +980,9 @@ for (const count of [2, 4]) {
       await expect
         .poll(async () => (await captureState(buyer)).facilities)
         .toBe(before + 1);
+      const afterWind = (await projection(buyer))!.game!;
       expect(
-        (await projection(buyer))!.game!.facilities.find(
-          ({ tileId }) => tileId === site.id,
-        )?.name,
+        afterWind.facilities.find(({ tileId }) => tileId === site.id)?.name,
       ).toBe("Wind");
       if (count === 2) {
         const build = await openBuild(buyer);
@@ -987,9 +990,25 @@ for (const count of [2, 4]) {
         await build
           .getByRole("button", { name: "Select site for Solar" })
           .click();
-        const adjacent = territorialMap(buyer)
-          .locator('[data-project-site="connection"]')
-          .first();
+        // The map virtualizes distant tiles. Find a legal plot on the whole
+        // board, then pan the real camera until its purchase target mounts.
+        const expansion = multiplayerTerritoryViews(afterWind).find(
+          ({ tile, connectable, reserved }) =>
+            connectable &&
+            !reserved &&
+            tileFitsFacility(tile, { name: "Solar", fuel: "Sun", peakW: 1e6 }),
+        );
+        if (!expansion)
+          throw new Error(`No adjacent Solar plot on seed ${afterWind.seed}`);
+        const adjacent = await panToTerritoryMapTile(
+          buyer,
+          expansion.tile,
+          territorialMap(buyer),
+        );
+        await expect(adjacent).toHaveAttribute(
+          "data-project-site",
+          "connection",
+        );
         await expect(adjacent).toHaveAccessibleName(
           /Total project cost.*Connection included/,
         );
