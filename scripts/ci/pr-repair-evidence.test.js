@@ -153,3 +153,49 @@ test("unclassified flaky output keeps a failed phase independent while passed ph
     1,
   );
 });
+
+test("CI evidence identifies details omitted from bounded CI diagnostics", () => {
+  const log = Array.from({ length: 12 }, (_, i) => [
+    job + "\tstep\t● test " + i,
+    job + "\tstep\tgate " + i + ": FAILED",
+  ])
+    .flat()
+    .join("\n");
+  const [item] = failureEvidence(run, log, [job]).jobs;
+  assert.equal(item.tests.length, 10);
+  assert.equal(item.gates.length, 8);
+  assert.deepEqual(item.omitted, { gates: 4, tests: 2 });
+});
+
+test("CI evidence flags partial and fully omitted job errors in a long summary", () => {
+  const log = [
+    "Build\tstep\tFAIL " + "x".repeat(6000),
+    "Windows\tstep\tFAIL missing package",
+  ].join("\n");
+  const result = failureEvidence(run, log, ["Build", "Windows"]);
+  assert.equal(result.summary.length, 6000);
+  assert.deepEqual(
+    result.jobs.map((item) => item.omitted?.errors),
+    [1, 1],
+  );
+});
+
+test("CI evidence reports assertions beyond the sample even when every title fits", () => {
+  const titles = Array.from({ length: 6 }, (_, i) => title + i);
+  const log = [
+    "Starting Controller journeys",
+    ...titles.flatMap((name, i) => [
+      `${i + 1}) ${name} ──────`,
+      "Error: expect(locator).toBeVisible() failed",
+      "Locator: locator('.chart')",
+    ]),
+    "6 failed",
+    ...titles,
+    "Controller journeys: FAILED",
+  ]
+    .map((line) => `${job}\tstep\t${line}`)
+    .join("\n");
+  const [item] = failureEvidence(run, log, [job]).jobs;
+  assert.equal(item.assertions.length, 5);
+  assert.equal(item.omitted?.assertions, 1);
+});
