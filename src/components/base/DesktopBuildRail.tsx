@@ -1,3 +1,4 @@
+import { tileFitsFacility } from "../../helpers/TerritoryTiles";
 import * as React from "react";
 import { Button } from "@mui/material";
 import {
@@ -6,6 +7,8 @@ import {
 } from "../../FocusVisibility";
 import type { TutorialBuildGuide } from "../../data/TutorialMap";
 import { getLegacyBuildBounds } from "../../data/LegacyEra";
+
+import { regionalLandPricePerAcre } from "../../data/RegionalLandValues";
 import { GENERATORS, STORAGE } from "../../data/Facilities";
 import { getHydroAvailability, getHydroSite } from "../../data/HydroSites";
 import {
@@ -14,14 +17,19 @@ import {
   type GameType,
   type TerritoryTileId,
 } from "../../Types";
+import { isCityTerrain } from "../../helpers/CityTerrain";
 import { sliderTickToW, wToSliderTick } from "../../helpers/BuildSizing";
 import { formatWatts, formatWattHours } from "../../helpers/Format";
 import { currentTick } from "../../helpers/GameSelectors";
 import { getBuildAvailability } from "./BuildAvailability";
 import { buildRailSiteReason } from "./BuildRailAvailability";
 import {
+  multiplayerAdjacentClaimQuotes,
   multiplayerBuildAvailability,
   multiplayerHydroAvailability,
+  multiplayerOwnedTileIds,
+  multiplayerTerritoryTile,
+  withMultiplayerProjectClaims,
 } from "../../helpers/MultiplayerTerritory";
 import { purchaseTerms } from "../../helpers/Financials";
 import { hasVisibleEscapeOverlay } from "./VisibleEscapeOverlay";
@@ -31,6 +39,7 @@ import {
   withResilienceOptions,
 } from "../../helpers/Hazards";
 import {
+  projectSiteQuote,
   selectProject,
   type ProjectSelection,
 } from "../../helpers/ProjectBuild";
@@ -73,20 +82,70 @@ const sizeControlLabel = (storage: boolean) =>
 
 function catalogueSites(
   game: GameType,
+  planningGame: GameType,
   options: FacilityShoppingType[],
   siteId?: TerritoryTileId,
 ) {
   const multiplayer = !!game.multiplayer?.territorial;
+  const occupied = new Set(game.facilities.map(({ tileId }) => tileId));
+  const territorialSites = multiplayer
+    ? (siteId !== undefined
+        ? [siteId]
+        : [
+            ...multiplayerOwnedTileIds(game),
+            ...multiplayerAdjacentClaimQuotes(game)
+              .sort((a, b) => a.price - b.price)
+              .map(({ tileId }) => tileId),
+          ]
+      ).flatMap((id) => {
+        const tile = multiplayerTerritoryTile(game, id);
+        if (!tile || occupied.has(id)) return [];
+        const landPrice = regionalLandPricePerAcre(
+          tile.landMarket ?? game.location,
+          game.date.year,
+          isCityTerrain(tile),
+        );
+        return [{ tile, priceGroup: `${tile.terrain}:${landPrice}` }];
+      })
+    : undefined;
+  const amountDue = (facility: FacilityShoppingType) =>
+    purchaseTerms(
+      isStorage(facility)
+        ? facility.buildCost
+        : withResilienceOptions(facility, game, {}).buildCost,
+      !game.multiplayer?.buildingStartingGrid,
+      game.interestRate,
+    ).amountDue;
+  const cheapestDue = (facility: FacilityShoppingType) => {
+    if (!territorialSites) return amountDue(facility);
+    const project = selectProject(facility);
+    const pricedGroups = new Set<string>();
+    let minimum = Infinity;
+    for (const { tile, priceGroup } of territorialSites) {
+      if (pricedGroups.has(priceGroup) || !tileFitsFacility(tile, project))
+        continue;
+      const quote = projectSiteQuote(game, project, tile.id);
+      if (!quote.facility) continue;
+      // For this terrain and land market, the first valid quote has the lowest claim fee.
+      // Named Hydro sites have individual inventory and capacity checks.
+      if (facility.name !== "Hydro") pricedGroups.add(priceGroup);
+      minimum = Math.min(
+        minimum,
+        quote.connectionCost + amountDue(quote.facility),
+      );
+    }
+    return minimum;
+  };
   return new Map(
     options.map((facility) => {
       const storage = isStorage(facility);
       const availability = multiplayer
-        ? multiplayerBuildAvailability(game, facility, siteId)
+        ? multiplayerBuildAvailability(planningGame, facility, siteId)
         : undefined;
       const hydroAvailability =
         facility.name === "Hydro"
           ? multiplayer
-            ? multiplayerHydroAvailability(game, facility.peakW, siteId)
+            ? multiplayerHydroAvailability(planningGame, facility.peakW, siteId)
             : getHydroAvailability(game, facility.peakW)
           : undefined;
       const sizeBuildable = storage
@@ -106,19 +165,10 @@ function catalogueSites(
       const buildable =
         availabilityDetails.buildable && (availability?.buildable ?? true);
       const hydroTooLarge = hydroAvailability?.status === "too-large";
-      const cost = storage
-        ? facility.buildCost
-        : withResilienceOptions(facility, game, {}).buildCost;
       return [
         facility.name,
         {
-          minimumDue: buildable
-            ? purchaseTerms(
-                cost,
-                !game.multiplayer?.buildingStartingGrid,
-                game.interestRate,
-              ).amountDue
-            : Infinity,
+          minimumDue: buildable ? cheapestDue(facility) : Infinity,
           hydroTooLarge,
           // An oversized Hydro plant still previews how many sites fit.
           reason: buildable
@@ -211,6 +261,8 @@ export default function DesktopBuildRail({
     pinned: boolean;
   }>();
   const [sizingTop, setSizingTop] = React.useState("8px");
+
+  const territorial = !!game.multiplayer?.territorial;
   const legacyBounds = getLegacyBuildBounds(game);
   const generatorMin = legacyBounds ? wToSliderTick(legacyBounds.minW) : 0;
   const generatorMax = legacyBounds ? wToSliderTick(legacyBounds.maxW) : 34;
@@ -287,11 +339,23 @@ export default function DesktopBuildRail({
   const previewHintId = React.useId();
   const sizingId = React.useId();
   const pricingKey = `${signature(game)}|${game.interestRate}|${!!game.multiplayer?.buildingStartingGrid}|${JSON.stringify(game.multiplayer?.tileOwners)}|${game.multiplayer?.territorial?.claims.length ?? 0}`;
+  const planningGame = React.useMemo(
+    () =>
+      territorial
+        ? withMultiplayerProjectClaims(
+            game,
+            multiplayerAdjacentClaimQuotes(game),
+          )
+        : game,
+    // Quoting depends on current ownership and the facility planning inputs.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [pricingKey, territorial],
+  );
   const options = React.useMemo<FacilityShoppingType[]>(() => {
     const catalogue = (watts: number) =>
       [
         ...GENERATORS(
-          game,
+          planningGame,
           watts,
           forecast?.windSpeeds ?? [],
           forecast?.solarIrradiances ?? [],
@@ -301,7 +365,7 @@ export default function DesktopBuildRail({
           siteId,
         ),
         ...STORAGE(
-          game,
+          planningGame,
           buildGuide?.storage ? buildGuide.size : sliderTickToW(storageSize),
           siteId,
         ),
@@ -320,7 +384,7 @@ export default function DesktopBuildRail({
     if (!hydroEngaged || buildGuide) return sized;
     if (hydroWatts === sharedWatts) return sized;
     const hydro = GENERATORS(
-      game,
+      planningGame,
       hydroWatts,
       forecast?.windSpeeds ?? [],
       forecast?.solarIrradiances ?? [],
@@ -334,7 +398,7 @@ export default function DesktopBuildRail({
       : sized;
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [
-    pricingKey,
+    planningGame,
     generatorSize,
     hydroEngaged,
     hydroWatts,
@@ -344,10 +408,10 @@ export default function DesktopBuildRail({
     buildGuide,
   ]);
   const sites = React.useMemo(
-    () => catalogueSites(game, options, siteId),
+    () => catalogueSites(game, planningGame, options, siteId),
     // Cash changes every tick. Site eligibility and prices use the planning inputs.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [pricingKey, options, siteId],
+    [pricingKey, planningGame, options, siteId],
   );
   React.useLayoutEffect(() => {
     const railElement = rail.current;
@@ -641,12 +705,14 @@ export default function DesktopBuildRail({
       size === requested
         ? option
         : (isStorage(option)
-            ? STORAGE(game, size, siteId)
-            : GENERATORS(game, size, [], [], [], [], undefined, siteId)
+            ? STORAGE(planningGame, size, siteId)
+            : GENERATORS(planningGame, size, [], [], [], [], undefined, siteId)
           ).find(({ name }) => name === option.name);
     if (!selected) return;
     const quoted = (
-      size === requested ? sites : catalogueSites(game, [selected], siteId)
+      size === requested
+        ? sites
+        : catalogueSites(game, planningGame, [selected], siteId)
     ).get(selected.name);
     const due = quoted?.minimumDue;
     // An incoming size above every hydro site still opens the project at that size.
@@ -656,8 +722,35 @@ export default function DesktopBuildRail({
     }
   };
   const option = options.find((item) => item.name === previewName);
-  const facility = option;
-  const previewSiteIssue = option && disabledReason(option);
+  const hasPreview = !!option;
+  const siteQuotes = React.useMemo(() => {
+    if (!territorial || !hasPreview || !siteId) return undefined;
+
+    return new Map(
+      options.map((item) => [
+        item.name,
+        projectSiteQuote(game, selectProject(item), siteId),
+      ]),
+    );
+    // The same planning inputs own the inspected-site quotes.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [pricingKey, options, hasPreview, siteId, territorial]);
+  const quote = option && siteQuotes?.get(option.name);
+  const facility = quote?.facility ?? option;
+  const quotedSiteIssue = !quote?.facility && quote?.reason;
+  const hydroFitLine =
+    option?.name === "Hydro" &&
+    !!sites.get(option.name)?.hydroTooLarge &&
+    !quotedSiteIssue;
+  const previewSiteIssue =
+    !option || hydroFitLine
+      ? undefined
+      : quotedSiteIssue
+        ? buildRailSiteReason(
+            quotedSiteIssue,
+            sizeControlLabel(isStorage(option)),
+          )
+        : disabledReason(option);
   const { dollarsPerkWh } = game;
   const previewComparison = React.useMemo(() => {
     if (!facility) return undefined;
@@ -1030,7 +1123,7 @@ export default function DesktopBuildRail({
                     facility.name === "Hydro"
                       ? game.multiplayer?.territorial
                         ? multiplayerHydroAvailability(
-                            game,
+                            planningGame,
                             facility.peakW,
                             siteId,
                           )
@@ -1049,6 +1142,9 @@ export default function DesktopBuildRail({
                     { game, tileId: siteId },
                   )}
                   resilienceOptions={resilienceBuildOptions(facility, game)}
+                  withResilience={(selection) =>
+                    withResilienceOptions(facility, game, selection)
+                  }
                   onUseSiteMaximum={(size) => choose(facility, size)}
                   onUseMaxSize={(size) => choose(facility, size)}
                   onBuild={() => undefined}

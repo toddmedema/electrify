@@ -24,8 +24,6 @@ import RemovableDraggable, {
 } from "../base/RemovableDraggable";
 import { Button, Chip, List, ListItem, Typography } from "@mui/material";
 import { Tooltip } from "../base/ThemedTooltip";
-import AppIcon from "../base/AppIcon";
-import { CheckIcon } from "@phosphor-icons/react/dist/csr/Check";
 import { DragHandleGlyph } from "../base/Glyphs";
 import { ChevronDownGlyph } from "../base/Glyphs";
 import {
@@ -78,6 +76,7 @@ import FacilityRowText from "../base/FacilityRowText";
 import {
   constructionFraction,
   constructionStatus,
+  facilityUpgradeWork,
 } from "../base/ConstructionProgress";
 import ExpandedFacilityDetails from "../base/ExpandedFacilityDetails";
 import type { FacilityCapacityUpgradeActions } from "../base/FacilityCapacityUpgrade";
@@ -92,7 +91,6 @@ import {
   retrofitOutputMultiplier,
   upgradeDaysLeft,
   upgradeInProgress,
-  upgradeProgress,
 } from "../../helpers/Hazards";
 import {
   COAL_REPOWER_OPTIONS,
@@ -116,7 +114,6 @@ interface FacilityListItemProps extends FacilityCapacityUpgradeActions {
   game: GameType;
   selected: boolean;
   bulkSelected: boolean;
-  selectionEnabled: boolean;
   selectionCount: number;
   onRowClick: (id: number, event: React.MouseEvent) => void;
   onContextMenu: (id: number, event: React.MouseEvent) => void;
@@ -331,11 +328,11 @@ function FacilityListItem(props: FacilityListItemProps): React.JSX.Element {
   // The row's second line has to stay one line on a 360px phone, so it leads with the reading
   // and the state and leaves anything else to a trailing detail that truncates first. Rated
   // storage power and the reservoir's absolute size are both in the opened details.
-  const builtFraction = upgrading
-    ? upgradeProgress(installing!, game.date.minute)
-    : underConstruction
-      ? (constructionFraction(facility) ?? 0)
-      : 1;
+  const upgradeWork = facilityUpgradeWork(facility, game.date.minute);
+  const progress = underConstruction
+    ? (constructionFraction(facility) ?? 0)
+    : upgradeWork?.progress;
+  const builtFraction = progress ?? 1;
   const limited = storyOutputMultiplier < 1;
   const unit = getWattUnit(facility.peakW);
   // Keep small derates visible on GW plants, with the same precision for both capacities.
@@ -433,7 +430,10 @@ function FacilityListItem(props: FacilityListItemProps): React.JSX.Element {
       <>
         {detail}
         {detail && " · "}
-        Upgrading ·{" "}
+        Upgrading
+        {upgradeWork
+          ? ` ${Math.round(upgradeWork.progress * 100)}%`
+          : ""} ·{" "}
         {formatBuildMonths(facility.expansionInProgress.yearsToBuildLeft)} left
       </>
     );
@@ -547,7 +547,7 @@ function FacilityListItem(props: FacilityListItemProps): React.JSX.Element {
                   : "") +
                 (storage || waitingForGrid ? `, ${status}` : "") +
                 (facility.expansionInProgress
-                  ? `, capacity upgrading, ${formatBuildMonths(facility.expansionInProgress.yearsToBuildLeft, "long")} left`
+                  ? `, capacity upgrading${upgradeWork ? `, ${Math.round(upgradeWork.progress * 100)}% complete` : ""}, ${formatBuildMonths(facility.expansionInProgress.yearsToBuildLeft, "long")} left`
                   : "")
               }
               aria-expanded={selected}
@@ -598,22 +598,14 @@ function FacilityListItem(props: FacilityListItemProps): React.JSX.Element {
                   status={status}
                   detail={detail}
                   progress={
-                    underConstruction || upgrading
-                      ? { builtFraction, paused: game.speed === "PAUSED" }
+                    progress !== undefined
+                      ? {
+                          builtFraction: progress,
+                          paused: game.speed === "PAUSED",
+                        }
                       : undefined
                   }
                 />
-                {props.selectionEnabled && (
-                  <span className="facilitySelectionSlot" aria-hidden>
-                    {props.bulkSelected && (
-                      <AppIcon
-                        glyph={CheckIcon}
-                        weight="bold"
-                        fontSize="small"
-                      />
-                    )}
-                  </span>
-                )}
                 <ChevronDownGlyph className="facilityChevron" aria-hidden />
               </ListItem>
             </button>
@@ -1439,7 +1431,6 @@ export default class Facilities extends React.Component<Props, SelectionState> {
                               bulkSelected={selection.some(
                                 (f) => f.id === g.id,
                               )}
-                              selectionEnabled={selectionEnabled}
                               selectionCount={selection.length}
                               selected={selectedFacilityId === g.id}
                               storyOutputMultiplier={storyOutputMultiplier(

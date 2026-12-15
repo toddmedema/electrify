@@ -74,6 +74,17 @@ test("Las Vegas uses its own utility instead of the North America example", () =
   });
 });
 
+test("Bengaluru uses matched BESCOM accounts and retail sales", () => {
+  const { cities } = require("../../public/data/weather/index.json");
+  expect(getDataCenterCustomerProfile(cities.Bengaluru)).toMatchObject({
+    basis: "local-utility",
+    customers: 14_939_213,
+    annualMWh: 37_099_780,
+    sourceYear: 2025,
+    energySourceYear: 2025,
+  });
+});
+
 test("every catalog location has a well-formed customer profile", () => {
   const {
     cities,

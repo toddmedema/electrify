@@ -1,3 +1,7 @@
+import {
+  AWAITING_TILE_CONNECTION,
+  facilityBuildConnectionMinute,
+} from "../helpers/TerritoryConnections";
 import { nextFacilityId } from "../helpers/FacilityIds";
 import {
   operatingAtOpening,
@@ -5,8 +9,11 @@ import {
   regionalProjectSite,
   regionalTileCoordinates,
 } from "../helpers/RegionalMap";
-import { purchaseRegionalConnection } from "../helpers/RegionalConnections";
-import { type ProjectSelection } from "../helpers/ProjectBuild";
+import {
+  purchaseRegionalConnection,
+  regionalConnectionQuote,
+} from "../helpers/RegionalConnections";
+import { projectReview, type ProjectSelection } from "../helpers/ProjectBuild";
 import { expandFacility, cancelFacilityExpansion } from "./GameActions";
 import {
   facilityExpansionQuote,
@@ -23,6 +30,7 @@ import {
   multiplayerBuildAvailability,
   multiplayerClaimQuote,
   multiplayerHydroAvailability,
+  withMultiplayerProjectClaims,
 } from "../helpers/MultiplayerTerritory";
 import type { TerritoryId } from "../Types";
 import { getTerrainWindOutputFactor } from "../helpers/TerrainModifiers";
@@ -2839,18 +2847,31 @@ function applyBuildFacility(
     return false;
   const project = payload.facility;
   const territoryId = "champlain";
-  if (
-    (payload.territoryId !== undefined &&
-      payload.territoryId !== "champlain") ||
-    payload.connectionQuoteKey !== undefined
-  )
+  if (payload.territoryId !== undefined && payload.territoryId !== "champlain")
     return false;
   const territorial = state.multiplayer?.territorial;
   const regionalTileId =
     payload.tileId !== undefined && !territorial ? payload.tileId : undefined;
-  const placementGame = state;
+  const connection =
+    regionalTileId !== undefined && payload.connectionQuoteKey !== undefined
+      ? regionalConnectionQuote(state, regionalTileId)
+      : undefined;
+  const claim =
+    territorial && payload.connectionQuoteKey !== undefined
+      ? multiplayerClaimQuote(state, payload.tileId)
+      : undefined;
+
+  if (
+    payload.connectionQuoteKey !== undefined &&
+    ((claim ?? connection)?.quoteKey !== payload.connectionQuoteKey ||
+      typeof payload.reviewKey !== "string")
+  )
+    return false;
+  const placementGame = claim
+    ? withMultiplayerProjectClaims(state, [claim])
+    : state;
   const placement = territorial
-    ? multiplayerBuildAvailability(state, project, payload.tileId)
+    ? multiplayerBuildAvailability(placementGame, project, payload.tileId)
     : undefined;
   if (placement && !placement.buildable) return false;
   // Non-regional catalogue snapshots may carry an inventory suggestion. The
@@ -2868,12 +2889,17 @@ function applyBuildFacility(
     territoryId,
     placement?.tileId ?? regionalTileId,
   );
-  if (
-    !requested ||
-    (regionalTileId !== undefined &&
-      !regionalProjectSite(regionalMapViews(state), requested, regionalTileId))
-  )
-    return false;
+  if (!requested) return false;
+  const regionalSite =
+    regionalTileId !== undefined
+      ? regionalProjectSite(
+          regionalMapViews(state),
+          requested,
+          regionalTileId,
+          !!connection,
+        )
+      : undefined;
+  if (regionalTileId !== undefined && !regionalSite) return false;
   if (isLegacyCampaignScenario(state.scenarioId) && !state.customScenario) {
     const bounds = getLegacyBuildBounds(state);
     if (!isStorage(requested) && bounds && requested.peakW < bounds.minW)
@@ -2905,7 +2931,7 @@ function applyBuildFacility(
   );
   // The dialog's quote can be stale by the time an action lands (or an import can be
   // malformed). Never let a purchase drive cash below zero merely because the UI once enabled it.
-  if (!now || now.cash < amountDue) {
+  if (!now || now.cash < amountDue + (claim?.price ?? connection?.price ?? 0)) {
     return false;
   }
   const viableLocationsRemaining = getViableLocationsRemaining(
@@ -2922,7 +2948,27 @@ function applyBuildFacility(
   ) {
     return false;
   }
-  if (
+  if (connection) {
+    if (!regionalSite) return false;
+    const tile = regionalSite;
+    const review = projectReview(
+      state,
+      {
+        facility: built,
+        tile,
+        connection,
+      },
+      payload.financed,
+    );
+    if (payload.reviewKey !== review.buildKey) return false;
+    if (
+      !purchaseRegionalConnection(state, {
+        tileId: connection.tileId,
+        quoteKey: connection.quoteKey,
+      })
+    )
+      return false;
+  } else if (
     payload.reviewKey !== undefined &&
     payload.reviewKey !==
       facilityConstructionReview(
@@ -2936,6 +2982,14 @@ function applyBuildFacility(
   }
   const existingIds = new Set(state.facilities.map(({ id }) => id));
   const instant = state.multiplayer?.buildingStartingGrid === true;
+  if (claim && territorial) {
+    now.cash -= claim.price;
+    territorial.claims.push({
+      tileId: claim.tileId,
+      price: claim.price,
+      minute: state.date.minute,
+    });
+  }
   logGameEvent(
     state,
     "BUILD",
@@ -2954,7 +3008,8 @@ function applyBuildFacility(
   if (placement || regionalTileId !== undefined)
     added.tileId = placement?.tileId ?? regionalTileId;
   // Book this loan at the quoted rate, then price the next one against the new debt and cash.
-  if (payload.financed) refreshInterestRate(state, now.cash);
+  if (payload.financed || claim || connection)
+    refreshInterestRate(state, now.cash);
   if (isMaterialCapacityDecision(state, added.peakW)) {
     recordMeaningfulDecision(state, {
       lever: `asset-build:${added.id}`,
@@ -5123,7 +5178,13 @@ function* supplyFacilitiesFinancesPhases(
         f.yearsToBuildLeft - YEARS_PER_TICK * tickScale,
       );
       if (f.yearsToBuildLeft === 0) {
-        f.minuteOperational = now.minute;
+        const connects = facilityBuildConnectionMinute(state, f);
+        if (connects !== undefined && connects > settlementEndMinute) {
+          f.yearsToBuildLeft = AWAITING_TILE_CONNECTION;
+          return;
+        }
+        f.minuteOperational = Math.max(now.minute, connects ?? now.minute);
+
         if (
           isConventionalHydro(f) &&
           f.hydroSiteId &&

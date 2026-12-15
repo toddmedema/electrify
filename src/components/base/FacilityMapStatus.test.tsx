@@ -114,7 +114,7 @@ it("shows added-capacity construction without classifying the operating base as 
     label: "Generating; capacity upgrade in progress",
   });
   expect(facilityMapStatus(view, 0)).toEqual({
-    kind: "construction",
+    kind: "producing",
     label: "Generating; capacity upgrade in progress",
     progress: 0.5,
     monthsLeft: 2,
@@ -122,7 +122,7 @@ it("shows added-capacity construction without classifying the operating base as 
   facility.paused = true;
   expect(facilityOperatingStatus(facility, 0).kind).toBe("paused");
   expect(facilityMapStatus(view, 0)).toEqual({
-    kind: "construction",
+    kind: "paused",
     label: "Operation paused; capacity upgrade in progress",
     progress: 0.5,
     monthsLeft: 2,
@@ -149,8 +149,13 @@ it.each(["producing", "charging", "paused"] as const)(
       quoteKey: "status-only-fixture",
     };
     const expanding = { ...view, facility, operatingFacility: facility };
-    expect(facilityMapStatus(expanding, 0)?.kind).toBe("construction");
-    expect(facilityMapStatus(expanding, 0, false)?.kind).toBe(kind);
+    expect(facilityMapStatus(expanding, 0)).toMatchObject({
+      kind,
+      progress: 0,
+    });
+    expect(facilityMapStatus(expanding, 0, false)).toEqual(
+      facilityOperatingStatus(facility, 0),
+    );
     expect(facilityOperatingStatus(facility, 0).kind).toBe(kind);
   },
 );
@@ -264,7 +269,12 @@ it.each([
       startsMinute: 0,
       completesMinute: 100,
     };
-    expect(facilityMapStatus(view, 50)).toEqual({ kind, label });
+    expect(facilityMapStatus(view, 50)).toEqual({
+      kind,
+      label,
+      progress: 0.5,
+      monthsLeft: 1,
+    });
   },
 );
 

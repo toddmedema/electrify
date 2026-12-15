@@ -1,6 +1,13 @@
 import * as React from "react";
 import { useStore } from "react-redux";
-import { Alert, Checkbox, Button, FormControlLabel } from "@mui/material";
+import {
+  Alert,
+  Checkbox,
+  Button,
+  FormControlLabel,
+  Radio,
+  RadioGroup,
+} from "@mui/material";
 import type { RootState } from "../../Store";
 import { useAppDispatch } from "../../Store";
 import {
@@ -10,9 +17,14 @@ import {
   type TerritoryTileId,
 } from "../../Types";
 import { generatorFuelCostPerMWh } from "../../helpers/Financials";
-import { formatWatts, formatWattHours } from "../../helpers/Format";
+import {
+  formatBuildMonths,
+  formatWatts,
+  formatWattHours,
+} from "../../helpers/Format";
 import {
   projectReview,
+  projectSiteCapitalCost,
   projectSiteQuote,
   regionalHydroProjectQuote,
   selectProject,
@@ -36,10 +48,14 @@ import { getTutorialStep } from "../../data/Scenarios";
 import { getFuelPricesPerMBTU } from "../../data/FuelPrices";
 import { directEmissionsPerMWh } from "./BuildPreviewComparison";
 import { getHydroSite } from "../../data/HydroSites";
-import { multiplayerHydroAvailability } from "../../helpers/MultiplayerTerritory";
+import {
+  multiplayerHydroAvailability,
+  withMultiplayerProjectClaims,
+} from "../../helpers/MultiplayerTerritory";
 import { useTerritoryTilePurchases } from "./TerritoryTilePurchases";
 import ConceptIcon from "./ConceptIcon";
 import { MapProjectPanel } from "./MapPanelWindow";
+
 import BuildPaymentComparison from "./BuildPaymentComparison";
 import BuildFacilities from "../views/BuildFacilities";
 import "./ProjectBuild.scss";
@@ -99,6 +115,7 @@ export default function ProjectBuild({
   ) => void;
 }) {
   const dispatch = useAppDispatch();
+
   const startingGrid = !!game.multiplayer?.buildingStartingGrid;
   const store = useStore<RootState>();
   const { availableCash, readAvailableCash } = useTerritoryTilePurchases();
@@ -106,6 +123,7 @@ export default function ProjectBuild({
   const units = useUnits();
   const [message, setMessage] = React.useState("");
   const [progress, setProgress] = React.useState("");
+  const [paymentMethod, setPaymentMethod] = React.useState<"cash" | "loan">();
   const [showRegionalHydro, setShowRegionalHydro] = React.useState(false);
   const regionalHydroListId = React.useId();
   const cashLeftId = React.useId();
@@ -120,6 +138,7 @@ export default function ProjectBuild({
   }, []);
   React.useEffect(() => {
     setMessage("");
+    setPaymentMethod(undefined);
   }, [candidate, regionalHydroSiteId, project, catalogue]);
   const pricingKey = `${signature(game)}|${game.interestRate}|${JSON.stringify(game.multiplayer?.tileOwners)}|${game.multiplayer?.territorial?.claims.length ?? 0}`;
   const quote = React.useMemo(
@@ -129,6 +148,10 @@ export default function ProjectBuild({
     [pricingKey, project, candidate, regionalHydroSiteId, game.tutorialStep],
   );
   const ready = quote?.facility ? quote : undefined;
+  const connection = ready?.connection;
+  const territorialClaim =
+    connection && !("connectionMinute" in connection) ? connection : undefined;
+
   const siteSelected =
     candidate !== undefined || regionalHydroSiteId !== undefined;
   const regionalHydroSites =
@@ -150,7 +173,8 @@ export default function ProjectBuild({
     ? `${proposedFacility.name} · ${formatWatts(proposedFacility.peakW)}`
     : "Build";
   const confirm = async (financed: boolean) => {
-    if (lock.current || !project || !siteSelected) return;
+    if (lock.current || !project || !siteSelected || (startingGrid && financed))
+      return;
     const shown = payment && (financed ? payment.loan : payment.cash);
     const initial = store.getState();
     const latest = quoteProject(
@@ -193,6 +217,7 @@ export default function ProjectBuild({
           undefined,
           candidate,
           details.buildKey,
+          latest.connection?.quoteKey,
         ),
       );
       if (!sameRun()) return;
@@ -210,8 +235,13 @@ export default function ProjectBuild({
   const hydroSite =
     ready?.facility.fuel === "Hydro" && ready.facility.peakWh === undefined
       ? game.multiplayer?.territorial && readyTile
-        ? multiplayerHydroAvailability(game, ready.facility.peakW, readyTile.id)
-            .selected
+        ? multiplayerHydroAvailability(
+            territorialClaim
+              ? withMultiplayerProjectClaims(game, [territorialClaim])
+              : game,
+            ready.facility.peakW,
+            readyTile.id,
+          ).selected
         : getHydroSite(
             readyTile?.hydroSiteId ?? ready.facility.hydroSiteId ?? "",
           )
@@ -227,6 +257,10 @@ export default function ProjectBuild({
     !!payment &&
     payment.cash.remaining < 0 &&
     payment.loan.remaining >= 0;
+  const combinedMethod = startingGrid
+    ? "cash"
+    : (paymentMethod ?? (loanLeads ? "loan" : "cash"));
+  const combinedPayment = payment?.[combinedMethod];
   return (
     <MapProjectPanel
       catalogue={catalogue}
@@ -280,10 +314,10 @@ export default function ProjectBuild({
                   </dd>
                 </div>
               )}
-              {game.multiplayer?.territorial && (
+              {(connection || game.multiplayer?.territorial) && (
                 <div>
                   <dt>Connection</dt>
-                  <dd>Connected</dd>
+                  <dd>{connection ? "Included" : "Connected"}</dd>
                 </div>
               )}
               {oil && (
@@ -405,6 +439,43 @@ export default function ProjectBuild({
             {siteSelected && !ready && (
               <Alert severity="info">{quote?.reason}</Alert>
             )}
+            {ready && payment && connection && (
+              <>
+                <dl className="projectFacts">
+                  <div>
+                    <dt>Total project cost</dt>
+                    <dd>{price(projectSiteCapitalCost(ready))}</dd>
+                  </div>
+                  <div>
+                    <dt>Facility construction</dt>
+                    <dd>
+                      {price(ready.facility.buildCost)} ·{" "}
+                      {startingGrid
+                        ? "Immediately"
+                        : formatBuildMonths(
+                            ready.facility.yearsToBuild,
+                            "long",
+                          )}
+                    </dd>
+                  </div>
+                  <div>
+                    <dt>Transmission connection</dt>
+                    <dd>
+                      {price(connection.price)} ·{" "}
+                      {territorialClaim
+                        ? "Immediately"
+                        : `${payment.cash.connects?.month} ${payment.cash.connects?.year}`}
+                    </dd>
+                  </div>
+                </dl>
+                {!territorialClaim && (
+                  <p className="projectLoanTerms">
+                    Both start together. The facility comes online when both are
+                    ready.
+                  </p>
+                )}
+              </>
+            )}
             {ready &&
               payment &&
               !isStorage(ready.facility) &&
@@ -450,7 +521,59 @@ export default function ProjectBuild({
               </Alert>
             )}
           </div>
-          {payment && (
+          {connection && combinedPayment && (
+            <div className="projectCandidateActions projectConnectActions">
+              {!startingGrid && (
+                <RadioGroup
+                  className="projectPaymentMethods"
+                  aria-label="Project payment"
+                  value={combinedMethod}
+                  onChange={(_, method) =>
+                    setPaymentMethod(method === "loan" ? "loan" : "cash")
+                  }
+                >
+                  <FormControlLabel
+                    value="cash"
+                    control={<Radio size="small" />}
+                    label="Cash"
+                    disabled={!!progress}
+                  />
+                  <FormControlLabel
+                    value="loan"
+                    control={
+                      <Radio
+                        size="small"
+                        slotProps={{
+                          input: {
+                            "aria-label": "Loan",
+                            "aria-describedby": loanTermsId,
+                          },
+                        }}
+                      />
+                    }
+                    label="Loan"
+                    disabled={!!progress}
+                  />
+                </RadioGroup>
+              )}
+              {progress && <span role="status">{progress}</span>}
+              {!progress && combinedPayment.remaining < 0 && (
+                <span role="status">
+                  {money(-combinedPayment.remaining)} more cash needed.
+                </span>
+              )}
+              <Button
+                variant="contained"
+                data-dialog-primary
+                aria-label={`Connect & build · ${price(combinedPayment.required)}`}
+                disabled={!!progress || combinedPayment.remaining < 0}
+                onClick={() => void confirm(combinedMethod === "loan")}
+              >
+                Connect &amp; build
+              </Button>
+            </div>
+          )}
+          {!connection && payment && (
             <div className="projectCandidateActions">
               {progress && <span role="status">{progress}</span>}
               <Button

@@ -775,8 +775,13 @@ function applyCommandOnce(
     if (!isGameCommand(command.name)) return "That game action is unavailable";
     const name = command.name;
     // Recheck claims against the host ledger, including moves since the sender's last view.
-    const buying = name === "acquireTile";
-    const quotingGame = buying
+    const checkingClaim =
+      name === "acquireTile" ||
+      (name === "buildFacility" &&
+        !!game.multiplayer?.territorial &&
+        (command.payload as { connectionQuoteKey?: unknown } | null)
+          ?.connectionQuoteKey !== undefined);
+    const quotingGame = checkingClaim
       ? {
           ...game,
           multiplayer: {
@@ -806,7 +811,7 @@ function applyCommandOnce(
     );
     const updated = commandResult(game, reduced);
     // Projection data is for the quote/reducer pass, never another persisted source of claims.
-    world.grids[index] = buying
+    world.grids[index] = checkingClaim
       ? {
           ...updated,
           multiplayer: {

@@ -1,7 +1,13 @@
 import { isCityTerrain } from "./CityTerrain";
 import {
+  type RegionalConnectionQuote,
+  regionalConnectionQuotes,
+} from "./RegionalConnections";
+import {
   multiplayerBuildAvailability,
+  multiplayerClaimQuote,
   multiplayerTerritoryTile,
+  withMultiplayerProjectClaims,
 } from "./MultiplayerTerritory";
 import {
   regionalMapViews,
@@ -23,6 +29,8 @@ import type {
 } from "../Types";
 import { isStorage } from "../Types";
 import type { TerritoryTileDefinition } from "../data/TerritoryTiles";
+import { tileFitsFacility } from "./TerritoryTiles";
+import { getDateFromMinute, MINUTES_PER_MONTH } from "./DateTime";
 import { currentTick } from "./GameSelectors";
 import { facilityConstructionReview } from "./FacilityConstructionReview";
 import { isSoloRegionalGame } from "./SoloMapVersion";
@@ -69,18 +77,39 @@ export function projectSiteQuote(
   project: ProjectSelection,
   tileId: TerritoryTileId,
 ):
-  | { reason: string; facility?: undefined }
+  | { reason?: string; facility?: undefined }
   | {
       facility: FacilityShoppingType;
       tile: TerritoryTileDefinition;
+      owned: boolean;
+      connection:
+        ReturnType<typeof multiplayerClaimQuote> | RegionalConnectionQuote;
+      connectionCost: number;
       reason?: undefined;
     } {
   const territorial = game.multiplayer?.territorial;
-  const tile = territorial
+  const claim = territorial ? multiplayerClaimQuote(game, tileId) : undefined;
+  const placementGame = claim
+    ? withMultiplayerProjectClaims(game, [claim])
+    : game;
+  const views = territorial ? [] : regionalMapViews(game);
+  const connectedSite = territorial
     ? multiplayerTerritoryTile(game, tileId)
-    : regionalProjectSite(regionalMapViews(game), project, tileId);
+    : regionalProjectSite(views, project, tileId);
+  const regionalConnection = connectedSite
+    ? undefined
+    : regionalConnectionQuotes(game, views).get(tileId);
+  const tile =
+    connectedSite ??
+    (regionalConnection && regionalProjectSite(views, project, tileId, true));
+  if (territorial && tile && !tileFitsFacility(tile, project))
+    return {
+      reason:
+        projectSiteSizeIssue(tile, project) ??
+        "This technology cannot be built on this tile.",
+    };
   const facility =
-    tile && getBuildFacilityQuote(game, project, undefined, tileId);
+    tile && getBuildFacilityQuote(placementGame, project, undefined, tileId);
   if (!tile || !facility || facility.viableLocationsRemaining === 0)
     return {
       reason:
@@ -88,11 +117,21 @@ export function projectSiteQuote(
         "This technology or size is unavailable at this site.",
     };
   if (territorial) {
-    const availability = multiplayerBuildAvailability(game, facility, tileId);
-    if (!availability.buildable)
-      return { reason: availability.reason ?? "This site is unavailable." };
+    const availability = multiplayerBuildAvailability(
+      placementGame,
+      facility,
+      tileId,
+    );
+    if (!availability.buildable) return { reason: availability.reason };
   }
-  return { facility, tile };
+  const connection = claim ?? regionalConnection;
+  return {
+    facility,
+    tile,
+    owned: !connection,
+    connection,
+    connectionCost: connection?.price ?? 0,
+  };
 }
 export type ProjectSiteQuote = ReturnType<typeof projectSiteQuote>;
 export type ReadyProjectSite = Extract<
@@ -109,7 +148,13 @@ export function regionalHydroProjectQuote(
   const facility = getBuildFacilityQuote(game, { ...project, hydroSiteId });
   if (!facility)
     return { reason: "This technology or size is unavailable at this site." };
-  return { facility, tile: undefined };
+  return {
+    facility,
+    tile: undefined,
+    owned: true,
+    connection: undefined,
+    connectionCost: 0,
+  };
 }
 
 export type ReadyRegionalHydroProject = Extract<
@@ -140,15 +185,34 @@ export function projectMapSites(
             tile.id,
           );
           return facility && facility.viableLocationsRemaining !== 0
-            ? [[territoryMapTileKey(tile), { facility, tile }] as const]
+            ? [
+                [
+                  territoryMapTileKey(tile),
+                  {
+                    facility,
+                    tile,
+                    owned: true,
+                    connection: undefined,
+                    connectionCost: 0,
+                  },
+                ],
+              ]
             : [];
         }),
       );
     }
     // Regional engineering prices are shared. Only the urban parcel premium varies by site.
     const quotes = new Map<boolean, FacilityShoppingType | undefined>();
+    const connected = new Set(
+      regionalProjectSites(views, project).map(({ id }) => id),
+    );
+    const regionalConnections = regionalConnectionQuotes(game, views);
     return new Map<TerritoryMapTileKey, ReadyProjectSite>(
-      regionalProjectSites(views, project).flatMap((tile) => {
+      regionalProjectSites(views, project, true).flatMap((tile) => {
+        const connection = connected.has(tile.id)
+          ? undefined
+          : regionalConnections.get(tile.id);
+        if (!connected.has(tile.id) && !connection) return [];
         const urban = isCityTerrain(tile);
         if (!quotes.has(urban))
           quotes.set(
@@ -157,14 +221,25 @@ export function projectMapSites(
           );
         const facility = quotes.get(urban);
         return facility && facility.viableLocationsRemaining !== 0
-          ? [[territoryMapTileKey(tile), { facility, tile }] as const]
+          ? [
+              [
+                territoryMapTileKey(tile),
+                {
+                  facility,
+                  tile,
+                  owned: !connection,
+                  connection,
+                  connectionCost: connection?.price ?? 0,
+                },
+              ],
+            ]
           : [];
       }),
     );
   }
   return new Map(
-    views.flatMap(({ tile, owned, reserved }) => {
-      if (!owned || reserved) return [];
+    views.flatMap(({ tile, owned, connectable, reserved }) => {
+      if ((!owned && !connectable) || reserved) return [];
       const key = territoryMapTileKey(tile);
       const quote = projectSiteQuote(game, project, tile.id);
       return quote.facility && territoryMapTileKey(quote.tile) === key
@@ -178,14 +253,14 @@ export function projectMapSites(
 export function projectSiteCapitalCost(
   quote: ReadyProjectSite | ReadyRegionalHydroProject,
 ): number {
-  return quote.facility.buildCost;
+  return quote.connectionCost + quote.facility.buildCost;
 }
 
 export function projectReview(
   game: GameType,
   quote: Pick<
     ReadyProjectSite | ReadyRegionalHydroProject,
-    "facility" | "tile"
+    "facility" | "tile" | "connection"
   >,
   financed: boolean,
   availableCash = currentTick(game)?.cash ?? 0,
@@ -196,7 +271,26 @@ export function projectReview(
     financed,
     quote.tile?.id,
   );
-  const required = construction.terms.amountDue;
+  const required =
+    (quote.connection?.price ?? 0) + construction.terms.amountDue;
+  const connection = quote.connection;
+  const connects =
+    connection && "connectionMinute" in connection
+      ? getDateFromMinute(
+          Math.max(
+            connection.connectionMinute,
+            game.date.minute + connection.buildMonths * MINUTES_PER_MONTH,
+          ),
+          game.startingYear,
+        )
+      : undefined;
+  const online =
+    connects && connects.minute > construction.online.minute
+      ? connects
+      : construction.online;
+  const buildKey = connects
+    ? JSON.stringify([construction.key, connects.year, connects.month])
+    : construction.key;
   return {
     terms: construction.terms,
     interestRate: construction.interestRate,
@@ -204,8 +298,9 @@ export function projectReview(
     required,
     remaining: availableCash - required,
     availableCash,
-    online: construction.online,
-    key: JSON.stringify([construction.key, availableCash]),
-    buildKey: construction.key,
+    online,
+    connects,
+    key: JSON.stringify([connection?.quoteKey, buildKey, availableCash]),
+    buildKey,
   };
 }

@@ -946,15 +946,22 @@ function TileNetwork(props: Props) {
                       : undefined
                   }
                   onClose={dismissProject}
-                  onBuilt={({ tile }, facilityId) => {
-                    // An off-map dam has no tile to inspect.
-                    if (
-                      tile &&
-                      regional &&
-                      inspected === territoryMapTileKey(tile)
-                    )
+                  onBuilt={({ tile, connection }, facilityId) => {
+                    const key = tile && territoryMapTileKey(tile);
+                    if (key && regional && inspected === key)
                       setInspectedFacilityId(facilityId);
-                    closeProject();
+                    if (!key || !connection) {
+                      closeProject();
+                      return;
+                    }
+                    clearProject();
+                    if (inspected) {
+                      setSelected(inspected);
+                      return;
+                    }
+                    lastTile.current = key;
+                    setSelected(key);
+                    setInspected(key);
                   }}
                   onBusy={(busy) => {
                     projectBusy.current = busy;

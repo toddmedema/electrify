@@ -110,10 +110,14 @@ test("explains a rejected Solar site on hover or tap", async ({
 }) => {
   const map = await start(page, "dark");
   const game = (await readSavedGame(page))!;
-  // Land beside the wiring that Burlington has not connected yet is never a Solar site.
+  // Beyond the adjacent ring, land still needs a route before Solar can be quoted.
   const rejected = regionalMapViews(game).find(
-    ({ tile, reserved, connectable }) =>
-      !reserved && connectable && clearOfCities(game)(tile),
+    ({ tile, reserved, owned, connectable }) =>
+      !reserved &&
+      !owned &&
+      !connectable &&
+      tile.terrain === "plains" &&
+      clearOfCities(game)(tile),
   )!.tile;
   const catalogue = await openMapProjectCatalogue(page, map);
   await setMapProjectCapacity(catalogue, false, "12");

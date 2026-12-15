@@ -10,7 +10,13 @@ import { acquireTile } from "../reducers/GameActions";
 import { createGame } from "../testing/Simulator";
 import { getSimLocation } from "../testing/SimData";
 import type { GameType, LocationType, ScenarioType } from "../Types";
+import { YEARS_PER_TICK } from "../Constants";
 import { getDateFromMinute } from "./DateTime";
+import {
+  AWAITING_TILE_CONNECTION,
+  facilityBuildConnectionMinute,
+} from "./TerritoryConnections";
+import { parseSave, serializeSave } from "../SaveGame";
 import { currentTick } from "./GameSelectors";
 import { HEX_NEIGHBORS } from "./HexNeighbors";
 import {
@@ -23,6 +29,7 @@ import {
 import { regionalConnectionQuotes } from "./RegionalConnections";
 import {
   projectMapSites,
+  projectSiteCapitalCost,
   projectReview,
   projectSiteQuote,
 } from "./ProjectBuild";
@@ -198,6 +205,113 @@ describe("connecting tiles in every scenario", () => {
       expect(quote.buildMonths).toBe(
         { Intern: 1, Employee: 2, Manager: 3, VP: 4, CEO: 6 }[game.difficulty],
       );
+  });
+
+  it.each([false, true])(
+    "offers a priced adjacent solar site and starts both jobs with financed=%s",
+    (financed) => {
+      const { game } = losAngeles();
+      const project = { name: "Solar", fuel: "Sun", peakW: 1e6 } as const;
+      const views = regionalMapViews(game);
+      const adjacent = views.find(
+        ({ tile, connectable }) => connectable && tile.terrain === "plains",
+      )!;
+      const connection = regionalConnectionQuotes(game, views).get(
+        adjacent.tile.id,
+      )!;
+      const sites = projectMapSites(game, project, views);
+      expect(sites.get(adjacent.tile.id)).toMatchObject({
+        owned: false,
+        connectionCost: connection.price,
+      });
+      const site = sites.get(adjacent.tile.id)!;
+      expect(projectSiteQuote(game, project, adjacent.tile.id)).toEqual(site);
+      expect(projectSiteCapitalCost(site)).toBeCloseTo(
+        site.facility.buildCost + connection.price,
+        2,
+      );
+
+      const review = projectReview(game, site, financed);
+      const action = buildFacility({
+        facility: site.facility,
+        financed,
+        tileId: adjacent.tile.id,
+        connectionQuoteKey: connection.quoteKey,
+        reviewKey: review.buildKey,
+      });
+      expect(
+        gameReducer(
+          game,
+          buildFacility({ ...action.payload, connectionQuoteKey: undefined }),
+        ),
+      ).toBe(game);
+      const short = withCash(game, review.required - 1);
+      expect(gameReducer(short, action)).toBe(short);
+      const built = gameReducer(game, action);
+      expect(built.facilities[0]).toMatchObject({
+        name: "Solar",
+        tileId: adjacent.tile.id,
+      });
+      expect(built.regionalConnections).toEqual([
+        {
+          ...connection.purchases[0],
+          minute: game.date.minute,
+        },
+      ]);
+      expect(currentTick(built)!.cash).toBeCloseTo(
+        currentTick(game)!.cash - review.required,
+        2,
+      );
+      expect(gameReducer(built, action)).toBe(built);
+      const loaded = parseSave(
+        JSON.parse(JSON.stringify(serializeSave(built))),
+      )?.game;
+      expect(loaded?.regionalConnections).toEqual(built.regionalConnections);
+      expect(loaded?.facilities[0].tileId).toBe(adjacent.tile.id);
+      expect(facilityBuildConnectionMinute(built, built.facilities[0])).toBe(
+        connection.connectionMinute,
+      );
+    },
+  );
+
+  it("waits for an unfinished regional connection before commissioning the facility", () => {
+    const { game } = losAngeles();
+    const project = { name: "Solar", fuel: "Sun", peakW: 1e6 } as const;
+    const site = [
+      ...projectMapSites(game, project, regionalMapViews(game)).values(),
+    ].find(({ connection }) => !!connection)!;
+    const connection = site.connection;
+    if (!connection || !("connectionMinute" in connection))
+      throw new Error("Expected a timed regional connection");
+    const built = gameReducer(
+      game,
+      buildFacility({
+        facility: site.facility,
+        tileId: site.tile.id,
+        financed: false,
+        reviewKey: projectReview(game, site, false).buildKey,
+        connectionQuoteKey: connection.quoteKey,
+      }),
+    );
+    const waiting = createNextState(built, (draft) => {
+      draft.facilities[0].yearsToBuildLeft = YEARS_PER_TICK / 2;
+      tickState(draft);
+    });
+    expect(waiting.facilities[0].yearsToBuildLeft).toBe(
+      AWAITING_TILE_CONNECTION,
+    );
+    const online = createNextState(waiting, (draft) => {
+      for (
+        let i = 0;
+        i < 2000 && draft.date.minute < connection.connectionMinute;
+        i++
+      )
+        tickState(draft);
+    });
+    expect(online.facilities[0]).toMatchObject({
+      yearsToBuildLeft: 0,
+      minuteOperational: connection.connectionMinute,
+    });
   });
 
   it("takes the cost and starts a pending connection that becomes a build site", () => {

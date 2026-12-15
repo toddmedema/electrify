@@ -33,6 +33,7 @@ import { cityGrowthAt, type CityGrowthSector } from "../../helpers/CityDemand";
 import {
   type ProjectSelection,
   type ReadyProjectSite,
+  projectSiteCapitalCost,
 } from "../../helpers/ProjectBuild";
 import {
   projectPlacementNote,
@@ -2012,7 +2013,7 @@ export default function TerritoryHexMap({
                 ? ownerPalette[color(view.ownerKey).slice(4, -1)]
                 : undefined;
             const projectPrice = projectSite
-              ? money(projectSite.facility.buildCost)
+              ? money(projectSiteCapitalCost(projectSite))
               : undefined;
             const hover = tileHover(view);
             const hydroLabel =
@@ -2042,7 +2043,7 @@ export default function TerritoryHexMap({
                 ? projectPlacementNote(tile, project, placementCatalogue)
                 : undefined);
             const projectLabel = projectSite
-              ? `${siteNote ? `${siteNote} · ` : ""}Total project cost ${projectPrice} · ${territorial ? "Already connected" : "Available site"}${outputModifier ? ` · ${outputModifier} estimated output vs flat terrain` : ""}`
+              ? `${siteNote ? `${siteNote} · ` : ""}Total project cost ${projectPrice} · ${projectSite.connection ? "Connection included" : !territorial ? "Available site" : "Already connected"}${outputModifier ? ` · ${outputModifier} estimated output vs flat terrain` : ""}`
               : undefined;
             const growth = tile.city && cityGrowth.get(tile.territoryId);
             const terrainAndStatus = [
@@ -2089,7 +2090,13 @@ export default function TerritoryHexMap({
                 data-connection-building={view.connection ? true : undefined}
                 data-terrain={tile.terrain}
                 data-ground-condition={disaster?.ground}
-                data-project-site={projectSite ? "owned" : undefined}
+                data-project-site={
+                  projectSite
+                    ? projectSite.owned
+                      ? "owned"
+                      : "connection"
+                    : undefined
+                }
                 data-purchasable={territorial ? !!view.connectable : !!quote}
                 data-build-site={
                   view.buildSite ||

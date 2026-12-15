@@ -4,8 +4,10 @@ import userEvent from "@testing-library/user-event";
 import DesktopBuildRail from "./DesktopBuildRail";
 import { GameToolMemoryContext } from "./GameToolMemory";
 import { createGame } from "../../testing/Simulator";
+import { getSimLocation, loadSimData } from "../../testing/SimData";
+import { REGIONAL_MULTIPLAYER_VERSION } from "../../data/MultiplayerRegions";
 import { currentTick } from "../../helpers/GameSelectors";
-import { projectCatalogue } from "../../helpers/ProjectBuild";
+import { isCityTerrain } from "../../helpers/CityTerrain";
 import { isStorage, type GameType, type TerritoryTileId } from "../../Types";
 import { getHydroAvailability } from "../../data/HydroSites";
 import {
@@ -21,12 +23,21 @@ import {
 } from "../../data/TutorialMap";
 import { hasVisibleEscapeOverlay } from "./VisibleEscapeOverlay";
 import {
+  projectCatalogue,
+  projectReview,
   projectSiteQuote,
   selectProject,
   type ProjectSelection,
 } from "../../helpers/ProjectBuild";
 import { formatPurchasePrice } from "../../helpers/Format";
 import { wToSliderTick } from "../../helpers/BuildSizing";
+import { tileFitsFacility } from "../../helpers/TerritoryTiles";
+
+import {
+  createMultiplayerTerritory,
+  multiplayerAdjacentClaimQuotes,
+  multiplayerTerritoryTile,
+} from "../../helpers/MultiplayerTerritory";
 
 jest.mock("./BuildForecast", () => ({ useBuildForecast: () => undefined }));
 jest.mock(
@@ -64,13 +75,14 @@ function show(
     busy = false,
     focusRequest = 0,
     buildGuide?: TutorialBuildGuide,
+    inspectedSiteId = siteId,
   ) => (
     <GameToolMemoryContext.Provider value={memory}>
       <DesktopBuildRail
         game={game}
         project={project}
         onHydroSize={onHydroSize}
-        siteId={siteId}
+        siteId={inspectedSiteId}
         busy={busy}
         buildGuide={buildGuide}
         focusRequest={focusRequest}
@@ -89,8 +101,13 @@ function show(
     onGeneratorPowerCommit,
     onStorageEnergyCommit,
     ...utils,
-    update: (busy = false, focusRequest = 0, buildGuide?: TutorialBuildGuide) =>
-      utils.rerender(content(busy, focusRequest, buildGuide)),
+    update: (
+      busy = false,
+      focusRequest = 0,
+      buildGuide?: TutorialBuildGuide,
+      inspectedSiteId = siteId,
+    ) =>
+      utils.rerender(content(busy, focusRequest, buildGuide, inspectedSiteId)),
   };
 }
 const wind = () =>
@@ -266,6 +283,138 @@ it("offers a financed project as soon as starting-grid cash pricing ends", () =>
   expect(onProject).toHaveBeenCalledWith(
     expect.objectContaining({ name: "Solar" }),
   );
+});
+
+function prepareTerritorialGame(game: GameType, buildingStartingGrid?: true) {
+  game.facilities = [];
+  game.multiplayer = { seat: "host", buildingStartingGrid };
+  Object.assign(game, createMultiplayerTerritory(game, 0, 2, 2));
+  return game.multiplayer.territorial!;
+}
+
+it("opens a territorial project when an owned site is cheaper than the preferred claim", () => {
+  const project = { name: "Wind", fuel: "Wind", peakW: 20e6 } as const;
+  let adjacentSiteId: TerritoryTileId;
+  let ownedDue: number;
+  const { game, onProject, update } = show(undefined, (game) => {
+    const locations = [getSimLocation("Austin")!, getSimLocation("Houston")!];
+    game.location = locations[1];
+    loadSimData(game.location);
+    game.facilities = [];
+    game.multiplayer = { seat: "host" };
+    Object.assign(
+      game,
+      createMultiplayerTerritory(game, 1, 2, REGIONAL_MULTIPLAYER_VERSION, {
+        locations,
+        plots: [[], []],
+        backupW: [0, 0],
+      }),
+    );
+    const territory = game.multiplayer!.territorial!;
+    const citySiteIds = territory.startingTileIds.filter((id) => {
+      const tile = multiplayerTerritoryTile(game, id);
+      return tile && isCityTerrain(tile) && tileFitsFacility(tile, project);
+    });
+    const citySite = citySiteIds.find((id) => {
+      territory.startingTileIds = [territory.homeTileId, id];
+      const plains = multiplayerAdjacentClaimQuotes(game).find(({ tileId }) => {
+        const tile = multiplayerTerritoryTile(game, tileId);
+        return tile?.terrain === "plains" && tileFitsFacility(tile, project);
+      });
+      if (!plains) return false;
+      adjacentSiteId = plains.tileId;
+      return true;
+    });
+    if (!citySite)
+      throw new Error("No buildable city and adjacent plains pair");
+    const claims = multiplayerAdjacentClaimQuotes(game);
+    game.multiplayer!.tileOwners = Object.fromEntries(
+      claims
+        .filter(({ tileId }) => tileId !== adjacentSiteId)
+        .map(({ tileId }) => [tileId, { seat: "peer", name: "Peer" }]),
+    );
+    const owned = projectSiteQuote(game, project, citySite);
+    const adjacent = projectSiteQuote(game, project, adjacentSiteId);
+    if (!owned.facility || !adjacent.facility)
+      throw new Error("Both test sites must have legal project quotes");
+    expect(owned.connectionCost).toBe(0);
+    expect(adjacent.connectionCost).toBeGreaterThan(0);
+    ownedDue = projectReview(game, owned, true).required;
+    const adjacentDue = projectReview(game, adjacent, true).required;
+    expect(adjacentDue).toBeGreaterThan(ownedDue);
+    currentTick(game)!.cash = (ownedDue + adjacentDue) / 2;
+  });
+
+  update(false, 0, undefined, adjacentSiteId!);
+  expect(wind()).toHaveAttribute("aria-disabled", "true");
+  fireEvent.click(wind());
+  expect(onProject).not.toHaveBeenCalled();
+
+  update();
+  expect(wind()).toHaveAttribute("aria-disabled", "false");
+  fireEvent.click(wind());
+  expect(onProject).toHaveBeenCalledWith(expect.objectContaining(project));
+
+  currentTick(game)!.cash = ownedDue! - 1;
+  update();
+  expect(wind()).toHaveAttribute("aria-disabled", "true");
+});
+
+it("opens a territorial project without requiring cash for default winterization", () => {
+  let siteId: TerritoryTileId;
+  const { game, onProject, update } = show(undefined, (game) => {
+    prepareTerritorialGame(game, true);
+    const gas = projectCatalogue(game, 20e6, false).find(
+      ({ name }) => name === "Natural Gas Peaker",
+    )!;
+    const project = selectProject(gas);
+    if (isStorage(project)) throw new Error("Expected a gas generator");
+    const site = multiplayerAdjacentClaimQuotes(game).find(({ tileId }) =>
+      Boolean(projectSiteQuote(game, project, tileId).facility),
+    );
+    if (!site) throw new Error("No adjacent gas site in the test board");
+    siteId = site.tileId;
+    const standard = projectSiteQuote(
+      game,
+      { ...project, resilience: {} },
+      siteId,
+    );
+    const winterized = projectSiteQuote(game, project, siteId);
+    if (!standard.facility || !winterized.facility)
+      throw new Error("Both test selections must have legal project quotes");
+    expect(winterized.facility.resilience?.coldWeatherPackage).toBe(true);
+    expect(winterized.connectionCost).toBeGreaterThan(0);
+    const standardDue = projectReview(game, standard, false).required;
+    const winterizedDue = projectReview(game, winterized, false).required;
+    expect(winterizedDue).toBeGreaterThan(standardDue);
+    currentTick(game)!.cash = standardDue - 1;
+  });
+  const gas = screen.getByRole("button", {
+    name: "Choose sites for Natural Gas Peaker",
+  });
+  update(false, 0, undefined, siteId!);
+  expect(gas).toHaveAttribute("aria-disabled", "true");
+  fireEvent.focus(gas);
+  const preview = screen.getByLabelText(
+    "Natural Gas Peaker technology preview",
+  );
+  expect(preview).toHaveTextContent("Not enough cash.");
+
+  currentTick(game)!.cash += 1;
+  update(false, 0, undefined, siteId!);
+  expect(gas).toHaveAttribute("aria-disabled", "false");
+  expect(preview).toBeVisible();
+  expect(preview).not.toHaveTextContent(/Not enough cash\.|Need .* cash/);
+  fireEvent.click(gas);
+  expect(onProject).toHaveBeenCalledWith(
+    expect.objectContaining({
+      name: "Natural Gas Peaker",
+      resilience: expect.objectContaining({ coldWeatherPackage: true }),
+    }),
+  );
+  const review = projectSiteQuote(game, onProject.mock.calls[0][0], siteId!);
+  if (!review.facility) throw new Error(review.reason);
+  expect(projectReview(game, review, false).remaining).toBeLessThan(0);
 });
 
 it("identifies an oversized technology and enables it after lowering its size in Generators", () => {

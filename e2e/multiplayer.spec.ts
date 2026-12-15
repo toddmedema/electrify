@@ -2,6 +2,7 @@
 import {
   enableMapFallback,
   expect,
+  type Locator,
   type NewIsolatedContext,
   type Page,
 } from "./fixtures";
@@ -19,7 +20,7 @@ import {
 } from "./layout";
 import type { InstalledMod, ModLibrary, ModRequest } from "../src/mods/Types";
 import type { RoomView } from "../src/multiplayer/Types";
-import type { GameType } from "../src/Types";
+import type { FrontierTerritoryId, GameType } from "../src/Types";
 import { sliderTickToW, wToSliderTick } from "../src/helpers/BuildSizing";
 import { tileFitsFacility } from "../src/helpers/TerritoryTiles";
 import { multiplayerTerritoryTiles } from "../src/helpers/MultiplayerTerritory";
@@ -519,7 +520,10 @@ test(
     const city = host.getByRole("combobox", { name: "Search playable cities" });
     await city.fill("Helsinki");
     await host
-      .getByRole("option", { name: "Helsinki, Finland", exact: true })
+      .getByRole("option", {
+        name: "Helsinki (Helsingfors), Finland",
+        exact: true,
+      })
       .click();
     const picks = [
       ["Difficulty", "Hard"],
@@ -544,7 +548,7 @@ test(
     await entry(host).click();
     await campaign.create(host);
 
-    await expect(city).toHaveValue("Helsinki, Finland");
+    await expect(city).toHaveValue("Helsinki (Helsingfors), Finland");
     for (const [label, choice] of picks)
       await expect(
         host.getByRole("combobox", { name: label, exact: true }),
@@ -740,9 +744,12 @@ test(
     await expect(
       guest.getByRole("button", { name: "I'm ready" }),
     ).toBeDisabled();
-    await city.fill("Helsinki");
+    await city.fill("Helsingfors");
     await host
-      .getByRole("option", { name: "Helsinki, Finland", exact: true })
+      .getByRole("option", {
+        name: "Helsinki (Helsingfors), Finland",
+        exact: true,
+      })
       .click();
     await expect(
       guest.getByText(
@@ -932,6 +939,56 @@ for (const count of [2, 4]) {
           ({ tileId }) => tileId === site.id,
         )?.name,
       ).toBe("Wind");
+      if (count === 2) {
+        const build = await openBuild(buyer);
+        await setMapProjectCapacity(build, false, "0");
+        await build
+          .getByRole("button", { name: "Select site for Solar" })
+          .click();
+        const adjacent = territorialMap(buyer)
+          .locator('[data-project-site="connection"]')
+          .first();
+        await expect(adjacent).toHaveAccessibleName(
+          /Total project cost.*Connection included/,
+        );
+        const tileId = await adjacent.getAttribute("data-map-target");
+        await adjacent.press("Enter");
+        const combined = buyer.getByRole("dialog", { name: "Solar · 1MW" });
+        await expect(
+          combined.getByText("Transmission connection"),
+        ).toBeVisible();
+        await expect(combined.getByText("Total project cost")).toBeVisible();
+        await reviewScreenshot(combined, {
+          path: info.outputPath("shared-site-build-review.png"),
+          animations: "disabled",
+        });
+        await combined
+          .getByRole("button", { name: /^Connect & build ·/ })
+          .click();
+        await expect(combined).toHaveCount(0);
+        await expect
+          .poll(async () => {
+            const game = (await projection(buyer))!.game!;
+            return (
+              !!game.multiplayer!.territorial!.claims.find(
+                (claim) => claim.tileId === tileId && claim.price > 0,
+              ) &&
+              game.facilities.some(
+                (facility) =>
+                  facility.tileId === tileId && facility.name === "Solar",
+              )
+            );
+          })
+          .toBe(true);
+        await expect
+          .poll(
+            async () =>
+              (await projection(host))!.game!.multiplayer!.tileOwners?.[
+                tileId as FrontierTerritoryId
+              ]?.seat,
+          )
+          .toBe(buyerGame.multiplayer!.seat);
+      }
       if (count === 4) {
         await Promise.all(
           campaign.players.map((page) =>
@@ -989,7 +1046,7 @@ for (const count of [2, 4]) {
             (await campaign.fixture.checkpoint())?.grids.at(-1)?.facilities
               .length,
         )
-        .toBe(before + 1);
+        .toBe(before + (count === 2 ? 2 : 1));
       expect(campaign.errors).toEqual([]);
     },
   );
@@ -1405,6 +1462,27 @@ test("V2 speed controls fit the toolbar and expose shared status across themes",
   const campaign = await startCustom(fixedSeedContext, 2, false, true);
   const [host, guest] = campaign.players;
   for (const page of campaign.players) await selectSpeed(page, "slow speed");
+  const menuButton = (page: Page) =>
+    page.locator("#topbar").getByRole("button", { name: "menu", exact: true });
+  const expectSharedToolbarRow = async (page: Page) => {
+    const menuBox = (await menuButton(page).boundingBox())!;
+    const optionsBox = (await clock(page).boundingBox())!;
+    const menuCenter = menuBox.y + menuBox.height / 2;
+    const speedCenter = optionsBox.y + optionsBox.height / 2;
+    expect(
+      Math.abs(menuCenter - speedCenter),
+      `the menu and shared speed controls share one row at ${page.viewportSize()!.width}px`,
+    ).toBeLessThanOrEqual(1);
+    return { menuBox, optionsBox };
+  };
+  const compactDateAndHour = /^[A-Z][a-z]{2}'\d{2} (?:[1-9]|1[0-2])[ap]m$/;
+  const clockReadoutReachable = (part: Locator) =>
+    part.evaluate((element) => {
+      const { x, y, width, height } = element.getBoundingClientRect();
+      return element.contains(
+        document.elementFromPoint(x + width / 2, y + height / 2),
+      );
+    });
   for (const width of [1440, 1280, 800, 700, 699, 390, 360]) {
     const player = width < 700 ? guest : host;
     await player.setViewportSize({ width, height: 900 });
@@ -1454,12 +1532,59 @@ test("V2 speed controls fit the toolbar and expose shared status across themes",
       }
       for (const option of await options.all())
         await expect(option).toBeInViewport({ ratio: 1 });
-      if (width === 360) {
-        const calendarBox = (await calendar.boundingBox())!;
-        const optionsBox = (await clock(player).boundingBox())!;
-        expect(optionsBox.y).toBeGreaterThanOrEqual(
-          calendarBox.y + calendarBox.height,
+      if (width <= 390) {
+        const readouts = [calendar, cash, profit];
+        const [dateStyle, cashStyle, profitStyle] = await Promise.all(
+          readouts.map((readout) =>
+            readout.evaluate((element) => {
+              const { fontSize, fontWeight, lineHeight, letterSpacing } =
+                getComputedStyle(element);
+              return { fontSize, fontWeight, lineHeight, letterSpacing };
+            }),
+          ),
         );
+        expect(
+          [cashStyle, profitStyle],
+          "date, cash and profit have the same text styling",
+        ).toEqual([dateStyle, dateStyle]);
+        const [dateBox, cashBox, profitBox] = await Promise.all(
+          readouts.map(async (readout) => (await readout.boundingBox())!),
+        );
+        expect(
+          Math.abs(cashBox.y - dateBox.y - (profitBox.y - cashBox.y)),
+          "the three readouts are evenly spaced",
+        ).toBeLessThanOrEqual(0.5);
+        await expect(
+          calendar,
+          "the phone shows the date followed by the hour",
+        ).toHaveText(compactDateAndHour);
+        await expect(calendar.locator(".gameClockFace")).toHaveCount(0);
+        const { menuBox, optionsBox } = await expectSharedToolbarRow(player);
+        expect(Math.min(menuBox.width, menuBox.height)).toBeGreaterThanOrEqual(
+          44,
+        );
+        for (const box of [dateBox, cashBox, profitBox]) {
+          expect(box.x).toBeGreaterThanOrEqual(menuBox.x + menuBox.width - 1);
+          expect(box.x + box.width).toBeLessThanOrEqual(optionsBox.x + 1);
+        }
+        expect(
+          await clockReadoutReachable(calendar),
+          "the forecast touch target leaves the clock reachable",
+        ).toBe(true);
+        expect(
+          await profit.evaluate((button) => {
+            const { left, right, top, bottom, height } = button
+              .closest(".gameBalance")!
+              .getBoundingClientRect();
+            return (
+              height >= 44 &&
+              document.elementFromPoint(left + 1, top + 1) === button &&
+              document.elementFromPoint(right - 1, bottom - 1) === button
+            );
+          }),
+          "the forecast has a 44px touch target inside the balance area",
+        ).toBe(true);
+        await profit.click({ trial: true });
         for (const option of await options.all()) {
           const { width, height } = (await option.boundingBox())!;
           expect(Math.min(width, height)).toBeGreaterThanOrEqual(44);
@@ -1485,6 +1610,44 @@ test("V2 speed controls fit the toolbar and expose shared status across themes",
     path: test.info().outputPath("v2-mobile-speed.png"),
     animations: "disabled",
   });
+  const openSettings = async () => {
+    await menuButton(guest).click();
+    await guest
+      .getByRole("dialog", { name: "Game menu" })
+      .getByRole("button", { name: "Settings", exact: true })
+      .click();
+  };
+  const back = guest.getByRole("button", { name: "Back", exact: true });
+  await openSettings();
+  await guest
+    .getByRole("group", { name: "Clock type" })
+    .getByRole("button", { name: "Digital", exact: true })
+    .click();
+  await back.click();
+  const guestCalendar = guest.getByRole("group", { name: "Game clock" });
+  await expect(guestCalendar).toHaveText(compactDateAndHour);
+  await expect(guestCalendar).toBeInViewport({ ratio: 1 });
+  await expectSharedToolbarRow(guest);
+  expect(await clockReadoutReachable(guestCalendar)).toBe(true);
+
+  await openSettings();
+  await guest
+    .getByRole("combobox", { name: "Interface scale" })
+    .selectOption("1.5");
+  await back.click();
+  await expect(guest.locator("html")).toHaveAttribute(
+    "data-interface-scale",
+    "1.5",
+  );
+  await expect(guestCalendar).toHaveText(compactDateAndHour);
+  await expect(guestCalendar).toBeInViewport({ ratio: 1 });
+  for (const option of await clock(guest).getByRole("button").all())
+    await expect(option).toBeInViewport({ ratio: 1 });
+  const enlargedClock = (await clock(guest).boundingBox())!;
+  const enlargedMenu = (await menuButton(guest).boundingBox())!;
+  expect(enlargedClock.y).toBeGreaterThanOrEqual(
+    enlargedMenu.y + enlargedMenu.height,
+  );
   expect(campaign.errors).toEqual([]);
 });
 

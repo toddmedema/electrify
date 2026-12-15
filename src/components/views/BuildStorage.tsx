@@ -32,8 +32,10 @@ import {
   formatWatts,
 } from "../../helpers/Format";
 import {
+  multiplayerAdjacentClaimQuotes,
   multiplayerBuildAvailability,
   multiplayerTerritoryTile,
+  withMultiplayerProjectClaims,
 } from "../../helpers/MultiplayerTerritory";
 import { STORAGE } from "../../data/Facilities";
 import { MANUAL_ENTRY } from "../base/ManualEntries";
@@ -481,6 +483,11 @@ function StorageBuildDialog(props: Props): React.JSX.Element {
   const { game, onBack } = props;
   const territorial = !!game.multiplayer?.territorial;
   const { onPickSite, buildGuide } = props;
+  const planningGame =
+    onPickSite && territorial
+      ? withMultiplayerProjectClaims(game, multiplayerAdjacentClaimQuotes(game))
+      : game;
+
   const memoryKey = onPickSite ? "project.storage" : "storage";
   const now = getTimeFromTimeline(game.date.minute, game.timeline);
   const readCash = useBuildCashReader(now?.cash ?? 0);
@@ -510,7 +517,7 @@ function StorageBuildDialog(props: Props): React.JSX.Element {
   );
 
   const cash = now?.cash ?? 0;
-  const quoteStorage = (peakWh: number) => STORAGE(game, peakWh);
+  const quoteStorage = (peakWh: number) => STORAGE(planningGame, peakWh);
   const minimumStorage = quoteStorage(sliderTickToW(4));
   const storage = quoteStorage(buildGuide?.size ?? sliderTickToW(sliderTick))
     .filter(({ name }) => !buildGuide || name === buildGuide.name)
@@ -524,7 +531,9 @@ function StorageBuildDialog(props: Props): React.JSX.Element {
   const territoryAvailabilityByName = new Map(
     storage.map((candidate) => [
       candidate.name,
-      territorial ? multiplayerBuildAvailability(game, candidate) : undefined,
+      territorial
+        ? multiplayerBuildAvailability(planningGame, candidate)
+        : undefined,
     ]),
   );
   const affordability = useBuildAffordabilityKey(

@@ -21,7 +21,8 @@ import gameReducer, {
   tickState,
 } from "../reducers/Game";
 import { getDateFromMinute } from "./DateTime";
-import { TICKS_PER_YEAR } from "../Constants";
+import { validUtilityExpansion } from "./ExpansionValidation";
+import { TICKS_PER_YEAR, TICK_MINUTES } from "../Constants";
 import { parseSave, serializeSave } from "../SaveGame";
 import { validTerritoryNetwork } from "./TerritoryValidation";
 import { facilityConstructionReview } from "./FacilityConstructionReview";
@@ -58,9 +59,11 @@ it("builds and restores a regional project on the selected plot", () => {
   currentTick(game)!.cash = 1e9;
   const project = { name: "Solar", fuel: "Sun", peakW: 30e6 } as const;
   const views = regionalMapViews(game);
-  const sites = projectMapSites(game, project, views);
-  expect(sites.size).toBeGreaterThanOrEqual(2);
-  const { tile, facility } = [...sites.values()][1];
+  const connected = [...projectMapSites(game, project, views).values()].filter(
+    ({ owned }) => owned,
+  );
+  expect(connected.length).toBeGreaterThanOrEqual(2);
+  const { tile, facility } = connected[1];
   const order = { facility, financed: false, tileId: tile.id };
   const built = gameReducer(game, buildFacility(order));
   const plant = built.facilities.find(({ tileId }) => tileId === tile.id)!;
@@ -247,28 +250,34 @@ it("offers technology maxima without a per-tile cap on the regional board", () =
   ).toBe(storageMaxPeakWh("Battery", 2035));
 });
 
-it("quotes connected sites without spending, and refuses land until its connection is bought", () => {
+it("quotes connected and adjacent sites without spending", () => {
   const { game, project } = fixture();
   const cash = currentTick(game)!.cash;
   expect(
     projectSiteQuote(game, project, buildSite(game, project)),
   ).toMatchObject({ facility: { name: "Wind", peakW: 20e6 } });
-  const adjacent = [...regionalConnectionQuotes(game).keys()][0];
-  expect(projectSiteQuote(game, project, adjacent).facility).toBeUndefined();
+  const adjacent = regionalMapViews(game).find(
+    ({ tile, connectable }) => connectable && tile.terrain === "plains",
+  )!.tile.id;
+  expect(projectSiteQuote(game, project, adjacent)).toMatchObject({
+    facility: { name: "Wind" },
+    owned: false,
+    connection: regionalConnectionQuotes(game).get(adjacent),
+  });
   expect(currentTick(game)!.cash).toBe(cash);
   expect(game.regionalConnections).toBeUndefined();
   expect(project).not.toHaveProperty("buildCost");
 });
 
-it("rejects occupied, city, unconnected, water and forbidden technology sites", () => {
+it("rejects occupied, city, unreachable, water and forbidden technology sites", () => {
   const { game, project } = fixture();
   expect(
     projectSiteQuote(game, project, "frontier:0:0").facility,
   ).toBeUndefined();
   const views = regionalMapViews(game);
   const unavailable = views.filter(
-    ({ tile, owned, operatingFacility, acquisitionId }) =>
-      !owned ||
+    ({ tile, owned, connectable, operatingFacility, acquisitionId }) =>
+      (!owned && !connectable) ||
       operatingFacility ||
       acquisitionId ||
       ["river", "lake", "ocean"].includes(tile.terrain),
@@ -344,3 +353,126 @@ it("shows the actual reducer completion month for fractional-month construction"
     year: actual.year,
   });
 });
+
+it.each([
+  ["Facility", 20e6, false],
+  ["Connection", 10e3, true],
+] as const)(
+  "%s finishes last when both jobs start together",
+  (last, peakW, financed) => {
+    const game = createGame({
+      scenarioId: 116,
+      seed: 188,
+      difficulty: "Intern",
+    });
+    currentTick(game)!.cash = 1e9;
+    const option = GENERATORS(game, peakW, [], []).find(
+      ({ name }) => name === "Wind",
+    );
+    const quote = projectSiteQuote(
+      game,
+      selectProject(option!),
+      regionalMapViews(game).find(
+        ({ tile, connectable }) => connectable && tile.terrain === "plains",
+      )!.tile.id,
+    );
+    if (
+      !quote.facility ||
+      !quote.connection ||
+      !("connectionMinute" in quote.connection)
+    )
+      throw new Error(quote.reason);
+    const review = projectReview(game, quote, financed);
+    const facilityOnly = facilityConstructionReview(
+      game,
+      quote.facility,
+      financed,
+      quote.tile.id,
+    );
+    const connects = quote.connection.connectionMinute;
+    const lineFinishesLast = last === "Connection";
+    expect(connects > facilityOnly.online.minute).toBe(lineFinishesLast);
+    expect(review.online.minute).toBe(
+      Math.max(connects, facilityOnly.online.minute),
+    );
+    const order = {
+      facility: quote.facility,
+      financed,
+
+      tileId: quote.tile.id,
+      connectionQuoteKey: quote.connection.quoteKey,
+      reviewKey: review.buildKey,
+    };
+    const underfunded = cloneDeep(game);
+    currentTick(underfunded)!.cash = review.required - 1;
+    expect(gameReducer(underfunded, buildFacility(order))).toBe(underfunded);
+    expect(
+      gameReducer(game, buildFacility({ ...order, reviewKey: "stale" })),
+    ).toBe(game);
+    const accepted = gameReducer(game, buildFacility(order));
+    expect(currentTick(game)!.cash - currentTick(accepted)!.cash).toBeCloseTo(
+      review.required,
+      5,
+    );
+    expect(accepted.regionalConnections).toEqual([
+      expect.objectContaining({
+        tileId: quote.tile.id,
+        minute: game.date.minute,
+        connectionMinute: connects,
+      }),
+    ]);
+    const started = accepted.facilities.find(
+      (plant) => plant.tileId === quote.tile.id,
+    )!;
+    expect(started).toMatchObject({
+      minuteCreated: game.date.minute,
+      yearsToBuildLeft: quote.facility.yearsToBuild,
+    });
+    expect(started.loanAmountTotal).toBe(review.terms.loanAmount);
+    expect(started.loanMonthlyPayment).toBe(review.terms.monthlyPayment);
+    expect(started.interestRate).toBe(review.interestRate);
+    expect(review.loanMonths).toBe(financed ? 240 : 0);
+    expect(gameReducer(accepted, buildFacility(order))).toBe(accepted);
+    expect(parseSave(serializeSave(game))).not.toBeNull();
+    expect(validTerritoryNetwork(accepted)).toBe(true);
+    expect(validUtilityExpansion(accepted)).toBe(true);
+    const decoded = parseSave(
+      JSON.parse(JSON.stringify(serializeSave(accepted))),
+    );
+    expect(decoded).not.toBeNull();
+    const restored = decoded!.game;
+    const state = cloneDeep(restored);
+    const plant = state.facilities.find(({ id }) => id === started.id)!;
+    while (state.date.minute < connects - TICK_MINUTES) tickState(state);
+    expect(plant.minuteOperational).toBeUndefined();
+    expect(plant.currentW).toBe(0);
+    const savedBeforeConnection = parseSave(
+      JSON.parse(JSON.stringify(serializeSave(state))),
+    );
+    expect(savedBeforeConnection).not.toBeNull();
+    expect(
+      plant.constructionKgco2eEmitted === plant.constructionKgco2eTotal,
+    ).toBe(lineFinishesLast);
+    tickState(state);
+    expect(plant.minuteOperational).toBe(
+      lineFinishesLast ? connects : undefined,
+    );
+    while (
+      plant.yearsToBuildLeft > 0 &&
+      state.date.minute <= facilityOnly.online.minute
+    )
+      tickState(state);
+    const opening = getDateFromMinute(
+      plant.minuteOperational!,
+      state.startingYear,
+    );
+    expect(opening).toMatchObject({
+      month: review.online.month,
+      year: review.online.year,
+    });
+    expect(plant.yearsToBuildLeft).toBe(0);
+    expect(plant.minuteOperational).toBeLessThan(
+      facilityOnly.online.minute + (connects - game.date.minute),
+    );
+  },
+);

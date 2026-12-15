@@ -510,12 +510,20 @@ for (const theme of ["light", "dark"] as const) {
     await closeTileSurface(inspector);
     // The status layer starts off; the scene still reports operation.
     const occupant = map.locator(`[data-status-tile="${tile.id}"]`);
+    // The progress track is visible even when the newly started upgrade has an empty fill.
+    const mapProgress = occupant.locator(
+      "g:has(> .facilityMapUpgradeProgressFill)",
+    );
     await expect(occupant).toHaveCount(0);
     expect(await sceneFacility(map, tile.id)).toMatchObject({
       active: true,
       producing: true,
     });
-    await map.getByRole("button", { name: "Map layers", exact: true }).click();
+    const mapLayers = map.getByRole("button", {
+      name: "Map layers",
+      exact: true,
+    });
+    await mapLayers.click();
     const layers = page.getByRole("dialog", {
       name: "Map layers",
       exact: true,
@@ -526,10 +534,8 @@ for (const theme of ["light", "dark"] as const) {
     });
     await expect(status).not.toBeChecked();
     await status.check();
-    await expect(occupant).toHaveAttribute(
-      "data-facility-status",
-      "construction",
-    );
+    await expect(occupant).toHaveAttribute("data-facility-status", "producing");
+    await expect(mapProgress, "the map shows upgrade progress").toBeVisible();
     await status.uncheck();
     await expect(occupant.locator(".facilityMapStatusArtwork")).toHaveCount(0);
     expect(await sceneFacility(map, tile.id)).toMatchObject({
@@ -539,6 +545,14 @@ for (const theme of ["light", "dark"] as const) {
     await layers.press("Escape");
 
     await continueGame(page);
+    await mapLayers.click();
+    await status.check();
+    await layers.press("Escape");
+    await expect(occupant).toHaveAttribute("data-facility-status", "producing");
+    await expect(
+      mapProgress,
+      "the map restores upgrade progress",
+    ).toBeVisible();
     await selectTerritoryMapTile(page, tile);
     await openFacilityInspectorDetails(inspector);
     await expect(
@@ -583,5 +597,8 @@ for (const theme of ["light", "dark"] as const) {
       currentTick(before)!.cash,
       3,
     );
+    await closeTileSurface(inspector);
+    await expect(occupant).toHaveAttribute("data-facility-status", "producing");
+    await expect(mapProgress).toHaveCount(0);
   });
 }

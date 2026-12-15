@@ -25,7 +25,10 @@ import { facilityActionIcon } from "../views/FacilityContextMenu";
 import { facilityOperatingStatus } from "./FacilityMapStatus";
 import { useMoney } from "./CurrencyContext";
 import AppIcon from "./AppIcon";
-import { constructionFraction } from "./ConstructionProgress";
+import {
+  constructionFraction,
+  facilityUpgradeWork,
+} from "./ConstructionProgress";
 import ConfirmDialog from "./ConfirmDialog";
 import FacilityDetails from "./FacilityDetails";
 import GasConversion from "./GasConversion";
@@ -255,6 +258,9 @@ export default function ExpandedFacilityDetails({
     }
   }, [saleIntent, saleReview]);
   const installing = upgradeInProgress(facility);
+  const upgradeWork = mapInspector
+    ? facilityUpgradeWork(facility, game.date.minute)
+    : undefined;
   const repowering = !!coalRepowerInProgress(facility);
   const loanBalance = facilityLoanBalance(facility);
   const permanentlyShutdown = facilityPermanentlyShutdown(
@@ -313,6 +319,16 @@ export default function ExpandedFacilityDetails({
               game={game}
               connectionMinute={connectionMinute}
             />
+          )}
+          {upgradeWork && (
+            <div className="tileFacilityProgress">
+              <LinearProgress
+                variant="determinate"
+                value={upgradeWork.progress * 100}
+                aria-label={upgradeWork.label}
+              />
+              <span>{formatPercent(upgradeWork.progress)} complete</span>
+            </div>
           )}
           <div className="tileFacilityTools">
             <div className="facilityActions tileFacilityActions">

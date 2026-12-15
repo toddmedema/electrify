@@ -91,6 +91,8 @@ export function startDesktopInput(
   let markedControl: HTMLElement | undefined;
   const repeatStick = inputRepeater<InputDirection>();
   const repeatSize = inputRepeater<number>(sizeRepeatInterval);
+  let upgradeSizeHold:
+    { direction: number; slider: HTMLInputElement | undefined } | undefined;
   const couchSeat = window.electrifyCouch?.role === "seat";
   const gameplay = () =>
     !!document.querySelector(".base_main:not([inert]) .gameWorkspace");
@@ -513,6 +515,8 @@ export function startDesktopInput(
     )
       return;
     updateFrame(frame);
+    if (upgradeSizeHold?.direction !== frame.dpadHorizontal)
+      upgradeSizeHold = undefined;
     sync();
     if (
       // A tagged native frame confirms its own action set, even before the IPC reply.
@@ -556,7 +560,7 @@ export function startDesktopInput(
       const scope = inputScope();
       const inGame = gameplay() && !overlay(scope);
       const tool = inGame ? activeTool(scope) : null;
-      const slider =
+      const buildSlider =
         tool?.dataset.gameTool === "BUILD_GENERATORS"
           ? Array.from(
               tool.querySelectorAll<HTMLInputElement>(
@@ -564,10 +568,38 @@ export function startDesktopInput(
               ),
             ).find(isVisibleInputElement)
           : undefined;
+      const focused = document.activeElement;
+      const upgradeSlider =
+        focused instanceof HTMLInputElement &&
+        focused.matches('input[type="range"]:not(:disabled)') &&
+        scope.matches('[role="dialog"]') &&
+        scope.contains(focused) &&
+        focused.closest("[data-controller-capacity-slider]")
+          ? focused
+          : undefined;
+      // A continuous press that moved focus onto the slider starts sizing on the next press.
+      if (frame.dpadHorizontal && !upgradeSizeHold)
+        upgradeSizeHold = {
+          direction: frame.dpadHorizontal,
+          slider: upgradeSlider,
+        };
+      const slider = buildSlider ?? upgradeSlider;
       const digitalDirection = actions.find(directionAction);
-      const sizeDirection = slider
+      let sizeDirection = slider
         ? frame.dpadHorizontal || undefined
         : undefined;
+      if (upgradeSlider) {
+        sizeDirection =
+          !upgradeSizeHold || upgradeSizeHold.slider === upgradeSlider
+            ? (frame.dpadHorizontal ??
+                (actions.includes("left")
+                  ? -1
+                  : actions.includes("right")
+                    ? 1
+                    : 0)) ||
+              undefined
+            : undefined;
+      }
       const repeatCapacity = repeatSize(sizeDirection, slider);
       const viewport = inGame && !tool ? mapViewport(scope) : null;
       const aimWithDirections =
@@ -576,13 +608,16 @@ export function startDesktopInput(
         ? undefined
         : stickDirection(leftStick);
       const stickStep = repeatStick(focusDirection, tool ?? scope);
+      const focusAction = upgradeSlider
+        ? actions.find((action) => action === "up" || action === "down")
+        : digitalDirection;
       const direction =
-        (slider ? undefined : digitalDirection) ??
+        (buildSlider ? undefined : focusAction) ??
         (stickStep ? focusDirection : undefined);
       if (button) act(button);
       else if (slider && repeatCapacity && sizeDirection)
         adjustInputRange(slider, sizeDirection);
-      else if (slider && digitalDirection) {
+      else if (buildSlider && digitalDirection) {
         // Native co-op's sampled horizontal hold handles its own repeat cadence.
         if (
           !sizeDirection ||
@@ -590,7 +625,7 @@ export function startDesktopInput(
           digitalDirection === "down"
         )
           adjustInputRange(
-            slider,
+            buildSlider,
             digitalDirection === "right" || digitalDirection === "up" ? 1 : -1,
           );
       } else if (direction && aimWithDirections) {
@@ -732,6 +767,7 @@ export function startDesktopInput(
     choosingTextOption = null;
     repeatStick();
     repeatSize();
+    upgradeSizeHold = undefined;
     delete document.documentElement.dataset.controllerInput;
     present({ active: false });
   };

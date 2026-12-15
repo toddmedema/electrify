@@ -21,6 +21,18 @@ export type TileConnection = {
 /** Keeps an installed facility in the construction state until its line energizes. */
 export const AWAITING_TILE_CONNECTION = Number.MIN_VALUE;
 
+export function facilityBuildConnectionMinute(
+  game: Pick<GameType, "regionalConnections">,
+  facility: Pick<GameType["facilities"][number], "tileId" | "minuteCreated">,
+): number | undefined {
+  if (!facility.tileId) return undefined;
+  const receipts = game.regionalConnections;
+  return receipts?.find(
+    ({ tileId, minute }) =>
+      tileId === facility.tileId && minute === facility.minuteCreated,
+  )?.connectionMinute;
+}
+
 /** Regional-map receipts share one construction clock. */
 export function pendingTileConnections(
   game: Pick<GameType, "date" | "difficulty"> &

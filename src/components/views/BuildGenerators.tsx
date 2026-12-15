@@ -62,9 +62,11 @@ import {
 import { getHydroAvailability } from "../../data/HydroSites";
 import { regionalMapViews } from "../../helpers/RegionalMap";
 import {
+  multiplayerAdjacentClaimQuotes,
   multiplayerBuildAvailability,
   multiplayerHydroAvailability,
   multiplayerTerritoryTile,
+  withMultiplayerProjectClaims,
 } from "../../helpers/MultiplayerTerritory";
 import { GENERATORS } from "../../data/Facilities";
 import {
@@ -1238,6 +1240,11 @@ function BuildGenerators(props: Props): React.JSX.Element {
   const { game, onBack } = props;
   const territorial = !!game.multiplayer?.territorial;
   const { onPickSite, buildGuide } = props;
+  const planningGame =
+    onPickSite && territorial
+      ? withMultiplayerProjectClaims(game, multiplayerAdjacentClaimQuotes(game))
+      : game;
+
   const memoryKey = onPickSite ? "project.generators" : "generators";
   const legacyBounds = getLegacyBuildBounds(game);
   const minTick = legacyBounds ? wToSliderTick(legacyBounds.minW) : 0;
@@ -1324,7 +1331,7 @@ function BuildGenerators(props: Props): React.JSX.Element {
   } = forecast ?? EMPTY_FORECAST;
   const hydroSize = exactSizeFor("Hydro") ?? sliderTickToW(shownSliderTick);
   const hydroAvailability = territorial
-    ? multiplayerHydroAvailability(game, hydroSize)
+    ? multiplayerHydroAvailability(planningGame, hydroSize)
     : getHydroAvailability(game, hydroSize);
   const hydroSiteMaximum =
     hydroAvailability.selected ?? hydroAvailability.largest;
@@ -1335,7 +1342,7 @@ function BuildGenerators(props: Props): React.JSX.Element {
     hydroSiteMaximum.maxPeakW >= legacyBounds.minW;
   const quoteGenerators = (capacity: number) =>
     GENERATORS(
-      game,
+      planningGame,
       capacity,
       windSpeeds,
       solarIrradiances,
@@ -1363,7 +1370,9 @@ function BuildGenerators(props: Props): React.JSX.Element {
   const territoryAvailabilityByName = new Map(
     shownGenerators.map((generator) => [
       generator.name,
-      territorial ? multiplayerBuildAvailability(game, generator) : undefined,
+      territorial
+        ? multiplayerBuildAvailability(planningGame, generator)
+        : undefined,
     ]),
   );
   const affordability = useBuildAffordabilityKey(

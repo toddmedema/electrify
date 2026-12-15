@@ -465,7 +465,10 @@ export default function FacilityCapacityUpgrade({
             onClose={close}
             onPurchase={start}
             preface={
-              <div className="facilityCapacityControls constructionControls">
+              <div
+                className="facilityCapacityControls constructionControls"
+                data-controller-capacity-slider
+              >
                 <Typography className="constructionCapacity" variant="body2">
                   <Typography component="strong">
                     {upgradeCapacity(selectedSize)}
