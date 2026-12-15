@@ -257,11 +257,21 @@ function failureEvidence(run, log, failed) {
     });
   }
   if (!jobs.length) return;
-  const summary = redact(
-    jobs
-      .flatMap(({ job, errors }) => (errors.length ? [job, ...errors] : []))
-      .join("\n"),
-  ).slice(0, 6000);
+  let summary = "";
+  const omittedErrors = new Map();
+  for (const { job, errors } of jobs) {
+    if (!errors.length) continue;
+    const lines = [job, ...errors];
+    for (const [index, line] of lines.entries()) {
+      const next = (summary ? "\n" : "") + redact(line);
+      const available = 6000 - summary.length;
+      summary += next.slice(0, available);
+      if (next.length > available) {
+        omittedErrors.set(job, lines.length - Math.max(1, index));
+        break;
+      }
+    }
+  }
   return {
     run: run.id,
     attempt: run.run_attempt,
@@ -270,7 +280,24 @@ function failureEvidence(run, log, failed) {
       .slice(0, 8)
       .map(({ job, gates, tests, assertions, reproduce: commands }) => ({
         job,
-        gates: gates.slice(0, 8).map(redact),
+        ...(gates.length > 8 ||
+        tests.length > 10 ||
+        assertions.length > 5 ||
+        omittedErrors.has(job)
+          ? {
+              omitted: {
+                gates: Math.max(0, gates.length - 8),
+                tests: Math.max(0, tests.length - 10),
+                ...(assertions.length > 5 && {
+                  assertions: assertions.length - 5,
+                }),
+                ...(omittedErrors.has(job) && {
+                  errors: omittedErrors.get(job),
+                }),
+              },
+            }
+          : {}),
+        gates: gates.slice(0, 8).map((gate) => redact(gate).slice(0, 350)),
         tests: tests.slice(0, 10).map((test) => redact(test).slice(0, 350)),
         assertions: assertions.slice(0, 5).map((entry) => ({
           ...entry,
