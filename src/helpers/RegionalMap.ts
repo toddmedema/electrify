@@ -511,6 +511,7 @@ function layoutFor(
 
   // Reserve chosen plots before assigning illustrative positions to older plants.
   const projectedFacilities = new Set<number>();
+  const bankProjects = new Map<FrontierTerritoryId, FacilityOperatingType>();
   for (const facility of facilities) {
     const position = regionalTileCoordinates(facility.tileId);
     if (!position) continue;
@@ -518,6 +519,14 @@ function layoutFor(
     const id = tileId(position);
     const cell = cells.get(id);
     if (!cell || !(available(cell) || acquiredPlantSite(id))) continue;
+    // Some paid plots are plains only after a surveyed dam extends its bank.
+    // Keep the plant out of automatic siting and let the same survey decide
+    // whether this plot is dry before accepting its saved placement.
+    if (bought.has(id) && !buildingLand(cell) && !requiredTerrain(facility)) {
+      bankProjects.set(id, facility);
+      projectedFacilities.add(facility.id);
+      continue;
+    }
     const hydro =
       isConventionalHydro(facility) || facility.name === "Pumped Hydro";
     const offshore = facility.fuel === "Offshore Wind";
@@ -891,6 +900,9 @@ function layoutFor(
     .filter((tile) => hexRadius(tile) <= boardRadius)
     .map((tile) => banked.get(tile.id) ?? tile);
   for (const tile of bankedTiles) {
+    const project = bankProjects.get(tile.id);
+    if (project && tile.terrain === "plains" && available(tile))
+      placements.set(tile.id, project);
     const site = siteOnTile.get(tile.id);
     if (site && tile.damOutlet === undefined) offMapHydroSites.push(site);
   }
