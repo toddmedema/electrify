@@ -363,16 +363,20 @@ it("cancels the pending project continuation when the run changes", async () => 
   expect(store.getState().game.facilities).toHaveLength(game.facilities.length);
 });
 
-it("corrects an oversized technology to its maximum before choosing sites", () => {
+it("clamps the shared size and still chooses the Wind maximum before choosing sites", () => {
   const { store, game, onSelection } = show();
   fireEvent.change(screen.getByRole("slider", { name: "Generator capacity" }), {
     target: { value: "34" },
   });
   const choose = screen.getByRole("button", { name: "Select site for Wind" });
-  expect(choose).toBeDisabled();
+  expect(choose).toBeEnabled();
+  const slider = screen.getByRole("slider", { name: "Generator capacity" });
+  expect(slider).toHaveAttribute("aria-valuemax", "13");
+  expect(slider).toHaveAttribute("aria-valuenow", "13");
   fireEvent.click(
     screen.getByRole("button", { name: "Use max size for Wind" }),
   );
+  expect(slider).toHaveAttribute("aria-valuenow", "13");
   fireEvent.click(screen.getByRole("button", { name: "Select site for Wind" }));
   const wind = projectCatalogue(game, 8e9, false).find(
     ({ name }) => name === "Wind",

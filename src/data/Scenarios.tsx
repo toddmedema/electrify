@@ -63,7 +63,7 @@ const OPEN_BUILD_STEP: TutorialStepRules = {
     tutorialViewedMapTool.match(action) &&
     action.payload === "BUILD_GENERATORS",
 };
-const FORECASTING_PROJECT_POWER_W = 70_000_000;
+const FORECASTING_PROJECT_POWER_W = 50_000_000;
 
 const hasBlackout = (state: AppStateType) =>
   state.game.eventLog.some((event) => event.kind === "BLACKOUT");

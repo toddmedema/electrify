@@ -122,6 +122,7 @@ import BuildOptionCard from "../base/BuildOptionCard";
 import {
   averageBuildSize,
   buildSizeOptions,
+  buildSliderBounds,
   largestAffordableBuildSize,
   sliderTickToW,
   wToSliderTick,
@@ -262,6 +263,9 @@ interface GeneratorBuildItemProps {
   date: DateType;
   interestRate: number;
   generator: GeneratorShoppingType;
+  sharedMaxTick?: number;
+  onResetSize?: () => void;
+  quoteCost?: (size: number) => number;
   minimumBuildCost?: number;
   location: LocationType;
   seed: number;
@@ -375,9 +379,30 @@ export function GeneratorBuildItem(
           (view) => view.tile.id === props.tileId,
         )?.tile
       : undefined;
+  const quoteLargerSize =
+    buildable &&
+    !props.preview &&
+    generator.peakW < maxSizeW &&
+    props.sharedMaxTick !== undefined &&
+    (pickingSite
+      ? maxSizeW > sliderTickToW(props.sharedMaxTick)
+      : wToSliderTick(maxSizeW) > props.sharedMaxTick) &&
+    generator.name !== "Hydro" &&
+    props.quoteCost;
+  const maxAffordable = useBuildAffordability(
+    cash,
+    quoteLargerSize && !pickingSite
+      ? purchaseTerms(
+          quoteLargerSize(maxSizeW),
+          !startingGrid,
+          props.interestRate,
+        ).amountDue
+      : Infinity,
+  );
   const offerMaxSize =
     (!tile || tileSupportsFacilityTechnology(tile, generator)) &&
     ((pickingSite && !sizeBuildable && maxSizeW > 0) ||
+      (quoteLargerSize && (pickingSite || maxAffordable)) ||
       generalAvailability.offerMaxSize ||
       (props.territoryAvailability &&
         generator.peakW > maxSizeW &&
@@ -769,6 +794,7 @@ export function GeneratorBuildItem(
               onClick: openReview,
             }
       }
+      onResetSize={props.onResetSize}
       sizeAction={sizeAction}
       description={props.preview ? description : undefined}
       context={context}
@@ -1247,10 +1273,10 @@ function BuildGenerators(props: Props): React.JSX.Element {
 
   const memoryKey = onPickSite ? "project.generators" : "generators";
   const legacyBounds = getLegacyBuildBounds(game);
-  const minTick = legacyBounds ? wToSliderTick(legacyBounds.minW) : 0;
-  const maxTick = legacyBounds ? wToSliderTick(legacyBounds.maxW) : 34;
-  const clampSizeTick = (tick: number) =>
-    Math.max(minTick, Math.min(maxTick, tick));
+  const baseMinTick = legacyBounds ? wToSliderTick(legacyBounds.minW) : 0;
+  const baseMaxTick = legacyBounds ? wToSliderTick(legacyBounds.maxW) : 34;
+  const baseClampSizeTick = (tick: number) =>
+    Math.max(baseMinTick, Math.min(baseMaxTick, tick));
   const now = getTimeFromTimeline(game.date.minute, game.timeline);
   const readCash = useBuildCashReader(now?.cash ?? 0);
   const startingGrid = !!game.multiplayer?.buildingStartingGrid;
@@ -1261,7 +1287,7 @@ function BuildGenerators(props: Props): React.JSX.Element {
     () =>
       onPickSite
         ? 10
-        : clampSizeTick(
+        : baseClampSizeTick(
             wToSliderTick(
               legacyBounds && game.date.year >= 1942
                 ? legacyBounds.defaultW
@@ -1273,7 +1299,7 @@ function BuildGenerators(props: Props): React.JSX.Element {
           ),
   );
   // A generation change can keep this tool's saved choice outside the next era's range.
-  const shownSliderTick = clampSizeTick(sliderTick);
+  const baseShownTick = baseClampSizeTick(sliderTick);
   // Sizes between slider ticks, chosen per generator: hydro's site maximum or a technology's cap
   const [exactSizes, setExactSizes] = useToolState<Record<string, number>>(
     `${memoryKey}.exactSizes`,
@@ -1329,7 +1355,7 @@ function BuildGenerators(props: Props): React.JSX.Element {
     airborneWindSpeeds,
     solarIrradiances,
   } = forecast ?? EMPTY_FORECAST;
-  const hydroSize = exactSizeFor("Hydro") ?? sliderTickToW(shownSliderTick);
+  const hydroSize = exactSizeFor("Hydro") ?? sliderTickToW(baseShownTick);
   const hydroAvailability = territorial
     ? multiplayerHydroAvailability(planningGame, hydroSize)
     : getHydroAvailability(game, hydroSize);
@@ -1349,24 +1375,55 @@ function BuildGenerators(props: Props): React.JSX.Element {
       offshoreWindSpeeds,
       airborneWindSpeeds,
     );
+  const costAtSize = (name: string, capacity: number) => {
+    const candidate = quoteGenerators(capacity).find(
+      (item) => item.name === name,
+    )!;
+    return withResilienceOptions(candidate, game, {}).buildCost;
+  };
+  const quoteMenu = (size: number) =>
+    quoteGenerators(size)
+      .filter(({ name }) => !buildGuide || name === buildGuide.name)
+      .map((generator) => {
+        const size = exactSizeFor(generator.name);
+        return !buildGuide && size !== undefined
+          ? (quoteGenerators(size).find(
+              (candidate) => candidate.name === generator.name,
+            ) ?? generator)
+          : generator;
+      })
+      .filter(
+        (generator) =>
+          getTutorialStep(game)?.phase !== "GENERATOR_CHOICES" ||
+          ["Natural Gas", "Sun", "Wind"].includes(generator.fuel),
+      );
+  // The slider sizes the whole catalog, so its range covers what the menu can actually
+  // build: the top is the smallest per-technology maximum, the bottom 1% of demand.
+  const optionsQuote = quoteMenu(
+    buildGuide?.size ?? sliderTickToW(baseShownTick),
+  );
+  const { minTick, maxTick } = buildSliderBounds(
+    { minTick: baseMinTick, maxTick: baseMaxTick },
+    now?.demandW,
+    optionsQuote.map((generator) => ({
+      available: generator.available,
+      maxSize: generator.maxPeakW,
+      viableLocationsRemaining: generator.viableLocationsRemaining,
+    })),
+  );
+  const clampSizeTick = (tick: number) =>
+    Math.max(minTick, Math.min(maxTick, tick));
+  const shownSliderTick = clampSizeTick(sliderTick);
+  const shownGenerators =
+    !buildGuide && shownSliderTick !== baseShownTick
+      ? quoteMenu(sliderTickToW(shownSliderTick))
+      : optionsQuote;
+  // A saved choice can sit outside the narrowed range; persist the clamped one so the
+  // catalog keeps quoting a size every option can build.
+  React.useEffect(() => {
+    if (sliderTick !== shownSliderTick) setSliderTick(shownSliderTick);
+  }, [sliderTick, shownSliderTick, setSliderTick]);
   const minimumGenerators = quoteGenerators(sliderTickToW(minTick));
-  const shownGenerators = quoteGenerators(
-    buildGuide?.size ?? sliderTickToW(shownSliderTick),
-  )
-    .filter(({ name }) => !buildGuide || name === buildGuide.name)
-    .map((generator) => {
-      const size = exactSizeFor(generator.name);
-      return !buildGuide && size !== undefined
-        ? (quoteGenerators(size).find(
-            (candidate) => candidate.name === generator.name,
-          ) ?? generator)
-        : generator;
-    })
-    .filter(
-      (generator) =>
-        getTutorialStep(game)?.phase !== "GENERATOR_CHOICES" ||
-        ["Natural Gas", "Sun", "Wind"].includes(generator.fuel),
-    );
   const territoryAvailabilityByName = new Map(
     shownGenerators.map((generator) => [
       generator.name,
@@ -1649,16 +1706,7 @@ function BuildGenerators(props: Props): React.JSX.Element {
                             : largestAffordableBuildSize(
                                 buildSizeOptions(minTick, maxTick, limit),
                                 readCash(),
-                                (capacity) => {
-                                  const candidate = quoteGenerators(
-                                    capacity,
-                                  ).find((item) => item.name === g.name)!;
-                                  return withResilienceOptions(
-                                    candidate,
-                                    game,
-                                    {},
-                                  ).buildCost;
-                                },
+                                (capacity) => costAtSize(g.name, capacity),
                                 startingGrid,
                               )) ?? limit;
                         revealResizedRow(g.name);
@@ -1670,7 +1718,7 @@ function BuildGenerators(props: Props): React.JSX.Element {
                           ...sizes,
                           [g.name]: size,
                         }));
-                        if (!hydroCap)
+                        if (!hydroCap && size <= sliderTickToW(maxTick))
                           setSliderTick(clampSizeTick(wToSliderTick(size)));
                       }
                 }
@@ -1680,6 +1728,26 @@ function BuildGenerators(props: Props): React.JSX.Element {
                 interestRate={game.interestRate}
                 generator={g}
                 territoryAvailability={territoryAvailabilityByName.get(g.name)}
+                sharedMaxTick={buildGuide ? undefined : maxTick}
+                onResetSize={
+                  !buildGuide &&
+                  minTick === maxTick &&
+                  g.peakW !== sliderTickToW(maxTick) &&
+                  exactSizeFor(g.name) !== undefined
+                    ? () => {
+                        if (g.name === "Hydro" && onPickSite) {
+                          setProjectHydroSize(undefined);
+                          return;
+                        }
+                        setExactSizes((sizes) => {
+                          const next = { ...sizes };
+                          delete next[g.name];
+                          return next;
+                        });
+                      }
+                    : undefined
+                }
+                quoteCost={(capacity) => costAtSize(g.name, capacity)}
                 minimumBuildCost={
                   withResilienceOptions(
                     minimumGenerators.find((item) => item.name === g.name)!,

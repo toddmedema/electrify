@@ -1,8 +1,10 @@
 import {
   DEFAULT_BUILD_SIZE,
   averageBuildSize,
+  buildSliderBounds,
   sliderTickToW,
   wToSliderTick,
+  wToSliderTickCeil,
   buildSizeOptions,
   expansionSizeOptions,
   largestAffordableBuildSize,
@@ -47,6 +49,89 @@ describe("size slider", () => {
 
   it("rounds an exact size down to its tick", () => {
     expect(wToSliderTick(450e6)).toBe(wToSliderTick(400e6));
+  });
+
+  it("rounds up to the step at or above a size", () => {
+    expect(wToSliderTickCeil(4e6)).toBe(3);
+    expect(wToSliderTickCeil(4.5e6)).toBe(4);
+    expect(wToSliderTickCeil(4.0001e6)).toBe(4);
+    expect(wToSliderTickCeil(9.5e7)).toBe(18);
+    expect(wToSliderTickCeil(0)).toBe(0);
+    expect(wToSliderTickCeil(-5e6)).toBe(0);
+  });
+});
+
+describe("buildSliderBounds", () => {
+  const option = (available: boolean, maxSize: number, sites?: number) => ({
+    available,
+    maxSize,
+    viableLocationsRemaining: sites,
+  });
+
+  it("caps the top at the smallest maximum the menu can build", () => {
+    const bounds = buildSliderBounds({ minTick: 0, maxTick: 34 }, 0, [
+      option(true, 6000e6),
+      option(true, 8000e6),
+      option(true, 50e6),
+      option(true, 400e6, 50),
+    ]);
+    expect(bounds).toEqual({ minTick: 0, maxTick: 13 });
+  });
+
+  it("counts a site-limited option while sites remain, even if the quote is too large", () => {
+    const bounds = buildSliderBounds({ minTick: 0, maxTick: 34 }, 0, [
+      option(false, 50e6, 13),
+      option(true, 8000e6),
+    ]);
+    expect(bounds).toEqual({ minTick: 0, maxTick: 13 });
+  });
+
+  it("ignores exhausted site-limited options and options its era or board withholds", () => {
+    const bounds = buildSliderBounds({ minTick: 0, maxTick: 34 }, 0, [
+      option(false, 50e6, 0),
+      option(false, 80e6),
+      option(false, 0, 0),
+    ]);
+    expect(bounds).toEqual({ minTick: 0, maxTick: 34 });
+  });
+
+  it("floors the bottom at 1% of the current demand, rounded up", () => {
+    const bounds = buildSliderBounds({ minTick: 0, maxTick: 34 }, 357.1e6, [
+      option(true, 50e6),
+    ]);
+    expect(bounds).toEqual({ minTick: 3, maxTick: 13 });
+    expect(sliderTickToW(3)).toBeGreaterThanOrEqual(357.1e6 * 0.01);
+  });
+
+  it("skips the demand floor without a demand and keeps the era's wider ends", () => {
+    expect(
+      buildSliderBounds({ minTick: -14, maxTick: -5 }, 0, [
+        option(true, 0.75e6, 1),
+      ]),
+    ).toEqual({ minTick: -14, maxTick: -5 });
+    expect(
+      buildSliderBounds({ minTick: -14, maxTick: -5 }, 0.05e6, [
+        option(true, 0.75e6, 1),
+        option(false, 800e6, 4),
+      ]),
+    ).toEqual({ minTick: -14, maxTick: -5 });
+  });
+
+  it("collapses to the largest buildable size when the floor crosses the ceiling", () => {
+    // 1% of 100 GW is 1 GW (tick 27); the 15 MW cap floors to 10 MW (tick 9).
+    const bounds = buildSliderBounds({ minTick: 20, maxTick: 30 }, 1e11, [
+      option(true, 15e6),
+    ]);
+    expect(bounds).toEqual({ minTick: 9, maxTick: 9 });
+    expect(sliderTickToW(bounds.minTick)).toBe(10e6);
+  });
+
+  it("narrowed storage keeps its own step scale", () => {
+    const bounds = buildSliderBounds({ minTick: 4, maxTick: 37 }, 357.1e6, [
+      option(true, 282.8e6),
+      option(true, 20000e6, 51),
+    ]);
+    expect(bounds).toEqual({ minTick: 4, maxTick: 19 });
   });
 });
 

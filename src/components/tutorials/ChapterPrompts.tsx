@@ -346,21 +346,21 @@ export const chapterPrompts: Record<
   "forecasting.setPower": {
     target: `${BUILD_DOCK}, .constructionCapacitySlider:has(input[aria-label="Generator capacity"])`,
     desktop: {
-      action: "Set Generators to 70 MW",
+      action: "Set Generators to 50 MW",
       target:
         '.desktopBuildSize[aria-label^="Generators:"][aria-expanded="false"], .desktopBuildSizePopover input[aria-label="Generator capacity"]',
       content: (
         <TutorialPrompt
-          text="Power is how much a plant can supply at once. Set it to 70 MW."
-          controllerText="Select Generators in the left bar to open its size slider. Move left or right to set it to 70 MW."
+          text="Power is how much a plant can supply at once. Set it to 50 MW."
+          controllerText="Select Generators in the left bar to open its size slider. Move left or right to set it to 50 MW."
         />
       ),
     },
-    action: "Set Power to 70 MW",
+    action: "Set Power to 50 MW",
     content: (
       <TutorialPrompt
-        text="Power is how much a plant can supply at once. Set it to 70 MW."
-        controllerText="Open Build and move left or right on the Power slider to set it to 70 MW."
+        text="Power is how much a plant can supply at once. Set it to 50 MW."
+        controllerText="Open Build and move left or right on the Power slider to set it to 50 MW."
       />
     ),
   },
