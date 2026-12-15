@@ -9,6 +9,7 @@ import type {
   TerritoryTileId,
 } from "../Types";
 import { LOCATIONS } from "../Constants";
+import { getScenario } from "./Scenarios";
 import catalogue from "./HydroSiteCatalogue.json";
 import {
   isLegacyCampaignScenarioId,
@@ -191,6 +192,35 @@ export function bestFitHydroSite(
     ? sites.filter((site) => site.maxPeakW >= peakW).sort(compareHydroSites)[0]
     : undefined;
 }
+/** A sold utility dam can be replaced up to the output of the inherited plant. */
+export function inheritedUtilityDamSite(
+  game: Pick<
+    GameType,
+    | "scenarioId"
+    | "customScenario"
+    | "utilityExpansion"
+    | "commissionedHydroSiteIds"
+  >,
+  siteId: string,
+): HydroSite | undefined {
+  const expansion = game.utilityExpansion;
+  if (!expansion || !game.commissionedHydroSiteIds.includes(siteId))
+    return undefined;
+  const site = getHydroSite(siteId);
+  const scenario = getScenario(game.scenarioId, game.customScenario);
+  if (!site || !scenario?.utilityMarket) return undefined;
+  const plant =
+    scenario.facilities.find((asset) => asset.hydroSiteId === siteId) ??
+    scenario.utilityMarket.competitors
+      .filter(({ id }) =>
+        expansion.acquisitions.some(({ targetId }) => targetId === id),
+      )
+      .flatMap(({ facilities }) => facilities)
+      .find((asset) => asset.hydroSiteId === siteId);
+  if (!plant?.peakW) return undefined;
+  return { ...site, maxPeakW: Math.min(site.maxPeakW, plant.peakW) };
+}
+
 export function getHydroAvailability(
   state: HydroState,
   peakW: number,
@@ -246,9 +276,21 @@ export function getHydroAvailability(
           inventory.siteIds.includes(id),
         ),
       ]);
-  const sites = [...(offered ?? [])]
-    .map((id) => HYDRO_SITES[id])
-    .filter(Boolean);
+  // A utility with no new development rights can still replace an inherited
+  // dam. Both the catalogue and selected tile use the original plant's limit.
+  const replacements =
+    !territorySites &&
+    inventory?.newConstructionAllowed === false &&
+    state.seed !== undefined
+      ? (state.retiredRegionalDams ?? []).flatMap((dam) => {
+          if (tileId !== undefined && tileId !== dam.tileId) return [];
+          const site = inheritedUtilityDamSite(state, dam.siteId);
+          return site ? [site] : [];
+        })
+      : undefined;
+  const sites = replacements?.length
+    ? replacements
+    : [...(offered ?? [])].map((id) => HYDRO_SITES[id]).filter(Boolean);
   const allowedSites = territorySites
     ? sites.flatMap((site) => {
         const limit = territorySites.get(site.id);
@@ -270,7 +312,7 @@ export function getHydroAvailability(
     : [];
   // A dam on held co-op land came from an inventory that allows building it, whatever the
   // company's own city lists.
-  const ownCityRules = !territorySites?.size;
+  const ownCityRules = !territorySites?.size && !replacements?.length;
   let status:
     | "available"
     | "prohibited"

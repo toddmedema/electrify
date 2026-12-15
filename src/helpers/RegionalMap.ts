@@ -16,6 +16,7 @@ import { isLegacyEraGame, LEGACY_HYDRO_SITES } from "../data/LegacyEra";
 import {
   getHydroAvailability,
   getHydroSite,
+  inheritedUtilityDamSite,
   isConventionalHydro,
   type HydroSite,
 } from "../data/HydroSites";
@@ -496,7 +497,9 @@ function layoutFor(
   const pinnedDams = new Map<FrontierTerritoryId, HydroSite>();
   for (const receipt of game.retiredRegionalDams ?? []) {
     const position = regionalTileCoordinates(receipt.tileId);
-    const site = getHydroSite(receipt.siteId);
+    const site =
+      inheritedUtilityDamSite(game, receipt.siteId) ??
+      getHydroSite(receipt.siteId);
     if (!position || !site) continue;
     while (radius < hexRadius(position)) addRing();
     const id = tileId(position);

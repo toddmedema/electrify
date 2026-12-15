@@ -97,6 +97,33 @@ it("rebuilds the acquired Valley dam at its original output and tile", () => {
   rebuildUtilityDam(acquired, "scenario-116-valley-hydro-site", 45e6);
 });
 
+it("keeps new utility dam sites closed without a commissioned reservoir", () => {
+  const before = createGame({ scenarioId: 116, seed: 12345 });
+  const dam = before.facilities.find(({ fuel }) => fuel === "Hydro")!;
+  const sold = dispatch(before, sellFacility(dam.id));
+  const [receipt] = sold.retiredRegionalDams!;
+  const uncommissioned = { ...sold, commissionedHydroSiteIds: [] };
+  const unclaimed = { ...sold, retiredRegionalDams: undefined };
+  const unowned = {
+    ...sold,
+    commissionedHydroSiteIds: ["scenario-116-valley-hydro-site"],
+    retiredRegionalDams: [
+      { ...receipt, siteId: "scenario-116-valley-hydro-site" },
+    ],
+  };
+  for (const state of [uncommissioned, unclaimed, unowned]) {
+    expect(getHydroAvailability(state, 1e6).status).toBe("prohibited");
+    expect(
+      getBuildFacilityQuote(
+        state,
+        { name: "Hydro", fuel: "Hydro", peakW: 1e6 },
+        undefined,
+        receipt.tileId,
+      ),
+    ).toBeUndefined();
+  }
+});
+
 it.each([1, 7])(
   "keeps a zero-age inherited dam on the map through sale in opening month %i",
   (startingMonth) => {
