@@ -833,6 +833,8 @@ it("only shares a custom setup once the starting grid has settled", async () => 
   );
 
   expect(onScenarioChange.mock.calls).toEqual([[undefined, true]]);
+  expect(screen.getByRole("status")).toHaveTextContent("Loading");
+  expect(screen.queryByRole("button", { name: "Build your own" })).toBeNull();
   answerFleet();
   await waitFor(() =>
     expect(onScenarioChange).toHaveBeenLastCalledWith(
@@ -845,6 +847,8 @@ it("only shares a custom setup once the starting grid has settled", async () => 
   fireEvent.mouseDown(screen.getByRole("combobox", { name: "Starting year" }));
   fireEvent.click(screen.getByRole("option", { name: "2030" }));
   expect(onScenarioChange).toHaveBeenLastCalledWith(undefined, true);
+  expect(setupCombobox("Starting year")).toHaveTextContent("2030");
+  expect(screen.queryByText(/Calculating the starting budget/)).toBeNull();
   const facilities = [
     { name: "Coal", fuel: "Coal", peakW: 900_000_000 },
   ] satisfies ScenarioFacilityType[];

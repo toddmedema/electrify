@@ -808,11 +808,9 @@ test(
       })
       .click();
     await expect(
-      guest.getByText(
-        "Starting grids in Helsinki (SolarSam) and Tallinn (WindyWren).",
-        { exact: true },
-      ),
-    ).toBeVisible();
+      guest.getByRole("button", { name: "I'm ready" }),
+    ).toBeEnabled();
+    await expect(guest.getByText(/^Starting grids in /)).toHaveCount(0);
     await campaign.start(host);
     expect((await projection(host))!.game!.location.id).toBe("Helsinki");
     expect((await projection(guest))!.game!.location.id).toBe("Tallinn");

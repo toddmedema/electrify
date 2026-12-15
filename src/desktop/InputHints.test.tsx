@@ -56,13 +56,20 @@ it("keeps bound pan controls from gameplay while menu bindings update", () => {
       <InputHints />
     </Provider>,
   );
-  for (const label of ["Rear paddle 4", "Rear paddle 2"]) {
+  for (const [label, select] of [
+    ["Rear paddle 4", { label: "View" }],
+    ["Rear paddle 2", undefined],
+  ] as const) {
     act(() =>
       updateInputPresentation({
         active: true,
         connected: true,
         context: "Gameplay",
-        glyphs: { panRight: { label }, confirm: { label: "A" } },
+        glyphs: {
+          panRight: { label },
+          select,
+          confirm: { label: "A" },
+        },
       }),
     );
     fireEvent.click(screen.getByRole("button", { name: "All controls" }));
@@ -82,6 +89,12 @@ it("keeps bound pan controls from gameplay while menu bindings update", () => {
       { selector: ".controllerHelpRow" },
     );
     expect(row).toHaveTextContent(label);
+    const layers = help
+      .getByText("Map layers")
+      .closest<HTMLElement>(".controllerHelpRow")!;
+    if (select)
+      expect(within(layers).getByRole("img", { name: "View" })).toBeVisible();
+    else expect(layers).toHaveTextContent("Unbound");
     expect(row).toHaveAttribute("tabindex", "0");
     expect(screen.queryByText(/^Pan (up|down|left)$/)).not.toBeInTheDocument();
     expect(

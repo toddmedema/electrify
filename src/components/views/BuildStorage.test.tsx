@@ -17,7 +17,7 @@ import {
   getAuthoredTerritoryTile,
   TERRITORY_TILES,
 } from "../../data/TerritoryTiles";
-import { wToSliderTick } from "../../helpers/BuildSizing";
+import { sliderTickToW, wToSliderTick } from "../../helpers/BuildSizing";
 import { GameToolMemoryContext } from "../base/GameToolMemory";
 import {
   TERRITORY_BUILD_MEMORY_KEY,
@@ -707,4 +707,78 @@ it("updates storage order when live cash crosses a purchase threshold", () => {
   expect(enabled.length).toBeGreaterThan(0);
   expect(reviews.slice(0, enabled.length)).toEqual(enabled);
   expect(reviews[0]).not.toBe(before);
+});
+
+it("resizes only Iron-Air Battery above the shared cap", () => {
+  const state = createGame({ scenarioId: 100, seed: 12345 });
+  state.date.year = 2030;
+  state.timeline[0].cash = 1e12;
+  const build = jest.fn();
+  render(
+    <BuildStorage game={state} onBuildStorage={build} onBack={jest.fn()} />,
+  );
+  const slider = screen.getByRole<HTMLInputElement>("slider");
+  const before = slider.value;
+  const card = (name: string) =>
+    screen
+      .getAllByRole("listitem")
+      .find((el) => el.getAttribute("data-build-option") === name)!;
+  const other = card("Lithium Battery").textContent;
+  const max = () =>
+    within(card("Iron-Air Battery")).queryByRole("button", {
+      name: "Use max size",
+    });
+  expect(max()).toBeEnabled();
+  fireEvent.click(max()!);
+  expect(max()).toBeNull();
+  expect(slider.value).toBe(before);
+  expect(card("Lithium Battery").textContent).toBe(other);
+  fireEvent.click(
+    screen.getByRole("button", { name: "Review purchase of Iron-Air Battery" }),
+  );
+  fireEvent.click(screen.getByRole("button", { name: "Take loan" }));
+  expect(build.mock.calls[0][0].peakWh).toBe(10e9);
+});
+
+it("restores Iron-Air Battery to the fixed catalog size across reopen", () => {
+  const state = createGame({ scenarioId: 100, seed: 12345 });
+  state.date.year = 2030;
+  state.timeline[0].cash = 1e12;
+  state.timeline[0].demandW = 1e12;
+  const memory = new Map<string, unknown>();
+  const build = jest.fn();
+  const open = () =>
+    render(
+      <GameToolMemoryContext.Provider value={memory}>
+        <BuildStorage game={state} onBuildStorage={build} onBack={jest.fn()} />
+      </GameToolMemoryContext.Provider>,
+    );
+  const card = (name: string) =>
+    screen
+      .getAllByRole("listitem")
+      .find((el) => el.getAttribute("data-build-option") === name)!;
+  const item = () => within(card("Iron-Air Battery"));
+  const first = open();
+  const slider = screen.getByRole<HTMLInputElement>("slider");
+  expect(slider).toBeDisabled();
+  const shared = sliderTickToW(Number(slider.value));
+  const other = card("Lithium Battery").textContent;
+  fireEvent.click(item().getByRole("button", { name: "Use max size" }));
+  expect(card("Lithium Battery").textContent).toBe(other);
+  expect(item().queryByRole("button", { name: "Use max size" })).toBeNull();
+  first.unmount();
+  const second = open();
+  fireEvent.click(
+    item().getByRole("button", { name: "Reset size for Iron-Air Battery" }),
+  );
+  expect(item().getByRole("button", { name: "Use max size" })).toBeEnabled();
+  expect(card("Lithium Battery").textContent).toBe(other);
+  second.unmount();
+  open();
+  expect(item().getByRole("button", { name: "Use max size" })).toBeEnabled();
+  fireEvent.click(
+    item().getByRole("button", { name: "Review purchase of Iron-Air Battery" }),
+  );
+  fireEvent.click(screen.getByRole("button", { name: "Take loan" }));
+  expect(build.mock.calls[0][0].peakWh).toBe(shared);
 });

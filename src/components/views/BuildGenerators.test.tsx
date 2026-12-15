@@ -1,3 +1,4 @@
+import ConstructionBuildHeader from "../base/ConstructionBuildHeader";
 import { CurrencyContext } from "../base/CurrencyContext";
 import { currencyByCode } from "../../helpers/Currency";
 import { GameToolMemoryContext } from "../base/GameToolMemory";
@@ -47,7 +48,7 @@ import {
   territoryTilePowerLimit,
 } from "../../helpers/TerritoryTiles";
 import * as TerritoryTileData from "../../data/TerritoryTiles";
-import { wToSliderTick } from "../../helpers/BuildSizing";
+import { sliderTickToW, wToSliderTick } from "../../helpers/BuildSizing";
 import {
   TERRITORY_BUILD_MEMORY_KEY,
   TERRITORY_TILE_BUILD_MEMORY_KEY,
@@ -2278,4 +2279,102 @@ it("keeps unsupported Hydro and Offshore Wind minimal on general land", () => {
       "green-uplands:site-0",
     ),
   ).toBeUndefined();
+});
+
+it("resizes only Solar above the shared cap", () => {
+  const state = createGame({ scenarioId: 100, seed: 12345 });
+  state.date.year = 2035;
+  state.timeline[0].cash = 1e12;
+  const build = jest.fn();
+  render(
+    <BuildGenerators
+      game={state}
+      onBuildGenerator={build}
+      onBack={jest.fn()}
+    />,
+  );
+  const slider = screen.getByRole<HTMLInputElement>("slider");
+  const before = slider.value;
+  const card = (name: string) =>
+    screen
+      .getAllByRole("listitem")
+      .find((el) => el.getAttribute("data-build-option") === name)!;
+  const other = card("Biomass").textContent;
+  const max = () =>
+    within(card("Solar")).queryByRole("button", { name: "Use max size" });
+  expect(max()).toBeEnabled();
+  fireEvent.click(max()!);
+  expect(max()).toBeNull();
+  expect(slider.value).toBe(before);
+  expect(card("Biomass").textContent).toBe(other);
+  fireEvent.click(
+    screen.getByRole("button", { name: "Review purchase of Solar" }),
+  );
+  fireEvent.click(screen.getByRole("button", { name: "Take loan" }));
+  expect(build.mock.calls[0][0].peakW).toBe(2e9);
+});
+it("shows a fixed capacity without an adjustable or invalid slider", () => {
+  render(
+    <ConstructionBuildHeader
+      capacity="10MW"
+      capacityLabel="Generator capacity"
+      sliderValue={9}
+      sliderMin={9}
+      sliderMax={9}
+      sort="cost"
+      sortOptions={[["cost", "Cost"]]}
+      onSliderChange={jest.fn()}
+      onSortChange={jest.fn()}
+    />,
+  );
+  expect(
+    screen.getByRole("slider", { name: "Generator capacity" }),
+  ).toBeDisabled();
+  expect(screen.getByRole("slider")).toHaveAttribute("aria-valuetext", "10MW");
+  expect(document.body.innerHTML).not.toContain("NaN");
+});
+
+it("restores Solar to the fixed catalog size across reopen", () => {
+  const state = createGame({ scenarioId: 100, seed: 12345 });
+  state.date.year = 2030;
+  state.timeline[0].cash = 1e12;
+  state.timeline[0].demandW = 1e12;
+  const memory = new Map<string, unknown>();
+  const build = jest.fn();
+  const open = () =>
+    render(
+      <GameToolMemoryContext.Provider value={memory}>
+        <BuildGenerators
+          game={state}
+          onBuildGenerator={build}
+          onBack={jest.fn()}
+        />
+      </GameToolMemoryContext.Provider>,
+    );
+  const card = (name: string) =>
+    screen
+      .getAllByRole("listitem")
+      .find((el) => el.getAttribute("data-build-option") === name)!;
+  const item = () => within(card("Solar"));
+  const first = open();
+  const slider = screen.getByRole<HTMLInputElement>("slider");
+  expect(slider).toBeDisabled();
+  const shared = sliderTickToW(Number(slider.value));
+  const other = card("Biomass").textContent;
+  fireEvent.click(item().getByRole("button", { name: "Use max size" }));
+  expect(card("Biomass").textContent).toBe(other);
+  expect(item().queryByRole("button", { name: "Use max size" })).toBeNull();
+  first.unmount();
+  const second = open();
+  fireEvent.click(item().getByRole("button", { name: "Reset size for Solar" }));
+  expect(item().getByRole("button", { name: "Use max size" })).toBeEnabled();
+  expect(card("Biomass").textContent).toBe(other);
+  second.unmount();
+  open();
+  expect(item().getByRole("button", { name: "Use max size" })).toBeEnabled();
+  fireEvent.click(
+    item().getByRole("button", { name: "Review purchase of Solar" }),
+  );
+  fireEvent.click(screen.getByRole("button", { name: "Take loan" }));
+  expect(build.mock.calls[0][0].peakW).toBe(shared);
 });

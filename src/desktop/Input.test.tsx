@@ -1397,38 +1397,70 @@ it.each(["menu", "menuAlt"] as const)(
   },
 );
 
-it("toggles the map layers with select and closes them again", async () => {
-  store.dispatch(delta({ inGame: true, speed: "NORMAL" }));
-  store.dispatch(navigate("FACILITIES"));
-  render(
-    <main className="base_main">
-      <div className="gameWorkspace">
-        <MapStatusLayers
-          showStatus
-          onStatusChange={() => {}}
-          showNames={false}
-          onNamesChange={() => {}}
-        />
-      </div>
-    </main>,
-  );
-  const f = bridge();
-  stop = startDesktopInput(store, f.desktop);
-  await act(async () => {
-    await Promise.resolve();
-  });
-  const toggle = screen.getByRole("button", { name: "Map layers" });
-  f.emit({ actions: ["select"] });
-  await act(async () => {
-    await Promise.resolve();
-  });
-  expect(toggle).toHaveAttribute("aria-expanded", "true");
-  f.emit({ actions: ["select"] });
-  await act(async () => {
-    await Promise.resolve();
-  });
-  expect(toggle).toHaveAttribute("aria-expanded", "false");
-});
+it.each([false, true])(
+  "toggles the map layers with View across action sets (seat: %s)",
+  async (seat) => {
+    const post = jest.fn();
+    if (seat)
+      window.electrifyCouch = {
+        role: "seat",
+        seatId: "local-p2",
+        getGeneration: () => 1,
+        ready: async () => {},
+        onMessage: () => () => {},
+        post,
+      };
+    store.dispatch(delta({ inGame: true, speed: "NORMAL" }));
+    store.dispatch(navigate("FACILITIES"));
+    render(
+      <main className="base_main">
+        <div className="gameWorkspace">
+          <MapStatusLayers
+            showStatus
+            onStatusChange={() => {}}
+            showNames={false}
+            onNamesChange={() => {}}
+          />
+        </div>
+      </main>,
+    );
+    const f = bridge();
+    stop = startDesktopInput(store, f.desktop);
+    await act(async () => {
+      await Promise.resolve();
+    });
+    const toggle = screen.getByRole("button", { name: "Map layers" });
+    expect(f.desktop.setInputContext).toHaveBeenLastCalledWith("Gameplay");
+    f.emit({ context: "Gameplay", actions: ["select"] });
+    await act(async () => {
+      await Promise.resolve();
+    });
+    expect(toggle).toHaveAttribute("aria-expanded", "true");
+    expect(f.desktop.setInputContext).toHaveBeenLastCalledWith("Menu");
+    const previousCrypto = Object.getOwnPropertyDescriptor(
+      globalThis,
+      "crypto",
+    );
+    Object.defineProperty(globalThis, "crypto", {
+      configurable: true,
+      value: { randomUUID: () => "menu-request" },
+    });
+    try {
+      f.emit({ context: "Menu", actions: ["menuAlt"] });
+      expect(post).not.toHaveBeenCalledWith(
+        expect.objectContaining({ kind: "global-menu" }),
+      );
+    } finally {
+      if (previousCrypto)
+        Object.defineProperty(globalThis, "crypto", previousCrypto);
+      else Reflect.deleteProperty(globalThis, "crypto");
+    }
+    await act(async () => {
+      await Promise.resolve();
+    });
+    expect(toggle).toHaveAttribute("aria-expanded", "false");
+  },
+);
 
 it("keeps select inert while a tool is open", async () => {
   store.dispatch(delta({ inGame: true, speed: "NORMAL" }));
