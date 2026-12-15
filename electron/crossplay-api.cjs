@@ -66,12 +66,16 @@ const scoreBoard = {
     typeof value === "string" && /^[A-Za-z0-9_-]{1,32}$/.test(value),
   difficulty: values(["Intern", "Employee", "Manager", "VP", "CEO"]),
   playerCount: values([2, 3, 4]),
+  ownership: values(["Public", "Investor"]),
+  durationMonths: (value) => Number.isSafeInteger(value) && value > 0,
 };
 const REQUESTS = {
   "scores/read": [scoreBoard],
   "scores/submit": [
     {
       ...scoreBoard,
+      ...room,
+      matchId: id,
       score: Number.isSafeInteger,
       companies: (value) =>
         Array.isArray(value) &&

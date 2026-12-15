@@ -40,7 +40,7 @@ export function facilityBuildConnectionMinute(
   const receipts = game.regionalConnections;
   return receipts?.find(
     ({ tileId, minute }) =>
-      tileId === facility.tileId && minute === facility.minuteCreated,
+      tileId === facility.tileId && minute <= facility.minuteCreated,
   )?.connectionMinute;
 }
 

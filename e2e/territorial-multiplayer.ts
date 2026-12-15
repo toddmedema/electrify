@@ -7,12 +7,44 @@ import {
   multiplayerOwnedTileIds,
   multiplayerTerritoryClaimable,
   multiplayerTerritoryTiles,
+  multiplayerTerritoryViews,
 } from "../src/helpers/MultiplayerTerritory";
-import { closeTileSurface, selectTerritoryMapTile } from "./layout";
+import { tileFitsFacility } from "../src/helpers/TerritoryTiles";
+import {
+  closeTileSurface,
+  panToTerritoryMapTile,
+  selectTerritoryMapTile,
+} from "./layout";
 
 type Actor = Pick<Page, "getByRole">;
 export const territorialMap = (page: Actor) =>
   page.getByRole("region", { name: "Territorial map workspace", exact: true });
+
+/** Find a legal Solar plot on the whole board, including virtualized tiles outside the camera. */
+export async function solarConnectionTarget(
+  page: Page,
+  game: GameType,
+  peakW: number,
+) {
+  const expansion = multiplayerTerritoryViews(game).find(
+    ({ tile, connectable, reserved }) =>
+      connectable &&
+      !reserved &&
+      tileFitsFacility(tile, { name: "Solar", fuel: "Sun", peakW }),
+  );
+  if (!expansion)
+    throw new Error(`No adjacent Solar plot on seed ${game.seed}`);
+  const target = await panToTerritoryMapTile(
+    page,
+    expansion.tile,
+    territorialMap(page),
+  );
+  await expect(target).toHaveAttribute("data-project-site", "connection");
+  await expect(target).toHaveAccessibleName(
+    /Total project cost.*Connection included/,
+  );
+  return target;
+}
 
 /** Pick the shortest neutral land route to the peer, then claim it through the map. */
 export async function claimToPeerBorder(

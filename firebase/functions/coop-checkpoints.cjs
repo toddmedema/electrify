@@ -303,6 +303,7 @@ async function publish(context, body) {
     gameSchema,
     scenarioDigest,
     stateDigest,
+    ...(fields.ranking && { ranking: fields.ranking }),
     seats: fields.seats,
     activeSeatIds: fields.activeSeatIds,
     savedAt: now,

@@ -150,6 +150,14 @@ const commandAction = (name: GameCommandName, payload: unknown) =>
   (COMMAND_ACTIONS[name] as (payload: unknown) => UnknownAction)(payload);
 
 function finishReadiness(world: World) {
+  // Opening offers promise instant construction. Once the clock starts,
+  // both companies must agree to an intertie on its new terms.
+  if (world.grids[0].multiplayer?.buildingStartingGrid)
+    for (const edge of world.edges) {
+      if (!edge.proposal) continue;
+      delete edge.crossing;
+      delete edge.proposal;
+    }
   world.readyRequired = false;
   world.ready = [];
   delete world.startingGridDeadline;
@@ -1042,10 +1050,15 @@ export function stepWorld(world: World): void {
 }
 
 /** One row per company whose run has ended, for the co-op result table. */
-function companyResults(
+export function companyResults(
   world: World,
-  companyName: CompanyName,
+  companyName?: CompanyName,
 ): CompanyResultType[] {
+  if (!companyName) {
+    const logos = worldUtilityLogos(world);
+    companyName = (id) => utilityLogoName(logos[id]);
+  }
+  const nameFor = companyName;
   return world.seats.flatMap((seat, i) => {
     const outcome = world.outcomes[seat.id];
     if (!outcome) return [];
@@ -1055,7 +1068,7 @@ function companyResults(
       {
         ...outcome,
         id: seat.id,
-        name: companyName(seat.id),
+        name: nameFor(seat.id),
         score: companyScore(grid, summary),
         location: grid.location,
         cash: currentTick(grid)?.cash ?? 0,

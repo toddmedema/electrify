@@ -1,3 +1,4 @@
+import { waitFor } from "@testing-library/react";
 import * as simulationData from "../../data/SimulationData";
 import * as workspace from "../base/MapWorkspaceLoader";
 import { initWeather } from "../../data/Weather";
@@ -5,7 +6,7 @@ import * as Weather from "../../data/Weather";
 import * as Economy from "../../data/Economy";
 import * as FuelPrices from "../../data/FuelPrices";
 import { createGame } from "../../testing/Simulator";
-import { LOCATIONS, TICKS_PER_MONTH } from "../../Constants";
+import { TICKS_PER_MONTH } from "../../Constants";
 import { tickState } from "../../reducers/Game";
 import { parseSave, serializeSave } from "../../SaveGame";
 import { currentTick } from "../../helpers/GameSelectors";
@@ -47,12 +48,12 @@ it("opens the replacement save while the old city is still downloading", async (
   store.dispatch(resume(game));
   const first = loading.load(game, onError);
   await new Promise((resolve) => setTimeout(resolve, 0));
-  const replacement = { ...game, location: LOCATIONS.LA };
+  // A Burlington acquisition ledger cannot move to Los Angeles. Use a real LA save.
+  const replacement = createGame({ scenarioId: 111, seed: 12345 });
   store.dispatch(resume(replacement));
   const second = loading.load(replacement, onError);
   try {
-    await new Promise((resolve) => setTimeout(resolve, 0));
-    expect(dispatch.mock.calls).toEqual([[loaded()]]);
+    await waitFor(() => expect(dispatch.mock.calls).toEqual([[loaded()]]));
   } finally {
     finish();
     await Promise.all([first, second]);

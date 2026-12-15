@@ -1,5 +1,7 @@
 import "./EventLog.scss";
 import { CouchPlayerText } from "../../couch/PlayerColor";
+import { facilityDestination } from "../../helpers/RegionalMap";
+import { isSoloRegionalGame } from "../../helpers/SoloMapVersion";
 import * as React from "react";
 import {
   Button,
@@ -123,9 +125,11 @@ const EventHistoryList = React.memo(function EventHistoryList({
   events,
   onSelect,
   tutorialOpeningId,
+  offMapIds,
 }: {
   events: GameEventType[];
   tutorialOpeningId?: number;
+  offMapIds: ReadonlySet<number>;
   onSelect: (target?: StoryActionTargetType) => void;
 }): React.JSX.Element {
   return (
@@ -156,7 +160,12 @@ const EventHistoryList = React.memo(function EventHistoryList({
             event.actionTarget.facilityId !== undefined && (
               <>
                 {" "}
-                · <strong>Show on map</strong>
+                ·{" "}
+                <strong>
+                  {offMapIds.has(event.actionTarget.facilityId)
+                    ? "Show in Fleet"
+                    : "Show on map"}
+                </strong>
               </>
             )}
         </EventCard>
@@ -320,6 +329,19 @@ export default function EventLog(props: Props): React.JSX.Element {
     game &&
     getScenario(game.scenarioId, game.customScenario)
       ?.retainCustomersDuringShortages;
+  // Keep the history memo stable as per-tick facility output changes.
+  const offMapKey = game?.facilities
+    .filter(
+      (f) =>
+        facilityDestination(isSoloRegionalGame(game), f, game.startingMonth) ===
+        "FLEET",
+    )
+    .map((f) => f.id)
+    .join(",");
+  const offMapIds = React.useMemo(
+    () => new Set(offMapKey ? offMapKey.split(",").map(Number) : []),
+    [offMapKey],
+  );
   const visibleEvents = React.useMemo(() => {
     const filtered = events.filter(
       (event) =>
@@ -650,6 +672,7 @@ export default function EventLog(props: Props): React.JSX.Element {
             )}
             <EventHistoryList
               events={visibleEvents}
+              offMapIds={offMapIds}
               onSelect={onSelect}
               tutorialOpeningId={tutorialOpening?.id}
             />
