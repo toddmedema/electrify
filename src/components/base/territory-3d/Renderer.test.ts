@@ -761,21 +761,22 @@ it("coalesces a software High animation when the previous draw missed a browser 
   renderer.dispose();
 });
 
+it("yields after a prolonged software High fence wait", () => {
+  const { renderer, gl } = setupSoftwareHigh();
+  gl.clientWaitSync.mockReturnValue(gl.TIMEOUT_EXPIRED);
+  flush(16);
+  flush(200);
+  gl.clientWaitSync.mockReturnValue(gl.CONDITION_SATISFIED);
+  flush(500);
+  flush(999);
+  expect(renderer.diagnostics().frames).toBe(1);
+  flush(1000);
+  expect(renderer.diagnostics().frames).toBe(2);
+  renderer.dispose();
+});
+
 it("lets other work run after a slow software High draw without delaying new map input", () => {
-  const gl = Object.assign(mockContext(), {
-    getExtension: () => ({ UNMASKED_RENDERER_WEBGL: 0x9246 }),
-    getParameter: () => "SwiftShader",
-  });
-  const { renderer } = setup(gl);
-  const instances = scene();
-  const view = {
-    ...frame,
-    width: 1920,
-    height: 1080,
-    graphicsQuality: "high" as const,
-  };
-  renderer.update(instances, view);
-  flush(0);
+  const { renderer, instances, view } = setupSoftwareHigh();
 
   // The previous draw and main-thread work occupied five nominal 100 ms
   // intervals. Don't immediately submit another decorative draw.

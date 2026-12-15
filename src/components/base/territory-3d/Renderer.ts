@@ -670,7 +670,8 @@ export class MapRenderer {
   private poseRevision = 0;
   private paintedAtmosphere: PaintedAtmosphere | undefined;
   private paintedAtmosphereAt: number | undefined;
-  private softwareHighResumeAt: number | undefined;
+  private softwareHighResumeAt = 0;
+  private softwareHighPending = false;
   private paintedFrame: MapFrame | undefined;
   private heldAtmosphere: PaintedAtmosphere | undefined;
   private atmosphereTransition:
@@ -1102,11 +1103,57 @@ export class MapRenderer {
     if (this.raf !== undefined)
       this.canvas.ownerDocument.defaultView?.cancelAnimationFrame(this.raf);
     this.raf = undefined;
-    this.softwareHighResumeAt = undefined;
+    this.softwareHighResumeAt = 0;
+    this.softwareHighPending = false;
     this.clock.resetTimestamp();
     this.wildfire.resetTimestamp();
     this.waterTimestamp = undefined;
     this.cloudTimestamp = undefined;
+  }
+
+  private shouldPaint(gl: WebGL2RenderingContext, timestamp: number): boolean {
+    const changed =
+      this.frame !== this.paintedFrame ||
+      this.instances !== this.sceneInstances;
+    const paintedAt = this.paintedAtmosphereAt;
+    const paced =
+      this.software &&
+      this.graphicsQuality === "high" &&
+      paintedAt !== undefined;
+    const due =
+      !paced ||
+      (timestamp >= paintedAt + SOFTWARE_HIGH_FRAME_MS &&
+        timestamp >= this.softwareHighResumeAt);
+    // Check the previous draw before the pacing delay can hide a busy GPU.
+    // Once the draw finishes, callbacks skipped for pacing aren't slow draws.
+    if (!changed && !this.softwareHighPending && !due) return false;
+    if (
+      !changed &&
+      this.animationFence &&
+      gl.clientWaitSync(this.animationFence, 0, 0) === gl.TIMEOUT_EXPIRED
+    ) {
+      if (paced)
+        this.softwareHighResumeAt = Math.max(
+          this.softwareHighResumeAt,
+          paintedAt + 2 * SOFTWARE_HIGH_FRAME_MS,
+        );
+      return false;
+    }
+    if (paced && this.softwareHighPending) {
+      this.softwareHighPending = false;
+      const elapsed = timestamp - paintedAt;
+      if (elapsed >= 2 * SOFTWARE_HIGH_FRAME_MS) {
+        // A forced game or camera paint still occupies the software renderer.
+        // Carry interrupted recovery across consecutive late frames.
+        const remaining = changed
+          ? Math.max(0, this.softwareHighResumeAt - paintedAt)
+          : 0;
+        this.softwareHighResumeAt =
+          timestamp + Math.min(remaining + elapsed, SOFTWARE_HIGH_MAX_YIELD_MS);
+        return changed;
+      }
+    }
+    return changed || due;
   }
 
   private animate = (timestamp: number): void => {
@@ -1115,43 +1162,10 @@ export class MapRenderer {
     const started = performance.now();
     try {
       const gl = this.gl!;
-      // Changes to the camera or game always paint on the next frame.
-      // Decorative animation uses elapsed time, so it can skip a busy frame.
-      if (
-        this.frame === this.paintedFrame &&
-        this.instances === this.sceneInstances
-      ) {
-        const softwareHighAge =
-          this.software &&
-          this.graphicsQuality === "high" &&
-          this.paintedAtmosphereAt !== undefined
-            ? timestamp - this.paintedAtmosphereAt
-            : undefined;
-        if (
-          (softwareHighAge !== undefined &&
-            (softwareHighAge < SOFTWARE_HIGH_FRAME_MS ||
-              timestamp < (this.softwareHighResumeAt ?? 0))) ||
-          (this.animationFence &&
-            gl.clientWaitSync(this.animationFence, 0, 0) === gl.TIMEOUT_EXPIRED)
-        ) {
-          this.schedule();
-          return;
-        }
-        // A slow software draw can occupy the whole nominal interval. Once
-        // the draw completes, yield a comparable window to input and forecast
-        // publication rather than keeping the renderer continuously busy.
-        if (
-          softwareHighAge !== undefined &&
-          softwareHighAge >= 2 * SOFTWARE_HIGH_FRAME_MS &&
-          this.softwareHighResumeAt === undefined
-        ) {
-          this.softwareHighResumeAt =
-            timestamp + Math.min(softwareHighAge, SOFTWARE_HIGH_MAX_YIELD_MS);
-          this.schedule();
-          return;
-        }
+      if (!this.shouldPaint(gl, timestamp)) {
+        this.schedule();
+        return;
       }
-      this.softwareHighResumeAt = undefined;
       if (this.animationFence) {
         gl.deleteSync(this.animationFence);
         this.animationFence = null;
@@ -1208,10 +1222,14 @@ export class MapRenderer {
         (allowed && this.wildfire.count) ||
         this.atmosphereTransition
       ) {
+        this.softwareHighPending = this.software && shaders.quality === "high";
+        if (!this.softwareHighPending) this.softwareHighResumeAt = 0;
         this.animationFence =
           gl.fenceSync?.(gl.SYNC_GPU_COMMANDS_COMPLETE, 0) ?? null;
         if (this.animationFence) gl.flush();
         this.schedule();
+      } else {
+        this.softwareHighResumeAt = 0;
       }
     } catch (_error) {
       this.fail();
