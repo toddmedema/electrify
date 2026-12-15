@@ -1433,25 +1433,23 @@ it("keeps phone targets large and unaffordable land inspectable without spending
   const cash = 1e6;
   const map = show(cash);
   const game = map.store.getState().game;
-  const site = regionalMapViews(game).find(
-    ({ tile, connectable, owned, facility }) =>
-      connectable &&
-      !owned &&
-      !facility &&
-      !tile.city &&
-      (regionalConnectionQuote(game, tile.id)?.price ?? 0) > cash,
-  )!.tile;
-  const tile = map.target(site.id);
+  const tile = map.candidates().find((button) => {
+    const quote = regionalConnectionQuote(game, idOf(button));
+    if (!quote) throw new Error(`Missing connection quote for ${idOf(button)}`);
+    return quote.price > cash;
+  });
+  if (!tile) throw new Error("No exposed unaffordable connection at 360px");
+  const id = idOf(tile);
   expect(Number.parseFloat(tile.style.width)).toBe(96);
   expect(Number.parseFloat(tile.style.height)).toBeGreaterThanOrEqual(44);
   expect(map.viewport).toHaveAttribute("data-camera-scale", "0.75");
   tap(tile);
-  expect(map.onSelect).toHaveBeenLastCalledWith(site.id, true);
+  expect(map.onSelect).toHaveBeenLastCalledWith(id, true);
   // The shared phone sheet occupies at most 62%; leave the selected hex above it.
   await waitFor(() => {
     expect(tileCenter(tile, map.stage).y).toBeLessThan(900 * 0.38);
   });
-  expect(ownsRegionalTile(map.store.getState().game, site.id)).toBe(false);
+  expect(ownsRegionalTile(map.store.getState().game, id)).toBe(false);
   expect(map.store.getState().game.regionalConnections).toBeUndefined();
 });
 
