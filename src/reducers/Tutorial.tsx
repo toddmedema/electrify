@@ -329,13 +329,9 @@ export const tutorialGateMiddleware: Middleware =
         );
         const steps = scenario && scenario.tutorialSteps;
         const step = steps && steps[stepIndex];
-        // Fleet can cancel the worked order while the lesson is inspecting
-        // connections. Also repair checkpoints saved between those actions.
-        if (
-          steps &&
-          (step?.id === "generators.inspectConnections" ||
-            step?.id === "generators.watchConstruction")
-        ) {
+        // Fleet can cancel the peaker before construction advances. Also
+        // repair checkpoints saved between cancellation and the rewind.
+        if (steps && step?.id === "generators.watchConstruction") {
           const order = steps.findIndex(
             (item) => item.id === "generators.orderPeaker",
           );

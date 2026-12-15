@@ -22,7 +22,6 @@ import { HEX_NEIGHBORS } from "./HexNeighbors";
 import {
   mapConnectionMode,
   mapConnectionQuote,
-  mapConnectionQuotes,
   ownsMapTile,
   unavailableMapConnectionReason,
 } from "./MapConnections";
@@ -77,7 +76,7 @@ describe("connecting tiles in every scenario", () => {
     (scenario) => {
       const game = richGame(createGame({ scenarioId: scenario.id, scenario }));
       expect(mapConnectionMode(game)).toBe("regional");
-      const quotes = mapConnectionQuotes(game, regionalMapViews(game));
+      const quotes = regionalConnectionQuotes(game, regionalMapViews(game));
       expect(quotes.size).toBeGreaterThan(0);
       const quote = [...quotes.values()][0];
       expect(quote.price).toBeGreaterThan(0);
@@ -480,7 +479,7 @@ describe("connecting tiles in every scenario", () => {
       expect(adjacent.tile.city).toBeFalsy();
       expect(["ocean", "lake", "river"]).not.toContain(adjacent.tile.terrain);
     }
-    const quote = mapConnectionQuotes(expanded, views).get(tileId);
+    const quote = regionalConnectionQuotes(expanded, views).get(tileId);
     return { expanded, adjacent, quote, tileId };
   }
 

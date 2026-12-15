@@ -18,6 +18,7 @@ import type { MenuCue } from "../audio/MenuFeedback";
 import type { CardNameType } from "../Types";
 import { setSpeed } from "../reducers/Game";
 import { navigate } from "../reducers/Card";
+import { snackbarDismiss } from "../reducers/UI";
 import { selectPresentedTutorialStep } from "../reducers/Tutorial";
 import {
   adjustInputRange,
@@ -295,9 +296,6 @@ export function startDesktopInput(
         const entry =
           (couchSeat ? mapViewport(inputScope()) : null) ??
           mapControls.find((control) =>
-            control.matches(".territoryMapBuyToggle"),
-          ) ??
-          mapControls.find((control) =>
             control.matches(".territoryMapLayerToggle"),
           );
         entry?.focus({ preventScroll: true });
@@ -474,22 +472,38 @@ export function startDesktopInput(
       const cardBefore = store.getState().card;
       if (!backInput() && !blocked && store.getState().card === cardBefore) {
         if (gameplay()) {
-          const dismiss = scope.querySelector<HTMLButtonElement>(
-            "[data-notification-front] [data-notification-dismiss]",
-          );
-          if (
-            dismiss &&
-            !dismiss.disabled &&
-            isVisibleInputElement(dismiss) &&
-            !activeTool(scope)
-          )
-            dismiss.click();
-          else if (!couchSeat)
-            document
-              .querySelector<HTMLElement>(
-                ".base_main:not([inert]) .gameMenuButton",
+          // Transient toasts clear before a notice that waits for a decision, so the notice
+          // is what the player acts on rather than covering news they have not seen.
+          const uiState = store.getState().ui;
+          const notices = [
+            ...(uiState.snackbar.open ? [uiState.snackbar] : []),
+            ...(uiState.snackbarQueue ?? []),
+          ];
+          const toast = !activeTool(scope)
+            ? notices.find(
+                (notice) => notice.routine && notice.id !== undefined,
               )
-              ?.click();
+            : undefined;
+          if (toast) {
+            store.dispatch(snackbarDismiss(toast.id!));
+          } else {
+            const dismiss = scope.querySelector<HTMLButtonElement>(
+              "[data-notification-front] [data-notification-dismiss]",
+            );
+            if (
+              dismiss &&
+              !dismiss.disabled &&
+              isVisibleInputElement(dismiss) &&
+              !activeTool(scope)
+            )
+              dismiss.click();
+            else if (!couchSeat)
+              document
+                .querySelector<HTMLElement>(
+                  ".base_main:not([inert]) .gameMenuButton",
+                )
+                ?.click();
+          }
         } else
           controls()
             .find((button) => button.getAttribute("aria-label") === "Back")

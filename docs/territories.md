@@ -72,10 +72,11 @@ Tower assembly progresses with the game clock. Wires appear once the tower is
 complete and has a live route to the grid. At that point, the tile can host
 facility construction.
 
-The **Rapid connection mode** icon displays prices and supports repeated purchases
-while the map stays open. Toggle it off, press Escape with focus on the map, or
-start planning a project to exit. Dragging, changing focus and using the arrow keys
-leave cash available.
+Select a vacant, connectable tile to see its price. **Connect** starts the work
+and leaves the map open. Dragging, changing focus and using the arrow keys
+never spend money. While a purchase awaits confirmation, its cost is reserved
+and the same site cannot be purchased twice. Once confirmed, the company pays
+immediately and can start another connection while the first tower is going up.
 
 Construction and paused projects reserve their cell immediately. Cities cannot be
 built over. Inland water supports only its designated hydro sites. Other rivers

@@ -7,7 +7,6 @@ import {
 import {
   ownsRegionalTile,
   regionalConnectionQuote,
-  regionalConnectionQuotes,
   type RegionalConnectionQuote,
 } from "./RegionalConnections";
 import {
@@ -42,37 +41,6 @@ export const mapConnectionQuote = (
       return regionalConnectionQuote(game, tileId);
   }
 };
-
-/** Quotes for the displayed board, sharing one ownership pass. */
-export function mapConnectionQuotes(
-  game: GameType,
-  views: readonly TerritoryTileView[],
-) {
-  switch (mapConnectionMode(game)) {
-    case "territorial":
-      return new Map(
-        views.flatMap(({ tile, connectable }) => {
-          const quote = connectable
-            ? multiplayerClaimQuote(game, tile.id)
-            : undefined;
-          return quote
-            ? [
-                [
-                  tile.id,
-                  {
-                    ...quote,
-                    benefit: "general" as const,
-                    customers: 0,
-                  },
-                ] as const,
-              ]
-            : [];
-        }),
-      );
-    case "regional":
-      return regionalConnectionQuotes(game, views);
-  }
-}
 
 export function ownsMapTile(game: GameType, tileId: TerritoryTileId): boolean {
   switch (mapConnectionMode(game)) {
