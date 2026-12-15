@@ -12,7 +12,6 @@ import {
   showMapFacilityStatus,
 } from "./layout";
 import { wToSliderTick } from "../src/helpers/BuildSizing";
-import { regionalMapViews } from "../src/helpers/RegionalMap";
 import { editSavedGame, readSavedGame, waitForSavedGame } from "./save-fixture";
 import { hexRadius } from "../src/data/RegionalGeography";
 import {
