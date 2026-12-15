@@ -1790,15 +1790,17 @@ function worldTileOwners(
       const seatId = world.seats[index].id;
       // A retired company's clock is frozen, so its unfinished connections
       // never finish: project its tiles as owned but unconnected.
-      const pending = isActive(world, seatId)
-        ? pendingTileConnections(grid)
-        : new Map();
+      const active = isActive(world, seatId);
+      const pending = pendingTileConnections(grid);
       return multiplayerOwnedTileIds(grid).map((id) => [
         id,
         {
           seat: seatId,
           name: utilityLogoName(utilityLogos[seatId]),
-          ...(pending.has(id) && { connection: pending.get(id) }),
+          ...(pending.has(id) &&
+            (active
+              ? { connection: pending.get(id) }
+              : { connectionHalted: true as const })),
         },
       ]);
     }),

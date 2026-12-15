@@ -1324,7 +1324,7 @@ export function multiplayerTerritoryViews(game: GameType): TerritoryTileView[] {
         ? (owner?.name ?? ownName ?? "")
         : (owner?.name ?? "Unclaimed territory"),
       owned,
-      developed: (owned || !!owner) && !connection,
+      developed: (owned || !!owner) && !connection && !owner?.connectionHalted,
       connection,
       connectable: canClaimTile(game, tile, own),
       operatingFacility,

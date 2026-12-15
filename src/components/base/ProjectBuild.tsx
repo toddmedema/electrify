@@ -32,6 +32,7 @@ import {
   type ReadyProjectSite,
   type ReadyRegionalHydroProject,
 } from "../../helpers/ProjectBuild";
+import { pendingTileConnections } from "../../helpers/TerritoryConnections";
 import { regionalOffMapHydroSites } from "../../helpers/RegionalMap";
 import {
   resilienceBuildOptions,
@@ -324,7 +325,14 @@ export default function ProjectBuild({
               {(connection || game.multiplayer?.territorial) && (
                 <div>
                   <dt>Connection</dt>
-                  <dd>{connection ? "Included" : "Connected"}</dd>
+                  <dd>
+                    {connection
+                      ? "Included"
+                      : readyTile &&
+                          pendingTileConnections(game).has(readyTile.id)
+                        ? "Pending"
+                        : "Connected"}
+                  </dd>
                 </div>
               )}
               {oil && (

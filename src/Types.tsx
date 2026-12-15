@@ -1800,6 +1800,7 @@ export interface GameType {
         {
           seat: string;
           name: string;
+          connectionHalted?: true;
           connection?: import("./helpers/TerritoryConnections").TileConnection;
         }
       >
