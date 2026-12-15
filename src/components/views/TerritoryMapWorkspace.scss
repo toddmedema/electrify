@@ -118,7 +118,6 @@
       transform: translateY(-50%);
     }
   }
-  &[data-municipal-city="true"] strong,
   .territoryMap[data-buy-mode="true"] & strong {
     pointer-events: none;
   }

@@ -1,4 +1,4 @@
-import { isUtilityExpansionGame } from "../helpers/ExpansionContext";
+import { utilityMarketFor } from "../helpers/UtilityMarket";
 import { getScenario } from "./Scenarios";
 import type {
   FrozenStartingIntertieAccessType,
@@ -245,11 +245,12 @@ export function accessContextForGame(
   const custom = game.customScenario;
   return {
     peers: game.multiplayer?.peers,
-    scenarioId: isUtilityExpansionGame(game)
-      ? 116
-      : game.customScenario
-        ? undefined
-        : game.scenarioId,
+    // A mod keeps the access allocations of the market scenario it is based on.
+    scenarioId: game.customScenario
+      ? utilityMarketFor(game)
+        ? game.customScenario.mod?.parameters.baseScenarioId
+        : undefined
+      : game.scenarioId,
     locationId: game.location.id,
     ...(custom?.mod && validFrozenStartingIntertieScenario(custom)
       ? { frozenStartingIntertieAccess: custom.startingIntertieAccess }
@@ -373,7 +374,7 @@ export function corridorsForGame(
       date: Pick<GameType["date"], "year">;
     },
 ) {
-  if (isUtilityExpansionGame(game)) return [];
+  if (utilityMarketFor(game)) return [];
   if (game.multiplayer) {
     const starting =
       getScenario(game.scenarioId, game.customScenario)?.startingInterties ||

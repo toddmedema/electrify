@@ -1,12 +1,7 @@
 import fs from "node:fs/promises";
 import path from "node:path";
 import { expect, Page, test } from "./fixtures";
-import {
-  openBuild,
-  openFleet,
-  openMapProjectCatalogue,
-  openPane,
-} from "./layout";
+import { openFleet, openMapProjectCatalogue, openPane } from "./layout";
 import { readShotRequest, ShotRequest } from "./shot-request";
 
 // Runner for `npm run shot`; see scripts/dev/shot.js. It starts the game and opens panes with
@@ -22,20 +17,14 @@ const TOOL_LABELS = {
 } as const;
 
 async function openView(page: Page, view: ShotRequest["view"]) {
-  const map = page.getByRole("region", {
-    name: /^(Regional|Territory) map workspace$/,
-  });
-  const territory = page.getByRole("region", {
-    name: "Territory map workspace",
-  });
+  const map = page.getByRole("region", { name: "Regional map workspace" });
   if (view === "facilities") {
     await openFleet(page);
   } else if (view === "map") {
     await expect(map.locator('canvas[data-renderer="ready"]')).toBeVisible();
   } else if (view === "build") {
     await expect(map).toBeVisible();
-    if (await territory.isVisible()) await openMapProjectCatalogue(page);
-    else await openBuild(page);
+    await openMapProjectCatalogue(page);
   } else {
     const label = TOOL_LABELS[view];
     await openPane(

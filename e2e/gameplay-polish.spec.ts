@@ -87,7 +87,7 @@ test("a tapped city gives more of the mobile inspector to its demand chart", asy
   await page.goto("/?scenario=116");
   await page.getByRole("button", { name: "Start game", exact: true }).click();
   const map = await returnToTerritoryMap(page);
-  await map.locator('[data-map-target="champlain:city"]').tap();
+  await map.locator('[data-map-target="frontier:0:0"]').tap();
   const inspector = page.getByRole("dialog", {
     name: "Burlington",
     exact: true,

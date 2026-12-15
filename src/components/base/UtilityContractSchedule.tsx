@@ -1,9 +1,10 @@
 import {
   agreementDate,
+  agreementUtilities,
   connectionAgreements,
-  INHERITED_CONNECTIONS,
+  utilityOwnedAt,
 } from "../../helpers/PowerAgreements";
-import type { UtilityId } from "../../Types";
+import { utilityMarketFor } from "../../helpers/UtilityMarket";
 import * as React from "react";
 import { Box, Typography } from "@mui/material";
 import type { GameType, UtilityTargetId } from "../../Types";
@@ -18,8 +19,9 @@ export default function UtilityContractSchedule({
   game: GameType;
   targetId?: UtilityTargetId;
 }) {
+  const market = utilityMarketFor(game);
   const plan = utilityPlanning(game, undefined, targetId);
-  if (!plan) return null;
+  if (!market || !plan) return null;
   return (
     <Box sx={{ mt: 2 }}>
       {!!plan.supplyChanges.length && (
@@ -48,14 +50,8 @@ export default function UtilityContractSchedule({
           </Box>
         </>
       )}
-      {(Object.keys(INHERITED_CONNECTIONS) as UtilityId[])
-        .filter(
-          (id) =>
-            id === "champlain" ||
-            game.utilityExpansion?.acquisitions.some(
-              (receipt) => receipt.targetId === id,
-            ),
-        )
+      {agreementUtilities(market)
+        .filter((id) => utilityOwnedAt(game, id, game.date.minute))
         .flatMap((id) =>
           connectionAgreements(game, id)
             .filter(
@@ -68,9 +64,9 @@ export default function UtilityContractSchedule({
               <Typography key={source.id} variant="body2" sx={{ mb: 1 }}>
                 {source.name}: signed replacement covers{" "}
                 {formatWatts(source.nominalW * source.deliverability)},{" "}
-                {agreementDate(source.startMinute)}–
-                {agreementDate(source.endMinute, true)}. Delivery feeds your
-                company power pool.
+                {agreementDate(source.startMinute, false, game.startingYear)}–
+                {agreementDate(source.endMinute, true, game.startingYear)}.
+                Delivery feeds your company power pool.
               </Typography>
             )),
         )}

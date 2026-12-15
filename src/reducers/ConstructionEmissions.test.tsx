@@ -27,7 +27,8 @@ import gameReducer, {
 import { GameType, GeneratorShoppingType } from "../Types";
 import { GENERATORS, constructionKgco2eCurve } from "../data/Facilities";
 import { corridorConstructionKgco2e } from "../data/IntertieAccess";
-import { inheritedUtilityForCorridor } from "../helpers/PowerAgreements";
+import { inheritedUtilityForCorridor } from "../helpers/UtilityMarket";
+import { ACROSS_THE_VALLEY_MARKET } from "../data/UtilityExpansion";
 import { TRANSMISSION_CORRIDORS } from "../data/AdjacentMarkets";
 import { validBuildFacility } from "../helpers/BuildValidation";
 import { store } from "../Store";
@@ -473,7 +474,7 @@ describe("construction emissions", () => {
     // metal-light per watt, because one circuit moves gigawatts. New construction stays
     // well under onshore wind's 0.42; inherited interfaces require no construction work.
     const inherited = TRANSMISSION_CORRIDORS.filter((c) =>
-      inheritedUtilityForCorridor(c.id),
+      inheritedUtilityForCorridor(ACROSS_THE_VALLEY_MARKET, c.id),
     );
     expect(inherited).toHaveLength(3);
     inherited.forEach((c) => {
@@ -481,7 +482,7 @@ describe("construction emissions", () => {
       expect(corridorConstructionKgco2e(c)).toBe(0);
     });
     TRANSMISSION_CORRIDORS.filter(
-      (c) => !inheritedUtilityForCorridor(c.id),
+      (c) => !inheritedUtilityForCorridor(ACROSS_THE_VALLEY_MARKET, c.id),
     ).forEach((c) => {
       expect(corridorConstructionKgco2e(c) / c.capacityW).toBeGreaterThan(0.02);
       expect(corridorConstructionKgco2e(c) / c.capacityW).toBeLessThan(0.3);

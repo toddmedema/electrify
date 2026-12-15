@@ -8,6 +8,9 @@ import { runMonths } from "../testing/SimulationTestHelpers";
 import { validUtilityExpansion } from "../helpers/ExpansionValidation";
 import cloneDeep from "lodash.clonedeep";
 import { createGame } from "../testing/Simulator";
+import { buyCompetitorRoutes } from "../testing/AcquisitionFixtures";
+import { assetSeller } from "../helpers/UtilityMarket";
+import { ACROSS_THE_VALLEY_MARKET as MARKET } from "../data/UtilityExpansion";
 import { copyOfficialGame } from "../testing/OfficialScenarioExecutionFixtures";
 import {
   MINUTES_PER_MONTH,
@@ -18,7 +21,6 @@ import {
 } from "../helpers/DateTime";
 import { currentTick } from "../helpers/GameSelectors";
 import {
-  INHERITED_CONNECTIONS,
   acceptAgreement,
   agreementDate,
   agreementIntervalMinutes,
@@ -104,6 +106,12 @@ it.each([
       expect.arrayContaining([expect.objectContaining({ id: `${blockId}:0` })]),
     );
     expect(powerAgreementQuote(game, blockId)).toBeUndefined();
+    // Wire land to the seller's border while the purchase delivers.
+    game = buyCompetitorRoutes(game, [targetId]);
+    runMonths(game, 3);
+    expect(entitlementSources(game, currentTick(game)!)).toEqual(
+      expect.arrayContaining([expect.objectContaining({ id: `${blockId}:0` })]),
+    );
     const settled = cloneDeep(
       game.transmission!.agreementAccounts!.find(
         (account) => account.agreementId === `${blockId}:0`,
@@ -117,7 +125,10 @@ it.each([
       ),
     );
     expect(
-      game.facilities.some((facility) => facility.territoryId === targetId),
+      game.facilities.some(
+        (facility) =>
+          assetSeller(MARKET, facility.startingAssetId)?.id === targetId,
+      ),
     ).toBe(true);
     expect(
       entitlementSources(game, currentTick(game)!).some(
@@ -499,18 +510,18 @@ it("owns exact inherited dates and calendar terms, including late signing and re
   game.date = getDateFromMinute(156 * MINUTES_PER_MONTH, 2005);
   const quote = powerAgreementQuote(game, "champlain-quebec")!;
   expect(quote.receipt).toMatchObject({
-    startMinute: agreementYearMinute(2020),
-    endMinute: agreementYearMinute(2030),
+    startMinute: agreementYearMinute(MARKET, 2020),
+    endMinute: agreementYearMinute(MARKET, 2030),
   });
   const before = connectionAgreements(
     game,
     "champlain",
-    agreementYearMinute(2020) - 15,
+    agreementYearMinute(MARKET, 2020) - 15,
   );
   const after = connectionAgreements(
     game,
     "champlain",
-    agreementYearMinute(2020),
+    agreementYearMinute(MARKET, 2020),
   );
   expect(
     before.find((source) => source.id === "champlain-nuclear")!.active,
@@ -536,15 +547,17 @@ it("owns exact inherited dates and calendar terms, including late signing and re
     financed: false,
     transferredCustomers: 159000,
   });
-  valley.transmission!.lines.push(inheritedConnection("valley-electric", 2));
+  valley.transmission!.lines.push(
+    inheritedConnection(MARKET, "valley-electric", 2),
+  );
   const valleySigned = sign(valley, "valley-nuclear");
   valleySigned.date = getDateFromMinute(180 * MINUTES_PER_MONTH, 2005);
   expect(
     powerAgreementQuote(valleySigned, "valley-nuclear")!.receipt,
   ).toMatchObject({
     cycle: 1,
-    startMinute: agreementYearMinute(2022),
-    endMinute: agreementYearMinute(2027),
+    startMinute: agreementYearMinute(MARKET, 2022),
+    endMinute: agreementYearMinute(MARKET, 2027),
   });
   valleySigned.date = getDateFromMinute(240 * MINUTES_PER_MONTH, 2005);
   expect(powerAgreementQuote(valleySigned, "valley-nuclear")).toBeUndefined();
@@ -570,7 +583,7 @@ it.each(["NONE", "SHORTAGES", "SHORTAGES_AND_STORAGE"] as const)(
     expect(now.entitlementImportedW).toBe(covered);
     expect(now.importedW).toBe(covered);
     const spot = adjacentMarketPricePerMWh(
-      INHERITED_CONNECTIONS.champlain,
+      MARKET.home.corridorId,
       intertieContextForGame(game),
       now.minute,
       now,
@@ -614,9 +627,6 @@ it("rejects impossible saved receipts and inherited provenance through the real 
     },
     (save: typeof raw) => {
       save.game.transmission.acceptedAgreements[0].blockId = "seller-forgery";
-    },
-    (save: typeof raw) => {
-      save.game.territoryNetwork.version = 1;
     },
     (save: typeof raw) => {
       save.game.transmission.acceptedAgreements[0].signingMarketPricePerMWh += 0.1;
@@ -673,14 +683,14 @@ it.each([20, -40])(
   (temperatureC) => {
     const game = playedAgreement();
     runMonths(game, 24);
-    expect(game.date.minute).toBe(agreementYearMinute(2020));
+    expect(game.date.minute).toBe(agreementYearMinute(MARKET, 2020));
     request(game, 400e6);
     const next = game.timeline[1];
     next.temperatureC = temperatureC;
     const sources = entitlementSources(game, next);
     const covered = sources.reduce((sum, source) => sum + source.capacityW, 0);
     const spot = adjacentMarketPricePerMWh(
-      INHERITED_CONNECTIONS.champlain,
+      MARKET.home.corridorId,
       intertieContextForGame(game),
       next.minute,
       next,
@@ -786,7 +796,10 @@ it("prorates half-open terms and records the final elapsed interval before expir
   expect(agreementIntervalMinutes(0, 15, 5, 10)).toBe(5);
   expect(agreementIntervalMinutes(0, 15, 15, 30)).toBe(0);
   const game = at(239);
-  game.date = getDateFromMinute(agreementYearMinute(2025) - TICK_MINUTES, 2005);
+  game.date = getDateFromMinute(
+    agreementYearMinute(MARKET, 2025) - TICK_MINUTES,
+    2005,
+  );
   // Keep the engine's clamped last monthly frame and completed-month ownership.
   game.monthlyHistory = Array.from(
     { length: 239 },
@@ -800,7 +813,8 @@ it("prorates half-open terms and records the final elapsed interval before expir
   const accounts = cloneDeep(game.transmission!.agreementAccounts);
   expect(
     accounts!.every(
-      (account) => account.accountedThroughMinute === agreementYearMinute(2025),
+      (account) =>
+        account.accountedThroughMinute === agreementYearMinute(MARKET, 2025),
     ),
   ).toBe(true);
   expect(accounts!.every((account) => account.months.length === 1)).toBe(true);
@@ -835,7 +849,9 @@ it("uses the dispatch timestamp's shared physical supply when an agreement inter
     financed: false,
     transferredCustomers: 159000,
   });
-  game.transmission!.lines.push(inheritedConnection("valley-electric", 2));
+  game.transmission!.lines.push(
+    inheritedConnection(MARKET, "valley-electric", 2),
+  );
   game.monthlyHistory = Array.from(
     { length: 96 },
     () => ({ year: 2012, month: 12 }) as (typeof game.monthlyHistory)[number],
@@ -855,7 +871,7 @@ it("uses the dispatch timestamp's shared physical supply when an agreement inter
   const now = currentTick(game)!;
   expect(now.minute % MINUTES_PER_MONTH).toBe(17 * 60);
   const pool = physicalNeighborImportSupplyW(
-    INHERITED_CONNECTIONS.champlain,
+    MARKET.home.corridorId,
     intertieContextForGame(game),
     now.minute,
     now,
@@ -929,7 +945,7 @@ it.each([20, -40])(
     const game = at();
     currentTick(game)!.temperatureC = temperatureC;
     const spot = adjacentMarketPricePerMWh(
-      INHERITED_CONNECTIONS.champlain,
+      MARKET.home.corridorId,
       intertieContextForGame(game),
       game.date.minute,
       currentTick(game)!,
@@ -975,7 +991,7 @@ it("indexes each signed ceiling from its own signing CPI", () => {
   const sources = connectionAgreements(
     game,
     "champlain",
-    agreementYearMinute(2020),
+    agreementYearMinute(MARKET, 2020),
   );
   expect(
     sources.find(
@@ -988,7 +1004,7 @@ it("indexes each signed ceiling from its own signing CPI", () => {
       agreementPrice(game, source.pricePerMWh, quote.receipt.acceptedMinute),
     ).toBeCloseTo(quote.receipt.signingMarketPricePerMWh!, 10);
   }
-  const futureMinute = agreementYearMinute(2021);
+  const futureMinute = agreementYearMinute(MARKET, 2021);
   const market = jest
     .spyOn(Transmission, "adjacentMarketPricePerMWh")
     .mockReturnValue(500);
@@ -1207,7 +1223,7 @@ it("bills the month once with zero demand and rejects forged weighted meters", (
 it("allows all canonical annual renewal cycles beyond the old six-receipt limit", () => {
   const game = at();
   for (let i = 0; i < 5; i++) {
-    game.date = getDateFromMinute(agreementYearMinute(2018 + i), 2005);
+    game.date = getDateFromMinute(agreementYearMinute(MARKET, 2018 + i), 2005);
     for (const blockId of ["champlain-nuclear", "champlain-quebec"]) {
       const quote = powerAgreementQuote(game, blockId, 1)!;
       expect(quote).toBeDefined();
@@ -1411,8 +1427,15 @@ it("keeps the closing minimum in the finance projection when the current frame i
 });
 
 it("retains settled agreement accounts and the closing month when acquiring a territory", () => {
-  let game = at(0);
+  // Connections finish in one month at Intern, when the forecast below closes that month.
+  let game = createGame({
+    scenarioId: 116,
+    seed: 12345,
+    difficulty: "Intern",
+  });
   currentTick(game)!.cash = 10e9;
+  game = buyCompetitorRoutes(game, ["valley-electric"]);
+  const start = game.date.minute;
 
   game.facilities = [];
   game.timeline.forEach((tick) => {
@@ -1428,13 +1451,14 @@ it("retains settled agreement accounts and the closing month when acquiring a te
     97,
     TICK_MINUTES,
     (state, tick) => {
-      if (tick.minute === MINUTES_PER_MONTH) settled = copyOfficialGame(state);
+      if (tick.minute === start + MINUTES_PER_MONTH)
+        settled = copyOfficialGame(state);
     },
   );
   expect(settled).toBeDefined();
   game = settled!;
   game.timeline = timeline;
-  game.date = getDateFromMinute(MINUTES_PER_MONTH, game.startingYear);
+  game.date = getDateFromMinute(start + MINUTES_PER_MONTH, game.startingYear);
   const before = cloneDeep(currentTick(game)!);
   expect(before.agreementClosingExpenses!["0"]).toBeGreaterThan(0);
   expect(

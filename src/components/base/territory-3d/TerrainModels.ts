@@ -75,6 +75,9 @@ const LAKE_BULGES = [
   [0.035, 0.05, 0.045, 0.025, 0.05, 0.035],
 ] as const;
 const LAKE_SIDE_STEPS = 6;
+/** Where a lake city's shore may lie, deepest first, as a share of the way to
+ * each landward side. A tight pond can't take the deeper ones. */
+const WATERFRONT_SHORES = [0.15, 0.3, 0.44] as const;
 const DESERT_SOIL: readonly (readonly [GroundPoint, RGB])[] = [
   [[-0.13, 0.06], rgb("#C3A477")],
   [[0.15, 0.15], rgb("#E3C596")],
@@ -736,6 +739,9 @@ function lakeBankColors(turf: RGB, beach: number, river = 0) {
   };
 }
 
+/** The dry sides that reach into a lake city's tile, and how far. */
+type Waterfront = { sides: ReadonlySet<number>; shore: number };
+
 type LakeBankSample = ReturnType<typeof lakeBankColors> & {
   rim: GroundPoint;
   bed: GroundPoint;
@@ -772,6 +778,7 @@ function lakeBank(
   lakeEdges: number,
   variant: number,
   turf: RGB,
+  landward: Waterfront,
 ) {
   const [firstLeft, start] = waterMouth(first, lakeEdges);
   const [end, lastRight] = waterMouth(last, lakeEdges);
@@ -781,7 +788,14 @@ function lakeBank(
   for (let step = 1; step < sides; step++) {
     const side = (first + step) % 6;
     const mid = lerp(HEX[side], HEX[(side + 1) % 6], 0.5);
-    guides.push(scaled(mid, LAKE_CORNERS[variant][side] + 0.04));
+    guides.push(
+      scaled(
+        mid,
+        landward.sides.has(side)
+          ? landward.shore
+          : LAKE_CORNERS[variant][side] + 0.04,
+      ),
+    );
   }
   guides.push(end);
   const directions = guides.map((_, i): GroundPoint => {
@@ -862,19 +876,74 @@ function lakeBank(
   return samples;
 }
 
-function connectedLake(
-  floor: GroundBuilder,
-  water: MeshBuilder,
-  ports: number,
+/**
+ * The dry sides of a lake city that reach into the tile. They are the ones turned
+ * away from open water on a single bank, so a river still has room to pass it:
+ * the longest such bank, and the northern one of a pair, which the camera sees
+ * across the water. */
+function landwardSides(
+  edges: readonly number[],
+  lakeEdges: number,
+): ReadonlySet<number> {
+  const facing = (side: number): GroundPoint =>
+    // Side midpoints sit half a tile out.
+    scaled(lerp(HEX[side], HEX[(side + 1) % 6], 0.5), 2);
+  const sum = (sides: readonly number[]) =>
+    sides.reduce<GroundPoint>(
+      ([x, z], side) => [x + facing(side)[0], z + facing(side)[1]],
+      [0, 0],
+    );
+  const water = sum(
+    HEX.flatMap((_, side) => (lakeEdges & (1 << side) ? [side] : [])),
+  );
+  const open = Math.hypot(...water) < 0.5 ? sum(edges) : water;
+  const length = Math.hypot(...open);
+  const awayFromWater = (side: number) => {
+    const [x, z] = facing(side);
+    return length < 0.5 || (x * open[0] + z * open[1]) / length < -0.25;
+  };
+  const banks = edges.map((first, index) => {
+    const last = edges[(index + 1) % edges.length];
+    const sides: number[] = [];
+    for (let side = (first + 1) % 6; side !== last; side = (side + 1) % 6)
+      sides.push(side);
+    return sides.filter(awayFromWater);
+  });
+  const [city] = banks.sort(
+    (a, b) => b.length - a.length || sum(a)[1] - sum(b)[1],
+  );
+  return new Set(city);
+}
+
+/** No side of the outline crosses another. */
+function isSimple(outline: readonly GroundPoint[]) {
+  const end = (i: number) => outline[(i + 1) % outline.length];
+  return outline.every((a, i) =>
+    outline.every((c, j) => {
+      if (j <= i + 1 || (i === 0 && j === outline.length - 1)) return true;
+      const b = end(i),
+        d = end(j);
+      return (
+        turn(a, b, c) * turn(a, b, d) >= 0 || turn(c, d, a) * turn(c, d, b) >= 0
+      );
+    }),
+  );
+}
+
+/** Each bank of a connected lake, and the outline of the water between them. */
+function lakeOutline(
+  edges: readonly number[],
   lakeEdges: number,
   variant: number,
+  turf: RGB,
+  landward: Waterfront,
 ) {
-  const edges = HEX.flatMap((_, edge) => (ports & (1 << edge) ? [edge] : []));
   const basin: GroundPoint[] = [];
   const colors = new Map<GroundPoint, RGB>();
+  const banks: { patch: GroundPoint[]; bank: LakeBankSample[] }[] = [];
   for (const [index, first] of edges.entries()) {
     const last = edges[(index + 1) % edges.length];
-    const bank = lakeBank(first, last, lakeEdges, variant, floor.turf);
+    const bank = lakeBank(first, last, lakeEdges, variant, turf, landward);
     if (!bank.length) {
       // Three lake tiles share this submerged corner. There is no bank here.
       basin.push(HEX[(first + 1) % 6]);
@@ -891,14 +960,46 @@ function connectedLake(
         .reverse()
         .map(({ rim }) => rim),
     );
-    shorelineSurface(floor, patch, floor.turf);
-
-    for (const [i, a] of bank.entries()) {
-      const b = bank[i + 1];
+    banks.push({ patch, bank });
+    for (const a of bank) {
       basin.push(a.shallow);
       colors.set(a.shallow, a.deep);
-      if (b) lakeBankStrip(floor, water, a, b);
     }
+  }
+  return { banks, basin, colors };
+}
+
+function connectedLake(
+  floor: GroundBuilder,
+  water: MeshBuilder,
+  ports: number,
+  lakeEdges: number,
+  variant: number,
+  waterfront: boolean,
+) {
+  const edges = HEX.flatMap((_, edge) => (ports & (1 << edge) ? [edge] : []));
+  const outline = (landward: Waterfront) =>
+    lakeOutline(edges, lakeEdges, variant, floor.turf, landward);
+  let shape: ReturnType<typeof lakeOutline> | undefined;
+  if (waterfront) {
+    const sides = landwardSides(edges, lakeEdges);
+    for (const shore of WATERFRONT_SHORES) {
+      const candidate = outline({ sides, shore });
+      if (
+        isSimple(candidate.basin) &&
+        candidate.banks.every(({ patch }) => isSimple(patch))
+      ) {
+        shape = candidate;
+        break;
+      }
+    }
+  }
+  const { banks, basin, colors } =
+    shape ?? outline({ sides: new Set(), shore: 0 });
+  for (const { patch, bank } of banks) {
+    shorelineSurface(floor, patch, floor.turf);
+    for (let i = 1; i < bank.length; i++)
+      lakeBankStrip(floor, water, bank[i - 1], bank[i]);
   }
   shorelineSurface(water, basin, (p) => colors.get(p) ?? LAKE_WATER);
 }
@@ -909,9 +1010,10 @@ function lake(
   ports: number,
   variant: number,
   lakeEdges: number,
+  waterfront: boolean,
 ) {
   if (ports) {
-    connectedLake(floor, water, ports, lakeEdges, variant);
+    connectedLake(floor, water, ports, lakeEdges, variant, waterfront);
     return;
   }
   const corners = LAKE_CORNERS[variant];
@@ -928,9 +1030,11 @@ function lake(
       const direction: GroundPoint = [Math.cos(angle), Math.sin(angle)];
       // Wide coves expose more sediment than the steeper headlands.
       const radius =
-        GROUND_RADIUS *
+        (GROUND_RADIUS *
           (corners[side] + (corners[next] - corners[side]) * smooth) +
-        bulges[side] * Math.sin(Math.PI * t) ** 2;
+          bulges[side] * Math.sin(Math.PI * t) ** 2) *
+        // A pond under a city gives up its northern half.
+        (waterfront ? 0.78 + 0.22 * direction[1] : 1);
       const rim = scaled(direction, radius);
       const bed = scaled(direction, radius - (0.09 + 0.095 * beach));
       samples.push({
@@ -999,6 +1103,7 @@ function build(
   foothillEdges = 0,
   hillSite?: HillSite,
   detailedFarms = false,
+  waterfront = false,
 ): MapModel {
   const clear =
     ((terrain === "plains" ? FARM_CLEAR_WIDTHS : CLEAR_WIDTHS)[bucket] ?? 0) /
@@ -1030,7 +1135,7 @@ function build(
       river(floor, water, mask, variant);
       break;
     case "lake":
-      lake(floor, water, mask, variant, lakeEdges);
+      lake(floor, water, mask, variant, lakeEdges, waterfront);
       break;
     case "ocean":
       // The ocean shader derives depth, texture and foam from nearby land.
@@ -1136,7 +1241,7 @@ function build(
   const groundKey = climate === "temperate" ? "" : `:${climate}`;
   const contact = contacts && contactShadowPart(contacts);
   return {
-    key: `terrain:${terrain}:${bucket}:${mask}${hillSite ? `:${hillSite.q},${hillSite.r}` : ""}${variant ? `:${variant}` : ""}${lakeEdges ? `:lake:${lakeEdges}` : ""}${foothillEdges ? `:foothills:${foothillEdges}` : ""}${groundKey}${detailedFarms ? ":high" : ""}`,
+    key: `terrain:${terrain}:${bucket}:${mask}${hillSite ? `:${hillSite.q},${hillSite.r}` : ""}${variant ? `:${variant}` : ""}${lakeEdges ? `:lake:${lakeEdges}` : ""}${waterfront ? ":waterfront" : ""}${foothillEdges ? `:foothills:${foothillEdges}` : ""}${groundKey}${detailedFarms ? ":high" : ""}`,
     parts: [
       {
         mesh: floorMesh,
@@ -1290,7 +1395,8 @@ export function getTerrainModel(
       : terrain === "lake"
         ? variant
         : 0;
-  const shape = lakeEdges * 4 + modelVariant;
+  const waterfront = terrain === "lake" && !!options?.waterfront;
+  const shape = lakeEdges * 4 + modelVariant + (waterfront ? 256 : 0);
   const index = (shape * CLEAR_WIDTHS.length + bucket) * 64 + ports;
   return (cache.models[terrain][index] ??= build(
     climate,
@@ -1300,5 +1406,9 @@ export function getTerrainModel(
     ports,
     modelVariant,
     lakeEdges,
+    0,
+    undefined,
+    false,
+    waterfront,
   ));
 }

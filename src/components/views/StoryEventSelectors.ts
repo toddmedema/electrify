@@ -1,10 +1,12 @@
 import {
-  UTILITY_AREAS,
-  UTILITY_CONTRACT_END_YEAR,
-} from "../../data/UtilityExpansion";
+  hasUtilityMarket,
+  marketUtility,
+  utilityMarketFor,
+} from "../../helpers/UtilityMarket";
 import { utilityPlanning } from "../../helpers/UtilityPlanning";
 import {
-  AGREEMENT_SIGNING_END_MINUTE,
+  agreementSigningEndMinute,
+  agreementUtilities,
   connectionAgreements,
   utilityOwnedAt,
 } from "../../helpers/PowerAgreements";
@@ -12,7 +14,6 @@ import { formatWatts } from "../../helpers/Format";
 import {
   AppStateType,
   GameType,
-  UtilityId,
   ConceptNameType,
   GameEventImportanceType,
   StoryActionTargetType,
@@ -65,8 +66,9 @@ export function selectUpcomingStoryEvents(
 
 /** Calendar changes formerly listed in scenario details use the shared event timeline. */
 function upcomingUtilityEvents(game: GameType): UpcomingStoryEventType[] {
+  const market = utilityMarketFor(game);
   const plan = utilityPlanning(game);
-  if (!plan) return [];
+  if (!market || !plan) return [];
   const dated = (startsMinute: number) => {
     const date = getDateFromMinute(startsMinute, game.startingYear);
     return { startsMinute, label: `Expected ${date.month} ${date.year}` };
@@ -82,15 +84,15 @@ function upcomingUtilityEvents(game: GameType): UpcomingStoryEventType[] {
           : `${source.name} will fall to ${formatWatts(source.nominalW * source.deliverability)} deliverable`,
       )
       .join(". ")}. ${
-      change.year === UTILITY_CONTRACT_END_YEAR
-        ? `If you keep playing, build replacement supply or sign a trade that starts before January ${UTILITY_CONTRACT_END_YEAR}.`
+      change.year === market.contractEndYear
+        ? `If you keep playing, build replacement supply or sign a trade that starts before January ${market.contractEndYear}.`
         : "Build replacement supply or look for offers in Trade."
     }`,
     concept: "forecast",
     importance: "NOTABLE",
     actionTarget: { card: "INSIGHTS", layer: "SUPPLY_DEMAND" },
   }));
-  for (const id of Object.keys(UTILITY_AREAS) as UtilityId[]) {
+  for (const id of agreementUtilities(market)) {
     if (!utilityOwnedAt(game, id, game.date.minute)) continue;
     for (const source of connectionAgreements(game, id).filter(
       (agreement) => agreement.direction === "buy" && !agreement.inherited,
@@ -103,12 +105,12 @@ function upcomingUtilityEvents(game: GameType): UpcomingStoryEventType[] {
         events.push({
           key: `utility:agreement:${source.id}:${phase}`,
           ...dated(startsMinute),
-          title: `${UTILITY_AREAS[id].name}: ${source.name} ${phase === "start" ? "begins" : "ends"}`,
+          title: `${marketUtility(market, id)?.name}: ${source.name} ${phase === "start" ? "begins" : "ends"}`,
           message:
             phase === "start"
               ? `Your signed trade will start delivering up to ${formatWatts(source.nominalW * source.deliverability)}.`
               : `Your signed trade for up to ${formatWatts(source.nominalW * source.deliverability)} will end. ${
-                  source.endMinute < AGREEMENT_SIGNING_END_MINUTE
+                  source.endMinute < agreementSigningEndMinute(market)
                     ? "Build replacement supply or look for offers in Trade."
                     : "Plan enough generation to cover the lost supply."
                 }`,
@@ -130,7 +132,8 @@ function computeUpcomingStoryEvents(
     getScenario(game.scenarioId, game.customScenario),
     game,
   );
-  if (!game.loadAdditions?.length && !rules) return NO_UPCOMING;
+  if (!game.loadAdditions?.length && !rules && !hasUtilityMarket(game))
+    return NO_UPCOMING;
   const fleetKey = game.facilities
     .map((facility) =>
       [
