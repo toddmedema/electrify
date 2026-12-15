@@ -1301,6 +1301,7 @@ test("co-op forecasts both companies and publishes a team win to the setup high 
   }
   await campaign.fixture.replaceCheckpoint(saved, roomId);
   await campaign.resume(host);
+  const names = await Promise.all(campaign.players.map(matchCompanyName));
   for (const page of campaign.players) {
     const panel = page.getByRole("region", { name: "Scenario", exact: true });
     await openPane(
@@ -1309,12 +1310,10 @@ test("co-op forecasts both companies and publishes a team win to the setup high 
     );
     const outlook = panel.getByRole("region", { name: "Team score outlook" });
     await expect(outlook).toContainText("Combined score now");
-    await expect(
-      outlook.getByRole("listitem").filter({ hasText: "SolarSam" }),
-    ).toContainText("Projected win");
-    await expect(
-      outlook.getByRole("listitem").filter({ hasText: "WindyWren" }),
-    ).toContainText("Projected win");
+    for (const name of names)
+      await expect(
+        outlook.getByRole("listitem").filter({ hasText: name }),
+      ).toContainText("Projected win");
   }
   await Promise.all(
     campaign.players.map((page) =>
@@ -1342,7 +1341,7 @@ test("co-op forecasts both companies and publishes a team win to the setup high 
   await result.getByRole("button", { name: "Return to lobby" }).click();
   const board = host.getByRole("region", { name: "Co-op high scores" });
   await expect(
-    board.getByRole("row", { name: /1 SolarSam · WindyWren/ }),
+    board.getByRole("row", { name: `1 ${names.join(" · ")}` }),
   ).toBeVisible();
   await reviewScreenshot(board, {
     path: test.info().outputPath("coop-score-board.png"),

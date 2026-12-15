@@ -5,7 +5,7 @@ import { join } from "path";
 import { LocalCoopSaveStore } from "../../electron/local-coop-storage.cjs";
 import * as nativeCodec from "../../electron/coop-codec.cjs";
 import cloneDeep from "lodash.clonedeep";
-import { loadSimData } from "../testing/SimData";
+import { getSimLocation, loadSimData } from "../testing/SimData";
 import { utilityLogoName } from "../data/UtilityLogos";
 import { getHydroAvailability } from "../data/HydroSites";
 import { getBuildFacilityQuote } from "../data/Facilities";
@@ -151,6 +151,7 @@ test.each(["SF", "Detroit"])(
         customScenario: {
           ...COOP_TEST_SPEC.customScenario!,
           locationId,
+          location: getSimLocation(locationId),
           facilities: [project],
         },
       },
