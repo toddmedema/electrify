@@ -22,10 +22,17 @@ export type TileConnection = {
 export const AWAITING_TILE_CONNECTION = Number.MIN_VALUE;
 
 export function facilityBuildConnectionMinute(
-  game: Pick<GameType, "territoryNetwork" | "regionalConnections">,
+  game: Pick<
+    GameType,
+    "territoryNetwork" | "regionalConnections" | "multiplayer" | "difficulty"
+  >,
   facility: Pick<GameType["facilities"][number], "tileId" | "minuteCreated">,
 ): number | undefined {
   if (!facility.tileId) return undefined;
+  const claim = game.multiplayer?.territorial?.claims.find(
+    ({ tileId }) => tileId === facility.tileId,
+  );
+  if (claim) return claim.minute + tileConnectionDuration(game.difficulty);
   const receipts =
     game.territoryNetwork?.tilePurchases ?? game.regionalConnections;
   return receipts?.find(
@@ -37,7 +44,7 @@ export function facilityBuildConnectionMinute(
 /** Valley receipts and regional-map receipts share one construction clock. */
 export function pendingTileConnections(
   game: Pick<GameType, "date" | "difficulty" | "territoryNetwork"> &
-    Partial<Pick<GameType, "regionalConnections">>,
+    Partial<Pick<GameType, "regionalConnections" | "multiplayer">>,
 ): ReadonlyMap<TerritoryTileId, TileConnection> {
   const result = new Map<TerritoryTileId, TileConnection>();
   const receipts: readonly {
@@ -47,6 +54,13 @@ export function pendingTileConnections(
   }[] = [
     ...(game.territoryNetwork?.tilePurchases ?? []),
     ...(game.regionalConnections ?? []),
+    ...(game.multiplayer?.territorial?.claims ?? []).map(
+      ({ tileId, minute }) => ({
+        tileId,
+        minute,
+        connectionMinute: minute + tileConnectionDuration(game.difficulty),
+      }),
+    ),
   ];
   for (const { tileId, minute, connectionMinute } of receipts) {
     if (connectionMinute !== undefined && connectionMinute > game.date.minute)

@@ -1,3 +1,8 @@
+import {
+  pendingTileConnections,
+  tileConnectionDuration,
+} from "./TerritoryConnections";
+import { MINUTES_PER_MONTH } from "./DateTime";
 import { isCityTerrain } from "./CityTerrain";
 import {
   type CitySizeType,
@@ -974,11 +979,15 @@ const canClaimTile = (
   !owned.has(tile.id) &&
   neighbors(tile).some((neighbor) => owned.has(neighbor));
 
-function quoteClaim(tile: BoardTile) {
+function quoteClaim(game: GameType, tile: BoardTile) {
+  const duration = tileConnectionDuration(game.difficulty);
   const price = claimPrice[tile.terrain];
   return {
     tileId: tile.id,
     price,
+    territorial: true as const,
+    buildMonths: duration / MINUTES_PER_MONTH,
+    connectionMinute: game.date.minute + duration,
     quoteKey: `territorial-v1:${tile.id}:${price}`,
   };
 }
@@ -990,7 +999,7 @@ export function multiplayerClaimQuote(game: GameType, id: unknown) {
     !canClaimTile(game, tile, new Set(multiplayerOwnedTileIds(game)))
   )
     return undefined;
-  return quoteClaim(tile);
+  return quoteClaim(game, tile);
 }
 
 export function multiplayerAdjacentClaimQuotes(game: GameType) {
@@ -998,7 +1007,7 @@ export function multiplayerAdjacentClaimQuotes(game: GameType) {
   if (!board) return [];
   const owned = new Set(multiplayerOwnedTileIds(game));
   return [...board.byId.values()].flatMap((tile) =>
-    canClaimTile(game, tile, owned) ? [quoteClaim(tile)] : [],
+    canClaimTile(game, tile, owned) ? [quoteClaim(game, tile)] : [],
   );
 }
 
@@ -1032,11 +1041,24 @@ export function withMultiplayerProjectClaims(
   };
 }
 
-export function multiplayerBorderConnection(gameA: GameType, gameB: GameType) {
+export function multiplayerBorderConnection(
+  gameA: GameType,
+  gameB: GameType,
+  completedBy?: number,
+) {
   const board = territories(gameA);
   if (!board || !gameB.multiplayer?.territorial) return undefined;
-  const ownedB = new Set(multiplayerOwnedTileIds(gameB));
-  const ownedA = multiplayerOwnedTileIds(gameA).sort();
+  const eligible = (game: GameType) => {
+    if (completedBy === undefined) return multiplayerOwnedTileIds(game);
+    const { startingTileIds, claims } = game.multiplayer!.territorial!;
+    const cutoff = completedBy - tileConnectionDuration(game.difficulty);
+    return [
+      ...startingTileIds,
+      ...claims.filter((c) => c.minute <= cutoff).map((c) => c.tileId),
+    ];
+  };
+  const ownedB = new Set(eligible(gameB));
+  const ownedA = eligible(gameA).sort();
   for (const id of ownedA) {
     const tile = board.byId.get(id);
     if (!tile) continue;
@@ -1170,6 +1192,7 @@ export function multiplayerTerritoryViews(game: GameType): TerritoryTileView[] {
   const state = game.multiplayer?.territorial;
   if (!state) return [];
   const own = new Set(multiplayerOwnedTileIds(game));
+  const pending = pendingTileConnections(game);
   const reservoirSites = new Set(
     game.multiplayer?.tileReservoirs ?? game.commissionedHydroSiteIds,
   );
@@ -1188,6 +1211,7 @@ export function multiplayerTerritoryViews(game: GameType): TerritoryTileView[] {
   return tiles.map((tile) => {
     const owned = own.has(tile.id);
     const owner = game.multiplayer?.tileOwners?.[tile.id];
+    const connection = owned ? pending.get(tile.id) : owner?.connection;
     const operatingFacility = facilities.get(tile.id);
     const facility =
       operatingFacility ?? game.multiplayer?.tileFacilities?.[tile.id];
@@ -1201,7 +1225,8 @@ export function multiplayerTerritoryViews(game: GameType): TerritoryTileView[] {
         ? (owner?.name ?? ownName ?? "")
         : (owner?.name ?? "Unclaimed territory"),
       owned,
-      developed: owned || !!owner,
+      developed: (owned || !!owner) && !connection,
+      connection,
       connectable: canClaimTile(game, tile, own),
       operatingFacility,
       facility,

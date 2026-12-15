@@ -1603,18 +1603,39 @@ function expansionPath(world: World, from = 0, to = 1) {
 }
 
 test.each([2, 3, 4])(
-  "starts %i companies on one disjoint board without free interties",
+  "starts %i companies with trade only between adjoining opening tiles",
   (count) => {
     const world = create(count);
     const initial = world.grids.map(multiplayerOwnedTileIds);
     expect(new Set(initial.flat()).size).toBe(initial.flat().length);
     expect(initial).toEqual(create(count).grids.map(multiplayerOwnedTileIds));
     expect(world.edges).toHaveLength((count * (count - 1)) / 2);
-    expect(
-      world.edges.every(({ ratingW, flowW }) => ratingW === 0 && flowW === 0),
-    ).toBe(true);
+    for (const edge of world.edges) {
+      const [a, b] = [edge.a, edge.b].map(
+        (id) => world.grids[world.seats.findIndex((seat) => seat.id === id)],
+      );
+      const touching = multiplayerOwnedTileIds(a).some((here) =>
+        multiplayerOwnedTileIds(b).some(
+          (there) =>
+            territoryHexDistance(
+              multiplayerTerritoryTile(a, here)!,
+              multiplayerTerritoryTile(b, there)!,
+            ) === 1,
+        ),
+      );
+      expect(edge).toMatchObject({
+        disabled: !touching,
+        flowW: 0,
+        ratingW: touching ? edge.capacityW : 0,
+      });
+      for (const grid of [a, b])
+        expect(
+          grid.transmission!.lines.some(
+            (l) => l.corridorId === peerCorridorId(edge.id),
+          ),
+        ).toBe(touching);
+    }
     for (const [index, grid] of world.grids.entries()) {
-      expect(grid.transmission!.lines).toHaveLength(0);
       expect(
         grid.facilities.every((facility) =>
           initial[index].some((id) => id === facility.tileId),
@@ -1783,9 +1804,12 @@ test.each([
       name: "Solar",
       tileId: candidate.id,
     });
-    expect(built.facilities[0].yearsToBuildLeft > 0).toBe(
-      !buildingStartingGrid,
-    );
+    expect(built.facilities[0].yearsToBuildLeft).toBeGreaterThan(0);
+    expect(
+      multiplayerTerritoryViews(built).find(
+        (view) => view.tile.id === candidate.id,
+      )?.connection,
+    ).toBeDefined();
     expect(currentTick(built)!.cash).toBeCloseTo(before - required, 2);
     const claims = [
       { tileId: candidate.id, price: claim.price, minute: game.date.minute },
@@ -2014,6 +2038,40 @@ test.each([
   },
 );
 
+test("published matches keep paid interties and open unsigned borders without a second purchase", () => {
+  const world = create(4);
+  const edge = world.edges.find((e) => e.crossing)!;
+  const published = save(world);
+  published.gameSchema = 42;
+  published.rules =
+    "coop-3-eab2e637f8c11b6322054a970d74194910618afb161f03be3c5fb3a78066154e";
+  const corridorId = peerCorridorId(edge.id);
+  const paid = cloneDeep(published);
+  for (const grid of paid.grids) {
+    const line = grid.transmission!.lines.find(
+      (l) => l.corridorId === corridorId,
+    );
+    if (!line) continue;
+    line.buildCost = grid.multiplayer!.peers!.find(
+      (p) => p.corridor.id === corridorId,
+    )!.corridor.buildCost;
+    line.yearsToBuildLeft = 0.1;
+  }
+  const restored = hydrateWorld(paid);
+  expect(hydrateWorld(save(restored)).edges).toEqual(world.edges);
+  for (const grid of published.grids)
+    grid.transmission!.lines = grid.transmission!.lines.filter(
+      (l) => l.corridorId !== corridorId,
+    );
+  const offer = published.edges.find((e) => e.id === edge.id)!;
+  Object.assign(offer, {
+    disabled: true,
+    ratingW: 0,
+    proposal: { seat: edge.a, minute: 0, financed: false, revision: 1 },
+  });
+  expect(hydrateWorld(published).edges).toEqual(world.edges);
+});
+
 test("Intern reserves a tile but needs one game month to connect it", () => {
   const world = createWorld(
     {
@@ -2033,6 +2091,12 @@ test("Intern reserves a tile but needs one game month to connect it", () => {
     (view) => view.tile.id === id,
   )!;
   expect(tile.owned).toBe(true);
+  const peerTile = multiplayerTerritoryViews(roomView(world, "1").game!).find(
+    (view) => view.tile.id === id,
+  )!;
+  expect(peerTile.connection).toEqual(tile.connection);
+  expect(tile.developed).toBe(false);
+  expect(peerTile.developed).toBe(false);
   expect(tile.connection?.connectionMinute).toBe(
     game.date.minute + TICKS_PER_MONTH * TICK_MINUTES,
   );
@@ -2045,6 +2109,14 @@ test("completed neighboring tiles trade on the completion tick after resume", ()
   const path = expansionPath(world);
   expect(path.length).toBeGreaterThan(0);
   for (const tile of path) claim(world, "0", tile);
+  expect(
+    action(world, "0", "buildTransmissionLine", {
+      corridorId: peerCorridorId(world.edges[0].id),
+      intent: "propose",
+      financed: false,
+      border: roomView(world, "0").game!.multiplayer!.peers![0].border,
+    }),
+  ).toMatch(/automatically/);
   const resumedSeats = coopSeats(3, "new");
   world = restoreWorld(save(world), "resumed", resumedSeats);
   const resumed = world.edges[0];

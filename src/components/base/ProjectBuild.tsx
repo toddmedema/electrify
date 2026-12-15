@@ -151,7 +151,7 @@ export default function ProjectBuild({
   const ready = quote?.facility ? quote : undefined;
   const connection = ready?.connection;
   const territorialClaim =
-    connection && !("connectionMinute" in connection) ? connection : undefined;
+    connection && "territorial" in connection ? connection : undefined;
   const pendingConnection =
     quote && "pendingConnection" in quote ? quote.pendingConnection : undefined;
   const siteSelected =
@@ -292,7 +292,8 @@ export default function ProjectBuild({
               <div>
                 <dt>{startingGrid ? "Online" : "Estimated online"}</dt>
                 <dd>
-                  {startingGrid
+                  {startingGrid &&
+                  payment.cash.online.minute <= game.date.minute
                     ? "Immediately"
                     : `${payment.cash.online.month} ${payment.cash.online.year}`}
                 </dd>
@@ -473,18 +474,14 @@ export default function ProjectBuild({
                     <dt>Transmission connection</dt>
                     <dd>
                       {price(connection.price)} ·{" "}
-                      {territorialClaim
-                        ? "Immediately"
-                        : `${payment.cash.connects?.month} ${payment.cash.connects?.year}`}
+                      {`${payment.cash.connects?.month} ${payment.cash.connects?.year}`}
                     </dd>
                   </div>
                 </dl>
-                {!territorialClaim && (
-                  <p className="projectLoanTerms">
-                    Both start together. The facility comes online when both are
-                    ready.
-                  </p>
-                )}
+                <p className="projectLoanTerms">
+                  Both start together. The facility comes online when both are
+                  ready.
+                </p>
               </>
             )}
             {ready &&

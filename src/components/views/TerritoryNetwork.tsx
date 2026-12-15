@@ -1267,9 +1267,7 @@ function TileNetwork(props: Props) {
                     props.onAgreements?.(peer.id);
                   }}
                 >
-                  {peer.border && !peer.endpoints
-                    ? "Review connection"
-                    : "View connection"}
+                  View connection
                 </Button>
               )}
             </div>

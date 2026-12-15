@@ -11,6 +11,7 @@ import {
   GAS_CONVERSION_MINUTES,
 } from "../helpers/GasConversion";
 import {
+  multiplayerBorderConnection,
   multiplayerClaimQuote,
   multiplayerTerritoryTile,
 } from "../helpers/MultiplayerTerritory";
@@ -218,26 +219,6 @@ export function validTerritorialOwnership(world: World, initial: World) {
   return true;
 }
 
-function ownedAt(grid: GameType, tileId: TerritoryTileId, minute: number) {
-  const state = grid.multiplayer!.territorial!;
-  return (
-    state.startingTileIds.includes(tileId as typeof state.homeTileId) ||
-    state.claims.some(
-      (receipt) => receipt.tileId === tileId && receipt.minute <= minute,
-    )
-  );
-}
-
-function validProposalRevision(revision: number | undefined, limit: number) {
-  return (
-    typeof revision === "number" &&
-    Number.isSafeInteger(revision) &&
-    revision >= 1 &&
-    revision <= limit
-  );
-}
-
-/** A crossing uses two paid properties, with only a proposal or two installed line halves. */
 export function validTerritorialCrossing(
   world: World,
   edge: Edge,
@@ -252,54 +233,65 @@ export function validTerritorialCrossing(
     return false;
   const [a, b] = grids;
   const active = !world.outcomes[edge.a] && !world.outcomes[edge.b];
-  const proposal = edge.proposal;
   const crossing = edge.crossing;
-  if (
-    (proposal !== undefined && (!proposal || typeof proposal !== "object")) ||
-    (crossing !== undefined && (!crossing || typeof crossing !== "object"))
-  )
-    return false;
+  if (!crossing)
+    return (
+      crossing === undefined &&
+      edge.disabled &&
+      edge.flowW === 0 &&
+      edge.ratingW === 0 &&
+      (!active || !multiplayerBorderConnection(a, b, a.date.minute))
+    );
   const corridorId = peerCorridorId(edge.id);
   const lines = grids.map((grid) =>
     grid.transmission?.lines.find((line) => line.corridorId === corridorId),
   );
-  if (!crossing || proposal) {
-    if (!edge.disabled || edge.flowW !== 0 || edge.ratingW !== 0) return false;
-    if (proposal === undefined) return crossing === undefined;
+  const minute = lines[0]?.minuteCreated;
+  if (
+    typeof crossing !== "object" ||
+    Object.keys(crossing).length !== 2 ||
+    minute === undefined ||
+    !validMinute(minute, Math.min(a.date.minute, b.date.minute))
+  )
+    return false;
+  if (lines.every((line) => line && line.buildCost > 0)) {
+    // Paid crossings predate tile construction. Their endpoints had to be
+    // owned on the order date, even if another border is available today.
+    const [here, there] = [
+      multiplayerTerritoryTile(a, crossing.a),
+      multiplayerTerritoryTile(b, crossing.b),
+    ];
     if (
-      !crossing ||
-      !active ||
-      (proposal.seat !== edge.a && proposal.seat !== edge.b) ||
-      typeof proposal.financed !== "boolean" ||
-      !validProposalRevision(proposal.revision, world.revision) ||
-      Object.keys(proposal).length !== 4
+      !here ||
+      !there ||
+      territoryHexDistance(here, there) !== 1 ||
+      grids.some((grid, index) => {
+        const state = grid.multiplayer!.territorial!;
+        const tileId = index === 0 ? crossing.a : crossing.b;
+        return (
+          !state.startingTileIds.includes(tileId) &&
+          !state.claims.some((c) => c.tileId === tileId && c.minute <= minute)
+        );
+      })
+    )
+      return false;
+  } else {
+    const expectedCrossing = multiplayerBorderConnection(a, b, minute);
+    if (
+      !expectedCrossing ||
+      crossing.a !== expectedCrossing.a ||
+      crossing.b !== expectedCrossing.b ||
+      lines.some((line) => line?.buildCost !== 0)
     )
       return false;
   }
-  if (Object.keys(crossing!).length !== 2) return false;
-  const [here, there] = [
-    multiplayerTerritoryTile(a, crossing!.a),
-    multiplayerTerritoryTile(b, crossing!.b),
-  ];
-  const minute = proposal?.minute ?? lines[0]?.minuteCreated;
-  if (
-    !here ||
-    !there ||
-    minute === undefined ||
-    !validMinute(minute, Math.min(a.date.minute, b.date.minute)) ||
-    territoryHexDistance(here, there) !== 1 ||
-    !ownedAt(a, here.id, minute) ||
-    !ownedAt(b, there.id, minute)
-  )
-    return false;
-  if (proposal) return true;
-  const inactive =
-    !active || lines.some((line) => !line || line.yearsToBuildLeft > 0);
+  const inactive = !active;
   if (
     lines.some(
       (line, index) =>
         !line ||
         line.paused ||
+        line.yearsToBuildLeft !== 0 ||
         line.name !==
           world.seats.find(
             (seat) => seat.id === (index === 0 ? edge.b : edge.a),

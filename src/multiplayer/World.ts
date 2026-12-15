@@ -21,6 +21,7 @@ import {
   PEER_TRADE_MIN_PRICE_PER_MWH,
   edgeIdFromPeerCorridor,
   peerCorridorId,
+  isPeerCorridorId,
 } from "../data/Multiplayer";
 import {
   copyCommitmentMetadata,
@@ -78,7 +79,6 @@ import { hasPersistedSeatFields } from "./PersistedSeats";
 import publishedOnlineRules from "./PublishedOnlineRules.json";
 import { currentTick } from "../helpers/GameSelectors";
 import { companyScore } from "./Scoring";
-import { purchaseTerms } from "../helpers/Financials";
 import {
   multiplayerBorderConnection,
   multiplayerOwnedTileIds,
@@ -86,7 +86,6 @@ import {
 } from "../helpers/MultiplayerTerritory";
 import reducer, {
   basePeerTradePrice,
-  buildTransmissionLine,
   delta,
   gameSlice,
   generateNewTimeline,
@@ -105,8 +104,6 @@ import type {
   BorderConnection,
   Edge,
   CommandEnvelope,
-  ConnectionDecision,
-  ConnectionOrder,
   MatchSpec,
   RoomView,
   Seat,
@@ -123,6 +120,10 @@ import type {
   SpeedType,
 } from "../Types";
 import { parseSave, serializeSave, validTransmissionLine } from "../SaveGame";
+import {
+  pendingTileConnections,
+  tileConnectionDuration,
+} from "../helpers/TerritoryConnections";
 import { intertiesEnabledForScenario } from "../data/AdjacentMarkets";
 import {
   accessContextForGame,
@@ -663,26 +664,7 @@ export function createWorld(
           adjacentMarketId: seat.id,
           name: seat.name,
         };
-        if (!territorial)
-          game.transmission!.lines.push({
-            id:
-              game.transmission!.lines.reduce(
-                (largest, line) => Math.max(largest, line.id),
-                0,
-              ) + 1,
-            corridorId: corridor.id,
-            name: seat.name,
-            capacityW: corridor.capacityW,
-            buildCost: corridor.buildCost,
-            annualOperatingCost: corridor.annualOperatingCost,
-            yearsToBuildLeft: 0,
-            minuteCreated: 0,
-            financed: false,
-            loanAmountLeft: 0,
-            loanMonthlyPayment: 0,
-            interestRate: 0,
-            currentFlowW: 0,
-          });
+        if (!territorial) installPeerLine(game, corridor, 0);
         return {
           id: seat.id,
           name: seat.name,
@@ -691,7 +673,7 @@ export function createWorld(
         };
       });
   });
-  return {
+  const world: World = {
     schema: 3,
     gameSchema: SAVE_SCHEMA_VERSION,
     rules: RULES,
@@ -714,6 +696,56 @@ export function createWorld(
     receipts: {},
     pricePerMWh: PEER_TRADE_MIN_PRICE_PER_MWH,
   };
+  if (territorial) connectNeighbors(world, 0);
+  return world;
+}
+
+function installPeerLine(
+  game: GameType,
+  corridor: ReturnType<typeof fixedIntertieProject>,
+  minuteCreated: number,
+) {
+  game.transmission!.lines.push({
+    id:
+      game.transmission!.lines.reduce(
+        (largest, line) => Math.max(largest, line.id),
+        0,
+      ) + 1,
+    corridorId: corridor.id,
+    name: corridor.name,
+    capacityW: corridor.capacityW,
+    buildCost: game.multiplayer?.territorial ? 0 : corridor.buildCost,
+    annualOperatingCost: corridor.annualOperatingCost,
+    yearsToBuildLeft: 0,
+    minuteCreated,
+    financed: false,
+    loanAmountLeft: 0,
+    loanMonthlyPayment: 0,
+    interestRate: 0,
+    currentFlowW: 0,
+  });
+}
+
+/** Install both ends before planning so the completion tick can carry power. */
+function connectNeighbors(world: World, minute: number) {
+  for (const edge of world.edges) {
+    if (edge.crossing || !isActive(world, edge.a) || !isActive(world, edge.b))
+      continue;
+    const grids = [edge.a, edge.b].map(
+      (id) => world.grids[world.seats.findIndex((seat) => seat.id === id)],
+    );
+    const crossing = multiplayerBorderConnection(grids[0], grids[1], minute);
+    if (!crossing) continue;
+    edge.crossing = crossing;
+    edge.disabled = false;
+    edge.ratingW = edge.capacityW;
+    for (const game of grids) {
+      const peer = game.multiplayer!.peers!.find(
+        (p) => p.corridor.id === peerCorridorId(edge.id),
+      )!;
+      installPeerLine(game, peer.corridor, minute);
+    }
+  }
 }
 
 /** Commands run while paused too; the clock is the only thing pause stops. */
@@ -824,11 +856,6 @@ function applyCommandOnce(
       return "Review this project before building";
     const validation = validateGameCommand(quotingGame, name, command.payload);
     if ("error" in validation) return validation.error;
-    if (
-      name === "buildTransmissionLine" &&
-      world.spec.territorialVersion !== undefined
-    )
-      return coSignBuild(world, sender, validation.payload as ConnectionOrder);
     const before = game.facilities.length;
     const reduced = reducer(
       quotingGame,
@@ -882,114 +909,6 @@ function applyCommandOnce(
   return "Unknown command";
 }
 
-const changedProposal =
-  "This connection proposal changed. Review the current connection.";
-
-function staleProposal(
-  decision: ConnectionDecision,
-  revision: number | undefined,
-) {
-  return decision.intent === "propose"
-    ? revision !== undefined
-    : revision !== decision.proposalRevision;
-}
-
-/** Both owners sign the same crossing. Neither half is booked until both can pay. */
-function coSignBuild(
-  world: World,
-  sender: string,
-  target: ConnectionOrder,
-): string | undefined {
-  const edge = world.edges.find(
-    (e) => peerCorridorId(e.id) === target.corridorId,
-  );
-  if (!edge || (sender !== edge.a && sender !== edge.b))
-    return "Choose your company's intertie";
-  if (edge.crossing && !edge.proposal)
-    return "This connection has already been ordered";
-  const partnerId = sender === edge.a ? edge.b : edge.a;
-  if (!isActive(world, partnerId))
-    return `${utilityLogoName(worldUtilityLogos(world)[partnerId])} has retired`;
-  const proposal = edge.proposal;
-  if (staleProposal(target, proposal?.revision)) return changedProposal;
-  if (target.intent === "withdraw") {
-    if (proposal?.seat !== sender) return "Only the proposer can withdraw";
-    delete edge.proposal;
-    delete edge.crossing;
-    return;
-  }
-  const owners = [edge.a, edge.b].map((seat) =>
-    world.seats.findIndex((entry) => entry.id === seat),
-  );
-  const [a, b] = owners.map((index) => world.grids[index]);
-  if (target.intent === "propose") {
-    const crossing = multiplayerBorderConnection(a, b);
-    if (!crossing) return "Expand until your territories share a border";
-    const border = crossingForSeat(crossing, edge, sender);
-    if (
-      target.border.here !== border.here ||
-      target.border.there !== border.there
-    )
-      return "This border crossing changed. Review the current connection.";
-    const own = sender === edge.a ? a : b;
-    const peer = own.multiplayer!.peers!.find(
-      (entry) => entry.id === partnerId,
-    )!;
-    const { amountDue } = purchaseTerms(
-      peer.corridor.buildCost,
-      target.financed,
-      own.interestRate,
-    );
-    if ((currentTick(own)?.cash ?? -1) < amountDue)
-      return "Not enough cash for your half of the connection";
-    edge.crossing = crossing;
-    edge.proposal = {
-      seat: sender,
-      financed: target.financed,
-      minute: own.date.minute,
-      revision: world.revision,
-    };
-    return;
-  }
-  if (!proposal || proposal.seat === sender)
-    return "Only the other company can accept this proposal";
-  const utilityLogos = worldUtilityLogos(world);
-  const built = owners.map((index, side) => {
-    const grid = world.grids[index];
-    return commandResult(
-      grid,
-      reducer(
-        cloneGrid(grid),
-        buildTransmissionLine({
-          corridorId: target.corridorId,
-          peerCompanyName: utilityLogoName(
-            utilityLogos[side === 0 ? edge.b : edge.a],
-          ),
-          financed:
-            world.seats[index].id === sender
-              ? target.financed
-              : proposal.financed,
-        }),
-      ),
-    );
-  });
-  const lines = built.map((grid) =>
-    grid.transmission?.lines.find(
-      (line) => line.corridorId === target.corridorId,
-    ),
-  );
-  if (!lines.every((line) => line !== undefined))
-    return "Both companies need enough cash for their half";
-  if (a.multiplayer?.buildingStartingGrid) {
-    edge.disabled = false;
-    edge.ratingW = edge.capacityW;
-  }
-  owners.forEach((owner, index) => {
-    world.grids[owner] = built[index];
-  });
-  delete edge.proposal;
-}
-
 export function stepWorld(world: World): void {
   syncClock(world);
   if (world.paused) return;
@@ -999,6 +918,18 @@ export function stepWorld(world: World): void {
   const minute = world.grids[active[0]].date.minute;
   if (active.some((i) => world.grids[i].date.minute !== minute))
     throw new Error("Shared clock diverged");
+  const endMinute = minute + TICK_MINUTES;
+  if (
+    world.spec.territorialVersion !== undefined &&
+    active.some((i) => {
+      const grid = world.grids[i];
+      const start = endMinute - tileConnectionDuration(grid.difficulty);
+      return grid.multiplayer!.territorial!.claims.some(
+        (c) => c.minute === start,
+      );
+    })
+  )
+    connectNeighbors(world, endMinute);
   world.pricePerMWh = Math.max(
     ...active.map((i) => basePeerTradePrice(currentTick(world.grids[i])!)),
   );
@@ -1101,8 +1032,6 @@ export function stepWorld(world: World): void {
       edge.disabled = true;
       edge.ratingW = 0;
       edge.flowW = 0;
-      if (edge.proposal) delete edge.crossing;
-      delete edge.proposal;
       for (const grid of world.grids) {
         const line = grid.transmission?.lines.find(
           (entry) => entry.corridorId === peerCorridorId(edge.id),
@@ -1237,7 +1166,7 @@ function buildRoomView(
       const connected =
         !retired &&
         isActive(world, seatId) &&
-        (!territorial || (!!edge.crossing && !edge.proposal)) &&
+        (!territorial || !!edge.crossing) &&
         [game, other].every((grid) =>
           grid.transmission?.lines.some(
             (line) =>
@@ -1267,14 +1196,8 @@ function buildRoomView(
             ? 0
             : Math.max(0, tick.exportedW || 0, tick.supplyW - tick.demandW),
         ...(crossing && { border: crossingForSeat(crossing, edge, seatId) }),
-        ...(edge.crossing &&
-          !edge.proposal && {
-            endpoints: crossingForSeat(edge.crossing, edge, seatId),
-          }),
-        ...(edge.proposal && {
-          connectionRequestedBy: companyName(edge.proposal.seat),
-          connectionRequestedBySelf: edge.proposal.seat === seatId,
-          connectionProposalRevision: edge.proposal.revision,
+        ...(edge.crossing && {
+          endpoints: crossingForSeat(edge.crossing, edge, seatId),
         }),
       };
     }),
@@ -1544,11 +1467,12 @@ function validGrid(world: World, initial: World, i: number) {
     return false;
   const scenario = getScenario(g.scenarioId, g.customScenario)!;
   const territorial = world.spec.territorialVersion !== undefined;
-  const expectedConnections = initial.grids[i].transmission!.lines;
+  const expectedConnections = initial.grids[i].transmission!.lines.filter(
+    (line) => !territorial || !isPeerCorridorId(line.corridorId),
+  );
   const constructedPeerCorridors = territorial
     ? world.edges.flatMap((edge) =>
         edge.crossing &&
-        !edge.proposal &&
         (edge.a === g.multiplayer?.seat || edge.b === g.multiplayer?.seat)
           ? [peerCorridorId(edge.id)]
           : [],
@@ -1556,6 +1480,31 @@ function validGrid(world: World, initial: World, i: number) {
     : [];
   const lineCount =
     expectedConnections.length + constructedPeerCorridors.length;
+  // Published matches can still carry debt from a paid crossing. Keep those
+  // original project terms, but validate automatic links as zero-cost assets.
+  const context = accessContextForGame(g);
+  if (
+    territorial &&
+    Array.isArray(context.peers) &&
+    Array.isArray(transmission.lines)
+  ) {
+    context.peers = context.peers.map((peer) =>
+      transmission.lines.some(
+        (line) =>
+          line?.corridorId === peer?.corridor?.id && line?.buildCost === 0,
+      )
+        ? {
+            ...peer,
+            corridor: {
+              ...peer.corridor,
+              buildCost: 0,
+              yearsToBuild: 0,
+              constructionKgco2eTotal: 0,
+            },
+          }
+        : peer,
+    );
+  }
   // Read from the full grid: the single-player copy below drops its place on the shared board.
   const territorySites = multiplayerOwnedTileIds(g).flatMap((id) => {
     const tile = multiplayerTerritoryTile(g, id);
@@ -1626,7 +1575,7 @@ function validGrid(world: World, initial: World, i: number) {
           (expected) => expected.corridorId === line.corridorId,
         ) ||
           constructedPeerCorridors.includes(line.corridorId)) &&
-        validTransmissionLine(line, accessContextForGame(g)),
+        validTransmissionLine(line, context),
     )
   );
 }
@@ -1653,8 +1602,9 @@ function validEdges(world: World, ids: Set<string>, initial: World) {
         (line) => line.corridorId === peerCorridorId(edge.id),
       ),
     );
-    const unbuilt = territorial && (!edge.crossing || edge.proposal);
+    const unbuilt = territorial && !edge.crossing;
     if (
+      "proposal" in edge ||
       !expected ||
       pair !== [expected.a, expected.b].sort().join(":") ||
       corridors.some((corridor) => !corridor) ||
@@ -1693,7 +1643,7 @@ function validEdges(world: World, ids: Set<string>, initial: World) {
     if (
       territorial
         ? !validTerritorialCrossing(world, edge, expected, endpoints)
-        : edge.crossing !== undefined || edge.proposal !== undefined
+        : edge.crossing !== undefined
     )
       return false;
     pairs.add(pair);
@@ -1749,7 +1699,6 @@ function reassignSeats(world: World, seats: Seat[]) {
   world.edges.forEach((edge) => {
     edge.a = id(edge.a);
     edge.b = id(edge.b);
-    if (edge.proposal) edge.proposal.seat = id(edge.proposal.seat);
   });
   world.grids.forEach((grid) => {
     const multiplayer = grid.multiplayer!;
@@ -1803,12 +1752,42 @@ export function hydrateWorld(value: unknown): World {
         state.inheritedDams = inherited;
     });
   }
+  if (!validTerritorialOwnership(result, initial))
+    throw new Error(INVALID_GRIDS);
+  if (world !== value && world.spec.territorialVersion !== undefined) {
+    // Prior releases allowed instant claims and paid proposals. Retain booked
+    // loans and operating flows, discard unsigned offers and open eligible borders.
+    for (const edge of result.edges) {
+      if (!edge || typeof edge !== "object") throw new Error(INVALID_GRIDS);
+      if ("proposal" in edge) {
+        delete edge.proposal;
+        delete edge.crossing;
+      }
+      if (!edge.crossing) continue;
+      for (const grid of result.grids) {
+        const line = grid.transmission?.lines.find(
+          (l) => l.corridorId === peerCorridorId(edge.id),
+        );
+        if (line && line.yearsToBuildLeft > 0) {
+          line.yearsToBuildLeft = 0;
+          if (isActive(result, edge.a) && isActive(result, edge.b)) {
+            edge.disabled = false;
+            edge.ratingW = edge.capacityW;
+          }
+        }
+      }
+    }
+    connectNeighbors(
+      result,
+      result.grids.find((g) => isActive(result, g.multiplayer!.seat))?.date
+        .minute ?? 0,
+    );
+  }
   if (
-    !validTerritorialOwnership(result, initial) ||
     // A malformed territorial edge must be rejected before deriving any per-company line list.
     !world.edges.every((edge) => edge && typeof edge === "object") ||
     !result.grids.every((_grid, i) => validGrid(result, initial, i)) ||
-    !validEdges(world, ids, initial)
+    !validEdges(result, ids, initial)
   )
     throw new Error(INVALID_GRIDS);
   // Some checkpoints record retirement only in the world's seat outcomes.
@@ -1850,15 +1829,17 @@ function worldTileOwners(
   utilityLogos: UtilityLogoClaims = worldUtilityLogos(world),
 ): NonNullable<NonNullable<GameType["multiplayer"]>["tileOwners"]> {
   return Object.fromEntries(
-    world.grids.flatMap((grid, index) =>
-      multiplayerOwnedTileIds(grid).map((id) => [
+    world.grids.flatMap((grid, index) => {
+      const pending = pendingTileConnections(grid);
+      return multiplayerOwnedTileIds(grid).map((id) => [
         id,
         {
           seat: world.seats[index].id,
           name: utilityLogoName(utilityLogos[world.seats[index].id]),
+          ...(pending.has(id) && { connection: pending.get(id) }),
         },
-      ]),
-    ),
+      ]);
+    }),
   );
 }
 

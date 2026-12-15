@@ -10,8 +10,12 @@ below the player logos and select **Start**.
 In a custom game, both companies get the same regional customers and starting
 fleet, with starting cash adjusted to the selected year.
 
-New campaigns share a territorial 3D map, with
-separate headquarters, adjacent land claims and jointly funded border interties.
+Each company starts with its own headquarters on the shared 3D map.
+Selecting **Connect** reserves the tile immediately. Construction takes one
+game month on Intern and up to six on CEO. Once two tiles from different
+companies share an edge and both connections are complete, open **Trade**
+to set buying and selling rules.
+
 The campaign roster stays fixed. An assigned controller controls only its
 company's document. The
 shared bar shows the calendar and year progress, with the upcoming event and

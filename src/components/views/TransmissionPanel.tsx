@@ -438,6 +438,10 @@ export function TradingControls({
           <InputLabel id={`${id}-buying`}>{buyingLabel}</InputLabel>
           <Select
             labelId={`${id}-buying`}
+            SelectDisplayProps={{
+              id: `${id}-buying-control`,
+              ...(game.multiplayer && { "data-dialog-primary": true }),
+            }}
             label={buyingLabel}
             value={state.buyingRule}
             onChange={(event) =>

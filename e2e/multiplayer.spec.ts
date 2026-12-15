@@ -860,14 +860,14 @@ for (const count of [2, 4]) {
         expect(game.facilities.length).toBeGreaterThan(0);
         for (const facility of game.facilities)
           expect(territory.startingTileIds).toContain(facility.tileId);
-        expect(
-          game.multiplayer?.peers?.map(({ connected }) => !!connected),
-        ).toEqual(Array(count - 1).fill(false));
-        expect(
-          game.transmission?.lines.filter(({ corridorId }) =>
-            corridorId.startsWith("peer:"),
-          ),
-        ).toEqual([]);
+        for (const peer of game.multiplayer!.peers!) {
+          expect(peer.connected).toBe(!!peer.border);
+          expect(
+            game.transmission!.lines.some(
+              (line) => line.corridorId === peer.corridor.id,
+            ),
+          ).toBe(!!peer.border);
+        }
       }
       if (count === 2) {
         const hostGame = (await projection(host))!.game!;
@@ -1120,7 +1120,7 @@ for (const count of [2, 4]) {
 }
 
 test(
-  "V2 companies claim a border and both approve its construction",
+  "V2 companies trade when border tiles finish connecting",
   { tag: ["@mobile", "@territorial"] },
   async ({ newIsolatedContext }, info) => {
     const compact = !!info.project.use.isMobile;
@@ -1136,6 +1136,7 @@ test(
     const hostId = (await projection(host))!.game!.multiplayer!.seat;
     const guestId = (await projection(guest))!.game!.multiplayer!.seat;
     const hostGame = () => projection(host).then((view) => view!.game!);
+    const openingBorder = (await hostGame()).multiplayer!.peers![0].border;
     await expect(
       territorialMap(host).locator("canvas.territory3DCanvas"),
     ).toHaveAttribute("data-renderer", "ready");
@@ -1186,67 +1187,26 @@ test(
 
     for (const page of [host, guest])
       await page.getByRole("button", { name: "Trade", exact: true }).click();
-    await host
-      .getByRole("button", {
-        name: `Review connection with ${await matchCompanyName(guest)}`,
-        exact: true,
-      })
-      .click();
-    await host
-      .getByRole("button", { name: "Propose connection", exact: true })
-      .click();
-    await expect
-      .poll(
-        async () =>
-          (await projection(guest))!.game!.multiplayer!.peers![0]
-            .connectionRequestedBy,
-      )
-      .toBeTruthy();
-    const guestTrade = guest.getByRole("button", {
-      name: "Trade",
-      exact: true,
-    });
-    await expect(guestTrade).toHaveAccessibleDescription(
-      "A connection to review",
-    );
-    const dot = guestTrade.locator(".MuiBadge-dot");
-    await expect(dot).not.toHaveClass(/MuiBadge-invisible/);
-    await expect
-      .poll(() =>
-        dot.evaluate(
-          (node) =>
-            getComputedStyle(node).backgroundColor !==
-            getComputedStyle(node.closest("button")!).backgroundColor,
-        ),
-      )
-      .toBe(true);
-    await expect(
-      host.getByRole("button", { name: "Trade", exact: true }),
-    ).not.toHaveAccessibleDescription("A connection to review");
-    expect((await hostGame()).transmission!.lines).toEqual([]);
-    await guest
-      .getByRole("button", {
-        name: `Review connection from ${await matchCompanyName(host)}`,
-        exact: true,
-      })
-      .click();
-    await guest.getByRole("button", { name: "Pay cash", exact: true }).click();
-    await expect(guestTrade).not.toHaveAccessibleDescription(
-      "A connection to review",
-    );
-    await expect(dot).toHaveClass(/MuiBadge-invisible/);
+    if (!openingBorder) {
+      for (const page of [host, guest]) {
+        await expect(
+          page.getByText(
+            "Trade starts when both tile connections are complete.",
+          ),
+        ).toBeVisible();
+        expect((await projection(page))!.game!.transmission!.lines).toEqual([]);
+      }
+      for (const page of [host, guest]) await selectSpeed(page, "fast speed");
+    }
     for (const page of [host, guest]) {
-      await expect
-        .poll(
-          async () =>
-            (await projection(page))!.game!.transmission!.lines[0]
-              ?.yearsToBuildLeft,
-        )
-        .toBeGreaterThan(0);
+      await expect(
+        page.getByRole("region", { name: "Co-op trade rules" }),
+      ).toBeVisible();
       const peer = (await projection(page))!.game!.multiplayer!.peers![0];
       expect(peer.endpoints).toBeDefined();
-      expect(peer.connected).toBeFalsy();
+      expect(peer.connected).toBe(true);
     }
+    if (!openingBorder) await selectSpeed(host, "pause");
     await leaveMatch(guest);
     await leaveMatch(host);
     const saved = await campaign.fixture.checkpoint();
@@ -1258,7 +1218,7 @@ test(
       saved?.grids.find((grid) => grid.multiplayer?.seat === hostId)
         ?.multiplayer?.territorial?.claims.length,
     ).toBeGreaterThan(0);
-    expect(saved?.edges[0]).toMatchObject({ ratingW: 0, flowW: 0 });
+    expect(saved?.edges[0].ratingW).toBeGreaterThan(0);
     expect(campaign.errors).toEqual([]);
   },
 );

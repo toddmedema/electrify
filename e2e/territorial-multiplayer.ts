@@ -79,6 +79,7 @@ export async function claimToPeerBorder(
     if (index === 0) await beforeFirstClaim?.(surface);
     await claim.click();
     await expect(target).toHaveAttribute("data-owned", "true");
+    await expect(target).toHaveAttribute("data-connection-building", "true");
     if (await surface.isVisible()) await closeTileSurface(surface);
   }
 }

@@ -243,23 +243,18 @@ it.each([390, 1280])(
           peers: [
             {
               ...peer,
-              border: { here: "frontier:1:0", there: "frontier:2:0" },
+              connected: true,
             },
           ],
         },
-        transmission: { ...game.transmission!, lines: [] },
       },
       new Map(),
     );
     fireEvent.click(app.action("Fleet"));
     act(() => screen.getByRole("button", { name: "Close Fleet" }).focus());
     fireEvent.click(app.action("Trade"));
-    const review = () =>
-      screen.getByRole("button", {
-        name: `Review connection with ${peer.name}`,
-      });
-    expect(review()).toBeEnabled();
-    expect(review()).toHaveFocus();
+    const buying = () => screen.getByLabelText("Buying");
+    expect(buying()).toHaveFocus();
     const close = screen.getByRole("button", { name: "Close Trade" });
     act(() => close.focus());
     expect(close).toHaveFocus();
@@ -268,7 +263,7 @@ it.each([390, 1280])(
     app.rerender(<button>Settings</button>);
     expect(close).not.toBeInTheDocument();
     app.rerender(app.workspace);
-    expect(review()).toBeEnabled();
+    expect(buying()).toBeVisible();
     const restored = screen.getByRole("button", { name: "Close Trade" });
     await waitFor(() => expect(restored).toHaveFocus());
   },
