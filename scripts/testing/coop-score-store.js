@@ -2,6 +2,7 @@ const assert = require("node:assert/strict");
 // The real score service runs against this Firestore adapter in Node and Playwright.
 function scoreStore(rooms) {
   const boards = new Map();
+  let pending = Promise.resolve();
   return {
     collection: (name) => ({
       doc: (key) => {
@@ -28,17 +29,23 @@ function scoreStore(rooms) {
         };
       },
     }),
-    runTransaction: (apply) =>
-      apply({
-        get: ({ entries, account, room }) =>
-          !entries
-            ? { exists: true, data: () => ({ room }) }
-            : Promise.resolve({
-                exists: entries.has(account),
-                data: () => entries.get(account),
-              }),
-        set: ({ entries, account }, score) => entries.set(account, score),
-      }),
+    runTransaction(apply) {
+      // Serialize read/compare/write like Firestore. A rejection affects only its caller.
+      const result = pending.then(() =>
+        apply({
+          get: ({ entries, account, room }) =>
+            !entries
+              ? { exists: !!room, data: () => room && { room } }
+              : Promise.resolve({
+                  exists: entries.has(account),
+                  data: () => entries.get(account),
+                }),
+          set: ({ entries, account }, score) => entries.set(account, score),
+        }),
+      );
+      pending = result.catch(() => undefined);
+      return result;
+    },
   };
 }
 

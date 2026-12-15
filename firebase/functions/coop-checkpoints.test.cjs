@@ -485,7 +485,11 @@ test("only a completed custom checkpoint carries the derived team score", async 
   } = require("../../src/multiplayer/World");
   const spec = {
     ...COOP_TEST_SPEC,
-    customScenario: { ...COOP_TEST_SPEC.customScenario, durationMonths: 1 },
+    customScenario: {
+      ...COOP_TEST_SPEC.customScenario,
+      durationMonths: 1,
+      seed: 61,
+    },
   };
   const { context, state, world } = fixture(spec);
   // Room and match identities vary between runs, the simulated month must not.
@@ -499,7 +503,8 @@ test("only a completed custom checkpoint carries the derived team score", async 
       sequence: 1,
       command: { kind: "ready" },
     });
-  for (let i = 0; i < 192 && !world.paused; i++) stepWorld(world);
+  const { TICKS_PER_MONTH } = require("../../src/Constants");
+  for (let i = 0; i < TICKS_PER_MONTH && !world.paused; i++) stepWorld(world);
   const results = companyResults(world);
   assert.deepEqual(
     results.map((r) => r.outcome),

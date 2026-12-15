@@ -118,3 +118,26 @@ test("overlapping wins from two rooms keep the same host's best score", async ()
     { score: 70, companies },
   ]);
 });
+
+test("an expired lease cannot publish, and renewal allows a retry", async (t) => {
+  t.mock.timers.enable({ apis: ["Date"], now: 1000 });
+  const companies = ["North", "Bay"];
+  const room = confirmed("host", 70, companies);
+  const scores = setup(room);
+  const actor = { account: "host", binding: "binding" };
+  const submit = () =>
+    scores("scores/submit", actor, {
+      ...board,
+      ...match,
+      companies,
+      score: 70,
+    });
+  room.leaseUntil = Date.now();
+  await assert.rejects(submit(), { status: 409 });
+  assert.deepEqual(await scores("scores/read", actor, board), []);
+  room.leaseUntil = Date.now() + 1;
+  await submit();
+  assert.deepEqual(await scores("scores/read", actor, board), [
+    { companies, score: 70 },
+  ]);
+});
