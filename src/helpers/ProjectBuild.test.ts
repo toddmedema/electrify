@@ -1,4 +1,5 @@
 import { regionalMapViews, regionalProjectSites } from "./RegionalMap";
+import { getRegionalGeography } from "../data/RegionalGeography";
 import { createGame } from "../testing/Simulator";
 import { currentTick } from "./GameSelectors";
 import { GENERATORS, getBuildFacilityQuote, STORAGE } from "../data/Facilities";
@@ -369,19 +370,24 @@ it.each([
     const option = GENERATORS(game, peakW, [], []).find(
       ({ name }) => name === "Wind",
     );
-    const quote = projectSiteQuote(
-      game,
-      selectProject(option!),
-      regionalMapViews(game).find(
-        ({ tile, connectable }) => connectable && tile.terrain === "plains",
-      )!.tile.id,
+    // A shoreline extended for a dam is buildable plains on the displayed board.
+    const tileId = "frontier:0:-2";
+    const geography = getRegionalGeography(
+      game.location,
+      game.startingYear,
+      game.scenarioId,
+      undefined,
+      game.regionalMapVersion,
     );
+    expect(geography.terrainAt({ q: 0, r: -2 })).toBe("lake");
+    const quote = projectSiteQuote(game, selectProject(option!), tileId);
     if (
       !quote.facility ||
       !quote.connection ||
       !("connectionMinute" in quote.connection)
     )
       throw new Error(quote.reason);
+    expect(quote.tile.terrain).toBe("plains");
     const review = projectReview(game, quote, financed);
     const facilityOnly = facilityConstructionReview(
       game,
@@ -398,7 +404,6 @@ it.each([
     const order = {
       facility: quote.facility,
       financed,
-
       tileId: quote.tile.id,
       connectionQuoteKey: quote.connection.quoteKey,
       reviewKey: review.buildKey,
@@ -434,6 +439,10 @@ it.each([
     expect(review.loanMonths).toBe(financed ? 240 : 0);
     expect(gameReducer(accepted, buildFacility(order))).toBe(accepted);
     expect(parseSave(serializeSave(game))).not.toBeNull();
+    expect(
+      regionalMapViews(accepted).find(({ tile }) => tile.id === tileId)
+        ?.facility?.id,
+    ).toBe(accepted.facilities[0].id);
     expect(validTerritoryNetwork(accepted)).toBe(true);
     expect(validUtilityExpansion(accepted)).toBe(true);
     const decoded = parseSave(
