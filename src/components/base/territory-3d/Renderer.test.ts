@@ -699,6 +699,68 @@ it.each([
   },
 );
 
+function setupSoftwareHigh() {
+  const gl = Object.assign(mockContext(), {
+    getExtension: () => ({ UNMASKED_RENDERER_WEBGL: 0x9246 }),
+    getParameter: () => "SwiftShader",
+  });
+  const { renderer } = setup(gl);
+  const instances = scene();
+  const view = {
+    ...frame,
+    width: 1920,
+    height: 1080,
+    graphicsQuality: "high" as const,
+  };
+  renderer.update(instances, view);
+  flush(0);
+  return { renderer, gl, instances, view };
+}
+
+it("retains software High recovery through consecutive late game paints without stalling input", () => {
+  const { renderer, instances, view } = setupSoftwareHigh();
+  // Each late animation callback also has a new game state to draw.
+  for (let tick = 1; tick <= 5; tick++) {
+    renderer.update(instances, { ...view, cityService: 1 - tick / 10 });
+    flush(tick * 200);
+    expect(renderer.diagnostics().frames).toBe(tick + 1);
+  }
+  const phase = renderer.diagnostics().phases["facility-0"];
+  flush(1016);
+  flush(1112);
+  expect(renderer.diagnostics().frames).toBe(6);
+  renderer.update(instances, { ...view, cameraX: 1 });
+  flush(1128);
+  expect(renderer.diagnostics().frames).toBe(7);
+  renderer.update(scene(), { ...view, cameraX: 1 });
+  flush(1144);
+  expect(renderer.diagnostics().frames).toBe(8);
+  expect(renderer.diagnostics().phases["facility-0"]).not.toBe(phase);
+
+  // Prompt callbacks during recovery must not themselves extend it.
+  for (let time = 1160; time < 2000; time += 16) flush(time);
+  expect(renderer.diagnostics().frames).toBe(8);
+  flush(2000);
+  expect(renderer.diagnostics().frames).toBe(9);
+  flush(2016);
+  flush(2100);
+  expect(renderer.diagnostics().frames).toBe(10);
+  renderer.dispose();
+});
+
+it("coalesces a software High animation when the previous draw missed a browser frame", () => {
+  const { renderer, gl } = setupSoftwareHigh();
+  gl.clientWaitSync.mockReturnValue(gl.TIMEOUT_EXPIRED);
+  flush(16);
+  gl.clientWaitSync.mockReturnValue(gl.CONDITION_SATISFIED);
+  flush(32);
+  flush(112);
+  expect(renderer.diagnostics().frames).toBe(1);
+  flush(200);
+  expect(renderer.diagnostics().frames).toBe(2);
+  renderer.dispose();
+});
+
 it("lets other work run after a slow software High draw without delaying new map input", () => {
   const gl = Object.assign(mockContext(), {
     getExtension: () => ({ UNMASKED_RENDERER_WEBGL: 0x9246 }),
