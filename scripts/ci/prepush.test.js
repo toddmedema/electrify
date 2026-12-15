@@ -35,6 +35,10 @@ test("pre-push checks both renderer environments and the native shell across the
   assert.ok(jest.includes("src/DesktopGlobals.test.ts"));
   assert.ok(jest.includes("src/Globals.test.ts"));
   assert.ok(native.includes("electron/main.test.cjs"));
+  assert.ok(native.includes("electron/steam-text-input.test.cjs"));
+  assert.deepEqual(interactionChecks(["electron/steam-text-input.cjs"]), [
+    native,
+  ]);
   assert.deepEqual(interactionChecks(["electron/preload.cjs"]), [native]);
 });
 
