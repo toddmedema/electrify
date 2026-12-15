@@ -3109,6 +3109,7 @@ function applyExpandFacility(state: GameType, payload: unknown): boolean {
       ? { targetPeakWh: quote.targetPeakWh }
       : {}),
     cost: quote.cost,
+    landCost: quote.landCost,
     ...(quote.loan && { loan: quote.loan }),
     annualOperatingCostDelta: quote.annualOperatingCostDelta,
     costPerStartDelta: quote.costPerStartDelta,

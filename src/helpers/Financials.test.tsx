@@ -403,6 +403,7 @@ describe("getTotalDebt", () => {
       loanAmountLeft: 400,
       expansionInProgress: {
         projectSequence: 1,
+        landCost: 0,
         targetSize: 20e6,
         targetPeakW: 20e6,
         cost: 1000,

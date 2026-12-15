@@ -402,6 +402,21 @@ it("finances added capacity independently, settles its equity on cancellation an
   expect(completed?.game.facilities[0].expansionLoans).toEqual(
     completing.facilities[0].expansionLoans,
   );
+  expect(completed?.game.facilities[0].completedExpansions).toEqual([
+    { cost: job.cost, landCost: job.landCost, startsMinute: job.startsMinute },
+  ]);
+  for (const invalid of [
+    { startsMinute: completing.date.minute + TICK_MINUTES },
+    { startsMinute: 1 },
+    { cost: 0 },
+    { landCost: job.cost + 1 },
+    { landCost: -1 },
+    { extra: 1 },
+  ]) {
+    const save = cloneDeep(serializeSave(completing));
+    Object.assign(save.game.facilities[0].completedExpansions![0], invalid);
+    expect(parseSave(save)).toBeNull();
+  }
   const tamperedCompleted = JSON.parse(
     JSON.stringify(serializeSave(completing)),
   );
@@ -859,6 +874,9 @@ it("binds reducer cancellation and stale starts to an identity retained across c
 it("validates pending imports without repricing and leaves inherited oversized plants loadable", () => {
   const original = setup();
   const started = begin(original);
+  const repricedLand = cloneDeep(serializeSave(started));
+  repricedLand.game.facilities[0].expansionInProgress!.landCost += 1;
+  expect(parseSave(repricedLand)).toBeNull();
   const price = jest
     .spyOn(FacilityCatalog, "getBuildFacilityQuote")
     .mockImplementation(() => {
@@ -1020,6 +1038,11 @@ it("reconciles completed and canceled work on an acquired plant without relaxing
   expect(
     parseSave(saved)?.game.facilities.find(({ id }) => id === plant.id),
   ).toEqual(savedPlant);
+  expect(savedPlant.completedExpansions).toHaveLength(1);
+  const completed = savedPlant.completedExpansions!;
+  delete savedPlant.completedExpansions;
+  expect(parseSave(saved)).toBeNull();
+  savedPlant.completedExpansions = completed;
   savedPlant.peakW += 1;
   expect(parseSave(saved)).toBeNull();
 
