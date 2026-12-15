@@ -261,6 +261,9 @@ test("a guest cannot mark Ready while the first-year forecast falls short of the
     }),
     true,
   );
+  await act(async () => {
+    await desktopStateReady;
+  });
   expect(screen.getByRole("button", { name: "I'm ready" })).toBeDisabled();
   expect(screen.getByText("Year 1: 82% of demand · 95% needed")).toBeVisible();
   expect(controls.ready).not.toHaveBeenCalled();
@@ -382,6 +385,9 @@ test("a ready guest can withdraw while the forecast reloads", async () => {
       modSummary: modBrowseSummary(selected),
     }),
   );
+  await act(async () => {
+    await desktopStateReady;
+  });
   await userEvent.click(screen.getByRole("button", { name: "Ready" }));
   expect(controls.ready).toHaveBeenCalledWith(false);
 });

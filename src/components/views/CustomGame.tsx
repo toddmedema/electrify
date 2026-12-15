@@ -79,7 +79,6 @@ import {
   YearOneOutlook,
   firstYearRequirement,
 } from "../../helpers/CustomGameForecast";
-import { firstYearReadyAllowed } from "../base/FirstYearOutlook";
 import { getDateFromMinute } from "../../helpers/DateTime";
 import { getScenarioLocation } from "../../helpers/Locations";
 import { withRegionalStartingFleet } from "../../helpers/RegionalStartingFleet";
@@ -710,8 +709,6 @@ export default function CustomGame(props: Props): React.JSX.Element {
       ? { status: "unavailable" }
       : { status: "loading" };
   })();
-  const guestReadyBlocked =
-    !!props.coop && !local && guest && !firstYearReadyAllowed(firstYear);
 
   // A guest's setup only ever changes when the host's does.
   const change = (delta: Partial<ScenarioType>) => {
@@ -873,7 +870,8 @@ export default function CustomGame(props: Props): React.JSX.Element {
   const startAction = props.coop ? (
     <CoopStartButton
       coop={props.coop}
-      disabled={startDisabled || guestReadyBlocked}
+      disabled={startDisabled}
+      firstYear={firstYear}
       onStart={startGame}
       size="medium"
     />

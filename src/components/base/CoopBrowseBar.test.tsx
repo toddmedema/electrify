@@ -10,7 +10,6 @@ import CoopBrowseBar, {
   CoopSavesButton,
   CoopStartButton,
 } from "./CoopBrowseBar";
-import { firstYearReadyAllowed } from "./FirstYearOutlook";
 import type { CoopSelectionType, GameType } from "../../Types";
 
 const coop = (update: Partial<CoopSelectionType> = {}): CoopSelectionType => ({
@@ -417,13 +416,7 @@ test("a forecast short of the bar keeps a guest from marking Ready", () => {
   render(
     <CoopStartButton
       coop={coop()}
-      disabled={
-        !firstYearReadyAllowed({
-          status: "ready",
-          served: 0.82,
-          required: 0.95,
-        })
-      }
+      firstYear={{ status: "ready", served: 0.82, required: 0.95 }}
       onStart={onStart}
     />,
   );

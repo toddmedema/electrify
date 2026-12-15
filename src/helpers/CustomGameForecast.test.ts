@@ -99,14 +99,14 @@ describe("coopSeatScenario", () => {
 
   it("returns the host's shared setup untouched", () => {
     const scenario = { ...DEFAULT_CUSTOM_SCENARIO };
-    expect(coopSeatScenario(scenario, sf, 0, new Set())).toBe(scenario);
+    expect(coopSeatScenario(scenario, sf, 0, new Set(), 0)).toBe(scenario);
     // A seat whose city is the anchor also plays the shared setup itself.
-    expect(coopSeatScenario(scenario, sf, 1, new Set())).toBe(scenario);
+    expect(coopSeatScenario(scenario, sf, 1, new Set(), 0)).toBe(scenario);
   });
 
   it("re-points a guest at its own city with the anchor's customers", () => {
     const scenario = { ...DEFAULT_CUSTOM_SCENARIO };
-    const guest = coopSeatScenario(scenario, sacramento, 1, new Set());
+    const guest = coopSeatScenario(scenario, sacramento, 1, new Set(), 0);
     expect(guest.locationId).toBe(sacramento.id);
     expect(guest.location).toBe(sacramento);
     expect(guest.startingCustomers).toBe(1_000_000);
@@ -126,7 +126,7 @@ describe("coopSeatScenario", () => {
       ...DEFAULT_CUSTOM_SCENARIO,
       startingCustomers: undefined,
     };
-    const guest = coopSeatScenario(scenario, europe, 1, new Set());
+    const guest = coopSeatScenario(scenario, europe, 1, new Set(), 0);
     // The anchor's region sets the scale; the guest's own region does not.
     expect(guest.startingCustomers).toBe(getStartingCustomers(sf));
     expect(guest.startingCustomers).not.toBe(getStartingCustomers(europe));
@@ -163,7 +163,7 @@ describe("coopSeatScenario", () => {
       fresh.some((plant) => plant.hydroSiteId === "edward-c-hyatt-us"),
     ).toBe(true);
 
-    const guest = coopSeatScenario(anchor, sacramento, 1, claimed);
+    const guest = coopSeatScenario(anchor, sacramento, 1, claimed, capacityW);
     expect(guest.facilities.some((plant) => plant.fuel === "Hydro")).toBe(true);
     expect(
       guest.facilities.every(

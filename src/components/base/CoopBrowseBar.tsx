@@ -28,6 +28,7 @@ import {
   claimedUtilityLogo,
   type UtilityLogoId,
 } from "../../data/UtilityLogos";
+import { firstYearReadyAllowed } from "./FirstYearOutlook";
 import { formatRequiredShare } from "../../helpers/ObjectiveRules";
 
 /**
@@ -264,8 +265,13 @@ export default function CoopBrowseBar({
   }, [logoError, logoPending, selfId, selfLogo]);
 
   if (!coop || coop.local) return null;
-  const firstYearMet =
-    firstYear?.status === "ready" && firstYear.served >= firstYear.required;
+  const firstYearMet = firstYearReadyAllowed(firstYear);
+  const served =
+    firstYear?.status === "ready" ? formatRequiredShare(firstYear.served) : "";
+  const required =
+    firstYear?.status === "ready"
+      ? formatRequiredShare(firstYear.required)
+      : "";
   const choices = coop.utilityLogos ?? {};
   const taken = new Map<UtilityLogoId, { name: string; color: string }>();
   const colorFor = (id: string, index: number) => playerColor(mode, index, id);
@@ -315,7 +321,7 @@ export default function CoopBrowseBar({
                 }
               >
                 {firstYear.status === "ready"
-                  ? `Year 1: ${formatRequiredShare(firstYear.served)} of demand · ${formatRequiredShare(firstYear.required)} needed`
+                  ? `Year 1: ${!firstYearMet && served === required ? "<" : ""}${served} of demand · ${required} needed`
                   : "Checking Year 1 demand…"}
               </Typography>
             )}
@@ -465,6 +471,7 @@ export function CoopStartButton({
   onStart,
   className,
   disabled,
+  firstYear,
   size = "large",
 }: {
   coop: CoopSelectionType;
@@ -473,6 +480,7 @@ export function CoopStartButton({
   size?: "medium" | "large";
   /** The selection can't be played as it stands, such as an unbuildable custom fleet. */
   disabled?: boolean;
+  firstYear?: FirstYearStatus;
 }): React.JSX.Element {
   if (coop.role === "host") {
     // Online guests mark Ready. Local couch has no ready step, so connection is enough.
@@ -513,6 +521,7 @@ export function CoopStartButton({
       disabled={
         coop.starting ||
         disabled ||
+        (!coop.ready && !firstYearReadyAllowed(firstYear)) ||
         coop.receivingScenario ||
         coop.utilityLogoPending
       }

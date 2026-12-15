@@ -12,10 +12,7 @@ import { useDesktopState } from "../../DesktopState";
 import { MONTHS, difficultyLabel } from "../../Constants";
 import ScreenPage from "../base/ScreenPage";
 import CoopBrowseBar, { CoopStartButton } from "../base/CoopBrowseBar";
-import {
-  firstYearReadyAllowed,
-  useFirstYearOutlook,
-} from "../base/FirstYearOutlook";
+import { useFirstYearOutlook } from "../base/FirstYearOutlook";
 import ModDetails from "../base/ModDetails";
 import { useMenuKeys } from "../base/useMenuKeys";
 
@@ -130,10 +127,8 @@ export default function CoopModPreview({ coop }: { coop: CoopSelectionType }) {
               <Alert severity="info">Modded · Unranked · No achievements</Alert>
               <CoopStartButton
                 coop={coop}
-                // Only guests mark Ready; the host's Start waits for them instead.
-                disabled={
-                  !scenario || (!host && !firstYearReadyAllowed(firstYear))
-                }
+                disabled={!scenario}
+                firstYear={firstYear}
                 onStart={() => {
                   if (scenario)
                     coopControls()?.start({

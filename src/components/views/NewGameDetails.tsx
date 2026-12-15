@@ -18,7 +18,6 @@ import CoopBrowseBar, {
   CoopStartButton,
   type FirstYearStatus,
 } from "../base/CoopBrowseBar";
-import { firstYearReadyAllowed } from "../base/FirstYearOutlook";
 import {
   ChallengeInvitation,
   CoopSelectionType,
@@ -237,11 +236,7 @@ export default class NewGameDetails extends React.Component<Props, State> {
                   <CoopStartButton
                     className="scenarioStartButton"
                     coop={coop}
-                    // Only guests mark Ready; the host's Start waits for them instead.
-                    disabled={
-                      coop?.role === "guest" &&
-                      !firstYearReadyAllowed(firstYear)
-                    }
+                    firstYear={firstYear}
                     onStart={() => onStart(scenario.id)}
                   />
                 ) : (

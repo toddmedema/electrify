@@ -5,7 +5,6 @@ import { CUSTOM_SCENARIO_ID } from "../data/Scenarios";
 import { getScenarioLocation } from "./Locations";
 import { reliabilityThreshold } from "./ObjectiveRules";
 import { regionalStartingFleet } from "./RegionalStartingFleet";
-import { resolveStartingHydroSites } from "../data/HydroSites";
 import { regionalFleetsForPeers } from "../data/MultiplayerRegions";
 import gameReducer, {
   delta,
@@ -95,14 +94,11 @@ export function coopSeatScenario(
   location: LocationType,
   seatIndex: number,
   occupiedHydroSites: ReadonlySet<string>,
+  capacityW: number,
 ): ScenarioType {
   const anchor = getScenarioLocation(scenario);
   if (!anchor || seatIndex === 0 || location.id === anchor.id) return scenario;
   const useLocalBlend = regionalFleetsForPeers(scenario);
-  const capacityW = scenario.facilities.reduce(
-    (total, plant) => total + (plant.peakW ?? 0),
-    0,
-  );
   const facilities: ScenarioFacilityType[] =
     useLocalBlend && capacityW > 0
       ? regionalStartingFleet(
@@ -136,19 +132,25 @@ export function forecastCoopYearOne(
   seatLocations: readonly LocationType[],
 ): YearOneOutlook[] {
   const occupiedHydroSites = new Set<string>();
+  let hostCapacityW = 0;
   return seatLocations.map((location, index) => {
     const seat = coopSeatScenario(
       scenario,
       location,
       index,
       occupiedHydroSites,
+      hostCapacityW,
     );
-    resolveStartingHydroSites(location, seat.facilities).forEach((id) => {
-      if (id) occupiedHydroSites.add(id);
-    });
-    return summarizeYearOneOutlook(
-      forecastCustomGameTimeline(seat, difficulty, seed),
-    );
+    // initGame resolves storage power and the scenario's own Hydro inventory.
+    const game = initializeForecast(seat, difficulty, seed);
+    if (index === 0) {
+      hostCapacityW = game.facilities.reduce(
+        (total, plant) => total + plant.peakW,
+        0,
+      );
+    }
+    game.commissionedHydroSiteIds.forEach((id) => occupiedHydroSites.add(id));
+    return summarizeYearOneOutlook(yearOneTimeline(game));
   });
 }
 
@@ -172,6 +174,14 @@ export function forecastCustomGameTimeline(
   difficulty: DifficultyType,
   seed: number,
 ): TickPresentFutureType[] {
+  return yearOneTimeline(initializeForecast(scenario, difficulty, seed));
+}
+
+function initializeForecast(
+  scenario: ScenarioType,
+  difficulty: DifficultyType,
+  seed: number,
+) {
   const location = getScenarioLocation(scenario);
   if (!location) {
     throw new Error("The custom setup has no playable location");
@@ -193,7 +203,7 @@ export function forecastCustomGameTimeline(
       difficulty,
     }),
   );
-  game = gameReducer(
+  return gameReducer(
     game,
     initGame({
       facilities: scenario.facilities,
@@ -203,12 +213,14 @@ export function forecastCustomGameTimeline(
       seed,
     }),
   );
+}
+
+function yearOneTimeline(game: ReturnType<typeof initializeForecast>) {
   const opening = game.timeline[0];
-  const timeline = generateNewTimeline(
+  return generateNewTimeline(
     game,
     opening.cash,
     opening.customers,
     TICKS_PER_YEAR,
   );
-  return timeline;
 }
