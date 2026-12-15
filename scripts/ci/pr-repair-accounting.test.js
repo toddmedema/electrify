@@ -177,3 +177,25 @@ test("a single explicit repair outcome covers copied histories in either order",
     assert.deepEqual(result.histories[1].failedByIssue, { focus: 1 });
   }
 });
+
+test("matching candidates cannot collapse distinct reruns or a source repair", () => {
+  const rerun = {
+    candidate: "abc",
+    ordinal: 1,
+    kind: "external_failed_job_rerun",
+    run: 123,
+    runAttempt: 2,
+  };
+  for (const other of [
+    { ...rerun, runAttempt: 3 },
+    { ...rerun, run: 124 },
+    { ...rerun, kind: "repair" },
+  ]) {
+    const data = ledger(rerun);
+    data.budgetAliases = { 2: { canonicalPR: 1 } };
+    data.prs[2] = { attemptHistory: [other] };
+    const { totals } = report(data);
+    assert.equal(totals.ciRerun, other.kind === "repair" ? 1 : 2);
+    assert.equal(totals.repair, other.kind === "repair" ? 1 : 0);
+  }
+});
