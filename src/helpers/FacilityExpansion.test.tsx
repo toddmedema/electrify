@@ -117,9 +117,10 @@ it.each([0, 12])(
       );
       const plant = game.facilities[0];
       const target = plant.peakW * 1.2;
+      const site = { ...game, facilities: game.facilities.slice(1) };
       const price = (peakW: number) =>
         getBuildFacilityQuote(
-          { ...game, facilities: game.facilities.slice(1) },
+          site,
           {
             name: plant.name,
             gasCycle: plant.gasCycle,
@@ -133,8 +134,8 @@ it.each([0, 12])(
       const smaller = price(plant.peakW);
       const land = (larger.landCost ?? 0) - (smaller.landCost ?? 0);
       expect(land).toBeGreaterThan(0);
-      game = begin(game, plant.id, target);
-      const enlarged = game.facilities[0];
+      const expanded = begin(game, plant.id, target);
+      const enlarged = expanded.facilities[0];
       const project = enlarged.expansionInProgress!;
       equipment.push({
         ...original,
@@ -145,10 +146,14 @@ it.each([0, 12])(
       project.yearsToBuildLeft = 0;
       completeFacilityExpansion(enlarged);
       expect(enlarged.buildCost).toBe(plant.buildCost + project.cost);
-      expect(replacementValue(enlarged, game)).toBeCloseTo(
-        equipment.reduce((sum, part) => sum + replacementValue(part, game), 0),
+      expect(replacementValue(enlarged, expanded)).toBeCloseTo(
+        equipment.reduce(
+          (sum, part) => sum + replacementValue(part, expanded),
+          0,
+        ),
         4,
       );
+      game = expanded;
     }
   },
 );
