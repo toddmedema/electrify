@@ -35,6 +35,32 @@ describe("SaveGame", () => {
     expect(save!.game).toEqual(JSON.parse(JSON.stringify(game)));
   });
 
+  it.each([
+    [0, "generators.openBuild"],
+    [1, "generators.orderPeaker"],
+    [2, "generators.watchConstruction"],
+    [3, "generators.diversify"],
+    [4, undefined],
+  ] as const)(
+    "round trips current Mission 2 progress at step %i",
+    (tutorialStep, id) => {
+      const campaign = {
+        ...createGame({ scenarioId: 1 }),
+        tutorialCampaign: true as const,
+        tutorialStep,
+      };
+      expect(
+        parseSave({ ...serializeSave(campaign), schemaVersion: 43 }),
+      ).toBeNull();
+      const restored = parseSave(serializeSave(campaign));
+      expect(restored).not.toBeNull();
+      expect(getTutorialStep(restored!.game)?.id).toBe(id);
+      expect(parseSave(serializeSave(restored!.game))?.game).toEqual(
+        restored!.game,
+      );
+    },
+  );
+
   it("round trips every current Storage lesson objective", () => {
     const campaign = {
       ...createGame({ scenarioId: 2 }),

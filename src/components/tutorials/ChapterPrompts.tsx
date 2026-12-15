@@ -24,7 +24,7 @@ import {
   SLOW_CLOCK,
   projectTarget,
 } from "./Targets";
-const MISSION_ONE_LESSON: TutorialUiIdType[] = ["balance", "rapidConnection"];
+const MISSION_ONE_LESSON: TutorialUiIdType[] = ["balance"];
 const MISSION_ONE_DEMO_CONTROLS_HIDDEN: TutorialUiIdType[] = [
   ...MISSION_ONE_LESSON,
   "speed",
@@ -58,7 +58,6 @@ const RESUME_SOLAR = '[aria-label="Resume Solar"]';
 
 const MAP_COAL = '[data-map-facility="Coal"][data-owned="true"]';
 const MAP_LAYERS = ".territoryMapLayerToggle";
-const RAPID_CONNECTION = ".territoryMapBuyToggle";
 
 const OPEN_BUILD_PROMPT = {
   target: BUILD_DOCK,
@@ -177,10 +176,10 @@ export const chapterPrompts: Record<
   "generators.openBuild": {
     ...OPEN_BUILD_PROMPT,
     skipBeacon: true,
-    hideUi: ["balance", "rapidConnection"],
+    hideUi: ["balance"],
   },
   "generators.orderPeaker": {
-    hideUi: ["balance", "rapidConnection"],
+    hideUi: ["balance"],
     // The worked site already has a map highlight.
     target: `${BUILD_DOCK}, [aria-label="Select site for Natural Gas Peaker"]:not([aria-disabled="true"]), ${PROJECT_PAYMENT}`,
     controllerFocusTarget: `${BUILD_DOCK}, ${projectTarget(
@@ -200,17 +199,6 @@ export const chapterPrompts: Record<
       <TutorialPrompt
         text="Choose the 20 MW Natural Gas Peaker in Build. Select the marked site, then choose Cash or Loan."
         controllerText="Select the 20 MW Natural Gas Peaker in Build. Use the D-pad to reach the marked site if needed, then select it and choose Cash or Loan."
-      />
-    ),
-  },
-  "generators.inspectConnections": {
-    target: RAPID_CONNECTION,
-    hideUi: ["balance", "speed", "build"],
-    action: "Check connection prices",
-    content: (
-      <TutorialPrompt
-        text="Turn on Rapid connection to compare site prices."
-        controllerText="Move to Rapid connection and select it to show site prices. Select it again to exit."
       />
     ),
   },

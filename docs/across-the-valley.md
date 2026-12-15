@@ -34,8 +34,10 @@ sun/moon lighting and simple shadows. The map requires WebGL2. See
 Each hex holds one facility or a city; construction reserves its slot immediately.
 Competitors show their authored plants until you buy them. Empty developed hexes
 show towers and automatic wires to adjacent developed cells of the same utility.
-Selecting a hex opens its floating facility, city or construction surface. The
-**Rapid connection mode** icon toggles repeated connections with visible prices.
+Selecting an individual hex opens its floating facility, city or construction
+surface. Empty owned tiles select their build destination automatically.
+Selecting a vacant, connectable tile shows its connection price in the inspection,
+where **Connect** starts the hookup while the map stays open.
 **Build** lets players choose a technology and size first, then compare compatible
 connected sites. Inspection spends nothing. The selected site shows project costs,
 expected output and commissioning date; only explicit confirmation starts construction.

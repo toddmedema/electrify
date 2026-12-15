@@ -868,19 +868,12 @@ for (const theme of ["dark"] as const) {
     await expect(graphicsStatus).toBeVisible();
     await capital.focus();
     await expect(capital).toHaveAttribute("aria-pressed", "true");
-    await map
-      .getByRole("button", { name: "Rapid connection mode", exact: true })
-      .click();
-    await expect(map.locator(".territoryMap")).toHaveAttribute(
-      "data-buy-mode",
-      "true",
-    );
     const viewport = map.getByRole("region", {
       name: "Regional map",
       exact: true,
     });
     await expect(
-      viewport.locator(".territoryTilePrice").first(),
+      viewport.locator(".territoryTileTarget").first(),
     ).toBeAttached();
     const noticeBounds = (await graphicsStatus.boundingBox())!;
     const viewportBounds = (await viewport.boundingBox())!;
@@ -897,10 +890,7 @@ for (const theme of ["dark"] as const) {
     const after = await readyDiagnostics(canvas);
     expect(after.frames).toBeGreaterThan(before.frames);
     expect(after.light).toEqual(before.light);
-    await expect(map.locator(".territoryMap")).toHaveAttribute(
-      "data-buy-mode",
-      "true",
-    );
+    await expect(capital).toHaveAttribute("aria-pressed", "true");
   });
 }
 
@@ -1505,7 +1495,7 @@ test("keyboard selection draws a centered 3D mountain outline and Escape clears 
   await expect(mountain).toHaveAttribute("aria-pressed", "false");
   await expect.poll(renderedSelection).toBeUndefined();
   await expect(
-    map.getByRole("button", { name: "Rapid connection mode", exact: true }),
+    map.getByRole("button", { name: "Map layers", exact: true }),
   ).toBeFocused();
 });
 
@@ -1683,7 +1673,7 @@ for (const theme of ["light"] as const) {
     await expect(map.getByRole("tooltip")).toContainText(
       `Total project cost ${total} · Available site`,
     );
-    await map.getByRole("button", { name: "Rapid connection mode" }).focus();
+    await map.getByRole("button", { name: "Map layers", exact: true }).focus();
     await expect(map.getByRole("tooltip")).toHaveCount(0);
     await owned.focus();
     await owned.press("Enter");

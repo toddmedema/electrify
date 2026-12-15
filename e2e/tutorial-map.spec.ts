@@ -14,7 +14,6 @@ import {
   completeTutorialSolarDemonstration,
   continueAfterTutorialNoon,
   openTutorialChapterMenu,
-  reachableTutorialTile,
   startTutorialMission,
   tutorialCoal,
   tutorialMap,
@@ -137,15 +136,13 @@ test("Mission 1 · inspect the 3D map, read Fleet and keep a full day supplied",
   await startMission(page, 0);
   await goal(page, "Inspect the coal plant on the map");
   const layers = page.getByRole("button", { name: "Map layers", exact: true });
-  const rapid = page.getByRole("button", {
-    name: "Rapid connection mode",
-    exact: true,
-  });
   const date = page.locator("#appbar [data-game-minute]");
   const gridStatus = page.getByRole("button", { name: /^Current grid status/ });
   const calendar = page.getByRole("progressbar", { name: "Year 2019 elapsed" });
   await expect(layers).toBeHidden();
-  await expect(rapid).toBeHidden();
+  await expect(
+    page.getByRole("button", { name: "Rapid connection mode", exact: true }),
+  ).toHaveCount(0);
   // The campaign keeps the game menu, so the top bar keeps its menu button.
   await expect(
     page.getByRole("button", { name: "menu", exact: true }),
@@ -211,7 +208,9 @@ test("Mission 1 · inspect the 3D map, read Fleet and keep a full day supplied",
   );
   const slow = page.getByRole("button", { name: "slow speed", exact: true });
   await expect(slow).toBeHidden();
-  await expect(rapid).toBeHidden();
+  await expect(
+    page.getByRole("button", { name: "Rapid connection mode", exact: true }),
+  ).toHaveCount(0);
   await next(page);
   await goal(page, "Zoom the map");
   await expect(hud(page)).toContainText(
@@ -266,11 +265,9 @@ test("Mission 2 · buy two generators on the map and find construction", async (
   await startMission(page, 1);
   await goal(page, "Open Build");
   const build = gameAction(page, "Build");
-  const rapid = page.getByRole("button", {
-    name: "Rapid connection mode",
-    exact: true,
-  });
-  await expect(rapid).toBeHidden();
+  await expect(
+    page.getByRole("button", { name: "Rapid connection mode", exact: true }),
+  ).toHaveCount(0);
   await expect(build).toHaveAttribute("aria-expanded", "false");
   await expect(
     tutorialMap(page).locator(".desktopBuildRail, .tileWorkspaceProject"),
@@ -297,23 +294,6 @@ test("Mission 2 · buy two generators on the map and find construction", async (
     siteCue: "absent",
     guide: TUTORIAL_PEAKER,
   });
-  await goal(page, "Check connection prices");
-  await expect(build).toBeHidden();
-  await expect(rapid).toHaveClass(/tutorialTarget/);
-  await rapid.click();
-  await expect(rapid).toHaveAttribute("aria-pressed", "true");
-  const pricedSite = await reachableTutorialTile(
-    page,
-    page.getByRole("button", { name: /^Connection price for / }),
-  );
-  await expect(pricedSite).toHaveAttribute("data-owned", "false");
-  await pricedSite.click();
-  await expect(pricedSite).toHaveAttribute("data-owned", "false");
-  await reviewScreenshot(page, {
-    path: test.info().outputPath("tutorial-connection-prices.png"),
-  });
-  await rapid.click();
-  await next(page);
   await goal(page, "Select 1× to watch construction advance");
   await expect(build).toBeHidden();
   const speed = page.getByRole("button", { name: "slow speed", exact: true });
