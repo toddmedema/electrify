@@ -498,6 +498,8 @@ interface ReprioritizeAction {
 
 interface BuildTransmissionLineAction {
   corridorId: string;
+  /** The host supplies the company shown in the event, never the saved line identity. */
+  peerCompanyName?: string;
   financed: boolean;
 }
 
@@ -3500,7 +3502,7 @@ function applyBuildTransmissionLine(
     state,
     "BUILD",
     isPeerCorridorId(corridor.id)
-      ? `Started intertie with ${corridor.name}: ${formatWatts(corridor.capacityW)}`
+      ? `Started intertie with ${payload.peerCompanyName ?? corridor.name}: ${formatWatts(corridor.capacityW)}`
       : `Started ${corridor.name}: ${formatWatts(corridor.capacityW)} to ${adjacentMarketForCorridor(corridor.id)?.name}`,
     {
       importance: "NOTABLE",
@@ -4277,6 +4279,7 @@ export type CompletedMonthObserver = (
 ) => void;
 
 type TickOptions = {
+  companyName?: (seatId: string) => string;
   live?: LiveTickReceipt;
   verdictScenario?: ScenarioType;
 };
@@ -4419,6 +4422,7 @@ export function* tickStatePhases(
       settlementEndMinute: state.date.minute,
       repowerEmissions,
       realSettlement: true,
+      companyName: options?.companyName,
       live,
     });
     const rollingOver = completedMonthCount(state) < state.date.monthsElapsed;
@@ -5256,6 +5260,7 @@ function createDispatchScratch(retentionBaseline?: number) {
 }
 
 interface SettlementOptions {
+  companyName?: TickOptions["companyName"];
   simulated?: boolean;
   preRoll?: boolean;
   optimizeCommitment?: boolean;
@@ -5285,6 +5290,7 @@ function* supplyFacilitiesFinancesPhases(
     settlementEndMinute = now.minute,
     repowerEmissions = 0,
     realSettlement = false,
+    companyName,
     live,
     scratch = createDispatchScratch(),
   }: SettlementOptions,
@@ -5503,7 +5509,11 @@ function* supplyFacilitiesFinancesPhases(
       : effectiveCorridor(line.corridorId, context);
     accrueConstruction(line, corridor?.yearsToBuild ?? 0);
     if (line.yearsToBuildLeft === 0 && !simulated) {
-      logGameEvent(state, "CONSTRUCTION", `Intertie open: ${line.name}`);
+      const peer = state.multiplayer?.peers?.find(
+        ({ corridor }) => corridor.id === line.corridorId,
+      );
+      const name = peer && companyName ? companyName(peer.id) : line.name;
+      logGameEvent(state, "CONSTRUCTION", `Intertie open: ${name}`);
     }
   });
   // Accrue the final emissions before deleting a facility expansion's completed job.

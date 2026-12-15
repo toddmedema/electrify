@@ -907,11 +907,9 @@ function coSignBuild(
     return "Choose your company's intertie";
   if (edge.crossing && !edge.proposal)
     return "This connection has already been ordered";
-  const partner = world.seats.find(
-    (seat) => seat.id === (sender === edge.a ? edge.b : edge.a),
-  )!;
-  if (!isActive(world, partner.id))
-    return `${partner.name}'s company has retired`;
+  const partnerId = sender === edge.a ? edge.b : edge.a;
+  if (!isActive(world, partnerId))
+    return `${utilityLogoName(worldUtilityLogos(world)[partnerId])} has retired`;
   const proposal = edge.proposal;
   if (staleProposal(target, proposal?.revision)) return changedProposal;
   if (target.intent === "withdraw") {
@@ -935,7 +933,7 @@ function coSignBuild(
       return "This border crossing changed. Review the current connection.";
     const own = sender === edge.a ? a : b;
     const peer = own.multiplayer!.peers!.find(
-      (entry) => entry.id === partner.id,
+      (entry) => entry.id === partnerId,
     )!;
     const { amountDue } = purchaseTerms(
       peer.corridor.buildCost,
@@ -955,7 +953,8 @@ function coSignBuild(
   }
   if (!proposal || proposal.seat === sender)
     return "Only the other company can accept this proposal";
-  const built = owners.map((index) => {
+  const utilityLogos = worldUtilityLogos(world);
+  const built = owners.map((index, side) => {
     const grid = world.grids[index];
     return commandResult(
       grid,
@@ -963,6 +962,9 @@ function coSignBuild(
         cloneGrid(grid),
         buildTransmissionLine({
           corridorId: target.corridorId,
+          peerCompanyName: utilityLogoName(
+            utilityLogos[side === 0 ? edge.b : edge.a],
+          ),
           financed:
             world.seats[index].id === sender
               ? target.financed
@@ -1010,6 +1012,10 @@ export function stepWorld(world: World): void {
     }
     return plan;
   };
+  // Resolve logos only on ticks when a peer line actually opens.
+  let logos: UtilityLogoClaims | undefined;
+  const companyName: CompanyName = (id) =>
+    utilityLogoName((logos ??= worldUtilityLogos(world))[id]);
   const phases = world.grids.map((g, i) => {
     // A retired company neither buys nor sells; its frozen grid only keeps its seat.
     if (!active.includes(i))
@@ -1025,7 +1031,7 @@ export function stepWorld(world: World): void {
         },
       };
     g.multiplayer!.pricePerMWh = world.pricePerMWh;
-    const phase = tickStatePhases(g);
+    const phase = tickStatePhases(g, undefined, { companyName });
     const planned = phase.next();
     if (planned.done || !("offerW" in planned.value))
       throw new Error("A grid could not prepare its shared tick");

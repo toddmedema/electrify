@@ -95,9 +95,9 @@ const peerLine: Validator = (game, payload) => {
     typeof target.financed !== "boolean"
   )
     return { error: "Choose another player's intertie" };
-  if (!game.multiplayer.territorial) return { payload };
-
   const { corridorId, financed, intent } = target;
+  if (!game.multiplayer.territorial)
+    return { payload: { corridorId, financed } };
   if (
     intent === "propose" &&
     typeof target.border?.here === "string" &&
