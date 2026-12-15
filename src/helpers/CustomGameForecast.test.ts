@@ -1,3 +1,5 @@
+import { modScenario } from "../mods/ModScenario";
+import { modPackage } from "../testing/ModFixtures";
 import {
   LocationType,
   ScenarioFacilityType,
@@ -174,6 +176,58 @@ describe("coopSeatScenario", () => {
 describe("forecastCoopYearOne", () => {
   const sf = getScenarioLocation(DEFAULT_CUSTOM_SCENARIO)!;
   const sacramento = getSimLocation("Sacramento")!;
+
+  it("uses inherited Hydro sites for a shared mod forecast", () => {
+    const location = getSimLocation("Lusaka")!;
+    loadSimData(location);
+    const scenario = modScenario(
+      modPackage({
+        baseScenarioId: 114,
+        scenario: {
+          startingFleet: [
+            { name: "Hydro", peakMW: 100, hydroSiteId: "victoria-falls-zmb" },
+          ],
+        },
+      }),
+      undefined,
+      "Employee",
+      500e6,
+    );
+    const expected = forecastCustomGameYearOne(scenario, "Employee", 42);
+    expect(forecastCoopYearOne(scenario, "Employee", 42, [location])).toEqual([
+      expected,
+    ]);
+  });
+
+  it("sizes guest blends with the host battery's discharge power", () => {
+    loadSimData(sf);
+    loadSimData(sacramento);
+    const scenario: ScenarioType = {
+      ...DEFAULT_CUSTOM_SCENARIO,
+      startingYear: 2030,
+      startingFleetSource: "regional",
+      facilities: [
+        { name: "Hydro", peakW: 350e6 },
+        { name: "Battery", peakWh: 1e9 },
+      ],
+    };
+    const guest = {
+      ...scenario,
+      locationId: sacramento.id,
+      location: sacramento,
+      startingInterties: [],
+      facilities: regionalStartingFleet(
+        sacramento,
+        2030,
+        600e6,
+        "custom",
+        new Set(["edward-c-hyatt-us"]),
+      ),
+    };
+    expect(
+      forecastCoopYearOne(scenario, "Intern", 1234, [sf, sacramento])[1],
+    ).toEqual(forecastCustomGameYearOne(guest, "Intern", 1234));
+  });
 
   it("forecasts each seat for the game it will play, the host playing the shared setup", () => {
     loadSimData(sf);

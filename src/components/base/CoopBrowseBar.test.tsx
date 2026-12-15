@@ -392,6 +392,20 @@ test("the bar stands the first-year forecast against the difficulty's bar", () =
   expect(
     screen.getByText("Year 1: 98% of demand · 99.5% needed"),
   ).toBeVisible();
+  rerender(
+    <CoopBrowseBar
+      coop={coop()}
+      firstYear={{ status: "ready", served: 0.9496, required: 0.95 }}
+    />,
+  );
+  expect(screen.getByText("Year 1: <95% of demand · 95% needed")).toBeVisible();
+  rerender(
+    <CoopBrowseBar
+      coop={coop()}
+      firstYear={{ status: "ready", served: 0.95, required: 0.95 }}
+    />,
+  );
+  expect(screen.getByText("Year 1: 95% of demand · 95% needed")).toBeVisible();
   rerender(<CoopBrowseBar coop={coop()} firstYear={{ status: "loading" }} />);
   expect(screen.getByText("Checking Year 1 demand…")).toBeVisible();
   rerender(<CoopBrowseBar coop={coop()} firstYear={undefined} />);

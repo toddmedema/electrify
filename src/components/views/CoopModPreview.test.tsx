@@ -370,3 +370,18 @@ test("a guest with no selection waits for the host without reading the local lib
   expect(mods).not.toHaveBeenCalled();
   expect(screen.queryByRole("region", { name: "Installed Mods" })).toBeNull();
 });
+
+test("a ready guest can withdraw while the forecast reloads", async () => {
+  desktop();
+  mockFirstYearOutlook.value = { status: "loading" };
+  const selected = scenario();
+  setup(
+    coop({
+      ready: true,
+      modScenario: selected,
+      modSummary: modBrowseSummary(selected),
+    }),
+  );
+  await userEvent.click(screen.getByRole("button", { name: "Ready" }));
+  expect(controls.ready).toHaveBeenCalledWith(false);
+});
