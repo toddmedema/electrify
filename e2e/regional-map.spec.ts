@@ -336,11 +336,15 @@ test("regional map starts with two connected sites and keeps Fleet and intertie 
     name: "Inspect San Francisco on map",
     exact: true,
   });
-  await city.click();
   const cityDetails = page.getByRole("dialog", {
     name: "San Francisco",
     exact: true,
   });
+  // Inspecting the connection site can leave the city behind the phone app bar.
+  // Let map focus reveal the tile, then open its inspector with a real click.
+  await city.focus();
+  await expect(cityDetails).toBeHidden();
+  await city.click();
   await expect(
     cityDetails.getByRole("heading", { name: "Demand by use" }),
   ).toBeVisible();

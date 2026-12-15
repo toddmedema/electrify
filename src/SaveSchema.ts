@@ -1,5 +1,5 @@
 /** Structure versions are independent of app releases and simulation compatibility. */
-export const SAVE_SCHEMA_VERSION = 44;
+export const SAVE_SCHEMA_VERSION = 45;
 
 export function isFutureSave(raw: unknown): boolean {
   if (!raw || typeof raw !== "object" || Array.isArray(raw)) return false;
