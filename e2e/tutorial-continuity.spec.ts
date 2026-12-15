@@ -128,8 +128,8 @@ test("Forecasting Back shows the closed Build lesson and Resume restores sizing"
   const catalogue = page.getByRole("region", { name: "Build", exact: true });
   const sizing = info.project.use.hasTouch ? catalogue : rail;
   const sizingAction = info.project.use.hasTouch
-    ? "Set Power to 70 MW"
-    : "Set Generators to 70 MW";
+    ? "Set Power to 50 MW"
+    : "Set Generators to 50 MW";
   await build.click();
   await expect(hud).toContainText(sizingAction);
   await expect(sizing).toBeVisible();

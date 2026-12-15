@@ -115,7 +115,7 @@ function fixture(definition = manifest) {
     input.poll();
   }
   function press(action, context = input.context) {
-    state.down.add(`${context}_${action}`);
+    state.down.add(`${context}_${action === "select" ? "menuAlt" : action}`);
     poll();
   }
   function release() {
@@ -142,7 +142,7 @@ test("manifest supplies unique, localized actions and every default layout binds
     const set = value(definitions, context);
     assert.ok(value(english, value(set, "title").slice(1)));
     for (const action of actions) {
-      const name = `${context}_${action}`;
+      const name = `${context}_${action === "select" ? "menuAlt" : action}`;
       assert.ok(!names.has(name));
       names.add(name);
       assert.ok(
@@ -209,7 +209,10 @@ test("manifest supplies unique, localized actions and every default layout binds
         [...bound].sort(),
         ACTION_SETS[context]
           .filter((action) => !action.startsWith("pan"))
-          .map((action) => `${context}_${action}`)
+          .map(
+            (action) =>
+              `${context}_${action === "select" ? "menuAlt" : action}`,
+          )
           .sort(),
       );
       if (context === "Gameplay") {
@@ -259,7 +262,7 @@ test("manifest supplies unique, localized actions and every default layout binds
       assert.equal(
         byInput.get("button_menu"),
         `${context}_menuAlt`,
-        `${file} View/Select has its own couch menu action`,
+        `${file} View/Select toggles map layers in gameplay and stays menuAlt in menus`,
       );
       assert.equal(
         byInput.get("button_a"),
@@ -360,7 +363,7 @@ test("real authored manifest resolves Menu and Gameplay actions through the poll
       assert.deepEqual(
         f.frames.at(-1).actions,
         [action],
-        `${context}_${action}`,
+        `${context}_${action === "select" ? "menuAlt" : action}`,
       );
       f.release();
     }

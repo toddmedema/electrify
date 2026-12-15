@@ -164,7 +164,7 @@ const messages = {
   "forecasting.succeeded":
     "You spotted a shortage and built in time to cover it.",
   "forecasting.failed":
-    "Try a 70 MW Oil plant on a connected site. Check it comes online before August, then run the clock through August.",
+    "Try a 50 MW Oil plant on a connected site. Check it comes online before August, then run the clock through August.",
   "trade.succeeded": "Your grid drew power from a neighboring utility.",
   "trade.failed": "Keep the trade active and run the clock.",
   "pricing.blackout":

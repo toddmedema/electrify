@@ -74,8 +74,14 @@ for (const theme of ["light"] as const) {
     ).toBeEnabled();
     await expect(solar).toContainText("Calculating output");
     const slider = build.getByRole("slider");
+    // Scenario 100 starts with a 4 MW floor (1% of demand, rounded up).
+    const minimum = 3;
+    await expect(slider).toHaveAttribute("min", String(minimum));
+    expect(Number(await slider.getAttribute("aria-valuenow"))).toBeGreaterThan(
+      minimum,
+    );
     await slider.press("Home");
-    await expect(slider).toHaveAttribute("aria-valuenow", "0");
+    await expect(slider).toHaveAttribute("aria-valuenow", String(minimum));
     await solar.getByRole("button", { name: "Show Solar details" }).click();
     await expect(
       solar.getByRole("row", { name: /Lifetime cost/ }),
@@ -102,7 +108,7 @@ for (const theme of ["light"] as const) {
     await expect(
       solar.getByRole("row", { name: /Lifetime cost/ }),
     ).not.toContainText("Calculating");
-    await expect(slider).toHaveAttribute("aria-valuenow", "0");
+    await expect(slider).toHaveAttribute("aria-valuenow", String(minimum));
     await build
       .getByRole("button", { name: "Close Build", exact: true })
       .click();
