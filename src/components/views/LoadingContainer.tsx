@@ -9,6 +9,7 @@ import { getScenarioLocation } from "../../helpers/Locations";
 import { navigate } from "../../reducers/Card";
 import { initGame, loaded, delta } from "../../reducers/Game";
 import { isResumedGame } from "../../SaveGame";
+import { validUtilityExpansion } from "../../helpers/ExpansionValidation";
 import { validPowerAgreements } from "../../helpers/PowerAgreements";
 import { validTerritoryPurchasePrices } from "../../helpers/TerritoryValidation";
 import {
@@ -142,6 +143,10 @@ export const mapDispatchToProps = (dispatch: AppDispatch): DispatchProps => {
         if (resumed && !validTerritoryPurchasePrices(game))
           throw new Error(
             "This save's land purchase history does not match its terms. Your saved progress has been preserved.",
+          );
+        if (resumed && game.utilityExpansion && !validUtilityExpansion(game))
+          throw new Error(
+            "This save's acquisition history does not match its terms. Your saved progress has been preserved.",
           );
         if (!resumed) {
           // A new game uses the scenario's authored opening fleet.

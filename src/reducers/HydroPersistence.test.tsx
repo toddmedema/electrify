@@ -344,6 +344,8 @@ it("reopens a paid river connection after the commissioned dam is sold", () => {
     dry.id,
   ]);
   const connections = state.regionalConnections;
+  // Order the dam on a later tick while its separately purchased line is pending.
+  tickState(state);
   const paidTile = regionalMapViews(state).find(
     ({ tile }) => tile.id === river.id,
   )?.tile;
@@ -371,6 +373,19 @@ it("reopens a paid river connection after the commissioned dam is sold", () => {
   const dam = state.facilities.find(({ tileId }) => tileId === river.id)!;
   expect(dam.hydroSiteId).toBe("kafue-gorge-zmb");
   expect(dam.yearsToBuildLeft).toBeGreaterThan(0);
+
+  const moved = JSON.parse(JSON.stringify(serializeSave(state)));
+  expect(parseSave(moved)).not.toBeNull();
+  const scenery = views.find(
+    ({ tile, reserved }) =>
+      !reserved &&
+      tile.terrain === "river" &&
+      !tile.hydroSiteId &&
+      Math.abs(tile.q - river.q) > 3,
+  )!;
+  moved.game.facilities.find((f: { id: number }) => f.id === dam.id).tileId =
+    scenery.tile.id;
+  expect(parseSave(moved)).toBeNull();
 
   // Finish the dam while the paid river connection is still under construction.
   const { connectionMinute } = quotes.get(river.id)!;

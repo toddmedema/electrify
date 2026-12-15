@@ -593,7 +593,7 @@ it("keeps the Shift-scroll Hydro size through a pointer click", () => {
 
 function showFirstFalls() {
   const firstFalls = LEGACY_HYDRO_SITES[0];
-  show(
+  const result = show(
     undefined,
     (game) => {
       game.date.year = firstFalls.availableFromYear;
@@ -601,20 +601,24 @@ function showFirstFalls() {
     { name: "Hydro", fuel: "Hydro", peakW: firstFalls.maxPeakW },
     LEGACY_CAMPAIGN_ID,
   );
-  return screen.getByRole("button", { name: /^Generators:/ });
+  return {
+    ...result,
+    trigger: screen.getByRole("button", { name: /^Generators:/ }),
+  };
 }
 
 it("shows First Falls' exact 750kW Hydro capacity in the sizing trigger", () => {
-  const trigger = showFirstFalls();
+  const { trigger } = showFirstFalls();
   expect(trigger).toHaveTextContent("750kW");
   expect(trigger).toHaveAccessibleName("Generators: 750kW");
 });
 
 it("announces First Falls' exact 750kW Hydro capacity on the sizing slider", () => {
-  fireEvent.click(showFirstFalls());
+  fireEvent.click(showFirstFalls().trigger);
   const slider = screen.getByRole("slider", { name: "Generator capacity" });
   expect(slider).toHaveAttribute("aria-valuetext", "750kW");
-  expect(slider).toHaveValue(String(wToSliderTick(750_000)));
+  expect(slider).toHaveValue(String(wToSliderTick(700_000) + 1));
+  expect(slider).toHaveAttribute("max", String(wToSliderTick(700_000) + 1));
 });
 
 it("restores wheel sizing after leaving guided build mode", () => {
@@ -1148,4 +1152,24 @@ it("disables an oversized project until the player changes the sizing", () => {
   fireEvent.click(wind());
   expect(wind()).toHaveAttribute("aria-disabled", "true");
   expect(onProject).not.toHaveBeenCalled();
+});
+
+it("keeps First Falls at 750 kW on wheel up, steps down and returns exactly on End", () => {
+  const { onHydroSize, onGeneratorPowerCommit, trigger } = showFirstFalls();
+  fireEvent.wheel(trigger, { deltaY: -100 });
+  expect(onHydroSize).toHaveBeenLastCalledWith(
+    expect.objectContaining({ peakW: 750000 }),
+  );
+  fireEvent.wheel(trigger, { deltaY: 100 });
+  expect(onHydroSize).toHaveBeenLastCalledWith(
+    expect.objectContaining({ peakW: 700000 }),
+  );
+  fireEvent.click(trigger);
+  const slider = screen.getByRole("slider", { name: "Generator capacity" });
+  fireEvent.keyDown(slider, { key: "End" });
+  fireEvent.keyUp(slider, { key: "End" });
+  expect(onHydroSize).toHaveBeenLastCalledWith(
+    expect.objectContaining({ peakW: 750000 }),
+  );
+  expect(onGeneratorPowerCommit).toHaveBeenLastCalledWith(750000);
 });

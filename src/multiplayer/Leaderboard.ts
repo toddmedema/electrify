@@ -8,6 +8,8 @@ export interface CoopScoreBoard {
   locationId: string;
   difficulty: DifficultyType;
   playerCount: number;
+  ownership: ScenarioType["ownership"];
+  durationMonths: number;
 }
 
 export interface CoopScoreEntry {
@@ -24,11 +26,20 @@ export function coopScoreBoard(
   if (
     scenario?.id !== CUSTOM_SCENARIO_ID ||
     scenario.mod ||
+    !["Public", "Investor"].includes(scenario.ownership) ||
+    !Number.isSafeInteger(scenario.durationMonths) ||
+    scenario.durationMonths < 1 ||
     !isValidLocationId(locationId) ||
     ![2, 3, 4].includes(playerCount)
   )
     return undefined;
-  return { locationId, difficulty, playerCount };
+  return {
+    locationId,
+    difficulty,
+    playerCount,
+    ownership: scenario.ownership,
+    durationMonths: scenario.durationMonths,
+  };
 }
 
 export function winningScore(
@@ -90,7 +101,7 @@ export function readScoreEntries(
 
 // Keep the couch leaderboard on the TV even when Steam is offline.
 const localKey = (board: CoopScoreBoard) =>
-  `electrify.coop-scores.v1:${board.locationId}:${board.difficulty}:${board.playerCount}`;
+  `electrify.coop-scores.v2:${board.locationId}:${board.difficulty}:${board.playerCount}:${board.ownership}:${board.durationMonths}`;
 
 type LocalScore = CoopScoreEntry & { matchId: string };
 

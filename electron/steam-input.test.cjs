@@ -747,3 +747,15 @@ test("per-device glyph PNGs are serialized only on origin refresh, not every inp
   f.poll();
   assert.equal(devices.at(-1)[0].disconnected, true);
 });
+
+test("a neutral bound stick differs from a digital-only controller", () => {
+  for (const available of [true, false]) {
+    const f = fixture();
+    if (!available) f.api.analogData = undefined;
+    f.input.setContext("Gameplay");
+    f.poll();
+    f.poll();
+    f.press("down");
+    assert.equal(f.frames.at(-1).navigationStickAvailable, available);
+  }
+});

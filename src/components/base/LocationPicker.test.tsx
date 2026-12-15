@@ -492,3 +492,17 @@ it.each(cities)(
     }
   },
 );
+
+it.each([{ aliases: "Bangalore" }, { aliases: ["Bangalore", 5] }])(
+  "ignores stale aliases %j when searching a custom city",
+  async ({ aliases }) => {
+    const user = userEvent.setup();
+    const city = {
+      ...catalogue.cities.Bengaluru,
+      aliases: aliases as unknown as string[],
+    };
+    render(<LocationPicker locations={[city]} onChange={jest.fn()} />);
+    await user.type(screen.getByRole("combobox"), "Bengaluru");
+    expect(screen.getByRole("option", { name: city.name })).toBeVisible();
+  },
+);

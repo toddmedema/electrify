@@ -190,7 +190,7 @@ function catalogueSites(
 }
 
 /** The chosen dam owns the cap even when the open plant needs to shrink. */
-function hydroSliderMaxTick(
+function hydroSliderMaxW(
   game: GameType,
   watts: number,
   siteId?: TerritoryTileId,
@@ -198,7 +198,7 @@ function hydroSliderMaxTick(
 ): number | undefined {
   if (regionalHydroSiteId !== undefined) {
     const site = getHydroSite(regionalHydroSiteId);
-    return site && wToSliderTick(site.maxPeakW);
+    return site?.maxPeakW;
   }
   const availability = game.multiplayer?.territorial
     ? multiplayerHydroAvailability(game, watts, siteId)
@@ -206,7 +206,7 @@ function hydroSliderMaxTick(
   const cap = availability.pinnedToTile
     ? availability.tileSite?.maxPeakW
     : availability.largest?.maxPeakW;
-  return cap && cap > 0 ? wToSliderTick(cap) : undefined;
+  return cap && cap > 0 ? cap : undefined;
 }
 
 /** A catalogue of technology identities; only the active preview mounts a full build card. */
@@ -274,15 +274,28 @@ export default function DesktopBuildRail({
     generatorMax,
     Math.max(generatorMin, generatorTick),
   );
-  const [hydroTick, setHydroTick] = React.useState<number>();
+  const [hydroSize, setHydroSize] = React.useState<number>();
   const hydroProject = project?.name === "Hydro" ? project : undefined;
   const hydroEngaged = previewName === "Hydro" || !!hydroProject;
-  if (!hydroEngaged && hydroTick !== undefined) setHydroTick(undefined);
+  if (!hydroEngaged && hydroSize !== undefined) setHydroSize(undefined);
   const hydroWatts =
-    hydroProject?.peakW ?? sliderTickToW(hydroTick ?? generatorSize);
-  const hydroCapTick = hydroEngaged
-    ? hydroSliderMaxTick(game, hydroWatts, siteId, regionalHydroSiteId)
+    hydroProject?.peakW ?? hydroSize ?? sliderTickToW(generatorSize);
+  const hydroCapW = hydroEngaged
+    ? hydroSliderMaxW(game, hydroWatts, siteId, regionalHydroSiteId)
     : undefined;
+  // A site limit between standard steps gets a final position of its own.
+  const hydroCapTick =
+    hydroCapW === undefined
+      ? undefined
+      : wToSliderTick(hydroCapW) +
+        Number(sliderTickToW(wToSliderTick(hydroCapW)) < hydroCapW);
+  const generatorWatts = React.useCallback(
+    (tick: number) =>
+      hydroCapW !== undefined && tick === hydroCapTick
+        ? hydroCapW
+        : sliderTickToW(tick),
+    [hydroCapTick, hydroCapW],
+  );
   const generatorControlMax =
     hydroCapTick === undefined
       ? generatorMax
@@ -291,7 +304,9 @@ export default function DesktopBuildRail({
     ? hydroWatts
     : sliderTickToW(generatorSize);
   const generatorControlTick = hydroEngaged
-    ? wToSliderTick(hydroWatts)
+    ? hydroWatts === hydroCapW
+      ? generatorControlMax
+      : wToSliderTick(hydroWatts)
     : generatorSize;
   const generatorSliderTick = Math.min(
     generatorControlMax,
@@ -299,8 +314,8 @@ export default function DesktopBuildRail({
   );
   const resizeHydro = (tick: number) => {
     if (hydroProject && onHydroSize)
-      onHydroSize({ ...hydroProject, peakW: sliderTickToW(tick) });
-    else setHydroTick(tick);
+      onHydroSize({ ...hydroProject, peakW: generatorWatts(tick) });
+    else setHydroSize(generatorWatts(tick));
   };
   const generatorControls = {
     min: generatorMin,
@@ -318,9 +333,9 @@ export default function DesktopBuildRail({
   const commitGeneratorPower = React.useCallback(
     (tick: number) => {
       clearTimeout(wheelCommitTimer.current);
-      onGeneratorPowerCommit?.(sliderTickToW(tick));
+      onGeneratorPowerCommit?.(generatorWatts(tick));
     },
-    [onGeneratorPowerCommit],
+    [onGeneratorPowerCommit, generatorWatts],
   );
   const [storageSize, setStorageSize] = useToolState("project.storageSize", 18);
   const currentStorageSize = React.useRef(storageSize);

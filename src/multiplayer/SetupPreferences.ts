@@ -26,6 +26,7 @@ export function readSetupPreferences(
     DIFFICULTY_IDS.includes(setup.difficulty) &&
     typeof setup.buildStartingGrid === "boolean" &&
     validCoopCustomScenario(setup.scenario) &&
+    (!local || setup.scenario.startingFleetSource === "regional") &&
     setup.scenario.facilities.every(
       (facility) =>
         facility &&
