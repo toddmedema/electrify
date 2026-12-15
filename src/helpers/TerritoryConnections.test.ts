@@ -1,6 +1,5 @@
 import cloneDeep from "lodash.clonedeep";
 import { TICK_MINUTES } from "../Constants";
-import * as municipalUtilities from "../data/MunicipalUtilities";
 import { getBuildFacilityQuote } from "../data/Facilities";
 import { parseSave, serializeSave } from "../SaveGame";
 import gameReducer, {
@@ -13,20 +12,11 @@ import { createGame } from "../testing/Simulator";
 import type { GameType, TerritoryTileId } from "../Types";
 import { customerBatteryFleet } from "./CustomerBatteries";
 import { getDateFromMinute, MINUTES_PER_MONTH } from "./DateTime";
-import { expansionRetentionBaseline } from "./Expansion";
 import { currentTick } from "./GameSelectors";
 import { emptyPolicies, programCustomers } from "./Policies";
-import { landTransferredCustomers } from "./TerritoryCustomers";
-import { territoryTileViews } from "./TerritoryMapState";
-import { tilePurchaseQuote, tilePurchaseQuotes } from "./Territories";
+import { regionalConnectionQuotes } from "./RegionalConnections";
+import { regionalMapViews } from "./RegionalMap";
 import { validTerritoryNetwork } from "./TerritoryValidation";
-import {
-  getTerritoryTile,
-  isAdjacentToOwnedTerritoryTile,
-  territoryHexDistance,
-} from "./TerritoryTiles";
-
-afterEach(() => jest.restoreAllMocks());
 
 function valley(difficulty: GameType["difficulty"] = "Intern") {
   const game = createGame({ scenarioId: 116, seed: 61, difficulty });
@@ -35,7 +25,7 @@ function valley(difficulty: GameType["difficulty"] = "Intern") {
 }
 
 function connect(game: GameType, tileId: TerritoryTileId) {
-  const quote = tilePurchaseQuote(game, tileId)!;
+  const quote = regionalConnectionQuotes(game).get(tileId)!;
   const result = gameReducer(
     game,
     acquireTile({ tileId, quoteKey: quote.quoteKey }),
@@ -49,29 +39,10 @@ function advanceTo(game: GameType, minute: number) {
   expect(game.date.minute).toBe(minute);
 }
 
-function connectTown(
-  game: GameType,
-  tileId: TerritoryTileId = "parcel-1:city",
-) {
-  const city = getTerritoryTile(tileId)!;
-  // The shipped towns have plants; exercise the supported standalone-town purchase.
-  const utilityAt = municipalUtilities.municipalUtilityAt;
-  jest
-    .spyOn(municipalUtilities, "municipalUtilityAt")
-    .mockImplementation((tile) =>
-      tile.id === city.id ? undefined : utilityAt(tile),
-    );
-  while (!tilePurchaseQuote(game, city.id)) {
-    const next = [...tilePurchaseQuotes(game).keys()]
-      .map((tileId) => getTerritoryTile(tileId)!)
-      .sort(
-        (a, b) => territoryHexDistance(a, city) - territoryHexDistance(b, city),
-      )[0];
-    game = connect(game, next.id);
-  }
-  const quote = tilePurchaseQuote(game, city.id)!;
-  return { game: connect(game, city.id), city, quote };
-}
+const view = (game: GameType, tileId: TerritoryTileId) =>
+  regionalMapViews(game).find(({ tile }) => tile.id === tileId)!;
+const dryLand = (game: GameType, tileId: TerritoryTileId) =>
+  !["river", "lake", "ocean"].includes(view(game, tileId).tile.terrain);
 
 it.each([
   ["Intern", 1],
@@ -83,71 +54,52 @@ it.each([
   "schedules a %s connection for %i game months",
   (difficulty, months) => {
     const game = valley(difficulty);
-    const tile = "green-uplands:site-1";
-    const connected = connect(game, tile);
-    expect(connected.territoryNetwork!.tilePurchases![0].connectionMinute).toBe(
+    const [tileId] = regionalConnectionQuotes(game).keys();
+    expect(connect(game, tileId).regionalConnections![0].connectionMinute).toBe(
       game.date.minute + months * MINUTES_PER_MONTH,
     );
   },
 );
 
-it("starts an adjacent project from a pending claim and unlocks construction at its own scheduled minute", () => {
+it("starts a queued connection from a pending claim and unlocks construction at its own scheduled minute", () => {
   const initial = valley();
-  const first = "green-uplands:site-1";
-  const openingOffers = tilePurchaseQuotes(initial);
+  const opening = regionalConnectionQuotes(initial);
+  const first = [...opening.keys()].find((tileId) => dryLand(initial, tileId))!;
   let game = connect(initial, first);
-  const second = [...tilePurchaseQuotes(game).values()].find(
-    ({ tileId }) =>
-      !openingOffers.has(tileId) &&
-      getTerritoryTile(tileId)?.siteKind === "general",
-  )!.tileId;
-  expect(
-    isAdjacentToOwnedTerritoryTile(initial, getTerritoryTile(second)!),
-  ).toBe(false);
+  // Land that only the pending claim reaches.
+  const second = [...regionalConnectionQuotes(game).keys()].find(
+    (tileId) => !opening.has(tileId) && dryLand(game, tileId),
+  )!;
+  expect(second).toBeDefined();
 
   advanceTo(game, TICK_MINUTES);
   game = connect(game, second);
-  const target = getTerritoryTile(second)!;
-  const quote = getBuildFacilityQuote(
-    game,
-    { name: "Wind", peakW: 10e6 },
-    target.territoryId,
-    second,
-  )!;
+  const online = game.regionalConnections![1].connectionMinute;
+  const firstOnline = game.regionalConnections![0].connectionMinute;
+  expect(online).toBeGreaterThan(firstOnline);
+  const quote = getBuildFacilityQuote(game, { name: "Wind", peakW: 10e6 })!;
   const build = buildFacility({
     facility: quote,
     financed: false,
-    territoryId: target.territoryId,
     tileId: second,
   });
   expect(gameReducer(game, build)).toBe(game);
 
   const decoded = parseSave(JSON.parse(JSON.stringify(serializeSave(game))))!;
-  expect(decoded.game.territoryNetwork?.tilePurchases).toEqual(
-    game.territoryNetwork?.tilePurchases,
-  );
+  expect(decoded.game.regionalConnections).toEqual(game.regionalConnections);
   const malformed = cloneDeep(game);
-  malformed.territoryNetwork!.tilePurchases![1].connectionMinute! -=
-    TICK_MINUTES;
+  malformed.regionalConnections![1].connectionMinute -= TICK_MINUTES;
   expect(validTerritoryNetwork(malformed)).toBe(false);
 
   game = cloneDeep(game);
-  advanceTo(game, MINUTES_PER_MONTH);
-  const views = territoryTileViews(game);
-  expect(views.find(({ tile }) => tile.id === first)).toMatchObject({
-    developed: true,
-  });
-  expect(views.find(({ tile }) => tile.id === second)).toMatchObject({
-    owned: true,
-    developed: false,
-  });
+  advanceTo(game, online - TICK_MINUTES);
+  expect(view(game, first)).toMatchObject({ developed: true });
+  expect(view(game, second)).toMatchObject({ owned: true, developed: false });
   expect(gameReducer(game, build)).toBe(game);
 
   game = cloneDeep(game);
   tickState(game);
-  expect(
-    territoryTileViews(game).find(({ tile }) => tile.id === second),
-  ).toMatchObject({ developed: true });
+  expect(view(game, second)).toMatchObject({ developed: true });
   expect(gameReducer(game, build).facilities).toEqual(
     expect.arrayContaining([expect.objectContaining({ tileId: second })]),
   );
@@ -158,142 +110,50 @@ it("starts an adjacent project from a pending claim and unlocks construction at 
   );
 });
 
-it.each([0, TICK_MINUTES])(
-  "credits a pending town at its scheduled time from minute %i",
-  (startMinute) => {
-    const initial = valley();
-    const originalMarket = initial.customerMarketSize;
-    const originalBaseline = expansionRetentionBaseline(initial);
-    advanceTo(initial, startMinute);
-    const { game, city, quote } = connectTown(initial);
-    const decoded = parseSave(JSON.parse(JSON.stringify(serializeSave(game))));
-    expect(decoded?.game.customerMarketSize).toBe(originalMarket);
-    advanceTo(game, quote.connectionMinute - TICK_MINUTES);
-    expect(landTransferredCustomers(game, city.territoryId)).toBe(0);
-    expect(expansionRetentionBaseline(game)).toBe(originalBaseline);
-    const { cash, customers } = currentTick(game)!;
-    const beforeForecast = JSON.stringify(game);
-    const withoutTown = cloneDeep(game);
-    withoutTown.territoryNetwork!.tilePurchases =
-      withoutTown.territoryNetwork!.tilePurchases!.filter(
-        ({ tileId }) => tileId !== city.id,
-      );
-    for (const stepMinutes of [TICK_MINUTES, 60]) {
-      const baselines: number[] = [];
-      const forecast = generateForecastTimeline(
-        game,
-        cash,
-        customers,
-        3,
-        stepMinutes,
-        (state) => baselines.push(expansionRetentionBaseline(state)),
-      );
-      const withoutConnection = generateForecastTimeline(
-        withoutTown,
-        cash,
-        customers,
-        3,
-        stepMinutes,
-      );
-      expect(forecast[0].customers).toBe(withoutConnection[0].customers);
-      expect(forecast[0].demandW).toBe(withoutConnection[0].demandW);
-      expect(baselines).toEqual([
-        originalBaseline,
-        originalBaseline + quote.customers,
-        originalBaseline + quote.customers,
-      ]);
-      for (const index of [1, 2]) {
-        expect(
-          forecast[index].customers - withoutConnection[index].customers,
-        ).toBeCloseTo(quote.customers, -2);
-      }
-      const inMonth = quote.connectionMinute % MINUTES_PER_MONTH !== 0;
-      const settlesBeforeConnecting = inMonth && stepMinutes === TICK_MINUTES;
-      expect(
-        Math.sign(forecast[1].demandW - withoutConnection[1].demandW),
-      ).toBe(settlesBeforeConnecting ? 0 : 1);
-      expect(forecast[2].demandW).toBeGreaterThan(withoutConnection[2].demandW);
-    }
-    expect(JSON.stringify(game)).toBe(beforeForecast);
-    tickState(game);
-    expect(landTransferredCustomers(game, city.territoryId)).toBe(
-      quote.customers,
-    );
-    expect(expansionRetentionBaseline(game)).toBe(
-      originalBaseline + quote.customers,
-    );
-    expect(currentTick(game)!.customers - customers).toBeCloseTo(
-      quote.customers,
-      -2,
-    );
-    tickState(game);
-    expect(currentTick(game)!.customers - customers).toBeCloseTo(
-      quote.customers,
-      -2,
-    );
-    expect(
-      parseSave(JSON.parse(JSON.stringify(serializeSave(game)))),
-    ).not.toBeNull();
-  },
-);
-
-it.each([false, true])(
-  "preserves installed battery dispatch through a v3 agreement close (town connects: %s)",
-  (withConnection) => {
-    const initial = valley();
-    const purchaseMinute = 216 * MINUTES_PER_MONTH - 2 * TICK_MINUTES;
-    initial.date = getDateFromMinute(purchaseMinute, initial.startingYear);
-    for (const tick of initial.timeline) tick.minute += purchaseMinute;
-    const { game, city, quote } = connectTown(initial, "parcel-5:city");
-    const start = quote.connectionMinute - TICK_MINUTES;
-    game.date = getDateFromMinute(start, game.startingYear);
-    for (const tick of game.timeline) tick.minute += start - purchaseMinute;
-    if (!withConnection) {
-      game.territoryNetwork!.tilePurchases =
-        game.territoryNetwork!.tilePurchases!.filter(
-          ({ tileId }) => tileId !== city.id,
-        );
-    }
-    const month = game.date.monthsElapsed;
-    game.policies = emptyPolicies(month);
-    game.policies.programs.battery = {
-      ...game.policies.programs.battery,
-      tier: "On",
-      startHour: 23,
-      adoption: 0.5,
-      installs: [[month, 0.5]],
-    };
-    const now = currentTick(game)!;
-    now.customerBatteryWhStart = customerBatteryFleet(
-      game.policies.programs.battery,
-      month,
-      game.startingYear,
-      programCustomers(game),
-      game.location,
-    ).capacityWh;
-    now.customerBatteryWh = now.customerBatteryWhStart;
-    game.transmission!.agreementAccounts = [
-      {
-        agreementId: "test-meter",
-        termsVersion: 3,
-        accountingStartMinute: start,
-        accountedThroughMinute: start,
-        months: [],
-      },
-    ];
-    const close = generateForecastTimeline(game, now.cash, now.customers, 3)[2];
-    const sameFrame = generateForecastTimeline(
-      game,
-      now.cash,
-      now.customers,
-      4,
-    )[2];
-    expect(close.minute + TICK_MINUTES).toBe(217 * MINUTES_PER_MONTH);
-    expect(close.cash).not.toBe(sameFrame.cash);
-    expect(sameFrame.customerBatteryDischargeW).toBeGreaterThan(0);
-    expect(close.customerBatteryDischargeW).toBeCloseTo(
-      sameFrame.customerBatteryDischargeW!,
-      5,
-    );
-  },
-);
+it("preserves installed battery dispatch through a v3 agreement close", () => {
+  const game = valley();
+  const start = 217 * MINUTES_PER_MONTH - 3 * TICK_MINUTES;
+  game.date = getDateFromMinute(start, game.startingYear);
+  for (const tick of game.timeline) tick.minute += start;
+  const month = game.date.monthsElapsed;
+  game.policies = emptyPolicies(month);
+  game.policies.programs.battery = {
+    ...game.policies.programs.battery,
+    tier: "On",
+    startHour: 23,
+    adoption: 0.5,
+    installs: [[month, 0.5]],
+  };
+  const now = currentTick(game)!;
+  now.customerBatteryWhStart = customerBatteryFleet(
+    game.policies.programs.battery,
+    month,
+    game.startingYear,
+    programCustomers(game),
+    game.location,
+  ).capacityWh;
+  now.customerBatteryWh = now.customerBatteryWhStart;
+  game.transmission!.agreementAccounts = [
+    {
+      agreementId: "test-meter",
+      termsVersion: 3,
+      accountingStartMinute: start,
+      accountedThroughMinute: start,
+      months: [],
+    },
+  ];
+  const close = generateForecastTimeline(game, now.cash, now.customers, 3)[2];
+  const sameFrame = generateForecastTimeline(
+    game,
+    now.cash,
+    now.customers,
+    4,
+  )[2];
+  expect(close.minute + TICK_MINUTES).toBe(217 * MINUTES_PER_MONTH);
+  expect(close.cash).not.toBe(sameFrame.cash);
+  expect(sameFrame.customerBatteryDischargeW).toBeGreaterThan(0);
+  expect(close.customerBatteryDischargeW).toBeCloseTo(
+    sameFrame.customerBatteryDischargeW!,
+    5,
+  );
+});

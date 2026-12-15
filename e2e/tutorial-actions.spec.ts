@@ -109,7 +109,7 @@ test("keeps the tutorial Build lock on both map entry points", async ({
 }) => {
   await startTutorialMission(page, 0);
   const emptySites = tutorialMap(page).locator(
-    '[data-map-target^="champlain:site-"][data-owned="true"][data-terrain="plains"]:not([data-map-facility])',
+    '[data-map-target][data-owned="true"][data-build-site="true"]:not([data-map-facility])',
   );
   const site = await reachableTutorialTile(page, emptySites);
   await site.press("Shift+F10");

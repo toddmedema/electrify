@@ -3,10 +3,8 @@ const {
   cpSync,
   existsSync,
   mkdirSync,
-  readFileSync,
   readdirSync,
   unlinkSync,
-  writeFileSync,
 } = require("node:fs");
 const webpack = require("webpack");
 
@@ -85,14 +83,6 @@ async function buildCheckpointValidator(output = defaultOutput) {
     )
       unlinkSync(path.join(outputData, entry.name));
   }
-  const { multiplayerCompatibilityId } = JSON.parse(
-    readFileSync(path.join(root, "src/data/RunCompatibility.json"), "utf8"),
-  );
-  const published = require("../src/multiplayer/PublishedOnlineRules.json");
-  writeFileSync(
-    path.join(output, "compatibility.json"),
-    JSON.stringify({ current: multiplayerCompatibilityId, published }),
-  );
 }
 
 if (require.main === module)

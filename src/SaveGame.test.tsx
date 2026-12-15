@@ -59,57 +59,6 @@ describe("SaveGame", () => {
     }
   });
 
-  it.each<[number, string[]]>([
-    [
-      38,
-      [
-        "setEnergy",
-        "openFleet",
-        "inspectCharge",
-        "reorderCoal",
-        "reorderCoal",
-        "watchCharge",
-        "prepareChallenge",
-        "coverPeak",
-      ],
-    ],
-    [
-      39,
-      [
-        "setEnergy",
-        "orderBattery",
-        "openFleet",
-        "inspectCharge",
-        "reorderCoal",
-        "reorderCoal",
-        "watchCharge",
-        "prepareChallenge",
-        "coverPeak",
-      ],
-    ],
-  ])("preserves Mission 3 progress from schema %i", (schemaVersion, steps) => {
-    const campaign = {
-      ...createGame({ scenarioId: 2 }),
-      tutorialCampaign: true as const,
-    };
-    const packed = (tutorialStep: number) =>
-      parseSave({
-        ...serializeSave({ ...campaign, tutorialStep }),
-        schemaVersion,
-      });
-    for (const [oldIndex, id] of steps.entries()) {
-      expect(getTutorialStep(packed(oldIndex)!.game)?.id).toBe(`storage.${id}`);
-    }
-    const completed = packed(steps.length);
-    expect(completed?.game.tutorialStep).toBe(8);
-    expect(getTutorialStep(completed!.game)).toBeUndefined();
-    expect(parseSave(serializeSave(completed!.game))?.game).toEqual(
-      completed!.game,
-    );
-    expect(packed(steps.length + 1)).toBeNull();
-    expect(packed(4.5)).toBeNull();
-  });
-
   it("preserves an assigned company logo and validates its ID", () => {
     const save = serializeSave({ ...game, utilityLogo: "sunburst" });
     expect(parseSave(save)?.game.utilityLogo).toBe("sunburst");
@@ -119,23 +68,7 @@ describe("SaveGame", () => {
     expect(parseSave(serializeSave(game))?.game.utilityLogo).toBeUndefined();
   });
 
-  it("restores saved progress when an older company logo leaves the catalog", () => {
-    const save = serializeSave(game);
-    const old = {
-      ...save,
-      schemaVersion: 30,
-      game: { ...save.game, utilityLogo: "hookwater" },
-    };
-    const upgraded = parseSave(old);
-    expect(upgraded?.game).toEqual(parseSave(save)?.game);
-    expect(upgraded?.game.utilityLogo).toBeUndefined();
-    expect(old.game.utilityLogo).toBe("hookwater");
-    expect(
-      parseSave({ ...old, game: { ...old.game, utilityLogo: "unknown" } }),
-    ).toBeNull();
-  });
-
-  it("accepts older absent fuel baselines and preserves a current baseline across repeated loads", () => {
+  it("round trips a fuel price baseline across repeated loads", () => {
     expect(game.fuelPriceBaseline).toBeUndefined();
     expect(parseSave(serializeSave(game))).not.toBeNull();
     const fuelPriceBaseline = Object.fromEntries(
@@ -634,75 +567,6 @@ describe("SaveGame", () => {
     islanded.game.location.id = "HNL";
     expect(parseSave(islanded)).toBeNull();
   });
-
-  it.each([false, true])(
-    "keeps a paid schema-35 intertie and its unfinished work (upgrade: %s)",
-    (upgrading) => {
-      const california = createGame({ scenarioId: 100, seed: 61 });
-      // Schema 35 terms for the 150 MW California Northern intertie. The
-      // remaining work fits in one tick so completion is exercised after load.
-      const remaining = 0.0001;
-      const upgrade = {
-        targetCapacityW: 225e6,
-        buildCost: 13.5e6,
-        annualOperatingCost: 1219694.690293404,
-        yearsToBuild: 0.45,
-        yearsToBuildLeft: remaining,
-      };
-      const line = {
-        id: 1,
-        corridorId: "california-north",
-        name: "Northern intertie",
-        capacityW: 150e6,
-        buildCost: upgrading ? 67.5e6 : 54e6,
-        annualOperatingCost: 1.08e6,
-        yearsToBuildLeft: upgrading ? 0 : remaining,
-        minuteCreated: 0,
-        financed: true,
-        loanAmountLeft: 20e6,
-        loanMonthlyPayment: 420000,
-        interestRate: 0.05,
-        currentFlowW: 0,
-        ...(upgrading ? { upgrade } : {}),
-      };
-      const save = {
-        ...serializeSave(california),
-        schemaVersion: 35,
-        game: {
-          ...california,
-          transmission: { ...california.transmission!, lines: [line] },
-        },
-      };
-      const loaded = parseSave(save);
-      expect(loaded?.game.transmission?.lines[0]).toMatchObject(line);
-      expect(save.game.transmission.lines[0]).not.toHaveProperty(
-        "legacyIntertie",
-      );
-      const grid = loaded!.game;
-      const encoded = JSON.parse(JSON.stringify(serializeSave(grid)));
-      expect(parseSave(encoded)?.game).toEqual(
-        JSON.parse(JSON.stringify(grid)),
-      );
-      const altered = JSON.parse(JSON.stringify(save));
-      altered.game.transmission.lines[0].buildCost += 1000;
-      expect(parseSave(altered)).toBeNull();
-      const resumed = parseSave(encoded)!.game;
-      tickState(grid);
-      tickState(resumed);
-      expect(grid.transmission).toEqual(resumed.transmission);
-      expect(grid.transmission!.lines[0]).toMatchObject({
-        capacityW: upgrading ? upgrade.targetCapacityW : line.capacityW,
-        buildCost: line.buildCost,
-        yearsToBuildLeft: 0,
-      });
-      expect(grid.transmission!.lines[0].loanAmountLeft).toBeGreaterThan(0);
-      expect(grid.transmission!.lines[0].loanAmountLeft).toBeLessThan(
-        line.loanAmountLeft,
-      );
-      expect(grid.transmission!.lines[0]).not.toHaveProperty("upgrade");
-      expect(parseSave(serializeSave(grid))).not.toBeNull();
-    },
-  );
 
   it("validates the commitment forecast it carries beside the timeline", () => {
     // A month's rollover forecasts afresh, which is what attaches the commitment metadata

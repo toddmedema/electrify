@@ -3,7 +3,7 @@ import type {
   ObjectiveContext,
   ObjectiveMonthFacts,
 } from "../data/ScenarioObjectives";
-import { UTILITY_EXPANSION_OBJECTIVES } from "../data/UtilityExpansionObjectives";
+import { ACROSS_THE_VALLEY_MARKET } from "../data/UtilityExpansion";
 import { EMPTY_HISTORY } from "./DateTime";
 import {
   createObjectiveProgress,
@@ -52,7 +52,8 @@ function observe(
   return result;
 }
 
-const objective = UTILITY_EXPANSION_OBJECTIVES[0];
+const objectives = [...ACROSS_THE_VALLEY_MARKET.objectives!];
+const objective = objectives[0];
 
 test("three distinct eligible sellers satisfy the acquisition deadline", () => {
   const acquisition = objective;
@@ -60,15 +61,19 @@ test("three distinct eligible sellers satisfy the acquisition deadline", () => {
     observe(acquisition, 119, {
       ownedUtilities: [
         "valley-electric",
-        "parcel-1",
-        "parcel-1",
-        "green-uplands",
+        "vergennes-electric",
+        "vergennes-electric",
+        "champlain",
       ],
     }),
   ).toMatchObject({ status: "failed", observed: 2, target: 3 });
   expect(
     observe(acquisition, 119, {
-      ownedUtilities: ["valley-electric", "parcel-1", "parcel-11"],
+      ownedUtilities: [
+        "valley-electric",
+        "vergennes-electric",
+        "middlebury-municipal-light",
+      ],
     }),
   ).toMatchObject({ status: "completed", observed: 3, target: 3 });
 });
@@ -81,8 +86,8 @@ test("rebasing acquisition evidence preserves facts and renews all consistency c
   const ownership = objective;
   const atClose = { ...context, completedMonths: 120 };
   const original = recordObjectiveMonth(
-    createObjectiveProgress(UTILITY_EXPANSION_OBJECTIVES, context, 90000),
-    UTILITY_EXPANSION_OBJECTIVES,
+    createObjectiveProgress(objectives, context, 90000),
+    objectives,
     {
       month: 119,
       history: { ...EMPTY_HISTORY, year: 2014, month: 12, customers: 270000 },
@@ -90,25 +95,21 @@ test("rebasing acquisition evidence preserves facts and renews all consistency c
     },
     context,
   );
-  expect(
-    validObjectiveProgress(original, UTILITY_EXPANSION_OBJECTIVES, atClose),
-  ).toBe(true);
+  expect(validObjectiveProgress(original, objectives, atClose)).toBe(true);
   expect(
     validObjectiveProgress(
       { ...original, retentionBaseline: 269112 },
-      UTILITY_EXPANSION_OBJECTIVES,
+      objectives,
       atClose,
     ),
   ).toBe(false);
   const rebased = rebaseObjectiveRetention(
     original,
-    UTILITY_EXPANSION_OBJECTIVES,
+    objectives,
     atClose,
     269112,
   );
-  expect(
-    validObjectiveProgress(rebased, UTILITY_EXPANSION_OBJECTIVES, atClose),
-  ).toBe(true);
+  expect(validObjectiveProgress(rebased, objectives, atClose)).toBe(true);
   expect(
     rebased.entries.find(({ id }) => id === ownership.id)!.observations,
   ).toEqual(
@@ -116,9 +117,7 @@ test("rebasing acquisition evidence preserves facts and renews all consistency c
   );
   expect(rebased.completedMonths).toBe(original.completedMonths);
   expect(rebased.retentionBaseline).toBe(269112);
-  expect(
-    evaluateScenarioObjectives(UTILITY_EXPANSION_OBJECTIVES, rebased, atClose),
-  ).toEqual([
+  expect(evaluateScenarioObjectives(objectives, rebased, atClose)).toEqual([
     expect.objectContaining({ metric: "utilityOwnership", observed: 1 }),
   ]);
 });

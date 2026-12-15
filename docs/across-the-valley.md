@@ -2,45 +2,50 @@
 
 Scenario 116 is a fictional Vermont Investor utility, January 2005–December 2024.
 Acquire three competing utilities by December 2014. Build facilities, sign power
-agreements, and connect
-individual building sites as your service area grows.
-All owned customers and facilities share one company power pool. Location controls
-finite suitable sites. Connecting uses the existing tile price; there is no
-additional line project, transfer bottleneck or recurring connection fee.
+agreements, and connect land as your service area grows. All owned customers and
+facilities share one company power pool. There is no additional line project,
+transfer bottleneck or recurring connection fee.
+
+The scenario is data on the standard game, with no engine logic of its own. It
+plays on Burlington's [regional map](regional-maps.md), the board every
+single-player scenario uses, and its neighbors are declared as
+`ScenarioType.utilityMarket` in `src/data/UtilityExpansion.ts`: competitors with a
+real town, latitude and longitude, plants, debt, supply contracts, dated notices and
+the acquisition goal. Any scenario can declare one. A mod based on it inherits the
+declaration.
 
 Inherited nuclear and Québec hydro commitments retain their original dates.
-Each deal transfers the customers and sites shown in its review. Regional deals
-also transfer operating plants, debt, and inherited power contracts. A PPA with
-the acquired seller ends as an external delivery and charge. Visible unowned
-tiles touching physically owned company land are purchasable. General land, mixed-demand cities, and
-special hydro or geothermal sites have distinct cash prices and benefits. See
-[territories](territories.md) for site budgets and accounting.
+Each deal transfers the seller's customers and operating plants. Regional deals
+also transfer debt and inherited power contracts. A PPA with the acquired seller
+ends as an external delivery and charge. Competitor tiles can't be connected.
+Connect your own land until it borders one of the seller's tiles, then acquire
+the utility. Connection prices and timing are in [territories](territories.md).
 
-The map uses a low-poly 3D hex board, following the visual direction in
-[issue 603](https://github.com/toddmedema/electrify/issues/603). Small, medium and large cities indicate
-customers. Plains, forest, hills, mountain, river and lake have distinct
-terrain meshes, with separate upright cities, generators, storage and towers.
-The simulated day drives sun/moon lighting and simple shadows. The map requires
-WebGL2. See [the 3D style](map-3d-style.md).
+## The board
+
+The map is the usual low-poly 3D hex board, following the visual direction in
+[issue 603](https://github.com/toddmedema/electrify/issues/603). It is centered
+on Burlington and extends to include every competitor. Small, medium and large cities indicate customers.
+Plains, forest, hills, mountain, river and lake have distinct terrain meshes, with
+separate upright cities, generators, storage and towers. The simulated day drives
+sun/moon lighting and simple shadows. The map requires WebGL2. See
+[the 3D style](map-3d-style.md).
+
 Each hex holds one facility or a city; construction reserves its slot immediately.
-Independent utilities show their authored starting fleet. Empty developed hexes
+Competitors show their authored plants until you buy them. Empty developed hexes
 show towers and automatic wires to adjacent developed cells of the same utility.
-Selecting an individual hex opens its floating facility, city or construction
-surface. Empty owned tiles select their build destination automatically. The Rapid connection mode
-icon toggles repeated connections with visible prices along owned borders.
+Selecting a hex opens its floating facility, city or construction surface. The
+**Rapid connection mode** icon toggles repeated connections with visible prices.
 **Build** lets players choose a technology and size first, then compare compatible
-connected and unconnected sites. Inspection spends nothing. The selected site
-shows connection and project costs, expected output and commissioning date; only
-explicit confirmation connects the site and starts construction.
+connected sites. Inspection spends nothing. The selected site shows project costs,
+expected output and commissioning date; only explicit confirmation starts construction.
 The map stays visible while Fleet, Trade and the other dock icons open one
 inspection or tool panel; selecting the active icon closes that panel. There is no
-separate Map button. The full 258-hex board is visible from the start. Terrain and
-structures fade slightly with distance from company land. Signing a trade or
-operating an intertie does not change the fading. The wires are visual and add
-no transmission management. Utility names
-float above their land, with the player labeled “You” and distinct ownership borders.
-Neutral land has no proper name; symbols show its benefit. Native map buttons support
-keyboard, touch and controller selection without a numbered key.
+separate Map button. Terrain and structures fade slightly with distance from company
+land. Signing a trade or operating an intertie does not change the fading. The wires
+are visual and add no transmission management. Utility names float above their land,
+with the player labeled "You" and distinct ownership borders. Native map buttons
+support keyboard, touch and controller selection without a numbered key.
 
 Towns add homes, shops and workshops as their modeled long-term residential,
 commercial and industrial demand grows. Each January the map compares the
@@ -50,34 +55,31 @@ sectors. The buildings reflect regional market growth and each town's starting
 demand mix. The city inspector shows current demand for owned cities and
 estimated demand elsewhere.
 
-## Champlain Valley-inspired geography
+## Neighbors
 
-The board is a schematic, not a surveyed map, a fixed-area GIS grid or a
-reconstruction of 2005 utility boundaries. The
-[Vermont biophysical regions map](https://efotg.sc.egov.usda.gov/references/public/VT/Bio_Region.pdf)
-and [Lake Champlain Basin Program topography](https://atlas.lcbp.org/nature-environment/geology/)
-provide its broad organizing pattern: western lake and lowlands rising toward the
-Green Mountains in the east. The western lake stretches past Burlington into the lower valley. A schematic
-Winooski enters from the east through the existing city and hydro plant. A
-southern channel represents Otter Creek, and the Richelieu outlet continues
-north off the board. The [Lake Champlain Basin Atlas](https://atlas.lcbp.org/nature-environment/watersheds-and-tributaries/)
-shows the tributary basins and the northbound outlet.
+Each competitor's town and plants stand where its real coordinates fall on the
+regional map, 10 km to a hex. A town on water or on another site moves to the
+nearest free land hex. Every site stays within 18 rings of Burlington, and nothing
+the company builds or buys moves them. See [regional maps](regional-maps.md).
 
-The authored override map in `src/data/TerritoryTiles.ts` makes Champlain sites
-1–7, 12 and 13 plains, together with green-uplands sites 2, 3 and 6. Valley sites
-3 and 8 and Ridge site 10 form additional mountain ground to the east. The original Burlington lake tiles now share one shoreline, and inland
-reservoirs connect to channels. Added water occupies general frontier terrain.
-The board keeps the authored construction sites. Its boundary sits at least five
-hexes from every opening Champlain tile.
+| Utility                    | Town                 | Rings out | Customers | Listing (2005) | Plants                                |
+| -------------------------- | -------------------- | --------: | --------: | -------------: | ------------------------------------- |
+| Vergennes Electric         | Vergennes            |         4 |    16,000 |         $58.6M | 55 MW gas peaker                      |
+| Bristol Power              | Bristol              |         4 |    16,000 |         $58.6M | 55 MW gas peaker                      |
+| Waterbury Light & Power    | Waterbury            |         5 |       400 |         $26.2M | 30 MW oil                             |
+| Middlebury Municipal Light | Middlebury           |         6 |       400 |         $26.2M | 30 MW oil                             |
+| Valley Electric            | Rutland              |        11 |   159,000 |          $410M | 45 MW hydro, 27 MW oil, 11 MW biomass |
+| Ridge Electric             | White River Junction |        13 |    50,000 |          $260M | 100 MW gas CC, 60 MW wind, 20 MW oil  |
 
-The authored cities represent Burlington on the lake side of the board, Winooski
-on the river to its northeast, and Williston to the southeast. Vergennes and
-Middlebury extend the western settlement corridor southward, with Bristol
-inland and Waterbury farther east. The
-[Vermont municipal map and population counts](https://outside.vermont.gov/dept/sos/Services/LAB/LAB%20Senate%20Map%20FINAL%20SMD%202021%201129.pdf)
-guide relative placement and the small, medium, and large artwork tiers. The
-utilities retain their fictional service-area customer totals and their existing
-location metadata. The four smaller settlements each have a local utility and neighboring generation.
+The four municipal utilities carry no debt, contracts or network upkeep of their own. A listing is
+the town's connection price plus its plant at its opening book value: $32 million
+for a residential town or $12 million for an industrial one, $3 million for the
+plant's parcel, and the plant's value at 15 years old. Residential towns add
+16,000 accounts. Industrial towns add 400 service accounts, each with demand
+equivalent to 20 ordinary accounts. Account transfers scale with the existing dated
+market growth and update the company's demand mix. Valley Electric and Ridge Electric
+add $200 million and $100 million of debt, fees of $5 million and $3 million, dated
+power contracts and service-network upkeep.
 
 ## Authored portfolios and historical references
 
@@ -101,12 +103,10 @@ The [BLS annual CPI-U series](https://www.bls.gov/opub/mlr/2019/highcharts/data/
 converts these to approximately $410M and $200M in 2005 dollars, using
 195.3/224.939. These are valuation references, not exact adjusted closing cash.
 Regional base prices, assumed debt, fees and service-network O&M are authored
-in 2005 dollars and indexed to the purchase month. In new games, regional and
-municipal generators start between four and 30 years old, using the game seed
-and each plant's identity. The regional equity quote replaces the original
-opening fleet value in the base price with the seller fleet's current depreciated
-value. Municipal quotes add the plant's depreciated value to the price of the
-sites.
+in 2005 dollars and indexed to the purchase month. In new games, seller
+generators start between four and 30 years old, using the game seed
+and each plant's identity. Every quote replaces the opening fleet value in the
+listing with the seller fleet's current depreciated value.
 
 The $0.105/kWh retail-style rate accompanies explicit service-network O&M; no
 additional generation-share discount applies. Assumed loans use 5% fixed interest
@@ -155,14 +155,14 @@ mix; it does not keep its own customer population, weather or dispatch.
 Old callers retain their original demand calculation exactly. Later regional
 end-use trends continue normally; no data-center or mining block is scheduled.
 Acquired facilities join the existing fleet and use the same operating-area
-weather. Local [terrain modifiers](terrain-modifiers.md) adjust onshore wind speed
-and construction costs across technologies.
+weather. Terrain draws the map but leaves wind speed and construction cost
+neutral; the [terrain modifiers](terrain-modifiers.md) apply on co-op boards only.
 
 Existing Champlain and Valley hydro plants have bounded, explicitly fictional
 inherited inventory claims. The catalogue provenance names the issue rather than
-claiming these are researched historical sites. Named frontier parcels allow
-new conventional hydro and geothermal. There is no pumped-hydro or offshore
-wind inventory. Acquired reservoirs activate at half full.
+claiming these are researched historical sites. New conventional hydro and
+geothermal follow the regional map's resource rules. Acquired reservoirs activate
+at half full.
 
 ## One combined company
 
@@ -220,9 +220,9 @@ end in January 2025. Events lists that final cutoff for players who keep
 playing. Signed replacements can extend past it if deliveries start earlier.
 
 Use **Acquire** from any competitor's tile to review price, customer transfer,
-sites, and expected supply margin. Municipal offers include the plant being
-removed and the cost of each site. Regional offers include financing, operating
-plants, and dated power contracts. Confirmation requires a shared border, an up-to-date
+plants, and expected supply margin. Every offer lists the operating plants it
+transfers. Regional offers add financing and dated power contracts. Confirmation
+requires connected land that borders one of the seller's tiles, an up-to-date
 quote, and enough cash. Trade shows the forecasted cash impact against
 omitting the agreement rather than assuming unlimited substitute purchases.
 
@@ -236,12 +236,15 @@ the difficulty's service threshold and future contract limits. Preparation dates
 for a reference 150 MW combined-cycle plant. Other projects and demand programs
 remain choices; the reference does not claim to cover the whole forecast gap.
 
-Community mods can use Across the Valley as a base while keeping its 2005
-Burlington opening, 90,000 customers, demand profile, starting fleet and 240-month
-term. Cash, tariffs, construction/program modifiers and authored events remain
-customizable. The three-acquisition objective is inherited unless the package
-replaces it. Importing only its official arc into another base adds no global shock:
-utility ownership and dated seller contracts belong to the expansion base.
+A mod based on any scenario with a `utilityMarket`, Across the Valley included,
+inherits its competitors, contracts, notices and ownership goal. It keeps the
+base's opening so the dated seller portfolios stay consistent: start year, term,
+starting customers, demand scale, location and starting fleet. For Across the
+Valley that is the 2005 Burlington opening, 90,000 customers and 240 months.
+Cash, tariffs, construction/program modifiers and authored events remain
+customizable. The base's ownership goal is inherited unless the package replaces
+it. Importing only the official arc into another base adds no global shock:
+utility ownership and dated seller contracts belong to the base.
 
 ## Verification and balance
 
@@ -262,20 +265,16 @@ transactions and the acquisition outcome. Early losses are not evidence about
 later events. Current-format saves persist the aggregate customer and market
 totals, transaction and financial ledgers, and one forecast timeline.
 
-The land-development playbook buys one tile in the original larger general-land
-area for one seventh of its former $18M cash price, builds 100 MW of wind there,
-and completes the 240-month scenario
-alongside a prepared Valley acquisition at every difficulty. The land purchase
-reduces cash available for facilities while its non-depreciating value preserves
-net worth. Separate controls check that unused finite agreements still charge
-their minimum and that signing a neighbor PPA cannot create duplicate power
-after buying its seller.
+Each purchase in the matrix first connects land to the seller's border through the
+real connection command, so the cases include that spending. Separate controls
+check that unused finite agreements still charge their minimum and that signing a
+neighbor PPA cannot create duplicate power after buying its seller.
 
 Prepared cash and financed portfolios track full-term service, acquisitions, customer
 retention and financial invariants. Unprepared acquisition controls must
 expose the 2020 loss of contracted coverage instead of receiving free replacement
 market access. CEO cash plans also exercise neighboring acquisition dates in
-January, March and May 2014. Report current integrated outcomes with the PR;
+January and May 2014. Report current integrated outcomes with the PR;
 historical physical-routing results do not establish this revision's balance.
 
 The save regression uses a normal first-year rollover with inactive optional

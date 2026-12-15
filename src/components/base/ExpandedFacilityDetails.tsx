@@ -1,7 +1,4 @@
-import {
-  AWAITING_TILE_CONNECTION,
-  facilityBuildConnectionMinute,
-} from "../../helpers/TerritoryConnections";
+import { AWAITING_TILE_CONNECTION } from "../../helpers/TerritoryConnections";
 import * as React from "react";
 import {
   Button,
@@ -169,7 +166,7 @@ const MemoizedFacilityActions = React.memo(
 function FacilityConstructionSummary({
   facility,
   game,
-  connectionMinute,
+  connectionMinute: connects,
 }: {
   facility: FacilityOperatingType;
   game: GameType;
@@ -178,8 +175,6 @@ function FacilityConstructionSummary({
   const status = facilityOperatingStatus(facility, game.date.minute);
   const awaitingConnection =
     facility.yearsToBuildLeft === AWAITING_TILE_CONNECTION;
-  const connects =
-    connectionMinute ?? facilityBuildConnectionMinute(game, facility);
   const online =
     !awaitingConnection || connects !== undefined
       ? estimatedFacilityOnlineDate(game, facility.yearsToBuildLeft, connects)

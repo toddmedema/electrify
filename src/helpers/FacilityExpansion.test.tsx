@@ -4,6 +4,7 @@ import { YEARS_PER_TICK, TICKS_PER_MONTH, TICK_MINUTES } from "../Constants";
 import { getBuildFacilityQuote, STORAGE } from "../data/Facilities";
 import { DEFAULT_CUSTOM_SCENARIO } from "../data/Scenarios";
 import { createGame } from "../testing/Simulator";
+import { borderingGame } from "../testing/AcquisitionFixtures";
 import reducer, {
   buildFacility,
   tickState,
@@ -32,12 +33,16 @@ import { GameType, isStorage } from "../Types";
 import { validateGameCommand } from "../multiplayer/Commands";
 import { acquisitionQuote } from "./Expansion";
 import { modScenario } from "../mods/ModScenario";
+import { ACROSS_THE_VALLEY_MARKET } from "../data/UtilityExpansion";
 
 function setup(scenarioId = 104) {
   const game = createGame({ scenarioId, seed: 818 });
   currentTick(game)!.cash = 1e12;
   return game;
 }
+/** Across the Valley once company land borders Valley Electric, as a purchase requires. */
+const valleyBorder = () =>
+  borderingGame(["valley-electric"], { seed: 818, cash: 1e12 });
 function quote(
   game: GameType,
   id = game.facilities[0].id,
@@ -64,6 +69,21 @@ function begin(
     ),
   );
 }
+
+it("records an expansion only for a plant bought from a competitor", () => {
+  const started = begin(setup());
+  const own = started.facilities[0];
+  const bought = cloneDeep(own);
+  bought.startingAssetId =
+    ACROSS_THE_VALLEY_MARKET.competitors[0].facilities[0].assetId;
+  const added = bought.expansionInProgress!.targetPeakW - bought.peakW;
+  for (const plant of [own, bought]) {
+    plant.expansionInProgress!.yearsToBuildLeft = 0;
+    completeFacilityExpansion(plant, ACROSS_THE_VALLEY_MARKET);
+  }
+  expect(bought.acquiredExpansion?.addedCapacityW).toBe(added);
+  expect(own.acquiredExpansion).toBeUndefined();
+});
 
 it("quotes only the current-era incremental build, keeping historical capital and cash accounting separate", () => {
   const game = setup();
@@ -234,33 +254,24 @@ it("finances added capacity independently, settles its equity on cancellation an
   const raw = JSON.parse(JSON.stringify(serializeSave(started)));
   const restored = parseSave(raw);
   expect(restored?.game.facilities[0].expansionInProgress).toEqual(job);
-  const mapBranchSave = { ...raw, schemaVersion: 23 };
-  const restoredMapBranch = parseSave(mapBranchSave);
-  expect(restoredMapBranch?.game.facilities[0].expansionInProgress).toEqual(
-    job,
-  );
-  expect(parseSave(restoredMapBranch)).toEqual(restoredMapBranch);
   for (const corrupt of [
     { interestRate: game.interestRate + 0.01 },
     { loanAmountLeft: 0 },
     { loanMonthlyPayment: Infinity },
     { startsMinute: game.date.minute + TICK_MINUTES },
   ]) {
-    const malformed = cloneDeep(mapBranchSave);
+    const malformed = cloneDeep(raw);
     Object.assign(
       malformed.game.facilities[0].expansionInProgress.loan,
       corrupt,
     );
     expect(parseSave(malformed)).toBeNull();
-    expect(
-      parseSave({ ...malformed, schemaVersion: raw.schemaVersion }),
-    ).toBeNull();
   }
 
   const advancing = cloneDeep(started);
   tickState(advancing);
-  tickState(restoredMapBranch!.game);
-  expect(restoredMapBranch!.game.facilities[0].expansionInProgress).toEqual(
+  tickState(restored!.game);
+  expect(restored!.game.facilities[0].expansionInProgress).toEqual(
     advancing.facilities[0].expansionInProgress,
   );
   const active = advancing.facilities[0].expansionInProgress!;
@@ -876,7 +887,7 @@ it("round-trips a valid capacity project longer than 100 years", () => {
 });
 
 it("reconciles completed and canceled work on an acquired plant without relaxing provenance", () => {
-  const game = setup(116);
+  const game = valleyBorder();
   const acquisition = acquisitionQuote(game, "valley-electric")!;
   const bought = cloneDeep(
     reducer(
@@ -937,11 +948,12 @@ it("reconciles completed and canceled work on an acquired plant without relaxing
 
 it.each([
   ["biomass", 12e6, 51e6],
-  ["oil", 28e6, 1.1e9],
+  // No tile limit on the regional board: only the 6 GW oil technology limit applies.
+  ["oil", 28e6, 6.1e9],
 ] as const)(
   "rejects completed acquired %s expansion above its allowable capacity",
   (asset, target, oversized) => {
-    const game = setup(116);
+    const game = valleyBorder();
     const acquisition = acquisitionQuote(game, "valley-electric")!;
     const bought = cloneDeep(
       reducer(

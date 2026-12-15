@@ -528,6 +528,7 @@
   background: var(--bg-raised);
 }
 .base_main .facilityRow.bulkSelected > .facilityRowHeader {
+  box-shadow: inset 4px 0 0 var(--interactive-blue);
   background: var(--bg-selected);
 }
 .unifiedFacilitiesList[data-group-dragging="true"]

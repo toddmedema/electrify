@@ -17,6 +17,7 @@ import {
 import { getSimLocation, loadSimData } from "../testing/SimData";
 import { modScenario } from "../mods/ModScenario";
 import { modBrowseSummary } from "./ModBrowse";
+import { readLogoPreference, rememberLogo } from "./SetupPreferences";
 import { selectionKey, validBrowseState } from "./Browse";
 import { utf8Bytes } from "../helpers/RuleIdentity";
 import {
@@ -2924,4 +2925,30 @@ test("a same-epoch replacement inherits the guest's open outlook", async () => {
     open: true,
   });
   f.session.dispose();
+});
+
+test("guest logo preference changes only after confirmation even without a mounted picker", async () => {
+  const f = fixture();
+  await f.session.initialize();
+  sendBrowse(f, browse());
+  rememberLogo("sunburst");
+  for (const [logo, error, previous] of [
+    ["grid-pylon", "taken", "sunburst"],
+    ["grid-pylon", undefined, "sunburst"],
+    [null, undefined, "grid-pylon"],
+  ] as const) {
+    await f.session.selectUtilityLogo(logo);
+    const requestId = f.session.getSnapshot().utilityLogoRequest!;
+    expect(readLogoPreference()).toBe(previous);
+    f.event({
+      kind: "message",
+      sender: host,
+      payload: {
+        kind: "utility-logo-claims",
+        claims: logo ? { [guest]: logo } : {},
+        reply: { requestId, ...(error ? { error } : {}) },
+      },
+    });
+    expect(readLogoPreference()).toBe(error ? previous : (logo ?? undefined));
+  }
 });

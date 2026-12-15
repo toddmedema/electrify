@@ -1,6 +1,6 @@
 import { validGameTerritoryWeather } from "./helpers/AuthoredWildfire";
-import { soloMapVersion } from "./helpers/SoloMapVersion";
-import { isSoloRegionalGame } from "./helpers/ExpansionContext";
+import { utilityMarketFor } from "./helpers/UtilityMarket";
+import { isSoloRegionalGame, soloMapVersion } from "./helpers/SoloMapVersion";
 import { isUtilityLogo } from "./data/UtilityLogos";
 import { validFacilityExpansion } from "./helpers/FacilityExpansion";
 import { validPowerAgreements } from "./helpers/PowerAgreements";
@@ -22,6 +22,7 @@ import {
   IntertieAccessContext,
 } from "./data/IntertieAccess";
 import { validHydroClaims } from "./data/HydroSites";
+import { storageMaxPeakWh } from "./data/FacilityCapacity";
 import {
   validRunIdentity,
   carrySavedRunForward,
@@ -41,8 +42,6 @@ import {
 import { APP_VERSION } from "./AppVersion";
 import { decodeSave } from "./SaveEncoding";
 import { SAVE_SCHEMA_VERSION } from "./SaveSchema";
-import { upgradeSave } from "./SaveUpgrade";
-import { legacyIntertieInvestment } from "./helpers/LegacyIntertieInvestment";
 import {
   validWorldEvent,
   validTransmissionCapacityLimits,
@@ -141,53 +140,12 @@ function validConstruction(
 export function validTransmissionLine(
   raw: unknown,
   context?: IntertieAccessContext,
-  legacyYear?: number,
 ): raw is TransmissionLineOperatingType {
   if (typeof raw !== "object" || raw === null) return false;
   const line = raw as Partial<TransmissionLineOperatingType>;
-  const corridorId = line.corridorId || "";
-  if (
-    line.legacyIntertie !== undefined &&
-    (line.legacyIntertie !== true || legacyYear === undefined)
-  )
-    return false;
-  const legacy =
-    line.legacyIntertie === true && legacyYear !== undefined
-      ? legacyIntertieInvestment(
-          corridorId,
-          line.capacityW ?? 0,
-          legacyYear,
-          context,
-        )
-      : undefined;
-  const corridor = line.legacyIntertie
-    ? legacy?.terms
-    : effectiveCorridor(corridorId, context);
-  if (!corridor) return false;
-  let buildCost = corridor.buildCost;
-  if (line.upgrade !== undefined) {
-    const quote = legacy?.upgrade;
-    const upgrade = line.upgrade;
-    if (
-      !quote ||
-      !upgrade ||
-      typeof upgrade !== "object" ||
-      line.yearsToBuildLeft !== 0 ||
-      upgrade.targetCapacityW !== quote.targetCapacityW ||
-      !approximatelyEqual(upgrade.buildCost, quote.buildCost) ||
-      !approximatelyEqual(
-        upgrade.annualOperatingCost,
-        quote.annualOperatingCost,
-      ) ||
-      !approximatelyEqual(upgrade.yearsToBuild, quote.yearsToBuild) ||
-      !Number.isFinite(upgrade.yearsToBuildLeft) ||
-      upgrade.yearsToBuildLeft <= 0 ||
-      upgrade.yearsToBuildLeft > quote.yearsToBuild ||
-      !validConstruction(upgrade, quote.constructionKgco2eTotal)
-    )
-      return false;
-    buildCost += quote.buildCost;
-  }
+  const corridor = effectiveCorridor(line.corridorId || "", context);
+  if (!corridor || "legacyIntertie" in line || "upgrade" in line) return false;
+  const buildCost = corridor.buildCost;
   const nonNegative = [
     line.capacityW,
     line.buildCost,
@@ -287,8 +245,8 @@ export function parseSave(
   /** Co-op only: dams on the company's land, checked against the match's own board. */
   territorySites?: Iterable<string>,
 ): SaveGameType | null {
-  raw = upgradeSave(decodeSave(raw));
-  if (typeof raw !== "object" || raw === null) {
+  raw = decodeSave(raw);
+  if (typeof raw !== "object" || raw === null || Array.isArray(raw)) {
     return null;
   }
   const save = raw as Partial<SaveGameType>;
@@ -305,7 +263,7 @@ export function parseSave(
   }
   // Shared grids are restored only as a validated whole world, never as a solo import.
   if (game.multiplayer) return null;
-  // Older saves have no comparison month; a present baseline must be complete before ticking.
+  // A present comparison month needs a valid price for every priced fuel.
   if (
     game.fuelPriceBaseline !== undefined &&
     (typeof game.fuelPriceBaseline !== "object" ||
@@ -488,9 +446,18 @@ export function parseSave(
         current.tracksStarts,
         current.generatingLastRealTick,
       ].some((value) => value !== undefined && typeof value !== "boolean");
+      // Storage is told apart by its capacity, so a store must carry one and only a number.
+      const capacityInvalid =
+        current.peakWh === undefined
+          ? storageMaxPeakWh(String(current.name), 2000) > 0
+          : typeof current.peakWh !== "number" ||
+            !Number.isFinite(current.peakWh) ||
+            current.peakWh <= 0;
       return (
         typeof current.name !== "string" ||
         current.name.trim().length === 0 ||
+        !Number.isSafeInteger(current.id) ||
+        capacityInvalid ||
         !validConstruction(
           current,
           Number(current.peakW) * 20 + Number(current.peakWh || 0),
@@ -869,11 +836,7 @@ export function parseSave(
       !Array.isArray(transmission.lines) ||
       transmission.lines.some(
         (line) =>
-          !validTransmissionLine(
-            line,
-            accessContextForGame(game as GameType),
-            game.date!.year,
-          ),
+          !validTransmissionLine(line, accessContextForGame(game as GameType)),
       ) ||
       new Set(transmission.lines.map(({ id }) => id)).size !==
         transmission.lines.length ||
@@ -882,12 +845,12 @@ export function parseSave(
   )
     return null;
   if (!transmissionEnabled && transmission?.lines.length) return null;
-  if (game.territoryNetwork?.version === 3) {
-    if (
-      transmission?.lines.some((line) => !line.corridorId.startsWith("peer:"))
-    )
-      return null;
-  }
+  // A market game trades through its agreements; only a co-op peer link can be saved as a line.
+  if (
+    utilityMarketFor(game as GameType) &&
+    transmission?.lines.some((line) => !line.corridorId.startsWith("peer:"))
+  )
+    return null;
   const locationCorridors = game.location
     ? corridorsForLocation(game.location)
     : [];

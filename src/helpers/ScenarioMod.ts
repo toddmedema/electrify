@@ -1,8 +1,6 @@
 import { validFacilityMaintenanceObligation } from "./Financials";
-import {
-  validUtilityExpansionParameters,
-  validUtilityExpansionSetup,
-} from "./ExpansionContext";
+import { validInheritedUtilityMarket } from "./UtilityMarket";
+import { getScenario } from "../data/Scenarios";
 import type {
   FacilityModifierType,
   GameType,
@@ -119,6 +117,7 @@ function validModSetup(scenario: ScenarioType): boolean {
       "facilities",
       "hydroInventoryKey",
       "eventScenarioIds",
+      "utilityMarket",
       "mod",
     ])
   )
@@ -436,9 +435,11 @@ export function validScenarioMod(
     )
       return false;
     if (
-      params.baseScenarioId === 116 &&
-      (!validUtilityExpansionParameters(params) ||
-        (scenario && !validUtilityExpansionSetup(scenario)))
+      !validInheritedUtilityMarket(
+        getScenario(params.baseScenarioId as number),
+        params,
+        scenario,
+      )
     )
       return false;
     if (!validCompiledScenarioRules(value.rules)) return false;

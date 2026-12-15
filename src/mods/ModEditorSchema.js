@@ -465,7 +465,15 @@ const objective = () => ({
       },
       fuelRetirement: { fuel: fuel() },
       utilityOwnership: {
-        targets: { ...list(id(), 16, 1), uniqueItems: true },
+        targets: {
+          ...list(
+            id(),
+            16,
+            1,
+            "Competitor IDs declared by the base scenario's neighboring utilities.",
+          ),
+          uniqueItems: true,
+        },
       },
       assetRetirement: {
         assetIds: { ...list(id(), 16, 1), uniqueItems: true },
@@ -589,7 +597,7 @@ function createModEditorSchema() {
       ),
       baseScenarioId: enumeration(
         [999, ...RULE_SCENARIO_IDS],
-        "Optional built-in starting grid. Omit for a custom scenario.",
+        "Optional built-in starting grid. Omit for a custom scenario. A base with neighboring utilities, such as 116, brings its competitors, supply contracts and ownership goal.",
       ),
       scenario: object(
         {
@@ -684,7 +692,7 @@ function createModEditorSchema() {
           endMessage: text(500),
         },
         [],
-        "Starting conditions. Omitted values use the custom-game defaults or the chosen base.",
+        "Starting conditions. Omitted values use the custom-game defaults or the chosen base. A base with neighboring utilities keeps its location, starting fleet, startingYear, durationMonths, startingCustomers and startingDemandScale; other values are rejected.",
       ),
       facilities: object(
         Object.fromEntries(

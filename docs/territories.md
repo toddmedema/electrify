@@ -1,70 +1,54 @@
-# Across the Valley map
+# Territories: connections and site allowances
 
-Scenario 116 and mods based on it share one company power pool. Facilities and
-storage serve every owned customer's demand automatically. Territory location
-controls suitable finite sites and inherited customer demand. It never limits
-power transfers or adds a separate line project or fee beyond the tile's connection
-cost. The authored starting area extends into deterministic terrain as players
-acquire individual tiles with **Connect**. Each hex contains a city with no
-construction slot, or exactly one facility site. Regional weather remains shared, with the small local
-[terrain modifiers](terrain-modifiers.md) applied to wind speed and construction.
+Single-player games, including Across the Valley and the tutorials, use the
+[regional map](regional-maps.md). Co-op uses its own shared territorial board.
+Each hex holds a city with no construction slot, or exactly one facility site.
+Facilities and storage serve every owned customer's demand automatically. On the
+regional map, location never limits power transfers or adds a separate line
+project or fee beyond a tile's connection cost. Regional weather remains shared.
+Local [terrain modifiers](terrain-modifiers.md) apply on co-op boards only.
 
-The map labels the player's utility “You” and names neighboring utilities directly,
+The map labels the player's utility "You" and names neighboring utilities directly,
 with distinct ownership borders. Acquired utility land joins the player's border.
 Unowned tiles have no proper names. Terrain is a separate 3D surface
 beneath cities, generators, storage or transmission towers. Empty developed sites
 show towers, with automatic wires joining adjacent developed cells of the same
 company. Wires are visual: they add no transfer limit, price or upkeep. Selecting
-a hex opens its floating inspection or construction surface. Empty connected sites
-open the generator/storage catalogue already locked to that tile; occupied sites
-show the actual facility controls. City tiles show customers and demand by use.
+a hex opens its floating inspection or construction surface. A vacant connected
+site offers **Build here**, which opens the generator and storage catalogue locked
+to that tile; occupied sites show the actual facility controls. City tiles show
+customers and demand by use.
 
-Across the Valley opens with a fixed 196-hex board. Terrain and structures
-desaturate over three distance bands from the company's land. New connections
-stay within the board. Custom co-op has its own shared regional board.
+Terrain and structures desaturate over three distance bands from the company's
+land. Open any competitor's tile and choose **Acquire** to review its deal. A
+connected tile beside any of the seller's tiles enables confirmation. The review
+shows the cash price, customers, plants, supply contracts and the change in
+expected supply margin. [Across the Valley](across-the-valley.md) lists what each
+seller transfers.
 
-Open any competitor's tile and choose **Acquire** to review its deal. A shared
-border between a connected tile and any of the seller's sites enables confirmation. The same review
-shows the cash price, customers, sites, and the change in expected supply margin.
+Cities share one visual family: small towns, medium urban centers and large city
+skylines. Customer counts determine the tier on the regional map: fewer than 50,000
+accounts is small, fewer than 500,000 medium, and the remainder large. Every city
+has a seed-and-ID-derived mixture of residential, commercial and industrial demand. Discovery and connection order do
+not change that mixture. Inspection and the company demand calculation use the
+same profile, including for cities the player does not own.
 
-The municipal utilities in Vergennes, Waterbury, Bristol, and Middlebury
-transfer their city, customers, and neighboring plant site for cash. The seller
-removes the equipment and the site becomes available to build on.
+## Connection prices
 
-Valley Electric and Ridge Electric transfer their plants, customers, sites,
-corporate debt, and dated third-party obligations. Their reviews include loan
-terms, inherited power contracts, and monthly utility operations. A purchase agreement with the acquired seller ends as an
-external supply/charge; its owned fleet replaces that promise. Buying an inefficient
-fleet can increase operating costs. Acquiring it does not improve its plants.
+Connecting is the only way to add land. A vacant, ordinary land hex that
+touches company land, or a tower still going up, can be connected. Cities, water
+and competitors' tiles can't. Prices use 2005 dollars, indexed by the existing
+seeded CPI:
 
-Neighbor agreements use the existing supplier availability, market pricing and
-monthly minimum accounting. Each has a finite quantity and duration. Neighbor
-blocks cannot overlap or queue before the active term expires. Supplier limits,
-weather, expiry and minimum bills remain; no line is built or upgraded to sign.
-Inherited third-party contracts retain their own dates and replacement windows.
-
-An available tile can be purchased when it touches a physically owned company
-tile. Acquired utility land and purchased tiles both qualify as company
-land for adjacent connections within the board.
-Prices use 2005 dollars, indexed by the existing seeded CPI:
-
-- Ordinary building land costs **$2.4 million plus $600,000 per hex** from the
-  nearest city you own. The line cost per hex is multiplied by **1.00** on plains,
-  **2.25** in forest, **1.40** in hills or **1.75** in mountains, using the
-  terrain of the tile you connect. A plains tile costs $3 million at one hex and
-  $4.8 million at four. Owning a closer city can lower later quotes. Municipal
-  plant sites keep their parcel pricing as part of the utility acquisition.
-  Ordinary onshore generators and storage can use general sites within the
-  usual siting and technology limits.
-- Medium cities cost $32 million and add 16,000 customer accounts at the
-  scenario's opening date. Small cities cost $12 million and add 400 service accounts,
-  each with demand equivalent to 20 ordinary accounts. Account transfers scale with
-  the existing dated market growth and update the company's demand mix.
-  These city tiles have no building sites or inherited plants.
-- Hydro tiles cost $16 million and provide one Valley development, capped at 20 MW.
-  Geothermal tiles cost $14 million and provide one fictional 25 MW site.
-  Facility construction is a separate purchase using the existing technologies,
-  construction schedules and operating models. Selling a dam leaves its reservoir in place and opens the site for another hydro project.
+- A connection costs **$2.4 million plus $600,000 per hex** from the home city.
+  The line cost per hex is multiplied by **1.00** on plains, **2.25** in forest,
+  **1.40** in hills or **1.75** in mountains, using the terrain of the tile you
+  connect. A plains tile costs $3 million at one hex and $4.8 million at four.
+  Ordinary onshore generators and storage can use connected land within the usual
+  siting and technology limits.
+- Water and resource hexes aren't connected. Dams, offshore wind, conventional
+  geothermal and pumped hydro use the hexes their terrain rule offers; see
+  [regional maps](regional-maps.md). Selling a dam leaves its reservoir in place and opens the site for another hydro project.
 
 The fixed hookup and per-distance line cost follow the structure of
 [NREL's bottom-up transmission cost model, §§4.3.7–8](https://www.nrel.gov/docs/fy23osti/84875.pdf#page=24).
@@ -79,25 +63,30 @@ mountain category. The game uses the destination terrain as a proxy for the rout
 
 The connection cost is paid when work starts. Land is a non-depreciating capital
 asset with no recurring upkeep. The price reduces cash available for facilities.
-Utility acquisitions credit customers once and count toward the competitor goal.
+Utility acquisitions credit customers once and count toward any competitor goal.
 The transferred customers join the retention baseline.
 
 A new connection takes 1 month on Intern, 2 on Employee, 3 on Manager, 4 on
 VP and 6 on CEO. You can start connections from tiles already under construction.
 Tower assembly progresses with the game clock. Wires appear once the tower is
 complete and has a live route to the grid. At that point, the tile can host
-facility construction or add its customers. Planning a facility on a new site lets
-you review the project and pay for the connection first. You can buy the facility
-as soon as the tile is live.
+facility construction.
 
 The **Rapid connection mode** icon displays prices and supports repeated purchases
 while the map stays open. Toggle it off, press Escape with focus on the map, or
 start planning a project to exit. Dragging, changing focus and using the arrow keys
-leave cash available. Both purchase entry points share pending payments.
+leave cash available.
 
-The historical industrial, wind and open-land labels all describe ordinary
-building land. Any ordinary onshore generator or storage technology can use those
-cells, within a finite terrain-and-technology power allowance. Limits in MW,
+Construction and paused projects reserve their cell immediately. Cities cannot be
+built over. Inland water supports only its designated hydro sites. Other rivers
+and lakes are scenery.
+
+## Co-op site allowances
+
+The co-op board limits each tile's power. Single-player maps have no per-tile
+allowance. The historical industrial, wind and open-land labels all describe
+ordinary building land. Any ordinary onshore generator or storage technology can use
+those cells, within a finite terrain-and-technology power allowance. Limits in MW,
 in plains/forest/hills/mountain order, are:
 
 - Solar: **150 / 75 / 100 / 25**.
@@ -118,17 +107,32 @@ their current technology energy ceiling also permits it. A smaller project still
 uses the whole slot; no unused allowance can be pooled with another tile. Paused
 and unfinished projects reserve sites; selling an ordinary project frees one.
 Existing plants retain their placement, capacity and finances when terrain
-allowances change, including plants on individually purchased frontier cells.
-New construction and capacity-expansion targets must fit today's allowances.
-Inherited hydro retains its named provenance.
+allowances change. New construction and capacity-expansion targets must fit
+today's allowances.
 
-Cities share one visual family: small towns, medium urban centers and large city
-skylines. Customer counts determine the tier; accounts below 8,000 are small,
-below 50,000 medium, and the remainder large. Counts and load scaling retain the
-authored economic identities. Every city has a seed-and-ID-derived mixture of
-residential, commercial and industrial demand. Discovery and connection order do
-not change that mixture. Inspection and the company demand calculation use the
-same profile, including for cities the player does not own.
+The relative allowances draw on primary-source mechanisms rather than equal-area
+engineering comparisons. [NREL's solar land-use study (2013)](https://docs.nlr.gov/docs/fy13osti/56290.pdf)
+describes extensive array cover. [NREL's wind land-use study (2009)](https://docs.nlr.gov/docs/fy09osti/45834.pdf)
+separates permanent disturbance from much larger turbine spacing, explaining why
+the game's shared-land allowance differs from total wind lease area.
+[BLM's solar-zone identification protocol](https://blmsolar.anl.gov/solar-peis/sez/identification/)
+considers slope and contiguous suitable area. [SMUD's proposed Dry Creek battery project](https://www.smud.org/Corporate/Environmental-Leadership/Power-Sources/Dry-Creek-Energy-Storage-Project)
+places 160 MW / 640 MWh on about 15 acres, illustrating compact storage without
+establishing a universal density. None of these sources specifies this game's
+rounded caps. `territoryTilePowerLimit(tile, facility)` owns the selected
+technology allowance; omitting the facility returns the greatest physical
+allowance for inventory displays. `tileFitsFacility` applies it at site selection
+and authoritative purchase validation.
+
+On co-op maps, the host resolves competing claims in command order. Each player's
+map fades from their own property, including land they claim during play.
+The shared board grows by the same rule as the [regional map](regional-maps.md):
+every company's land keeps five spare rings beyond it, up to ring 18. Each client
+reads every company's land from the shared owners, so all players draw the same
+board, and a claim always borders the claimant's own land, which is enough for the
+host to check it. Appended rings never change the opening board. On the shared
+projected board, appended rings sample water traced out to ring 18, while the opening
+keeps the water it was built with.
 
 ## Capacity upgrades
 
@@ -151,25 +155,3 @@ gain saturation and illuminated windows. Charging remains a separate storage sta
 The bottom-right **Map layers** menu has one **Facility status** checkbox for
 operating, idle, paused and construction markers, along with city-name labels.
 Facility operation continues when the overlay is hidden.
-
-The relative allowances draw on primary-source mechanisms rather than equal-area
-engineering comparisons. [NREL's solar land-use study (2013)](https://docs.nlr.gov/docs/fy13osti/56290.pdf)
-describes extensive array cover. [NREL's wind land-use study (2009)](https://docs.nlr.gov/docs/fy09osti/45834.pdf)
-separates permanent disturbance from much larger turbine spacing, explaining why
-the game's shared-land allowance differs from total wind lease area.
-[BLM's solar-zone identification protocol](https://blmsolar.anl.gov/solar-peis/sez/identification/)
-considers slope and contiguous suitable area. [SMUD's proposed Dry Creek battery project](https://www.smud.org/Corporate/Environmental-Leadership/Power-Sources/Dry-Creek-Energy-Storage-Project)
-places 160 MW / 640 MWh on about 15 acres, illustrating compact storage without
-establishing a universal density. None of these sources specifies this game's
-rounded caps. `territoryTilePowerLimit(tile, facility)` owns the selected
-technology allowance; omitting the facility returns the greatest physical
-allowance for inventory displays. `tileFitsFacility` applies it at site selection
-and authoritative purchase validation.
-
-Construction and paused projects reserve their cell immediately. Cities cannot be
-built over. Inland water supports only its designated hydro sites. Other rivers
-and lakes are scenery.
-
-Across the Valley and its modded variants run in single-player. On custom co-op
-maps, the host resolves competing claims in command order. Each player's map
-fades from their own property, including land they claim during play.

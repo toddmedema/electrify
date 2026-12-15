@@ -6,20 +6,18 @@ import reducer from "../../reducers/Game";
 import { createGame } from "../../testing/Simulator";
 import { TerritoryTilePurchasesProvider } from "../base/TerritoryTilePurchases";
 import TileWorkspaceSurface from "../base/TileWorkspaceSurface";
-import {
-  territoryTileViews,
-  type TerritoryMapTileKey,
-} from "../../helpers/TerritoryMapState";
+import { regionalMapViews } from "../../helpers/RegionalMap";
+import type { TerritoryMapTileKey } from "../../helpers/TerritoryMapState";
 import TerritoryHexMap from "./TerritoryHexMap";
 
 function show(onCloseProject?: (event: KeyboardEvent) => void) {
   const game = createGame({ scenarioId: 116, seed: 188 });
-  const views = territoryTileViews(game);
+  const views = regionalMapViews(game);
   const store = configureStore({ reducer: { game: reducer } });
   function Workspace({ hidden = false, overlay = false } = {}) {
     const [selected, setSelected] = React.useState<
       TerritoryMapTileKey | undefined
-    >("champlain:city");
+    >("frontier:0:0");
     const [inspected, setInspected] = React.useState(!onCloseProject);
     const close = () => {
       setSelected(undefined);

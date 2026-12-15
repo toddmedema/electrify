@@ -14,6 +14,7 @@ import { parseDataCenterCustomerSources } from "../data/DataCenterCustomers";
 import { createGame } from "../testing/Simulator";
 import type { GameType, LocationType } from "../Types";
 import { createDataCenterScenario } from "./DataCenterScenario";
+import { MAX_REGIONAL_PLACEMENT_RADIUS } from "./BoardGrowth";
 import { HEX_NEIGHBORS } from "./HexNeighbors";
 import { getScenarioLocation } from "./Locations";
 import { getBuildFacilityQuote } from "../data/Facilities";
@@ -368,7 +369,7 @@ it("retains other dam placements when a crowded regional hydro fleet sells a pla
   );
 });
 
-it.each([...SCENARIOS, ...LEGACY_SCENARIOS].filter(({ id }) => id !== 116))(
+it.each([...SCENARIOS, ...LEGACY_SCENARIOS])(
   "$name has five rings past the entire starting territory",
   (scenario) => {
     const views = regionalMapViews(
@@ -598,6 +599,16 @@ it("keeps distant Pittsburgh dams available without pulling them onto the board"
   );
 });
 
+it("surveys named dams over the whole board a run opens with", () => {
+  // Austin's wires end three rings out, and Inks Dam sits in the spare rings beyond them.
+  const tiles = regionalMapViews(createGame({ scenarioId: 107, seed: 4 })).map(
+    ({ tile }) => tile,
+  );
+  expect(tiles.find(({ id }) => id === "frontier:-3:-6")?.hydroSiteId).toBe(
+    "inks-us",
+  );
+});
+
 it("keeps a dam selectable when surveyed water extends past the build radius", () => {
   const base = createDataCenterScenario(cities.Dublin, 2025, 5e6);
   const scenario = {
@@ -616,11 +627,9 @@ it("keeps a dam selectable when surveyed water extends past the build radius", (
       index === 0 ? { ...facility, tileId: "frontier:-14:0" } : facility,
     ),
   };
-  expect(
-    regionalMapViews(expanded).some(
-      ({ tile }) => tile.id === "frontier:-19:8" && tile.terrain === "river",
-    ),
-  ).toBe(true);
+  // The board stops at ring 18, one short of the surveyed water beside this dam.
+  const tiles = regionalMapViews(expanded).map(({ tile }) => tile);
+  expect(Math.max(...tiles.map(hexRadius))).toBe(MAX_REGIONAL_PLACEMENT_RADIUS);
   expect(regionalOffMapHydroSites(expanded)).toContainEqual(dam);
 });
 

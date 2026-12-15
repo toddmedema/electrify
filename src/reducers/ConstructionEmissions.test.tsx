@@ -10,6 +10,7 @@ import {
   deriveExpandedSummary,
   getTimeFromTimeline,
 } from "../helpers/DateTime";
+import { openEvidence } from "../helpers/Evidence";
 import { createGame } from "../testing/Simulator";
 import gameReducer, {
   buildFacility,
@@ -27,7 +28,8 @@ import gameReducer, {
 import { GameType, GeneratorShoppingType } from "../Types";
 import { GENERATORS, constructionKgco2eCurve } from "../data/Facilities";
 import { corridorConstructionKgco2e } from "../data/IntertieAccess";
-import { inheritedUtilityForCorridor } from "../helpers/PowerAgreements";
+import { inheritedUtilityForCorridor } from "../helpers/UtilityMarket";
+import { ACROSS_THE_VALLEY_MARKET } from "../data/UtilityExpansion";
 import { TRANSMISSION_CORRIDORS } from "../data/AdjacentMarkets";
 import { validBuildFacility } from "../helpers/BuildValidation";
 import { store } from "../Store";
@@ -473,7 +475,7 @@ describe("construction emissions", () => {
     // metal-light per watt, because one circuit moves gigawatts. New construction stays
     // well under onshore wind's 0.42; inherited interfaces require no construction work.
     const inherited = TRANSMISSION_CORRIDORS.filter((c) =>
-      inheritedUtilityForCorridor(c.id),
+      inheritedUtilityForCorridor(ACROSS_THE_VALLEY_MARKET, c.id),
     );
     expect(inherited).toHaveLength(3);
     inherited.forEach((c) => {
@@ -481,7 +483,7 @@ describe("construction emissions", () => {
       expect(corridorConstructionKgco2e(c)).toBe(0);
     });
     TRANSMISSION_CORRIDORS.filter(
-      (c) => !inheritedUtilityForCorridor(c.id),
+      (c) => !inheritedUtilityForCorridor(ACROSS_THE_VALLEY_MARKET, c.id),
     ).forEach((c) => {
       expect(corridorConstructionKgco2e(c) / c.capacityW).toBeGreaterThan(0.02);
       expect(corridorConstructionKgco2e(c) / c.capacityW).toBeLessThan(0.3);
@@ -555,18 +557,23 @@ describe("facility commissioning pauses", () => {
     expect(store.getState().game.speed).toBe("PAUSED");
   });
 
-  it.each([false, true])(
-    "activates a queued commissioning map action with sale %s",
-    (sale) => {
-      const game = richGame();
+  it.each([
+    { sale: false, offMap: false },
+    { sale: true, offMap: false },
+    { sale: false, offMap: true },
+  ])(
+    "activates a queued commissioning action with sale $sale and offMap $offMap",
+    ({ sale, offMap }) => {
+      const game = richGame(offMap ? 103 : 100);
       const built = buildFacilityWithDuration(
         game,
-        quoteFor(game, "Wind", 20e6),
+        offMap ? quoteFor(game, "Hydro", 1e6) : quoteFor(game, "Wind", 20e6),
         1 / TICKS_PER_YEAR,
       );
-      const id = built.facilities.find(
+      const plant = built.facilities.find(
         ({ yearsToBuildLeft }) => yearsToBuildLeft > 0,
-      )!.id;
+      )!;
+      const id = plant.id;
       let now = 0;
       jest.spyOn(performance, "now").mockImplementation(() => now);
       store.dispatch(changeSettings({ autoPauseOnFacilityCompletion: false }));
@@ -598,9 +605,20 @@ describe("facility commissioning pauses", () => {
       );
       const after = store.getState();
       expect(after.ui.snackbar.id).not.toBe(notice.id);
-      expect(after.card.name).toBe(sale ? "EVENTS" : "FACILITIES");
+      const destination = sale ? "EVENTS" : offMap ? "FLEET" : "FACILITIES";
+      expect(notice.actionLabel).toBe(offMap ? "Show in Fleet" : "Show on map");
+      expect(after.card.name).toBe(destination);
+      expect(after.ui.selectedFacilityId).toBe(
+        offMap ? id : before.ui.selectedFacilityId,
+      );
       expect(after.ui.mapFocus).toEqual(
-        sale ? before.ui.mapFocus : { flashFacilityId: id },
+        sale || offMap ? before.ui.mapFocus : { flashFacilityId: id },
+      );
+      store.dispatch(navigate("EVENTS"));
+      store.dispatch(openEvidence({ card: "FACILITIES", facilityId: id }));
+      expect(store.getState().card.name).toBe(destination);
+      expect(store.getState().ui.selectedFacilityId).toBe(
+        offMap ? id : before.ui.selectedFacilityId,
       );
     },
   );

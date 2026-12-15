@@ -9,7 +9,7 @@ import { getGridHealth } from "../../helpers/GridStatus";
 import { formatWatts } from "../../helpers/Format";
 import { formatClockTime, getDateFromMinute } from "../../helpers/DateTime";
 import { projectedShortfall } from "../../helpers/MissionStatus";
-import { isUtilityExpansionGame } from "../../helpers/ExpansionContext";
+import { hasUtilityMarket } from "../../helpers/UtilityMarket";
 import { utilityServiceGap } from "../../helpers/UtilityPlanning";
 import { topBarForecastEndMinute } from "../../helpers/Projection";
 import { getScenario } from "../../data/Scenarios";
@@ -67,7 +67,7 @@ export default function GridStatus({
   const gap = useSupplyRisk(
     game,
     now,
-    isUtilityExpansionGame(game) && game.date.minute < forecastEnd,
+    hasUtilityMarket(game) && game.date.minute < forecastEnd,
   );
   const shortfall = projectedShortfall(game.timeline, game.date.minute);
   const ahead =

@@ -47,6 +47,7 @@ export default React.forwardRef<HTMLDivElement, Props>(function ScreenPage(
   ref,
 ): React.JSX.Element {
   const page = React.useRef<HTMLDivElement>(null);
+  const [, retryEntry] = React.useReducer((attempt: number) => attempt + 1, 0);
   const entryPending = React.useRef(true);
   React.useImperativeHandle(ref, () => page.current!, []);
   React.useLayoutEffect(() => {
@@ -54,10 +55,22 @@ export default React.forwardRef<HTMLDivElement, Props>(function ScreenPage(
     if (
       !entryPending.current ||
       !root ||
-      !document.documentElement.hasAttribute("data-controller-input") ||
-      hasVisibleEscapeOverlay(root, true)
+      !document.documentElement.hasAttribute("data-controller-input")
     )
       return;
+    if (hasVisibleEscapeOverlay(root, true)) {
+      const observer = new MutationObserver(() => {
+        if (hasVisibleEscapeOverlay(root, true)) return;
+        observer.disconnect();
+        retryEntry();
+      });
+      observer.observe(document.body, {
+        subtree: true,
+        childList: true,
+        attributeFilter: ["aria-hidden", "hidden", "style", "class", "inert"],
+      });
+      return () => observer.disconnect();
+    }
     if (root.contains(document.activeElement) || hasFocusChoice(root)) {
       entryPending.current = false;
       return;

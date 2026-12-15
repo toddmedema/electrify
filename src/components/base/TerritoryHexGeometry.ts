@@ -1,9 +1,9 @@
-import { closestHexEdge, HEX_NEIGHBORS } from "../../helpers/HexNeighbors";
+import { HEX_NEIGHBORS } from "../../helpers/HexNeighbors";
 
 /** Shared board projection for the scene and its HTML and SVG overlays. */
 export const HEX_WIDTH = 128;
 export const HEX_HEIGHT = HEX_WIDTH * 0.72;
-export { HEX_NEIGHBORS };
+export { HEX_NEIGHBORS, waterPorts } from "../../helpers/HexNeighbors";
 export interface HexPosition {
   id: string;
   q: number;
@@ -123,54 +123,4 @@ export function hexWires<T extends HexPosition>(
         ];
       }),
     );
-}
-
-/** Shore openings use the same edge on both tiles. At a map edge a river
- * continues across an exposed edge. */
-export function waterPorts(
-  tile: Pick<HexPosition, "q" | "r"> & { terrain: string; waterMask?: number },
-  terrainAt: ReadonlyMap<string, string>,
-  offMapRiverEdge?: number | null,
-): number[] {
-  const neighbors = HEX_NEIGHBORS.map(([dq, dr]) =>
-    terrainAt.get(key({ q: tile.q + dq, r: tile.r + dr })),
-  );
-  const edges = (matches: (terrain: string | undefined) => boolean) =>
-    neighbors.flatMap((terrain, index) => (matches(terrain) ? [index] : []));
-  if (tile.waterMask !== undefined) {
-    const { waterMask } = tile;
-    return neighbors.flatMap((terrain, edge) => {
-      if ((waterMask & (1 << edge)) === 0) return [];
-      if (tile.terrain === "lake")
-        return terrain === "river" || terrain === "ocean" ? [edge] : [];
-      return terrain === undefined ||
-        terrain === "river" ||
-        terrain === "lake" ||
-        terrain === "ocean"
-        ? [edge]
-        : [];
-    });
-  }
-  const rivers = edges((terrain) => terrain === "river");
-  if (tile.terrain === "lake") return rivers;
-
-  const lakes = edges((terrain) => terrain === "lake");
-  const coast = edges((terrain) => terrain === "ocean");
-  const opposite = ((rivers[0] ?? 3) + 3) % HEX_NEIGHBORS.length;
-  const mouth = closestHexEdge(coast, opposite);
-  const ports = [...rivers, ...lakes, ...(mouth === undefined ? [] : [mouth])];
-  if (offMapRiverEdge != null) ports.push(offMapRiverEdge);
-  else if (
-    offMapRiverEdge === undefined &&
-    ports.length === 1 &&
-    !lakes.length &&
-    mouth === undefined
-  ) {
-    const exit = closestHexEdge(
-      edges((terrain) => terrain === undefined),
-      opposite,
-    );
-    if (exit !== undefined) ports.push(exit);
-  }
-  return ports.sort((a, b) => a - b);
 }

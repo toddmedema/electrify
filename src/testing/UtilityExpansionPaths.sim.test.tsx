@@ -8,7 +8,6 @@ import {
   packProjection,
   projectionDecoder,
 } from "../components/base/ProjectionTransport";
-import { UTILITY_TARGETS } from "../data/UtilityExpansion";
 import { currentTick } from "../helpers/GameSelectors";
 import { gameObjectiveResults } from "../helpers/ObjectiveRules";
 import { selectProjection } from "../helpers/Projection";
@@ -23,6 +22,7 @@ import { runSimulation, type ScheduledSimActionType } from "./Simulator";
 import {
   EXPANSION_BALANCE_CASES,
   expansionBalanceActions,
+  REGIONAL_TARGETS,
 } from "./UtilityExpansionBalanceFixtures";
 
 jest.setTimeout(180000);
@@ -50,7 +50,7 @@ function verifyWorker(game: GameType, label: string) {
   expect(JSON.stringify(game.utilityExpansion)).toBe(before);
 }
 
-it.each(UTILITY_TARGETS)(
+it.each(REGIONAL_TARGETS)(
   "$name stays identical through reached saves, worker forecasts and a repeated seeded campaign",
   (target) => {
     const fixture = EXPANSION_BALANCE_CASES.find(
@@ -187,7 +187,6 @@ it("a legal 2013 company battery after acquisition stays bounded through play, s
         name: "Solar",
         peakW: 150e6,
         financed: true,
-        territoryId: "champlain",
       },
     },
     {
@@ -197,7 +196,6 @@ it("a legal 2013 company battery after acquisition stays bounded through play, s
         name: "Solar",
         peakW: 150e6,
         financed: true,
-        territoryId: "champlain",
       },
     },
     {
@@ -207,7 +205,6 @@ it("a legal 2013 company battery after acquisition stays bounded through play, s
         name: "Battery",
         peakWh: 64e6,
         financed: true,
-        territoryId: "champlain",
       },
     },
   ];
@@ -239,14 +236,13 @@ it("a legal 2013 company battery after acquisition stays bounded through play, s
   expect(
     game.facilities.filter((facility) => facility.name === "Solar"),
   ).toEqual([
-    expect.objectContaining({ peakW: 150e6, territoryId: "champlain" }),
-    expect.objectContaining({ peakW: 150e6, territoryId: "champlain" }),
+    expect.objectContaining({ peakW: 150e6 }),
+    expect.objectContaining({ peakW: 150e6 }),
   ]);
   expect(game.facilities.filter(isStorage)).toEqual([
     expect.objectContaining({
       name: "Battery",
       peakWh: 64e6,
-      territoryId: "champlain",
     }),
   ]);
   expect(maximumStoredWh).toBeGreaterThan(0);

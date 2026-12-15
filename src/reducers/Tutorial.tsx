@@ -329,6 +329,23 @@ export const tutorialGateMiddleware: Middleware =
         );
         const steps = scenario && scenario.tutorialSteps;
         const step = steps && steps[stepIndex];
+        // Fleet can cancel the worked order while the lesson is inspecting
+        // connections. Also repair checkpoints saved between those actions.
+        if (
+          steps &&
+          (step?.id === "generators.inspectConnections" ||
+            step?.id === "generators.watchConstruction")
+        ) {
+          const order = steps.findIndex(
+            (item) => item.id === "generators.orderPeaker",
+          );
+          const purchased = steps[order]?.advanceOn;
+          if (purchased && !purchased(state)) {
+            api.dispatch(setSpeed("PAUSED"));
+            api.dispatch(delta({ tutorialStep: order }));
+            break;
+          }
+        }
         if (!step || (!isGatedStep(step) && !step.continueOn)) {
           break;
         }

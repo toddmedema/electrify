@@ -162,7 +162,7 @@ export function formatModArcReference(arcs: ArcReference[]): string {
             ]
           : [
               arc.id === 116
-                ? "This arc adds no global shocks. Use Across the Valley as the base to retain operating areas, utility portfolios and acquisition contracts."
+                ? "This arc adds no global shocks. Use Across the Valley as the base to keep its competitors, their plants, supply contracts and ownership goal."
                 : "This arc has no timed phases; its load and decision are listed below.",
             ],
         ...(arc.choices.length
