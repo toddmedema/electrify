@@ -140,14 +140,18 @@ test("Mission 1 · inspect the 3D map, read Fleet and keep a full day supplied",
   const calendar = page.getByRole("progressbar", { name: "Year 2019 elapsed" });
   await expect(layers).toBeHidden();
   await expect(rapid).toBeHidden();
-  // The campaign keeps the game menu, so the top bar stays with just its menu button.
+  // The campaign keeps the game menu, so the top bar keeps its menu button.
   await expect(
     page.getByRole("button", { name: "menu", exact: true }),
   ).toBeVisible();
   await expect(date).toBeHidden();
   await expect(gridStatus).toBeHidden();
   await expect(calendar).toBeHidden();
-  await expect(page.locator("#appbar .gameBalance")).toBeHidden();
+  // Cash stays visible through the tutorial; only the monthly profit forecast is withheld.
+  await expect(
+    page.locator("#appbar .gameBalance .gameStatusValue"),
+  ).toBeVisible();
+  await expect(page.locator("#appbar .gameMonthlyProfit")).toBeHidden();
   await expect(tutorialCoal(page)).toHaveClass(/tutorialTarget/);
   await tutorialMap(page).evaluate((map) => {
     new MutationObserver((records) => {

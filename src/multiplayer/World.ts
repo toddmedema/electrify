@@ -77,6 +77,7 @@ import manifest from "../data/RunCompatibility.json";
 import { hasPersistedSeatFields } from "./PersistedSeats";
 import publishedOnlineRules from "./PublishedOnlineRules.json";
 import { currentTick } from "../helpers/GameSelectors";
+import { companyScore } from "./Scoring";
 import { purchaseTerms } from "../helpers/Financials";
 import {
   multiplayerBorderConnection,
@@ -1122,6 +1123,8 @@ function companyResults(
         ...outcome,
         id: seat.id,
         name: companyName(seat.id),
+        score: companyScore(grid, summary),
+        location: grid.location,
         cash: currentTick(grid)?.cash ?? 0,
         kgco2e: summary.kgco2e,
         reliability:
@@ -1156,6 +1159,7 @@ function roomBranding(world: World) {
     companyName,
     reason,
     tileOwners: worldTileOwners(world, utilityLogos),
+    results: companyResults(world, companyName),
   };
 }
 
@@ -1191,6 +1195,7 @@ function buildRoomView(
     utilityLogos,
     companyName,
     reason,
+    results,
   }: ReturnType<typeof roomBranding>,
 ): RoomView {
   const index = world.seats.findIndex((s) => s.id === seatId);
@@ -1267,9 +1272,7 @@ function buildRoomView(
         }),
       };
     }),
-    results: Object.keys(world.outcomes).length
-      ? companyResults(world, companyName)
-      : undefined,
+    results: results.length ? results : undefined,
     tileOwners,
     ...(territorial && {
       tileReservoirs: [

@@ -5685,6 +5685,125 @@ img[src$="/transmission.svg"] {
   }
 }
 
+.coopMatchDialog .MuiDialog-paper {
+  border-top: 6px solid var(--coop-match-accent);
+  --coop-match-accent: var(--warning-icon);
+
+  &:has(.coopMatchHero[data-outcome="lost"]) {
+    --coop-match-accent: var(--delta-bad);
+  }
+}
+
+.coopMatchHero.MuiDialogTitle-root {
+  display: grid;
+  justify-items: center;
+  gap: 4px;
+  padding: 24px 16px 16px;
+  text-align: center;
+  background: radial-gradient(
+    ellipse at top,
+    color-mix(in srgb, var(--coop-match-accent) 22%, transparent),
+    transparent 70%
+  );
+
+  svg {
+    width: 56px;
+    height: 56px;
+    margin-bottom: 4px;
+    padding: 10px;
+    border: 1px solid
+      color-mix(in srgb, var(--coop-match-accent) 40%, transparent);
+    border-radius: 50%;
+    color: var(--coop-match-accent);
+    background: color-mix(in srgb, var(--coop-match-accent) 9%, transparent);
+  }
+
+  .coopMatchTitle {
+    font-weight: 700;
+  }
+}
+
+.coopMatchDialog:has(.coopMatchHero) .MuiDialogContent-root {
+  padding-inline: clamp(12px, 4vw, 24px);
+}
+
+.coopMatchDialog .MuiDialogActions-root {
+  flex-wrap: wrap;
+  gap: 4px 8px;
+
+  > :not(:first-of-type) {
+    margin-inline-start: 0;
+  }
+}
+
+@media (max-width: 480px) {
+  .coopMatchDialog .MuiDialogActions-root > .MuiButton-contained {
+    flex-basis: 100%;
+  }
+}
+
+.coopMatchScore {
+  margin: 4px 0 16px;
+  text-align: center;
+  font-variant-numeric: tabular-nums;
+  overflow-wrap: anywhere;
+}
+
+.coopMatchCompanies {
+  display: grid;
+  gap: 8px;
+  padding: 0;
+  margin: 0;
+  list-style: none;
+}
+
+.coopMatchCompany {
+  padding: 12px;
+  border-width: 1px;
+  border-style: solid;
+  border-radius: 12px;
+  overflow-wrap: anywhere;
+}
+
+.coopMatchCompanyHeading {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  gap: 8px;
+
+  h3 {
+    font-weight: 700;
+  }
+}
+
+.coopMatchMetrics {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(5rem, 100%), 1fr));
+  gap: 8px;
+  margin: 8px 0 0;
+  font-variant-numeric: tabular-nums;
+
+  dt {
+    font-size: 0.8rem;
+  }
+  dd {
+    margin: 0;
+    font-weight: 600;
+  }
+}
+
+.coopLeaderboard {
+  border-top-width: 1px;
+  border-top-style: solid;
+  margin: 16px;
+  padding-block: 16px;
+  min-width: 0;
+
+  .MuiTable-root {
+    margin-top: 8px;
+  }
+}
+
 .coopLobbyRoster {
   display: grid;
   gap: $space-1;
