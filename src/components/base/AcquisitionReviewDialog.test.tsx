@@ -63,7 +63,16 @@ function expectedMargin(
   return `${formatForecastWatts(preview.beforeMarginW)} → ${formatForecastWatts(Math.abs(preview.afterMarginW))} ${preview.afterMarginW < 0 ? "shortfall" : "spare"}`;
 }
 
-it.each(["valley-electric", "ridge-electric"] as const)(
+const pricingTargets = ["valley-electric", "ridge-electric"] as const;
+for (const targetId of pricingTargets) {
+  // Wiring advances the real clock by two months. Cache each route before
+  // the async disclosure tests so a late click cannot reach the next dialog.
+  beforeAll(() => {
+    borderingGame([targetId], { cash: 2e9 });
+  });
+}
+
+it.each(pricingTargets)(
   "shows %s pricing first in the shared purchase table and keeps full terms discoverable",
   async (targetId) => {
     const user = userEvent.setup();

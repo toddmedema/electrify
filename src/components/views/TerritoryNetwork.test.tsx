@@ -273,6 +273,14 @@ function show(
     ...utils,
   };
 }
+// Check the target's accessible role and name without scanning every map button.
+const inspectButton = (id: TerritoryTileId) => {
+  const button = screen.getByTestId(`tile-${id}`);
+  expect(button).toHaveRole("button");
+  expect(button).toHaveAccessibleName(`Inspect ${id}`);
+  expect(isInaccessible(button)).toBe(false);
+  return button;
+};
 const inspect = (id: TerritoryTileId) =>
   fireEvent.click(screen.getByTestId(`tile-${id}`));
 const surface = () => screen.getByRole("dialog");
@@ -949,7 +957,11 @@ it("uses the persistent desktop rail for Build and owned empty tiles, preselecti
   const game = ready();
   const { store } = show(game, 1280);
   const rail = screen.getByRole("complementary", { name: "Build facilities" });
-  await openProjectPlanner(screen.getByRole("button", { name: "Build" }));
+  const build = screen.getByText("Build", { selector: "button" });
+  expect(build).toHaveRole("button");
+  expect(build).toHaveAccessibleName("Build");
+  expect(isInaccessible(build)).toBe(false);
+  await openProjectPlanner(build);
   expect(catalogue()).toBeVisible();
   expect(rail).toBeVisible();
   fireEvent.click(
@@ -959,7 +971,7 @@ it("uses the persistent desktop rail for Build and owned empty tiles, preselecti
   inspect(id);
   const inspector = surface();
   expect(
-    within(surface()).queryByRole("tab", { name: "Generators" }),
+    within(inspector).queryByRole("tab", { name: "Generators" }),
   ).not.toBeInTheDocument();
   const wind = within(rail).getByRole("button", {
     name: "Choose sites for Wind",
@@ -967,18 +979,12 @@ it("uses the persistent desktop rail for Build and owned empty tiles, preselecti
   await openProjectPlanner(wind);
   expect(wind).toHaveAttribute("aria-pressed", "true");
   expect(within(surface()).getByRole("button", { name: "Cash" })).toBeEnabled();
-  expect(screen.getByRole("button", { name: `Inspect ${id}` })).toHaveAttribute(
-    "aria-pressed",
-    "true",
-  );
+  expect(inspectButton(id)).toHaveAttribute("aria-pressed", "true");
   expect(screen.getAllByRole("dialog")).toHaveLength(1);
   fireEvent.click(wind);
   expect(wind).toHaveAttribute("aria-pressed", "false");
   expect(surface()).toBe(inspector);
-  expect(screen.getByRole("button", { name: `Inspect ${id}` })).toHaveAttribute(
-    "aria-pressed",
-    "true",
-  );
+  expect(inspectButton(id)).toHaveAttribute("aria-pressed", "true");
   await openProjectPlanner(wind);
   expect(wind).toHaveAttribute("aria-pressed", "true");
   expect(store.getState().game.facilities).toHaveLength(game.facilities.length);
@@ -1490,14 +1496,6 @@ it("switches between a surveyed hydro site and an off-map dam at the project siz
     planner().getByText(/^20MW$/, { selector: ".projectQuoteTiming dd" }),
   ).toBeVisible();
   expect(planner().getByRole("button", { name: "Cash" })).toBeEnabled();
-  // Check the target's accessible role and name without scanning every map button.
-  const inspectButton = (id: TerritoryTileId) => {
-    const button = screen.getByTestId(`tile-${id}`);
-    expect(button).toHaveRole("button");
-    expect(button).toHaveAccessibleName(`Inspect ${id}`);
-    expect(isInaccessible(button)).toBe(false);
-    return button;
-  };
   const conemaughButton = inspectButton(conemaugh.id);
   const riverButton = inspectButton(river.id);
   fireEvent.focus(riverButton);
