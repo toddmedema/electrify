@@ -130,7 +130,7 @@ resolved threads are omitted. Every relevant connection is paginated, and UNKNOW
 mergeability is retried once. Errors exit nonzero and never produce a clean result.
 
 The helper is read-only. The monitor keeps its existing durable ledger, worker
-ownership, three-attempt budget per unresolved issue, and body-on-demand feedback
+ownership, authorized attempt limits, and body-on-demand feedback
 assessment. A dispatched comment is not automatically handled, and an agent's
 own push does not renew its attempt budget. The helper does not decide which
 feedback is actionable or run repairs.
@@ -140,7 +140,46 @@ using a temporary file when its checkout is on another branch. Use that copy for
 shared monitor. Treat an API or helper error as a failed survey, preserve the ledger, and
 report the error.
 
+#### Count repair outcomes
+
+Use the same trusted revision for the [attempt report](../scripts/ci/pr-repair-accounting.js).
+Run it against a local ledger, optionally limiting the report to selected PRs.
+
+```sh
+node scripts/ci/pr-repair-accounting.js "$LEDGER" 1047 1051
+```
+
+When recording a cycle, keep its original charge, origin and evidence. Add an
+`accounting` object to the `attemptHistory` entry. Use `kind: "ciRerun"` for another
+CI run on the same commit, `"feature"` for continued feature work, and
+`"reviewFinding"` for discovery of a new issue. A later attempt to fix that issue
+is a `"repair"`. Give the finding and its repairs the same stable `issue` identifier
+across pushes and follow-up PRs. Record a repair outcome only with evidence for
+that issue. An unrelated failing job leaves the repair outcome unknown.
+
+```json
+{
+  "accounting": {
+    "kind": "repair",
+    "issue": "controller-focus-after-back",
+    "outcome": "failed",
+    "proof": "The same Back action still left focus on the closed dialog in the TV test."
+  }
+}
+```
+
+Use failed repairs per issue to decide what needs a new diagnosis. Always check
+the authorized budget and outstanding reservations separately before starting
+work. The report cannot grant an attempt or change the ledger.
+
 ### Checks before a repair push
+
+Before editing, inventory every failed job and available test failure on the current
+head, unresolved review requests and merge conflicts. Trace each affected caller.
+Group items with a shared cause and plan the checks for each group together.
+Record missing evidence explicitly. Refresh the inventory if either branch changes.
+The [hosted repair runner](pr-repair-agent.md#validation-handoff) checks coverage of
+the supplied items before validation.
 
 For a CI failure, start with `npm run ci:failures -- <PR>` and the failing job's trace. For
 every confirmed bug, retain a test that proves it. Add a case or strengthen an existing one when
