@@ -5,8 +5,7 @@ import {
 } from "../data/AdjacentMarkets";
 import { getScenario } from "../data/Scenarios";
 import { getDateFromMinute } from "../helpers/DateTime";
-import { isSoloRegionalGame } from "../helpers/ExpansionContext";
-import { soloMapVersion } from "../helpers/SoloMapVersion";
+import { isSoloRegionalGame, soloMapVersion } from "../helpers/SoloMapVersion";
 import type { GameType, SaveFileType, SavedRunResult } from "../Types";
 import { serializeSave } from "../SaveGame";
 

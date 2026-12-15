@@ -1,12 +1,12 @@
-import { landCustomerMarket } from "./TerritoryCustomers";
 import { legacyMonthOffset, legacyCompletedMonths } from "./LegacyCampaign";
 import { isLegacyCampaignScenario } from "../data/LegacyCampaign";
+import { utilityMarketFor } from "./UtilityMarket";
 import {
-  isUtilityExpansionGame,
-  isUtilityExpansionScenario,
-} from "./ExpansionContext";
-import { expansionRetentionBaseline, utilityAcquisitions } from "./Expansion";
-import { UTILITY_AREAS } from "../data/UtilityExpansion";
+  acquiredCustomerMarket,
+  expansionRetentionBaseline,
+  utilityAcquisitions,
+} from "./Expansion";
+
 import { formatCount, formatNumber, formatForecastNumber } from "./Format";
 import {
   DifficultyType,
@@ -27,7 +27,6 @@ import type {
   ObjectiveResult,
 } from "../data/ScenarioObjectives";
 import { getScenario } from "../data/Scenarios";
-import { UTILITY_EXPANSION_OBJECTIVES } from "../data/UtilityExpansionObjectives";
 import {
   retiredLegacyScenarioObjectives,
   scenarioRules,
@@ -43,8 +42,17 @@ import {
   validObjectiveProgress,
   objectiveMonthObservation,
   rebaseObjectiveRetention,
-  keepObjectiveEvidence,
 } from "./ScenarioObjectives";
+
+/** Read a scenario's market with a game's receipts, whether or not the scenario is built in. */
+const withScenarioMarket = <T extends object>(
+  game: T,
+  scenario: ScenarioType,
+) => ({
+  ...game,
+  scenarioId: scenario.id,
+  customScenario: scenario,
+});
 export { objectiveDefinition } from "./ScenarioObjectives";
 
 export const absoluteMonth = (year: number, month: number): number =>
@@ -225,7 +233,8 @@ export function scenarioObjectiveDefinitions(
     Partial<Pick<GameType, "campaign" | "customerMarketSize">>,
 ): CompiledRuleObjective[] {
   if (!scenario || scenario.tutorialSteps) return [];
-  if (scenario.id === 116) return UTILITY_EXPANSION_OBJECTIVES;
+  if (scenario.utilityMarket?.objectives && !scenario.mod)
+    return scenario.utilityMarket.objectives;
   const compiled = scenarioRules(scenario, parameters);
   if (compiled && (scenario.id !== 999 || scenario.mod))
     return playableObjectiveDefinitions(
@@ -339,7 +348,7 @@ export function objectiveContextForDefinitions(
       : {}),
     durationMonths: scenario.durationMonths,
     ownership: scenario.ownership,
-    ...(isUtilityExpansionScenario(scenario)
+    ...(!!scenario.utilityMarket
       ? {
           retentionAtDeadlineOnly: true,
           retentionBaselines: Object.fromEntries(
@@ -349,7 +358,7 @@ export function objectiveContextForDefinitions(
                     [
                       objective.deadlineMonth,
                       expansionRetentionBaseline(
-                        game,
+                        withScenarioMarket(game, scenario),
                         (objective.deadlineMonth + 1) * MINUTES_PER_MONTH,
                       ),
                     ],
@@ -474,9 +483,7 @@ function historyObjectiveResults(
     seed: options.seed ?? scenario.seed ?? 0,
     durationMonths: scenario.durationMonths,
     ownership: scenario.ownership,
-    ...(isUtilityExpansionScenario(scenario)
-      ? { retentionAtDeadlineOnly: true }
-      : {}),
+    ...(!!scenario.utilityMarket ? { retentionAtDeadlineOnly: true } : {}),
     completedMonths: options.completedMonths,
     marketSize: options.marketSize,
   };
@@ -535,9 +542,9 @@ function objectiveRetentionBaseline(
   scenario: ScenarioType,
 ): number {
   if (game.campaign) return game.campaign.openingCustomers;
-  return isUtilityExpansionScenario(scenario)
+  return !!scenario.utilityMarket
     ? expansionRetentionBaseline(
-        game,
+        withScenarioMarket(game, scenario),
         scenario.durationMonths * MINUTES_PER_MONTH,
       )
     : (retentionBaseline(scenario, game.customerMarketSize) ??
@@ -686,7 +693,7 @@ export function initializeGameObjectiveProgress(game: GameType): void {
       ? createObjectiveProgress(
           objectives,
           objectiveContextForGame(game, scenario),
-          isUtilityExpansionGame(game) || game.campaign
+          !!utilityMarketFor(game) || game.campaign
             ? objectiveRetentionBaseline(game, scenario)
             : game.customerMarketSize / CUSTOMER_MARKET_MULTIPLIER,
         )
@@ -814,7 +821,7 @@ function validGameObjectiveProgressForDefinitions(
   const progress = game.objectiveProgress;
   if (
     progress.retentionBaseline !==
-      (isUtilityExpansionGame(game) || game.campaign
+      (!!utilityMarketFor(game) || game.campaign
         ? objectiveRetentionBaseline(game, scenario)
         : game.customerMarketSize / CUSTOMER_MARKET_MULTIPLIER) ||
     !validObjectiveProgress(progress, objectives, context)
@@ -822,19 +829,18 @@ function validGameObjectiveProgressForDefinitions(
     return false;
   if (
     scenario.mod &&
-    (isUtilityExpansionGame(game)
+    (!!utilityMarketFor(game)
       ? game.customerMarketSize -
-        landCustomerMarket(game) -
-        (game.utilityExpansion?.acquisitions.reduce(
-          (sum, receipt) =>
-            sum + UTILITY_AREAS[receipt.targetId].addressablePool,
-          0,
-        ) ?? 0)
+        acquiredCustomerMarket(
+          utilityMarketFor(game)!,
+          game.utilityExpansion?.acquisitions ?? [],
+        ) +
+        utilityMarketFor(game)!.home.addressablePool
       : game.customerMarketSize) !==
       scenario.mod.parameters.startingCustomers * CUSTOMER_MARKET_MULTIPLIER
   )
     return false;
-  if (isUtilityExpansionGame(game)) {
+  if (!!utilityMarketFor(game)) {
     const expansion = game.utilityExpansion;
     if (!expansion) return false;
     for (const objective of objectives) {
@@ -920,23 +926,6 @@ function validGameObjectiveProgressForDefinitions(
   return true;
 }
 
-/** Verify under the prior rules before dropping conditions from a continuing official run. */
-export function migrateSingleOfficialGoal(
-  game: GameType,
-): ObjectiveProgress | null {
-  const scenario = getScenario(game.scenarioId)!;
-  const progress = game.objectiveProgress;
-  if (!progress) return null;
-  const current = scenarioObjectiveDefinitions(scenario, game);
-  const context = objectiveContextForDefinitions(game, scenario, current);
-  if (progress.rulesDigest === context.rulesDigest) return progress;
-  if (!isLegacyCampaignScenario(game.scenarioId)) return null;
-  const previous = retiredLegacyScenarioObjectives(scenario, game);
-  if (!validGameObjectiveProgressForDefinitions(game, scenario, previous))
-    return null;
-  return keepObjectiveEvidence(progress, current[0], context);
-}
-
 type VerdictRules = Pick<
   ScenarioType,
   "durationMonths" | "reliabilityFailureDisabled"
@@ -963,7 +952,6 @@ export function runFailure(
         | "startingMonth"
         | "objectiveProgress"
         | "utilityExpansion"
-        | "territoryNetwork"
         | "scenarioId"
         | "customScenario"
         | "monthlyHistory"

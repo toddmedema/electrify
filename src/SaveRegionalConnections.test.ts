@@ -63,24 +63,6 @@ it.each([
   },
 );
 
-it.each([undefined, 3, 4])(
-  "rejects a retired solo regional map stamped %s",
-  (version) => {
-    const save = raw(createGame({ scenarioId: 100, seed: 4 }));
-    Object.assign(save.game, { regionalMapVersion: version });
-    expect(parseSave(save)).toBeNull();
-  },
-);
-
-it.each([100, 111])(
-  "rejects regional saves from before named Hydro in scenario %i",
-  (scenarioId) => {
-    const prior = raw(connected(scenarioId));
-    delete prior.game.regionalHydroSitingVersion;
-    expect(parseSave(prior)).toBeNull();
-  },
-);
-
 it("rejects edited receipts, receipts outside regional maps and future schemas", () => {
   const game = connected();
   const edited = raw(game);
@@ -89,9 +71,6 @@ it("rejects edited receipts, receipts outside regional maps and future schemas",
 
   const valley = raw(createGame({ scenarioId: 116, seed: 4 }));
   expect(parseSave(valley)).not.toBeNull();
-  valley.game.regionalHydroSitingVersion = 1;
-  expect(parseSave(valley)).toBeNull();
-  delete valley.game.regionalHydroSitingVersion;
   valley.game.regionalConnections = raw(game).game.regionalConnections;
   expect(parseSave(valley)).toBeNull();
 

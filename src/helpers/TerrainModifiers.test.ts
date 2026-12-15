@@ -1,8 +1,7 @@
 import cloneDeep from "lodash.clonedeep";
 import { GENERATORS, getBuildFacilityQuote, STORAGE } from "../data/Facilities";
-import { TERRITORY_TILES } from "../data/TerritoryTiles";
-import { getHydroAvailability } from "../data/HydroSites";
 import { createGame } from "../testing/Simulator";
+import { coopBoardGame } from "../testing/CoopBoardFixtures";
 import reducer, {
   buildFacility,
   generateForecastTimeline,
@@ -11,78 +10,42 @@ import reducer, {
   tickState,
 } from "../reducers/Game";
 import { modScenario } from "../mods/ModScenario";
-import type { GameType, TerrainType, TerritoryTileId } from "../Types";
+import type { FrontierTerritoryId, FuelNameType, GameType } from "../Types";
 import { isStorage } from "../Types";
 import { getWindOutputFactor } from "./Energy";
 import { currentTick } from "./GameSelectors";
 import { LCWH, purchaseTerms } from "./Financials";
 import { withResilienceOptions } from "./Hazards";
+import { multiplayerBuildAvailability } from "./MultiplayerTerritory";
+import { regionalMapViews } from "./RegionalMap";
 import {
   getTerrainModifiers,
   getTerrainWindOutputFactor,
+  terrainModifiers,
 } from "./TerrainModifiers";
-import { territoryBuildAvailability } from "./Territories";
-import { acquisitionAssets } from "./Expansion";
 
-// Exercise the full modifier matrix independently of the authored regional map.
-// The geography suite checks the real lowland/ridge placements separately.
-const terrainFixture = [
-  ["green-uplands:site-2", "hills"],
-  ["green-uplands:site-3", "mountain"],
-] as const;
-let authoredTerrains: TerrainType[];
-beforeEach(() => {
-  authoredTerrains = terrainFixture.map(([id, terrain]) => {
-    const tile = TERRITORY_TILES.find((candidate) => candidate.id === id)!;
-    const authored = tile.terrain;
-    tile.terrain = terrain;
-    return authored;
-  });
-});
-afterEach(() => {
-  terrainFixture.forEach(([id], index) => {
-    TERRITORY_TILES.find((candidate) => candidate.id === id)!.terrain =
-      authoredTerrains[index];
-  });
-});
+// Terrain sets siting on the co-op board only; the solo regional board leaves it neutral.
+const TERRAINS = ["plains", "forest", "hills", "mountain"] as const;
+let LOCAL: FrontierTerritoryId;
+let FLAT: FrontierTerritoryId;
 
-function fixture() {
-  const game = createGame({ scenarioId: 116, seed: 12345 });
-  currentTick(game)!.cash = 1e12;
-  game.territoryNetwork!.tilePurchases.push(
-    ...Array.from({ length: 7 }, (_, i) => ({
-      tileId: `green-uplands:site-${i}` as const,
-      minute: 0,
-      price: 3e6,
-    })),
-  );
+function fixture(terrain: (typeof TERRAINS)[number] = "mountain") {
+  const { game, tiles } = coopBoardGame(TERRAINS);
+  LOCAL = tiles[terrain];
+  FLAT = tiles.plains;
   game.storyEffectsDisabled = true;
   game.weatherHazardsDisabled = true;
   return game;
 }
-function tile(terrain: TerrainType): TerritoryTileId {
-  return TERRITORY_TILES.find(
-    (candidate) =>
-      candidate.territoryId === "green-uplands" &&
-      candidate.terrain === terrain,
-  )!.id;
-}
 function quote(
   game: GameType,
-  terrain: TerrainType,
+  tileId: FrontierTerritoryId,
   name = "Wind",
   wind = [20],
 ) {
-  return GENERATORS(
-    game,
-    50e6,
-    wind,
-    [500],
-    [],
-    [],
-    "green-uplands",
-    tile(terrain),
-  ).find((candidate) => candidate.name === name)!;
+  return GENERATORS(game, 50e6, wind, [500], [], [], undefined, tileId).find(
+    (candidate) => candidate.name === name,
+  )!;
 }
 
 it.each([
@@ -95,45 +58,34 @@ it.each([
 ] as const)(
   "applies %s siting costs to all technologies and residual speed to fixed onshore wind",
   (terrain, speed, cost, time) => {
-    const game = fixture();
-    const tileId = TERRITORY_TILES.find(
-      (candidate) => candidate.terrain === terrain && !candidate.city,
-    )!.id;
-    expect(getTerrainModifiers(game, "Wind", tileId)).toEqual({
-      onshoreWindSpeed: speed,
-      buildCost: cost,
-      buildTime: time,
-    });
-    expect(getTerrainModifiers(game, "Sun", tileId)).toEqual({
-      onshoreWindSpeed: 1,
+    const neutral = { onshoreWindSpeed: 1, buildCost: 1, buildTime: 1 };
+    const expected = (fuel?: FuelNameType) => ({
+      onshoreWindSpeed: fuel === "Wind" ? speed : 1,
       buildCost: cost,
       buildTime: time,
     });
     for (const fuel of [
+      "Wind",
+      "Sun",
       "Coal",
       "Hydro",
       "Geothermal",
       "Offshore Wind",
       "Airborne Wind",
       undefined,
-    ] as const) {
-      expect(getTerrainModifiers(game, fuel, tileId)).toEqual({
-        onshoreWindSpeed: 1,
-        buildCost: cost,
-        buildTime: time,
-      });
-    }
-    expect(getTerrainModifiers(game, "Wind")).toEqual({
-      onshoreWindSpeed: 1,
-      buildCost: 1,
-      buildTime: 1,
-    });
+    ] as const)
+      expect(terrainModifiers(terrain, fuel)).toEqual(expected(fuel));
+    if (terrain === "river" || terrain === "lake") return;
+    // The co-op board resolves the same rule from the tile a project stands on.
+    const game = fixture(terrain);
+    expect(getTerrainModifiers(game, "Wind", LOCAL)).toEqual(expected("Wind"));
+    expect(getTerrainModifiers(game, "Wind")).toEqual(neutral);
   },
 );
 
 it("applies speed before cut-in, rated output and storm cut-out rather than multiplying final watts", () => {
-  const game = fixture();
-  const hills = { fuel: "Wind" as const, tileId: tile("hills") };
+  const game = fixture("hills");
+  const hills = { fuel: "Wind" as const, tileId: LOCAL };
   // Baseline is below cut-in; the exposed ridge starts producing.
   expect(getWindOutputFactor(6)).toBe(0);
   expect(getTerrainWindOutputFactor(game, hills, 6)).toBeGreaterThan(0);
@@ -152,11 +104,11 @@ it("applies speed before cut-in, rated output and storm cut-out rather than mult
 it.each(["forest", "hills", "mountain"] as const)(
   "uses %s local resource and price in expected output and LCOE",
   (terrain) => {
-    const game = fixture();
+    const game = fixture(terrain);
     const wind = [6, 20, 40, 49];
-    const local = quote(game, terrain, "Wind", wind);
-    const baseline = quote(game, "plains", "Wind", wind);
-    const modifiers = getTerrainModifiers(game, "Wind", tile(terrain));
+    const local = quote(game, LOCAL, "Wind", wind);
+    const baseline = quote(game, FLAT, "Wind", wind);
+    const modifiers = getTerrainModifiers(game, "Wind", LOCAL);
     expect(local.landCost).toBeGreaterThan(0);
     expect(local.landCost).toBe(baseline.landCost);
     expect(local.buildCost).toBe(
@@ -169,7 +121,7 @@ it.each(["forest", "hills", "mountain"] as const)(
           total +
           getTerrainWindOutputFactor(
             game,
-            { fuel: "Wind", tileId: tile(terrain) },
+            { fuel: "Wind", tileId: LOCAL },
             speed,
           ),
         0,
@@ -186,8 +138,8 @@ it.each(["forest", "hills", "mountain"] as const)(
         game.interestRate,
       ),
     );
-    const solar = quote(game, terrain, "Solar");
-    const flatSolar = quote(game, "plains", "Solar");
+    const solar = quote(game, LOCAL, "Solar");
+    const flatSolar = quote(game, FLAT, "Solar");
     expect(solar.landCost).toBe(flatSolar.landCost);
     expect(solar.buildCost).toBe(
       (flatSolar.buildCost - flatSolar.landCost!) * modifiers.buildCost +
@@ -195,8 +147,8 @@ it.each(["forest", "hills", "mountain"] as const)(
     );
     expect(solar.capacityFactor).toBe(flatSolar.capacityFactor);
     expect(solar.annualOperatingCost).toBe(flatSolar.annualOperatingCost);
-    const localGas = quote(game, terrain, "Natural Gas Peaker");
-    const flatGas = quote(game, "plains", "Natural Gas Peaker");
+    const localGas = quote(game, LOCAL, "Natural Gas Peaker");
+    const flatGas = quote(game, FLAT, "Natural Gas Peaker");
     expect(localGas.landCost).toBe(flatGas.landCost);
     expect(localGas.buildCost).toBe(
       (flatGas.buildCost - flatGas.landCost!) * modifiers.buildCost +
@@ -208,12 +160,12 @@ it.each(["forest", "hills", "mountain"] as const)(
 it.each([false, true])(
   "charges the canonical selected-site price exactly once (financed=%s), including edited quotes",
   (financed) => {
-    const game = fixture();
-    const tileId = tile("mountain");
+    const game = fixture("mountain");
+    const tileId = LOCAL;
     const canonical = getBuildFacilityQuote(
       game,
       { name: "Wind", peakW: 50e6 },
-      "green-uplands",
+      undefined,
       tileId,
     )!;
     const cash = currentTick(game)!.cash;
@@ -222,7 +174,6 @@ it.each([false, true])(
       buildFacility({
         facility: { ...canonical, buildCost: 1, yearsToBuild: 0 },
         financed,
-        territoryId: "green-uplands",
         tileId,
       }),
     );
@@ -245,25 +196,19 @@ it.each([false, true])(
 );
 
 it("prices solar terrain before the independently toggleable tracker add-on", () => {
-  const game = fixture();
+  const game = fixture("forest");
   game.date.year = 2020;
-  const tileId = tile("forest");
-  const raw = quote(game, "forest", "Solar");
+  const tileId = LOCAL;
+  const raw = quote(game, LOCAL, "Solar");
   const tracked = withResilienceOptions(raw, game, { solarTrackers: true });
   expect(tracked.resilienceExtraBuildCost).toBeGreaterThan(0);
-  const canonical = getBuildFacilityQuote(
-    game,
-    tracked,
-    "green-uplands",
-    tileId,
-  )!;
+  const canonical = getBuildFacilityQuote(game, tracked, undefined, tileId)!;
   expect(canonical.buildCost).toBe(tracked.buildCost);
   const result = reducer(
     game,
     buildFacility({
       facility: tracked,
       financed: false,
-      territoryId: "green-uplands",
       tileId,
     }),
   );
@@ -281,32 +226,30 @@ it("prices solar terrain before the independently toggleable tracker add-on", ()
   const forestBattery = getBuildFacilityQuote(
     game,
     battery,
-    "green-uplands",
+    undefined,
     tileId,
   )!;
+  const flatBattery = getBuildFacilityQuote(game, battery, undefined, FLAT)!;
   expect(forestBattery.landCost).toBeGreaterThan(0);
-  expect(forestBattery.landCost).toBe(battery.landCost);
+  expect(forestBattery.landCost).toBe(flatBattery.landCost);
   expect(forestBattery.buildCost).toBeCloseTo(
-    (battery.buildCost - battery.landCost!) * 1.05 + forestBattery.landCost!,
+    (flatBattery.buildCost - flatBattery.landCost!) * 1.05 +
+      forestBattery.landCost!,
   );
 });
 
 it("retains deterministic free-tile fallback and rejects insufficient cash before any mutation", () => {
   const game = fixture();
-  const canonical = getBuildFacilityQuote(
-    game,
-    { name: "Wind", peakW: 50e6 },
-    "green-uplands",
-  )!;
-  const placement = territoryBuildAvailability(
-    game,
-    canonical,
-    "green-uplands",
-  );
+  const canonical = getBuildFacilityQuote(game, {
+    name: "Wind",
+    peakW: 50e6,
+  })!;
+  const placement = multiplayerBuildAvailability(game, canonical);
+  expect(placement.tileId).toBeDefined();
   const exact = getBuildFacilityQuote(
     game,
     canonical,
-    "green-uplands",
+    undefined,
     placement.tileId,
   )!;
   expect(canonical).toEqual(exact);
@@ -319,7 +262,6 @@ it("retains deterministic free-tile fallback and rejects insufficient cash befor
         buildFacility({
           facility: { ...canonical, buildCost: 0 },
           financed: false,
-          territoryId: "green-uplands",
         }),
       ),
     ),
@@ -327,20 +269,15 @@ it("retains deterministic free-tile fallback and rejects insufficient cash befor
 });
 
 it("reprices build-impact preview economics while retaining its explicit commissioning-duration override", () => {
-  const game = fixture();
-  const canonical = { ...quote(game, "mountain"), yearsToBuild: 0 };
+  const game = fixture("mountain");
+  const canonical = { ...quote(game, LOCAL), yearsToBuild: 0 };
   const before = JSON.stringify(game);
-  const expected = previewFacilityBuild(
-    game,
-    canonical,
-    "green-uplands",
-    tile("mountain"),
-  );
+  const expected = previewFacilityBuild(game, canonical, undefined, LOCAL);
   const edited = previewFacilityBuild(
     game,
     { ...canonical, buildCost: 1 },
-    "green-uplands",
-    tile("mountain"),
+    undefined,
+    LOCAL,
   );
   expect(edited).toEqual(expected);
   expect(edited.commissionedMinute).toBe(game.date.minute);
@@ -351,14 +288,13 @@ it("reprices build-impact preview economics while retaining its explicit commiss
 });
 
 it("uses the same local wind owner in live ticks, simulated output and estimated-weather forecasts without changing demand", () => {
-  const game = fixture();
+  const game = fixture("hills");
   const source = game.facilities.find((facility) => facility.fuel === "Wind")!;
   if (isStorage(source)) throw new Error("Expected an onshore wind generator");
   game.facilities = [
     {
       ...source,
-      tileId: tile("hills"),
-      territoryId: "green-uplands",
+      tileId: LOCAL,
       annualOutputDegradation: 0,
     },
   ];
@@ -373,7 +309,7 @@ it("uses the same local wind owner in live ticks, simulated output and estimated
       );
     }
     const flat = cloneDeep(game);
-    flat.facilities[0].tileId = tile("plains");
+    flat.facilities[0].tileId = FLAT;
     expect(
       generate(flat, now.cash, now.customers, 24, 60).map(
         (tick) => tick.demandW,
@@ -393,75 +329,70 @@ it("uses the same local wind owner in live ticks, simulated output and estimated
 });
 
 it("does not manufacture named hydro or geothermal sites from visual terrain", () => {
-  const game = fixture();
-  expect(
-    getHydroAvailability(game, 10e6, "green-uplands", tile("mountain"))
-      .selected,
-  ).toBeUndefined();
-  expect(
-    getHydroAvailability(game, 10e6, "champlain", "champlain:site-0").selected,
-  ).toBeUndefined();
-  expect(quote(game, "mountain", "Geothermal").available).toBe(false);
-  expect(
-    territoryBuildAvailability(
-      game,
-      quote(game, "mountain", "Hydro"),
-      "green-uplands",
-      tile("mountain"),
-    ).buildable,
-  ).toBe(false);
+  const game = fixture("mountain");
+  expect(quote(game, LOCAL, "Hydro").hydroSiteId).toBeUndefined();
+  for (const name of ["Hydro", "Geothermal"])
+    expect(
+      multiplayerBuildAvailability(game, quote(game, LOCAL, name), LOCAL)
+        .buildable,
+    ).toBe(false);
 });
 
-it("keeps inherited acquisition prices and scenarios without a map neutral", () => {
-  const game = fixture();
-  const network = acquisitionAssets(game, "ridge-electric")!;
-  const withoutNetwork = acquisitionAssets(
-    { ...game, territoryNetwork: undefined },
-    "ridge-electric",
-  )!;
-  expect(network.map((facility) => facility.buildCost)).toEqual(
-    withoutNetwork.map((facility) => facility.buildCost),
-  );
-  for (const scenarioId of [100, 106, 115]) {
-    const other = { ...game, scenarioId };
-    expect(
-      GENERATORS(
-        other,
+it.each([116, 106])(
+  "leaves the regional board's terrain neutral in scenario %i and its mods",
+  (baseScenarioId) => {
+    const scenario = modScenario({
+      schemaVersion: 1,
+      gameApi: 1,
+      id: "terrain-test",
+      title: "Terrain",
+      creator: "Test",
+      version: "1",
+      description: "Terrain contract",
+      baseScenarioId,
+      seed: 12345,
+    });
+    for (const game of [
+      createGame({ scenarioId: baseScenarioId, seed: 12345 }),
+      createGame({ scenarioId: 999, scenario }),
+    ]) {
+      const { tile } = regionalMapViews(game).find(
+        ({ tile }) => tile.terrain === "mountain" || tile.terrain === "hills",
+      )!;
+      expect(getTerrainModifiers(game, "Wind", tile.id)).toEqual({
+        onshoreWindSpeed: 1,
+        buildCost: 1,
+        buildTime: 1,
+      });
+      const onTile = GENERATORS(
+        game,
         50e6,
         [20],
         [500],
         [],
         [],
-        "green-uplands",
-        tile("mountain"),
-      ),
-    ).toEqual(GENERATORS(other, 50e6, [20], [500]));
-    expect(
-      getTerrainWindOutputFactor(
-        other,
-        { fuel: "Wind", tileId: tile("mountain") },
-        20,
-      ),
-    ).toBe(getWindOutputFactor(20));
-  }
-});
-
-it("retains terrain effects in a custom package based on scenario116", () => {
-  const scenario = modScenario({
-    schemaVersion: 1,
-    gameApi: 1,
-    id: "terrain-test",
-    title: "Terrain",
-    creator: "Test",
-    version: "1",
-    description: "Terrain contract",
-    baseScenarioId: 116,
-    seed: 12345,
-  });
-  const game = createGame({ scenarioId: 999, scenario });
-  expect(getTerrainModifiers(game, "Wind", tile("mountain"))).toEqual({
-    onshoreWindSpeed: 1.15,
-    buildCost: 1.2,
-    buildTime: 1.5,
-  });
-});
+        undefined,
+        tile.id,
+      );
+      const anywhere = GENERATORS(game, 50e6, [20], [500]);
+      // A dam needs its named site, so only Hydro's offer depends on the tile.
+      expect(
+        onTile.find(({ name }) => name === "Hydro")?.available,
+      ).toBeFalsy();
+      expect(
+        onTile.map((option, i) =>
+          option.name === "Hydro"
+            ? {
+                ...option,
+                available: anywhere[i].available,
+                maxPeakW: anywhere[i].maxPeakW,
+              }
+            : option,
+        ),
+      ).toEqual(anywhere);
+      expect(
+        getTerrainWindOutputFactor(game, { fuel: "Wind", tileId: tile.id }, 20),
+      ).toBe(getWindOutputFactor(20));
+    }
+  },
+);

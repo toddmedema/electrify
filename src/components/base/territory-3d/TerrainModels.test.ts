@@ -870,6 +870,27 @@ it.each([0, 1, 2, 3])(
   },
 );
 
+it("keeps the base water color continuous at the split through a shared reservoir lake", () => {
+  const lake = getTerrainModel("lake", { ports: [1, 4] });
+  const dam = hydroTerrain(lake, 3, true);
+  const upstream = dam.parts.find(({ waterLevelRange }) => waterLevelRange)!;
+  const downstream = dam.parts.find(
+    ({ material }) => material === "river-water",
+  )!;
+  const cutColors = ({ positions, colors }: MapMesh) => {
+    const edge = new Map<number, number[]>();
+    for (let i = 0; i < positions.length; i += 3) {
+      if (Math.abs(positions[i] - RESERVOIR_DAM_CUT) < EPSILON)
+        edge.set(positions[i + 2], Array.from(colors.slice(i, i + 3)));
+    }
+    return edge;
+  };
+
+  const reservoirColors = cutColors(upstream.mesh);
+  expect(reservoirColors.size).toBeGreaterThan(0);
+  expect(cutColors(downstream.mesh)).toEqual(reservoirColors);
+});
+
 it.each(["river", "lake"] as const)(
   "fits both sides of a hydro dam into the %s terrain without closing its mouths",
   (terrain) => {

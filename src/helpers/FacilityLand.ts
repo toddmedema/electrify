@@ -3,10 +3,8 @@ import { facilityAcreage } from "../data/FacilityAcreage";
 import { getRegionalGeography } from "../data/RegionalGeography";
 import { regionalLandPricePerAcre } from "../data/RegionalLandValues";
 import { frontierCoordinates } from "../data/Territories";
-import { getUtilityArea, UTILITY_AREAS } from "../data/UtilityExpansion";
 import { isCityTerrain } from "./CityTerrain";
 import { multiplayerTerritoryTile } from "./MultiplayerTerritory";
-import { getTerritoryTile, hasTerritoryNetwork } from "./TerritoryTiles";
 
 /** Resolve the local per-acre market once for all technologies quoted against this site. */
 export function facilityLandMarket(
@@ -15,11 +13,10 @@ export function facilityLandMarket(
   tileId?: TerritoryTileId,
 ) {
   const multiplayer = game.multiplayer?.territorial;
-  const network = hasTerritoryNetwork(game);
-  const multiplayerTile = multiplayer && multiplayerTerritoryTile(game, tileId);
-  const valleyTile = network ? getTerritoryTile(tileId) : undefined;
-  const coordinate =
-    !multiplayer && !network ? frontierCoordinates(tileId) : undefined;
+  const multiplayerTile = multiplayer
+    ? multiplayerTerritoryTile(game, tileId)
+    : undefined;
+  const coordinate = multiplayer ? undefined : frontierCoordinates(tileId);
   const geography =
     coordinate &&
     getRegionalGeography(
@@ -30,20 +27,16 @@ export function facilityLandMarket(
       game.regionalMapVersion,
     );
   const urban =
-    isCityTerrain(multiplayerTile ?? valleyTile) ||
+    isCityTerrain(multiplayerTile) ||
     !!(
       geography &&
       coordinate &&
       (geography.terrainAt(coordinate) === "city" ||
         geography.urbanRiverAt(coordinate))
     );
-  const valleyMarket = network
-    ? (getUtilityArea(valleyTile?.territoryId) ?? UTILITY_AREAS.champlain)
-        .location
-    : undefined;
   const acrePrice =
     regionalLandPricePerAcre(
-      multiplayerTile?.landMarket ?? valleyMarket ?? game.location,
+      multiplayerTile?.landMarket ?? game.location,
       game.date.year,
       urban,
     ) * inflation;

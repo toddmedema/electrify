@@ -28,11 +28,11 @@ import FacilityCapacityUpgrade from "./FacilityCapacityUpgrade";
 import { expansionSizeOptions } from "../../helpers/BuildSizing";
 import { multiplayerTerritoryTiles } from "../../helpers/MultiplayerTerritory";
 import {
-  getTerritoryTile,
   territoryTilePowerLimit,
   tileSupportsFacilityTechnology,
 } from "../../helpers/TerritoryTiles";
 import { createWorld } from "../../multiplayer/World";
+import { coopBoardGame } from "../../testing/CoopBoardFixtures";
 import { COOP_TEST_SPEC, coopSeats } from "../../testing/MultiplayerFixtures";
 import { getDateFromMinute } from "../../helpers/DateTime";
 
@@ -242,16 +242,11 @@ it("uses the multiplayer board to explain a solar expansion ceiling", () => {
   );
   const game = cloneDeep(grids[0]);
   const solar = game.facilities.find(({ name }) => name === "Solar")!;
-  const site = multiplayerTerritoryTiles(game).find((tile) => {
-    const generic = getTerritoryTile(tile.id);
-    return (
+  const site = multiplayerTerritoryTiles(game).find(
+    (tile) =>
       tileSupportsFacilityTechnology(tile, solar) &&
-      generic &&
-      tileSupportsFacilityTechnology(generic, solar) &&
-      territoryTilePowerLimit(generic, solar) !==
-        territoryTilePowerLimit(tile, solar)
-    );
-  })!;
+      territoryTilePowerLimit(tile, solar) > 0,
+  )!;
   const limit = territoryTilePowerLimit(site, solar);
   game.facilities = [
     { ...solar, id: view.facility.id, peakW: limit, tileId: site.id },
@@ -267,16 +262,16 @@ it("uses the multiplayer board to explain a solar expansion ceiling", () => {
   expect(upgrade).toHaveAttribute("aria-disabled", "true");
 });
 
-it("quotes and displays the remaining capacity of inherited storage", () => {
+it("quotes and displays the remaining capacity of storage on a co-op mountain", () => {
   const view = show(true);
   if (!isStorage(view.facility)) throw new Error("Expected a Battery");
-  const game = createGame({ scenarioId: 116, seed: 818 });
+  const { game, tiles } = coopBoardGame(["mountain"]);
   game.date = getDateFromMinute(0, 2025);
   const facility = {
     ...view.facility,
     peakW: 400e6,
     peakWh: 500e6,
-    tileId: "valley-electric:site-3" as const,
+    tileId: tiles.mountain,
   };
   game.facilities = [facility];
   view.rerender(game);

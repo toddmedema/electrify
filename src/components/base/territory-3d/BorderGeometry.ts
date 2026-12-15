@@ -99,6 +99,7 @@ export function buildOwnershipBorder(
   tiles: readonly BorderTile[],
   palette: Readonly<Record<string, string>>,
   peerColors: Readonly<Record<string, string>>,
+  competitorIds?: readonly string[],
 ): MapInstance | undefined {
   const owners = new Map(
     tiles.map(({ tile, ownerKey }) => [`${tile.q},${tile.r}`, ownerKey]),
@@ -127,7 +128,11 @@ export function buildOwnershipBorder(
   for (const { tile, ownerKey } of tiles) {
     if (!ownerKey) continue;
     const { q, r } = tile;
-    const variable = territoryOwnerColor(ownerKey, peerColors).slice(4, -1);
+    const variable = territoryOwnerColor(
+      ownerKey,
+      peerColors,
+      competitorIds,
+    ).slice(4, -1);
     const color = rgb(
       palette[variable] ?? palette["--territory-owner-municipal"],
     );

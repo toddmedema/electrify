@@ -12,10 +12,32 @@ import {
   sortBuildCatalog,
   openFleet,
 } from "./layout";
-import { editSavedGame, readSavedGame } from "./save-fixture";
+import { editSavedGame, readSavedGame, waitForSavedGame } from "./save-fixture";
 import { wToSliderTick } from "../src/helpers/BuildSizing";
 import { TERRAIN_LABELS } from "../src/data/TerrainLabels";
-import { getAuthoredTerritoryTile } from "../src/data/TerritoryTiles";
+import {
+  regionalMapViews,
+  regionalProjectSites,
+} from "../src/helpers/RegionalMap";
+
+/**
+ * Ordinary land Across the Valley starts with: wired, vacant, and open to any general
+ * technology. The board places Burlington's plants from the run's seed, so every run pins it.
+ */
+async function openingSite(page: Page) {
+  const game = await waitForSavedGame(
+    page,
+    ({ scenarioId }) => scenarioId === 116,
+    "the Across the Valley save",
+  );
+  const [tile] = regionalProjectSites(regionalMapViews(game), {
+    name: "Wind",
+    fuel: "Wind",
+  });
+  expect(tile, "connected, vacant land at the start").toBeDefined();
+  return tile;
+}
+
 test("The End of an Era offers slow-start gas baseload", async ({ page }) => {
   await page.goto("/?scenario=102");
   await page.getByRole("button", { name: "Start game", exact: true }).click();
@@ -46,13 +68,14 @@ test("The End of an Era offers slow-start gas baseload", async ({ page }) => {
   ).toHaveCount(0);
 });
 
-test("ordinary starting hills offer general technologies and retain special-site restrictions @minimum-phone", async ({
+test("ordinary starting land offers general technologies and retains special-site restrictions @minimum-phone", async ({
   page,
 }) => {
   await page.emulateMedia({ reducedMotion: "reduce" });
   await page.addInitScript(() => {
     localStorage.setItem("theme", "dark");
     localStorage.setItem("audioEnabled", "false");
+    Math.random = () => 0.25;
   });
   await page.goto("/?scenario=116");
   await page.getByRole("button", { name: "Start game", exact: true }).click();
@@ -60,9 +83,8 @@ test("ordinary starting hills offer general technologies and retain special-site
   const pause = page.getByRole("button", { name: "pause", exact: true });
   if ((await pause.getAttribute("aria-pressed")) !== "true")
     await pause.click();
-  const target = page.locator('[data-map-target="champlain:site-12"]');
-  await target.focus();
-  await target.press("Enter");
+  const tile = await openingSite(page);
+  await selectTerritoryMapTile(page, tile);
   const rail = page.getByRole("complementary", { name: "Build facilities" });
   if (await rail.isVisible()) {
     await expect(rail).toBeFocused();
@@ -140,27 +162,30 @@ test("ordinary starting hills offer general technologies and retain special-site
         exact: true,
       });
       // A global technology preview keeps its details for comparing other sites.
-      // It still explains why the inspected tile cannot host this technology.
+      // It still explains why this technology cannot be built. The regional board has no
+      // frontier hydro or geothermal parcels, so the rail reports location availability.
       await expect(preview.locator(".buildOptionWarning")).toHaveText(
-        "No suitable sites.",
+        "Not available here yet.",
       );
       await expect(preview.getByRole("table")).toBeVisible();
       await expect(
         preview.getByRole("button", { name: /^Review purchase of/ }),
       ).toHaveCount(0);
     }
-    // A buildable and affordable technology can enter review at the connected hill.
+    // A buildable and affordable technology can enter review at the connected land.
     await rail
       .getByRole("button", { name: "Choose sites for Solar", exact: true })
       .click();
     const project = page.getByRole("dialog", { name: /^Solar ·/ });
-    await expect(project.getByText("Connected", { exact: true })).toBeVisible();
+    await expect(project).toBeVisible();
+    await expect(
+      page.locator(`[data-map-target="${tile.id}"]`),
+    ).toHaveAttribute("aria-pressed", "true");
     await expect(
       project.getByRole("button", { name: "Loan", exact: true }),
     ).toBeEnabled();
     return;
   }
-  const tile = getAuthoredTerritoryTile("champlain:site-12")!;
   const panel = page.getByRole("dialog", {
     name: TERRAIN_LABELS[tile.terrain],
     exact: true,
@@ -196,37 +221,25 @@ test("ordinary starting hills offer general technologies and retain special-site
   ).toBeDisabled();
   await nuclear.getByRole("button", { name: "Cancel", exact: true }).click();
 
-  const hill = page.locator(`[data-map-target="${tile.id}"]`);
   await expect
     .poll(async () => (await readSavedGame(page))?.scenarioId)
     .toBe(116);
   const before = (await readSavedGame(page))!;
-  for (const name of ["Hydro", "Geothermal"]) {
-    await selectTerritoryMapTile(page, tile);
-    await panel
-      .getByRole("button", { name: "Build here", exact: true })
-      .click();
-    await options
-      .getByRole("button", { name: `Review purchase of ${name}`, exact: true })
-      .click();
-    const project = page.getByRole("dialog", {
-      name: new RegExp(`^${name} · `),
-    });
-    await expect(project).toBeVisible();
-    await expect(hill).toHaveAccessibleName(/unavailable for this project/i);
-    await expect(hill).not.toHaveAttribute(
-      "data-project-site",
-      /owned|connection/,
-    );
-    await expect(hill).toHaveAttribute("aria-pressed", "false");
+  await selectTerritoryMapTile(page, tile);
+  await panel.getByRole("button", { name: "Build here", exact: true }).click();
+  // Burlington has no hydro or geothermal site left to review, so the catalogue
+  // offers neither and no project can open on the tile.
+  for (const name of ["Hydro", "Geothermal"])
     await expect(
-      project.getByRole("button", { name: /^(Cash|Loan)$/ }),
-    ).toHaveCount(0);
-    await project
-      .getByRole("button", { name: "Close project", exact: true })
-      .click();
-    await expect(project).toHaveCount(0);
-  }
+      options.getByRole("button", {
+        name: `Review purchase of ${name}`,
+        exact: true,
+      }),
+    ).toBeDisabled();
+  await expect(
+    page.getByRole("dialog", { name: /^(Hydro|Geothermal) · / }),
+  ).toHaveCount(0);
+  await build.getByRole("button", { name: "Close Build", exact: true }).click();
   expect((await readSavedGame(page))!.facilities).toEqual(before.facilities);
 
   await returnToTerritoryMap(page);
@@ -236,7 +249,7 @@ test("ordinary starting hills offer general technologies and retain special-site
     .getByRole("button", { name: "Review purchase of Solar", exact: true })
     .click();
   const project = page.getByRole("dialog", { name: /^Solar · / });
-  await expect(project.getByText("Connected", { exact: true })).toBeVisible();
+  await expect(project).toBeVisible();
   await expect(
     project.getByText("Expected output", { exact: true }),
   ).toHaveCount(0);
@@ -318,6 +331,7 @@ for (const theme of ["light", "dark"] as const) {
       await page.addInitScript((mode) => {
         localStorage.setItem("theme", mode);
         localStorage.setItem("audioEnabled", "false");
+        Math.random = () => 0.25;
       }, theme);
       await page.goto(`/?scenario=${scenarioId}`);
       await page
@@ -325,12 +339,12 @@ for (const theme of ["light", "dark"] as const) {
         .click();
       if (scenarioId === 116) {
         await returnToTerritoryMap(page);
+        const site = await openingSite(page);
         const tile = page.locator(
-          '[data-map-target="champlain:site-12"][data-owned="true"]',
+          `[data-map-target="${site.id}"][data-owned="true"]`,
         );
+        await selectTerritoryMapTile(page, site);
         await expect(tile).toBeVisible();
-        await tile.focus();
-        await tile.press("Enter");
         const rail = page.getByRole("complementary", {
           name: "Build facilities",
         });
@@ -350,7 +364,7 @@ for (const theme of ["light", "dark"] as const) {
             '[data-build-option="Geothermal"]',
           );
           const warning = preview.locator(".buildOptionWarning");
-          await expect(warning).toHaveText("No suitable sites.");
+          await expect(warning).toHaveText("Not available here yet.");
           await expect(
             warning.locator('svg[aria-hidden="true"]'),
           ).toBeVisible();
@@ -399,31 +413,22 @@ for (const theme of ["light", "dark"] as const) {
           return;
         }
         const inspector = page.getByRole("dialog", {
-          name: "Plains",
+          name: TERRAIN_LABELS[site.terrain],
           exact: true,
         });
         await inspector
           .getByRole("button", { name: "Build here", exact: true })
           .click();
         const options = page.getByRole("list", { name: "Generator options" });
-        const hill = page.locator('[data-map-target="champlain:site-12"]');
-        await options
-          .getByRole("button", {
+        // Burlington has no geothermal site, so the catalogue offers no review.
+        await expect(
+          options.getByRole("button", {
             name: "Review purchase of Geothermal",
             exact: true,
-          })
-          .click();
-        const project = page.getByRole("dialog", { name: /^Geothermal · / });
-        await expect(project).toBeVisible();
-        await expect(hill).toHaveAccessibleName(
-          /unavailable for this project/i,
-        );
-        await expect(hill).not.toHaveAttribute(
-          "data-project-site",
-          /owned|connection/,
-        );
+          }),
+        ).toBeDisabled();
         await expect(
-          project.getByRole("button", { name: /^(Cash|Loan)$/ }),
+          page.getByRole("dialog", { name: /^Geothermal · / }),
         ).toHaveCount(0);
         await reviewScreenshot(page, {
           path: info.outputPath(`tile-forbidden-geothermal-${theme}.png`),

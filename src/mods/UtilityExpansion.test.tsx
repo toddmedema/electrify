@@ -1,10 +1,11 @@
 import type { GameType } from "../Types";
 import { validUtilityExpansion } from "../helpers/ExpansionValidation";
 import cloneDeep from "lodash.clonedeep";
-import { UTILITY_AREAS } from "../data/UtilityExpansion";
+import { BURLINGTON } from "../data/UtilityExpansion";
 import { currentTick } from "../helpers/GameSelectors";
 import { acquisitionQuote } from "../helpers/Expansion";
-import { isUtilityExpansionGame } from "../helpers/ExpansionContext";
+import { hasUtilityMarket } from "../helpers/UtilityMarket";
+import { borderingGame } from "../testing/AcquisitionFixtures";
 import {
   modRuntimeDigest,
   modSetupDigest,
@@ -42,7 +43,7 @@ const pack = (): ModPackage => ({
   ],
 });
 
-beforeEach(() => loadSimData(UTILITY_AREAS.champlain.location));
+beforeEach(() => loadSimData(BURLINGTON));
 
 function scenarioWithInterties(intertiesEnabled: boolean | undefined) {
   const scenario = modScenario(pack());
@@ -98,13 +99,16 @@ it("mod base 116 preserves source rights, company customers, obligations and exa
     seed: 12345,
     difficulty: "Employee",
   });
-  expect(isUtilityExpansionGame(game)).toBe(true);
+  expect(hasUtilityMarket(game)).toBe(true);
   expect(game.utilityExpansion!.networkAssets).toEqual([]);
   expect(game.objectiveProgress!.retentionBaseline).toBe(90000);
   expect(game.objectiveProgress!.entries.map(({ id }) => id)).toEqual([
     "acquire-neighbor",
   ]);
   expect(currentTick(game)!.entitlementImportCapacityW).toBeGreaterThan(0);
+  // The mod inherits the base board's rule: a purchase needs land on the seller's border.
+  expect(acquisitionQuote(game, "ridge-electric")).toBeUndefined();
+  game = borderingGame(["ridge-electric"], { scenarioId: 999, scenario });
   const quote = acquisitionQuote(game, "ridge-electric")!;
   expect(quote).toBeDefined();
   game = copyOfficialGame(
@@ -154,7 +158,7 @@ it.each([
   ["durationMonths", { durationMonths: 120 }],
   ["startingCustomers", { startingCustomers: 100000 }],
   ["startingDemandScale", { startingDemandScale: 2 }],
-  ["location", { location: UTILITY_AREAS["ridge-electric"].location }],
+  ["location", { location: { ...BURLINGTON, lat: 43.6489, long: -72.3193 } }],
   [
     "startingFleet",
     { startingFleet: [{ name: "Natural Gas CC", peakMW: 100 }] },

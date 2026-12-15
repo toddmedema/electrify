@@ -1,3 +1,4 @@
+import { tutorialGuideSite } from "../helpers/TutorialGuide";
 import {
   tutorialMessage,
   tutorialPresentation,
@@ -366,11 +367,16 @@ describe("authored tutorial capstones", () => {
   });
 
   it("reserves the guided Battery site during sizing and releases it for the Battery order", () => {
-    const site = TUTORIAL_BATTERY.site;
     const sizing = {
       ...createGame({ scenarioId: 2, seed: 123 }),
       tutorialStep: 0,
     };
+    // The order step guides the player to one site; sizing must not let another project take it.
+    const site = tutorialGuideSite(
+      { ...sizing, tutorialStep: 1 },
+      TUTORIAL_BATTERY,
+    )!;
+    expect(site).toBeDefined();
     const solar = { name: "Solar", fuel: "Sun", peakW: 20e6 } as const;
     expect(projectSiteQuote(sizing, solar, site).facility).toBeUndefined();
     expect(

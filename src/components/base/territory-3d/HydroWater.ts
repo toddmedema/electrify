@@ -1,16 +1,23 @@
 import { MeshBuilder } from "./MeshBuilder";
-import { PALETTE } from "./Palette";
+import { GROUND_PALETTES, PALETTE } from "./Palette";
+import type { RegionalGroundClimate } from "../../../data/RegionalGeography";
 import { GROUND_HEX_CORNERS } from "./Projection";
-import type { MapMesh, MapModel, RGB, Vec3 } from "./Types";
+import type { MapMesh, MapModel, ModelPart, RGB, Vec3 } from "./Types";
 import {
   DAM_DOWNSTREAM_OFFSET,
+  MAP_DAM_SCALE,
+  MAP_DAM_HEIGHT_SCALE,
   RESERVOIR_DAM_CUT,
+  RESERVOIR_FULL_HEIGHT,
   WATERSHED_BANK_DEPTH,
+  WATERSHED_LEVEL_OFFSETS,
   reservoirLift,
   waterEdgeBlend,
 } from "./WaterSurface";
 
-const damTerrains = new WeakMap<MapModel, Map<number, MapModel>>();
+const damTerrains = new WeakMap<MapModel, Map<string, MapModel>>();
+const lakeReservoirs = new WeakMap<MapModel, MapModel>();
+const damScale: Vec3 = [MAP_DAM_SCALE, MAP_DAM_HEIGHT_SCALE, MAP_DAM_SCALE];
 const facingDams = new WeakMap<MapModel, Map<number, MapModel>>();
 // Leave a dry margin at tile joins outside the original water mouths.
 const FLOODPLAIN_LIMIT = 0.47;
@@ -24,19 +31,18 @@ export function damPosition([x, y, z]: Vec3, bearing: number): Vec3 {
   const angle = (bearing * Math.PI) / 6;
   return [
     x + Math.sin(angle) * DAM_DOWNSTREAM_OFFSET,
-    y,
+    y + WATERSHED_BANK_DEPTH * (1 - MAP_DAM_HEIGHT_SCALE),
     z + Math.cos(angle) * DAM_DOWNSTREAM_OFFSET,
   ];
 }
 
-const rotateY = ([x, y, z]: Vec3, c: number, s: number): Vec3 => [
-  c * x + s * z,
-  y,
-  -s * x + c * z,
+const fitDamPoint = ([x, y, z]: Vec3, c: number, s: number): Vec3 => [
+  MAP_DAM_SCALE * (c * x + s * z),
+  MAP_DAM_HEIGHT_SCALE * y,
+  MAP_DAM_SCALE * (-s * x + c * z),
 ];
 
 export function facingDam(model: MapModel, bearing: number): MapModel {
-  if (bearing === 0) return model;
   let variants = facingDams.get(model);
   if (!variants) {
     variants = new Map();
@@ -50,18 +56,20 @@ export function facingDam(model: MapModel, bearing: number): MapModel {
   const rotated = {
     ...model,
     key: `${model.key}:flow:${bearing}`,
+    footprint: model.footprint * MAP_DAM_SCALE,
+    height: model.height * MAP_DAM_HEIGHT_SCALE,
     parts: model.parts.map((part) => ({
       ...part,
       mesh: new MeshBuilder()
-        .merge(part.mesh, [0, 0, 0], [0, angle, 0])
+        .merge(part.mesh, [0, 0, 0], [0, angle, 0], damScale)
         .build(),
       ...(part.material === "spillway-water" && { spillwayBearing: angle }),
-      ...(part.position && { position: rotateY(part.position, c, s) }),
+      ...(part.position && { position: fitDamPoint(part.position, c, s) }),
       ...(part.flowAmplitude && {
-        flowAmplitude: rotateY(part.flowAmplitude, c, s),
+        flowAmplitude: fitDamPoint(part.flowAmplitude, c, s),
       }),
     })),
-    terminals: model.terminals.map((point) => rotateY(point, c, s)),
+    terminals: model.terminals.map((point) => fitDamPoint(point, c, s)),
   };
   variants.set(bearing, rotated);
   return rotated;
@@ -186,7 +194,7 @@ function carveReservoir(
 }
 
 function addFloodplain(
-  emit: ReturnType<typeof waterEmitter>,
+  emit: (a: Vertex, b: Vertex, c: Vertex) => void,
   floor: MapMesh,
   depth: (point: Vec3) => number,
 ) {
@@ -206,13 +214,124 @@ function addFloodplain(
   }
 }
 
-export function hydroTerrain(model: MapModel, bearing: number): MapModel {
+function isFreshWaterSurface(part: ModelPart) {
+  return part.material === "river-water" || part.material === "watershed-water";
+}
+
+function sharedWaterSurface(part: ModelPart): ModelPart {
+  return {
+    ...part,
+    material: "watershed-water",
+    waterLevelRange: WATERSHED_LEVEL_OFFSETS,
+  };
+}
+
+export function lakeReservoirTerrain(model: MapModel): MapModel {
+  const cached = lakeReservoirs.get(model);
+  if (cached) return cached;
+  const reservoir = {
+    ...model,
+    key: `${model.key}:reservoir`,
+    parts: model.parts.map((part) =>
+      isFreshWaterSurface(part) ? sharedWaterSurface(part) : part,
+    ),
+  };
+  lakeReservoirs.set(model, reservoir);
+  return reservoir;
+}
+
+interface DamBanks {
+  waterMask: number;
+  bankMask?: number;
+  climate?: RegionalGroundClimate;
+}
+
+/** Fill from each abutment out to its bank edge. A retained tributary opens
+ * at mid-edge, so its bank connects to the dry shoulder beyond the mouth. */
+function damBanks(
+  bearing: number,
+  sharedReservoir: boolean,
+  banks: DamBanks,
+): ModelPart {
+  const mesh = new MeshBuilder();
+  const turf = GROUND_PALETTES[banks.climate ?? "temperate"].turf;
+  const angle = (bearing * Math.PI) / 6;
+  const sin = Math.sin(angle);
+  const cos = Math.cos(angle);
+  const outlet = ((5 - bearing) / 2 + 6) % 6;
+  const cut = RESERVOIR_DAM_CUT;
+  const height = sharedReservoir ? 0.013 : RESERVOIR_FULL_HEIGHT + 0.01;
+  const channelHalfWidth = 0.16;
+  const downstream = ([x, , z]: Vec3) => x * sin + z * cos;
+  const edgePoint = ([x, z]: readonly [number, number]): Vec3 => [x, 0.002, z];
+  const rim = (across: number, along: number): Vec3 => [
+    cos * across + sin * along,
+    height,
+    -sin * across + cos * along,
+  ];
+  const top = (a: Vec3, b: Vec3, c: Vec3) => {
+    const upward =
+      (b[2] - a[2]) * (c[0] - a[0]) - (b[0] - a[0]) * (c[2] - a[2]);
+    mesh.triangle(a, upward > 0 ? b : c, upward > 0 ? c : b, turf);
+  };
+  const bankMask =
+    banks.bankMask ?? (1 << ((outlet + 5) % 6)) | (1 << ((outlet + 1) % 6));
+  for (const [edge] of GROUND_HEX_CORNERS.entries()) {
+    if (!(bankMask & (1 << edge))) continue;
+    const corners = [
+      edgePoint(GROUND_HEX_CORNERS[edge]),
+      edgePoint(GROUND_HEX_CORNERS[(edge + 1) % 6]),
+    ].sort((a, b) => downstream(a) - downstream(b));
+    const [back, front] = corners;
+    const anchor =
+      banks.waterMask & (1 << edge) ? blend(back, front, 0.9) : back;
+    const side = Math.sign(front[0] * cos - front[2] * sin);
+    const innerBack = rim(side * channelHalfWidth, cut - 0.09);
+    const innerFront = rim(side * channelHalfWidth, cut + 0.065);
+    top(anchor, front, innerFront);
+    top(anchor, innerFront, innerBack);
+    const lower = ([x, , z]: Vec3): Vec3 => [x, WATERSHED_BANK_DEPTH, z];
+    // The cut under the wall has solid banks all the way to the channel bed.
+    const [a, b] = side > 0 ? [innerBack, innerFront] : [innerFront, innerBack];
+    mesh.quad(a, b, lower(b), lower(a), PALETTE.lakeSilt);
+    mesh.quad(
+      anchor,
+      innerBack,
+      lower(innerBack),
+      lower(anchor),
+      PALETTE.lakeSilt,
+    );
+    mesh.quad(
+      innerFront,
+      front,
+      lower(front),
+      lower(innerFront),
+      PALETTE.lakeSilt,
+    );
+  }
+  return {
+    mesh: mesh.build(),
+    material: "freshwater-ground",
+    receivesShadow: true,
+  };
+}
+
+export function hydroTerrain(
+  model: MapModel,
+  bearing: number,
+  sharedReservoir = false,
+  banks?: DamBanks,
+): MapModel {
   let variants = damTerrains.get(model);
   if (!variants) {
     variants = new Map();
     damTerrains.set(model, variants);
   }
-  const cached = variants.get(bearing);
+  const bankKey = banks
+    ? `:banks:${banks.bankMask}:${banks.waterMask}:${banks.climate ?? "temperate"}`
+    : "";
+  const key = `${model.key}:hydro:${bearing}${sharedReservoir ? ":lake" : ""}${bankKey}`;
+  const cached = variants.get(key);
   if (cached) return cached;
   const angle = (bearing * Math.PI) / 6;
   const sin = Math.sin(angle);
@@ -223,19 +342,33 @@ export function hydroTerrain(model: MapModel, bearing: number): MapModel {
   )?.mesh;
   const split = {
     ...model,
-    key: `${model.key}:hydro:${bearing}`,
+    key,
     parts: model.parts.flatMap((part) => {
-      if (part.material === "freshwater-ground" || part.terrainRelief)
-        return [{ ...part, mesh: carveReservoir(part.mesh, angle, depth) }];
       if (
-        part.material !== "river-water" &&
-        part.material !== "watershed-water"
+        !sharedReservoir &&
+        (part.material === "freshwater-ground" || part.terrainRelief)
       )
-        return [part];
+        return [{ ...part, mesh: carveReservoir(part.mesh, angle, depth) }];
+      if (!isFreshWaterSurface(part)) return [part];
       return (["reservoir-water", "river-water"] as const).flatMap(
         (material, index) => {
           const water = new MeshBuilder();
-          const emit = waterEmitter(water);
+          const plane = sharedReservoir && index === 0;
+          // Preserve the lake palette on both sides of the split. Only the
+          // upstream vertices move to the reservoir's flat water plane.
+          const point = ({ point }: Vertex): Vec3 =>
+            plane ? [point[0], 0, point[2]] : point;
+          const emit = sharedReservoir
+            ? (a: Vertex, b: Vertex, c: Vertex) =>
+                water.triangle(
+                  point(a),
+                  point(b),
+                  point(c),
+                  a.color,
+                  b.color,
+                  c.color,
+                )
+            : waterEmitter(water);
           for (let i = 0; i < part.mesh.positions.length; i += 9) {
             const area = clip(
               faceVertices(part.mesh, i),
@@ -248,13 +381,15 @@ export function hydroTerrain(model: MapModel, bearing: number): MapModel {
                 area[0],
                 area[j],
                 area[j + 1],
-                index === 0 ? 2 : 0,
+                index === 0 && !plane ? 2 : 0,
               );
           }
-          if (index === 0 && floor) addFloodplain(emit, floor, depth);
+          if (index === 0 && !plane && floor) addFloodplain(emit, floor, depth);
           const mesh = water.build();
-          return mesh.positions.length
-            ? [
+          if (!mesh.positions.length) return [];
+          return plane
+            ? [sharedWaterSurface({ ...part, mesh })]
+            : [
                 {
                   ...part,
                   mesh,
@@ -263,12 +398,12 @@ export function hydroTerrain(model: MapModel, bearing: number): MapModel {
                     ? { reservoirBearing: angle }
                     : { spillwayBearing: angle }),
                 },
-              ]
-            : [];
+              ];
         },
       );
     }),
   };
-  variants.set(bearing, split);
+  if (banks) split.parts.push(damBanks(bearing, sharedReservoir, banks));
+  variants.set(key, split);
   return split;
 }

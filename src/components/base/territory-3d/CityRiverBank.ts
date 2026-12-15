@@ -118,17 +118,30 @@ export function clipToRiverBanks(
   );
 }
 
-export function isDryRiverLot(bounds: GroundBounds, river: MapModel): boolean {
-  const lot = groundRectangle(bounds);
-  const area = (bounds.east - bounds.west) * (bounds.south - bounds.north);
+/** Whether the rendered banks cover the whole of a convex shape. */
+function isDry(
+  shape: readonly GroundPoint[],
+  bounds: GroundBounds,
+  area: number,
+  river: MapModel,
+): boolean {
   let dryArea = 0;
-  for (const patch of clipToRiverBanks(lot, bounds, river)) {
+  for (const patch of clipToRiverBanks(shape, bounds, river)) {
     for (let i = 1; i < patch.length - 1; i++) {
       const [[x, z], [a, b], [c, d]] = [patch[0], patch[i], patch[i + 1]];
       dryArea += Math.abs((a - x) * (d - z) - (c - x) * (b - z)) / 2;
     }
   }
   return dryArea >= area - 1e-7;
+}
+
+export function isDryRiverLot(bounds: GroundBounds, river: MapModel): boolean {
+  return isDry(
+    groundRectangle(bounds),
+    bounds,
+    (bounds.east - bounds.west) * (bounds.south - bounds.north),
+    river,
+  );
 }
 
 const bankPlots = new WeakMap<MapModel, GroundBounds | undefined>();
@@ -159,42 +172,156 @@ function projectPlot(river: MapModel): GroundBounds | undefined {
   return undefined;
 }
 
+const YARD_MARGIN = 0.012;
+/** Yard centers to try, nearest the middle of the tile first. */
+const YARD_CENTERS: readonly GroundPoint[] = Array.from(
+  { length: 441 },
+  (_, index): GroundPoint => [
+    ((index % 21) - 10) / 25,
+    (Math.floor(index / 21) - 10) / 25,
+  ],
+).sort(([a, b], [c, d]) => Math.hypot(a, b) - Math.hypot(c, d));
+/** Turns that keep a project's front toward the camera, square first. */
+const YARD_TURNS = [0, 1, -1, 2, -2].map((step) => (step * Math.PI) / 6);
+
+type Yard = { x: number; z: number; turn: number; scale: number };
+const shapedYards = new WeakMap<MapModel, Map<string, Yard | undefined>>();
+
+/** The largest dry yard with the project's own proportions, turned to suit the shore. */
+function shapedYard(
+  ground: MapModel,
+  width: number,
+  depth: number,
+): Yard | undefined {
+  let yards = shapedYards.get(ground);
+  if (!yards) {
+    yards = new Map();
+    shapedYards.set(ground, yards);
+  }
+  const key = `${width}:${depth}`;
+  if (yards.has(key)) return yards.get(key);
+  const faces = riverBankFaces(ground);
+  const dry = ([x, z]: GroundPoint) =>
+    faces.some(({ planes }) =>
+      planes.every((p) => p.x * x + p.z * z - p.distance <= 1e-9),
+    );
+  const isDryYard = ({ x, z, turn, scale }: Yard) => {
+    const halfWidth = (width * scale + YARD_MARGIN) / 2;
+    const halfDepth = (depth * scale + YARD_MARGIN) / 2;
+    const cos = Math.cos(turn);
+    const sin = Math.sin(turn);
+    const corners = (
+      [
+        [-halfWidth, -halfDepth],
+        [-halfWidth, halfDepth],
+        [halfWidth, halfDepth],
+        [halfWidth, -halfDepth],
+      ] as const
+    ).map(([a, b]): GroundPoint => [
+      x + a * cos - b * sin,
+      z + a * sin + b * cos,
+    ]);
+    // Most candidates have a corner in the water; skip them before measuring area.
+    if (!corners.every(dry)) return false;
+    const xs = corners.map(([a]) => a);
+    const zs = corners.map(([, b]) => b);
+    return isDry(
+      corners,
+      {
+        west: Math.min(...xs),
+        east: Math.max(...xs),
+        north: Math.min(...zs),
+        south: Math.max(...zs),
+      },
+      4 * halfWidth * halfDepth,
+      ground,
+    );
+  };
+  let found: Yard | undefined;
+  for (let scale = 1; !found && scale > 0.1; scale *= 0.92) {
+    for (const turn of YARD_TURNS) {
+      const center = YARD_CENTERS.find(([x, z]) =>
+        isDryYard({ x, z, turn, scale }),
+      );
+      if (!center) continue;
+      found = { x: center[0], z: center[1], turn, scale };
+      break;
+    }
+  }
+  yards.set(key, found);
+  return found;
+}
+
 /** Fit the whole project and its construction stages to the same dry yard. */
 export function riverProjectPlacement(
   river: MapModel,
   footprint: GroundBounds,
+  { turnToFit = false }: { turnToFit?: boolean } = {},
 ): ((model: MapModel) => MapModel) | undefined {
-  const plot = projectPlot(river);
-  if (!plot || !Number.isFinite(footprint.west)) return undefined;
+  if (!Number.isFinite(footprint.west)) return undefined;
   const width = footprint.east - footprint.west;
   const depth = footprint.south - footprint.north;
-  const scale = Math.min(
-    1,
-    (plot.east - plot.west - 0.012) / Math.max(width, depth),
-  );
-  const x =
-    (plot.west + plot.east - (footprint.west + footprint.east) * scale) / 2;
-  const z =
-    (plot.north + plot.south - (footprint.north + footprint.south) * scale) / 2;
-  const at = ([px, py, pz]: Vec3): Vec3 => [
-    x + px * scale,
-    py * scale,
-    z + pz * scale,
+  let yard: Yard | undefined;
+  if (turnToFit) yard = shapedYard(river, width, depth);
+  else {
+    const plot = projectPlot(river);
+    if (plot)
+      yard = {
+        x: (plot.west + plot.east) / 2,
+        z: (plot.north + plot.south) / 2,
+        turn: 0,
+        scale: Math.min(
+          1,
+          (plot.east - plot.west - YARD_MARGIN) / Math.max(width, depth),
+        ),
+      };
+  }
+  if (!yard) return undefined;
+  const { turn, scale } = yard;
+  const cos = Math.cos(turn);
+  const sin = Math.sin(turn);
+  const turned = ([px, py, pz]: Vec3): Vec3 => [
+    px * cos - pz * sin,
+    py,
+    px * sin + pz * cos,
   ];
+  const [centerX, , centerZ] = turned([
+    (footprint.west + footprint.east) / 2,
+    0,
+    (footprint.north + footprint.south) / 2,
+  ]);
+  const x = yard.x - centerX * scale;
+  const z = yard.z - centerZ * scale;
+  const at = (point: Vec3): Vec3 => {
+    const [px, py, pz] = turned(point);
+    return [x + px * scale, py * scale, z + pz * scale];
+  };
+  /** Turn and scale a mesh's triples about its own origin. */
+  const spin = (values: Float32Array, size: number) => {
+    const result = new Float32Array(values.length);
+    for (let i = 0; i < values.length; i += 3) {
+      const [a, b, c] = turned([values[i], values[i + 1], values[i + 2]]);
+      result.set([a * size, b * size, c * size], i);
+    }
+    return result;
+  };
   const models = new WeakMap<MapModel, MapModel>();
   return (model) => {
     const cached = models.get(model);
     if (cached) return cached;
     const fitted: MapModel = {
       ...model,
-      key: `${model.key}:riverbank:${x}:${z}:${scale}`,
+      key: `${model.key}:riverbank:${x}:${z}:${scale}:${turn}`,
       footprint: model.footprint * scale + Math.max(Math.abs(x), Math.abs(z)),
       height: model.height * scale,
       parts: model.parts.map((part) => ({
         ...part,
         mesh: {
           ...part.mesh,
-          positions: part.mesh.positions.map((value) => value * scale),
+          positions: turn
+            ? spin(part.mesh.positions, scale)
+            : part.mesh.positions.map((value) => value * scale),
+          ...(turn ? { normals: spin(part.mesh.normals, 1) } : {}),
         },
         position: at(part.position ?? [0, 0, 0]),
         ...(part.flowAmplitude && {
@@ -221,12 +348,18 @@ export function riverProjectPlacement(
       };
     if (model.contactFootprint) {
       const contact = model.contactFootprint;
-      const [centerX, , centerZ] = at([contact.x, 0, contact.z]);
+      const [contactX, , contactZ] = at([contact.x, 0, contact.z]);
       fitted.contactFootprint = {
-        x: centerX,
-        z: centerZ,
-        halfWidth: contact.halfWidth * scale,
-        halfDepth: contact.halfDepth * scale,
+        x: contactX,
+        z: contactZ,
+        halfWidth:
+          (contact.halfWidth * Math.abs(cos) +
+            contact.halfDepth * Math.abs(sin)) *
+          scale,
+        halfDepth:
+          (contact.halfWidth * Math.abs(sin) +
+            contact.halfDepth * Math.abs(cos)) *
+          scale,
       };
     }
     models.set(model, fitted);
