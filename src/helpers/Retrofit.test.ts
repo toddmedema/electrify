@@ -86,3 +86,13 @@ it("prices larger and older assets higher across the entire catalogue, even beyo
     ).toBe(cost);
   }
 });
+
+it("recognizes inherited pumped hydro even with a different discharge duration", () => {
+  const plant = operating(
+    STORAGE(game, 1e7).find((f) => f.name === "Pumped Hydro")!,
+    1,
+  );
+  expect(retrofitCost({ ...plant, peakW: plant.peakW * 2 }, game)).toBe(
+    retrofitCost(plant, game),
+  );
+});
