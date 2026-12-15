@@ -364,6 +364,9 @@ jest.mock("../base/ChartSupplyDemandRanges", () => ({
     typeof import("../base/ChartSupplyDemandRanges").default
   >) => {
     mockSupplyDemandPaints++;
+    const { ChartAnnotationsContext } = jest.requireActual(
+      "../base/ChartAnnotationsContext",
+    ) as typeof import("../base/ChartAnnotationsContext");
     const { ChartViewportContext } = jest.requireActual(
       "../base/ChartViewportContext",
     ) as typeof import("../base/ChartViewportContext");
@@ -381,7 +384,11 @@ jest.mock("../base/ChartSupplyDemandRanges", () => ({
             data-ranges={JSON.stringify(ranges)}
             data-domain={domainValue(domain)}
             data-animate={value?.animateMs ?? ""}
-          />
+          >
+            <ChartAnnotationsContext.Consumer>
+              {({ now }) => <span data-testid="marker-minute">{now}</span>}
+            </ChartAnnotationsContext.Consumer>
+          </div>
         )}
       </ChartViewportContext.Consumer>
     );
@@ -2530,6 +2537,34 @@ describe("Insights layers", () => {
     await user.click(labelledButton(/Charts/));
     expect(labelledCheckbox("Fuel Prices")).toBeEnabled();
     expect(labelledCheckbox("Profit")).toBeEnabled();
+  });
+
+  it("moves the live marker without rebuilding the forecast on an intra-month tick", () => {
+    localStorage.setItem("insightsLayers", JSON.stringify(["supplyDemand"]));
+    const nextMinute = overviewGame.date.minute + 15;
+    const store = configureStore({
+      reducer: {
+        card: cardReducer,
+        ui: uiReducer,
+        game: (game = overviewGame, action: { type: string }) =>
+          action.type === "advance"
+            ? { ...game, date: { ...game.date, minute: nextMinute } }
+            : game,
+      },
+    });
+    renderUI(
+      <Provider store={store}>
+        <InsightsContainer />
+      </Provider>,
+    );
+    const marker = screen.getByTestId("marker-minute");
+    expect(marker).toHaveTextContent(String(overviewGame.date.minute));
+    const paints = mockSupplyDemandPaints;
+    act(() => {
+      store.dispatch({ type: "advance" });
+    });
+    expect(marker).toHaveTextContent(String(nextMinute));
+    expect(mockSupplyDemandPaints).toBe(paints);
   });
 
   it("defers chart projection updates until a facility drag ends", () => {
