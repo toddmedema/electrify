@@ -111,6 +111,7 @@ function interactionChecks(paths) {
       "--test",
       "electron/main.test.cjs",
       "electron/steam-input.test.cjs",
+      "electron/steam-text-input.test.cjs",
       "electron/display.test.cjs",
     ]);
   if (changed("src/FocusVisibility", "src/_focus-visibility"))
@@ -185,7 +186,13 @@ function prepush(args) {
       name === "node"
         ? options
         : [process.env.npm_execpath, "run", name, ...options];
-    execFileSync(process.execPath, command, { stdio: "inherit" });
+    const env = { ...process.env };
+    if (name === "test:e2e" || name === "test:multiplayer") {
+      // Author checks must exercise the local checkout, even after a preview.
+      delete env.E2E_BASE_URL;
+      delete env.MULTIPLAYER_BUILD_DIR;
+    }
+    execFileSync(process.execPath, command, { stdio: "inherit", env });
   }
   return 0;
 }
