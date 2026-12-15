@@ -518,17 +518,17 @@ it("keeps construction available while the connection is pending on a newly clai
   const { connectionMinute } = pendingTileConnections(owned).get(claim.tileId)!;
   const store = reviewProject(owned, project, claim.tileId);
   expect(screen.getByRole("button", { name: "Cash" })).toBeEnabled();
-  expect(screen.getByText("Connection").nextElementSibling).toHaveTextContent(
-    "Pending",
-  );
+  expect(
+    screen.getByText("Pending", { selector: ".projectQuoteTiming dd" }),
+  ).toBeVisible();
   act(() => {
     store.dispatch(
       replace({ ...owned, date: { ...owned.date, minute: connectionMinute } }),
     );
   });
-  expect(screen.getByText("Connection").nextElementSibling).toHaveTextContent(
-    "Connected",
-  );
+  expect(
+    screen.getByText("Connected", { selector: ".projectQuoteTiming dd" }),
+  ).toBeVisible();
 });
 
 it("withholds cash when the hydro plant is too large for the named site", () => {
