@@ -23,7 +23,9 @@ import { wToSliderTick } from "../src/helpers/BuildSizing";
 import { createCouchFixture, readCouchRoomView } from "./couch-fixture";
 import type { CouchFixture } from "./couch-fixture";
 import type { World } from "../src/multiplayer/Types";
-import { claimToPeerBorder } from "./territorial-multiplayer";
+import { panToTerritoryMapTile } from "./layout";
+import { multiplayerTerritoryTiles } from "../src/helpers/MultiplayerTerritory";
+import { claimToPeerBorder, territorialMap } from "./territorial-multiplayer";
 import { reviewScreenshot } from "./review-screenshot";
 
 const localSetup = (page: Page) => page.locator(".couchSetupRoster");
@@ -1644,6 +1646,15 @@ async function checkCouchPurchases(
     );
   });
   await p1.locator('[data-project-site="owned"]').first().press("Enter");
+  const game = (await readCouchRoomView(p2))!.game!;
+  if (megawatts === 20) {
+    // Start away from P2's land to cover a connection outside the mounted map.
+    const west = multiplayerTerritoryTiles(game)
+      .filter(({ r }) => r === 0)
+      .sort((a, b) => a.q - b.q)[0];
+    const edge = await panToTerritoryMapTile(p2, west, territorialMap(p2));
+    await expect(edge).toBeAttached();
+  }
   const adjacent = p2.locator('[data-project-site="connection"]').first();
   await expect(adjacent).toHaveAccessibleName(
     /Total project cost.*Connection included/,
