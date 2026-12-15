@@ -103,7 +103,7 @@ it("explains whether technology or the site sets the build limit", () => {
     screen
       .getAllByRole("listitem")
       .find((item) => item.getAttribute("data-build-option") === name)!;
-  fireEvent.change(screen.getByRole("slider", { name: "Generator capacity" }), {
+  fireEvent.change(screen.getByRole("slider"), {
     target: { value: String(wToSliderTick(200e6)) },
   });
   expect(card("Biomass")).toHaveTextContent("50MW technology limit");

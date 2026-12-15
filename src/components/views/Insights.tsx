@@ -2562,6 +2562,7 @@ export default class Insights extends React.Component<Props, State> {
       />
     );
     const annotations = {
+      now: game.date.minute,
       events: upcomingEvents.map((event, index) => ({
         key: event.key,
         x: event.startsMinute!,

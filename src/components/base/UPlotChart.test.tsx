@@ -32,6 +32,7 @@ jest.mock("./UPlotHelpers", () => ({
   chartScale: (width: number) => Math.min(width / 350, 1.4),
   expandedChartOptions: (options: uPlot.Options) => options,
   eventMarkersPlugin: () => ({ hooks: {} }),
+  nowLinePlugin: () => ({ hooks: {} }),
   hoverPoints: () => ({}),
 }));
 

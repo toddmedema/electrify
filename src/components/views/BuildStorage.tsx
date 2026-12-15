@@ -258,7 +258,7 @@ export function StorageBuildItem(
     ? territoryTilePowerLimit(selectedTile, storage)
     : undefined;
   const sizeContext =
-    props.territoryAvailability || siteLimits.length > 0
+    offerMaxSize && (props.territoryAvailability || siteLimits.length > 0)
       ? sizeContextLine({
           shown: selectedTile
             ? maxSizeWh

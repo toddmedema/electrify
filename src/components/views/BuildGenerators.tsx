@@ -626,6 +626,7 @@ export function GeneratorBuildItem(
       : []);
   const bestSite = siteLimits.reduce((best, limit) => Math.max(best, limit), 0);
   const sizeContext =
+    offerMaxSize &&
     generator.fuel !== "Hydro" &&
     (props.territoryAvailability || siteLimits.length > 0)
       ? sizeContextLine({
