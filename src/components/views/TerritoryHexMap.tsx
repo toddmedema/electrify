@@ -1449,6 +1449,12 @@ export default function TerritoryHexMap({
   const enterMapFromControl = React.useCallback(
     (event: React.KeyboardEvent<HTMLButtonElement>) => {
       if (event.key !== "ArrowUp") return;
+      // Let controller navigation reach the tutorial card during the layer lesson.
+      if (
+        isControllerKey(event.nativeEvent) &&
+        event.currentTarget.classList.contains("tutorialTarget")
+      )
+        return;
       const entry = stage.current?.querySelector<HTMLButtonElement>(
         "[data-map-target][tabindex='0']",
       );
