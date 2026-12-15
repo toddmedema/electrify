@@ -64,6 +64,39 @@ it("explains how to resize a battery whose technology limits its capacity", () =
   expect(card).not.toHaveTextContent("50MWh technology limit");
 });
 
+it("hides the co-op battery technology limit after resizing to the maximum", () => {
+  const game = coopBoardGame(["plains"]).game;
+  game.date.year = 2010;
+  render(
+    <GameToolMemoryContext.Provider
+      value={new Map([["storage.size", wToSliderTick(100e6)]])}
+    >
+      <BuildStorage
+        game={game}
+        onBack={jest.fn()}
+        onBuildStorage={jest.fn()}
+        onPickSite={jest.fn()}
+      />
+    </GameToolMemoryContext.Provider>,
+  );
+  const capacity = screen.getByRole("slider", { name: "Storage capacity" });
+  const battery = screen
+    .getAllByRole("listitem")
+    .find(
+      (card) => card.getAttribute("data-build-option") === "Lithium Battery",
+    )!;
+  expect(capacity).toHaveAttribute("aria-valuetext", "100MWh");
+  expect(battery).toHaveTextContent("50MWh technology limit");
+  fireEvent.click(
+    within(battery).getByRole("button", {
+      name: "Use max size for Lithium Battery",
+    }),
+  );
+  expect(capacity).toHaveAttribute("aria-valuetext", "50MWh");
+  expect(battery).toBeInTheDocument();
+  expect(battery).not.toHaveTextContent("50MWh technology limit");
+});
+
 it("prices and builds on the co-op tile it picks automatically", () => {
   const game = coopBoardGame(["plains"]).game;
   game.date.year = 2020;
