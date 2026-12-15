@@ -228,6 +228,17 @@ const migrations: readonly Migration[] = [
   (save) => save,
   // 42 -> 43: older readers cannot rebuild a named Hydro site from the current solo map.
   (save) => save,
+  // 43 -> 44: Mission 2 goes straight from ordering the peaker to watching construction.
+  // The removed price preview and the old construction objective both resume at step 2.
+  (save) => {
+    const game = save.game;
+    if (!object(game) || game.scenarioId !== 1) return save;
+    const step = game.tutorialStep;
+    if (typeof step !== "number" || !Number.isInteger(step) || step <= 2)
+      return save;
+    if (step > 5) return game.tutorialCampaign === true ? null : save;
+    return { ...save, game: { ...game, tutorialStep: step - 1 } };
+  },
 ];
 
 /** Structure versions are independent of app releases and simulation compatibility. */

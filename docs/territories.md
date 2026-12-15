@@ -90,11 +90,11 @@ facility construction or add its customers. Planning a facility on a new site le
 you review the project and pay for the connection first. You can buy the facility
 as soon as the tile is live.
 
-Selecting a vacant, connectable tile shows its connection price in the floating
-inspection. **Connect** starts the work while the map stays open, one tile at a
-time. A pending connection holds its cash until the tower is live; dragging,
-changing focus and using the arrow keys do not release it. The Build flow's
-Connect & build pays from the same ledger.
+Select a vacant, connectable tile to see its price. **Connect** starts the work
+and leaves the map open. Dragging, changing focus and using the arrow keys
+never spend money. While a purchase awaits confirmation, its cost is reserved
+and the same site cannot be purchased twice. Once confirmed, the company pays
+immediately and can start another connection while the first tower is going up.
 
 The historical industrial, wind and open-land labels all describe ordinary
 building land. Any ordinary onshore generator or storage technology can use those

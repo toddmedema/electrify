@@ -11,6 +11,10 @@ cloud, shared and file-import payloads use this boundary. Loading never overwrit
 the stored original; normal successful saves persist the upgraded structure through
 the existing revision-checked repository.
 
+Schema 44 preserves Mission 2 progress after the connection price preview was removed.
+Checkpoints on that step resume at construction. Later checkpoints keep their objective
+or completed status.
+
 Schema 43 prevents earlier app versions from projecting named Hydro purchases on
 the old regional board. New solo regional saves record the named Hydro siting
 version, including the authored Wildfire Emergency board. The current app rejects

@@ -15,7 +15,6 @@ import { tickState } from "../src/reducers/Game";
 import { getDateFromMinute, MINUTES_PER_MONTH } from "../src/helpers/DateTime";
 import { currentTick } from "../src/helpers/GameSelectors";
 import {
-  formatMoneyConcise,
   formatMoneyStable,
   formatPurchasePrice,
   formatWattHours,
@@ -53,6 +52,21 @@ import {
   waitForTileConnection,
 } from "./layout";
 import { editSavedGame, readSavedGame, readSaveRecords } from "./save-fixture";
+
+async function dismissInspector(
+  surface: Locator,
+  network: Locator,
+  tile: Locator,
+) {
+  const floating = (await surface.getAttribute("data-game-tool")) === "TILE";
+  await surface.locator(".tileWorkspaceHeading h3").press("Escape");
+  await expect(surface).toHaveCount(0);
+  await expect(
+    floating
+      ? tile
+      : network.getByRole("button", { name: "Map layers", exact: true }),
+  ).toBeFocused();
+}
 
 const tileSurface = (page: Page) => page.locator(".tileWorkspaceInspector");
 const mapWorkspace = (page: Page) =>
@@ -1038,17 +1052,14 @@ for (const theme of ["dark"] as const) {
       animations: "disabled",
       scale: "css",
     });
-    const floatingInspector =
-      (await surface.getAttribute("data-game-tool")) === "TILE";
-    await surface.locator(".tileWorkspaceHeading h3").press("Escape");
-    await expect(surface).toHaveCount(0);
+    await dismissInspector(
+      surface,
+      network,
+      network.locator(`[data-map-target="${city.id}"]`),
+    );
     await expect(
       network.locator('[data-map-target][aria-pressed="true"]'),
     ).toHaveCount(0);
-    const returnFocus = floatingInspector
-      ? network.locator(`[data-map-target="${city.id}"]`)
-      : network.getByRole("button", { name: "Map layers", exact: true });
-    await expect(returnFocus).toBeFocused();
     const lake = territoryTileViews(before).find(
       (view) => view.owned && view.tile.terrain === "lake" && !view.facility,
     )!.tile;
@@ -1724,7 +1735,6 @@ for (const theme of ["dark"] as const) {
       (await readSavedGame(page))!.territoryNetwork!.tilePurchases,
     ).toEqual(before.territoryNetwork!.tilePurchases);
     await panToTile(page, frontier);
-    const camera = await readTerritoryMapCamera(viewport);
     const quote = tilePurchaseQuote(before, frontier.id)!;
     await target.click();
     const surface = tileSurface(page);
@@ -1739,10 +1749,12 @@ for (const theme of ["dark"] as const) {
       animations: "disabled",
       scale: "css",
     });
+    // Opening the phone inspector moves the camera to keep the tile visible.
+    const camera = await readTerritoryMapCamera(viewport);
     await connect.click();
     await expect(target).toHaveAttribute("data-owned", "true");
     await expect(surface).toContainText(
-      /Constructing transmission lines · \d+ months? left/,
+      "Connection under construction · Connects Feb 2005",
     );
     expect(await readTerritoryMapCamera(viewport)).toEqual(camera);
     const bought = (await readSavedGame(page))!;
@@ -1788,11 +1800,7 @@ for (const theme of ["dark"] as const) {
     await expect(
       nextSurface.getByRole("button", { name: /^Connect \(/ }),
     ).toBeEnabled();
-    await nextTarget.press("Escape");
-    await expect(nextSurface).toHaveCount(0);
-    await expect(
-      network.getByRole("button", { name: "Map layers", exact: true }),
-    ).toBeFocused();
+    await dismissInspector(nextSurface, network, nextTarget);
     await nextTarget.press("Enter");
     await expect(nextSurface).toBeVisible();
     await nextSurface.getByRole("button", { name: /^Connect \(/ }).click();
@@ -1844,12 +1852,8 @@ for (const theme of ["dark"] as const) {
     const after = (await readSavedGame(page))!;
     expect(currentTick(after)!.cash).toBe(1);
     expect(after.dollarsPerkWh).toBe(currentRate);
-    await surface.locator(".tileWorkspaceHeading h3").press("Escape");
-    await expect(surface).toHaveCount(0);
+    await dismissInspector(surface, network, target);
     await expect(target).toHaveAttribute("aria-pressed", "false");
-    await expect(
-      network.getByRole("button", { name: "Map layers", exact: true }),
-    ).toBeFocused();
   });
 
   test(`acquires Vergennes from its plant border in ${theme}`, async ({

@@ -1884,11 +1884,18 @@ test("controller toggles the map layers and returns from map geography to naviga
   await input(page, "back");
   await expect(layers).toBeFocused();
   await input(page, "confirm");
-  await expect(layers).toHaveAttribute("aria-expanded", "true");
-  await expect(layers).toBeFocused();
+  const panel = page.getByRole("dialog", { name: "Map layers" });
+  await expect(page.locator(".territoryMapLayerToggle")).toHaveAttribute(
+    "aria-expanded",
+    "true",
+  );
+  await expect(
+    panel.getByRole("checkbox", { name: "Facility status" }),
+  ).toBeFocused();
   await input(page, "back");
+  await expect(panel).toBeHidden();
   await expect(layers).toHaveAttribute("aria-expanded", "false");
-  await input(page, "confirm");
+  await expect(layers).toBeFocused();
   const tile = await selectMapTile(page, "green-uplands:site-0");
   await input(page, "back");
   await expect(layers).toHaveAttribute("aria-expanded", "false");

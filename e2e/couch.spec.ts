@@ -379,12 +379,19 @@ test("TV controllers join, pick separate logos and start in a different region",
     await expect(inspector).toBeHidden();
     await expect(layers).toBeFocused();
     await couch.input({ "202": ["confirm"] });
-    await expect(layers).toHaveAttribute("aria-expanded", "true");
-    await expect(p2.getByRole("dialog", { name: "Map layers" })).toBeVisible();
+    const panel = p2.getByRole("dialog", { name: "Map layers" });
+    await expect(panel).toBeVisible();
+    await expect(p2.locator(".territoryMapLayerToggle")).toHaveAttribute(
+      "aria-expanded",
+      "true",
+    );
     await expect(inspector).toBeHidden();
     await expect(
       p1.getByRole("button", { name: "Map layers", exact: true }),
     ).toHaveAttribute("aria-expanded", "false");
+    await couch.input({ "202": ["back"] });
+    await expect(panel).toBeHidden();
+    await expect(layers).toBeFocused();
     await info.attach(
       "repair-proof:Back from a stick-aimed tile restores map control",
       {
