@@ -1396,7 +1396,7 @@ it("lets controller Up return from Map layers to an active Pan or Zoom objective
     act(() => moveInputFocus("up", scope));
   };
 
-  up(layers.closest<HTMLElement>(".territoryMap")!);
+  up(screen.getByLabelText("Terrain and grid facilities"));
   expect(map.target(HOME)).toHaveFocus();
   next.hidden = true;
   up();
