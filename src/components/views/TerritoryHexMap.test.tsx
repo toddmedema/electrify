@@ -62,6 +62,7 @@ import {
   hexNearestTo,
   hexStepToward,
 } from "../base/TerritoryHexGeometry";
+import { moveInputFocus } from "../../desktop/InputNavigation";
 import { controllerMapPanEvent } from "../../desktop/MapPan";
 import * as HexGeometry from "../base/TerritoryHexGeometry";
 import type { RendererState } from "../base/territory-3d/TerritoryCanvas3D";
@@ -1341,6 +1342,41 @@ function layerToggleLayout() {
     .mockReturnValue([{}] as unknown as DOMRectList);
   return layers;
 }
+
+it("lets controller Up leave the highlighted Map layers lesson without taking away keyboard map entry", () => {
+  render(<button>Next</button>);
+  const next = screen.getByRole("button", { name: "Next" });
+  const map = show();
+  const layers = layerToggleLayout();
+  jest
+    .spyOn(next, "getClientRects")
+    .mockReturnValue([{}] as unknown as DOMRectList);
+  for (const [top, button] of [
+    [0, next],
+    [100, layers],
+  ] as const) {
+    jest.spyOn(button, "getBoundingClientRect").mockReturnValue({
+      left: 0,
+      right: 80,
+      width: 80,
+      top,
+      bottom: top + 40,
+      height: 40,
+    } as DOMRect);
+  }
+  act(() => layers.focus());
+  act(() => moveInputFocus("up", document.body));
+  expect(map.target(HOME)).toHaveFocus();
+
+  layers.classList.add("tutorialTarget");
+  act(() => layers.focus());
+  act(() => moveInputFocus("up", document.body));
+  expect(next).toHaveFocus();
+
+  act(() => layers.focus());
+  fireEvent.keyDown(layers, { key: "ArrowUp" });
+  expect(map.target(HOME)).toHaveFocus();
+});
 
 it("closes inspection and deselects with one Escape on the map", () => {
   const map = show(1e9, true);
