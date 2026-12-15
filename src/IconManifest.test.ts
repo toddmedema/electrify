@@ -121,6 +121,7 @@ describe("public/icons.json", () => {
           feePerKgCO2e: 0,
           seed: 1,
           facilities: [],
+          commissionedHydroSiteIds: [],
           location,
         } as unknown as GameType;
         for (const facility of [

@@ -125,7 +125,7 @@ it("gates regional equipment dates and closes new nuclear orders without changin
   );
 });
 
-it("opens only dated campaign hydro sites and permanently retains a commissioned claim", () => {
+it("opens only dated campaign hydro sites and keeps a vacant reservoir available", () => {
   const game = gameAt(1882);
   expect(getHydroInventoryKey(game)).toBe(LEGACY_HYDRO_INVENTORY_KEY);
   expect(getHydroAvailability(game, 100000).eligible).toEqual([]);
@@ -134,15 +134,13 @@ it("opens only dated campaign hydro sites and permanently retains a commissioned
   expect(available.eligible.map(({ maxPeakW }) => maxPeakW)).toEqual([750000]);
   const claimed = available.selected!.id;
   game.commissionedHydroSiteIds = [claimed];
-  expect(getHydroAvailability(game, 750000).eligible).toEqual([]);
+  expect(getHydroAvailability(game, 750000).selected?.id).toBe(claimed);
   expect(validHydroClaims(game)).toBe(true);
   game.date = getDateFromMinute(0, 1882);
   expect(validHydroClaims(game)).toBe(false);
   game.scenarioId = 125;
   game.date = getDateFromMinute(0, 2042);
-  expect(
-    getHydroAvailability(game, 750000).remaining.map(({ id }) => id),
-  ).not.toContain(claimed);
+  expect(getHydroAvailability(game, 750000).selected?.id).toBe(claimed);
   expect(validHydroClaims(game)).toBe(true);
   game.scenarioId = 100;
   expect(validHydroClaims(game)).toBe(false);

@@ -203,7 +203,7 @@ export function getHydroAvailability(
     state.location,
     getHydroInventoryKey(state),
   );
-  const used = new Set(state.commissionedHydroSiteIds || []);
+  const used = new Set<string>();
   state.facilities.forEach((f) => {
     if (isConventionalHydro(f) && f.hydroSiteId) used.add(f.hydroSiteId);
   });
@@ -212,7 +212,23 @@ export function getHydroAvailability(
     typeof tileId === "string" &&
     tileId.startsWith("frontier:");
   const namedRegionalGame =
-    state.seed !== undefined && isSoloRegionalGame(state) ? state : undefined;
+    state.seed !== undefined &&
+    (isSoloRegionalGame(state) ||
+      state.retiredRegionalDams?.some((dam) => dam.tileId === tileId))
+      ? state
+      : undefined;
+  // Shared regional reservoirs without a name use the best available site.
+  // A sold dam is still tied to its original tile even while it is idle.
+  if (
+    regionalTile &&
+    "multiplayer" in state &&
+    state.multiplayer &&
+    !state.multiplayer.territorial &&
+    !namedRegionalGame
+  ) {
+    for (const dam of state.retiredRegionalDams ?? [])
+      if (dam.tileId !== tileId) used.add(dam.siteId);
+  }
   const tile =
     regionalTile && namedRegionalGame
       ? regionalMapViews(namedRegionalGame).find(
@@ -223,8 +239,16 @@ export function getHydroAvailability(
   // holds, not its own city's inventory, names the sites it may use.
   const offered = territorySites
     ? [...territorySites.keys()]
-    : inventory && offeredHydroSiteIds(inventory);
-  const sites = offered?.map((id) => HYDRO_SITES[id]).filter(Boolean) || [];
+    : inventory &&
+      new Set([
+        ...offeredHydroSiteIds(inventory),
+        ...state.commissionedHydroSiteIds.filter((id) =>
+          inventory.siteIds.includes(id),
+        ),
+      ]);
+  const sites = [...(offered ?? [])]
+    .map((id) => HYDRO_SITES[id])
+    .filter(Boolean);
   const allowedSites = territorySites
     ? sites.flatMap((site) => {
         const limit = territorySites.get(site.id);
@@ -467,6 +491,6 @@ function validHydroClaimSet(
     )
       return false;
     current.add(id);
-    return f.yearsToBuildLeft === 0 ? history.has(id) : !history.has(id);
+    return f.yearsToBuildLeft > 0 || history.has(id);
   });
 }

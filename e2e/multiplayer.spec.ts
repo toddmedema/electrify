@@ -14,12 +14,13 @@ import {
   openBuild,
   openFleet,
   openPane,
+  panToTerritoryMapTile,
   selectTerritoryMapTile,
   reviewBuildProject,
   setMapProjectCapacity,
 } from "./layout";
 import type { InstalledMod, ModLibrary, ModRequest } from "../src/mods/Types";
-import type { RoomView } from "../src/multiplayer/Types";
+import type { MatchSpec, RoomView } from "../src/multiplayer/Types";
 import type { FrontierTerritoryId, GameType } from "../src/Types";
 import { TICK_MINUTES } from "../src/Constants";
 import {
@@ -30,7 +31,10 @@ import {
 } from "../src/helpers/DateTime";
 import { sliderTickToW, wToSliderTick } from "../src/helpers/BuildSizing";
 import { tileFitsFacility } from "../src/helpers/TerritoryTiles";
-import { multiplayerTerritoryTiles } from "../src/helpers/MultiplayerTerritory";
+import {
+  multiplayerTerritoryViews,
+  multiplayerTerritoryTiles,
+} from "../src/helpers/MultiplayerTerritory";
 import { claimToPeerBorder, territorialMap } from "./territorial-multiplayer";
 import {
   observeRunningClocks,
@@ -52,6 +56,7 @@ const startingGrid = (page: Page) =>
   page.getByRole("combobox", { name: "Starting grid" });
 
 type MultiplayerWindow = Window & {
+  scenarioSeed?: number;
   observedRoomView?: RoomView;
   viewSequence?: number;
   crossplayInvoke?: (
@@ -219,6 +224,26 @@ class V2Campaign {
                 ...message,
                 spec: { scenarioId: legacyScenario, difficulty: "Employee" },
               };
+            if (
+              target.scenarioSeed !== undefined &&
+              message &&
+              typeof message === "object" &&
+              "kind" in message &&
+              message.kind === "create" &&
+              "spec" in message
+            ) {
+              const spec = message.spec as MatchSpec;
+              message = {
+                ...message,
+                spec: {
+                  ...spec,
+                  customScenario: {
+                    ...spec.customScenario!,
+                    seed: target.scenarioSeed,
+                  },
+                },
+              };
+            }
             if (Array.isArray(options)) super.postMessage(message, options);
             else super.postMessage(message, options);
           }
@@ -413,6 +438,7 @@ async function startCustom(
   compact: boolean,
   touchGuest = false,
   compactWidth = 390,
+  scenarioSeed?: number,
 ) {
   const campaign = new V2Campaign(newIsolatedContext);
   const [host, ...guests] = await campaign.addPlayers(
@@ -424,12 +450,22 @@ async function startCustom(
   );
   const invite = await campaign.create(host);
   await campaign.join(host, guests, invite);
+  if (scenarioSeed !== undefined)
+    await host.evaluate((seed) => {
+      (window as MultiplayerWindow).scenarioSeed = seed;
+    }, scenarioSeed);
   await campaign.start(host);
   return campaign;
 }
 
 const projection = (page: Page) =>
   page.evaluate(() => (window as MultiplayerWindow).observedRoomView);
+const matchCompanyName = async (page: Page) => {
+  const view = (await projection(page))!;
+  return view.grids.find(
+    ({ seat }) => seat.id === view.game!.multiplayer!.seat,
+  )!.seat.name;
+};
 const captureState = (page: Page) =>
   page.evaluate(() => {
     const view = (window as MultiplayerWindow).observedRoomView;
@@ -793,12 +829,20 @@ for (const count of [2, 4]) {
     `V2 ${count} players share a territorial map and build on their own land`,
     { tag: ["@mobile", "@territorial"] },
     async ({ newIsolatedContext }, info) => {
+      // Both phone openings put the only Solar expansion sites beyond the initial camera.
+      const seed =
+        count !== 2 || !info.project.use.isMobile
+          ? undefined
+          : info.project.use.viewport?.width === 360
+            ? 4250868075
+            : 1472067303;
       const campaign = await startCustom(
         newIsolatedContext,
         count,
         !!info.project.use.isMobile,
         false,
         info.project.use.viewport?.width,
+        seed,
       );
       const [host, ...guests] = campaign.players;
       const buyer = guests.at(-1)!;
@@ -918,6 +962,7 @@ for (const count of [2, 4]) {
         await close.click();
       }
       const buyerGame = (await projection(buyer))!.game!;
+      if (seed !== undefined) expect(buyerGame.seed).toBe(seed);
       const before = buyerGame.facilities.length;
       const site = multiplayerTerritoryTiles(buyerGame).find(
         (tile) =>
@@ -941,10 +986,9 @@ for (const count of [2, 4]) {
       await expect
         .poll(async () => (await captureState(buyer)).facilities)
         .toBe(before + 1);
+      const afterWind = (await projection(buyer))!.game!;
       expect(
-        (await projection(buyer))!.game!.facilities.find(
-          ({ tileId }) => tileId === site.id,
-        )?.name,
+        afterWind.facilities.find(({ tileId }) => tileId === site.id)?.name,
       ).toBe("Wind");
       if (count === 2) {
         const build = await openBuild(buyer);
@@ -952,9 +996,25 @@ for (const count of [2, 4]) {
         await build
           .getByRole("button", { name: "Select site for Solar" })
           .click();
-        const adjacent = territorialMap(buyer)
-          .locator('[data-project-site="connection"]')
-          .first();
+        // The map virtualizes distant tiles. Find a legal plot on the whole
+        // board, then pan the real camera until its purchase target mounts.
+        const expansion = multiplayerTerritoryViews(afterWind).find(
+          ({ tile, connectable, reserved }) =>
+            connectable &&
+            !reserved &&
+            tileFitsFacility(tile, { name: "Solar", fuel: "Sun", peakW: 1e6 }),
+        );
+        if (!expansion)
+          throw new Error(`No adjacent Solar plot on seed ${afterWind.seed}`);
+        const adjacent = await panToTerritoryMapTile(
+          buyer,
+          expansion.tile,
+          territorialMap(buyer),
+        );
+        await expect(adjacent).toHaveAttribute(
+          "data-project-site",
+          "connection",
+        );
         await expect(adjacent).toHaveAccessibleName(
           /Total project cost.*Connection included/,
         );
@@ -1013,13 +1073,13 @@ for (const count of [2, 4]) {
         }
       }
       for (const page of guests) await selectSpeed(page, "slow speed");
+      const buyerName = await matchCompanyName(buyer);
+      const hostName = await matchCompanyName(host);
       const expectBuyerSpeed = (speed: string) =>
         Promise.all(
           campaign.players.map((page) =>
             expect(clock(page)).toHaveAccessibleDescription(
-              new RegExp(
-                `${companies[count - 1]}(?: \\(you\\))? selected ${speed}×`,
-              ),
+              new RegExp(`${buyerName}(?: \\(you\\))? selected ${speed}×`),
             ),
           ),
         );
@@ -1028,7 +1088,7 @@ for (const count of [2, 4]) {
       await expectBuyerSpeed("1");
       await selectSpeed(host, "ultra speed");
       await expect(clock(host)).toHaveAccessibleDescription(
-        /SolarSam \(you\) selected 24×/,
+        new RegExp(`${hostName} \\(you\\) selected 24×`),
       );
       await settleSharedClock(campaign.players, "SLOW", 20000);
       await selectSpeed(host, "pause");
@@ -1128,7 +1188,7 @@ test(
       await page.getByRole("button", { name: "Trade", exact: true }).click();
     await host
       .getByRole("button", {
-        name: "Review connection with WindyWren",
+        name: `Review connection with ${await matchCompanyName(guest)}`,
         exact: true,
       })
       .click();
@@ -1166,7 +1226,7 @@ test(
     expect((await hostGame()).transmission!.lines).toEqual([]);
     await guest
       .getByRole("button", {
-        name: "Review connection from SolarSam",
+        name: `Review connection from ${await matchCompanyName(host)}`,
         exact: true,
       })
       .click();
@@ -1260,6 +1320,7 @@ test("co-op forecasts both companies and publishes a team win to the setup high 
   }
   await campaign.fixture.replaceCheckpoint(saved, roomId);
   await campaign.resume(host);
+  const names = await Promise.all(campaign.players.map(matchCompanyName));
   for (const page of campaign.players) {
     const panel = page.getByRole("region", { name: "Scenario", exact: true });
     await openPane(
@@ -1268,12 +1329,10 @@ test("co-op forecasts both companies and publishes a team win to the setup high 
     );
     const outlook = panel.getByRole("region", { name: "Team score outlook" });
     await expect(outlook).toContainText("Combined score now");
-    await expect(
-      outlook.getByRole("listitem").filter({ hasText: "SolarSam" }),
-    ).toContainText("Projected win");
-    await expect(
-      outlook.getByRole("listitem").filter({ hasText: "WindyWren" }),
-    ).toContainText("Projected win");
+    for (const name of names)
+      await expect(
+        outlook.getByRole("listitem").filter({ hasText: name }),
+      ).toContainText("Projected win");
   }
   await Promise.all(
     campaign.players.map((page) =>
@@ -1301,7 +1360,7 @@ test("co-op forecasts both companies and publishes a team win to the setup high 
   await result.getByRole("button", { name: "Return to lobby" }).click();
   const board = host.getByRole("region", { name: "Co-op high scores" });
   await expect(
-    board.getByRole("row", { name: /1 SolarSam · WindyWren/ }),
+    board.getByRole("row", { name: `1 ${names.join(" · ")}` }),
   ).toBeVisible();
   await reviewScreenshot(board, {
     path: test.info().outputPath("coop-score-board.png"),
@@ -1551,6 +1610,9 @@ test("V2 speed controls fit the toolbar and expose shared status across themes",
   };
   const campaign = await startCustom(fixedSeedContext, 2, false, true);
   const [host, guest] = campaign.players;
+  const [hostName, guestName] = await Promise.all(
+    campaign.players.map(matchCompanyName),
+  );
   for (const page of campaign.players) await selectSpeed(page, "slow speed");
   const menuButton = (page: Page) =>
     page.locator("#topbar").getByRole("button", { name: "menu", exact: true });
@@ -1692,7 +1754,7 @@ test("V2 speed controls fit the toolbar and expose shared status across themes",
         expect(Math.abs(gap)).toBeLessThanOrEqual(1);
       }).toPass();
       await expect(clock(player)).toHaveAccessibleDescription(
-        player === host ? /WindyWren selected 1×/ : /SolarSam selected 1×/,
+        new RegExp(`${player === host ? guestName : hostName} selected 1×`),
       );
     }
   }
@@ -2198,7 +2260,8 @@ test(
       // The speed interactions run under both video encoding and CPU contention.
       await cdp.send("Emulation.setCPUThrottlingRate", { rate: 6 });
       const encodedBefore = await frames();
-      for (const [index, page] of pages.entries()) {
+      for (const page of pages) {
+        const companyName = await matchCompanyName(page);
         await page.bringToFront();
         if (mobile) {
           // A touch player must still be able to pause, slow down and return to
@@ -2208,15 +2271,10 @@ test(
             ["normal speed", "3×", "NORMAL"],
             ["fast speed", "12×", "FAST"],
           ]) {
-            await changeSpeed(
-              companies[index],
-              label,
-              speed,
-              `tap ${button}`,
-              () =>
-                clock(page)
-                  .getByRole("button", { name: button, exact: true })
-                  .tap({ timeout: 3000 }),
+            await changeSpeed(companyName, label, speed, `tap ${button}`, () =>
+              clock(page)
+                .getByRole("button", { name: button, exact: true })
+                .tap({ timeout: 3000 }),
             );
           }
           continue;
@@ -2228,14 +2286,14 @@ test(
           ["0", "Paused", "PAUSED"],
           ["3", "12×", "FAST"],
         ]) {
-          await changeSpeed(companies[index], label, speed, `key ${key}`, () =>
+          await changeSpeed(companyName, label, speed, `key ${key}`, () =>
             page.keyboard.press(key),
           );
         }
-        await changeSpeed(companies[index], "3×", "NORMAL", "click 3x", () =>
+        await changeSpeed(companyName, "3×", "NORMAL", "click 3x", () =>
           clickNormalSpeed(page),
         );
-        await changeSpeed(companies[index], "12×", "FAST", "key 3", () =>
+        await changeSpeed(companyName, "12×", "FAST", "key 3", () =>
           page.keyboard.press("3"),
         );
       }
@@ -2555,8 +2613,9 @@ for (const [scenarioId, width] of [
     await expect(dialogs[0]).toBeVisible({ timeout: 120000 });
     await expect(dialogs[1]).toBeVisible();
     await expect.poll(async () => (await captureState(guest)).month).toBe(due);
+    const names = await Promise.all(campaign.players.map(matchCompanyName));
     for (const [index, dialog] of dialogs.entries()) {
-      await expect(dialog).toContainText(`Your company: ${companies[index]}`);
+      await expect(dialog).toContainText(`Your company: ${names[index]}`);
       await expect(dialog).toContainText(
         "Each company chooses for its own grid.",
       );
@@ -2581,7 +2640,7 @@ for (const [scenarioId, width] of [
         : [/^Retrofit remaining plants/, /^Keep construction budget$/];
     await dialogs[0].getByRole("button", { name: buttons[0] }).click();
     await expect(dialogs[0]).toBeHidden();
-    await expect(dialogs[1]).toContainText("Still deciding: WindyWren");
+    await expect(dialogs[1]).toContainText(`Still deciding: ${names[1]}`);
     await selectSpeed(host, "pause");
     await dialogs[1].getByRole("button", { name: buttons[1] }).click();
     await expect(dialogs[1]).toBeHidden();

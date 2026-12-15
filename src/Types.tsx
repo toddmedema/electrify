@@ -1934,6 +1934,7 @@ export interface GameType {
   // Headless balance harness only: run the identical strategy with hail and extreme-cold hazards
   // switched off. Undefined means enabled (the browser default).
   weatherHazardsDisabled?: boolean;
+  /** Sites that have held an operating dam, including those with a vacant reservoir. */
   commissionedHydroSiteIds: string[];
   facilities: FacilityOperatingType[];
   // Absent in scenarios without intertie access. Enabled scenarios carry an explicit empty state.

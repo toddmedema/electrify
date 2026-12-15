@@ -493,9 +493,11 @@ function layoutFor(
     !placements.has(id);
 
   const retired = new Set<string>();
+  const pinnedDams = new Map<FrontierTerritoryId, HydroSite>();
   for (const receipt of game.retiredRegionalDams ?? []) {
     const position = regionalTileCoordinates(receipt.tileId);
-    if (!position) continue;
+    const site = getHydroSite(receipt.siteId);
+    if (!position || !site) continue;
     while (radius < hexRadius(position)) addRing();
     const id = tileId(position);
     const cell = cells.get(id)!;
@@ -507,6 +509,7 @@ function layoutFor(
     reserved.add(id);
     reshaped.add(id);
     retired.add(receipt.siteId);
+    pinnedDams.set(id, site);
   }
 
   // Reserve chosen plots before assigning illustrative positions to older plants.
@@ -518,7 +521,15 @@ function layoutFor(
     while (radius < hexRadius(position)) addRing();
     const id = tileId(position);
     const cell = cells.get(id);
-    if (!cell || !(available(cell) || acquiredPlantSite(id))) continue;
+    const pinned = pinnedDams.get(id);
+    if (
+      !cell ||
+      placements.has(id) ||
+      (pinned
+        ? pinned.id !== facility.hydroSiteId
+        : reserved.has(id) && !acquiredPlantSite(id))
+    )
+      continue;
     // Some paid plots are plains only after a surveyed dam extends its bank.
     // Keep the plant out of automatic siting and let the same survey decide
     // whether this plot is dry before accepting its saved placement.
@@ -555,8 +566,7 @@ function layoutFor(
     projectedFacilities.add(facility.id);
   }
 
-  // A conventional site's reservoir remains after the plant retires. The existing
-  // commissioned inventory keeps its place reserved when several dams share one direction.
+  // Commissioned reservoirs keep their illustrative placements on older map versions.
   const namedHydro = new Map(
     facilities.flatMap((facility) =>
       isConventionalHydro(facility) && facility.hydroSiteId
@@ -779,10 +789,12 @@ function layoutFor(
   const waterRadius = Math.max(surveyedRadius, DAM_WATER_RADIUS);
   while (radius < Math.max(boardRadius, waterRadius)) addRing();
 
-  const siteOnTile = new Map<FrontierTerritoryId, HydroSite>();
+  const siteOnTile = new Map(pinnedDams);
   const offMapHydroSites: HydroSite[] = [];
   if (namedSiting) {
-    const dams = remainingNamedDams(game, facilities, namedSiting);
+    const dams = remainingNamedDams(game, facilities, namedSiting).filter(
+      ({ id }) => !retired.has(id),
+    );
     const projection = regionalProjection(geography.center);
     const candidates = dams.flatMap((site) => {
       const position = projection.project({ lat: site.lat, long: site.lon });
@@ -819,6 +831,7 @@ function layoutFor(
     offMapHydroSites.push(...dams.filter(({ id }) => !mapped.has(id)));
   }
 
+  for (const id of pinnedDams.keys()) reserved.delete(id);
   const tiles: RegionalTile[] = [];
   // Unsurveyed rivers leave a board by its rim: the drawn one, and the banks' wider one.
   const offMapRiverEdges = new Map<FrontierTerritoryId, number | null>();

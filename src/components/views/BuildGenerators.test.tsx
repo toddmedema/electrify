@@ -19,6 +19,7 @@ import {
 } from "@testing-library/react";
 import { GENERATORS } from "../../data/Facilities";
 import { createGame } from "../../testing/Simulator";
+import { occupyHydroSites } from "../../testing/BuildFacilityWithDuration";
 import * as ExpectedOutput from "../../helpers/ExpectedOutput";
 import * as GameReducer from "../../reducers/Game";
 import * as Facilities from "../../data/Facilities";
@@ -197,11 +198,11 @@ it("discards an early site shortcut at the later minimum and hides sites below i
     expect.any(String),
   );
   unmountLater();
-  game.commissionedHydroSiteIds = [
+  occupyHydroSites(game, [
     "legacy-sierra-upper-river",
     "legacy-sierra-valley-reservoir",
     "legacy-sierra-regional-reservoir",
-  ];
+  ]);
   expect(getHydroAvailability(game, 1000000).largest?.maxPeakW).toBe(750000);
   render(catalog());
   const hydro = screen.getByText(
@@ -1381,7 +1382,10 @@ it("updates fit counts and distinguishes exhausted and unavailable Hydro invento
   );
   const sites = getHydroAvailability(game, 1000000).remaining;
   expect(sites.length).toBeGreaterThan(0);
-  game.commissionedHydroSiteIds = sites.map((site) => site.id);
+  occupyHydroSites(
+    game,
+    sites.map(({ id }) => id),
+  );
   rerender(
     <BuildGenerators
       game={{ ...game }}

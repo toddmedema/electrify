@@ -180,10 +180,9 @@ export function validTerritorialOwnership(world: World, initial: World) {
       const acquired = rights.get(tile.id);
       if (acquired === undefined || acquired > facility.minuteCreated)
         return false;
-      // A dam rebuilt during setup stays on its old plot once the clock starts.
+      // An inherited dam can be rebuilt on its original plot at any point.
       const rebuiltDam =
         isConventionalHydro(facility) &&
-        facility.minuteCreated === opening.date.minute &&
         state.inheritedDams?.some(
           (dam) =>
             dam.tileId === tile.id &&

@@ -48,7 +48,7 @@ seeded CPI:
   siting and technology limits.
 - Water and resource hexes aren't connected. Dams, offshore wind, conventional
   geothermal and pumped hydro use the hexes their terrain rule offers; see
-  [regional maps](regional-maps.md).
+  [regional maps](regional-maps.md). Selling a dam leaves its reservoir in place and opens the site for another hydro project.
 
 The fixed hookup and per-distance line cost follow the structure of
 [NREL's bottom-up transmission cost model, §§4.3.7–8](https://www.nrel.gov/docs/fy23osti/84875.pdf#page=24).

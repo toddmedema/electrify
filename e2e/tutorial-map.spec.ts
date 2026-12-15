@@ -1124,7 +1124,7 @@ test("a city name stays centered with its company logo overlapping the left edge
   await page.keyboard.press("ArrowDown");
   await expect(option("Bolt")).toBeFocused();
   await page.keyboard.press("ArrowRight");
-  await expect(option("Flyhweel")).toBeFocused();
+  await expect(option("Flywheel")).toBeFocused();
   await page.keyboard.press("ArrowDown");
   await expect(option("Pinesward")).toBeFocused();
   await page.keyboard.press("p");
