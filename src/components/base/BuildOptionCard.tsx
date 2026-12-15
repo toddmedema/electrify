@@ -36,6 +36,8 @@ interface BuildOptionCardContent {
   headerActions?: React.ReactNode;
   /** Under Review: Use max size. Moves the context line into the header. */
   sizeAction?: React.ReactNode;
+  /** A fixed catalog slider cannot clear an individual size override. */
+  onResetSize?: () => void;
   /** Description directly beneath the card header */
   description?: string;
   /** The short role line under the name */
@@ -77,7 +79,18 @@ export default function BuildOptionCard(
 ): React.JSX.Element {
   const [disclosed, setExpanded] = React.useState(false);
   const expanded = disclosed;
-  const { name, sizeAction, context, metrics, details } = props;
+  const { name, context, metrics, details } = props;
+  const sizeAction = props.onResetSize ? (
+    <Button
+      size="small"
+      aria-label={`Reset size for ${name}`}
+      onClick={props.onResetSize}
+    >
+      Reset size
+    </Button>
+  ) : (
+    props.sizeAction
+  );
   const titleComponent = props.preview ? "h2" : props.titleComponent;
   const titleId = React.useId();
   const detailContent =

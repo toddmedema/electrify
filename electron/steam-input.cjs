@@ -33,6 +33,11 @@ const ACTION_SETS = {
     "nextChart",
   ],
 };
+// Steam configurations (including players' own layouts) reference these stable IDs.
+const nativeActionName = (context, action) =>
+  context === "Gameplay" && action === "select"
+    ? "Gameplay_menuAlt"
+    : `${context}_${action}`;
 const DIRECTIONS = new Set(["up", "down", "left", "right"]);
 const MAP_PAN = new Set(["panUp", "panDown", "panLeft", "panRight"]);
 const STICKS = ["leftStick", "rightStick"];
@@ -424,7 +429,7 @@ class SteamInput {
       for (const action of ACTION_SETS[context]) {
         const handle = this.handle(
           this.handles,
-          `${context}_${action}`,
+          nativeActionName(context, action),
           api.action,
         );
         if (!handle) continue;
@@ -585,7 +590,7 @@ class SteamInput {
     for (const action of [...ACTION_SETS[context], ...analogActions]) {
       const analog = analogActions.includes(action);
       const handle = (analog ? this.analogHandles : this.handles).get(
-        `${context}_${action}`,
+        nativeActionName(context, action),
       );
       if (!handle) continue;
       const origins = Buffer.alloc(8 * 4);

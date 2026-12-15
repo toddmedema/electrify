@@ -281,6 +281,9 @@ interface GeneratorBuildItemProps {
   date: DateType;
   interestRate: number;
   generator: GeneratorShoppingType;
+  sharedMaxTick?: number;
+  onResetSize?: () => void;
+  quoteCost?: (size: number) => number;
   minimumBuildCost?: number;
   location: LocationType;
   seed: number;
@@ -407,9 +410,27 @@ export function GeneratorBuildItem(
       : (regionalMapViews(props.game).find(
           (view) => view.tile.id === props.tileId,
         )?.tile ?? staticTile);
+  const quoteLargerSize =
+    buildable &&
+    !props.preview &&
+    generator.peakW < maxSizeW &&
+    wToSliderTick(maxSizeW) > (props.sharedMaxTick ?? Infinity) &&
+    generator.name !== "Hydro" &&
+    props.quoteCost;
+  const maxAffordable = useBuildAffordability(
+    cash,
+    quoteLargerSize && !pickingSite
+      ? purchaseTerms(
+          quoteLargerSize(maxSizeW),
+          !startingGrid,
+          props.interestRate,
+        ).amountDue
+      : Infinity,
+  );
   const offerMaxSize =
     (!tile || tileSupportsFacilityTechnology(tile, generator)) &&
     ((pickingSite && !sizeBuildable && maxSizeW > 0) ||
+      (quoteLargerSize && (pickingSite || maxAffordable)) ||
       generalAvailability.offerMaxSize ||
       (props.territoryAvailability &&
         generator.peakW > maxSizeW &&
@@ -813,6 +834,7 @@ export function GeneratorBuildItem(
               onClick: openReview,
             }
       }
+      onResetSize={props.onResetSize}
       sizeAction={sizeAction}
       description={props.preview ? description : undefined}
       context={context}
@@ -1443,6 +1465,12 @@ function BuildGenerators(props: Props): React.JSX.Element {
       territoryNetwork ? territoryId : undefined,
       onPickSite ? undefined : tileId,
     );
+  const costAtSize = (name: string, capacity: number) => {
+    const candidate = quoteGenerators(capacity).find(
+      (item) => item.name === name,
+    )!;
+    return withResilienceOptions(candidate, game, {}).buildCost;
+  };
   const quoteMenu = (size: number) =>
     quoteGenerators(size)
       .filter(({ name }) => !buildGuide || name === buildGuide.name)
@@ -1806,16 +1834,7 @@ function BuildGenerators(props: Props): React.JSX.Element {
                             : largestAffordableBuildSize(
                                 buildSizeOptions(minTick, maxTick, limit),
                                 readCash(),
-                                (capacity) => {
-                                  const candidate = quoteGenerators(
-                                    capacity,
-                                  ).find((item) => item.name === g.name)!;
-                                  return withResilienceOptions(
-                                    candidate,
-                                    game,
-                                    {},
-                                  ).buildCost;
-                                },
+                                (capacity) => costAtSize(g.name, capacity),
                                 startingGrid,
                               )) ?? limit;
                         revealResizedRow(g.name);
@@ -1827,7 +1846,7 @@ function BuildGenerators(props: Props): React.JSX.Element {
                           ...sizes,
                           [g.name]: size,
                         }));
-                        if (!hydroCap)
+                        if (!hydroCap && size <= sliderTickToW(maxTick))
                           setSliderTick(clampSizeTick(wToSliderTick(size)));
                       }
                 }
@@ -1839,6 +1858,26 @@ function BuildGenerators(props: Props): React.JSX.Element {
                 territoryId={territoryNetwork ? territoryId : undefined}
                 tileId={onPickSite ? undefined : tileId}
                 territoryAvailability={territoryAvailabilityByName.get(g.name)}
+                sharedMaxTick={buildGuide ? undefined : maxTick}
+                onResetSize={
+                  !buildGuide &&
+                  minTick === maxTick &&
+                  g.peakW !== sliderTickToW(maxTick) &&
+                  exactSizeFor(g.name) !== undefined
+                    ? () => {
+                        if (g.name === "Hydro" && onPickSite) {
+                          setProjectHydroSize(undefined);
+                          return;
+                        }
+                        setExactSizes((sizes) => {
+                          const next = { ...sizes };
+                          delete next[g.name];
+                          return next;
+                        });
+                      }
+                    : undefined
+                }
+                quoteCost={(capacity) => costAtSize(g.name, capacity)}
                 minimumBuildCost={
                   withResilienceOptions(
                     minimumGenerators.find((item) => item.name === g.name)!,

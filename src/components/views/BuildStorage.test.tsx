@@ -758,7 +758,7 @@ it("restores Iron-Air Battery to the fixed catalog size across reopen", () => {
       .getAllByRole("listitem")
       .find((el) => el.getAttribute("data-build-option") === name)!;
   const item = () => within(card("Iron-Air Battery"));
-  const first = open();
+  const { unmount: closeFirst } = open();
   const slider = screen.getByRole<HTMLInputElement>("slider");
   expect(slider).toBeDisabled();
   const shared = sliderTickToW(Number(slider.value));
@@ -766,14 +766,14 @@ it("restores Iron-Air Battery to the fixed catalog size across reopen", () => {
   fireEvent.click(item().getByRole("button", { name: "Use max size" }));
   expect(card("Lithium Battery").textContent).toBe(other);
   expect(item().queryByRole("button", { name: "Use max size" })).toBeNull();
-  first.unmount();
-  const second = open();
+  closeFirst();
+  const { unmount: closeSecond } = open();
   fireEvent.click(
     item().getByRole("button", { name: "Reset size for Iron-Air Battery" }),
   );
   expect(item().getByRole("button", { name: "Use max size" })).toBeEnabled();
   expect(card("Lithium Battery").textContent).toBe(other);
-  second.unmount();
+  closeSecond();
   open();
   expect(item().getByRole("button", { name: "Use max size" })).toBeEnabled();
   fireEvent.click(

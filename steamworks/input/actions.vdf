@@ -47,7 +47,7 @@
         "Gameplay_confirm" "#Action_confirm"
         "Gameplay_back" "#Action_back"
         "Gameplay_menu" "#Action_menu"
-        "Gameplay_select" "#Action_select"
+        "Gameplay_menuAlt" "#Action_select"
         "Gameplay_pause" "#Action_pause"
         "Gameplay_speedUp" "#Action_speedUp"
         "Gameplay_speedDown" "#Action_speedDown"

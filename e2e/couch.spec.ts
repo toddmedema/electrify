@@ -848,6 +848,13 @@ test(
     await couch.input({}, [], {
       "101": { sticks: { leftStick: { x: 0, y: 1 } } },
     });
+    await expect(
+      card.getByRole("button", { name: "Use max size for Solar", exact: true }),
+    ).toBeFocused();
+    await couch.input({});
+    await couch.input({}, [], {
+      "101": { sticks: { leftStick: { x: 0, y: 1 } } },
+    });
     const chart = card.getByRole("group", { name: /^Typical monthly / });
     await expect(chart).toBeFocused();
     await expect(chart).toHaveCSS("outline-style", "solid");
@@ -885,6 +892,12 @@ test(
         contentType: "text/plain",
       });
     });
+    await move(0, 1);
+    const maxSize = first.getByRole("button", {
+      name: "Use max size for Solar",
+      exact: true,
+    });
+    await expect(maxSize).toBeFocused();
     await move(0, 1);
     await expect(chart).toBeFocused();
     await expect(chart).toHaveCSS("outline-style", "solid");
@@ -938,6 +951,8 @@ test(
     await move(0, -1);
     await expect(chart).toBeFocused();
     await expectBuildChartFocusClearance(chart);
+    await move(0, -1);
+    await expect(maxSize).toBeFocused();
     await move(0, -1);
     await expect(review.first()).toBeFocused();
     await move(0, -1);

@@ -45,7 +45,6 @@ import { LEGACY_SCENARIOS } from "../../data/LegacyCampaign";
 import {
   availableTerritoryTiles,
   ownedTerritoryTiles,
-  territoryTilePowerLimit,
 } from "../../helpers/TerritoryTiles";
 import * as TerritoryTileData from "../../data/TerritoryTiles";
 import { sliderTickToW, wToSliderTick } from "../../helpers/BuildSizing";
@@ -2356,7 +2355,7 @@ it("restores Solar to the fixed catalog size across reopen", () => {
       .getAllByRole("listitem")
       .find((el) => el.getAttribute("data-build-option") === name)!;
   const item = () => within(card("Solar"));
-  const first = open();
+  const { unmount: closeFirst } = open();
   const slider = screen.getByRole<HTMLInputElement>("slider");
   expect(slider).toBeDisabled();
   const shared = sliderTickToW(Number(slider.value));
@@ -2364,12 +2363,12 @@ it("restores Solar to the fixed catalog size across reopen", () => {
   fireEvent.click(item().getByRole("button", { name: "Use max size" }));
   expect(card("Biomass").textContent).toBe(other);
   expect(item().queryByRole("button", { name: "Use max size" })).toBeNull();
-  first.unmount();
-  const second = open();
+  closeFirst();
+  const { unmount: closeSecond } = open();
   fireEvent.click(item().getByRole("button", { name: "Reset size for Solar" }));
   expect(item().getByRole("button", { name: "Use max size" })).toBeEnabled();
   expect(card("Biomass").textContent).toBe(other);
-  second.unmount();
+  closeSecond();
   open();
   expect(item().getByRole("button", { name: "Use max size" })).toBeEnabled();
   fireEvent.click(

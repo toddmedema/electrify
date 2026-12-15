@@ -25,6 +25,7 @@ import {
   ToggleButtonGroup,
   Typography,
 } from "@mui/material";
+import { WorkspaceLoading } from "./Loading";
 import AppIcon from "../base/AppIcon";
 import { PlusIcon } from "@phosphor-icons/react/dist/csr/Plus";
 import { DiceFiveIcon } from "@phosphor-icons/react/dist/csr/DiceFive";
@@ -59,10 +60,7 @@ import {
   standardCustomRate,
 } from "../../helpers/CustomSetup";
 import { getStartingCustomers } from "../../data/LocationProfiles";
-import {
-  regionalFleetsForPeers,
-  regionalMultiplayerLocations,
-} from "../../data/MultiplayerRegions";
+import { regionalMultiplayerLocations } from "../../data/MultiplayerRegions";
 import { prefetchLocationWeather } from "../../OfflineWeatherData";
 import { createCustomGameForecastWorker } from "../../helpers/CustomGameForecastClient";
 import { createCustomGameFleetWorker } from "../../helpers/CustomGameFleetClient";
@@ -508,7 +506,6 @@ export default function CustomGame(props: Props): React.JSX.Element {
     [coop, guest, current, gridCount, cities],
   );
   const guestLocations = props.coop?.regionalLocations;
-  const gridLocations = guest ? guestLocations : plannedLocations;
   const regionBlocked =
     coop &&
     (guest ? guestLocations?.length === 0 : citiesLoading || !plannedLocations);
@@ -778,9 +775,18 @@ export default function CustomGame(props: Props): React.JSX.Element {
       location: picked,
     });
   };
+  // Keep the picker mounted on subsequent edits so controller focus stays put.
+  const [setupOpened, setSetupOpened] = React.useState(false);
+  const preparingSetup = coop && fleetSizing && fleet.status !== "error";
+  React.useEffect(() => {
+    if (!preparingSetup) setSetupOpened(true);
+  }, [preparingSetup]);
+  const loadingSetup = !setupOpened && preparingSetup;
+
   const regionalGridNote = players &&
     location &&
-    (guest ? guestLocations !== undefined : !citiesLoading) && (
+    regionBlocked &&
+    (guest || !citiesLoading) && (
       <Typography
         component="p"
         variant="body2"
@@ -788,28 +794,8 @@ export default function CustomGame(props: Props): React.JSX.Element {
         role="status"
         sx={{ mt: 1 }}
       >
-        {gridLocations?.length ? (
-          <>
-            Starting grids in{" "}
-            {new Intl.ListFormat("en").format(
-              gridLocations.map(({ name }, index) => {
-                const city = name.split(",")[0];
-                return players.length >= 2 && players[index]
-                  ? `${city} (${players[index].name})`
-                  : city;
-              }),
-            )}
-            .
-            {scenario.startingFleetSource === "manual" &&
-              regionalFleetsForPeers(scenario) &&
-              " Other cities inherit their local generation mix."}
-          </>
-        ) : (
-          <>
-            {guest ? "The host needs to choose" : "Choose"} a location with
-            enough nearby cities for {gridCount} players.
-          </>
-        )}
+        {guest ? "The host needs to choose" : "Choose"} a location with enough
+        nearby cities for {gridCount} players.
       </Typography>
     );
 
@@ -834,7 +820,9 @@ export default function CustomGame(props: Props): React.JSX.Element {
       Start
     </Button>
   );
-  const editor = (
+  const editor = loadingSetup ? (
+    <WorkspaceLoading />
+  ) : (
     <div className={local ? undefined : "scrollable"}>
       <>
         {!local && (
@@ -1165,11 +1153,6 @@ export default function CustomGame(props: Props): React.JSX.Element {
                             Regional blend
                           </ToggleButton>
                         </ToggleButtonGroup>
-                        {buildStartingGrid && fleetSizing && (
-                          <Typography role="status" variant="body2">
-                            Calculating the starting budget…
-                          </Typography>
-                        )}
                       </TableCell>
                     </TableRow>
                   )}
@@ -1436,29 +1419,23 @@ export default function CustomGame(props: Props): React.JSX.Element {
             </section>
           </div>
         </fieldset>
-        {local && (fleetSizing || fleet.status === "error" || setupBlocked) && (
-          <div className="customSetupActions couchSetupActions">
-            {fleetSizing && fleet.status !== "error" && (
-              <Typography role="status">Sizing the starting grid…</Typography>
-            )}
-            {(fleet.status === "error" || (!fleetSizing && setupBlocked)) && (
-              <>
-                <Typography role="alert">
-                  Couldn’t prepare the starting grid. Try again or choose a
-                  different location or year.
-                </Typography>
-                <Button
-                  onClick={() => {
-                    setFleetStale(true);
-                    setFleetAttempt((attempt) => attempt + 1);
-                  }}
-                >
-                  Try again
-                </Button>
-              </>
-            )}
-          </div>
-        )}
+        {local &&
+          (fleet.status === "error" || (!fleetSizing && setupBlocked)) && (
+            <div className="customSetupActions couchSetupActions">
+              <Typography role="alert">
+                Couldn’t prepare the starting grid. Try again or choose a
+                different location or year.
+              </Typography>
+              <Button
+                onClick={() => {
+                  setFleetStale(true);
+                  setFleetAttempt((attempt) => attempt + 1);
+                }}
+              >
+                Try again
+              </Button>
+            </div>
+          )}
         {local ? (
           <div className="coopSetupStart">{startAction}</div>
         ) : !props.coop ? (
@@ -1491,7 +1468,7 @@ export default function CustomGame(props: Props): React.JSX.Element {
     return (
       <>
         {editor}
-        {leaderboard}
+        {!loadingSetup && leaderboard}
       </>
     );
   return (
@@ -1503,7 +1480,9 @@ export default function CustomGame(props: Props): React.JSX.Element {
     >
       <CoopBrowseBar coop={props.coop} />
       {editor}
-      {props.coop && <div className="coopSetupStart">{startAction}</div>}
+      {props.coop && !loadingSetup && (
+        <div className="coopSetupStart">{startAction}</div>
+      )}
     </ScreenPage>
   );
 }

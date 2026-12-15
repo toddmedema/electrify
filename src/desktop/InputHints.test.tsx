@@ -89,12 +89,17 @@ it("keeps bound pan controls from gameplay while menu bindings update", () => {
       { selector: ".controllerHelpRow" },
     );
     expect(row).toHaveTextContent(label);
-    const layers = help
-      .getByText("Map layers")
-      .closest<HTMLElement>(".controllerHelpRow")!;
-    if (select)
-      expect(within(layers).getByRole("img", { name: "View" })).toBeVisible();
-    else expect(layers).toHaveTextContent("Unbound");
+    const layers = within(
+      help.getByText(
+        (_text, element) =>
+          element?.textContent?.includes("Map layers") ?? false,
+        { selector: ".controllerHelpRow" },
+      ),
+    );
+    expect(layers.queryAllByRole("img", { name: "View" })).toHaveLength(
+      select ? 1 : 0,
+    );
+    expect(layers.queryAllByText("Unbound")).toHaveLength(select ? 0 : 1);
     expect(row).toHaveAttribute("tabindex", "0");
     expect(screen.queryByText(/^Pan (up|down|left)$/)).not.toBeInTheDocument();
     expect(

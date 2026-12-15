@@ -354,6 +354,17 @@ export function startDesktopInput(
    * Couch menu actions cross the authenticated shell route; company tool actions remain local. */
   const act = (action: DesktopInputAction) => {
     const scope = inputScope();
+    // Opening the layers panel switches View to the Menu action set.
+    if (
+      (action === "menuAlt" || action === "select") &&
+      gameplay() &&
+      overlay(scope) &&
+      scope.classList.contains("mapStatusLayersPanel")
+    ) {
+      backInput();
+      feedback("back");
+      return;
+    }
     if (action === "menu" || action === "menuAlt") {
       if (window.electrifyCouch?.role === "seat")
         window.electrifyCouch.post({
@@ -489,14 +500,6 @@ export function startDesktopInput(
       // The map layers are a map display: Select toggles them only with no nav screen
       // open. An open layers panel closes; everything else keeps Select inert.
       if (gameplay()) {
-        if (
-          overlay(scope) &&
-          scope.classList.contains("mapStatusLayersPanel")
-        ) {
-          backInput();
-          feedback("back");
-          return;
-        }
         if (
           !overlay(scope) &&
           store.getState().card.name === "FACILITIES" &&

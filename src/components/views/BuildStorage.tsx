@@ -108,6 +108,9 @@ interface StorageBuildItemProps {
   interestRate: number;
   location?: LocationType;
   storage: StorageShoppingType;
+  sharedMaxTick?: number;
+  onResetSize?: () => void;
+  quoteCost?: (size: number) => number;
   minimumBuildCost: number;
   territoryAvailability?: ReturnType<typeof territoryBuildAvailability>;
   territoryId?: TerritoryId;
@@ -192,9 +195,26 @@ export function StorageBuildItem(
   const tile = props.game?.multiplayer?.territorial
     ? multiplayerTerritoryTile(props.game, props.tileId)
     : getTerritoryTile(props.tileId);
+  const quoteLargerSize =
+    buildable &&
+    !props.preview &&
+    storage.peakWh < maxSizeWh &&
+    wToSliderTick(maxSizeWh) > (props.sharedMaxTick ?? Infinity) &&
+    props.quoteCost;
+  const maxAffordable = useBuildAffordability(
+    cash,
+    quoteLargerSize && !pickingSite
+      ? purchaseTerms(
+          quoteLargerSize(maxSizeWh),
+          !startingGrid,
+          props.interestRate,
+        ).amountDue
+      : Infinity,
+  );
   const offerMaxSize =
     (!tile || tileSupportsFacilityTechnology(tile, storage)) &&
     ((pickingSite && !sizeBuildable && maxSizeWh > 0) ||
+      (quoteLargerSize && (pickingSite || maxAffordable)) ||
       generalAvailability.offerMaxSize ||
       (props.territoryAvailability &&
         storage.peakWh > maxSizeWh &&
@@ -351,6 +371,7 @@ export function StorageBuildItem(
               onClick: openReview,
             }
       }
+      onResetSize={props.onResetSize}
       sizeAction={
         (offerMaxSize || offerAffordableSize) &&
         (offerAffordableSize || storage.peakWh !== maxSizeWh) && (
@@ -582,6 +603,12 @@ function StorageBuildDialog(props: Props): React.JSX.Element {
       onPickSite ? undefined : tileId,
       territoryNetwork ? territoryId : undefined,
     );
+  const costAtSize = (name: string, capacity: number) => {
+    const candidate = quoteStorage(capacity).find(
+      (item) => item.name === name,
+    )!;
+    return candidate.buildCost;
+  };
   const quoteMenu = (size: number) =>
     quoteStorage(size)
       .filter(({ name }) => !buildGuide || name === buildGuide.name)
@@ -725,6 +752,22 @@ function StorageBuildDialog(props: Props): React.JSX.Element {
             territoryAvailability={territoryAvailabilityByName.get(g.name)}
             key={g.name}
             cash={cash}
+            sharedMaxTick={buildGuide ? undefined : maxTick}
+            onResetSize={
+              !buildGuide &&
+              minTick === maxTick &&
+              g.peakWh !== sliderTickToW(maxTick) &&
+              exactSizes[g.name] !== undefined
+                ? () => {
+                    setExactSizes((sizes) => {
+                      const next = { ...sizes };
+                      delete next[g.name];
+                      return next;
+                    });
+                  }
+                : undefined
+            }
+            quoteCost={(capacity) => costAtSize(g.name, capacity)}
             minimumBuildCost={
               minimumStorage.find((item) => item.name === g.name)!.buildCost
             }
@@ -737,16 +780,14 @@ function StorageBuildDialog(props: Props): React.JSX.Element {
                   : largestAffordableBuildSize(
                       buildSizeOptions(minTick, maxTick, peakWh),
                       readCash(),
-                      (capacity) =>
-                        quoteStorage(capacity).find(
-                          (item) => item.name === g.name,
-                        )!.buildCost,
+                      (capacity) => costAtSize(g.name, capacity),
                       startingGrid,
                     )) ?? peakWh;
               revealResizedRow(
                 g.name === "Battery" ? "Lithium Battery" : g.name,
               );
-              setSliderTick(clampSizeTick(wToSliderTick(size)));
+              if (size <= sliderTickToW(maxTick))
+                setSliderTick(clampSizeTick(wToSliderTick(size)));
               setExactSizes((sizes) => ({ ...sizes, [g.name]: size }));
             }}
             interestRate={game.interestRate}

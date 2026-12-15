@@ -42,7 +42,7 @@
         "Gameplay_confirm" "#Action_confirm"
         "Gameplay_back" "#Action_back"
         "Gameplay_menu" "#Action_menu"
-        "Gameplay_select" "#Action_select"
+        "Gameplay_menuAlt" "#Action_select"
         "Gameplay_pause" "#Action_pause"
         "Gameplay_speedUp" "#Action_speedUp"
         "Gameplay_speedDown" "#Action_speedDown"
@@ -175,7 +175,7 @@
     "inputs"
     {
       "button_escape" { "activators" { "Full_Press" { "bindings" { "binding" "game_action Gameplay Gameplay_menu" } } } }
-      "button_menu" { "activators" { "Full_Press" { "bindings" { "binding" "game_action Gameplay Gameplay_select" } } } }
+      "button_menu" { "activators" { "Full_Press" { "bindings" { "binding" "game_action Gameplay Gameplay_menuAlt" } } } }
       "left_bumper" { "activators" { "Full_Press" { "bindings" { "binding" "game_action Gameplay Gameplay_speedDown" } } } }
       "right_bumper" { "activators" { "Full_Press" { "bindings" { "binding" "game_action Gameplay Gameplay_speedUp" } } } }
     }

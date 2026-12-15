@@ -189,6 +189,7 @@ it("hides the fiddly numbers (seed, customers, cash) for co-op, keeping the core
 it.each([false, true])(
   "reopens the host's last edited setup without launching a match (local: %s)",
   (local) => {
+    jest.useFakeTimers();
     const props = {
       game: createGame({ scenarioId: 100 }),
       scenario: SIZED,
@@ -203,6 +204,7 @@ it.each([false, true])(
       ["Ownership", "Publicly owned utility"],
     ];
     const { unmount: closeFirstSetup } = render(<CustomGame {...props} />);
+    if (local) answerFleet();
     for (const [control, option] of choices) {
       fireEvent.mouseDown(setupCombobox(control));
       fireEvent.click(screen.getByRole("option", { name: option }));
@@ -217,12 +219,14 @@ it.each([false, true])(
         coop={{ ...props.coop, local: local ? undefined : true }}
       />,
     );
+    if (!local) answerFleet();
     expect(
       screen.getByRole("button", { name: "Build your own" }),
     ).toHaveAttribute("aria-pressed", "true");
     closeOtherSetup();
 
     render(<CustomGame {...props} />);
+    if (local) answerFleet();
     for (const [control, option] of choices)
       expect(setupCombobox(control)).toHaveTextContent(option);
     expect(
@@ -833,7 +837,7 @@ it("only shares a custom setup once the starting grid has settled", async () => 
   );
 
   expect(onScenarioChange.mock.calls).toEqual([[undefined, true]]);
-  expect(screen.getByRole("status")).toHaveTextContent("Loading");
+  expect(screen.getByText("Loading")).toHaveRole("status");
   expect(screen.queryByRole("button", { name: "Build your own" })).toBeNull();
   answerFleet();
   await waitFor(() =>
@@ -1230,6 +1234,7 @@ it("pins solo Start in the header and centers co-op Start under the options", ()
   expect(body).not.toContainElement(onlineStart);
   unmountOnline();
 
+  jest.useFakeTimers();
   const local = { ...readyCoopHost, local: true as const };
   render(
     <ScreenPage
@@ -1242,6 +1247,7 @@ it("pins solo Start in the header and centers co-op Start under the options", ()
       </div>
     </ScreenPage>,
   );
+  answerFleet();
   const localStart = screen.getByRole("button", { name: "Start" });
   expect(localStart.matches("#topbar button")).toBe(false);
   expect(localStart.matches(".coopSetupStart button")).toBe(true);
