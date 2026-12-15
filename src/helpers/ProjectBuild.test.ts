@@ -441,7 +441,7 @@ it.each([
     expect(parseSave(serializeSave(game))).not.toBeNull();
     expect(
       regionalMapViews(accepted).find(({ tile }) => tile.id === tileId)
-        ?.facility?.id,
+        ?.operatingFacility?.id,
     ).toBe(accepted.facilities[0].id);
     expect(validTerritoryNetwork(accepted)).toBe(true);
     expect(validUtilityExpansion(accepted)).toBe(true);
