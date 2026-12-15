@@ -2546,7 +2546,7 @@ describe("Insights layers", () => {
       reducer: {
         card: cardReducer,
         ui: uiReducer,
-        game: (game = overviewGame, action: { type: string }) =>
+        game: (game: GameType = overviewGame, action: { type: string }) =>
           action.type === "advance"
             ? { ...game, date: { ...game.date, minute: nextMinute } }
             : game,
