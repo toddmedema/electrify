@@ -4,7 +4,9 @@ import { activeScenario, currentTick } from "../../helpers/GameSelectors";
 import { selectProjection } from "../../helpers/Projection";
 import { projectScore } from "../../helpers/ScoreProjection";
 import gameReducer, { delta, tickState } from "../../reducers/Game";
-import { scenarioScoreProjection } from "./ScenarioOutlook";
+import { MINUTES_PER_MONTH } from "../../helpers/DateTime";
+import { forecastCompany } from "../../multiplayer/Outlook";
+import { scenarioOpenMonth, scenarioScoreProjection } from "./ScenarioOutlook";
 
 it("keeps the initial score at zero and places every estimated month in the projected series", () => {
   const game = createGame({ scenarioId: 111 });
@@ -117,4 +119,48 @@ it("falls back to the recent pace while the forecast is still on its way", () =>
   expect(scenarioScoreProjection(game, scenario)).toEqual(
     projectScore(scenario, game.monthlyHistory, game.startingYear, game.seed),
   );
+});
+
+it("includes forecast meters after a played afternoon and preserves missing history", () => {
+  const game = createGame({ scenarioId: 111, seed: 188 });
+  const forecast = selectProjection(game, game.timeline[0]);
+  const tick = {
+    ...forecast.forecast[0],
+    demandW: 100,
+    supplyW: 60,
+    rebateEligibleW: 10,
+    efficiencySavedW: 2,
+  };
+  const played = { ...tick, minute: 16 * 60 };
+  const next = {
+    ...forecast,
+    cashBaseline: [played],
+    forecast: [{ ...tick, minute: 17 * 60 }],
+  };
+  const month = scenarioOpenMonth(next, game.startingYear, true)!;
+  expect(month.eveningDemandWh).toBeGreaterThan(0);
+  expect(month.eveningUnservedWh).toBeCloseTo(month.eveningDemandWh! * 0.4);
+  expect(month.efficiencyEligibleWh).toBeCloseTo(month.eveningDemandWh! * 0.2);
+  expect(month.efficiencySavedWh).toBeCloseTo(month.eveningDemandWh! * 0.04);
+  expect(
+    scenarioOpenMonth(
+      { ...next, cashBaseline: [{ ...played, rebateEligibleW: undefined }] },
+      game.startingYear,
+      true,
+    )?.efficiencySavedWh,
+  ).toBeUndefined();
+});
+
+it("extrapolates from whole months without counting an incomplete final month", () => {
+  const game = playIntoSecondMonth(40);
+  const end = (game.date.monthsElapsed + 3) * MINUTES_PER_MONTH;
+  const full = selectProjection(
+    game,
+    currentTick(game)!,
+    undefined,
+    "planning",
+    end,
+  );
+  const expected = scenarioScoreProjection(game, activeScenario(game)!, full)!;
+  expect(forecastCompany(game, 3).projectedScore).toBe(expected.final);
 });

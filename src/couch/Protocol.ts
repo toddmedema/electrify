@@ -1,4 +1,4 @@
-import type { DateType } from "../Types";
+import type { CompanyResultType, DateType } from "../Types";
 import type { Command, RoomView, Seat, World } from "../multiplayer/Types";
 
 /** Immutable campaign IDs. Device handles and account ownership never enter this namespace. */
@@ -24,6 +24,7 @@ export interface CouchSummary {
   players: (Seat & { retired: boolean })[];
   complete: boolean;
   outcomes: World["outcomes"];
+  results?: CompanyResultType[];
 }
 
 /** Main authenticates the seat/generation outside this payload. No sender/control-worker API. */
@@ -42,6 +43,7 @@ export type SeatMessage =
     }
   | { kind: "leave"; requestId: string; skipSave?: boolean }
   | { kind: "global-settings"; requestId: string }
+  | { kind: "scenario-outlook"; open: boolean }
   | { kind: "global-menu"; requestId: string };
 export type SeatEvent =
   | {
@@ -82,6 +84,8 @@ const object = (value: unknown): value is Record<string, unknown> =>
 /** Narrow the wire shape before it can reach the worker. Domain payloads are validated there. */
 export function isSeatMessage(input: unknown): input is SeatMessage {
   if (!object(input)) return false;
+  if (input.kind === "scenario-outlook")
+    return Object.keys(input).length === 2 && typeof input.open === "boolean";
   if (input.kind === "ack")
     return (
       Object.keys(input).length === (input.history === undefined ? 2 : 3) &&

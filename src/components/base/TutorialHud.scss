@@ -451,7 +451,8 @@
 
 // Progressive reveal: a tutorial step names the chrome it doesn't need yet (see
 // TUTORIAL_UI_SELECTORS in tutorials/Targets). Speed keeps its space so the cash and date beside it don't
-// jump when it arrives; everything else gives its room back to the game.
+// jump when it arrives; everything else gives its room back to the game. Cash stays visible through
+// every step; balance only withholds the monthly profit forecast until Finances teaches it.
 [data-tutorial-hide~="nav"] #navfooter,
 [data-tutorial-hide~="build"] .button-buildFacility,
 [data-tutorial-hide~="menu"] .gameMenuButton,
@@ -461,7 +462,7 @@
 [data-tutorial-hide~="date"] .gameStatus [data-game-minute],
 [data-tutorial-hide~="yearProgress"] #yearProgressBar,
 [data-tutorial-hide~="gridStatus"] .gameStatusBar,
-[data-tutorial-hide~="balance"] .gameBalance,
+[data-tutorial-hide~="balance"] .gameMonthlyProfit,
 [data-tutorial-hide~="mapLayers"] .territoryMapLayerToggle,
 [data-tutorial-hide~="rapidConnection"] .territoryMapBuyToggle {
   display: none !important;
@@ -469,17 +470,6 @@
 
 [data-tutorial-hide~="speed"] #speedChangeButtons {
   visibility: hidden;
-}
-
-// When the map is the only thing on offer, let it fill the empty header space.
-[data-tutorial-hide~="date"][data-tutorial-hide~="balance"][data-tutorial-hide~="gridStatus"][data-tutorial-hide~="menu"][data-tutorial-hide~="speed"]
-  #topbar {
-  display: none;
-}
-
-// The early clock lesson has room for the hour beside the speed controls.
-[data-tutorial-hide~="balance"] .gameStatusHour {
-  display: inline;
 }
 
 // A restrained cue rather than a spotlight: it names the relevant control without dimming the

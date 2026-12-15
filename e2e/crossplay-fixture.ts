@@ -630,6 +630,10 @@ export function crossplayFixture() {
     };
   const rooms = new Map<string, Room>();
   const accounts = new Map<string, Account>();
+  const leaderboards = new Map<
+    string,
+    Map<string, { score: number; companies: unknown }>
+  >();
   const acceptedGoogleProofs = new Map<string, string>();
   const acceptedSteamProofs = new Map<string, string>();
   const steamUsers = new Map<string, string>();
@@ -821,6 +825,32 @@ export function crossplayFixture() {
   const service = createCrossplay({
     origins: [fakeOrigin],
     quotaKey: "playwright-crossplay-fixture-only",
+    scores: async (
+      operation: string,
+      actor: { account: string },
+      body: RequestData,
+    ) => {
+      const key = JSON.stringify([
+        body.locationId,
+        body.difficulty,
+        body.playerCount,
+      ]);
+      const scores =
+        leaderboards.get(key) ??
+        new Map<string, { score: number; companies: unknown }>();
+      if (operation === "scores/submit") {
+        const score = Number(body.score);
+        const previous = scores.get(actor.account);
+        if (!previous || score > previous.score) {
+          scores.set(actor.account, { score, companies: body.companies });
+          leaderboards.set(key, scores);
+        }
+        return {};
+      }
+      return [...scores.values()]
+        .sort((a, b) => b.score - a.score)
+        .slice(0, 10);
+    },
     verifyGoogle: async (token: string) => ({
       uid: acceptedGoogleProofs.get(token),
       firebase: { sign_in_provider: "google.com" },
