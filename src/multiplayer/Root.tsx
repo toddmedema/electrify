@@ -148,7 +148,16 @@ export default function MultiplayerRoot() {
     );
     if (host) next.buildStartingGrid = app.ui.coop?.buildStartingGrid;
     if (JSON.stringify(next) !== JSON.stringify(app.ui.coop))
-      store.dispatch(uiDelta({ coop: next }));
+      store.dispatch(
+        uiDelta({
+          coop: next,
+          ...(host &&
+            !app.ui.coop && {
+              previewDifficulty:
+                readSetupPreferences(false)?.difficulty ?? app.game.difficulty,
+            }),
+        }),
+      );
     if (view) return;
     if (host) {
       if (isBrowseCard(app.card.name) && app.card.name !== "CUSTOM_GAME") {
@@ -226,13 +235,7 @@ export default function MultiplayerRoot() {
   /** The host shows the scenario screens to the lobby, which friends can join meanwhile. */
   const startChoosing = useCallback(() => {
     setOpen(false);
-    const { card, game } = store.getState();
-    store.dispatch(
-      uiDelta({
-        previewDifficulty:
-          readSetupPreferences(false)?.difficulty ?? game.difficulty,
-      }),
-    );
+    const { card } = store.getState();
     choosing.current = true;
     if (card.name !== "CUSTOM_GAME") store.dispatch(navigate("CUSTOM_GAME"));
     syncCoop();
@@ -641,7 +644,16 @@ export default function MultiplayerRoot() {
   const entry =
     board &&
     winningScore(finishedGame?.multiplayer?.results ?? [], playerCount);
-  const submission = entry && board && JSON.stringify({ ...board, ...entry });
+  const submission =
+    entry &&
+    board &&
+    lobbyId &&
+    JSON.stringify({
+      ...board,
+      ...entry,
+      roomId: lobbyId,
+      matchId: finishedView?.matchId,
+    });
   const completedMatch = submission ? finishedView?.matchId : undefined;
   const scoreRetryMatch = useRef<string>();
   const [scoreAttempt, setScoreAttempt] = useState(0);
@@ -655,10 +667,14 @@ export default function MultiplayerRoot() {
     scoreRetryMatch.current = undefined;
     let active = true;
     setScoreStatus({ matchId: completedMatch, state: "saving" });
-    void scoreApi
-      .request("scores/submit", JSON.parse(submission), {
-        userAction,
-      })
+    // The service derives the ranking from this explicit, confirmed head.
+    void session
+      .save()
+      .then(() =>
+        scoreApi.request("scores/submit", JSON.parse(submission), {
+          userAction,
+        }),
+      )
       .then(
         () => {
           notifyCoopScoreSaved();
@@ -673,7 +689,7 @@ export default function MultiplayerRoot() {
     return () => {
       active = false;
     };
-  }, [completedMatch, submission, scoreApi, scoreAttempt]);
+  }, [completedMatch, submission, scoreApi, scoreAttempt, session]);
 
   return (
     <>

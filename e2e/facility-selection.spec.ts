@@ -8,11 +8,12 @@ for (const theme of ["dark"] as const) {
   test(`facility selection, context actions and group drag in ${theme}`, async ({
     page,
   }, info) => {
-    await page.addInitScript((mode) => {
-      localStorage.setItem("theme", mode);
+    await page.emulateMedia({ colorScheme: theme });
+    await page.addInitScript(() => {
+      localStorage.setItem("theme", "system");
       localStorage.setItem("audioEnabled", "false");
       Math.random = () => 0.25;
-    }, theme);
+    });
     await page.goto("/?scenario=100");
     await page.getByRole("button", { name: "Start game", exact: true }).click();
     const pane = page.locator(".facilities:visible");
@@ -145,6 +146,24 @@ for (const theme of ["dark"] as const) {
     await disclosure(4).click();
     await expect(disclosure(4)).toHaveAttribute("aria-expanded", "true");
     await expect(disclosure(4)).toHaveAttribute("aria-pressed", "false");
+    for (const colorScheme of ["light", "dark"] as const) {
+      await page.emulateMedia({ colorScheme });
+      await expect(page.locator("html")).toHaveAttribute(
+        "data-theme",
+        colorScheme,
+      );
+      const indicator = (index: number) =>
+        rows
+          .nth(index)
+          .locator(".facilityRowHeader")
+          .evaluate((header) => getComputedStyle(header).boxShadow);
+      const inspected = await indicator(4);
+      for (const index of [0, 1, 2]) {
+        const selected = await indicator(index);
+        expect(selected).toContain("inset");
+        expect(selected).not.toBe(inspected);
+      }
+    }
     await disclosure(4).click();
     await expect(
       pane.locator(".facilitySelectionBar").getByRole("status"),

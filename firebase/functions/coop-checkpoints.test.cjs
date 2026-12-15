@@ -475,3 +475,49 @@ test("preserves the original roster and removes retired guests from required att
   assert.deepEqual(state.requiredIds, [hostId]);
   assert.deepEqual(state.members, world.seats);
 });
+
+test("only a completed custom checkpoint carries the derived team score", async () => {
+  const { COOP_TEST_SPEC } = require("../../src/testing/MultiplayerFixtures");
+  const {
+    applyCommand,
+    stepWorld,
+    companyResults,
+  } = require("../../src/multiplayer/World");
+  const spec = {
+    ...COOP_TEST_SPEC,
+    customScenario: {
+      ...COOP_TEST_SPEC.customScenario,
+      durationMonths: 1,
+      seed: 61,
+    },
+  };
+  const { context, state, world } = fixture(spec);
+  // Room and match identities vary between runs, the simulated month must not.
+  assert.equal(world.grids[0].seed, fixture(spec).world.grids[0].seed);
+  await handle("save/publish", context(), encoded(world));
+  assert.equal(state.head.ranking, undefined);
+  for (const seat of world.seats)
+    applyCommand(world, seat.id, {
+      matchId: world.matchId,
+      epoch: world.epoch,
+      sequence: 1,
+      command: { kind: "ready" },
+    });
+  const { TICKS_PER_MONTH } = require("../../src/Constants");
+  for (let i = 0; i < TICKS_PER_MONTH && !world.paused; i++) stepWorld(world);
+  const results = companyResults(world);
+  assert.deepEqual(
+    results.map((r) => r.outcome),
+    ["completed", "completed"],
+  );
+  await handle("save/publish", context(), encoded(checkpointWorld(world)));
+  assert.deepEqual(state.head.ranking, {
+    locationId: "SF",
+    difficulty: spec.difficulty,
+    playerCount: 2,
+    ownership: spec.customScenario.ownership,
+    durationMonths: 1,
+    companies: results.map((r) => r.name),
+    score: results.reduce((n, r) => n + r.score, 0),
+  });
+});

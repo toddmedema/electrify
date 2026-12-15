@@ -229,6 +229,38 @@ test("anonymous shared reservoirs in SF exclude a dam sold on another tile", () 
   expect(restored.retiredRegionalDams).toEqual([receipt]);
 });
 
+test("the Hydro catalogue still offers the only reservoir large enough after sale", () => {
+  const peakW = 400e6;
+  const world = createWorld(
+    {
+      ...COOP_TEST_SPEC,
+      customScenario: {
+        ...COOP_TEST_SPEC.customScenario!,
+        facilities: [{ name: "Hydro", fuel: "Hydro", peakW }],
+      },
+    },
+    coopSeats(2),
+    "legacy-catalogue",
+    "first",
+  );
+  const [dam] = world.grids[0].facilities;
+  expect(
+    command(world, 0, {
+      kind: "action",
+      name: "sellFacility",
+      payload: dam.id,
+    }),
+  ).toBeUndefined();
+  const grid = world.grids[0];
+  const [{ tileId }] = grid.retiredRegionalDams!;
+  expect(
+    getHydroAvailability(grid, peakW, undefined, tileId).selected?.id,
+  ).toBe("edward-c-hyatt-us");
+  expect(getHydroAvailability(grid, peakW).selected?.id).toBe(
+    "edward-c-hyatt-us",
+  );
+});
+
 test("rebuilds a sold dam at its original legacy co-op reservoir", () => {
   const world = createWorld(
     {
@@ -268,6 +300,37 @@ test("rebuilds a sold dam at its original legacy co-op reservoir", () => {
   const grid = world.grids[0];
   const offers = projectMapSites(grid, replacement, regionalMapViews(grid));
   expect(offers.has(tileFor(small.id).id)).toBe(false);
+  const other = Array.from(offers.values()).find(
+    ({ tile }) => !tile.hydroSiteId,
+  )!;
+  const alternateSite = getHydroAvailability(
+    grid,
+    dam.peakW,
+    undefined,
+    other.tile.id,
+  ).selected!.id;
+  expect([dam.hydroSiteId, small.hydroSiteId]).not.toContain(alternateSite);
+  const alternate = hydrateWorld(checkpointWorld(world));
+  expect(
+    command(alternate, 0, {
+      kind: "action",
+      name: "buildFacility",
+      payload: {
+        facility: replacement,
+        financed: true,
+        tileId: other.tile.id,
+        reviewKey: facilityConstructionReview(
+          grid,
+          other.facility,
+          true,
+          other.tile.id,
+        ).key,
+      },
+    }),
+  ).toBeUndefined();
+  expect(
+    hydrateWorld(checkpointWorld(alternate)).grids[0].facilities[0].hydroSiteId,
+  ).toBe(alternateSite);
   const quote = offers.get(site.id)!.facility;
   expect(quote).toMatchObject({
     hydroSiteId: dam.hydroSiteId,
@@ -1256,4 +1319,44 @@ test("every difficulty can be chosen and mirrored for a co-op game", () => {
       }),
     ).toBe(true);
   }
+});
+
+test("selling instant Hydro leaves no retired reservoir during shared setup", () => {
+  const world = createWorld(
+    { ...COOP_TEST_SPEC, buildStartingGrid: true },
+    coopSeats(3),
+    "match",
+    "epoch",
+  );
+  const grid = world.grids[0];
+  const project = { name: "Hydro", fuel: "Hydro" as const, peakW: 1e6 };
+  const [{ tile, facility }] = Array.from(
+    projectMapSites(grid, project, regionalMapViews(grid)).values(),
+  );
+  expect(
+    command(world, 0, {
+      kind: "action",
+      name: "buildFacility",
+      payload: {
+        facility: project,
+        financed: false,
+        tileId: tile.id,
+        reviewKey: facilityConstructionReview(grid, facility, false, tile.id)
+          .key,
+      },
+    }),
+  ).toBeUndefined();
+  const [dam] = world.grids[0].facilities;
+  expect(dam.yearsToBuildLeft).toBe(0);
+  expect(
+    command(world, 0, {
+      kind: "action",
+      name: "sellFacility",
+      payload: dam.id,
+    }),
+  ).toBeUndefined();
+  expect(world.grids[0].retiredRegionalDams).toBeUndefined();
+  expect(
+    hydrateWorld(checkpointWorld(world)).grids[0].commissionedHydroSiteIds,
+  ).not.toContain(dam.hydroSiteId);
 });
