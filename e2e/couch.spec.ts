@@ -1142,6 +1142,17 @@ test(
     const nextReading = await reading.textContent();
     await stick("leftStick", -1, 0);
     await expect(reading).not.toHaveText(nextReading!);
+
+    for (let step = 0; step < 12; step++) await stick("rightStick", 0, 1);
+    const position = await scroll.evaluate((element) => element.scrollTop);
+    expect(position).toBeGreaterThan(0);
+    await input("previousPane");
+    await expect(programs).toBeVisible();
+    await input("nextPane");
+    await expect(insights.locator(".insightsTrack").first()).toBeVisible();
+    await expect
+      .poll(() => scroll.evaluate((element) => element.scrollTop))
+      .toBe(position);
   },
 );
 
