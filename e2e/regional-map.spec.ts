@@ -89,7 +89,7 @@ test("builds a named off-map hydro project and saves its dam identity @minimum-p
     .getByRole("button", { name: /^(Choose sites for|Select site for) Hydro$/ })
     .click();
   const project = page.getByRole("dialog", {
-    name: "Hydro · 20MW",
+    name: "20MW Hydro",
     exact: true,
   });
   const offMap = project.getByRole("button", {
@@ -113,23 +113,19 @@ test("builds a named off-map hydro project and saves its dam identity @minimum-p
     project.getByRole("columnheader", { name: "Cash", exact: true }),
   ).toBeInViewport({ ratio: 1 });
   const timing = project.locator(".projectQuoteTiming");
-  await expect(timing.locator("dt")).toHaveText([
-    "Estimated online",
-    "Site max",
-  ]);
-  await expect(timing.locator("dd").nth(1)).toHaveText("40MW");
-  const rowPositions = await timing
-    .locator("dt")
-    .evaluateAll((labels) =>
-      labels.map((label) => label.getBoundingClientRect().top),
-    );
-  expect(rowPositions).toEqual(Array(2).fill(rowPositions[0]));
+  await expect(timing.locator("dt")).toHaveText(["Online date"]);
+  await expect(timing.locator("dd")).toHaveText(/\w+ \d{4}/);
+  const label = (await timing.locator("dt").boundingBox())!;
+  const date = (await timing.locator("dd").boundingBox())!;
+  expect(date.y).toBeCloseTo(label.y, 0);
+  expect(date.x).toBeGreaterThan(label.x + label.width);
+  await expect(timing.locator("dd")).toHaveCSS("text-align", "right");
   await expect(project.getByText(/uses the whole site/)).toHaveCount(0);
   await expect(
     project.getByRole("button", { name: "Choose another site", exact: true }),
   ).toHaveCount(0);
   await expect(
-    project.getByRole("heading", { name: "Hydro · 20MW" }),
+    project.getByRole("heading", { name: "20MW Hydro" }),
   ).toBeFocused();
   await expect(
     project.getByRole("table", { name: "Cash and loan comparison" }),
@@ -439,7 +435,7 @@ test("regional map starts with two connected sites and keeps Fleet and intertie 
   await build.getByRole("tab", { name: "Generators", exact: true }).click();
   await setMapProjectCapacity(build, false, "11");
   await review.click();
-  const quote = page.getByRole("dialog", { name: "Solar · 30MW", exact: true });
+  const quote = page.getByRole("dialog", { name: "30MW Solar", exact: true });
   await quote.getByRole("button", { name: "Loan", exact: true }).click();
   await expect(quote).toHaveCount(0);
   const inspector = page.getByRole("dialog", { name: "Solar", exact: true });
@@ -525,7 +521,7 @@ test("a Los Angeles City site keeps the land charge out of the project summary",
   await catalogue
     .getByRole("button", { name: "Select site for Solar" })
     .click();
-  const project = page.getByRole("dialog", { name: "Solar · 1MW" });
+  const project = page.getByRole("dialog", { name: "1MW Solar" });
   const city = regionalMap(page)
     .getByRole("button", {
       name: /^Inspect City · Building site · Total project cost/,
@@ -535,7 +531,7 @@ test("a Los Angeles City site keeps the land charge out of the project summary",
   expect(tileId).toBeTruthy();
 
   await city.press("Enter");
-  await expect(project.getByText("Estimated online")).toBeVisible();
+  await expect(project.getByText("Online date")).toBeVisible();
   await expect(project.getByText("Land included", { exact: true })).toHaveCount(
     0,
   );
@@ -563,7 +559,7 @@ test("Build offers adjacent regional land with the connection price included", a
   await catalogue
     .getByRole("button", { name: "Select site for Solar" })
     .click();
-  const project = page.getByRole("dialog", { name: "Solar · 1MW" });
+  const project = page.getByRole("dialog", { name: "1MW Solar" });
   const tile = regionalMap(page)
     .locator('[data-project-site="connection"]')
     .first();
@@ -573,26 +569,18 @@ test("Build offers adjacent regional land with the connection price included", a
   const tileId = await tile.getAttribute("data-map-target");
   await tile.press("Enter");
 
-  const payment = project.getByRole("radiogroup", { name: "Project payment" });
-  const cash = payment.getByRole("radio", { name: "Cash" });
-  const loan = payment.getByRole("radio", { name: "Loan" });
-  await expect(cash).toBeInViewport({ ratio: 1 });
-  await expect(loan).toBeInViewport({ ratio: 1 });
-  expect
-    .soft((await cash.boundingBox())!.y)
-    .toBe((await loan.boundingBox())!.y);
-  expect
-    .soft(await project.innerText())
-    .not.toMatch(
-      /Total project cost|Facility construction|Transmission connection|Both start together/,
-    );
-  const [original, alternate] = (await cash.isChecked())
-    ? [cash, loan]
-    : [loan, cash];
-  await alternate.check();
-  await expect(alternate).toBeChecked();
-  await original.check();
-  await project.getByRole("button", { name: /^Connect & build ·/ }).click();
+  await expect(project).toHaveAccessibleName("1MW Solar + Connection");
+  await expect(project.getByRole("radio")).toHaveCount(0);
+  const actions = project
+    .locator(".projectCandidateActions")
+    .getByRole("button");
+  await expect(actions).toHaveText(["Cancel", "Cash", "Loan"]);
+  for (const button of await actions.all())
+    await expect(button).toBeInViewport({ ratio: 1 });
+  await expect(project).not.toContainText(
+    /Total project cost|Facility construction|Transmission connection|Both start together/,
+  );
+  await project.getByRole("button", { name: "Loan", exact: true }).click();
   await expect(project).toHaveCount(0);
   await waitForSavedGame(
     page,
@@ -625,7 +613,7 @@ test("the regional Build dock selects a real site and saves the chosen construct
   await expect(solar).toHaveText("Select site");
   await solar.click();
   const project = page.getByRole("dialog", {
-    name: "Solar · 30MW",
+    name: "30MW Solar",
     exact: true,
   });
   await expect(project.getByText("Choose a highlighted site.")).toBeVisible();
@@ -633,7 +621,7 @@ test("the regional Build dock selects a real site and saves the chosen construct
   const id = await site.getAttribute("data-map-target");
   expect(id).toBeTruthy();
   await site.press("Enter");
-  await expect(project.getByText("Estimated online")).toBeVisible();
+  await expect(project.getByText("Online date")).toBeVisible();
   const trackers = project.getByRole("checkbox", { name: /Solar trackers/i });
   if (await trackers.count()) await trackers.check();
   await project.getByRole("button", { name: "Loan", exact: true }).click();
@@ -849,7 +837,7 @@ test("the regional desktop rail opens the same site picker as the Build dock", a
     .getByRole("button", { name: "Choose sites for Solar", exact: true })
     .click();
   const projectPicker = page.getByRole("dialog", {
-    name: "Solar · 30MW",
+    name: "30MW Solar",
     exact: true,
   });
   await expect(

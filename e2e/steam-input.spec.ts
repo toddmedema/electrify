@@ -2752,7 +2752,7 @@ async function tvJourney(page: Page, testInfo: TestInfo, maximum: boolean) {
     await capture("build-impact-forecast");
     const site = page.locator('[data-project-site="owned"]').first();
     await site.press("Enter");
-    await expect(purchase.getByText("Estimated online")).toBeVisible();
+    await expect(purchase.getByText("Online date")).toBeVisible();
     await capture("purchase");
     await input(page, "back");
     await expect(purchase).toHaveCount(0);

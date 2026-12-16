@@ -43,7 +43,7 @@ for (const theme of ["dark"] as const) {
     await expect(
       page
         .locator(".tileWorkspaceProject")
-        .getByText("Estimated online", { exact: true }),
+        .getByText("Online date", { exact: true }),
     ).toBeVisible();
     expect(
       await page

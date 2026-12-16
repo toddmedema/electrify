@@ -182,12 +182,12 @@ it("quotes payment without the site, build cost, output, or emissions note", () 
   show();
   fireEvent.click(screen.getByRole("button", { name: "Select site for Oil" }));
   fireEvent.click(screen.getByRole("button", { name: "Owned site" }));
-  expect(screen.getByRole("heading", { name: /^Oil · / })).toBeVisible();
+  expect(screen.getByRole("heading", { name: /^\S+W Oil$/ })).toBeVisible();
   expect(screen.queryByText("Build cost")).not.toBeInTheDocument();
   expect(screen.queryByText("Expected output")).not.toBeInTheDocument();
   expect(screen.queryByText(/Greenhouse gases/)).not.toBeInTheDocument();
   expect(screen.queryByText(/· Site /)).not.toBeInTheDocument();
-  expect(screen.getByText("Estimated online")).toBeVisible();
+  expect(screen.getByText("Online date")).toBeVisible();
 });
 it("explores two sites with the selected size and spends with one cash action after selecting a site", async () => {
   const { store, choose, game, onBuilt, onSelection } = show();
@@ -195,7 +195,7 @@ it("explores two sites with the selected size and spends with one cash action af
   expect(screen.getByRole("heading", { name: "Build" })).toBeVisible();
   choose();
   fireEvent.click(screen.getByRole("button", { name: "Second site" }));
-  expect(screen.getByRole("heading", { name: "Wind · 20MW" })).toBeVisible();
+  expect(screen.getByRole("heading", { name: "20MW Wind" })).toBeVisible();
 
   const compareSite = (site: TerritoryTileId) => {
     const [selection] = onSelection.mock.lastCall!;
@@ -235,7 +235,7 @@ it("explores two sites with the selected size and spends with one cash action af
   compareSite(SECOND_SITE);
   fireEvent.click(screen.getByRole("button", { name: "Owned site" }));
   const ownedSiteCost = compareSite(SITE);
-  expect(screen.getByRole("heading", { name: "Wind · 20MW" })).toBeVisible();
+  expect(screen.getByRole("heading", { name: "20MW Wind" })).toBeVisible();
   expect(currentTick(store.getState().game)!.cash).toBe(cash);
   expect(store.getState().game.facilities).toHaveLength(game.facilities.length);
   const cashButton = screen.getByRole("button", { name: "Cash" });
@@ -315,7 +315,7 @@ it("keeps a rejected build unstarted with the project available for review", asy
     ).toBeVisible(),
   );
   expect(store.getState().game.facilities).toHaveLength(game.facilities.length);
-  expect(screen.getByRole("heading", { name: "Wind · 20MW" })).toBeVisible();
+  expect(screen.getByRole("heading", { name: "20MW Wind" })).toBeVisible();
 });
 it("shows a construction cash shortfall for storage", () => {
   const { store } = show(false, 2031);
@@ -324,7 +324,7 @@ it("shows a construction cash shortfall for storage", () => {
     screen.getByRole("button", { name: "Select site for Lithium Battery" }),
   );
   fireEvent.click(screen.getByRole("button", { name: "Owned site" }));
-  expect(screen.getByRole("heading", { name: /^Battery · / })).toBeVisible();
+  expect(screen.getByRole("heading", { name: /^\S+W Battery$/ })).toBeVisible();
   expect(screen.queryByText(/h at full power/)).not.toBeInTheDocument();
   const newer = JSON.parse(JSON.stringify(store.getState().game)) as GameType;
   currentTick(newer)!.cash = 0;
@@ -388,7 +388,7 @@ it("clamps the shared size and still chooses the Wind maximum before choosing si
   );
   fireEvent.click(screen.getByRole("button", { name: "Owned site" }));
   expect(
-    screen.getByRole("heading", { name: `Wind · ${formatWatts(limit)}` }),
+    screen.getByRole("heading", { name: `${formatWatts(limit)} Wind` }),
   ).toBeVisible();
   expect(currentTick(store.getState().game)!.cash).toBe(
     currentTick(game)!.cash,
@@ -440,7 +440,7 @@ it("chooses the exact storage technology limit without requiring affordable cash
   fireEvent.click(screen.getByRole("button", { name: "Owned site" }));
   expect(
     screen.getByRole("heading", {
-      name: `Battery · ${formatWatts(chosen / 4)}`,
+      name: `${formatWatts(chosen / 4)} Battery`,
     }),
   ).toBeVisible();
   expect(screen.getAllByText(/more cash needed/)).toHaveLength(2);
@@ -523,8 +523,9 @@ it("keeps construction available while the connection is pending on a newly clai
   const store = reviewProject(owned, project, claim.tileId);
   expect(screen.getByRole("button", { name: "Cash" })).toBeEnabled();
   expect(
-    screen.getByText("Pending", { selector: ".projectQuoteTiming dd" }),
+    screen.getByText("Online date", { selector: ".projectQuoteTiming dt" }),
   ).toBeVisible();
+  expect(screen.queryByText("Pending")).not.toBeInTheDocument();
   act(() => {
     store.dispatch(
       replace({ ...owned, date: { ...owned.date, minute: connectionMinute } }),
@@ -553,7 +554,7 @@ it("withholds cash when the hydro plant is too large for the named site", () => 
   ).not.toBeInTheDocument();
 });
 
-it("shows the off-map dam limit in the quote summary", () => {
+it("keeps the dam limit in site selection and only the online date in the summary", () => {
   const game = createGame({ scenarioId: 100, seed: 931 });
   reviewNamedHydro(game);
   const disclosure = screen.getByRole("button", {
@@ -565,12 +566,8 @@ it("shows the off-map dam limit in the quote summary", () => {
   fireEvent.click(
     screen.getByRole("button", { name: "Union Valley 40MW max" }),
   );
-  expect(
-    screen.getByText("Site max", { selector: ".projectQuoteTiming dt" }),
-  ).toBeVisible();
-  expect(
-    screen.getByText(/^40MW$/, { selector: ".projectQuoteTiming dd" }),
-  ).toBeVisible();
+  expect(screen.queryByText("Site max")).not.toBeInTheDocument();
+  expect(screen.getByText("Online date")).toBeVisible();
   expect(screen.queryByText(/uses the whole site/)).not.toBeInTheDocument();
   expect(
     screen.queryByRole("button", { name: "Choose another site" }),
@@ -579,7 +576,7 @@ it("shows the off-map dam limit in the quote summary", () => {
   expect(screen.getByRole("button", { name: "Loan" })).toBeEnabled();
 });
 
-it("shows the available inherited dam capacity after another site is used", () => {
+it("offers the inherited dam after another site is used", () => {
   loadSimData("SF");
   const world = createWorld(
     LEGACY_DAM_TEST_SPEC,
@@ -612,7 +609,5 @@ it("shows the available inherited dam capacity after another site is used", () =
     expect.objectContaining({ tileId, hydroSiteId: "dutch-flat-us" }),
   ]);
   reviewNamedHydro(world.grids[0], "frontier:-3:-3", 1e6);
-  expect(
-    screen.getByText(/^1MW$/, { selector: ".projectQuoteTiming dd" }),
-  ).toBeVisible();
+  expect(screen.getByRole("heading", { name: /^1MW Hydro/ })).toBeVisible();
 });

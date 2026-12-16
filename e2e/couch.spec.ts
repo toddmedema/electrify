@@ -1641,10 +1641,10 @@ async function checkCouchPurchases(
   await review2.focus();
   await couch.input({ "101": ["confirm"], "202": ["confirm"] });
   const purchase1 = p1.getByRole("dialog", {
-    name: `Solar · ${megawatts}MW`,
+    name: `${megawatts}MW Solar`,
   });
   const purchase2 = p2.getByRole("dialog", {
-    name: `Solar · ${megawatts}MW`,
+    name: `${megawatts}MW Solar`,
   });
   await Promise.all([
     expect(purchase1).toBeVisible(),
@@ -1690,10 +1690,10 @@ async function checkCouchPurchases(
   await expect(
     purchase2.getByRole("table", { name: "Cash and loan comparison" }),
   ).toBeVisible();
-  await purchase2.getByRole("radio", { name: "Loan", exact: true }).check();
-  const combined = purchase2.getByRole("button", {
-    name: /^Connect & build ·/,
-  });
+  await expect(purchase2).toHaveAccessibleName(
+    `${megawatts}MW Solar + Connection`,
+  );
+  const combined = purchase2.getByRole("button", { name: "Loan", exact: true });
   await purchase1.getByRole("button", { name: "Loan", exact: true }).focus();
   await combined.focus();
   await couch.input({ "101": ["confirm"] });

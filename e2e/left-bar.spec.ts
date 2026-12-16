@@ -648,7 +648,7 @@ for (const theme of ["light", "dark"] as const) {
       })
       .click();
     await expect(
-      surface.getByRole("heading", { name: "Wind · 30MW", exact: true }),
+      surface.getByRole("heading", { name: "30MW Wind", exact: true }),
     ).toBeVisible();
     await expect(surface.getByText("Choose a highlighted site.")).toBeVisible();
     if (!desktop) {

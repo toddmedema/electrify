@@ -394,27 +394,9 @@ export async function buildTutorialProject(
   });
   if (checkProjectDetails) {
     const timing = picker.locator(".projectQuoteTiming");
-    await expect(timing.locator("dt")).toHaveCount(3);
-    const tops = await timing
-      .locator("dt")
-      .evaluateAll((nodes) =>
-        nodes.map((node) => node.getBoundingClientRect().top),
-      );
-    expect(tops).toEqual(Array(3).fill(tops[0]));
-    for (const [label, value] of [
-      ["Estimated online", /\w+ \d{4}/],
-      ["Fuel cost", /.+\/MWh/],
-      ["Direct emissions", /.+\/MWh/],
-    ] as const) {
-      const fact = timing.locator("div").filter({
-        has: page.getByText(label, { exact: true }),
-      });
-      await expect(fact.getByText(label, { exact: true })).toBeInViewport({
-        ratio: 1,
-      });
-      await expect(fact.locator("dd")).toHaveText(value);
-      await expect(fact.locator("dd")).toBeInViewport({ ratio: 1 });
-    }
+    await expect(timing.locator("dt")).toHaveText(["Online date"]);
+    await expect(timing.locator("dd")).toHaveText(/\w+ \d{4}/);
+    await expect(timing).toBeInViewport({ ratio: 1 });
     const comparison = picker.getByRole("table", {
       name: "Cash and loan comparison",
     });
@@ -449,7 +431,7 @@ export async function buildTutorialProject(
       await expect(payment).toHaveClass(/\btutorialTarget\b/);
     }
     const project = map.locator(".tileWorkspaceProject");
-    const online = project.getByText("Estimated online", { exact: true });
+    const online = project.getByText("Online date", { exact: true });
     await online.scrollIntoViewIfNeeded();
     await expect(online).toBeInViewport({ ratio: 1 });
     const geometry = await project.evaluate((element) => {

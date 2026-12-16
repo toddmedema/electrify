@@ -796,7 +796,7 @@ test("Mission 6 · read a shortage forecast and finish a new generator", async (
   await goal(page, "Get Oil online before August");
   await buildTutorialProject(page, "Oil", {
     openCatalogue: catalogue,
-    checkProjectDetails: { heading: "Oil · 50MW" },
+    checkProjectDetails: { heading: "50MW Oil" },
     guide: TUTORIAL_OIL,
   });
   await goal(page, "Keep the lights on through August");
