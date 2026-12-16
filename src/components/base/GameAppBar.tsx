@@ -524,7 +524,6 @@ export function GameAppBar(props: Props) {
         tutorialActions={props.tutorialActions}
         onEvidence={onEvidence}
       />
-      {narrowStatus && props.eventStatus}
       {/* Tutorials have no term goal to track; their own HUD carries the objective. */}
       {!isTutorial && !couchSeat && (
         <MissionSummary
@@ -538,7 +537,7 @@ export function GameAppBar(props: Props) {
           onCloseScenario={props.onCloseScenario}
         />
       )}
-      {!narrowStatus && props.eventStatus}
+      {props.eventStatus}
     </div>
   );
 
