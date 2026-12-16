@@ -931,11 +931,11 @@ test(
       await couch.input({}, [], {
         "202": { sticks: { rightStick: { x: 0, y: 1 } } },
       });
-      await expect.soft(calendar, motion).toHaveCSS("cursor", "none");
+      await expect(calendar).toHaveCSS("cursor", "none");
       await calendar.hover({ position: { x: 4, y: 4 } });
       await expect(calendar).not.toHaveCSS("cursor", "none");
       await couch.input({}, [], { "101": { dpadHorizontal: -1 } });
-      await expect.soft(calendar, motion).toHaveCSS("cursor", "none");
+      await expect(calendar).toHaveCSS("cursor", "none");
       await test.info().attach(`repair-proof:${motion}`, {
         body: "passed",
         contentType: "text/plain",
