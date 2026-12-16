@@ -250,6 +250,7 @@ export function facilityExpansionQuote(
       maxSize,
     );
   const cost = target.buildCost - current.buildCost;
+  const landCost = (target.landCost ?? 0) - (current.landCost ?? 0);
   const annualOperatingCostDelta =
     target.annualOperatingCost - current.annualOperatingCost;
   const costPerStartDelta =
@@ -262,6 +263,9 @@ export function facilityExpansionQuote(
         ((target.peakWh ?? 0) - (current.peakWh ?? 0)),
   );
   if (
+    !Number.isFinite(landCost) ||
+    landCost < 0 ||
+    landCost > cost ||
     cost > MAX_FACILITY_EXPANSION_COST ||
     yearsToBuild > MAX_EXPANSION_CONSTRUCTION_YEARS ||
     ![cost, yearsToBuild, targetPeakW].every(
@@ -295,6 +299,7 @@ export function facilityExpansionQuote(
     game.date.month,
     projectSequence,
     facility.minuteCreated,
+    landCost,
   ]);
   const ready: ReadyFacilityExpansionQuote = {
     status: "ready",
@@ -307,6 +312,7 @@ export function facilityExpansionQuote(
     targetPeakW,
     ...(isStorage(facility) ? { targetPeakWh: targetSize } : {}),
     cost,
+    landCost,
     amountDue: cost,
     yearsToBuild,
     yearsToBuildLeft: yearsToBuild,
@@ -383,6 +389,11 @@ export function completeFacilityExpansion(
     facility.peakWh = expansion.targetPeakWh;
   facility.peakW = expansion.targetPeakW;
   facility.buildCost += expansion.cost;
+  const { startsMinute, cost, landCost } = expansion;
+  facility.completedExpansions = [
+    ...(facility.completedExpansions ?? []),
+    { startsMinute, cost, landCost },
+  ];
   if (expansion.loan && expansion.loan.loanAmountLeft > 0) {
     (facility.expansionLoans ??= []).push(expansion.loan);
   }
@@ -500,7 +511,49 @@ export function validFacilityExpansion(
       ) > facility.buildCost)
   )
     return false;
+  const completed = facility.completedExpansions;
   const raw = facility.expansionInProgress;
+  if (
+    completed !== undefined &&
+    (!Array.isArray(completed) ||
+      !completed.length ||
+      facility.yearsToBuildLeft !== 0 ||
+      completed.length > (facility.expansionSequence ?? 0) - Number(!!raw))
+  )
+    return false;
+  let invested = 0;
+  let earliest = Math.max(0, facility.minuteCreated);
+  for (const addition of completed ?? []) {
+    if (
+      !addition ||
+      typeof addition !== "object" ||
+      Array.isArray(addition) ||
+      Object.keys(addition).length !== 3 ||
+      !Number.isSafeInteger(addition.startsMinute) ||
+      addition.startsMinute % TICK_MINUTES !== 0 ||
+      addition.startsMinute < earliest ||
+      addition.startsMinute > game.date.minute ||
+      !Number.isFinite(addition.cost) ||
+      addition.cost <= 0 ||
+      addition.cost > MAX_FACILITY_EXPANSION_COST ||
+      !Number.isFinite(addition.landCost) ||
+      addition.landCost < 0 ||
+      addition.landCost > addition.cost
+    )
+      return false;
+    earliest = addition.startsMinute;
+    invested += addition.cost;
+  }
+  if (
+    invested > 0 &&
+    invested + (facility.landCost ?? 0) > facility.buildCost * (1 + 1e-9)
+  )
+    return false;
+  if (
+    facility.acquiredExpansion &&
+    invested !== facility.acquiredExpansion.investedCapital
+  )
+    return false;
   if (raw === undefined) return true;
   if (!raw || typeof raw !== "object" || Array.isArray(raw)) return false;
   const allowed = [
@@ -509,6 +562,7 @@ export function validFacilityExpansion(
     "targetPeakW",
     "targetPeakWh",
     "cost",
+    "landCost",
     "loan",
     "annualOperatingCostDelta",
     "costPerStartDelta",
@@ -536,6 +590,7 @@ export function validFacilityExpansion(
     return false;
   if (
     ![
+      raw.landCost,
       raw.annualOperatingCostDelta,
       raw.costPerStartDelta,
       raw.startsMinute,
@@ -561,6 +616,9 @@ export function validFacilityExpansion(
     raw.targetPeakW <= facility.peakW ||
     raw.yearsToBuild > MAX_EXPANSION_CONSTRUCTION_YEARS ||
     raw.yearsToBuildLeft > raw.yearsToBuild ||
+    raw.startsMinute < earliest ||
+    raw.startsMinute % TICK_MINUTES !== 0 ||
+    raw.landCost > raw.cost ||
     raw.startsMinute > game.date.minute ||
     typeof raw.quoteKey !== "string" ||
     !raw.quoteKey.length ||
@@ -620,18 +678,18 @@ export function validFacilityExpansion(
   if (!Array.isArray(reviewed)) return false;
   if (raw.loan !== undefined) {
     if (
-      reviewed.length !== 19 ||
+      reviewed.length !== 20 ||
       !validFacilityExpansionLoan(raw.loan, game.date.minute) ||
       raw.loan.startsMinute !== raw.startsMinute ||
-      reviewed[17] !== raw.loan.interestRate ||
-      reviewed[18] !== raw.loan.months ||
+      reviewed[18] !== raw.loan.interestRate ||
+      reviewed[19] !== raw.loan.months ||
       raw.loan.months !== facilityLoanMonths(facility.lifespanYears) ||
       raw.loan.loanAmountTotal !==
         purchaseTerms(raw.cost, true, raw.loan.interestRate, raw.loan.months)
           .loanAmount
     )
       return false;
-  } else if (![16, 17].includes(reviewed.length)) {
+  } else if (reviewed.length !== 18) {
     return false;
   }
   const same = (actual: unknown, expected: number) =>
@@ -650,7 +708,8 @@ export function validFacilityExpansion(
     reviewed[4] !== raw.targetPeakW ||
     reviewed[5] !== raw.cost ||
     reviewed[15] !== raw.projectSequence ||
-    (reviewed.length >= 17 && reviewed[16] !== facility.minuteCreated) ||
+    reviewed[16] !== facility.minuteCreated ||
+    reviewed[17] !== raw.landCost ||
     reviewed[13] !== projectContext.date.year ||
     reviewed[14] !== projectContext.date.month ||
     reviewed[6] !== raw.yearsToBuild ||

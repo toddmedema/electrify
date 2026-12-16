@@ -143,7 +143,7 @@ function computeUpcomingStoryEvents(
         facility.peakW,
         facility.yearsToBuildLeft > 0,
         facility.paused,
-        facility.minuteOperational,
+        facility.renewal?.minute ?? facility.minuteOperational,
       ].join(":"),
     )
     .join("|");

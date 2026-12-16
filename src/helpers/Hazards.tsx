@@ -1,3 +1,4 @@
+import { assetSeller, utilityMarketFor } from "./UtilityMarket";
 import {
   ActiveWorldEventType,
   DateType,
@@ -188,20 +189,34 @@ export function replacementValue(
   facility: FacilityOperatingType,
   game: GameType,
 ): number {
-  const buildCost = Math.max(
+  const additions = facility.completedExpansions ?? [];
+  const original = Math.max(
     0,
-    (facility.buildCost || 0) - (facility.landCost ?? 0),
+    (facility.buildCost || 0) -
+      (facility.landCost ?? 0) -
+      additions.reduce((sum, addition) => sum + addition.cost, 0),
   );
-  if (!hasEconomy()) {
-    return buildCost;
+  const now = hasEconomy()
+    ? getInflationIndex(game.date, game.startingYear, game.seed)
+    : undefined;
+  const indexed = (cost: number, minute: number) => {
+    if (now === undefined) return cost;
+    const date = getDateFromMinute(minute, game.startingYear);
+    const then = getInflationIndex(date, game.startingYear, game.seed);
+    return then > 0 ? cost * (now / then) : cost;
+  };
+  // Seller equipment is quoted at the market opening, even for later acquisitions.
+  const openingQuote =
+    facility.startingAssetId &&
+    assetSeller(utilityMarketFor(game), facility.startingAssetId);
+  let value = indexed(
+    original,
+    openingQuote ? 0 : Math.max(0, facility.minuteCreated || 0),
+  );
+  for (const addition of additions) {
+    value += indexed(addition.cost - addition.landCost, addition.startsMinute);
   }
-  const created = getDateFromMinute(
-    Math.max(0, facility.minuteCreated || 0),
-    game.startingYear,
-  );
-  const then = getInflationIndex(created, game.startingYear, game.seed);
-  const now = getInflationIndex(game.date, game.startingYear, game.seed);
-  return then > 0 ? buildCost * (now / then) : buildCost;
+  return value;
 }
 
 /** One solar facility's damage from a hailstorm. */

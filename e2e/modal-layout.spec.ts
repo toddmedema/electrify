@@ -214,7 +214,13 @@ for (const theme of ["light", "dark"]) {
         .getByRole("button", { name: "Never mind", exact: true })
         .click();
       await expect(dialog).toHaveCount(0);
-      await row.locator(".facilityRetrofit button").click();
+      await expect(
+        row.getByRole("button", { name: /^Retrofit/ }),
+      ).toBeVisible();
+      await row
+        .getByRole("button", { name: /^Add cold-weather package/ })
+        .click();
+      await expect(dialog).toContainText("Add cold-weather package to");
       await expectDialogToFit(dialog);
       await reviewScreenshot(page, {
         path: info.outputPath("retrofit.png"),

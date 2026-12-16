@@ -629,6 +629,8 @@ interface SharedOperatingType
   extends LoanInfo, LifetimeTotals, ConstructionEmissions {
   /** Added capacity stays unavailable until this project completes. */
   expansionInProgress?: FacilityExpansionInProgressType;
+  /** Nominal additions included in buildCost, priced separately from the original equipment. */
+  completedExpansions?: FacilityExpansionCapital[];
   /** Outstanding loans from completed capacity projects. */
   expansionLoans?: FacilityExpansionLoanType[];
   /** Last started expansion identity, retained after cancellation and completion. */
@@ -655,6 +657,9 @@ interface SharedOperatingType
   minuteCreated: number; // That the user clicked buy, not construction complete
   // Set when construction completes; absent while the facility is still being built.
   minuteOperational?: number;
+  /** Renewal resets equipment age without changing the site's opening or purchase price.
+   * Prior depreciation not covered by the work stays off the books. */
+  renewal?: { minute: number; retainedDepreciation: number };
   // Absent until the player first toggles it
   paused?: boolean;
   // The game's inflation index on the day it was bought, which its quoted O&M, variable O&M and
@@ -1409,6 +1414,11 @@ export interface WeatherHazardProfileType {
   source: string;
 }
 
+export interface RenewFacilityAction {
+  facilityId: number;
+  quotedCost: number;
+}
+
 /** The action payload for upgrading or repowering a standing facility. */
 export interface RetrofitFacilityAction {
   facilityId: number;
@@ -1437,16 +1447,21 @@ export interface FacilityExpansionLoanType extends LoanInfo {
 }
 
 /** Size-dependent additions only: identity, age, efficiency and stored energy stay put. */
-export interface FacilityExpansionInProgressType extends ConstructionEmissions {
+export interface FacilityExpansionCapital {
+  startsMinute: number;
+  cost: number;
+  landCost: number;
+}
+
+export interface FacilityExpansionInProgressType
+  extends ConstructionEmissions, FacilityExpansionCapital {
   projectSequence: number;
   targetSize: number;
   targetPeakW: number;
   targetPeakWh?: number;
-  cost: number;
   loan?: FacilityExpansionLoanType;
   annualOperatingCostDelta: number;
   costPerStartDelta: number;
-  startsMinute: number;
   yearsToBuild: number;
   yearsToBuildLeft: number;
   quoteKey: string;

@@ -1,3 +1,5 @@
+import { MINUTES_PER_MONTH } from "../helpers/DateTime";
+import { retrofitCost } from "../helpers/Retrofit";
 import "../Store";
 import { mkdtempSync, rmSync } from "fs";
 import { tmpdir } from "os";
@@ -1320,6 +1322,31 @@ test("every difficulty can be chosen and mirrored for a co-op game", () => {
     ).toBe(true);
   }
 });
+
+test.each([false, true])(
+  "settles a retrofit once in co-op (one tick in transit: %s)",
+  (advance) => {
+    const world = create(2);
+    for (const player of [0, 1])
+      command(world, player, { kind: "speed", speed: "NORMAL" });
+    const wind = world.grids[0].facilities.find((f) => f.fuel === "Wind")!;
+    wind.minuteOperational = -20 * 12 * MINUTES_PER_MONTH;
+    const quotedCost = retrofitCost(wind, world.grids[0])!;
+    if (advance) stepWorld(world);
+    const before = currentTick(world.grids[0])!;
+    expect(
+      command(world, 0, {
+        kind: "action",
+        name: "renewFacility",
+        payload: { facilityId: wind.id, quotedCost },
+      }),
+    ).toBeUndefined();
+    const after = currentTick(world.grids[0])!;
+    expect(after.cash).toBeCloseTo(before.cash - quotedCost);
+    expect(after.expensesOM).toBeCloseTo(before.expensesOM + quotedCost);
+    expect(after.netWorth).toBeLessThanOrEqual(before.netWorth + 0.01);
+  },
+);
 
 test("selling instant Hydro leaves no retired reservoir during shared setup", () => {
   const world = createWorld(

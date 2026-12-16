@@ -569,3 +569,25 @@ for (const theme of ["light"] as const) {
     await expect(group).toHaveText(summary);
   });
 }
+
+test("Retrofit reviews the cost and resets only the selected facility's age", async ({
+  page,
+}) => {
+  await page.goto("/?scenario=104");
+  await page.getByRole("button", { name: "Start game", exact: true }).click();
+  await openFleet(page);
+  const row = page.locator('.facilityRow[data-facility="Oil"]:visible');
+  await row.locator(".facilityDisclosure").click();
+  const operation = row.getByRole("region", { name: "Operation" });
+  await expect(operation).toContainText("25 / 30 yr");
+  const offer = operation.getByRole("button", { name: /^Retrofit / });
+  await offer.click();
+  const review = page.getByRole("dialog", { name: "Retrofit Oil?" });
+  await review.getByRole("button", { name: "Cancel" }).click();
+  await expect(operation).toContainText("25 / 30 yr");
+  await offer.click();
+  await review.getByRole("button", { name: /^Pay / }).click();
+  await expect(operation).toContainText("0 / 30 yr");
+  await expect(offer).toHaveCount(0);
+  await expect(operation).toBeFocused();
+});
