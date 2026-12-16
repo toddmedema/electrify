@@ -559,6 +559,14 @@ test(
     await expect
       .poll(async () => (await readCouchRoomView(first))?.game?.date.minute)
       .toBeGreaterThan(minute);
+    // The shared calendar's date takes the wider readout gap beside the dial.
+    const dial = await page
+      .locator(".couchCalendar .gameClockFace")
+      .boundingBox();
+    const date = await page
+      .locator(".couchCalendar .gameClockReadout")
+      .boundingBox();
+    expect(date && dial && date.x - (dial.x + dial.width)).toBeCloseTo(12, 1);
   },
 );
 
