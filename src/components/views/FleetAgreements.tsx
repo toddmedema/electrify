@@ -1,6 +1,11 @@
 import { ListItem } from "@mui/material";
 import { DragHandleGlyph } from "../base/Glyphs";
-import { DragDropContext, Draggable, Droppable } from "@hello-pangea/dnd";
+import {
+  type Sensor,
+  DragDropContext,
+  Draggable,
+  Droppable,
+} from "@hello-pangea/dnd";
 import type { GameType, ReprioritizePowerAgreementAction } from "../../Types";
 import {
   agreementDate,
@@ -15,12 +20,12 @@ import { gameUtilityBranding } from "../../helpers/UtilityBranding";
 
 export default function FleetAgreements({
   game,
-  onBeforeKeyboardDrag,
+  sensors,
   onDragStart,
   onDragEnd,
 }: {
   game: GameType;
-  onBeforeKeyboardDrag: () => void;
+  sensors: Sensor[];
   onDragStart: () => void;
   onDragEnd: (move: ReprioritizePowerAgreementAction | null) => void;
 }) {
@@ -52,9 +57,8 @@ export default function FleetAgreements({
         </span>
       </div>
       <DragDropContext
-        onBeforeCapture={({ mode }) => {
-          if (mode === "SNAP") onBeforeKeyboardDrag();
-        }}
+        enableDefaultSensors={false}
+        sensors={sensors}
         onBeforeDragStart={onDragStart}
         // Keep the top and bottom visible rows reachable before a short Fleet pane scrolls.
         autoScrollerOptions={{ startFromPercentage: 0.12 }}

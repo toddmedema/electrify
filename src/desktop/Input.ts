@@ -680,8 +680,19 @@ export function startDesktopInput(
 
       if (!button && inGame) {
         const digitalPan = digitalMapPan(frame.actions);
-        if (tool) scrollControllerPane(tool, rightStick?.y ?? digitalPan.y);
-        else if (viewport && !direction) {
+        if (tool) {
+          const scroller = scrollControllerPane(
+            tool,
+            rightStick?.y ?? digitalPan.y,
+          );
+          // The player scrolled away from focus. A chart resize mustn't pull
+          // them back until they move focus again.
+          if (scroller?.contains(document.activeElement)) {
+            revealObserver?.disconnect();
+            if (revealFrame !== undefined) cancelAnimationFrame(revealFrame);
+            revealFrame = undefined;
+          }
+        } else if (viewport && !direction) {
           const leftAim = aimWithDirections ? leftStick : undefined;
           const stick =
             leftAim &&

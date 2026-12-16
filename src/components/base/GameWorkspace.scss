@@ -214,6 +214,14 @@
 }
 
 .gameToolBody {
+  // Charts and forecasts can resize after scroll restoration. Browser anchoring
+  // would move the saved offset a second time as that content settles.
+  &,
+  .scrollable,
+  .customerProgramsBody {
+    overflow-anchor: none;
+  }
+
   container: game-tool / inline-size;
   flex: 1 1 0;
   min-height: 0;

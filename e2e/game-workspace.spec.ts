@@ -596,10 +596,10 @@ test("Build and Programs restore selections and scrolling across compact tools",
   await expect(page.locator("#buildNav")).toHaveCSS("color", closedColor);
 });
 
-test("Insights and Events reopen at the scroll position the player left", async ({
+test("Map tools reopen at the scroll position the player left", async ({
   page,
 }) => {
-  // Short enough that both panes overflow on every project; a phone's Events sheet holds
+  // Short enough that all five panes overflow on every project; a phone's Events sheet holds
   // only the upcoming card and an empty history at the start of a run.
   await page.setViewportSize({
     width: page.viewportSize()!.width,
@@ -638,10 +638,9 @@ test("Insights and Events reopen at the scroll position the player left", async 
     await page.locator(nav).click();
     await expect(page.locator(".gameToolPanel:visible")).toHaveCount(0);
     await page.locator(nav).click();
-    await expect.configure({ soft: true })
+    await expect
       .poll(() => scroller.evaluate((element) => element.scrollTop), {
         message: pane,
-        timeout: 2500,
       })
       .toBe(left);
     await page.locator(nav).click();
