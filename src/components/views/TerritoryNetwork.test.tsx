@@ -1441,6 +1441,42 @@ it.each([360, 900])(
   },
 );
 
+it("clears a rejected connection after Connect & build succeeds on the same tile", async () => {
+  const game = ready();
+  const site = connectableHills(game);
+  const { store, dispatch } = show(game, 900);
+  inspect(site);
+  dispatch.mockImplementationOnce(() => {
+    throw new Error("Connection rejected");
+  });
+  fireEvent.click(
+    within(surface()).getByRole("button", { name: /^Connect \(/ }),
+  );
+  expect(await within(surface()).findByRole("alert")).toHaveTextContent(
+    "Connection rejected",
+  );
+  expect(ownsRegionalTile(store.getState().game, site)).toBe(false);
+
+  await openProjectPlanner(
+    within(surface()).getByRole("button", { name: "Connect & build" }),
+  );
+  fireEvent.click(
+    within(catalogue()).getByRole("button", {
+      name: "Review purchase of Wind",
+    }),
+  );
+  fireEvent.click(within(surface()).getByRole("button", { name: "Cash" }));
+  await waitFor(() =>
+    expect(surface()).toHaveTextContent("Under construction"),
+  );
+  expect(ownsRegionalTile(store.getState().game, site)).toBe(true);
+  expect(store.getState().game.facilities).toContainEqual(
+    expect.objectContaining({ name: "Wind", tileId: site }),
+  );
+  expect(inspectButton(site)).toHaveAttribute("aria-pressed", "true");
+  expect(within(surface()).queryByRole("alert")).not.toBeInTheDocument();
+});
+
 it("offers no project on a tile while its connection is being built", async () => {
   const game = ready();
   const site = connectableHills(game);
