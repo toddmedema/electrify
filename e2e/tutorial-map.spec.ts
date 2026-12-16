@@ -748,14 +748,19 @@ test("Mission 6 · reviewing Generators preserves the desktop project and site",
   }
 });
 
-test("Mission 6 · read a shortage forecast and finish a new generator", async ({
-  page,
-}, info) => {
+for (const plant of ["Oil", "Wind"] as const) {
+  test(`Mission 6 · read a shortage forecast and finish a new generator (${plant})`, async ({
+    page,
+  }, info) => {
+    await finishAugust(page, !!info.project.use.hasTouch, plant);
+  });
+}
+async function finishAugust(page: Page, touch: boolean, plant: "Oil" | "Wind") {
   test.setTimeout(90000);
   await page.addInitScript(() => {
     localStorage.setItem("eventHistoryFilters", JSON.stringify(["BLACKOUTS"]));
   });
-  await startMission(page, 5, info.project.use.hasTouch ? "dark" : "light");
+  await startMission(page, 5, touch ? "dark" : "light");
   await expect(
     tutorialMap(page).locator("canvas.territory3DCanvas"),
   ).toHaveAttribute("data-renderer", "ready");
@@ -775,12 +780,7 @@ test("Mission 6 · read a shortage forecast and finish a new generator", async (
   await next(page);
   await goal(page, "Open Build");
   await action(page, "Build");
-  await goal(
-    page,
-    info.project.use.hasTouch
-      ? "Set Power to 50 MW"
-      : "Set Generators to 50 MW",
-  );
+  await goal(page, touch ? "Set Power to 50 MW" : "Set Generators to 50 MW");
   // The lesson advances before the Build panel can finish opening.
   const catalogue = tutorialMap(page).locator(
     ".desktopBuildRail:visible, .tileWorkspaceBuilding:visible",
@@ -805,9 +805,11 @@ test("Mission 6 · read a shortage forecast and finish a new generator", async (
       exact: true,
     }),
   ).toBeEnabled();
-  await buildTutorialProject(page, "Oil", {
+  await buildTutorialProject(page, plant, {
     openCatalogue: catalogue,
-    checkProjectDetails: { heading: "50MW Oil" },
+    checkProjectDetails: {
+      heading: plant === "Oil" ? "50MW Oil" : "100MW Wind",
+    },
     guide: TUTORIAL_OIL,
   });
   await goal(page, "Keep the lights on through August");
@@ -835,7 +837,7 @@ test("Mission 6 · read a shortage forecast and finish a new generator", async (
     page.getByRole("button", { name: "Filter event history, Blackouts" }),
   ).toBeVisible();
   const opening = page.getByRole("button", {
-    name: /Construction complete: Oil.*Show on map/,
+    name: new RegExp(`Construction complete: ${plant}.*Show on map`),
   });
   await expect(opening).toBeVisible();
   await expect(opening).toHaveClass(/tutorialTarget/);
@@ -913,7 +915,7 @@ test("Mission 6 · read a shortage forecast and finish a new generator", async (
   });
   await handoff.getByRole("button", { name: "Next chapter" }).click();
   await expect(hud(page)).toContainText("Chapter 7: Trade");
-});
+}
 
 async function signValleyAgreement(page: Page) {
   await action(page, "Trade");

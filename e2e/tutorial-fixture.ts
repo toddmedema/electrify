@@ -319,7 +319,7 @@ export async function buildTutorialProject(
       catalogue.getByRole("button", {
         name: /^(Choose sites|Select site) for /,
       }),
-    ).toHaveCount(1);
+    ).toHaveCount(guide.alternative ? 2 : 1);
     await expect(catalogue.getByRole("slider")).toHaveCount(0);
   }
   if (size) await setMapProjectCapacity(catalogue, storage, size);
@@ -336,7 +336,7 @@ export async function buildTutorialProject(
     // The lesson's site comes from the seeded board of its own city, not from a fixed ID.
     const site = tutorialGuideSite(
       await tutorialGameAtGuide(page, guide),
-      guide,
+      guide.alternative?.name === name ? guide.alternative : guide,
     );
     expect(site, "a connected, vacant site for the lesson").toBeDefined();
     await expect(sites).toHaveCount(1);

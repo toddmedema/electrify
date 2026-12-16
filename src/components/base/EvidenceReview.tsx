@@ -29,7 +29,12 @@ export function EvidenceReview({
             sx={{ transform: open ? "rotate(180deg)" : undefined }}
           />
         }
-        sx={{ minHeight: 44 }}
+        sx={{
+          minHeight: 44,
+          textTransform: "none",
+          justifyContent: "flex-start",
+          pl: 0,
+        }}
       >
         {label}
       </Button>

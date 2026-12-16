@@ -20,6 +20,9 @@ it.each([true, false])(
       </Provider>
     );
     const view = render(show("electricity.pauseSolar"));
+    expect(
+      screen.getByRole("group", { name: /Will Coal cover demand alone/ }),
+    ).toBeVisible();
     fireEvent.click(screen.getByRole("button", { name: "Yes" }));
     expect(screen.getByRole("button", { name: "Yes" })).toHaveAttribute(
       "aria-pressed",
@@ -30,28 +33,29 @@ it.each([true, false])(
     expect(screen.queryByText(/You predicted/)).toBeNull();
     view.rerender(show("electricity.resumeSolar"));
     expect(
+      screen.getByText("You predicted Coal would cover demand."),
+    ).toBeVisible();
+    expect(
       screen.getByText(
         short
-          ? "You predicted Coal would cover demand. Coal alone fell short."
-          : "You predicted Coal would cover demand. Coal covered demand.",
+          ? "Forecast: Coal alone would fall short."
+          : "Forecast: Coal would cover demand.",
       ),
     ).toBeVisible();
   },
 );
 it("lets players skip forecasting and change a choice without changing dispatch", () => {
-  const view = render(
-    <TutorialPrediction step="generators.openBuild" reviewing={false} />,
+  const game = createGame({ scenarioId: 2, seed: 249003 });
+  const store = configureStore({ reducer: { game: () => game } });
+  const show = (step: TutorialStepId) => (
+    <Provider store={store}>
+      <TutorialPrediction step={step} reviewing={false} />
+    </Provider>
   );
-  view.rerender(
-    <TutorialPrediction
-      step="generators.watchConstruction"
-      reviewing={false}
-    />,
-  );
+  const view = render(show("generators.openBuild"));
+  view.rerender(show("generators.watchConstruction"));
   expect(screen.queryByText(/You predicted/)).toBeNull();
-  view.rerender(
-    <TutorialPrediction step="storage.inspectCharge" reviewing={false} />,
-  );
+  view.rerender(show("storage.inspectCharge"));
   fireEvent.click(screen.getByRole("button", { name: "No" }));
   fireEvent.click(screen.getByRole("button", { name: "Yes" }));
   expect(screen.getByRole("button", { name: "No" })).toHaveAttribute(
@@ -75,5 +79,8 @@ it("compares the stored energy after the dispatch experiment", () => {
   view.rerender(show("storage.prepareChallenge"));
   expect(
     screen.getByText(/You predicted Pumped Hydro wouldn’t charge/),
-  ).toHaveTextContent(formatWattHours(hydro.currentWh));
+  ).toBeVisible();
+  expect(screen.getByText(/Charge stayed at/)).toHaveTextContent(
+    formatWattHours(hydro.currentWh),
+  );
 });

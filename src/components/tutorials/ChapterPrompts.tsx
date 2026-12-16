@@ -361,7 +361,7 @@ export const chapterPrompts: Record<
     },
     action: "Choose a plant for August",
     content: (
-      <TutorialPrompt text="Compare 50 MW of Oil with 100 MW of Wind. Oil burns fuel. Wind costs more to build and its output varies. Which will cover the peak? Check the opening date on the marked site." />
+      <TutorialPrompt text="Compare 50 MW of Oil with 100 MW of Wind. Oil burns fuel. Wind costs more to build and its output varies. Check the opening date, then test your choice in Insights after buying." />
     ),
   },
   "forecasting.coverAugust": {

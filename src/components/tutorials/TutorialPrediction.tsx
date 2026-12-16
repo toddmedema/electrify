@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useId, useState } from "react";
 import { Button } from "@mui/material";
 import { useAppSelector } from "../../Store";
 import { STORAGE_DEMO_HYDRO } from "../../data/StorageTutorial";
@@ -13,8 +13,14 @@ type Experiment = {
   question: string;
   choices: [string, string];
   predictions: [string, string];
-  result: (game: GameType) => string | undefined;
+  result: (game: GameType, initialWh?: number) => string | undefined;
 };
+function storedEnergy(game: GameType) {
+  const hydro = game.facilities.find(
+    (f) => f.startingAssetId === STORAGE_DEMO_HYDRO,
+  );
+  return hydro && isStorage(hydro) ? hydro.currentWh : undefined;
+}
 const experiments: Experiment[] = [
   {
     ask: "electricity.pauseSolar",
@@ -26,8 +32,8 @@ const experiments: Experiment[] = [
       const tick = currentTick(game);
       if (!tick) return;
       return tick.supplyW < tick.demandW
-        ? "Coal alone fell short."
-        : "Coal covered demand.";
+        ? "Forecast: Coal alone would fall short."
+        : "Forecast: Coal would cover demand.";
     },
   },
   {
@@ -56,12 +62,12 @@ const experiments: Experiment[] = [
     question: "If Coal runs first, will Pumped Hydro charge?",
     choices: ["Yes", "No"],
     predictions: ["Pumped Hydro would charge", "Pumped Hydro wouldn’t charge"],
-    result(game) {
-      const hydro = game.facilities.find(
-        (f) => f.startingAssetId === STORAGE_DEMO_HYDRO,
-      );
-      if (!hydro || !isStorage(hydro)) return;
-      return "Pumped Hydro stored " + formatWattHours(hydro.currentWh) + ".";
+    result(game, initialWh) {
+      const current = storedEnergy(game);
+      if (current === undefined || initialWh === undefined) return;
+      if (current === initialWh)
+        return "Charge stayed at " + formatWattHours(current) + ".";
+      return `Charge ${current > initialWh ? "rose" : "fell"} from ${formatWattHours(initialWh)} to ${formatWattHours(current)}.`;
     },
   },
 ];
@@ -74,30 +80,55 @@ export default function TutorialPrediction({
   step?: TutorialStepId;
   reviewing: boolean;
 }) {
+  const questionId = useId();
   const [answer, setAnswer] = useState<{
     experiment: Experiment;
     choice: string;
+    initialWh?: number;
   }>();
   if (reviewing || !step) return null;
   if (answer?.experiment.observe === step) return <Observation {...answer} />;
   const experiment = experiments.find((item) => item.ask === step);
   if (!experiment) return null;
   return (
+    <Question
+      {...{ experiment, questionId }}
+      selected={answer?.experiment === experiment ? answer.choice : undefined}
+      choose={(choice, initialWh) =>
+        setAnswer({ experiment, choice, initialWh })
+      }
+    />
+  );
+}
+function Question({
+  experiment,
+  questionId,
+  selected,
+  choose,
+}: {
+  experiment: Experiment;
+  questionId: string;
+  selected?: string;
+  choose: (choice: string, initialWh?: number) => void;
+}) {
+  const initialWh = useAppSelector(({ game }) =>
+    experiment.ask === "storage.inspectCharge" ? storedEnergy(game) : undefined,
+  );
+  return (
     <div
       className="tutorialPrediction"
       role="group"
-      aria-label="Optional prediction"
+      aria-labelledby={questionId}
     >
-      <span>{experiment.question} (optional)</span>
+      <span id={questionId}>{experiment.question} (optional)</span>
       <div>
         {experiment.choices.map((choice) => (
           <Button
             key={choice}
+            aria-describedby={questionId}
             size="small"
-            aria-pressed={
-              answer?.experiment === experiment && answer.choice === choice
-            }
-            onClick={() => setAnswer({ experiment, choice })}
+            aria-pressed={selected === choice}
+            onClick={() => choose(choice, initialWh)}
           >
             {choice}
           </Button>
@@ -109,15 +140,21 @@ export default function TutorialPrediction({
 function Observation({
   experiment,
   choice,
+  initialWh,
 }: {
   experiment: Experiment;
   choice: string;
+  initialWh?: number;
 }) {
-  const result = useAppSelector(({ game }) => experiment.result(game));
+  const result = useAppSelector(({ game }) =>
+    experiment.result(game, initialWh),
+  );
   return result ? (
     <p className="tutorialObservation">
+      <strong>{result}</strong>
+      <br />
       You predicted {experiment.predictions[experiment.choices.indexOf(choice)]}
-      . {result}
+      .
     </p>
   ) : null;
 }
