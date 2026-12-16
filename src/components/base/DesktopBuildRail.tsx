@@ -218,6 +218,8 @@ export default function DesktopBuildRail({
   buildGuide,
   busy,
   focusRequest,
+  pinned,
+  onTogglePin,
   onGeneratorPowerCommit,
   onStorageEnergyCommit,
   onProject,
@@ -231,6 +233,8 @@ export default function DesktopBuildRail({
   buildGuide?: TutorialBuildGuide;
   busy: boolean;
   focusRequest: number;
+  pinned?: boolean;
+  onTogglePin?: () => void;
   onGeneratorPowerCommit?: (watts: number) => void;
   onStorageEnergyCommit?: (wattHours: number) => void;
   onProject?: (project: ProjectSelection | undefined) => void;
@@ -862,6 +866,17 @@ export default function DesktopBuildRail({
     >
       {!buildGuide?.storage && showSizeControls && (
         <div className="desktopBuildSizing">{sizeControl(false)}</div>
+      )}
+      {onTogglePin && (
+        <div className="desktopBuildSizing">
+          <Button
+            className="desktopBuildSize"
+            aria-label={pinned ? "Unpin build rail" : "Pin build rail"}
+            onClick={onTogglePin}
+          >
+            {pinned ? "Unpin" : "Pin"}
+          </Button>
+        </div>
       )}
       <span className="srOnly" id={previewHintId}>
         Press Right Arrow to enter the technology preview, then Tab to move
