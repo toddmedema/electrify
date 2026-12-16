@@ -14,7 +14,7 @@ import userEvent from "@testing-library/user-event";
 import { Provider } from "react-redux";
 import cardReducer, { initialCard, navigate } from "../../reducers/Card";
 import gameReducer from "../../reducers/Game";
-import uiReducer from "../../reducers/UI";
+import uiReducer, { setPlanningMonth } from "../../reducers/UI";
 import settingsReducer, { initialSettings } from "../../reducers/Settings";
 import type { GameType, SettingsType } from "../../Types";
 import { createWorld } from "../../multiplayer/World";
@@ -215,6 +215,37 @@ afterEach(() => {
   resize(originalWidth);
   jest.restoreAllMocks();
 });
+
+it.each([360, 1280])(
+  "reopens the pinned month and resumes a storage draft at %ipx",
+  async (width) => {
+    const app = setup(width, {}, createGame({ scenarioId: 108, seed: 263 }));
+    act(() => {
+      app.store.dispatch(setPlanningMonth(43));
+    });
+    await app.user.click(app.action("Build"));
+    await app.user.click(await screen.findByRole("tab", { name: "Storage" }));
+    await app.user.click(
+      screen.getByRole("button", {
+        name: "View Aug 2026 · Lowest reserve in Insights",
+      }),
+    );
+    expect(await screen.findByText("Insight charts")).toBeVisible();
+    expect(app.store.getState().ui.evidenceRequest?.target).toMatchObject({
+      planningMonth: 43,
+      layer: "SPARE_CAPACITY",
+    });
+    await app.user.click(screen.getByRole("button", { name: "Back to Build" }));
+    expect(
+      await screen.findByRole("tab", { name: "Storage", selected: true }),
+    ).toBeVisible();
+    await app.user.click(screen.getByRole("button", { name: "Unpin month" }));
+    expect(screen.queryByRole("group", { name: "Pinned month" })).toBeNull();
+    expect(
+      screen.getByRole("tab", { name: "Storage", selected: true }),
+    ).toBeVisible();
+  },
+);
 
 it.each([390, 1280])(
   "keeps the regional map mounted through Fleet and Build at %ipx",

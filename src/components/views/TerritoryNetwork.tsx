@@ -283,9 +283,11 @@ function TileNetwork(props: Props) {
   React.useEffect(() => {
     if (!reviewingBuildPower) setReviewCatalogueDismissed(false);
   }, [reviewingBuildPower]);
-  // Review swaps only the visible controls. Resume brings back the live project and quote.
+  // Tutorial review and pinned forecasts keep the site, size and draft while the builder is hidden.
   const retainingProject =
-    planning && !projectPending && reviewedStep !== undefined;
+    planning &&
+    !projectPending &&
+    (reviewedStep !== undefined || !!panel?.reviewingPlan);
   const showingLiveProject = planning && !retainingProject;
   const reviewingPowerCatalogue =
     reviewingBuildPower && !desktopRail && !projectPending;
