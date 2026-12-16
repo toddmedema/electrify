@@ -19,6 +19,7 @@ import { LEGACY_CAMPAIGN_ID } from "../../data/LegacyCampaign";
 import { LEGACY_HYDRO_SITES } from "../../data/LegacyEra";
 import {
   TUTORIAL_SOLAR,
+  TUTORIAL_OIL,
   type TutorialBuildGuide,
 } from "../../data/TutorialMap";
 import { hasVisibleEscapeOverlay } from "./VisibleEscapeOverlay";
@@ -1172,4 +1173,17 @@ it("keeps First Falls at 750 kW on wheel up, steps down and returns exactly on E
     expect.objectContaining({ peakW: 750000 }),
   );
   expect(onGeneratorPowerCommit).toHaveBeenLastCalledWith(750000);
+});
+
+it("offers both heat wave projects at their own size", () => {
+  const { onProject, update } = show(undefined, undefined, undefined, 5);
+  update(false, 0, TUTORIAL_OIL);
+  fireEvent.click(wind());
+  expect(onProject).toHaveBeenLastCalledWith(
+    expect.objectContaining({ name: "Wind", peakW: 100e6 }),
+  );
+  fireEvent.click(screen.getByRole("button", { name: "Choose sites for Oil" }));
+  expect(onProject).toHaveBeenLastCalledWith(
+    expect.objectContaining({ name: "Oil", peakW: 50e6 }),
+  );
 });

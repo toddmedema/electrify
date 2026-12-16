@@ -63,7 +63,6 @@ const OPEN_BUILD_STEP: TutorialStepRules = {
     tutorialViewedMapTool.match(action) &&
     action.payload === "BUILD_GENERATORS",
 };
-const FORECASTING_PROJECT_POWER_W = 50_000_000;
 
 const hasBlackout = (state: AppStateType) =>
   state.game.eventLog.some((event) => event.kind === "BLACKOUT");
@@ -537,7 +536,7 @@ export const SCENARIOS: ScenarioType[] = [
         phase: "GENERATOR_POWER",
         advanceOnAction: (action) =>
           tutorialGeneratorPowerChanged.match(action) &&
-          action.payload === FORECASTING_PROJECT_POWER_W,
+          action.payload === TUTORIAL_OIL.size,
       },
       {
         id: "forecasting.orderOil",

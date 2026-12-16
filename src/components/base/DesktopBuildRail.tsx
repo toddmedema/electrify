@@ -5,7 +5,10 @@ import {
   hasNavigationFocus,
   restoreToolTriggerFocus,
 } from "../../FocusVisibility";
-import type { TutorialBuildGuide } from "../../data/TutorialMap";
+import {
+  guidedBuildOptions,
+  type TutorialBuildGuide,
+} from "../../data/TutorialMap";
 import { getLegacyBuildBounds } from "../../data/LegacyEra";
 
 import { regionalLandPricePerAcre } from "../../data/RegionalLandValues";
@@ -389,18 +392,14 @@ export default function DesktopBuildRail({
           siteId,
         ),
         // Planning inputs, rather than clock ticks or map focus, own catalogue pricing.
-      ]
-        .filter(({ name }) => !buildGuide || name === buildGuide.name)
-        .sort(
-          (a, b) =>
-            technologyOrder.indexOf(a.name) - technologyOrder.indexOf(b.name),
-        );
-    const sharedWatts =
-      buildGuide && !buildGuide.storage
-        ? buildGuide.size
-        : sliderTickToW(generatorSize);
+      ].sort(
+        (a, b) =>
+          technologyOrder.indexOf(a.name) - technologyOrder.indexOf(b.name),
+      );
+    if (buildGuide) return guidedBuildOptions(buildGuide, catalogue);
+    const sharedWatts = sliderTickToW(generatorSize);
     const sized = catalogue(sharedWatts);
-    if (!hydroEngaged || buildGuide) return sized;
+    if (!hydroEngaged) return sized;
     if (hydroWatts === sharedWatts) return sized;
     const hydro = GENERATORS(
       planningGame,
@@ -720,7 +719,7 @@ export default function DesktopBuildRail({
   const choose = (option: FacilityShoppingType, exactSize?: number) => {
     if (busy) return;
     const requested = isStorage(option) ? option.peakWh : option.peakW;
-    const size = buildGuide?.size ?? exactSize ?? requested;
+    const size = buildGuide ? requested : (exactSize ?? requested);
     const selected: FacilityShoppingType | undefined =
       size === requested
         ? option

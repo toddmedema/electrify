@@ -2,7 +2,10 @@ import {
   facilityBuildYears,
   facilityConstructionReview,
 } from "../../helpers/FacilityConstructionReview";
-import type { TutorialBuildGuide } from "../../data/TutorialMap";
+import {
+  guidedBuildOptions,
+  type TutorialBuildGuide,
+} from "../../data/TutorialMap";
 import { TransitionGroup } from "react-transition-group";
 import {
   getInterfaceScale,
@@ -1398,8 +1401,10 @@ function BuildGenerators(props: Props): React.JSX.Element {
     return withResilienceOptions(candidate, game, {}).buildCost;
   };
   const quoteMenu = (size: number) =>
-    quoteGenerators(size)
-      .filter(({ name }) => !buildGuide || name === buildGuide.name)
+    (buildGuide
+      ? guidedBuildOptions(buildGuide, quoteGenerators)
+      : quoteGenerators(size)
+    )
       .map((generator) => {
         const size = exactSizeFor(generator.name);
         return !buildGuide && size !== undefined

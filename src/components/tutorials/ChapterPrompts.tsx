@@ -353,15 +353,15 @@ export const chapterPrompts: Record<
     ),
   },
   "forecasting.orderOil": {
-    target: `${BUILD_DOCK}, ${projectTarget('[aria-label="Select site for Oil"]')}`,
+    target: `${BUILD_DOCK}, ${projectTarget(':is([aria-label="Select site for Oil"],[aria-label="Select site for Wind"])')}`,
     desktop: {
       target: projectTarget(
-        ':is([aria-label="Choose sites for Oil"], [aria-label="Select site for Oil"])',
+        ':is([aria-label="Choose sites for Oil"], [aria-label="Select site for Oil"], [aria-label="Choose sites for Wind"], [aria-label="Select site for Wind"])',
       ),
     },
-    action: "Get Oil online before August",
+    action: "Choose a plant for August",
     content: (
-      <TutorialPrompt text="Oil builds quickly, with high fuel costs and emissions. Choose Oil and the marked site. Check the online date before paying." />
+      <TutorialPrompt text="Compare 50 MW of Oil with 100 MW of Wind. Oil burns fuel. Wind costs more to build and its output varies. Which will cover the peak? Check the opening date on the marked site." />
     ),
   },
   "forecasting.coverAugust": {

@@ -10,6 +10,7 @@ export interface TutorialBuildGuide {
   fuel?: FacilityShoppingType["fuel"];
   size: number;
   storage?: true;
+  alternative?: TutorialBuildGuide;
 }
 
 export const TUTORIAL_PEAKER = {
@@ -30,7 +31,14 @@ export const TUTORIAL_BATTERY = {
   storage: true,
 } as const satisfies TutorialBuildGuide;
 
+export const TUTORIAL_WIND = {
+  name: "Wind",
+  fuel: "Wind",
+  size: 100_000_000,
+} as const satisfies TutorialBuildGuide;
+
 export const TUTORIAL_OIL = {
+  alternative: TUTORIAL_WIND,
   name: "Oil",
   fuel: "Oil",
   size: 50_000_000,
@@ -74,4 +82,16 @@ export function guidedMapViews<
     GUIDED_MAP_RADIUS,
   );
   return views.filter(({ tile }) => withinGuidedMap(tile, radius));
+}
+
+/** Quote each worked project at its own size before comparing technology costs and output. */
+export function guidedBuildOptions<T extends FacilityShoppingType>(
+  guide: TutorialBuildGuide,
+  quote: (size: number) => T[],
+): T[] {
+  return [guide, guide.alternative].flatMap((choice) =>
+    choice
+      ? quote(choice.size).filter((option) => option.name === choice.name)
+      : [],
+  );
 }

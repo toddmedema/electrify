@@ -643,7 +643,7 @@ test("Mission 6 · reviewing Insights, Build and Power preserves the active Oil 
   const size = catalogue.getByRole("slider", { name: "Generator capacity" });
   await size.fill("12");
   await size.press("ArrowRight");
-  await goal(page, "Get Oil online before August");
+  await goal(page, "Choose a plant for August");
   const quote = await reviewBuildProject(catalogue, "Oil");
   const loan = quote.getByRole("button", { name: "Loan", exact: true });
   await expect(loan).toBeEnabled();
@@ -677,7 +677,7 @@ test("Mission 6 · reviewing Insights, Build and Power preserves the active Oil 
   await goal(page, "Set Power to 50 MW");
   await expect(catalogue).toBeVisible();
   await next(page, "Resume");
-  await goal(page, "Get Oil online before August");
+  await goal(page, "Choose a plant for August");
   await expect(selectedSite).toHaveAttribute("data-map-target", site);
   await expect(
     quote.getByRole("heading", { name: "50MW Oil", exact: true }),
@@ -701,7 +701,7 @@ test("Mission 6 · reviewing Generators preserves the desktop project and site",
   const size = rail.getByRole("slider", { name: "Generator capacity" });
   await size.fill("12");
   await size.press("ArrowRight");
-  await goal(page, "Get Oil online before August");
+  await goal(page, "Choose a plant for August");
   await page.keyboard.press("Escape");
   await rail
     .getByRole("button", { name: "Choose sites for Oil", exact: true })
@@ -736,7 +736,7 @@ test("Mission 6 · reviewing Generators preserves the desktop project and site",
       await goal(page, "Set Generators to 50 MW");
       await run();
       await next(page, "Resume");
-      await goal(page, "Get Oil online before August");
+      await goal(page, "Choose a plant for August");
       await expect(
         quote.getByRole("heading", { name: "50MW Oil", exact: true }),
       ).toBeVisible();
@@ -798,7 +798,13 @@ test("Mission 6 · read a shortage forecast and finish a new generator", async (
   ).toHaveClass(/tutorialTarget/);
   await size.fill("12");
   await size.press("ArrowRight");
-  await goal(page, "Get Oil online before August");
+  await goal(page, "Choose a plant for August");
+  await expect(
+    catalogue.getByRole("button", {
+      name: desktop ? "Choose sites for Wind" : "Select site for Wind",
+      exact: true,
+    }),
+  ).toBeEnabled();
   await buildTutorialProject(page, "Oil", {
     openCatalogue: catalogue,
     checkProjectDetails: { heading: "50MW Oil" },

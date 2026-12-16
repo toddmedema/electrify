@@ -16,6 +16,7 @@ import {
   showsGuidedTutorialMap,
   TUTORIAL_BATTERY,
   TUTORIAL_OIL,
+  TUTORIAL_WIND,
   TUTORIAL_PEAKER,
   TUTORIAL_SOLAR,
   type TutorialBuildGuide,
@@ -124,25 +125,26 @@ describe("guided tutorial territory", () => {
     },
   );
 
-  it("brings the Forecasting lesson's guided Oil plant online before the shortfall", () => {
-    const forecasting = cloneDeep(
-      buy(createGame({ scenarioId: 5 }), TUTORIAL_OIL),
-    );
-    for (
-      let ticks = 0;
-      forecasting.date.monthsElapsed < 8 && ticks < 800;
-      ticks++
-    )
-      tickState(forecasting);
-    expect(forecasting.date.monthsElapsed).toBe(8);
-    expect(
-      forecasting.facilities.find(({ name }) => name === TUTORIAL_OIL.name)
-        ?.minuteOperational,
-    ).toBeLessThan(7 * MINUTES_PER_MONTH);
-    expect(forecasting.eventLog.some(({ kind }) => kind === "BLACKOUT")).toBe(
-      false,
-    );
-  });
+  it.each([TUTORIAL_OIL, TUTORIAL_WIND])(
+    "brings the Forecasting lesson’s guided $name plant online before the shortfall",
+    (guide) => {
+      const forecasting = cloneDeep(buy(createGame({ scenarioId: 5 }), guide));
+      for (
+        let ticks = 0;
+        forecasting.date.monthsElapsed < 8 && ticks < 800;
+        ticks++
+      )
+        tickState(forecasting);
+      expect(forecasting.date.monthsElapsed).toBe(8);
+      expect(
+        forecasting.facilities.find(({ name }) => name === guide.name)
+          ?.minuteOperational,
+      ).toBeLessThan(7 * MINUTES_PER_MONTH);
+      expect(forecasting.eventLog.some(({ kind }) => kind === "BLACKOUT")).toBe(
+        false,
+      );
+    },
+  );
 
   it("keeps the Trade lesson's neighbors on its full board", () => {
     const game = createGame({ scenarioId: 112 });

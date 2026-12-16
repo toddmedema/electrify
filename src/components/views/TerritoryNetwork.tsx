@@ -370,9 +370,13 @@ function TileNetwork(props: Props) {
     return guidedMap ? guidedMapViews(board) : board;
   }, [game, guidedMap, sources, territorial]);
   // The lesson's site comes from this seeded board, so it moves with the player's own city.
+  const selectedGuide =
+    buildGuide?.alternative && mapProject?.name === buildGuide.alternative.name
+      ? buildGuide.alternative
+      : buildGuide;
   const guideSite = React.useMemo(
-    () => buildGuide && tutorialGuideSite(game, buildGuide, views),
-    [buildGuide, game, views],
+    () => selectedGuide && tutorialGuideSite(game, selectedGuide, views),
+    [selectedGuide, game, views],
   );
   const view =
     inspected && (!panel?.open || tileWindow || planning)
