@@ -647,6 +647,42 @@ test("Map tools reopen at the scroll position the player left", async ({
   }
 });
 
+test("profit takes priority over the remembered Insights position @minimum-phone", async ({
+  page,
+}) => {
+  await startGame(page, "light", 111);
+  const nav = page.locator("#insightsNav");
+  const scroller = page.locator("#insightsPane .scrollable");
+  await nav.click();
+  await expect(page.locator("#insightsPreset")).toBeVisible();
+  await expect
+    .poll(() =>
+      scroller.evaluate((pane) => pane.scrollHeight - pane.clientHeight),
+    )
+    .toBeGreaterThanOrEqual(120);
+  await scroller.evaluate((pane) => {
+    pane.scrollTop = 120;
+  });
+  await nav.click();
+  await expect(scroller).toHaveCount(0);
+  await nav.click();
+  await expect
+    .poll(() => scroller.evaluate((pane) => pane.scrollTop))
+    .toBe(120);
+  await nav.click();
+  await expect(scroller).toHaveCount(0);
+
+  await page
+    .locator("#appbar")
+    .getByLabel(/^Next month profit forecast /)
+    .click();
+  const details = page.getByRole("region", {
+    name: "Finance details evidence",
+  });
+  await expect(details).toBeFocused();
+  await expect(details).toBeInViewport();
+});
+
 async function expectWorkspaceDock(page: Page) {
   await expect(async () => {
     const { stage, map, dock, width, height } = await page.evaluate(() => {
