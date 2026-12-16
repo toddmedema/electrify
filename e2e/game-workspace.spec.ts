@@ -609,6 +609,9 @@ test("Insights and Events reopen at the scroll position the player left", async 
   for (const [nav, pane] of [
     ["#insightsNav", "#insightsPane"],
     ["#eventsNav", "#eventsPane"],
+    ["#fleetNav", "#facilitiesPane"],
+    ["#scenarioNav", "#scenarioPane"],
+    ["#agreementsNav", "#agreementsPane"],
   ] as const) {
     await page.locator(nav).click();
     const scroller = page.locator(`${pane} .scrollable`).first();
@@ -635,8 +638,11 @@ test("Insights and Events reopen at the scroll position the player left", async 
     await page.locator(nav).click();
     await expect(page.locator(".gameToolPanel:visible")).toHaveCount(0);
     await page.locator(nav).click();
-    await expect
-      .poll(() => scroller.evaluate((element) => element.scrollTop))
+    await expect.configure({ soft: true })
+      .poll(() => scroller.evaluate((element) => element.scrollTop), {
+        message: pane,
+        timeout: 2500,
+      })
       .toBe(left);
     await page.locator(nav).click();
   }
