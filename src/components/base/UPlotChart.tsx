@@ -7,6 +7,7 @@ import {
   eventMarkersPlugin,
   expandedChartOptions,
   hoverPoints,
+  nowLinePlugin,
 } from "./UPlotHelpers";
 import { getThemeVersion, subscribeThemeMode } from "../../Theme";
 import {
@@ -865,6 +866,7 @@ export default function UPlotChart<S>(
         },
         plugins: [
           ...(built.plugins || []),
+          nowLinePlugin(() => annotationsRef.current.now),
           eventMarkersPlugin(
             () => annotationsRef.current.events,
             () => annotationsRef.current.activeEventKey,

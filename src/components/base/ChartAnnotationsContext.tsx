@@ -9,6 +9,7 @@ export interface ChartEventMarker {
 }
 
 export interface ChartAnnotationsValue {
+  now?: number;
   events: ChartEventMarker[];
   activeEventKey?: string;
 }

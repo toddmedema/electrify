@@ -64,11 +64,8 @@ it.each(["solo", "co-op"])("caps the 2010 battery at 50 MWh in %s", (mode) => {
             (item) =>
               item.getAttribute("data-build-option") === "Lithium Battery",
           )!;
-  expect(card).toHaveTextContent(
-    mode === "co-op"
-      ? "50MWh technology limit"
-      : "Fast response, four hours of power",
-  );
+  expect(card).not.toHaveTextContent("50MWh technology limit");
+  expect(card).toHaveTextContent("Fast response, four hours of power");
   expect(card).toHaveTextContent("Select site");
   expect(card).not.toHaveTextContent(
     "Lower storage capacity to select a site.",
@@ -79,6 +76,50 @@ it.each(["solo", "co-op"])("caps the 2010 battery at 50 MWh in %s", (mode) => {
       name: "Use max size for Lithium Battery",
     }),
   ).not.toBeInTheDocument();
+});
+
+it("hides the co-op battery technology limit after resizing to the maximum", () => {
+  const game = coopBoardGame(["plains"]).game;
+  game.date.year = 2010;
+  const onPickSite = jest.fn();
+  render(
+    <GameToolMemoryContext.Provider
+      value={new Map([["project.storage.exactSizes", { Battery: 100e6 }]])}
+    >
+      <BuildStorage
+        game={game}
+        onBack={jest.fn()}
+        onBuildStorage={jest.fn()}
+        onPickSite={onPickSite}
+      />
+    </GameToolMemoryContext.Provider>,
+  );
+  const capacity = screen.getByRole("slider", { name: "Storage capacity" });
+  const battery = screen
+    .getAllByRole("listitem")
+    .find(
+      (card) => card.getAttribute("data-build-option") === "Lithium Battery",
+    )!;
+  expect(capacity).toHaveAttribute("aria-valuetext", "50MWh");
+  expect(battery).toHaveTextContent("25MW");
+  expect(battery).toHaveTextContent("Maximum available size: 50MWh");
+  expect(battery).toHaveTextContent("50MWh technology limit");
+  fireEvent.click(
+    within(battery).getByRole("button", {
+      name: "Use max size for Lithium Battery",
+    }),
+  );
+  expect(capacity).toHaveAttribute("aria-valuetext", "50MWh");
+  expect(battery).toBeInTheDocument();
+  expect(battery).not.toHaveTextContent("50MWh technology limit");
+  fireEvent.click(
+    within(battery).getByRole("button", {
+      name: "Select site for Lithium Battery",
+    }),
+  );
+  expect(onPickSite).toHaveBeenCalledWith(
+    expect.objectContaining({ peakWh: 50e6 }),
+  );
 });
 
 it("prices and builds on the co-op tile it picks automatically", () => {
