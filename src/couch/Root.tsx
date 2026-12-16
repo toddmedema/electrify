@@ -113,6 +113,7 @@ type NativeEvent = {
   message?: unknown;
   reason?: string;
   devices?: Device[];
+  routedControllers?: string[];
   layout?: { fits: boolean; zoom: number };
   owner?: string | null;
   version?: number;
@@ -764,12 +765,15 @@ export default function CouchRoot({ onClose }: { onClose: () => void }) {
         const connected = new Set(
           next.filter((device) => device.connected).map((device) => device.id),
         );
-        // During play, native input routes actions to seats while the shell still receives device activity.
+        // Setup accepts new controllers. During play, only native seat routes
+        // count here. The desktop input service handles shell menu frames.
         if (!connected.size) showCursor();
         else if (
           next.some(
-            ({ connected, actions, sticks, dpadHorizontal }) =>
+            ({ id, connected, actions, sticks, dpadHorizontal }) =>
               connected &&
+              (state.stage !== "play" ||
+                event.routedControllers?.includes(id)) &&
               (actions.length ||
                 dpadHorizontal ||
                 sticks?.leftStick?.x ||
@@ -986,6 +990,7 @@ export default function CouchRoot({ onClose }: { onClose: () => void }) {
             );
             if (!free) continue;
             if (state.stage === "play" || state.saved) {
+              hideCursor();
               void bindController(free, device.id);
             } else if (device.confirmHeld) {
               const timeout = setTimeout(() => {
