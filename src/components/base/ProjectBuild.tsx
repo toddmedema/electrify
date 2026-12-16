@@ -17,14 +17,9 @@ import {
   type TerritoryTileId,
 } from "../../Types";
 import { generatorFuelCostPerMWh } from "../../helpers/Financials";
-import {
-  formatBuildMonths,
-  formatWatts,
-  formatWattHours,
-} from "../../helpers/Format";
+import { formatWatts, formatWattHours } from "../../helpers/Format";
 import {
   projectReview,
-  projectSiteCapitalCost,
   projectSiteQuote,
   regionalHydroProjectQuote,
   selectProject,
@@ -444,43 +439,6 @@ export default function ProjectBuild({
             {siteSelected && !ready && (
               <Alert severity="info">{quote?.reason}</Alert>
             )}
-            {ready && payment && connection && (
-              <>
-                <dl className="projectFacts">
-                  <div>
-                    <dt>Total project cost</dt>
-                    <dd>{price(projectSiteCapitalCost(ready))}</dd>
-                  </div>
-                  <div>
-                    <dt>Facility construction</dt>
-                    <dd>
-                      {price(ready.facility.buildCost)} ·{" "}
-                      {startingGrid
-                        ? "Immediately"
-                        : formatBuildMonths(
-                            ready.facility.yearsToBuild,
-                            "long",
-                          )}
-                    </dd>
-                  </div>
-                  <div>
-                    <dt>Transmission connection</dt>
-                    <dd>
-                      {price(connection.price)} ·{" "}
-                      {startingGrid
-                        ? "Immediately"
-                        : `${payment.cash.connects?.month} ${payment.cash.connects?.year}`}
-                    </dd>
-                  </div>
-                </dl>
-                {!startingGrid && (
-                  <p className="projectLoanTerms">
-                    Both start together. The facility comes online when both are
-                    ready.
-                  </p>
-                )}
-              </>
-            )}
             {ready &&
               payment &&
               !isStorage(ready.facility) &&
@@ -530,6 +488,7 @@ export default function ProjectBuild({
             <div className="projectCandidateActions projectConnectActions">
               {!startingGrid && (
                 <RadioGroup
+                  row
                   className="projectPaymentMethods"
                   aria-label="Project payment"
                   value={combinedMethod}

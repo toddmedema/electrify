@@ -43,9 +43,14 @@
     font-size: 14px;
   }
 }
-.projectLoanTerms {
-  font-size: 13px;
-  line-height: 1.5;
+.projectConnectActions .projectPaymentMethods {
+  flex-wrap: nowrap;
+
+  .MuiFormControlLabel-root {
+    min-height: 44px;
+    margin: 0;
+    padding-right: 4px;
+  }
 }
 
 .projectQuoteTiming {

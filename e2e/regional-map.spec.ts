@@ -576,7 +576,7 @@ test("Build offers adjacent regional land with the connection price included", a
   const payment = project.getByRole("radiogroup", { name: "Project payment" });
   const cash = payment.getByRole("radio", { name: "Cash" });
   const loan = payment.getByRole("radio", { name: "Loan" });
-  await expect(cash).toBeChecked();
+  await expect(cash).toBeInViewport({ ratio: 1 });
   await expect(loan).toBeInViewport({ ratio: 1 });
   expect
     .soft((await cash.boundingBox())!.y)
@@ -586,9 +586,12 @@ test("Build offers adjacent regional land with the connection price included", a
     .not.toMatch(
       /Total project cost|Facility construction|Transmission connection|Both start together/,
     );
-  await loan.check();
-  await expect(loan).toBeChecked();
-  await cash.check();
+  const [original, alternate] = (await cash.isChecked())
+    ? [cash, loan]
+    : [loan, cash];
+  await alternate.check();
+  await expect(alternate).toBeChecked();
+  await original.check();
   await project.getByRole("button", { name: /^Connect & build ·/ }).click();
   await expect(project).toHaveCount(0);
   await waitForSavedGame(

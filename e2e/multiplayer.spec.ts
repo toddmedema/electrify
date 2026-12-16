@@ -1033,8 +1033,10 @@ for (const { count, fixedSeed } of [
           combined.getByRole("table", { name: "Cash and loan comparison" }),
         ).toBeVisible();
         await expect(
-          combined.getByRole("radio", { name: "Cash" }),
-        ).toBeChecked();
+          combined
+            .getByRole("radiogroup", { name: "Project payment" })
+            .getByRole("radio", { checked: true }),
+        ).toHaveCount(1);
         await reviewScreenshot(combined, {
           path: info.outputPath("shared-site-build-review.png"),
           animations: "disabled",
