@@ -764,10 +764,9 @@ export default function CouchRoot({ onClose }: { onClose: () => void }) {
         const connected = new Set(
           next.filter((device) => device.connected).map((device) => device.id),
         );
-        // Setup and ready checks can consume device actions before desktop input sees them.
+        // During play, native input routes actions to seats while the shell still receives device activity.
         if (!connected.size) showCursor();
         else if (
-          state.stage !== "play" &&
           next.some((device) => device.connected && device.actions.length)
         )
           hideCursor();
