@@ -33,13 +33,38 @@ jest.mock("../../data/DataCenterCustomers", () => ({
   ...jest.requireActual("../../data/DataCenterCustomers"),
   initDataCenterCustomers: () => Promise.resolve(undefined),
 }));
-jest.mock(
-  "./GameAppBar",
-  () =>
-    ({ eventStatus }: { eventStatus: React.ReactNode }) => (
-      <div>Game status{eventStatus}</div>
-    ),
-);
+jest.mock("./GameAppBar", () => {
+  const { useDispatch } = jest.requireActual("react-redux");
+  const { openEvidence } = jest.requireActual("../../helpers/Evidence");
+  return function Status({
+    eventStatus,
+    beforeOpenInsights,
+  }: {
+    eventStatus: React.ReactNode;
+    beforeOpenInsights: (dated: boolean) => void;
+  }) {
+    const dispatch = useDispatch();
+    return (
+      <div>
+        Game status{eventStatus}
+        <button
+          onClick={() => {
+            beforeOpenInsights(true);
+            dispatch(
+              openEvidence({
+                card: "INSIGHTS",
+                layer: "SPARE_CAPACITY",
+                planningMonth: 43,
+              }),
+            );
+          }}
+        >
+          Track shortage
+        </button>
+      </div>
+    );
+  };
+});
 jest.mock("../views/TerritoryHexMap", () => () => <div>Tile map</div>);
 jest.mock("../views/FacilitiesContainer", () => {
   const { useSelector } = jest.requireActual("react-redux");
@@ -216,6 +241,25 @@ afterEach(() => {
   jest.restoreAllMocks();
 });
 
+it.each([360, 1280])(
+  "preserves Build across a dated warning and unpin at %ipx",
+  async (width) => {
+    const app = setup(width, {}, createGame({ scenarioId: 108, seed: 263 }));
+    await app.user.click(app.action("Build"));
+    await app.user.click(await screen.findByRole("tab", { name: "Storage" }));
+    await app.user.click(
+      screen.getByRole("button", { name: "Track shortage" }),
+    );
+    expect(await screen.findByText("Insight charts")).toBeVisible();
+    await app.user.click(screen.getByRole("button", { name: "Unpin month" }));
+    const back = screen.getByRole("button", { name: "Back to Build" });
+    expect(back).toHaveFocus();
+    await app.user.click(back);
+    expect(
+      await screen.findByRole("tab", { name: "Storage", selected: true }),
+    ).toBeVisible();
+  },
+);
 it.each([360, 1280])(
   "reopens the pinned month and resumes a storage draft at %ipx",
   async (width) => {
