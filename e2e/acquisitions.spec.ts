@@ -2231,6 +2231,9 @@ test("keyboard focus reveals a zoomed-out tile beside the left bar", async ({
 }, info) => {
   test.skip(info.project.name !== "desktop-chromium");
   await page.setViewportSize({ width: 1024, height: 800 });
+  await page.addInitScript(() =>
+    localStorage.setItem("buildRailPinned", "true"),
+  );
   const network = await startMap(page, "light");
   const game = (await readSavedGame(page))!;
   const western = regionalMapViews(game).reduce((edge, view) =>

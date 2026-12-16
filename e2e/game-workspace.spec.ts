@@ -483,6 +483,7 @@ test("opening Fleet focuses its heading and inspecting a facility keeps keyboard
   const title = page.getByRole("heading", { name: "Fleet", exact: true });
   await expect(title).toBeFocused();
   if (await page.locator(".gameWorkspace").getAttribute("data-map-windows")) {
+    await page.getByRole("button", { name: "Pin Fleet" }).click();
     const build = await openBuild(page);
     await expect(fleet).toBeVisible();
     await openPane(
@@ -1135,8 +1136,9 @@ test("quick touch swipes scroll the enlarged dock without opening a tool", async
     width: page.viewportSize()!.width,
     height: 1080,
   });
-  await startGame(page, "light", 100, 2);
-  // The Fleet setup clicks with the mouse. Park it outside the dock so a
+  // Edge padding keeps more than 50px of swipe room with the five-button dock.
+  await startGame(page, "light", 100, 2, true, 4);
+  // Park the mouse outside the dock so a
   // button scrolling under the stationary cursor cannot produce a hover label.
   await page.mouse.move(0, 0);
   await expect(page.getByRole("tooltip")).toHaveCount(0);
