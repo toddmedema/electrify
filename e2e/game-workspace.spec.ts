@@ -774,6 +774,11 @@ for (const theme of ["light", "dark"] as const) {
         testInfo.project.use.hasTouch ? 44 : 40,
       );
       await expect(control).toBeInViewport({ ratio: 1 });
+      if (page.viewportSize()!.width < 600) {
+        const grid = (await page.locator(".gridStatusButton").boundingBox())!;
+        expect(box.x).toBeGreaterThanOrEqual(grid.x + grid.width);
+        expect(box.y + box.height / 2).toBeCloseTo(grid.y + grid.height / 2, 0);
+      }
     }
     const labels = ["Fleet", "Build", "Trade", "Programs", "Insights"];
     await expect(dock.getByRole("button")).toHaveCount(labels.length);
@@ -919,6 +924,16 @@ test("dock labels support pointer, keyboard and touch without accidental tool ac
   await expect(mission).toHaveAccessibleDescription(compactGoal);
 
   if (!testInfo.project.use.hasTouch) {
+    const header = page.locator("#appbar");
+    await header.getByRole("button", { name: "Events", exact: true }).hover();
+    await expect(page.getByRole("tooltip", { name: /^Events/ })).toBeVisible();
+    await page.mouse.move(0, 0);
+    await page.keyboard.press("Tab");
+    await header.getByRole("button", { name: "Scenario", exact: true }).focus();
+    await expect(page.getByRole("tooltip", { name: "Scenario" })).toBeVisible();
+    await page.keyboard.press("Escape");
+    await expect(page.getByRole("tooltip")).toHaveCount(0);
+
     // Pointer and keyboard users see each tool's shortcut key.
     await page.locator("#buildNav").hover();
     await expect(
@@ -941,6 +956,24 @@ test("dock labels support pointer, keyboard and touch without accidental tool ac
   const dockBox = (await dock.boundingBox())!;
   const y = dockBox.y + dockBox.height / 2;
   if (page.viewportSize()!.width < 700) {
+    for (const name of ["Events", "Scenario"]) {
+      const action = page.getByRole("button", { name, exact: true });
+      const box = (await action.boundingBox())!;
+      await session.send("Input.dispatchTouchEvent", {
+        type: "touchStart",
+        touchPoints: [{ x: box.x + box.width / 2, y: box.y + box.height / 2 }],
+      });
+      await expect(
+        page.getByRole("tooltip", { name, exact: true }),
+      ).toBeVisible();
+      await session.send("Input.dispatchTouchEvent", {
+        type: "touchEnd",
+        touchPoints: [],
+      });
+      await expect(page.getByRole("tooltip")).toHaveCount(0);
+      await expect(action).toHaveAttribute("aria-expanded", "false");
+      await expect(page.locator(".gameToolPanel")).toHaveCount(0);
+    }
     // Holding owns the slide preview; a quick swipe still scrolls the compact rail.
     const actions = ["Build", "Trade", "Programs", "Insights"];
     for (const label of actions) {
