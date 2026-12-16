@@ -1582,9 +1582,9 @@ describe("pointer visibility", () => {
   const trusted = (type: string, listeners: jest.SpyInstance): void => {
     const handler = listeners.mock.calls.find(
       ([name]) => name === type,
-    )![1] as EventListener;
+    )?.[1] as EventListener | undefined;
     act(() =>
-      handler({ isTrusted: true, target: document.body } as unknown as Event),
+      handler?.({ isTrusted: true, target: document.body } as unknown as Event),
     );
   };
 
@@ -1601,6 +1601,11 @@ describe("pointer visibility", () => {
     f.emit({ actions: ["down"] });
     expect(root.dataset.cursorHidden).toBe("true");
 
+    trusted("wheel", listeners);
+    expect(root.dataset.cursorHidden).toBeUndefined();
+
+    f.emit({ actions: ["down"] });
+    expect(root.dataset.cursorHidden).toBe("true");
     trusted("pointermove", listeners);
     expect(root.dataset.cursorHidden).toBeUndefined();
 
