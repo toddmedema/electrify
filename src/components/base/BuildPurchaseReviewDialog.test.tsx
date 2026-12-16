@@ -1,4 +1,4 @@
-import { act, render, screen } from "@testing-library/react";
+import { act, fireEvent, render, screen } from "@testing-library/react";
 import { configureStore } from "@reduxjs/toolkit";
 import { Provider } from "react-redux";
 import type uPlot from "uplot";
@@ -19,6 +19,10 @@ import {
   OutlookRequest,
 } from "./OutlookForecast";
 import UPlotChart, { UPlotChartProps } from "./UPlotChart";
+
+jest.mock("./ProjectImpact", () => ({ financed }: { financed: boolean }) => (
+  <div>{financed ? "Forecast with loan" : "Forecast with cash"}</div>
+));
 
 jest.mock("./UPlotChart", () => jest.fn(() => null));
 
@@ -101,6 +105,15 @@ afterEach(() => {
   factory.mockRestore();
   global.Worker = originalWorker;
   jest.useRealTimers();
+});
+
+it("lets players compare payment forecasts without purchasing", () => {
+  const { game, review } = fixture();
+  render(review(game));
+  fireEvent.click(screen.getByRole("button", { name: "With loan" }));
+  expect(screen.getByText("Forecast with loan")).toBeVisible();
+  fireEvent.click(screen.getByRole("button", { name: "With cash" }));
+  expect(screen.getByText("Forecast with cash")).toBeVisible();
 });
 
 it.each([0, 0.5])(

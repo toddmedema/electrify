@@ -1,3 +1,5 @@
+import { purchaseTerms } from "../../helpers/Financials";
+import { LOAN_MONTHS } from "../../Constants";
 import * as React from "react";
 import type {
   FacilityShoppingType,
@@ -21,6 +23,7 @@ import {
 } from "./OutlookForecast";
 import { createOutlookWorker } from "./OutlookWorkerClient";
 import { useWorkerRequest } from "./useWorkerRequest";
+import ProjectFundingForecast from "./ProjectFundingForecast";
 import DailySupplyMarginChart from "./DailySupplyMarginChart";
 import SupplyMarginComparisonChart from "./SupplyMarginComparisonChart";
 import type { DecisionImpactFactType } from "./DecisionImpactPreview";
@@ -151,6 +154,34 @@ export default function BuildPurchaseReviewDialog({
       }
       afterFacts={
         <>
+          {purchase.open &&
+            game &&
+            !startingGrid &&
+            game.tutorialStep < 0 &&
+            !purchase.hideFacts && (
+              <ProjectFundingForecast
+                game={game}
+                facility={facility}
+                territoryId={territoryId}
+                tileId={tileId}
+                cash={purchase.cash}
+                cashDue={
+                  purchase.cashDisabled
+                    ? undefined
+                    : purchase.buildCost + (purchase.cashOnlyFee ?? 0)
+                }
+                loanDue={
+                  purchase.cashOnly || purchase.loanDisabled
+                    ? undefined
+                    : purchaseTerms(
+                        purchase.buildCost,
+                        true,
+                        purchase.interestRate,
+                        purchase.loanMonths ?? LOAN_MONTHS,
+                      ).downpayment + (purchase.cashOnlyFee ?? 0)
+                }
+              />
+            )}
           {purchase.afterFacts}
           {snapshot && (
             <SupplyMarginComparisonChart
