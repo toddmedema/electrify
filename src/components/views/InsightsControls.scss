@@ -145,6 +145,8 @@
 }
 
 .insightsViewportReadout {
+  position: relative;
+  container: date-readout / inline-size;
   min-width: 0;
   flex: 1 1 auto;
 }
@@ -157,12 +159,17 @@
 
 .insightsPlanningDate {
   display: flex;
-  flex-direction: column;
-  justify-content: center;
+  align-items: center;
+  gap: 8px;
+  font-size: var(--font-size-caption);
   .insightsTrackLabel {
-    font-size: var(--font-size-caption);
+    white-space: nowrap;
   }
-  align-items: flex-start;
+  @container date-readout (max-width: 14rem) {
+    .insightsTrackLabel {
+      display: none;
+    }
+  }
   width: 100%;
   min-height: 44px;
   border: 0;
@@ -173,6 +180,17 @@
   text-align: start;
   text-decoration: underline;
   text-underline-offset: 4px;
+}
+
+// Keep both lines inside the date target during a refresh.
+.insightsPlanningDate:has(+ .insightsForecastStatus:not(:empty)) {
+  padding-bottom: 1.2em;
+}
+
+.insightsPlanningDate + .insightsForecastStatus {
+  position: absolute;
+  bottom: 0;
+  pointer-events: none;
 }
 
 .insightsViewportDate {
