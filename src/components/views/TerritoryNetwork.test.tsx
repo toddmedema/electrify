@@ -1139,6 +1139,43 @@ it.each([
   },
 );
 
+it("returns focus to Build when deselecting a technology closes the rail", async () => {
+  show(ready(), 1280);
+  const build = screen.getByRole("button", { name: "Build" });
+  await openProjectPlanner(build);
+  const wind = screen.getByRole("button", { name: "Choose sites for Wind" });
+  await openProjectPlanner(wind);
+  expect(wind).toHaveAttribute("aria-pressed", "true");
+  wind.focus();
+  await userEvent.keyboard("{Enter}");
+  expect(wind).not.toBeInTheDocument();
+  expect(build).toHaveFocus();
+});
+
+it("focuses the rail for each inspection without stealing focus on Build reopen", async () => {
+  const game = ready();
+  show(game, 1280);
+  const inspectSite = () => {
+    inspect(freeTile(game).id);
+    expect(
+      screen.getByRole("complementary", { name: "Build facilities" }),
+    ).toHaveFocus();
+  };
+  inspectSite();
+  fireEvent.click(
+    within(surface()).getByRole("button", { name: "Close tile" }),
+  );
+  expect(
+    screen.queryByRole("complementary", { name: "Build facilities" }),
+  ).toBeNull();
+  await openProjectPlanner(screen.getByRole("button", { name: "Build" }));
+  expect(catalogue()).toContainElement(document.activeElement as HTMLElement);
+  fireEvent.click(
+    within(catalogue()).getByRole("button", { name: "Close Build" }),
+  );
+  inspectSite();
+});
+
 it("pins the rail across project dismissal and lets a keyboard player unpin it", async () => {
   show(ready(), 1280);
   await openProjectPlanner(screen.getByRole("button", { name: "Build" }));
