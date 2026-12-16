@@ -1448,15 +1448,10 @@ for (const theme of ["dark"] as const) {
       owned: true,
       buildSite: true,
     });
-    const rail = buildRail(page);
-    const desktop = await rail.isVisible();
-    if (desktop) {
-      await selectTerritoryMapTile(page, windTile);
-      await expectDialogToFit(surface);
-    } else {
-      await inspectTile(page, windTile);
-    }
+    await inspectTile(page, windTile);
     const build = await openLockedBuild(page);
+    const desktop = await buildRail(page).isVisible();
+    if (desktop) await expectDialogToFit(surface);
     const windChoice = build.getByRole("button", {
       name: desktop ? "Choose sites for Wind" : "Review purchase of Wind",
       exact: true,
@@ -1472,12 +1467,9 @@ for (const theme of ["dark"] as const) {
       scale: "css",
     });
     const events = page.locator(".eventLog");
-    await openPane(
-      events,
-      desktop
-        ? header.getByRole("button", { name: "Unread events", exact: true })
-        : page.getByRole("button", { name: "Events", exact: true }),
-    );
+    const history = header.getByRole("button", { name: "Events", exact: true });
+    await expect(history).toHaveAccessibleDescription(/Unread events/);
+    await openPane(events, history);
     await expect(
       events.getByText(/^Acquired Ridge Electric: .+ customers$/),
     ).toBeVisible();
