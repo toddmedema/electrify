@@ -57,7 +57,7 @@ export default function ProjectFundingForecast({
           className="forecastFundingChoices"
           aria-label="Forecast payment"
         >
-          <span>Forecast only</span>
+          <span>Preview payment</span>
           <Button aria-pressed={!financed} onClick={() => setLoan(false)}>
             With cash
           </Button>
@@ -67,6 +67,7 @@ export default function ProjectFundingForecast({
         </div>
       )}
       <ProjectImpact
+        key={String(canPayCash) + String(canBorrow)}
         game={game}
         facility={facility}
         territoryId={territoryId}

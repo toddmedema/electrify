@@ -122,17 +122,17 @@ export default function BuildPurchaseReviewDialog({
       concept: "supply",
       label: "Lowest supply margin",
       value: result
-        ? `${watts(minimum(result.before.monthlyMarginW))} → ${watts(minimum(result.after.monthlyMarginW))}`
+        ? `${watts(minimum(result.before.monthlyMarginW))} · ${watts(minimum(result.after.monthlyMarginW))}`
         : pendingValue,
-      detail: "1 year before vs after opening",
+      detail: "Year before · year after opening",
     },
     {
       concept: "blackout",
       label: "Unserved energy",
       value: result
-        ? `${energy(result.before.unservedWh)} → ${energy(result.after.unservedWh)}`
+        ? `${energy(result.before.unservedWh)} · ${energy(result.after.unservedWh)}`
         : pendingValue,
-      detail: "1 year before vs after opening",
+      detail: "Year before · year after opening",
     },
   ];
   return (
@@ -152,8 +152,9 @@ export default function BuildPurchaseReviewDialog({
             ? [...(purchase.extraFacts ?? []), ...impactFacts]
             : purchase.extraFacts
       }
-      afterFacts={
+      preface={
         <>
+          {purchase.preface}
           {purchase.open &&
             game &&
             !startingGrid &&
@@ -182,6 +183,10 @@ export default function BuildPurchaseReviewDialog({
                 }
               />
             )}
+        </>
+      }
+      afterFacts={
+        <>
           {purchase.afterFacts}
           {snapshot && (
             <SupplyMarginComparisonChart
@@ -198,7 +203,7 @@ export default function BuildPurchaseReviewDialog({
                 )
               }
               periodLabel={(date) =>
-                `${date.month} ${date.year - 1} → ${date.month} ${date.year}`
+                `${date.month} ${date.year - 1} · ${date.month} ${date.year}`
               }
             />
           )}

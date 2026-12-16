@@ -5,7 +5,11 @@ import type {
   TerritoryId,
   TerritoryTileId,
 } from "../../Types";
-import { getDateFromMinute, MINUTES_PER_MONTH } from "../../helpers/DateTime";
+import {
+  formatClockTime,
+  getDateFromMinute,
+  MINUTES_PER_MONTH,
+} from "../../helpers/DateTime";
 import {
   formatForecastWatts,
   formatForecastWattHours,
@@ -57,26 +61,30 @@ export default function ProjectImpact({
     () => forecastWorkerSnapshot(game),
     [revision, run, tick?.minute, tick?.cash, tick?.customers], // eslint-disable-line react-hooks/exhaustive-deps
   );
+  const expired =
+    planningMonth !== undefined && planningMonth < game.date.monthsElapsed;
   const state = useWorkerRequest<OutlookRequest, OutlookReply, Comparison>(
-    {
-      key: JSON.stringify([
-        facility,
-        territoryId,
-        tileId,
-        financed,
-        planningMonth,
-      ]),
-      scope: snapshot,
-      message: (requestId) => ({
-        requestId,
-        kind: "buildComparison",
-        game: snapshot,
-        facility,
-        territoryId,
-        tileId,
-        comparison: { financed, planningMonth },
-      }),
-    },
+    expired
+      ? undefined
+      : {
+          key: JSON.stringify([
+            facility,
+            territoryId,
+            tileId,
+            financed,
+            planningMonth,
+          ]),
+          scope: snapshot,
+          message: (requestId) => ({
+            requestId,
+            kind: "buildComparison",
+            game: snapshot,
+            facility,
+            territoryId,
+            tileId,
+            comparison: { financed, planningMonth },
+          }),
+        },
     {
       createWorker: createOutlookWorker,
       debounceMs: 100,
@@ -93,6 +101,17 @@ export default function ProjectImpact({
   );
   const ready = state.status === "ready";
   React.useLayoutEffect(() => onReadyChange?.(ready), [ready, onReadyChange]);
+  const when = (minute: number) => {
+    const date = getDateFromMinute(minute, game.startingYear);
+    return `${date.month} ${date.year}`;
+  };
+  if (expired)
+    return (
+      <p role="status" className="projectImpact">
+        {when(planningMonth * MINUTES_PER_MONTH)} has ended. Track a future
+        month or unpin to compare the first full month of operation.
+      </p>
+    );
   if (state.status !== "ready")
     return (
       <p role="status" className="projectImpact">
@@ -102,18 +121,29 @@ export default function ProjectImpact({
       </p>
     );
   const { baseline, proposed, month, commissionedMinute } = state.result;
-  const when = (minute: number) => {
-    const date = getDateFromMinute(minute, game.startingYear);
-    return `${date.month} ${date.year}`;
-  };
   const late = commissionedMinute >= (month + 1) * MINUTES_PER_MONTH;
   const partial = !late && commissionedMinute > month * MINUTES_PER_MONTH;
   return (
     <section className="projectImpact" aria-label="Project forecast">
-      <table>
+      <table aria-live="polite">
         <caption>
           {when(month * MINUTES_PER_MONTH)} forecast ·{" "}
           {financed ? "Financed" : "Cash purchase"}
+          <p className={late || partial ? "projectImpactWarning" : undefined}>
+            Online {when(commissionedMinute)}
+            {partial
+              ? " at " +
+                formatClockTime(
+                  getDateFromMinute(commissionedMinute, game.startingYear),
+                )
+              : ""}
+            .
+            {late
+              ? " Too late to supply power in the forecast month."
+              : partial
+                ? " Available for only part of the forecast month."
+                : ""}
+          </p>
         </caption>
         <thead>
           <tr>
@@ -140,13 +170,9 @@ export default function ProjectImpact({
           </tr>
         </tbody>
       </table>
-      <p className={late || partial ? "projectImpactWarning" : undefined}>
-        Online {when(commissionedMinute)}.
-        {late
-          ? " Too late to supply power in the forecast month."
-          : partial
-            ? " Available for only part of the forecast month."
-            : ""}
+      <p>
+        Estimated from {when(snapshot.date.minute)} at{" "}
+        {formatClockTime(snapshot.date)}.
       </p>
     </section>
   );
