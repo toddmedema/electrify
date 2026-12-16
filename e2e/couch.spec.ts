@@ -917,6 +917,32 @@ test(
     await calendar.hover({ position: { x: 2, y: 2 } });
     await expect(calendar).not.toHaveCSS("cursor", "none");
     await expect(firstProject).toBeFocused();
+
+    await couch.input({ "202": ["build"] });
+    const secondProject = build(couch.seats.get("local-p2")!.page)
+      .getByRole("button", { name: /^Select site for / })
+      .first();
+    await expect(secondProject).toBeFocused();
+    await calendar.hover();
+    await couch.input({}, [], { "101": { sticks: {}, dpadHorizontal: 0 } });
+    await expect(calendar).not.toHaveCSS("cursor", "none");
+    const motion = "Actionless seat motion hides the shared pointer";
+    await test.step(motion, async () => {
+      await couch.input({}, [], {
+        "202": { sticks: { rightStick: { x: 0, y: 1 } } },
+      });
+      await expect.soft(calendar, motion).toHaveCSS("cursor", "none");
+      await calendar.hover({ position: { x: 4, y: 4 } });
+      await expect(calendar).not.toHaveCSS("cursor", "none");
+      await couch.input({}, [], { "101": { dpadHorizontal: -1 } });
+      await expect.soft(calendar, motion).toHaveCSS("cursor", "none");
+      await test.info().attach(`repair-proof:${motion}`, {
+        body: "passed",
+        contentType: "text/plain",
+      });
+    });
+    await expect(firstProject).toBeFocused();
+    await expect(secondProject).toBeFocused();
   },
 );
 
