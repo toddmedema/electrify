@@ -498,6 +498,39 @@ it("includes sibling controller help in the frame while popups retain their scop
   expect(screen.getByRole("button", { name: "Play" })).toHaveFocus();
 });
 
+it("moves down from the game dock to controller help past offset map controls", () => {
+  render(
+    <div className="appFrame">
+      <main className="base_main">
+        <button>Map layers</button>
+        <nav className="gameActionDock">
+          <button>Events</button>
+        </nav>
+      </main>
+      <aside className="controllerHints">
+        <button className="controllerHelpButton">All controls</button>
+      </aside>
+    </div>,
+  );
+  for (const [name, left, top, height] of [
+    ["Events", 1200, 799, 96],
+    ["Map layers", 1720, 855, 48],
+    ["All controls", 1400, 932, 88],
+  ] as const) {
+    positions.set(screen.getByRole("button", { name }), {
+      left,
+      right: left + 120,
+      top,
+      bottom: top + height,
+      width: 120,
+      height,
+    } as DOMRect);
+  }
+  screen.getByRole("button", { name: "Events" }).focus();
+  moveInputFocus("down");
+  expect(screen.getByRole("button", { name: "All controls" })).toHaveFocus();
+});
+
 it("reaches a wide overlapping row before a farther control with a nearer center", () => {
   render(
     <main className="base_main">
