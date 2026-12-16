@@ -145,6 +145,7 @@ export default function Navigation({
   const tutorialActions = useAppSelector(selectTutorialActions);
   const { labelId, fromTouch, buttonLabels, dockLabels } = useDockLabels();
   const tutorialDock = !!tutorialActions;
+  const showLabels = window.electrifyCouch?.role !== "seat";
   const tools = GAME_TOOLS.filter(
     (tool) =>
       !headerTools.includes(tool) &&
@@ -191,9 +192,11 @@ export default function Navigation({
               onClick={() => onToggle(tool.id)}
             >
               {tool.icon}
-              <span className="gameDockLabel" aria-hidden>
-                {tool.label}
-              </span>
+              {showLabels && (
+                <span className="gameDockLabel" aria-hidden>
+                  {tool.label}
+                </span>
+              )}
             </Button>
           </Tooltip>
         );
