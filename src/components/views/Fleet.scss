@@ -81,8 +81,8 @@
 @container facilities (max-width: 360px) {
   .chartTooltip-breakdown[data-hover-below] {
     width: 100cqw;
-    // Wider system fonts can wrap the load column to seven lines. Keep the rows at
-    // their normal line height and take the extra room from the card's spacing.
+    // Wider system fonts can wrap the load column to seven lines. Keep the type size
+    // and tighten the spacing so the full breakdown fits below the plot.
     padding-block: 4px;
 
     .chartTooltipContext {
@@ -91,6 +91,7 @@
     }
 
     .chartTooltipValues {
+      line-height: 1.35;
       grid-template-columns: fit-content(55%) minmax(0, 1fr);
 
       > div {
