@@ -146,7 +146,7 @@ export interface Props extends StateProps, DispatchProps {
   eventStatus?: React.ReactNode;
   scenarioOpen?: boolean;
   onCloseScenario?: () => void;
-  beforeOpenInsights?: () => void;
+  beforeOpenInsights?: (dated: boolean) => void;
 }
 
 /** Status controls retain focus when the row moves between header layouts. */
@@ -235,7 +235,12 @@ export function GameAppBar(props: Props) {
   } = props;
   const openStatusEvidence = React.useCallback(
     (target: EvidenceTargetType) => {
-      if (evidenceCard(target) === "INSIGHTS") beforeOpenInsights?.();
+      if (evidenceCard(target) === "INSIGHTS")
+        beforeOpenInsights?.(
+          typeof target === "object" &&
+            target.card === "INSIGHTS" &&
+            target.planningMonth !== undefined,
+        );
       dispatchEvidence?.(target);
     },
     [beforeOpenInsights, dispatchEvidence],

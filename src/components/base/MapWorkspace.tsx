@@ -84,7 +84,11 @@ export default function MapWorkspace({
   }, [destination]);
   const tileClose = React.useRef<() => void>();
   const projectClose = React.useRef<(dismissedBy?: KeyboardEvent) => void>();
-  const closeProjectForInsights = React.useCallback(() => {
+  const closeProjectForInsights = React.useCallback((dated: boolean) => {
+    if (dated && projectClose.current) {
+      setPlanOrigin("BUILD_GENERATORS");
+      return;
+    }
     // The builder sits above the tool tray, including on floating layouts.
     projectClose.current?.();
   }, []);

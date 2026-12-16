@@ -537,6 +537,7 @@ function PlanningDate({
           }
         >
           {date}
+          <span className="insightsTrackLabel">Track month</span>
         </button>
       </Tooltip>
       {choice !== undefined && (

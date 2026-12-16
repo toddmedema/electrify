@@ -157,7 +157,12 @@
 
 .insightsPlanningDate {
   display: flex;
-  align-items: center;
+  flex-direction: column;
+  justify-content: center;
+  .insightsTrackLabel {
+    font-size: var(--font-size-caption);
+  }
+  align-items: flex-start;
   width: 100%;
   min-height: 44px;
   border: 0;

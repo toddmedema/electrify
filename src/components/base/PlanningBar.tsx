@@ -1,3 +1,4 @@
+import { useRef } from "react";
 import { Button } from "@mui/material";
 import { useAppDispatch, useAppSelector } from "../../Store";
 import { getDateFromMinute, MINUTES_PER_MONTH } from "../../helpers/DateTime";
@@ -23,20 +24,37 @@ export default function PlanningBar({
   const month = useAppSelector((state) => state.ui.planningMonth);
   const start = useAppSelector((state) => state.game.startingYear);
   const tutorial = useAppSelector((state) => state.game.tutorialStep >= 0);
-  if (month === undefined || tutorial) return null;
+  const current = useAppSelector((state) => state.game.date.monthsElapsed);
+  const back = useRef<HTMLButtonElement>(null);
+  const name = GAME_TOOLS.find(({ id }) => id === previous)?.label;
+  const returnControl = viewing && previous && (
+    <Button
+      ref={back}
+      autoFocus={month === undefined}
+      disabled={busy}
+      onClick={() => onReturn(previous)}
+    >
+      Back to {name}
+    </Button>
+  );
+  if (tutorial) return null;
+  if (month === undefined)
+    return returnControl ? (
+      <div className="planningBar">{returnControl}</div>
+    ) : null;
   const date = getDateFromMinute(month * MINUTES_PER_MONTH, start);
   const label = date.month + " " + date.year + " · Lowest reserve";
-  const name = GAME_TOOLS.find(({ id }) => id === previous)?.label;
+  const period = date.month + " " + date.year;
+  const status =
+    month < current ? "Past" : month === current ? "Current" : "Forecast";
   return (
     <div className="planningBar" role="group" aria-label="Pinned month">
       {viewing ? (
         <>
-          <span>{label}</span>
-          {previous && (
-            <Button disabled={busy} onClick={() => onReturn(previous)}>
-              Back to {name}
-            </Button>
-          )}
+          <span>
+            {period} · {status}
+          </span>
+          {returnControl}
         </>
       ) : (
         <Button
@@ -53,13 +71,22 @@ export default function PlanningBar({
             );
           }}
         >
-          {label}
+          Insights · {period} · {status}
         </Button>
       )}
       <Button
         disabled={busy}
         aria-label="Unpin month"
-        onClick={() => dispatch(setPlanningMonth(undefined))}
+        onClick={(event) => {
+          const workspace = event.currentTarget.closest(".gameWorkspace");
+          const target =
+            back.current ??
+            workspace?.querySelector<HTMLElement>(
+              '.tileWorkspaceProject .gameToolTitle, .tileWorkspaceBuilding .gameToolTitle, [data-map-window-front="true"] .gameToolTitle, #insightsNav',
+            );
+          target?.focus({ preventScroll: true });
+          dispatch(setPlanningMonth(undefined));
+        }}
       >
         Unpin
       </Button>
