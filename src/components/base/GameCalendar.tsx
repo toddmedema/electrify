@@ -17,14 +17,24 @@ export function GameDate({
   date,
   location,
   clockType = "analog",
+  onAdvance,
 }: {
   date: DateType;
   location: LocationType;
   clockType?: ClockType | "compact";
+  onAdvance?: () => void;
 }) {
+  const trigger = onAdvance && (
+    <button
+      type="button"
+      aria-label="Advance time"
+      className="advanceClock"
+      onClick={onAdvance}
+    />
+  );
   const calendar = `${date.month} ${date.year}`;
   const clockTime = formatClockTime(date);
-  const tooltip = `${calendar}, ${clockTime}`;
+  const tooltip = `${calendar}, ${clockTime}${onAdvance ? " · Advance time" : ""}`;
   if (clockType !== "analog") {
     const compact = clockType === "compact";
     const hour = Math.floor(date.minuteOfDay / 60);
@@ -37,6 +47,7 @@ export function GameDate({
           aria-label="Game clock"
           data-game-minute={date.minute}
         >
+          {trigger}
           {compact ? (
             `${date.month}'${String(date.year).slice(-2).padStart(2, "0")} ${compactTime}`
           ) : (
@@ -62,6 +73,7 @@ export function GameDate({
         data-game-minute={date.minute}
         data-clock-light={day ? "day" : "night"}
       >
+        {trigger}
         <span className="gameClockFace" aria-hidden="true">
           {dialMarks}
           <span

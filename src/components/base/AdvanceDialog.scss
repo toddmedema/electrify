@@ -1,0 +1,42 @@
+.advanceChoices {
+  display: grid;
+  gap: 4px;
+  p {
+    margin: 4px 0 8px;
+  }
+  .MuiButton-root {
+    display: flex;
+    justify-content: space-between;
+    gap: 8px;
+    text-align: left;
+    min-height: 44px;
+    text-transform: none;
+    border-bottom: 1px solid var(--border-subtle);
+    strong {
+      white-space: nowrap;
+    }
+  }
+}
+.advanceDate {
+  display: flex;
+  margin-block: 12px;
+  gap: 12px;
+  label {
+    flex: 1;
+    min-width: 0;
+  }
+  select,
+  input {
+    display: block;
+    box-sizing: border-box;
+    width: 100%;
+    margin-top: 4px;
+    min-height: 44px;
+    padding: 4px 8px;
+    font: inherit;
+    color: var(--font-color-primary);
+    background: var(--bg-raised);
+    border: 1px solid var(--border-subtle);
+    border-radius: var(--radius-md);
+  }
+}

@@ -1,9 +1,16 @@
-import { useRef } from "react";
+import AdvanceDialog from "./AdvanceDialog";
+import PlanningOutcome from "./PlanningOutcome";
+import {
+  advanceThroughMonth,
+  cancelMonthAdvance,
+  setPlanningMonth,
+} from "../../reducers/UI";
+import { useState, useRef } from "react";
 import { Button } from "@mui/material";
 import { useAppDispatch, useAppSelector } from "../../Store";
 import { getDateFromMinute, MINUTES_PER_MONTH } from "../../helpers/DateTime";
 import { openEvidence } from "../../helpers/Evidence";
-import { setPlanningMonth } from "../../reducers/UI";
+
 import { GAME_TOOLS, type GameTool } from "./GameNavigation";
 import "./PlanningBar.scss";
 
@@ -25,6 +32,10 @@ export default function PlanningBar({
   const start = useAppSelector((state) => state.game.startingYear);
   const tutorial = useAppSelector((state) => state.game.tutorialStep >= 0);
   const current = useAppSelector((state) => state.game.date.monthsElapsed);
+  const [open, setOpen] = useState(false);
+  const solo = useAppSelector((state) => !state.game.multiplayer);
+  const target = useAppSelector((state) => state.ui.advanceMonth);
+  const paused = useAppSelector((state) => state.game.speed === "PAUSED");
   const back = useRef<HTMLButtonElement>(null);
   const name = GAME_TOOLS.find(({ id }) => id === previous)?.label;
   const returnControl = viewing && previous && (
@@ -74,22 +85,46 @@ export default function PlanningBar({
           Insights · {period} · {status}
         </Button>
       )}
-      <Button
-        disabled={busy}
-        aria-label="Unpin month"
-        onClick={(event) => {
-          const workspace = event.currentTarget.closest(".gameWorkspace");
-          const target =
-            back.current ??
-            workspace?.querySelector<HTMLElement>(
-              '.tileWorkspaceProject .gameToolTitle, .tileWorkspaceBuilding .gameToolTitle, [data-map-window-front="true"] .gameToolTitle, #insightsNav',
-            );
-          target?.focus({ preventScroll: true });
-          dispatch(setPlanningMonth(undefined));
-        }}
-      >
-        Unpin
-      </Button>
+      {solo && <PlanningOutcome key={month} month={month} busy={busy} />}
+      {solo && target === undefined && month >= current && (
+        <Button disabled={busy} onClick={() => setOpen(true)}>
+          Advance
+        </Button>
+      )}
+      {open && <AdvanceDialog onClose={() => setOpen(false)} />}
+      {solo && target !== undefined && (
+        <>
+          {paused ? (
+            <Button
+              disabled={busy}
+              onClick={() => dispatch(advanceThroughMonth(target))}
+            >
+              Resume
+            </Button>
+          ) : (
+            <span role="status">Advancing</span>
+          )}
+          <Button onClick={() => dispatch(cancelMonthAdvance())}>Cancel</Button>
+        </>
+      )}
+      {target === undefined && (
+        <Button
+          disabled={busy}
+          aria-label="Unpin month"
+          onClick={(event) => {
+            const workspace = event.currentTarget.closest(".gameWorkspace");
+            const target =
+              back.current ??
+              workspace?.querySelector<HTMLElement>(
+                '.tileWorkspaceProject .gameToolTitle, .tileWorkspaceBuilding .gameToolTitle, [data-map-window-front="true"] .gameToolTitle, #insightsNav',
+              );
+            target?.focus({ preventScroll: true });
+            dispatch(setPlanningMonth(undefined));
+          }}
+        >
+          Unpin
+        </Button>
+      )}
     </div>
   );
 }

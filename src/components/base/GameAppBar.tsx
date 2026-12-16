@@ -70,6 +70,7 @@ import { useDesktopState } from "../../DesktopState";
 import { restoreMenuFocus } from "./useMenuKeys";
 import { createSelector } from "@reduxjs/toolkit";
 import GameMenu from "./GameMenu";
+import AdvanceDialog from "./AdvanceDialog";
 import { GameDate, YearProgressBar } from "./GameCalendar";
 import GridStatus from "./GridStatus";
 import { getGridHealth } from "../../helpers/GridStatus";
@@ -224,6 +225,7 @@ export function upcomingMonthProfit(game: GameType): number {
  * Couch seats leave common calendar/menu chrome to the shell; memoized controls avoid tick churn. */
 
 export function GameAppBar(props: Props) {
+  const [advanceOpen, setAdvanceOpen] = React.useState(false);
   const { formatMoneyStable, formatForecastMoney } = useMoney();
   const steamAvailable = useDesktopState()?.steam.available;
   const {
@@ -545,6 +547,9 @@ export function GameAppBar(props: Props) {
 
   return (
     <div id="appbar" className={singleRow ? "appbarSingleRow" : undefined}>
+      {advanceOpen && !inMultiplayer && !isTutorial && (
+        <AdvanceDialog onClose={() => setAdvanceOpen(false)} />
+      )}
       <div id="topbar">
         <Toolbar className={inBlackout ? "blackout-pulsing" : ""}>
           {!couchSeat && menu}
@@ -591,6 +596,11 @@ export function GameAppBar(props: Props) {
             </span>
             {!couchSeat && (
               <GameDate
+                onAdvance={
+                  inMultiplayer || isTutorial
+                    ? undefined
+                    : () => setAdvanceOpen(true)
+                }
                 date={date}
                 location={game.location}
                 clockType={

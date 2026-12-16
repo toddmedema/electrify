@@ -207,3 +207,26 @@ html[data-couch-seat] #appbar #topbar {
     --speed-segment: 44px;
   }
 }
+
+.gameStatusValue:has(> .advanceClock) {
+  position: relative;
+  .advanceClock {
+    position: absolute;
+    inset: 50% auto auto 0;
+    transform: translateY(-50%);
+    width: 100%;
+    min-height: 44px;
+    background: transparent;
+    border: 0;
+    border-radius: var(--radius-md);
+    padding: 0;
+    cursor: pointer;
+    z-index: 1;
+    &:hover {
+      outline: 1px solid var(--interactive-blue);
+    }
+  }
+  &.gameAnalogClock .advanceClock {
+    width: max(44px, var(--clock-face-size));
+  }
+}
