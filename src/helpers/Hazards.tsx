@@ -463,6 +463,8 @@ export function isUpgradingAt(
   return !!upgrade && minute < upgrade.completesMinute;
 }
 
+export const WINTERIZATION_CAPACITY_FRACTION = 0.9;
+
 /** Winterization is staged across units. A coal repower builds beside the operating plant. */
 export function retrofitOutputMultiplier(
   facility: FacilityOperatingType,
@@ -471,7 +473,7 @@ export function retrofitOutputMultiplier(
   if (!isUpgradingAt(facility, minute)) return 1;
   const upgrade = facility.upgradeInProgress?.upgrade;
   if (isCoalRepower(upgrade)) return 1;
-  return upgrade === "coldWeatherPackage" ? 0.9 : 0;
+  return upgrade === "coldWeatherPackage" ? WINTERIZATION_CAPACITY_FRACTION : 0;
 }
 
 export function bulkWinterizationQuote(game: GameType) {

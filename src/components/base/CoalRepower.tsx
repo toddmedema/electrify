@@ -60,6 +60,10 @@ export function CoalRepowerReview({
   const escalation =
     getInflationIndex(game.date, game.startingYear, game.seed) /
     (facility.costIndexAtBuild || 1);
+  const online = getDateFromMinute(
+    game.date.minute + durationMinutes,
+    game.startingYear,
+  );
   const capacityChange =
     target.peakW !== facility.peakW
       ? ` Nameplate capacity drops from ${formatWatts(facility.peakW)} to ${formatWatts(target.peakW)}.`
@@ -83,6 +87,13 @@ export function CoalRepowerReview({
         onRetrofit({ facilityId: facility.id, upgrade: kind, financed });
         onClose();
       }}
+      leadingFacts={[
+        {
+          concept: "supply",
+          label: `Capacity in ${online.month} ${online.year}`,
+          value: `${formatWatts(facility.peakW)} → ${formatWatts(target.peakW)}`,
+        },
+      ]}
       extraFacts={[
         {
           concept: "money",

@@ -31,12 +31,12 @@ import {
 } from "../../helpers/CoalRepower";
 import { CoalRepowerReview, coalRepowerActionLabel } from "../base/CoalRepower";
 import { currentCash } from "../../helpers/GameSelectors";
-import {
-  facilityCashBack,
-  getTotalDebt,
-  facilityPermanentlyShutdown,
-} from "../../helpers/Financials";
+import { facilityPermanentlyShutdown } from "../../helpers/Financials";
 import { formatFacilitySize } from "../../helpers/Format";
+import {
+  FacilitySaleImpact,
+  FacilityWorkImpact,
+} from "../base/FacilityDecisionFacts";
 import ConfirmDialog from "../base/ConfirmDialog";
 import type { DispatchProps } from "./Facilities";
 
@@ -252,11 +252,7 @@ export default function FacilityContextMenu(props: {
     const requiredCash = action.requiredCash ?? action.cost;
     return requiredCash !== undefined && requiredCash > cash;
   };
-  const cashBack = affected.reduce(
-    (sum, facility) => sum + facilityCashBack(facility, game.date.minute),
-    0,
-  );
-  const loans = getTotalDebt(affected);
+  const capacity = affected.reduce((total, f) => total + f.peakW, 0);
   const execute = (action: FleetAction) => {
     for (const facility of action.facilities) {
       switch (action.key) {
@@ -403,6 +399,12 @@ export default function FacilityContextMenu(props: {
           )}
           {cost !== undefined ? (
             <>
+              <FacilityWorkImpact
+                cash={cash}
+                cost={cost}
+                capacity={capacity}
+                winterizing={confirmation.key === "coldWeatherPackage"}
+              />
               <DialogContentText>
                 {confirmation.key === "combinedCycle"
                   ? "Use less gas for the same power. Six months offline; slower starts and 45% minimum output afterward."
@@ -417,12 +419,7 @@ export default function FacilityContextMenu(props: {
             </>
           ) : (
             <>
-              <DialogContentText>
-                You will receive {formatMoneyConcise(cashBack)}.
-                {loans > 0
-                  ? ` The rest goes toward remaining loans of ${formatMoneyConcise(loans)}.`
-                  : ""}
-              </DialogContentText>
+              <FacilitySaleImpact game={game} facilities={affected} />
               {affected.some((f) => f.hydroSiteId) && (
                 <DialogContentText>
                   {confirmation.key === "cancelConstruction"

@@ -24,6 +24,7 @@ import {
 import { MINUTES_PER_MONTH } from "../../helpers/DateTime";
 import { FacilityOperatingType, GameType } from "../../Types";
 import userEvent from "@testing-library/user-event";
+import { FacilitySaleImpact } from "./FacilityDecisionFacts";
 import FacilityDetails from "./FacilityDetails";
 import ExpandedFacilityDetails from "./ExpandedFacilityDetails";
 import { UnitsContext } from "./UnitsContext";
@@ -307,6 +308,8 @@ describe("weather resilience details", () => {
     const dialog = screen.getByRole("dialog", {
       name: `Add cold-weather package to ${gas.name}?`,
     });
+    expect(dialog).toHaveTextContent("Capacity during work200MW → 180MW");
+    expect(dialog).toHaveTextContent("Cash after payment");
     // Staged work, the premium over building it in and the way out
     expect(dialog).toHaveTextContent(
       "Staged installation keeps 90% of capacity available for a month. Adding it now costs 50% more than building it in. Cancel before it's done for a full refund.",
@@ -749,4 +752,36 @@ it("requires a new review if the retrofit price changes while the dialog is open
   };
   view.rerender(details(game, later, jest.fn(), { onRenew }));
   expect(screen.getByRole("button", { name: /^Pay / })).toBeDisabled();
+});
+
+it("ties available hours to current charge and priority to fleet order", () => {
+  const game = createGame({ scenarioId: 108 });
+  const storage = game.facilities.find((f) => f.name === "Battery")!;
+  if (storage.currentWh === undefined) throw new Error("Expected a battery");
+  storage.currentWh = 1.5 * storage.peakW;
+  showDetails(game, storage);
+  const operation = screen.getByRole("region", { name: "Operation" });
+  expect(operation).toHaveTextContent("At rated power1.5 h");
+  expect(operation).toHaveTextContent(
+    `Dispatch order${game.facilities.indexOf(storage) + 1} of ${game.facilities.length}`,
+  );
+  expect(
+    within(operation).getByRole("button", { name: "What is dispatch order?" }),
+  ).toHaveAttribute("data-manual-entry", MANUAL_ENTRY.PRIORITIZING_GENERATORS);
+});
+
+it("separates power and energy from cash owed on a charging battery sale", () => {
+  const game = createGame({ scenarioId: 108 });
+  const storage = game.facilities.find((f) => f.name === "Battery")!;
+  if (storage.currentWh === undefined) throw new Error("Expected a battery");
+  storage.peakWh = 400e6;
+  storage.peakW = 100e6;
+  storage.currentW = -10e6;
+  storage.loanAmountLeft = 2 * storage.buildCost;
+  render(<FacilitySaleImpact game={game} facilities={[storage]} />);
+  const region = screen.getByRole("region", { name: "Expected impact" });
+  expect(region).toHaveTextContent("You will pay");
+  expect(region).toHaveTextContent("Capacity removed100MW");
+  expect(region).toHaveTextContent("No power supplied right now");
+  expect(region).toHaveTextContent("Storage capacity removed400MWh");
 });

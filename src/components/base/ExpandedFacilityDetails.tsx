@@ -13,18 +13,14 @@ import {
   RenewFacilityAction,
   RetrofitFacilityAction,
 } from "../../Types";
-import {
-  facilityCashBack,
-  facilityLoanBalance,
-  facilityPermanentlyShutdown,
-} from "../../helpers/Financials";
+import { facilityPermanentlyShutdown } from "../../helpers/Financials";
 import { coalRepowerInProgress } from "../../helpers/CoalRepower";
 import { isUpgradingAt, upgradeInProgress } from "../../helpers/Hazards";
 import { formatFacilitySize, formatPercent } from "../../helpers/Format";
 import { estimatedFacilityOnlineDate } from "../../helpers/FacilityConstructionReview";
 import { facilityActionIcon } from "../views/FacilityContextMenu";
 import { facilityOperatingStatus } from "./FacilityMapStatus";
-import { useMoney } from "./CurrencyContext";
+import { FacilitySaleImpact } from "./FacilityDecisionFacts";
 import AppIcon from "./AppIcon";
 import {
   constructionFraction,
@@ -228,7 +224,6 @@ export default function ExpandedFacilityDetails({
   detailsOpen?: boolean;
   onDetailsToggle?: (open: boolean) => void;
 } & FacilityDetailActions) {
-  const { formatMoneyConcise } = useMoney();
   const [saleReview, setSaleReview] = React.useState<
     "cancelConstruction" | "sell"
   >();
@@ -264,7 +259,6 @@ export default function ExpandedFacilityDetails({
     ? facilityUpgradeWork(facility, game.date.minute)
     : undefined;
   const repowering = !!coalRepowerInProgress(facility);
-  const loanBalance = facilityLoanBalance(facility);
   const permanentlyShutdown = facilityPermanentlyShutdown(
     facility,
     game.date.minute,
@@ -389,14 +383,7 @@ export default function ExpandedFacilityDetails({
               Cancel the conversion before selling this plant.
             </DialogContentText>
           ) : (
-            <DialogContentText>
-              You will receive{" "}
-              {formatMoneyConcise(facilityCashBack(facility, game.date.minute))}
-              {loanBalance > 0
-                ? ` and the rest will go towards paying off the remaining loan balance of ${formatMoneyConcise(loanBalance)}`
-                : ""}
-              .
-            </DialogContentText>
+            <FacilitySaleImpact game={game} facilities={[facility]} />
           )}
         </ConfirmDialog>
       )}

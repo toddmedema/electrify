@@ -703,6 +703,8 @@ describe("the fleet list", () => {
     const facility = onePlant.facilities[0];
 
     await user.click(screen.getByLabelText(`Sell ${facility.name}`));
+    expect(screen.getByRole("dialog")).toHaveTextContent("Capacity removed");
+    expect(screen.getByRole("dialog")).toHaveTextContent("Cash after sale");
     await user.click(screen.getByRole("button", { name: "Sell" }));
 
     expect(onSell).toHaveBeenCalledWith(facility.id);
@@ -732,6 +734,7 @@ describe("the fleet list", () => {
       );
       const dialog = screen.getByRole("dialog");
       expect(dialog).toHaveTextContent(`You will receive ${refund}`);
+      expect(dialog).toHaveTextContent("Planned capacity canceled320MW");
       await user.click(
         within(dialog).getByRole("button", { name: "Cancel construction" }),
       );

@@ -1,5 +1,7 @@
 import { currencyForLocation } from "../../helpers/Currency";
 import { useMoney } from "./CurrencyContext";
+import { FacilityWorkImpact } from "./FacilityDecisionFacts";
+import DecisionImpactPreview from "./DecisionImpactPreview";
 import CoalRepower from "./CoalRepower";
 import { renewalTerms } from "../../helpers/FacilityRenewal";
 import { retrofitCost as renewalCost } from "../../helpers/Retrofit";
@@ -284,6 +286,12 @@ function WeatherResilienceSection(props: {
             setFocusHeading((count) => count + 1);
           }}
         >
+          <FacilityWorkImpact
+            cash={cash}
+            cost={cost}
+            capacity={facility.peakW}
+            winterizing={summary.upgrade === "coldWeatherPackage"}
+          />
           <DialogContentText>
             {facility.fuel !== "Natural Gas"
               ? "Permanently halves this plant’s output losses in the deep freeze."
@@ -365,6 +373,8 @@ export default function FacilityDetails(props: Props): React.JSX.Element {
     price !== undefined && props.game
       ? Math.max(0, price - currentCash(props.game))
       : 0;
+  const priority =
+    props.game?.facilities.findIndex((f) => f.id === facility.id) ?? -1;
   const ageYears = facilityAgeYears(facility, date.minute);
   const outputFactor = facilityOutputFactor(facility, date.minute);
   const equivalentCycles = facilityEquivalentCycles(facility);
@@ -473,6 +483,34 @@ export default function FacilityDetails(props: Props): React.JSX.Element {
                     : MANUAL_ENTRY.OUTPUT_DEGRADATION
                 }
                 value={`${formatWatts(facility.peakW * maxOutputFactor)} (${maxOutputPercent})`}
+              />
+            )}
+            {!permanentlyShutdown && priority >= 0 && props.game && (
+              <Stat
+                label="Dispatch order"
+                entry={MANUAL_ENTRY.PRIORITIZING_GENERATORS}
+                value={`${priority + 1} of ${props.game.facilities.length}`}
+              />
+            )}
+            {storage && storage.peakW > 0 && !permanentlyShutdown && (
+              <Stat
+                label="At rated power"
+                entry={MANUAL_ENTRY.POWER_AND_ENERGY}
+                value={
+                  <>
+                    {formatNumber(storage.currentWh / storage.peakW)} h
+                    <span className="facilityStatNote">
+                      From current charge, before standby losses
+                    </span>
+                  </>
+                }
+              />
+            )}
+            {!storage && !permanentlyShutdown && facility.spinMinutes > 0 && (
+              <Stat
+                label="Startup time"
+                entry={MANUAL_ENTRY.RAMP_RATE}
+                value={`${formatNumber(facility.spinMinutes)} min`}
               />
             )}
             <Stat
@@ -590,6 +628,23 @@ export default function FacilityDetails(props: Props): React.JSX.Element {
                     props.onRenew?.(review);
                   }}
                 >
+                  {props.game && review.quotedCost === price && (
+                    <DecisionImpactPreview
+                      facts={[
+                        {
+                          concept: "money",
+                          label: "Cash after retrofit",
+                          value: `${formatMoneyConcise(currentCash(props.game))} → ${formatMoneyConcise(currentCash(props.game) - price)}`,
+                        },
+                        {
+                          concept: "supply",
+                          label: "Capacity before and after retrofit",
+                          value: `${formatWatts(facility.peakW * outputFactor)} → ${formatWatts(facility.peakW)}`,
+                          detail: "Before weather and operating limits.",
+                        },
+                      ]}
+                    />
+                  )}
                   <DialogContentText id={renewalDescription}>
                     {review.quotedCost !== price ? (
                       `The price changed to ${formatMoneyFull(price, 0)}. Cancel and reopen Retrofit to review it.`
