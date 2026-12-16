@@ -389,6 +389,17 @@ export function moveInputFocus(
     (control) => !control.matches(secondaryControl),
   );
   if (!controls.length) return;
+  // The dock is the bottom row of the workspace. Offset map controls and
+  // scrolling Build options can extend below its center, trapping Down.
+  if (direction === "down" && target.closest(".gameActionDock")) {
+    const help = controls.find((control) =>
+      control.matches(".controllerHelpButton"),
+    );
+    if (help) {
+      focus(help);
+      return;
+    }
+  }
   if (moveBuildFocus(target, controls, direction)) return;
   const origin =
     (vertical && row && secondary
