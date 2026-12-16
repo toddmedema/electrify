@@ -17,7 +17,7 @@ it("reports a healthy settled month separately from both purchase estimates and 
     reducer: {
       card: cardReducer,
       ui: uiReducer,
-      game: (state = game, action: { type: string }) =>
+      game: (state: typeof game = game, action: { type: string }) =>
         close.match(action)
           ? {
               ...state,
