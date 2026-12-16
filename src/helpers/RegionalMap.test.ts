@@ -15,6 +15,7 @@ import { createGame } from "../testing/Simulator";
 import type { GameType, LocationType } from "../Types";
 import { createDataCenterScenario } from "./DataCenterScenario";
 import { MAX_REGIONAL_PLACEMENT_RADIUS } from "./BoardGrowth";
+import { isCityTerrain } from "./CityTerrain";
 import { HEX_NEIGHBORS } from "./HexNeighbors";
 import { getScenarioLocation } from "./Locations";
 import { getBuildFacilityQuote } from "../data/Facilities";
@@ -481,6 +482,11 @@ it("connects every urban hex contiguous with the city grid across the catalogue"
     expect(city.map(({ id }) => id)).toEqual(
       expect.arrayContaining([atHome.tile.id]),
     );
+    expect(
+      views
+        .filter(({ tile }) => isCityTerrain(tile) && !city.includes(tile))
+        .map(({ tile }) => [location.id, tile.id]),
+    ).toEqual([]);
     expect(city.every(({ id }) => owned.has(id))).toBe(true);
     for (const tile of city.slice(1)) {
       expect(views.find((view) => view.tile === tile)?.buildSite).toBe(true);

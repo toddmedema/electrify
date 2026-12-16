@@ -531,8 +531,9 @@ it("keeps construction available while the connection is pending on a newly clai
     );
   });
   expect(
-    screen.getByText("Connected", { selector: ".projectQuoteTiming dd" }),
-  ).toBeVisible();
+    screen.queryByText("Connection", { selector: ".projectQuoteTiming dt" }),
+  ).not.toBeInTheDocument();
+  expect(screen.getByRole("button", { name: "Cash" })).toBeEnabled();
 });
 
 it("withholds cash when the hydro plant is too large for the named site", () => {

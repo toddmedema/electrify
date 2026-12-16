@@ -115,16 +115,15 @@ test("builds a named off-map hydro project and saves its dam identity @minimum-p
   const timing = project.locator(".projectQuoteTiming");
   await expect(timing.locator("dt")).toHaveText([
     "Estimated online",
-    "Land included",
     "Site max",
   ]);
-  await expect(timing.locator("dd").nth(2)).toHaveText("40MW");
+  await expect(timing.locator("dd").nth(1)).toHaveText("40MW");
   const rowPositions = await timing
     .locator("dt")
     .evaluateAll((labels) =>
       labels.map((label) => label.getBoundingClientRect().top),
     );
-  expect(rowPositions).toEqual(Array(3).fill(rowPositions[0]));
+  expect(rowPositions).toEqual(Array(2).fill(rowPositions[0]));
   await expect(project.getByText(/uses the whole site/)).toHaveCount(0);
   await expect(
     project.getByRole("button", { name: "Choose another site", exact: true }),
@@ -516,7 +515,7 @@ test("Build here stays reachable on a short City parcel", async ({ page }) => {
   ).toBeVisible();
 });
 
-test("a Los Angeles City site shows its land charge before construction", async ({
+test("a Los Angeles City site keeps the land charge out of the project summary", async ({
   page,
 }) => {
   await page.emulateMedia({ reducedMotion: "reduce" });
@@ -537,9 +536,9 @@ test("a Los Angeles City site shows its land charge before construction", async 
 
   await city.press("Enter");
   await expect(project.getByText("Estimated online")).toBeVisible();
-  await expect(
-    project.getByText("Land included", { exact: true }),
-  ).toBeVisible();
+  await expect(project.getByText("Land included", { exact: true })).toHaveCount(
+    0,
+  );
   await project.getByRole("button", { name: "Cash", exact: true }).click();
   await waitForSavedGame(
     page,
@@ -577,6 +576,12 @@ test("Build offers adjacent regional land with the connection price included", a
   await expect(project.getByText("Total project cost")).toBeVisible();
   await expect(project.getByText("Facility construction")).toBeVisible();
   await expect(project.getByText("Transmission connection")).toBeVisible();
+  const labels = project.locator(".projectCandidateScroll .projectFacts dt");
+  await expect(labels).toHaveCount(3);
+  const tops = await labels.evaluateAll((nodes) =>
+    nodes.map((node) => node.getBoundingClientRect().top),
+  );
+  expect(tops).toEqual(Array(3).fill(tops[0]));
   await project.getByRole("button", { name: /^Connect & build ·/ }).click();
   await expect(project).toHaveCount(0);
   await waitForSavedGame(

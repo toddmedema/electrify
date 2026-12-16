@@ -394,6 +394,13 @@ export async function buildTutorialProject(
   });
   if (checkProjectDetails) {
     const timing = picker.locator(".projectQuoteTiming");
+    await expect(timing.locator("dt")).toHaveCount(3);
+    const tops = await timing
+      .locator("dt")
+      .evaluateAll((nodes) =>
+        nodes.map((node) => node.getBoundingClientRect().top),
+      );
+    expect(tops).toEqual(Array(3).fill(tops[0]));
     for (const [label, value] of [
       ["Estimated online", /\w+ \d{4}/],
       ["Fuel cost", /.+\/MWh/],

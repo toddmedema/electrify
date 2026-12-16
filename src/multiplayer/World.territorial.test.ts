@@ -30,7 +30,11 @@ import {
   projectSiteQuote,
   selectProject,
 } from "../helpers/ProjectBuild";
-import { hexRadius, regionalHexes } from "../data/RegionalGeography";
+import {
+  connectedCityTiles,
+  hexRadius,
+  regionalHexes,
+} from "../data/RegionalGeography";
 import { peerCorridorId } from "../data/Multiplayer";
 import { facilityExpansionQuote } from "../helpers/FacilityExpansion";
 import { currentTick } from "../helpers/GameSelectors";
@@ -45,6 +49,7 @@ import {
 } from "../helpers/MultiplayerTerritory";
 import * as territorialSites from "../helpers/MultiplayerTerritory";
 import { getTerrainModifiers } from "../helpers/TerrainModifiers";
+import { isCityTerrain } from "../helpers/CityTerrain";
 import { HEX_NEIGHBORS } from "../helpers/HexNeighbors";
 import {
   territoryHexDistance,
@@ -182,6 +187,16 @@ test("San Francisco's Pacific coast joins the western edge of the shared Sacrame
     sf,
     sf.multiplayer!.territorial!.homeTileId,
   )!;
+  const districts = new Set(
+    board
+      .filter((tile) => tile.city)
+      .flatMap((center) => connectedCityTiles(board, center)),
+  );
+  expect(
+    board
+      .filter((tile) => isCityTerrain(tile) && !districts.has(tile))
+      .map((tile) => tile.id),
+  ).toEqual([]);
   const ocean = board.filter(({ terrain }) => terrain === "ocean");
   const pacific = ocean
     .filter((tile) => tile.q + tile.r / 2 < home.q + home.r / 2)
