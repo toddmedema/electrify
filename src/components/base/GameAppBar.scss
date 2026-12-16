@@ -402,6 +402,11 @@ html[data-couch-seat] #appbar #topbar {
     border: 0;
   }
 
+  .missionRiskEvent.MuiButton-root:hover,
+  .gameStatusBar .missionSummaryMonths.MuiButton-root:hover {
+    background: var(--bg-selected);
+  }
+
   .gameStatusBar .missionSummaryMonths.MuiButton-root {
     position: absolute;
     z-index: 5;
@@ -416,9 +421,6 @@ html[data-couch-seat] #appbar #topbar {
     box-shadow: 0 2px 8px var(--shadow-ring);
     text-align: right;
 
-    &:hover {
-      background: var(--bg-selected);
-    }
     .missionSummaryHeadline {
       color: var(--font-color-primary);
       white-space: normal;
