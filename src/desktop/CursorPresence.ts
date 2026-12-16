@@ -18,3 +18,21 @@ export function showCursor(): void {
 export function isCursorHidden(): boolean {
   return document.documentElement.dataset.cursorHidden === "true";
 }
+
+// Couch play has one OS pointer. The shell decides visibility from the complete
+// roster and native routes, even when an individual input context disconnects.
+type CursorInput = "controller" | "restore" | "disconnect";
+let couchCursor: ((source: CursorInput) => void) | undefined;
+
+export function routeCouchCursor(route: (source: CursorInput) => void) {
+  couchCursor = route;
+  return () => {
+    if (couchCursor === route) couchCursor = undefined;
+  };
+}
+
+export function cursorInput(source: CursorInput): void {
+  if (couchCursor) couchCursor(source);
+  else if (source === "controller") hideCursor();
+  else if (isCursorHidden()) showCursor();
+}

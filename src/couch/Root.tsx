@@ -56,7 +56,12 @@ import {
   moveInputFocus,
 } from "../desktop/InputNavigation";
 import { updateInputPresentation } from "../desktop/InputPresentation";
-import { hideCursor, showCursor } from "../desktop/CursorPresence";
+import {
+  hideCursor,
+  isCursorHidden,
+  routeCouchCursor,
+  showCursor,
+} from "../desktop/CursorPresence";
 import { useSetupRosterSlot } from "./SetupRosterSlot";
 import {
   readSetupPreferences,
@@ -229,6 +234,26 @@ export default function CouchRoot({ onClose }: { onClose: () => void }) {
     id: string;
   }>();
   const routes = useRef(new Map<string, number>());
+  const pointerRevision = useRef(0);
+  const sendCursor = (generation: number, seatId: string) => {
+    void request({
+      kind: "send",
+      seatId,
+      generation,
+      message: { kind: "cursor", generation, hidden: isCursorHidden() },
+    });
+  };
+  const setSharedCursor = (hidden: boolean) => {
+    if (hidden === isCursorHidden()) return;
+    if (hidden) hideCursor();
+    else showCursor();
+    routes.current.forEach(sendCursor);
+  };
+  const restorePointer = () => {
+    // Even a move while visible supersedes a pending replacement intent.
+    pointerRevision.current++;
+    setSharedCursor(false);
+  };
   const shellController = useRef<{ seatId: string; generation: number }>();
   const deviceGlyphs = useRef(new Map<string, DesktopInputFrame["glyphs"]>());
   const platform = useRef<ReturnType<typeof beginCouchPlatform>>();
@@ -299,6 +324,7 @@ export default function CouchRoot({ onClose }: { onClose: () => void }) {
       current.current.stage === "join" && !current.current.saved
         ? "Hold Confirm again."
         : "Press Confirm again.";
+    const pointerAtPress = pointerRevision.current;
     const attempt = { epoch: starts.current, controllerId };
     const owner = coordinator.current;
     let nativeOwner: string | undefined;
@@ -369,6 +395,7 @@ export default function CouchRoot({ onClose }: { onClose: () => void }) {
         owner === coordinator.current &&
         current.current.stage === "play"
       ) {
+        if (pointerAtPress === pointerRevision.current) setSharedCursor(true);
         owner.setBlocker(`controller:${seat.id}`, null);
         owner.requireReady(
           `${seat.name}: replacement controller assigned. Everyone select a speed to resume.`,
@@ -741,6 +768,10 @@ export default function CouchRoot({ onClose }: { onClose: () => void }) {
   };
   useEffect(() => {
     mounted.current = true;
+    const stopCursor = routeCouchCursor((source) => {
+      if (source === "restore") restorePointer();
+      else if (source === "controller") setSharedCursor(true);
+    });
     const startCounter = starts;
     const pendingHolds = holds.current;
     platform.current = beginCouchPlatform();
@@ -767,13 +798,18 @@ export default function CouchRoot({ onClose }: { onClose: () => void }) {
         );
         // Setup accepts new controllers. During play, only native seat routes
         // count here. The desktop input service handles shell menu frames.
-        if (!connected.size) showCursor();
+        const playing = state.stage === "play";
+        const assigned = new Set(Object.values(state.bindings));
+        const hasController = playing
+          ? [...assigned].some((id) => connected.has(id))
+          : connected.size > 0;
+        if (!hasController) setSharedCursor(false);
         else if (
           next.some(
             ({ id, connected, actions, sticks, dpadHorizontal }) =>
               connected &&
-              (state.stage !== "play" ||
-                event.routedControllers?.includes(id)) &&
+              (!playing ||
+                (assigned.has(id) && event.routedControllers?.includes(id))) &&
               (actions.length ||
                 dpadHorizontal ||
                 sticks?.leftStick?.x ||
@@ -782,7 +818,7 @@ export default function CouchRoot({ onClose }: { onClose: () => void }) {
                 sticks?.rightStick?.y),
           )
         )
-          hideCursor();
+          setSharedCursor(true);
         const retired = new Set(
           state.summary
             ? state.summary.players
@@ -990,7 +1026,6 @@ export default function CouchRoot({ onClose }: { onClose: () => void }) {
             );
             if (!free) continue;
             if (state.stage === "play" || state.saved) {
-              hideCursor();
               void bindController(free, device.id);
             } else if (device.confirmHeld) {
               const timeout = setTimeout(() => {
@@ -1013,6 +1048,7 @@ export default function CouchRoot({ onClose }: { onClose: () => void }) {
         }
       } else if (event.kind === "seat-attached") {
         routes.current.set(event.seatId, event.generation);
+        sendCursor(event.generation, event.seatId);
         setRecovery((value) => value.filter((id) => id !== event.seatId));
         coordinator.current?.attachSeat(
           event.seatId,
@@ -1049,6 +1085,13 @@ export default function CouchRoot({ onClose }: { onClose: () => void }) {
           setControlsController(event.controllerId);
         }
       } else if (event.kind === "seat-message") {
+        if (
+          (event.message as { kind?: string } | null)?.kind === "cursor-restore"
+        ) {
+          if (routes.current.get(event.seatId) === event.generation)
+            restorePointer();
+          return;
+        }
         coordinator.current?.receive(
           event.seatId,
           event.generation,
@@ -1165,6 +1208,7 @@ export default function CouchRoot({ onClose }: { onClose: () => void }) {
       .catch((failure) => setError(String(failure)));
     return () => {
       mounted.current = false;
+      stopCursor();
       showCursor();
       startCounter.current++;
       platform.current?.dispose();

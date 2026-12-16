@@ -15,6 +15,11 @@ import { store } from "../Store";
 import CompositorContainer from "../components/CompositorContainer";
 import UnitsProvider from "../components/base/UnitsContext";
 import ScenarioChoiceDialog from "../components/base/ScenarioChoiceDialog";
+import {
+  hideCursor,
+  routeCouchCursor,
+  showCursor,
+} from "../desktop/CursorPresence";
 import { startDesktopInput } from "../desktop/Input";
 import { multiplayerSnapshot } from "../reducers/GameActions";
 import { applyPresentation } from "../reducers/Settings";
@@ -94,11 +99,19 @@ export default function CouchSeat() {
     const stopMessages = bridge.onMessage((message) => {
       const event = message as {
         kind?: string;
+        hidden?: boolean;
         generation?: number;
         settings?: SettingsType;
         target?: EvidenceTargetType;
       };
       if (
+        event.kind === "cursor" &&
+        event.generation === client.generation &&
+        typeof event.hidden === "boolean"
+      ) {
+        if (event.hidden) hideCursor();
+        else showCursor();
+      } else if (
         event.kind === "presentation" &&
         event.generation === client.generation &&
         event.settings
@@ -118,6 +131,9 @@ export default function CouchSeat() {
         store.dispatch(openEvidence(event.target));
       } else client.receive(message);
     });
+    const stopCursor = routeCouchCursor((source) => {
+      if (source === "restore") bridge.post({ kind: "cursor-restore" });
+    });
     const stopInput = startDesktopInput(store, getDesktop()!, (cue) => {
       if (cue === "confirm" && canVibrate())
         bridge.post({ kind: "haptic", cue });
@@ -128,6 +144,7 @@ export default function CouchSeat() {
     return () => {
       stopStore();
       stopMessages();
+      stopCursor();
       stopInput();
       client.dispose();
       registerMultiplayerRuntime(undefined);
