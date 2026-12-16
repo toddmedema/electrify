@@ -83,7 +83,7 @@ test("public pricing shows the rate score and the customer retention objective",
     });
   }
   await page
-    .locator("#navfooter:visible")
+    .locator("#appbar:visible")
     .getByRole("button", { name: "Scenario", exact: true })
     .first()
     .click();

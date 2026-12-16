@@ -35,9 +35,10 @@ const nextButton = (page: Page, name = "Next") =>
   hud(page).getByRole("button", { name, exact: true });
 const next = (page: Page, name?: string) => nextButton(page, name).click();
 const gameAction = (page: Page, name: string) =>
-  page
-    .getByRole("navigation", { name: "Game actions" })
-    .getByRole("button", { name, exact: true });
+  (name === "Events"
+    ? page.locator("#appbar")
+    : page.getByRole("navigation", { name: "Game actions" })
+  ).getByRole("button", { name, exact: true });
 const action = (page: Page, name: string) => gameAction(page, name).click();
 // The final chapter celebrates the whole campaign ("Tutorial campaign complete!") instead of
 // a chapter, so match on the shared tail.
@@ -93,11 +94,13 @@ for (const lesson of TUTORIALS) {
       ),
       ...(startStep?.revealActions ?? []),
     ]);
-    const visible = [...revealed].filter((tool) =>
-      tool === "BUILD_GENERATORS"
-        ? !hide.includes("build")
-        : !hide.includes("nav"),
-    );
+    const visible = [...revealed]
+      .filter((tool) => tool !== "EVENTS")
+      .filter((tool) =>
+        tool === "BUILD_GENERATORS"
+          ? !hide.includes("build")
+          : !hide.includes("nav"),
+      );
     if (visible.length) {
       await expect(dock).toBeVisible();
       const layout = await dock.evaluate((nav) => {

@@ -349,6 +349,10 @@ export async function openMapProjectCatalogue(
     .getByRole("navigation", { name: "Game actions" })
     .getByRole("button", { name: "Build", exact: true })
     .click();
+  if ((await map.getAttribute("data-desktop-build-rail")) === "true") {
+    await expect(rail).toBeVisible();
+    return rail;
+  }
   const catalogue = map.locator(".tileWorkspaceSurface");
   await expect(
     catalogue.getByRole("heading", { name: "Build", exact: true }),

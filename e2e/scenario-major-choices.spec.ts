@@ -97,7 +97,7 @@ for (const scenario of [106, 107]) {
         await page.keyboard.press("Shift+Tab");
       }
       const scenarioTool = page
-        .getByRole("navigation", { name: "Game actions", exact: true })
+        .locator("#appbar:visible")
         .getByRole("button", { name: "Scenario", exact: true });
       await expect(scenarioTool).toBeFocused();
       await page.keyboard.press("Enter");

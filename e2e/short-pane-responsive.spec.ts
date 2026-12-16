@@ -13,7 +13,7 @@ test("a live resize switches tablet, foldable and desktop game controls", async 
   const stage = page.locator(".gameStage");
   const events = page.locator("#eventsPane");
   const eventsButton = page
-    .getByRole("navigation", { name: "Game actions" })
+    .locator("#appbar:visible")
     .getByRole("button", { name: "Events", exact: true });
   const eventsHeading = page.getByRole("heading", {
     name: "Events",

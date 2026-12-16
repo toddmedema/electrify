@@ -684,7 +684,9 @@ test("mobile map tools leave even gutters around the live terrain", async ({
   const stage = page.locator(".gameStage");
 
   for (const name of ["Insights", "Events", "Programs"]) {
-    await dock.getByRole("button", { name, exact: true }).click();
+    await (name === "Events" ? page.locator("#appbar") : dock)
+      .getByRole("button", { name, exact: true })
+      .click();
     const panel = page.getByRole("region", { name, exact: true });
     await expect(panel).toBeVisible();
     await expect(canvas).toHaveAttribute("data-renderer", "ready");
