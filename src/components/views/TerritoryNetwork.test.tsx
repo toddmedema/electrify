@@ -57,7 +57,11 @@ import { getScenario } from "../../data/Scenarios";
 import { wToSliderTick } from "../../helpers/BuildSizing";
 import { getHydroAvailability } from "../../data/HydroSites";
 import { acquisitionQuote, transferUtility } from "../../helpers/Expansion";
-import { acquireUtility } from "../../reducers/GameActions";
+import {
+  acquireUtility,
+  tutorialGeneratorPowerChanged,
+  tutorialStorageEnergyChanged,
+} from "../../reducers/GameActions";
 import { registerMultiplayerRuntime } from "../../multiplayer/Registry";
 import type { Command } from "../../multiplayer/Types";
 
@@ -305,9 +309,11 @@ function show(
       </GameToolMemoryContext.Provider>
     </Provider>
   );
+  const dispatch = jest.spyOn(store, "dispatch");
   const utils = render(content());
   return {
     store,
+    dispatch,
     facilityActions,
     onAcquire,
     onInspect,
@@ -1013,6 +1019,58 @@ it("shows why an unavailable map technology cannot pick a site", async () => {
   expect(store.getState().game.regionalConnections).toBeUndefined();
   expect(currentTick(store.getState().game)!.cash).toBe(0);
 });
+
+it.each([
+  {
+    scenarioId: 5,
+    seed: 249006,
+    step: "forecasting.setPower",
+    control: /^Generators:/,
+    before: "Generators: 40MW",
+    after: "Generators: 50MW",
+    action: tutorialGeneratorPowerChanged(50e6),
+  },
+  {
+    scenarioId: 2,
+    seed: 249003,
+    step: "storage.setEnergy",
+    control: /^Storage:/,
+    before: "Storage: 100MWh",
+    after: "Storage: 200MWh",
+    action: tutorialStorageEnergyChanged(200e6),
+  },
+])(
+  "commits wheel sizing for $step after hovering Hydro",
+  ({ scenarioId, seed, step, control, before, after, action }) => {
+    jest.useFakeTimers();
+    try {
+      const game = createGame({ scenarioId, seed });
+      const tutorialStep = getScenario(scenarioId)!.tutorialSteps!.findIndex(
+        ({ id }) => id === step,
+      );
+      const { dispatch } = show({ ...game, inGame: true, tutorialStep }, 1280);
+      const size = screen.getByRole("button", { name: control });
+      const increase = () => fireEvent.wheel(size, { deltaY: -100 });
+      fireEvent.mouseEnter(size);
+      if (scenarioId === 5) {
+        increase();
+        increase();
+      }
+      expect(size).toHaveAccessibleName(before);
+      increase();
+      expect(size).toHaveAccessibleName(after);
+      fireEvent.mouseEnter(
+        screen.getByRole("button", { name: "Choose sites for Hydro" }),
+      );
+      expect(screen.getByLabelText("Hydro technology preview")).toBeVisible();
+      expect(dispatch).not.toHaveBeenCalledWith(action);
+      act(() => jest.advanceTimersByTime(200));
+      expect(dispatch).toHaveBeenCalledWith(action);
+    } finally {
+      jest.useRealTimers();
+    }
+  },
+);
 
 it("uses the persistent desktop rail for Build and owned empty tiles, preselecting that site without spending", async () => {
   const game = ready();

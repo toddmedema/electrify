@@ -17,6 +17,7 @@ import {
   shortfallSkyline,
   shortfallBarsPlugin,
   zeroLinePlugin,
+  nowLinePlugin,
 } from "./UPlotHelpers";
 import { applyInterfaceScale } from "../../InterfaceScale";
 import { chartPalette } from "../../Theme";
@@ -300,6 +301,28 @@ it("draws the zero rule solid across the plot, clipped to it", () => {
   expect(ctx.moveTo).toHaveBeenCalledWith(20, 40);
   expect(ctx.lineTo).toHaveBeenCalledWith(320, 40);
   expect(ctx.stroke).toHaveBeenCalledTimes(1);
+});
+
+it("tracks the current minute across redraws and hides it outside the visible range", () => {
+  let now: number | undefined;
+  const ctx = { save: jest.fn(), restore: jest.fn(), fillRect: jest.fn() };
+  const plot = {
+    bbox: { left: 20, top: 10, width: 100, height: 80 },
+    scales: { x: { min: 0, max: 10 } },
+    valToPos: (value: number) => 20 + value * 10,
+    ctx,
+  } as unknown as uPlot;
+  const draw = nowLinePlugin(() => now).hooks!.draw as (plot: uPlot) => void;
+  draw(plot);
+  now = 0;
+  draw(plot);
+  expect(ctx.fillRect).toHaveBeenCalledWith(20, 10, 1, 80);
+  now = 6;
+  draw(plot);
+  expect(ctx.fillRect).toHaveBeenCalledWith(80, 10, 1, 80);
+  now = 11;
+  draw(plot);
+  expect(ctx.fillRect).toHaveBeenCalledTimes(2);
 });
 
 describe("patternFill", () => {

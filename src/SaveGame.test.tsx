@@ -35,6 +35,24 @@ describe("SaveGame", () => {
     expect(save!.game).toEqual(JSON.parse(JSON.stringify(game)));
   });
 
+  // Schema 44 included inspectConnections before diversify and completion.
+  it.each([3, 4, 5])(
+    "rejects a schema 44 Mission 2 checkpoint at step %i without rewriting it",
+    (tutorialStep) => {
+      const checkpoint = {
+        ...serializeSave({
+          ...createGame({ scenarioId: 1, seed: 31337 }),
+          tutorialCampaign: true,
+          tutorialStep,
+        }),
+        schemaVersion: 44,
+      };
+      const original = JSON.stringify(checkpoint);
+      expect(parseSave(checkpoint)).toBeNull();
+      expect(JSON.stringify(checkpoint)).toBe(original);
+    },
+  );
+
   it.each([
     [0, "generators.openBuild"],
     [1, "generators.orderPeaker"],
