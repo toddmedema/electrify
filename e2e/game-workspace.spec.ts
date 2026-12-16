@@ -767,7 +767,12 @@ for (const theme of ["light", "dark"] as const) {
       const control = page
         .locator("#appbar")
         .getByRole("button", { name, exact: true });
-      await expect(control).toContainText(name);
+      await expect(control).not.toContainText(name);
+      await expect(control.locator("svg")).toBeVisible();
+      const box = (await control.boundingBox())!;
+      expect(Math.min(box.width, box.height)).toBeGreaterThanOrEqual(
+        testInfo.project.use.hasTouch ? 44 : 40,
+      );
       await expect(control).toBeInViewport({ ratio: 1 });
     }
     const labels = ["Fleet", "Build", "Trade", "Programs", "Insights"];

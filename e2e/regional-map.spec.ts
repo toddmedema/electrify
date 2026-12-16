@@ -932,6 +932,7 @@ test("map layers align with the desktop dock and clear the flush phone dock", as
     dock.boundingBox(),
     layers.boundingBox(),
   ]);
+  expect(right(mapBox!) - right(layersBox!)).toBeCloseTo(width < 600 ? 8 : 16);
   if (width < 700) {
     expect(dockBox!.x).toBeCloseTo(mapBox!.x);
     expect(right(dockBox!)).toBeCloseTo(right(mapBox!));
