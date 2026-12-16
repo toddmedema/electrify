@@ -465,6 +465,27 @@ it("starts every regional map with two vacant connected sites even without a fle
     expectConnectedBuildSites({ ...empty, location });
 });
 
+it("excludes detached river tiles from Solar sites while retaining urban rivers and Hydro", () => {
+  const game = {
+    ...createGame({ scenarioId: 106, seed: 931 }),
+    location: cities.Atlanta,
+  };
+  const views = regionalMapViews(game);
+  const detached = views.find(({ tile }) => tile.id === "frontier:-2:0")!;
+  expect(detached.tile.terrain).toBe("river");
+  expect(detached.tile.urbanRiver).toBeUndefined();
+  expect(detached.reserved).toBe(false);
+
+  const solar = regionalProjectSites(views, { name: "Solar", fuel: "Sun" });
+  expect(solar.some((tile) => tile.urbanRiver)).toBe(true);
+  expect(solar.some((tile) => tile.terrain !== "river")).toBe(true);
+  const hydro = regionalProjectSites(views, { name: "Hydro", fuel: "Hydro" });
+  expect(hydro.some((tile) => tile.hydroSiteId)).toBe(true);
+
+  expect(solar.map((tile) => tile.id)).not.toContain(detached.tile.id);
+  expect(detached.buildSite).toBe(false);
+});
+
 it("charges the outlying rate for a detached SF parcel", () => {
   const game = {
     ...createGame({ scenarioId: 106, seed: 931 }),
