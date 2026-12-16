@@ -32,10 +32,8 @@ import {
   formatWatts,
 } from "../../helpers/Format";
 import {
-  multiplayerAdjacentClaimQuotes,
   multiplayerBuildAvailability,
   multiplayerTerritoryTile,
-  withMultiplayerProjectClaims,
 } from "../../helpers/MultiplayerTerritory";
 import { STORAGE } from "../../data/Facilities";
 import { MANUAL_ENTRY } from "../base/ManualEntries";
@@ -53,6 +51,7 @@ import {
 import { BuildCashWarning } from "../base/PurchaseReviewDialog";
 import {
   catalogueSiteAvailability,
+  projectCatalogueGame,
   getBuildAvailability,
   getSiteInventory,
 } from "../base/BuildAvailability";
@@ -507,12 +506,8 @@ export type Props = StateProps &
 function StorageBuildDialog(props: Props): React.JSX.Element {
   const completeBuild = React.useContext(GameBuildCompleteContext);
   const { game, onBack } = props;
-  const territorial = !!game.multiplayer?.territorial;
   const { onPickSite, buildGuide, tileId } = props;
-  const planningGame =
-    onPickSite && territorial && tileId === undefined
-      ? withMultiplayerProjectClaims(game, multiplayerAdjacentClaimQuotes(game))
-      : game;
+  const planningGame = onPickSite ? projectCatalogueGame(game, tileId) : game;
 
   const siteAvailability = catalogueSiteAvailability(planningGame, tileId);
   const memoryKey = onPickSite ? "project.storage" : "storage";

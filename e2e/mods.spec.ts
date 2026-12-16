@@ -997,12 +997,25 @@ test("a mod choice blocks, explains funding and updates the saved forecast", asy
   await page.keyboard.press("Escape");
   await expect(dialog).toBeVisible();
   await screenshot(page, `mod-choice-${page.viewportSize()!.width}-light.png`);
+  const originalViewport = page.viewportSize()!;
+  await page.setViewportSize({ width: 360, height: 400 });
+  const expectDecisionStart = async (pane: Locator) => {
+    await expect(pane).toHaveJSProperty("scrollTop", 0);
+    await expect(pane.getByRole("heading")).toBeInViewport({ ratio: 1 });
+    await expect(pane.locator("#scenarioChoiceDescription")).toBeInViewport({
+      ratio: 1,
+    });
+  };
   await page.reload();
   await page.getByRole("button", { name: "Continue", exact: true }).click();
   dialog = page.getByRole("dialog", { name: /Grid investment/ });
   await expect(
     dialog.getByRole("button", { name: "Accept support", exact: true }),
   ).toBeFocused();
+  await expectDecisionStart(dialog);
+  await dialog
+    .getByRole("button", { name: "Accept support", exact: true })
+    .scrollIntoViewIfNeeded();
   await page.keyboard.press("Enter");
   const next = page.getByRole("dialog", { name: /Operating plan/ });
   await expect(next).toBeVisible();
@@ -1010,6 +1023,8 @@ test("a mod choice blocks, explains funding and updates the saved forecast", asy
   await expect(
     next.getByRole("button", { name: "Operating plan 1", exact: true }),
   ).toBeFocused();
+  await expectDecisionStart(next);
+  await page.setViewportSize(originalViewport);
   const committed = await waitForSavedGame(
     page,
     (game) =>
