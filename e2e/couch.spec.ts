@@ -886,6 +886,41 @@ test(
 );
 
 test(
+  "TV couch seat input hides the shared toolbar pointer during play",
+  { tag: "@tv-behavior" },
+  async ({ context, page }) => {
+    const couch = await createCouchFixture(context, page, {
+      nativeBindings: true,
+    });
+    await startCouch(page, couch, { seed: 314159 });
+    const calendar = page.locator(".couchCalendar");
+    await calendar.hover();
+    await expect(calendar).not.toHaveCSS("cursor", "none");
+
+    await couch.input({ "101": ["build"] });
+    const build = (seat: Page) =>
+      seat.getByRole("region", { name: "Build", exact: true });
+    const firstProject = build(couch.seats.get("local-p1")!.page)
+      .getByRole("button", { name: /^Select site for / })
+      .first();
+    await expect(firstProject).toBeFocused();
+    await expect(build(couch.seats.get("local-p2")!.page)).toBeHidden();
+    const step = "Seat input hides the shared pointer";
+    await test.step(step, async () => {
+      await expect(calendar).toHaveCSS("cursor", "none");
+      await test.info().attach(`repair-proof:${step}`, {
+        body: "passed",
+        contentType: "text/plain",
+      });
+    });
+
+    await calendar.hover({ position: { x: 2, y: 2 } });
+    await expect(calendar).not.toHaveCSS("cursor", "none");
+    await expect(firstProject).toBeFocused();
+  },
+);
+
+test(
   "TV couch Build follows project rows and reaches the catalogue controls",
   { tag: "@tv-behavior" },
   async ({ context, page }, info) => {
