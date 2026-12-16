@@ -90,6 +90,24 @@ it("drops old estimates when payment or month changes and reports late opening",
   expect(screen.getByRole("status")).toHaveTextContent("Comparing plans");
 });
 
+it("explains when a past pin cannot be used for a future purchase", () => {
+  const game = createGame({ scenarioId: 100, seed: 12345 });
+  const facility = GENERATORS(game, 50e6, [], []).find(
+    (f) => f.name === "Natural Gas Peaker",
+  )!;
+  render(
+    <ProjectImpact
+      game={{ ...game, date: { ...game.date, monthsElapsed: 2 } }}
+      facility={facility}
+      financed={false}
+      planningMonth={1}
+    />,
+  );
+  flush();
+  expect(screen.getByRole("status")).toHaveTextContent("Feb 2020 has ended");
+  expect(workers).toHaveLength(0);
+});
+
 it("compares the selected calendar month with the chosen financing in the worker", () => {
   const game = createGame({ scenarioId: 100, seed: 12345 });
   const facility = GENERATORS(game, 50e6, [], []).find(
