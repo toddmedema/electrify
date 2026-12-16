@@ -129,7 +129,7 @@ test("clock speed buttons show one, two, three and four chevrons", async ({
 }, info) => {
   if (info.project.name === "desktop-chromium")
     await page.setViewportSize({ width: 1360, height: 800 });
-  const hasUltraSpeed = page.viewportSize()!.width >= 1300;
+  const hasUltraSpeed = page.viewportSize()!.width >= 900;
   await page.goto("/?scenario=108");
   await page.getByRole("button", { name: "Start game", exact: true }).click();
   const speeds = page.getByRole("group", { name: "game speed", exact: true });

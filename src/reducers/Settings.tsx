@@ -11,7 +11,7 @@ import { DEFAULT_UNIT_SYSTEM, UNIT_SYSTEMS } from "../helpers/Units";
 import { THEME_CHOICES } from "../Theme";
 import { isDesktopApp } from "../Desktop";
 import { isInstalledWebApp } from "../InstalledApp";
-import { getLocalStorage, isDesktopScreen } from "../Globals";
+import { getLocalStorage } from "../Globals";
 import { normalizeInterfaceScale } from "../InterfaceScale";
 import {
   normalizeScreenEdgePadding,
@@ -50,6 +50,9 @@ function normalizedChanges(
   return changes;
 }
 
+// Detailed maps cost more to render even where the desktop controls fit.
+const HIGH_GRAPHICS_MIN_WIDTH = 1300;
+
 export const initialSettings: SettingsType = {
   audioEnabled: getStorageBooleanOrUndefined("audioEnabled"),
   musicVolume: storedVolume("musicVolume"),
@@ -67,11 +70,11 @@ export const initialSettings: SettingsType = {
   ),
   autoPauseOnFacilityCompletion:
     getStorageBooleanOrUndefined("autoPauseOnFacilityCompletion") ?? true,
-  // Detailed maps stay off on tablets and narrower windows. Desktop-sized screens
-  // start on High, and a saved choice always wins over that default.
   highQualityGraphics:
     getStorageBooleanOrUndefined("highQualityGraphics") ??
-    (typeof window !== "undefined" && isDesktopScreen()),
+    (typeof window !== "undefined" &&
+      (window.innerWidth || document.documentElement.clientWidth) >=
+        HIGH_GRAPHICS_MIN_WIDTH),
   interfaceScale: storedInterfaceScale(),
   screenEdgePadding: storedScreenEdgePadding(),
 };

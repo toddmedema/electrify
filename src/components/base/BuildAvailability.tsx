@@ -9,6 +9,7 @@ import type {
   LocationType,
 } from "../../Types";
 
+import { regionalConnectionQuotes } from "../../helpers/RegionalConnections";
 import { multiplayerBuildAvailability } from "../../helpers/MultiplayerTerritory";
 import {
   regionalMapViews,
@@ -24,6 +25,11 @@ export function catalogueSiteAvailability(
     tileId !== undefined && !game.multiplayer?.territorial
       ? regionalMapViews(game)
       : undefined;
+  // Connect & build can review an unowned site only with a current connection quote.
+  const canConnect =
+    regional &&
+    tileId !== undefined &&
+    regionalConnectionQuotes(game, regional).has(tileId);
   return (
     facility: FacilityShoppingType,
   ): ReturnType<typeof multiplayerBuildAvailability> | undefined => {
@@ -32,7 +38,7 @@ export function catalogueSiteAvailability(
     if (
       regional &&
       tileId !== undefined &&
-      !regionalProjectSite(regional, facility, tileId)
+      !regionalProjectSite(regional, facility, tileId, canConnect)
     ) {
       return {
         buildable: false,

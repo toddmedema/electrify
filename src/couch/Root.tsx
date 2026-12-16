@@ -2150,6 +2150,10 @@ export default function CouchRoot({ onClose }: { onClose: () => void }) {
           {!!recovery.length && !sessionFault && error && (
             <Typography role="alert">{error}</Typography>
           )}
+          <Typography sx={{ mb: recovery.length ? 1.5 : 0 }}>
+            After recovery, each active player selects a running speed to
+            resume.
+          </Typography>
           {recovery.map((id, index) => (
             <Button
               key={id}
@@ -2171,10 +2175,6 @@ export default function CouchRoot({ onClose }: { onClose: () => void }) {
               </span>
             </Button>
           ))}
-          <Typography>
-            After recovery, each active player selects a running speed to
-            resume.
-          </Typography>
         </DialogContent>
         <DialogActions>
           {invalidLayout && !sessionFault && globalOwner && (

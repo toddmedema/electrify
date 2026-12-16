@@ -975,7 +975,7 @@ for (const theme of ["light"] as const) {
     page,
   }) => {
     test.skip(
-      (page.viewportSize()?.width ?? 1024) < 1024,
+      (page.viewportSize()?.width ?? 900) < 900,
       "Desktop pointer controls",
     );
     const { map, canvas } = await startPausedMap(page, theme);
@@ -1005,7 +1005,7 @@ test("desktop wheel zoom keeps the pointer anchored in every rendered frame", as
   page,
 }) => {
   test.skip(
-    (page.viewportSize()?.width ?? 1024) < 1024,
+    (page.viewportSize()?.width ?? 900) < 900,
     "Desktop pointer controls",
   );
   type ProjectionCapture = Window & { mapZoomProjections?: number[][] };
@@ -1865,7 +1865,7 @@ test("map windows move, resize, stack and remember their bounds", async ({
   await expect(fleet).toBeVisible();
 
   const viewport = page.viewportSize()!;
-  if (viewport.width < 1024) {
+  if (viewport.width < 900) {
     await expect(fleet.locator(".mapWindowResizeEdge")).toHaveCount(0);
     await agreementsAction.click();
     await expect(agreements).toBeVisible();
@@ -2318,10 +2318,7 @@ test("hail falls on the struck solar site and leaves visibly broken panels durin
 test("tile inspection shares the desktop window stack", async ({
   page,
 }, info) => {
-  test.skip(
-    page.viewportSize()!.width < 1024,
-    "The compact map uses one panel",
-  );
+  test.skip(page.viewportSize()!.width < 900, "The compact map uses one panel");
   await page.emulateMedia({ reducedMotion: "reduce" });
   await page.addInitScript(pinSeed);
   await page.addInitScript(() => {

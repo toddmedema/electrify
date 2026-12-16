@@ -1,6 +1,6 @@
 import type { DesktopBridge } from "../Desktop";
 import { seatPresentation } from "../couch/Presentation";
-import { SIDE_LAYOUT_MIN_WIDTH } from "../Globals";
+import { isDesktopScreen } from "../Globals";
 
 jest.mock("../Globals", () => {
   const actual = jest.requireActual("../Globals");
@@ -210,10 +210,14 @@ it("projects zero padding to seats without overwriting shared shell preferences"
 });
 
 it("defaults graphics quality from the screen and remembers an explicit choice", () => {
-  setViewportWidth(SIDE_LAYOUT_MIN_WIDTH - 1);
+  setViewportWidth(1280);
+  expect(isDesktopScreen()).toBe(true);
   expect(settings().initialSettings.highQualityGraphics).toBe(false);
 
-  setViewportWidth(SIDE_LAYOUT_MIN_WIDTH);
+  setViewportWidth(1299);
+  expect(settings().initialSettings.highQualityGraphics).toBe(false);
+
+  setViewportWidth(1300);
   expect(settings().initialSettings.highQualityGraphics).toBe(true);
 
   localStorage.setItem("highQualityGraphics", "unrecognized");
@@ -233,7 +237,7 @@ it("defaults graphics quality from the screen and remembers an explicit choice",
   ).toMatchObject({ highQualityGraphics: true, audioEnabled: false });
 
   reducer(high, change({ highQualityGraphics: false }));
-  setViewportWidth(SIDE_LAYOUT_MIN_WIDTH);
+  setViewportWidth(1300);
   expect(settings().initialSettings.highQualityGraphics).toBe(false);
 });
 

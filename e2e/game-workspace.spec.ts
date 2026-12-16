@@ -210,7 +210,7 @@ for (const floating of [false, true]) {
       ? 1300
       : info.project.use.hasTouch
         ? page.viewportSize()!.width
-        : 1023;
+        : 899;
     await page.setViewportSize({ width, height: page.viewportSize()!.height });
     await startGame(page, "dark", 100);
     for (const [category, purchase] of [
@@ -481,8 +481,8 @@ test("Build and Programs restore selections and scrolling across compact tools",
   page,
 }) => {
   // One tool at a time: switching tools hides the other instead of opening beside it.
-  if (page.viewportSize()!.width >= 1024)
-    await page.setViewportSize({ width: 1023, height: 800 });
+  if (page.viewportSize()!.width >= 900)
+    await page.setViewportSize({ width: 899, height: 800 });
   await page.emulateMedia({ reducedMotion: "reduce" });
   await startGame(page, "dark");
   const build = page.getByRole("region", { name: "Build", exact: true });
@@ -737,7 +737,7 @@ for (const theme of ["light", "dark"] as const) {
     const dock = page.locator("#navfooter");
     await expect(page.locator(".gameToolPanel")).toHaveCount(0);
     const labels = ["Programs", "Insights", "Events"];
-    if (page.viewportSize()!.width < 1024) labels.push("Build");
+    if (page.viewportSize()!.width < 900) labels.push("Build");
     for (const label of labels) {
       const action = dock.getByRole("button", { name: label, exact: true });
       await expect(action).toBeVisible();
@@ -832,7 +832,7 @@ test("dock labels support pointer, keyboard and touch without accidental tool ac
   const dock = page.locator("#navfooter");
   const status = page.locator(".gridHealth");
   const labels = ["Programs", "Insights", "Events"];
-  if (page.viewportSize()!.width < 1024) labels.push("Build");
+  if (page.viewportSize()!.width < 900) labels.push("Build");
   for (const name of labels) {
     const action = dock.getByRole("button", { name, exact: true });
     await expect(action).toBeVisible();
@@ -1357,9 +1357,9 @@ for (const theme of ["dark"] as const) {
       name: "ultra speed",
       exact: true,
     });
-    for (const width of [1119, 1120, 1299, 1300, 1440, 1119]) {
+    for (const width of [899, 900, 1119, 1120, 1440, 899]) {
       await page.setViewportSize({ width, height: 800 });
-      const desktop = width >= 1300;
+      const desktop = width >= 900;
       const profit = appbar.getByLabel(/^Next month profit forecast /);
       await expect(profit).toBeVisible();
       await expect(profit).toHaveText(monthlyProfitText);

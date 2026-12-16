@@ -53,7 +53,7 @@ for (const theme of ["light", "dark"] as const) {
       expect(metricBoxes.every((cell) => cell.y === metricBoxes[0].y)).toBe(
         true,
       );
-    } else if (page.viewportSize()!.width >= 1024) {
+    } else if (page.viewportSize()!.width >= 900) {
       // A side tool holds three metrics a row, then two.
       expect(metricBoxes[1].y).toBe(metricBoxes[0].y);
       expect(metricBoxes[2].y).toBe(metricBoxes[0].y);

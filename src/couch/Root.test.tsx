@@ -486,9 +486,8 @@ describe("a running two-seat session", () => {
       }),
     );
     expect(recovery.getByRole("alert")).toHaveTextContent(cause);
-    expect(
-      recovery.getByRole("button", { name: "Restore Sunburst" }),
-    ).toBeInTheDocument();
+    const restore = recovery.getByRole("button", { name: "Restore Sunburst" });
+    expect(recovery.getByText(/^After recovery,/)).toAppearBefore(restore);
     fireEvent.click(
       recovery.getByRole("button", { name: "Return to local saved games" }),
     );

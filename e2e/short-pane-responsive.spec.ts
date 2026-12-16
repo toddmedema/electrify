@@ -24,14 +24,25 @@ test("a live resize switches tablet, foldable and desktop game controls", async 
   for (const [width, height, operations, wide] of [
     [768, 1024, false, false],
     [844, 690, true, false],
-    [1280, 800, true, false],
+    [899, 600, false, false],
+    [900, 600, true, true],
+    [1280, 800, true, true],
     [1440, 900, true, true],
     [768, 1024, false, false],
   ] as const) {
     await page.setViewportSize({ width, height });
     await expect(stage).toHaveAttribute("data-layout", "map");
-    if (wide) await expect(ultra).toBeVisible();
-    else await expect(ultra).toHaveCount(0);
+    const rail = page.getByRole("complementary", { name: "Build facilities" });
+    const workspace = page.locator(".gameWorkspace");
+    if (wide) {
+      await expect(ultra).toBeVisible();
+      await expect(rail).toBeVisible();
+      await expect(workspace).toHaveAttribute("data-map-windows", "true");
+    } else {
+      await expect(ultra).toHaveCount(0);
+      await expect(rail).toHaveCount(0);
+      await expect(workspace).not.toHaveAttribute("data-map-windows", "true");
+    }
 
     await openPane(events, eventsButton);
     await expect(events).toBeVisible();

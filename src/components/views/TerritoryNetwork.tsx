@@ -448,6 +448,15 @@ function TileNetwork(props: Props) {
   );
   const canConnectHere =
     canBuyConnection && !view?.owned && !view?.acquisitionId && !companyEnded;
+  const showConnectAndBuild = !!(
+    canConnectHere &&
+    quote &&
+    buildAllowed &&
+    view &&
+    !view.reserved &&
+    !view.facility &&
+    tileHasConstructionTechnology(view.tile)
+  );
   const clearInspection = React.useCallback(() => {
     soldMapFacility.current = undefined;
     setInspected(undefined);
@@ -963,6 +972,9 @@ function TileNetwork(props: Props) {
                       closeProject();
                       return;
                     }
+                    setConnectionError((error) =>
+                      error?.tileId === tile?.id ? undefined : error,
+                    );
                     clearProject();
                     if (inspected) {
                       setSelected(inspected);
@@ -987,7 +999,7 @@ function TileNetwork(props: Props) {
         <TileInspectionSurface
           map={map}
           showClose
-          fitContent={showBuildHere}
+          fitContent={showBuildHere || !!(canConnectHere && quote)}
           hidden={inspectionHidden}
           shareInput={tutorialStep?.id === "electricity.readOutput"}
           title={title}
@@ -1022,42 +1034,6 @@ function TileNetwork(props: Props) {
           }
           onClose={() => closeTileWindow()}
         >
-          {canConnectHere && quote && (
-            <div className="tilePurchaseSummary">
-              <Button
-                variant="contained"
-                disabled={pendingIds.size > 0 || availableCash < quote.price}
-                onClick={() => {
-                  setConnectionError(undefined);
-                  void purchase(tile.id, quote.quoteKey).then((result) => {
-                    if (result.status === "rejected")
-                      setConnectionError({
-                        tileId: tile.id,
-                        message: result.message,
-                      });
-                  });
-                }}
-              >
-                {pendingIds.has(tile.id)
-                  ? "Connecting…"
-                  : `Connect (${formatPurchasePrice(quote.price)})`}
-                {!pendingIds.has(tile.id) &&
-                  territorial &&
-                  quote.buildMonths !== undefined &&
-                  ` · ${formatConnectionDuration(quote.buildMonths)}`}
-              </Button>
-              {!territorial && quote.buildMonths !== undefined && (
-                <Typography variant="body2">
-                  {formatConnectionDuration(quote.buildMonths)} to connect
-                </Typography>
-              )}
-              {quote && availableCash < quote.price && (
-                <Typography role="status" variant="body2">
-                  {money(quote.price - availableCash)} more cash needed.
-                </Typography>
-              )}
-            </div>
-          )}
           {connectionError?.tileId === tile.id && (
             <Typography variant="body2" color="error" role="alert">
               {connectionError.message}
@@ -1161,6 +1137,13 @@ function TileNetwork(props: Props) {
                 </div>
               </div>
             )}
+            {tile.city && (regional || companyCity) && (
+              <CityDemand
+                game={game}
+                timeline={cityTimeline}
+                showHeading={!acquirableTown}
+              />
+            )}
             {view.acquisitionId && props.onAcquire && (
               <div className="tilePurchaseSummary">
                 <Button
@@ -1175,13 +1158,6 @@ function TileNetwork(props: Props) {
                     : "Acquire"}
                 </Button>
               </div>
-            )}
-            {tile.city && (regional || companyCity) && (
-              <CityDemand
-                game={game}
-                timeline={cityTimeline}
-                showHeading={!acquirableTown}
-              />
             )}
             {showBuildHere && (
               <Button variant="contained" onClick={() => startProject(view)}>
@@ -1204,6 +1180,51 @@ function TileNetwork(props: Props) {
               </Button>
             )}
           </div>
+          {canConnectHere && quote && (
+            <div className="tilePurchaseSummary">
+              {!territorial && quote.buildMonths !== undefined && (
+                <Typography variant="body2">
+                  {formatConnectionDuration(quote.buildMonths)} to connect
+                </Typography>
+              )}
+              {availableCash < quote.price && (
+                <Typography role="status" variant="body2">
+                  {money(quote.price - availableCash)} more cash needed.
+                </Typography>
+              )}
+              <Button
+                variant="contained"
+                disabled={pendingIds.size > 0 || availableCash < quote.price}
+                onClick={() => {
+                  setConnectionError(undefined);
+                  void purchase(tile.id, quote.quoteKey).then((result) => {
+                    if (result.status === "rejected")
+                      setConnectionError({
+                        tileId: tile.id,
+                        message: result.message,
+                      });
+                  });
+                }}
+              >
+                {pendingIds.has(tile.id)
+                  ? "Connecting…"
+                  : `Connect (${formatPurchasePrice(quote.price)})`}
+                {!pendingIds.has(tile.id) &&
+                  territorial &&
+                  quote.buildMonths !== undefined &&
+                  ` · ${formatConnectionDuration(quote.buildMonths)}`}
+              </Button>
+              {showConnectAndBuild && (
+                <Button
+                  variant="outlined"
+                  disabled={pendingIds.size > 0 || projectPending}
+                  onClick={() => startProject(view)}
+                >
+                  Connect &amp; build
+                </Button>
+              )}
+            </div>
+          )}
         </TileInspectionSurface>
       )}
       {review && props.onAcquire && (

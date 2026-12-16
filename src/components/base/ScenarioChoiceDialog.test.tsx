@@ -131,6 +131,8 @@ test("explains funding and both binding schedules accessibly before a choice", (
   ).toHaveAccessibleDescription(
     "Forgo funding to connect 50 MW in 2026 and another 50 MW in 2028.",
   );
+  expect(screen.getByText(/^Receive \$10M/)).toAppearBefore(funded);
+  expect(screen.getByText("One-time grant: $10M")).toAppearBefore(funded);
   fireEvent.click(funded);
   expect(mockDispatch).toHaveBeenCalledWith({
     type: "game/chooseScenarioResponse",

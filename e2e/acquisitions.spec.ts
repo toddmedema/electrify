@@ -692,7 +692,7 @@ for (const theme of ["dark"] as const) {
         )
         .toBe(width);
       const camera = await readTerritoryMapCamera(viewport);
-      const floating = width >= 1024;
+      const floating = width >= 900;
       for (const [index, name] of tools.entries()) {
         const trigger = page.getByRole("button", { name, exact: true });
         await trigger.click();
@@ -1304,8 +1304,8 @@ for (const theme of ["dark"] as const) {
       acquire.boundingBox(),
       demand.boundingBox(),
     ]);
-    expect(actionBounds!.y + actionBounds!.height).toBeLessThanOrEqual(
-      demandBounds!.y,
+    expect(demandBounds!.y + demandBounds!.height).toBeLessThanOrEqual(
+      actionBounds!.y,
     );
     const body = surface.locator(".tileWorkspaceBody");
     await expect(acquire).toBeInViewport({ ratio: 1 });
@@ -1743,7 +1743,7 @@ for (const theme of ["dark"] as const) {
     });
     await inspectTile(page, neighbor);
     await expect(
-      surface.getByRole("button", { name: /^Connect / }),
+      surface.getByRole("button", { name: /^Connect \(/ }),
     ).toBeEnabled();
   });
 
@@ -2014,7 +2014,7 @@ for (const theme of ["dark"] as const) {
     await target.click();
     const surface = tileSurface(page);
     await expect(
-      surface.getByRole("button", { name: /^Connect / }),
+      surface.getByRole("button", { name: /^Connect \(/ }),
     ).toBeDisabled();
     await expect(surface.getByRole("status")).toContainText("more cash needed");
     const after = (await readSavedGame(page))!;

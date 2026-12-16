@@ -88,7 +88,7 @@ async function startMapWithStorage(page: Page, theme: "light" | "dark") {
 test("gameplay shortcuts leave the build surface quiet until keyboard navigation", async ({
   page,
 }, info) => {
-  const desktop = page.viewportSize()!.width >= 1024;
+  const desktop = page.viewportSize()!.width >= 900;
   const map = await startMap(page, "dark");
   const site = connectedSite((await readSavedGame(page))!);
   const rail = map.getByRole("complementary", { name: "Build facilities" });
@@ -379,7 +379,7 @@ for (const theme of ["light", "dark"] as const) {
       name: "Build facilities",
       exact: true,
     });
-    const desktop = page.viewportSize()!.width >= 1024;
+    const desktop = page.viewportSize()!.width >= 900;
     const surface = network.locator(".tileWorkspaceSurface");
     const tileSurfaces = page.locator(".tileWorkspaceSurface");
     await expect(tileSurfaces).toHaveCount(0);
@@ -763,7 +763,7 @@ for (const theme of ["light", "dark"] as const) {
     page,
   }) => {
     const width = page.viewportSize()!.width;
-    test.skip(width < 1024, "The short left bar is a desktop layout");
+    test.skip(width < 900, "The short left bar is a desktop layout");
     await page.setViewportSize({ width, height: 560 });
     const network = await startMapWithStorage(page, theme);
     const rail = network.getByRole("complementary", {

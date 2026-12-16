@@ -1895,6 +1895,31 @@ test("controller cycles six tools around the persistent map", async ({
 test.describe(() => {
   test.use({ initialInterfaceScale: "1.5" });
 
+  test("controller Build replaces Fleet in a compact workspace", async ({
+    page,
+  }) => {
+    await page.goto("/?scenario=116");
+    await select(
+      page,
+      page.getByRole("button", { name: "Start game", exact: true }),
+    );
+    await input(page, "confirm");
+    await expect(
+      page.getByRole("region", { name: "Regional map workspace", exact: true }),
+    ).toBeVisible();
+    await input(page, "nextPane");
+    await expect(page.locator("#facilitiesPane")).toBeVisible();
+    await input(page, "build");
+    await expect(
+      page.getByRole("region", { name: "Build", exact: true }),
+    ).toBeVisible();
+    await expect(page.locator(".gameWorkspace")).not.toHaveAttribute(
+      "data-map-windows",
+      "true",
+    );
+    await expect(page.locator("#facilitiesPane")).toBeHidden();
+  });
+
   test("controller cycles one tool at a time in a compact workspace", async ({
     page,
   }) => {
@@ -2708,25 +2733,17 @@ async function tvJourney(page: Page, testInfo: TestInfo, maximum: boolean) {
     await input(page, "build");
     const build = page.getByRole("region", { name: "Build", exact: true });
     await expect(page.locator(".gameMapStage")).toBeVisible();
-    const floating = !maximum || testInfo.project.name === "tv-2160-dark";
+    // Even at 200%, 1080p leaves 916 effective pixels after both 44px insets.
     // The heading holds focus only until the catalogue loads.
     await expect(
       build.getByRole("button", { name: /^Select site for / }).first(),
     ).toBeFocused();
-    if (floating) {
-      await expect(page.locator(".gameWorkspace")).toHaveAttribute(
-        "data-map-windows",
-        "true",
-      );
-      await expect(page.locator("#facilitiesPane")).toBeVisible();
-      await expect(inspect).toHaveAttribute("aria-expanded", "true");
-    } else {
-      await expect(page.locator(".gameWorkspace")).not.toHaveAttribute(
-        "data-map-windows",
-        "true",
-      );
-      await expect(page.locator("#facilitiesPane")).toBeHidden();
-    }
+    await expect(page.locator(".gameWorkspace")).toHaveAttribute(
+      "data-map-windows",
+      "true",
+    );
+    await expect(page.locator("#facilitiesPane")).toBeVisible();
+    await expect(inspect).toHaveAttribute("aria-expanded", "true");
     await expect(build.locator("summary")).toHaveCount(0);
     const compareSolar = build.getByRole("button", {
       name: "Compare Solar",
@@ -2787,7 +2804,7 @@ async function tvJourney(page: Page, testInfo: TestInfo, maximum: boolean) {
     await expect(purchase).toHaveCount(0);
     if ((await build.count()) > 0) await input(page, "back");
     await expect(build).toHaveCount(0);
-    if (floating && !fullJourney) {
+    if (!fullJourney) {
       await expect(inspect).toHaveAttribute("aria-expanded", "true");
       await page.keyboard.press("Escape");
       await expect(page.locator("#facilitiesPane")).toBeHidden();
