@@ -676,7 +676,9 @@ test("Mission 6 · reviewing Insights, Build and Power preserves the active Oil 
   await next(page, "Resume");
   await goal(page, "Get Oil online before August");
   await expect(selectedSite).toHaveAttribute("data-map-target", site);
-  await expect(quote.getByRole("heading", { name: /Oil.*50/ })).toBeVisible();
+  await expect(
+    quote.getByRole("heading", { name: "50MW Oil", exact: true }),
+  ).toBeVisible();
   await expect(loan).toBeEnabled();
   await expect(comparison).toHaveText(terms, { useInnerText: true });
 });
@@ -733,7 +735,7 @@ test("Mission 6 · reviewing Generators preserves the desktop project and site",
       await next(page, "Resume");
       await goal(page, "Get Oil online before August");
       await expect(
-        quote.getByRole("heading", { name: /Oil.*50/ }),
+        quote.getByRole("heading", { name: "50MW Oil", exact: true }),
       ).toBeVisible();
       await expect(
         quote.getByRole("button", { name: "Loan", exact: true }),
