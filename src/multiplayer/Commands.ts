@@ -38,7 +38,7 @@ import {
 import type { FacilityShoppingType, GameType, TerritoryTileId } from "../Types";
 import type { gameSlice } from "../reducers/Game";
 import type * as GameActions from "../reducers/GameActions";
-import type { ConnectionOrder, ProposalResponse } from "./Types";
+import type { IntertieOrder } from "./Types";
 
 /** Real game action names, so renaming a reducer action fails type-checking here. */
 type GameActionName = keyof typeof gameSlice.actions | keyof typeof GameActions;
@@ -75,19 +75,11 @@ const dispatchPosition =
       : { payload };
   };
 
-function validProposalResponse(
-  target: ConnectionOrder,
-): target is ProposalResponse & ConnectionOrder {
-  return (
-    (target.intent === "accept" || target.intent === "withdraw") &&
-    Number.isSafeInteger(target.proposalRevision) &&
-    target.proposalRevision > 0
-  );
-}
-
 /** Co-op players can only build links to each other. */
 const peerLine: Validator = (game, payload) => {
-  const target = payload as ConnectionOrder | null;
+  if (game.multiplayer?.territorial)
+    return { error: "Trade opens automatically when your grids meet." };
+  const target = payload as IntertieOrder | null;
   if (
     !target ||
     !game.multiplayer?.peers?.some(
@@ -96,30 +88,8 @@ const peerLine: Validator = (game, payload) => {
     typeof target.financed !== "boolean"
   )
     return { error: "Choose another player's intertie" };
-  const { corridorId, financed, intent } = target;
-  if (!game.multiplayer.territorial)
-    return { payload: { corridorId, financed } };
-  if (
-    intent === "propose" &&
-    typeof target.border?.here === "string" &&
-    typeof target.border?.there === "string"
-  ) {
-    const { here, there } = target.border;
-    return {
-      payload: { corridorId, financed, intent, border: { here, there } },
-    };
-  }
-  if (validProposalResponse(target)) {
-    return {
-      payload: {
-        corridorId,
-        financed,
-        intent,
-        proposalRevision: target.proposalRevision,
-      },
-    };
-  }
-  return { error: "Review the current connection before continuing" };
+  const { corridorId, financed } = target;
+  return { payload: { corridorId, financed } };
 };
 
 const policy: Validator = (_game, payload) =>

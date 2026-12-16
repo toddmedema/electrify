@@ -29,24 +29,10 @@ export interface BorderConnection {
   a: FrontierTerritoryId;
   b: FrontierTerritoryId;
 }
-export type ProposalResponse = {
-  intent: "accept" | "withdraw";
-  proposalRevision: number;
-};
-
-export type ConnectionDecision =
-  | {
-      intent: "propose";
-      border: { here: FrontierTerritoryId; there: FrontierTerritoryId };
-    }
-  | ProposalResponse;
-
 export type IntertieOrder = {
   corridorId: string;
   financed: boolean;
 };
-
-export type ConnectionOrder = ConnectionDecision & IntertieOrder;
 
 export interface Edge {
   disabled?: boolean;
@@ -58,14 +44,7 @@ export interface Edge {
   ratingW: number;
   /** Positive from a to b. */
   flowW: number;
-  /** Ordered by edge endpoint. A proposal reserves the crossing until both owners sign. */
   crossing?: BorderConnection;
-  proposal?: {
-    seat: string;
-    financed: boolean;
-    minute: number;
-    revision: number;
-  };
 }
 export type Command =
   | { kind: "pause" }

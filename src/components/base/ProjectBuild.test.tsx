@@ -35,9 +35,15 @@ import { isStorage, type GameType, type TerritoryTileId } from "../../Types";
 import type { Command } from "../../multiplayer/Types";
 
 import {
+  COOP_TEST_SPEC,
   LEGACY_DAM_TEST_SPEC,
   coopSeats,
 } from "../../testing/MultiplayerFixtures";
+import {
+  multiplayerAdjacentClaimQuotes,
+  withMultiplayerProjectClaims,
+} from "../../helpers/MultiplayerTerritory";
+import { pendingTileConnections } from "../../helpers/TerritoryConnections";
 import { applyCommand, createWorld } from "../../multiplayer/World";
 import { getBuildFacilityQuote } from "../../data/Facilities";
 import { facilityConstructionReview } from "../../helpers/FacilityConstructionReview";
@@ -448,6 +454,14 @@ function reviewNamedHydro(
   tileId?: TerritoryTileId,
   peakW = 20e6,
 ) {
+  return reviewProject(game, { name: "Hydro", fuel: "Hydro", peakW }, tileId);
+}
+
+function reviewProject(
+  game: GameType,
+  project: ProjectSelection,
+  tileId?: TerritoryTileId,
+) {
   currentTick(game)!.cash = 1e9;
   const store = configureStore({
     reducer: {
@@ -463,11 +477,6 @@ function reviewNamedHydro(
     middleware: (defaults) =>
       defaults({ serializableCheck: false, immutableCheck: false }),
   });
-  const project: ProjectSelection = {
-    name: "Hydro",
-    fuel: "Hydro",
-    peakW,
-  };
   function Workspace() {
     const current = useSelector((state: { game: GameType }) => state.game);
     const [regionalHydroSiteId, selectRegionalHydro] = React.useState<string>();
@@ -494,7 +503,37 @@ function reviewNamedHydro(
       <Workspace />
     </Provider>,
   );
+  return store;
 }
+
+it("keeps construction available while the connection is pending on a newly claimed tile", () => {
+  loadSimData("SF");
+  const game = createWorld(
+    { ...COOP_TEST_SPEC, territorialVersion: 1 },
+    coopSeats(2),
+    "pending-project",
+    "opening",
+  ).grids[0];
+  const project = { name: "Solar", fuel: "Sun", peakW: 1e6 } as const;
+  const claim = multiplayerAdjacentClaimQuotes(game).find(
+    ({ tileId }) => "facility" in projectSiteQuote(game, project, tileId),
+  )!;
+  const owned = withMultiplayerProjectClaims(game, [claim]);
+  const { connectionMinute } = pendingTileConnections(owned).get(claim.tileId)!;
+  const store = reviewProject(owned, project, claim.tileId);
+  expect(screen.getByRole("button", { name: "Cash" })).toBeEnabled();
+  expect(
+    screen.getByText("Pending", { selector: ".projectQuoteTiming dd" }),
+  ).toBeVisible();
+  act(() => {
+    store.dispatch(
+      replace({ ...owned, date: { ...owned.date, minute: connectionMinute } }),
+    );
+  });
+  expect(
+    screen.getByText("Connected", { selector: ".projectQuoteTiming dd" }),
+  ).toBeVisible();
+});
 
 it("withholds cash when the hydro plant is too large for the named site", () => {
   const game = createGame({ scenarioId: 103, seed: 123 });

@@ -3,11 +3,7 @@ import { act, fireEvent, render, screen, within } from "@testing-library/react";
 import { Provider } from "react-redux";
 import { store } from "../../Store";
 import { delta, markEventsRead } from "../../reducers/Game";
-import {
-  ActiveWorldEventType,
-  GameType,
-  TransmissionProjectType,
-} from "../../Types";
+import { ActiveWorldEventType } from "../../Types";
 import Navigation, { MapEventStatus } from "./Navigation";
 import {
   resetInputPresentation,
@@ -264,62 +260,6 @@ describe("Navigation", () => {
       ).toHaveAccessibleDescription("Unread events");
     },
   );
-  it("dots Trade while a neighbor's connection proposal awaits review", () => {
-    type Peer = NonNullable<
-      NonNullable<GameType["multiplayer"]>["peers"]
-    >[number];
-    const peer = (update: Partial<Peer> = {}): Peer => ({
-      id: "1",
-      name: "Player 1",
-      locationId: "SF",
-      corridor: {} as TransmissionProjectType,
-      ...update,
-    });
-    store.dispatch(delta({ multiplayer: { seat: "0", peers: [peer()] } }));
-    renderNavigation();
-    const trade = screen.getByRole("button", { name: "Trade" });
-    const status = screen.getByRole("status");
-    expect(status).toBeEmptyDOMElement();
-    expect(trade).not.toHaveAccessibleDescription();
-    // eslint-disable-next-line testing-library/no-node-access -- the MUI dot badge has no role, text, or testid.
-    const badge = () => trade.querySelector(".MuiBadge-badge");
-    expect(badge()).toHaveClass("MuiBadge-invisible");
-
-    act(() => {
-      store.dispatch(
-        delta({
-          multiplayer: {
-            seat: "0",
-            peers: [peer({ connectionRequestedBy: "Player 1" })],
-          },
-        }),
-      );
-    });
-    expect(status).toHaveTextContent("A connection to review");
-    expect(trade).toHaveAccessibleDescription("A connection to review");
-    expect(badge()).not.toHaveClass("MuiBadge-invisible");
-
-    // Our own proposal waits on the neighbor, not us.
-    act(() => {
-      store.dispatch(
-        delta({
-          multiplayer: {
-            seat: "0",
-            peers: [
-              peer({
-                connectionRequestedBy: "Player 1",
-                connectionRequestedBySelf: true,
-              }),
-            ],
-          },
-        }),
-      );
-    });
-    expect(status).toBeEmptyDOMElement();
-    expect(trade).not.toHaveAccessibleDescription();
-    expect(badge()).toHaveClass("MuiBadge-invisible");
-  });
-
   it("lists the map tools in dock order, with Build after Fleet and Events before Scenario", () => {
     renderNavigation();
 

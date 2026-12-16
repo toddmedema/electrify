@@ -5,12 +5,14 @@ import {
   COAL_REPOWER_OPTIONS,
   validCompletedCoalRepower,
 } from "../helpers/CoalRepower";
+import { claimConnectionMinute } from "../helpers/TerritoryConnections";
 import { getDateFromMinute } from "../helpers/DateTime";
 import {
   GAS_CONVERSION_FIRST_YEAR,
   GAS_CONVERSION_MINUTES,
 } from "../helpers/GasConversion";
 import {
+  multiplayerBorderConnection,
   multiplayerClaimQuote,
   multiplayerTerritoryTile,
 } from "../helpers/MultiplayerTerritory";
@@ -150,9 +152,16 @@ export function validTerritorialOwnership(world: World, initial: World) {
       state.startingTileIds.map((tileId) => [tileId, 0]),
     );
     let lastMinute = 0;
+    let regularPlay = false;
     for (const receipt of state.claims) {
       if (
         !receipt ||
+        (receipt.setup !== undefined &&
+          (receipt.setup !== true ||
+            !world.spec.buildStartingGrid ||
+            receipt.minute !== initial.grids[index].date.minute ||
+            regularPlay)) ||
+        (multiplayer.buildingStartingGrid && !receipt.setup) ||
         taken.has(receipt.tileId) ||
         !Number.isFinite(receipt.price) ||
         receipt.price <= 0 ||
@@ -162,6 +171,7 @@ export function validTerritorialOwnership(world: World, initial: World) {
           receipt.price
       )
         return false;
+      if (!receipt.setup) regularPlay = true;
       lastMinute = receipt.minute;
       taken.add(receipt.tileId);
       rights.set(receipt.tileId, receipt.minute);
@@ -218,26 +228,6 @@ export function validTerritorialOwnership(world: World, initial: World) {
   return true;
 }
 
-function ownedAt(grid: GameType, tileId: TerritoryTileId, minute: number) {
-  const state = grid.multiplayer!.territorial!;
-  return (
-    state.startingTileIds.includes(tileId as typeof state.homeTileId) ||
-    state.claims.some(
-      (receipt) => receipt.tileId === tileId && receipt.minute <= minute,
-    )
-  );
-}
-
-function validProposalRevision(revision: number | undefined, limit: number) {
-  return (
-    typeof revision === "number" &&
-    Number.isSafeInteger(revision) &&
-    revision >= 1 &&
-    revision <= limit
-  );
-}
-
-/** A crossing uses two paid properties, with only a proposal or two installed line halves. */
 export function validTerritorialCrossing(
   world: World,
   edge: Edge,
@@ -252,54 +242,52 @@ export function validTerritorialCrossing(
     return false;
   const [a, b] = grids;
   const active = !world.outcomes[edge.a] && !world.outcomes[edge.b];
-  const proposal = edge.proposal;
   const crossing = edge.crossing;
-  if (
-    (proposal !== undefined && (!proposal || typeof proposal !== "object")) ||
-    (crossing !== undefined && (!crossing || typeof crossing !== "object"))
-  )
-    return false;
+  if (!crossing)
+    return (
+      crossing === undefined &&
+      edge.disabled &&
+      edge.flowW === 0 &&
+      edge.ratingW === 0 &&
+      (!active || !multiplayerBorderConnection(a, b, a.date.minute))
+    );
   const corridorId = peerCorridorId(edge.id);
   const lines = grids.map((grid) =>
     grid.transmission?.lines.find((line) => line.corridorId === corridorId),
   );
-  if (!crossing || proposal) {
-    if (!edge.disabled || edge.flowW !== 0 || edge.ratingW !== 0) return false;
-    if (proposal === undefined) return crossing === undefined;
-    if (
-      !crossing ||
-      !active ||
-      (proposal.seat !== edge.a && proposal.seat !== edge.b) ||
-      typeof proposal.financed !== "boolean" ||
-      !validProposalRevision(proposal.revision, world.revision) ||
-      Object.keys(proposal).length !== 4
-    )
-      return false;
-  }
-  if (Object.keys(crossing!).length !== 2) return false;
-  const [here, there] = [
-    multiplayerTerritoryTile(a, crossing!.a),
-    multiplayerTerritoryTile(b, crossing!.b),
-  ];
-  const minute = proposal?.minute ?? lines[0]?.minuteCreated;
+  const minute = lines[0]?.minuteCreated;
+  if (
+    typeof crossing !== "object" ||
+    Object.keys(crossing).length !== 2 ||
+    minute === undefined ||
+    !validMinute(minute, Math.min(a.date.minute, b.date.minute))
+  )
+    return false;
+  // Additional instant purchases can create other valid borders in the same
+  // minute. Validate the installed pair, not today's first sorted neighbor.
+  const here = multiplayerTerritoryTile(a, crossing.a);
+  const there = multiplayerTerritoryTile(b, crossing.b);
   if (
     !here ||
     !there ||
-    minute === undefined ||
-    !validMinute(minute, Math.min(a.date.minute, b.date.minute)) ||
     territoryHexDistance(here, there) !== 1 ||
-    !ownedAt(a, here.id, minute) ||
-    !ownedAt(b, there.id, minute)
+    grids.some((grid, index) => {
+      const state = grid.multiplayer!.territorial!;
+      const tileId = index === 0 ? crossing.a : crossing.b;
+      if (state.startingTileIds.includes(tileId)) return false;
+      const claim = state.claims.find((c) => c.tileId === tileId);
+      return !claim || claimConnectionMinute(claim, grid.difficulty) > minute;
+    })
   )
     return false;
-  if (proposal) return true;
-  const inactive =
-    !active || lines.some((line) => !line || line.yearsToBuildLeft > 0);
+  const inactive = !active;
   if (
     lines.some(
       (line, index) =>
         !line ||
         line.paused ||
+        line.buildCost !== 0 ||
+        line.yearsToBuildLeft !== 0 ||
         line.name !==
           world.seats.find(
             (seat) => seat.id === (index === 0 ? edge.b : edge.a),

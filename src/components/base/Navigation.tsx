@@ -15,8 +15,6 @@ import {
 } from "../../desktop/InputPresentation";
 import { selectTutorialActions } from "../../reducers/Tutorial";
 
-const pendingConnectionLabel = "A connection to review";
-
 export function gameToolForCard(card: CardNameType): GameTool | undefined {
   // Old in-session destinations still resolve, without opening a retired Build tab.
   if (card === "BUILD_INTERTIES") return "AGREEMENTS";
@@ -42,19 +40,6 @@ function useEventStatus(enabled = true) {
       ),
   );
   return { unreadEvents, emergency };
-}
-
-/** A neighbor proposed a connection this player must review in Trade. */
-function usePendingConnection() {
-  return useAppSelector(
-    (state) =>
-      state.game.multiplayer?.peers?.some(
-        (peer) =>
-          !peer.retired &&
-          peer.connectionRequestedBy !== undefined &&
-          !peer.connectionRequestedBySelf,
-      ) ?? false,
-  );
 }
 
 export const MapEventStatus = React.memo(function MapEventStatus({
@@ -129,8 +114,7 @@ export default function Navigation({
 }) {
   const controllerInput = useControllerInput();
   const { unreadEvents, emergency } = useEventStatus(showEventStatus);
-  const pendingConnection = usePendingConnection();
-  const pendingConnectionId = React.useId();
+
   // Tutorials have no term goal or score to show; their own HUD carries the objective
   const hasScenarioDetails = useAppSelector(
     (state) =>
@@ -155,25 +139,16 @@ export default function Navigation({
       aria-label="Game actions"
       {...dockLabels}
     >
-      <span id={pendingConnectionId} className="srOnly" role="status">
-        {pendingConnection ? pendingConnectionLabel : null}
-      </span>
       {tools.map((tool) => {
         const open = openTools.includes(tool.id);
         const label =
           fromTouch || (controllerInput && controllerReplacesPointer())
             ? tool.label
             : `${tool.label} (${tool.keys.join(", ")})`;
-        const connectionToReview =
-          tool.id === "AGREEMENTS" && pendingConnection;
         return (
           <Tooltip
             key={tool.id}
-            title={
-              connectionToReview
-                ? `${label} · ${pendingConnectionLabel}`
-                : label
-            }
+            title={label}
             placement="top"
             open={labelId === tool.triggerId}
             disableHoverListener
@@ -196,9 +171,7 @@ export default function Navigation({
                     ]
                       .filter(Boolean)
                       .join(" ") || undefined
-                  : connectionToReview
-                    ? pendingConnectionId
-                    : undefined
+                  : undefined
               }
               aria-controls={open ? `tool-${tool.id}` : undefined}
               data-game-destination={
@@ -211,9 +184,7 @@ export default function Navigation({
                 className={
                   tool.id === "EVENTS" && emergency
                     ? "gameDockEmergency"
-                    : connectionToReview
-                      ? "gameDockConnection"
-                      : undefined
+                    : undefined
                 }
                 color="primary"
                 variant={tool.id === "EVENTS" && emergency ? "standard" : "dot"}
@@ -227,9 +198,7 @@ export default function Navigation({
                   ) : undefined
                 }
                 invisible={
-                  tool.id === "EVENTS"
-                    ? !unreadEvents && !emergency
-                    : !connectionToReview
+                  tool.id === "EVENTS" ? !unreadEvents && !emergency : true
                 }
               >
                 {tool.icon}

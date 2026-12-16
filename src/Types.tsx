@@ -1807,7 +1807,15 @@ export interface GameType {
     utilityLogos?: import("./data/UtilityLogos").UtilityLogoClaims;
     territorial?: import("./helpers/MultiplayerTerritory").TerritorialState;
     tileOwners?: Partial<
-      Record<TerritoryTileId, { seat: string; name: string }>
+      Record<
+        TerritoryTileId,
+        {
+          seat: string;
+          name: string;
+          connectionHalted?: true;
+          connection?: import("./helpers/TerritoryConnections").TileConnection;
+        }
+      >
     >;
     tileReservoirs?: string[];
     tileFacilities?: Partial<
@@ -1836,9 +1844,6 @@ export interface GameType {
       connected?: boolean;
       border?: { here: FrontierTerritoryId; there: FrontierTerritoryId };
       endpoints?: { here: FrontierTerritoryId; there: FrontierTerritoryId };
-      connectionRequestedBy?: string;
-      connectionRequestedBySelf?: boolean;
-      connectionProposalRevision?: number;
       /** This neighbor's run ended, so its link no longer carries power. */
       retired?: boolean;
     }[];
