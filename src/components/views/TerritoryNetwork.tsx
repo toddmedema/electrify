@@ -305,8 +305,10 @@ function TileNetwork(props: Props) {
   }, [desktopRail, reviewedStep]);
   const dragProject =
     desktopRail && reviewedStep === undefined ? draggedProject : undefined;
+  const [boundTile, setBoundTile] = React.useState<TerritoryTileView["tile"]>();
   const mapProject =
-    dragProject ?? (showingLiveProject && !catalogue ? project : undefined);
+    dragProject ??
+    (showingLiveProject && !catalogue && !boundTile ? project : undefined);
   const windSpeeds = useBuildForecast(
     game,
     !regional && mapProject?.fuel === "Wind",
@@ -316,7 +318,8 @@ function TileNetwork(props: Props) {
       !regional && windSpeeds ? windOutputByTerrain(windSpeeds) : undefined,
     [regional, windSpeeds],
   );
-  const [candidate, setCandidate] = React.useState<TerritoryTileId>();
+  const [pickedSite, setPickedSite] = React.useState<TerritoryTileId>();
+  const candidate = boundTile?.id ?? pickedSite;
   const [regionalHydroSiteId, setRegionalHydroSiteId] =
     React.useState<string>();
   const [guidedSitePrompt, setGuidedSitePrompt] =
@@ -453,7 +456,8 @@ function TileNetwork(props: Props) {
   }, []);
   const clearProject = React.useCallback(() => {
     setPlanning(false);
-    setCandidate(undefined);
+    setBoundTile(undefined);
+    setPickedSite(undefined);
     setRegionalHydroSiteId(undefined);
     setRailSite(undefined);
   }, []);
@@ -527,7 +531,8 @@ function TileNetwork(props: Props) {
       retryFailedProjectLoad();
       projectOrigin.current = { rail: false };
       setSelected(site && territoryMapTileKey(site.tile));
-      setCandidate(site?.tile.id);
+      setBoundTile(buildGuide ? undefined : site?.tile);
+      setPickedSite(undefined);
       setRegionalHydroSiteId(undefined);
       setCatalogue(true);
       setRailSite(undefined);
@@ -539,6 +544,7 @@ function TileNetwork(props: Props) {
     },
     [
       buildAllowed,
+      buildGuide,
       desktopRail,
       dispatch,
       openingTutorialBuild,
@@ -644,7 +650,12 @@ function TileNetwork(props: Props) {
     activate = false,
     mode?: "expand",
   ) => {
-    if (retainingProject || projectBusy.current || restoringFocus.current)
+    if (
+      boundTile ||
+      retainingProject ||
+      projectBusy.current ||
+      restoringFocus.current
+    )
       return false;
     const offered = views.find(({ tile }) => territoryMapTileKey(tile) === key);
     const buyingHydro =
@@ -697,8 +708,8 @@ function TileNetwork(props: Props) {
       setRegionalHydroSiteId(undefined);
       if (site && site === candidate) {
         setSelected(undefined);
-        setCandidate(undefined);
-      } else setCandidate(site);
+        setPickedSite(undefined);
+      } else setPickedSite(site);
       return;
     }
     if (tileWindow) tileWindow.raise();
@@ -706,7 +717,7 @@ function TileNetwork(props: Props) {
     lastTile.current = key;
     if (planning) {
       setPlanning(false);
-      setCandidate(undefined);
+      setPickedSite(undefined);
       setRegionalHydroSiteId(undefined);
     }
     setExpandRequest(mode === "expand" ? activation + 1 : undefined);
@@ -766,7 +777,11 @@ function TileNetwork(props: Props) {
     setCatalogue(false);
     setPlanning(true);
     if (tutorialActions) dispatch(tutorialViewedMapTool("BUILD_GENERATORS"));
-    const siteId = fromRail ? preferredSite : candidate;
+    // Build here already chose the site. If its quote changed, show the
+    // explanation there instead of sending the player back to site selection.
+    if (!fromRail && boundTile) return;
+    setBoundTile(undefined);
+    const siteId = fromRail ? preferredSite : undefined;
     const preferred =
       dropSite ??
       (!buildGuide && siteId
@@ -779,7 +794,7 @@ function TileNetwork(props: Props) {
       inspection:
         fromRail && preferredKey === inspected ? inspected : undefined,
     };
-    setCandidate(preferredTile?.id);
+    setPickedSite(preferredTile?.id);
     setRegionalHydroSiteId(undefined);
     setSelected(preferredKey);
   };
@@ -914,6 +929,7 @@ function TileNetwork(props: Props) {
                   game={game}
                   project={project}
                   candidate={candidate}
+                  siteLabel={boundTile && terrainLabel(boundTile)}
                   regionalHydroSiteId={regionalHydroSiteId}
                   compatibleSites={projectSites?.size ?? 0}
                   siteConstructionMonths={siteConstructionMonths}
@@ -932,7 +948,7 @@ function TileNetwork(props: Props) {
                     regional
                       ? (siteId) => {
                           if (projectBusy.current) return;
-                          setCandidate(undefined);
+                          setPickedSite(undefined);
                           setSelected(undefined);
                           setRegionalHydroSiteId(siteId);
                         }

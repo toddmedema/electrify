@@ -1,3 +1,4 @@
+import { useToolScroll } from "./GameToolMemory";
 import { currencyForLocation } from "../../helpers/Currency";
 import { activeScenario, currentTick } from "../../helpers/GameSelectors";
 import * as React from "react";
@@ -258,6 +259,7 @@ function ScoreOutlook(props: {
  */
 export default function ScenarioDetails(): React.JSX.Element | null {
   const game = useAppSelector((state) => state.game);
+  const scroll = useToolScroll<HTMLDivElement>("scenario.scroll");
   const scenario = activeScenario(game);
   if (!scenario) {
     return null;
@@ -271,6 +273,7 @@ export default function ScenarioDetails(): React.JSX.Element | null {
     >
       {/* Focusable so a keyboard can scroll it; mostly text, with few controls to tab through */}
       <div
+        ref={scroll}
         className="scrollable"
         tabIndex={0}
         role="region"

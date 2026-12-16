@@ -55,6 +55,7 @@ export default function ProjectBuild({
   game,
   project,
   candidate,
+  siteLabel,
   regionalHydroSiteId,
   compatibleSites,
   siteConstructionMonths,
@@ -73,6 +74,7 @@ export default function ProjectBuild({
   game: GameType;
   project?: ProjectSelection;
   candidate?: TerritoryTileId;
+  siteLabel?: string;
   regionalHydroSiteId?: string;
   compatibleSites: number;
   siteConstructionMonths?: string;
@@ -218,6 +220,7 @@ export default function ProjectBuild({
     <MapProjectPanel
       catalogue={catalogue}
       title={catalogue ? "Build" : title}
+      siteLabel={catalogue ? siteLabel : undefined}
       focusKey={`${catalogue}:${candidate ?? regionalHydroSiteId ?? "sites"}`}
       selectingSite={
         !catalogue &&
@@ -233,7 +236,7 @@ export default function ProjectBuild({
           category={buildCategory}
           buildGuide={buildGuide}
           onCategoryChange={onCategoryChange}
-          reviewAtSelectedSite={candidate !== undefined && !buildGuide}
+          tileId={buildGuide ? undefined : candidate}
           onPickSite={(option) => onProject(selectProject(option))}
         />
       ) : (

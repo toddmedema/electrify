@@ -1,3 +1,4 @@
+import { rememberControllerScroll } from "../components/base/GameToolMemory";
 import type { DesktopStickPosition } from "../Desktop";
 import type { InputDirection } from "./InputNavigation";
 
@@ -65,5 +66,8 @@ export function scrollControllerPane(pane: HTMLElement, y: number) {
     scrollables[0] ??
     // Short Build layouts scroll the panel instead of its body or catalogue.
     (body !== pane && canScroll(pane) ? pane : undefined);
-  if (scroller) scroller.scrollTop += y * 24;
+  if (!scroller) return;
+  scroller.scrollTop += y * 24;
+  rememberControllerScroll(scroller);
+  return scroller;
 }

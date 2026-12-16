@@ -52,6 +52,7 @@ import {
 } from "../../helpers/BuildSizing";
 import { BuildCashWarning } from "../base/PurchaseReviewDialog";
 import {
+  catalogueSiteAvailability,
   getBuildAvailability,
   getSiteInventory,
 } from "../base/BuildAvailability";
@@ -96,7 +97,6 @@ interface StorageBuildItemProps {
   onResetSize?: () => void;
   quoteCost?: (size: number) => number;
   minimumBuildCost: number;
-  /** Co-op only: the company's remaining sites for this technology. */
   territoryAvailability?: ReturnType<typeof multiplayerBuildAvailability>;
   tileId?: TerritoryTileId;
   onUseMaxSize: (peakWh: number) => void;
@@ -106,7 +106,6 @@ interface StorageBuildItemProps {
   ) => FacilityPurchaseSubmission;
   onBuilt?: () => void;
   onPickSite?: () => void;
-  reviewAtSelectedSite?: boolean;
 }
 
 export function StorageBuildItem(
@@ -150,7 +149,7 @@ export function StorageBuildItem(
     ),
   );
   const pickingSite = !!props.onPickSite;
-  const showSelectSite = pickingSite && !props.reviewAtSelectedSite;
+  const showSelectSite = pickingSite && props.tileId === undefined;
   const generalAvailability = getBuildAvailability({
     name: storage.name,
     description: storage.description,
@@ -190,6 +189,8 @@ export function StorageBuildItem(
       : Infinity,
   );
   const offerMaxSize =
+    (props.tileId === undefined ||
+      props.territoryAvailability?.maxPeakW !== 0) &&
     (!tile || tileSupportsFacilityTechnology(tile, storage)) &&
     ((pickingSite && !sizeBuildable && maxSizeWh > 0) ||
       (quoteLargerSize && (pickingSite || maxAffordable)) ||
@@ -224,8 +225,8 @@ export function StorageBuildItem(
 
   if (
     !props.preview &&
-    tile &&
-    !tileSupportsFacilityTechnology(tile, storage)
+    ((tile && !tileSupportsFacilityTechnology(tile, storage)) ||
+      (props.tileId !== undefined && props.territoryAvailability?.total === 0))
   ) {
     return (
       <BuildOptionCard
@@ -284,7 +285,7 @@ export function StorageBuildItem(
         entry={MANUAL_ENTRY.TOTAL_COST_OF_ENERGY}
         value={formatPurchasePrice(storage.buildCost)}
         comparison={comparison?.buildCost}
-        note={pickingSite ? "Before site costs" : undefined}
+        note={showSelectSite ? "Before site costs" : undefined}
       />
       <BuildMetric
         asDetailRow={props.preview}
@@ -499,7 +500,7 @@ export interface DispatchProps {
 export type Props = StateProps &
   DispatchProps & {
     buildGuide?: TutorialBuildGuide;
-    reviewAtSelectedSite?: boolean;
+    tileId?: TerritoryTileId;
     onPickSite?: (facility: StorageShoppingType) => void;
   };
 
@@ -507,13 +508,15 @@ function StorageBuildDialog(props: Props): React.JSX.Element {
   const completeBuild = React.useContext(GameBuildCompleteContext);
   const { game, onBack } = props;
   const territorial = !!game.multiplayer?.territorial;
-  const { onPickSite, buildGuide } = props;
+  const { onPickSite, buildGuide, tileId } = props;
   const planningGame =
-    onPickSite && territorial
+    onPickSite && territorial && tileId === undefined
       ? withMultiplayerProjectClaims(game, multiplayerAdjacentClaimQuotes(game))
       : game;
 
+  const siteAvailability = catalogueSiteAvailability(planningGame, tileId);
   const memoryKey = onPickSite ? "project.storage" : "storage";
+  const sizeKey = tileId === undefined ? memoryKey : `${memoryKey}.${tileId}`;
   const now = getTimeFromTimeline(game.date.minute, game.timeline);
   const readCash = useBuildCashReader(now?.cash ?? 0);
   const startingGrid = !!game.multiplayer?.buildingStartingGrid;
@@ -524,7 +527,7 @@ function StorageBuildDialog(props: Props): React.JSX.Element {
   const baseClampSizeTick = (tick: number) =>
     Math.max(baseMinTick, Math.min(baseMaxTick, tick));
   const [sliderTick, setSliderTick] = useToolState<number>(
-    `${memoryKey}.size`,
+    `${sizeKey}.size`,
     () =>
       onPickSite
         ? 18
@@ -535,7 +538,7 @@ function StorageBuildDialog(props: Props): React.JSX.Element {
   // A generation or menu change can keep this tool's saved choice outside the narrowed range.
   const baseShownTick = baseClampSizeTick(sliderTick);
   const [exactSizes, setExactSizes] = useToolState<Record<string, number>>(
-    `${memoryKey}.exactSizes`,
+    `${sizeKey}.exactSizes`,
     {},
   );
   const [preferredSort, setSort] = useToolState<StorageSortKey>(
@@ -544,7 +547,8 @@ function StorageBuildDialog(props: Props): React.JSX.Element {
   );
 
   const cash = now?.cash ?? 0;
-  const quoteStorage = (peakWh: number) => STORAGE(planningGame, peakWh);
+  const quoteStorage = (peakWh: number) =>
+    STORAGE(planningGame, peakWh, tileId);
   const costAtSize = (name: string, capacity: number) => {
     const candidate = quoteStorage(capacity).find(
       (item) => item.name === name,
@@ -571,7 +575,15 @@ function StorageBuildDialog(props: Props): React.JSX.Element {
     now?.demandW,
     optionsQuote.map((candidate) => ({
       available: candidate.available,
-      maxSize: candidate.maxPeakWh,
+      maxSize:
+        tileId === undefined
+          ? candidate.maxPeakWh
+          : Math.min(
+              candidate.maxPeakWh,
+              ((siteAvailability(candidate)?.maxPeakW ?? Infinity) *
+                candidate.peakWh) /
+                candidate.peakW,
+            ),
       viableLocationsRemaining: candidate.viableLocationsRemaining,
     })),
   );
@@ -589,12 +601,7 @@ function StorageBuildDialog(props: Props): React.JSX.Element {
   }, [sliderTick, shownSliderTick, setSliderTick]);
   const minimumStorage = quoteStorage(sliderTickToW(minTick));
   const territoryAvailabilityByName = new Map(
-    storage.map((candidate) => [
-      candidate.name,
-      territorial
-        ? multiplayerBuildAvailability(planningGame, candidate)
-        : undefined,
-    ]),
+    storage.map((candidate) => [candidate.name, siteAvailability(candidate)]),
   );
   const affordability = useBuildAffordabilityKey(
     cash,
@@ -608,7 +615,10 @@ function StorageBuildDialog(props: Props): React.JSX.Element {
     storage.map((candidate, index) => [
       candidate.name,
       onPickSite
-        ? candidate.peakWh <= candidate.maxPeakWh
+        ? candidate.peakWh <= candidate.maxPeakWh &&
+          (tileId === undefined ||
+            (territoryAvailabilityByName.get(candidate.name)?.buildable ??
+              true))
         : getBuildAvailability({
             name: candidate.name,
             description: candidate.description,
@@ -697,7 +707,7 @@ function StorageBuildDialog(props: Props): React.JSX.Element {
               minimumStorage.find((item) => item.name === g.name)!.buildCost
             }
             onPickSite={onPickSite && (() => onPickSite(g))}
-            reviewAtSelectedSite={props.reviewAtSelectedSite}
+            tileId={tileId}
             onUseMaxSize={(peakWh) => {
               const size =
                 (onPickSite

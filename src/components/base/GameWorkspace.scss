@@ -193,6 +193,10 @@
     font-size: var(--font-size-subtitle);
     line-height: 1.5;
   }
+  .gameToolSite {
+    color: var(--font-color-faded);
+    font-size: var(--font-size-body2);
+  }
   .gameToolTitleIcon {
     display: inline-flex;
     color: var(--font-color-faded);
@@ -214,6 +218,20 @@
 }
 
 .gameToolBody {
+  // Charts and forecasts can resize after scroll restoration. Browser anchoring
+  // would move the saved offset a second time as that content settles.
+  &,
+  .scrollable,
+  .customerProgramsBody {
+    overflow-anchor: none;
+  }
+
+  // Explicit navigation focuses the evidence section. Keep it in view while
+  // plots above it briefly collapse and resize, even on a short phone sheet.
+  .insights .scrollable:has(.insightsTrack:focus) {
+    overflow-anchor: auto;
+  }
+
   container: game-tool / inline-size;
   flex: 1 1 0;
   min-height: 0;

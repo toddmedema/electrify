@@ -1,7 +1,13 @@
 import { TooltipGroup } from "./ThemedTooltip";
+import { flushSync } from "react-dom";
+import { revealControl } from "./RevealControl";
 import * as React from "react";
 import {
   Draggable,
+  useKeyboardSensor,
+  useMouseSensor,
+  useTouchSensor,
+  type Sensor,
   type DraggableProvided,
   type DroppableProvided,
 } from "@hello-pangea/dnd";
@@ -91,4 +97,32 @@ export function RemovableDragList(
   },
 ) {
   return <TransitionGroup component={DroppableList} {...props} />;
+}
+
+// The keyboard sensor reads the row center before onBeforeCapture. Collapse
+// details after acquiring the drag lock but before it takes that measurement,
+// so the lifted row and the list use the same layout and scroll offset.
+export function fleetDragSensors(collapse: () => void): Sensor[] {
+  return [
+    useMouseSensor,
+    function useFleetKeyboardSensor(api) {
+      const keyboard = React.useMemo<typeof api>(
+        () => ({
+          ...api,
+          tryGetLock(...args) {
+            const lock = api.tryGetLock(...args);
+            if (lock) {
+              flushSync(collapse);
+              const grip = document.activeElement;
+              if (grip instanceof HTMLElement) revealControl(grip);
+            }
+            return lock;
+          },
+        }),
+        [api],
+      );
+      useKeyboardSensor(keyboard);
+    },
+    useTouchSensor,
+  ];
 }

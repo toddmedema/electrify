@@ -19,8 +19,10 @@ import {
 import * as React from "react";
 import { TransitionGroup } from "react-transition-group";
 import RemovalCollapse from "../base/RemovalCollapse";
+import { ToolScrollMemory } from "../base/GameToolMemory";
 import RemovableDraggable, {
   RemovableDragList,
+  fleetDragSensors,
 } from "../base/RemovableDraggable";
 import { Button, Chip, List, ListItem, Typography } from "@mui/material";
 import { Tooltip } from "../base/ThemedTooltip";
@@ -902,7 +904,7 @@ export default class Facilities extends React.Component<Props, SelectionState> {
   private openActions = (event: React.MouseEvent<HTMLButtonElement>) => {
     const bounds = event.currentTarget.getBoundingClientRect();
     this.menuFocus =
-      this.scrollBody?.querySelector<HTMLButtonElement>(
+      this.scrollBody.current?.querySelector<HTMLButtonElement>(
         ".bulkSelected .facilityDisclosure",
       ) ?? null;
     this.setState({
@@ -943,7 +945,9 @@ export default class Facilities extends React.Component<Props, SelectionState> {
       event.key === "Escape" &&
       !event.defaultPrevented &&
       !this.dragging &&
-      !this.scrollBody?.closest('[inert], [data-map-window-front="false"]') &&
+      !this.scrollBody.current?.closest(
+        '[inert], [data-map-window-front="false"]',
+      ) &&
       (this.liveSelectionCount() > (multiOnly ? 1 : 0) ||
         this.selectionModeActive())
     ) {
@@ -969,7 +973,7 @@ export default class Facilities extends React.Component<Props, SelectionState> {
         ?.querySelector<HTMLButtonElement>(".facilityDisclosure") ??
       (this.state.menu ? this.menuFocus : null) ??
       (active?.closest(".facilitySelectionBar")
-        ? this.scrollBody?.querySelector<HTMLButtonElement>(
+        ? this.scrollBody.current?.querySelector<HTMLButtonElement>(
             ".facilityDisclosure",
           )
         : null);
@@ -1001,7 +1005,11 @@ export default class Facilities extends React.Component<Props, SelectionState> {
   }
 
   private throttle = new TickThrottle();
-  private scrollBody: HTMLDivElement | null = null;
+  private scrollBody: React.MutableRefObject<HTMLDivElement | null> = {
+    current: null,
+  };
+  private fleetList = React.createRef<HTMLDivElement>();
+  private tradeBody = React.createRef<HTMLDivElement>();
 
   // Native wheel movement can be abandoned while the live fleet repaints. Apply its delta
   // directly to the current scroll region so ticking never interrupts the gesture.
@@ -1048,8 +1056,8 @@ export default class Facilities extends React.Component<Props, SelectionState> {
   };
 
   private setScrollBody = (node: HTMLDivElement | null) => {
-    this.scrollBody?.removeEventListener("wheel", this.onWheel, true);
-    this.scrollBody = node;
+    this.scrollBody.current?.removeEventListener("wheel", this.onWheel, true);
+    this.scrollBody.current = node;
     // React's passive wheel listener cannot cancel the native delta after we consume it.
     node?.addEventListener("wheel", this.onWheel, {
       capture: true,
@@ -1171,13 +1179,16 @@ export default class Facilities extends React.Component<Props, SelectionState> {
     if (this.state.selectedIntertieId !== null) this.selectIntertie(null);
   };
 
+  private dragSensors = fleetDragSensors(this.collapseExpandedDetails);
+
   private collapseBeforeFacilityDragCapture = ({
     draggableId,
     mode,
   }: BeforeCapture) => {
-    if (mode === "SNAP") {
-      this.collapseExpandedDetails();
-    } else if (draggableId === `f${this.props.selectedFacilityId}`) {
+    if (
+      mode === "FLUID" &&
+      draggableId === `f${this.props.selectedFacilityId}`
+    ) {
       // Measure a compact source. Keep other details open so collapsing them
       // cannot shift a different row during this lift or the next one.
       this.props.onSelect(null);
@@ -1295,7 +1306,7 @@ export default class Facilities extends React.Component<Props, SelectionState> {
             </div>
           )}
           {territorial && territoryView === "AGREEMENTS" && (
-            <div className="scrollable territoryWorkspace">
+            <div className="scrollable territoryWorkspace" ref={this.tradeBody}>
               <TerritorialAgreements
                 game={game}
                 selectedPeer={this.props.agreementPeer}
@@ -1305,7 +1316,7 @@ export default class Facilities extends React.Component<Props, SelectionState> {
             </div>
           )}
           {!territorial && territoryView === "AGREEMENTS" && (
-            <div className="scrollable territoryWorkspace">
+            <div className="scrollable territoryWorkspace" ref={this.tradeBody}>
               <div className="territoryAgreements">
                 {!utilityMarket &&
                   (intertiesAvailable ? (
@@ -1350,6 +1361,7 @@ export default class Facilities extends React.Component<Props, SelectionState> {
                 dense
                 component="div"
                 className="scrollable unifiedFacilitiesList"
+                ref={this.fleetList}
                 data-group-dragging={this.state.groupDragging || undefined}
                 onKeyDown={this.onSelectionKeyDown}
               >
@@ -1398,6 +1410,8 @@ export default class Facilities extends React.Component<Props, SelectionState> {
                   )}
                 </Typography>
                 <DragDropContext
+                  enableDefaultSensors={false}
+                  sensors={this.dragSensors}
                   onBeforeCapture={this.collapseBeforeFacilityDragCapture}
                   onBeforeDragStart={this.onBeforeDragStart}
                   onDragEnd={this.onDragEnd}
@@ -1481,7 +1495,7 @@ export default class Facilities extends React.Component<Props, SelectionState> {
                 {utilityMarket && game.transmission && (
                   <FleetAgreements
                     game={game}
-                    onBeforeKeyboardDrag={this.collapseExpandedDetails}
+                    sensors={this.dragSensors}
                     onDragStart={this.startDispatchDrag}
                     onDragEnd={this.finishAgreementDrag}
                   />
@@ -1536,6 +1550,18 @@ export default class Facilities extends React.Component<Props, SelectionState> {
                 <FacilitySupplyChart game={game} anchor={this.evidenceAnchor} />
               )}
             </div>
+          )}
+          {showFleet && (
+            <>
+              <ToolScrollMemory scrollRef={this.scrollBody} id="fleet.scroll" />
+              <ToolScrollMemory
+                scrollRef={this.fleetList}
+                id="fleet.list.scroll"
+              />
+            </>
+          )}
+          {territoryView === "AGREEMENTS" && (
+            <ToolScrollMemory scrollRef={this.tradeBody} id="trade.scroll" />
           )}
           <FacilityContextMenu
             game={game}
