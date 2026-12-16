@@ -1088,6 +1088,15 @@ export function facilityDestination(
     : "FACILITIES";
 }
 
+/** Quotes use the finished board, including any changes to the sampled city footprint. */
+export function regionalTile(game: GameType, id: TerritoryTileId | undefined) {
+  if (!id?.startsWith("frontier:")) return undefined;
+  return regionalLayout(
+    game,
+    layouts.get(game.location)?.sources,
+  ).layout.tiles.find((tile) => tile.id === id);
+}
+
 /** Remaining names without a surveyed, vacant freshwater hex on the active board. */
 export function regionalOffMapHydroSites(game: GameType): readonly HydroSite[] {
   if (!isSoloRegionalGame(game)) return [];
