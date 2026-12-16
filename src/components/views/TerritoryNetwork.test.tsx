@@ -33,7 +33,10 @@ import {
 import { guidedMapViews } from "../../data/TutorialMap";
 import { borderingGame } from "../../testing/AcquisitionFixtures";
 import { coopBoardGame } from "../../testing/CoopBoardFixtures";
-import type { ReadyProjectSite } from "../../helpers/ProjectBuild";
+import {
+  projectSiteQuote,
+  type ReadyProjectSite,
+} from "../../helpers/ProjectBuild";
 import { currentTick } from "../../helpers/GameSelectors";
 import { cityDemandByType } from "../../helpers/CityDemand";
 import {
@@ -730,6 +733,50 @@ it("shows a vacant co-op tile's site limits before building", () => {
   expect(surface()).not.toHaveTextContent(
     /MW max|Build a generator or storage|general construction/,
   );
+});
+
+it("reviews the forest's exact Solar maximum and price without choosing another site", async () => {
+  const { game, tiles } = coopBoardGame(["forest", "plains"]);
+  show(game);
+  inspect(tiles.forest);
+  await openProjectPlanner(
+    within(surface()).getByRole("button", { name: "Build here" }),
+  );
+  const build = within(catalogue());
+  fireEvent.click(
+    build.getByRole("button", { name: "Use max size for Solar" }),
+  );
+  const quote = projectSiteQuote(
+    game,
+    { name: "Solar", fuel: "Sun", peakW: 75e6 },
+    tiles.forest,
+  );
+  const review = build.getByRole("button", {
+    name: "Review purchase of Solar",
+  });
+  expect(review.closest("li")).toHaveTextContent(
+    formatPurchasePrice(quote.facility!.buildCost),
+  );
+  expect(catalogue()).not.toHaveTextContent("Before site costs");
+  fireEvent.click(review);
+  expect(surface()).toHaveTextContent("Solar · 75MW");
+  expect(within(surface()).getByRole("button", { name: "Cash" })).toBeEnabled();
+});
+
+it("keeps storage on the selected forest when switching tabs", async () => {
+  const { game, tiles } = coopBoardGame(["forest", "plains"]);
+  show(game);
+  inspect(tiles.forest);
+  await openProjectPlanner(
+    within(surface()).getByRole("button", { name: "Build here" }),
+  );
+  const build = within(catalogue());
+  fireEvent.click(build.getByRole("tab", { name: "Storage" }));
+  expect(catalogue()).not.toHaveTextContent("Before site costs");
+  fireEvent.click(
+    build.getByRole("button", { name: "Review purchase of Lithium Battery" }),
+  );
+  expect(within(surface()).getByRole("button", { name: "Cash" })).toBeEnabled();
 });
 
 it("explains an unowned tile instead of offering a disabled connection", () => {
