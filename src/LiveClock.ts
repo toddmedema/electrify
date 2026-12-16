@@ -7,6 +7,8 @@ import {
   tick,
 } from "./reducers/Game";
 import {
+  advanceThroughMonth,
+  cancelMonthAdvance,
   dismissFacilityCompletionPause,
   snackbarOpen,
   snackbarDiscardGroup,
@@ -17,8 +19,11 @@ import {
   showFastForwardBlackouts,
 } from "./reducers/UI";
 import { navigate } from "./reducers/Card";
-import { TICK_MS } from "./Constants";
-import type { AppStateType, SpeedType } from "./Types";
+import { pendingScenarioChoice } from "./helpers/ScenarioChoices";
+import { MINUTES_PER_MONTH } from "./helpers/DateTime";
+import { getScenario } from "./data/Scenarios";
+import { TICK_MINUTES, TICK_MS } from "./Constants";
+import type { AppStateType, GameType, SpeedType } from "./Types";
 import { captureLiveTick, type LiveTickReceipt } from "./LiveTick";
 import { presentMonthEnd } from "./RunEndEffects";
 import { constructionCompletionTitle } from "./helpers/BuildConsequences";
@@ -30,6 +35,19 @@ import {
   createBlackoutBatch,
   summarizeFastForwardBlackouts,
 } from "./helpers/BlackoutToast";
+
+/** Only the local solo clock may advance to a pinned calendar month. */
+export function canAdvanceThroughMonth(game: GameType, month: number) {
+  return (
+    game.inGame &&
+    !game.multiplayer &&
+    !game.campaign?.pendingHandover &&
+    Number.isSafeInteger(month) &&
+    month >= game.date.monthsElapsed &&
+    !getScenario(game.scenarioId, game.customScenario)?.tutorialSteps &&
+    !pendingScenarioChoice(game)
+  );
+}
 
 // Snap compositor jitter within a quarter step; retain the remainder across frames.
 const TICK_SNAP = 0.25;
@@ -107,6 +125,28 @@ export const liveClockMiddleware: Middleware<
 
   return (next) => (action) => {
     if (!tick.match(action)) {
+      const previous = api.getState();
+      const starting = advanceThroughMonth.match(action);
+      if (starting) {
+        if (
+          previous.ui.planningMonth !== action.payload ||
+          !canAdvanceThroughMonth(previous.game, action.payload) ||
+          selectBankruptcyNotice(previous.ui) ||
+          previous.ui.victory ||
+          previous.ui.dialog.open
+        )
+          return action;
+        // Only a deliberate resume may restart an interrupted advance.
+        next(setSpeed("FAST"));
+      }
+      if (
+        !starting &&
+        previous.ui.advanceMonth !== undefined &&
+        previous.game.speed === "PAUSED" &&
+        setSpeed.match(action) &&
+        action.payload !== "PAUSED"
+      )
+        return action;
       if (
         setSpeed.match(action) &&
         action.payload !== "PAUSED" &&
@@ -118,6 +158,16 @@ export const liveClockMiddleware: Middleware<
         : undefined;
       const result = next(action);
       const { game, ui } = api.getState();
+      if (
+        !starting &&
+        previous.ui.advanceMonth !== undefined &&
+        sameSoloRun(previous, api.getState()) &&
+        game.speed !== "PAUSED" &&
+        (previous.game.speed === "PAUSED" || ui.advanceMonth === undefined)
+      ) {
+        api.dispatch(setSpeed("PAUSED"));
+        return result;
+      }
       if (
         !game.multiplayer &&
         game.speed !== "PAUSED" &&
@@ -161,8 +211,14 @@ export const liveClockMiddleware: Middleware<
           continuingGroup && before.ui.fastForwardBlackouts?.ongoing,
         )
       : undefined;
+    // Bound catch-up before dispatch. The reducer can still stop sooner for
+    // commissioning, critical events, choices and terminal verdicts.
+    const target = before.ui.advanceMonth;
+    const close =
+      target === undefined ? Infinity : (target + 1) * MINUTES_PER_MONTH;
+    const remaining = Math.max(0, (close - game.date.minute) / TICK_MINUTES);
     const receipt: LiveTickReceipt = {
-      steps: clock.steps(game.speed),
+      steps: Math.min(remaining, clock.steps(game.speed)),
       notices: [],
       blackouts: batch,
     };
@@ -177,6 +233,15 @@ export const liveClockMiddleware: Middleware<
       return result;
     }
 
+    if (
+      target !== undefined &&
+      after.ui.advanceMonth === target &&
+      (after.game.date.minute >= close ||
+        (receipt.verdict && receipt.verdict.outcome !== "inProgress"))
+    ) {
+      api.dispatch(cancelMonthAdvance());
+      if (!sameSoloRun(before, api.getState())) return result;
+    }
     const previous = after.ui.fastForwardBlackouts;
     const settledBatch = batch && after.game.date.minute !== game.date.minute;
     const summary = settledBatch

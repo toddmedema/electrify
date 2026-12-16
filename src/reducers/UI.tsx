@@ -100,7 +100,26 @@ export const uiSlice = createSlice({
       }
     },
     setPlanningMonth: (state, action: PayloadAction<number | undefined>) => {
+      if (state.planningMonth !== action.payload) {
+        state.planningRevision = (state.planningRevision ?? 0) + 1;
+        delete state.advanceMonth;
+        delete state.planningComparison;
+      }
       state.planningMonth = action.payload;
+    },
+    setPlanningComparison: (
+      state,
+      action: PayloadAction<UIType["planningComparison"]>,
+    ) => {
+      if (!action.payload || action.payload.month === state.planningMonth)
+        state.planningComparison = action.payload;
+    },
+    advanceThroughMonth: (state, action: PayloadAction<number>) => {
+      if (state.planningMonth === action.payload)
+        state.advanceMonth = action.payload;
+    },
+    cancelMonthAdvance: (state) => {
+      delete state.advanceMonth;
     },
     requestEvidence: (state, action: PayloadAction<EvidenceTargetType>) => {
       const id = (state.evidenceSequence ?? 0) + 1;
@@ -204,6 +223,8 @@ export const uiSlice = createSlice({
       delete state.evidenceRequest;
       delete state.mapFocus;
       delete state.planningMonth;
+      delete state.advanceMonth;
+      delete state.planningComparison;
       state.evidenceRunId = (state.evidenceRunId ?? 0) + 1;
     });
     builder.addCase(manualHelpOpen, (state, action: PayloadAction<string>) => {
@@ -299,6 +320,8 @@ export const uiSlice = createSlice({
       delete state.insightsViewport;
       delete state.insightsChartExpanded;
       delete state.planningMonth;
+      delete state.advanceMonth;
+      delete state.planningComparison;
       state.evidenceRunId = (state.evidenceRunId ?? 0) + 1;
     });
     builder.addCase(loaded, (state) => {
@@ -345,6 +368,8 @@ export const uiSlice = createSlice({
         delete state.insightsViewport;
         delete state.insightsChartExpanded;
         delete state.planningMonth;
+        delete state.advanceMonth;
+        delete state.planningComparison;
         state.evidenceRunId = (state.evidenceRunId ?? 0) + 1;
       },
     );
@@ -385,6 +410,9 @@ export const {
   facilityPurchased,
   acknowledgeFacilityArrival,
   setPlanningMonth,
+  setPlanningComparison,
+  advanceThroughMonth,
+  cancelMonthAdvance,
   requestEvidence,
   acknowledgeEvidence,
   setMapFocus,

@@ -2248,6 +2248,10 @@ export interface UIType {
   insightsChartExpanded?: string;
   /** Pinned month in game.date.monthsElapsed coordinates, including January as zero. */
   planningMonth?: number;
+  planningRevision?: number;
+  /** A single-player run target, retained through interrupts but never saved. */
+  advanceMonth?: number;
+  planningComparison?: import("./reducers/Game").BuildComparison;
   evidenceRequest?: EvidenceRequestType;
   mapFocus?: MapFocusTarget;
   evidenceSequence?: number;
