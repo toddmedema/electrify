@@ -56,6 +56,7 @@ import {
   moveInputFocus,
 } from "../desktop/InputNavigation";
 import { updateInputPresentation } from "../desktop/InputPresentation";
+import { hideCursor } from "../desktop/CursorPresence";
 import { useSetupRosterSlot } from "./SetupRosterSlot";
 import {
   readSetupPreferences,
@@ -99,6 +100,7 @@ function setupIntent(devices: Device[]) {
 }
 function presentSetupController(frame: Device) {
   document.documentElement.dataset.controllerInput = "true";
+  hideCursor();
   updateInputPresentation({
     active: true,
     connected: true,

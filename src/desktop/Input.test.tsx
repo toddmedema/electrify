@@ -1565,3 +1565,84 @@ it("keeps select inert outside gameplay and off the facilities map", async () =>
   f.emit({ actions: ["select"] });
   expect(opened).not.toHaveBeenCalled();
 });
+
+describe("pointer visibility", () => {
+  const root = document.documentElement;
+  function startWithUI() {
+    render(
+      <Provider store={store}>
+        <main className="base_main">
+          <div className="gameWorkspace">
+            <button className="gameMenuButton">Menu</button>
+          </div>
+        </main>
+      </Provider>,
+    );
+  }
+  const trusted = (type: string, listeners: jest.SpyInstance): void => {
+    const handler = listeners.mock.calls.find(
+      ([name]) => name === type,
+    )![1] as EventListener;
+    act(() =>
+      handler({ isTrusted: true, target: document.body } as unknown as Event),
+    );
+  };
+
+  it("hides the pointer on controller input and restores it on mouse or keyboard input", async () => {
+    const listeners = jest.spyOn(document, "addEventListener");
+    startWithUI();
+    const f = bridge();
+    stop = startDesktopInput(store, f.desktop);
+    await act(async () => {
+      await Promise.resolve();
+    });
+
+    expect(root.dataset.cursorHidden).toBeUndefined();
+    f.emit({ actions: ["down"] });
+    expect(root.dataset.cursorHidden).toBe("true");
+
+    trusted("pointermove", listeners);
+    expect(root.dataset.cursorHidden).toBeUndefined();
+
+    f.emit({ actions: ["down"] });
+    expect(root.dataset.cursorHidden).toBe("true");
+    trusted("keydown", listeners);
+    expect(root.dataset.cursorHidden).toBeUndefined();
+
+    f.emit({ actions: ["down"] });
+    expect(root.dataset.cursorHidden).toBe("true");
+    trusted("pointerdown", listeners);
+    expect(root.dataset.cursorHidden).toBeUndefined();
+  });
+
+  it("ignores untrusted pointer movement", async () => {
+    startWithUI();
+    const f = bridge();
+    stop = startDesktopInput(store, f.desktop);
+    await act(async () => {
+      await Promise.resolve();
+    });
+    f.emit({ actions: ["down"] });
+    expect(root.dataset.cursorHidden).toBe("true");
+    fireEvent.pointerMove(document.body);
+    expect(root.dataset.cursorHidden).toBe("true");
+  });
+
+  it("shows the pointer when the controller disconnects or the service stops", async () => {
+    startWithUI();
+    const f = bridge();
+    stop = startDesktopInput(store, f.desktop);
+    await act(async () => {
+      await Promise.resolve();
+    });
+    f.emit({ actions: ["down"] });
+    expect(root.dataset.cursorHidden).toBe("true");
+    f.emit({ connected: false, actions: [] });
+    expect(root.dataset.cursorHidden).toBeUndefined();
+
+    f.emit({ actions: ["down"] });
+    expect(root.dataset.cursorHidden).toBe("true");
+    stop?.();
+    expect(root.dataset.cursorHidden).toBeUndefined();
+  });
+});
