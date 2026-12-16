@@ -1,5 +1,6 @@
 import { legacyMonthOffset } from "../../helpers/LegacyCampaign";
 import "./CustomerPrograms.scss";
+import "../base/ProjectImpact.scss";
 import { useMoney } from "../base/CurrencyContext";
 import {
   activeScenario,
@@ -594,6 +595,7 @@ function PolicyProgramDetail({
   result: PolicyPreviewResult | undefined;
   error: string | undefined;
 }) {
+  const { formatForecastMoney } = useMoney();
   return (
     <>
       <Typography>
@@ -671,6 +673,39 @@ function PolicyProgramDetail({
             <Alert severity="error">{error}</Alert>
           ) : (
             <>
+              {result && (
+                <div className="projectImpact">
+                  <table
+                    aria-label={
+                      "Program comparison for " + labelMonth(game, month)
+                    }
+                  >
+                    <thead>
+                      <tr>
+                        <th scope="col">Grid</th>
+                        <th scope="col">Current plan</th>
+                        <th scope="col">With change</th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      <tr>
+                        <th scope="row">Peak demand</th>
+                        <td>{formatWatts(result.before.peakDemandW)}</td>
+                        <td>{formatWatts(result.after.peakDemandW)}</td>
+                      </tr>
+                      <tr>
+                        <th scope="row">All program costs</th>
+                        <td>
+                          {formatForecastMoney(result.before.expensesPolicy)}
+                        </td>
+                        <td>
+                          {formatForecastMoney(result.after.expensesPolicy)}
+                        </td>
+                      </tr>
+                    </tbody>
+                  </table>
+                </div>
+              )}
               <PolicyDemandLegend />
               {result ? (
                 <PolicyDemandChart
@@ -807,7 +842,7 @@ export function ProgramsScreen({
     policy && !isOperatingPolicy(policy) && !isFlexibilityPolicy(policy)
       ? (policy as BuildoutPolicyId)
       : undefined;
-  // The estimate always shows the end of the program rather than its first month. For a
+  // Without a relevant pinned month, the estimate shows the end of the program rather than its first month. For a
   // build-out that is its unpaused completion from next month (when a start or resume would
   // finish, or when a pause cuts off what would otherwise have finished then); an operating
   // offer has no end, so its first effective month. Either way it is capped at the run's last
@@ -822,7 +857,11 @@ export function ProgramsScreen({
       : buildout
         ? buildoutCompletionMonth(buildout, current!.adoption, effective)
         : effective;
-  const month = Math.max(effective, Math.min(completion, end - 1));
+  const pinned = useAppSelector((state) => state.ui.planningMonth);
+  const month =
+    pinned !== undefined && pinned >= effective && pinned < end
+      ? pinned
+      : Math.max(effective, Math.min(completion, end - 1));
   const policyEstimate = useEstimate<PolicyPreviewResult>(
     policy &&
       effective < end &&

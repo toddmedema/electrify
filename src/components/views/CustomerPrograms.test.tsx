@@ -11,7 +11,7 @@ import {
 import { Provider } from "react-redux";
 import { configureStore } from "@reduxjs/toolkit";
 import gameReducer from "../../reducers/Game";
-import uiReducer from "../../reducers/UI";
+import uiReducer, { setPlanningMonth } from "../../reducers/UI";
 import { getDateFromMinute, MINUTES_PER_MONTH } from "../../helpers/DateTime";
 import { createGame } from "../../testing/Simulator";
 import * as client from "../../helpers/PolicyPreviewClient";
@@ -108,13 +108,16 @@ test("window defaults to the forecast peak and only a fresh preview can schedule
   );
   act(() => jest.advanceTimersByTime(250));
   const old = workers[workers.length - 1];
+  act(() => {
+    store.dispatch(setPlanningMonth(3));
+  });
   fireEvent.change(screen.getByLabelText("Daily window"), {
     target: { value: "22" },
   });
   const result = previewPolicy(
     game,
     { id: "timeOfUse", tier: "On", month: 1, startHour: 22 },
-    1,
+    3,
   );
   act(() => old.onmessage!({ data: { result } }));
   const apply = screen.getByRole("button", { name: "Turn on next month" });
@@ -123,10 +126,14 @@ test("window defaults to the forecast peak and only a fresh preview can schedule
   const worker = workers[workers.length - 1];
   expect(worker.postMessage).toHaveBeenCalledWith(
     expect.objectContaining({
+      month: 3,
       change: { id: "timeOfUse", tier: "On", month: 1, startHour: 22 },
     }),
   );
   act(() => worker.onmessage!({ data: { result } }));
+  expect(
+    screen.getByRole("table", { name: /Program comparison/ }),
+  ).toHaveTextContent("Peak demand");
   fireEvent.click(apply);
   expect(
     store.getState().game.policies!.programs.timeOfUse.pending!.startHour,

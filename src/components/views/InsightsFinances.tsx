@@ -6,6 +6,7 @@ import type {
   GameType,
   MonthlyHistoryType,
 } from "../../Types";
+import DecisionImpactPreview from "../base/DecisionImpactPreview";
 import { MONTHS } from "../../Constants";
 import { currencyForLocation } from "../../helpers/Currency";
 import {
@@ -80,6 +81,7 @@ export function financeCashSnapshot(game: GameType): string | undefined {
 interface Props {
   game: GameType;
   projected: MonthlyHistoryType[];
+  planningMonth?: number;
   projectionCurrent?: boolean;
   selectedFacilityId: number | null;
 }
@@ -87,6 +89,7 @@ interface Props {
 export default function InsightsFinances({
   game,
   projected,
+  planningMonth,
   projectionCurrent = true,
   selectedFacilityId,
 }: Props) {
@@ -155,6 +158,17 @@ export default function InsightsFinances({
       span: yearSpan(yearMonths.map(({ date }) => date.month)),
     };
   };
+  const pinned =
+    planningMonth === undefined
+      ? undefined
+      : months.find(
+          ({ date }) =>
+            monthKey(date) === game.startingYear * 12 + planningMonth + 1,
+        );
+  const pinnedFigures =
+    pinned && (!pinned.projected || projectionCurrent)
+      ? deriveExpandedSummary(pinned.date)
+      : undefined;
   const periods: YearPeriod[] = [period(currentYear - 1), period(currentYear)];
   const selected = game.facilities.find(
     (facility) => facility.id === selectedFacilityId,
@@ -175,6 +189,40 @@ export default function InsightsFinances({
 
   return (
     <div className="insightsFinances">
+      {pinned && pinnedFigures && (
+        <section aria-label="Pinned month finances">
+          <Typography component="h3" variant="subtitle2">
+            {MONTHS[pinned.date.month - 1]} {pinned.date.year} ·{" "}
+            {pinned.projected ? "Forecast" : "Recorded"}
+          </Typography>
+          <DecisionImpactPreview
+            facts={[
+              {
+                concept: "money",
+                label: "Net profit",
+                value: (pinned.projected
+                  ? formatForecastMoney
+                  : formatMoneyConcise)(pinnedFigures.profit),
+              },
+              {
+                concept: "money",
+                label: "Loan interest",
+                value: (pinned.projected
+                  ? formatForecastMoney
+                  : formatMoneyConcise)(pinnedFigures.expensesInterest),
+              },
+              {
+                concept: "money",
+                label: "Customer programs",
+                value: (pinned.projected
+                  ? formatForecastMoney
+                  : formatMoneyConcise)(pinnedFigures.expensesPolicy ?? 0),
+              },
+            ]}
+            label="Monthly figures"
+          />
+        </section>
+      )}
       {showCashBuffer && (
         <section
           className="insightsCashBuffer"

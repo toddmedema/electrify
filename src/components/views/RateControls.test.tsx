@@ -58,6 +58,10 @@ test("shows pricing and the market benchmark without a customer-program requirem
   expect(within(pricing).getByText("Market")).toBeInTheDocument();
   expect(within(pricing).getByText("Customers/mo")).toBeInTheDocument();
   expect(screen.getByRole("slider")).toBeVisible();
+  expect(screen.getByRole("slider")).toHaveAttribute(
+    "aria-valuetext",
+    expect.stringContaining("projected customers"),
+  );
 });
 
 test("shows the wildfire scoring benchmark separately from the opening rate and cap", () => {

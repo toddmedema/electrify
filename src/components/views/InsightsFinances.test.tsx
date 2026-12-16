@@ -49,6 +49,25 @@ function column(name: RegExp) {
 }
 
 describe("InsightsFinances", () => {
+  it("only shows a current forecast for the pinned month", () => {
+    const pane = (projectionCurrent: boolean) => (
+      <InsightsFinances
+        game={game(2019, 6, [row(2019, 6, 1000000)])}
+        selectedFacilityId={null}
+        planningMonth={6}
+        projected={[row(2019, 7, 2e6)]}
+        projectionCurrent={projectionCurrent}
+      />
+    );
+    const view = render(pane(true));
+    expect(
+      screen.getByRole("region", { name: "Pinned month finances" }),
+    ).toHaveTextContent(/Jul.*2019.*Forecast/);
+    view.rerender(pane(false));
+    expect(
+      screen.queryByRole("region", { name: "Pinned month finances" }),
+    ).toBeNull();
+  });
   it("names a partial year and does not add a recorded month twice", () => {
     render(
       <InsightsFinances

@@ -123,6 +123,7 @@ test.each(["choice", "workspace"])(
 test("explains funding and both binding schedules accessibly before a choice", () => {
   renderDialog();
   const funded = screen.getByRole("button", { name: "Accept funding" });
+  expect(screen.getByText("$25M")).toAppearBefore(funded);
   expect(funded).toHaveAccessibleDescription(
     "Receive $10M in exchange for the full 100 MW coming online in January 2026. One-time grant: $10M",
   );
@@ -152,6 +153,7 @@ test("an unaffordable paid option explains the shortfall and focuses the free re
   renderDialog();
   const paid = screen.getByRole("button", { name: "Winterize plants ($40M)" });
   expect(paid).toBeDisabled();
+  expect(screen.getByText("$39M")).toAppearBefore(paid);
   expect(paid).toHaveAccessibleDescription(
     "Halve output losses while demand and gas prices still surge. · Insufficient cash",
   );

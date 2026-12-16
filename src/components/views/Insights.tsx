@@ -2335,6 +2335,7 @@ export default class Insights extends React.Component<Props, State> {
             <InsightsFinances
               key={game.scenarioId === 4 ? game.tutorialStep : undefined}
               game={game}
+              planningMonth={this.props.planningMonth}
               projected={projection.financeProjected}
               projectionCurrent={projectionReady(game)}
               selectedFacilityId={this.props.selectedFacilityId}

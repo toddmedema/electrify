@@ -154,6 +154,20 @@ function ScenarioChoice({
                   One-time grant: {formatMoneyConcise(grant)}
                 </Typography>
               )}
+              {(cost > 0 || grant > 0) && (
+                <Typography
+                  variant="body2"
+                  component="div"
+                  sx={{ fontVariantNumeric: "tabular-nums" }}
+                >
+                  {affordable ? "Cash after choice" : "More cash needed"}{" "}
+                  <strong>
+                    {formatMoneyConcise(
+                      affordable ? cash + grant - cost : cost - cash,
+                    )}
+                  </strong>
+                </Typography>
+              )}
               <Button
                 ref={option.id === primaryOption ? primaryRef : undefined}
                 fullWidth

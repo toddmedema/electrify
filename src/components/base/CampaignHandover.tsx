@@ -1,3 +1,5 @@
+import DecisionImpactPreview from "./DecisionImpactPreview";
+import { formatCustomerCount, formatMoneyConcise } from "../../helpers/Format";
 import { useCurrency } from "./CurrencyContext";
 import AppIcon from "./AppIcon";
 import { CheckCircleIcon } from "@phosphor-icons/react/dist/csr/CheckCircle";
@@ -20,6 +22,7 @@ import {
 import {
   finishedObjectiveStatusText,
   objectiveGoalText,
+  objectiveObservedText,
 } from "../../helpers/ObjectivePresentation";
 import type { CompiledRuleObjective } from "../../data/ScenarioRules";
 import { LegacyCampaignTermType } from "../../Types";
@@ -105,17 +108,42 @@ export default function CampaignHandover({
                     sx={{ fontSize: 20, flexShrink: 0, mt: "1px" }}
                   />
                 </Tooltip>
-                <Typography>
-                  {goalText(
-                    result.objective,
-                    LEGACY_GENERATIONS[term.generationIndex].startYear,
-                  )}
-                </Typography>
+                <Box>
+                  <Typography>
+                    {goalText(
+                      result.objective,
+                      LEGACY_GENERATIONS[term.generationIndex].startYear,
+                    )}
+                  </Typography>
+                  <Typography variant="body2" color="text.secondary">
+                    {objectiveObservedText(result, currency)}
+                  </Typography>
+                </Box>
               </Box>
             );
           })}
         </Box>
-        <Typography component="h3" variant="subtitle1">
+        <DecisionImpactPreview
+          label="Term closing balances"
+          facts={[
+            {
+              concept: "money",
+              label: "Closing cash",
+              value: formatMoneyConcise(term.closingCash, currency),
+            },
+            {
+              concept: "money",
+              label: "Debt",
+              value: formatMoneyConcise(term.closingDebt, currency),
+            },
+            {
+              concept: "customers",
+              label: "Customers",
+              value: formatCustomerCount(term.closingCustomers),
+            },
+          ]}
+        />
+        <Typography component="h3" variant="subtitle1" sx={{ mt: 2 }}>
           Next: {legacyGenerationTitle(next)}
         </Typography>
         <Box

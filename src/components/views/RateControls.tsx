@@ -77,6 +77,15 @@ function CommittedSlider({
     <Slider
       {...props}
       value={draft}
+      sx={{
+        // Keep the forecast inside narrow panels at either end of the track.
+        "& .MuiSlider-valueLabel": {
+          left: "50%",
+          translate: `-${(draft / (props.max ?? 100)) * 100}% 0`,
+          textAlign: "center",
+          "&::before": { display: "none" },
+        },
+      }}
       onChange={(_event, value) =>
         setDraft(Array.isArray(value) ? value[0] : value)
       }
@@ -165,27 +174,28 @@ export default function RateControls({ game, onDelta }: RateControlsProps) {
     game.startingYear,
     game.seed,
   );
-  const customerChange = projectCustomerChange({
-    customers: now.customers,
-    customerRate: now.customerRate || game.customerRate || game.dollarsPerkWh,
-    currentRate: game.dollarsPerkWh,
-    marketRateAt: (tick) =>
-      getMarketRate(
-        referenceRate,
-        getDateFromMinute(
-          game.date.minute + tick * TICK_MINUTES,
+  const customerChangeAt = (rate: number) =>
+    projectCustomerChange({
+      customers: now.customers,
+      customerRate: now.customerRate || game.customerRate || game.dollarsPerkWh,
+      currentRate: rate,
+      marketRateAt: (tick) =>
+        getMarketRate(
+          referenceRate,
+          getDateFromMinute(
+            game.date.minute + tick * TICK_MINUTES,
+            game.startingYear,
+          ),
           game.startingYear,
+          game.seed,
         ),
-        game.startingYear,
-        game.seed,
-      ),
-    marketSizeAt: (tick) =>
-      customerMarketSizeAt(
-        game.customerMarketSize || now.customers * 2,
-        game.date.minute + tick * TICK_MINUTES,
-      ),
-    ownership: scenario.ownership,
-  });
+      marketSizeAt: (tick) =>
+        customerMarketSizeAt(
+          game.customerMarketSize || now.customers * 2,
+          game.date.minute + tick * TICK_MINUTES,
+        ),
+      ownership: scenario.ownership,
+    });
   const investor = scenario.ownership === "Investor";
   // A public utility's customers never switch and its growth is fixed, so the market rate
   // changes nothing it can act on. What the rate does move is the score, against the
@@ -274,9 +284,21 @@ export default function RateControls({ game, onDelta }: RateControlsProps) {
         },
       ];
   const formattedCustomerChange = formatCustomerChange(
-    customerChange,
+    customerChangeAt(game.dollarsPerkWh),
     now.customers,
   );
+  // MUI asks for both visible and spoken labels on every thumb move.
+  const previews = new Map([[game.dollarsPerkWh, formattedCustomerChange]]);
+  const customerPreview = (rate: number) => {
+    const cached = previews.get(rate);
+    if (cached !== undefined) return cached;
+    const formatted = formatCustomerChange(
+      customerChangeAt(rate),
+      now.customers,
+    );
+    previews.set(rate, formatted);
+    return formatted;
+  };
   const rateSummary = investor
     ? `Rate ${formatRateSpoken(game.dollarsPerkWh)} per kilowatt-hour; market rate ${formatRateSpoken(marketRate)}; projected customers ${formattedCustomerChange} next month.`
     : `Rate ${formatRateSpoken(game.dollarsPerkWh)} per kilowatt-hour; target ${formatRateSpoken(targetRate)}; ${following ? "adjusting with inflation each January; " : ""}${hasEstimate ? `estimated rate score ${formattedRateScore} over the next year at this rate` : "calculating the rate score"}. You earn ${PUBLIC_RATE_POINTS_PER_CENT} points for each ${scoringIncrement} below the target and lose ${PUBLIC_RATE_POINTS_PER_CENT} for each ${scoringIncrement} above it, weighted by the coming year's share of lifetime sales.`;
@@ -380,14 +402,24 @@ export default function RateControls({ game, onDelta }: RateControlsProps) {
           aria-label="The rate you charge for electricity generation"
           valueLabelDisplay="auto"
           valueLabelFormat={(rate) =>
-            investor || !hasEstimate
-              ? `${formatRateAxis(rate)}/kWh`
-              : `${formatRateAxis(rate)}/kWh · ${formatRateScore(rateScore(rate))}/yr`
+            investor ? (
+              <>
+                {formatRateAxis(rate)}/kWh
+                <br />
+                Customers/mo {customerPreview(rate)}
+              </>
+            ) : !hasEstimate ? (
+              `${formatRateAxis(rate)}/kWh`
+            ) : (
+              `${formatRateAxis(rate)}/kWh · ${formatRateScore(rateScore(rate))}/yr`
+            )
           }
           getAriaValueText={(rate) =>
-            investor || !hasEstimate
-              ? `${formatRateSpoken(rate)} per kilowatt-hour`
-              : `${formatRateSpoken(rate)} per kilowatt-hour${following && rate === targetRate ? ", matches target" : ""}, rate score ${formatRateScore(rateScore(rate))} over the next year`
+            investor
+              ? `${formatRateSpoken(rate)} per kilowatt-hour, projected customers ${customerPreview(rate)} next month`
+              : !hasEstimate
+                ? `${formatRateSpoken(rate)} per kilowatt-hour`
+                : `${formatRateSpoken(rate)} per kilowatt-hour${following && rate === targetRate ? ", matches target" : ""}, rate score ${formatRateScore(rateScore(rate))} over the next year`
           }
           marks={marks}
           min={0}

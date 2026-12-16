@@ -109,6 +109,12 @@ it("shows concise term results and requires an explicit handover", async () => {
   expect(screen.queryByText("First Light (1882–1901)")).not.toBeInTheDocument();
   expect(screen.getByRole("img", { name: "Met" })).toBeVisible();
   expect(
+    screen.getByRole("region", { name: "Term closing balances" }),
+  ).toHaveTextContent("135");
+  expect(screen.getByRole("list", { name: "Term results" })).toHaveTextContent(
+    "97%",
+  );
+  expect(
     within(screen.getByRole("list", { name: "Term results" })).getByText(
       "Retain 90% of customers",
     ),
