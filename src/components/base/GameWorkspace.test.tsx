@@ -33,7 +33,13 @@ jest.mock("../../data/DataCenterCustomers", () => ({
   ...jest.requireActual("../../data/DataCenterCustomers"),
   initDataCenterCustomers: () => Promise.resolve(undefined),
 }));
-jest.mock("./GameAppBar", () => () => <div>Game status</div>);
+jest.mock(
+  "./GameAppBar",
+  () =>
+    ({ eventStatus }: { eventStatus: React.ReactNode }) => (
+      <div>Game status{eventStatus}</div>
+    ),
+);
 jest.mock("../views/TerritoryHexMap", () => () => <div>Tile map</div>);
 jest.mock("../views/FacilitiesContainer", () => {
   const { useSelector } = jest.requireActual("react-redux");
@@ -190,7 +196,9 @@ function setup(
     user: userEvent.setup({ delay: null }),
     action: (name: string) => {
       const trigger = within(
-        screen.getByRole("navigation", { name: "Game actions" }),
+        ["Events", "Scenario"].includes(name)
+          ? screen.getByRole("group", { name: "Game status tools" })
+          : screen.getByRole("navigation", { name: "Game actions" }),
       ).getByRole("button", { name });
       // A late click from a timed-out journey must never toggle the next workspace.
       expect(view.container).toContainElement(trigger);

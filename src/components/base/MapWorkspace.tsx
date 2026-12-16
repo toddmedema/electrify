@@ -8,7 +8,7 @@ import { controllerReplacesPointer } from "../../desktop/InputPresentation";
 import { SIDE_TOOL_MIN_WIDTH, useWorkspaceLayout } from "../../WorkspaceLayout";
 import { BuildForecastProvider } from "./BuildForecast";
 import GameAppBar from "./GameAppBar";
-import Navigation, { gameToolForCard, MapEventStatus } from "./Navigation";
+import Navigation, { gameToolForCard, HeaderTools } from "./Navigation";
 import { GAME_TOOLS, type GameTool, type MapPanelView } from "./GameNavigation";
 import {
   GameToolMemoryContext,
@@ -453,12 +453,10 @@ export default function MapWorkspace({
                   onCloseScenario={() => close("SCENARIO", false)}
                   beforeOpenInsights={closeProjectForInsights}
                   eventStatus={
-                    desktopMap && (
-                      <MapEventStatus
-                        open={visiblePanels.includes("EVENTS")}
-                        onToggle={toggleTool}
-                      />
-                    )
+                    <HeaderTools
+                      openTools={visiblePanels}
+                      onToggle={toggleTool}
+                    />
                   }
                 />
                 <div
@@ -549,7 +547,6 @@ export default function MapWorkspace({
                 </div>
                 <Navigation
                   showMapBuild
-                  showEventStatus={!desktopMap}
                   buildDestination={undefined}
                   openTools={[
                     ...visiblePanels,

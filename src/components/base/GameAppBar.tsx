@@ -155,6 +155,7 @@ const RESTORABLE_STATUS_FOCUS = [
   ".missionRiskButton",
   ".missionSummaryMonths",
   ".mapEventStatus",
+  ".mapScenarioStatus",
 ];
 const NO_ACTIVE_EVENTS: ActiveEventGroupType[] = [];
 const SINGLE_ROW_MIN_WIDTH = 1120;

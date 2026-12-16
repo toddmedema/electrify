@@ -271,10 +271,16 @@ export function startDesktopInput(
         ?.click();
     const buttons = available.filter(
       (button) =>
-        button.matches(".gameActionDock button") &&
+        button.matches(".gameActionDock button, .gameStatusTools button") &&
         button.dataset.gameDestination !== "FACILITIES" &&
         (couchSeat ||
           !button.matches(".gameDockBuild:not([data-game-destination])")),
+    );
+    // Keep history and goals after the dock when cycling with a controller.
+    buttons.sort(
+      (a, b) =>
+        Number(!!a.closest(".gameStatusTools")) -
+        Number(!!b.closest(".gameStatusTools")),
     );
     const card = store.getState().card.name;
     const active =

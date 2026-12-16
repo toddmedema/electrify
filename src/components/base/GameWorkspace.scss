@@ -99,7 +99,7 @@
   line-height: var(--game-dock-label-line);
   text-transform: none;
 
-  > .MuiBadge-root > svg {
+  > svg {
     font-size: var(--game-dock-icon-size);
   }
   // Touch browsers can retain :hover after closing a tool. Only a mouse needs this fill.
@@ -113,18 +113,6 @@
     color: var(--interactive-blue);
     border-color: var(--border-selected);
     background: var(--bg-selected);
-  }
-  .gameDockEmergency .MuiBadge-badge {
-    min-width: 16px;
-    height: 16px;
-    padding: 0;
-    border-radius: 50%;
-    color: var(--blackout-red);
-    background: var(--bg-raised);
-
-    > svg {
-      font-size: 1rem;
-    }
   }
 }
 
@@ -383,7 +371,8 @@ html:has(
   touch-action: pan-x;
   .gameDockAction.MuiButton-root {
     flex: 1 0 max(44px, 2.75rem);
-    min-width: max(44px, 2.75rem);
+    min-width: max-content;
+    padding-inline: 2px;
     border-radius: var(--radius-md);
     // The scrollable dock clips the outer ring, including after a pointer handoff.
     &#{focus.$visible} {
@@ -392,8 +381,8 @@ html:has(
   }
 }
 
-// The tutorial displays action names as the controls are introduced.
-.gameWorkspace #navfooter.gameActionDock[data-tutorial-dock="true"] {
+// Keep names visible without waiting for a hover or a long press.
+.gameWorkspace #navfooter.gameActionDock {
   .gameDockAction.MuiButton-root {
     flex: 0 0 auto;
     width: auto;
@@ -401,19 +390,9 @@ html:has(
     padding-inline: 8px;
   }
 
-  .gameDockTutorialLabel {
+  .gameDockLabel {
     font-weight: var(--font-weight-emphasis);
     white-space: nowrap;
-  }
-}
-
-// Lesson labels don't change the compact dock's equal-width slots.
-.gameWorkspace[data-compact-dock="true"]
-  #navfooter.gameActionDock[data-tutorial-dock="true"] {
-  .gameDockAction.MuiButton-root {
-    flex: 1 0 max(44px, 2.75rem);
-    min-width: max(44px, 2.75rem);
-    padding-inline: 2px;
   }
 }
 
