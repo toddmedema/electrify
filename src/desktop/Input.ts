@@ -850,14 +850,15 @@ export function startDesktopInput(
     )
       releasePause();
   };
-  // A resting mouse is still a mouse: moving it anywhere restores the pointer.
-  const pointerMove = (event: Event) => {
+  // Moving or scrolling restores the pointer without changing controller focus.
+  const pointerActivity = (event: Event) => {
     if (event.isTrusted && isCursorHidden()) showCursor();
   };
   document.addEventListener("pointerdown", pointer, true);
   document.addEventListener("pointerup", pointerUp, true);
   document.addEventListener("pointercancel", pointerCancel, true);
-  document.addEventListener("pointermove", pointerMove, true);
+  document.addEventListener("pointermove", pointerActivity, true);
+  document.addEventListener("wheel", pointerActivity, true);
   document.addEventListener("keydown", keyboard, true);
   document.addEventListener("click", click, true);
   sync();
@@ -878,7 +879,8 @@ export function startDesktopInput(
     document.removeEventListener("pointerdown", pointer, true);
     document.removeEventListener("pointerup", pointerUp, true);
     document.removeEventListener("pointercancel", pointerCancel, true);
-    document.removeEventListener("pointermove", pointerMove, true);
+    document.removeEventListener("pointermove", pointerActivity, true);
+    document.removeEventListener("wheel", pointerActivity, true);
     document.removeEventListener("keydown", keyboard, true);
     document.removeEventListener("click", click, true);
     delete document.documentElement.dataset.controllerInput;

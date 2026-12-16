@@ -56,7 +56,7 @@ import {
   moveInputFocus,
 } from "../desktop/InputNavigation";
 import { updateInputPresentation } from "../desktop/InputPresentation";
-import { hideCursor } from "../desktop/CursorPresence";
+import { hideCursor, showCursor } from "../desktop/CursorPresence";
 import { useSetupRosterSlot } from "./SetupRosterSlot";
 import {
   readSetupPreferences,
@@ -100,7 +100,6 @@ function setupIntent(devices: Device[]) {
 }
 function presentSetupController(frame: Device) {
   document.documentElement.dataset.controllerInput = "true";
-  hideCursor();
   updateInputPresentation({
     active: true,
     connected: true,
@@ -765,6 +764,13 @@ export default function CouchRoot({ onClose }: { onClose: () => void }) {
         const connected = new Set(
           next.filter((device) => device.connected).map((device) => device.id),
         );
+        // Setup and ready checks can consume device actions before desktop input sees them.
+        if (!connected.size) showCursor();
+        else if (
+          state.stage !== "play" &&
+          next.some((device) => device.connected && device.actions.length)
+        )
+          hideCursor();
         const retired = new Set(
           state.summary
             ? state.summary.players
@@ -1146,6 +1152,7 @@ export default function CouchRoot({ onClose }: { onClose: () => void }) {
       .catch((failure) => setError(String(failure)));
     return () => {
       mounted.current = false;
+      showCursor();
       startCounter.current++;
       platform.current?.dispose();
       live = false;
