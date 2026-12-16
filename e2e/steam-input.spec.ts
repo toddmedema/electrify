@@ -325,12 +325,13 @@ async function reorderFirstFleetRow(page: Page) {
   await select(page, grip);
   await input(page, "confirm");
   await expect(page.locator(".facilityRow.dragging")).toHaveCount(1);
-  const slot = await rows.nth(1).boundingBox();
+
   await input(page, "down");
   await expect
     .poll(async () => {
       const row = await page.locator(".facilityRow.dragging").boundingBox();
-      return Math.abs(row!.y + row!.height - slot!.y - slot!.height);
+      const above = await rows.nth(1).boundingBox();
+      return Math.abs(row!.y - above!.y - above!.height);
     }, "lifted row covers the second dispatch slot")
     .toBeLessThan(2);
   await input(page, "confirm");
