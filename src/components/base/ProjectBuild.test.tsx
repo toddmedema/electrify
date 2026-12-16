@@ -88,9 +88,9 @@ function show(
   function Workspace() {
     const current = useSelector((state: { game: GameType }) => state.game);
     const [project, setProject] = React.useState<ProjectSelection>();
-    const [candidate, setCandidate] = React.useState<TerritoryTileId>(
-      bound?.tileId,
-    );
+    const [candidate, setCandidate] = React.useState<
+      TerritoryTileId | undefined
+    >(bound?.tileId);
     const [catalogue, setCatalogue] = React.useState(true);
     return (
       <TerritoryTilePurchasesProvider game={current}>
