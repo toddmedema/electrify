@@ -97,7 +97,7 @@ test("keeps project actions reachable on a short landscape display", async ({
   await setMapProjectCapacity(catalogue, false, "10");
   await catalogue.getByRole("button", { name: "Select site for Wind" }).click();
   await selectTerritoryMapTile(page, site);
-  const surface = page.getByRole("dialog", { name: "Wind · 20MW" });
+  const surface = page.getByRole("dialog", { name: "20MW Wind" });
   for (const name of ["Cash", "Loan", "Cancel"])
     await expect(
       surface.getByRole("button", { name, exact: true }),
@@ -126,7 +126,7 @@ test("explains a rejected Solar site on hover or tap", async ({
     .click();
   const planner = page.locator(".tileWorkspaceProject:visible");
   await expect(
-    planner.getByRole("heading", { name: "Solar · 40MW" }),
+    planner.getByRole("heading", { name: "40MW Solar" }),
   ).toBeVisible();
 
   const target = await panToTerritoryMapTile(page, rejected, map);
@@ -176,7 +176,7 @@ for (const theme of ["light", "dark"] as const) {
     const catalogue = await openMapProjectCatalogue(page);
     const surface = page.locator(".tileWorkspaceSurface");
     const peakW = 30e6;
-    const projectTitle = "Wind · 30MW";
+    const projectTitle = "30MW Wind";
     await setMapProjectCapacity(catalogue, false, "11");
     await catalogue
       .getByRole("button", { name: /^(Choose sites|Select site) for Wind$/ })
@@ -257,7 +257,7 @@ for (const theme of ["light", "dark"] as const) {
       surface.getByRole("heading", { name: projectTitle, exact: true }),
     ).toBeVisible();
     await expect(
-      surface.getByText("Estimated online", { exact: true }),
+      surface.getByText("Online date", { exact: true }),
     ).toBeVisible();
     // Connected land carries no connection charge into the project.
     await expect(
@@ -418,7 +418,7 @@ test("plans a project from a connected tile inspector", async ({ page }) => {
     })
     .click();
   await expect(
-    surface.getByRole("heading", { name: "Wind · 20MW" }),
+    surface.getByRole("heading", { name: "20MW Wind" }),
   ).toBeVisible();
   await expect(surface.getByRole("button", { name: "Cash" })).toBeVisible();
   await expect(

@@ -1562,10 +1562,10 @@ for (const theme of ["dark"] as const) {
       currentTick(game)!.cash,
     );
     const project = await reviewTileBuild(page, "Wind");
-    await expect(project).toHaveAccessibleName(/^Wind · /);
+    await expect(project).toHaveAccessibleName(/^\S+W Wind$/);
     const selected = network.locator(`[data-map-target="${tile.id}"]`);
     await expect(selected).toHaveAttribute("aria-pressed", "true");
-    for (const label of ["Due now", "Estimated online"]) {
+    for (const label of ["Due now", "Online date"]) {
       await expect(project.getByText(label, { exact: true })).toBeVisible();
     }
     for (const name of ["Close project", "Cash", "Loan", "Cancel"]) {

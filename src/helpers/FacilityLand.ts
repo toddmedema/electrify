@@ -1,8 +1,7 @@
 import type { FacilityShoppingType, GameType, TerritoryTileId } from "../Types";
 import { facilityAcreage } from "../data/FacilityAcreage";
-import { getRegionalGeography } from "../data/RegionalGeography";
 import { regionalLandPricePerAcre } from "../data/RegionalLandValues";
-import { frontierCoordinates } from "../data/Territories";
+import { regionalTile } from "./RegionalMap";
 import { isCityTerrain } from "./CityTerrain";
 import { multiplayerTerritoryTile } from "./MultiplayerTerritory";
 
@@ -16,24 +15,9 @@ export function facilityLandMarket(
   const multiplayerTile = multiplayer
     ? multiplayerTerritoryTile(game, tileId)
     : undefined;
-  const coordinate = multiplayer ? undefined : frontierCoordinates(tileId);
-  const geography =
-    coordinate &&
-    getRegionalGeography(
-      game.location,
-      game.startingYear,
-      game.scenarioId,
-      undefined,
-      game.regionalMapVersion,
-    );
-  const urban =
-    isCityTerrain(multiplayerTile) ||
-    !!(
-      geography &&
-      coordinate &&
-      (geography.terrainAt(coordinate) === "city" ||
-        geography.urbanRiverAt(coordinate))
-    );
+  const urban = isCityTerrain(
+    multiplayer ? multiplayerTile : regionalTile(game, tileId),
+  );
   const acrePrice =
     regionalLandPricePerAcre(
       multiplayerTile?.landMarket ?? game.location,

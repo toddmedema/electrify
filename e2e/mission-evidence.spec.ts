@@ -621,9 +621,7 @@ test("projected sample evidence and a deliberate purchase retain the bounded inv
   await expect(site).toHaveAttribute("data-project-site", "owned");
   await expect(site).toBeVisible();
   await site.press("Enter");
-  await expect(
-    project.getByText("Estimated online", { exact: true }),
-  ).toBeVisible();
+  await expect(project.getByText("Online date", { exact: true })).toBeVisible();
   await project.getByRole("button", { name: "Loan", exact: true }).click();
   await expect(page.locator(".MuiSnackbar-root")).toContainText("online in");
   await openInsights(page);

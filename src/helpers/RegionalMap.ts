@@ -21,6 +21,7 @@ import {
   type HydroSite,
 } from "../data/HydroSites";
 import {
+  connectedCityTerrain,
   connectedCityTiles,
   coreHexes,
   getRegionalGeography,
@@ -943,7 +944,7 @@ function layoutFor(
     if (site && tile.damOutlet === undefined) offMapHydroSites.push(site);
   }
   return {
-    tiles: bankedTiles,
+    tiles: connectedCityTerrain(bankedTiles),
     offMapRiverEdges,
     offMapHydroSites,
     developed,
@@ -1087,6 +1088,15 @@ export function facilityDestination(
     : "FACILITIES";
 }
 
+/** Quotes use the finished board, including any changes to the sampled city footprint. */
+export function regionalTile(game: GameType, id: TerritoryTileId | undefined) {
+  if (!id?.startsWith("frontier:")) return undefined;
+  return regionalLayout(
+    game,
+    layouts.get(game.location)?.sources,
+  ).layout.tiles.find((tile) => tile.id === id);
+}
+
 /** Remaining names without a surveyed, vacant freshwater hex on the active board. */
 export function regionalOffMapHydroSites(game: GameType): readonly HydroSite[] {
   if (!isSoloRegionalGame(game)) return [];
@@ -1190,12 +1200,9 @@ export function regionalMapViews(
       facility,
       operatingFacility: facility,
       buildSite:
-        buildSites.has(tile.id) ||
-        (bought &&
-          wired &&
-          !facility &&
-          !reserved.has(tile.id) &&
-          buildingLand(tile)),
+        buildingLand(tile) &&
+        (buildSites.has(tile.id) ||
+          (bought && wired && !facility && !reserved.has(tile.id))),
       reserved: !!facility || reserved.has(tile.id),
       reservoirSite: reshaped.has(tile.id),
       visibilityDistance: fade(tile),

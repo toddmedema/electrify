@@ -19,6 +19,7 @@
   grid-template-columns: 1fr 1fr;
   gap: 12px;
   margin: 8px 0;
+
   dt {
     color: var(--font-color-secondary);
     font-size: 12px;
@@ -29,23 +30,23 @@
     font-size: 14px;
   }
 }
-.projectLoanTerms {
-  font-size: 13px;
-  line-height: 1.5;
-}
 
 .projectQuoteTiming {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  gap: 8px;
   flex-shrink: 0;
-  margin: 0;
-  padding: 4px 16px 8px;
+  margin: 0 16px;
+  padding: 5px 0;
   border-bottom: 1px solid var(--border-subtle);
-
-  &:has(> .projectQuoteSiteMax):has(> :nth-child(3)) {
-    grid-template-columns: repeat(3, minmax(0, 1fr));
-  }
+  font-size: 13px;
+  line-height: 1.25;
 
   dd {
-    margin-top: 0;
+    margin: 0;
+    text-align: right;
+    font-variant-numeric: tabular-nums;
   }
 }
 
@@ -125,12 +126,6 @@
       --project-panel-share: 68%;
       --project-map-clearance: 96px;
     }
-    &:has(.projectQuoteTradeoff) {
-      // The Forecasting lesson reserves its own space above the map. Keep its
-      // selected Oil quote readable while the site picker stays compact.
-      --project-panel-min: 296px;
-      --project-map-clearance: 8px;
-    }
     max-height: clamp(
       min(
         var(--project-panel-min),
@@ -152,8 +147,8 @@
     gap: 8px;
   }
   .projectQuoteTiming {
-    padding: 4px 12px;
-    line-height: 1.2;
+    margin-inline: 12px;
+    padding-block: 4px;
   }
   .projectCandidateActions button {
     flex: 1;
@@ -167,28 +162,12 @@
       padding-block: 0;
     }
 
-    .projectQuoteTiming,
     .projectCandidateActions {
       padding-block: 4px;
     }
 
-    .projectQuoteTiming:has(> :nth-child(3)) {
-      grid-template-columns: repeat(3, minmax(0, 1fr));
-    }
-
     .buildPaymentComparison :is(th, td) {
       padding-block: 4px;
-    }
-
-    &:has(.projectQuoteTradeoff) {
-      .projectQuoteTiming {
-        gap: 4px 8px;
-        padding-block: 3px;
-      }
-
-      .buildPaymentComparison :is(th, td) {
-        padding-block: 3px;
-      }
     }
   }
 }

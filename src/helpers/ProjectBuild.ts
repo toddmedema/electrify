@@ -31,6 +31,7 @@ import { isStorage } from "../Types";
 import type { TerritoryTileDefinition } from "../data/TerritoryTiles";
 import { tileFitsFacility } from "./TerritoryTiles";
 import { getDateFromMinute, MINUTES_PER_MONTH } from "./DateTime";
+import { formatWatts } from "./Format";
 import { currentTick } from "./GameSelectors";
 import { facilityConstructionReview } from "./FacilityConstructionReview";
 import { isSoloRegionalGame } from "./SoloMapVersion";
@@ -49,6 +50,14 @@ export type ProjectSelection = Pick<FacilityShoppingType, "hydroSiteId"> &
         resilience?: undefined;
       })
   );
+
+export function projectTitle(
+  project: Pick<ProjectSelection, "peakW" | "name">,
+  withConnection = false,
+) {
+  return `${formatWatts(project.peakW)} ${project.name}${withConnection ? " + Connection" : ""}`;
+}
+
 export const selectProject = (
   facility: FacilityShoppingType,
 ): ProjectSelection =>

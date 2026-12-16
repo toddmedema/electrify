@@ -309,7 +309,7 @@ test("dragging a facility selects a compatible site and waits for confirmation",
     name: "Choose sites for Wind",
     exact: true,
   });
-  const project = network.getByRole("dialog", { name: /^Wind ·/ });
+  const project = network.getByRole("dialog", { name: /^\S+W Wind$/ });
   const city = network.locator(
     `[data-map-target="${homeCity(before).id}"] .territoryTileHitArea`,
   );
@@ -648,7 +648,7 @@ for (const theme of ["light", "dark"] as const) {
       })
       .click();
     await expect(
-      surface.getByRole("heading", { name: "Wind · 30MW", exact: true }),
+      surface.getByRole("heading", { name: "30MW Wind", exact: true }),
     ).toBeVisible();
     await expect(surface.getByText("Choose a highlighted site.")).toBeVisible();
     if (!desktop) {

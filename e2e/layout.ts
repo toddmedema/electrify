@@ -365,9 +365,7 @@ export async function selectOwnedProjectSite(page: Page): Promise<Locator> {
     .first();
   await expect(site).toBeVisible();
   await site.press("Enter");
-  await expect(
-    project.getByText("Estimated online", { exact: true }),
-  ).toBeVisible();
+  await expect(project.getByText("Online date", { exact: true })).toBeVisible();
   return project;
 }
 
