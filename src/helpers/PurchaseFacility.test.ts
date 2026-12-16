@@ -322,7 +322,13 @@ it.each([true, false])(
       };
       worker.onmessage?.({ data: { requestId: 1, result } });
       expect(store.getState().ui.planningComparison).toEqual(
-        repin ? undefined : result,
+        repin
+          ? undefined
+          : {
+              ...result,
+              projectName: facility.name,
+              purchasedMinute: game.date.minute,
+            },
       );
       expect(worker.terminate).toHaveBeenCalled();
     } finally {

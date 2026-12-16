@@ -1,3 +1,4 @@
+import { openEvidence } from "./helpers/Evidence";
 import { store } from "./Store";
 import { MINUTES_PER_MONTH } from "./helpers/DateTime";
 import { loaded, quit, resume, setSpeed, tick } from "./reducers/Game";
@@ -95,4 +96,21 @@ it("rejects ineligible and unpinned targets", () => {
   store.dispatch(advanceThroughMonth(1));
   expect(store.getState().ui.advanceMonth).toBeUndefined();
   expect(store.getState().game.speed).toBe("PAUSED");
+});
+
+it("inspects another warning without replacing a running target", () => {
+  store.dispatch(advanceThroughMonth(0));
+  store.dispatch(
+    openEvidence({
+      card: "INSIGHTS",
+      layer: "SPARE_CAPACITY",
+      planningMonth: 1,
+    }),
+  );
+  expect(store.getState().ui.advanceMonth).toBe(0);
+  expect(store.getState().ui.planningMonth).toBe(0);
+  expect(store.getState().game.speed).toBe("FAST");
+  expect(store.getState().ui.evidenceRequest?.target).toMatchObject({
+    planningMonth: 1,
+  });
 });
