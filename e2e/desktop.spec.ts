@@ -672,8 +672,9 @@ test("display settings, native shortcuts, and light/dark layouts remain usable a
 test("production projection workers finish offline and native focus pauses and resumes play", async ({}, testInfo) => {
   const { page } = desktop;
   await exitFullscreen(desktop.app);
+  // Stay below the 900px floating-window breakpoint so Programs replaces Insights.
   await desktop.app.evaluate(({ BrowserWindow }) =>
-    BrowserWindow.getAllWindows()[0].setContentSize(1008, 680),
+    BrowserWindow.getAllWindows()[0].setContentSize(899, 680),
   );
   await page.addInitScript(installDesktopWorkerAudit);
   await page.goto("electrify://app/index.html?scenario=103");
