@@ -12,6 +12,7 @@ import { Provider } from "react-redux";
 import { configureStore } from "@reduxjs/toolkit";
 import gameReducer from "../../reducers/Game";
 import uiReducer from "../../reducers/UI";
+import { getDateFromMinute, MINUTES_PER_MONTH } from "../../helpers/DateTime";
 import { createGame } from "../../testing/Simulator";
 import * as client from "../../helpers/PolicyPreviewClient";
 import * as preview from "../../helpers/PolicyPreview";
@@ -660,4 +661,32 @@ test("programs wait for the clock while a starting grid is built", () => {
   ).not.toBeInTheDocument();
   expect(screen.getByText("Available once the clock starts.")).toBeVisible();
   view.unmount();
+});
+
+test("a later campaign term previews an efficiency program on its continuous clock", () => {
+  const first = createGame({ scenarioId: 117, seed: 188 });
+  const offset = 1200 * MINUTES_PER_MONTH;
+  const game = {
+    ...first,
+    scenarioId: 122,
+    date: getDateFromMinute(offset, first.startingYear),
+    campaign: { ...first.campaign!, generationIndex: 5, termStartMonth: 1200 },
+    timeline: first.timeline.map((t) => ({ ...t, minute: t.minute + offset })),
+  };
+  const store = configureStore({
+    reducer: { game: gameReducer, ui: uiReducer },
+    preloadedState: { game },
+  });
+  render(
+    <Provider store={store}>
+      <ProgramsScreen onClose={jest.fn()} />
+    </Provider>,
+  );
+  fireEvent.click(screen.getByRole("button", { name: /^Efficiency rebates/ }));
+  expect(
+    screen.queryByText(/This run ends before another program change/),
+  ).toBeNull();
+  expect(
+    screen.getByRole("heading", { name: "Estimated demand · Jan 1986" }),
+  ).toBeVisible();
 });
