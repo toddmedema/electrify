@@ -2,7 +2,8 @@ import { configureStore } from "@reduxjs/toolkit";
 import { purchaseFacility } from "./PurchaseFacility";
 import gameReducer, { buildFacility } from "../reducers/Game";
 import cardReducer from "../reducers/Card";
-import uiReducer, { delta } from "../reducers/UI";
+import type { OutlookReply } from "../components/base/OutlookForecast";
+import uiReducer, { delta, setPlanningMonth } from "../reducers/UI";
 import userReducer from "../reducers/User";
 import settingsReducer from "../reducers/Settings";
 import savesReducer from "../SaveLibrary";
@@ -263,3 +264,69 @@ it.each([
     registerMultiplayerRuntime(undefined);
   }
 });
+
+it.each([true, false])(
+  "freezes the accepted order only for the original pin (repin %s)",
+  async (repin) => {
+    const game = createGame({ scenarioId: 103 });
+    const store = configureStore({
+      reducer: {
+        game: gameReducer,
+        card: cardReducer,
+        ui: uiReducer,
+        user: userReducer,
+        settings: settingsReducer,
+        saves: savesReducer,
+      },
+      preloadedState: { game },
+      middleware: (getDefault) =>
+        getDefault({ serializableCheck: false, immutableCheck: false }),
+    });
+    store.dispatch(setPlanningMonth(6));
+    const worker = {
+      postMessage: jest.fn(),
+      terminate: jest.fn(),
+      onmessage: undefined as
+        ((event: { data: OutlookReply }) => void) | undefined,
+    };
+    const factory = jest
+      .spyOn(
+        jest.requireMock("../components/base/OutlookWorkerClient"),
+        "createOutlookWorker",
+      )
+      .mockReturnValue(worker);
+    try {
+      await store.dispatch(
+        purchaseFacility({} as GeneratorShoppingType, false),
+      );
+      expect(factory).not.toHaveBeenCalled();
+      const facility = GENERATORS(game, 500000000, [20], [500]).find(
+        (candidate) => candidate.available && candidate.fuel === "Natural Gas",
+      )!;
+      const purchased = await store.dispatch(purchaseFacility(facility, true));
+      expect(purchased.status).toBe("accepted");
+      const request = worker.postMessage.mock.calls[0][0];
+      expect(request.game.facilities).toHaveLength(game.facilities.length);
+      expect(request.comparison).toEqual({ financed: true, planningMonth: 6 });
+      if (repin) {
+        store.dispatch(setPlanningMonth(undefined));
+        store.dispatch(setPlanningMonth(6));
+      }
+      const baseline = { minimumMarginW: 1e6, unservedWh: 0, closingCash: 3e6 };
+      const result = {
+        month: 6,
+        financed: true,
+        commissionedMinute: 1,
+        baseline,
+        proposed: { ...baseline, closingCash: 2e6 },
+      };
+      worker.onmessage?.({ data: { requestId: 1, result } });
+      expect(store.getState().ui.planningComparison).toEqual(
+        repin ? undefined : result,
+      );
+      expect(worker.terminate).toHaveBeenCalled();
+    } finally {
+      factory.mockRestore();
+    }
+  },
+);

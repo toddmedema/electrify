@@ -4,6 +4,7 @@ import type {
   TerritoryId,
   TerritoryTileId,
 } from "../Types";
+import { trackPurchase } from "./TrackPurchase";
 import { selectProject } from "./ProjectBuild";
 import { buildFacility } from "../reducers/Game";
 import { navigate } from "../reducers/Card";
@@ -55,6 +56,7 @@ export const purchaseFacility =
       );
     const acknowledge = (built: NonNullable<ReturnType<typeof findBuilt>>) => {
       dispatch(facilityPurchased(built.id));
+      dispatch(trackPurchase(initial, facility, financed, territoryId, tileId));
       dispatch(
         snackbarOpen({
           message: initial.game.multiplayer?.buildingStartingGrid
