@@ -1146,7 +1146,7 @@ it("returns focus to Build when deselecting a technology closes the rail", async
   const wind = screen.getByRole("button", { name: "Choose sites for Wind" });
   await openProjectPlanner(wind);
   expect(wind).toHaveAttribute("aria-pressed", "true");
-  wind.focus();
+  act(() => wind.focus());
   await userEvent.keyboard("{Enter}");
   expect(wind).not.toBeInTheDocument();
   expect(build).toHaveFocus();
@@ -1169,7 +1169,9 @@ it("focuses the rail for each inspection without stealing focus on Build reopen"
     screen.queryByRole("complementary", { name: "Build facilities" }),
   ).toBeNull();
   await openProjectPlanner(screen.getByRole("button", { name: "Build" }));
-  expect(catalogue()).toContainElement(document.activeElement as HTMLElement);
+  expect(
+    within(catalogue()).getByRole("heading", { name: "Build" }),
+  ).toHaveFocus();
   fireEvent.click(
     within(catalogue()).getByRole("button", { name: "Close Build" }),
   );
