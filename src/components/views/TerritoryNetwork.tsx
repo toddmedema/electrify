@@ -444,6 +444,15 @@ function TileNetwork(props: Props) {
   );
   const canConnectHere =
     canBuyConnection && !view?.owned && !view?.acquisitionId && !companyEnded;
+  const showConnectAndBuild = !!(
+    canConnectHere &&
+    quote &&
+    buildAllowed &&
+    view &&
+    !view.reserved &&
+    !view.facility &&
+    tileHasConstructionTechnology(view.tile)
+  );
   const clearInspection = React.useCallback(() => {
     soldMapFacility.current = undefined;
     setInspected(undefined);
@@ -970,7 +979,7 @@ function TileNetwork(props: Props) {
         <TileInspectionSurface
           map={map}
           showClose
-          fitContent={showBuildHere}
+          fitContent={showBuildHere || showConnectAndBuild}
           hidden={inspectionHidden}
           shareInput={tutorialStep?.id === "electricity.readOutput"}
           title={title}
@@ -1029,18 +1038,15 @@ function TileNetwork(props: Props) {
                   quote.buildMonths !== undefined &&
                   ` · ${formatConnectionDuration(quote.buildMonths)}`}
               </Button>
-              {buildAllowed &&
-                !view.reserved &&
-                !view.facility &&
-                tileHasConstructionTechnology(tile) && (
-                  <Button
-                    variant="outlined"
-                    disabled={pendingIds.size > 0 || projectPending}
-                    onClick={() => startProject(view)}
-                  >
-                    Connect &amp; build
-                  </Button>
-                )}
+              {showConnectAndBuild && (
+                <Button
+                  variant="outlined"
+                  disabled={pendingIds.size > 0 || projectPending}
+                  onClick={() => startProject(view)}
+                >
+                  Connect &amp; build
+                </Button>
+              )}
               {!territorial && quote.buildMonths !== undefined && (
                 <Typography variant="body2">
                   {formatConnectionDuration(quote.buildMonths)} to connect
