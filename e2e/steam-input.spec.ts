@@ -1904,6 +1904,9 @@ test.describe(() => {
       page.getByRole("button", { name: "Start game", exact: true }),
     );
     await input(page, "confirm");
+    await expect(
+      page.getByRole("region", { name: "Regional map workspace", exact: true }),
+    ).toBeVisible();
     await input(page, "nextPane");
     await expect(page.locator("#facilitiesPane")).toBeVisible();
     await input(page, "build");
