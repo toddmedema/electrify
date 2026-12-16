@@ -271,6 +271,7 @@ export async function panToTerritoryMapTile(
   page: Page,
   tile: { id: string; q: number; r: number },
   map: Locator,
+  { wideDrag = false } = {},
 ): Promise<Locator> {
   const target = map.locator(`[data-map-target="${tile.id}"]`);
   const viewport = map.locator(".territoryMapViewport");
@@ -286,10 +287,11 @@ export async function panToTerritoryMapTile(
     const box = (await viewport.boundingBox())!;
     const step = Math.min(
       1,
-      (box.width * 0.25) / Math.max(1, Math.abs(dx)),
+      (box.width * (wideDrag ? 5 / 8 : 0.25)) / Math.max(1, Math.abs(dx)),
       (box.height * 0.2) / Math.max(1, Math.abs(dy)),
     );
-    const x = box.x + box.width / 2;
+    // Center a wide stroke so both ends stay inside the map.
+    const x = box.x + box.width / 2 - (wideDrag ? (dx * step) / 2 : 0);
     const y = box.y + 40;
     await page.mouse.move(x, y);
     await page.mouse.down();

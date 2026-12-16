@@ -1,3 +1,6 @@
+import { replacementValue } from "./Hazards";
+import { retrofitCost } from "./Retrofit";
+import { getDateFromMinute, MINUTES_PER_MONTH } from "./DateTime";
 import * as FacilityCatalog from "../data/Facilities";
 import cloneDeep from "lodash.clonedeep";
 import { YEARS_PER_TICK, TICKS_PER_MONTH, TICK_MINUTES } from "../Constants";
@@ -69,6 +72,91 @@ function begin(
     ),
   );
 }
+
+it("indexes seller equipment from the opening quote even when purchased later", () => {
+  const game = valleyBorder();
+  game.date = getDateFromMinute(12 * MINUTES_PER_MONTH, game.startingYear);
+  const acquisition = acquisitionQuote(game, "valley-electric")!;
+  const bought = reducer(
+    game,
+    acquireUtility({
+      targetId: "valley-electric",
+      financed: false,
+      quoteKey: acquisition.quoteKey,
+    }),
+  );
+  const asset = bought.facilities.find(
+    (f) => f.startingAssetId === "scenario-116-valley-biomass",
+  )!;
+  expect(asset.minuteCreated).toBe(game.date.minute);
+  const seller = { ...asset, minuteOperational: -30 * 12 * MINUTES_PER_MONTH };
+  const ordinary = { ...seller, startingAssetId: undefined };
+  const opening = { ...ordinary, minuteCreated: 0 };
+  expect(replacementValue(ordinary, bought)).toBeCloseTo(
+    asset.buildCost - (asset.landCost ?? 0),
+    4,
+  );
+  expect(retrofitCost(opening, bought)).toBeGreaterThan(0);
+  expect(replacementValue(seller, bought)).toBeCloseTo(
+    replacementValue(opening, bought),
+    4,
+  );
+  expect(retrofitCost(seller, bought)).toBe(retrofitCost(opening, bought));
+});
+
+it.each([0, 12])(
+  "keeps each expansion's equipment in its own purchase dollars starting month %i",
+  (month) => {
+    let game = setup();
+    const original = game.facilities[0];
+    const equipment = [original];
+    for (const start of [month, month + 12]) {
+      game.date = getDateFromMinute(
+        start * MINUTES_PER_MONTH,
+        game.startingYear,
+      );
+      const plant = game.facilities[0];
+      const target = plant.peakW * 1.2;
+      const site = { ...game, facilities: game.facilities.slice(1) };
+      const price = (peakW: number) =>
+        getBuildFacilityQuote(
+          site,
+          {
+            name: plant.name,
+            gasCycle: plant.gasCycle,
+            resilience: plant.resilience,
+            peakW,
+          },
+          plant.territoryId,
+          plant.tileId,
+        )!;
+      const larger = price(target);
+      const smaller = price(plant.peakW);
+      const land = (larger.landCost ?? 0) - (smaller.landCost ?? 0);
+      expect(land).toBeGreaterThan(0);
+      const expanded = begin(game, plant.id, target);
+      const enlarged = expanded.facilities[0];
+      const project = enlarged.expansionInProgress!;
+      equipment.push({
+        ...original,
+        minuteCreated: project.startsMinute,
+        buildCost: larger.buildCost - smaller.buildCost,
+        landCost: land,
+      });
+      project.yearsToBuildLeft = 0;
+      completeFacilityExpansion(enlarged);
+      expect(enlarged.buildCost).toBe(plant.buildCost + project.cost);
+      expect(replacementValue(enlarged, expanded)).toBeCloseTo(
+        equipment.reduce(
+          (sum, part) => sum + replacementValue(part, expanded),
+          0,
+        ),
+        4,
+      );
+      game = expanded;
+    }
+  },
+);
 
 it("records an expansion only for a plant bought from a competitor", () => {
   const started = begin(setup());
@@ -319,6 +407,21 @@ it("finances added capacity independently, settles its equity on cancellation an
   expect(completed?.game.facilities[0].expansionLoans).toEqual(
     completing.facilities[0].expansionLoans,
   );
+  expect(completed?.game.facilities[0].completedExpansions).toEqual([
+    { cost: job.cost, landCost: job.landCost, startsMinute: job.startsMinute },
+  ]);
+  for (const invalid of [
+    { startsMinute: completing.date.minute + TICK_MINUTES },
+    { startsMinute: 1 },
+    { cost: 0 },
+    { landCost: job.cost + 1 },
+    { landCost: -1 },
+    { extra: 1 },
+  ]) {
+    const save = cloneDeep(serializeSave(completing));
+    Object.assign(save.game.facilities[0].completedExpansions![0], invalid);
+    expect(parseSave(save)).toBeNull();
+  }
   const tamperedCompleted = JSON.parse(
     JSON.stringify(serializeSave(completing)),
   );
@@ -776,6 +879,9 @@ it("binds reducer cancellation and stale starts to an identity retained across c
 it("validates pending imports without repricing and leaves inherited oversized plants loadable", () => {
   const original = setup();
   const started = begin(original);
+  const repricedLand = cloneDeep(serializeSave(started));
+  repricedLand.game.facilities[0].expansionInProgress!.landCost += 1;
+  expect(parseSave(repricedLand)).toBeNull();
   const price = jest
     .spyOn(FacilityCatalog, "getBuildFacilityQuote")
     .mockImplementation(() => {
@@ -937,6 +1043,11 @@ it("reconciles completed and canceled work on an acquired plant without relaxing
   expect(
     parseSave(saved)?.game.facilities.find(({ id }) => id === plant.id),
   ).toEqual(savedPlant);
+  expect(savedPlant.completedExpansions).toHaveLength(1);
+  const completed = savedPlant.completedExpansions!;
+  delete savedPlant.completedExpansions;
+  expect(parseSave(saved)).toBeNull();
+  savedPlant.completedExpansions = completed;
   savedPlant.peakW += 1;
   expect(parseSave(saved)).toBeNull();
 

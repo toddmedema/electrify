@@ -466,10 +466,12 @@ async function startCouch<Actor extends Page | Frame>(
   await expect
     .poll(() => couch.settledNativeRequests("open"))
     .toBe(openReplies + 1);
-  for (const [id, { page: seat }] of couch.seats) {
-    await expect(seat.locator("html")).toHaveAttribute("data-couch-seat", id);
-    await expect(seat.locator("#appbar:visible")).toBeVisible();
-  }
+  await Promise.all(
+    [...couch.seats].map(async ([id, { page: seat }]) => {
+      await expect(seat.locator("html")).toHaveAttribute("data-couch-seat", id);
+      await expect(seat.locator("#appbar:visible")).toBeVisible();
+    }),
+  );
 }
 
 test(
@@ -1270,8 +1272,11 @@ async function runNormally(...seats: (Page | Frame)[]) {
     await speedControls(seat)
       .getByRole("button", { name: "normal speed", exact: true })
       .click();
-  for (const seat of seats)
-    await expect(clock(seat)).toHaveAttribute("data-active-speed", "NORMAL");
+  await Promise.all(
+    seats.map((seat) =>
+      expect(clock(seat)).toHaveAttribute("data-active-speed", "NORMAL"),
+    ),
+  );
 }
 async function renderedFontSize(element: Locator) {
   return element.evaluate((node) =>
@@ -1680,7 +1685,10 @@ async function checkCouchPurchases(
     const west = multiplayerTerritoryTiles(game)
       .filter(({ r }) => r === 0)
       .sort((a, b) => a.q - b.q)[0];
-    const edge = await panToTerritoryMapTile(p2, west, territorialMap(p2));
+    // Two 5/8-width drags cover the same ground as five quarter-width drags.
+    const edge = await panToTerritoryMapTile(p2, west, territorialMap(p2), {
+      wideDrag: true,
+    });
     await expect(edge).toBeAttached();
     await expect(p2.locator('[data-project-site="connection"]')).toHaveCount(0);
   }
@@ -1742,8 +1750,11 @@ async function checkCouchPurchases(
       },
     );
   });
-  await expect(clock(p1)).toHaveAttribute("data-active-speed", "PAUSED");
-  await expect(clock(p2)).toHaveAttribute("data-active-speed", "PAUSED");
+  await Promise.all(
+    [p1, p2].map((seat) =>
+      expect(clock(seat)).toHaveAttribute("data-active-speed", "PAUSED"),
+    ),
+  );
   const forecast = p2.locator(".insights:visible .uplot").first();
   await expect(forecast).toBeVisible();
   await expect(
@@ -1803,14 +1814,16 @@ async function checkCouchPurchases(
     .getByRole("button", { name: "Back", exact: true })
     .click();
   await expect(globalSettings).toHaveCount(0);
-  await expect(purchase1).toHaveCount(0);
-  await expect(
-    p2.getByRole("region", { name: "Insights", exact: true }),
-  ).toBeVisible();
-  await expect(
-    p1.getByRole("region", { name: "Insights", exact: true }),
-  ).toHaveCount(0);
-  await expect(forecast).toBeVisible();
+  await Promise.all([
+    expect(purchase1).toHaveCount(0),
+    expect(
+      p2.getByRole("region", { name: "Insights", exact: true }),
+    ).toBeVisible(),
+    expect(
+      p1.getByRole("region", { name: "Insights", exact: true }),
+    ).toHaveCount(0),
+    expect(forecast).toBeVisible(),
+  ]);
   // A purchase review remains usable while the partner's real forecast/chart is open.
   await couch.input({ "101": ["build"] });
   await expect(capacity(build1)).toHaveValue(solarSize);

@@ -315,7 +315,8 @@ function commandResult(before: GameType, after: GameType): GameType {
           previousReceipts.has(event.key) ||
           event.startsMinute !== after.date.minute ||
           (event.attributes.scenarioChoice !== true &&
-            event.attributes.ruleEvent !== true)
+            event.attributes.ruleEvent !== true &&
+            event.attributes.retrofit !== true)
         )
           return sum;
         sum.grant += Number(event.attributes.upfrontGrant ?? 0);

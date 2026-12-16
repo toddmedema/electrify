@@ -99,6 +99,7 @@ it("shows added-capacity construction without classifying the operating base as 
   facility.expansionSequence = 1;
   facility.expansionInProgress = {
     projectSequence: 1,
+    landCost: 0,
     targetSize: facility.peakW + 1e6,
     targetPeakW: facility.peakW + 1e6,
     cost: 1e6,
@@ -138,6 +139,7 @@ it.each(["producing", "charging", "paused"] as const)(
     facility.paused = kind === "paused";
     facility.expansionInProgress = {
       projectSequence: 1,
+      landCost: 0,
       targetSize: (facility.peakWh ?? facility.peakW) + 1e6,
       targetPeakW: facility.peakW + 1e6,
       cost: 1e6,

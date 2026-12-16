@@ -454,7 +454,7 @@ export function facilityLifetime(
 
 const MINUTES_PER_GAME_YEAR = DAYS_PER_YEAR * 24 * 60;
 
-/** The time a completed facility has spent operating, excluding its construction period. */
+/** Equipment age since the latest retrofit or original opening. */
 export function facilityAgeYears(
   g: FacilityOperatingType,
   currentMinute: number,
@@ -463,7 +463,8 @@ export function facilityAgeYears(
     ? 0
     : Math.max(
         0,
-        (currentMinute - g.minuteOperational) / MINUTES_PER_GAME_YEAR,
+        (currentMinute - (g.renewal?.minute ?? g.minuteOperational)) /
+          MINUTES_PER_GAME_YEAR,
       );
 }
 
@@ -493,6 +494,18 @@ export function facilityEquivalentCycles(
   return isStorage(g) ? g.lifetimeWh / g.peakWh : undefined;
 }
 
+/** Book value before any transfer restrictions, loan payoff or project refund. */
+export function facilityBookValue(
+  g: FacilityOperatingType,
+  currentMinute: number,
+) {
+  const remainingLife = Math.max(
+    0,
+    1 - facilityAgeYears(g, currentMinute) / g.lifespanYears,
+  );
+  return (g.buildCost - (g.renewal?.retainedDepreciation ?? 0)) * remainingLife;
+}
+
 // Returns how much cash the user receives if they sell / cancel the facility. Construction
 // refunds committed equity; an operating asset depreciates linearly to zero over the
 // technology-specific life in Facilities.tsx. Any outstanding loan is settled on sale.
@@ -501,12 +514,8 @@ export function facilityCashBack(
   currentMinute = g.minuteOperational ?? g.minuteCreated,
 ): number {
   if (g.yearsToBuildLeft === 0) {
-    const remainingLife = Math.max(
-      0,
-      1 - facilityAgeYears(g, currentMinute) / g.lifespanYears,
-    );
     return (
-      g.buildCost * remainingLife * (g.cashBackMultiplier ?? 1) -
+      facilityBookValue(g, currentMinute) * (g.cashBackMultiplier ?? 1) -
       facilityLoanBalance(g) +
       (g.expansionInProgress?.cost ?? 0)
     );

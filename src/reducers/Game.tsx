@@ -1,3 +1,4 @@
+import { reviewedRenewal, renewalTerms } from "../helpers/FacilityRenewal";
 import {
   AWAITING_TILE_CONNECTION,
   facilityBuildConnectionMinute,
@@ -433,6 +434,7 @@ import {
   FacilityUpgradeType,
   LoanInfo,
   isCoalRepower,
+  RenewFacilityAction,
   RetrofitFacilityAction,
   BuyingRuleType,
   SellingRuleType,
@@ -1449,7 +1451,7 @@ function scheduledStoryCacheKey(date: DateType, state: GameType): string {
             facility.peakW,
             facility.yearsToBuildLeft <= 0,
             facility.paused,
-            facility.minuteOperational,
+            facility.renewal?.minute ?? facility.minuteOperational,
             facility.minuteCreated,
             facility.startingAssetId,
           ].join(":"),
@@ -2194,6 +2196,41 @@ export const gameSlice = createSlice({
     ) => {
       applyReprioritizeFacility(state, action.payload);
     },
+    renewFacility: (state, action: PayloadAction<RenewFacilityAction>) => {
+      const reviewed = reviewedRenewal(state, action.payload);
+      const now = getTimeFromTimeline(state.date.minute, state.timeline);
+      if (!reviewed || !now) return;
+      const { facility, cost } = reviewed;
+      const minute = state.date.minute;
+      const { renewal, valueGain } = renewalTerms(facility, minute, cost);
+      facility.renewal = renewal;
+      now.cash -= cost;
+      now.netWorth += valueGain - cost;
+      now.expensesOM += cost;
+      facility.lifetimeExpenses += cost;
+      recordRetrofitTransaction(state, facility.id, "renewal", cost);
+      const price = formatMoneyConcise(
+        cost,
+        currencyForLocation(state.location, state.startingYear),
+      );
+      logGameEvent(
+        state,
+        "BUILD",
+        `Retrofitted ${facility.name} for ${price}. Age reset to zero.`,
+        {
+          importance: "NOTABLE",
+          actionTarget: { card: "FACILITIES", view: "FLEET" },
+        },
+      );
+      recordMeaningfulDecision(state, {
+        lever: `renewal:${facility.id}`,
+        label: `Retrofit ${facility.name}`,
+        kind: "asset",
+        before: "aged",
+        after: "renewed",
+      });
+      state.timeline = reforecastSupply(state, { simulated: true });
+    },
     retrofitFacility: (
       state,
       action: PayloadAction<RetrofitFacilityAction>,
@@ -2448,6 +2485,7 @@ export const {
   sellFacility,
   togglePauseFacility,
   reprioritizeFacility,
+  renewFacility,
   retrofitFacility,
   cancelRetrofit,
   setBuyingRule,
@@ -3064,6 +3102,7 @@ function applyExpandFacility(state: GameType, payload: unknown): boolean {
       ? { targetPeakWh: quote.targetPeakWh }
       : {}),
     cost: quote.cost,
+    landCost: quote.landCost,
     ...(quote.loan && { loan: quote.loan }),
     annualOperatingCostDelta: quote.annualOperatingCostDelta,
     costPerStartDelta: quote.costPerStartDelta,
@@ -3426,7 +3465,7 @@ function retrofitLever(upgrade: FacilityUpgradeType): string {
 function recordRetrofitTransaction(
   state: GameType,
   facilityId: number,
-  upgrade: FacilityUpgradeType,
+  upgrade: FacilityUpgradeType | "renewal",
   cost: number,
 ) {
   const refund = cost < 0;
