@@ -61,11 +61,9 @@ import {
 } from "../../Constants";
 import { getHydroAvailability } from "../../data/HydroSites";
 import {
-  multiplayerAdjacentClaimQuotes,
   multiplayerBuildAvailability,
   multiplayerHydroAvailability,
   multiplayerTerritoryTile,
-  withMultiplayerProjectClaims,
 } from "../../helpers/MultiplayerTerritory";
 import { GENERATORS } from "../../data/Facilities";
 import {
@@ -129,6 +127,7 @@ import {
 import { BuildCashWarning } from "../base/PurchaseReviewDialog";
 import {
   catalogueSiteAvailability,
+  projectCatalogueGame,
   getBuildAvailability,
   getSiteInventory,
 } from "../base/BuildAvailability";
@@ -1273,10 +1272,7 @@ function BuildGenerators(props: Props): React.JSX.Element {
   const { game, onBack } = props;
   const territorial = !!game.multiplayer?.territorial;
   const { onPickSite, buildGuide, tileId } = props;
-  const planningGame =
-    onPickSite && territorial && tileId === undefined
-      ? withMultiplayerProjectClaims(game, multiplayerAdjacentClaimQuotes(game))
-      : game;
+  const planningGame = onPickSite ? projectCatalogueGame(game, tileId) : game;
 
   const siteAvailability = catalogueSiteAvailability(planningGame, tileId);
   const memoryKey = onPickSite ? "project.generators" : "generators";

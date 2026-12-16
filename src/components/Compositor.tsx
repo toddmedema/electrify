@@ -55,7 +55,6 @@ import {
   manualHelpClose,
   manualHelpOpen,
 } from "../reducers/UI";
-import { isDesktopScreen } from "../Globals";
 import { SIDE_TOOL_MIN_WIDTH, useWorkspaceLayout } from "../WorkspaceLayout";
 import { store, useAppSelector } from "../Store";
 import { openEvidence } from "../helpers/Evidence";
@@ -233,11 +232,14 @@ const shortcutHandlers = {
       store.dispatch(setSpeed("FAST"));
     }
   },
-  // Desktop only, like its button
+  // The toolbar already accounts for workspace padding, scale and shared clocks.
   ULTRA: () => {
-    if (!uiHidden("speed") && isDesktopScreen()) {
-      store.dispatch(setSpeed("ULTRA"));
-    }
+    if (!uiHidden("speed"))
+      document
+        .querySelector<HTMLButtonElement>(
+          'main:not([inert]) .speedToggles button[value="ULTRA"]',
+        )
+        ?.click();
   },
   ...Object.fromEntries(
     GAME_TOOLS.map((tool) => [
@@ -443,9 +445,8 @@ export default class Compositor extends React.Component<Props, {}> {
     return ref;
   }
 
-  // isDesktopScreen() is read straight from the DOM rather than from state, so a resize needs
-  // its own trigger -- forceUpdate skips shouldComponentUpdate, which otherwise blocks re-renders
-  // when nothing about the current card has changed
+  // The compact tutorial actions read matchMedia during render. Resize can change
+  // that layout without changing the current card.
   public handleResize = () => {
     clearTimeout(this.resizeTimeout);
     this.resizeTimeout = setTimeout(() => this.forceUpdate(), 100);

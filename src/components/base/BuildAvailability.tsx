@@ -10,11 +10,28 @@ import type {
 } from "../../Types";
 
 import { regionalConnectionQuotes } from "../../helpers/RegionalConnections";
-import { multiplayerBuildAvailability } from "../../helpers/MultiplayerTerritory";
+import {
+  multiplayerBuildAvailability,
+  multiplayerAdjacentClaimQuotes,
+  multiplayerClaimQuote,
+  withMultiplayerProjectClaims,
+} from "../../helpers/MultiplayerTerritory";
 import {
   regionalMapViews,
   regionalProjectSite,
 } from "../../helpers/RegionalMap";
+
+/** A site-bound project may only plan with the rights it can buy on that tile. */
+export function projectCatalogueGame(game: GameType, tileId?: TerritoryTileId) {
+  if (!game.multiplayer?.territorial) return game;
+  if (tileId === undefined)
+    return withMultiplayerProjectClaims(
+      game,
+      multiplayerAdjacentClaimQuotes(game),
+    );
+  const claim = multiplayerClaimQuote(game, tileId);
+  return claim ? withMultiplayerProjectClaims(game, [claim]) : game;
+}
 
 // Regional land uses technology limits. Co-op plots also cap power by terrain.
 export function catalogueSiteAvailability(

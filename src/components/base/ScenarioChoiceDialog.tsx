@@ -45,7 +45,9 @@ function ScenarioChoice({
     };
   }, []);
   useLayoutEffect(() => {
-    primaryRef.current?.focus();
+    // Consecutive decisions share this scroll pane, even after the player scrolled to an answer.
+    if (dialogRef.current) dialogRef.current.scrollTop = 0;
+    primaryRef.current?.focus({ preventScroll: true });
   }, [decision.id]);
   const company = game.multiplayer?.clock?.players.find(
     (player) => player.id === game.multiplayer?.seat,
