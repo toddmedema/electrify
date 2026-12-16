@@ -14,7 +14,11 @@ import {
   purchaseRegionalConnection,
   regionalConnectionQuote,
 } from "../helpers/RegionalConnections";
-import { projectReview, type ProjectSelection } from "../helpers/ProjectBuild";
+import {
+  projectReview,
+  projectSiteQuote,
+  type ProjectSelection,
+} from "../helpers/ProjectBuild";
 import { expandFacility, cancelFacilityExpansion } from "./GameActions";
 import {
   facilityExpansionQuote,
@@ -2726,6 +2730,120 @@ export function previewFacilityBuild(
     after: timeline.filter(
       (tick) => tick.minute >= opening && tick.minute < opening + year,
     ),
+  };
+}
+
+interface BuildMonthOutcome {
+  minimumMarginW: number;
+  unservedWh: number;
+  closingCash: number;
+}
+
+export interface BuildComparison {
+  month: number;
+  commissionedMinute: number;
+  financed: boolean;
+  baseline: BuildMonthOutcome;
+  proposed: BuildMonthOutcome;
+}
+
+/** Compare both plans under the same calendar, weather assumptions and dispatch resolution. */
+export function previewBuildComparison(
+  game: GameType,
+  facility: FacilityShoppingType,
+  financed: boolean,
+  planningMonth?: number,
+  territoryId: TerritoryId = "champlain",
+  tileId?: import("../Types").TerritoryTileId,
+): BuildComparison {
+  const proposed = cloneDeep(isDraft(game) ? current(game) : game);
+  const site =
+    tileId !== undefined
+      ? projectSiteQuote(proposed, facility, tileId)
+      : undefined;
+  if (site && !site.facility) throw new Error(site.reason);
+  const reviewKey = site?.facility
+    ? projectReview(proposed, site, financed).buildKey
+    : facilityConstructionReview(proposed, facility, financed, tileId).key;
+  const existingIds = new Set(game.facilities.map(({ id }) => id));
+  // Apply the same site, connection, loan, cash and availability checks as the purchase.
+  if (
+    !applyBuildFacility(proposed, {
+      facility,
+      financed,
+      territoryId,
+      tileId,
+      reviewKey,
+      connectionQuoteKey: site?.connection?.quoteKey,
+    })
+  )
+    throw new Error("Project unavailable with these payment terms");
+  const added = proposed.facilities.find(({ id }) => !existingIds.has(id));
+  if (!added) throw new Error("No project in forecast");
+  const target =
+    planningMonth !== undefined && planningMonth >= game.date.monthsElapsed
+      ? planningMonth
+      : undefined;
+  // Extend to the real opening even when a project misses the target. Allow a tick
+  // of commissioning roundoff and a full operating month for the default view.
+  const opening = Math.max(
+    game.date.minute +
+      Math.ceil(added.yearsToBuildLeft * TICKS_PER_YEAR) * TICK_MINUTES,
+    facilityBuildConnectionMinute(proposed, added) ?? 0,
+  );
+  const end = Math.max(
+    ((target ?? game.date.monthsElapsed) + 1) * MINUTES_PER_MONTH,
+    opening + (target === undefined ? 2 * MINUTES_PER_MONTH : 0) + TICK_MINUTES,
+  );
+  const forecast = (plan: GameType, observe?: ForecastObserver) => {
+    const now = getTimeFromTimeline(plan.date.minute, plan.timeline);
+    if (!now) throw new Error("No current simulation tick");
+    return generateForecastTimeline(
+      plan,
+      now.cash,
+      now.customers,
+      Math.ceil((end - plan.date.minute) / TICK_MINUTES) + 1,
+      TICK_MINUTES,
+      observe,
+    );
+  };
+  let commissionedMinute: number | undefined;
+  const projectTicks = forecast(proposed, (state, tick) => {
+    if (
+      commissionedMinute === undefined &&
+      state.facilities.find(({ id }) => id === added.id)?.yearsToBuildLeft === 0
+    )
+      commissionedMinute = tick.minute;
+  });
+  if (commissionedMinute === undefined)
+    throw new Error("Project did not commission");
+  const month = target ?? Math.ceil(commissionedMinute / MINUTES_PER_MONTH);
+  const start = month * MINUTES_PER_MONTH;
+  const close = start + MINUTES_PER_MONTH;
+  const recorded = game.timeline.filter(
+    (tick) => tick.minute >= start && tick.minute < game.date.minute,
+  );
+  const outcome = (ticks: TickPresentFutureType[]): BuildMonthOutcome => {
+    const inMonth = [
+      ...recorded,
+      ...ticks.filter((tick) => tick.minute >= start && tick.minute < close),
+    ];
+    const closing = ticks.find((tick) => tick.minute === close);
+    if (!closing || inMonth.length * TICK_MINUTES !== MINUTES_PER_MONTH)
+      throw new Error("Incomplete planning month");
+    const summary = summarizeTimeline(inMonth, game.startingYear);
+    return {
+      minimumMarginW: summary.minimumSupplyMarginW!,
+      unservedWh: Math.max(0, summary.demandWh - summary.supplyWh),
+      closingCash: closing.cash,
+    };
+  };
+  return {
+    month,
+    commissionedMinute,
+    financed,
+    baseline: outcome(forecast(game)),
+    proposed: outcome(projectTicks),
   };
 }
 
