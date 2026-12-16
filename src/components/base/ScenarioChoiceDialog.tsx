@@ -129,7 +129,29 @@ function ScenarioChoice({
       >
         {options.map(({ option, cost, grant, affordable }) => {
           return (
-            <Box key={option.id}>
+            <Box
+              key={option.id}
+              sx={{ display: "flex", flexDirection: "column", gap: 1 }}
+            >
+              <Typography
+                id={`scenarioChoiceOption-${option.id}`}
+                variant="body2"
+                sx={{
+                  color: "text.secondary",
+                  overflowWrap: "anywhere",
+                }}
+              >
+                {scenarioChoiceDescription(option, game.difficulty, currency)}
+                {!affordable && " · Insufficient cash"}
+              </Typography>
+              {grant > 0 && (
+                <Typography
+                  id={`scenarioChoiceGrant-${option.id}`}
+                  variant="body2"
+                >
+                  One-time grant: {formatMoneyConcise(grant)}
+                </Typography>
+              )}
               <Button
                 ref={option.id === primaryOption ? primaryRef : undefined}
                 fullWidth
@@ -140,6 +162,7 @@ function ScenarioChoice({
                   ...(grant > 0 ? [`scenarioChoiceGrant-${option.id}`] : []),
                 ].join(" ")}
                 sx={{
+                  mt: "auto",
                   minHeight: 44,
                   whiteSpace: "normal",
                   overflowWrap: "anywhere",
@@ -157,27 +180,6 @@ function ScenarioChoice({
                   ? `${option.label} (${formatMoneyConcise(cost)})`
                   : option.label}
               </Button>
-              <Typography
-                id={`scenarioChoiceOption-${option.id}`}
-                variant="body2"
-                sx={{
-                  color: "text.secondary",
-                  mt: 0.5,
-                  overflowWrap: "anywhere",
-                }}
-              >
-                {scenarioChoiceDescription(option, game.difficulty, currency)}
-                {!affordable && " · Insufficient cash"}
-              </Typography>
-              {grant > 0 && (
-                <Typography
-                  id={`scenarioChoiceGrant-${option.id}`}
-                  variant="body2"
-                  sx={{ mt: 0.5 }}
-                >
-                  One-time grant: {formatMoneyConcise(grant)}
-                </Typography>
-              )}
             </Box>
           );
         })}
