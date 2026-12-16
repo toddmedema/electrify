@@ -1,13 +1,6 @@
 import * as React from "react";
 import { useStore } from "react-redux";
-import {
-  Alert,
-  Checkbox,
-  Button,
-  FormControlLabel,
-  Radio,
-  RadioGroup,
-} from "@mui/material";
+import { Alert, Checkbox, Button, FormControlLabel } from "@mui/material";
 import type { RootState } from "../../Store";
 import { useAppDispatch } from "../../Store";
 import {
@@ -16,23 +9,17 @@ import {
   type GameType,
   type TerritoryTileId,
 } from "../../Types";
-import { generatorFuelCostPerMWh } from "../../helpers/Financials";
-import {
-  formatBuildMonths,
-  formatWatts,
-  formatWattHours,
-} from "../../helpers/Format";
+import { formatWatts, formatWattHours } from "../../helpers/Format";
 import {
   projectReview,
-  projectSiteCapitalCost,
   projectSiteQuote,
+  projectTitle,
   regionalHydroProjectQuote,
   selectProject,
   type ProjectSelection,
   type ReadyProjectSite,
   type ReadyRegionalHydroProject,
 } from "../../helpers/ProjectBuild";
-import { pendingTileConnections } from "../../helpers/TerritoryConnections";
 import { regionalOffMapHydroSites } from "../../helpers/RegionalMap";
 import {
   resilienceBuildOptions,
@@ -42,17 +29,7 @@ import {
 import { purchaseFacility } from "../../helpers/PurchaseFacility";
 import { signature } from "./DeferredProjection";
 import { useMoney } from "./CurrencyContext";
-import { useUnits } from "./UnitsContext";
-import { formatMass } from "../../helpers/Units";
 import type { TutorialBuildGuide } from "../../data/TutorialMap";
-import { getTutorialStep } from "../../data/Scenarios";
-import { getFuelPricesPerMBTU } from "../../data/FuelPrices";
-import { directEmissionsPerMWh } from "./BuildPreviewComparison";
-import { getHydroSite } from "../../data/HydroSites";
-import {
-  multiplayerHydroAvailability,
-  withMultiplayerProjectClaims,
-} from "../../helpers/MultiplayerTerritory";
 import { useTerritoryTilePurchases } from "./TerritoryTilePurchases";
 import ConceptIcon from "./ConceptIcon";
 import { MapProjectPanel } from "./MapPanelWindow";
@@ -78,6 +55,7 @@ export default function ProjectBuild({
   game,
   project,
   candidate,
+  siteLabel,
   regionalHydroSiteId,
   compatibleSites,
   siteConstructionMonths,
@@ -96,6 +74,7 @@ export default function ProjectBuild({
   game: GameType;
   project?: ProjectSelection;
   candidate?: TerritoryTileId;
+  siteLabel?: string;
   regionalHydroSiteId?: string;
   compatibleSites: number;
   siteConstructionMonths?: string;
@@ -121,10 +100,8 @@ export default function ProjectBuild({
   const store = useStore<RootState>();
   const { availableCash, readAvailableCash } = useTerritoryTilePurchases();
   const { formatMoneyConcise: money, formatPurchasePrice: price } = useMoney();
-  const units = useUnits();
   const [message, setMessage] = React.useState("");
   const [progress, setProgress] = React.useState("");
-  const [paymentMethod, setPaymentMethod] = React.useState<"cash" | "loan">();
   const [showRegionalHydro, setShowRegionalHydro] = React.useState(false);
   const regionalHydroListId = React.useId();
   const cashLeftId = React.useId();
@@ -139,7 +116,6 @@ export default function ProjectBuild({
   }, []);
   React.useEffect(() => {
     setMessage("");
-    setPaymentMethod(undefined);
   }, [candidate, regionalHydroSiteId, project, catalogue]);
   const pricingKey = `${signature(game)}|${game.interestRate}|${JSON.stringify(game.multiplayer?.tileOwners)}|${game.multiplayer?.territorial?.claims.length ?? 0}`;
   const quote = React.useMemo(
@@ -156,10 +132,6 @@ export default function ProjectBuild({
     ],
   );
   const ready = quote?.facility ? quote : undefined;
-  const connection = ready?.connection;
-  const territorialClaim =
-    connection && "territorial" in connection ? connection : undefined;
-
   const siteSelected =
     candidate !== undefined || regionalHydroSiteId !== undefined;
   const regionalHydroSites =
@@ -178,7 +150,7 @@ export default function ProjectBuild({
   };
   const proposedFacility = ready?.facility ?? project;
   const title = proposedFacility
-    ? `${proposedFacility.name} · ${formatWatts(proposedFacility.peakW)}`
+    ? projectTitle(proposedFacility, !!ready?.connection)
     : "Build";
   const confirm = async (financed: boolean) => {
     if (lock.current || !project || !siteSelected || (startingGrid && financed))
@@ -239,40 +211,16 @@ export default function ProjectBuild({
       if (alive.current) setProgress("");
     }
   };
-  const readyTile = ready?.tile;
-  const hydroSite =
-    ready?.facility.fuel === "Hydro" && ready.facility.peakWh === undefined
-      ? game.multiplayer?.territorial && readyTile
-        ? multiplayerHydroAvailability(
-            territorialClaim
-              ? withMultiplayerProjectClaims(game, [territorialClaim])
-              : game,
-            ready.facility.peakW,
-            readyTile.id,
-          ).selected
-        : getHydroSite(
-            readyTile?.hydroSiteId ?? ready.facility.hydroSiteId ?? "",
-          )
-      : undefined;
-  const facility = ready?.facility;
-  const oil =
-    facility?.fuel === "Oil" &&
-    getTutorialStep(game)?.phase === "FORECASTING_BUILD"
-      ? facility
-      : undefined;
   const loanLeads =
     !startingGrid &&
     !!payment &&
     payment.cash.remaining < 0 &&
     payment.loan.remaining >= 0;
-  const combinedMethod = startingGrid
-    ? "cash"
-    : (paymentMethod ?? (loanLeads ? "loan" : "cash"));
-  const combinedPayment = payment?.[combinedMethod];
   return (
     <MapProjectPanel
       catalogue={catalogue}
       title={catalogue ? "Build" : title}
+      siteLabel={catalogue ? siteLabel : undefined}
       focusKey={`${catalogue}:${candidate ?? regionalHydroSiteId ?? "sites"}`}
       selectingSite={
         !catalogue &&
@@ -288,77 +236,19 @@ export default function ProjectBuild({
           category={buildCategory}
           buildGuide={buildGuide}
           onCategoryChange={onCategoryChange}
-          reviewAtSelectedSite={candidate !== undefined && !buildGuide}
+          tileId={buildGuide ? undefined : candidate}
           onPickSite={(option) => onProject(selectProject(option))}
         />
       ) : (
         <div className="projectCandidateContent">
           {payment && (
-            <dl className="projectFacts projectQuoteTiming">
-              <div>
-                <dt>{startingGrid ? "Online" : "Estimated online"}</dt>
-                <dd>
-                  {startingGrid
-                    ? "Immediately"
-                    : `${payment.cash.online.month} ${payment.cash.online.year}`}
-                </dd>
-              </div>
-              {!!ready?.facility.landCost && (
-                <div>
-                  <dt>Land included</dt>
-                  <dd>{price(ready.facility.landCost)}</dd>
-                </div>
-              )}
-              {hydroSite && !readyTile?.city && (
-                <div className="projectQuoteSiteMax">
-                  <dt>Site max</dt>
-                  <dd>
-                    {formatWatts(
-                      game.multiplayer?.territorial
-                        ? hydroSite.maxPeakW
-                        : (readyTile?.maxPeakW ?? hydroSite.maxPeakW),
-                      6,
-                    )}
-                  </dd>
-                </div>
-              )}
-              {(connection || game.multiplayer?.territorial) && (
-                <div>
-                  <dt>Connection</dt>
-                  <dd>
-                    {connection
-                      ? "Included"
-                      : readyTile &&
-                          pendingTileConnections(game).has(readyTile.id)
-                        ? "Pending"
-                        : "Connected"}
-                  </dd>
-                </div>
-              )}
-              {oil && (
-                <>
-                  <div className="projectQuoteTradeoff">
-                    <dt>Fuel cost</dt>
-                    <dd>
-                      {money(
-                        generatorFuelCostPerMWh(
-                          oil,
-                          getFuelPricesPerMBTU(
-                            game.date,
-                            game.seed,
-                            game.location,
-                          ),
-                        ),
-                      )}
-                      /MWh
-                    </dd>
-                  </div>
-                  <div className="projectQuoteTradeoff">
-                    <dt>Direct emissions</dt>
-                    <dd>{formatMass(directEmissionsPerMWh(oil), units)}/MWh</dd>
-                  </div>
-                </>
-              )}
+            <dl className="projectQuoteTiming">
+              <dt>Online date</dt>
+              <dd>
+                {startingGrid
+                  ? "Immediately"
+                  : `${payment.cash.online.month} ${payment.cash.online.year}`}
+              </dd>
             </dl>
           )}
           <div className="projectCandidateScroll" key={regionalHydroSiteId}>
@@ -454,43 +344,6 @@ export default function ProjectBuild({
             {siteSelected && !ready && (
               <Alert severity="info">{quote?.reason}</Alert>
             )}
-            {ready && payment && connection && (
-              <>
-                <dl className="projectFacts">
-                  <div>
-                    <dt>Total project cost</dt>
-                    <dd>{price(projectSiteCapitalCost(ready))}</dd>
-                  </div>
-                  <div>
-                    <dt>Facility construction</dt>
-                    <dd>
-                      {price(ready.facility.buildCost)} ·{" "}
-                      {startingGrid
-                        ? "Immediately"
-                        : formatBuildMonths(
-                            ready.facility.yearsToBuild,
-                            "long",
-                          )}
-                    </dd>
-                  </div>
-                  <div>
-                    <dt>Transmission connection</dt>
-                    <dd>
-                      {price(connection.price)} ·{" "}
-                      {startingGrid
-                        ? "Immediately"
-                        : `${payment.cash.connects?.month} ${payment.cash.connects?.year}`}
-                    </dd>
-                  </div>
-                </dl>
-                {!startingGrid && (
-                  <p className="projectLoanTerms">
-                    Both start together. The facility comes online when both are
-                    ready.
-                  </p>
-                )}
-              </>
-            )}
             {ready &&
               payment &&
               !isStorage(ready.facility) &&
@@ -536,59 +389,7 @@ export default function ProjectBuild({
               </Alert>
             )}
           </div>
-          {connection && combinedPayment && (
-            <div className="projectCandidateActions projectConnectActions">
-              {!startingGrid && (
-                <RadioGroup
-                  className="projectPaymentMethods"
-                  aria-label="Project payment"
-                  value={combinedMethod}
-                  onChange={(_, method) =>
-                    setPaymentMethod(method === "loan" ? "loan" : "cash")
-                  }
-                >
-                  <FormControlLabel
-                    value="cash"
-                    control={<Radio size="small" />}
-                    label="Cash"
-                    disabled={!!progress}
-                  />
-                  <FormControlLabel
-                    value="loan"
-                    control={
-                      <Radio
-                        size="small"
-                        slotProps={{
-                          input: {
-                            "aria-label": "Loan",
-                            "aria-describedby": loanTermsId,
-                          },
-                        }}
-                      />
-                    }
-                    label="Loan"
-                    disabled={!!progress}
-                  />
-                </RadioGroup>
-              )}
-              {progress && <span role="status">{progress}</span>}
-              {!progress && combinedPayment.remaining < 0 && (
-                <span role="status">
-                  {money(-combinedPayment.remaining)} more cash needed.
-                </span>
-              )}
-              <Button
-                variant="contained"
-                data-dialog-primary
-                aria-label={`Connect & build · ${price(combinedPayment.required)}`}
-                disabled={!!progress || combinedPayment.remaining < 0}
-                onClick={() => void confirm(combinedMethod === "loan")}
-              >
-                Connect &amp; build
-              </Button>
-            </div>
-          )}
-          {!connection && payment && (
+          {payment && (
             <div className="projectCandidateActions">
               {progress && <span role="status">{progress}</span>}
               <Button

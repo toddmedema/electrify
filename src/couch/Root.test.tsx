@@ -130,6 +130,39 @@ it("opens the co-op page with an inline roster and keeps setup hidden before joi
   expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
 });
 
+it("restores the setup pointer after the last controller disconnects", async () => {
+  await mount();
+  act(() =>
+    emit({
+      kind: "devices",
+      devices: [{ ...device("101"), actions: ["down"] }],
+    }),
+  );
+  expect(document.documentElement.dataset.cursorHidden).toBe("true");
+  act(() => emit({ kind: "devices", devices: [] }));
+  expect(document.documentElement.dataset.cursorHidden).toBeUndefined();
+});
+
+it("hides the pointer when a controller opens saves from the roster", async () => {
+  const standard = request.getMockImplementation()!;
+  request.mockImplementation(async (input) =>
+    input.kind === "list-saves"
+      ? { slots: [{ id: "save", name: "Test grid", updatedAt: 0 }] }
+      : standard(input),
+  );
+  const view = await mount();
+  act(() =>
+    emit({
+      kind: "devices",
+      devices: [{ ...device("101"), actions: ["menu"] }],
+    }),
+  );
+  expect(screen.getByRole("dialog")).toBeInTheDocument();
+  expect(document.documentElement.dataset.cursorHidden).toBe("true");
+  view.unmount();
+  expect(document.documentElement.dataset.cursorHidden).toBeUndefined();
+});
+
 it("accepts binding acknowledgments against the newest device frame before React commits", async () => {
   await mount();
   await act(async () => {

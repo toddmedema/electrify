@@ -419,6 +419,16 @@ html[data-controller-input="true"] {
   }
 }
 
+// A controller press hides the pointer entirely; the first mouse or keyboard input
+// restores it (see desktop/CursorPresence.ts). The universal override outranks the
+// per-control `cursor: pointer|help|default` rules so nothing leaks the pointer.
+html[data-cursor-hidden] {
+  &,
+  * {
+    cursor: none !important;
+  }
+}
+
 // Material inputs already draw their focus indicator on their border or underline. An outline
 // on the inner input adds a second, square border inside the rounded control.
 :is(.MuiOutlinedInput-root, .MuiInput-root, .MuiFilledInput-root)

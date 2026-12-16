@@ -29,6 +29,12 @@ export function useToolState<T>(
 // About two seconds at 60fps: long enough for a sheet to lay out and a forecast to arrive.
 const RESTORE_FRAMES = 120;
 const CANCEL_SCROLL_RESTORE = "electrify:cancel-scroll-restoration";
+const rememberedPanes = new WeakMap<HTMLElement, () => void>();
+
+// A controller can switch tools before the browser delivers a scroll event.
+export function rememberControllerScroll(element: HTMLElement) {
+  rememberedPanes.get(element)?.();
+}
 
 /** Explicit navigation wins on every remembered scroll surface enclosing its target. */
 export function cancelRememberedScrollOnPath(target: HTMLElement) {
@@ -92,6 +98,10 @@ export function useRememberedScroll(
     const remember = () => {
       if (pending.current === undefined) memory.set(key, element.scrollTop);
     };
+    rememberedPanes.set(element, () => {
+      cancelRestoration();
+      remember();
+    });
     const intents = [
       "wheel",
       "touchstart",
@@ -108,6 +118,7 @@ export function useRememberedScroll(
     const document = element.ownerDocument;
     document.addEventListener("click", remember, true);
     return () => {
+      rememberedPanes.delete(element);
       intents.forEach((type) =>
         element.removeEventListener(type, cancelRestoration),
       );
@@ -259,6 +270,21 @@ export function useToolFocusMemory(
         !target.closest("[hidden],[inert],[aria-hidden=true]") &&
         getComputedStyle(target).visibility !== "hidden"
       ) {
+        // Scrolling independently of focus (right stick, wheel or touch) can leave
+        // the last control outside the saved view. Keep focus on the heading then.
+        const bounds = target.getBoundingClientRect();
+        const style = getComputedStyle(target);
+        const marginTop = parseFloat(style.scrollMarginTop) || 0;
+        const marginBottom = parseFloat(style.scrollMarginBottom) || 0;
+        for (let pane = target.parentElement; pane; pane = pane.parentElement) {
+          if (!rememberedPanes.has(pane) || !pane.scrollTop) continue;
+          const top = pane.getBoundingClientRect().top + pane.clientTop;
+          if (
+            bounds.top - marginTop < top ||
+            bounds.bottom + marginBottom > top + pane.clientHeight
+          )
+            return;
+        }
         target.focus({ preventScroll: true });
         revealControl(target);
       } else if (attempt < RESTORE_FRAMES)

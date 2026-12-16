@@ -12,6 +12,12 @@
     margin: 0;
     min-width: 0;
   }
+  // The shared calendar's date sits to the right of the dial at every bar width, like the
+  // solo clock in narrow bars, so it takes the same 12px room; the 8px gap read as touching.
+  #topbar .couchCalendar .gameAnalogClock.gameStatusValue.weak {
+    --clock-readout-gap: 12px;
+    gap: var(--clock-readout-gap);
+  }
   // Match the player's grid status after native zoom, while retaining the shell's
   // shared interface scale.
   #topbar .couchCalendar .gameStatusValue.weak,

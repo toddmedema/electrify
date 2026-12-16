@@ -178,6 +178,7 @@ export default function MapPanelWindow({
     focusKey: React.Key;
     selectingSite?: boolean;
     headerRef?: React.Ref<HTMLElement>;
+    siteLabel?: string;
   };
   children: React.ReactNode;
 }) {
@@ -438,6 +439,9 @@ export default function MapPanelWindow({
             {label}
           </h2>
         </Tooltip>
+        {project?.siteLabel && (
+          <span className="gameToolSite">{project.siteLabel}</span>
+        )}
         <IconButton
           aria-label={
             project && !project.catalogue ? "Close project" : `Close ${label}`
@@ -473,6 +477,7 @@ export default function MapPanelWindow({
 
 export function MapProjectPanel({
   title,
+  siteLabel,
   catalogue,
   focusKey,
   selectingSite,
@@ -480,6 +485,7 @@ export function MapProjectPanel({
   children,
 }: {
   title: string;
+  siteLabel?: string;
   catalogue: boolean;
   focusKey: React.Key;
   selectingSite?: boolean;
@@ -494,7 +500,7 @@ export function MapProjectPanel({
       tool="BUILD_GENERATORS"
       label={title}
       icon={catalogue && <ConceptIcon concept="build" decorative />}
-      project={{ catalogue, focusKey, selectingSite, headerRef }}
+      project={{ catalogue, focusKey, selectingSite, headerRef, siteLabel }}
       onClose={onClose}
     >
       {children}

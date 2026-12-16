@@ -1027,18 +1027,20 @@ for (const { count, fixedSeed } of [
         const tileId = await adjacent.getAttribute("data-map-target");
         await adjacent.press("Enter");
         const combined = buyer.getByRole("dialog", {
-          name: /Solar · /,
+          name: /^\S+W Solar \+ Connection$/,
         });
         await expect(
-          combined.getByText("Transmission connection"),
+          combined.getByRole("table", { name: "Cash and loan comparison" }),
         ).toBeVisible();
-        await expect(combined.getByText("Total project cost")).toBeVisible();
+        await expect(
+          combined.getByRole("button", { name: "Cancel" }),
+        ).toBeVisible();
         await reviewScreenshot(combined, {
           path: info.outputPath("shared-site-build-review.png"),
           animations: "disabled",
         });
         await combined
-          .getByRole("button", { name: /^Connect & build ·/ })
+          .getByRole("button", { name: "Cash", exact: true })
           .click();
         await expect(combined).toHaveCount(0);
         await expect

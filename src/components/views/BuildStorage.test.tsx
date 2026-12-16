@@ -143,7 +143,7 @@ it("prices and builds on the co-op tile it picks automatically", () => {
   fireEvent.click(
     screen.getByRole("button", { name: "Review purchase of Lithium Battery" }),
   );
-  expect(screen.getByRole("dialog")).toHaveTextContent("Land included");
+  expect(screen.getByRole("dialog")).not.toHaveTextContent("Land included");
   fireEvent.click(screen.getByRole("button", { name: "Pay cash" }));
   expect(onBuild).toHaveBeenCalledWith(
     expect.objectContaining({

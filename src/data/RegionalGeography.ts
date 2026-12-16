@@ -347,6 +347,24 @@ export function connectedCityTiles<
   return connected;
 }
 
+/** Only downtown tiles carry demand. Keep urban terrain within their contiguous footprints. */
+export function connectedCityTerrain<T extends TerritoryTileDefinition>(
+  tiles: T[],
+): T[] {
+  const urban = tiles.filter(isCityTerrain);
+  const connected = new Set(
+    urban
+      .filter((tile) => tile.city)
+      .flatMap((center) => connectedCityTiles(urban, center)),
+  );
+  return tiles.map((tile) => {
+    if (!isCityTerrain(tile) || connected.has(tile)) return tile;
+    return tile.terrain === "city"
+      ? { ...tile, terrain: "plains" }
+      : { ...tile, urbanRiver: undefined };
+  });
+}
+
 const regionalWaterCells = new Map(
   coreHexes.map((cell) => [
     `${cell.q}:${cell.r}`,

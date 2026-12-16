@@ -25,6 +25,7 @@
     "@babel/core": "7.29.7",
     "@babel/preset-react": "7.29.7",
     "@babel/preset-typescript": "7.29.7",
+    "@emotion/cache": "11.14.0",
     "@firebase/rules-unit-testing": "5.0.0",
     "@playwright/test": "^1.62.1",
     "@testing-library/dom": "^10.4.1",

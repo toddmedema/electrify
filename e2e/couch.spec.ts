@@ -569,6 +569,14 @@ test(
     await expect
       .poll(async () => (await readCouchRoomView(first))?.game?.date.minute)
       .toBeGreaterThan(minute);
+    // The shared calendar's date takes the wider readout gap beside the dial.
+    const dial = await page
+      .locator(".couchCalendar .gameClockFace")
+      .boundingBox();
+    const date = await page
+      .locator(".couchCalendar .gameClockReadout")
+      .boundingBox();
+    expect(date && dial && date.x - (dial.x + dial.width)).toBeCloseTo(12, 1);
   },
 );
 
@@ -880,6 +888,84 @@ test(
 );
 
 test(
+  "TV couch seat input hides the shared toolbar pointer during play",
+  { tag: "@tv-behavior" },
+  async ({ context, page }) => {
+    const couch = await createCouchFixture(context, page, {
+      nativeBindings: true,
+    });
+    await startCouch(page, couch, { seed: 314159 });
+    const calendar = page.locator(".couchCalendar");
+    await couch.setConnected({ "303": true });
+    await calendar.hover();
+    await expect(calendar).not.toHaveCSS("cursor", "none");
+
+    const spare = "Unassigned controller leaves the pointer visible";
+    await test.step(spare, async () => {
+      await couch.input({ "303": ["build"] });
+      await expect(calendar).not.toHaveCSS("cursor", "none");
+      await couch.input({}, [], {
+        "303": { sticks: { leftStick: { x: 1, y: 0 } } },
+      });
+      await expect(calendar).not.toHaveCSS("cursor", "none");
+      await couch.input({}, [], { "303": { dpadHorizontal: 1 } });
+      await expect(calendar).not.toHaveCSS("cursor", "none");
+      await test.info().attach(`repair-proof:${spare}`, {
+        body: "passed",
+        contentType: "text/plain",
+      });
+    });
+
+    await couch.input({ "101": ["build"] });
+    const build = (seat: Page) =>
+      seat.getByRole("region", { name: "Build", exact: true });
+    const firstProject = build(couch.seats.get("local-p1")!.page)
+      .getByRole("button", { name: /^Select site for / })
+      .first();
+    await expect(firstProject).toBeFocused();
+    await expect(build(couch.seats.get("local-p2")!.page)).toBeHidden();
+    const step = "Seat input hides the shared pointer";
+    await test.step(step, async () => {
+      await expect(calendar).toHaveCSS("cursor", "none");
+      await test.info().attach(`repair-proof:${step}`, {
+        body: "passed",
+        contentType: "text/plain",
+      });
+    });
+
+    await calendar.hover({ position: { x: 2, y: 2 } });
+    await expect(calendar).not.toHaveCSS("cursor", "none");
+    await expect(firstProject).toBeFocused();
+
+    await couch.input({ "202": ["build"] });
+    const secondProject = build(couch.seats.get("local-p2")!.page)
+      .getByRole("button", { name: /^Select site for / })
+      .first();
+    await expect(secondProject).toBeFocused();
+    await calendar.hover();
+    await couch.input({}, [], { "101": { sticks: {}, dpadHorizontal: 0 } });
+    await expect(calendar).not.toHaveCSS("cursor", "none");
+    const motion = "Actionless seat motion hides the shared pointer";
+    await test.step(motion, async () => {
+      await couch.input({}, [], {
+        "202": { sticks: { rightStick: { x: 0, y: 1 } } },
+      });
+      await expect(calendar).toHaveCSS("cursor", "none");
+      await calendar.hover({ position: { x: 4, y: 4 } });
+      await expect(calendar).not.toHaveCSS("cursor", "none");
+      await couch.input({}, [], { "101": { dpadHorizontal: -1 } });
+      await expect(calendar).toHaveCSS("cursor", "none");
+      await test.info().attach(`repair-proof:${motion}`, {
+        body: "passed",
+        contentType: "text/plain",
+      });
+    });
+    await expect(firstProject).toBeFocused();
+    await expect(secondProject).toBeFocused();
+  },
+);
+
+test(
   "TV couch Build follows project rows and reaches the catalogue controls",
   { tag: "@tv-behavior" },
   async ({ context, page }, info) => {
@@ -1142,6 +1228,17 @@ test(
     const nextReading = await reading.textContent();
     await stick("leftStick", -1, 0);
     await expect(reading).not.toHaveText(nextReading!);
+
+    for (let step = 0; step < 12; step++) await stick("rightStick", 0, 1);
+    const position = await scroll.evaluate((element) => element.scrollTop);
+    expect(position).toBeGreaterThan(0);
+    await input("previousPane");
+    await expect(programs).toBeVisible();
+    await input("nextPane");
+    await expect(insights.locator(".insightsTrack").first()).toBeVisible();
+    await expect
+      .poll(() => scroll.evaluate((element) => element.scrollTop))
+      .toBe(position);
   },
 );
 
@@ -1646,10 +1743,10 @@ async function checkCouchPurchases(
   await review2.focus();
   await couch.input({ "101": ["confirm"], "202": ["confirm"] });
   const purchase1 = p1.getByRole("dialog", {
-    name: `Solar · ${megawatts}MW`,
+    name: `${megawatts}MW Solar`,
   });
   const purchase2 = p2.getByRole("dialog", {
-    name: `Solar · ${megawatts}MW`,
+    name: `${megawatts}MW Solar`,
   });
   await Promise.all([
     expect(purchase1).toBeVisible(),
@@ -1695,11 +1792,13 @@ async function checkCouchPurchases(
   const adjacent = await solarConnectionTarget(p2, game, megawatts * 1e6);
   const adjacentId = await adjacent.getAttribute("data-map-target");
   await adjacent.press("Enter");
-  await expect(purchase2.getByText("Transmission connection")).toBeVisible();
-  await purchase2.getByRole("radio", { name: "Loan", exact: true }).check();
-  const combined = purchase2.getByRole("button", {
-    name: /^Connect & build ·/,
-  });
+  await expect(
+    purchase2.getByRole("table", { name: "Cash and loan comparison" }),
+  ).toBeVisible();
+  await expect(purchase2).toHaveAccessibleName(
+    `${megawatts}MW Solar + Connection`,
+  );
+  const combined = purchase2.getByRole("button", { name: "Loan", exact: true });
   await purchase1.getByRole("button", { name: "Loan", exact: true }).focus();
   await combined.focus();
   await couch.input({ "101": ["confirm"] });

@@ -365,9 +365,7 @@ export async function selectOwnedProjectSite(page: Page): Promise<Locator> {
     .first();
   await expect(site).toBeVisible();
   await site.press("Enter");
-  await expect(
-    project.getByText("Estimated online", { exact: true }),
-  ).toBeVisible();
+  await expect(project.getByText("Online date", { exact: true })).toBeVisible();
   return project;
 }
 
@@ -548,6 +546,7 @@ export async function openSavedGames(page: Page) {
   await expect(
     page.getByRole("heading", { name: "Saved games", exact: true }),
   ).toBeVisible();
+  await expect(page.locator("#appbar:visible")).toHaveCount(0);
 }
 
 /** Choose a build sort order through the desktop select or compact sort menu. */

@@ -1,3 +1,5 @@
+import createCache from "@emotion/cache";
+import { CacheProvider } from "@emotion/react";
 import { StrictMode } from "react";
 import { configureStore } from "@reduxjs/toolkit";
 import {
@@ -114,6 +116,13 @@ jest.mock("../views/BuildFacilities", () => {
 
 const originalWidth = window.innerWidth;
 
+// jsdom scans every stylesheet rule on each computed style read. Keep the real
+// workspace styles without carrying rules from earlier tests into the next one.
+let styles: ReturnType<typeof createCache>;
+beforeEach(() => {
+  styles = createCache({ key: "css" });
+});
+
 function resize(width: number) {
   Object.defineProperty(window, "innerWidth", {
     configurable: true,
@@ -166,9 +175,11 @@ function setup(
   });
   const workspace = (
     <StrictMode>
-      <Provider store={store}>
-        <MapWorkspace memory={memory} />
-      </Provider>
+      <CacheProvider value={styles}>
+        <Provider store={store}>
+          <MapWorkspace memory={memory} />
+        </Provider>
+      </CacheProvider>
     </StrictMode>
   );
   const view = render(workspace);
@@ -177,14 +188,20 @@ function setup(
     store,
     rerender: view.rerender,
     user: userEvent.setup({ delay: null }),
-    action: (name: string) =>
-      within(
+    action: (name: string) => {
+      const trigger = within(
         screen.getByRole("navigation", { name: "Game actions" }),
-      ).getByRole("button", { name }),
+      ).getByRole("button", { name });
+      // A late click from a timed-out journey must never toggle the next workspace.
+      expect(view.container).toContainElement(trigger);
+      return trigger;
+    },
   };
 }
 
 afterEach(() => {
+  // Testing Library registered its unmount before this hook.
+  styles.sheet.flush();
   delete document.documentElement.dataset.controllerInput;
   act(() => resetInputPresentation());
   resize(originalWidth);

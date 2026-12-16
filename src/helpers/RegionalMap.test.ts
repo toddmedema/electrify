@@ -15,6 +15,7 @@ import { createGame } from "../testing/Simulator";
 import type { GameType, LocationType } from "../Types";
 import { createDataCenterScenario } from "./DataCenterScenario";
 import { MAX_REGIONAL_PLACEMENT_RADIUS } from "./BoardGrowth";
+import { isCityTerrain } from "./CityTerrain";
 import { HEX_NEIGHBORS } from "./HexNeighbors";
 import { getScenarioLocation } from "./Locations";
 import { getBuildFacilityQuote } from "../data/Facilities";
@@ -464,6 +465,43 @@ it("starts every regional map with two vacant connected sites even without a fle
     expectConnectedBuildSites({ ...empty, location });
 });
 
+it("excludes detached river tiles from Solar sites while retaining urban rivers and Hydro", () => {
+  const game = {
+    ...createGame({ scenarioId: 106, seed: 931 }),
+    location: cities.Atlanta,
+  };
+  const views = regionalMapViews(game);
+  const detached = views.find(({ tile }) => tile.id === "frontier:-2:0")!;
+  expect(detached.tile.terrain).toBe("river");
+  expect(detached.tile.urbanRiver).toBeUndefined();
+  expect(detached.reserved).toBe(false);
+
+  const solar = regionalProjectSites(views, { name: "Solar", fuel: "Sun" });
+  expect(solar.some((tile) => tile.urbanRiver)).toBe(true);
+  expect(solar.some((tile) => tile.terrain !== "river")).toBe(true);
+  const hydro = regionalProjectSites(views, { name: "Hydro", fuel: "Hydro" });
+  expect(hydro.some((tile) => tile.hydroSiteId)).toBe(true);
+
+  expect(solar.map((tile) => tile.id)).not.toContain(detached.tile.id);
+  expect(detached.buildSite).toBe(false);
+});
+
+it("charges the outlying rate for a detached SF parcel", () => {
+  const game = {
+    ...createGame({ scenarioId: 106, seed: 931 }),
+    location: cities.SF,
+    facilities: [],
+  };
+  const views = regionalMapViews(game);
+  const parcel = views.find(({ tile }) => tile.id === "frontier:2:0")!.tile;
+  expect(parcel.terrain).toBe("plains");
+  const project = { name: "Solar", fuel: "Sun", peakW: 1e6 } as const;
+  const land = (id?: typeof parcel.id) =>
+    getBuildFacilityQuote(game, project, undefined, id)!.landCost;
+  expect(land()).toBeGreaterThan(0);
+  expect(land(parcel.id)).toBe(land());
+});
+
 it("connects every urban hex contiguous with the city grid across the catalogue", () => {
   const game = createGame({ scenarioId: 106, seed: 931 });
   for (const location of Object.values(cities)) {
@@ -481,6 +519,11 @@ it("connects every urban hex contiguous with the city grid across the catalogue"
     expect(city.map(({ id }) => id)).toEqual(
       expect.arrayContaining([atHome.tile.id]),
     );
+    expect(
+      views
+        .filter(({ tile }) => isCityTerrain(tile) && !city.includes(tile))
+        .map(({ tile }) => [location.id, tile.id]),
+    ).toEqual([]);
     expect(city.every(({ id }) => owned.has(id))).toBe(true);
     for (const tile of city.slice(1)) {
       expect(views.find((view) => view.tile === tile)?.buildSite).toBe(true);

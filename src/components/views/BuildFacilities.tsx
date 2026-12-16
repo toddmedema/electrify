@@ -5,7 +5,7 @@ import { useAppDispatch, useAppSelector } from "../../Store";
 import { navigate } from "../../reducers/Card";
 import type { TutorialBuildGuide } from "../../data/TutorialMap";
 import { getTutorialStep } from "../../data/Scenarios";
-import type { FacilityShoppingType } from "../../Types";
+import type { FacilityShoppingType, TerritoryTileId } from "../../Types";
 import BuildGeneratorsContainer from "./BuildGeneratorsContainer";
 import BuildStorageContainer from "./BuildStorageContainer";
 const categories = [
@@ -18,13 +18,13 @@ export default function BuildFacilities({
   buildGuide,
   onCategoryChange,
   onPickSite,
-  reviewAtSelectedSite,
+  tileId,
 }: {
   category?: string;
   buildGuide?: TutorialBuildGuide;
   onCategoryChange?: (category: (typeof categories)[number][0]) => void;
   onPickSite?: (facility: FacilityShoppingType) => void;
-  reviewAtSelectedSite?: boolean;
+  tileId?: TerritoryTileId;
 }): React.JSX.Element {
   const dispatch = useAppDispatch();
   const game = useAppSelector((state) => state.game);
@@ -155,14 +155,14 @@ export default function BuildFacilities({
         {active === "BUILD_GENERATORS" && (
           <BuildGeneratorsContainer
             onPickSite={onPickSite}
-            reviewAtSelectedSite={reviewAtSelectedSite}
+            tileId={tileId}
             buildGuide={buildGuide}
           />
         )}
         {active === "BUILD_STORAGE" && (
           <BuildStorageContainer
             onPickSite={onPickSite}
-            reviewAtSelectedSite={reviewAtSelectedSite}
+            tileId={tileId}
             buildGuide={buildGuide}
           />
         )}

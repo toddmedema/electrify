@@ -176,7 +176,7 @@ test("ordinary starting land offers general technologies and retains special-sit
     await rail
       .getByRole("button", { name: "Choose sites for Solar", exact: true })
       .click();
-    const project = page.getByRole("dialog", { name: /^Solar ·/ });
+    const project = page.getByRole("dialog", { name: /^\S+W Solar$/ });
     await expect(project).toBeVisible();
     await expect(
       page.locator(`[data-map-target="${tile.id}"]`),
@@ -215,7 +215,7 @@ test("ordinary starting land offers general technologies and retains special-sit
   await options
     .getByRole("button", { name: "Review purchase of Nuclear", exact: true })
     .click();
-  const nuclear = page.getByRole("dialog", { name: /^Nuclear · / });
+  const nuclear = page.getByRole("dialog", { name: /^\S+W Nuclear$/ });
   await expect(
     nuclear.getByRole("button", { name: "Loan", exact: true }),
   ).toBeDisabled();
@@ -237,7 +237,7 @@ test("ordinary starting land offers general technologies and retains special-sit
       }),
     ).toBeDisabled();
   await expect(
-    page.getByRole("dialog", { name: /^(Hydro|Geothermal) · / }),
+    page.getByRole("dialog", { name: /^\S+W (Hydro|Geothermal)$/ }),
   ).toHaveCount(0);
   await build.getByRole("button", { name: "Close Build", exact: true }).click();
   expect((await readSavedGame(page))!.facilities).toEqual(before.facilities);
@@ -248,7 +248,7 @@ test("ordinary starting land offers general technologies and retains special-sit
   await build
     .getByRole("button", { name: "Review purchase of Solar", exact: true })
     .click();
-  const project = page.getByRole("dialog", { name: /^Solar · / });
+  const project = page.getByRole("dialog", { name: /^\S+W Solar$/ });
   await expect(project).toBeVisible();
   await expect(
     project.getByText("Expected output", { exact: true }),
@@ -311,7 +311,7 @@ for (const theme of ["dark"] as const) {
     ).toHaveCount(0);
     await expect(project.getByText(/Greenhouse gases/)).toHaveCount(0);
     await expect(
-      project.getByText("Estimated online", { exact: true }),
+      project.getByText("Online date", { exact: true }),
     ).toBeVisible();
   });
 }
@@ -428,7 +428,7 @@ for (const theme of ["light", "dark"] as const) {
           }),
         ).toBeDisabled();
         await expect(
-          page.getByRole("dialog", { name: /^Geothermal · / }),
+          page.getByRole("dialog", { name: /^\S+W Geothermal$/ }),
         ).toHaveCount(0);
         await reviewScreenshot(page, {
           path: info.outputPath(`tile-forbidden-geothermal-${theme}.png`),
@@ -937,7 +937,7 @@ for (const theme of ["light", "dark"] as const) {
       await detailReview.click();
       const project =
         kind === "Generator"
-          ? page.getByRole("dialog", { name: "Hydro · 50MW", exact: true })
+          ? page.getByRole("dialog", { name: "50MW Hydro", exact: true })
           : await selectOwnedProjectSite(page);
       if (kind === "Generator") {
         await project
@@ -946,16 +946,14 @@ for (const theme of ["light", "dark"] as const) {
         await project
           .getByRole("button", { name: "Racine 50MW max", exact: true })
           .click();
-        await expect(
-          project.locator(".projectQuoteSiteMax > :is(dt, dd)"),
-        ).toHaveText(["Site max", "50MW"]);
+        await expect(project.getByText("Site max")).toHaveCount(0);
       }
       await expect(project.locator(".projectOutput")).toHaveCount(0);
       await expect(
         project.locator(".projectCandidateScroll .projectFacts"),
       ).toHaveCount(0);
       await expect(project.locator(".projectQuoteTiming")).toContainText(
-        "Estimated online",
+        "Online date",
       );
       const comparison = project.getByRole("table", {
         name: "Cash and loan comparison",
@@ -1163,7 +1161,10 @@ for (const theme of ["dark"] as const) {
     ).toBeLessThanOrEqual(1);
     const project = await reviewBuildProject(build, "Iron-Air Battery");
     await expect(
-      project.getByRole("heading", { name: /^Iron-Air Battery/ }),
+      project.getByRole("heading", {
+        name: "10MW Iron-Air Battery",
+        exact: true,
+      }),
     ).toBeVisible();
     await project.getByRole("button", { name: "Cash", exact: true }).click();
     await expect(project).toHaveCount(0);

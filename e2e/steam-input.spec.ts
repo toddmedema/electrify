@@ -325,7 +325,15 @@ async function reorderFirstFleetRow(page: Page) {
   await select(page, grip);
   await input(page, "confirm");
   await expect(page.locator(".facilityRow.dragging")).toHaveCount(1);
+
   await input(page, "down");
+  await expect
+    .poll(async () => {
+      const row = await page.locator(".facilityRow.dragging").boundingBox();
+      const above = await rows.nth(1).boundingBox();
+      return Math.abs(row!.y - above!.y - above!.height);
+    }, "lifted row covers the second dispatch slot")
+    .toBeLessThan(2);
   await input(page, "confirm");
   await expect(page.locator(".facilityRow.dragging")).toHaveCount(0);
   await expect(rows.nth(1)).toHaveAttribute("data-rfd-draggable-id", firstId);
@@ -1929,6 +1937,27 @@ async function cycleTools(page: Page, floating: boolean) {
     await expect(firstPanel.locator(":focus")).toHaveCount(1);
     expect(await bounds()).toBe(originalBounds);
   }
+  const fleetRows = firstPanel.locator(".facilityRow");
+  await fleetRows.first().locator(".facilityDisclosure").click();
+  await fleetRows.nth(2).locator(".facilityDragHandle").focus();
+  await input(page, "confirm");
+  await expect(
+    fleetRows.first().locator(".facilityDisclosure"),
+  ).toHaveAttribute("aria-expanded", "false");
+  await input(page, "down");
+  await expect
+    .poll(
+      () =>
+        fleetRows.evaluateAll((rows) => {
+          const lifted = rows[2].getBoundingClientRect();
+          const previous = rows[3].getBoundingClientRect();
+          return Math.abs(lifted.top - previous.bottom);
+        }),
+      "lifted plant follows the gap after collapsing details",
+    )
+    .toBeLessThan(2);
+  await input(page, "back");
+  await expect(firstPanel.locator(".dragging")).toHaveCount(0);
   const { rows, firstId } = await reorderFirstFleetRow(page);
   await input(page, "previousPane");
   await expect(page.locator(".gameToolPanel:visible")).toHaveCount(0);
@@ -2752,7 +2781,7 @@ async function tvJourney(page: Page, testInfo: TestInfo, maximum: boolean) {
     await capture("build-impact-forecast");
     const site = page.locator('[data-project-site="owned"]').first();
     await site.press("Enter");
-    await expect(purchase.getByText("Estimated online")).toBeVisible();
+    await expect(purchase.getByText("Online date")).toBeVisible();
     await capture("purchase");
     await input(page, "back");
     await expect(purchase).toHaveCount(0);

@@ -33,7 +33,10 @@ import {
 import { guidedMapViews } from "../../data/TutorialMap";
 import { borderingGame } from "../../testing/AcquisitionFixtures";
 import { coopBoardGame } from "../../testing/CoopBoardFixtures";
-import type { ReadyProjectSite } from "../../helpers/ProjectBuild";
+import {
+  projectSiteQuote,
+  type ReadyProjectSite,
+} from "../../helpers/ProjectBuild";
 import { currentTick } from "../../helpers/GameSelectors";
 import { cityDemandByType } from "../../helpers/CityDemand";
 import {
@@ -732,6 +735,63 @@ it("shows a vacant co-op tile's site limits before building", () => {
   );
 });
 
+it("reviews the forest's exact Solar maximum and price without choosing another site", async () => {
+  const { game, tiles } = coopBoardGame(["forest", "plains"]);
+  show(game);
+  inspect(tiles.forest);
+  await openProjectPlanner(
+    within(surface()).getByRole("button", { name: "Build here" }),
+  );
+  const build = within(catalogue());
+  expect(build.getByText("Forest")).toBeVisible();
+  fireEvent.click(
+    build.getByRole("button", { name: "Use max size for Solar" }),
+  );
+  const quote = projectSiteQuote(
+    game,
+    { name: "Solar", fuel: "Sun", peakW: 75e6 },
+    tiles.forest,
+  );
+  const review = build.getByRole("button", {
+    name: "Review purchase of Solar",
+  });
+  const solar = build
+    .getAllByRole("listitem")
+    .find((item) => item.getAttribute("data-build-option") === "Solar");
+  expect(solar).toHaveTextContent(
+    formatPurchasePrice(quote.facility!.buildCost),
+  );
+  expect(catalogue()).not.toHaveTextContent("Before site costs");
+  fireEvent.click(review);
+  expect(surface()).toHaveTextContent("Solar · 75MW");
+  inspect(tiles.plains);
+  expect(screen.getByTestId(`tile-${tiles.forest}`)).toHaveAttribute(
+    "aria-pressed",
+    "true",
+  );
+  inspect(tiles.forest);
+  expect(surface()).toHaveTextContent(
+    formatPurchasePrice(quote.facility!.buildCost),
+  );
+  expect(within(surface()).getByRole("button", { name: "Cash" })).toBeEnabled();
+});
+
+it("keeps storage on the selected forest when switching tabs", async () => {
+  const { game, tiles } = coopBoardGame(["forest", "plains"]);
+  show(game);
+  inspect(tiles.forest);
+  await openProjectPlanner(
+    within(surface()).getByRole("button", { name: "Build here" }),
+  );
+  const build = within(catalogue());
+  fireEvent.click(build.getByRole("tab", { name: "Storage" }));
+  expect(catalogue()).not.toHaveTextContent("Before site costs");
+  fireEvent.click(
+    build.getByRole("button", { name: "Review purchase of Lithium Battery" }),
+  );
+  expect(within(surface()).getByRole("button", { name: "Cash" })).toBeEnabled();
+});
+
 it("explains an unowned tile instead of offering a disabled connection", () => {
   const game = ready();
   const blocked = regionalMapViews(game).find(
@@ -980,7 +1040,7 @@ it.each([undefined, 1280])(
       within(surface()).getByRole("button", { name: "Cash" }),
     ).toBeDisabled();
     expect(screen.queryByRole("slider")).not.toBeInTheDocument();
-    expect(screen.getByRole("heading", { name: "Wind · 20MW" })).toBeVisible();
+    expect(screen.getByRole("heading", { name: "20MW Wind" })).toBeVisible();
     expect(commands).toHaveLength(1);
     expect(store.getState().game.facilities).toHaveLength(
       game.facilities.length,
@@ -1124,7 +1184,7 @@ it.each(["Escape", "Cancel", "map focus redirect"])(
     await openProjectPlanner(
       within(rail).getByRole("button", { name: "Choose sites for Wind" }),
     );
-    const project = screen.getByRole("dialog", { name: /^Wind · / });
+    const project = screen.getByRole("dialog", { name: /^\S+W Wind$/ });
     expect(within(project).getByRole("heading")).toHaveFocus();
     expect(within(project).getByRole("button", { name: "Cash" })).toBeEnabled();
     const cancel = within(project).getByRole("button", { name: "Cancel" });
@@ -1152,7 +1212,7 @@ it("returns focus to the rail when a project was dropped on a different tile", a
   fireEvent.dragStart(wind, { dataTransfer: { setData: jest.fn() } });
   fireEvent.drop(dropTarget);
   await act(async () => Promise.resolve());
-  const project = screen.getByRole("dialog", { name: /^Wind · / });
+  const project = screen.getByRole("dialog", { name: /^\S+W Wind$/ });
   expect(dropTarget).toHaveAttribute("aria-pressed", "true");
   fireEvent.keyDown(within(project).getByRole("button", { name: "Cancel" }), {
     key: "Escape",
@@ -1340,7 +1400,7 @@ it("retains an inspected site when its oversized rail preview chooses the techno
   );
   expect(screen.getByRole("button", { name: "Cash" })).toBeEnabled();
   expect(
-    screen.getByRole("heading", { name: `Biomass · ${formatWatts(maximum)}` }),
+    screen.getByRole("heading", { name: `${formatWatts(maximum)} Biomass` }),
   ).toBeVisible();
   expect(
     screen.getByRole("button", { name: `Inspect ${siteId}` }),
@@ -1561,7 +1621,7 @@ it("sizes an oversized Hydro project to the largest site and restores the previo
   await act(async () => Promise.resolve());
   expect(
     within(surface()).getByRole("heading", {
-      name: `Hydro · ${formatWatts(cap)}`,
+      name: `${formatWatts(cap)} Hydro`,
     }),
   ).toBeVisible();
   fireEvent.click(
@@ -1648,9 +1708,7 @@ it("switches between a surveyed hydro site and an off-map dam at the project siz
   );
   const planner = () => within(surface());
   inspect(conemaugh.id);
-  expect(
-    planner().getByText(/^20MW$/, { selector: ".projectQuoteTiming dd" }),
-  ).toBeVisible();
+  expect(planner().getByText("Online date")).toBeVisible();
   expect(planner().getByRole("button", { name: "Cash" })).toBeEnabled();
   const conemaughButton = inspectButton(conemaugh.id);
   const riverButton = inspectButton(river.id);
@@ -1669,20 +1727,12 @@ it("switches between a surveyed hydro site and an off-map dam at the project siz
     planner().getByRole("list", { name: "Off-map hydro sites" }),
   );
   fireEvent.click(offMapSites.getByRole("button", { name: "Racine 50MW max" }));
-  expect(
-    planner().getByText(/^50MW$/, { selector: ".projectQuoteTiming dd" }),
-  ).toBeVisible();
-  expect(
-    planner().getByRole("heading", { name: "Hydro · 20MW" }),
-  ).toHaveFocus();
+  expect(planner().getByText("Online date")).toBeVisible();
+  expect(planner().getByRole("heading", { name: "20MW Hydro" })).toHaveFocus();
   expect(conemaughButton).toHaveAttribute("aria-pressed", "false");
   setGeneratorCapacity(wToSliderTick(30e6));
-  expect(
-    planner().getByRole("heading", { name: "Hydro · 30MW" }),
-  ).toBeVisible();
-  expect(
-    planner().getByText(/^50MW$/, { selector: ".projectQuoteTiming dd" }),
-  ).toBeVisible();
+  expect(planner().getByRole("heading", { name: "30MW Hydro" })).toBeVisible();
+  expect(planner().getByText("Online date")).toBeVisible();
   inspect(conemaugh.id);
   expect(
     screen.queryByText("Site max", { exact: true }),
@@ -1702,9 +1752,7 @@ it("switches between a surveyed hydro site and an off-map dam at the project siz
   fireEvent.keyDown(slider, { key: "End" });
   await act(async () => Promise.resolve());
   expect(slider).toHaveValue(String(wToSliderTick(20e6)));
-  expect(
-    planner().getByRole("heading", { name: "Hydro · 20MW" }),
-  ).toBeVisible();
+  expect(planner().getByRole("heading", { name: "20MW Hydro" })).toBeVisible();
   expect(inspectButton(conemaugh.id)).toHaveAttribute("aria-pressed", "true");
   expect(planner().getByRole("button", { name: "Cash" })).toBeEnabled();
 });
