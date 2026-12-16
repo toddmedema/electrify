@@ -20,6 +20,8 @@ import {
 } from "./reducers/UI";
 import { navigate } from "./reducers/Card";
 import { pendingScenarioChoice } from "./helpers/ScenarioChoices";
+import { forecastViewportBounds } from "./helpers/Projection";
+import { legacyMonthOffset } from "./helpers/LegacyCampaign";
 import { MINUTES_PER_MONTH } from "./helpers/DateTime";
 import { getScenario } from "./data/Scenarios";
 import { TICK_MINUTES, TICK_MS } from "./Constants";
@@ -38,13 +40,18 @@ import {
 
 /** Only the local solo clock may advance to a pinned calendar month. */
 export function canAdvanceThroughMonth(game: GameType, month: number) {
+  const scenario = getScenario(game.scenarioId, game.customScenario);
+  const end = (scenario?.durationMonths ?? 0) + legacyMonthOffset(game);
+  const close = (month + 1) * MINUTES_PER_MONTH;
   return (
     game.inGame &&
     !game.multiplayer &&
     !game.campaign?.pendingHandover &&
     Number.isSafeInteger(month) &&
     month >= game.date.monthsElapsed &&
-    !getScenario(game.scenarioId, game.customScenario)?.tutorialSteps &&
+    close <= forecastViewportBounds(game)[1] &&
+    (game.date.monthsElapsed >= end || month < end) &&
+    !scenario?.tutorialSteps &&
     !pendingScenarioChoice(game)
   );
 }
