@@ -573,15 +573,22 @@ test("Build offers adjacent regional land with the connection price included", a
   const tileId = await tile.getAttribute("data-map-target");
   await tile.press("Enter");
 
-  await expect(project.getByText("Total project cost")).toBeVisible();
-  await expect(project.getByText("Facility construction")).toBeVisible();
-  await expect(project.getByText("Transmission connection")).toBeVisible();
-  const labels = project.locator(".projectCandidateScroll .projectFacts dt");
-  await expect(labels).toHaveCount(3);
-  const tops = await labels.evaluateAll((nodes) =>
-    nodes.map((node) => node.getBoundingClientRect().top),
-  );
-  expect(tops).toEqual(Array(3).fill(tops[0]));
+  const payment = project.getByRole("radiogroup", { name: "Project payment" });
+  const cash = payment.getByRole("radio", { name: "Cash" });
+  const loan = payment.getByRole("radio", { name: "Loan" });
+  await expect(cash).toBeChecked();
+  await expect(loan).toBeInViewport({ ratio: 1 });
+  expect
+    .soft((await cash.boundingBox())!.y)
+    .toBe((await loan.boundingBox())!.y);
+  expect
+    .soft(await project.innerText())
+    .not.toMatch(
+      /Total project cost|Facility construction|Transmission connection|Both start together/,
+    );
+  await loan.check();
+  await expect(loan).toBeChecked();
+  await cash.check();
   await project.getByRole("button", { name: /^Connect & build ·/ }).click();
   await expect(project).toHaveCount(0);
   await waitForSavedGame(

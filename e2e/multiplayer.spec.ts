@@ -1030,9 +1030,11 @@ for (const { count, fixedSeed } of [
           name: /Solar · /,
         });
         await expect(
-          combined.getByText("Transmission connection"),
+          combined.getByRole("table", { name: "Cash and loan comparison" }),
         ).toBeVisible();
-        await expect(combined.getByText("Total project cost")).toBeVisible();
+        await expect(
+          combined.getByRole("radio", { name: "Cash" }),
+        ).toBeChecked();
         await reviewScreenshot(combined, {
           path: info.outputPath("shared-site-build-review.png"),
           animations: "disabled",
