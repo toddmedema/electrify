@@ -40,6 +40,7 @@ export default function PlanningOutcome({
   const comparison = useAppSelector((state) => state.ui.planningComparison);
   const mayOpen = useAppSelector(
     ({ game, ui }) =>
+      ui.completedAdvance === month &&
       !game.multiplayer &&
       game.speed === "PAUSED" &&
       !game.scenarioChoicePause &&
@@ -47,7 +48,7 @@ export default function PlanningOutcome({
       !ui.victory,
   );
   const [open, setOpen] = React.useState(false);
-  const wasClosed = React.useRef(closed);
+  const wasClosed = React.useRef(closed && mayOpen);
   React.useEffect(() => {
     // Never cover an interrupt or reopen automatically on a return from Events.
     if (
@@ -59,7 +60,7 @@ export default function PlanningOutcome({
       !hasVisibleEscapeOverlay()
     )
       setOpen(true);
-    wasClosed.current = closed;
+    if (closed && mayOpen) wasClosed.current = true;
   }, [closed, record, busy, mayOpen]);
   if (!closed || !record) return null;
   const estimates = comparison?.month === month ? comparison : undefined;
@@ -102,7 +103,14 @@ export default function PlanningOutcome({
             ? `${formatForecastWattHours(unserved)} of demand went unmet.`
             : "You met all demand."}
         </strong>
-        <div className="projectImpact">
+        {estimates?.projectName && estimates.purchasedMinute !== undefined && (
+          <p>
+            {estimates.projectName} · {estimates.financed ? "Loan" : "Cash"} ·
+            Ordered {getDateFromMinute(estimates.purchasedMinute, start).month}{" "}
+            {getDateFromMinute(estimates.purchasedMinute, start).year}
+          </p>
+        )}
+        <div className="projectImpact planningOutcome">
           <table>
             <caption>
               {estimates

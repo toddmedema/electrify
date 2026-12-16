@@ -5,6 +5,8 @@ import { createGame } from "../../testing/Simulator";
 import { EMPTY_HISTORY } from "../../helpers/DateTime";
 import uiReducer, {
   setPlanningComparison,
+  advanceThroughMonth,
+  completeMonthAdvance,
   setPlanningMonth,
 } from "../../reducers/UI";
 import cardReducer from "../../reducers/Card";
@@ -55,6 +57,8 @@ it("reports a healthy settled month separately from both purchase estimates and 
   );
   expect(screen.queryByRole("button", { name: /Results/ })).toBeNull();
   act(() => {
+    store.dispatch(advanceThroughMonth(0));
+    store.dispatch(completeMonthAdvance(0));
     store.dispatch(close());
   });
   expect(

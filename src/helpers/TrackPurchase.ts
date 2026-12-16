@@ -75,7 +75,14 @@ export const trackPurchase =
           result.financed === financed &&
           result.month === planningMonth
         )
-          dispatch(setPlanningComparison(result));
+          dispatch(
+            setPlanningComparison({
+              ...result,
+              projectName: facility.name,
+              purchasedMinute: game.date.minute,
+              site: tileId,
+            }),
+          );
       };
       const request: OutlookRequest = {
         requestId: 1,

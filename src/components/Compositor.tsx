@@ -1,3 +1,4 @@
+import { playerSpeed } from "../helpers/PlayerSpeed";
 import { tutorialPresentation } from "./tutorials/Presentation";
 import { quitSavedGame } from "../SaveSession";
 import { coopControls } from "../multiplayer/Registry";
@@ -40,11 +41,7 @@ import MainMenuContainer from "./views/MainMenuContainer";
 import CampaignHandoverContainer from "./base/CampaignHandoverContainer";
 import SettingsContainer from "./views/SettingsContainer";
 import { navigate, navigateBack } from "../reducers/Card";
-import {
-  reprioritizeFacility,
-  setSpeed,
-  togglePauseFacility,
-} from "../reducers/Game";
+import { reprioritizeFacility, togglePauseFacility } from "../reducers/Game";
 import {
   selectTutorialActions,
   selectTutorialHiddenUi,
@@ -214,22 +211,22 @@ const shortcutHandlers = {
   PAUSED: (e?: KeyboardEvent) => {
     e?.preventDefault();
     if (!uiHidden("speed")) {
-      store.dispatch(setSpeed("PAUSED"));
+      store.dispatch(playerSpeed("PAUSED"));
     }
   },
   SLOW: () => {
     if (!uiHidden("speed")) {
-      store.dispatch(setSpeed("SLOW"));
+      store.dispatch(playerSpeed("SLOW"));
     }
   },
   NORMAL: () => {
     if (!uiHidden("speed")) {
-      store.dispatch(setSpeed("NORMAL"));
+      store.dispatch(playerSpeed("NORMAL"));
     }
   },
   FAST: () => {
     if (!uiHidden("speed")) {
-      store.dispatch(setSpeed("FAST"));
+      store.dispatch(playerSpeed("FAST"));
     }
   },
   // The toolbar already accounts for workspace padding, scale and shared clocks.

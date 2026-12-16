@@ -9,6 +9,7 @@ import {
 import {
   advanceThroughMonth,
   cancelMonthAdvance,
+  completeMonthAdvance,
   dismissFacilityCompletionPause,
   snackbarOpen,
   snackbarDiscardGroup,
@@ -246,7 +247,16 @@ export const liveClockMiddleware: Middleware<
       (after.game.date.minute >= close ||
         (receipt.verdict && receipt.verdict.outcome !== "inProgress"))
     ) {
-      api.dispatch(cancelMonthAdvance());
+      // A pause from the reducer belongs to the event, choice or construction
+      // notice. Keep Results accessible without opening over that interruption.
+      const quiet =
+        after.game.speed !== "PAUSED" &&
+        after.game.date.minute >= close &&
+        (!receipt.verdict || receipt.verdict.outcome === "inProgress") &&
+        !receipt.notices?.some(
+          (n) => n.kind === "construction" || n.kind === "upgrade",
+        );
+      api.dispatch(quiet ? completeMonthAdvance(target) : cancelMonthAdvance());
       if (!sameSoloRun(before, api.getState())) return result;
     }
     const previous = after.ui.fastForwardBlackouts;

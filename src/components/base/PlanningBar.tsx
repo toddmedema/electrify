@@ -57,7 +57,13 @@ export default function PlanningBar({
   const label = date.month + " " + date.year + " · Lowest reserve";
   const period = date.month + " " + date.year;
   const status =
-    month < current ? "Past" : month === current ? "Current" : "Forecast";
+    target !== undefined && paused
+      ? "Paused"
+      : month < current
+        ? "Past"
+        : month === current
+          ? "Current"
+          : "Forecast";
   return (
     <div className="planningBar" role="group" aria-label="Pinned month">
       {viewing ? (

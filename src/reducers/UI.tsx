@@ -103,6 +103,7 @@ export const uiSlice = createSlice({
       if (state.planningMonth !== action.payload) {
         state.planningRevision = (state.planningRevision ?? 0) + 1;
         delete state.advanceMonth;
+        delete state.completedAdvance;
         delete state.planningComparison;
       }
       state.planningMonth = action.payload;
@@ -118,8 +119,15 @@ export const uiSlice = createSlice({
       if (state.planningMonth === action.payload)
         state.advanceMonth = action.payload;
     },
+    completeMonthAdvance: (state, action: PayloadAction<number>) => {
+      if (state.advanceMonth === action.payload) {
+        delete state.advanceMonth;
+        state.completedAdvance = action.payload;
+      }
+    },
     cancelMonthAdvance: (state) => {
       delete state.advanceMonth;
+      delete state.completedAdvance;
     },
     requestEvidence: (state, action: PayloadAction<EvidenceTargetType>) => {
       const id = (state.evidenceSequence ?? 0) + 1;
@@ -224,6 +232,7 @@ export const uiSlice = createSlice({
       delete state.mapFocus;
       delete state.planningMonth;
       delete state.advanceMonth;
+      delete state.completedAdvance;
       delete state.planningComparison;
       state.evidenceRunId = (state.evidenceRunId ?? 0) + 1;
     });
@@ -321,6 +330,7 @@ export const uiSlice = createSlice({
       delete state.insightsChartExpanded;
       delete state.planningMonth;
       delete state.advanceMonth;
+      delete state.completedAdvance;
       delete state.planningComparison;
       state.evidenceRunId = (state.evidenceRunId ?? 0) + 1;
     });
@@ -369,6 +379,7 @@ export const uiSlice = createSlice({
         delete state.insightsChartExpanded;
         delete state.planningMonth;
         delete state.advanceMonth;
+        delete state.completedAdvance;
         delete state.planningComparison;
         state.evidenceRunId = (state.evidenceRunId ?? 0) + 1;
       },
@@ -413,6 +424,7 @@ export const {
   setPlanningComparison,
   advanceThroughMonth,
   cancelMonthAdvance,
+  completeMonthAdvance,
   requestEvidence,
   acknowledgeEvidence,
   setMapFocus,

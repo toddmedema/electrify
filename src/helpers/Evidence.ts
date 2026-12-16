@@ -77,7 +77,8 @@ export const openEvidence =
     if (
       typeof target === "object" &&
       target.card === "INSIGHTS" &&
-      target.planningMonth !== undefined
+      target.planningMonth !== undefined &&
+      getState().ui.advanceMonth === undefined
     )
       dispatch(setPlanningMonth(target.planningMonth));
     const name = evidenceCard(target);

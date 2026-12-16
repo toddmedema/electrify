@@ -26,3 +26,23 @@
     flex-shrink: 0;
   }
 }
+
+.projectImpact.planningOutcome {
+  overflow-x: auto;
+  th:first-child {
+    width: auto;
+    overflow-wrap: normal;
+  }
+  td:last-child {
+    background: transparent;
+    font-weight: inherit;
+  }
+  tbody tr:last-child > * {
+    font-weight: 700;
+    background: var(--bg-raised);
+    color: var(--font-color-primary);
+  }
+  @media (max-width: 480px) {
+    font-size: var(--font-size-caption);
+  }
+}

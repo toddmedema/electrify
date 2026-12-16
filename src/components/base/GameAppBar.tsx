@@ -1,3 +1,4 @@
+import { playerSpeed } from "../../helpers/PlayerSpeed";
 import { tutorialPresentation } from "../tutorials/Presentation";
 import { CouchPlayerText } from "../../couch/PlayerColor";
 import { useMoney } from "./CurrencyContext";
@@ -29,11 +30,7 @@ import {
   TUTORIAL_PRACTICE_STEP,
 } from "../../TutorialCampaign";
 import { getStore } from "../../StoreRegistry";
-import {
-  generateForecastTimeline,
-  setSpeed,
-  startTutorial,
-} from "../../reducers/Game";
+import { generateForecastTimeline, startTutorial } from "../../reducers/Game";
 import { quitSavedGame, runSaveTransition } from "../../SaveSession";
 import {
   AppStateType,
@@ -754,7 +751,7 @@ const mapDispatchToProps = (dispatch: AppDispatch): DispatchProps => {
       dispatch(navigate("SAVED_GAMES"));
     },
     onSpeedChange: (speed: SpeedType) => {
-      dispatch(setSpeed(speed));
+      dispatch(playerSpeed(speed));
     },
     onFeedback: (scenarioId) => {
       dispatch(feedbackOpen({ source: "game-menu", scenarioId }));

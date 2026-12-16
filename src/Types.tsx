@@ -2251,7 +2251,12 @@ export interface UIType {
   planningRevision?: number;
   /** A single-player run target, retained through interrupts but never saved. */
   advanceMonth?: number;
-  planningComparison?: import("./reducers/Game").BuildComparison;
+  completedAdvance?: number;
+  planningComparison?: import("./reducers/Game").BuildComparison & {
+    projectName?: string;
+    purchasedMinute?: number;
+    site?: TerritoryTileId;
+  };
   evidenceRequest?: EvidenceRequestType;
   mapFocus?: MapFocusTarget;
   evidenceSequence?: number;

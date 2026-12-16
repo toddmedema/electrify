@@ -1,9 +1,10 @@
+import { playerSpeed } from "../../helpers/PlayerSpeed";
 import * as React from "react";
 import { Button, IconButton, SnackbarContent } from "@mui/material";
 import { XIcon } from "@phosphor-icons/react/dist/csr/X";
 import type { SpeedType } from "../../Types";
 import { useAppDispatch } from "../../Store";
-import { setSpeed } from "../../reducers/Game";
+
 import AppIcon from "./AppIcon";
 import { useSwipeToDismiss } from "./SwipeDismiss";
 
@@ -50,7 +51,7 @@ export function NotificationResume({
         const button = clockButton(speed);
         const resumed = !button && speed === "ULTRA" ? "FAST" : speed;
         (button ?? clockButton(resumed))?.focus({ preventScroll: true });
-        dispatch(setSpeed(resumed));
+        dispatch(playerSpeed(resumed));
       }}
     >
       Resume

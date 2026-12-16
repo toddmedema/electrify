@@ -52,6 +52,7 @@ it("caps a catch-up batch at the settled month and retains its frozen comparison
   expect(game.monthlyHistory[0].month).toBe(1);
   expect(game.speed).toBe("PAUSED");
   expect(ui.advanceMonth).toBeUndefined();
+  expect(ui.completedAdvance).toBe(0);
   expect(ui.planningComparison).toEqual(estimate);
   store.dispatch(advanceThroughMonth(0));
   expect(store.getState().game.speed).toBe("PAUSED");

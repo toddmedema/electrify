@@ -1778,3 +1778,29 @@ for (const width of [360]) {
     });
   });
 }
+
+test("advance settles a calendar month and keeps its results available @minimum-phone", async ({
+  page,
+}) => {
+  await startGame(page, "light", 108);
+  await page.getByRole("button", { name: "Advance time" }).click();
+  const dialog = page.getByRole("dialog", { name: "Advance time" });
+  await dialog.getByRole("button", { name: "Run through Jan 2023" }).click();
+  const result = page.getByRole("dialog", { name: "Jan 2023 results" });
+  await expect(result.getByRole("row", { name: /Actual/ })).toBeVisible();
+  await expect(result.getByText("Actual", { exact: true })).toHaveCSS(
+    "overflow-wrap",
+    "normal",
+    { timeout: 1500 },
+  );
+  await result.getByRole("button", { name: "Done" }).click();
+  await expect(
+    page.getByRole("button", { name: "pause", exact: true }),
+  ).toHaveAttribute("aria-pressed", "true");
+  await expect(page.getByRole("group", { name: "Game clock" })).toHaveAttribute(
+    "data-game-minute",
+    "1440",
+  );
+  await page.getByRole("button", { name: "Results for Jan 2023" }).click();
+  await expect(result).toBeVisible();
+});
