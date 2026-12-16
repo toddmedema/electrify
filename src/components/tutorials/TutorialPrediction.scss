@@ -1,0 +1,26 @@
+.tutorialPrediction,
+.tutorialObservation {
+  margin: 4px 0 0;
+  font-size: var(--font-size-caption);
+  line-height: 1.3;
+  color: var(--font-color-secondary);
+}
+.tutorialPrediction {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  column-gap: 8px;
+  > div {
+    display: flex;
+    gap: 4px;
+  }
+  .MuiButton-root {
+    min-width: 44px;
+    min-height: 44px;
+    text-transform: none;
+    &[aria-pressed="true"] {
+      background: var(--bg-sunken);
+      box-shadow: inset 0 -2px var(--interactive-blue);
+    }
+  }
+}

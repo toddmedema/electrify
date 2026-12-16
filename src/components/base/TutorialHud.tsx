@@ -17,10 +17,12 @@ import {
   isVisibleInputElement,
   visibleControls,
 } from "../../desktop/InputNavigation";
+import TutorialPrediction from "../tutorials/TutorialPrediction";
+import type { TutorialStepId } from "../../Types";
 import { tutorialInputText } from "../tutorials/TutorialPrompt";
 
 export type PresentedTutorialStep = TutorialStepRules &
-  TutorialStepPresentation;
+  TutorialStepPresentation & { id?: TutorialStepId };
 
 export interface TutorialHudProps {
   desktop: boolean;
@@ -1106,6 +1108,7 @@ export default function TutorialHud({
               </Button>
             )}
           </div>
+          <TutorialPrediction step={step.id} reviewing={reviewing} />
         </div>
       </div>
 
