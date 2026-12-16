@@ -7,7 +7,10 @@ import { steamSessionServices } from "./SteamSessionServices";
 import SavesDialog from "./SavesDialog";
 
 const sessions: MultiplayerSession[] = [];
-afterEach(() => sessions.splice(0).forEach((session) => session.dispose()));
+afterEach(() => {
+  sessions.splice(0).forEach((session) => session.dispose());
+  jest.useRealTimers();
+});
 
 const slot = (id: string, players: string[]) => ({
   id,
@@ -92,12 +95,12 @@ test("each save is named for its players and offers a plain Load", async () => {
 });
 
 test("Delete removes a save at once, without exporting or asking again", async () => {
-  const user = userEvent.setup();
+  jest.useFakeTimers();
+  const user = userEvent.setup({ advanceTimers: jest.advanceTimersByTime });
   const { requests } = await showSaves();
   // Let the opening animation finish, so its own focus move cannot stand in for the delete's.
-  await waitFor(() =>
-    expect(screen.getAllByRole("button", { name: "Load" })[0]).toHaveFocus(),
-  );
+  await act(async () => jest.runOnlyPendingTimers());
+  expect(screen.getAllByRole("button", { name: "Load" })[0]).toHaveFocus();
   await user.click(
     screen.getByRole("button", { name: "Actions for Ada, Grace" }),
   );
