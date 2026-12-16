@@ -1,0 +1,148 @@
+import * as React from "react";
+import type {
+  FacilityShoppingType,
+  GameType,
+  TerritoryId,
+  TerritoryTileId,
+} from "../../Types";
+import { getDateFromMinute, MINUTES_PER_MONTH } from "../../helpers/DateTime";
+import {
+  formatForecastWatts,
+  formatForecastWattHours,
+} from "../../helpers/Format";
+import { currentTick } from "../../helpers/GameSelectors";
+import { useMoney } from "./CurrencyContext";
+import { signature } from "./DeferredProjection";
+import { forecastWorkerSnapshot } from "./ForecastWorkerSnapshot";
+import type {
+  OutlookReply,
+  OutlookRequest,
+  OutlookResults,
+} from "./OutlookForecast";
+import { createOutlookWorker } from "./OutlookWorkerClient";
+import { useWorkerRequest } from "./useWorkerRequest";
+import "./ProjectImpact.scss";
+
+type Comparison = NonNullable<OutlookResults["buildComparison"]>;
+
+export default function ProjectImpact({
+  game,
+  facility,
+  financed,
+  planningMonth,
+  territoryId,
+  tileId,
+  onReadyChange,
+}: {
+  game: GameType;
+  facility: FacilityShoppingType;
+  financed: boolean;
+  planningMonth?: number;
+  territoryId?: TerritoryId;
+  tileId?: TerritoryTileId;
+  onReadyChange?: (ready: boolean) => void;
+}) {
+  const { formatMoneyConcise: money } = useMoney();
+  // Reuse the planning projection's revision across ordinary live ticks.
+  // Pausing takes a new snapshot at the exact purchase time and balance.
+  const revision = signature(game);
+  const run = game.runIdentity ?? game.location ?? game.monthlyHistory;
+  const tick = game.speed === "PAUSED" ? currentTick(game) : undefined;
+  const snapshot = React.useMemo(
+    () => forecastWorkerSnapshot(game),
+    [revision, run, tick?.minute, tick?.cash, tick?.customers], // eslint-disable-line react-hooks/exhaustive-deps
+  );
+  const state = useWorkerRequest<OutlookRequest, OutlookReply, Comparison>(
+    {
+      key: JSON.stringify([
+        facility,
+        territoryId,
+        tileId,
+        financed,
+        planningMonth,
+      ]),
+      scope: snapshot,
+      message: (requestId) => ({
+        requestId,
+        kind: "buildComparison",
+        game: snapshot,
+        facility,
+        territoryId,
+        tileId,
+        comparison: { financed, planningMonth },
+      }),
+    },
+    {
+      createWorker: createOutlookWorker,
+      debounceMs: 100,
+      // Two long-horizon projections must never run synchronously on the player thread.
+      read: ({ result, error }) =>
+        !error &&
+        typeof result === "object" &&
+        "baseline" in result &&
+        "commissionedMinute" in result &&
+        result.financed === financed
+          ? { result }
+          : undefined,
+    },
+  );
+  const ready = state.status === "ready";
+  React.useLayoutEffect(() => onReadyChange?.(ready), [ready, onReadyChange]);
+  if (state.status !== "ready")
+    return (
+      <p role="status" className="projectImpact">
+        {state.status === "error"
+          ? "The project forecast is unavailable."
+          : "Comparing plans…"}
+      </p>
+    );
+  const { baseline, proposed, month, commissionedMinute } = state.result;
+  const when = (minute: number) => {
+    const date = getDateFromMinute(minute, game.startingYear);
+    return `${date.month} ${date.year}`;
+  };
+  const late = commissionedMinute >= (month + 1) * MINUTES_PER_MONTH;
+  const partial = !late && commissionedMinute > month * MINUTES_PER_MONTH;
+  return (
+    <section className="projectImpact" aria-label="Project forecast">
+      <table>
+        <caption>
+          {when(month * MINUTES_PER_MONTH)} forecast ·{" "}
+          {financed ? "Financed" : "Cash purchase"}
+        </caption>
+        <thead>
+          <tr>
+            <th scope="col">Grid</th>
+            <th scope="col">Current plan</th>
+            <th scope="col">With project</th>
+          </tr>
+        </thead>
+        <tbody>
+          <tr>
+            <th scope="row">Lowest reserve</th>
+            <td>{formatForecastWatts(baseline.minimumMarginW)}</td>
+            <td>{formatForecastWatts(proposed.minimumMarginW)}</td>
+          </tr>
+          <tr>
+            <th scope="row">Unserved energy</th>
+            <td>{formatForecastWattHours(baseline.unservedWh)}</td>
+            <td>{formatForecastWattHours(proposed.unservedWh)}</td>
+          </tr>
+          <tr>
+            <th scope="row">Closing cash</th>
+            <td>{money(baseline.closingCash)}</td>
+            <td>{money(proposed.closingCash)}</td>
+          </tr>
+        </tbody>
+      </table>
+      <p className={late || partial ? "projectImpactWarning" : undefined}>
+        Online {when(commissionedMinute)}.
+        {late
+          ? " Too late to supply power in the forecast month."
+          : partial
+            ? " Available for only part of the forecast month."
+            : ""}
+      </p>
+    </section>
+  );
+}

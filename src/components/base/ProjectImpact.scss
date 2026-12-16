@@ -1,0 +1,43 @@
+.projectImpact {
+  margin: 12px 0;
+  font-size: var(--font-size-body2);
+  color: var(--font-color-primary);
+  table {
+    width: 100%;
+    border-collapse: collapse;
+    font-variant-numeric: tabular-nums;
+    table-layout: fixed;
+  }
+  caption {
+    padding-block: 8px;
+    text-align: left;
+    font-weight: 700;
+  }
+  th,
+  td {
+    padding: 8px 4px;
+    text-align: right;
+    overflow-wrap: anywhere;
+    border-bottom: 1px solid var(--border-subtle);
+  }
+  th:first-child {
+    text-align: left;
+  }
+  th {
+    font-weight: 500;
+    color: var(--font-color-faded);
+  }
+  td:last-child {
+    font-weight: 700;
+    background: var(--bg-raised);
+  }
+  p {
+    margin: 8px 0 0;
+  }
+  .projectImpactWarning {
+    color: var(--warning-on-fill);
+    background: var(--warning-fill);
+    border-radius: var(--radius-sm);
+    padding: 8px;
+  }
+}

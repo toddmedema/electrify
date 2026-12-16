@@ -1,0 +1,111 @@
+import { act, render, screen, within } from "@testing-library/react";
+import { GENERATORS } from "../../data/Facilities";
+import { MINUTES_PER_MONTH } from "../../helpers/DateTime";
+import { createGame } from "../../testing/Simulator";
+import {
+  computeOutlook,
+  OutlookRequest,
+  OutlookReply,
+} from "./OutlookForecast";
+import ProjectImpact from "./ProjectImpact";
+
+interface StubWorker {
+  postMessage: jest.Mock<void, [OutlookRequest]>;
+  terminate: jest.Mock;
+  onmessage?: (event: { data: OutlookReply }) => void;
+}
+const workers: StubWorker[] = [];
+const flush = () => act(() => jest.advanceTimersByTime(100));
+beforeEach(() => {
+  jest.useFakeTimers();
+  workers.length = 0;
+  jest
+    .spyOn(jest.requireMock("./OutlookWorkerClient"), "createOutlookWorker")
+    .mockImplementation(() => {
+      const worker = { postMessage: jest.fn(), terminate: jest.fn() };
+      workers.push(worker);
+      return worker;
+    });
+});
+afterEach(() => {
+  jest.restoreAllMocks();
+  jest.useRealTimers();
+});
+
+it("drops old estimates when payment or month changes and reports late opening", () => {
+  const game = createGame({ scenarioId: 100, seed: 12345 });
+  const facility = GENERATORS(game, 50e6, [], []).find(
+    (f) => f.name === "Natural Gas Peaker",
+  )!;
+  const view = (financed: boolean, planningMonth: number) => (
+    <ProjectImpact
+      game={game}
+      facility={facility}
+      financed={financed}
+      planningMonth={planningMonth}
+    />
+  );
+  const { rerender } = render(view(false, 1));
+  flush();
+  const { requestId, comparison } = workers[0].postMessage.mock.calls[0][0];
+  expect(comparison).toEqual({ financed: false, planningMonth: 1 });
+  const baseline = { minimumMarginW: -10e6, unservedWh: 1e9, closingCash: 3e6 };
+  const result = {
+    baseline,
+    proposed: { ...baseline, closingCash: 1e6 },
+    month: 1,
+    commissionedMinute: 2 * MINUTES_PER_MONTH,
+    financed: false,
+  };
+  const deliver = () =>
+    act(() => workers[0].onmessage?.({ data: { requestId, result } }));
+  deliver();
+  expect(screen.getByText(/Too late to supply/)).toBeVisible();
+  const table = screen.getByRole("table", {
+    name: /Feb 2020 forecast · Cash purchase/,
+  });
+  expect(
+    within(table).getByRole("row", { name: /Closing cash/ }),
+  ).toHaveTextContent(/\$3M.*\$1M/);
+  rerender(view(true, 1));
+  expect(table).not.toBeInTheDocument();
+  flush();
+  deliver();
+  expect(screen.queryByRole("table")).toBeNull();
+  expect(workers[1].postMessage.mock.calls[0][0].comparison).toEqual({
+    financed: true,
+    planningMonth: 1,
+  });
+  rerender(view(true, 2));
+  flush();
+  const latest = workers[2].postMessage.mock.calls[0][0];
+  expect(latest.comparison).toEqual({ financed: true, planningMonth: 2 });
+  act(() =>
+    workers[2].onmessage?.({
+      data: { requestId: latest.requestId, error: true },
+    }),
+  );
+  expect(screen.getByRole("status")).toHaveTextContent(/unavailable/);
+});
+
+it("compares the selected calendar month with the chosen financing in the worker", () => {
+  const game = createGame({ scenarioId: 100, seed: 12345 });
+  const facility = GENERATORS(game, 50e6, [], []).find(
+    (f) => f.name === "Natural Gas Peaker",
+  )!;
+  const compare = (financed: boolean) =>
+    computeOutlook(
+      "buildComparison",
+      game,
+      facility,
+      undefined,
+      undefined,
+      undefined,
+      { financed, planningMonth: 13 },
+    )!;
+  const cash = compare(false);
+  const loan = compare(true);
+  expect(loan.month).toEqual(13);
+  expect(loan.baseline).toEqual(cash.baseline);
+  expect(loan.proposed.closingCash).not.toEqual(cash.proposed.closingCash);
+});
