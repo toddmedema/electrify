@@ -465,6 +465,22 @@ it("starts every regional map with two vacant connected sites even without a fle
     expectConnectedBuildSites({ ...empty, location });
 });
 
+it("charges the outlying rate for a detached SF parcel", () => {
+  const game = {
+    ...createGame({ scenarioId: 106, seed: 931 }),
+    location: cities.SF,
+    facilities: [],
+  };
+  const views = regionalMapViews(game);
+  const parcel = views.find(({ tile }) => tile.id === "frontier:2:0")!.tile;
+  expect(parcel.terrain).toBe("plains");
+  const project = { name: "Solar", fuel: "Sun", peakW: 1e6 } as const;
+  const land = (id?: typeof parcel.id) =>
+    getBuildFacilityQuote(game, project, undefined, id)!.landCost;
+  expect(land()).toBeGreaterThan(0);
+  expect(land(parcel.id)).toBe(land());
+});
+
 it("connects every urban hex contiguous with the city grid across the catalogue", () => {
   const game = createGame({ scenarioId: 106, seed: 931 });
   for (const location of Object.values(cities)) {
