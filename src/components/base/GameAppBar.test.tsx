@@ -69,7 +69,7 @@ beforeEach(() => {
   window.matchMedia = (query: string) => ({
     ...originalMatchMedia(query),
     matches:
-      ((query.includes("min-width:1300px") ||
+      ((query.includes("min-width:900px") ||
         query.includes("min-width:1120px") ||
         query.includes("min-width:700px")) &&
         mockDesktop) ||
@@ -538,7 +538,7 @@ describe("GameAppBar", () => {
         ({
           ...matchMedia(query),
           get matches() {
-            return /min-width:(1120|1300)px/.test(query) && wide;
+            return /min-width:(1120|900)px/.test(query) && wide;
           },
           addListener: (listener: () => void) => listeners.add(listener),
           removeListener: (listener: () => void) => listeners.delete(listener),

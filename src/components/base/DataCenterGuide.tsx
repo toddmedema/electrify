@@ -21,7 +21,7 @@ import { formatWatts } from "../../helpers/Format";
 import { navigate } from "../../reducers/Card";
 import { setSpeed } from "../../reducers/Game";
 import { delta as uiDelta } from "../../reducers/UI";
-import { isSideToolLayout } from "../../Globals";
+import { isDesktopScreen } from "../../Globals";
 import TutorialHud, { type PresentedTutorialStep } from "./TutorialHud";
 import TutorialPrompt from "../tutorials/TutorialPrompt";
 
@@ -272,7 +272,7 @@ export default function DataCenterGuide() {
   return (
     <div data-data-center-guide="true" style={{ display: "contents" }}>
       <TutorialHud
-        desktop={isSideToolLayout()}
+        desktop={isDesktopScreen()}
         step={steps[step]}
         stepIndex={step}
         totalSteps={steps.length}

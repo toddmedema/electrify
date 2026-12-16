@@ -945,7 +945,7 @@ test("closing a tool keeps Trade waiting for Fleet selection", async ({
   page,
 }) => {
   await startMission(page, 112);
-  const floating = page.viewportSize()!.width >= 1024;
+  const floating = page.viewportSize()!.width >= 900;
   const fleet = page.getByRole("region", { name: "Fleet", exact: true });
   const agreements = page.getByRole("region", {
     name: "Trade",
@@ -970,7 +970,7 @@ test("selecting Fleet explains Trade, then focuses the import clock", async ({
   page,
 }) => {
   await startMission(page, 112);
-  const floating = page.viewportSize()!.width >= 1024;
+  const floating = page.viewportSize()!.width >= 900;
   const fleet = page.getByRole("region", { name: "Fleet", exact: true });
   if (floating) await openFleetBesideAgreements(page);
   await signValleyAgreement(page);
@@ -1000,7 +1000,7 @@ test("an open tile keeps Trade waiting until Fleet is revealed", async ({
   page,
 }) => {
   await startMission(page, 112);
-  const floating = page.viewportSize()!.width >= 1024;
+  const floating = page.viewportSize()!.width >= 900;
   const fleet = page.getByRole("region", { name: "Fleet", exact: true });
   const closeAgreements = page.getByRole("button", {
     name: "Close Trade",
@@ -1169,7 +1169,7 @@ test("Mission 7 · sign a trade and find live imports in Fleet", async ({
 }) => {
   await page.emulateMedia({ reducedMotion: "reduce" });
   await startMission(page, 112);
-  const floating = page.viewportSize()!.width >= 1024;
+  const floating = page.viewportSize()!.width >= 900;
   const fleet = page.getByRole("region", { name: "Fleet", exact: true });
   if (floating) {
     await action(page, "Fleet");

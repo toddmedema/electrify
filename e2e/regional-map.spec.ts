@@ -815,7 +815,7 @@ test("tapping a construction completion centers and highlights the facility with
 test("the regional desktop rail opens the same site picker as the Build dock", async ({
   page,
 }, { project }) => {
-  test.skip(project.use.hasTouch || page.viewportSize()!.width < 1024);
+  test.skip(project.use.hasTouch || page.viewportSize()!.width < 900);
   await startRegionalGame(page);
   const rail = regionalMap(page).getByRole("complementary", {
     name: "Build facilities",
@@ -936,7 +936,7 @@ test("map layers align with the desktop dock and clear the flush phone dock", as
     expect(dockBox!.y - bottom(layersBox!)).toBeGreaterThanOrEqual(8);
     await expect(dock).toHaveCSS("border-top-width", "0px");
     await expect(dock).toHaveCSS("box-shadow", "none");
-  } else if (width >= 1024) {
+  } else if (width >= 900) {
     expect(bottom(layersBox!)).toBeCloseTo(bottom(dockBox!));
     expect(layersBox!.x - right(dockBox!)).toBeGreaterThanOrEqual(8);
   } else {

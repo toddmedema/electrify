@@ -912,7 +912,7 @@ for (const { count, fixedSeed } of [
         }
       }
       // Leave the match paused while rendering four maps and completing the build.
-      if (!info.project.use.isMobile && buyer.viewportSize()!.width >= 1024) {
+      if (!info.project.use.isMobile && buyer.viewportSize()!.width >= 900) {
         const fleet = await openFleet(buyer);
         const rail = territorialMap(buyer).getByRole("complementary", {
           name: "Build facilities",

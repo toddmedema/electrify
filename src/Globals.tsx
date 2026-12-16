@@ -199,43 +199,22 @@ if (typeof window !== "undefined") {
   window.addEventListener("orientationchange", invalidate);
 }
 
-/** From this width the desktop-only speed and full fleet layout are available. */
-export const SIDE_LAYOUT_MIN_WIDTH = 1300;
-/** From this width the workspace can use the wide map layout and floating tools. */
-export const SIDE_TOOL_MIN_WIDTH = 1024;
-export const SIDE_LAYOUT_MEDIA = `(min-width:${SIDE_LAYOUT_MIN_WIDTH}px)`;
+/** MUI md. Keep in sync with $desktop_breakpoint in _layout-tokens.scss. */
+export const SIDE_TOOL_MIN_WIDTH = 900;
+export const SIDE_LAYOUT_MEDIA = `(min-width:${SIDE_TOOL_MIN_WIDTH}px)`;
 
 export function isBigScreen(): boolean {
   return getViewportWidth() >= 700;
 }
 
-/** Wide enough for the wide map layout. */
-export function isSideToolLayout(): boolean {
+export function isDesktopScreen(): boolean {
   return getViewportWidth() >= SIDE_TOOL_MIN_WIDTH;
 }
 
-/**
- * Wide enough for the full fleet layout and the fastest speed.
- * Keep in sync with $desktop_breakpoint in app.scss.
- */
-export function isDesktopScreen(): boolean {
-  return getViewportWidth() >= SIDE_LAYOUT_MIN_WIDTH;
-}
-
-/**
- * Whether the in-game cards render as panes side by side -- with the app bar, and below the
- * desktop breakpoint the bottom nav, supplied by the layout around them -- rather than as one
- * full-screen card carrying its own chrome.
- *
- * True from $pane_breakpoint up: between there and the desktop breakpoint the layout is
- * Facilities pinned beside Insights or Events. Narrower portrait tablets keep the single-pane
- * navigation because a facility row and its controls do not fit in the default split. Unfolded
- * foldables are the exception: at least 700x600 and near-square, each pane still gets about a
- * phone's width. Keep in sync with $pane_media in app.scss.
- */
+/** Desktop and near-square unfolded devices have room for side-by-side panes. */
 export function isPaneLayout(): boolean {
   const width = getViewportWidth();
-  if (width >= 1024) {
+  if (width >= SIDE_TOOL_MIN_WIDTH) {
     return true;
   }
   const height = getViewportHeight();

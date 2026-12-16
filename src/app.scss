@@ -4687,7 +4687,7 @@ html[data-theme="dark"] .base_main #menuCard {
   }
 }
 // A narrow side tool holds three metrics a row; six tracks let a short last row still fill it.
-@media (min-width: 1024px) {
+@media (min-width: $desktop_breakpoint) {
   @container game-tool (max-width: 479px) {
     .buildOptionMetrics {
       grid-template-columns: repeat(6, minmax(0, 1fr)) !important;
@@ -5283,7 +5283,7 @@ img[src$="/transmission.svg"] {
   }
 }
 // Tablets have room for words, so the readout sits beside the mission instead of icon-only.
-@media (min-width: 600px) and (max-width: 1023px) {
+@media (min-width: 600px) and (max-width: ($desktop_breakpoint - 1px)) {
   .gameStatusBar {
     display: flex;
     flex-wrap: nowrap;
@@ -6054,7 +6054,7 @@ option {
     }
   }
 
-  @media (min-width: 1024px) {
+  @media (min-width: $desktop_breakpoint) {
     @container game-tool (max-width: 479px) {
       // Trade cards have four short measures, best read in a pair of equal rows.
       .powerAgreement .buildOptionMetrics {

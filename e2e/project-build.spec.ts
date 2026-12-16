@@ -385,10 +385,39 @@ for (const theme of ["light", "dark"] as const) {
   });
 }
 
+test("reviews a connection and project from the same tile", async ({
+  page,
+}) => {
+  await start(page, "dark");
+  const game = (await readSavedGame(page))!;
+  const site = regionalMapViews(game).find(
+    ({ tile, reserved, connectable }) =>
+      !reserved && connectable && tile.terrain === "hills",
+  )!.tile;
+  await selectTerritoryMapTile(page, site);
+  const surface = page.locator(".tileWorkspaceSurface:visible");
+  const combined = surface.getByRole("button", {
+    name: "Connect & build",
+    exact: true,
+  });
+  await expect(combined).toBeInViewport({ ratio: 1 });
+  await combined.click();
+  await surface
+    .getByRole("button", { name: "Review purchase of Wind", exact: true })
+    .click();
+  await expect(
+    surface.getByRole("button", { name: /^Connect & build ·/ }),
+  ).toBeVisible();
+  await expect(page.locator(`[data-map-target="${site.id}"]`)).toHaveAttribute(
+    "aria-pressed",
+    "true",
+  );
+});
+
 test("plans a project from a connected tile inspector", async ({ page }) => {
   const network = await start(page, "light");
   const game = (await readSavedGame(page))!;
-  // Land beside the wiring offers a connection, never a project.
+  // Unconnected land needs a connection before a standalone build.
   const unconnected = regionalMapViews(game).find(
     ({ tile, reserved, connectable }) =>
       !reserved && connectable && clearOfCities(game)(tile),

@@ -1029,6 +1029,18 @@ function TileNetwork(props: Props) {
                   quote.buildMonths !== undefined &&
                   ` · ${formatConnectionDuration(quote.buildMonths)}`}
               </Button>
+              {buildAllowed &&
+                !view.reserved &&
+                !view.facility &&
+                tileHasConstructionTechnology(tile) && (
+                  <Button
+                    variant="outlined"
+                    disabled={pendingIds.size > 0 || projectPending}
+                    onClick={() => startProject(view)}
+                  >
+                    Connect &amp; build
+                  </Button>
+                )}
               {!territorial && quote.buildMonths !== undefined && (
                 <Typography variant="body2">
                   {formatConnectionDuration(quote.buildMonths)} to connect

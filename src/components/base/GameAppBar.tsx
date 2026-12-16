@@ -12,7 +12,7 @@ import { projectionSignature } from "../../helpers/Projection";
 import { TICK_MINUTES } from "../../Constants";
 import { formatNumber } from "../../helpers/Format";
 import { navigate } from "../../reducers/Card";
-import { SIDE_LAYOUT_MEDIA, SIDE_LAYOUT_MIN_WIDTH } from "../../Globals";
+import { SIDE_LAYOUT_MEDIA, SIDE_TOOL_MIN_WIDTH } from "../../Globals";
 import {
   getNextTutorial,
   getScenario,
@@ -334,8 +334,7 @@ export function GameAppBar(props: Props) {
    * entirely on the frames in between, which is where a good quarter of the frame budget went.
    */
   const desktop = workspace
-    ? workspace.effectiveWidth >= SIDE_LAYOUT_MIN_WIDTH ||
-      !!window.electrifyCouch
+    ? workspace.effectiveWidth >= SIDE_TOOL_MIN_WIDTH || !!window.electrifyCouch
     : wideSpeedControls;
   const speedDisabled = !!(
     multiplayer?.ending ||

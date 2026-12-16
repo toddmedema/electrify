@@ -177,7 +177,7 @@ for (const theme of ["light"] as const) {
       ["fast speed", 1.2],
       ["pause", 0.25],
     ];
-    // Reach the existing 1300 px 24× breakpoint through the actual responsive UI.
+    // Reach the 900 px 24× breakpoint through the actual responsive UI.
     const originalViewport = page.viewportSize()!;
     if (originalViewport.width >= 700)
       await page.setViewportSize({ ...originalViewport, width: 1440 });
