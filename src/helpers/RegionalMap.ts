@@ -1200,12 +1200,9 @@ export function regionalMapViews(
       facility,
       operatingFacility: facility,
       buildSite:
-        buildSites.has(tile.id) ||
-        (bought &&
-          wired &&
-          !facility &&
-          !reserved.has(tile.id) &&
-          buildingLand(tile)),
+        buildingLand(tile) &&
+        (buildSites.has(tile.id) ||
+          (bought && wired && !facility && !reserved.has(tile.id))),
       reserved: !!facility || reserved.has(tile.id),
       reservoirSite: reshaped.has(tile.id),
       visibilityDistance: fade(tile),
