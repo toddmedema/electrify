@@ -71,6 +71,7 @@ export type DesktopInputAction =
   | "back"
   | "menu"
   | "menuAlt"
+  | "select"
   | "pause"
   | "speedUp"
   | "speedDown"
@@ -94,6 +95,8 @@ export interface DesktopInputFrame {
   actions: DesktopInputAction[];
   /** Axes use screen coordinates. An empty sample indicates both sticks are neutral. */
   sticks?: Partial<Record<DesktopInputStick, DesktopStickPosition>>;
+  /** False when the controller needs digital navigation even in Build. */
+  navigationStickAvailable?: boolean;
   /** A sampled D-pad horizontal hold, including zero on release. */
   dpadHorizontal?: -1 | 0 | 1;
   glyphs: Partial<

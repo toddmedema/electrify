@@ -152,6 +152,24 @@ for (const theme of ["dark"] as const) {
         exact: false,
       }),
     ).toBeVisible();
+    await expect(page.locator('[class*="-exit-active"]')).toHaveCount(0);
+    const logo = await page
+      .getByRole("combobox", { name: /Company logo/ })
+      .boundingBox();
+    const start = await page
+      .getByRole("button", { name: "Start campaign", exact: true })
+      .boundingBox();
+    for (const box of [logo!, start!]) {
+      expect(
+        Math.abs(
+          box.x + box.width / 2 - (catalogColumn!.x + catalogColumn!.width / 2),
+        ),
+      ).toBeLessThanOrEqual(1);
+    }
+    expect(start!.y).toBeGreaterThanOrEqual(logo!.y + logo!.height);
+    expect(start!.y + start!.height).toBeLessThanOrEqual(
+      (await page.getByText("Your CEO terms").boundingBox())!.y,
+    );
     const difficulty = page.getByRole("group", {
       name: "Difficulty",
       exact: true,

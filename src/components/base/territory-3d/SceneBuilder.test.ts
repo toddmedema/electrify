@@ -2,8 +2,15 @@ import type { MapInstance } from "./Types";
 import type { CityGrowthSector } from "../../../helpers/CityDemand";
 import { STORAGE } from "../../../data/Facilities";
 import { createGame } from "../../../testing/Simulator";
+import {
+  COOP_TEST_SPEC,
+  coopSeats,
+} from "../../../testing/MultiplayerFixtures";
+import { getSimLocation, loadSimData } from "../../../testing/SimData";
+import { multiplayerTerritoryViews } from "../../../helpers/MultiplayerTerritory";
+import { newMatchSpec } from "../../../multiplayer/WorkerProtocol";
+import { createWorld, roomView } from "../../../multiplayer/World";
 import { regionalMapViews } from "../../../helpers/RegionalMap";
-import { territoryTileViews } from "../../../helpers/TerritoryMapState";
 import { isStorage } from "../../../Types";
 import type { StorageOperatingType } from "../../../Types";
 import * as facilityStatus from "../FacilityMapStatus";
@@ -13,11 +20,16 @@ import { facilityContactModel } from "./ContactShadows";
 import { MeshBuilder } from "./MeshBuilder";
 import { SceneBuilder, structureKind } from "./SceneBuilder";
 import type { MapModel } from "./Types";
-import { GROUND_HEX_CORNERS, tilePosition3D } from "./Projection";
+import {
+  CAMERA_COS,
+  CAMERA_SIN,
+  GROUND_HEX_CORNERS,
+  tilePosition3D,
+} from "./Projection";
 import { surfaceClearance, surfaceHeight } from "./SurfaceHeight";
-import { VALLEY_BOARD } from "../../../data/TerritoryTiles";
 import { getTerrainModel } from "./TerrainModels";
 import { getStructureModel } from "./StructureModels";
+import { isDryRiverLot } from "./CityRiverBank";
 import { buildOwnershipBorder, buildSelectionBorder } from "./BorderGeometry";
 import { TERRITORY_OWNER_PALETTE } from "../TerritoryMapLayout";
 import { buildWildfireEmitters, isBurningTerrain } from "./WildfireFront";
@@ -1191,6 +1203,32 @@ function minimumWireClearance(
   return clearance;
 }
 
+/**
+ * A mountain ringed by dry land on the seed-188 regional board, and that board's tiles. Water
+ * neighbors draw their own banks, so they aren't the rock this checks the feeder against.
+ */
+function mountainWithNeighbors() {
+  const board = regionalMapViews(
+    createGame({ scenarioId: 116, seed: 188 }),
+  ).map(({ tile }) => tile);
+  const mountain = board.find(
+    (tile) =>
+      tile.terrain === "mountain" &&
+      HEX_NEIGHBORS.every(([dq, dr]) =>
+        board.some(
+          ({ q, r, terrain }) =>
+            q === tile.q + dq &&
+            r === tile.r + dr &&
+            terrain !== "river" &&
+            terrain !== "lake" &&
+            terrain !== "ocean",
+        ),
+      ),
+  );
+  if (!mountain) throw new Error("Expected an interior mountain tile");
+  return { board, mountain };
+}
+
 describe.each([
   { name: "Wind", fuel: "Wind", peakW: 120e6 },
   { name: "Solar", fuel: "Sun", peakW: 60e6 },
@@ -1198,10 +1236,8 @@ describe.each([
   test.each(HEX_NEIGHBORS)(
     "land above surrounding rock and clear the terrain toward neighbor (%i, %i)",
     (dq, dr) => {
-      const mountain = VALLEY_BOARD.find(
-        ({ id }) => id === "valley-electric:site-7",
-      )!;
-      const adjacent = VALLEY_BOARD.find(
+      const { board, mountain } = mountainWithNeighbors();
+      const adjacent = board.find(
         ({ q, r }) => q === mountain.q + dq && r === mountain.r + dr,
       )!;
       const site: TerritoryTileView = {
@@ -1220,7 +1256,7 @@ describe.each([
       });
       const wires = hexWires([mountain, adjacent], () => true);
       const build = (minute: number) =>
-        builder.build([site, neighbor], VALLEY_BOARD, wires, minute, "run");
+        builder.build([site, neighbor], board, wires, minute, "run");
       const scene = build(0);
       const grounds = scene.filter(({ id }) => id.startsWith("terrain:"));
       const wire = scene.find(({ id }) => id === "wires:0")!;
@@ -1545,7 +1581,7 @@ test("the selection mesh places two backed dashes on all six hex edges", () => {
 
 function operatingView() {
   const game = createGame({ scenarioId: 116, seed: 188 });
-  const view = territoryTileViews(game).find((tile) => tile.operatingFacility)!;
+  const view = regionalMapViews(game).find((tile) => tile.operatingFacility)!;
   const facility = view.operatingFacility!;
   facility.yearsToBuildLeft = 0;
   facility.currentW = 20e6;
@@ -1838,6 +1874,291 @@ it.each([10e6, 200e6, 600e6])(
   },
 );
 
+it.each(["standard", "high"] as const)(
+  "keeps the %s dam and powerhouse inside their hex throughout construction",
+  (graphicsQuality) => {
+    const builder = new SceneBuilder({
+      graphicsQuality,
+      terrain: getTerrainModel,
+      structure: (kind, growth, size, stage, terrain) =>
+        getStructureModel(kind, growth, size, stage, terrain, graphicsQuality),
+    });
+    const site = view();
+    site.tile = { ...site.tile, terrain: "river" };
+    for (const [q, r] of HEX_NEIGHBORS) {
+      const coast = { ...view(1).tile, q, r, terrain: "ocean" as const };
+      const tiles = [site.tile, coast];
+      for (const peakW of [10e6, 200e6, 600e6]) {
+        for (const yearsToBuildLeft of [1, 0.7, 0.45, 0.15, 0]) {
+          const [dam] = builder
+            .build(
+              [
+                {
+                  ...site,
+                  facility: {
+                    name: "Hydro",
+                    fuel: "Hydro",
+                    peakW,
+                    yearsToBuild: 1,
+                    yearsToBuildLeft,
+                  },
+                },
+              ],
+              tiles,
+              [],
+              0,
+              "run",
+            )
+            .filter(({ id }) => id.startsWith("structure:"));
+          expect(dam).toBeDefined();
+          let farthest = 0;
+          for (const { mesh, position, flowAmplitude } of dam.model.parts) {
+            for (let i = 0; i < mesh.positions.length; i += 3) {
+              for (const phase of [-1, 1]) {
+                const x = Math.abs(
+                  mesh.positions[i] +
+                    dam.position[0] +
+                    (position?.[0] ?? 0) +
+                    phase * (flowAmplitude?.[0] ?? 0),
+                );
+                const z =
+                  mesh.positions[i + 2] +
+                  dam.position[2] +
+                  (position?.[2] ?? 0) +
+                  phase * (flowAmplitude?.[2] ?? 0);
+                const y =
+                  mesh.positions[i + 1] +
+                  dam.position[1] +
+                  (position?.[1] ?? 0) +
+                  phase * (flowAmplitude?.[1] ?? 0);
+                const extent = (z: number) =>
+                  x / 2 + (Math.abs(z) * Math.sqrt(3)) / 2;
+                farthest = Math.max(
+                  farthest,
+                  x,
+                  extent(z),
+                  extent(z - (y * CAMERA_COS) / CAMERA_SIN),
+                );
+              }
+            }
+          }
+          expect(farthest).toBeLessThanOrEqual(0.500001);
+        }
+      }
+    }
+  },
+);
+
+it("banks both ends of the Burlington dam on the generated Lake Champlain map", () => {
+  const game = createGame({ scenarioId: 116, seed: 0x40000000 });
+  const views = regionalMapViews(game);
+  const dam = views.find(
+    ({ operatingFacility }) => operatingFacility?.fuel === "Hydro",
+  )!;
+  expect(dam.tile.id).toBe("frontier:0:-1");
+  const builder = new SceneBuilder({
+    terrain: getTerrainModel,
+    structure: getStructureModel,
+  });
+  const scene = builder.build(
+    [dam],
+    views.map(({ tile }) => tile),
+    [],
+    0,
+    "run",
+    undefined,
+    views,
+  );
+  const ground = scene.find(({ id }) => id === `terrain:${dam.tile.id}`)!;
+  const bearing = (5 * Math.PI) / 6;
+  const shorelineAt = (across: number, downstream: number) =>
+    surfaceHeight(
+      ground.model,
+      across * Math.cos(bearing) + downstream * Math.sin(bearing),
+      -across * Math.sin(bearing) + downstream * Math.cos(bearing),
+    );
+  expect(shorelineAt(-0.185, 0.24)).toBeGreaterThan(0.003);
+  expect(shorelineAt(0.185, 0.24)).toBeGreaterThan(0.003);
+  expect(shorelineAt(0, 0.24)).toBe(0);
+  expect(dam.tile).toHaveProperty("damOutlet", 0);
+  const banks = HEX_NEIGHBORS.flatMap(([dq, dr], edge) =>
+    (dam.tile.damBankMask ?? 0) & (1 << edge)
+      ? views.filter(
+          ({ tile }) =>
+            tile.q === dam.tile.q + dq && tile.r === dam.tile.r + dr,
+        )
+      : [],
+  );
+  expect(banks).toHaveLength(2);
+  expect(banks.map(({ tile }) => tile.terrain)).toEqual(["hills", "plains"]);
+});
+
+it("drives the connected lake upstream of a dam from a single reservoir level", () => {
+  const builder = new SceneBuilder({
+    terrain: getTerrainModel,
+    structure: getStructureModel,
+  });
+  const { facility } = operatingView();
+  if (isStorage(facility)) throw new Error("Expected a starting generator");
+  const hydro = {
+    ...facility,
+    fuel: "Hydro" as const,
+    reservoirCapacityWh: 100,
+    reservoirWh: 27,
+  };
+  const water = (
+    q: number,
+    r: number,
+    terrain: "lake" | "river" | "ocean",
+    waterMask?: number,
+  ): TerritoryTileView => ({
+    ...view(),
+    tile: {
+      ...view().tile,
+      id: `frontier:${q}:${r}`,
+      q,
+      r,
+      terrain,
+      waterMask,
+    },
+  });
+  const dam = {
+    ...water(0, 0, "river"),
+    facility: hydro,
+    operatingFacility: hydro,
+  };
+  const near = water(-1, 0, "lake");
+  const far = water(-3, 0, "lake");
+  const upstreamRiver = water(-2, 0, "river");
+  const separate = water(-2, 1, "lake", 0);
+  const tailwater = water(1, 0, "lake");
+  const mouth = water(2, 0, "river");
+  const ocean = water(3, 0, "ocean");
+  const views = [
+    dam,
+    near,
+    far,
+    separate,
+    tailwater,
+    mouth,
+    ocean,
+    upstreamRiver,
+  ];
+  const tiles = views.map(({ tile }) => tile);
+  const build = (visible = views, board = views) => {
+    const instances = builder.build(
+      visible,
+      tiles,
+      [],
+      0,
+      "run",
+      undefined,
+      board,
+    );
+    return (item: TerritoryTileView) =>
+      instances.find(({ id }) => id === `terrain:${item.tile.id}`)!;
+  };
+  const low = build();
+  expect([dam, near, far].map((item) => low(item).waterLevel)).toEqual([
+    0.27, 0.27, 0.27,
+  ]);
+  expect(
+    [separate, tailwater, mouth, ocean, upstreamRiver].map(
+      (item) => low(item).waterLevel,
+    ),
+  ).toEqual([undefined, undefined, undefined, undefined, undefined]);
+  const levelRange = (item: MapInstance) =>
+    item.model.parts.find(({ waterLevelRange }) => waterLevelRange)
+      ?.waterLevelRange;
+  expect(levelRange(low(dam))).toBeDefined();
+  expect(levelRange(low(near))).toEqual(levelRange(low(dam)));
+  expect(levelRange(low(far))).toEqual(levelRange(low(dam)));
+
+  hydro.reservoirWh = 0;
+  const dry = build([far]);
+  expect(dry(far).waterLevel).toBe(0);
+  expect(dry(far).model).toBe(low(far).model);
+
+  const second = { ...hydro, reservoirWh: 62 };
+  const upstreamDam = { ...near, facility: second, operatingFacility: second };
+  const cascade = build(
+    [dam, upstreamDam, far],
+    [dam, upstreamDam, ...views.slice(2)],
+  );
+  expect(cascade(dam).waterLevel).toBe(0);
+  expect(cascade(upstreamDam).waterLevel).toBe(0.62);
+  expect(cascade(far).waterLevel).toBe(0.62);
+
+  const retired: TerritoryTileView = {
+    ...dam,
+    facility: undefined,
+    operatingFacility: undefined,
+    reservoirSite: true,
+  };
+  const retiredBoard = [retired, ...views.slice(1)];
+  const released = build(retiredBoard, retiredBoard);
+  expect(released(dam).model).toBe(low(dam).model);
+  expect(released(far).model).toBe(low(far).model);
+  expect(released(far).waterLevel).toBeUndefined();
+});
+
+it("shows the changing reservoir level to both the owner and a co-op peer", () => {
+  const cities = [getSimLocation("Sacramento")!, getSimLocation("SF")!];
+  cities.forEach(loadSimData);
+  const spec = newMatchSpec(
+    {
+      ...COOP_TEST_SPEC,
+      customScenario: {
+        ...COOP_TEST_SPEC.customScenario!,
+        locationId: "Sacramento",
+        location: cities[0],
+        seed: 931,
+        facilities: [
+          {
+            name: "Hydro",
+            fuel: "Hydro",
+            peakW: 10e6,
+            hydroSiteId: "folsom-us",
+          },
+        ],
+      },
+    },
+    2,
+    cities,
+  );
+  const world = createWorld(spec, coopSeats(2), "folsom-reservoir", "opening");
+  const hydro = world.grids[0].facilities[0];
+  if (isStorage(hydro) || hydro.fuel !== "Hydro")
+    throw new Error("Expected a conventional hydro dam");
+  const builders = world.seats.map(
+    () =>
+      new SceneBuilder({
+        terrain: getTerrainModel,
+        structure: getStructureModel,
+      }),
+  );
+  for (const level of [0.25, 0.75, 0]) {
+    hydro.reservoirWh = hydro.reservoirCapacityWh! * level;
+    expect(
+      world.seats.map(({ id }, i) => {
+        const views = multiplayerTerritoryViews(roomView(world, id).game!);
+        const dam = views.find(({ tile }) => tile.id === hydro.tileId)!;
+        return builders[i]
+          .build(
+            [dam],
+            views.map(({ tile }) => tile),
+            [],
+            0,
+            "run",
+            undefined,
+            views,
+          )
+          .find(({ id }) => id === `terrain:${dam.tile.id}`)?.waterLevel;
+      }),
+    ).toEqual([level, level]);
+  }
+});
+
 it("follows the conventional hydro reservoir without rebuilding the terrain", () => {
   const builder = new SceneBuilder({
     terrain: getTerrainModel,
@@ -1935,7 +2256,7 @@ it("keeps the carved basin when the plant stops operating or is removed", () => 
 it("leaves city activity unknown even when an unrelated facility is present in its view", () => {
   const { builder } = setup();
   const { game, facility } = operatingView();
-  const city = territoryTileViews(game).find((view) => view.tile.city)!;
+  const city = regionalMapViews(game).find((view) => view.tile.city)!;
   const tile = { ...city, facility, operatingFacility: facility };
   const result = builder.build([tile], [tile.tile], [], 0, "run");
 
@@ -2119,4 +2440,66 @@ test("raises a tower from the foundation, then connects wires to its finished te
   expect(framing.wires).toHaveLength(0);
   expect(ready.wires).toHaveLength(1);
   expect(ready.wires[0].start[1]).toBeCloseTo(ready.terminal[1]);
+});
+
+test("gives a city on a lake a shore big enough to read it by", () => {
+  // Burlington's home hex is lake: its sliver of bank shrank the city to a speck.
+  const views = regionalMapViews(createGame({ scenarioId: 116, seed: 188 }));
+  const home = views.find(({ tile }) => tile.id === "frontier:0:0")!;
+  expect(home.tile.terrain).toBe("lake");
+  const size = home.tile.city!.size;
+  const scene = new SceneBuilder({
+    terrain: getTerrainModel,
+    structure: getStructureModel,
+  }).build(
+    views,
+    views.map(({ tile }) => tile),
+    [],
+    0,
+    "run",
+  );
+  const part = (name: string) =>
+    scene.find(({ id }) => id === `${name}:${home.tile.id}`)!.model;
+  const city = part("structure");
+  expect(
+    city.height / getStructureModel(`city-${size}`).height,
+  ).toBeGreaterThan(0.4);
+  // Every corner of its pavement is still on the drawn shore, not in the water.
+  const ground = part("terrain");
+  const paving = city.parts[0];
+  const [px, py, pz] = paving.position ?? [0, 0, 0];
+  const { positions } = paving.mesh;
+  for (let i = 0; i < positions.length; i += 3) {
+    if (positions[i + 1] + py > 1e-6) continue;
+    const x = positions[i] + px,
+      z = positions[i + 2] + pz;
+    const spot = {
+      west: x - 1e-4,
+      east: x + 1e-4,
+      north: z - 1e-4,
+      south: z + 1e-4,
+    };
+    expect([x, z, isDryRiverLot(spot, ground)]).toEqual([x, z, true]);
+  }
+});
+
+test("draws every shape of lake city shore", () => {
+  for (let ports = 1; ports < 64; ports++)
+    for (const adjacentEdges of [
+      0,
+      ports & 0b101101,
+      ports & 0b011010,
+      ports,
+    ]) {
+      const edges = [0, 1, 2, 3, 4, 5].filter((edge) => ports & (1 << edge));
+      for (let variant = 0; variant < 4; variant++)
+        expect(() =>
+          getTerrainModel("lake", {
+            ports: edges,
+            adjacentEdges,
+            variant,
+            waterfront: true,
+          }),
+        ).not.toThrow();
+    }
 });

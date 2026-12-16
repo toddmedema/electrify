@@ -18,6 +18,7 @@ import type { MenuCue } from "../audio/MenuFeedback";
 import type { CardNameType } from "../Types";
 import { setSpeed } from "../reducers/Game";
 import { navigate } from "../reducers/Card";
+import { snackbarDismiss } from "../reducers/UI";
 import { selectPresentedTutorialStep } from "../reducers/Tutorial";
 import {
   adjustInputRange,
@@ -295,9 +296,6 @@ export function startDesktopInput(
         const entry =
           (couchSeat ? mapViewport(inputScope()) : null) ??
           mapControls.find((control) =>
-            control.matches(".territoryMapBuyToggle"),
-          ) ??
-          mapControls.find((control) =>
             control.matches(".territoryMapLayerToggle"),
           );
         entry?.focus({ preventScroll: true });
@@ -354,6 +352,17 @@ export function startDesktopInput(
    * Couch menu actions cross the authenticated shell route; company tool actions remain local. */
   const act = (action: DesktopInputAction) => {
     const scope = inputScope();
+    // Opening the layers panel switches View to the Menu action set.
+    if (
+      (action === "menuAlt" || action === "select") &&
+      gameplay() &&
+      overlay(scope) &&
+      scope.classList.contains("mapStatusLayersPanel")
+    ) {
+      backInput();
+      feedback("back");
+      return;
+    }
     if (action === "menu" || action === "menuAlt") {
       if (window.electrifyCouch?.role === "seat")
         window.electrifyCouch.post({
@@ -463,28 +472,64 @@ export function startDesktopInput(
       const cardBefore = store.getState().card;
       if (!backInput() && !blocked && store.getState().card === cardBefore) {
         if (gameplay()) {
-          const dismiss = scope.querySelector<HTMLButtonElement>(
-            "[data-notification-front] [data-notification-dismiss]",
-          );
-          if (
-            dismiss &&
-            !dismiss.disabled &&
-            isVisibleInputElement(dismiss) &&
-            !activeTool(scope)
-          )
-            dismiss.click();
-          else if (!couchSeat)
-            document
-              .querySelector<HTMLElement>(
-                ".base_main:not([inert]) .gameMenuButton",
+          // Transient toasts clear before a notice that waits for a decision, so the notice
+          // is what the player acts on rather than covering news they have not seen.
+          const uiState = store.getState().ui;
+          const notices = [
+            ...(uiState.snackbar.open ? [uiState.snackbar] : []),
+            ...(uiState.snackbarQueue ?? []),
+          ];
+          const toast = !activeTool(scope)
+            ? notices.find(
+                (notice) => notice.routine && notice.id !== undefined,
               )
-              ?.click();
+            : undefined;
+          if (toast) {
+            store.dispatch(snackbarDismiss(toast.id!));
+          } else {
+            const dismiss = scope.querySelector<HTMLButtonElement>(
+              "[data-notification-front] [data-notification-dismiss]",
+            );
+            if (
+              dismiss &&
+              !dismiss.disabled &&
+              isVisibleInputElement(dismiss) &&
+              !activeTool(scope)
+            )
+              dismiss.click();
+            else if (!couchSeat)
+              document
+                .querySelector<HTMLElement>(
+                  ".base_main:not([inert]) .gameMenuButton",
+                )
+                ?.click();
+          }
         } else
           controls()
             .find((button) => button.getAttribute("aria-label") === "Back")
             ?.click();
       }
       feedback("back");
+    } else if (action === "select") {
+      // The map layers are a map display: Select toggles them only with no nav screen
+      // open. An open layers panel closes; everything else keeps Select inert.
+      if (gameplay()) {
+        if (
+          !overlay(scope) &&
+          store.getState().card.name === "FACILITIES" &&
+          !activeTool(scope)
+        ) {
+          const trigger = Array.from(
+            document.querySelectorAll<HTMLElement>(
+              ".base_main:not([inert]) .territoryMapLayerToggle",
+            ),
+          ).find(isVisibleInputElement);
+          if (trigger) {
+            trigger.click();
+            feedback("confirm");
+          }
+        }
+      }
     } else if (!overlay(scope) && gameplay()) {
       const fleetLesson =
         !couchSeat &&
@@ -561,6 +606,7 @@ export function startDesktopInput(
       const inGame = gameplay() && !overlay(scope);
       const tool = inGame ? activeTool(scope) : null;
       const buildSlider =
+        frame.navigationStickAvailable !== false &&
         tool?.dataset.gameTool === "BUILD_GENERATORS"
           ? Array.from(
               tool.querySelectorAll<HTMLInputElement>(
@@ -619,11 +665,7 @@ export function startDesktopInput(
         adjustInputRange(slider, sizeDirection);
       else if (buildSlider && digitalDirection) {
         // Native co-op's sampled horizontal hold handles its own repeat cadence.
-        if (
-          !sizeDirection ||
-          digitalDirection === "up" ||
-          digitalDirection === "down"
-        )
+        if (!sizeDirection)
           adjustInputRange(
             buildSlider,
             digitalDirection === "right" || digitalDirection === "up" ? 1 : -1,

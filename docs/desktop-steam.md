@@ -320,8 +320,10 @@ References: [Rich Presence localization](https://partner.steamgames.com/doc/api/
 The desktop edition uses native Steam Input actions rather than mapping controller buttons to
 keyboard shortcuts. [`steamworks/input/actions.vdf`](../steamworks/input/actions.vdf) defines the
 `Menu` and `Gameplay` action sets. Menu navigation, selection and Back are shared; gameplay adds
-pause/resume, speed, pane switching, Build and chart switching. Build opens the catalog, and
-purchases still require an explicit review and confirmation. The existing controls also handle
+pause/resume, speed, pane switching, Build, chart switching and Select. Build opens the catalog,
+and purchases still require an explicit review and confirmation. Select toggles the map layers:
+it opens them on the facilities map with no tool or dialog open, closes an open layers panel,
+and stays inert over everything else. The existing controls also handle
 rate and capacity adjustments, chart inspection and Save & Quit.
 
 On Windows and Linux, the packaged manifest lives at `resources/steam-input/actions.vdf`; on
@@ -346,13 +348,15 @@ Steamworks configuration. See Valve's [action manifest setup](https://partner.st
 The default Xbox layout uses the D-pad or left stick to navigate, A to select, B to go back,
 X to open Build, and Y or Start to pause or resume in solo play. In solo play, the bumpers
 change speed and the triggers cycle bottom-nav panes. Click either stick to switch charts.
-Use the right stick to aim at a tile or scroll an open tool.
+Use the right stick to aim at a tile or scroll an open tool. View/Select toggles the map
+layers while the facilities map is open and no tool is displayed.
 Steam's displayed origins describe the equivalent inputs
 on other controllers and follow player customization.
 
-In couch co-op, Start/Menu and Select/View toggle a centered shared menu and pause
+In couch co-op, Start/Menu toggles a centered shared menu and pauses
 every company. Either controller can navigate the menu and shared Settings, which
-apply to all players. The bumpers cycle tools and switch categories within Build.
+apply to all players. Select/View toggles that seat's map layers. The bumpers cycle tools
+and switch categories within Build.
 Each player pane has its own speed selector, with shortcuts on the triggers. B stays local
 Back during play; the full Controls legend appears along the bottom while the
 shared menu, Settings or Manual is open.
@@ -389,6 +393,8 @@ Before release, launch a private Steam build with the real App ID and test:
 - Start a new game, inspect and buy a facility, adjust its size and the electricity rate, inspect
   chart points, change game speed, pause/resume and Save & Quit without a mouse or touchscreen.
   Confirm that visible focus and hints remain readable in light and dark themes.
+- With the facilities map open, toggle the map layers from Select/View, then open a tool or
+  dialog: Select must stop toggling the layers while a nav screen owns input.
 - Hold Select while opening a purchase review or another dialog: it must require a fresh press
   to confirm. Check Back through chart details, nested decisions, tool panels and the game menu.
 - Open/close the Steam overlay, change action sets, disconnect/reconnect and hot-swap controllers

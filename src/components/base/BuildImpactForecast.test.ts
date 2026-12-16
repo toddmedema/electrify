@@ -15,7 +15,10 @@ import {
 import { computeOutlook } from "./OutlookForecast";
 import { forecastShortfalls } from "../../helpers/ForecastShortfalls";
 import { forecastWorkerSnapshot } from "./ForecastWorkerSnapshot";
-import { availableTerritoryTiles } from "../../helpers/TerritoryTiles";
+import {
+  regionalMapViews,
+  regionalProjectSites,
+} from "../../helpers/RegionalMap";
 
 function fixture() {
   const game = createGame({ scenarioId: 100, seed: 12345 });
@@ -29,33 +32,13 @@ function fixture() {
 }
 
 it.each(["generator", "storage"] as const)(
-  "forecasts a remote %s exactly as the selected territory's purchased fleet",
+  "forecasts a %s on a chosen regional site exactly as the purchased fleet",
   (kind) => {
-    let game = createGame({ scenarioId: 116, seed: 188 });
-    game.territoryNetwork = {
-      version: 3,
-      tilePurchases: Array.from({ length: 7 }, (_, i) => ({
-        tileId: `green-uplands:site-${i}` as const,
-        minute: 0,
-        price: 3e6,
-      })),
-    };
+    const game = createGame({ scenarioId: 116, seed: 188 });
     game.date.year = 2020;
     game.timeline.forEach((tick) => {
       tick.cash = 1e12;
     });
-    // Reserve the first plains cell through a real purchase, leaving forest next remotely.
-    game = reducer(
-      game,
-      buildFacility({
-        facility: GENERATORS(game, 20e6, [], []).find(
-          (quote) => quote.name === "Wind",
-        )!,
-        financed: false,
-        territoryId: "green-uplands",
-        tileId: "green-uplands:site-0",
-      }),
-    );
     const facility = {
       ...(kind === "generator"
         ? GENERATORS(game, 100e6, [], []).find(
@@ -63,31 +46,20 @@ it.each(["generator", "storage"] as const)(
           )!
         : STORAGE(game, 100e6).find((quote) => quote.name === "Battery")!),
     };
-    const homeTile = availableTerritoryTiles(game, facility, "champlain")[0];
-    const remoteTile = availableTerritoryTiles(
-      game,
-      facility,
-      "green-uplands",
-    )[0];
-    expect([homeTile.terrain, remoteTile.terrain]).toEqual([
-      "plains",
-      "forest",
-    ]);
-    const result = previewFacilityBuild(game, facility, "green-uplands");
+    const sites = regionalProjectSites(regionalMapViews(game), facility);
+    expect(sites.length).toBeGreaterThan(1);
+    const site = sites[1].id;
+    const result = previewFacilityBuild(game, facility, undefined, site);
     const purchased = reducer(
       game,
-      buildFacility({
-        facility,
-        financed: false,
-        territoryId: "green-uplands",
-      }),
+      buildFacility({ facility, financed: false, tileId: site }),
     );
     expect(purchased.facilities).toHaveLength(game.facilities.length + 1);
     expect(
       purchased.facilities.find(
         (facility) => !game.facilities.some(({ id }) => id === facility.id),
       ),
-    ).toMatchObject({ territoryId: "green-uplands", tileId: remoteTile.id });
+    ).toMatchObject({ tileId: site });
     const now = game.timeline[0];
     const actual = generateForecastTimeline(
       purchased,
@@ -110,27 +82,24 @@ it.each(["generator", "storage"] as const)(
     result.after.forEach((tick, index) =>
       expect(grid(tick)).toEqual(grid(actual[index])),
     );
-    const remote = computeOutlook(
+    const placed = computeOutlook(
       "buildImpact",
       game,
       facility,
-      "green-uplands",
+      undefined,
+      site,
     )!;
-    expect(remote).toEqual(
+    expect(placed).toEqual(
       computeOutlook(
         "buildImpact",
         forecastWorkerSnapshot(game),
         facility,
-        "green-uplands",
+        undefined,
+        site,
       ),
     );
-    expect(
-      JSON.stringify(remote) ===
-        JSON.stringify(computeOutlook("buildImpact", game, facility)),
-    ).toBe(kind === "storage");
-    expect(computeOutlook("buildImpact", game, facility, "champlain")).toEqual(
-      computeOutlook("buildImpact", game, facility),
-    );
+    // A regional site changes nothing about the grid itself, so the site-less forecast agrees.
+    expect(placed).toEqual(computeOutlook("buildImpact", game, facility));
   },
 );
 

@@ -1,10 +1,10 @@
+import ConstructionBuildHeader from "../base/ConstructionBuildHeader";
 import { CurrencyContext } from "../base/CurrencyContext";
 import { currencyByCode } from "../../helpers/Currency";
 import { GameToolMemoryContext } from "../base/GameToolMemory";
 import { GameWorkspaceLayoutContext } from "../base/GameWorkspaceContext";
 import { workspaceLayout } from "../../WorkspaceLayout";
-import { getHydroAvailability, HYDRO_SITES } from "../../data/HydroSites";
-import { regionalMapViews } from "../../helpers/RegionalMap";
+import { getHydroAvailability } from "../../data/HydroSites";
 import { LOCATIONS } from "../../Constants";
 import * as React from "react";
 import { configureStore, createNextState } from "@reduxjs/toolkit";
@@ -18,7 +18,7 @@ import {
   waitFor,
   within,
 } from "@testing-library/react";
-import { GENERATORS, getBuildFacilityQuote } from "../../data/Facilities";
+import { GENERATORS } from "../../data/Facilities";
 import { createGame } from "../../testing/Simulator";
 import { occupyHydroSites } from "../../testing/BuildFacilityWithDuration";
 import * as ExpectedOutput from "../../helpers/ExpectedOutput";
@@ -35,38 +35,85 @@ import { DOWNPAYMENT_PERCENT, TICKS_PER_YEAR } from "../../Constants";
 import BuildGenerators, { GeneratorBuildItem } from "./BuildGenerators";
 import { purchaseTerms } from "../../helpers/Financials";
 import { computeOutlook } from "../base/OutlookForecast";
-import { isStorage, type EvidenceRequestType } from "../../Types";
+import {
+  isStorage,
+  type EvidenceRequestType,
+  type FuelNameType,
+} from "../../Types";
 import { LEGACY_SCENARIOS } from "../../data/LegacyCampaign";
 import {
-  availableTerritoryTiles,
-  ownedTerritoryTiles,
-  territoryTilePowerLimit,
-} from "../../helpers/TerritoryTiles";
-import * as TerritoryTileData from "../../data/TerritoryTiles";
-import { wToSliderTick } from "../../helpers/BuildSizing";
-import {
-  TERRITORY_BUILD_MEMORY_KEY,
-  TERRITORY_TILE_BUILD_MEMORY_KEY,
-  territoryBuildTileName,
-} from "../base/TerritoryBuildDestination";
+  multiplayerAdjacentClaimQuotes,
+  multiplayerHydroAvailability,
+  withMultiplayerProjectClaims,
+} from "../../helpers/MultiplayerTerritory";
+import { coopBoardGame } from "../../testing/CoopBoardFixtures";
+import { sliderTickToW, wToSliderTick } from "../../helpers/BuildSizing";
 
 jest.mock(
   "../base/ManualLink",
   () => (props: { children?: React.ReactNode }) => <>{props.children}</>,
 );
 
-it("describes the map limit when the starting territory has no open plains", () => {
-  const game = createGame({ scenarioId: 116, seed: 611 });
-  game.timeline[0].cash = 1e12;
-  game.facilities.push(
-    ...ownedTerritoryTiles(game)
-      .filter((site) => site.terrain === "plains" && !site.city)
-      .map(({ id }, index) => ({
-        ...game.facilities[0],
-        id: 1000 + index,
-        tileId: id,
-      })),
+/** A co-op company's plots, where each tile still limits the size of what it holds. */
+function coopSites() {
+  return coopBoardGame(["plains", "mountain"]).game;
+}
+const buildOption = (name: string) =>
+  screen
+    .getAllByRole("listitem")
+    .find((item) => item.getAttribute("data-build-option") === name)!;
+
+function coopHydro(game: ReturnType<typeof coopSites>) {
+  return multiplayerHydroAvailability(
+    withMultiplayerProjectClaims(game, multiplayerAdjacentClaimQuotes(game)),
+    1e6,
   );
+}
+
+it("keeps the Biomass limit separate from the available Hydro sites", () => {
+  const game = coopSites();
+  expect(multiplayerHydroAvailability(game, 1e6).remaining).toHaveLength(0);
+  expect(
+    coopHydro(game)
+      .remaining.map(({ maxPeakW }) => maxPeakW)
+      .sort((a, b) => a - b),
+  ).toEqual([30e6, 40e6]);
+  const onPickSite = jest.fn();
+  render(
+    <BuildGenerators
+      game={game}
+      onBack={jest.fn()}
+      onBuildGenerator={jest.fn()}
+      onPickSite={onPickSite}
+    />,
+  );
+  const slider = screen.getByRole("slider", { name: "Generator capacity" });
+  expect(slider).toHaveAttribute("max", "12");
+  fireEvent.change(slider, { target: { value: "14" } });
+  expect(slider).toHaveAttribute("aria-valuetext", "40MW");
+  expect(buildOption("Biomass")).toHaveTextContent("50MW technology limit");
+  expect(buildOption("Solar")).toHaveTextContent("depends on site");
+  fireEvent.click(
+    screen.getByRole("button", { name: "Use max size for Biomass" }),
+  );
+  expect(slider).toHaveAttribute("aria-valuetext", "40MW");
+  expect(buildOption("Biomass")).not.toHaveTextContent("technology limit");
+  fireEvent.click(
+    screen.getByRole("button", { name: "Select site for Biomass" }),
+  );
+  expect(onPickSite).toHaveBeenCalledWith(
+    expect.objectContaining({ name: "Biomass", peakW: 50e6 }),
+  );
+});
+
+it("clamps the shared picker at the Biomass limit without prompting a resize", () => {
+  const game = coopSites();
+  // Exhaust the smaller Hydro sites so Biomass sets the shared maximum.
+  occupyHydroSites(
+    game,
+    coopHydro(game).remaining.map(({ id }) => id),
+  );
+  expect(coopHydro(game).remaining).toHaveLength(0);
   render(
     <BuildGenerators
       game={game}
@@ -75,104 +122,54 @@ it("describes the map limit when the starting territory has no open plains", () 
       onPickSite={jest.fn()}
     />,
   );
-  const card = (name: string) =>
-    screen
-      .getAllByRole("listitem")
-      .find((item) => item.getAttribute("data-build-option") === name)!;
-  expect(card("Biomass")).toHaveTextContent("50MW technology limit");
-  expect(card("Solar")).toHaveTextContent("Up to 150MW · depends on site");
+  expect(buildOption("Biomass")).not.toHaveTextContent("technology limit");
+  expect(buildOption("Solar")).toHaveTextContent("depends on site");
+  expect(
+    screen.queryByRole("button", { name: "Use max size for Biomass" }),
+  ).not.toBeInTheDocument();
   fireEvent.change(screen.getByRole("slider", { name: "Generator capacity" }), {
     target: { value: String(wToSliderTick(60e6)) },
   });
-  expect(card("Biomass")).toHaveTextContent("Lower Power to select a site.");
+  // The 60 MW request stops at the catalog's 50 MW maximum, so the biomass card sits at its
+  // technology limit rather than past it.
+  expect(
+    screen.getByRole("slider", { name: "Generator capacity" }),
+  ).toHaveAttribute("aria-valuetext", "50MW");
+  expect(buildOption("Biomass")).not.toHaveTextContent("technology limit");
+  expect(buildOption("Biomass")).not.toHaveTextContent(
+    "Lower Power to select a site.",
+  );
 });
 
 it("explains whether technology or the site sets the build limit", () => {
-  const game = createGame({ scenarioId: 116, seed: 611 });
-  game.timeline[0].cash = 1e12;
+  const game = coopSites();
+  // Exact card sizes can exceed the shared slider after the available sites change.
   render(
-    <BuildGenerators
-      game={game}
-      onBack={jest.fn()}
-      onBuildGenerator={jest.fn()}
-    />,
-  );
-  const card = (name: string) =>
-    screen
-      .getAllByRole("listitem")
-      .find((item) => item.getAttribute("data-build-option") === name)!;
-  expect(card("Biomass")).toHaveTextContent("50MW technology limit");
-  expect(card("Solar").textContent).toMatch(
-    /Up to 150MW · depends on site|150MW site limit/,
-  );
-  expect(card("Solar")).not.toHaveTextContent("One building slot");
-  expect(card("Hydro")).not.toHaveTextContent("technology limit");
-  expect(screen.getByText(/A technology can be smaller/)).toBeInTheDocument();
-});
-
-it("uses the map-selected physical tile for the generator review and purchase", () => {
-  const game = createGame({ scenarioId: 116, seed: 611 });
-  game.timeline[0].cash = 1e12;
-  const wind = GENERATORS(game, 50e6, [], []).find(
-    (candidate) => candidate.name === "Wind",
-  )!;
-  const tile = availableTerritoryTiles(game, wind, "champlain").find(
-    (tile) => tile.siteKind === "wind",
-  )!;
-  const memory = new Map<string, unknown>([
-    [TERRITORY_BUILD_MEMORY_KEY, "champlain"],
-    [TERRITORY_TILE_BUILD_MEMORY_KEY, tile.id],
-    ["generators.size", wToSliderTick(2e9)],
-  ]);
-  const onBuild = jest.fn();
-  render(
-    <GameToolMemoryContext.Provider value={memory}>
+    <GameToolMemoryContext.Provider
+      value={
+        new Map([["generators.exactSizes", { Biomass: 60e6, Solar: 200e6 }]])
+      }
+    >
       <BuildGenerators
         game={game}
         onBack={jest.fn()}
-        onBuildGenerator={onBuild}
+        onBuildGenerator={jest.fn()}
       />
     </GameToolMemoryContext.Provider>,
   );
-  expect(
-    screen.getByRole("combobox", { name: "Build tile" }),
-  ).toHaveTextContent(territoryBuildTileName(tile.id, game, wind));
-  const solarCard = screen
-    .getAllByRole("listitem")
-    .find((item) => item.getAttribute("data-build-option") === "Solar")!;
-  expect(
-    within(solarCard).getByRole("button", { name: "Review purchase of Solar" }),
-  ).toBeDisabled();
-  expect(
-    within(solarCard).getByRole("button", { name: "Use max size" }),
-  ).toBeEnabled();
-  expect(within(solarCard).getByText("Build cost")).toBeVisible();
-  const windCard = screen.getByText(
-    (_text, element) => element?.getAttribute("data-build-option") === "Wind",
+  expect(buildOption("Biomass")).toHaveTextContent(
+    "Maximum available size: 50MW",
   );
-  expect(
-    within(windCard).getByRole("button", { name: "Review purchase of Wind" }),
-  ).toBeDisabled();
+  expect(buildOption("Biomass")).toHaveTextContent("50MW technology limit");
+  expect(buildOption("Solar").textContent).toMatch(
+    /Up to \d+MW · depends on site|\d+MW site limit/,
+  );
+  expect(buildOption("Solar")).not.toHaveTextContent("One building slot");
+  expect(buildOption("Hydro")).not.toHaveTextContent("technology limit");
   fireEvent.click(
-    within(windCard).getByRole("button", { name: "Use max size" }),
+    within(buildOption("Solar")).getByRole("button", { name: "Use max size" }),
   );
-  fireEvent.click(
-    screen.getByRole("button", { name: "Review purchase of Wind" }),
-  );
-  expect(screen.getByRole("dialog")).toHaveTextContent(
-    territoryBuildTileName(tile.id, game, wind),
-  );
-  fireEvent.click(screen.getByRole("button", { name: "Pay cash" }));
-  expect(onBuild).toHaveBeenCalledWith(
-    expect.objectContaining({
-      name: "Wind",
-      peakW: territoryTilePowerLimit(tile, wind),
-    }),
-    false,
-    "champlain",
-    tile.id,
-    expect.any(String),
-  );
+  expect(buildOption("Solar")).not.toHaveTextContent("depends on site");
 });
 
 it("buys a sub-megawatt generator through the campaign's ordinary size and loan controls", () => {
@@ -310,11 +307,9 @@ it.each([false, true])(
     const game = createGame({ scenarioId: 100 });
     const quote = (size: number) =>
       GENERATORS(game, size, [], []).find((item) => item.name === "Solar")!;
-    const cash = purchaseTerms(
-      quote(70e6).buildCost,
-      true,
-      game.interestRate,
-    ).downpayment;
+    const downpayment = (size: number) =>
+      purchaseTerms(quote(size).buildCost, true, game.interestRate).downpayment;
+    const cash = downpayment(40e6);
     const cashAt = (amount: number) => ({
       ...game,
       timeline: game.timeline.map((tick) => ({ ...tick, cash: amount })),
@@ -337,6 +332,7 @@ it.each([false, true])(
     );
     render(live ? <Provider store={store}>{catalog}</Provider> : catalog);
     fireEvent.change(screen.getByRole("slider"), { target: { value: "18" } });
+    expect(screen.getByRole("slider")).toHaveAttribute("aria-valuenow", "13");
     const review = screen.getByRole("button", {
       name: "Review purchase of Solar",
     });
@@ -352,11 +348,7 @@ it.each([false, true])(
       act(() => {
         store.dispatch({ type: "replace", payload: cashAt(amount) });
       });
-    const smallerCash = purchaseTerms(
-      quote(60e6).buildCost,
-      true,
-      game.interestRate,
-    ).downpayment;
+    const smallerCash = downpayment(30e6);
     updateCash(smallerCash);
     expect(useMax()).toBeInTheDocument();
     updateCash(0);
@@ -364,6 +356,7 @@ it.each([false, true])(
     updateCash(smallerCash);
     // Both sizes remain below the Review threshold, so the click must read current cash.
     updateCash(cash);
+    expect(review).toBeDisabled();
     fireEvent.click(
       within(card).getByRole("button", {
         name: "Use max size",
@@ -372,7 +365,7 @@ it.each([false, true])(
     expect(review).toBeEnabled();
     fireEvent.click(review);
     fireEvent.click(screen.getByRole("button", { name: "Take loan" }));
-    expect(onBuildGenerator.mock.calls[0][0].peakW).toBe(70e6);
+    expect(onBuildGenerator.mock.calls[0][0].peakW).toBe(40e6);
   },
 );
 
@@ -567,11 +560,15 @@ describe("the three-year build forecast", () => {
 
   it("is computed once per game state across slider, compare, details and remounts", () => {
     const game = createGame({ scenarioId: 100, difficulty: "Employee" });
-    const view = render(
-      <React.StrictMode>
-        <BuildGenerators game={game} {...callbacks} />
-      </React.StrictMode>,
+    const memory = new Map<string, unknown>([["generators.size", 10]]);
+    const catalog = (focusFuel?: FuelNameType) => (
+      <GameToolMemoryContext.Provider value={memory}>
+        <React.StrictMode>
+          <BuildGenerators game={game} {...callbacks} focusFuel={focusFuel} />
+        </React.StrictMode>
+      </GameToolMemoryContext.Provider>
     );
+    const view = render(catalog());
     // StrictMode renders twice; the second render reuses the first one's forecast
     expect(timeline).toHaveBeenCalledTimes(1);
     expect(timeline).toHaveBeenCalledWith(game);
@@ -585,13 +582,13 @@ describe("the three-year build forecast", () => {
     fireEvent.keyDown(slider, { key: "ArrowLeft" });
     fireEvent.click(screen.getAllByRole("button", { name: /^Compare / })[0]);
     fireEvent.click(screen.getAllByRole("button", { name: /details$/ })[0]);
-    view.rerender(
-      <React.StrictMode>
-        <BuildGenerators game={game} {...callbacks} focusFuel="Wind" />
-      </React.StrictMode>,
-    );
+    view.rerender(catalog("Wind"));
     view.unmount();
-    render(<BuildGenerators game={game} {...callbacks} />);
+    render(
+      <GameToolMemoryContext.Provider value={memory}>
+        <BuildGenerators game={game} {...callbacks} />
+      </GameToolMemoryContext.Provider>,
+    );
     expect(timeline).toHaveBeenCalledTimes(1);
     // The cheap per-size quote still reruns, against the very same forecast arrays
     expect(generators.mock.calls.length).toBeGreaterThan(1);
@@ -1048,11 +1045,15 @@ it("draws each generator's typical year against one shared scale", () => {
   const game = createGame({ scenarioId: 100, difficulty: "Employee" });
   const monthly = jest.spyOn(ExpectedOutput, "expectedMonthlyOutputShape");
   render(
-    <BuildGenerators
-      game={game}
-      onBack={jest.fn()}
-      onBuildGenerator={jest.fn()}
-    />,
+    <GameToolMemoryContext.Provider
+      value={new Map<string, unknown>([["generators.size", 10]])}
+    >
+      <BuildGenerators
+        game={game}
+        onBack={jest.fn()}
+        onBuildGenerator={jest.fn()}
+      />
+    </GameToolMemoryContext.Provider>,
   );
 
   const cards = screen.getAllByRole("button", {
@@ -1227,40 +1228,6 @@ it("pins up to three current-grid choices into a comparison tray", () => {
   ).toHaveTextContent("Comparing 2/3");
 });
 
-it("lets the current tile compare its eligible technology even when three hidden choices are remembered", () => {
-  const game = createGame({ scenarioId: 116, seed: 611 });
-  game.timeline[0].cash = 1e12;
-  game.territoryNetwork!.tilePurchases.push({
-    tileId: "parcel-7:site-0",
-    minute: 0,
-    price: 18e6,
-  });
-  const tile = TerritoryTileData.TERRITORY_TILES.find(
-    (candidate) =>
-      candidate.territoryId === "parcel-7" && candidate.hydroSiteId,
-  )!;
-  const memory = new Map<string, unknown>([
-    ["generators.compared", ["Coal", "Solar", "Wind"]],
-    ["generators.size", wToSliderTick(20e6)],
-  ]);
-  render(
-    <GameToolMemoryContext.Provider value={memory}>
-      <BuildGenerators
-        game={game}
-        lockedTileId={tile.id}
-        onBack={jest.fn()}
-        onBuildGenerator={jest.fn()}
-      />
-    </GameToolMemoryContext.Provider>,
-  );
-  const compare = screen.getByRole("button", { name: "Compare Hydro" });
-  expect(compare).toBeEnabled();
-  fireEvent.click(compare);
-  expect(
-    screen.getByRole("region", { name: "Generator comparison" }),
-  ).toHaveTextContent("Comparing 1/3");
-});
-
 it("keeps comparison with the scrolling catalog when Fleet is hidden or space is constrained", () => {
   const game = createGame({ scenarioId: 100, difficulty: "Employee" });
   const workspace = (fleetVisible: boolean, constrained = false) => (
@@ -1301,7 +1268,13 @@ it("remembers dismissal of Hydro help when reopening the build screen", () => {
   localStorage.removeItem("hydroPrimerSeen");
   const game = createGame({ scenarioId: 103 });
   const callbacks = { onBack: jest.fn(), onBuildGenerator: jest.fn() };
-  const view = render(<BuildGenerators game={game} {...callbacks} />);
+  const memory = new Map<string, unknown>([["generators.size", 5]]);
+  const catalog = () => (
+    <GameToolMemoryContext.Provider value={memory}>
+      <BuildGenerators game={game} {...callbacks} />
+    </GameToolMemoryContext.Provider>
+  );
+  const view = render(catalog());
   fireEvent.click(
     screen.getByRole("button", { name: "Use max size for Hydro" }),
   );
@@ -1318,10 +1291,7 @@ it("remembers dismissal of Hydro help when reopening the build screen", () => {
     screen.getByRole("button", { name: "Review purchase of Hydro" }),
   ).toBeInTheDocument();
   view.unmount();
-  render(<BuildGenerators game={game} {...callbacks} />);
-  fireEvent.click(
-    screen.getByRole("button", { name: "Use max size for Hydro" }),
-  );
+  render(catalog());
   expect(screen.queryByRole("region", { name: "About Hydro" })).toBeNull();
   localStorage.removeItem("hydroPrimerSeen");
 });
@@ -1342,7 +1312,7 @@ it("keeps the map catalogue Hydro shortcut off the shared generator slider", () 
   );
   const { unmount } = render(view());
   const slider = screen.getByRole("slider", { name: "Generator capacity" });
-  const tick = String(wToSliderTick(500e6));
+  const tick = String(wToSliderTick(5e6));
   fireEvent.change(slider, { target: { value: tick } });
   const solar = screen
     .getAllByRole("listitem")
@@ -1351,7 +1321,7 @@ it("keeps the map catalogue Hydro shortcut off the shared generator slider", () 
   expect(solarAtSharedSize).toBeTruthy();
   const selectHydro = () =>
     screen.getByRole("button", { name: "Select site for Hydro" });
-  expect(selectHydro()).toBeDisabled();
+  expect(selectHydro()).toBeEnabled();
   fireEvent.click(
     screen.getByRole("button", { name: "Use max size for Hydro" }),
   );
@@ -1360,7 +1330,7 @@ it("keeps the map catalogue Hydro shortcut off the shared generator slider", () 
   expect(selectHydro()).toBeEnabled();
   fireEvent.click(selectHydro());
   expect(onPickSite).toHaveBeenCalledWith(
-    expect.objectContaining({ name: "Hydro", peakW: 50e6 }),
+    expect.objectContaining({ name: "Hydro", peakW: 10e6 }),
   );
 
   unmount();
@@ -1368,62 +1338,11 @@ it("keeps the map catalogue Hydro shortcut off the shared generator slider", () 
   expect(
     screen.getByRole("slider", { name: "Generator capacity" }),
   ).toHaveValue(tick);
-  expect(selectHydro()).toBeDisabled();
-});
-
-it("quotes a chosen Hydro site without moving the shared slider", () => {
-  const game = createGame({ scenarioId: 103, seed: 123, difficulty: "CEO" });
-  const remaining = getHydroAvailability(game, 1e6).remaining;
-  const site = HYDRO_SITES["conemaugh-hydro-plant-us"];
-  occupyHydroSites(
-    game,
-    remaining
-      .filter((candidate) => candidate.id !== site.id)
-      .map(({ id }) => id),
-  );
-  const tile = regionalMapViews(game).find(
-    (view) => view.tile.hydroSiteId === site.id,
-  );
-  expect(tile?.tile.hydroSiteId).toBe(site.id);
-  game.timeline[0].cash = 1e12;
-  const onBuild = jest.fn();
-  render(
-    <BuildGenerators
-      game={game}
-      lockedTileId={tile!.tile.id}
-      onBack={jest.fn()}
-      onBuildGenerator={onBuild}
-    />,
-  );
-  const slider = screen.getByRole("slider");
-  const before = slider.getAttribute("aria-valuenow");
+  // The shortcut is a per-opening choice: reopening offers it again at the shared size.
   expect(
-    screen.getByRole("button", { name: "Review purchase of Hydro" }),
-  ).toBeDisabled();
-  fireEvent.click(
     screen.getByRole("button", { name: "Use max size for Hydro" }),
-  );
-  expect(slider).toHaveAttribute("aria-valuenow", before!);
-  expect(
-    screen.queryByRole("button", { name: "Use max size for Hydro" }),
-  ).not.toBeInTheDocument();
-  expect(
-    screen.getByText(new RegExp("Site: " + HYDRO_SITES[site.id].name)),
   ).toBeInTheDocument();
-  fireEvent.click(
-    screen.getByRole("button", { name: "Review purchase of Hydro" }),
-  );
-  expect(screen.getByRole("dialog")).toHaveTextContent(
-    "uses the whole site. Cancel construction or sell the dam to free the site.",
-  );
-  fireEvent.click(screen.getByRole("button", { name: "Pay cash" }));
-  expect(onBuild).toHaveBeenCalledWith(
-    expect.objectContaining({ name: "Hydro", peakW: site.maxPeakW }),
-    false,
-    undefined,
-    tile!.tile.id,
-    expect.any(String),
-  );
+  expect(selectHydro()).toBeEnabled();
 });
 
 it.each([103, 110, 115, 116, "custom", "exhausted sites"] as const)(
@@ -1479,9 +1398,7 @@ it.each([103, 110, 115, 116, "custom", "exhausted sites"] as const)(
     expect(card).toHaveTextContent(
       inventory === "exhausted sites"
         ? /used all 4 sites/
-        : inventory === 116
-          ? /No sites of this type remain in this territory/
-          : /No geothermal sites near/,
+        : /No geothermal sites near/,
     );
     expect(card).not.toHaveTextContent("in this game");
     expect(
@@ -1836,7 +1753,7 @@ describe("weather hardening in the purchase dialog", () => {
 
 it("opens at the fleet average and remembers the player's chosen generator size", () => {
   const game = createGame({ scenarioId: 100 });
-  game.facilities = [100e6, 200e6, 300e6].map((peakW, index) => ({
+  game.facilities = [15e6, 20e6, 30e6].map((peakW, index) => ({
     ...game.facilities[0],
     id: index + 1,
     peakW,
@@ -1852,11 +1769,11 @@ it("opens at the fleet average and remembers the player's chosen generator size"
     </GameToolMemoryContext.Provider>
   );
   const view = render(catalog());
-  expect(screen.getByRole("slider")).toHaveAccessibleName(/200MW/);
+  expect(screen.getByRole("slider")).toHaveAccessibleName(/20MW/);
   fireEvent.keyDown(screen.getByRole("slider"), { key: "ArrowRight" });
   view.unmount();
   render(catalog());
-  expect(screen.getByRole("slider")).toHaveAccessibleName(/300MW/);
+  expect(screen.getByRole("slider")).toHaveAccessibleName(/30MW/);
 });
 
 it("opens late campaign construction near inherited demand and remembers later size choices", () => {
@@ -1884,7 +1801,7 @@ it("opens late campaign construction near inherited demand and remembers later s
   const slider = screen.getByRole("slider");
   expect(slider).toHaveAttribute("aria-valuetext", "2MW");
   expect(slider).toHaveAttribute("min", "0");
-  expect(slider).toHaveAttribute("max", "34");
+  expect(slider).toHaveAttribute("max", "11");
   fireEvent.keyDown(slider, { key: "ArrowRight" });
   view.unmount();
   render(catalog());
@@ -1963,13 +1880,9 @@ it("updates quoted build costs when the local currency context changes", () => {
   ).toBeInTheDocument();
 });
 
-it("keeps the tile purchase review open when the host rejects construction", async () => {
+it("keeps the purchase review open when the host rejects construction", async () => {
   const game = createGame({ scenarioId: 116, seed: 611 });
   game.timeline[0].cash = 1e12;
-  const wind = GENERATORS(game, 30e6, [], []).find(
-    ({ name }) => name === "Wind",
-  )!;
-  const tile = availableTerritoryTiles(game, wind, "champlain")[0];
   const onBack = jest.fn();
   const onBuildGenerator = jest
     .fn()
@@ -1985,7 +1898,6 @@ it("keeps the tile purchase review open when the host rejects construction", asy
     <GameToolMemoryContext.Provider value={memory}>
       <BuildGenerators
         game={game}
-        lockedTileId={tile.id}
         onBack={onBack}
         onBuildGenerator={onBuildGenerator}
       />
@@ -2004,114 +1916,6 @@ it("keeps the tile purchase review open when the host rejects construction", asy
   expect(pay).toBeEnabled();
   fireEvent.click(pay);
   await waitFor(() => expect(onBack).toHaveBeenCalledTimes(1));
-});
-
-it("locks the tile catalogue to its activated tile without destination pickers", () => {
-  const game = createGame({ scenarioId: 116, seed: 611 });
-  game.timeline[0].cash = 1e12;
-  const wind = GENERATORS(game, 30e6, [], []).find(
-    (candidate) => candidate.name === "Wind",
-  )!;
-  const tile = availableTerritoryTiles(game, wind, "champlain")[0];
-  const memory = new Map<string, unknown>([
-    [TERRITORY_BUILD_MEMORY_KEY, "green-uplands"],
-    [TERRITORY_TILE_BUILD_MEMORY_KEY, "green-uplands:site-0"],
-    ["generators.size", wToSliderTick(30e6)],
-  ]);
-  const onBuild = jest.fn();
-  render(
-    <GameToolMemoryContext.Provider value={memory}>
-      <BuildGenerators
-        game={game}
-        lockedTileId={tile.id}
-        onBack={jest.fn()}
-        onBuildGenerator={onBuild}
-      />
-    </GameToolMemoryContext.Provider>,
-  );
-  expect(
-    screen.queryByRole("combobox", { name: "Build destination" }),
-  ).not.toBeInTheDocument();
-  expect(
-    screen.queryByRole("combobox", { name: "Build tile" }),
-  ).not.toBeInTheDocument();
-  fireEvent.click(
-    screen.getByRole("button", { name: "Review purchase of Wind" }),
-  );
-  const dialog = screen.getByRole("dialog");
-  expect(dialog).not.toHaveTextContent(
-    territoryBuildTileName(tile.id, game, wind),
-  );
-  expect(
-    within(dialog).queryByText("Project site", { exact: true }),
-  ).not.toBeInTheDocument();
-  fireEvent.click(within(dialog).getByRole("button", { name: "Pay cash" }));
-  expect(onBuild).toHaveBeenCalledWith(
-    expect.objectContaining({ name: "Wind", peakW: 30e6 }),
-    false,
-    "champlain",
-    tile.id,
-    expect.any(String),
-  );
-});
-
-it("puts offshore construction first for every sort on a legal ocean tile and keeps incompatible technologies minimal", () => {
-  const game = createGame({ scenarioId: 116, seed: 611 });
-  game.date.year = 2030;
-  game.timeline[0].cash = 1e12;
-  const originalTile = TerritoryTileData.getAuthoredTerritoryTile;
-  const site = originalTile("champlain:site-14")!;
-  if (site.city) throw new Error("Expected a construction site fixture");
-  // A legal coastal fixture exercises the catalogue without adding ocean to the inland world.
-  const coast = {
-    ...site,
-    terrain: "ocean" as const,
-    siteKind: "wind" as const,
-  };
-  const lookup = jest
-    .spyOn(TerritoryTileData, "getAuthoredTerritoryTile")
-    .mockImplementation((id) => (id === coast.id ? coast : originalTile(id)));
-  try {
-    render(
-      <GameToolMemoryContext.Provider
-        value={new Map([["generators.size", wToSliderTick(20e6)]])}
-      >
-        <BuildGenerators
-          game={game}
-          lockedTileId={coast.id}
-          onBack={jest.fn()}
-          onBuildGenerator={jest.fn()}
-        />
-      </GameToolMemoryContext.Provider>,
-    );
-    for (const order of [
-      "Build cost",
-      "Build time",
-      "Cost per MWh",
-      "Emissions",
-    ]) {
-      fireEvent.click(
-        screen.getByRole("button", { name: /^Sort facilities:/ }),
-      );
-      fireEvent.click(screen.getByRole("menuitem", { name: order }));
-      const cards = screen
-        .getAllByRole("listitem")
-        .filter((card) => card.hasAttribute("data-build-option"));
-      expect(cards[0]).toHaveAttribute("data-build-option", "Offshore Wind");
-      expect(
-        within(cards[0]).getByRole("button", {
-          name: "Review purchase of Offshore Wind",
-        }),
-      ).toBeEnabled();
-      for (const card of cards.slice(1)) {
-        expect(card).toHaveTextContent("Not buildable on this tile");
-        expect(within(card).queryByRole("button")).not.toBeInTheDocument();
-        expect(within(card).queryByText("Build cost")).not.toBeInTheDocument();
-      }
-    }
-  } finally {
-    lookup.mockRestore();
-  }
 });
 
 it("ranks affordable generator reviews first for every selected sort", () => {
@@ -2165,7 +1969,7 @@ it("updates the generator order when live cash crosses a purchase threshold", ()
     ...createGame({ scenarioId: 100, seed: 611 }),
     speed: "FAST" as const,
   };
-  const size = 100e6;
+  const size = 50e6;
   const quote = GENERATORS(game, size, [], []).find(
     (generator) => generator.name === "Solar",
   )!;
@@ -2220,38 +2024,128 @@ it("updates the generator order when live cash crosses a purchase threshold", ()
   expect(reviews[0]).not.toBe(before);
 });
 
-it("keeps unsupported Hydro and Offshore Wind minimal on general land", () => {
-  const game = createGame({ scenarioId: 116, seed: 611 });
-  game.timeline[0].cash = 1e12;
-  game.territoryNetwork!.tilePurchases.push(
-    ...Array.from({ length: 7 }, (_, i) => ({
-      tileId: `green-uplands:site-${i}` as const,
-      minute: 0,
-      price: 3e6,
-    })),
-  );
+it("selects the Airborne Wind limit between steps without moving the slider", () => {
+  const game = createGame({ scenarioId: 100, seed: 12345 });
+  game.date.year = 2030;
+  const onPickSite = jest.fn();
   render(
     <BuildGenerators
       game={game}
-      lockedTileId="green-uplands:site-0"
-      onBack={jest.fn()}
       onBuildGenerator={jest.fn()}
+      onBack={jest.fn()}
+      onPickSite={onPickSite}
     />,
   );
-  for (const name of ["Hydro", "Offshore Wind"]) {
-    const card = screen
+  const slider = screen.getByRole("slider", { name: "Generator capacity" });
+  expect(slider).toHaveAttribute("aria-valuetext", "2MW");
+  const other = buildOption("Solar").textContent;
+  const action = { name: "Use max size for Airborne Wind" };
+  fireEvent.click(screen.getByRole("button", action));
+  expect(screen.queryByRole("button", action)).toBeNull();
+  expect(slider).toHaveAttribute("aria-valuetext", "2MW");
+  expect(buildOption("Solar").textContent).toBe(other);
+  fireEvent.click(
+    screen.getByRole("button", { name: "Select site for Airborne Wind" }),
+  );
+  expect(onPickSite).toHaveBeenCalledWith(
+    expect.objectContaining({ name: "Airborne Wind", peakW: 2.4e6 }),
+  );
+});
+
+it("resizes only Solar above the shared cap", () => {
+  const state = createGame({ scenarioId: 100, seed: 12345 });
+  state.date.year = 2035;
+  state.timeline[0].cash = 1e12;
+  const build = jest.fn();
+  render(
+    <BuildGenerators
+      game={state}
+      onBuildGenerator={build}
+      onBack={jest.fn()}
+    />,
+  );
+  const slider = screen.getByRole<HTMLInputElement>("slider");
+  const before = slider.value;
+  const card = (name: string) =>
+    screen
       .getAllByRole("listitem")
-      .find((item) => item.getAttribute("data-build-option") === name)!;
-    expect(card).toHaveTextContent("Not buildable on this tile");
-    expect(within(card).queryByRole("button")).not.toBeInTheDocument();
-    expect(within(card).queryByText("Build cost")).not.toBeInTheDocument();
-  }
+      .find((el) => el.getAttribute("data-build-option") === name)!;
+  const other = card("Biomass").textContent;
+  const max = () =>
+    within(card("Solar")).queryByRole("button", { name: "Use max size" });
+  expect(max()).toBeEnabled();
+  fireEvent.click(max()!);
+  expect(max()).toBeNull();
+  expect(slider.value).toBe(before);
+  expect(card("Biomass").textContent).toBe(other);
+  fireEvent.click(
+    screen.getByRole("button", { name: "Review purchase of Solar" }),
+  );
+  fireEvent.click(screen.getByRole("button", { name: "Take loan" }));
+  expect(build.mock.calls[0][0].peakW).toBe(2e9);
+});
+it("shows a fixed capacity without an adjustable or invalid slider", () => {
+  render(
+    <ConstructionBuildHeader
+      capacity="10MW"
+      capacityLabel="Generator capacity"
+      sliderValue={9}
+      sliderMin={9}
+      sliderMax={9}
+      sort="cost"
+      sortOptions={[["cost", "Cost"]]}
+      onSliderChange={jest.fn()}
+      onSortChange={jest.fn()}
+    />,
+  );
   expect(
-    getBuildFacilityQuote(
-      game,
-      { name: "Offshore Wind", peakW: 20e6 },
-      "green-uplands",
-      "green-uplands:site-0",
-    ),
-  ).toBeUndefined();
+    screen.getByRole("slider", { name: "Generator capacity" }),
+  ).toBeDisabled();
+  expect(screen.getByRole("slider")).toHaveAttribute("aria-valuetext", "10MW");
+  expect(document.body.innerHTML).not.toContain("NaN");
+});
+
+it("restores Solar to the fixed catalog size across reopen", () => {
+  const state = createGame({ scenarioId: 100, seed: 12345 });
+  state.date.year = 2030;
+  state.timeline[0].cash = 1e12;
+  state.timeline[0].demandW = 1e12;
+  const memory = new Map<string, unknown>();
+  const build = jest.fn();
+  const open = () =>
+    render(
+      <GameToolMemoryContext.Provider value={memory}>
+        <BuildGenerators
+          game={state}
+          onBuildGenerator={build}
+          onBack={jest.fn()}
+        />
+      </GameToolMemoryContext.Provider>,
+    );
+  const card = (name: string) =>
+    screen
+      .getAllByRole("listitem")
+      .find((el) => el.getAttribute("data-build-option") === name)!;
+  const item = () => within(card("Solar"));
+  const { unmount: closeFirst } = open();
+  const slider = screen.getByRole<HTMLInputElement>("slider");
+  expect(slider).toBeDisabled();
+  const shared = sliderTickToW(Number(slider.value));
+  const other = card("Biomass").textContent;
+  fireEvent.click(item().getByRole("button", { name: "Use max size" }));
+  expect(card("Biomass").textContent).toBe(other);
+  expect(item().queryByRole("button", { name: "Use max size" })).toBeNull();
+  closeFirst();
+  const { unmount: closeSecond } = open();
+  fireEvent.click(item().getByRole("button", { name: "Reset size for Solar" }));
+  expect(item().getByRole("button", { name: "Use max size" })).toBeEnabled();
+  expect(card("Biomass").textContent).toBe(other);
+  closeSecond();
+  open();
+  expect(item().getByRole("button", { name: "Use max size" })).toBeEnabled();
+  fireEvent.click(
+    item().getByRole("button", { name: "Review purchase of Solar" }),
+  );
+  fireEvent.click(screen.getByRole("button", { name: "Take loan" }));
+  expect(build.mock.calls[0][0].peakW).toBe(shared);
 });

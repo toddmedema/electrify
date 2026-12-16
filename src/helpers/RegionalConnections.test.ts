@@ -1,7 +1,7 @@
 import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { createNextState } from "@reduxjs/toolkit";
-import { REGIONAL_MAP_RADIUS } from "../data/RegionalGeography";
+import { hexRadius, REGIONAL_MAP_RADIUS } from "../data/RegionalGeography";
 import { DEFAULT_CUSTOM_SCENARIO, SCENARIOS } from "../data/Scenarios";
 import { LEGACY_SCENARIOS } from "../data/LegacyCampaign";
 import { getBuildFacilityQuote } from "../data/Facilities";
@@ -22,7 +22,6 @@ import { HEX_NEIGHBORS } from "./HexNeighbors";
 import {
   mapConnectionMode,
   mapConnectionQuote,
-  mapConnectionQuotes,
   ownsMapTile,
   unavailableMapConnectionReason,
 } from "./MapConnections";
@@ -34,7 +33,6 @@ import {
   projectSiteQuote,
 } from "./ProjectBuild";
 import { regionalMapViews } from "./RegionalMap";
-import { territoryMapBoard } from "./TerritoryMapState";
 import {
   validTerritoryNetwork,
   validTerritoryPurchasePrices,
@@ -45,11 +43,6 @@ const withCash = (game: GameType, cash: number): GameType =>
     currentTick(draft)!.cash = cash;
   });
 const richGame = (game: GameType) => withCash(game, 1e12);
-
-const boardViews = (game: GameType) =>
-  mapConnectionMode(game) === "network"
-    ? territoryMapBoard(game).views
-    : regionalMapViews(game);
 
 // Official scenarios, every Legacy generation and the custom-game scenario.
 const everyScenario: ScenarioType[] = [
@@ -82,8 +75,8 @@ describe("connecting tiles in every scenario", () => {
     "offers $name a priced connection that the reducer accepts",
     (scenario) => {
       const game = richGame(createGame({ scenarioId: scenario.id, scenario }));
-      expect(["network", "regional"]).toContain(mapConnectionMode(game));
-      const quotes = mapConnectionQuotes(game, boardViews(game));
+      expect(mapConnectionMode(game)).toBe("regional");
+      const quotes = regionalConnectionQuotes(game, regionalMapViews(game));
       expect(quotes.size).toBeGreaterThan(0);
       const quote = [...quotes.values()][0];
       expect(quote.price).toBeGreaterThan(0);
@@ -163,8 +156,10 @@ describe("connecting tiles in every scenario", () => {
     const site = sites.get("frontier:1:-1")!;
     expect(site).toMatchObject({
       tile: { terrain: "river", urbanRiver: true },
-      owned: true,
     });
+    expect(
+      regionalMapViews(game).find(({ tile }) => tile.id === site.tile.id),
+    ).toMatchObject({ owned: true, buildSite: true });
     expect(sites.has("frontier:2:-4")).toBe(false);
     expect(site.facility.landCost).toBe(riverFront);
     const review = projectReview(game, site, false);
@@ -478,23 +473,31 @@ describe("connecting tiles in every scenario", () => {
       operatingFacility: { id: plant.id },
     });
     const tileId = `frontier:${radius}:0` as const;
-    const adjacent = views.find(({ tile }) => tile.id === tileId)!;
-    expect(adjacent).toMatchObject({ owned: false, reserved: false });
-    expect(adjacent.tile.city).toBeFalsy();
-    expect(["ocean", "lake", "river"]).not.toContain(adjacent.tile.terrain);
-    const quote = mapConnectionQuotes(expanded, views).get(tileId);
+    const adjacent = views.find(({ tile }) => tile.id === tileId);
+    if (adjacent) {
+      expect(adjacent).toMatchObject({ owned: false, reserved: false });
+      expect(adjacent.tile.city).toBeFalsy();
+      expect(["ocean", "lake", "river"]).not.toContain(adjacent.tile.terrain);
+    }
+    const quote = regionalConnectionQuotes(expanded, views).get(tileId);
     return { expanded, adjacent, quote, tileId };
   }
 
   it("offers a purchasable connection at regional radius 18", () => {
     const { expanded, adjacent, quote, tileId } = regionalBoundary(18);
-    expect(adjacent.connectable).toBe(true);
+    expect(adjacent!.connectable).toBe(true);
     expect(quote).toBeDefined();
     expect(ownsMapTile(buy(expanded, quote!), tileId)).toBe(true);
   });
 
-  it("keeps regional radius 19 visible and unavailable for connection", () => {
+  it("ends the board at regional radius 18, past which nothing is connected or built", () => {
     const { expanded, adjacent, quote, tileId } = regionalBoundary(19);
+    expect(adjacent).toBeUndefined();
+    expect(
+      Math.max(
+        ...regionalMapViews(expanded).map(({ tile }) => hexRadius(tile)),
+      ),
+    ).toBe(18);
     expect(quote).toBeUndefined();
     expect(mapConnectionQuote(expanded, tileId)).toBeUndefined();
     const facility = getBuildFacilityQuote(expanded, {
@@ -508,13 +511,6 @@ describe("connecting tiles in every scenario", () => {
         buildFacility({ facility, financed: true, tileId }),
       ),
     ).toBe(expanded);
-    expect({
-      eligible: !!adjacent.connectable,
-      reason: unavailableMapConnectionReason(expanded, adjacent),
-    }).toEqual({
-      eligible: false,
-      reason: "This tile cannot be connected.",
-    });
   });
 
   it("keeps a purchased outer-ring site when the fleet no longer needs that ring", () => {

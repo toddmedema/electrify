@@ -1,10 +1,4 @@
-import type {
-  FacilityOperatingType,
-  FuelNameType,
-  TerrainType,
-  TerritoryId,
-} from "../../../Types";
-import { isStorage } from "../../../Types";
+import type { FuelNameType, TerrainType, TerritoryId } from "../../../Types";
 import {
   isCityMarinePassage,
   isCityTerrain,
@@ -13,6 +7,7 @@ import type { CityGrowthSector } from "../../../helpers/CityDemand";
 import { farmLayout, terrainArtHash } from "./TerrainVariants";
 import type { TerritoryTileDefinition } from "../../../data/TerritoryTiles";
 import {
+  facilityReservoirLevel,
   territoryMapTileKey,
   type TerritoryMapTileKey,
   type TerritoryTileView,
@@ -43,7 +38,12 @@ import {
 } from "./CoastModels";
 import { GROUND_RADIUS, tilePosition3D } from "./Projection";
 import { surfaceHeight } from "./SurfaceHeight";
-import { damPosition, facingDam, hydroTerrain } from "./HydroWater";
+import {
+  damPosition,
+  facingDam,
+  hydroTerrain,
+  lakeReservoirTerrain,
+} from "./HydroWater";
 import { damBearing, waterwayFlow } from "./WaterwayFlow";
 import { packRiverCurrent } from "./RiverCurrent";
 import type {
@@ -62,6 +62,7 @@ const urbanConductor = rgb("#8b9da6");
 interface TileScene {
   groundClimate?: TerrainModelOptions["groundClimate"];
   damAngle?: number;
+  sharedReservoir: boolean;
   weather?: TerrainModelOptions["weather"];
   tile: TerritoryTileDefinition;
   offMapRiverEdge?: TerritoryTileView["offMapRiverEdge"];
@@ -96,30 +97,10 @@ function hasEastCityBlock(q: number, r: number): boolean {
   return (q + 2 * r) % 5 === 0;
 }
 
-function fillFraction(
-  stored: number | undefined,
-  capacity: number | undefined,
-) {
-  if (
-    stored === undefined ||
-    !Number.isFinite(stored) ||
-    capacity === undefined ||
-    !Number.isFinite(capacity) ||
-    capacity <= 0
-  )
-    return undefined;
-  return Math.max(0, Math.min(1, stored / capacity));
-}
-
-function reservoirFill(facility?: FacilityOperatingType) {
-  if (!facility) return undefined;
-  if (isStorage(facility))
-    return facility.name === "Pumped Hydro"
-      ? fillFraction(facility.currentWh, facility.peakWh)
-      : undefined;
-  return facility.fuel === "Hydro"
-    ? fillFraction(facility.reservoirWh, facility.reservoirCapacityWh)
-    : undefined;
+function reservoirLevel(view: TerritoryTileView) {
+  return view.operatingFacility
+    ? facilityReservoirLevel(view.operatingFacility)
+    : view.facility?.reservoirLevel;
 }
 
 export interface ModelFactories {
@@ -174,6 +155,12 @@ export function structureKind(
     return "enhanced-geothermal";
   if (facility?.fuel === "Sun" && view.disaster?.hail)
     return "solar-hail-damaged";
+  if (
+    facility?.fuel === "Hydro" &&
+    view.tile.terrain !== "river" &&
+    view.tile.terrain !== "lake"
+  )
+    return undefined;
   if (facility?.fuel) return fuelModels[facility.fuel];
   if (
     (!view.developed && !view.connection) ||
@@ -266,6 +253,37 @@ function gridJunction(
   };
 }
 
+/** Follow the basin upstream from each dam until the shore or the next dam. */
+function sharedReservoirLevels(
+  views: readonly TerritoryTileView[],
+  upstreamWater: ReadonlyMap<string, readonly string[]>,
+  terrainAt: ReadonlyMap<string, TerrainType>,
+) {
+  const dams = new Map<string, number | undefined>();
+  for (const view of views) {
+    const { tile } = view;
+    if (tile.terrain !== "lake" && tile.terrain !== "river") continue;
+    const hydro = structureKind(view) === "hydro";
+    if (hydro || view.reservoirSite)
+      dams.set(`${tile.q},${tile.r}`, hydro ? reservoirLevel(view) : undefined);
+  }
+  const levels = new Map<string, number | undefined>();
+  for (const [dam, level] of dams) {
+    const basin = [dam];
+    for (const id of basin) {
+      for (const upstream of upstreamWater.get(id) ?? []) {
+        if (dams.has(upstream)) continue;
+        basin.push(upstream);
+        if (terrainAt.get(upstream) === "lake") {
+          levels.set(upstream, level);
+          levels.set(dam, level);
+        }
+      }
+    }
+  }
+  return levels;
+}
+
 /** Static wire geometry changes with topology/terminals, never with every power tick. */
 export class SceneBuilder {
   private wireKey?: string;
@@ -279,6 +297,7 @@ export class SceneBuilder {
   private waterFlow: ReturnType<typeof waterwayFlow> = {
     direction: new Map(),
     stepsToOutlet: new Map(),
+    upstreamWater: new Map(),
   };
   private downstream?: readonly [number, number];
   private farms = new Map<string, number>();
@@ -293,10 +312,7 @@ export class SceneBuilder {
     minute: number,
     runKey: string,
     cityGrowth?: ReadonlyMap<TerritoryId, readonly CityGrowthSector[]>,
-    waterwayViews: readonly Pick<
-      TerritoryTileView,
-      "tile" | "offMapRiverEdge"
-    >[] = views,
+    boardViews: readonly TerritoryTileView[] = views,
     downstream?: readonly [dq: number, dr: number],
   ): MapInstance[] {
     if (allTiles !== this.tiles || downstream !== this.downstream) {
@@ -311,7 +327,7 @@ export class SceneBuilder {
       this.waterFlow = waterwayFlow(
         allTiles,
         this.terrainAt,
-        waterwayViews,
+        boardViews,
         downstream,
       );
       this.farms.clear();
@@ -356,6 +372,11 @@ export class SceneBuilder {
       )
         cityBlockLots.set(position, visibilityDistance);
     }
+    const reservoirLevels = sharedReservoirLevels(
+      boardViews,
+      this.waterFlow.upstreamWater,
+      this.terrainAt,
+    );
     const instances: MapInstance[] = [];
     for (const view of views) {
       const { tile } = view,
@@ -374,7 +395,9 @@ export class SceneBuilder {
             ? "scorched"
             : undefined;
       const damAngle =
-        (kind === "hydro" || view.reservoirSite) &&
+        (kind === "hydro" ||
+          view.reservoirSite ||
+          tile.damOutlet !== undefined) &&
         (tile.terrain === "river" || tile.terrain === "lake")
           ? damBearing(
               tile,
@@ -383,6 +406,9 @@ export class SceneBuilder {
               view.offMapRiverEdge,
             )
           : undefined;
+      const coordinate = `${tile.q},${tile.r}`;
+      const sharedWaterLevel = reservoirLevels.get(coordinate);
+      const sharedReservoir = reservoirLevels.has(coordinate);
       const urban = isCityTerrain(tile);
       const narrowMarine =
         isCityMarinePassage(tile) ||
@@ -415,6 +441,7 @@ export class SceneBuilder {
         cell.size !== size ||
         cell.sharedCityBlock !== sharedCityBlock ||
         cell.damAngle !== damAngle ||
+        cell.sharedReservoir !== sharedReservoir ||
         cell.growth !== growth ||
         cell.groundClimate !== groundClimate ||
         cell.weather !== weather ||
@@ -434,10 +461,6 @@ export class SceneBuilder {
             : undefined;
         const footprint = standardModel?.footprint ?? 0;
         const position = tilePosition3D(tile);
-        const ports =
-          surface === "river" || surface === "lake"
-            ? waterPorts(tile, this.terrainAt, view.offMapRiverEdge)
-            : undefined;
         const neighborEdges = (terrain: TerrainType) =>
           HEX_NEIGHBORS.reduce(
             (edges, [dq, dr], edge) =>
@@ -449,6 +472,18 @@ export class SceneBuilder {
                 : edges,
             0,
           );
+        const lakeEdges = tile.terrain === "lake" ? neighborEdges("lake") : 0;
+        const narrowLakeEdges = lakeEdges & (tile.narrowWaterMask ?? 0);
+        const wideLakeEdges = lakeEdges & ~narrowLakeEdges;
+        const ports =
+          surface === "river" || surface === "lake"
+            ? [
+                ...waterPorts(tile, this.terrainAt, view.offMapRiverEdge),
+                ...HEX_NEIGHBORS.flatMap((_, edge) =>
+                  narrowLakeEdges & (1 << edge) ? [edge] : [],
+                ),
+              ]
+            : undefined;
         const artHash = terrainArtHash(tile.q, tile.r);
         const terrainVariant = artHash >>> 30;
         const riverKey = `${tile.q},${tile.r}`;
@@ -495,12 +530,25 @@ export class SceneBuilder {
                   adjacentEdges: neighborEdges("mountain"),
                   foothillEdges: neighborEdges("hills"),
                 }
-              : tile.terrain === "forest" || tile.terrain === "lake"
-                ? { adjacentEdges: neighborEdges(tile.terrain) }
-                : {}),
+              : tile.terrain === "forest"
+                ? { adjacentEdges: neighborEdges("forest") }
+                : tile.terrain === "lake"
+                  ? { adjacentEdges: wideLakeEdges, waterfront: urban }
+                  : {}),
         });
         const terrain =
-          damAngle === undefined ? ground : hydroTerrain(ground, damAngle);
+          damAngle !== undefined
+            ? hydroTerrain(ground, damAngle, sharedReservoir, {
+                climate: groundClimate,
+                bankMask: tile.damBankMask,
+                waterMask: (ports ?? []).reduce(
+                  (mask, edge) => mask | (1 << edge),
+                  lakeEdges,
+                ),
+              })
+            : sharedReservoir
+              ? lakeReservoirTerrain(ground)
+              : ground;
         const structurePosition: Vec3 = [
           position[0],
           terrain.supportY ?? 0,
@@ -543,7 +591,10 @@ export class SceneBuilder {
             : undefined;
         const riverProject =
           urbanBank && unfitted && kind !== "hydro"
-            ? riverProjectPlacement(urbanBank, cityProjectBounds(unfitted))
+            ? riverProjectPlacement(urbanBank, cityProjectBounds(unfitted), {
+                // A lake's shore is long and shallow: turn the site to run along it.
+                turnToFit: surface === "lake",
+              })
             : undefined;
         const model =
           unfitted && riverProject ? riverProject(unfitted) : unfitted;
@@ -573,6 +624,7 @@ export class SceneBuilder {
         cell = {
           tile,
           damAngle,
+          sharedReservoir,
           offMapRiverEdge: view.offMapRiverEdge,
           groundClimate,
           weather,
@@ -683,9 +735,10 @@ export class SceneBuilder {
         cell.terrain = { ...cell.terrain, frost, lakeFog };
       if (cell.coast && cell.coast.frost !== frost)
         cell.coast = { ...cell.coast, frost };
-      const reservoir = reservoirFill(view.operatingFacility);
-      if (kind === "hydro" && cell.terrain.waterLevel !== reservoir)
-        cell.terrain = { ...cell.terrain, waterLevel: reservoir };
+      const reservoir = reservoirLevel(view);
+      const terrainWaterLevel = kind === "hydro" ? reservoir : sharedWaterLevel;
+      if (cell.terrain.waterLevel !== terrainWaterLevel)
+        cell.terrain = { ...cell.terrain, waterLevel: terrainWaterLevel };
       const position = cell.structure?.position ?? cell.terrain.position;
       const model = cell.model;
       // Map construction badges may describe added capacity while the base keeps running.
@@ -710,7 +763,12 @@ export class SceneBuilder {
           cell.cityStreets = { ...cell.cityStreets, onPlayerGrid: onCityGrid };
         instances.push(cell.cityStreets);
       }
-      if (cell.cityBuildings) {
+      // A city fitted onto a narrow water bank can have no room for any further building.
+      if (
+        cell.cityBuildings?.model.parts.some(
+          ({ mesh }) => mesh.positions.length,
+        )
+      ) {
         if (cell.cityBuildings.onPlayerGrid !== onCityGrid)
           cell.cityBuildings = {
             ...cell.cityBuildings,

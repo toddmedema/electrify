@@ -3,12 +3,17 @@ import { reviewScreenshot } from "./review-screenshot";
 import { TUTORIALS } from "../src/data/Scenarios";
 import { tutorialPresentation } from "../src/components/tutorials/Presentation";
 import {
+  TUTORIAL_BATTERY,
+  TUTORIAL_OIL,
+  TUTORIAL_PEAKER,
+  TUTORIAL_SOLAR,
+} from "../src/data/TutorialMap";
+import {
   buildTutorialProject,
   setTutorialStorageEnergy,
   completeTutorialSolarDemonstration,
   continueAfterTutorialNoon,
   openTutorialChapterMenu,
-  reachableTutorialTile,
   startTutorialMission,
   tutorialCoal,
   tutorialMap,
@@ -131,15 +136,13 @@ test("Mission 1 · inspect the 3D map, read Fleet and keep a full day supplied",
   await startMission(page, 0);
   await goal(page, "Inspect the coal plant on the map");
   const layers = page.getByRole("button", { name: "Map layers", exact: true });
-  const rapid = page.getByRole("button", {
-    name: "Rapid connection mode",
-    exact: true,
-  });
   const date = page.locator("#appbar [data-game-minute]");
   const gridStatus = page.getByRole("button", { name: /^Current grid status/ });
   const calendar = page.getByRole("progressbar", { name: "Year 2019 elapsed" });
   await expect(layers).toBeHidden();
-  await expect(rapid).toBeHidden();
+  await expect(
+    page.getByRole("button", { name: "Rapid connection mode", exact: true }),
+  ).toHaveCount(0);
   // The campaign keeps the game menu, so the top bar keeps its menu button.
   await expect(
     page.getByRole("button", { name: "menu", exact: true }),
@@ -205,7 +208,9 @@ test("Mission 1 · inspect the 3D map, read Fleet and keep a full day supplied",
   );
   const slow = page.getByRole("button", { name: "slow speed", exact: true });
   await expect(slow).toBeHidden();
-  await expect(rapid).toBeHidden();
+  await expect(
+    page.getByRole("button", { name: "Rapid connection mode", exact: true }),
+  ).toHaveCount(0);
   await next(page);
   await goal(page, "Zoom the map");
   await expect(hud(page)).toContainText(
@@ -260,11 +265,9 @@ test("Mission 2 · buy two generators on the map and find construction", async (
   await startMission(page, 1);
   await goal(page, "Open Build");
   const build = gameAction(page, "Build");
-  const rapid = page.getByRole("button", {
-    name: "Rapid connection mode",
-    exact: true,
-  });
-  await expect(rapid).toBeHidden();
+  await expect(
+    page.getByRole("button", { name: "Rapid connection mode", exact: true }),
+  ).toHaveCount(0);
   await expect(build).toHaveAttribute("aria-expanded", "false");
   await expect(
     tutorialMap(page).locator(".desktopBuildRail, .tileWorkspaceProject"),
@@ -289,25 +292,8 @@ test("Mission 2 · buy two generators on the map and find construction", async (
   }
   await buildTutorialProject(page, "Natural Gas Peaker", {
     siteCue: "absent",
-    guidedSite: "champlain:site-9",
+    guide: TUTORIAL_PEAKER,
   });
-  await goal(page, "Check connection prices");
-  await expect(build).toBeHidden();
-  await expect(rapid).toHaveClass(/tutorialTarget/);
-  await rapid.click();
-  await expect(rapid).toHaveAttribute("aria-pressed", "true");
-  const pricedSite = await reachableTutorialTile(
-    page,
-    page.getByRole("button", { name: /^Connection price for / }),
-  );
-  await expect(pricedSite).toHaveAttribute("data-owned", "false");
-  await pricedSite.click();
-  await expect(pricedSite).toHaveAttribute("data-owned", "false");
-  await reviewScreenshot(page, {
-    path: test.info().outputPath("tutorial-connection-prices.png"),
-  });
-  await rapid.click();
-  await next(page);
   await goal(page, "Select 1× to watch construction advance");
   await expect(build).toBeHidden();
   const speed = page.getByRole("button", { name: "slow speed", exact: true });
@@ -337,7 +323,7 @@ test("Mission 2 · buy two generators on the map and find construction", async (
   );
   await pause.click();
   await buildTutorialProject(page, "Solar", {
-    guidedSite: "champlain:site-1",
+    guide: TUTORIAL_SOLAR,
   });
   await complete(page);
   await page.getByRole("button", { name: /^(Keep playing|Practice)$/ }).click();
@@ -488,7 +474,7 @@ for (const theme of ["dark"] as const) {
       storage: true,
       openCatalogue,
       paymentCue: "visible",
-      guidedSite: "champlain:site-8",
+      guide: TUTORIAL_BATTERY,
     });
     await goal(page, "Open Fleet to see how storage works");
   });
@@ -649,10 +635,10 @@ test("Mission 6 · reviewing Insights, Build and Power preserves the active Oil 
   await next(page);
   await goal(page, "Open Build");
   await action(page, "Build");
-  await goal(page, "Set Power to 70 MW");
+  await goal(page, "Set Power to 50 MW");
   const catalogue = page.getByRole("region", { name: "Build", exact: true });
   const size = catalogue.getByRole("slider", { name: "Generator capacity" });
-  await size.fill("14");
+  await size.fill("12");
   await size.press("ArrowRight");
   await goal(page, "Get Oil online before August");
   const quote = await reviewBuildProject(catalogue, "Oil");
@@ -668,7 +654,7 @@ test("Mission 6 · reviewing Insights, Build and Power preserves the active Oil 
   await expect(selectedSite).toHaveCount(1);
   const site = (await selectedSite.getAttribute("data-map-target"))!;
   await next(page, "Back");
-  await goal(page, "Set Power to 70 MW");
+  await goal(page, "Set Power to 50 MW");
   const closeCatalogue = catalogue.getByRole("button", { name: "Close Build" });
   await closeCatalogue.click();
   await expect(catalogue).toBeHidden();
@@ -685,12 +671,12 @@ test("Mission 6 · reviewing Insights, Build and Power preserves the active Oil 
   await next(page);
   await goal(page, "Open Build");
   await action(page, "Build");
-  await goal(page, "Set Power to 70 MW");
+  await goal(page, "Set Power to 50 MW");
   await expect(catalogue).toBeVisible();
   await next(page, "Resume");
   await goal(page, "Get Oil online before August");
   await expect(selectedSite).toHaveAttribute("data-map-target", site);
-  await expect(quote.getByRole("heading", { name: /Oil.*70/ })).toBeVisible();
+  await expect(quote.getByRole("heading", { name: /Oil.*50/ })).toBeVisible();
   await expect(loan).toBeEnabled();
   await expect(comparison).toHaveText(terms, { useInnerText: true });
 });
@@ -704,11 +690,11 @@ test("Mission 6 · reviewing Generators preserves the desktop project and site",
   await goal(page, "Find the summer shortage");
   await next(page);
   await action(page, "Build");
-  await goal(page, "Set Generators to 70 MW");
+  await goal(page, "Set Generators to 50 MW");
   const rail = await openMapProjectCatalogue(page);
   await rail.getByRole("button", { name: /^Generators:/ }).click();
   const size = rail.getByRole("slider", { name: "Generator capacity" });
-  await size.fill("14");
+  await size.fill("12");
   await size.press("ArrowRight");
   await goal(page, "Get Oil online before August");
   await page.keyboard.press("Escape");
@@ -742,12 +728,12 @@ test("Mission 6 · reviewing Generators preserves the desktop project and site",
   for (const { name, run } of interactions) {
     await test.step(name, async () => {
       await next(page, "Back");
-      await goal(page, "Set Generators to 70 MW");
+      await goal(page, "Set Generators to 50 MW");
       await run();
       await next(page, "Resume");
       await goal(page, "Get Oil online before August");
       await expect(
-        quote.getByRole("heading", { name: /Oil.*70/ }),
+        quote.getByRole("heading", { name: /Oil.*50/ }),
       ).toBeVisible();
       await expect(
         quote.getByRole("button", { name: "Loan", exact: true }),
@@ -787,8 +773,8 @@ test("Mission 6 · read a shortage forecast and finish a new generator", async (
   await goal(
     page,
     info.project.use.hasTouch
-      ? "Set Power to 70 MW"
-      : "Set Generators to 70 MW",
+      ? "Set Power to 50 MW"
+      : "Set Generators to 50 MW",
   );
   // The lesson advances before the Build panel can finish opening.
   const catalogue = tutorialMap(page).locator(
@@ -805,13 +791,13 @@ test("Mission 6 · read a shortage forecast and finish a new generator", async (
   await expect(
     desktop ? size : catalogue.locator(".constructionCapacitySlider"),
   ).toHaveClass(/tutorialTarget/);
-  await size.fill("14");
+  await size.fill("12");
   await size.press("ArrowRight");
   await goal(page, "Get Oil online before August");
   await buildTutorialProject(page, "Oil", {
     openCatalogue: catalogue,
-    checkProjectDetails: { heading: "Oil · 70MW" },
-    guidedSite: "champlain:site-1",
+    checkProjectDetails: { heading: "Oil · 50MW" },
+    guide: TUTORIAL_OIL,
   });
   await goal(page, "Keep the lights on through August");
   await openPane(page.locator("#insightsPane"), gameAction(page, "Insights"));

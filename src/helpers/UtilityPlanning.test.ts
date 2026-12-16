@@ -1,13 +1,16 @@
 import { createGame } from "../testing/Simulator";
-import {
-  UTILITY_TARGETS,
-  utilityNetworkAnnualOM,
-} from "../data/UtilityExpansion";
+import { ACROSS_THE_VALLEY_MARKET } from "../data/UtilityExpansion";
+import { borderingGame } from "../testing/AcquisitionFixtures";
+import { networkAnnualOM } from "./UtilityMarket";
 import { acquisitionQuote, transferUtility, utilityOffer } from "./Expansion";
 import { utilityPlanning, utilityServiceGap } from "./UtilityPlanning";
 import { selectProjection } from "./Projection";
 import { currentTick } from "./GameSelectors";
 import { getDateFromMinute, MINUTES_PER_MONTH } from "./DateTime";
+
+const sellers = ACROSS_THE_VALLEY_MARKET.competitors.filter(
+  ({ tieCorridorId }) => tieCorridorId,
+);
 
 it("shows executable dated offers without a wire and rejects forged terms without mutation", () => {
   const game = createGame({
@@ -15,19 +18,29 @@ it("shows executable dated offers without a wire and rejects forged terms withou
     difficulty: "Employee",
     seed: 12345,
   });
+  // Terms are public from the start; buying also needs land that borders the seller.
+  const wired = borderingGame(sellers.map(({ id }) => id));
   const before = JSON.stringify(game);
-  for (const target of UTILITY_TARGETS) {
+  const beforeWired = JSON.stringify(wired);
+  expect(sellers.map(({ id }) => id)).toEqual([
+    "valley-electric",
+    "ridge-electric",
+  ]);
+  for (const target of sellers) {
     const offer = utilityOffer(game, target.id)!;
     expect(offer.equityPrice).toBeGreaterThan(0);
+    expect(offer.assumedDebt).toBe(target.assumedDebt);
     expect(offer.facilities).toHaveLength(3);
     expect(offer.contracts.length).toBeGreaterThan(0);
-    expect(acquisitionQuote(game, target.id)).toMatchObject({
+    expect(acquisitionQuote(game, target.id)).toBeUndefined();
+    const current = utilityOffer(wired, target.id)!;
+    expect(acquisitionQuote(wired, target.id)).toMatchObject({
       targetId: target.id,
-      equityPrice: offer.equityPrice,
-      assumedDebt: target.assumedDebt,
+      equityPrice: current.equityPrice,
+      assumedDebt: current.assumedDebt,
     });
     expect(
-      transferUtility(game, {
+      transferUtility(wired, {
         targetId: target.id,
         financed: true,
         quoteKey: "not-an-executable-offer",
@@ -36,6 +49,7 @@ it("shows executable dated offers without a wire and rejects forged terms withou
   }
   expect(utilityOffer(game, "toString")).toBeUndefined();
   expect(JSON.stringify(game)).toBe(before);
+  expect(JSON.stringify(wired)).toBe(beforeWired);
 });
 
 it("quotes reference lead times by difficulty and shows only owned or deliberately reviewed supply", () => {
@@ -109,6 +123,8 @@ it("bases customer and peak-demand guidance on the real tariff-sensitive forecas
 });
 
 it("funds routine network maintenance, renewal and customer growth without erasing inherited costs", () => {
+  const utilityNetworkAnnualOM = (utilities: string[], customers: number) =>
+    networkAnnualOM(ACROSS_THE_VALLEY_MARKET, utilities, customers);
   expect(utilityNetworkAnnualOM(["champlain"], 90000)).toBe(40e6);
   expect(utilityNetworkAnnualOM(["champlain"], 180000)).toBe(80e6);
   expect(utilityNetworkAnnualOM(["champlain"], 45000)).toBe(40e6);

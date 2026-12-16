@@ -7,14 +7,37 @@ import {
   selectOwnedProjectSite,
   selectTerritoryMapTile,
   returnToTerritoryMap,
+  maxMapProjectCapacity,
   setMapProjectCapacity,
   sortBuildCatalog,
   openFleet,
 } from "./layout";
-import { editSavedGame, readSavedGame } from "./save-fixture";
+import { editSavedGame, readSavedGame, waitForSavedGame } from "./save-fixture";
 import { wToSliderTick } from "../src/helpers/BuildSizing";
 import { TERRAIN_LABELS } from "../src/data/TerrainLabels";
-import { getAuthoredTerritoryTile } from "../src/data/TerritoryTiles";
+import {
+  regionalMapViews,
+  regionalProjectSites,
+} from "../src/helpers/RegionalMap";
+
+/**
+ * Ordinary land Across the Valley starts with: wired, vacant, and open to any general
+ * technology. The board places Burlington's plants from the run's seed, so every run pins it.
+ */
+async function openingSite(page: Page) {
+  const game = await waitForSavedGame(
+    page,
+    ({ scenarioId }) => scenarioId === 116,
+    "the Across the Valley save",
+  );
+  const [tile] = regionalProjectSites(regionalMapViews(game), {
+    name: "Wind",
+    fuel: "Wind",
+  });
+  expect(tile, "connected, vacant land at the start").toBeDefined();
+  return tile;
+}
+
 test("The End of an Era offers slow-start gas baseload", async ({ page }) => {
   await page.goto("/?scenario=102");
   await page.getByRole("button", { name: "Start game", exact: true }).click();
@@ -45,13 +68,14 @@ test("The End of an Era offers slow-start gas baseload", async ({ page }) => {
   ).toHaveCount(0);
 });
 
-test("ordinary starting hills offer general technologies and retain special-site restrictions @minimum-phone", async ({
+test("ordinary starting land offers general technologies and retains special-site restrictions @minimum-phone", async ({
   page,
 }) => {
   await page.emulateMedia({ reducedMotion: "reduce" });
   await page.addInitScript(() => {
     localStorage.setItem("theme", "dark");
     localStorage.setItem("audioEnabled", "false");
+    Math.random = () => 0.25;
   });
   await page.goto("/?scenario=116");
   await page.getByRole("button", { name: "Start game", exact: true }).click();
@@ -59,9 +83,8 @@ test("ordinary starting hills offer general technologies and retain special-site
   const pause = page.getByRole("button", { name: "pause", exact: true });
   if ((await pause.getAttribute("aria-pressed")) !== "true")
     await pause.click();
-  const target = page.locator('[data-map-target="champlain:site-12"]');
-  await target.focus();
-  await target.press("Enter");
+  const tile = await openingSite(page);
+  await selectTerritoryMapTile(page, tile);
   const rail = page.getByRole("complementary", { name: "Build facilities" });
   if (await rail.isVisible()) {
     await expect(rail).toBeFocused();
@@ -139,27 +162,30 @@ test("ordinary starting hills offer general technologies and retain special-site
         exact: true,
       });
       // A global technology preview keeps its details for comparing other sites.
-      // It still explains why the inspected tile cannot host this technology.
+      // It still explains why this technology cannot be built. The regional board has no
+      // frontier hydro or geothermal parcels, so the rail reports location availability.
       await expect(preview.locator(".buildOptionWarning")).toHaveText(
-        "No suitable sites.",
+        "Not available here yet.",
       );
       await expect(preview.getByRole("table")).toBeVisible();
       await expect(
         preview.getByRole("button", { name: /^Review purchase of/ }),
       ).toHaveCount(0);
     }
-    // A buildable and affordable technology can enter review at the connected hill.
+    // A buildable and affordable technology can enter review at the connected land.
     await rail
       .getByRole("button", { name: "Choose sites for Solar", exact: true })
       .click();
     const project = page.getByRole("dialog", { name: /^Solar ·/ });
-    await expect(project.getByText("Connected", { exact: true })).toBeVisible();
+    await expect(project).toBeVisible();
+    await expect(
+      page.locator(`[data-map-target="${tile.id}"]`),
+    ).toHaveAttribute("aria-pressed", "true");
     await expect(
       project.getByRole("button", { name: "Loan", exact: true }),
     ).toBeEnabled();
     return;
   }
-  const tile = getAuthoredTerritoryTile("champlain:site-12")!;
   const panel = page.getByRole("dialog", {
     name: TERRAIN_LABELS[tile.terrain],
     exact: true,
@@ -195,37 +221,25 @@ test("ordinary starting hills offer general technologies and retain special-site
   ).toBeDisabled();
   await nuclear.getByRole("button", { name: "Cancel", exact: true }).click();
 
-  const hill = page.locator(`[data-map-target="${tile.id}"]`);
   await expect
     .poll(async () => (await readSavedGame(page))?.scenarioId)
     .toBe(116);
   const before = (await readSavedGame(page))!;
-  for (const name of ["Hydro", "Geothermal"]) {
-    await selectTerritoryMapTile(page, tile);
-    await panel
-      .getByRole("button", { name: "Build here", exact: true })
-      .click();
-    await options
-      .getByRole("button", { name: `Review purchase of ${name}`, exact: true })
-      .click();
-    const project = page.getByRole("dialog", {
-      name: new RegExp(`^${name} · `),
-    });
-    await expect(project).toBeVisible();
-    await expect(hill).toHaveAccessibleName(/unavailable for this project/i);
-    await expect(hill).not.toHaveAttribute(
-      "data-project-site",
-      /owned|connection/,
-    );
-    await expect(hill).toHaveAttribute("aria-pressed", "false");
+  await selectTerritoryMapTile(page, tile);
+  await panel.getByRole("button", { name: "Build here", exact: true }).click();
+  // Burlington has no hydro or geothermal site left to review, so the catalogue
+  // offers neither and no project can open on the tile.
+  for (const name of ["Hydro", "Geothermal"])
     await expect(
-      project.getByRole("button", { name: /^(Cash|Loan)$/ }),
-    ).toHaveCount(0);
-    await project
-      .getByRole("button", { name: "Close project", exact: true })
-      .click();
-    await expect(project).toHaveCount(0);
-  }
+      options.getByRole("button", {
+        name: `Review purchase of ${name}`,
+        exact: true,
+      }),
+    ).toBeDisabled();
+  await expect(
+    page.getByRole("dialog", { name: /^(Hydro|Geothermal) · / }),
+  ).toHaveCount(0);
+  await build.getByRole("button", { name: "Close Build", exact: true }).click();
   expect((await readSavedGame(page))!.facilities).toEqual(before.facilities);
 
   await returnToTerritoryMap(page);
@@ -235,7 +249,7 @@ test("ordinary starting hills offer general technologies and retain special-site
     .getByRole("button", { name: "Review purchase of Solar", exact: true })
     .click();
   const project = page.getByRole("dialog", { name: /^Solar · / });
-  await expect(project.getByText("Connected", { exact: true })).toBeVisible();
+  await expect(project).toBeVisible();
   await expect(
     project.getByText("Expected output", { exact: true }),
   ).toHaveCount(0);
@@ -317,6 +331,7 @@ for (const theme of ["light", "dark"] as const) {
       await page.addInitScript((mode) => {
         localStorage.setItem("theme", mode);
         localStorage.setItem("audioEnabled", "false");
+        Math.random = () => 0.25;
       }, theme);
       await page.goto(`/?scenario=${scenarioId}`);
       await page
@@ -324,12 +339,12 @@ for (const theme of ["light", "dark"] as const) {
         .click();
       if (scenarioId === 116) {
         await returnToTerritoryMap(page);
+        const site = await openingSite(page);
         const tile = page.locator(
-          '[data-map-target="champlain:site-12"][data-owned="true"]',
+          `[data-map-target="${site.id}"][data-owned="true"]`,
         );
+        await selectTerritoryMapTile(page, site);
         await expect(tile).toBeVisible();
-        await tile.focus();
-        await tile.press("Enter");
         const rail = page.getByRole("complementary", {
           name: "Build facilities",
         });
@@ -349,7 +364,7 @@ for (const theme of ["light", "dark"] as const) {
             '[data-build-option="Geothermal"]',
           );
           const warning = preview.locator(".buildOptionWarning");
-          await expect(warning).toHaveText("No suitable sites.");
+          await expect(warning).toHaveText("Not available here yet.");
           await expect(
             warning.locator('svg[aria-hidden="true"]'),
           ).toBeVisible();
@@ -398,31 +413,22 @@ for (const theme of ["light", "dark"] as const) {
           return;
         }
         const inspector = page.getByRole("dialog", {
-          name: "Plains",
+          name: TERRAIN_LABELS[site.terrain],
           exact: true,
         });
         await inspector
           .getByRole("button", { name: "Build here", exact: true })
           .click();
         const options = page.getByRole("list", { name: "Generator options" });
-        const hill = page.locator('[data-map-target="champlain:site-12"]');
-        await options
-          .getByRole("button", {
+        // Burlington has no geothermal site, so the catalogue offers no review.
+        await expect(
+          options.getByRole("button", {
             name: "Review purchase of Geothermal",
             exact: true,
-          })
-          .click();
-        const project = page.getByRole("dialog", { name: /^Geothermal · / });
-        await expect(project).toBeVisible();
-        await expect(hill).toHaveAccessibleName(
-          /unavailable for this project/i,
-        );
-        await expect(hill).not.toHaveAttribute(
-          "data-project-site",
-          /owned|connection/,
-        );
+          }),
+        ).toBeDisabled();
         await expect(
-          project.getByRole("button", { name: /^(Cash|Loan)$/ }),
+          page.getByRole("dialog", { name: /^Geothermal · / }),
         ).toHaveCount(0);
         await reviewScreenshot(page, {
           path: info.outputPath(`tile-forbidden-geothermal-${theme}.png`),
@@ -534,44 +540,50 @@ for (const theme of ["light", "dark"] as const) {
       });
       await slider.press("End");
       const card = page.locator(".buildOption").filter({ has: choice });
-      await expect(choice).toBeDisabled();
-      const before = await slider.getAttribute("aria-valuenow");
-      await card
-        .getByRole("button", {
-          name: `Use max size for ${name}`,
-          exact: true,
-        })
-        .click();
-      await expect(slider).not.toHaveAttribute("aria-valuenow", before!);
+      // The shared top is the largest size the menu can actually build: a 50 MW solar
+      // and a 200 MWh battery on this grid. Both still fit a site, so the top card
+      // stays selectable instead of dead-ended behind a resize button.
+      await expect(slider).toHaveAttribute(
+        "aria-valuenow",
+        category === "Storage" ? "19" : "13",
+      );
       await expect(choice).toBeEnabled();
+      // Sorting can leave the card below the fold on a phone; bring it into view the
+      // way a player would, then verify its header fits the viewport.
+      await card.locator(".MuiCardHeader-root").scrollIntoViewIfNeeded();
       await expect(card.locator(".MuiCardHeader-root")).toBeInViewport({
         ratio: 1,
       });
-      await choice.click({ trial: true });
-      // Size fits a site after resizing; the selected site's quote applies its own financing.
       await choice.click();
-      const maxProject = await selectOwnedProjectSite(page);
+      const project = await selectOwnedProjectSite(page);
+      // At the top size the plant itself outgrows the budget on every tile: the full
+      // cash purchase is unreachable, and with $1M even a loan cannot start a 200 MWh
+      // battery. The selected tile's land and connection costs only add to that.
       await expect(
-        maxProject.getByRole("button", { name: "Loan", exact: true }),
+        project.getByRole("button", { name: "Cash", exact: true }),
       ).toBeDisabled();
-      const comparison = maxProject.getByRole("table", {
-        name: "Cash and loan comparison",
-      });
-      await expect(
-        comparison.getByRole("row", { name: /^Cash left/ }),
-      ).toContainText("more cash needed");
-      await maxProject
+      if (category === "Storage")
+        await expect(
+          project.getByRole("button", { name: "Loan", exact: true }),
+        ).toBeDisabled();
+      await project
         .getByRole("button", { name: "Cancel", exact: true })
         .click();
+      // The 1% of demand floor lands on the slider's minimum step and still fits a
+      // site; with $20M a 4 MW solar down payment plus any tile's costs stays loanable.
       await openBuild(page);
       await slider.press("Home");
-      const project = await reviewBuildProject(
-        page.getByRole("region", { name: "Build", exact: true }),
-        name,
+      await expect(slider).toHaveAttribute(
+        "aria-valuenow",
+        category === "Storage" ? "4" : "3",
       );
-      await expect(
-        project.getByRole("button", { name: "Loan", exact: true }),
-      ).toBeEnabled();
+      await expect(choice).toBeEnabled();
+      await choice.click();
+      const smallProject = await selectOwnedProjectSite(page);
+      if (category === "Generators")
+        await expect(
+          smallProject.getByRole("button", { name: "Loan", exact: true }),
+        ).toBeEnabled();
     });
   }
 }
@@ -860,19 +872,17 @@ for (const theme of ["light", "dark"] as const) {
       });
       if (kind === "Generator") {
         const build = page.getByRole("region", { name: "Build", exact: true });
-        await setMapProjectCapacity(build, false, String(wToSliderTick(500e6)));
-        await expect(detailReview).toBeDisabled();
-        await detailCard
-          .getByRole("button", { name: "Use max size for Hydro", exact: true })
-          .click();
+        // 500 MW is above the menu's ceiling, so the request lands on the top step,
+        // which Pittsburgh's largest hydro site fills exactly.
+        await maxMapProjectCapacity(build, false);
+        await expect(page.getByRole("slider")).toHaveAttribute(
+          "aria-valuenow",
+          "13",
+        );
         await expect(detailCard.locator(".MuiCardHeader-root")).toBeInViewport({
           ratio: 1,
         });
         await expect(detailCard).not.toContainText("Plant:");
-        await expect(page.getByRole("slider")).toHaveAttribute(
-          "aria-valuenow",
-          String(wToSliderTick(500e6)),
-        );
       }
       await expect(detailReview).toBeEnabled();
       await detailCard.getByRole("button", { name: /Show .* details/ }).click();
@@ -1000,13 +1010,12 @@ for (const theme of ["light"] as const) {
         name: /^(Show|Hide) Lithium Battery details$/,
       }),
     });
-    await page
-      .getByRole("slider", { name: "Storage capacity" })
-      .fill(String(wToSliderTick(1e9)));
+    // 1 GWh sits above the menu's ceiling, so a full-size request lands on the 200 MWh step.
+    await page.getByRole("slider", { name: "Storage capacity" }).press("End");
     await expect(battery).toBeVisible();
     await expect(page.locator("main.base_main")).toHaveCount(1);
     await expect(battery.locator(".buildOptionMetrics")).toContainText("4 hr");
-    await expect(battery.locator(".buildOptionMetrics")).toContainText("250MW");
+    await expect(battery.locator(".buildOptionMetrics")).toContainText("50MW");
     await expect(battery.locator(".buildOptionMetrics")).not.toContainText(
       "Energy capacity",
     );
@@ -1051,11 +1060,12 @@ for (const theme of ["light"] as const) {
       .click();
     await page.getByRole("slider").focus();
     await page.getByRole("slider").press("End");
-    const maxSize = battery.getByRole("button", { name: "Use max size" });
-    await expect(maxSize).toBeVisible();
-    await expect(battery.locator(".MuiCardHeader-root")).toContainText(
-      "This size can't be built",
-    );
+    // The top step is the largest size the menu can build: the battery's 282.8 MWh
+    // maximum sits between steps, so the shared slider tops out one step below it and
+    // the card stays buildable at the top of its range.
+    const slider = page.getByRole("slider");
+    await expect(slider).toHaveAttribute("aria-valuenow", "19");
+    await expect(slider).toHaveAttribute("aria-valuetext", "200MWh");
     await expect(battery.locator(".buildOptionWarning")).toHaveCount(0);
     expect(
       await battery.evaluate((el) => el.scrollWidth - el.clientWidth),
@@ -1063,7 +1073,6 @@ for (const theme of ["light"] as const) {
     await reviewScreenshot(page, {
       path: testInfo.outputPath(`Storage-max-size-${theme}.png`),
     });
-    await maxSize.click();
     await expect(battery.locator(".MuiCardHeader-root")).toBeInViewport({
       ratio: 1,
     });

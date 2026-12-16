@@ -2,8 +2,7 @@ import { STORAGE } from "../data/Facilities";
 import { isStorage } from "../Types";
 import { currentTick } from "../helpers/GameSelectors";
 import { createGame } from "../testing/Simulator";
-import { copyOfficialGame } from "../testing/OfficialScenarioExecutionFixtures";
-import type { GameType, GeneratorOperatingType, TerritoryId } from "../Types";
+import type { GameType, GeneratorOperatingType } from "../Types";
 import { tickState } from "./Game";
 import { acquisitionQuote, transferUtility } from "../helpers/Expansion";
 import {
@@ -11,11 +10,16 @@ import {
   powerAgreementQuote,
   connectionAgreements,
 } from "../helpers/PowerAgreements";
-import { landPurchaseQuote, purchaseLand } from "../helpers/Territories";
+import { assetSeller } from "../helpers/UtilityMarket";
+import { ACROSS_THE_VALLEY_MARKET } from "../data/UtilityExpansion";
+import {
+  borderingGame,
+  buyCompetitorRoutes,
+} from "../testing/AcquisitionFixtures";
+import { runMonths } from "../testing/SimulationTestHelpers";
 
 function isolated() {
-  const game = createGame({ scenarioId: 116, seed: 61 });
-  currentTick(game)!.cash = 1e9;
+  const game = borderingGame(["ridge-electric"], { seed: 61, cash: 1e9 });
   const quote = acquisitionQuote(game, "ridge-electric")!;
   transferUtility(game, {
     targetId: "ridge-electric",
@@ -28,23 +32,6 @@ function isolated() {
   game.transmission!.sellingRule = "NONE";
   return game;
 }
-function plant(game: GameType, territoryId: TerritoryId, peakW = 600e6) {
-  const template = createGame({ scenarioId: 116, seed: 61 }).facilities.find(
-    (f) => f.fuel === "Natural Gas",
-  )!;
-  const facility = {
-    ...template,
-    id: 900,
-    territoryId,
-    peakW,
-    currentW: peakW,
-    spinMinutes: 1,
-    minimumStableOutput: 0,
-    startingAssetId: undefined,
-  } as GeneratorOperatingType;
-  game.facilities.push(facility);
-  return facility;
-}
 function demand(game: GameType, demandW = 600e6) {
   const next = game.timeline.find((t) => t.minute > game.date.minute)!;
   next.demandW = demandW;
@@ -53,68 +40,8 @@ function demand(game: GameType, demandW = 600e6) {
       k === "Residential" ? demandW : 0;
   });
 }
-it("remote generation serves all customers with the same result as home generation and no line", () => {
-  const remote = isolated();
-  plant(remote, "ridge-electric");
-  demand(remote);
-  const home = copyOfficialGame(remote);
-  home.facilities[0].territoryId = "champlain";
-  tickState(remote);
-  tickState(home);
-  expect(currentTick(remote)!.supplyW).toBe(600e6);
-  expect(JSON.parse(JSON.stringify(currentTick(remote)))).toEqual(
-    JSON.parse(JSON.stringify(currentTick(home))),
-  );
-  expect(remote.transmission!.lines).toEqual([]);
-});
-it("remote storage charges and discharges from the shared pool without a line", () => {
-  const game = isolated();
-  const land = landPurchaseQuote(game)!;
-  purchaseLand(game, {
-    territoryId: land.territoryId,
-    quoteKey: land.quoteKey,
-  });
-  const quote = STORAGE(
-    { ...game, date: { ...game.date, year: 2025 } },
-    100e6,
-  ).find((f) => f.name === "Battery")!;
-  const battery = {
-    ...quote,
-    id: 901,
-    territoryId: "green-uplands" as const,
-    currentW: 0,
-    currentWh: 0,
-    yearsToBuildLeft: 0,
-    minuteCreated: 0,
-    loanAmountTotal: 0,
-    loanAmountLeft: 0,
-    loanMonthlyPayment: 0,
-    interestRate: 0,
-    lifetimeWh: 0,
-    lifetimePotentialWh: 0,
-    lifetimeRevenue: 0,
-    lifetimeExpenses: 0,
-    hourlyLoss: 0,
-  };
-  const generator = plant(game, "ridge-electric");
-  game.facilities.push(battery);
-  demand(game, 100e6);
-  tickState(game);
-  const charged = game.facilities.find((f) => f.id === 901)!;
-  expect(charged.currentWh).toBeGreaterThan(0);
-  expect(currentTick(game)!.storageChargeW).toBeGreaterThan(0);
-  generator.paused = true;
-  game.facilities.find((f) => f.id === 900)!.paused = true;
-  demand(game);
-  tickState(game);
-  expect(currentTick(game)!.storageDischargeW).toBeGreaterThan(0);
-  expect(game.facilities.find((f) => f.id === 901)!.currentWh).toBeLessThan(
-    charged.currentWh! + 1,
-  );
-  expect(game.transmission!.lines).toEqual([]);
-});
 it("neighbor contracts are finite, nonstacking and terminate as external supply on acquisition", () => {
-  const game = createGame({ scenarioId: 116, seed: 61 });
+  let game = createGame({ scenarioId: 116, seed: 61 });
   currentTick(game)!.cash = 1e9;
   const quote = powerAgreementQuote(game, "ridge-purchase", 1)!;
   expect(quote).toBeDefined();
@@ -127,6 +54,9 @@ it("neighbor contracts are finite, nonstacking and terminate as external supply 
     }),
   ).toBe(true);
   expect(powerAgreementQuote(game, "ridge-purchase")).toBeUndefined();
+  // Buying the seller needs wired company land on its border.
+  game = buyCompetitorRoutes(game, ["ridge-electric"]);
+  runMonths(game, 3);
   const before = connectionAgreements(game, "champlain").find(
     (s) => s.id === "ridge-purchase:0",
   )!;
@@ -144,9 +74,13 @@ it("neighbor contracts are finite, nonstacking and terminate as external supply 
     connectionAgreements(game, "champlain").find((s) => s.id === before.id)!
       .active,
   ).toBe(false);
-  expect(game.facilities.some((f) => f.territoryId === "ridge-electric")).toBe(
-    true,
-  );
+  expect(
+    game.facilities.some(
+      (f) =>
+        assetSeller(ACROSS_THE_VALLEY_MARKET, f.startingAssetId)?.id ===
+        "ridge-electric",
+    ),
+  ).toBe(true);
   expect(powerAgreementQuote(game, "ridge-purchase")).toBeUndefined();
   expect(game.transmission!.lines).toEqual([]);
 });
@@ -166,7 +100,6 @@ it("does not buy redundant agreement power after native wind has charged storage
       ...wind,
       id: 900,
       peakW: 100e6,
-      territoryId: "champlain",
       annualOutputDegradation: 0,
     },
     {
@@ -174,7 +107,6 @@ it("does not buy redundant agreement power after native wind has charged storage
       id: 901,
       peakW: 50e6,
       roundTripEfficiency: 1,
-      territoryId: "ridge-electric",
       currentW: 0,
       currentWh: 0,
       yearsToBuildLeft: 0,
@@ -191,7 +123,7 @@ it("does not buy redundant agreement power after native wind has charged storage
     },
   ];
   demand(game, 50e6);
-  game.timeline[1].windKph = 45;
+  game.timeline.find((t) => t.minute > game.date.minute)!.windKph = 45;
   tickState(game);
   const now = currentTick(game)!;
   expect(now.supplyByFuel.Wind).toBe(100e6);

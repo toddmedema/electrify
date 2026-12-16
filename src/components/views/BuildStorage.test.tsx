@@ -2,7 +2,7 @@ import { act, fireEvent, render, screen, within } from "@testing-library/react";
 import { createGame } from "../../testing/Simulator";
 import { GameType, isStorage } from "../../Types";
 import BuildStorage from "./BuildStorage";
-import { GENERATORS, STORAGE } from "../../data/Facilities";
+import { getBuildFacilityQuote, STORAGE } from "../../data/Facilities";
 import { purchaseTerms } from "../../helpers/Financials";
 import {
   estimatedFacilityOnlineDate,
@@ -12,18 +12,10 @@ import { getDateFromMinute, MINUTES_PER_MONTH } from "../../helpers/DateTime";
 import { TICK_MINUTES } from "../../Constants";
 import { configureStore } from "@reduxjs/toolkit";
 import { Provider } from "react-redux";
-import { availableTerritoryTiles } from "../../helpers/TerritoryTiles";
-import {
-  getAuthoredTerritoryTile,
-  TERRITORY_TILES,
-} from "../../data/TerritoryTiles";
-import { wToSliderTick } from "../../helpers/BuildSizing";
+import { multiplayerBuildAvailability } from "../../helpers/MultiplayerTerritory";
+import { coopBoardGame } from "../../testing/CoopBoardFixtures";
+import { sliderTickToW, wToSliderTick } from "../../helpers/BuildSizing";
 import { GameToolMemoryContext } from "../base/GameToolMemory";
-import {
-  TERRITORY_BUILD_MEMORY_KEY,
-  TERRITORY_TILE_BUILD_MEMORY_KEY,
-  territoryBuildTileName,
-} from "../base/TerritoryBuildDestination";
 
 jest.mock(
   "../base/ManualLink",
@@ -45,8 +37,11 @@ it("exposes the selected energy capacity on the project picker slider", () => {
   expect(slider).toHaveAttribute("aria-valuetext", "200MWh");
 });
 
-it("explains how to resize a battery whose technology limits its capacity", () => {
-  const game = createGame({ scenarioId: 116, seed: 611 });
+it.each(["solo", "co-op"])("caps the 2010 battery at 50 MWh in %s", (mode) => {
+  const game =
+    mode === "solo"
+      ? createGame({ scenarioId: 116, seed: 611 })
+      : coopBoardGame(["plains"]).game;
   game.date.year = 2010;
   render(
     <BuildStorage
@@ -56,79 +51,113 @@ it("explains how to resize a battery whose technology limits its capacity", () =
       onPickSite={jest.fn()}
     />,
   );
-  const card = screen.getByRole("listitem");
-  expect(card).toHaveTextContent("50MWh technology limit");
-  expect(card).toHaveTextContent("Lower storage capacity to select a site.");
+  // The picker opens at 100 MWh, but the catalog's range stops at the battery's 50 MWh cap,
+  // so the card never needs to ask for a lower capacity.
+  const slider = screen.getByRole("slider", { name: "Storage capacity" });
+  expect(slider).toHaveAttribute("aria-valuetext", "50MWh");
+  const card =
+    mode === "solo"
+      ? screen.getByRole("listitem")
+      : screen
+          .getAllByRole("listitem")
+          .find(
+            (item) =>
+              item.getAttribute("data-build-option") === "Lithium Battery",
+          )!;
+  expect(card).not.toHaveTextContent("50MWh technology limit");
+  expect(card).toHaveTextContent("Fast response, four hours of power");
+  expect(card).toHaveTextContent("Select site");
+  expect(card).not.toHaveTextContent(
+    "Lower storage capacity to select a site.",
+  );
   expect(card).not.toHaveTextContent("Maximum size per site");
   expect(
-    within(card).getByRole("button", {
+    within(card).queryByRole("button", {
       name: "Use max size for Lithium Battery",
     }),
-  ).toBeEnabled();
+  ).not.toBeInTheDocument();
 });
 
-it.each([false, true])(
-  "prices and builds the same physical tile when selected automatically: %p",
-  (automatic) => {
-    const game = createGame({ scenarioId: 116, seed: 611 });
-    game.date.year = 2020;
-    game.timeline[0].cash = 1e12;
-    const battery = STORAGE(game, 100e6).find(
-      (candidate) => candidate.name === "Battery",
+it("hides the co-op battery technology limit after resizing to the maximum", () => {
+  const game = coopBoardGame(["plains"]).game;
+  game.date.year = 2010;
+  const onPickSite = jest.fn();
+  render(
+    <GameToolMemoryContext.Provider
+      value={new Map([["project.storage.exactSizes", { Battery: 100e6 }]])}
+    >
+      <BuildStorage
+        game={game}
+        onBack={jest.fn()}
+        onBuildStorage={jest.fn()}
+        onPickSite={onPickSite}
+      />
+    </GameToolMemoryContext.Provider>,
+  );
+  const capacity = screen.getByRole("slider", { name: "Storage capacity" });
+  const battery = screen
+    .getAllByRole("listitem")
+    .find(
+      (card) => card.getAttribute("data-build-option") === "Lithium Battery",
     )!;
-    const territory = "green-uplands";
-    const tile = TERRITORY_TILES.find(
-      ({ territoryId, terrain }) =>
-        territoryId === territory && terrain === "forest",
-    )!;
-    game.territoryNetwork!.tilePurchases = [
-      { tileId: tile.id, minute: 0, price: 3e6 },
-    ];
-    expect(availableTerritoryTiles(game, battery, territory)).toEqual([tile]);
-    const siteBattery = STORAGE(game, 100e6, tile.id, territory).find(
-      (candidate) => candidate.name === "Battery",
-    )!;
-    expect(siteBattery.landCost).toBeGreaterThan(0);
-    expect(siteBattery.landCost).toBe(battery.landCost);
-    expect(siteBattery.buildCost - siteBattery.landCost!).toBe(
-      (battery.buildCost - battery.landCost!) * 1.05,
-    );
-    const memory = new Map<string, unknown>([
-      [TERRITORY_BUILD_MEMORY_KEY, territory],
-      ["storage.size", wToSliderTick(100e6)],
-    ]);
-    if (!automatic) memory.set(TERRITORY_TILE_BUILD_MEMORY_KEY, tile.id);
-    const onBuild = jest.fn();
-    render(
-      <GameToolMemoryContext.Provider value={memory}>
-        <BuildStorage game={game} onBack={jest.fn()} onBuildStorage={onBuild} />
-      </GameToolMemoryContext.Provider>,
-    );
-    fireEvent.click(
-      screen.getByRole("button", {
-        name: "Review purchase of Lithium Battery",
-      }),
-    );
-    const dialog = screen.getByRole("dialog");
-    expect(dialog).toHaveTextContent(
-      territoryBuildTileName(tile.id, game, battery),
-    );
-    expect(dialog).toHaveTextContent("Land included");
-    fireEvent.click(screen.getByRole("button", { name: "Pay cash" }));
-    expect(onBuild).toHaveBeenCalledWith(
-      expect.objectContaining({
-        name: "Battery",
-        peakWh: 100e6,
-        landCost: siteBattery.landCost,
-        buildCost: siteBattery.buildCost,
-      }),
-      false,
-      territory,
-      tile.id,
-      facilityConstructionReview(game, siteBattery, false, tile.id).key,
-    );
-  },
-);
+  expect(capacity).toHaveAttribute("aria-valuetext", "50MWh");
+  expect(battery).toHaveTextContent("25MW");
+  expect(battery).toHaveTextContent("Maximum available size: 50MWh");
+  expect(battery).toHaveTextContent("50MWh technology limit");
+  fireEvent.click(
+    within(battery).getByRole("button", {
+      name: "Use max size for Lithium Battery",
+    }),
+  );
+  expect(capacity).toHaveAttribute("aria-valuetext", "50MWh");
+  expect(battery).toBeInTheDocument();
+  expect(battery).not.toHaveTextContent("50MWh technology limit");
+  fireEvent.click(
+    within(battery).getByRole("button", {
+      name: "Select site for Lithium Battery",
+    }),
+  );
+  expect(onPickSite).toHaveBeenCalledWith(
+    expect.objectContaining({ peakWh: 50e6 }),
+  );
+});
+
+it("prices and builds on the co-op tile it picks automatically", () => {
+  const game = coopBoardGame(["plains"]).game;
+  game.date.year = 2020;
+  const battery = STORAGE(game, 100e6).find(
+    (candidate) => candidate.name === "Battery",
+  )!;
+  const site = multiplayerBuildAvailability(game, battery).tileId!;
+  expect(site).toBeDefined();
+  const quote = getBuildFacilityQuote(game, battery, undefined, site)!;
+  expect(quote.landCost).toBeGreaterThan(0);
+  const onBuild = jest.fn();
+  render(
+    <GameToolMemoryContext.Provider
+      value={new Map([["storage.size", wToSliderTick(100e6)]])}
+    >
+      <BuildStorage game={game} onBack={jest.fn()} onBuildStorage={onBuild} />
+    </GameToolMemoryContext.Provider>,
+  );
+  fireEvent.click(
+    screen.getByRole("button", { name: "Review purchase of Lithium Battery" }),
+  );
+  expect(screen.getByRole("dialog")).toHaveTextContent("Land included");
+  fireEvent.click(screen.getByRole("button", { name: "Pay cash" }));
+  expect(onBuild).toHaveBeenCalledWith(
+    expect.objectContaining({
+      name: "Battery",
+      peakWh: 100e6,
+      landCost: quote.landCost,
+      buildCost: quote.buildCost,
+    }),
+    false,
+    undefined,
+    site,
+    facilityConstructionReview(game, quote, false, site).key,
+  );
+});
 
 it.each([false, true])(
   "resizes an unaffordable battery to the largest affordable slider size (live cash: %s)",
@@ -383,32 +412,30 @@ it("shows a single cash and loan comparison for storage purchases", async () => 
   }
 });
 
-it("offers an oversized storage project its max size", () => {
-  // Batteries exist by 2020 but can't yet reach the slider's largest size
+it("stops the storage slider at the largest size its menu can build", () => {
+  // Batteries exist by 2020 but cap out far below the old slider's 20 GW top.
   const state = game();
   render(
     <BuildStorage
-      game={{ ...state, date: { ...state.date, year: 2020 } }}
+      game={{
+        ...state,
+        date: { ...state.date, year: 2020 },
+        timeline: state.timeline.map((tick) => ({ ...tick, cash: 1e12 })),
+      }}
       onBuildStorage={jest.fn()}
       onBack={jest.fn()}
     />,
   );
   const slider = screen.getByRole("slider");
   fireEvent.keyDown(slider, { key: "End" });
+  expect(slider).toHaveAttribute("aria-valuetext", "200MWh");
   expect(
     screen.getByRole("button", { name: "Review purchase of Lithium Battery" }),
-  ).toBeDisabled();
+  ).toBeEnabled();
   const battery = screen.getByText(
     (_text, element) =>
       element?.getAttribute("data-build-option") === "Lithium Battery",
   );
-  const useMaxSize = within(battery).getByRole("button", {
-    name: "Use max size",
-  });
-
-  const before = slider.getAttribute("aria-valuenow");
-  fireEvent.click(useMaxSize);
-  expect(slider).not.toHaveAttribute("aria-valuenow", before!);
   expect(
     within(battery).queryByRole("button", { name: "Use max size" }),
   ).not.toBeInTheDocument();
@@ -482,67 +509,10 @@ it.each([false, true])(
   },
 );
 
-it("locks storage to its activated tile without destination pickers", () => {
-  const game = createGame({ scenarioId: 116, seed: 611 });
-  game.date.year = 2020;
-  game.timeline[0].cash = 1e12;
-  const battery = STORAGE(game, 100e6).find(
-    (candidate) => candidate.name === "Battery",
-  )!;
-  const tile = availableTerritoryTiles(game, battery, "champlain")[0];
-  const memory = new Map<string, unknown>([
-    [TERRITORY_BUILD_MEMORY_KEY, "green-uplands"],
-    [TERRITORY_TILE_BUILD_MEMORY_KEY, "green-uplands:site-0"],
-    ["storage.size", wToSliderTick(100e6)],
-  ]);
-  const onBuild = jest.fn();
-  render(
-    <GameToolMemoryContext.Provider value={memory}>
-      <BuildStorage
-        game={game}
-        lockedTileId={tile.id}
-        onBack={jest.fn()}
-        onBuildStorage={onBuild}
-      />
-    </GameToolMemoryContext.Provider>,
-  );
-  expect(
-    screen.queryByRole("combobox", { name: "Build destination" }),
-  ).not.toBeInTheDocument();
-  expect(
-    screen.queryByRole("combobox", { name: "Build tile" }),
-  ).not.toBeInTheDocument();
-  fireEvent.click(
-    screen.getByRole("button", { name: "Review purchase of Lithium Battery" }),
-  );
-  const dialog = screen.getByRole("dialog");
-  expect(dialog).not.toHaveTextContent(
-    territoryBuildTileName(tile.id, game, battery),
-  );
-  expect(
-    within(dialog).queryByText("Project site", { exact: true }),
-  ).not.toBeInTheDocument();
-  fireEvent.click(within(dialog).getByRole("button", { name: "Pay cash" }));
-  expect(onBuild).toHaveBeenCalledWith(
-    expect.objectContaining({ name: "Battery", peakWh: 100e6 }),
-    false,
-    "champlain",
-    tile.id,
-    expect.any(String),
-  );
-});
-
 it("puts buildable storage first for every sort while retaining oversized compatible cards", () => {
   const game = createGame({ scenarioId: 116, seed: 611 });
   game.date.year = 2030;
   game.timeline[0].cash = 1e12;
-  game.territoryNetwork!.tilePurchases.push(
-    ...Array.from({ length: 7 }, (_, i) => ({
-      tileId: `green-uplands:site-${i}` as const,
-      minute: 0,
-      price: 3e6,
-    })),
-  );
   render(
     <GameToolMemoryContext.Provider
       value={
@@ -552,12 +522,7 @@ it("puts buildable storage first for every sort while retaining oversized compat
         ])
       }
     >
-      <BuildStorage
-        game={game}
-        lockedTileId="green-uplands:site-0"
-        onBack={jest.fn()}
-        onBuildStorage={jest.fn()}
-      />
+      <BuildStorage game={game} onBack={jest.fn()} onBuildStorage={jest.fn()} />
     </GameToolMemoryContext.Provider>,
   );
   for (const order of ["Build cost", "Build time"]) {
@@ -586,61 +551,6 @@ it("puts buildable storage first for every sort while retaining oversized compat
   ).toBeEnabled();
   expect(battery).not.toHaveTextContent("Not buildable on this tile");
   expect(screen.queryByText(/Infinity|∞/)).not.toBeInTheDocument();
-});
-
-it("offers full storage reviews on ordinary wind land", () => {
-  const game = createGame({ scenarioId: 116, seed: 611 });
-  game.date.year = 2030;
-  game.timeline[0].cash = 1e12;
-  const wind = GENERATORS(game, 1e6, [], []).find(
-    (facility) => facility.fuel === "Wind",
-  )!;
-  const tile = availableTerritoryTiles(game, wind, "champlain").find(
-    (tile) => tile.siteKind === "wind",
-  )!;
-  render(
-    <BuildStorage
-      game={game}
-      lockedTileId={tile.id}
-      onBack={jest.fn()}
-      onBuildStorage={jest.fn()}
-    />,
-  );
-  const cards = screen
-    .getAllByRole("listitem")
-    .filter((card) => card.hasAttribute("data-build-option"));
-  expect(cards.length).toBeGreaterThan(0);
-  for (const card of cards) {
-    expect(
-      within(card).getByRole("button", { name: /^Review purchase of/ }),
-    ).toBeEnabled();
-    expect(within(card).getByText("Build cost")).toBeVisible();
-  }
-});
-
-it("reduces lake-forbidden storage technologies to an icon, name and explanation", () => {
-  const game = createGame({ scenarioId: 116, seed: 611 });
-  game.date.year = 2030;
-  game.timeline[0].cash = 1e12;
-  const tile = getAuthoredTerritoryTile("champlain:site-14")!;
-  expect(tile.terrain).toBe("lake");
-  render(
-    <BuildStorage
-      game={game}
-      lockedTileId={tile.id}
-      onBack={jest.fn()}
-      onBuildStorage={jest.fn()}
-    />,
-  );
-  const cards = screen
-    .getAllByRole("listitem")
-    .filter((card) => card.hasAttribute("data-build-option"));
-  expect(cards.length).toBeGreaterThan(0);
-  for (const card of cards) {
-    expect(card).toHaveTextContent("Not buildable on this tile");
-    expect(within(card).queryByRole("button")).not.toBeInTheDocument();
-    expect(within(card).queryByText("Build cost")).not.toBeInTheDocument();
-  }
 });
 
 it("updates storage order when live cash crosses a purchase threshold", () => {
@@ -702,4 +612,78 @@ it("updates storage order when live cash crosses a purchase threshold", () => {
   expect(enabled.length).toBeGreaterThan(0);
   expect(reviews.slice(0, enabled.length)).toEqual(enabled);
   expect(reviews[0]).not.toBe(before);
+});
+
+it("resizes only Iron-Air Battery above the shared cap", () => {
+  const state = createGame({ scenarioId: 100, seed: 12345 });
+  state.date.year = 2030;
+  state.timeline[0].cash = 1e12;
+  const build = jest.fn();
+  render(
+    <BuildStorage game={state} onBuildStorage={build} onBack={jest.fn()} />,
+  );
+  const slider = screen.getByRole<HTMLInputElement>("slider");
+  const before = slider.value;
+  const card = (name: string) =>
+    screen
+      .getAllByRole("listitem")
+      .find((el) => el.getAttribute("data-build-option") === name)!;
+  const other = card("Lithium Battery").textContent;
+  const max = () =>
+    within(card("Iron-Air Battery")).queryByRole("button", {
+      name: "Use max size",
+    });
+  expect(max()).toBeEnabled();
+  fireEvent.click(max()!);
+  expect(max()).toBeNull();
+  expect(slider.value).toBe(before);
+  expect(card("Lithium Battery").textContent).toBe(other);
+  fireEvent.click(
+    screen.getByRole("button", { name: "Review purchase of Iron-Air Battery" }),
+  );
+  fireEvent.click(screen.getByRole("button", { name: "Take loan" }));
+  expect(build.mock.calls[0][0].peakWh).toBe(10e9);
+});
+
+it("restores Iron-Air Battery to the fixed catalog size across reopen", () => {
+  const state = createGame({ scenarioId: 100, seed: 12345 });
+  state.date.year = 2030;
+  state.timeline[0].cash = 1e12;
+  state.timeline[0].demandW = 1e12;
+  const memory = new Map<string, unknown>();
+  const build = jest.fn();
+  const open = () =>
+    render(
+      <GameToolMemoryContext.Provider value={memory}>
+        <BuildStorage game={state} onBuildStorage={build} onBack={jest.fn()} />
+      </GameToolMemoryContext.Provider>,
+    );
+  const card = (name: string) =>
+    screen
+      .getAllByRole("listitem")
+      .find((el) => el.getAttribute("data-build-option") === name)!;
+  const item = () => within(card("Iron-Air Battery"));
+  const { unmount: closeFirst } = open();
+  const slider = screen.getByRole<HTMLInputElement>("slider");
+  expect(slider).toBeDisabled();
+  const shared = sliderTickToW(Number(slider.value));
+  const other = card("Lithium Battery").textContent;
+  fireEvent.click(item().getByRole("button", { name: "Use max size" }));
+  expect(card("Lithium Battery").textContent).toBe(other);
+  expect(item().queryByRole("button", { name: "Use max size" })).toBeNull();
+  closeFirst();
+  const { unmount: closeSecond } = open();
+  fireEvent.click(
+    item().getByRole("button", { name: "Reset size for Iron-Air Battery" }),
+  );
+  expect(item().getByRole("button", { name: "Use max size" })).toBeEnabled();
+  expect(card("Lithium Battery").textContent).toBe(other);
+  closeSecond();
+  open();
+  expect(item().getByRole("button", { name: "Use max size" })).toBeEnabled();
+  fireEvent.click(
+    item().getByRole("button", { name: "Review purchase of Iron-Air Battery" }),
+  );
+  fireEvent.click(screen.getByRole("button", { name: "Take loan" }));
+  expect(build.mock.calls[0][0].peakWh).toBe(shared);
 });

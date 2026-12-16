@@ -18,7 +18,7 @@ import {
 } from "@mui/material";
 import { Tooltip, TooltipGroup } from "./ThemedTooltip";
 import type { CityType } from "../../data/Cities";
-import { cityPickerName } from "../../helpers/CityNames";
+import { cityPickerName, validCityAliases } from "../../helpers/CityNames";
 import {
   getInterfaceScale,
   subscribeInterfaceScale,
@@ -147,7 +147,7 @@ export default function LocationPicker({
       stringify: (id) => {
         const city = byId.get(id)!;
         const { name, aliases } = city;
-        if (!aliases?.length) return name;
+        if (!validCityAliases(aliases) || !aliases.length) return name;
         const separator = name.indexOf(",");
         const qualifier = separator === -1 ? "" : name.slice(separator);
         return [

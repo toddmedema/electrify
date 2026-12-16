@@ -463,8 +463,7 @@
 [data-tutorial-hide~="yearProgress"] #yearProgressBar,
 [data-tutorial-hide~="gridStatus"] .gameStatusBar,
 [data-tutorial-hide~="balance"] .gameMonthlyProfit,
-[data-tutorial-hide~="mapLayers"] .territoryMapLayerToggle,
-[data-tutorial-hide~="rapidConnection"] .territoryMapBuyToggle {
+[data-tutorial-hide~="mapLayers"] .territoryMapLayerToggle {
   display: none !important;
 }
 

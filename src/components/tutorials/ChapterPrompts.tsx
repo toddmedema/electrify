@@ -24,7 +24,7 @@ import {
   SLOW_CLOCK,
   projectTarget,
 } from "./Targets";
-const MISSION_ONE_LESSON: TutorialUiIdType[] = ["balance", "rapidConnection"];
+const MISSION_ONE_LESSON: TutorialUiIdType[] = ["balance"];
 const MISSION_ONE_DEMO_CONTROLS_HIDDEN: TutorialUiIdType[] = [
   ...MISSION_ONE_LESSON,
   "speed",
@@ -58,7 +58,6 @@ const RESUME_SOLAR = '[aria-label="Resume Solar"]';
 
 const MAP_COAL = '[data-map-facility="Coal"][data-owned="true"]';
 const MAP_LAYERS = ".territoryMapLayerToggle";
-const RAPID_CONNECTION = ".territoryMapBuyToggle";
 
 const OPEN_BUILD_PROMPT = {
   target: BUILD_DOCK,
@@ -177,10 +176,10 @@ export const chapterPrompts: Record<
   "generators.openBuild": {
     ...OPEN_BUILD_PROMPT,
     skipBeacon: true,
-    hideUi: ["balance", "rapidConnection"],
+    hideUi: ["balance"],
   },
   "generators.orderPeaker": {
-    hideUi: ["balance", "rapidConnection"],
+    hideUi: ["balance"],
     // The worked site already has a map highlight.
     target: `${BUILD_DOCK}, [aria-label="Select site for Natural Gas Peaker"]:not([aria-disabled="true"]), ${PROJECT_PAYMENT}`,
     controllerFocusTarget: `${BUILD_DOCK}, ${projectTarget(
@@ -200,17 +199,6 @@ export const chapterPrompts: Record<
       <TutorialPrompt
         text="Choose the 20 MW Natural Gas Peaker in Build. Select the marked site, then choose Cash or Loan."
         controllerText="Select the 20 MW Natural Gas Peaker in Build. Use the D-pad to reach the marked site if needed, then select it and choose Cash or Loan."
-      />
-    ),
-  },
-  "generators.inspectConnections": {
-    target: RAPID_CONNECTION,
-    hideUi: ["balance", "speed", "build"],
-    action: "Check connection prices",
-    content: (
-      <TutorialPrompt
-        text="Turn on Rapid connection to compare site prices."
-        controllerText="Move to Rapid connection and select it to show site prices. Select it again to exit."
       />
     ),
   },
@@ -346,21 +334,21 @@ export const chapterPrompts: Record<
   "forecasting.setPower": {
     target: `${BUILD_DOCK}, .constructionCapacitySlider:has(input[aria-label="Generator capacity"])`,
     desktop: {
-      action: "Set Generators to 70 MW",
+      action: "Set Generators to 50 MW",
       target:
         '.desktopBuildSize[aria-label^="Generators:"][aria-expanded="false"], .desktopBuildSizePopover input[aria-label="Generator capacity"]',
       content: (
         <TutorialPrompt
-          text="Power is how much a plant can supply at once. Set it to 70 MW."
-          controllerText="Select Generators in the left bar to open its size slider. Move left or right to set it to 70 MW."
+          text="Power is how much a plant can supply at once. Set it to 50 MW."
+          controllerText="Select Generators in the left bar to open its size slider. Move left or right to set it to 50 MW."
         />
       ),
     },
-    action: "Set Power to 70 MW",
+    action: "Set Power to 50 MW",
     content: (
       <TutorialPrompt
-        text="Power is how much a plant can supply at once. Set it to 70 MW."
-        controllerText="Open Build and move left or right on the Power slider to set it to 70 MW."
+        text="Power is how much a plant can supply at once. Set it to 50 MW."
+        controllerText="Open Build and move left or right on the Power slider to set it to 50 MW."
       />
     ),
   },

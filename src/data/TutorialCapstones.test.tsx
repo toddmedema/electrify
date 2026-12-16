@@ -1,3 +1,4 @@
+import { tutorialGuideSite } from "../helpers/TutorialGuide";
 import {
   tutorialMessage,
   tutorialPresentation,
@@ -366,11 +367,16 @@ describe("authored tutorial capstones", () => {
   });
 
   it("reserves the guided Battery site during sizing and releases it for the Battery order", () => {
-    const site = TUTORIAL_BATTERY.site;
     const sizing = {
       ...createGame({ scenarioId: 2, seed: 123 }),
       tutorialStep: 0,
     };
+    // The order step guides the player to one site; sizing must not let another project take it.
+    const site = tutorialGuideSite(
+      { ...sizing, tutorialStep: 1 },
+      TUTORIAL_BATTERY,
+    )!;
+    expect(site).toBeDefined();
     const solar = { name: "Solar", fuel: "Sun", peakW: 20e6 } as const;
     expect(projectSiteQuote(sizing, solar, site).facility).toBeUndefined();
     expect(
@@ -627,7 +633,7 @@ describe("authored tutorial capstones", () => {
   it("records only the first settled generation from a new Forecasting plant", () => {
     const game = createGame({
       scenarioId: 5,
-      initialBuild: { name: "Oil", peakW: 70000000, financed: false },
+      initialBuild: { name: "Oil", peakW: 50000000, financed: false },
     });
     expect(game.tutorialForecastFirstSupply).toBeUndefined();
     expect(
@@ -672,7 +678,7 @@ describe("authored tutorial capstones", () => {
     const objective = capstone(5);
     const prepared = createGame({
       scenarioId: 5,
-      initialBuild: { name: "Oil", peakW: 70e6, financed: false },
+      initialBuild: { name: "Oil", peakW: 50e6, financed: false },
     });
     const unprepared = createGame({ scenarioId: 5 });
 
@@ -725,7 +731,7 @@ describe("authored tutorial capstones", () => {
       const withOil = projection(
         createGame({
           scenarioId: 5,
-          initialBuild: { name: "Oil", peakW: 70e6, financed: false },
+          initialBuild: { name: "Oil", peakW: 50e6, financed: false },
         }),
       );
       expect(augustPeakShortfall(withOil)).toBe(0);
@@ -829,7 +835,7 @@ describe("authored tutorial capstones", () => {
       const gate = steps[openingIndex].advanceOn!;
       const game = createGame({
         scenarioId: 5,
-        initialBuild: { name: "Oil", peakW: 70e6, financed: false },
+        initialBuild: { name: "Oil", peakW: 50e6, financed: false },
       });
       const oil = game.facilities.find(({ name }) => name === "Oil")!;
       const coal = game.facilities.find(({ name }) => name === "Coal")!;

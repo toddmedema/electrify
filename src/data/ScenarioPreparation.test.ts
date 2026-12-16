@@ -1,6 +1,7 @@
 import { SCENARIOS } from "./Scenarios";
 import { CHERNOBYL_SCENARIO_ID } from "./ChernobylScenario";
-import { UTILITY_AREAS, utilityEntitlementsAt } from "./UtilityExpansion";
+import { ACROSS_THE_VALLEY_MARKET } from "./UtilityExpansion";
+import { entitlementsAt, marketUtility } from "../helpers/UtilityMarket";
 import type { UtilityId } from "../Types";
 import { scenarioRules } from "../helpers/ScenarioRules";
 import { getDateFromMinute, MINUTES_PER_MONTH } from "../helpers/DateTime";
@@ -52,9 +53,10 @@ test.each(
     const leadMonths = [1, 2468, 9981].map((seed) => {
       if (headline.entitlement) {
         const { utilityId, id } = headline.entitlement;
-        const source = UTILITY_AREAS[utilityId].entitlements.find(
-          (item) => item.id === id,
-        )!;
+        const source = marketUtility(
+          scenario.utilityMarket,
+          utilityId,
+        )!.entitlements.find((item) => item.id === id)!;
         const year = source.reductionYear!;
         return (year - scenario.startingYear) * 12;
       }
@@ -105,17 +107,18 @@ test("Chernobyl recovery opens in March 1986 one month before the disaster", () 
 });
 
 test("Across the Valley's headline applies through the dated entitlement API", () => {
-  const source = UTILITY_AREAS["valley-electric"].entitlements.find(
+  const market = ACROSS_THE_VALLEY_MARKET;
+  const source = marketUtility(market, "valley-electric")!.entitlements.find(
     ({ id }) => id === "valley-nuclear",
   )!;
   expect(source.reductionYear).toBe(2017);
   expect(
-    utilityEntitlementsAt("valley-electric", 2016).find(
+    entitlementsAt(market, "valley-electric", 2016).find(
       ({ id }) => id === source.id,
     )?.nominalW,
   ).toBe(source.nominalW);
   expect(
-    utilityEntitlementsAt("valley-electric", 2017).find(
+    entitlementsAt(market, "valley-electric", 2017).find(
       ({ id }) => id === source.id,
     )?.nominalW,
   ).toBe(source.reducedNominalW);

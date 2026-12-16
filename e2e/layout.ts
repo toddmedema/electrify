@@ -215,7 +215,7 @@ export async function openFacilityInspectorDetails(
 export async function returnToTerritoryMap(page: Page): Promise<Locator> {
   const workspace = page.locator('.gameWorkspace[data-persistent-map="true"]');
   const map = workspace.getByRole("region", {
-    name: "Territory map workspace",
+    name: "Regional map workspace",
     exact: true,
   });
   await expect(map).toBeVisible();
@@ -399,6 +399,54 @@ export async function setMapProjectCapacity(
       exact: true,
     })
     .fill(tick);
+  if (opened) await sizing.page().keyboard.press("Escape");
+}
+
+/**
+ * Move the shared size slider to the menu's largest buildable step. A request above the
+ * ceiling can only be expressed this way: a range input rejects out-of-range values.
+ */
+export async function maxMapProjectCapacity(
+  catalogue: Locator,
+  storage: boolean,
+): Promise<void> {
+  const sizing = catalogue.getByRole("button", {
+    name: storage ? /^Storage:/ : /^Generators:/,
+  });
+  const opened =
+    (await sizing.isVisible()) &&
+    (await sizing.getAttribute("aria-expanded")) !== "true";
+  if (opened) await sizing.click();
+  await catalogue
+    .getByRole("slider", {
+      name: storage ? "Storage capacity" : "Generator capacity",
+      exact: true,
+    })
+    .press("End");
+  if (opened) await sizing.page().keyboard.press("Escape");
+}
+
+/**
+ * Move the shared size slider to the menu's smallest buildable step. A request below the
+ * demand floor can only be expressed this way: a range input rejects out-of-range values.
+ */
+export async function minMapProjectCapacity(
+  catalogue: Locator,
+  storage: boolean,
+): Promise<void> {
+  const sizing = catalogue.getByRole("button", {
+    name: storage ? /^Storage:/ : /^Generators:/,
+  });
+  const opened =
+    (await sizing.isVisible()) &&
+    (await sizing.getAttribute("aria-expanded")) !== "true";
+  if (opened) await sizing.click();
+  await catalogue
+    .getByRole("slider", {
+      name: storage ? "Storage capacity" : "Generator capacity",
+      exact: true,
+    })
+    .press("Home");
   if (opened) await sizing.page().keyboard.press("Escape");
 }
 

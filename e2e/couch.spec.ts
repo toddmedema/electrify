@@ -23,7 +23,13 @@ import { wToSliderTick } from "../src/helpers/BuildSizing";
 import { createCouchFixture, readCouchRoomView } from "./couch-fixture";
 import type { CouchFixture } from "./couch-fixture";
 import type { World } from "../src/multiplayer/Types";
-import { claimToPeerBorder } from "./territorial-multiplayer";
+import { panToTerritoryMapTile } from "./layout";
+import { multiplayerTerritoryTiles } from "../src/helpers/MultiplayerTerritory";
+import {
+  claimToPeerBorder,
+  solarConnectionTarget,
+  territorialMap,
+} from "./territorial-multiplayer";
 import { reviewScreenshot } from "./review-screenshot";
 
 const localSetup = (page: Page) => page.locator(".couchSetupRoster");
@@ -280,13 +286,13 @@ test("TV controllers join, pick separate logos and start in a different region",
     page.getByRole("combobox", { name: "Ownership", exact: true }),
   ).toBeFocused();
 
-  const startingGrid = page.getByRole("combobox", { name: "Starting grid" });
+  const startingGrid = page.getByRole("button", { name: "Build your own" });
   await findWithController(couch, page, startingGrid);
+  const regionalBlend = page.getByRole("button", { name: "Regional blend" });
+  await couch.input({ "101": ["right"] });
+  await expect(regionalBlend).toBeFocused();
   await couch.input({ "101": ["confirm"] });
-  const regionalBlend = page.getByRole("option", { name: "Regional blend" });
-  await findWithController(couch, page, regionalBlend);
-  await couch.input({ "101": ["confirm"] });
-  await expect(startingGrid).toHaveText("Regional blend");
+  await expect(regionalBlend).toHaveAttribute("aria-pressed", "true");
 
   await page.getByRole("button", { name: "Back", exact: true }).click();
   await expect(local).toBeVisible();
@@ -305,7 +311,7 @@ test("TV controllers join, pick separate logos and start in a different region",
   await couch.input({ "101": ["confirm"], "202": ["confirm"] });
   await expect(location).toHaveText("Helsinki (Helsingfors), Finland");
   await expect(difficulty).toHaveText("Medium");
-  await expect(startingGrid).toHaveText("Regional blend");
+  await expect(regionalBlend).toHaveAttribute("aria-pressed", "true");
 
   await expect(startCoop(page)).toBeEnabled({ timeout: 30000 });
   await findWithController(couch, page, startCoop(page), "down");
@@ -360,8 +366,8 @@ test("TV controllers join, pick separate logos and start in a different region",
   await test.step("Back from a stick-aimed tile restores map control", async () => {
     const p1 = couch.seats.get("local-p1")!.page;
     const p2 = couch.seats.get("local-p2")!.page;
-    const rapidConnection = p2.getByRole("button", {
-      name: "Rapid connection mode",
+    const layers = p2.getByRole("button", {
+      name: "Map layers",
       exact: true,
     });
     const inspector = p2.locator(".tileWorkspaceInspector");
@@ -377,13 +383,21 @@ test("TV controllers join, pick separate logos and start in a different region",
     await expect(inspector).toBeVisible();
     await couch.input({ "202": ["back"] });
     await expect(inspector).toBeHidden();
-    await expect(rapidConnection).toBeFocused();
+    await expect(layers).toBeFocused();
     await couch.input({ "202": ["confirm"] });
-    await expect(rapidConnection).toHaveAttribute("aria-pressed", "true");
+    const panel = p2.getByRole("dialog", { name: "Map layers" });
+    await expect(panel).toBeVisible();
+    await expect(p2.locator(".territoryMapLayerToggle")).toHaveAttribute(
+      "aria-expanded",
+      "true",
+    );
     await expect(inspector).toBeHidden();
     await expect(
-      p1.getByRole("button", { name: "Rapid connection mode" }),
-    ).toHaveAttribute("aria-pressed", "false");
+      p1.getByRole("button", { name: "Map layers", exact: true }),
+    ).toHaveAttribute("aria-expanded", "false");
+    await couch.input({ "202": ["back"] });
+    await expect(panel).toBeHidden();
+    await expect(layers).toBeFocused();
     await info.attach(
       "repair-proof:Back from a stick-aimed tile restores map control",
       {
@@ -440,13 +454,10 @@ async function startCouch<Actor extends Page | Frame>(
     await useShortfallFixture(page, options.seed, options.durationMonths);
   await openCouchSetup(page, couch);
   const openReplies = await couch.settledNativeRequests("open");
-  const grid = page.getByRole("combobox", { name: "Starting grid" });
-  if (!options.buildStartingGrid) {
-    await grid.click();
+  if (!options.buildStartingGrid)
     await page
-      .getByRole("option", { name: "Regional blend", exact: true })
+      .getByRole("button", { name: "Regional blend", exact: true })
       .click();
-  }
   const start = startCoop(page);
   await expect(start).toBeEnabled({ timeout: 30000 });
   await start.click();
@@ -468,21 +479,25 @@ test(
     const couch = await createCouchFixture(context, page);
     await page.emulateMedia({ reducedMotion: "reduce" });
     await openCouchSetup(page, couch);
-    const grid = page.getByRole("combobox", { name: "Starting grid" });
-    await expect(grid).toContainText("Build your own");
-    await grid.click();
-    await page
-      .getByRole("option", { name: "Regional blend", exact: true })
-      .click();
-    await expect(grid).toContainText("Regional blend");
+    const ownGrid = page.getByRole("button", {
+      name: "Build your own",
+      exact: true,
+    });
+    const regionalBlend = page.getByRole("button", {
+      name: "Regional blend",
+      exact: true,
+    });
+    await expect(ownGrid).toHaveAttribute("aria-pressed", "true");
+    await regionalBlend.click();
+    await expect(regionalBlend).toHaveAttribute("aria-pressed", "true");
 
     await couch.setConnected({ "202": false });
-    await expect(grid).toHaveCount(0);
+    await expect(ownGrid).toHaveCount(0);
     await couch.setConnected({ "202": true });
-    await expect(grid).toBeVisible();
+    await expect(ownGrid).toBeVisible();
     const step = "starting-grid choice survives controller reconnect";
     await test.step(step, async () => {
-      await expect(grid).toContainText("Regional blend");
+      await expect(regionalBlend).toHaveAttribute("aria-pressed", "true");
       await info.attach(`repair-proof:${step}`, {
         body: "passed",
         contentType: "text/plain",
@@ -847,6 +862,13 @@ test(
     await couch.input({}, [], {
       "101": { sticks: { leftStick: { x: 0, y: 1 } } },
     });
+    await expect(
+      card.getByRole("button", { name: "Use max size for Solar", exact: true }),
+    ).toBeFocused();
+    await couch.input({});
+    await couch.input({}, [], {
+      "101": { sticks: { leftStick: { x: 0, y: 1 } } },
+    });
     const chart = card.getByRole("group", { name: /^Typical monthly / });
     await expect(chart).toBeFocused();
     await expect(chart).toHaveCSS("outline-style", "solid");
@@ -884,6 +906,12 @@ test(
         contentType: "text/plain",
       });
     });
+    await move(0, 1);
+    const maxSize = first.getByRole("button", {
+      name: "Use max size for Solar",
+      exact: true,
+    });
+    await expect(maxSize).toBeFocused();
     await move(0, 1);
     await expect(chart).toBeFocused();
     await expect(chart).toHaveCSS("outline-style", "solid");
@@ -937,6 +965,8 @@ test(
     await move(0, -1);
     await expect(chart).toBeFocused();
     await expectBuildChartFocusClearance(chart);
+    await move(0, -1);
+    await expect(maxSize).toBeFocused();
     await move(0, -1);
     await expect(review.first()).toBeFocused();
     await move(0, -1);
@@ -1644,10 +1674,17 @@ async function checkCouchPurchases(
     );
   });
   await p1.locator('[data-project-site="owned"]').first().press("Enter");
-  const adjacent = p2.locator('[data-project-site="connection"]').first();
-  await expect(adjacent).toHaveAccessibleName(
-    /Total project cost.*Connection included/,
-  );
+  const game = (await readCouchRoomView(p2))!.game!;
+  if (megawatts === 20) {
+    // Start away from P2's land to cover a connection outside the mounted map.
+    const west = multiplayerTerritoryTiles(game)
+      .filter(({ r }) => r === 0)
+      .sort((a, b) => a.q - b.q)[0];
+    const edge = await panToTerritoryMapTile(p2, west, territorialMap(p2));
+    await expect(edge).toBeAttached();
+    await expect(p2.locator('[data-project-site="connection"]')).toHaveCount(0);
+  }
+  const adjacent = await solarConnectionTarget(p2, game, megawatts * 1e6);
   const adjacentId = await adjacent.getAttribute("data-map-target");
   await adjacent.press("Enter");
   await expect(purchase2.getByText("Transmission connection")).toBeVisible();

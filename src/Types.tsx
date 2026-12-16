@@ -1,4 +1,7 @@
-import type { CompiledScenarioRules } from "./data/ScenarioRules";
+import type {
+  CompiledRuleObjective,
+  CompiledScenarioRules,
+} from "./data/ScenarioRules";
 import type {
   ObjectiveProgress,
   ObjectiveResult,
@@ -101,20 +104,6 @@ export interface TransmissionLineOperatingType {
    * from the corridor's cost per watt at purchase rather than stored per corridor, since the
    * authored data carries no route length.
    */
-  constructionKgco2eTotal?: number;
-  constructionKgco2eEmitted?: number;
-  /** Solo asset purchased before fixed intertie projects, with its original investment terms. */
-  legacyIntertie?: true;
-  /** A previously paid widening project finishes while the existing intertie keeps trading. */
-  upgrade?: LegacyIntertieUpgradeType;
-}
-
-export interface LegacyIntertieUpgradeType {
-  targetCapacityW: number;
-  buildCost: number;
-  annualOperatingCost: number;
-  yearsToBuild: number;
-  yearsToBuildLeft: number;
   constructionKgco2eTotal?: number;
   constructionKgco2eEmitted?: number;
 }
@@ -885,15 +874,14 @@ export interface TutorialStepRules {
   facilityPauseAssetId?: string;
   /** A worked project for a step that teaches building rather than siting or sizing. */
   buildGuide?: import("./data/TutorialMap").TutorialBuildGuide;
-  // Keep the site free until a later objective opens its guided build.
-  reservedBuildSite?: TerritoryTileId;
+  /** Keep this guide's site vacant while an earlier step prepares its order. */
+  reservedBuildGuide?: import("./data/TutorialMap").TutorialBuildGuide;
   // Runtime restrictions follow authored phases rather than positions in the walkthrough.
   phase?:
     | "GENERATOR_CHOICES"
     | "OPEN_BUILD"
     | "GENERATOR_POWER"
     | "STORAGE_ENERGY"
-    | "CONNECTION_PRICES"
     | "FORECASTING_BUILD"
     | "FORECASTING_OPENING"
     | "INTERTIE_STRESS_PREPARE"
@@ -982,7 +970,6 @@ export type TutorialStepId =
   | "electricity.reachMidnight"
   | "generators.openBuild"
   | "generators.orderPeaker"
-  | "generators.inspectConnections"
   | "generators.watchConstruction"
   | "generators.diversify"
   | "finances.openInsights"
@@ -1030,7 +1017,6 @@ export type TutorialUiIdType =
   | "gridStatus" // reserve and shortfall readouts
   | "balance" // the monthly profit forecast; the cash readout stays visible
   | "mapLayers" // map annotations
-  | "rapidConnection" // connection price preview
   | "sidePanes"; // Insights and Events beside Facilities on tablets and desktops
 
 export function isGatedStep(step: TutorialStepRules): boolean {
@@ -1153,6 +1139,8 @@ export interface ScenarioType {
   recommendationOrder?: number;
   ownership: "Investor" | "Public";
   tutorialSteps?: TutorialStepType[];
+  /** A lesson that opens on the compact guided view of the board around home. */
+  guidedMap?: true;
   /** Keep the authored order after variable generators receive dispatch priority. */
   authoredStartingDispatch?: boolean;
   /** Explicit scenario override. Tutorials default off; ordinary games use location availability. */
@@ -1194,6 +1182,111 @@ export interface ScenarioType {
   /** Custom setup follows the location blend until the player edits the fleet. */
   startingFleetSource?: "regional" | "manual";
   facilities: ScenarioFacilityType[];
+  /** Neighboring utilities the company can acquire, with their inherited supply contracts. */
+  utilityMarket?: UtilityMarketType;
+}
+
+export interface UtilityEnergySharesType {
+  Residential: number;
+  Commercial: number;
+  Industrial: number;
+}
+/** An inherited supply contract; capacity steps down or ends in its authored years. */
+export interface UtilityEntitlementType {
+  id: string;
+  name: string;
+  nominalW: number;
+  deliverability: number;
+  /** Price-year dollars. */
+  pricePerMWh: number;
+  marketId?: string;
+  emissionsKgPerMWh?: number;
+  balancing?: boolean;
+  reductionYear?: number;
+  reducedNominalW?: number;
+}
+/** One utility's customers and network, either the player's own or a competitor's. */
+export interface UtilityAreaType {
+  id: UtilityId;
+  name: string;
+  customers: number;
+  addressablePool: number;
+  energyShares: UtilityEnergySharesType;
+  /** Seeded variation of each sector's share, as a fraction; defaults to 0.1. */
+  energyMixVariation?: number;
+  demandScale: number;
+  demandShapeExponent: number;
+  /** Price-year dollars a year to run and renew the distribution network. */
+  annualNetworkOM: number;
+  /** Interface rating for inherited contract deliveries. */
+  sourceInterfaceW: number;
+  /** Interface corridor that prices this utility's inherited contracts. */
+  corridorId: string;
+  entitlements: UtilityEntitlementType[];
+}
+/** A utility the player can buy once its connected land borders one of the competitor's tiles. */
+export interface UtilityCompetitorType extends UtilityAreaType {
+  /** The real town the competitor serves. The regional board draws its city there. */
+  town: string;
+  /** Corridor between the two companies; it prices purchases from this seller. */
+  tieCorridorId?: string;
+  lat: number;
+  long: number;
+  /** Listing in price-year dollars, including the opening fleet at book value. */
+  equityPrice: number;
+  assumedDebt: number;
+  fee: number;
+  facilities: ScenarioFacilityType[];
+}
+/** A tradable block of supply, signed with a utility the company owns at the time. */
+export interface UtilityAgreementBlockType {
+  id: string;
+  utilityId: UtilityId;
+  /** A purchase from a competitor; it ends when the company acquires that seller. */
+  sellerUtilityId?: UtilityId;
+  name: string;
+  /** First year the block can replace lost supply. */
+  lossYear: number;
+  nominalW: number;
+  years: number;
+  /** Price-year dollars; sale blocks use the market price instead. */
+  pricePerMWh?: number;
+  marketId?: string;
+  direction?: "buy" | "sell";
+  /** Corridor that prices the block; defaults to its utility's corridor. */
+  corridorId?: string;
+}
+/** A dated notice about the market's contracts, optionally only once a utility is owned. */
+export interface UtilityMarketNoticeType {
+  year: number;
+  ownedUtilityId?: UtilityId;
+  title: string;
+  text: string;
+  importance: "NOTABLE" | "CRITICAL";
+  reportedKey: string;
+  actionTarget:
+    | { card: "FACILITIES"; view: "FLEET" }
+    | { card: "INSIGHTS"; layer: "SUPPLY_DEMAND" };
+}
+/**
+ * Acquisitions, inherited contracts and agreement blocks for one scenario. Any scenario on a
+ * regional board can declare one. The home utility's fleet is the scenario's own facilities.
+ */
+export interface UtilityMarketType {
+  /** Year whose dollars price every listing, contract and network figure. */
+  priceYear: number;
+  /** Inherited contracts end on 1 January of this year. */
+  contractEndYear: number;
+  /** Market whose import emissions apply to a contract that names none. */
+  marketId: string;
+  home: UtilityAreaType;
+  competitors: UtilityCompetitorType[];
+  agreementBlocks: UtilityAgreementBlockType[];
+  notices?: UtilityMarketNoticeType[];
+  /** Price-year cost of an inherited asset's existing cold-weather package, by asset id. */
+  coldPackageCosts?: Readonly<Record<string, number>>;
+  /** Ownership goals of the scenario; a mod's own rules replace them. */
+  objectives?: CompiledRuleObjective[];
 }
 
 /** An authored starting asset may already have spent years in service when a scenario opens. */
@@ -1544,8 +1637,9 @@ export interface PeerSettlement {
   exportedW: number;
   importEmissionsKgPerMWh: number;
 }
-export type UtilityId = "champlain" | "valley-electric" | "ridge-electric";
-export type UtilityTargetId = Exclude<UtilityId, "champlain">;
+/** A utility declared by a scenario's utility market. */
+export type UtilityId = string;
+export type UtilityTargetId = UtilityId;
 export type FrontierTerritoryId = `frontier:${number}:${number}`;
 export type LandTerritoryId =
   | FrontierTerritoryId
@@ -1674,22 +1768,8 @@ export interface GameType {
   /** Selected company mark. An absent selection is resolved from the game's seed. */
   utilityLogo?: import("./data/UtilityLogos").UtilityLogoId;
   territoryWeather?: import("./helpers/TerritoryWildfire").TerritoryWeatherState;
-  territoryNetwork?: {
-    version: 3;
-    /** Fresh tutorial runs start with a smaller set of connected home lots. */
-    tutorialStarter?: true;
-    tilePurchases: {
-      tileId: TerritoryTileId;
-      minute: number;
-      price: number;
-      /** Hexes to the nearest owned city when quoted; absent for parcel-priced receipts. */
-      connectionDistance?: number;
-      /** First minute with both a completed tower and a live route to the grid. */
-      connectionMinute?: number;
-    }[];
-  };
   /**
-   * Connections bought on a regional map (every solo scenario outside the Valley board). Land
+   * Connections bought on the regional map, which every solo scenario uses. Land
    * the layout already wires to the city needs no receipt, so older saves derive their
    * ownership and this list is absent until the first purchase.
    */
@@ -1718,14 +1798,8 @@ export interface GameType {
     tileFacilities?: Partial<
       Record<
         TerritoryTileId,
-        {
+        import("./helpers/TerritoryMapState").TileFacilityView & {
           seat: string;
-          name: FacilityOperatingType["name"];
-          fuel?: FuelNameType;
-          peakW: number;
-          peakWh?: number;
-          yearsToBuildLeft: number;
-          yearsToBuild?: number;
         }
       >
     >;
@@ -2145,6 +2219,7 @@ export interface UIType {
   challengeHref?: string;
   scenarioPreview?: number;
   previewDifficulty?: DifficultyType;
+  soloPreviewDifficulty?: DifficultyType;
   // The Insights date range outlives the pane, which unmounts when a narrow layout switches cards.
   insightsViewport?: { viewport: [number, number]; month: number };
   // The chart Insights is holding full screen. Transient presentation state; the tutorial uses

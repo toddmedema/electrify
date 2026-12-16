@@ -4,17 +4,16 @@ import {
   completeTutorialSolarDemonstration,
   continueAfterTutorialNoon,
   openTutorialChapterMenu,
-  reachableTutorialTile,
   readTutorialSupplyChart,
+  tutorialGameAtGuide,
   tutorialMap,
 } from "./tutorial-fixture";
 import { reviewScreenshot } from "./review-screenshot";
+import { TUTORIAL_PEAKER, TUTORIAL_SOLAR } from "../src/data/TutorialMap";
 
 const hud = (page: Page) => page.locator(".tutorialHud");
 const goal = (page: Page, text: string, timeout?: number) =>
   expect(hud(page).locator(".tutorialHudAction")).toHaveText(text, { timeout });
-const next = (page: Page, name = "Next") =>
-  hud(page).getByRole("button", { name, exact: true }).click();
 const gameAction = (page: Page, name: string) =>
   page
     .getByRole("navigation", { name: "Game actions" })
@@ -104,30 +103,43 @@ test("a tutorial campaign carries its grid, saves exercises, and restores the ch
   await goal(page, "Build a gas peaker");
   await buildTutorialProject(page, "Natural Gas Peaker", {
     siteCue: "absent",
-    guidedSite: "champlain:site-9",
+    guide: TUTORIAL_PEAKER,
   });
-  await goal(page, "Check connection prices");
-  const rapid = page.getByRole("button", {
-    name: "Rapid connection mode",
-    exact: true,
-  });
-  await expect(rapid).toHaveClass(/tutorialTarget/);
-  await rapid.click();
-  const pricedSite = await reachableTutorialTile(
-    page,
-    page.getByRole("button", { name: /^Connection price for / }),
+  await goal(page, "Select 1× to watch construction advance");
+  await action(page, "Fleet");
+  const peaker = page.locator(
+    '.facilityRow[data-facility="Natural Gas Peaker"]',
   );
-  await expect(pricedSite).toHaveAttribute("data-owned", "false");
-  await pricedSite.click();
-  await rapid.click();
-  await next(page);
+  const disclosure = peaker.locator(".facilityDisclosure");
+  if ((await disclosure.getAttribute("aria-expanded")) !== "true")
+    await disclosure.click();
+  await peaker
+    .getByRole("button", { name: "Cancel construction of Natural Gas Peaker" })
+    .click();
+  await page
+    .getByRole("dialog")
+    .getByRole("button", { name: "Cancel construction", exact: true })
+    .click();
+  await goal(page, "Build a gas peaker");
+  // Reload can beat the paused campaign’s 500 ms autosave. Wait for the rewound checkpoint.
+  await tutorialGameAtGuide(page, TUTORIAL_PEAKER);
+  await page.reload();
+  await page
+    .getByRole("button", { name: "Resume tutorial", exact: true })
+    .click();
+  await goal(page, "Build a gas peaker");
+  await action(page, "Build");
+  await buildTutorialProject(page, "Natural Gas Peaker", {
+    siteCue: "absent",
+    guide: TUTORIAL_PEAKER,
+  });
   await goal(page, "Select 1× to watch construction advance");
   const slow = page.getByRole("button", { name: "slow speed", exact: true });
   await expect(slow).toHaveClass(/tutorialTarget/);
   await slow.click();
   await goal(page, "Build a second type of generator");
   await page.getByRole("button", { name: "pause", exact: true }).click();
-  await buildTutorialProject(page, "Solar", { guidedSite: "champlain:site-1" });
+  await buildTutorialProject(page, "Solar", { guide: TUTORIAL_SOLAR });
   await expect(
     page.getByRole("dialog", { name: /Chapter complete!/ }),
   ).toBeVisible({ timeout: 45000 });

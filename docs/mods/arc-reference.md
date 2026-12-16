@@ -168,7 +168,7 @@ Preparation lead: 36 months.
 
 ## 116 · Across the Valley
 
-This arc adds no global shocks. Use Across the Valley as the base to retain operating areas, utility portfolios and acquisition contracts.
+This arc adds no global shocks. Use Across the Valley as the base to keep its competitors, their plants, supply contracts and ownership goal.
 
 ## 126 · Chernobyl: Recovery
 

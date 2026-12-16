@@ -37,7 +37,6 @@ function createCrossplay({
   quotaKey,
   extensions,
   scores,
-  campaignRules,
   isStopped = async () => false,
   healthy = async () => true,
   audit = () => undefined,
@@ -49,7 +48,6 @@ function createCrossplay({
     store,
     inviteKey: quotaKey,
     extensions,
-    campaignRules,
   });
 
   function callerAddress(request) {

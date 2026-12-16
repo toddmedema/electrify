@@ -1,3 +1,4 @@
+import { waitFor } from "@testing-library/react";
 import * as simulationData from "../../data/SimulationData";
 import * as workspace from "../base/MapWorkspaceLoader";
 import { initWeather } from "../../data/Weather";
@@ -5,16 +6,15 @@ import * as Weather from "../../data/Weather";
 import * as Economy from "../../data/Economy";
 import * as FuelPrices from "../../data/FuelPrices";
 import { createGame } from "../../testing/Simulator";
-import { LOCATIONS, TICKS_PER_MONTH } from "../../Constants";
+import { TICKS_PER_MONTH } from "../../Constants";
 import { tickState } from "../../reducers/Game";
 import { parseSave, serializeSave } from "../../SaveGame";
 import { currentTick } from "../../helpers/GameSelectors";
 import {
-  landPurchaseQuote,
-  purchaseLand,
-  tilePrice,
-} from "../../helpers/Territories";
-import { ownsTerritoryTile } from "../../helpers/TerritoryTiles";
+  ownsRegionalTile,
+  purchaseRegionalConnection,
+  regionalConnectionQuotes,
+} from "../../helpers/RegionalConnections";
 import cardReducer, {
   initialCard,
   navigate,
@@ -48,12 +48,12 @@ it("opens the replacement save while the old city is still downloading", async (
   store.dispatch(resume(game));
   const first = loading.load(game, onError);
   await new Promise((resolve) => setTimeout(resolve, 0));
-  const replacement = { ...game, location: LOCATIONS.LA };
+  // A Burlington acquisition ledger cannot move to Los Angeles. Use a real LA save.
+  const replacement = createGame({ scenarioId: 111, seed: 12345 });
   store.dispatch(resume(replacement));
   const second = loading.load(replacement, onError);
   try {
-    await new Promise((resolve) => setTimeout(resolve, 0));
-    expect(dispatch.mock.calls).toEqual([[loaded()]]);
+    await waitFor(() => expect(dispatch.mock.calls).toEqual([[loaded()]]));
   } finally {
     finish();
     await Promise.all([first, second]);
@@ -96,13 +96,15 @@ it("waits for the game screen before opening a save and shares that wait across 
   expect(onError).not.toHaveBeenCalled();
 });
 
-it("restores land bought at a dated price and rejects forged prices after the economy loads", async () => {
+it("restores a connection bought at a dated price and rejects forged prices after the economy loads", async () => {
   const game = createGame({ scenarioId: 116, seed: 12345 });
   for (let i = 0; i < TICKS_PER_MONTH; i++) tickState(game);
   currentTick(game)!.cash = 3e9;
-  const { territoryId, tileId, quoteKey, price } = landPurchaseQuote(game)!;
-  expect(price).not.toBe(tilePrice(game, 0, tileId));
-  expect(purchaseLand(game, { territoryId, quoteKey })).toBe(true);
+  const { tileId, quoteKey, price } = [
+    ...regionalConnectionQuotes(game).values(),
+  ].sort((a, b) => a.price - b.price)[0];
+  expect(price).toBeGreaterThan(0);
+  expect(purchaseRegionalConnection(game, { tileId, quoteKey })).toBe(true);
   const wire = JSON.parse(JSON.stringify(serializeSave(game)));
   const economy = jest.spyOn(Economy, "initEconomy");
   const available = jest.spyOn(Economy, "hasEconomy");
@@ -118,11 +120,11 @@ it("restores land bought at a dated price and rejects forged prices after the ec
       done?.();
     });
     for (const forged of [false, true]) {
-      if (forged) wire.game.territoryNetwork.tilePurchases[0].price += 1e6;
+      if (forged) wire.game.regionalConnections[0].price += 1e6;
       available.mockReturnValue(false);
       const parsed = parseSave(wire);
       expect(parsed).not.toBeNull();
-      expect(ownsTerritoryTile(parsed!.game, tileId)).toBe(true);
+      expect(ownsRegionalTile(parsed!.game, tileId)).toBe(true);
       const dispatch = jest.fn();
       const onError = jest.fn();
       await mapDispatchToProps(dispatch as never).load(parsed!.game, onError);

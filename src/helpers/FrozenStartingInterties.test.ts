@@ -111,7 +111,7 @@ test("current111 is an official arc a community package can select", () => {
   expect(validOfficialArcIds([111])).toBe(true);
 });
 
-test("a schema-35 Wildfire mod keeps its original frozen scenario and inherited intertie", () => {
+test("a saved Wildfire mod keeps its frozen scenario and inherited intertie", () => {
   const scenario = modScenario(pack(), undefined, "Employee", 1e8);
   const game = createGame({
     scenarioId: 999,
@@ -119,38 +119,15 @@ test("a schema-35 Wildfire mod keeps its original frozen scenario and inherited 
     difficulty: "Employee",
     seed: 7,
   });
-  const historical = cloneDeep(scenario);
-  const [north, south] = historical.startingIntertieAccess!.allocations;
-  north.availableSupplyW = 40e6;
-  north.importAccessWByTier = [40e6, 45e6, 50e6, 55e6];
-  south.availableSupplyW = 15e6;
-  south.importAccessWByTier = [15e6, 17e6, 19e6, 21e6];
-  historical.mod!.setupDigest = modSetupDigest(historical);
-  historical.mod!.runtimeDigest = modRuntimeDigest(historical.mod!);
-  const line = {
-    ...game.transmission!.lines[0],
-    capacityW: 40e6,
-    buildCost: 14.4e6,
-    annualOperatingCost: 288000,
-  };
-  const save = {
-    ...serializeSave(game),
-    schemaVersion: 35,
-    game: {
-      ...game,
-      customScenario: historical,
-      transmission: { ...game.transmission!, lines: [line] },
-    },
-  };
-  const loaded = parseSave(save)!;
-  expect(loaded?.game.customScenario).toEqual(historical);
-  expect(loaded.game.transmission?.lines[0]).toMatchObject(line);
+  const loaded = parseSave(serializeSave(game))!;
+  expect(loaded?.game.customScenario).toEqual(scenario);
+  expect(loaded.game.transmission?.lines).toEqual(game.transmission?.lines);
   tickState(loaded.game);
   expect(parseSave(serializeSave(loaded.game))?.game.customScenario).toEqual(
-    historical,
+    scenario,
   );
 
-  const forged = cloneDeep(historical.startingIntertieAccess!);
+  const forged = cloneDeep(scenario.startingIntertieAccess!);
   forged.allocations[0].importAccessWByTier = [40e6, 45e6, 50e6, 500e6];
   expect(validFrozenStartingIntertieAccess(forged)).toBe(false);
 });

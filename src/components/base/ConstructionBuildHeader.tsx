@@ -20,7 +20,6 @@ function SortGlyph(props: SvgIconProps) {
 interface Props {
   capacity: string;
   capacityLabel?: string;
-  capacityShortLabel?: string;
   sliderDisabled?: boolean;
   sliderValueText?: (value: number) => string;
   sortLabel?: string;
@@ -63,37 +62,51 @@ export default function ConstructionBuildHeader(
           className="constructionCapacity"
           variant="body2"
         >
-          {props.capacityShortLabel ? (
-            <span>{props.capacityShortLabel} </span>
-          ) : (
-            <span className="srOnly">{props.capacityLabel || "Capacity"} </span>
-          )}
+          <span className="srOnly">{props.capacityLabel || "Capacity"} </span>
           <Typography component="strong">{props.capacity}</Typography>
         </Typography>
-        <Slider
-          className="constructionCapacitySlider"
-          value={props.sliderValue}
-          disabled={props.sliderDisabled}
-          getAriaValueText={props.sliderValueText}
-          aria-label={props.capacityLabel}
-          aria-labelledby={
-            props.capacityLabel ? undefined : "construction-capacity"
-          }
-          valueLabelDisplay="off"
-          min={props.sliderMin}
-          step={1}
-          max={props.sliderMax}
-          onChangeCommitted={
-            props.onSliderCommit &&
-            ((_event, value) =>
-              props.onSliderCommit?.(Array.isArray(value) ? value[0] : value))
-          }
-          onChange={(_event: Event, newValue: number | number[]) =>
-            props.onSliderChange(
-              Array.isArray(newValue) ? newValue[0] : newValue,
-            )
-          }
-        />
+        {/* MUI positions the thumb by dividing by the range. A fixed size has no range. */}
+        {props.sliderMin === props.sliderMax ? (
+          <input
+            className="constructionCapacitySlider"
+            type="range"
+            style={{ minWidth: 0 }}
+            disabled
+            aria-label={props.capacityLabel}
+            aria-labelledby={
+              props.capacityLabel ? undefined : "construction-capacity"
+            }
+            aria-valuetext={props.capacity}
+            min={props.sliderMin}
+            max={props.sliderMax}
+            value={props.sliderMin}
+          />
+        ) : (
+          <Slider
+            className="constructionCapacitySlider"
+            value={props.sliderValue}
+            disabled={props.sliderDisabled}
+            getAriaValueText={props.sliderValueText}
+            aria-label={props.capacityLabel}
+            aria-labelledby={
+              props.capacityLabel ? undefined : "construction-capacity"
+            }
+            valueLabelDisplay="off"
+            min={props.sliderMin}
+            step={1}
+            max={props.sliderMax}
+            onChangeCommitted={
+              props.onSliderCommit &&
+              ((_event, value) =>
+                props.onSliderCommit?.(Array.isArray(value) ? value[0] : value))
+            }
+            onChange={(_event: Event, newValue: number | number[]) =>
+              props.onSliderChange(
+                Array.isArray(newValue) ? newValue[0] : newValue,
+              )
+            }
+          />
+        )}
         {showSortSelect ? (
           <FormControl className="constructionSortSelect" size="small">
             <Select

@@ -4,14 +4,13 @@ import { pauseBrowserClock } from "./browser-clock";
 import type { MapCanvas, RGB } from "../src/components/base/territory-3d/Types";
 import { PALETTE } from "../src/components/base/territory-3d/Palette";
 import { readCanopyDroughtResponse } from "./map-canopy-shader";
-import type { TerritoryTileId } from "../src/Types";
+import type { GameType, TerrainType, TerritoryTileId } from "../src/Types";
 import {
   closeTileSurface,
   openFacilityInspectorDetails,
   openFleet,
   readTerritoryMapCamera,
   openMapProjectCatalogue,
-  openPane,
   returnToTerritoryMap,
   selectRegionalMapFacility,
   setMapProjectCapacity,
@@ -20,33 +19,23 @@ import {
 import { reviewScreenshot } from "./review-screenshot";
 import { getBuildFacilityQuote } from "../src/data/Facilities";
 import gameReducer, { buildFacility } from "../src/reducers/Game";
-import { getTerritoryTile } from "../src/helpers/TerritoryTiles";
-import {
-  hexCenter,
-  HEX_HEIGHT,
-} from "../src/components/base/TerritoryHexGeometry";
+import { HEX_HEIGHT } from "../src/components/base/TerritoryHexGeometry";
 import { SceneBuilder } from "../src/components/base/territory-3d/SceneBuilder";
 import { getStructureModel } from "../src/components/base/territory-3d/StructureModels";
-import { territoryTileViews } from "../src/helpers/TerritoryMapState";
+import {
+  regionalMapViews,
+  regionalProjectSites,
+} from "../src/helpers/RegionalMap";
+import { TERRAIN_LABELS } from "../src/data/TerrainLabels";
 import { getTerrainModel } from "../src/components/base/territory-3d/TerrainModels";
 import { editSavedGame, readSavedGame } from "./save-fixture";
-import { TICK_MINUTES, YEARS_PER_TICK } from "../src/Constants";
+import { YEARS_PER_TICK } from "../src/Constants";
 import { getDateFromMinute, MINUTES_PER_MONTH } from "../src/helpers/DateTime";
 import { currentTick } from "../src/helpers/GameSelectors";
-import {
-  COLD_DEFINITION_ID,
-  HAIL_DEFINITION_ID,
-  WILDFIRE_DAMAGE_ID,
-} from "../src/helpers/Hazards";
-import {
-  FIRE_BURN_MINUTES,
-  FIRE_REPAIR_MINUTES,
-  FIRE_SPREAD_MINUTES,
-} from "../src/helpers/TerritoryWildfire";
+import { COLD_DEFINITION_ID, HAIL_DEFINITION_ID } from "../src/helpers/Hazards";
 import { loadSimData } from "../src/testing/SimData";
 import {
   projectCatalogue,
-  projectSiteCapitalCost,
   projectSiteQuote,
   selectProject,
 } from "../src/helpers/ProjectBuild";
@@ -55,6 +44,37 @@ import {
   projectPoint,
   tilePosition3D,
 } from "../src/components/base/territory-3d/Projection";
+
+/** Burlington stands at the origin of the regional board, whatever the run's seed. */
+const HOME_CITY = "frontier:0:0" as TerritoryTileId;
+
+/** Every browser run pins the seed: the regional board places towns and plants from it. */
+const pinSeed = () => {
+  Math.random = () => 0.25;
+};
+
+const hexDistance = (
+  a: { q: number; r: number },
+  b: { q: number; r: number },
+) =>
+  Math.max(
+    Math.abs(a.q - b.q),
+    Math.abs(a.r - b.r),
+    Math.abs(a.q + a.r - b.q - b.r),
+  );
+
+/** Vacant land Burlington has already wired, where a regional Wind or Solar project can stand. */
+const connectedSites = (game: GameType, name: "Wind" | "Solar" = "Wind") =>
+  regionalProjectSites(regionalMapViews(game), {
+    name,
+    fuel: name === "Solar" ? "Sun" : name,
+  });
+
+/** The board tile an opening-fleet plant stands on: the board places it, the save does not. */
+const plantTile = (game: GameType, facilityId: number) =>
+  regionalMapViews(game).find(
+    ({ operatingFacility }) => operatingFacility?.id === facilityId,
+  )!.tile;
 
 test("hydro details omit the site name in Fleet and on the map", async ({
   page,
@@ -92,13 +112,15 @@ async function startPausedMap(
   page: Page,
   theme?: "light" | "dark",
   renderer: "ready" | "unavailable" | "loading" = "ready",
+  scenarioId = 116,
 ) {
+  await page.addInitScript(pinSeed);
   if (theme)
     await page.addInitScript((mode) => {
       localStorage.setItem("theme", mode);
       localStorage.setItem("audioEnabled", "false");
     }, theme);
-  await page.goto("/?scenario=116");
+  await page.goto(`/?scenario=${scenarioId}`);
   await page.getByRole("button", { name: "Start game", exact: true }).click();
   const pause = page.getByRole("button", { name: "pause", exact: true });
   await expect(pause).toBeVisible();
@@ -128,6 +150,45 @@ async function readyDiagnostics(canvas: Locator, scene = false) {
     .toBeGreaterThan(5);
   return diagnostics!;
 }
+
+test("Lake Champlain follows its Hydro reservoir across tile joins after resume", async ({
+  page,
+}) => {
+  await startPausedMap(page, "light");
+  const lakeTiles = ["-1:0", "0:0", "-1:1", "-2:2"].map(
+    (coordinate) => `terrain:frontier:${coordinate}`,
+  );
+  const damTile = "terrain:frontier:0:-1";
+
+  async function resumeAtFill(fraction: number) {
+    await editSavedGame(page, ({ game }) => {
+      const hydro = game.facilities.find(
+        (facility) => facility.fuel === "Hydro",
+      );
+      if (!hydro?.reservoirCapacityWh)
+        throw new Error("Expected Burlington's reservoir");
+      hydro.reservoirWh = hydro.reservoirCapacityWh * fraction;
+      game.speed = "PAUSED";
+    });
+    await page.goto("/");
+    await page.getByRole("button", { name: "Continue", exact: true }).click();
+    const map = await returnToTerritoryMap(page);
+    const canvas = map.locator("canvas.territory3DCanvas");
+    await expect(canvas).toHaveAttribute("data-renderer", "ready");
+    const { scene } = await readyDiagnostics(canvas, true);
+    const waterHeights = (id: string) =>
+      scene!.find((item) => item.id === id)?.waterSurfaceY;
+    const height = waterHeights(lakeTiles[0])?.[0];
+    expect(height).toBeDefined();
+    for (const lake of lakeTiles) expect(waterHeights(lake)).toEqual([height]);
+    expect(waterHeights(damTile)).toContain(height);
+    return height!;
+  }
+
+  const dry = await resumeAtFill(0.05);
+  const full = await resumeAtFill(0.95);
+  expect(full - dry).toBeGreaterThan(0.05);
+});
 
 test("high quality graphics changes the live map and restores the saved choice", async ({
   page,
@@ -163,9 +224,14 @@ test("high quality graphics changes the live map and restores the saved choice",
       return gl.getParameter(gl.SAMPLES) as number;
     });
   expect(await samples()).toBe(0);
-  const cityId = "structure:champlain:city";
-  const standardCity = standard.scene!.find(({ id }) => id === cityId)!;
+  // A town on dry ground. Burlington's lake bank moves its wire ends a hair with shore detail.
+  const standardCity = standard.scene!.find(
+    ({ modelKey }) =>
+      modelKey.startsWith("structure:city-") &&
+      !modelKey.includes(":riverbank:"),
+  )!;
   expect(standardCity).toBeDefined();
+  const cityId = standardCity.id;
 
   const openGraphics = async () => {
     const menu = page.locator("#appbar:visible").getByRole("button", {
@@ -384,7 +450,9 @@ for (const theme of ["dark"] as const) {
     page,
   }, info) => {
     await page.emulateMedia({ reducedMotion: "reduce" });
-    await startPausedMap(page, theme);
+    // Burlington is drawn small on its lake bank, with no room for further buildings, so the
+    // home city's floors are read on San Francisco's dry ground.
+    await startPausedMap(page, theme, "ready", 100);
 
     async function resumeAt(minute: number, served: number) {
       await editSavedGame(page, ({ game }) => {
@@ -410,7 +478,20 @@ for (const theme of ["dark"] as const) {
         cameraY: camera.y,
         scale: camera.scale,
       };
-      const cities = ["champlain:city", "valley-electric:city"].map((city) => {
+      const game = (await readSavedGame(page))!;
+      const home = regionalMapViews(game).find(
+        ({ owned, tile }) => owned && tile.city,
+      )!.tile;
+      // The nearest competitor town keeps its own lights, whatever the home city's service.
+      const rival = regionalMapViews(game)
+        .filter(
+          ({ owned, tile, acquisitionId }) =>
+            !owned && tile.city && acquisitionId,
+        )
+        .sort(
+          (a, b) => hexDistance(a.tile, home) - hexDistance(b.tile, home),
+        )[0]?.tile;
+      const cities = [home, rival ?? home].map(({ id: city }) => {
         const { min, max } = scene!.find(
           ({ id }) => id === `structure:${city}`,
         )!;
@@ -524,17 +605,27 @@ for (const theme of ["dark"] as const) {
     expect(proportion).toBeLessThan(0.75);
     // Higher floors light up on recovery, pulling the center of the glow up.
     expect(partial.ownedMeanY).toBeGreaterThan(restored.ownedMeanY);
-    expect(dark.neighbor).toBeGreaterThan(0);
-    expect(partial.neighbor).toBe(dark.neighbor);
-    expect(restored.neighbor).toBe(dark.neighbor);
+
+    // Across the Valley has competitor towns: their lights ignore Burlington's service.
+    await startPausedMap(page, theme);
+    const rivalDark = await resumeAt(0, 0);
+    const rivalPartial = await resumeAt(0, 0.5);
+    const rivalRestored = await resumeAt(0, 1);
+    expect(rivalDark.neighbor).toBeGreaterThan(0);
+    expect(rivalPartial.neighbor).toBe(rivalDark.neighbor);
+    expect(rivalRestored.neighbor).toBe(rivalDark.neighbor);
   });
 }
 
 test("Valley town growth survives resume and adds buildings to the map", async ({
   page,
 }, info) => {
-  const capitalId = "champlain:city";
+  const capitalId = HOME_CITY;
   await startPausedMap(page, "light");
+  // The board draws Burlington at the size its customers give it.
+  const { size } = regionalMapViews((await readSavedGame(page))!).find(
+    ({ tile }) => tile.id === capitalId,
+  )!.tile.city!;
   async function resumeTown(years: number) {
     await editSavedGame(page, (save) => {
       const game = save.game;
@@ -559,7 +650,10 @@ test("Valley town growth survives resume and adds buildings to the map", async (
   }
 
   const opening = await resumeTown(0);
-  expect(opening.city?.modelKey).toBe("structure:city-large");
+  // Burlington sits on a lake bank, which fits the same city model to the dry ground.
+  expect(opening.city?.modelKey).toMatch(
+    new RegExp(`^structure:city-${size}(:riverbank:|$)`),
+  );
   await expect(opening.capital).not.toHaveAccessibleDescription(
     /New buildings/,
   );
@@ -569,7 +663,7 @@ test("Valley town growth survives resume and adds buildings to the map", async (
 
   const grown = await resumeTown(19);
   expect(grown.city?.modelKey).toMatch(
-    /^structure:city-large:residential-commercial/,
+    new RegExp(`^structure:city-${size}:residential-commercial`),
   );
   expect(grown.city?.triangles).toBeGreaterThan(opening.city!.triangles);
   await expect(grown.capital).toHaveAccessibleDescription(
@@ -749,7 +843,7 @@ for (const theme of ["dark"] as const) {
     await expect(
       map.getByRole("button", { name: "Build", exact: true }),
     ).toHaveCount(0);
-    const capital = map.locator('[data-map-target="champlain:city"]');
+    const capital = map.locator(`[data-map-target="${HOME_CITY}"]`);
     await expect(
       capital.getByText("Burlington", { exact: true }),
     ).toBeInViewport({ ratio: 1 });
@@ -774,19 +868,12 @@ for (const theme of ["dark"] as const) {
     await expect(graphicsStatus).toBeVisible();
     await capital.focus();
     await expect(capital).toHaveAttribute("aria-pressed", "true");
-    await map
-      .getByRole("button", { name: "Rapid connection mode", exact: true })
-      .click();
-    await expect(map.locator(".territoryMap")).toHaveAttribute(
-      "data-buy-mode",
-      "true",
-    );
     const viewport = map.getByRole("region", {
-      name: "Territory map",
+      name: "Regional map",
       exact: true,
     });
     await expect(
-      viewport.locator(".territoryTilePrice").first(),
+      viewport.locator(".territoryTileTarget").first(),
     ).toBeAttached();
     const noticeBounds = (await graphicsStatus.boundingBox())!;
     const viewportBounds = (await viewport.boundingBox())!;
@@ -803,10 +890,7 @@ for (const theme of ["dark"] as const) {
     const after = await readyDiagnostics(canvas);
     expect(after.frames).toBeGreaterThan(before.frames);
     expect(after.light).toEqual(before.light);
-    await expect(map.locator(".territoryMap")).toHaveAttribute(
-      "data-buy-mode",
-      "true",
-    );
+    await expect(capital).toHaveAttribute("aria-pressed", "true");
   });
 }
 
@@ -897,7 +981,7 @@ for (const theme of ["light"] as const) {
     const { map, canvas } = await startPausedMap(page, theme);
     await readyDiagnostics(canvas);
     const viewport = map.locator(".territoryMapViewport");
-    const capital = viewport.locator('[data-map-target="champlain:city"]');
+    const capital = viewport.locator(`[data-map-target="${HOME_CITY}"]`);
     const hitArea = capital.locator(".territoryTileHitArea");
     const cameraX = (await readTerritoryMapCamera(viewport)).x;
     await hitArea.hover();
@@ -1075,10 +1159,11 @@ test("minimum zoom keeps clicks aligned to the painted hex boundary", async ({
 }) => {
   const { map, canvas } = await startPausedMap(page);
   await readyDiagnostics(canvas);
-  const viewport = map.getByRole("region", { name: "Territory map" });
+  const viewport = map.getByRole("region", { name: "Regional map" });
   const before = await readTerritoryMapCamera(viewport);
-  const city = viewport.locator('[data-map-target="champlain:city"]');
-  const neighbor = viewport.locator('[data-map-target="champlain:site-2"]');
+  const city = viewport.locator(`[data-map-target="${HOME_CITY}"]`);
+  // Burlington's upper neighbor shares a slanted edge with the city.
+  const neighbor = viewport.locator('[data-map-target="frontier:0:-1"]');
   await city.locator(".territoryTileHitArea").hover();
   await page.mouse.wheel(0, 2000);
   await expect
@@ -1104,7 +1189,7 @@ test("minimum zoom keeps clicks aligned to the painted hex boundary", async ({
       ),
     [neighborPoint, cityPoint],
   );
-  expect(hits).toEqual(["champlain:site-2", "champlain:city"]);
+  expect(hits).toEqual(["frontier:0:-1", HOME_CITY]);
 
   if (isMobile) await page.touchscreen.tap(neighborPoint.x, neighborPoint.y);
   else await page.mouse.click(neighborPoint.x, neighborPoint.y);
@@ -1231,8 +1316,8 @@ for (const reducedMotion of ["no-preference", "reduce"] as const) {
         "data-renderer",
         "ready",
       );
-      const viewport = map.getByRole("region", { name: "Territory map" });
-      const capital = map.locator('[data-map-target="champlain:city"]');
+      const viewport = map.getByRole("region", { name: "Regional map" });
+      const capital = map.locator(`[data-map-target="${HOME_CITY}"]`);
       const label = capital.getByText("Burlington", { exact: true });
       await expect(label).toBeInViewport({ ratio: 1 });
       if (phone && animate)
@@ -1245,8 +1330,15 @@ for (const reducedMotion of ["no-preference", "reduce"] as const) {
       await pauseBrowserClock(page);
       const positions = await viewport.evaluateHandle((element) => {
         const stage = element.querySelector<HTMLElement>(".territoryMapStage")!;
+        // Distance travelled from the first frame: Burlington sits at the board's origin, so a
+        // phone's recentering is vertical and has no horizontal part.
         const x: number[] = [];
-        const sample = () => x.push(new DOMMatrix(stage.style.transform).e);
+        let origin: DOMMatrix | undefined;
+        const sample = () => {
+          const matrix = new DOMMatrix(stage.style.transform);
+          origin ??= matrix;
+          x.push(Math.hypot(matrix.e - origin.e, matrix.f - origin.f));
+        };
         sample();
         const observer = new MutationObserver(sample);
         observer.observe(stage, { attributeFilter: ["style"] });
@@ -1328,7 +1420,7 @@ for (const reducedMotion of ["no-preference", "reduce"] as const) {
   );
 }
 
-async function nearestUnownedMountain(map: Locator) {
+async function nearestUnownedMountain(page: Page, map: Locator) {
   const mountainId = await map
     .locator('[data-map-target][data-terrain="mountain"]:not([data-owner])')
     .evaluateAll((elements) => {
@@ -1349,14 +1441,17 @@ async function nearestUnownedMountain(map: Locator) {
         .sort((a, b) => a.distance - b.distance)[0].id;
     });
   const mountain = map.locator(`[data-map-target="${mountainId}"]`);
-  return { mountain, tile: getTerritoryTile(mountainId)! };
+  const { tile } = regionalMapViews((await readSavedGame(page))!).find(
+    (view) => view.tile.id === mountainId,
+  )!;
+  return { mountain, tile };
 }
 
 test("keyboard selection draws a centered 3D mountain outline and Escape clears it", async ({
   page,
 }, info) => {
   const { map, canvas } = await startPausedMap(page);
-  const { mountain, tile } = await nearestUnownedMountain(map);
+  const { mountain, tile } = await nearestUnownedMountain(page, map);
   // Enter keyboard navigation before focusing a tile that is outside the tab order.
   await page.keyboard.press("Tab");
   await mountain.focus();
@@ -1400,7 +1495,7 @@ test("keyboard selection draws a centered 3D mountain outline and Escape clears 
   await expect(mountain).toHaveAttribute("aria-pressed", "false");
   await expect.poll(renderedSelection).toBeUndefined();
   await expect(
-    map.getByRole("button", { name: "Rapid connection mode", exact: true }),
+    map.getByRole("button", { name: "Map layers", exact: true }),
   ).toBeFocused();
 });
 
@@ -1408,9 +1503,13 @@ test("clicking projected mountain relief follows the hex under the pointer", asy
   page,
 }) => {
   const { map, canvas } = await startPausedMap(page);
-  const tile = getTerritoryTile("frontier:1:-5")!;
+  const views = regionalMapViews((await readSavedGame(page))!);
+  // The unowned mountain south of Burlington's Biomass plant; its relief rises over the
+  // plant's hex in the row above.
+  const site = views.find((v) => v.tile.id === "frontier:0:4")!;
+  const tile = site.tile;
   const mountain = map.locator(`[data-map-target="${tile.id}"]`);
-  const groundId = "frontier:1:-6";
+  const groundId = "frontier:0:3";
   const ground = map.locator(`[data-map-target="${groundId}"]`);
   await expect(mountain).toHaveAttribute("data-owned", "false");
   // Reveal the same tile on compact viewports before testing pointer picking.
@@ -1430,8 +1529,6 @@ test("clicking projected mountain relief follows the hex under the pointer", asy
   }));
   const frame = { width, height, cameraX, cameraY, scale };
   // Take a point inside the actual highest relief triangle, close to its peak.
-  const views = territoryTileViews((await readSavedGame(page))!);
-  const site = views.find((v) => v.tile.id === tile.id)!;
   const [terrain] = new SceneBuilder({
     terrain: getTerrainModel,
     structure: getStructureModel,
@@ -1502,6 +1599,7 @@ for (const theme of ["light"] as const) {
     page,
   }, info) => {
     await page.emulateMedia({ reducedMotion: "reduce" });
+    await page.addInitScript(pinSeed);
     await page.addInitScript(
       (mode) => localStorage.setItem("theme", mode),
       theme,
@@ -1566,23 +1664,23 @@ for (const theme of ["light"] as const) {
     const quote = projectSiteQuote(game, project, id);
     expect(quote.facility).toBeDefined();
     if (!quote.facility) throw new Error("Owned project site has no quote");
-    const total = formatPurchasePrice(projectSiteCapitalCost(quote));
+    const total = formatPurchasePrice(quote.facility.buildCost);
     await expect(ownedMarker.locator("b")).toHaveText(total);
     await expect(owned).toHaveAccessibleName(
-      /Total project cost .*Already connected/,
+      /Total project cost .*Available site/,
     );
     await owned.focus();
     await expect(map.getByRole("tooltip")).toContainText(
-      `Total project cost ${total} · Already connected`,
+      `Total project cost ${total} · Available site`,
     );
-    await map.getByRole("button", { name: "Rapid connection mode" }).focus();
+    await map.getByRole("button", { name: "Map layers", exact: true }).focus();
     await expect(map.getByRole("tooltip")).toHaveCount(0);
     await owned.focus();
     await owned.press("Enter");
-    await expect(surface.getByText("Connected", { exact: true })).toBeVisible();
+    await expect(owned).toHaveAttribute("aria-pressed", "true");
     await ownedMarker.hover();
     await expect(map.getByRole("tooltip")).toContainText(
-      `Total project cost ${total} · Already connected`,
+      `Total project cost ${total} · Available site`,
     );
     await page.mouse.move(0, 0);
     await reviewScreenshot(map, {
@@ -1617,16 +1715,19 @@ test("explains when WebGL2 cannot start and keeps the tile controls usable", asy
     "The 3D map is unavailable. WebGL2 is required.",
   );
   const capital = map.getByRole("button", {
-    name: "Inspect territory · Burlington",
+    name: "Inspect Burlington on map",
   });
   await expect(map.getByRole("button", { name: "Reload page" })).toHaveCount(0);
-  const tile = map.locator('[data-map-target="champlain:site-13"]');
+  // The tile two rings north of Burlington, which its city label does not cover. The inspector
+  // is named for its terrain, whatever the regional board draws there.
+  const tile = map.locator('[data-map-target="frontier:0:-2"]');
+  const terrain = (await tile.getAttribute("data-terrain")) as TerrainType;
   const hitArea = tile.locator(".territoryTileHitArea");
   await expect(tile.locator("strong, .territoryTilePrice")).toHaveCount(0);
   if (mobile) await hitArea.tap({ timeout: 5_000 });
   else await hitArea.click({ timeout: 5_000 });
   const inspector = page.locator(".tileWorkspaceSurface");
-  await expect(inspector).toHaveAccessibleName("Plains");
+  await expect(inspector).toHaveAccessibleName(TERRAIN_LABELS[terrain]);
   await closeTileSurface(inspector);
 
   await capital.press("Enter");
@@ -1671,7 +1772,7 @@ test.describe("scene delivery", () => {
     const { map } = await startPausedMap(page, "dark", "loading");
     const notice = map.getByRole("status", { name: "3D map" });
     await expect(notice).toHaveText("Loading 3D map…");
-    await map.locator('[data-map-target="champlain:city"]').press("Enter");
+    await map.locator(`[data-map-target="${HOME_CITY}"]`).press("Enter");
     const inspector = page.getByRole("dialog", { name: "Burlington" });
     await expect(inspector).toBeVisible();
     releaseScene();
@@ -1731,6 +1832,7 @@ test("map windows move, resize, stack and remember their bounds", async ({
   page,
 }, info) => {
   await page.emulateMedia({ reducedMotion: "reduce" });
+  await page.addInitScript(pinSeed);
   await page.addInitScript(() => {
     localStorage.setItem("theme", "dark");
     localStorage.setItem("audioEnabled", "false");
@@ -1919,204 +2021,12 @@ test("map windows move, resize, stack and remember their bounds", async ({
   });
 });
 
-test("View in a wildfire damage toast centers the struck map site", async ({
-  page,
-}, { project }) => {
-  if (!project.use.hasTouch) {
-    await page.setViewportSize({
-      width: 500,
-      height: page.viewportSize()!.height,
-    });
-  }
-  await startPausedMap(page, "light");
-  const front = "champlain:site-9";
-  const struck = "champlain:site-8";
-  const target = await editSavedGame(page, ({ game }) => {
-    expect(game.facilities.some((facility) => facility.tileId === struck)).toBe(
-      true,
-    );
-    game.date = getDateFromMinute(
-      FIRE_SPREAD_MINUTES - TICK_MINUTES,
-      game.startingYear,
-    );
-    game.speed = "PAUSED";
-    game.territoryWeather = {
-      dryness: 0.81,
-      fires: [
-        {
-          startsMinute: 0,
-          tiles: [
-            { tileId: front, ignitesMinute: 0 },
-            { tileId: struck, ignitesMinute: FIRE_SPREAD_MINUTES },
-          ],
-        },
-      ],
-    };
-    return hexCenter(getTerritoryTile(struck)!);
-  });
-  await page.goto("/");
-  await page.getByRole("button", { name: "Continue", exact: true }).click();
-  const map = page.getByRole("region", { name: "Territory map", exact: true });
-  await expect(map.locator("canvas")).toHaveAttribute("data-renderer", "ready");
-  const events = page.getByRole("region", { name: "Events", exact: true });
-  await openPane(events, page.locator("#eventsNav"));
-  const cameraBefore = await readTerritoryMapCamera(map);
-  expect(
-    Math.hypot(cameraBefore.x - target.x, cameraBefore.y - target.y),
-  ).toBeGreaterThan(1);
-  await page.getByRole("button", { name: "normal speed", exact: true }).click();
-
-  const toast = page
-    .locator(".snackbarContent")
-    .filter({ hasText: "Wildfire damage" });
-  await expect(
-    page.locator(".gameNotification").filter({ has: toast }),
-  ).toHaveClass(/MuiSnackbar-anchorOriginTopCenter/);
-  if (!project.use.hasTouch) {
-    await toast
-      .getByRole("button", { name: "Dismiss notification" })
-      .click({ trial: true });
-  }
-  await toast.getByText("Wildfire damage", { exact: true }).click();
-  await expect(events).toHaveCount(0);
-  await expect(map).toBeFocused();
-  await expect
-    .poll(async () => {
-      const { x, y } = await readTerritoryMapCamera(map);
-      return Math.hypot(x - target.x, y - target.y);
-    })
-    .toBeLessThan(1);
-  await expect(
-    map.locator(`[data-map-target="${struck}"]`),
-  ).toHaveAccessibleDescription(/Wildfire damage/);
-  const resume = toast.getByRole("button", { name: "Resume", exact: true });
-  const dismiss = toast.getByRole("button", { name: "Dismiss notification" });
-  await expect(resume).toHaveClass(/MuiButton-outlined/);
-  expect((await resume.boundingBox())!.x).toBeLessThan(
-    (await dismiss.boundingBox())!.x,
-  );
-  await resume.click();
-  await expect(
-    page.getByRole("button", { name: "normal speed", exact: true }),
-  ).toHaveAttribute("aria-pressed", "true");
-  await expect(resume).toHaveCount(0);
-});
-
-test("shows an advancing wildfire and scar on the 3D map", async ({
-  page,
-}, info) => {
-  const theme = info.project.name === "desktop-chromium" ? "light" : "dark";
-  await page.emulateMedia({ reducedMotion: "reduce" });
-  await page.addInitScript((mode) => {
-    localStorage.setItem("theme", mode);
-    localStorage.setItem("audioEnabled", "false");
-  }, theme);
-  await page.goto("/?scenario=116");
-  await page.getByRole("button", { name: "Start game", exact: true }).click();
-  const pause = page.getByRole("button", { name: "pause", exact: true });
-  await expect(pause).toBeVisible();
-  if ((await pause.getAttribute("aria-pressed")) !== "true")
-    await pause.click();
-  await expect
-    .poll(async () => (await readSavedGame(page))?.scenarioId)
-    .toBe(116);
-  const burned = "valley-electric:site-4";
-  const front = "champlain:site-9";
-  const burning = "champlain:site-8";
-  await editSavedGame(page, ({ game }) => {
-    const wind = game.facilities.find(
-      (facility) => facility.tileId === burning,
-    )!;
-    game.date = getDateFromMinute(
-      FIRE_BURN_MINUTES + TICK_MINUTES,
-      game.startingYear,
-    );
-    game.speed = "PAUSED";
-    game.territoryWeather = {
-      dryness: 0.81,
-      fires: [
-        {
-          startsMinute: 0,
-          tiles: [
-            { tileId: burned, ignitesMinute: 0 },
-            { tileId: front, ignitesMinute: FIRE_SPREAD_MINUTES },
-            { tileId: burning, ignitesMinute: 2 * FIRE_SPREAD_MINUTES },
-          ],
-        },
-      ],
-    };
-    game.worldEvents.active.push({
-      key: "review-wildfire",
-      definitionId: WILDFIRE_DAMAGE_ID,
-      startsMinute: 2 * FIRE_SPREAD_MINUTES,
-      endsMinute: 2 * FIRE_SPREAD_MINUTES + FIRE_REPAIR_MINUTES,
-      attributes: { hazard: "WILDFIRE", facilityId: wind.id },
-      effects: { facilityOutputMultipliersById: { [wind.id]: 0.55 } },
-    });
-  });
-  await page.goto("/");
-  await page.getByRole("button", { name: "Continue", exact: true }).click();
-  const map = await returnToTerritoryMap(page);
-  const canvas = map.locator("canvas.territory3DCanvas");
-  await expect(canvas).toHaveAttribute("data-renderer", "ready");
-  const diagnostics = () =>
-    canvas.evaluate((element: MapCanvas) => element.map3DDiagnostics!());
-  const initial = await diagnostics();
-  expect(initial.motionAllowed).toBe(false);
-  expect(initial.wildfire).toMatchObject({ drawCalls: 1, time: 0 });
-  expect(initial.wildfire.particles).toBeGreaterThan(2 * 60);
-  expect(initial.wildfire.particles).toBeLessThanOrEqual(216);
-  const active = map.locator(`[data-map-target="${burning}"]`);
-  const scar = map.locator(`[data-map-target="${burned}"]`);
-  await active.focus();
-  await expect(active).toHaveAccessibleDescription(
-    /Wildfire burning.*Wildfire damage.*55% available/,
-  );
-  await expect(active).toBeInViewport({ ratio: 0.75 });
-  await expect(scar).toHaveAccessibleDescription(/Scorched by wildfire/);
-  await active.blur();
-  await reviewScreenshot(map.locator(".territoryMapViewport"), {
-    path: info.outputPath(`wildfire-map-${theme}.png`),
-  });
-
-  await page.emulateMedia({ reducedMotion: "no-preference" });
-  await expect
-    .poll(async () => (await diagnostics()).wildfire.time)
-    .toBeGreaterThan(0);
-  await page.emulateMedia({ reducedMotion: "reduce" });
-  await expect
-    .poll(async () => (await diagnostics()).motionAllowed)
-    .toBe(false);
-  const frozen = await diagnostics();
-  await canvas.evaluate(
-    (element) =>
-      new Promise<void>((resolve) => {
-        const view = element.ownerDocument.defaultView!;
-        view.requestAnimationFrame(() =>
-          view.requestAnimationFrame(() => resolve()),
-        );
-      }),
-  );
-  expect((await diagnostics()).wildfire.time).toBe(frozen.wildfire.time);
-
-  const contextLoss = await canvas.evaluateHandle((element: MapCanvas) => {
-    const loss = element
-      .getContext("webgl2")!
-      .getExtension("WEBGL_lose_context")!;
-    loss.loseContext();
-    return loss;
-  });
-  await expect(canvas).toHaveAttribute("data-renderer", "lost");
-  await contextLoss.evaluate((loss) => loss.restoreContext());
-  await expect(canvas).toHaveAttribute("data-renderer", "ready");
-  expect((await diagnostics()).wildfire).toEqual(frozen.wildfire);
-});
-
 test("shows extreme cold on the 3D map and explains the plant derate", async ({
   page,
 }, info) => {
   const desktop = info.project.name === "desktop-chromium";
   await page.emulateMedia({ reducedMotion: "reduce" });
+  await page.addInitScript(pinSeed);
   await page.addInitScript(
     (theme) => {
       localStorage.setItem("theme", theme);
@@ -2150,7 +2060,7 @@ test("shows extreme cold on the 3D map and explains the plant derate", async ({
         effects: { facilityOutputMultipliersById: { [gas.id]: 0.7 } },
       },
     ];
-    return gas.tileId!;
+    return plantTile(game, gas.id).id;
   });
   await page.goto("/");
   await page.getByRole("button", { name: "Continue", exact: true }).click();
@@ -2201,32 +2111,29 @@ test("solar assembly resumes at its saved stage and adds panels as the clock adv
   await page.goto("/");
   const resume = page.getByRole("button", { name: "Continue", exact: true });
   await expect(resume).toBeVisible();
-  const site = "champlain:site-12";
-  await editSavedGame(
+  const site = await editSavedGame(
     page,
     (save) => {
       expect(save.game.scenarioId).toBe(116);
       loadSimData(save.game.location);
+      // Burlington's farthest connected, vacant land.
+      const [{ id: site }] = connectedSites(save.game, "Solar");
       const facility = getBuildFacilityQuote(
         save.game,
         { name: "Solar", peakW: 6e6 },
-        "champlain",
+        undefined,
         site,
       )!;
       save.game = structuredClone(
         gameReducer(
           save.game,
-          buildFacility({
-            facility,
-            financed: false,
-            territoryId: "champlain",
-            tileId: site,
-          }),
+          buildFacility({ facility, financed: false, tileId: site }),
         ),
       );
       const solar = save.game.facilities.find(({ tileId }) => tileId === site)!;
       solar.yearsToBuildLeft = solar.yearsToBuild / 2 + YEARS_PER_TICK / 2;
       save.game.speed = "PAUSED";
+      return site;
     },
     saveId,
   );
@@ -2247,8 +2154,11 @@ test("solar assembly resumes at its saved stage and adds panels as the clock adv
       `structure:${site}`,
     );
   const rails = await readPlant();
+  // A plant on a slope adds the terrain it is fitted to after its stage.
   expect(rails).toMatchObject({
-    modelKey: "structure:solar:small:construction:1",
+    modelKey: expect.stringMatching(
+      /^structure:solar:small:construction:1(:on:|$)/,
+    ),
     active: false,
   });
   await target.blur();
@@ -2274,7 +2184,7 @@ test("solar assembly resumes at its saved stage and adds panels as the clock adv
       panels = await readPlant();
       return panels?.modelKey;
     })
-    .toBe("structure:solar:small:construction:2");
+    .toMatch(/^structure:solar:small:construction:2(:on:|$)/);
   await page.getByRole("button", { name: "pause", exact: true }).click();
   expect(panels).toMatchObject({ active: false, producing: false });
   expect(panels!.triangles).toBeGreaterThan(rails!.triangles);
@@ -2290,6 +2200,7 @@ test("hail falls on the struck solar site and leaves visibly broken panels durin
 }, info) => {
   const desktop = info.project.name === "desktop-chromium";
   await page.emulateMedia({ reducedMotion: "reduce" });
+  await page.addInitScript(pinSeed);
   await page.addInitScript(
     (theme) => {
       localStorage.setItem("theme", theme);
@@ -2307,27 +2218,25 @@ test("hail falls on the struck solar site and leaves visibly broken panels durin
     .poll(async () => (await readSavedGame(page))?.scenarioId)
     .toBe(116);
 
-  const struck = "champlain:site-12";
-  const repairing = "champlain:site-13";
-  await editSavedGame(page, (save) => {
+  // Two solar plants on the two vacant sites Burlington has connected.
+  const [struck, repairing] = await editSavedGame(page, (save) => {
     loadSimData(save.game.location);
-    for (const tileId of [struck, repairing] as const) {
+    const tiles = connectedSites(save.game, "Solar")
+      .slice(0, 2)
+      .map(({ id }) => id);
+    expect(tiles).toHaveLength(2);
+    for (const tileId of tiles) {
       const facility = getBuildFacilityQuote(
         save.game,
         { name: "Solar", peakW: 6e6 },
-        "champlain",
+        undefined,
         tileId,
       )!;
       expect(facility?.fuel).toBe("Sun");
       save.game = structuredClone(
         gameReducer(
           save.game,
-          buildFacility({
-            facility,
-            financed: false,
-            territoryId: "champlain",
-            tileId,
-          }),
+          buildFacility({ facility, financed: false, tileId }),
         ),
       );
       const built = save.game.facilities.find(
@@ -2341,7 +2250,7 @@ test("hail falls on the struck solar site and leaves visibly broken panels durin
     const game = save.game;
     game.date = getDateFromMinute(720, game.startingYear);
     game.speed = "PAUSED";
-    game.worldEvents.active = [struck, repairing].map((tileId, index) => {
+    game.worldEvents.active = tiles.map((tileId, index) => {
       const facility = game.facilities.find(
         (entry) => entry.tileId === tileId,
       )!;
@@ -2356,6 +2265,7 @@ test("hail falls on the struck solar site and leaves visibly broken panels durin
         },
       };
     });
+    return tiles;
   });
 
   await page.goto("/");
@@ -2383,7 +2293,7 @@ test("hail falls on the struck solar site and leaves visibly broken panels durin
   for (const tileId of [struck, repairing])
     expect(
       initial.scene!.find(({ id }) => id === `structure:${tileId}`)?.modelKey,
-    ).toBe("structure:solar-hail-damaged:small");
+    ).toMatch(/^structure:solar-hail-damaged:small(:on:|$)/);
   await fresh.blur();
   await reviewScreenshot(map.locator(".territoryMapViewport"), {
     path: info.outputPath("hail-webgl-map.png"),
@@ -2413,6 +2323,7 @@ test("tile inspection shares the desktop window stack", async ({
     "The compact map uses one panel",
   );
   await page.emulateMedia({ reducedMotion: "reduce" });
+  await page.addInitScript(pinSeed);
   await page.addInitScript(() => {
     localStorage.setItem("theme", "dark");
     localStorage.setItem("audioEnabled", "false");
@@ -2424,7 +2335,7 @@ test("tile inspection shares the desktop window stack", async ({
     "data-renderer",
     "ready",
   );
-  const capital = map.locator('[data-map-target="champlain:city"]');
+  const capital = map.locator(`[data-map-target="${HOME_CITY}"]`);
   const fleet = page.getByRole("region", { name: "Fleet", exact: true });
   const agreements = page.getByRole("region", {
     name: "Trade",
@@ -2490,7 +2401,11 @@ test("tile inspection shares the desktop window stack", async ({
   await dragWindow(page, heading, -64, 40);
   expect(await inspector.boundingBox()).toEqual(fixedBounds);
   const sameWindow = await inspector.elementHandle();
-  const nextTile = map.locator('[data-map-target="champlain:site-13"]');
+  // The tile north of Burlington's upper neighbor; its inspector is named for its terrain.
+  const nextTile = map.locator('[data-map-target="frontier:0:-2"]');
+  const nextTerrain = (await nextTile.getAttribute(
+    "data-terrain",
+  )) as TerrainType;
   await nextTile.press("Enter");
   await expect(inspector).toHaveCount(0);
   await expect(nextTile).toHaveAttribute("aria-pressed", "true");
@@ -2500,7 +2415,7 @@ test("tile inspection shares the desktop window stack", async ({
     ),
   ).toBe(true);
   const emptyInspector = page.getByRole("dialog", {
-    name: "Plains",
+    name: TERRAIN_LABELS[nextTerrain],
     exact: true,
   });
   await expect(emptyInspector).toBeVisible();
@@ -2538,7 +2453,7 @@ test("tile inspection shares the desktop window stack", async ({
   await expect(fleet).toHaveCount(0);
   await expect(inspector).toBeVisible();
   await expect(inspector).toHaveAttribute("data-map-window-front", "true");
-  await map.getByRole("region", { name: "Territory map", exact: true }).click({
+  await map.getByRole("region", { name: "Regional map", exact: true }).click({
     position: { x: 4, y: 4 },
   });
   await expect(inspector).toHaveCount(0);

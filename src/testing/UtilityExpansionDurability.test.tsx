@@ -1,3 +1,5 @@
+import { projectReview, projectSiteQuote } from "../helpers/ProjectBuild";
+import { regionalMapViews } from "../helpers/RegionalMap";
 import * as Economy from "../data/Economy";
 import { loanBalanceAfterTicks } from "../helpers/Financials";
 import { TICKS_PER_MONTH, TICK_MINUTES } from "../Constants";
@@ -5,11 +7,13 @@ import { GENERATORS } from "../data/Facilities";
 import { runMonths } from "./SimulationTestHelpers";
 import cloneDeep from "lodash.clonedeep";
 import { serializeCommitmentMetadata } from "../helpers/Commitment";
-import { createGame } from "./Simulator";
+import { borderingGame } from "./AcquisitionFixtures";
+import { ACROSS_THE_VALLEY_MARKET } from "../data/UtilityExpansion";
 import reducer, {
   generateForecastTimeline,
   tickState,
   sellFacility,
+  retrofitFacility,
   buildFacility,
   delta,
 } from "../reducers/Game";
@@ -33,13 +37,12 @@ import {
 import { SCENARIOS } from "../data/Scenarios";
 import { getMissionStatus } from "../helpers/MissionStatus";
 
+/** Company land borders every competitor, so any of them can be bought. */
 function ready(targetId: UtilityTargetId): GameType {
-  const game = createGame({
-    scenarioId: 116,
-    seed: 12345,
-    difficulty: "Employee",
-  });
-  currentTick(game)!.cash = 1e9;
+  const game = borderingGame(
+    ACROSS_THE_VALLEY_MARKET.competitors.map(({ id }) => id),
+    { cash: 1e9 },
+  );
   expect(acquisitionQuote(game, targetId)).toBeDefined();
   expect(game.transmission!.lines).toEqual([]);
   return game;
@@ -276,10 +279,11 @@ it("acquisition preserves settled history and reforecasting cannot repay corpora
 
 it("month-boundary warmup cannot repeat corporate payments, cash transactions or stored-energy use", () => {
   const game = buy(ready("valley-electric"), "valley-electric");
+  const purchaseMonth = game.date.monthsElapsed;
   for (let tick = 0; tick < TICKS_PER_MONTH - 1; tick++) tickState(game);
   const closingFrame = game.timeline.at(-1)!;
   tickState(game);
-  expect(game.date.monthsElapsed).toBe(1);
+  expect(game.date.monthsElapsed).toBe(purchaseMonth + 1);
   expect(currentTick(game)!.cash).toBe(closingFrame.cash);
   for (const loan of game.utilityExpansion!.loans)
     expect(loan.loanAmountLeft).toBeCloseTo(
@@ -422,12 +426,9 @@ it.each(["storyEffectsDisabled", "weatherHazardsDisabled"] as const)(
 
 function restoredAcquisitionDeadline() {
   const game = buy(
-    buy(ready("ridge-electric"), "ridge-electric"),
-    "valley-electric",
+    buy(buy(ready("ridge-electric"), "ridge-electric"), "valley-electric"),
+    "vergennes-electric",
   );
-  game.territoryNetwork!.tilePurchases = [
-    { tileId: "parcel-1:city", minute: 0, price: 0 },
-  ];
   game.date = getDateFromMinute(121 * MINUTES_PER_MONTH, game.startingYear);
   game.monthlyHistory = Array.from({ length: 121 }, (_, month) => ({
     ...EMPTY_HISTORY,
@@ -461,4 +462,90 @@ it("restores acquisition deadline receipts during the verdict fallback", () => {
       false,
     ),
   ).toBeUndefined();
+});
+
+it.each([true, false])(
+  "reopens an inflated municipal purchase before CPI loads (financed %s)",
+  (financed) => {
+    const targetId = "middlebury-municipal-light";
+    const opening = ready(targetId);
+    runMonths(opening, 12);
+    const quote = acquisitionQuote(opening, targetId)!;
+    const bought = reducer(
+      opening,
+      acquireUtility({ targetId, financed, quoteKey: quote.quoteKey }),
+    );
+    const wire = JSON.parse(JSON.stringify(serializeSave(bought)));
+    expect(wire.game.utilityExpansion.networkAssets).toHaveLength(1);
+    const cold = jest.spyOn(Economy, "hasEconomy").mockReturnValue(false);
+    try {
+      expect(parseSave(wire)).not.toBeNull();
+    } finally {
+      cold.mockRestore();
+    }
+    expect(parseSave(wire)).not.toBeNull();
+    const edited = cloneDeep(wire);
+    expect(edited.game.utilityExpansion.loans).toHaveLength(financed ? 1 : 0);
+    if (financed) edited.game.utilityExpansion.loans[0].principal += 1000;
+    expect(parseSave(edited) === null).toBe(financed);
+    wire.game.utilityExpansion.networkAssets[0].initialValue += 1000;
+    expect(parseSave(wire)).toBeNull();
+  },
+);
+it("resumes the converted Vergennes peaker with its original identity", () => {
+  const game = buy(ready("vergennes-electric"), "vergennes-electric");
+  const plant = game.facilities.find(
+    (f) => f.startingAssetId === "scenario-116-vergennes-peaker",
+  )!;
+  const upgraded = copyOfficialGame(
+    reducer(
+      game,
+      retrofitFacility({ facilityId: plant.id, upgrade: "combinedCycle" }),
+    ),
+  );
+  runMonths(upgraded, 6);
+  const converted = upgraded.facilities.find((f) => f.id === plant.id)!;
+  expect(converted.gasCycle).toBe("combined");
+  const resumed = roundtrip(upgraded);
+  const asset = resumed.facilities.find((f) => f.id === plant.id)!;
+  expect(asset.peakW).toBe(plant.peakW);
+  asset.gasCycle = "simple";
+  expect(validUtilityExpansion(resumed)).toBe(false);
+  asset.gasCycle = "combined";
+  asset.name = plant.name;
+  expect(validUtilityExpansion(resumed)).toBe(false);
+});
+it("builds Solar on the wired parcel after selling Middlebury oil", () => {
+  const game = buy(
+    ready("middlebury-municipal-light"),
+    "middlebury-municipal-light",
+  );
+  const plant = game.facilities.find(
+    (f) => f.startingAssetId === "scenario-116-middlebury-oil",
+  )!;
+  const tileId = regionalMapViews(game).find(
+    (v) => v.operatingFacility?.id === plant.id,
+  )!.tile.id;
+  const sold = reducer(game, sellFacility(plant.id));
+  expect(
+    regionalMapViews(sold).find((v) => v.tile.id === tileId),
+  ).toMatchObject({ reserved: false, buildSite: true, developed: true });
+  const site = projectSiteQuote(
+    sold,
+    { name: "Solar", fuel: "Sun", peakW: 1e6 },
+    tileId,
+  );
+  if (!site.facility || !site.tile) throw new Error("No solar quote");
+  const built = reducer(
+    sold,
+    buildFacility({
+      facility: site.facility,
+      financed: false,
+      tileId,
+      reviewKey: projectReview(sold, site, false).buildKey,
+    }),
+  );
+  expect(
+    roundtrip(built).facilities.find((f) => f.tileId === tileId)?.name,
+  ).toBe("Solar");
 });

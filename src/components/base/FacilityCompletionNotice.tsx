@@ -10,8 +10,8 @@ import { constructionCompletionTitle } from "../../helpers/BuildConsequences";
 import { formatFacilitySize } from "../../helpers/Format";
 import { navigate } from "../../reducers/Card";
 import { getHydroSite } from "../../data/HydroSites";
-import { isSoloRegionalGame } from "../../helpers/ExpansionContext";
-import { isOffMapRegionalHydro } from "../../helpers/RegionalMap";
+import { isSoloRegionalGame } from "../../helpers/SoloMapVersion";
+import { facilityDestination as destinationFor } from "../../helpers/RegionalMap";
 import { NotificationCard, NotificationLink } from "./NotificationActions";
 import {
   constructionNoticeHoldsClock,
@@ -71,9 +71,7 @@ export default function FacilityCompletionNotice({
   if (!notice || !completed?.length) return null;
 
   function facilityDestination(facility: FacilityOperatingType) {
-    return isOffMapRegionalHydro(soloRegional, facility, startingMonth)
-      ? "FLEET"
-      : "FACILITIES";
+    return destinationFor(soloRegional, facility, startingMonth);
   }
 
   function showFacility(facility: FacilityOperatingType) {

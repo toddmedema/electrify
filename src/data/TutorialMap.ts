@@ -1,87 +1,77 @@
-import type { FacilityShoppingType, TerritoryTileId } from "../Types";
-import { FORECASTING_TUTORIAL_ID } from "./TutorialConstruction";
-import { VALLEY_BOARD } from "./TerritoryTiles";
+import type { FacilityShoppingType } from "../Types";
+import { hexRadius } from "./RegionalGeography";
 
+/**
+ * A worked project for a lesson. Its site comes from the seeded regional board of the lesson's
+ * own city: the vacant connected site that suits it nearest home.
+ */
 export interface TutorialBuildGuide {
   name: FacilityShoppingType["name"];
-  site: TerritoryTileId;
+  fuel?: FacilityShoppingType["fuel"];
   size: number;
   storage?: true;
 }
 
 export const TUTORIAL_PEAKER = {
   name: "Natural Gas Peaker",
-  site: "champlain:site-9",
+  fuel: "Natural Gas",
   size: 20_000_000,
 } as const satisfies TutorialBuildGuide;
 
 export const TUTORIAL_SOLAR = {
   name: "Solar",
-  site: "champlain:site-1",
+  fuel: "Sun",
   size: 50_000_000,
 } as const satisfies TutorialBuildGuide;
 
 export const TUTORIAL_BATTERY = {
   name: "Battery",
-  site: "champlain:site-8",
   size: 200_000_000,
   storage: true,
 } as const satisfies TutorialBuildGuide;
 
 export const TUTORIAL_OIL = {
   name: "Oil",
-  site: "champlain:site-1",
-  size: 70_000_000,
+  fuel: "Oil",
+  size: 50_000_000,
 } as const satisfies TutorialBuildGuide;
 
-const compactLessons = new Set([0, 1, 2, 3, 4, FORECASTING_TUTORIAL_ID]);
-
-export const hasCompactTutorialMap = (scenarioId: number) =>
-  compactLessons.has(scenarioId);
+/** The guided view is a radius around the home city on the lesson's own board. */
+export const GUIDED_MAP_RADIUS = 3;
+export const TUTORIAL_MAP_FOCUS = { q: 0, r: 0 };
 
 /**
- * The compact board is ready before the first objective is assigned. Practice (-2) and a
- * finished walkthrough keep the full valley.
+ * The compact view is ready before the first objective is assigned. Practice (-2) and a
+ * finished walkthrough keep the full board.
  */
 export function showsGuidedTutorialMap(
   tutorialStep: number,
-  tutorialStarter: boolean,
+  compact: boolean,
   activeStep: boolean,
 ): boolean {
-  return activeStep || (tutorialStep === -1 && tutorialStarter);
+  return compact && (activeStep || tutorialStep === -1);
 }
 
-// Electricity and Generators share Burlington, the same connected lots, and the same view.
-export const TUTORIAL_MAP_FOCUS = { q: -2, r: -3 };
-export const TUTORIAL_STARTER_TILES: ReadonlySet<TerritoryTileId> = new Set([
-  "champlain:city",
-  "champlain:site-0",
-  TUTORIAL_SOLAR.site,
-  "champlain:site-2",
-  "champlain:site-5",
-  "champlain:site-7",
-  TUTORIAL_BATTERY.site,
-  TUTORIAL_PEAKER.site,
-  "champlain:site-11",
-]);
+export const withinGuidedMap = (
+  tile: { q: number; r: number },
+  radius = GUIDED_MAP_RADIUS,
+) => hexRadius(tile) <= radius;
 
-export const TUTORIAL_BOARD = VALLEY_BOARD.filter(({ q, r }) => {
-  const dq = q - TUTORIAL_MAP_FOCUS.q;
-  const dr = r - TUTORIAL_MAP_FOCUS.r;
-  return Math.max(Math.abs(dq), Math.abs(dr), Math.abs(dq + dr)) <= 3;
-});
-
-/** Place the original equipment independently of dispatch order and blueprint sizing. */
-export function tutorialStartingTile(
-  facility: Pick<FacilityShoppingType, "name">,
-): TerritoryTileId | undefined {
-  switch (facility.name) {
-    case "Coal":
-      return "champlain:site-5";
-    case "Solar":
-      return "champlain:site-2";
-    case "Pumped Hydro":
-      return "champlain:site-9";
-  }
-  return undefined;
+/**
+ * The guided view keeps every plant the company runs in sight: it widens past
+ * `GUIDED_MAP_RADIUS` to the farthest one, for instance a reservoir past a city's coast.
+ */
+export function guidedMapViews<
+  T extends { tile: { q: number; r: number }; owned?: boolean } & {
+    operatingFacility?: unknown;
+  },
+>(views: readonly T[]): T[] {
+  const radius = views.reduce(
+    (farthest, { tile, owned, operatingFacility }) =>
+      owned && operatingFacility
+        ? Math.max(farthest, hexRadius(tile))
+        : farthest,
+    GUIDED_MAP_RADIUS,
+  );
+  return views.filter(({ tile }) => withinGuidedMap(tile, radius));
 }

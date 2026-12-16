@@ -112,6 +112,8 @@ export interface TerrainModelOptions {
   adjacentEdges?: number;
   /** Shared edges between hill and mountain terrain, in HEX_NEIGHBORS order. */
   foothillEdges?: number;
+  /** A city on a lake: its dry sides reach into the tile to give it ground to stand on. */
+  waterfront?: boolean;
 }
 export type FacilitySize = "small" | "medium" | "large";
 export type FacilityConstructionStage = 0 | 1 | 2 | 3;

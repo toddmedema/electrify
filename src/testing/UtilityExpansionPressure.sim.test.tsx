@@ -100,7 +100,14 @@ for (const seed of [12345, 1])
         expect(result.builds).toHaveLength(
           actions.filter((action) => action.type === "build").length,
         );
-        expect(result.finalUtilityExpansion?.acquisitions).toHaveLength(1);
+        // The seller and the two towns the prepared plan buys.
+        expect(
+          result
+            .finalUtilityExpansion!.acquisitions.map(({ targetId }) => targetId)
+            .sort(),
+        ).toEqual(
+          [target, "middlebury-municipal-light", "vergennes-electric"].sort(),
+        );
         expect(result.outcome).toBe("completed");
         expect(result.months).toHaveLength(240);
         evidence.push({

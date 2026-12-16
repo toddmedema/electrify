@@ -189,6 +189,7 @@ it("hides the fiddly numbers (seed, customers, cash) for co-op, keeping the core
 it.each([false, true])(
   "reopens the host's last edited setup without launching a match (local: %s)",
   (local) => {
+    jest.useFakeTimers();
     const props = {
       game: createGame({ scenarioId: 100 }),
       scenario: SIZED,
@@ -201,13 +202,15 @@ it.each([false, true])(
       ["Starting year", "2030"],
       ["Duration", "20 years"],
       ["Ownership", "Publicly owned utility"],
-      ["Starting grid", "Regional blend"],
     ];
     const { unmount: closeFirstSetup } = render(<CustomGame {...props} />);
+    if (local) answerFleet();
     for (const [control, option] of choices) {
       fireEvent.mouseDown(setupCombobox(control));
       fireEvent.click(screen.getByRole("option", { name: option }));
     }
+    // The starting grid is a button pair, not a select: pick the blend directly.
+    fireEvent.click(screen.getByRole("button", { name: "Regional blend" }));
     closeFirstSetup();
 
     const { unmount: closeOtherSetup } = render(
@@ -216,12 +219,19 @@ it.each([false, true])(
         coop={{ ...props.coop, local: local ? undefined : true }}
       />,
     );
-    expect(setupCombobox("Starting grid")).toHaveTextContent("Build your own");
+    if (!local) answerFleet();
+    expect(
+      screen.getByRole("button", { name: "Build your own" }),
+    ).toHaveAttribute("aria-pressed", "true");
     closeOtherSetup();
 
     render(<CustomGame {...props} />);
+    if (local) answerFleet();
     for (const [control, option] of choices)
       expect(setupCombobox(control)).toHaveTextContent(option);
+    expect(
+      screen.getByRole("button", { name: "Regional blend" }),
+    ).toHaveAttribute("aria-pressed", "true");
   },
 );
 
@@ -247,7 +257,9 @@ it("opens the default setup when the remembered fleet contains an invalid facili
   expect(setupCombobox("Starting year")).toHaveTextContent(
     String(SIZED.startingYear),
   );
-  expect(setupCombobox("Starting grid")).toHaveTextContent("Build your own");
+  expect(
+    screen.getByRole("button", { name: "Build your own" }),
+  ).toHaveAttribute("aria-pressed", "true");
 });
 
 it("shows an accessible Year 1 outlook and starts with its preview seed", () => {
@@ -559,8 +571,7 @@ it("allows a co-op host to reach the facility limit and prevents another additio
     COOP_CUSTOM_FACILITY_LIMIT - 1,
   );
 
-  fireEvent.mouseDown(setupCombobox("Starting grid"));
-  fireEvent.click(screen.getByRole("option", { name: "Regional blend" }));
+  fireEvent.click(screen.getByRole("button", { name: "Regional blend" }));
   fireEvent.mouseDown(setupCombobox("Facility type"));
   fireEvent.click(screen.getByRole("option", { name: "Coal" }));
   const add = setupControl(
@@ -637,8 +648,8 @@ it("shows no pending outlook for a starting grid that needs facilities removed",
       onScenarioChange={jest.fn()}
     />,
   );
-  const startingGrid = screen.getByRole("combobox", { name: "Starting grid" });
-  expect(startingGrid).toHaveTextContent("Build your own");
+  const startingGrid = screen.getByRole("button", { name: "Build your own" });
+  expect(startingGrid).toHaveAttribute("aria-pressed", "true");
   expect(screen.getByRole("alert")).toHaveTextContent(
     "Remove facilities to start.",
   );
@@ -826,6 +837,8 @@ it("only shares a custom setup once the starting grid has settled", async () => 
   );
 
   expect(onScenarioChange.mock.calls).toEqual([[undefined, true]]);
+  expect(screen.getByText("Loading")).toHaveRole("status");
+  expect(screen.queryByRole("button", { name: "Build your own" })).toBeNull();
   answerFleet();
   await waitFor(() =>
     expect(onScenarioChange).toHaveBeenLastCalledWith(
@@ -838,6 +851,8 @@ it("only shares a custom setup once the starting grid has settled", async () => 
   fireEvent.mouseDown(screen.getByRole("combobox", { name: "Starting year" }));
   fireEvent.click(screen.getByRole("option", { name: "2030" }));
   expect(onScenarioChange).toHaveBeenLastCalledWith(undefined, true);
+  expect(setupCombobox("Starting year")).toHaveTextContent("2030");
+  expect(screen.queryByText(/Calculating the starting budget/)).toBeNull();
   const facilities = [
     { name: "Coal", fuel: "Coal", peakW: 900_000_000 },
   ] satisfies ScenarioFacilityType[];
@@ -1219,6 +1234,7 @@ it("pins solo Start in the header and centers co-op Start under the options", ()
   expect(body).not.toContainElement(onlineStart);
   unmountOnline();
 
+  jest.useFakeTimers();
   const local = { ...readyCoopHost, local: true as const };
   render(
     <ScreenPage
@@ -1231,6 +1247,7 @@ it("pins solo Start in the header and centers co-op Start under the options", ()
       </div>
     </ScreenPage>,
   );
+  answerFleet();
   const localStart = screen.getByRole("button", { name: "Start" });
   expect(localStart.matches("#topbar button")).toBe(false);
   expect(localStart.matches(".coopSetupStart button")).toBe(true);

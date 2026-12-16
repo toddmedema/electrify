@@ -6,7 +6,6 @@ import * as React from "react";
 import { Button, Typography } from "@mui/material";
 import ScreenPage from "../base/ScreenPage";
 import { InfoIcon } from "@phosphor-icons/react/dist/csr/Info";
-import { PlayCircleIcon } from "@phosphor-icons/react/dist/csr/PlayCircle";
 import VictoryConditionsDialog from "../base/VictoryConditionsDialog";
 import ConceptIcon from "../base/ConceptIcon";
 import { DIFFICULTY_LABELS, MONTHS } from "../../Constants";
@@ -30,7 +29,7 @@ import {
 import { formatScore } from "../../helpers/Format";
 import { reliabilityRuleText } from "../../helpers/ObjectiveGoalCopy";
 import ScenarioLeaderboard from "../base/ScenarioLeaderboard";
-import UtilityLogoPicker from "../base/UtilityLogoPicker";
+import { ScenarioDossier, SoloStartControls } from "../base/ScenarioDossier";
 import type { UtilityLogoId } from "../../data/UtilityLogos";
 
 export interface StateProps {
@@ -130,22 +129,12 @@ export default class NewGameDetails extends React.Component<Props, State> {
       >
         <CoopBrowseBar coop={coop} firstYear={firstYear} />
         <div className="scrollable">
-          <section className="scenarioDossier" aria-labelledby="scenario-title">
-            <img
-              className="scenarioDossierIcon"
-              src={`/images/${scenario.icon.toLowerCase()}.svg`}
-              alt={`${scenario.name} icon`}
-            />
-            <div className="scenarioDossierCopy">
-              <Typography
-                id="scenario-title"
-                variant="h6"
-                component="h1"
-                sx={{ fontWeight: 600, lineHeight: 1.2 }}
-              >
-                {scenario.name}
-              </Typography>
-              <Typography variant="overline" component="div">
+          <ScenarioDossier
+            title={scenario.name}
+            icon={scenario.icon}
+            summary={scenario.summary}
+            subtitle={
+              <>
                 {location.name} ·{" "}
                 {scenario.startingMonth
                   ? `${MONTHS[scenario.startingMonth - 1]} `
@@ -155,12 +144,9 @@ export default class NewGameDetails extends React.Component<Props, State> {
                   ? `${MONTHS[(scenario.startingMonth - 1 + scenario.durationMonths - 1) % 12]} `
                   : ""}
                 {endYear}
-              </Typography>
-              {scenario.summary && (
-                <Typography variant="body1" color="textSecondary">
-                  {scenario.summary}
-                </Typography>
-              )}
+              </>
+            }
+            briefing={
               <div className="scenarioBriefing">
                 {scenario.threat && (
                   <div className="scenarioWatchOut" role="note">
@@ -180,90 +166,69 @@ export default class NewGameDetails extends React.Component<Props, State> {
                   Goals and scoring
                 </Button>
               </div>
-              <div className="scenarioStartControls">
-                {challenge ? (
-                  <div className="difficultyPicker">
-                    <Typography variant="body1">
-                      <strong>
-                        Friend’s score: {formatScore(challenge.target)}
-                      </strong>
-                    </Typography>
-                    <Typography variant="body2">
-                      {DIFFICULTY_LABELS[game.difficulty]} · New run
-                    </Typography>
-                  </div>
-                ) : (
-                  <div className="difficultyPicker">
-                    <DifficultyPicker
-                      scenario={scenario}
-                      variant="toggle"
-                      showDescription
-                      value={game.difficulty}
-                      onChange={(difficulty) => onDelta({ difficulty })}
-                      readOnly={coop?.role === "guest"}
-                      unlockedThrough={this.props.unlockedThrough}
-                    />
-                  </div>
-                )}
-                {challengeLock && (
-                  <Typography
-                    role="status"
-                    variant="body2"
-                    color="text.secondary"
-                  >
-                    <AppIcon
-                      glyph={LockIcon}
-                      fontSize="small"
-                      sx={{ verticalAlign: "middle", mr: 0.5 }}
-                    />
-                    {challengeLock}
-                  </Typography>
-                )}
-                {this.props.challenge && (
-                  <Typography variant="body2" color="text.secondary">
-                    {reliabilityRuleText(game.difficulty, scenario)}
-                  </Typography>
-                )}
-                {!coop && (
-                  <UtilityLogoPicker
-                    logo={utilityLogo}
-                    onChange={(logo) =>
-                      this.setState({ utilityLogo: logo ?? undefined })
-                    }
-                  />
-                )}
-                {coop ? (
-                  <CoopStartButton
-                    className="scenarioStartButton"
-                    coop={coop}
-                    firstYear={firstYear}
-                    onStart={() => onStart(scenario.id)}
-                  />
-                ) : (
-                  <Button
-                    className="scenarioStartButton"
-                    size="large"
-                    variant="contained"
-                    color="primary"
-                    onClick={() => onStart(scenario.id, utilityLogo)}
-                    disabled={!!challengeLock}
-                    startIcon={
-                      challengeLock ? (
-                        <AppIcon glyph={LockIcon} />
-                      ) : (
-                        <AppIcon glyph={PlayCircleIcon} />
-                      )
-                    }
-                  >
-                    {challenge ? "Start challenge" : "Start game"}
-                  </Button>
-                )}
+            }
+            secondary={
+              onContinue &&
+              !coop && <Button onClick={onContinue}>Continue saved game</Button>
+            }
+          >
+            {challenge ? (
+              <div className="difficultyPicker">
+                <Typography variant="body1">
+                  <strong>
+                    Friend’s score: {formatScore(challenge.target)}
+                  </strong>
+                </Typography>
+                <Typography variant="body2">
+                  {DIFFICULTY_LABELS[game.difficulty]} · New run
+                </Typography>
               </div>
-              {onContinue && !coop && (
-                <Button onClick={onContinue}>Continue saved game</Button>
-              )}
-            </div>
-          </section>
+            ) : (
+              <div className="difficultyPicker">
+                <DifficultyPicker
+                  scenario={scenario}
+                  variant="toggle"
+                  showDescription
+                  value={game.difficulty}
+                  onChange={(difficulty) => onDelta({ difficulty })}
+                  readOnly={coop?.role === "guest"}
+                  unlockedThrough={this.props.unlockedThrough}
+                />
+              </div>
+            )}
+            {challengeLock && (
+              <Typography role="status" variant="body2" color="text.secondary">
+                <AppIcon
+                  glyph={LockIcon}
+                  fontSize="small"
+                  sx={{ verticalAlign: "middle", mr: 0.5 }}
+                />
+                {challengeLock}
+              </Typography>
+            )}
+            {this.props.challenge && (
+              <Typography variant="body2" color="text.secondary">
+                {reliabilityRuleText(game.difficulty, scenario)}
+              </Typography>
+            )}
+            {coop ? (
+              <CoopStartButton
+                className="scenarioStartButton"
+                coop={coop}
+                firstYear={firstYear}
+                onStart={() => onStart(scenario.id)}
+              />
+            ) : (
+              <SoloStartControls
+                logo={utilityLogo}
+                onLogo={(logo) => this.setState({ utilityLogo: logo })}
+                locked={!!challengeLock}
+                onStart={() => onStart(scenario.id, utilityLogo)}
+              >
+                {challenge ? "Start challenge" : "Start game"}
+              </SoloStartControls>
+            )}
+          </ScenarioDossier>
 
           <VictoryConditionsDialog
             open={victoryDialogOpen || false}

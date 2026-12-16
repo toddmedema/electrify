@@ -94,7 +94,7 @@ export default function TileWorkspaceSurface({
   wide,
   fitContent,
   initialFocusSelector,
-  returnFocusSelector = ".territoryMapBuyToggle",
+  returnFocusSelector = ".territoryMapLayerToggle",
   onClose,
   children,
   inspector,

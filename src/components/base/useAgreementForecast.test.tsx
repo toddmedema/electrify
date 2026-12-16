@@ -8,6 +8,7 @@ import {
   powerAgreementQuote,
 } from "../../helpers/PowerAgreements";
 import { getDateFromMinute } from "../../helpers/DateTime";
+import { utilityMarketFor } from "../../helpers/UtilityMarket";
 import { useAgreementForecast } from "./useAgreementForecast";
 
 const mockCreateWorker = jest.fn();
@@ -33,7 +34,10 @@ function fixture() {
   return createGame({ scenarioId: 116, seed: 12345 });
 }
 function testOffer(game: ReturnType<typeof fixture>) {
-  const date = getDateFromMinute(agreementYearMinute(2018), game.startingYear);
+  const date = getDateFromMinute(
+    agreementYearMinute(utilityMarketFor(game)!, 2018),
+    game.startingYear,
+  );
   return powerAgreementQuote({ ...game, date }, "champlain-quebec")!.receipt;
 }
 const result = { cutoffMinute: 0, cashDifference: 100 } as AgreementForecast;
@@ -93,7 +97,7 @@ it("invalidates current v3 cutoff and month meter inputs", () => {
 
 it("updates quote identity while dragging without launching heavy jobs, then runs only the committed term and reuses cached results", () => {
   const game = fixture();
-  const minute = agreementYearMinute(2018);
+  const minute = agreementYearMinute(utilityMarketFor(game)!, 2018);
   game.date = getDateFromMinute(minute, game.startingYear);
   for (const tick of game.timeline) tick.minute += minute;
   const quote = (duration: number) =>
