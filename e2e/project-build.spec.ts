@@ -400,7 +400,18 @@ test("reviews a connection and project from the same tile", async ({
     name: "Connect & build",
     exact: true,
   });
-  await expect(combined).toBeInViewport({ ratio: 1 });
+  const duration = surface.getByText(/to connect$/);
+  await expect(duration).toBeInViewport({ ratio: 1 });
+  const timing = (await duration.boundingBox())!;
+  for (const action of [
+    surface.getByRole("button", { name: /^Connect \(/ }),
+    combined,
+  ]) {
+    await expect(action).toBeInViewport({ ratio: 1 });
+    expect((await action.boundingBox())!.y).toBeGreaterThanOrEqual(
+      timing.y + timing.height,
+    );
+  }
   await combined.click();
   await surface
     .getByRole("button", { name: "Review purchase of Wind", exact: true })

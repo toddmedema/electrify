@@ -1304,8 +1304,8 @@ for (const theme of ["dark"] as const) {
       acquire.boundingBox(),
       demand.boundingBox(),
     ]);
-    expect(actionBounds!.y + actionBounds!.height).toBeLessThanOrEqual(
-      demandBounds!.y,
+    expect(demandBounds!.y + demandBounds!.height).toBeLessThanOrEqual(
+      actionBounds!.y,
     );
     const body = surface.locator(".tileWorkspaceBody");
     await expect(acquire).toBeInViewport({ ratio: 1 });
