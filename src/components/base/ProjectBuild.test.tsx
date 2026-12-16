@@ -551,9 +551,10 @@ it.each(["Solar", "Lithium Battery"])(
       facilityConstructionReview(game, quote.facility, false, tileId).terms
         .amountDue + claim.price;
     expect(claim.price).toBeGreaterThan(0);
-    expect(
-      screen.getAllByText(formatPurchasePrice(due)).length,
-    ).toBeGreaterThan(0);
+    const dueNow = screen.getByRole("row", { name: /^Due now\b/ });
+    expect(within(dueNow).getAllByRole("cell")[0]).toHaveTextContent(
+      formatPurchasePrice(due),
+    );
     expect(currentTick(store.getState().game)!.cash).toBe(1e9);
     expect(store.getState().game.multiplayer!.territorial!.claims).toEqual(
       claims,
