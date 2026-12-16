@@ -131,6 +131,14 @@ test("explains funding and both binding schedules accessibly before a choice", (
   ).toHaveAccessibleDescription(
     "Forgo funding to connect 50 MW in 2026 and another 50 MW in 2028.",
   );
+  for (const detail of [
+    screen.getByText(/^Receive \$10M/),
+    screen.getByText("One-time grant: $10M"),
+  ]) {
+    expect(
+      detail.compareDocumentPosition(funded) & Node.DOCUMENT_POSITION_FOLLOWING,
+    ).toBeTruthy();
+  }
   fireEvent.click(funded);
   expect(mockDispatch).toHaveBeenCalledWith({
     type: "game/chooseScenarioResponse",
