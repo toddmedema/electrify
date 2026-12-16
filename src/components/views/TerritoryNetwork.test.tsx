@@ -754,7 +754,10 @@ it("reviews the forest's exact Solar maximum and price without choosing another 
   const review = build.getByRole("button", {
     name: "Review purchase of Solar",
   });
-  expect(review.closest("li")).toHaveTextContent(
+  const solar = build
+    .getAllByRole("listitem")
+    .find((item) => item.getAttribute("data-build-option") === "Solar");
+  expect(solar).toHaveTextContent(
     formatPurchasePrice(quote.facility!.buildCost),
   );
   expect(catalogue()).not.toHaveTextContent("Before site costs");

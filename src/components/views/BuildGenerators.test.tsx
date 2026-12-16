@@ -4,6 +4,7 @@ import { currencyByCode } from "../../helpers/Currency";
 import { GameToolMemoryContext } from "../base/GameToolMemory";
 import { GameWorkspaceLayoutContext } from "../base/GameWorkspaceContext";
 import { workspaceLayout } from "../../WorkspaceLayout";
+import { regionalMapViews } from "../../helpers/RegionalMap";
 import { getHydroAvailability } from "../../data/HydroSites";
 import { LOCATIONS } from "../../Constants";
 import * as React from "react";
@@ -69,6 +70,58 @@ function coopHydro(game: ReturnType<typeof coopSites>) {
     1e6,
   );
 }
+
+it("keeps the selected dam's maximum when the slider exceeds it", () => {
+  const game = createGame({ scenarioId: 107, seed: 123 });
+  const austin = regionalMapViews(game).find(
+    ({ tile }) => tile.hydroSiteId === "austin-us",
+  )!.tile;
+  const pick = jest.fn();
+  render(
+    <BuildGenerators
+      game={game}
+      tileId={austin.id}
+      onPickSite={pick}
+      onBack={jest.fn()}
+      onBuildGenerator={jest.fn()}
+    />,
+  );
+  fireEvent.change(screen.getByRole("slider", { name: "Generator capacity" }), {
+    target: { value: String(wToSliderTick(50e6)) },
+  });
+  fireEvent.click(
+    screen.getByRole("button", { name: "Use max size for Hydro" }),
+  );
+  fireEvent.click(
+    screen.getByRole("button", { name: "Review purchase of Hydro" }),
+  );
+  expect(pick).toHaveBeenCalledWith(
+    expect.objectContaining({ peakW: 20e6, hydroSiteId: "austin-us" }),
+  );
+});
+
+it("keeps a forest maximum separate from the open catalogue", () => {
+  const { game, tiles } = coopBoardGame(["forest", "plains"]);
+  const memory = new Map<string, unknown>();
+  const menu = (tileId?: typeof tiles.forest) => (
+    <GameToolMemoryContext.Provider value={memory}>
+      <BuildGenerators
+        game={game}
+        tileId={tileId}
+        onPickSite={jest.fn()}
+        onBack={jest.fn()}
+        onBuildGenerator={jest.fn()}
+      />
+    </GameToolMemoryContext.Provider>
+  );
+  const bound = render(menu(tiles.forest));
+  fireEvent.click(
+    screen.getByRole("button", { name: "Use max size for Solar" }),
+  );
+  bound.unmount();
+  render(menu());
+  expect(buildOption("Solar")).not.toHaveTextContent("75MW");
+});
 
 it("keeps the Biomass limit separate from the available Hydro sites", () => {
   const game = coopSites();
