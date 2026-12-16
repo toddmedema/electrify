@@ -956,25 +956,27 @@ test("dock labels support pointer, keyboard and touch without accidental tool ac
   const session = await page.context().newCDPSession(page);
   const dockBox = (await dock.boundingBox())!;
   const y = dockBox.y + dockBox.height / 2;
+  for (const name of ["Events", "Scenario"]) {
+    const action = page
+      .locator("#appbar")
+      .getByRole("button", { name, exact: true });
+    const box = (await action.boundingBox())!;
+    await session.send("Input.dispatchTouchEvent", {
+      type: "touchStart",
+      touchPoints: [{ x: box.x + box.width / 2, y: box.y + box.height / 2 }],
+    });
+    await expect(
+      page.getByRole("tooltip", { name, exact: true }),
+    ).toBeVisible();
+    await session.send("Input.dispatchTouchEvent", {
+      type: "touchEnd",
+      touchPoints: [],
+    });
+    await expect(page.getByRole("tooltip")).toHaveCount(0);
+    await expect(action).toHaveAttribute("aria-expanded", "false");
+    await expect(page.locator(".gameToolPanel")).toHaveCount(0);
+  }
   if (page.viewportSize()!.width < 700) {
-    for (const name of ["Events", "Scenario"]) {
-      const action = page.getByRole("button", { name, exact: true });
-      const box = (await action.boundingBox())!;
-      await session.send("Input.dispatchTouchEvent", {
-        type: "touchStart",
-        touchPoints: [{ x: box.x + box.width / 2, y: box.y + box.height / 2 }],
-      });
-      await expect(
-        page.getByRole("tooltip", { name, exact: true }),
-      ).toBeVisible();
-      await session.send("Input.dispatchTouchEvent", {
-        type: "touchEnd",
-        touchPoints: [],
-      });
-      await expect(page.getByRole("tooltip")).toHaveCount(0);
-      await expect(action).toHaveAttribute("aria-expanded", "false");
-      await expect(page.locator(".gameToolPanel")).toHaveCount(0);
-    }
     // Holding owns the slide preview; a quick swipe still scrolls the compact rail.
     const actions = ["Build", "Trade", "Programs", "Insights"];
     for (const label of actions) {
@@ -1066,13 +1068,13 @@ test("dock labels support pointer, keyboard and touch without accidental tool ac
     touchPoints: [{ x: dockBox.x - 20, y }],
   });
   await expect(page.getByRole("tooltip")).toHaveCount(0);
-  const events = (await page.locator("#eventsNav").boundingBox())!;
+  const build = (await page.locator("#buildNav").boundingBox())!;
   await session.send("Input.dispatchTouchEvent", {
     type: "touchMove",
-    touchPoints: [{ x: events.x + events.width / 2, y }],
+    touchPoints: [{ x: build.x + build.width / 2, y }],
   });
   await expect(
-    page.getByRole("tooltip", { name: "Events", exact: true }),
+    page.getByRole("tooltip", { name: "Build", exact: true }),
   ).toBeVisible();
   await session.send("Input.dispatchTouchEvent", {
     type: "touchCancel",
@@ -1080,7 +1082,6 @@ test("dock labels support pointer, keyboard and touch without accidental tool ac
   });
   await expect(page.getByRole("tooltip")).toHaveCount(0);
   await expect(page.locator(".gameToolPanel")).toHaveCount(0);
-  const build = (await page.locator("#buildNav").boundingBox())!;
   await page.touchscreen.tap(build.x + build.width / 2, y);
   await expect(
     page.getByRole("region", { name: "Build", exact: true }),
