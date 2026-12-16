@@ -4,6 +4,7 @@ import DecisionDialog from "./DecisionDialog";
 
 export interface ConfirmDialogProps {
   open: boolean;
+  "aria-describedby"?: string;
   title: React.ReactNode;
   children?: React.ReactNode;
   confirmLabel: React.ReactNode;
@@ -23,6 +24,7 @@ export interface ConfirmDialogProps {
 /** A yes/no question: a title, some context, a quiet way out and one focused way forward. */
 export default function ConfirmDialog({
   open,
+  "aria-describedby": descriptionId,
   title,
   children,
   confirmLabel,
@@ -39,6 +41,7 @@ export default function ConfirmDialog({
   return (
     <DecisionDialog
       open={open}
+      aria-describedby={descriptionId}
       onClose={onCancel}
       closeDisabled={pending}
       title={title}

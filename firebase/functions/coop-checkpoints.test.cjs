@@ -476,7 +476,7 @@ test("preserves the original roster and removes retired guests from required att
   assert.deepEqual(state.members, world.seats);
 });
 
-test("only a completed custom checkpoint carries the derived team score", async () => {
+test("only a completed custom checkpoint carries the derived team score", async (t) => {
   const { COOP_TEST_SPEC } = require("../../src/testing/MultiplayerFixtures");
   const {
     applyCommand,
@@ -504,12 +504,35 @@ test("only a completed custom checkpoint carries the derived team score", async 
       command: { kind: "ready" },
     });
   const { TICKS_PER_MONTH } = require("../../src/Constants");
-  for (let i = 0; i < TICKS_PER_MONTH && !world.paused; i++) stepWorld(world);
+  const { currentTick } = require("../../src/helpers/GameSelectors");
+  for (let i = 0; i < TICKS_PER_MONTH - 1 && !world.paused; i++)
+    stepWorld(world);
+  // Leave enough cash to finish the term, but not the next month's pre-roll.
+  for (const grid of world.grids) {
+    grid.dollarsPerkWh = 0.01;
+    currentTick(grid).cash = 10000;
+  }
+  stepWorld(world);
+  for (const grid of world.grids) {
+    assert.ok(grid.monthlyHistory[0].cash > 0);
+    assert.ok(currentTick(grid).cash < 0);
+  }
   const results = companyResults(world);
   assert.deepEqual(
     results.map((r) => r.outcome),
     ["completed", "completed"],
   );
+  await t.test("a positive opening cannot rescue a bankrupt close", () => {
+    const { decodeWire } = require("../../src/multiplayer/WireJson");
+    const { validateCheckpoint } = require(checkpointValidatorPath);
+    const forged = decodeWire(encodeWire(checkpointWorld(world)));
+    for (const grid of forged.grids) {
+      const opening = currentTick(grid);
+      const closing = grid.monthlyHistory[0];
+      [closing.cash, opening.cash] = [opening.cash, closing.cash];
+    }
+    assert.equal(validateCheckpoint(encodeWire(forged)).ranking, undefined);
+  });
   await handle("save/publish", context(), encoded(checkpointWorld(world)));
   assert.deepEqual(state.head.ranking, {
     locationId: "SF",

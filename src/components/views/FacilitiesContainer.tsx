@@ -14,6 +14,7 @@ import {
   togglePauseFacility,
   reprioritizeFacility,
   reprioritizePowerAgreement,
+  renewFacility,
   retrofitFacility,
   cancelRetrofit,
   buildTransmissionLine,
@@ -84,6 +85,9 @@ const mapDispatchToProps = (dispatch: AppDispatch): DispatchProps => {
     onExpand: (payload) => dispatch(requestFacilityExpansion(payload)),
     onCancelExpansion: (id, quoteKey) =>
       dispatch(requestCancelFacilityExpansion(id, quoteKey)),
+    onRenew: (payload) => {
+      dispatch(renewFacility(payload));
+    },
     onRetrofit: (payload) => {
       dispatch(retrofitFacility(payload));
     },

@@ -393,6 +393,7 @@ export function parseSave(
     )
   )
     return null;
+  const saveMinute = game.date.minute;
   if (
     game.facilities.some((facility) => {
       if (typeof facility !== "object" || facility === null) {
@@ -404,6 +405,21 @@ export function parseSave(
           starting?.assetId !== undefined &&
           starting.assetId === current.startingAssetId,
       );
+      const renewal = facility.renewal;
+      if (
+        renewal !== undefined &&
+        (!renewal ||
+          !Number.isSafeInteger(renewal.minute) ||
+          renewal.minute < 0 ||
+          renewal.minute > saveMinute ||
+          facility.minuteOperational === undefined ||
+          renewal.minute <= facility.minuteOperational ||
+          facility.yearsToBuildLeft !== 0 ||
+          !Number.isFinite(renewal.retainedDepreciation) ||
+          renewal.retainedDepreciation < 0 ||
+          renewal.retainedDepreciation > facility.buildCost)
+      )
+        return true;
       const requiredNumbersInvalid = [
         current.annualOperatingCost,
         current.lifespanYears,

@@ -355,6 +355,7 @@ it("shows added-capacity progress in the tile inspector while the plant runs", (
   const { game, facility, tileId } = ready();
   facility.expansionInProgress = {
     projectSequence: 1,
+    landCost: 0,
     targetSize: facility.peakW + 1e6,
     targetPeakW: facility.peakW + 1e6,
     cost: 1e6,
@@ -425,6 +426,7 @@ it("toggles map names and the construction badge independently", () => {
   const { game, facility, tileId } = ready();
   facility.expansionInProgress = {
     projectSequence: 1,
+    landCost: 0,
     targetSize: facility.peakW + 1e6,
     targetPeakW: facility.peakW + 1e6,
     cost: 1e6,

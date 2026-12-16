@@ -836,6 +836,7 @@ describe("weather hazards in the fleet", () => {
     facility.currentW = facility.peakW / 2;
     facility.expansionInProgress = {
       projectSequence: 1,
+      landCost: 0,
       targetSize: facility.peakW + 1e6,
       targetPeakW: facility.peakW + 1e6,
       cost: 1e6,
