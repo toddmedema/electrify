@@ -316,13 +316,10 @@ html[data-couch-seat] #appbar #topbar {
 
   // A separate event or mission warning keeps its own row and tap target.
   @container phone-appbar (min-width: 22rem) {
-    #appbar
-      .gameStatusBar:has(.missionSummary):not(:has(.missionRiskButton)):not(
-        :has(.gameStatusTools)
-      ) {
+    #appbar .gameStatusBar:has(.missionSummary):not(:has(.missionRiskButton)) {
       display: grid;
       grid-template-columns: minmax(0, 3fr) minmax(0, 2fr);
-      gap: 8px;
+      column-gap: 8px;
       padding-inline: max(16px, env(safe-area-inset-left))
         max(16px, env(safe-area-inset-right));
 
@@ -366,9 +363,23 @@ html[data-couch-seat] #appbar #topbar {
       }
     }
   }
+
+  #appbar .gameStatusBar .gameStatusTools {
+    grid-column: 1 / -1;
+    margin-inline: 8px;
+
+    .MuiIconButton-root {
+      flex: 1 1 0;
+      min-inline-size: 44px;
+      block-size: auto;
+      min-block-size: 44px;
+      flex-flow: row wrap;
+      gap: 0 8px;
+    }
+  }
 }
 
-@media (max-width: 699px) {
+@media (min-width: 600px) and (max-width: 699px) {
   #appbar .gameStatusBar:has(.gameStatusTools) {
     display: grid;
     grid-template-columns: minmax(0, 1fr) auto;
