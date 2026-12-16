@@ -2,7 +2,48 @@ import * as React from "react";
 import { TableCell, TableRow } from "@mui/material";
 import { getViableLocationCount } from "../../data/FacilitySites";
 import { getHydroAvailability } from "../../data/HydroSites";
-import { LocationType } from "../../Types";
+import type {
+  FacilityShoppingType,
+  GameType,
+  TerritoryTileId,
+  LocationType,
+} from "../../Types";
+
+import { multiplayerBuildAvailability } from "../../helpers/MultiplayerTerritory";
+import {
+  regionalMapViews,
+  regionalProjectSite,
+} from "../../helpers/RegionalMap";
+
+// Regional land uses technology limits. Co-op plots also cap power by terrain.
+export function catalogueSiteAvailability(
+  game: GameType,
+  tileId?: TerritoryTileId,
+) {
+  const regional =
+    tileId !== undefined && !game.multiplayer?.territorial
+      ? regionalMapViews(game)
+      : undefined;
+  return (
+    facility: FacilityShoppingType,
+  ): ReturnType<typeof multiplayerBuildAvailability> | undefined => {
+    if (game.multiplayer?.territorial)
+      return multiplayerBuildAvailability(game, facility, tileId);
+    if (
+      regional &&
+      tileId !== undefined &&
+      !regionalProjectSite(regional, facility, tileId)
+    ) {
+      return {
+        buildable: false,
+        reason: "Not buildable on this tile",
+        maxPeakW: 0,
+        remaining: 0,
+        total: 0,
+      };
+    }
+  };
+}
 
 interface BuildAvailability {
   buildable: boolean;

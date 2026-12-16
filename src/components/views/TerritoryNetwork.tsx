@@ -765,7 +765,10 @@ function TileNetwork(props: Props) {
     setCatalogue(false);
     setPlanning(true);
     if (tutorialActions) dispatch(tutorialViewedMapTool("BUILD_GENERATORS"));
-    const siteId = fromRail ? preferredSite : candidate;
+    // Build here already chose the site. If its quote changed, show the
+    // explanation there instead of sending the player back to site selection.
+    if (!fromRail && !buildGuide && candidate !== undefined) return;
+    const siteId = fromRail ? preferredSite : undefined;
     const preferred =
       dropSite ??
       (!buildGuide && siteId

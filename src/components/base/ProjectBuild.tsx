@@ -288,7 +288,7 @@ export default function ProjectBuild({
           category={buildCategory}
           buildGuide={buildGuide}
           onCategoryChange={onCategoryChange}
-          reviewAtSelectedSite={candidate !== undefined && !buildGuide}
+          tileId={buildGuide ? undefined : candidate}
           onPickSite={(option) => onProject(selectProject(option))}
         />
       ) : (

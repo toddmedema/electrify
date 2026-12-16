@@ -60,7 +60,6 @@ import {
   WEATHER_DEPENDENT_FUELS,
 } from "../../Constants";
 import { getHydroAvailability } from "../../data/HydroSites";
-import { regionalMapViews } from "../../helpers/RegionalMap";
 import {
   multiplayerAdjacentClaimQuotes,
   multiplayerBuildAvailability,
@@ -129,6 +128,7 @@ import {
 } from "../../helpers/BuildSizing";
 import { BuildCashWarning } from "../base/PurchaseReviewDialog";
 import {
+  catalogueSiteAvailability,
   getBuildAvailability,
   getSiteInventory,
 } from "../base/BuildAvailability";
@@ -275,7 +275,6 @@ interface GeneratorBuildItemProps {
   outputShape?: ExpectedOutputShape;
   outputCeiling?: number;
   forecastPending?: boolean;
-  /** Co-op only: the company's remaining sites for this technology. */
   territoryAvailability?: ReturnType<typeof multiplayerBuildAvailability>;
   tileId?: TerritoryTileId;
   compared?: boolean;
@@ -294,7 +293,6 @@ interface GeneratorBuildItemProps {
   ) => FacilityPurchaseSubmission;
   onBuilt?: () => void;
   onPickSite?: () => void;
-  reviewAtSelectedSite?: boolean;
 }
 
 export function GeneratorBuildItem(
@@ -353,7 +351,7 @@ export function GeneratorBuildItem(
       }
     : undefined;
   const pickingSite = !!props.onPickSite;
-  const showSelectSite = pickingSite && !props.reviewAtSelectedSite;
+  const showSelectSite = pickingSite && props.tileId === undefined;
   const generalAvailability = getBuildAvailability({
     hydroAvailability: props.hydroAvailability,
     name: generator.name,
@@ -374,11 +372,7 @@ export function GeneratorBuildItem(
       : generalAvailability.secondaryText;
   const tile = props.game?.multiplayer?.territorial
     ? multiplayerTerritoryTile(props.game, props.tileId)
-    : props.game && props.tileId !== undefined
-      ? regionalMapViews(props.game).find(
-          (view) => view.tile.id === props.tileId,
-        )?.tile
-      : undefined;
+    : undefined;
   const quoteLargerSize =
     buildable &&
     !props.preview &&
@@ -400,6 +394,8 @@ export function GeneratorBuildItem(
       : Infinity,
   );
   const offerMaxSize =
+    (props.tileId === undefined ||
+      props.territoryAvailability?.maxPeakW !== 0) &&
     (!tile || tileSupportsFacilityTechnology(tile, generator)) &&
     ((pickingSite && !sizeBuildable && maxSizeW > 0) ||
       (quoteLargerSize && (pickingSite || maxAffordable)) ||
@@ -574,6 +570,7 @@ export function GeneratorBuildItem(
   const availability = props.hydroAvailability;
   const siteMaximum = availability?.selected ?? availability?.largest;
   const useSiteMaximumAction = siteMaximum &&
+    maxSizeW > 0 &&
     generator.peakW !== siteMaximum.maxPeakW &&
     props.onUseSiteMaximum && (
       <Button
@@ -679,7 +676,7 @@ export function GeneratorBuildItem(
         comparison={comparison?.buildCost}
         note={
           [
-            pickingSite && "Before site costs",
+            showSelectSite && "Before site costs",
             includedOptions.length
               ? `Incl. ${includedOptions.map((option) => option.label.toLowerCase()).join(", ")}`
               : undefined,
@@ -1251,7 +1248,7 @@ export interface DispatchProps {
 export type Props = StateProps &
   DispatchProps & {
     buildGuide?: TutorialBuildGuide;
-    reviewAtSelectedSite?: boolean;
+    tileId?: TerritoryTileId;
     onPickSite?: (facility: GeneratorShoppingType) => void;
   };
 
@@ -1266,12 +1263,13 @@ function BuildGenerators(props: Props): React.JSX.Element {
   const evidenceAnchor = React.useRef<HTMLDivElement>(null);
   const { game, onBack } = props;
   const territorial = !!game.multiplayer?.territorial;
-  const { onPickSite, buildGuide } = props;
+  const { onPickSite, buildGuide, tileId } = props;
   const planningGame =
-    onPickSite && territorial
+    onPickSite && territorial && tileId === undefined
       ? withMultiplayerProjectClaims(game, multiplayerAdjacentClaimQuotes(game))
       : game;
 
+  const siteAvailability = catalogueSiteAvailability(planningGame, tileId);
   const memoryKey = onPickSite ? "project.generators" : "generators";
   const legacyBounds = getLegacyBuildBounds(game);
   const baseMinTick = legacyBounds ? wToSliderTick(legacyBounds.minW) : 0;
@@ -1358,8 +1356,8 @@ function BuildGenerators(props: Props): React.JSX.Element {
   } = forecast ?? EMPTY_FORECAST;
   const hydroSize = exactSizeFor("Hydro") ?? sliderTickToW(baseShownTick);
   const hydroAvailability = territorial
-    ? multiplayerHydroAvailability(planningGame, hydroSize)
-    : getHydroAvailability(game, hydroSize);
+    ? multiplayerHydroAvailability(planningGame, hydroSize, tileId)
+    : getHydroAvailability(game, hydroSize, undefined, tileId);
   const hydroSiteMaximum =
     hydroAvailability.selected ?? hydroAvailability.largest;
   const showRegionalHydroSummary = !!onPickSite && !buildGuide && !territorial;
@@ -1375,6 +1373,8 @@ function BuildGenerators(props: Props): React.JSX.Element {
       solarIrradiances,
       offshoreWindSpeeds,
       airborneWindSpeeds,
+      undefined,
+      tileId,
     );
   const costAtSize = (name: string, capacity: number) => {
     const candidate = quoteGenerators(capacity).find(
@@ -1408,7 +1408,13 @@ function BuildGenerators(props: Props): React.JSX.Element {
     now?.demandW,
     optionsQuote.map((generator) => ({
       available: generator.available,
-      maxSize: generator.maxPeakW,
+      maxSize:
+        tileId === undefined
+          ? generator.maxPeakW
+          : Math.min(
+              generator.maxPeakW,
+              siteAvailability(generator)?.maxPeakW ?? Infinity,
+            ),
       viableLocationsRemaining: generator.viableLocationsRemaining,
     })),
   );
@@ -1428,9 +1434,7 @@ function BuildGenerators(props: Props): React.JSX.Element {
   const territoryAvailabilityByName = new Map(
     shownGenerators.map((generator) => [
       generator.name,
-      territorial
-        ? multiplayerBuildAvailability(planningGame, generator)
-        : undefined,
+      siteAvailability(generator),
     ]),
   );
   const affordability = useBuildAffordabilityKey(
@@ -1493,10 +1497,12 @@ function BuildGenerators(props: Props): React.JSX.Element {
       expectedMonthlyOutputShape(
         generator,
         forecastedTimeline,
-        territorial
+        territorial || tileId !== undefined
           ? {
               game,
-              tileId: territoryAvailabilityByName.get(generator.name)?.tileId,
+              tileId:
+                tileId ??
+                territoryAvailabilityByName.get(generator.name)?.tileId,
             }
           : undefined,
       ),
@@ -1668,7 +1674,9 @@ function BuildGenerators(props: Props): React.JSX.Element {
                 }
                 hydroAvailability={
                   g.name === "Hydro" &&
-                  (!onPickSite || showRegionalHydroSummary)
+                  (!onPickSite ||
+                    showRegionalHydroSummary ||
+                    tileId !== undefined)
                     ? hydroAvailability
                     : undefined
                 }
@@ -1686,7 +1694,7 @@ function BuildGenerators(props: Props): React.JSX.Element {
                     : undefined
                 }
                 onPickSite={onPickSite && (() => onPickSite(g))}
-                reviewAtSelectedSite={props.reviewAtSelectedSite}
+                tileId={tileId}
                 onUseMaxSize={
                   legacyBounds && g.maxPeakW < legacyBounds.minW
                     ? undefined
