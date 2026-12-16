@@ -132,7 +132,11 @@ import {
   historyMetrics,
 } from "../../helpers/HistoryMetrics";
 import { sampleForecastTimeline } from "../../helpers/ForecastSampling";
-import { ChartAnnotationsContext } from "../base/ChartAnnotationsContext";
+import { useAppSelector } from "../../Store";
+import {
+  ChartAnnotationsContext,
+  type ChartAnnotationsValue,
+} from "../base/ChartAnnotationsContext";
 import { ChartAxisAlignment } from "../base/ChartAxisAlignment";
 import InsightEventRail from "../base/InsightEventRail";
 import { UpcomingStoryEventType } from "./StoryEventSelectors";
@@ -344,6 +348,19 @@ const MAX_PRESET_NAME_LENGTH = 40;
 const SYNC_KEY = "insights";
 const GROUPS: LayerGroup[] = ["Grid", "Customers", "Economics", "Environment"];
 const ALL_LAYER_IDS = new Set(INSIGHT_LAYERS.map((layer) => layer.id));
+
+// The forecast skips ordinary ticks. Only wake the annotation consumers for the live clock.
+function LiveChartAnnotations({
+  value,
+  children,
+}: React.ProviderProps<ChartAnnotationsValue>) {
+  const now = useAppSelector((state) => state.game.date.minute);
+  return (
+    <ChartAnnotationsContext.Provider value={{ ...value, now }}>
+      {children}
+    </ChartAnnotationsContext.Provider>
+  );
+}
 
 export interface StateProps {
   savedViewport?: SavedViewport;
@@ -2561,7 +2578,11 @@ export default class Insights extends React.Component<Props, State> {
         }
       />
     );
+    const AnnotationProvider = this.props.live
+      ? LiveChartAnnotations
+      : ChartAnnotationsContext.Provider;
     const annotations = {
+      now: game.date.minute,
       events: upcomingEvents.map((event, index) => ({
         key: event.key,
         x: event.startsMinute!,
@@ -2776,7 +2797,7 @@ export default class Insights extends React.Component<Props, State> {
             // The full-screen chart carries its own rail; two would open the same details twice.
             renderEventRail(!expandedOpen)}
           <ChartViewportContext.Provider value={viewportContext}>
-            <ChartAnnotationsContext.Provider value={annotations}>
+            <AnnotationProvider value={annotations}>
               <ChartAxisAlignment>
                 <div className="insightsTracks">
                   <TransitionGroup
@@ -2884,7 +2905,7 @@ export default class Insights extends React.Component<Props, State> {
                   </DialogContent>
                 </Dialog>
               )}
-            </ChartAnnotationsContext.Provider>
+            </AnnotationProvider>
           </ChartViewportContext.Provider>
         </div>
         <ToolScrollMemory scrollRef={this.paneRef} id="insights.scroll" />

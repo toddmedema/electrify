@@ -945,6 +945,33 @@ export function zeroLinePlugin(stroke: string): uPlot.Plugin {
   };
 }
 
+/** Keep the current game minute visible over filled series, including at either plot edge. */
+export function nowLinePlugin(getNow: () => number | undefined): uPlot.Plugin {
+  return {
+    hooks: {
+      draw: (u: uPlot) => {
+        const now = getNow();
+        const { min, max } = u.scales.x;
+        if (now == null || min == null || max == null || now < min || now > max)
+          return;
+        const { left, top, width, height } = u.bbox;
+        const lineWidth = Math.max(1, Math.round(uPlot.pxRatio));
+        const x = Math.round(u.valToPos(now, "x", true) - lineWidth / 2);
+        u.ctx.save();
+        u.ctx.fillStyle = chartPalette().tickLabel;
+        u.ctx.globalAlpha = 0.65;
+        u.ctx.fillRect(
+          Math.max(left, Math.min(x, left + width - lineWidth)),
+          top,
+          lineWidth,
+          height,
+        );
+        u.ctx.restore();
+      },
+    },
+  };
+}
+
 /**
  * The line texture a flow of power is filled with: vertical rules for power arriving over an
  * intertie, diagonal ones for storage. The texture lets a series be told apart without its

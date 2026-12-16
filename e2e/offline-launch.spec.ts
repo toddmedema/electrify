@@ -1,6 +1,9 @@
 import { expect, test } from "./fixtures";
-import { openFleet } from "./layout";
-import { waitForSavedGame } from "./save-fixture";
+import { openFleet, selectTerritoryMapTile } from "./layout";
+import { readSavedGame, waitForSavedGame } from "./save-fixture";
+import { currentTick } from "../src/helpers/GameSelectors";
+import { regionalConnectionQuote } from "../src/helpers/RegionalConnections";
+import { regionalMapViews } from "../src/helpers/RegionalMap";
 
 test("one online visit stores everything a styled offline launch needs", async ({
   page,
@@ -210,13 +213,22 @@ test("a cold offline launch restores a paid regional connection and rejects corr
   if ((await pause.getAttribute("aria-pressed")) !== "true")
     await pause.click();
   const map = page.getByRole("region", { name: "Regional map workspace" });
-  await map.getByRole("button", { name: "Rapid connection mode" }).click();
-  const connectionTarget = map
-    .getByRole("button", { name: /^Connect / })
-    .first();
+  const before = (await readSavedGame(page))!;
+  const site = regionalMapViews(before).find(
+    ({ tile, connectable, owned }) =>
+      connectable &&
+      !owned &&
+      !tile.city &&
+      (regionalConnectionQuote(before, tile.id)?.price ?? Infinity) <=
+        currentTick(before)!.cash,
+  )!.tile;
+  const connectionTarget = await selectTerritoryMapTile(page, site, map);
   await expect(connectionTarget).toHaveAttribute("data-owned", "false");
-  const pickedId = await connectionTarget.getAttribute("data-map-target");
-  await connectionTarget.press("Enter");
+  const pickedId = site.id;
+  const surface = page.locator(".tileWorkspaceSurface");
+  const connect = surface.getByRole("button", { name: /^Connect \(/ });
+  await expect(connect).toBeEnabled();
+  await connect.click();
   const paid = (
     await waitForSavedGame(
       page,

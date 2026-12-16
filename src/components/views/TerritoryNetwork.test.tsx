@@ -51,13 +51,17 @@ import { workspaceLayout } from "../../WorkspaceLayout";
 import TerritoryNetwork from "./TerritoryNetwork";
 import gameReducer, { buildFacility, delta } from "../../reducers/Game";
 import cardReducer from "../../reducers/Card";
-import uiReducer from "../../reducers/UI";
+import uiReducer, { delta as uiDelta, setMapFocus } from "../../reducers/UI";
 import { GENERATORS } from "../../data/Facilities";
 import { getScenario } from "../../data/Scenarios";
 import { wToSliderTick } from "../../helpers/BuildSizing";
 import { getHydroAvailability } from "../../data/HydroSites";
 import { acquisitionQuote, transferUtility } from "../../helpers/Expansion";
-import { acquireUtility } from "../../reducers/GameActions";
+import {
+  acquireUtility,
+  tutorialGeneratorPowerChanged,
+  tutorialStorageEnergyChanged,
+} from "../../reducers/GameActions";
 import { registerMultiplayerRuntime } from "../../multiplayer/Registry";
 import type { Command } from "../../multiplayer/Types";
 
@@ -103,67 +107,114 @@ jest.mock(
   () => (props: { children?: React.ReactNode }) => <>{props.children}</>,
 );
 // Keep this suite on the public selection/activation boundary; map geometry owns its own tests.
-jest.mock("./TerritoryHexMap", () => ({
-  __esModule: true,
-  default: (props: {
-    views: readonly TerritoryTileView[];
-    selected?: TerritoryMapTileKey;
-    onSelect: (key: TerritoryMapTileKey, activate?: boolean) => void;
-    projectSites?: ReadonlyMap<TerritoryMapTileKey, ReadyProjectSite>;
+jest.mock("./TerritoryHexMap", () => {
+  const ReactActual = jest.requireActual<typeof import("react")>("react");
+  const { useSelector: useMockSelector, useDispatch: useMockDispatch } =
+    jest.requireActual<typeof import("react-redux")>("react-redux");
+  const { setMapFocus: clearMapFocus } =
+    jest.requireActual<typeof import("../../reducers/UI")>("../../reducers/UI");
+  // Mirror the map's boundary contract: a new map-focus request releases the
+  // selected tile and closes the live project with it.
+  function ReleaseOnMapFocus({
+    projectPlanning,
+    projectPending,
+    selected,
+    onDeselect,
+  }: {
     projectPlanning?: boolean;
+    projectPending?: boolean;
+    selected?: TerritoryMapTileKey;
     onDeselect?: () => void;
-    onProjectDrop?: (key: TerritoryMapTileKey) => void;
-    onTileMenu: (anchor: {
-      key: TerritoryMapTileKey;
-      top: number;
-      left: number;
-    }) => void;
-  }) => (
-    <div aria-label="Tile map">
-      <button
-        className="territoryMapBuyToggle"
-        onClick={props.projectPlanning ? props.onDeselect : undefined}
-      >
-        Rapid connection mode
-      </button>
-      {props.views
-        .filter(
-          ({ tile, owned, connectable }) =>
-            owned ||
-            tile.city ||
-            connectable ||
-            !!tile.hydroSiteId ||
-            tile.terrain === "river" ||
-            tile.terrain === "lake" ||
-            mockTerritoryMapTileKey(tile) === props.selected,
-        )
-        .map(({ tile }) => {
-          const key = mockTerritoryMapTileKey(tile);
-          return (
-            <button
-              className="territoryTileTarget"
-              data-map-target={key}
-              data-testid={`tile-${key}`}
-              tabIndex={props.selected === key ? 0 : -1}
-              key={key}
-              aria-pressed={props.selected === key}
-              aria-label={`Inspect ${key}`}
-              onFocus={() => props.onSelect(key)}
-              onClick={() => props.onSelect(key, true)}
-              onDrop={() => {
-                if (props.projectSites?.has(key)) props.onProjectDrop?.(key);
-              }}
-              onContextMenu={() =>
-                props.onTileMenu({ key, top: 100, left: 100 })
-              }
-            >
-              {tile.terrain}
-            </button>
-          );
-        })}
-    </div>
-  ),
-}));
+  }) {
+    const mapFocus = useMockSelector(
+      (state: { ui?: { mapFocus?: unknown } }) => state.ui?.mapFocus,
+    );
+    const dispatch = useMockDispatch();
+    const fired = ReactActual.useRef<unknown>();
+    ReactActual.useEffect(() => {
+      if (mapFocus === undefined) {
+        fired.current = undefined;
+        return;
+      }
+      if (fired.current === mapFocus) return;
+      fired.current = mapFocus;
+      if (!projectPending && onDeselect && (selected || projectPlanning))
+        onDeselect();
+      dispatch(clearMapFocus(undefined));
+    }, [
+      mapFocus,
+      projectPlanning,
+      projectPending,
+      selected,
+      onDeselect,
+      dispatch,
+    ]);
+    return null;
+  }
+  return {
+    __esModule: true,
+    default: (props: {
+      views: readonly TerritoryTileView[];
+      selected?: TerritoryMapTileKey;
+      onSelect: (key: TerritoryMapTileKey, activate?: boolean) => void;
+      projectSites?: ReadonlyMap<TerritoryMapTileKey, ReadyProjectSite>;
+      projectPlanning?: boolean;
+      projectPending?: boolean;
+      onDeselect?: () => void;
+      onProjectDrop?: (key: TerritoryMapTileKey) => void;
+      onTileMenu: (anchor: {
+        key: TerritoryMapTileKey;
+        top: number;
+        left: number;
+      }) => void;
+    }) => (
+      <div aria-label="Tile map">
+        <ReleaseOnMapFocus
+          projectPlanning={props.projectPlanning}
+          projectPending={props.projectPending}
+          selected={props.selected}
+          onDeselect={props.onDeselect}
+        />
+        <button className="territoryMapLayerToggle" aria-label="Map layers" />
+        {props.views
+          .filter(
+            ({ tile, owned, connectable }) =>
+              owned ||
+              tile.city ||
+              connectable ||
+              !!tile.hydroSiteId ||
+              tile.terrain === "river" ||
+              tile.terrain === "lake" ||
+              mockTerritoryMapTileKey(tile) === props.selected,
+          )
+          .map(({ tile }) => {
+            const key = mockTerritoryMapTileKey(tile);
+            return (
+              <button
+                className="territoryTileTarget"
+                data-map-target={key}
+                data-testid={`tile-${key}`}
+                tabIndex={props.selected === key ? 0 : -1}
+                key={key}
+                aria-pressed={props.selected === key}
+                aria-label={`Inspect ${key}`}
+                onFocus={() => props.onSelect(key)}
+                onClick={() => props.onSelect(key, true)}
+                onDrop={() => {
+                  if (props.projectSites?.has(key)) props.onProjectDrop?.(key);
+                }}
+                onContextMenu={() =>
+                  props.onTileMenu({ key, top: 100, left: 100 })
+                }
+              >
+                {tile.terrain}
+              </button>
+            );
+          })}
+      </div>
+    ),
+  };
+});
 
 let opening: GameType | undefined;
 function ready() {
@@ -258,9 +309,11 @@ function show(
       </GameToolMemoryContext.Provider>
     </Provider>
   );
+  const dispatch = jest.spyOn(store, "dispatch");
   const utils = render(content());
   return {
     store,
+    dispatch,
     facilityActions,
     onAcquire,
     onInspect,
@@ -405,14 +458,25 @@ it("exposes only the guided Fleet action during the solar decision even from the
   expect(screen.getByRole("menuitem", { name: "Sell" })).toBeVisible();
 });
 
-it("keeps connection purchases out of the tutorial's price preview menu and inspector", () => {
+it("keeps connection purchases out of a reviewed tutorial's menu and inspector", () => {
   const game = createGame({ scenarioId: 1 });
   const steps = getScenario(game.scenarioId)!.tutorialSteps!;
   const tutorialStep = steps.findIndex(
-    (step) => step.phase === "CONNECTION_PRICES",
+    (step) => step.id === "generators.openBuild",
   );
   expect(tutorialStep).toBeGreaterThanOrEqual(0);
   const { store } = show({ ...game, inGame: true, tutorialStep });
+  act(() =>
+    store.dispatch(
+      uiDelta({
+        tutorialReview: {
+          step: tutorialStep,
+          returnCard: "FACILITIES",
+          returnSpeed: "PAUSED",
+        },
+      }),
+    ),
+  );
   const views = guidedMapViews(regionalMapViews(game));
   const view = views.find(
     ({ tile, connectable }) => connectable && !tile.city,
@@ -429,17 +493,20 @@ it("keeps connection purchases out of the tutorial's price preview menu and insp
   ).not.toBeInTheDocument();
 
   fireEvent.keyDown(surface(), { key: "Escape" });
-  act(() => store.dispatch(delta({ tutorialStep: steps.length })));
+  act(() => store.dispatch(uiDelta({ tutorialReview: undefined })));
   fireEvent.contextMenu(
     screen.getByRole("button", { name: `Inspect ${view.tile.id}` }),
   );
   expect(screen.getByRole("menuitem", { name: /^Connect/ })).toBeVisible();
 });
 
-it.each(["Check connection prices", "Select 1× to watch construction advance"])(
-  "keeps the Generators catalogue closed while players %s",
-  async (action) => {
-    const game = createGame({ scenarioId: 1 });
+it.each([
+  { scenarioId: 1, action: "Select 1× to watch construction advance" },
+  { scenarioId: 5, action: "Find the summer shortage" },
+])(
+  "keeps the Generators catalogue closed while players %action",
+  async ({ scenarioId, action }) => {
+    const game = createGame({ scenarioId });
     const steps = getScenario(game.scenarioId)!.tutorialSteps!;
     const tutorialStep = steps.findIndex(
       (step) => tutorialPresentation(step).action === action,
@@ -953,6 +1020,58 @@ it("shows why an unavailable map technology cannot pick a site", async () => {
   expect(currentTick(store.getState().game)!.cash).toBe(0);
 });
 
+it.each([
+  {
+    scenarioId: 5,
+    seed: 249006,
+    step: "forecasting.setPower",
+    control: /^Generators:/,
+    before: "Generators: 40MW",
+    after: "Generators: 50MW",
+    action: tutorialGeneratorPowerChanged(50e6),
+  },
+  {
+    scenarioId: 2,
+    seed: 249003,
+    step: "storage.setEnergy",
+    control: /^Storage:/,
+    before: "Storage: 100MWh",
+    after: "Storage: 200MWh",
+    action: tutorialStorageEnergyChanged(200e6),
+  },
+])(
+  "commits wheel sizing for $step after hovering Hydro",
+  ({ scenarioId, seed, step, control, before, after, action }) => {
+    jest.useFakeTimers();
+    try {
+      const game = createGame({ scenarioId, seed });
+      const tutorialStep = getScenario(scenarioId)!.tutorialSteps!.findIndex(
+        ({ id }) => id === step,
+      );
+      const { dispatch } = show({ ...game, inGame: true, tutorialStep }, 1280);
+      const size = screen.getByRole("button", { name: control });
+      const increase = () => fireEvent.wheel(size, { deltaY: -100 });
+      fireEvent.mouseEnter(size);
+      if (scenarioId === 5) {
+        increase();
+        increase();
+      }
+      expect(size).toHaveAccessibleName(before);
+      increase();
+      expect(size).toHaveAccessibleName(after);
+      fireEvent.mouseEnter(
+        screen.getByRole("button", { name: "Choose sites for Hydro" }),
+      );
+      expect(screen.getByLabelText("Hydro technology preview")).toBeVisible();
+      expect(dispatch).not.toHaveBeenCalledWith(action);
+      act(() => jest.advanceTimersByTime(200));
+      expect(dispatch).toHaveBeenCalledWith(action);
+    } finally {
+      jest.useRealTimers();
+    }
+  },
+);
+
 it("uses the persistent desktop rail for Build and owned empty tiles, preselecting that site without spending", async () => {
   const game = ready();
   const { store } = show(game, 1280);
@@ -991,11 +1110,11 @@ it("uses the persistent desktop rail for Build and owned empty tiles, preselecti
   expect(currentTick(store.getState().game)!.cash).toBe(1e9);
 });
 
-it.each(["Escape", "Cancel", "Rapid connection mode"])(
+it.each(["Escape", "Cancel", "map focus redirect"])(
   "leaves focus on the appropriate surface when %s closes a tile project",
   async (action) => {
     const game = ready();
-    show(game, 1280, 1, undefined, true);
+    const { store } = show(game, 1280, 1, undefined, true);
     inspect(freeTile(game).id);
     const heading = within(surface()).getByRole("heading", { level: 3 });
     const rail = screen.getByRole("complementary", {
@@ -1011,9 +1130,9 @@ it.each(["Escape", "Cancel", "Rapid connection mode"])(
     const cancel = within(project).getByRole("button", { name: "Cancel" });
     if (action === "Escape") fireEvent.keyDown(cancel, { key: "Escape" });
     else if (action === "Cancel") fireEvent.click(cancel);
-    else fireEvent.click(screen.getByRole("button", { name: action }));
+    else act(() => store.dispatch(setMapFocus({ tileId: freeTile(game).id })));
     expect(project).not.toBeInTheDocument();
-    expect(action === "Rapid connection mode" ? rail : heading).toHaveFocus();
+    expect(action === "map focus redirect" ? rail : heading).toHaveFocus();
   },
 );
 

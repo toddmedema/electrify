@@ -835,18 +835,25 @@ test(
   },
 );
 
-for (const count of [2, 4]) {
+for (const { count, fixedSeed } of [
+  { count: 2 },
+  { count: 4 },
+  // The other 390px failure had five off-camera Solar offers instead of two.
+  { count: 2, fixedSeed: 3925958097 },
+]) {
   test(
-    `V2 ${count} players share a territorial map and build on their own land`,
-    { tag: ["@mobile", "@territorial"] },
+    fixedSeed
+      ? `V2 2 players build a Solar connection on seed ${fixedSeed}`
+      : `V2 ${count} players share a territorial map and build on their own land`,
+    { tag: fixedSeed ? ["@mobile"] : ["@mobile", "@territorial"] },
     async ({ newIsolatedContext }, info) => {
-      // Both phone openings put the only Solar expansion sites beyond the initial camera.
       const seed =
-        count !== 2 || !info.project.use.isMobile
+        fixedSeed ??
+        (count !== 2 || !info.project.use.isMobile
           ? undefined
           : info.project.use.viewport?.width === 360
             ? 4250868075
-            : 1472067303;
+            : 1472067303);
       const campaign = await startCustom(
         newIsolatedContext,
         count,

@@ -292,11 +292,6 @@ export const SCENARIOS: ScenarioType[] = [
           ),
       },
       {
-        id: "generators.inspectConnections",
-        card: "FACILITIES",
-        phase: "CONNECTION_PRICES",
-      },
-      {
         id: "generators.watchConstruction",
         card: "FACILITIES",
         advanceOn: ({ game }) =>

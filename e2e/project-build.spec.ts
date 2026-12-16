@@ -170,13 +170,9 @@ for (const theme of ["light", "dark"] as const) {
     await expect(
       network.getByRole("button", { name: "Build", exact: true }),
     ).toHaveCount(0);
-    await network
-      .getByRole("button", { name: "Rapid connection mode", exact: true })
-      .click();
-    await expect(network.locator(".territoryMap")).toHaveAttribute(
-      "data-buy-mode",
-      "true",
-    );
+    await expect(
+      network.getByRole("button", { name: "Rapid connection mode" }),
+    ).toHaveCount(0);
     const catalogue = await openMapProjectCatalogue(page);
     const surface = page.locator(".tileWorkspaceSurface");
     const peakW = 30e6;
@@ -185,10 +181,6 @@ for (const theme of ["light", "dark"] as const) {
     await catalogue
       .getByRole("button", { name: /^(Choose sites|Select site) for Wind$/ })
       .click();
-    await expect(network.locator(".territoryMap")).toHaveAttribute(
-      "data-buy-mode",
-      "false",
-    );
     await expect(
       surface.getByRole("heading", { name: projectTitle, exact: true }),
     ).toBeVisible();

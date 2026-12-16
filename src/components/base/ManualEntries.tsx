@@ -1584,10 +1584,10 @@ export const MANUAL_ENTRIES: ManualEntryType[] = [
         </p>
         <p>
           Every map lets you extend your grid onto land beside it. Select a
-          vacant tile and choose <strong>Connect</strong>, then build there once
-          its tower is live, one to six months later depending on difficulty.
-          Prices grow with distance from the city and with rough terrain. Rapid
-          connection mode shows each price on the map.
+          vacant tile to see its price. Choose <strong>Connect</strong>, then
+          build there once its tower is live, one to six months later depending
+          on difficulty. Prices grow with distance from the city and with rough
+          terrain.
         </p>
         <p>
           Terrain affects what fits on a site. In co-op it also changes cost,
