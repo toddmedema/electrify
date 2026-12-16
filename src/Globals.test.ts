@@ -96,10 +96,10 @@ describe("viewport breakpoints", () => {
       require("./Globals") as typeof import("./Globals");
     try {
       for (const [width, desktop] of [
-        [1300, true],
-        [1299, false],
-        [1300, true],
-        [1299, false],
+        [900, true],
+        [899, false],
+        [900, true],
+        [899, false],
       ] as const) {
         Object.defineProperty(window, "innerWidth", {
           configurable: true,

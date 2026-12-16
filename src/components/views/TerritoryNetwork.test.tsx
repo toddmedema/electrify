@@ -580,12 +580,12 @@ it("focuses every explicit activation, including another tile with the same head
   fireEvent.click(other);
   expect(heading).toHaveTextContent(title!);
   expect(
-    within(surface()).getByRole("button", { name: /^Connect/ }),
+    within(surface()).getByRole("button", { name: /^Connect \(/ }),
   ).toHaveFocus();
   act(() => other.focus());
   fireEvent.click(other);
   expect(
-    within(surface()).getByRole("button", { name: /^Connect/ }),
+    within(surface()).getByRole("button", { name: /^Connect \(/ }),
   ).toHaveFocus();
   inspect(freeTile(game).id);
   await openProjectPlanner(
@@ -776,7 +776,7 @@ it("starts construction on exactly the inspected tile and keeps building locked"
   const { store } = show(game);
   inspect(tile.id);
   expect(surface()).not.toHaveTextContent("Cash after connection");
-  const buy = within(surface()).getByRole("button", { name: /Connect/ });
+  const buy = within(surface()).getByRole("button", { name: /^Connect \(/ });
   act(() => buy.focus());
   fireEvent.click(buy);
   expect(currentTick(store.getState().game)!.cash).toBe(before - quote.price);
@@ -802,7 +802,7 @@ it("keeps unaffordable tiles inspectable without spending", () => {
   const { store } = show(game);
   inspect(tile.id);
   expect(
-    within(surface()).getByRole("button", { name: /Connect/ }),
+    within(surface()).getByRole("button", { name: /^Connect \(/ }),
   ).toBeDisabled();
   expect(within(surface()).getByRole("status")).toHaveTextContent(
     "more cash needed",
@@ -1162,12 +1162,12 @@ it("returns focus to the rail when a project was dropped on a different tile", a
 });
 
 it.each([
-  [1023, 1],
+  [899, 1],
   [1280, 1.5],
   [390, 1],
   [360, 1],
 ])(
-  "retains the catalogue below 1024 effective pixels (%s px at %s scale)",
+  "retains the catalogue below 900 effective pixels (%s px at %s scale)",
   async (width, scale) => {
     show(ready(), width, scale);
     expect(
@@ -1349,12 +1349,39 @@ it("retains an inspected site when its oversized rail preview chooses the techno
   expect(store.getState().game.facilities).toHaveLength(game.facilities.length);
 });
 
+it.each([360, 900])(
+  "reviews a combined purchase on the inspected tile at %i px",
+  async (width) => {
+    const game = ready();
+    const site = connectableHills(game);
+    const { store } = show(game, width);
+    inspect(site);
+    await openProjectPlanner(
+      within(surface()).getByRole("button", { name: "Connect & build" }),
+    );
+    fireEvent.click(
+      within(catalogue()).getByRole("button", {
+        name: "Review purchase of Wind",
+      }),
+    );
+    expect(
+      within(surface()).getByRole("button", { name: /^Connect & build ·/ }),
+    ).toBeEnabled();
+    expect(
+      screen.getByRole("button", { name: `Inspect ${site}` }),
+    ).toHaveAttribute("aria-pressed", "true");
+    expect(store.getState().game.regionalConnections).toBeUndefined();
+  },
+);
+
 it("offers no project on a tile while its connection is being built", async () => {
   const game = ready();
   const site = connectableHills(game);
   const { store } = show(game, 1280);
   inspect(site);
-  fireEvent.click(within(surface()).getByRole("button", { name: /Connect/ }));
+  fireEvent.click(
+    within(surface()).getByRole("button", { name: /^Connect \(/ }),
+  );
   expect(ownsRegionalTile(store.getState().game, site)).toBe(true);
   const inspector = within(surface());
   expect(inspector.getByRole("status")).toHaveTextContent(
@@ -1425,7 +1452,7 @@ it("keeps inspection available through primary activation", async () => {
     "-1",
   );
   expect(
-    within(surface()).getByRole("button", { name: /^Connect/ }),
+    within(surface()).getByRole("button", { name: /^Connect \(/ }),
   ).toHaveFocus();
 });
 
