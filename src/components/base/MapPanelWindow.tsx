@@ -2,6 +2,7 @@ import * as React from "react";
 import { IconButton } from "@mui/material";
 import { Tooltip } from "./ThemedTooltip";
 import AppIcon from "./AppIcon";
+import { PushPinIcon } from "@phosphor-icons/react/dist/csr/PushPin";
 import { XIcon } from "@phosphor-icons/react/dist/csr/X";
 import { ChevronLeftGlyph } from "./Glyphs";
 import { getStorageJson, setStorageKeyValue } from "../../LocalStorage";
@@ -25,7 +26,10 @@ type MapWindowLayout = {
   area: Size;
   defaultWidth: number;
   scale: number;
+  /** Zero is the active work area. Pinned tools fill columns to its left. */
   slot: number;
+  pinned: boolean;
+  onTogglePin: () => void;
 };
 type Rect = Size & { x: number; y: number };
 const RESIZE_EDGES = ["n", "ne", "e", "se", "s", "sw", "w", "nw"] as const;
@@ -226,6 +230,12 @@ export default function MapPanelWindow({
     width: Math.min(320 * scale, area?.width ?? 0),
     height: Math.min(240 * scale, area?.height ?? 0),
   };
+  // Cascade additional comparisons when the map has no room for another column.
+  const columnStep = floating ? floating.defaultWidth + 12 * scale : 0;
+  const cascade =
+    floating &&
+    area &&
+    floating.slot * columnStep + floating.defaultWidth > area.width;
   const rect =
     floating && area && area.width > 0 && area.height > 0
       ? fit(
@@ -234,10 +244,10 @@ export default function MapPanelWindow({
               x:
                 area.width -
                 floating.defaultWidth -
-                (36 + floating.slot * 20) * scale,
-              y: floating.slot * 24 * scale,
+                floating.slot * (cascade ? 20 * scale : columnStep),
+              y: cascade ? floating.slot * 24 * scale : 0,
               width: floating.defaultWidth,
-              // The scaled Insights controls need the full tray to fit the first plot.
+              // Reserve enough space to drag and grow a window.
               height:
                 tool === "INSIGHTS" && scale > 1
                   ? area.height
@@ -439,6 +449,28 @@ export default function MapPanelWindow({
             {label}
           </h2>
         </Tooltip>
+        {floating && (
+          <Tooltip
+            title={
+              floating.pinned
+                ? "Unpin " + label
+                : "Keep " + label + " open when switching tools"
+            }
+            describeChild
+          >
+            <IconButton
+              color="primary"
+              aria-label={`Pin ${label}`}
+              aria-pressed={floating.pinned}
+              onClick={floating.onTogglePin}
+            >
+              <AppIcon
+                glyph={PushPinIcon}
+                weight={floating.pinned ? "fill" : "regular"}
+              />
+            </IconButton>
+          </Tooltip>
+        )}
         {project?.siteLabel && (
           <span className="gameToolSite">{project.siteLabel}</span>
         )}

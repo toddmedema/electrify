@@ -426,6 +426,9 @@ it.each([390, 1280])(
     const notes = within(fleet).getByRole("textbox", {
       name: "Facility notes",
     });
+    const pin = within(fleet).queryByRole("button", { name: "Pin Fleet" });
+    expect(Boolean(pin)).toBe(width === 1280);
+    if (pin) await app.user.click(pin);
     fireEvent.change(notes, { target: { value: "Inspect this plant" } });
     if (width === 1280) await app.user.click(app.action("Insights"));
     const visibleTools = () =>
@@ -447,12 +450,34 @@ it.each([390, 1280])(
   },
 );
 
+it("replaces unpinned desktop tools and keeps only explicit comparisons", async () => {
+  const app = setup(1280, {}, true);
+  await app.user.click(app.action("Fleet"));
+  const fleet = screen.getByRole("region", { name: "Fleet" });
+  await app.user.click(app.action("Trade"));
+  expect(fleet).not.toBeInTheDocument();
+  const pin = screen.getByRole("button", { name: "Pin Trade" });
+  await app.user.click(pin);
+  expect(pin).toHaveAttribute("aria-pressed", "true");
+  await app.user.click(app.action("Fleet"));
+  await app.user.click(app.action("Insights"));
+  expect(screen.queryByRole("region", { name: "Fleet" })).toBeNull();
+  expect(screen.getByRole("region", { name: "Trade" })).toBeVisible();
+  await app.user.click(pin);
+  expect(pin).toHaveAttribute("aria-pressed", "false");
+  await app.user.click(app.action("Fleet"));
+  expect(screen.queryByRole("region", { name: "Trade" })).toBeNull();
+});
+
 it("keeps desktop map tools open and only closes the selected window", async () => {
   const app = setup(1280, {}, true);
   const map = screen.getByTestId("base-view");
   await app.user.click(app.action("Fleet"));
   const fleet = screen.getByRole("region", { name: "Fleet" });
   const notes = within(fleet).getByRole("textbox", { name: "Facility notes" });
+  await app.user.click(
+    within(fleet).getByRole("button", { name: "Pin Fleet" }),
+  );
   fireEvent.change(notes, { target: { value: "Inspect this plant" } });
   await app.user.click(app.action("Trade"));
   const agreements = screen.getByRole("region", { name: "Trade" });

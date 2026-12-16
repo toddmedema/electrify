@@ -101,14 +101,26 @@ export default function MapWorkspace({
     card: typeof card;
     destination?: GameTool;
     windows: MapWindow[];
+    pinned: GameTool[];
     raisedToClose?: boolean;
-  }>(() => ({ card, destination, windows: destination ? [destination] : [] }));
+  }>(() => ({
+    card,
+    destination,
+    pinned: [],
+    windows: destination ? [destination] : [],
+  }));
   const windows = floating ? stack.windows : stack.windows.slice(-1);
   const topWindow = windows.at(-1);
   const dockTools = React.useMemo(
     () => stack.windows.filter(isDockTool),
     [stack.windows],
   );
+  // Pin order stays stable when a click raises a window. The last tool
+  // occupies the rightmost column, even when every open tool is pinned.
+  const columns = [
+    ...stack.pinned,
+    ...dockTools.filter((tool) => !stack.pinned.includes(tool)),
+  ];
   const openPanels = React.useMemo(
     () =>
       floating
@@ -137,12 +149,21 @@ export default function MapWorkspace({
         : destination
           ? [
               ...(floating
-                ? windows.filter((item) => item !== destination)
+                ? windows.filter(
+                    (item) =>
+                      item !== destination &&
+                      (item === "TILE" || stack.pinned.includes(item)),
+                  )
                 : []),
               destination,
             ]
           : windows.filter((item) => item === "TILE");
-    setStack({ card, destination, windows: retained });
+    setStack({
+      card,
+      destination,
+      windows: retained,
+      pinned: stack.pinned.filter((item) => retained.includes(item)),
+    });
   }
   React.useLayoutEffect(() => {
     const frame = workspace.current;
@@ -233,7 +254,12 @@ export default function MapWorkspace({
   const close = React.useCallback(
     (tool: GameTool, focusTrigger = true, dismissedBy?: KeyboardEvent) => {
       const remaining = windows.filter((item) => item !== tool);
-      setStack({ card, destination, windows: remaining });
+      setStack({
+        card,
+        destination,
+        windows: remaining,
+        pinned: stack.pinned.filter((item) => remaining.includes(item)),
+      });
       if (!floating || tool === destination) {
         retainFocus.current = true;
         const next = remaining.findLast(isDockTool);
@@ -243,8 +269,16 @@ export default function MapWorkspace({
       const trigger = GAME_TOOLS.find((item) => item.id === tool)!.triggerId;
       restoreToolTriggerFocus(document.getElementById(trigger), dismissedBy);
     },
-    [card, destination, dispatch, floating, windows],
+    [card, destination, dispatch, floating, windows, stack.pinned],
   );
+  const togglePin = (tool: GameTool) => {
+    setStack((current) => ({
+      ...current,
+      pinned: current.pinned.includes(tool)
+        ? current.pinned.filter((item) => item !== tool)
+        : [...current.pinned, tool],
+    }));
+  };
   const raise = React.useCallback(
     (item: MapWindow, raisedToClose = false) => {
       if (!floating) return;
@@ -488,7 +522,7 @@ export default function MapWorkspace({
                     hidden={projectCoversTool}
                   >
                     <TransitionGroup component={null}>
-                      {MAP_PANELS.map((tool, slot) => {
+                      {MAP_PANELS.map((tool) => {
                         const stackingIndex = windows.indexOf(tool.id);
                         if (stackingIndex < 0) return null;
                         const closePanel = () => close(tool.id);
@@ -504,7 +538,12 @@ export default function MapWorkspace({
                                 floating
                                   ? {
                                       area,
-                                      slot,
+                                      slot:
+                                        columns.length -
+                                        1 -
+                                        columns.indexOf(tool.id),
+                                      pinned: stack.pinned.includes(tool.id),
+                                      onTogglePin: () => togglePin(tool.id),
                                       defaultWidth: presentation.toolWidth,
                                       scale: presentation.scale,
                                     }

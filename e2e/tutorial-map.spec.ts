@@ -935,6 +935,7 @@ async function signValleyAgreement(page: Page) {
 
 async function openFleetBesideAgreements(page: Page) {
   await action(page, "Fleet");
+  await page.getByRole("button", { name: "Pin Fleet" }).click();
   // Expose the heading, chart and Close button even after Trade opens.
   const title = page.getByRole("heading", { name: "Fleet", exact: true });
   const box = (await title.boundingBox())!;
@@ -1178,6 +1179,7 @@ test("Mission 7 · sign a trade and find live imports in Fleet", async ({
   const fleet = page.getByRole("region", { name: "Fleet", exact: true });
   if (floating) {
     await action(page, "Fleet");
+    await page.getByRole("button", { name: "Pin Fleet" }).click();
     await expect(fleet).toHaveAttribute("data-map-window-front", "true");
   }
   const supplierLogo = await signValleyAgreement(page);

@@ -178,10 +178,13 @@
     margin: 0;
     min-width: 0;
     gap: 8px;
-    font-size: var(--font-size-subtitle);
-    line-height: 1.5;
+    font-size: 1.125rem;
+    line-height: 1.25;
+    font-weight: 700;
+    overflow-wrap: anywhere;
   }
   .gameToolSite {
+    font-variant-numeric: tabular-nums;
     color: var(--font-color-faded);
     font-size: var(--font-size-body2);
   }
@@ -202,10 +205,15 @@
     width: var(--control-size);
     height: var(--control-size);
     color: var(--font-color-faded);
+
+    &[aria-pressed="true"] {
+      color: var(--interactive-blue);
+    }
   }
 }
 
 .gameToolBody {
+  font-variant-numeric: tabular-nums;
   // Charts and forecasts can resize after scroll restoration. Browser anchoring
   // would move the saved offset a second time as that content settles.
   &,
@@ -431,7 +439,7 @@ html:has(
     border: 1px solid var(--border-subtle);
     border-radius: var(--radius-lg);
     padding: 0;
-    box-shadow: 0 4px 20px var(--shadow-ring);
+    box-shadow: 0 2px 12px var(--shadow-ring);
   }
   .gameToolBody {
     .facilitiesBody,

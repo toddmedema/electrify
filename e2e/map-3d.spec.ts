@@ -1933,6 +1933,7 @@ test("map windows move, resize, stack and remember their bounds", async ({
     await readTerritoryMapCamera(map.locator(".territoryMapViewport")),
   ).toEqual(camera);
 
+  await fleet.getByRole("button", { name: "Pin Fleet" }).click();
   await agreementsAction.click();
   await expect(page.locator("#facilitiesPane")).toHaveCount(1);
   await expect(page.locator("#agreementsPane")).toHaveCount(1);
@@ -1961,6 +1962,7 @@ test("map windows move, resize, stack and remember their bounds", async ({
   await expect(fleet).toHaveCount(0);
   await expect(agreements).toBeVisible();
   await expect(fleetAction).toBeFocused();
+  await agreements.getByRole("button", { name: "Pin Trade" }).click();
   await fleetAction.click();
   await expect.poll(() => fleet.boundingBox()).toEqual(saved);
   await agreementsAction.click();

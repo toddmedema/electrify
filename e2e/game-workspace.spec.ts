@@ -1318,6 +1318,7 @@ test("desktop map windows restore after narrowing around the active tool", async
     element.setAttribute("data-test-mounted", "kept"),
   );
   await openFleet(page);
+  await page.getByRole("button", { name: "Pin Fleet" }).click();
   await page.locator("#programsNav").click();
   const programs = page.getByRole("region", { name: "Programs", exact: true });
   const rate = programs.locator("#rateSlider input");
