@@ -972,6 +972,9 @@ function TileNetwork(props: Props) {
                       closeProject();
                       return;
                     }
+                    setConnectionError((error) =>
+                      error?.tileId === tile?.id ? undefined : error,
+                    );
                     clearProject();
                     if (inspected) {
                       setSelected(inspected);
