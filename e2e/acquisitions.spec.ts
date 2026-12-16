@@ -693,14 +693,12 @@ for (const theme of ["dark"] as const) {
         .toBe(width);
       const camera = await readTerritoryMapCamera(viewport);
       const floating = width >= 900;
-      for (const [index, name] of tools.entries()) {
+      for (const name of tools) {
         const trigger = page.getByRole("button", { name, exact: true });
         await trigger.click();
         const panel = page.getByRole("region", { name, exact: true });
         await expect(panel).toBeVisible();
-        await expect(page.locator(".gameToolPanel:visible")).toHaveCount(
-          floating ? index + 1 : 1,
-        );
+        await expect(page.locator(".gameToolPanel:visible")).toHaveCount(1);
         await expect(panel).toHaveAttribute("data-map-window-front", "true");
         await expect(trigger).toHaveAttribute("aria-expanded", "true");
         await expect(network).toBeVisible();
@@ -798,9 +796,7 @@ for (const theme of ["dark"] as const) {
           });
       }
       await page.keyboard.press("Escape");
-      await expect(page.locator(".gameToolPanel")).toHaveCount(
-        floating ? tools.length - 1 : 0,
-      );
+      await expect(page.locator(".gameToolPanel")).toHaveCount(0);
       await expect(
         page.getByRole("button", { name: "Scenario", exact: true }),
       ).toBeFocused();

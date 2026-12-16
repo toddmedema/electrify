@@ -450,6 +450,19 @@ it.each([390, 1280])(
   },
 );
 
+it("retains a pinned tool when returning to the regional map", async () => {
+  const app = setup(1280, {}, true);
+  await app.user.click(app.action("Trade"));
+  await app.user.click(screen.getByRole("button", { name: "Pin Trade" }));
+  act(() => {
+    app.store.dispatch(navigate("FACILITIES"));
+  });
+  await app.user.click(app.action("Fleet"));
+  expect(screen.getByRole("button", { name: "Pin Trade" })).toHaveAttribute(
+    "aria-pressed",
+    "true",
+  );
+});
 it("replaces unpinned desktop tools and keeps only explicit comparisons", async () => {
   const app = setup(1280, {}, true);
   await app.user.click(app.action("Fleet"));
@@ -465,6 +478,7 @@ it("replaces unpinned desktop tools and keeps only explicit comparisons", async 
   expect(screen.getByRole("region", { name: "Trade" })).toBeVisible();
   await app.user.click(pin);
   expect(pin).toHaveAttribute("aria-pressed", "false");
+  expect(screen.queryByRole("region", { name: "Insights" })).toBeNull();
   await app.user.click(app.action("Fleet"));
   expect(screen.queryByRole("region", { name: "Trade" })).toBeNull();
 });

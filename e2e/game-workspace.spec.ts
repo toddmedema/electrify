@@ -763,6 +763,13 @@ for (const theme of ["light", "dark"] as const) {
     await startGame(page, theme);
     const dock = page.locator("#navfooter");
     await expect(page.locator(".gameToolPanel")).toHaveCount(0);
+    for (const name of ["Events", "Scenario"]) {
+      const control = page
+        .locator("#appbar")
+        .getByRole("button", { name, exact: true });
+      await expect(control).toContainText(name);
+      await expect(control).toBeInViewport({ ratio: 1 });
+    }
     const labels = ["Fleet", "Build", "Trade", "Programs", "Insights"];
     await expect(dock.getByRole("button")).toHaveCount(labels.length);
     for (const label of labels) {
