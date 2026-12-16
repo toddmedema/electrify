@@ -767,7 +767,16 @@ export default function CouchRoot({ onClose }: { onClose: () => void }) {
         // During play, native input routes actions to seats while the shell still receives device activity.
         if (!connected.size) showCursor();
         else if (
-          next.some((device) => device.connected && device.actions.length)
+          next.some(
+            ({ connected, actions, sticks, dpadHorizontal }) =>
+              connected &&
+              (actions.length ||
+                dpadHorizontal ||
+                sticks?.leftStick?.x ||
+                sticks?.leftStick?.y ||
+                sticks?.rightStick?.x ||
+                sticks?.rightStick?.y),
+          )
         )
           hideCursor();
         const retired = new Set(
