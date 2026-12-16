@@ -88,6 +88,7 @@ import { signature } from "../base/DeferredProjection";
 import {
   projectMapSites,
   projectSiteQuote,
+  projectTitle,
   type ProjectSelection,
   type ReadyProjectSite,
 } from "../../helpers/ProjectBuild";
@@ -154,7 +155,7 @@ function DeferredProjectBuild({
             catalogue={props.catalogue}
             title={
               !props.catalogue && props.project
-                ? `${props.project.name} · ${formatWatts(props.project.peakW)}`
+                ? projectTitle(props.project)
                 : "Build"
             }
             focusKey="project-loading"

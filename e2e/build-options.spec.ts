@@ -176,7 +176,7 @@ test("ordinary starting land offers general technologies and retains special-sit
     await rail
       .getByRole("button", { name: "Choose sites for Solar", exact: true })
       .click();
-    const project = page.getByRole("dialog", { name: /^Solar ·/ });
+    const project = page.getByRole("dialog", { name: /^\S+W Solar$/ });
     await expect(project).toBeVisible();
     await expect(
       page.locator(`[data-map-target="${tile.id}"]`),
@@ -1161,7 +1161,10 @@ for (const theme of ["dark"] as const) {
     ).toBeLessThanOrEqual(1);
     const project = await reviewBuildProject(build, "Iron-Air Battery");
     await expect(
-      project.getByRole("heading", { name: /^Iron-Air Battery/ }),
+      project.getByRole("heading", {
+        name: "10MW Iron-Air Battery",
+        exact: true,
+      }),
     ).toBeVisible();
     await project.getByRole("button", { name: "Cash", exact: true }).click();
     await expect(project).toHaveCount(0);

@@ -309,7 +309,7 @@ test("dragging a facility selects a compatible site and waits for confirmation",
     name: "Choose sites for Wind",
     exact: true,
   });
-  const project = network.getByRole("dialog", { name: /^Wind ·/ });
+  const project = network.getByRole("dialog", { name: /^\S+W Wind$/ });
   const city = network.locator(
     `[data-map-target="${homeCity(before).id}"] .territoryTileHitArea`,
   );
