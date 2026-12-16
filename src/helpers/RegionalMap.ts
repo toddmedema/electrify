@@ -21,6 +21,7 @@ import {
   type HydroSite,
 } from "../data/HydroSites";
 import {
+  connectedCityTerrain,
   connectedCityTiles,
   coreHexes,
   getRegionalGeography,
@@ -943,7 +944,7 @@ function layoutFor(
     if (site && tile.damOutlet === undefined) offMapHydroSites.push(site);
   }
   return {
-    tiles: bankedTiles,
+    tiles: connectedCityTerrain(bankedTiles),
     offMapRiverEdges,
     offMapHydroSites,
     developed,

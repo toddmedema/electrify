@@ -26,6 +26,7 @@ import {
   HYDRO_SITES,
 } from "../data/HydroSites";
 import {
+  connectedCityTerrain,
   connectedCityTiles,
   CURRENT_REGIONAL_MAP_VERSION,
   getRegionalGeography,
@@ -832,12 +833,14 @@ function boardFor(
 
   const board = {
     byId: new Map(
-      bankDamSites(
-        [...byId.values()],
-        (tile) => tile.siteKind === "hydro",
-        undefined,
-        undefined,
-        (tile) => used.has(tile.id),
+      connectedCityTerrain(
+        bankDamSites(
+          [...byId.values()],
+          (tile) => tile.siteKind === "hydro",
+          undefined,
+          undefined,
+          (tile) => used.has(tile.id),
+        ),
       ).map((tile) => [tile.id, tile] as const),
     ),
     homes: homes.map(({ id }) => id),
@@ -960,10 +963,12 @@ function grown(game: GameType, board: Board): Board {
   if (!sizes) grownBoards.set(board, (sizes = new Map()));
   let result = sizes.get(radius);
   if (!result) {
-    const byId = new Map(board.byId);
+    const tiles = [...board.byId.values()];
     for (const cell of regionalHexes(radius))
-      if (hexRadius(cell) > board.radius)
-        byId.set(idAt(cell.q, cell.r), board.outerTile(cell));
+      if (hexRadius(cell) > board.radius) tiles.push(board.outerTile(cell));
+    const byId = new Map(
+      connectedCityTerrain(tiles).map((tile) => [tile.id, tile]),
+    );
     result = { ...board, byId, radius };
     sizes.set(radius, result);
   }

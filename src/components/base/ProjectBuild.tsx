@@ -303,12 +303,6 @@ export default function ProjectBuild({
                     : `${payment.cash.online.month} ${payment.cash.online.year}`}
                 </dd>
               </div>
-              {!!ready?.facility.landCost && (
-                <div>
-                  <dt>Land included</dt>
-                  <dd>{price(ready.facility.landCost)}</dd>
-                </div>
-              )}
               {hydroSite && !readyTile?.city && (
                 <div className="projectQuoteSiteMax">
                   <dt>Site max</dt>
@@ -322,19 +316,15 @@ export default function ProjectBuild({
                   </dd>
                 </div>
               )}
-              {(connection || game.multiplayer?.territorial) && (
-                <div>
-                  <dt>Connection</dt>
-                  <dd>
-                    {connection
-                      ? "Included"
-                      : readyTile &&
-                          pendingTileConnections(game).has(readyTile.id)
-                        ? "Pending"
-                        : "Connected"}
-                  </dd>
-                </div>
-              )}
+              {!connection &&
+                game.multiplayer?.territorial &&
+                readyTile &&
+                pendingTileConnections(game).has(readyTile.id) && (
+                  <div>
+                    <dt>Connection</dt>
+                    <dd>Pending</dd>
+                  </div>
+                )}
               {oil && (
                 <>
                   <div className="projectQuoteTradeoff">

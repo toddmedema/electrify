@@ -19,6 +19,20 @@
   grid-template-columns: 1fr 1fr;
   gap: 12px;
   margin: 8px 0;
+
+  &:has(> :nth-child(3):last-child) {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    overflow-wrap: anywhere;
+    text-wrap: balance;
+
+    > div {
+      display: grid;
+      grid-row: span 2;
+      grid-template-rows: subgrid;
+      row-gap: 0;
+    }
+  }
+
   dt {
     color: var(--font-color-secondary);
     font-size: 12px;
@@ -39,10 +53,6 @@
   margin: 0;
   padding: 4px 16px 8px;
   border-bottom: 1px solid var(--border-subtle);
-
-  &:has(> .projectQuoteSiteMax):has(> :nth-child(3)) {
-    grid-template-columns: repeat(3, minmax(0, 1fr));
-  }
 
   dd {
     margin-top: 0;
@@ -170,10 +180,6 @@
     .projectQuoteTiming,
     .projectCandidateActions {
       padding-block: 4px;
-    }
-
-    .projectQuoteTiming:has(> :nth-child(3)) {
-      grid-template-columns: repeat(3, minmax(0, 1fr));
     }
 
     .buildPaymentComparison :is(th, td) {
