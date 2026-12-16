@@ -55,8 +55,13 @@ const SECOND_SITE = "frontier:2:-3";
 afterEach(() => {
   registerMultiplayerRuntime(undefined);
 });
-function show(multiplayer = false, year?: number, compatibleSites = 2) {
-  const game = createGame({ scenarioId: 116, seed: 188 });
+function show(
+  multiplayer = false,
+  year?: number,
+  compatibleSites = 2,
+  bound?: { game: GameType; tileId: TerritoryTileId },
+) {
+  const game = bound?.game ?? createGame({ scenarioId: 116, seed: 188 });
   currentTick(game)!.cash = 1e9;
   if (year) {
     game.startingYear = year;
@@ -83,7 +88,9 @@ function show(multiplayer = false, year?: number, compatibleSites = 2) {
   function Workspace() {
     const current = useSelector((state: { game: GameType }) => state.game);
     const [project, setProject] = React.useState<ProjectSelection>();
-    const [candidate, setCandidate] = React.useState<TerritoryTileId>();
+    const [candidate, setCandidate] = React.useState<TerritoryTileId>(
+      bound?.tileId,
+    );
     const [catalogue, setCatalogue] = React.useState(true);
     return (
       <TerritoryTilePurchasesProvider game={current}>
@@ -505,6 +512,70 @@ function reviewProject(
   );
   return store;
 }
+
+it.each(["Solar", "Lithium Battery"])(
+  "reviews a territorial Connect & build purchase of %s without taking the site",
+  (name) => {
+    loadSimData("SF");
+    const game = createWorld(
+      { ...COOP_TEST_SPEC, territorialVersion: 1 },
+      coopSeats(2),
+      "pending-project",
+      "opening",
+    ).grids[0];
+    const claim = multiplayerAdjacentClaimQuotes(game).find(
+      ({ tileId }) =>
+        "facility" in
+        projectSiteQuote(
+          game,
+          { name: "Solar", fuel: "Sun", peakW: 20e6 },
+          tileId,
+        ),
+    )!;
+    const { tileId } = claim;
+    const claims = [...game.multiplayer!.territorial!.claims];
+    const { store, onSelection } = show(false, undefined, 1, { game, tileId });
+    if (name === "Lithium Battery")
+      fireEvent.click(screen.getByRole("tab", { name: "Storage" }));
+    const review = screen.getByRole("button", {
+      name: `Review purchase of ${name}`,
+    });
+    expect(review).toBeEnabled();
+    fireEvent.click(review);
+    expect(
+      screen.getByRole("heading", { name: /\+ Connection$/ }),
+    ).toBeVisible();
+    const quote = projectSiteQuote(game, onSelection.mock.calls[0][0], tileId);
+    if (!quote.facility) throw new Error(quote.reason);
+    const due =
+      facilityConstructionReview(game, quote.facility, false, tileId).terms
+        .amountDue + claim.price;
+    expect(claim.price).toBeGreaterThan(0);
+    expect(
+      screen.getAllByText(formatPurchasePrice(due)).length,
+    ).toBeGreaterThan(0);
+    expect(currentTick(store.getState().game)!.cash).toBe(1e9);
+    expect(store.getState().game.multiplayer!.territorial!.claims).toEqual(
+      claims,
+    );
+    const taken = {
+      ...game,
+      multiplayer: {
+        ...game.multiplayer!,
+        tileOwners: {
+          ...game.multiplayer?.tileOwners,
+          [tileId]: { seat: "1", name: "Other utility" },
+        },
+      },
+    };
+    act(() => {
+      store.dispatch(replace(taken));
+    });
+    expect(
+      screen.queryByRole("button", { name: "Cash" }),
+    ).not.toBeInTheDocument();
+  },
+);
 
 it("keeps construction available while the connection is pending on a newly claimed tile", () => {
   loadSimData("SF");

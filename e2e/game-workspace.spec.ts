@@ -21,10 +21,12 @@ async function startGame(
   scenarioId = 100,
   scale = 1,
   autoPauseOnFacilityCompletion = true,
+  padding = 0,
 ) {
   await page.addInitScript(
-    ({ mode, scale, autoPauseOnFacilityCompletion }) => {
+    ({ mode, scale, autoPauseOnFacilityCompletion, padding }) => {
       localStorage.clear();
+      localStorage.setItem("screenEdgePadding", String(padding));
       localStorage.setItem("theme", mode);
       localStorage.setItem("audioEnabled", "false");
       localStorage.setItem("interfaceScale", String(scale));
@@ -35,7 +37,7 @@ async function startGame(
       // Layout assertions need the same weather and risk headline on every visit.
       Math.random = () => 0.25;
     },
-    { mode: theme, scale, autoPauseOnFacilityCompletion },
+    { mode: theme, scale, autoPauseOnFacilityCompletion, padding },
   );
   await page.goto(`/?scenario=${scenarioId}`);
   await page.getByRole("button", { name: "Start game", exact: true }).click();
@@ -45,6 +47,31 @@ async function startGame(
   await expect(
     page.getByRole("heading", { name: "Facilities", exact: true }),
   ).toHaveCount(0);
+}
+
+for (const [width, padding, available] of [
+  [1000, 0, false],
+  [1350, 0, true],
+  [1350, 4, false],
+] as const) {
+  test(`Ultra shortcut respects the toolbar at ${width}px with ${padding}% padding`, async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width, height: 800 });
+    await startGame(page, "light", 100, 1.5, true, padding);
+    const pause = page.getByRole("button", { name: "pause", exact: true });
+    const ultra = page.getByRole("button", {
+      name: "ultra speed",
+      exact: true,
+    });
+    await expect(pause).toHaveAttribute("aria-pressed", "true");
+    await expect(ultra).toHaveCount(available ? 1 : 0);
+    await page.keyboard.press("4");
+    await expect(available ? ultra : pause).toHaveAttribute(
+      "aria-pressed",
+      "true",
+    );
+  });
 }
 
 async function settleSheets(page: Page) {
