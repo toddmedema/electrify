@@ -416,14 +416,14 @@ function useEstimateSnapshot(game: GameType): GameType {
 interface EstimateRequest<T> {
   key: string;
   message: { game: GameType; month: number; change: PolicyChangeType };
-  estimate: () => T;
+  estimate?: () => T;
 }
 
 /**
  * Runs one estimate in the preview worker. A result only counts for the request and snapshot it
  * answers, so a stale reply can never enable an action. The worker reloads its data over the
  * network, which fails offline; the page already has that data loaded, so a failed worker falls
- * back to estimating here.
+ * back to estimating here only within the ordinary program preview window.
  */
 function useEstimate<T>(
   request: EstimateRequest<T> | undefined,
@@ -596,6 +596,7 @@ function PolicyProgramDetail({
   error: string | undefined;
 }) {
   const { formatForecastMoney } = useMoney();
+  const pinnedMonth = useAppSelector((state) => state.ui.planningMonth);
   return (
     <>
       <Typography>
@@ -667,8 +668,15 @@ function PolicyProgramDetail({
       ) : (
         <>
           <Typography component="h3" variant="subtitle1">
-            Estimated demand · {labelMonth(game, month)}
+            Estimated demand and costs · {labelMonth(game, month)}
           </Typography>
+          {pinnedMonth !== undefined && pinnedMonth < effective && (
+            <Typography variant="body2">
+              This program cannot change demand in{" "}
+              {labelMonth(game, pinnedMonth)}. It starts in{" "}
+              {labelMonth(game, effective)}.
+            </Typography>
+          )}
           {error ? (
             <Alert severity="error">{error}</Alert>
           ) : (
@@ -879,7 +887,10 @@ export function ProgramsScreen({
           return {
             key: `${policy}/${tier}/${startHour}/${month}/${snapshot.date.minute}`,
             message: { game: snapshot, change, month },
-            estimate: () => previewPolicy(snapshot, change, month),
+            estimate:
+              month <= completion
+                ? () => previewPolicy(snapshot, change, month)
+                : undefined,
           };
         })()
       : undefined,

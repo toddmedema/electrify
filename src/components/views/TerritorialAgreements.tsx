@@ -39,6 +39,9 @@ export default function TerritorialAgreements({
               Peer market price {formatPricePerMWh(price)}
             </Typography>
           )}
+          <Typography variant="body2">
+            Other buyers and trade rules affect how much you can import.
+          </Typography>
           <TradingControls
             game={game}
             onBuyingRule={onBuyingRule}
@@ -124,18 +127,17 @@ function PeerAgreement({ game, peer }: { game: GameType; peer: Peer }) {
             },
             {
               concept: "supply",
-              label: "Potential imports now",
+              label: "Reported surplus or exports",
               value:
                 game.transmission?.buyingRule === "NONE"
                   ? "Buying is off"
                   : peer.availableSupplyW === undefined
                     ? "Unknown"
-                    : "Up to " +
-                      formatWatts(Math.min(rating, peer.availableSupplyW)),
+                    : formatWatts(peer.availableSupplyW),
               detail:
                 game.transmission?.buyingRule === "NONE"
                   ? "Change Buying to import power."
-                  : "Other buyers and your neighbor’s trade rules can limit delivery.",
+                  : undefined,
             },
           ]}
         />

@@ -71,7 +71,7 @@ import InteractiveSparkline from "./InteractiveSparkline";
 import Stat from "./FacilityStat";
 import ManualLink from "./ManualLink";
 import { MANUAL_ENTRY, MANUAL_SECTION } from "./ManualEntries";
-import { MONTHS } from "../../Constants";
+import { MONTHS, WEATHER_DEPENDENT_FUELS } from "../../Constants";
 
 /**
  * What a selected facility has actually been doing: how hard it has run, what a MWh out of it
@@ -373,6 +373,8 @@ export default function FacilityDetails(props: Props): React.JSX.Element {
     price !== undefined && props.game
       ? Math.max(0, price - currentCash(props.game))
       : 0;
+  const weatherDriven =
+    facility.fuel && WEATHER_DEPENDENT_FUELS.includes(facility.fuel);
   const priority =
     props.game?.facilities.findIndex((f) => f.id === facility.id) ?? -1;
   const ageYears = facilityAgeYears(facility, date.minute);
@@ -487,9 +489,13 @@ export default function FacilityDetails(props: Props): React.JSX.Element {
             )}
             {!permanentlyShutdown && priority >= 0 && props.game && (
               <Stat
-                label="Dispatch order"
+                label={weatherDriven ? "Output" : "Dispatch list position"}
                 entry={MANUAL_ENTRY.PRIORITIZING_GENERATORS}
-                value={`${priority + 1} of ${props.game.facilities.length}`}
+                value={
+                  weatherDriven
+                    ? "Weather-driven"
+                    : `${priority + 1} of ${props.game.facilities.length}`
+                }
               />
             )}
             {storage && storage.peakW > 0 && !permanentlyShutdown && (
@@ -508,7 +514,7 @@ export default function FacilityDetails(props: Props): React.JSX.Element {
             )}
             {!storage && !permanentlyShutdown && facility.spinMinutes > 0 && (
               <Stat
-                label="Startup time"
+                label="Ramp to rated power"
                 entry={MANUAL_ENTRY.RAMP_RATE}
                 value={`${formatNumber(facility.spinMinutes)} min`}
               />

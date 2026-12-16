@@ -88,7 +88,7 @@ for (const theme of ["light"] as const) {
       path: testInfo.outputPath(`comparison-${theme}.png`),
     });
     // The estimate always shows the end of the program, so no toggle is needed.
-    await expect(dialog).toContainText("Estimated demand · Jan 2024");
+    await expect(dialog).toContainText("Estimated demand and costs · Jan 2024");
     await expect(apply).toBeEnabled({ timeout: 30000 });
     await apply.click();
     await expect(scheduled).toBeVisible();

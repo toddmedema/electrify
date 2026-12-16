@@ -300,7 +300,7 @@ export default function RateControls({ game, onDelta }: RateControlsProps) {
     return formatted;
   };
   const rateSummary = investor
-    ? `Rate ${formatRateSpoken(game.dollarsPerkWh)} per kilowatt-hour; market rate ${formatRateSpoken(marketRate)}; projected customers ${formattedCustomerChange} next month.`
+    ? `Rate ${formatRateSpoken(game.dollarsPerkWh)} per kilowatt-hour; market rate ${formatRateSpoken(marketRate)}; projected customer change ${formattedCustomerChange} next month.`
     : `Rate ${formatRateSpoken(game.dollarsPerkWh)} per kilowatt-hour; target ${formatRateSpoken(targetRate)}; ${following ? "adjusting with inflation each January; " : ""}${hasEstimate ? `estimated rate score ${formattedRateScore} over the next year at this rate` : "calculating the rate score"}. You earn ${PUBLIC_RATE_POINTS_PER_CENT} points for each ${scoringIncrement} below the target and lose ${PUBLIC_RATE_POINTS_PER_CENT} for each ${scoringIncrement} above it, weighted by the coming year's share of lifetime sales.`;
   const rateScoreClass = `insightsRateScore ${
     rateScore(game.dollarsPerkWh) > 0
@@ -327,7 +327,9 @@ export default function RateControls({ game, onDelta }: RateControlsProps) {
       </span>
       {investor ? (
         <span className="insightsRateMetric insightsRateMetricCustomers">
-          <span className="insightsRateMetricLabel">Customers/mo</span>
+          <span className="insightsRateMetricLabel">
+            Customer change next month
+          </span>
           <strong className="insightsRateMetricValue">
             {formattedCustomerChange}
           </strong>
@@ -406,7 +408,7 @@ export default function RateControls({ game, onDelta }: RateControlsProps) {
               <>
                 {formatRateAxis(rate)}/kWh
                 <br />
-                Customers/mo {customerPreview(rate)}
+                Customer change next month {customerPreview(rate)}
               </>
             ) : !hasEstimate ? (
               `${formatRateAxis(rate)}/kWh`
@@ -416,7 +418,7 @@ export default function RateControls({ game, onDelta }: RateControlsProps) {
           }
           getAriaValueText={(rate) =>
             investor
-              ? `${formatRateSpoken(rate)} per kilowatt-hour, projected customers ${customerPreview(rate)} next month`
+              ? `${formatRateSpoken(rate)} per kilowatt-hour, projected customer change ${customerPreview(rate)} next month`
               : !hasEstimate
                 ? `${formatRateSpoken(rate)} per kilowatt-hour`
                 : `${formatRateSpoken(rate)} per kilowatt-hour${following && rate === targetRate ? ", matches target" : ""}, rate score ${formatRateScore(rateScore(rate))} over the next year`

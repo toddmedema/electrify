@@ -229,7 +229,23 @@ test("stale and failed worker results cannot enable Apply, and closing terminate
   expect(failure.preventDefault).toHaveBeenCalled();
   expect(screen.getByRole("alert")).toHaveTextContent("Couldn't estimate");
   expect(apply).toBeDisabled();
+  fallback.mockClear();
+  act(() => {
+    store.dispatch(setPlanningMonth(100));
+  });
+  act(() => {
+    jest.advanceTimersByTime(250);
+  });
+  act(() => {
+    workers[workers.length - 1].onerror!(failure);
+  });
+  expect(fallback).not.toHaveBeenCalled();
+  expect(apply).toBeDisabled();
   fallback.mockRestore();
+  act(() => {
+    store.dispatch(setPlanningMonth(0));
+  });
+  expect(screen.getByText(/cannot change demand in Jan 2020/)).toBeVisible();
   moveWindow();
   act(() => {
     workers[workers.length - 1].onmessage!({ data: { result } });
@@ -587,7 +603,9 @@ test("the completion preview is capped at the run's last month", () => {
     screen.getByRole("button", { name: "Rooftop solar rebates · Not started" }),
   );
   expect(fact("Duration")).toBe("48 monthsEnds after this run");
-  expect(screen.getByText("Estimated demand · Dec 2035")).toBeInTheDocument();
+  expect(
+    screen.getByText("Estimated demand and costs · Dec 2035"),
+  ).toBeInTheDocument();
   view.unmount();
 });
 
@@ -694,6 +712,8 @@ test("a later campaign term previews an efficiency program on its continuous clo
     screen.queryByText(/This run ends before another program change/),
   ).toBeNull();
   expect(
-    screen.getByRole("heading", { name: "Estimated demand · Jan 1986" }),
+    screen.getByRole("heading", {
+      name: "Estimated demand and costs · Jan 1986",
+    }),
   ).toBeVisible();
 });

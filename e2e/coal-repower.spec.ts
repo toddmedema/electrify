@@ -72,9 +72,9 @@ for (const theme of ["light"] as const) {
     await expect(facts.filter({ hasText: "Variable Costs" })).toContainText(
       /\$[\d.]+[kM]?\/MWh → \$[\d.]+[kM]?\/MWh/,
     );
-    await expect(facts.filter({ hasText: "Startup time" })).toContainText(
-      /\d+ min → 90 min/,
-    );
+    await expect(
+      facts.filter({ hasText: "Ramp to rated power" }),
+    ).toContainText(/\d+ min → 90 min/);
     const chart = dialog.getByRole("img", {
       name: /^Estimated monthly lowest supply margin with and without conversion/,
     });
@@ -110,9 +110,9 @@ for (const theme of ["light"] as const) {
 
     await peaker.click();
     await expect(dialog).toHaveAccessibleName("Convert to Natural Gas Peaker?");
-    await expect(facts.filter({ hasText: "Startup time" })).toContainText(
-      /\d+ min → 10 min/,
-    );
+    await expect(
+      facts.filter({ hasText: "Ramp to rated power" }),
+    ).toContainText(/\d+ min → 10 min/);
     await expect(dialog).toContainText("4 months");
     await expect(margin).toContainText(quantifiedMargin, {
       timeout: 20_000,

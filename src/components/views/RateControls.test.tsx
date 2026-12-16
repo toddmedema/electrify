@@ -53,14 +53,16 @@ test("shows pricing and the market benchmark without a customer-program requirem
   renderRates(3);
   const pricing = screen.getByRole("region", { name: "Electricity pricing" });
   expect(pricing).toHaveAccessibleDescription(
-    /projected customers .* next month/i,
+    /projected customer change .* next month/i,
   );
   expect(within(pricing).getByText("Market")).toBeInTheDocument();
-  expect(within(pricing).getByText("Customers/mo")).toBeInTheDocument();
+  expect(
+    within(pricing).getByText("Customer change next month"),
+  ).toBeInTheDocument();
   expect(screen.getByRole("slider")).toBeVisible();
   expect(screen.getByRole("slider")).toHaveAttribute(
     "aria-valuetext",
-    expect.stringContaining("projected customers"),
+    expect.stringContaining("projected customer change"),
   );
 });
 

@@ -189,6 +189,19 @@ export default function InsightsFinances({
 
   return (
     <div className="insightsFinances">
+      {planningMonth !== undefined && !pinnedFigures && (
+        <section aria-label="Pinned month finances">
+          <Typography component="h3" variant="subtitle2">
+            {MONTHS[planningMonth % 12]}{" "}
+            {game.startingYear + Math.floor(planningMonth / 12)}
+          </Typography>
+          <span role="status">
+            {projectionCurrent
+              ? "Figures unavailable for this month."
+              : "Updating forecast…"}
+          </span>
+        </section>
+      )}
       {pinned && pinnedFigures && (
         <section aria-label="Pinned month finances">
           <Typography component="h3" variant="subtitle2">

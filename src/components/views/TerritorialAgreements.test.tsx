@@ -47,7 +47,8 @@ it("shows trade rules only once both tiles are connected", () => {
   expect(screen.queryByLabelText("Buying")).toBeNull();
   rerender(show(true));
   expect(screen.getByText("Line limit 30MW")).toBeVisible();
-  expect(screen.getByText("Up to 8MW")).toBeVisible();
+  expect(screen.getByText("Reported surplus or exports")).toBeVisible();
+  expect(screen.getByText("8MW")).toBeVisible();
   expect(screen.getByLabelText("Buying")).toBeVisible();
   expect(screen.getByLabelText("Selling")).toBeVisible();
 });

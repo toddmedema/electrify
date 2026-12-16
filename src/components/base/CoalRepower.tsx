@@ -111,7 +111,7 @@ export function CoalRepowerReview({
         },
         {
           concept: "time",
-          label: "Startup time",
+          label: "Ramp to rated power",
           value: `${facility.spinMinutes} min → ${target.spinMinutes} min`,
         },
         {

@@ -65,8 +65,12 @@ describe("InsightsFinances", () => {
     ).toHaveTextContent(/Jul.*2019.*Forecast/);
     view.rerender(pane(false));
     expect(
-      screen.queryByRole("region", { name: "Pinned month finances" }),
-    ).toBeNull();
+      screen.getByRole("region", { name: "Pinned month finances" }),
+    ).toHaveTextContent(/Jul.*2019.*Updating/);
+    view.rerender(pane(true));
+    expect(
+      screen.getByRole("region", { name: "Pinned month finances" }),
+    ).toHaveTextContent(/Jul.*2019.*Forecast/);
   });
   it("names a partial year and does not add a recorded month twice", () => {
     render(

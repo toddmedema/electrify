@@ -386,6 +386,9 @@ describe("weather resilience details", () => {
       trackerHailDamageFactor: 0.5,
     };
     showDetails(game, solar);
+    expect(screen.getByRole("region", { name: "Operation" })).toHaveTextContent(
+      "Weather-driven",
+    );
     expect(section()).toHaveTextContent(
       "Solar trackersAbout 20% more energy a year, mostly in the morning and evening.",
     );
@@ -763,10 +766,12 @@ it("ties available hours to current charge and priority to fleet order", () => {
   const operation = screen.getByRole("region", { name: "Operation" });
   expect(operation).toHaveTextContent("At rated power1.5 h");
   expect(operation).toHaveTextContent(
-    `Dispatch order${game.facilities.indexOf(storage) + 1} of ${game.facilities.length}`,
+    `Dispatch list position${game.facilities.indexOf(storage) + 1} of ${game.facilities.length}`,
   );
   expect(
-    within(operation).getByRole("button", { name: "What is dispatch order?" }),
+    within(operation).getByRole("button", {
+      name: "What is dispatch list position?",
+    }),
   ).toHaveAttribute("data-manual-entry", MANUAL_ENTRY.PRIORITIZING_GENERATORS);
 });
 
