@@ -463,7 +463,12 @@ test("plans a project from a connected tile inspector", async ({ page }) => {
   await expect(
     surface.getByRole("heading", { name: "20MW Wind" }),
   ).toBeVisible();
-  await expect(surface.getByRole("button", { name: "Cash" })).toBeVisible();
+  await expect(
+    surface.getByRole("button", { name: "With cash", exact: true }),
+  ).toHaveAttribute("aria-pressed", "true");
+  await expect(
+    surface.getByRole("button", { name: "Cash", exact: true }),
+  ).toBeVisible();
   await expect(
     network.locator(`[data-map-target="${tile.id}"]`),
   ).toHaveAttribute("aria-pressed", "true");

@@ -332,6 +332,13 @@ for (const theme of ["light", "dark"] as const) {
       Math.max(0, element.scrollWidth - element.clientWidth),
     );
     expect(toolbarOverflow).toBeLessThanOrEqual(1);
+    const icons = viewportToolbar
+      .locator(".insightsViewportButtons")
+      .getByRole("button");
+    await expect(icons).toHaveCount(5);
+    await expect(
+      viewportToolbar.getByRole("button", { name: /^Track a month/ }),
+    ).toBeInViewport({ ratio: 1 });
     const viewportButtonBoxes = viewportControlBoxes;
     expect(
       viewportButtonBoxes.every((box) =>
@@ -341,9 +348,8 @@ for (const theme of ["light", "dark"] as const) {
       ),
     ).toBe(true);
     if (testInfo.project.name.startsWith("mobile-")) {
-      viewportControlBoxes.forEach((box) =>
-        expect(box!.width).toBeCloseTo(44, 0),
-      );
+      for (const icon of await icons.all())
+        expect((await icon.boundingBox())!.width).toBeCloseTo(44, 0);
     }
     await expect(
       viewportToolbar.locator(".insightsViewportDate"),
