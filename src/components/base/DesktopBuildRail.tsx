@@ -218,6 +218,7 @@ export default function DesktopBuildRail({
   buildGuide,
   busy,
   focusRequest,
+  onFocusHandled,
   pinned,
   onTogglePin,
   onGeneratorPowerCommit,
@@ -233,6 +234,7 @@ export default function DesktopBuildRail({
   buildGuide?: TutorialBuildGuide;
   busy: boolean;
   focusRequest: number;
+  onFocusHandled?: () => void;
   pinned?: boolean;
   onTogglePin?: () => void;
   onGeneratorPowerCommit?: (watts: number) => void;
@@ -639,8 +641,9 @@ export default function DesktopBuildRail({
     if (focusRequest) {
       dismiss();
       rail.current?.focus({ preventScroll: true });
+      onFocusHandled?.();
     }
-  }, [focusRequest, dismiss]);
+  }, [focusRequest, dismiss, onFocusHandled]);
   React.useEffect(() => {
     if (busy) dismiss();
   }, [busy, dismiss]);

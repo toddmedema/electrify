@@ -99,6 +99,25 @@ for (const scenario of [106, 107]) {
       const scenarioTool = page
         .locator("#appbar:visible")
         .getByRole("button", { name: "Scenario", exact: true });
+      const dock = page.getByRole("navigation", { name: "Game actions" });
+      for (const action of (await dock.getByRole("button").all()).reverse()) {
+        await expect(action).toBeFocused();
+        await page.keyboard.press("Shift+Tab");
+      }
+      // Map and header controls vary by scenario. Stop if focus leaves the workspace.
+      for (
+        let tab = 0;
+        tab < 32 &&
+        !(await scenarioTool.evaluate(
+          (button) => button === document.activeElement,
+        ));
+        tab++
+      ) {
+        await expect(
+          page.locator(".gameStage :focus, #appbar :focus"),
+        ).toHaveCount(1);
+        await page.keyboard.press("Shift+Tab");
+      }
       await expect(scenarioTool).toBeFocused();
       await page.keyboard.press("Enter");
       await expect(scenarioTool).toHaveAttribute("aria-expanded", "true");

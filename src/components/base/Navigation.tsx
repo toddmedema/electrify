@@ -50,6 +50,7 @@ export function HeaderTools({
   openTools: GameTool[];
   onToggle: (tool: GameTool) => void;
 }) {
+  const { labelId, buttonLabels, dockLabels } = useDockLabels<HTMLDivElement>();
   const actions = useAppSelector(selectTutorialActions);
   const tutorial = useAppSelector(
     ({ game }) =>
@@ -66,6 +67,7 @@ export function HeaderTools({
       className="gameStatusTools"
       role="group"
       aria-label="Game status tools"
+      {...dockLabels}
     >
       {visible.map((tool) => {
         const events = tool.id === "EVENTS";
@@ -78,9 +80,15 @@ export function HeaderTools({
         return (
           <Tooltip
             key={tool.id}
+            open={labelId === tool.triggerId}
+            disableHoverListener
+            disableFocusListener
+            disableTouchListener
+            disableInteractive
             title={status ? `${tool.label} · ${status}` : tool.label}
           >
             <IconButton
+              {...buttonLabels}
               id={tool.triggerId}
               className={events ? "mapEventStatus" : "mapScenarioStatus"}
               color="primary"
@@ -108,9 +116,6 @@ export function HeaderTools({
                   tool.icon
                 )}
               </Badge>
-              <span className="statusToolLabel" aria-hidden>
-                {tool.label}
-              </span>
               {status && (
                 <span className="srOnly" id="eventStatusLabel">
                   {status}
@@ -140,6 +145,7 @@ export default function Navigation({
   const tutorialActions = useAppSelector(selectTutorialActions);
   const { labelId, fromTouch, buttonLabels, dockLabels } = useDockLabels();
   const tutorialDock = !!tutorialActions;
+  const showLabels = window.electrifyCouch?.role !== "seat";
   const tools = GAME_TOOLS.filter(
     (tool) =>
       !headerTools.includes(tool) &&
@@ -186,9 +192,11 @@ export default function Navigation({
               onClick={() => onToggle(tool.id)}
             >
               {tool.icon}
-              <span className="gameDockLabel" aria-hidden>
-                {tool.label}
-              </span>
+              {showLabels && (
+                <span className="gameDockLabel" aria-hidden>
+                  {tool.label}
+                </span>
+              )}
             </Button>
           </Tooltip>
         );

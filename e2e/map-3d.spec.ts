@@ -2343,6 +2343,15 @@ test("tile inspection shares the desktop window stack", async ({
     exact: true,
   });
   await page.getByRole("button", { name: "Fleet", exact: true }).click();
+  // Keep Burlington accessible between Fleet on the left and Trade on the right.
+  const initial = (await fleet.boundingBox())!;
+  await dragWindow(
+    page,
+    fleet.getByRole("heading", { name: "Fleet", exact: true }),
+    -initial.x,
+    0,
+  );
+  await fleet.getByRole("button", { name: "Pin Fleet" }).click();
   await page.getByRole("button", { name: "Trade", exact: true }).click();
   const fleetBounds = await fleet.boundingBox();
   const agreementsBounds = await agreements.boundingBox();

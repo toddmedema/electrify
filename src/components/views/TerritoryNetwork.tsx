@@ -270,6 +270,7 @@ function TileNetwork(props: Props) {
     !reviewingBuildOpening &&
     !guidedBuildHidden;
   const [railFocusRequest, setRailFocusRequest] = React.useState(0);
+  const consumeRailFocus = React.useCallback(() => setRailFocusRequest(0), []);
   const [railSite, setRailSite] = React.useState<TerritoryTileId>();
   const [projectPending, setProjectPending] = React.useState(false);
   const [selected, setSelected] = useToolState<TerritoryMapTileKey | undefined>(
@@ -789,6 +790,7 @@ function TileNetwork(props: Props) {
     if (!selection) {
       clearProject();
       setSelected(inspected);
+      if (!keepRail) restoreToolTriggerFocus(buildTrigger());
       return;
     }
     retryFailedProjectLoad();
@@ -837,6 +839,7 @@ function TileNetwork(props: Props) {
           buildGuide={buildGuide}
           busy={projectPending || pendingIds.size > 0}
           focusRequest={railFocusRequest}
+          onFocusHandled={consumeRailFocus}
           pinned={railPinned}
           onTogglePin={
             tutorialActions

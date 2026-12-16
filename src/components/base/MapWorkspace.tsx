@@ -498,6 +498,9 @@ export default function MapWorkspace({
                 className="gameWorkspace"
                 data-map-workspace="true"
                 data-persistent-map="true"
+                data-mission-overlay={
+                  windows.length === 0 && !building && !projectCoversTool
+                }
                 data-desktop-map={desktopMap || undefined}
                 data-map-windows={floating || undefined}
                 data-compact-dock={effectiveWidth < 700}

@@ -1012,7 +1012,10 @@ test("an open tile keeps Trade waiting until Fleet is revealed", async ({
     name: "Close Trade",
     exact: true,
   });
-  if (floating) await action(page, "Fleet");
+  if (floating) {
+    await action(page, "Fleet");
+    await fleet.getByRole("button", { name: "Pin Fleet" }).click();
+  }
   await signValleyAgreement(page);
   if (!floating) await closeAgreements.click();
   await tutorialMap(page)

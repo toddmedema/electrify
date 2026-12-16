@@ -15,16 +15,7 @@
   inline-size: 40px;
   block-size: 40px;
 
-  flex-direction: column;
   border-radius: 8px;
-  min-inline-size: max-content;
-  padding: 2px;
-
-  .statusToolLabel {
-    font-size: var(--font-size-caption);
-    line-height: 1rem;
-    font-weight: 600;
-  }
 
   &[aria-expanded="true"] {
     background-color: var(--bg-selected);
@@ -314,11 +305,24 @@ html[data-couch-seat] #appbar #topbar {
     padding-left: 16px;
   }
 
-  // A separate event or mission warning keeps its own row and tap target.
+  // While a tool covers the map, keep its compact mission readout beside grid status.
   @container phone-appbar (min-width: 22rem) {
-    #appbar .gameStatusBar:has(.missionSummary):not(:has(.missionRiskButton)) {
+    .gameWorkspace[data-mission-overlay="false"]
+      #appbar
+      .gameStatusBar:has(.missionSummary):not(:has(.missionRiskButton)) {
       display: grid;
-      grid-template-columns: minmax(0, 3fr) minmax(0, 2fr);
+      grid-template-columns: minmax(0, 3fr) minmax(0, 2fr) auto;
+
+      .missionSummary {
+        grid-column: 2;
+        grid-row: 1;
+      }
+
+      .gameStatusTools {
+        grid-column: 3;
+        margin-inline: 0;
+      }
+
       column-gap: 8px;
       padding-inline: max(16px, env(safe-area-inset-left))
         max(16px, env(safe-area-inset-right));
@@ -363,23 +367,9 @@ html[data-couch-seat] #appbar #topbar {
       }
     }
   }
-
-  #appbar .gameStatusBar .gameStatusTools {
-    grid-column: 1 / -1;
-    margin-inline: 8px;
-
-    .MuiIconButton-root {
-      flex: 1 1 0;
-      min-inline-size: 44px;
-      block-size: auto;
-      min-block-size: 44px;
-      flex-flow: row wrap;
-      gap: 0 8px;
-    }
-  }
 }
 
-@media (min-width: 600px) and (max-width: 699px) {
+@media (max-width: 699px) {
   #appbar .gameStatusBar:has(.gameStatusTools) {
     display: grid;
     grid-template-columns: minmax(0, 1fr) auto;
@@ -393,10 +383,56 @@ html[data-couch-seat] #appbar #topbar {
       grid-column: 2;
       grid-row: 1;
       justify-self: end;
+      margin-inline-end: max(8px, env(safe-area-inset-right));
     }
     .missionSummary {
       grid-column: 1/-1;
       grid-row: 2;
+    }
+  }
+}
+
+// Keep the same focusable control as the map is covered and uncovered.
+.gameWorkspace[data-mission-overlay="true"] #appbar {
+  z-index: 5;
+
+  .missionSummary:not(:has(.missionRiskButton)) {
+    min-height: 0;
+    padding: 0;
+    border: 0;
+  }
+
+  .missionRiskEvent.MuiButton-root:hover,
+  .gameStatusBar .missionSummaryMonths.MuiButton-root:hover {
+    background: var(--bg-selected);
+  }
+
+  .gameStatusBar .missionSummaryMonths.MuiButton-root {
+    position: absolute;
+    z-index: 5;
+    top: calc(100% + 12px);
+    right: max(16px, env(safe-area-inset-right));
+    max-width: min(320px, 60%);
+    margin: 0;
+    padding: 8px 12px;
+    border: 1px solid var(--border-subtle);
+    border-radius: var(--radius-lg);
+    background: var(--bg-raised);
+    box-shadow: 0 2px 8px var(--shadow-ring);
+    text-align: right;
+
+    .missionSummaryHeadline {
+      color: var(--font-color-primary);
+      white-space: normal;
+      overflow-wrap: anywhere;
+      display: -webkit-box;
+      -webkit-box-orient: vertical;
+      -webkit-line-clamp: 2;
+    }
+    @media (max-width: 599px) {
+      padding: 4px 8px;
+      top: calc(100% + 8px);
+      right: max(8px, env(safe-area-inset-right));
     }
   }
 }

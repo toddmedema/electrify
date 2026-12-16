@@ -9,10 +9,10 @@ const MOVE_TOLERANCE_PX = 10;
  * `fromTouch` says the label came from that preview: a mouse or keyboard focus suggests a
  * physical keyboard is at hand, so only those labels are worth a keyboard shortcut.
  */
-export default function useDockLabels() {
+export default function useDockLabels<T extends HTMLElement = HTMLElement>() {
   const [labelId, setLabelId] = React.useState<string>();
   const [fromTouch, setFromTouch] = React.useState(false);
-  const dockRef = React.useRef<HTMLElement>(null);
+  const dockRef = React.useRef<T>(null);
   const timer = React.useRef<ReturnType<typeof setTimeout>>();
   const gesture = React.useRef<{
     pointerId: number;
@@ -40,7 +40,7 @@ export default function useDockLabels() {
   const labelAt = (x: number, y: number) => {
     const button = document
       .elementFromPoint(x, y)
-      ?.closest<HTMLButtonElement>(".gameDockAction");
+      ?.closest<HTMLButtonElement>("button[id]");
     setLabelId(
       button && dockRef.current?.contains(button) ? button.id : undefined,
     );

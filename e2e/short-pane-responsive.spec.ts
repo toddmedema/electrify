@@ -6,7 +6,10 @@ test("a live resize switches tablet, foldable and desktop game controls", async 
 }, info) => {
   test.skip(info.project.name !== "desktop-chromium");
   await page.emulateMedia({ reducedMotion: "reduce" });
-  await page.addInitScript(() => localStorage.setItem("audioEnabled", "false"));
+  await page.addInitScript(() => {
+    localStorage.setItem("audioEnabled", "false");
+    localStorage.setItem("buildRailPinned", "true");
+  });
   await page.goto("/?scenario=106");
   await page.getByRole("button", { name: "Start game", exact: true }).click();
 
