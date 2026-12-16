@@ -763,7 +763,9 @@ it("reviews the forest's exact Solar maximum and price without choosing another 
   );
   expect(catalogue()).not.toHaveTextContent("Before site costs");
   fireEvent.click(review);
-  expect(surface()).toHaveTextContent("Solar · 75MW");
+  expect(
+    within(surface()).getByRole("heading", { name: "75MW Solar" }),
+  ).toBeVisible();
   inspect(tiles.plains);
   expect(screen.getByTestId(`tile-${tiles.forest}`)).toHaveAttribute(
     "aria-pressed",
