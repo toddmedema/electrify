@@ -1,3 +1,4 @@
+import { legacyMonthOffset } from "../../helpers/LegacyCampaign";
 import "./CustomerPrograms.scss";
 import { useMoney } from "../base/CurrencyContext";
 import {
@@ -797,7 +798,8 @@ export function ProgramsScreen({
   const policiesOn = policyAvailable(game);
   const cash = currentCash(game);
   const effective = game.date.monthsElapsed + 1;
-  const end = activeScenario(game)?.durationMonths ?? 0;
+  const end =
+    legacyMonthOffset(game) + (activeScenario(game)?.durationMonths ?? 0);
   const programs = game.policies?.programs ?? emptyPolicies().programs;
   const policy = selected;
   const current = policy ? programs[policy] : undefined;
