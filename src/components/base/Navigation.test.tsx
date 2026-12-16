@@ -71,9 +71,9 @@ describe("Navigation", () => {
     );
   });
   it.each([false, true])(
-    "shows persistent action labels (couch: %s)",
-    (couch) => {
-      if (couch)
+    "names all dock actions and shows persistent text outside split seats (seat: %s)",
+    (seat) => {
+      if (seat)
         window.electrifyCouch = {
           role: "seat",
           seatId: "local-p1",
@@ -83,10 +83,11 @@ describe("Navigation", () => {
           post: () => {},
         };
       renderNavigation();
-      for (const name of ["Build", "Programs", "Insights"]) {
+      for (const name of ["Build", "Fleet", "Trade", "Programs", "Insights"]) {
         const button = screen.getByRole("button", { name });
         expect(button).toHaveAccessibleName(name);
-        expect(button).toHaveTextContent(name);
+        if (seat) expect(button).toHaveTextContent(/^$/);
+        else expect(button).toHaveTextContent(name);
       }
     },
   );
