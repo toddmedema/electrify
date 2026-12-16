@@ -295,9 +295,10 @@ export function projectReview(
     connects && connects.minute > construction.online.minute
       ? connects
       : construction.online;
-  const buildKey = connects
-    ? JSON.stringify([construction.key, connects.year, connects.month])
-    : construction.key;
+  const buildKey =
+    connects && !game.multiplayer?.territorial
+      ? JSON.stringify([construction.key, connects.year, connects.month])
+      : construction.key;
   return {
     terms: construction.terms,
     interestRate: construction.interestRate,

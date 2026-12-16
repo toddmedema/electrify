@@ -29,6 +29,7 @@ import {
   type TerritorialState,
   multiplayerBuildAvailability,
   multiplayerClaimQuote,
+  multiplayerClaimReceipt,
   multiplayerHydroAvailability,
   withMultiplayerProjectClaims,
 } from "../helpers/MultiplayerTerritory";
@@ -2398,11 +2399,7 @@ export const gameSlice = createSlice({
         )
           return;
         tick.cash -= quote.price;
-        territorial.claims.push({
-          tileId: quote.tileId,
-          minute: state.date.minute,
-          price: quote.price,
-        });
+        territorial.claims.push(multiplayerClaimReceipt(state, quote));
         refreshInterestRate(state, tick.cash);
         state.timeline = reforecastSupply(state, { simulated: true });
         logGameEvent(state, "BUILD", "Claimed land tile");
@@ -2999,11 +2996,7 @@ function applyBuildFacility(
   const instant = state.multiplayer?.buildingStartingGrid === true;
   if (claim && territorial) {
     now.cash -= claim.price;
-    territorial.claims.push({
-      tileId: claim.tileId,
-      price: claim.price,
-      minute: state.date.minute,
-    });
+    territorial.claims.push(multiplayerClaimReceipt(state, claim));
   }
   logGameEvent(
     state,

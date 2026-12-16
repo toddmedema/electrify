@@ -26,12 +26,9 @@ export function mapConnectionMode(game: GameType): MapConnectionMode {
   return game.multiplayer?.territorial ? "territorial" : "regional";
 }
 
-/** A co-op claim is immediate, so only a regional connection carries a build time. */
 export type MapConnectionQuote =
   | RegionalConnectionQuote
-  | (NonNullable<ReturnType<typeof multiplayerClaimQuote>> & {
-      buildMonths?: undefined;
-    });
+  | NonNullable<ReturnType<typeof multiplayerClaimQuote>>;
 
 export const mapConnectionQuote = (
   game: GameType,

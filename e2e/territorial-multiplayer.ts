@@ -108,9 +108,21 @@ export async function claimToPeerBorder(
     const target = await selectTerritoryMapTile(page, tiles.get(id)!, map);
     const claim = surface.getByRole("button", { name: /^Connect \(/ });
     await expect(claim).toBeEnabled();
+    await expect(claim).toHaveAccessibleName(
+      opening.multiplayer?.buildingStartingGrid
+        ? /· Instant$/
+        : /· [1-6] months?$/,
+    );
     if (index === 0) await beforeFirstClaim?.(surface);
     await claim.click();
     await expect(target).toHaveAttribute("data-owned", "true");
+    if (opening.multiplayer?.buildingStartingGrid) {
+      await expect(target).not.toHaveAttribute(
+        "data-connection-building",
+        "true",
+      );
+    } else
+      await expect(target).toHaveAttribute("data-connection-building", "true");
     if (await surface.isVisible()) await closeTileSurface(surface);
   }
 }

@@ -613,7 +613,7 @@ function TileNetwork(props: Props) {
     return hideProject;
   }, [projectVisible, showProject, hideProject, dismissProject]);
   const projectPricingKey = mapProject
-    ? `${signature(game)}|${game.interestRate}|${JSON.stringify(views.map(({ tile }) => territoryMapTileKey(tile)))}|${JSON.stringify(game.multiplayer?.tileOwners)}|${game.multiplayer?.territorial?.claims.length ?? 0}`
+    ? `${signature(game)}|${!!game.multiplayer?.buildingStartingGrid}|${game.interestRate}|${JSON.stringify(views.map(({ tile }) => territoryMapTileKey(tile)))}|${JSON.stringify(game.multiplayer?.tileOwners)}|${game.multiplayer?.territorial?.claims.length ?? 0}`
     : undefined;
   const projectSites = React.useMemo(
     () =>
@@ -1024,8 +1024,12 @@ function TileNetwork(props: Props) {
                 {pendingIds.has(tile.id)
                   ? "Connecting…"
                   : `Connect (${formatPurchasePrice(quote.price)})`}
+                {!pendingIds.has(tile.id) &&
+                  territorial &&
+                  quote.buildMonths !== undefined &&
+                  ` · ${formatConnectionDuration(quote.buildMonths)}`}
               </Button>
-              {quote.buildMonths !== undefined && (
+              {!territorial && quote.buildMonths !== undefined && (
                 <Typography variant="body2">
                   {formatConnectionDuration(quote.buildMonths)} to connect
                 </Typography>
@@ -1179,9 +1183,7 @@ function TileNetwork(props: Props) {
                   props.onAgreements?.(peer.id);
                 }}
               >
-                {peer.border && !peer.endpoints
-                  ? "Review connection"
-                  : "View connection"}
+                View connection
               </Button>
             )}
           </div>
