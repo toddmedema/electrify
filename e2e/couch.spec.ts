@@ -896,8 +896,25 @@ test(
     });
     await startCouch(page, couch, { seed: 314159 });
     const calendar = page.locator(".couchCalendar");
+    await couch.setConnected({ "303": true });
     await calendar.hover();
     await expect(calendar).not.toHaveCSS("cursor", "none");
+
+    const spare = "Unassigned controller leaves the pointer visible";
+    await test.step(spare, async () => {
+      await couch.input({ "303": ["build"] });
+      await expect(calendar).not.toHaveCSS("cursor", "none");
+      await couch.input({}, [], {
+        "303": { sticks: { leftStick: { x: 1, y: 0 } } },
+      });
+      await expect(calendar).not.toHaveCSS("cursor", "none");
+      await couch.input({}, [], { "303": { dpadHorizontal: 1 } });
+      await expect(calendar).not.toHaveCSS("cursor", "none");
+      await test.info().attach(`repair-proof:${spare}`, {
+        body: "passed",
+        contentType: "text/plain",
+      });
+    });
 
     await couch.input({ "101": ["build"] });
     const build = (seat: Page) =>
