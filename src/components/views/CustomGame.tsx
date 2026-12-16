@@ -49,6 +49,7 @@ import DifficultyPicker from "../base/DifficultyPicker";
 import CoopBrowseBar, {
   CoopStartButton,
   SetupHeaderActions,
+  type FirstYearStatus,
 } from "../base/CoopBrowseBar";
 import { CityType, getCities, initCities } from "../../data/Cities";
 import { GENERATORS, STORAGE } from "../../data/Facilities";
@@ -76,6 +77,7 @@ import {
   CustomGameForecastRequest,
   CustomGameForecastResponse,
   YearOneOutlook,
+  firstYearRequirement,
 } from "../../helpers/CustomGameForecast";
 import { getDateFromMinute } from "../../helpers/DateTime";
 import { getScenarioLocation } from "../../helpers/Locations";
@@ -131,6 +133,13 @@ export type Props = StateProps & DispatchProps;
 // there is no limit - the weather forecast and the price projection both run indefinitely, so a
 // 2100 start just plays eighty years of projection - and this is simply as far ahead as seemed
 // worth offering. Stepped by decade because a dropdown is the wrong control for 121 rows.
+
+/** One forecast, and the per-seat outlooks a co-op regional match adds. */
+type YearOneForecast = Extract<
+  CustomGameForecastResponse,
+  { outlook: YearOneOutlook }
+>;
+
 const LATEST_STARTING_YEAR = 2100;
 const STARTING_YEAR_STEP = 10;
 const STARTING_YEARS = Array.from(
@@ -146,13 +155,13 @@ const FORECAST_DEBOUNCE_MS = 250;
 // One worker for the whole setup screen, since each one has to load the simulation data first
 const FORECAST_WORKER: WorkerRequestOptions<
   CustomGameForecastResponse,
-  YearOneOutlook
+  YearOneForecast
 > = {
   // Called through, so tests can replace the client's factory
   createWorker: () => createCustomGameForecastWorker(),
   debounceMs: FORECAST_DEBOUNCE_MS,
   reuseWorker: true,
-  read: (data) => ("outlook" in data ? { result: data.outlook } : undefined),
+  read: (data) => ("outlook" in data ? { result: data } : undefined),
 };
 
 // The same worker pattern sizes the opening fleet; it is quick once simulation data is loaded.
@@ -172,7 +181,7 @@ type OutlookState =
   | { status: "loading" }
   | { status: "invalid" }
   | { status: "error" }
-  | { status: "ready"; outlook: YearOneOutlook };
+  | { status: "ready"; outlook: YearOneForecast };
 
 // The option nearest a value, used to keep the player's position in a list when the era under it
 // moves.
@@ -510,6 +519,14 @@ export default function CustomGame(props: Props): React.JSX.Element {
     coop &&
     (guest ? guestLocations?.length === 0 : citiesLoading || !plannedLocations);
 
+  // The match's starting cities, for a first-year forecast per seat: the host quotes the
+  // assignment it will make, and each guest receives the host's.
+  const seatLocations = React.useMemo(() => {
+    if (!coop || local) return undefined;
+    const seats = guest ? guestLocations : plannedLocations;
+    return seats?.length ? [...seats] : undefined;
+  }, [coop, local, guest, guestLocations, plannedLocations]);
+
   // Retained plants use the selected year's technology limits and their actual capacities.
   // Conventional Hydro is checked against individual sites above.
   const claimedSites: Array<{ name: string }> = [];
@@ -627,7 +644,9 @@ export default function CustomGame(props: Props): React.JSX.Element {
       ? undefined
       : {
           // Anything that changes the scenario is a new request
-          key: game.difficulty,
+          key: `${game.difficulty}:${(seatLocations ?? [])
+            .map((city) => city.id)
+            .join(",")}`,
           scope: scenario,
           message: (requestId: number): CustomGameForecastRequest => ({
             requestId,
@@ -638,6 +657,7 @@ export default function CustomGame(props: Props): React.JSX.Element {
             },
             difficulty: game.difficulty,
             seed: scenario.seed ?? previewSeed.current,
+            ...(seatLocations && { seatLocations }),
           }),
         },
     FORECAST_WORKER,
@@ -652,6 +672,42 @@ export default function CustomGame(props: Props): React.JSX.Element {
         : forecast.status === "ready"
           ? { status: "ready", outlook: forecast.result }
           : { status: "loading" };
+
+  // A regional co-op seat reads its own city's forecast, not the anchor's; solo and the host
+  // read the shared setup itself.
+  const viewerSeatIndex = props.coop?.selfId
+    ? props.coop.players.findIndex((player) => player.id === props.coop?.selfId)
+    : -1;
+  const viewerOutlook =
+    outlook.status === "ready"
+      ? (outlook.outlook.seatOutlooks?.[viewerSeatIndex] ??
+        outlook.outlook.outlook)
+      : undefined;
+
+  // The bar's setup line and the Ready gate, in the words the co-op bar reads: a forecast that
+  // is still running must settle first, one that cannot run does not hold Ready, and a finished
+  // forecast stands against the difficulty's share of demand. "Build your own" runs no setup
+  // forecast at all, so it is unverifiable rather than forever pending.
+  const firstYear: FirstYearStatus | undefined = (() => {
+    if (!coop || local) return undefined;
+    if (outlook.status === "ready" && viewerOutlook)
+      return {
+        status: "ready",
+        served: viewerOutlook.demandServed,
+        required: firstYearRequirement(game.difficulty),
+      };
+    if (
+      buildStartingGrid ||
+      fleetSizing ||
+      forecastInvalid ||
+      weatherUnavailable ||
+      !forecastLocation
+    )
+      return { status: "unavailable" };
+    return forecast.status === "error"
+      ? { status: "unavailable" }
+      : { status: "loading" };
+  })();
 
   // A guest's setup only ever changes when the host's does.
   const change = (delta: Partial<ScenarioType>) => {
@@ -803,6 +859,7 @@ export default function CustomGame(props: Props): React.JSX.Element {
     <CoopStartButton
       coop={props.coop}
       disabled={startDisabled}
+      firstYear={firstYear}
       onStart={startGame}
       size="medium"
     />
@@ -1217,8 +1274,8 @@ export default function CustomGame(props: Props): React.JSX.Element {
               {!buildStartingGrid && (
                 <section
                   className={`customSetupOutlook customSetupOutlook-${outlook.status}${
-                    outlook.status === "ready"
-                      ? outlook.outlook.worstShortfallW > 0
+                    outlook.status === "ready" && viewerOutlook
+                      ? viewerOutlook.worstShortfallW > 0
                         ? " customSetupOutlook-deficit"
                         : " customSetupOutlook-covered"
                       : ""
@@ -1251,10 +1308,10 @@ export default function CustomGame(props: Props): React.JSX.Element {
                         Year 1 outlook unavailable.
                       </Typography>
                     )}
-                    {outlook.status === "ready" && (
+                    {outlook.status === "ready" && viewerOutlook && (
                       <>
                         <div className="customSetupOutlookState">
-                          {outlook.outlook.worstShortfallW > 0 ? (
+                          {viewerOutlook.worstShortfallW > 0 ? (
                             <ConceptIcon
                               concept="danger"
                               fontSize="small"
@@ -1269,22 +1326,20 @@ export default function CustomGame(props: Props): React.JSX.Element {
                             />
                           )}
                           <strong>
-                            {outlook.outlook.worstShortfallW > 0
+                            {viewerOutlook.worstShortfallW > 0
                               ? "Deficit forecast"
                               : "Demand covered"}
                           </strong>
                         </div>
                         <div className="customSetupOutlookMetrics">
                           <div>
-                            <strong>
-                              {demandServedLabel(outlook.outlook)}
-                            </strong>
+                            <strong>{demandServedLabel(viewerOutlook)}</strong>
                             <span>annual demand served</span>
                           </div>
                           <div>
                             <strong>
-                              {outlook.outlook.worstShortfallW > 0
-                                ? `Up to ${formatForecastWatts(outlook.outlook.worstShortfallW)} short`
+                              {viewerOutlook.worstShortfallW > 0
+                                ? `Up to ${formatForecastWatts(viewerOutlook.worstShortfallW)} short`
                                 : "No forecast shortfall"}
                             </strong>
                           </div>
@@ -1478,7 +1533,7 @@ export default function CustomGame(props: Props): React.JSX.Element {
       onBack={onBack}
       trailing={<SetupHeaderActions coop={props.coop} />}
     >
-      <CoopBrowseBar coop={props.coop} />
+      <CoopBrowseBar coop={props.coop} firstYear={firstYear} />
       {editor}
       {props.coop && !loadingSetup && (
         <div className="coopSetupStart">{startAction}</div>

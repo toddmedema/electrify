@@ -5569,6 +5569,22 @@ img[src$="/transmission.svg"] {
     font-weight: 600;
   }
 
+  .coopBrowseFirstYear {
+    flex: 0 1 auto;
+    min-width: 0;
+    margin: 0;
+    font-weight: 600;
+    color: var(--font-color-primary);
+  }
+
+  .coopBrowseFirstYearMet {
+    color: var(--delta-good);
+  }
+
+  .coopBrowseFirstYearShort {
+    color: var(--delta-bad);
+  }
+
   .coopBrowseState {
     flex: 0 0 auto;
     font-size: 1rem;

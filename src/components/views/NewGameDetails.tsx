@@ -13,7 +13,10 @@ import DifficultyPicker from "../base/DifficultyPicker";
 import { getScenario } from "../../data/Scenarios";
 import { getScenarioLocation } from "../../helpers/Locations";
 import { prefetchLocationWeather } from "../../OfflineWeatherData";
-import CoopBrowseBar, { CoopStartButton } from "../base/CoopBrowseBar";
+import CoopBrowseBar, {
+  CoopStartButton,
+  type FirstYearStatus,
+} from "../base/CoopBrowseBar";
 import {
   ChallengeInvitation,
   CoopSelectionType,
@@ -37,6 +40,8 @@ export interface StateProps {
   uid?: string;
   /** Choosing with a co-op lobby: the host starts for everyone; guests mark Ready. */
   coop?: CoopSelectionType;
+  /** The shared first-year forecast, for the bar's setup line and the Ready gate. */
+  firstYear?: FirstYearStatus;
 }
 
 export interface DispatchProps {
@@ -81,8 +86,17 @@ export default class NewGameDetails extends React.Component<Props, State> {
   }
 
   public render() {
-    const { onBack, onDelta, onStart, game, uid, challenge, onContinue, coop } =
-      this.props;
+    const {
+      onBack,
+      onDelta,
+      onStart,
+      game,
+      uid,
+      challenge,
+      onContinue,
+      coop,
+      firstYear,
+    } = this.props;
     const { scenario, location, victoryDialogOpen, utilityLogo } = this.state;
 
     const toggleVictoryDialog = (e: React.SyntheticEvent) => {
@@ -113,7 +127,7 @@ export default class NewGameDetails extends React.Component<Props, State> {
         titleComponent="div"
         onBack={onBack}
       >
-        <CoopBrowseBar coop={coop} />
+        <CoopBrowseBar coop={coop} firstYear={firstYear} />
         <div className="scrollable">
           <ScenarioDossier
             title={scenario.name}
@@ -201,6 +215,7 @@ export default class NewGameDetails extends React.Component<Props, State> {
               <CoopStartButton
                 className="scenarioStartButton"
                 coop={coop}
+                firstYear={firstYear}
                 onStart={() => onStart(scenario.id)}
               />
             ) : (
