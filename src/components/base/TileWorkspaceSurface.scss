@@ -382,8 +382,8 @@
     gap: 4px;
   }
 
-  .tileCityMetrics + .tilePurchaseSummary {
-    margin-top: 8px;
+  .multiplayerTileDetails:empty + .tilePurchaseSummary {
+    margin-top: 0;
   }
 
   .tileCityDemand {
@@ -443,10 +443,6 @@
       max-height: var(--tile-inspector-available-height);
     }
 
-    &:has(> .tileWorkspaceBody > .tilePurchaseSummary) {
-      // Keep the purchase control and enough of the demand chart in the scrollport.
-      --tile-inspector-min-height: calc(32px + 2 * var(--control-size));
-    }
     &:has(.tileWorkspaceFacilityHeading) {
       // Keep the controls reachable when a long readout wraps.
       --tile-inspector-min-height: min(
@@ -480,19 +476,6 @@
         --territory-inspector-expanded-height,
         var(--tile-inspector-available-height)
       );
-    }
-
-    .tileWorkspaceBody:has(> .tilePurchaseSummary) {
-      display: flex;
-      flex-direction: column;
-
-      > * {
-        flex-shrink: 0;
-      }
-      > .tilePurchaseSummary {
-        order: -1;
-        margin: 0 0 8px;
-      }
     }
   }
   .tileWorkspaceSurface.tileWorkspaceInspector .tileWorkspaceFacilityHeading {

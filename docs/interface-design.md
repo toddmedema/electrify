@@ -5,6 +5,9 @@ Guidance for UI work in Electrify, referenced from [AGENTS.md](../AGENTS.md#inte
 - Organize each screen around the player's next decision: one clearly dominant action, with
   navigation, account actions, and secondary controls quieter than the game state and choice in
   front of the player.
+- In modals and on small screens, place the action buttons below the content they act on.
+  Show costs, timing, warnings and errors first. Keep the same reading order in the DOM and
+  on screen, and make every action reachable on short screens.
 - Follow the established 4 px spacing rhythm, building common gaps and padding from 4, 8, 12, and
   16 px; keep interactive controls at least 40 px high on desktop and 44 px on coarse-pointer
   devices.
