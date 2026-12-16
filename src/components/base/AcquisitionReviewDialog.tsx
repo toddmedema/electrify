@@ -163,6 +163,10 @@ export default function AcquisitionReviewDialog({
               : `${formatPurchasePrice(offer.cashDue)} now`,
         },
         loan: {
+          detail:
+            preview && cash >= offer.financedCashDue
+              ? `In a month, expect ${formatMoneyConcise(preview.beforeMonthlyCash)} without the deal, ${formatMoneyConcise(preview.afterMonthlyCash)} with the loan.`
+              : undefined,
           value: `${formatPurchasePrice(offer.financedCashDue)} now + ${formatMoneyConcise(offer.monthlyDebtService + offer.networkOMPerMonth)}/mo`,
         },
       }}
@@ -175,6 +179,9 @@ export default function AcquisitionReviewDialog({
         {
           concept: "supply",
           label: "Supply margin",
+          detail: preview
+            ? "Lowest estimated reserve over the next month, before and after adding these customers and plants."
+            : undefined,
           value: preview
             ? `${formatForecastWatts(preview.beforeMarginW)} → ${marginText(preview.afterMarginW)}`
             : "Forecast unavailable",

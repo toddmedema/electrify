@@ -34,6 +34,8 @@ it("shows trade rules only once both tiles are connected", () => {
           {
             ...peer,
             connected,
+            ratingW: 30e6,
+            availableSupplyW: 8e6,
             border: { here: "frontier:1:0", there: "frontier:2:0" },
           },
         ],
@@ -44,6 +46,8 @@ it("shows trade rules only once both tiles are connected", () => {
   expect(screen.queryByRole("button")).toBeNull();
   expect(screen.queryByLabelText("Buying")).toBeNull();
   rerender(show(true));
+  expect(screen.getByText("Line limit 30MW")).toBeVisible();
+  expect(screen.getByText("Up to 8MW")).toBeVisible();
   expect(screen.getByLabelText("Buying")).toBeVisible();
   expect(screen.getByLabelText("Selling")).toBeVisible();
 });

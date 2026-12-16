@@ -89,6 +89,12 @@ it.each(pricingTargets)(
     ).not.toBeInTheDocument();
     const payments = screen.getByRole("region", { name: "Expected impact" });
     expect(within(payments).getByText(expectedMargin(preview))).toBeVisible();
+    expect(payments).toHaveTextContent(
+      "Lowest estimated reserve over the next month",
+    );
+    expect(payments).toHaveTextContent(
+      `${formatMoneyConcise(preview.beforeMonthlyCash)} without the deal, ${formatMoneyConcise(preview.afterMonthlyCash)} with the loan`,
+    );
     expect(screen.queryByText("Sites transferred")).not.toBeInTheDocument();
     expect(payments).toHaveTextContent(
       `${formatPurchasePrice(quote.cashDue)} now + ${formatMoneyConcise(quote.cashMonthlyDebtService + quote.networkOMPerMonth)}/mo`,

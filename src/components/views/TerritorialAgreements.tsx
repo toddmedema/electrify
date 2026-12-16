@@ -3,6 +3,7 @@ import { Typography } from "@mui/material";
 import { useTheme } from "@mui/material/styles";
 import type { GameType } from "../../Types";
 import { CouchPlayerText } from "../../couch/PlayerColor";
+import DecisionImpactPreview from "../base/DecisionImpactPreview";
 import UtilityLogoIcon from "../base/UtilityLogoIcon";
 import { gamePlayerColor } from "../base/PlayerColor";
 import { claimedUtilityLogo } from "../../data/UtilityLogos";
@@ -107,15 +108,37 @@ function PeerAgreement({ game, peer }: { game: GameType; peer: Peer }) {
         {statusLabel()}
       </Typography>
       {!ceased && peer.connected && (
-        <Typography variant="body2">
-          {flow > 0
-            ? `Importing ${formatWatts(flow)}`
-            : flow < 0
-              ? `Exporting ${formatWatts(-flow)}`
-              : "No power flowing"}
-          {" · "}
-          {formatWatts(rating)} available
-        </Typography>
+        <DecisionImpactPreview
+          label={peer.name + " power exchange"}
+          facts={[
+            {
+              concept: "supply",
+              label: "Current flow",
+              value:
+                flow > 0
+                  ? `Importing ${formatWatts(flow)}`
+                  : flow < 0
+                    ? `Exporting ${formatWatts(-flow)}`
+                    : "No power flowing",
+              detail: `Line limit ${formatWatts(rating)}`,
+            },
+            {
+              concept: "supply",
+              label: "Potential imports now",
+              value:
+                game.transmission?.buyingRule === "NONE"
+                  ? "Buying is off"
+                  : peer.availableSupplyW === undefined
+                    ? "Unknown"
+                    : "Up to " +
+                      formatWatts(Math.min(rating, peer.availableSupplyW)),
+              detail:
+                game.transmission?.buyingRule === "NONE"
+                  ? "Change Buying to import power."
+                  : "Other buyers and your neighbor’s trade rules can limit delivery.",
+            },
+          ]}
+        />
       )}
     </section>
   );

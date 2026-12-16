@@ -560,6 +560,7 @@ export default function TransmissionPanel({
   const reviewCapacity =
     review &&
     intertieDirectionalCapacities(review.id, intertieContext, review.capacityW);
+  const reviewOutlook = review && outlookFor(review.id, review.capacityW);
   const approve = (financed: boolean) => {
     if (!review) return;
     onBuild(review.id, financed);
@@ -1150,13 +1151,21 @@ export default function TransmissionPanel({
               concept: "supply",
               label: "Import capacity",
               value: formatWatts(reviewCapacity?.importCapacityW || 0),
-              detail: "Maximum power you can buy.",
+              detail:
+                state.buyingRule === "NONE"
+                  ? "Market buying is off. Change Buying in Trade to import power."
+                  : reviewOutlook
+                    ? `At peak demand, expect about ${formatForecastWatts(reviewOutlook.atPeak * reviewOutlook.importCapacityW)} of import capacity. Supply varies with your neighbor’s demand.`
+                    : "Actual imports depend on the power your neighbor can spare.",
             },
             {
               concept: "supply",
               label: "Export capacity",
               value: formatWatts(reviewCapacity?.exportCapacityW || 0),
-              detail: "Maximum surplus power you can sell.",
+              detail:
+                state.sellingRule === "NONE"
+                  ? "Selling is off. Change Selling in Trade to export power."
+                  : "Sales depend on demand across the line.",
             },
           ]}
           preface={

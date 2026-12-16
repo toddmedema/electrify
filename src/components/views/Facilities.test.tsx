@@ -1048,6 +1048,8 @@ describe("the interties view", () => {
     );
     const dialog = screen.getByRole("dialog");
     expect(dialog).toHaveTextContent("Online in52 months");
+    expect(dialog).toHaveTextContent("At peak demand, expect about");
+    expect(dialog).toHaveTextContent("Sales depend on demand across the line.");
     expect(dialog).not.toHaveTextContent("Portfolio outlook");
     expect(dialog).not.toHaveTextContent("Typical price");
     expect(dialog).not.toHaveTextContent("backup is not guaranteed");

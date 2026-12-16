@@ -35,6 +35,7 @@ import AgreementForecastDetails, {
   RecordedAgreementHistory,
 } from "./AgreementForecastDetails";
 import { useAgreementForecast } from "./useAgreementForecast";
+import DecisionImpactPreview from "./DecisionImpactPreview";
 import DecisionDialog from "./DecisionDialog";
 import UtilityLogoIcon from "./UtilityLogoIcon";
 import { gameUtilityBranding } from "../../helpers/UtilityBranding";
@@ -242,7 +243,7 @@ export default function PowerAgreements({
   game: GameType;
   line?: TransmissionLineOperatingType;
 }) {
-  const { currency, formatMoneyFull } = useMoney(
+  const { currency, formatMoneyFull, formatMoneyConcise } = useMoney(
     currencyForLocation(game.location, game.startingYear),
   );
   const rate = (value: number) =>
@@ -690,6 +691,32 @@ export default function PowerAgreements({
                   onChangeCommitted={() => setForecastCommitted(true)}
                 />
               </Box>
+              <DecisionImpactPreview
+                label="Trade commitment"
+                facts={[
+                  selling
+                    ? {
+                        concept: "money",
+                        label: "Potential monthly revenue",
+                        value:
+                          "Up to " +
+                          formatMoneyConcise(
+                            review.maximumMWhPerMonth * review.priceToday,
+                          ),
+                        detail:
+                          "At today’s price with full delivery. Without surplus, you earn nothing.",
+                      }
+                    : {
+                        concept: "money",
+                        label: "Monthly minimum at full availability",
+                        value: formatMoneyConcise(
+                          review.minimumMWhPerMonth * review.priceToday,
+                        ),
+                        detail:
+                          "At today’s price. Supplier outages can lower the minimum. Low demand can’t.",
+                      },
+                ]}
+              />
               <Box className="powerAgreementTerms">
                 <BuildDetails
                   label={

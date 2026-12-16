@@ -10,7 +10,11 @@ import { Provider, useSelector } from "react-redux";
 import type { GameType } from "../../Types";
 import type { AgreementForecast } from "../../helpers/AgreementForecast";
 import { getDateFromMinute } from "../../helpers/DateTime";
-import { formatMoneyFull, formatNumber } from "../../helpers/Format";
+import {
+  formatMoneyFull,
+  formatNumber,
+  formatMoneyConcise,
+} from "../../helpers/Format";
 import { currentTick } from "../../helpers/GameSelectors";
 import { utilityMarketFor } from "../../helpers/UtilityMarket";
 import {
@@ -232,6 +236,9 @@ it("reviews the surplus terms and moves the signed sale from Offers to Active", 
       name: /Discount|Min payment|Reference price/,
     }),
   ).not.toBeInTheDocument();
+  expect(
+    within(dialog).getByRole("region", { name: "Trade commitment" }),
+  ).toHaveTextContent("Without surplus, you earn nothing");
   fireEvent.click(within(dialog).getByRole("button", { name: "Accept sale" }));
   await waitFor(() => expect(dialog).not.toBeInTheDocument());
   expect(
@@ -335,6 +342,15 @@ it("shows the direct discount alongside monthly energy and deliverable power", (
     "Forecasted savings",
     "Forecasted demand served",
   ]);
+  const commitment = within(dialog).getByRole("region", {
+    name: "Trade commitment",
+  });
+  expect(commitment).toHaveTextContent(
+    formatMoneyConcise(quote.minimumMWhPerMonth * quote.priceToday),
+  );
+  expect(commitment).toHaveTextContent(
+    "Supplier outages can lower the minimum",
+  );
   const max = within(table).getByRole("row", { name: /Maximum supply/ });
   expect(max).toHaveTextContent("57 MW");
   expect(max).toHaveTextContent(
