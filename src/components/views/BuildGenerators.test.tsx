@@ -115,11 +115,11 @@ it("keeps a forest maximum separate from the open catalogue", () => {
       />
     </GameToolMemoryContext.Provider>
   );
-  const bound = render(menu(tiles.forest));
+  const { unmount } = render(menu(tiles.forest));
   fireEvent.click(
     screen.getByRole("button", { name: "Use max size for Solar" }),
   );
-  bound.unmount();
+  unmount();
   render(menu());
   fireEvent.click(
     screen.getByRole("button", { name: "Select site for Solar" }),

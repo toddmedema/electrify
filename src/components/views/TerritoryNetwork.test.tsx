@@ -743,6 +743,7 @@ it("reviews the forest's exact Solar maximum and price without choosing another 
     within(surface()).getByRole("button", { name: "Build here" }),
   );
   const build = within(catalogue());
+  expect(build.getByText("Forest")).toBeVisible();
   fireEvent.click(
     build.getByRole("button", { name: "Use max size for Solar" }),
   );
@@ -764,7 +765,11 @@ it("reviews the forest's exact Solar maximum and price without choosing another 
   fireEvent.click(review);
   expect(surface()).toHaveTextContent("Solar · 75MW");
   inspect(tiles.plains);
-  inspect(tiles.plains);
+  expect(screen.getByTestId(`tile-${tiles.forest}`)).toHaveAttribute(
+    "aria-pressed",
+    "true",
+  );
+  inspect(tiles.forest);
   expect(surface()).toHaveTextContent(
     formatPurchasePrice(quote.facility!.buildCost),
   );

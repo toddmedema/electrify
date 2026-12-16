@@ -225,8 +225,8 @@ export function StorageBuildItem(
 
   if (
     !props.preview &&
-    tile &&
-    !tileSupportsFacilityTechnology(tile, storage)
+    ((tile && !tileSupportsFacilityTechnology(tile, storage)) ||
+      (props.tileId !== undefined && props.territoryAvailability?.total === 0))
   ) {
     return (
       <BuildOptionCard
@@ -516,6 +516,7 @@ function StorageBuildDialog(props: Props): React.JSX.Element {
 
   const siteAvailability = catalogueSiteAvailability(planningGame, tileId);
   const memoryKey = onPickSite ? "project.storage" : "storage";
+  const sizeKey = tileId === undefined ? memoryKey : `${memoryKey}.${tileId}`;
   const now = getTimeFromTimeline(game.date.minute, game.timeline);
   const readCash = useBuildCashReader(now?.cash ?? 0);
   const startingGrid = !!game.multiplayer?.buildingStartingGrid;
@@ -526,7 +527,7 @@ function StorageBuildDialog(props: Props): React.JSX.Element {
   const baseClampSizeTick = (tick: number) =>
     Math.max(baseMinTick, Math.min(baseMaxTick, tick));
   const [sliderTick, setSliderTick] = useToolState<number>(
-    `${memoryKey}.size`,
+    `${sizeKey}.size`,
     () =>
       onPickSite
         ? 18
@@ -537,7 +538,7 @@ function StorageBuildDialog(props: Props): React.JSX.Element {
   // A generation or menu change can keep this tool's saved choice outside the narrowed range.
   const baseShownTick = baseClampSizeTick(sliderTick);
   const [exactSizes, setExactSizes] = useToolState<Record<string, number>>(
-    `${memoryKey}.exactSizes`,
+    `${sizeKey}.exactSizes`,
     {},
   );
   const [preferredSort, setSort] = useToolState<StorageSortKey>(
@@ -615,7 +616,9 @@ function StorageBuildDialog(props: Props): React.JSX.Element {
       candidate.name,
       onPickSite
         ? candidate.peakWh <= candidate.maxPeakWh &&
-          (territoryAvailabilityByName.get(candidate.name)?.buildable ?? true)
+          (tileId === undefined ||
+            (territoryAvailabilityByName.get(candidate.name)?.buildable ??
+              true))
         : getBuildAvailability({
             name: candidate.name,
             description: candidate.description,

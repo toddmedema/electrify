@@ -569,14 +569,21 @@ export function GeneratorBuildItem(
 
   const availability = props.hydroAvailability;
   const siteMaximum = availability?.selected ?? availability?.largest;
-  const useSiteMaximumAction = siteMaximum &&
+  const siteMaximumW =
+    siteMaximum &&
+    Math.min(
+      siteMaximum.maxPeakW,
+      generator.maxPeakW,
+      props.territoryAvailability?.maxPeakW ?? Infinity,
+    );
+  const useSiteMaximumAction = !!siteMaximumW &&
     maxSizeW > 0 &&
-    generator.peakW !== siteMaximum.maxPeakW &&
+    generator.peakW !== siteMaximumW &&
     props.onUseSiteMaximum && (
       <Button
         size="small"
         aria-label={`Use max size for ${generator.name}`}
-        onClick={() => props.onUseSiteMaximum?.(siteMaximum.maxPeakW)}
+        onClick={() => props.onUseSiteMaximum?.(siteMaximumW)}
       >
         Use max size
       </Button>
@@ -645,7 +652,9 @@ export function GeneratorBuildItem(
   // Nothing left to build: keep the card as a quiet one-line entry rather than a full pitch
   if (
     !props.preview &&
-    (props.hydroAvailability?.remaining.length === 0 || sites?.remaining === 0)
+    (props.hydroAvailability?.remaining.length === 0 ||
+      sites?.remaining === 0 ||
+      (props.tileId !== undefined && props.territoryAvailability?.total === 0))
   ) {
     return (
       <BuildOptionCard
@@ -1276,13 +1285,14 @@ function BuildGenerators(props: Props): React.JSX.Element {
   const baseMaxTick = legacyBounds ? wToSliderTick(legacyBounds.maxW) : 34;
   const baseClampSizeTick = (tick: number) =>
     Math.max(baseMinTick, Math.min(baseMaxTick, tick));
+  const sizeKey = tileId === undefined ? memoryKey : `${memoryKey}.${tileId}`;
   const now = getTimeFromTimeline(game.date.minute, game.timeline);
   const readCash = useBuildCashReader(now?.cash ?? 0);
   const startingGrid = !!game.multiplayer?.buildingStartingGrid;
   const listRef = useToolScroll<HTMLUListElement>(`${memoryKey}.scroll`);
   const revealResizedRow = useBuildRowReveal(listRef);
   const [sliderTick, setSliderTick] = useToolState<number>(
-    `${memoryKey}.size`,
+    `${sizeKey}.size`,
     () =>
       onPickSite
         ? 10
@@ -1301,7 +1311,7 @@ function BuildGenerators(props: Props): React.JSX.Element {
   const baseShownTick = baseClampSizeTick(sliderTick);
   // Sizes between slider ticks, chosen per generator: hydro's site maximum or a technology's cap
   const [exactSizes, setExactSizes] = useToolState<Record<string, number>>(
-    `${memoryKey}.exactSizes`,
+    `${sizeKey}.exactSizes`,
     {},
   );
   // The map's Hydro shortcut sizes this project without changing the next generator.
@@ -1355,9 +1365,18 @@ function BuildGenerators(props: Props): React.JSX.Element {
     solarIrradiances,
   } = forecast ?? EMPTY_FORECAST;
   const hydroSize = exactSizeFor("Hydro") ?? sliderTickToW(baseShownTick);
-  const hydroAvailability = territorial
+  const inventory = territorial
     ? multiplayerHydroAvailability(planningGame, hydroSize, tileId)
     : getHydroAvailability(game, hydroSize, undefined, tileId);
+  // A surveyed dam remains the only offer even when the requested size exceeds it.
+  const hydroAvailability = inventory.pinnedToTile
+    ? {
+        ...inventory,
+        largest: inventory.tileSite,
+        remaining: inventory.tileSite ? [inventory.tileSite] : [],
+        eligible: inventory.selected ? [inventory.selected] : [],
+      }
+    : inventory;
   const hydroSiteMaximum =
     hydroAvailability.selected ?? hydroAvailability.largest;
   const showRegionalHydroSummary = !!onPickSite && !buildGuide && !territorial;
