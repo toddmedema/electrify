@@ -56,6 +56,7 @@ import {
   moveInputFocus,
 } from "../desktop/InputNavigation";
 import { updateInputPresentation } from "../desktop/InputPresentation";
+import { hideCursor, showCursor } from "../desktop/CursorPresence";
 import { useSetupRosterSlot } from "./SetupRosterSlot";
 import {
   readSetupPreferences,
@@ -112,6 +113,7 @@ type NativeEvent = {
   message?: unknown;
   reason?: string;
   devices?: Device[];
+  routedControllers?: string[];
   layout?: { fits: boolean; zoom: number };
   owner?: string | null;
   version?: number;
@@ -763,6 +765,24 @@ export default function CouchRoot({ onClose }: { onClose: () => void }) {
         const connected = new Set(
           next.filter((device) => device.connected).map((device) => device.id),
         );
+        // Setup accepts new controllers. During play, only native seat routes
+        // count here. The desktop input service handles shell menu frames.
+        if (!connected.size) showCursor();
+        else if (
+          next.some(
+            ({ id, connected, actions, sticks, dpadHorizontal }) =>
+              connected &&
+              (state.stage !== "play" ||
+                event.routedControllers?.includes(id)) &&
+              (actions.length ||
+                dpadHorizontal ||
+                sticks?.leftStick?.x ||
+                sticks?.leftStick?.y ||
+                sticks?.rightStick?.x ||
+                sticks?.rightStick?.y),
+          )
+        )
+          hideCursor();
         const retired = new Set(
           state.summary
             ? state.summary.players
@@ -970,6 +990,7 @@ export default function CouchRoot({ onClose }: { onClose: () => void }) {
             );
             if (!free) continue;
             if (state.stage === "play" || state.saved) {
+              hideCursor();
               void bindController(free, device.id);
             } else if (device.confirmHeld) {
               const timeout = setTimeout(() => {
@@ -1144,6 +1165,7 @@ export default function CouchRoot({ onClose }: { onClose: () => void }) {
       .catch((failure) => setError(String(failure)));
     return () => {
       mounted.current = false;
+      showCursor();
       startCounter.current++;
       platform.current?.dispose();
       live = false;

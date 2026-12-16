@@ -44,6 +44,7 @@ import {
   resetInputPresentation,
   updateInputPresentation as present,
 } from "./InputPresentation";
+import { hideCursor, isCursorHidden, showCursor } from "./CursorPresence";
 export {
   getInputPresentation,
   subscribeInputPresentation,
@@ -138,8 +139,10 @@ export function startDesktopInput(
       "data-controller-connected",
       frame.connected,
     );
-    if (!frame.connected)
+    if (!frame.connected) {
       delete document.documentElement.dataset.controllerInput;
+      showCursor();
+    }
     present({
       connected: frame.connected,
       glyphs: frame.glyphs,
@@ -589,6 +592,7 @@ export function startDesktopInput(
       return;
     }
     document.documentElement.dataset.controllerInput = "true";
+    hideCursor();
     // Prefer one-shot intent over a held direction repeating in the same sample.
     // One intent per sample also keeps simultaneous buttons out of a newly opened dialog.
     const actions = frame.actions.filter((action) => !isMapPanAction(action));
@@ -822,6 +826,7 @@ export function startDesktopInput(
     repeatSize();
     upgradeSizeHold = undefined;
     delete document.documentElement.dataset.controllerInput;
+    showCursor();
     present({ active: false });
   };
   const inHints = (event: Event) =>
@@ -829,6 +834,7 @@ export function startDesktopInput(
     !!event.target.closest(".controllerHints");
   const pointer = (event: Event) => {
     if (!event.isTrusted) return;
+    showCursor();
     // The hints own an explicit help action. Keep its trigger mounted through activation.
     clearPointer();
     if (inHints(event)) return;
@@ -849,6 +855,7 @@ export function startDesktopInput(
   };
   const keyboard = (event: KeyboardEvent) => {
     if (!event.isTrusted) return;
+    showCursor();
     if (!inHints(event)) handoff();
     if (
       !overlay(inputScope()) &&
@@ -868,9 +875,15 @@ export function startDesktopInput(
     )
       releasePause();
   };
+  // Moving or scrolling restores the pointer without changing controller focus.
+  const pointerActivity = (event: Event) => {
+    if (event.isTrusted && isCursorHidden()) showCursor();
+  };
   document.addEventListener("pointerdown", pointer, true);
   document.addEventListener("pointerup", pointerUp, true);
   document.addEventListener("pointercancel", pointerCancel, true);
+  document.addEventListener("pointermove", pointerActivity, true);
+  document.addEventListener("wheel", pointerActivity, true);
   document.addEventListener("keydown", keyboard, true);
   document.addEventListener("click", click, true);
   sync();
@@ -891,10 +904,13 @@ export function startDesktopInput(
     document.removeEventListener("pointerdown", pointer, true);
     document.removeEventListener("pointerup", pointerUp, true);
     document.removeEventListener("pointercancel", pointerCancel, true);
+    document.removeEventListener("pointermove", pointerActivity, true);
+    document.removeEventListener("wheel", pointerActivity, true);
     document.removeEventListener("keydown", keyboard, true);
     document.removeEventListener("click", click, true);
     delete document.documentElement.dataset.controllerInput;
     delete document.documentElement.dataset.controllerConnected;
+    showCursor();
     syncControllerFocus();
     resetInputPresentation();
   };

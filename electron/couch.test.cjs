@@ -274,6 +274,7 @@ test("padded seats retain their views, ports and generations through resize reco
     assert.equal(manager.relayout().layout.fits, false);
     assert.ok(views.every((view) => !view.visible));
     manager.inputFrame(frames);
+    assert.deepEqual(events.at(-1).routedControllers, []);
     assert.deepEqual(delivered, []);
     let blocked = false;
     views[0].webContents.emit("before-input-event", {
@@ -284,6 +285,7 @@ test("padded seats retain their views, ports and generations through resize reco
     assert.equal(views[0].bounds.x, 0);
     assert.ok(views.every((view) => view.visible));
     manager.inputFrame(frames);
+    assert.deepEqual(events.at(-1).routedControllers, ["101"]);
     assert.deepEqual(delivered, ["desktop:input-event"]);
     size[0] = 3840;
     size[1] = 2160;
@@ -457,6 +459,7 @@ test("backgrounding gates native input and preserves both seat generations and p
     manager.foreground(false);
     views[1].webContents.emit("before-mouse-event", mouse);
     manager.inputFrame(devices);
+    assert.deepEqual(events.at(-1).routedControllers, []);
     assert.deepEqual(messages, [
       ["desktop:focus-changed", false],
       ["prevented"],
@@ -504,6 +507,32 @@ test("explicit controller replacement revokes the old port generation without sw
   assert.equal(events.at(-1).seatId, "local-p1");
   assert.equal(events.at(-1).generation, views[0].identity.generation);
   manager.close();
+});
+
+test("reconnecting a replaced controller keeps its activity out of seat routes", async () => {
+  const { manager, events } = fixture();
+  const frames = ["101", "202", "303"].map((id) => ({
+    id,
+    connected: true,
+    actions: ["build"],
+    glyphs: {},
+  }));
+  manager.inputFrame(frames);
+  manager.bind("local-p1", "101");
+  manager.bind("local-p2", "202");
+  await manager.open({ seats });
+  try {
+    manager.inputFrame(frames.slice(1));
+    manager.bind("local-p1", "303");
+    manager.inputFrame(frames);
+    assert.deepEqual(events.at(-1), {
+      kind: "devices",
+      devices: frames,
+      routedControllers: ["303", "202"],
+    });
+  } finally {
+    manager.close();
+  }
 });
 
 test("setup readiness confirmation remains seat-owned and cannot click a shell control", () => {
@@ -665,6 +694,7 @@ test("pending and committed backdrops gate native keyboard, pointer and both con
     false,
   );
   manager.inputFrame(frames);
+  assert.deepEqual(events.at(-1).routedControllers, []);
   assert.deepEqual(delivered, []);
   assert.equal(manager.shellFrame(frames).id, "2");
   views[0].webContents.emit("focus");

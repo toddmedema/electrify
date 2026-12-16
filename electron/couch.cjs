@@ -318,13 +318,16 @@ class CouchViews {
   inputFrame(devices) {
     this.devices = devices.map((frame) => ({ ...frame, actions: [] }));
     if (!this.active()) return;
-    this.publish({ kind: "devices", devices });
+    const routedControllers = [];
     for (const seat of this.seats.values()) {
       if (!this.focused || this.overlayOwner || !this.layout.fits) continue;
       const controller = this.bindings.get(seat.id);
       const frame = devices.find((device) => device.id === controller);
-      if (frame) seat.view.webContents.send("desktop:input-event", frame);
+      if (!frame) continue;
+      seat.view.webContents.send("desktop:input-event", frame);
+      routedControllers.push(frame.id);
     }
+    this.publish({ kind: "devices", devices, routedControllers });
   }
   shellOwner() {
     if (this.overlayOwner)
