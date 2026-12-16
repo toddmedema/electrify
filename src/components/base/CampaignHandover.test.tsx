@@ -141,6 +141,12 @@ it("shows concise term results and requires an explicit handover", async () => {
     screen.getByRole("list", { name: "Next term goals" }),
   ).not.toHaveTextContent("Retain");
   expect(screen.getAllByRole("img", { name: "Met" })).toHaveLength(1);
+  await userEvent.click(
+    screen.getByRole("button", { name: "Review this term" }),
+  );
+  expect(
+    screen.getByRole("region", { name: "Review this term" }),
+  ).toHaveTextContent("10kWh of demand went unmet.");
   await userEvent.keyboard("{Escape}");
   expect(onContinue).not.toHaveBeenCalled();
   expect(onExit).not.toHaveBeenCalled();

@@ -1,3 +1,4 @@
+import { EvidenceReview } from "./EvidenceReview";
 import { useToolScroll } from "./GameToolMemory";
 import { currencyForLocation } from "../../helpers/Currency";
 import { activeScenario, currentTick } from "../../helpers/GameSelectors";
@@ -441,6 +442,36 @@ export function ScenarioDetailsContent({
             ))}
         </Box>
       </Box>
+      <EvidenceReview label="Check goal progress">
+        <Typography variant="body2">{mission.scoreNote}</Typography>
+        <Box component="dl" sx={{ m: 0 }}>
+          {mission.requirements.map((item) => (
+            <React.Fragment key={item.id}>
+              <Typography component="dt" variant="subtitle2" sx={{ mt: 1.5 }}>
+                {item.label}
+                {item.required === false ? " · Optional" : ""}
+              </Typography>
+              <Typography component="dd" variant="body2">
+                {item.current}
+              </Typography>
+              {item.reason && (
+                <Typography component="dd" variant="body2">
+                  {item.reason}
+                </Typography>
+              )}
+              {item.definition && (
+                <Typography
+                  component="dd"
+                  variant="body2"
+                  color="text.secondary"
+                >
+                  {item.definition}
+                </Typography>
+              )}
+            </React.Fragment>
+          ))}
+        </Box>
+      </EvidenceReview>
       {!game.multiplayer && (
         <ScoreOutlook
           key={`${game.seed}:${scenario.id}:${game.startingYear}:${offset}`}

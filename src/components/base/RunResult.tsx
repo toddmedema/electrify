@@ -1,4 +1,8 @@
 import {
+  LEGACY_CAMPAIGN_ID,
+  LEGACY_SCENARIOS,
+} from "../../data/LegacyCampaign";
+import {
   currencyByCode,
   currencyForLocation,
   USD_CURRENCY,
@@ -17,6 +21,7 @@ import {
 import { scoreLabel } from "../../helpers/Scoring";
 import { formatLargeMassSignificant } from "../../helpers/Units";
 import { useUnits } from "./UnitsContext";
+import { RecordedReview } from "./EvidenceReview";
 import FinishedObjective from "./FinishedObjective";
 
 export function resultTitle(
@@ -82,10 +87,8 @@ export function RunDebrief({
   compact?: boolean;
 }): React.JSX.Element {
   const units = useUnits();
-  const objectiveResults =
-    outcome === "bankrupt" || outcome === "fired"
-      ? debrief.objectiveResults
-      : undefined;
+  const failed = outcome === "bankrupt" || outcome === "fired";
+  const objectiveResults = debrief.objectiveResults;
   // Dates rather than month indexes wherever the scenario's calendar is known; a custom game's
   // scenario isn't recorded with the result, so it keeps the month count.
   const scenario =
@@ -131,6 +134,32 @@ export function RunDebrief({
         !["net income", "demand served"].includes(metric.label.toLowerCase()),
     ),
   ];
+  // Completed campaigns save the first scenario ID for scoring, but the
+  // recorded objectives belong to the last term.
+  const calendar =
+    scenarioId === LEGACY_CAMPAIGN_ID && !failed
+      ? LEGACY_SCENARIOS[LEGACY_SCENARIOS.length - 1]
+      : scenario;
+  const objectives = !!objectiveResults?.length && (
+    <Box
+      component="section"
+      aria-label="Objective results"
+      sx={{ gridColumn: "1 / -1", mt: 1, minWidth: 0 }}
+    >
+      <Typography component="h3" variant="subtitle1" sx={{ fontWeight: 600 }}>
+        Objectives
+      </Typography>
+      {objectiveResults.map((result) => (
+        <FinishedObjective
+          key={result.id}
+          result={result}
+          calendar={calendar}
+          currency={currency}
+          leadMessage={objectiveResults.length === 1 ? leadMessage : undefined}
+        />
+      ))}
+    </Box>
+  );
   return (
     <section className="victoryDebrief" aria-label="Mission results">
       {metrics.map((metric) => (
@@ -142,32 +171,14 @@ export function RunDebrief({
           <span>{metric.label}</span>
         </div>
       ))}
-      {!!objectiveResults?.length && (
-        <Box
-          component="section"
-          aria-label="Objective results"
-          sx={{ gridColumn: "1 / -1", mt: 1, minWidth: 0 }}
-        >
-          <Typography
-            component="h3"
-            variant="subtitle1"
-            sx={{ fontWeight: 600 }}
-          >
-            Objectives
-          </Typography>
-          {objectiveResults.map((result) => (
-            <FinishedObjective
-              key={result.id}
-              result={result}
-              calendar={scenario}
-              currency={currency}
-              leadMessage={
-                objectiveResults.length === 1 ? leadMessage : undefined
-              }
-            />
-          ))}
-        </Box>
-      )}
+      {failed && objectives}
+      <RecordedReview
+        debrief={debrief}
+        currency={currency}
+        outcome={outcome ?? "completed"}
+      >
+        {!failed && objectives}
+      </RecordedReview>
     </section>
   );
 }

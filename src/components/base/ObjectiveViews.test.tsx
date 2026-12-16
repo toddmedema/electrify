@@ -1,4 +1,4 @@
-import { render, screen, within } from "@testing-library/react";
+import { fireEvent, render, screen, within } from "@testing-library/react";
 import type { ObjectiveResult } from "../../data/ScenarioObjectives";
 import { objectiveDefinition } from "../../helpers/ScenarioObjectives";
 import * as ObjectiveRules from "../../helpers/ObjectiveRules";
@@ -59,6 +59,13 @@ it("shows the owning verdict and Optional meaning in Mission Status without subs
   expect(within(rules).queryByText(bills.definition)).not.toBeInTheDocument();
   expect(within(rules).queryByText(bills.reason!)).not.toBeInTheDocument();
   expect(rules).not.toHaveTextContent(/Highest|months completed|Recorded:/);
+  const button = screen.getByRole("button", { name: "Check goal progress" });
+  expect(button).toHaveAttribute("aria-expanded", "false");
+  fireEvent.click(button);
+  const progress = screen.getByRole("region", { name: "Check goal progress" });
+  expect(progress).toHaveTextContent(bills.reason!);
+  expect(progress).toHaveTextContent("10¢/kWh (above goal)");
+  expect(progress).toHaveTextContent("Optional");
 });
 
 it("renders stored objective debrief facts and unavailability without re-evaluating the finished game", () => {
@@ -259,7 +266,7 @@ it("keeps each objective's reason when several objectives share the debrief", ()
 
 for (const view of ["live", "saved"] as const) {
   it.each(["completed", "fired", "bankrupt"] as const)(
-    `${view} results show objectives only when the mission failed (%s)`,
+    `${view} results expand objectives by default only when the mission failed (%s)`,
     (outcome) => {
       const result: VictoryType & { outcome: typeof outcome } = {
         scenarioId: 100,
@@ -302,6 +309,38 @@ for (const view of ["live", "saved"] as const) {
       expect(
         screen.queryAllByRole("region", { name: "Objective results" }),
       ).toHaveLength(outcome === "completed" ? 0 : 1);
+      fireEvent.click(screen.getByRole("button", { name: "Review this run" }));
+      expect(
+        screen.getByRole("region", { name: "Objective results" }),
+      ).toHaveTextContent("Optional · Failed");
+      expect(screen.queryAllByText(/compare paying upfront/)).toHaveLength(
+        outcome === "bankrupt" ? 1 : 0,
+      );
     },
   );
 }
+
+it("dates completed campaign goals in the final term", () => {
+  render(
+    <RunDebrief
+      scenarioId={117}
+      outcome="completed"
+      debrief={{
+        startingFleet: [],
+        finalFleet: [],
+        startingCash: 0,
+        finalCash: 0,
+        finalCustomers: 0,
+        reliability: 1,
+        unservedWh: 0,
+        kgco2e: 0,
+        highlights: [],
+        objectiveResults: [bills],
+      }}
+    />,
+  );
+  fireEvent.click(screen.getByRole("button", { name: "Review this run" }));
+  expect(
+    screen.getByRole("region", { name: "Objective results" }),
+  ).toHaveTextContent("2042");
+});

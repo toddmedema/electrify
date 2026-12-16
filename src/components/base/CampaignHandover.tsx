@@ -1,3 +1,4 @@
+import { RecordedReview } from "./EvidenceReview";
 import DecisionImpactPreview from "./DecisionImpactPreview";
 import { formatCustomerCount, formatMoneyConcise } from "../../helpers/Format";
 import { useCurrency } from "./CurrencyContext";
@@ -143,6 +144,7 @@ export default function CampaignHandover({
             },
           ]}
         />
+        <RecordedReview debrief={term.debrief} currency={currency} />
         <Typography component="h3" variant="subtitle1" sx={{ mt: 2 }}>
           Next: {legacyGenerationTitle(next)}
         </Typography>
