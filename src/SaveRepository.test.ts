@@ -383,6 +383,18 @@ describe("SaveRepository", () => {
     expect((await repository.read("first")).save.game.seed).toBe(31337);
   });
 
+  it("keeps a schema 45 device save intact when rejecting the pre-retrofit format", async () => {
+    await create();
+    await mutateStoredPayload((payload) => {
+      payload.save = { ...(payload.save as object), schemaVersion: 45 };
+    });
+    const original = await repository.readRaw("first");
+    await expect(repository.read("first")).rejects.toMatchObject({
+      code: "invalid",
+    });
+    expect(await repository.readRaw("first")).toEqual(original);
+  });
+
   it("keeps a device save from a newer app intact and explains it", async () => {
     await create();
     await mutateStoredPayload((payload) => {
