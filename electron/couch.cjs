@@ -171,6 +171,8 @@ function seatMessage(message) {
   if (!message || typeof message !== "object" || Array.isArray(message))
     return false;
   const keys = Object.keys(message);
+  if (message.kind === "cursor-restore")
+    return keys.length === 1 && keys.includes("kind");
   if (message.kind === "scenario-outlook")
     return keys.length === 2 && typeof message.open === "boolean";
   if (message.kind === "haptic")

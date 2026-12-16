@@ -44,7 +44,7 @@ import {
   resetInputPresentation,
   updateInputPresentation as present,
 } from "./InputPresentation";
-import { hideCursor, isCursorHidden, showCursor } from "./CursorPresence";
+import { cursorInput, showCursor } from "./CursorPresence";
 export {
   getInputPresentation,
   subscribeInputPresentation,
@@ -141,7 +141,7 @@ export function startDesktopInput(
     );
     if (!frame.connected) {
       delete document.documentElement.dataset.controllerInput;
-      showCursor();
+      cursorInput("disconnect");
     }
     present({
       connected: frame.connected,
@@ -592,7 +592,7 @@ export function startDesktopInput(
       return;
     }
     document.documentElement.dataset.controllerInput = "true";
-    hideCursor();
+    cursorInput("controller");
     // Prefer one-shot intent over a held direction repeating in the same sample.
     // One intent per sample also keeps simultaneous buttons out of a newly opened dialog.
     const actions = frame.actions.filter((action) => !isMapPanAction(action));
@@ -826,7 +826,7 @@ export function startDesktopInput(
     repeatSize();
     upgradeSizeHold = undefined;
     delete document.documentElement.dataset.controllerInput;
-    showCursor();
+    cursorInput("restore");
     present({ active: false });
   };
   const inHints = (event: Event) =>
@@ -834,7 +834,7 @@ export function startDesktopInput(
     !!event.target.closest(".controllerHints");
   const pointer = (event: Event) => {
     if (!event.isTrusted) return;
-    showCursor();
+    cursorInput("restore");
     // The hints own an explicit help action. Keep its trigger mounted through activation.
     clearPointer();
     if (inHints(event)) return;
@@ -855,7 +855,7 @@ export function startDesktopInput(
   };
   const keyboard = (event: KeyboardEvent) => {
     if (!event.isTrusted) return;
-    showCursor();
+    cursorInput("restore");
     if (!inHints(event)) handoff();
     if (
       !overlay(inputScope()) &&
@@ -877,7 +877,7 @@ export function startDesktopInput(
   };
   // Moving or scrolling restores the pointer without changing controller focus.
   const pointerActivity = (event: Event) => {
-    if (event.isTrusted && isCursorHidden()) showCursor();
+    if (event.isTrusted) cursorInput("restore");
   };
   document.addEventListener("pointerdown", pointer, true);
   document.addEventListener("pointerup", pointerUp, true);
