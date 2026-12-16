@@ -71,7 +71,7 @@ function coopHydro(game: ReturnType<typeof coopSites>) {
   );
 }
 
-it("keeps the selected dam's maximum when the slider exceeds it", () => {
+it("quotes only the selected dam when sizing Hydro", () => {
   const game = createGame({ scenarioId: 107, seed: 123 });
   const austin = regionalMapViews(game).find(
     ({ tile }) => tile.hydroSiteId === "austin-us",
@@ -89,8 +89,8 @@ it("keeps the selected dam's maximum when the slider exceeds it", () => {
   fireEvent.change(screen.getByRole("slider", { name: "Generator capacity" }), {
     target: { value: String(wToSliderTick(50e6)) },
   });
-  fireEvent.click(
-    screen.getByRole("button", { name: "Use max size for Hydro" }),
+  expect(buildOption("Hydro")).toHaveTextContent(
+    "1 hydro site fits · largest 20MW",
   );
   fireEvent.click(
     screen.getByRole("button", { name: "Review purchase of Hydro" }),
@@ -103,12 +103,13 @@ it("keeps the selected dam's maximum when the slider exceeds it", () => {
 it("keeps a forest maximum separate from the open catalogue", () => {
   const { game, tiles } = coopBoardGame(["forest", "plains"]);
   const memory = new Map<string, unknown>();
+  const pick = jest.fn();
   const menu = (tileId?: typeof tiles.forest) => (
     <GameToolMemoryContext.Provider value={memory}>
       <BuildGenerators
         game={game}
         tileId={tileId}
-        onPickSite={jest.fn()}
+        onPickSite={pick}
         onBack={jest.fn()}
         onBuildGenerator={jest.fn()}
       />
@@ -120,7 +121,10 @@ it("keeps a forest maximum separate from the open catalogue", () => {
   );
   bound.unmount();
   render(menu());
-  expect(buildOption("Solar")).not.toHaveTextContent("75MW");
+  fireEvent.click(
+    screen.getByRole("button", { name: "Select site for Solar" }),
+  );
+  expect(pick).toHaveBeenCalledWith(expect.objectContaining({ peakW: 20e6 }));
 });
 
 it("keeps the Biomass limit separate from the available Hydro sites", () => {

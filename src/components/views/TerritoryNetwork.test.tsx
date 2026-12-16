@@ -763,6 +763,11 @@ it("reviews the forest's exact Solar maximum and price without choosing another 
   expect(catalogue()).not.toHaveTextContent("Before site costs");
   fireEvent.click(review);
   expect(surface()).toHaveTextContent("Solar · 75MW");
+  inspect(tiles.plains);
+  inspect(tiles.plains);
+  expect(surface()).toHaveTextContent(
+    formatPurchasePrice(quote.facility!.buildCost),
+  );
   expect(within(surface()).getByRole("button", { name: "Cash" })).toBeEnabled();
 });
 
