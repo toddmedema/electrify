@@ -45,7 +45,12 @@ export default function ProjectImpact({
   const { formatMoneyConcise: money } = useMoney();
   // Reuse the planning projection's revision across ordinary live ticks.
   // Pausing takes a new snapshot at the exact purchase time and balance.
-  const revision = signature(game);
+  const revision = JSON.stringify([
+    signature(game),
+    game.interestRate,
+    game.multiplayer?.tileOwners,
+    game.multiplayer?.territorial?.claims.length,
+  ]);
   const run = game.runIdentity ?? game.location ?? game.monthlyHistory;
   const tick = game.speed === "PAUSED" ? currentTick(game) : undefined;
   const snapshot = React.useMemo(
