@@ -226,6 +226,12 @@
     overflow-anchor: none;
   }
 
+  // Explicit navigation focuses the evidence section. Keep it in view while
+  // plots above it briefly collapse and resize, even on a short phone sheet.
+  .insights .scrollable:has(.insightsTrack:focus) {
+    overflow-anchor: auto;
+  }
+
   container: game-tool / inline-size;
   flex: 1 1 0;
   min-height: 0;
