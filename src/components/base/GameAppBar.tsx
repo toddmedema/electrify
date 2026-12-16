@@ -267,10 +267,12 @@ export function GameAppBar(props: Props) {
   const monthlyProfit = upcomingMonthProfit(game);
   // Crossing the breakpoint moves the status row to another parent, which remounts its
   // controls; a player tabbed onto one keeps their place rather than dropping to the page.
-  const layoutSeen = React.useRef(singleRow);
+  const narrowStatus = useMediaQuery("(max-width: 699px)", { noSsr: true });
+  const layout = narrowStatus ? "phone" : singleRow ? "wide" : "regular";
+  const layoutSeen = React.useRef(layout);
   const refocus = React.useRef<string>();
-  if (layoutSeen.current !== singleRow) {
-    layoutSeen.current = singleRow;
+  if (layoutSeen.current !== layout) {
+    layoutSeen.current = layout;
     const focused = document.activeElement;
     refocus.current = RESTORABLE_STATUS_FOCUS.find((selector) =>
       focused?.matches(`#appbar ${selector}`),
@@ -284,7 +286,7 @@ export function GameAppBar(props: Props) {
         .querySelector<HTMLElement>(`#appbar ${selector}`)
         ?.focus({ preventScroll: true });
     }
-  }, [singleRow]);
+  }, [layout]);
   const couchSeat = !!window.electrifyCouch;
   const multiplayer = game.multiplayer;
   const colorMode = useTheme().palette.mode;
@@ -518,6 +520,7 @@ export function GameAppBar(props: Props) {
         tutorialActions={props.tutorialActions}
         onEvidence={onEvidence}
       />
+      {narrowStatus && props.eventStatus}
       {/* Tutorials have no term goal to track; their own HUD carries the objective. */}
       {!isTutorial && !couchSeat && (
         <MissionSummary
@@ -531,7 +534,7 @@ export function GameAppBar(props: Props) {
           onCloseScenario={props.onCloseScenario}
         />
       )}
-      {props.eventStatus}
+      {!narrowStatus && props.eventStatus}
     </div>
   );
 

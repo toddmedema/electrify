@@ -157,7 +157,10 @@ export default function MapWorkspace({
                 : []),
               destination,
             ]
-          : windows.filter((item) => item === "TILE");
+          : windows.filter(
+              (item) =>
+                item === "TILE" || (floating && stack.pinned.includes(item)),
+            );
     setStack({
       card,
       destination,
@@ -272,11 +275,26 @@ export default function MapWorkspace({
     [card, destination, dispatch, floating, windows, stack.pinned],
   );
   const togglePin = (tool: GameTool) => {
+    // The released comparison becomes the active decision, replacing any
+    // other unpinned tool even when pointer focus raised it before click.
+    if (stack.pinned.includes(tool)) {
+      const pinned = stack.pinned.filter((item) => item !== tool);
+      setStack((current) => ({
+        ...current,
+        pinned,
+        windows: [
+          ...current.windows.filter(
+            (item) => item === "TILE" || pinned.includes(item),
+          ),
+          tool,
+        ],
+      }));
+      if (tool !== destination) dispatch(navigate(tool));
+      return;
+    }
     setStack((current) => ({
       ...current,
-      pinned: current.pinned.includes(tool)
-        ? current.pinned.filter((item) => item !== tool)
-        : [...current.pinned, tool],
+      pinned: [...current.pinned, tool],
     }));
   };
   const raise = React.useCallback(

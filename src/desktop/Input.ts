@@ -242,7 +242,12 @@ export function startDesktopInput(
   const pane = (delta: number) => {
     if (mapFocusFrame !== undefined) cancelAnimationFrame(mapFocusFrame);
     mapFocusFrame = undefined;
-    const tool = activeTool(inputScope());
+    const mapFocused =
+      store.getState().card.name === "FACILITIES" &&
+      document.activeElement?.closest(
+        ".territoryMapLayerToggle, .territoryMapViewport",
+      );
+    const tool = mapFocused ? null : activeTool(inputScope());
     if (couchSeat && tool?.dataset.gameTool === "BUILD_GENERATORS") {
       const tabs = visibleControls(tool, { tabStopsOnly: false }).filter(
         (button) => button.matches('.constructionTabs [role="tab"]'),

@@ -76,7 +76,10 @@ export function HeaderTools({
               .join(" ")
           : "";
         return (
-          <Tooltip key={tool.id} title={status || tool.label}>
+          <Tooltip
+            key={tool.id}
+            title={status ? `${tool.label} · ${status}` : tool.label}
+          >
             <IconButton
               id={tool.triggerId}
               className={events ? "mapEventStatus" : "mapScenarioStatus"}
@@ -105,6 +108,9 @@ export function HeaderTools({
                   tool.icon
                 )}
               </Badge>
+              <span className="statusToolLabel" aria-hidden>
+                {tool.label}
+              </span>
               {status && (
                 <span className="srOnly" id="eventStatusLabel">
                   {status}

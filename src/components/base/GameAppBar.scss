@@ -4,6 +4,7 @@
 }
 
 #appbar .gameStatusTools {
+  gap: 8px;
   display: flex;
   align-items: center;
   flex: none;
@@ -13,6 +14,23 @@
   align-self: center;
   inline-size: 40px;
   block-size: 40px;
+
+  flex-direction: column;
+  border-radius: 8px;
+  min-inline-size: max-content;
+  padding: 2px;
+
+  .statusToolLabel {
+    font-size: var(--font-size-caption);
+    line-height: 1rem;
+    font-weight: 600;
+  }
+
+  &[aria-expanded="true"] {
+    background-color: var(--bg-selected);
+    outline: 2px solid currentColor;
+    outline-offset: -2px;
+  }
 
   &[data-emergency="true"] {
     color: var(--blackout-on-tint);
