@@ -105,6 +105,12 @@ test("logical roster rejects hardware identities and seat ports cannot claim a s
     matchId: "match",
     command: { kind: "speed", speed: "NORMAL" },
   };
+  assert.equal(seatMessage({ kind: "cursor-restore" }), true);
+  assert.equal(
+    seatMessage({ kind: "cursor-restore", seatId: "local-p2" }),
+    false,
+  );
+  assert.equal(seatMessage({ kind: "cursor", hidden: true }), false);
   assert.equal(seatMessage(command), true);
   assert.equal(seatMessage({ ...command, sender: "local-p2" }), false);
   assert.equal(seatMessage({ kind: "restore", world: {} }), false);

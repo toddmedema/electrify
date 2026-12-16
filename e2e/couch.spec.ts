@@ -916,6 +916,18 @@ test(
       });
     });
 
+    const p1 = couch.seats.get("local-p1")!.page;
+    const p2 = couch.seats.get("local-p2")!.page;
+    const sharedPointer = async (hidden: boolean) => {
+      await Promise.all(
+        [page, p1, p2].map(async (actor) => {
+          const root = expect.soft(actor.locator("html"), actor.url());
+          if (hidden) await root.toHaveAttribute("data-cursor-hidden", "true");
+          else await root.not.toHaveAttribute("data-cursor-hidden", "true");
+        }),
+      );
+    };
+    await p2.mouse.move(100, 100);
     await couch.input({ "101": ["build"] });
     const build = (seat: Page) =>
       seat.getByRole("region", { name: "Build", exact: true });
@@ -933,6 +945,9 @@ test(
       });
     });
 
+    await sharedPointer(true);
+    await p2.mouse.move(110, 110);
+    await sharedPointer(false);
     await calendar.hover({ position: { x: 2, y: 2 } });
     await expect(calendar).not.toHaveCSS("cursor", "none");
     await expect(firstProject).toBeFocused();
@@ -951,8 +966,10 @@ test(
         "202": { sticks: { rightStick: { x: 0, y: 1 } } },
       });
       await expect(calendar).toHaveCSS("cursor", "none");
+      await sharedPointer(true);
       await calendar.hover({ position: { x: 4, y: 4 } });
       await expect(calendar).not.toHaveCSS("cursor", "none");
+      await sharedPointer(false);
       await couch.input({}, [], { "101": { dpadHorizontal: -1 } });
       await expect(calendar).toHaveCSS("cursor", "none");
       await test.info().attach(`repair-proof:${motion}`, {
@@ -962,6 +979,11 @@ test(
     });
     await expect(firstProject).toBeFocused();
     await expect(secondProject).toBeFocused();
+    await sharedPointer(true);
+    await couch.setConnected({ "202": false });
+    await sharedPointer(true);
+    await couch.setConnected({ "101": false });
+    await sharedPointer(false);
   },
 );
 
@@ -3719,9 +3741,17 @@ test("TV couch play controller binding recovery preserves the other company and 
     "local-p1": "303",
     "local-p2": "202",
   });
+  const delayed = couch.deferNextBind(true);
   await couch.input({ "303": ["confirm"] });
+  await delayed.requested;
+  await page.mouse.move(80, 80);
+  delayed.settle("resolve");
   await expect.poll(() => couch.bindAttempts().length).toBe(4);
   await expect(paused).toHaveCount(0);
+  await expect(page.locator("html")).not.toHaveAttribute(
+    "data-cursor-hidden",
+    "true",
+  );
   await couch.input({ "303": ["build"] });
   await expect(
     p1.getByRole("region", { name: "Build", exact: true }),
@@ -3821,6 +3851,9 @@ for (const statusFailure of [false, true]) {
       "local-p1": "101",
       "local-p2": "404",
     });
+    await expect
+      .soft(page.locator("html"), "Rejected replacement leaves pointer visible")
+      .not.toHaveAttribute("data-cursor-hidden", "true");
     const failed = couch.nativeEvidence();
     expect(failed.errors).toEqual(["Error: Fixture native reload failure"]);
     expect(failed.topology["local-p2"].generation).toBeGreaterThan(
@@ -3903,6 +3936,13 @@ for (const statusFailure of [false, true]) {
       original["local-p1"],
     );
     await couch.setConnected({ "303": true });
+    await expect(page.locator("html")).toHaveAttribute(
+      "data-cursor-hidden",
+      "true",
+    );
+    await expect(
+      couch.seats.get("local-p2")!.page.locator("html"),
+    ).toHaveAttribute("data-cursor-hidden", "true");
     await couch.input({ "303": ["confirm"] });
     await expect
       .poll(() => couch.nativeBindings())
