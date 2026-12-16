@@ -86,8 +86,7 @@ describe("Navigation", () => {
       for (const name of ["Build", "Fleet", "Trade", "Programs", "Insights"]) {
         const button = screen.getByRole("button", { name });
         expect(button).toHaveAccessibleName(name);
-        if (seat) expect(button).toHaveTextContent(/^$/);
-        else expect(button).toHaveTextContent(name);
+        expect(button).toHaveTextContent(seat ? /^$/ : name);
       }
     },
   );
