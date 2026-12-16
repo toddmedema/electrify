@@ -37,9 +37,9 @@ it("drops old estimates when payment or month changes and reports late opening",
   const facility = GENERATORS(game, 50e6, [], []).find(
     (f) => f.name === "Natural Gas Peaker",
   )!;
-  const view = (financed: boolean, planningMonth: number) => (
+  const view = (financed: boolean, planningMonth: number, state = game) => (
     <ProjectImpact
-      game={game}
+      game={state}
       facility={facility}
       financed={financed}
       planningMonth={planningMonth}
@@ -86,6 +86,8 @@ it("drops old estimates when payment or month changes and reports late opening",
     }),
   );
   expect(screen.getByRole("status")).toHaveTextContent(/unavailable/);
+  rerender(view(true, 2, { ...game, interestRate: game.interestRate + 0.01 }));
+  expect(screen.getByRole("status")).toHaveTextContent("Comparing plans");
 });
 
 it("compares the selected calendar month with the chosen financing in the worker", () => {
