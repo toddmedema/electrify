@@ -370,9 +370,9 @@ function show(
       stage.querySelectorAll<HTMLButtonElement>(
         `button[data-map-target]${filter}`,
       ),
-    ).filter(isExposedButton);
+    );
   const target = (id: TerritoryTileId) =>
-    tiles(`[data-map-target="${id}"]`)[0]!;
+    tiles(`[data-map-target="${id}"]`).find(isExposedButton)!;
   // Vacant land the company can connect, from the live game state.
   const candidates = () => {
     const ids = new Set(
@@ -383,7 +383,9 @@ function show(
         )
         .map(({ tile }) => tile.id),
     );
-    return tiles().filter((button) => ids.has(idOf(button)));
+    return tiles()
+      .filter((button) => ids.has(idOf(button)))
+      .filter(isExposedButton);
   };
   return {
     ...utils,

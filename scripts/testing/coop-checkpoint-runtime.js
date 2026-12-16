@@ -14,7 +14,6 @@ const {
   winningScore,
 } = require("../../src/multiplayer/Leaderboard");
 const { monthEndVerdict } = require("../../src/helpers/ObjectiveRules");
-const { currentTick } = require("../../src/helpers/GameSelectors");
 const { SAVE_SCHEMA_VERSION } = require("../../src/SaveSchema");
 
 // Sort only object keys. Arrays and the wire codec's exceptional values retain their meaning.
@@ -48,7 +47,13 @@ function validateCheckpoint(json) {
         grid.monthlyHistory.length !== scenario.durationMonths
       )
         return false;
-      const verdict = monthEndVerdict(grid, scenario, currentTick(grid));
+      // The live timeline already includes the next month's opening transactions.
+      const cash = grid.monthlyHistory[0]?.cash;
+      if (!Number.isFinite(cash)) return false;
+      const verdict = monthEndVerdict(grid, scenario, {
+        cash,
+        minute: grid.date.minute,
+      });
       return (
         verdict.outcome === "completed" &&
         verdict.month === scenario.durationMonths
