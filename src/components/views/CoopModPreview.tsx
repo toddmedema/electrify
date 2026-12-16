@@ -12,6 +12,7 @@ import { useDesktopState } from "../../DesktopState";
 import { MONTHS, difficultyLabel } from "../../Constants";
 import ScreenPage from "../base/ScreenPage";
 import CoopBrowseBar, { CoopStartButton } from "../base/CoopBrowseBar";
+import { useFirstYearOutlook } from "../base/FirstYearOutlook";
 import ModDetails from "../base/ModDetails";
 import { useMenuKeys } from "../base/useMenuKeys";
 
@@ -74,6 +75,18 @@ export default function CoopModPreview({ coop }: { coop: CoopSelectionType }) {
   const scenario = coop.modScenario?.mod ? coop.modScenario : undefined;
   const summary = scenario ? modBrowseSummary(scenario) : coop.modSummary;
   const host = coop.role === "host";
+  // A modded scenario plays one shared grid, so every seat shares one first-year forecast.
+  // The mod pins its own seed, and every seat sees the same summary, so the forecast is the
+  // same for everyone.
+  const firstYear = useFirstYearOutlook(
+    scenario && summary && Number.isSafeInteger(summary.seed)
+      ? {
+          scenario,
+          difficulty: summary.difficulty,
+          seed: summary.seed,
+        }
+      : undefined,
+  );
   const back = () => {
     if (!host) coopControls()?.back();
     else {
@@ -98,7 +111,7 @@ export default function CoopModPreview({ coop }: { coop: CoopSelectionType }) {
           spacing={2}
           sx={{ width: "100%", pt: 2, pb: 3, overflowWrap: "anywhere" }}
         >
-          <CoopBrowseBar coop={coop} />
+          <CoopBrowseBar coop={coop} firstYear={firstYear} />
           {!summary ? (
             <Typography role="status">
               Waiting for {coop.hostName} to choose a community scenario…
@@ -115,6 +128,7 @@ export default function CoopModPreview({ coop }: { coop: CoopSelectionType }) {
               <CoopStartButton
                 coop={coop}
                 disabled={!scenario}
+                firstYear={firstYear}
                 onStart={() => {
                   if (scenario)
                     coopControls()?.start({

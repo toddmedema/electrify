@@ -1,4 +1,8 @@
 import { navigateBack } from "../../reducers/Card";
+import { useAppSelector } from "../../Store";
+import { getScenario } from "../../data/Scenarios";
+import { storyHash } from "../../data/WorldEvents";
+import { useFirstYearOutlook } from "../base/FirstYearOutlook";
 import { useUnlockedDifficulty } from "../../achievements/useAchievements";
 import { achievementJournal } from "../../achievements/Journal";
 import {
@@ -15,6 +19,7 @@ import { delta as uiDelta } from "../../reducers/UI";
 import { startWithSaveGuard } from "./StartGame";
 import { AppStateType, GameType } from "../../Types";
 import NewGameDetails, { DispatchProps, StateProps } from "./NewGameDetails";
+import type { FirstYearStatus } from "../base/CoopBrowseBar";
 import { coopControls } from "../../multiplayer/Registry";
 import { randomUtilityLogo } from "../../helpers/UtilityLogoAssignment";
 
@@ -38,7 +43,7 @@ const selectedDifficulty = () =>
 // An explicit second parameter lets connect observe synced unlock changes.
 export const mapStateToProps = (
   state: AppStateType,
-  ownProps?: { unlockedThrough: DifficultyType },
+  ownProps?: { unlockedThrough: DifficultyType; firstYear?: FirstYearStatus },
 ): StateProps => {
   const unlockedThrough = unlockedForPlay(
     ownProps?.unlockedThrough ??
@@ -57,6 +62,7 @@ export const mapStateToProps = (
     uid: state.user.uid,
     coop: state.ui.coop,
     unlockedThrough,
+    firstYear: ownProps?.firstYear,
   };
 };
 
@@ -107,5 +113,31 @@ const ConnectedNewGameDetails = connect(
 
 export default function NewGameDetailsContainer() {
   const unlockedThrough = useUnlockedDifficulty();
-  return <ConnectedNewGameDetails unlockedThrough={unlockedThrough} />;
+  const coop = useAppSelector((state) => state.ui.coop);
+  const scenario = useAppSelector((state) =>
+    getScenario(
+      state.ui.scenarioPreview ?? state.game.scenarioId,
+      state.game.customScenario,
+    ),
+  );
+  const difficulty = useAppSelector(
+    (state) => state.ui.previewDifficulty ?? state.game.difficulty,
+  );
+  // A standard scenario plays one shared grid, so every seat shares one first-year forecast;
+  // a stable seed keeps it the same for everyone.
+  const firstYear = useFirstYearOutlook(
+    coop && !coop.local && scenario && !scenario.mod
+      ? {
+          scenario,
+          difficulty,
+          seed: storyHash(`coop-setup:${scenario.id}:${difficulty}`) >>> 0,
+        }
+      : undefined,
+  );
+  return (
+    <ConnectedNewGameDetails
+      unlockedThrough={unlockedThrough}
+      firstYear={firstYear}
+    />
+  );
 }

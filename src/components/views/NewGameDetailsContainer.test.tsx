@@ -29,7 +29,14 @@ jest.mock("./StartGame", () => ({
 jest.mock("../../helpers/UtilityLogoAssignment", () => ({
   randomUtilityLogo: () => "clipped-bolt",
 }));
-jest.mock("../../Store", () => ({ store: { getState: jest.fn() } }));
+jest.mock("../../Store", () => {
+  const { useSelector } = require("react-redux");
+  return {
+    store: { getState: jest.fn() },
+    // The container reads the lobby, the previewed scenario, and the difficulty from the store.
+    useAppSelector: useSelector,
+  };
+});
 jest.mock("../../reducers/Game", () => ({
   start: (scenarioId: number) => ({ type: "start", scenarioId }),
   quit: () => ({ type: "quit" }),

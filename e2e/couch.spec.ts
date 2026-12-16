@@ -2028,7 +2028,7 @@ test("TV couch pauses across focus and sleep and resumes the same seats", async 
   await expect.poll(clock).toEqual(["NORMAL", "NORMAL"]);
 });
 
-test("TV couch companies can approve and use a connection during grid setup", async ({
+test("TV couch tile connections open trade instantly during grid setup", async ({
   context,
   page,
 }, info) => {
@@ -2045,27 +2045,11 @@ test("TV couch companies can approve and use a connection during grid setup", as
   ).toBeVisible();
   const minute = (await readP1()).date.minute;
   await claimToPeerBorder(p1, "local-p2", readP1);
-  for (const seat of [p1, p2])
-    await seat.getByRole("button", { name: "Trade", exact: true }).click();
-  await p1.getByRole("button", { name: "Review connection with Bolt" }).click();
-  const offer = p1.getByRole("dialog");
-  await expect(offer.getByText("Instant", { exact: true })).toBeVisible();
-  await offer.getByRole("button", { name: "Propose connection" }).click();
-  await expect(p1.getByText("Bolt must approve")).toBeVisible();
-  await p2
-    .getByRole("button", { name: "Review connection from Sunburst" })
-    .focus();
-  await couch.input({ "202": ["confirm"] });
-  const accept = p2
-    .getByRole("dialog")
-    .getByRole("button", { name: "Pay cash" });
-  await expect(accept).toBeFocused();
-  await couch.input({ "202": ["confirm"] });
   for (const seat of [p1, p2]) {
-    const trade = seat.getByRole("region", { name: "Trade", exact: true });
-    await expect(trade.getByText("Connected", { exact: true })).toBeVisible();
+    await seat.getByRole("button", { name: "Trade", exact: true }).click();
+    await expect(seat.getByText("Connected", { exact: true })).toBeVisible();
     await expect(
-      trade.getByRole("region", { name: "Co-op trade rules" }),
+      seat.getByRole("region", { name: "Co-op trade rules" }),
     ).toBeVisible();
     await expect(
       seat.getByRole("button", { name: "Ready?", exact: true }),
@@ -2074,14 +2058,11 @@ test("TV couch companies can approve and use a connection during grid setup", as
   expect((await readP1()).date.minute).toBe(minute);
 });
 
-test("TV couch intertie construction requires approval from both company owners", async ({
+test("TV couch trade opens when tile construction finishes", async ({
   context,
   page,
 }, info) => {
-  test.skip(
-    info.project.name !== "tv-1080-light",
-    "Shared intertie approval journey",
-  );
+  test.skip(info.project.name !== "tv-1080-light", "Shared trade journey");
   const couch = await createCouchFixture(context, page, {
     nativeBindings: true,
   });
@@ -2099,38 +2080,18 @@ test("TV couch intertie construction requires approval from both company owners"
   await claimToPeerBorder(p1, "local-p2", readP1);
   for (const seat of [p1, p2])
     await seat.getByRole("button", { name: "Trade", exact: true }).click();
-  await p1.getByRole("button", { name: "Review connection with Bolt" }).click();
-  const p1Cash = p1
-    .getByRole("dialog")
-    .getByRole("button", { name: "Propose connection" });
-  await p1Cash.focus();
-  await couch.input({ "101": ["confirm"] });
-  await expect(p1Cash).toHaveCount(0);
-  const waitingForP2 = p1.getByText(/Bolt must approve/);
-  await expect(waitingForP2).toBeVisible();
-
-  await p2
-    .getByRole("button", { name: "Review connection from Sunburst" })
-    .click();
-  const p2Cash = p2
-    .getByRole("dialog")
-    .getByRole("button", { name: "Pay cash" });
-  const p1Normal = speedControls(p1).getByRole("button", {
-    name: "normal speed",
-    exact: true,
-  });
-  await expect(p1Normal).toHaveAttribute("aria-pressed", "false");
-  await p1Normal.focus();
-  await p2Cash.focus();
-  await couch.input({ "101": ["confirm"] });
-  // Observe P1's selection change before checking that the approval is still pending.
-  await expect(p1Normal).toHaveAttribute("aria-pressed", "true");
-  await expect(waitingForP2).toBeVisible();
-  await expect(p2Cash).toBeEnabled();
-  await couch.input({ "202": ["confirm"] });
-  await expect(p2Cash).toHaveCount(0);
-  await expect(p2.getByText(/^Construction underway/)).toBeVisible();
-
+  for (const seat of [p1, p2]) {
+    await expect(
+      seat.getByText("Trade starts when both tile connections are complete."),
+    ).toBeVisible();
+    await speedControls(seat)
+      .getByRole("button", { name: "ultra speed", exact: true })
+      .click();
+  }
+  for (const seat of [p1, p2])
+    await expect(
+      seat.getByRole("region", { name: "Co-op trade rules" }),
+    ).toBeVisible();
   await couch.input({ "202": ["menu"] });
   await page
     .getByRole("dialog", { name: "Game menu", exact: true })
@@ -2144,13 +2105,14 @@ test("TV couch intertie construction requires approval from both company owners"
     "SF",
     "Sacramento",
   ]);
-  expect(edge).toMatchObject({ ratingW: 0, flowW: 0 });
+  expect(edge.ratingW).toBeGreaterThan(0);
   const lines = complete.grids.map(({ transmission }) =>
     transmission!.lines.find(
       (line) => line.corridorId === peerCorridorId(edge.id),
     ),
   );
-  for (const line of lines) expect(line?.yearsToBuildLeft).toBeGreaterThan(0);
+  for (const line of lines)
+    expect(line).toMatchObject({ yearsToBuildLeft: 0, buildCost: 0 });
 });
 
 for (const withP2 of [false, true]) {

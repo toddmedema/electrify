@@ -25,6 +25,17 @@ import {
   claimedUtilityLogo,
   type UtilityLogoId,
 } from "../../data/UtilityLogos";
+import { firstYearReadyAllowed } from "./FirstYearOutlook";
+import { formatRequiredShare } from "../../helpers/ObjectiveRules";
+
+/**
+ * What this player's first-year forecast stands against the difficulty's requirement: the bar's
+ * words and the Ready gate both read it.
+ */
+export type FirstYearStatus =
+  | { status: "loading" }
+  | { status: "unavailable" }
+  | { status: "ready"; served: number; required: number };
 
 /** State labels stay visible alongside the roster icons. */
 function PlayerState({
@@ -203,8 +214,11 @@ function RosterPlayer({
  */
 export default function CoopBrowseBar({
   coop,
+  firstYear,
 }: {
   coop?: CoopSelectionType;
+  /** This player's first-year forecast, for the bar's setup line and the Ready gate. */
+  firstYear?: FirstYearStatus;
 }): React.JSX.Element | null {
   const kicked = React.useRef<string>();
   // A resized setup can remount this bar between the pick and its reply.
@@ -236,6 +250,13 @@ export default function CoopBrowseBar({
   }, [coop?.utilityLogos, logoLocked, pickUtilityLogo, selfId, selfLogo]);
 
   if (!coop || coop.local) return null;
+  const firstYearMet = firstYearReadyAllowed(firstYear);
+  const served =
+    firstYear?.status === "ready" ? formatRequiredShare(firstYear.served) : "";
+  const required =
+    firstYear?.status === "ready"
+      ? formatRequiredShare(firstYear.required)
+      : "";
   const choices = coop.utilityLogos ?? {};
   const taken = new Map<UtilityLogoId, { name: string; color: string }>();
   const colorFor = (id: string, index: number) => playerColor(mode, index, id);
@@ -267,6 +288,28 @@ export default function CoopBrowseBar({
               </span>
             )}
           </div>
+          {/* Outside the status row above, which readers of the bar's exact status text rely on. */}
+          {!coop.starting &&
+            firstYear &&
+            firstYear.status !== "unavailable" && (
+              <Typography
+                component="p"
+                variant="subtitle2"
+                aria-live="polite"
+                className={
+                  "coopBrowseFirstYear " +
+                  (firstYear.status === "ready"
+                    ? firstYearMet
+                      ? "coopBrowseFirstYearMet"
+                      : "coopBrowseFirstYearShort"
+                    : "")
+                }
+              >
+                {firstYear.status === "ready"
+                  ? `Year 1: ${!firstYearMet && served === required ? "<" : ""}${served} of demand · ${required} needed`
+                  : "Checking Year 1 demand…"}
+              </Typography>
+            )}
           <TransitionGroup
             component="ul"
             className="coopBrowseRoster"
@@ -412,6 +455,7 @@ export function CoopStartButton({
   onStart,
   className,
   disabled,
+  firstYear,
   size = "large",
 }: {
   coop: CoopSelectionType;
@@ -420,6 +464,7 @@ export function CoopStartButton({
   size?: "medium" | "large";
   /** The selection can't be played as it stands, such as an unbuildable custom fleet. */
   disabled?: boolean;
+  firstYear?: FirstYearStatus;
 }): React.JSX.Element {
   if (coop.role === "host") {
     // Online guests mark Ready. Local couch has no ready step, so connection is enough.
@@ -460,6 +505,7 @@ export function CoopStartButton({
       disabled={
         coop.starting ||
         disabled ||
+        (!coop.ready && !firstYearReadyAllowed(firstYear)) ||
         coop.receivingScenario ||
         coop.utilityLogoPending
       }

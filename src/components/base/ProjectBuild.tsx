@@ -32,6 +32,7 @@ import {
   type ReadyProjectSite,
   type ReadyRegionalHydroProject,
 } from "../../helpers/ProjectBuild";
+import { pendingTileConnections } from "../../helpers/TerritoryConnections";
 import { regionalOffMapHydroSites } from "../../helpers/RegionalMap";
 import {
   resilienceBuildOptions,
@@ -145,12 +146,19 @@ export default function ProjectBuild({
     () => quoteProject(game, project, candidate, regionalHydroSiteId),
     // The shared planning signature tracks fleet, date, rules and economics without repricing on every tick.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [pricingKey, project, candidate, regionalHydroSiteId, game.tutorialStep],
+    [
+      pricingKey,
+      project,
+      candidate,
+      regionalHydroSiteId,
+      game.tutorialStep,
+      startingGrid,
+    ],
   );
   const ready = quote?.facility ? quote : undefined;
   const connection = ready?.connection;
   const territorialClaim =
-    connection && !("connectionMinute" in connection) ? connection : undefined;
+    connection && "territorial" in connection ? connection : undefined;
 
   const siteSelected =
     candidate !== undefined || regionalHydroSiteId !== undefined;
@@ -317,7 +325,14 @@ export default function ProjectBuild({
               {(connection || game.multiplayer?.territorial) && (
                 <div>
                   <dt>Connection</dt>
-                  <dd>{connection ? "Included" : "Connected"}</dd>
+                  <dd>
+                    {connection
+                      ? "Included"
+                      : readyTile &&
+                          pendingTileConnections(game).has(readyTile.id)
+                        ? "Pending"
+                        : "Connected"}
+                  </dd>
                 </div>
               )}
               {oil && (
@@ -462,13 +477,13 @@ export default function ProjectBuild({
                     <dt>Transmission connection</dt>
                     <dd>
                       {price(connection.price)} ·{" "}
-                      {territorialClaim
+                      {startingGrid
                         ? "Immediately"
                         : `${payment.cash.connects?.month} ${payment.cash.connects?.year}`}
                     </dd>
                   </div>
                 </dl>
-                {!territorialClaim && (
+                {!startingGrid && (
                   <p className="projectLoanTerms">
                     Both start together. The facility comes online when both are
                     ready.
