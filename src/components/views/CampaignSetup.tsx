@@ -6,7 +6,7 @@ import {
 } from "../../data/LegacyCampaign";
 import { DifficultyType } from "../../Types";
 import DifficultyPicker from "../base/DifficultyPicker";
-import UtilityLogoPicker from "../base/UtilityLogoPicker";
+import { ScenarioDossier, SoloStartControls } from "../base/ScenarioDossier";
 import type { UtilityLogoId } from "../../data/UtilityLogos";
 import ScreenPage from "../base/ScreenPage";
 import ScenarioLeaderboard from "../base/ScenarioLeaderboard";
@@ -38,41 +38,48 @@ export default function CampaignSetup({
   const [utilityLogo, setUtilityLogo] = useState<UtilityLogoId>();
   return (
     <ScreenPage
-      title="Legacy campaign"
+      title="Game details"
+      titleComponent="div"
       onBack={onBack}
       className="campaignSetup"
-      controllerEntry=".scenarioStartButton"
+      controllerEntry=".scenarioStartButton:not([disabled])"
     >
-      <Box className="scrollable" sx={{ flex: 1, minHeight: 0 }}>
-        <Stack className="campaignSetupContent" spacing={3} sx={{ py: 2 }}>
-          <Box>
-            <Typography component="h2" variant="h5" sx={{ mb: 1 }}>
-              One utility. Nine generations.
-            </Typography>
-            <Typography>Inspired by Northern California history.</Typography>
-          </Box>
-          <Box
-            component="section"
-            aria-label="Campaign difficulty"
-            className="difficultyPicker"
+      <div className="scrollable">
+        <Stack className="campaignSetupContent" spacing={3}>
+          <ScenarioDossier
+            title="Legacy campaign"
+            icon="coal"
+            subtitle="One utility. Nine generations."
+            summary="Inspired by Northern California history."
+            secondary={
+              onResume && (
+                <Button disabled={busy} onClick={() => onStart(utilityLogo)}>
+                  Start new campaign
+                </Button>
+              )
+            }
           >
-            <Typography component="h2" variant="subtitle1" sx={{ mb: 1 }}>
-              Difficulty
-            </Typography>
-            <DifficultyPicker
-              value={difficulty}
-              onChange={onDifficulty}
-              variant="toggle"
-              showDescription
-              readOnly={busy}
-              unlockedThrough={unlockedThrough}
-            />
-          </Box>
-          <UtilityLogoPicker
-            logo={utilityLogo}
-            onChange={(logo) => setUtilityLogo(logo ?? undefined)}
-            disabled={busy}
-          />
+            <div className="difficultyPicker">
+              <DifficultyPicker
+                value={difficulty}
+                onChange={onDifficulty}
+                variant="toggle"
+                showDescription
+                readOnly={busy}
+                unlockedThrough={unlockedThrough}
+              />
+            </div>
+            <SoloStartControls
+              logo={utilityLogo}
+              onLogo={setUtilityLogo}
+              busy={busy}
+              onStart={onResume ?? (() => onStart(utilityLogo))}
+            >
+              {onResume && activeGeneration !== undefined
+                ? `Resume term ${activeGeneration + 1}`
+                : "Start campaign"}
+            </SoloStartControls>
+          </ScenarioDossier>
           <Box component="section" aria-labelledby="campaign-terms-title">
             <Typography
               id="campaign-terms-title"
@@ -105,39 +112,7 @@ export default function CampaignSetup({
             emptyMessage="Complete all nine terms to join the leaderboard"
           />
         </Stack>
-      </Box>
-      <Stack
-        component="footer"
-        direction={{ xs: "column", sm: "row" }}
-        spacing={1}
-        sx={{
-          p: 2,
-          borderTop: 1,
-          borderColor: "divider",
-          justifyContent: "center",
-        }}
-      >
-        {onResume && activeGeneration !== undefined && (
-          <Button
-            className="scenarioStartButton"
-            variant="contained"
-            disabled={busy}
-            onClick={onResume}
-            sx={{ minHeight: 44 }}
-          >
-            Resume term {activeGeneration + 1}
-          </Button>
-        )}
-        <Button
-          className="scenarioStartButton"
-          variant={onResume ? "outlined" : "contained"}
-          disabled={busy}
-          onClick={() => onStart(utilityLogo)}
-          sx={{ minHeight: 44 }}
-        >
-          {onResume ? "Start new campaign" : "Start campaign"}
-        </Button>
-      </Stack>
+      </div>
     </ScreenPage>
   );
 }

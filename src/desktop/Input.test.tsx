@@ -15,7 +15,7 @@ import { getInputPresentation, startDesktopInput } from "./Input";
 import { buildSpeedOptions } from "../components/base/SpeedControls";
 import InputHints from "./InputHints";
 import { controllerMapPanEvent } from "./MapPan";
-import { dialogClose } from "../reducers/UI";
+import { dialogClose, snackbarOpen } from "../reducers/UI";
 import { registerMultiplayerRuntime } from "../multiplayer/Registry";
 import MapStatusLayers from "../components/base/MapStatusLayers";
 
@@ -882,6 +882,81 @@ it("dismisses the front game notification with Back when no tool or dialog is op
   f.emit({ actions: ["back"] });
   expect(dismiss).toHaveBeenCalledTimes(1);
   expect(menu).not.toHaveBeenCalled();
+});
+
+it("closes a waiting toast with Back before the notice that stays for a decision", async () => {
+  store.dispatch(
+    snackbarOpen({
+      open: true,
+      message: "Paused: hurricane",
+      timeout: null,
+      keepsSlot: true,
+      resumeSpeed: "FAST",
+      group: "event-pause",
+    }),
+  );
+  store.dispatch(
+    snackbarOpen({
+      open: true,
+      message: "Hurricane made landfall",
+      timeout: 6000,
+      routine: true,
+      group: "event:41",
+    }),
+  );
+  const dismiss = jest.fn();
+  render(
+    <main className="base_main">
+      <div className="gameWorkspace" />
+      <div className="gameNotification" data-notification-front>
+        <button data-notification-dismiss onClick={dismiss}>
+          Dismiss notification
+        </button>
+      </div>
+    </main>,
+  );
+  const f = bridge();
+  stop = startDesktopInput(store, f.desktop);
+  await act(async () => Promise.resolve());
+  f.emit({ actions: ["back"] });
+  // The transient toast clears first, so the decision notice is what the player acts on.
+  expect(store.getState().ui.snackbar).toMatchObject({
+    message: "Paused: hurricane",
+  });
+  expect(store.getState().ui.snackbarQueue).toBeUndefined();
+  expect(dismiss).not.toHaveBeenCalled();
+  f.emit({ actions: ["back"] });
+  expect(dismiss).toHaveBeenCalledTimes(1);
+});
+
+it("closes a front toast with Back before falling back to the game menu", async () => {
+  store.dispatch(
+    snackbarOpen({
+      open: true,
+      message: "Tornados over the plains",
+      timeout: 6000,
+      routine: true,
+      group: "event:17",
+    }),
+  );
+  const menu = jest.fn();
+  render(
+    <main className="base_main">
+      <div className="gameWorkspace">
+        <button className="gameMenuButton" onClick={menu}>
+          Menu
+        </button>
+      </div>
+    </main>,
+  );
+  const f = bridge();
+  stop = startDesktopInput(store, f.desktop);
+  await act(async () => Promise.resolve());
+  f.emit({ actions: ["back"] });
+  expect(store.getState().ui.snackbar.open).toBe(false);
+  expect(menu).not.toHaveBeenCalled();
+  f.emit({ actions: ["back"] });
+  expect(menu).toHaveBeenCalledTimes(1);
 });
 
 it("adjusts Build capacity without moving focus and accelerates while the D-pad is held", async () => {

@@ -18,9 +18,8 @@ it.each([false, true])(
           <button className="territoryTileTarget" tabIndex={0}>
             Selected tile
           </button>
-          <button className="territoryMapBuyToggle">
-            Rapid connection mode
-          </button>
+          <button className="territoryMapLayerToggle" aria-label="Map layers" />
+
           {open && (
             <TileWorkspaceSurface
               title={title}
@@ -50,9 +49,7 @@ it.each([false, true])(
     expect(entry).toHaveFocus();
     expect(mapFocused).not.toHaveBeenCalled();
     rerender(show(2, "Build", false));
-    expect(
-      screen.getByRole("button", { name: "Rapid connection mode" }),
-    ).toHaveFocus();
+    expect(screen.getByRole("button", { name: "Map layers" })).toHaveFocus();
     expect(mapFocused).not.toHaveBeenCalled();
   },
 );

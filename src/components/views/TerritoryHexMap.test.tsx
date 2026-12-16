@@ -24,7 +24,7 @@ import {
   LEGACY_GENERATION_MONTHS,
 } from "../../data/LegacyCampaign";
 import { regionalMapViews } from "../../helpers/RegionalMap";
-import { getDateFromMinute, MINUTES_PER_MONTH } from "../../helpers/DateTime";
+import { getDateFromMinute } from "../../helpers/DateTime";
 import {
   ownsRegionalTile,
   regionalConnectionQuote,
@@ -62,6 +62,7 @@ import {
   hexNearestTo,
   hexStepToward,
 } from "../base/TerritoryHexGeometry";
+import { moveInputFocus } from "../../desktop/InputNavigation";
 import { controllerMapPanEvent } from "../../desktop/MapPan";
 import * as HexGeometry from "../base/TerritoryHexGeometry";
 import type { RendererState } from "../base/territory-3d/TerritoryCanvas3D";
@@ -265,11 +266,30 @@ function show(
   const onTileMenu = jest.fn();
   const closeInspection = jest.fn();
   function OtherPurchaseControl() {
-    const { purchase, pendingCost } = useTerritoryTilePurchases();
+    const { purchase, pendingCost, message } = useTerritoryTilePurchases();
+    const [result, setResult] = React.useState("");
     return (
-      <button onClick={() => void purchase(otherTile!)} data-testid="other-buy">
-        Surface buy · committed {pendingCost}
-      </button>
+      <>
+        <button
+          onClick={() =>
+            void purchase(otherTile!).then((r) =>
+              setResult(r.status === "started" ? "" : r.message),
+            )
+          }
+          data-testid="other-buy"
+        >
+          Surface buy · committed {pendingCost}
+          {result ? ` · ${result}` : ""}
+        </button>
+        <span
+          role="status"
+          aria-label="Surface purchase result"
+          aria-live="polite"
+          aria-atomic="true"
+        >
+          {message}
+        </span>
+      </>
     );
   }
   let otherTile: TerritoryTileId | undefined;
@@ -344,7 +364,7 @@ function show(
   const isExposedButton = (element: HTMLElement) =>
     getRoles(element).button?.includes(element) ?? false;
   // Narrow the lookup before checking accessibility on a map with hundreds of buttons.
-  const tiles = (filter: string) =>
+  const tiles = (filter = "") =>
     Array.from(
       // eslint-disable-next-line testing-library/no-node-access
       stage.querySelectorAll<HTMLButtonElement>(
@@ -353,11 +373,18 @@ function show(
     ).filter(isExposedButton);
   const target = (id: TerritoryTileId) =>
     tiles(`[data-map-target="${id}"]`)[0]!;
-  const candidates = () => tiles('[data-purchasable="true"]');
-  const buyMode = () =>
-    fireEvent.click(
-      screen.getByRole("button", { name: "Rapid connection mode" }),
+  // Vacant land the company can connect, from the live game state.
+  const candidates = () => {
+    const ids = new Set(
+      regionalMapViews(store.getState().game)
+        .filter(
+          ({ tile, connectable, owned, facility }) =>
+            connectable && !owned && !facility && !tile.city,
+        )
+        .map(({ tile }) => tile.id),
     );
+    return tiles().filter((button) => ids.has(idOf(button)));
+  };
   return {
     ...utils,
     store,
@@ -365,7 +392,6 @@ function show(
     viewport,
     target,
     candidates,
-    buyMode,
     onSelect,
     onTileMenu,
     closeInspection,
@@ -499,8 +525,7 @@ function hoverColor(button: HTMLButtonElement) {
 }
 it("pans with the middle button without connecting or selecting a tile", () => {
   const map = show();
-  map.buyMode();
-  const tile = map.candidates()[0];
+  const tile = map.target(SITE);
   const { stage } = map;
   const transform = stage.style.transform;
   const left = tile.style.left;
@@ -712,20 +737,7 @@ function readySites(...ids: TerritoryTileId[]) {
   );
 }
 
-it("hides city names while rapid connection prices are visible and restores them on exit", () => {
-  const map = show();
-  const capital = within(map.target(HOME));
-  expect(capital.getByText("Burlington", { exact: true })).toBeVisible();
-
-  map.buyMode();
-  expect(within(map.target(OPEN_HILLS)).getByText(/^\$/)).toBeVisible();
-  expect(capital.queryByText("Burlington", { exact: true })).toBeNull();
-
-  map.buyMode();
-  expect(capital.getByText("Burlington", { exact: true })).toBeVisible();
-});
-
-it("uses project candidates for construction and connection quotes for Rapid eligibility", () => {
+it("uses project candidates for construction and plain land for everything else", () => {
   const sites = readySites(SITE, SECOND_SITE);
   const project = show(1e9, false, HOME, sites);
   expect(hoverColor(project.target(SITE))).toBe("var(--interactive-blue)");
@@ -743,13 +755,10 @@ it("uses project candidates for construction and connection quotes for Rapid eli
   expect(occupied).not.toHaveAccessibleName(/unavailable for this project/i);
   project.unmount();
 
-  const rapid = show();
-  rapid.buyMode();
-  expect(rapid.target(OPEN_HILLS)).toHaveAttribute("data-purchasable", "true");
-  expect(rapid.target(OPEN_HILLS)).toHaveAccessibleName(/^Connect .* · \$/);
-  expect(rapid.target(SITE)).toHaveAttribute("data-purchasable", "false");
-  expect(rapid.target(SITE)).toHaveAccessibleDescription("Hills");
-  expect(rapid.store.getState().game.regionalConnections).toBeUndefined();
+  const plain = show();
+  expect(hoverColor(plain.target(OPEN_HILLS))).toBe("var(--interactive-blue)");
+  expect(plain.target(OPEN_HILLS)).toHaveAccessibleDescription("Hills");
+  expect(plain.store.getState().game.regionalConnections).toBeUndefined();
 });
 
 const solarProject: ProjectSelection = {
@@ -938,28 +947,27 @@ function fakeHost() {
 }
 
 it.each([1280, 360])(
-  "inspects normally, then buys exactly one physical tile without shifting the camera or leaving buying mode at %ipx",
+  "a deliberate tap selects and inspects one tile without shifting the camera or purchasing at %ipx",
   (width) => {
     jest
       .spyOn(HTMLElement.prototype, "clientWidth", "get")
       .mockReturnValue(width);
     const map = show();
-    map.buyMode();
-    const candidate = map.candidates()[0];
+    const candidate = map
+      .candidates()
+      .find(
+        (button) =>
+          regionalMapViews(map.store.getState().game).find(
+            ({ tile }) => tile.id === idOf(button),
+          )?.visibilityDistance === 1,
+      )!;
     const id = idOf(candidate);
-    fireEvent.click(
-      screen.getByRole("button", { name: "Rapid connection mode" }),
-    );
-    tap(candidate);
-    expect(map.onSelect).toHaveBeenLastCalledWith(id, true);
-    expect(ownsRegionalTile(map.store.getState().game, id)).toBe(false);
-    map.buyMode();
     const initialCount = regionalMapViews(map.store.getState().game).length;
     const position = { left: candidate.style.left, top: candidate.style.top };
     const camera = map.stage.style.transform;
     tap(candidate);
-    expect(ownsRegionalTile(map.store.getState().game, id)).toBe(true);
-    expect(map.store.getState().game.regionalConnections).toHaveLength(1);
+    expect(map.onSelect).toHaveBeenLastCalledWith(id, true);
+    expect(ownsRegionalTile(map.store.getState().game, id)).toBe(false);
     expect(map.target(id)).toHaveAttribute("aria-pressed", "true");
     expect(map.target(id).style.left).toBe(position.left);
     expect(map.target(id).style.top).toBe(position.top);
@@ -967,19 +975,22 @@ it.each([1280, 360])(
     expect(regionalMapViews(map.store.getState().game).length).toBe(
       initialCount,
     );
+    expect(map.store.getState().game.regionalConnections).toBeUndefined();
     expect(
-      screen.getByRole("button", { name: "Rapid connection mode" }),
-    ).toHaveAttribute("aria-pressed", "true");
-    expect(
-      screen.getByRole("status", { name: "Connection result" }),
-    ).toHaveTextContent("Connection construction started");
+      screen.queryByRole("button", { name: "Rapid connection mode" }),
+    ).not.toBeInTheDocument();
   },
 );
 
 it("describes a connection under construction once it is bought", () => {
   const map = show();
-  map.buyMode();
-  tap(map.target(OPEN_HILLS));
+  const game = map.store.getState().game;
+  const quote = regionalConnectionQuote(game, OPEN_HILLS)!;
+  act(() =>
+    map.store.dispatch(
+      acquireTile({ tileId: OPEN_HILLS, quoteKey: quote.quoteKey }),
+    ),
+  );
   expect(map.target(OPEN_HILLS)).toHaveAccessibleDescription(
     /^Hills · .*0% complete$/,
   );
@@ -1133,11 +1144,8 @@ it("shows the tile status tooltip on keyboard focus and dismisses it on blur", (
   expect(tile).toHaveAccessibleDescription(
     screen.getByRole("tooltip").textContent!,
   );
-  act(() =>
-    screen.getByRole("button", { name: "Rapid connection mode" }).focus(),
-  );
+  act(() => screen.getByRole("button", { name: "Map layers" }).focus());
   expect(screen.queryByRole("tooltip")).not.toBeInTheDocument();
-  expect(map.store.getState().game.regionalConnections).toBeUndefined();
 });
 
 it.each([360, 390])(
@@ -1213,7 +1221,6 @@ it("keeps focus from following a rejected map arrow", () => {
 
 it("keeps focus, arrows and repeated activation keys free of purchases", () => {
   const map = show();
-  map.buyMode();
   const tile = map.candidates()[0];
   act(() => tile.focus());
   expect(fireEvent.keyDown(tile, { key: "Enter", repeat: true })).toBe(false);
@@ -1234,211 +1241,195 @@ it("keeps focus, arrows and repeated activation keys free of purchases", () => {
       ),
   ).toHaveLength(1);
   fireEvent.keyDown(map.target(selectedId), { key: "Escape" });
-  expect(
-    screen.getByRole("button", { name: "Rapid connection mode" }),
-  ).toHaveAttribute("aria-pressed", "false");
+  expect(map.target(selectedId)).not.toHaveAttribute("aria-pressed", "true");
+  expect(screen.getByRole("button", { name: "Map layers" })).toHaveFocus();
 });
 
 it("suppresses clicks after panning and a second touch, and allows the next deliberate tap", () => {
   const map = show();
-  map.buyMode();
   const tile = map.candidates()[0];
+  const id = idOf(tile);
+  const activations = () =>
+    map.onSelect.mock.calls.filter(([, activate]) => activate).length;
   fireEvent.pointerDown(tile, { pointerId: 1, clientX: 100, clientY: 100 });
   fireEvent.pointerMove(tile, { pointerId: 1, clientX: 130, clientY: 120 });
   fireEvent.pointerUp(tile, { pointerId: 1, clientX: 130, clientY: 120 });
   fireEvent.click(tile, { detail: 1 });
-  expect(map.store.getState().game.regionalConnections).toBeUndefined();
+  expect(activations()).toBe(0);
   fireEvent.pointerDown(tile, { pointerId: 1 });
   fireEvent.pointerDown(tile, { pointerId: 2 });
   fireEvent.pointerUp(tile, { pointerId: 2 });
   fireEvent.pointerUp(tile, { pointerId: 1 });
   fireEvent.click(tile, { detail: 1 });
-  expect(map.store.getState().game.regionalConnections).toBeUndefined();
+  expect(activations()).toBe(0);
   tap(tile);
-  expect(map.store.getState().game.regionalConnections).toHaveLength(1);
+  expect(activations()).toBe(1);
+  expect(map.onSelect).toHaveBeenLastCalledWith(id, true);
+  expect(map.store.getState().game.regionalConnections).toBeUndefined();
 });
 
-it("shares pending cash with surface purchases, prevents duplicates, and waits for authoritative ownership after the receipt", async () => {
+it("shares pending cash with the surface, prevents duplicates, and waits for authoritative ownership after the receipt", async () => {
   const cash = 5e6;
   const map = show(cash);
   const host = fakeHost();
-  map.buyMode();
   const game = map.store.getState().game;
-  const prices = (button: HTMLButtonElement) =>
-    regionalConnectionQuote(game, idOf(button))!.price;
-  const [tile, other] = map
-    .candidates()
-    .filter((button) => prices(button) <= cash);
-  expect(prices(tile) + prices(other)).toBeGreaterThan(cash);
-  const id = idOf(tile);
-  const otherId = idOf(other);
-  map.setOtherTile(otherId);
-  tap(tile);
-  tap(tile);
+  const prices = (id: TerritoryTileId) =>
+    regionalConnectionQuote(game, id)!.price;
+  const ids = regionalMapViews(game)
+    .filter(
+      ({ tile, connectable, owned, facility }) =>
+        connectable && !owned && !facility && !tile.city,
+    )
+    .map(({ tile }) => tile.id)
+    .filter((id) => prices(id) <= cash);
+  const [other, tile] = ids;
+  expect(prices(other) + prices(tile)).toBeGreaterThan(cash);
+  const status = () =>
+    screen.getByRole("status", { name: "Surface purchase result" });
+  map.setOtherTile(other);
   fireEvent.click(screen.getByTestId("other-buy"));
   expect(host.submit).toHaveBeenCalledTimes(1);
-  expect(
-    screen.getByRole("status", { name: "Connection result" }),
-  ).toHaveTextContent("Not enough available cash");
-  expect(tile).toHaveAttribute("aria-busy", "true");
+  expect(status()).toHaveTextContent(/Connecting/);
+  fireEvent.click(screen.getByTestId("other-buy"));
+  await act(async () => Promise.resolve());
+  expect(host.submit).toHaveBeenCalledTimes(1);
+  expect(screen.getByTestId("other-buy")).toHaveTextContent(/already pending/);
+  map.setOtherTile(tile);
+  fireEvent.click(screen.getByTestId("other-buy"));
+  expect(host.submit).toHaveBeenCalledTimes(1);
+  expect(status()).toHaveTextContent("Not enough available cash");
   await act(async () => host.complete());
-  expect(tile).toHaveAttribute("aria-busy", "true");
-  expect(ownsRegionalTile(map.store.getState().game, id)).toBe(false);
-  const quote = regionalConnectionQuote(map.store.getState().game, id)!;
+  expect(ownsRegionalTile(map.store.getState().game, other)).toBe(false);
+  const quote = regionalConnectionQuote(map.store.getState().game, other)!;
   act(() => {
-    map.store.dispatch(acquireTile({ tileId: id, quoteKey: quote.quoteKey }));
+    map.store.dispatch(
+      acquireTile({ tileId: other, quoteKey: quote.quoteKey }),
+    );
   });
-  expect(map.target(id)).not.toHaveAttribute("aria-busy");
-  expect(
-    screen.getByRole("status", { name: "Connection result" }),
-  ).toHaveTextContent("Connection construction started");
+  expect(status()).toHaveTextContent("Connection construction started");
   expect(screen.getByTestId("other-buy")).toHaveTextContent("committed 0");
 });
 
-it("keeps buying mode and releases commitments when the host rejects, then resets the mode on loading another run", async () => {
+it("releases a surface purchase commitment when the host rejects, and clears it on loading another run", async () => {
   const map = show();
   const host = fakeHost();
-  map.buyMode();
-  const tile = map.candidates()[0];
-  tap(tile);
+  const game = map.store.getState().game;
+  const id = regionalMapViews(game).find(
+    ({ tile, connectable, owned, facility }) =>
+      connectable && !owned && !facility && !tile.city,
+  )!.tile.id;
+  const status = () =>
+    screen.getByRole("status", { name: "Surface purchase result" });
+  map.setOtherTile(id);
+  fireEvent.click(screen.getByTestId("other-buy"));
+  expect(host.submit).toHaveBeenCalledTimes(1);
+  expect(status()).toHaveTextContent(/Connecting/);
   await act(async () => host.reject());
-  expect(
-    screen.getByRole("status", { name: "Connection result" }),
-  ).toHaveTextContent("Another utility claimed this tile");
-  expect(tile).not.toHaveAttribute("aria-busy");
+  expect(status()).toHaveTextContent("Another utility claimed this tile");
   expect(screen.getByTestId("other-buy")).toHaveTextContent("committed 0");
-  expect(
-    screen.getByRole("button", { name: "Rapid connection mode" }),
-  ).toHaveAttribute("aria-pressed", "true");
   act(() => {
     map.store.dispatch({ type: "test/load" });
   });
-  expect(
-    screen.getByRole("button", { name: "Rapid connection mode" }),
-  ).toHaveAttribute("aria-pressed", "false");
+  expect(status()).not.toHaveTextContent("claimed");
 });
 
-it("does not spend when an Inspect gesture becomes affordable before release", async () => {
-  const map = show(5e6);
-  const host = fakeHost();
-  map.buyMode();
-  const affordable = map.candidates().filter((button) => {
-    const price = regionalConnectionQuote(
-      map.store.getState().game,
-      idOf(button),
-    )!.price;
-    return price > 2.5e6 && price <= 5e6;
-  });
-  const [first, second] = affordable;
-  const id = idOf(second);
-  tap(first);
-  const inspected = map.target(id);
-  expect(inspected).toHaveAccessibleName(/^Inspect.*not enough available cash/);
-  fireEvent.pointerDown(inspected, { pointerId: 1 });
-  await act(async () => host.reject());
-  expect(map.target(id)).toHaveAccessibleName(/^(Connect|Acquire)/);
-  fireEvent.pointerUp(map.target(id), { pointerId: 1 });
-  fireEvent.click(map.target(id), { detail: 1 });
-  expect(map.onSelect).toHaveBeenLastCalledWith(id, true);
-  expect(host.submit).toHaveBeenCalledTimes(1);
-  tap(map.target(id));
-  expect(host.submit).toHaveBeenCalledTimes(2);
-});
-
-it("keeps Rapid connection off during a pending project confirmation", () => {
-  const map = show(undefined, false, undefined, new Map(), true);
-  const rapid = screen.getByRole("button", { name: "Rapid connection mode" });
-  expect(rapid).toHaveAttribute("aria-disabled", "true");
-  map.buyMode();
-  expect(rapid).toHaveAttribute("aria-pressed", "false");
-});
-
-function giveRapidConnectionLayout() {
+function layerToggleLayout() {
   // JSDOM has no layout. Only the visible toolbar button needs a client rect.
-  const buy = screen.getByRole("button", { name: "Rapid connection mode" });
-  expect(buy).toBeVisible();
+  const layers = screen.getByRole("button", { name: "Map layers" });
+  expect(layers).toBeVisible();
   jest
-    .spyOn(buy, "getClientRects")
+    .spyOn(layers, "getClientRects")
     .mockReturnValue([{}] as unknown as DOMRectList);
+  return layers;
 }
 
-it("closes inspection, exits buying and deselects with one Escape on the map", () => {
+it("lets controller Up leave the highlighted Map layers lesson without taking away keyboard map entry", () => {
+  render(<button>Next</button>);
+  const next = screen.getByRole("button", { name: "Next" });
+  const map = show();
+  const layers = layerToggleLayout();
+  jest
+    .spyOn(next, "getClientRects")
+    .mockReturnValue([{}] as unknown as DOMRectList);
+  for (const [top, button] of [
+    [0, next],
+    [100, layers],
+  ] as const) {
+    jest.spyOn(button, "getBoundingClientRect").mockReturnValue({
+      left: 0,
+      right: 80,
+      width: 80,
+      top,
+      bottom: top + 40,
+      height: 40,
+    } as DOMRect);
+  }
+  act(() => layers.focus());
+  act(() => moveInputFocus("up", document.body));
+  expect(map.target(HOME)).toHaveFocus();
+
+  layers.classList.add("tutorialTarget");
+  act(() => layers.focus());
+  act(() => moveInputFocus("up", document.body));
+  expect(next).toHaveFocus();
+
+  act(() => layers.focus());
+  fireEvent.keyDown(layers, { key: "ArrowUp" });
+  expect(map.target(HOME)).toHaveFocus();
+});
+
+it("lets controller Up return from Map layers to an active Pan or Zoom objective", () => {
+  render(
+    <div className="tutorialHud">
+      <button data-tutorial-controller-objective="">Next</button>
+    </div>,
+  );
+  const next = screen.getByRole("button", { name: "Next" });
+  jest
+    .spyOn(next, "getClientRects")
+    .mockReturnValue([{}] as unknown as DOMRectList);
+  const map = show();
+  const layers = layerToggleLayout();
+  expect(layers).not.toHaveClass("tutorialTarget");
+  const up = (scope = document.body) => {
+    act(() => layers.focus());
+    act(() => moveInputFocus("up", scope));
+  };
+
+  up(screen.getByLabelText("Terrain and grid facilities"));
+  expect(map.target(HOME)).toHaveFocus();
+  next.hidden = true;
+  up();
+  expect(map.target(HOME)).toHaveFocus();
+  next.hidden = false;
+  act(() => layers.focus());
+  fireEvent.keyDown(layers, { key: "ArrowUp" });
+  expect(map.target(HOME)).toHaveFocus();
+  up();
+  expect(next).toHaveFocus();
+});
+
+it("closes inspection and deselects with one Escape on the map", () => {
   const map = show(1e9, true);
-  map.buyMode();
-  giveRapidConnectionLayout();
+  layerToggleLayout();
   const tile = map.candidates()[0];
   fireEvent.keyDown(tile, { key: "Escape" });
   expect(map.closeInspection).toHaveBeenCalledTimes(1);
-  expect(
-    screen.getByRole("button", { name: "Rapid connection mode" }),
-  ).toHaveAttribute("aria-pressed", "false");
   expect(map.target(HOME)).toHaveAttribute("aria-pressed", "false");
-  expect(
-    screen.getByRole("button", { name: "Rapid connection mode" }),
-  ).toHaveFocus();
+  expect(screen.getByRole("button", { name: "Map layers" })).toHaveFocus();
 });
 
-it("returns from map geography to its buying control after closing inspection and buying mode, then releases Escape", () => {
+it("returns focus to the map layers control after closing inspection, then releases Escape", () => {
   const map = show(1e9, true);
-  map.buyMode();
-  giveRapidConnectionLayout();
+  const layers = layerToggleLayout();
   const tile = map.target(HOME);
   act(() => tile.focus());
   expect(fireEvent.keyDown(tile, { key: "Escape" })).toBe(false);
   expect(map.closeInspection).toHaveBeenCalledTimes(1);
-  expect(
-    screen.getByRole("button", { name: "Rapid connection mode" }),
-  ).toHaveAttribute("aria-pressed", "false");
   expect(tile).toHaveAttribute("aria-pressed", "false");
-  const buy = screen.getByRole("button", { name: "Rapid connection mode" });
-  expect(buy).toHaveFocus();
+  expect(layers).toHaveFocus();
   // The next Back belongs to the game's global navigation again.
-  expect(fireEvent.keyDown(buy, { key: "Escape" })).toBe(true);
-});
-
-it("requires a fresh activation if a displayed quote changes during a pointer gesture", () => {
-  const map = show();
-  const host = fakeHost();
-  map.buyMode();
-  const tile = map.candidates()[0];
-  const id = idOf(tile);
-  fireEvent.pointerDown(tile, { pointerId: 1, clientX: 100, clientY: 100 });
-  const before = map.store.getState().game;
-  const quotedPrice = regionalConnectionQuote(before, id)!.price;
-  act(() => {
-    map.store.dispatch(
-      delta({
-        date: getDateFromMinute(
-          before.date.minute + MINUTES_PER_MONTH,
-          before.startingYear,
-        ),
-        timeline: before.timeline.map((tick) => ({
-          ...tick,
-          minute: tick.minute + MINUTES_PER_MONTH,
-        })),
-      }),
-    );
-  });
-  expect(
-    regionalConnectionQuote(map.store.getState().game, id)!.price,
-  ).not.toBe(quotedPrice);
-  fireEvent.pointerUp(map.target(id), {
-    pointerId: 1,
-    clientX: 100,
-    clientY: 100,
-  });
-  fireEvent.click(map.target(id), { detail: 1 });
-  expect(host.submit).not.toHaveBeenCalled();
-  expect(
-    screen.getByRole("status", { name: "Connection result" }),
-  ).toHaveTextContent("connection cost changed");
-  map.buyMode();
-  map.buyMode();
-  expect(
-    screen.getByRole("button", { name: "Rapid connection mode" }),
-  ).toHaveAccessibleDescription(/Select a priced site to pay/);
-  tap(map.target(id));
-  expect(host.submit).toHaveBeenCalledTimes(1);
+  expect(fireEvent.keyDown(layers, { key: "Escape" })).toBe(true);
 });
 
 it("shifts weather with the ground when the camera pans", () => {
@@ -1504,53 +1495,30 @@ it("hands the phone camera back to a drag during a tile inspection shift", () =>
   }
 });
 
-it("keeps phone targets large and unaffordable land inspectable with its currency, benefit and reason", async () => {
+it("keeps phone targets large and unaffordable land inspectable without spending", async () => {
   jest.spyOn(HTMLElement.prototype, "clientWidth", "get").mockReturnValue(360);
-  const map = show(1e6);
-  map.buyMode();
-  const tile = screen.getAllByRole<HTMLButtonElement>("button", {
-    name: /Inspect.*\$.*General site · 2 months; not enough available cash/,
-  })[0];
+  const cash = 1e6;
+  const map = show(cash);
+  const game = map.store.getState().game;
+  const tile = map.candidates().find((button) => {
+    const quote = regionalConnectionQuote(game, idOf(button));
+    if (!quote) throw new Error(`Missing connection quote for ${idOf(button)}`);
+    return quote.price > cash;
+  });
+  if (!tile) throw new Error("No exposed unaffordable connection at 360px");
+  const id = idOf(tile);
   expect(Number.parseFloat(tile.style.width)).toBe(96);
   expect(Number.parseFloat(tile.style.height)).toBeGreaterThanOrEqual(44);
   expect(map.viewport).toHaveAttribute("data-camera-scale", "0.75");
   tap(tile);
-  expect(map.onSelect).toHaveBeenLastCalledWith(idOf(tile), true);
+  expect(map.onSelect).toHaveBeenLastCalledWith(id, true);
   // The shared phone sheet occupies at most 62%; leave the selected hex above it.
   await waitFor(() => {
     expect(tileCenter(tile, map.stage).y).toBeLessThan(900 * 0.38);
   });
+  expect(ownsRegionalTile(map.store.getState().game, id)).toBe(false);
   expect(map.store.getState().game.regionalConnections).toBeUndefined();
 });
-
-it.each([
-  { cash: 1e9, unaffordable: false, action: "Connect", reason: "" },
-  {
-    cash: 1e6,
-    unaffordable: true,
-    action: "Inspect",
-    reason: "; not enough available cash",
-  },
-])(
-  "keeps general-land price labels compact without losing cash-limited descriptions with $cash cash",
-  ({ cash, unaffordable, action, reason }) => {
-    const map = show(cash);
-    map.buyMode();
-    const tile = map
-      .candidates()
-      .find(
-        (button) =>
-          regionalConnectionQuote(map.store.getState().game, idOf(button))
-            ?.benefit === "general",
-      )!;
-    expect(tile).toHaveTextContent(/\$/);
-    expect(tile).not.toHaveTextContent(/General site|Not enough cash/);
-    expect(tile).toHaveAttribute("data-unaffordable", String(unaffordable));
-    expect(tile).toHaveAccessibleName(
-      new RegExp(`^${action} .*General site · 2 months${reason}$`),
-    );
-  },
-);
 
 it("keeps an unselected map unselected across game updates with one reachable tile", () => {
   const map = show();
@@ -1577,9 +1545,6 @@ it("keeps an unselected map unselected across game updates with one reachable ti
   ).toHaveLength(0);
   expect({ ...map.viewport.dataset }).toEqual(camera);
   expect(map.onSelect).not.toHaveBeenCalled();
-  const buy = screen.getByRole("button", { name: "Rapid connection mode" });
-  expect(buy).not.toHaveTextContent(/Buy|available/);
-  expect(buy).toHaveAttribute("aria-pressed", "false");
 });
 
 function enable3D() {
@@ -1606,8 +1571,16 @@ it("retains wire topology through power ticks and camera movement, then updates 
   });
   fireEvent.wheel(map.viewport, { deltaX: 1, deltaY: 1 });
   expect(topology).toHaveBeenCalledTimes(firstPasses);
-  map.buyMode();
-  tap(map.candidates()[0]);
+  const game = map.store.getState().game;
+  const connectable = regionalMapViews(game).find(
+    ({ tile, connectable, owned }) => connectable && !owned && !tile.city,
+  )!.tile.id;
+  const quote = regionalConnectionQuote(game, connectable)!;
+  act(() => {
+    map.store.dispatch(
+      acquireTile({ tileId: connectable, quoteKey: quote.quoteKey }),
+    );
+  });
   expect(topology.mock.calls.length).toBeGreaterThan(firstPasses);
 });
 
@@ -1703,7 +1676,6 @@ it("hovers and activates the hex under the pointer while keyboard and explicit p
     const facility = regionalMapViews(map.store.getState().game).find(
       (view) => view.operatingFacility,
     )!;
-    map.buyMode();
     const ground = map.candidates()[0],
       model = map.target(facility.tile.id);
     fireEvent.pointerMove(model, { pointerId: 1, clientX: 90, clientY: 90 });
@@ -1723,24 +1695,6 @@ it("hovers and activates the hex under the pointer while keyboard and explicit p
     fireEvent.pointerLeave(map.viewport);
     expect(model).not.toHaveAttribute("data-model-hovered");
     expect(screen.queryByRole("tooltip")).not.toBeInTheDocument();
-    const price = within(ground).getByText(/^\$/);
-    fireEvent.pointerMove(price, { pointerId: 1, clientX: 100, clientY: 100 });
-    await waitFor(() =>
-      expect(ground).toHaveAttribute("data-model-hovered", "true"),
-    );
-    expect(model).not.toHaveAttribute("data-model-hovered");
-    fireEvent.pointerDown(price, { pointerId: 1, clientX: 100, clientY: 100 });
-    fireEvent.pointerUp(price, { pointerId: 1, clientX: 100, clientY: 100 });
-    fireEvent.click(price, { detail: 1 });
-    expect(ownsRegionalTile(map.store.getState().game, idOf(ground))).toBe(
-      true,
-    );
-    const keyboard = map.candidates()[0];
-    fireEvent.click(keyboard, { detail: 0 });
-    expect(ownsRegionalTile(map.store.getState().game, idOf(keyboard))).toBe(
-      true,
-    );
-    map.buyMode();
     const company = map.target(NEAREST_TOWN),
       companyLabel = within(company).getByText("Waterbury");
     fireEvent.pointerMove(companyLabel, {
@@ -1763,12 +1717,11 @@ function changeMockRendererState(state: RendererState) {
   act(() => mockSetRendererState(state));
 }
 
-it("requires a tile press before buying when the renderer recovers during a gesture", async () => {
+it("requires a fresh tile press when the renderer recovers during a gesture", async () => {
   const restore = enable3D();
   try {
     const map = show();
     await screen.findByTestId("map-scene");
-    map.buyMode();
     const candidate = map.candidates()[0];
     const id = idOf(candidate);
     const gesture = { pointerId: 1, clientX: 100, clientY: 100 };
@@ -1781,50 +1734,8 @@ it("requires a tile press before buying when the renderer recovers during a gest
     expect(ownsRegionalTile(map.store.getState().game, id)).toBe(false);
 
     tap(candidate);
-    expect(ownsRegionalTile(map.store.getState().game, id)).toBe(true);
-  } finally {
-    restore();
-  }
-});
-
-it("binds a gesture to the quote shown at pointer down", async () => {
-  const restore = enable3D();
-  try {
-    const map = show(),
-      host = fakeHost();
-    await screen.findByTestId("map-scene");
-    map.buyMode();
-    const candidate = map.candidates()[0];
-    fireEvent.pointerDown(candidate, {
-      pointerId: 1,
-      clientX: 100,
-      clientY: 100,
-    });
-    const before = map.store.getState().game;
-    act(() => {
-      map.store.dispatch(
-        delta({
-          date: getDateFromMinute(
-            before.date.minute + MINUTES_PER_MONTH,
-            before.startingYear,
-          ),
-          timeline: before.timeline.map((tick) => ({
-            ...tick,
-            minute: tick.minute + MINUTES_PER_MONTH,
-          })),
-        }),
-      );
-    });
-    fireEvent.pointerUp(candidate, {
-      pointerId: 1,
-      clientX: 100,
-      clientY: 100,
-    });
-    fireEvent.click(candidate, { detail: 1 });
-    expect(host.submit).not.toHaveBeenCalled();
-    expect(
-      screen.getByRole("status", { name: "Connection result" }),
-    ).toHaveTextContent("connection cost changed");
+    expect(map.target(id)).toHaveAttribute("aria-pressed", "true");
+    expect(ownsRegionalTile(map.store.getState().game, id)).toBe(false);
   } finally {
     restore();
   }
@@ -2139,7 +2050,7 @@ it("prices only the named hydro sites that can hold the plant", () => {
   expect(within(saltSpringsButton).queryByText(/^\$/)).not.toBeInTheDocument();
 });
 
-it("offers Rapid connection mode on a regional map and starts a priced connection", async () => {
+it("offers no map-side connection offers on a regional map", async () => {
   const game = createGame({ scenarioId: 111, seed: 4 });
   currentTick(game)!.cash = 1e12;
   const store = configureStore({
@@ -2167,19 +2078,20 @@ it("offers Rapid connection mode on a regional map and starts a priced connectio
     </Provider>,
   );
   expect(screen.queryByRole("button", { name: /^Connect / })).toBeNull();
-  const rapid = screen.getByRole("button", { name: "Rapid connection mode" });
-  fireEvent.click(rapid);
-  expect(rapid).toHaveAttribute("aria-pressed", "true");
-  const offers = screen.getAllByRole("button", { name: /^Connect / });
-  expect(offers[0]).toHaveAccessibleName(/ · General site · 2 months$/);
-  fireEvent.click(offers[0]);
-  await waitFor(() =>
-    expect(store.getState().game.regionalConnections).toHaveLength(1),
+  const connectable = regionalMapViews(game).find(
+    ({ tile, connectable, owned }) => connectable && !owned && !tile.city,
+  )!;
+  const map = screen.getByRole("region", {
+    name: "Regional map",
+  });
+  // eslint-disable-next-line testing-library/no-node-access
+  const tile = map.querySelector<HTMLButtonElement>(
+    `[data-map-target="${connectable.tile.id}"]`,
+  )!;
+  tap(tile);
+  await act(async () => Promise.resolve());
+  expect(ownsRegionalTile(store.getState().game, connectable.tile.id)).toBe(
+    false,
   );
-  expect(
-    screen.getByRole("status", { name: "Connection result" }),
-  ).toHaveTextContent("Connection construction started");
-  expect(
-    screen.getByRole("button", { name: "Rapid connection mode" }),
-  ).toHaveAttribute("aria-pressed", "true");
+  expect(store.getState().game.regionalConnections ?? []).toEqual([]);
 });

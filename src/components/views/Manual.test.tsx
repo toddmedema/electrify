@@ -101,7 +101,7 @@ describe("Manual", () => {
       ["megawatt-hour", MANUAL_ENTRY.POWER_AND_ENERGY],
       ["scoring", MANUAL_ENTRY.SCORE],
       ["set it in programs", MANUAL_ENTRY.PRICING],
-      ["rapid connection mode", MANUAL_ENTRY.PROJECT_SITES],
+      ["vacant tile to see its price", MANUAL_ENTRY.PROJECT_SITES],
       ["monthly energy minimum", MANUAL_ENTRY.AGREEMENTS],
     ]) {
       search(term);

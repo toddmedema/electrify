@@ -647,15 +647,12 @@ describe("selectTutorialHiddenUi", () => {
   });
 });
 
-it.each([2, 3])(
-  "returns to the missing chapter peaker from step %i on restore",
-  (tutorialStep) => {
-    const store = tutorialStore(getScenario(1)!.tutorialSteps!, {
-      tutorialStep,
-      speed: "SLOW",
-    });
-    store.dispatch({ type: "test/resume" });
-    expect(store.getState().game.tutorialStep).toBe(1);
-    expect(store.getState().game.speed).toBe("PAUSED");
-  },
-);
+it("returns to the missing chapter peaker from watchConstruction on restore", () => {
+  const store = tutorialStore(getScenario(1)!.tutorialSteps!, {
+    tutorialStep: 2,
+    speed: "SLOW",
+  });
+  store.dispatch({ type: "test/resume" });
+  expect(store.getState().game.tutorialStep).toBe(1);
+  expect(store.getState().game.speed).toBe("PAUSED");
+});

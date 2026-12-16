@@ -197,13 +197,6 @@ function spatialDestination(
     direction === "up" &&
     target.matches(".territoryMapLayerToggle") &&
     controls.some((control) => control.closest(".tutorialHud"));
-  if (leavingLayerLesson) {
-    // The dock can be nearer than the tutorial on a compact screen.
-    const objective = controls.find((control) =>
-      control.matches(".tutorialHud [data-tutorial-controller-objective]"),
-    );
-    if (objective) return objective;
-  }
   const candidates = controls.flatMap((element) => {
     if (element === target) return [];
     // Back exits a location marker to the zoom controls. Up must let the
@@ -352,6 +345,21 @@ export function moveInputFocus(
   }
   if (scope.matches('[role="dialog"]') && focusInitialDialogAction(scope))
     return;
+  // After backing out of aim during Pan or Zoom, return to the tutorial
+  // before Map layers can consume ArrowUp to enter the map again.
+  if (direction === "up" && target.matches(".territoryMapLayerToggle")) {
+    const objective = scope.querySelector<HTMLElement>(
+      ".tutorialHud [data-tutorial-controller-objective]",
+    );
+    if (
+      objective &&
+      !objective.matches(secondaryControl) &&
+      visibleControls(objective).includes(objective)
+    ) {
+      focus(objective);
+      return;
+    }
+  }
   const closedCombo =
     target.matches('[role="combobox"]') &&
     target.getAttribute("aria-expanded") !== "true";

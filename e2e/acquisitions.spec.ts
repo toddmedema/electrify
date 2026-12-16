@@ -50,6 +50,21 @@ import {
 } from "./layout";
 import { editSavedGame, readSavedGame, readSaveRecords } from "./save-fixture";
 
+async function dismissInspector(
+  surface: Locator,
+  network: Locator,
+  tile: Locator,
+) {
+  const floating = (await surface.getAttribute("data-game-tool")) === "TILE";
+  await surface.locator(".tileWorkspaceHeading h3").press("Escape");
+  await expect(surface).toHaveCount(0);
+  await expect(
+    floating
+      ? tile
+      : network.getByRole("button", { name: "Map layers", exact: true }),
+  ).toBeFocused();
+}
+
 const tileSurface = (page: Page) => page.locator(".tileWorkspaceInspector");
 const mapWorkspace = (page: Page) =>
   page.getByRole("region", { name: "Regional map workspace", exact: true });
@@ -819,25 +834,18 @@ for (const theme of ["dark"] as const) {
         await returnToTerritoryMap(page);
       }
       await panToTile(page, city);
-      const buy = network.getByRole("button", {
-        name: "Rapid connection mode",
-        exact: true,
-      });
-      await buy.click();
-      await expect(buy).toHaveAttribute("aria-pressed", "true");
-      const prices = network.locator(".territoryTilePrice");
-      await expect(prices.first()).toBeVisible();
-      expect((await prices.allTextContents()).join(" ")).not.toMatch(
-        /General site|Not enough cash/,
-      );
+      // The map offers inspection, not a purchase layer: no Rapid toggle and no
+      // map-side offers once the tools have opened and closed around it.
+      await expect(
+        network.getByRole("button", { name: "Rapid connection mode" }),
+      ).toHaveCount(0);
+      await expect(network.locator(".territoryTilePrice")).toHaveCount(0);
       if (width === 1280)
         await reviewScreenshot(page, {
-          path: info.outputPath("persistent-buy-layer-dark.png"),
+          path: info.outputPath("map-without-buy-layer-dark.png"),
           animations: "disabled",
           scale: "css",
         });
-      await buy.click();
-      await expect(buy).toHaveAttribute("aria-pressed", "false");
       expect(connectionReceipts((await readSavedGame(page))!)).toEqual(
         connectionReceipts(game),
       );
@@ -1178,20 +1186,14 @@ for (const theme of ["dark"] as const) {
       animations: "disabled",
       scale: "css",
     });
-    const floatingInspector =
-      (await surface.getAttribute("data-game-tool")) === "TILE";
-    await surface.locator(".tileWorkspaceHeading h3").press("Escape");
-    await expect(surface).toHaveCount(0);
+    await dismissInspector(
+      surface,
+      network,
+      network.locator(`[data-map-target="${city.id}"]`),
+    );
     await expect(
       network.locator('[data-map-target][aria-pressed="true"]'),
     ).toHaveCount(0);
-    const returnFocus = floatingInspector
-      ? network.locator(`[data-map-target="${city.id}"]`)
-      : network.getByRole("button", {
-          name: "Rapid connection mode",
-          exact: true,
-        });
-    await expect(returnFocus).toBeFocused();
     // A lake joined to other water cannot carry a connection (a single-hex lake can), so the
     // board never offers it for sale or for a project.
     const lake = regionalMapViews(before).find(
@@ -1838,7 +1840,7 @@ for (const theme of ["dark"] as const) {
     ).toEqual(storage);
   });
 
-  test(`rapid buying keeps the camera and mode while navigation cannot spend in ${theme} @phone`, async ({
+  test(`map navigation never spends and the inspector commits the connection in ${theme} @phone`, async ({
     page,
   }, info) => {
     const network = await startMap(page, theme);
@@ -1848,14 +1850,11 @@ for (const theme of ["dark"] as const) {
       (view) => view.connectable && view.visibilityDistance === 1,
     )!.tile;
     await panToTile(page, frontier);
-    const toggle = network.getByRole("button", {
-      name: "Rapid connection mode",
-      exact: true,
-    });
-    await toggle.click();
-    await expect(toggle).toHaveAttribute("aria-pressed", "true");
+    // The map offers inspection, not a purchase layer, so navigation can never spend.
+    await expect(
+      network.getByRole("button", { name: "Rapid connection mode" }),
+    ).toHaveCount(0);
     const target = network.locator(`[data-map-target="${frontier.id}"]`);
-    await expect(target).toHaveAccessibleName(/Connect .*\$.*General site/);
     const viewport = network.locator(".territoryMapViewport");
     const beforeDrag = await readTerritoryMapCamera(viewport);
     const columns = views.map(({ tile }) => hexCenter(tile).x);
@@ -1905,19 +1904,28 @@ for (const theme of ["dark"] as const) {
       connectionReceipts(before),
     );
     await panToTile(page, frontier);
-    const camera = await readTerritoryMapCamera(viewport);
     loadSimData(before.location);
     const quote = regionalConnectionQuote(before, frontier.id)!;
-    await expect(target).toContainText(formatPurchasePrice(quote.price));
-    await reviewScreenshot(viewport, {
-      path: info.outputPath(`rapid-buy-${theme}.png`),
+    await target.click();
+    const surface = tileSurface(page);
+    await expect(surface).toBeVisible();
+    const connect = surface.getByRole("button", {
+      name: `Connect (${formatPurchasePrice(quote.price)})`,
+      exact: true,
+    });
+    await expect(connect).toBeEnabled();
+    await reviewScreenshot(surface, {
+      path: info.outputPath(`inspector-connection-${theme}.png`),
       animations: "disabled",
       scale: "css",
     });
-    await target.click();
+    // Opening the phone inspector moves the camera to keep the tile visible.
+    const camera = await readTerritoryMapCamera(viewport);
+    await connect.click();
     await expect(target).toHaveAttribute("data-owned", "true");
-    await expect(toggle).toHaveAttribute("aria-pressed", "true");
-    await expect(tileSurface(page)).toHaveCount(0);
+    await expect(surface).toContainText(
+      "Connection under construction · Connects Feb 2005",
+    );
     expect(await readTerritoryMapCamera(viewport)).toEqual(camera);
     const bought = (await readSavedGame(page))!;
     expect(currentTick(bought)!.cash).toBeCloseTo(
@@ -1947,32 +1955,27 @@ for (const theme of ["dark"] as const) {
       )
       .toBe(0);
     await expect(
-      network.getByRole("status", { name: "Connection result" }),
-    ).toContainText("Connection construction started");
-    await expect(
-      network.getByRole("status", { name: "Connection result" }),
-    ).toContainText(
-      `${formatPurchasePrice(currentTick(bought)!.cash)} cash remaining`,
-    );
-    await expect(
       page.locator("#appbar:visible .gameBalance > .gameStatusValue"),
     ).toHaveText(formatMoneyStable(currentTick(bought)!.cash));
+    await surface.getByRole("button", { name: "Close tile" }).click();
+    await expect(surface).toHaveCount(0);
     const next = regionalMapViews(bought).find(
       (view) => view.connectable,
     )!.tile;
     await panToTile(page, next);
     const nextTarget = network.locator(`[data-map-target="${next.id}"]`);
     await nextTarget.press("Enter");
-    await expect(nextTarget).toHaveAttribute("data-owned", "true");
-    await expect(toggle).toHaveAttribute("aria-pressed", "true");
-    expect(connectionReceipts((await readSavedGame(page))!)).toHaveLength(2);
-    await nextTarget.press("Escape");
+    const nextSurface = tileSurface(page);
+    await expect(nextSurface).toBeVisible();
     await expect(
-      network.getByRole("button", {
-        name: "Rapid connection mode",
-        exact: true,
-      }),
-    ).toHaveAttribute("aria-pressed", "false");
+      nextSurface.getByRole("button", { name: /^Connect \(/ }),
+    ).toBeEnabled();
+    await dismissInspector(nextSurface, network, nextTarget);
+    await nextTarget.press("Enter");
+    await expect(nextSurface).toBeVisible();
+    await nextSurface.getByRole("button", { name: /^Connect \(/ }).click();
+    await expect(nextTarget).toHaveAttribute("data-owned", "true");
+    expect(connectionReceipts((await readSavedGame(page))!)).toHaveLength(2);
   });
 
   test(`unaffordable buying remains inspectable without spending in ${theme}`, async ({
@@ -2007,14 +2010,7 @@ for (const theme of ["dark"] as const) {
       (view) => view.connectable,
     )!.tile;
     await panToTile(page, tile);
-    await network
-      .getByRole("button", { name: "Rapid connection mode", exact: true })
-      .click();
     const target = network.locator(`[data-map-target="${tile.id}"]`);
-    await expect(target).toHaveAccessibleName(
-      /Inspect .*not enough available cash/,
-    );
-    await expect(target).not.toContainText(/General site|Not enough cash/);
     await target.click();
     const surface = tileSurface(page);
     await expect(
@@ -2024,15 +2020,8 @@ for (const theme of ["dark"] as const) {
     const after = (await readSavedGame(page))!;
     expect(currentTick(after)!.cash).toBe(1);
     expect(after.dollarsPerkWh).toBe(currentRate);
-    await surface.locator(".tileWorkspaceHeading h3").press("Escape");
-    await expect(surface).toHaveCount(0);
+    await dismissInspector(surface, network, target);
     await expect(target).toHaveAttribute("aria-pressed", "false");
-    const buy = network.getByRole("button", {
-      name: "Rapid connection mode",
-      exact: true,
-    });
-    await expect(buy).toBeFocused();
-    await expect(buy).toHaveAttribute("aria-pressed", "false");
   });
 
   test(`connects land to Middlebury and acquires it from its plant border in ${theme}`, async ({
@@ -2056,11 +2045,11 @@ for (const theme of ["dark"] as const) {
     ).toBeUndefined();
     expect(regionalConnectionQuote(opening, city.id)).toBeUndefined();
 
-    await map.getByRole("button", { name: "Rapid connection mode" }).click();
     await panToTile(page, plant);
     const plantTarget = map.locator(`[data-map-target="${plant.id}"]`);
-    await expect(plantTarget).toHaveAttribute("data-purchasable", "false");
-    await plantTarget.click();
+    await expect(plantTarget).not.toHaveAttribute("data-purchasable");
+    await clickVisiblePart(plantTarget);
+    await expect(plantTarget).toHaveAttribute("aria-pressed", "true");
     const surface = tileSurface(page);
     const offer = utilityOffer(opening, "middlebury-municipal-light")!;
     // The price is public before the land is connected; the sale is not.
@@ -2090,8 +2079,16 @@ for (const theme of ["dark"] as const) {
     for (const { tile } of approach!) {
       await panToTile(page, tile);
       const target = map.locator(`[data-map-target="${tile.id}"]`);
-      await expect(target).toHaveAccessibleName(/^Connect .*\$.*General site/);
+      const game = (await readSavedGame(page))!;
+      const quote = regionalConnectionQuote(game, tile.id)!;
       await target.click();
+      await surface
+        .getByRole("button", {
+          name: `Connect (${formatPurchasePrice(quote.price)})`,
+          exact: true,
+        })
+        .click();
+      await closeTileSurface(surface);
       await expect(target).toHaveAttribute("data-owned", "true");
     }
     const connecting = (await readSavedGame(page))!;
@@ -2112,8 +2109,9 @@ for (const theme of ["dark"] as const) {
     const quote = acquisitionQuote(before, "middlebury-municipal-light")!;
     expect(quote).toBeDefined();
     await panToTile(page, plant);
-    await expect(plantTarget).toHaveAttribute("data-purchasable", "false");
-    await plantTarget.click();
+    await expect(plantTarget).not.toHaveAttribute("data-purchasable");
+    await clickVisiblePart(plantTarget);
+    await expect(plantTarget).toHaveAttribute("aria-pressed", "true");
     const acquire = surface.getByRole("button", {
       name: `Acquire (${formatPurchasePrice(quote.equityPrice)})`,
       exact: true,

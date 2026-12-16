@@ -608,6 +608,7 @@ export function GeneratorBuildItem(
   const siteLimits = props.territoryAvailability?.openLimitW ?? [];
   const bestSite = siteLimits.reduce((best, limit) => Math.max(best, limit), 0);
   const sizeContext =
+    offerMaxSize &&
     generator.fuel !== "Hydro" &&
     (props.territoryAvailability || siteLimits.length > 0)
       ? sizeContextLine({
@@ -1601,7 +1602,6 @@ function BuildGenerators(props: Props): React.JSX.Element {
         <ConstructionBuildHeader
           capacity={valueLabelFormat(shownSliderTick)}
           capacityLabel={onPickSite ? "Generator capacity" : undefined}
-          capacityShortLabel={onPickSite ? "Power" : undefined}
           sliderValue={shownSliderTick}
           sliderValueText={valueLabelFormat}
           sliderMin={minTick}

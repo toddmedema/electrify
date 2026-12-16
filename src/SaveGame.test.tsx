@@ -35,6 +35,50 @@ describe("SaveGame", () => {
     expect(save!.game).toEqual(JSON.parse(JSON.stringify(game)));
   });
 
+  // Schema 44 included inspectConnections before diversify and completion.
+  it.each([3, 4, 5])(
+    "rejects a schema 44 Mission 2 checkpoint at step %i without rewriting it",
+    (tutorialStep) => {
+      const checkpoint = {
+        ...serializeSave({
+          ...createGame({ scenarioId: 1, seed: 31337 }),
+          tutorialCampaign: true,
+          tutorialStep,
+        }),
+        schemaVersion: 44,
+      };
+      const original = JSON.stringify(checkpoint);
+      expect(parseSave(checkpoint)).toBeNull();
+      expect(JSON.stringify(checkpoint)).toBe(original);
+    },
+  );
+
+  it.each([
+    [0, "generators.openBuild"],
+    [1, "generators.orderPeaker"],
+    [2, "generators.watchConstruction"],
+    [3, "generators.diversify"],
+    [4, undefined],
+  ] as const)(
+    "round trips current Mission 2 progress at step %i",
+    (tutorialStep, id) => {
+      const campaign = {
+        ...createGame({ scenarioId: 1 }),
+        tutorialCampaign: true as const,
+        tutorialStep,
+      };
+      expect(
+        parseSave({ ...serializeSave(campaign), schemaVersion: 43 }),
+      ).toBeNull();
+      const restored = parseSave(serializeSave(campaign));
+      expect(restored).not.toBeNull();
+      expect(getTutorialStep(restored!.game)?.id).toBe(id);
+      expect(parseSave(serializeSave(restored!.game))?.game).toEqual(
+        restored!.game,
+      );
+    },
+  );
+
   it("round trips every current Storage lesson objective", () => {
     const campaign = {
       ...createGame({ scenarioId: 2 }),

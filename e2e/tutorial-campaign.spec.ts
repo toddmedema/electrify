@@ -4,7 +4,6 @@ import {
   completeTutorialSolarDemonstration,
   continueAfterTutorialNoon,
   openTutorialChapterMenu,
-  reachableTutorialTile,
   readTutorialSupplyChart,
   tutorialGameAtGuide,
   tutorialMap,
@@ -15,8 +14,6 @@ import { TUTORIAL_PEAKER, TUTORIAL_SOLAR } from "../src/data/TutorialMap";
 const hud = (page: Page) => page.locator(".tutorialHud");
 const goal = (page: Page, text: string, timeout?: number) =>
   expect(hud(page).locator(".tutorialHudAction")).toHaveText(text, { timeout });
-const next = (page: Page, name = "Next") =>
-  hud(page).getByRole("button", { name, exact: true }).click();
 const gameAction = (page: Page, name: string) =>
   page
     .getByRole("navigation", { name: "Game actions" })
@@ -108,7 +105,7 @@ test("a tutorial campaign carries its grid, saves exercises, and restores the ch
     siteCue: "absent",
     guide: TUTORIAL_PEAKER,
   });
-  await goal(page, "Check connection prices");
+  await goal(page, "Select 1× to watch construction advance");
   await action(page, "Fleet");
   const peaker = page.locator(
     '.facilityRow[data-facility="Natural Gas Peaker"]',
@@ -136,21 +133,6 @@ test("a tutorial campaign carries its grid, saves exercises, and restores the ch
     siteCue: "absent",
     guide: TUTORIAL_PEAKER,
   });
-  await goal(page, "Check connection prices");
-  const rapid = page.getByRole("button", {
-    name: "Rapid connection mode",
-    exact: true,
-  });
-  await expect(rapid).toHaveClass(/tutorialTarget/);
-  await rapid.click();
-  const pricedSite = await reachableTutorialTile(
-    page,
-    page.getByRole("button", { name: /^Connection price for / }),
-  );
-  await expect(pricedSite).toHaveAttribute("data-owned", "false");
-  await pricedSite.click();
-  await rapid.click();
-  await next(page);
   await goal(page, "Select 1× to watch construction advance");
   const slow = page.getByRole("button", { name: "slow speed", exact: true });
   await expect(slow).toHaveClass(/tutorialTarget/);
