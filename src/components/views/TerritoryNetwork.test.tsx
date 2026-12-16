@@ -1421,13 +1421,18 @@ it.each([360, 900])(
     await openProjectPlanner(
       within(surface()).getByRole("button", { name: "Connect & build" }),
     );
-    fireEvent.click(
-      within(catalogue()).getByRole("button", {
-        name: "Review purchase of Wind",
-      }),
-    );
+    const review = within(catalogue()).getByRole("button", {
+      name: "Review purchase of Wind",
+    });
+    expect(review).toBeEnabled();
+    fireEvent.click(review);
     expect(
-      within(surface()).getByRole("button", { name: /^Connect & build ·/ }),
+      within(surface()).getByRole("heading", {
+        name: /MW Wind \+ Connection$/,
+      }),
+    ).toBeVisible();
+    expect(
+      within(surface()).getByRole("button", { name: "Cash" }),
     ).toBeEnabled();
     expect(
       screen.getByRole("button", { name: `Inspect ${site}` }),

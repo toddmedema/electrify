@@ -417,8 +417,11 @@ test("reviews a connection and project from the same tile", async ({
     .getByRole("button", { name: "Review purchase of Wind", exact: true })
     .click();
   await expect(
-    surface.getByRole("button", { name: /^Connect & build ·/ }),
+    surface.getByRole("heading", { name: /MW Wind \+ Connection$/ }),
   ).toBeVisible();
+  const cash = surface.getByRole("button", { name: "Cash", exact: true });
+  await expect(cash).toBeVisible();
+  await expect(cash).toBeEnabled();
   await expect(page.locator(`[data-map-target="${site.id}"]`)).toHaveAttribute(
     "aria-pressed",
     "true",
