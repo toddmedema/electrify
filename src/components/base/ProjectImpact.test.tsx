@@ -1,3 +1,13 @@
+import {
+  regionalMapViews,
+  regionalProjectSites,
+} from "../../helpers/RegionalMap";
+import {
+  projectReview,
+  projectSiteQuote,
+  selectProject,
+} from "../../helpers/ProjectBuild";
+import { withResilienceOptions } from "../../helpers/Hazards";
 import { currentTick } from "../../helpers/GameSelectors";
 import ProjectFundingForecast from "./ProjectFundingForecast";
 import { act, fireEvent, render, screen, within } from "@testing-library/react";
@@ -185,4 +195,63 @@ it("refreshes live cash for a different site but skips ordinary ticks", () => {
   const request = workers[1].postMessage.mock.calls[0][0];
   expect(request.tileId).toBe("frontier:0:-2");
   expect(currentTick(request.game)!.cash).toBe(50e6);
+});
+
+it("uses earned cash when adding trackers at the same site", () => {
+  const game = createGame({ scenarioId: 108, seed: 188, difficulty: "Intern" });
+  game.speed = "NORMAL";
+  const solar = GENERATORS(game, 20e6, [], []).find((f) => f.name === "Solar")!;
+  const tileId = regionalProjectSites(
+    regionalMapViews(game),
+    selectProject(solar),
+  )[0].id;
+  const quote = (solarTrackers: boolean) => {
+    const selection = selectProject(
+      withResilienceOptions(solar, game, { solarTrackers }),
+    );
+    const site = projectSiteQuote(game, selection, tileId);
+    if (!site.facility) throw new Error(site.reason);
+    return {
+      facility: site.facility,
+      cashDue: projectReview(game, site, false).required,
+      loanDue: projectReview(game, site, true).required,
+    };
+  };
+  const plain = quote(false);
+  const upgraded = quote(true);
+  expect(upgraded.cashDue).toBeGreaterThan(plain.cashDue);
+  const view = (trackers: boolean, cash: number) => (
+    <ProjectFundingForecast
+      game={{
+        ...game,
+        timeline: game.timeline.map((t) =>
+          t.minute === game.date.minute ? { ...t, cash } : t,
+        ),
+      }}
+      {...quote(trackers)}
+      tileId={tileId}
+      cash={cash}
+      liveCash={false}
+    />
+  );
+  const { rerender } = render(view(false, plain.cashDue));
+  flush();
+  rerender(view(false, upgraded.cashDue));
+  flush();
+  expect(workers).toHaveLength(1);
+  rerender(view(true, upgraded.cashDue));
+  flush();
+  const request = workers[1].postMessage.mock.calls[0][0];
+  expect(currentTick(request.game)!.cash).toBe(upgraded.cashDue);
+  expect(
+    computeOutlook(
+      "buildComparison",
+      request.game,
+      request.facility,
+      request.territoryId,
+      request.tileId,
+      undefined,
+      request.comparison,
+    ),
+  ).toBeDefined();
 });
