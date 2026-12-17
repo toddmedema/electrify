@@ -90,7 +90,12 @@ for (const { theme, native, currentRank } of [
       localStorage.setItem("theme", mode);
       localStorage.setItem("audioEnabled", "false");
     }, theme);
-    if (native) await installLeaderboardFixture(page, currentRank);
+    if (native) {
+      await page.addInitScript(() => {
+        Math.random = () => 0.25;
+      });
+      await installLeaderboardFixture(page, currentRank);
+    }
     await page.goto("/?scenario=101");
     await page.getByRole("button", { name: "Hard", exact: true }).click();
     // Web production omits the native adapter; its public-board path remains covered too.
