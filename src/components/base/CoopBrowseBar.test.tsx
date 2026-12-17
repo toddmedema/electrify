@@ -362,7 +362,7 @@ test("choosing together drops the personal recommendations", () => {
     />,
   );
   expect(screen.getByText("Choose a game together")).toBeInTheDocument();
-  expect(screen.queryByText("For you")).not.toBeInTheDocument();
+  expect(screen.queryByText("Top 3 unplayed")).not.toBeInTheDocument();
   expect(
     within(screen.getByTestId("challenge-list")).getAllByTestId(
       /^mission-row-/,

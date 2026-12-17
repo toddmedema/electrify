@@ -105,10 +105,9 @@ describe("NewGame", () => {
     expect(screen.getByTestId("mission-row-106")).toHaveTextContent(
       "Manassas, VA · 2020–2035",
     );
-    expect(screen.getByRole("button", { name: "For you" })).toHaveAttribute(
-      "aria-pressed",
-      "true",
-    );
+    expect(
+      screen.getByRole("button", { name: "Top 3 unplayed" }),
+    ).toHaveAttribute("aria-pressed", "true");
     expect(screen.queryByLabelText("Deep Freeze themes")).toBeNull();
     expect(
       screen.getByTestId(`mission-row-${CUSTOM_SCENARIO_ID}`),
@@ -206,7 +205,7 @@ describe("NewGame", () => {
     expect(screen.getByTestId("mission-row-105")).toHaveTextContent("Paradise");
     expect(screen.queryByTestId("mission-row-104")).toBeNull();
 
-    fireEvent.click(screen.getByRole("button", { name: "For you" }));
+    fireEvent.click(screen.getByRole("button", { name: "Top 3 unplayed" }));
     expect(challengeRows()).toHaveLength(3);
     expect(screen.queryByLabelText("Deep Freeze themes")).toBeNull();
   });
