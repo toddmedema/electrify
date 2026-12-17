@@ -41,15 +41,16 @@ import BuildDetails, { BuildDetailRow } from "../base/BuildDetails";
 import type { BuildPreviewComparison } from "../base/BuildPreviewComparison";
 import BuildOptionCard from "../base/BuildOptionCard";
 import {
+  STORAGE_SLIDER_BOUNDS,
   averageBuildSize,
   buildSizeOptions,
-  buildSliderBounds,
   largestAffordableBuildSize,
   sliderTickToW,
   wToSliderTick,
 } from "../../helpers/BuildSizing";
 import { BuildCashWarning } from "../base/PurchaseReviewDialog";
 import {
+  catalogueSlider,
   catalogueSiteAvailability,
   projectCatalogueGame,
   getBuildAvailability,
@@ -476,10 +477,6 @@ const sortOptions: ReadonlyArray<readonly [StorageSortKey, string]> = [
   ["yearsToBuild", "Build time"],
 ];
 
-function valueLabelFormat(x: number) {
-  return formatWattHours(sliderTickToW(x));
-}
-
 export interface StateProps {
   game: GameType;
 }
@@ -517,10 +514,8 @@ function StorageBuildDialog(props: Props): React.JSX.Element {
   const startingGrid = !!game.multiplayer?.buildingStartingGrid;
   const listRef = useToolScroll<HTMLUListElement>(`${memoryKey}.scroll`);
   const revealResizedRow = useBuildRowReveal(listRef);
-  const baseMinTick = 4;
-  const baseMaxTick = 37;
   const baseClampSizeTick = (tick: number) =>
-    Math.max(baseMinTick, Math.min(baseMaxTick, tick));
+    Math.max(STORAGE_SLIDER_BOUNDS.minTick, tick);
   const [sliderTick, setSliderTick] = useToolState<number>(
     `${sizeKey}.size`,
     () =>
@@ -560,41 +555,28 @@ function StorageBuildDialog(props: Props): React.JSX.Element {
             ) || candidate
           : candidate,
       );
-  // The slider resizes the whole catalog, so its range covers what the menu can actually
-  // build: the top is the smallest technology maximum, the bottom 1% of the current demand.
   const optionsQuote = quoteMenu(
     buildGuide?.size ?? sliderTickToW(baseShownTick),
   );
-  const { minTick, maxTick } = buildSliderBounds(
-    { minTick: baseMinTick, maxTick: baseMaxTick },
+  const { minTick, maxTick, sharedMaxTick, sizeAt } = catalogueSlider(
+    optionsQuote,
+    siteAvailability,
+    STORAGE_SLIDER_BOUNDS,
     now?.demandW,
-    optionsQuote.map((candidate) => ({
-      available: candidate.available,
-      maxSize:
-        tileId === undefined
-          ? candidate.maxPeakWh
-          : Math.min(
-              candidate.maxPeakWh,
-              ((siteAvailability(candidate)?.maxPeakW ?? Infinity) *
-                candidate.peakWh) /
-                candidate.peakW,
-            ),
-      viableLocationsRemaining: candidate.viableLocationsRemaining,
-    })),
   );
+  const valueLabelFormat = (tick: number) => formatWattHours(sizeAt(tick));
   const clampSizeTick = (tick: number) =>
     Math.max(minTick, Math.min(maxTick, tick));
   const shownSliderTick = clampSizeTick(sliderTick);
   const storage =
-    !buildGuide && shownSliderTick !== baseShownTick
-      ? quoteMenu(sliderTickToW(shownSliderTick))
+    !buildGuide && sizeAt(shownSliderTick) !== sliderTickToW(baseShownTick)
+      ? quoteMenu(sizeAt(shownSliderTick))
       : optionsQuote;
-  // A saved choice can sit outside the narrowed range; persist the clamped one so the
-  // catalog keeps quoting a size every option can build.
+  // A saved choice can sit outside the narrowed range; persist the clamped one for the next visit.
   React.useEffect(() => {
     if (sliderTick !== shownSliderTick) setSliderTick(shownSliderTick);
   }, [sliderTick, shownSliderTick, setSliderTick]);
-  const minimumStorage = quoteStorage(sliderTickToW(minTick));
+  const minimumStorage = quoteStorage(sizeAt(minTick));
   const territoryAvailabilityByName = new Map(
     storage.map((candidate) => [candidate.name, siteAvailability(candidate)]),
   );
@@ -662,7 +644,7 @@ function StorageBuildDialog(props: Props): React.JSX.Element {
           }}
           onSliderCommit={
             getTutorialStep(game)?.phase === "STORAGE_ENERGY"
-              ? (tick) => props.onSizeCommit?.(sliderTickToW(tick))
+              ? (tick) => props.onSizeCommit?.(sizeAt(tick))
               : undefined
           }
           onSortChange={(value) => setSort(value as StorageSortKey)}
@@ -682,11 +664,11 @@ function StorageBuildDialog(props: Props): React.JSX.Element {
             territoryAvailability={territoryAvailabilityByName.get(g.name)}
             key={g.name}
             cash={cash}
-            sharedMaxTick={buildGuide ? undefined : maxTick}
+            sharedMaxTick={buildGuide ? undefined : sharedMaxTick}
             onResetSize={
               !buildGuide &&
               minTick === maxTick &&
-              g.peakWh !== sliderTickToW(maxTick) &&
+              g.peakWh !== sizeAt(maxTick) &&
               exactSizes[g.name] !== undefined
                 ? () => {
                     setExactSizes((sizes) => {
@@ -716,7 +698,10 @@ function StorageBuildDialog(props: Props): React.JSX.Element {
               revealResizedRow(
                 g.name === "Battery" ? "Lithium Battery" : g.name,
               );
-              if (size <= sliderTickToW(maxTick))
+              if (
+                size <= sliderTickToW(sharedMaxTick) &&
+                shownSliderTick <= sharedMaxTick
+              )
                 setSliderTick(clampSizeTick(wToSliderTick(size)));
               setExactSizes((sizes) => ({ ...sizes, [g.name]: size }));
             }}

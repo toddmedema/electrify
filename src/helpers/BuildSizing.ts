@@ -33,20 +33,16 @@ export function wToSliderTickCeil(w: number): number {
 
 export interface BuildSliderBounds {
   minTick: number;
-  maxTick: number;
+  /** Hard era limit, when the campaign imposes one. */
+  maxTick?: number;
+  /** Keep sizing usable for planning before any technology unlocks. */
+  emptyMaxTick?: number;
 }
 
-/**
- * Narrows a construction catalog's size range to what its menu can actually build. The top
- * uses either the shared limit or the largest available option, rounded down one step if needed. The
- * floor becomes 1% of the current demand, rounded up, so the slider neither offers a size no
- * technology in the menu can reach nor one the grid would not meaningfully use. An option
- * constrains the top while it can still be built at some size: a site-limited option counts
- * while any site remains (its "available" flag only describes the quote at the current slider
- * size), an uncapped one counts while its era, region, or board offers it, and a zero
- * maximum counts for nothing. The era's own bounds (when it has them) still win the wider
- * ends; if the two limits ever cross, the slider collapses to the largest buildable size.
- */
+export const STORAGE_SLIDER_BOUNDS = { minTick: 4, emptyMaxTick: 37 };
+
+/** The slider reaches the largest available option. Individual shortcuts still need
+ * the last tick shared by all options. A partial final step quotes the exact limit. */
 export function buildSliderBounds(
   bounds: BuildSliderBounds,
   demandW: number | undefined,
@@ -58,11 +54,10 @@ export function buildSliderBounds(
     /** Unbuilt sites for a site-limited option; undefined when geography doesn't cap it. */
     viableLocationsRemaining?: number;
   }[],
-  ceiling: "shared" | "largest" = "shared",
-): BuildSliderBounds {
+) {
   let minTick = bounds.minTick;
-  let limit: number | undefined;
-  const combine = ceiling === "largest" ? Math.max : Math.min;
+  let largest = 0;
+  let sharedMaxTick = bounds.maxTick ?? Infinity;
   if (demandW && demandW > 0)
     minTick = Math.max(minTick, wToSliderTickCeil(demandW * 0.01));
   for (const option of options) {
@@ -71,15 +66,18 @@ export function buildSliderBounds(
         ? option.available
         : option.viableLocationsRemaining > 0;
     if (!buildable || option.maxSize <= 0) continue;
-    limit =
-      limit === undefined ? option.maxSize : combine(limit, option.maxSize);
+    largest = Math.max(largest, option.maxSize);
+    sharedMaxTick = Math.min(sharedMaxTick, wToSliderTick(option.maxSize));
   }
-  const maxTick =
-    limit === undefined
-      ? bounds.maxTick
-      : Math.min(bounds.maxTick, wToSliderTick(limit));
-  if (minTick > maxTick) minTick = maxTick;
-  return { minTick, maxTick };
+  const maxTick = largest
+    ? Math.min(bounds.maxTick ?? Infinity, wToSliderTickCeil(largest))
+    : (bounds.emptyMaxTick ?? bounds.maxTick ?? bounds.minTick);
+  minTick = Math.min(minTick, maxTick);
+  const sizeAt = (tick: number) =>
+    largest && tick === maxTick
+      ? Math.min(largest, sliderTickToW(tick))
+      : sliderTickToW(tick);
+  return { minTick, maxTick, sharedMaxTick, sizeAt };
 }
 
 /**

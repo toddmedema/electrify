@@ -18,10 +18,18 @@ import {
   type TerritoryTileId,
 } from "../../Types";
 import { isCityTerrain } from "../../helpers/CityTerrain";
-import { sliderTickToW, wToSliderTick } from "../../helpers/BuildSizing";
+import {
+  sliderTickToW,
+  wToSliderTick,
+  STORAGE_SLIDER_BOUNDS,
+} from "../../helpers/BuildSizing";
 import { formatWatts, formatWattHours } from "../../helpers/Format";
 import { currentTick } from "../../helpers/GameSelectors";
-import { getBuildAvailability } from "./BuildAvailability";
+import {
+  catalogueSlider,
+  catalogueSiteAvailability,
+  getBuildAvailability,
+} from "./BuildAvailability";
 import { buildRailSiteReason } from "./BuildRailAvailability";
 import {
   multiplayerAdjacentClaimQuotes,
@@ -75,7 +83,6 @@ const technologyOrder = [
   "Pumped Hydro",
 ];
 
-const storageBounds = { min: 4, max: 37 };
 const WHEEL_COMMIT_DELAY_MS = 200;
 const sizeControlLabel = (storage: boolean) =>
   storage ? "Storage" : "Generators";
@@ -264,8 +271,51 @@ export default function DesktopBuildRail({
 
   const territorial = !!game.multiplayer?.territorial;
   const legacyBounds = getLegacyBuildBounds(game);
-  const generatorMin = legacyBounds ? wToSliderTick(legacyBounds.minW) : 0;
-  const generatorMax = legacyBounds ? wToSliderTick(legacyBounds.maxW) : 34;
+  const pricingKey = `${signature(game)}|${game.interestRate}|${!!game.multiplayer?.buildingStartingGrid}|${JSON.stringify(game.multiplayer?.tileOwners)}|${game.multiplayer?.territorial?.claims.length ?? 0}`;
+  const planningGame = React.useMemo(
+    () =>
+      territorial
+        ? withMultiplayerProjectClaims(
+            game,
+            multiplayerAdjacentClaimQuotes(game),
+          )
+        : game,
+    // Quoting depends on current ownership and the facility planning inputs.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [pricingKey, territorial],
+  );
+  // Limit discovery depends on the planning inputs, never the currently selected size.
+  const { power, energy } = React.useMemo(() => {
+    const sites = catalogueSiteAvailability(planningGame, siteId);
+    const era = getLegacyBuildBounds(planningGame);
+    const minTick = era ? wToSliderTick(era.minW) : 0;
+    return {
+      power: catalogueSlider(
+        GENERATORS(
+          planningGame,
+          sliderTickToW(minTick),
+          [],
+          [],
+          [],
+          [],
+          undefined,
+          siteId,
+        ),
+        sites,
+        { minTick, maxTick: era ? wToSliderTick(era.maxW) : 34 },
+      ),
+      energy: catalogueSlider(
+        STORAGE(
+          planningGame,
+          sliderTickToW(STORAGE_SLIDER_BOUNDS.minTick),
+          siteId,
+        ),
+        sites,
+        STORAGE_SLIDER_BOUNDS,
+      ),
+    };
+  }, [planningGame, siteId]);
+  const { minTick: generatorMin, maxTick: generatorMax } = power;
   const [generatorTick, setGeneratorSize] = useToolState(
     "project.generatorSize",
     legacyBounds ? wToSliderTick(legacyBounds.defaultW) : 10,
@@ -279,7 +329,7 @@ export default function DesktopBuildRail({
   const hydroEngaged = previewName === "Hydro" || !!hydroProject;
   if (!hydroEngaged && hydroSize !== undefined) setHydroSize(undefined);
   const hydroWatts =
-    hydroProject?.peakW ?? hydroSize ?? sliderTickToW(generatorSize);
+    hydroProject?.peakW ?? hydroSize ?? power.sizeAt(generatorSize);
   const hydroCapW = hydroEngaged
     ? hydroSliderMaxW(game, hydroWatts, siteId, regionalHydroSiteId)
     : undefined;
@@ -293,8 +343,10 @@ export default function DesktopBuildRail({
     (tick: number) =>
       hydroCapW !== undefined && tick === hydroCapTick
         ? hydroCapW
-        : sliderTickToW(tick),
-    [hydroCapTick, hydroCapW],
+        : hydroCapW !== undefined
+          ? sliderTickToW(tick)
+          : power.sizeAt(tick),
+    [hydroCapTick, hydroCapW, power],
   );
   const generatorControlMax =
     hydroCapTick === undefined
@@ -302,7 +354,7 @@ export default function DesktopBuildRail({
       : Math.max(generatorMin, hydroCapTick);
   const generatorControlWatts = hydroEngaged
     ? hydroWatts
-    : sliderTickToW(generatorSize);
+    : power.sizeAt(generatorSize);
   const generatorControlTick = hydroEngaged
     ? hydroWatts === hydroCapW
       ? generatorControlMax
@@ -337,7 +389,11 @@ export default function DesktopBuildRail({
     },
     [onGeneratorPowerCommit],
   );
-  const [storageSize, setStorageSize] = useToolState("project.storageSize", 18);
+  const [storageTick, setStorageSize] = useToolState("project.storageSize", 18);
+  const storageSize = Math.max(
+    energy.minTick,
+    Math.min(energy.maxTick, storageTick),
+  );
   const currentStorageSize = React.useRef(storageSize);
   React.useLayoutEffect(() => {
     currentStorageSize.current = storageSize;
@@ -345,27 +401,14 @@ export default function DesktopBuildRail({
   const commitStorageEnergy = React.useCallback(
     (tick: number) => {
       clearTimeout(wheelCommitTimer.current);
-      onStorageEnergyCommit?.(sliderTickToW(tick));
+      onStorageEnergyCommit?.(energy.sizeAt(tick));
     },
-    [onStorageEnergyCommit],
+    [onStorageEnergyCommit, energy],
   );
   const forecast = useBuildForecast(game);
   const previewId = React.useId();
   const previewHintId = React.useId();
   const sizingId = React.useId();
-  const pricingKey = `${signature(game)}|${game.interestRate}|${!!game.multiplayer?.buildingStartingGrid}|${JSON.stringify(game.multiplayer?.tileOwners)}|${game.multiplayer?.territorial?.claims.length ?? 0}`;
-  const planningGame = React.useMemo(
-    () =>
-      territorial
-        ? withMultiplayerProjectClaims(
-            game,
-            multiplayerAdjacentClaimQuotes(game),
-          )
-        : game,
-    // Quoting depends on current ownership and the facility planning inputs.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-    [pricingKey, territorial],
-  );
   const options = React.useMemo<FacilityShoppingType[]>(() => {
     const catalogue = (watts: number) =>
       [
@@ -381,7 +424,7 @@ export default function DesktopBuildRail({
         ),
         ...STORAGE(
           planningGame,
-          buildGuide?.storage ? buildGuide.size : sliderTickToW(storageSize),
+          buildGuide?.storage ? buildGuide.size : energy.sizeAt(storageSize),
           siteId,
         ),
         // Planning inputs, rather than clock ticks or map focus, own catalogue pricing.
@@ -394,7 +437,7 @@ export default function DesktopBuildRail({
     const sharedWatts =
       buildGuide && !buildGuide.storage
         ? buildGuide.size
-        : sliderTickToW(generatorSize);
+        : power.sizeAt(generatorSize);
     const sized = catalogue(sharedWatts);
     if (!hydroEngaged || buildGuide) return sized;
     if (hydroWatts === sharedWatts) return sized;
@@ -553,25 +596,25 @@ export default function DesktopBuildRail({
       event.preventDefault();
       event.stopPropagation();
       const { min, max } = isStorageSize
-        ? storageBounds
+        ? { min: energy.minTick, max: energy.maxTick }
         : resizeHydro
           ? controls
           : { min: generatorMin, max: generatorMax };
       const step = Math.sign(delta);
-      if (isStorageSize)
-        setStorageSize((tick) => Math.max(min, Math.min(max, tick + step)));
+      const clamp = (tick: number) => Math.max(min, Math.min(max, tick));
+      const advance = (tick: number) => clamp(clamp(tick) + step);
+      if (isStorageSize) setStorageSize(advance);
       else if (resizeHydro) {
         const tick = Math.max(min, Math.min(max, controls.tick + step));
         controls.tick = tick;
         resizeHydro(tick);
-      } else
-        setGeneratorSize((tick) => Math.max(min, Math.min(max, tick + step)));
+      } else setGeneratorSize(advance);
       // Wheel and trackpad gestures can pass through the taught size before the player stops.
       if (!isStorageSize && onGeneratorPowerCommit && !resizeHydro) {
         clearTimeout(wheelCommitTimer.current);
         wheelCommitTimer.current = setTimeout(
           () =>
-            commitGeneratorPower(sliderTickToW(currentGeneratorSize.current)),
+            commitGeneratorPower(power.sizeAt(currentGeneratorSize.current)),
           WHEEL_COMMIT_DELAY_MS,
         );
       } else if (isStorageSize && onStorageEnergyCommit) {
@@ -622,6 +665,8 @@ export default function DesktopBuildRail({
     commitStorageEnergy,
     generatorMin,
     generatorMax,
+    power,
+    energy,
     onGeneratorPowerCommit,
     onStorageEnergyCommit,
     setGeneratorSize,
@@ -812,7 +857,7 @@ export default function DesktopBuildRail({
     const category = storage ? "storage" : "generator";
     const label = sizeControlLabel(storage);
     const value = storage
-      ? formatWattHours(sliderTickToW(storageSize))
+      ? formatWattHours(energy.sizeAt(storageSize))
       : formatWatts(generatorControlWatts);
     const expanded = sizing?.category === category;
     const open = (button: HTMLButtonElement, pinned: boolean) => {
@@ -1041,15 +1086,13 @@ export default function DesktopBuildRail({
             }
             aria-valuetext={
               sizing.category === "storage"
-                ? formatWattHours(sliderTickToW(storageSize))
+                ? formatWattHours(energy.sizeAt(storageSize))
                 : formatWatts(generatorControlWatts)
             }
-            min={
-              sizing.category === "storage" ? storageBounds.min : generatorMin
-            }
+            min={sizing.category === "storage" ? energy.minTick : generatorMin}
             max={
               sizing.category === "storage"
-                ? storageBounds.max
+                ? energy.maxTick
                 : generatorControlMax
             }
             step={1}

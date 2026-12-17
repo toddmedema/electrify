@@ -2,6 +2,11 @@ import * as React from "react";
 import { TableCell, TableRow } from "@mui/material";
 import { getViableLocationCount } from "../../data/FacilitySites";
 import { getHydroAvailability } from "../../data/HydroSites";
+import { isStorage } from "../../Types";
+import {
+  buildSliderBounds,
+  type BuildSliderBounds,
+} from "../../helpers/BuildSizing";
 import type {
   FacilityShoppingType,
   GameType,
@@ -66,6 +71,29 @@ export function catalogueSiteAvailability(
       };
     }
   };
+}
+
+/** Terrain limits power. Convert it to energy using each storage technology's duration. */
+export function catalogueSlider(
+  options: readonly FacilityShoppingType[],
+  siteAvailability: ReturnType<typeof catalogueSiteAvailability>,
+  bounds: BuildSliderBounds,
+  demandW?: number,
+) {
+  return buildSliderBounds(
+    bounds,
+    demandW,
+    options.map((item) => {
+      const siteW = siteAvailability(item)?.maxPeakW ?? Infinity;
+      return {
+        available: item.available,
+        viableLocationsRemaining: item.viableLocationsRemaining,
+        maxSize: isStorage(item)
+          ? Math.min(item.maxPeakWh, siteW * (item.peakWh / item.peakW))
+          : Math.min(item.maxPeakW, siteW),
+      };
+    }),
+  );
 }
 
 interface BuildAvailability {

@@ -114,7 +114,7 @@ it("checks Hydro eligibility at the exact final step on a 15 MW site", () => {
     .spyOn(RegionalMap, "regionalMapViews")
     .mockReturnValue(
       views.map((view) =>
-        view === dam
+        view === dam && !view.tile.city
           ? { ...view, tile: { ...view.tile, maxPeakW: 15e6 } }
           : view,
       ),
