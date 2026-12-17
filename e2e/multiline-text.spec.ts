@@ -231,9 +231,14 @@ for (const theme of ["dark"] as const) {
               );
               await expectTextToFit(payments.getByRole("cell"));
             }
-            await expect(
-              payments.getByRole("rowheader", { name: "Due now" }),
-            ).toHaveCSS("font-weight", "400");
+            const due = payments.getByRole("rowheader", { name: "Due now" });
+            await expect(due).not.toHaveCSS(
+              "color",
+              await total
+                .getByRole("rowheader")
+                .evaluate((cell) => getComputedStyle(cell).color),
+            );
+            await expect(due).toHaveCSS("font-weight", "400");
             await expect(total.getByRole("rowheader")).toHaveCSS(
               "font-weight",
               "700",
