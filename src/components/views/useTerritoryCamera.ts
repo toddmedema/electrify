@@ -3,6 +3,7 @@ import {
   HEX_HEIGHT,
   HEX_WIDTH,
   hexCenter,
+  tileFootprintMask,
   type HexPosition,
   type MapPoint,
 } from "../base/TerritoryHexGeometry";
@@ -81,6 +82,33 @@ export default function useTerritoryCamera({
       bottom: Math.max(...points.map(({ y }) => y)) + margin,
     };
   }, [tiles]);
+  // The weather mask follows the board's own footprint. Writing the ground and
+  // the footprint image here, beside the camera variables, keeps both contracts
+  // on the same element.
+  React.useLayoutEffect(() => {
+    const element = viewport.current;
+    if (!element) return;
+    element.style.setProperty(
+      "--map-weather-ground-left",
+      `${mapBounds.left}px`,
+    );
+    element.style.setProperty(
+      "--map-weather-ground-top",
+      `${mapBounds.top}px`,
+    );
+    element.style.setProperty(
+      "--map-weather-ground-right",
+      `${mapBounds.right}px`,
+    );
+    element.style.setProperty(
+      "--map-weather-ground-bottom",
+      `${mapBounds.bottom}px`,
+    );
+    element.style.setProperty(
+      "--map-weather-footprint",
+      tileFootprintMask(tiles, mapBounds),
+    );
+  }, [viewport, mapBounds, tiles]);
   const cameraShiftFrame = React.useRef<number>();
   const cancelCameraShift = React.useCallback(() => {
     if (cameraShiftFrame.current === undefined) return;

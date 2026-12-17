@@ -40,6 +40,35 @@
   translate: -50% -50%;
   scale: var(--map-weather-scale, 1);
 
+  // Keep every effect on the board: the mask is the exact tile footprint in the
+  // same world units as the textures, feathered inward so nothing lands on the
+  // void around the board. The camera variables pin it to the ground while
+  // panning and zooming.
+  --map-weather-shape-x: calc(
+    var(--map-weather-ground-left, 0px) + var(--map-weather-offset-x, 0px) +
+      var(--map-weather-world-width) / 2
+  );
+  --map-weather-shape-y: calc(
+    var(--map-weather-ground-top, 0px) + var(--map-weather-offset-y, 0px) +
+      var(--map-weather-world-height) / 2
+  );
+  --map-weather-shape-width: calc(
+    var(--map-weather-ground-right, 0px) - var(--map-weather-ground-left, 0px)
+  );
+  --map-weather-shape-height: calc(
+    var(--map-weather-ground-bottom, 0px) - var(--map-weather-ground-top, 0px)
+  );
+
+  -webkit-mask-image: var(--map-weather-footprint);
+  mask-image: var(--map-weather-footprint);
+  -webkit-mask-position: var(--map-weather-shape-x) var(--map-weather-shape-y);
+  -webkit-mask-size: var(--map-weather-shape-width)
+    var(--map-weather-shape-height);
+  -webkit-mask-repeat: no-repeat;
+  mask-position: var(--map-weather-shape-x) var(--map-weather-shape-y);
+  mask-size: var(--map-weather-shape-width) var(--map-weather-shape-height);
+  mask-repeat: no-repeat;
+
   > div {
     --map-weather-local-x: calc(
       var(--map-weather-offset-x, 0px) * cos(var(--map-weather-angle, 0deg)) +
