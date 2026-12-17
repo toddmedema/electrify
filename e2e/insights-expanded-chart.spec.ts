@@ -73,7 +73,12 @@ test("forecast refresh leaves chart dates and navigation readable", async ({
     await expect(
       navigation.getByText("Updating…", { exact: true }),
     ).toBeVisible();
-    await expect(navigation.getByRole("button")).toHaveCount(5);
+    await expect(
+      navigation.getByRole("button", { name: /^Track a month/ }),
+    ).toBeInViewport({ ratio: 1 });
+    await expect(
+      navigation.locator(".insightsViewportButtons").getByRole("button"),
+    ).toHaveCount(5);
     const overflow = await navigation
       .getByLabel(/Displayed date range/)
       .evaluate((date) => date.scrollWidth - date.clientWidth);
@@ -670,13 +675,16 @@ for (const theme of ["light"] as const) {
       return {
         center: date.y + date.height / 2,
         targetSize: element.getBoundingClientRect().width <= 700 ? 44 : 40,
-        buttons: Array.from(element.querySelectorAll("button"), (button) => {
-          const { y, width, height } = button.getBoundingClientRect();
-          return { center: y + height / 2, width, height };
-        }),
+        buttons: Array.from(
+          element.querySelectorAll(".insightsViewportButtons button"),
+          (button) => {
+            const { y, width, height } = button.getBoundingClientRect();
+            return { center: y + height / 2, width, height };
+          },
+        ),
       };
     });
-    expect(controls.buttons.length).toBeGreaterThan(0);
+    expect(controls.buttons).toHaveLength(5);
     for (const button of controls.buttons) {
       expect(
         Math.abs(button.center - controls.center),

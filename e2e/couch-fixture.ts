@@ -75,6 +75,7 @@ export interface CouchFixture<Actor extends Page | Frame> {
   backdropRevision: () => number;
   refreshRequests: () => number;
   presentationMessages: () => number;
+  deliveredCursorRestores: (seat: Page | Frame) => number;
   settleCaptures: () => Promise<void>;
   cancelledText: () => readonly string[];
   failNextNative: (
@@ -254,6 +255,9 @@ export async function createCouchFixture(
   let captureQueue = Promise.resolve();
   let refreshRequests = 0;
   let presentationMessages = 0;
+  const cursorRestores = new WeakMap<Page | Frame, number>();
+  const deliveredCursorRestores = (seat: Page | Frame) =>
+    cursorRestores.get(seat) ?? 0;
   const settleCaptures = async () => {
     for (;;) {
       const pending = captureQueue;
@@ -448,13 +452,20 @@ export async function createCouchFixture(
             (isPage(value.page) ? value.page.mainFrame() : value.page) ===
             sourceFrame,
         );
-        if (route)
+        if (route) {
           await emit({
             kind: "seat-message",
             seatId: route[0],
             generation: route[1].generation,
             message: raw.message,
           });
+          if (
+            (raw.message as { kind?: string } | null)?.kind === "cursor-restore"
+          ) {
+            const seat = route[1].page;
+            cursorRestores.set(seat, deliveredCursorRestores(seat) + 1);
+          }
+        }
         return;
       }
       if (sourceFrame !== shell.mainFrame())
@@ -972,6 +983,7 @@ export async function createCouchFixture(
     backdropRevision: () => readyCaptureId,
     refreshRequests: () => refreshRequests,
     presentationMessages: () => presentationMessages,
+    deliveredCursorRestores,
     settleCaptures,
     cancelledText: () => cancelledText,
     failNextNative: (kind) => {

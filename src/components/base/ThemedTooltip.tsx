@@ -74,15 +74,19 @@ export function TooltipGroup({
   React.useLayoutEffect(() => {
     if (!anchor) return;
     const escape = (event: KeyboardEvent) => {
-      if (event.key === "Escape") setAnchor(undefined);
+      if (event.key === "Escape") {
+        // Dismiss the focused explanation before workspace and menu shortcuts run.
+        if (document.activeElement === anchor) event.preventDefault();
+        setAnchor(undefined);
+      }
     };
     const dismissOnTouch = (event: PointerEvent) => {
       if (event.pointerType === "touch") setAnchor(undefined);
     };
-    document.addEventListener("keydown", escape);
+    document.addEventListener("keydown", escape, true);
     document.addEventListener("pointerdown", dismissOnTouch, true);
     return () => {
-      document.removeEventListener("keydown", escape);
+      document.removeEventListener("keydown", escape, true);
       document.removeEventListener("pointerdown", dismissOnTouch, true);
       const descriptions = (anchor.getAttribute("aria-describedby") ?? "")
         .split(/\s+/)

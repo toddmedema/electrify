@@ -146,7 +146,7 @@ export interface Props extends StateProps, DispatchProps {
   eventStatus?: React.ReactNode;
   scenarioOpen?: boolean;
   onCloseScenario?: () => void;
-  beforeOpenInsights?: () => void;
+  beforeOpenInsights?: (dated: boolean) => void;
 }
 
 /** Status controls retain focus when the row moves between header layouts. */
@@ -155,6 +155,7 @@ const RESTORABLE_STATUS_FOCUS = [
   ".missionRiskButton",
   ".missionSummaryMonths",
   ".mapEventStatus",
+  ".mapScenarioStatus",
 ];
 const NO_ACTIVE_EVENTS: ActiveEventGroupType[] = [];
 const SINGLE_ROW_MIN_WIDTH = 1120;
@@ -234,7 +235,12 @@ export function GameAppBar(props: Props) {
   } = props;
   const openStatusEvidence = React.useCallback(
     (target: EvidenceTargetType) => {
-      if (evidenceCard(target) === "INSIGHTS") beforeOpenInsights?.();
+      if (evidenceCard(target) === "INSIGHTS")
+        beforeOpenInsights?.(
+          typeof target === "object" &&
+            target.card === "INSIGHTS" &&
+            target.planningMonth !== undefined,
+        );
       dispatchEvidence?.(target);
     },
     [beforeOpenInsights, dispatchEvidence],
@@ -266,10 +272,12 @@ export function GameAppBar(props: Props) {
   const monthlyProfit = upcomingMonthProfit(game);
   // Crossing the breakpoint moves the status row to another parent, which remounts its
   // controls; a player tabbed onto one keeps their place rather than dropping to the page.
-  const layoutSeen = React.useRef(singleRow);
+  const narrowStatus = useMediaQuery("(max-width: 699px)", { noSsr: true });
+  const layout = narrowStatus ? "phone" : singleRow ? "wide" : "regular";
+  const layoutSeen = React.useRef(layout);
   const refocus = React.useRef<string>();
-  if (layoutSeen.current !== singleRow) {
-    layoutSeen.current = singleRow;
+  if (layoutSeen.current !== layout) {
+    layoutSeen.current = layout;
     const focused = document.activeElement;
     refocus.current = RESTORABLE_STATUS_FOCUS.find((selector) =>
       focused?.matches(`#appbar ${selector}`),
@@ -283,7 +291,7 @@ export function GameAppBar(props: Props) {
         .querySelector<HTMLElement>(`#appbar ${selector}`)
         ?.focus({ preventScroll: true });
     }
-  }, [singleRow]);
+  }, [layout]);
   const couchSeat = !!window.electrifyCouch;
   const multiplayer = game.multiplayer;
   const colorMode = useTheme().palette.mode;

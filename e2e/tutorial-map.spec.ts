@@ -35,9 +35,10 @@ const nextButton = (page: Page, name = "Next") =>
   hud(page).getByRole("button", { name, exact: true });
 const next = (page: Page, name?: string) => nextButton(page, name).click();
 const gameAction = (page: Page, name: string) =>
-  page
-    .getByRole("navigation", { name: "Game actions" })
-    .getByRole("button", { name, exact: true });
+  (name === "Events"
+    ? page.locator("#appbar")
+    : page.getByRole("navigation", { name: "Game actions" })
+  ).getByRole("button", { name, exact: true });
 const action = (page: Page, name: string) => gameAction(page, name).click();
 // The final chapter celebrates the whole campaign ("Tutorial campaign complete!") instead of
 // a chapter, so match on the shared tail.
@@ -93,11 +94,13 @@ for (const lesson of TUTORIALS) {
       ),
       ...(startStep?.revealActions ?? []),
     ]);
-    const visible = [...revealed].filter((tool) =>
-      tool === "BUILD_GENERATORS"
-        ? !hide.includes("build")
-        : !hide.includes("nav"),
-    );
+    const visible = [...revealed]
+      .filter((tool) => tool !== "EVENTS")
+      .filter((tool) =>
+        tool === "BUILD_GENERATORS"
+          ? !hide.includes("build")
+          : !hide.includes("nav"),
+      );
     if (visible.length) {
       await expect(dock).toBeVisible();
       const layout = await dock.evaluate((nav) => {
@@ -756,6 +759,7 @@ test("Mission 6 · read a shortage forecast and finish a new generator", async (
   await expect(
     tutorialMap(page).locator("canvas.territory3DCanvas"),
   ).toHaveAttribute("data-renderer", "ready");
+  await expect(gameAction(page, "Events")).toHaveCount(0);
   await action(page, "Insights");
   await goal(page, "Find the summer shortage");
   const forecast = page.getByRole("note", {
@@ -831,6 +835,30 @@ test("Mission 6 · read a shortage forecast and finish a new generator", async (
   await expect(opening).toBeVisible();
   await expect(opening).toHaveClass(/tutorialTarget/);
   await expect(nextButton(page)).toHaveCount(0);
+  if (info.project.use.hasTouch) {
+    // Events only just appeared. Sliding across its button must keep the preview alive.
+    const events = gameAction(page, "Events");
+    const box = (await events.boundingBox())!;
+    const session = await page.context().newCDPSession(page);
+    const y = box.y + box.height / 2;
+    const label = page.getByRole("tooltip", { name: /^Events/ });
+    await session.send("Input.dispatchTouchEvent", {
+      type: "touchStart",
+      touchPoints: [{ x: box.x + 6, y }],
+    });
+    await expect(label).toBeVisible();
+    await session.send("Input.dispatchTouchEvent", {
+      type: "touchMove",
+      touchPoints: [{ x: box.x + box.width - 6, y }],
+    });
+    await expect(label).toBeVisible();
+    await session.send("Input.dispatchTouchEvent", {
+      type: "touchEnd",
+      touchPoints: [],
+    });
+    await expect(label).toHaveCount(0);
+    await expect(opening).toBeVisible();
+  }
   await opening.click();
   await goal(page, "Review the August result");
   await expect(hud(page)).toContainText(
@@ -932,6 +960,7 @@ async function signValleyAgreement(page: Page) {
 
 async function openFleetBesideAgreements(page: Page) {
   await action(page, "Fleet");
+  await page.getByRole("button", { name: "Pin Fleet" }).click();
   // Expose the heading, chart and Close button even after Trade opens.
   const title = page.getByRole("heading", { name: "Fleet", exact: true });
   const box = (await title.boundingBox())!;
@@ -1008,7 +1037,10 @@ test("an open tile keeps Trade waiting until Fleet is revealed", async ({
     name: "Close Trade",
     exact: true,
   });
-  if (floating) await action(page, "Fleet");
+  if (floating) {
+    await action(page, "Fleet");
+    await fleet.getByRole("button", { name: "Pin Fleet" }).click();
+  }
   await signValleyAgreement(page);
   if (!floating) await closeAgreements.click();
   await tutorialMap(page)
@@ -1180,6 +1212,7 @@ test("Mission 7 · sign a trade and find live imports in Fleet", async ({
   const fleet = page.getByRole("region", { name: "Fleet", exact: true });
   if (floating) {
     await action(page, "Fleet");
+    await page.getByRole("button", { name: "Pin Fleet" }).click();
     await expect(fleet).toHaveAttribute("data-map-window-front", "true");
   }
   const supplierLogo = await signValleyAgreement(page);

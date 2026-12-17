@@ -48,8 +48,12 @@ function connectedSite(game: GameType) {
   return site;
 }
 
-async function startMap(page: Page, theme: "light" | "dark") {
+async function startMap(page: Page, theme: "light" | "dark", pinned = true) {
   await page.emulateMedia({ reducedMotion: "reduce" });
+  if (pinned)
+    await page.addInitScript(() =>
+      localStorage.setItem("buildRailPinned", "true"),
+    );
   await page.addInitScript((mode) => {
     localStorage.setItem("theme", mode);
     localStorage.setItem("audioEnabled", "false");
@@ -84,6 +88,27 @@ async function startMapWithStorage(page: Page, theme: "light" | "dark") {
   await page.getByRole("button", { name: "Continue", exact: true }).click();
   return returnToTerritoryMap(page);
 }
+
+test("Build reveals the desktop rail and a keyboard pin survives a reload", async ({
+  page,
+}) => {
+  test.skip(page.viewportSize()!.width < 900, "Desktop build rail");
+  await startMap(page, "light", false);
+  const build = page
+    .getByRole("navigation", { name: "Game actions" })
+    .getByRole("button", { name: "Build", exact: true });
+  const rail = page.getByRole("complementary", { name: "Build facilities" });
+  await expect(rail).toHaveCount(0);
+  await build.click();
+  await rail.getByRole("button", { name: "Pin build rail" }).press("Enter");
+  await page.getByRole("button", { name: "Close Build", exact: true }).click();
+  await expect(rail).toBeVisible();
+  await page.goto("/");
+  await page.getByRole("button", { name: "Continue", exact: true }).click();
+  await rail.getByRole("button", { name: "Unpin build rail" }).press("Enter");
+  await expect(rail).toHaveCount(0);
+  await expect(build).toBeFocused();
+});
 
 test("gameplay shortcuts leave the build surface quiet until keyboard navigation", async ({
   page,
@@ -385,7 +410,7 @@ for (const theme of ["light", "dark"] as const) {
     await expect(tileSurfaces).toHaveCount(0);
 
     if (desktop) {
-      // Every available technology is discoverable before opening Build.
+      // Pinned technologies remain discoverable before opening Build.
       await expect(rail).toBeVisible();
       await expect(rail).toHaveCSS("background-color", "rgba(0, 0, 0, 0)");
       const mapViewport = network.locator(".territoryMapViewport");
@@ -878,6 +903,13 @@ for (const theme of ["light", "dark"] as const) {
     );
     await expect(last).toBeFocused();
     expect(await technologies.evaluate((list) => list.scrollTop)).toBe(0);
+    await page.setViewportSize({ width, height: 1200 });
+    await expect(icon).toHaveCSS("width", "38px");
+    expect(
+      await technologies.evaluate(
+        (list) => list.scrollHeight - list.clientHeight,
+      ),
+    ).toBe(0);
     const fullHeight = await technologies.evaluate((list) => list.scrollHeight);
     const between =
       compact.outsideHeight +

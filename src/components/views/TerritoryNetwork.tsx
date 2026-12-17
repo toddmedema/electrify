@@ -22,6 +22,7 @@ import {
 import { getScenario, getTutorialStep } from "../../data/Scenarios";
 import { showsGuidedTutorialMap, guidedMapViews } from "../../data/TutorialMap";
 import { tutorialGuideSite } from "../../helpers/TutorialGuide";
+import { getStorageBoolean, setStorageKeyValue } from "../../LocalStorage";
 import DesktopBuildRail from "../base/DesktopBuildRail";
 import { restoreToolTriggerFocus } from "../../FocusVisibility";
 import { sellerCustomers, utilityOffer } from "../../helpers/Expansion";
@@ -259,13 +260,17 @@ function TileNetwork(props: Props) {
     (!guidedBuildHidden || reviewedStep !== undefined);
   const reviewingBuildOpening = reviewedPhase === "OPEN_BUILD";
   const reviewingBuildPower = reviewedPhase === "GENERATOR_POWER";
-  const showBuildRail =
+  const [railPinned, setRailPinned] = React.useState(() =>
+    getStorageBoolean("buildRailPinned", false),
+  );
+  const railAllowed =
     desktopRail &&
     buildAllowed &&
     !openingTutorialBuild &&
     !reviewingBuildOpening &&
     !guidedBuildHidden;
   const [railFocusRequest, setRailFocusRequest] = React.useState(0);
+  const consumeRailFocus = React.useCallback(() => setRailFocusRequest(0), []);
   const [railSite, setRailSite] = React.useState<TerritoryTileId>();
   const [projectPending, setProjectPending] = React.useState(false);
   const [selected, setSelected] = useToolState<TerritoryMapTileKey | undefined>(
@@ -279,9 +284,11 @@ function TileNetwork(props: Props) {
   React.useEffect(() => {
     if (!reviewingBuildPower) setReviewCatalogueDismissed(false);
   }, [reviewingBuildPower]);
-  // Review swaps only the visible controls. Resume brings back the live project and quote.
+  // Tutorial review and pinned forecasts keep the site, size and draft while the builder is hidden.
   const retainingProject =
-    planning && !projectPending && reviewedStep !== undefined;
+    planning &&
+    !projectPending &&
+    (reviewedStep !== undefined || !!panel?.reviewingPlan);
   const showingLiveProject = planning && !retainingProject;
   const reviewingPowerCatalogue =
     reviewingBuildPower && !desktopRail && !projectPending;
@@ -446,6 +453,18 @@ function TileNetwork(props: Props) {
       ? view.buildSite
       : view.developed && tileHasConstructionTechnology(tile))
   );
+  const keepRail = railPinned || building || !!tutorialActions;
+  // A player can unpin while the host confirms a purchase. The project
+  // itself keeps the rail mounted until the confirmation closes it.
+  const railAfterProject = React.useRef(keepRail);
+  React.useLayoutEffect(() => {
+    railAfterProject.current = keepRail;
+  }, [keepRail]);
+  const showBuildRail = railAllowed && (keepRail || showingLiveProject);
+  const buildTrigger = () =>
+    map.current
+      ?.closest(".gameWorkspace")
+      ?.querySelector<HTMLElement>("#buildNav") ?? null;
   const canConnectHere =
     canBuyConnection && !view?.owned && !view?.acquisitionId && !companyEnded;
   const showConnectAndBuild = !!(
@@ -601,15 +620,11 @@ function TileNetwork(props: Props) {
           return;
         }
       }
-      const rail = origin.rail
-        ? map.current?.querySelector<HTMLElement>(".desktopBuildRail")
-        : undefined;
-      const trigger =
-        rail ??
-        map.current
-          ?.closest(".gameWorkspace")
-          ?.querySelector<HTMLElement>("#buildNav");
-      restoreToolTriggerFocus(trigger ?? null, dismissedBy);
+      const rail =
+        origin.rail && railAfterProject.current
+          ? map.current?.querySelector<HTMLElement>(".desktopBuildRail")
+          : undefined;
+      restoreToolTriggerFocus(rail ?? buildTrigger(), dismissedBy);
     },
     [
       clearProject,
@@ -740,7 +755,7 @@ function TileNetwork(props: Props) {
       window.electrifyCouch?.role === "seat" &&
       document.documentElement.hasAttribute("data-controller-input");
     if (
-      showBuildRail &&
+      railAllowed &&
       !couchController &&
       activated.owned &&
       (regional
@@ -780,6 +795,7 @@ function TileNetwork(props: Props) {
     if (!selection) {
       clearProject();
       setSelected(inspected);
+      if (!keepRail) restoreToolTriggerFocus(buildTrigger());
       return;
     }
     retryFailedProjectLoad();
@@ -828,6 +844,18 @@ function TileNetwork(props: Props) {
           buildGuide={buildGuide}
           busy={projectPending || pendingIds.size > 0}
           focusRequest={railFocusRequest}
+          onFocusHandled={consumeRailFocus}
+          pinned={railPinned}
+          onTogglePin={
+            tutorialActions
+              ? undefined
+              : () => {
+                  setRailPinned(!railPinned);
+                  setStorageKeyValue("buildRailPinned", !railPinned);
+                  if (railPinned && !building && !showingLiveProject)
+                    restoreToolTriggerFocus(buildTrigger());
+                }
+          }
           onGeneratorPowerCommit={
             tutorialStep?.phase === "GENERATOR_POWER"
               ? commitTutorialPower

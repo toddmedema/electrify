@@ -11,7 +11,7 @@ import {
   validPolicyChange,
   validPolicies,
 } from "./Policies";
-import { getTimeFromTimeline } from "./DateTime";
+import { deriveExpandedSummary, getTimeFromTimeline } from "./DateTime";
 import { previewPolicy } from "./PolicyPreview";
 import { policyWindowLabel, suggestedPolicyStartHour } from "./PolicyWindow";
 
@@ -113,6 +113,10 @@ test("independent windows bill recovered energy at a discount even during a new 
   expect(customerBillingRate(game, tick) * 510).toBeCloseTo(
     game.dollarsPerkWh * bill,
   );
+  game.policies!.programs.timeOfUse.touIncreasePercent = 80;
+  expect(customerBillingRate(game, tick) * 510).toBeCloseTo(
+    game.dollarsPerkWh * (bill + 40 * 0.5),
+  );
 });
 
 test("window edits preview, cancel and save across a month boundary", () => {
@@ -184,3 +188,67 @@ test("window suggestion covers upcoming peak; labels clarify midnight", () => {
   expect(policyWindowLabel(22)).toBe("22:00–02:00 (next day)");
   expect(policyWindowLabel(9)).toBe("09:00–13:00");
 });
+
+test("rate-only edits update the investor forecast, survive a save and take effect next month", () => {
+  const change = {
+    id: "timeOfUse",
+    tier: "On",
+    month: 1,
+    startHour: 15,
+    touIncreasePercent: 0,
+  } as const;
+  const game = gameReducer(
+    createGame({ scenarioId: 101, seed: 4 }),
+    schedulePolicy(change),
+  );
+  const higher = { ...change, touIncreasePercent: 100 };
+  const { before, after } = previewPolicy(game, higher, 1);
+  expect(deriveExpandedSummary(after).profit).toBeGreaterThan(
+    deriveExpandedSummary(before).profit,
+  );
+  expect(after.customers).toBeLessThan(before.customers);
+  const scheduled = gameReducer(game, schedulePolicy(higher));
+  const save = JSON.parse(JSON.stringify(serializeSave(scheduled)));
+  const restored = parseSave(cloneDeep(save))!.game;
+  expect(
+    restored.policies!.programs.timeOfUse.pending!.touIncreasePercent,
+  ).toBe(100);
+  expect(
+    gameReducer(cloneDeep(restored), cancelPolicy(change)).policies!.programs
+      .timeOfUse.pending,
+  ).toBeDefined();
+  while (restored.date.minute < 1440) tickState(restored);
+  expect(restored.policies!.programs.timeOfUse.touIncreasePercent).toBe(100);
+  const active = JSON.parse(JSON.stringify(serializeSave(restored)));
+  expect(
+    parseSave(active)!.game.policies!.programs.timeOfUse.touIncreasePercent,
+  ).toBe(100);
+  const resumed = parseSave(cloneDeep(active))!.game;
+  for (let i = 0; i < 80; i++) {
+    tickState(restored);
+    tickState(resumed);
+  }
+  expect(
+    resumed.timeline.map((t) => [t.cash, t.customers, t.customerBillingRate]),
+  ).toEqual(
+    restored.timeline.map((t) => [t.cash, t.customers, t.customerBillingRate]),
+  );
+  active.game.policies.programs.timeOfUse.touIncreasePercent = 101;
+  expect(parseSave(active)).toBeNull();
+  save.game.policies.programs.timeOfUse.pending.touIncreasePercent = -1;
+  expect(parseSave(save)).toBeNull();
+});
+
+test.each([-1, 101, 1.5, NaN, "20", null])(
+  "rejects invalid TOU increase %s",
+  (touIncreasePercent) => {
+    expect(
+      validPolicyChange({
+        id: "timeOfUse",
+        tier: "On",
+        month: 1,
+        touIncreasePercent,
+      }),
+    ).toBe(false);
+  },
+);

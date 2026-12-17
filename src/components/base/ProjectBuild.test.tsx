@@ -30,7 +30,7 @@ import {
 import { registerMultiplayerRuntime } from "../../multiplayer/Registry";
 import gameReducer, { buildFacility } from "../../reducers/Game";
 import cardReducer from "../../reducers/Card";
-import uiReducer from "../../reducers/UI";
+import uiReducer, { setPlanningMonth } from "../../reducers/UI";
 import { isStorage, type GameType, type TerritoryTileId } from "../../Types";
 import type { Command } from "../../multiplayer/Types";
 
@@ -47,6 +47,27 @@ import { pendingTileConnections } from "../../helpers/TerritoryConnections";
 import { applyCommand, createWorld } from "../../multiplayer/World";
 import { getBuildFacilityQuote } from "../../data/Facilities";
 import { facilityConstructionReview } from "../../helpers/FacilityConstructionReview";
+
+jest.mock(
+  "./ProjectImpact",
+  () =>
+    ({
+      tileId,
+      financed,
+      children,
+      planningMonth,
+    }: {
+      tileId?: string;
+      financed: boolean;
+      children: React.ReactNode;
+      planningMonth?: number;
+    }) => (
+      <div data-testid="impact">
+        {tileId} {financed ? "Loan" : "Cash"} {planningMonth}
+        {children}
+      </div>
+    ),
+);
 
 const replace = createAction<GameType>("test/replace");
 // Vacant, connected land beside the home city on the seed-188 regional board.
@@ -150,6 +171,20 @@ function runtime(submit: (command: Command) => Promise<void>) {
     leave: async () => undefined,
   });
 }
+
+it("keeps the comparison on the selected site, funding and pinned month", () => {
+  const { store, second } = show();
+  act(() => {
+    store.dispatch(setPlanningMonth(24));
+  });
+  second();
+  expect(screen.getByTestId("impact")).toHaveTextContent(
+    SECOND_SITE + " Cash 24",
+  );
+  fireEvent.click(screen.getByRole("button", { name: "With loan" }));
+  fireEvent.click(screen.getByRole("button", { name: "Owned site" }));
+  expect(screen.getByTestId("impact")).toHaveTextContent(SITE + " Loan 24");
+});
 
 it.each(["Cash", "Loan"])(
   "focuses %s when it is the first available payment after choosing an owned site",

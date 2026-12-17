@@ -25,8 +25,7 @@ export const CHERNOBYL_SCENARIO: ScenarioType = {
     timeZone: "Europe/Kyiv",
     resources: { hydro: false },
   },
-  summary:
-    "March 1986: Chernobyl's disaster is one month away. Restore service and earn the best score you can.",
+  summary: "March 1986: Chernobyl's disaster is one month away.",
   threat:
     "Blackouts cost points here but don't end the game. Avoid bankruptcy while paying for cleanup of the damaged reactor, which you can't sell.",
   themes: ["Energy transition"],

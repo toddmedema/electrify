@@ -1,5 +1,6 @@
 import { editSavedGame, readSavedGame } from "./save-fixture";
 import path from "path";
+import { MINUTES_PER_MONTH } from "../src/helpers/DateTime";
 import { FACILITY_FUELS } from "../src/data/FacilityFuels";
 import {
   regionalMapViews,
@@ -79,6 +80,8 @@ test("the upcoming status opens its event, then the same event opens in Insights
 async function expectWideHeaderRow(page: Page, alert: string, risk?: string) {
   const toolbar = page.locator("#topbar");
   const term = toolbar.getByRole("button", { name: /months? left$/ });
+  const events = toolbar.getByRole("button", { name: "Events", exact: true });
+  await expect(events).toHaveAccessibleDescription(alert);
   const row = [
     toolbar.locator(".gameStatusValue").first(),
     toolbar.getByLabel(/^Next month profit forecast /),
@@ -86,8 +89,8 @@ async function expectWideHeaderRow(page: Page, alert: string, risk?: string) {
     toolbar.getByText(/^NOW /),
     toolbar.getByText(/^FUTURE /),
     ...(risk ? [toolbar.getByText(risk, { exact: true })] : []),
-    term,
-    toolbar.getByRole("button", { name: alert, exact: true }),
+    events,
+    toolbar.getByRole("button", { name: "Scenario", exact: true }),
     toolbar.getByRole("group", { name: "game speed" }),
   ];
   // Check the single-row boundary and the points where extra content comes back.
@@ -99,6 +102,7 @@ async function expectWideHeaderRow(page: Page, alert: string, risk?: string) {
       boxes.push((await item.boundingBox())!);
     }
     await expectGoalBelowTime(term, "Acquire utilities (0/3)");
+    await expectMapGoal(page);
     const middle = boxes[0].y + boxes[0].height / 2;
     for (const [index, box] of boxes.entries()) {
       expect(box.y).toBeLessThan(middle);
@@ -121,6 +125,29 @@ async function expectGoalBelowTime(
   expect((await goalLine.boundingBox())!.y).toBeGreaterThanOrEqual(
     time.y + time.height,
   );
+}
+
+async function expectMapGoal(page: Page) {
+  const term = page.getByRole("button", { name: /months? left$/ });
+  await expect(term).toBeInViewport({ ratio: 1 });
+  const box = (await term.boundingBox())!;
+  const map = (await page.locator(".gameMapStage").boundingBox())!;
+  expect(box.height).toBeGreaterThanOrEqual(44);
+  expect(box.y - map.y).toBeGreaterThanOrEqual(4);
+  expect(box.y - map.y).toBeLessThanOrEqual(16);
+  expect(map.x + map.width - box.x - box.width).toBeCloseTo(
+    map.width < 600 ? 8 : 16,
+    0,
+  );
+  // Hit-test without leaving a tooltip open while the viewport changes.
+  expect(
+    await term.evaluate((button) => {
+      const { x, y, width, height } = button.getBoundingClientRect();
+      return button.contains(
+        document.elementFromPoint(x + width / 2, y + height / 2),
+      );
+    }),
+  ).toBe(true);
 }
 
 async function expectCompactStatusRow(page: Page) {
@@ -197,17 +224,21 @@ for (const theme of ["dark"] as const) {
     );
     if (info.project.name === "desktop-chromium") {
       const events = page.getByRole("button", {
-        name: "Unread events",
+        name: "Events",
         exact: true,
       });
-      await expect(events).toHaveText("");
+      await expect(events).toHaveText("Unread events");
+      await expect(events.getByText("Unread events")).toHaveCSS(
+        "clip",
+        "rect(0px, 0px, 0px, 0px)",
+      );
       await expect(events.locator(".MuiBadge-dot")).toBeVisible();
       await expectWideHeaderRow(page, "Unread events");
       await page.setViewportSize({ width: 1120, height: 900 });
     } else {
       const term = page.getByRole("button", { name: /months left$/ });
       await expectGoalBelowTime(term, "Acquire utilities (0/3)");
-      await expectCompactStatusRow(page);
+      await expectMapGoal(page);
       expect((await grid.boundingBox())!.x).toBeCloseTo(0, 0);
     }
     expect(
@@ -262,7 +293,7 @@ for (const theme of ["dark"] as const) {
     if (info.project.name === "desktop-chromium") {
       await expectWideHeaderRow(
         page,
-        "Ongoing emergency, unread events",
+        "Ongoing emergency Unread events",
         "Active: Storm damage",
       );
       await reviewScreenshot(page.locator("#appbar:visible"), {
@@ -285,8 +316,9 @@ for (const theme of ["dark"] as const) {
       expect(gridBounds.y + gridBounds.height).toBeLessThanOrEqual(
         stormBounds.y,
       );
-      expect(stormBounds.x + stormBounds.width).toBeLessThanOrEqual(
-        termBounds.x,
+      await expectMapGoal(page);
+      expect(stormBounds.y + stormBounds.height).toBeLessThanOrEqual(
+        termBounds.y,
       );
       await currentGrid.focus();
       await page.keyboard.press("Tab");
@@ -341,6 +373,7 @@ for (const theme of ["dark"] as const) {
         ),
       ).toBeLessThanOrEqual(1);
     }
+    await expectMapGoal(page);
     await settle(page);
     await months.click();
     const dialog = page.getByRole("region", { name: "Scenario", exact: true });
@@ -349,6 +382,11 @@ for (const theme of ["dark"] as const) {
     );
     await expect(dialog).toContainText("Don't go bankrupt.");
     await expect(months).toHaveAttribute("aria-expanded", "true");
+    const header = (await page.locator("#appbar").boundingBox())!;
+    const collapsed = (await months.boundingBox())!;
+    expect(collapsed.y + collapsed.height).toBeLessThanOrEqual(
+      header.y + header.height,
+    );
     await months.click();
     await expect(dialog).toHaveCount(0);
     await expect(months).toHaveAttribute("aria-expanded", "false");
@@ -599,7 +637,13 @@ test("projected sample evidence and a deliberate purchase retain the bounded inv
       .filter({ hasText: /shortfall/i }),
   ).toHaveCount(0);
   await openInsights(page);
-  await page.getByRole("button", { name: "Zoom in", exact: true }).click();
+  const zoom = page.getByRole("button", { name: "Zoom in", exact: true });
+  await expect(zoom).toBeDisabled();
+  const [from, to] = await range(page);
+  expect(Number(to) - Number(from)).toBe(MINUTES_PER_MONTH);
+  await page.getByRole("button", { name: "Zoom out", exact: true }).click();
+  await zoom.click();
+  await expect(zoom).toBeDisabled();
   const origin = await range(page);
   const before = (await readSavedGame(page))!;
   await openBuildGenerators(page);

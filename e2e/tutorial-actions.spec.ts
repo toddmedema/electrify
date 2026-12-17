@@ -40,7 +40,10 @@ for (const mission of missions) {
       (await tutorialMap(page).getAttribute("data-desktop-build-rail")) ===
       "true";
     const dock = page.getByRole("navigation", { name: "Game actions" });
-    const actions = mission.actions;
+    const actions = mission.actions.filter((name) => name !== "Events");
+    await expect(page.locator("#appbar #eventsNav")).toHaveCount(
+      Number(mission.actions.includes("Events")),
+    );
     await expect(dock.getByRole("button")).toHaveCount(actions.length);
     for (const name of actions) {
       await expect(

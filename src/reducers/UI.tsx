@@ -99,6 +99,9 @@ export const uiSlice = createSlice({
         delete state.arrivingFacilityId;
       }
     },
+    setPlanningMonth: (state, action: PayloadAction<number | undefined>) => {
+      state.planningMonth = action.payload;
+    },
     requestEvidence: (state, action: PayloadAction<EvidenceTargetType>) => {
       const id = (state.evidenceSequence ?? 0) + 1;
       state.evidenceSequence = id;
@@ -200,6 +203,7 @@ export const uiSlice = createSlice({
       setSnackbarStack(state, []);
       delete state.evidenceRequest;
       delete state.mapFocus;
+      delete state.planningMonth;
       state.evidenceRunId = (state.evidenceRunId ?? 0) + 1;
     });
     builder.addCase(manualHelpOpen, (state, action: PayloadAction<string>) => {
@@ -294,6 +298,7 @@ export const uiSlice = createSlice({
       delete state.mapFocus;
       delete state.insightsViewport;
       delete state.insightsChartExpanded;
+      delete state.planningMonth;
       state.evidenceRunId = (state.evidenceRunId ?? 0) + 1;
     });
     builder.addCase(loaded, (state) => {
@@ -339,6 +344,7 @@ export const uiSlice = createSlice({
         delete state.mapFocus;
         delete state.insightsViewport;
         delete state.insightsChartExpanded;
+        delete state.planningMonth;
         state.evidenceRunId = (state.evidenceRunId ?? 0) + 1;
       },
     );
@@ -378,6 +384,7 @@ export const {
   feedbackClose,
   facilityPurchased,
   acknowledgeFacilityArrival,
+  setPlanningMonth,
   requestEvidence,
   acknowledgeEvidence,
   setMapFocus,

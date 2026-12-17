@@ -1,3 +1,5 @@
+import { CURRENCIES } from "../src/data/Currencies";
+import { formatMoneyConcise, formatPurchasePrice } from "../src/helpers/Format";
 import { reviewScreenshot } from "./review-screenshot";
 import { expectDialogToFit } from "./dialog-layout";
 import { expect, Locator, test } from "./fixtures";
@@ -199,6 +201,48 @@ for (const theme of ["dark"] as const) {
               path: info.outputPath(`solar-purchase-${theme}.png`),
               animations: "disabled",
             });
+            const payments = project.getByRole("table", {
+              name: "Cash and loan comparison",
+            });
+            // Exercise long currency prefixes and large denominations in the real phone layout.
+            const total = payments.getByRole("row", { name: /^Total/ });
+            const monthly = payments
+              .getByRole("row", { name: /^Monthly payment/ })
+              .getByRole("cell")
+              .last();
+            const setAmount = (cell: Element, text: string) => {
+              cell.textContent = text;
+            };
+            for (const currency of [
+              CURRENCIES.VND,
+              CURRENCIES.NZD,
+              CURRENCIES.MYR,
+            ]) {
+              await total
+                .getByRole("cell")
+                .first()
+                .evaluate(
+                  setAmount,
+                  formatPurchasePrice(98_700_000_000, currency),
+                );
+              await monthly.evaluate(
+                setAmount,
+                formatMoneyConcise(8_760_000, currency),
+              );
+              await expectTextToFit(payments.getByRole("cell"));
+            }
+            const due = payments.getByRole("rowheader", { name: "Due now" });
+            await expect(due).not.toHaveCSS(
+              "color",
+              await total
+                .getByRole("rowheader")
+                .evaluate((cell) => getComputedStyle(cell).color),
+            );
+            await expect(due).toHaveCSS("font-weight", "400");
+            await expect(total.getByRole("rowheader")).toHaveCSS(
+              "font-weight",
+              "700",
+            );
           }
           await close.click();
           await expect(project).toHaveCount(0);

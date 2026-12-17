@@ -4,7 +4,7 @@ import { Provider } from "react-redux";
 import { store } from "../../Store";
 import { delta, markEventsRead } from "../../reducers/Game";
 import { ActiveWorldEventType } from "../../Types";
-import Navigation, { MapEventStatus } from "./Navigation";
+import Navigation, { HeaderTools } from "./Navigation";
 import {
   resetInputPresentation,
   updateInputPresentation,
@@ -18,6 +18,7 @@ function renderNavigation(onToggle = jest.fn(), showMapBuild = true) {
         showMapBuild={showMapBuild}
         onToggle={onToggle}
       />
+      <HeaderTools openTools={[]} onToggle={onToggle} />
     </Provider>,
   );
 }
@@ -70,9 +71,9 @@ describe("Navigation", () => {
     );
   });
   it.each([false, true])(
-    "keeps accessible icon-only actions (couch: %s)",
-    (couch) => {
-      if (couch)
+    "names all dock actions and shows persistent text outside split seats (seat: %s)",
+    (seat) => {
+      if (seat)
         window.electrifyCouch = {
           role: "seat",
           seatId: "local-p1",
@@ -82,10 +83,10 @@ describe("Navigation", () => {
           post: () => {},
         };
       renderNavigation();
-      for (const name of ["Build", "Programs", "Insights"]) {
+      for (const name of ["Build", "Fleet", "Trade", "Programs", "Insights"]) {
         const button = screen.getByRole("button", { name });
         expect(button).toHaveAccessibleName(name);
-        expect(button).not.toHaveTextContent(name);
+        expect(button).toHaveTextContent(seat ? /^$/ : name);
       }
     },
   );
@@ -169,7 +170,7 @@ describe("Navigation", () => {
     expect(events).not.toHaveAccessibleDescription();
   });
 
-  it("shows desktop map event status in the header while keeping Events in the dock", () => {
+  it("keeps header history reachable after emergency and unread status clear", () => {
     const minute = store.getState().game.date.minute;
     store.dispatch(
       delta({
@@ -194,26 +195,16 @@ describe("Navigation", () => {
       }),
     );
     const onToggle = jest.fn();
-    render(
-      <Provider store={store}>
-        <MapEventStatus open={false} onToggle={onToggle} />
-        <Navigation
-          openTools={[]}
-          showMapBuild
-          showEventStatus={false}
-          onToggle={onToggle}
-        />
-      </Provider>,
+    renderNavigation(onToggle);
+    const status = screen.getByRole("button", { name: "Events" });
+    expect(status).toHaveAccessibleDescription(
+      "Ongoing emergency Unread events",
     );
-    const status = screen.getByRole("button", {
-      name: "Ongoing emergency, unread events",
-    });
-    const events = screen.getByRole("button", { name: "Events" });
-    expect(events).not.toHaveAccessibleDescription();
+    expect(status).toHaveAttribute("aria-keyshortcuts", "E");
     fireEvent.click(status);
     expect(onToggle).toHaveBeenCalledWith("EVENTS");
     act(() => store.dispatch(markEventsRead()));
-    expect(status).toHaveAccessibleName("Ongoing emergency");
+    expect(status).toHaveAccessibleDescription("Ongoing emergency");
     act(() => status.focus());
     act(() =>
       store.dispatch(
@@ -221,10 +212,8 @@ describe("Navigation", () => {
       ),
     );
     expect(status).toHaveFocus();
-    expect(status).toHaveAccessibleName("Event history");
-    act(() => events.focus());
-    expect(status).not.toBeInTheDocument();
-    expect(events).toBeVisible();
+    expect(status).not.toHaveAccessibleDescription();
+    expect(status).toBeVisible();
   });
 
   it.each(["NOTABLE", "future", "expired"])(
@@ -260,7 +249,7 @@ describe("Navigation", () => {
       ).toHaveAccessibleDescription("Unread events");
     },
   );
-  it("lists the map tools in dock order, with Build after Fleet and Events before Scenario", () => {
+  it("keeps five labeled actions in the dock and history and scenario in the header", () => {
     renderNavigation();
 
     const dock = screen.getByRole("navigation", { name: "Game actions" });
@@ -269,15 +258,10 @@ describe("Navigation", () => {
       within(dock)
         .getAllByRole("button")
         .map((button) => button.getAttribute("aria-label")),
-    ).toEqual([
-      "Fleet",
-      "Build",
-      "Trade",
-      "Programs",
-      "Insights",
-      "Events",
-      "Scenario",
-    ]);
+    ).toEqual(["Fleet", "Build", "Trade", "Programs", "Insights"]);
+    const header = screen.getByRole("group", { name: "Game status tools" });
+    for (const name of ["Events", "Scenario"])
+      expect(within(header).getByRole("button", { name })).toBeVisible();
     expect(screen.queryByRole("button", { name: "Facilities" })).toBeNull();
   });
 
@@ -370,13 +354,51 @@ describe("Navigation", () => {
     act(() => updateInputPresentation({ active: false }));
   });
 
+  it("guards touch moves only on the current header during a held Events preview", () => {
+    jest.useFakeTimers();
+    store.dispatch(delta({ scenarioId: 1 }));
+    const { unmount } = renderNavigation();
+    expect(screen.queryByRole("button", { name: "Events" })).toBeNull();
+
+    const showEvents = () => {
+      act(() => {
+        store.dispatch(delta({ scenarioId: 112 }));
+      });
+      const events = screen.getByRole("button", { name: "Events" });
+      document.elementFromPoint = () => events;
+      return screen.getByRole("group", { name: "Game status tools" });
+    };
+    const movePrevented = (header: HTMLElement) => {
+      const move = new Event("touchmove", { cancelable: true });
+      fireEvent(header, move);
+      return move.defaultPrevented;
+    };
+    const header = showEvents();
+    fireEvent.pointerDown(header);
+    expect(movePrevented(header)).toBe(false);
+    act(() => jest.advanceTimersByTime(500));
+    expect(movePrevented(header)).toBe(true);
+
+    act(() => {
+      store.dispatch(delta({ scenarioId: 1 }));
+    });
+    const replacement = showEvents();
+    expect(movePrevented(replacement)).toBe(false);
+    fireEvent.pointerDown(replacement);
+    act(() => jest.advanceTimersByTime(500));
+    expect(movePrevented(header)).toBe(false);
+    expect(movePrevented(replacement)).toBe(true);
+    unmount();
+    expect(movePrevented(replacement)).toBe(false);
+  });
+
   it("previews labels after holding the dock padding and scrubbing, without activating on release", () => {
     jest.useFakeTimers();
     const onToggle = jest.fn();
     renderNavigation(onToggle);
     const dock = screen.getByRole("navigation");
     const build = screen.getByRole("button", { name: "Build" });
-    const events = screen.getByRole("button", { name: "Events" });
+    const insights = screen.getByRole("button", { name: "Insights" });
     const hitTest = jest.fn().mockReturnValue(dock);
     document.elementFromPoint = hitTest;
     fireEvent.pointerDown(dock, { clientX: 10, clientY: 10 });
@@ -391,12 +413,12 @@ describe("Navigation", () => {
     expect(screen.getByRole("tooltip")).toHaveTextContent(/^Build$/);
     // Native touch capture transfers from the original button to the dock.
     fireEvent.lostPointerCapture(build);
-    hitTest.mockReturnValue(events);
+    hitTest.mockReturnValue(insights);
     fireEvent.pointerMove(dock, { clientX: 180, clientY: 30 });
     act(() => jest.advanceTimersByTime(300));
-    expect(screen.getByRole("tooltip")).toHaveTextContent("Events");
-    fireEvent.pointerUp(events);
-    fireEvent.click(events, { detail: 1 });
+    expect(screen.getByRole("tooltip")).toHaveTextContent("Insights");
+    fireEvent.pointerUp(insights);
+    fireEvent.click(insights, { detail: 1 });
     act(() => jest.advanceTimersByTime(300));
     expect(screen.queryByRole("tooltip")).toBeNull();
     expect(onToggle).not.toHaveBeenCalled();
