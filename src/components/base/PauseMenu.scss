@@ -16,6 +16,20 @@
   max-width: 100%;
   padding: 16px;
 
+  // The wordmark keeps the logo's 30:7 geometry at a small size, centered over the actions.
+  .pauseMenuLogo {
+    position: relative;
+    align-self: center;
+    inline-size: 120px;
+    block-size: 28px;
+
+    .pauseMenuWordmark {
+      display: block;
+      inline-size: 100%;
+      block-size: 100%;
+    }
+  }
+
   .pauseMenuActions {
     display: grid;
     grid-template-columns: max-content;

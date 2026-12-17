@@ -291,6 +291,7 @@ test("Escape opens the center game menu when nothing is selected and closes it",
     });
     if (online) await expect(notice).toHaveCount(0);
     else await expect(notice).toBeVisible();
+    await expect(menu.locator(".pauseMenuWordmark")).toBeVisible();
     const fit = await menu.evaluate((dialog) => {
       const buttons = Array.from(dialog.querySelectorAll("button"));
       const dialogBox = dialog.getBoundingClientRect();
@@ -309,22 +310,28 @@ test("Escape opens the center game menu when nothing is selected and closes it",
       const message = dialog
         .querySelector(".pauseMenuOffline")
         ?.getBoundingClientRect();
-      // The offline notice and its gap are content, not outer padding.
-      const contentTop = message?.top ?? union.top;
+      // The wordmark precedes both the optional offline notice and the actions.
+      const logo = dialog
+        .querySelector(".pauseMenuWordmark")!
+        .getBoundingClientRect();
       return {
+        logoGap: (message?.top ?? union.top) - logo.bottom,
+        logoHeight: logo.height,
         noticeGap: message ? union.top - message.bottom : null,
         noticeHeight: message?.height,
         dialogHeight: dialogBox.height,
         buttonHeight: union.bottom - union.top,
         count: buttons.length,
         widthGap: dialogBox.width - (union.right - union.left),
-        heightGap: dialogBox.height - (union.bottom - contentTop),
+        heightGap: dialogBox.height - (union.bottom - logo.top),
       };
     });
     await test.info().attach(online ? "online menu" : "offline menu", {
       body: JSON.stringify(fit),
       contentType: "application/json",
     });
+    expect(fit.logoHeight).toBeCloseTo(28, 1);
+    expect(fit.logoGap).toBeCloseTo(8, 1);
     if (!online) expect(fit.noticeGap).toBeCloseTo(8, 1);
     expect(fit.count).toBeGreaterThan(1);
     // 16px of padding on each side, plus the dialog border. Extra actions add height only.

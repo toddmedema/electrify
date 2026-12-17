@@ -160,7 +160,9 @@ export const chapterPrompts: Record<
     target: "#yearProgressBar",
     hideUi: MISSION_ONE_DEMO_CONTROLS_HIDDEN,
     action: "Read the year progress bar",
-    content: <TutorialPrompt text="The bar fills as the year passes." />,
+    content: (
+      <TutorialPrompt text="The bar fills as the year passes. Each mark is one month." />
+    ),
   },
   "electricity.reachMidnight": {
     hideUi: MISSION_ONE_LESSON,
