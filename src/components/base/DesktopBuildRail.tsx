@@ -383,10 +383,6 @@ export default function DesktopBuildRail({
   };
   const generatorBounds = React.useRef(generatorControls);
   generatorBounds.current = generatorControls;
-  const currentGeneratorSize = React.useRef(generatorSize);
-  React.useLayoutEffect(() => {
-    currentGeneratorSize.current = generatorSize;
-  }, [generatorSize]);
   const wheelCommitTimer = React.useRef<ReturnType<typeof setTimeout>>();
   const commitGeneratorPower = React.useCallback(
     (watts: number) => {
@@ -400,10 +396,6 @@ export default function DesktopBuildRail({
     energy.minTick,
     Math.min(energy.maxTick, storageTick),
   );
-  const currentStorageSize = React.useRef(storageSize);
-  React.useLayoutEffect(() => {
-    currentStorageSize.current = storageSize;
-  }, [storageSize]);
   const commitStorageEnergy = React.useCallback(
     (tick: number) => {
       clearTimeout(wheelCommitTimer.current);
@@ -576,6 +568,19 @@ export default function DesktopBuildRail({
     return () => observer.disconnect();
   }, [sizing, positionSizing]);
   const showSizeControls = !buildGuide;
+  // Rebinding wheel listeners for another site must preserve the gesture.
+  // Commit the displayed size using the new site's limits and callbacks.
+  const generatorWheelCommit = React.useRef<() => void>();
+  const storageWheelCommit = React.useRef<() => void>();
+  React.useLayoutEffect(() => {
+    generatorWheelCommit.current = () =>
+      commitGeneratorPower(power.sizeAt(generatorSize));
+    storageWheelCommit.current = () => commitStorageEnergy(storageSize);
+  });
+  React.useEffect(
+    () => () => clearTimeout(wheelCommitTimer.current),
+    [busy, showSizeControls],
+  );
   React.useEffect(() => {
     if (busy || !showSizeControls) return;
     const generator = generatorSizeButton.current;
@@ -619,14 +624,13 @@ export default function DesktopBuildRail({
       if (!isStorageSize && onGeneratorPowerCommit && !resizeHydro) {
         clearTimeout(wheelCommitTimer.current);
         wheelCommitTimer.current = setTimeout(
-          () =>
-            commitGeneratorPower(power.sizeAt(currentGeneratorSize.current)),
+          () => generatorWheelCommit.current?.(),
           WHEEL_COMMIT_DELAY_MS,
         );
       } else if (isStorageSize && onStorageEnergyCommit) {
         clearTimeout(wheelCommitTimer.current);
         wheelCommitTimer.current = setTimeout(
-          () => commitStorageEnergy(currentStorageSize.current),
+          () => storageWheelCommit.current?.(),
           WHEEL_COMMIT_DELAY_MS,
         );
       }
@@ -663,15 +667,11 @@ export default function DesktopBuildRail({
       generator?.removeEventListener("wheel", adjustPower);
       storage?.removeEventListener("wheel", adjustEnergy);
       technologies?.removeEventListener("wheel", adjustTechnologySize);
-      clearTimeout(wheelCommitTimer.current);
     };
   }, [
     busy,
-    commitGeneratorPower,
-    commitStorageEnergy,
     generatorMin,
     generatorMax,
-    power,
     energy,
     onGeneratorPowerCommit,
     onStorageEnergyCommit,
