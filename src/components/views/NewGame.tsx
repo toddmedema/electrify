@@ -411,6 +411,13 @@ export default function NewGame(props: Props): React.JSX.Element {
             </ToggleButton>
           ))}
         </ToggleButtonGroup>
+        {challengeFilter === "Top 3 unplayed" &&
+          visibleScenarios.some((scenario) => playCounts[scenario.id] > 0) && (
+            <Typography variant="body2" color="text.secondary" sx={{ mb: 1.5 }}>
+              Fewer than three unplayed challenges remain. Your most-played
+              challenges fill the remaining spots.
+            </Typography>
+          )}
         <div
           id="challenge-catalog"
           className="groupedList"
