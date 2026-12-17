@@ -1,3 +1,5 @@
+import { Tooltip } from "../base/ThemedTooltip";
+import { useBreakevenRate } from "../base/useBreakevenRate";
 import { currencyForLocation } from "../../helpers/Currency";
 import { useMoney } from "../base/CurrencyContext";
 import * as React from "react";
@@ -156,7 +158,6 @@ export default function RateControls({ game, onDelta }: RateControlsProps) {
     () => summarizeHistory(game.monthlyHistory),
     [game.monthlyHistory],
   );
-  if (!now) return null;
   const scenario = activeScenarioOrDefault(game);
   const referenceRate = legacyMarketReferenceRate(game, scenario);
   const marketRate = getMarketRate(
@@ -165,6 +166,18 @@ export default function RateControls({ game, onDelta }: RateControlsProps) {
     game.startingYear,
     game.seed,
   );
+  const max = publicRateCap(
+    referenceRate,
+    game.date,
+    game.startingYear,
+    game.seed,
+  );
+  const [announcement, setAnnouncement] = React.useState("");
+  // Tutorials and multiplayer matches set their own rates.
+  const canFollow = !scenario.tutorialSteps && !game.multiplayer;
+  const canQuote = !!now && canFollow;
+  const quote = useBreakevenRate(game, canQuote ? max : undefined);
+  if (!now) return null;
   const customerChange = projectCustomerChange({
     customers: now.customers,
     customerRate: now.customerRate || game.customerRate || game.dollarsPerkWh,
@@ -203,15 +216,7 @@ export default function RateControls({ game, onDelta }: RateControlsProps) {
     game.startingYear,
     game.seed,
   );
-  // Tutorials and multiplayer matches set their own rates.
-  const canFollow = !scenario.tutorialSteps && !game.multiplayer;
   const following = canFollow && !!game.rateFollowsInflation;
-  const max = publicRateCap(
-    referenceRate,
-    game.date,
-    game.startingYear,
-    game.seed,
-  );
   // The final score decomposes exactly into a supply-weighted sum over the years played, so
   // what a rate is worth is the coming year's own term of that sum: the distance from the
   // target, times how much of the lifetime energy the coming year makes up. Always a full
@@ -231,48 +236,63 @@ export default function RateControls({ game, onDelta }: RateControlsProps) {
   const formattedRateScore = hasEstimate
     ? formatRateScore(rateScore(game.dollarsPerkWh))
     : "Calculating…";
-  const marks = investor
-    ? [
-        {
-          value: 0,
-          label: rateMarkLabel(formatRateCompact(0), formatRateCompact(0)),
-        },
-        {
-          value: marketRate,
-          label: rateMarkLabel(
-            `${formatRateAxis(marketRate)} market`,
-            `${formatRateCompact(marketRate)} market`,
-          ),
-        },
-        {
-          value: max,
-          label: rateMarkLabel(formatRateAxis(max), formatRateCompact(max)),
-        },
-      ]
-    : [
-        {
-          value: 0,
-          label: rateMarkLabel(formatRateCompact(0), formatRateCompact(0)),
-        },
-        {
-          value: targetRate,
-          // The target is also shown in the metrics. Leave room for the cap label on narrow tracks.
-          label:
-            targetRate <= max * 0.8
-              ? rateMarkLabel(
-                  `${formatRateAxis(targetRate)} target`,
-                  `target ${formatRateCompact(targetRate)}`,
-                )
-              : undefined,
-        },
-        {
-          value: max,
-          label: rateMarkLabel(
+  const benchmark = investor ? marketRate : targetRate;
+  const benchmarkName = investor ? "market" : "target";
+  const marks = [
+    {
+      value: 0,
+      label: rateMarkLabel(formatRateCompact(0), formatRateCompact(0)),
+    },
+    { value: benchmark },
+    {
+      value: max,
+      label: investor
+        ? rateMarkLabel(formatRateAxis(max), formatRateCompact(max))
+        : rateMarkLabel(
             `${formatRateAxis(max)} cap`,
             `cap ${formatRateCompact(max)}`,
           ),
-        },
-      ];
+    },
+  ];
+  const canSetTarget = !investor && canQuote && targetRate <= max;
+  const atTarget = game.dollarsPerkWh === targetRate;
+  const setRate = (dollarsPerkWh: number) => {
+    if (dollarsPerkWh === game.dollarsPerkWh) return;
+    onDelta({ dollarsPerkWh });
+    setAnnouncement(
+      `Rate set to ${formatRateCompact(dollarsPerkWh)} per kilowatt-hour.`,
+    );
+  };
+  const marker = (rate: number) => (
+    <span
+      className="programsRateTick"
+      style={{ left: `${max ? (100 * rate) / max : 0}%` }}
+    />
+  );
+  const benchmarkLabel = (
+    <>
+      {benchmark <= max && marker(benchmark)}
+      {rateMarkLabel(
+        `${formatRateAxis(benchmark)} ${benchmarkName}`,
+        `${formatRateCompact(benchmark)} ${benchmarkName}`,
+      )}
+    </>
+  );
+  const quoted = typeof quote === "number";
+  const atBreakeven = quoted && quote === game.dollarsPerkWh;
+  const quoteLabel = quoted ? formatRateCompact(quote) : undefined;
+  const quoteText = quoted
+    ? atBreakeven
+      ? "At breakeven"
+      : `Breakeven ${quoteLabel}`
+    : quote === "above-range"
+      ? investor
+        ? "Breakeven above range"
+        : "Breakeven above cap"
+      : quote === "unavailable"
+        ? "Breakeven unavailable"
+        : "Estimating breakeven…";
+
   const formattedCustomerChange = formatCustomerChange(
     customerChange,
     now.customers,
@@ -295,14 +315,14 @@ export default function RateControls({ game, onDelta }: RateControlsProps) {
           {formatRateCompact(game.dollarsPerkWh)}/kWh
         </strong>
       </span>
-      <span className="insightsRateMetric">
-        <span className="insightsRateMetricLabel">
-          {investor ? "Market" : "Target"}
+      {investor && (
+        <span className="insightsRateMetric">
+          <span className="insightsRateMetricLabel">Market</span>
+          <span className="insightsRateMetricValue">
+            {formatRateCompact(marketRate)}
+          </span>
         </span>
-        <span className="insightsRateMetricValue">
-          {formatRateCompact(investor ? marketRate : targetRate)}
-        </span>
-      </span>
+      )}
       {investor ? (
         <span className="insightsRateMetric insightsRateMetricCustomers">
           <span className="insightsRateMetricLabel">Customers/mo</span>
@@ -374,27 +394,78 @@ export default function RateControls({ game, onDelta }: RateControlsProps) {
         id="rateSliderControl"
         data-testid="rate-slider-control"
       >
-        <CommittedSlider
-          id="rateSlider"
-          committed={game.dollarsPerkWh}
-          aria-label="The rate you charge for electricity generation"
-          valueLabelDisplay="auto"
-          valueLabelFormat={(rate) =>
-            investor || !hasEstimate
-              ? `${formatRateAxis(rate)}/kWh`
-              : `${formatRateAxis(rate)}/kWh · ${formatRateScore(rateScore(rate))}/yr`
-          }
-          getAriaValueText={(rate) =>
-            investor || !hasEstimate
-              ? `${formatRateSpoken(rate)} per kilowatt-hour`
-              : `${formatRateSpoken(rate)} per kilowatt-hour${following && rate === targetRate ? ", matches target" : ""}, rate score ${formatRateScore(rateScore(rate))} over the next year`
-          }
-          marks={marks}
-          min={0}
-          step={investor ? 0.001 : 0.01}
-          max={max}
-          onCommit={(dollarsPerkWh) => onDelta({ dollarsPerkWh })}
-        />
+        <div className="programsRateTrack">
+          {canQuote && (
+            <div className="programsRateChoice programsBreakeven">
+              <Tooltip
+                describeChild
+                title={
+                  quoted
+                    ? `${atBreakeven ? "This rate" : "Set the lowest rate that"} covers projected costs over the next 12 months. ${investor ? "Market" : "Target"} ${formatRateCompact(investor ? marketRate : targetRate)}/kWh.`
+                    : `${quoteText} · ${investor ? "Market" : "Target"} ${formatRateCompact(investor ? marketRate : targetRate)}/kWh`
+                }
+              >
+                <button
+                  type="button"
+                  tabIndex={quoted ? 0 : -1}
+                  aria-label={
+                    quoted && !atBreakeven
+                      ? `${quoteText} per kilowatt-hour. Set to breakeven`
+                      : quoteText
+                  }
+                  aria-disabled={!quoted || atBreakeven}
+                  onClick={() => {
+                    if (quoted) setRate(quote);
+                  }}
+                >
+                  {quoted && marker(quote)}
+                  {quoteText}
+                </button>
+              </Tooltip>
+            </div>
+          )}
+          <CommittedSlider
+            id="rateSlider"
+            committed={game.dollarsPerkWh}
+            aria-label="The rate you charge for electricity generation"
+            valueLabelDisplay="auto"
+            valueLabelFormat={(rate) =>
+              investor || !hasEstimate
+                ? `${formatRateAxis(rate)}/kWh`
+                : `${formatRateAxis(rate)}/kWh · ${formatRateScore(rateScore(rate))}/yr`
+            }
+            getAriaValueText={(rate) =>
+              investor || !hasEstimate
+                ? `${formatRateSpoken(rate)} per kilowatt-hour`
+                : `${formatRateSpoken(rate)} per kilowatt-hour${following && rate === targetRate ? ", matches target" : ""}, rate score ${formatRateScore(rateScore(rate))} over the next year`
+            }
+            marks={marks}
+            min={0}
+            step={investor ? 0.001 : 0.01}
+            max={max}
+            onCommit={(dollarsPerkWh) => {
+              setAnnouncement("");
+              onDelta({ dollarsPerkWh });
+            }}
+          />
+          <div className="programsRateChoice programsBenchmark">
+            {canSetTarget ? (
+              <button
+                type="button"
+                aria-label={`${formatRateCompact(targetRate)} target. ${atTarget ? "Current rate" : "Set to target"}`}
+                aria-disabled={atTarget}
+                onClick={() => setRate(targetRate)}
+              >
+                {benchmarkLabel}
+              </button>
+            ) : (
+              <span>{benchmarkLabel}</span>
+            )}
+          </div>
+          <span className="srOnly" aria-live="polite">
+            {announcement}
+          </span>
+        </div>
       </div>
     </section>
   );

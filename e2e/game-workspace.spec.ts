@@ -1279,6 +1279,61 @@ test("pricing keeps changing customer forecasts on one line", async ({
   });
 });
 
+test("Programs applies the breakeven tick and keeps manual pricing available @minimum-phone", async ({
+  page,
+}) => {
+  await startGame(page, "light", 107);
+  await page.locator("#programsNav").click();
+  const pricing = page.getByRole("region", { name: "Electricity pricing" });
+  const slider = pricing.getByRole("slider");
+  const follow = pricing.getByRole("switch", { name: "Follow inflation" });
+  const action = pricing.getByRole("button", { name: /Set to breakeven/ });
+  await expect(action).toBeVisible();
+  const benchmark = pricing.getByRole("button", { name: /target/i });
+  const targetTick = benchmark.locator(".programsRateTick");
+  const original = await slider.inputValue();
+  const rail = pricing.locator(".MuiSlider-rail");
+  const tick = action.locator(".programsRateTick");
+  await expect(benchmark).toBeVisible();
+  const track = (await rail.boundingBox())!;
+  const above = (await tick.boundingBox())!;
+  const below = (await targetTick.boundingBox())!;
+  expect(above.y + above.height).toBeLessThan(track.y);
+  expect(below.y).toBeGreaterThan(track.y + track.height);
+
+  // Drag across the benchmark while the value bubble is open.
+  const center = track.x + track.width / 2;
+  const y = track.y + track.height / 2;
+  await page.mouse.move(center, y);
+  await page.mouse.down();
+  await page.mouse.move(center + 20, y);
+  await expect(benchmark).toBeVisible();
+  await expect(tick).toBeVisible();
+  await expect(action).toBeVisible();
+  await page.mouse.up();
+  await expect(action).toBeVisible();
+  const label = await action.innerText();
+  await tick.click();
+  await expect(
+    pricing.getByRole("button", { name: "At breakeven" }),
+  ).toBeVisible();
+  await expect(pricing.locator(".insightsRateMetricValue").first()).toHaveText(
+    label.replace("Breakeven ", "") + "/kWh",
+  );
+  await expect(follow).toBeChecked();
+  await slider.press("Home");
+  await expect(slider).toHaveValue("0");
+  await action.click();
+  await expect(slider).not.toHaveValue("0");
+  await targetTick.click();
+  await expect(slider).toHaveValue(original);
+  await expect(benchmark).toBeDisabled();
+  await slider.press("Home");
+  await benchmark.click();
+  await expect(slider).toHaveValue(original);
+  await expect(follow).toBeChecked();
+});
+
 test("Programs owns pricing and Build keeps purchase dialogs above its sheet", async ({
   page,
 }, testInfo) => {

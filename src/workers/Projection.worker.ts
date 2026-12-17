@@ -1,3 +1,4 @@
+import { breakevenRate } from "../helpers/BreakevenRate";
 import {
   computeAgreementForecast,
   AgreementForecastRequest,
@@ -9,6 +10,7 @@ import { packProjection } from "../components/base/ProjectionTransport";
 
 const worker = globalThis as unknown as Worker;
 type Request =
+  | { kind: "breakeven"; requestId: number; game: GameType; maximum: number }
   | AgreementForecastRequest
   | {
       requestId: number;
@@ -30,6 +32,13 @@ async function runPending(): Promise<void> {
     try {
       await loadSimulationData(game.location);
       if (pending) continue;
+      if ("kind" in request && request.kind === "breakeven") {
+        worker.postMessage({
+          requestId,
+          breakeven: breakevenRate(game, request.maximum),
+        });
+        continue;
+      }
       if ("kind" in request && request.kind === "agreement") {
         const agreementForecast = computeAgreementForecast(
           game,
