@@ -735,6 +735,19 @@ for (const theme of ["light"] as const) {
       info.project.name,
       "fuel-all-expanded",
     );
+    await chart.locator(".u-over").hover();
+    const tooltip = chart.locator(".chartTooltip");
+    await expect(tooltip).toContainText("Coal:");
+    const plotBox = (await expanded.boundingBox())!;
+    const tipBox = (await tooltip.boundingBox())!;
+    expect(
+      tipBox.y >= plotBox.y + plotBox.height ||
+        tipBox.y + tipBox.height <= plotBox.y,
+    ).toBe(true);
+    expect(tipBox.y).toBeGreaterThanOrEqual(0);
+    expect(tipBox.y + tipBox.height).toBeLessThanOrEqual(
+      page.viewportSize()!.height,
+    );
     const dialogButtons = await measureButtons(dialog);
     expect(dialogButtons.length).toBeGreaterThan(0);
     for (const { x, width, height } of dialogButtons) {

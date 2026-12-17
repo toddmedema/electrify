@@ -302,7 +302,7 @@ describe("ChartSupplyDemandRanges", () => {
     });
   });
 
-  it("keeps the energy share in the tooltip while the bar carries peak watts", () => {
+  it("shows average and peak shortfall below the supply and demand ranges", () => {
     const props = drawnChartProps([
       tick(0, 150, 100),
       tick(MINUTES_PER_MONTH, 100, 100),
@@ -311,11 +311,12 @@ describe("ChartSupplyDemandRanges", () => {
     ]);
     const state = props.state as State;
     const text = props.tooltip!(1, state);
-    // 20 of the month's 200 demanded is unmet.
-    expect(text).toContain("Demand unmet: 10% (90% served)");
-    expect(text.split("\n")[0]).toBe("Feb 2020 · 10W avg unmet · 20W peak");
-    expect(text).toContain("10W avg unmet");
-    expect(text).not.toContain("hours");
+    expect(text.split("\n")).toEqual([
+      "Feb 2020",
+      "Supply: 80W–100W",
+      "Demand: 100W",
+      "10W avg unmet · 20W peak",
+    ]);
     expect(state.shortfalls[0].peakShortfall).toBe(20);
     expect(props.tooltip!(0, state)).toContain("No shortfall");
   });
@@ -325,9 +326,7 @@ describe("ChartSupplyDemandRanges", () => {
       tick(hour * 60, hour === 12 ? 999_900 : 1_000_000, 1_000_000),
     );
     const props = drawnChartProps(hours);
-    expect(props.tooltip!(0, props.state as State)).toContain(
-      "Demand unmet: <0.1% (>99% served)",
-    );
+    expect(props.tooltip!(0, props.state as State)).toContain("100W peak");
   });
 
   it("states how many forecast months are marked for assistive technology", () => {

@@ -111,7 +111,7 @@ describe("GameAppBar", () => {
     renderAppBar({ game: { ...game, inGame: true }, clockType: "digital" });
     const clock = screen.getByRole("group", { name: "Game clock" });
     expect(clock).toHaveTextContent(
-      `${game.date.month} ${game.date.year}, 12 AM`,
+      `${game.date.month} ${game.date.year}, 12:00 AM`,
     );
   });
 

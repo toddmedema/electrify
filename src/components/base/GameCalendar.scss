@@ -1,8 +1,26 @@
 .gameYearProgressBar {
+  position: relative;
   height: 3px;
   background: var(--border-subtle);
   box-shadow: 0 0 4px var(--tutorial-glow);
   pointer-events: none;
+
+  // Keep the marks aligned across the full year, reversing their contrast
+  // at the moving edge of the fill.
+  .yearProgressTicks {
+    position: absolute;
+    inset: 0;
+    background: linear-gradient(
+      to right,
+      var(--bg-primary) var(--elapsed),
+      var(--font-color-faded) var(--elapsed)
+    );
+    mask-image: repeating-linear-gradient(
+      to right,
+      black 0 1px,
+      transparent 1px calc(100% / 12)
+    );
+  }
 
   .yearProgressFill {
     position: relative;

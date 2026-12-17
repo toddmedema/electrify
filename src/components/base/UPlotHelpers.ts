@@ -1057,6 +1057,30 @@ export function hoverPoints(): uPlot.Cursor.Points {
   };
 }
 
+/** Use viewport coordinates in the top layer so scrolling panes cannot clip the tooltip. */
+export function showChartHover(
+  el: HTMLElement,
+  chart: DOMRect,
+  x: number,
+  gap: number,
+) {
+  if (!el.hasAttribute("popover")) {
+    el.setAttribute("popover", "manual");
+    el.showPopover?.();
+  }
+  const above = chart.top;
+  const below = window.innerHeight - chart.bottom;
+  el.style.maxWidth = `${Math.min(chart.width, window.innerWidth - 16)}px`;
+  const space = Math.max(above, below) - gap;
+  el.style.maxHeight = `${Math.max(0, Math.floor(space))}px`;
+  el.style.overflowY = "auto";
+  const width = el.offsetWidth;
+  el.style.left = `${Math.max(chart.left, Math.min(chart.right - width, x - width / 2))}px`;
+  const top =
+    above > below ? chart.top - gap - el.offsetHeight : chart.bottom + gap;
+  el.style.top = `${top}px`;
+}
+
 const EVENT_TOOLTIP_GAP = 6;
 // Pointer slop around a badge, in CSS pixels, so a small target is not a precision exercise
 const EVENT_BADGE_SLOP = 3;
@@ -1119,7 +1143,9 @@ export function eventMarkersPlugin(
         wrap.appendChild(tooltip);
         let activeHit: EventBadgeHit | undefined;
         const hide = () => {
+          if (!activeHit) return;
           activeHit = undefined;
+          tooltip.removeAttribute("popover");
           tooltip.style.display = "none";
         };
         const inspect = (event: MouseEvent) => {
@@ -1141,16 +1167,20 @@ export function eventMarkersPlugin(
           activeHit = hit;
           tooltip.textContent = hit.text;
           tooltip.style.display = "block";
-          const availableWidth = wrap.clientWidth;
-          tooltip.style.maxWidth = `${availableWidth}px`;
-          const center = (hit.left + hit.right) / 2;
-          const width = tooltip.offsetWidth;
-          tooltip.style.left = `${Math.max(0, Math.min(availableWidth - width, center - width / 2))}px`;
-          tooltip.style.top = `${hit.bottom + EVENT_TOOLTIP_GAP}px`;
+          showChartHover(
+            tooltip,
+            bounds,
+            bounds.left + (hit.left + hit.right) / 2,
+            EVENT_TOOLTIP_GAP,
+          );
         };
+        document.addEventListener("scroll", hide, true);
+        window.addEventListener("resize", hide);
         wrap.addEventListener("mousemove", inspect);
         wrap.addEventListener("mouseleave", hide);
         teardown = () => {
+          document.removeEventListener("scroll", hide, true);
+          window.removeEventListener("resize", hide);
           wrap.removeEventListener("mousemove", inspect);
           wrap.removeEventListener("mouseleave", hide);
           tooltip.remove();

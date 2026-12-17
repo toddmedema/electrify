@@ -540,13 +540,14 @@ for (const theme of ["light", "dark"] as const) {
       });
       await slider.press("End");
       const card = page.locator(".buildOption").filter({ has: choice });
-      // The shared top is the largest size the menu can actually build: a 50 MW solar
-      // and a 200 MWh battery on this grid. Both still fit a site, so the top card
-      // stays selectable instead of dead-ended behind a resize button.
-      await expect(slider).toHaveAttribute(
-        "aria-valuenow",
-        category === "Storage" ? "19" : "13",
-      );
+      // Nuclear and pumped hydro exceed the individual Solar and Battery limits.
+      const maximum = category === "Storage" ? "20GWh" : "8GW";
+      await expect(slider).toHaveAttribute("aria-valuetext", maximum);
+      await expect(choice).toBeDisabled();
+      await card
+        .getByRole("button", { name: `Use max size for ${name}` })
+        .click();
+      await expect(slider).toHaveAttribute("aria-valuetext", maximum);
       await expect(choice).toBeEnabled();
       // Sorting can leave the card below the fold on a phone; bring it into view the
       // way a player would, then verify its header fits the viewport.
@@ -557,7 +558,7 @@ for (const theme of ["light", "dark"] as const) {
       await choice.click();
       const project = await selectOwnedProjectSite(page);
       // At the top size the plant itself outgrows the budget on every tile: the full
-      // cash purchase is unreachable, and with $1M even a loan cannot start a 200 MWh
+      // cash purchase is unreachable, and with $1M even a loan cannot start a maximum-size
       // battery. The selected tile's land and connection costs only add to that.
       await expect(
         project.getByRole("button", { name: "Cash", exact: true }),
@@ -872,12 +873,18 @@ for (const theme of ["light", "dark"] as const) {
       });
       if (kind === "Generator") {
         const build = page.getByRole("region", { name: "Build", exact: true });
-        // 500 MW is above the menu's ceiling, so the request lands on the top step,
-        // which Pittsburgh's largest hydro site fills exactly.
+        // Resize Hydro independently of the much larger generator ceiling.
         await maxMapProjectCapacity(build, false);
         await expect(page.getByRole("slider")).toHaveAttribute(
-          "aria-valuenow",
-          "13",
+          "aria-valuetext",
+          "8GW",
+        );
+        await detailCard
+          .getByRole("button", { name: "Use max size for Hydro" })
+          .click();
+        await expect(page.getByRole("slider")).toHaveAttribute(
+          "aria-valuetext",
+          "8GW",
         );
         await expect(detailCard.locator(".MuiCardHeader-root")).toBeInViewport({
           ratio: 1,
@@ -1008,8 +1015,9 @@ for (const theme of ["light"] as const) {
         name: /^(Show|Hide) Lithium Battery details$/,
       }),
     });
-    // 1 GWh sits above the menu's ceiling, so a full-size request lands on the 200 MWh step.
-    await page.getByRole("slider", { name: "Storage capacity" }).press("End");
+    await page
+      .getByRole("slider", { name: "Storage capacity" })
+      .fill(String(wToSliderTick(200e6)));
     await expect(battery).toBeVisible();
     await expect(page.locator("main.base_main")).toHaveCount(1);
     await expect(battery.locator(".buildOptionMetrics")).toContainText("4 hr");
@@ -1058,12 +1066,15 @@ for (const theme of ["light"] as const) {
       .click();
     await page.getByRole("slider").focus();
     await page.getByRole("slider").press("End");
-    // The top step is the largest size the menu can build: the battery's 282.8 MWh
-    // maximum sits between steps, so the shared slider tops out one step below it and
-    // the card stays buildable at the top of its range.
     const slider = page.getByRole("slider");
-    await expect(slider).toHaveAttribute("aria-valuenow", "19");
-    await expect(slider).toHaveAttribute("aria-valuetext", "200MWh");
+    await expect(slider).toHaveAttribute("aria-valuetext", "20GWh");
+    await expect(
+      page.getByRole("button", { name: "Select site for Pumped Hydro" }),
+    ).toBeEnabled();
+    await battery
+      .getByRole("button", { name: "Use max size for Lithium Battery" })
+      .click();
+    await expect(slider).toHaveAttribute("aria-valuetext", "20GWh");
     await expect(battery.locator(".buildOptionWarning")).toHaveCount(0);
     expect(
       await battery.evaluate((el) => el.scrollWidth - el.clientWidth),

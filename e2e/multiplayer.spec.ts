@@ -1375,6 +1375,8 @@ test("V2 rejects stale guest authority and reconnects to the original host", asy
   const campaign = await startCustom(newIsolatedContext, 2, false);
   const [host, guest] = campaign.players;
   for (const page of campaign.players) await selectSpeed(page, "slow speed");
+  // A replica baseline can request fresh consent after the initial votes.
+  await settleSharedClock(campaign.players, "SLOW", 20000);
   await expect(clock(host)).toHaveAttribute("data-active-speed", "SLOW");
   const original = await captureState(guest);
   const gameControl = clock(guest).getByRole("button", {

@@ -53,7 +53,7 @@ export function ResultScore({
         component="p"
         aria-label={`Final score ${formatScore(result.score)} points`}
       >
-        <strong>{formatScore(result.score)}</strong> points
+        {formatScore(result.score)} points
       </Typography>
       <Typography
         className="victoryScoreBreakdown"

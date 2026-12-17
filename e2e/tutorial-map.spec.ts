@@ -1,3 +1,4 @@
+import { contrastRatio } from "./contrast";
 import { expect, test, type Locator, type Page } from "./fixtures";
 import { reviewScreenshot } from "./review-screenshot";
 import { TUTORIALS } from "../src/data/Scenarios";
@@ -252,6 +253,39 @@ test("Mission 1 · inspect the 3D map, read Fleet and keep a full day supplied",
   await expect(calendar).toBeHidden();
   await reviewScreenshot(page, { path: info.outputPath("tutorial-noon.png") });
   await completeTutorialSolarDemonstration(page);
+
+  // July puts April on the fill and October on the track. Sample the painted
+  // bar so the check includes any compositing of marks over those surfaces.
+  const png = await calendar.screenshot({ scale: "css" });
+  const samples = await page.evaluate(async (base64) => {
+    const image = new Image();
+    image.src = "data:image/png;base64," + base64;
+    await image.decode();
+    const canvas = document.createElement("canvas");
+    canvas.width = image.width;
+    const context = canvas.getContext("2d")!;
+    context.drawImage(image, 0, 0);
+    const pixel = (x: number) =>
+      `rgb(${context.getImageData(x, 1, 1, 1).data.slice(0, 3).join(",")})`;
+    return [0.25, 0.75].map((fraction) => {
+      // A one-pixel mark can fall on either side of a fractional boundary.
+      const x = Math.floor(image.width * fraction);
+      return {
+        marks: [pixel(x - 1), pixel(x), pixel(x + 1)],
+        surface: pixel(x + 5),
+      };
+    });
+  }, png.toString("base64"));
+  for (const [index, { marks, surface }] of samples.entries()) {
+    const contrast = Math.max(
+      ...marks.map((ink) => contrastRatio(ink, surface)),
+    );
+    expect(
+      contrast,
+      index === 0 ? "April on fill" : "October on track",
+    ).toBeGreaterThanOrEqual(3);
+  }
+
   await page.getByRole("button", { name: "fast speed", exact: true }).click();
   await complete(page);
   await page.getByRole("button", { name: "Next chapter", exact: true }).click();
@@ -1104,6 +1138,11 @@ test("a city name stays centered with its company logo overlapping the left edge
   const picker = page.getByRole("combobox", { name: /Company logo/ });
   await expect(picker).toHaveAccessibleName("Company logo: Random");
   await expect(picker.locator("svg.utilityLogoIcon")).toBeVisible();
+  const field = (await picker.boundingBox())!;
+  const icon = (await picker.locator("svg.utilityLogoIcon").boundingBox())!;
+  expect(
+    Math.abs(icon.x + icon.width / 2 - field.x - field.width / 2),
+  ).toBeLessThan(1);
   await picker.click();
   await expect(page.getByRole("option")).toHaveCount(13);
   const logoGrid = page.getByRole("listbox", { name: "Company logo" });
