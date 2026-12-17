@@ -14,9 +14,9 @@ import userEvent from "@testing-library/user-event";
 import { Provider } from "react-redux";
 import cardReducer, { initialCard, navigate } from "../../reducers/Card";
 import gameReducer from "../../reducers/Game";
-import uiReducer from "../../reducers/UI";
+import uiReducer, { setPlanningMonth } from "../../reducers/UI";
 import settingsReducer, { initialSettings } from "../../reducers/Settings";
-import type { GameType, SettingsType } from "../../Types";
+import type { FacilityShoppingType, GameType, SettingsType } from "../../Types";
 import { createWorld } from "../../multiplayer/World";
 import { COOP_TEST_SPEC, coopSeats } from "../../testing/MultiplayerFixtures";
 import { loadSimData } from "../../testing/SimData";
@@ -33,13 +33,38 @@ jest.mock("../../data/DataCenterCustomers", () => ({
   ...jest.requireActual("../../data/DataCenterCustomers"),
   initDataCenterCustomers: () => Promise.resolve(undefined),
 }));
-jest.mock(
-  "./GameAppBar",
-  () =>
-    ({ eventStatus }: { eventStatus: React.ReactNode }) => (
-      <div>Game status{eventStatus}</div>
-    ),
-);
+jest.mock("./GameAppBar", () => {
+  const { useDispatch } = jest.requireActual("react-redux");
+  const { openEvidence } = jest.requireActual("../../helpers/Evidence");
+  return function Status({
+    eventStatus,
+    beforeOpenInsights,
+  }: {
+    eventStatus: React.ReactNode;
+    beforeOpenInsights: (dated: boolean) => void;
+  }) {
+    const dispatch = useDispatch();
+    return (
+      <div>
+        Game status{eventStatus}
+        <button
+          onClick={() => {
+            beforeOpenInsights(true);
+            dispatch(
+              openEvidence({
+                card: "INSIGHTS",
+                layer: "SPARE_CAPACITY",
+                planningMonth: 43,
+              }),
+            );
+          }}
+        >
+          Track shortage
+        </button>
+      </div>
+    );
+  };
+});
 jest.mock("../views/TerritoryHexMap", () => () => <div>Tile map</div>);
 jest.mock("../views/FacilitiesContainer", () => {
   const { useSelector } = jest.requireActual("react-redux");
@@ -94,11 +119,16 @@ jest.mock("../views/BuildFacilities", () => {
   );
   return function MockBuildFacilities({
     category,
+    onPickSite,
     onCategoryChange,
   }: {
     category: string;
+    onPickSite: (facility: FacilityShoppingType) => void;
     onCategoryChange: (category: string) => void;
   }) {
+    const { GENERATORS } = jest.requireActual("../../data/Facilities");
+    const { useSelector } = jest.requireActual("react-redux");
+    const game = useSelector((state: { game: GameType }) => state.game);
     const complete = useContext(GameBuildCompleteContext);
     return (
       <>
@@ -114,6 +144,17 @@ jest.mock("../views/BuildFacilities", () => {
             </button>
           ))}
         </div>
+        <button
+          onClick={() =>
+            onPickSite(
+              GENERATORS(game, 20e6, [], []).find(
+                (f: FacilityShoppingType) => f.name === "Wind",
+              ),
+            )
+          }
+        >
+          Choose Wind
+        </button>
         <button onClick={complete}>Finish purchase</button>
       </>
     );
@@ -215,6 +256,56 @@ afterEach(() => {
   resize(originalWidth);
   jest.restoreAllMocks();
 });
+
+it.each([360, 1280])(
+  "preserves Build across a dated warning and unpin at %ipx",
+  async (width) => {
+    const app = setup(width, {}, createGame({ scenarioId: 108, seed: 263 }));
+    await app.user.click(app.action("Build"));
+    await app.user.click(await screen.findByRole("tab", { name: "Storage" }));
+    await app.user.click(
+      screen.getByRole("button", { name: "Track shortage" }),
+    );
+    expect(await screen.findByText("Insight charts")).toBeVisible();
+    await app.user.click(screen.getByRole("button", { name: "Unpin month" }));
+    const back = screen.getByRole("button", { name: "Back to Build" });
+    expect(back).toHaveFocus();
+    await app.user.click(back);
+    expect(
+      await screen.findByRole("tab", { name: "Storage", selected: true }),
+    ).toBeVisible();
+  },
+);
+it.each([360, 1280])(
+  "reopens the pinned month and resumes a storage draft at %ipx",
+  async (width) => {
+    const app = setup(width, {}, createGame({ scenarioId: 108, seed: 263 }));
+    act(() => {
+      app.store.dispatch(setPlanningMonth(43));
+    });
+    await app.user.click(app.action("Build"));
+    await app.user.click(await screen.findByRole("tab", { name: "Storage" }));
+    await app.user.click(
+      screen.getByRole("button", {
+        name: "View Aug 2026 · Lowest reserve in Insights",
+      }),
+    );
+    expect(await screen.findByText("Insight charts")).toBeVisible();
+    expect(app.store.getState().ui.evidenceRequest?.target).toMatchObject({
+      planningMonth: 43,
+      layer: "SPARE_CAPACITY",
+    });
+    await app.user.click(screen.getByRole("button", { name: "Back to Build" }));
+    expect(
+      await screen.findByRole("tab", { name: "Storage", selected: true }),
+    ).toBeVisible();
+    await app.user.click(screen.getByRole("button", { name: "Unpin month" }));
+    expect(screen.queryByRole("group", { name: "Pinned month" })).toBeNull();
+    expect(
+      screen.getByRole("tab", { name: "Storage", selected: true }),
+    ).toBeVisible();
+  },
+);
 
 it.each([390, 1280])(
   "keeps the regional map mounted through Fleet and Build at %ipx",
@@ -536,3 +627,47 @@ it("keeps desktop map tools open and only closes the selected window", async () 
   expect(app.action("Fleet")).toHaveFocus();
   expect(map).toBeVisible();
 });
+
+it.each(["navigate", "map", "close"])(
+  "preserves hidden pins during compact %s",
+  async (action) => {
+    const app = setup(1280, {}, true);
+    await app.user.click(app.action("Trade"));
+    await app.user.click(screen.getByRole("button", { name: "Pin Trade" }));
+    await app.user.click(app.action("Fleet"));
+    act(() => resize(360));
+    if (action === "map")
+      act(() => {
+        app.store.dispatch(navigate("FACILITIES"));
+      });
+    else
+      await app.user.click(
+        app.action(action === "close" ? "Fleet" : "Insights"),
+      );
+    expect(screen.queryByRole("region", { name: "Trade" })).toBeNull();
+    act(() => resize(1280));
+    expect(screen.getByRole("button", { name: "Pin Trade" })).toHaveAttribute(
+      "aria-pressed",
+      "true",
+    );
+  },
+);
+
+it.each([360, 1280])(
+  "resumes the selected Wind draft through Build at %ipx",
+  async (width) => {
+    const app = setup(width, {}, createGame({ scenarioId: 108, seed: 263 }));
+    await app.user.click(app.action("Build"));
+    await app.user.click(
+      await screen.findByRole("button", { name: "Choose Wind" }),
+    );
+    const draft = () => screen.getByRole("heading", { name: "20MW Wind" });
+    expect(draft()).toBeVisible();
+    await app.user.click(
+      screen.getByRole("button", { name: "Track shortage" }),
+    );
+    expect(await screen.findByText("Insight charts")).toBeVisible();
+    await app.user.click(app.action("Build"));
+    expect(draft()).toBeVisible();
+  },
+);

@@ -309,6 +309,7 @@ export type StoryActionTargetType =
   | { card: "FACILITIES"; facilityId: number; view?: never; fuel?: never }
   | {
       card: "INSIGHTS";
+      planningMonth?: number;
       eventKey?: string;
       layer?:
         | "FINANCES"
@@ -1991,6 +1992,7 @@ export interface SettingsType {
   theme: ThemeChoiceType;
   clockType?: ClockType;
   highQualityGraphics?: boolean;
+  reduceMotion?: boolean;
   autoPauseOnFacilityCompletion?: boolean;
   // Explicit device multiplier; absent in older fixtures means 100%.
   interfaceScale?: number;
@@ -2247,6 +2249,8 @@ export interface UIType {
   // The chart Insights is holding full screen. Transient presentation state; the tutorial uses
   // the expand action itself, so a stale value can never pre-satisfy a step.
   insightsChartExpanded?: string;
+  /** Pinned month in game.date.monthsElapsed coordinates, including January as zero. */
+  planningMonth?: number;
   evidenceRequest?: EvidenceRequestType;
   mapFocus?: MapFocusTarget;
   evidenceSequence?: number;
