@@ -62,10 +62,16 @@ export default function ProjectImpact({
   const { formatMoneyConcise: money } = useMoney();
   // Reuse the planning projection's revision across ordinary live ticks.
   // Pausing takes a new snapshot at the exact purchase time and balance.
-  const revision = JSON.stringify([
-    signature(game),
+  const key = JSON.stringify([
+    facility,
     territoryId,
     tileId,
+    financed,
+    planningMonth,
+  ]);
+  const revision = JSON.stringify([
+    signature(game),
+    key,
     game.interestRate,
     game.multiplayer?.tileOwners,
     game.multiplayer?.territorial?.claims.length,
@@ -82,13 +88,7 @@ export default function ProjectImpact({
     expired
       ? undefined
       : {
-          key: JSON.stringify([
-            facility,
-            territoryId,
-            tileId,
-            financed,
-            planningMonth,
-          ]),
+          key,
           scope: snapshot,
           message: (requestId) => ({
             requestId,
