@@ -628,7 +628,6 @@ function TileNetwork(props: Props) {
     },
     [
       clearProject,
-      keepRail,
       inspected,
       reviewingPowerCatalogue,
       setSelected,
