@@ -9,7 +9,93 @@ export function solarTilt(phase: number) {
   return -0.43 * Math.cos(phase) * daylight * daylight * (3 - 2 * daylight);
 }
 
-function paint(c: CanvasRenderingContext2D, t: number, dark: boolean) {
+// Generate in scene order once so skipping hidden objects never shifts the seed.
+function createLandscape() {
+  let seed = 741;
+  const rand = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
+  const stars = Array.from({ length: 215 }, () => ({
+    x: rand() * 1280,
+    y: rand() * 365,
+    r: rand() * 1.35,
+  }));
+  const clouds = Array.from({ length: 17 }, () => ({
+    offset: rand() * 1700,
+    y: 25 + rand() * 270,
+    alpha: 0.24 + rand() * 0.44,
+  }));
+  const peaks = Array.from({ length: 12 }, () => 223 + rand() * 103);
+  const ridges = Array.from({ length: 3 }, (_, k) =>
+    Array.from({ length: Math.ceil(1280 / 3) }, (_, i) => {
+      const x = i * 3;
+      return (
+        346 +
+        k * 27 +
+        25 * Math.sin(0.013 * x + k) +
+        8 * Math.sin(0.032 * x) -
+        rand() * 5
+      );
+    }),
+  );
+  const ripples = Array.from({ length: 400 }, () => ({
+    offset: rand() * 1280,
+    y: 441 + rand() * 190,
+    alpha: 0.12 + rand() * 0.36,
+    width: rand() * 46,
+  }));
+  const district = Array.from({ length: 3 }, (_, k) =>
+    Array.from({ length: 15 }, (_, i) => {
+      const x = 787 + i * 35 + rand() * 18;
+      const height =
+        20 + rand() * 105 * (1 - k * 0.33) + 44 * Math.sin(i * 0.55) ** 2;
+      const windows = [];
+      for (let z = 9; z < height; z += 8)
+        for (let u = 9; u < 30; u += 6)
+          windows.push({ u, z, threshold: rand() });
+      const reflections =
+        k === 2 ? Array.from({ length: 14 }, () => rand() * 22) : [];
+      return { x, height, windows, reflections };
+    }),
+  );
+  function hill(x: number, y: number, width: number) {
+    const trees = Array.from({ length: 54 }, () => {
+      const q = rand() * 2 - 1;
+      return {
+        x: x + q * width,
+        y: y - 43 * Math.sqrt(1 - q * q),
+        r: 14 + rand() * 51,
+      };
+    });
+    return { x, y, width, trees };
+  }
+  const back = hill(118, 478, 264);
+  const middle = [hill(41, 518, 204), hill(1254, 535, 247)];
+  const front = [hill(1104, 641, 343), hill(102, 641, 311)];
+  const forest = Array.from({ length: 38 }, () => ({
+    x: rand() * 367,
+    r: 57 + rand() * 150,
+  }));
+  return {
+    stars,
+    clouds,
+    peaks,
+    ridges,
+    ripples,
+    district,
+    back,
+    middle,
+    front,
+    forest,
+  };
+}
+let landscape: ReturnType<typeof createLandscape> | undefined;
+
+function paint(
+  c: CanvasRenderingContext2D,
+  t: number,
+  dark: boolean,
+  veil?: HTMLCanvasElement,
+) {
+  const scene = (landscape ??= createLandscape());
   const w = c.canvas.width,
     h = c.canvas.height;
   const { sin, cos } = Math;
@@ -17,8 +103,6 @@ function paint(c: CanvasRenderingContext2D, t: number, dark: boolean) {
     sun = sin(phase);
   const light = clamp(0.5 + sun * 1.9),
     dusk = clamp(1 - Math.abs(sun) * 1.85);
-  let seed = 741;
-  const rand = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
   function tone(n: number, d: number, s = d) {
     const channel = (bits: number) => {
       const a = (n >> bits) & 255,
@@ -80,11 +164,14 @@ function paint(c: CanvasRenderingContext2D, t: number, dark: boolean) {
     1280,
     720,
   );
-  for (let i = 0; i < 215; i++) {
-    c.globalAlpha = (1 - light) * (0.6 + 0.39 * sin(t * 3 + i));
-    orb("#d6fdff", rand() * 1280, rand() * 365, rand() * 1.35);
+  if (light < 1) {
+    for (const [i, { x, y, r }] of scene.stars.entries()) {
+      if (x - r > right) continue;
+      c.globalAlpha = (1 - light) * (0.6 + 0.39 * sin(t * 3 + i));
+      orb("#d6fdff", x, y, r);
+    }
+    c.globalAlpha = 1;
   }
-  c.globalAlpha = 1;
   const moon = sun < -0.36;
   const xOrb = right * (0.5 + (moon ? 0.305 : -0.4) * cos(phase)),
     yOrb = 342 - (moon ? -242 : 294) * sun;
@@ -93,11 +180,11 @@ function paint(c: CanvasRenderingContext2D, t: number, dark: boolean) {
   orb(moon ? "#f0ffff" : "#fffcd1", xOrb, yOrb, moon ? 27 : 47);
   if (moon) orb("#172960", xOrb - 11, yOrb - 8, 24);
   c.globalAlpha = 1;
-  for (let i = 0; i < 17; i++) {
-    const x = ((rand() * 1700 + t * (5 + (i % 5))) % 1700) - 320,
-      y = 25 + rand() * 270;
-    const cloud = tone(0x384a83, 0xffffff, 0xffbc9c);
-    c.globalAlpha = 0.24 + rand() * 0.44;
+  const cloud = tone(0x384a83, 0xffffff, 0xffbc9c);
+  for (const [i, { offset, y, alpha }] of scene.clouds.entries()) {
+    const x = ((offset + t * (5 + (i % 5))) % 1700) - 320;
+    if (x > right || x + 246 < 0) continue;
+    c.globalAlpha = alpha;
     c.beginPath();
     c.moveTo(x, y);
     c.bezierCurveTo(x + 20, y - 5, x + 25, y - 19, x + 58, y - 14);
@@ -109,11 +196,12 @@ function paint(c: CanvasRenderingContext2D, t: number, dark: boolean) {
   }
   c.globalAlpha = 1;
   // Snow ridges and foothills
-  for (let i = 0; i < 12; i++) {
-    const x = i * 119 - 17,
-      y = 223 + rand() * 103;
-    const face = tone(0x333d78, 0x87b5d5, 0xbb7791),
-      shade = tone(0x253565, 0x5c8bb8, 0x865a83);
+  const face = tone(0x333d78, 0x87b5d5, 0xbb7791),
+    shade = tone(0x253565, 0x5c8bb8, 0x865a83),
+    snow = tone(0x677cb1, 0xfff8f0, 0xffcdab);
+  for (const [i, y] of scene.peaks.entries()) {
+    const x = i * 119 - 17;
+    if (x - 196 > right) break;
     shape(
       face,
       x - 196,
@@ -145,7 +233,7 @@ function paint(c: CanvasRenderingContext2D, t: number, dark: boolean) {
       y + 98,
     );
     shape(
-      tone(0x677cb1, 0xfff8f0, 0xffcdab),
+      snow,
       x - 55,
       y + 53,
       x,
@@ -168,20 +256,16 @@ function paint(c: CanvasRenderingContext2D, t: number, dark: boolean) {
       y + 33,
     );
   }
-  for (let k = 0; k < 3; k++) {
-    const color = [
-      tone(0x26346b, 0x558fa9, 0x885276),
-      tone(0x1e315b, 0x3a8290, 0x61486f),
-      tone(0x102748, 0x337572, 0x42416a),
-    ][k];
-    for (let x = 0; x < 1280; x += 3) {
-      const y =
-        346 +
-        k * 27 +
-        25 * sin(0.013 * x + k) +
-        8 * sin(0.032 * x) -
-        rand() * 5;
-      rect(color, x, y, 3, 452 - y);
+  const ridgeColors = [
+    tone(0x26346b, 0x558fa9, 0x885276),
+    tone(0x1e315b, 0x3a8290, 0x61486f),
+    tone(0x102748, 0x337572, 0x42416a),
+  ];
+  for (const [k, ridge] of scene.ridges.entries()) {
+    c.fillStyle = ridgeColors[k];
+    for (let i = 0; i * 3 < right; i++) {
+      const y = ridge[i];
+      c.fillRect(i * 3, y, 3, 452 - y);
     }
   }
   const steel = tone(0x0c1935, 0x234466, 0x292140),
@@ -199,44 +283,44 @@ function paint(c: CanvasRenderingContext2D, t: number, dark: boolean) {
     1280,
     280,
   );
-  for (let i = 0; i < 400; i++) {
-    const x = (rand() * 1280 + t * 6) % 1280,
-      y = 441 + rand() * 190;
-    c.globalAlpha = 0.12 + rand() * 0.36;
-    rect(horizon, x, y, rand() * 46, 1.4);
+  c.fillStyle = horizon;
+  for (const { offset, y, alpha, width } of scene.ripples) {
+    const x = (offset + t * 6) % 1280;
+    if (x > right) continue;
+    c.globalAlpha = alpha;
+    c.fillRect(x, y, width, 1.4);
   }
   c.globalAlpha = 1;
   // Waterfront district
-  for (let k = 0; k < 3; k++) {
-    for (let i = 0; i < 15; i++) {
-      const x = 787 + i * 35 + rand() * 18,
-        y = 436 + k * 5;
-      const b =
-        20 + rand() * 105 * (1 - k * 0.33) + 44 * Math.sin(i * 0.55) ** 2;
-      const walls = [
-        tone(0x303566, 0x7192ae, 0x88567f),
-        tone(0x222954, 0x49688a, 0x563f66),
-        steel,
-      ][k];
+  const wallColors = [
+    tone(0x303566, 0x7192ae, 0x88567f),
+    tone(0x222954, 0x49688a, 0x563f66),
+    steel,
+  ];
+  const trim = tone(0x494565, 0xe9ded1, 0xffb282);
+  for (const [k, row] of scene.district.entries()) {
+    const walls = wallColors[k],
+      y = 436 + k * 5;
+    for (const [i, { x, height: b, windows, reflections }] of row.entries()) {
+      if (x - 7 > right) break;
       rect(walls, x, y - b, 32, b);
       rect(walls, x + 6, y - b - 7, 14, 8);
-      rect(tone(0x494565, 0xe9ded1, 0xffb282), x, y - b, 6, b);
+      rect(trim, x, y - b, 6, b);
       if (i % 3 === 0) line(walls, 2, x + 8, y - b, x + 8, y - b - 28);
       const power = clamp(0.7 - light * 1.3 + 0.4 * sin(i * 6 + k));
-      for (let z = 9; z < b; z += 8)
-        for (let u = 9; u < 30; u += 6) {
-          rect(rand() < power ? lamp : "#95cfff52", x + u, y - b + z, 3, 4);
-        }
-      if (k === 2) {
+      for (const { u, z, threshold } of windows)
+        rect(threshold < power ? lamp : "#95cfff52", x + u, y - b + z, 3, 4);
+      if (reflections.length && power > 0) {
         c.globalAlpha = power;
-        for (let j = 0; j < 14; j++)
-          rect(lamp, x + sin(j + t * 5) * 7, y + j * 4, rand() * 22, 1.6);
+        for (const [j, width] of reflections.entries())
+          rect(lamp, x + sin(j + t * 5) * 7, y + j * 4, width, 1.6);
         c.globalAlpha = 1;
       }
     }
   }
   rect(steel, 792, 444, 488, 6);
   function tree(x: number, y: number, r: number, color: string) {
+    if (x - r * 0.22 > right || x + r * 0.22 < 0) return;
     rect(color, x - r * 0.035, y - r * 0.5, r * 0.07, r * 0.5);
     for (let i = 0; i < 3; i++) {
       const a = y - r + i * r * 0.18,
@@ -254,22 +338,15 @@ function paint(c: CanvasRenderingContext2D, t: number, dark: boolean) {
       );
     }
   }
-  function hill(x: number, y: number, width: number, color: string) {
+  function hill({ x, y, width, trees }: typeof scene.back, color: string) {
     c.fillStyle = color;
     c.beginPath();
     c.ellipse(x, y, width, 49, 0, Math.PI, tau);
     c.fill();
-    for (let i = 0; i < 54; i++) {
-      const q = rand() * 2 - 1;
-      tree(
-        x + q * width,
-        y - 43 * Math.sqrt(1 - q * q),
-        14 + rand() * 51,
-        color,
-      );
-    }
+    for (const treeData of trees)
+      tree(treeData.x, treeData.y, treeData.r, color);
   }
-  hill(118, 478, 264, tone(0x122247, 0x236160, 0x313357));
+  hill(scene.back, tone(0x122247, 0x236160, 0x313357));
   function turbine(x: number, y: number, r: number) {
     const white = tone(0x9badce, 0xfffcf0, 0xffd5ad);
     shape(
@@ -309,12 +386,11 @@ function paint(c: CanvasRenderingContext2D, t: number, dark: boolean) {
   turbine(309, 451, 56);
   turbine(206, 431, 88);
   turbine(53, 454, 120);
-  hill(41, 518, 204, steel);
-  hill(1254, 535, 247, steel);
+  for (const h of scene.middle) hill(h, steel);
   // Raise the foreground on narrow screens to clear the footer.
   if (narrow) c.translate(0, -72);
   // Elevated electric railway
-  for (let x = 0; x < 1320; x += 104) {
+  for (let x = 0; x < right + 1; x += 104) {
     shape(
       steel,
       x,
@@ -338,6 +414,7 @@ function paint(c: CanvasRenderingContext2D, t: number, dark: boolean) {
   const trainX = ((t * 142 + 146) % 2060) - 80;
   for (let i = 0; i < 7; i++) {
     const x = trainX - i * 93;
+    if (x < 0 || x - 96 > right) continue;
     rect(steel, x - 96, 545, 96, 6);
     shape("#ece8d9", x - 91, 547, x - 91, 530, x - 14, 530, x, 543, x, 547);
     rect("#d6533b", x - 91, 542, 87, 4);
@@ -346,15 +423,10 @@ function paint(c: CanvasRenderingContext2D, t: number, dark: boolean) {
   }
   glow(trainX, 543, 32, "#ffe69aaa");
   rect(steel, 0, 627, 1280, 165);
-  hill(1104, 641, 343, tone(0x101931, 0x285150, 0x262445));
-  hill(102, 641, 311, tone(0x101931, 0x285150, 0x262445));
-  for (let i = 0; i < 38; i++)
-    tree(
-      rand() * 367,
-      735,
-      57 + rand() * 150,
-      tone(0x070f22, 0x153849, 0x211a39),
-    );
+  const foreground = tone(0x101931, 0x285150, 0x262445);
+  for (const h of scene.front) hill(h, foreground);
+  const pine = tone(0x070f22, 0x153849, 0x211a39);
+  for (const { x, r } of scene.forest) tree(x, 735, r, pine);
   // Project the rotating east-west axis while keeping the depth axis fixed.
   const tilt = solarTilt(phase);
   const glass = tone(0x223465, 0x16519b, 0x463962);
@@ -380,6 +452,14 @@ function paint(c: CanvasRenderingContext2D, t: number, dark: boolean) {
       c.restore();
     }
   }
+  if (veil) {
+    // Mist is already in viewport pixels, independent of the foreground transform.
+    c.resetTransform();
+    c.drawImage(veil, 0, 0);
+  } else paintMist(c, dark);
+}
+function paintMist(c: CanvasRenderingContext2D, dark: boolean) {
+  const { width: w, height: h } = c.canvas;
   // Soft atmospheric veil local to the menu
   c.setTransform(w / 1280, 0, 0, h / 720, 0, 0);
   const base = dark ? "#0c1424" : "#f8fbff";
@@ -393,7 +473,8 @@ function paint(c: CanvasRenderingContext2D, t: number, dark: boolean) {
     veil.addColorStop(0.7, dark ? base + "70" : "#dbe8fa76");
     veil.addColorStop(1, base + "00");
     c.globalAlpha = alpha;
-    rect(veil, -1, -1, 2, 2);
+    c.fillStyle = veil;
+    c.fillRect(-1, -1, 2, 2);
     c.restore();
   }
   const phone = w < 600;
@@ -410,6 +491,7 @@ export function Valley({ dark }: { dark: boolean }) {
     const context = canvas.getContext("2d");
     if (!context) return;
     const reduce = window.matchMedia("(prefers-reduced-motion: reduce)");
+    let veil: HTMLCanvasElement | undefined;
     let frame = 0;
     let start: number | undefined;
     let previous = -Infinity;
@@ -417,7 +499,7 @@ export function Valley({ dark }: { dark: boolean }) {
       start ??= now;
       // Cap the decorative scene at 60 fps, independent of display refresh.
       if (now - previous >= 1000 / 60 - 1) {
-        paint(context, reduce.matches ? 7.5 : (now - start) / 1000, dark);
+        paint(context, reduce.matches ? 7.5 : (now - start) / 1000, dark, veil);
         previous = now;
       }
       if (!reduce.matches) frame = requestAnimationFrame(animateValley);
@@ -426,6 +508,18 @@ export function Valley({ dark }: { dark: boolean }) {
       cancelAnimationFrame(frame);
       canvas.width = window.innerWidth;
       canvas.height = window.innerHeight;
+      veil = undefined;
+      if (!canvas.width || !canvas.height) return;
+      if (!reduce.matches) {
+        const layer = document.createElement("canvas");
+        layer.width = canvas.width;
+        layer.height = canvas.height;
+        const overlay = layer.getContext("2d");
+        if (overlay) {
+          paintMist(overlay, dark);
+          veil = layer;
+        }
+      }
       previous = -Infinity;
       animateValley(performance.now());
     };
