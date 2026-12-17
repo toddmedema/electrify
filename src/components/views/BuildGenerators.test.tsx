@@ -4,7 +4,7 @@ import { currencyByCode } from "../../helpers/Currency";
 import { GameToolMemoryContext } from "../base/GameToolMemory";
 import { GameWorkspaceLayoutContext } from "../base/GameWorkspaceContext";
 import { workspaceLayout } from "../../WorkspaceLayout";
-import { regionalMapViews } from "../../helpers/RegionalMap";
+import * as RegionalMap from "../../helpers/RegionalMap";
 import { getHydroAvailability } from "../../data/HydroSites";
 import { LOCATIONS } from "../../Constants";
 import * as React from "react";
@@ -73,22 +73,28 @@ function coopHydro(game: ReturnType<typeof coopSites>) {
 
 it("quotes only the selected dam when sizing Hydro", () => {
   const game = createGame({ scenarioId: 107, seed: 123 });
-  const austin = regionalMapViews(game).find(
+  const austin = RegionalMap.regionalMapViews(game).find(
     ({ tile }) => tile.hydroSiteId === "austin-us",
   )!.tile;
   const pick = jest.fn();
+  // A remembered value above the site's maximum must clamp before checking eligibility.
+  const memory = new Map([
+    [`project.generators.${austin.id}.size`, wToSliderTick(50e6)],
+  ]);
   render(
-    <BuildGenerators
-      game={game}
-      tileId={austin.id}
-      onPickSite={pick}
-      onBack={jest.fn()}
-      onBuildGenerator={jest.fn()}
-    />,
+    <GameToolMemoryContext.Provider value={memory}>
+      <BuildGenerators
+        game={game}
+        tileId={austin.id}
+        onPickSite={pick}
+        onBack={jest.fn()}
+        onBuildGenerator={jest.fn()}
+      />
+    </GameToolMemoryContext.Provider>,
   );
-  fireEvent.change(screen.getByRole("slider", { name: "Generator capacity" }), {
-    target: { value: String(wToSliderTick(50e6)) },
-  });
+  expect(
+    screen.getByRole("slider", { name: "Generator capacity" }),
+  ).toHaveAttribute("aria-valuetext", "20MW");
   expect(buildOption("Hydro")).toHaveTextContent(
     "1 hydro site fits · largest 20MW",
   );
@@ -98,6 +104,44 @@ it("quotes only the selected dam when sizing Hydro", () => {
   expect(pick).toHaveBeenCalledWith(
     expect.objectContaining({ peakW: 20e6, hydroSiteId: "austin-us" }),
   );
+});
+
+it("checks Hydro eligibility at the exact final step on a 15 MW site", () => {
+  const game = createGame({ scenarioId: 107, seed: 123 });
+  const views = RegionalMap.regionalMapViews(game);
+  const dam = views.find(({ tile }) => tile.hydroSiteId === "austin-us")!;
+  const survey = jest
+    .spyOn(RegionalMap, "regionalMapViews")
+    .mockReturnValue(
+      views.map((view) =>
+        view === dam
+          ? { ...view, tile: { ...view.tile, maxPeakW: 15e6 } }
+          : view,
+      ),
+    );
+  try {
+    const pick = jest.fn();
+    render(
+      <BuildGenerators
+        game={game}
+        tileId={dam.tile.id}
+        onPickSite={pick}
+        onBack={jest.fn()}
+        onBuildGenerator={jest.fn()}
+      />,
+    );
+    const slider = screen.getByRole("slider");
+    fireEvent.keyDown(slider, { key: "End" });
+    expect(slider).toHaveAttribute("aria-valuetext", "15MW");
+    fireEvent.click(
+      screen.getByRole("button", { name: "Review purchase of Hydro" }),
+    );
+    expect(pick).toHaveBeenCalledWith(
+      expect.objectContaining({ peakW: 15e6, hydroSiteId: "austin-us" }),
+    );
+  } finally {
+    survey.mockRestore();
+  }
 });
 
 it("keeps a forest maximum separate from the open catalogue", () => {
