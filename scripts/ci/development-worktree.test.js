@@ -445,3 +445,46 @@ test("cleanup preserves ancestors of nested worktrees but removes idle siblings"
   assert.equal(fs.readFileSync(claim, "utf8"), "owner");
   assert.equal(fs.readFileSync(source, "utf8"), "draft");
 });
+
+// Pause the real cleanup CLI exactly at its Git call and run an independent
+// claim process while the cleaner is suspended. No scheduling sleeps.
+for (const phase of ["status", "remove"]) {
+  test(`a claim racing cleanup at git ${phase} cannot lose its checkout`, (t) => {
+    const root = fixture(t);
+    const target = createWorktree({ root, slug: "race" }).path;
+    ageDirectory(target, Date.now() - 3 * DAY);
+    const preload = path.join(root, "interleave.cjs");
+    const receipt = path.join(root, "claim.json");
+    fs.writeFileSync(
+      preload,
+      `
+      const cp=require("node:child_process");
+      const spawn=cp.spawnSync;
+      cp.spawnSync=(command,args,options)=>{
+        if (command==="git" && (args[0]==="worktree"?args[1]:args[0])===${JSON.stringify(phase)}) {
+          const claim=spawn(process.execPath,[${JSON.stringify(TASK_CLI)},"claim","racer"],{cwd:${JSON.stringify(target)},encoding:"utf8"});
+          require("node:fs").writeFileSync(${JSON.stringify(receipt)},JSON.stringify({status:claim.status,stderr:claim.stderr}));
+        }
+        return spawn(command,args,options);
+      };
+    `,
+    );
+    const cleanup = spawnSync(
+      process.execPath,
+      ["--require", preload, TASK_CLI, "worktree", "--clean"],
+      { cwd: root, encoding: "utf8" },
+    );
+    assert.equal(cleanup.status, 0, cleanup.stderr);
+    const claim = JSON.parse(fs.readFileSync(receipt, "utf8"));
+    if (phase === "status") {
+      assert.equal(claim.status, 0, claim.stderr);
+      assert.ok(registered(root, target));
+      assert.ok(hasDevelopmentLease(target));
+    } else {
+      assert.equal(claim.status, 1, claim.stderr);
+      assert.match(claim.stderr, /cleanup/);
+      assert.ok(!registered(root, target));
+      assert.ok(!fs.existsSync(target));
+    }
+  });
+}
