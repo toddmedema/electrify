@@ -257,6 +257,7 @@ describe("NewGame", () => {
       expect.stringContaining("Carbon Fee"),
       expect.stringContaining("Sudden Nuclear Shutdown"),
     ]);
+    expect(screen.queryByText(/most-played challenges/i)).toBeNull();
   });
 
   it("fills fewer than three unplayed recommendations with the most-played challenge", () => {
@@ -277,6 +278,9 @@ describe("NewGame", () => {
       expect.stringContaining("Data Center Boom"),
       expect.stringContaining("Paradise"),
     ]);
+    expect(screen.getByText(/most-played challenges/i)).toBeVisible();
+    fireEvent.click(screen.getByRole("button", { name: "All challenges" }));
+    expect(screen.queryByText(/most-played challenges/i)).toBeNull();
   });
 
   it("recommends the most-played challenges after every challenge has been played", () => {
@@ -301,6 +305,7 @@ describe("NewGame", () => {
       expect.stringContaining("Deep Freeze"),
       expect.stringContaining("Carbon Fee"),
     ]);
+    expect(screen.getByText(/most-played challenges/i)).toBeVisible();
   });
 
   it("marks a played challenge with a solid contrast-colour check", () => {
