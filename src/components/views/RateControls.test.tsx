@@ -425,7 +425,7 @@ it("keeps the breakeven button focused and prevents stale commits while repricin
   try {
     const view = render(<RateControls game={game} onDelta={onDelta} />);
     const button = screen.getByRole("button", { name: /breakeven/i });
-    button.focus();
+    act(() => button.focus());
     fireEvent.click(button);
     expect(onDelta).toHaveBeenCalledWith({ dollarsPerkWh: 0.025 });
     const changed = { ...game, dollarsPerkWh: 0.025 };

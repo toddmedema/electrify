@@ -1,3 +1,5 @@
+import { Tooltip } from "../base/ThemedTooltip";
+import { useBreakevenRate } from "../base/useBreakevenRate";
 import { currencyForLocation } from "../../helpers/Currency";
 import { useMoney } from "../base/CurrencyContext";
 import * as React from "react";
@@ -156,7 +158,6 @@ export default function RateControls({ game, onDelta }: RateControlsProps) {
     () => summarizeHistory(game.monthlyHistory),
     [game.monthlyHistory],
   );
-  if (!now) return null;
   const scenario = activeScenarioOrDefault(game);
   const referenceRate = legacyMarketReferenceRate(game, scenario);
   const marketRate = getMarketRate(
@@ -165,6 +166,18 @@ export default function RateControls({ game, onDelta }: RateControlsProps) {
     game.startingYear,
     game.seed,
   );
+  const max = publicRateCap(
+    referenceRate,
+    game.date,
+    game.startingYear,
+    game.seed,
+  );
+  const [announcement, setAnnouncement] = React.useState("");
+  // Tutorials and multiplayer matches set their own rates.
+  const canFollow = !scenario.tutorialSteps && !game.multiplayer;
+  const canQuote = !!now && canFollow;
+  const quote = useBreakevenRate(game, canQuote ? max : undefined);
+  if (!now) return null;
   const customerChange = projectCustomerChange({
     customers: now.customers,
     customerRate: now.customerRate || game.customerRate || game.dollarsPerkWh,
@@ -203,15 +216,7 @@ export default function RateControls({ game, onDelta }: RateControlsProps) {
     game.startingYear,
     game.seed,
   );
-  // Tutorials and multiplayer matches set their own rates.
-  const canFollow = !scenario.tutorialSteps && !game.multiplayer;
   const following = canFollow && !!game.rateFollowsInflation;
-  const max = publicRateCap(
-    referenceRate,
-    game.date,
-    game.startingYear,
-    game.seed,
-  );
   // The final score decomposes exactly into a supply-weighted sum over the years played, so
   // what a rate is worth is the coming year's own term of that sum: the distance from the
   // target, times how much of the lifetime energy the coming year makes up. Always a full
@@ -273,6 +278,21 @@ export default function RateControls({ game, onDelta }: RateControlsProps) {
           ),
         },
       ];
+  const quoted = typeof quote === "number";
+  const atBreakeven = quoted && quote === game.dollarsPerkWh;
+  const quoteLabel = quoted ? formatRateCompact(quote) : undefined;
+  const quoteText = quoted
+    ? atBreakeven
+      ? "At breakeven"
+      : `Breakeven ${quoteLabel}`
+    : quote === "above-range"
+      ? investor
+        ? "Breakeven above range"
+        : "Breakeven above cap"
+      : quote === "unavailable"
+        ? "Breakeven unavailable"
+        : "Estimating breakeven…";
+
   const formattedCustomerChange = formatCustomerChange(
     customerChange,
     now.customers,
@@ -374,27 +394,72 @@ export default function RateControls({ game, onDelta }: RateControlsProps) {
         id="rateSliderControl"
         data-testid="rate-slider-control"
       >
-        <CommittedSlider
-          id="rateSlider"
-          committed={game.dollarsPerkWh}
-          aria-label="The rate you charge for electricity generation"
-          valueLabelDisplay="auto"
-          valueLabelFormat={(rate) =>
-            investor || !hasEstimate
-              ? `${formatRateAxis(rate)}/kWh`
-              : `${formatRateAxis(rate)}/kWh · ${formatRateScore(rateScore(rate))}/yr`
-          }
-          getAriaValueText={(rate) =>
-            investor || !hasEstimate
-              ? `${formatRateSpoken(rate)} per kilowatt-hour`
-              : `${formatRateSpoken(rate)} per kilowatt-hour${following && rate === targetRate ? ", matches target" : ""}, rate score ${formatRateScore(rateScore(rate))} over the next year`
-          }
-          marks={marks}
-          min={0}
-          step={investor ? 0.001 : 0.01}
-          max={max}
-          onCommit={(dollarsPerkWh) => onDelta({ dollarsPerkWh })}
-        />
+        <div className="programsRateTrack">
+          <CommittedSlider
+            id="rateSlider"
+            committed={game.dollarsPerkWh}
+            aria-label="The rate you charge for electricity generation"
+            valueLabelDisplay="auto"
+            valueLabelFormat={(rate) =>
+              investor || !hasEstimate
+                ? `${formatRateAxis(rate)}/kWh`
+                : `${formatRateAxis(rate)}/kWh · ${formatRateScore(rateScore(rate))}/yr`
+            }
+            getAriaValueText={(rate) =>
+              investor || !hasEstimate
+                ? `${formatRateSpoken(rate)} per kilowatt-hour`
+                : `${formatRateSpoken(rate)} per kilowatt-hour${following && rate === targetRate ? ", matches target" : ""}, rate score ${formatRateScore(rateScore(rate))} over the next year`
+            }
+            marks={marks}
+            min={0}
+            step={investor ? 0.001 : 0.01}
+            max={max}
+            onCommit={(dollarsPerkWh) => {
+              setAnnouncement("");
+              onDelta({ dollarsPerkWh });
+            }}
+          />
+          {canQuote && (
+            <Tooltip
+              describeChild
+              title={
+                quoted
+                  ? `${atBreakeven ? "This rate" : "Set the lowest rate that"} covers projected costs over the next 12 months. ${investor ? "Market" : "Target"} ${formatRateCompact(investor ? marketRate : targetRate)}/kWh.`
+                  : `${quoteText} · ${investor ? "Market" : "Target"} ${formatRateCompact(investor ? marketRate : targetRate)}/kWh`
+              }
+            >
+              <button
+                type="button"
+                className="programsBreakeven"
+                tabIndex={quoted ? 0 : -1}
+                aria-label={
+                  quoted && !atBreakeven
+                    ? `${quoteText} per kilowatt-hour. Set to breakeven`
+                    : quoteText
+                }
+                aria-disabled={!quoted || atBreakeven}
+                onClick={() => {
+                  if (!quoted || atBreakeven) return;
+                  onDelta({ dollarsPerkWh: quote });
+                  setAnnouncement(
+                    `Rate set to ${quoteLabel} per kilowatt-hour.`,
+                  );
+                }}
+              >
+                {quoted && (
+                  <span
+                    className="programsBreakevenTick"
+                    style={{ left: `${max ? (100 * quote) / max : 0}%` }}
+                  />
+                )}
+                {quote !== undefined || !marks[1].label ? quoteText : null}
+              </button>
+            </Tooltip>
+          )}
+          <span className="srOnly" aria-live="polite">
+            {announcement}
+          </span>
+        </div>
       </div>
     </section>
   );

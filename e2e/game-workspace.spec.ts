@@ -1231,6 +1231,32 @@ test("pricing keeps changing customer forecasts on one line", async ({
   });
 });
 
+test("Programs applies the breakeven tick and keeps manual pricing available @minimum-phone", async ({
+  page,
+}) => {
+  await startGame(page, "light", 107);
+  await page.locator("#programsNav").click();
+  const pricing = page.getByRole("region", { name: "Electricity pricing" });
+  const slider = pricing.getByRole("slider");
+  const follow = pricing.getByRole("switch", { name: "Follow inflation" });
+  const action = pricing.getByRole("button", { name: /Set to breakeven/ });
+  await expect(action).toBeVisible();
+  const label = await action.innerText();
+  await action.locator(".programsBreakevenTick").click();
+  await expect(
+    pricing.getByRole("button", { name: "At breakeven" }),
+  ).toBeVisible();
+  await expect(pricing.locator(".insightsRateMetricValue").first()).toHaveText(
+    label.replace("Breakeven ", "") + "/kWh",
+  );
+  await expect(follow).toBeChecked();
+  await slider.press("Home");
+  await expect(slider).toHaveValue("0");
+  await action.click();
+  await expect(slider).not.toHaveValue("0");
+  await expect(follow).toBeChecked();
+});
+
 test("Programs owns pricing and Build keeps purchase dialogs above its sheet", async ({
   page,
 }, testInfo) => {

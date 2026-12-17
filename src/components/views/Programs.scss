@@ -119,3 +119,70 @@
     }
   }
 }
+
+.programsRateTrack {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  min-width: 0;
+
+  .MuiSlider-markLabel {
+    top: 100%;
+    line-height: 20px;
+  }
+
+  .MuiSlider-markLabel[data-index="2"] {
+    transform: translateX(calc(-100% + 24px));
+  }
+
+  // The target or market label returns during manual adjustment.
+  &:has(.programsBreakeven:not(:empty)):not(:has(.MuiSlider-thumb.Mui-active))
+    .MuiSlider-markLabel[data-index="1"] {
+    visibility: hidden;
+  }
+
+  &:has(.MuiSlider-thumb.Mui-active) .programsBreakeven {
+    visibility: hidden;
+  }
+
+  // Center the action between the slider endpoints on their existing baseline.
+  .programsBreakeven {
+    border: 0;
+    padding: 0;
+    background: transparent;
+    font: inherit;
+    font-size: var(--font-size-caption);
+    color: var(--font-color-faded);
+    min-height: 44px;
+    margin: -12px 0;
+    white-space: nowrap;
+
+    // Keep focus through refreshes while the slider shows its benchmark.
+    &:empty {
+      width: 40%;
+      pointer-events: none;
+    }
+
+    &[aria-disabled="false"] {
+      color: var(--font-color-primary);
+      text-decoration: underline 2px var(--interactive-blue);
+      text-underline-offset: 3px;
+      cursor: pointer;
+    }
+
+    &[aria-disabled="true"] .programsBreakevenTick {
+      pointer-events: none;
+    }
+  }
+
+  // The point clears the thumb even when both rates coincide.
+  .programsBreakevenTick {
+    position: absolute;
+    top: calc((100% - 20px) / 2 - 22px);
+    transform: translateX(-50%);
+    border: 6px solid transparent;
+    border-top: 7px solid var(--font-color-primary);
+    border-bottom: 0;
+  }
+}
