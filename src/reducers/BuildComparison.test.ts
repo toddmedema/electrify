@@ -8,7 +8,7 @@ import {
   selectProject,
 } from "../helpers/ProjectBuild";
 import { createGame } from "../testing/Simulator";
-import type { GameType } from "../Types";
+import { isStorage, type GameType } from "../Types";
 import reducer, {
   buildFacility,
   generateForecastTimeline,
@@ -125,7 +125,8 @@ it("compares reserve with the same post-month coal restart before wind opens", (
   currentTick(game)!.cash = 1e10;
   const wind = GENERATORS(game, 20e6, [], []).find((f) => f.name === "Wind")!;
   const coal = game.facilities[0];
-  if (coal.name !== "Coal") throw new Error("Expected initial coal plant");
+  if (isStorage(coal) || coal.name !== "Coal")
+    throw new Error("Expected initial coal plant");
   coal.costPerStart = 1e9;
   // A second unit covers the idle period through January close.
   game.facilities.unshift({
