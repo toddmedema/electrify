@@ -1072,6 +1072,11 @@ test("a city name stays centered with its company logo overlapping the left edge
   const picker = page.getByRole("combobox", { name: /Company logo/ });
   await expect(picker).toHaveAccessibleName("Company logo: Random");
   await expect(picker.locator("svg.utilityLogoIcon")).toBeVisible();
+  const field = (await picker.boundingBox())!;
+  const icon = (await picker.locator("svg.utilityLogoIcon").boundingBox())!;
+  expect(
+    Math.abs(icon.x + icon.width / 2 - field.x - field.width / 2),
+  ).toBeLessThan(1);
   await picker.click();
   await expect(page.getByRole("option")).toHaveCount(13);
   const logoGrid = page.getByRole("listbox", { name: "Company logo" });

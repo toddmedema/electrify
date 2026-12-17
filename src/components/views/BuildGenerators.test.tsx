@@ -127,6 +127,21 @@ it("keeps a forest maximum separate from the open catalogue", () => {
   expect(pick).toHaveBeenCalledWith(expect.objectContaining({ peakW: 20e6 }));
 });
 
+it("lets Delhi Summer size a 500 MW generator despite the Biomass cap", () => {
+  const game = createGame({ scenarioId: 115, seed: 611 });
+  render(
+    <BuildGenerators
+      game={game}
+      onBack={jest.fn()}
+      onBuildGenerator={jest.fn()}
+    />,
+  );
+  const slider = screen.getByRole("slider", { name: "Generator capacity" });
+  fireEvent.change(slider, { target: { value: String(wToSliderTick(500e6)) } });
+  expect(slider).toHaveAttribute("aria-valuetext", "500MW");
+  expect(buildOption("Biomass")).toHaveTextContent("50MW technology limit");
+});
+
 it("keeps the Biomass limit separate from the available Hydro sites", () => {
   const game = coopSites();
   expect(multiplayerHydroAvailability(game, 1e6).remaining).toHaveLength(0);
@@ -145,15 +160,15 @@ it("keeps the Biomass limit separate from the available Hydro sites", () => {
     />,
   );
   const slider = screen.getByRole("slider", { name: "Generator capacity" });
-  expect(slider).toHaveAttribute("max", "12");
+  expect(Number(slider.getAttribute("max"))).toBeGreaterThan(13);
   fireEvent.change(slider, { target: { value: "14" } });
-  expect(slider).toHaveAttribute("aria-valuetext", "40MW");
+  expect(slider).toHaveAttribute("aria-valuetext", "60MW");
   expect(buildOption("Biomass")).toHaveTextContent("50MW technology limit");
   expect(buildOption("Solar")).toHaveTextContent("depends on site");
   fireEvent.click(
     screen.getByRole("button", { name: "Use max size for Biomass" }),
   );
-  expect(slider).toHaveAttribute("aria-valuetext", "40MW");
+  expect(slider).toHaveAttribute("aria-valuetext", "60MW");
   expect(buildOption("Biomass")).not.toHaveTextContent("technology limit");
   fireEvent.click(
     screen.getByRole("button", { name: "Select site for Biomass" }),
@@ -163,9 +178,9 @@ it("keeps the Biomass limit separate from the available Hydro sites", () => {
   );
 });
 
-it("clamps the shared picker at the Biomass limit without prompting a resize", () => {
+it("keeps the Biomass limit on its card when larger generators are available", () => {
   const game = coopSites();
-  // Exhaust the smaller Hydro sites so Biomass sets the shared maximum.
+  // Exhaust the smaller Hydro sites to isolate the Biomass limit.
   occupyHydroSites(
     game,
     coopHydro(game).remaining.map(({ id }) => id),
@@ -187,15 +202,13 @@ it("clamps the shared picker at the Biomass limit without prompting a resize", (
   fireEvent.change(screen.getByRole("slider", { name: "Generator capacity" }), {
     target: { value: String(wToSliderTick(60e6)) },
   });
-  // The 60 MW request stops at the catalog's 50 MW maximum, so the biomass card sits at its
-  // technology limit rather than past it.
   expect(
     screen.getByRole("slider", { name: "Generator capacity" }),
-  ).toHaveAttribute("aria-valuetext", "50MW");
-  expect(buildOption("Biomass")).not.toHaveTextContent("technology limit");
-  expect(buildOption("Biomass")).not.toHaveTextContent(
-    "Lower Power to select a site.",
-  );
+  ).toHaveAttribute("aria-valuetext", "60MW");
+  expect(buildOption("Biomass")).toHaveTextContent("50MW technology limit");
+  expect(
+    screen.getByRole("button", { name: "Use max size for Biomass" }),
+  ).toBeEnabled();
 });
 
 it("explains whether technology or the site sets the build limit", () => {
