@@ -376,18 +376,24 @@ function paint(c: CanvasRenderingContext2D, t: number, dark: boolean) {
   // Soft atmospheric veil local to the menu
   c.setTransform(w / 1280, 0, 0, h / 720, 0, 0);
   const base = dark ? "#0c1424" : "#f8fbff";
-  const veil = c.createLinearGradient(0, 0, 1280, 0);
-  const inner = Math.min(0.295, 128 / w);
-  for (const direction of [-1, 1]) {
-    veil.addColorStop(0.5 + direction * inner, base + (w < 600 ? "da" : "f3"));
-    veil.addColorStop(0.5 + (direction * (inner + 0.5)) / 2, base + "00");
+  function mist(y: number, rx: number, ry: number, alpha: number) {
+    c.save();
+    c.translate(640, y);
+    c.scale(rx, ry);
+    const veil = c.createRadialGradient(0, 0, 0, 0, 0, 1);
+    veil.addColorStop(0, base);
+    veil.addColorStop(0.38, base + "ed");
+    veil.addColorStop(0.7, base + "70");
+    veil.addColorStop(1, base + "00");
+    c.globalAlpha = alpha;
+    rect(veil, -1, -1, 2, 2);
+    c.restore();
   }
-  rect(veil, 0, 0, 1280, 720);
-  const top = c.createRadialGradient(640, 94, 20, 640, 94, 460);
-  top.addColorStop(0, base);
-  top.addColorStop(0.6, base + "cb");
-  top.addColorStop(1, base + "00");
-  rect(top, 0, 0, 1280, 720);
+  const phone = w < 600;
+  mist(367, phone ? 705 : 355, phone ? 277 : 325, 0.95);
+  mist(163, phone ? 990 : 538, phone ? 106 : 214, 0.98);
+  if (phone) mist(428, 550, 98, 0.94);
+  mist(674, phone ? 1360 : 498, phone ? 158 : 122, 1);
 }
 export function Valley({ dark }: { dark: boolean }) {
   const ref = useRef<HTMLCanvasElement>(null);
@@ -403,8 +409,9 @@ export function Valley({ dark }: { dark: boolean }) {
     function render() {
       if (!canvas || !c) return;
       cancelAnimationFrame(id);
-      if (canvas.width !== innerWidth) canvas.width = innerWidth;
-      if (canvas.height !== innerHeight) canvas.height = innerHeight;
+      if (canvas.width !== window.innerWidth) canvas.width = window.innerWidth;
+      if (canvas.height !== window.innerHeight)
+        canvas.height = window.innerHeight;
       paint(
         c,
         seek ?? (reduce.matches ? 7 : (performance.now() - start) / 1000),
