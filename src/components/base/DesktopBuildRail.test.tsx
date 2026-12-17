@@ -1237,3 +1237,42 @@ it.each(["Generators", "Storage"])(
     );
   },
 );
+
+it("resizes a mounted Hydro shortcut from the rail", () => {
+  const { game, memory, container } = show(
+    undefined,
+    undefined,
+    undefined,
+    103,
+  );
+  const onPickSite = jest.fn();
+  const { container: menu } = render(
+    <GameToolMemoryContext.Provider value={memory}>
+      <BuildGenerators
+        game={game}
+        onBack={jest.fn()}
+        onBuildGenerator={jest.fn()}
+        onPickSite={onPickSite}
+      />
+    </GameToolMemoryContext.Provider>,
+  );
+  const catalogue = within(menu);
+  const slider = catalogue.getByRole("slider");
+  fireEvent.change(slider, { target: { value: wToSliderTick(5e6) } });
+  fireEvent.click(
+    catalogue.getByRole("button", { name: "Use max size for Hydro" }),
+  );
+  fireEvent.click(
+    within(container).getByRole("button", { name: /^Generators:/ }),
+  );
+  const rail = within(container).getByRole("slider");
+  expect(rail).toHaveValue(String(wToSliderTick(5e6)));
+  fireEvent.change(rail, { target: { value: wToSliderTick(7e6) } });
+  expect(slider).toHaveValue(String(wToSliderTick(7e6)));
+  fireEvent.click(
+    catalogue.getByRole("button", { name: "Select site for Hydro" }),
+  );
+  expect(onPickSite).toHaveBeenCalledWith(
+    expect.objectContaining({ name: "Hydro", peakW: 7e6 }),
+  );
+});
