@@ -122,10 +122,38 @@ test("window defaults to the forecast peak and only a fresh preview can schedule
   const worker = workers[workers.length - 1];
   expect(worker.postMessage).toHaveBeenCalledWith(
     expect.objectContaining({
-      change: { id: "timeOfUse", tier: "On", month: 1, startHour: 22 },
+      change: {
+        id: "timeOfUse",
+        tier: "On",
+        month: 1,
+        startHour: 22,
+        touIncreasePercent: 30,
+      },
     }),
   );
+  const slider = screen.getByRole("slider", { name: "TOU rate increase" });
+  fireEvent.change(slider, { target: { value: "60" } });
   act(() => worker.onmessage!({ data: { result } }));
+  expect(apply).toBeDisabled();
+  act(() => jest.advanceTimersByTime(250));
+  const latest = workers[workers.length - 1];
+  const change = {
+    id: "timeOfUse",
+    tier: "On",
+    month: 1,
+    startHour: 22,
+    touIncreasePercent: 60,
+  } as const;
+  expect(latest.postMessage).toHaveBeenCalledWith(
+    expect.objectContaining({ change }),
+  );
+  const estimate = previewPolicy(game, change, 1);
+  estimate.before.customers = 6600;
+  estimate.after.customers = 6521;
+  act(() => latest.onmessage!({ data: { result: estimate } }));
+  expect(
+    screen.getByRole("row", { name: /Customers\/month/ }),
+  ).toHaveTextContent("-79 (-1.2%)");
   fireEvent.click(apply);
   expect(
     store.getState().game.policies!.programs.timeOfUse.pending!.startHour,
@@ -136,6 +164,9 @@ test("window defaults to the forecast peak and only a fresh preview can schedule
     }),
   );
   expect(screen.getByLabelText("Daily window")).toHaveValue("22");
+  expect(screen.getByRole("slider", { name: "TOU rate increase" })).toHaveValue(
+    "60",
+  );
   expect(
     screen.queryByRole("button", { name: "Update next month" }),
   ).not.toBeInTheDocument();
@@ -410,7 +441,9 @@ test("a scheduled operating change is named in the card and cancelled from the f
     }),
   );
   // The card names the scheduled change instead of leaving it to inference.
-  expect(screen.getByText("Turns on Feb 2020 · 17:00–21:00")).toBeVisible();
+  expect(
+    screen.getByText("Turns on Feb 2020 · 17:00–21:00 · +30%"),
+  ).toBeVisible();
   fireEvent.click(
     screen.getByRole("button", { name: "Cancel scheduled change" }),
   );

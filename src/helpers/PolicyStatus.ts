@@ -9,6 +9,7 @@ import {
   buildoutMonthsDone,
   isOperatingPolicy,
   programCustomers,
+  touIncrease,
 } from "./Policies";
 import { policyWindowLabel } from "./PolicyWindow";
 import {
@@ -66,6 +67,8 @@ export function pendingLabel(
   const pending = program.pending;
   if (!pending) return undefined;
   const when = labelMonth(game, pending.month);
+  if (id === "timeOfUse" && pending.tier === "On")
+    return `${program.tier === "On" ? "Changes" : "Turns on"} ${when} · ${policyWindowLabel(pending.startHour ?? 17)} · +${touIncrease(pending)}%`;
   if (isOperatingPolicy(id) || isFlexibilityPolicy(id))
     return pending.tier === "Off"
       ? `Turns off ${when}`

@@ -140,6 +140,8 @@ export function policySignature(game: GameType): string {
           program.pending?.tier,
           program.startHour,
           program.pending?.startHour,
+          program.touIncreasePercent,
+          program.pending?.touIncreasePercent,
           program.pending?.month,
         ];
       }),
