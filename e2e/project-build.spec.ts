@@ -419,6 +419,10 @@ test("reviews a connection and project from the same tile", async ({
   await expect(
     surface.getByRole("heading", { name: /MW Wind \+ Connection$/ }),
   ).toBeVisible();
+  await expect(surface.locator(".projectImpact .uplot")).toHaveCSS(
+    "background-color",
+    "rgba(0, 0, 0, 0)",
+  );
   const cash = surface.getByRole("button", { name: "Cash", exact: true });
   await expect(cash).toBeVisible();
   await expect(cash).toBeEnabled();
@@ -466,6 +470,10 @@ test("plans a project from a connected tile inspector", async ({ page }) => {
   await expect(
     surface.getByRole("button", { name: "With cash", exact: true }),
   ).toBeHidden();
+  await expect(surface.locator(".projectImpact .uplot")).toHaveCSS(
+    "background-color",
+    "rgba(0, 0, 0, 0)",
+  );
   const forecast = surface.getByText("Month-end cash", { exact: true });
   await forecast.click();
   await expect(
