@@ -83,7 +83,7 @@ export function useBuildSize(
     (next: React.SetStateAction<number>) => {
       const current = (memory.get(key) as number | undefined) ?? fallback;
       const value = typeof next === "function" ? next(current) : next;
-      if (value === current) return;
+      // Home or a wheel step at the limit still replaces an exact shortcut.
       memory.set(key, value);
       for (const name of memory.keys()) {
         if (name.startsWith(overrides)) memory.delete(name);
