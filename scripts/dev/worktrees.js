@@ -38,6 +38,19 @@ function physicalPath(target) {
   }
 }
 
+function canonicalRoot(root) {
+  const directory = worktreesRoot(root);
+  const stat = fs.lstatSync(directory, { throwIfNoEntry: false });
+  if (stat && (!stat.isDirectory() || fs.realpathSync(directory) !== directory))
+    throw new Error(`Refusing redirected worktrees directory: ${directory}`);
+  return directory;
+}
+
+function checkoutIdentity(directory) {
+  const stat = fs.lstatSync(directory, { throwIfNoEntry: false, bigint: true });
+  return stat && [stat.dev, stat.ino, stat.birthtimeNs].join("/");
+}
+
 function slugify(value) {
   const slug = String(value || "").trim();
   if (
@@ -127,7 +140,7 @@ function lastTouchedAt(directory) {
 // Keep the short-lived lock outside the checkout: Git deletes ignored files
 // during removal. Both operations must hold it until their last filesystem change.
 // A sandboxed task may be unable to create anything beside its checkout, so a claim
-// passes `unlockable` to continue without the lock. Removal never does.
+// uses its prepared lease as an intent marker before checking the sibling again.
 function withWorktreeLock(directory, action, busy, unlockable) {
   const target = physicalPath(directory);
   const lock = path.join(
@@ -139,13 +152,33 @@ function withWorktreeLock(directory, action, busy, unlockable) {
   } catch (error) {
     if (error.code === "EEXIST" || fs.existsSync(lock)) return busy(lock);
     if (unlockable && ["EACCES", "EPERM", "EROFS"].includes(error.code))
-      return unlockable();
+      return unlockable(lock);
     throw error;
   }
   try {
     return action();
   } finally {
     fs.rmdirSync(lock);
+  }
+}
+
+const CLAIM_PREFIX = "task-";
+
+// Check intent before the lease. A sandboxed claimant atomically renames
+// its staging directory to development-task, so one or the other is visible
+// once it has observed that the sibling lock was absent.
+function claimInProgress(directory) {
+  try {
+    return fs
+      .readdirSync(path.join(directory, ".tmp"))
+      .some(
+        (name) =>
+          name.startsWith(CLAIM_PREFIX) &&
+          /^[0-9a-f-]{36}$/.test(name.slice(CLAIM_PREFIX.length)),
+      );
+  } catch (error) {
+    if (error.code === "ENOENT") return false;
+    throw error;
   }
 }
 
@@ -185,11 +218,14 @@ function hasUnreferencedHead(root, entry) {
 
 function createWorktree(options = {}) {
   const root = physicalPath(options.root || process.cwd());
-  if (!fs.existsSync(path.join(root, ".git")))
-    throw new Error(`${root} is not a git checkout.`);
+  const checkout = checkoutIdentity(root);
+  const metadata = fs.statSync(path.join(root, ".git"), {
+    throwIfNoEntry: false,
+  });
+  if (!metadata) throw new Error(`${root} is not a git checkout.`);
   const slug = slugify(options.slug);
   const branch = options.branch || slug;
-  const target = path.resolve(worktreesRoot(root), slug);
+  const target = path.resolve(canonicalRoot(root), slug);
   if (fs.existsSync(target))
     throw new Error(
       `${target} already exists. Choose another name or remove it first.`,
@@ -200,14 +236,44 @@ function createWorktree(options = {}) {
       `Branch ${branch} already exists, so --base ${options.base} would be ignored. Drop --base to check it out, or choose another --branch.`,
     );
   const base = reuse ? null : options.base || "HEAD";
-  fs.mkdirSync(path.dirname(target), { recursive: true });
-  git(
-    root,
-    reuse
-      ? ["worktree", "add", target, branch]
-      : ["worktree", "add", "-b", branch, target, base],
-  );
-  return { root, path: target, branch, base, slug };
+  const busy = (lock) => {
+    throw new Error("Checkout claim or cleanup in progress at " + lock);
+  };
+  const create = () => {
+    if (
+      checkoutIdentity(root) !== checkout ||
+      !fs.existsSync(path.join(root, ".git"))
+    )
+      throw new Error("Checkout changed during creation");
+    const directory = canonicalRoot(root);
+    try {
+      fs.mkdirSync(directory);
+    } catch (error) {
+      if (error.code !== "EEXIST") throw error;
+    }
+    canonicalRoot(root);
+    return withWorktreeLock(
+      target,
+      () => {
+        canonicalRoot(root);
+        if (fs.lstatSync(target, { throwIfNoEntry: false }))
+          throw new Error(`${target} already exists.`);
+        git(
+          root,
+          reuse
+            ? ["worktree", "add", target, branch]
+            : ["worktree", "add", "-b", branch, target, base],
+        );
+        return { root, path: target, branch, base, slug };
+      },
+      busy,
+    );
+  };
+  // The main checkout cannot be removed. For a linked parent hold its
+  // cleanup lock until Git has registered the new child.
+  return metadata.isDirectory()
+    ? create()
+    : withWorktreeLock(root, create, busy);
 }
 
 function containsPath(parent, child) {
@@ -230,27 +296,62 @@ function cleanWorktrees(options = {}) {
   // From a subdirectory, another tool's `worktrees/` would pass for the canonical root.
   if (!fs.existsSync(path.join(root, ".git")))
     throw new Error(`${root} is not a git checkout.`);
-  const canonical = physicalPath(worktreesRoot(root));
+  const canonical = canonicalRoot(root);
   const cutoff = now - olderThanHours * 3600 * 1000;
   const removed = [];
   const kept = [];
   const failed = [];
   // Git can remove ignored nested checkouts along with their parent. Protect
   // ancestors for this entire pass, regardless of the order Git lists them.
-  const entries = listWorktrees(root).map((entry) => ({
-    ...entry,
-    target: physicalPath(entry.path),
-  }));
+  const unreadable = new Set();
+  function snapshot() {
+    return listWorktrees(root).map((entry) => {
+      try {
+        const target = physicalPath(entry.path);
+        return { ...entry, target, identity: checkoutIdentity(target) };
+      } catch (error) {
+        if (!unreadable.has(entry.path))
+          failed.push({ path: entry.path, reason: error.message });
+        unreadable.add(entry.path);
+        // Keep lexical ancestry and the closest resolvable prefix even when
+        // the registration is reached through an alias.
+        let prefix = path.dirname(entry.path);
+        while (path.dirname(prefix) !== prefix) {
+          try {
+            return {
+              ...entry,
+              target: path.resolve(entry.path),
+              prefix: fs.realpathSync(prefix),
+            };
+          } catch {
+            prefix = path.dirname(prefix);
+          }
+        }
+        return { ...entry, target: path.resolve(entry.path) };
+      }
+    });
+  }
+  function hasChild(entries, target) {
+    return entries.some(
+      (other) =>
+        containsPath(target, other.target) ||
+        containsPath(target, other.path) ||
+        (other.prefix &&
+          (other.prefix === target || containsPath(target, other.prefix))),
+    );
+  }
+  const entries = snapshot();
   const clean = (entry) => {
+    if (unreadable.has(entry.path)) return;
     const { target } = entry;
     const keep = (reason) => kept.push({ path: target, reason });
     if (target === root) return keep("main checkout");
     if (!containsPath(canonical, target))
       return keep("not under the canonical worktrees root");
     if (entry.locked) return keep("locked by Git");
-    if (entries.some((other) => containsPath(target, other.target)))
+    if (hasChild(entries, target))
       return keep("contains a registered worktree");
-    const present = fs.existsSync(target);
+    const present = Boolean(entry.identity);
     if (present && !fs.existsSync(path.join(target, ".git")))
       return keep("existing directory without .git");
     if (!present && !fs.existsSync(path.dirname(target)))
@@ -259,19 +360,34 @@ function cleanWorktrees(options = {}) {
       if (hasDevelopmentLease(target))
         return keep("reserved by a development task");
       if (hasUncommittedChanges(target)) return keep("uncommitted changes");
-      if (lastTouchedAt(target) >= cutoff)
-        return keep(`touched in the last ${olderThanHours} hours`);
     }
     withWorktreeLock(
       target,
       () => {
-        const latest = listWorktrees(root).find(
-          (other) => other.path === entry.path,
-        );
-        if (!latest || present !== fs.existsSync(target))
+        canonicalRoot(root);
+        const fresh = snapshot();
+        const latest = fresh.find((other) => other.path === entry.path);
+        if (unreadable.has(entry.path)) return;
+        if (
+          !latest ||
+          latest.target !== target ||
+          latest.identity !== entry.identity ||
+          latest.branch !== entry.branch ||
+          latest.head !== entry.head
+        )
           return keep("checkout changed during cleanup");
+        if (latest.locked) return keep("locked by Git");
+        if (hasChild(fresh, target))
+          return keep("contains a registered worktree");
+        if (present && !fs.existsSync(path.join(target, ".git")))
+          return keep("existing directory without .git");
+        if (claimInProgress(target)) return keep("claim in progress");
         if (hasDevelopmentLease(target))
           return keep("reserved by a development task");
+        if (present && lastTouchedAt(target) >= cutoff)
+          return keep(`touched in the last ${olderThanHours} hours`);
+        if (present && hasUncommittedChanges(target))
+          return keep("uncommitted changes");
         if (hasUnreferencedHead(root, latest))
           return keep("detached HEAD has commits on no branch or tag");
         // A repository-wide prune would also forget unrelated checkouts. Git's own
@@ -310,6 +426,8 @@ function cleanWorktrees(options = {}) {
 }
 
 module.exports = {
+  CLAIM_PREFIX,
+  checkoutIdentity,
   branchExists,
   cleanWorktrees,
   createWorktree,

@@ -3,11 +3,12 @@
 ## Set up and reserve a checkout
 
 Follow the [README](../README.md#run-locally) for Node 26, Git LFS, and initial setup.
-Run `npm ci` in a fresh checkout and when the lockfile changes. Reuse that install while it
-matches. Before editing, reserve the checkout with `npm run task -- claim`. Codex uses its chat
-ID automatically. Other tools can set `ELECTRIFY_TASK_ID` or pass an ID to both the claim and
-release commands. Use another worktree if the checkout is already claimed. Run
-`npm run task -- status` to see the owner and `npm run task -- release` when finished.
+Reserve the checkout with `npm run task -- claim` before installing dependencies or editing
+files, including when reusing a linked checkout. The task command works before installation.
+Codex uses its chat ID automatically. Other tools can set `ELECTRIFY_TASK_ID` or pass an ID to
+both claim and release. If the claim fails, use another checkout. After a successful claim,
+run `npm ci` in a fresh checkout and whenever the lockfile changes. Reuse a matching install.
+Run `npm run task -- status` to see the owner and `npm run task -- release` when finished.
 
 Agent worktrees live under the git-ignored `worktrees/` directory inside the checkout, never in
 a sibling folder or a home directory, so they inherit the checkout's workspace access and never
@@ -21,11 +22,13 @@ runs in. It removes a worktree that is unclaimed, has no uncommitted changes and
 touched in over 48 hours, along with its ignored files, such as `.env.local`. It keeps a detached
 worktree whose commits are on no branch or tag, and never deletes branches.
 
-Claims and cleanup briefly lock a linked checkout using an empty sibling directory
+Creation, claims and cleanup briefly lock a linked checkout using an empty sibling directory
 named `.<checkout-name>.electrify-lock`. If a command reports a busy checkout, retry
 after the other command finishes. If an interrupted command left a lock behind,
-confirm that no claim or cleanup is running before using `rmdir` on that exact empty
-lock directory.
+confirm that no creation, claim or cleanup is running before using `rmdir` on that exact empty
+lock directory. When a sandbox blocks sibling writes, the claim stages its owner in
+`.tmp/task-<uuid>` and checks for the lock before publishing. Cleanup skips a checkout
+while that staging directory exists.
 
 Claims persist across commands and interrupted chats. To recover an abandoned
 checkout, first confirm that its task has finished, then run

@@ -3,6 +3,8 @@ const path = require("node:path");
 const { createHash, randomUUID } = require("node:crypto");
 const { readOwner, removeOwner, queueStatus } = require("./coordination");
 const {
+  CLAIM_PREFIX,
+  checkoutIdentity,
   cleanWorktrees,
   createWorktree,
   listWorktrees,
@@ -26,18 +28,23 @@ function claimTask(root = process.cwd(), id = taskId()) {
   if (current?.task === id) return current;
   // Main checkouts cannot be removed by worktree cleanup and may have a
   // read-only parent. A linked checkout has a .git file instead.
+  const metadata = fs.statSync(path.join(root, ".git"), {
+    throwIfNoEntry: false,
+  });
+  if (metadata?.isDirectory()) return publishClaim(root, id, directory);
+  const original = checkoutIdentity(root);
+  const validateCheckout = () => {
+    if (
+      !original ||
+      checkoutIdentity(root) !== original ||
+      (metadata && !fs.statSync(path.join(root, ".git")).isFile())
+    )
+      throw new Error("Checkout changed during claim");
+  };
   const publish = () => {
-    // A cleaner may have finished before we took the lock. Do not let
-    // recursive lease creation bring back a deleted checkout.
-    fs.statSync(root);
+    validateCheckout();
     return publishClaim(root, id, directory);
   };
-  if (
-    fs
-      .statSync(path.join(root, ".git"), { throwIfNoEntry: false })
-      ?.isDirectory()
-  )
-    return publish();
   const busy = (lock) => {
     throw new Error(
       "Checkout claim or cleanup in progress at " +
@@ -45,10 +52,17 @@ function claimTask(root = process.cwd(), id = taskId()) {
         ". Retry when it finishes.",
     );
   };
-  return withWorktreeLock(root, publish, busy, publish);
+  return withWorktreeLock(root, publish, busy, (lock) =>
+    publishClaim(root, id, directory, () => {
+      // Intent is visible before checking for a cleaner. Never interpret a
+      // permission error as absence, or publish in a replacement checkout.
+      if (fs.lstatSync(lock, { throwIfNoEntry: false })) busy(lock);
+      validateCheckout();
+    }),
+  );
 }
 
-function publishClaim(root, id, directory) {
+function publishClaim(root, id, directory, validate) {
   const token = createHash("sha256").update(id).digest("hex");
   const owner = {
     token,
@@ -56,10 +70,19 @@ function publishClaim(root, id, directory) {
     cwd: root,
     startedAt: new Date().toISOString(),
   };
-  const prepared = path.join(root, ".tmp", `task-${randomUUID()}`);
-  fs.mkdirSync(prepared, { recursive: true });
-  fs.writeFileSync(path.join(prepared, `${token}.json`), JSON.stringify(owner));
+  const prepared = path.join(root, ".tmp", CLAIM_PREFIX + randomUUID());
   try {
+    fs.mkdirSync(path.dirname(prepared));
+  } catch (error) {
+    if (error.code !== "EEXIST") throw error;
+  }
+  fs.mkdirSync(prepared);
+  try {
+    validate?.();
+    fs.writeFileSync(
+      path.join(prepared, `${token}.json`),
+      JSON.stringify(owner),
+    );
     fs.renameSync(prepared, directory);
     return owner;
   } catch (error) {
