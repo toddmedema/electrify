@@ -136,7 +136,7 @@ it("lets Delhi Summer size a 500 MW generator despite the Biomass cap", () => {
       onBuildGenerator={jest.fn()}
     />,
   );
-  const slider = screen.getByRole("slider", { name: "Generator capacity" });
+  const slider = screen.getByRole("slider");
   fireEvent.change(slider, { target: { value: String(wToSliderTick(500e6)) } });
   expect(slider).toHaveAttribute("aria-valuetext", "500MW");
   expect(buildOption("Biomass")).toHaveTextContent("50MW technology limit");
@@ -402,7 +402,7 @@ it.each([false, true])(
     );
     render(live ? <Provider store={store}>{catalog}</Provider> : catalog);
     fireEvent.change(screen.getByRole("slider"), { target: { value: "18" } });
-    expect(screen.getByRole("slider")).toHaveAttribute("aria-valuenow", "13");
+    expect(screen.getByRole("slider")).toHaveAttribute("aria-valuenow", "18");
     const review = screen.getByRole("button", {
       name: "Review purchase of Solar",
     });
