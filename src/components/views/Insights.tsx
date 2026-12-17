@@ -1103,9 +1103,15 @@ export default class Insights extends React.Component<Props, State> {
           month - previousState.viewportMonth,
         ),
       );
+    // A held month did not advance with the clock. Start following from here on release.
+    const released =
+      previousProps.planningMonth !== undefined &&
+      previousProps.planningMonth !== this.props.planningMonth &&
+      rangesEqual(viewport, monthWindow(previousProps.planningMonth));
     if (
-      !rangesEqual(viewport, previousState.viewport) &&
-      !automaticallyAdvanced &&
+      (released ||
+        (!rangesEqual(viewport, previousState.viewport) &&
+          !automaticallyAdvanced)) &&
       !(saved && saved.month === month && rangesEqual(saved.viewport, viewport))
     ) {
       this.props.onViewportChange?.({ viewport: [...viewport], month });

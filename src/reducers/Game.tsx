@@ -2797,18 +2797,14 @@ export function previewBuildComparison(
     ((target ?? game.date.monthsElapsed) + 1) * MINUTES_PER_MONTH,
     opening + (target === undefined ? 2 * MINUTES_PER_MONTH : 0) + TICK_MINUTES,
   );
-  const forecast = (
-    plan: GameType,
-    observe?: ForecastObserver,
-    until = end,
-  ) => {
+  const forecast = (plan: GameType, observe?: ForecastObserver) => {
     const now = getTimeFromTimeline(plan.date.minute, plan.timeline);
     if (!now) throw new Error("No current simulation tick");
     return generateForecastTimeline(
       plan,
       now.cash,
       now.customers,
-      Math.ceil((until - plan.date.minute) / TICK_MINUTES) + 1,
+      Math.ceil((end - plan.date.minute) / TICK_MINUTES) + 1,
       TICK_MINUTES,
       observe,
     );
@@ -2855,7 +2851,8 @@ export function previewBuildComparison(
     month,
     commissionedMinute,
     financed,
-    baseline: outcome(forecast(game, undefined, close)),
+    // Commitment can depend on a restart beyond the selected month.
+    baseline: outcome(forecast(game)),
     proposed: outcome(projectTicks),
   };
 }

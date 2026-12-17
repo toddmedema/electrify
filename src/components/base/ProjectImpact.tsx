@@ -64,6 +64,8 @@ export default function ProjectImpact({
   // Pausing takes a new snapshot at the exact purchase time and balance.
   const revision = JSON.stringify([
     signature(game),
+    territoryId,
+    tileId,
     game.interestRate,
     game.multiplayer?.tileOwners,
     game.multiplayer?.territorial?.claims.length,
