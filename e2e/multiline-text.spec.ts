@@ -206,30 +206,31 @@ for (const theme of ["dark"] as const) {
             });
             // Exercise long currency prefixes and large denominations in the real phone layout.
             const total = payments.getByRole("row", { name: /^Total/ });
-            const amounts = total.getByRole("cell");
-            await amounts.first().evaluate(
-              (cell, text) => {
-                cell.textContent = text;
-              },
-              formatPurchasePrice(98_700_000_000, CURRENCIES.VND),
-            );
-            await amounts.last().evaluate(
-              (cell, text) => {
-                cell.textContent = text;
-              },
-              formatPurchasePrice(98_700_000_000, CURRENCIES.NZD),
-            );
-            await payments
+            const monthly = payments
               .getByRole("row", { name: /^Monthly payment/ })
               .getByRole("cell")
-              .last()
-              .evaluate(
-                (cell, text) => {
-                  cell.textContent = text;
-                },
-                formatMoneyConcise(8_760_000, CURRENCIES.MWK),
+              .last();
+            const setAmount = (cell: Element, text: string) => {
+              cell.textContent = text;
+            };
+            for (const currency of [
+              CURRENCIES.VND,
+              CURRENCIES.NZD,
+              CURRENCIES.MYR,
+            ]) {
+              await total
+                .getByRole("cell")
+                .first()
+                .evaluate(
+                  setAmount,
+                  formatPurchasePrice(98_700_000_000, currency),
+                );
+              await monthly.evaluate(
+                setAmount,
+                formatMoneyConcise(8_760_000, currency),
               );
-            await expectTextToFit(payments.getByRole("cell"));
+              await expectTextToFit(payments.getByRole("cell"));
+            }
             await expect(
               payments.getByRole("rowheader", { name: "Due now" }),
             ).toHaveCSS("font-weight", "400");
