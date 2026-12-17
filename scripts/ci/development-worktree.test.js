@@ -642,3 +642,175 @@ test("cleanup refuses to treat a subdirectory as the checkout root", (t) => {
   );
   assert.ok(fs.existsSync(target));
 });
+
+for (const phase of ["prepare", "publish"]) {
+  test(`sandbox claim cannot lose or recreate its checkout during ${phase}`, (t) => {
+    const root = fixture(t);
+    const target = createWorktree({ root, slug: "sandbox" }).path;
+    const lock = path.join(path.dirname(target), ".sandbox.electrify-lock");
+    const mkdir = fs.mkdirSync,
+      rename = fs.renameSync;
+    let paused = false;
+    function race() {
+      paused = true;
+      const report = cleanWorktrees({ root, now: Date.now() + 3 * DAY });
+      assert.deepEqual(report.failed, []);
+    }
+    t.mock.method(fs, "mkdirSync", (dir, options) => {
+      if (!paused && dir === lock)
+        throw Object.assign(new Error("denied"), { code: "EPERM" });
+      if (!paused && phase === "prepare" && dir.startsWith(target + path.sep))
+        race();
+      return mkdir(dir, options);
+    });
+    t.mock.method(fs, "renameSync", (from, to) => {
+      if (
+        phase === "publish" &&
+        to === path.join(target, ".tmp", "development-task")
+      )
+        race();
+      return rename(from, to);
+    });
+    let owner;
+    try {
+      owner = claimTask(target, "sandbox");
+    } catch (error) {
+      assert.equal(error.code, "ENOENT");
+    }
+    assert.ok(paused);
+    if (phase === "publish") assert.equal(owner?.task, "sandbox");
+    assert.equal(registered(root, target), Boolean(owner));
+    assert.equal(fs.existsSync(target), Boolean(owner));
+    if (owner) {
+      assert.ok(fs.existsSync(path.join(target, ".git")));
+      assert.ok(hasDevelopmentLease(target));
+    }
+  });
+}
+
+for (const operation of ["clean", "create"]) {
+  test(`${operation} rejects a redirected worktrees directory`, (t) => {
+    const root = fixture(t);
+    const foreign = path.join(physical(root), "outside", "foreign");
+    git(root, ["worktree", "add", "-b", "foreign", foreign]);
+    const marker = writeInstalled(foreign, "keep");
+    fs.symlinkSync(path.dirname(foreign), worktreesRoot(root), "junction");
+    assert.throws(
+      () =>
+        operation === "clean"
+          ? cleanWorktrees({ root, now: Date.now() + 3 * DAY })
+          : createWorktree({ root, slug: "new" }),
+      /worktrees/,
+    );
+    assert.ok(registered(root, foreign));
+    assert.equal(fs.readFileSync(marker, "utf8"), "module\n");
+    assert.ok(!fs.existsSync(path.join(path.dirname(foreign), "new")));
+  });
+}
+
+function beforeLock(t, target, action) {
+  const mkdir = fs.mkdirSync;
+  const lock = path.join(
+    path.dirname(target),
+    "." + path.basename(target) + ".electrify-lock",
+  );
+  let called = false;
+  t.mock.method(fs, "mkdirSync", (dir, options) => {
+    if (dir === lock && !called) {
+      called = true;
+      action();
+    }
+    return mkdir(dir, options);
+  });
+  t.after(() => assert.ok(called));
+}
+
+test("cleanup refreshes nested registrations before removing a parent", (t) => {
+  const root = fixture(t);
+  const parent = createWorktree({ root, slug: "outer" }).path;
+  let child;
+  beforeLock(t, parent, () => {
+    child = createWorktree({ root: parent, slug: "inner" }).path;
+    claimTask(child, "child-owner");
+    fs.writeFileSync(path.join(child, "tracked.txt"), "draft");
+  });
+  const report = cleanWorktrees({ root, now: Date.now() + 3 * DAY });
+  assert.deepEqual(report.failed, []);
+  assert.deepEqual(report.removed, []);
+  assert.ok(
+    registered(root, parent) &&
+      registered(root, child) &&
+      hasDevelopmentLease(child),
+  );
+  assert.equal(
+    fs.readFileSync(path.join(child, "tracked.txt"), "utf8"),
+    "draft",
+  );
+});
+
+for (const lock of ["parent", "target"]) {
+  test(`nested creation respects the ${lock} cleanup lock`, (t) => {
+    const root = fixture(t);
+    const parent = createWorktree({ root, slug: "outer" }).path;
+    const target = path.join(worktreesRoot(parent), "inner");
+    const locked = lock === "parent" ? parent : target;
+    fs.mkdirSync(
+      path.join(
+        path.dirname(locked),
+        "." + path.basename(locked) + ".electrify-lock",
+      ),
+      { recursive: true },
+    );
+    assert.throws(
+      () => createWorktree({ root: parent, slug: "inner" }),
+      /in progress/,
+    );
+    assert.ok(!registered(root, target));
+  });
+}
+
+for (const change of ["replacement", "install", "claimed install"]) {
+  test(`cleanup preserves a fresh ${change} at lock acquisition`, (t) => {
+    const root = fixture(t);
+    const target = createWorktree({ root, slug: "idle" }).path;
+    ageDirectory(target, Date.now() - 3 * DAY);
+    let marker;
+    beforeLock(t, target, () => {
+      if (change === "replacement") {
+        assert.equal(cleanWorktrees({ root }).removed.length, 1);
+        createWorktree({ root, slug: "idle" });
+      }
+      if (change === "claimed install") claimTask(target, "installer");
+      marker = writeInstalled(target, "fresh");
+    });
+    const report = cleanWorktrees({ root });
+    assert.deepEqual(report.failed, []);
+    assert.deepEqual(report.removed, []);
+    assert.ok(registered(root, target));
+    assert.equal(fs.readFileSync(marker, "utf8"), "module\n");
+    if (change === "claimed install") assert.ok(hasDevelopmentLease(target));
+  });
+}
+
+test("an unreadable registration protects its parent without blocking siblings", (t) => {
+  const root = fixture(t);
+  const parent = createWorktree({ root, slug: "outer" }).path;
+  const child = createWorktree({ root: parent, slug: "inner" }).path;
+  const idle = createWorktree({ root, slug: "idle" }).path;
+  const real = fs.realpathSync;
+  t.mock.method(fs, "realpathSync", (dir, ...args) => {
+    if (dir === child)
+      throw Object.assign(new Error("denied"), { code: "EACCES" });
+    return real(dir, ...args);
+  });
+  const report = cleanWorktrees({ root, now: Date.now() + 3 * DAY });
+  assert.deepEqual(
+    report.failed.map((entry) => entry.path),
+    [child],
+  );
+  assert.deepEqual(
+    report.removed.map((entry) => entry.path),
+    [idle],
+  );
+  assert.ok(fs.existsSync(path.join(child, ".git")));
+});
