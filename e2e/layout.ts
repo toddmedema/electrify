@@ -292,7 +292,21 @@ export async function panToTerritoryMapTile(
     );
     // Center a wide stroke so both ends stay inside the map.
     const x = box.x + box.width / 2 - (wideDrag ? (dx * step) / 2 : 0);
-    const y = box.y + 40;
+    // The floating mission can cover the usual start on phones. Only drag
+    // from exposed map pixels, including when another panel covers the center.
+    const y = await viewport.evaluate((element, x) => {
+      const { top, height } = element.getBoundingClientRect();
+      return [
+        top + 40,
+        top + height / 2,
+        top + height / 3,
+        top + (height * 2) / 3,
+      ].find((y) =>
+        element.contains(element.ownerDocument.elementFromPoint(x, y)),
+      );
+    }, x);
+    if (y === undefined)
+      throw new Error("No exposed map point for the camera drag");
     await page.mouse.move(x, y);
     await page.mouse.down();
     // Cross the drag threshold even when the camera needs only a tiny correction.
@@ -349,6 +363,10 @@ export async function openMapProjectCatalogue(
     .getByRole("navigation", { name: "Game actions" })
     .getByRole("button", { name: "Build", exact: true })
     .click();
+  if ((await map.getAttribute("data-desktop-build-rail")) === "true") {
+    await expect(rail).toBeVisible();
+    return rail;
+  }
   const catalogue = map.locator(".tileWorkspaceSurface");
   await expect(
     catalogue.getByRole("heading", { name: "Build", exact: true }),

@@ -34,6 +34,7 @@ import { useTerritoryTilePurchases } from "./TerritoryTilePurchases";
 import ConceptIcon from "./ConceptIcon";
 import { MapProjectPanel } from "./MapPanelWindow";
 
+import ProjectFundingForecast from "./ProjectFundingForecast";
 import BuildPaymentComparison from "./BuildPaymentComparison";
 import BuildFacilities from "../views/BuildFacilities";
 import "./ProjectBuild.scss";
@@ -383,6 +384,17 @@ export default function ProjectBuild({
                   )}
                 </div>
               )}
+            {ready && payment && !startingGrid && game.tutorialStep < 0 && (
+              <ProjectFundingForecast
+                game={game}
+                facility={ready.facility}
+                tileId={candidate}
+                cash={availableCash}
+                liveCash={false}
+                cashDue={payment.cash.required}
+                loanDue={payment.loan.required}
+              />
+            )}
             {message && (
               <Alert severity="info" role="status">
                 {message}

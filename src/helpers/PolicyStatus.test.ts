@@ -85,7 +85,7 @@ describe("pendingLabel and choiceStatus", () => {
       pending: { tier: "On", month: 0, startHour: 18 },
     });
     expect(pendingLabel(game, "timeOfUse", scheduled)).toBe(
-      "Turns on Jan 2030 · 18:00–22:00",
+      "Turns on Jan 2030 · 18:00–22:00 · +30%",
     );
   });
 });

@@ -1,8 +1,29 @@
 import { reviewScreenshot } from "./review-screenshot";
+import { installLeaderboardFixture } from "./leaderboard-fixture";
 import { openPane } from "./layout";
 import { expectDialogToFit } from "./dialog-layout";
 import { expect, test } from "./fixtures";
 import { editSavedGame, readSavedGame } from "./save-fixture";
+
+test("scenario leaderboard aligns scores in both views", async ({ page }) => {
+  await installLeaderboardFixture(page, 1);
+  await page.goto("/?scenario=101");
+  const board = page.locator("#HighScores");
+  for (const expanded of [false, true]) {
+    if (expanded)
+      await page
+        .getByRole("button", { name: "View all scores", exact: true })
+        .click();
+    const score = board
+      .getByRole("row", { name: /Northern Wind/ })
+      .getByRole("cell", { name: "900", exact: true });
+    await expect(score).toBeVisible();
+    await expect(
+      board.getByRole("columnheader", { name: "Score", exact: true }),
+    ).toHaveCSS("text-align", "right");
+    await expect(score).toHaveCSS("text-align", "right");
+  }
+});
 
 for (const theme of ["light"] as const) {
   test(`scenario tool reflows and dismisses in ${theme} mode`, async ({
@@ -17,7 +38,7 @@ for (const theme of ["light"] as const) {
     await page.getByRole("button", { name: "Start game" }).click();
     // The dock's Scenario tool is the way into the full requirements
     const details = page
-      .locator("#navfooter:visible")
+      .locator("#appbar:visible")
       .getByRole("button", { name: "Scenario", exact: true })
       .first();
     const panel = page.getByRole("region", { name: "Scenario", exact: true });
@@ -148,7 +169,7 @@ test("scenario outlook flags insolvency with the first projected month-end", asy
   await openPane(
     panel,
     page
-      .locator("#navfooter:visible")
+      .locator("#appbar:visible")
       .getByRole("button", { name: "Scenario", exact: true })
       .first(),
   );
@@ -227,7 +248,7 @@ test("score outlook keeps its prediction and height while refreshing", async ({
   await openPane(
     panel,
     page
-      .locator("#navfooter")
+      .locator("#appbar:visible")
       .getByRole("button", { name: "Scenario", exact: true }),
   );
   const outlook = panel.getByRole("region", { name: "Score outlook" });

@@ -12,8 +12,16 @@ async function runPending(): Promise<void> {
   if (running) return;
   running = true;
   while (pending) {
-    const { requestId, kind, game, facility, territoryId, tileId, repower } =
-      pending;
+    const {
+      requestId,
+      kind,
+      game,
+      facility,
+      territoryId,
+      tileId,
+      repower,
+      comparison,
+    } = pending;
     pending = undefined;
     try {
       await loadSimulationData(game.location);
@@ -27,6 +35,7 @@ async function runPending(): Promise<void> {
           territoryId,
           tileId,
           repower,
+          comparison,
         ),
       });
     } catch (_error) {

@@ -1,3 +1,5 @@
+import { purchaseTerms } from "../../helpers/Financials";
+import { LOAN_MONTHS } from "../../Constants";
 import * as React from "react";
 import type {
   FacilityShoppingType,
@@ -21,6 +23,7 @@ import {
 } from "./OutlookForecast";
 import { createOutlookWorker } from "./OutlookWorkerClient";
 import { useWorkerRequest } from "./useWorkerRequest";
+import ProjectFundingForecast from "./ProjectFundingForecast";
 import DailySupplyMarginChart from "./DailySupplyMarginChart";
 import SupplyMarginComparisonChart from "./SupplyMarginComparisonChart";
 import type { DecisionImpactFactType } from "./DecisionImpactPreview";
@@ -119,17 +122,17 @@ export default function BuildPurchaseReviewDialog({
       concept: "supply",
       label: "Lowest supply margin",
       value: result
-        ? `${watts(minimum(result.before.monthlyMarginW))} → ${watts(minimum(result.after.monthlyMarginW))}`
+        ? `${watts(minimum(result.before.monthlyMarginW))} · ${watts(minimum(result.after.monthlyMarginW))}`
         : pendingValue,
-      detail: "1 year before vs after opening",
+      detail: "Year before · year after opening",
     },
     {
       concept: "blackout",
       label: "Unserved energy",
       value: result
-        ? `${energy(result.before.unservedWh)} → ${energy(result.after.unservedWh)}`
+        ? `${energy(result.before.unservedWh)} · ${energy(result.after.unservedWh)}`
         : pendingValue,
-      detail: "1 year before vs after opening",
+      detail: "Year before · year after opening",
     },
   ];
   return (
@@ -149,6 +152,39 @@ export default function BuildPurchaseReviewDialog({
             ? [...(purchase.extraFacts ?? []), ...impactFacts]
             : purchase.extraFacts
       }
+      preface={
+        <>
+          {purchase.preface}
+          {purchase.open &&
+            game &&
+            !startingGrid &&
+            game.tutorialStep < 0 &&
+            !purchase.hideFacts && (
+              <ProjectFundingForecast
+                game={game}
+                facility={facility}
+                territoryId={territoryId}
+                tileId={tileId}
+                cash={purchase.cash}
+                cashDue={
+                  purchase.cashDisabled
+                    ? undefined
+                    : purchase.buildCost + (purchase.cashOnlyFee ?? 0)
+                }
+                loanDue={
+                  purchase.cashOnly || purchase.loanDisabled
+                    ? undefined
+                    : purchaseTerms(
+                        purchase.buildCost,
+                        true,
+                        purchase.interestRate,
+                        purchase.loanMonths ?? LOAN_MONTHS,
+                      ).downpayment + (purchase.cashOnlyFee ?? 0)
+                }
+              />
+            )}
+        </>
+      }
       afterFacts={
         <>
           {purchase.afterFacts}
@@ -167,7 +203,7 @@ export default function BuildPurchaseReviewDialog({
                 )
               }
               periodLabel={(date) =>
-                `${date.month} ${date.year - 1} → ${date.month} ${date.year}`
+                `${date.month} ${date.year - 1} · ${date.month} ${date.year}`
               }
             />
           )}

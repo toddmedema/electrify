@@ -309,6 +309,7 @@ export type StoryActionTargetType =
   | { card: "FACILITIES"; facilityId: number; view?: never; fuel?: never }
   | {
       card: "INSIGHTS";
+      planningMonth?: number;
       eventKey?: string;
       layer?:
         | "FINANCES"
@@ -1597,13 +1598,15 @@ export interface PolicyProgramType {
   spent: number; // Cumulative program spending over the run.
   completedMonth?: number; // Last month a finished build-out installed upgrades.
   installs?: [month: number, share: number][]; // Cohorts preserve installation-year eligibility and equipment age.
-  pending?: { tier: PolicyTier; month: number; startHour?: number };
+  touIncreasePercent?: number;
+  pending?: Omit<PolicyChangeType, "id">;
 }
 export interface PoliciesType {
   month: number; // Last processed elapsed month; prevents duplicate enrollment and charges.
   programs: Record<PolicyId, PolicyProgramType>;
 }
 export interface PolicyChangeType {
+  touIncreasePercent?: number;
   id: PolicyId;
   tier: PolicyTier;
   month: number;
@@ -1989,6 +1992,7 @@ export interface SettingsType {
   theme: ThemeChoiceType;
   clockType?: ClockType;
   highQualityGraphics?: boolean;
+  reduceMotion?: boolean;
   autoPauseOnFacilityCompletion?: boolean;
   // Explicit device multiplier; absent in older fixtures means 100%.
   interfaceScale?: number;
@@ -2245,6 +2249,8 @@ export interface UIType {
   // The chart Insights is holding full screen. Transient presentation state; the tutorial uses
   // the expand action itself, so a stale value can never pre-satisfy a step.
   insightsChartExpanded?: string;
+  /** Pinned month in game.date.monthsElapsed coordinates, including January as zero. */
+  planningMonth?: number;
   evidenceRequest?: EvidenceRequestType;
   mapFocus?: MapFocusTarget;
   evidenceSequence?: number;

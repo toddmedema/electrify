@@ -54,7 +54,8 @@ export interface DispatchProps {
 
 export interface Props extends StateProps, DispatchProps {}
 
-type ChallengeFilterType = "For you" | "All challenges" | ScenarioThemeType;
+type ChallengeFilterType =
+  "Top 3 unplayed" | "All challenges" | ScenarioThemeType;
 type ChallengeSortType =
   "RECOMMENDED" | "UNPLAYED" | "NEWEST" | "SHORTEST" | "OLDEST";
 
@@ -200,10 +201,10 @@ function MissionListItem(props: MissionListItemProps): React.JSX.Element {
 }
 
 export default function NewGame(props: Props): React.JSX.Element {
-  // "For you" ranks by this player's own history, which a co-op lobby doesn't share.
+  // "Top 3 unplayed" ranks by this player's own history, which a co-op lobby doesn't share.
   const [challengeFilter, setChallengeFilter] =
     React.useState<ChallengeFilterType>(
-      props.coop ? "All challenges" : "For you",
+      props.coop ? "All challenges" : "Top 3 unplayed",
     );
   const guest = props.coop?.role === "guest";
   const [challengeSort, setChallengeSort] =
@@ -237,7 +238,7 @@ export default function NewGame(props: Props): React.JSX.Element {
     })
     .slice(0, 3);
   const filteredScenarios =
-    challengeFilter === "For you"
+    challengeFilter === "Top 3 unplayed"
       ? recommendedScenarios
       : challengeFilter === "All challenges"
         ? scenarios
@@ -245,7 +246,8 @@ export default function NewGame(props: Props): React.JSX.Element {
             scenario.themes?.includes(challengeFilter),
           );
   const effectiveChallengeSort =
-    challengeSort ?? (challengeFilter === "For you" ? "RECOMMENDED" : "NEWEST");
+    challengeSort ??
+    (challengeFilter === "Top 3 unplayed" ? "RECOMMENDED" : "NEWEST");
   const visibleScenarios = [...filteredScenarios].sort((a, b) => {
     const aPlays = playCounts[a.id] ?? 0;
     const bPlays = playCounts[b.id] ?? 0;
@@ -399,7 +401,7 @@ export default function NewGame(props: Props): React.JSX.Element {
         >
           {(
             [
-              ...(props.coop ? [] : ["For you"]),
+              ...(props.coop ? [] : ["Top 3 unplayed"]),
               ...CHALLENGE_THEMES,
               "All challenges",
             ] as ChallengeFilterType[]
@@ -409,6 +411,13 @@ export default function NewGame(props: Props): React.JSX.Element {
             </ToggleButton>
           ))}
         </ToggleButtonGroup>
+        {challengeFilter === "Top 3 unplayed" &&
+          visibleScenarios.some((scenario) => playCounts[scenario.id] > 0) && (
+            <Typography variant="body2" color="text.secondary" sx={{ mb: 1.5 }}>
+              Fewer than three unplayed challenges remain. Your most-played
+              challenges fill the remaining spots.
+            </Typography>
+          )}
         <div
           id="challenge-catalog"
           className="groupedList"

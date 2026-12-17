@@ -102,6 +102,24 @@ export function canStartPolicy(
   );
 }
 
+export function touIncrease(
+  program?: Pick<PolicyProgramType, "touIncreasePercent">,
+) {
+  return (
+    program?.touIncreasePercent ?? POLICIES.timeOfUse.defaultIncreasePercent
+  );
+}
+
+function validIncrease(id: PolicyId, value?: number) {
+  return (
+    value === undefined ||
+    (id === "timeOfUse" &&
+      Number.isInteger(value) &&
+      value >= 0 &&
+      value <= POLICIES.timeOfUse.maxIncreasePercent)
+  );
+}
+
 export function validPolicyChange(value: unknown): value is PolicyChangeType {
   const p = value as PolicyChangeType | undefined;
   return (
@@ -109,6 +127,7 @@ export function validPolicyChange(value: unknown): value is PolicyChangeType {
     POLICY_IDS.includes(p.id) &&
     POLICY_TIERS.includes(p.tier) &&
     validStartHour(p.startHour) &&
+    validIncrease(p.id, p.touIncreasePercent) &&
     Number.isInteger(p.month) &&
     p.month > 0
   );
@@ -153,6 +172,7 @@ export function validPolicies(
         !!s &&
         POLICY_TIERS.includes(s.tier) &&
         validStartHour(s.startHour) &&
+        validIncrease(id, s.touIncreasePercent) &&
         Number.isFinite(s.adoption) &&
         s.adoption >= 0 &&
         s.adoption <= 1 &&
@@ -168,7 +188,7 @@ export function validPolicies(
             s.completedMonth <= p.month &&
             s.adoption === 1)) &&
         (!s.pending ||
-          (validPolicyChange({ id, ...s.pending }) &&
+          (validPolicyChange({ ...s.pending, id }) &&
             s.pending.month === currentMonth + 1 &&
             // A finished build-out has nothing left to start or pause.
             (isOperatingPolicy(id) ||
@@ -288,6 +308,11 @@ export function advancePolicies(
           if (s.pending.startHour === undefined) delete s.startHour;
           else s.startHour = s.pending.startHour;
         }
+        if (id === "timeOfUse") {
+          if (s.pending.touIncreasePercent === undefined)
+            delete s.touIncreasePercent;
+          else s.touIncreasePercent = s.pending.touIncreasePercent;
+        }
         delete s.pending;
         activated.push(id);
       }
@@ -370,10 +395,13 @@ export const policyPeakHour = (minute: number, startHour = 17) =>
   windowOffset(minute, startHour) < 240;
 export const samePolicyChoice = (
   id: PolicyId,
-  a: { tier: PolicyTier; startHour?: number },
-  b: { tier: PolicyTier; startHour?: number },
+  a: Pick<PolicyProgramType, "tier" | "startHour" | "touIncreasePercent">,
+  b: Pick<PolicyProgramType, "tier" | "startHour" | "touIncreasePercent">,
 ) =>
   a.tier === b.tier &&
+  (id !== "timeOfUse" ||
+    a.tier === "Off" ||
+    touIncrease(a) === touIncrease(b)) &&
   (!(isOperatingPolicy(id) || isFlexibilityPolicy(id)) ||
     policyStartHour(a) === policyStartHour(b));
 
@@ -488,7 +516,7 @@ export function customerBillingRate(
   const fraction = (enrolled: number, peak: boolean) =>
     peak ? (enrolled * 0.8) / (1 - enrolled * 0.2) : enrolled;
   const tariffDelta = tariffPeak
-    ? 0.3
+    ? touIncrease(p?.timeOfUse) / 100
     : tariffOffset >= 240 && tariffOffset < 420
       ? -0.1
       : 0;

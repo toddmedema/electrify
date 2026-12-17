@@ -76,10 +76,9 @@ test("game picker filters the challenge catalog", async ({
   await expect(
     page.getByTestId("challenge-list").getByRole("button"),
   ).toHaveCount(3);
-  await expect(page.getByRole("button", { name: "For you" })).toHaveAttribute(
-    "aria-pressed",
-    "true",
-  );
+  await expect(
+    page.getByRole("button", { name: "Top 3 unplayed" }),
+  ).toHaveAttribute("aria-pressed", "true");
   await expect(
     page.getByRole("button", { name: "View Solar Eclipse details" }),
   ).toHaveCount(0);

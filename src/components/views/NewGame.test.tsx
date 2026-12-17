@@ -105,10 +105,9 @@ describe("NewGame", () => {
     expect(screen.getByTestId("mission-row-106")).toHaveTextContent(
       "Manassas, VA · 2020–2035",
     );
-    expect(screen.getByRole("button", { name: "For you" })).toHaveAttribute(
-      "aria-pressed",
-      "true",
-    );
+    expect(
+      screen.getByRole("button", { name: "Top 3 unplayed" }),
+    ).toHaveAttribute("aria-pressed", "true");
     expect(screen.queryByLabelText("Deep Freeze themes")).toBeNull();
     expect(
       screen.getByTestId(`mission-row-${CUSTOM_SCENARIO_ID}`),
@@ -206,7 +205,7 @@ describe("NewGame", () => {
     expect(screen.getByTestId("mission-row-105")).toHaveTextContent("Paradise");
     expect(screen.queryByTestId("mission-row-104")).toBeNull();
 
-    fireEvent.click(screen.getByRole("button", { name: "For you" }));
+    fireEvent.click(screen.getByRole("button", { name: "Top 3 unplayed" }));
     expect(challengeRows()).toHaveLength(3);
     expect(screen.queryByLabelText("Deep Freeze themes")).toBeNull();
   });
@@ -258,6 +257,7 @@ describe("NewGame", () => {
       expect.stringContaining("Carbon Fee"),
       expect.stringContaining("Sudden Nuclear Shutdown"),
     ]);
+    expect(screen.queryByText(/most-played challenges/i)).toBeNull();
   });
 
   it("fills fewer than three unplayed recommendations with the most-played challenge", () => {
@@ -278,6 +278,9 @@ describe("NewGame", () => {
       expect.stringContaining("Data Center Boom"),
       expect.stringContaining("Paradise"),
     ]);
+    expect(screen.getByText(/most-played challenges/i)).toBeVisible();
+    fireEvent.click(screen.getByRole("button", { name: "All challenges" }));
+    expect(screen.queryByText(/most-played challenges/i)).toBeNull();
   });
 
   it("recommends the most-played challenges after every challenge has been played", () => {
@@ -302,6 +305,7 @@ describe("NewGame", () => {
       expect.stringContaining("Deep Freeze"),
       expect.stringContaining("Carbon Fee"),
     ]);
+    expect(screen.getByText(/most-played challenges/i)).toBeVisible();
   });
 
   it("marks a played challenge with a solid contrast-colour check", () => {

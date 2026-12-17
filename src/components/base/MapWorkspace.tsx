@@ -7,8 +7,9 @@ import { navigate, tutorialViewedMapTool } from "../../reducers/GameActions";
 import { controllerReplacesPointer } from "../../desktop/InputPresentation";
 import { SIDE_TOOL_MIN_WIDTH, useWorkspaceLayout } from "../../WorkspaceLayout";
 import { BuildForecastProvider } from "./BuildForecast";
+import PlanningBar from "./PlanningBar";
 import GameAppBar from "./GameAppBar";
-import Navigation, { gameToolForCard, MapEventStatus } from "./Navigation";
+import Navigation, { gameToolForCard, HeaderTools } from "./Navigation";
 import { GAME_TOOLS, type GameTool, type MapPanelView } from "./GameNavigation";
 import {
   GameToolMemoryContext,
@@ -75,9 +76,19 @@ export default function MapWorkspace({
   const floating = desktopMap && !controllerReplacesPointer();
   const requestedPanel = building ? undefined : candidate;
   const destination = projectBusy ? undefined : requestedPanel;
+  const [planOrigin, setPlanOrigin] = React.useState<GameTool>();
+  const reviewingPlan =
+    destination === "INSIGHTS" && planOrigin === "BUILD_GENERATORS";
+  React.useLayoutEffect(() => {
+    if (destination !== "INSIGHTS") setPlanOrigin(undefined);
+  }, [destination]);
   const tileClose = React.useRef<() => void>();
   const projectClose = React.useRef<(dismissedBy?: KeyboardEvent) => void>();
-  const closeProjectForInsights = React.useCallback(() => {
+  const closeProjectForInsights = React.useCallback((dated: boolean) => {
+    if (dated && projectClose.current) {
+      setPlanOrigin("BUILD_GENERATORS");
+      return;
+    }
     // The builder sits above the tool tray, including on floating layouts.
     projectClose.current?.();
   }, []);
@@ -101,14 +112,36 @@ export default function MapWorkspace({
     card: typeof card;
     destination?: GameTool;
     windows: MapWindow[];
+    pinned: GameTool[];
     raisedToClose?: boolean;
-  }>(() => ({ card, destination, windows: destination ? [destination] : [] }));
-  const windows = floating ? stack.windows : stack.windows.slice(-1);
+  }>(() => ({
+    card,
+    destination,
+    pinned: [],
+    windows: destination ? [destination] : [],
+  }));
+  // Desktop pins stay in the stack while the compact map has no foreground tool.
+  const windows = floating
+    ? stack.windows
+    : stack.windows
+        .slice(-1)
+        .filter(
+          (item) =>
+            item === "TILE" ||
+            stack.destination !== undefined ||
+            !stack.pinned.includes(item),
+        );
   const topWindow = windows.at(-1);
   const dockTools = React.useMemo(
     () => stack.windows.filter(isDockTool),
     [stack.windows],
   );
+  // Pin order stays stable when a click raises a window. The last tool
+  // occupies the rightmost column, even when every open tool is pinned.
+  const columns = [
+    ...stack.pinned,
+    ...dockTools.filter((tool) => !stack.pinned.includes(tool)),
+  ];
   const openPanels = React.useMemo(
     () =>
       floating
@@ -136,13 +169,22 @@ export default function MapWorkspace({
         ? stack.windows
         : destination
           ? [
-              ...(floating
-                ? windows.filter((item) => item !== destination)
-                : []),
+              ...stack.windows.filter(
+                (item) =>
+                  item !== destination &&
+                  (item === "TILE" ? floating : stack.pinned.includes(item)),
+              ),
               destination,
             ]
-          : windows.filter((item) => item === "TILE");
-    setStack({ card, destination, windows: retained });
+          : stack.windows.filter(
+              (item) => item === "TILE" || stack.pinned.includes(item),
+            );
+    setStack({
+      card,
+      destination,
+      windows: retained,
+      pinned: stack.pinned.filter((item) => retained.includes(item)),
+    });
   }
   React.useLayoutEffect(() => {
     const frame = workspace.current;
@@ -232,19 +274,47 @@ export default function MapWorkspace({
   }, [projectBusy, requestedPanel, building, returnToMap]);
   const close = React.useCallback(
     (tool: GameTool, focusTrigger = true, dismissedBy?: KeyboardEvent) => {
-      const remaining = windows.filter((item) => item !== tool);
-      setStack({ card, destination, windows: remaining });
+      const remaining = stack.windows.filter((item) => item !== tool);
+      setStack({
+        card,
+        destination,
+        windows: remaining,
+        pinned: stack.pinned.filter((item) => remaining.includes(item)),
+      });
       if (!floating || tool === destination) {
         retainFocus.current = true;
-        const next = remaining.findLast(isDockTool);
+        const next = floating ? remaining.findLast(isDockTool) : undefined;
         dispatch(navigate(next ?? "FACILITIES"));
       }
       if (!focusTrigger) return;
       const trigger = GAME_TOOLS.find((item) => item.id === tool)!.triggerId;
       restoreToolTriggerFocus(document.getElementById(trigger), dismissedBy);
     },
-    [card, destination, dispatch, floating, windows],
+    [card, destination, dispatch, floating, stack.windows, stack.pinned],
   );
+  const togglePin = (tool: GameTool) => {
+    // The released comparison becomes the active decision, replacing any
+    // other unpinned tool even when pointer focus raised it before click.
+    if (stack.pinned.includes(tool)) {
+      const pinned = stack.pinned.filter((item) => item !== tool);
+      setStack((current) => ({
+        ...current,
+        pinned,
+        windows: [
+          ...current.windows.filter(
+            (item) => item === "TILE" || pinned.includes(item),
+          ),
+          tool,
+        ],
+      }));
+      if (tool !== destination) dispatch(navigate(tool));
+      return;
+    }
+    setStack((current) => ({
+      ...current,
+      pinned: [...current.pinned, tool],
+    }));
+  };
   const raise = React.useCallback(
     (item: MapWindow, raisedToClose = false) => {
       if (!floating) return;
@@ -283,6 +353,10 @@ export default function MapWorkspace({
   const toggleTool = React.useCallback(
     (tool: GameTool) => {
       if (projectBusy) return;
+      if (tool === "BUILD_GENERATORS" && reviewingPlan) {
+        returnToMap();
+        return;
+      }
       if (tool === "BUILD_GENERATORS" && projectClose.current) {
         projectClose.current();
         return;
@@ -310,6 +384,8 @@ export default function MapWorkspace({
       openPanels,
       projectBusy,
       projectCoversTool,
+      reviewingPlan,
+      returnToMap,
       raise,
     ],
   );
@@ -391,6 +467,7 @@ export default function MapWorkspace({
             raise: () => raise("TILE"),
           }
         : undefined,
+      reviewingPlan,
       projectRequested: !projectBusy && building,
       projectBlocked,
       buildCategory,
@@ -410,6 +487,7 @@ export default function MapWorkspace({
       panelOpen,
       projectBusy,
       projectBlocked,
+      reviewingPlan,
       raise,
       building,
       returnToMap,
@@ -433,6 +511,9 @@ export default function MapWorkspace({
                 className="gameWorkspace"
                 data-map-workspace="true"
                 data-persistent-map="true"
+                data-mission-overlay={
+                  windows.length === 0 && !building && !projectCoversTool
+                }
                 data-desktop-map={desktopMap || undefined}
                 data-map-windows={floating || undefined}
                 data-compact-dock={effectiveWidth < 700}
@@ -453,13 +534,29 @@ export default function MapWorkspace({
                   onCloseScenario={() => close("SCENARIO", false)}
                   beforeOpenInsights={closeProjectForInsights}
                   eventStatus={
-                    desktopMap && (
-                      <MapEventStatus
-                        open={visiblePanels.includes("EVENTS")}
-                        onToggle={toggleTool}
-                      />
+                    <HeaderTools
+                      openTools={visiblePanels}
+                      onToggle={toggleTool}
+                    />
+                  }
+                />
+                <PlanningBar
+                  busy={projectBusy}
+                  viewing={active === "INSIGHTS" && !projectOpen}
+                  previous={planOrigin}
+                  onInspect={() =>
+                    setPlanOrigin(
+                      projectOpen
+                        ? "BUILD_GENERATORS"
+                        : active && isDockTool(active)
+                          ? active
+                          : undefined,
                     )
                   }
+                  onReturn={(tool) => {
+                    if (reviewingPlan) returnToMap();
+                    else dispatch(navigate(tool));
+                  }}
                 />
                 <div
                   className="gameStage"
@@ -490,7 +587,7 @@ export default function MapWorkspace({
                     hidden={projectCoversTool}
                   >
                     <TransitionGroup component={null}>
-                      {MAP_PANELS.map((tool, slot) => {
+                      {MAP_PANELS.map((tool) => {
                         const stackingIndex = windows.indexOf(tool.id);
                         if (stackingIndex < 0) return null;
                         const closePanel = () => close(tool.id);
@@ -506,7 +603,12 @@ export default function MapWorkspace({
                                 floating
                                   ? {
                                       area,
-                                      slot,
+                                      slot:
+                                        columns.length -
+                                        1 -
+                                        columns.indexOf(tool.id),
+                                      pinned: stack.pinned.includes(tool.id),
+                                      onTogglePin: () => togglePin(tool.id),
                                       defaultWidth: presentation.toolWidth,
                                       scale: presentation.scale,
                                     }
@@ -549,7 +651,6 @@ export default function MapWorkspace({
                 </div>
                 <Navigation
                   showMapBuild
-                  showEventStatus={!desktopMap}
                   buildDestination={undefined}
                   openTools={[
                     ...visiblePanels,

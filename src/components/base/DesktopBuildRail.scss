@@ -73,7 +73,7 @@
   justify-content: center;
   gap: calc(4px * var(--build-rail-scale, 1));
   width: 100%;
-  min-height: calc(64px * var(--build-rail-scale, 1));
+  min-height: max(44px, calc(52px * var(--build-rail-scale, 1)));
   margin: calc(4px * var(--build-rail-scale, 1)) 0;
   padding: calc(5px * var(--build-rail-scale, 1));
   border: 0;

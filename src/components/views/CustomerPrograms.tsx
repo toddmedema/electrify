@@ -17,6 +17,7 @@ import {
   Button,
   Dialog,
   LinearProgress,
+  Slider,
   TextField,
   Typography,
 } from "@mui/material";
@@ -72,8 +73,12 @@ import {
   policyTotalCost,
   programCustomers,
   isOperatingPolicy,
+  touIncrease,
+  samePolicyChoice,
 } from "../../helpers/Policies";
 import {
+  formatForecastNumber,
+  formatNumber,
   formatForecastPercent as formatPercent,
   formatForecastWatts as formatWatts,
   formatForecastWattHours as formatWattHours,
@@ -96,6 +101,7 @@ import PolicyDemandChart, {
   PolicyDemandLegend,
   PolicyDemandChartPlaceholder,
 } from "../base/PolicyDemandChart";
+import { deriveExpandedSummary } from "../../helpers/DateTime";
 import { generateForecastTimeline } from "../../reducers/Game";
 import { HOURS_PER_YEAR_REAL, TICKS_PER_YEAR } from "../../Constants";
 import { getSolarOutputFactor } from "../../helpers/Energy";
@@ -589,6 +595,8 @@ function PolicyProgramDetail({
   tier,
   startHour,
   onStartHourChange,
+  increase,
+  onIncrease,
   result,
   error,
 }: {
@@ -604,6 +612,8 @@ function PolicyProgramDetail({
   tier: PolicyTier;
   startHour: number;
   onStartHourChange: (hour: number) => void;
+  increase: number;
+  onIncrease: (percent: number) => void;
   result: PolicyPreviewResult | undefined;
   error: string | undefined;
 }) {
@@ -616,6 +626,10 @@ function PolicyProgramDetail({
         {complete
           ? `Installed ${selected === "solar" ? "rooftop panels keep generating" : "upgrades keep saving energy"} with no further cost.`
           : POLICIES[selected].description}
+        {selected === "timeOfUse" &&
+          (activeScenario(game)?.ownership === "Public"
+            ? " Your customers can’t switch providers."
+            : " Higher peak prices can drive customers away.")}
       </Typography>
       {current.pending && (
         // A standing notice, not an interruption: it is already true when the card opens.
@@ -656,7 +670,7 @@ function PolicyProgramDetail({
                 }
                 slotProps={{
                   select: { native: true },
-                  htmlInput: { style: { minHeight: 28 } },
+                  htmlInput: { style: { minHeight: 44 } },
                 }}
                 helperText={
                   selected === "timeOfUse"
@@ -670,6 +684,39 @@ function PolicyProgramDetail({
                   </option>
                 ))}
               </TextField>
+            )}
+            {selected === "timeOfUse" && tier === "On" && (
+              <>
+                <Box>
+                  <Typography component="div">
+                    TOU rate increase <strong>{increase}%</strong>
+                  </Typography>
+                  <Typography
+                    variant="body2"
+                    sx={{ color: "var(--font-color-faded)" }}
+                  >
+                    Above your base rate during the daily window
+                  </Typography>
+                  <Box sx={{ mx: 1.5 }}>
+                    <Slider
+                      sx={{ py: "20px" }}
+                      aria-label="TOU rate increase"
+                      value={increase}
+                      getAriaValueText={(value) => `${value}% above base rate`}
+                      max={POLICIES.timeOfUse.maxIncreasePercent}
+                      onChange={(_, value) => {
+                        if (typeof value === "number") onIncrease(value);
+                      }}
+                    />
+                  </Box>
+                </Box>
+                {effective < end && !error && (
+                  <TariffImpact
+                    month={labelMonth(game, month)}
+                    result={result}
+                  />
+                )}
+              </>
             )}
           </Box>
         </>
@@ -704,6 +751,54 @@ function PolicyProgramDetail({
   );
 }
 
+function TariffImpact({
+  month,
+  result,
+}: {
+  month: string;
+  result?: PolicyPreviewResult;
+}) {
+  const { formatForecastMoney } = useMoney();
+  const profit =
+    result &&
+    deriveExpandedSummary(result.after).profit -
+      deriveExpandedSummary(result.before).profit;
+  const customerChange =
+    result && result.after.customers - result.before.customers;
+  const customers =
+    customerChange === undefined ? undefined : Math.round(customerChange);
+  const percentage =
+    result && result.before.customers > 0 && customerChange !== undefined
+      ? formatNumber(customerChange / result.before.customers, {
+          style: "percent",
+          notation: "standard",
+          signDisplay: "exceptZero",
+          minimumSignificantDigits: customerChange === 0 ? 1 : 2,
+          maximumSignificantDigits: 2,
+        })
+      : undefined;
+  const signed = (value: number | undefined, format: (n: number) => string) =>
+    value === undefined ? "…" : `${value > 0 ? "+" : ""}${format(value)}`;
+  return (
+    <table className="tariffImpact" aria-live="polite" aria-busy={!result}>
+      <caption>Estimated change vs. current plan · {month}</caption>
+      <tbody>
+        <tr>
+          <th scope="row">Profit/month</th>
+          <td>{signed(profit, formatForecastMoney)}</td>
+        </tr>
+        <tr>
+          <th scope="row">Customers/month</th>
+          <td>
+            {signed(customers, formatForecastNumber)}
+            {percentage && ` (${percentage})`}
+          </td>
+        </tr>
+      </tbody>
+    </table>
+  );
+}
+
 type Selection = PolicyId;
 
 export function ProgramsScreen({
@@ -729,6 +824,10 @@ export function ProgramsScreen({
     undefined,
   );
   const [tier, setTier] = useToolState<PolicyTier>("programs.tier", "Off");
+  const [increase, setIncrease] = useToolState<number>(
+    "programs.touIncrease",
+    POLICIES.timeOfUse.defaultIncreasePercent,
+  );
   const [startHour, setStartHour] = useToolState("programs.startHour", 17);
   const bodyRef = useToolScroll<HTMLDivElement>(
     `programs.scroll.${selected ?? "list"}`,
@@ -838,22 +937,26 @@ export function ProgramsScreen({
         ? buildoutCompletionMonth(buildout, current!.adoption, effective)
         : effective;
   const month = Math.max(effective, Math.min(completion, end - 1));
+  const operating = policy
+    ? isOperatingPolicy(policy) || isFlexibilityPolicy(policy)
+    : false;
+  const choice = {
+    tier,
+    month: effective,
+    ...(operating ? { startHour } : {}),
+    ...(policy === "timeOfUse" && tier === "On"
+      ? { touIncreasePercent: increase }
+      : {}),
+  };
   const policyEstimate = useEstimate<PolicyPreviewResult>(
     policy &&
       effective < end &&
       // Undoing a scheduled build-out change needs no estimate.
       !(buildout && (buildoutComplete(current!.adoption) || current!.pending))
       ? (() => {
-          const change = {
-            id: policy,
-            tier,
-            month: effective,
-            ...(isOperatingPolicy(policy) || isFlexibilityPolicy(policy)
-              ? { startHour }
-              : {}),
-          };
+          const change = { id: policy, ...choice };
           return {
-            key: `${policy}/${tier}/${startHour}/${month}/${snapshot.date.minute}`,
+            key: `${policy}/${tier}/${startHour}/${increase}/${month}/${snapshot.date.minute}`,
             message: { game: snapshot, change, month },
             estimate: () => previewPolicy(snapshot, change, month),
           };
@@ -861,18 +964,16 @@ export function ProgramsScreen({
       : undefined,
     snapshot,
   );
-  const operating = policy
-    ? isOperatingPolicy(policy) || isFlexibilityPolicy(policy)
-    : false;
   const complete = !!buildout && buildoutComplete(current!.adoption);
   const cancelling = !!buildout && !!current!.pending;
   const planned = current?.pending?.tier ?? current?.tier ?? "Off";
   const { result, error } = policyEstimate;
   const unchanged =
-    tier === (current?.pending?.tier ?? current?.tier ?? "Off") &&
-    (!operating ||
-      tier === "Off" ||
-      startHour === (current?.pending?.startHour ?? current?.startHour ?? 17));
+    !!policy &&
+    !!current &&
+    (tier === "Off"
+      ? planned === "Off"
+      : samePolicyChoice(policy, choice, current.pending ?? current));
   const open = (id: PolicyId) => {
     const program = programs[id];
     setSelected(id);
@@ -886,6 +987,7 @@ export function ProgramsScreen({
             ? "Off"
             : "On",
     );
+    setIncrease(touIncrease(program.pending ?? program));
     setStartHour(
       program.pending?.startHour ??
         program.startHour ??
@@ -977,6 +1079,8 @@ export function ProgramsScreen({
               tier={tier}
               startHour={startHour}
               onStartHourChange={setStartHour}
+              increase={increase}
+              onIncrease={setIncrease}
               result={result}
               error={error}
             />
@@ -1045,9 +1149,7 @@ export function ProgramsScreen({
                     dispatch(
                       schedulePolicy({
                         id: policy!,
-                        tier,
-                        month: effective,
-                        ...(operating ? { startHour } : {}),
+                        ...choice,
                       }),
                     );
                   setSelected(undefined);

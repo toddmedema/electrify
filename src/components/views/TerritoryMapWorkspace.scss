@@ -361,19 +361,11 @@
 .projectSiteInnerOutline {
   stroke-width: 2;
 }
-.territoryMapLayerToggle {
-  right: calc(max(16px, env(safe-area-inset-right)) + 56px);
-}
 .mapStatusLayersPanel {
   padding: 8px 16px;
   .MuiFormControlLabel-root {
     min-height: 44px;
     margin: 0;
-  }
-}
-@media (max-width: 599px) {
-  .territoryMapLayerToggle {
-    right: calc(max(8px, env(safe-area-inset-right)) + 56px);
   }
 }
 

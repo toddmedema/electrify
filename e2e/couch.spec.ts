@@ -927,7 +927,13 @@ test(
         }),
       );
     };
+    // The pointer is already visible. Wait for the shell to receive P2’s move
+    // so its asynchronous restore cannot overtake the next controller frame.
+    const restores = couch.deliveredCursorRestores(p2);
     await p2.mouse.move(100, 100);
+    await expect
+      .poll(() => couch.deliveredCursorRestores(p2))
+      .toBeGreaterThan(restores);
     await couch.input({ "101": ["build"] });
     const build = (seat: Page) =>
       seat.getByRole("region", { name: "Build", exact: true });

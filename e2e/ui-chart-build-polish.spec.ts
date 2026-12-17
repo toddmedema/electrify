@@ -310,7 +310,7 @@ for (const theme of ["dark"] as const) {
       await client.detach();
     });
 
-    test(`pricing uses equal columns and the program catalog omits zero rollout in ${theme}`, async ({
+    test(`pricing aligns rate and points and the program catalog omits zero rollout in ${theme}`, async ({
       page,
     }, info) => {
       await page.goto("/?scenario=106");
@@ -322,12 +322,40 @@ for (const theme of ["dark"] as const) {
         name: "Programs",
         exact: true,
       });
-      const metrics = programs.locator(".insightsRateMetric");
-      await expect(metrics).toHaveCount(3);
-      const widths = await metrics.evaluateAll((els) =>
-        els.map((el) => el.getBoundingClientRect().width),
-      );
-      expect(Math.max(...widths) - Math.min(...widths)).toBeLessThan(1);
+      const row = programs.locator(".insightsRateMetrics");
+      await expect(row.locator(".insightsRateMetricLabel")).toHaveText([
+        "Your rate",
+        "Points / yr",
+      ]);
+      await page.evaluate(() => document.fonts.ready);
+      const bounds = (await row.boundingBox())!;
+      const [rate, points] = await row
+        .locator(".insightsRateMetric")
+        .evaluateAll((metrics) =>
+          metrics.map((metric) => {
+            const range = document.createRange();
+            range.selectNodeContents(metric);
+            return range.getBoundingClientRect();
+          }),
+        );
+      expect(Math.abs(rate.left - bounds.x)).toBeLessThan(1);
+      expect(Math.abs(points.right - bounds.x - bounds.width)).toBeLessThan(1);
+      expect(Math.abs(rate.top - points.top)).toBeLessThan(1);
+      expect(rate.right).toBeLessThan(points.left);
+
+      const target = programs.getByRole("button", { name: /10¢ target/ });
+      const breakeven = programs.getByRole("button", {
+        name: /Breakeven [\d.]+¢/,
+      });
+      await expect(target).toBeVisible();
+      await expect(breakeven).toBeVisible();
+      const rail = (await programs
+        .locator(".programsRateTrack .MuiSlider-rail")
+        .boundingBox())!;
+      const above = (await breakeven.boundingBox())!;
+      const below = (await target.boundingBox())!;
+      expect(above.y + above.height).toBeLessThan(rail.y);
+      expect(below.y).toBeGreaterThan(rail.y + rail.height);
       await expect(
         programs.getByRole("button", {
           name: /^Time-of-use tariff · Off$/,

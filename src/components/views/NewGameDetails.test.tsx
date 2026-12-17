@@ -212,6 +212,7 @@ describe("NewGameDetails leaderboard", () => {
     const cells = within(row).getAllByRole("cell");
     expect(cells[1]).toHaveTextContent("Your best");
     expect(cells[2]).toHaveTextContent("432");
+    expect(cells[2]).toHaveStyle({ textAlign: "right" });
     expect(cells[1]).not.toHaveTextContent("432");
     expect(cells).toHaveLength(3);
     expect(
