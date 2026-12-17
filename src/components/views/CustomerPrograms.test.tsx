@@ -457,17 +457,18 @@ test("in-progress and completed build-outs read as projects in the list", () => 
   expect(
     screen.queryByText("In progress · month 8 of 48"),
   ).not.toBeInTheDocument();
-  expect(
-    screen.getByText("In progress · Month 8 of 48 · $1M spent"),
-  ).toBeVisible();
-  expect(
-    screen.getByRole("progressbar", {
-      name: "Rooftop solar rebates build-out progress",
-    }),
-  ).toHaveAttribute(
-    "aria-valuetext",
-    "In progress · Month 8 of 48 · $1M spent",
+  const progress = screen.getByRole("progressbar", {
+    name: "Rooftop solar rebates build-out progress",
+  });
+  const label = screen.getByText("In progress · Month 8 of 48 · $1M spent");
+  expect(label).toBeVisible();
+  expect(progress).toHaveAttribute("aria-valuetext", label.textContent!);
+  expect(progress.compareDocumentPosition(label)).toBe(
+    Node.DOCUMENT_POSITION_FOLLOWING,
   );
+  expect(
+    label.compareDocumentPosition(screen.getByText(/Reduce daytime demand/)),
+  ).toBe(Node.DOCUMENT_POSITION_FOLLOWING);
   expect(fact("Finishes")).toBe("May 2023");
   expect(
     screen.getByRole("button", { name: "Pause new installations next month" }),
@@ -480,7 +481,11 @@ test("in-progress and completed build-outs read as projects in the list", () => 
   );
   expect(screen.getByText("Completed Jan 2022")).toBeVisible();
   expect(screen.getByText("Result")).toBeVisible();
-  expect(screen.getByText(/keep saving energy.*no further cost/)).toBeVisible();
+  const description = screen.getByText(/keep saving energy.*no further cost/);
+  expect(description).toBeVisible();
+  expect(
+    screen.getByRole("progressbar").compareDocumentPosition(description),
+  ).toBe(Node.DOCUMENT_POSITION_FOLLOWING);
   expect(screen.queryByText("How it works")).not.toBeInTheDocument();
   expect(screen.queryByText(/next month$/)).not.toBeInTheDocument();
   expect(screen.queryByText(/Estimated demand/)).not.toBeInTheDocument();
