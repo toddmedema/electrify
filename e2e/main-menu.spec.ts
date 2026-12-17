@@ -590,8 +590,26 @@ test("the valley moves only when motion is enabled @phone", async ({
       return before === canvas.toDataURL();
     });
   await expect.poll(still).toBe(true);
+  // The opaque mist behind the footer stays centered as the sky changes.
+  const footerBackground = () =>
+    valley.evaluate((canvas: HTMLCanvasElement) => {
+      const context = canvas.getContext("2d")!;
+      return Array.from(
+        context.getImageData(
+          canvas.width / 2,
+          (canvas.height * 674) / 720,
+          1,
+          1,
+        ).data,
+      );
+    });
+  const noon = await footerBackground();
   await page.emulateMedia({ reducedMotion: "no-preference" });
   await expect.poll(still).toBe(false);
+  const moving = await footerBackground();
+  expect(Math.max(...moving.map((v, i) => Math.abs(v - noon[i])))).toBeLessThan(
+    5,
+  );
   await page.emulateMedia({ reducedMotion: "reduce" });
   await expect.poll(still).toBe(true);
 });
