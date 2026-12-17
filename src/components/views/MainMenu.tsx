@@ -1,3 +1,4 @@
+import { Valley } from "./Valley";
 import { useTheme } from "@mui/material/styles";
 import { DISCORD_URL } from "../../CommunityLinks";
 import * as React from "react";
@@ -114,6 +115,7 @@ const MainMenu = (props: Props): React.JSX.Element => {
   return (
     <div
       id="menuCard"
+      style={{ isolation: "isolate", maxWidth: "none" }}
       className="keyboardMenu"
       {...menuKeys}
       onKeyDown={(event) => {
@@ -134,6 +136,7 @@ const MainMenu = (props: Props): React.JSX.Element => {
       onPointerCancel={clearTouchPress}
       onPointerLeave={clearTouchPress}
     >
+      <Valley dark={mode === "dark"} />
       <div id="logo">
         <div className="homeLogo">
           <img
