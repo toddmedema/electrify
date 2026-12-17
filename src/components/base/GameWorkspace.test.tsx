@@ -16,7 +16,7 @@ import cardReducer, { initialCard, navigate } from "../../reducers/Card";
 import gameReducer from "../../reducers/Game";
 import uiReducer, { setPlanningMonth } from "../../reducers/UI";
 import settingsReducer, { initialSettings } from "../../reducers/Settings";
-import type { GameType, SettingsType } from "../../Types";
+import type { FacilityShoppingType, GameType, SettingsType } from "../../Types";
 import { createWorld } from "../../multiplayer/World";
 import { COOP_TEST_SPEC, coopSeats } from "../../testing/MultiplayerFixtures";
 import { loadSimData } from "../../testing/SimData";
@@ -119,11 +119,16 @@ jest.mock("../views/BuildFacilities", () => {
   );
   return function MockBuildFacilities({
     category,
+    onPickSite,
     onCategoryChange,
   }: {
     category: string;
+    onPickSite: (facility: FacilityShoppingType) => void;
     onCategoryChange: (category: string) => void;
   }) {
+    const { GENERATORS } = jest.requireActual("../../data/Facilities");
+    const { useSelector } = jest.requireActual("react-redux");
+    const game = useSelector((state: { game: GameType }) => state.game);
     const complete = useContext(GameBuildCompleteContext);
     return (
       <>
@@ -139,6 +144,17 @@ jest.mock("../views/BuildFacilities", () => {
             </button>
           ))}
         </div>
+        <button
+          onClick={() =>
+            onPickSite(
+              GENERATORS(game, 20e6, [], []).find(
+                (f: FacilityShoppingType) => f.name === "Wind",
+              ),
+            )
+          }
+        >
+          Choose Wind
+        </button>
         <button onClick={complete}>Finish purchase</button>
       </>
     );
@@ -611,3 +627,47 @@ it("keeps desktop map tools open and only closes the selected window", async () 
   expect(app.action("Fleet")).toHaveFocus();
   expect(map).toBeVisible();
 });
+
+it.each(["navigate", "map", "close"])(
+  "preserves hidden pins during compact %s",
+  async (action) => {
+    const app = setup(1280, {}, true);
+    await app.user.click(app.action("Trade"));
+    await app.user.click(screen.getByRole("button", { name: "Pin Trade" }));
+    await app.user.click(app.action("Fleet"));
+    act(() => resize(360));
+    if (action === "map")
+      act(() => {
+        app.store.dispatch(navigate("FACILITIES"));
+      });
+    else
+      await app.user.click(
+        app.action(action === "close" ? "Fleet" : "Insights"),
+      );
+    expect(screen.queryByRole("region", { name: "Trade" })).toBeNull();
+    act(() => resize(1280));
+    expect(screen.getByRole("button", { name: "Pin Trade" })).toHaveAttribute(
+      "aria-pressed",
+      "true",
+    );
+  },
+);
+
+it.each([360, 1280])(
+  "resumes the selected Wind draft through Build at %ipx",
+  async (width) => {
+    const app = setup(width, {}, createGame({ scenarioId: 108, seed: 263 }));
+    await app.user.click(app.action("Build"));
+    await app.user.click(
+      await screen.findByRole("button", { name: "Choose Wind" }),
+    );
+    const draft = () => screen.getByRole("heading", { name: "20MW Wind" });
+    expect(draft()).toBeVisible();
+    await app.user.click(
+      screen.getByRole("button", { name: "Track shortage" }),
+    );
+    expect(await screen.findByText("Insight charts")).toBeVisible();
+    await app.user.click(app.action("Build"));
+    expect(draft()).toBeVisible();
+  },
+);

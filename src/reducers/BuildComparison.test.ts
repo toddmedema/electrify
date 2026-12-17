@@ -119,3 +119,27 @@ it("retains a missed January target and defaults to the first complete operating
     previewBuildComparison(game, facility, true, 0, undefined, tileId),
   ).toThrow(/payment terms/);
 });
+
+it("compares reserve with the same post-month coal restart before wind opens", () => {
+  const game = createGame({ scenarioId: 103, seed: 188, difficulty: "CEO" });
+  currentTick(game)!.cash = 1e10;
+  const wind = GENERATORS(game, 20e6, [], []).find((f) => f.name === "Wind")!;
+  const coal = game.facilities[0];
+  if (coal.name !== "Coal") throw new Error("Expected initial coal plant");
+  coal.costPerStart = 1e9;
+  // A second unit covers the idle period through January close.
+  game.facilities.unshift({
+    ...coal,
+    id: 9999,
+    peakW: 365e6,
+    minimumStableOutput: 0,
+    costPerStart: 0,
+    variableOperatingCostPerMWh: 0,
+  });
+  const result = previewBuildComparison(game, wind, false, 0);
+  expect(result.commissionedMinute).toBeGreaterThan(MINUTES_PER_MONTH);
+  expect(result.baseline.minimumMarginW).toBe(result.proposed.minimumMarginW);
+  expect(result.baseline.reachableSupplyW).toEqual(
+    result.proposed.reachableSupplyW,
+  );
+});

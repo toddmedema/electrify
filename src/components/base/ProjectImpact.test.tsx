@@ -1,3 +1,5 @@
+import { currentTick } from "../../helpers/GameSelectors";
+import ProjectFundingForecast from "./ProjectFundingForecast";
 import { act, fireEvent, render, screen, within } from "@testing-library/react";
 import { GENERATORS } from "../../data/Facilities";
 import { MINUTES_PER_MONTH } from "../../helpers/DateTime";
@@ -149,4 +151,38 @@ it("compares the selected calendar month with the chosen financing in the worker
   expect(loan.month).toEqual(13);
   expect(loan.baseline).toEqual(cash.baseline);
   expect(loan.proposed.closingCash).not.toEqual(cash.proposed.closingCash);
+});
+
+it("refreshes live cash for a different site but skips ordinary ticks", () => {
+  const game = createGame({ scenarioId: 116, seed: 188, difficulty: "Intern" });
+  game.speed = "NORMAL";
+  currentTick(game)!.cash = 30e6;
+  const facility = GENERATORS(game, 20e6, [], []).find(
+    (f) => f.name === "Wind",
+  )!;
+  const view = (second: boolean, cash: number) => (
+    <ProjectFundingForecast
+      game={{
+        ...game,
+        timeline: game.timeline.map((t) =>
+          t.minute === game.date.minute ? { ...t, cash } : t,
+        ),
+      }}
+      facility={facility}
+      tileId={second ? "frontier:0:-2" : "frontier:2:-1"}
+      cash={cash}
+      cashDue={second ? 40e6 : 20e6}
+      liveCash={false}
+    />
+  );
+  const { rerender } = render(view(false, 30e6));
+  flush();
+  rerender(view(false, 50e6));
+  flush();
+  expect(workers).toHaveLength(1);
+  rerender(view(true, 50e6));
+  flush();
+  const request = workers[1].postMessage.mock.calls[0][0];
+  expect(request.tileId).toBe("frontier:0:-2");
+  expect(currentTick(request.game)!.cash).toBe(50e6);
 });
