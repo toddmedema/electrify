@@ -1290,6 +1290,12 @@ function BuildGenerators(props: Props): React.JSX.Element {
   const startingGrid = !!game.multiplayer?.buildingStartingGrid;
   const listRef = useToolScroll<HTMLUListElement>(`${memoryKey}.scroll`);
   const revealResizedRow = useBuildRowReveal(listRef);
+  // The map's Hydro shortcut sizes this project without changing the next generator.
+  const [projectHydroSize, setProjectHydroSize] = React.useState<number>();
+  const clearProjectHydroSize = React.useCallback(
+    () => setProjectHydroSize(undefined),
+    [],
+  );
   const [sliderTick, setSliderTick, exactSizes, setExactSizes] = useBuildSize(
     memoryKey,
     () =>
@@ -1308,11 +1314,10 @@ function BuildGenerators(props: Props): React.JSX.Element {
             ),
           ),
     tileId,
+    clearProjectHydroSize,
   );
   // A generation change can keep this tool's saved choice outside the next era's range.
   const baseShownTick = baseClampSizeTick(sliderTick);
-  // The map's Hydro shortcut sizes this project without changing the next generator.
-  const [projectHydroSize, setProjectHydroSize] = React.useState<number>();
   // A remembered site/technology shortcut can outlive the era's minimum project size.
   // Hydro may exceed the global slider maximum because its physical site owns that limit.
   const shownExactSizes = legacyBounds
@@ -1632,7 +1637,7 @@ function BuildGenerators(props: Props): React.JSX.Element {
           }
           onSliderChange={(value) => {
             setSliderTick(value);
-            setProjectHydroSize(undefined);
+            clearProjectHydroSize();
             if (value !== sliderTick) props.onSizeChange?.();
           }}
           onSliderCommit={
@@ -1757,7 +1762,7 @@ function BuildGenerators(props: Props): React.JSX.Element {
                   exactSizeFor(g.name) !== undefined
                     ? () => {
                         if (g.name === "Hydro" && onPickSite) {
-                          setProjectHydroSize(undefined);
+                          clearProjectHydroSize();
                           return;
                         }
                         setExactSizes((sizes) => {

@@ -26,6 +26,7 @@ export function useToolState<T>(
   return state;
 }
 
+type SizeListener = (sliderChanged: boolean) => void;
 type ExactSizes = Record<string, number>;
 const noSizes: ExactSizes = {};
 
@@ -35,6 +36,7 @@ export function useBuildSize(
   category: "project.generators" | "project.storage" | "generators" | "storage",
   initial: number | (() => number),
   site?: string,
+  clearLocalShortcut?: () => void,
 ) {
   const workspace = React.useContext(GameToolMemoryContext);
   const [local] = React.useState(() => new Map<string, unknown>());
@@ -47,11 +49,11 @@ export function useBuildSize(
   const readSizes = () =>
     (memory.get(exactKey) as ExactSizes | undefined) ?? noSizes;
   const subscribe = React.useCallback(
-    (notify: () => void) => {
+    (notify: SizeListener) => {
       const id = key + ".listeners";
       const listeners =
-        (memory.get(id) as Set<() => void> | undefined) ??
-        new Set<() => void>();
+        (memory.get(id) as Set<SizeListener> | undefined) ??
+        new Set<SizeListener>();
       memory.set(id, listeners);
       listeners.add(notify);
       return () => {
@@ -60,11 +62,21 @@ export function useBuildSize(
     },
     [memory, key],
   );
-  const notify = React.useCallback(() => {
-    const listeners = memory.get(key + ".listeners") as
-      Set<() => void> | undefined;
-    listeners?.forEach((listener) => listener());
-  }, [memory, key]);
+  // Per-opening shortcuts live outside the remembered site sizes.
+  React.useLayoutEffect(() => {
+    if (!clearLocalShortcut) return;
+    return subscribe((sliderChanged) => {
+      if (sliderChanged) clearLocalShortcut();
+    });
+  }, [subscribe, clearLocalShortcut]);
+  const notify = React.useCallback(
+    (sliderChanged: boolean) => {
+      const listeners = memory.get(key + ".listeners") as
+        Set<SizeListener> | undefined;
+      listeners?.forEach((listener) => listener(sliderChanged));
+    },
+    [memory, key],
+  );
   const tick = React.useSyncExternalStore(subscribe, read);
   const sizes = React.useSyncExternalStore(subscribe, readSizes);
   const change = React.useCallback(
@@ -76,7 +88,7 @@ export function useBuildSize(
       for (const name of memory.keys()) {
         if (name.startsWith(overrides)) memory.delete(name);
       }
-      notify();
+      notify(true);
     },
     [memory, key, overrides, fallback, notify],
   );
@@ -86,7 +98,7 @@ export function useBuildSize(
   ) => {
     if (newTick !== undefined) memory.set(key, newTick);
     memory.set(exactKey, typeof next === "function" ? next(readSizes()) : next);
-    notify();
+    notify(false);
   };
   return [tick, change, sizes, changeSizes] as const;
 }
