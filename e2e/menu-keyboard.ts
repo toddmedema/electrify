@@ -124,6 +124,10 @@ export async function verifyMenuKeyboard(
   await expect(selectedGraphics).toHaveAttribute("aria-pressed", "true");
 
   await page.keyboard.press("ArrowDown");
+  await expect(
+    page.getByRole("switch", { name: "Reduce motion", exact: true }),
+  ).toBeFocused();
+  await page.keyboard.press("ArrowDown");
   const scale = page.getByRole("combobox", {
     name: "Interface scale",
     exact: true,

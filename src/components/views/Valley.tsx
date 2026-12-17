@@ -483,14 +483,17 @@ function paintMist(c: CanvasRenderingContext2D, dark: boolean) {
   if (phone) mist(428, 550, 98, 0.94);
   mist(674, phone ? 1490 : 498, phone ? 150 : 122, 1);
 }
+
 export function createValleyFrame(paintAt: (seconds: number) => void) {
-  let previous = -Infinity;
+  let lastFrame = -1;
   return (elapsedMs: number) => {
-    // Cap the decorative scene at 60 fps, independent of display refresh.
-    if (elapsedMs - previous >= 1000 / 60 - 1) {
-      paintAt(elapsedMs / 1000);
-      previous = elapsedMs;
-    }
+    // Paint once per 60 Hz interval. Correct only floating-point roundoff at
+    // exact boundaries, and skip missed intervals without slowing the scene.
+    const position = (elapsedMs * 60) / 1000;
+    const frame = Math.floor(position + position * Number.EPSILON);
+    if (frame <= lastFrame) return;
+    lastFrame = frame;
+    paintAt(elapsedMs / 1000);
   };
 }
 
