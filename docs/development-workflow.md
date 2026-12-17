@@ -9,6 +9,14 @@ ID automatically. Other tools can set `ELECTRIFY_TASK_ID` or pass an ID to both 
 release commands. Use another worktree if the checkout is already claimed. Run
 `npm run task -- status` to see the owner and `npm run task -- release` when finished.
 
+Agent worktrees live under the git-ignored `worktrees/` directory inside the checkout, never in
+a sibling folder or a home directory, so they inherit the checkout's workspace access and never
+consume a separate folder permission. Create one with `npm run task -- worktree <slug>` (add
+`--branch <name>` or `--base <ref>` to override the created branch), list them with
+`npm run task -- worktree --list`, and remove them with
+`npm run task -- worktree --clean`. Cleaning only removes worktrees that are unclaimed, have no
+uncommitted changes, and have not been touched in over 48 hours; it never deletes branches.
+
 Claims persist across commands and interrupted chats. To recover an abandoned
 checkout, first confirm that its task has finished, then run
 `npm run task -- release <recorded-task-id>`. This only removes ownership metadata;

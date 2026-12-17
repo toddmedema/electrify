@@ -2,6 +2,11 @@ const fs = require("node:fs");
 const path = require("node:path");
 const { createHash, randomUUID } = require("node:crypto");
 const { readOwner, removeOwner, queueStatus } = require("./coordination");
+const {
+  cleanWorktrees,
+  createWorktree,
+  listWorktrees,
+} = require("./worktrees");
 
 function taskId(env = process.env) {
   return env.ELECTRIFY_TASK_ID || env.CODEX_THREAD_ID;
@@ -43,6 +48,43 @@ function claimTask(root = process.cwd(), id = taskId()) {
   }
 }
 
+function parseWorktreeArgs(args) {
+  const options = {
+    branch: undefined,
+    base: undefined,
+    olderThanHours: 48,
+    list: false,
+    clean: false,
+  };
+  const positional = [];
+  for (let i = 0; i < args.length; i += 1) {
+    const arg = args[i];
+    if (arg === "--list") {
+      options.list = true;
+    } else if (arg === "--clean") {
+      options.clean = true;
+    } else if (arg === "--branch" || arg === "--base") {
+      const value = args[i + 1];
+      if (!value || value.startsWith("-"))
+        throw new Error(`--${arg.slice(2)} requires a value.`);
+      options[arg.slice(2)] = value;
+      i += 1;
+    } else if (arg === "--older-than") {
+      const hours = Number(args[i + 1]);
+      if (!Number.isInteger(hours) || hours <= 0)
+        throw new Error("--older-than requires a positive number of hours.");
+      options.olderThanHours = hours;
+      i += 1;
+    } else if (arg.startsWith("-")) {
+      throw new Error(`Unknown worktree option: ${arg}`);
+    } else {
+      positional.push(arg);
+    }
+  }
+  if (positional.length > 1) throw new Error("Pass a single worktree name.");
+  return { options, slug: positional[0] || "" };
+}
+
 function releaseTask(root = process.cwd(), id = taskId()) {
   const directory = path.join(root, ".tmp", "development-task");
   const current = readOwner(directory);
@@ -70,9 +112,58 @@ if (require.main === module) {
         readOwner(path.resolve(".tmp/development-task")) ||
           "Checkout is unclaimed",
       );
-    else
+    else if (action === "worktree") {
+      const { options, slug } = parseWorktreeArgs(process.argv.slice(3));
+      const root = process.cwd();
+      if (options.list) {
+        const entries = listWorktrees(root);
+        process.stdout.write(
+          `${entries
+            .map(
+              (entry) =>
+                `${entry.path}${entry.branch ? ` [${entry.branch}]` : " (detached)"}`,
+            )
+            .join("\n")}\n`,
+        );
+      } else if (options.clean) {
+        const report = cleanWorktrees({
+          root,
+          olderThanHours: options.olderThanHours,
+          now: Date.now(),
+        });
+        for (const { path: keptPath, reason } of report.kept)
+          console.error(`Kept ${keptPath} (${reason}).`);
+        for (const { path: removedPath, branch, pruned } of report.removed)
+          console.error(
+            `Removed ${removedPath}${branch ? ` (${branch})` : ""}${pruned ? " (pruned)" : ""}`,
+          );
+        process.stdout.write(
+          `JSON:${JSON.stringify({
+            removed: report.removed.length,
+            kept: report.kept.length,
+            olderThanHours: report.olderThanHours,
+          })}\n`,
+        );
+      } else {
+        if (!slug)
+          throw new Error(
+            "Pass a worktree name to create: npm run task -- worktree <slug>",
+          );
+        const created = createWorktree({
+          root,
+          slug,
+          branch: options.branch,
+          base: options.base,
+        });
+        const claimId = taskId();
+        if (claimId) claimTask(created.path, claimId);
+        console.error(
+          `Created worktree ${created.path} on branch ${created.branch} from ${created.base}.`,
+        );
+      }
+    } else
       throw new Error(
-        "Usage: npm run task -- [claim|release|status|queue] [task-id]",
+        "Usage: npm run task -- [claim|release|status|queue|worktree] [task-id]",
       );
   } catch (error) {
     console.error(error.message);
@@ -80,4 +171,9 @@ if (require.main === module) {
   }
 }
 
-module.exports = { taskId, claimTask, releaseTask };
+module.exports = {
+  taskId,
+  claimTask,
+  releaseTask,
+  parseWorktreeArgs,
+};
