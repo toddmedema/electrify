@@ -82,10 +82,15 @@ export function GameDate({
   );
 }
 
+const MONTHS_PER_YEAR = 12;
+
 /**
  * Render the shared calendar's year progress with a matching accessible percentage.
+ * The month hash marks are decorative: they carve the bar into months, while the
+ * progressbar semantics above keep carrying the value.
  */
 export function YearProgressBar({ date }: { date: DateType }) {
+  const elapsed = `${date.percentOfYear * 100}%`;
   return (
     <div
       id="yearProgressBar"
@@ -96,9 +101,12 @@ export function YearProgressBar({ date }: { date: DateType }) {
       aria-valuemax={100}
       aria-valuenow={Math.round(date.percentOfYear * 100)}
     >
-      <div
-        className="yearProgressFill"
-        style={{ width: `${date.percentOfYear * 100}%` }}
+      <div className="yearProgressFill" style={{ width: elapsed }} />
+      <span
+        className="yearProgressTicks"
+        style={{ "--elapsed": elapsed } as React.CSSProperties}
+        data-month-marks={MONTHS_PER_YEAR}
+        aria-hidden="true"
       />
     </div>
   );
