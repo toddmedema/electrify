@@ -59,7 +59,7 @@ import {
   compareBuildPreview,
   typicalCapacityFactor,
 } from "./BuildPreviewComparison";
-import { useToolState } from "./GameToolMemory";
+import { useBuildSize } from "./GameToolMemory";
 import { Tooltip } from "./ThemedTooltip";
 import "./DesktopBuildRail.scss";
 
@@ -322,8 +322,8 @@ export default function DesktopBuildRail({
     };
   }, [planningGame, siteId]);
   const { minTick: generatorMin, maxTick: generatorMax } = power;
-  const [generatorTick, setGeneratorSize] = useToolState(
-    "project.generatorSize",
+  const [generatorTick, setGeneratorSize] = useBuildSize(
+    "project.generators",
     legacyBounds ? wToSliderTick(legacyBounds.defaultW) : 10,
   );
   const generatorSize = Math.min(
@@ -391,7 +391,7 @@ export default function DesktopBuildRail({
     },
     [onGeneratorPowerCommit],
   );
-  const [storageTick, setStorageSize] = useToolState("project.storageSize", 18);
+  const [storageTick, setStorageSize] = useBuildSize("project.storage", 18);
   const storageSize = Math.max(
     energy.minTick,
     Math.min(energy.maxTick, storageTick),
@@ -912,9 +912,6 @@ export default function DesktopBuildRail({
           dismiss();
       }}
     >
-      {!buildGuide?.storage && showSizeControls && (
-        <div className="desktopBuildSizing">{sizeControl(false)}</div>
-      )}
       {onTogglePin && (
         <div className="desktopBuildSizing">
           <Button
@@ -925,6 +922,9 @@ export default function DesktopBuildRail({
             {pinned ? "Unpin" : "Pin"}
           </Button>
         </div>
+      )}
+      {!buildGuide?.storage && showSizeControls && (
+        <div className="desktopBuildSizing">{sizeControl(false)}</div>
       )}
       <span className="srOnly" id={previewHintId}>
         Press Right Arrow to enter the technology preview, then Tab to move

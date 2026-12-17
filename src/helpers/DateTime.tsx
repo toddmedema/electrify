@@ -477,12 +477,15 @@ export function formatMinuteAsMonthAxis(
   );
 }
 
+/**
+ * "6:00 PM" -- the clock readout, its tooltip, the digital display and the grid shortage warning
+ * share one format. The minute always renders, even at :00, so the text keeps a steady width as
+ * the clock advances.
+ */
 export function formatClockTime(date: DateType): string {
-  const minutes = date.minuteOfDay % 60;
   const hour = Math.floor(date.minuteOfDay / 60);
-  const clockHour = hour % 12 || 12;
-  const minuteText = minutes ? `:${String(minutes).padStart(2, "0")}` : "";
-  return `${clockHour}${minuteText} ${hour < 12 ? "AM" : "PM"}`;
+  const minute = date.minuteOfDay % 60;
+  return `${hour % 12 || 12}:${String(minute).padStart(2, "0")} ${hour < 12 ? "AM" : "PM"}`;
 }
 
 export function formatHour(date: DateType): string {
@@ -493,8 +496,8 @@ export function formatHour(date: DateType): string {
 }
 
 /**
- * "Jan 2030, 4 PM" -- the header line every tooltip on a minute-based chart leads with, matching
- * the month/year/time the app bar shows for the current instant.
+ * "Jan 2030, 4 PM" -- the header line every tooltip on a minute-based chart leads with. It names
+ * the hour only, unlike the app bar clock, which always shows the minute.
  */
 export function formatMinuteAsTooltipHeader(
   minute: number,

@@ -21,7 +21,11 @@ import {
   useBuildCashReader,
   useBuildReviewDate,
 } from "../base/useBuildCash";
-import { useToolState, useToolScroll } from "../base/GameToolMemory";
+import {
+  useBuildSize,
+  useToolState,
+  useToolScroll,
+} from "../base/GameToolMemory";
 import { Button, List, Typography } from "@mui/material";
 import { getTimeFromTimeline } from "../../helpers/DateTime";
 import { facilityLoanMonths, purchaseTerms } from "../../helpers/Financials";
@@ -508,7 +512,6 @@ function StorageBuildDialog(props: Props): React.JSX.Element {
 
   const siteAvailability = catalogueSiteAvailability(planningGame, tileId);
   const memoryKey = onPickSite ? "project.storage" : "storage";
-  const sizeKey = tileId === undefined ? memoryKey : `${memoryKey}.${tileId}`;
   const now = getTimeFromTimeline(game.date.minute, game.timeline);
   const readCash = useBuildCashReader(now?.cash ?? 0);
   const startingGrid = !!game.multiplayer?.buildingStartingGrid;
@@ -516,21 +519,18 @@ function StorageBuildDialog(props: Props): React.JSX.Element {
   const revealResizedRow = useBuildRowReveal(listRef);
   const baseClampSizeTick = (tick: number) =>
     Math.max(STORAGE_SLIDER_BOUNDS.minTick, tick);
-  const [sliderTick, setSliderTick] = useToolState<number>(
-    `${sizeKey}.size`,
+  const [sliderTick, setSliderTick, exactSizes, setExactSizes] = useBuildSize(
+    memoryKey,
     () =>
       onPickSite
         ? 18
         : baseClampSizeTick(
             wToSliderTick(averageBuildSize(game.facilities, true)),
           ),
+    tileId,
   );
   // A generation or menu change can keep this tool's saved choice outside the narrowed range.
   const baseShownTick = baseClampSizeTick(sliderTick);
-  const [exactSizes, setExactSizes] = useToolState<Record<string, number>>(
-    `${sizeKey}.exactSizes`,
-    {},
-  );
   const [preferredSort, setSort] = useToolState<StorageSortKey>(
     `${memoryKey}.sort`,
     "buildCost",
@@ -567,15 +567,12 @@ function StorageBuildDialog(props: Props): React.JSX.Element {
   const valueLabelFormat = (tick: number) => formatWattHours(sizeAt(tick));
   const clampSizeTick = (tick: number) =>
     Math.max(minTick, Math.min(maxTick, tick));
+  // A narrower menu may limit the quote without changing the player's preferred size.
   const shownSliderTick = clampSizeTick(sliderTick);
   const storage =
     !buildGuide && sizeAt(shownSliderTick) !== sliderTickToW(baseShownTick)
       ? quoteMenu(sizeAt(shownSliderTick))
       : optionsQuote;
-  // A saved choice can sit outside the narrowed range; persist the clamped one for the next visit.
-  React.useEffect(() => {
-    if (sliderTick !== shownSliderTick) setSliderTick(shownSliderTick);
-  }, [sliderTick, shownSliderTick, setSliderTick]);
   const minimumStorage = quoteStorage(sizeAt(minTick));
   const territoryAvailabilityByName = new Map(
     storage.map((candidate) => [candidate.name, siteAvailability(candidate)]),
@@ -640,7 +637,6 @@ function StorageBuildDialog(props: Props): React.JSX.Element {
           }
           onSliderChange={(value) => {
             setSliderTick(value);
-            setExactSizes({});
           }}
           onSliderCommit={
             getTutorialStep(game)?.phase === "STORAGE_ENERGY"
@@ -698,12 +694,14 @@ function StorageBuildDialog(props: Props): React.JSX.Element {
               revealResizedRow(
                 g.name === "Battery" ? "Lithium Battery" : g.name,
               );
-              if (
-                size <= sliderTickToW(sharedMaxTick) &&
-                shownSliderTick <= sharedMaxTick
-              )
-                setSliderTick(clampSizeTick(wToSliderTick(size)));
-              setExactSizes((sizes) => ({ ...sizes, [g.name]: size }));
+              setExactSizes(
+                (sizes) => ({ ...sizes, [g.name]: size }),
+                tileId === undefined &&
+                  size <= sliderTickToW(sharedMaxTick) &&
+                  shownSliderTick <= sharedMaxTick
+                  ? clampSizeTick(wToSliderTick(size))
+                  : undefined,
+              );
             }}
             interestRate={game.interestRate}
             location={game.location}

@@ -270,7 +270,38 @@ function FlexibilitySummary({
   );
 }
 
-/** Project facts and progress for a finite rebate build-out. */
+function BuildoutProgress({
+  game,
+  id,
+  program,
+}: {
+  game: GameType;
+  id: BuildoutPolicyId;
+  program: PolicyProgramType;
+}) {
+  const { formatMoneyConcise } = useMoney();
+  const months = buildoutMonths(id);
+  const complete = buildoutComplete(program.adoption);
+  const done = buildoutMonthsDone(id, program.adoption);
+  const progress = complete
+    ? programStatus(game, id, program)
+    : `${program.tier === "On" ? "In progress · Month" : "Paused after month"} ${done} of ${months} · ${formatMoneyConcise(program.spent)} spent`;
+  return (
+    <Box sx={{ display: "grid", gap: 1 }}>
+      <LinearProgress
+        variant="determinate"
+        value={Math.round(program.adoption * 100)}
+        aria-label={`${POLICIES[id].name} build-out progress`}
+        aria-valuetext={progress}
+        color={complete ? "success" : "primary"}
+        sx={{ height: 8, borderRadius: 1 }}
+      />
+      {!complete && <Typography variant="body2">{progress}</Typography>}
+    </Box>
+  );
+}
+
+/** Project facts for a finite rebate build-out. */
 function BuildoutSummary({
   game,
   id,
@@ -324,7 +355,6 @@ function BuildoutSummary({
   const impact = solar?.impact ?? buildoutImpact(game, id);
   const months = buildoutMonths(id);
   const complete = buildoutComplete(program.adoption);
-  const done = buildoutMonthsDone(id, program.adoption);
   const total = complete
     ? program.spent
     : program.spent +
@@ -366,24 +396,8 @@ function BuildoutSummary({
       label: finishLabel,
       value: finish < end ? labelMonth(game, finish) : "After this run ends",
     });
-  const progress = complete
-    ? programStatus(game, id, program)
-    : `${program.tier === "On" ? "Month" : "Paused after month"} ${done} of ${months} · ${formatMoneyConcise(program.spent)} spent`;
   return (
     <Box className="customerProgramProject" sx={{ display: "grid", gap: 1.5 }}>
-      {program.adoption > 0 && (
-        <Box sx={{ display: "grid", gap: 1 }}>
-          <LinearProgress
-            variant="determinate"
-            value={Math.round(program.adoption * 100)}
-            aria-label={`${POLICIES[id].name} build-out progress`}
-            aria-valuetext={progress}
-            color={complete ? "success" : "primary"}
-            sx={{ height: 8, borderRadius: 1 }}
-          />
-          {!complete && <Typography variant="body2">{progress}</Typography>}
-        </Box>
-      )}
       <ProgramFacts facts={facts} />
       {solar && (
         <ProgramDetails label="Compare utility solar">
@@ -605,6 +619,9 @@ function PolicyProgramDetail({
 }) {
   return (
     <>
+      {buildout && current.adoption > 0 && (
+        <BuildoutProgress game={game} id={buildout} program={current} />
+      )}
       <Typography>
         {complete
           ? `Installed ${selected === "solar" ? "rooftop panels keep generating" : "upgrades keep saving energy"} with no further cost.`
@@ -1034,15 +1051,20 @@ export function ProgramsScreen({
               >
                 {title}
               </Typography>
-              <Typography
-                component="span"
-                variant="body2"
-                className="customerProgramState"
-              >
-                {operating
-                  ? current!.tier
-                  : programStatus(game, selected, current!)}
-              </Typography>
+              {(!buildout ||
+                complete ||
+                !current!.adoption ||
+                current!.tier !== "On") && (
+                <Typography
+                  component="span"
+                  variant="body2"
+                  className="customerProgramState"
+                >
+                  {operating
+                    ? current!.tier
+                    : programStatus(game, selected, current!)}
+                </Typography>
+              )}
             </Box>
             <PolicyProgramDetail
               game={game}
