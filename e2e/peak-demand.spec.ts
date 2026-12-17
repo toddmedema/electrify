@@ -75,10 +75,20 @@ for (const theme of ["dark", "light"] as const) {
           "Above your base rate during the daily window",
         );
         const caption = impact.locator("caption");
-        await expect(helper).toHaveCSS(
-          "color",
-          await caption.evaluate((element) => getComputedStyle(element).color),
+        const secondary = await caption.evaluate(
+          (element) => getComputedStyle(element).color,
         );
+        await expect(helper).toHaveCSS("color", secondary);
+        for (const label of ["Profit/month", "Customers/month"]) {
+          const header = impact.getByRole("rowheader", { name: label });
+          await expect(header).toHaveCSS("font-weight", "400");
+          await expect(header).toHaveCSS("color", secondary);
+          await expect(
+            impact
+              .getByRole("row", { name: new RegExp(label) })
+              .getByRole("cell"),
+          ).toHaveCSS("font-weight", "600");
+        }
         const original = await profit.innerText();
         await expect(slider).toHaveValue("30");
         await slider.press("End");
