@@ -80,13 +80,21 @@ function listWorktrees(root) {
     const value = space === -1 ? "" : line.slice(space + 1);
     if (key === "worktree") {
       flush();
-      current = { path: value, branch: null, detached: false, prunable: false };
+      current = {
+        path: value,
+        branch: null,
+        detached: false,
+        locked: false,
+        prunable: false,
+      };
     } else if (!current) {
       continue;
     } else if (key === "branch") {
       current.branch = value ? value.replace(/^refs\/heads\//, "") : "";
     } else if (key === "detached") {
       current.detached = value === "true";
+    } else if (key === "locked") {
+      current.locked = true;
     } else if (key === "prunable") {
       current.prunable = true;
     }
@@ -125,11 +133,15 @@ function hasDevelopmentLease(directory) {
 }
 
 function hasUncommittedChanges(directory) {
-  const { status, stdout } = spawnSync("git", ["status", "--porcelain"], {
-    cwd: directory,
-    encoding: "utf8",
-    windowsHide: true,
-  });
+  const { status, stdout } = spawnSync(
+    "git",
+    ["status", "--porcelain", "--untracked-files=all"],
+    {
+      cwd: directory,
+      encoding: "utf8",
+      windowsHide: true,
+    },
+  );
   if (status !== 0)
     throw new Error(
       `Could not inspect changes in ${directory}: ${(stdout || "").trim()}`,
@@ -156,6 +168,16 @@ function createWorktree(options = {}) {
   return { root, path: target, branch, base, slug };
 }
 
+function containsPath(parent, child) {
+  const relative = path.relative(parent, child);
+  return (
+    relative !== "" &&
+    relative !== ".." &&
+    !relative.startsWith(".." + path.sep) &&
+    !path.isAbsolute(relative)
+  );
+}
+
 // Remove canonical worktrees that are provably idle: no claim lease, no uncommitted changes, and
 // nothing touched in the last `olderThanHours`. Registered worktrees outside the canonical root
 // and the main checkout are always kept. Branches are never deleted.
@@ -166,23 +188,44 @@ function cleanWorktrees(options = {}) {
   const cutoff = now - olderThanHours * 3600 * 1000;
   const removed = [];
   const kept = [];
-  for (const entry of listWorktrees(root)) {
-    const target = physicalPath(entry.path);
+  // Git can remove ignored nested checkouts along with their parent. Protect
+  // ancestors for this entire pass, regardless of the order Git lists them.
+  const entries = listWorktrees(root).map((entry) => ({
+    ...entry,
+    target: physicalPath(entry.path),
+  }));
+  for (const entry of entries) {
+    const { target } = entry;
     if (target === root) {
       kept.push({ path: target, reason: "main checkout" });
       continue;
     }
-    const inside = path.relative(canonical, target);
-    if (!inside || inside.startsWith("..") || path.isAbsolute(inside)) {
+    if (!containsPath(canonical, target)) {
       kept.push({
         path: target,
         reason: "not under the canonical worktrees root",
       });
       continue;
     }
+    if (entry.locked) {
+      kept.push({ path: target, reason: "locked by Git" });
+      continue;
+    }
+    if (entries.some((other) => containsPath(target, other.target))) {
+      kept.push({ path: target, reason: "contains a registered worktree" });
+      continue;
+    }
     if (!fs.existsSync(path.join(target, ".git"))) {
-      // The directory was deleted by hand; prune the stale registration.
-      git(root, ["worktree", "prune"]);
+      if (fs.existsSync(target)) {
+        kept.push({ path: target, reason: "existing directory without .git" });
+        continue;
+      }
+      // A repository-wide prune would also forget unrelated checkouts.
+      git(root, ["worktree", "remove", entry.path]);
+      if (listWorktrees(root).some((other) => other.path === entry.path)) {
+        kept.push({ path: target, reason: "still registered" });
+        continue;
+      }
       removed.push({ path: target, branch: entry.branch, pruned: true });
       continue;
     }
