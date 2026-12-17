@@ -483,6 +483,7 @@ test("opening Fleet focuses its heading and inspecting a facility keeps keyboard
   const title = page.getByRole("heading", { name: "Fleet", exact: true });
   await expect(title).toBeFocused();
   if (await page.locator(".gameWorkspace").getAttribute("data-map-windows")) {
+    await page.getByRole("button", { name: "Pin Fleet" }).click();
     const build = await openBuild(page);
     await expect(fleet).toBeVisible();
     await openPane(
@@ -763,12 +764,29 @@ for (const theme of ["light", "dark"] as const) {
     await startGame(page, theme);
     const dock = page.locator("#navfooter");
     await expect(page.locator(".gameToolPanel")).toHaveCount(0);
-    const labels = ["Programs", "Insights", "Events"];
-    if (page.viewportSize()!.width < 900) labels.push("Build");
+    for (const name of ["Events", "Scenario"]) {
+      const control = page
+        .locator("#appbar")
+        .getByRole("button", { name, exact: true });
+      await expect(control).not.toContainText(name);
+      await expect(control.locator("svg")).toBeVisible();
+      const box = (await control.boundingBox())!;
+      expect(Math.min(box.width, box.height)).toBeGreaterThanOrEqual(
+        testInfo.project.use.hasTouch ? 44 : 40,
+      );
+      await expect(control).toBeInViewport({ ratio: 1 });
+      if (page.viewportSize()!.width < 600) {
+        const grid = (await page.locator(".gridStatusButton").boundingBox())!;
+        expect(box.x).toBeGreaterThanOrEqual(grid.x + grid.width);
+        expect(box.y + box.height / 2).toBeCloseTo(grid.y + grid.height / 2, 0);
+      }
+    }
+    const labels = ["Fleet", "Build", "Trade", "Programs", "Insights"];
+    await expect(dock.getByRole("button")).toHaveCount(labels.length);
     for (const label of labels) {
       const action = dock.getByRole("button", { name: label, exact: true });
       await expect(action).toBeVisible();
-      await expect(action).not.toContainText(label);
+      await expect(action).toContainText(label);
       await expect(action).toHaveCSS("background-color", "rgba(0, 0, 0, 0)");
       const box = (await action.boundingBox())!;
       expect(box.height).toBeGreaterThanOrEqual(
@@ -837,7 +855,7 @@ for (const theme of ["light", "dark"] as const) {
     await expect(page.locator("#insightsNav")).toBeFocused();
     await expect(map).toHaveAttribute("data-test-mounted", "kept");
 
-    await dock.getByRole("button", { name: "Events", exact: true }).click();
+    await page.locator("#appbar #eventsNav").click();
     await expect(
       page.getByRole("region", { name: "Events", exact: true }),
     ).toBeVisible();
@@ -858,12 +876,12 @@ test("dock labels support pointer, keyboard and touch without accidental tool ac
   await startGame(page, "light");
   const dock = page.locator("#navfooter");
   const status = page.locator(".gridHealth");
-  const labels = ["Programs", "Insights", "Events"];
-  if (page.viewportSize()!.width < 900) labels.push("Build");
+  const labels = ["Fleet", "Build", "Trade", "Programs", "Insights"];
+  await expect(dock.getByRole("button")).toHaveCount(labels.length);
   for (const name of labels) {
     const action = dock.getByRole("button", { name, exact: true });
     await expect(action).toBeVisible();
-    await expect(action).not.toContainText(name);
+    await expect(action).toContainText(name);
   }
   const readout = status.getByRole("button", {
     name: /^Current grid status: NOW/,
@@ -907,6 +925,16 @@ test("dock labels support pointer, keyboard and touch without accidental tool ac
   await expect(mission).toHaveAccessibleDescription(compactGoal);
 
   if (!testInfo.project.use.hasTouch) {
+    const header = page.locator("#appbar");
+    await header.getByRole("button", { name: "Events", exact: true }).hover();
+    await expect(page.getByRole("tooltip", { name: /^Events/ })).toBeVisible();
+    await page.mouse.move(0, 0);
+    await page.keyboard.press("Tab");
+    await header.getByRole("button", { name: "Scenario", exact: true }).focus();
+    await expect(page.getByRole("tooltip", { name: "Scenario" })).toBeVisible();
+    await page.keyboard.press("Escape");
+    await expect(page.getByRole("tooltip")).toHaveCount(0);
+
     // Pointer and keyboard users see each tool's shortcut key.
     await page.locator("#buildNav").hover();
     await expect(
@@ -928,12 +956,32 @@ test("dock labels support pointer, keyboard and touch without accidental tool ac
   const session = await page.context().newCDPSession(page);
   const dockBox = (await dock.boundingBox())!;
   const y = dockBox.y + dockBox.height / 2;
+  for (const name of ["Events", "Scenario"]) {
+    const action = page
+      .locator("#appbar")
+      .getByRole("button", { name, exact: true });
+    const box = (await action.boundingBox())!;
+    await session.send("Input.dispatchTouchEvent", {
+      type: "touchStart",
+      touchPoints: [{ x: box.x + box.width / 2, y: box.y + box.height / 2 }],
+    });
+    await expect(
+      page.getByRole("tooltip", { name, exact: true }),
+    ).toBeVisible();
+    await session.send("Input.dispatchTouchEvent", {
+      type: "touchEnd",
+      touchPoints: [],
+    });
+    await expect(page.getByRole("tooltip")).toHaveCount(0);
+    await expect(action).toHaveAttribute("aria-expanded", "false");
+    await expect(page.locator(".gameToolPanel")).toHaveCount(0);
+  }
   if (page.viewportSize()!.width < 700) {
     // Holding owns the slide preview; a quick swipe still scrolls the compact rail.
-    const actions = ["Build", "Programs", "Insights", "Events"];
+    const actions = ["Build", "Trade", "Programs", "Insights"];
     for (const label of actions) {
       const action = dock.getByRole("button", { name: label, exact: true });
-      await expect(action).not.toContainText(label);
+      await expect(action).toContainText(label);
     }
     // Switching to touch also dismisses a tooltip opened by the mouse elsewhere.
     await page.locator(".missionSummaryHeadline:visible").hover();
@@ -958,7 +1006,7 @@ test("dock labels support pointer, keyboard and touch without accidental tool ac
       await expect(
         page.getByRole("tooltip", { name: label, exact: true }),
       ).toBeVisible();
-      await expect(action).not.toContainText(label);
+      await expect(action).toContainText(label);
       await expect(page.locator(".gameToolPanel")).toHaveCount(0);
     }
     await session.send("Input.dispatchTouchEvent", {
@@ -984,7 +1032,7 @@ test("dock labels support pointer, keyboard and touch without accidental tool ac
     ["buildNav", "Build"],
     ["programsNav", "Programs"],
     ["insightsNav", "Insights"],
-    ["eventsNav", "Events"],
+    ["agreementsNav", "Trade"],
   ]) {
     const box = (await page.locator(`#${id}`).boundingBox())!;
     await session.send("Input.dispatchTouchEvent", {
@@ -1020,13 +1068,13 @@ test("dock labels support pointer, keyboard and touch without accidental tool ac
     touchPoints: [{ x: dockBox.x - 20, y }],
   });
   await expect(page.getByRole("tooltip")).toHaveCount(0);
-  const events = (await page.locator("#eventsNav").boundingBox())!;
+  const build = (await page.locator("#buildNav").boundingBox())!;
   await session.send("Input.dispatchTouchEvent", {
     type: "touchMove",
-    touchPoints: [{ x: events.x + events.width / 2, y }],
+    touchPoints: [{ x: build.x + build.width / 2, y }],
   });
   await expect(
-    page.getByRole("tooltip", { name: "Events", exact: true }),
+    page.getByRole("tooltip", { name: "Build", exact: true }),
   ).toBeVisible();
   await session.send("Input.dispatchTouchEvent", {
     type: "touchCancel",
@@ -1034,7 +1082,6 @@ test("dock labels support pointer, keyboard and touch without accidental tool ac
   });
   await expect(page.getByRole("tooltip")).toHaveCount(0);
   await expect(page.locator(".gameToolPanel")).toHaveCount(0);
-  const build = (await page.locator("#buildNav").boundingBox())!;
   await page.touchscreen.tap(build.x + build.width / 2, y);
   await expect(
     page.getByRole("region", { name: "Build", exact: true }),
@@ -1090,8 +1137,9 @@ test("quick touch swipes scroll the enlarged dock without opening a tool", async
     width: page.viewportSize()!.width,
     height: 1080,
   });
-  await startGame(page, "light", 100, 2);
-  // The Fleet setup clicks with the mouse. Park it outside the dock so a
+  // Edge padding keeps more than 50px of swipe room with the five-button dock.
+  await startGame(page, "light", 100, 2, true, 4);
+  // Park the mouse outside the dock so a
   // button scrolling under the stationary cursor cannot produce a hover label.
   await page.mouse.move(0, 0);
   await expect(page.getByRole("tooltip")).toHaveCount(0);
@@ -1373,6 +1421,7 @@ test("desktop map windows restore after narrowing around the active tool", async
     element.setAttribute("data-test-mounted", "kept"),
   );
   await openFleet(page);
+  await page.getByRole("button", { name: "Pin Fleet" }).click();
   await page.locator("#programsNav").click();
   const programs = page.getByRole("region", { name: "Programs", exact: true });
   const rate = programs.locator("#rateSlider input");

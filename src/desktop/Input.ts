@@ -242,7 +242,12 @@ export function startDesktopInput(
   const pane = (delta: number) => {
     if (mapFocusFrame !== undefined) cancelAnimationFrame(mapFocusFrame);
     mapFocusFrame = undefined;
-    const tool = activeTool(inputScope());
+    const mapFocused =
+      store.getState().card.name === "FACILITIES" &&
+      document.activeElement?.closest(
+        ".territoryMapLayerToggle, .territoryMapViewport",
+      );
+    const tool = mapFocused ? null : activeTool(inputScope());
     if (couchSeat && tool?.dataset.gameTool === "BUILD_GENERATORS") {
       const tabs = visibleControls(tool, { tabStopsOnly: false }).filter(
         (button) => button.matches('.constructionTabs [role="tab"]'),
@@ -271,10 +276,16 @@ export function startDesktopInput(
         ?.click();
     const buttons = available.filter(
       (button) =>
-        button.matches(".gameActionDock button") &&
+        button.matches(".gameActionDock button, .gameStatusTools button") &&
         button.dataset.gameDestination !== "FACILITIES" &&
         (couchSeat ||
           !button.matches(".gameDockBuild:not([data-game-destination])")),
+    );
+    // Keep history and goals after the dock when cycling with a controller.
+    buttons.sort(
+      (a, b) =>
+        Number(!!a.closest(".gameStatusTools")) -
+        Number(!!b.closest(".gameStatusTools")),
     );
     const card = store.getState().card.name;
     const active =

@@ -124,7 +124,7 @@ for (const theme of ["light"] as const) {
       await openPane(
         dialog,
         page
-          .locator("#navfooter:visible")
+          .locator("#appbar:visible")
           .getByRole("button", { name: "Scenario", exact: true }),
       );
       await dialog.evaluate(async (panel) => {

@@ -1316,7 +1316,7 @@ export default function TerritoryHexMap({
         // existing focus point so the current map context stays visible.
         const targetY = Math.min(
           map.height - 40,
-          Math.max(40, map.height * (tile.city ? 0.58 : 0.35)),
+          Math.max(40, map.height * (tile.city ? 0.6 : 0.35)),
         );
         offsetY = (map.height / 2 - targetY) / scale;
       }
