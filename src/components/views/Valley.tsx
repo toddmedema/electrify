@@ -483,6 +483,17 @@ function paintMist(c: CanvasRenderingContext2D, dark: boolean) {
   if (phone) mist(428, 550, 98, 0.94);
   mist(674, phone ? 1490 : 498, phone ? 150 : 122, 1);
 }
+export function createValleyFrame(paintAt: (seconds: number) => void) {
+  let previous = -Infinity;
+  return (elapsedMs: number) => {
+    // Cap the decorative scene at 60 fps, independent of display refresh.
+    if (elapsedMs - previous >= 1000 / 60 - 1) {
+      paintAt(elapsedMs / 1000);
+      previous = elapsedMs;
+    }
+  };
+}
+
 export function Valley({
   dark,
   reduceMotion = false,
@@ -501,16 +512,6 @@ export function Valley({
     let veil: HTMLCanvasElement | undefined;
     let frame = 0;
     let start: number | undefined;
-    let previous = -Infinity;
-    const animateValley = (now: number) => {
-      start ??= now;
-      // Cap the decorative scene at 60 fps, independent of display refresh.
-      if (now - previous >= 1000 / 60 - 1) {
-        paint(context, staticScene() ? 7.5 : (now - start) / 1000, dark, veil);
-        previous = now;
-      }
-      if (!staticScene()) frame = requestAnimationFrame(animateValley);
-    };
     const refresh = () => {
       cancelAnimationFrame(frame);
       canvas.width = window.innerWidth;
@@ -527,7 +528,14 @@ export function Valley({
           veil = layer;
         }
       }
-      previous = -Infinity;
+      const drawFrame = createValleyFrame((seconds) =>
+        paint(context, staticScene() ? 7.5 : seconds, dark, veil),
+      );
+      const animateValley = (now: number) => {
+        start ??= now;
+        drawFrame(now - start);
+        if (!staticScene()) frame = requestAnimationFrame(animateValley);
+      };
       animateValley(performance.now());
     };
     window.addEventListener("resize", refresh);
