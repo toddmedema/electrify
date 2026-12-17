@@ -354,6 +354,44 @@ describe("Navigation", () => {
     act(() => updateInputPresentation({ active: false }));
   });
 
+  it("guards touch moves only on the current header during a held Events preview", () => {
+    jest.useFakeTimers();
+    store.dispatch(delta({ scenarioId: 1 }));
+    const { unmount } = renderNavigation();
+    expect(screen.queryByRole("button", { name: "Events" })).toBeNull();
+
+    const showEvents = () => {
+      act(() => {
+        store.dispatch(delta({ scenarioId: 112 }));
+      });
+      const events = screen.getByRole("button", { name: "Events" });
+      document.elementFromPoint = () => events;
+      return screen.getByRole("group", { name: "Game status tools" });
+    };
+    const movePrevented = (header: HTMLElement) => {
+      const move = new Event("touchmove", { cancelable: true });
+      fireEvent(header, move);
+      return move.defaultPrevented;
+    };
+    const header = showEvents();
+    fireEvent.pointerDown(header);
+    expect(movePrevented(header)).toBe(false);
+    act(() => jest.advanceTimersByTime(500));
+    expect(movePrevented(header)).toBe(true);
+
+    act(() => {
+      store.dispatch(delta({ scenarioId: 1 }));
+    });
+    const replacement = showEvents();
+    expect(movePrevented(replacement)).toBe(false);
+    fireEvent.pointerDown(replacement);
+    act(() => jest.advanceTimersByTime(500));
+    expect(movePrevented(header)).toBe(false);
+    expect(movePrevented(replacement)).toBe(true);
+    unmount();
+    expect(movePrevented(replacement)).toBe(false);
+  });
+
   it("previews labels after holding the dock padding and scrubbing, without activating on release", () => {
     jest.useFakeTimers();
     const onToggle = jest.fn();

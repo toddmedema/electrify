@@ -12,7 +12,7 @@ const MOVE_TOLERANCE_PX = 10;
 export default function useDockLabels<T extends HTMLElement = HTMLElement>() {
   const [labelId, setLabelId] = React.useState<string>();
   const [fromTouch, setFromTouch] = React.useState(false);
-  const dockRef = React.useRef<T>(null);
+  const dockRef = React.useRef<T | null>(null);
   const timer = React.useRef<ReturnType<typeof setTimeout>>();
   const gesture = React.useRef<{
     pointerId: number;
@@ -23,19 +23,26 @@ export default function useDockLabels<T extends HTMLElement = HTMLElement>() {
   const suppressClick = React.useRef(false);
 
   const clearTimer = () => clearTimeout(timer.current);
-  React.useEffect(() => {
-    // Pointer capture does not stop native pan-x. Once a hold becomes a preview,
-    // claim touch moves before the browser starts scrolling and sends pointercancel.
-    const dock = dockRef.current;
-    const holdPreview = (event: TouchEvent) => {
-      if (gesture.current?.preview) event.preventDefault();
-    };
-    dock?.addEventListener("touchmove", holdPreview, { passive: false });
-    return () => {
-      clearTimeout(timer.current);
-      dock?.removeEventListener("touchmove", holdPreview);
-    };
+  // Pointer capture does not stop native pan-x. Claim moves only during a preview.
+  const holdPreview = React.useCallback((event: TouchEvent) => {
+    if (gesture.current?.preview) event.preventDefault();
   }, []);
+
+  // Tutorial tools can appear after an empty render, or disappear mid-gesture.
+  const setDock = React.useCallback(
+    (dock: T | null) => {
+      if (dockRef.current) {
+        dockRef.current.removeEventListener("touchmove", holdPreview);
+        clearTimeout(timer.current);
+        gesture.current = undefined;
+        suppressClick.current = false;
+        setLabelId(undefined);
+      }
+      dockRef.current = dock;
+      dock?.addEventListener("touchmove", holdPreview, { passive: false });
+    },
+    [holdPreview],
+  );
 
   const labelAt = (x: number, y: number) => {
     const button = document
@@ -74,7 +81,7 @@ export default function useDockLabels<T extends HTMLElement = HTMLElement>() {
       onBlur: () => setLabelId(undefined),
     },
     dockLabels: {
-      ref: dockRef,
+      ref: setDock,
       onPointerDown: (event: React.PointerEvent<HTMLElement>) => {
         if (!event.isPrimary) return;
         suppressClick.current = false;
