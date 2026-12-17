@@ -11,11 +11,15 @@ release commands. Use another worktree if the checkout is already claimed. Run
 
 Agent worktrees live under the git-ignored `worktrees/` directory inside the checkout, never in
 a sibling folder or a home directory, so they inherit the checkout's workspace access and never
-consume a separate folder permission. Create one with `npm run task -- worktree <slug>` (add
-`--branch <name>` or `--base <ref>` to override the created branch), list them with
-`npm run task -- worktree --list`, and remove them with
-`npm run task -- worktree --clean`. Cleaning only removes worktrees that are unclaimed, have no
-uncommitted changes, and have not been touched in over 48 hours; it never deletes branches.
+consume a separate folder permission. Create one with `npm run task -- worktree <slug>`. Add
+`--branch <name>` to name the branch, or `--base <ref>` to choose where a new branch starts; an
+existing branch is checked out as it is. List worktrees with `npm run task -- worktree --list`,
+and remove stale ones with `npm run task -- worktree --clean`.
+
+Run cleanup from the main checkout: it only covers the `worktrees/` directory of the checkout it
+runs in. It removes a worktree that is unclaimed, has no uncommitted changes and has not been
+touched in over 48 hours, along with its ignored files, such as `.env.local`. It keeps a detached
+worktree whose commits are on no branch or tag, and never deletes branches.
 
 Claims and cleanup briefly lock a linked checkout using an empty sibling directory
 named `.<checkout-name>.electrify-lock`. If a command reports a busy checkout, retry

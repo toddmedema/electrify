@@ -82,6 +82,7 @@ function listWorktrees(root) {
       flush();
       current = {
         path: value,
+        head: null,
         branch: null,
         detached: false,
         locked: false,
@@ -89,10 +90,12 @@ function listWorktrees(root) {
       };
     } else if (!current) {
       continue;
+    } else if (key === "HEAD") {
+      current.head = value;
     } else if (key === "branch") {
       current.branch = value ? value.replace(/^refs\/heads\//, "") : "";
     } else if (key === "detached") {
-      current.detached = value === "true";
+      current.detached = true;
     } else if (key === "locked") {
       current.locked = true;
     } else if (key === "prunable") {
@@ -123,7 +126,9 @@ function lastTouchedAt(directory) {
 
 // Keep the short-lived lock outside the checkout: Git deletes ignored files
 // during removal. Both operations must hold it until their last filesystem change.
-function withWorktreeLock(directory, action, busy) {
+// A sandboxed task may be unable to create anything beside its checkout, so a claim
+// passes `unlockable` to continue without the lock. Removal never does.
+function withWorktreeLock(directory, action, busy, unlockable) {
   const target = physicalPath(directory);
   const lock = path.join(
     path.dirname(target),
@@ -132,7 +137,9 @@ function withWorktreeLock(directory, action, busy) {
   try {
     fs.mkdirSync(lock);
   } catch (error) {
-    if (error.code === "EEXIST") return busy(lock);
+    if (error.code === "EEXIST" || fs.existsSync(lock)) return busy(lock);
+    if (unlockable && ["EACCES", "EPERM", "EROFS"].includes(error.code))
+      return unlockable();
     throw error;
   }
   try {
@@ -154,20 +161,26 @@ function hasDevelopmentLease(directory) {
 }
 
 function hasUncommittedChanges(directory) {
-  const { status, stdout } = spawnSync(
-    "git",
-    ["status", "--porcelain", "--untracked-files=all"],
-    {
-      cwd: directory,
-      encoding: "utf8",
-      windowsHide: true,
-    },
+  return (
+    git(directory, ["status", "--porcelain", "--untracked-files=all"]) !== ""
   );
-  if (status !== 0)
-    throw new Error(
-      `Could not inspect changes in ${directory}: ${(stdout || "").trim()}`,
-    );
-  return (stdout || "").trim() !== "";
+}
+
+// Removing a worktree drops its HEAD, so detached commits that no branch, tag or
+// remote-tracking ref holds would be left for garbage collection.
+function hasUnreferencedHead(root, entry) {
+  return (
+    entry.detached &&
+    git(root, [
+      "for-each-ref",
+      "--count=1",
+      "--contains",
+      entry.head,
+      "refs/heads",
+      "refs/tags",
+      "refs/remotes",
+    ]) === ""
+  );
 }
 
 function createWorktree(options = {}) {
@@ -176,16 +189,24 @@ function createWorktree(options = {}) {
     throw new Error(`${root} is not a git checkout.`);
   const slug = slugify(options.slug);
   const branch = options.branch || slug;
-  const base = options.base || "HEAD";
   const target = path.resolve(worktreesRoot(root), slug);
   if (fs.existsSync(target))
     throw new Error(
       `${target} already exists. Choose another name or remove it first.`,
     );
+  const reuse = branchExists(root, branch);
+  if (reuse && options.base)
+    throw new Error(
+      `Branch ${branch} already exists, so --base ${options.base} would be ignored. Drop --base to check it out, or choose another --branch.`,
+    );
+  const base = reuse ? null : options.base || "HEAD";
   fs.mkdirSync(path.dirname(target), { recursive: true });
-  if (!branchExists(root, branch))
-    git(root, ["worktree", "add", "-b", branch, target, base]);
-  else git(root, ["worktree", "add", target, branch]);
+  git(
+    root,
+    reuse
+      ? ["worktree", "add", target, branch]
+      : ["worktree", "add", "-b", branch, target, base],
+  );
   return { root, path: target, branch, base, slug };
 }
 
@@ -199,110 +220,93 @@ function containsPath(parent, child) {
   );
 }
 
-// Remove canonical worktrees that are provably idle: no claim lease, no uncommitted changes, and
-// nothing touched in the last `olderThanHours`. Registered worktrees outside the canonical root
-// and the main checkout are always kept. Branches are never deleted.
+// Remove canonical worktrees that are provably idle: no claim lease, no uncommitted changes, no
+// commits that only its detached HEAD holds, and nothing touched in the last `olderThanHours`.
+// Registered worktrees outside the canonical root and the main checkout are always kept.
+// Branches are never deleted.
 function cleanWorktrees(options = {}) {
   const { olderThanHours = 48, now = Date.now() } = options;
   const root = physicalPath(options.root || process.cwd());
+  // From a subdirectory, another tool's `worktrees/` would pass for the canonical root.
+  if (!fs.existsSync(path.join(root, ".git")))
+    throw new Error(`${root} is not a git checkout.`);
   const canonical = physicalPath(worktreesRoot(root));
   const cutoff = now - olderThanHours * 3600 * 1000;
   const removed = [];
   const kept = [];
+  const failed = [];
   // Git can remove ignored nested checkouts along with their parent. Protect
   // ancestors for this entire pass, regardless of the order Git lists them.
   const entries = listWorktrees(root).map((entry) => ({
     ...entry,
     target: physicalPath(entry.path),
   }));
-  for (const entry of entries) {
+  const clean = (entry) => {
     const { target } = entry;
-    if (target === root) {
-      kept.push({ path: target, reason: "main checkout" });
-      continue;
-    }
-    if (!containsPath(canonical, target)) {
-      kept.push({
-        path: target,
-        reason: "not under the canonical worktrees root",
-      });
-      continue;
-    }
-    if (entry.locked) {
-      kept.push({ path: target, reason: "locked by Git" });
-      continue;
-    }
-    if (entries.some((other) => containsPath(target, other.target))) {
-      kept.push({ path: target, reason: "contains a registered worktree" });
-      continue;
-    }
+    const keep = (reason) => kept.push({ path: target, reason });
+    if (target === root) return keep("main checkout");
+    if (!containsPath(canonical, target))
+      return keep("not under the canonical worktrees root");
+    if (entry.locked) return keep("locked by Git");
+    if (entries.some((other) => containsPath(target, other.target)))
+      return keep("contains a registered worktree");
     const present = fs.existsSync(target);
-    if (present && !fs.existsSync(path.join(target, ".git"))) {
-      kept.push({ path: target, reason: "existing directory without .git" });
-      continue;
-    }
-    if (!present && !fs.existsSync(path.dirname(target))) {
-      kept.push({
-        path: target,
-        reason: "cannot lock a missing parent directory",
-      });
-      continue;
-    }
+    if (present && !fs.existsSync(path.join(target, ".git")))
+      return keep("existing directory without .git");
+    if (!present && !fs.existsSync(path.dirname(target)))
+      return keep("cannot lock a missing parent directory");
     if (present) {
-      if (hasDevelopmentLease(target)) {
-        kept.push({ path: target, reason: "reserved by a development task" });
-        continue;
-      }
-      if (hasUncommittedChanges(target)) {
-        kept.push({ path: target, reason: "uncommitted changes" });
-        continue;
-      }
-      const touched = lastTouchedAt(target);
-      if (touched >= cutoff) {
-        kept.push({
-          path: target,
-          reason: `touched in the last ${olderThanHours} hours`,
-        });
-        continue;
-      }
+      if (hasDevelopmentLease(target))
+        return keep("reserved by a development task");
+      if (hasUncommittedChanges(target)) return keep("uncommitted changes");
+      if (lastTouchedAt(target) >= cutoff)
+        return keep(`touched in the last ${olderThanHours} hours`);
     }
     withWorktreeLock(
       target,
       () => {
-        if (present !== fs.existsSync(target)) {
-          kept.push({
-            path: target,
-            reason: "checkout changed during cleanup",
-          });
-          return;
-        }
-        if (hasDevelopmentLease(target)) {
-          kept.push({ path: target, reason: "reserved by a development task" });
-          return;
-        }
-        // A repository-wide prune would also forget unrelated checkouts.
-        git(root, ["worktree", "remove", entry.path]);
+        const latest = listWorktrees(root).find(
+          (other) => other.path === entry.path,
+        );
+        if (!latest || present !== fs.existsSync(target))
+          return keep("checkout changed during cleanup");
+        if (hasDevelopmentLease(target))
+          return keep("reserved by a development task");
+        if (hasUnreferencedHead(root, latest))
+          return keep("detached HEAD has commits on no branch or tag");
+        // A repository-wide prune would also forget unrelated checkouts. Git's own
+        // dirty check honors status.showUntrackedFiles, so override it in case a
+        // file appeared after ours.
+        git(root, [
+          "-c",
+          "status.showUntrackedFiles=normal",
+          "worktree",
+          "remove",
+          entry.path,
+        ]);
         if (
           !present &&
           listWorktrees(root).some((other) => other.path === entry.path)
-        ) {
-          kept.push({ path: target, reason: "still registered" });
-          return;
-        }
+        )
+          return keep("still registered");
         removed.push({
           path: target,
           branch: entry.branch,
           ...(!present ? { pruned: true } : {}),
         });
       },
-      (lock) =>
-        kept.push({
-          path: target,
-          reason: "claim or cleanup in progress at " + lock,
-        }),
+      (lock) => keep("claim or cleanup in progress at " + lock),
     );
+  };
+  // One unreadable or unremovable checkout must not hide what was already removed.
+  for (const entry of entries) {
+    try {
+      clean(entry);
+    } catch (error) {
+      failed.push({ path: entry.target, reason: error.message });
+    }
   }
-  return { root, canonical, removed, kept, olderThanHours };
+  return { root, canonical, removed, kept, failed, olderThanHours };
 }
 
 module.exports = {

@@ -38,13 +38,14 @@ function claimTask(root = process.cwd(), id = taskId()) {
       ?.isDirectory()
   )
     return publish();
-  return withWorktreeLock(root, publish, (lock) => {
+  const busy = (lock) => {
     throw new Error(
       "Checkout claim or cleanup in progress at " +
         lock +
         ". Retry when it finishes.",
     );
-  });
+  };
+  return withWorktreeLock(root, publish, busy, publish);
 }
 
 function publishClaim(root, id, directory) {
@@ -107,6 +108,15 @@ function parseWorktreeArgs(args) {
     }
   }
   if (positional.length > 1) throw new Error("Pass a single worktree name.");
+  if (options.list && options.clean)
+    throw new Error("Pass either --list or --clean, not both.");
+  if (
+    (options.list || options.clean) &&
+    (positional.length || options.branch || options.base)
+  )
+    throw new Error(
+      "--list and --clean cover every worktree; they take no name, --branch or --base.",
+    );
   return { options, slug: positional[0] || "" };
 }
 
@@ -162,10 +172,14 @@ if (require.main === module) {
           console.error(
             `Removed ${removedPath}${branch ? ` (${branch})` : ""}${pruned ? " (pruned)" : ""}`,
           );
+        for (const { path: failedPath, reason } of report.failed)
+          console.error(`Could not clean ${failedPath}: ${reason}`);
+        if (report.failed.length) process.exitCode = 1;
         process.stdout.write(
           `JSON:${JSON.stringify({
             removed: report.removed.length,
             kept: report.kept.length,
+            failed: report.failed.length,
             olderThanHours: report.olderThanHours,
           })}\n`,
         );
@@ -180,11 +194,13 @@ if (require.main === module) {
           branch: options.branch,
           base: options.base,
         });
+        console.error(
+          created.base
+            ? `Created worktree ${created.path} on new branch ${created.branch} from ${created.base}.`
+            : `Created worktree ${created.path} on existing branch ${created.branch}.`,
+        );
         const claimId = taskId();
         if (claimId) claimTask(created.path, claimId);
-        console.error(
-          `Created worktree ${created.path} on branch ${created.branch} from ${created.base}.`,
-        );
       }
     } else
       throw new Error(
