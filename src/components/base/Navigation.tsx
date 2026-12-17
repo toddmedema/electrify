@@ -3,7 +3,6 @@ import { Badge, Button, IconButton } from "@mui/material";
 import { Tooltip } from "./ThemedTooltip";
 import AppIcon from "./AppIcon";
 import { WarningCircleIcon } from "@phosphor-icons/react/dist/csr/WarningCircle";
-import { ClockCounterClockwiseIcon } from "@phosphor-icons/react/dist/csr/ClockCounterClockwise";
 import { useAppSelector } from "../../Store";
 import { CardNameType } from "../../Types";
 import { getScenario } from "../../data/Scenarios";
@@ -23,80 +22,112 @@ export function gameToolForCard(card: CardNameType): GameTool | undefined {
     : GAME_TOOLS.find((tool) => tool.id === card)?.id;
 }
 
-function useEventStatus(enabled = true) {
+function useEventStatus() {
   const unreadEvents = useAppSelector(
     (state) =>
-      enabled &&
       (state.game.eventLog[0]?.id || 0) > state.game.eventLogReadThroughId,
   );
-  const emergency = useAppSelector(
-    (state) =>
-      enabled &&
-      state.game.worldEvents.active.some(
-        (event) =>
-          event.importance === "CRITICAL" &&
-          event.startsMinute <= state.game.date.minute &&
-          event.endsMinute > state.game.date.minute,
-      ),
+  const emergency = useAppSelector((state) =>
+    state.game.worldEvents.active.some(
+      (event) =>
+        event.importance === "CRITICAL" &&
+        event.startsMinute <= state.game.date.minute &&
+        event.endsMinute > state.game.date.minute,
+    ),
   );
   return { unreadEvents, emergency };
 }
 
-export const MapEventStatus = React.memo(function MapEventStatus({
-  open,
+const headerTools = GAME_TOOLS.filter(
+  ({ id }) => id === "EVENTS" || id === "SCENARIO",
+);
+
+/** History stays mounted as alerts start and end, preserving keyboard focus. */
+export function HeaderTools({
+  openTools,
   onToggle,
 }: {
-  open: boolean;
-  onToggle: (tool: "EVENTS") => void;
+  openTools: GameTool[];
+  onToggle: (tool: GameTool) => void;
 }) {
-  const tutorialActions = useAppSelector(selectTutorialActions);
-  const { unreadEvents, emergency } = useEventStatus(
-    !tutorialActions || tutorialActions.includes("EVENTS"),
+  const { labelId, buttonLabels, dockLabels } = useDockLabels<HTMLDivElement>();
+  const actions = useAppSelector(selectTutorialActions);
+  const tutorial = useAppSelector(
+    ({ game }) =>
+      !!getScenario(game.scenarioId, game.customScenario)?.tutorialSteps,
   );
-  const [focused, setFocused] = React.useState(false);
-  // An emergency can end on a tick. Keep the focused control usable until the
-  // player tabs away or opens Events.
-  if (!emergency && !unreadEvents && !focused) return null;
-
-  const label = emergency
-    ? "Emergency"
-    : unreadEvents
-      ? "Unread events"
-      : "Event history";
+  const { unreadEvents, emergency } = useEventStatus();
+  const visible = headerTools.filter(
+    ({ id }) =>
+      (!tutorial || id !== "SCENARIO") && (!actions || actions.includes(id)),
+  );
+  if (!visible.length) return null;
   return (
-    <Tooltip title={label}>
-      <IconButton
-        className="mapEventStatus"
-        color="primary"
-        data-emergency={emergency}
-        aria-label={
-          emergency
-            ? unreadEvents
-              ? "Ongoing emergency, unread events"
-              : "Ongoing emergency"
-            : label
-        }
-        aria-expanded={open}
-        aria-controls={open ? "tool-EVENTS" : undefined}
-        onClick={() => onToggle("EVENTS")}
-        onFocus={() => setFocused(true)}
-        onBlur={() => setFocused(false)}
-      >
-        <Badge color="primary" variant="dot" invisible={!unreadEvents}>
-          {emergency ? (
-            <AppIcon
-              glyph={WarningCircleIcon}
-              weight="fill"
-              data-testid="events-emergency-icon"
-            />
-          ) : (
-            <AppIcon glyph={ClockCounterClockwiseIcon} />
-          )}
-        </Badge>
-      </IconButton>
-    </Tooltip>
+    <div
+      className="gameStatusTools"
+      role="group"
+      aria-label="Game status tools"
+      {...dockLabels}
+    >
+      {visible.map((tool) => {
+        const events = tool.id === "EVENTS";
+        const open = openTools.includes(tool.id);
+        const status = events
+          ? [emergency && "Ongoing emergency", unreadEvents && "Unread events"]
+              .filter(Boolean)
+              .join(" ")
+          : "";
+        return (
+          <Tooltip
+            key={tool.id}
+            open={labelId === tool.triggerId}
+            disableHoverListener
+            disableFocusListener
+            disableTouchListener
+            disableInteractive
+            title={status ? `${tool.label} · ${status}` : tool.label}
+          >
+            <IconButton
+              {...buttonLabels}
+              id={tool.triggerId}
+              className={events ? "mapEventStatus" : "mapScenarioStatus"}
+              color="primary"
+              data-emergency={events && emergency}
+              aria-label={tool.label}
+              aria-keyshortcuts={tool.keys.join(" ")}
+              aria-describedby={status ? "eventStatusLabel" : undefined}
+              aria-expanded={open}
+              aria-controls={open ? `tool-${tool.id}` : undefined}
+              data-game-destination={tool.id}
+              onClick={() => onToggle(tool.id)}
+            >
+              <Badge
+                color="primary"
+                variant="dot"
+                invisible={!events || !unreadEvents}
+              >
+                {events && emergency ? (
+                  <AppIcon
+                    glyph={WarningCircleIcon}
+                    weight="fill"
+                    data-testid="events-emergency-icon"
+                  />
+                ) : (
+                  tool.icon
+                )}
+              </Badge>
+              {status && (
+                <span className="srOnly" id="eventStatusLabel">
+                  {status}
+                </span>
+              )}
+            </IconButton>
+          </Tooltip>
+        );
+      })}
+    </div>
   );
-});
+}
 
 /** Map tool actions, with labels that follow the player's input device and tutorial progress. */
 export default function Navigation({
@@ -104,29 +135,20 @@ export default function Navigation({
   onToggle,
   buildDestination,
   showMapBuild,
-  showEventStatus = true,
 }: {
   buildDestination?: CardNameType;
   showMapBuild: boolean;
-  showEventStatus?: boolean;
   openTools: GameTool[];
   onToggle: (tool: GameTool) => void;
 }) {
   const controllerInput = useControllerInput();
-  const { unreadEvents, emergency } = useEventStatus(showEventStatus);
-
-  // Tutorials have no term goal or score to show; their own HUD carries the objective
-  const hasScenarioDetails = useAppSelector(
-    (state) =>
-      !getScenario(state.game.scenarioId, state.game.customScenario)
-        ?.tutorialSteps,
-  );
   const tutorialActions = useAppSelector(selectTutorialActions);
   const { labelId, fromTouch, buttonLabels, dockLabels } = useDockLabels();
   const tutorialDock = !!tutorialActions;
+  const showLabels = window.electrifyCouch?.role !== "seat";
   const tools = GAME_TOOLS.filter(
     (tool) =>
-      (hasScenarioDetails || tool.id !== "SCENARIO") &&
+      !headerTools.includes(tool) &&
       (showMapBuild || tool.id !== "BUILD_GENERATORS") &&
       (!tutorialActions || tutorialActions.includes(tool.id)),
   );
@@ -163,59 +185,16 @@ export default function Navigation({
               aria-expanded={open}
               aria-label={tool.label}
               aria-keyshortcuts={tool.keys.join(" ")}
-              aria-describedby={
-                tool.id === "EVENTS"
-                  ? [
-                      emergency && "eventsEmergency",
-                      unreadEvents && "eventsUnread",
-                    ]
-                      .filter(Boolean)
-                      .join(" ") || undefined
-                  : undefined
-              }
               aria-controls={open ? `tool-${tool.id}` : undefined}
               data-game-destination={
                 tool.id === "BUILD_GENERATORS" ? buildDestination : tool.id
               }
               onClick={() => onToggle(tool.id)}
             >
-              <Badge
-                key={tool.id === "EVENTS" && emergency ? "emergency" : "unread"}
-                className={
-                  tool.id === "EVENTS" && emergency
-                    ? "gameDockEmergency"
-                    : undefined
-                }
-                color="primary"
-                variant={tool.id === "EVENTS" && emergency ? "standard" : "dot"}
-                badgeContent={
-                  tool.id === "EVENTS" && emergency ? (
-                    <AppIcon
-                      glyph={WarningCircleIcon}
-                      weight="fill"
-                      data-testid="events-emergency-icon"
-                    />
-                  ) : undefined
-                }
-                invisible={
-                  tool.id === "EVENTS" ? !unreadEvents && !emergency : true
-                }
-              >
-                {tool.icon}
-              </Badge>
-              {tutorialDock && (
-                <span className="gameDockTutorialLabel" aria-hidden>
+              {tool.icon}
+              {showLabels && (
+                <span className="gameDockLabel" aria-hidden>
                   {tool.label}
-                </span>
-              )}
-              {tool.id === "EVENTS" && emergency && (
-                <span className="srOnly" id="eventsEmergency">
-                  Ongoing emergency
-                </span>
-              )}
-              {tool.id === "EVENTS" && unreadEvents && (
-                <span className="srOnly" id="eventsUnread">
-                  Unread events
                 </span>
               )}
             </Button>

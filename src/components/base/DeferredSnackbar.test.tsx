@@ -242,14 +242,23 @@ it("keeps a clock notice available beside a tile and yields to a blocking dialog
       <Toast allowWorkspaceDialog message="Construction complete" />
     </>
   );
+  // Drive Grow and waitFor on the same clock, including the initial enter.
+  jest.useFakeTimers();
   const view = render(tree(false));
-  expect(screen.getByText("Construction complete")).toBeVisible();
-  view.rerender(tree(true));
-  await waitFor(() =>
-    expect(screen.queryByText("Construction complete")).not.toBeInTheDocument(),
-  );
-  view.rerender(tree(false));
-  expect(await screen.findByText("Construction complete")).toBeVisible();
+  try {
+    expect(screen.getByText("Construction complete")).toBeVisible();
+    view.rerender(tree(true));
+    await waitFor(() =>
+      expect(
+        screen.queryByText("Construction complete"),
+      ).not.toBeInTheDocument(),
+    );
+    view.rerender(tree(false));
+    expect(await screen.findByText("Construction complete")).toBeVisible();
+  } finally {
+    view.unmount();
+    jest.useRealTimers();
+  }
 });
 
 it.each(["mount", "enable"])(

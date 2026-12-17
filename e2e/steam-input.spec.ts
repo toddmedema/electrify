@@ -1986,7 +1986,6 @@ async function cycleTools(page: Page, floating: boolean) {
   const { rows, firstId } = await reorderFirstFleetRow(page);
   await input(page, "previousPane");
   await expect(page.locator(".gameToolPanel:visible")).toHaveCount(0);
-  let open = 0;
   for (const name of [
     "Fleet",
     "Trade",
@@ -2001,7 +2000,7 @@ async function cycleTools(page: Page, floating: boolean) {
     await expect(panel).toHaveAttribute("data-map-window-front", "true");
     await expect(panel.locator(":focus")).toHaveCount(1);
     if (floating) {
-      await expect(page.locator(".gameToolPanel:visible")).toHaveCount(++open);
+      await expect(page.locator(".gameToolPanel:visible")).toHaveCount(1);
       await expect(panel).toHaveAttribute("data-resizable", "true");
     } else {
       await expect(page.locator(".gameToolPanel:visible")).toHaveCount(1);

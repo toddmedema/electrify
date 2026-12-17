@@ -33,7 +33,13 @@ jest.mock("../../data/DataCenterCustomers", () => ({
   ...jest.requireActual("../../data/DataCenterCustomers"),
   initDataCenterCustomers: () => Promise.resolve(undefined),
 }));
-jest.mock("./GameAppBar", () => () => <div>Game status</div>);
+jest.mock(
+  "./GameAppBar",
+  () =>
+    ({ eventStatus }: { eventStatus: React.ReactNode }) => (
+      <div>Game status{eventStatus}</div>
+    ),
+);
 jest.mock("../views/TerritoryHexMap", () => () => <div>Tile map</div>);
 jest.mock("../views/FacilitiesContainer", () => {
   const { useSelector } = jest.requireActual("react-redux");
@@ -190,7 +196,9 @@ function setup(
     user: userEvent.setup({ delay: null }),
     action: (name: string) => {
       const trigger = within(
-        screen.getByRole("navigation", { name: "Game actions" }),
+        ["Events", "Scenario"].includes(name)
+          ? screen.getByRole("group", { name: "Game status tools" })
+          : screen.getByRole("navigation", { name: "Game actions" }),
       ).getByRole("button", { name });
       // A late click from a timed-out journey must never toggle the next workspace.
       expect(view.container).toContainElement(trigger);
@@ -418,6 +426,9 @@ it.each([390, 1280])(
     const notes = within(fleet).getByRole("textbox", {
       name: "Facility notes",
     });
+    const pin = within(fleet).queryByRole("button", { name: "Pin Fleet" });
+    expect(Boolean(pin)).toBe(width === 1280);
+    if (pin) await app.user.click(pin);
     fireEvent.change(notes, { target: { value: "Inspect this plant" } });
     if (width === 1280) await app.user.click(app.action("Insights"));
     const visibleTools = () =>
@@ -439,12 +450,48 @@ it.each([390, 1280])(
   },
 );
 
+it("retains a pinned tool when returning to the regional map", async () => {
+  const app = setup(1280, {}, true);
+  await app.user.click(app.action("Trade"));
+  await app.user.click(screen.getByRole("button", { name: "Pin Trade" }));
+  act(() => {
+    app.store.dispatch(navigate("FACILITIES"));
+  });
+  await app.user.click(app.action("Fleet"));
+  expect(screen.getByRole("button", { name: "Pin Trade" })).toHaveAttribute(
+    "aria-pressed",
+    "true",
+  );
+});
+it("replaces unpinned desktop tools and keeps only explicit comparisons", async () => {
+  const app = setup(1280, {}, true);
+  await app.user.click(app.action("Fleet"));
+  const fleet = screen.getByRole("region", { name: "Fleet" });
+  await app.user.click(app.action("Trade"));
+  expect(fleet).not.toBeInTheDocument();
+  const pin = screen.getByRole("button", { name: "Pin Trade" });
+  await app.user.click(pin);
+  expect(pin).toHaveAttribute("aria-pressed", "true");
+  await app.user.click(app.action("Fleet"));
+  await app.user.click(app.action("Insights"));
+  expect(screen.queryByRole("region", { name: "Fleet" })).toBeNull();
+  expect(screen.getByRole("region", { name: "Trade" })).toBeVisible();
+  await app.user.click(pin);
+  expect(pin).toHaveAttribute("aria-pressed", "false");
+  expect(screen.queryByRole("region", { name: "Insights" })).toBeNull();
+  await app.user.click(app.action("Fleet"));
+  expect(screen.queryByRole("region", { name: "Trade" })).toBeNull();
+});
+
 it("keeps desktop map tools open and only closes the selected window", async () => {
   const app = setup(1280, {}, true);
   const map = screen.getByTestId("base-view");
   await app.user.click(app.action("Fleet"));
   const fleet = screen.getByRole("region", { name: "Fleet" });
   const notes = within(fleet).getByRole("textbox", { name: "Facility notes" });
+  await app.user.click(
+    within(fleet).getByRole("button", { name: "Pin Fleet" }),
+  );
   fireEvent.change(notes, { target: { value: "Inspect this plant" } });
   await app.user.click(app.action("Trade"));
   const agreements = screen.getByRole("region", { name: "Trade" });

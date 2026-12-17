@@ -38,7 +38,7 @@ for (const theme of ["light"] as const) {
     await page.getByRole("button", { name: "Start game" }).click();
     // The dock's Scenario tool is the way into the full requirements
     const details = page
-      .locator("#navfooter:visible")
+      .locator("#appbar:visible")
       .getByRole("button", { name: "Scenario", exact: true })
       .first();
     const panel = page.getByRole("region", { name: "Scenario", exact: true });
@@ -169,7 +169,7 @@ test("scenario outlook flags insolvency with the first projected month-end", asy
   await openPane(
     panel,
     page
-      .locator("#navfooter:visible")
+      .locator("#appbar:visible")
       .getByRole("button", { name: "Scenario", exact: true })
       .first(),
   );
@@ -248,7 +248,7 @@ test("score outlook keeps its prediction and height while refreshing", async ({
   await openPane(
     panel,
     page
-      .locator("#navfooter")
+      .locator("#appbar:visible")
       .getByRole("button", { name: "Scenario", exact: true }),
   );
   const outlook = panel.getByRole("region", { name: "Score outlook" });

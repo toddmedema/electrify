@@ -657,9 +657,11 @@ it.each([
         </main>
         <main className="base_main">
           <div className="gameWorkspace">
+            <div className="gameStatusTools">
+              <button aria-controls="tool-SCENARIO">Scenario</button>
+            </div>
             <nav className="gameActionDock">
               <button aria-controls="tool-FLEET">Fleet</button>
-              <button aria-controls="tool-SCENARIO">Scenario</button>
             </nav>
           </div>
         </main>

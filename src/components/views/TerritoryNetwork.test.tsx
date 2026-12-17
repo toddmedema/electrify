@@ -80,6 +80,7 @@ function setControllerInput() {
   document.documentElement.dataset.controllerInput = "true";
 }
 afterEach(() => {
+  localStorage.removeItem("buildRailPinned");
   delete document.documentElement.dataset.controllerInput;
   registerMultiplayerRuntime(undefined);
   mockProjectLoadFailure = false;
@@ -298,8 +299,12 @@ function show(
               : undefined
           }
         >
-          <button onClick={requestProject}>Build</button>
-          <Connected />
+          <div className="gameWorkspace">
+            <button id="buildNav" onClick={requestProject}>
+              Build
+            </button>
+            <Connected />
+          </div>
           <div ref={tray} />
         </GameWorkspaceLayoutContext.Provider>
       </MapWorkspacePanelContext.Provider>
@@ -1134,27 +1139,88 @@ it.each([
   },
 );
 
-it("uses the persistent desktop rail for Build and owned empty tiles, preselecting that site without spending", async () => {
+it("returns focus to Build when deselecting a technology closes the rail", async () => {
+  show(ready(), 1280);
+  const build = screen.getByRole("button", { name: "Build" });
+  await openProjectPlanner(build);
+  const wind = screen.getByRole("button", { name: "Choose sites for Wind" });
+  await openProjectPlanner(wind);
+  expect(wind).toHaveAttribute("aria-pressed", "true");
+  act(() => wind.focus());
+  await userEvent.keyboard("{Enter}");
+  expect(wind).not.toBeInTheDocument();
+  expect(build).toHaveFocus();
+});
+
+it("focuses the rail for each inspection without stealing focus on Build reopen", async () => {
+  const game = ready();
+  show(game, 1280);
+  const inspectSite = () => {
+    inspect(freeTile(game).id);
+    expect(
+      screen.getByRole("complementary", { name: "Build facilities" }),
+    ).toHaveFocus();
+  };
+  inspectSite();
+  fireEvent.click(
+    within(surface()).getByRole("button", { name: "Close tile" }),
+  );
+  expect(
+    screen.queryByRole("complementary", { name: "Build facilities" }),
+  ).toBeNull();
+  await openProjectPlanner(screen.getByRole("button", { name: "Build" }));
+  expect(
+    within(catalogue()).getByRole("heading", { name: "Build" }),
+  ).toHaveFocus();
+  fireEvent.click(
+    within(catalogue()).getByRole("button", { name: "Close Build" }),
+  );
+  inspectSite();
+});
+
+it("pins the rail across project dismissal and lets a keyboard player unpin it", async () => {
+  show(ready(), 1280);
+  await openProjectPlanner(screen.getByRole("button", { name: "Build" }));
+  const pin = screen.getByRole("button", { name: "Pin build rail" });
+  pin.focus();
+  await userEvent.keyboard("{Enter}");
+  expect(pin).toHaveAccessibleName("Unpin build rail");
+  expect(localStorage.getItem("buildRailPinned")).toBe("true");
+  fireEvent.click(
+    within(catalogue()).getByRole("button", { name: "Close Build" }),
+  );
+  expect(pin).toBeVisible();
+  pin.focus();
+  await userEvent.keyboard("{Enter}");
+  expect(pin).not.toBeInTheDocument();
+  expect(screen.getByRole("button", { name: "Build" })).toHaveFocus();
+  expect(localStorage.getItem("buildRailPinned")).toBe("false");
+});
+
+it("uses the contextual desktop rail for Build and owned empty tiles, preselecting that site without spending", async () => {
   const game = ready();
   const { store } = show(game, 1280);
-  const rail = screen.getByRole("complementary", { name: "Build facilities" });
+  const rail = () =>
+    screen.queryByRole("complementary", { name: "Build facilities" });
+  expect(rail()).toBeNull();
   const build = screen.getByText("Build", { selector: "button" });
   expect(build).toHaveRole("button");
   expect(build).toHaveAccessibleName("Build");
   expect(isInaccessible(build)).toBe(false);
   await openProjectPlanner(build);
   expect(catalogue()).toBeVisible();
-  expect(rail).toBeVisible();
+  expect(rail()).toBeVisible();
   fireEvent.click(
     within(catalogue()).getByRole("button", { name: "Close Build" }),
   );
+  expect(rail()).toBeNull();
   const id = freeTile(game).id;
   inspect(id);
   const inspector = surface();
   expect(
     within(inspector).queryByRole("tab", { name: "Generators" }),
   ).not.toBeInTheDocument();
-  const wind = within(rail).getByRole("button", {
+  const wind = within(rail()!).getByRole("button", {
     name: "Choose sites for Wind",
   });
   await openProjectPlanner(wind);
@@ -1248,6 +1314,7 @@ it("keeps a candidate and canonical quote when generator upgrades change, then l
   game.startingYear = 2025;
   game.multiplayer = { seat: "0" };
   const [site, other] = buildSites(game);
+  localStorage.setItem("buildRailPinned", "true");
   const { store } = show(game, 1280);
   let finishBuild: () => void = () => undefined;
   const pending = new Promise<void>((resolve) => {
@@ -1306,6 +1373,7 @@ it.each(["planner heading", "map site"])(
   "leaves focus on the %s once the planner has loaded",
   async (left) => {
     const game = ready();
+    localStorage.setItem("buildRailPinned", "true");
     show(game, 1280);
     fireEvent.click(
       screen.getByRole("button", { name: "Choose sites for Solar" }),
@@ -1330,6 +1398,7 @@ it("ignores an operating plant while a highlighted site is still required", asyn
     ({ yearsToBuildLeft }) => yearsToBuildLeft <= 0,
   );
   expect(plant).toBeDefined();
+  localStorage.setItem("buildRailPinned", "true");
   show(game, 1280);
   await openProjectPlanner(
     screen.getByRole("button", { name: "Choose sites for Solar" }),
@@ -1480,6 +1549,7 @@ it("clears a rejected connection after Connect & build succeeds on the same tile
 it("offers no project on a tile while its connection is being built", async () => {
   const game = ready();
   const site = connectableHills(game);
+  localStorage.setItem("buildRailPinned", "true");
   const { store } = show(game, 1280);
   inspect(site);
   fireEvent.click(
@@ -1636,6 +1706,7 @@ it("sizes an oversized Hydro project to the largest site and restores the previo
   currentTick(game)!.cash = 1e9;
   const cap = getHydroAvailability(game, 8e9).largest!.maxPeakW;
   const tick = wToSliderTick(8e9);
+  localStorage.setItem("buildRailPinned", "true");
   show(game, 1280);
   setGeneratorCapacity(tick);
   const hydro = buildRail().getByRole("button", {
@@ -1714,6 +1785,7 @@ it("switches a Hydro review directly to owned water with an inherited dam", asyn
           : view,
       ),
     );
+  localStorage.setItem("buildRailPinned", "true");
   show(game, 1280);
   setGeneratorCapacity(wToSliderTick(1e6));
   await openProjectPlanner(
@@ -1744,6 +1816,7 @@ it("switches between a surveyed hydro site and an off-map dam at the project siz
   const river = views.find(
     (view) => view.tile.terrain === "river" && !view.tile.hydroSiteId,
   )!.tile;
+  localStorage.setItem("buildRailPinned", "true");
   show(game, 1280);
   setGeneratorCapacity(wToSliderTick(20e6));
   await openProjectPlanner(

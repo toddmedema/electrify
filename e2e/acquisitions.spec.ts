@@ -693,14 +693,12 @@ for (const theme of ["dark"] as const) {
         .toBe(width);
       const camera = await readTerritoryMapCamera(viewport);
       const floating = width >= 900;
-      for (const [index, name] of tools.entries()) {
+      for (const name of tools) {
         const trigger = page.getByRole("button", { name, exact: true });
         await trigger.click();
         const panel = page.getByRole("region", { name, exact: true });
         await expect(panel).toBeVisible();
-        await expect(page.locator(".gameToolPanel:visible")).toHaveCount(
-          floating ? index + 1 : 1,
-        );
+        await expect(page.locator(".gameToolPanel:visible")).toHaveCount(1);
         await expect(panel).toHaveAttribute("data-map-window-front", "true");
         await expect(trigger).toHaveAttribute("aria-expanded", "true");
         await expect(network).toBeVisible();
@@ -798,9 +796,7 @@ for (const theme of ["dark"] as const) {
           });
       }
       await page.keyboard.press("Escape");
-      await expect(page.locator(".gameToolPanel")).toHaveCount(
-        floating ? tools.length - 1 : 0,
-      );
+      await expect(page.locator(".gameToolPanel")).toHaveCount(0);
       await expect(
         page.getByRole("button", { name: "Scenario", exact: true }),
       ).toBeFocused();
@@ -1452,15 +1448,10 @@ for (const theme of ["dark"] as const) {
       owned: true,
       buildSite: true,
     });
-    const rail = buildRail(page);
-    const desktop = await rail.isVisible();
-    if (desktop) {
-      await selectTerritoryMapTile(page, windTile);
-      await expectDialogToFit(surface);
-    } else {
-      await inspectTile(page, windTile);
-    }
+    await inspectTile(page, windTile);
     const build = await openLockedBuild(page);
+    const desktop = await buildRail(page).isVisible();
+    if (desktop) await expectDialogToFit(surface);
     const windChoice = build.getByRole("button", {
       name: desktop ? "Choose sites for Wind" : "Review purchase of Wind",
       exact: true,
@@ -1476,12 +1467,9 @@ for (const theme of ["dark"] as const) {
       scale: "css",
     });
     const events = page.locator(".eventLog");
-    await openPane(
-      events,
-      desktop
-        ? header.getByRole("button", { name: "Unread events", exact: true })
-        : page.getByRole("button", { name: "Events", exact: true }),
-    );
+    const history = header.getByRole("button", { name: "Events", exact: true });
+    await expect(history).toHaveAccessibleDescription(/Unread events/);
+    await openPane(events, history);
     await expect(
       events.getByText(/^Acquired Ridge Electric: .+ customers$/),
     ).toBeVisible();
@@ -2243,6 +2231,9 @@ test("keyboard focus reveals a zoomed-out tile beside the left bar", async ({
 }, info) => {
   test.skip(info.project.name !== "desktop-chromium");
   await page.setViewportSize({ width: 1024, height: 800 });
+  await page.addInitScript(() =>
+    localStorage.setItem("buildRailPinned", "true"),
+  );
   const network = await startMap(page, "light");
   const game = (await readSavedGame(page))!;
   const western = regionalMapViews(game).reduce((edge, view) =>

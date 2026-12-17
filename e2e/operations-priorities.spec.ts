@@ -19,9 +19,9 @@ for (const layout of [
     }, layout.theme);
     await page.goto("/?scenario=106");
     await page.getByRole("button", { name: "Start game", exact: true }).click();
-    // Tools open from the dock at every width; nothing opens Events automatically.
+    // Events stays in the status bar at every width.
     await page
-      .locator("#navfooter")
+      .locator("#appbar:visible")
       .getByRole("button", { name: "Events", exact: true })
       .click();
     // Goals live in the Scenario tool, so the Events pane never renders them.
@@ -77,7 +77,7 @@ test("all upcoming events stay accessible above history in a short pane", async 
   await page.goto("/?scenario=108");
   await page.getByRole("button", { name: "Start game", exact: true }).click();
   await page
-    .locator("#navfooter")
+    .locator("#appbar:visible")
     .getByRole("button", { name: "Events", exact: true })
     .click();
   const scroller = page.locator(".operationsPane > .scrollable");

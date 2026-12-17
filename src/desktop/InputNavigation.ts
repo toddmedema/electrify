@@ -389,9 +389,26 @@ export function moveInputFocus(
     (control) => !control.matches(secondaryControl),
   );
   if (!controls.length) return;
+  // Continue the pane order across the map, where Up enters tile navigation.
+  const dock = target.closest(".gameActionDock");
+  if (direction === "right" && dock) {
+    const workspace = target.closest(".gameWorkspace");
+    const actions = controls.filter((control) => dock.contains(control));
+    if (workspace && actions.at(-1) === target) {
+      const status = controls.find(
+        (control) =>
+          workspace.contains(control) &&
+          control.matches(".gameStatusTools button"),
+      );
+      if (status) {
+        focus(status);
+        return;
+      }
+    }
+  }
   // The dock is the bottom row of the workspace. Offset map controls and
   // scrolling Build options can extend below its center, trapping Down.
-  if (direction === "down" && target.closest(".gameActionDock")) {
+  if (direction === "down" && dock) {
     const help = controls.find((control) =>
       control.matches(".controllerHelpButton"),
     );

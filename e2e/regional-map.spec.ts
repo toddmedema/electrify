@@ -827,8 +827,10 @@ test("the regional desktop rail opens the same site picker as the Build dock", a
     name: "Build",
     exact: true,
   });
-  await expect(rail).toBeVisible();
   await expect(dockBuild).toBeVisible();
+  await expect(rail).toHaveCount(0);
+  await dockBuild.click();
+  await expect(rail).toBeVisible();
   await expect(
     rail.getByRole("button", { name: "Build", exact: true }),
   ).toHaveCount(0);
@@ -932,6 +934,7 @@ test("map layers align with the desktop dock and clear the flush phone dock", as
     dock.boundingBox(),
     layers.boundingBox(),
   ]);
+  expect(right(mapBox!) - right(layersBox!)).toBeCloseTo(width < 600 ? 8 : 16);
   if (width < 700) {
     expect(dockBox!.x).toBeCloseTo(mapBox!.x);
     expect(right(dockBox!)).toBeCloseTo(right(mapBox!));

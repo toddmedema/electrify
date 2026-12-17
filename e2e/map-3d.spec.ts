@@ -684,7 +684,9 @@ test("mobile map tools leave even gutters around the live terrain", async ({
   const stage = page.locator(".gameStage");
 
   for (const name of ["Insights", "Events", "Programs"]) {
-    await dock.getByRole("button", { name, exact: true }).click();
+    await (name === "Events" ? page.locator("#appbar") : dock)
+      .getByRole("button", { name, exact: true })
+      .click();
     const panel = page.getByRole("region", { name, exact: true });
     await expect(panel).toBeVisible();
     await expect(canvas).toHaveAttribute("data-renderer", "ready");
@@ -1931,6 +1933,7 @@ test("map windows move, resize, stack and remember their bounds", async ({
     await readTerritoryMapCamera(map.locator(".territoryMapViewport")),
   ).toEqual(camera);
 
+  await fleet.getByRole("button", { name: "Pin Fleet" }).click();
   await agreementsAction.click();
   await expect(page.locator("#facilitiesPane")).toHaveCount(1);
   await expect(page.locator("#agreementsPane")).toHaveCount(1);
@@ -1959,6 +1962,7 @@ test("map windows move, resize, stack and remember their bounds", async ({
   await expect(fleet).toHaveCount(0);
   await expect(agreements).toBeVisible();
   await expect(fleetAction).toBeFocused();
+  await agreements.getByRole("button", { name: "Pin Trade" }).click();
   await fleetAction.click();
   await expect.poll(() => fleet.boundingBox()).toEqual(saved);
   await agreementsAction.click();
@@ -2339,6 +2343,15 @@ test("tile inspection shares the desktop window stack", async ({
     exact: true,
   });
   await page.getByRole("button", { name: "Fleet", exact: true }).click();
+  // Keep Burlington accessible between Fleet on the left and Trade on the right.
+  const initial = (await fleet.boundingBox())!;
+  await dragWindow(
+    page,
+    fleet.getByRole("heading", { name: "Fleet", exact: true }),
+    -initial.x,
+    0,
+  );
+  await fleet.getByRole("button", { name: "Pin Fleet" }).click();
   await page.getByRole("button", { name: "Trade", exact: true }).click();
   const fleetBounds = await fleet.boundingBox();
   const agreementsBounds = await agreements.boundingBox();
