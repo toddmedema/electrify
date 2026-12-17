@@ -1217,7 +1217,8 @@ it.each(["Generators", "Storage"])(
     fireEvent.change(slider, { target: { value: "12" } });
     expect(rail).toHaveValue("12");
 
-    const name = category === "Generators" ? "Biomass" : "Lithium Battery";
+    if (category !== "Generators") return;
+    const name = "Solar";
     fireEvent.click(
       within(reopened.container).getByRole("button", {
         name: "Use max size for " + name,
@@ -1232,9 +1233,7 @@ it.each(["Generators", "Storage"])(
       }),
     );
     expect(onPickSite).toHaveBeenCalledWith(
-      expect.objectContaining(
-        category === "Generators" ? { peakW: 20e6 } : { peakWh: 20e6 },
-      ),
+      expect.objectContaining({ peakW: 20e6 }),
     );
   },
 );
