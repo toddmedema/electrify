@@ -68,22 +68,30 @@ describe("buildSliderBounds", () => {
     viableLocationsRemaining: sites,
   });
 
-  it("caps the top at the smallest maximum the menu can build", () => {
+  it("reaches the largest technology while retaining the common shortcut threshold", () => {
     const bounds = buildSliderBounds({ minTick: 0, maxTick: 34 }, 0, [
       option(true, 6000e6),
       option(true, 8000e6),
       option(true, 50e6),
       option(true, 400e6, 50),
     ]);
-    expect(bounds).toEqual({ minTick: 0, maxTick: 13 });
+    expect(bounds).toMatchObject({
+      minTick: 0,
+      maxTick: 34,
+      sharedMaxTick: 13,
+    });
   });
 
   it("counts a site-limited option while sites remain, even if the quote is too large", () => {
     const bounds = buildSliderBounds({ minTick: 0, maxTick: 34 }, 0, [
       option(false, 50e6, 13),
-      option(true, 8000e6),
+      option(true, 20e6),
     ]);
-    expect(bounds).toEqual({ minTick: 0, maxTick: 13 });
+    expect(bounds).toMatchObject({
+      minTick: 0,
+      maxTick: 13,
+      sharedMaxTick: 10,
+    });
   });
 
   it("ignores exhausted site-limited options and options its era or board withholds", () => {
@@ -92,14 +100,14 @@ describe("buildSliderBounds", () => {
       option(false, 80e6),
       option(false, 0, 0),
     ]);
-    expect(bounds).toEqual({ minTick: 0, maxTick: 34 });
+    expect(bounds).toMatchObject({ minTick: 0, maxTick: 34 });
   });
 
   it("floors the bottom at 1% of the current demand, rounded up", () => {
     const bounds = buildSliderBounds({ minTick: 0, maxTick: 34 }, 357.1e6, [
       option(true, 50e6),
     ]);
-    expect(bounds).toEqual({ minTick: 3, maxTick: 13 });
+    expect(bounds).toMatchObject({ minTick: 3, maxTick: 13 });
     expect(sliderTickToW(3)).toBeGreaterThanOrEqual(357.1e6 * 0.01);
   });
 
@@ -108,30 +116,34 @@ describe("buildSliderBounds", () => {
       buildSliderBounds({ minTick: -14, maxTick: -5 }, 0, [
         option(true, 0.75e6, 1),
       ]),
-    ).toEqual({ minTick: -14, maxTick: -5 });
+    ).toMatchObject({ minTick: -14, maxTick: -5 });
     expect(
       buildSliderBounds({ minTick: -14, maxTick: -5 }, 0.05e6, [
         option(true, 0.75e6, 1),
         option(false, 800e6, 4),
       ]),
-    ).toEqual({ minTick: -14, maxTick: -5 });
+    ).toMatchObject({ minTick: -14, maxTick: -5 });
   });
 
   it("collapses to the largest buildable size when the floor crosses the ceiling", () => {
-    // 1% of 100 GW is 1 GW (tick 27); the 15 MW cap floors to 10 MW (tick 9).
+    // 1% of 100 GW is 1 GW (tick 27); the final step is exactly 15 MW.
     const bounds = buildSliderBounds({ minTick: 20, maxTick: 30 }, 1e11, [
       option(true, 15e6),
     ]);
-    expect(bounds).toEqual({ minTick: 9, maxTick: 9 });
-    expect(sliderTickToW(bounds.minTick)).toBe(10e6);
+    expect(bounds).toMatchObject({ minTick: 10, maxTick: 10 });
+    expect(bounds.sizeAt(bounds.minTick)).toBe(15e6);
   });
 
-  it("narrowed storage keeps its own step scale", () => {
+  it("reaches pumped hydro above the battery limit", () => {
     const bounds = buildSliderBounds({ minTick: 4, maxTick: 37 }, 357.1e6, [
       option(true, 282.8e6),
       option(true, 20000e6, 51),
     ]);
-    expect(bounds).toEqual({ minTick: 4, maxTick: 19 });
+    expect(bounds).toMatchObject({
+      minTick: 4,
+      maxTick: 37,
+      sharedMaxTick: 19,
+    });
   });
 });
 

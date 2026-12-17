@@ -106,6 +106,14 @@ for (const theme of ["light"] as const) {
       previousBounds = highlighted;
       await expect(chart.locator(".chartTooltip")).toContainText("avg unmet");
       await expect(chart.locator(".chartTooltip")).toContainText("peak");
+      const tip = chart.locator(".chartTooltip");
+      const box = (await tip.boundingBox())!;
+      const plot = (await chart.locator(".uplot").boundingBox())!;
+      const below = page.viewportSize()!.height - plot.y - plot.height;
+      if (plot.y > below) expect(box.y + box.height).toBeLessThan(plot.y);
+      else expect(box.y).toBeGreaterThan(plot.y + plot.height);
+      await expect(tip.locator("span")).toContainText("avg unmet");
+      await expect(tip.locator("span")).toHaveCSS("color", "rgb(198, 40, 40)");
     }
     for (const container of [insights, track, track.locator(".chartLegend")]) {
       expect(

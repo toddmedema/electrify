@@ -4,7 +4,7 @@ import { currencyByCode } from "../../helpers/Currency";
 import { GameToolMemoryContext } from "../base/GameToolMemory";
 import { GameWorkspaceLayoutContext } from "../base/GameWorkspaceContext";
 import { workspaceLayout } from "../../WorkspaceLayout";
-import { regionalMapViews } from "../../helpers/RegionalMap";
+import * as RegionalMap from "../../helpers/RegionalMap";
 import { getHydroAvailability } from "../../data/HydroSites";
 import { LOCATIONS } from "../../Constants";
 import * as React from "react";
@@ -48,7 +48,7 @@ import {
   withMultiplayerProjectClaims,
 } from "../../helpers/MultiplayerTerritory";
 import { coopBoardGame } from "../../testing/CoopBoardFixtures";
-import { sliderTickToW, wToSliderTick } from "../../helpers/BuildSizing";
+import { wToSliderTick } from "../../helpers/BuildSizing";
 
 jest.mock(
   "../base/ManualLink",
@@ -73,22 +73,28 @@ function coopHydro(game: ReturnType<typeof coopSites>) {
 
 it("quotes only the selected dam when sizing Hydro", () => {
   const game = createGame({ scenarioId: 107, seed: 123 });
-  const austin = regionalMapViews(game).find(
+  const austin = RegionalMap.regionalMapViews(game).find(
     ({ tile }) => tile.hydroSiteId === "austin-us",
   )!.tile;
   const pick = jest.fn();
+  // A remembered value above the site's maximum must clamp before checking eligibility.
+  const memory = new Map([
+    [`project.generators.${austin.id}.size`, wToSliderTick(50e6)],
+  ]);
   render(
-    <BuildGenerators
-      game={game}
-      tileId={austin.id}
-      onPickSite={pick}
-      onBack={jest.fn()}
-      onBuildGenerator={jest.fn()}
-    />,
+    <GameToolMemoryContext.Provider value={memory}>
+      <BuildGenerators
+        game={game}
+        tileId={austin.id}
+        onPickSite={pick}
+        onBack={jest.fn()}
+        onBuildGenerator={jest.fn()}
+      />
+    </GameToolMemoryContext.Provider>,
   );
-  fireEvent.change(screen.getByRole("slider", { name: "Generator capacity" }), {
-    target: { value: String(wToSliderTick(50e6)) },
-  });
+  expect(
+    screen.getByRole("slider", { name: "Generator capacity" }),
+  ).toHaveAttribute("aria-valuetext", "20MW");
   expect(buildOption("Hydro")).toHaveTextContent(
     "1 hydro site fits · largest 20MW",
   );
@@ -98,6 +104,44 @@ it("quotes only the selected dam when sizing Hydro", () => {
   expect(pick).toHaveBeenCalledWith(
     expect.objectContaining({ peakW: 20e6, hydroSiteId: "austin-us" }),
   );
+});
+
+it("checks Hydro eligibility at the exact final step on a 15 MW site", () => {
+  const game = createGame({ scenarioId: 107, seed: 123 });
+  const views = RegionalMap.regionalMapViews(game);
+  const dam = views.find(({ tile }) => tile.hydroSiteId === "austin-us")!;
+  const survey = jest
+    .spyOn(RegionalMap, "regionalMapViews")
+    .mockReturnValue(
+      views.map((view) =>
+        view === dam && !view.tile.city
+          ? { ...view, tile: { ...view.tile, maxPeakW: 15e6 } }
+          : view,
+      ),
+    );
+  try {
+    const pick = jest.fn();
+    render(
+      <BuildGenerators
+        game={game}
+        tileId={dam.tile.id}
+        onPickSite={pick}
+        onBack={jest.fn()}
+        onBuildGenerator={jest.fn()}
+      />,
+    );
+    const slider = screen.getByRole("slider");
+    fireEvent.keyDown(slider, { key: "End" });
+    expect(slider).toHaveAttribute("aria-valuetext", "15MW");
+    fireEvent.click(
+      screen.getByRole("button", { name: "Review purchase of Hydro" }),
+    );
+    expect(pick).toHaveBeenCalledWith(
+      expect.objectContaining({ peakW: 15e6, hydroSiteId: "austin-us" }),
+    );
+  } finally {
+    survey.mockRestore();
+  }
 });
 
 it("keeps a forest maximum separate from the open catalogue", () => {
@@ -127,6 +171,34 @@ it("keeps a forest maximum separate from the open catalogue", () => {
   expect(pick).toHaveBeenCalledWith(expect.objectContaining({ peakW: 20e6 }));
 });
 
+it("lets Delhi Summer size a 500 MW generator despite the Biomass cap", () => {
+  const game = createGame({ scenarioId: 115, seed: 611 });
+  render(
+    <BuildGenerators
+      game={game}
+      onBack={jest.fn()}
+      onBuildGenerator={jest.fn()}
+    />,
+  );
+  const slider = screen.getByRole("slider");
+  fireEvent.change(slider, { target: { value: String(wToSliderTick(500e6)) } });
+  expect(slider).toHaveAttribute("aria-valuetext", "500MW");
+  expect(buildOption("Biomass")).toHaveTextContent(
+    "Maximum available size: 50MW",
+  );
+  const solar = buildOption("Solar").textContent;
+  fireEvent.click(
+    within(buildOption("Biomass")).getByRole("button", {
+      name: "Use max size",
+    }),
+  );
+  expect(slider).toHaveAttribute("aria-valuetext", "500MW");
+  expect(buildOption("Solar").textContent).toBe(solar);
+  expect(buildOption("Biomass")).not.toHaveTextContent(
+    "Maximum available size",
+  );
+});
+
 it("keeps the Biomass limit separate from the available Hydro sites", () => {
   const game = coopSites();
   expect(multiplayerHydroAvailability(game, 1e6).remaining).toHaveLength(0);
@@ -145,15 +217,15 @@ it("keeps the Biomass limit separate from the available Hydro sites", () => {
     />,
   );
   const slider = screen.getByRole("slider", { name: "Generator capacity" });
-  expect(slider).toHaveAttribute("max", "12");
+  expect(Number(slider.getAttribute("max"))).toBeGreaterThan(13);
   fireEvent.change(slider, { target: { value: "14" } });
-  expect(slider).toHaveAttribute("aria-valuetext", "40MW");
+  expect(slider).toHaveAttribute("aria-valuetext", "60MW");
   expect(buildOption("Biomass")).toHaveTextContent("50MW technology limit");
   expect(buildOption("Solar")).toHaveTextContent("depends on site");
   fireEvent.click(
     screen.getByRole("button", { name: "Use max size for Biomass" }),
   );
-  expect(slider).toHaveAttribute("aria-valuetext", "40MW");
+  expect(slider).toHaveAttribute("aria-valuetext", "60MW");
   expect(buildOption("Biomass")).not.toHaveTextContent("technology limit");
   fireEvent.click(
     screen.getByRole("button", { name: "Select site for Biomass" }),
@@ -163,9 +235,9 @@ it("keeps the Biomass limit separate from the available Hydro sites", () => {
   );
 });
 
-it("clamps the shared picker at the Biomass limit without prompting a resize", () => {
+it("keeps the Biomass limit on its card when larger generators are available", () => {
   const game = coopSites();
-  // Exhaust the smaller Hydro sites so Biomass sets the shared maximum.
+  // Exhaust the smaller Hydro sites to isolate the Biomass limit.
   occupyHydroSites(
     game,
     coopHydro(game).remaining.map(({ id }) => id),
@@ -187,15 +259,13 @@ it("clamps the shared picker at the Biomass limit without prompting a resize", (
   fireEvent.change(screen.getByRole("slider", { name: "Generator capacity" }), {
     target: { value: String(wToSliderTick(60e6)) },
   });
-  // The 60 MW request stops at the catalog's 50 MW maximum, so the biomass card sits at its
-  // technology limit rather than past it.
   expect(
     screen.getByRole("slider", { name: "Generator capacity" }),
-  ).toHaveAttribute("aria-valuetext", "50MW");
-  expect(buildOption("Biomass")).not.toHaveTextContent("technology limit");
-  expect(buildOption("Biomass")).not.toHaveTextContent(
-    "Lower Power to select a site.",
-  );
+  ).toHaveAttribute("aria-valuetext", "60MW");
+  expect(buildOption("Biomass")).toHaveTextContent("50MW technology limit");
+  expect(
+    screen.getByRole("button", { name: "Use max size for Biomass" }),
+  ).toBeEnabled();
 });
 
 it("explains whether technology or the site sets the build limit", () => {
@@ -389,7 +459,7 @@ it.each([false, true])(
     );
     render(live ? <Provider store={store}>{catalog}</Provider> : catalog);
     fireEvent.change(screen.getByRole("slider"), { target: { value: "18" } });
-    expect(screen.getByRole("slider")).toHaveAttribute("aria-valuenow", "13");
+    expect(screen.getByRole("slider")).toHaveAttribute("aria-valuenow", "18");
     const review = screen.getByRole("button", {
       name: "Review purchase of Solar",
     });
@@ -1858,7 +1928,7 @@ it("opens late campaign construction near inherited demand and remembers later s
   const slider = screen.getByRole("slider");
   expect(slider).toHaveAttribute("aria-valuetext", "2MW");
   expect(slider).toHaveAttribute("min", "0");
-  expect(slider).toHaveAttribute("max", "11");
+  expect(slider).toHaveAttribute("max", "27");
   fireEvent.keyDown(slider, { key: "ArrowRight" });
   view.unmount();
   render(catalog());
@@ -2094,12 +2164,12 @@ it("selects the Airborne Wind limit between steps without moving the slider", ()
     />,
   );
   const slider = screen.getByRole("slider", { name: "Generator capacity" });
-  expect(slider).toHaveAttribute("aria-valuetext", "2MW");
+  expect(slider).toHaveAttribute("aria-valuetext", "20MW");
   const other = buildOption("Solar").textContent;
   const action = { name: "Use max size for Airborne Wind" };
   fireEvent.click(screen.getByRole("button", action));
   expect(screen.queryByRole("button", action)).toBeNull();
-  expect(slider).toHaveAttribute("aria-valuetext", "2MW");
+  expect(slider).toHaveAttribute("aria-valuetext", "20MW");
   expect(buildOption("Solar").textContent).toBe(other);
   fireEvent.click(
     screen.getByRole("button", { name: "Select site for Airborne Wind" }),
@@ -2187,7 +2257,7 @@ it("restores Solar to the fixed catalog size across reopen", () => {
   const { unmount: closeFirst } = open();
   const slider = screen.getByRole<HTMLInputElement>("slider");
   expect(slider).toBeDisabled();
-  const shared = sliderTickToW(Number(slider.value));
+  expect(slider).toHaveAttribute("aria-valuetext", "8GW");
   const other = card("Biomass").textContent;
   fireEvent.click(item().getByRole("button", { name: "Use max size" }));
   expect(card("Biomass").textContent).toBe(other);
@@ -2200,9 +2270,13 @@ it("restores Solar to the fixed catalog size across reopen", () => {
   closeSecond();
   open();
   expect(item().getByRole("button", { name: "Use max size" })).toBeEnabled();
+  expect(
+    item().getByRole("button", { name: "Review purchase of Solar" }),
+  ).toBeDisabled();
+  fireEvent.click(item().getByRole("button", { name: "Use max size" }));
   fireEvent.click(
     item().getByRole("button", { name: "Review purchase of Solar" }),
   );
   fireEvent.click(screen.getByRole("button", { name: "Take loan" }));
-  expect(build.mock.calls[0][0].peakW).toBe(shared);
+  expect(build.mock.calls[0][0].peakW).toBe(2e9);
 });

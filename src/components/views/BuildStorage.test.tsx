@@ -14,7 +14,7 @@ import { configureStore } from "@reduxjs/toolkit";
 import { Provider } from "react-redux";
 import { multiplayerBuildAvailability } from "../../helpers/MultiplayerTerritory";
 import { coopBoardGame } from "../../testing/CoopBoardFixtures";
-import { sliderTickToW, wToSliderTick } from "../../helpers/BuildSizing";
+import { wToSliderTick } from "../../helpers/BuildSizing";
 import { GameToolMemoryContext } from "../base/GameToolMemory";
 
 jest.mock(
@@ -25,7 +25,7 @@ jest.mock(
 it("exposes the selected energy capacity on the project picker slider", () => {
   render(
     <BuildStorage
-      game={createGame({ scenarioId: 116, seed: 611 })}
+      game={createGame({ scenarioId: 100, seed: 611 })}
       onBack={jest.fn()}
       onBuildStorage={jest.fn()}
       onPickSite={jest.fn()}
@@ -35,6 +35,29 @@ it("exposes the selected energy capacity on the project picker slider", () => {
   expect(slider).toHaveAttribute("aria-valuetext", "100MWh");
   fireEvent.change(slider, { target: { value: "19" } });
   expect(slider).toHaveAttribute("aria-valuetext", "200MWh");
+});
+
+it("selects Delhi's exact battery ceiling between storage steps", () => {
+  const game = createGame({ scenarioId: 115, seed: 611 });
+  game.date.year = 2020;
+  const options = STORAGE(game, 100e6);
+  expect(options.map((item) => item.name)).toEqual(["Battery"]);
+  const pick = jest.fn();
+  render(
+    <BuildStorage
+      game={game}
+      onBack={jest.fn()}
+      onBuildStorage={jest.fn()}
+      onPickSite={pick}
+    />,
+  );
+  fireEvent.keyDown(screen.getByRole("slider"), { key: "End" });
+  fireEvent.click(
+    screen.getByRole("button", { name: "Select site for Lithium Battery" }),
+  );
+  expect(pick).toHaveBeenCalledWith(
+    expect.objectContaining({ peakWh: options[0].maxPeakWh }),
+  );
 });
 
 it.each(["solo", "co-op"])("caps the 2010 battery at 50 MWh in %s", (mode) => {
@@ -51,9 +74,8 @@ it.each(["solo", "co-op"])("caps the 2010 battery at 50 MWh in %s", (mode) => {
       onPickSite={jest.fn()}
     />,
   );
-  // The picker opens at 100 MWh, but the catalog's range stops at the battery's 50 MWh cap,
-  // so the card never needs to ask for a lower capacity.
   const slider = screen.getByRole("slider", { name: "Storage capacity" });
+  fireEvent.change(slider, { target: { value: String(wToSliderTick(50e6)) } });
   expect(slider).toHaveAttribute("aria-valuetext", "50MWh");
   const card =
     mode === "solo"
@@ -100,7 +122,7 @@ it("hides the co-op battery technology limit after resizing to the maximum", () 
     .find(
       (card) => card.getAttribute("data-build-option") === "Lithium Battery",
     )!;
-  expect(capacity).toHaveAttribute("aria-valuetext", "50MWh");
+  expect(capacity).toHaveAttribute("aria-valuetext", "100MWh");
   expect(battery).toHaveTextContent("25MW");
   expect(battery).toHaveTextContent("Maximum available size: 50MWh");
   expect(battery).toHaveTextContent("50MWh technology limit");
@@ -109,7 +131,7 @@ it("hides the co-op battery technology limit after resizing to the maximum", () 
       name: "Use max size for Lithium Battery",
     }),
   );
-  expect(capacity).toHaveAttribute("aria-valuetext", "50MWh");
+  expect(capacity).toHaveAttribute("aria-valuetext", "100MWh");
   expect(battery).toBeInTheDocument();
   expect(battery).not.toHaveTextContent("50MWh technology limit");
   fireEvent.click(
@@ -413,7 +435,6 @@ it("shows a single cash and loan comparison for storage purchases", async () => 
 });
 
 it("stops the storage slider at the largest size its menu can build", () => {
-  // Batteries exist by 2020 but cap out far below the old slider's 20 GW top.
   const state = game();
   render(
     <BuildStorage
@@ -428,17 +449,17 @@ it("stops the storage slider at the largest size its menu can build", () => {
   );
   const slider = screen.getByRole("slider");
   fireEvent.keyDown(slider, { key: "End" });
-  expect(slider).toHaveAttribute("aria-valuetext", "200MWh");
+  expect(slider).toHaveAttribute("aria-valuetext", "20GWh");
   expect(
-    screen.getByRole("button", { name: "Review purchase of Lithium Battery" }),
+    screen.getByRole("button", { name: "Review purchase of Pumped Hydro" }),
   ).toBeEnabled();
   const battery = screen.getByText(
     (_text, element) =>
       element?.getAttribute("data-build-option") === "Lithium Battery",
   );
   expect(
-    within(battery).queryByRole("button", { name: "Use max size" }),
-  ).not.toBeInTheDocument();
+    within(battery).getByRole("button", { name: "Use max size" }),
+  ).toBeEnabled();
 });
 
 it("opens at average storage energy capacity", () => {
@@ -649,7 +670,7 @@ it("restores Iron-Air Battery to the fixed catalog size across reopen", () => {
   const state = createGame({ scenarioId: 100, seed: 12345 });
   state.date.year = 2030;
   state.timeline[0].cash = 1e12;
-  state.timeline[0].demandW = 1e12;
+  state.timeline[0].demandW = 2e12;
   const memory = new Map<string, unknown>();
   const build = jest.fn();
   const open = () =>
@@ -666,7 +687,7 @@ it("restores Iron-Air Battery to the fixed catalog size across reopen", () => {
   const { unmount: closeFirst } = open();
   const slider = screen.getByRole<HTMLInputElement>("slider");
   expect(slider).toBeDisabled();
-  const shared = sliderTickToW(Number(slider.value));
+  expect(slider).toHaveAttribute("aria-valuetext", "20GWh");
   const other = card("Lithium Battery").textContent;
   fireEvent.click(item().getByRole("button", { name: "Use max size" }));
   expect(card("Lithium Battery").textContent).toBe(other);
@@ -681,9 +702,13 @@ it("restores Iron-Air Battery to the fixed catalog size across reopen", () => {
   closeSecond();
   open();
   expect(item().getByRole("button", { name: "Use max size" })).toBeEnabled();
+  expect(
+    item().getByRole("button", { name: "Review purchase of Iron-Air Battery" }),
+  ).toBeDisabled();
+  fireEvent.click(item().getByRole("button", { name: "Use max size" }));
   fireEvent.click(
     item().getByRole("button", { name: "Review purchase of Iron-Air Battery" }),
   );
   fireEvent.click(screen.getByRole("button", { name: "Take loan" }));
-  expect(build.mock.calls[0][0].peakWh).toBe(shared);
+  expect(build.mock.calls[0][0].peakWh).toBe(10e9);
 });

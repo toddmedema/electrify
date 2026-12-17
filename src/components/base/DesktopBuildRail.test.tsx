@@ -454,6 +454,27 @@ it("commits storage Energy when the left-bar slider is released", () => {
   expect(onStorageEnergyCommit).toHaveBeenCalledWith(200e6);
 });
 
+it("commits wheeled storage after choosing a connected site", () => {
+  jest.useFakeTimers();
+  try {
+    const { game, update, onStorageEnergyCommit } = show();
+    const battery = projectCatalogue(game, 200e6, true).find(
+      ({ name }) => name === "Battery",
+    )!;
+    const [site] = regionalProjectSites(regionalMapViews(game), battery);
+    const storage = screen.getByRole("button", { name: /^Storage:/ });
+    fireEvent.wheel(storage, { deltaY: -100 });
+    expect(storage).toHaveAccessibleName("Storage: 200MWh");
+    expect(onStorageEnergyCommit).not.toHaveBeenCalled();
+    update(false, 0, undefined, site.id);
+    expect(storage).toHaveAccessibleName("Storage: 200MWh");
+    act(() => jest.runOnlyPendingTimers());
+    expect(onStorageEnergyCommit.mock.calls).toEqual([[200e6]]);
+  } finally {
+    jest.useRealTimers();
+  }
+});
+
 it.each(["Generators", "Wind"])(
   "commits the final generator Power after wheeling over %s",
   (target) => {

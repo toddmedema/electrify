@@ -145,6 +145,11 @@ test("the full-screen chart names its numbered events and each badge names itsel
       named = await tooltip.innerText();
   }
   expect(named).toContain(title);
+  const tip = (await tooltip.boundingBox())!;
+  const chart = (await dialog.locator(".uplot").first().boundingBox())!;
+  expect(tip.y + tip.height <= chart.y || tip.y >= chart.y + chart.height).toBe(
+    true,
+  );
   // Moving down onto the data takes the badge's name away.
   await page.mouse.move(plot.x + plot.width / 2, plot.y + plot.height / 2);
   await expect(tooltip).toBeHidden();

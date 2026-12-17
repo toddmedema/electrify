@@ -69,14 +69,13 @@ it.each([
       name === "monthly ranges" ? "13MW avg unmet" : "5MW unmet",
     );
     expect(label.includes("peak")).toBe(name === "monthly ranges");
-    expect(label.split("\n")[0]).toMatch(
-      name === "monthly ranges"
-        ? / · 13MW avg unmet · 40MW peak$/
-        : / · 5MW unmet$/,
-    );
     expect(label).not.toContain("Blackout:");
+    const monthly = name === "monthly ranges";
+    expect(label.split("\n")[monthly ? 3 : 0]).toMatch(
+      monthly ? /^13MW avg unmet · 40MW peak$/ : / · 5MW unmet$/,
+    );
     const supplyLabel = name === "daily" ? "Total supply:" : "Supply:";
-    expect(label.indexOf("unmet")).toBeLessThan(label.indexOf(supplyLabel));
+    expect(label.indexOf("unmet") < label.indexOf(supplyLabel)).toBe(!monthly);
     expect(
       props.tooltip!(props.data[0].length - 1, props.state, MINUTES_PER_MONTH),
     ).not.toMatch(/\d+(?:MW|W) (?:avg )?unmet/);
