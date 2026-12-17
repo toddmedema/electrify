@@ -247,17 +247,13 @@ for (const { theme, native, currentRank } of [
           .getByRole("row", { name: "This run" })
           .getByRole("cell", { name: "Current operator", exact: true }),
       ).toBeVisible();
+      const finalScore = await dialog.getByLabel(/^Final score/).innerText();
       await expect(
         leaderboard
           .getByRole("row", { name: "This run" })
           .getByRole("cell")
           .last(),
-      ).toHaveText(
-        (await dialog
-          .getByLabel(/^Final score/)
-          .locator("strong")
-          .textContent()) || "",
-      );
+      ).toHaveText(finalScore.replace(/ points$/, ""));
       await expect(
         leaderboard.getByRole("cell", {
           name: "Lakeside Municipal Electricity Cooperative",

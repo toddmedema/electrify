@@ -77,6 +77,10 @@ export function useBuildSize(
     },
     [memory, key],
   );
+  // Remember the first committed default without treating it as slider input.
+  React.useLayoutEffect(() => {
+    if (!memory.has(key)) memory.set(key, fallback);
+  }, [memory, key, fallback]);
   const tick = React.useSyncExternalStore(subscribe, read);
   const sizes = React.useSyncExternalStore(subscribe, readSizes);
   const change = React.useCallback(
