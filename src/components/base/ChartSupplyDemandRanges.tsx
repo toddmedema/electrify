@@ -7,7 +7,6 @@ import {
   formatWatts as formatObservedWatts,
   formatForecastWattsAxis as formatWattsAxis,
   formatForecastNumber,
-  formatForecastPercent,
 } from "../../helpers/Format";
 import { chartPalette, withAlpha } from "../../Theme";
 import UPlotChart, { BuildContext } from "./UPlotChart";
@@ -82,21 +81,6 @@ export function supplyDemandMonthlyRanges(
     }
   }
   return ranges;
-}
-
-/**
- * The share of a month's demand left unmet: one minus the "demand served" that scenario goals
- * and scoring measure, from the same hours the chart's tooltip describes.
- */
-export function unmetShare(range: MonthlyRange): number {
-  return range.demandSum > 0
-    ? Math.min(1, range.unmetSum / range.demandSum)
-    : 0;
-}
-
-/** A share as a percentage, "<0.1%" where it would round to nothing but is not zero. */
-function formatUnmet(share: number): string {
-  return share < 0.0005 ? "<0.1%" : formatForecastPercent(share);
 }
 
 export interface MonthlyShortfall extends ShortfallBar {
@@ -229,19 +213,11 @@ function tooltip(index: number, state: State): string {
   if (!range.projected) {
     return `${period} · recorded average\nSupply: ${formatObservedWatts(range.supplyMin)}\nDemand: ${formatObservedWatts(range.demandMin)}`;
   }
-  const share = unmetShare(range);
-  const served = formatForecastPercent(1 - share);
-  const servedText =
-    share < 0.0005 ? ">99%" : served === "100%" && share > 0 ? "<100%" : served;
   const shortfall =
     range.peakShortfall > 0
-      ? `Demand unmet: ${formatUnmet(share)} (${servedText} served)`
+      ? `${formatWatts(range.unmetSum / range.sampleCount)} avg unmet · ${formatWatts(range.peakShortfall)} peak`
       : "No shortfall";
-  const magnitude =
-    range.peakShortfall > 0
-      ? ` · ${formatWatts(range.unmetSum / range.sampleCount)} avg unmet · ${formatWatts(range.peakShortfall)} peak`
-      : "";
-  return `${period}${magnitude}\nForecast range\nSupply: ${formatWattRange(range.supplyMin, range.supplyMax)}\nDemand: ${formatWattRange(range.demandMin, range.demandMax)}\n${shortfall}`;
+  return `${period}\nSupply: ${formatWattRange(range.supplyMin, range.supplyMax)}\nDemand: ${formatWattRange(range.demandMin, range.demandMax)}\n${shortfall}`;
 }
 
 export default function ChartSupplyDemandRanges(
@@ -306,6 +282,9 @@ export default function ChartSupplyDemandRanges(
       structureKey="monthly-ranges"
       syncKey={props.syncKey}
       tooltip={tooltip}
+      highlightLastLine={(index, state) =>
+        state.ranges[index].projected && state.ranges[index].peakShortfall > 0
+      }
     />
   );
 }
