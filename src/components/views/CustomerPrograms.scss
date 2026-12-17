@@ -329,8 +329,7 @@ $programs_column: 800px;
   }
   th {
     color: var(--font-color-faded);
-    // Override the global table header weight only for these summary labels.
-    font-weight: 400 !important;
+    font-weight: var(--font-weight-regular);
   }
   td {
     text-align: right;

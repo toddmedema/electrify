@@ -353,7 +353,7 @@ export default class ScenarioLeaderboard extends React.Component<Props, State> {
               <TableRow>
                 <TableCell className="rank">#</TableCell>
                 <TableCell>Name</TableCell>
-                <TableCell>Score</TableCell>
+                <TableCell align="right">Score</TableCell>
                 {leaderboardExpanded && <TableCell>Level</TableCell>}
               </TableRow>
             </TableHead>
@@ -387,7 +387,9 @@ export default class ScenarioLeaderboard extends React.Component<Props, State> {
                 <TableRow sx={{ fontWeight: 600, bgcolor: "action.selected" }}>
                   <TableCell className="rank" />
                   <TableCell>Your best</TableCell>
-                  <TableCell>{formatScore(myTopScore.score)}</TableCell>
+                  <TableCell align="right">
+                    {formatScore(myTopScore.score)}
+                  </TableCell>
                   {leaderboardExpanded && (
                     <TableCell>
                       {difficultyLabel(myTopScore.difficulty)}
@@ -436,7 +438,9 @@ export default class ScenarioLeaderboard extends React.Component<Props, State> {
                       <TableCell className="rank">{i + 1}</TableCell>
                       {/* Scores set before display names existed carry no name */}
                       <TableCell>{score.displayName || "Anonymous"}</TableCell>
-                      <TableCell>{formatScore(score.score)}</TableCell>
+                      <TableCell align="right">
+                        {formatScore(score.score)}
+                      </TableCell>
                       {leaderboardExpanded && (
                         <TableCell>
                           {difficultyLabel(score.difficulty)}
