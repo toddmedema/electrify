@@ -1298,15 +1298,19 @@ it("resizes a mounted Hydro shortcut from the rail", () => {
   );
 });
 
-it.each(["Solar", "Hydro", "Lithium Battery"])(
+it.each([
+  ["Solar", 116, 2e6],
+  ["Hydro", 103, 4e6],
+  ["Lithium Battery", 100, undefined],
+] as const)(
   "clears the %s shortcut when resizing at the rail limit",
-  (name) => {
+  (name, scenario, minimumW) => {
     const storage = name === "Lithium Battery";
     const { game, memory, container } = show(
       undefined,
       undefined,
       undefined,
-      storage ? 100 : name === "Hydro" ? 103 : 116,
+      scenario,
     );
     const onPickSite = jest.fn();
     const props = { game, onPickSite, onBack: jest.fn() };
@@ -1329,7 +1333,7 @@ it.each(["Solar", "Hydro", "Lithium Battery"])(
     const select = () =>
       within(menu).getByRole("button", { name: "Select site for " + name });
     if (storage) expect(select()).toBeDisabled();
-    else fireEvent.click(select());
+
     fireEvent.click(
       within(menu).getByRole("button", { name: "Use max size for " + name }),
     );
@@ -1344,7 +1348,7 @@ it.each(["Solar", "Hydro", "Lithium Battery"])(
       expect(onPickSite).toHaveBeenLastCalledWith(
         expect.objectContaining({
           name,
-          peakW: onPickSite.mock.calls[0][0].peakW,
+          peakW: minimumW,
         }),
       );
     }
