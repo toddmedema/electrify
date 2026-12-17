@@ -1,3 +1,5 @@
+import BuildGenerators from "../views/BuildGenerators";
+import BuildStorage from "../views/BuildStorage";
 import * as React from "react";
 import { act, fireEvent, render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
@@ -1173,3 +1175,45 @@ it("keeps First Falls at 750 kW on wheel up, steps down and returns exactly on E
   );
   expect(onGeneratorPowerCommit).toHaveBeenLastCalledWith(750000);
 });
+
+it.each(["Generators", "Storage"])(
+  "shares %s capacity with Build across sites and reopens",
+  (category) => {
+    const { game, memory, container } = show();
+    const [site] = regionalProjectSites(regionalMapViews(game), {
+      name: "Wind",
+      fuel: "Wind",
+    });
+    const open = (tileId?: TerritoryTileId) => {
+      const props = { game, tileId, onPickSite: jest.fn(), onBack: jest.fn() };
+      return render(
+        <GameToolMemoryContext.Provider value={memory}>
+          {category === "Generators" ? (
+            <BuildGenerators {...props} onBuildGenerator={jest.fn()} />
+          ) : (
+            <BuildStorage {...props} onBuildStorage={jest.fn()} />
+          )}
+        </GameToolMemoryContext.Provider>,
+      );
+    };
+    const menu = open(site);
+    fireEvent.change(within(menu.container).getByRole("slider"), {
+      target: { value: "9" },
+    });
+    menu.unmount();
+    const reopened = open();
+    const slider = within(reopened.container).getByRole("slider");
+    expect(slider).toHaveValue("9");
+    fireEvent.click(
+      within(container).getByRole("button", {
+        name: new RegExp("^" + category + ":"),
+      }),
+    );
+    const rail = within(container).getByRole("slider");
+    expect(rail).toHaveValue("9");
+    fireEvent.change(rail, { target: { value: "11" } });
+    expect(slider).toHaveValue("11");
+    fireEvent.change(slider, { target: { value: "12" } });
+    expect(rail).toHaveValue("12");
+  },
+);
