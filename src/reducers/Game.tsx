@@ -2734,6 +2734,8 @@ export function previewFacilityBuild(
 }
 
 interface BuildMonthOutcome {
+  demandW: number[];
+  reachableSupplyW: number[];
   minimumMarginW: number;
   unservedWh: number;
   closingCash: number;
@@ -2837,6 +2839,13 @@ export function previewBuildComparison(
       throw new Error("Incomplete planning month");
     const summary = summarizeTimeline(inMonth, game.startingYear);
     return {
+      demandW: inMonth.map((tick) => tick.demandW),
+      // Include only headroom reachable by the next tick, matching Lowest reserve.
+      reachableSupplyW: inMonth.map((tick) =>
+        tick.reserveW === undefined
+          ? tick.supplyW
+          : tick.demandW + tick.reserveW,
+      ),
       minimumMarginW: summary.minimumSupplyMarginW!,
       unservedWh: Math.max(0, summary.demandWh - summary.supplyWh),
       closingCash: closing.cash,

@@ -7,31 +7,63 @@ import { formatForecastWatts as formatWatts } from "../../helpers/Format";
 import { DESIGN_WIDTH, MAX_CHART_SCALE } from "./UPlotHelpers";
 
 const CHART_HEIGHT = 140;
-// The changed plan's dash, shared by the plotted series and its legend swatch.
-const CHANGED_DASH = [6, 4];
-
-/** The key to PolicyDemandChart, drawn with the plotted lines' own colours and dash. */
-export function PolicyDemandLegend({
-  labels = ["Current plan", "With this change"],
-}: {
+interface ComparisonOptions {
   labels?: [string, string];
-}) {
+  /** When comparing supply, show the demand each plan must meet. */
+  demand?: [number[], number[]];
+}
+
+function demandCurves(demand: ComparisonOptions["demand"]) {
+  if (!demand) return [];
+  const [current, changed] = demand;
+  return current.every((value, i) => value === changed[i]) ? [current] : demand;
+}
+
+function comparisonLines({
+  labels = ["Current plan", "With this change"],
+  demand,
+}: ComparisonOptions) {
+  const palette = chartPalette();
+  const lines = [
+    {
+      label: labels[0],
+      stroke: palette.demand,
+      style: "solid",
+      dash: [],
+    },
+    { label: labels[1], stroke: palette.supply, style: "dashed", dash: [6, 4] },
+  ];
+  if (!demand) return lines;
+  const shared = demandCurves(demand).length === 1;
+  lines.push({
+    label: shared ? "Demand" : "Current demand",
+    stroke: palette.variable,
+    style: "dotted",
+    dash: [2, 3],
+  });
+  if (!shared)
+    lines.push({
+      label: "Demand with project",
+      stroke: palette.variable,
+      style: "dash-dot",
+      dash: [8, 3, 2, 3],
+    });
+  return lines;
+}
+
+export function PolicyDemandLegend(options: ComparisonOptions) {
   React.useSyncExternalStore(
     subscribeThemeMode,
     getThemeVersion,
     getThemeVersion,
   );
-  const palette = chartPalette();
   return (
     <ChartLegend
-      items={[
-        { name: labels[0], color: palette.demand, dash: "none" },
-        {
-          name: labels[1],
-          color: palette.supply,
-          dash: CHANGED_DASH.join(" "),
-        },
-      ]}
+      items={comparisonLines(options).map(({ label, stroke, dash }) => ({
+        name: label,
+        color: stroke,
+        dash: dash.join(" ") || "none",
+      }))}
     />
   );
 }
@@ -59,7 +91,7 @@ export function PolicyDemandChartPlaceholder() {
   );
 }
 
-/** The y range for the two demand curves: their own min and max, with a little headroom. */
+/** The y range for the plotted curves: their own min and max, with a little headroom. */
 export function demandRange(min: number, max: number): [number, number] {
   const span = max - min;
   // A flat day (or no data) has no span to pad by, so pad by its size instead
@@ -70,17 +102,18 @@ export function demandRange(min: number, max: number): [number, number] {
 export default function PolicyDemandChart({
   current,
   changed,
-  labels = ["Current plan", "With this change"],
+  labels,
+  demand,
   ariaLabel = "Estimated demand: current plan and with this change, over a representative day",
-}: {
+}: ComparisonOptions & {
   current: number[];
   changed: number[];
-  /** The solid and dashed series' names. */
-  labels?: [string, string];
   ariaLabel?: string;
 }) {
+  const lines = comparisonLines({ labels, demand });
   return (
     <UPlotChart
+      key={lines.length}
       ariaLabel={ariaLabel}
       height={CHART_HEIGHT}
       state={{}}
@@ -88,8 +121,9 @@ export default function PolicyDemandChart({
         current.map((_, i) => (i * 24) / current.length),
         current,
         changed,
+        ...demandCurves(demand),
       ]}
-      seriesLabels={[`${labels[0]} (solid)`, `${labels[1]} (dashed)`]}
+      seriesLabels={lines.map(({ label, style }) => `${label} (${style})`)}
       formatSummaryValue={formatWatts}
       buildOptions={() => ({
         width: 0,
@@ -119,13 +153,14 @@ export default function PolicyDemandChart({
         ],
         series: [
           {},
-          { label: labels[0], stroke: chartPalette().demand, width: 2 },
-          {
-            label: labels[1],
-            stroke: chartPalette().supply,
-            dash: CHANGED_DASH,
-            width: 2,
-          },
+          ...comparisonLines({ labels, demand }).map(
+            ({ label, stroke, dash }) => ({
+              label,
+              stroke,
+              width: 2,
+              ...(dash.length ? { dash } : {}),
+            }),
+          ),
         ],
       })}
     />

@@ -98,7 +98,9 @@ it("drops old estimates when payment or month changes and reports late opening",
   );
   expect(screen.getByRole("status")).toHaveTextContent(/unavailable/);
   rerender(view(true, 2, { ...game, interestRate: game.interestRate + 0.01 }));
-  expect(screen.getByRole("status")).toHaveTextContent("Comparing plans");
+  expect(screen.getByRole("status")).toHaveTextContent(
+    "Estimating this choice",
+  );
 });
 
 it("explains when a past pin cannot be used for a future purchase", () => {

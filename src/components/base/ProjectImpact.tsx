@@ -1,4 +1,10 @@
 import * as React from "react";
+import { Typography } from "@mui/material";
+import PolicyDemandChart, {
+  PolicyDemandLegend,
+  PolicyDemandChartPlaceholder,
+} from "./PolicyDemandChart";
+import { TICK_MINUTES } from "../../Constants";
 import type {
   FacilityShoppingType,
   GameType,
@@ -112,38 +118,51 @@ export default function ProjectImpact({
         month or unpin to compare the first full month of operation.
       </p>
     );
-  if (state.status !== "ready")
+  if (state.status === "error")
     return (
       <p role="status" className="projectImpact">
-        {state.status === "error"
-          ? "The project forecast is unavailable."
-          : "Comparing plans…"}
+        The project forecast is unavailable.
       </p>
     );
+  if (state.status !== "ready") return <PolicyDemandChartPlaceholder />;
   const { baseline, proposed, month, commissionedMinute } = state.result;
+  const date = when(month * MINUTES_PER_MONTH);
+  const labels: [string, string] = ["Current plan", "With project"];
+  const demand: [number[], number[]] = [baseline.demandW, proposed.demandW];
   const late = commissionedMinute >= (month + 1) * MINUTES_PER_MONTH;
   const partial = !late && commissionedMinute > month * MINUTES_PER_MONTH;
   return (
     <section className="projectImpact" aria-label="Project forecast">
+      <Typography component="h3" variant="subtitle1">
+        Estimated supply & demand · {date}
+      </Typography>
+      {(late || partial) && (
+        <p className="projectImpactWarning">
+          Online {when(commissionedMinute)}
+          {partial
+            ? " at " +
+              formatClockTime(
+                getDateFromMinute(commissionedMinute, game.startingYear),
+              )
+            : ""}
+          .
+          {late
+            ? " Too late to supply power in the forecast month."
+            : " Available for only part of the forecast month."}
+        </p>
+      )}
+      <PolicyDemandLegend labels={labels} demand={demand} />
+      <PolicyDemandChart
+        current={baseline.reachableSupplyW}
+        changed={proposed.reachableSupplyW}
+        labels={labels}
+        demand={demand}
+        ariaLabel={`Estimated supply and demand · ${date}`}
+      />
+      <p>Supply includes {TICK_MINUTES}-minute reserves.</p>
       <table aria-live="polite">
         <caption>
-          {when(month * MINUTES_PER_MONTH)} forecast ·{" "}
-          {financed ? "Financed" : "Cash purchase"}
-          <p className={late || partial ? "projectImpactWarning" : undefined}>
-            Online {when(commissionedMinute)}
-            {partial
-              ? " at " +
-                formatClockTime(
-                  getDateFromMinute(commissionedMinute, game.startingYear),
-                )
-              : ""}
-            .
-            {late
-              ? " Too late to supply power in the forecast month."
-              : partial
-                ? " Available for only part of the forecast month."
-                : ""}
-          </p>
+          {date} forecast · {financed ? "Financed" : "Cash purchase"}
         </caption>
         <thead>
           <tr>
@@ -171,6 +190,7 @@ export default function ProjectImpact({
         </tbody>
       </table>
       <p>
+        {!late && !partial && `Online ${when(commissionedMinute)}. `}
         Estimated from {when(snapshot.date.minute)} at{" "}
         {formatClockTime(snapshot.date)}.
       </p>

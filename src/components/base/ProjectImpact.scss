@@ -2,6 +2,10 @@
   margin: 12px 0;
   font-size: var(--font-size-body2);
   color: var(--font-color-primary);
+  .chartLegend {
+    padding: 4px 0 8px;
+    justify-content: center;
+  }
   table {
     width: 100%;
     border-collapse: collapse;
