@@ -266,19 +266,19 @@ test("Build shares the rail's first generator tick when the legacy default chang
   );
   const clearHydro = jest.fn();
   const first = wToSliderTick(100_000);
-  const rail = renderHook(
+  const { result: rail } = renderHook(
     () => useBuildSize("project.generators", first, "west", clearHydro),
     { wrapper },
   );
-  act(() => rail.result.current[3]({ Hydro: 125_000 }));
-  const build = renderHook(
+  act(() => rail.current[3]({ Hydro: 125_000 }));
+  const { result: build } = renderHook(
     () =>
       useBuildSize("project.generators", () => wToSliderTick(500_000), "west"),
     { wrapper },
   );
 
-  expect(build.result.current[0]).toBe(first);
-  expect(rail.result.current[0]).toBe(first);
-  expect(build.result.current[2]).toEqual({ Hydro: 125_000 });
+  expect(build.current[0]).toBe(first);
+  expect(rail.current[0]).toBe(first);
+  expect(build.current[2]).toEqual({ Hydro: 125_000 });
   expect(clearHydro).not.toHaveBeenCalled();
 });
