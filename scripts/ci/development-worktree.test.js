@@ -458,6 +458,9 @@ for (const phase of ["status", "remove"]) {
     fs.writeFileSync(
       preload,
       `
+      // Even a fresh lease must be protected independently of its mtime.
+      const future = Date.now() + ${3 * DAY};
+      Date.now = () => future;
       const cp=require("node:child_process");
       const spawn=cp.spawnSync;
       cp.spawnSync=(command,args,options)=>{
@@ -481,6 +484,10 @@ for (const phase of ["status", "remove"]) {
       assert.ok(registered(root, target));
       assert.ok(hasDevelopmentLease(target));
     } else {
+      assert.ok(
+        claim.status !== 0 || registered(root, target),
+        "a successful claim lost its registration",
+      );
       assert.equal(claim.status, 1, claim.stderr);
       assert.match(claim.stderr, /cleanup/);
       assert.ok(!registered(root, target));
