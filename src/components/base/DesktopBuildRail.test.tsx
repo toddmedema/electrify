@@ -1297,3 +1297,56 @@ it("resizes a mounted Hydro shortcut from the rail", () => {
     expect.objectContaining({ name: "Hydro", peakW: 7e6 }),
   );
 });
+
+it.each(["Solar", "Hydro", "Lithium Battery"])(
+  "clears the %s shortcut when resizing at the rail limit",
+  (name) => {
+    const storage = name === "Lithium Battery";
+    const { game, memory, container } = show(
+      undefined,
+      undefined,
+      undefined,
+      storage ? 100 : name === "Hydro" ? 103 : 116,
+    );
+    const onPickSite = jest.fn();
+    const props = { game, onPickSite, onBack: jest.fn() };
+    const { container: menu } = render(
+      <GameToolMemoryContext.Provider value={memory}>
+        {storage ? (
+          <BuildStorage {...props} onBuildStorage={jest.fn()} />
+        ) : (
+          <BuildGenerators {...props} onBuildGenerator={jest.fn()} />
+        )}
+      </GameToolMemoryContext.Provider>,
+    );
+    const trigger = within(container).getByRole("button", {
+      name: storage ? /^Storage:/ : /^Generators:/,
+    });
+    fireEvent.click(trigger);
+    const rail = within(container).getByRole("slider") as HTMLInputElement;
+    const limit = storage ? rail.max : rail.min;
+    fireEvent.change(rail, { target: { value: limit } });
+    const select = () =>
+      within(menu).getByRole("button", { name: "Select site for " + name });
+    if (storage) expect(select()).toBeDisabled();
+    else fireEvent.click(select());
+    fireEvent.click(
+      within(menu).getByRole("button", { name: "Use max size for " + name }),
+    );
+    expect(rail).toHaveValue(limit);
+    expect(select()).toBeEnabled();
+    if (storage) {
+      fireEvent.wheel(trigger, { deltaY: -100 });
+      expect(select()).toBeDisabled();
+    } else {
+      fireEvent.keyDown(rail, { key: "Home" });
+      fireEvent.click(select());
+      expect(onPickSite).toHaveBeenLastCalledWith(
+        expect.objectContaining({
+          name,
+          peakW: onPickSite.mock.calls[0][0].peakW,
+        }),
+      );
+    }
+  },
+);
