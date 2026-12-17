@@ -49,7 +49,13 @@ it("drops old estimates when payment or month changes and reports late opening",
   flush();
   const { requestId, comparison } = workers[0].postMessage.mock.calls[0][0];
   expect(comparison).toEqual({ financed: false, planningMonth: 1 });
-  const baseline = { minimumMarginW: -10e6, unservedWh: 1e9, closingCash: 3e6 };
+  const baseline = {
+    demandW: [30e6, 40e6],
+    reachableSupplyW: [20e6, 30e6],
+    minimumMarginW: -10e6,
+    unservedWh: 1e9,
+    closingCash: 3e6,
+  };
   const result = {
     baseline,
     proposed: { ...baseline, closingCash: 1e6 },
@@ -61,6 +67,10 @@ it("drops old estimates when payment or month changes and reports late opening",
     act(() => workers[0].onmessage?.({ data: { requestId, result } }));
   deliver();
   expect(screen.getByText(/Too late to supply/)).toBeVisible();
+  const chart = screen.getByRole("img", {
+    name: /Estimated supply and demand/,
+  });
+  expect(screen.getByText("Demand")).toBeVisible();
   const table = screen.getByRole("table", {
     name: /Feb 2020 forecast · Cash purchase/,
   });
@@ -68,6 +78,7 @@ it("drops old estimates when payment or month changes and reports late opening",
     within(table).getByRole("row", { name: /Closing cash/ }),
   ).toHaveTextContent(/\$3M.*\$1M/);
   rerender(view(true, 1));
+  expect(chart).not.toBeInTheDocument();
   expect(table).not.toBeInTheDocument();
   flush();
   deliver();

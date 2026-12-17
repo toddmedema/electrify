@@ -43,7 +43,12 @@ function forecastMonth(game: GameType, month: number) {
     game.startingYear,
     (t) => t.minute >= month * MINUTES_PER_MONTH && t.minute < close,
   );
+  const day = ticks.filter(
+    (tick) => tick.minute >= month * MINUTES_PER_MONTH && tick.minute < close,
+  );
   return {
+    demandW: day.map((tick) => tick.demandW),
+    reachableSupplyW: day.map((tick) => tick.demandW + tick.reserveW!),
     closingCash: ticks.at(-1)!.cash,
     minimumMarginW: summary.minimumSupplyMarginW,
     unservedWh: summary.demandWh - summary.supplyWh,
