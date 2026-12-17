@@ -51,21 +51,6 @@ export default function ProjectFundingForecast({
   const financed = canBorrow && (!canPayCash || loan);
   return (
     <div className="projectFundingForecast">
-      {canPayCash && canBorrow && (
-        <div
-          role="group"
-          className="forecastFundingChoices"
-          aria-label="Forecast payment"
-        >
-          <span>Preview payment</span>
-          <Button aria-pressed={!financed} onClick={() => setLoan(false)}>
-            With cash
-          </Button>
-          <Button aria-pressed={financed} onClick={() => setLoan(true)}>
-            With loan
-          </Button>
-        </div>
-      )}
       <ProjectImpact
         key={String(canPayCash) + String(canBorrow)}
         game={game}
@@ -74,7 +59,23 @@ export default function ProjectFundingForecast({
         tileId={tileId}
         financed={financed}
         planningMonth={planningMonth}
-      />
+      >
+        {canPayCash && canBorrow && (
+          <div
+            role="group"
+            className="forecastFundingChoices"
+            aria-label="Forecast payment"
+          >
+            <span>Preview only</span>
+            <Button aria-pressed={!financed} onClick={() => setLoan(false)}>
+              With cash
+            </Button>
+            <Button aria-pressed={financed} onClick={() => setLoan(true)}>
+              With loan
+            </Button>
+          </div>
+        )}
+      </ProjectImpact>
     </div>
   );
 }

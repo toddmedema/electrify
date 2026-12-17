@@ -54,14 +54,17 @@ jest.mock(
     ({
       tileId,
       financed,
+      children,
       planningMonth,
     }: {
       tileId?: string;
       financed: boolean;
+      children: React.ReactNode;
       planningMonth?: number;
     }) => (
       <div data-testid="impact">
         {tileId} {financed ? "Loan" : "Cash"} {planningMonth}
+        {children}
       </div>
     ),
 );

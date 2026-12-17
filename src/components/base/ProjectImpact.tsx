@@ -35,6 +35,11 @@ import "./ProjectImpact.scss";
 
 type Comparison = NonNullable<OutlookResults["buildComparison"]>;
 
+function when(game: GameType, minute: number) {
+  const date = getDateFromMinute(minute, game.startingYear);
+  return `${date.month} ${date.year}`;
+}
+
 export default function ProjectImpact({
   game,
   facility,
@@ -43,6 +48,7 @@ export default function ProjectImpact({
   territoryId,
   tileId,
   onReadyChange,
+  children,
 }: {
   game: GameType;
   facility: FacilityShoppingType;
@@ -50,6 +56,7 @@ export default function ProjectImpact({
   planningMonth?: number;
   territoryId?: TerritoryId;
   tileId?: TerritoryTileId;
+  children?: React.ReactNode;
   onReadyChange?: (ready: boolean) => void;
 }) {
   const { formatMoneyConcise: money } = useMoney();
@@ -107,38 +114,61 @@ export default function ProjectImpact({
   );
   const ready = state.status === "ready";
   React.useLayoutEffect(() => onReadyChange?.(ready), [ready, onReadyChange]);
-  const when = (minute: number) => {
-    const date = getDateFromMinute(minute, game.startingYear);
-    return `${date.month} ${date.year}`;
-  };
+
   if (expired)
     return (
       <p role="status" className="projectImpact">
-        {when(planningMonth * MINUTES_PER_MONTH)} has ended. Track a future
-        month or unpin to compare the first full month of operation.
+        {when(game, planningMonth * MINUTES_PER_MONTH)} has ended. Track a
+        future month or unpin to compare the first full month of operation.
       </p>
     );
-  if (state.status === "error")
-    return (
-      <p role="status" className="projectImpact">
-        The project forecast is unavailable.
-      </p>
-    );
-  if (state.status !== "ready") return <PolicyDemandChartPlaceholder />;
-  const { baseline, proposed, month, commissionedMinute } = state.result;
-  const date = when(month * MINUTES_PER_MONTH);
+  const result = state.status === "ready" ? state.result : undefined;
+  return (
+    <section className="projectImpact" aria-label="Project forecast">
+      {result ? (
+        <GridForecast game={game} result={result} />
+      ) : state.status === "error" ? (
+        <p role="status">The project forecast is unavailable.</p>
+      ) : (
+        <PolicyDemandChartPlaceholder />
+      )}
+      <details>
+        <summary>Month-end cash</summary>
+        {children}
+        {result && (
+          <dl aria-live="polite">
+            <dt>Current plan</dt>
+            <dd>{money(result.baseline.closingCash)}</dd>
+            <dt>With project ({financed ? "loan" : "cash"})</dt>
+            <dd>{money(result.proposed.closingCash)}</dd>
+          </dl>
+        )}
+      </details>
+    </section>
+  );
+}
+
+function GridForecast({
+  game,
+  result,
+}: {
+  game: GameType;
+  result: Comparison;
+}) {
+  const { baseline, proposed, month, commissionedMinute, financed } = result;
+  const date = when(game, month * MINUTES_PER_MONTH);
   const labels: [string, string] = ["Current plan", "With project"];
   const demand: [number[], number[]] = [baseline.demandW, proposed.demandW];
   const late = commissionedMinute >= (month + 1) * MINUTES_PER_MONTH;
   const partial = !late && commissionedMinute > month * MINUTES_PER_MONTH;
   return (
-    <section className="projectImpact" aria-label="Project forecast">
+    <>
       <Typography component="h3" variant="subtitle1">
         Estimated supply & demand · {date}
       </Typography>
       {(late || partial) && (
         <p className="projectImpactWarning">
-          Online {when(commissionedMinute)}
+          Online {when(game, commissionedMinute)}
           {partial
             ? " at " +
               formatClockTime(
@@ -157,13 +187,12 @@ export default function ProjectImpact({
         changed={proposed.reachableSupplyW}
         labels={labels}
         demand={demand}
-        ariaLabel={`Estimated supply and demand · ${date}`}
+        ariaLabel={`Estimated supply and demand · ${date}. Supply includes ${TICK_MINUTES}-minute reserves.`}
       />
-      <p>Supply includes {TICK_MINUTES}-minute reserves.</p>
-      <table aria-live="polite">
-        <caption>
-          {date} forecast · {financed ? "Financed" : "Cash purchase"}
-        </caption>
+      <table
+        aria-live="polite"
+        aria-label={`${date} forecast · ${financed ? "Financed" : "Cash purchase"}`}
+      >
         <thead>
           <tr>
             <th scope="col">Grid</th>
@@ -182,18 +211,8 @@ export default function ProjectImpact({
             <td>{formatForecastWattHours(baseline.unservedWh)}</td>
             <td>{formatForecastWattHours(proposed.unservedWh)}</td>
           </tr>
-          <tr>
-            <th scope="row">Closing cash</th>
-            <td>{money(baseline.closingCash)}</td>
-            <td>{money(proposed.closingCash)}</td>
-          </tr>
         </tbody>
       </table>
-      <p>
-        {!late && !partial && `Online ${when(commissionedMinute)}. `}
-        Estimated from {when(snapshot.date.minute)} at{" "}
-        {formatClockTime(snapshot.date)}.
-      </p>
-    </section>
+    </>
   );
 }

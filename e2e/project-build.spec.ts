@@ -465,7 +465,17 @@ test("plans a project from a connected tile inspector", async ({ page }) => {
   ).toBeVisible();
   await expect(
     surface.getByRole("button", { name: "With cash", exact: true }),
+  ).toBeHidden();
+  const forecast = surface.getByText("Month-end cash", { exact: true });
+  await forecast.click();
+  await expect(
+    surface.getByRole("button", { name: "With cash", exact: true }),
   ).toHaveAttribute("aria-pressed", "true");
+  await expect(surface.getByText("With project (cash)")).toBeVisible();
+  await surface.getByRole("button", { name: "With loan", exact: true }).click();
+  await expect(surface.getByText("With project (loan)")).toBeVisible();
+  await forecast.click();
+  await expect(surface.getByText("With project (loan)")).toBeHidden();
   await expect(
     surface.getByRole("button", { name: "Cash", exact: true }),
   ).toBeVisible();

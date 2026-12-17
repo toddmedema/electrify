@@ -20,9 +20,22 @@ import {
 } from "./OutlookForecast";
 import UPlotChart, { UPlotChartProps } from "./UPlotChart";
 
-jest.mock("./ProjectImpact", () => ({ financed }: { financed: boolean }) => (
-  <div>{financed ? "Forecast with loan" : "Forecast with cash"}</div>
-));
+jest.mock(
+  "./ProjectImpact",
+  () =>
+    ({
+      financed,
+      children,
+    }: {
+      financed: boolean;
+      children: React.ReactNode;
+    }) => (
+      <>
+        <div>{financed ? "Forecast with loan" : "Forecast with cash"}</div>
+        {children}
+      </>
+    ),
+);
 
 jest.mock("./UPlotChart", () => jest.fn(() => null));
 

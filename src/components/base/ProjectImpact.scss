@@ -11,15 +11,31 @@
     border-collapse: collapse;
     font-variant-numeric: tabular-nums;
     table-layout: auto;
+    margin-bottom: 0;
   }
-  caption {
-    padding-block: 8px;
-    text-align: left;
-    font-weight: 700;
+  details {
+    margin: 0;
+  }
+  summary {
+    cursor: pointer;
+    color: var(--interactive-blue);
+    font-weight: 600;
+    line-height: 44px;
+  }
+  dl {
+    display: grid;
+    grid-template-columns: 1fr auto;
+    gap: 4px 8px;
+    margin-block: 8px;
+  }
+  dd {
+    margin: 0;
+    text-align: right;
+    font-variant-numeric: tabular-nums;
   }
   th,
   td {
-    padding: 8px 4px;
+    padding: 4px 0 4px 4px;
     text-align: right;
     overflow-wrap: anywhere;
     border-bottom: 1px solid var(--border-subtle);
@@ -28,7 +44,8 @@
     white-space: nowrap;
   }
   th:first-child {
-    width: 38%;
+    width: 40%;
+    padding-left: 0;
     text-align: left;
   }
   th {
@@ -39,10 +56,9 @@
     font-weight: 700;
     background: var(--bg-raised);
   }
-  p {
-    margin: 8px 0 0;
-  }
+
   .projectImpactWarning {
+    margin: 8px 0;
     color: var(--warning-on-fill);
     background: var(--warning-fill);
     border-radius: var(--radius-sm);
