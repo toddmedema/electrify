@@ -107,27 +107,28 @@ for (const theme of ["light", "dark"] as const) {
     );
     const chart = insights.locator(".uplot").first();
     await expect(chart).toBeVisible();
-    const chartSurface = await chart.evaluate(
-      (element) => getComputedStyle(element).backgroundColor,
-    );
+    const visibleBackground = (element: Element) => {
+      let painted: Element | null = element;
+      while (
+        painted &&
+        /^rgba\(.*,\s*0\)$|^transparent$/.test(
+          getComputedStyle(painted).backgroundColor,
+        )
+      ) {
+        painted = painted.parentElement;
+      }
+      return getComputedStyle(painted ?? document.body).backgroundColor;
+    };
+    const chartSurface = await chart.evaluate(visibleBackground);
 
     for (const selector of [
       ".insightsHeader",
       ".insightsViewportToolbar",
       ".insightEventRail",
     ]) {
-      const surface = await insights.locator(selector).evaluate((element) => {
-        let painted: Element | null = element;
-        while (
-          painted &&
-          /^rgba\(.*,\s*0\)$|^transparent$/.test(
-            getComputedStyle(painted).backgroundColor,
-          )
-        ) {
-          painted = painted.parentElement;
-        }
-        return getComputedStyle(painted ?? document.body).backgroundColor;
-      });
+      const surface = await insights
+        .locator(selector)
+        .evaluate(visibleBackground);
       expect(surface, `${selector} stays flush with the charts`).toBe(
         chartSurface,
       );
