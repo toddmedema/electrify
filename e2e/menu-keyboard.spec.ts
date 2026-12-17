@@ -471,6 +471,10 @@ test("touch hides button focus rings while inputs and keyboard navigation retain
       .getByRole("button", { pressed: true }),
   ).toBeFocused();
   await page.keyboard.press("Tab");
+  await expect(
+    page.getByRole("switch", { name: "Reduce motion", exact: true }),
+  ).toBeFocused();
+  await page.keyboard.press("Tab");
   const scale = page.getByRole("combobox", {
     name: "Interface scale",
     exact: true,

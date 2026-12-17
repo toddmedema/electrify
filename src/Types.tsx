@@ -1991,6 +1991,7 @@ export interface SettingsType {
   theme: ThemeChoiceType;
   clockType?: ClockType;
   highQualityGraphics?: boolean;
+  reduceMotion?: boolean;
   autoPauseOnFacilityCompletion?: boolean;
   // Explicit device multiplier; absent in older fixtures means 100%.
   interfaceScale?: number;

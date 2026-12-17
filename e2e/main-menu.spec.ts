@@ -576,6 +576,78 @@ test("a failed load can be retried", async ({ page }) => {
   ).toBeEnabled();
 });
 
+test("the valley moves only when motion is enabled @phone @minimum-phone", async ({
+  page,
+}) => {
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  await page.goto("/");
+  const valley = page.locator("#menuCard canvas[aria-hidden=true]");
+  await expect(valley).toBeVisible();
+  const still = () =>
+    valley.evaluate(async (canvas: HTMLCanvasElement) => {
+      const before = canvas.toDataURL();
+      for (let i = 0; i < 6; i++) await new Promise(requestAnimationFrame);
+      return before === canvas.toDataURL();
+    });
+  await expect.poll(still).toBe(true);
+  // The opaque mist behind the footer stays centered as the sky changes.
+  const footerBackground = () =>
+    valley.evaluate((canvas: HTMLCanvasElement) => {
+      const context = canvas.getContext("2d")!;
+      return Array.from(
+        context.getImageData(
+          canvas.width / 2,
+          (canvas.height * 674) / 720,
+          1,
+          1,
+        ).data,
+      );
+    });
+  const noon = await footerBackground();
+  await page.emulateMedia({ reducedMotion: "no-preference" });
+  await expect.poll(still).toBe(false);
+  // A single repaint on the media change must not count as ongoing motion.
+  expect(await still()).toBe(false);
+  const moving = await footerBackground();
+  expect(Math.max(...moving.map((v, i) => Math.abs(v - noon[i])))).toBeLessThan(
+    5,
+  );
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  await expect.poll(still).toBe(true);
+});
+
+test("Electrify's Reduce motion setting pauses the home valley @phone @minimum-phone", async ({
+  page,
+}) => {
+  await page.emulateMedia({ reducedMotion: "no-preference" });
+  await page.goto("/");
+  const valley = page.locator("#menuCard canvas[aria-hidden=true]");
+  const still = () =>
+    valley.evaluate(async (canvas: HTMLCanvasElement) => {
+      const before = canvas.toDataURL();
+      for (let i = 0; i < 6; i++) await new Promise(requestAnimationFrame);
+      return before === canvas.toDataURL();
+    });
+  await expect.poll(still).toBe(false);
+  const settings = page.getByRole("button", { name: "Settings", exact: true });
+  const back = page.getByRole("button", { name: "Back", exact: true });
+  const reduce = page.getByRole("switch", { name: "Reduce motion" });
+  await settings.click();
+  await expect(reduce).not.toBeChecked();
+  await reduce.focus();
+  await reduce.press("Space");
+  await expect(reduce).toBeChecked();
+  await back.click();
+  await expect.poll(still).toBe(true);
+  await page.reload();
+  await expect.poll(still).toBe(true);
+  await settings.click();
+  await expect(reduce).toBeChecked();
+  await reduce.click();
+  await back.click();
+  await expect.poll(still).toBe(false);
+});
+
 test("reduced motion skips the logo movement and stagger", async ({ page }) => {
   await page.emulateMedia({ reducedMotion: "reduce" });
   await page.addInitScript(() => {
