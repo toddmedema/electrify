@@ -483,7 +483,13 @@ function paintMist(c: CanvasRenderingContext2D, dark: boolean) {
   if (phone) mist(428, 550, 98, 0.94);
   mist(674, phone ? 1490 : 498, phone ? 150 : 122, 1);
 }
-export function Valley({ dark }: { dark: boolean }) {
+export function Valley({
+  dark,
+  reduceMotion = false,
+}: {
+  dark: boolean;
+  reduceMotion?: boolean;
+}) {
   const ref = useRef<HTMLCanvasElement>(null);
   useEffect(() => {
     const canvas = ref.current;
@@ -491,6 +497,7 @@ export function Valley({ dark }: { dark: boolean }) {
     const context = canvas.getContext("2d");
     if (!context) return;
     const reduce = window.matchMedia("(prefers-reduced-motion: reduce)");
+    const staticScene = () => reduceMotion || reduce.matches;
     let veil: HTMLCanvasElement | undefined;
     let frame = 0;
     let start: number | undefined;
@@ -499,10 +506,10 @@ export function Valley({ dark }: { dark: boolean }) {
       start ??= now;
       // Cap the decorative scene at 60 fps, independent of display refresh.
       if (now - previous >= 1000 / 60 - 1) {
-        paint(context, reduce.matches ? 7.5 : (now - start) / 1000, dark, veil);
+        paint(context, staticScene() ? 7.5 : (now - start) / 1000, dark, veil);
         previous = now;
       }
-      if (!reduce.matches) frame = requestAnimationFrame(animateValley);
+      if (!staticScene()) frame = requestAnimationFrame(animateValley);
     };
     const refresh = () => {
       cancelAnimationFrame(frame);
@@ -510,7 +517,7 @@ export function Valley({ dark }: { dark: boolean }) {
       canvas.height = window.innerHeight;
       veil = undefined;
       if (!canvas.width || !canvas.height) return;
-      if (!reduce.matches) {
+      if (!staticScene()) {
         const layer = document.createElement("canvas");
         layer.width = canvas.width;
         layer.height = canvas.height;
@@ -531,7 +538,7 @@ export function Valley({ dark }: { dark: boolean }) {
       window.removeEventListener("resize", refresh);
       reduce.removeEventListener("change", refresh);
     };
-  }, [dark]);
+  }, [dark, reduceMotion]);
   return (
     <canvas
       aria-hidden="true"

@@ -22,6 +22,7 @@ const mapStateToProps = (state: AppStateType): StateProps => {
   const saved = selectContinueSave(state.saves?.entries || []);
   return {
     audioEnabled: state.settings.audioEnabled,
+    reduceMotion: state.settings.reduceMotion,
     hasSavedGame: !!saved,
     hasSavedGames: !!state.saves?.entries.length,
     resumeTutorials: hasTutorialCampaign(),

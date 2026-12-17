@@ -631,7 +631,7 @@ test("Electrify's Reduce motion setting pauses the home valley @phone @minimum-p
   await expect.poll(still).toBe(false);
   const settings = page.getByRole("button", { name: "Settings", exact: true });
   const back = page.getByRole("button", { name: "Back", exact: true });
-  const reduce = page.getByRole("checkbox", { name: "Reduce motion" });
+  const reduce = page.getByRole("switch", { name: "Reduce motion" });
   await settings.click();
   await expect(reduce).not.toBeChecked();
   await reduce.focus();

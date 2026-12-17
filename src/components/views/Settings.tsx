@@ -85,6 +85,7 @@ export interface DispatchProps {
   onUnitsChange: (change: UnitSystemType) => void;
   onThemeChange: (change: ThemeChoiceType) => void;
   onHighQualityGraphicsChange: (enabled: boolean) => void;
+  onReduceMotionChange: (enabled: boolean) => void;
   onClockTypeChange: (change: ClockType) => void;
   onCompletionPauseChange: (enabled: boolean) => void;
   onInterfaceScaleChange: (change: number) => void;
@@ -273,6 +274,18 @@ export default function Settings(props: Props): React.JSX.Element {
                   <ToggleButton value="low">Low</ToggleButton>
                   <ToggleButton value="high">High</ToggleButton>
                 </ToggleButtonGroup>
+              </SettingRow>
+
+              <SettingRow
+                label="Reduce motion"
+                description="Stops the home screen background animation."
+              >
+                <Switch
+                  color="primary"
+                  slotProps={{ input: { "aria-label": "Reduce motion" } }}
+                  checked={props.settings.reduceMotion ?? false}
+                  onChange={(_, enabled) => props.onReduceMotionChange(enabled)}
+                />
               </SettingRow>
 
               <SettingRow label="Interface scale" stackOnMobile>
