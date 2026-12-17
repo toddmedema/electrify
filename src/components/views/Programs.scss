@@ -49,8 +49,12 @@
 
   .insightsRateMetrics {
     display: grid;
-    grid-template-columns: repeat(3, minmax(0, 1fr));
+    grid-template-columns: 1fr auto;
     gap: 12px;
+
+    &:not(:has(.insightsRateMetricCustomers)) > :last-child {
+      text-align: right;
+    }
 
     &:has(.insightsRateMetricCustomers) {
       grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) auto;
@@ -116,6 +120,82 @@
     .insightsRateMarkMobile {
       display: inline;
       font-size: var(--font-size-caption);
+    }
+  }
+}
+
+.programsRateTrack {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  min-width: 0;
+
+  .MuiSlider-markLabel {
+    top: calc(100% + 12px);
+    line-height: 20px;
+  }
+
+  .MuiSlider-markLabel[data-index="2"] {
+    transform: translateX(calc(-100% + 24px));
+  }
+
+  .MuiSlider-valueLabel {
+    top: -44px;
+  }
+
+  // Labels stay centered. Each pointer follows its own rate across the track.
+  .programsRateChoice {
+    position: relative;
+    width: 100%;
+    display: flex;
+    justify-content: center;
+    color: var(--font-color-faded);
+    font-size: var(--font-size-caption);
+    line-height: 44px;
+    white-space: nowrap;
+
+    button {
+      border: 0;
+      padding: 0;
+      background: transparent;
+      font: inherit;
+      color: inherit;
+      min-height: 44px;
+
+      &[aria-disabled="false"] {
+        color: var(--font-color-primary);
+        text-decoration: underline 2px var(--interactive-blue);
+        text-underline-offset: 3px;
+        cursor: pointer;
+      }
+    }
+  }
+
+  .programsRateTick {
+    position: absolute;
+    z-index: 1;
+    transform: translateX(-50%);
+    border: 6px solid transparent;
+  }
+
+  .programsBreakeven {
+    margin-top: -12px;
+
+    .programsRateTick {
+      bottom: -1px;
+      border-top: 7px solid var(--interactive-blue);
+      border-bottom: 0;
+    }
+  }
+
+  .programsBenchmark {
+    margin-bottom: -12px;
+
+    .programsRateTick {
+      top: -1px;
+      border-top: 0;
+      border-bottom: 7px solid var(--font-color-faded);
     }
   }
 }

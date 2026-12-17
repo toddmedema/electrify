@@ -1598,13 +1598,15 @@ export interface PolicyProgramType {
   spent: number; // Cumulative program spending over the run.
   completedMonth?: number; // Last month a finished build-out installed upgrades.
   installs?: [month: number, share: number][]; // Cohorts preserve installation-year eligibility and equipment age.
-  pending?: { tier: PolicyTier; month: number; startHour?: number };
+  touIncreasePercent?: number;
+  pending?: Omit<PolicyChangeType, "id">;
 }
 export interface PoliciesType {
   month: number; // Last processed elapsed month; prevents duplicate enrollment and charges.
   programs: Record<PolicyId, PolicyProgramType>;
 }
 export interface PolicyChangeType {
+  touIncreasePercent?: number;
   id: PolicyId;
   tier: PolicyTier;
   month: number;

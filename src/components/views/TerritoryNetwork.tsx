@@ -454,6 +454,12 @@ function TileNetwork(props: Props) {
       : view.developed && tileHasConstructionTechnology(tile))
   );
   const keepRail = railPinned || building || !!tutorialActions;
+  // A player can unpin while the host confirms a purchase. The project
+  // itself keeps the rail mounted until the confirmation closes it.
+  const railAfterProject = React.useRef(keepRail);
+  React.useLayoutEffect(() => {
+    railAfterProject.current = keepRail;
+  }, [keepRail]);
   const showBuildRail = railAllowed && (keepRail || showingLiveProject);
   const buildTrigger = () =>
     map.current
@@ -615,7 +621,7 @@ function TileNetwork(props: Props) {
         }
       }
       const rail =
-        origin.rail && keepRail
+        origin.rail && railAfterProject.current
           ? map.current?.querySelector<HTMLElement>(".desktopBuildRail")
           : undefined;
       restoreToolTriggerFocus(rail ?? buildTrigger(), dismissedBy);

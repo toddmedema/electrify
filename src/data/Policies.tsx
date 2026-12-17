@@ -38,9 +38,11 @@ export const POLICIES = {
   timeOfUse: {
     name: "Time-of-use tariff",
     description:
-      "Half of homes shift 20% of peak-window use across the next eight hours. Higher peak prices can drive customers away.",
+      "Half of homes shift 20% of peak-window use across the next eight hours.",
     cap: 0.2,
     recoveryHours: 8,
+    defaultIncreasePercent: 30,
+    maxIncreasePercent: 100,
     costPerCustomer: 0,
   },
   curtailment: {

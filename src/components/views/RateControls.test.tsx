@@ -1,3 +1,4 @@
+import * as Breakeven from "../base/useBreakevenRate";
 import { currencyForLocation } from "../../helpers/Currency";
 import { formatMoneyFull, formatRateCompact } from "../../helpers/Format";
 import * as React from "react";
@@ -70,6 +71,21 @@ test("shows the wildfire scoring benchmark separately from the opening rate and 
   expect(screen.getByRole("slider")).toHaveAttribute("aria-valuemax", "0.06");
 });
 
+test("sets the exact scoring target without changing inflation tracking", () => {
+  const game = createGame({ scenarioId: 107, seed: 123 });
+  const onDelta = jest.fn();
+  const view = render(
+    <RateControls game={{ ...game, dollarsPerkWh: 0.01 }} onDelta={onDelta} />,
+  );
+  fireEvent.click(screen.getByRole("button", { name: /Set to target/ }));
+  expect(onDelta).toHaveBeenCalledWith({ dollarsPerkWh: 0.024 });
+  view.rerender(<RateControls game={game} onDelta={onDelta} />);
+  const selected = screen.getByRole("button", { name: /target.*Current rate/ });
+  expect(selected).toHaveAttribute("aria-disabled", "true");
+  fireEvent.click(selected);
+  expect(onDelta).toHaveBeenCalledTimes(1);
+});
+
 test("commits a rate change", () => {
   const game = createGame({ scenarioId: 100 });
   const onDelta = jest.fn();
@@ -111,10 +127,13 @@ it("shows a public utility the points its rate earns over the next year", () => 
   expect(levers).not.toHaveTextContent(/market/i);
   expect(levers).not.toHaveTextContent(/growth/i);
   expect(
-    within(levers).getByText("Target", {
+    within(levers).queryByText("Target", {
       selector: "div.insightsRateMetrics .insightsRateMetricLabel",
     }),
-  ).toBeInTheDocument();
+  ).not.toBeInTheDocument();
+  expect(screen.getByTestId("rate-slider-control")).toHaveTextContent(
+    "2.4¢ target",
+  );
   expect(
     within(levers).getByText("Points / yr", {
       selector: "div.insightsRateMetrics .insightsRateMetricLabel",
@@ -315,7 +334,7 @@ it("labels the public slider axis in cents with a short cap", () => {
   const marks = within(screen.getByTestId("rate-slider-control"))
     .getAllByText(/./, { selector: ".insightsRateMarkDesktop" })
     .map((mark) => mark.textContent);
-  expect(marks).toEqual(["0¢", "2.4¢ target", "4.8¢ cap"]);
+  expect(marks).toEqual(["0¢", "4.8¢ cap", "2.4¢ target"]);
 });
 
 it("lets a public utility turn inflation following off and back on", () => {
@@ -414,3 +433,30 @@ test.each(["India", "France"])(
     expect(game.dollarsPerkWh).toBe(original.dollarsPerkWh);
   },
 );
+
+it("keeps the breakeven button focused and prevents stale commits while repricing", () => {
+  const game = createGame({ scenarioId: 107, seed: 123 });
+  const onDelta = jest.fn();
+  const quote = jest
+    .spyOn(Breakeven, "useBreakevenRate")
+    .mockReturnValue(0.025);
+  try {
+    const view = render(<RateControls game={game} onDelta={onDelta} />);
+    const button = screen.getByRole("button", { name: /breakeven/i });
+    act(() => button.focus());
+    fireEvent.click(button);
+    expect(onDelta).toHaveBeenCalledWith({ dollarsPerkWh: 0.025 });
+    const changed = { ...game, dollarsPerkWh: 0.025 };
+    quote.mockReturnValue(undefined);
+    view.rerender(<RateControls game={changed} onDelta={onDelta} />);
+    expect(button).toHaveFocus();
+    fireEvent.click(button);
+    expect(onDelta).toHaveBeenCalledTimes(1);
+    quote.mockReturnValue(0.025);
+    view.rerender(<RateControls game={changed} onDelta={onDelta} />);
+    expect(button).toHaveFocus();
+    expect(button).toHaveAttribute("aria-disabled", "true");
+  } finally {
+    quote.mockRestore();
+  }
+});

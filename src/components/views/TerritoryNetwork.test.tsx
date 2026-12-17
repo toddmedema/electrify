@@ -1308,7 +1308,7 @@ it.each([
   },
 );
 
-it("keeps a candidate and canonical quote when generator upgrades change, then locks editing during host build", async () => {
+function pendingRailBuild() {
   const game = ready();
   game.date.year = 2025;
   game.startingYear = 2025;
@@ -1335,6 +1335,45 @@ it("keeps a candidate and canonical quote when generator upgrades change, then l
     leave: async () => undefined,
   });
   const rail = screen.getByRole("complementary", { name: "Build facilities" });
+  return { store, rail, site, other, commands, finishBuild };
+}
+
+async function acceptRailPurchase(unpin: boolean) {
+  const { store, rail, site, commands, finishBuild } = pendingRailBuild();
+  const build = screen.getByRole("button", { name: "Build" });
+  await openProjectPlanner(
+    within(rail).getByRole("button", { name: "Choose sites for Wind" }),
+  );
+  inspect(site.id);
+  await userEvent.click(screen.getByRole("button", { name: "Loan" }));
+  expect(commands).toHaveLength(1);
+  if (unpin) {
+    await userEvent.click(
+      within(rail).getByRole("button", { name: "Unpin build rail" }),
+    );
+    expect(rail).toBeVisible();
+  }
+  await act(async () => finishBuild());
+  expect(
+    store.getState().game.facilities.find(({ tileId }) => tileId === site.id),
+  ).toMatchObject({ name: "Wind" });
+  return { build, rail };
+}
+
+it("restores focus to Build after the host accepts a rail purchase", async () => {
+  const { build, rail } = await acceptRailPurchase(true);
+  expect(rail).not.toBeInTheDocument();
+  expect(build).toHaveFocus();
+});
+
+it("restores focus to rail after the host accepts a rail purchase", async () => {
+  const { rail } = await acceptRailPurchase(false);
+  expect(rail).toHaveFocus();
+});
+
+it("keeps a candidate and canonical quote when generator upgrades change, then locks editing during host build", async () => {
+  const { store, rail, site, other, commands, finishBuild } =
+    pendingRailBuild();
   await openProjectPlanner(
     within(rail).getByRole("button", { name: "Choose sites for Solar" }),
   );

@@ -998,8 +998,9 @@ table,
 
 table {
   margin-bottom: 16px;
-  th {
-    font-weight: 600 !important;
+  th,
+  th.MuiTableCell-root {
+    font-weight: var(--font-weight-emphasis);
   }
 }
 

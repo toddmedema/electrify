@@ -652,6 +652,12 @@ test("expanded finance and economic rates remain readable", async ({
       exact: true,
     }),
   ).toBeVisible();
+  await expect(
+    comparison.getByRole("rowheader", { name: "Fuel", exact: true }),
+  ).toHaveCSS("font-weight", "400");
+  await expect(
+    comparison.getByRole("rowheader", { name: "Net profit", exact: true }),
+  ).toHaveCSS("font-weight", "700");
   const rowHeights = await comparison
     .locator("tbody tr")
     .evaluateAll((rows) =>
