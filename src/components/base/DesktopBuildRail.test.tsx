@@ -1184,8 +1184,9 @@ it.each(["Generators", "Storage"])(
       name: "Wind",
       fuel: "Wind",
     });
+    const onPickSite = jest.fn();
     const open = (tileId?: TerritoryTileId) => {
-      const props = { game, tileId, onPickSite: jest.fn(), onBack: jest.fn() };
+      const props = { game, tileId, onPickSite, onBack: jest.fn() };
       return render(
         <GameToolMemoryContext.Provider value={memory}>
           {category === "Generators" ? (
@@ -1215,5 +1216,25 @@ it.each(["Generators", "Storage"])(
     expect(slider).toHaveValue("11");
     fireEvent.change(slider, { target: { value: "12" } });
     expect(rail).toHaveValue("12");
+
+    const name = category === "Generators" ? "Biomass" : "Lithium Battery";
+    fireEvent.click(
+      within(reopened.container).getByRole("button", {
+        name: "Use max size for " + name,
+      }),
+    );
+    reopened.unmount();
+    fireEvent.change(rail, { target: { value: "10" } });
+    const resized = open();
+    fireEvent.click(
+      within(resized.container).getByRole("button", {
+        name: "Select site for " + name,
+      }),
+    );
+    expect(onPickSite).toHaveBeenCalledWith(
+      expect.objectContaining(
+        category === "Generators" ? { peakW: 20e6 } : { peakWh: 20e6 },
+      ),
+    );
   },
 );
