@@ -1,3 +1,5 @@
+import { CURRENCIES } from "../src/data/Currencies";
+import { formatMoneyConcise, formatPurchasePrice } from "../src/helpers/Format";
 import { reviewScreenshot } from "./review-screenshot";
 import { expectDialogToFit } from "./dialog-layout";
 import { expect, Locator, test } from "./fixtures";
@@ -199,6 +201,42 @@ for (const theme of ["dark"] as const) {
               path: info.outputPath(`solar-purchase-${theme}.png`),
               animations: "disabled",
             });
+            const payments = project.getByRole("table", {
+              name: "Cash and loan comparison",
+            });
+            // Exercise long currency prefixes and large denominations in the real phone layout.
+            const total = payments.getByRole("row", { name: /^Total/ });
+            const amounts = total.getByRole("cell");
+            await amounts.first().evaluate(
+              (cell, text) => {
+                cell.textContent = text;
+              },
+              formatPurchasePrice(98_700_000_000, CURRENCIES.VND),
+            );
+            await amounts.last().evaluate(
+              (cell, text) => {
+                cell.textContent = text;
+              },
+              formatPurchasePrice(98_700_000_000, CURRENCIES.NZD),
+            );
+            await payments
+              .getByRole("row", { name: /^Monthly payment/ })
+              .getByRole("cell")
+              .last()
+              .evaluate(
+                (cell, text) => {
+                  cell.textContent = text;
+                },
+                formatMoneyConcise(8_760_000, CURRENCIES.MWK),
+              );
+            await expectTextToFit(payments.getByRole("cell"));
+            await expect(
+              payments.getByRole("rowheader", { name: "Due now" }),
+            ).toHaveCSS("font-weight", "400");
+            await expect(total.getByRole("rowheader")).toHaveCSS(
+              "font-weight",
+              "700",
+            );
           }
           await close.click();
           await expect(project).toHaveCount(0);
