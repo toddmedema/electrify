@@ -1,3 +1,4 @@
+import * as Breakeven from "../base/useBreakevenRate";
 import { currencyForLocation } from "../../helpers/Currency";
 import { formatMoneyFull, formatRateCompact } from "../../helpers/Format";
 import * as React from "react";
@@ -414,3 +415,30 @@ test.each(["India", "France"])(
     expect(game.dollarsPerkWh).toBe(original.dollarsPerkWh);
   },
 );
+
+it("keeps the breakeven button focused and prevents stale commits while repricing", () => {
+  const game = createGame({ scenarioId: 107, seed: 123 });
+  const onDelta = jest.fn();
+  const quote = jest
+    .spyOn(Breakeven, "useBreakevenRate")
+    .mockReturnValue(0.025);
+  try {
+    const view = render(<RateControls game={game} onDelta={onDelta} />);
+    const button = screen.getByRole("button", { name: /breakeven/i });
+    button.focus();
+    fireEvent.click(button);
+    expect(onDelta).toHaveBeenCalledWith({ dollarsPerkWh: 0.025 });
+    const changed = { ...game, dollarsPerkWh: 0.025 };
+    quote.mockReturnValue(undefined);
+    view.rerender(<RateControls game={changed} onDelta={onDelta} />);
+    expect(button).toHaveFocus();
+    fireEvent.click(button);
+    expect(onDelta).toHaveBeenCalledTimes(1);
+    quote.mockReturnValue(0.025);
+    view.rerender(<RateControls game={changed} onDelta={onDelta} />);
+    expect(button).toHaveFocus();
+    expect(button).toHaveAttribute("aria-disabled", "true");
+  } finally {
+    quote.mockRestore();
+  }
+});
