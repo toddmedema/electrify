@@ -328,11 +328,13 @@ $programs_column: 800px;
     border-top: $border_accent;
   }
   th {
-    font-weight: 400;
+    color: var(--font-color-faded);
+    // Override the global table header weight only for these summary labels.
+    font-weight: 400 !important;
   }
   td {
     text-align: right;
-    font-weight: 600;
+    font-weight: var(--font-weight-emphasis);
     font-variant-numeric: tabular-nums;
   }
 }
