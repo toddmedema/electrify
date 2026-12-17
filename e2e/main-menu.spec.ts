@@ -576,6 +576,26 @@ test("a failed load can be retried", async ({ page }) => {
   ).toBeEnabled();
 });
 
+test("the valley moves only when motion is enabled @phone", async ({
+  page,
+}) => {
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  await page.goto("/");
+  const valley = page.locator("#menuCard canvas[aria-hidden=true]");
+  await expect(valley).toBeVisible();
+  const still = () =>
+    valley.evaluate(async (canvas: HTMLCanvasElement) => {
+      const before = canvas.toDataURL();
+      for (let i = 0; i < 6; i++) await new Promise(requestAnimationFrame);
+      return before === canvas.toDataURL();
+    });
+  await expect.poll(still).toBe(true);
+  await page.emulateMedia({ reducedMotion: "no-preference" });
+  await expect.poll(still).toBe(false);
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  await expect.poll(still).toBe(true);
+});
+
 test("reduced motion skips the logo movement and stagger", async ({ page }) => {
   await page.emulateMedia({ reducedMotion: "reduce" });
   await page.addInitScript(() => {

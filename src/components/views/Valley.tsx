@@ -2,6 +2,13 @@ import { useEffect, useRef } from "react";
 
 const tau = Math.PI * 2;
 const clamp = (x: number) => Math.min(1, Math.max(0, x));
+// A single east-west tracker follows the sun's horizontal position.
+// Ease into the flat overnight position during twilight.
+export function solarTilt(phase: number) {
+  const daylight = clamp(1 + 3 * Math.sin(phase));
+  return -0.43 * Math.cos(phase) * daylight * daylight * (3 - 2 * daylight);
+}
+
 function paint(c: CanvasRenderingContext2D, t: number, dark: boolean) {
   const w = c.canvas.width,
     h = c.canvas.height;
@@ -57,6 +64,8 @@ function paint(c: CanvasRenderingContext2D, t: number, dark: boolean) {
     return g;
   }
   c.setTransform(Math.max(w / 1280, h / 760), 0, 0, h / 720, 0, 0);
+  const right = Math.min(1280, w / c.getTransform().a);
+  const narrow = right < 760;
   const horizon = tone(0x5767a8, 0xfef8dc, 0xffce82);
   rect(
     gradient(
@@ -77,7 +86,7 @@ function paint(c: CanvasRenderingContext2D, t: number, dark: boolean) {
   }
   c.globalAlpha = 1;
   const moon = sun < -0.36;
-  const xOrb = 640 + (moon ? 390 : -513) * cos(phase),
+  const xOrb = right * (0.5 + (moon ? 0.305 : -0.4) * cos(phase)),
     yOrb = 342 - (moon ? -242 : 294) * sun;
   c.globalAlpha = moon ? clamp((-sun - 0.36) * 5) : clamp((sun + 0.36) * 5);
   glow(xOrb, yOrb, 192, moon ? "#90cbff6a" : "#ffea87fa");
@@ -302,6 +311,8 @@ function paint(c: CanvasRenderingContext2D, t: number, dark: boolean) {
   turbine(53, 454, 120);
   hill(41, 518, 204, steel);
   hill(1254, 535, 247, steel);
+  // Raise the foreground on narrow screens to clear the footer.
+  if (narrow) c.translate(0, -72);
   // Elevated electric railway
   for (let x = 0; x < 1320; x += 104) {
     shape(
@@ -334,38 +345,9 @@ function paint(c: CanvasRenderingContext2D, t: number, dark: boolean) {
       rect(light > 0.6 ? steel : lamp, x - 86 + j * 9, 533, 7, 6);
   }
   glow(trainX, 543, 32, "#ffe69aaa");
-  rect(steel, 0, 627, 1280, 93);
+  rect(steel, 0, 627, 1280, 165);
   hill(1104, 641, 343, tone(0x101931, 0x285150, 0x262445));
   hill(102, 641, 311, tone(0x101931, 0x285150, 0x262445));
-  // Foreground solar terraces
-  for (let row = 0; row < 2; row++)
-    for (let i = 0; i < 5; i++) {
-      const x = 838 + i * 112 - row * 41,
-        y = 586 + row * 68;
-      rect(steel, x + 42, y + 41, 7, 28);
-      shape(
-        gradient(y, y + 48, tone(0x47518a, 0x75c7ff, 0xff9382), steel),
-        x + 24,
-        y,
-        x + 126,
-        y,
-        x + 102,
-        y + 48,
-        x,
-        y + 48,
-      );
-      for (let j = 0; j <= 6; j++)
-        line("#c2deff9c", 1, x + 24 + j * 17, y, x + j * 17, y + 48);
-      for (let j = 0; j <= 3; j++)
-        line(
-          "#c2deff9c",
-          1,
-          x + 24 - 8 * j,
-          y + j * 16,
-          x + 126 - 8 * j,
-          y + j * 16,
-        );
-    }
   for (let i = 0; i < 38; i++)
     tree(
       rand() * 367,
@@ -373,6 +355,31 @@ function paint(c: CanvasRenderingContext2D, t: number, dark: boolean) {
       57 + rand() * 150,
       tone(0x070f22, 0x153849, 0x211a39),
     );
+  // Project the rotating east-west axis while keeping the depth axis fixed.
+  const tilt = solarTilt(phase);
+  const glass = tone(0x223465, 0x16519b, 0x463962);
+  const reflection = tone(0x495a94, 0x92defe, 0xffa489);
+  const rim = tone(0x7c8fb3, 0xebfbff, 0xffe0b9);
+  const post = tone(0x516683, 0x67899e, 0xd59780);
+  for (let row = 0; row < (narrow ? 1 : 2); row++) {
+    const y = 605 + row * 77;
+    for (let i = 0; i < (narrow ? 2 : 3); i++) {
+      const x = right - 62 - i * 114 - row * 38;
+      rect(post, x - 4, y, 8, 51);
+      line(post, 4, x - 16, y + 50, x, y + 27, x + 16, y + 50);
+      line(post, 4, x - 19, y + 10, x, y + 29, x + 19, y + 10);
+      c.save();
+      c.translate(x, y);
+      c.transform(cos(tilt), sin(tilt), -0.32, 0.88, 0, 0);
+      rect(steel, -49, -18, 98, 42);
+      rect(rim, -49, -20, 98, 41);
+      rect(gradient(-19, 20, reflection, glass, steel), -47, -18, 94, 37);
+      c.globalAlpha = 0.64;
+      for (let j = -2; j <= 2; j++) line(rim, 1, j * 16, -18, j * 16, 19);
+      for (const yCell of [-6, 6]) line(rim, 1, -47, yCell, 47, yCell);
+      c.restore();
+    }
+  }
   // Soft atmospheric veil local to the menu
   c.setTransform(w / 1280, 0, 0, h / 720, 0, 0);
   const base = dark ? "#0c1424" : "#f8fbff";
@@ -383,7 +390,7 @@ function paint(c: CanvasRenderingContext2D, t: number, dark: boolean) {
     const veil = c.createRadialGradient(0, 0, 0, 0, 0, 1);
     veil.addColorStop(0, base);
     veil.addColorStop(0.38, base + "ed");
-    veil.addColorStop(0.7, base + "70");
+    veil.addColorStop(0.7, dark ? base + "70" : "#dbe8fa76");
     veil.addColorStop(1, base + "00");
     c.globalAlpha = alpha;
     rect(veil, -1, -1, 2, 2);
@@ -393,46 +400,42 @@ function paint(c: CanvasRenderingContext2D, t: number, dark: boolean) {
   mist(367, phone ? 705 : 355, phone ? 277 : 325, 0.95);
   mist(163, phone ? 990 : 538, phone ? 106 : 214, 0.98);
   if (phone) mist(428, 550, 98, 0.94);
-  mist(674, phone ? 1360 : 498, phone ? 158 : 122, 1);
+  mist(674, phone ? 1490 : 498, phone ? 150 : 122, 1);
 }
 export function Valley({ dark }: { dark: boolean }) {
   const ref = useRef<HTMLCanvasElement>(null);
   useEffect(() => {
     const canvas = ref.current;
-    if (!canvas || !window.matchMedia) return;
-    const c = canvas.getContext("2d");
-    if (!c) return;
-    let id = 0,
-      seek: number | undefined;
-    const start = performance.now(),
-      reduce = window.matchMedia("(prefers-reduced-motion: reduce)");
-    function render() {
-      if (!canvas || !c) return;
-      cancelAnimationFrame(id);
-      if (canvas.width !== window.innerWidth) canvas.width = window.innerWidth;
-      if (canvas.height !== window.innerHeight)
-        canvas.height = window.innerHeight;
-      paint(
-        c,
-        seek ?? (reduce.matches ? 7 : (performance.now() - start) / 1000),
-        dark,
-      );
-      if (!reduce.matches && seek === undefined)
-        id = requestAnimationFrame(render);
-    }
-    function preview(event: Event) {
-      seek = (event as CustomEvent<number>).detail;
-      render();
-    }
-    window.addEventListener("home-preview", preview);
-    window.addEventListener("resize", render);
-    reduce.addEventListener("change", render);
-    render();
+    if (!canvas || typeof CanvasRenderingContext2D === "undefined") return;
+    const context = canvas.getContext("2d");
+    if (!context) return;
+    const reduce = window.matchMedia("(prefers-reduced-motion: reduce)");
+    let frame = 0;
+    let start: number | undefined;
+    let previous = -Infinity;
+    const animateValley = (now: number) => {
+      start ??= now;
+      // Cap the decorative scene at 30 fps, independent of display refresh.
+      if (now - previous >= 1000 / 30 - 1) {
+        paint(context, reduce.matches ? 7.5 : (now - start) / 1000, dark);
+        previous = now;
+      }
+      if (!reduce.matches) frame = requestAnimationFrame(animateValley);
+    };
+    const refresh = () => {
+      cancelAnimationFrame(frame);
+      canvas.width = window.innerWidth;
+      canvas.height = window.innerHeight;
+      previous = -Infinity;
+      animateValley(performance.now());
+    };
+    window.addEventListener("resize", refresh);
+    reduce.addEventListener("change", refresh);
+    refresh();
     return () => {
-      cancelAnimationFrame(id);
-      window.removeEventListener("home-preview", preview);
-      window.removeEventListener("resize", render);
-      reduce.removeEventListener("change", render);
+      cancelAnimationFrame(frame);
+      window.removeEventListener("resize", refresh);
+      reduce.removeEventListener("change", refresh);
     };
   }, [dark]);
   return (
