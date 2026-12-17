@@ -69,8 +69,16 @@ for (const theme of ["dark", "light"] as const) {
       if (offer === "Time-of-use tariff") {
         const impact = dialog.getByRole("table", { name: /Estimated change/ });
         const profit = impact
-          .getByRole("row", { name: /Monthly profit/ })
+          .getByRole("row", { name: /Profit\/month/ })
           .getByRole("cell");
+        const helper = dialog.getByText(
+          "Above your base rate during the daily window",
+        );
+        const caption = impact.locator("caption");
+        await expect(helper).toHaveCSS(
+          "color",
+          await caption.evaluate((element) => getComputedStyle(element).color),
+        );
         const original = await profit.innerText();
         await expect(slider).toHaveValue("30");
         await slider.press("End");
@@ -78,8 +86,10 @@ for (const theme of ["dark", "light"] as const) {
         await expect(apply).toBeEnabled({ timeout: 30000 });
         await expect(profit).not.toHaveText(original);
         await expect(
-          impact.getByRole("row", { name: /Customers/ }).getByRole("cell"),
-        ).toHaveText("0");
+          impact
+            .getByRole("row", { name: /Customers\/month/ })
+            .getByRole("cell"),
+        ).toHaveText("0 (0%)");
       } else await expect(slider).toHaveCount(0);
       await expect(
         dialog.getByRole("img", { name: /^Estimated demand:/ }),

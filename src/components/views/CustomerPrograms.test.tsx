@@ -147,9 +147,13 @@ test("window defaults to the forecast peak and only a fresh preview can schedule
   expect(latest.postMessage).toHaveBeenCalledWith(
     expect.objectContaining({ change }),
   );
-  act(() =>
-    latest.onmessage!({ data: { result: previewPolicy(game, change, 1) } }),
-  );
+  const estimate = previewPolicy(game, change, 1);
+  estimate.before.customers = 6600;
+  estimate.after.customers = 6521;
+  act(() => latest.onmessage!({ data: { result: estimate } }));
+  expect(
+    screen.getByRole("row", { name: /Customers\/month/ }),
+  ).toHaveTextContent("-79 (-1.2%)");
   fireEvent.click(apply);
   expect(
     store.getState().game.policies!.programs.timeOfUse.pending!.startHour,

@@ -78,6 +78,7 @@ import {
 } from "../../helpers/Policies";
 import {
   formatForecastNumber,
+  formatNumber,
   formatForecastPercent as formatPercent,
   formatForecastWatts as formatWatts,
   formatForecastWattHours as formatWattHours,
@@ -673,7 +674,10 @@ function PolicyProgramDetail({
                   <Typography component="div">
                     TOU rate increase <strong>{increase}%</strong>
                   </Typography>
-                  <Typography variant="body2" color="text.secondary">
+                  <Typography
+                    variant="body2"
+                    sx={{ color: "var(--font-color-faded)" }}
+                  >
                     Above your base rate during the daily window
                   </Typography>
                   <Box sx={{ mx: 1.5 }}>
@@ -742,8 +746,20 @@ function TariffImpact({
     result &&
     deriveExpandedSummary(result.after).profit -
       deriveExpandedSummary(result.before).profit;
+  const customerChange =
+    result && result.after.customers - result.before.customers;
   const customers =
-    result && Math.round(result.after.customers - result.before.customers);
+    customerChange === undefined ? undefined : Math.round(customerChange);
+  const percentage =
+    result && result.before.customers > 0 && customerChange !== undefined
+      ? formatNumber(customerChange / result.before.customers, {
+          style: "percent",
+          notation: "standard",
+          signDisplay: "exceptZero",
+          minimumSignificantDigits: customerChange === 0 ? 1 : 2,
+          maximumSignificantDigits: 2,
+        })
+      : undefined;
   const signed = (value: number | undefined, format: (n: number) => string) =>
     value === undefined ? "…" : `${value > 0 ? "+" : ""}${format(value)}`;
   return (
@@ -751,12 +767,15 @@ function TariffImpact({
       <caption>Estimated change vs. current plan · {month}</caption>
       <tbody>
         <tr>
-          <th scope="row">Monthly profit</th>
+          <th scope="row">Profit/month</th>
           <td>{signed(profit, formatForecastMoney)}</td>
         </tr>
         <tr>
-          <th scope="row">Customers</th>
-          <td>{signed(customers, formatForecastNumber)}</td>
+          <th scope="row">Customers/month</th>
+          <td>
+            {signed(customers, formatForecastNumber)}
+            {percentage && ` (${percentage})`}
+          </td>
         </tr>
       </tbody>
     </table>
