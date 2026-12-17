@@ -112,10 +112,13 @@ it("shows a public utility the points its rate earns over the next year", () => 
   expect(levers).not.toHaveTextContent(/market/i);
   expect(levers).not.toHaveTextContent(/growth/i);
   expect(
-    within(levers).getByText("Target", {
+    within(levers).queryByText("Target", {
       selector: "div.insightsRateMetrics .insightsRateMetricLabel",
     }),
-  ).toBeInTheDocument();
+  ).not.toBeInTheDocument();
+  expect(screen.getByTestId("rate-slider-control")).toHaveTextContent(
+    "2.4¢ target",
+  );
   expect(
     within(levers).getByText("Points / yr", {
       selector: "div.insightsRateMetrics .insightsRateMetricLabel",

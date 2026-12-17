@@ -49,8 +49,12 @@
 
   .insightsRateMetrics {
     display: grid;
-    grid-template-columns: repeat(3, minmax(0, 1fr));
+    grid-template-columns: 1fr auto;
     gap: 12px;
+
+    &:not(:has(.insightsRateMetricCustomers)) > :last-child {
+      text-align: right;
+    }
 
     &:has(.insightsRateMetricCustomers) {
       grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) auto;
@@ -127,8 +131,10 @@
   align-items: center;
   min-width: 0;
 
+  margin-top: 32px;
+
   .MuiSlider-markLabel {
-    top: 100%;
+    top: calc(100% + 12px);
     line-height: 20px;
   }
 
@@ -136,14 +142,32 @@
     transform: translateX(calc(-100% + 24px));
   }
 
-  // The target or market label returns during manual adjustment.
-  &:has(.programsBreakeven:not(:empty)):not(:has(.MuiSlider-thumb.Mui-active))
-    .MuiSlider-markLabel[data-index="1"] {
-    visibility: hidden;
+  // Keep the benchmark's pointer at the exact rate even near the ends.
+  .MuiSlider-markLabel[data-index="1"] {
+    top: calc(50% - 44px);
   }
 
-  &:has(.MuiSlider-thumb.Mui-active) .programsBreakeven {
-    visibility: hidden;
+  &[data-benchmark-edge="right"] .MuiSlider-markLabel[data-index="1"] {
+    transform: translateX(calc(-100% + 12px));
+  }
+
+  &[data-benchmark-edge="left"] .MuiSlider-markLabel[data-index="1"] {
+    transform: translateX(-12px);
+  }
+
+  .MuiSlider-mark[data-index="1"]::after {
+    content: "";
+    position: absolute;
+    left: 50%;
+    bottom: 15px;
+    transform: translateX(-50%);
+    border: 6px solid transparent;
+    border-top: 7px solid var(--font-color-faded);
+    border-bottom: 0;
+  }
+
+  .MuiSlider-valueLabel {
+    top: -44px;
   }
 
   // Center the action between the slider endpoints on their existing baseline.
@@ -155,14 +179,8 @@
     font-size: var(--font-size-caption);
     color: var(--font-color-faded);
     min-height: 44px;
-    margin: -12px 0;
+    margin: 0 0 -12px;
     white-space: nowrap;
-
-    // Keep focus through refreshes while the slider shows its benchmark.
-    &:empty {
-      width: 40%;
-      pointer-events: none;
-    }
 
     &[aria-disabled="false"] {
       color: var(--font-color-primary);
@@ -179,10 +197,10 @@
   // The point clears the thumb even when both rates coincide.
   .programsBreakevenTick {
     position: absolute;
-    top: calc((100% - 20px) / 2 - 22px);
+    top: calc((100% - 32px) / 2 + 14px);
     transform: translateX(-50%);
     border: 6px solid transparent;
-    border-top: 7px solid var(--font-color-primary);
-    border-bottom: 0;
+    border-bottom: 7px solid var(--interactive-blue);
+    border-top: 0;
   }
 }

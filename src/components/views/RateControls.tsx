@@ -236,48 +236,30 @@ export default function RateControls({ game, onDelta }: RateControlsProps) {
   const formattedRateScore = hasEstimate
     ? formatRateScore(rateScore(game.dollarsPerkWh))
     : "Calculating…";
-  const marks = investor
-    ? [
-        {
-          value: 0,
-          label: rateMarkLabel(formatRateCompact(0), formatRateCompact(0)),
-        },
-        {
-          value: marketRate,
-          label: rateMarkLabel(
-            `${formatRateAxis(marketRate)} market`,
-            `${formatRateCompact(marketRate)} market`,
-          ),
-        },
-        {
-          value: max,
-          label: rateMarkLabel(formatRateAxis(max), formatRateCompact(max)),
-        },
-      ]
-    : [
-        {
-          value: 0,
-          label: rateMarkLabel(formatRateCompact(0), formatRateCompact(0)),
-        },
-        {
-          value: targetRate,
-          // The target is also shown in the metrics. Leave room for the cap label on narrow tracks.
-          label:
-            targetRate <= max * 0.8
-              ? rateMarkLabel(
-                  `${formatRateAxis(targetRate)} target`,
-                  `target ${formatRateCompact(targetRate)}`,
-                )
-              : undefined,
-        },
-        {
-          value: max,
-          label: rateMarkLabel(
+  const benchmark = investor ? marketRate : targetRate;
+  const benchmarkName = investor ? "market" : "target";
+  const marks = [
+    {
+      value: 0,
+      label: rateMarkLabel(formatRateCompact(0), formatRateCompact(0)),
+    },
+    {
+      value: benchmark,
+      label: rateMarkLabel(
+        `${formatRateAxis(benchmark)} ${benchmarkName}`,
+        `${formatRateCompact(benchmark)} ${benchmarkName}`,
+      ),
+    },
+    {
+      value: max,
+      label: investor
+        ? rateMarkLabel(formatRateAxis(max), formatRateCompact(max))
+        : rateMarkLabel(
             `${formatRateAxis(max)} cap`,
             `cap ${formatRateCompact(max)}`,
           ),
-        },
-      ];
+    },
+  ];
   const quoted = typeof quote === "number";
   const atBreakeven = quoted && quote === game.dollarsPerkWh;
   const quoteLabel = quoted ? formatRateCompact(quote) : undefined;
@@ -315,14 +297,14 @@ export default function RateControls({ game, onDelta }: RateControlsProps) {
           {formatRateCompact(game.dollarsPerkWh)}/kWh
         </strong>
       </span>
-      <span className="insightsRateMetric">
-        <span className="insightsRateMetricLabel">
-          {investor ? "Market" : "Target"}
+      {investor && (
+        <span className="insightsRateMetric">
+          <span className="insightsRateMetricLabel">Market</span>
+          <span className="insightsRateMetricValue">
+            {formatRateCompact(marketRate)}
+          </span>
         </span>
-        <span className="insightsRateMetricValue">
-          {formatRateCompact(investor ? marketRate : targetRate)}
-        </span>
-      </span>
+      )}
       {investor ? (
         <span className="insightsRateMetric insightsRateMetricCustomers">
           <span className="insightsRateMetricLabel">Customers/mo</span>
@@ -394,7 +376,16 @@ export default function RateControls({ game, onDelta }: RateControlsProps) {
         id="rateSliderControl"
         data-testid="rate-slider-control"
       >
-        <div className="programsRateTrack">
+        <div
+          className="programsRateTrack"
+          data-benchmark-edge={
+            benchmark > max * 0.8
+              ? "right"
+              : benchmark < max * 0.2
+                ? "left"
+                : undefined
+          }
+        >
           <CommittedSlider
             id="rateSlider"
             committed={game.dollarsPerkWh}
@@ -452,7 +443,7 @@ export default function RateControls({ game, onDelta }: RateControlsProps) {
                     style={{ left: `${max ? (100 * quote) / max : 0}%` }}
                   />
                 )}
-                {quote !== undefined || !marks[1].label ? quoteText : null}
+                {quoteText}
               </button>
             </Tooltip>
           )}

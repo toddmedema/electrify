@@ -1241,8 +1241,31 @@ test("Programs applies the breakeven tick and keeps manual pricing available @mi
   const follow = pricing.getByRole("switch", { name: "Follow inflation" });
   const action = pricing.getByRole("button", { name: /Set to breakeven/ });
   await expect(action).toBeVisible();
+  const benchmark = pricing
+    .locator(".MuiSlider-markLabel")
+    .filter({ hasText: /target/i });
+  const rail = pricing.locator(".MuiSlider-rail");
+  const tick = action.locator(".programsBreakevenTick");
+  await expect(benchmark).toBeVisible();
+  const track = (await rail.boundingBox())!;
+  const above = (await benchmark.boundingBox())!;
+  const below = (await tick.boundingBox())!;
+  expect(above.y + above.height).toBeLessThan(track.y);
+  expect(below.y).toBeGreaterThan(track.y + track.height);
+
+  // Drag across the benchmark while the value bubble is open.
+  const center = track.x + track.width / 2;
+  const y = track.y + track.height / 2;
+  await page.mouse.move(center, y);
+  await page.mouse.down();
+  await page.mouse.move(center + 20, y);
+  await expect(benchmark).toBeVisible();
+  await expect(tick).toBeVisible();
+  await expect(action).toBeVisible();
+  await page.mouse.up();
+  await expect(action).toBeVisible();
   const label = await action.innerText();
-  await action.locator(".programsBreakevenTick").click();
+  await tick.click();
   await expect(
     pricing.getByRole("button", { name: "At breakeven" }),
   ).toBeVisible();
