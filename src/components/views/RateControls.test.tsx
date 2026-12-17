@@ -71,6 +71,21 @@ test("shows the wildfire scoring benchmark separately from the opening rate and 
   expect(screen.getByRole("slider")).toHaveAttribute("aria-valuemax", "0.06");
 });
 
+test("sets the exact scoring target without changing inflation tracking", () => {
+  const game = createGame({ scenarioId: 107, seed: 123 });
+  const onDelta = jest.fn();
+  const view = render(
+    <RateControls game={{ ...game, dollarsPerkWh: 0.01 }} onDelta={onDelta} />,
+  );
+  fireEvent.click(screen.getByRole("button", { name: /Set to target/ }));
+  expect(onDelta).toHaveBeenCalledWith({ dollarsPerkWh: 0.024 });
+  view.rerender(<RateControls game={game} onDelta={onDelta} />);
+  const selected = screen.getByRole("button", { name: /target.*Current rate/ });
+  expect(selected).toHaveAttribute("aria-disabled", "true");
+  fireEvent.click(selected);
+  expect(onDelta).toHaveBeenCalledTimes(1);
+});
+
 test("commits a rate change", () => {
   const game = createGame({ scenarioId: 100 });
   const onDelta = jest.fn();
@@ -319,7 +334,7 @@ it("labels the public slider axis in cents with a short cap", () => {
   const marks = within(screen.getByTestId("rate-slider-control"))
     .getAllByText(/./, { selector: ".insightsRateMarkDesktop" })
     .map((mark) => mark.textContent);
-  expect(marks).toEqual(["0¢", "2.4¢ target", "4.8¢ cap"]);
+  expect(marks).toEqual(["0¢", "4.8¢ cap", "2.4¢ target"]);
 });
 
 it("lets a public utility turn inflation following off and back on", () => {

@@ -243,13 +243,7 @@ export default function RateControls({ game, onDelta }: RateControlsProps) {
       value: 0,
       label: rateMarkLabel(formatRateCompact(0), formatRateCompact(0)),
     },
-    {
-      value: benchmark,
-      label: rateMarkLabel(
-        `${formatRateAxis(benchmark)} ${benchmarkName}`,
-        `${formatRateCompact(benchmark)} ${benchmarkName}`,
-      ),
-    },
+    { value: benchmark },
     {
       value: max,
       label: investor
@@ -260,6 +254,30 @@ export default function RateControls({ game, onDelta }: RateControlsProps) {
           ),
     },
   ];
+  const canSetTarget = !investor && canQuote && targetRate <= max;
+  const atTarget = game.dollarsPerkWh === targetRate;
+  const setRate = (dollarsPerkWh: number) => {
+    if (dollarsPerkWh === game.dollarsPerkWh) return;
+    onDelta({ dollarsPerkWh });
+    setAnnouncement(
+      `Rate set to ${formatRateCompact(dollarsPerkWh)} per kilowatt-hour.`,
+    );
+  };
+  const marker = (rate: number) => (
+    <span
+      className="programsRateTick"
+      style={{ left: `${max ? (100 * rate) / max : 0}%` }}
+    />
+  );
+  const benchmarkLabel = (
+    <>
+      {benchmark <= max && marker(benchmark)}
+      {rateMarkLabel(
+        `${formatRateAxis(benchmark)} ${benchmarkName}`,
+        `${formatRateCompact(benchmark)} ${benchmarkName}`,
+      )}
+    </>
+  );
   const quoted = typeof quote === "number";
   const atBreakeven = quoted && quote === game.dollarsPerkWh;
   const quoteLabel = quoted ? formatRateCompact(quote) : undefined;
@@ -376,16 +394,36 @@ export default function RateControls({ game, onDelta }: RateControlsProps) {
         id="rateSliderControl"
         data-testid="rate-slider-control"
       >
-        <div
-          className="programsRateTrack"
-          data-benchmark-edge={
-            benchmark > max * 0.8
-              ? "right"
-              : benchmark < max * 0.2
-                ? "left"
-                : undefined
-          }
-        >
+        <div className="programsRateTrack">
+          {canQuote && (
+            <div className="programsRateChoice programsBreakeven">
+              <Tooltip
+                describeChild
+                title={
+                  quoted
+                    ? `${atBreakeven ? "This rate" : "Set the lowest rate that"} covers projected costs over the next 12 months. ${investor ? "Market" : "Target"} ${formatRateCompact(investor ? marketRate : targetRate)}/kWh.`
+                    : `${quoteText} · ${investor ? "Market" : "Target"} ${formatRateCompact(investor ? marketRate : targetRate)}/kWh`
+                }
+              >
+                <button
+                  type="button"
+                  tabIndex={quoted ? 0 : -1}
+                  aria-label={
+                    quoted && !atBreakeven
+                      ? `${quoteText} per kilowatt-hour. Set to breakeven`
+                      : quoteText
+                  }
+                  aria-disabled={!quoted || atBreakeven}
+                  onClick={() => {
+                    if (quoted) setRate(quote);
+                  }}
+                >
+                  {quoted && marker(quote)}
+                  {quoteText}
+                </button>
+              </Tooltip>
+            </div>
+          )}
           <CommittedSlider
             id="rateSlider"
             committed={game.dollarsPerkWh}
@@ -410,43 +448,20 @@ export default function RateControls({ game, onDelta }: RateControlsProps) {
               onDelta({ dollarsPerkWh });
             }}
           />
-          {canQuote && (
-            <Tooltip
-              describeChild
-              title={
-                quoted
-                  ? `${atBreakeven ? "This rate" : "Set the lowest rate that"} covers projected costs over the next 12 months. ${investor ? "Market" : "Target"} ${formatRateCompact(investor ? marketRate : targetRate)}/kWh.`
-                  : `${quoteText} · ${investor ? "Market" : "Target"} ${formatRateCompact(investor ? marketRate : targetRate)}/kWh`
-              }
-            >
+          <div className="programsRateChoice programsBenchmark">
+            {canSetTarget ? (
               <button
                 type="button"
-                className="programsBreakeven"
-                tabIndex={quoted ? 0 : -1}
-                aria-label={
-                  quoted && !atBreakeven
-                    ? `${quoteText} per kilowatt-hour. Set to breakeven`
-                    : quoteText
-                }
-                aria-disabled={!quoted || atBreakeven}
-                onClick={() => {
-                  if (!quoted || atBreakeven) return;
-                  onDelta({ dollarsPerkWh: quote });
-                  setAnnouncement(
-                    `Rate set to ${quoteLabel} per kilowatt-hour.`,
-                  );
-                }}
+                aria-label={`${formatRateCompact(targetRate)} target. ${atTarget ? "Current rate" : "Set to target"}`}
+                aria-disabled={atTarget}
+                onClick={() => setRate(targetRate)}
               >
-                {quoted && (
-                  <span
-                    className="programsBreakevenTick"
-                    style={{ left: `${max ? (100 * quote) / max : 0}%` }}
-                  />
-                )}
-                {quoteText}
+                {benchmarkLabel}
               </button>
-            </Tooltip>
-          )}
+            ) : (
+              <span>{benchmarkLabel}</span>
+            )}
+          </div>
           <span className="srOnly" aria-live="polite">
             {announcement}
           </span>

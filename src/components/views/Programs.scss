@@ -131,8 +131,6 @@
   align-items: center;
   min-width: 0;
 
-  margin-top: 32px;
-
   .MuiSlider-markLabel {
     top: calc(100% + 12px);
     line-height: 20px;
@@ -142,65 +140,62 @@
     transform: translateX(calc(-100% + 24px));
   }
 
-  // Keep the benchmark's pointer at the exact rate even near the ends.
-  .MuiSlider-markLabel[data-index="1"] {
-    top: calc(50% - 44px);
-  }
-
-  &[data-benchmark-edge="right"] .MuiSlider-markLabel[data-index="1"] {
-    transform: translateX(calc(-100% + 12px));
-  }
-
-  &[data-benchmark-edge="left"] .MuiSlider-markLabel[data-index="1"] {
-    transform: translateX(-12px);
-  }
-
-  .MuiSlider-mark[data-index="1"]::after {
-    content: "";
-    position: absolute;
-    left: 50%;
-    bottom: 15px;
-    transform: translateX(-50%);
-    border: 6px solid transparent;
-    border-top: 7px solid var(--font-color-faded);
-    border-bottom: 0;
-  }
-
   .MuiSlider-valueLabel {
     top: -44px;
   }
 
-  // Center the action between the slider endpoints on their existing baseline.
-  .programsBreakeven {
-    border: 0;
-    padding: 0;
-    background: transparent;
-    font: inherit;
-    font-size: var(--font-size-caption);
+  // Labels stay centered. Each pointer follows its own rate across the track.
+  .programsRateChoice {
+    position: relative;
+    width: 100%;
+    display: flex;
+    justify-content: center;
     color: var(--font-color-faded);
-    min-height: 44px;
-    margin: 0 0 -12px;
+    font-size: var(--font-size-caption);
+    line-height: 44px;
     white-space: nowrap;
 
-    &[aria-disabled="false"] {
-      color: var(--font-color-primary);
-      text-decoration: underline 2px var(--interactive-blue);
-      text-underline-offset: 3px;
-      cursor: pointer;
-    }
+    button {
+      border: 0;
+      padding: 0;
+      background: transparent;
+      font: inherit;
+      color: inherit;
+      min-height: 44px;
 
-    &[aria-disabled="true"] .programsBreakevenTick {
-      pointer-events: none;
+      &[aria-disabled="false"] {
+        color: var(--font-color-primary);
+        text-decoration: underline 2px var(--interactive-blue);
+        text-underline-offset: 3px;
+        cursor: pointer;
+      }
     }
   }
 
-  // The point clears the thumb even when both rates coincide.
-  .programsBreakevenTick {
+  .programsRateTick {
     position: absolute;
-    top: calc((100% - 32px) / 2 + 14px);
+    z-index: 1;
     transform: translateX(-50%);
     border: 6px solid transparent;
-    border-bottom: 7px solid var(--interactive-blue);
-    border-top: 0;
+  }
+
+  .programsBreakeven {
+    margin-top: -12px;
+
+    .programsRateTick {
+      bottom: -1px;
+      border-top: 7px solid var(--interactive-blue);
+      border-bottom: 0;
+    }
+  }
+
+  .programsBenchmark {
+    margin-bottom: -12px;
+
+    .programsRateTick {
+      top: -1px;
+      border-top: 0;
+      border-bottom: 7px solid var(--font-color-faded);
+    }
   }
 }

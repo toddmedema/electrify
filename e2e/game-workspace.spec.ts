@@ -1241,15 +1241,15 @@ test("Programs applies the breakeven tick and keeps manual pricing available @mi
   const follow = pricing.getByRole("switch", { name: "Follow inflation" });
   const action = pricing.getByRole("button", { name: /Set to breakeven/ });
   await expect(action).toBeVisible();
-  const benchmark = pricing
-    .locator(".MuiSlider-markLabel")
-    .filter({ hasText: /target/i });
+  const benchmark = pricing.getByRole("button", { name: /target/i });
+  const targetTick = benchmark.locator(".programsRateTick");
+  const original = await slider.inputValue();
   const rail = pricing.locator(".MuiSlider-rail");
-  const tick = action.locator(".programsBreakevenTick");
+  const tick = action.locator(".programsRateTick");
   await expect(benchmark).toBeVisible();
   const track = (await rail.boundingBox())!;
-  const above = (await benchmark.boundingBox())!;
-  const below = (await tick.boundingBox())!;
+  const above = (await tick.boundingBox())!;
+  const below = (await targetTick.boundingBox())!;
   expect(above.y + above.height).toBeLessThan(track.y);
   expect(below.y).toBeGreaterThan(track.y + track.height);
 
@@ -1277,6 +1277,12 @@ test("Programs applies the breakeven tick and keeps manual pricing available @mi
   await expect(slider).toHaveValue("0");
   await action.click();
   await expect(slider).not.toHaveValue("0");
+  await targetTick.click();
+  await expect(slider).toHaveValue(original);
+  await expect(benchmark).toBeDisabled();
+  await slider.press("Home");
+  await benchmark.click();
+  await expect(slider).toHaveValue(original);
   await expect(follow).toBeChecked();
 });
 
