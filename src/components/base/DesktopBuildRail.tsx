@@ -912,9 +912,6 @@ export default function DesktopBuildRail({
           dismiss();
       }}
     >
-      {!buildGuide?.storage && showSizeControls && (
-        <div className="desktopBuildSizing">{sizeControl(false)}</div>
-      )}
       {onTogglePin && (
         <div className="desktopBuildSizing">
           <Button
@@ -925,6 +922,9 @@ export default function DesktopBuildRail({
             {pinned ? "Unpin" : "Pin"}
           </Button>
         </div>
+      )}
+      {!buildGuide?.storage && showSizeControls && (
+        <div className="desktopBuildSizing">{sizeControl(false)}</div>
       )}
       <span className="srOnly" id={previewHintId}>
         Press Right Arrow to enter the technology preview, then Tab to move
