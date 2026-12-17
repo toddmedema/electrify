@@ -576,7 +576,7 @@ test("a failed load can be retried", async ({ page }) => {
   ).toBeEnabled();
 });
 
-test("the valley moves only when motion is enabled @phone", async ({
+test("the valley moves only when motion is enabled @phone @minimum-phone", async ({
   page,
 }) => {
   await page.emulateMedia({ reducedMotion: "reduce" });
@@ -606,6 +606,8 @@ test("the valley moves only when motion is enabled @phone", async ({
   const noon = await footerBackground();
   await page.emulateMedia({ reducedMotion: "no-preference" });
   await expect.poll(still).toBe(false);
+  // A single repaint on the media change must not count as ongoing motion.
+  expect(await still()).toBe(false);
   const moving = await footerBackground();
   expect(Math.max(...moving.map((v, i) => Math.abs(v - noon[i])))).toBeLessThan(
     5,
