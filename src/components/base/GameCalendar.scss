@@ -5,14 +5,19 @@
   box-shadow: 0 0 4px var(--tutorial-glow);
   pointer-events: none;
 
-  // Month hash marks carved in the page's own surface, so a mark reads on both the
-  // faded fill and the subtle track in either palette. Twelve marks, one per month.
+  // Keep the marks aligned across the full year, reversing their contrast
+  // at the moving edge of the fill.
   .yearProgressTicks {
     position: absolute;
     inset: 0;
-    background: repeating-linear-gradient(
+    background: linear-gradient(
       to right,
-      var(--bg-primary) 0 1px,
+      var(--bg-primary) var(--elapsed),
+      var(--font-color-faded) var(--elapsed)
+    );
+    mask-image: repeating-linear-gradient(
+      to right,
+      black 0 1px,
       transparent 1px calc(100% / 12)
     );
   }

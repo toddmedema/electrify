@@ -90,6 +90,7 @@ const MONTHS_PER_YEAR = 12;
  * progressbar semantics above keep carrying the value.
  */
 export function YearProgressBar({ date }: { date: DateType }) {
+  const elapsed = `${date.percentOfYear * 100}%`;
   return (
     <div
       id="yearProgressBar"
@@ -100,12 +101,10 @@ export function YearProgressBar({ date }: { date: DateType }) {
       aria-valuemax={100}
       aria-valuenow={Math.round(date.percentOfYear * 100)}
     >
-      <div
-        className="yearProgressFill"
-        style={{ width: `${date.percentOfYear * 100}%` }}
-      />
+      <div className="yearProgressFill" style={{ width: elapsed }} />
       <span
         className="yearProgressTicks"
+        style={{ "--elapsed": elapsed } as React.CSSProperties}
         data-month-marks={MONTHS_PER_YEAR}
         aria-hidden="true"
       />
