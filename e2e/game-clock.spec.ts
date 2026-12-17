@@ -19,7 +19,7 @@ test("the analog clock shows the game time and leaves every speed reachable @min
   const speeds = bar.locator("#speedChangeButtons");
   await expect(dial).toBeVisible();
   await expect(clock).toHaveAttribute("data-clock-light", "night");
-  await expect(clock).toContainText("12 AM");
+  await expect(clock).toContainText("12:00 AM");
   await expect(clock.locator(".gameClockDate")).toBeVisible();
 
   const [face, readout, controls] = await Promise.all([
@@ -77,7 +77,7 @@ test("the analog clock shows the game time and leaves every speed reachable @min
   await expect(dial).toHaveCount(0);
   await expect(clock).toContainText(visibleMonth);
   const digitalTime = clock.locator(".gameDigitalTime");
-  await expect(digitalTime).toHaveText(/^\d{1,2}(?::\d{2})? [AP]M$/);
+  await expect(digitalTime).toHaveText(/^\d{1,2}:\d{2} [AP]M$/);
   await expect(digitalTime).toBeInViewport();
   const [digital, digitalControls] = await Promise.all([
     digitalTime.boundingBox(),

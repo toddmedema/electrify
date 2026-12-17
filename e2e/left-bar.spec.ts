@@ -151,20 +151,30 @@ test("gameplay shortcuts leave the build surface quiet until keyboard navigation
 
   await page.keyboard.press("Tab");
   const firstControl = desktop
-    ? rail.getByRole("button", { name: /^Generators:/ })
+    ? rail.getByRole("button", { name: "Pin build rail" })
     : map.getByRole("button", { name: "Close Build", exact: true });
   await expect(firstControl).toBeFocused();
   await expect(firstControl).toHaveCSS("outline-style", "solid");
   if (desktop) {
+    // The pin leads the rail now, so the generators size control is the second stop.
+    const sizing = rail.getByRole("button", { name: /^Generators:/ });
+    await page.keyboard.press("Tab");
+    await expect(sizing).toBeFocused();
     await expect(
       rail.getByRole("slider", { name: "Generator capacity", exact: true }),
     ).toBeVisible();
+    await page.keyboard.press("Tab");
+    await expect(sizing).not.toBeFocused();
+    await page.keyboard.press("Shift+Tab");
+    await expect(sizing).toBeFocused();
+    await expect(sizing).toHaveCSS("outline-style", "solid");
+  } else {
+    await page.keyboard.press("Tab");
+    await expect(firstControl).not.toBeFocused();
+    await page.keyboard.press("Shift+Tab");
+    await expect(firstControl).toBeFocused();
+    await expect(firstControl).toHaveCSS("outline-style", "solid");
   }
-  await page.keyboard.press("Tab");
-  await expect(firstControl).not.toBeFocused();
-  await page.keyboard.press("Shift+Tab");
-  await expect(firstControl).toBeFocused();
-  await expect(firstControl).toHaveCSS("outline-style", "solid");
   await reviewScreenshot(desktop ? rail : page, {
     path: info.outputPath("keyboard-build-focus.png"),
     animations: "disabled",
