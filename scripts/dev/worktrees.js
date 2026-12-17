@@ -121,6 +121,27 @@ function lastTouchedAt(directory) {
   return latest;
 }
 
+// Keep the short-lived lock outside the checkout: Git deletes ignored files
+// during removal. Both operations must hold it until their last filesystem change.
+function withWorktreeLock(directory, action, busy) {
+  const target = physicalPath(directory);
+  const lock = path.join(
+    path.dirname(target),
+    "." + path.basename(target) + ".electrify-lock",
+  );
+  try {
+    fs.mkdirSync(lock);
+  } catch (error) {
+    if (error.code === "EEXIST") return busy(lock);
+    throw error;
+  }
+  try {
+    return action();
+  } finally {
+    fs.rmdirSync(lock);
+  }
+}
+
 function hasDevelopmentLease(directory) {
   try {
     return fs
@@ -215,38 +236,71 @@ function cleanWorktrees(options = {}) {
       kept.push({ path: target, reason: "contains a registered worktree" });
       continue;
     }
-    if (!fs.existsSync(path.join(target, ".git"))) {
-      if (fs.existsSync(target)) {
-        kept.push({ path: target, reason: "existing directory without .git" });
-        continue;
-      }
-      // A repository-wide prune would also forget unrelated checkouts.
-      git(root, ["worktree", "remove", entry.path]);
-      if (listWorktrees(root).some((other) => other.path === entry.path)) {
-        kept.push({ path: target, reason: "still registered" });
-        continue;
-      }
-      removed.push({ path: target, branch: entry.branch, pruned: true });
+    const present = fs.existsSync(target);
+    if (present && !fs.existsSync(path.join(target, ".git"))) {
+      kept.push({ path: target, reason: "existing directory without .git" });
       continue;
     }
-    if (hasDevelopmentLease(target)) {
-      kept.push({ path: target, reason: "reserved by a development task" });
-      continue;
-    }
-    if (hasUncommittedChanges(target)) {
-      kept.push({ path: target, reason: "uncommitted changes" });
-      continue;
-    }
-    const touched = lastTouchedAt(target);
-    if (touched >= cutoff) {
+    if (!present && !fs.existsSync(path.dirname(target))) {
       kept.push({
         path: target,
-        reason: `touched in the last ${olderThanHours} hours`,
+        reason: "cannot lock a missing parent directory",
       });
       continue;
     }
-    git(root, ["worktree", "remove", target]);
-    removed.push({ path: target, branch: entry.branch });
+    if (present) {
+      if (hasDevelopmentLease(target)) {
+        kept.push({ path: target, reason: "reserved by a development task" });
+        continue;
+      }
+      if (hasUncommittedChanges(target)) {
+        kept.push({ path: target, reason: "uncommitted changes" });
+        continue;
+      }
+      const touched = lastTouchedAt(target);
+      if (touched >= cutoff) {
+        kept.push({
+          path: target,
+          reason: `touched in the last ${olderThanHours} hours`,
+        });
+        continue;
+      }
+    }
+    withWorktreeLock(
+      target,
+      () => {
+        if (present !== fs.existsSync(target)) {
+          kept.push({
+            path: target,
+            reason: "checkout changed during cleanup",
+          });
+          return;
+        }
+        if (hasDevelopmentLease(target)) {
+          kept.push({ path: target, reason: "reserved by a development task" });
+          return;
+        }
+        // A repository-wide prune would also forget unrelated checkouts.
+        git(root, ["worktree", "remove", entry.path]);
+        if (
+          !present &&
+          listWorktrees(root).some((other) => other.path === entry.path)
+        ) {
+          kept.push({ path: target, reason: "still registered" });
+          return;
+        }
+        removed.push({
+          path: target,
+          branch: entry.branch,
+          ...(!present ? { pruned: true } : {}),
+        });
+      },
+      (lock) =>
+        kept.push({
+          path: target,
+          reason: "claim or cleanup in progress at " + lock,
+        }),
+    );
   }
   return { root, canonical, removed, kept, olderThanHours };
 }
@@ -260,4 +314,5 @@ module.exports = {
   lastTouchedAt,
   listWorktrees,
   worktreesRoot,
+  withWorktreeLock,
 };

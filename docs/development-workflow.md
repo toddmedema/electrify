@@ -17,6 +17,12 @@ consume a separate folder permission. Create one with `npm run task -- worktree 
 `npm run task -- worktree --clean`. Cleaning only removes worktrees that are unclaimed, have no
 uncommitted changes, and have not been touched in over 48 hours; it never deletes branches.
 
+Claims and cleanup briefly lock a linked checkout using an empty sibling directory
+named `.<checkout-name>.electrify-lock`. If a command reports a busy checkout, retry
+after the other command finishes. If an interrupted command left a lock behind,
+confirm that no claim or cleanup is running before using `rmdir` on that exact empty
+lock directory.
+
 Claims persist across commands and interrupted chats. To recover an abandoned
 checkout, first confirm that its task has finished, then run
 `npm run task -- release <recorded-task-id>`. This only removes ownership metadata;

@@ -6,6 +6,7 @@ const {
   cleanWorktrees,
   createWorktree,
   listWorktrees,
+  withWorktreeLock,
 } = require("./worktrees");
 
 function taskId(env = process.env) {
@@ -23,6 +24,30 @@ function claimTask(root = process.cwd(), id = taskId()) {
     return null;
   }
   if (current?.task === id) return current;
+  // Main checkouts cannot be removed by worktree cleanup and may have a
+  // read-only parent. A linked checkout has a .git file instead.
+  const publish = () => {
+    // A cleaner may have finished before we took the lock. Do not let
+    // recursive lease creation bring back a deleted checkout.
+    fs.statSync(root);
+    return publishClaim(root, id, directory);
+  };
+  if (
+    fs
+      .statSync(path.join(root, ".git"), { throwIfNoEntry: false })
+      ?.isDirectory()
+  )
+    return publish();
+  return withWorktreeLock(root, publish, (lock) => {
+    throw new Error(
+      "Checkout claim or cleanup in progress at " +
+        lock +
+        ". Retry when it finishes.",
+    );
+  });
+}
+
+function publishClaim(root, id, directory) {
   const token = createHash("sha256").update(id).digest("hex");
   const owner = {
     token,
