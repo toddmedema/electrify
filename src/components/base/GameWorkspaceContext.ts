@@ -37,6 +37,7 @@ export const MapWorkspacePanelContext = createContext<
       /** Retained dock tools, including windows hidden by the compact layout. */
       openPanels?: readonly GameToolType[];
       projectRequested?: boolean;
+      reviewingPlan?: boolean;
       projectBlocked?: boolean;
       buildCategory?: CardNameType;
       setBuildCategory?: (category: CardNameType) => void;

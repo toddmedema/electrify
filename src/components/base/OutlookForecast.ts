@@ -14,6 +14,7 @@ import {
   forecastMonthClosingCashAtCustomerRate,
   generateForecastTimeline,
   generateResourceForecast,
+  previewBuildComparison,
   previewCoalRepowerImpact,
   previewFacilityBuild,
 } from "../../reducers/Game";
@@ -211,6 +212,7 @@ export interface CoalRepowerImpactRequest {
 export interface OutlookResults {
   financeClosingCash: number | undefined;
   buildImpact: BuildImpactForecast | undefined;
+  buildComparison: ReturnType<typeof previewBuildComparison> | undefined;
   coalRepowerImpact: ReturnType<typeof previewCoalRepowerImpact>;
   build: BuildForecast | undefined;
   hydro: ReservoirOutlookPoint[] | undefined;
@@ -225,6 +227,7 @@ export interface OutlookRequest {
   territoryId?: TerritoryId;
   tileId?: TerritoryTileId;
   repower?: CoalRepowerImpactRequest;
+  comparison?: { financed: boolean; planningMonth?: number };
 }
 export type OutlookReply = {
   requestId: number;
@@ -239,6 +242,7 @@ export function computeOutlook<K extends OutlookKind>(
   territoryId?: TerritoryId,
   tileId?: TerritoryTileId,
   repower?: CoalRepowerImpactRequest,
+  comparison?: OutlookRequest["comparison"],
 ): OutlookResults[K] {
   const now = currentTick(game);
   if (!now) return undefined;
@@ -254,6 +258,18 @@ export function computeOutlook<K extends OutlookKind>(
         game,
         repower.facilityId,
         repower.upgrade,
+      )) as OutlookResults[K];
+  }
+  if (kind === "buildComparison") {
+    return (facility &&
+      comparison &&
+      previewBuildComparison(
+        game,
+        facility,
+        comparison.financed,
+        comparison.planningMonth,
+        territoryId,
+        tileId,
       )) as OutlookResults[K];
   }
   if (kind === "buildImpact") {

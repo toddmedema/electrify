@@ -1,0 +1,25 @@
+.purchaseReviewContent > .projectFundingForecast {
+  margin-inline: 16px;
+}
+.forecastFundingChoices {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  margin-top: 8px;
+  font-size: 0.8125rem;
+  font-weight: 600;
+  span {
+    margin-right: auto;
+  }
+  .MuiButton-root {
+    min-height: 44px;
+    min-width: 44px;
+    padding: 4px 8px;
+    text-transform: none;
+    font-size: inherit;
+    &[aria-pressed="true"] {
+      background: var(--bg-sunken);
+      box-shadow: inset 0 -2px var(--interactive-blue);
+    }
+  }
+}

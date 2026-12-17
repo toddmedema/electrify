@@ -1,5 +1,6 @@
 import { editSavedGame, readSavedGame } from "./save-fixture";
 import path from "path";
+import { MINUTES_PER_MONTH } from "../src/helpers/DateTime";
 import { FACILITY_FUELS } from "../src/data/FacilityFuels";
 import {
   regionalMapViews,
@@ -636,7 +637,13 @@ test("projected sample evidence and a deliberate purchase retain the bounded inv
       .filter({ hasText: /shortfall/i }),
   ).toHaveCount(0);
   await openInsights(page);
-  await page.getByRole("button", { name: "Zoom in", exact: true }).click();
+  const zoom = page.getByRole("button", { name: "Zoom in", exact: true });
+  await expect(zoom).toBeDisabled();
+  const [from, to] = await range(page);
+  expect(Number(to) - Number(from)).toBe(MINUTES_PER_MONTH);
+  await page.getByRole("button", { name: "Zoom out", exact: true }).click();
+  await zoom.click();
+  await expect(zoom).toBeDisabled();
   const origin = await range(page);
   const before = (await readSavedGame(page))!;
   await openBuildGenerators(page);
