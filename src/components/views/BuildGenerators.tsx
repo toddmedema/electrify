@@ -1414,24 +1414,30 @@ function BuildGenerators(props: Props): React.JSX.Element {
           ["Natural Gas", "Sun", "Wind"].includes(generator.fuel),
       );
   // The slider sizes the whole catalog, so its range covers what the menu can actually
-  // build: the top is the smallest per-technology maximum, the bottom 1% of demand.
+  // build: the top is the largest available generator, the bottom 1% of demand.
   const optionsQuote = quoteMenu(
     buildGuide?.size ?? sliderTickToW(baseShownTick),
   );
+  const bounds = { minTick: baseMinTick, maxTick: baseMaxTick };
+  const capacities = optionsQuote.map((generator) => ({
+    available: generator.available,
+    maxSize: Math.min(
+      generator.maxPeakW,
+      siteAvailability(generator)?.maxPeakW ?? Infinity,
+    ),
+    viableLocationsRemaining: generator.viableLocationsRemaining,
+  }));
   const { minTick, maxTick } = buildSliderBounds(
-    { minTick: baseMinTick, maxTick: baseMaxTick },
+    bounds,
     now?.demandW,
-    optionsQuote.map((generator) => ({
-      available: generator.available,
-      maxSize:
-        tileId === undefined
-          ? generator.maxPeakW
-          : Math.min(
-              generator.maxPeakW,
-              siteAvailability(generator)?.maxPeakW ?? Infinity,
-            ),
-      viableLocationsRemaining: generator.viableLocationsRemaining,
-    })),
+    capacities,
+    "largest",
+  );
+  // Preserve individual max-size shortcuts beyond the range all technologies share.
+  const { maxTick: sharedMaxTick } = buildSliderBounds(
+    bounds,
+    now?.demandW,
+    capacities,
   );
   const clampSizeTick = (tick: number) =>
     Math.max(minTick, Math.min(maxTick, tick));
@@ -1440,8 +1446,7 @@ function BuildGenerators(props: Props): React.JSX.Element {
     !buildGuide && shownSliderTick !== baseShownTick
       ? quoteMenu(sliderTickToW(shownSliderTick))
       : optionsQuote;
-  // A saved choice can sit outside the narrowed range; persist the clamped one so the
-  // catalog keeps quoting a size every option can build.
+  // A saved choice can sit outside the narrowed range; persist the clamped one for the next visit.
   React.useEffect(() => {
     if (sliderTick !== shownSliderTick) setSliderTick(shownSliderTick);
   }, [sliderTick, shownSliderTick, setSliderTick]);
@@ -1741,7 +1746,11 @@ function BuildGenerators(props: Props): React.JSX.Element {
                           ...sizes,
                           [g.name]: size,
                         }));
-                        if (!hydroCap && size <= sliderTickToW(maxTick))
+                        if (
+                          !hydroCap &&
+                          size <= sliderTickToW(sharedMaxTick) &&
+                          shownSliderTick <= sharedMaxTick
+                        )
                           setSliderTick(clampSizeTick(wToSliderTick(size)));
                       }
                 }
@@ -1751,7 +1760,7 @@ function BuildGenerators(props: Props): React.JSX.Element {
                 interestRate={game.interestRate}
                 generator={g}
                 territoryAvailability={territoryAvailabilityByName.get(g.name)}
-                sharedMaxTick={buildGuide ? undefined : maxTick}
+                sharedMaxTick={buildGuide ? undefined : sharedMaxTick}
                 onResetSize={
                   !buildGuide &&
                   minTick === maxTick &&

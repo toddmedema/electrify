@@ -8,6 +8,7 @@ import {
   expandedChartOptions,
   hoverPoints,
   nowLinePlugin,
+  showChartHover,
 } from "./UPlotHelpers";
 import { getThemeVersion, subscribeThemeMode } from "../../Theme";
 import {
@@ -94,6 +95,8 @@ export interface UPlotChartProps<S> {
   structureKey?: string | number;
   /** One tooltip covering every series at the hovered x */
   tooltip?: (idx: number, state: S, minute?: number) => string;
+  /** Emphasize a final shortage row in blackout red. */
+  highlightLastLine?: (idx: number, state: S) => boolean;
   /** Format a two-column breakdown, also available through the keyboard. */
   interactiveTooltip?: boolean;
   /**
@@ -149,6 +152,8 @@ function tooltipPlugin<S>(
   keyboardSelected: () => boolean,
   dismissDetails: () => void,
   tooltipBelow: boolean,
+  outside: boolean,
+  highlightLastLine?: (idx: number, state: S) => boolean,
 ): uPlot.Plugin {
   let el: HTMLDivElement | null = null;
   let renderedText: string | undefined;
@@ -167,12 +172,23 @@ function tooltipPlugin<S>(
   // A synced chart moves its cursor when a neighbour is hovered, which is the point -- but it
   // should not also open a tooltip over data the pointer isn't anywhere near
   let hovering = !hoverOnly;
+  // A top-layer tooltip can cross scroll panes and expanded chart boundaries.
+  const hide = () => {
+    if (!el) return;
+    el.removeAttribute("popover");
+    el.style.display = "none";
+  };
+  const hideOutsideHover = () => {
+    if (el?.hasAttribute("popover")) hide();
+  };
   const plugin = {
     hooks: {
       init: (u: uPlot) => {
         el = document.createElement("div");
         el.className = "chartTooltip";
         u.over.appendChild(el);
+        if (outside)
+          document.addEventListener("scroll", hideOutsideHover, true);
         if (interactiveTooltip) {
           el.classList.add("chartTooltip-breakdown");
           header = document.createElement("div");
@@ -223,7 +239,7 @@ function tooltipPlugin<S>(
           if (event.touches.length !== 1) {
             touchId = undefined;
             hovering = false;
-            if (el) el.style.display = "none";
+            hide();
             return;
           }
           // A new gesture inside the breakdown scrolls its contents instead of moving it.
@@ -286,7 +302,7 @@ function tooltipPlugin<S>(
           u.over.addEventListener("mouseleave", () => {
             hovering = false;
             if (el && !keyboardSelected()) {
-              el.style.display = "none";
+              hide();
             }
           });
         }
@@ -300,9 +316,7 @@ function tooltipPlugin<S>(
           idx == null ||
           (!hovering && !keyboardSelected())
         ) {
-          if (el) {
-            el.style.display = "none";
-          }
+          hide();
           return;
         }
         const keyboard = keyboardSelected();
@@ -326,9 +340,28 @@ function tooltipPlugin<S>(
             context.hidden = !notes;
           } else {
             el.textContent = text;
+            if (highlightLastLine?.(idx, getState())) {
+              const start = text.lastIndexOf("\n") + 1;
+              const row = document.createElement("span");
+              row.style.color = "var(--blackout-red)";
+              row.textContent = text.slice(start);
+              el.replaceChildren(text.slice(0, start), row);
+            }
           }
         }
         el.style.display = "block";
+        if (outside && !keyboard) {
+          if (el.parentElement !== u.over) u.over.appendChild(el);
+          el.removeAttribute("data-keyboard-details");
+          showChartHover(
+            el,
+            u.root.getBoundingClientRect(),
+            u.over.getBoundingClientRect().left + (u.cursor.left ?? 0),
+            TOOLTIP_OFFSET,
+          );
+          return;
+        }
+        el.removeAttribute("popover");
         const hoverBelow = tooltipBelow && !keyboard;
         el.toggleAttribute("data-hover-below", hoverBelow);
         el.style.pointerEvents = hoverBelow ? "none" : "";
@@ -393,12 +426,14 @@ function tooltipPlugin<S>(
         el.style.top = `${Math.max(0, Math.min(hostHeight - height, flipY ? top - TOOLTIP_OFFSET - height : top + TOOLTIP_OFFSET))}px`;
       },
       setSize: (u: uPlot) => {
+        hideOutsideHover();
         // A resized plot can keep its keyboard cursor without firing a cursor hook.
         // Refresh the visible details after uPlot commits the new bounds.
         if (keyboardSelected() && el?.style.display === "block")
           plugin.hooks.setCursor(u);
       },
       destroy: (u: uPlot) => {
+        document.removeEventListener("scroll", hideOutsideHover, true);
         document.removeEventListener("pointerdown", outsidePointer, true);
         u.over.removeEventListener("touchstart", touchStart);
         u.over.removeEventListener("touchmove", touchMove);
@@ -880,6 +915,8 @@ export default function UPlotChart<S>(
             () => selectedPointRef.current !== null,
             closeDetails,
             !!props.tooltipBelow,
+            viewportEnabled,
+            props.highlightLastLine,
           ),
         ],
       },

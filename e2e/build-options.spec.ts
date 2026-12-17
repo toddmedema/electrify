@@ -540,13 +540,18 @@ for (const theme of ["light", "dark"] as const) {
       });
       await slider.press("End");
       const card = page.locator(".buildOption").filter({ has: choice });
-      // The shared top is the largest size the menu can actually build: a 50 MW solar
-      // and a 200 MWh battery on this grid. Both still fit a site, so the top card
-      // stays selectable instead of dead-ended behind a resize button.
+      // The largest generator exceeds Solar's own limit. Resize just that card.
       await expect(slider).toHaveAttribute(
         "aria-valuenow",
-        category === "Storage" ? "19" : "13",
+        category === "Storage" ? "19" : "34",
       );
+      if (category === "Generators") {
+        await expect(choice).toBeDisabled();
+        await card
+          .getByRole("button", { name: "Use max size for Solar" })
+          .click();
+        await expect(slider).toHaveAttribute("aria-valuetext", "8GW");
+      }
       await expect(choice).toBeEnabled();
       // Sorting can leave the card below the fold on a phone; bring it into view the
       // way a player would, then verify its header fits the viewport.
@@ -872,12 +877,18 @@ for (const theme of ["light", "dark"] as const) {
       });
       if (kind === "Generator") {
         const build = page.getByRole("region", { name: "Build", exact: true });
-        // 500 MW is above the menu's ceiling, so the request lands on the top step,
-        // which Pittsburgh's largest hydro site fills exactly.
+        // Resize Hydro independently of the much larger generator ceiling.
         await maxMapProjectCapacity(build, false);
         await expect(page.getByRole("slider")).toHaveAttribute(
-          "aria-valuenow",
-          "13",
+          "aria-valuetext",
+          "8GW",
+        );
+        await detailCard
+          .getByRole("button", { name: "Use max size for Hydro" })
+          .click();
+        await expect(page.getByRole("slider")).toHaveAttribute(
+          "aria-valuetext",
+          "8GW",
         );
         await expect(detailCard.locator(".MuiCardHeader-root")).toBeInViewport({
           ratio: 1,

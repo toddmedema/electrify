@@ -2139,6 +2139,15 @@ $pane_header_height: 48px;
   max-width: min(320px, calc(100vw - 32px));
   pointer-events: none;
 }
+.chartTooltip[popover],
+.chartEventTooltip[popover] {
+  position: fixed;
+  inset: auto;
+  margin: 0;
+  width: max-content;
+  pointer-events: none;
+}
+
 .chartTooltip-breakdown {
   width: 320px;
   pointer-events: auto;
@@ -6292,6 +6301,12 @@ html:is(:not([data-touch-input="true"]), [data-controller-input="true"])
     min-height: 34px;
     box-sizing: content-box;
   }
+}
+
+.utilityLogoPicker .utilityLogoChoice {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
 }
 
 .scenarioStartControls .utilityLogoPicker {

@@ -38,7 +38,7 @@ export interface BuildSliderBounds {
 
 /**
  * Narrows a construction catalog's size range to what its menu can actually build. The top
- * becomes the smallest of the options' own maxima, rounded down to the nearest step, and the
+ * uses either the shared limit or the largest available option, rounded down one step if needed. The
  * floor becomes 1% of the current demand, rounded up, so the slider neither offers a size no
  * technology in the menu can reach nor one the grid would not meaningfully use. An option
  * constrains the top while it can still be built at some size: a site-limited option counts
@@ -58,9 +58,11 @@ export function buildSliderBounds(
     /** Unbuilt sites for a site-limited option; undefined when geography doesn't cap it. */
     viableLocationsRemaining?: number;
   }[],
+  ceiling: "shared" | "largest" = "shared",
 ): BuildSliderBounds {
   let minTick = bounds.minTick;
-  let maxTick = bounds.maxTick;
+  let limit: number | undefined;
+  const combine = ceiling === "largest" ? Math.max : Math.min;
   if (demandW && demandW > 0)
     minTick = Math.max(minTick, wToSliderTickCeil(demandW * 0.01));
   for (const option of options) {
@@ -69,8 +71,13 @@ export function buildSliderBounds(
         ? option.available
         : option.viableLocationsRemaining > 0;
     if (!buildable || option.maxSize <= 0) continue;
-    maxTick = Math.min(maxTick, wToSliderTick(option.maxSize));
+    limit =
+      limit === undefined ? option.maxSize : combine(limit, option.maxSize);
   }
+  const maxTick =
+    limit === undefined
+      ? bounds.maxTick
+      : Math.min(bounds.maxTick, wToSliderTick(limit));
   if (minTick > maxTick) minTick = maxTick;
   return { minTick, maxTick };
 }

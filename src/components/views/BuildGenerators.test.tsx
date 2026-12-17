@@ -48,7 +48,7 @@ import {
   withMultiplayerProjectClaims,
 } from "../../helpers/MultiplayerTerritory";
 import { coopBoardGame } from "../../testing/CoopBoardFixtures";
-import { sliderTickToW, wToSliderTick } from "../../helpers/BuildSizing";
+import { wToSliderTick } from "../../helpers/BuildSizing";
 
 jest.mock(
   "../base/ManualLink",
@@ -139,7 +139,20 @@ it("lets Delhi Summer size a 500 MW generator despite the Biomass cap", () => {
   const slider = screen.getByRole("slider");
   fireEvent.change(slider, { target: { value: String(wToSliderTick(500e6)) } });
   expect(slider).toHaveAttribute("aria-valuetext", "500MW");
-  expect(buildOption("Biomass")).toHaveTextContent("50MW technology limit");
+  expect(buildOption("Biomass")).toHaveTextContent(
+    "Maximum available size: 50MW",
+  );
+  const solar = buildOption("Solar").textContent;
+  fireEvent.click(
+    within(buildOption("Biomass")).getByRole("button", {
+      name: "Use max size",
+    }),
+  );
+  expect(slider).toHaveAttribute("aria-valuetext", "500MW");
+  expect(buildOption("Solar").textContent).toBe(solar);
+  expect(buildOption("Biomass")).not.toHaveTextContent(
+    "Maximum available size",
+  );
 });
 
 it("keeps the Biomass limit separate from the available Hydro sites", () => {
@@ -1871,7 +1884,7 @@ it("opens late campaign construction near inherited demand and remembers later s
   const slider = screen.getByRole("slider");
   expect(slider).toHaveAttribute("aria-valuetext", "2MW");
   expect(slider).toHaveAttribute("min", "0");
-  expect(slider).toHaveAttribute("max", "11");
+  expect(slider).toHaveAttribute("max", "27");
   fireEvent.keyDown(slider, { key: "ArrowRight" });
   view.unmount();
   render(catalog());
@@ -2107,12 +2120,12 @@ it("selects the Airborne Wind limit between steps without moving the slider", ()
     />,
   );
   const slider = screen.getByRole("slider", { name: "Generator capacity" });
-  expect(slider).toHaveAttribute("aria-valuetext", "2MW");
+  expect(slider).toHaveAttribute("aria-valuetext", "20MW");
   const other = buildOption("Solar").textContent;
   const action = { name: "Use max size for Airborne Wind" };
   fireEvent.click(screen.getByRole("button", action));
   expect(screen.queryByRole("button", action)).toBeNull();
-  expect(slider).toHaveAttribute("aria-valuetext", "2MW");
+  expect(slider).toHaveAttribute("aria-valuetext", "20MW");
   expect(buildOption("Solar").textContent).toBe(other);
   fireEvent.click(
     screen.getByRole("button", { name: "Select site for Airborne Wind" }),
@@ -2200,7 +2213,7 @@ it("restores Solar to the fixed catalog size across reopen", () => {
   const { unmount: closeFirst } = open();
   const slider = screen.getByRole<HTMLInputElement>("slider");
   expect(slider).toBeDisabled();
-  const shared = sliderTickToW(Number(slider.value));
+  expect(slider).toHaveAttribute("aria-valuetext", "8GW");
   const other = card("Biomass").textContent;
   fireEvent.click(item().getByRole("button", { name: "Use max size" }));
   expect(card("Biomass").textContent).toBe(other);
@@ -2213,9 +2226,13 @@ it("restores Solar to the fixed catalog size across reopen", () => {
   closeSecond();
   open();
   expect(item().getByRole("button", { name: "Use max size" })).toBeEnabled();
+  expect(
+    item().getByRole("button", { name: "Review purchase of Solar" }),
+  ).toBeDisabled();
+  fireEvent.click(item().getByRole("button", { name: "Use max size" }));
   fireEvent.click(
     item().getByRole("button", { name: "Review purchase of Solar" }),
   );
   fireEvent.click(screen.getByRole("button", { name: "Take loan" }));
-  expect(build.mock.calls[0][0].peakW).toBe(shared);
+  expect(build.mock.calls[0][0].peakW).toBe(2e9);
 });
