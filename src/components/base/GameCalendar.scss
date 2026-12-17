@@ -1,8 +1,21 @@
 .gameYearProgressBar {
+  position: relative;
   height: 3px;
   background: var(--border-subtle);
   box-shadow: 0 0 4px var(--tutorial-glow);
   pointer-events: none;
+
+  // Month hash marks carved in the page's own surface, so a mark reads on both the
+  // faded fill and the subtle track in either palette. Twelve marks, one per month.
+  .yearProgressTicks {
+    position: absolute;
+    inset: 0;
+    background: repeating-linear-gradient(
+      to right,
+      var(--bg-primary) 0 1px,
+      transparent 1px calc(100% / 12)
+    );
+  }
 
   .yearProgressFill {
     position: relative;
