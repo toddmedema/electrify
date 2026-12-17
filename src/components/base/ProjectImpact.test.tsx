@@ -1,4 +1,4 @@
-import { act, render, screen, within } from "@testing-library/react";
+import { act, fireEvent, render, screen, within } from "@testing-library/react";
 import { GENERATORS } from "../../data/Facilities";
 import { MINUTES_PER_MONTH } from "../../helpers/DateTime";
 import { createGame } from "../../testing/Simulator";
@@ -75,8 +75,16 @@ it("drops old estimates when payment or month changes and reports late opening",
     name: /Feb 2020 forecast · Cash purchase/,
   });
   expect(
-    within(table).getByRole("row", { name: /Closing cash/ }),
-  ).toHaveTextContent(/\$3M.*\$1M/);
+    within(table)
+      .getAllByRole("rowheader")
+      .map((row) => row.textContent),
+  ).toEqual(["Lowest reserve", "Unserved energy"]);
+  expect(screen.queryByText(/Estimated from|Supply includes/)).toBeNull();
+  const summary = screen.getByText("Month-end cash");
+  expect(screen.queryByText(/\$3M/)).not.toBeVisible();
+  fireEvent.click(summary);
+  expect(screen.getByText(/\$3M/)).toBeVisible();
+  expect(screen.getByText(/\$1M/)).toBeVisible();
   rerender(view(true, 1));
   expect(chart).not.toBeInTheDocument();
   expect(table).not.toBeInTheDocument();
