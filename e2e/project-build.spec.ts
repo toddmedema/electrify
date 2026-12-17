@@ -419,6 +419,10 @@ test("reviews a connection and project from the same tile", async ({
   await expect(
     surface.getByRole("heading", { name: /MW Wind \+ Connection$/ }),
   ).toBeVisible();
+  await expect(surface.locator(".projectImpact .uplot")).toHaveCSS(
+    "background-color",
+    "rgba(0, 0, 0, 0)",
+  );
   const cash = surface.getByRole("button", { name: "Cash", exact: true });
   await expect(cash).toBeVisible();
   await expect(cash).toBeEnabled();
@@ -463,7 +467,26 @@ test("plans a project from a connected tile inspector", async ({ page }) => {
   await expect(
     surface.getByRole("heading", { name: "20MW Wind" }),
   ).toBeVisible();
-  await expect(surface.getByRole("button", { name: "Cash" })).toBeVisible();
+  await expect(
+    surface.getByRole("button", { name: "With cash", exact: true }),
+  ).toBeHidden();
+  await expect(surface.locator(".projectImpact .uplot")).toHaveCSS(
+    "background-color",
+    "rgba(0, 0, 0, 0)",
+  );
+  const forecast = surface.getByText("Month-end cash", { exact: true });
+  await forecast.click();
+  await expect(
+    surface.getByRole("button", { name: "With cash", exact: true }),
+  ).toHaveAttribute("aria-pressed", "true");
+  await expect(surface.getByText("With project (cash)")).toBeVisible();
+  await surface.getByRole("button", { name: "With loan", exact: true }).click();
+  await expect(surface.getByText("With project (loan)")).toBeVisible();
+  await forecast.click();
+  await expect(surface.getByText("With project (loan)")).toBeHidden();
+  await expect(
+    surface.getByRole("button", { name: "Cash", exact: true }),
+  ).toBeVisible();
   await expect(
     network.locator(`[data-map-target="${tile.id}"]`),
   ).toHaveAttribute("aria-pressed", "true");

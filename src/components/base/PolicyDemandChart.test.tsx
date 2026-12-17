@@ -21,6 +21,18 @@ describe("demandRange", () => {
 
 /* eslint-disable testing-library/no-node-access, testing-library/no-container */
 describe("PolicyDemandLegend", () => {
+  it("splits demand only when the plans differ", () => {
+    const day = [20e6, 30e6];
+    const { rerender } = render(
+      <PolicyDemandLegend demand={[day, [...day]]} />,
+    );
+    expect(screen.getByText("Demand")).toBeVisible();
+    rerender(<PolicyDemandLegend demand={[day, [20e6, 31e6]]} />);
+    expect(screen.queryByText("Demand")).toBeNull();
+    expect(screen.getByText("Current demand")).toBeVisible();
+    expect(screen.getByText("Demand with project")).toBeVisible();
+  });
+
   it("keys each plan with the plotted line's colour and dash rather than a text glyph", () => {
     const { container } = render(<PolicyDemandLegend />);
     expect(screen.getByText("Current plan")).toBeInTheDocument();
