@@ -352,3 +352,96 @@ test("parseWorktreeArgs reads the worktree subcommand options", () => {
     /single worktree name/,
   );
 });
+
+function registered(root, target) {
+  return listWorktrees(root).some((entry) => physical(entry.path) === target);
+}
+
+test("cleanup preserves untracked source hidden by git configuration", (t) => {
+  const root = fixture(t);
+  const target = createWorktree({ root, slug: "hidden" }).path;
+  git(root, ["config", "status.showUntrackedFiles", "no"]);
+  const source = path.join(target, "draft.js");
+  fs.writeFileSync(source, "draft");
+  assert.deepEqual(
+    cleanWorktrees({ root, now: Date.now() + 3 * DAY }).removed,
+    [],
+  );
+  assert.ok(registered(root, target));
+  assert.equal(fs.readFileSync(source, "utf8"), "draft");
+});
+
+test("cleanup removes only the missing canonical registration", (t) => {
+  const root = physical(fixture(t));
+  const gone = createWorktree({ root, slug: "gone" }).path;
+  const damaged = createWorktree({ root, slug: "damaged" }).path;
+  const foreign = path.join(root, "foreign");
+  git(root, ["worktree", "add", "-b", "foreign", foreign]);
+  for (const target of [gone, foreign]) fs.rmSync(target, { recursive: true });
+  fs.unlinkSync(path.join(damaged, ".git"));
+  const report = cleanWorktrees({ root });
+  assert.ok(registered(root, foreign));
+  assert.ok(registered(root, damaged));
+  assert.equal(
+    fs.readFileSync(path.join(damaged, "tracked.txt"), "utf8"),
+    "tracked\n",
+  );
+  assert.deepEqual(
+    report.removed.map((entry) => entry.path),
+    [gone],
+  );
+  assert.ok(!registered(root, gone));
+});
+
+for (const missing of [true, false]) {
+  test(
+    "cleanup respects a locked " +
+      (missing ? "missing" : "present") +
+      " worktree",
+    (t) => {
+      const root = fixture(t);
+      const target = createWorktree({ root, slug: "locked" }).path;
+      git(root, [
+        "worktree",
+        "lock",
+        ...(missing ? [] : ["--reason", "offline"]),
+        target,
+      ]);
+      if (missing) fs.rmSync(target, { recursive: true });
+      else ageDirectory(target, Date.now() - 3 * DAY);
+      const result = spawnSync(
+        process.execPath,
+        [TASK_CLI, "worktree", "--clean"],
+        { cwd: root, encoding: "utf8" },
+      );
+      assert.equal(result.status, 0, result.stderr);
+      assert.equal(JSON.parse(result.stdout.slice("JSON:".length)).removed, 0);
+      assert.doesNotMatch(result.stderr, /^Removed /m);
+      assert.match(result.stderr, /locked by Git/);
+      assert.ok(registered(root, target));
+      assert.equal(fs.existsSync(target), !missing);
+    },
+  );
+}
+
+test("cleanup preserves ancestors of nested worktrees but removes idle siblings", (t) => {
+  const root = fixture(t);
+  const parent = createWorktree({ root, slug: "outer" }).path;
+  const sibling = createWorktree({ root, slug: "out" }).path;
+  const child = createWorktree({ root: parent, slug: "inner" }).path;
+  const lease = path.join(child, ".tmp", "development-task");
+  fs.mkdirSync(lease, { recursive: true });
+  const claim = path.join(lease, "owner");
+  const source = path.join(child, "tracked.txt");
+  fs.writeFileSync(claim, "owner");
+  fs.writeFileSync(source, "draft");
+  const report = cleanWorktrees({ root, now: Date.now() + 3 * DAY });
+  assert.deepEqual(
+    report.removed.map((entry) => entry.path),
+    [sibling],
+  );
+  assert.ok(registered(root, parent));
+  assert.ok(registered(root, child));
+  assert.equal(fs.readFileSync(claim, "utf8"), "owner");
+  assert.equal(fs.readFileSync(source, "utf8"), "draft");
+});
