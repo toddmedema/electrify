@@ -415,8 +415,8 @@ export function Valley({ dark }: { dark: boolean }) {
     let previous = -Infinity;
     const animateValley = (now: number) => {
       start ??= now;
-      // Cap the decorative scene at 30 fps, independent of display refresh.
-      if (now - previous >= 1000 / 30 - 1) {
+      // Cap the decorative scene at 60 fps, independent of display refresh.
+      if (now - previous >= 1000 / 60 - 1) {
         paint(context, reduce.matches ? 7.5 : (now - start) / 1000, dark);
         previous = now;
       }
