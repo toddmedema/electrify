@@ -229,6 +229,7 @@ for (const theme of ["light"] as const) {
         .getByRole("button", { name: "Close Build", exact: true })
         .click();
       await openFleet(page);
+      await page.getByRole("button", { name: "Pin Fleet" }).click();
       await page.locator("#insightsNav").click();
       await expect(page.locator(".gameToolPanel:visible")).toHaveCount(2);
       for (const name of ["Fleet", "Insights"])

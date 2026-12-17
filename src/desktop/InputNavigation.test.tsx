@@ -498,6 +498,53 @@ it("includes sibling controller help in the frame while popups retain their scop
   expect(screen.getByRole("button", { name: "Play" })).toHaveFocus();
 });
 
+it("continues right from the last dock action to visible status tools in the same workspace", () => {
+  render(
+    <main className="base_main">
+      <div className="gameWorkspace">
+        <div className="gameStatusTools">
+          <button>Other player</button>
+        </div>
+      </div>
+      <div className="gameWorkspace">
+        <div className="gameStatusTools">
+          <button hidden>Hidden</button>
+          <button disabled>Disabled</button>
+          <button>Events</button>
+          <button>Scenario</button>
+        </div>
+        <nav className="gameActionDock">
+          <button>Programs</button>
+          <button>Insights</button>
+        </nav>
+      </div>
+    </main>,
+  );
+  const programs = screen.getByText("Programs");
+  const insights = screen.getByText("Insights");
+  positions.set(programs, {
+    left: 0,
+    right: 80,
+    top: 800,
+    bottom: 840,
+    width: 80,
+    height: 40,
+  } as DOMRect);
+  positions.set(insights, {
+    left: 80,
+    right: 160,
+    top: 800,
+    bottom: 840,
+    width: 80,
+    height: 40,
+  } as DOMRect);
+  programs.focus();
+  moveInputFocus("right");
+  expect(insights).toHaveFocus();
+  moveInputFocus("right");
+  expect(screen.getByText("Events")).toHaveFocus();
+});
+
 it("moves down from the game dock to controller help past offset map controls", () => {
   render(
     <div className="appFrame">
