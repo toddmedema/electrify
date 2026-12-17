@@ -1298,59 +1298,71 @@ it("resizes a mounted Hydro shortcut from the rail", () => {
   );
 });
 
-it.each([
-  ["Solar", 116, 2e6],
-  ["Hydro", 103, 4e6],
-  ["Lithium Battery", 100, undefined],
-] as const)(
-  "clears the %s shortcut when resizing at the rail limit",
-  (name, scenario, minimumW) => {
-    const storage = name === "Lithium Battery";
-    const { game, memory, container } = show(
-      undefined,
-      undefined,
-      undefined,
-      scenario,
-    );
-    const onPickSite = jest.fn();
-    const props = { game, onPickSite, onBack: jest.fn() };
-    const { container: menu } = render(
-      <GameToolMemoryContext.Provider value={memory}>
-        {storage ? (
-          <BuildStorage {...props} onBuildStorage={jest.fn()} />
-        ) : (
-          <BuildGenerators {...props} onBuildGenerator={jest.fn()} />
-        )}
-      </GameToolMemoryContext.Provider>,
-    );
-    const trigger = within(container).getByRole("button", {
-      name: storage ? /^Storage:/ : /^Generators:/,
-    });
-    fireEvent.click(trigger);
-    const rail = within(container).getByRole("slider") as HTMLInputElement;
-    const limit = storage ? rail.max : rail.min;
-    fireEvent.change(rail, { target: { value: limit } });
-    const select = () =>
-      within(menu).getByRole("button", { name: "Select site for " + name });
-    if (storage) expect(select()).toBeDisabled();
-
+function openAtRailLimit(name: string, scenario: number) {
+  const storage = name === "Lithium Battery";
+  const { game, memory, container } = show(
+    undefined,
+    undefined,
+    undefined,
+    scenario,
+  );
+  const onPickSite = jest.fn();
+  const props = { game, onPickSite, onBack: jest.fn() };
+  const { container: menu } = render(
+    <GameToolMemoryContext.Provider value={memory}>
+      {storage ? (
+        <BuildStorage {...props} onBuildStorage={jest.fn()} />
+      ) : (
+        <BuildGenerators {...props} onBuildGenerator={jest.fn()} />
+      )}
+    </GameToolMemoryContext.Provider>,
+  );
+  const trigger = within(container).getByRole("button", {
+    name: storage ? /^Storage:/ : /^Generators:/,
+  });
+  fireEvent.click(trigger);
+  const rail = within(container).getByRole("slider") as HTMLInputElement;
+  const limit = storage ? rail.max : rail.min;
+  fireEvent.change(rail, { target: { value: limit } });
+  const select = () =>
+    within(menu).getByRole("button", { name: "Select site for " + name });
+  const useMaximum = () =>
     fireEvent.click(
       within(menu).getByRole("button", { name: "Use max size for " + name }),
     );
+  return { rail, trigger, limit, useMaximum, select, onPickSite };
+}
+
+it.each([
+  ["Solar", 116, 2e6],
+  ["Hydro", 103, 4e6],
+] as const)(
+  "clears the %s shortcut when resizing at the rail limit",
+  (name, scenario, minimumW) => {
+    const { rail, limit, useMaximum, select, onPickSite } = openAtRailLimit(
+      name,
+      scenario,
+    );
+    useMaximum();
     expect(rail).toHaveValue(limit);
     expect(select()).toBeEnabled();
-    if (storage) {
-      fireEvent.wheel(trigger, { deltaY: -100 });
-      expect(select()).toBeDisabled();
-    } else {
-      fireEvent.keyDown(rail, { key: "Home" });
-      fireEvent.click(select());
-      expect(onPickSite).toHaveBeenLastCalledWith(
-        expect.objectContaining({
-          name,
-          peakW: minimumW,
-        }),
-      );
-    }
+    fireEvent.keyDown(rail, { key: "Home" });
+    fireEvent.click(select());
+    expect(onPickSite).toHaveBeenLastCalledWith(
+      expect.objectContaining({ name, peakW: minimumW }),
+    );
   },
 );
+
+it("clears the Lithium Battery shortcut when resizing at the rail limit", () => {
+  const { rail, trigger, limit, useMaximum, select } = openAtRailLimit(
+    "Lithium Battery",
+    100,
+  );
+  expect(select()).toBeDisabled();
+  useMaximum();
+  expect(rail).toHaveValue(limit);
+  expect(select()).toBeEnabled();
+  fireEvent.wheel(trigger, { deltaY: -100 });
+  expect(select()).toBeDisabled();
+});
