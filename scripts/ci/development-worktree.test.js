@@ -13,7 +13,7 @@ const {
   listWorktrees,
   worktreesRoot,
 } = require("../dev/worktrees");
-const { parseWorktreeArgs } = require("../dev/task");
+const { claimTask, parseWorktreeArgs, releaseTask } = require("../dev/task");
 
 const TASK_CLI = path.join(__dirname, "..", "..", "scripts", "dev", "task.js");
 const DAY = 24 * 3600 * 1000;
@@ -464,7 +464,7 @@ for (const phase of ["status", "remove"]) {
       const cp=require("node:child_process");
       const spawn=cp.spawnSync;
       cp.spawnSync=(command,args,options)=>{
-        if (command==="git" && (args[0]==="worktree"?args[1]:args[0])===${JSON.stringify(phase)}) {
+        if (command==="git" && args.includes(${JSON.stringify(phase)})) {
           const claim=spawn(process.execPath,[${JSON.stringify(TASK_CLI)},"claim","racer"],{cwd:${JSON.stringify(target)},encoding:"utf8"});
           require("node:fs").writeFileSync(${JSON.stringify(receipt)},JSON.stringify({status:claim.status,stderr:claim.stderr}));
         }
@@ -495,3 +495,150 @@ for (const phase of ["status", "remove"]) {
     }
   });
 }
+
+for (const missing of [false, true]) {
+  test(`cleanup keeps a ${missing ? "missing" : "present"} worktree whose detached commits are on no branch`, (t) => {
+    const root = fixture(t);
+    const target = createWorktree({ root, slug: "detached" }).path;
+    git(target, ["checkout", "--detach"]);
+    git(target, ["commit", "--allow-empty", "-m", "only here"]);
+    if (missing) fs.rmSync(target, { recursive: true });
+    const report = cleanWorktrees({ root, now: Date.now() + 3 * DAY });
+    assert.deepEqual(report.removed, []);
+    assert.ok(registered(root, target));
+    assert.match(report.kept.at(-1).reason, /detached/);
+  });
+}
+
+test("cleanup removes an idle detached worktree whose commit a branch holds", (t) => {
+  const root = fixture(t);
+  const target = createWorktree({ root, slug: "detached" }).path;
+  git(target, ["checkout", "--detach"]);
+  assert.equal(listWorktrees(root).at(-1).detached, true);
+  const report = cleanWorktrees({ root, now: Date.now() + 3 * DAY });
+  assert.deepEqual(
+    report.removed.map((entry) => entry.path),
+    [target],
+  );
+});
+
+test("a claim does not need write access beside a linked checkout", (t) => {
+  const root = fixture(t);
+  const target = createWorktree({ root, slug: "boxed" }).path;
+  const lock = path.join(path.dirname(target), ".boxed.electrify-lock");
+  const mkdir = fs.mkdirSync;
+  // A workspace sandbox denies creating anything next to the checkout.
+  t.mock.method(fs, "mkdirSync", (directory, options) => {
+    if (directory === lock)
+      throw Object.assign(new Error("denied"), { code: "EPERM" });
+    return mkdir(directory, options);
+  });
+  claimTask(target, "boxed-task");
+  assert.ok(hasDevelopmentLease(target));
+  releaseTask(target, "boxed-task");
+  mkdir(lock);
+  assert.throws(
+    () => claimTask(target, "boxed-task"),
+    /claim or cleanup in progress/,
+  );
+});
+
+test("createWorktree refuses a base it would ignore for an existing branch", (t) => {
+  const root = fixture(t);
+  git(root, ["branch", "old"]);
+  assert.throws(
+    () => createWorktree({ root, slug: "old", base: "HEAD" }),
+    /already exists/,
+  );
+  assert.equal(listWorktrees(root).length, 1);
+  const result = spawnSync(process.execPath, [TASK_CLI, "worktree", "old"], {
+    cwd: root,
+    encoding: "utf8",
+  });
+  assert.equal(result.status, 0, result.stderr);
+  assert.match(result.stderr, /on existing branch old\./);
+});
+
+test("parseWorktreeArgs refuses arguments that --list and --clean would ignore", () => {
+  for (const args of [
+    ["name", "--clean"],
+    ["--list", "name"],
+    ["--list", "--clean"],
+    ["--clean", "--branch", "topic"],
+    ["--clean", "--base", "HEAD"],
+  ])
+    assert.throws(
+      () => parseWorktreeArgs(args),
+      /--list|--clean/,
+      args.join(" "),
+    );
+});
+
+test("one worktree that cannot be inspected does not stop other removals", (t) => {
+  const root = fixture(t);
+  const broken = createWorktree({ root, slug: "broken" }).path;
+  const idle = createWorktree({ root, slug: "idle" }).path;
+  const readdir = fs.readdirSync;
+  t.mock.method(fs, "readdirSync", (directory, options) => {
+    if (directory === broken)
+      throw Object.assign(new Error("denied"), { code: "EACCES" });
+    return readdir(directory, options);
+  });
+  const report = cleanWorktrees({ root, now: Date.now() + 3 * DAY });
+  assert.deepEqual(
+    report.removed.map((entry) => entry.path),
+    [idle],
+  );
+  assert.deepEqual(
+    report.failed.map((entry) => entry.path),
+    [broken],
+  );
+  assert.ok(registered(root, broken));
+});
+
+test("cleanup keeps a late file hidden by git configuration and reports it", (t) => {
+  const root = fixture(t);
+  git(root, ["config", "status.showUntrackedFiles", "no"]);
+  const target = createWorktree({ root, slug: "late" }).path;
+  const idle = createWorktree({ root, slug: "idle" }).path;
+  const source = path.join(target, "draft.js");
+  const preload = path.join(root, "late-write.cjs");
+  // Write the file after every inspection, just before Git removes the checkout.
+  fs.writeFileSync(
+    preload,
+    `
+    const future = Date.now() + ${3 * DAY};
+    Date.now = () => future;
+    const cp=require("node:child_process");
+    const spawn=cp.spawnSync;
+    cp.spawnSync=(command,args,options)=>{
+      if (command==="git" && args.includes("remove") && args.at(-1).endsWith("late"))
+        require("node:fs").writeFileSync(${JSON.stringify(source)},"draft");
+      return spawn(command,args,options);
+    };
+  `,
+  );
+  const result = spawnSync(
+    process.execPath,
+    ["--require", preload, TASK_CLI, "worktree", "--clean"],
+    { cwd: root, encoding: "utf8" },
+  );
+  assert.ok(fs.existsSync(source), "the late file was deleted");
+  assert.ok(registered(root, target));
+  assert.ok(!registered(root, idle));
+  assert.equal(result.status, 1, result.stderr);
+  assert.match(result.stderr, /Could not clean .*late/);
+  assert.equal(JSON.parse(result.stdout.slice("JSON:".length)).failed, 1);
+});
+
+test("cleanup refuses to treat a subdirectory as the checkout root", (t) => {
+  const root = fixture(t);
+  const inner = path.join(root, ".claude");
+  const target = path.join(inner, "worktrees", "session");
+  git(root, ["worktree", "add", "-b", "session", target]);
+  assert.throws(
+    () => cleanWorktrees({ root: inner, now: Date.now() + 3 * DAY }),
+    /not a git checkout/,
+  );
+  assert.ok(fs.existsSync(target));
+});
