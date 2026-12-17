@@ -579,7 +579,7 @@ it("keeps the Shift-scroll Hydro size through a pointer click", () => {
   const slider = screen.getByRole("slider", { name: "Generator capacity" });
   fireEvent.change(slider, { target: { value: String(wToSliderTick(20e6)) } });
   fireEvent.keyDown(slider, { key: "Escape" });
-  const shared = memory.get("project.generatorSize");
+  const shared = memory.get("project.generators.size");
   const hydro = screen.getByRole("button", { name: "Choose sites for Hydro" });
   fireEvent.mouseEnter(hydro);
   fireEvent.wheel(hydro, { deltaY: -100, shiftKey: true });
@@ -590,7 +590,7 @@ it("keeps the Shift-scroll Hydro size through a pointer click", () => {
   expect(onProject).toHaveBeenCalledWith(
     expect.objectContaining({ name: "Hydro", peakW: 30e6 }),
   );
-  expect(memory.get("project.generatorSize")).toBe(shared);
+  expect(memory.get("project.generators.size")).toBe(shared);
 });
 
 function showFirstFalls() {
@@ -825,7 +825,7 @@ it("uses independent remembered power and energy sliders without changing an alr
   fireEvent.change(screen.getByRole("slider", { name: "Generator capacity" }), {
     target: { value: "12" },
   });
-  expect(memory.get("project.generatorSize")).toBe(12);
+  expect(memory.get("project.generators.size")).toBe(12);
   fireEvent.keyDown(screen.getByRole("slider"), { key: "Escape" });
   fireEvent.click(wind());
   expect(onProject.mock.calls[0][0].peakW).toBe(4e7);
@@ -837,8 +837,8 @@ it("uses independent remembered power and energy sliders without changing an alr
   );
   expect(energy).toHaveFocus();
   fireEvent.change(energy, { target: { value: "22" } });
-  expect(memory.get("project.storageSize")).toBe(22);
-  expect(memory.get("project.generatorSize")).toBe(12);
+  expect(memory.get("project.storage.size")).toBe(22);
+  expect(memory.get("project.generators.size")).toBe(12);
   expect(onProject).toHaveBeenCalledTimes(1);
   fireEvent.keyDown(screen.getByRole("slider"), { key: "Escape" });
   fireEvent.click(
@@ -1197,13 +1197,13 @@ it.each(["Generators", "Storage"])(
         </GameToolMemoryContext.Provider>,
       );
     };
-    const menu = open(site.id);
-    fireEvent.change(within(menu.container).getByRole("slider"), {
+    const { container: menu, unmount } = open(site.id);
+    fireEvent.change(within(menu).getByRole("slider"), {
       target: { value: "9" },
     });
-    menu.unmount();
-    const reopened = open();
-    const slider = within(reopened.container).getByRole("slider");
+    unmount();
+    const { container: reopened, unmount: close } = open();
+    const slider = within(reopened).getByRole("slider");
     expect(slider).toHaveValue("9");
     fireEvent.click(
       within(container).getByRole("button", {
@@ -1220,15 +1220,15 @@ it.each(["Generators", "Storage"])(
     if (category !== "Generators") return;
     const name = "Solar";
     fireEvent.click(
-      within(reopened.container).getByRole("button", {
+      within(reopened).getByRole("button", {
         name: "Use max size for " + name,
       }),
     );
-    reopened.unmount();
+    close();
     fireEvent.change(rail, { target: { value: "10" } });
-    const resized = open();
+    const { container: resized } = open();
     fireEvent.click(
-      within(resized.container).getByRole("button", {
+      within(resized).getByRole("button", {
         name: "Select site for " + name,
       }),
     );

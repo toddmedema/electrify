@@ -22,7 +22,11 @@ import {
   useGameWorkspaceLayout,
 } from "../base/GameWorkspaceContext";
 import * as React from "react";
-import { useToolState, useToolScroll } from "../base/GameToolMemory";
+import {
+  useBuildSize,
+  useToolState,
+  useToolScroll,
+} from "../base/GameToolMemory";
 import {
   Box,
   Button,
@@ -1281,17 +1285,18 @@ function BuildGenerators(props: Props): React.JSX.Element {
   const baseMaxTick = legacyBounds ? wToSliderTick(legacyBounds.maxW) : 34;
   const baseClampSizeTick = (tick: number) =>
     Math.max(baseMinTick, Math.min(baseMaxTick, tick));
-  const sizeKey = tileId === undefined ? memoryKey : `${memoryKey}.${tileId}`;
   const now = getTimeFromTimeline(game.date.minute, game.timeline);
   const readCash = useBuildCashReader(now?.cash ?? 0);
   const startingGrid = !!game.multiplayer?.buildingStartingGrid;
   const listRef = useToolScroll<HTMLUListElement>(`${memoryKey}.scroll`);
   const revealResizedRow = useBuildRowReveal(listRef);
-  const [sliderTick, setSliderTick] = useToolState<number>(
-    `${sizeKey}.size`,
+  const [sliderTick, setSliderTick, exactSizes, setExactSizes] = useBuildSize(
+    memoryKey,
     () =>
       onPickSite
-        ? 10
+        ? legacyBounds
+          ? wToSliderTick(legacyBounds.defaultW)
+          : 10
         : baseClampSizeTick(
             wToSliderTick(
               legacyBounds && game.date.year >= 1942
@@ -1302,14 +1307,10 @@ function BuildGenerators(props: Props): React.JSX.Element {
                     averageBuildSize(game.facilities, false)),
             ),
           ),
+    tileId,
   );
   // A generation change can keep this tool's saved choice outside the next era's range.
   const baseShownTick = baseClampSizeTick(sliderTick);
-  // Sizes between slider ticks, chosen per generator: hydro's site maximum or a technology's cap
-  const [exactSizes, setExactSizes] = useToolState<Record<string, number>>(
-    `${sizeKey}.exactSizes`,
-    {},
-  );
   // The map's Hydro shortcut sizes this project without changing the next generator.
   const [projectHydroSize, setProjectHydroSize] = React.useState<number>();
   // A remembered site/technology shortcut can outlive the era's minimum project size.
@@ -1435,16 +1436,12 @@ function BuildGenerators(props: Props): React.JSX.Element {
   );
   const clampSizeTick = (tick: number) =>
     Math.max(minTick, Math.min(maxTick, tick));
+  // A narrower menu may limit the quote without changing the player's preferred size.
   const shownSliderTick = clampSizeTick(sliderTick);
   const shownGenerators =
     !buildGuide && shownSliderTick !== baseShownTick
       ? quoteMenu(sliderTickToW(shownSliderTick))
       : optionsQuote;
-  // A saved choice can sit outside the narrowed range; persist the clamped one so the
-  // catalog keeps quoting a size every option can build.
-  React.useEffect(() => {
-    if (sliderTick !== shownSliderTick) setSliderTick(shownSliderTick);
-  }, [sliderTick, shownSliderTick, setSliderTick]);
   const minimumGenerators = quoteGenerators(sliderTickToW(minTick));
   const territoryAvailabilityByName = new Map(
     shownGenerators.map((generator) => [
@@ -1635,7 +1632,6 @@ function BuildGenerators(props: Props): React.JSX.Element {
           }
           onSliderChange={(value) => {
             setSliderTick(value);
-            setExactSizes({});
             setProjectHydroSize(undefined);
             if (value !== sliderTick) props.onSizeChange?.();
           }}
@@ -1737,12 +1733,14 @@ function BuildGenerators(props: Props): React.JSX.Element {
                           setProjectHydroSize(size);
                           return;
                         }
-                        setExactSizes((sizes) => ({
-                          ...sizes,
-                          [g.name]: size,
-                        }));
-                        if (!hydroCap && size <= sliderTickToW(maxTick))
-                          setSliderTick(clampSizeTick(wToSliderTick(size)));
+                        setExactSizes(
+                          (sizes) => ({ ...sizes, [g.name]: size }),
+                          tileId === undefined &&
+                            !hydroCap &&
+                            size <= sliderTickToW(maxTick)
+                            ? clampSizeTick(wToSliderTick(size))
+                            : undefined,
+                        );
                       }
                 }
                 date={game.date}

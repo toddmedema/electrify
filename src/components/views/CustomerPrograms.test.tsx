@@ -454,12 +454,20 @@ test("in-progress and completed build-outs read as projects in the list", () => 
       name: "Rooftop solar rebates · In progress · month 8 of 48",
     }),
   );
-  expect(screen.getByText("Month 8 of 48 · $1M spent")).toBeVisible();
+  expect(
+    screen.queryByText("In progress · month 8 of 48"),
+  ).not.toBeInTheDocument();
+  expect(
+    screen.getByText("In progress · Month 8 of 48 · $1M spent"),
+  ).toBeVisible();
   expect(
     screen.getByRole("progressbar", {
       name: "Rooftop solar rebates build-out progress",
     }),
-  ).toHaveAttribute("aria-valuetext", "Month 8 of 48 · $1M spent");
+  ).toHaveAttribute(
+    "aria-valuetext",
+    "In progress · Month 8 of 48 · $1M spent",
+  );
   expect(fact("Finishes")).toBe("May 2023");
   expect(
     screen.getByRole("button", { name: "Pause new installations next month" }),

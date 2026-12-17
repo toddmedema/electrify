@@ -26,6 +26,71 @@ export function useToolState<T>(
   return state;
 }
 
+type ExactSizes = Record<string, number>;
+const noSizes: ExactSizes = {};
+
+// The rail and Build can both be mounted. A slider change replaces technology
+// shortcuts across sites, but a site maximum only affects its own quote.
+export function useBuildSize(
+  category: "project.generators" | "project.storage" | "generators" | "storage",
+  initial: number | (() => number),
+  site?: string,
+) {
+  const workspace = React.useContext(GameToolMemoryContext);
+  const [local] = React.useState(() => new Map<string, unknown>());
+  const memory = workspace ?? local;
+  const [fallback] = React.useState(initial);
+  const key = category + ".size";
+  const overrides = category + ".exactSizes";
+  const exactKey = site === undefined ? overrides : overrides + "." + site;
+  const read = () => (memory.get(key) as number | undefined) ?? fallback;
+  const readSizes = () =>
+    (memory.get(exactKey) as ExactSizes | undefined) ?? noSizes;
+  const subscribe = React.useCallback(
+    (notify: () => void) => {
+      const id = key + ".listeners";
+      const listeners =
+        (memory.get(id) as Set<() => void> | undefined) ??
+        new Set<() => void>();
+      memory.set(id, listeners);
+      listeners.add(notify);
+      return () => {
+        listeners.delete(notify);
+      };
+    },
+    [memory, key],
+  );
+  const notify = React.useCallback(() => {
+    const listeners = memory.get(key + ".listeners") as
+      Set<() => void> | undefined;
+    listeners?.forEach((listener) => listener());
+  }, [memory, key]);
+  const tick = React.useSyncExternalStore(subscribe, read);
+  const sizes = React.useSyncExternalStore(subscribe, readSizes);
+  const change = React.useCallback(
+    (next: React.SetStateAction<number>) => {
+      const current = (memory.get(key) as number | undefined) ?? fallback;
+      const value = typeof next === "function" ? next(current) : next;
+      if (value === current) return;
+      memory.set(key, value);
+      for (const name of memory.keys()) {
+        if (name.startsWith(overrides)) memory.delete(name);
+      }
+      notify();
+    },
+    [memory, key, overrides, fallback, notify],
+  );
+  const changeSizes = (
+    next: React.SetStateAction<ExactSizes>,
+    newTick?: number,
+  ) => {
+    if (newTick !== undefined) memory.set(key, newTick);
+    memory.set(exactKey, typeof next === "function" ? next(readSizes()) : next);
+    notify();
+  };
+  return [tick, change, sizes, changeSizes] as const;
+}
+
 // About two seconds at 60fps: long enough for a sheet to lay out and a forecast to arrive.
 const RESTORE_FRAMES = 120;
 const CANCEL_SCROLL_RESTORE = "electrify:cancel-scroll-restoration";

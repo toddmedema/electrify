@@ -51,7 +51,7 @@ import {
   compareBuildPreview,
   typicalCapacityFactor,
 } from "./BuildPreviewComparison";
-import { useToolState } from "./GameToolMemory";
+import { useBuildSize } from "./GameToolMemory";
 import { Tooltip } from "./ThemedTooltip";
 import "./DesktopBuildRail.scss";
 
@@ -266,8 +266,8 @@ export default function DesktopBuildRail({
   const legacyBounds = getLegacyBuildBounds(game);
   const generatorMin = legacyBounds ? wToSliderTick(legacyBounds.minW) : 0;
   const generatorMax = legacyBounds ? wToSliderTick(legacyBounds.maxW) : 34;
-  const [generatorTick, setGeneratorSize] = useToolState(
-    "project.generatorSize",
+  const [generatorTick, setGeneratorSize] = useBuildSize(
+    "project.generators",
     legacyBounds ? wToSliderTick(legacyBounds.defaultW) : 10,
   );
   const generatorSize = Math.min(
@@ -337,7 +337,7 @@ export default function DesktopBuildRail({
     },
     [onGeneratorPowerCommit],
   );
-  const [storageSize, setStorageSize] = useToolState("project.storageSize", 18);
+  const [storageSize, setStorageSize] = useBuildSize("project.storage", 18);
   const currentStorageSize = React.useRef(storageSize);
   React.useLayoutEffect(() => {
     currentStorageSize.current = storageSize;

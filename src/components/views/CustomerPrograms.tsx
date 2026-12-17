@@ -362,7 +362,7 @@ function BuildoutSummary({
     });
   const progress = complete
     ? programStatus(game, id, program)
-    : `${program.tier === "On" ? "Month" : "Paused after month"} ${done} of ${months} · ${formatMoneyConcise(program.spent)} spent`;
+    : `${program.tier === "On" ? "In progress · Month" : "Paused after month"} ${done} of ${months} · ${formatMoneyConcise(program.spent)} spent`;
   return (
     <Box className="customerProgramProject" sx={{ display: "grid", gap: 1.5 }}>
       {program.adoption > 0 && (
@@ -932,15 +932,20 @@ export function ProgramsScreen({
               >
                 {title}
               </Typography>
-              <Typography
-                component="span"
-                variant="body2"
-                className="customerProgramState"
-              >
-                {operating
-                  ? current!.tier
-                  : programStatus(game, selected, current!)}
-              </Typography>
+              {(!buildout ||
+                complete ||
+                !current!.adoption ||
+                current!.tier !== "On") && (
+                <Typography
+                  component="span"
+                  variant="body2"
+                  className="customerProgramState"
+                >
+                  {operating
+                    ? current!.tier
+                    : programStatus(game, selected, current!)}
+                </Typography>
+              )}
             </Box>
             <PolicyProgramDetail
               game={game}
