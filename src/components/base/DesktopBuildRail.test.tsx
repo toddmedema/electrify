@@ -1196,7 +1196,7 @@ it.each(["Generators", "Storage"])(
         </GameToolMemoryContext.Provider>,
       );
     };
-    const menu = open(site);
+    const menu = open(site.id);
     fireEvent.change(within(menu.container).getByRole("slider"), {
       target: { value: "9" },
     });
