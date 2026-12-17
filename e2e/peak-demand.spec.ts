@@ -28,9 +28,22 @@ for (const theme of ["dark"] as const) {
       const window = dialog.getByLabel("Daily window", { exact: true });
       await expect(window).toBeVisible();
       await window.selectOption(offer === "Time-of-use tariff" ? "22" : "9");
+      const room = await window.evaluate((select) => {
+        const style = getComputedStyle(select);
+        return (
+          select.clientHeight -
+          parseFloat(style.paddingTop) -
+          parseFloat(style.paddingBottom) -
+          parseFloat(style.fontSize)
+        );
+      });
+      expect(
+        room,
+        "Daily window must fit the selected text inside its padding",
+      ).toBeGreaterThanOrEqual(0);
       await expect(dialog).toContainText(
         offer === "Time-of-use tariff"
-          ? "Use shifts to 02:00–05:00"
+          ? "Use shifts to 02:00–10:00"
           : "Half of demand from factories, mines and data centers drops 20%",
       );
       // The workspace header has no contextual help. Its foreground game menu
