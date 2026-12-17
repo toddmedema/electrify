@@ -92,10 +92,7 @@ export default function useTerritoryCamera({
       "--map-weather-ground-left",
       `${mapBounds.left}px`,
     );
-    element.style.setProperty(
-      "--map-weather-ground-top",
-      `${mapBounds.top}px`,
-    );
+    element.style.setProperty("--map-weather-ground-top", `${mapBounds.top}px`);
     element.style.setProperty(
       "--map-weather-ground-right",
       `${mapBounds.right}px`,
