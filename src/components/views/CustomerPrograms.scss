@@ -309,3 +309,30 @@ $programs_column: 800px;
     font-size: 1.5rem;
   }
 }
+
+.tariffImpact {
+  width: 100%;
+  border-collapse: collapse;
+  caption,
+  th {
+    text-align: left;
+  }
+  caption {
+    color: var(--font-color-faded);
+    font-size: var(--font-size-body2);
+    padding-bottom: $space-2;
+  }
+  th,
+  td {
+    padding-block: $space-2;
+    border-top: $border_accent;
+  }
+  th {
+    font-weight: 400;
+  }
+  td {
+    text-align: right;
+    font-weight: 600;
+    font-variant-numeric: tabular-nums;
+  }
+}

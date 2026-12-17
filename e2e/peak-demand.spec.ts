@@ -1,7 +1,7 @@
 import { expect, test } from "./fixtures";
 import { openPane } from "./layout";
 
-for (const theme of ["dark"] as const) {
+for (const theme of ["dark", "light"] as const) {
   test(`peak offers can be compared, scheduled and cancelled in ${theme}`, async ({
     page,
   }, testInfo) => {
@@ -65,6 +65,22 @@ for (const theme of ["dark"] as const) {
         exact: true,
       });
       await expect(apply).toBeEnabled({ timeout: 30000 });
+      const slider = dialog.getByRole("slider", { name: "TOU rate increase" });
+      if (offer === "Time-of-use tariff") {
+        const impact = dialog.getByRole("table", { name: /Estimated change/ });
+        const profit = impact
+          .getByRole("row", { name: /Monthly profit/ })
+          .getByRole("cell");
+        const original = await profit.innerText();
+        await expect(slider).toHaveValue("30");
+        await slider.press("End");
+        await expect(slider).toHaveValue("100");
+        await expect(apply).toBeEnabled({ timeout: 30000 });
+        await expect(profit).not.toHaveText(original);
+        await expect(
+          impact.getByRole("row", { name: /Customers/ }).getByRole("cell"),
+        ).toHaveText("0");
+      } else await expect(slider).toHaveCount(0);
       await expect(
         dialog.getByRole("img", { name: /^Estimated demand:/ }),
       ).toBeVisible();
@@ -100,6 +116,8 @@ for (const theme of ["dark"] as const) {
       await expect(window).toHaveValue(
         offer === "Time-of-use tariff" ? "22" : "9",
       );
+      if (offer === "Time-of-use tariff")
+        await expect(slider).toHaveValue("100");
       await window.selectOption("12");
       const update = dialog.getByRole("button", {
         name: "Update next month",

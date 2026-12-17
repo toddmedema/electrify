@@ -263,10 +263,10 @@ export const MANUAL_ENTRIES: ManualEntryType[] = [
         <ul>
           <li>
             <strong>Time-of-use tariff:</strong> Half of homes move 20% of their
-            use across the next eight hours. They pay 30% above the{" "}
-            <EntryLink to={MANUAL_ENTRY.PRICING}>base rate</EntryLink> in the
-            window and 10% below it on shifted use and the first three hours
-            after the window.
+            peak use across the next eight hours. Set the TOU rate increase
+            above the <EntryLink to={MANUAL_ENTRY.PRICING}>base rate</EntryLink>{" "}
+            for the peak window. Homes pay 10% below the base rate on shifted
+            use and during the first three hours after the window.
           </li>
           <li>
             <strong>Peak curtailment contracts:</strong> Industrial, mining and
