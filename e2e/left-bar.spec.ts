@@ -903,6 +903,13 @@ for (const theme of ["light", "dark"] as const) {
     );
     await expect(last).toBeFocused();
     expect(await technologies.evaluate((list) => list.scrollTop)).toBe(0);
+    await page.setViewportSize({ width, height: 1200 });
+    await expect(icon).toHaveCSS("width", "38px");
+    expect(
+      await technologies.evaluate(
+        (list) => list.scrollHeight - list.clientHeight,
+      ),
+    ).toBe(0);
     const fullHeight = await technologies.evaluate((list) => list.scrollHeight);
     const between =
       compact.outsideHeight +
