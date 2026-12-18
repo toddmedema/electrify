@@ -1,5 +1,7 @@
 build
 node_modules
+worktrees
+.tmp
 package-lock.json
 public/data
 src/testing/fixtures/saves/native-*.json

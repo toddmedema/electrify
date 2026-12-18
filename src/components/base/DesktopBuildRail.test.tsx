@@ -1,3 +1,5 @@
+import BuildGenerators from "../views/BuildGenerators";
+import BuildStorage from "../views/BuildStorage";
 import * as React from "react";
 import { act, fireEvent, render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
@@ -598,7 +600,7 @@ it("keeps the Shift-scroll Hydro size through a pointer click", () => {
   const slider = screen.getByRole("slider", { name: "Generator capacity" });
   fireEvent.change(slider, { target: { value: String(wToSliderTick(20e6)) } });
   fireEvent.keyDown(slider, { key: "Escape" });
-  const shared = memory.get("project.generatorSize");
+  const shared = memory.get("project.generators.size");
   const hydro = screen.getByRole("button", { name: "Choose sites for Hydro" });
   fireEvent.mouseEnter(hydro);
   fireEvent.wheel(hydro, { deltaY: -100, shiftKey: true });
@@ -609,7 +611,7 @@ it("keeps the Shift-scroll Hydro size through a pointer click", () => {
   expect(onProject).toHaveBeenCalledWith(
     expect.objectContaining({ name: "Hydro", peakW: 30e6 }),
   );
-  expect(memory.get("project.generatorSize")).toBe(shared);
+  expect(memory.get("project.generators.size")).toBe(shared);
 });
 
 function showFirstFalls() {
@@ -844,7 +846,7 @@ it("uses independent remembered power and energy sliders without changing an alr
   fireEvent.change(screen.getByRole("slider", { name: "Generator capacity" }), {
     target: { value: "12" },
   });
-  expect(memory.get("project.generatorSize")).toBe(12);
+  expect(memory.get("project.generators.size")).toBe(12);
   fireEvent.keyDown(screen.getByRole("slider"), { key: "Escape" });
   fireEvent.click(wind());
   expect(onProject.mock.calls[0][0].peakW).toBe(4e7);
@@ -856,8 +858,8 @@ it("uses independent remembered power and energy sliders without changing an alr
   );
   expect(energy).toHaveFocus();
   fireEvent.change(energy, { target: { value: "22" } });
-  expect(memory.get("project.storageSize")).toBe(22);
-  expect(memory.get("project.generatorSize")).toBe(12);
+  expect(memory.get("project.storage.size")).toBe(22);
+  expect(memory.get("project.generators.size")).toBe(12);
   expect(onProject).toHaveBeenCalledTimes(1);
   fireEvent.keyDown(screen.getByRole("slider"), { key: "Escape" });
   fireEvent.click(
@@ -1193,4 +1195,174 @@ it("keeps First Falls at 750 kW on wheel up, steps down and returns exactly on E
     expect.objectContaining({ peakW: 750000 }),
   );
   expect(onGeneratorPowerCommit).toHaveBeenLastCalledWith(750000);
+});
+
+it.each(["Generators", "Storage"])(
+  "shares %s capacity with Build across sites and reopens",
+  (category) => {
+    const { game, memory, container } = show();
+    const [site] = regionalProjectSites(regionalMapViews(game), {
+      name: "Wind",
+      fuel: "Wind",
+    });
+    const onPickSite = jest.fn();
+    const open = (tileId?: TerritoryTileId) => {
+      const props = { game, tileId, onPickSite, onBack: jest.fn() };
+      return render(
+        <GameToolMemoryContext.Provider value={memory}>
+          {category === "Generators" ? (
+            <BuildGenerators {...props} onBuildGenerator={jest.fn()} />
+          ) : (
+            <BuildStorage {...props} onBuildStorage={jest.fn()} />
+          )}
+        </GameToolMemoryContext.Provider>,
+      );
+    };
+    const { container: menu, unmount } = open(site.id);
+    fireEvent.change(within(menu).getByRole("slider"), {
+      target: { value: "9" },
+    });
+    unmount();
+    const { container: reopened, unmount: close } = open();
+    const slider = within(reopened).getByRole("slider");
+    expect(slider).toHaveValue("9");
+    fireEvent.click(
+      within(container).getByRole("button", {
+        name: new RegExp("^" + category + ":"),
+      }),
+    );
+    const rail = within(container).getByRole("slider");
+    expect(rail).toHaveValue("9");
+    fireEvent.change(rail, { target: { value: "11" } });
+    expect(slider).toHaveValue("11");
+    fireEvent.change(slider, { target: { value: "12" } });
+    expect(rail).toHaveValue("12");
+
+    if (category !== "Generators") return;
+    const name = "Solar";
+    fireEvent.click(
+      within(reopened).getByRole("button", {
+        name: "Use max size for " + name,
+      }),
+    );
+    close();
+    fireEvent.change(rail, { target: { value: "10" } });
+    const { container: resized } = open();
+    fireEvent.click(
+      within(resized).getByRole("button", {
+        name: "Select site for " + name,
+      }),
+    );
+    expect(onPickSite).toHaveBeenCalledWith(
+      expect.objectContaining({ peakW: 20e6 }),
+    );
+  },
+);
+
+it("resizes a mounted Hydro shortcut from the rail", () => {
+  const { game, memory, container } = show(
+    undefined,
+    undefined,
+    undefined,
+    103,
+  );
+  const onPickSite = jest.fn();
+  const { container: menu } = render(
+    <GameToolMemoryContext.Provider value={memory}>
+      <BuildGenerators
+        game={game}
+        onBack={jest.fn()}
+        onBuildGenerator={jest.fn()}
+        onPickSite={onPickSite}
+      />
+    </GameToolMemoryContext.Provider>,
+  );
+  const catalogue = within(menu);
+  const slider = catalogue.getByRole("slider");
+  fireEvent.change(slider, { target: { value: wToSliderTick(5e6) } });
+  fireEvent.click(
+    catalogue.getByRole("button", { name: "Use max size for Hydro" }),
+  );
+  fireEvent.click(
+    within(container).getByRole("button", { name: /^Generators:/ }),
+  );
+  const rail = within(container).getByRole("slider");
+  expect(rail).toHaveValue(String(wToSliderTick(5e6)));
+  fireEvent.change(rail, { target: { value: wToSliderTick(7e6) } });
+  expect(slider).toHaveValue(String(wToSliderTick(7e6)));
+  fireEvent.click(
+    catalogue.getByRole("button", { name: "Select site for Hydro" }),
+  );
+  expect(onPickSite).toHaveBeenCalledWith(
+    expect.objectContaining({ name: "Hydro", peakW: 7e6 }),
+  );
+});
+
+function openAtRailLimit(name: string, scenario: number) {
+  const storage = name === "Lithium Battery";
+  const { game, memory, container } = show(
+    undefined,
+    undefined,
+    undefined,
+    scenario,
+  );
+  const onPickSite = jest.fn();
+  const props = { game, onPickSite, onBack: jest.fn() };
+  const { container: menu } = render(
+    <GameToolMemoryContext.Provider value={memory}>
+      {storage ? (
+        <BuildStorage {...props} onBuildStorage={jest.fn()} />
+      ) : (
+        <BuildGenerators {...props} onBuildGenerator={jest.fn()} />
+      )}
+    </GameToolMemoryContext.Provider>,
+  );
+  const trigger = within(container).getByRole("button", {
+    name: storage ? /^Storage:/ : /^Generators:/,
+  });
+  fireEvent.click(trigger);
+  const rail = within(container).getByRole("slider") as HTMLInputElement;
+  const limit = storage ? rail.max : rail.min;
+  fireEvent.change(rail, { target: { value: limit } });
+  const select = () =>
+    within(menu).getByRole("button", { name: "Select site for " + name });
+  const useMaximum = () =>
+    fireEvent.click(
+      within(menu).getByRole("button", { name: "Use max size for " + name }),
+    );
+  return { rail, trigger, limit, useMaximum, select, onPickSite };
+}
+
+it.each([
+  ["Solar", 116, 2e6],
+  ["Hydro", 103, 4e6],
+] as const)(
+  "clears the %s shortcut when resizing at the rail limit",
+  (name, scenario, minimumW) => {
+    const { rail, limit, useMaximum, select, onPickSite } = openAtRailLimit(
+      name,
+      scenario,
+    );
+    useMaximum();
+    expect(rail).toHaveValue(limit);
+    expect(select()).toBeEnabled();
+    fireEvent.keyDown(rail, { key: "Home" });
+    fireEvent.click(select());
+    expect(onPickSite).toHaveBeenLastCalledWith(
+      expect.objectContaining({ name, peakW: minimumW }),
+    );
+  },
+);
+
+it("clears the Lithium Battery shortcut when resizing at the rail limit", () => {
+  const { rail, trigger, limit, useMaximum, select } = openAtRailLimit(
+    "Lithium Battery",
+    100,
+  );
+  expect(select()).toBeDisabled();
+  useMaximum();
+  expect(rail).toHaveValue(limit);
+  expect(select()).toBeEnabled();
+  fireEvent.wheel(trigger, { deltaY: -100 });
+  expect(select()).toBeDisabled();
 });

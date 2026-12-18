@@ -90,7 +90,12 @@ for (const { theme, native, currentRank } of [
       localStorage.setItem("theme", mode);
       localStorage.setItem("audioEnabled", "false");
     }, theme);
-    if (native) await installLeaderboardFixture(page, currentRank);
+    if (native) {
+      await page.addInitScript(() => {
+        Math.random = () => 0.25;
+      });
+      await installLeaderboardFixture(page, currentRank);
+    }
     await page.goto("/?scenario=101");
     await page.getByRole("button", { name: "Hard", exact: true }).click();
     // Web production omits the native adapter; its public-board path remains covered too.
@@ -242,17 +247,13 @@ for (const { theme, native, currentRank } of [
           .getByRole("row", { name: "This run" })
           .getByRole("cell", { name: "Current operator", exact: true }),
       ).toBeVisible();
+      const finalScore = await dialog.getByLabel(/^Final score/).innerText();
       await expect(
         leaderboard
           .getByRole("row", { name: "This run" })
           .getByRole("cell")
           .last(),
-      ).toHaveText(
-        (await dialog
-          .getByLabel(/^Final score/)
-          .locator("strong")
-          .textContent()) || "",
-      );
+      ).toHaveText(finalScore.replace(/ points$/, ""));
       await expect(
         leaderboard.getByRole("cell", {
           name: "Lakeside Municipal Electricity Cooperative",

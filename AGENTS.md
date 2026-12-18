@@ -8,7 +8,10 @@ guide. Do not add a `CLAUDE.md`.
 ## Start here
 
 - Use Node 26 and reserve the checkout with `npm run task -- claim` before editing. Use a
-  separate worktree if another task has claimed this one. When finished, release the claim with
+  separate worktree if another task has claimed this one. Agent worktrees live in the git-ignored
+  `worktrees/` directory: create one with `npm run task -- worktree <slug>`, list them with
+  `npm run task -- worktree --list`, and remove stale ones with
+  `npm run task -- worktree --clean`. When finished, release the claim with
   `npm run task -- release`. See the [development workflow](docs/development-workflow.md) for
   setup, task IDs, and recovery.
 - Choose local checks for the changed behavior and its callers. Follow the
