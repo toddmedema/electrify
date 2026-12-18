@@ -1,7 +1,10 @@
 import type { CSSProperties } from "react";
 import type { MapWeather } from "./MapWeather";
 import { useMapAnimationPlayback } from "../useFacilityMapMotion";
+import { cloudTextures } from "./CloudTextures";
 import "./WeatherAtmosphere.scss";
+
+const cloudTypes = Object.keys(cloudTextures) as (keyof typeof cloudTextures)[];
 
 function softStart(strength: number) {
   const blend = Math.max(0, Math.min(1, strength / 0.24));
@@ -23,12 +26,22 @@ export default function WeatherAtmosphere({
   highQuality?: boolean;
 }) {
   const { rain, snowfall, cloud, wind } = weather;
-  const overcast = Math.max(0, (cloud - 0.24) / 0.76);
+  const overcast = Math.max(0, (cloud - 0.32) / (1 - 0.32));
+  const precipitation = rain + snowfall;
+  const wet =
+    softStart(precipitation) * (0.58 + 0.42 * Math.min(1, precipitation));
+  const cloudMix = {
+    broken: (1 - overcast) * (1 - wet),
+    banks: overcast * (1 - wet),
+    rain: precipitation ? (wet * rain) / precipitation : 0,
+    snow: precipitation ? (wet * snowfall) / precipitation : 0,
+  };
+  const cover = Math.max(cloud, wet);
   const gust = Math.min(1, Math.max(0, (wind * 60 - 22) / 13));
   const rainOpacity = softStart(rain) * (0.14 + rain * 0.48);
   const snowOpacity = softStart(snowfall) * (0.18 + snowfall * 0.58);
   const layers: [className: string, opacity: number][] = [
-    ["mapWeatherClouds", overcast * 0.8],
+    ["mapWeatherClouds", Math.sqrt(cover) * (dark ? 0.38 : 0.48)],
     [
       "mapWeatherRain",
       rainOpacity + (highQuality ? softStart(rain - 0.32) * 0.12 : 0),
@@ -70,7 +83,19 @@ export default function WeatherAtmosphere({
             className={name}
             data-weather-visible={intensity > 0}
             style={{ opacity: intensity * (tutorialFocus ? 0.4 : 1) }}
-          />
+          >
+            {name === "mapWeatherClouds" &&
+              cloudTypes.map((type) => (
+                <span
+                  key={type}
+                  data-cloud={type}
+                  style={{
+                    backgroundImage: cloudTextures[type],
+                    opacity: cloudMix[type],
+                  }}
+                />
+              ))}
+          </div>
         ))}
       </div>
     </div>
