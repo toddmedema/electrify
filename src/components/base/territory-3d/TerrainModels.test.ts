@@ -847,12 +847,6 @@ it("joins all six mountain edges with matching height and rock color", () => {
   }
 });
 
-it("interpolates ocean visibility from the center to every edge", () => {
-  const ocean = waterTriangles(getTerrainModel("ocean"));
-  expect(ocean).toHaveLength(6);
-  for (const face of ocean) expect(face).toContainEqual([0, 0, 0]);
-});
-
 it("keeps opaque water level, lake water enclosed and ocean water continuous at every edge", () => {
   for (const terrain of ["river", "lake", "ocean"] as const) {
     expect(waterTriangles(getTerrainModel(terrain)).length).toBeGreaterThan(0);

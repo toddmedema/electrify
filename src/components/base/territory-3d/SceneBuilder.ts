@@ -29,7 +29,7 @@ import { getTowerConstructionModel } from "./StructureModels";
 import { MeshBuilder } from "./MeshBuilder";
 import { overheadWire, OVERHEAD_WIRE_RADIUS } from "./OverheadWires";
 import { PALETTE, rgb } from "./Palette";
-import { coastEdges, waterCornerFog, oceanShoreMask } from "./Shoreline";
+import { coastEdges, lakeCornerFog, oceanShoreMask } from "./Shoreline";
 import {
   coastStyle,
   coastTop,
@@ -351,10 +351,7 @@ export class SceneBuilder {
     const byId = new Map<string, TerritoryTileView>(
       views.map((view) => [territoryMapTileKey(view.tile), view]),
     );
-    const waterVisibility = {
-      lake: new Map<string, number>(),
-      ocean: new Map<string, number>(),
-    };
+    const lakeVisibility = new Map<string, number>();
     const cityBlockLots = new Map<string, number>();
     for (const {
       tile,
@@ -364,8 +361,8 @@ export class SceneBuilder {
       visibilityDistance,
     } of views) {
       const position = `${tile.q},${tile.r}`;
-      if (tile.terrain === "lake" || tile.terrain === "ocean")
-        waterVisibility[tile.terrain].set(position, visibilityDistance);
+      if (tile.terrain === "lake")
+        lakeVisibility.set(position, visibilityDistance);
       if (
         tile.terrain === "city" &&
         !tile.city &&
@@ -725,17 +722,17 @@ export class SceneBuilder {
         };
         this.cells.set(tileKey, cell);
       }
-      const waterFog =
-        tile.terrain === "lake" || tile.terrain === "ocean"
-          ? waterCornerFog(
+      const lakeFog =
+        tile.terrain === "lake"
+          ? lakeCornerFog(
               tile.q,
               tile.r,
               view.visibilityDistance,
-              waterVisibility[tile.terrain],
+              lakeVisibility,
             )
           : undefined;
-      if (cell.terrain.frost !== frost || cell.terrain.waterFog !== waterFog)
-        cell.terrain = { ...cell.terrain, frost, waterFog };
+      if (cell.terrain.frost !== frost || cell.terrain.lakeFog !== lakeFog)
+        cell.terrain = { ...cell.terrain, frost, lakeFog };
       if (cell.coast && cell.coast.frost !== frost)
         cell.coast = { ...cell.coast, frost };
       const reservoir = reservoirLevel(view);

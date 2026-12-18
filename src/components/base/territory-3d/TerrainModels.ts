@@ -1139,14 +1139,7 @@ function build(
       break;
     case "ocean":
       // The ocean shader derives depth, texture and foam from nearby land.
-      // A center vertex keeps the local visibility level between shared corners.
-      HEX.forEach((corner, i) =>
-        surface(
-          water,
-          [[0, 0, 0], point(corner), point(HEX[(i + 1) % 6])],
-          PALETTE.oceanDeep,
-        ),
-      );
+      ground(water, PALETTE.oceanDeep);
       break;
     case "mountain": {
       const mountain = buildMountainRelief(

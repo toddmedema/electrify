@@ -1817,7 +1817,7 @@ it("uploads the frost material when cold starts and ends while keeping surface w
   renderer.dispose();
 });
 
-it("updates shared ocean fog independently of the shore mask and frost", () => {
+it("hands each ocean tile its shore mask instead of frost", () => {
   const { renderer, gl } = setup();
   const mesh = model.parts[0].mesh;
   const sea: MapModel = {
@@ -1825,16 +1825,11 @@ it("updates shared ocean fog independently of the shore mask and frost", () => {
     parts: [{ mesh, material: "ocean-water" }],
   };
   const ocean = { ...scene()[0], model: sea, frost: true, shore: 0 };
-  for (const [shore, waterFog] of [
-    [0b110, 1],
-    [0b110, 0x1000000],
-    [0b10_0000_0000_0001, 0x1000000],
-  ]) {
-    renderer.update([{ ...ocean, shore, waterFog }], frame);
+  for (const shore of [0b110, 0b10_0000_0000_0001]) {
+    renderer.update([{ ...ocean, shore }], frame);
     gl.bufferSubData.mockClear();
     flush(0);
     const pose = gl.bufferSubData.mock.calls[0][2] as Float32Array;
-    expect(pose[20]).toBe(waterFog);
     expect(pose[22]).toBe(OCEAN_WATER_MATERIAL);
     expect(pose[23]).toBe(shore);
   }

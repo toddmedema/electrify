@@ -120,10 +120,10 @@ const rippleSurface = (material: ModelPart["material"]) =>
   material === "spillway-water" ||
   isRiverWater(material);
 const NIGHT_BACKGROUND: Vec3 = [0.022, 0.032, 0.047];
-const WATER_FOG_CORNERS = GROUND_HEX_CORNERS.map(
+const LAKE_FOG_CORNERS = GROUND_HEX_CORNERS.map(
   ([x, z]) => `vec2(${x.toFixed(8)}, ${z.toFixed(8)})`,
 ).join(", ");
-const WATER_FOG_STYLES = FOG_MIX.map(
+const LAKE_FOG_STYLES = FOG_MIX.map(
   (fog, index) =>
     `vec2(${fog.toFixed(2)}, ${FOG_SATURATION[index].toFixed(2)})`,
 ).join(", ");
@@ -149,27 +149,27 @@ flat out vec4 vMaterial;
 out vec3 vSurfacePosition;
 ${hasOcean || high ? "out vec2 vLocal;\n" : ""}
 ${high ? "out vec2 vTailwater;\n" + RIVER_CURRENT_VERTEX : ""}
-const vec2 waterCorners[6] = vec2[6](${WATER_FOG_CORNERS});
-const vec2 fogStyles[4] = vec2[4](${WATER_FOG_STYLES});
-vec2 waterCornerStyle(uint samples, int corner) {
+const vec2 lakeCorners[6] = vec2[6](${LAKE_FOG_CORNERS});
+const vec2 fogStyles[4] = vec2[4](${LAKE_FOG_STYLES});
+vec2 lakeCornerStyle(uint samples, int corner) {
   float level = float((samples >> uint(corner * 4)) & 15u) / 5.0;
   int lower = int(level);
   return mix(fogStyles[lower], fogStyles[min(3, lower + 1)], fract(level));
 }
 float crossGround(vec2 a, vec2 b) { return a.x * b.y - a.y * b.x; }
-vec2 waterFogStyle(vec2 local, uint samples, vec2 center) {
+vec2 lakeFogStyle(vec2 local, uint samples, vec2 center) {
   if (dot(local, local) < 1e-8) return center;
   float diagonal = abs(local.x) * 0.577350269;
   int a = local.x >= 0.0
     ? (local.y <= -diagonal ? 0 : local.y < diagonal ? 1 : 2)
     : (local.y >= diagonal ? 3 : local.y > -diagonal ? 4 : 5);
   int b = (a + 1) % 6;
-  vec2 p = waterCorners[a], q = waterCorners[b];
+  vec2 p = lakeCorners[a], q = lakeCorners[b];
   // The weights on a shared edge depend only on its two shared corners.
   vec2 weights = vec2(crossGround(local, q), crossGround(p, local)) / crossGround(p, q);
   return center * (1.0 - weights.x - weights.y)
-    + waterCornerStyle(samples, a) * weights.x
-    + waterCornerStyle(samples, b) * weights.y;
+    + lakeCornerStyle(samples, a) * weights.x
+    + lakeCornerStyle(samples, b) * weights.y;
 }
 void main() {
   vec4 world = aTransform * vec4(aPosition, 1.0);
@@ -248,13 +248,8 @@ ${high ? "    tint *= mix(0.77, 1.0, smoothstep(0.31, 0.60, aColor.g));\n" : ""}
   }
   vStyle = aStyle;
   if (river && aMaterial.w > 0.0)
-    vStyle.xw = waterFogStyle(aPosition.xz, uint(aMaterial.w) - 1u, aStyle.xw);
+    vStyle.xw = lakeFogStyle(aPosition.xz, uint(aMaterial.w) - 1u, aStyle.xw);
   vMaterial = aMaterial;
-  if (aMaterial.z == ${OCEAN_WATER_MATERIAL}.0) {
-    if (aMaterial.x > 0.0)
-      vStyle.xw = waterFogStyle(aPosition.xz, uint(aMaterial.x) - 1u, aStyle.xw);
-    vMaterial.x = 0.0;
-  }
 ${high ? "  if (aColor.a > 1.0) vMaterial.z = aColor.a;\n" : ""}  if (reservoir) vMaterial.xy = vec2(0.0, 1.0);
   if (aMaterial.z == ${RIVER_WATER_MATERIAL}.0) {
     ${high ? "vMaterial.w = riverProfile;" : ""}
@@ -1356,7 +1351,7 @@ export class MapRenderer {
         previous.onPlayerGrid !== next.onPlayerGrid ||
         previous.motionKey !== next.motionKey ||
         previous.shore !== next.shore ||
-        previous.waterFog !== next.waterFog ||
+        previous.lakeFog !== next.lakeFog ||
         previous.riverCurrent !== next.riverCurrent ||
         previous.spillwayActive !== next.spillwayActive ||
         previous.wildfire !== next.wildfire
@@ -1647,8 +1642,6 @@ export class MapRenderer {
     )
       ? 1
       : 0;
-    // Ocean needs w for the shore mask. Borrow x until the vertex shader decodes fog.
-    if (part.material === "ocean-water") pose[20] = instance.waterFog ?? 0;
     if (part.material === "reservoir-water")
       pose[20] = instance.waterLevel ?? 0;
     if (part.material === "river-water") pose[20] = instance.riverCurrent ?? 0;
@@ -1705,7 +1698,7 @@ export class MapRenderer {
       pose[22] === OCEAN_WATER_MATERIAL
         ? (instance.shore ?? 0)
         : isRiverWater(part.material) || sharedReservoir
-          ? (instance.waterFog ?? 0)
+          ? (instance.lakeFog ?? 0)
           : instance.frost &&
               pose[22] !== 1 &&
               pose[22] !== 2 &&
