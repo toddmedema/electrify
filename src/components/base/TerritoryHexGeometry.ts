@@ -40,16 +40,17 @@ export const hexFacePath = [
   `V${-HEX_HEIGHT / 4}Z`,
 ].join(" ");
 
-// The feather is a gaussian ramp measured in world units. Pushing the 50%
-// crossing out to the footprint edge (slope 2, intercept -1) turns the symmetric
-// blur into an inward-only fade, so the void around the board stays clean.
+// The feather is an erode-then-blur ramp measured in world units. Eroding by the
+// same radius the blur spreads pulls the whole 50% crossing inside the footprint,
+// so the void around the board - including the notches between tiles - stays clean
+// instead of catching the blur tails of two neighboring edges at a concave corner.
 const FOOTPRINT_FEATHER_SIGMA = 9;
 
 /**
  * The board's exact tile footprint as an SVG mask image, in the same world units
  * as the tile art, so overlays can be clipped to the tiles instead of the
- * rectangle around them. Each tile contributes one hex face subpath; the blur
- * softens the edge and the alpha transfer keeps the fade on the tiles, leaving
+ * rectangle around them. Each tile contributes one hex face subpath; the erode and
+ * blur shape the edge and the alpha transfer keeps the fade on the tiles, leaving
  * nothing on the void around the board.
  */
 export function tileFootprintMask(
@@ -64,7 +65,8 @@ export function tileFootprintMask(
     .join("");
   const svg =
     `<svg xmlns="http://www.w3.org/2000/svg" viewBox="${box.left} ${box.top} ${box.right - box.left} ${box.bottom - box.top}">` +
-    `<filter id="fe"><feGaussianBlur stdDeviation="${FOOTPRINT_FEATHER_SIGMA}"/>` +
+    `<filter id="fe"><feMorphology operator="erode" radius="${FOOTPRINT_FEATHER_SIGMA}"/>` +
+    `<feGaussianBlur stdDeviation="${FOOTPRINT_FEATHER_SIGMA}"/>` +
     `<feComponentTransfer><feFuncA type="linear" slope="2" intercept="-1"/></feComponentTransfer></filter>` +
     `<path filter="url(#fe)" fill="#fff" d="${faces}"/></svg>`;
   return `url("data:image/svg+xml,${encodeURIComponent(svg)}")`;
