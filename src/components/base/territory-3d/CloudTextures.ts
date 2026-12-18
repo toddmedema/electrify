@@ -38,13 +38,13 @@ const front: Formation[] = [
 // tips to rise and fall without crossing the repeat boundary.
 const snowBands: Formation[] = [
   [130, 121, 83, 23],
-  [283, 128, 114, 36],
+  [283, 142, 114, 36],
   [456, 118, 91, 26],
   [114, 238, 91, 39],
-  [262, 224, 102, 32],
-  [412, 227, 117, 41],
+  [262, 207, 102, 32],
+  [412, 241, 117, 41],
   [302, 344, 98, 26],
-  [465, 350, 98, 38],
+  [465, 331, 98, 38],
 ];
 
 type Cloud = "broken" | "banks" | "rain" | "snow";
@@ -79,10 +79,12 @@ function texture(kind: Cloud, formations: Formation[]) {
     for (let i = 0; i < 15; i++) {
       const u = snow ? (i + scatter()) * 0.12 - 0.9 : scatter() * 1.6 - 0.8;
       const cx = x + u * w;
-      const cy =
-        y + h * ((scatter() - 0.5) * 0.75 - u * (rain ? 0.55 : snow ? 0 : 0.3));
-      const rx = w * (0.11 + scatter() * 0.2) * (snow ? 1.85 : 1);
-      const ry = h * (0.19 + scatter() * 0.3) * (snow ? 0.55 : 1);
+      // Break up the snow bands so their edges do not form parallel stripes.
+      const spread = snow ? 1.22 : 0.75;
+      const slope = rain ? 0.55 : snow ? 0 : 0.3;
+      const cy = y + h * ((scatter() - 0.5) * spread - u * slope);
+      const rx = w * (0.11 + scatter() * 0.2) * (snow ? 1.22 : 1);
+      const ry = h * (0.19 + scatter() * 0.3) * (snow ? 0.75 : 1);
       shadows += ellipse(cx, cy + h * 0.17, rx, ry);
       const crest = cy - h * (rain ? 0.38 : 0.1);
       tops += ellipse(cx, crest, rx, ry);
