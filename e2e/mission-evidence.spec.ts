@@ -63,7 +63,7 @@ async function upcomingEvent(page: Page) {
     .filter({
       has: page.getByText(title, { exact: true }),
     });
-  return { status, card };
+  return { status, card, title };
 }
 
 test("repeating an event jump replays the pulse on the same card", async ({
@@ -129,7 +129,7 @@ test("a reduced motion flash survives critical event focus and hover", async ({
 test("the upcoming status opens its event, then the same event opens in Insights @phone @minimum-phone", async ({
   page,
 }) => {
-  const { status, card } = await upcomingEvent(page);
+  const { status, card, title } = await upcomingEvent(page);
   await status.click();
   await expect(card).toBeFocused();
   await expect(card).toBeInViewport();

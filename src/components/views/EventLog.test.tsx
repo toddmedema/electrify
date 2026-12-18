@@ -37,9 +37,26 @@ describe("EventLog", () => {
       onEvidence: jest.fn(),
       onEvidenceReady: jest.fn(),
     };
-    const view = render(<EventLog {...props} upcoming={[first, second]} />);
+    const view = render(
+      <EventLog
+        {...props}
+        upcoming={[first, second]}
+        evidenceRequest={{
+          id: 0,
+          runId: 0,
+          target: { card: "EVENTS", eventKey: first.key },
+        }}
+      />,
+    );
     const focused = screen.getByRole("button", { name: /Fuel supply change/ });
     act(() => focused.focus());
+    expect(focused).toHaveClass("eventLogFlash");
+    view.rerender(
+      <EventLog {...props} ongoing={[first]} upcoming={[second]} />,
+    );
+    expect(focused).toHaveFocus();
+    expect(focused).toHaveClass("eventLogFlash");
+    expect(view.container.querySelectorAll(".eventLogFlash")).toHaveLength(1);
     const request = {
       id: 1,
       runId: 0,
