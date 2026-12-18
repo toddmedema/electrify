@@ -98,9 +98,7 @@ html[data-interface-scale]:not([data-interface-scale="1"]) {
 // Shared enlarged surfaces use the same type-derived measure, from setup through the final decision.
 html[data-interface-scale]:not([data-interface-scale="1"]) {
   .menu-layout #menuCard,
-  .screenHeaderBar,
   .screenCatalog > .cardList,
-  .screenCatalog > .constructionHeader,
   .screenCatalog > .generatorComparisonSlot {
     max-width: 64rem;
   }
