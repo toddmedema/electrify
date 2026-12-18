@@ -1082,6 +1082,23 @@ test("cloud repeats fade at their edges and leave the space outside SF unpainted
   const { map } = await startPausedMap(page, "dark", "ready", 100);
   const weather = map.locator(".territoryMapWeather");
   await expect(weather).toHaveAttribute("data-weather-quality", "high");
+  // A live filtered SVG repeats erosion and blur on each camera repaint.
+  const mask = () =>
+    weather
+      .locator(".mapWeatherWorld")
+      .evaluate((el) => getComputedStyle(el).maskImage);
+  await test.step("weather paints a prefiltered bitmap", async () => {
+    await expect
+      .poll(async () => (await mask()).startsWith('url("data:image/png'))
+      .toBe(true);
+    await test
+      .info()
+      .attach("repair-proof:weather paints a prefiltered bitmap", {
+        body: "passed",
+        contentType: "text/plain",
+      });
+  });
+  const footprint = await mask();
   // Isolate a stationary cloud cell over black. Its edges cross the board center.
   await page.addStyleTag({
     content: `
@@ -1104,6 +1121,7 @@ test("cloud repeats fade at their edges and leave the space outside SF unpainted
     el.style.setProperty("--map-weather-offset-x", "10000px"),
   );
   const outside = await capture();
+  expect(await mask()).toBe(footprint);
   await weather
     .locator(".mapWeatherClouds")
     .evaluate((el) => (el.style.display = "none"));
