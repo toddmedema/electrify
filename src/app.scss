@@ -4531,13 +4531,17 @@ html[data-theme="dark"] .base_main #menuCard {
   }
 }
 .screenCatalog > .cardList,
-.screenCatalog > .constructionHeader,
-.screenCatalog > .MuiToolbar-root,
 .screenCatalog > .generatorComparisonSlot {
   width: 100%;
   max-width: 1040px;
   margin-left: auto;
   margin-right: auto;
+  box-sizing: border-box;
+}
+// The header surfaces span the screen edge to edge; only the reading columns below them are capped.
+.screenCatalog > .constructionHeader,
+.screenCatalog > .MuiToolbar-root {
+  width: 100%;
   box-sizing: border-box;
 }
 .base_main .manual-entry,
@@ -5013,8 +5017,6 @@ html[data-theme="dark"] .base_main #menuCard {
   .screenHeaderBar {
     box-sizing: border-box;
     width: 100%;
-    max-width: 1040px;
-    margin-inline: auto;
   }
 
   .screenHeaderTitle {
@@ -5465,13 +5467,11 @@ img[src$="/transmission.svg"] {
 }
 
 // Choosing a co-op game together. A quiet neutral bar above the scenario screens names who is
-// choosing and who is ready; the screen's own action stays the dominant one. Its content keeps
-// the screen header's centered column.
+// choosing and who is ready; the screen's own action stays the dominant one. The bar spans the
+// screen edge to edge, like the screen header above it.
 .coopBarColumn {
   box-sizing: border-box;
   width: 100%;
-  max-width: 1040px;
-  margin-inline: auto;
   padding: $space-2 $space-4;
 }
 
