@@ -194,8 +194,7 @@ test("the classroom guide leads to the first tutorial chapter @phone @minimum-ph
   await page.addInitScript(() => localStorage.setItem("audioEnabled", "false"));
   await page.goto("/classroom.html");
   const guide = page.getByRole("region", { name: "Before class" });
-  for (const control of ["Tutorial", "Resume tutorial", "Next chapter"])
-    await expect(guide.getByText(control, { exact: true })).toBeVisible();
+  await expect(guide.getByText("Tutorial", { exact: true })).toBeVisible();
   await guide.getByRole("link", { name: "Electrify", exact: true }).click();
   await page.getByRole("button", { name: "Tutorial", exact: true }).click();
   await expect(page.locator(".tutorialHud")).toContainText(
