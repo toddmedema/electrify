@@ -39,6 +39,38 @@ export const hexFacePath = [
   `L${-HEX_WIDTH / 2} ${HEX_HEIGHT / 4}`,
   `V${-HEX_HEIGHT / 4}Z`,
 ].join(" ");
+
+// The feather is an erode-then-blur ramp measured in world units. Eroding by the
+// same radius the blur spreads pulls the whole 50% crossing inside the footprint,
+// so the void around the board - including the notches between tiles - stays clean
+// instead of catching the blur tails of two neighboring edges at a concave corner.
+const FOOTPRINT_FEATHER_SIGMA = 9;
+
+/**
+ * The board's exact tile footprint as an SVG mask image, in the same world units
+ * as the tile art, so overlays can be clipped to the tiles instead of the
+ * rectangle around them. Each tile contributes one hex face subpath; the erode and
+ * blur shape the edge and the alpha transfer keeps the fade on the tiles, leaving
+ * nothing on the void around the board.
+ */
+export function tileFootprintMask(
+  tiles: readonly Pick<HexPosition, "q" | "r">[],
+  box: { left: number; top: number; right: number; bottom: number },
+): string {
+  const faces = tiles
+    .map((tile) => {
+      const { x, y } = hexCenter(tile);
+      return `M${x} ${y - HEX_HEIGHT / 2}L${x + HEX_WIDTH / 2} ${y - HEX_HEIGHT / 4}V${y + HEX_HEIGHT / 4}L${x} ${y + HEX_HEIGHT / 2}L${x - HEX_WIDTH / 2} ${y + HEX_HEIGHT / 4}V${y - HEX_HEIGHT / 4}Z`;
+    })
+    .join("");
+  const svg =
+    `<svg xmlns="http://www.w3.org/2000/svg" viewBox="${box.left} ${box.top} ${box.right - box.left} ${box.bottom - box.top}">` +
+    `<filter id="fe"><feMorphology operator="erode" radius="${FOOTPRINT_FEATHER_SIGMA}"/>` +
+    `<feGaussianBlur stdDeviation="${FOOTPRINT_FEATHER_SIGMA}"/>` +
+    `<feComponentTransfer><feFuncA type="linear" slope="2" intercept="-1"/></feComponentTransfer></filter>` +
+    `<path filter="url(#fe)" fill="#fff" d="${faces}"/></svg>`;
+  return `url("data:image/svg+xml,${encodeURIComponent(svg)}")`;
+}
 const key = ({ q, r }: Pick<HexPosition, "q" | "r">) => `${q},${r}`;
 
 /** The board hex whose center sits closest to a map point, for a center-anchored hover. */

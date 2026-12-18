@@ -1479,6 +1479,51 @@ it("shifts weather with the ground when the camera pans", () => {
   anchored();
 });
 
+it("masks weather to the board's own footprint while the camera moves", () => {
+  const map = show();
+  const style = map.viewport.style;
+  const ground = () =>
+    (["left", "top", "right", "bottom"] as const).map((side) =>
+      parseFloat(style.getPropertyValue(`--map-weather-ground-${side}`)),
+    );
+  const points = boardViews(map.store.getState().game).map(({ tile }) =>
+    hexCenter(tile),
+  );
+  const margin = HexGeometry.HEX_WIDTH / 2;
+  const footprint = [
+    Math.min(...points.map(({ x }) => x)) - margin,
+    Math.min(...points.map(({ y }) => y)) - margin,
+    Math.max(...points.map(({ x }) => x)) + margin,
+    Math.max(...points.map(({ y }) => y)) + margin,
+  ];
+  expect(ground()).toEqual(footprint);
+  // The mask image is the union of the tiles' hex faces as a data URI, pinned to
+  // the board box, not a gradient rectangle around it.
+  const footprintMask = style.getPropertyValue("--map-weather-footprint");
+  expect(footprintMask).toMatch(/^url\("data:image\/svg\+xml,/);
+  const cameraBefore = style.getPropertyValue("--map-weather-offset-x");
+  fireEvent.pointerDown(map.viewport, {
+    clientX: 80,
+    clientY: 80,
+    pointerId: 1,
+  });
+  fireEvent.pointerMove(map.viewport, {
+    clientX: 140,
+    clientY: 30,
+    pointerId: 1,
+  });
+  fireEvent.pointerUp(map.viewport, {
+    clientX: 140,
+    clientY: 30,
+    pointerId: 1,
+  });
+  // Panning moves the camera variables while the ground rectangle stays on the board.
+  expect(style.getPropertyValue("--map-weather-offset-x")).not.toBe(
+    cameraBefore,
+  );
+  expect(ground()).toEqual(footprint);
+});
+
 it("hands the phone camera back to a drag during a tile inspection shift", () => {
   jest.spyOn(HTMLElement.prototype, "clientWidth", "get").mockReturnValue(390);
   jest.useFakeTimers();

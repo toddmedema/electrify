@@ -3,6 +3,7 @@ import {
   HEX_HEIGHT,
   HEX_WIDTH,
   hexCenter,
+  tileFootprintMask,
   type HexPosition,
   type MapPoint,
 } from "../base/TerritoryHexGeometry";
@@ -81,6 +82,60 @@ export default function useTerritoryCamera({
       bottom: Math.max(...points.map(({ y }) => y)) + margin,
     };
   }, [tiles]);
+  const footprint = React.useMemo(
+    () => tileFootprintMask(tiles, mapBounds),
+    [tiles, mapBounds],
+  );
+  const boardWidth = mapBounds.right - mapBounds.left;
+  const boardHeight = mapBounds.bottom - mapBounds.top;
+  // The weather mask follows the board's own footprint. Writing the ground and
+  // the footprint image here, beside the camera variables, keeps both contracts
+  // on the same element.
+  React.useLayoutEffect(() => {
+    const element = viewport.current;
+    if (!element) return;
+    element.style.setProperty(
+      "--map-weather-ground-left",
+      `${mapBounds.left}px`,
+    );
+    element.style.setProperty("--map-weather-ground-top", `${mapBounds.top}px`);
+    element.style.setProperty(
+      "--map-weather-ground-right",
+      `${mapBounds.right}px`,
+    );
+    element.style.setProperty(
+      "--map-weather-ground-bottom",
+      `${mapBounds.bottom}px`,
+    );
+  }, [viewport, mapBounds]);
+
+  // Reuse the same feather across pans, zooms and ownership changes. A live
+  // SVG mask reruns erosion and blur on every repaint in software renderers.
+  React.useLayoutEffect(() => {
+    const element = viewport.current;
+    if (!element) return;
+    const property = "--map-weather-footprint";
+    // Keep the vector mask until the bitmap is ready, including on decode failure.
+    element.style.setProperty(property, footprint);
+    const image = new Image();
+    image.onload = () => {
+      // Sample the nine-unit feather at three pixels, bounding larger boards.
+      const scale = Math.min(1 / 3, 1024 / Math.max(boardWidth, boardHeight));
+      const canvas = document.createElement("canvas");
+      canvas.width = Math.ceil(boardWidth * scale);
+      canvas.height = Math.ceil(boardHeight * scale);
+      const context = canvas.getContext("2d");
+      if (!context) return;
+      context.drawImage(image, 0, 0, canvas.width, canvas.height);
+      const bitmap = canvas.toDataURL();
+      if (bitmap.startsWith("data:image/png"))
+        element.style.setProperty(property, `url("${bitmap}")`);
+    };
+    image.src = footprint.slice('url("'.length, -2);
+    return () => {
+      image.onload = null;
+    };
+  }, [viewport, footprint, boardWidth, boardHeight]);
   const cameraShiftFrame = React.useRef<number>();
   const cancelCameraShift = React.useCallback(() => {
     if (cameraShiftFrame.current === undefined) return;
