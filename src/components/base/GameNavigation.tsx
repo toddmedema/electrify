@@ -1,6 +1,5 @@
 import * as React from "react";
 import AppIcon from "./AppIcon";
-import { ClockCounterClockwiseIcon } from "@phosphor-icons/react/dist/csr/ClockCounterClockwise";
 import { ChartBarIcon } from "@phosphor-icons/react/dist/csr/ChartBar";
 import { FactoryIcon } from "@phosphor-icons/react/dist/csr/Factory";
 import { HandshakeIcon } from "@phosphor-icons/react/dist/csr/Handshake";
@@ -57,7 +56,9 @@ export const GAME_TOOLS: {
     id: "EVENTS",
     label: "Events",
     triggerId: "eventsNav",
-    icon: <AppIcon glyph={ClockCounterClockwiseIcon} />,
+    // The same calendar the top-bar upcoming-event readout and the event cards wear, so the
+    // symbol for "events" is one glyph everywhere.
+    icon: <ConceptIcon concept="forecast" />,
     keys: ["E"],
   },
   {

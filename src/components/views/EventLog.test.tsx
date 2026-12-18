@@ -554,4 +554,79 @@ describe("EventLog", () => {
     expect(screen.getByText("No world or weather events yet.")).toBeVisible();
     expect(screen.queryByText("Built a solar farm.")).toBeNull();
   });
+
+  it("flashes the announced event it jumps to and settles after the pulse", () => {
+    jest.useFakeTimers();
+    jest.spyOn(Globals, "isPaneLayout").mockReturnValue(false);
+    const request = {
+      id: 1,
+      runId: 0,
+      target: { card: "EVENTS", eventKey: "story:111:wildfire" } as const,
+    };
+    const view = render(
+      <EventLog
+        game={createGame({ scenarioId: 111 })}
+        events={[]}
+        onOpen={jest.fn()}
+        onSelect={jest.fn()}
+        onEvidence={jest.fn()}
+        onEvidenceReady={jest.fn()}
+        upcoming={[
+          {
+            key: "story:111:wildfire",
+            label: "Feb 2025",
+            title: "Wildfire emergency",
+            message: "Safety shutoffs remain active.",
+          },
+        ]}
+        evidenceRequest={request}
+      />,
+    );
+    expect(
+      screen.getByRole("button", { name: /Wildfire emergency/ }),
+    ).toHaveClass("eventLogFlash");
+    act(() => {
+      jest.advanceTimersByTime(1600);
+    });
+    expect(
+      screen.getByRole("button", { name: /Wildfire emergency/ }),
+    ).not.toHaveClass("eventLogFlash");
+    view.unmount();
+    jest.useRealTimers();
+  });
+
+  it("flashes the history entry it jumps to", () => {
+    jest.useFakeTimers();
+    const request = {
+      id: 1,
+      runId: 0,
+      target: { card: "EVENTS", eventId: 9 } as const,
+    };
+    render(
+      <EventLog
+        game={createGame({ scenarioId: 111 })}
+        events={[
+          {
+            id: 9,
+            kind: "WORLD_EVENT" as const,
+            label: "Jun 2026",
+            message: "Demand is higher during the heatwave.",
+          },
+        ]}
+        onOpen={jest.fn()}
+        onSelect={jest.fn()}
+        onEvidence={jest.fn()}
+        onEvidenceReady={jest.fn()}
+        evidenceRequest={request}
+      />,
+    );
+    const history = screen.getByRole("region", { name: "Event history" });
+    expect(within(history).getByRole("listitem")).toHaveClass("eventLogFlash");
+    act(() => {
+      jest.advanceTimersByTime(1600);
+    });
+    expect(within(history).getByRole("listitem")).not.toHaveClass(
+      "eventLogFlash",
+    );
+  });
 });

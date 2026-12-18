@@ -59,7 +59,6 @@ export default function CouchToolbar({
                 game={game}
                 upcoming={upcoming}
                 activeEvents={activeEvents}
-                onActiveEvents={() => onEvidence?.({ card: "EVENTS" })}
                 onEvidence={onEvidence}
                 eventsOnly
               />

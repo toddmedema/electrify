@@ -126,17 +126,19 @@ const EventHistoryList = React.memo(function EventHistoryList({
   onSelect,
   tutorialOpeningId,
   offMapIds,
+  flashId,
 }: {
   events: GameEventType[];
   tutorialOpeningId?: number;
   offMapIds: ReadonlySet<number>;
   onSelect: (target?: StoryActionTargetType) => void;
+  flashId?: number;
 }): React.JSX.Element {
   return (
     <ul className="eventLogList">
       {events.map((event: GameEventType) => (
         <EventCard
-          className={`kind-${event.kind} importance-${event.importance || "ROUTINE"}`}
+          className={`kind-${event.kind} importance-${event.importance || "ROUTINE"}${flashId === event.id ? " eventLogFlash" : ""}`}
           key={event.id}
           data-event-id={event.id}
           tabIndex={event.actionTarget ? undefined : -1}
@@ -197,6 +199,14 @@ export default function EventLog(props: Props): React.JSX.Element {
   const historyEventId = requestedEventId ?? revealedEventId;
   const [showBlackoutsForVisit, setShowBlackoutsForVisit] =
     React.useState(false);
+  // A header readout that jumps to one event flashes its card, then lets it settle. The flash
+  // target is the announced or logged event the request names; the timeout lifts the highlight.
+  const [flash, setFlash] = React.useState<{ key?: string; id?: number }>();
+  React.useEffect(() => {
+    if (!flash) return;
+    const timer = window.setTimeout(() => setFlash(undefined), 1600);
+    return () => window.clearTimeout(timer);
+  }, [flash]);
   const revealBlackouts = requestsBlackouts || showBlackoutsForVisit;
   const openedForEvidence = React.useRef(!!evidenceRequest);
   const evidenceAnchor = React.useRef<HTMLDivElement>(null);
@@ -212,6 +222,13 @@ export default function EventLog(props: Props): React.JSX.Element {
     ) {
       if (requestsBlackouts) setShowBlackoutsForVisit(true);
       if (requestedEventId !== undefined) setRevealedEventId(requestedEventId);
+      if (request.target.eventKey || request.target.eventId !== undefined) {
+        setFlash(
+          request.target.eventKey !== undefined
+            ? { key: request.target.eventKey }
+            : { id: request.target.eventId },
+        );
+      }
       // An ongoing event has its own card above history. Once it ends, its exact
       // history entry is the destination even if a filter normally hides it.
       let element: HTMLElement | null = null;
@@ -401,7 +418,7 @@ export default function EventLog(props: Props): React.JSX.Element {
             <ul className="eventLogList">
               {ongoing.map((event) => (
                 <StoryEventCard
-                  className="ongoing"
+                  className={`ongoing${flash?.key === event.key ? " eventLogFlash" : ""}`}
                   event={event}
                   key={event.key}
                   data-event-key={event.key}
@@ -439,7 +456,7 @@ export default function EventLog(props: Props): React.JSX.Element {
                     (event.key === next?.key || event.key === held?.key);
                   return (
                     <StoryEventCard
-                      className="upcoming"
+                      className={`upcoming${flash?.key === event.key ? " eventLogFlash" : ""}`}
                       // The first card is the pane's headline, so an unnamed one still reads.
                       event={
                         (index === 0 || priority) && !event.title
@@ -675,6 +692,7 @@ export default function EventLog(props: Props): React.JSX.Element {
               offMapIds={offMapIds}
               onSelect={onSelect}
               tutorialOpeningId={tutorialOpening?.id}
+              flashId={flash?.id}
             />
           </section>
         </div>
