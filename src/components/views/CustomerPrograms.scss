@@ -37,9 +37,9 @@
 .customerProgramItem[data-active] .customerProgramStatus {
   color: var(--font-color-primary);
 }
-// Customer programs share the build screen's frame: a full-screen sheet with one centered column,
-// close on the left and the speed control on the right. The column is narrower than the build
-// catalog's because a program page is read top to bottom rather than compared side by side.
+// Customer programs share the build screen's frame: a full-screen sheet whose title bar spans the
+// screen edge to edge, with the reading column below narrower than the build catalog's because a
+// program page is read top to bottom rather than compared side by side.
 $programs_column: 800px;
 
 .customerProgramsScreen .MuiDialog-paper {
@@ -64,9 +64,7 @@ $programs_column: 800px;
 .customerProgramsScreen .constructionTitleBar.MuiToolbar-root {
   box-sizing: border-box;
   width: 100%;
-  max-width: $programs_column;
   min-height: $topbar_height;
-  margin: 0 auto;
   flex-wrap: nowrap;
   padding-top: env(safe-area-inset-top);
   padding-left: max($space-4, env(safe-area-inset-left));
