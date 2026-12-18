@@ -95,9 +95,12 @@ test("a reduced motion flash survives critical event focus and hover", async ({
   page,
 }) => {
   await page.emulateMedia({ reducedMotion: "reduce" });
+  await page.clock.install();
   const { status, card } = await upcomingEvent(page);
   await status.click();
   await expect(card).toBeFocused();
+  await expect(card).toHaveClass(/eventLogFlash/);
+  await pauseBrowserClock(page);
   // Exercise the critical history cascade on the same actionable EventCard.
   const flash = await card.evaluate((el) => {
     const color = getComputedStyle(el).backgroundColor;
@@ -116,6 +119,11 @@ test("a reduced motion flash survives critical event focus and hover", async ({
   expect(
     await card.evaluate((el) => getComputedStyle(el).backgroundColor),
   ).toBe(flash);
+  const idle = await card.evaluate((el) => {
+    el.classList.remove("eventLogFlash");
+    return getComputedStyle(el).backgroundColor;
+  });
+  expect(idle).not.toBe(flash);
 });
 
 test("the upcoming status opens its event, then the same event opens in Insights @phone @minimum-phone", async ({
