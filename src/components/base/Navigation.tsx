@@ -38,6 +38,8 @@ function useEventStatus() {
   return { unreadEvents, emergency };
 }
 
+// Tools that own a dedicated top-bar readout (the events notice on the left, the scenario tool on
+// the right) and therefore stay out of the bottom dock.
 const headerTools = GAME_TOOLS.filter(
   ({ id }) => id === "EVENTS" || id === "SCENARIO",
 );

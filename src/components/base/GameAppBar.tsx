@@ -497,11 +497,6 @@ export function GameAppBar(props: Props) {
     ],
   );
 
-  const openEvents = React.useCallback(
-    () => onEvidence?.({ card: "EVENTS" }),
-    [onEvidence],
-  );
-
   if (!game.inGame || !now) {
     return <span />;
   }
@@ -532,7 +527,6 @@ export function GameAppBar(props: Props) {
           gridSupplyRiskVisible
           upcoming={props.upcomingEvents}
           activeEvents={activeEvents}
-          onActiveEvents={openEvents}
           onEvidence={onEvidence}
           scenarioOpen={props.scenarioOpen}
           onCloseScenario={props.onCloseScenario}

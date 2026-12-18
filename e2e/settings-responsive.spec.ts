@@ -90,9 +90,20 @@ test("settings fill the shared menu container on desktop", async ({
 
   const bounds = await preferences.boundingBox();
   expect(bounds).not.toBeNull();
-  const frame = (await page.locator(".screenHeaderBar").boundingBox())!;
-  expect(bounds!.x).toBeCloseTo(frame.x + 16, 0);
-  expect(bounds!.width).toBeCloseTo(frame.width - 32, 0);
+  const body = page.locator(
+    ".base_main:not([inert]) > .screenPage > .scrollable",
+  );
+  const inset = await body.evaluate((element) => {
+    const style = getComputedStyle(element);
+    const left = parseFloat(style.paddingLeft);
+    const right = parseFloat(style.paddingRight);
+    return {
+      x: element.getBoundingClientRect().x + left,
+      width: element.clientWidth - left - right,
+    };
+  });
+  expect(bounds!.x).toBeCloseTo(inset.x, 0);
+  expect(bounds!.width).toBeCloseTo(inset.width, 0);
 });
 
 // Every control sits at the row's right edge: labels anchor left, controls anchor right. The row's

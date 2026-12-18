@@ -3,15 +3,18 @@ import {
   act,
   fireEvent,
   render,
+  renderHook,
   screen,
   waitFor,
 } from "@testing-library/react";
 import {
   GameToolMemoryContext,
+  useBuildSize,
   useToolScroll,
   useToolFocusMemory,
   rememberToolInput,
 } from "./GameToolMemory";
+import { wToSliderTick } from "../../helpers/BuildSizing";
 
 let inputMemory: Map<string, unknown>;
 let stopInput: () => void;
@@ -253,3 +256,29 @@ test.each(["keyboard", "controller"])(
     view.unmount();
   },
 );
+
+test("Build shares the rail's first generator tick when the legacy default changes", () => {
+  const memory = new Map<string, unknown>();
+  const wrapper = ({ children }: React.PropsWithChildren) => (
+    <GameToolMemoryContext.Provider value={memory}>
+      {children}
+    </GameToolMemoryContext.Provider>
+  );
+  const clearHydro = jest.fn();
+  const first = wToSliderTick(100_000);
+  const { result: rail } = renderHook(
+    () => useBuildSize("project.generators", first, "west", clearHydro),
+    { wrapper },
+  );
+  act(() => rail.current[3]({ Hydro: 125_000 }));
+  const { result: build } = renderHook(
+    () =>
+      useBuildSize("project.generators", () => wToSliderTick(500_000), "west"),
+    { wrapper },
+  );
+
+  expect(build.current[0]).toBe(first);
+  expect(rail.current[0]).toBe(first);
+  expect(build.current[2]).toEqual({ Hydro: 125_000 });
+  expect(clearHydro).not.toHaveBeenCalled();
+});

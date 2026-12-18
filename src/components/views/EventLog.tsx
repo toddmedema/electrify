@@ -120,23 +120,43 @@ export interface DispatchProps {
 
 export interface Props extends StateProps, DispatchProps {}
 
+// A focused announcement can stay mounted when the same key moves into ongoing events.
+interface EventFlash {
+  section: "ongoing" | "upcoming" | "history";
+  target: string | number;
+  alternate: boolean;
+}
+
+function flashClass(
+  flash: EventFlash | undefined,
+  section: EventFlash["section"],
+  target: string | number,
+) {
+  if (flash?.section !== section || flash.target !== target) return "";
+  return flash.alternate
+    ? " eventLogFlash eventLogFlashAlternate"
+    : " eventLogFlash";
+}
+
 // The history does not change with the tick, so it skips rendering while its list is the same
 const EventHistoryList = React.memo(function EventHistoryList({
   events,
   onSelect,
   tutorialOpeningId,
   offMapIds,
+  flash,
 }: {
   events: GameEventType[];
   tutorialOpeningId?: number;
   offMapIds: ReadonlySet<number>;
   onSelect: (target?: StoryActionTargetType) => void;
+  flash?: EventFlash;
 }): React.JSX.Element {
   return (
     <ul className="eventLogList">
       {events.map((event: GameEventType) => (
         <EventCard
-          className={`kind-${event.kind} importance-${event.importance || "ROUTINE"}`}
+          className={`kind-${event.kind} importance-${event.importance || "ROUTINE"}${flashClass(flash, "history", event.id)}`}
           key={event.id}
           data-event-id={event.id}
           tabIndex={event.actionTarget ? undefined : -1}
@@ -197,6 +217,14 @@ export default function EventLog(props: Props): React.JSX.Element {
   const historyEventId = requestedEventId ?? revealedEventId;
   const [showBlackoutsForVisit, setShowBlackoutsForVisit] =
     React.useState(false);
+  // A header readout that jumps to one event flashes its card, then lets it settle. The flash
+  // target is the announced or logged event the request names; the timeout lifts the highlight.
+  const [flash, setFlash] = React.useState<EventFlash>();
+  React.useEffect(() => {
+    if (!flash) return;
+    const timer = window.setTimeout(() => setFlash(undefined), 1600);
+    return () => window.clearTimeout(timer);
+  }, [flash]);
   const revealBlackouts = requestsBlackouts || showBlackoutsForVisit;
   const openedForEvidence = React.useRef(!!evidenceRequest);
   const evidenceAnchor = React.useRef<HTMLDivElement>(null);
@@ -224,11 +252,25 @@ export default function EventLog(props: Props): React.JSX.Element {
         ).find((item) => item.dataset.eventKey === key);
         element = card?.querySelector<HTMLElement>("button") ?? card ?? null;
       }
+      const section = element
+        ? element.classList.contains("ongoing")
+          ? "ongoing"
+          : "upcoming"
+        : "history";
+      const destination = element ? request.target.eventKey : requestedEventId;
       if (!element && requestedEventId !== undefined) {
         const card = historyAnchor.current?.querySelector<HTMLElement>(
           '[data-event-id="' + requestedEventId + '"]',
         );
         element = card?.querySelector<HTMLElement>("button") ?? card ?? null;
+      }
+      // Alternating animation names restarts a repeated pulse without remounting the focused card.
+      if (element && destination !== undefined) {
+        setFlash((previous) => ({
+          section,
+          target: destination,
+          alternate: !previous?.alternate,
+        }));
       }
       if (!element && requestsBlackouts)
         element = blackoutSummaryAnchor.current;
@@ -401,7 +443,7 @@ export default function EventLog(props: Props): React.JSX.Element {
             <ul className="eventLogList">
               {ongoing.map((event) => (
                 <StoryEventCard
-                  className="ongoing"
+                  className={`ongoing${flashClass(flash, "ongoing", event.key)}`}
                   event={event}
                   key={event.key}
                   data-event-key={event.key}
@@ -439,7 +481,7 @@ export default function EventLog(props: Props): React.JSX.Element {
                     (event.key === next?.key || event.key === held?.key);
                   return (
                     <StoryEventCard
-                      className="upcoming"
+                      className={`upcoming${flashClass(flash, "upcoming", event.key)}`}
                       // The first card is the pane's headline, so an unnamed one still reads.
                       event={
                         (index === 0 || priority) && !event.title
@@ -675,6 +717,7 @@ export default function EventLog(props: Props): React.JSX.Element {
               offMapIds={offMapIds}
               onSelect={onSelect}
               tutorialOpeningId={tutorialOpening?.id}
+              flash={flash?.section === "history" ? flash : undefined}
             />
           </section>
         </div>

@@ -22,8 +22,8 @@ async function expectPageLayout(page: Page, title: string) {
     expect(box.width).toBeCloseTo(bounds.width, 0);
   }
   const toolbarBox = (await toolbar.boundingBox())!;
-  expect(toolbarBox.width).toBeCloseTo(Math.min(viewport.width, 1040), 0);
-  expect(toolbarBox.x).toBeCloseTo((viewport.width - toolbarBox.width) / 2, 0);
+  expect(toolbarBox.width).toBeCloseTo(bounds.width, 0);
+  expect(toolbarBox.x).toBeCloseTo(bounds.x, 0);
   expect(
     await header.evaluate(
       (element) => getComputedStyle(element, "::after").content,
