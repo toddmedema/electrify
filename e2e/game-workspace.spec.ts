@@ -293,7 +293,7 @@ for (const theme of ["light", "dark"] as const) {
       "font-weight",
       "400",
     );
-    const months = page.getByRole("button", { name: /^\d+ months? left$/ });
+    const months = page.getByRole("button", { name: "Scenario", exact: true });
     if (!testInfo.project.use.hasTouch) {
       const background = await months.evaluate(
         (element) => getComputedStyle(element).backgroundColor,
@@ -855,9 +855,16 @@ for (const theme of ["light", "dark"] as const) {
     await expect(page.locator("#insightsNav")).toBeFocused();
     await expect(map).toHaveAttribute("data-test-mounted", "kept");
 
-    await page.locator("#appbar #eventsNav").click();
+    const calendar = page.locator('#appbar [data-concept="forecast"]');
+    await expect(calendar).toHaveCount(1);
+    await calendar.click();
+    const eventsPanel = page.getByRole("region", {
+      name: "Events",
+      exact: true,
+    });
+    await expect(eventsPanel).toBeVisible();
     await expect(
-      page.getByRole("region", { name: "Events", exact: true }),
+      eventsPanel.locator('.gameToolTitle [data-concept="forecast"]'),
     ).toBeVisible();
     await page.keyboard.press("Escape");
     await expect(page.locator(".gameToolPanel")).toHaveCount(0);
@@ -905,7 +912,10 @@ test("dock labels support pointer, keyboard and touch without accidental tool ac
   const mission = page.locator(".missionSummaryMonths:visible");
   const goal = mission.locator(".missionSummaryHeadline");
   const compactGoal = await goal.innerText();
-  const goalId = await goal.getAttribute("id");
+  const goalId = await mission.locator(".missionTerm").getAttribute("id");
+  const description = await mission.getAttribute("aria-describedby");
+  expect(description).toBe(goalId);
+  const time = await mission.locator(".missionTime").innerText();
   await mission.focus();
   await expect(mission).toBeFocused();
   const missionTooltip = page.getByRole("tooltip", {
@@ -916,13 +926,13 @@ test("dock labels support pointer, keyboard and touch without accidental tool ac
   expect(fullGoal).toMatch(/^Retain the community:/);
   await expect(missionTooltip).toHaveText(fullGoal!);
   await expect(mission).toHaveAccessibleDescription(
-    `${compactGoal} ${fullGoal}`,
+    `${time} ${compactGoal} ${fullGoal}`,
   );
   await expect(mission).not.toHaveAttribute("title");
   await page.keyboard.press("Escape");
   await expect(missionTooltip).toHaveCount(0);
   await expect(mission).toHaveAttribute("aria-describedby", goalId!);
-  await expect(mission).toHaveAccessibleDescription(compactGoal);
+  await expect(mission).toHaveAccessibleDescription(`${time} ${compactGoal}`);
 
   if (!testInfo.project.use.hasTouch) {
     const header = page.locator("#appbar");
@@ -931,7 +941,7 @@ test("dock labels support pointer, keyboard and touch without accidental tool ac
     await page.mouse.move(0, 0);
     await page.keyboard.press("Tab");
     await header.getByRole("button", { name: "Scenario", exact: true }).focus();
-    await expect(page.getByRole("tooltip", { name: "Scenario" })).toBeVisible();
+    await expect(missionTooltip).toBeVisible();
     await page.keyboard.press("Escape");
     await expect(page.getByRole("tooltip")).toHaveCount(0);
 

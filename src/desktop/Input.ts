@@ -276,7 +276,9 @@ export function startDesktopInput(
         ?.click();
     const buttons = available.filter(
       (button) =>
-        button.matches(".gameActionDock button, .gameStatusTools button") &&
+        button.matches(
+          ".gameActionDock button, .gameStatusTools button[data-game-destination]",
+        ) &&
         button.dataset.gameDestination !== "FACILITIES" &&
         (couchSeat ||
           !button.matches(".gameDockBuild:not([data-game-destination])")),

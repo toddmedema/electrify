@@ -4,6 +4,8 @@ import { Provider } from "react-redux";
 import { store } from "../../Store";
 import { delta, markEventsRead } from "../../reducers/Game";
 import { ActiveWorldEventType } from "../../Types";
+import MissionSummary from "./MissionSummary";
+import { createGame } from "../../testing/Simulator";
 import Navigation, { HeaderTools } from "./Navigation";
 import {
   resetInputPresentation,
@@ -146,7 +148,7 @@ describe("Navigation", () => {
     const events = screen.getByRole("button", { name: "Events" });
     expect(events).toHaveAccessibleDescription(/Ongoing emergency/);
     expect(events).toHaveAttribute("data-emergency", "true");
-    expect(events.querySelector('[data-concept="forecast"]')).toBeVisible();
+    expect(within(events).getByLabelText("Forecast")).toBeVisible();
     act(() => {
       store.dispatch(markEventsRead());
       store.dispatch(delta({ speed: "NORMAL" }));
@@ -161,7 +163,7 @@ describe("Navigation", () => {
         ),
       );
       expect(events).toHaveAttribute("data-emergency", "true");
-      expect(events.querySelector('[data-concept="forecast"]')).toBeVisible();
+      expect(within(events).getByLabelText("Forecast")).toBeVisible();
     }
     act(() =>
       store.dispatch(
@@ -271,6 +273,54 @@ describe("Navigation", () => {
     for (const name of ["Events", "Scenario"])
       expect(within(header).getByRole("button", { name })).toBeVisible();
     expect(screen.queryByRole("button", { name: "Facilities" })).toBeNull();
+  });
+
+  it("keeps one calendar as the notice clears and puts the countdown inside Scenario", () => {
+    const game = createGame({ scenarioId: 101, seed: 263 });
+    const onToggle = jest.fn();
+    const onEvidence = jest.fn();
+    const summary = (active: boolean) => (
+      <Provider store={store}>
+        <MissionSummary
+          game={game}
+          headerTools={{ openTools: [], onToggle }}
+          activeEvents={
+            active
+              ? [
+                  {
+                    key: "fire",
+                    title: "Wildfire",
+                    throughLabel: "through March",
+                    importance: "CRITICAL",
+                    count: 1,
+                  },
+                ]
+              : []
+          }
+          onEvidence={onEvidence}
+        />
+      </Provider>
+    );
+    const view = render(summary(true));
+    const events = screen.getByRole("button", { name: "Events" });
+    const scenario = screen.getByRole("button", { name: "Scenario" });
+    expect(screen.getAllByRole("button")).toEqual([events, scenario]);
+    expect(within(events).getByLabelText("Forecast")).toBeVisible();
+    fireEvent.click(within(events).getByText("Active: Wildfire"));
+    expect(onEvidence).toHaveBeenCalledWith({
+      card: "EVENTS",
+      eventKey: "fire",
+    });
+    expect(within(scenario).getByLabelText("Goal")).toBeVisible();
+    expect(scenario).toHaveAccessibleDescription(/months left/);
+    fireEvent.click(within(scenario).getByText(/left$/));
+    expect(onToggle).toHaveBeenCalledWith("SCENARIO");
+    act(() => events.focus());
+    view.rerender(summary(false));
+    expect(events).toHaveFocus();
+    expect(events).toHaveTextContent(/^$/);
+    fireEvent.click(events);
+    expect(onToggle).toHaveBeenLastCalledWith("EVENTS");
   });
 
   it("opens the scenario as a tool like the others", () => {
