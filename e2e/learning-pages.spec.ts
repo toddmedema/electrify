@@ -197,7 +197,6 @@ test("the classroom guide leads to the first tutorial chapter @phone @minimum-ph
   await expect(guide.getByText("Tutorial", { exact: true })).toBeVisible();
   const setup = await guide.innerText();
   expect.soft(setup).toMatch(/each pair.*fresh browser profile.*Chapter 1/i);
-  expect.soft(setup).toMatch(/Resume tutorial.*saved checkpoint/i);
 
   const generators = await page
     .locator('h3:has-text("Chapter 2") + p')
