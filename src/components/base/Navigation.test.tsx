@@ -145,7 +145,8 @@ describe("Navigation", () => {
     renderNavigation();
     const events = screen.getByRole("button", { name: "Events" });
     expect(events).toHaveAccessibleDescription(/Ongoing emergency/);
-    expect(screen.getByTestId("events-emergency-icon")).toBeVisible();
+    expect(events).toHaveAttribute("data-emergency", "true");
+    expect(events.querySelector('[data-concept="forecast"]')).toBeVisible();
     act(() => {
       store.dispatch(markEventsRead());
       store.dispatch(delta({ speed: "NORMAL" }));
@@ -159,14 +160,18 @@ describe("Navigation", () => {
           }),
         ),
       );
-      expect(screen.getByTestId("events-emergency-icon")).toBeVisible();
+      expect(events).toHaveAttribute("data-emergency", "true");
+      expect(events.querySelector('[data-concept="forecast"]')).toBeVisible();
     }
     act(() =>
       store.dispatch(
         delta({ date: { ...store.getState().game.date, minute: minute + 20 } }),
       ),
     );
-    expect(screen.queryByTestId("events-emergency-icon")).toBeNull();
+    expect(screen.getByRole("button", { name: "Events" })).toHaveAttribute(
+      "data-emergency",
+      "false",
+    );
     expect(events).not.toHaveAccessibleDescription();
   });
 
@@ -243,7 +248,10 @@ describe("Navigation", () => {
         }),
       );
       renderNavigation();
-      expect(screen.queryByTestId("events-emergency-icon")).toBeNull();
+      expect(screen.getByRole("button", { name: "Events" })).toHaveAttribute(
+        "data-emergency",
+        "false",
+      );
       expect(
         screen.getByRole("button", { name: "Events" }),
       ).toHaveAccessibleDescription("Unread events");
