@@ -134,10 +134,22 @@ test("the landing page opens a prepared current-year grid and supports browser h
       .boundingBox())!;
     const header = (await page.locator(".screenHeaderBar").boundingBox())!;
     const viewport = page.viewportSize()!;
-    expect(header.width).toBeCloseTo(Math.min(viewport.width, 1040), 0);
-    expect(header.x).toBeCloseTo((viewport.width - header.width) / 2, 0);
-    expect(content.x).toBeCloseTo(header.x + 16, 0);
-    expect(content.width).toBeCloseTo(header.width - 32, 0);
+    expect(header.width).toBeCloseTo(viewport.width, 0);
+    expect(header.x).toBeCloseTo(0, 0);
+    const body = page.locator(
+      ".base_main:not([inert]) > .screenPage > .scrollable",
+    );
+    const inset = await body.evaluate((element) => {
+      const style = getComputedStyle(element);
+      const left = parseFloat(style.paddingLeft);
+      const right = parseFloat(style.paddingRight);
+      return {
+        x: element.getBoundingClientRect().x + left,
+        width: element.clientWidth - left - right,
+      };
+    });
+    expect(content.x).toBeCloseTo(inset.x, 0);
+    expect(content.width).toBeCloseTo(inset.width, 0);
     const summary = (await page
       .locator(".dataCenterSetupSummary")
       .boundingBox())!;
