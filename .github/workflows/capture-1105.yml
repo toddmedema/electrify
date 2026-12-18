@@ -1,0 +1,52 @@
+name: Compare PR 1105 headers
+on:
+  push:
+    branches: [codex/capture-1105]
+permissions:
+  actions: read
+  contents: read
+jobs:
+  capture:
+    runs-on: ubuntu-22.04
+    timeout-minutes: 12
+    env:
+      GIT_LFS_SKIP_SMUDGE: "1"
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: ./.github/actions/install
+      - run: npx playwright install --with-deps --only-shell chromium
+      - run: npm run compatibility:generate && npm run icons:generate
+      - uses: actions/download-artifact@v8
+        with:
+          name: web-renderer
+          run-id: 50251850173
+          github-token: ${{ github.token }}
+          path: .tmp/before
+      - name: Capture before
+        run: |
+          E2E_BUILD_DIR=.tmp/before E2E_PORT=3100 node scripts/ci/serve.js &
+          sleep 2
+          npm run shot -- --base-url http://127.0.0.1:3100 --view map --scenario 103 --viewports 1280,390 --name before --delay 2200 --out .tmp/shots
+          for file in .tmp/shots/before-*.png; do
+            echo "Capture $(basename "$file")"
+            base64 -w 4096 "$file" | sed 's/^/PNGDATA /'
+            echo "End capture"
+          done
+      - uses: actions/download-artifact@v8
+        with:
+          name: web-renderer
+          run-id: 50405284881
+          github-token: ${{ github.token }}
+          path: .tmp/after
+      - name: Capture after
+        run: |
+          E2E_BUILD_DIR=.tmp/after E2E_PORT=3101 node scripts/ci/serve.js &
+          sleep 2
+          npm run shot -- --base-url http://127.0.0.1:3101 --view map --scenario 103 --viewports 1280,390 --name after --delay 2200 --out .tmp/shots
+          for file in .tmp/shots/after-*.png; do
+            echo "Capture $(basename "$file")"
+            base64 -w 4096 "$file" | sed 's/^/PNGDATA /'
+            echo "End capture"
+          done

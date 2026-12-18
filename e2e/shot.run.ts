@@ -82,7 +82,7 @@ test("capture", async ({ page, colorScheme }, info) => {
     if (count > 1) note = `  (first of ${count} matches)`;
     png = await matches.first().screenshot(options);
   } else
-    png = await page.screenshot({ ...options, fullPage: request.fullPage });
+    png = await page.screenshot({ ...options, clip: { x: 0, y: 0, width: page.viewportSize()!.width, height: page.viewportSize()!.width > 600 ? 158 : 245 } });
 
   await fs.writeFile(file, png);
   // PNG header: width and height are the first two big-endian words after the signature.
