@@ -5,7 +5,6 @@
 }
 
 .territoryMapWeather {
-  --map-weather-cloud: #536e84;
   --map-weather-rain: #376589c7;
   --map-weather-snow-rim: #24405a96;
   --map-weather-wind: #477697b3;
@@ -20,7 +19,6 @@
     --map-weather-motion: running;
   }
   &[data-weather-theme="dark"] {
-    --map-weather-cloud: #8297ae;
     --map-weather-rain: #b3d7f0ce;
     --map-weather-snow-rim: #1024369e;
     --map-weather-wind: #bddcf4bd;
@@ -115,18 +113,15 @@
 
 .mapWeatherClouds {
   background-size: 1280px 960px;
-  background-image:
-    radial-gradient(
-      ellipse 36% 48% at 26% 31%,
-      color-mix(in srgb, var(--map-weather-cloud) 24%, transparent) 5%,
-      transparent 62%
-    ),
-    radial-gradient(
-      ellipse 35% 51% at 77% 66%,
-      color-mix(in srgb, var(--map-weather-cloud) 20%, transparent) 8%,
-      transparent 58%
-    );
   animation: mapWeatherCloudDrift 28s ease-in-out -7s infinite alternate;
+
+  > span {
+    position: absolute;
+    inset: 0;
+    background-position: inherit;
+    background-size: inherit;
+    transition: opacity 320ms ease-out;
+  }
 }
 
 .mapWeatherRain {
@@ -205,22 +200,6 @@
 .territoryMapWeather[data-weather-quality="high"] {
   .mapWeatherClouds {
     background-size: 1170px 876px;
-    background-image:
-      radial-gradient(
-        ellipse 33% 38% at 25% 31%,
-        color-mix(in srgb, var(--map-weather-cloud) 23%, transparent),
-        transparent 89%
-      ),
-      radial-gradient(
-        ellipse 22% 30% at 37% 25%,
-        color-mix(in srgb, var(--map-weather-cloud) 13%, transparent),
-        transparent 93%
-      ),
-      radial-gradient(
-        ellipse 38% 27% at 75% 70%,
-        color-mix(in srgb, var(--map-weather-cloud) 19%, transparent),
-        transparent 91%
-      );
   }
 
   .mapWeatherRain {
@@ -341,6 +320,7 @@
     animation-play-state: paused;
 
     &,
+    &.mapWeatherClouds > span,
     &[data-weather-visible="false"] {
       transition: none;
     }
