@@ -34,6 +34,19 @@ const front: Formation[] = [
   [423, 339, 119, 56],
 ];
 
+// These rows slope together after projection. Leave room for the outer
+// tips to rise and fall without crossing the repeat boundary.
+const snowBands: Formation[] = [
+  [130, 121, 83, 23],
+  [283, 128, 114, 36],
+  [456, 118, 91, 26],
+  [114, 238, 91, 39],
+  [262, 224, 102, 32],
+  [412, 227, 117, 41],
+  [302, 344, 98, 26],
+  [465, 350, 98, 38],
+];
+
 type Cloud = "broken" | "banks" | "rain" | "snow";
 
 // Leave a clear gutter even when the map scales the repeat down.
@@ -53,7 +66,7 @@ function texture(kind: Cloud, formations: Formation[]) {
   const snow = kind === "snow";
   const broken = kind === "broken";
   const shade = rain ? "#173152" : snow ? "#6799bf" : "#415e79";
-  const light = snow ? "#ddf6ff" : "#fff";
+  const light = snow ? "#eefaff" : "#fff";
   let seed = 411;
   const scatter = () => {
     seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0;
@@ -62,26 +75,39 @@ function texture(kind: Cloud, formations: Formation[]) {
   let shadows = "";
   let tops = "";
   for (const [x, y, w, h] of formations) {
-    shadows += ellipse(x, y + h * 0.22, w, h);
+    shadows += ellipse(x, y + h * 0.22, w, h * (snow ? 0.65 : 1));
     for (let i = 0; i < 15; i++) {
-      const u = scatter() * 1.6 - 0.8;
+      const u = snow ? (i + scatter()) * 0.12 - 0.9 : scatter() * 1.6 - 0.8;
       const cx = x + u * w;
-      const cy = y + h * ((scatter() - 0.5) * 0.75 - u * (rain ? 0.55 : 0.3));
-      const rx = w * (0.13 + scatter() * 0.25) * (snow ? 1.55 : 1);
-      const ry = h * (0.24 + scatter() * 0.37) * (snow ? 0.39 : 1);
+      const cy =
+        y + h * ((scatter() - 0.5) * 0.75 - u * (rain ? 0.55 : snow ? 0 : 0.3));
+      const rx = w * (0.11 + scatter() * 0.2) * (snow ? 1.85 : 1);
+      const ry = h * (0.19 + scatter() * 0.3) * (snow ? 0.55 : 1);
       shadows += ellipse(cx, cy + h * 0.17, rx, ry);
       const crest = cy - h * (rain ? 0.38 : 0.1);
       tops += ellipse(cx, crest, rx, ry);
-      tops += ellipse(cx + rx * 0.59, crest - ry * 0.62, rx * 0.47, ry * 0.57);
+      const fragment = 0.25 + Math.abs(u) * 0.25;
+      tops += ellipse(
+        cx + rx * u,
+        crest - ry * (1 + u * 0.45),
+        rx * fragment,
+        ry * fragment,
+      );
     }
   }
   const gradient = (id: string, color: string, opacity: number) =>
-    `<radialGradient id="${id}"><stop stop-color="${color}" stop-opacity="${opacity}"/><stop offset="1" stop-color="${color}" stop-opacity="0"/></radialGradient>`;
+    `<radialGradient id="${id}">
+      <stop stop-color="${color}" stop-opacity="${opacity}"/>
+      ${id === "top" ? `<stop offset=".52" stop-color="${color}" stop-opacity="${opacity * 0.75}"/>` : ""}
+      <stop offset="1" stop-color="${color}" stop-opacity="0"/>
+    </radialGradient>`;
   const svg = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 600 450">
     ${gradient("shade", shade, rain ? 0.95 : 0.56)}
-    ${gradient("top", light, rain ? 0.56 : broken ? 1 : 0.73)}
-    <g fill="url(#shade)">${shadows}</g>
-    <g fill="url(#top)">${tops}</g>
+    ${gradient("top", light, rain ? 0.56 : broken || snow ? 1 : 0.68)}
+    <g${snow ? ' transform="matrix(1 -.28 0 1 0 84)"' : ""}>
+      <g fill="url(#shade)">${shadows}</g>
+      <g fill="url(#top)">${tops}</g>
+    </g>
   </svg>`;
   return `url("data:image/svg+xml,${encodeURIComponent(svg)}")`;
 }
@@ -90,5 +116,5 @@ export const cloudTextures = {
   broken: texture("broken", fair),
   banks: texture("banks", banks),
   rain: texture("rain", front),
-  snow: texture("snow", banks),
+  snow: texture("snow", snowBands),
 };
