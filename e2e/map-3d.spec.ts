@@ -1072,6 +1072,58 @@ test("desktop wheel zoom keeps the pointer anchored in every rendered frame", as
   }
 });
 
+test("cloud repeats fade at their edges and leave the space outside SF unpainted", async ({
+  page,
+}) => {
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  await page.addInitScript(() =>
+    localStorage.setItem("highQualityGraphics", "true"),
+  );
+  const { map } = await startPausedMap(page, "dark", "ready", 100);
+  const weather = map.locator(".territoryMapWeather");
+  await expect(weather).toHaveAttribute("data-weather-quality", "high");
+  // Isolate a stationary cloud cell over black. Its edges cross the board center.
+  await page.addStyleTag({
+    content: `
+    .territoryMapWeather {
+      z-index: 999; background: black; width: 240px; height: 180px;
+      --map-weather-scale: 1; --map-weather-offset-x: 0px; --map-weather-offset-y: 0px;
+    }
+    .mapWeatherRain, .mapWeatherSnow { display: none }
+    .mapWeatherClouds {
+      animation: none !important; visibility: visible !important; opacity: 1 !important;
+      background-size: 120px 90px !important;
+      background-position: calc(50% + 60px) calc(50% + 45px) !important;
+    }`,
+  });
+  const capture = () => weather.screenshot({ scale: "css" });
+  const painted = await capture();
+  await weather.evaluate((el) =>
+    el.style.setProperty("--map-weather-offset-x", "10000px"),
+  );
+  const outside = await capture();
+  await weather
+    .locator(".mapWeatherClouds")
+    .evaluate((el) => (el.style.display = "none"));
+  const black = await capture();
+  expect(painted.equals(black), "clouds visible inside SF").toBe(false);
+  expect
+    .soft(outside.equals(black), "no cloud glow beyond the board")
+    .toBe(true);
+  const edge = await page.evaluate(async (base64) => {
+    const image = new Image();
+    image.src = "data:image/png;base64," + base64;
+    await image.decode();
+    const ctx = document.createElement("canvas").getContext("2d")!;
+    ctx.canvas.height = image.height;
+    ctx.drawImage(image, 0, 0);
+    const strip = (x: number, y: number, w: number, h: number) =>
+      ctx.getImageData(x, y, w, h).data.filter((_, i) => i % 4 === 2);
+    return Math.max(...strip(119, 0, 2, 180), ...strip(0, 89, 240, 2));
+  }, painted.toString("base64"));
+  expect(edge, "cloud tint on repeat boundaries").toBe(0);
+});
+
 test("weather textures stay anchored to the terrain through zoom and pan", async ({
   page,
 }, info) => {
