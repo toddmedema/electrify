@@ -584,7 +584,7 @@ test("neighboring lake tiles share wide basin edges without adding river ports",
   east.visibilityDistance = 3;
   const { builder, terrain } = setup();
   const tiles = [west.tile, east.tile];
-  const instances = builder.build([west, east], tiles, [], 0, "run");
+  builder.build([west, east], tiles, [], 0, "run");
   expect(terrain).toHaveBeenNthCalledWith(
     1,
     "lake",
@@ -595,21 +595,35 @@ test("neighboring lake tiles share wide basin edges without adding river ports",
     "lake",
     expect.objectContaining({ adjacentEdges: 1 << 4, ports: [] }),
   );
-  const sample = (instance: MapInstance, corner: number) =>
-    ((instance.lakeFog! - 1) >> (corner * 4)) & 15;
-  // The two sides of the same join must read the same fog on both corners.
-  expect(sample(instances[0], 1)).toBe(8);
-  expect(sample(instances[0], 1)).toBe(sample(instances[1], 5));
-  expect(sample(instances[0], 2)).toBe(sample(instances[1], 4));
-  const revealed = builder.build(
-    [west, { ...east, visibilityDistance: 1 }],
-    tiles,
-    [],
-    0,
-    "run",
-  );
-  expect(sample(revealed[0], 1)).toBe(3);
 });
+
+test.each(["lake", "ocean"] as const)(
+  "%s fog agrees across a shared edge as visibility changes",
+  (terrain) => {
+    const west = view();
+    west.tile = { ...west.tile, terrain };
+    const east = view(1);
+    east.tile = { ...east.tile, terrain };
+    east.visibilityDistance = 3;
+    const { builder } = setup();
+    const tiles = [west.tile, east.tile];
+    const instances = builder.build([west, east], tiles, [], 0, "run");
+    const sample = (instance: MapInstance, corner: number) =>
+      ((instance.lakeFog! - 1) >> (corner * 4)) & 15;
+    // The two sides of the same join must read the same fog on both corners.
+    expect(sample(instances[0], 1)).toBe(8);
+    expect(sample(instances[0], 1)).toBe(sample(instances[1], 5));
+    expect(sample(instances[0], 2)).toBe(sample(instances[1], 4));
+    const revealed = builder.build(
+      [west, { ...east, visibilityDistance: 1 }],
+      tiles,
+      [],
+      0,
+      "run",
+    );
+    expect(sample(revealed[0], 1)).toBe(3);
+  },
+);
 
 test("a wildfire follows raised terrain and joins only adjacent active fuel", () => {
   const burning = { ground: "burning", condition: "Wildfire burning" } as const;
