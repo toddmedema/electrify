@@ -290,6 +290,27 @@ test("two browsers can start, rejoin and resume a shared game through TURN (simu
     await expect(clock(guest)).toBeVisible();
     expect(fixture.seatId(guest)).toBe(guestSeat);
     expect(fixture.hostSeat(guest)).toBe(hostSeat);
+    const recovered = "A reconnected clock accepts the host's pending consent";
+    await test.step(recovered, async () => {
+      const slow = (player: Page) =>
+        clock(player).getByRole("button", { name: "slow speed", exact: true });
+      await expect(clock(guest)).toHaveAttribute("data-resume", "true");
+      await slow(guest).click();
+      await expect(clock(guest)).not.toHaveAttribute("data-resume", "true");
+      await expect(slow(guest)).toHaveAttribute("aria-pressed", "true");
+      await expect(clock(page)).toHaveAttribute(
+        "data-themed-tooltip",
+        /disconnected/i,
+      );
+      await expect(clock(page)).toHaveAttribute("data-resume", "true");
+      await expect(slow(page)).toBeEnabled();
+      await expect(slow(page)).toHaveAttribute("aria-pressed", "true");
+      await settleSharedClock([page, guest], "SLOW", 20_000);
+      await testInfo.attach(`repair-proof:${recovered}`, {
+        body: "passed",
+        contentType: "text/plain",
+      });
+    });
     await saveAndResume(page, guest, fixture);
   } catch (error) {
     await attachOperations(testInfo, fixture, page);
