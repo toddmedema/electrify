@@ -636,11 +636,24 @@ test("Map tools reopen at the scroll position the player left", async ({
   await startGame(page, "light");
   for (const [nav, pane] of [
     ["#insightsNav", "#insightsPane"],
-    ["#eventsNav", "#eventsPane"],
     ["#fleetNav", "#facilitiesPane"],
     ["#scenarioNav", "#scenarioPane"],
     ["#agreementsNav", "#agreementsPane"],
+    ["#eventsNav", "#eventsPane"],
   ] as const) {
+    if (nav === "#eventsNav") {
+      // A named notice explicitly jumps to its card. Keep that card in the
+      // list but put a cash warning in the header to exercise plain navigation.
+      await editSavedGame(page, ({ game }) => {
+        game.lowCashWarningMonth = game.date.monthsElapsed;
+        for (const tick of game.timeline) tick.cash = -100;
+      });
+      await page.reload();
+      await page.getByRole("button", { name: "Continue", exact: true }).click();
+      await expect(page.locator(".missionRiskButton")).toContainText(
+        "Check finances",
+      );
+    }
     await page.locator(nav).click();
     const scroller = page.locator(`${pane} .scrollable`).first();
     // Insights renders a placeholder until its forecast arrives.
@@ -775,10 +788,37 @@ for (const theme of ["light", "dark"] as const) {
         testInfo.project.use.hasTouch ? 44 : 40,
       );
       await expect(control).toBeInViewport({ ratio: 1 });
-      if (page.viewportSize()!.width < 600) {
-        const grid = (await page.locator(".gridStatusButton").boundingBox())!;
-        expect(box.x).toBeGreaterThanOrEqual(grid.x + grid.width);
-        expect(box.y + box.height / 2).toBeCloseTo(grid.y + grid.height / 2, 0);
+    }
+    if (page.viewportSize()!.width < 600) {
+      // Read one frame so a forecast arriving between measurements can't
+      // combine a compact grid with a second-row calendar.
+      const { grid, calendar, scenario, stacked } = await page
+        .locator("#appbar")
+        .evaluate((bar) => {
+          const rect = (selector: string) =>
+            bar.querySelector(selector)!.getBoundingClientRect().toJSON();
+          return {
+            grid: rect(".gridStatusButton"),
+            calendar: rect("#eventsNav"),
+            scenario: rect("#scenarioNav"),
+            stacked: !!bar.querySelector(".missionRiskButton"),
+          };
+        });
+      expect(scenario.x).toBeGreaterThanOrEqual(calendar.right);
+      for (const box of [calendar, scenario]) {
+        if (stacked) {
+          expect(box.y).toBeGreaterThanOrEqual(grid.bottom);
+          expect(box.y + box.height / 2).toBeCloseTo(
+            calendar.y + calendar.height / 2,
+            0,
+          );
+        } else {
+          expect(box.x).toBeGreaterThanOrEqual(grid.right);
+          expect(box.y + box.height / 2).toBeCloseTo(
+            grid.y + grid.height / 2,
+            0,
+          );
+        }
       }
     }
     const labels = ["Fleet", "Build", "Trade", "Programs", "Insights"];

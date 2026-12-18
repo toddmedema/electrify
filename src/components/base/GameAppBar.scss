@@ -72,6 +72,14 @@
   }
 }
 
+// Give the term the space left after the grid and calendar, even on a
+// single-row toolbar with both reserve and shortage warnings.
+#appbar.appbarSingleRow
+  .gameStatusTools
+  .mapScenarioStatus.missionSummaryMonths {
+  flex-shrink: 1;
+}
+
 #appbar .gameStatusTools .missionRiskButton {
   margin-inline-start: 0;
 }
