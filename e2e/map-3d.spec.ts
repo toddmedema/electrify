@@ -1090,6 +1090,8 @@ test("cloud repeats fade at their edges and leave the space outside SF unpainted
       --map-weather-scale: 1; --map-weather-offset-x: 0px; --map-weather-offset-y: 0px;
     }
     .mapWeatherRain, .mapWeatherSnow { display: none }
+    /* Exercise the edges of every cloud texture, regardless of opening weather. */
+    .mapWeatherClouds > span { opacity: 1 !important; }
     .mapWeatherClouds {
       animation: none !important; visibility: visible !important; opacity: 1 !important;
       background-size: 120px 90px !important;
