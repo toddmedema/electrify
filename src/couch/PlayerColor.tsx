@@ -1,21 +1,17 @@
-import type { ReactNode } from "react";
+import { createContext, useContext, type ReactNode } from "react";
 import { useTheme } from "@mui/material/styles";
+import type { UtilityColors } from "../data/UtilityLogos";
+import { playerColor } from "../components/base/PlayerColor";
 
-/** Colors follow the campaign seat, including after a controller is replaced. */
-const playerPalette = new Map([
-  ["local-p1", { light: "#6539a5", dark: "#c6a3ff" }], // violet
-  ["local-p2", { light: "#973e14", dark: "#ff9e69" }], // copper
-  ["local-p3", { light: "#92277a", dark: "#f094d8" }], // magenta
-  ["local-p4", { light: "#705a00", dark: "#efd263" }], // gold
-]);
+export const CouchColors = createContext<UtilityColors | undefined>(undefined);
 
-export function couchPlayerColor(
-  seatId: string | undefined,
-  mode: "light" | "dark",
-): string | undefined {
-  return seatId === undefined ? undefined : playerPalette.get(seatId)?.[mode];
+export function useCouchPlayerColor(seatId?: string) {
+  const colors = useContext(CouchColors);
+  const mode = useTheme().palette.mode;
+  return seatId && /^local-p[1-4]$/.test(seatId)
+    ? playerColor(mode, 0, seatId, colors?.[seatId])
+    : undefined;
 }
-
 export function CouchPlayerText({
   seatId,
   children,
@@ -27,7 +23,7 @@ export function CouchPlayerText({
   className?: string;
   useSeatColor?: boolean;
 }) {
-  const color = couchPlayerColor(seatId, useTheme().palette.mode);
+  const color = useCouchPlayerColor(seatId);
   return color || className ? (
     <span
       className={className}

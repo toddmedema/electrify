@@ -2342,6 +2342,7 @@ export const gameSlice = createSlice({
         return {
           ...cloneDeep(initialGame),
           difficulty: state.difficulty,
+          ...(state.utilityColor && { utilityColor: state.utilityColor }),
           ...(state.utilityLogo && { utilityLogo: state.utilityLogo }),
           scenarioId: LEGACY_CAMPAIGN_ID,
           startingYear: LEGACY_GENERATIONS[0].startYear,
@@ -2504,12 +2505,14 @@ export function startLegacyCampaign(
   difficulty: DifficultyType,
   utilityLogo?: GameType["utilityLogo"],
   continueMusic?: boolean,
+  utilityColor?: GameType["utilityColor"],
 ): void {
   dispatch(quit(continueMusic ? { continueMusic } : undefined));
   dispatch(
     delta({
       difficulty,
       customScenario: undefined,
+      ...(utilityColor && { utilityColor }),
       ...(utilityLogo && { utilityLogo }),
     }),
   );
@@ -4173,6 +4176,7 @@ export function launchCustomScenario(
   dispatch: AppDispatch,
   scenario: ScenarioType,
   difficulty: DifficultyType,
+  branding?: Pick<GameType, "utilityLogo" | "utilityColor">,
 ) {
   if (
     scenario.rules !== undefined ||
@@ -4184,7 +4188,7 @@ export function launchCustomScenario(
       "This mod's runtime snapshot is invalid. Reimport a valid package before playing.",
     );
   dispatch(quit());
-  dispatch(delta({ difficulty }));
+  dispatch(delta({ difficulty, ...branding }));
   dispatch(delta({ scenarioId: CUSTOM_SCENARIO_ID, customScenario: scenario }));
   dispatch(start(CUSTOM_SCENARIO_ID));
 }

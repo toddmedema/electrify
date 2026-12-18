@@ -7,8 +7,9 @@ import { QuestionMarkIcon } from "@phosphor-icons/react/dist/csr/QuestionMark";
 import AppIcon from "./AppIcon";
 import {
   UTILITY_LOGOS,
+  UTILITY_COLORS,
+  type UtilityColor,
   isUtilityLogo,
-  utilityLogoName,
   type UtilityLogoId,
 } from "../../data/UtilityLogos";
 
@@ -21,18 +22,25 @@ const sortedLogos = UTILITY_LOGOS.toSorted((a, b) =>
 
 function Choice({
   logo,
+  swatch,
   color,
   selected = false,
   taken = false,
 }: {
   logo?: UtilityLogoId;
+  swatch?: boolean;
   color: string;
   selected?: boolean;
   taken?: boolean;
 }) {
   return (
     <span className="utilityLogoChoice">
-      {logo ? (
+      {swatch ? (
+        <span
+          className="utilityColorSwatch"
+          style={{ backgroundColor: color }}
+        />
+      ) : logo ? (
         <UtilityLogoIcon logo={logo} color={color} />
       ) : (
         <AppIcon
@@ -99,46 +107,61 @@ function handleGridKeyDown(event: KeyboardEvent<HTMLUListElement>) {
   if (next !== undefined) options[next]?.focus();
 }
 
-export default function UtilityLogoPicker({
-  logo,
-  color,
+type Owner = { name: string; color: string };
+function Picker<T extends string>({
+  label,
+  options,
+  value,
   onChange,
-  taken,
   disabled,
-  label = "Company logo",
+  taken,
+  automatic,
+  color,
+  swatch = false,
 }: {
-  logo?: UtilityLogoId;
-  color?: string;
-  onChange: (logo: UtilityLogoId | null) => void;
-  taken?: ReadonlyMap<UtilityLogoId, { name: string; color: string }>;
+  label: string;
+  options: readonly { id: T; name: string }[];
+  value?: T;
+  onChange: (value: T | null) => void;
   disabled?: boolean;
-  label?: string;
+  taken?: ReadonlyMap<T, Owner>;
+  automatic: string;
+  color: (value?: T) => string;
+  swatch?: boolean;
 }) {
-  const mode = useTheme().palette.mode;
-  const ownColor = color ?? playerColor(mode, 0);
+  const name = options.find((option) => option.id === value)?.name ?? automatic;
+  function choice(id?: T, menu = false) {
+    const owner = id ? taken?.get(id) : undefined;
+    return (
+      <Choice
+        logo={!swatch && isUtilityLogo(id) ? id : undefined}
+        swatch={swatch && (!!id || !menu)}
+        color={owner?.color ?? color(id)}
+        selected={menu && id === value}
+        taken={!!owner}
+      />
+    );
+  }
   return (
     <FormControl size="small" className="utilityLogoPicker" disabled={disabled}>
       <InputLabel>{label}</InputLabel>
-      <Select
+      <Select<string>
         label={label}
-        value={logo ?? "random"}
-        onChange={({ target: { value } }) =>
-          onChange(isUtilityLogo(value) ? value : null)
+        value={value ?? "random"}
+        onChange={({ target }) =>
+          onChange(
+            options.find((option) => option.id === target.value)?.id ?? null,
+          )
         }
-        renderValue={(value) => (
-          <Choice
-            logo={isUtilityLogo(value) ? value : undefined}
-            color={ownColor}
-          />
-        )}
-        SelectDisplayProps={{
-          "aria-label": `${label}: ${logo ? utilityLogoName(logo) : "Random"}`,
-        }}
+        renderValue={() => choice(value)}
+        SelectDisplayProps={{ "aria-label": label + ": " + name, title: name }}
         MenuProps={{
           slotProps: {
             paper: { sx: { maxHeight: 320 } },
             list: {
-              className: "utilityLogoGrid",
+              className: swatch
+                ? "utilityLogoGrid utilityColorGrid"
+                : "utilityLogoGrid",
               "aria-label": label,
               disabledItemsFocusable: true,
               onKeyDownCapture: handleGridKeyDown,
@@ -149,12 +172,16 @@ export default function UtilityLogoPicker({
         <MenuItem
           value="random"
           className="utilityLogoOption utilityLogoRandomOption"
-          aria-label="Random"
+          aria-label={automatic}
         >
-          <Choice color={ownColor} selected={!logo} />
-          <span className="srOnly utilityLogoName">Random</span>
+          {choice(undefined, true)}
+          <span
+            className={swatch ? "utilityColorName" : "srOnly utilityLogoName"}
+          >
+            {automatic}
+          </span>
         </MenuItem>
-        {sortedLogos.map(({ id }) => {
+        {options.map(({ id, name }) => {
           const owner = taken?.get(id);
           return (
             <MenuItem
@@ -162,25 +189,72 @@ export default function UtilityLogoPicker({
               value={id}
               disabled={!!owner}
               className="utilityLogoOption"
-              aria-label={
-                owner
-                  ? `${utilityLogoName(id)} · Taken by ${owner.name}`
-                  : utilityLogoName(id)
-              }
+              aria-label={owner ? name + " · Taken by " + owner.name : name}
             >
-              <Choice
-                logo={id}
-                color={owner?.color ?? ownColor}
-                selected={logo === id}
-                taken={!!owner}
-              />
-              <span className="srOnly utilityLogoName">
-                {utilityLogoName(id)}
+              {choice(id, true)}
+              <span
+                className={
+                  swatch ? "utilityColorName" : "srOnly utilityLogoName"
+                }
+              >
+                {name}
               </span>
             </MenuItem>
           );
         })}
       </Select>
     </FormControl>
+  );
+}
+const colors = UTILITY_COLORS.map((id) => ({ id, name: id }));
+export default function UtilityLogoPicker({
+  logo,
+  color,
+  onChange,
+  taken,
+  disabled,
+  label = "Company logo",
+  utilityColor,
+  onColor,
+  takenColors,
+}: {
+  logo?: UtilityLogoId;
+  color?: string;
+  onChange: (logo: UtilityLogoId | null) => void;
+  taken?: ReadonlyMap<UtilityLogoId, Owner>;
+  disabled?: boolean;
+  label?: string;
+  utilityColor?: UtilityColor;
+  onColor?: (color: UtilityColor | null) => void;
+  takenColors?: ReadonlyMap<UtilityColor, Owner>;
+}) {
+  const mode = useTheme().palette.mode;
+  const ownColor = color ?? playerColor(mode, 0, undefined, utilityColor);
+  return (
+    <div className="utilityPickers">
+      <Picker
+        label={label}
+        options={sortedLogos}
+        value={logo}
+        onChange={onChange}
+        taken={taken}
+        disabled={disabled}
+        automatic="Random"
+        color={() => ownColor}
+      />
+      {onColor && (
+        <Picker
+          label="Player color"
+          options={colors}
+          value={utilityColor}
+          onChange={onColor}
+          taken={takenColors}
+          disabled={disabled}
+          automatic="Auto"
+          swatch
+          color={(id) => (id ? playerColor(mode, 0, undefined, id) : ownColor)}
+        />
+      )}
+    </div>
   );
 }

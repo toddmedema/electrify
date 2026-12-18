@@ -30,7 +30,7 @@ export const mapDispatchToProps = (dispatch: AppDispatch): DispatchProps => {
       });
     },
     onRetry: (victory: VictoryType) => {
-      const { utilityLogo, multiplayer } = store.getState().game;
+      const { utilityLogo, utilityColor, multiplayer } = store.getState().game;
       const continueMusic = !multiplayer;
       void runSaveTransition(() => {
         dispatch(victoryClose());
@@ -40,6 +40,7 @@ export const mapDispatchToProps = (dispatch: AppDispatch): DispatchProps => {
             victory.difficulty,
             utilityLogo,
             continueMusic,
+            utilityColor,
           );
           return;
         }
@@ -47,6 +48,7 @@ export const mapDispatchToProps = (dispatch: AppDispatch): DispatchProps => {
         dispatch(
           delta({
             difficulty: victory.difficulty,
+            ...(utilityColor && { utilityColor }),
             ...(utilityLogo && { utilityLogo }),
           }),
         );

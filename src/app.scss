@@ -6283,6 +6283,18 @@ html:is(:not([data-touch-input="true"]), [data-controller-input="true"])
   z-index: 2100;
 }
 
+.utilityPickers {
+  display: flex;
+  gap: 8px;
+  width: 100%;
+  max-width: 16rem;
+  min-width: 0;
+}
+.utilityColorSwatch {
+  width: 28px;
+  height: 28px;
+  border-radius: 50%;
+}
 .utilityLogoPicker {
   width: 100%;
   max-width: 16rem;
@@ -6300,7 +6312,7 @@ html:is(:not([data-touch-input="true"]), [data-controller-input="true"])
   pointer-events: none;
 }
 
-.scenarioStartControls .utilityLogoPicker {
+.scenarioStartControls .utilityPickers {
   justify-self: center;
   max-width: 320px;
 }
@@ -6338,6 +6350,15 @@ html:is(:not([data-touch-input="true"]), [data-controller-input="true"])
   }
 }
 
+.utilityColorGrid .utilityLogoOption.MuiMenuItem-root {
+  flex-direction: column;
+  .utilityLogoChoice {
+    height: 36px;
+  }
+  .utilityColorName {
+    font-size: 0.875rem;
+  }
+}
 .utilityLogoRandomOption.MuiMenuItem-root {
   grid-column: 1 / -1;
   width: 100%;

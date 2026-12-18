@@ -4,8 +4,15 @@ import type { DesktopInputFrame } from "../Desktop";
 import type { Seat } from "../multiplayer/Types";
 import ControllerGlyph from "../desktop/ControllerGlyph";
 import UtilityLogoIcon from "../components/base/UtilityLogoIcon";
-import { UTILITY_LOGOS, type UtilityLogoId } from "../data/UtilityLogos";
-import { couchPlayerColor, CouchPlayerText } from "./PlayerColor";
+import {
+  assignUtilityColors,
+  UTILITY_COLORS,
+  type UtilityColor,
+  UTILITY_LOGOS,
+  type UtilityLogoId,
+} from "../data/UtilityLogos";
+import { playerColor } from "../components/base/PlayerColor";
+import { CouchPlayerText } from "./PlayerColor";
 
 export const JOIN_HOLD_MS = 1000;
 export const ROSTER_ADVANCE_MS = 960;
@@ -28,6 +35,7 @@ export function JoinRoster({
   advancing,
   complete,
   onPick,
+  onColor,
 }: {
   seats: Seat[];
   joined: Record<string, string>;
@@ -36,8 +44,10 @@ export function JoinRoster({
   cursors: Readonly<Record<string, number>>;
   advancing: boolean;
   complete: boolean;
+  onColor: (seatId: string, color: UtilityColor) => void;
   onPick: (seatId: string, logo?: UtilityLogoId) => void;
 }) {
+  const colors = assignUtilityColors(seats);
   const mode = useTheme().palette.mode;
   const unassigned = devices.filter(
     (device) =>
@@ -55,7 +65,7 @@ export function JoinRoster({
         data-complete={complete || undefined}
       >
         {seats.map((seat, index) => {
-          const color = couchPlayerColor(seat.id, mode);
+          const color = playerColor(mode, index, seat.id, colors[seat.id]);
           const cursor = logoCursor(seats, seat, cursors[seat.id] ?? index);
           const binding = joined[seat.id];
           const pending = joining[seat.id];
@@ -105,43 +115,93 @@ export function JoinRoster({
                   <Typography variant="body2" className="couchLogoPrompt">
                     {seat.utilityLogo ? "Logo selected" : "Choose a logo"}
                   </Typography>
-                  <div
-                    className="couchLogoGrid"
-                    role="group"
-                    aria-label={`P${index + 1} logo`}
-                  >
-                    {UTILITY_LOGOS.map(({ id, name }, logoIndex) => {
-                      const selected = seat.utilityLogo === id;
-                      const owner = seats.find(
-                        (other) =>
-                          other.id !== seat.id && other.utilityLogo === id,
-                      );
-                      return (
-                        <Button
-                          key={id}
-                          variant={selected ? "contained" : "outlined"}
-                          aria-label={name}
-                          aria-pressed={selected}
-                          disabled={!!owner}
-                          data-couch-cursor={
-                            !seat.utilityLogo && cursor === logoIndex
-                              ? "true"
-                              : undefined
-                          }
-                          onClick={() =>
-                            onPick(seat.id, selected ? undefined : id)
-                          }
-                        >
-                          <UtilityLogoIcon
-                            logo={id}
-                            color={
-                              owner ? couchPlayerColor(owner.id, mode) : color
+                  <div className="couchBranding">
+                    <div
+                      className="couchLogoGrid"
+                      role="group"
+                      aria-label={`P${index + 1} logo`}
+                    >
+                      {UTILITY_LOGOS.map(({ id, name }, logoIndex) => {
+                        const selected = seat.utilityLogo === id;
+                        const owner = seats.find(
+                          (other) =>
+                            other.id !== seat.id && other.utilityLogo === id,
+                        );
+                        return (
+                          <Button
+                            key={id}
+                            variant={selected ? "contained" : "outlined"}
+                            aria-label={name}
+                            aria-pressed={selected}
+                            disabled={!!owner}
+                            data-couch-cursor={
+                              !seat.utilityLogo && cursor === logoIndex
+                                ? "true"
+                                : undefined
                             }
+                            onClick={() =>
+                              onPick(seat.id, selected ? undefined : id)
+                            }
+                          >
+                            <UtilityLogoIcon
+                              logo={id}
+                              color={
+                                owner
+                                  ? playerColor(
+                                      mode,
+                                      0,
+                                      owner.id,
+                                      colors[owner.id],
+                                    )
+                                  : color
+                              }
+                            />
+                          </Button>
+                        );
+                      })}
+                    </div>
+                    <div
+                      className="couchLogoGrid couchColorGrid"
+                      role="group"
+                      aria-label={`P${index + 1} color`}
+                    >
+                      {UTILITY_COLORS.map((choice) => (
+                        <Button
+                          key={choice}
+                          variant="outlined"
+                          aria-label={choice}
+                          aria-pressed={colors[seat.id] === choice}
+                          disabled={seats.some(
+                            (other) =>
+                              other.id !== seat.id &&
+                              other.utilityColor === choice,
+                          )}
+                          onClick={() => onColor(seat.id, choice)}
+                        >
+                          <span
+                            className="utilityColorSwatch"
+                            style={{
+                              backgroundColor: playerColor(
+                                mode,
+                                0,
+                                undefined,
+                                choice,
+                              ),
+                            }}
                           />
                         </Button>
-                      );
-                    })}
+                      ))}
+                    </div>
                   </div>
+                  <Typography variant="body2">
+                    <ControllerGlyph
+                      glyph={device.glyphs.previousPane ?? { label: "LB" }}
+                    />{" "}
+                    Color{" "}
+                    <ControllerGlyph
+                      glyph={device.glyphs.nextPane ?? { label: "RB" }}
+                    />
+                  </Typography>
                 </>
               ) : (
                 <Typography className="couchJoinHint">

@@ -4,6 +4,10 @@ import {
   isUtilityLogo,
   updateUtilityLogoClaim,
   validUtilityLogoClaims,
+  validUtilityColors,
+  isUtilityColor,
+  type UtilityColor,
+  type UtilityColors,
   type UtilityLogoClaims,
   type UtilityLogoId,
 } from "../data/UtilityLogos";
@@ -123,9 +127,10 @@ export const CONNECTION_LOST = "Connection to the host was interrupted.";
  * refused command. Native lobby errors come only from its connection failures. */
 export const isConnectionLoss = (error?: string, lobbyError?: string) =>
   error === CONNECTION_LOST || (!error && !!lobbyError);
+const COLOR_TAKEN = "That color is already taken.";
 const UTILITY_LOGO_TAKEN = "That logo is already taken.";
 const UTILITY_LOGO_LOCKED =
-  "Your logo is locked while you're ready or starting.";
+  "Your logo and color are locked while you're ready or starting.";
 const UTILITY_LOGO_TIMEOUT_MS = 6000;
 
 export interface SessionState {
@@ -145,6 +150,7 @@ export interface SessionState {
   /** Validated, detached scenario; never written into the installed library. */
   scenarioSnapshot?: ScenarioType;
   pendingCampaign?: PendingCampaign;
+  utilityColors?: UtilityColors;
   utilityLogos?: UtilityLogoClaims;
   utilityLogoError?: string;
   utilityLogoRequest?: string;
@@ -419,11 +425,18 @@ export class MultiplayerSession {
       const remaining = Object.entries(oldClaims ?? {}).filter(([id]) =>
         memberIds.has(id),
       );
+      const colors = brandingChanged ? undefined : this.state.utilityColors;
+      const remainingColors = Object.entries(colors ?? {}).filter(([id]) =>
+        memberIds.has(id),
+      );
       const removedClaim =
+        remainingColors.length !== Object.keys(colors ?? {}).length ||
         remaining.length !== Object.keys(oldClaims ?? {}).length;
       this.update({
         lobby: event.state,
         checkpointRecovery,
+        utilityColors:
+          removedClaim && colors ? Object.fromEntries(remainingColors) : colors,
         utilityLogos: removedClaim ? Object.fromEntries(remaining) : oldClaims,
         ...(brandingChanged && {
           utilityLogoError: undefined,
@@ -508,6 +521,7 @@ export class MultiplayerSession {
           this.claimUtilityLogo(
             event.sender,
             event.payload.logo,
+            event.payload.color,
             event.payload.requestId,
           );
         return;
@@ -518,7 +532,9 @@ export class MultiplayerSession {
           !this.closing &&
           !!this.state.lobby.lobbyId &&
           event.sender === this.state.lobby.hostId &&
-          validUtilityLogoClaims(event.payload.claims)
+          validUtilityLogoClaims(event.payload.claims) &&
+          (event.payload.colors === undefined ||
+            validUtilityColors(event.payload.colors))
         ) {
           const { claims, reply } = event.payload;
           const acknowledged =
@@ -537,14 +553,17 @@ export class MultiplayerSession {
           }
           this.update({
             utilityLogos: claims,
+            utilityColors: event.payload.colors,
             ...(acknowledged && {
               utilityLogoRequest: undefined,
               utilityLogoError:
-                reply.error === "taken"
-                  ? UTILITY_LOGO_TAKEN
-                  : reply.error === "locked"
-                    ? UTILITY_LOGO_LOCKED
-                    : undefined,
+                reply.error === "color-taken"
+                  ? COLOR_TAKEN
+                  : reply.error === "taken"
+                    ? UTILITY_LOGO_TAKEN
+                    : reply.error === "locked"
+                      ? UTILITY_LOGO_LOCKED
+                      : undefined,
             }),
           });
         }
@@ -1283,6 +1302,7 @@ export class MultiplayerSession {
       busy: true,
       entryOperation: "create",
       error: undefined,
+      utilityColors: undefined,
       utilityLogos: undefined,
       utilityLogoError: undefined,
       utilityLogoRequest: undefined,
@@ -1309,6 +1329,7 @@ export class MultiplayerSession {
       busy: true,
       entryOperation: "join",
       error: undefined,
+      utilityColors: undefined,
       utilityLogos: undefined,
       utilityLogoError: undefined,
       utilityLogoRequest: undefined,
@@ -1649,7 +1670,13 @@ export class MultiplayerSession {
               this.state.utilityLogos ?? {},
               id,
             );
-            return { id, name, ...(utilityLogo && { utilityLogo }) };
+            const utilityColor = this.state.utilityColors?.[id];
+            return {
+              id,
+              name,
+              ...(utilityColor && { utilityColor }),
+              ...(utilityLogo && { utilityLogo }),
+            };
           });
       const requiredSeats = seats.filter(
         (_, index) => !world?.outcomes?.[world.seats[index].id],
@@ -2008,6 +2035,7 @@ export class MultiplayerSession {
         browse: undefined,
         scenarioSnapshot: undefined,
         pendingCampaign: undefined,
+        utilityColors: undefined,
         utilityLogos: undefined,
         utilityLogoError: undefined,
         utilityLogoRequest: undefined,
@@ -2058,12 +2086,15 @@ export class MultiplayerSession {
       !this.closing
     );
   }
-  async selectUtilityLogo(logo: UtilityLogoId | null) {
+  async selectUtilityLogo(
+    logo: UtilityLogoId | null,
+    color?: UtilityColor | null,
+  ) {
     if (!this.canPickUtilityLogo()) return;
     const { hostId, selfId } = this.state.lobby;
     if (!hostId || !selfId) return;
     if (this.isHost()) {
-      this.claimUtilityLogo(selfId, logo);
+      this.claimUtilityLogo(selfId, logo, color);
       return;
     }
     const { browse, lobby, utilityLogoRequest } = this.state;
@@ -2075,13 +2106,13 @@ export class MultiplayerSession {
     )
       return;
     const requestId = crypto.randomUUID();
-    this.requestedLogo = logo;
+    this.requestedLogo = color === undefined ? logo : undefined;
     this.update({ utilityLogoRequest: requestId, utilityLogoError: undefined });
     const failed = () => {
       if (this.state.utilityLogoRequest === requestId)
         this.update({
           utilityLogoRequest: undefined,
-          utilityLogoError: "Could not choose a logo. Try again.",
+          utilityLogoError: "Could not save your choice. Try again.",
         });
     };
     const timer = setTimeout(failed, UTILITY_LOGO_TIMEOUT_MS);
@@ -2090,7 +2121,12 @@ export class MultiplayerSession {
       await this.request({
         kind: "send",
         to: hostId,
-        payload: { kind: "utility-logo-pick", logo, requestId },
+        payload: {
+          kind: "utility-logo-pick",
+          logo,
+          ...(color !== undefined && { color }),
+          requestId,
+        },
       });
     } catch {
       clearTimeout(timer);
@@ -2100,6 +2136,7 @@ export class MultiplayerSession {
   private claimUtilityLogo(
     id: string,
     logo: UtilityLogoId | null,
+    color?: UtilityColor | null,
     requestId?: string,
   ) {
     const { lobby, browse } = this.state;
@@ -2108,6 +2145,7 @@ export class MultiplayerSession {
     if (
       !member ||
       (remote && !lobby.connected.includes(id)) ||
+      (color !== undefined && color !== null && !isUtilityColor(color)) ||
       (logo !== null && !isUtilityLogo(logo))
     )
       return;
@@ -2130,8 +2168,27 @@ export class MultiplayerSession {
       else this.update({ utilityLogoError: UTILITY_LOGO_TAKEN });
       return;
     }
-    if (id === this.state.lobby.selfId) rememberLogo(logo);
-    this.update({ utilityLogos: claims, utilityLogoError: undefined });
+    const utilityColors =
+      color === undefined
+        ? this.state.utilityColors
+        : updateUtilityLogoClaim(this.state.utilityColors ?? {}, id, color);
+    if (color !== undefined && !utilityColors) {
+      if (requestId)
+        this.sendUtilityLogoClaims([id], {
+          id,
+          requestId,
+          error: "color-taken",
+        });
+      else this.update({ utilityLogoError: COLOR_TAKEN });
+      return;
+    }
+    if (color === undefined && id === this.state.lobby.selfId)
+      rememberLogo(logo);
+    this.update({
+      utilityColors,
+      utilityLogos: claims,
+      utilityLogoError: undefined,
+    });
     this.sendUtilityLogoClaims(
       lobby.connected,
       requestId ? { id, requestId } : undefined,
@@ -2155,6 +2212,7 @@ export class MultiplayerSession {
         payload: {
           kind: "utility-logo-claims",
           claims: utilityLogos ?? {},
+          ...(this.state.utilityColors && { colors: this.state.utilityColors }),
           ...(reply && { reply }),
         },
       }).catch(() => {});
@@ -2338,7 +2396,7 @@ export class MultiplayerSession {
   /** Marks Ready for exactly this selection; any later change by the host clears it. */
   async setReady(key: string) {
     if (key && this.state.utilityLogoRequest)
-      throw new Error("Waiting for the host to confirm your logo.");
+      throw new Error("Waiting for the host to confirm your choice.");
     const browse = this.state.browse;
     if (
       key &&

@@ -631,11 +631,22 @@ test(
     };
     await expect(picker(host)).toHaveAccessibleName("Company logo: Random");
     await pick(host, "Sunburst");
+    const color = (page: Page) =>
+      page.getByRole("combobox", { name: /Player color/ });
+    await color(host).click();
+    await host.getByRole("option", { name: "Gold" }).click();
+    await expect(color(host)).toHaveAccessibleName("Player color: Gold");
 
     const guest = await campaign.addPlayer(width);
     await campaign.requestJoin(guest, invite);
     await campaign.waitForGuest(host, guest);
     await expect(picker(guest)).toHaveAccessibleName("Company logo: Random");
+    await color(guest).click();
+    await expect(
+      guest.getByRole("option", { name: /Gold.*Taken by SolarSam/ }),
+    ).toBeDisabled();
+    await guest.getByRole("option", { name: "Rose" }).click();
+    await expect(color(guest)).toHaveAccessibleName("Player color: Rose");
     await picker(guest).click();
     const claimed = guest.getByRole("option", {
       name: /Sunburst.*Taken by SolarSam/,
@@ -692,6 +703,10 @@ test(
       expect(new Set(Object.values(logos)).size).toBe(2);
       const guestSeat = page === guest ? view.seat : view.peers![0].id;
       expect(logos[guestSeat]).toBe("sunburst");
+      expect(view.utilityColors?.[guestSeat]).toBe("Rose");
+      expect(view.utilityColors?.[view.seat]).toBe(
+        page === guest ? "Rose" : "Gold",
+      );
       const cashLogo = page.locator("#topbar .gameCompanyLogo");
       if (width < 700) {
         await expect(cashLogo).toBeHidden();

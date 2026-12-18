@@ -62,6 +62,7 @@ export function coopSelection(
       ready: readyFor(member.ready),
     })),
     selfId: lobby.selfId,
+    utilityColors: session.utilityColors,
     utilityLogos: session.utilityLogos,
     utilityLogoError: session.utilityLogoError,
     utilityLogoPending: !!session.utilityLogoRequest,

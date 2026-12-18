@@ -1785,6 +1785,7 @@ export interface LegacyCampaignType {
 export interface GameType {
   /** Selected company mark. An absent selection is resolved from the game's seed. */
   utilityLogo?: import("./data/UtilityLogos").UtilityLogoId;
+  utilityColor?: import("./data/UtilityLogos").UtilityColor;
   territoryWeather?: import("./helpers/TerritoryWildfire").TerritoryWeatherState;
   /**
    * Connections bought on the regional map, which every solo scenario uses. Land
@@ -1808,6 +1809,7 @@ export interface GameType {
     seatOrder?: string[];
     /** Resolved marks for the shared roster. Published for rendering. */
     utilityLogos?: import("./data/UtilityLogos").UtilityLogoClaims;
+    utilityColors?: import("./data/UtilityLogos").UtilityColors;
     territorial?: import("./helpers/MultiplayerTerritory").TerritorialState;
     tileOwners?: Partial<
       Record<
@@ -2186,6 +2188,7 @@ export interface CoopSelectionType {
   role: "host" | "guest";
   selfId?: string;
   utilityLogos?: import("./data/UtilityLogos").UtilityLogoClaims;
+  utilityColors?: import("./data/UtilityLogos").UtilityColors;
   utilityLogoError?: string;
   utilityLogoPending?: boolean;
   hostName: string;

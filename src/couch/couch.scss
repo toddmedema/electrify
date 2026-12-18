@@ -234,3 +234,21 @@ html[data-couch-shell-active="true"]
     padding: 8px 4px;
   }
 }
+
+.couchBranding {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 44px;
+  gap: 8px;
+  width: 100%;
+  max-width: 268px;
+  .couchColorGrid {
+    grid-template-columns: 1fr;
+    [aria-pressed="true"] {
+      outline: 2px solid var(--font-color-primary);
+      outline-offset: -2px;
+    }
+    .Mui-disabled .utilityColorSwatch {
+      opacity: 0.35;
+    }
+  }
+}

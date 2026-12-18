@@ -1108,7 +1108,19 @@ test("company logo selection and keyboard focus remain clear in dark mode @phone
   await picker.click();
   await page.getByRole("option", { name: "Sunburst", exact: true }).click();
   await expect(picker).toHaveAccessibleName("Company logo: Sunburst");
-  await reviewScreenshot(picker, {
+  const color = page.getByRole("combobox", { name: /Player color/ });
+  const logoBox = (await picker.boundingBox())!;
+  const colorBox = (await color.boundingBox())!;
+  expect(colorBox.x).toBeGreaterThanOrEqual(logoBox.x + logoBox.width);
+  expect(colorBox.y).toBeCloseTo(logoBox.y, 0);
+  expect(colorBox.x + colorBox.width).toBeLessThanOrEqual(
+    page.viewportSize()!.width,
+  );
+  await color.click();
+  await page.getByRole("option", { name: "Rose" }).click();
+  await expect(color).toHaveAccessibleName("Player color: Rose");
+  await expect(picker).toHaveAccessibleName("Company logo: Sunburst");
+  await reviewScreenshot(page.locator(".utilityPickers"), {
     path: test.info().outputPath("company-logo-selected-dark.png"),
     animations: "disabled",
     scale: "css",

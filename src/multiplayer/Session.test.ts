@@ -475,6 +475,30 @@ test("guests wait for the host to acknowledge their logo before marking Ready", 
   );
 });
 
+test("a color conflict preserves both picks and Auto releases the color", async () => {
+  const f = fixture(true);
+  await f.session.initialize();
+  await f.session.selectUtilityLogo("sunburst", "Rose");
+  const pick = () =>
+    f.event({
+      kind: "message",
+      sender: guest,
+      payload: {
+        kind: "utility-logo-pick",
+        logo: null,
+        color: "Rose",
+        requestId: "color",
+      },
+    });
+  pick();
+  expect(f.session.getSnapshot().utilityColors).toEqual({ [host]: "Rose" });
+  await f.session.selectUtilityLogo("sunburst", null);
+  pick();
+  expect(f.session.getSnapshot()).toMatchObject({
+    utilityLogos: { [host]: "sunburst" },
+    utilityColors: { [guest]: "Rose" },
+  });
+});
 test("the host sends claimed company logos to the game worker", async () => {
   const f = fixture(true);
   await f.session.initialize();
@@ -485,6 +509,7 @@ test("the host sends claimed company logos to the game worker", async () => {
     payload: {
       kind: "utility-logo-pick",
       logo: "grid-pylon",
+      color: "Rose",
       requestId: "pick-logo",
     },
   });
@@ -492,7 +517,7 @@ test("the host sends claimed company logos to the game worker", async () => {
   expect(f.posts.find(({ kind }) => kind === "create")).toMatchObject({
     seats: [
       { id: host, utilityLogo: "sunburst" },
-      { id: guest, utilityLogo: "grid-pylon" },
+      { id: guest, utilityLogo: "grid-pylon", utilityColor: "Rose" },
     ],
   });
 });
