@@ -195,6 +195,22 @@ test("the classroom guide leads to the first tutorial chapter @phone @minimum-ph
   await page.goto("/classroom.html");
   const guide = page.getByRole("region", { name: "Before class" });
   await expect(guide.getByText("Tutorial", { exact: true })).toBeVisible();
+  const setup = await guide.innerText();
+  expect.soft(setup).toMatch(/each pair.*fresh browser profile.*Chapter 1/i);
+  expect.soft(setup).toMatch(/Resume tutorial.*saved checkpoint/i);
+
+  const generators = await page
+    .locator('h3:has-text("Chapter 2") + p')
+    .innerText();
+  expect.soft(generators).toMatch(/Natural Gas Peaker.*then.*Solar.*compare/i);
+  expect.soft(generators).toMatch(/cost or build time.*each/i);
+
+  const storage = await page
+    .locator('h3:has-text("Chapter 3") + p')
+    .innerText();
+  expect.soft(storage).toMatch(/Pumped Hydro.*charg.*coal/i);
+  expect.soft(storage).toMatch(/reset.*build a battery.*peak/i);
+
   await guide.getByRole("link", { name: "Electrify", exact: true }).click();
   await page.getByRole("button", { name: "Tutorial", exact: true }).click();
   await expect(page.locator(".tutorialHud")).toContainText(
