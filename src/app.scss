@@ -6317,6 +6317,11 @@ html:is(:not([data-touch-input="true"]), [data-controller-input="true"])
   max-width: 320px;
 }
 
+.campaignSetup .utilityPickers {
+  flex-direction: column;
+  align-items: center;
+}
+
 .utilityLogoGrid {
   --utility-logo-option-size: 48px;
   --utility-logo-button-size: calc(var(--utility-logo-option-size) + 8px);
