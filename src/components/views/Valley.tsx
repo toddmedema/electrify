@@ -92,8 +92,8 @@ let landscape: ReturnType<typeof createLandscape> | undefined;
 function paint(
   c: CanvasRenderingContext2D,
   t: number,
-  dark: boolean,
-  veil?: HTMLCanvasElement,
+  veil: HTMLCanvasElement,
+  scrollTop: number,
 ) {
   const scene = (landscape ??= createLandscape());
   const w = c.canvas.width,
@@ -452,36 +452,49 @@ function paint(
       c.restore();
     }
   }
-  if (veil) {
-    // Mist is already in viewport pixels, independent of the foreground transform.
-    c.resetTransform();
-    c.drawImage(veil, 0, 0);
-  } else paintMist(c, dark);
+  c.resetTransform();
+  c.drawImage(veil, 0, -scrollTop);
 }
-function paintMist(c: CanvasRenderingContext2D, dark: boolean) {
-  const { width: w, height: h } = c.canvas;
-  // Soft atmospheric veil local to the menu
-  c.setTransform(w / 1280, 0, 0, h / 720, 0, 0);
+
+function paintMist(
+  c: CanvasRenderingContext2D,
+  dark: boolean,
+  logo: HTMLElement,
+  menu: HTMLElement,
+  footer: HTMLElement,
+) {
+  const { width, height } = c.canvas;
   const base = dark ? "#0c1424" : "#f8fbff";
-  function mist(y: number, rx: number, ry: number, alpha: number) {
+  function mist(y: number, rx: number, ry: number) {
     c.save();
-    c.translate(640, y);
+    c.translate(width / 2, y);
     c.scale(rx, ry);
     const veil = c.createRadialGradient(0, 0, 0, 0, 0, 1);
-    veil.addColorStop(0, base);
-    veil.addColorStop(0.38, base + "ed");
-    veil.addColorStop(0.7, dark ? base + "70" : "#dbe8fa76");
+    veil.addColorStop(0.25, base);
+    veil.addColorStop(0.42, base + "f5");
+    veil.addColorStop(0.6, base + "c4");
+    veil.addColorStop(0.78, base + "52");
     veil.addColorStop(1, base + "00");
-    c.globalAlpha = alpha;
     c.fillStyle = veil;
     c.fillRect(-1, -1, 2, 2);
     c.restore();
   }
-  const phone = w < 600;
-  mist(367, phone ? 705 : 355, phone ? 277 : 325, 0.95);
-  mist(163, phone ? 990 : 538, phone ? 106 : 214, 0.98);
-  if (phone) mist(428, 550, 98, 0.94);
-  mist(674, phone ? 1490 : 498, phone ? 150 : 122, 1);
+
+  // Use layout offsets so the mist stays put during the entrance animation.
+  mist(
+    logo.offsetTop + logo.offsetHeight / 2,
+    logo.offsetWidth * 0.94,
+    logo.offsetHeight + 80,
+  );
+  mist(
+    menu.offsetTop + menu.offsetHeight / 2,
+    Math.min(340, width * 0.65),
+    menu.offsetHeight + 24,
+  );
+
+  // Bring the light up from the bottom edge behind both rows of links.
+  const footerHeight = height - footer.offsetTop;
+  mist(height, Math.min(850, width * 1.35), footerHeight * 1.65 + 32);
 }
 
 export function createValleyFrame(paintAt: (seconds: number) => void) {
@@ -512,27 +525,30 @@ export function Valley({
     if (!context) return;
     const reduce = window.matchMedia("(prefers-reduced-motion: reduce)");
     const staticScene = () => reduceMotion || reduce.matches;
-    let veil: HTMLCanvasElement | undefined;
+    const card = canvas.parentElement!;
+    const logo = card.querySelector<HTMLElement>(".homeLogo")!;
+    const menu = card.querySelector<HTMLElement>("#centeredMenu")!;
+    const footer = card.querySelector<HTMLElement>(".mainMenuFooter")!;
+    const veil = document.createElement("canvas");
+    const overlay = veil.getContext("2d");
+    if (!overlay) return;
     let frame = 0;
     let start: number | undefined;
+    let scrollTop = card.scrollTop;
+    const onScroll = () => {
+      scrollTop = card.scrollTop;
+      if (staticScene()) paint(context, 7.5, veil, scrollTop);
+    };
     const refresh = () => {
       cancelAnimationFrame(frame);
       canvas.width = window.innerWidth;
       canvas.height = window.innerHeight;
-      veil = undefined;
       if (!canvas.width || !canvas.height) return;
-      if (!staticScene()) {
-        const layer = document.createElement("canvas");
-        layer.width = canvas.width;
-        layer.height = canvas.height;
-        const overlay = layer.getContext("2d");
-        if (overlay) {
-          paintMist(overlay, dark);
-          veil = layer;
-        }
-      }
+      veil.width = canvas.width;
+      veil.height = Math.max(canvas.height, card.scrollHeight);
+      paintMist(overlay, dark, logo, menu, footer);
       const drawFrame = createValleyFrame((seconds) =>
-        paint(context, staticScene() ? 7.5 : seconds, dark, veil),
+        paint(context, staticScene() ? 7.5 : seconds, veil, scrollTop),
       );
       const animateValley = (now: number) => {
         start ??= now;
@@ -541,12 +557,18 @@ export function Valley({
       };
       animateValley(performance.now());
     };
-    window.addEventListener("resize", refresh);
+    const observer = new ResizeObserver(refresh);
+    observer.observe(card);
+    for (const child of card.children) {
+      if (child !== canvas) observer.observe(child);
+    }
+    card.addEventListener("scroll", onScroll);
     reduce.addEventListener("change", refresh);
     refresh();
     return () => {
       cancelAnimationFrame(frame);
-      window.removeEventListener("resize", refresh);
+      observer.disconnect();
+      card.removeEventListener("scroll", onScroll);
       reduce.removeEventListener("change", refresh);
     };
   }, [dark, reduceMotion]);
