@@ -689,7 +689,7 @@ describe("GameAppBar", () => {
     },
   );
 
-  it("shows active events in the mission row and opens Events", () => {
+  it("shows active events in the mission row and jumps to the event", () => {
     const onEvidence = jest.fn();
     renderAppBar({
       activeEvents: [
@@ -708,7 +708,10 @@ describe("GameAppBar", () => {
     expect(readout).not.toContainElement(chip);
     expect(screen.getByLabelText("Mission progress")).toContainElement(chip);
     fireEvent.click(chip);
-    expect(onEvidence).toHaveBeenCalledWith({ card: "EVENTS" });
+    expect(onEvidence).toHaveBeenCalledWith({
+      card: "EVENTS",
+      eventKey: "fire",
+    });
   });
 
   it("leaves active events to the tutorial HUD", () => {

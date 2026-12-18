@@ -98,3 +98,46 @@ html[data-interface-scale]:not([data-interface-scale="1"]) {
     grid-template-columns: 1.5rem minmax(0, 1fr);
   }
 }
+
+// Both names use the same pulse so consecutive jumps can restart it on the same card.
+@each $name in eventLogFlash, eventLogFlashAlternate {
+  @keyframes #{$name} {
+    0%,
+    100% {
+      background-color: transparent;
+    }
+    50% {
+      background-color: color-mix(
+        in srgb,
+        var(--interactive-blue) 35%,
+        transparent
+      );
+    }
+  }
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .eventLogList .eventLogItem.eventLogFlash {
+    animation: eventLogFlash 650ms ease-in-out 2;
+
+    &.eventLogFlashAlternate {
+      animation-name: eventLogFlashAlternate;
+    }
+  }
+}
+
+// Reduced motion compresses every animation to an instant, which would erase the flash rather than
+// freeze it. Pin the highlight the pulse peaks at instead, the way the blackout pulse keeps its
+// color when its animation stops.
+@media (prefers-reduced-motion: reduce) {
+  .eventLogList .eventLogItem.eventLogFlash {
+    &,
+    &.actionable:is(:focus-visible, :hover) {
+      background-color: color-mix(
+        in srgb,
+        var(--interactive-blue) 35%,
+        transparent
+      );
+    }
+  }
+}

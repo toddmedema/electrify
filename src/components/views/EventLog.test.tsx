@@ -12,6 +12,14 @@ jest.mock("../base/GameCard", () => (props: { children: React.ReactNode }) => (
   <div>{props.children}</div>
 ));
 
+// Actionable cards put their styles on the button inside the list item.
+function flashedCards() {
+  return [
+    ...screen.getAllByRole("listitem"),
+    ...screen.queryAllByRole("button"),
+  ].filter((card) => card.classList.contains("eventLogFlash"));
+}
+
 describe("EventLog", () => {
   beforeEach(() => localStorage.clear());
   afterEach(() => jest.restoreAllMocks());
@@ -37,9 +45,26 @@ describe("EventLog", () => {
       onEvidence: jest.fn(),
       onEvidenceReady: jest.fn(),
     };
-    const view = render(<EventLog {...props} upcoming={[first, second]} />);
+    const view = render(
+      <EventLog
+        {...props}
+        upcoming={[first, second]}
+        evidenceRequest={{
+          id: 0,
+          runId: 0,
+          target: { card: "EVENTS", eventKey: first.key },
+        }}
+      />,
+    );
     const focused = screen.getByRole("button", { name: /Fuel supply change/ });
     act(() => focused.focus());
+    expect(focused).toHaveClass("eventLogFlash");
+    view.rerender(
+      <EventLog {...props} ongoing={[first]} upcoming={[second]} />,
+    );
+    expect(focused).toHaveFocus();
+    expect(focused).toHaveClass("eventLogFlash");
+    expect(flashedCards()).toEqual([focused]);
     const request = {
       id: 1,
       runId: 0,
@@ -461,45 +486,49 @@ describe("EventLog", () => {
     expect(screen.getByText("No project events yet.")).toBeVisible();
   });
 
-  it("focuses the exact history entry without changing the saved filters", () => {
-    localStorage.setItem("eventHistoryFilters", '["PROJECTS"]');
-    const onEvidenceReady = jest.fn();
-    const props = {
-      events: [
-        {
-          id: 9,
-          kind: "WORLD_EVENT" as const,
-          label: "Jun 2026",
-          message: "Demand is higher during the heatwave.",
-        },
-        {
-          id: 8,
-          kind: "WORLD_EVENT" as const,
-          label: "May 2026",
-          message: "Forecast updated.",
-        },
-      ],
-      onOpen: jest.fn(),
-      onSelect: jest.fn(),
-      onEvidenceReady,
-    };
-    const request = {
-      id: 1,
-      runId: 0,
-      target: { card: "EVENTS", eventId: 9 } as const,
-    };
-    const view = render(<EventLog {...props} evidenceRequest={request} />);
-    const row = within(
-      screen.getByRole("region", { name: "Event history" }),
-    ).getByRole("listitem");
-    expect(row).toHaveTextContent("Demand is higher during the heatwave.");
-    expect(row).toBeVisible();
-    expect(onEvidenceReady).toHaveBeenCalledWith(request, row);
-    view.rerender(<EventLog {...props} />);
-    expect(row).toBeVisible();
-    expect(screen.queryByText("Forecast updated.")).not.toBeInTheDocument();
-    expect(localStorage.getItem("eventHistoryFilters")).toBe('["PROJECTS"]');
-  });
+  it.each([undefined, "expired"])(
+    "focuses and flashes filtered history with event key %s",
+    (eventKey) => {
+      localStorage.setItem("eventHistoryFilters", '["PROJECTS"]');
+      const onEvidenceReady = jest.fn();
+      const props = {
+        events: [
+          {
+            id: 9,
+            kind: "WORLD_EVENT" as const,
+            label: "Jun 2026",
+            message: "Demand is higher during the heatwave.",
+          },
+          {
+            id: 8,
+            kind: "WORLD_EVENT" as const,
+            label: "May 2026",
+            message: "Forecast updated.",
+          },
+        ],
+        onOpen: jest.fn(),
+        onSelect: jest.fn(),
+        onEvidenceReady,
+      };
+      const request = {
+        id: 1,
+        runId: 0,
+        target: { card: "EVENTS", eventId: 9, eventKey } as const,
+      };
+      const view = render(<EventLog {...props} evidenceRequest={request} />);
+      const row = within(
+        screen.getByRole("region", { name: "Event history" }),
+      ).getByRole("listitem");
+      expect(row).toHaveTextContent("Demand is higher during the heatwave.");
+      expect(row).toBeVisible();
+      expect(onEvidenceReady).toHaveBeenCalledWith(request, row);
+      expect(row).toHaveClass("eventLogFlash");
+      view.rerender(<EventLog {...props} />);
+      expect(row).toBeVisible();
+      expect(screen.queryByText("Forecast updated.")).not.toBeInTheDocument();
+      expect(localStorage.getItem("eventHistoryFilters")).toBe('["PROJECTS"]');
+    },
+  );
 
   it("focuses the history region when the requested entry is gone", () => {
     localStorage.setItem("eventHistoryFilters", '["PROJECTS"]');
@@ -553,5 +582,148 @@ describe("EventLog", () => {
 
     expect(screen.getByText("No world or weather events yet.")).toBeVisible();
     expect(screen.queryByText("Built a solar farm.")).toBeNull();
+  });
+
+  it.each(["ongoing", "upcoming", "history"] as const)(
+    "renews the %s flash without replacing focus",
+    (section) => {
+      jest.useFakeTimers();
+      try {
+        const event = {
+          key: "storm",
+          title: "Storm",
+          label: "Feb 2025",
+          message: "Storm damage.",
+        };
+        const props = {
+          ongoing: section === "ongoing" ? [event] : [],
+          upcoming: section === "upcoming" ? [event] : [],
+          events: [
+            {
+              id: 0,
+              kind: "WORLD_EVENT" as const,
+              label: event.label,
+              message: event.message,
+            },
+          ],
+          onOpen: jest.fn(),
+          onSelect: jest.fn(),
+          onEvidenceReady: jest.fn(),
+        };
+        const request = {
+          id: 1,
+          runId: 0,
+          target: { card: "EVENTS" as const, eventKey: event.key, eventId: 0 },
+        };
+        const view = render(<EventLog {...props} evidenceRequest={request} />);
+        const history = within(
+          screen.getByRole("region", { name: "Event history" }),
+        ).getByRole("listitem");
+        expect(history).toHaveAttribute("data-event-id", "0");
+        const row =
+          section === "history"
+            ? history
+            : section === "upcoming"
+              ? screen.getByRole("button", { name: /Storm/ })
+              : within(
+                  screen.getByRole("region", { name: "Ongoing events" }),
+                ).getByRole("listitem");
+        expect(props.onEvidenceReady).toHaveBeenCalledWith(request, row);
+        expect(flashedCards()).toEqual([row]);
+        act(() => row.focus());
+        act(() => {
+          jest.advanceTimersByTime(1400);
+        });
+        view.rerender(
+          <EventLog {...props} evidenceRequest={{ ...request, id: 2 }} />,
+        );
+        expect(row).toHaveFocus();
+        act(() => {
+          jest.advanceTimersByTime(200);
+        });
+        expect(row).toHaveClass("eventLogFlash");
+        act(() => {
+          jest.advanceTimersByTime(1400);
+        });
+        expect(row).not.toHaveClass("eventLogFlash");
+      } finally {
+        jest.useRealTimers();
+      }
+    },
+  );
+
+  it("flashes the announced event it jumps to and settles after the pulse", () => {
+    jest.useFakeTimers();
+    jest.spyOn(Globals, "isPaneLayout").mockReturnValue(false);
+    const request = {
+      id: 1,
+      runId: 0,
+      target: { card: "EVENTS", eventKey: "story:111:wildfire" } as const,
+    };
+    const view = render(
+      <EventLog
+        game={createGame({ scenarioId: 111 })}
+        events={[]}
+        onOpen={jest.fn()}
+        onSelect={jest.fn()}
+        onEvidence={jest.fn()}
+        onEvidenceReady={jest.fn()}
+        upcoming={[
+          {
+            key: "story:111:wildfire",
+            label: "Feb 2025",
+            title: "Wildfire emergency",
+            message: "Safety shutoffs remain active.",
+          },
+        ]}
+        evidenceRequest={request}
+      />,
+    );
+    expect(
+      screen.getByRole("button", { name: /Wildfire emergency/ }),
+    ).toHaveClass("eventLogFlash");
+    act(() => {
+      jest.advanceTimersByTime(1600);
+    });
+    expect(
+      screen.getByRole("button", { name: /Wildfire emergency/ }),
+    ).not.toHaveClass("eventLogFlash");
+    view.unmount();
+    jest.useRealTimers();
+  });
+
+  it("flashes the history entry it jumps to", () => {
+    jest.useFakeTimers();
+    const request = {
+      id: 1,
+      runId: 0,
+      target: { card: "EVENTS", eventId: 9 } as const,
+    };
+    render(
+      <EventLog
+        game={createGame({ scenarioId: 111 })}
+        events={[
+          {
+            id: 9,
+            kind: "WORLD_EVENT" as const,
+            label: "Jun 2026",
+            message: "Demand is higher during the heatwave.",
+          },
+        ]}
+        onOpen={jest.fn()}
+        onSelect={jest.fn()}
+        onEvidence={jest.fn()}
+        onEvidenceReady={jest.fn()}
+        evidenceRequest={request}
+      />,
+    );
+    const history = screen.getByRole("region", { name: "Event history" });
+    expect(within(history).getByRole("listitem")).toHaveClass("eventLogFlash");
+    act(() => {
+      jest.advanceTimersByTime(1600);
+    });
+    expect(within(history).getByRole("listitem")).not.toHaveClass(
+      "eventLogFlash",
+    );
   });
 });

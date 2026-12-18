@@ -122,7 +122,6 @@ export default function MissionSummary({
   game,
   upcoming = [],
   activeEvents = [],
-  onActiveEvents,
   onEvidence,
   scenarioOpen,
   onCloseScenario,
@@ -132,7 +131,6 @@ export default function MissionSummary({
   game: GameType;
   upcoming?: UpcomingStoryEventType[];
   activeEvents?: ActiveEventGroupType[];
-  onActiveEvents?: () => void;
   onEvidence?: (target: EvidenceTargetType) => void;
   scenarioOpen?: boolean;
   onCloseScenario?: () => void;
@@ -183,7 +181,7 @@ export default function MissionSummary({
           label: activeEvents
             .map((event) => `${event.title}, ${event.throughLabel}`)
             .join("; "),
-          target: { card: "EVENTS" as const },
+          target: { card: "EVENTS" as const, eventKey: active.key },
         }
       : risk && risk.id !== "shortage"
         ? risk
@@ -218,11 +216,7 @@ export default function MissionSummary({
               color={warning ? "inherit" : "primary"}
               aria-label={`${shownRisk.shortLabel}. ${shownRisk.label}`}
               data-themed-tooltip={shownRisk.label}
-              onClick={() =>
-                shownRisk.id.startsWith("active:")
-                  ? onActiveEvents?.()
-                  : onEvidence?.(shownRisk.target)
-              }
+              onClick={() => onEvidence?.(shownRisk.target)}
             >
               {shortLabel}
             </StatusReadout>

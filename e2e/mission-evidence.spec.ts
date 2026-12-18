@@ -41,9 +41,7 @@ async function waitForSave(page: Page) {
   await expect.poll(async () => Boolean(await readSavedGame(page))).toBe(true);
 }
 
-test("the upcoming status opens its event, then the same event opens in Insights @phone @minimum-phone", async ({
-  page,
-}) => {
+async function upcomingEvent(page: Page) {
   await page.goto("/?scenario=100");
   await page.getByRole("button", { name: "Start game", exact: true }).click();
   await waitForSave(page);
@@ -59,14 +57,84 @@ test("the upcoming status opens its event, then the same event opens in Insights
     .getByText(/^(Upcoming|Next):/);
   await expect(status).toBeVisible();
   const title = (await status.innerText()).replace(/^(Upcoming|Next):\s*/, "");
-  await status.click();
-
   const card = page
     .locator(".eventLog:visible")
     .getByRole("button")
     .filter({
       has: page.getByText(title, { exact: true }),
     });
+  return { status, card, title };
+}
+
+test("repeating an event jump replays the pulse on the same card", async ({
+  page,
+}) => {
+  await page.emulateMedia({ reducedMotion: "no-preference" });
+  await page.clock.install();
+  const { status, card } = await upcomingEvent(page);
+  await page.evaluate(() => {
+    document.addEventListener("animationstart", ({ target }) => {
+      if (target instanceof HTMLElement && target.matches(".eventLogFlash"))
+        target.dataset.starts = String(Number(target.dataset.starts ?? 0) + 1);
+    });
+  });
+  await status.click();
+  await expect(card).toBeFocused();
+  await expect(card).toHaveAttribute("data-starts", "1");
+  await pauseBrowserClock(page);
+  await card.evaluate((el) =>
+    el.getAnimations().forEach((animation) => animation.finish()),
+  );
+  await status.evaluate((el) => {
+    if (!(el instanceof HTMLElement))
+      throw new Error("Expected an HTML event readout");
+    el.click();
+  });
+  await page.clock.runFor(100);
+  await expect(card).toBeFocused();
+  await expect(card).toHaveAttribute("data-starts", "2");
+});
+
+test("a reduced motion flash survives critical event focus and hover", async ({
+  page,
+}) => {
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  await page.clock.install();
+  const { status, card } = await upcomingEvent(page);
+  await status.click();
+  await expect(card).toBeFocused();
+  await expect(card).toHaveClass(/eventLogFlash/);
+  await pauseBrowserClock(page);
+  // Exercise the critical history cascade on the same actionable EventCard.
+  const flash = await card.evaluate((el) => {
+    const color = getComputedStyle(el).backgroundColor;
+    el.classList.remove("upcoming");
+    el.classList.add("importance-CRITICAL");
+    return color;
+  });
+  await page.keyboard.press("Shift");
+  expect(await card.evaluate((el) => el.matches(":focus-visible"))).toBe(true);
+  await expect(card).toHaveCSS("animation-name", "none");
+  expect
+    .soft(await card.evaluate((el) => getComputedStyle(el).backgroundColor))
+    .toBe(flash);
+  await card.evaluate((el) => el.blur());
+  await card.hover();
+  expect(
+    await card.evaluate((el) => getComputedStyle(el).backgroundColor),
+  ).toBe(flash);
+  const idle = await card.evaluate((el) => {
+    el.classList.remove("eventLogFlash");
+    return getComputedStyle(el).backgroundColor;
+  });
+  expect(idle).not.toBe(flash);
+});
+
+test("the upcoming status opens its event, then the same event opens in Insights @phone @minimum-phone", async ({
+  page,
+}) => {
+  const { status, card, title } = await upcomingEvent(page);
+  await status.click();
   await expect(card).toBeFocused();
   await expect(card).toBeInViewport();
   await page.keyboard.press("Enter");

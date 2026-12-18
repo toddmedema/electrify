@@ -20,9 +20,9 @@ export default function StoryEventCard({
     <EventCard
       {...rest}
       className={`importance-${event.importance || "ROUTINE"}${className ? ` ${className}` : ""}`}
-      icon={
-        <ConceptIcon concept={event.concept || "forecast"} fontSize="small" />
-      }
+      // The header bar's event readout wears the calendar; the card beside it matches, so a
+      // scenario choice never borrows the trophy meant for the goal it unlocks.
+      icon={<ConceptIcon concept="forecast" fontSize="small" />}
       heading={event.title}
       meta={event.label}
     >
