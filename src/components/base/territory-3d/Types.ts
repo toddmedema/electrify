@@ -158,8 +158,8 @@ export interface MapInstance {
   motionKey?: string;
   /** Ocean tiles: bits for land within two rings, in SHORE_RING_OFFSETS order. */
   shore?: number;
-  /** Connected lake water uses shared fog samples in ground-corner order. */
-  lakeFog?: number;
+  /** Lakes and oceans use shared fog samples in ground-corner order. */
+  waterFog?: number;
   /** Packed inlet, outlet, bend and phase for the High Quality river surface. */
   riverCurrent?: number;
   /** A generating hydro plant discharges water into this terrain tile. */

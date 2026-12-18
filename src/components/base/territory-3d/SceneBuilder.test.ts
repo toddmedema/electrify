@@ -605,17 +605,23 @@ test.each(["lake", "ocean"] as const)(
     const east = view(1);
     east.tile = { ...east.tile, terrain };
     east.visibilityDistance = 3;
+    const south = view();
+    south.tile = { ...south.tile, id: "green-uplands:site-3", r: 1, terrain };
+    south.visibilityDistance = 1;
     const { builder } = setup();
-    const tiles = [west.tile, east.tile];
-    const instances = builder.build([west, east], tiles, [], 0, "run");
+    const tiles = [west.tile, east.tile, south.tile];
+    const instances = builder.build([west, east, south], tiles, [], 0, "run");
     const sample = (instance: MapInstance, corner: number) =>
-      ((instance.lakeFog! - 1) >> (corner * 4)) & 15;
+      ((instance.waterFog! - 1) >> (corner * 4)) & 15;
     // The two sides of the same join must read the same fog on both corners.
     expect(sample(instances[0], 1)).toBe(8);
     expect(sample(instances[0], 1)).toBe(sample(instances[1], 5));
+    // The southern corner also includes the third tile's visibility.
+    expect(sample(instances[0], 2)).toBe(7);
     expect(sample(instances[0], 2)).toBe(sample(instances[1], 4));
+    expect(sample(instances[0], 2)).toBe(sample(instances[2], 0));
     const revealed = builder.build(
-      [west, { ...east, visibilityDistance: 1 }],
+      [west, { ...east, visibilityDistance: 1 }, south],
       tiles,
       [],
       0,
