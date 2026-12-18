@@ -2,6 +2,7 @@ import {
   hexNearestTo,
   hexStepToward,
   hexWires,
+  tileFootprintMask,
   waterPorts,
 } from "./TerritoryHexGeometry";
 const center = { id: "center", q: 0, r: 0, developed: true, owner: "you" };
@@ -139,4 +140,39 @@ it("opens a river across the exposed board edge and keeps inland headwaters cont
   expect(waterPorts(river, terrain)).toEqual([0]);
   terrain.delete("-1,1");
   expect(waterPorts(river, terrain)).toEqual([0, 3]);
+});
+
+it("masks the exact tile footprint with an inward-only feather", () => {
+  const tiles = [center, ...around];
+  const mask = tileFootprintMask(tiles, {
+    left: -200,
+    top: -200,
+    right: 200,
+    bottom: 200,
+  });
+  expect(mask).toMatch(/^url\("data:image\/svg\+xml,/);
+  const svg = decodeURIComponent(mask.slice(mask.indexOf(",") + 1, -2));
+  // One subpath per tile: the mask is the union of the tiles' hex faces, not
+  // the rectangle around them. Count the subpaths inside the path's own data so
+  // filter primitive names (which may contain an M) cannot inflate the count.
+  const faceData = svg.match(/ d="([^"]*)"/)?.[1] ?? "";
+  expect((faceData.match(/M/g) ?? []).length).toBe(tiles.length);
+  expect((faceData.match(/Z/g) ?? []).length).toBe(tiles.length);
+  expect(svg).toContain('viewBox="-200 -200 400 400"');
+  // The feather is an erode-then-blur fade: the erode pulls the 50% crossing inside
+  // the footprint and the alpha transfer after the blur keeps the fade on the tiles,
+  // so nothing lands on the void around the tiles - including the notches between
+  // them, where two neighboring edges would otherwise overlap their blur tails.
+  const erode = svg.indexOf("feMorphology");
+  const blur = svg.indexOf("feGaussianBlur");
+  const transfer = svg.indexOf("feComponentTransfer");
+  expect(erode).toBeGreaterThan(-1);
+  expect(blur).toBeGreaterThan(-1);
+  expect(transfer).toBeGreaterThan(-1);
+  // The primitives must run in erode -> blur -> transfer order to shape an
+  // inward-only ramp; any other order lets the blur tails reach the void.
+  expect(erode).toBeLessThan(blur);
+  expect(blur).toBeLessThan(transfer);
+  expect(svg).toContain('<feMorphology operator="erode" radius="9"/>');
+  expect(svg).toContain('<feFuncA type="linear" slope="2" intercept="-1"/>');
 });
