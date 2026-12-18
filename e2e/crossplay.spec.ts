@@ -257,6 +257,23 @@ test("two browsers can start, rejoin and resume a shared game through TURN (simu
     const guestSeat = fixture.seatId(guest);
     const hostSeat = fixture.seatId(page);
     const firstGuestLeave = fixture.operations.length;
+    // A fresh baseline normally replaces the disconnect reason with "Synchronizing".
+    // Capture the real pause request so we can also exercise late delivery after rejoin.
+    const replayDisconnect = await page.evaluateHandle((seat) => {
+      const send = Worker.prototype.postMessage;
+      let replay: (() => void) | undefined;
+      Worker.prototype.postMessage = function (message, options?) {
+        if (message?.kind === "disconnect" && message.sender === seat) {
+          Worker.prototype.postMessage = send;
+          replay = () => this.postMessage(message);
+        }
+        Reflect.apply(send, this, [message, options]);
+      };
+      return () => {
+        if (!replay) throw new Error("No guest disconnect captured");
+        replay();
+      };
+    }, guestSeat);
     await leaveMatch(guest);
     expect(
       fixture.operations
@@ -295,6 +312,12 @@ test("two browsers can start, rejoin and resume a shared game through TURN (simu
       const slow = (player: Page) =>
         clock(player).getByRole("button", { name: "slow speed", exact: true });
       await expect(clock(guest)).toHaveAttribute("data-resume", "true");
+      await replayDisconnect.evaluate((replay) => replay());
+      for (const player of [page, guest])
+        await expect(clock(player)).toHaveAttribute(
+          "data-themed-tooltip",
+          /disconnected/i,
+        );
       await slow(guest).click();
       await expect(clock(guest)).not.toHaveAttribute("data-resume", "true");
       await expect(slow(guest)).toHaveAttribute("aria-pressed", "true");
