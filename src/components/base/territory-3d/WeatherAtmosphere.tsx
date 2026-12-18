@@ -37,11 +37,15 @@ export default function WeatherAtmosphere({
     snow: precipitation ? (wet * snowfall) / precipitation : 0,
   };
   const cover = Math.max(cloud, wet);
+  // Brighten sparse fragments without washing out facilities under dense banks.
+  const cloudOpacity =
+    Math.sqrt(cover) *
+    ((dark ? 0.38 : 0.48) + 0.16 * cloudMix.broken - 0.09 * cloudMix.banks);
   const gust = Math.min(1, Math.max(0, (wind * 60 - 22) / 13));
   const rainOpacity = softStart(rain) * (0.14 + rain * 0.48);
   const snowOpacity = softStart(snowfall) * (0.18 + snowfall * 0.58);
   const layers: [className: string, opacity: number][] = [
-    ["mapWeatherClouds", Math.sqrt(cover) * (dark ? 0.38 : 0.48)],
+    ["mapWeatherClouds", cloudOpacity],
     [
       "mapWeatherRain",
       rainOpacity + (highQuality ? softStart(rain - 0.32) * 0.12 : 0),
