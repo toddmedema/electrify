@@ -12,6 +12,14 @@ jest.mock("../base/GameCard", () => (props: { children: React.ReactNode }) => (
   <div>{props.children}</div>
 ));
 
+// Actionable cards put their styles on the button inside the list item.
+function flashedCards() {
+  return [
+    ...screen.getAllByRole("listitem"),
+    ...screen.queryAllByRole("button"),
+  ].filter((card) => card.classList.contains("eventLogFlash"));
+}
+
 describe("EventLog", () => {
   beforeEach(() => localStorage.clear());
   afterEach(() => jest.restoreAllMocks());
@@ -56,7 +64,7 @@ describe("EventLog", () => {
     );
     expect(focused).toHaveFocus();
     expect(focused).toHaveClass("eventLogFlash");
-    expect(view.container.querySelectorAll(".eventLogFlash")).toHaveLength(1);
+    expect(flashedCards()).toEqual([focused]);
     const request = {
       id: 1,
       runId: 0,
@@ -608,17 +616,20 @@ describe("EventLog", () => {
           target: { card: "EVENTS" as const, eventKey: event.key, eventId: 0 },
         };
         const view = render(<EventLog {...props} evidenceRequest={request} />);
-        const row = props.onEvidenceReady.mock.calls[0][1] as HTMLElement;
-        expect(
-          row.closest(
-            section === "history"
-              ? '[data-event-id="0"]'
-              : '[data-event-key="storm"]',
-          ),
-        ).not.toBeNull();
-        expect([...view.container.querySelectorAll(".eventLogFlash")]).toEqual([
-          row,
-        ]);
+        const history = within(
+          screen.getByRole("region", { name: "Event history" }),
+        ).getByRole("listitem");
+        expect(history).toHaveAttribute("data-event-id", "0");
+        const row =
+          section === "history"
+            ? history
+            : section === "upcoming"
+              ? screen.getByRole("button", { name: /Storm/ })
+              : within(
+                  screen.getByRole("region", { name: "Ongoing events" }),
+                ).getByRole("listitem");
+        expect(props.onEvidenceReady).toHaveBeenCalledWith(request, row);
+        expect(flashedCards()).toEqual([row]);
         act(() => row.focus());
         act(() => {
           jest.advanceTimersByTime(1400);

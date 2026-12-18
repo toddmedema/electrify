@@ -85,7 +85,11 @@ test("repeating an event jump replays the pulse on the same card", async ({
   await card.evaluate((el) =>
     el.getAnimations().forEach((animation) => animation.finish()),
   );
-  await status.evaluate((el) => el.click());
+  await status.evaluate((el) => {
+    if (!(el instanceof HTMLElement))
+      throw new Error("Expected an HTML event readout");
+    el.click();
+  });
   await page.clock.runFor(100);
   await expect(card).toBeFocused();
   await expect(card).toHaveAttribute("data-starts", "2");
