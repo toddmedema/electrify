@@ -99,25 +99,31 @@ html[data-interface-scale]:not([data-interface-scale="1"]) {
   }
 }
 
-// A header readout that jumps to one event flashes its card, so the destination is impossible to
-// miss. The pulse outranks a row's own tint while it runs; the selector repeats the list ancestor
-// so a flashed critical or blackout row still wears the blue rather than its own red.
-@keyframes eventLogFlash {
-  0%,
-  100% {
-    background-color: transparent;
-  }
-  50% {
-    background-color: color-mix(
-      in srgb,
-      var(--interactive-blue) 35%,
-      transparent
-    );
+// Both names use the same pulse so consecutive jumps can restart it on the same card.
+@each $name in eventLogFlash, eventLogFlashAlternate {
+  @keyframes #{$name} {
+    0%,
+    100% {
+      background-color: transparent;
+    }
+    50% {
+      background-color: color-mix(
+        in srgb,
+        var(--interactive-blue) 35%,
+        transparent
+      );
+    }
   }
 }
 
-.eventLogList .eventLogItem.eventLogFlash {
-  animation: eventLogFlash 650ms ease-in-out 2;
+@media (prefers-reduced-motion: no-preference) {
+  .eventLogList .eventLogItem.eventLogFlash {
+    animation: eventLogFlash 650ms ease-in-out 2;
+
+    &.eventLogFlashAlternate {
+      animation-name: eventLogFlashAlternate;
+    }
+  }
 }
 
 // Reduced motion compresses every animation to an instant, which would erase the flash rather than
@@ -125,11 +131,13 @@ html[data-interface-scale]:not([data-interface-scale="1"]) {
 // color when its animation stops.
 @media (prefers-reduced-motion: reduce) {
   .eventLogList .eventLogItem.eventLogFlash {
-    animation: none;
-    background-color: color-mix(
-      in srgb,
-      var(--interactive-blue) 35%,
-      transparent
-    );
+    &,
+    &.actionable:is(:focus-visible, :hover) {
+      background-color: color-mix(
+        in srgb,
+        var(--interactive-blue) 35%,
+        transparent
+      );
+    }
   }
 }
