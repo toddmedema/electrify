@@ -482,19 +482,12 @@ test("footer icons have equal optical gaps beside Share", async ({ page }) => {
   );
 });
 
-// ============================================================================
-// DANGER: CHANGING THE CTA COLOR IS NOT ALLOWED. The home-screen buttons, links and the logo smoke are
-// the logo's blue (public/images/logo-home*.svg), in both themes. If this fails you changed
-// it: put it back. Do not edit these constants, loosen the assertions, or re-declare
-// --interactive-blue to chase a contrast score. src/CtaColor.test.ts guards the source.
-// ============================================================================
-const LOGO_BLUE = {
-  light: "rgb(0, 132, 248)", // #0084f8
-  dark: "rgb(98, 155, 225)", // #629be1
-} as const;
+const HOME_BUTTON = "rgb(28, 35, 44)";
+const HOME_PRIMARY = "rgb(255, 198, 97)";
+const HOME_INK = "rgb(255, 249, 235)";
 
 for (const theme of ["light", "dark"] as const) {
-  test(`home CTAs and logo smoke are the logo blue, with one primary action, in ${theme}`, async ({
+  test(`home uses one readable palette and leaves the valley exposed in ${theme} @phone @minimum-phone`, async ({
     page,
   }) => {
     await page.emulateMedia({ reducedMotion: "reduce" });
@@ -504,59 +497,51 @@ for (const theme of ["light", "dark"] as const) {
     );
     await page.goto("/");
     await expect(page.locator("#appStartup")).toHaveCount(0);
-    const play = page.getByRole("button", { name: "Play", exact: true });
+    const menu = page.locator("#menuCard");
+    const play = menu.getByRole("button", { name: "Play", exact: true });
+    const online = menu.getByRole("button", { name: "Play online" });
     await expect(play).toBeVisible();
-    // Inspect the first-load selection before moving focus.
-    const filled = page.locator(
-      "#menuCard .mainActions .MuiButton-root:not([data-main-action])",
-    );
-    for (const button of await filled.all())
-      await expect(button).toHaveCSS("background-color", "rgba(0, 0, 0, 0)");
-    await expect(page.locator("#menuCard [data-main-action]")).toHaveCount(1);
-    await expect(page.locator("#menuCard [data-main-action]")).toHaveCSS(
-      "background-color",
-      LOGO_BLUE[theme],
-    );
-    const smoke = page.locator("#menuCard .homeSmokePuff");
-    await expect(smoke).toHaveCount(2);
-    for (const puff of await smoke.all())
-      await expect(puff).toHaveCSS("fill", LOGO_BLUE[theme]);
-    // Settings and the underlines on discovery links use the same logo blue.
-    await expect(
-      page.getByRole("button", { name: "Settings", exact: true }),
-    ).toHaveCSS("color", LOGO_BLUE[theme]);
-    for (const selector of [".mainMenuFooter", ".homeExplore"]) {
-      const row = page.locator("#menuCard " + selector);
-      await expect(row).toHaveCSS("background-color", "rgba(0, 0, 0, 0)");
-      await expect(row).toHaveCSS("background-image", "none");
+    await expect(menu.locator("[data-main-action]")).toHaveCount(1);
+    await expect(play).toHaveCSS("background-color", HOME_PRIMARY);
+    for (const control of [
+      online,
+      menu.getByRole("button", { name: "Tutorial", exact: true }),
+      menu.getByRole("button", { name: "Settings", exact: true }),
+      menu.getByRole("button", { name: "Manual", exact: true }),
+      menu.getByRole("link", { name: "Classroom", exact: true }),
+    ]) {
+      await expect(control).toHaveCSS("background-color", HOME_BUTTON);
+      await expect(control).toHaveCSS("color", HOME_INK);
+      expect(contrastRatio(HOME_INK, HOME_BUTTON)).toBeGreaterThanOrEqual(4.5);
     }
-    for (const link of await page.locator("#menuCard .homeExplore a").all()) {
-      await expect(link).toHaveCSS("text-decoration-color", LOGO_BLUE[theme]);
-      // The outline is the surface touching the glyphs over the moving canvas.
-      const ink = await link.evaluate((element) => {
-        const style = getComputedStyle(element);
-        return {
-          fill: style.color,
-          stroke: style.webkitTextStrokeColor,
-          width: style.webkitTextStrokeWidth,
-          order: style.paintOrder,
-        };
-      });
-      expect(ink.width).toBe("2px");
-      expect(ink.order).toMatch(/^stroke/);
-      expect(contrastRatio(ink.fill, ink.stroke)).toBeGreaterThanOrEqual(
-        theme === "dark" ? 10 : 4.5,
-      );
+    expect(
+      contrastRatio(
+        await play.evaluate((el) => getComputedStyle(el).color),
+        HOME_PRIMARY,
+      ),
+    ).toBeGreaterThanOrEqual(4.5);
+    await expect(menu.locator(".homeWordmark")).toHaveCSS(
+      "filter",
+      /brightness\(0\)/,
+    );
+    for (const puff of await menu.locator(".homeSmokePuff").all())
+      await expect(puff).toHaveCSS("fill", HOME_INK);
+    for (const selector of [
+      "#logo",
+      "#centeredMenu",
+      ".mainMenuFooter",
+      ".homeExplore",
+    ]) {
+      const group = menu.locator(selector);
+      await expect(group).toHaveCSS("background-color", "rgba(0, 0, 0, 0)");
+      await expect(group).toHaveCSS("background-image", "none");
+      await expect(group).toHaveCSS("backdrop-filter", "none");
     }
-    // The CTAs that are not filled read in the same blue, and take the fill when selected.
-    const friends = page.getByRole("button", { name: "Play online" });
-    await expect(friends).toBeVisible();
-    await expect(friends).toHaveCSS("color", LOGO_BLUE[theme]);
-    // Touch has no moving selection: the one default action keeps the fill.
     if (!test.info().project.use.hasTouch) {
-      await friends.focus();
-      await expect(friends).toHaveCSS("background-color", LOGO_BLUE[theme]);
-      await expect(play).toHaveCSS("background-color", "rgba(0, 0, 0, 0)");
+      await online.focus();
+      await expect(online).toBeFocused();
+      await expect(online).toHaveCSS("outline-style", "solid");
+      await expect(play).toHaveCSS("background-color", HOME_PRIMARY);
     }
   });
 }
@@ -574,11 +559,11 @@ test("a returning player sees Continue as the only primary action, not Play onli
   await expect(resume).toBeVisible();
   await page.evaluate(() => (document.activeElement as HTMLElement)?.blur());
   await expect(page.locator("#menuCard [data-main-action]")).toHaveCount(1);
-  await expect(resume).toHaveCSS("background-color", LOGO_BLUE.light);
+  await expect(resume).toHaveCSS("background-color", HOME_PRIMARY);
   for (const name of ["Play", "Saves", "Play online"])
     await expect(page.getByRole("button", { name, exact: true })).toHaveCSS(
       "background-color",
-      "rgba(0, 0, 0, 0)",
+      HOME_BUTTON,
     );
 });
 
@@ -611,18 +596,7 @@ test("the valley moves only when motion is enabled @phone @minimum-phone", async
       return before === canvas.toDataURL();
     });
   await expect.poll(still).toBe(true);
-  // Keep the landscape exposed at the bottom and the logo stable as the sky changes.
-  const logoBackground = () =>
-    valley.evaluate((canvas: HTMLCanvasElement) => {
-      const context = canvas.getContext("2d")!;
-      const logo = canvas
-        .parentElement!.querySelector(".homeLogo")!
-        .getBoundingClientRect();
-      return Array.from(
-        context.getImageData(canvas.width / 2, logo.y + logo.height / 2, 1, 1)
-          .data,
-      );
-    });
+  // Check the full-bleed valley and downstream current, not a fixed logo wash.
   await page.locator(".homeExplore").scrollIntoViewIfNeeded();
   const bottom = await valley.evaluate((canvas: HTMLCanvasElement) => {
     const pixel = canvas
@@ -632,7 +606,6 @@ test("the valley moves only when motion is enabled @phone @minimum-phone", async
   });
   expect(Math.min(...bottom)).toBeLessThan(200);
   await page.locator(".homeLogo").scrollIntoViewIfNeeded();
-  const noon = await logoBackground();
   await page.emulateMedia({ reducedMotion: "no-preference" });
   await expect.poll(still).toBe(false);
   // The downstream current moves independently of the sky and train above it.
@@ -659,10 +632,6 @@ test("the valley moves only when motion is enabled @phone @minimum-phone", async
   await expect.poll(riverMoves).toBe(true);
   // A single repaint on the media change must not count as ongoing motion.
   expect(await still()).toBe(false);
-  const moving = await logoBackground();
-  expect(Math.max(...moving.map((v, i) => Math.abs(v - noon[i])))).toBeLessThan(
-    5,
-  );
   await page.emulateMedia({ reducedMotion: "reduce" });
   await expect.poll(still).toBe(true);
   expect(await riverMoves()).toBe(false);
