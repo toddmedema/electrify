@@ -1,4 +1,5 @@
 import "../Store";
+import { DEFAULT_CUSTOM_SCENARIO } from "../data/Scenarios";
 import { regionalMapViews } from "./RegionalMap";
 import { getSimLocation, loadSimData } from "../testing/SimData";
 import { COOP_TEST_SPEC, coopSeats } from "../testing/MultiplayerFixtures";
@@ -131,5 +132,48 @@ it.each([
       expect(multiplayerTerritoryTiles(grid)).toEqual(board);
     const restored = hydrateWorld(checkpointWorld(world));
     expect(multiplayerTerritoryTiles(restored.grids[0])).toEqual(board);
+  },
+);
+
+it.each([
+  { ids: ["SF", "Sacramento"], source: [5, 3], bank: [5, 2] },
+  {
+    ids: ["Baltimore", "Manassas", "Philadelphia", "NewYork"],
+    source: [-2, 1],
+    bank: [-1, 1],
+  },
+])(
+  "ends corrected $ids waterways at a dry dam bank",
+  ({ ids, source, bank }) => {
+    for (const id of ids) loadSimData(id);
+    const locations = ids.map((id) => getSimLocation(id)!);
+    const spec = newMatchSpec(
+      {
+        ...COOP_TEST_SPEC,
+        difficulty: "Manager",
+        customScenario: {
+          ...DEFAULT_CUSTOM_SCENARIO,
+          location: locations[0],
+          locationId: ids[0],
+        },
+      },
+      ids.length,
+      locations,
+    );
+    const world = createWorld(
+      spec,
+      coopSeats(ids.length),
+      "audit-931",
+      "epoch",
+    );
+    const board = multiplayerTerritoryTiles(world.grids[0]);
+    const at = ([q, r]: readonly number[]) =>
+      board.find((tile) => tile.q === q && tile.r === r)!;
+    expect(at(bank).terrain).toBe("plains");
+    const edge = HEX_NEIGHBORS.findIndex(
+      ([dq, dr]) => source[0] + dq === bank[0] && source[1] + dr === bank[1],
+    );
+    expect(edge).toBeGreaterThanOrEqual(0);
+    expect((at(source).waterMask ?? 0) & (1 << edge)).toBe(0);
   },
 );

@@ -244,14 +244,11 @@ function boardFor(
   const projection = regional
     ? sharedRegionalProjection(seatCenters, anchorDistance)
     : undefined;
+  const waterCoverage =
+    projection && catalogueWaterCoverage(projection, mapRadius);
   const physical =
     projection &&
-    physicalWater(
-      projection,
-      mapRadius,
-      undefined,
-      catalogueWaterCoverage(projection, mapRadius),
-    );
+    physicalWater(projection, mapRadius, undefined, waterCoverage);
   const seatProjections = regional
     ? seatCenters.map((center) => regionalProjection(center))
     : [];
@@ -831,18 +828,36 @@ function boardFor(
       : tile;
   };
 
+  const finishedTiles = new Map(
+    connectedCityTerrain(
+      bankDamSites(
+        [...byId.values()],
+        (tile) => tile.siteKind === "hydro",
+        undefined,
+        undefined,
+        (tile) => used.has(tile.id),
+      ),
+    ).map((tile) => [tile.id, tile] as const),
+  );
+  if (waterCoverage?.refinements?.length) {
+    // Dam siting may turn a wet cell into a dry bank. Close the remaining
+    // face on its neighbor too; do not touch edges leaving the visible board.
+    for (const tile of finishedTiles.values()) {
+      if (!wet(tile.terrain) || tile.schematicResource || !tile.waterMask)
+        continue;
+      const waterMask = HEX_NEIGHBORS.reduce((mask, [dq, dr], edge) => {
+        const id = idAt(tile.q + dq, tile.r + dr);
+        const neighbor = finishedTiles.get(id);
+        return neighbor && !wet(neighbor.terrain) && wet(byId.get(id)!.terrain)
+          ? mask & ~(1 << edge)
+          : mask;
+      }, tile.waterMask);
+      if (waterMask !== tile.waterMask)
+        finishedTiles.set(tile.id, { ...tile, waterMask });
+    }
+  }
   const board = {
-    byId: new Map(
-      connectedCityTerrain(
-        bankDamSites(
-          [...byId.values()],
-          (tile) => tile.siteKind === "hydro",
-          undefined,
-          undefined,
-          (tile) => used.has(tile.id),
-        ),
-      ).map((tile) => [tile.id, tile] as const),
-    ),
+    byId: finishedTiles,
     homes: homes.map(({ id }) => id),
     starts,
     radius: mapRadius,
