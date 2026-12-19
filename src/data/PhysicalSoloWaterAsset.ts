@@ -31,6 +31,29 @@ type AtlasRefinements = Readonly<Partial<Record<string, readonly number[]>>>;
 let soloAtlas: { regions: AtlasRegions; refined: AtlasRefinements } | undefined;
 let sharedWater: PhysicalWaterAtlas | undefined;
 
+function readIndices(
+  indices: unknown,
+  grid?: string,
+  ...terrainCodes: number[]
+): readonly number[] {
+  if (
+    !Array.isArray(indices) ||
+    !indices.every(
+      (index, i) =>
+        Number.isInteger(index) &&
+        index >= 0 &&
+        index < (grid === undefined ? MAX_CELLS : grid.length) &&
+        (i === 0 || index > indices[i - 1]) &&
+        (grid === undefined ||
+          terrainCodes.includes(
+            PHYSICAL_SOLO_WATER_DIGITS.indexOf(grid[index]) & 3,
+          )),
+    )
+  )
+    throw new Error("Invalid regional water feature indices");
+  return Object.freeze([...indices]);
+}
+
 function readRow(value: unknown): AtlasRow {
   if (!Array.isArray(value) || value.length < 3 || value.length > 5)
     throw new Error("Invalid regional water region");
@@ -47,34 +70,14 @@ function readRow(value: unknown): AtlasRow {
     throw new Error("Invalid regional water region");
   }
   if (value.length === 3) return Object.freeze([lat, long, grid]);
-  const readIndices = (
-    indices: unknown,
-    ...terrainCodes: number[]
-  ): readonly number[] => {
-    if (
-      !Array.isArray(indices) ||
-      !indices.every(
-        (index, i) =>
-          Number.isInteger(index) &&
-          index >= 0 &&
-          index < grid.length &&
-          (i === 0 || index > indices[i - 1]) &&
-          terrainCodes.includes(
-            PHYSICAL_SOLO_WATER_DIGITS.indexOf(grid[index]) & 3,
-          ),
-      )
-    )
-      throw new Error("Invalid regional water feature indices");
-    return Object.freeze([...indices]);
-  };
-  const passages = readIndices(passageIndices, 1, 3);
+  const passages = readIndices(passageIndices, grid, 1, 3);
   if (value.length === 4) return Object.freeze([lat, long, grid, passages]);
   return Object.freeze([
     lat,
     long,
     grid,
     passages,
-    readIndices(seasonalLakeIndices, 2),
+    readIndices(seasonalLakeIndices, grid, 2),
   ]);
 }
 
@@ -103,19 +106,9 @@ function readSoloWater(value: unknown) {
   if (!refined || typeof refined !== "object" || Array.isArray(refined))
     throw new Error("Invalid regional water refinements");
   const refinements = Object.entries(refined).map(([id, indices]) => {
-    if (
-      !Object.hasOwn(regions, id) ||
-      !Array.isArray(indices) ||
-      !indices.every(
-        (index, i) =>
-          Number.isInteger(index) &&
-          index >= 0 &&
-          index < MAX_CELLS &&
-          (i === 0 || index > indices[i - 1]),
-      )
-    )
-      throw new Error("Invalid regional water refinement indices");
-    return [id, Object.freeze([...indices])] as const;
+    if (!Object.hasOwn(regions, id))
+      throw new Error("Invalid regional water refinement region");
+    return [id, readIndices(indices)] as const;
   });
   return { regions, refined: Object.freeze(Object.fromEntries(refinements)) };
 }
@@ -223,14 +216,17 @@ export function initPhysicalWaterAsset(
   else soloAtlas ??= readSoloWater(value);
 }
 
-export function physicalSoloWaterRegions(): AtlasRegions {
+function loadedAtlas() {
   if (!soloAtlas) throw new Error("Regional water data has not loaded");
-  return soloAtlas.regions;
+  return soloAtlas;
+}
+
+export function physicalSoloWaterRegions(): AtlasRegions {
+  return loadedAtlas().regions;
 }
 
 export function physicalSoloWaterRefinements(): AtlasRefinements {
-  if (!soloAtlas) throw new Error("Regional water data has not loaded");
-  return soloAtlas.refined;
+  return loadedAtlas().refined;
 }
 
 export function physicalSharedWater(): PhysicalWaterAtlas {

@@ -845,8 +845,7 @@ function boardFor(
     for (const tile of finishedTiles.values()) {
       if (!wet(tile.terrain) || tile.schematicResource || !tile.waterMask)
         continue;
-      const waterMask = HEX_NEIGHBORS.reduce((mask, [dq, dr], edge) => {
-        const id = idAt(tile.q + dq, tile.r + dr);
+      const waterMask = neighbors(tile).reduce((mask, id, edge) => {
         const neighbor = finishedTiles.get(id);
         return neighbor && !wet(neighbor.terrain) && wet(byId.get(id)!.terrain)
           ? mask & ~(1 << edge)
