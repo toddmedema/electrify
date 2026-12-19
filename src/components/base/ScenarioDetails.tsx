@@ -112,7 +112,21 @@ function ScoreOutlook(props: {
       : game.startingYear * 12 + offset;
     const point = (index: number, value: number, projected: boolean) => {
       const month = first + index;
-      return { month, year: Math.floor((month - 1) / 12), value, projected };
+      const format = projected ? formatForecastNumber : formatScore;
+      const details = () =>
+        Object.entries(projection.breakdowns[index])
+          .map(
+            ([category, points = 0]) =>
+              `${scoreLabel(category)}: ${points > 0 ? "+" : ""}${format(points)}`,
+          )
+          .join("\n");
+      return {
+        month,
+        year: Math.floor((month - 1) / 12),
+        value,
+        projected,
+        details,
+      };
     };
     return [
       ...projection.actual.map((value, i) => point(i, value, false)),

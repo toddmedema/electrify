@@ -857,7 +857,6 @@ describe("GameAppBar", () => {
         "Return to game",
         "Manual",
         "Settings",
-        "Achievements",
         "Saved games",
         "Save & Quit",
       ]);

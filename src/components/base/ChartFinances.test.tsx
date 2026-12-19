@@ -39,8 +39,20 @@ it("aligns January year labels and loss bands on Insights' minute axis", () => {
       startingYear={2022}
       domain={[0, 59 * MINUTES_PER_MONTH]}
       timeline={[
-        { month: 2022 * 12 + 1, year: 2022, value: 0, projected: false },
-        { month: 2025 * 12 + 1, year: 2025, value: 10, projected: true },
+        {
+          month: 2022 * 12 + 1,
+          year: 2022,
+          value: 0,
+          projected: false,
+          details: () => "Service: 0",
+        },
+        {
+          month: 2025 * 12 + 1,
+          year: 2025,
+          value: 10,
+          projected: true,
+          details: () => "Service: +10",
+        },
       ]}
       formatProjected={String}
       format={String}
@@ -55,6 +67,8 @@ it("aligns January year labels and loss bands on Insights' minute axis", () => {
     "2022",
     "2025",
   ]);
+  expect(chart.tooltip(0, chart.state)).toContain("Service: 0");
+  expect(chart.tooltip(1, chart.state)).toContain("Service: +10");
   expect(chart.tooltip(1, chart.state)).toContain("Jan 2025");
   expect(chart.tooltip(1, chart.state)).toContain("Projected loss");
 });

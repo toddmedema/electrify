@@ -27,6 +27,7 @@ interface ChartData {
   year: number;
   value: number;
   projected: boolean;
+  details?: () => string;
 }
 
 export interface Props {
@@ -208,7 +209,7 @@ function tooltip(idx: number, state: State): string {
     )
       ? `\n${state.warningNote}`
       : "";
-  return `${monthName} ${d.year}\n${(d.projected ? state.formatProjected : state.format)(d.value)}${note}${projected}${warning}`;
+  return `${monthName} ${d.year}\n${(d.projected ? state.formatProjected : state.format)(d.value)}${note}${projected}${d.details ? `\n${d.details()}` : ""}${warning}`;
 }
 
 const ChartFinances = (props: Props): React.JSX.Element => {
@@ -295,6 +296,7 @@ const ChartFinances = (props: Props): React.JSX.Element => {
         buildOptions={buildOptions}
         syncKey={props.syncKey}
         tooltip={tooltip}
+        tooltipOutside={!!props.timeline[0].details}
         interactiveTooltip={props.interactiveTooltip}
       />
     </>

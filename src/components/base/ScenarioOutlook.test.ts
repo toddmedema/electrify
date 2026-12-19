@@ -2,6 +2,7 @@ import { createGame } from "../../testing/Simulator";
 import { publicRateCap } from "../../helpers/Customers";
 import { activeScenario, currentTick } from "../../helpers/GameSelectors";
 import { selectProjection } from "../../helpers/Projection";
+import { totalScore } from "../../helpers/Scoring";
 import { projectScore } from "../../helpers/ScoreProjection";
 import gameReducer, { delta, tickState } from "../../reducers/Game";
 import { MINUTES_PER_MONTH } from "../../helpers/DateTime";
@@ -13,6 +14,10 @@ it("keeps the initial score at zero and places every estimated month in the proj
   const forecast = selectProjection(game, game.timeline[0]);
   const order = forecast.financeProjected.map((row) => [row.year, row.month]);
   const score = scenarioScoreProjection(game, activeScenario(game)!, forecast)!;
+  expect(score.breakdowns.map(totalScore)).toEqual([
+    ...score.actual,
+    ...score.projected,
+  ]);
   expect(score.actual).toEqual([0]);
   expect(score.projected).toHaveLength(activeScenario(game)!.durationMonths);
   expect(score.projected.every(Number.isFinite)).toBe(true);
@@ -79,6 +84,10 @@ it("keeps closed months on the record and spreads the rest of the term over the 
     scenario,
     selectProjection(game, currentTick(game)!),
   )!;
+  expect(outlook.breakdowns.map(totalScore)).toEqual([
+    ...outlook.actual,
+    ...outlook.projected,
+  ]);
   expect(outlook.actual).toEqual(
     projectScore(scenario, game.monthlyHistory, game.startingYear, game.seed)!
       .actual,

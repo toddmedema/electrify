@@ -63,6 +63,21 @@ for (const theme of ["light"] as const) {
       ),
     ).toBeAttached();
     const outlook = panel.getByRole("region", { name: "Score outlook" });
+    if (!testInfo.project.use.hasTouch) {
+      const plot = outlook.locator(".u-over");
+      await plot.hover();
+      const tooltip = plot.locator(".chartTooltip");
+      await expect(tooltip).toBeVisible();
+      await expect(tooltip).toContainText("Projected");
+      for (const label of [
+        "Service",
+        "Financial performance",
+        "Environmental impact",
+      ]) {
+        await expect(tooltip).toContainText(new RegExp(label + ".*[0-9]"));
+      }
+      await details.hover();
+    }
     // Goals lead the tool, above the score outlook the player is reviewing
     const name = panel.getByRole("heading", { name: "Wildfire Emergency" });
     const [nameHandle, requirementsHandle, outlookHandle] = await Promise.all(
