@@ -2,8 +2,46 @@ import { reviewScreenshot } from "./review-screenshot";
 import { installLeaderboardFixture } from "./leaderboard-fixture";
 import { openPane } from "./layout";
 import { expectDialogToFit } from "./dialog-layout";
-import { expect, test } from "./fixtures";
+import { expect, Page, test } from "./fixtures";
 import { editSavedGame, readSavedGame } from "./save-fixture";
+
+type ForecastControls = Window & {
+  holdScenarioForecast: boolean;
+  releaseScenarioForecast: () => void;
+};
+
+async function holdForecastReplies(page: Page, initiallyHeld: boolean) {
+  await page.addInitScript((held) => {
+    const controls = window as unknown as ForecastControls;
+    controls.holdScenarioForecast = held;
+    const replies: Array<() => void> = [];
+    controls.releaseScenarioForecast = () => {
+      controls.holdScenarioForecast = false;
+      replies.splice(0).forEach((reply) => reply());
+    };
+    // Hold real worker replies so the intermediate layout can be inspected deterministically.
+    window.Worker = class extends Worker {
+      constructor(url: string | URL, options?: WorkerOptions) {
+        super(url, options);
+        this.addEventListener("message", (event) => {
+          if (!controls.holdScenarioForecast || !event.data?.transport) return;
+          event.stopImmediatePropagation();
+          replies.push(() =>
+            this.dispatchEvent(
+              new MessageEvent("message", { data: event.data }),
+            ),
+          );
+        });
+      }
+    };
+  }, initiallyHeld);
+}
+
+async function releaseForecastReplies(page: Page) {
+  await page.evaluate(() =>
+    (window as unknown as ForecastControls).releaseScenarioForecast(),
+  );
+}
 
 test("scenario leaderboard aligns scores in both views", async ({ page }) => {
   await installLeaderboardFixture(page, 1);
@@ -34,6 +72,7 @@ for (const theme of ["light"] as const) {
       window.localStorage.setItem("theme", mode);
       window.localStorage.setItem("audioEnabled", "false");
     }, theme);
+    if (!testInfo.project.use.hasTouch) await holdForecastReplies(page, true);
     await page.goto("/?scenario=111");
     await page.getByRole("button", { name: "Start game" }).click();
     // The dock's Scenario tool is the way into the full requirements
@@ -45,6 +84,14 @@ for (const theme of ["light"] as const) {
     await openPane(panel, details);
     await expect(panel).toBeVisible();
     await expect(panel).toContainText("Wildfire Emergency");
+    const outlook = panel.getByRole("region", { name: "Score outlook" });
+    const plot = outlook.locator(".u-over");
+    if (!testInfo.project.use.hasTouch) {
+      await expect(plot).toBeVisible();
+      await expect(outlook.locator("dl")).toContainText("—");
+      // Keep this original canvas mounted while the real forecast arrives.
+      await releaseForecastReplies(page);
+    }
     await expect(
       panel.getByRole("status", { name: "Scenario forecast" }),
     ).toHaveAttribute("data-status", /^(win|loss|unknown)$/);
@@ -62,13 +109,21 @@ for (const theme of ["light"] as const) {
         },
       ),
     ).toBeAttached();
-    const outlook = panel.getByRole("region", { name: "Score outlook" });
     if (!testInfo.project.use.hasTouch) {
-      const plot = outlook.locator(".u-over");
-      await plot.hover();
+      const bounds = (await plot.boundingBox())!;
+      await plot.hover({
+        position: { x: bounds.width * 0.65, y: bounds.height / 2 },
+      });
       const tooltip = plot.locator(".chartTooltip");
-      await expect(tooltip).toBeVisible();
-      await expect(tooltip).toContainText("Projected");
+      await expect(tooltip).toBeInViewport({ ratio: 1 });
+      // DOM text can exist even if the player sees only the month and score.
+      await expect
+        .poll(() =>
+          tooltip.evaluate((tip) => tip.scrollHeight - tip.clientHeight),
+        )
+        .toBeLessThanOrEqual(1);
+      await expect(tooltip).toContainText(/\d+ points\b/);
+      await expect(tooltip).not.toContainText(/Projected/i);
       for (const label of [
         "Service",
         "Financial performance",
@@ -234,32 +289,8 @@ test("score outlook keeps its prediction and height while refreshing", async ({
   await page.addInitScript(() => {
     localStorage.clear();
     localStorage.setItem("audioEnabled", "false");
-    const controls = window as typeof window & {
-      holdScenarioForecast: boolean;
-      releaseScenarioForecast: () => void;
-    };
-    controls.holdScenarioForecast = false;
-    const replies: Array<() => void> = [];
-    controls.releaseScenarioForecast = () => {
-      controls.holdScenarioForecast = false;
-      replies.splice(0).forEach((reply) => reply());
-    };
-    // Hold real worker replies so the intermediate layout can be inspected deterministically.
-    window.Worker = class extends Worker {
-      constructor(url: string | URL, options?: WorkerOptions) {
-        super(url, options);
-        this.addEventListener("message", (event) => {
-          if (!controls.holdScenarioForecast || !event.data?.transport) return;
-          event.stopImmediatePropagation();
-          replies.push(() =>
-            this.dispatchEvent(
-              new MessageEvent("message", { data: event.data }),
-            ),
-          );
-        });
-      }
-    };
   });
+  await holdForecastReplies(page, false);
   await page.goto("/?scenario=111");
   await page.getByRole("button", { name: "Start game", exact: true }).click();
   const panel = page.getByRole("region", { name: "Scenario", exact: true });
@@ -303,11 +334,7 @@ test("score outlook keeps its prediction and height while refreshing", async ({
     path: info.outputPath("score-outlook-updating.png"),
     animations: "disabled",
   });
-  await page.evaluate(() =>
-    (
-      window as typeof window & { releaseScenarioForecast: () => void }
-    ).releaseScenarioForecast(),
-  );
+  await releaseForecastReplies(page);
   await expect(updating).toHaveCount(0);
   await expect(outcome).toHaveAttribute("data-status", /^(win|loss|unknown)$/);
 });
