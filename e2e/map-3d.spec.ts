@@ -1331,8 +1331,31 @@ test("pinch zooms the 3D map without magnifying the page", async ({
   page,
   isMobile,
 }) => {
+  const input = await page.context().newCDPSession(page);
+  if (isMobile) {
+    await input.send("Emulation.setDeviceMetricsOverride", {
+      ...page.viewportSize()!,
+      deviceScaleFactor: 2.75,
+      mobile: true,
+    });
+    await page.addInitScript(() =>
+      localStorage.setItem("highQualityGraphics", "false"),
+    );
+  }
   const { map, canvas } = await startPausedMap(page, "light");
   await readyDiagnostics(canvas);
+  if (isMobile) {
+    await expect
+      .poll(() =>
+        canvas.evaluate((element: HTMLCanvasElement) => ({
+          deviceDpr: window.devicePixelRatio,
+          dimensionsMatch:
+            element.width === element.clientWidth &&
+            element.height === element.clientHeight,
+        })),
+      )
+      .toEqual({ deviceDpr: 2.75, dimensionsMatch: true });
+  }
   const viewport = map.locator(".territoryMapViewport");
   const baseline = await readTerritoryMapCamera(viewport);
   const pageScale = await page.evaluate(() => window.visualViewport!.scale);
@@ -1353,7 +1376,6 @@ test("pinch zooms the 3D map without magnifying the page", async ({
     x: cameraX + (x - center.x) / scale,
     y: cameraY + (y - center.y) / scale,
   });
-  const input = await page.context().newCDPSession(page);
 
   if (isMobile) {
     await input.send("Input.dispatchTouchEvent", {

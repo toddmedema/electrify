@@ -102,8 +102,8 @@ export default function TerritoryScene3D({
         terrain: (terrain, options) =>
           getTerrainModel(
             terrain,
-            (terrain === "forest" || terrain === "plains") &&
-              graphicsQuality === "high"
+            terrain === "plains" ||
+              (terrain === "forest" && graphicsQuality === "high")
               ? { ...options, graphicsQuality }
               : options,
           ),

@@ -557,8 +557,8 @@ it("batches actual geometry, caps physical resolution, reuses buffers and expose
   flush(0);
   expect(state).toHaveBeenCalledTimes(1);
   expect(state).toHaveBeenLastCalledWith("ready");
-  expect(canvas.width).toBe(585);
-  expect(canvas.height).toBe(1080);
+  expect(canvas.width).toBe(390);
+  expect(canvas.height).toBe(720);
   expect(gl.drawArraysInstanced.mock.calls.map((call) => call[3])).toEqual([
     2, 2, 2, 2,
   ]);
@@ -2147,6 +2147,28 @@ it.each([false, true])(
   },
 );
 
+it.each([
+  [390, 720, 585, 1080],
+  [720, 390, 1440, 780],
+])(
+  "keeps Low compact %ix%i backing storage at CSS resolution without changing High",
+  (width, height, highWidth, highHeight) => {
+    const { renderer, canvas } = setup();
+    const instances = scene(false);
+    const compact = { ...frame, width, height, motionAllowed: false };
+    renderer.update(instances, compact);
+    flush(0);
+    expect([canvas.width, canvas.height]).toEqual([width, height]);
+    renderer.update(instances, { ...compact, graphicsQuality: "high" });
+    flush(16);
+    expect([canvas.width, canvas.height]).toEqual([highWidth, highHeight]);
+    renderer.update(instances, compact);
+    flush(32);
+    expect([canvas.width, canvas.height]).toEqual([width, height]);
+    renderer.dispose();
+  },
+);
+
 it("switches graphics quality on the live canvas without reuploading settled geometry", () => {
   const { renderer, canvas, gl } = setup();
   const instances = scene(false);
@@ -2197,6 +2219,7 @@ it("keeps drawing Standard after the driver rejects High, then retries on restor
     graphicsQuality: "standard",
     frames: 1,
   });
+  expect([canvas.width, canvas.height]).toEqual([585, 1080]);
   expect(state).toHaveBeenLastCalledWith("ready");
   const linked = gl.createProgram.mock.calls.length;
   renderer.update(instances, { ...high, cameraX: 1 });
