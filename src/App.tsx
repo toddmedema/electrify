@@ -38,13 +38,7 @@ import { useOnline } from "./components/base/OnlineStatus";
 import CloudSavePrompt from "./components/base/CloudSavePrompt";
 import SharedGameDialog from "./components/base/SharedGameDialog";
 import { store, useAppSelector } from "./Store";
-import {
-  createAppTheme,
-  prefersDarkMode,
-  resolveThemeMode,
-  setThemeMode,
-} from "./Theme";
-import { ThemeChoiceType } from "./Types";
+import { createAppTheme } from "./Theme";
 import { InstallPromptProvider } from "./components/base/InstallAppButton";
 import type { DesktopPowerState } from "./Desktop";
 import { applyInterfaceScale } from "./InterfaceScale";
@@ -148,23 +142,10 @@ function setupStorage(document: Document) {
   }
 }
 
-/**
- * Paints the app in the palette the player asked for.
- *
- * Three things have to agree on it and none of them can be reached the same way: MUI's own
- * components read a theme through context, everything styled by hand reads custom properties off
- * <html>, and the charts paint to a canvas and so have to be told in JavaScript (see Theme.tsx).
- * This is the one place that knows, so it sets all three.
- *
- * Inside the Provider because it reads the setting from the store, and above everything else
- * because a palette change has to reach the whole tree.
- */
+/** Share the game palette and the shell’s display padding with seats and overlays. */
 export function ThemedApp(props: {
   children: React.JSX.Element;
 }): React.JSX.Element {
-  const choice: ThemeChoiceType = useAppSelector(
-    (state) => state.settings.theme,
-  );
   const settings = useAppSelector((state) => state.settings);
   const { interfaceScale, screenEdgePadding } = settings;
   const [viewport, setViewport] = useState(() => ({
@@ -194,67 +175,9 @@ export function ThemedApp(props: {
     window.addEventListener("resize", resize);
     return () => window.removeEventListener("resize", resize);
   }, [interfaceScale, screenEdgePadding]);
-  // "System" is a standing instruction rather than a value, and the system can change its mind
-  // while the game is open - at sunset, on a schedule, or because the player just flipped it
-  const [systemDark, setSystemDark] = useState(prefersDarkMode);
-  useEffect(() => {
-    if (typeof window.matchMedia !== "function") {
-      return;
-    }
-    const query = window.matchMedia("(prefers-color-scheme: dark)");
-    const onChange = () => setSystemDark(query.matches);
-    query.addEventListener("change", onChange);
-    // An installed app can be suspended while the OS theme changes.
-    const onVisible = () => {
-      if (document.visibilityState === "visible") onChange();
-    };
-    document.addEventListener("visibilitychange", onVisible);
-    window.addEventListener("pageshow", onChange);
-    // The listener can only have missed something between the first render and here
-    onChange();
-    return () => {
-      query.removeEventListener("change", onChange);
-      document.removeEventListener("visibilitychange", onVisible);
-      window.removeEventListener("pageshow", onChange);
-    };
-  }, []);
-
-  const mode =
-    choice === "system"
-      ? systemDark
-        ? "dark"
-        : "light"
-      : resolveThemeMode(choice);
-  // In a layout effect rather than in the render body: telling Theme.tsx wakes every chart
-  // that subscribed to it, and waking a component while another one is rendering is exactly
-  // what React warns about. Before paint, so neither of the two lands a frame late
-  useLayoutEffect(() => {
-    const syncBrowserTheme = () => {
-      document.documentElement.dataset.theme = mode;
-      document.documentElement.style.colorScheme = mode;
-      document
-        .querySelector('meta[name="color-scheme"]')
-        ?.setAttribute("content", mode);
-      document
-        .querySelector('meta[name="theme-color"]')
-        ?.setAttribute("content", mode === "dark" ? "#121212" : "#ffffff");
-    };
-    const onVisible = () => {
-      if (document.visibilityState === "visible") syncBrowserTheme();
-    };
-    syncBrowserTheme();
-    setThemeMode(mode);
-    document.addEventListener("visibilitychange", onVisible);
-    window.addEventListener("pageshow", syncBrowserTheme);
-    return () => {
-      document.removeEventListener("visibilitychange", onVisible);
-      window.removeEventListener("pageshow", syncBrowserTheme);
-    };
-  }, [mode]);
-
   const theme = useMemo(
     () =>
-      createTheme(createAppTheme(mode), {
+      createTheme(createAppTheme(), {
         components: {
           MuiPopover: {
             defaultProps: {
@@ -282,7 +205,7 @@ export function ThemedApp(props: {
           },
         },
       }),
-    [mode, edgePadding],
+    [edgePadding],
   );
   return (
     <ScreenEdgePaddingProvider value={edgePadding}>

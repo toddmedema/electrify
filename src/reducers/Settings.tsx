@@ -8,7 +8,6 @@ import {
 import { SettingsType } from "../Types";
 import { pause, resume } from "../data/Audio";
 import { DEFAULT_UNIT_SYSTEM, UNIT_SYSTEMS } from "../helpers/Units";
-import { THEME_CHOICES } from "../Theme";
 import { isDesktopApp } from "../Desktop";
 import { isInstalledWebApp } from "../InstalledApp";
 import { getLocalStorage } from "../Globals";
@@ -60,9 +59,6 @@ export const initialSettings: SettingsType = {
   // getStorageChoice rather than getStorageString so a hand-edited or outdated value falls back
   // to metric instead of reaching the formatters as a system that does not exist
   units: getStorageChoice("units", UNIT_SYSTEMS, DEFAULT_UNIT_SYSTEM),
-  // Following the OS is the only default that is right for both kinds of player without being
-  // asked, and it is what every other app on their machine does
-  theme: getStorageChoice("theme", THEME_CHOICES, "system"),
   clockType: getStorageChoice(
     "clockType",
     ["analog", "digital"] as const,

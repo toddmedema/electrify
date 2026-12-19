@@ -4,7 +4,7 @@ import { connect } from "react-redux";
 import { navigateBack } from "../../reducers/Card";
 import { change as changeSettings } from "../../reducers/Settings";
 import { delta as userDelta, logout } from "../../reducers/User";
-import { AppStateType, ThemeChoiceType, UnitSystemType } from "../../Types";
+import { AppStateType, UnitSystemType } from "../../Types";
 import Settings, { DispatchProps, StateProps } from "./Settings";
 
 const mapStateToProps = (state: AppStateType): StateProps => {
@@ -40,11 +40,6 @@ const mapDispatchToProps = (
     },
     onUnitsChange: (v: UnitSystemType) => {
       dispatch(changeSettings({ units: v }));
-    },
-    // The palette itself is applied above the store, in App's ThemedApp, which is the only
-    // place that can also hear the system changing its mind while the game is open
-    onThemeChange: (v: ThemeChoiceType) => {
-      dispatch(changeSettings({ theme: v }));
     },
     onHighQualityGraphicsChange: (highQualityGraphics) => {
       dispatch(changeSettings({ highQualityGraphics }));
