@@ -6029,6 +6029,11 @@ option {
   --home-primary: #ffc661;
   --home-primary-ink: #21180b;
   --home-primary-hover: #ffda93;
+  --home-focus-gap: 2px;
+
+  html[data-controller-input="true"] & {
+    --home-focus-gap: #{focus.$guide-ring-gap};
+  }
 
   .homeWordmark {
     filter: brightness(0) invert(98%) sepia(13%) saturate(410%)
@@ -6107,8 +6112,8 @@ html:is(:not([data-touch-input="true"]), [data-controller-input="true"])
   #menuCard
   :is(.MuiButtonBase-root, .homeExplore a):focus {
   outline: 2px solid var(--home-ink) !important;
-  outline-offset: 2px;
-  box-shadow: 0 0 0 2px #141b24;
+  outline-offset: var(--home-focus-gap);
+  box-shadow: 0 0 0 var(--home-focus-gap) #141b24;
 }
 
 html[data-touch-input="true"]:not([data-controller-input="true"])
