@@ -67,6 +67,7 @@
 
 .eventLogIcon {
   display: flex;
+  justify-content: center;
   align-items: center;
   height: 1.2em;
   color: var(--event-ink, #{$font_color_faded});
@@ -115,30 +116,6 @@
 
   &.importance-CRITICAL:not(.upcoming) {
     --event-ink: var(--blackout-on-tint);
-  }
-
-  // Keep the category behind blue action glyphs without widening the text gutter.
-  .eventLogIcon {
-    isolation: isolate;
-    position: relative;
-    justify-content: center;
-
-    &::before {
-      content: "";
-      position: absolute;
-      z-index: -1;
-      width: 1.75rem;
-      aspect-ratio: 1;
-      border-radius: 50%;
-      background: color-mix(in srgb, var(--event-ink) 12%, transparent);
-    }
-  }
-
-  // The calendar ring fills in when the event starts.
-  &.upcoming .eventLogIcon::before {
-    background: transparent;
-    box-shadow: inset 0 0 0 1px
-      color-mix(in srgb, var(--event-ink) 60%, transparent);
   }
 }
 
