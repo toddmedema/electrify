@@ -25,8 +25,9 @@ test.describe(() => {
     }, theme);
     await page.goto("/?scenario=108");
     await page.getByRole("button", { name: "Start game", exact: true }).click();
-    await expect(page.getByText("Loading", { exact: true })).toBeHidden();
-    await page.evaluate(() => document.fonts.ready);
+    await expect(page.locator("#buildNav")).toBeVisible();
+    // The loading plug can disappear before the game has requested this font weight.
+    await page.evaluate(() => document.fonts.load("600 15px Inter"));
     expect(
       await page.evaluate(() => document.fonts.check("600 15px Inter")),
     ).toBe(true);

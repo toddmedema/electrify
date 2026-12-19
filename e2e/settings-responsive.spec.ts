@@ -152,8 +152,8 @@ test("settings controls are flush with each row's right edge", async ({
     return out;
   });
 
-  // Eight settings rows plus both volume sliders must be measured.
-  expect(offsets).toHaveLength(10);
+  // All nine settings rows plus both volume sliders must be measured.
+  expect(offsets).toHaveLength(11);
   for (const { control, offset } of offsets) {
     expect(Math.abs(offset), control).toBeLessThanOrEqual(2);
   }
