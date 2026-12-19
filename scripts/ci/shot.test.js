@@ -5,12 +5,7 @@ const http = require("node:http");
 const os = require("node:os");
 const path = require("node:path");
 const { spawnSync } = require("node:child_process");
-const {
-  UsageError,
-  parseShotArgs,
-  resolveBaseUrl,
-  main,
-} = require("../dev/shot");
+const { UsageError, parseShotArgs, resolveBaseUrl } = require("../dev/shot");
 
 const cwd = path.resolve("checkout");
 const parse = (...argv) => parseShotArgs(argv, { cwd });
@@ -432,105 +427,19 @@ test("marketing exports select seven scenes without running ordinary captures", 
   );
 });
 
-test("local PR shots need no preview URL and default to desktop and phone", () => {
-  const options = parse("--pr", "1116", "--view", "map");
+test("local shots need no preview URL and default to desktop and phone", () => {
+  const options = parse("--local", "--view", "map");
   assert.equal(options.local, true);
-  assert.equal(options.pr, 1116);
   assert.deepEqual(
     options.viewports.map((v) => v.width),
     [1280, 390],
   );
   assert.deepEqual(options.themes, ["dark"]);
-  assert.equal(parse("--local").local, true);
   assert.throws(
     () => parse("--local", "--base-url", "http://localhost"),
     /cannot be combined/,
   );
-  assert.throws(() => parse("--pr", "0"), /--pr must/);
-});
-
-test("only reviewed captures of the clean PR head are appended and failed uploads keep both files", async (t) => {
-  const { attachReviewed, LocalShotError } = require("../dev/local-shot");
-  // Each foreseeable failure must be a LocalShotError, which shot.js prints as one line.
-  const failure = (pattern) => (error) =>
-    error instanceof LocalShotError && pattern.test(error.message);
-  const options = parse("--pr", "1116", "--view", "map");
-  options.outDir = fs.mkdtempSync(path.join(os.tmpdir(), "shot-review-"));
-  t.after(() => fs.rmSync(options.outDir, { recursive: true, force: true }));
-  const files = ["1280", "390"].map((width) =>
-    path.join(options.outDir, `s108-map-${width}-dark.png`),
-  );
-  files.forEach((file) => fs.writeFileSync(file, "fixture"));
-  const edits = [];
-  const run =
-    (local, remote, dirty = "", fail = false) =>
-    (cmd, args) => {
-      if (cmd === "git") return args[0] === "rev-parse" ? local : dirty;
-      if (args[1] === "view") return remote;
-      edits.push(args);
-      if (fail) throw new Error("partial upload");
-    };
-  const attach = (execute, yes = true) =>
-    attachReviewed(options, "abc", execute, async (paths) => {
-      assert.deepEqual(paths, files);
-      return yes;
-    });
-  await assert.rejects(
-    attach(run("abc", "abc"), false),
-    failure(/Nothing attached/),
-  );
-  assert.ok(files.every((file) => fs.existsSync(file)));
-  const kept = `Screenshots kept in ${options.outDir}.`;
-  await t.test("empty captures report the retained directory", async () => {
-    fs.writeFileSync(files[0], "");
-    await assert.rejects(
-      attach(run("abc", "abc")),
-      new LocalShotError(`Empty screenshot. ${kept}`),
-    );
-    assert.ok(files.every((file) => fs.existsSync(file)));
-  });
-  fs.writeFileSync(files[0], "fixture");
-  await t.test(
-    "a newly dirty checkout reports the retained directory",
-    async () => {
-      await assert.rejects(
-        attach(run("abc", "abc", "dirty")),
-        new LocalShotError(`Checkout changed during capture. ${kept}`),
-      );
-      assert.ok(files.every((file) => fs.existsSync(file)));
-    },
-  );
-  await assert.rejects(
-    attach(run("def", "def")),
-    failure(/Checkout changed.*kept in/),
-  );
-  await assert.rejects(
-    attach(run("abc", "def")),
-    failure(/PR head differs.*kept in/),
-  );
-  assert.equal(edits.length, 0);
-  await assert.rejects(
-    attach(run("abc", "abc", "", true)),
-    failure(/gh pr edit failed: partial upload.*check it before retrying/),
-  );
-  assert.ok(files.every((file) => fs.existsSync(file)));
-  await attach(run("abc", "abc"));
-  assert.deepEqual(edits[1], [
-    "pr",
-    "edit",
-    "1116",
-    "--repo",
-    "toddmedema/electrify",
-    "--attach",
-    files[0],
-    "--attach",
-    files[1],
-  ]);
-  assert.ok(files.every((file) => !fs.existsSync(file)));
-  assert.ok(
-    !fs.existsSync(options.outDir),
-    "the empty capture directory goes too",
-  );
+  assert.throws(() => parse("--pr", "1116"), /unknown option --pr/);
 });
 
 test("a failed local build is one message, not a stack trace", () => {
@@ -569,34 +478,4 @@ test("local capture resolves built pages and assets without serving files outsid
     });
   assert.deepEqual(await asset("/missing.js"), { status: 404 });
   assert.deepEqual(await asset("/..%2foutside"), { status: 403 });
-});
-
-test("a dirty checkout ends --pr with one message, not a stack trace", async (t) => {
-  const repo = fs.mkdtempSync(path.join(os.tmpdir(), "shot-dirty-"));
-  const before = process.cwd();
-  t.after(() => {
-    process.chdir(before);
-    fs.rmSync(repo, { recursive: true, force: true });
-  });
-  const git = (...args) =>
-    spawnSync("git", ["-c", "user.name=t", "-c", "user.email=t@t", ...args], {
-      cwd: repo,
-    });
-  git("init", "-q");
-  fs.writeFileSync(path.join(repo, "tracked"), "x");
-  git("add", "tracked");
-  git("commit", "-qm", "init");
-  fs.writeFileSync(path.join(repo, "untracked"), "x");
-  process.chdir(repo);
-  const lines = [];
-  t.mock.method(console, "error", (...args) => lines.push(args.join(" ")));
-  const status = await main(["--pr", "1118", "--view", "map"], {
-    interactive: true,
-  });
-  assert.equal(status, 1);
-  assert.equal(
-    lines.join("\n"),
-    "shot: Commit changes before --pr or use --local for a working copy.",
-  );
-  assert.doesNotMatch(lines.join("\n"), /\n\s+at /);
 });
