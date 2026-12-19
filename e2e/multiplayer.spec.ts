@@ -439,6 +439,9 @@ class V2Campaign {
   }
 }
 
+// All seats in the two- and four-player regional blends meet the Year 1 requirement.
+const previewSeed = 1073741824;
+
 async function startCustom(
   newIsolatedContext: NewIsolatedContext,
   count: number,
@@ -462,6 +465,12 @@ async function startCustom(
       (window as MultiplayerWindow).scenarioSeed = seed;
     }, scenarioSeed);
   await campaign.start(host);
+  for (const page of campaign.players) {
+    const actualSeed = await page.evaluate(
+      () => (window as MultiplayerWindow).observedRoomView?.game?.seed,
+    );
+    expect(actualSeed).toBe(scenarioSeed ?? previewSeed);
+  }
   return campaign;
 }
 
