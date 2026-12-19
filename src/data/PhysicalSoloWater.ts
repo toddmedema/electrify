@@ -213,6 +213,9 @@ function projectRefinements(
     const previous = result.get(key(cell));
     if (previous) {
       if (replaceFaces) previous.replaceFaces = true;
+      // A shared hex can collect both fresh and tidal river reaches.
+      if (previous.terrain === "river" && terrain === "river" && passageOnly)
+        previous.passageOnly = true;
       if (
         previous.terrain === "ocean" ||
         (previous.terrain === "river" && terrain !== "ocean") ||

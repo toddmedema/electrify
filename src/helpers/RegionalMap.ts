@@ -863,7 +863,8 @@ function layoutFor(
     }
   }
   // The authored grids keep their opening plots. A curated survey refinement
-  // only replaces free geography after siting, never a city, plant or purchase.
+  // follows siting. A connection alone must not change the surveyed terrain
+  // or close the opposite river face on the neighboring tile.
   const refine =
     game.regionalMapVersion === undefined
       ? catalogueRefinedWater(game.location)
@@ -873,7 +874,6 @@ function layoutFor(
     for (const [id, cell] of cells) {
       if (
         reserved.has(id) ||
-        bought.has(id) ||
         developed.has(id) ||
         buildSites.has(id) ||
         reshaped.has(id) ||
