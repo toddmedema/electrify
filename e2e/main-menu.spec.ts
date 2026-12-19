@@ -317,8 +317,7 @@ for (const theme of ["light", "dark"]) {
           selected: label(document.activeElement!),
           painted: buttons
             .filter(
-              (button) =>
-                getComputedStyle(button).backgroundColor !== "rgba(0, 0, 0, 0)",
+              (button) => getComputedStyle(button).outlineStyle === "solid",
             )
             .map(label),
         });
@@ -605,7 +604,6 @@ test("the valley moves only when motion is enabled @phone @minimum-phone", async
     return Array.from(pixel.slice(0, 3));
   });
   expect(Math.min(...bottom)).toBeLessThan(200);
-  await page.locator(".homeLogo").scrollIntoViewIfNeeded();
   await page.emulateMedia({ reducedMotion: "no-preference" });
   await expect.poll(still).toBe(false);
   // The downstream current moves independently of the sky and train above it.
@@ -898,9 +896,8 @@ for (const theme of ["light", "dark"]) {
       // Establish the keyboard selection before checking that a touch drag leaves it alone.
       await play.focus();
       await expect(play).toBeFocused();
-      const clear = "rgba(0, 0, 0, 0)";
-      await expect(play).not.toHaveCSS("background-color", clear);
-      await expect(manual).toHaveCSS("background-color", clear);
+      await expect(play).toHaveCSS("background-color", HOME_PRIMARY);
+      await expect(manual).toHaveCSS("background-color", HOME_BUTTON);
 
       const touch = await context.newCDPSession(page);
       try {
@@ -936,7 +933,7 @@ for (const theme of ["light", "dark"]) {
           type: "touchStart",
           touchPoints: [point],
         });
-        await expect(manual).not.toHaveCSS("background-color", clear);
+        await expect(manual).toHaveCSS("background-color", "rgb(52, 62, 73)");
         await expect(manual.locator(".MuiTouchRipple-root")).toBeHidden();
         if (reducedMotion === "reduce") {
           await expect(manual).toHaveCSS("transform", "none");
@@ -959,14 +956,14 @@ for (const theme of ["light", "dark"]) {
           type: "touchMove",
           touchPoints: [{ x: manualBox.x - 20, y: point.y }],
         });
-        await expect(manual).toHaveCSS("background-color", clear);
+        await expect(manual).toHaveCSS("background-color", HOME_BUTTON);
         await touch.send("Input.dispatchTouchEvent", {
           type: "touchCancel",
           touchPoints: [],
         });
-        await expect(manual).toHaveCSS("background-color", clear);
+        await expect(manual).toHaveCSS("background-color", HOME_BUTTON);
         await expect(manual).toHaveCSS("transform", "none");
-        await expect(play).not.toHaveCSS("background-color", clear);
+        await expect(play).toHaveCSS("background-color", HOME_PRIMARY);
       } finally {
         await touch.detach();
       }
@@ -977,8 +974,8 @@ for (const theme of ["light", "dark"]) {
       ).toBeVisible();
       await page.getByRole("button", { name: "Back", exact: true }).tap();
       await expect(play).toBeFocused();
-      await expect(settings).toHaveCSS("background-color", clear);
-      await expect(play).not.toHaveCSS("background-color", clear);
+      await expect(settings).toHaveCSS("background-color", HOME_BUTTON);
+      await expect(play).toHaveCSS("background-color", HOME_PRIMARY);
 
       // A physical keyboard on a touch device immediately restores selection feedback.
       await page.keyboard.press("ArrowDown");
@@ -999,8 +996,9 @@ for (const theme of ["light", "dark"]) {
       await expect(sound).toBeFocused();
       await page.keyboard.press("ArrowDown");
       await expect(manual).toBeFocused();
-      await expect(manual).not.toHaveCSS("background-color", clear);
-      await expect(play).toHaveCSS("background-color", clear);
+      await expect(manual).toHaveCSS("outline-style", "solid");
+      await expect(play).toHaveCSS("background-color", HOME_PRIMARY);
+      await expect(play).toHaveCSS("outline-style", "none");
       await page.keyboard.press("ArrowUp");
       await expect(sound).toBeFocused();
       await page.keyboard.press("ArrowUp");
@@ -1105,10 +1103,7 @@ for (const theme of ["light", "dark"]) {
         const selected = actions.nth(index % count);
         await expect(selected).toBeFocused();
         await expectFooterTooltip(page, selected);
-        await expect(selected).not.toHaveCSS(
-          "background-color",
-          "rgba(0, 0, 0, 0)",
-        );
+        await expect(selected).toHaveCSS("outline-style", "solid");
       }
     }
     for (const key of ["ArrowUp", "ArrowLeft"]) {
@@ -1158,8 +1153,8 @@ test("background clicks and returning to the page restore the first home action"
   await other.close();
 });
 
-// Touch keeps the first action highlighted at all times, so only pointer projects can show the jump.
-test("leaving home does not light up the top action while the menu fades out", async ({
+// The amber default stays put; losing focus on exit must not flash a new ring.
+test("leaving home does not move selection to the top action while fading out", async ({
   page,
 }, testInfo) => {
   test.skip(
@@ -1176,11 +1171,12 @@ test("leaving home does not light up the top action while the menu fades out", a
   // Capture the exit state in the browser before the outgoing menu can unmount.
   const exitState = await play.evaluateHandle((button) => {
     const screen = button.closest("main")!;
-    const state = { inert: false, background: "" };
+    const state = { inert: false, background: "", outline: "" };
     const observer = new MutationObserver(() => {
       if (!screen.inert) return;
       state.inert = screen.inert;
       state.background = getComputedStyle(button).backgroundColor;
+      state.outline = getComputedStyle(button).outlineStyle;
       observer.disconnect();
     });
     observer.observe(screen, { attributes: true, attributeFilter: ["inert"] });
@@ -1191,7 +1187,8 @@ test("leaving home does not light up the top action while the menu fades out", a
   await expect(page.locator("#menuCard")).toHaveCount(0);
   expect(await exitState.jsonValue()).toEqual({
     inert: true,
-    background: "rgba(0, 0, 0, 0)",
+    background: HOME_PRIMARY,
+    outline: "none",
   });
   await exitState.dispose();
   await expect(

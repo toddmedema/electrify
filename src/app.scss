@@ -489,76 +489,22 @@ html[data-touch-input="true"]:not(
     border: 1px solid var(--tooltip-border);
   }
 }
-// The home menu shares one selection between mouse, keyboard and controller. Touch has
-// transient press feedback instead: focus restored after navigation must not look selected.
-#menuCard .MuiButtonBase-root,
+// Keep the couch suggestion in the in-game palette.
 .couchSettingsPromptActions .MuiButton-root {
-  // Selection changes immediately; cross-fading leaves the previous cursor painted.
   transition: none;
 
   &:hover {
     background-color: transparent;
   }
 }
-html:is(:not([data-touch-input="true"]), [data-controller-input="true"]) {
-  #menuCard .MuiButtonBase-root:focus,
-  .couchSettingsPromptActions .MuiButton-root:focus,
-  &:not(:has(.couchSettingsPrompt :focus, [role="dialog"], .MuiModal-root))
-    // An exiting screen is inert and its focus has already moved to the body; painting a
-    // selection there reads as the active button jumping while the page fades.
-    main:not([inert])
-    #menuCard:not(:focus-within)
-    .mainActions
-    [data-main-action] {
-    background-color: var(--interactive-blue);
-    color: var(--interactive-contrast);
-    &:not(#{focus.$controller-focus} #{focus.$controller-target}) {
-      outline: none !important;
-    }
-  }
-}
+html:is(:not([data-touch-input="true"]), [data-controller-input="true"])
+  .couchSettingsPromptActions
+  .MuiButton-root:focus {
+  background-color: var(--interactive-blue);
+  color: var(--interactive-contrast);
 
-// A single, quiet surface response replaces the expanding Material ripple on the home menu.
-#menuCard .MuiTouchRipple-root {
-  display: none;
-}
-html[data-touch-input="true"]:not([data-controller-input="true"]) #menuCard {
-  .MuiButtonBase-root {
-    transition:
-      background-color 160ms ease-out,
-      transform 160ms ease-out;
-
-    &:hover {
-      background-color: transparent;
-    }
-
-    &[data-touch-pressed] {
-      background-color: color-mix(
-        in srgb,
-        var(--interactive-blue) 12%,
-        transparent
-      );
-      transform: scale(0.98);
-      transition-duration: 60ms;
-
-      @media (prefers-reduced-motion: reduce) {
-        transform: none;
-      }
-    }
-  }
-
-  // Keep the next action prominent while tapping resources or returning from another screen.
-  #centeredMenu .mainActions [data-main-action] {
-    background-color: var(--interactive-blue);
-    color: var(--interactive-contrast);
-
-    &[data-touch-pressed] {
-      background-color: color-mix(
-        in srgb,
-        var(--interactive-blue) 88%,
-        var(--font-color-primary)
-      );
-    }
+  &:not(#{focus.$controller-focus} #{focus.$controller-target}) {
+    outline: none !important;
   }
 }
 html:is(:not([data-touch-input="true"]), [data-controller-input="true"])
@@ -2992,7 +2938,6 @@ $pane_header_height: 48px;
     width: 100%;
     height: 100%;
     position: relative;
-    background-color: $bg_primary;
     text-align: center;
     display: flex;
     flex-direction: column;
@@ -3050,7 +2995,6 @@ $pane_header_height: 48px;
       .MuiButton-root {
         margin: 0;
         width: min(100%, 208px);
-        // The logo blue on white (or white on blue) needs large, bold labels.
         font-size: 1.1875rem;
         font-weight: 700;
       }
@@ -4511,15 +4455,12 @@ $homeSmokeCycle: 5.6s;
   margin-top: auto;
 }
 
-html[data-theme="dark"]
-  :is(
-    .appFrame:has(.base_main:not([inert]) #menuCard),
-    .base_main:has(#menuCard)
-  ) {
-  background-color: var(--bg-sunken);
-}
-html[data-theme="dark"] .base_main #menuCard {
-  background-color: inherit;
+:is(
+  .appFrame:has(.base_main:not([inert]) #menuCard),
+  .base_main:has(#menuCard),
+  .base_main #menuCard
+) {
+  background-color: #15202b;
 }
 .screenCatalog > .cardList,
 .screenCatalog > .generatorComparisonSlot {
@@ -6209,19 +6150,56 @@ option {
   }
 }
 
-// ============================================================================
-// DANGER: HOME BUTTONS, LINK UNDERLINES AND LOGO SMOKE USE THE LOGO BLUE.
-//
-// Never re-declare --interactive-blue here (this block used to, and it turned every
-// CTA and the smoke a different blue from the logo). Never add a "more legible",
-// deeper, lighter or per-screen blue for a button or a link: no --home-link, no
-// --interactive-strong, no hex. Everything reads --interactive-blue, in both themes.
-// src/CtaColor.test.ts and e2e/main-menu.spec.ts enforce all of this.
-// ============================================================================
-#menuCard {
-  // Outline just the marks so the landscape shows through both footer rows.
-  .mainMenuFooter svg {
-    filter: drop-shadow(0 0 1px #070a0f) drop-shadow(0 1px 1px #070a0f);
+// The home menu has one fixed palette over the moving valley. Put contrast on
+// the controls themselves, never on a wash over the scene.
+.base_main #menuCard {
+  --home-surface: #1c232c;
+  --home-hover: #343e49;
+  --home-ink: #fff9eb;
+  --home-primary: #ffc661;
+  --home-primary-ink: #21180b;
+  --home-primary-hover: #ffda93;
+
+  .homeWordmark {
+    filter: brightness(0) invert(98%) sepia(13%) saturate(410%)
+      drop-shadow(0 1px 1px #141b24);
+  }
+  .homeSmokePuff {
+    fill: var(--home-ink);
+  }
+  .homeEnergyPulse {
+    stroke: var(--home-primary);
+    filter: none;
+  }
+
+  :is(.MuiButtonBase-root, .homeExplore a) {
+    background: var(--home-surface);
+    color: var(--home-ink);
+    border-radius: var(--radius-md);
+    transition: none;
+
+    &:hover,
+    &[data-touch-pressed] {
+      background-color: var(--home-hover);
+    }
+  }
+
+  .mainActions [data-main-action] {
+    background-color: var(--home-primary);
+    color: var(--home-primary-ink);
+
+    &:hover,
+    &[data-touch-pressed] {
+      background-color: var(--home-primary-hover);
+    }
+  }
+
+  .MuiTouchRipple-root {
+    display: none;
+  }
+
+  .mainMenuFooter .MuiIconButton-root {
+    border-radius: 50%;
   }
 
   .homeExplore {
@@ -6229,7 +6207,7 @@ option {
     flex: 0 0 auto;
     flex-wrap: wrap;
     justify-content: center;
-    column-gap: $space-2;
+    gap: $space-1;
     padding: $space-2 $space-4 $space-4;
   }
   .homeExplore a {
@@ -6238,14 +6216,29 @@ option {
     justify-content: center;
     min-width: 44px;
     min-height: 44px;
-    color: #e6edf5;
-    -webkit-text-stroke: 2px #070a0f;
-    paint-order: stroke fill;
+    padding-inline: $space-2;
     font-size: var(--font-size-body2);
     font-weight: var(--font-weight-regular);
     text-decoration: underline;
-    text-decoration-color: var(--interactive-blue);
     text-underline-offset: 0.18em;
+  }
+}
+
+html:is(:not([data-touch-input="true"]), [data-controller-input="true"])
+  .base_main:not([inert])
+  #menuCard
+  :is(.MuiButtonBase-root, .homeExplore a):focus {
+  outline: 2px solid var(--home-ink) !important;
+  outline-offset: 2px;
+  box-shadow: 0 0 0 2px #141b24;
+}
+
+html[data-touch-input="true"]:not([data-controller-input="true"])
+  .base_main
+  #menuCard
+  [data-touch-pressed] {
+  @media (prefers-reduced-motion: no-preference) {
+    transform: scale(0.98);
   }
 }
 
@@ -6253,23 +6246,6 @@ option {
   display: block;
   width: 100%;
   height: auto;
-  color: #0084f8;
-}
-html[data-theme="dark"] .homeWordmark {
-  color: #629be1;
-}
-
-html:is(:not([data-touch-input="true"]), [data-controller-input="true"])
-  #menuCard
-  .homeExplore
-  a:focus {
-  background-color: var(--interactive-blue);
-  -webkit-text-stroke-width: 0;
-  // Small type needs dark ink on the selected blue in both palettes.
-  color: #0a0a0a;
-  text-decoration-color: currentColor;
-  outline: 2px solid var(--interactive-blue);
-  outline-offset: 2px;
 }
 
 .homeLoadStatus {

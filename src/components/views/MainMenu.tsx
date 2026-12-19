@@ -1,5 +1,4 @@
 import { Valley } from "./Valley";
-import { useTheme } from "@mui/material/styles";
 import { DISCORD_URL } from "../../CommunityLinks";
 import * as React from "react";
 import { homeLogoSource } from "../../HomeLogo";
@@ -67,7 +66,6 @@ function focusHomeButton(event: React.PointerEvent) {
 const MainMenu = (props: Props): React.JSX.Element => {
   const menuKeys = useMenuKeys();
   const controllerConnected = useConnectedController();
-  const mode = useTheme().palette.mode;
   // Native :active can wait until touch release. Track contact without delaying the click
   // or taking over the browser's scrolling and pointer-cancellation behavior.
   const pressedButton = React.useRef<HTMLElement | null>(null);
@@ -137,12 +135,12 @@ const MainMenu = (props: Props): React.JSX.Element => {
       onPointerCancel={clearTouchPress}
       onPointerLeave={clearTouchPress}
     >
-      <Valley dark={mode === "dark"} reduceMotion={props.reduceMotion} />
+      <Valley reduceMotion={props.reduceMotion} />
       <div id="logo">
         <div className="homeLogo">
           <img
             className="homeWordmark"
-            src={homeLogoSource(mode)}
+            src={homeLogoSource("light")}
             alt="Electrify"
             width="300"
             height="70"

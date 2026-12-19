@@ -89,12 +89,7 @@ function createLandscape() {
 }
 let landscape: ReturnType<typeof createLandscape> | undefined;
 
-function paint(
-  c: CanvasRenderingContext2D,
-  t: number,
-  veil: HTMLCanvasElement,
-  scrollTop: number,
-) {
+function paint(c: CanvasRenderingContext2D, t: number) {
   const scene = (landscape ??= createLandscape());
   const w = c.canvas.width,
     h = c.canvas.height;
@@ -627,43 +622,6 @@ function paint(
     }
   }
   c.resetTransform();
-  c.drawImage(veil, 0, -scrollTop);
-}
-
-function paintMist(
-  c: CanvasRenderingContext2D,
-  dark: boolean,
-  logo: HTMLElement,
-  menu: HTMLElement,
-) {
-  const { width } = c.canvas;
-  const base = dark ? "#0c1424" : "#f8fbff";
-  function mist(y: number, rx: number, ry: number) {
-    c.save();
-    c.translate(width / 2, y);
-    c.scale(rx, ry);
-    const veil = c.createRadialGradient(0, 0, 0, 0, 0, 1);
-    veil.addColorStop(0.25, base);
-    veil.addColorStop(0.42, base + "f5");
-    veil.addColorStop(0.6, base + "c4");
-    veil.addColorStop(0.78, base + "52");
-    veil.addColorStop(1, base + "00");
-    c.fillStyle = veil;
-    c.fillRect(-1, -1, 2, 2);
-    c.restore();
-  }
-
-  // Use layout offsets so the mist stays put during the entrance animation.
-  mist(
-    logo.offsetTop + logo.offsetHeight / 2,
-    logo.offsetWidth * 0.94,
-    logo.offsetHeight + 80,
-  );
-  mist(
-    menu.offsetTop + menu.offsetHeight / 2,
-    Math.min(340, width * 0.65),
-    menu.offsetHeight + 24,
-  );
 }
 
 export function createValleyFrame(paintAt: (seconds: number) => void) {
@@ -679,13 +637,7 @@ export function createValleyFrame(paintAt: (seconds: number) => void) {
   };
 }
 
-export function Valley({
-  dark,
-  reduceMotion = false,
-}: {
-  dark: boolean;
-  reduceMotion?: boolean;
-}) {
+export function Valley({ reduceMotion = false }: { reduceMotion?: boolean }) {
   const ref = useRef<HTMLCanvasElement>(null);
   useEffect(() => {
     const canvas = ref.current;
@@ -694,29 +646,15 @@ export function Valley({
     if (!context) return;
     const reduce = window.matchMedia("(prefers-reduced-motion: reduce)");
     const staticScene = () => reduceMotion || reduce.matches;
-    const card = canvas.parentElement!;
-    const logo = card.querySelector<HTMLElement>(".homeLogo")!;
-    const menu = card.querySelector<HTMLElement>("#centeredMenu")!;
-    const veil = document.createElement("canvas");
-    const overlay = veil.getContext("2d");
-    if (!overlay) return;
     let frame = 0;
     let start: number | undefined;
-    let scrollTop = card.scrollTop;
-    const onScroll = () => {
-      scrollTop = card.scrollTop;
-      if (staticScene()) paint(context, 7.5, veil, scrollTop);
-    };
     const refresh = () => {
       cancelAnimationFrame(frame);
       canvas.width = window.innerWidth;
       canvas.height = window.innerHeight;
       if (!canvas.width || !canvas.height) return;
-      veil.width = canvas.width;
-      veil.height = Math.max(canvas.height, card.scrollHeight);
-      paintMist(overlay, dark, logo, menu);
       const drawFrame = createValleyFrame((seconds) =>
-        paint(context, staticScene() ? 7.5 : seconds, veil, scrollTop),
+        paint(context, staticScene() ? 7.5 : seconds),
       );
       const animateValley = (now: number) => {
         start ??= now;
@@ -725,21 +663,15 @@ export function Valley({
       };
       animateValley(performance.now());
     };
-    const observer = new ResizeObserver(refresh);
-    observer.observe(card);
-    for (const child of card.children) {
-      if (child !== canvas) observer.observe(child);
-    }
-    card.addEventListener("scroll", onScroll);
+    window.addEventListener("resize", refresh);
     reduce.addEventListener("change", refresh);
     refresh();
     return () => {
       cancelAnimationFrame(frame);
-      observer.disconnect();
-      card.removeEventListener("scroll", onScroll);
+      window.removeEventListener("resize", refresh);
       reduce.removeEventListener("change", refresh);
     };
-  }, [dark, reduceMotion]);
+  }, [reduceMotion]);
   return (
     <canvas
       aria-hidden="true"
