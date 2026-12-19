@@ -546,6 +546,7 @@ export default function TerritoryHexMap({
     setCamera,
     cancelCameraShift,
     panBy,
+    readViewportCenter,
     zoomAt,
   } = useTerritoryCamera({
     stage,
@@ -566,6 +567,7 @@ export default function TerritoryHexMap({
   const pointers = React.useRef(
     new Map<number, { clientX: number; clientY: number } | null>(),
   );
+  const pinchCenter = React.useRef<ReturnType<typeof readViewportCenter>>();
   const gestureScale = React.useRef<number>();
   const suppressClick = React.useRef(false);
   const activation = React.useRef<{
@@ -677,6 +679,7 @@ export default function TerritoryHexMap({
   const cancelPointer = (id: number) => {
     clearHover();
     pointers.current.delete(id);
+    pinchCenter.current = undefined;
     pointer.current = undefined;
     activation.current = undefined;
     suppressClick.current = true;
@@ -956,7 +959,11 @@ export default function TerritoryHexMap({
     const gameStage = element.closest<HTMLElement>(".gameStage");
     const workspace = gameStage?.closest(".gameWorkspace");
     let dock = workspace?.querySelector(".gameActionDock");
+    const invalidatePinchCenter = () => {
+      pinchCenter.current = undefined;
+    };
     const measure = () => {
+      invalidatePinchCenter();
       const { clientWidth: width, clientHeight: height, offsetTop } = element;
       const bounds = element.getBoundingClientRect();
       const dockBounds = dock?.getBoundingClientRect();
@@ -996,7 +1003,17 @@ export default function TerritoryHexMap({
       measure();
     });
     if (workspace) dockLifecycle.observe(workspace, { childList: true });
+    // Scroll does not bubble, but an ancestor scroll can move the viewport.
+    const visualViewport = window.visualViewport;
+    window.addEventListener("scroll", invalidatePinchCenter, true);
+    window.addEventListener("resize", invalidatePinchCenter);
+    visualViewport?.addEventListener("scroll", invalidatePinchCenter);
+    visualViewport?.addEventListener("resize", invalidatePinchCenter);
     return () => {
+      window.removeEventListener("scroll", invalidatePinchCenter, true);
+      window.removeEventListener("resize", invalidatePinchCenter);
+      visualViewport?.removeEventListener("scroll", invalidatePinchCenter);
+      visualViewport?.removeEventListener("resize", invalidatePinchCenter);
       dockLifecycle.disconnect();
       observer.disconnect();
       gameStage?.style.removeProperty("--territory-inspector-expanded-height");
@@ -1569,6 +1586,12 @@ export default function TerritoryHexMap({
             pointerType === "touch" ? { clientX, clientY } : null,
           );
           if (pointers.current.size > 1) {
+            // Scroll or resize can invalidate this until the gesture ends.
+            pinchCenter.current =
+              pointers.current.size === 2 &&
+              Array.from(pointers.current.values()).every(Boolean)
+                ? readViewportCenter()
+                : undefined;
             // The camera can cull the original touch targets while pinching.
             for (const [id, point] of pointers.current) {
               if (point) event.currentTarget.setPointerCapture?.(id);
@@ -1618,6 +1641,7 @@ export default function TerritoryHexMap({
                     clientX: (clientX + other.clientX) / 2,
                     clientY: (clientY + other.clientY) / 2,
                   },
+                  (pinchCenter.current ??= readViewportCenter()),
                 );
               }
               return;
@@ -1657,6 +1681,7 @@ export default function TerritoryHexMap({
         }}
         onPointerUp={(event) => {
           pointers.current.delete(event.pointerId);
+          pinchCenter.current = undefined;
           if (pointer.current?.id === event.pointerId)
             pointer.current = undefined;
           if (event.currentTarget.hasPointerCapture?.(event.pointerId))
@@ -1680,6 +1705,7 @@ export default function TerritoryHexMap({
             !drag.dragging
           ) {
             pointers.current.delete(event.pointerId);
+            pinchCenter.current = undefined;
             pointer.current = undefined;
             activation.current = undefined;
             suppressClick.current = true;

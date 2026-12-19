@@ -224,13 +224,21 @@ export default function useTerritoryCamera({
     },
     [baseScale, setCamera],
   );
+  const readViewportCenter = React.useCallback(() => {
+    const box = viewport.current?.getBoundingClientRect();
+    return box
+      ? { x: box.left + box.width / 2, y: box.top + box.height / 2 }
+      : undefined;
+  }, [viewport]);
   const zoomAt = React.useCallback(
-    (factor: number, from: { clientX: number; clientY: number }, to = from) => {
-      const element = viewport.current;
-      if (!element) return;
-      const box = element.getBoundingClientRect();
-      const x = box.left + box.width / 2;
-      const y = box.top + box.height / 2;
+    (
+      factor: number,
+      from: { clientX: number; clientY: number },
+      to = from,
+      center = readViewportCenter(),
+    ) => {
+      if (!center) return;
+      const { x, y } = center;
       // Limit zoom at the camera so the projected hexes stay large enough to tap.
       // Keep the same point on the ground under the pointer or pinch midpoint.
       setCamera((point) => {
@@ -250,7 +258,7 @@ export default function useTerritoryCamera({
         };
       });
     },
-    [viewport, baseScale, minZoom, setCamera],
+    [readViewportCenter, baseScale, minZoom, setCamera],
   );
   const sceneCamera: SceneCamera = camera;
   return {
@@ -261,6 +269,7 @@ export default function useTerritoryCamera({
     setCamera,
     cancelCameraShift,
     panBy,
+    readViewportCenter,
     zoomAt,
   };
 }
