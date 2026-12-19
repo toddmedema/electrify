@@ -1,0 +1,58 @@
+name: PR screenshots
+on:
+  workflow_dispatch:
+    inputs:
+      request:
+        description: 'JSON with CI run IDs and shot options, e.g. {"after":123,"scenario":103,"view":"map"}'
+        type: string
+        required: true
+  workflow_call:
+    inputs:
+      request:
+        type: string
+        required: true
+  # A connector without workflow_dispatch can create a disposable request branch.
+  push:
+    branches: ["review-shots/**"]
+    paths: [".github/shot-request.json"]
+
+permissions:
+  contents: read
+  actions: read
+
+jobs:
+  capture:
+    runs-on: ubuntu-22.04
+    timeout-minutes: 15
+    env:
+      GIT_LFS_SKIP_SMUDGE: "1"
+      SHOT_REQUEST: ${{ inputs.request }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: ./.github/actions/install
+      - id: builds
+        run: node scripts/ci/review-shots.js prepare
+      - uses: actions/download-artifact@v8
+        with:
+          name: web-renderer
+          run-id: ${{ steps.builds.outputs.after }}
+          github-token: ${{ github.token }}
+          path: .tmp/after
+      - uses: actions/download-artifact@v8
+        if: steps.builds.outputs.before
+        with:
+          name: web-renderer
+          run-id: ${{ steps.builds.outputs.before }}
+          github-token: ${{ github.token }}
+          path: .tmp/before
+      - run: npx playwright install --with-deps --only-shell chromium
+      - run: npm run compatibility:generate && npm run icons:generate
+      - run: node scripts/ci/review-shots.js capture
+      - uses: actions/upload-artifact@v7
+        with:
+          name: review-shots-${{ github.run_id }}-${{ github.run_attempt }}
+          path: .tmp/review-shots/
+          if-no-files-found: error
+          retention-days: 7

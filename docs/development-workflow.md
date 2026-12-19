@@ -318,6 +318,79 @@ same save, run `node scripts/ci/benchmark-world-advance.js <native-world.json>
 <month>`. The benchmark reserves the local validation slot, alternates three rounds
 of nine requests per mode, and requires identical output checkpoint hashes.
 
+## PR screenshots
+
+Try the local preview first. Start `npm start` in the claimed checkout, then run:
+
+```sh
+npm run shot -- --scenario 103 --view map --viewports 1280,390 --clip '#appbar'
+```
+
+If this fails, `npm run shot:doctor` tests loopback binding and HTTP, a headless Chromium
+capture, and the GitHub CLI attachment flag and repository API independently. It doesn't
+publish anything or test write access. A missing browser needs `npx playwright install chromium`
+on a machine that can download it. If only GitHub is blocked, keep the local captures.
+
+### Local Codex sessions
+
+For a trusted local CLI session, install the optional [screenshot profile](../scripts/dev/electrify-shots.config.toml)
+once, then start Codex from the repo with that profile. Check an existing profile before replacing it.
+
+```sh
+cp -n scripts/dev/electrify-shots.config.toml "${CODEX_HOME:-$HOME/.codex}/electrify-shots.config.toml"
+codex --profile electrify-shots
+```
+
+The profile uses Codex CLI 0.167.0 syntax. It keeps workspace-write and enables the network proxy for loopback and listed GitHub
+hosts. It doesn't change other sessions or override managed policy. Install dependencies
+and Chromium before switching profiles. If a download redirects to a blocked storage host,
+use the connector instead of allowing arbitrary domains. Run the doctor inside the new
+session. macOS can still deny Chromium startup even when loopback works. Use the hosted path
+immediately if the session can't launch a browser, bind locally, or change profiles.
+
+### Hosted capture
+
+Use [PR screenshots](../.github/workflows/review-shots.yml) with the **run ID** of the PR's
+Test Code workflow as `after`. For comparisons, add the Test Code run for the base revision as
+`before`. Check each run's head SHA and the presence of its `web-renderer` artifact. The build
+job uploads it before the test shards finish and keeps it for two days. If it expired, rerun
+the matching build and verify its SHA. Never substitute a different revision.
+
+Pass one JSON string as the `request` input through Actions → PR screenshots → Run workflow,
+`workflow_call`, or the CLI. Replace the example IDs with the two run IDs.
+
+```sh
+gh workflow run review-shots.yml -f request='{"before":50251850173,"after":50405284881,"scenario":103,"view":"map","clip":"#appbar","delay":1500}'
+gh run list --workflow review-shots.yml --limit 5
+gh run download CAPTURE_RUN_ID --pattern 'review-shots-*' --dir .tmp/review
+```
+
+If the CLI is offline and the GitHub connector can't dispatch, create a commit from the trusted
+base containing just that JSON in `.github/shot-request.json`. Create a new
+`review-shots/<pr>-<unique-suffix>` branch pointing to the commit. The push triggers the
+same job. Keep the request off the PR branch. Find the push run by commit SHA and download
+its artifact through the connector. Remove the disposable branch when possible.
+If the connector returns only a ZIP reference, open it in a connected workspace that can
+read the archive. A successful capture alone does not verify the images or attach them.
+
+The job serves each downloaded build on an isolated loopback port and runs `npm run shot`.
+Use the same options as the local command, choosing from `scenario`, `view`, `url` (an app
+route such as `/`), `clip`, `theme`, `viewports` and `delay`. Defaults are 1280 and 390 px
+in light mode. Limit each build to six width/theme pairs. Use only public game states.
+Runs start fresh games, so weather and financial figures may differ. A clip must exist on
+both builds. Omit it when a control moved outside its old container.
+
+### Attach the results
+
+The seven-day artifact contains the request and PNGs named by revision, viewport and theme.
+Inspect each PNG for the intended state, legibility, sensitive data and errors. Embed only
+reviewed images, with clear before and after labels. Use `gh pr edit PR --attach FILE` per
+image or supply the matching relative image paths in a body file with repeated `--attach`
+flags. Preserve the rest of the description. If CLI uploads are blocked, use the GitHub
+connector to put only the approved PNGs on a separate review branch and embed commit-pinned
+raw image links in the PR. Keep that commit reachable. Avoid expiring artifact links in the
+description. Read back the PR to verify the links, then remove temporary local captures.
+
 ## Browser checks
 
 Run the affected specs for UI flows or layouts. Search `e2e/` for the old controls and reuse
