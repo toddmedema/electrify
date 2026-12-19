@@ -39,10 +39,16 @@ import {
   type GeographicPoint,
 } from "../data/RegionalProjection";
 import { territoryCoordinateHash } from "../data/Territories";
+import { catalogueRefinedWater } from "../data/PhysicalSoloWater";
 import type { TerritoryTileDefinition } from "../data/TerritoryTiles";
 import { CUSTOMER_MARKET_MULTIPLIER } from "./Customers";
 import { scenarioOpeningMinute } from "./DateTime";
-import { HEX_NEIGHBORS, isSingleLakeTile, territoryFade } from "./HexNeighbors";
+import {
+  HEX_NEIGHBORS,
+  isSingleLakeTile,
+  territoryFade,
+  waterPorts,
+} from "./HexNeighbors";
 import {
   DAM_WATER_RADIUS,
   grownBoardRadius,
@@ -856,6 +862,55 @@ function layoutFor(
       buildSites.add(id);
     }
   }
+  // The authored grids keep their opening plots. A curated survey refinement
+  // only replaces free geography after siting, never a city, plant or purchase.
+  const refine =
+    game.regionalMapVersion === undefined
+      ? catalogueRefinedWater(game.location)
+      : undefined;
+  const refinedIds = new Set<FrontierTerritoryId>();
+  if (refine) {
+    for (const [id, cell] of cells) {
+      if (
+        reserved.has(id) ||
+        bought.has(id) ||
+        developed.has(id) ||
+        buildSites.has(id) ||
+        reshaped.has(id) ||
+        placements.has(id) ||
+        siteOnTile.has(id) ||
+        competitorSites.has(id)
+      )
+        continue;
+      const patch = refine(cell);
+      if (!patch) continue;
+      refinedIds.add(id);
+      const { passageOnly: _passage, waterMask: _mask, ...unchanged } = cell;
+      cells.set(id, {
+        ...unchanged,
+        terrain:
+          patch.terrain ??
+          (land(cell) ? cell.terrain : geography.landTerrainAt(cell)),
+        ...(patch.terrain && { waterMask: patch.mask }),
+        ...(patch.passageOnly && { passageOnly: true }),
+      });
+    }
+    for (const [id, cell] of cells) {
+      if (!refine(cell) || cell.waterMask === undefined) continue;
+      let waterMask = cell.waterMask;
+      HEX_NEIGHBORS.forEach(([dq, dr], edge) => {
+        const other = cells.get(tileId({ q: cell.q + dq, r: cell.r + dr }));
+        if (
+          other &&
+          (land(other) ||
+            (other.waterMask !== undefined &&
+              !(other.waterMask & (1 << ((edge + 3) % 6)))))
+        )
+          waterMask &= ~(1 << edge);
+      });
+      if (waterMask !== cell.waterMask) cells.set(id, { ...cell, waterMask });
+    }
+  }
   const tiles: RegionalTile[] = [];
   // Unsurveyed rivers leave a board by its rim: the drawn one, and the banks' wider one.
   const offMapRiverEdges = new Map<FrontierTerritoryId, number | null>();
@@ -933,6 +988,41 @@ function layoutFor(
       occupiedDam,
     ).map((tile) => [tile.id, tile] as const),
   );
+  if (refinedIds.size) {
+    const terrainAt = new Map(
+      [...banked.values()].map((tile) => [`${tile.q},${tile.r}`, tile.terrain]),
+    );
+    for (const [id, tile] of banked) {
+      if (land(tile)) continue;
+      let blocked = 0;
+      const lakeEdges: number[] = [];
+      HEX_NEIGHBORS.forEach(([dq, dr], edge) => {
+        const neighborId = tileId({ q: tile.q + dq, r: tile.r + dr });
+        const other = banked.get(neighborId);
+        if (!other) return;
+        if (tile.terrain === "lake" && other.terrain === "lake")
+          lakeEdges.push(edge);
+        if (!refinedIds.has(id) && !refinedIds.has(neighborId)) return;
+        if (
+          land(other) ||
+          (other.waterMask !== undefined &&
+            !(other.waterMask & (1 << ((edge + 3) % 6))))
+        )
+          blocked |= 1 << edge;
+      });
+      if (!blocked) continue;
+      // Legacy lakes and dam banks can infer an opening toward a newly
+      // surveyed river. Materialize the remaining openings, not that fake one.
+      const mask =
+        tile.waterMask ??
+        [
+          ...waterPorts(tile, terrainAt, bankRiverEdges.get(id)),
+          ...lakeEdges,
+        ].reduce((bits, edge) => bits | (1 << edge), 0);
+      if (mask & blocked)
+        banked.set(id, { ...tile, waterMask: mask & ~blocked });
+    }
+  }
   const bankedTiles = tiles
     .filter((tile) => hexRadius(tile) <= boardRadius)
     .map((tile) => banked.get(tile.id) ?? tile);

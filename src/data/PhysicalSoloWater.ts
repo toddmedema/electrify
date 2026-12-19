@@ -14,12 +14,14 @@ import {
 import type {
   PhysicalWaterSample,
   LocalWaterCoverage,
+  ProjectedWaterRefinement,
   Reach,
 } from "./PhysicalWater";
 import {
   PHYSICAL_SOLO_WATER_RADIUS,
   PHYSICAL_SOLO_WATER_DIGITS as digits,
   physicalSoloWaterRegions,
+  physicalSoloWaterRefinements,
 } from "./PhysicalSoloWaterAsset";
 
 const terrain = [undefined, "ocean", "lake", "river"] as const;
@@ -39,6 +41,7 @@ function indexedRegions() {
           passages: new Set(passages),
           seasonalLakes: new Set(seasonalLakes),
           projection: regionalProjection(center),
+          refined: physicalSoloWaterRefinements()[id] ?? [],
           index,
         },
       ];
@@ -159,6 +162,134 @@ function reachesFor(region: Region): Reach[] {
   return reaches;
 }
 
+/** The exact curated sample for authored maps that keep their original start. */
+export function catalogueRefinedWater(
+  location: Pick<LocationType, "id" | "lat" | "long">,
+) {
+  const refinements = physicalSoloWaterRefinements();
+  if (!Object.hasOwn(refinements, location.id)) return undefined;
+  const sample = catalogueWater(location);
+  if (!sample) return undefined;
+  const marked = new Set(refinements[location.id]);
+  if (!marked.size) return undefined;
+  return (cell: HexCoordinate) => {
+    const index = indices.get(`${cell.q}:${cell.r}`);
+    if (index !== undefined && marked.has(index)) return sample(cell);
+    // Include a boundary's reciprocal face without replacing unrelated water.
+    for (let edge = 0; edge < 6; edge++) {
+      const neighbor = nextAt(cell, edge);
+      const next = indices.get(`${neighbor.q}:${neighbor.r}`);
+      if (
+        next !== undefined &&
+        marked.has(next) &&
+        (sample(cell)?.mask ?? 0) & (1 << edge)
+      )
+        return sample(cell);
+    }
+  };
+}
+
+function projectRefinements(
+  region: Region,
+  projection: RegionalProjection,
+  radius: number,
+): ProjectedWaterRefinement[] {
+  if (!region.refined.length) return [];
+  const result = new Map<string, ProjectedWaterRefinement>();
+  const key = ({ q, r }: HexCoordinate) => `${q}:${r}`;
+  const marked = new Set(region.refined);
+  const sample = (cell: HexCoordinate) =>
+    sampleAt(region.grid, cell, region.passages, region.seasonalLakes);
+  const target = (cell: HexCoordinate) =>
+    nearestRegionalHex(projection.project(region.projection.coordinates(cell)));
+  const atTargetCenter = (cell: HexCoordinate) =>
+    nearestRegionalHex(region.projection.project(projection.coordinates(cell)));
+  const replace = (
+    cell: HexCoordinate,
+    terrain?: PhysicalWaterSample["terrain"],
+    passageOnly?: true,
+    replaceFaces = false,
+  ) => {
+    const previous = result.get(key(cell));
+    if (previous) {
+      if (replaceFaces) previous.replaceFaces = true;
+      if (
+        previous.terrain === "ocean" ||
+        (previous.terrain === "river" && terrain !== "ocean") ||
+        (!terrain && previous.terrain) ||
+        previous.terrain === terrain
+      )
+        return previous;
+    }
+    const patch = {
+      cell,
+      terrain,
+      passageOnly,
+      replaceFaces: replaceFaces || previous?.replaceFaces === true,
+      mask: previous?.mask ?? 0,
+    };
+    result.set(key(cell), patch);
+    return patch;
+  };
+
+  for (const index of marked) {
+    const source = cells[index];
+    const cell = target(source);
+    if (hexRadius(cell) > radius + 1) continue;
+    const center = atTargetCenter(cell);
+    const centerIndex = indices.get(key(center));
+    if (centerIndex === undefined || !marked.has(centerIndex)) continue;
+    const surface = sample(center);
+    if (!surface?.terrain) replace(cell, undefined, undefined, true);
+  }
+
+  for (const index of marked) {
+    const source = cells[index];
+    const from = target(source);
+    const surface = sample(source);
+    if (!surface?.mask || hexRadius(from) > radius + 1) continue;
+    for (let edge = 0; edge < 6; edge++) {
+      if (!(surface.mask & (1 << edge))) continue;
+      const adjacent = nextAt(source, edge);
+      const other = sample(adjacent);
+      if (!other?.terrain) continue;
+      const to = target(adjacent);
+      if (hexRadius(to) > radius + 1) continue;
+      const face = HEX_NEIGHBORS.findIndex(
+        ([dq, dr]) => from.q + dq === to.q && from.r + dr === to.r,
+      );
+      // If both source vertices fall inside the same coarse hex there is no
+      // target face to open.
+      if (face < 0) {
+        if (key(from) === key(to)) {
+          if (surface.terrain === "ocean")
+            replace(from, "ocean", surface.passageOnly);
+          if (other.terrain === "ocean")
+            replace(to, "ocean", other.passageOnly);
+        }
+        continue;
+      }
+      const left = replace(
+        from,
+        surface.terrain,
+        surface.passageOnly,
+        marked.has(indices.get(key(atTargetCenter(from))) ?? -1),
+      );
+      const right = replace(
+        to,
+        other.terrain,
+        other.passageOnly,
+        marked.has(indices.get(key(atTargetCenter(to))) ?? -1),
+      );
+      if (left && right) {
+        left.mask |= 1 << face;
+        right.mask |= 1 << ((face + 3) % 6);
+      }
+    }
+  }
+  return [...result.values()];
+}
+
 /** Supplement the worldwide fallback with catalogue geometry in the shared world frame. */
 export function catalogueWaterCoverage(
   projection: RegionalProjection,
@@ -183,7 +314,26 @@ export function catalogueWaterCoverage(
     }
     return best;
   };
+  // Unlike ordinary coverage, a curated edit remains authoritative near a
+  // neighboring catalogue center. Choose only among regions with edits here.
+  const refinements = new Map<
+    string,
+    { patch: ProjectedWaterRefinement; distance: number }
+  >();
+  for (const region of relevant)
+    for (const patch of projectRefinements(region, projection, radius)) {
+      const key = `${patch.cell.q}:${patch.cell.r}`;
+      const distance = hexRadius(
+        region.projection.project(projection.coordinates(patch.cell)),
+      );
+      const previous = refinements.get(key);
+      if (!previous || distance < previous.distance)
+        refinements.set(key, { patch, distance });
+    }
   return {
+    ...(refinements.size && {
+      refinements: [...refinements.values()].map(({ patch }) => patch),
+    }),
     sample(point) {
       const region = nearest(point);
       return (

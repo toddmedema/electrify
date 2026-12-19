@@ -4,10 +4,17 @@
 const { createHash } = require("node:crypto");
 const { readFileSync, writeFileSync } = require("node:fs");
 const { gzipSync } = require("node:zlib");
+const refineSfRiverLayout = require("./refine-sf-river-layout.cjs");
+const {
+  TIDAL_RIVER_LAYOUTS,
+  refineTidalRiverLayout,
+} = require("./refine-tidal-layout.cjs");
+const { refinedWaterCells } = require("./packed-water-row.cjs");
 require("../scripts/testing/replication-runtime.js")();
 
 const { physicalWater } = require("../src/data/PhysicalWater.ts");
 const { regionalHexes } = require("../src/data/RegionalGeography.ts");
+const { HEX_NEIGHBORS } = require("../src/helpers/HexNeighbors.ts");
 const {
   regionalMapCenter,
   regionalProjection,
@@ -20,15 +27,28 @@ const {
 } = require("../src/data/PhysicalSoloWaterAsset.ts");
 
 const sourcePath = process.argv[2];
-if (!sourcePath) throw new Error("Supply the detailed physical-water atlas.");
-const atlas = JSON.parse(readFileSync(sourcePath, "utf8"));
+if (!sourcePath)
+  throw new Error(
+    "Supply the detailed physical-water atlas or --refine-layout.",
+  );
+const refineExisting = ["--refine-layout", "--refine-sf"].includes(sourcePath);
 const outputPath = process.argv[3] ?? `public${PHYSICAL_SOLO_WATER_PATH}`;
 const radius = PHYSICAL_SOLO_WATER_RADIUS;
 const cells = regionalHexes(radius);
 const code = { ocean: 1, lake: 2, river: 3 };
-const regions = {};
+const existing = refineExisting
+  ? JSON.parse(readFileSync(outputPath, "utf8"))
+  : undefined;
+const baseline = process.argv[4]
+  ? JSON.parse(readFileSync(process.argv[4], "utf8")).regions
+  : undefined;
+const regions = existing?.regions ?? {};
+const refined = existing?.refined ?? {};
+const atlas = refineExisting
+  ? undefined
+  : JSON.parse(readFileSync(sourcePath, "utf8"));
 
-for (const id of Object.keys(cities).sort()) {
+for (const id of atlas ? Object.keys(cities).sort() : []) {
   const { lat, long } = regionalMapCenter({ id, ...cities[id] });
   const sample = physicalWater(
     regionalProjection({ lat, long }),
@@ -52,8 +72,37 @@ for (const id of Object.keys(cities).sort()) {
       ? [lat, long, grid, passages]
       : [lat, long, grid];
 }
+const refinements = {
+  SF: (row) => refineSfRiverLayout(row, cells, HEX_NEIGHBORS, digits),
+  ...Object.fromEntries(
+    Object.entries(TIDAL_RIVER_LAYOUTS).map(([id, layout]) => [
+      id,
+      (row) =>
+        refineTidalRiverLayout(layout, row, cells, HEX_NEIGHBORS, digits),
+    ]),
+  ),
+};
+for (const id of Object.keys(refinements).sort()) {
+  const input = regions[id];
+  const correction = refinements[id](input);
+  const changed = refinedWaterCells(
+    baseline?.[id] ?? input,
+    correction,
+    cells,
+    HEX_NEIGHBORS,
+    digits,
+  );
+  if (id === "SF" && refineExisting && !changed.length && !refined.SF?.length)
+    throw new Error(
+      "Supply the pre-refinement packed atlas to recover SF's changed cells.",
+    );
+  refined[id] = [...new Set([...(refined[id] ?? []), ...changed])].sort(
+    (a, b) => a - b,
+  );
+  regions[id] = correction;
+}
 require("prettier")
-  .format(JSON.stringify({ version: 1, radius, regions }), {
+  .format(JSON.stringify({ version: 1, radius, regions, refined }), {
     filepath: outputPath,
   })
   .then((result) => {
