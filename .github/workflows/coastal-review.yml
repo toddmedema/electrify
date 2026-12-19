@@ -30,10 +30,13 @@ jobs:
           runner = Path('e2e/shot.run.ts')
           runner.write_text(runner.read_text().replace('await openView(page, request.view);', '''await openView(page, request.view);
               const canvas = page.locator('canvas[data-renderer="ready"]').first();
-              await canvas.hover();
+              const box = (await canvas.boundingBox())!;
+              await page.mouse.move(box.x+box.width/2, box.y+box.height/2);
               await page.mouse.wheel(0, 2100);
               await page.mouse.move(5, 5);
-              await page.waitForTimeout(2500);'''))
+              await page.waitForTimeout(3000);
+              await fs.mkdir(request.outDir, {recursive:true});
+              await canvas.screenshot({path:path.join(request.outDir,request.name+".jpg"), type:"jpeg", quality:87, timeout:12000});'''))
           PY
           npm start > /tmp/preview.log 2>&1 &
           trap 'kill $! || true' EXIT
@@ -44,8 +47,7 @@ jobs:
           tail -15 /tmp/preview.log
           for scenario in 111 100; do
             npm run shot -- --base-url http://127.0.0.1:3189 --scenario "$scenario" --view map --viewports 1100x800 --clip 'canvas[data-renderer="ready"]' --out /tmp/coast --name "coast$scenario"
-            convert /tmp/coast/coast$scenario*.png -quality 86 /tmp/coast/$scenario.jpg
-            base64 -w 1500 /tmp/coast/$scenario.jpg | sed "s/^/coast$scenario=/"
+              base64 -w 1500 /tmp/coast/coast$scenario.jpg | sed "s/^/coast$scenario=/"
           done
       - uses: actions/upload-artifact@v7
         if: always()
