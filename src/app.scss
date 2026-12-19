@@ -6170,6 +6170,10 @@ html[data-touch-input="true"]:not([data-controller-input="true"])
   pointer-events: none;
 }
 
+.utilityPickers > .utilityLogoPicker:has(.utilityColorValue) {
+  min-width: 144px;
+}
+
 .utilityLogoPicker .utilityColorValue {
   color: var(--font-color-primary);
   display: inline-flex;
@@ -6226,6 +6230,10 @@ html[data-touch-input="true"]:not([data-controller-input="true"])
       opacity: 0.38;
     }
   }
+}
+
+.utilityLogoGrid.utilityColorGrid {
+  --utility-logo-button-size: 72px;
 }
 
 .utilityColorGrid .utilityLogoOption.MuiMenuItem-root {

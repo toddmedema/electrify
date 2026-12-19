@@ -1,0 +1,42 @@
+name: Check open color menu
+on:
+  push:
+    branches: [review/1107-dark-tones]
+permissions:
+  contents: read
+jobs:
+  capture:
+    runs-on: ubuntu-22.04
+    timeout-minutes: 12
+    env:
+      GIT_LFS_SKIP_SMUDGE: "1"
+      BROWSER: none
+      PORT: 3100
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: 8ef5d1d1987d7dd274865d7ef1aa5addd31cbdf0
+      - uses: ./.github/actions/install
+      - run: node scripts/ci/lfs-assets.js public
+      - run: npx playwright install --with-deps --only-shell chromium
+      - name: Capture and check both menus
+        run: |
+          node <<'NODE'
+          const fs=require('fs'),p='e2e/shot.run.ts',s=fs.readFileSync(p,'utf8');
+          fs.writeFileSync(p,s.replace('  let note = "";',"const logo=page.locator('.utilityPickers [role=combobox]').first();\nconst color=page.locator('.utilityPickers [role=combobox]').last();\nconst menu=page.getByRole('listbox');\nconst click=async (field)=>{if(page.viewportSize()!.width<600)await field.tap();else await field.click()};\nawait expect(page.locator('html')).toHaveAttribute('data-theme','dark');\nawait click(logo);\nawait click(page.getByRole('option',{name:'Sunburst',exact:true}));\nawait expect(menu).toHaveCount(0);\nawait click(color);\nawait click(page.getByRole('option',{name:'Uranium',exact:true}));\nawait expect(menu).toHaveCount(0);\nconst value=(await color.locator('.utilityColorValue').boundingBox())!;\nconst arrow=(await color.locator('..').locator('.MuiSelect-icon').boundingBox())!;\nexpect(value.x+value.width).toBeLessThanOrEqual(arrow.x);\nawait click(color);\nawait click(page.getByRole('option',{name:(page.viewportSize()!.width<600?'Ocean':'Copper'),exact:true}));\nawait expect(menu).toHaveCount(0);\nawait click(color);\nawait expect(menu).toHaveAccessibleName('Player color');\nawait expect(menu.getByRole('option')).toHaveCount(9);\nawait expect(menu.getByRole('option',{name:(page.viewportSize()!.width<600?'Ocean':'Copper')})).toHaveAttribute('aria-selected','true');\nawait expect(menu.getByRole('option')).toHaveText(['Auto','Electric','Ocean','Sunset','Copper','Frost','Uranium','Plasma','Ember']);\nawait page.waitForTimeout(450);\nconst pick=await page.locator('.utilityPickers').boundingBox();\nconst box=await menu.boundingBox();\nconst vp=page.viewportSize()!;\nconst x=Math.max(0,Math.floor(Math.min(pick!.x,box!.x)-16));\nconst y=Math.max(0,Math.floor(Math.min(pick!.y,box!.y)-22));\nconst right=Math.min(vp.width,Math.ceil(Math.max(pick!.x+pick!.width,box!.x+box!.width)+16));\nconst bottom=Math.min(vp.height,Math.ceil(box!.y+box!.height+26));\nawait page.screenshot({path:file,clip:{x,y,width:right-x,height:bottom-y},animations:\"disabled\"});\nconsole.log(\"RESULT\",info.project.name,await menu.getByRole('option').allTextContents(),box,pick);\nreturn;"+'\n  let note = "";'));
+          NODE
+          npm start > /tmp/preview.log 2>&1 &
+          trap 'kill $! || true' EXIT
+          for i in $(seq 1 150); do
+            if curl -sf http://127.0.0.1:3100/ >/dev/null; then break; fi
+            sleep 2
+          done
+          tail -15 /tmp/preview.log
+          npm run shot -- --base-url http://127.0.0.1:3100 --url '/?scenario=116' --viewports 1280,360 --theme dark --out /tmp/shots --name open
+      - name: Review PNGs
+        if: always()
+        run: |
+          for file in /tmp/shots/*.png; do
+            echo "SHOT $(basename "$file")"
+            base64 -w 512 "$file" | sed 's/^/PNG /'
+          done

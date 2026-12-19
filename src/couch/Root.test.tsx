@@ -181,15 +181,15 @@ it("accepts binding acknowledgments against the newest device frame before React
   expect(screen.getAllByText("Choose a logo", { exact: true })).toHaveLength(2);
   const colors = (player: string) =>
     within(screen.getByRole("group", { name: player + " color" }));
-  fireEvent.click(colors("P1").getByRole("button", { name: "Rose" }));
-  expect(colors("P2").getByRole("button", { name: "Rose" })).toBeDisabled();
+  fireEvent.click(colors("P1").getByRole("button", { name: "Sunset" }));
+  expect(colors("P2").getByRole("button", { name: "Sunset" })).toBeDisabled();
   act(() =>
     emit({
       kind: "devices",
       devices: [{ ...device("101"), actions: ["nextPane"] }, device("202")],
     }),
   );
-  expect(colors("P1").getByRole("button", { name: "Gold" })).toHaveAttribute(
+  expect(colors("P1").getByRole("button", { name: "Copper" })).toHaveAttribute(
     "aria-pressed",
     "true",
   );

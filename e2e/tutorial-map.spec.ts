@@ -1120,9 +1120,9 @@ test("company logo selection and keyboard focus remain clear in dark mode @phone
     page.viewportSize()!.width,
   );
   await color.click();
-  await page.getByRole("option", { name: "Violet" }).click();
-  await expect(color).toHaveAccessibleName("Player color: Violet");
-  await expect(color).toHaveText("Violet");
+  await page.getByRole("option", { name: "Uranium" }).click();
+  await expect(color).toHaveAccessibleName("Player color: Uranium");
+  await expect(color).toHaveText("Uranium");
   const value = color.locator(".utilityColorValue");
   await expect(value).toBeVisible();
   const valueBox = (await value.boundingBox())!;
