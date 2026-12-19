@@ -6222,6 +6222,14 @@ option {
     text-decoration: underline;
     text-underline-offset: 0.18em;
   }
+  @media (max-width: 399px) {
+    .homeExplore {
+      padding-inline: $space-2;
+    }
+    .homeExplore a {
+      padding-inline: $space-1;
+    }
+  }
 }
 
 html:is(:not([data-touch-input="true"]), [data-controller-input="true"])
