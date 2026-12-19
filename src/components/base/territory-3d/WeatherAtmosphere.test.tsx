@@ -172,3 +172,40 @@ it("fades a shower through light rain to zero on the original world layer", () =
   expect(rain()).toHaveStyle({ opacity: 0 });
   expect(rain()).toHaveAttribute("data-weather-visible", "false");
 });
+
+it("blends broken cloud, overcast and mixed precipitation on the same drift layer", () => {
+  const sky = (cloud: number, rain = 0, snowfall = 0) => (
+    <WeatherAtmosphere
+      dark={false}
+      motion={{ allowed: false, rate: 1 }}
+      weather={{ cloud, rain, snowfall, wind: 0, waterLevel: 0, snowpack: 0 }}
+    />
+  );
+  const { container, rerender } = render(sky(0));
+  /* eslint-disable testing-library/no-container, testing-library/no-node-access */
+  const clouds = container.querySelector<HTMLElement>(".mapWeatherClouds")!;
+  const opacity = (type: string) =>
+    Number(
+      clouds.querySelector<HTMLElement>(`[data-cloud="${type}"]`)?.style
+        .opacity,
+    );
+  /* eslint-enable testing-library/no-container, testing-library/no-node-access */
+  expect(clouds).toHaveStyle({ opacity: 0 });
+  rerender(sky(0.2));
+  expect(Number(clouds.style.opacity)).toBeGreaterThan(0);
+  expect(opacity("broken")).toBeGreaterThan(opacity("banks"));
+  rerender(sky(1));
+  expect(opacity("banks")).toBeGreaterThan(opacity("broken"));
+  expect(opacity("rain")).toBe(0);
+  expect(opacity("snow")).toBe(0);
+  rerender(sky(1, 0.7));
+  const wet = opacity("rain");
+  expect(wet).toBeGreaterThan(opacity("banks"));
+  rerender(sky(1, 0.35, 0.35));
+  expect(opacity("rain")).toBeGreaterThan(0);
+  expect(opacity("rain")).toBeLessThan(wet);
+  expect(opacity("snow")).toBeGreaterThan(0);
+  rerender(sky(1, 0, 0.7));
+  expect(opacity("snow")).toBeGreaterThan(opacity("banks"));
+  expect(opacity("rain")).toBe(0);
+});
