@@ -446,6 +446,7 @@ async function startCustom(
   touchGuest = false,
   compactWidth = 390,
   scenarioSeed?: number,
+  previewSeed?: number,
 ) {
   const campaign = new V2Campaign(newIsolatedContext);
   const [host, ...guests] = await campaign.addPlayers(
@@ -455,7 +456,25 @@ async function startCustom(
         : 1280,
     ),
   );
-  const invite = await campaign.create(host);
+  // Fleet sizing and guest consent use the seed minted when Custom setup mounts.
+  // The create-message override below happens only after everyone is ready.
+  const restoreRandom =
+    previewSeed === undefined
+      ? undefined
+      : await host.evaluateHandle((seed) => {
+          const random = Math.random;
+          Math.random = () => seed / 2 ** 32;
+          return () => {
+            Math.random = random;
+          };
+        }, previewSeed);
+  let invite: string;
+  try {
+    invite = await campaign.create(host);
+  } finally {
+    await restoreRandom?.evaluate((restore) => restore());
+    await restoreRandom?.dispose();
+  }
   await campaign.join(host, guests, invite);
   if (scenarioSeed !== undefined)
     await host.evaluate((seed) => {
@@ -878,6 +897,7 @@ for (const { count, fixedSeed } of [
         false,
         info.project.use.viewport?.width,
         seed,
+        count === 4 ? fourPlayerPreviewSeed : undefined,
       );
       const [host, ...guests] = campaign.players;
       const buyer = guests.at(-1)!;
