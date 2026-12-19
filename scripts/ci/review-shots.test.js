@@ -129,3 +129,23 @@ test("the workflow gives the request and the token only to the steps that read t
     false,
   );
 });
+
+test("upload a completed PNG even if the second capture fails, unless cancelled", () => {
+  const { steps } = parse(
+    fs.readFileSync(".github/workflows/review-shots.yml", "utf8"),
+  ).jobs.capture;
+  const capture = steps.findIndex(
+    (step) => step.run === "node scripts/ci/review-shots.js capture",
+  );
+  assert.ok(capture >= 0);
+  assert.ok(!steps[capture]["continue-on-error"]);
+  const upload = steps[capture + 1];
+  assert.ok(upload.uses.startsWith("actions/upload-artifact@"));
+  assert.equal(upload.with.path, ".tmp/review-shots/");
+  assert.equal(upload.with["if-no-files-found"], "error");
+  assert.equal(
+    upload.if,
+    "!cancelled() && hashFiles('.tmp/review-shots/*.png') != ''",
+    "the default success() skips the first PNG after a failed comparison",
+  );
+});
