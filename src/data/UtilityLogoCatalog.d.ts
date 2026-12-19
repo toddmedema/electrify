@@ -1,6 +1,15 @@
 import names from "./UtilityLogoNames.json";
 
-export const UTILITY_COLORS: readonly ["Blue", "Teal", "Rose", "Gold"];
+export const UTILITY_COLORS: readonly [
+  "Blue",
+  "Teal",
+  "Rose",
+  "Gold",
+  "Frost",
+  "Lime",
+  "Violet",
+  "Ember",
+];
 export type UtilityColor = (typeof UTILITY_COLORS)[number];
 export function isUtilityColor(value: unknown): value is UtilityColor;
 export type UtilityLogoId = keyof typeof names;

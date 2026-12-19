@@ -24,29 +24,6 @@ export function Home() {
   const [pending, setPending] = React.useState(false);
   const [FeedbackDialog, setFeedbackDialog] =
     React.useState<typeof import("./components/base/FeedbackDialog").default>();
-  const [mode, setMode] = React.useState<"light" | "dark">(() =>
-    document.documentElement.dataset.theme === "dark" ? "dark" : "light",
-  );
-  React.useEffect(() => {
-    const query = matchMedia("(prefers-color-scheme: dark)");
-    const update = () => {
-      const choice = localStorage.getItem("theme");
-      const next =
-        choice === "light" || choice === "dark"
-          ? choice
-          : query.matches
-            ? "dark"
-            : "light";
-      document.documentElement.dataset.theme = next;
-      document.documentElement.style.colorScheme = next;
-      document
-        .querySelector('meta[name="theme-color"]')
-        ?.setAttribute("content", next === "dark" ? "#121212" : "#ffffff");
-      setMode(next);
-    };
-    query.addEventListener("change", update);
-    return () => query.removeEventListener("change", update);
-  }, []);
   React.useLayoutEffect(() => {
     finishStartup({ home: true });
   }, []);
@@ -132,7 +109,7 @@ export function Home() {
   }, [run]);
   return (
     <StyledEngineProvider injectFirst>
-      <ThemeProvider theme={createAppTheme(mode)}>
+      <ThemeProvider theme={createAppTheme()}>
         <div className="appFrame">
           <div className="appFrameBody">
             <div className="app_container single-panel menu-layout">

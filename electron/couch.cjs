@@ -582,7 +582,7 @@ class CouchViews {
         });
         this.window.contentView.addChildView(view);
         // An unpainted or transparent view lets the shell's setup text show through the split.
-        view.setBackgroundColor("#0b1016");
+        view.setBackgroundColor("#101923");
         view.setBounds(this.layout.bounds[index]);
         view.setVisible(!this.overlayHidden && this.layout.fits);
         await wc.loadURL(this.url);

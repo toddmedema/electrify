@@ -3,7 +3,6 @@ import * as React from "react";
 import { TransitionGroup } from "react-transition-group";
 import RemovalCollapse from "./RemovalCollapse";
 import { Button, Typography, useMediaQuery } from "@mui/material";
-import { useTheme } from "@mui/material/styles";
 import { Tooltip } from "./ThemedTooltip";
 import AppIcon from "./AppIcon";
 import { CheckIcon } from "@phosphor-icons/react/dist/csr/Check";
@@ -225,7 +224,6 @@ export default function CoopBrowseBar({
   const kicked = React.useRef<string>();
   // A resized setup can remount this bar between the pick and its reply.
   const triedPreference = React.useRef(!!coop?.utilityLogoPending);
-  const mode = useTheme().palette.mode;
   const pickUtilityLogo =
     coop && !coop.local ? coopControls()?.pickUtilityLogo : undefined;
   const selfId = coop?.selfId;
@@ -264,7 +262,7 @@ export default function CoopBrowseBar({
   const colors = assignUtilityColors(coop.players, coop.utilityColors);
   const takenColors = new Map<UtilityColor, { name: string; color: string }>();
   const colorFor = (id: string, index: number) =>
-    playerColor(mode, index, id, colors[id]);
+    playerColor(index, id, colors[id]);
   coop.players.forEach((player, index) => {
     const picked = coop.utilityColors?.[player.id];
     if (picked && player.id !== selfId)

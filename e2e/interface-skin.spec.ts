@@ -4,10 +4,10 @@ import { foregroundContrast } from "./contrast";
 import { openPane, openFleet } from "./layout";
 import { reviewScreenshot } from "./review-screenshot";
 
-for (const theme of ["light", "dark"] as const) {
-  // Small text on a filled interactive surface. Light's fill is the logo blue by decision
-  // (#0084f8, 3.71:1 under a white label), so it holds a 3.5:1 floor; dark keeps WCAG AA.
-  const filledLabelContrast = theme === "light" ? 3.5 : 4.5;
+const theme = "dark";
+
+test.describe(() => {
+  const filledLabelContrast = 4.5;
   test(`bundled typography stays readable without a font service in ${theme}`, async ({
     page,
   }) => {
@@ -25,8 +25,9 @@ for (const theme of ["light", "dark"] as const) {
     }, theme);
     await page.goto("/?scenario=108");
     await page.getByRole("button", { name: "Start game", exact: true }).click();
-    await expect(page.getByText("Loading", { exact: true })).toBeHidden();
-    await page.evaluate(() => document.fonts.ready);
+    await expect(page.locator("#buildNav")).toBeVisible();
+    // The loading plug can disappear before the game has requested this font weight.
+    await page.evaluate(() => document.fonts.load("600 15px Inter"));
     expect(
       await page.evaluate(() => document.fonts.check("600 15px Inter")),
     ).toBe(true);
@@ -108,8 +109,7 @@ for (const theme of ["light", "dark"] as const) {
     const shots = process.env.REVIEW_SCREENSHOT_DIR;
     if (
       shots &&
-      ((theme === "light" && testInfo.project.name === "desktop-chromium") ||
-        (theme === "dark" && testInfo.project.name === "mobile-390px"))
+      ["desktop-chromium", "mobile-390px"].includes(testInfo.project.name)
     ) {
       if (!testInfo.project.use.hasTouch)
         await insights.locator(".insightEventChip").first().click();
@@ -122,7 +122,7 @@ for (const theme of ["light", "dark"] as const) {
       });
     }
   });
-}
+});
 
 test("clock speed buttons show one, two, three and four chevrons", async ({
   page,

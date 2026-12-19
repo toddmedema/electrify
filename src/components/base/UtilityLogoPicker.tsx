@@ -1,6 +1,5 @@
 import type { KeyboardEvent } from "react";
 import { FormControl, InputLabel, MenuItem, Select } from "@mui/material";
-import { useTheme } from "@mui/material/styles";
 import { CheckCircleIcon } from "@phosphor-icons/react/dist/csr/CheckCircle";
 import { LockIcon } from "@phosphor-icons/react/dist/csr/Lock";
 import { QuestionMarkIcon } from "@phosphor-icons/react/dist/csr/QuestionMark";
@@ -237,8 +236,7 @@ export default function UtilityLogoPicker({
   onColor?: (color: UtilityColor | null) => void;
   takenColors?: ReadonlyMap<UtilityColor, Owner>;
 }) {
-  const mode = useTheme().palette.mode;
-  const ownColor = color ?? playerColor(mode, 0, undefined, utilityColor);
+  const ownColor = color ?? playerColor(0, undefined, utilityColor);
   return (
     <div className="utilityPickers">
       <Picker
@@ -261,7 +259,7 @@ export default function UtilityLogoPicker({
           disabled={disabled}
           automatic="Auto"
           swatch
-          color={(id) => (id ? playerColor(mode, 0, undefined, id) : ownColor)}
+          color={(id) => (id ? playerColor(0, undefined, id) : ownColor)}
         />
       )}
     </div>

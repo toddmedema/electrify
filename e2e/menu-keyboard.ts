@@ -83,25 +83,6 @@ export async function verifyMenuKeyboard(
   // Arrow and Tab traversal skip the native control until display state arrives.
   if (fullscreen) await expect(fullscreen).toBeEnabled();
 
-  const appearance = page.getByRole("group", {
-    name: "Appearance",
-    exact: true,
-  });
-  const system = appearance.getByRole("button", {
-    name: "System",
-    exact: true,
-  });
-  const light = appearance.getByRole("button", { name: "Light", exact: true });
-  await expect(system).toBeFocused();
-  await expect(system).toHaveAttribute("aria-pressed", "true");
-  await page.keyboard.press("ArrowRight");
-  await expect(light).toBeFocused();
-  // Moving the cursor doesn't silently change a preference; Enter confirms it.
-  await expect(system).toHaveAttribute("aria-pressed", "true");
-  await page.keyboard.press("Enter");
-  await expect(light).toHaveAttribute("aria-pressed", "true");
-
-  await page.keyboard.press("ArrowDown");
   const graphics = page.getByRole("group", {
     name: "Graphics quality",
     exact: true,

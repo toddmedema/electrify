@@ -1,6 +1,7 @@
 import { act, fireEvent, render, screen } from "@testing-library/react";
 import UtilityLogoPicker from "./UtilityLogoPicker";
-import type { UtilityLogoId } from "../../data/UtilityLogos";
+import { playerColor } from "./PlayerColor";
+import { UTILITY_COLORS, type UtilityLogoId } from "../../data/UtilityLogos";
 
 beforeEach(() => jest.useFakeTimers());
 afterEach(() => jest.useRealTimers());
@@ -82,3 +83,22 @@ test.each([undefined, "Blue"] as const)(
     expect(picker).toHaveTextContent(name);
   },
 );
+
+test("offers eight distinct player colors and selects from the second row", () => {
+  const onColor = jest.fn();
+  render(<UtilityLogoPicker onChange={jest.fn()} onColor={onColor} />);
+  fireEvent.mouseDown(
+    screen.getByRole("combobox", { name: "Player color: Auto" }),
+  );
+  expect(screen.getAllByRole("option")).toHaveLength(9);
+  expect(
+    new Set(UTILITY_COLORS.map((choice) => playerColor(0, undefined, choice)))
+      .size,
+  ).toBe(8);
+  const blue = screen.getByRole("option", { name: "Blue" });
+  fireEvent.keyDown(blue, { key: "ArrowDown" });
+  const frost = screen.getByRole("option", { name: "Frost" });
+  expect(frost).toHaveFocus();
+  fireEvent.click(frost);
+  expect(onColor).toHaveBeenCalledWith("Frost");
+});

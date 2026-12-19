@@ -6,7 +6,7 @@ import {
 import { controllerMapPanEvent, type MapPan } from "../../desktop/MapPan";
 import { restoreToolTriggerFocus } from "../../FocusVisibility";
 import * as React from "react";
-import { Button, useTheme } from "@mui/material";
+import { Button } from "@mui/material";
 import ConceptIcon from "../base/ConceptIcon";
 import UtilityLogoIcon from "../base/UtilityLogoIcon";
 import { playerColor } from "../base/PlayerColor";
@@ -204,6 +204,10 @@ function sameTile(a: TerritoryTileView["tile"], b: TerritoryTileView["tile"]) {
   );
 }
 
+// Use the same off-board backdrop during WebGL initialization and fallback.
+const MAP_BACKGROUND = [0.035, 0.055, 0.07] as const;
+const MAP_BACKGROUND_CSS = `rgb(${MAP_BACKGROUND.map((channel) => `${Math.round(channel * 1000) / 10}%`).join(", ")})`;
+
 type MapStyle = React.CSSProperties & {
   "--territory-owner-color"?: string;
   "--territory-hover-color"?: string;
@@ -309,7 +313,6 @@ export default function TerritoryHexMap({
   const showingProjectSites = projectPlanning || !!onProjectDrop;
   const mapId = React.useId();
   const workspace = useGameWorkspaceLayout();
-  const dark = useTheme().palette.mode === "dark";
   const webGLAvailable = typeof WebGL2RenderingContext !== "undefined";
   const [rendererState, setRendererState] = React.useState<
     RendererState | "failed"
@@ -542,6 +545,7 @@ export default function TerritoryHexMap({
     setCamera,
     cancelCameraShift,
     panBy,
+    readViewportCenter,
     zoomAt,
   } = useTerritoryCamera({
     stage,
@@ -562,6 +566,7 @@ export default function TerritoryHexMap({
   const pointers = React.useRef(
     new Map<number, { clientX: number; clientY: number } | null>(),
   );
+  const pinchCenter = React.useRef<ReturnType<typeof readViewportCenter>>();
   const gestureScale = React.useRef<number>();
   const suppressClick = React.useRef(false);
   const activation = React.useRef<{
@@ -673,6 +678,7 @@ export default function TerritoryHexMap({
   const cancelPointer = (id: number) => {
     clearHover();
     pointers.current.delete(id);
+    pinchCenter.current = undefined;
     pointer.current = undefined;
     activation.current = undefined;
     suppressClick.current = true;
@@ -952,7 +958,11 @@ export default function TerritoryHexMap({
     const gameStage = element.closest<HTMLElement>(".gameStage");
     const workspace = gameStage?.closest(".gameWorkspace");
     let dock = workspace?.querySelector(".gameActionDock");
+    const invalidatePinchCenter = () => {
+      pinchCenter.current = undefined;
+    };
     const measure = () => {
+      invalidatePinchCenter();
       const { clientWidth: width, clientHeight: height, offsetTop } = element;
       const bounds = element.getBoundingClientRect();
       const dockBounds = dock?.getBoundingClientRect();
@@ -992,7 +1002,17 @@ export default function TerritoryHexMap({
       measure();
     });
     if (workspace) dockLifecycle.observe(workspace, { childList: true });
+    // Scroll does not bubble, but an ancestor scroll can move the viewport.
+    const visualViewport = window.visualViewport;
+    window.addEventListener("scroll", invalidatePinchCenter, true);
+    window.addEventListener("resize", invalidatePinchCenter);
+    visualViewport?.addEventListener("scroll", invalidatePinchCenter);
+    visualViewport?.addEventListener("resize", invalidatePinchCenter);
     return () => {
+      window.removeEventListener("scroll", invalidatePinchCenter, true);
+      window.removeEventListener("resize", invalidatePinchCenter);
+      visualViewport?.removeEventListener("scroll", invalidatePinchCenter);
+      visualViewport?.removeEventListener("resize", invalidatePinchCenter);
       dockLifecycle.disconnect();
       observer.disconnect();
       gameStage?.style.removeProperty("--territory-inspector-expanded-height");
@@ -1097,7 +1117,6 @@ export default function TerritoryHexMap({
     ].filter((id) => id !== game.multiplayer?.seat),
     (a, b) => a === b,
   );
-  const mode = dark ? "dark" : "light";
   const competitorIds = React.useMemo(
     () => market?.competitors.map((competitor) => competitor.id),
     [market],
@@ -1128,9 +1147,8 @@ export default function TerritoryHexMap({
   const ownerPalette = React.useMemo(() => {
     // Both the SVG overlay and the 3D borders resolve these same palette variables.
     const palette: Record<string, string> = {
-      ...TERRITORY_OWNER_PALETTE[mode],
+      ...TERRITORY_OWNER_PALETTE.dark,
       "--territory-owner-you": playerColor(
-        mode,
         seatIndex ?? Math.max(0, seatOrder.indexOf(seatId ?? "")),
         seatId,
         seatId ? utilityColors?.[seatId] : utilityColor,
@@ -1146,13 +1164,12 @@ export default function TerritoryHexMap({
           : seatOrder.indexOf(id);
       const peerColor =
         slot >= 0 || utilityColors?.[id] || id.startsWith("local-p")
-          ? playerColor(mode, Math.max(0, slot), id, utilityColors?.[id])
+          ? playerColor(Math.max(0, slot), id, utilityColors?.[id])
           : undefined;
       if (peerColor) palette[variable.slice(4, -1)] = peerColor;
     }
     return palette;
   }, [
-    mode,
     orderedPeers,
     seatOrder,
     seatId,
@@ -1498,7 +1515,7 @@ export default function TerritoryHexMap({
       data-renderer={rendererState}
       data-live-peer-links={territorial ? activeInterties.length : undefined}
       aria-label="Terrain and grid facilities"
-      style={ownerPalette as MapStyle}
+      style={{ ...ownerPalette, backgroundColor: MAP_BACKGROUND_CSS }}
       // Returning focus to a map control ends the previous stick aim.
       onFocusCapture={clearControllerHover}
     >
@@ -1578,6 +1595,12 @@ export default function TerritoryHexMap({
             pointerType === "touch" ? { clientX, clientY } : null,
           );
           if (pointers.current.size > 1) {
+            // Scroll or resize can invalidate this until the gesture ends.
+            pinchCenter.current =
+              pointers.current.size === 2 &&
+              Array.from(pointers.current.values()).every(Boolean)
+                ? readViewportCenter()
+                : undefined;
             // The camera can cull the original touch targets while pinching.
             for (const [id, point] of pointers.current) {
               if (point) event.currentTarget.setPointerCapture?.(id);
@@ -1627,6 +1650,7 @@ export default function TerritoryHexMap({
                     clientX: (clientX + other.clientX) / 2,
                     clientY: (clientY + other.clientY) / 2,
                   },
+                  (pinchCenter.current ??= readViewportCenter()),
                 );
               }
               return;
@@ -1666,6 +1690,7 @@ export default function TerritoryHexMap({
         }}
         onPointerUp={(event) => {
           pointers.current.delete(event.pointerId);
+          pinchCenter.current = undefined;
           if (pointer.current?.id === event.pointerId)
             pointer.current = undefined;
           if (event.currentTarget.hasPointerCapture?.(event.pointerId))
@@ -1689,6 +1714,7 @@ export default function TerritoryHexMap({
             !drag.dragging
           ) {
             pointers.current.delete(event.pointerId);
+            pinchCenter.current = undefined;
             pointer.current = undefined;
             activation.current = undefined;
             suppressClick.current = true;
@@ -1770,7 +1796,6 @@ export default function TerritoryHexMap({
                 speed={game.speed}
                 runKey={sceneRunKey}
                 daylight={getSunriseSunset(game.date, game.location)}
-                dark={dark}
                 camera={camera}
                 baseScale={baseScale}
                 frame={{
@@ -1778,7 +1803,7 @@ export default function TerritoryHexMap({
                   height: size.height,
                   dpr: window.devicePixelRatio || 1,
                   graphicsQuality: highQualityGraphics ? "high" : "standard",
-                  background: dark ? [0.035, 0.055, 0.07] : [0.86, 0.9, 0.9],
+                  background: MAP_BACKGROUND,
                   cityService,
                   visible: !covered && size.width > 0 && size.height > 0,
                   motionAllowed: motion.allowed,
@@ -1794,7 +1819,6 @@ export default function TerritoryHexMap({
         <WeatherAtmosphere
           weather={weather}
           motion={motion}
-          dark={dark}
           tutorialFocus={game.tutorialStep >= 0}
           highQuality={threeDReady && highQualityGraphics}
         />

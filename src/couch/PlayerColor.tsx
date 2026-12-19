@@ -1,5 +1,4 @@
 import { createContext, useContext, type ReactNode } from "react";
-import { useTheme } from "@mui/material/styles";
 import type { UtilityColors } from "../data/UtilityLogos";
 import { playerColor } from "../components/base/PlayerColor";
 
@@ -7,9 +6,8 @@ export const CouchColors = createContext<UtilityColors | undefined>(undefined);
 
 export function useCouchPlayerColor(seatId?: string) {
   const colors = useContext(CouchColors);
-  const mode = useTheme().palette.mode;
   return seatId && /^local-p[1-4]$/.test(seatId)
-    ? playerColor(mode, 0, seatId, colors?.[seatId])
+    ? playerColor(0, seatId, colors?.[seatId])
     : undefined;
 }
 export function CouchPlayerText({

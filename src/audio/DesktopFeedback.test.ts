@@ -208,7 +208,7 @@ it("rumbles once for a live committed milestone even while sound is muted", () =
   h.complete(1);
   expect(mockHapticPulse).toHaveBeenCalledTimes(1);
   expect(mockHapticPulse).toHaveBeenCalledWith("milestone");
-  h.update({ settings: { ...h.state().settings, theme: "dark" } });
+  h.update({ settings: { ...h.state().settings, highQualityGraphics: false } });
   expect(mockHapticPulse).toHaveBeenCalledTimes(1);
   expect(mockAudioPlay).not.toHaveBeenCalled();
   h.stop();

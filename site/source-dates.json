@@ -1,42 +1,42 @@
 {
   "public/index.html": {
-    "date": "2026-11-26",
-    "sha256": "99c8029b199330c89fb7ded152636a0d2be383527c84f5f00642df7a454f190f"
+    "date": "2026-12-18",
+    "sha256": "e2082724c8aa82e5cb0b345c8e5c4606f8cab273bb813a0e93ecda83e433ac30"
   },
   "public/about.html": {
-    "date": "2026-11-26",
-    "sha256": "63660ed96b8cd8e5d1a23b4c667308bbf260808a0a1e18b0a961d2b60c9923f4"
+    "date": "2026-12-18",
+    "sha256": "6e806cd423e28c10813ca7bf0ee7e93950a4cef265e0b7b2b0a454f55c3d2f2e"
   },
   "public/data-centers.html": {
-    "date": "2026-11-26",
-    "sha256": "35ddd4a29448ac9e8420ed423ac96b82a6263d1a1fd673e5b5eb3ac80f1546ff"
+    "date": "2026-12-18",
+    "sha256": "3f55cd24e123de423c2fe57bb1429232c99ca32bd3d2ca8d7ca6133a95248e1c"
   },
   "public/electrify-vs-en-roads.html": {
-    "date": "2026-11-26",
-    "sha256": "2fb5d21358c2c15e1a4c24a88c36eb614d421c094bd21b703245d51e8189972c"
+    "date": "2026-12-18",
+    "sha256": "ebb53404ad17f41aa5408d6455bbdd69533d2e220166090fa2348f706be89bdb"
   },
   "public/power-grid-simulator.html": {
-    "date": "2026-11-26",
-    "sha256": "20c4539a4ff051445190c73c1449cb9b44fc9314aee72d8e6f80bf35f46ca48f"
+    "date": "2026-12-18",
+    "sha256": "dcee4c04fc4b9795aea43b4561052dfe7c7333f62a465efffd317b5917301e94"
   },
   "public/classroom.html": {
     "date": "2026-12-18",
-    "sha256": "2cb34120267cfc1e3e9e654b10ebec666c97136ce5be5d8b1544ebf05d9e9700"
+    "sha256": "9b1a24b1633f541e0a42ab4c067cfbccc4c32fa31ec5787a7de6c2295d575e14"
   },
   "public/energy-simulators.html": {
-    "date": "2026-11-26",
-    "sha256": "9eee474b874844ea564313eb31ba03a8eede9c1af2e4be654a5964b1259e3001"
+    "date": "2026-12-18",
+    "sha256": "f6cbb4188cf48c341969c5f854b9128fc1b59e47ccaf863c022df9499943ba39"
   },
   "public/privacy.html": {
-    "date": "2026-11-26",
-    "sha256": "aee3c5131256ac875f43c63528f1527243a44eae90e62ebf32aae308dc6e13ee"
+    "date": "2026-12-18",
+    "sha256": "669031c676c667bc1dfbd39660506f00affbbf81b4bfbfc9602c55b660efed53"
   },
   "site/scenarios.json": {
     "date": "2026-11-26",
     "sha256": "eeedb9ece7d5566c49ee49b64d0a55d98c37fd6386f2df714fc11c622de5c5a8"
   },
   "site/templates/pages.js": {
-    "date": "2026-11-26",
-    "sha256": "b481faefe1c834d84f4e199aa7776da723bd68ca53cc96586f8b148d021af036"
+    "date": "2026-12-18",
+    "sha256": "71de915197b1b4a85e7c0938ecc8b054b6429030aecddd71b8c51fd36753ad28"
   }
 }

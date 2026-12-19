@@ -58,7 +58,7 @@ function renderAppBar(overrides: Partial<Props> = {}) {
     ...overrides,
   };
   return render(
-    <ThemeProvider theme={createAppTheme("light")}>
+    <ThemeProvider theme={createAppTheme()}>
       <GameAppBar {...props} />
     </ThemeProvider>,
   );
@@ -268,7 +268,7 @@ describe("GameAppBar", () => {
       expect(profit).toHaveTextContent(
         `${high > 0 ? "+" : ""}${formatForecastMoney(high)}/mo`,
       );
-      const palette = createAppTheme("light").palette;
+      const palette = createAppTheme().palette;
       expect(profit).toHaveStyle({
         color: high < 0 ? palette.error.main : palette.success.main,
       });
@@ -823,7 +823,7 @@ describe("GameAppBar", () => {
     try {
       render(
         <main className="base_main">
-          <ThemeProvider theme={createAppTheme("light")}>
+          <ThemeProvider theme={createAppTheme()}>
             <GameAppBar
               game={{ ...game, inGame: true }}
               onManual={() => undefined}
@@ -856,7 +856,6 @@ describe("GameAppBar", () => {
         "Return to game",
         "Manual",
         "Settings",
-        "Achievements",
         "Saved games",
         "Save & Quit",
       ]);

@@ -27,7 +27,7 @@ import {
   formatWatts,
   formatForecastWattsAxis as formatWattsAxis,
 } from "../../helpers/Format";
-import { chartPalette, getThemeVersion, subscribeThemeMode } from "../../Theme";
+import { chartPalette } from "../../Theme";
 
 export interface Props {
   height?: number;
@@ -236,11 +236,6 @@ function tooltip(idx: number, state: State): string {
 // The swatches are painted from the palette in force, so this one wakes when the theme changes:
 // the class below is pure and would otherwise keep the colours it was first drawn with
 function PowerExchangeLegend(): React.JSX.Element {
-  React.useSyncExternalStore(
-    subscribeThemeMode,
-    getThemeVersion,
-    getThemeVersion,
-  );
   const palette = chartPalette();
   return (
     <ChartLegend

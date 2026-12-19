@@ -4,7 +4,9 @@ import path from "path";
 import { expect, test } from "./fixtures";
 import { openAvailableInterties, openFleet } from "./layout";
 
-for (const theme of ["light", "dark"] as const) {
+const theme = "dark";
+
+test.describe(() => {
   test(`intertie purchase keeps forecasts in build details in ${theme}`, async ({
     page,
   }, testInfo) => {
@@ -193,8 +195,7 @@ for (const theme of ["light", "dark"] as const) {
     }
     if (
       process.env.REVIEW_SCREENSHOT_DIR &&
-      ((theme === "light" && testInfo.project.name === "desktop-chromium") ||
-        (theme === "dark" && testInfo.project.name === "mobile-390px"))
+      ["desktop-chromium", "mobile-390px"].includes(testInfo.project.name)
     ) {
       await page.screenshot({
         path: path.join(
@@ -222,4 +223,4 @@ for (const theme of ["light", "dark"] as const) {
       "Won’t open before this mission ends",
     );
   });
-}
+});

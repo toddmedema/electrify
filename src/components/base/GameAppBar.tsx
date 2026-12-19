@@ -6,7 +6,6 @@ import { useGameWorkspaceLayout } from "./GameWorkspaceContext";
 import type { AppDispatch } from "../../Store";
 import * as React from "react";
 import { Button, Toolbar, Typography, useMediaQuery } from "@mui/material";
-import { useTheme } from "@mui/material/styles";
 import { Tooltip } from "./ThemedTooltip";
 import { getTimeFromTimeline, MINUTES_PER_MONTH } from "../../helpers/DateTime";
 import { projectionSignature } from "../../helpers/Projection";
@@ -67,7 +66,6 @@ import {
   UpcomingStoryEventType,
 } from "../views/StoryEventSelectors";
 import { getDesktop, isDesktopApp } from "../../Desktop";
-import { useDesktopState } from "../../DesktopState";
 import { restoreMenuFocus } from "./useMenuKeys";
 import { createSelector } from "@reduxjs/toolkit";
 import GameMenu from "./GameMenu";
@@ -134,7 +132,6 @@ export interface DispatchProps {
   onEvidenceAcknowledged?: (request: EvidenceRequestType) => void;
   onManual: () => void;
   onSettings: () => void;
-  onAchievements?: () => void;
   onSavedGames?: () => void;
   onSpeedChange: (speed: SpeedType) => void;
   onNextTutorial: (scenarioId: number) => void;
@@ -224,7 +221,6 @@ export function upcomingMonthProfit(game: GameType): number {
 
 export function GameAppBar(props: Props) {
   const { formatMoneyStable, formatForecastMoney } = useMoney();
-  const steamAvailable = useDesktopState()?.steam.available;
   const {
     evidenceRequest,
     facilityDragActive,
@@ -293,7 +289,6 @@ export function GameAppBar(props: Props) {
   }, [layout]);
   const couchSeat = !!window.electrifyCouch;
   const multiplayer = game.multiplayer;
-  const colorMode = useTheme().palette.mode;
   const inMultiplayer = !!multiplayer;
   const clock = multiplayer?.clock;
   const startingGridDeadline = clock?.startingGridDeadline;
@@ -405,11 +400,6 @@ export function GameAppBar(props: Props) {
         >
           Settings
         </Button>
-        {!steamAvailable && (
-          <Button size="large" onClick={props.onAchievements}>
-            Achievements
-          </Button>
-        )}
         {!inMultiplayer && (
           <Button size="large" onClick={props.onSavedGames}>
             Saved games
@@ -480,8 +470,6 @@ export function GameAppBar(props: Props) {
       onSettings,
       props.onSavedGames,
       inMultiplayer,
-      props.onAchievements,
-      steamAvailable,
       onNextTutorial,
       props.onFeedback,
       game.scenarioId,
@@ -545,7 +533,7 @@ export function GameAppBar(props: Props) {
               {logo && (
                 <UtilityLogoIcon
                   logo={logo}
-                  color={gamePlayerColor(colorMode, multiplayer)}
+                  color={gamePlayerColor(multiplayer)}
                   className="gameCompanyLogo"
                 />
               )}
@@ -728,9 +716,6 @@ const mapDispatchToProps = (dispatch: AppDispatch): DispatchProps => {
     },
     onSettings: () => {
       dispatch(navigate("SETTINGS"));
-    },
-    onAchievements: () => {
-      dispatch(navigate("ACHIEVEMENTS"));
     },
     onSavedGames: () => {
       dispatch(navigate("SAVED_GAMES"));

@@ -1,67 +1,26 @@
 <!doctype html>
-<html lang="en">
+<html lang="en" data-theme="dark">
   <head>
     <meta charset="utf-8" />
     <script async src="%PUBLIC_URL%/analytics.js"></script>
-    <!-- Resolve browser chrome before stylesheets or the React bundle can delay first paint. -->
-    <meta name="color-scheme" content="light dark" />
-    <meta name="theme-color" content="#ffffff" />
+    <!-- Match app chrome and the startup entrance before the bundle loads. -->
+    <meta name="color-scheme" content="dark" />
+    <meta name="theme-color" content="#101923" />
     <script>
-      (function () {
-        // Scripts run: show the startup entrance below instead of the no-JS summary.
-        document.documentElement.classList.add("js");
-        let choice;
-        try {
-          choice = localStorage.getItem("theme");
-        } catch (_) {
-          // Storage can be unavailable; match the system in that case.
-        }
-        const mode =
-          choice === "light" || choice === "dark"
-            ? choice
-            : window.matchMedia &&
-                window.matchMedia("(prefers-color-scheme: dark)").matches
-              ? "dark"
-              : "light";
-        document.documentElement.dataset.theme = mode;
-        document.documentElement.style.colorScheme = mode;
-        document
-          .querySelector('meta[name="color-scheme"]')
-          .setAttribute("content", mode);
-        document
-          .querySelector('meta[name="theme-color"]')
-          .setAttribute("content", mode === "dark" ? "#121212" : "#ffffff");
-      })();
+      // Scripts run: show the startup entrance instead of the no-JS summary.
+      document.documentElement.classList.add("js");
     </script>
     <link
-      id="startupLogoLight"
-      rel="preload"
-      as="image"
-      href="%PUBLIC_URL%/images/logo-home.svg"
-      media="(prefers-color-scheme: light)"
-      fetchpriority="high"
-    />
-    <link
-      id="startupLogoDark"
       rel="preload"
       as="image"
       href="%PUBLIC_URL%/images/logo-home-dark.svg"
-      media="(prefers-color-scheme: dark)"
       fetchpriority="high"
     />
-    <script>
-      document.getElementById("startupLogoLight").media =
-        document.documentElement.dataset.theme === "dark" ? "not all" : "all";
-      document.getElementById("startupLogoDark").media =
-        document.documentElement.dataset.theme === "dark" ? "all" : "not all";
-    </script>
     <style>
       /* Match the app canvas while its stylesheet is still loading. */
       html {
-        background: var(--bg-primary, #ffffff);
-      }
-      html[data-theme="dark"] {
-        background: var(--bg-primary, #0b1016);
+        background: var(--bg-primary, #101923);
+        color-scheme: dark;
       }
       /* The summary stays in the document for crawlers and readers without scripts. */
       html.js .app-loading {
@@ -81,14 +40,10 @@
         align-items: center;
         overflow: auto;
         text-align: center;
-        color: #576574;
-        background: var(--bg-primary, #ffffff);
+        color: #b9c9dd;
+        background: var(--bg-primary, #101923);
         font-family: "Inter", "Segoe UI", Arial, sans-serif;
         line-height: 1.45;
-      }
-      html[data-theme="dark"] #appStartup {
-        color: #9aa9ba;
-        background: var(--bg-primary, #0b1016);
       }
       #appStartup .appStartupLogo {
         flex: 0 0 auto;
@@ -101,13 +56,8 @@
         max-width: 680px;
         margin: 0 auto;
       }
-      .homeWordmark {
-        color: #0084f8;
-      }
-      html[data-theme="dark"] .homeWordmark {
-        color: #629be1;
-      }
       #appStartup .homeWordmark {
+        color: #629be1;
         display: block;
         width: 100%;
         height: auto;
@@ -144,7 +94,7 @@
         max-width: 36rem;
         margin: 0 auto;
         padding: 48px 16px;
-        color: #172334;
+        color: #f1f5fb;
         font-family: Inter, "Segoe UI", Arial, sans-serif;
         line-height: 1.6;
       }
@@ -159,29 +109,15 @@
         justify-content: center;
         min-width: 44px;
         min-height: 44px;
-        color: #576574;
+        color: #b9c9dd;
         font-size: 0.875rem;
         text-decoration: underline;
-        text-decoration-color: #0084f8;
+        text-decoration-color: #629be1;
         text-underline-offset: 0.18em;
       }
       .app-loading a:focus-visible {
         outline: 2px solid currentColor;
         outline-offset: 2px;
-      }
-      @media (prefers-color-scheme: dark) {
-        html:not(.js),
-        html:not(.js) body {
-          background: #0b1016;
-          color-scheme: dark;
-        }
-        .app-loading {
-          color: #e6edf5;
-        }
-        .app-loading a {
-          color: #9aa9ba;
-          text-decoration-color: #629be1;
-        }
       }
     </style>
     <meta
@@ -392,20 +328,14 @@
     <div id="appStartup">
       <div class="appStartupLogo">
         <div class="homeLogo">
-          <picture>
-            <source
-              srcset="%PUBLIC_URL%/images/logo-home-dark.svg"
-              media="(prefers-color-scheme: dark)"
-            />
-            <img
-              src="%PUBLIC_URL%/images/logo-home.svg"
-              fetchpriority="high"
-              class="homeWordmark"
-              alt="Electrify"
-              width="300"
-              height="70"
-            />
-          </picture>
+          <img
+            src="%PUBLIC_URL%/images/logo-home-dark.svg"
+            fetchpriority="high"
+            class="homeWordmark"
+            alt="Electrify"
+            width="300"
+            height="70"
+          />
           <!-- Keep the animation overlay unpainted until its stylesheet loads. -->
           <svg
             class="homeEnergyTrace"
@@ -440,8 +370,6 @@
       (function () {
         const image = document.querySelector("#appStartup img");
         document.body.dataset.homeLogo = image.src;
-        document.querySelector("#appStartup source").media =
-          document.documentElement.dataset.theme === "dark" ? "all" : "not all";
         document.getElementById("appStartup").dataset.startedAt = String(
           performance.now(),
         );

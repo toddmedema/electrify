@@ -1,5 +1,4 @@
 import { Button, Typography } from "@mui/material";
-import { useTheme } from "@mui/material/styles";
 import type { DesktopInputFrame } from "../Desktop";
 import type { Seat } from "../multiplayer/Types";
 import ControllerGlyph from "../desktop/ControllerGlyph";
@@ -48,7 +47,6 @@ export function JoinRoster({
   onPick: (seatId: string, logo?: UtilityLogoId) => void;
 }) {
   const colors = assignUtilityColors(seats);
-  const mode = useTheme().palette.mode;
   const unassigned = devices.filter(
     (device) =>
       device.connected &&
@@ -65,7 +63,7 @@ export function JoinRoster({
         data-complete={complete || undefined}
       >
         {seats.map((seat, index) => {
-          const color = playerColor(mode, index, seat.id, colors[seat.id]);
+          const color = playerColor(index, seat.id, colors[seat.id]);
           const cursor = logoCursor(seats, seat, cursors[seat.id] ?? index);
           const binding = joined[seat.id];
           const pending = joining[seat.id];
@@ -147,12 +145,7 @@ export function JoinRoster({
                               logo={id}
                               color={
                                 owner
-                                  ? playerColor(
-                                      mode,
-                                      0,
-                                      owner.id,
-                                      colors[owner.id],
-                                    )
+                                  ? playerColor(0, owner.id, colors[owner.id])
                                   : color
                               }
                             />
@@ -182,7 +175,6 @@ export function JoinRoster({
                             className="utilityColorSwatch"
                             style={{
                               backgroundColor: playerColor(
-                                mode,
                                 0,
                                 undefined,
                                 choice,

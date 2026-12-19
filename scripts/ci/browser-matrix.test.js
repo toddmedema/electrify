@@ -105,7 +105,7 @@ test("viewport routing keeps shared behavior and distinct browser contracts", ()
       cases.some(
         (entry) =>
           entry.startsWith(`${desktop}:`) &&
-          entry.includes(`:${slug} is readable in light mode`),
+          entry.split(" @")[0].endsWith(`:${slug} is readable`),
       ),
       `missing authored scenario page: ${slug}`,
     );

@@ -1971,14 +1971,6 @@ export interface GameType {
 // simulates is metric, and helpers/Units converts on the way out. See base/UnitsContext.
 export type UnitSystemType = "metric" | "imperial";
 
-// Which of the two palettes is being painted. See Theme.tsx (the charts, which draw to a canvas)
-// and the custom properties at the top of app.scss (everything else)
-export type ThemeModeType = "light" | "dark";
-
-// What the player asked for, which is a third thing: "system" is a standing instruction to
-// follow the OS rather than a palette of its own, and it can change while the game is open
-export type ThemeChoiceType = ThemeModeType | "system";
-
 export type ScreenEdgePaddingType = 0 | 2 | 4;
 export type ClockType = "analog" | "digital";
 
@@ -1991,7 +1983,6 @@ export interface SettingsType {
   controllerVibrationEnabled?: boolean;
   steamTimelineEnabled?: boolean;
   units: UnitSystemType;
-  theme: ThemeChoiceType;
   clockType?: ClockType;
   highQualityGraphics?: boolean;
   reduceMotion?: boolean;

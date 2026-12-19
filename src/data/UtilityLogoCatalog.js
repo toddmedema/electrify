@@ -1,4 +1,13 @@
-const UTILITY_COLORS = ["Blue", "Teal", "Rose", "Gold"];
+const UTILITY_COLORS = [
+  "Blue",
+  "Teal",
+  "Rose",
+  "Gold",
+  "Frost",
+  "Lime",
+  "Violet",
+  "Ember",
+];
 const isUtilityColor = (value) => UTILITY_COLORS.includes(value);
 const names = require("./UtilityLogoNames.json");
 

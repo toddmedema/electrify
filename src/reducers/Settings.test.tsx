@@ -44,6 +44,23 @@ it("preserves the browser's first-run sound permission and omits desktop default
   expect(initialSettings.steamTimelineEnabled).toBeUndefined();
 });
 
+it.each(["light", "dark", "system"])(
+  "ignores the retired appearance preference %s without changing other display settings",
+  (previousTheme) => {
+    localStorage.setItem("theme", previousTheme);
+    localStorage.setItem("highQualityGraphics", "false");
+    localStorage.setItem("reduceMotion", "true");
+    const { initialSettings } = settings();
+    expect(initialSettings).not.toHaveProperty("theme");
+    expect(seatPresentation(initialSettings)).not.toHaveProperty("theme");
+    expect(initialSettings).toMatchObject({
+      highQualityGraphics: false,
+      reduceMotion: true,
+    });
+    expect(localStorage.getItem("theme")).toBe(previousTheme);
+  },
+);
+
 it("defaults to pausing on commissioning and persists the choice to keep playing", () => {
   const { default: reducer, initialSettings, change } = settings();
   expect(initialSettings.autoPauseOnFacilityCompletion).toBe(true);
