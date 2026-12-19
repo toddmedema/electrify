@@ -917,6 +917,19 @@ for (const theme of ["light", "dark"] as const) {
   });
 }
 
+test("Scenario readout ends with the trophy @phone", async ({ page }) => {
+  await startGame(page, "light", 103);
+  const scenario = page.getByRole("button", { name: "Scenario", exact: true });
+  const term = scenario.locator(".missionTerm");
+  const trophy = scenario.locator('[data-concept="goal"]');
+  await expect(term).toBeVisible();
+  await expect(trophy).toBeVisible();
+
+  const termBox = (await term.boundingBox())!;
+  const trophyBox = (await trophy.boundingBox())!;
+  expect(trophyBox.x).toBeGreaterThanOrEqual(termBox.x + termBox.width);
+});
+
 test("dock labels support pointer, keyboard and touch without accidental tool activation", async ({
   page,
 }, testInfo) => {
