@@ -368,13 +368,11 @@ gh run list --workflow review-shots.yml --limit 5
 gh run download CAPTURE_RUN_ID --pattern 'review-shots-*' --dir .tmp/review
 ```
 
-If the CLI is offline and the GitHub connector can't dispatch, create a commit from the trusted
-base containing just that JSON in `.github/shot-request.json`. Create a new
-`review-shots/<pr>-<unique-suffix>` branch pointing to the commit. The push triggers the
-same job. Keep the request off the PR branch. Find the push run by commit SHA and download
-its artifact through the connector. Remove the disposable branch when possible.
-If the connector returns only a ZIP reference, open it in a connected workspace that can
-read the archive. A successful capture alone does not verify the images or attach them.
+If the CLI is offline, use the Actions UI on the default branch and download the artifact
+from the run summary. The run IDs select the existing PR and base builds. No new build or
+push is needed while those artifacts are available. Never create a screenshot branch or
+commit a request file, temporary workflow or review PNGs. If dispatch is unavailable,
+report the blocker in the PR and chat.
 
 The job serves each downloaded build on an isolated loopback port and runs `npm run shot`.
 Use the same options as the local command, choosing from `scenario`, `view`, `url` (an app
@@ -389,10 +387,11 @@ The seven-day artifact contains the request and PNGs named by revision, viewport
 Inspect each PNG for the intended state, legibility, sensitive data and errors. Embed only
 reviewed images, with clear before and after labels. Use `gh pr edit PR --attach FILE` per
 image or supply the matching relative image paths in a body file with repeated `--attach`
-flags. Preserve the rest of the description. If CLI uploads are blocked, use the GitHub
-connector to put only the approved PNGs on a separate review branch and embed commit-pinned
-raw image links in the PR. Keep that commit reachable. Avoid expiring artifact links in the
-description. Read back the PR to verify the links, then remove temporary local captures.
+flags. Preserve the rest of the description. If the CLI can't upload, drag the reviewed PNGs
+into the PR description in GitHub's web editor. Wait for uploads to finish, preview and save.
+Check the rendered PR before deleting temporary captures. If neither upload method works,
+report the blocker and link the workflow run with its expiration date. Mark the images as
+pending until they're attached.
 
 ## Browser checks
 

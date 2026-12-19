@@ -120,10 +120,9 @@ async function capture(name, args) {
 }
 
 async function main() {
-  const request = JSON.parse(
-    process.env.SHOT_REQUEST ||
-      fs.readFileSync(".github/shot-request.json", "utf8"),
-  );
+  if (!process.env.SHOT_REQUEST)
+    throw new Error("Missing screenshot workflow input");
+  const request = JSON.parse(process.env.SHOT_REQUEST);
   const { builds, args } = prepare(request);
   if (process.argv[2] === "prepare") {
     const { GITHUB_REPOSITORY: repository, GITHUB_TOKEN: token } = process.env;

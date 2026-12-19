@@ -11,10 +11,6 @@ on:
       request:
         type: string
         required: true
-  # A connector without workflow_dispatch can create a disposable request branch.
-  push:
-    branches: ["review-shots/**"]
-    paths: [".github/shot-request.json"]
 
 permissions:
   contents: read

@@ -108,8 +108,9 @@ Examples:
   `gh pr comment --attach`. Remove the files after a successful upload. Non-UI changes do not need
   screenshots.
 - If local capture or upload fails, follow [PR screenshots](docs/development-workflow.md#pr-screenshots)
-  before reporting a blocker. Use the hosted workflow for blocked captures and the GitHub
-  connector for blocked uploads. For comparisons, match the base and PR views at each width.
+  before reporting a blocker. Reuse the PR's CI build for hosted capture and GitHub's PR
+  editor for uploads if the CLI fails. Never create screenshot branches, commit review
+  images or push temporary workflows. Match the base and PR views at each width.
   Verify the images are embedded. If the fallback also fails, report the failing step in the
   PR and chat.
 
