@@ -14,7 +14,7 @@ The [data-center utility research](data-center-customers.md) supplies a verified
 when its date fits the run. Unresearched locations use a city-named model grid.
 
 New regional boards sample local terrain across the weather catalogue. Within each hex, elevation range determines hills and mountains, and substantial tree cover shows as forest on lower terrain. A high, level plateau stays flat. The current water atlas extends through the legal solo placement radius plus one look-ahead ring.
-The coarse world outline supplies water outside that detail. Lowland desert stays open, while a dry region can still have rugged mountains. The area around the city determines the ground palette. The authored Los Angeles wildfire board keeps its fixed terrain and fire footprint.
+The coarse world outline supplies water outside that detail. Lowland desert stays open, while a dry region can still have rugged mountains. The area around the city determines the ground palette. Wildfire Emergency and co-op games without shared territory keep their authored terrain through ring 5. Beyond that ring the survey continues the ocean, including the Channel Islands off Los Angeles.
 
 City terrain follows 2021 built-up land samples at the same 10 km spacing, including in historical
 scenarios. The center is the grid hub. Every adjacent city hex reachable from it through city
