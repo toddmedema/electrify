@@ -635,6 +635,28 @@ test("the valley moves only when motion is enabled @phone @minimum-phone", async
   const noon = await logoBackground();
   await page.emulateMedia({ reducedMotion: "no-preference" });
   await expect.poll(still).toBe(false);
+  // The downstream current moves independently of the sky and train above it.
+  const riverMoves = () =>
+    valley.evaluate(async (canvas: HTMLCanvasElement) => {
+      const context = canvas.getContext("2d")!;
+      const sample = () =>
+        context.getImageData(
+          canvas.width * 0.4,
+          canvas.height * 0.94,
+          canvas.width * 0.2,
+          canvas.height * 0.06,
+        ).data;
+      const before = sample();
+      for (let i = 0; i < 6; i++) await new Promise(requestAnimationFrame);
+      // Ignore a uniform shift in daylight. Ripples change local contrast.
+      const after = sample();
+      const daylight = after[1] - before[1];
+      for (let i = 1; i < after.length; i += 4) {
+        if (Math.abs(after[i] - before[i] - daylight) > 12) return true;
+      }
+      return false;
+    });
+  await expect.poll(riverMoves).toBe(true);
   // A single repaint on the media change must not count as ongoing motion.
   expect(await still()).toBe(false);
   const moving = await logoBackground();
@@ -643,6 +665,7 @@ test("the valley moves only when motion is enabled @phone @minimum-phone", async
   );
   await page.emulateMedia({ reducedMotion: "reduce" });
   await expect.poll(still).toBe(true);
+  expect(await riverMoves()).toBe(false);
 });
 
 test("Electrify's Reduce motion setting pauses the home valley @phone @minimum-phone", async ({
