@@ -67,7 +67,6 @@ import {
   UpcomingStoryEventType,
 } from "../views/StoryEventSelectors";
 import { getDesktop, isDesktopApp } from "../../Desktop";
-import { useDesktopState } from "../../DesktopState";
 import { restoreMenuFocus } from "./useMenuKeys";
 import { createSelector } from "@reduxjs/toolkit";
 import GameMenu from "./GameMenu";
@@ -134,7 +133,6 @@ export interface DispatchProps {
   onEvidenceAcknowledged?: (request: EvidenceRequestType) => void;
   onManual: () => void;
   onSettings: () => void;
-  onAchievements?: () => void;
   onSavedGames?: () => void;
   onSpeedChange: (speed: SpeedType) => void;
   onNextTutorial: (scenarioId: number) => void;
@@ -224,7 +222,6 @@ export function upcomingMonthProfit(game: GameType): number {
 
 export function GameAppBar(props: Props) {
   const { formatMoneyStable, formatForecastMoney } = useMoney();
-  const steamAvailable = useDesktopState()?.steam.available;
   const {
     evidenceRequest,
     facilityDragActive,
@@ -405,11 +402,6 @@ export function GameAppBar(props: Props) {
         >
           Settings
         </Button>
-        {!steamAvailable && (
-          <Button size="large" onClick={props.onAchievements}>
-            Achievements
-          </Button>
-        )}
         {!inMultiplayer && (
           <Button size="large" onClick={props.onSavedGames}>
             Saved games
@@ -480,8 +472,6 @@ export function GameAppBar(props: Props) {
       onSettings,
       props.onSavedGames,
       inMultiplayer,
-      props.onAchievements,
-      steamAvailable,
       onNextTutorial,
       props.onFeedback,
       game.scenarioId,
@@ -728,9 +718,6 @@ const mapDispatchToProps = (dispatch: AppDispatch): DispatchProps => {
     },
     onSettings: () => {
       dispatch(navigate("SETTINGS"));
-    },
-    onAchievements: () => {
-      dispatch(navigate("ACHIEVEMENTS"));
     },
     onSavedGames: () => {
       dispatch(navigate("SAVED_GAMES"));

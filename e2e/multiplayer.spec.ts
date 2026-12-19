@@ -439,6 +439,9 @@ class V2Campaign {
   }
 }
 
+// All seats in the two- and four-player regional blends meet the Year 1 requirement.
+const previewSeed = 1073741824;
+
 async function startCustom(
   newIsolatedContext: NewIsolatedContext,
   count: number,
@@ -455,13 +458,34 @@ async function startCustom(
         : 1280,
     ),
   );
-  const invite = await campaign.create(host);
+  // Custom setup draws the seed for fleet sizing and consent on mount.
+  // The optional create-message override only applies after guests are ready.
+  const restoreRandom = await host.evaluateHandle((seed) => {
+    const random = Math.random;
+    Math.random = () => seed / 2 ** 32;
+    return () => {
+      Math.random = random;
+    };
+  }, previewSeed);
+  let invite: string;
+  try {
+    invite = await campaign.create(host);
+  } finally {
+    await restoreRandom.evaluate((restore) => restore());
+    await restoreRandom.dispose();
+  }
   await campaign.join(host, guests, invite);
   if (scenarioSeed !== undefined)
     await host.evaluate((seed) => {
       (window as MultiplayerWindow).scenarioSeed = seed;
     }, scenarioSeed);
   await campaign.start(host);
+  for (const page of campaign.players) {
+    const actualSeed = await page.evaluate(
+      () => (window as MultiplayerWindow).observedRoomView?.game?.seed,
+    );
+    expect(actualSeed).toBe(scenarioSeed ?? previewSeed);
+  }
   return campaign;
 }
 

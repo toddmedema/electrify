@@ -316,6 +316,7 @@ test("Escape opens the center game menu when nothing is selected and closes it",
         .getBoundingClientRect();
       return {
         logoGap: (message?.top ?? union.top) - logo.bottom,
+        logoWidth: logo.width,
         logoHeight: logo.height,
         noticeGap: message ? union.top - message.bottom : null,
         noticeHeight: message?.height,
@@ -330,7 +331,10 @@ test("Escape opens the center game menu when nothing is selected and closes it",
       body: JSON.stringify(fit),
       contentType: "application/json",
     });
-    expect(fit.logoHeight).toBeCloseTo(28, 1);
+    expect(fit.logoWidth).toBeCloseTo(144, 1);
+    expect(fit.logoHeight).toBeCloseTo(33.6, 1);
+    if (online && test.info().project.name === "desktop-chromium")
+      await menu.screenshot({ path: test.info().outputPath("pause-menu.png") });
     expect(fit.logoGap).toBeCloseTo(8, 1);
     if (!online) expect(fit.noticeGap).toBeCloseTo(8, 1);
     expect(fit.count).toBeGreaterThan(1);
