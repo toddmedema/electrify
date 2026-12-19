@@ -16,8 +16,8 @@ import { AppStateType } from "../../Types";
 import { getDateFromMinute, MINUTES_PER_MONTH } from "../../helpers/DateTime";
 import { selectUpcomingStoryEvents } from "./StoryEventSelectors";
 
-jest.mock("../../data/ScenarioEventDetailsCopy", () => ({
-  SCENARIO_EVENT_DETAILS: {
+jest.mock("../../data/ScenarioEventDetailsAsset", () => ({
+  scenarioEventSource: {
     "story:107:texas-deep-freeze:uri": {
       body: "Arctic air settled over Texas.",
       forecast: "An Arctic front is expected to reach Texas.",
