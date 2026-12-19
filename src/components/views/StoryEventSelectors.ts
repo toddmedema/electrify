@@ -85,10 +85,10 @@ function upcomingUtilityEvents(game: GameType): UpcomingStoryEventType[] {
     key: `utility:purchase:${change.utility}:${change.year}`,
     ...dated((change.year - game.startingYear) * 12 * MINUTES_PER_MONTH),
     title: `${change.utility} power purchases change`,
-    detail:
-      scenarioEventDetail(
-        `utility:purchase:${change.utility}:${change.year}`,
-      ) ?? "The original power contracts set this date for the supply change.",
+    detail: scenarioEventDetail(
+      `utility:purchase:${change.utility}:${change.year}`,
+      "forecast",
+    ),
     message: `${change.contracts
       .map((source) =>
         source.nominalW === 0

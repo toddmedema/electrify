@@ -3,474 +3,428 @@ export const SCENARIO_EVENT_DETAILS: Readonly<
   Record<string, string | { body: string; forecast?: string }>
 > = {
   "legacy:succession:1902":
-    "The board hands the new CEO the grid the first term built. The next job is to bring more customers onto it without leaving them short of power.",
+    "The board wants the young grid to reach more homes and businesses without leaving existing customers short.",
   "legacy:succession:1922":
-    "The new CEO takes over the same grid and customer base. This term puts the price customers pay for electricity front and center.",
+    "The board's priority this term is keeping electricity affordable as more customers come to depend on it.",
   "legacy:succession:1942":
-    "The utility keeps its plants and customers as the new CEO takes over. The next job is to keep enough power in reserve as more households rely on the grid.",
+    "As more households plug in, the board wants enough spare capacity to cover the busiest hours.",
   "legacy:succession:1962":
-    "The board hands over a grid that can now trade with its neighbors. Saving electricity in homes and businesses is another way to meet demand without building more plants.",
+    "The utility can now trade with neighboring grids; helping customers use less power can also put off the need for new plants.",
   "legacy:succession:1982":
-    "The new CEO inherits the utility’s plants and commitments. This term puts a premium on keeping enough cash to pay the bills when power is scarce.",
+    "The board wants the utility to keep enough cash on hand to pay its bills when power gets scarce.",
   "legacy:succession:2002":
-    "The new CEO takes over a grid where the timing of supply matters as much as the total. Make sure there’s enough power after the sun goes down.",
+    "The board wants enough evening supply to serve customers after solar output drops.",
   "legacy:succession:2022":
-    "The new CEO inherits the company’s fleet, including any old oil equipment still on the books. The handover gives you time to replace those units without leaving customers short.",
+    "The board wants to phase out the oldest oil units without leaving customers short of power.",
   "legacy:succession:2042":
-    "The CEO takes over the same grid, but this term has one emissions budget from start to finish. Every month of operation counts toward it.",
+    "The new term has one emissions budget, and every month of operation counts toward it.",
   "load:copperbelt-mines": {
-    body: "The Copperbelt's mines and processing plants run nearly around the clock. They need a steady supply even when other customers use less power.",
+    body: "Mines and processing plants in the Copperbelt need power even when other customers use less.",
     forecast:
-      "The Copperbelt's mines and processing plants will need a steady supply even when other customers use less power.",
+      "Mines and processing plants in the Copperbelt will need power even when other customers use less.",
   },
   "load:manassas-data-centers": {
-    body: "The new campus will draw power around the clock, not just at the usual peaks. Make sure the grid can meet that demand overnight too.",
+    body: "The server campus draws power overnight as well as at the city's usual peaks.",
     forecast:
-      "The new campus will draw power overnight as well as during the usual peaks.",
+      "The server campus will draw power overnight as well as at the city's usual peaks.",
   },
   "load:manassas-data-centers-phase-one": {
-    body: "The first phase starts drawing power around the clock. There’s still time to prepare for the rest of the campus.",
+    body: "The first server buildings need power day and night, even before the full campus is online.",
     forecast:
-      "The first group of data centers will be ready to connect before the rest of the campus.",
+      "The first server buildings will need power day and night, even before the full campus is online.",
   },
   "load:manassas-data-centers-phase-two": {
-    body: "The rest of the campus joins the grid. It will add a second round of around-the-clock demand on top of the first.",
+    body: "The remaining server buildings add overnight demand on top of what the first phase already draws.",
     forecast:
-      "The rest of the campus will add its own around-the-clock load beside the first phase.",
+      "The remaining server buildings will add overnight demand on top of what the first phase already draws.",
   },
   "scenario-116-contract-change-2020":
-    "The old purchase terms rolled off at renewal. Champlain no longer buys nuclear power under its original agreement, and the suppliers' renewed terms reserve less power for the utilities that still have those contracts.",
+    "The suppliers offered less power when the old terms came up for renewal.",
   "scenario-116-contract-expiry":
-    "The remaining inherited purchases reached their contract end dates. Replacement agreements keep their own end dates.",
+    "The original contracts ended on their own schedule.",
   "scenario-116-contract-reminder-2016":
-    "Several older supply agreements reach their renewal dates together. The sellers won't carry the full original allotments into the new terms.",
+    "Several suppliers' contracts come up for renewal at the same time.",
   "scenario-116-valley-supply-reduction-2017":
-    "The scheduled step-down in Valley Electric's contract has taken effect. The utility can still buy from the same seller, but the smaller allotment is all the contract guarantees.",
+    "The smaller allotment was written into the original agreement.",
   "scenario-116-valley-supply-reminder-2013":
-    "Valley Electric's purchase agreement gives the seller the right to step down deliveries on a set date. If you own Valley, the contract you're inheriting already has a smaller allotment on the calendar.",
+    "Buying Valley won't undo a cut that's already in its contract.",
   "scenario:111:wildfire-damage":
-    "The fire front crossed the plant site. Crews can keep part of the facility running while they check and repair the damage.",
+    "The fire crossed the plant site, leaving crews to check what they can keep running during repairs.",
   "scenario:111:wildfire-ignition":
-    "Wind is carrying the fire southwest through the dry foothills north of Los Angeles. The same area includes part of the northern supply route.",
+    "Wind is carrying the fire southwest through the dry foothills north of Los Angeles.",
   "scenario:111:wildfire-repair":
-    "Crews completed the repairs and cleared the plant to return to full service.",
-  "story:100:carbon-fee-ratchet:published-ratchet": {
-    body: "State lawmakers passed a law raising the fee utilities pay for carbon emissions. The delay gives power companies time to line up cleaner supply before the higher fee takes effect.",
-    forecast:
-      "The state has set a schedule for higher carbon fees. The next notice gives utilities time to plan around the increase.",
-  },
+    "Crews have finished the work and cleared the equipment to run again.",
+  "story:100:carbon-fee-ratchet:published-ratchet":
+    "State lawmakers set the start date to give utilities time to line up cleaner power.",
   "story:100:carbon-fee-ratchet:ratchet-onset": {
-    body: "The state's higher carbon fee is now in force. Coal plants pay more per unit of electricity than gas plants because they emit more.",
+    body: "State law hits coal harder because it emits more per unit of power.",
     forecast:
-      "State law sets a higher charge for each tonne of carbon emitted. Coal will pay more per unit of power than gas because it emits more.",
+      "A new state law ties the fee to emissions, which are higher for coal.",
   },
   "story:101:renewables-scale:bridge-contracts": {
-    body: "Gas plant suppliers are cutting bids for new projects through the end of your term. It's a cheaper way to add capacity now, but contracts you've already signed keep their price.",
-    forecast:
-      "Gas plant suppliers are preparing lower bids, giving you a cheaper way to add capacity in the near term.",
+    body: "Gas plant suppliers are cutting bids for new projects, not reopening signed contracts.",
+    forecast: "The discount will come from lower bids on new gas plants.",
   },
   "story:101:renewables-scale:clean-tech-load": {
-    body: "Manufacturers opened new factories, adding demand on top of what the grid already serves.",
+    body: "Manufacturers have switched on new factories, adding industrial load to the grid.",
     forecast:
-      "The factories will add a new source of demand alongside the power your existing customers use.",
+      "Manufacturers will start drawing power as their new factories open.",
   },
   "story:101:renewables-scale:clean-tech-load-warning":
-    "Manufacturers are preparing to open new factories. Line up supply before they connect.",
+    "Manufacturers are getting their new production lines ready to switch on.",
   "story:101:renewables-scale:integration-review": {
-    body: "Grid planners looked back at the factories' first year on the grid. The review shows how much demand wind and solar covered and what backup you had when they fell short.",
+    body: "Grid planners looked back at the factories' first year to see what covered demand when wind and solar fell short.",
     forecast:
-      "Grid planners will look at what clean generation supplied and whether the fleet had backup when it was needed.",
+      "Grid planners will check what backup was available when wind and solar fell short.",
   },
   "story:101:renewables-scale:manufacturing-warning":
-    "Solar and wind equipment makers expect larger production runs to cut costs for new orders.",
+    "Panel and turbine makers expect larger production runs to bring down prices on new orders.",
   "story:101:renewables-scale:procurement-step": {
-    body: "Panel and turbine makers have brought their costs down. You can now add solar or wind for less through the end of your term.",
+    body: "Larger production runs have brought down the cost of making panels and turbines.",
     forecast:
-      "As panel and turbine makers scale up production, waiting to order could make new projects cheaper.",
+      "Panel and turbine makers expect larger production runs to cut their costs.",
   },
   "story:102:coal-transition:aging-derate": {
-    body: "Plant operators lowered boiler loads so worn equipment could stay in service during the overhaul.",
-    forecast:
-      "Utility engineers are planning an overhaul of worn boiler equipment.",
+    body: "Operators lowered boiler loads so worn equipment could stay in service during the overhaul.",
+    forecast: "Utility engineers are preparing an overhaul of worn boilers.",
   },
   "story:102:coal-transition:aging-restoration": {
-    body: "Maintenance crews finished the boiler work, and operators cleared the plants to return to full output.",
-    forecast:
-      "Utility crews expect to finish the boiler overhaul and clear the plants to run normally.",
+    body: "Maintenance crews finished the boiler overhaul, clearing the way for higher loads.",
+    forecast: "Crews expect to finish the boiler overhaul.",
   },
   "story:102:coal-transition:aging-warning":
-    "Utility engineers found worn boiler equipment at older coal plants. They want to cap output until crews can overhaul it.",
+    "Engineers found worn boilers that need an overhaul before they can safely carry full loads again.",
   "story:102:coal-transition:compliance": {
-    body: "State regulators are enforcing the new air pollution law. Coal plants must run pollution controls and stay within tighter emissions limits.",
+    body: "State regulators are enforcing tighter limits on pollution from coal plants.",
     forecast:
-      "State regulators are preparing stricter rules to cut pollution from coal plants.",
+      "State regulators are preparing tighter limits on pollution from coal plants.",
   },
   "story:102:coal-transition:compliance-warning":
-    "State lawmakers passed a law to cut air pollution from coal plants.",
+    "State lawmakers passed a law tightening what coal plants can release into the air.",
   "story:102:coal-transition:successor-review": {
-    body: "Your board asked for a year of operating results to see how the shift away from coal is going.",
+    body: "The board asked for a year of operating results to judge how well replacement power is serving customers.",
     forecast:
-      "The board plans to look at how much power still comes from coal and whether the grid is reliable and profitable.",
+      "The board will check whether the shift away from coal is leaving the utility reliable and profitable.",
   },
   "story:103:shale-boom:freeze": {
-    body: "The cold cuts what gas plants can deliver while fuel gets more expensive than it was before the freeze. Cheap gas is no help if the plants can’t supply the grid.",
+    body: "Homes need gas for heat just as freezing conditions make it harder for plants to run.",
     forecast:
-      "Heating demand will compete for gas just as the cold limits what gas plants can produce.",
+      "Homes will compete with power plants for gas just as freezing conditions threaten plant equipment.",
   },
   "story:103:shale-boom:freeze-recovery": {
-    body: "Gas plants can run at full output again as the cold eases. The regional discount is back, but the freeze showed what relying on one fuel can cost.",
+    body: "The thaw takes pressure off the gas supply and lets plant equipment run normally again.",
     forecast:
-      "As the cold eases, gas plants are expected to regain output and the regional fuel discount should return.",
+      "The thaw should take pressure off the gas supply and let plant equipment run normally again.",
   },
-  "story:103:shale-boom:freeze-warning": {
-    body: "A cold snap could tighten gas supply just as gas-fired plants lose output. Check what other plants can carry if gas falls short.",
-    forecast:
-      "Forecasters are watching a cold snap that could strain the same gas supplies power plants rely on.",
-  },
+  "story:103:shale-boom:freeze-warning":
+    "Forecasters expect heating demand to strain the same gas supply that power plants rely on.",
   "story:103:shale-boom:normalization": {
-    body: "The region no longer gets a shale discount. The review shows how much power came from gas and how much demand the grid met.",
+    body: "With the local discount gone, a plant that looked cheap to run now has to make sense at ordinary fuel prices.",
     forecast:
-      "Utilities should not count on the local shale discount lasting. Long-lived plants need to make sense at ordinary fuel prices, too.",
+      "A plant built around today's shale discount will still need to make sense at ordinary fuel prices.",
   },
   "story:103:shale-boom:regional-glut": {
-    body: "Nearby producers now have more gas than local buyers need, so the region pays less than the national market. A cheaper month doesn’t make a plant a safe bet for decades.",
+    body: "New wells have brought more gas to the region than local buyers need.",
     forecast:
-      "As more shale wells come online, regional buyers can expect gas to cost less than in the national market.",
+      "New wells are coming online faster than local buyers can take their gas.",
   },
-  "story:103:shale-boom:regional-glut-warning": {
-    body: "Shale producers are adding supply faster than local buyers can use it. Gas could get cheaper well before any new plant pays for itself.",
-    forecast:
-      "Producers are bringing new shale wells online faster than local buyers can use the gas.",
-  },
+  "story:103:shale-boom:regional-glut-warning":
+    "Producers are bringing new shale wells online faster than local buyers can use the gas.",
   "story:104:hurricane-2008:landfall": {
-    body: "Floodwater damaged plant equipment. Port operators suspended oil deliveries while they checked the docks for damage.",
+    body: "Floodwater damaged plant equipment, and port operators paused deliveries while they checked the oil docks.",
     forecast:
-      "Emergency planners are watching for flooding at power plants and disruptions at oil docks.",
+      "Emergency planners are watching for floods that could reach both power plants and oil docks.",
   },
   "story:104:hurricane-2008:outlook":
-    "Emergency planners warned that one storm could damage both power plants and the docks that take oil deliveries.",
+    "Emergency planners warn that the same storm could reach power plants and the docks that supply them with oil.",
   "story:104:hurricane-2008:restoration": {
-    body: "Utility crews repaired the damaged plant equipment, and port operators reopened the oil docks.",
+    body: "Utility crews finished the equipment repairs, and port operators cleared the docks to take deliveries again.",
     forecast:
-      "Utility and port crews are preparing to inspect equipment and reopen oil docks once they're safe.",
+      "Utility and port crews will check damaged equipment before plants and docks can reopen.",
   },
   "story:105:island-energy:cargo-restored": {
-    body: "Fuel ships are arriving on schedule again. Oil plants can buy their fuel at the usual price.",
-    forecast:
-      "The next oil delivery should take the pressure off local fuel prices.",
+    body: "Fuel ships are back on schedule, so utilities no longer have to scramble for oil.",
+    forecast: "The next fuel ship should end the scramble for oil.",
   },
-  "story:105:island-energy:cargo-warning": {
-    body: "The island relies on ships to fuel its oil plants. If a delivery slips, local generation or stored power can reduce how much expensive oil you need.",
-    forecast:
-      "The island's oil plants rely on regular deliveries by ship. A delay would push up the cost of fuel.",
-  },
+  "story:105:island-energy:cargo-warning":
+    "The island's oil plants depend on regular deliveries by ship, with little room for a delay.",
   "story:105:island-energy:local-energy-review": {
-    body: "The fuel delay made it clear how much the island depends on shipments. This review separates that reliance from how reliably the grid served its customers.",
+    body: "Grid planners checked whether dependence on fuel ships left customers short of power.",
     forecast:
-      "The review will look at how much the grid relied on shipped fuel and how reliably it served customers.",
+      "Grid planners will check how dependence on fuel ships affects the island's ability to serve customers.",
   },
   "story:105:island-energy:oil-shock": {
-    body: "The fuel ship is late, so utilities pay more for the oil they need to keep plants running. The delay raises the cost of power, not the plants’ output limit.",
+    body: "The late ship leaves less oil to buy, but plant capacity hasn’t changed.",
     forecast:
-      "A late fuel shipment will leave less oil on the island until the next delivery.",
+      "A late ship will leave less oil for the island's power plants to buy until the next delivery.",
   },
   "story:105:island-energy:visitor-peak": {
-    body: "Busy hotels and businesses are using more power. The island has no neighboring grid to call on if its own plants can’t keep up.",
+    body: "Hotels have more rooms to cool, and there’s no neighboring grid to cover the extra load.",
     forecast:
-      "Hotels and visitor businesses will need more electricity. The island can't count on a neighboring grid to cover the peak.",
+      "Hotels will have more rooms to cool, and there’s no neighboring grid to cover the extra load.",
   },
   "story:105:island-energy:visitor-recovery": {
-    body: "Fewer visitors means fewer rooms to cool. The island’s electricity use returns to normal.",
-    forecast:
-      "As visitors leave, hotels and businesses should need less power.",
+    body: "Hotels have fewer rooms to cool now that visitors are heading home.",
+    forecast: "Hotels will have fewer rooms to cool as visitors head home.",
   },
-  "story:105:island-energy:visitor-warning": {
-    body: "Hotels and other businesses expect more guests, which means more rooms to cool and more services to run. Plan for the extra demand before visitors arrive.",
-    forecast:
-      "Hotels are preparing for a busier season, when more rooms and businesses will need cooling.",
-  },
+  "story:105:island-energy:visitor-warning":
+    "Hotels expect more guests, which means more rooms to cool and more services to run.",
   "story:106:data-center-boom:connection": {
-    body: "The developers want firm power day and night. Their offer helps pay for the connection, but only if the whole campus comes online at once.",
+    body: "The developers will help pay if the utility can serve the whole campus from day one.",
     forecast:
-      "The developers want a firm power commitment for the whole campus. The utility can ask for a staggered connection instead.",
+      "The developers need power around the clock and will ask for the whole campus to connect at once.",
   },
   "story:106:data-center-boom:connection:fast-track":
-    "The developers help pay upfront. The utility takes on the whole campus load at once, so new capacity has to be ready on time.",
+    "The campus will draw power overnight, so covering the daytime peak won’t be enough.",
   "story:106:data-center-boom:connection:phased":
-    "The utility sets a staggered connection schedule. That buys time to build capacity, but delays sales from the second phase.",
+    "The second phase buys time to build, but delays sales.",
   "story:107:texas-deep-freeze:thaw": {
-    body: "As temperatures rise, equipment can run normally again and pressure on gas supplies eases. The reliability report shows how the grid held up during the freeze.",
+    body: "The thaw frees up equipment and eases competition for gas.",
     forecast:
-      "As temperatures rise, frozen equipment can come back into service and gas supplies should ease.",
+      "Warmer weather should ease the strain as homes turn down the heat.",
   },
   "story:107:texas-deep-freeze:uri": {
-    body: "Homes need more heat just as cold disables or slows generating equipment. Winterized plants lose less output, but still face the same gas prices.",
-    forecast:
-      "Homes will need more heat just as freezing conditions make it harder for some plants to run.",
+    body: "An Arctic front froze equipment as homes turned up the heat.",
+    forecast: "An Arctic front is expected to reach Texas.",
   },
   "story:107:texas-deep-freeze:winterization": {
-    body: "Heating demand will rise just as frozen equipment cuts supply. Retrofitting protects plant output, but it won’t ease gas prices or demand.",
+    body: "A retrofit can keep more of your fleet running, but it won’t lower the price you pay for gas.",
     forecast:
-      "The utility can prepare its plants for freezing weather, but winterization won't lower heating demand or the price of gas.",
+      "The utility can protect plant output ahead of the freeze, but heating demand and fuel prices will still rise.",
   },
   "story:107:texas-deep-freeze:winterization:standard":
-    "The utility keeps its construction funds available. Plants already winterized keep their protection; the rest won’t get this round of upgrades.",
+    "Any plants you haven’t winterized will take the full cold-weather hit.",
   "story:107:texas-deep-freeze:winterization:winterize":
-    "Crews start fitting cold-weather equipment to the remaining eligible plants. Those plants will lose less output in the freeze.",
+    "Crews are fitting cold-weather equipment so more of your fleet can keep running through the freeze.",
   "story:108:heatwave-drought:cooler-weather": {
-    body: "Homes and businesses don't need as much cooling now. Lower demand gives your grid some room, but it won't refill the reservoirs.",
+    body: "Air conditioners are easing off, but cooler air doesn’t put water back behind a dam.",
     forecast:
-      "Homes and businesses should need less cooling before the rivers have had time to refill the reservoirs.",
+      "Air conditioners should ease off before there’s time for reservoirs to refill.",
   },
   "story:108:heatwave-drought:heatwave-month-1": {
-    body: "Air conditioners are pushing up demand across Madrid. Dams have less water to release, and reactors can't cool as effectively in warmer rivers.",
+    body: "Low flows leave dams short of water, and warmer rivers make it harder to cool reactors.",
     forecast:
-      "Madrid's air conditioners will draw more power as dams lose water and warm rivers limit reactor cooling.",
+      "Low flows will limit dams, and warmer rivers will make it harder to cool reactors.",
   },
   "story:108:heatwave-drought:heatwave-month-2": {
-    body: "Rivers are dropping while homes and businesses need more cooling. You'll have less hydro and nuclear power to meet a higher peak.",
+    body: "Less water is flowing into reservoirs, so dams have less to draw on while customers keep their air conditioners running.",
     forecast:
-      "Dams and reactors will have less help from the rivers just as customers need more cooling.",
+      "Dams will have less water to draw on while customers keep their air conditioners running.",
   },
   "story:108:heatwave-drought:heatwave-month-3": {
-    body: "At the hottest point of the summer, customers need the most cooling while dams and reactors have the least to give. This is the month your other sources need to cover the biggest gap.",
+    body: "Air conditioning is pushing demand highest just as drought leaves dams and reactors with the least room to help.",
     forecast:
-      "Plan for the tightest gap of the summer, when people will need the most cooling and drought will leave the fleet with the least water.",
+      "Expect the biggest strain when air conditioners work hardest and drought limits the fleet most.",
   },
   "story:108:heatwave-drought:seasonal-warning":
-    "Forecasters expect a hot, dry summer across Spain. Air conditioners will need more power just as low reservoirs and warm rivers limit what dams and reactors can deliver.",
+    "Air conditioning will drive the peak just as low flows limit dams and warm rivers make it harder to cool reactors.",
   "story:110:nuclear-trip:contingency-review":
-    "Grid planners flagged how much of the city's power comes from one reactor. They're checking what could cover a sudden outage.",
+    "Grid planners want to know what can carry the load if the city loses its largest plant.",
   "story:110:nuclear-trip:trip":
-    "The reactor shut itself down after it detected a fault. Nuclear safety regulators are keeping it offline until operators can show it's safe to restart.",
+    "The missing power isn’t just a peak-hour problem: the reactor was built to run around the clock.",
   "story:111:wildfire-intertie:outage": {
-    body: "Fire damaged equipment along the northern power line. Grid operators restricted what the surviving equipment could safely carry.",
+    body: "Fire damage makes it unsafe to send as much power along the northern route.",
     forecast:
-      "Grid operators have flagged the northern power line as vulnerable to wildfire.",
+      "Fire threatens the northern line; a second connection on the same route would face the same limit.",
   },
   "story:111:wildfire-intertie:readiness":
-    "Utility planners flagged a stretch of the northern power line that crosses fire-prone hills. There isn't another line in that corridor that can carry the same load.",
+    "The northern line crosses fire-prone country; another connection on the same route won’t avoid the limit.",
   "story:111:wildfire-intertie:restored":
-    "Line crews replaced the damaged equipment and tested the route before grid operators lifted the restriction.",
+    "Repairs let the grid carry northern imports without the temporary restriction.",
   "story:113:load-shedding:availability-step-1": {
-    body: "Coal units are breaking down faster than crews can put them back in service. You'll need more power from other sources to cover demand.",
+    body: "Years of wear are catching up with the coal fleet.",
     forecast:
-      "Maintenance crews are falling behind at aging coal stations, so the grid will need more power from other sources.",
+      "Older coal units will need more time out of service for repairs.",
   },
   "story:113:load-shedding:availability-step-2": {
-    body: "Operators have had to limit another coal station's output. Diesel can help cover the gap, but buying its fuel is getting more expensive.",
-    forecast:
-      "Operators facing more trouble at another coal station expect to limit its output.",
+    body: "Diesel can cover some of the gap, but its price is rising.",
+    forecast: "Another aging station may have to run below full power.",
   },
   "story:113:load-shedding:availability-step-3": {
-    body: "Repairs still haven't caught up across the coal fleet. If you're covering the shortfall with diesel, you're buying more of a fuel that's getting pricier.",
-    forecast:
-      "With repairs still lagging, the fleet is expected to have less coal power to fall back on.",
+    body: "Diesel is an even pricier fallback while coal repairs drag on.",
+    forecast: "With repairs still behind, less coal power will be available.",
   },
   "story:113:load-shedding:availability-step-4": {
-    body: "South Africa's aging coal stations can deliver less power than at any earlier point in the term. Your other sources have to carry more of the grid, with diesel an increasingly expensive fallback.",
+    body: "Diesel is getting more expensive just when the coal fleet has the least to spare.",
     forecast:
-      "As the coal fleet hits its lowest availability, other plants will have to carry more of the grid.",
+      "Years of breakdowns will leave the surviving coal units with the least to spare.",
   },
   "story:113:load-shedding:maintenance-backlog":
-    "Maintenance crews can't clear the repair backlog at aging coal stations. Line up replacement power before those plants start delivering less.",
+    "Aging coal stations are piling up repairs faster than crews can finish them.",
   "story:114:kariba-drought:poor-rains-forecast":
-    "Forecasters warn that El Niño could bring weaker rains to the Zambezi basin. With Kariba supplying nearly all your power, another source would give you room to ride out a dry year.",
+    "Lake Kariba stores the Zambezi's rainy-season runoff for the dry months.",
   "story:114:kariba-drought:reservoir-step-1": {
-    body: "Less rain upstream means less water reaching Lake Kariba. The dam can deliver less power, and the reservoir isn't refilling as fast.",
+    body: "Weak rains upstream leave the Zambezi with less water to feed Lake Kariba.",
     forecast:
-      "Weak rains upstream are expected to leave Lake Kariba with less water to run its turbines.",
+      "Weak rains upstream will leave less water in the Zambezi to feed Lake Kariba.",
   },
   "story:114:kariba-drought:reservoir-step-2": {
-    body: "Rain upstream still hasn't made up the shortfall. Kariba's turbines have less water to work with while the Copperbelt mines still need power around the clock.",
-    forecast:
-      "If the Zambezi stays low, Kariba will have less power to spare for customers like the Copperbelt mines.",
+    body: "Copperbelt mines still need steady power, day and night.",
+    forecast: "Copperbelt mines will still need steady power, day and night.",
   },
   "story:114:kariba-drought:reservoir-step-3": {
-    body: "Lake Kariba is near its operating minimum. At the dam's lowest output in this drought, your other sources have to cover more of the load.",
-    forecast:
-      "As the lake nears its operating minimum, other sources will have to cover more of the grid.",
+    body: "The remaining water has to last until the next rains.",
+    forecast: "The remaining water may have to last until the next rains.",
   },
   "story:114:kariba-drought:reservoir-step-4": {
-    body: "Rain in the Zambezi basin is sending more water to Kariba. The dam can supply more power as the lake starts to recover.",
+    body: "More water is coming down the Zambezi, but the lake will take time to refill.",
     forecast:
-      "Better rain upstream should send more water to Lake Kariba and give the turbines more to work with.",
+      "Even with better rain upstream, the lake will take time to refill.",
   },
   "story:115:delhi-summer:summer-outlook":
-    "Before the monsoon, Delhi's air conditioners draw more power as the heat cuts coal and gas output. Prepare for the hottest hours, when your grid will have the least supply to spare.",
+    "Air conditioning drives Delhi's peak in the pre-monsoon heat.",
   "story:115:delhi-summer:summer-peak-1": {
-    body: "Delhi homes and shops are running air conditioners through the pre-monsoon heat. Coal and gas plants can't deliver as much just when customers need more.",
+    body: "Homes and shops are running their air conditioners harder before the monsoon.",
     forecast:
-      "Before the monsoon, Delhi's air conditioners will draw more power as the heat limits what coal and gas stations can deliver.",
+      "Homes and shops will run their air conditioners harder before the monsoon.",
   },
   "story:115:delhi-summer:summer-peak-2": {
-    body: "Air conditioners are working harder than last summer, and the heat is cutting further into coal and gas output. Last year's reserve has a bigger gap to cover.",
+    body: "Power stations have a harder time getting rid of waste heat when it's this hot.",
     forecast:
-      "A hotter summer could leave last year's reserve covering a bigger gap between cooling demand and plant output.",
+      "Power stations will have a harder time getting rid of waste heat.",
   },
   "story:115:delhi-summer:summer-peak-3": {
-    body: "Delhi's cooling demand has set another peak, and the heat is squeezing power from coal and gas plants. Plan for less help from those plants during the hottest hours.",
+    body: "The heat is hardest on power stations at the same time customers need cooling.",
     forecast:
-      "Plan for another increase in cooling demand at the same hours when the heat is hardest on coal and gas stations.",
+      "The heat will be hardest on power stations when customers need cooling most.",
   },
   "story:115:delhi-summer:summer-peak-4": {
-    body: "The monsoon hasn't brought relief yet, and cooling demand has reached a record. Coal and gas plants are at their tightest limits when Delhi needs the most power.",
-    forecast:
-      "If cooling demand reaches a record before the monsoon, Delhi will need more power while coal and gas plants are already stretched.",
+    body: "Delhi is still waiting for the monsoon to bring cooler weather.",
+    forecast: "Delhi may have to wait until the monsoon for cooler weather.",
   },
   "story:117:legacy-generation-1:first-growth": {
-    body: "As more customers connect in San Francisco, the city needs more power from its first utility. Make sure the fleet can cover that growing demand.",
+    body: "More San Francisco homes and shops are wiring up to the city's first grid.",
     forecast:
-      "As more San Francisco customers connect, the city's first utility will need enough supply to serve them.",
+      "More San Francisco homes and shops will connect to the city's first grid.",
   },
   "story:117:legacy-generation-1:hydro-era-growth": {
-    body: "More customers are putting the city's growing grid to work. The river site gives you another way to cover demand without buying more coal.",
+    body: "River power can serve the new customers without buying more coal.",
     forecast:
-      "More customers will be drawing power from the city's young grid, giving the river site a bigger role if you build it.",
+      "River power could serve the new customers without buying more coal.",
   },
   "story:117:legacy-generation-1:hydro-opportunity": {
-    body: "A site on the river can now host a small hydro plant. It gives you a new source of power that doesn't need coal deliveries.",
-    forecast:
-      "A new river site will give the utility an option that doesn't depend on coal deliveries.",
+    body: "The river can supply power without a coal delivery.",
+    forecast: "River power won't need a coal delivery.",
   },
   "story:118:legacy-generation-2:growth-first-decade": {
-    body: "More homes and shops are connecting as electric service spreads. The extra demand means your old supply plan may not cover the next few years.",
-    forecast:
-      "As electric service spreads to more homes and shops, the old fleet will have more customers to serve.",
+    body: "Electric service is reaching more homes and shops.",
+    forecast: "Electric service will reach more homes and shops.",
   },
   "story:118:legacy-generation-2:growth-second-decade": {
-    body: "A second wave of customers needs power from the same grid. You'll need more room to meet demand than you did in the last decade.",
-    forecast:
-      "A second wave of customers will need more from the grid than it supplied in the previous decade.",
+    body: "Another wave of customers is hooking up to the same grid.",
+    forecast: "Another wave of customers will hook up to the same grid.",
   },
   "story:119:legacy-generation-3:affordable-growth-one": {
-    body: "More customers are relying on the utility. Cover their growing demand without losing sight of what they pay for electricity.",
-    forecast:
-      "As more customers rely on the utility, it will have to serve more demand while keeping bills affordable.",
+    body: "More households rely on the utility, so the board is watching their bills as well as supply.",
+    forecast: "The board will watch household bills as closely as supply.",
   },
   "story:119:legacy-generation-3:affordable-growth-two": {
-    body: "The customer base is growing again. Keep enough power available without letting the cost of serving it push bills out of reach.",
+    body: "The board still wants bills kept affordable as the grid expands.",
     forecast:
-      "Another increase in demand will test whether the utility can expand supply without pushing bills out of reach.",
+      "The board will still expect affordable bills as the grid expands.",
   },
   "story:120:legacy-generation-4:growth-first-decade": {
-    body: "More households are plugging in as access to electricity spreads. Leave room in the fleet for demand to grow.",
-    forecast:
-      "As access spreads to more households, the utility will need enough reserve to cover the extra demand.",
+    body: "More households are getting electric service for the first time.",
+    forecast: "More households will get electric service for the first time.",
   },
   "story:120:legacy-generation-4:growth-second-decade": {
-    body: "Electricity is becoming a bigger part of daily life in more homes. The grid needs enough supply to cover a second jump in demand.",
+    body: "Households are using electricity for more of their daily needs.",
     forecast:
-      "As electricity becomes a bigger part of daily life in more homes, the fleet will need to cover another jump in demand.",
+      "Households will rely on electricity for more of their daily needs.",
   },
   "story:121:legacy-generation-5:oil-shock-1973":
-    "The oil shock makes every MWh from oil-fired plants more expensive. Cutting demand through efficiency means buying less of that fuel.",
+    "Higher oil costs make every MWh you can save more valuable.",
   "story:121:legacy-generation-5:oil-shock-1979":
-    "Another oil shock has raised fuel bills for oil-fired power. The more your grid still depends on oil, the harder the price increase hits.",
+    "Utilities still leaning on oil will feel the increase most.",
   "story:122:legacy-generation-6:regional-squeeze": {
-    body: "Neighboring grids have less power to spare. Plan on less supply from the northern connection through the end of this term.",
-    forecast:
-      "Neighboring grids are expected to have less spare power, so plan on getting less from the northern connection.",
+    body: "Neighboring grids need more of their own power.",
+    forecast: "Neighboring grids will have less power to spare.",
   },
   "story:122:legacy-generation-6:regional-squeeze:end":
-    "The temporary limit on northern imports has lifted. The northern connection can again deliver up to its usual limit.",
+    "Neighboring grids have power to spare again.",
   "story:123:legacy-generation-7:bootleg-fire": {
-    body: "The fire cut power imports from the north. Local generation, storage or another route can cover some of the gap.",
-    forecast:
-      "With less capacity expected from the northern connection, check what local supply, storage or another route can cover.",
+    body: "The Bootleg Fire cut capacity on the northern route.",
+    forecast: "The Bootleg Fire will strain the northern route.",
   },
   "story:123:legacy-generation-7:bootleg-fire:end":
-    "The fire-related limit on the northern connection has lifted. You can again rely on that route for its usual import capacity.",
+    "The northern route is clear to carry its usual load.",
   "story:123:legacy-generation-7:clean-era-growth": {
-    body: "The utility has more demand to cover as its supply mix changes. Check whether your fleet can serve the extra load at the hours customers need it most.",
-    forecast:
-      "As demand grows, planners will need to check whether the fleet has enough supply after solar output drops.",
+    body: "More customers need power even after solar output drops.",
+    forecast: "The growing customer base will still need power after sunset.",
   },
   "story:124:legacy-generation-8:aging-oil": {
-    body: "Operators can't get full output from the oldest oil plants anymore. Newer units can still supply their usual output, but don't count on the older ones for the same reserve.",
-    forecast:
-      "Operators will have to count on less reserve from the oldest oil equipment, even if it's still running.",
+    body: "Years of wear make the oldest units less dependable for reserve power.",
+    forecast: "Wear will leave older units with less power in reserve.",
   },
   "story:124:legacy-generation-8:electrification-first": {
-    body: "Customers are shifting more of their energy use onto the grid. Plan to serve that extra load as you replace the oldest oil equipment.",
-    forecast:
-      "As customers shift more energy use onto the grid, replacement plants will have more load to cover.",
+    body: "Customers are shifting more of their energy use onto the grid.",
+    forecast: "Customers will shift more of their energy use onto the grid.",
   },
   "story:124:legacy-generation-8:electrification-second": {
-    body: "More customers now rely on electricity for things they used to fuel directly. Your replacement fleet needs to cover another jump in demand.",
+    body: "Electricity is taking over jobs customers used to fuel directly.",
     forecast:
-      "More electricity use will mean a higher peak for the fleet you're building to replace old supply.",
+      "Electricity will take over more jobs customers used to fuel directly.",
   },
   "story:125:legacy-generation-9:future-growth-one": {
-    body: "Demand is growing again on the grid you inherited. Check whether existing plants and imports can cover the extra load before deciding what to build.",
+    body: "The new term's first demand jump tests the grid the board handed you.",
     forecast:
-      "Demand will grow again, so check whether the inherited fleet and imports can cover more load.",
+      "The first demand jump will test the inherited fleet and imports.",
   },
   "story:125:legacy-generation-9:future-growth-two": {
-    body: "Customers are asking more of the grid for the second time this term. Make sure your supply plan covers the new peak, not just ordinary days.",
-    forecast:
-      "A second increase in demand will test how much room you left for the busiest hours.",
+    body: "The extra load will be hardest to serve at the busiest hours.",
+    forecast: "The next demand jump will test what the grid has in reserve.",
   },
   "story:125:legacy-generation-9:inherited-aging-oil":
-    "The old oil units carried over from the last term still can't run at full output. Count on less reserve from them; newer equipment doesn't share that limit.",
+    "The handover didn't restore the capacity those old units lost.",
   "story:126:chernobyl-recovery:disaster": {
-    body: "The accident destroyed Unit 4 and took the other three reactors out of service. Your utility must find replacement power while paying for cleanup.",
-    forecast:
-      "With the surviving units expected to go offline, the regional utility will need supply from outside the site.",
+    body: "Replacement power has to come from outside the site.",
+    forecast: "Replacement power will have to come from outside the site.",
   },
   "story:126:chernobyl-recovery:unit-one-returns": {
-    body: "Plant crews have restarted Unit 1, bringing back the site's first source of power since the disaster. The cleanup costs continue.",
-    forecast:
-      "The plant expects to bring its first surviving reactor back into service, returning some nuclear power to the grid.",
+    body: "The first restart doesn't end the cleanup bill.",
+    forecast: "The first restart won't end the cleanup bill.",
   },
   "story:126:chernobyl-recovery:unit-three-returns": {
-    body: "Unit 3's restart brings the last surviving reactor back to the grid. The extra power doesn't remove your cleanup obligation for Unit 4.",
-    forecast:
-      "The plant expects its last surviving reactor to resume supplying power, but the destroyed unit won't return.",
+    body: "The site can supply more power, but the utility still has to pay for cleanup.",
+    forecast: "Restoring the surviving reactors won't end the cleanup bill.",
   },
   "story:126:chernobyl-recovery:unit-two-returns": {
-    body: "Plant crews have brought Unit 2 back into service. Two reactors can now supply the grid, while Unit 3 is still out.",
+    body: "The restart gives the region another option besides running its coal and oil plants.",
     forecast:
-      "The plant expects a second surviving reactor to rejoin the grid, restoring more of the supply lost at the site.",
+      "The restart will give the region another option besides running its coal and oil plants.",
   },
   "story:5:forecasting-tutorial:august-heat-wave": {
-    body: "As the Bay Area heats up, customers turn up their air conditioning. Use the higher forecast peak to check whether your fleet has enough power in reserve.",
+    body: "Bay Area customers are turning up their air conditioning.",
     forecast:
-      "Bay Area customers will turn up their air conditioning as the heat builds.",
+      "Bay Area customers will turn up their air conditioning as temperatures climb.",
   },
   "utility:purchase:Champlain Electric:2020": {
-    body: "The nuclear and Québec supply contracts reach a change date together. Champlain needs other sources to make up the difference.",
-    forecast:
-      "The nuclear and Québec supply contracts reach a change date together. Champlain needs other sources to make up the difference.",
+    body: "Two inherited contracts came up for renewal together.",
+    forecast: "Two inherited contracts will come up for renewal together.",
   },
   "utility:purchase:Champlain Electric:2025": {
-    body: "Champlain's remaining inherited purchase ends on the date in its original contract.",
-    forecast:
-      "Champlain's remaining inherited purchase ends on the date in its original contract.",
+    body: "New trades don't inherit the old contract's end date.",
+    forecast: "New trades won't inherit the old contract's end date.",
   },
   "utility:purchase:Ridge Electric:2020": {
-    body: "Ridge Electric's existing firm purchase promises a smaller share of regional supply after renewal.",
+    body: "The supplier set aside less power for Ridge under the renewed terms.",
     forecast:
-      "Ridge Electric's existing firm purchase promises a smaller share of regional supply after renewal.",
+      "The supplier will reserve less power for Ridge under the renewed terms.",
   },
   "utility:purchase:Ridge Electric:2025": {
-    body: "Ridge Electric's inherited firm purchase reaches the end date in its contract.",
-    forecast:
-      "Ridge Electric's inherited firm purchase reaches the end date in its contract.",
+    body: "The old agreement didn't renew automatically.",
+    forecast: "The old agreement won't renew automatically.",
   },
   "utility:purchase:Valley Electric:2017": {
-    body: "The seller's original agreement with Valley Electric calls for a scheduled step-down in nuclear deliveries.",
-    forecast:
-      "The seller's original agreement with Valley Electric calls for a scheduled step-down in nuclear deliveries.",
+    body: "The smaller allotment was written into the original agreement.",
+    forecast: "Buying Valley won't undo the cut in its original agreement.",
   },
   "utility:purchase:Valley Electric:2020": {
-    body: "Valley Electric's Québec contract moves to a smaller allotment on its renewal date.",
-    forecast:
-      "Valley Electric's Québec contract moves to a smaller allotment on its renewal date.",
+    body: "The renewed agreement guarantees less power from Québec.",
+    forecast: "The renewed agreement will guarantee less power from Québec.",
   },
   "utility:purchase:Valley Electric:2025": {
-    body: "Valley Electric's inherited supply agreements reach their final end date.",
-    forecast:
-      "Valley Electric's inherited supply agreements reach their final end date.",
+    body: "Trades you sign keep their own end dates.",
+    forecast: "Any trades you sign will keep their own end dates.",
   },
 };

@@ -97,7 +97,10 @@ test("Carbon Fee Events explains the law without giving the live result early @p
     name: "Upcoming events",
     exact: true,
   });
-  const context = upcoming.getByText(/State law sets a higher charge/);
+  const context = upcoming.getByText(
+    "A new state law ties the fee to emissions, which are higher for coal. Coal and gas will cost more to run.",
+    { exact: true },
+  );
   await expect(context).toBeVisible();
   await expect(upcoming).not.toContainText("is now in force");
   await context.scrollIntoViewIfNeeded();
