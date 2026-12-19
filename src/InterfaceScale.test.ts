@@ -62,7 +62,6 @@ it.each([1, 1.5])(
   "projects scale %p to seats without another multiplier",
   (interfaceScale) => {
     const settings: SettingsType = {
-      theme: "system",
       units: "metric",
       musicVolume: 1,
       soundEffectsVolume: 1,

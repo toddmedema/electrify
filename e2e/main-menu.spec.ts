@@ -10,6 +10,8 @@ import { readSavedGame } from "./save-fixture";
 import { reviewScreenshot } from "./review-screenshot";
 import { tutorialJournal } from "./tutorial-fixture";
 
+const theme = "dark";
+
 function actionAfterPlay(page: Page) {
   // Tutorial always sits directly after Play, so it is the first control ArrowDown reaches.
   return page.getByRole("button", { name: /^(Resume )?tutorial$/i });
@@ -275,7 +277,7 @@ test("hovering a home control makes it the active button, and keyboard continues
   await expect(play).toBeFocused();
 });
 
-for (const theme of ["light", "dark"]) {
+test.describe(() => {
   test(`arrow selection paints only the current item on the next frame in ${theme}`, async ({
     page,
   }) => {
@@ -326,7 +328,7 @@ for (const theme of ["light", "dark"]) {
     });
     for (const frame of frames) expect(frame.painted).toEqual([frame.selected]);
   });
-}
+});
 
 for (const exit of ["Back", "Escape"]) {
   test(`returning home with ${exit} resets to the first action without a delayed jump`, async ({
@@ -485,7 +487,7 @@ const HOME_BUTTON = "rgb(28, 35, 44)";
 const HOME_PRIMARY = "rgb(255, 198, 97)";
 const HOME_INK = "rgb(255, 249, 235)";
 
-for (const theme of ["light", "dark"] as const) {
+test.describe(() => {
   test(`home uses one readable palette and leaves the valley exposed in ${theme} @phone @minimum-phone`, async ({
     page,
   }) => {
@@ -543,7 +545,7 @@ for (const theme of ["light", "dark"] as const) {
       await expect(play).toHaveCSS("background-color", HOME_PRIMARY);
     }
   });
-}
+});
 
 test("a returning player sees Continue as the only primary action, not Play online too", async ({
   page,
@@ -811,7 +813,7 @@ test("home actions and resources remain reachable at low height with and without
   }
 });
 
-for (const theme of ["light", "dark"]) {
+test.describe(() => {
   test(`all home menu buttons share the primary action width in ${theme} @minimum-phone`, async ({
     page,
   }, testInfo) => {
@@ -857,8 +859,7 @@ for (const theme of ["light", "dark"]) {
       if (
         hasSave &&
         process.env.REVIEW_SCREENSHOT_DIR &&
-        ((theme === "light" && testInfo.project.name === "desktop-chromium") ||
-          (theme === "dark" && testInfo.project.name === "mobile-390px"))
+        ["desktop-chromium", "mobile-390px"].includes(testInfo.project.name)
       ) {
         await page.mouse.move(0, 0);
         await page.getByRole("button", { name: "Manual", exact: true }).focus();
@@ -869,9 +870,9 @@ for (const theme of ["light", "dark"]) {
       }
     }
   });
-}
+});
 
-for (const theme of ["light", "dark"]) {
+test.describe(() => {
   for (const reducedMotion of ["reduce", "no-preference"] as const) {
     test(`home touch feedback releases cleanly in ${theme}, motion ${reducedMotion} @phone`, async ({
       page,
@@ -1009,7 +1010,7 @@ for (const theme of ["light", "dark"]) {
       ).toBeVisible();
     });
   }
-}
+});
 
 // The catalog shares cardList, whose responsive padding must not add a gutter here.
 test("catalog and manual preserve spacing across responsive scales", async ({
@@ -1060,7 +1061,7 @@ test("catalog and manual preserve spacing across responsive scales", async ({
   }
 });
 
-for (const theme of ["light", "dark"]) {
+test.describe(() => {
   test(`footer icons join the arrow-key loop with visible selection in ${theme}`, async ({
     page,
   }) => {
@@ -1125,7 +1126,7 @@ for (const theme of ["light", "dark"]) {
     await expect(play).toBeFocused();
     await expect(page.getByRole("tooltip")).toHaveCount(0);
   });
-}
+});
 
 test("background clicks and returning to the page restore the first home action", async ({
   page,
@@ -1196,7 +1197,7 @@ test("leaving home does not move selection to the top action while fading out", 
   ).toBeVisible();
 });
 
-for (const theme of ["light", "dark"]) {
+test.describe(() => {
   test(`every footer icon has a consistent readable tooltip in ${theme}`, async ({
     page,
   }, info) => {
@@ -1265,15 +1266,10 @@ for (const theme of ["light", "dark"]) {
       );
       const capture =
         process.env.REVIEW_SCREENSHOT_DIR &&
-        ((theme === "light" &&
-          info.project.name === "desktop-chromium" &&
+        ((info.project.name === "desktop-chromium" &&
           name === "Join the Electrify Discord") ||
-          (theme === "light" &&
-            info.project.name === "mobile-360px" &&
-            name === "Manual") ||
-          (theme === "dark" &&
-            info.project.name === "mobile-390px" &&
-            name === "Share Electrify"));
+          (info.project.name === "mobile-360px" && name === "Manual") ||
+          (info.project.name === "mobile-390px" && name === "Share Electrify"));
       if (capture) {
         const first = (await actions.first().boundingBox())!;
         const last = (await actions.last().boundingBox())!;
@@ -1326,4 +1322,4 @@ for (const theme of ["light", "dark"]) {
     await page.keyboard.press("ArrowUp");
     await expectFooterTooltip(page, actions.last());
   });
-}
+});

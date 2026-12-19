@@ -1482,7 +1482,8 @@ async function expectSettingsClearance(globalSettings: Locator) {
     )
     .toBeLessThanOrEqual(0);
   await globalSettings
-    .getByRole("button", { name: "System", exact: true })
+    .getByRole("group", { name: "Graphics quality", exact: true })
+    .getByRole("button", { pressed: true })
     .scrollIntoViewIfNeeded();
 }
 
@@ -2217,7 +2218,7 @@ for (const withP2 of [false, true]) {
     withP2
       ? "TV couch lets P2 save monthly bankruptcy results"
       : "TV couch resumes with an absent retired controller and completes the remaining company",
-    async ({ context, page, colorScheme }, info) => {
+    async ({ context, page }, info) => {
       test.skip(
         info.project.name !== (withP2 ? "tv-1080-dark" : "tv-1080-light"),
         "Monthly bankruptcy and results routing",
@@ -2226,7 +2227,7 @@ for (const withP2 of [false, true]) {
         context,
         page,
         withP2,
-        colorScheme === "dark" ? "rgb(239, 83, 80)" : "rgb(198, 40, 40)",
+        "rgb(255, 149, 144)",
       );
     },
   );
@@ -2241,7 +2242,7 @@ test("TV couch focuses a retiring company's result while its peer plays on", asy
     context,
     page,
     true,
-    "rgb(239, 83, 80)",
+    "rgb(255, 149, 144)",
     true,
   );
 });
@@ -3162,7 +3163,8 @@ test("TV couch Settings pause both companies and preserve their live views", asy
     await expectPlayersPainted(page);
     if (closeWith === "controller") {
       await globalSettings
-        .getByRole("button", { name: "System", exact: true })
+        .getByRole("group", { name: "Graphics quality", exact: true })
+        .getByRole("button", { pressed: true })
         .focus();
       await couch.input({ "101": ["back"] });
     } else {
@@ -3189,27 +3191,17 @@ test("TV couch Settings pause both companies and preserve their live views", asy
   await expectSharedSettings(globalSettings);
   await expectSettingsClearance(globalSettings);
   await expectPlayersPainted(page);
-  const appearance = globalSettings.getByRole("group", {
-    name: "Appearance",
+  const graphics = globalSettings.getByRole("group", {
+    name: "Graphics quality",
     exact: true,
   });
-  await appearance.getByRole("button", { name: "System", exact: true }).focus();
+  const low = graphics.getByRole("button", { name: "Low", exact: true });
+  const high = graphics.getByRole("button", { name: "High", exact: true });
+  await low.focus();
   await couch.input({ "101": ["right"] });
-  await expect(
-    appearance.getByRole("button", { name: "Light", exact: true }),
-  ).toBeFocused();
+  await expect(high).toBeFocused();
   await couch.input({ "202": ["left"] });
-  await expect(
-    appearance.getByRole("button", { name: "System", exact: true }),
-  ).toBeFocused();
-  const backdropHash = async () =>
-    createHash("sha256")
-      .update(
-        (await page
-          .locator('[data-couch-backdrop-seat="local-p1"]')
-          .getAttribute("src")) ?? "",
-      )
-      .digest("hex");
+  await expect(low).toBeFocused();
   const desktopBackdrop = couch.backdropRevision();
   const desktopGeometry = JSON.stringify(couch.layout());
   const interfaceScale = globalSettings.getByRole("combobox", {
@@ -3244,40 +3236,8 @@ test("TV couch Settings pause both companies and preserve their live views", asy
   if (JSON.stringify(couch.layout()) !== scaledGeometry)
     await expect.poll(couch.backdropRevision).toBeGreaterThan(scaledBackdrop);
   await expectPlayersPainted(page);
-  const previousBackdrop = await backdropHash();
-  const originalTheme =
-    info.project.use.colorScheme === "dark" ? "dark" : "light";
-  const changedTheme = originalTheme === "dark" ? "light" : "dark";
-  await globalSettings
-    .getByRole("group", { name: "Appearance", exact: true })
-    .getByRole("button", {
-      name: changedTheme === "dark" ? "Dark" : "Light",
-      exact: true,
-    })
-    .click();
   for (const seat of [p1, p2])
-    await expect(seat.locator("html")).toHaveAttribute(
-      "data-theme",
-      changedTheme,
-    );
-  await expect
-    .poll(backdropHash, {
-      message: "paused player capture refreshes with shared appearance",
-    })
-    .not.toBe(previousBackdrop);
-  await expectPlayersPainted(page);
-  const changedBackdrop = await backdropHash();
-  await globalSettings
-    .getByRole("group", { name: "Appearance", exact: true })
-    .getByRole("button", { name: "System", exact: true })
-    .click();
-  for (const seat of [p1, p2])
-    await expect(seat.locator("html")).toHaveAttribute(
-      "data-theme",
-      originalTheme,
-    );
-  await expect.poll(backdropHash).not.toBe(changedBackdrop);
-  await expectPlayersPainted(page);
+    await expect(seat.locator("html")).toHaveAttribute("data-theme", "dark");
   await globalSettings
     .getByRole("button", { name: "Back", exact: true })
     .click();
@@ -3411,8 +3371,8 @@ test("TV couch coalesces visual preferences without capturing audio changes", as
   page,
 }, info) => {
   test.skip(
-    !["tv-1080-light", "tv-1080-dark"].includes(info.project.name),
-    "Preference capture behavior in each palette",
+    info.project.name !== "tv-1080-light",
+    "One TV profile covers the fixed palette and preference capture",
   );
   const couch = await createCouchFixture(context, page, { embedded: true });
   await startCouch(page, couch);
@@ -3469,50 +3429,38 @@ test("TV couch coalesces visual preferences without capturing audio changes", as
       )
       .digest("hex");
   const beforeImage = await snapshotHash();
-  const finalTheme = info.project.use.colorScheme === "dark" ? "light" : "dark";
-  const finalThemeLabel = finalTheme === "dark" ? "Dark" : "Light";
-  const otherThemeLabel = finalTheme === "dark" ? "Light" : "Dark";
-  await settings.evaluate(
-    (dialog, choices) => {
-      const click = (name: string, label: string) => {
-        const group = dialog.querySelector(`[aria-label="${name}"]`);
-        const button = [
-          ...group!.querySelectorAll<HTMLButtonElement>("button"),
-        ].find((candidate) => candidate.textContent?.trim() === label);
-        if (!button) throw new Error(`Missing ${name}: ${label}`);
-        button.click();
-      };
-      // A burst traverses all visual fields before one paint. Later nonvisual
-      // updates must neither trigger screenshots nor cancel the pending visual one.
-      click("Appearance", choices.finalThemeLabel);
-      const scale = (value: string) => {
-        const select = dialog.querySelector<HTMLSelectElement>(
-          'select[aria-label="Interface scale"]',
-        )!;
-        select.value = value;
-        select.dispatchEvent(new Event("change", { bubbles: true }));
-      };
-      scale("1");
-      click("Units", "Imperial");
-      click("Appearance", choices.otherThemeLabel);
-      scale("1.25");
-      click("Units", "Metric");
-      click("Appearance", choices.finalThemeLabel);
-      scale("1.5");
-      click("Units", "Imperial");
-      const audio = dialog.querySelector<HTMLInputElement>(
-        'input[aria-label="Sound"]',
+  await settings.evaluate((dialog) => {
+    const click = (name: string, label: string) => {
+      const group = dialog.querySelector(`[aria-label="${name}"]`);
+      const button = [
+        ...group!.querySelectorAll<HTMLButtonElement>("button"),
+      ].find((candidate) => candidate.textContent?.trim() === label);
+      if (!button) throw new Error(`Missing ${name}: ${label}`);
+      button.click();
+    };
+    // A burst traverses all visual fields before one paint. Later nonvisual
+    // updates must neither trigger screenshots nor cancel the pending visual one.
+    const scale = (value: string) => {
+      const select = dialog.querySelector<HTMLSelectElement>(
+        'select[aria-label="Interface scale"]',
       )!;
-      audio.click();
-      audio.click();
-    },
-    { finalThemeLabel, otherThemeLabel },
-  );
+      select.value = value;
+      select.dispatchEvent(new Event("change", { bubbles: true }));
+    };
+    scale("1");
+    click("Units", "Imperial");
+    scale("1.25");
+    click("Units", "Metric");
+    scale("1.5");
+    click("Units", "Imperial");
+    const audio = dialog.querySelector<HTMLInputElement>(
+      'input[aria-label="Sound"]',
+    )!;
+    audio.click();
+    audio.click();
+  });
   for (const seat of [p1, p2]) {
-    await expect(seat.locator("html")).toHaveAttribute(
-      "data-theme",
-      finalTheme,
-    );
+    await expect(seat.locator("html")).toHaveAttribute("data-theme", "dark");
     await expect(seat.locator("html")).toHaveAttribute(
       "data-interface-scale",
       "1.5",
@@ -3527,7 +3475,7 @@ test("TV couch coalesces visual preferences without capturing audio changes", as
   expect
     .soft(
       couch.refreshRequests(),
-      "one refresh captures the latest burst, including its final theme and interface scale",
+      "one refresh captures the latest burst, including its final units and interface scale",
     )
     .toBe(beforeVisual + 1);
 

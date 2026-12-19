@@ -1,46 +1,23 @@
 @import url("./fonts/inter/inter.css");
 
 :root {
-  color-scheme: light dark;
-  /* ==========================================================================
-     DANGER: DO NOT CHANGE --brand. It is the CTA blue, the link blue and the logo's
-     blue (public/images/logo-home.svg): #0084f8 in light, #629be1 in dark (below).
-     Do not add a deeper or lighter blue for links or buttons, and do not set one
-     per page. The owner has ordered that the CTA color STOP being changed. Only
-     hover gets its own shade (--brand-hover). src/CtaColor.test.ts enforces this.
-     ========================================================================== */
-  --brand: #0084f8;
-  --brand-hover: #1565c0;
+  color-scheme: dark;
+  /* Keep the link and CTA blue in sync with the dark wordmark. */
+  --brand: #629be1;
+  --brand-hover: #b8ddfa;
   --brand-label: #08131c;
-  --brand-hover-label: #ffffff;
-  --brand-wash: rgba(0, 132, 248, 0.1);
-  --page: #f2f7fb;
-  --surface: #ffffff;
-  --surface-solid: #ffffff;
-  --surface-soft: #eaf3fa;
-  --text: #17212b;
-  --text-muted: #5b6875;
-  --border: rgba(27, 66, 96, 0.14);
+  --brand-hover-label: var(--brand-label);
+  --brand-wash: rgba(98, 155, 225, 0.13);
+  --page: #101923;
+  --surface: #1d2c3b;
+  --surface-solid: #1d2c3b;
+  --surface-soft: #172431;
+  --text: #f1f5fb;
+  --text-muted: #b9c9dd;
+  --border: rgba(179, 211, 235, 0.16);
   --shadow: none;
   --max-width: 70rem;
   --reading-width: 45rem;
-}
-
-@media (prefers-color-scheme: dark) {
-  :root {
-    --brand: #629be1;
-    --brand-hover: #b8ddfa;
-    --brand-hover-label: var(--brand-label);
-    --brand-wash: rgba(100, 181, 246, 0.13);
-    --page: #0d141a;
-    --surface: #172028;
-    --surface-solid: #172028;
-    --surface-soft: #111c24;
-    --text: #f2f6f9;
-    --text-muted: #a9b6c1;
-    --border: rgba(179, 211, 235, 0.16);
-    --shadow: none;
-  }
 }
 
 *,
@@ -135,11 +112,6 @@ a:hover {
   align-items: center;
   border-radius: 0.5rem;
   text-decoration: none;
-}
-
-/* Lets the img stay the flex item, as it was before the dark-logo <source> wrapped it */
-.brand picture {
-  display: contents;
 }
 
 .brand img {
@@ -830,6 +802,7 @@ a:hover {
 
 @media print {
   .classroom-page {
+    color-scheme: light;
     min-height: 0;
     background: white;
     color: black;

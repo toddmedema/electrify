@@ -113,7 +113,7 @@ for (const theme of ["light"] as const) {
       if (plot.y > below) expect(box.y + box.height).toBeLessThan(plot.y);
       else expect(box.y).toBeGreaterThan(plot.y + plot.height);
       await expect(tip.locator("span")).toContainText("avg unmet");
-      await expect(tip.locator("span")).toHaveCSS("color", "rgb(198, 40, 40)");
+      await expect(tip.locator("span")).toHaveCSS("color", "rgb(239, 83, 80)");
     }
     for (const container of [insights, track, track.locator(".chartLegend")]) {
       expect(

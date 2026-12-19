@@ -18,11 +18,6 @@
   &[data-weather-motion="running"] {
     --map-weather-motion: running;
   }
-  &[data-weather-theme="dark"] {
-    --map-weather-rain: #b3d7f0ce;
-    --map-weather-snow-rim: #1024369e;
-    --map-weather-wind: #bddcf4bd;
-  }
 }
 
 // Canvas and tile overlays use center + (world - camera) × scale. Keep this

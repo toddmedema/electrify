@@ -21,7 +21,6 @@ import {
   ClockType,
   SettingsType,
   ScreenEdgePaddingType,
-  ThemeChoiceType,
   UnitSystemType,
 } from "../../Types";
 import {
@@ -38,7 +37,6 @@ import {
   useControllerInput,
 } from "../../desktop/InputPresentation";
 import { UNIT_SYSTEMS, UNIT_SYSTEM_LABELS } from "../../helpers/Units";
-import { THEME_CHOICES, THEME_LABELS } from "../../Theme";
 import KeyboardShortcuts, { SHORTCUTS } from "../base/KeyboardShortcuts";
 import ScreenPage from "../base/ScreenPage";
 import SignInButtons from "../base/SignInButtons";
@@ -83,7 +81,6 @@ export interface DispatchProps {
   onMusicVolumeChange: (change: number) => void;
   onSoundEffectsVolumeChange: (change: number) => void;
   onUnitsChange: (change: UnitSystemType) => void;
-  onThemeChange: (change: ThemeChoiceType) => void;
   onHighQualityGraphicsChange: (enabled: boolean) => void;
   onReduceMotionChange: (enabled: boolean) => void;
   onClockTypeChange: (change: ClockType) => void;
@@ -221,42 +218,6 @@ export default function Settings(props: Props): React.JSX.Element {
         >
           <SettingsGroup id="display-settings" title="Display">
             <Stack divider={<Divider flexItem />}>
-              <SettingRow
-                label="Appearance"
-                description={
-                  props.settings.theme === "system"
-                    ? "Uses your device setting."
-                    : undefined
-                }
-                stackOnMobile
-              >
-                <ToggleButtonGroup
-                  exclusive
-                  size="small"
-                  value={props.settings.theme}
-                  aria-label="Appearance"
-                  onChange={(
-                    _e: React.MouseEvent<HTMLElement>,
-                    value: ThemeChoiceType | null,
-                  ) => value && props.onThemeChange(value)}
-                  sx={{
-                    width: { xs: "100%", sm: "auto" },
-                    "& .MuiToggleButton-root": {
-                      flex: { xs: 1, sm: "0 0 auto" },
-                      minWidth: { sm: 76 },
-                      px: { xs: 1, sm: 1.5 },
-                      textTransform: "none",
-                    },
-                  }}
-                >
-                  {THEME_CHOICES.map((choice: ThemeChoiceType) => (
-                    <ToggleButton value={choice} key={choice}>
-                      {choice === "system" ? "System" : THEME_LABELS[choice]}
-                    </ToggleButton>
-                  ))}
-                </ToggleButtonGroup>
-              </SettingRow>
-
               <SettingRow label="Graphics quality" stackOnMobile>
                 <ToggleButtonGroup
                   exclusive

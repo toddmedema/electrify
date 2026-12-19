@@ -48,11 +48,11 @@ test("reduced motion keeps the home decoration still and actions usable", async 
   ).toBeEnabled();
 });
 
-for (const theme of ["light", "dark"] as const) {
-  test(`home keeps discovery links and readable actions after mounting in ${theme}`, async ({
+test.describe(() => {
+  test(`home keeps discovery links and readable actions after mounting`, async ({
     page,
   }) => {
-    await page.emulateMedia({ colorScheme: theme, reducedMotion: "reduce" });
+    await page.emulateMedia({ reducedMotion: "reduce" });
     const authRequests: string[] = [];
     page.on("request", (request) => {
       if (request.url().includes("/__/auth/iframe"))
@@ -80,7 +80,7 @@ for (const theme of ["light", "dark"] as const) {
       "#centeredMenu button, #menuCard .homeExplore a",
     );
     expect(await controls.count()).toBeGreaterThanOrEqual(10);
-    const paletteFloor = theme === "light" ? 3.5 : 4.5;
+    const paletteFloor = 4.5;
     const hasHover = await page.evaluate(
       () => matchMedia("(hover: hover)").matches,
     );
@@ -112,19 +112,18 @@ for (const theme of ["light", "dark"] as const) {
     await explore.getByRole("link", { name: "Classroom" }).click();
     await expect(page).toHaveURL(/classroom\.html$/);
   });
-}
+});
 
 test.describe("homepage without JavaScript", () => {
   test.use({ javaScriptEnabled: false });
 
-  for (const theme of ["light", "dark"] as const) {
-    test(`the homepage links to guides in ${theme} mode`, async ({ page }) => {
-      await page.emulateMedia({ colorScheme: theme });
+  test.describe(() => {
+    test(`the homepage links to guides`, async ({ page }) => {
       await page.goto("/");
       await expect(page.getByRole("heading", { level: 1 })).toBeVisible();
       await expect(page.locator("html")).toHaveCSS(
         "background-color",
-        theme === "dark" ? "rgb(11, 16, 22)" : "rgb(255, 255, 255)",
+        "rgb(16, 25, 35)",
       );
       const explore = page.getByRole("navigation", {
         name: "Explore Electrify",
@@ -139,5 +138,5 @@ test.describe("homepage without JavaScript", () => {
       await expect(page).toHaveURL(/\/power-grid-simulator\.html$/);
       await expect(page.getByRole("main")).toBeVisible();
     });
-  }
+  });
 });

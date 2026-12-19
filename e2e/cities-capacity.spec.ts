@@ -17,6 +17,8 @@ import {
 import { editSavedGame, readSavedGame } from "./save-fixture";
 import { reviewScreenshot } from "./review-screenshot";
 
+const theme = "dark";
+
 /** The regional board places the opening fleet, so a plant's tile comes from the board. */
 const plantTile = (game: GameType, id: number) =>
   regionalMapViews(game).find(
@@ -258,7 +260,7 @@ test("city demand fits the available stage height before it scrolls", async ({
   ).toBeInViewport();
 });
 
-for (const theme of ["light", "dark"] as const) {
+test.describe(() => {
   test(`city demand legend and plot share the inspector surface · ${theme} @minimum-phone`, async ({
     page,
   }, info) => {
@@ -601,4 +603,4 @@ for (const theme of ["light", "dark"] as const) {
     await expect(occupant).toHaveAttribute("data-facility-status", "producing");
     await expect(mapProgress).toHaveCount(0);
   });
-}
+});
