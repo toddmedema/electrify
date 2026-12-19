@@ -5,7 +5,6 @@ interface LightingInput {
   sunrise: number;
   sunset: number;
   daylight: "normal" | "polar-day" | "polar-night";
-  dark: boolean;
   cloud?: number;
 }
 const DAY = 1440;
@@ -61,10 +60,8 @@ export function mapLighting(input: LightingInput): MapLighting {
       (moon[1] + (sun[1] - moon[1]) * daylight) * (1 - cloud * 0.12),
       (moon[2] + (sun[2] - moon[2]) * daylight) * (1 - cloud * 0.05),
     ],
-    ambient:
-      (input.dark ? 0.3 : 0.46) +
-      daylight * (input.dark ? 0.23 : 0.19) +
-      cloud * 0.09,
+    // Keep terrain legible at night without dimming it with the interface.
+    ambient: 0.46 + daylight * 0.19 + cloud * 0.09,
     night: 1 - daylight,
     shadow:
       (0.12 + daylight * 0.13) *

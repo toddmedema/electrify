@@ -46,7 +46,8 @@ Share the `territory-3d/Palette.ts` materials: muted grass, forest, earth, rock,
 water, ivory concrete, steel, mint equipment accents and blue photovoltaic
 surfaces. Use flat normals, three lighting bands, ambient fill and one
 directional key. Terrain contrast remains quieter than facilities, ownership,
-selection and status. Both interface themes retain readable terrain and labels.
+selection and status. Map lighting, weather colors and the off-board backdrop
+are independent of the interface theme.
 
 Sun direction follows the simulation's local day and daylight information. The
 moon is a stylized night key, not an astronomical lunar ephemeris. Lighting

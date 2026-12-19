@@ -9,6 +9,7 @@ import {
   waitFor,
   within,
 } from "@testing-library/react";
+import { createTheme, ThemeProvider } from "@mui/material/styles";
 import userEvent from "@testing-library/user-event";
 import { configureStore } from "@reduxjs/toolkit";
 import { Provider } from "react-redux";
@@ -24,7 +25,10 @@ import {
   LEGACY_GENERATION_MONTHS,
 } from "../../data/LegacyCampaign";
 import { regionalMapViews } from "../../helpers/RegionalMap";
-import { getDateFromMinute } from "../../helpers/DateTime";
+import {
+  getDateFromMinute,
+  type getSunriseSunset,
+} from "../../helpers/DateTime";
 import {
   ownsRegionalTile,
   regionalConnectionQuote,
@@ -85,14 +89,25 @@ let mockSceneGate: Promise<void> | undefined;
 let mockSetRendererState: (state: RendererState) => void;
 jest.mock("../base/territory-3d/TerritoryScene3D", () => {
   const React = jest.requireActual<typeof import("react")>("react");
+  const { mapLighting } = jest.requireActual<
+    typeof import("../base/territory-3d/Lighting")
+  >("../base/territory-3d/Lighting");
   return {
     __esModule: true,
     default: function MockScene({
       frame,
       onState,
       highlightedTile,
+      minuteOfDay,
+      daylight,
+      ownerPalette,
+      dark,
     }: {
-      frame: Pick<MapFrame, "cityService">;
+      frame: Pick<MapFrame, "cityService" | "background">;
+      minuteOfDay: number;
+      daylight: ReturnType<typeof getSunriseSunset>;
+      ownerPalette: Record<string, string>;
+      dark?: boolean;
       highlightedTile?: { id: string };
       onState: (state: RendererState) => void;
     }) {
@@ -106,6 +121,12 @@ jest.mock("../base/territory-3d/TerritoryScene3D", () => {
         <meter
           data-testid="map-scene"
           data-highlighted-tile={highlightedTile?.id ?? ""}
+          data-map-background={frame.background.join(",")}
+          data-owner-color={ownerPalette["--territory-owner-you"]}
+          data-ambient={
+            mapLighting({ ...{ dark }, minute: minuteOfDay, ...daylight })
+              .ambient
+          }
           min={0}
           max={1}
           value={frame.cityService}
@@ -477,6 +498,42 @@ it("centers fleet details in a free part of the map when Fleet covers its midpoi
   expect(
     center.x < 440 || center.x > 840 || center.y < 200 || center.y > 600,
   ).toBe(true);
+});
+
+it("keeps map lighting and owner colors independent of chrome while the game clock changes the light", async () => {
+  const restore = enable3D();
+  try {
+    const game = createGame({ scenarioId: 116, seed: 188 });
+    const store = configureStore({ reducer: { game: () => game } });
+    const surface = (mode: "light" | "dark", minuteOfDay: number) => {
+      const next = { ...game, date: { ...game.date, minuteOfDay } };
+      return (
+        <ThemeProvider theme={createTheme({ palette: { mode } })}>
+          <Provider store={store}>
+            <TerritoryHexMap
+              game={next}
+              views={regionalMapViews(next)}
+              onSelect={jest.fn()}
+            />
+          </Provider>
+        </ThemeProvider>
+      );
+    };
+    const { rerender } = render(surface("light", 720));
+    const scene = await screen.findByTestId("map-scene");
+    const noon = Number(scene.dataset.ambient);
+    const owner = scene.dataset.ownerColor;
+    rerender(surface("dark", 720));
+    expect(Number(scene.dataset.ambient)).toBe(noon);
+    expect(scene).toHaveAttribute("data-owner-color", owner);
+    expect(scene).toHaveAttribute("data-map-background", "0.035,0.055,0.07");
+
+    rerender(surface("dark", 0));
+    expect(Number(scene.dataset.ambient)).toBeLessThan(noon);
+    expect(scene).toHaveAttribute("data-owner-color", owner);
+  } finally {
+    restore();
+  }
 });
 
 it("updates the mounted map from the current tick as service falls and returns", async () => {

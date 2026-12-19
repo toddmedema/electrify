@@ -5,7 +5,6 @@ const day = {
   sunrise: 360,
   sunset: 1080,
   daylight: "normal" as const,
-  dark: false,
 };
 it("follows simulated day/night and keeps the stylized moon cool", () => {
   const noon = mapLighting(day),
@@ -19,9 +18,8 @@ it("follows simulated day/night and keeps the stylized moon cool", () => {
   expect(mapLighting({ ...day, minute: 480 }).direction[0]).toBeGreaterThan(0);
   expect(mapLighting({ ...day, minute: 960 }).direction[0]).toBeLessThan(0);
   expect(mapLighting(day)).toEqual(noon);
-  expect(mapLighting({ ...day, dark: true }).ambient).toBeLessThan(
-    noon.ambient,
-  );
+  expect(noon.ambient).toBeCloseTo(0.65);
+  expect(night.ambient).toBeCloseTo(0.46);
 });
 it("crosses both horizons continuously, with fading bounded shadows", () => {
   for (const minute of [360, 1080]) {
