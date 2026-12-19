@@ -104,6 +104,19 @@ export function scenarioOpenMonth(
   return undefined;
 }
 
+// Before the first close the chart starts at zero, ahead of the forecast.
+function initialScore(estimated: ScoreProjectionType): ScoreProjectionType {
+  return {
+    actual: [0],
+    projected: [...estimated.actual, ...estimated.projected],
+    breakdowns: [
+      { service: 0, financial: 0, environmental: 0 },
+      ...estimated.breakdowns,
+    ],
+    final: estimated.final,
+  };
+}
+
 /**
  * The score through the end of the term if the forecast holds, including the rate in force now.
  *
@@ -140,17 +153,9 @@ export function scenarioScoreProjection(
     );
     if (estimated) {
       const recorded = game.monthlyHistory.length;
-      if (recorded === 0) {
-        return {
-          actual: [0],
-          projected: [...estimated.actual, ...estimated.projected].slice(
-            0,
-            scenario.durationMonths,
-          ),
-          final: estimated.final,
-        };
-      }
+      if (recorded === 0) return initialScore(estimated);
       return {
+        breakdowns: estimated.breakdowns,
         actual: estimated.actual.slice(0, recorded),
         projected: [
           ...estimated.actual.slice(recorded),
@@ -175,11 +180,7 @@ export function scenarioScoreProjection(
     game.startingYear,
     game.seed,
   )!;
-  return {
-    actual: [0],
-    projected: [...estimated.actual, ...estimated.projected],
-    final: estimated.final,
-  };
+  return initialScore(estimated);
 }
 
 /** One dated failure list; the goal table continues to report recorded evidence. */

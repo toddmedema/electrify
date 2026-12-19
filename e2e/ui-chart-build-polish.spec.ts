@@ -213,7 +213,9 @@ for (const theme of ["dark"] as const) {
       await expect(limit).toBeVisible();
       // The restored mission's announced event adds a header row above the fleet on phones.
       await expect(
-        page.getByRole("button", { name: /^Upcoming:/ }),
+        page
+          .getByRole("button", { name: "Events", exact: true })
+          .getByText(/^(Upcoming|Next):/),
       ).toBeVisible();
       await limit.hover();
       await expect(

@@ -102,6 +102,8 @@ export interface UPlotChartProps<S> {
    * Show the full hover breakdown below the plot. Keyboard selection uses scrollable details.
    */
   tooltipBelow?: boolean;
+  /** Keep longer hover text clear of short plots and scroll pane clipping. */
+  tooltipOutside?: boolean;
   /**
    * Charts sharing this key share a cursor: hovering one puts a crosshair at the same x on all
    * of them. Only for charts drawn against the same x scale, one above another. Numbers stay
@@ -659,6 +661,7 @@ export default function UPlotChart<S>(
   const viewportRef = React.useRef(viewport);
   viewportRef.current = viewport;
   const viewportEnabled = !!viewport;
+  const tooltipOutside = viewportEnabled || !!props.tooltipOutside;
   // An easing viewport move would keep swinging on a reduced-motion screen, so it jumps.
   const reducedMotion = useReducedMotion();
   // The range the canvas last painted, and any in-flight move toward a newer one. The
@@ -907,7 +910,7 @@ export default function UPlotChart<S>(
             () => selectedPointRef.current !== null,
             closeDetails,
             !!props.tooltipBelow,
-            viewportEnabled,
+            tooltipOutside,
             props.highlightLastLine,
           ),
         ],
@@ -1322,7 +1325,7 @@ export default function UPlotChart<S>(
       if (wheelTimer) clearTimeout(wheelTimer);
       releaseScroll();
     };
-  }, [viewportEnabled, plotLayout, anchorGestureScroll]);
+  }, [viewportEnabled, tooltipOutside, plotLayout, anchorGestureScroll]);
 
   React.useLayoutEffect(() => {
     // Event rows can appear when a new projection is ready; recompute their reserved padding.

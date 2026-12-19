@@ -20,7 +20,11 @@ import {
 } from "../src/helpers/DateTime";
 import { peerCorridorId } from "../src/data/Multiplayer";
 import { wToSliderTick } from "../src/helpers/BuildSizing";
-import { createCouchFixture, readCouchRoomView } from "./couch-fixture";
+import {
+  createCouchFixture,
+  readCouchClock,
+  readCouchRoomView,
+} from "./couch-fixture";
 import type { CouchFixture } from "./couch-fixture";
 import type { World } from "../src/multiplayer/Types";
 import { panToTerritoryMapTile } from "./layout";
@@ -2079,12 +2083,17 @@ test("TV couch pauses across focus and sleep and resumes the same seats", async 
   await startCouch(page, couch, { seed: 1 });
   const seatPages = [...couch.seats.values()].map((seat) => seat.page);
   const topology = couch.nativeEvidence().topology;
-  for (const seat of seatPages)
-    await speedControls(seat)
-      .getByRole("button", { name: "slow speed", exact: true })
-      .click();
-  const views = () => Promise.all(seatPages.map(readCouchRoomView));
-  const clock = async () => (await views()).map((view) => view?.speed);
+  // Each seat has its own page and pointer. Wait for both players' clicks
+  // together before checking the speed reported by each seat.
+  const chooseSpeed = (name: "slow speed" | "normal speed") =>
+    Promise.all(
+      seatPages.map((seat) =>
+        speedControls(seat).getByRole("button", { name, exact: true }).click(),
+      ),
+    );
+  const views = () => Promise.all(seatPages.map(readCouchClock));
+  const clock = async () => (await views()).map((view) => view.speed);
+  await chooseSpeed("slow speed");
   await expect.poll(clock).toEqual(["SLOW", "SLOW"]);
   const epoch = (await views())[0]?.epoch;
   const focus = (focused: boolean) =>
@@ -2104,25 +2113,20 @@ test("TV couch pauses across focus and sleep and resumes the same seats", async 
 
   await focus(false);
   await expect.poll(clock).toEqual(["PAUSED", "PAUSED"]);
-  const minutes = (await views()).map((view) => view?.game?.date.minute);
+  const minutes = (await views()).map((view) => view.minute);
   await power("suspended", 1);
   await focus(true);
   await power("resuming", 2);
   await expect
-    .poll(async () => (await views()).map((view) => view?.reason))
+    .poll(async () => (await views()).map((view) => view.reason))
     .toEqual(["System sleeping or resuming", "System sleeping or resuming"]);
-  expect((await views()).map((view) => view?.game?.date.minute)).toEqual(
-    minutes,
-  );
+  expect((await views()).map((view) => view.minute)).toEqual(minutes);
 
   await power("awake", 2);
   await expect.poll(clock).toEqual(["SLOW", "SLOW"]);
-  expect((await views()).map((view) => view?.epoch)).toEqual([epoch, epoch]);
+  expect((await views()).map((view) => view.epoch)).toEqual([epoch, epoch]);
   expect(couch.nativeEvidence().topology).toEqual(topology);
-  for (const seat of seatPages)
-    await speedControls(seat)
-      .getByRole("button", { name: "normal speed", exact: true })
-      .click();
+  await chooseSpeed("normal speed");
   await expect.poll(clock).toEqual(["NORMAL", "NORMAL"]);
 });
 

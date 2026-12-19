@@ -59,7 +59,10 @@ test("a live resize switches tablet, foldable and desktop game controls", async 
     });
     await history.scrollIntoViewIfNeeded();
     await expect(history).toBeInViewport();
-    await eventsButton.click();
+    // A calendar with a notice jumps to its card even on a second click.
+    await page
+      .getByRole("button", { name: "Close Events", exact: true })
+      .click();
     await expect(events).toBeHidden();
     await expect(page.locator("#mapPane")).toBeVisible();
   }

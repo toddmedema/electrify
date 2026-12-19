@@ -295,7 +295,7 @@ test.describe(() => {
       "font-weight",
       "400",
     );
-    const months = page.getByRole("button", { name: /^\d+ months? left$/ });
+    const months = page.getByRole("button", { name: "Scenario", exact: true });
     if (!testInfo.project.use.hasTouch) {
       const background = await months.evaluate(
         (element) => getComputedStyle(element).backgroundColor,
@@ -637,11 +637,24 @@ test("Map tools reopen at the scroll position the player left", async ({
   await startGame(page, "light");
   for (const [nav, pane] of [
     ["#insightsNav", "#insightsPane"],
-    ["#eventsNav", "#eventsPane"],
     ["#fleetNav", "#facilitiesPane"],
     ["#scenarioNav", "#scenarioPane"],
     ["#agreementsNav", "#agreementsPane"],
+    ["#eventsNav", "#eventsPane"],
   ] as const) {
+    if (nav === "#eventsNav") {
+      // A named notice explicitly jumps to its card. Keep that card in the
+      // list but put a cash warning in the header to exercise plain navigation.
+      await editSavedGame(page, ({ game }) => {
+        game.lowCashWarningMonth = game.date.monthsElapsed;
+        for (const tick of game.timeline) tick.cash = -100;
+      });
+      await page.reload();
+      await page.getByRole("button", { name: "Continue", exact: true }).click();
+      await expect(page.locator(".missionRiskButton")).toContainText(
+        "Check finances",
+      );
+    }
     await page.locator(nav).click();
     const scroller = page.locator(`${pane} .scrollable`).first();
     // Insights renders a placeholder until its forecast arrives.
@@ -776,10 +789,37 @@ test.describe(() => {
         testInfo.project.use.hasTouch ? 44 : 40,
       );
       await expect(control).toBeInViewport({ ratio: 1 });
-      if (page.viewportSize()!.width < 600) {
-        const grid = (await page.locator(".gridStatusButton").boundingBox())!;
-        expect(box.x).toBeGreaterThanOrEqual(grid.x + grid.width);
-        expect(box.y + box.height / 2).toBeCloseTo(grid.y + grid.height / 2, 0);
+    }
+    if (page.viewportSize()!.width < 600) {
+      // Read one frame so a forecast arriving between measurements can't
+      // combine a compact grid with a second-row calendar.
+      const { grid, calendar, scenario, stacked } = await page
+        .locator("#appbar")
+        .evaluate((bar) => {
+          const rect = (selector: string) =>
+            bar.querySelector(selector)!.getBoundingClientRect().toJSON();
+          return {
+            grid: rect(".gridStatusButton"),
+            calendar: rect("#eventsNav"),
+            scenario: rect("#scenarioNav"),
+            stacked: !!bar.querySelector(".missionRiskButton"),
+          };
+        });
+      expect(scenario.x).toBeGreaterThanOrEqual(calendar.right);
+      for (const box of [calendar, scenario]) {
+        if (stacked) {
+          expect(box.y).toBeGreaterThanOrEqual(grid.bottom);
+          expect(box.y + box.height / 2).toBeCloseTo(
+            calendar.y + calendar.height / 2,
+            0,
+          );
+        } else {
+          expect(box.x).toBeGreaterThanOrEqual(grid.right);
+          expect(box.y + box.height / 2).toBeCloseTo(
+            grid.y + grid.height / 2,
+            0,
+          );
+        }
       }
     }
     const labels = ["Fleet", "Build", "Trade", "Programs", "Insights"];
@@ -856,9 +896,16 @@ test.describe(() => {
     await expect(page.locator("#insightsNav")).toBeFocused();
     await expect(map).toHaveAttribute("data-test-mounted", "kept");
 
-    await page.locator("#appbar #eventsNav").click();
+    const calendar = page.locator('#appbar [data-concept="forecast"]');
+    await expect(calendar).toHaveCount(1);
+    await calendar.click();
+    const eventsPanel = page.getByRole("region", {
+      name: "Events",
+      exact: true,
+    });
+    await expect(eventsPanel).toBeVisible();
     await expect(
-      page.getByRole("region", { name: "Events", exact: true }),
+      eventsPanel.locator('.gameToolTitle [data-concept="forecast"]'),
     ).toBeVisible();
     await page.keyboard.press("Escape");
     await expect(page.locator(".gameToolPanel")).toHaveCount(0);
@@ -869,6 +916,19 @@ test.describe(() => {
         .evaluate((element) => element.scrollWidth - element.clientWidth),
     ).toBeLessThanOrEqual(1);
   });
+});
+
+test("Scenario readout ends with the trophy @phone", async ({ page }) => {
+  await startGame(page, "light", 103);
+  const scenario = page.getByRole("button", { name: "Scenario", exact: true });
+  const term = scenario.locator(".missionTerm");
+  const trophy = scenario.locator('[data-concept="goal"]');
+  await expect(term).toBeVisible();
+  await expect(trophy).toBeVisible();
+
+  const termBox = (await term.boundingBox())!;
+  const trophyBox = (await trophy.boundingBox())!;
+  expect(trophyBox.x).toBeGreaterThanOrEqual(termBox.x + termBox.width);
 });
 
 test("dock labels support pointer, keyboard and touch without accidental tool activation", async ({
@@ -906,7 +966,10 @@ test("dock labels support pointer, keyboard and touch without accidental tool ac
   const mission = page.locator(".missionSummaryMonths:visible");
   const goal = mission.locator(".missionSummaryHeadline");
   const compactGoal = await goal.innerText();
-  const goalId = await goal.getAttribute("id");
+  const goalId = await mission.locator(".missionTerm").getAttribute("id");
+  const description = await mission.getAttribute("aria-describedby");
+  expect(description).toBe(goalId);
+  const time = await mission.locator(".missionTime").innerText();
   await mission.focus();
   await expect(mission).toBeFocused();
   const missionTooltip = page.getByRole("tooltip", {
@@ -917,13 +980,13 @@ test("dock labels support pointer, keyboard and touch without accidental tool ac
   expect(fullGoal).toMatch(/^Retain the community:/);
   await expect(missionTooltip).toHaveText(fullGoal!);
   await expect(mission).toHaveAccessibleDescription(
-    `${compactGoal} ${fullGoal}`,
+    `${time} ${compactGoal} ${fullGoal}`,
   );
   await expect(mission).not.toHaveAttribute("title");
   await page.keyboard.press("Escape");
   await expect(missionTooltip).toHaveCount(0);
   await expect(mission).toHaveAttribute("aria-describedby", goalId!);
-  await expect(mission).toHaveAccessibleDescription(compactGoal);
+  await expect(mission).toHaveAccessibleDescription(`${time} ${compactGoal}`);
 
   if (!testInfo.project.use.hasTouch) {
     const header = page.locator("#appbar");
@@ -932,7 +995,7 @@ test("dock labels support pointer, keyboard and touch without accidental tool ac
     await page.mouse.move(0, 0);
     await page.keyboard.press("Tab");
     await header.getByRole("button", { name: "Scenario", exact: true }).focus();
-    await expect(page.getByRole("tooltip", { name: "Scenario" })).toBeVisible();
+    await expect(missionTooltip).toBeVisible();
     await page.keyboard.press("Escape");
     await expect(page.getByRole("tooltip")).toHaveCount(0);
 
