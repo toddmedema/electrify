@@ -81,8 +81,8 @@ test("Carbon Fee has one continuous delta channel from the Bay to the two rivers
       ([dq, dr]) => a.q + dq === b.q && a.r + dr === b.r,
     );
     expect(edge).toBeGreaterThanOrEqual(0);
-    expect(map.waterMaskAt!(a) & (1 << edge)).not.toBe(0);
-    expect(map.waterMaskAt!(b) & (1 << ((edge + 3) % 6))).not.toBe(0);
+    expect((map.waterMaskAt?.(a) ?? 0) & (1 << edge)).not.toBe(0);
+    expect((map.waterMaskAt?.(b) ?? 0) & (1 << ((edge + 3) % 6))).not.toBe(0);
   };
   expect(delta.map(([cell]) => map.terrainAt(cell))).toEqual(
     delta.map(([, terrain]) => terrain),
@@ -123,7 +123,7 @@ test("separate San Francisco river reaches leave at least one tile between them"
     channel.set(id, id);
     for (const current of pending) {
       for (const [edge, [dq, dr]] of HEX_NEIGHBORS.entries()) {
-        if (!(map.waterMaskAt!(current) & (1 << edge))) continue;
+        if (!((map.waterMaskAt?.(current) ?? 0) & (1 << edge))) continue;
         const nextId = key({ q: current.q + dq, r: current.r + dr });
         const next = rivers.get(nextId);
         if (!next || channel.has(nextId)) continue;

@@ -4,10 +4,12 @@
 const { createHash } = require("node:crypto");
 const { readFileSync, writeFileSync } = require("node:fs");
 const { gzipSync } = require("node:zlib");
+const refineSfRiverLayout = require("./refine-sf-river-layout.cjs");
 require("../scripts/testing/replication-runtime.js")();
 
 const { physicalWater } = require("../src/data/PhysicalWater.ts");
 const { regionalHexes } = require("../src/data/RegionalGeography.ts");
+const { HEX_NEIGHBORS } = require("../src/helpers/HexNeighbors.ts");
 const {
   regionalMapCenter,
   regionalProjection,
@@ -20,15 +22,21 @@ const {
 } = require("../src/data/PhysicalSoloWaterAsset.ts");
 
 const sourcePath = process.argv[2];
-if (!sourcePath) throw new Error("Supply the detailed physical-water atlas.");
-const atlas = JSON.parse(readFileSync(sourcePath, "utf8"));
+if (!sourcePath)
+  throw new Error("Supply the detailed physical-water atlas or --refine-sf.");
+const refineExisting = sourcePath === "--refine-sf";
 const outputPath = process.argv[3] ?? `public${PHYSICAL_SOLO_WATER_PATH}`;
 const radius = PHYSICAL_SOLO_WATER_RADIUS;
 const cells = regionalHexes(radius);
 const code = { ocean: 1, lake: 2, river: 3 };
-const regions = {};
+const regions = refineExisting
+  ? JSON.parse(readFileSync(outputPath, "utf8")).regions
+  : {};
+const atlas = refineExisting
+  ? undefined
+  : JSON.parse(readFileSync(sourcePath, "utf8"));
 
-for (const id of Object.keys(cities).sort()) {
+for (const id of atlas ? Object.keys(cities).sort() : []) {
   const { lat, long } = regionalMapCenter({ id, ...cities[id] });
   const sample = physicalWater(
     regionalProjection({ lat, long }),
@@ -52,6 +60,7 @@ for (const id of Object.keys(cities).sort()) {
       ? [lat, long, grid, passages]
       : [lat, long, grid];
 }
+regions.SF = refineSfRiverLayout(regions.SF, cells, HEX_NEIGHBORS, digits);
 require("prettier")
   .format(JSON.stringify({ version: 1, radius, regions }), {
     filepath: outputPath,

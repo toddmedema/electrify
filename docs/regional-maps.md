@@ -163,6 +163,13 @@ The solo sampler emits compact terrain and reciprocal face masks in
 `public/data/physical-solo-water-v5.json`. New co-op boards use that local detail
 in their common coordinates and use `public/data/physical-shared-water-v6.json` outside it.
 
+The San Francisco row simplifies the [surveyed Sacramento–San Joaquin confluence](https://www.water.ca.gov/Programs/All-Programs/National-Hydrography-Dataset-Stewardship)
+to a single tidal channel into the bay. The two main branches meet at one hex. At this
+scale, short sloughs and overlapping fragments give way to the longer mapped reach
+so separate rivers don’t share a tile edge. The tidal reach does not offer freshwater
+hydro or offshore wind sites. To apply this correction to a packed atlas without
+resampling the whole catalogue, run `node scripts/generate-solo-physical-water.cjs --refine-sf`.
+
 The full game, simulation workers, and headless tools verify these two atlases before
 opening a board. The web build warms them for offline launch and the desktop inventory
 includes their exact bytes. The bundle check reports their combined gzip transfer.
