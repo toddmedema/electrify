@@ -12,6 +12,8 @@ import { chartScale } from "../src/components/base/UPlotHelpers";
 import { editSavedGame, readSavedGame } from "./save-fixture";
 import { MINUTES_PER_MONTH } from "../src/helpers/DateTime";
 
+const theme = "dark";
+
 const scrollbarTest = test.extend({
   launchOptions: async ({ launchOptions }, use) => {
     await use({
@@ -28,7 +30,7 @@ const scrollbarTest = test.extend({
 });
 
 scrollbarTest.describe("Insights with space-taking scrollbars", () => {
-  for (const theme of ["light", "dark"] as const) {
+  test.describe(() => {
     scrollbarTest(
       `charts settle at the large-screen overflow boundary in ${theme}`,
       async ({ page }, info) => {
@@ -116,7 +118,7 @@ scrollbarTest.describe("Insights with space-taking scrollbars", () => {
         }
       },
     );
-  }
+  });
 });
 
 const expectRightInsets = async (insights: Locator) => {
@@ -596,7 +598,7 @@ async function openConstructionCatalog(page: Page, theme: "light" | "dark") {
   return openBuild(page);
 }
 
-for (const theme of ["light", "dark"] as const) {
+test.describe(() => {
   test(`construction cards share spacing and icon silhouettes in ${theme}`, async ({
     page,
   }, info) => {
@@ -776,4 +778,4 @@ for (const theme of ["light", "dark"] as const) {
       });
     }
   });
-}
+});

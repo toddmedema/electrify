@@ -48,11 +48,11 @@ test("reduced motion keeps the home decoration still and actions usable", async 
   ).toBeEnabled();
 });
 
-for (const theme of ["light", "dark"] as const) {
-  test(`home keeps discovery links and readable actions after mounting in ${theme}`, async ({
+test.describe(() => {
+  test(`home keeps discovery links and readable actions after mounting`, async ({
     page,
   }) => {
-    await page.emulateMedia({ colorScheme: theme, reducedMotion: "reduce" });
+    await page.emulateMedia({ reducedMotion: "reduce" });
     const authRequests: string[] = [];
     page.on("request", (request) => {
       if (request.url().includes("/__/auth/iframe"))
@@ -80,7 +80,7 @@ for (const theme of ["light", "dark"] as const) {
       "#centeredMenu button, #menuCard .homeExplore a",
     );
     expect(await controls.count()).toBeGreaterThanOrEqual(10);
-    const paletteFloor = theme === "light" ? 3.5 : 4.5;
+    const paletteFloor = 4.5;
     const hasHover = await page.evaluate(
       () => matchMedia("(hover: hover)").matches,
     );
@@ -103,27 +103,27 @@ for (const theme of ["light", "dark"] as const) {
       .press("Tab");
     const about = explore.getByRole("link", { name: "About", exact: true });
     await expect(about).toBeFocused();
-    await expect(about).toHaveCSS(
-      "background-color",
-      theme === "light" ? "rgb(0, 132, 248)" : "rgb(98, 155, 225)",
-    );
+    await expect(about).toHaveCSS("background-color", "rgb(28, 35, 44)");
+    await expect(about).toHaveCSS("outline-color", "rgb(255, 249, 235)");
+    await expect(about).toHaveCSS("outline-style", "solid");
+    await expect(about).toHaveCSS("outline-width", "2px");
+    await expect(about).toHaveCSS("outline-offset", "2px");
     await expectReadableText(about, paletteFloor);
     await explore.getByRole("link", { name: "Classroom" }).click();
     await expect(page).toHaveURL(/classroom\.html$/);
   });
-}
+});
 
 test.describe("homepage without JavaScript", () => {
   test.use({ javaScriptEnabled: false });
 
-  for (const theme of ["light", "dark"] as const) {
-    test(`the homepage links to guides in ${theme} mode`, async ({ page }) => {
-      await page.emulateMedia({ colorScheme: theme });
+  test.describe(() => {
+    test(`the homepage links to guides`, async ({ page }) => {
       await page.goto("/");
       await expect(page.getByRole("heading", { level: 1 })).toBeVisible();
       await expect(page.locator("html")).toHaveCSS(
         "background-color",
-        theme === "dark" ? "rgb(11, 16, 22)" : "rgb(255, 255, 255)",
+        "rgb(16, 25, 35)",
       );
       const explore = page.getByRole("navigation", {
         name: "Explore Electrify",
@@ -138,5 +138,5 @@ test.describe("homepage without JavaScript", () => {
       await expect(page).toHaveURL(/\/power-grid-simulator\.html$/);
       await expect(page.getByRole("main")).toBeVisible();
     });
-  }
+  });
 });

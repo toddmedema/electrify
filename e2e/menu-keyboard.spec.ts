@@ -415,7 +415,7 @@ test("global shortcuts keep shifted fleet actions and manual typing separate", a
   await expect(paused).toHaveAttribute("aria-pressed", "true");
 });
 
-test("selection is visible in both themes without horizontal overflow", async ({
+test("keyboard selection is visible without horizontal overflow", async ({
   page,
 }, testInfo) => {
   await page.goto("/");
@@ -425,18 +425,15 @@ test("selection is visible in both themes without horizontal overflow", async ({
   const shots = process.env.REVIEW_SCREENSHOT_DIR;
   if (shots && testInfo.project.name === "desktop-chromium")
     await page.screenshot({
-      path: path.join(shots, "menu-selection-light.png"),
+      path: path.join(shots, "menu-selection.png"),
       animations: "disabled",
     });
   await openSettingsWithKeyboard(page);
-  const appearance = page.getByRole("group", { name: "Appearance" });
-  await page.keyboard.press("ArrowRight");
-  await page.keyboard.press("ArrowRight");
-  const dark = appearance.getByRole("button", { name: "Dark", exact: true });
-  await expect(dark).toBeFocused();
-  await page.keyboard.press("Enter");
-  await expect(dark).toHaveAttribute("aria-pressed", "true");
-  await expect(page.locator("html")).toHaveAttribute("data-theme", "dark");
+  const graphics = page.getByRole("group", { name: "Graphics quality" });
+  const selected = graphics.getByRole("button", { pressed: true });
+  await expect(selected).toBeFocused();
+  await expect(selected).toHaveCSS("outline-style", "solid");
+  await expect(page.getByRole("group", { name: "Appearance" })).toHaveCount(0);
   expect(
     await page.evaluate(
       () => document.documentElement.scrollWidth <= window.innerWidth,
@@ -461,15 +458,11 @@ test("touch hides button focus rings while inputs and keyboard navigation retain
   await expect(start).toBeFocused();
   await expect(start).toHaveCSS("outline-style", "none");
   await page.getByRole("button", { name: "Settings", exact: true }).tap();
-  const system = page.getByRole("button", { name: "System", exact: true });
-  await expect(system).toBeFocused();
-  await expect(system).toHaveCSS("outline-style", "none");
-  await page.keyboard.press("Tab");
-  await expect(
-    page
-      .getByRole("group", { name: "Graphics quality", exact: true })
-      .getByRole("button", { pressed: true }),
-  ).toBeFocused();
+  const graphics = page
+    .getByRole("group", { name: "Graphics quality", exact: true })
+    .getByRole("button", { pressed: true });
+  await expect(graphics).toBeFocused();
+  await expect(graphics).toHaveCSS("outline-style", "none");
   await page.keyboard.press("Tab");
   await expect(
     page.getByRole("switch", { name: "Reduce motion", exact: true }),

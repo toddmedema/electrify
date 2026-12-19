@@ -1,6 +1,8 @@
 import { expect, test } from "./fixtures";
 
-for (const theme of ["light", "dark"] as const) {
+const theme = "dark";
+
+test.describe(() => {
   test(`custom setup inputs and map targets are legible in ${theme}`, async ({
     page,
   }, testInfo) => {
@@ -82,4 +84,4 @@ for (const theme of ["light", "dark"] as const) {
     if (process.env.PR_SCREENSHOTS)
       await page.screenshot({ path: testInfo.outputPath(`map-${theme}.png`) });
   });
-}
+});

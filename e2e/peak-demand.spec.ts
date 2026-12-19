@@ -1,7 +1,9 @@
 import { expect, test } from "./fixtures";
 import { openPane } from "./layout";
 
-for (const theme of ["dark", "light"] as const) {
+const theme = "dark";
+
+test.describe(() => {
   test(`peak offers can be compared, scheduled and cancelled in ${theme}`, async ({
     page,
   }, testInfo) => {
@@ -158,4 +160,4 @@ for (const theme of ["dark", "light"] as const) {
     await expect(dialog).toHaveCount(0);
     await expect(entry).toBeFocused();
   });
-}
+});

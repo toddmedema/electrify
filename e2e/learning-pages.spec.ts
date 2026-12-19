@@ -2,6 +2,8 @@ import { readFile } from "node:fs/promises";
 import { expectReadableText } from "./contrast";
 import { expect, test } from "./fixtures";
 
+const theme = "dark";
+
 const pages = [
   "/power-grid-simulator.html",
   "/classroom.html",
@@ -12,7 +14,7 @@ const pages = [
 test.describe("learning pages without JavaScript", () => {
   test.use({ javaScriptEnabled: false });
 
-  for (const theme of ["light", "dark"] as const) {
+  test.describe(() => {
     for (const pathname of pages) {
       const tag =
         pathname === "/data-centers.html" && theme === "dark"
@@ -134,7 +136,7 @@ test.describe("learning pages without JavaScript", () => {
         }
       });
     }
-  }
+  });
 
   test("both game guides lead to a downloadable classroom worksheet", async ({
     page,

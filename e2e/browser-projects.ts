@@ -84,6 +84,8 @@ const phone = {
 };
 const minimumPhone = {
   specs: [
+    "browser-theme",
+    "dark-slate-ui",
     "left-bar",
     "home-motion",
     "insights-expanded-chart",

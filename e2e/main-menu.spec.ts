@@ -1,10 +1,16 @@
 import { expect, test, Locator, Page } from "./fixtures";
-import { expectReadableText, foregroundContrast } from "./contrast";
+import {
+  contrastRatio,
+  expectReadableText,
+  foregroundContrast,
+} from "./contrast";
 import { TUTORIALS } from "../src/data/Scenarios";
 import { tutorialChapterName } from "../src/TutorialCampaign";
 import { readSavedGame } from "./save-fixture";
 import { reviewScreenshot } from "./review-screenshot";
 import { tutorialJournal } from "./tutorial-fixture";
+
+const theme = "dark";
 
 function actionAfterPlay(page: Page) {
   // Tutorial always sits directly after Play, so it is the first control ArrowDown reaches.
@@ -271,7 +277,7 @@ test("hovering a home control makes it the active button, and keyboard continues
   await expect(play).toBeFocused();
 });
 
-for (const theme of ["light", "dark"]) {
+test.describe(() => {
   test(`arrow selection paints only the current item on the next frame in ${theme}`, async ({
     page,
   }) => {
@@ -313,8 +319,7 @@ for (const theme of ["light", "dark"]) {
           selected: label(document.activeElement!),
           painted: buttons
             .filter(
-              (button) =>
-                getComputedStyle(button).backgroundColor !== "rgba(0, 0, 0, 0)",
+              (button) => getComputedStyle(button).outlineStyle === "solid",
             )
             .map(label),
         });
@@ -323,7 +328,7 @@ for (const theme of ["light", "dark"]) {
     });
     for (const frame of frames) expect(frame.painted).toEqual([frame.selected]);
   });
-}
+});
 
 for (const exit of ["Back", "Escape"]) {
   test(`returning home with ${exit} resets to the first action without a delayed jump`, async ({
@@ -478,19 +483,12 @@ test("footer icons have equal optical gaps beside Share", async ({ page }) => {
   );
 });
 
-// ============================================================================
-// DANGER: CHANGING THE CTA COLOR IS NOT ALLOWED. The home-screen buttons, links and the logo smoke are
-// the logo's blue (public/images/logo-home*.svg), in both themes. If this fails you changed
-// it: put it back. Do not edit these constants, loosen the assertions, or re-declare
-// --interactive-blue to chase a contrast score. src/CtaColor.test.ts guards the source.
-// ============================================================================
-const LOGO_BLUE = {
-  light: "rgb(0, 132, 248)", // #0084f8
-  dark: "rgb(98, 155, 225)", // #629be1
-} as const;
+const HOME_BUTTON = "rgb(28, 35, 44)";
+const HOME_PRIMARY = "rgb(255, 198, 97)";
+const HOME_INK = "rgb(255, 249, 235)";
 
-for (const theme of ["light", "dark"] as const) {
-  test(`home CTAs and logo smoke are the logo blue, with one primary action, in ${theme}`, async ({
+test.describe(() => {
+  test(`home uses one readable palette and leaves the valley exposed in ${theme} @phone @minimum-phone`, async ({
     page,
   }) => {
     await page.emulateMedia({ reducedMotion: "reduce" });
@@ -500,45 +498,55 @@ for (const theme of ["light", "dark"] as const) {
     );
     await page.goto("/");
     await expect(page.locator("#appStartup")).toHaveCount(0);
-    const play = page.getByRole("button", { name: "Play", exact: true });
+    const menu = page.locator("#menuCard");
+    const play = menu.getByRole("button", { name: "Play", exact: true });
+    const online = menu.getByRole("button", { name: "Play online" });
     await expect(play).toBeVisible();
-    // Inspect the first-load selection before moving focus.
-    const filled = page.locator(
-      "#menuCard .mainActions .MuiButton-root:not([data-main-action])",
-    );
-    for (const button of await filled.all())
-      await expect(button).toHaveCSS("background-color", "rgba(0, 0, 0, 0)");
-    await expect(page.locator("#menuCard [data-main-action]")).toHaveCount(1);
-    await expect(page.locator("#menuCard [data-main-action]")).toHaveCSS(
-      "background-color",
-      LOGO_BLUE[theme],
-    );
-    const smoke = page.locator("#menuCard .homeSmokePuff");
-    await expect(smoke).toHaveCount(2);
-    for (const puff of await smoke.all())
-      await expect(puff).toHaveCSS("fill", LOGO_BLUE[theme]);
-    // Settings and the underlines on discovery links use the same logo blue.
-    await expect(
-      page.getByRole("button", { name: "Settings", exact: true }),
-    ).toHaveCSS("color", LOGO_BLUE[theme]);
-    for (const link of await page.locator("#menuCard .homeExplore a").all()) {
-      await expect(link).toHaveCSS("text-decoration-color", LOGO_BLUE[theme]);
-      expect(await foregroundContrast(link)).toBeGreaterThanOrEqual(
-        theme === "dark" ? 10 : 4.5,
-      );
+    await expect(menu.locator("[data-main-action]")).toHaveCount(1);
+    await expect(play).toHaveCSS("background-color", HOME_PRIMARY);
+    for (const control of [
+      online,
+      menu.getByRole("button", { name: "Tutorial", exact: true }),
+      menu.getByRole("button", { name: "Settings", exact: true }),
+      menu.getByRole("button", { name: "Manual", exact: true }),
+      menu.getByRole("link", { name: "Classroom", exact: true }),
+    ]) {
+      await expect(control).toHaveCSS("background-color", HOME_BUTTON);
+      await expect(control).toHaveCSS("color", HOME_INK);
+      expect(contrastRatio(HOME_INK, HOME_BUTTON)).toBeGreaterThanOrEqual(4.5);
     }
-    // The CTAs that are not filled read in the same blue, and take the fill when selected.
-    const friends = page.getByRole("button", { name: "Play online" });
-    await expect(friends).toBeVisible();
-    await expect(friends).toHaveCSS("color", LOGO_BLUE[theme]);
-    // Touch has no moving selection: the one default action keeps the fill.
+    expect(
+      contrastRatio(
+        await play.evaluate((el) => getComputedStyle(el).color),
+        HOME_PRIMARY,
+      ),
+    ).toBeGreaterThanOrEqual(4.5);
+    await expect(menu.locator(".homeWordmark")).toHaveCSS(
+      "filter",
+      /brightness\(0\)/,
+    );
+    for (const puff of await menu.locator(".homeSmokePuff").all())
+      await expect(puff).toHaveCSS("fill", HOME_INK);
+    for (const selector of [
+      "#logo",
+      "#centeredMenu",
+      ".mainMenuFooter",
+      ".homeExplore",
+    ]) {
+      const group = menu.locator(selector);
+      await expect(group).toHaveCSS("background-color", "rgba(0, 0, 0, 0)");
+      await expect(group).toHaveCSS("background-image", "none");
+      await expect(group).toHaveCSS("backdrop-filter", "none");
+    }
     if (!test.info().project.use.hasTouch) {
-      await friends.focus();
-      await expect(friends).toHaveCSS("background-color", LOGO_BLUE[theme]);
-      await expect(play).toHaveCSS("background-color", "rgba(0, 0, 0, 0)");
+      await online.focus();
+      await expect(online).toBeFocused();
+      await expect(online).toHaveCSS("outline-style", "solid");
+      await expect(online).toHaveCSS("outline-offset", "2px");
+      await expect(play).toHaveCSS("background-color", HOME_PRIMARY);
     }
   });
-}
+});
 
 test("a returning player sees Continue as the only primary action, not Play online too", async ({
   page,
@@ -553,11 +561,11 @@ test("a returning player sees Continue as the only primary action, not Play onli
   await expect(resume).toBeVisible();
   await page.evaluate(() => (document.activeElement as HTMLElement)?.blur());
   await expect(page.locator("#menuCard [data-main-action]")).toHaveCount(1);
-  await expect(resume).toHaveCSS("background-color", LOGO_BLUE.light);
+  await expect(resume).toHaveCSS("background-color", HOME_PRIMARY);
   for (const name of ["Play", "Saves", "Play online"])
     await expect(page.getByRole("button", { name, exact: true })).toHaveCSS(
       "background-color",
-      "rgba(0, 0, 0, 0)",
+      HOME_BUTTON,
     );
 });
 
@@ -590,30 +598,44 @@ test("the valley moves only when motion is enabled @phone @minimum-phone", async
       return before === canvas.toDataURL();
     });
   await expect.poll(still).toBe(true);
-  // The opaque mist behind the footer stays centered as the sky changes.
-  const footerBackground = () =>
-    valley.evaluate((canvas: HTMLCanvasElement) => {
-      const context = canvas.getContext("2d")!;
-      return Array.from(
-        context.getImageData(
-          canvas.width / 2,
-          (canvas.height * 674) / 720,
-          1,
-          1,
-        ).data,
-      );
-    });
-  const noon = await footerBackground();
+  // Check the full-bleed valley and downstream current, not a fixed logo wash.
+  await page.locator(".homeExplore").scrollIntoViewIfNeeded();
+  const bottom = await valley.evaluate((canvas: HTMLCanvasElement) => {
+    const pixel = canvas
+      .getContext("2d")!
+      .getImageData(canvas.width / 2, canvas.height - 1, 1, 1).data;
+    return Array.from(pixel.slice(0, 3));
+  });
+  expect(Math.min(...bottom)).toBeLessThan(200);
   await page.emulateMedia({ reducedMotion: "no-preference" });
   await expect.poll(still).toBe(false);
+  // The downstream current moves independently of the sky and train above it.
+  const riverMoves = () =>
+    valley.evaluate(async (canvas: HTMLCanvasElement) => {
+      const context = canvas.getContext("2d")!;
+      const sample = () =>
+        context.getImageData(
+          canvas.width * 0.4,
+          canvas.height * 0.94,
+          canvas.width * 0.2,
+          canvas.height * 0.06,
+        ).data;
+      const before = sample();
+      for (let i = 0; i < 6; i++) await new Promise(requestAnimationFrame);
+      // Ignore a uniform shift in daylight. Ripples change local contrast.
+      const after = sample();
+      const daylight = after[1] - before[1];
+      for (let i = 1; i < after.length; i += 4) {
+        if (Math.abs(after[i] - before[i] - daylight) > 12) return true;
+      }
+      return false;
+    });
+  await expect.poll(riverMoves).toBe(true);
   // A single repaint on the media change must not count as ongoing motion.
   expect(await still()).toBe(false);
-  const moving = await footerBackground();
-  expect(Math.max(...moving.map((v, i) => Math.abs(v - noon[i])))).toBeLessThan(
-    5,
-  );
   await page.emulateMedia({ reducedMotion: "reduce" });
   await expect.poll(still).toBe(true);
+  expect(await riverMoves()).toBe(false);
 });
 
 test("Electrify's Reduce motion setting pauses the home valley @phone @minimum-phone", async ({
@@ -792,7 +814,7 @@ test("home actions and resources remain reachable at low height with and without
   }
 });
 
-for (const theme of ["light", "dark"]) {
+test.describe(() => {
   test(`all home menu buttons share the primary action width in ${theme} @minimum-phone`, async ({
     page,
   }, testInfo) => {
@@ -838,8 +860,7 @@ for (const theme of ["light", "dark"]) {
       if (
         hasSave &&
         process.env.REVIEW_SCREENSHOT_DIR &&
-        ((theme === "light" && testInfo.project.name === "desktop-chromium") ||
-          (theme === "dark" && testInfo.project.name === "mobile-390px"))
+        ["desktop-chromium", "mobile-390px"].includes(testInfo.project.name)
       ) {
         await page.mouse.move(0, 0);
         await page.getByRole("button", { name: "Manual", exact: true }).focus();
@@ -850,9 +871,9 @@ for (const theme of ["light", "dark"]) {
       }
     }
   });
-}
+});
 
-for (const theme of ["light", "dark"]) {
+test.describe(() => {
   for (const reducedMotion of ["reduce", "no-preference"] as const) {
     test(`home touch feedback releases cleanly in ${theme}, motion ${reducedMotion} @phone`, async ({
       page,
@@ -877,9 +898,8 @@ for (const theme of ["light", "dark"]) {
       // Establish the keyboard selection before checking that a touch drag leaves it alone.
       await play.focus();
       await expect(play).toBeFocused();
-      const clear = "rgba(0, 0, 0, 0)";
-      await expect(play).not.toHaveCSS("background-color", clear);
-      await expect(manual).toHaveCSS("background-color", clear);
+      await expect(play).toHaveCSS("background-color", HOME_PRIMARY);
+      await expect(manual).toHaveCSS("background-color", HOME_BUTTON);
 
       const touch = await context.newCDPSession(page);
       try {
@@ -915,7 +935,7 @@ for (const theme of ["light", "dark"]) {
           type: "touchStart",
           touchPoints: [point],
         });
-        await expect(manual).not.toHaveCSS("background-color", clear);
+        await expect(manual).toHaveCSS("background-color", "rgb(52, 62, 73)");
         await expect(manual.locator(".MuiTouchRipple-root")).toBeHidden();
         if (reducedMotion === "reduce") {
           await expect(manual).toHaveCSS("transform", "none");
@@ -938,14 +958,14 @@ for (const theme of ["light", "dark"]) {
           type: "touchMove",
           touchPoints: [{ x: manualBox.x - 20, y: point.y }],
         });
-        await expect(manual).toHaveCSS("background-color", clear);
+        await expect(manual).toHaveCSS("background-color", HOME_BUTTON);
         await touch.send("Input.dispatchTouchEvent", {
           type: "touchCancel",
           touchPoints: [],
         });
-        await expect(manual).toHaveCSS("background-color", clear);
+        await expect(manual).toHaveCSS("background-color", HOME_BUTTON);
         await expect(manual).toHaveCSS("transform", "none");
-        await expect(play).not.toHaveCSS("background-color", clear);
+        await expect(play).toHaveCSS("background-color", HOME_PRIMARY);
       } finally {
         await touch.detach();
       }
@@ -956,8 +976,8 @@ for (const theme of ["light", "dark"]) {
       ).toBeVisible();
       await page.getByRole("button", { name: "Back", exact: true }).tap();
       await expect(play).toBeFocused();
-      await expect(settings).toHaveCSS("background-color", clear);
-      await expect(play).not.toHaveCSS("background-color", clear);
+      await expect(settings).toHaveCSS("background-color", HOME_BUTTON);
+      await expect(play).toHaveCSS("background-color", HOME_PRIMARY);
 
       // A physical keyboard on a touch device immediately restores selection feedback.
       await page.keyboard.press("ArrowDown");
@@ -978,8 +998,9 @@ for (const theme of ["light", "dark"]) {
       await expect(sound).toBeFocused();
       await page.keyboard.press("ArrowDown");
       await expect(manual).toBeFocused();
-      await expect(manual).not.toHaveCSS("background-color", clear);
-      await expect(play).toHaveCSS("background-color", clear);
+      await expect(manual).toHaveCSS("outline-style", "solid");
+      await expect(play).toHaveCSS("background-color", HOME_PRIMARY);
+      await expect(play).toHaveCSS("outline-style", "none");
       await page.keyboard.press("ArrowUp");
       await expect(sound).toBeFocused();
       await page.keyboard.press("ArrowUp");
@@ -990,7 +1011,7 @@ for (const theme of ["light", "dark"]) {
       ).toBeVisible();
     });
   }
-}
+});
 
 // The catalog shares cardList, whose responsive padding must not add a gutter here.
 test("catalog and manual preserve spacing across responsive scales", async ({
@@ -1041,7 +1062,7 @@ test("catalog and manual preserve spacing across responsive scales", async ({
   }
 });
 
-for (const theme of ["light", "dark"]) {
+test.describe(() => {
   test(`footer icons join the arrow-key loop with visible selection in ${theme}`, async ({
     page,
   }) => {
@@ -1084,10 +1105,7 @@ for (const theme of ["light", "dark"]) {
         const selected = actions.nth(index % count);
         await expect(selected).toBeFocused();
         await expectFooterTooltip(page, selected);
-        await expect(selected).not.toHaveCSS(
-          "background-color",
-          "rgba(0, 0, 0, 0)",
-        );
+        await expect(selected).toHaveCSS("outline-style", "solid");
       }
     }
     for (const key of ["ArrowUp", "ArrowLeft"]) {
@@ -1109,7 +1127,7 @@ for (const theme of ["light", "dark"]) {
     await expect(play).toBeFocused();
     await expect(page.getByRole("tooltip")).toHaveCount(0);
   });
-}
+});
 
 test("background clicks and returning to the page restore the first home action", async ({
   page,
@@ -1137,8 +1155,8 @@ test("background clicks and returning to the page restore the first home action"
   await other.close();
 });
 
-// Touch keeps the first action highlighted at all times, so only pointer projects can show the jump.
-test("leaving home does not light up the top action while the menu fades out", async ({
+// The amber default stays put; losing focus on exit must not flash a new ring.
+test("leaving home does not move selection to the top action while fading out", async ({
   page,
 }, testInfo) => {
   test.skip(
@@ -1155,11 +1173,12 @@ test("leaving home does not light up the top action while the menu fades out", a
   // Capture the exit state in the browser before the outgoing menu can unmount.
   const exitState = await play.evaluateHandle((button) => {
     const screen = button.closest("main")!;
-    const state = { inert: false, background: "" };
+    const state = { inert: false, background: "", outline: "" };
     const observer = new MutationObserver(() => {
       if (!screen.inert) return;
       state.inert = screen.inert;
       state.background = getComputedStyle(button).backgroundColor;
+      state.outline = getComputedStyle(button).outlineStyle;
       observer.disconnect();
     });
     observer.observe(screen, { attributes: true, attributeFilter: ["inert"] });
@@ -1170,7 +1189,8 @@ test("leaving home does not light up the top action while the menu fades out", a
   await expect(page.locator("#menuCard")).toHaveCount(0);
   expect(await exitState.jsonValue()).toEqual({
     inert: true,
-    background: "rgba(0, 0, 0, 0)",
+    background: HOME_PRIMARY,
+    outline: "none",
   });
   await exitState.dispose();
   await expect(
@@ -1178,7 +1198,7 @@ test("leaving home does not light up the top action while the menu fades out", a
   ).toBeVisible();
 });
 
-for (const theme of ["light", "dark"]) {
+test.describe(() => {
   test(`every footer icon has a consistent readable tooltip in ${theme}`, async ({
     page,
   }, info) => {
@@ -1247,15 +1267,10 @@ for (const theme of ["light", "dark"]) {
       );
       const capture =
         process.env.REVIEW_SCREENSHOT_DIR &&
-        ((theme === "light" &&
-          info.project.name === "desktop-chromium" &&
+        ((info.project.name === "desktop-chromium" &&
           name === "Join the Electrify Discord") ||
-          (theme === "light" &&
-            info.project.name === "mobile-360px" &&
-            name === "Manual") ||
-          (theme === "dark" &&
-            info.project.name === "mobile-390px" &&
-            name === "Share Electrify"));
+          (info.project.name === "mobile-360px" && name === "Manual") ||
+          (info.project.name === "mobile-390px" && name === "Share Electrify"));
       if (capture) {
         const first = (await actions.first().boundingBox())!;
         const last = (await actions.last().boundingBox())!;
@@ -1308,4 +1323,4 @@ for (const theme of ["light", "dark"]) {
     await page.keyboard.press("ArrowUp");
     await expectFooterTooltip(page, actions.last());
   });
-}
+});

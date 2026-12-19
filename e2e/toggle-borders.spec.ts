@@ -9,6 +9,8 @@ import { DIFFICULTY_STORAGE_KEY, unlockedJournal } from "./difficulty-fixture";
 import { reviewScreenshot } from "./review-screenshot";
 import { contrastRatio, foregroundContrast } from "./contrast";
 
+const theme = "dark";
+
 async function expectContinuousBorder(button: Locator) {
   await expect(button).toHaveAttribute("aria-pressed", "true");
   await button.scrollIntoViewIfNeeded();
@@ -192,7 +194,7 @@ async function startToolbarGame(page: Page, theme: "light" | "dark") {
   await page.mouse.move(0, 0);
 }
 
-for (const theme of ["light", "dark"] as const) {
+test.describe(() => {
   test(`difficulty keeps continuous selected borders in ${theme}`, async ({
     page,
   }, info) => {
@@ -221,7 +223,7 @@ for (const theme of ["light", "dark"] as const) {
     page,
   }, info) => {
     await startToolbarGame(page, theme);
-    const blue = theme === "light" ? "rgb(0, 132, 248)" : "rgb(98, 155, 225)";
+    const blue = "rgb(98, 155, 225)";
     const speeds = page.getByRole("group", { name: "game speed", exact: true });
     for (const name of [
       "pause",
@@ -246,7 +248,7 @@ for (const theme of ["light", "dark"] as const) {
   }) => {
     await enableMapFallback(page);
     await startToolbarGame(page, theme);
-    const blue = theme === "light" ? "rgb(0, 132, 248)" : "rgb(98, 155, 225)";
+    const blue = "rgb(98, 155, 225)";
     const supportsHover = await page.evaluate(
       () => matchMedia("(hover: hover) and (pointer: fine)").matches,
     );
@@ -280,7 +282,7 @@ for (const theme of ["light", "dark"] as const) {
     page,
   }) => {
     await startToolbarGame(page, theme);
-    const blue = theme === "light" ? "rgb(0, 132, 248)" : "rgb(98, 155, 225)";
+    const blue = "rgb(98, 155, 225)";
     const supportsHover = await page.evaluate(
       () => matchMedia("(hover: hover) and (pointer: fine)").matches,
     );
@@ -306,23 +308,12 @@ for (const theme of ["light", "dark"] as const) {
     }, theme);
     await page.goto("/");
     await page.getByRole("button", { name: "Settings", exact: true }).click();
-    for (const name of ["Appearance", "Units"]) {
-      const group = page.getByRole("group", { name, exact: true });
-      for (const button of await group.getByRole("button").all()) {
-        await button.click();
-        await expectContinuousBorder(button);
-      }
-      if (name === "Appearance") {
-        await group
-          .getByRole("button", {
-            name: theme === "light" ? "Light" : "Dark",
-            exact: true,
-          })
-          .click();
-      }
+    const units = page.getByRole("group", { name: "Units", exact: true });
+    for (const button of await units.getByRole("button").all()) {
+      await button.click();
+      await expectContinuousBorder(button);
     }
     // Keyboard focus must remain above a neighboring selected segment as well.
-    const units = page.getByRole("group", { name: "Units", exact: true });
     await units.getByRole("button", { name: "Metric", exact: true }).click();
     await page.keyboard.press("ArrowRight");
     const imperial = units.getByRole("button", {
@@ -347,7 +338,7 @@ for (const theme of ["light", "dark"] as const) {
       animations: "disabled",
     });
   });
-}
+});
 
 async function systemPalette(group: Locator) {
   return group.evaluate((element) => {
@@ -473,71 +464,63 @@ async function expectSpeedPaint(
   }
 }
 
-for (const app of ["light", "dark"] as const) {
-  for (const system of ["light", "dark"] as const) {
-    test(`forced colors keep speed controls readable with ${app} app and ${system} system`, async ({
-      page,
-    }) => {
-      await page.emulateMedia({
-        forcedColors: "active",
-        colorScheme: system,
-        reducedMotion: "reduce",
-      });
-      await page.addInitScript(
-        (theme) => localStorage.setItem("theme", theme),
-        app,
-      );
-      await page.goto("/?scenario=111");
-      await page
-        .getByRole("button", { name: "Start game", exact: true })
-        .click();
-      const speeds = page.getByRole("group", {
-        name: "game speed",
-        exact: true,
-      });
-      await expect(speeds).toBeVisible();
-      await expect(page.locator("html")).toHaveAttribute("data-theme", app);
-      const palette = await systemPalette(speeds);
-      expect(palette.forced).toBe(true);
-      expect(palette.dark).toBe(system === "dark");
-
-      const pause = speeds.getByRole("button", { name: "pause", exact: true });
-      const slow = speeds.getByRole("button", {
-        name: "slow speed",
-        exact: true,
-      });
-      for (const [selected, other] of [
-        [slow, pause],
-        [pause, slow],
-      ]) {
-        await clickAndCheckFirstSpeedFrame(selected, palette);
-        await expect(selected).toHaveAttribute("data-thumb", "true");
-        await expect(other).toHaveAttribute("aria-pressed", "false");
-        // A pointer click leaves the selected control hovered on desktop.
-        await expectSpeedPaint(selected, palette, "selected");
-        await page.mouse.move(0, 0);
-        await expectSpeedPaint(other, palette, "rest");
-        if (palette.hover) {
-          await expectHeldSpeedContrast(selected);
-          await expectHeldSpeedContrast(other);
-          await other.hover();
-          await expectSpeedPaint(other, palette, "hover");
-          await page.mouse.move(0, 0);
-        }
-        await selected.press(selected === pause ? "ArrowRight" : "ArrowLeft");
-        await expect(other).toBeFocused();
-        await expectSpeedPaint(other, palette, "focus");
-        await other.press(selected === pause ? "ArrowLeft" : "ArrowRight");
-        await expect(selected).toBeFocused();
-        await expectSpeedPaint(selected, palette, "selected");
-      }
-      const build = page.getByRole("button", { name: "Build", exact: true });
-      await expect(build).toHaveAttribute("aria-expanded", "false");
-      await expectGlyphContrast(build, palette.hover);
-      await build.click();
-      await expect(build).toHaveAttribute("aria-expanded", "true");
-      await page.mouse.move(0, 0);
-      await expectGlyphContrast(build, palette.hover);
+for (const system of ["light", "dark"] as const) {
+  test(`forced colors keep speed controls readable with a ${system} system palette`, async ({
+    page,
+  }) => {
+    await page.emulateMedia({
+      forcedColors: "active",
+      colorScheme: system,
+      reducedMotion: "reduce",
     });
-  }
+    await page.goto("/?scenario=111");
+    await page.getByRole("button", { name: "Start game", exact: true }).click();
+    const speeds = page.getByRole("group", {
+      name: "game speed",
+      exact: true,
+    });
+    await expect(speeds).toBeVisible();
+    await expect(page.locator("html")).toHaveAttribute("data-theme", "dark");
+    const palette = await systemPalette(speeds);
+    expect(palette.forced).toBe(true);
+    expect(palette.dark).toBe(system === "dark");
+
+    const pause = speeds.getByRole("button", { name: "pause", exact: true });
+    const slow = speeds.getByRole("button", {
+      name: "slow speed",
+      exact: true,
+    });
+    for (const [selected, other] of [
+      [slow, pause],
+      [pause, slow],
+    ]) {
+      await clickAndCheckFirstSpeedFrame(selected, palette);
+      await expect(selected).toHaveAttribute("data-thumb", "true");
+      await expect(other).toHaveAttribute("aria-pressed", "false");
+      // A pointer click leaves the selected control hovered on desktop.
+      await expectSpeedPaint(selected, palette, "selected");
+      await page.mouse.move(0, 0);
+      await expectSpeedPaint(other, palette, "rest");
+      if (palette.hover) {
+        await expectHeldSpeedContrast(selected);
+        await expectHeldSpeedContrast(other);
+        await other.hover();
+        await expectSpeedPaint(other, palette, "hover");
+        await page.mouse.move(0, 0);
+      }
+      await selected.press(selected === pause ? "ArrowRight" : "ArrowLeft");
+      await expect(other).toBeFocused();
+      await expectSpeedPaint(other, palette, "focus");
+      await other.press(selected === pause ? "ArrowLeft" : "ArrowRight");
+      await expect(selected).toBeFocused();
+      await expectSpeedPaint(selected, palette, "selected");
+    }
+    const build = page.getByRole("button", { name: "Build", exact: true });
+    await expect(build).toHaveAttribute("aria-expanded", "false");
+    await expectGlyphContrast(build, palette.hover);
+    await build.click();
+    await expect(build).toHaveAttribute("aria-expanded", "true");
+    await page.mouse.move(0, 0);
+    await expectGlyphContrast(build, palette.hover);
+  });
 }

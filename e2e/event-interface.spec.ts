@@ -3,7 +3,9 @@ import { openPane, openFleet } from "./layout";
 import { reviewScreenshot } from "./review-screenshot";
 import { editSavedGame, waitForSavedGame } from "./save-fixture";
 
-for (const theme of ["light", "dark"] as const) {
+const theme = "dark";
+
+test.describe(() => {
   test(`event selection and history filters in ${theme}`, async ({
     page,
   }, testInfo) => {
@@ -74,7 +76,7 @@ for (const theme of ["light", "dark"] as const) {
       }),
     ).toBeVisible();
   });
-}
+});
 
 test("Valley Events warns about the final inherited supply cutoff @phone", async ({
   page,

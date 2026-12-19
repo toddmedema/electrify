@@ -1,6 +1,8 @@
 import { expect, test } from "./fixtures";
 import { openBuild, openFleet } from "./layout";
 
+const theme = "dark";
+
 // Heatwave + Drought starts with hydro, storage and a mixed fleet, and a new build adds a row
 // under construction, so every kind of status line the list can show is on screen at once.
 test("facility rows keep readings untruncated when narrow details reflow", async ({
@@ -73,7 +75,7 @@ test("facility rows keep readings untruncated when narrow details reflow", async
   ).toBe(true);
 });
 
-for (const theme of ["light", "dark"]) {
+test.describe(() => {
   test(`hydro stays compact and idle icons stay distinct in ${theme}`, async ({
     page,
   }, testInfo) => {
@@ -100,10 +102,7 @@ for (const theme of ["light", "dark"]) {
     expect(layout.height).toBeLessThanOrEqual(layout.lineHeight + 1);
     const idle = pane.locator('.facilityRow[data-facility="Solar"]');
     await expect(idle.locator(".facilityStatus")).toContainText("idle");
-    await expect(idle.locator(".MuiAvatar-root")).toHaveCSS(
-      "opacity",
-      theme === "dark" ? "0.85" : "0.55",
-    );
+    await expect(idle.locator(".MuiAvatar-root")).toHaveCSS("opacity", "0.85");
     await expect(hydro.locator(".MuiAvatar-root")).toHaveCSS("opacity", "1");
     if (process.env.REVIEW_SCREENSHOT_DIR) {
       await page.screenshot({
@@ -111,4 +110,4 @@ for (const theme of ["light", "dark"]) {
       });
     }
   });
-}
+});

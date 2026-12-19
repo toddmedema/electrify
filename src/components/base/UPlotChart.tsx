@@ -10,7 +10,6 @@ import {
   nowLinePlugin,
   showChartHover,
 } from "./UPlotHelpers";
-import { getThemeVersion, subscribeThemeMode } from "../../Theme";
 import {
   getInterfaceScale,
   subscribeInterfaceScale,
@@ -695,11 +694,6 @@ export default function UPlotChart<S>(
   // A plot's options are built once and then only fed data, so the colours in them are the
   // ones that were in force when it was built. Switching palette therefore has to rebuild --
   // which is what this version does, by changing below alongside width and structure
-  const themeVersion = React.useSyncExternalStore(
-    subscribeThemeMode,
-    getThemeVersion,
-    getThemeVersion,
-  );
   const textScale = React.useSyncExternalStore(
     subscribeInterfaceScale,
     getInterfaceScale,
@@ -795,7 +789,6 @@ export default function UPlotChart<S>(
       width,
       height,
       structureKey,
-      themeVersion,
       textScale,
       fontReady,
       axisAlignment,
@@ -805,7 +798,6 @@ export default function UPlotChart<S>(
       width,
       height,
       structureKey,
-      themeVersion,
       textScale,
       fontReady,
       axisAlignment,

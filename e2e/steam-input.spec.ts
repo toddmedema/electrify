@@ -3092,10 +3092,10 @@ test("TV first launch shares one focus selection with keyboard and controller", 
   const paletteFloor = info.project.name === "tv-1080-light" ? 3.5 : 4.5;
   await expectReadableText(accept, paletteFloor);
   await expectReadableText(dismiss, paletteFloor);
-  const selectedFill = await play.evaluate(
+  const primaryFill = await play.evaluate(
     (element) => getComputedStyle(element).backgroundColor,
   );
-  expect(selectedFill).not.toBe(transparent);
+  await expect(play).toHaveCSS("outline-style", "solid");
   for (const device of ["keyboard", "controller"] as const) {
     const direction = async (action: "up" | "down" | "left" | "right") => {
       if (device === "keyboard")
@@ -3117,33 +3117,25 @@ test("TV first launch shares one focus selection with keyboard and controller", 
         `${device} arrows reach the rendered action`,
       ).toBeFocused();
     };
-    const oneSelection = async () => {
-      expect(
-        await page
-          .locator("#centeredMenu button, .couchSettingsPrompt button")
-          .evaluateAll(
-            (buttons, fill) =>
-              buttons.filter(
-                (button) => getComputedStyle(button).backgroundColor === fill,
-              ).length,
-            selectedFill,
-          ),
-      ).toBe(1);
-    };
     await reach(accept, "down");
-    await expect(accept).toHaveCSS("background-color", selectedFill);
+    const promptFill = await accept.evaluate(
+      (element) => getComputedStyle(element).backgroundColor,
+    );
+    expect(promptFill).not.toBe(transparent);
     await expectReadableText(accept, paletteFloor);
     await expect(dismiss).toHaveCSS("background-color", transparent);
-    await oneSelection();
+    await expect(play).toHaveCSS("outline-style", "none");
+    await expect(play).toHaveCSS("background-color", primaryFill);
     await direction("right");
     await expect(dismiss).toBeFocused();
-    await expect(dismiss).toHaveCSS("background-color", selectedFill);
+    await expect(dismiss).toHaveCSS("background-color", promptFill);
     await expectReadableText(dismiss, paletteFloor);
     await expect(accept).toHaveCSS("background-color", transparent);
-    await oneSelection();
+    await expect(play).toHaveCSS("outline-style", "none");
     await direction("left");
     await expect(accept).toBeFocused();
     await reach(play, "up");
+    await expect(play).toHaveCSS("outline-style", "solid");
     await expect(accept).toHaveCSS("background-color", transparent);
     await expect(dismiss).toHaveCSS("background-color", transparent);
   }

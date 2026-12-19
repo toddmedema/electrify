@@ -7,10 +7,9 @@ declare global {
   }
 }
 
-test("paused insights refresh customer programs and keep chart zoom after a palette change", async ({
+test("paused insights refresh customer programs and keep chart zoom after reopening", async ({
   page,
 }, testInfo) => {
-  await page.emulateMedia({ colorScheme: "light" });
   await page.addInitScript(() => {
     localStorage.clear();
     localStorage.setItem("insightsLayers", JSON.stringify(["supplyDemand"]));
@@ -77,8 +76,9 @@ test("paused insights refresh customer programs and keep chart zoom after a pale
   };
   await zoom();
   const zoomedSpan = await span();
-  await page.emulateMedia({ colorScheme: "dark" });
-  await expect(page.locator("html")).toHaveAttribute("data-theme", "dark");
+  await page.keyboard.press("Escape");
+  await expect(insights).toHaveCount(0);
+  await openPane(insights, insightsButton);
   expect(await span()).toBe(zoomedSpan);
   await zoom();
   await page.mouse.move(0, 0);

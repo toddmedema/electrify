@@ -4,6 +4,8 @@ import scenarios from "../site/scenarios.json";
 import { expect, test } from "./fixtures";
 import { openBuild, openPane, selectOwnedProjectSite } from "./layout";
 
+const theme = "dark";
+
 // The longest challenge and campaign headings stress wrapping in the shared template.
 const responsiveSlugs = new Set([
   "sudden-nuclear-shutdown",
@@ -14,8 +16,8 @@ const responsiveSlugs = new Set([
 test.describe("scenario pages without JavaScript", () => {
   test.use({ javaScriptEnabled: false });
 
-  for (const theme of ["light", "dark"] as const) {
-    test(`About opens the complete scenario directory in ${theme} mode @minimum-phone`, async ({
+  test.describe(() => {
+    test(`About opens the complete scenario directory @minimum-phone`, async ({
       page,
     }, info) => {
       await page.emulateMedia({ colorScheme: theme });
@@ -31,7 +33,6 @@ test.describe("scenario pages without JavaScript", () => {
       ).toBeLessThanOrEqual(page.viewportSize()!.width);
       if (
         process.env.REVIEW_SCREENSHOT_DIR &&
-        theme === "light" &&
         info.project.name === "desktop-chromium"
       ) {
         await page.screenshot({
@@ -58,21 +59,21 @@ test.describe("scenario pages without JavaScript", () => {
       }
     });
 
-    test(`static scenario links and primary actions keep readable labels in ${theme} @phone @minimum-phone`, async ({
+    test(`static scenario links and primary actions keep readable labels @phone @minimum-phone`, async ({
       page,
     }) => {
       await page.emulateMedia({ colorScheme: theme });
       await page.goto("/scenarios.html");
       const primary = page.locator(".hero .button--primary");
       const play = page.getByRole("link", { name: "Play", exact: true });
-      const blue = theme === "light" ? "rgb(0, 132, 248)" : "rgb(98, 155, 225)";
+      const blue = "rgb(98, 155, 225)";
       for (const action of [play, primary]) {
         await expect(action).toHaveCSS("background-color", blue);
         await expectReadableText(action);
         await action.hover();
         await expect(action).toHaveCSS(
           "background-color",
-          theme === "light" ? "rgb(21, 101, 192)" : "rgb(184, 221, 250)",
+          "rgb(184, 221, 250)",
         );
         await expectReadableText(action);
         await page.mouse.move(0, 0);
@@ -108,18 +109,13 @@ test.describe("scenario pages without JavaScript", () => {
       );
     });
 
-    // Verify every authored page in light mode. Sample the shared styling in dark
-    // mode and at the minimum width without repeating every document journey.
+    // Verify each authored page; use the shared template fixtures at minimum width.
     for (const scenario of scenarios) {
       const responsive = responsiveSlugs.has(scenario.slug);
-      if (theme === "dark" && !responsive) continue;
       const tags = responsive ? ["@minimum-phone"] : [];
-      if (theme === "dark" && scenario.slug === "deep-freeze")
-        tags.push("@phone");
+      if (scenario.slug === "deep-freeze") tags.push("@phone");
       const tag = tags.length ? ` ${tags.join(" ")}` : "";
-      test(`${scenario.slug} is readable in ${theme} mode${tag}`, async ({
-        page,
-      }, info) => {
+      test(`${scenario.slug} is readable${tag}`, async ({ page }, info) => {
         await page.emulateMedia({ colorScheme: theme });
         await page.goto("/scenarios.html");
         await page
@@ -162,8 +158,7 @@ test.describe("scenario pages without JavaScript", () => {
         if (
           process.env.REVIEW_SCREENSHOT_DIR &&
           scenario.scenarioId === 107 &&
-          ((theme === "light" && info.project.name === "desktop-chromium") ||
-            (theme === "dark" && info.project.name === "mobile-390px"))
+          ["desktop-chromium", "mobile-390px"].includes(info.project.name)
         ) {
           await page.evaluate(() =>
             window.scrollTo({ top: 0, behavior: "instant" }),
@@ -184,7 +179,7 @@ test.describe("scenario pages without JavaScript", () => {
         await expect(page).toHaveURL(/\/scenarios\.html$/);
       });
     }
-  }
+  });
 });
 
 test("a landing page opens its challenge details @phone", async ({ page }) => {
@@ -213,7 +208,7 @@ for (const { id, symbol, theme } of [
   { id: 108, symbol: "€", theme: "light" },
   { id: 115, symbol: "₹", theme: "dark" },
 ]) {
-  test(`scenario ${id} uses local currency for cash, prices and rates in ${theme}${id === 115 ? " @minimum-phone" : ""}`, async ({
+  test(`scenario ${id} uses local currency for cash, prices and rates${id === 115 ? " @minimum-phone" : ""}`, async ({
     page,
   }) => {
     await page.addInitScript((mode) => {

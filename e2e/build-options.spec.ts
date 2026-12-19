@@ -20,6 +20,8 @@ import {
   regionalProjectSites,
 } from "../src/helpers/RegionalMap";
 
+const theme = "dark";
+
 /**
  * Ordinary land Across the Valley starts with: wired, vacant, and open to any general
  * technology. The board places Burlington's plants from the run's seed, so every run pins it.
@@ -316,7 +318,7 @@ for (const theme of ["dark"] as const) {
   });
 }
 
-for (const theme of ["light", "dark"] as const) {
+test.describe(() => {
   for (const [scenarioId, place] of [
     [103, "Pittsburgh"],
     [108, "Madrid"],
@@ -325,9 +327,6 @@ for (const theme of ["light", "dark"] as const) {
     test(`geothermal stays disabled without sites in ${place} in ${theme}`, async ({
       page,
     }, info) => {
-      test.skip(
-        theme === "dark" && (scenarioId !== 116 || !!info.project.use.hasTouch),
-      );
       await page.addInitScript((mode) => {
         localStorage.setItem("theme", mode);
         localStorage.setItem("audioEnabled", "false");
@@ -587,7 +586,7 @@ for (const theme of ["light", "dark"] as const) {
         ).toBeEnabled();
     });
   }
-}
+});
 
 async function startCompactBuildScenario(page: Page, theme: "light" | "dark") {
   await page.addInitScript((mode) => {
@@ -599,7 +598,7 @@ async function startCompactBuildScenario(page: Page, theme: "light" | "dark") {
   await openFleet(page);
 }
 
-for (const theme of ["light", "dark"] as const) {
+test.describe(() => {
   test(`generator charts show monthly output in ${theme} @minimum-phone`, async ({
     page,
   }, testInfo) => {
@@ -776,9 +775,7 @@ for (const theme of ["light", "dark"] as const) {
           ),
         );
         expect(strokes.every((stroke) => stroke === strokes[0])).toBe(true);
-        expect(strokes[0]).toBe(
-          theme === "light" ? "rgb(84, 110, 122)" : "rgb(154, 169, 186)",
-        );
+        expect(strokes[0]).toBe("rgb(185, 201, 221)");
         // Inspect a chart before comparing and sorting, as a player can in this journey.
         const hydroOutput = cards
           .filter({
@@ -929,8 +926,7 @@ for (const theme of ["light", "dark"] as const) {
       });
       if (
         process.env.REVIEW_SCREENSHOT_DIR &&
-        ((theme === "light" && testInfo.project.name === "desktop-chromium") ||
-          (theme === "dark" && testInfo.project.name === "mobile-390px"))
+        ["desktop-chromium", "mobile-390px"].includes(testInfo.project.name)
       ) {
         await detailCard.scrollIntoViewIfNeeded();
         await page.screenshot({
@@ -997,7 +993,7 @@ for (const theme of ["light", "dark"] as const) {
       await expect(cards).toHaveCount(0);
     }
   });
-}
+});
 
 for (const theme of ["light"] as const) {
   test(`battery metrics in ${theme}`, async ({ page }, testInfo) => {
