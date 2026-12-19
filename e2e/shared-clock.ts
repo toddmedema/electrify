@@ -16,7 +16,9 @@ export function observeRunningClocks(pages: Page[]) {
             !!document
               .querySelector("#multiplayer-interruption-title")
               ?.getClientRects().length ||
-            /disconnected|catch up/i.test(description);
+            /catch up/i.test(description) ||
+            (resume &&
+              !document.querySelector('[data-multiplayer-connected="true"]'));
           if (blocked) return { speed: description };
           if (!resume)
             return { speed: clock.getAttribute("data-active-speed") };

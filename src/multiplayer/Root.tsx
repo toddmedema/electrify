@@ -704,6 +704,17 @@ export default function MultiplayerRoot() {
           />
         </Suspense>
       )}
+      {/* Pause reasons can outlive a disconnect. Expose current membership separately. */}
+      {state.view && (
+        <span
+          hidden
+          data-multiplayer-connected={
+            !interrupted &&
+            !state.waitingForHost &&
+            state.view.disconnected.length === 0
+          }
+        />
+      )}
       <HostConnectionWarning
         open={interrupted && !appDialogOpen}
         endReason={endReason}
