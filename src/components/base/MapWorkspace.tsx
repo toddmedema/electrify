@@ -9,7 +9,7 @@ import { SIDE_TOOL_MIN_WIDTH, useWorkspaceLayout } from "../../WorkspaceLayout";
 import { BuildForecastProvider } from "./BuildForecast";
 import PlanningBar from "./PlanningBar";
 import GameAppBar from "./GameAppBar";
-import Navigation, { gameToolForCard, HeaderTools } from "./Navigation";
+import Navigation, { gameToolForCard } from "./Navigation";
 import { GAME_TOOLS, type GameTool, type MapPanelView } from "./GameNavigation";
 import {
   GameToolMemoryContext,
@@ -511,9 +511,6 @@ export default function MapWorkspace({
                 className="gameWorkspace"
                 data-map-workspace="true"
                 data-persistent-map="true"
-                data-mission-overlay={
-                  windows.length === 0 && !building && !projectCoversTool
-                }
                 data-desktop-map={desktopMap || undefined}
                 data-map-windows={floating || undefined}
                 data-compact-dock={effectiveWidth < 700}
@@ -530,15 +527,11 @@ export default function MapWorkspace({
                 }}
               >
                 <GameAppBar
-                  scenarioOpen={visiblePanels.includes("SCENARIO")}
-                  onCloseScenario={() => close("SCENARIO", false)}
                   beforeOpenInsights={closeProjectForInsights}
-                  eventStatus={
-                    <HeaderTools
-                      openTools={visiblePanels}
-                      onToggle={toggleTool}
-                    />
-                  }
+                  headerTools={{
+                    openTools: visiblePanels,
+                    onToggle: toggleTool,
+                  }}
                 />
                 <PlanningBar
                   busy={projectBusy}

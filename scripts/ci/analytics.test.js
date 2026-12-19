@@ -345,7 +345,7 @@ test("a stalled local runtime does not delay game document startup", async (t) =
   await new Promise((resolve) => setImmediate(resolve));
   assert.notEqual(dom.window.document.readyState, "loading");
   assert.ok(dom.window.document.documentElement.classList.contains("js"));
-  assert.equal(dom.window.document.documentElement.dataset.theme, "light");
+  assert.equal(dom.window.document.documentElement.dataset.theme, "dark");
   assert.ok(dom.window.document.querySelector("#root"));
   assert.equal(dom.window.electrifyAnalytics, undefined);
   release();

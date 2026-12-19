@@ -1,3 +1,4 @@
+import { scenarioEventDetailsReady } from "../../data/ScenarioEventDetailsCopy";
 import {
   hasUtilityMarket,
   marketUtility,
@@ -32,6 +33,13 @@ import {
   scenarioRuleForecastOccurrences,
 } from "../../helpers/ScenarioRuleRuntime";
 
+import {
+  scenarioChoiceDetail,
+  scenarioEventDetail,
+  scenarioLoadDetail,
+  scenarioRuleEventDetail,
+} from "./ScenarioEventDetails";
+
 export interface UpcomingStoryEventType {
   key: string;
   startsMinute?: number;
@@ -39,6 +47,7 @@ export interface UpcomingStoryEventType {
   label: string;
   title?: string;
   message: string;
+  detail?: string;
   concept?: ConceptNameType;
   importance?: GameEventImportanceType;
   actionTarget?: StoryActionTargetType;
@@ -47,8 +56,8 @@ export interface UpcomingStoryEventType {
 let upcomingCache:
   { key: string; events: UpcomingStoryEventType[] } | undefined;
 const NO_UPCOMING: UpcomingStoryEventType[] = [];
-// The result depends only on the game, and store state is immutable, so the same game object
-// always has the same answer; this skips rebuilding the key for each subscriber on each tick.
+// Optional copy can arrive on a later mission entry, even with the same game.
+let lastReady = scenarioEventDetailsReady();
 let lastGame: AppStateType["game"] | undefined;
 let lastEvents: UpcomingStoryEventType[] | undefined;
 
@@ -57,6 +66,12 @@ export function selectUpcomingStoryEvents(
   state: AppStateType,
 ): UpcomingStoryEventType[] {
   const game = state.game;
+  const ready = scenarioEventDetailsReady();
+  if (ready !== lastReady) {
+    lastReady = ready;
+    lastGame = undefined;
+    upcomingCache = undefined;
+  }
   if (game === lastGame && lastEvents) return lastEvents;
   const events = computeUpcomingStoryEvents(state);
   lastGame = game;
@@ -77,6 +92,10 @@ function upcomingUtilityEvents(game: GameType): UpcomingStoryEventType[] {
     key: `utility:purchase:${change.utility}:${change.year}`,
     ...dated((change.year - game.startingYear) * 12 * MINUTES_PER_MONTH),
     title: `${change.utility} power purchases change`,
+    detail: scenarioEventDetail(
+      `utility:purchase:${change.utility}:${change.year}`,
+      "forecast",
+    ),
     message: `${change.contracts
       .map((source) =>
         source.nominalW === 0
@@ -222,6 +241,7 @@ function computeUpcomingStoryEvents(
     const date = getDateFromMinute(event.startsMinute, game.startingYear);
     return {
       ...event,
+      detail: scenarioRuleEventDetail(event.key, rules, "forecast"),
       label: `Expected ${date.month} ${date.year}`,
     };
   });
@@ -253,6 +273,7 @@ function computeUpcomingStoryEvents(
           ? "Decision required · Paused"
           : `Decision · ${date.month} ${date.year}`,
       title: choice.title,
+      detail: scenarioChoiceDetail(choice, "forecast"),
       message: choice.automatic
         ? `This will resolve automatically: ${free.label}. ${free.description}`
         : choice.prompt,
@@ -274,6 +295,7 @@ function computeUpcomingStoryEvents(
       startsMinute,
       label: `Expected ${date.month} ${date.year}`,
       title: `${addition.label} coming online`,
+      detail: scenarioLoadDetail(addition.id, rules),
       message: "Demand rising as new load connects.",
       concept: "demand",
       importance: "NOTABLE",

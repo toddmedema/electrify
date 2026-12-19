@@ -106,7 +106,12 @@ Examples:
   debug UI, and unrelated windows. Keep them in a temporary location and use GitHub CLI 2.99 or
   newer to upload them with `gh pr create --attach`, `gh pr edit --attach`, or
   `gh pr comment --attach`. Remove the files after a successful upload. Non-UI changes do not need
-  screenshots. If you cannot capture or upload, say so in the PR description and tell the user.
+  screenshots.
+- For an existing PR, use `npm run shot -- --pr NUMBER` in an interactive terminal and inspect
+  the printed PNGs before answering the upload prompt. For capture alone use `--local`. Both
+  build this checkout without a preview server. Follow [PR screenshots](docs/development-workflow.md#pr-screenshots)
+  if a step fails. Verify the embeds. Never commit review images or push temporary workflows.
+  Report any remaining capture or upload failure in the PR and chat.
 
 ## Repository map
 

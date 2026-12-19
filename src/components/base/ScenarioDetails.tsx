@@ -55,6 +55,13 @@ import {
   subscribeProjection,
 } from "./DeferredProjection";
 
+const SCORE_POINT_TOOLTIP = {
+  outside: true,
+  hideForecastNotes: true,
+  formatValue: (formatted: number | string) =>
+    `${formatted} ${Math.abs(Number(formatted)) === 1 ? "point" : "points"}`,
+};
+
 function useScenarioForecast(
   game: GameType,
   enabled: boolean,
@@ -112,7 +119,21 @@ function ScoreOutlook(props: {
       : game.startingYear * 12 + offset;
     const point = (index: number, value: number, projected: boolean) => {
       const month = first + index;
-      return { month, year: Math.floor((month - 1) / 12), value, projected };
+      const format = projected ? formatForecastNumber : formatScore;
+      const details = () =>
+        Object.entries(projection.breakdowns[index])
+          .map(
+            ([category, points = 0]) =>
+              `${scoreLabel(category)}: ${points > 0 ? "+" : ""}${format(points)}`,
+          )
+          .join("\n");
+      return {
+        month,
+        year: Math.floor((month - 1) / 12),
+        value,
+        projected,
+        details,
+      };
     };
     return [
       ...projection.actual.map((value, i) => point(i, value, false)),
@@ -217,6 +238,7 @@ function ScoreOutlook(props: {
         format={formatScore}
         formatProjected={formatForecastNumber}
         projectedNote="Projected"
+        pointTooltip={SCORE_POINT_TOOLTIP}
         startingYear={game.startingYear}
         domain={domain}
         warningSpans={warningSpans}

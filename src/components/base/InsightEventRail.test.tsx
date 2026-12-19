@@ -1,5 +1,5 @@
 import * as React from "react";
-import { render, screen, waitFor, within } from "@testing-library/react";
+import { act, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import InsightEventRail from "./InsightEventRail";
 
@@ -76,6 +76,7 @@ it("focuses event details and restores the trigger on Escape and Zoom", async ()
               title: "Supply change",
               label: "January 2026",
               message: "Demand rises.",
+              detail: "A server campus connects to the grid.",
             },
           ]}
           activeKey={activeKey}
@@ -88,12 +89,17 @@ it("focuses event details and restores the trigger on Escape and Zoom", async ()
   }
   render(<Rail />);
   const trigger = screen.getByRole("button", { name: /January 2026/ });
-  trigger.focus();
+  expect(trigger).not.toHaveTextContent("A server campus");
+  act(() => trigger.focus());
   await user.keyboard("{Enter}");
   const zoomButton = () =>
     screen.getByRole("button", { name: "Zoom to event" });
   await waitFor(() => expect(zoomButton()).toHaveFocus());
-  expect(screen.getByRole("dialog")).not.toHaveAttribute("tabindex");
+  const dialog = screen.getByRole("dialog");
+  expect(dialog).not.toHaveAttribute("tabindex");
+  expect(dialog).toHaveTextContent(
+    "A server campus connects to the grid. Demand rises.",
+  );
   await user.keyboard("{Escape}");
   expect(trigger).toHaveFocus();
   await user.keyboard("{Enter}");

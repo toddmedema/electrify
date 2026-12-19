@@ -318,6 +318,36 @@ same save, run `node scripts/ci/benchmark-world-advance.js <native-world.json>
 <month>`. The benchmark reserves the local validation slot, alternates three rounds
 of nine requests per mode, and requires identical output checkpoint hashes.
 
+## PR screenshots
+
+For an existing PR, run this in a clean checkout of its pushed head. Replace the PR number,
+scenario, view and selector with the ones under review.
+
+```sh
+npm run shot -- --pr 123 --scenario 103 --view map --clip '#appbar'
+```
+
+This builds the checkout into a temporary directory. Playwright reads the files directly
+without binding a port. The defaults are dark desktop (1280) and phone (390). Use
+`--viewports` and `--theme` to override them. Use an interactive terminal (agents can
+allocate a PTY), inspect every printed PNG, then answer `y` only for suitable images.
+The command rechecks the checkout and PR revision and appends the images to the description
+using GitHub CLI 2.99 or newer. Verify the embeds on GitHub. A partial upload can change the
+description even if the command fails. Check which images landed before retrying.
+
+For uncommitted work, a new PR or noninteractive capture, replace `--pr 123` with `--local`.
+Review the files and use `gh pr create --attach FILE` or `gh pr edit NUMBER --attach FILE`
+once per command with one `--attach` per image. Delete the files after successful upload.
+For quick iterations against a running `npm start`, omit both flags.
+
+`npm run shot:doctor` independently checks loopback, a Chromium screenshot and GitHub CLI
+access. A loopback denial affects the dev server only. If Chromium is missing, run
+`npx playwright install chromium`. If macOS denies Chromium's Mach port registration
+(`bootstrap_check_in`), use the same command in a local terminal with browser access.
+Network settings alone cannot fix browser launch. If only GitHub CLI access fails, drag
+the reviewed PNGs into the PR description in GitHub's editor, wait for uploads, preview
+and save. Keep the files until the upload succeeds.
+
 ## Browser checks
 
 Run the affected specs for UI flows or layouts. Search `e2e/` for the old controls and reuse

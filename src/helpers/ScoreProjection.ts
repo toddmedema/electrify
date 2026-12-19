@@ -1,5 +1,5 @@
 import { getRateInflationIndex } from "../data/Economy";
-import { MonthlyHistoryType, ScenarioType } from "../Types";
+import { MonthlyHistoryType, ScenarioType, ScoreBreakdownType } from "../Types";
 import { EMPTY_HISTORY, reduceHistories } from "./DateTime";
 import {
   computeScoreBreakdown,
@@ -13,6 +13,8 @@ const TREND_MONTHS = 12;
 export interface ScoreProjectionType {
   /** The score at the end of each completed month, oldest first */
   actual: number[];
+  /** One breakdown per chart point, in actual then projected order. */
+  breakdowns: ScoreBreakdownType[];
   /**
    * The score at the end of each remaining month if the recent pace holds, starting with the
    * month after the last completed one. Empty once the term is over.
@@ -46,6 +48,12 @@ export function projectScore(
   const summary: MonthlyHistoryType = { ...EMPTY_HISTORY };
   const revenues: number[] = [];
   const actual: number[] = [];
+  const breakdowns: ScoreBreakdownType[] = [];
+  function score(month: MonthlyHistoryType, sales: number) {
+    const breakdown = computeScoreBreakdown(scenario, month, sales);
+    breakdowns.push(breakdown);
+    return totalScore(breakdown);
+  }
   let revenue = 0;
   for (let i = history.length - 1; i >= 0; i--) {
     const month = history[i];
@@ -59,7 +67,7 @@ export function projectScore(
       );
     revenue += deflated;
     revenues.push(deflated);
-    actual.push(totalScore(computeScoreBreakdown(scenario, summary, revenue)));
+    actual.push(score(summary, revenue));
   }
 
   const window = history.slice(0, TREND_MONTHS);
@@ -86,19 +94,12 @@ export function projectScore(
       kgco2e: summary.kgco2e + kgco2e * ahead,
       netWorth: summary.netWorth + netWorthSlope * ahead,
     };
-    projected.push(
-      totalScore(
-        computeScoreBreakdown(
-          scenario,
-          future,
-          revenue + monthlyRevenue * ahead,
-        ),
-      ),
-    );
+    projected.push(score(future, revenue + monthlyRevenue * ahead));
   }
 
   return {
     actual,
+    breakdowns,
     projected,
     final: projected[projected.length - 1] ?? actual[actual.length - 1],
   };

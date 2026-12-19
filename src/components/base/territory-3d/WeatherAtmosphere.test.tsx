@@ -194,3 +194,31 @@ it("blends broken cloud, overcast and mixed precipitation on the same drift laye
   expect(opacity("snow")).toBeGreaterThan(opacity("banks"));
   expect(opacity("rain")).toBe(0);
 });
+
+it("skips the atmosphere only when every Low layer is clear", () => {
+  const clear = {
+    rain: 0,
+    snowfall: 0,
+    cloud: 0,
+    wind: 0.3,
+    waterLevel: 0.5,
+    snowpack: 0,
+  };
+  const atmosphere = (wind: number, highQuality = false) => (
+    <WeatherAtmosphere
+      highQuality={highQuality}
+      weather={{ ...clear, wind }}
+      motion={{ allowed: true, rate: 1 }}
+    />
+  );
+  const { container, rerender } = render(atmosphere(clear.wind));
+  // eslint-disable-next-line testing-library/no-container, testing-library/no-node-access
+  const world = container.querySelector(".territoryMapWeather");
+  expect(world).toHaveAttribute("data-weather-clear");
+  rerender(atmosphere(0.5));
+  expect(world).not.toHaveAttribute("data-weather-clear");
+  rerender(atmosphere(clear.wind));
+  expect(world).toHaveAttribute("data-weather-clear");
+  rerender(atmosphere(clear.wind, true));
+  expect(world).not.toHaveAttribute("data-weather-clear");
+});

@@ -254,7 +254,12 @@ it("keeps the completed outlook while updating and replaces it when ready", () =
     .mockImplementation(() => undefined);
   const scoreProjection = jest
     .spyOn(ScenarioOutlook, "scenarioScoreProjection")
-    .mockReturnValue({ actual: [200], projected: [400], final: 400 });
+    .mockReturnValue({
+      actual: [200],
+      projected: [400],
+      breakdowns: [{ service: 200 }, { service: 400 }],
+      final: 400,
+    });
   const view = renderDetails(game);
   const outlook = screen.getByRole("region", { name: "Score outlook" });
   const chart = within(outlook).getByRole("img", { name: /Chart of score/ });
@@ -272,6 +277,7 @@ it("keeps the completed outlook while updating and replaces it when ready", () =
     scoreProjection.mockReturnValue({
       actual: [200],
       projected: [],
+      breakdowns: [{ service: 200 }],
       final: 200,
     });
     view.rerender(
@@ -298,6 +304,7 @@ it("keeps the completed outlook while updating and replaces it when ready", () =
     scoreProjection.mockReturnValue({
       actual: [200],
       projected: [600],
+      breakdowns: [{ service: 200 }, { service: 600 }],
       final: 600,
     });
     view.rerender(
@@ -345,6 +352,7 @@ it.each([-198, 198])(
     jest.spyOn(ScenarioOutlook, "scenarioScoreProjection").mockReturnValue({
       actual: [200],
       projected: [200 + change],
+      breakdowns: [{ service: 200 }, { service: 200 + change }],
       final: 200 + change,
     });
     jest.spyOn(MissionProjection, "projectMission").mockReturnValue({

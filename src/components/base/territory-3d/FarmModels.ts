@@ -262,7 +262,7 @@ function tree(
 
 function field(
   floor: MeshBuilder,
-  relief: MeshBuilder,
+  relief: MeshBuilder | undefined,
   { bounds, crop, accessAtFarEnd }: FarmField,
   marginColor?: RGB,
   contacts?: MeshBuilder,
@@ -272,7 +272,7 @@ function field(
     depth = south - north;
   if (crop === "orchard" || crop === "pasture") {
     groundRect(floor, ...bounds, crops[crop]);
-    if (crop === "orchard") {
+    if (crop === "orchard" && relief) {
       for (let row = 0; row < 4; row++)
         for (let column = 0; column < 3; column++)
           tree(
@@ -428,7 +428,7 @@ function farmhouse(builder: MeshBuilder, x: number, z: number) {
 
 export function buildFarms(
   floor: MeshBuilder,
-  relief: MeshBuilder,
+  relief: MeshBuilder | undefined,
   layout: number,
   clear: number,
   marginColor?: RGB,
@@ -445,12 +445,15 @@ export function buildFarms(
     const yard: Parcel = [x - 0.069, z - 0.048, x + 0.079, z + 0.048];
     if (clearsPad(yard, clear)) {
       groundRect(floor, ...yard, gravel);
-      farmhouse(relief, x, z);
-      hasRelief = true;
+      if (relief) {
+        farmhouse(relief, x, z);
+        hasRelief = true;
+      }
     }
   }
   for (const [x, z] of trees)
     if (
+      relief &&
       clearsPad(
         [x - TREE_RADIUS, z - TREE_RADIUS, x + TREE_RADIUS, z + TREE_RADIUS],
         clear,
@@ -463,7 +466,7 @@ export function buildFarms(
     const { track, verge, scrub } = farmMargins[layout];
     strip(floor, track, trackEarth, clear);
     strip(floor, verge, marginColor, clear);
-    if (hasRelief)
+    if (relief && hasRelief)
       for (const plant of scrub) shrub(relief, plant, marginColor, clear);
   }
 }

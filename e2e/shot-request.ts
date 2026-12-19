@@ -7,6 +7,7 @@ export interface ShotRequest {
   marketing?: boolean;
   /** Origin of the app to photograph. */
   baseURL: string;
+  buildDir?: string;
   /** Route to open, such as "/?scenario=108" or "/manual". */
   route: string;
   /** Start the game from the route and open `view`; false photographs the route as loaded. */

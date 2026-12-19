@@ -159,7 +159,7 @@ export function TutorialMapZoomPrompt(): React.JSX.Element {
     <TutorialPrompt
       text={useMapPointerText(
         "Pinch to zoom in and out.",
-        "Scroll to zoom in and out.",
+        "Pinch to zoom in and out, or scroll with the mouse wheel.",
       )}
       controllerText="The map fits the screen, so there's nothing to zoom. Select Next when you're ready."
     />

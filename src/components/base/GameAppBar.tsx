@@ -1,3 +1,4 @@
+import { HeaderTools, type HeaderToolsProps } from "./Navigation";
 import { tutorialPresentation } from "../tutorials/Presentation";
 import { CouchPlayerText } from "../../couch/PlayerColor";
 import { useMoney } from "./CurrencyContext";
@@ -66,7 +67,6 @@ import {
   UpcomingStoryEventType,
 } from "../views/StoryEventSelectors";
 import { getDesktop, isDesktopApp } from "../../Desktop";
-import { useDesktopState } from "../../DesktopState";
 import { restoreMenuFocus } from "./useMenuKeys";
 import { createSelector } from "@reduxjs/toolkit";
 import GameMenu from "./GameMenu";
@@ -133,7 +133,6 @@ export interface DispatchProps {
   onEvidenceAcknowledged?: (request: EvidenceRequestType) => void;
   onManual: () => void;
   onSettings: () => void;
-  onAchievements?: () => void;
   onSavedGames?: () => void;
   onSpeedChange: (speed: SpeedType) => void;
   onNextTutorial: (scenarioId: number) => void;
@@ -143,9 +142,7 @@ export interface DispatchProps {
 }
 
 export interface Props extends StateProps, DispatchProps {
-  eventStatus?: React.ReactNode;
-  scenarioOpen?: boolean;
-  onCloseScenario?: () => void;
+  headerTools?: HeaderToolsProps;
   beforeOpenInsights?: (dated: boolean) => void;
 }
 
@@ -225,7 +222,6 @@ export function upcomingMonthProfit(game: GameType): number {
 
 export function GameAppBar(props: Props) {
   const { formatMoneyStable, formatForecastMoney } = useMoney();
-  const steamAvailable = useDesktopState()?.steam.available;
   const {
     evidenceRequest,
     facilityDragActive,
@@ -406,11 +402,6 @@ export function GameAppBar(props: Props) {
         >
           Settings
         </Button>
-        {!steamAvailable && (
-          <Button size="large" onClick={props.onAchievements}>
-            Achievements
-          </Button>
-        )}
         {!inMultiplayer && (
           <Button size="large" onClick={props.onSavedGames}>
             Saved games
@@ -481,8 +472,6 @@ export function GameAppBar(props: Props) {
       onSettings,
       props.onSavedGames,
       inMultiplayer,
-      props.onAchievements,
-      steamAvailable,
       onNextTutorial,
       props.onFeedback,
       game.scenarioId,
@@ -521,18 +510,18 @@ export function GameAppBar(props: Props) {
         onEvidence={onEvidence}
       />
       {/* Tutorials have no term goal to track; their own HUD carries the objective. */}
-      {!isTutorial && !couchSeat && (
+      {!isTutorial && !couchSeat ? (
         <MissionSummary
           game={game}
           gridSupplyRiskVisible
           upcoming={props.upcomingEvents}
           activeEvents={activeEvents}
           onEvidence={onEvidence}
-          scenarioOpen={props.scenarioOpen}
-          onCloseScenario={props.onCloseScenario}
+          headerTools={props.headerTools}
         />
+      ) : (
+        props.headerTools && <HeaderTools {...props.headerTools} />
       )}
-      {props.eventStatus}
     </div>
   );
 
@@ -729,9 +718,6 @@ const mapDispatchToProps = (dispatch: AppDispatch): DispatchProps => {
     },
     onSettings: () => {
       dispatch(navigate("SETTINGS"));
-    },
-    onAchievements: () => {
-      dispatch(navigate("ACHIEVEMENTS"));
     },
     onSavedGames: () => {
       dispatch(navigate("SAVED_GAMES"));
