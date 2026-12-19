@@ -26,7 +26,7 @@ export default function StoryEventCard({
       heading={event.title}
       meta={event.label}
     >
-      {event.message}
+      {event.detail ? `${event.detail} ${event.message}` : event.message}
     </EventCard>
   );
 }

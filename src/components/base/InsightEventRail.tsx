@@ -152,7 +152,11 @@ export default function InsightEventRail(props: Props): React.JSX.Element {
                 <Typography variant="caption" color="textSecondary">
                   {selected.label}
                 </Typography>
-                <Typography variant="body2">{selected.message}</Typography>
+                <Typography variant="body2">
+                  {selected.detail
+                    ? `${selected.detail} ${selected.message}`
+                    : selected.message}
+                </Typography>
                 <Button
                   size="small"
                   variant="outlined"

@@ -1,4 +1,4 @@
-import { act, render, screen } from "@testing-library/react";
+import { act, render, screen, within } from "@testing-library/react";
 import { Provider } from "react-redux";
 import * as Globals from "../../Globals";
 import { store } from "../../Store";
@@ -15,6 +15,19 @@ import { createGame } from "../../testing/Simulator";
 import { AppStateType } from "../../Types";
 import { getDateFromMinute, MINUTES_PER_MONTH } from "../../helpers/DateTime";
 import { selectUpcomingStoryEvents } from "./StoryEventSelectors";
+
+jest.mock("../../data/ScenarioEventDetailsCopy", () => ({
+  SCENARIO_EVENT_DETAILS: {
+    "story:107:texas-deep-freeze:uri": {
+      body: "Arctic air settled over Texas.",
+      forecast: "An Arctic front is expected to reach Texas.",
+    },
+    "story:107:texas-deep-freeze:winterization":
+      "Plant crews made an emergency winter plan.",
+    "story:107:texas-deep-freeze:winterization:winterize":
+      "The board sent crews to retrofit its plants.",
+  },
+}));
 
 test("FAST presents a bounded rail snapshot while evidence and incidents update immediately", () => {
   const game = createGame({ scenarioId: 106 });
@@ -201,5 +214,80 @@ test("keeps the narrow history fallback focusable after acknowledging a missing 
     view.unmount();
     store.dispatch(quit());
     layout.mockRestore();
+  }
+});
+
+test("shows scenario causes beside unchanged messages in Events, not in routine history", () => {
+  const cause = "Arctic air settled over Texas.";
+  const outcome = "The board sent crews to retrofit its plants.";
+  const key = "story:107:texas-deep-freeze:uri";
+  const choice = "story:107:texas-deep-freeze:winterization";
+  const game = createGame({ scenarioId: 107, seed: 321 });
+  const state = { game, ui: initialUI } as AppStateType;
+  const upcoming = selectUpcomingStoryEvents(state).find(
+    (event) => event.key === key,
+  )!;
+  expect(upcoming.message).not.toContain(cause);
+  expect(upcoming.detail).toBe("An Arctic front is expected to reach Texas.");
+  expect(
+    selectUpcomingStoryEvents(state).find((event) => event.key === choice)
+      ?.detail,
+  ).toBeUndefined();
+  const occurrence = {
+    key,
+    definitionId: "texas-deep-freeze:uri",
+    startsMinute: upcoming.startsMinute!,
+    endsMinute: upcoming.startsMinute! + MINUTES_PER_MONTH,
+    attributes: {},
+    effects: {},
+    title: upcoming.title,
+    message: "The plants have lost output.",
+  };
+  const choiceOccurrence = {
+    ...occurrence,
+    key: choice,
+    startsMinute: 37 * MINUTES_PER_MONTH,
+    endsMinute: 37 * MINUTES_PER_MONTH,
+    attributes: { scenarioChoice: true, choice: "winterize" },
+  };
+  game.date = getDateFromMinute(occurrence.startsMinute, game.startingYear);
+  game.worldEvents.active = [occurrence];
+  game.worldEvents.occurrences = [occurrence, choiceOccurrence];
+  game.eventLog = [
+    {
+      id: 2,
+      kind: "WORLD_EVENT",
+      label: "Jan 2024",
+      title: "Prepare for the deep freeze",
+      message: "Winterization started.",
+      storyPhaseKey: choice,
+    },
+    {
+      id: 1,
+      kind: "FUEL_PRICE",
+      label: "Jan 2024",
+      title: "Fuel prices",
+      message: "Gas prices fell.",
+    },
+  ];
+  store.dispatch(resume(game));
+  store.dispatch(loaded());
+  const view = render(
+    <Provider store={store}>
+      <EventLogContainer />
+    </Provider>,
+  );
+  try {
+    const ongoing = screen.getByRole("region", { name: "Ongoing events" });
+    expect(ongoing).toHaveTextContent(cause + " The plants have lost output.");
+    const history = screen.getByRole("region", { name: "Event history" });
+    expect(history).toHaveTextContent(outcome + " Winterization started.");
+    expect(within(history).getByText("Gas prices fell.")).toBeVisible();
+    expect(store.getState().game.eventLog[0].message).toBe(
+      "Winterization started.",
+    );
+  } finally {
+    view.unmount();
+    store.dispatch(quit());
   }
 });

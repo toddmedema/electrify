@@ -76,6 +76,40 @@ for (const theme of ["light", "dark"] as const) {
   });
 }
 
+test("Carbon Fee Events explains the law without giving the live result early @phone @minimum-phone", async ({
+  page,
+}, info) => {
+  await page.addInitScript(
+    (theme) => {
+      localStorage.setItem("theme", theme);
+      localStorage.setItem("audioEnabled", "false");
+    },
+    info.project.use.hasTouch ? "dark" : "light",
+  );
+  await page.goto("/?scenario=100");
+  await page.getByRole("button", { name: "Start game", exact: true }).click();
+  const log = page.locator(".eventLog");
+  await openPane(
+    log,
+    page.getByRole("button", { name: "Events", exact: true }),
+  );
+  const upcoming = log.getByRole("region", {
+    name: "Upcoming events",
+    exact: true,
+  });
+  const context = upcoming.getByText(
+    "A new state law ties the fee to emissions, which are higher for coal. Coal and gas will cost more to run.",
+    { exact: true },
+  );
+  await expect(context).toBeVisible();
+  await expect(upcoming).not.toContainText("is now in force");
+  await context.scrollIntoViewIfNeeded();
+  await reviewScreenshot(page, {
+    path: info.outputPath("carbon-fee-event-details.png"),
+    animations: "disabled",
+  });
+});
+
 test("Valley Events warns about the final inherited supply cutoff @phone", async ({
   page,
 }) => {

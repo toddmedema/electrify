@@ -13,10 +13,22 @@ import {
   UpcomingStoryEventType,
 } from "./StoryEventSelectors";
 
+import { getScenario } from "../../data/Scenarios";
+import { scenarioRules } from "../../helpers/ScenarioRules";
+import {
+  scenarioHistoryDetails,
+  scenarioRuleEventDetail,
+  scenarioWildfireDetail,
+} from "./ScenarioEventDetails";
+
 const NO_ONGOING: UpcomingStoryEventType[] = [];
 
 export function selectOngoing(state: AppStateType): UpcomingStoryEventType[] {
   const game = state.game;
+  if (game.worldEvents.active.length === 0) return NO_ONGOING;
+  const rules = game.customScenario?.mod
+    ? scenarioRules(getScenario(game.scenarioId, game.customScenario), game)
+    : undefined;
   const ongoing = game.worldEvents.active
     .filter(
       (event) =>
@@ -34,6 +46,9 @@ export function selectOngoing(state: AppStateType): UpcomingStoryEventType[] {
         label: `Through ${through.month} ${through.year}`,
         title: event.title,
         message: event.message!,
+        detail:
+          scenarioRuleEventDetail(event.key, rules) ??
+          scenarioWildfireDetail(game, event),
         concept: event.concept,
         importance: event.importance,
         actionTarget: event.actionTarget,
@@ -91,14 +106,21 @@ export const makeMapStateToProps = () => {
         priorOngoing.length === ongoing.length &&
         priorOngoing.every((event, i) => event.key === ongoing[i].key);
       const ongoingKeys = new Set(ongoing.map((event) => event.key));
+      const events = sameHistory
+        ? presented!.events
+        : game.eventLog.filter(
+            (event) =>
+              !event.storyPhaseKey || !ongoingKeys.has(event.storyPhaseKey),
+          );
       presented = {
         game,
-        events: sameHistory
-          ? presented!.events
-          : game.eventLog.filter(
-              (event) =>
-                !event.storyPhaseKey || !ongoingKeys.has(event.storyPhaseKey),
-            ),
+        events,
+        historyDetails:
+          sameHistory &&
+          previous?.game.worldEvents.occurrences ===
+            game.worldEvents.occurrences
+            ? presented!.historyDetails
+            : scenarioHistoryDetails(game, events),
         ongoing,
         upcoming: selectUpcomingStoryEvents(state),
       };
