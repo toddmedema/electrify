@@ -2219,6 +2219,7 @@ it("keeps drawing Standard after the driver rejects High, then retries on restor
     graphicsQuality: "standard",
     frames: 1,
   });
+  expect([canvas.width, canvas.height]).toEqual([585, 1080]);
   expect(state).toHaveBeenLastCalledWith("ready");
   const linked = gl.createProgram.mock.calls.length;
   renderer.update(instances, { ...high, cameraX: 1 });

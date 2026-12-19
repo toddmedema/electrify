@@ -1758,7 +1758,8 @@ export class MapRenderer {
     // Keep compact Low maps at CSS resolution. The DOM controls and camera
     // projection still use the same CSS coordinates, independent of GL pixels.
     const compactLow =
-      quality !== "high" && Math.min(frame.width, frame.height) <= 600;
+      frame.graphicsQuality !== "high" &&
+      Math.min(frame.width, frame.height) <= 600;
     const maxDpr = compactLow ? 1 : frame.width <= 600 ? 1.5 : 2;
     const deviceDpr = Math.max(0.25, Math.min(frame.dpr || 1, maxDpr));
     const maxPixels = this.software
