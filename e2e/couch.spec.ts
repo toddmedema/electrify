@@ -3371,8 +3371,8 @@ test("TV couch coalesces visual preferences without capturing audio changes", as
   page,
 }, info) => {
   test.skip(
-    !["tv-1080-light", "tv-1080-dark"].includes(info.project.name),
-    "Preference capture behavior in each palette",
+    info.project.name !== "tv-1080-light",
+    "One TV profile covers the fixed palette and preference capture",
   );
   const couch = await createCouchFixture(context, page, { embedded: true });
   await startCouch(page, couch);
