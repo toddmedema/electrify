@@ -56,6 +56,93 @@ it.each([
   expect(geography(id).terrainAt({ q, r })).toBe(expected);
 });
 
+test("Carbon Fee has one continuous delta channel from the Bay to the two rivers", () => {
+  const game = createGame({ scenarioId: 100, seed: 931 });
+  const map = getRegionalGeography(
+    game.location,
+    game.startingYear,
+    game.scenarioId,
+    undefined,
+    game.regionalMapVersion,
+  );
+  const delta = [
+    [{ q: 4, r: -3 }, "ocean"],
+    [{ q: 5, r: -4 }, "river"],
+    [{ q: 6, r: -4 }, "river"],
+    [{ q: 7, r: -4 }, "river"],
+    [{ q: 8, r: -4 }, "river"],
+  ] as const;
+  const fork = delta[delta.length - 1][0];
+  const assertPort = (
+    a: { q: number; r: number },
+    b: { q: number; r: number },
+  ) => {
+    const edge = HEX_NEIGHBORS.findIndex(
+      ([dq, dr]) => a.q + dq === b.q && a.r + dr === b.r,
+    );
+    expect(edge).toBeGreaterThanOrEqual(0);
+    expect(map.waterMaskAt!(a) & (1 << edge)).not.toBe(0);
+    expect(map.waterMaskAt!(b) & (1 << ((edge + 3) % 6))).not.toBe(0);
+  };
+  expect(delta.map(([cell]) => map.terrainAt(cell))).toEqual(
+    delta.map(([, terrain]) => terrain),
+  );
+  for (let i = 1; i < delta.length; i++)
+    assertPort(delta[i - 1][0], delta[i][0]);
+  for (const branch of [
+    [fork, { q: 9, r: -5 }, { q: 10, r: -5 }, { q: 11, r: -6 }],
+    [fork, { q: 8, r: -3 }, { q: 9, r: -3 }, { q: 10, r: -3 }],
+  ]) {
+    expect(branch.map(map.terrainAt)).toEqual(branch.map(() => "river"));
+    for (let i = 1; i < branch.length; i++)
+      assertPort(branch[i - 1], branch[i]);
+  }
+  // The three arms only touch through the junction. Tidal channels do not
+  // become freshwater dam sites or offshore plots.
+  expect(map.waterMaskAt!(fork)).toBe(0b010101);
+  for (const [cell] of delta.slice(1))
+    expect(map.passageOnlyAt!(cell)).toBe(true);
+  const live = regionalMapViews(game).find(
+    ({ tile }) => tile.q === fork.q && tile.r === fork.r,
+  );
+  expect(live?.tile).toMatchObject({ terrain: "river", waterMask: 0b010101 });
+});
+
+test("separate San Francisco river reaches leave at least one tile between them", () => {
+  const map = geography("SF");
+  const key = ({ q, r }: { q: number; r: number }) => `${q}:${r}`;
+  const rivers = new Map(
+    regionalHexes(19)
+      .filter((cell) => map.terrainAt(cell) === "river")
+      .map((cell) => [key(cell), cell]),
+  );
+  const channel = new Map<string, string>();
+  for (const [id, cell] of rivers) {
+    if (channel.has(id)) continue;
+    const pending = [cell];
+    channel.set(id, id);
+    for (const current of pending) {
+      for (const [edge, [dq, dr]] of HEX_NEIGHBORS.entries()) {
+        if (!(map.waterMaskAt!(current) & (1 << edge))) continue;
+        const nextId = key({ q: current.q + dq, r: current.r + dr });
+        const next = rivers.get(nextId);
+        if (!next || channel.has(nextId)) continue;
+        channel.set(nextId, id);
+        pending.push(next);
+      }
+    }
+  }
+  const abutting = [...rivers].flatMap(([id, { q, r }]) =>
+    HEX_NEIGHBORS.flatMap(([dq, dr]) => {
+      const neighbor = key({ q: q + dq, r: r + dr });
+      return rivers.has(neighbor) && channel.get(id) !== channel.get(neighbor)
+        ? [`${id} / ${neighbor}`]
+        : [];
+    }),
+  );
+  expect(abutting).toEqual([]);
+});
+
 test.each([
   [1999, "Karnataka Electricity Board"],
   [2000, "Karnataka Power Transmission Corporation"],
