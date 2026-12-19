@@ -53,6 +53,8 @@ jobs:
         env:
           SHOT_REQUEST: ${{ inputs.request }}
       - uses: actions/upload-artifact@v7
+        # Keep partial captures on failure. Preparation alone writes builds.json.
+        if: "!cancelled() && hashFiles('.tmp/review-shots/*.png') != ''"
         with:
           name: review-shots-${{ github.run_id }}-${{ github.run_attempt }}
           path: .tmp/review-shots/
