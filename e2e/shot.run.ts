@@ -2,6 +2,7 @@ import fs from "node:fs/promises";
 import path from "node:path";
 import { expect, Page, test } from "./fixtures";
 import { openFleet, openMapProjectCatalogue, openPane } from "./layout";
+import { shotAsset } from "./shot-asset";
 import { readShotRequest, ShotRequest } from "./shot-request";
 
 // Runner for `npm run shot`; see scripts/dev/shot.js. It starts the game and opens panes with
@@ -46,6 +47,13 @@ test("capture", async ({ page, colorScheme }, info) => {
     localStorage.setItem("theme", mode);
     localStorage.setItem("audioEnabled", "false");
   }, colorScheme ?? "light");
+  if (request.buildDir) {
+    const root = await fs.realpath(request.buildDir);
+    await page.context().route(request.baseURL + "/**", async (route) => {
+      const url = new URL(route.request().url());
+      return route.fulfill(await shotAsset(root, url));
+    });
+  }
   const response = await page.goto(request.route);
   if (response && response.status() >= 400)
     throw new Error(`${request.route} returned HTTP ${response.status()}`);

@@ -320,78 +320,33 @@ of nine requests per mode, and requires identical output checkpoint hashes.
 
 ## PR screenshots
 
-Try the local preview first. Start `npm start` in the claimed checkout, then run:
+For an existing PR, run this in a clean checkout of its pushed head. Replace the PR number,
+scenario, view and selector with the ones under review.
 
 ```sh
-npm run shot -- --scenario 103 --view map --viewports 1280,390 --clip '#appbar'
+npm run shot -- --pr 123 --scenario 103 --view map --clip '#appbar'
 ```
 
-If this fails, `npm run shot:doctor` tests loopback binding and HTTP, a headless Chromium
-capture, and the GitHub CLI attachment flag and repository API independently. It doesn't
-publish anything or test write access. A missing browser needs `npx playwright install chromium`
-on a machine that can download it. If only GitHub is blocked, keep the local captures.
+This builds the checkout into a temporary directory. Playwright reads the files directly
+without binding a port. The defaults are dark desktop (1280) and phone (390). Use
+`--viewports` and `--theme` to override them. Use an interactive terminal (agents can
+allocate a PTY), inspect every printed PNG, then answer `y` only for suitable images.
+The command rechecks the checkout and PR revision and appends the images to the description
+using GitHub CLI 2.99 or newer. Verify the embeds on GitHub. A partial upload can change the
+description even if the command fails. Check which images landed before retrying.
 
-### Local Codex sessions
+For uncommitted work, a new PR or noninteractive capture, replace `--pr 123` with `--local`.
+Review the files and use `gh pr create --attach FILE` or `gh pr edit NUMBER --attach FILE`
+once per command with one `--attach` per image. Delete the files after successful upload.
+For quick iterations against a running `npm start`, omit both flags.
 
-For a trusted local CLI session, install the optional [screenshot profile](../scripts/dev/electrify-shots.config.toml)
-once, then start Codex from the repo with that profile. Check an existing profile before replacing it.
-
-```sh
-cp -n scripts/dev/electrify-shots.config.toml "${CODEX_HOME:-$HOME/.codex}/electrify-shots.config.toml"
-codex --profile electrify-shots
-```
-
-The profile uses Codex CLI 0.167.0 syntax. It keeps workspace-write and enables the network proxy for loopback and listed GitHub
-hosts. It doesn't change other sessions or override managed policy. Install dependencies
-and Chromium before switching profiles. If a download redirects to a blocked storage host,
-use the connector instead of allowing arbitrary domains. Run the doctor inside the new
-session. macOS can still deny Chromium startup even when loopback works. Use the hosted path
-immediately if the session can't launch a browser, bind locally, or change profiles.
-
-### Hosted capture
-
-Use [PR screenshots](../.github/workflows/review-shots.yml) with the **run ID** of the PR's
-Test Code workflow as `after`. For comparisons, add the Test Code run for the base revision as
-`before`. The job refuses a run from another workflow or one built from a fork, because a
-fork's `web-renderer` bundle is the contributor's code, and it checks every run before it
-downloads any. It records each run's head SHA in the job summary and `builds.json`; confirm
-that SHA is the revision you mean. The build job uploads the artifact before the test shards
-finish and keeps it for two days. If it expired, rerun the matching build and verify its SHA.
-Never substitute a different revision.
-
-Pass one JSON string as the `request` input through Actions → PR screenshots → Run workflow,
-`workflow_call`, or the CLI. Replace the example IDs with the two run IDs.
-
-```sh
-gh workflow run review-shots.yml -f request='{"before":50251850173,"after":50405284881,"scenario":103,"view":"map","clip":"#appbar","delay":1500}'
-gh run list --workflow review-shots.yml --limit 5
-gh run download CAPTURE_RUN_ID --pattern 'review-shots-*' --dir .tmp/review
-```
-
-If the CLI is offline, use the Actions UI on the default branch and download the artifact
-from the run summary. The run IDs select the existing PR and base builds. No new build or
-push is needed while those artifacts are available. Never create a screenshot branch or
-commit a request file, temporary workflow or review PNGs. If dispatch is unavailable,
-report the blocker in the PR and chat.
-
-The job serves each downloaded build on an isolated loopback port and runs `npm run shot`.
-Use the same options as the local command, choosing from `scenario`, `view`, `url` (an app
-route such as `/`), `clip`, `theme`, `viewports` and `delay`. Defaults are 1280 and 390 px
-in light mode. Limit each build to six width/theme pairs. Use only public game states.
-Runs start fresh games, so weather and financial figures may differ. A clip must exist on
-both builds. Omit it when a control moved outside its old container.
-
-### Attach the results
-
-The seven-day artifact contains the request and PNGs named by revision, viewport and theme.
-Inspect each PNG for the intended state, legibility, sensitive data and errors. Embed only
-reviewed images, with clear before and after labels. Use `gh pr edit PR --attach FILE` per
-image or supply the matching relative image paths in a body file with repeated `--attach`
-flags. Preserve the rest of the description. If the CLI can't upload, drag the reviewed PNGs
-into the PR description in GitHub's web editor. Wait for uploads to finish, preview and save.
-Check the rendered PR before deleting temporary captures. If neither upload method works,
-report the blocker and link the workflow run with its expiration date. Mark the images as
-pending until they're attached.
+`npm run shot:doctor` independently checks loopback, a Chromium screenshot and GitHub CLI
+access. A loopback denial affects the dev server only. If Chromium is missing, run
+`npx playwright install chromium`. If macOS denies Chromium's Mach port registration
+(`bootstrap_check_in`), use the same command in a local terminal with browser access.
+Network settings alone cannot fix browser launch. If only GitHub CLI access fails, drag
+the reviewed PNGs into the PR description in GitHub's editor, wait for uploads, preview
+and save. Keep the files until the upload succeeds.
 
 ## Browser checks
 
