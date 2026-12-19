@@ -117,3 +117,9 @@ jest.mock("./components/base/OutlookWorkerClient", () => ({
     terminate: () => undefined,
   }),
 }));
+
+// Use the packaged copy in synchronous component tests. The web loader suite
+// supplies a URL instead to exercise download, validation and retry.
+jest.mock("./data/ScenarioEventDetailsAsset", () => ({
+  scenarioEventSource: require("./data/ScenarioEventDetails.json"),
+}));

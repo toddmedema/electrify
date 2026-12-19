@@ -50,7 +50,7 @@ import {
 } from "../../helpers/Format";
 import { getIntersectionX } from "../../helpers/Math";
 import { WEATHER_DEPENDENT_FUELS } from "../../Constants";
-import { chartPalette, getThemeVersion, subscribeThemeMode } from "../../Theme";
+import { chartPalette } from "../../Theme";
 import {
   FuelNameType,
   LocationType,
@@ -518,11 +518,6 @@ export function formatProductionTooltip(
 }
 
 const ChartSupplyDemand = (props: Props): React.JSX.Element => {
-  React.useSyncExternalStore(
-    subscribeThemeMode,
-    getThemeVersion,
-    getThemeVersion,
-  );
   const units = useUnits();
   const {
     startingYear,

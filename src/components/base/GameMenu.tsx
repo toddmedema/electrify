@@ -31,7 +31,6 @@ export default function GameMenu({
       <IconButton
         data-settings-trigger
         data-saves-trigger
-        data-achievements-trigger
         data-manual-trigger
         className="gameMenuButton"
         onClick={onOpen}

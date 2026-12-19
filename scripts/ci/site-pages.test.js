@@ -63,6 +63,47 @@ test("entry pages identify their canonical URL and keep search and share metadat
   }
 });
 
+test("the boot shell and public pages use one dark chrome and wordmark", (t) => {
+  for (const pathname of [
+    ...STATIC_PAGES.map(({ path }) => path),
+    "/scenarios.html",
+    "/scenarios/carbon-fee.html",
+    "/invite/index.html",
+  ]) {
+    const document = readStaticPage(pathname, t);
+    assert.equal(
+      document.querySelector('meta[name="color-scheme"]')?.content,
+      "dark",
+      pathname,
+    );
+    assert.equal(
+      document.querySelector('meta[name="theme-color"]')?.content,
+      "#101923",
+      pathname,
+    );
+    if (pathname === "/") {
+      assert.equal(document.documentElement.dataset.theme, "dark");
+      const logo = document.querySelector("#appStartup img");
+      assert.equal(logo?.getAttribute("src"), "/images/logo-home-dark.svg");
+      assert.equal(
+        document.querySelector('link[rel="preload"][as="image"]')?.href,
+        `${ORIGIN}/images/logo-home-dark.svg`,
+      );
+    } else if (!pathname.startsWith("/invite/")) {
+      assert.equal(
+        document.querySelector(".brand img")?.getAttribute("src"),
+        "/images/logo-dark.svg",
+        pathname,
+      );
+    }
+    assert.equal(
+      document.querySelector('[media*="prefers-color-scheme"]'),
+      null,
+      pathname,
+    );
+  }
+});
+
 test("the homepage and learning resources expose crawlable paths to play and learn", (t) => {
   const home = readStaticPage("/", t);
   for (const pathname of [

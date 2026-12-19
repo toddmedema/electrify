@@ -89,12 +89,7 @@ function createLandscape() {
 }
 let landscape: ReturnType<typeof createLandscape> | undefined;
 
-function paint(
-  c: CanvasRenderingContext2D,
-  t: number,
-  dark: boolean,
-  veil?: HTMLCanvasElement,
-) {
+function paint(c: CanvasRenderingContext2D, t: number) {
   const scene = (landscape ??= createLandscape());
   const w = c.canvas.width,
     h = c.canvas.height;
@@ -422,11 +417,182 @@ function paint(
       rect(light > 0.6 ? steel : lamp, x - 86 + j * 9, 533, 7, 6);
   }
   glow(trainX, 543, 32, "#ffe69aaa");
-  rect(steel, 0, 627, 1280, 165);
+  // Leave the channel between the banks open to the reservoir.
+  const bank = right / 2 - Math.min(185, right * 0.28);
+  rect(steel, 0, 627, bank, 165);
+  rect(steel, right - bank, 627, bank, 165);
   const foreground = tone(0x101931, 0x285150, 0x262445);
   for (const h of scene.front) hill(h, foreground);
   const pine = tone(0x070f22, 0x153849, 0x211a39);
-  for (const { x, r } of scene.forest) tree(x, 735, r, pine);
+  for (const { x, r } of scene.forest) {
+    if (x < right * 0.31) tree(x, 735, r, pine);
+  }
+  // The river runs through the gap between the wooded banks. Fit the same
+  // structure below the railway on phones, where the scene is cropped on the right.
+  function hydroDam() {
+    c.save();
+    const span = Math.min(590, right * 0.94);
+    c.translate(right / 2, narrow ? 610 : 582);
+    c.scale(span / 600, narrow ? 0.8 : 1);
+    const concrete = tone(0x374769, 0x91adb5, 0x837a8b);
+    const edge = tone(0x7685a5, 0xf6edcf, 0xffc49b);
+    const shade = tone(0x182847, 0x496981, 0x484464);
+    const foam = tone(0x86badd, 0xecffff, 0xffeee1);
+    const water = tone(0x3687ae, 0x54cbd2, 0x79a9c4);
+    const deep = tone(0x091831, 0x103f59, 0x1a284b);
+    const bottom = narrow ? 228 : 138;
+    const river = gradient(
+      74,
+      bottom,
+      tone(0x245478, 0x2586a2, 0x445080),
+      deep,
+      steel,
+    );
+    // Cut the waterline into both banks, widening downstream.
+    shape(
+      river,
+      -210,
+      66,
+      210,
+      66,
+      213,
+      88,
+      179,
+      96,
+      233,
+      108,
+      216,
+      115,
+      330,
+      bottom,
+      -344,
+      bottom,
+      -215,
+      116,
+      -236,
+      110,
+      -168,
+      94,
+      -210,
+      87,
+    );
+    for (let i = 0; i < 85; i++) {
+      const f = (i * 0.618 + t * 0.15) % 1;
+      const x = (((i * 73) % 101) / 50 - 1) * (146 + f * 68);
+      c.globalAlpha = 0.1 + 0.28 * sin(f * Math.PI);
+      rect(
+        i % 4 ? water : foam,
+        x,
+        82 + f * (bottom - 82),
+        3 + (i % 13) * (1 + f),
+        1 + f,
+      );
+    }
+    c.globalAlpha = 1;
+    // Mirrored concrete wings, gate piers and spillways.
+    const face = gradient(0, 80, concrete, shade, steel);
+    const cascade = gradient(
+      18,
+      82,
+      foam,
+      water,
+      tone(0x38739b, 0x3799bb, 0x557ba6),
+      foam,
+    );
+    for (const side of [-1, 1]) {
+      c.save();
+      c.scale(side, 1);
+      shape(face, 0, 7, 190, 7, 286, -10, 260, 50, 189, 79, 0, 79);
+      shape(shade, 190, 7, 286, -10, 260, 50, 189, 79);
+      shape(edge, 190, 5, 286, -12, 286, -8, 190, 10);
+      for (let i = 0; i < 3; i++) {
+        const x = 66 + i * 41;
+        rect(steel, x, 10, 32, 18);
+        rect(shade, x + 2, 12, 28, 4);
+        // The falling sheets flare out at the foot of the dam.
+        c.fillStyle = cascade;
+        c.beginPath();
+        c.moveTo(x, 19);
+        c.lineTo(x + 32, 19);
+        c.quadraticCurveTo(x + 32, 58, x + 39, 82);
+        c.lineTo(x - 7, 82);
+        c.quadraticCurveTo(x, 58, x, 19);
+        c.fill();
+        for (let j = 0; j < 10; j++) {
+          const f = (t * 0.92 + j * 0.37 + i * 0.61 + side * 0.17 + 1) % 1;
+          const dx = ((j * 17) % 31) - 15;
+          c.globalAlpha = 0.32 + 0.35 * f;
+          rect(
+            foam,
+            x + 16 + dx * (1 + 0.24 * f * f),
+            20 + 49 * f * f,
+            1.5,
+            3 + 10 * f,
+          );
+        }
+        c.globalAlpha = 1;
+        for (let j = 0; j < 8; j++) {
+          const wave = sin(6 * t + j * 2 + x * side);
+          orb(j % 3 ? foam : water, x - 5 + j * 6, 81 + wave * 1.6, 4.6 + wave);
+        }
+        rect(foam, x + 3, 90 + sin(4 * t + x), 23, 1.5);
+        rect(concrete, x - 9, 1, 9, 22);
+        rect(edge, x - 9, 1, 3, 22);
+      }
+      rect(concrete, 180, 0, 11, 74);
+      rect(edge, 180, 0, 3, 74);
+      rect(steel, 0, 5, 191, 5);
+      rect(edge, 0, 3, 191, 2);
+      for (let x = 58; x < 192; x += 41) {
+        rect(steel, x, -5, 2, 9);
+        rect(lamp, x - 1, -6, 4, 2);
+      }
+      // Jagged abutments below the trees.
+      shape(
+        foreground,
+        300,
+        -17,
+        300,
+        110,
+        219,
+        104,
+        245,
+        97,
+        195,
+        85,
+        207,
+        55,
+        237,
+        44,
+        247,
+        16,
+      );
+      shape(pine, 300, 25, 300, 103, 241, 96, 260, 90, 218, 80, 248, 66);
+      c.restore();
+    }
+    // Central generating hall and the gantry crane over the intake.
+    const crane = tone(0x935555, 0xe37241, 0xf6834e);
+    for (const x of [-40, 32]) {
+      rect(crane, x, -22, 8, 25);
+      rect(shade, x + 6, -22, 2, 25);
+    }
+    rect(crane, -49, -25, 98, 7);
+    rect(edge, -49, -25, 98, 2);
+    rect(steel, -12, -18, 24, 6);
+    rect(shade, -53, 4, 106, 68);
+    rect(steel, -57, 0, 114, 8);
+    rect(edge, -57, 0, 114, 2);
+    rect(deep, -49, 15, 98, 41);
+    for (let x = -46; x < 46; x += 12) {
+      rect(light < 0.45 ? lamp : concrete, x, 19, 8, 13);
+      rect(light < 0.45 ? trim : shade, x, 34, 8, 17);
+    }
+    rect(steel, -62, 57, 124, 20);
+    rect(concrete, -62, 57, 124, 3);
+    for (let x = -54; x < 54; x += 28) rect(deep, x, 64, 22, 13);
+    c.restore();
+  }
+  hydroDam();
   // Project the rotating east-west axis while keeping the depth axis fixed.
   const tilt = solarTilt(phase);
   const glass = tone(0x223465, 0x16519b, 0x463962);
@@ -434,8 +600,11 @@ function paint(
   const rim = tone(0x7c8fb3, 0xebfbff, 0xffe0b9);
   const post = tone(0x516683, 0x67899e, 0xd59780);
   for (let row = 0; row < (narrow ? 1 : 2); row++) {
-    const y = 605 + row * 77;
-    for (let i = 0; i < (narrow ? 2 : 3); i++) {
+    const y = narrow ? 568 : 605 + row * 77;
+    const panels = narrow
+      ? 1
+      : Math.min(3, Math.floor((right / 2 - 195) / 114));
+    for (let i = 0; i < panels; i++) {
       const x = right - 62 - i * 114 - row * 38;
       rect(post, x - 4, y, 8, 51);
       line(post, 4, x - 16, y + 50, x, y + 27, x + 16, y + 50);
@@ -452,36 +621,7 @@ function paint(
       c.restore();
     }
   }
-  if (veil) {
-    // Mist is already in viewport pixels, independent of the foreground transform.
-    c.resetTransform();
-    c.drawImage(veil, 0, 0);
-  } else paintMist(c, dark);
-}
-function paintMist(c: CanvasRenderingContext2D, dark: boolean) {
-  const { width: w, height: h } = c.canvas;
-  // Soft atmospheric veil local to the menu
-  c.setTransform(w / 1280, 0, 0, h / 720, 0, 0);
-  const base = dark ? "#0c1424" : "#f8fbff";
-  function mist(y: number, rx: number, ry: number, alpha: number) {
-    c.save();
-    c.translate(640, y);
-    c.scale(rx, ry);
-    const veil = c.createRadialGradient(0, 0, 0, 0, 0, 1);
-    veil.addColorStop(0, base);
-    veil.addColorStop(0.38, base + "ed");
-    veil.addColorStop(0.7, dark ? base + "70" : "#dbe8fa76");
-    veil.addColorStop(1, base + "00");
-    c.globalAlpha = alpha;
-    c.fillStyle = veil;
-    c.fillRect(-1, -1, 2, 2);
-    c.restore();
-  }
-  const phone = w < 600;
-  mist(367, phone ? 705 : 355, phone ? 277 : 325, 0.95);
-  mist(163, phone ? 990 : 538, phone ? 106 : 214, 0.98);
-  if (phone) mist(428, 550, 98, 0.94);
-  mist(674, phone ? 1490 : 498, phone ? 150 : 122, 1);
+  c.resetTransform();
 }
 
 export function createValleyFrame(paintAt: (seconds: number) => void) {
@@ -497,13 +637,7 @@ export function createValleyFrame(paintAt: (seconds: number) => void) {
   };
 }
 
-export function Valley({
-  dark,
-  reduceMotion = false,
-}: {
-  dark: boolean;
-  reduceMotion?: boolean;
-}) {
+export function Valley({ reduceMotion = false }: { reduceMotion?: boolean }) {
   const ref = useRef<HTMLCanvasElement>(null);
   useEffect(() => {
     const canvas = ref.current;
@@ -512,27 +646,15 @@ export function Valley({
     if (!context) return;
     const reduce = window.matchMedia("(prefers-reduced-motion: reduce)");
     const staticScene = () => reduceMotion || reduce.matches;
-    let veil: HTMLCanvasElement | undefined;
     let frame = 0;
     let start: number | undefined;
     const refresh = () => {
       cancelAnimationFrame(frame);
       canvas.width = window.innerWidth;
       canvas.height = window.innerHeight;
-      veil = undefined;
       if (!canvas.width || !canvas.height) return;
-      if (!staticScene()) {
-        const layer = document.createElement("canvas");
-        layer.width = canvas.width;
-        layer.height = canvas.height;
-        const overlay = layer.getContext("2d");
-        if (overlay) {
-          paintMist(overlay, dark);
-          veil = layer;
-        }
-      }
       const drawFrame = createValleyFrame((seconds) =>
-        paint(context, staticScene() ? 7.5 : seconds, dark, veil),
+        paint(context, staticScene() ? 7.5 : seconds),
       );
       const animateValley = (now: number) => {
         start ??= now;
@@ -549,7 +671,7 @@ export function Valley({
       window.removeEventListener("resize", refresh);
       reduce.removeEventListener("change", refresh);
     };
-  }, [dark, reduceMotion]);
+  }, [reduceMotion]);
   return (
     <canvas
       aria-hidden="true"

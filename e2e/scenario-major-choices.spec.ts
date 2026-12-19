@@ -2,19 +2,18 @@ import { expect, test } from "./fixtures";
 import { readSavedGame } from "./save-fixture";
 
 for (const scenario of [106, 107]) {
-  for (const theme of ["light", "dark"]) {
-    test(`scenario ${scenario} requires a clear, persistent choice in ${theme}`, async ({
+  for (const firstOption of [true, false]) {
+    test(`scenario ${scenario} keeps the ${firstOption ? "first" : "second"} choice after reload`, async ({
       page,
     }, testInfo) => {
       // The data-center choice comes due 48 game months in, about a minute at fast speed
       test.setTimeout(180000);
-      await page.addInitScript((mode) => {
+      await page.addInitScript(() => {
         if (!sessionStorage.getItem("choice-test-started")) {
           localStorage.clear();
-          localStorage.setItem("theme", mode);
           sessionStorage.setItem("choice-test-started", "true");
         }
-      }, theme);
+      });
       await page.goto(`/?scenario=${scenario}`);
       await page.getByRole("button", { name: "Beginner", exact: true }).click();
       await page
@@ -138,9 +137,11 @@ for (const scenario of [106, 107]) {
         );
       }
       await page.screenshot({
-        path: testInfo.outputPath(`scenario-${scenario}-${theme}.png`),
+        path: testInfo.outputPath(
+          `scenario-${scenario}-${firstOption ? "first" : "second"}.png`,
+        ),
       });
-      const chosen = dialog.getByRole("button").nth(theme === "light" ? 0 : 1);
+      const chosen = dialog.getByRole("button").nth(firstOption ? 0 : 1);
       await chosen.focus();
       await page.keyboard.press("Enter");
       await expect(dialog).not.toBeVisible();
@@ -151,10 +152,10 @@ for (const scenario of [106, 107]) {
           : "story:107:texas-deep-freeze:winterization";
       const optionId =
         scenario === 106
-          ? theme === "light"
+          ? firstOption
             ? "fast-track"
             : "phased"
-          : theme === "light"
+          : firstOption
             ? "winterize"
             : "standard";
       await expect

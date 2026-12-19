@@ -4,6 +4,8 @@ import production from "./production.playwright.config";
 
 const smoke = [
   "browser-environment.spec.ts",
+  "browser-theme.spec.ts",
+  "dark-slate-ui.spec.ts",
   "firebase-isolation.spec.ts",
   "build-options.spec.ts",
   "contextual-learning.spec.ts",

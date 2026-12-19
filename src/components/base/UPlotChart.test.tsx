@@ -12,7 +12,6 @@ import {
   ChartViewportValue,
 } from "./ChartViewportContext";
 import { ChartAxisAlignment } from "./ChartAxisAlignment";
-import { setThemeMode } from "../../Theme";
 import { applyInterfaceScale } from "../../InterfaceScale";
 import TutorialHud from "./TutorialHud";
 import { formatForecastWatts, formatWatts } from "../../helpers/Format";
@@ -66,7 +65,6 @@ describe("UPlotChart resizing", () => {
         }),
     );
     width = 400;
-    setThemeMode("light");
     jest.spyOn(Element.prototype, "getBoundingClientRect").mockImplementation(
       () =>
         ({
@@ -1462,7 +1460,7 @@ describe("UPlotChart resizing", () => {
     }
   });
 
-  it.each(["theme", "structure", "height", "presentation"])(
+  it.each(["structure", "height", "presentation"])(
     "restores the viewport and gestures after a %s rebuild",
     (change) => {
       const onRangeChange = jest.fn();
@@ -1502,8 +1500,7 @@ describe("UPlotChart resizing", () => {
       const view = render(ui());
       const oldOver = currentPlot().over;
       uPlotPrototype.setScale.mockClear();
-      if (change === "theme") act(() => setThemeMode("dark"));
-      else view.rerender(ui(true));
+      view.rerender(ui(true));
       const over = currentPlot().over;
       expect(over).not.toBe(oldOver);
       expect(uPlotPrototype.setScale).toHaveBeenCalledWith("x", {

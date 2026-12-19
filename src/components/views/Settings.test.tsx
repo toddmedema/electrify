@@ -39,7 +39,6 @@ function renderSettings(overrides: Partial<Props> = {}) {
       musicVolume: 1,
       soundEffectsVolume: 1,
       units: "metric",
-      theme: "system",
     },
     loggedIn: false,
     onLogout: () => undefined,
@@ -48,7 +47,6 @@ function renderSettings(overrides: Partial<Props> = {}) {
     onMusicVolumeChange: () => undefined,
     onSoundEffectsVolumeChange: () => undefined,
     onUnitsChange: () => undefined,
-    onThemeChange: () => undefined,
     onHighQualityGraphicsChange: () => undefined,
     onReduceMotionChange: () => undefined,
     onClockTypeChange: () => undefined,
@@ -175,7 +173,6 @@ describe("Settings", () => {
         musicVolume: 1,
         soundEffectsVolume: 0,
         units: "metric",
-        theme: "system",
       },
     });
     const vibration = await screen.findByLabelText("Controller vibration");
@@ -235,19 +232,13 @@ describe("Settings", () => {
     expect(screen.queryByRole("button", { name: "26sept26-1507" })).toBeNull();
   });
 
-  it("changes appearance and units with direct choices", () => {
-    const onThemeChange = jest.fn();
+  it("keeps units configurable without an appearance picker", () => {
     const onUnitsChange = jest.fn();
-    renderSettings({ onThemeChange, onUnitsChange });
+    renderSettings({ onUnitsChange });
 
-    const appearance = screen.getByLabelText("Appearance");
-    const units = screen.getByLabelText("Units");
-    expect(appearance).toHaveRole("group");
-    expect(units).toHaveRole("group");
-    fireEvent.click(within(appearance).getByRole("button", { name: "Dark" }));
+    expect(screen.queryByRole("group", { name: "Appearance" })).toBeNull();
+    const units = screen.getByRole("group", { name: "Units" });
     fireEvent.click(within(units).getByRole("button", { name: "Imperial" }));
-
-    expect(onThemeChange).toHaveBeenCalledWith("dark");
     expect(onUnitsChange).toHaveBeenCalledWith("imperial");
   });
 
@@ -281,7 +272,6 @@ describe("Settings", () => {
         musicVolume: 1,
         soundEffectsVolume: 1,
         units: "metric",
-        theme: "system",
         highQualityGraphics: true,
       },
     });
@@ -323,8 +313,8 @@ describe("Settings", () => {
     // Here, exercise the callbacks and the settings that must remain independent.
     const padding = display.getByLabelText("Screen-edge padding");
     const scale = display.getByLabelText("Interface scale");
-    const appearance = display.getByRole("group", { name: "Appearance" });
-    expect(appearance.compareDocumentPosition(scale)).toBe(
+    const graphics = display.getByRole("group", { name: "Graphics quality" });
+    expect(graphics.compareDocumentPosition(scale)).toBe(
       Node.DOCUMENT_POSITION_FOLLOWING,
     );
     expect(scale.compareDocumentPosition(advanced)).toBe(
@@ -360,7 +350,6 @@ describe("Settings", () => {
   it("displays an exact stored intermediate scale", () => {
     renderSettings({
       settings: {
-        theme: "system",
         units: "metric",
         musicVolume: 1,
         soundEffectsVolume: 1,
@@ -419,7 +408,6 @@ describe("Settings", () => {
         musicVolume: 0.7,
         soundEffectsVolume: 0.4,
         units: "metric",
-        theme: "system",
       },
       onMusicVolumeChange,
       onSoundEffectsVolumeChange,
@@ -578,7 +566,6 @@ describe("Settings", () => {
         musicVolume: 1,
         soundEffectsVolume: 0,
         units: "metric",
-        theme: "system",
       },
       onBack,
     });

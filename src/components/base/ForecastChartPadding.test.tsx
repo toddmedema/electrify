@@ -2,7 +2,6 @@ import * as React from "react";
 import { render, screen } from "@testing-library/react";
 import uPlot from "uplot";
 import { MINUTES_PER_MONTH } from "../../helpers/DateTime";
-import { setThemeMode } from "../../Theme";
 import { TickPresentFutureType } from "../../Types";
 import { ChartPresentationContext } from "./ChartPresentationContext";
 import ChartFinances from "./ChartFinances";
@@ -101,7 +100,6 @@ function buildOptions(element: React.ReactElement): uPlot.Options {
 
 describe("insight forecast charts", () => {
   beforeEach(() => {
-    setThemeMode("light");
     jest.spyOn(HTMLCanvasElement.prototype, "getContext").mockReturnValue(null);
     // 350 is the design width, so chartScale is exactly one and every length in the options
     // comes out in design units

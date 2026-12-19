@@ -3,16 +3,8 @@
 @use "focus-visibility" as focus;
 
 // ===============================================
-// Palette
-//
-// Every colour is a custom property rather than a Sass value, because Sass compiles once while
-// custom properties resolve per element at paint time -- which is what lets one attribute on
-// <html> repaint the whole app. The Sass names below are aliases onto them, so the hundred or
-// so rules that already read $bg_primary go on reading that way.
-//
-// Dark is not light inverted. The greys are lifted off pure black, which vibrates against light
-// text, and every accent moves up its ramp: a colour picked for 4.5:1 against white is nowhere
-// near that against the dark surfaces. Theme.tsx does the same for the charts.
+// Dark slate interface palette. The renderer owns map lighting separately.
+// Sass aliases and native controls share these tokens with the MUI theme.
 // ===============================================
 
 :root {
@@ -42,148 +34,40 @@
   --font-size-display: 1.5rem; /* 24px */
   --font-weight-regular: 400;
   --font-weight-emphasis: 600;
-  --daylight-fill: #e6edf3;
-  --daylight-ink: #455a64;
-  --night-fill: #bcc8d5;
-  --night-ink: #455568;
-  --bg-primary: #ffffff;
-  --bg-raised: #f5f7fa;
-  --bg-sunken: #edf1f5;
-  --bg-selected: #e9f3fe;
-  --border-selected: #aaccec;
-  --border-subtle: #dfe5ec;
-  /* The diagonal on a reverse-flow row bar. It is the channel that tells a reverse bar from
-     a forward one, so it has to clear 3:1 against the neutral --flow-fill it sits on (about
-     4.3:1 here). It stays neutral: interaction blue made a charging battery read as selected.
-     Nothing that dark can sit under the row's label, which is why the hatch is confined to a
-     band below the text rather than painted across the whole fill. */
-  --flow-hatch: color-mix(in srgb, var(--font-color-primary) 60%, transparent);
-  // Forward flow behind every fleet row: one neutral tint, so rows read as one system
-  --flow-fill: color-mix(in srgb, var(--font-color-primary) 7%, transparent);
-  --border-strong: #a4b0bd;
-  --border-tile: #d5dde6;
-  --font-color-primary: #172334;
-  --font-color-faded: #576574;
-  --font-color-disabled: #bdbdbd; /* grey400 */
-  /* The label on an --interactive-blue fill. Pure white takes the logo blue to 3.7:1, where
-     #f5f5f5 manages only 3.4:1 */
-  --interactive-contrast: #ffffff;
-  // ==========================================================================
-  // DANGER: DO NOT CHANGE --interactive-blue. DO NOT RE-DECLARE IT ANYWHERE.
-  //
-  // This is THE call-to-action blue. It is also the logo's blue (logo-home.svg)
-  // and the blue of the home-screen smoke. They are one color, on purpose, and
-  // the owner has ordered that it STOP being changed. Not for a contrast score,
-  // not for an audit, not "just on the home screen", not "just in dark mode".
-  // If a label looks too faint on it, fix the label. Never touch the blue.
-  //
-  // src/CtaColor.test.ts fails the build if this value moves, if another rule
-  // re-declares the token, or if a home-screen CTA stops using it.
-  // ==========================================================================
-  --interactive-blue: #0084f8; /* the logo blue - 3.7:1 on white */
-  /* The recessed channel the speed thumb slides in: a tonal step below the bar */
-  --speed-track: var(--bg-sunken);
-  --speed-thumb: var(--interactive-blue);
-  // Neutral list sparklines: fuel colours would compete with blue's "interactive" meaning
-  --spark-stroke: #546e7a; /* blueGray600 */
-  --spark-fill: rgba(84, 110, 122, 0.12);
-  --spark-baseline: #90a4ae; /* blueGray300 */
-  --spark-marker-fill: #ffffff; /* The card paper, so the hollow dot cuts the line */
-  /* The hover wash behind a blue icon or number badge. Light enough that the logo blue still
-     clears 3:1 against it (3.1:1 over white), so the mark stays visible while the row is hovered */
-  --interactive-tint: rgba(0, 132, 248, 0.14);
-  // The bright head of the glint that circles the tutorial ring
-  --tutorial-glint: color-mix(in oklab, var(--interactive-blue) 64%, white);
-  --tutorial-glow: color-mix(in srgb, var(--interactive-blue) 60%, transparent);
-  --tutorial-sweep-fill: color-mix(
-    in srgb,
-    var(--interactive-blue) 12%,
-    transparent
-  );
-  // The interaction blue: focus is an interaction, and purple or amber would read as a new
-  // state (amber already means warning)
+  // Recessed chart backgrounds, raised work surfaces, and clearer card edges replace heavy
+  // shadows. Use --border-strong when an edge is needed to identify a control.
   --focus-ring: var(--interactive-blue);
-  --blackout-red: #c62828; /* red800 - matches blackoutColor in Theme.tsx */
-  --blackout-tint: rgba(198, 40, 40, 0.07);
-  --blackout-on-tint: #b71c1c; /* red900 */
-  --blackout-glow: rgba(
-    229,
-    57,
-    53,
-    0.3
-  ); /* app-bar text stays 4.5:1 at the pulse's peak */
-  // The two directions a number can move in. Both are the darker end of their ramp so they
-  // clear 4.5:1 on the page as text, since the arrow beside them is decoration rather than the
-  // message -- red/green alone would leave a colourblind reader with only the arrow
-  --delta-good: #2e7d32; /* green800 */
-  --delta-bad: #c62828; /* red800 */
-  // A warning fills its row rather than tinting text, so the label keeps full body contrast
-  // (16:1) and the glyph carries the amber: 6:1 on the fill, well past 3:1 for an icon
-  --warning-fill: #ffe082; /* amber200 */
-  --warning-on-fill: #5c3d00;
-  --dialog-paper: #ffffff;
-  --warning-icon: #7a4500; /* deep amber */
-  --mark-bg: #ffe082; /* amber200 - the manual's search highlight */
-  // A badge too small to carry text: yellow for the warning, rimmed in deep amber so it still
-  // clears 3:1 against the white bar
-  --warning-dot: #ffc107; /* amber500 */
-  --warning-dot-rim: var(--warning-icon);
-  --capacity-bar: #212121; /* grey900 */
-  --facility-idle-opacity: 0.55;
-  --shadow-ring: rgba(0, 0, 0, 0.15);
-  --tooltip-border: rgba(0, 0, 0, 0.2);
-  --tooltip-bg: #ffffff;
-  --tooltip-shadow: rgba(15, 23, 42, 0.16);
-  --cursor-line: #757575; /* grey600 */
-}
-
-[data-theme="dark"] {
-  // A cool charcoal ladder separates page, panels and interactions without relying on heavy
-  // shadows. The slight blue bias also harmonises with the supply/interactive accent.
-  --daylight-fill: #354252;
-  --daylight-ink: #e6edf5;
-  --night-fill: #18212b;
-  --night-ink: #9aa9ba;
-  --bg-primary: #0b1016;
-  --bg-raised: #18212b;
-  --bg-sunken: #070a0f;
-  --bg-selected: #132f46;
-  --border-selected: #285f86;
-  --border-subtle: #202b38;
+  --flow-fill: color-mix(in srgb, var(--font-color-primary) 7%, transparent);
+  --daylight-fill: #41566b;
+  --daylight-ink: #f1f5fb;
+  --night-fill: #172431;
+  --night-ink: #b9c9dd;
+  --bg-primary: #101923;
+  --bg-raised: #172431;
+  --bg-sunken: #111b28;
+  --bg-selected: #182e44;
+  --border-selected: #6091bc;
+  --border-subtle: #314354;
   /* Going lighter rather than darker against the near-black row: about 5:1 on the same fill */
   --flow-hatch: color-mix(in srgb, var(--font-color-primary) 55%, transparent);
-  --border-strong: #48586b;
-  --border-tile: #2b3948;
-  --font-color-primary: #e6edf5;
-  --font-color-faded: #9aa9ba;
-  --font-color-disabled: #627083;
+  --border-strong: #6d8298;
+  --border-tile: #465a6e;
+  --font-color-primary: #f1f5fb;
+  --font-color-faded: #b9c9dd;
+  --font-color-disabled: #8699af;
   --interactive-contrast: #0a0a0a;
-  /* The light blue at full chroma glows and vibrates on near-black, so dark keeps its hue and
-     trades chroma for lightness: oklch(0.68 0.12 254) against light's oklch(0.62 0.2 254).
-     6.6:1 on --bg-primary, 6.9:1 under the #0a0a0a button label. The logo's dark twins
-     (logo-dark.svg, logo-home-dark.svg) are painted in this blue, as is LOGO_BLUE.dark. */
-  // ==========================================================================
-  // DANGER: DO NOT CHANGE --interactive-blue (DARK). DO NOT RE-DECLARE IT ANYWHERE.
-  //
-  // This is THE call-to-action blue. It is also the logo's blue (logo-home.svg)
-  // and the blue of the home-screen smoke. They are one color, on purpose, and
-  // the owner has ordered that it STOP being changed. Not for a contrast score,
-  // not for an audit, not "just on the home screen", not "just in dark mode".
-  // If a label looks too faint on it, fix the label. Never touch the blue.
-  //
-  // src/CtaColor.test.ts fails the build if this value moves, if another rule
-  // re-declares the token, or if a home-screen CTA stops using it.
-  // ==========================================================================
+  // Keep the established interactive blue. Adjust the ink or surface for contrast, not the
+  // blue; CtaColor.test.ts checks that every in-game action uses this one declared token.
   --interactive-blue: #629be1;
-  /* --bg-sunken is nearly the page here, so the channel steps up to the raised surface instead */
+  /* Keep the speed track distinct from the bar. */
   --speed-track: var(--bg-raised);
   --speed-thumb: var(--interactive-blue);
-  --spark-stroke: #9aa9ba;
+  --spark-stroke: #b9c9dd;
   --spark-fill: rgba(154, 169, 186, 0.16);
-  --spark-baseline: rgba(148, 163, 184, 0.34);
-  --spark-marker-fill: #111820;
-  /* Light enough that blue text on it still clears 4.5:1 (4.6:1 over the page) */
-  --interactive-tint: rgba(98, 155, 225, 0.24);
+  --spark-baseline: #71869e;
+  --spark-marker-fill: var(--bg-sunken);
+  /* Keep the tint dark enough for blue labels to stay readable. */
+  --interactive-tint: rgba(98, 155, 225, 0.09);
   --tutorial-glint: color-mix(in oklab, var(--interactive-blue) 34%, white);
   --tutorial-glow: color-mix(in srgb, var(--interactive-blue) 45%, transparent);
   --tutorial-sweep-fill: color-mix(
@@ -200,11 +84,11 @@
     54,
     0.35
   ); /* app-bar text stays 4.5:1 at the pulse's peak */
-  --delta-good: #66bb6a; /* green400 */
-  --delta-bad: #ef5350; /* red400 */
+  --delta-good: #85d397;
+  --delta-bad: #ff9590;
   --warning-fill: #6d4c00; /* text 6.6:1 */
   --warning-on-fill: #ffe0a3;
-  --dialog-paper: #111820;
+  --dialog-paper: #1d2c3b;
   --warning-icon: #ffd54f; /* amber300 - 5.5:1 on the fill */
   --mark-bg: #6d4c00;
   --warning-dot: #ffd54f;
@@ -212,10 +96,10 @@
   --capacity-bar: #e0e0e0;
   --facility-idle-opacity: 0.85;
   --shadow-ring: rgba(0, 0, 0, 0.72);
-  --tooltip-border: rgba(148, 163, 184, 0.24);
-  --tooltip-bg: #111820;
-  --tooltip-shadow: rgba(0, 0, 0, 0.45);
-  --cursor-line: rgba(98, 155, 225, 0.55);
+  --tooltip-border: var(--border-strong);
+  --tooltip-bg: var(--dialog-paper);
+  --tooltip-shadow: rgba(0, 0, 0, 0.28);
+  --cursor-line: #85a3c5;
 }
 
 // ===============================================
@@ -293,10 +177,6 @@ html {
   height: 100%;
   background: $bg_primary;
   // Scrollbars, form controls and anything else the browser paints for us
-  color-scheme: light;
-}
-
-html[data-theme="dark"] {
   color-scheme: dark;
 }
 
@@ -489,76 +369,22 @@ html[data-touch-input="true"]:not(
     border: 1px solid var(--tooltip-border);
   }
 }
-// The home menu shares one selection between mouse, keyboard and controller. Touch has
-// transient press feedback instead: focus restored after navigation must not look selected.
-#menuCard .MuiButtonBase-root,
+// Keep the couch suggestion in the in-game palette.
 .couchSettingsPromptActions .MuiButton-root {
-  // Selection changes immediately; cross-fading leaves the previous cursor painted.
   transition: none;
 
   &:hover {
     background-color: transparent;
   }
 }
-html:is(:not([data-touch-input="true"]), [data-controller-input="true"]) {
-  #menuCard .MuiButtonBase-root:focus,
-  .couchSettingsPromptActions .MuiButton-root:focus,
-  &:not(:has(.couchSettingsPrompt :focus, [role="dialog"], .MuiModal-root))
-    // An exiting screen is inert and its focus has already moved to the body; painting a
-    // selection there reads as the active button jumping while the page fades.
-    main:not([inert])
-    #menuCard:not(:focus-within)
-    .mainActions
-    [data-main-action] {
-    background-color: var(--interactive-blue);
-    color: var(--interactive-contrast);
-    &:not(#{focus.$controller-focus} #{focus.$controller-target}) {
-      outline: none !important;
-    }
-  }
-}
+html:is(:not([data-touch-input="true"]), [data-controller-input="true"])
+  .couchSettingsPromptActions
+  .MuiButton-root:focus {
+  background-color: var(--interactive-blue);
+  color: var(--interactive-contrast);
 
-// A single, quiet surface response replaces the expanding Material ripple on the home menu.
-#menuCard .MuiTouchRipple-root {
-  display: none;
-}
-html[data-touch-input="true"]:not([data-controller-input="true"]) #menuCard {
-  .MuiButtonBase-root {
-    transition:
-      background-color 160ms ease-out,
-      transform 160ms ease-out;
-
-    &:hover {
-      background-color: transparent;
-    }
-
-    &[data-touch-pressed] {
-      background-color: color-mix(
-        in srgb,
-        var(--interactive-blue) 12%,
-        transparent
-      );
-      transform: scale(0.98);
-      transition-duration: 60ms;
-
-      @media (prefers-reduced-motion: reduce) {
-        transform: none;
-      }
-    }
-  }
-
-  // Keep the next action prominent while tapping resources or returning from another screen.
-  #centeredMenu .mainActions [data-main-action] {
-    background-color: var(--interactive-blue);
-    color: var(--interactive-contrast);
-
-    &[data-touch-pressed] {
-      background-color: color-mix(
-        in srgb,
-        var(--interactive-blue) 88%,
-        var(--font-color-primary)
-      );
-    }
+  &:not(#{focus.$controller-focus} #{focus.$controller-target}) {
+    outline: none !important;
   }
 }
 html:is(:not([data-touch-input="true"]), [data-controller-input="true"])
@@ -926,8 +752,8 @@ html:is(:not([data-touch-input="true"]), [data-controller-input="true"])
     font-size: 0.75rem;
   }
 }
-// The page is near-black in dark mode, so the popup steps up a surface instead of a shadow
-[data-theme="dark"] .achievementToastPanel.MuiPaper-root {
+// The popup steps up a surface instead of adding a strong shadow.
+.achievementToastPanel.MuiPaper-root {
   background-color: var(--bg-raised);
 }
 .achievementToastText {
@@ -1608,13 +1434,6 @@ span.weak {
   color: var(--delta-bad);
 }
 
-// Abbreviate the months before the wide bar gets crowded.
-@container appbar (max-width: 1320px) {
-  .missionSummaryMonthsTail {
-    display: none;
-  }
-}
-
 // Phones and narrow tablets keep the status together in one left-aligned readout.
 @media #{$single_pane_media} {
   .gridHealth {
@@ -2095,7 +1914,7 @@ $pane_header_height: 48px;
 
 // A warning light washing down from the top edge: brightest at the top, gone by the toolbar's
 // own bottom edge so it never bleeds into the status row below. Isolated so the wash paints over
-// the bar's own background (in either theme) but stays under its text and controls.
+// the bar's own background but stays under its text and controls.
 .blackout-pulsing {
   isolation: isolate;
 
@@ -2992,7 +2811,6 @@ $pane_header_height: 48px;
     width: 100%;
     height: 100%;
     position: relative;
-    background-color: $bg_primary;
     text-align: center;
     display: flex;
     flex-direction: column;
@@ -3050,7 +2868,6 @@ $pane_header_height: 48px;
       .MuiButton-root {
         margin: 0;
         width: min(100%, 208px);
-        // The logo blue on white (or white on blue) needs large, bold labels.
         font-size: 1.1875rem;
         font-weight: 700;
       }
@@ -4511,24 +4328,12 @@ $homeSmokeCycle: 5.6s;
   margin-top: auto;
 }
 
-html[data-theme="dark"]
-  :is(
-    .appFrame:has(.base_main:not([inert]) #menuCard),
-    .base_main:has(#menuCard)
-  ) {
-  background-color: var(--bg-sunken);
-}
-html[data-theme="dark"] .base_main #menuCard {
-  background-color: inherit;
-
-  .mainMenuFooter {
-    inline-size: min(100%, 24rem);
-    margin-inline: auto;
-  }
-
-  .homeExplore a:not(:focus) {
-    color: var(--font-color-primary);
-  }
+:is(
+  .appFrame:has(.base_main:not([inert]) #menuCard),
+  .base_main:has(#menuCard),
+  .base_main #menuCard
+) {
+  background-color: #15202b;
 }
 .screenCatalog > .cardList,
 .screenCatalog > .generatorComparisonSlot {
@@ -4547,7 +4352,7 @@ html[data-theme="dark"] .base_main #menuCard {
 .base_main .manual-entry,
 .base_main .buildOption {
   box-shadow: none;
-  border: 1px solid var(--border-subtle);
+  border: 1px solid var(--border-tile);
   border-radius: var(--radius-md);
 }
 .base_main .manual-group,
@@ -5151,9 +4956,8 @@ html[data-theme="dark"] .base_main #menuCard {
 // The 500-grid facility and scenario icons draw a black outer ring by design. On the dark
 // surfaces that ring disappears and the silhouette shrinks, so every image avatar sits on a
 // light plate a couple of pixels larger than the art.
-[data-theme="dark"]
-  .MuiAvatar-root:has(> .MuiAvatar-img):not(.customerProgramIcon),
-[data-theme="dark"] .scenarioDossierIcon {
+.MuiAvatar-root:has(> .MuiAvatar-img):not(.customerProgramIcon),
+.scenarioDossierIcon {
   box-sizing: border-box;
   padding: 2px;
   border-radius: 50%;
@@ -5162,25 +4966,23 @@ html[data-theme="dark"] .base_main #menuCard {
 
 // Preserve the artwork's silhouette in every avatar, including the manual and catalogs.
 // The dark backing follows that silhouette instead of clipping diamonds into circles.
-[data-theme]
-  .MuiAvatar-root:has(
-    > .MuiAvatar-img[src$="battery.svg"],
-    > .MuiAvatar-img[src$="/pumped hydro.svg"]
-  ),
+.MuiAvatar-root:has(
+  > .MuiAvatar-img[src$="battery.svg"],
+  > .MuiAvatar-img[src$="/pumped hydro.svg"]
+),
 .scenarioDossierIcon:is([src$="battery.svg"], [src$="/pumped hydro.svg"]) {
   border-radius: 0;
   clip-path: polygon(50% 0, 100% 50%, 50% 100%, 0 50%);
 }
-[data-theme] .MuiAvatar-root:has(> .MuiAvatar-img[src$="/transmission.svg"]),
+.MuiAvatar-root:has(> .MuiAvatar-img[src$="/transmission.svg"]),
 img[src$="/transmission.svg"] {
   border-radius: 0;
   clip-path: polygon(50% 0, 100% 100%, 0 100%);
 }
-[data-theme="dark"]
-  :is(
-    .MuiAvatar-root:has(> .MuiAvatar-img[src$="/transmission.svg"]),
-    img[src$="/transmission.svg"]:not(.MuiAvatar-img)
-  ) {
+:is(
+  .MuiAvatar-root:has(> .MuiAvatar-img[src$="/transmission.svg"]),
+  img[src$="/transmission.svg"]:not(.MuiAvatar-img)
+) {
   box-sizing: border-box;
   // Inset the steep sides and base evenly; square padding leaves a heavy base stripe.
   padding: 4px 3px 2px;
@@ -6218,22 +6020,69 @@ option {
   }
 }
 
-// ============================================================================
-// DANGER: HOME BUTTONS, LINK UNDERLINES AND LOGO SMOKE USE THE LOGO BLUE.
-//
-// Never re-declare --interactive-blue here (this block used to, and it turned every
-// CTA and the smoke a different blue from the logo). Never add a "more legible",
-// deeper, lighter or per-screen blue for a button or a link: no --home-link, no
-// --interactive-strong, no hex. Everything reads --interactive-blue, in both themes.
-// src/CtaColor.test.ts and e2e/main-menu.spec.ts enforce all of this.
-// ============================================================================
-#menuCard {
+// The home menu has one fixed palette over the moving valley. Put contrast on
+// the controls themselves, never on a wash over the scene.
+.base_main #menuCard {
+  --home-surface: #1c232c;
+  --home-hover: #343e49;
+  --home-ink: #fff9eb;
+  --home-primary: #ffc661;
+  --home-primary-ink: #21180b;
+  --home-primary-hover: #ffda93;
+  --home-focus-gap: 2px;
+
+  html[data-controller-input="true"] & {
+    --home-focus-gap: #{focus.$guide-ring-gap};
+  }
+
+  .homeWordmark {
+    filter: brightness(0) invert(98%) sepia(13%) saturate(410%)
+      drop-shadow(0 1px 1px #141b24);
+  }
+  .homeSmokePuff {
+    fill: var(--home-ink);
+  }
+  .homeEnergyPulse {
+    stroke: var(--home-primary);
+    filter: none;
+  }
+
+  :is(.MuiButtonBase-root, .homeExplore a) {
+    background: var(--home-surface);
+    color: var(--home-ink);
+    border-radius: var(--radius-md);
+    transition: none;
+
+    &:hover,
+    &[data-touch-pressed] {
+      background-color: var(--home-hover);
+    }
+  }
+
+  .mainActions [data-main-action] {
+    background-color: var(--home-primary);
+    color: var(--home-primary-ink);
+
+    &:hover,
+    &[data-touch-pressed] {
+      background-color: var(--home-primary-hover);
+    }
+  }
+
+  .MuiTouchRipple-root {
+    display: none;
+  }
+
+  .mainMenuFooter .MuiIconButton-root {
+    border-radius: 50%;
+  }
+
   .homeExplore {
     display: flex;
     flex: 0 0 auto;
     flex-wrap: wrap;
     justify-content: center;
-    column-gap: $space-2;
+    gap: $space-1;
     padding: $space-2 $space-4 $space-4;
   }
   .homeExplore a {
@@ -6242,12 +6091,37 @@ option {
     justify-content: center;
     min-width: 44px;
     min-height: 44px;
-    color: var(--font-color-faded);
+    padding-inline: $space-2;
     font-size: var(--font-size-body2);
     font-weight: var(--font-weight-regular);
     text-decoration: underline;
-    text-decoration-color: var(--interactive-blue);
     text-underline-offset: 0.18em;
+  }
+  @media (max-width: 399px) {
+    .homeExplore {
+      padding-inline: $space-2;
+    }
+    .homeExplore a {
+      padding-inline: $space-1;
+    }
+  }
+}
+
+html:is(:not([data-touch-input="true"]), [data-controller-input="true"])
+  .base_main:not([inert])
+  #menuCard
+  :is(.MuiButtonBase-root, .homeExplore a):focus {
+  outline: 2px solid var(--home-ink) !important;
+  outline-offset: var(--home-focus-gap);
+  box-shadow: 0 0 0 var(--home-focus-gap) #141b24;
+}
+
+html[data-touch-input="true"]:not([data-controller-input="true"])
+  .base_main
+  #menuCard
+  [data-touch-pressed] {
+  @media (prefers-reduced-motion: no-preference) {
+    transform: scale(0.98);
   }
 }
 
@@ -6255,22 +6129,6 @@ option {
   display: block;
   width: 100%;
   height: auto;
-  color: #0084f8;
-}
-html[data-theme="dark"] .homeWordmark {
-  color: #629be1;
-}
-
-html:is(:not([data-touch-input="true"]), [data-controller-input="true"])
-  #menuCard
-  .homeExplore
-  a:focus {
-  background-color: var(--interactive-blue);
-  // Small type needs dark ink on the selected blue in both palettes.
-  color: #0a0a0a;
-  text-decoration-color: currentColor;
-  outline: 2px solid var(--interactive-blue);
-  outline-offset: 2px;
 }
 
 .homeLoadStatus {

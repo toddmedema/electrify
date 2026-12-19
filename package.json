@@ -85,6 +85,7 @@
     "check:repair": "node scripts/dev/run.js repair",
     "task": "node scripts/dev/task.js",
     "shot": "node scripts/dev/shot.js",
+    "shot:doctor": "node scripts/dev/shot-doctor.js",
     "ci:failures": "node scripts/ci/failures.js",
     "ci:history": "node scripts/ci/failures.js --history",
     "check:assets": "node scripts/check-assets.js",

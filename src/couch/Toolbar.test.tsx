@@ -18,7 +18,7 @@ function props(overrides: Partial<CouchToolbarProps> = {}): CouchToolbarProps {
 }
 
 function show(value: CouchToolbarProps) {
-  const theme = createAppTheme("light");
+  const theme = createAppTheme();
   return render(<CouchToolbar {...value} />, {
     wrapper: ({ children }) => (
       <ThemeProvider theme={theme}>{children}</ThemeProvider>
@@ -115,7 +115,7 @@ it("keeps the controller legend accessible inside the active menu modal only whi
     );
   }
   render(
-    <ThemeProvider theme={createAppTheme("light")}>
+    <ThemeProvider theme={createAppTheme()}>
       <ControlledMenu />
     </ThemeProvider>,
   );

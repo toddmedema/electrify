@@ -1,6 +1,8 @@
 import { expect, Page, test } from "./fixtures";
 import path from "path";
 
+const theme = "dark";
+
 async function expectPageLayout(page: Page, title: string) {
   const frame = page.locator(".base_main:not([inert]) > .screenPage");
   await expect(frame.locator(".screenHeaderTitle")).toHaveText(title);
@@ -99,7 +101,7 @@ async function captureReview(page: Page, filename: string) {
   });
 }
 
-for (const theme of ["light", "dark"] as const) {
+test.describe(() => {
   test(
     "menu pages share the Game details frame in " + theme,
     async ({ page }, testInfo) => {
@@ -134,11 +136,7 @@ for (const theme of ["light", "dark"] as const) {
       expect(home.width).toBeCloseTo(page.viewportSize()!.width, 0);
       await page.getByRole("button", { name: "Play", exact: true }).click();
       await expectPageLayout(page, "Choose a game");
-      if (
-        screenshots &&
-        theme === "dark" &&
-        testInfo.project.name === "desktop-chromium"
-      )
+      if (screenshots && testInfo.project.name === "desktop-chromium")
         await captureReview(page, "pr-menu-dark-desktop.png");
       await page
         .getByRole("button", { name: "View Custom Game details" })
@@ -174,11 +172,7 @@ for (const theme of ["light", "dark"] as const) {
           exact: true,
         }),
       ).not.toBeDisabled();
-      if (
-        screenshots &&
-        theme === "light" &&
-        testInfo.project.name === "desktop-chromium"
-      ) {
+      if (screenshots && testInfo.project.name === "desktop-chromium") {
         await expect(page.locator(".customSetupOutlook-ready")).toBeVisible({
           timeout: 60000,
         });
@@ -193,11 +187,7 @@ for (const theme of ["light", "dark"] as const) {
         .getByRole("button", { name: "View Deep Freeze details" })
         .click();
       await expectPageLayout(page, "Game details");
-      if (
-        screenshots &&
-        theme === "dark" &&
-        testInfo.project.name === "mobile-390px"
-      )
+      if (screenshots && testInfo.project.name === "mobile-390px")
         await captureReview(page, "pr-details-dark-mobile-390px.png");
       await back();
       await back();
@@ -206,7 +196,6 @@ for (const theme of ["light", "dark"] as const) {
         await expectPageLayout(page, title);
         if (
           screenshots &&
-          theme === "dark" &&
           ["desktop-chromium", "mobile-390px"].includes(
             testInfo.project.name,
           ) &&
@@ -247,4 +236,4 @@ for (const theme of ["light", "dark"] as const) {
       await expectPageLayout(page, "Challenge unavailable");
     },
   );
-}
+});

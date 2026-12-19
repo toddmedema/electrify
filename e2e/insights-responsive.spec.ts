@@ -2,6 +2,8 @@ import path from "path";
 import { expect, test, type Locator } from "./fixtures";
 import { openPane, openFleet } from "./layout";
 
+const theme = "dark";
+
 const REVIEW_VIEWPORTS = new Set([
   "mobile-360px",
   "mobile-390px",
@@ -88,7 +90,7 @@ const expectInsightSpacing = async (insights: Locator) => {
   ).toBeLessThanOrEqual(4);
 };
 
-for (const theme of ["light", "dark"] as const) {
+test.describe(() => {
   test(`insights controls share the chart surface in ${theme}`, async ({
     page,
   }) => {
@@ -97,7 +99,7 @@ for (const theme of ["light", "dark"] as const) {
       window.localStorage.setItem("theme", mode);
     }, theme);
     await page.goto("/?scenario=103");
-    await expect(page.locator("html")).toHaveAttribute("data-theme", theme);
+    await expect(page.locator("html")).toHaveAttribute("data-theme", "dark");
     await page.getByRole("button", { name: "Start game" }).click();
 
     const insights = page.locator(".insights:visible");
@@ -370,7 +372,7 @@ for (const theme of ["light", "dark"] as const) {
       );
     }
   });
-}
+});
 
 test("insights header controls stay aligned in one compact row", async ({
   page,

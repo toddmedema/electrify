@@ -13,7 +13,7 @@ import {
 import { MeshBuilder } from "./MeshBuilder";
 import { MapRenderer } from "./Renderer";
 import { OCEAN_WATER_MATERIAL } from "./OceanShader";
-import { projectPoint, tilePosition3D } from "./Projection";
+import { projectPoint, projectionMatrix, tilePosition3D } from "./Projection";
 import { packRiverCurrent } from "./RiverCurrent";
 import { getStructureModel } from "./StructureModels";
 import { getTerrainModel } from "./TerrainModels";
@@ -557,8 +557,8 @@ it("batches actual geometry, caps physical resolution, reuses buffers and expose
   flush(0);
   expect(state).toHaveBeenCalledTimes(1);
   expect(state).toHaveBeenLastCalledWith("ready");
-  expect(canvas.width).toBe(585);
-  expect(canvas.height).toBe(1080);
+  expect(canvas.width).toBe(390);
+  expect(canvas.height).toBe(720);
   expect(gl.drawArraysInstanced.mock.calls.map((call) => call[3])).toEqual([
     2, 2, 2, 2,
   ]);
@@ -643,6 +643,56 @@ it("samples submitted geometry and GPU instance styles only when explicitly requ
   expect(renderer.diagnostics(true).scene).toEqual([]);
   renderer.dispose();
 });
+it("reuses static GPU batches for small zooms but reculls on reveal and contraction", () => {
+  const { renderer, gl } = setup();
+  const stationary = {
+    ...scene(false)[0],
+    model: { ...model, parts: [model.parts[0]] },
+  };
+  const instances: MapInstance[] = [
+    stationary,
+    { ...stationary, id: "edge", position: [6, 0, 0] },
+    { ...stationary, id: "far", position: [8, 0, 0] },
+  ];
+  const view = { ...frame, motionAllowed: false };
+  const drawn = () => renderer.diagnostics(true).scene!.map(({ id }) => id);
+
+  renderer.update(instances, view);
+  flush(0);
+  expect(drawn()).toEqual(["tile-0", "edge"]);
+
+  for (const [index, next] of [
+    { ...view, scale: 0.78, cameraX: 8 },
+    { ...view, scale: 0.72, cameraX: -12 },
+  ].entries()) {
+    gl.bufferSubData.mockClear();
+    gl.drawArraysInstanced.mockClear();
+    gl.uniformMatrix4fv.mockClear();
+    renderer.update(instances, next);
+    flush(16 * (index + 1));
+    expect(gl.bufferSubData).not.toHaveBeenCalled();
+    expect(gl.drawArraysInstanced).toHaveBeenCalled();
+    for (const [, , projection] of gl.uniformMatrix4fv.mock.calls) {
+      expect(projection).toEqual(projectionMatrix(next));
+    }
+    expect(gl.uniformMatrix4fv).toHaveBeenCalled();
+    expect(drawn()).toEqual(["tile-0", "edge"]);
+  }
+
+  gl.bufferSubData.mockClear();
+  renderer.update(instances, { ...view, scale: 0.3 });
+  flush(48);
+  expect(gl.bufferSubData).toHaveBeenCalled();
+  expect(drawn()).toEqual(["tile-0", "edge", "far"]);
+
+  gl.bufferSubData.mockClear();
+  renderer.update(instances, { ...view, scale: 2 });
+  flush(64);
+  expect(gl.bufferSubData).toHaveBeenCalled();
+  expect(drawn()).toEqual(["tile-0"]);
+  renderer.dispose();
+});
+
 it("checks GPU errors on allocation without synchronizing an animated buffer update", () => {
   const { renderer, gl } = setup();
   renderer.update(scene(), frame);
@@ -1883,7 +1933,19 @@ test.each([
     flush(200);
     const held = renderer.diagnostics().phases["hail:0"];
     expect(callbacks.size).toBe(0);
-    renderer.update(instances, { ...visible, cameraX: 10_000 });
+    gl.bufferSubData.mockClear();
+    renderer.update(instances, {
+      ...visible,
+      motionAllowed: false,
+      scale: visible.scale * 1.01,
+    });
+    flush(300);
+    expect(gl.bufferSubData).toHaveBeenCalled();
+    renderer.update(instances, {
+      ...visible,
+      scale: visible.scale * 1.01,
+      cameraX: 10_000,
+    });
     flush(400);
     expect(renderer.diagnostics().drawCalls).toBe(0);
     expect(renderer.diagnostics().phases["hail:0"]).toBe(held);
@@ -2085,6 +2147,28 @@ it.each([false, true])(
   },
 );
 
+it.each([
+  [390, 720, 585, 1080],
+  [720, 390, 1440, 780],
+])(
+  "keeps Low compact %ix%i backing storage at CSS resolution without changing High",
+  (width, height, highWidth, highHeight) => {
+    const { renderer, canvas } = setup();
+    const instances = scene(false);
+    const compact = { ...frame, width, height, motionAllowed: false };
+    renderer.update(instances, compact);
+    flush(0);
+    expect([canvas.width, canvas.height]).toEqual([width, height]);
+    renderer.update(instances, { ...compact, graphicsQuality: "high" });
+    flush(16);
+    expect([canvas.width, canvas.height]).toEqual([highWidth, highHeight]);
+    renderer.update(instances, compact);
+    flush(32);
+    expect([canvas.width, canvas.height]).toEqual([width, height]);
+    renderer.dispose();
+  },
+);
+
 it("switches graphics quality on the live canvas without reuploading settled geometry", () => {
   const { renderer, canvas, gl } = setup();
   const instances = scene(false);
@@ -2135,6 +2219,7 @@ it("keeps drawing Standard after the driver rejects High, then retries on restor
     graphicsQuality: "standard",
     frames: 1,
   });
+  expect([canvas.width, canvas.height]).toEqual([585, 1080]);
   expect(state).toHaveBeenLastCalledWith("ready");
   const linked = gl.createProgram.mock.calls.length;
   renderer.update(instances, { ...high, cameraX: 1 });

@@ -146,23 +146,16 @@ for (const theme of ["dark"] as const) {
     await disclosure(4).click();
     await expect(disclosure(4)).toHaveAttribute("aria-expanded", "true");
     await expect(disclosure(4)).toHaveAttribute("aria-pressed", "false");
-    for (const colorScheme of ["light", "dark"] as const) {
-      await page.emulateMedia({ colorScheme });
-      await expect(page.locator("html")).toHaveAttribute(
-        "data-theme",
-        colorScheme,
-      );
-      const indicator = (index: number) =>
-        rows
-          .nth(index)
-          .locator(".facilityRowHeader")
-          .evaluate((header) => getComputedStyle(header).boxShadow);
-      const inspected = await indicator(4);
-      for (const index of [0, 1, 2]) {
-        const selected = await indicator(index);
-        expect(selected).toContain("inset");
-        expect(selected).not.toBe(inspected);
-      }
+    const indicator = (index: number) =>
+      rows
+        .nth(index)
+        .locator(".facilityRowHeader")
+        .evaluate((header) => getComputedStyle(header).boxShadow);
+    const inspected = await indicator(4);
+    for (const index of [0, 1, 2]) {
+      const selected = await indicator(index);
+      expect(selected).toContain("inset");
+      expect(selected).not.toBe(inspected);
     }
     await disclosure(4).click();
     await expect(
@@ -369,13 +362,17 @@ for (const theme of ["dark"] as const) {
     for (const width of [600, 561, 560, 360]) {
       await page.setViewportSize({ width, height: 800 });
       await expect(heading).toContainText("Generating");
-      // The stacked top bar remounts the mission summary and its forecast can wrap
-      // the headline when the announced event appears.
-      await expect(
-        page.locator("#appbar > .gameStatusBar").getByRole("button", {
-          name: /announced event: carbon fee rising/i,
-        }),
-      ).toBeVisible();
+      // The calendar keeps its name when the forecast fills in its description.
+      const calendar = page
+        .locator("#appbar > .gameStatusBar")
+        .getByRole("button", { name: "Events", exact: true });
+      await expect(calendar).toBeVisible();
+      await expect(calendar).toHaveAccessibleDescription(
+        /announced event: carbon fee rising/i,
+      );
+      await expect(calendar.locator(".missionRiskText")).toContainText(
+        "Carbon fee rising",
+      );
       // The responsive chrome and ResizeObserver-driven chart must settle before
       // recording the baseline; selection itself must still preserve it exactly.
       await disclosure(0).click({ trial: true });

@@ -102,16 +102,12 @@ test("an active run stays paused while browsing and cancelling a challenge", asy
   await expect(page.locator("#appbar:visible").first()).toBeVisible();
 });
 
-for (const theme of ["light", "dark"] as const) {
-  test(`challenge briefing and actual start in ${theme}`, async ({
+for (const validSeed of [true, false]) {
+  test(`challenge briefing starts with ${validSeed ? "the shared seed" : "the fallback seed"}`, async ({
     page,
   }, info) => {
-    await page.addInitScript(
-      (mode) => localStorage.setItem("theme", mode),
-      theme,
-    );
-    const value = theme === "light" ? invitation() : invitation(107, -10);
-    const expectedSeed = theme === "light" ? freshSeed : 268107;
+    const value = validSeed ? invitation() : invitation(107, -10);
+    const expectedSeed = validSeed ? freshSeed : 268107;
     await page.goto(link(value));
     const start = page.getByRole("button", {
       name: "Start challenge",
@@ -143,14 +139,14 @@ for (const theme of ["light", "dark"] as const) {
     const reviewDir = process.env.REVIEW_SCREENSHOT_DIR;
     if (
       reviewDir &&
-      ((theme === "light" && info.project.name === "desktop-chromium") ||
-        (theme === "dark" && info.project.name === "mobile-390px"))
+      ((validSeed && info.project.name === "desktop-chromium") ||
+        (!validSeed && info.project.name === "mobile-390px"))
     ) {
       await page.waitForTimeout(400);
       await page.screenshot({
         path: path.join(
           reviewDir,
-          `challenge-${info.project.name}-${theme}.png`,
+          `challenge-${info.project.name}-${validSeed ? "shared" : "fallback"}.png`,
         ),
       });
     }

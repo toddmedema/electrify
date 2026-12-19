@@ -249,14 +249,13 @@ async function scrub(page: Page, chart: Locator, scroller?: Locator) {
   }
 }
 
-for (const theme of ["light", "dark"]) {
-  test(`vertical one-finger swipes scroll Insights over every chart in ${theme}`, async ({
+test.describe(() => {
+  test(`vertical one-finger swipes scroll Insights over every chart`, async ({
     page,
   }, info) => {
     test.skip(!info.project.use.hasTouch);
-    await page.addInitScript((theme) => {
+    await page.addInitScript(() => {
       localStorage.clear();
-      localStorage.setItem("theme", theme);
       localStorage.setItem("audioEnabled", "false");
       localStorage.setItem(
         "insightsLayers",
@@ -270,7 +269,7 @@ for (const theme of ["light", "dark"]) {
           "water",
         ]),
       );
-    }, theme);
+    });
     await page.goto("/?scenario=107");
     await page.getByRole("button", { name: "Start game" }).click();
     const insights = page.locator(".insights:visible");
@@ -320,7 +319,7 @@ for (const theme of ["light", "dark"]) {
     }
   });
 
-  test(`overflowing breakdown details remain readable during touch scrolling in ${theme}`, async ({
+  test(`overflowing breakdown details remain readable during touch scrolling`, async ({
     page,
   }, info) => {
     test.skip(!info.project.use.hasTouch);
@@ -330,17 +329,18 @@ for (const theme of ["light", "dark"]) {
       width: 360,
       height: 900,
     });
-    await page.addInitScript((theme) => {
+    await page.addInitScript(() => {
       localStorage.clear();
-      localStorage.setItem("theme", theme);
       localStorage.setItem("audioEnabled", "false");
       localStorage.setItem("interfaceScale", "2");
-    }, theme);
+    });
     await page.goto("/?scenario=107");
     await page.getByRole("button", { name: "Start game" }).click();
     // The initial forecast adds the announced event to the mobile header and resizes the plot.
     await expect(
-      page.getByRole("button", { name: /^Upcoming:/ }),
+      page
+        .getByRole("button", { name: "Events", exact: true })
+        .getByText(/^(Upcoming|Next):/),
     ).toBeVisible();
     await openFleet(page);
     const chart = page.locator("#chartSupplyDemand [role=img]");
@@ -419,21 +419,24 @@ for (const theme of ["light", "dark"]) {
       await session.detach();
     }
   });
+});
 
-  test(`touch drags inspect production, synced insights, and expanded charts in ${theme}`, async ({
+for (const reverse of [true, false]) {
+  test(`touch drags inspect production, synced insights, and expanded charts (${reverse ? "reverse" : "forward"} first)`, async ({
     page,
   }, info) => {
     test.skip(!info.project.use.hasTouch);
-    await page.addInitScript((theme) => {
+    await page.addInitScript(() => {
       localStorage.clear();
-      localStorage.setItem("theme", theme);
-    }, theme);
+    });
     await page.goto("/?scenario=107");
     await page.getByRole("button", { name: "Start game" }).click();
     await openFleet(page);
     // The initial forecast adds the announced event to the mobile header and resizes the plot.
     await expect(
-      page.getByRole("button", { name: /^Upcoming:/ }),
+      page
+        .getByRole("button", { name: "Events", exact: true })
+        .getByText(/^(Upcoming|Next):/),
     ).toBeVisible();
     const production = page.locator("#chartSupplyDemand [role=img]");
     await scrub(page, production);
@@ -453,23 +456,19 @@ for (const theme of ["light", "dark"]) {
     await restoreMouseAfterTouch(page, chart);
     await expect(chart).toHaveAttribute("data-viewport-min", range!);
     await ignoreForeignContact(page, chart);
-    const moved = await navigateWithTwoFingers(page, chart, theme === "dark");
+    const moved = await navigateWithTwoFingers(page, chart, reverse);
     const synced = insights.locator('[data-layer="supplyDemand"] [role=img]');
     await expect(synced).toHaveAttribute("data-viewport-min", String(moved[0]));
     await expect(synced).toHaveAttribute("data-viewport-max", String(moved[1]));
     await insights.getByRole("button", { name: "Expand Cash chart" }).click();
     const dialog = page.getByRole("dialog", { name: "Cash", exact: true });
     await scrub(page, dialog.getByRole("img"));
-    await navigateWithTwoFingers(
-      page,
-      dialog.getByRole("img"),
-      theme !== "dark",
-    );
+    await navigateWithTwoFingers(page, dialog.getByRole("img"), !reverse);
     if (process.env.REVIEW_SCREENSHOT_DIR) {
       await page.screenshot({
         path: path.join(
           process.env.REVIEW_SCREENSHOT_DIR,
-          `cash-touch-${info.project.name}-${theme}.png`,
+          `cash-touch-${info.project.name}-${reverse ? "reverse" : "forward"}.png`,
         ),
         animations: "disabled",
       });

@@ -7,11 +7,13 @@ import { MINUTES_PER_MONTH } from "./DateTime";
 import { HYDRO_TARGET_CAPACITY_FACTOR } from "./Hydro";
 import {
   expectedMonthlyOutputShape,
+  technologyCapacityFactor,
   windOutputByTerrain,
 } from "./ExpectedOutput";
 import { coopBoardGame } from "../testing/CoopBoardFixtures";
 import { getTerrainWindOutputFactor } from "./TerrainModifiers";
 import { getOffshoreWindOutputFactor } from "./Energy";
+import * as multiplayerTerritory from "./MultiplayerTerritory";
 
 function forecast(game: GameType): TickPresentFutureType[] {
   return generateNewTimeline(
@@ -193,3 +195,57 @@ describe("expectedMonthlyOutputShape", () => {
     expect(shape.mean).toBeGreaterThan(0);
   });
 });
+
+it.each(["Wind", "Offshore Wind", "Airborne Wind"] as const)(
+  "samples a forecast batch with unchanged %s math and at most one terrain lookup",
+  (fuel) => {
+    const { game, tiles } = coopBoardGame(["hills", "lake"]);
+    const ocean = multiplayerTerritory
+      .multiplayerTerritoryTiles(game)
+      .find(({ terrain }) => terrain === "ocean")!.id;
+    const technology = { name: fuel, fuel, peakW: 50e6 };
+    const ticks = Array.from({ length: 288 }, (_, i) => ({
+      ...solarTick(i, 500),
+      windKph: [6, 20, 40, 49][i % 4],
+      windAirborneKph: [6, 20, 40, 49][i % 4],
+      windOffshoreKph: [undefined, 0, 25][i % 3],
+      renewableCapacityFactors: i === 0 ? { [fuel]: 0.42 } : undefined,
+    }));
+    const lookup = jest.spyOn(multiplayerTerritory, "multiplayerTerritoryTile");
+    try {
+      for (const tileId of [tiles.hills, tiles.lake, ocean, undefined]) {
+        const expected =
+          fuel === "Airborne Wind"
+            ? technologyCapacityFactor(technology, ticks)
+            : ticks.reduce(
+                (total, tick) =>
+                  total +
+                  getTerrainWindOutputFactor(
+                    game,
+                    { fuel, tileId },
+                    tick.windKph,
+                    tick.windOffshoreKph,
+                  ),
+                0,
+              ) / ticks.length;
+        lookup.mockClear();
+        expect(
+          technologyCapacityFactor(technology, ticks, { game, tileId }),
+        ).toBe(expected);
+        expect(lookup).toHaveBeenCalledTimes(fuel === "Airborne Wind" ? 0 : 1);
+      }
+      lookup.mockClear();
+      const explicitTicks = ticks.map((tick) => ({
+        ...tick,
+        windOffshoreKph: 25,
+      }));
+      technologyCapacityFactor(technology, explicitTicks, {
+        game,
+        tileId: ocean,
+      });
+      expect(lookup).toHaveBeenCalledTimes(fuel === "Wind" ? 1 : 0);
+    } finally {
+      lookup.mockRestore();
+    }
+  },
+);

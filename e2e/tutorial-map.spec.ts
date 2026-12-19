@@ -217,9 +217,11 @@ test("Mission 1 · inspect the 3D map, read Fleet and keep a full day supplied",
   ).toHaveCount(0);
   await next(page);
   await goal(page, "Zoom the map");
-  await expect(hud(page)).toContainText(
-    info.project.use.hasTouch ? "Pinch to zoom" : "Scroll to zoom",
-  );
+  await expect(hud(page)).toContainText("Pinch to zoom in and out");
+  if (!info.project.use.hasTouch) {
+    await expect(hud(page)).toContainText("mouse wheel");
+    await hud(page).screenshot({ path: info.outputPath("zoom-prompt.png") });
+  }
   await next(page);
   await goal(page, "Explore Map layers");
   await expect(layers).toHaveClass(/tutorialTarget/);

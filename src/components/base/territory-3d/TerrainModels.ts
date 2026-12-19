@@ -1102,9 +1102,10 @@ function build(
   lakeEdges = 0,
   foothillEdges = 0,
   hillSite?: HillSite,
-  detailedFarms = false,
+  farmStyle?: "flat" | "detailed",
   waterfront = false,
 ): MapModel {
+  const detailedFarms = farmStyle === "detailed";
   const clear =
     ((terrain === "plains" ? FARM_CLEAR_WIDTHS : CLEAR_WIDTHS)[bucket] ?? 0) /
     2;
@@ -1197,7 +1198,7 @@ function build(
         ground(floor, turf);
         buildFarms(
           floor,
-          relief,
+          farmStyle === "flat" ? undefined : relief,
           variant,
           clear,
           detailedFarms ? fieldMargin : undefined,
@@ -1241,7 +1242,7 @@ function build(
   const groundKey = climate === "temperate" ? "" : `:${climate}`;
   const contact = contacts && contactShadowPart(contacts);
   return {
-    key: `terrain:${terrain}:${bucket}:${mask}${hillSite ? `:${hillSite.q},${hillSite.r}` : ""}${variant ? `:${variant}` : ""}${lakeEdges ? `:lake:${lakeEdges}` : ""}${waterfront ? ":waterfront" : ""}${foothillEdges ? `:foothills:${foothillEdges}` : ""}${groundKey}${detailedFarms ? ":high" : ""}`,
+    key: `terrain:${terrain}:${bucket}:${mask}${hillSite ? `:${hillSite.q},${hillSite.r}` : ""}${variant ? `:${variant}` : ""}${lakeEdges ? `:lake:${lakeEdges}` : ""}${waterfront ? ":waterfront" : ""}${foothillEdges ? `:foothills:${foothillEdges}` : ""}${groundKey}${detailedFarms ? ":high" : farmStyle === "flat" ? ":flat" : ""}`,
     parts: [
       {
         mesh: floorMesh,
@@ -1366,8 +1367,17 @@ export function getTerrainModel(
     const match = FARM_CLEAR_WIDTHS.findIndex((width) => requested <= width);
     const clearing =
       climate === "arid" ? 0 : match < 0 ? FARM_CLEAR_WIDTHS.length - 1 : match;
-    const detailed = climate !== "arid" && options?.graphicsQuality === "high";
-    const index = (clearing * 4 + variant) * 2 + Number(detailed);
+    const style =
+      climate === "arid"
+        ? undefined
+        : options?.graphicsQuality === "high"
+          ? "detailed"
+          : options?.graphicsQuality === "standard"
+            ? "flat"
+            : undefined;
+    const index =
+      (clearing * 4 + variant) * 3 +
+      (style === "detailed" ? 1 : style === "flat" ? 2 : 0);
     return (cache.models.plains[index] ??= build(
       climate,
       cache,
@@ -1378,7 +1388,7 @@ export function getTerrainModel(
       0,
       0,
       undefined,
-      detailed,
+      style,
     ));
   }
   let ports = terrain === "river" && options?.ports === undefined ? 9 : 0;
@@ -1408,7 +1418,7 @@ export function getTerrainModel(
     lakeEdges,
     0,
     undefined,
-    false,
+    undefined,
     waterfront,
   ));
 }
