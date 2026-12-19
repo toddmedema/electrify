@@ -147,16 +147,16 @@ test("the upcoming status opens its event, then the same event opens in Insights
 
 async function expectWideHeaderRow(page: Page, alert: string, risk?: string) {
   const toolbar = page.locator("#topbar");
-  const term = toolbar.getByRole("button", { name: /months? left$/ });
+  const term = toolbar.getByRole("button", { name: "Scenario", exact: true });
   const events = toolbar.getByRole("button", { name: "Events", exact: true });
-  await expect(events).toHaveAccessibleDescription(alert);
+  await expect(events).toHaveAccessibleDescription(new RegExp("^" + alert));
+  if (risk) await expect(events.getByText(risk, { exact: true })).toBeVisible();
   const row = [
     toolbar.locator(".gameStatusValue").first(),
     toolbar.getByLabel(/^Next month profit forecast /),
     toolbar.locator("[data-game-minute]"),
     toolbar.getByText(/^NOW /),
     toolbar.getByText(/^FUTURE /),
-    ...(risk ? [toolbar.getByText(risk, { exact: true })] : []),
     events,
     toolbar.getByRole("button", { name: "Scenario", exact: true }),
     toolbar.getByRole("group", { name: "game speed" }),
@@ -170,7 +170,7 @@ async function expectWideHeaderRow(page: Page, alert: string, risk?: string) {
       boxes.push((await item.boundingBox())!);
     }
     await expectGoalBelowTime(term, "Acquire utilities (0/3)");
-    await expectMapGoal(page);
+    await expectHeaderGoal(page);
     const middle = boxes[0].y + boxes[0].height / 2;
     for (const [index, box] of boxes.entries()) {
       expect(box.y).toBeLessThan(middle);
@@ -187,7 +187,7 @@ async function expectGoalBelowTime(
   term: ReturnType<Page["locator"]>,
   goal: string | RegExp,
 ) {
-  const time = (await term.locator(":scope > span").first().boundingBox())!;
+  const time = (await term.locator(".missionTime").boundingBox())!;
   const goalLine = term.getByText(goal);
   await expect(goalLine).toBeInViewport({ ratio: 1 });
   expect((await goalLine.boundingBox())!.y).toBeGreaterThanOrEqual(
@@ -195,18 +195,19 @@ async function expectGoalBelowTime(
   );
 }
 
-async function expectMapGoal(page: Page) {
-  const term = page.getByRole("button", { name: /months? left$/ });
+async function expectHeaderGoal(page: Page) {
+  const term = page.getByRole("button", { name: "Scenario", exact: true });
   await expect(term).toBeInViewport({ ratio: 1 });
   const box = (await term.boundingBox())!;
-  const map = (await page.locator(".gameMapStage").boundingBox())!;
-  expect(box.height).toBeGreaterThanOrEqual(44);
-  expect(box.y - map.y).toBeGreaterThanOrEqual(4);
-  expect(box.y - map.y).toBeLessThanOrEqual(16);
-  expect(map.x + map.width - box.x - box.width).toBeCloseTo(
-    map.width < 600 ? 8 : 16,
-    0,
-  );
+  const bar = (await page.locator("#appbar").boundingBox())!;
+  const calendar = page.getByRole("button", { name: "Events", exact: true });
+  await expect(calendar.locator('[data-concept="forecast"]')).toBeVisible();
+  await expect(term.locator('[data-concept="goal"]')).toBeVisible();
+  await expect(term.locator(".missionTime")).toBeVisible();
+  const left = (await calendar.boundingBox())!;
+  expect(left.x + left.width).toBeLessThanOrEqual(box.x);
+  expect(box.height).toBeGreaterThanOrEqual(40);
+  expect(box.y + box.height).toBeLessThanOrEqual(bar.y + bar.height);
   // Hit-test without leaving a tooltip open while the viewport changes.
   expect(
     await term.evaluate((button) => {
@@ -223,7 +224,7 @@ async function expectCompactStatusRow(page: Page) {
     .getByRole("button", { name: /^Current grid status:/ })
     .boundingBox())!;
   const term = (await page
-    .getByRole("button", { name: /months left$/ })
+    .getByRole("button", { name: "Scenario", exact: true })
     .boundingBox())!;
   expect(grid.height).toBeGreaterThanOrEqual(44);
   expect(term.height).toBeGreaterThanOrEqual(44);
@@ -304,9 +305,9 @@ for (const theme of ["dark"] as const) {
       await expectWideHeaderRow(page, "Unread events");
       await page.setViewportSize({ width: 1120, height: 900 });
     } else {
-      const term = page.getByRole("button", { name: /months left$/ });
+      const term = page.getByRole("button", { name: "Scenario", exact: true });
       await expectGoalBelowTime(term, "Acquire utilities (0/3)");
-      await expectMapGoal(page);
+      await expectHeaderGoal(page);
       expect((await grid.boundingBox())!.x).toBeCloseTo(0, 0);
     }
     expect(
@@ -372,8 +373,8 @@ for (const theme of ["dark"] as const) {
       const currentGrid = grid.getByRole("button", {
         name: /^Current grid status:/,
       });
-      const storm = page.getByRole("button", { name: /^Active: Storm damage/ });
-      const term = page.getByRole("button", { name: /months left$/ });
+      const storm = page.getByRole("button", { name: "Events", exact: true });
+      const term = page.getByRole("button", { name: "Scenario", exact: true });
       await expect(storm.getByText("Active: Storm damage")).toBeInViewport({
         ratio: 1,
       });
@@ -384,9 +385,9 @@ for (const theme of ["dark"] as const) {
       expect(gridBounds.y + gridBounds.height).toBeLessThanOrEqual(
         stormBounds.y,
       );
-      await expectMapGoal(page);
-      expect(stormBounds.y + stormBounds.height).toBeLessThanOrEqual(
-        termBounds.y,
+      await expectHeaderGoal(page);
+      expect(stormBounds.x + stormBounds.width).toBeLessThanOrEqual(
+        termBounds.x,
       );
       await currentGrid.focus();
       await page.keyboard.press("Tab");
@@ -426,7 +427,7 @@ for (const theme of ["dark"] as const) {
     await expect(page.locator(".missionSummaryCopy:visible")).toContainText(
       info.project.name.startsWith("mobile") ? "Next:" : "Upcoming:",
     );
-    const months = page.getByRole("button", { name: "144 months left" });
+    const months = page.getByRole("button", { name: "Scenario", exact: true });
     await expectGoalBelowTime(months, /Keep ≥80% of customer baseline/);
     await expect(page.locator(".facilityActions:visible")).toHaveCount(0);
     if (info.project.name === "desktop-chromium") {
@@ -441,7 +442,7 @@ for (const theme of ["dark"] as const) {
         ),
       ).toBeLessThanOrEqual(1);
     }
-    await expectMapGoal(page);
+    await expectHeaderGoal(page);
     await settle(page);
     await months.click();
     const dialog = page.getByRole("region", { name: "Scenario", exact: true });

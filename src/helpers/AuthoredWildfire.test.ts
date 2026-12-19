@@ -1,3 +1,4 @@
+import { catalogueWater } from "../data/PhysicalSoloWater";
 import * as RegionalGeography from "../data/RegionalGeography";
 import { SCENARIOS } from "../data/Scenarios";
 import { frontierCoordinates } from "../data/Territories";
@@ -11,6 +12,8 @@ import {
   startsAuthoredWildfire,
   validGameTerritoryWeather,
 } from "./AuthoredWildfire";
+import { MAX_REGIONAL_PLACEMENT_RADIUS } from "./BoardGrowth";
+import { regionalMapViews } from "./RegionalMap";
 import { MINUTES_PER_MONTH } from "./DateTime";
 import { FIRE_SPREAD_MINUTES, combustibleTile } from "./TerritoryWildfire";
 
@@ -28,6 +31,21 @@ const coordinates = (id: string) => {
   const [, q, r] = id.split(":");
   return { q: Number(q), r: Number(r) };
 };
+
+it("keeps the surveyed Pacific open as the wildfire board grows", () => {
+  const game = createGame({ scenarioId: 111, seed: 931 });
+  const water = catalogueWater(game.location)!;
+  // Build east of downtown to reveal the entire board, including the Channel Islands.
+  game.facilities[0].tileId = "frontier:14:0";
+  const tiles = regionalMapViews(game).map(({ tile }) => tile);
+  expect(Math.max(...tiles.map(hexRadius))).toBe(MAX_REGIONAL_PLACEMENT_RADIUS);
+  for (const tile of tiles) {
+    expect({ id: tile.id, ocean: tile.terrain === "ocean" }).toEqual({
+      id: tile.id,
+      ocean: water(tile)?.terrain === "ocean",
+    });
+  }
+});
 
 it("starts on combustible relief inside Los Angeles's regional map", () => {
   const game = createGame({ scenarioId: 111, seed: 1 });

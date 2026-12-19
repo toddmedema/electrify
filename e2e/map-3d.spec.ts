@@ -19,7 +19,11 @@ import {
 import { reviewScreenshot } from "./review-screenshot";
 import { getBuildFacilityQuote } from "../src/data/Facilities";
 import gameReducer, { buildFacility } from "../src/reducers/Game";
-import { HEX_HEIGHT } from "../src/components/base/TerritoryHexGeometry";
+import {
+  HEX_HEIGHT,
+  HEX_NEIGHBORS,
+  tileFootprintMask,
+} from "../src/components/base/TerritoryHexGeometry";
 import { SceneBuilder } from "../src/components/base/territory-3d/SceneBuilder";
 import { getStructureModel } from "../src/components/base/territory-3d/StructureModels";
 import {
@@ -1072,6 +1076,46 @@ test("desktop wheel zoom keeps the pointer anchored in every rendered frame", as
   }
 });
 
+test("weather fades inside the seven-tile footprint without filling the notch", async ({
+  page,
+}) => {
+  const mask = tileFootprintMask(
+    [{ q: 0, r: 0 }, ...HEX_NEIGHBORS.map(([q, r]) => ({ q, r }))],
+    { left: -200, top: -200, right: 200, bottom: 200 },
+  );
+  const samples = await page.evaluate(
+    async (url) => {
+      const image = new Image();
+      image.src = url;
+      await image.decode();
+      // Check the SVG fallback and the camera's one-third resolution at world scale.
+      return [400, Math.ceil(400 / 3)].map((size) => {
+        const bitmap = document.createElement("canvas");
+        bitmap.width = bitmap.height = size;
+        bitmap.getContext("2d")!.drawImage(image, 0, 0, size, size);
+        const canvas = document.createElement("canvas");
+        canvas.width = canvas.height = 400;
+        const ctx = canvas.getContext("2d")!;
+        ctx.drawImage(bitmap, 0, 0, 400, 400);
+        const alpha = (x: number, y: number) =>
+          ctx.getImageData(x + 200, y + 200, 1, 1).data[3];
+        return {
+          notch: alpha(130, 48),
+          center: alpha(0, 0),
+          edge: alpha(180, 0),
+        };
+      });
+    },
+    mask.slice('url("'.length, -2),
+  );
+  for (const { notch, center, edge } of samples) {
+    expect(notch).toBe(0);
+    expect(center).toBe(255);
+    expect(edge).toBeGreaterThan(0);
+    expect(edge).toBeLessThan(255);
+  }
+});
+
 test("cloud repeats fade at their edges and leave the space outside SF unpainted", async ({
   page,
 }) => {
@@ -1161,6 +1205,22 @@ test("weather textures stay anchored to the terrain through zoom and pan", async
     "ready",
   );
 
+  // A live filtered SVG repeats erosion and blur on every camera repaint.
+  const mask = () =>
+    viewport
+      .locator(".mapWeatherWorld")
+      .evaluate((el) => getComputedStyle(el).maskImage);
+  await test.step("weather paints a prefiltered bitmap", async () => {
+    await expect
+      .poll(async () => (await mask()).startsWith('url("data:image/png'))
+      .toBe(true);
+    await info.attach("repair-proof:weather paints a prefiltered bitmap", {
+      body: "passed",
+      contentType: "text/plain",
+    });
+  });
+  const footprint = await mask();
+
   // Project a point of the painted cloud pattern back through the tile overlay's
   // camera. Disabled weather motion makes it the same point between gestures.
   const readPatternPoint = () =>
@@ -1191,6 +1251,7 @@ test("weather textures stay anchored to the terrain through zoom and pan", async
 
   const opening = await readPatternPoint();
   const expectSamePoint = async () => {
+    expect(await mask()).toBe(footprint);
     const point = await readPatternPoint();
     expect(
       Math.hypot(point.x - opening.x, point.y - opening.y) * point.scale,

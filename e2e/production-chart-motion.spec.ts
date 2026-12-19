@@ -58,7 +58,11 @@ async function openChart(page: Page, theme: string, interfaceScale: number) {
   await page.evaluate(() => document.fonts.ready);
   // Scenario 103's first forecast replaces its pending mission headline with an announced
   // event. The worker runs outside the test clock and can still change the mobile row height.
-  await expect(page.getByRole("button", { name: /^Upcoming:/ })).toBeVisible();
+  await expect(
+    page
+      .getByRole("button", { name: "Events", exact: true })
+      .getByText(/^(Upcoming|Next):/),
+  ).toBeVisible();
   return pane;
 }
 

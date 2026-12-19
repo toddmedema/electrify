@@ -12,6 +12,18 @@ type CouchFixtureWindow = Window & { observedCouchView?: RoomView };
 export const readCouchRoomView = (actor: Page | Frame) =>
   actor.evaluate(() => (window as CouchFixtureWindow).observedCouchView);
 
+// Keep the game timeline and other room data in the seat during clock polling.
+export const readCouchClock = (seat: Page) =>
+  seat.evaluate(() => {
+    const view = (window as CouchFixtureWindow).observedCouchView;
+    return {
+      speed: view?.speed,
+      reason: view?.reason,
+      epoch: view?.epoch,
+      minute: view?.game?.date.minute,
+    };
+  });
+
 type Device = DesktopInputFrame & { id: string };
 const defaultDevices: Device[] = ["101", "202"].map((id) => ({
   id,
