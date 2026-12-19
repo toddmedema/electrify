@@ -52,7 +52,6 @@ export default function TerritoryScene3D({
   camera,
   baseScale,
   daylight,
-  dark,
   onState,
 }: {
   views: readonly TerritoryTileView[];
@@ -85,7 +84,6 @@ export default function TerritoryScene3D({
     sunset: number;
     daylight: "normal" | "polar-day" | "polar-night";
   };
-  dark: boolean;
   onState: (state: RendererState) => void;
 }) {
   const {
@@ -178,10 +176,9 @@ export default function TerritoryScene3D({
       mapLighting({
         minute: minuteOfDay,
         ...daylight,
-        dark,
         cloud: viewport.weather?.cloud,
       }),
-    [minuteOfDay, daylight, dark, viewport.weather?.cloud],
+    [minuteOfDay, daylight, viewport.weather?.cloud],
   );
   // Give fast sim ticks enough time to become a visible transition.
   const lightingTransitionMs =

@@ -559,7 +559,7 @@ test("a failed desktop checkpoint keeps the game open and recovers before quitti
   });
 });
 
-test("display settings, native shortcuts, and light/dark layouts remain usable at compact resolution", async () => {
+test("display settings, native shortcuts, and the dark layout remain usable under both OS color schemes at compact resolution", async () => {
   const { app, page } = desktop;
   await openSettings(page);
   const fullscreen = page.getByRole("switch", {
@@ -597,8 +597,12 @@ test("display settings, native shortcuts, and light/dark layouts remain usable a
   await expect(fullscreen).not.toBeChecked();
   await expectContentSize(app, standardSize);
   await expect(resolution).toHaveValue(standard);
-  for (const theme of ["Light", "Dark"]) {
-    await page.getByRole("button", { name: theme, exact: true }).click();
+  for (const colorScheme of ["light", "dark"] as const) {
+    await page.emulateMedia({ colorScheme });
+    await expect(page.locator("html")).toHaveAttribute("data-theme", "dark");
+    await expect(
+      page.getByRole("button", { name: /^(Light|Dark)$/ }),
+    ).toHaveCount(0);
     expect(
       await page
         .locator(".scrollable:visible")
@@ -629,7 +633,7 @@ test("display settings, native shortcuts, and light/dark layouts remain usable a
       await page.screenshot({
         path: path.join(
           process.env.REVIEW_SCREENSHOT_DIR,
-          `desktop-settings-${theme.toLowerCase()}.png`,
+          `desktop-settings-${colorScheme}.png`,
         ),
         animations: "disabled",
       });

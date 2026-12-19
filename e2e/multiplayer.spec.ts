@@ -1595,7 +1595,7 @@ test(
   },
 );
 
-test("V2 speed controls fit the toolbar and expose shared status across themes", async ({
+test("V2 speed controls fit the toolbar and expose shared status", async ({
   newIsolatedContext,
 }) => {
   const fixedSeedContext: NewIsolatedContext = async (options) => {
@@ -1635,125 +1635,119 @@ test("V2 speed controls fit the toolbar and expose shared status across themes",
   for (const width of [1440, 1280, 800, 700, 699, 390, 360]) {
     const player = width < 700 ? guest : host;
     await player.setViewportSize({ width, height: 900 });
-    for (const colorScheme of ["light", "dark"] as const) {
-      await player.emulateMedia({ colorScheme });
-      await expect(player.locator("html")).toHaveAttribute(
-        "data-theme",
-        colorScheme,
-      );
-      await expect(clock(player)).toBeInViewport();
-      const calendar = player.getByRole("group", { name: "Game clock" });
-      await expect(calendar).toBeInViewport({ ratio: 1 });
-      const options = clock(player).getByRole("button");
-      await expect(options).toHaveCount(5);
-      const logo = player.locator("#topbar .gameCompanyLogo");
-      const cash = player.locator("#topbar .gameBalance > .gameStatusValue");
-      const profit = player.locator("#topbar .gameMonthlyProfit");
-      await expect(cash).toBeInViewport({ ratio: 1 });
-      await expect(profit).toBeInViewport({ ratio: 1 });
-      if (width < 700) {
-        await test.step("the company badge is hidden on phones", async () => {
-          await expect(logo).toBeHidden();
-          await test
-            .info()
-            .attach("repair-proof:the company badge is hidden on phones", {
-              body: "passed",
-              contentType: "text/plain",
-            });
-        });
-      } else {
-        await expect(logo).toBeInViewport({ ratio: 1 });
-        const logoBox = (await logo.boundingBox())!;
-        const cashBox = (await cash.boundingBox())!;
-        const face = (await calendar.locator(".gameClockFace").boundingBox())!;
-        await test.step("the company badge matches the clock face", async () => {
-          expect(logoBox.width).toBeCloseTo(face.width);
-          expect(logoBox.height).toBeCloseTo(face.height);
-          await test
-            .info()
-            .attach("repair-proof:the company badge matches the clock face", {
-              body: "passed",
-              contentType: "text/plain",
-            });
-        });
-        expect(logoBox.x + logoBox.width).toBeLessThanOrEqual(cashBox.x);
-        expect(logoBox.y + logoBox.height).toBeGreaterThan(cashBox.y);
-      }
-      for (const option of await options.all())
-        await expect(option).toBeInViewport({ ratio: 1 });
-      if (width <= 390) {
-        const readouts = [calendar, cash, profit];
-        const [dateStyle, cashStyle, profitStyle] = await Promise.all(
-          readouts.map((readout) =>
-            readout.evaluate((element) => {
-              const { fontSize, fontWeight, lineHeight, letterSpacing } =
-                getComputedStyle(element);
-              return { fontSize, fontWeight, lineHeight, letterSpacing };
-            }),
-          ),
-        );
-        expect(
-          [cashStyle, profitStyle],
-          "date, cash and profit have the same text styling",
-        ).toEqual([dateStyle, dateStyle]);
-        const [dateBox, cashBox, profitBox] = await Promise.all(
-          readouts.map(async (readout) => (await readout.boundingBox())!),
-        );
-        expect(
-          Math.abs(cashBox.y - dateBox.y - (profitBox.y - cashBox.y)),
-          "the three readouts are evenly spaced",
-        ).toBeLessThanOrEqual(0.5);
-        await expect(
-          calendar,
-          "the phone shows the date followed by the hour",
-        ).toHaveText(compactDateAndHour);
-        await expect(calendar.locator(".gameClockFace")).toHaveCount(0);
-        const { menuBox, optionsBox } = await expectSharedToolbarRow(player);
-        expect(Math.min(menuBox.width, menuBox.height)).toBeGreaterThanOrEqual(
-          44,
-        );
-        for (const box of [dateBox, cashBox, profitBox]) {
-          expect(box.x).toBeGreaterThanOrEqual(menuBox.x + menuBox.width - 1);
-          expect(box.x + box.width).toBeLessThanOrEqual(optionsBox.x + 1);
-        }
-        expect(
-          await clockReadoutReachable(calendar),
-          "the forecast touch target leaves the clock reachable",
-        ).toBe(true);
-        expect(
-          await profit.evaluate((button) => {
-            const { left, right, top, bottom, height } = button
-              .closest(".gameBalance")!
-              .getBoundingClientRect();
-            return (
-              height >= 44 &&
-              document.elementFromPoint(left + 1, top + 1) === button &&
-              document.elementFromPoint(right - 1, bottom - 1) === button
-            );
-          }),
-          "the forecast has a 44px touch target inside the balance area",
-        ).toBe(true);
-        await profit.click({ trial: true });
-        for (const option of await options.all()) {
-          const { width, height } = (await option.boundingBox())!;
-          expect(Math.min(width, height)).toBeGreaterThanOrEqual(44);
-          await option.click({ trial: true });
-        }
-      }
-      await expect(async () => {
-        const gap = await clock(player).evaluate((group) => {
-          const toolbar = group.closest(".MuiToolbar-root")!;
-          const edge =
-            toolbar.getBoundingClientRect().right -
-            parseFloat(getComputedStyle(toolbar).paddingRight);
-          return edge - group.getBoundingClientRect().right;
-        });
-        expect(Math.abs(gap)).toBeLessThanOrEqual(1);
-      }).toPass();
-      await expect(clock(player)).toHaveAccessibleDescription(
-        new RegExp(`${player === host ? guestName : hostName} selected 1×`),
-      );
+    await expect(player.locator("html")).toHaveAttribute("data-theme", "dark");
+    await expect(clock(player)).toBeInViewport();
+    const calendar = player.getByRole("group", { name: "Game clock" });
+    await expect(calendar).toBeInViewport({ ratio: 1 });
+    const options = clock(player).getByRole("button");
+    await expect(options).toHaveCount(5);
+    const logo = player.locator("#topbar .gameCompanyLogo");
+    const cash = player.locator("#topbar .gameBalance > .gameStatusValue");
+    const profit = player.locator("#topbar .gameMonthlyProfit");
+    await expect(cash).toBeInViewport({ ratio: 1 });
+    await expect(profit).toBeInViewport({ ratio: 1 });
+    if (width < 700) {
+      await test.step("the company badge is hidden on phones", async () => {
+        await expect(logo).toBeHidden();
+        await test
+          .info()
+          .attach("repair-proof:the company badge is hidden on phones", {
+            body: "passed",
+            contentType: "text/plain",
+          });
+      });
+    } else {
+      await expect(logo).toBeInViewport({ ratio: 1 });
+      const logoBox = (await logo.boundingBox())!;
+      const cashBox = (await cash.boundingBox())!;
+      const face = (await calendar.locator(".gameClockFace").boundingBox())!;
+      await test.step("the company badge matches the clock face", async () => {
+        expect(logoBox.width).toBeCloseTo(face.width);
+        expect(logoBox.height).toBeCloseTo(face.height);
+        await test
+          .info()
+          .attach("repair-proof:the company badge matches the clock face", {
+            body: "passed",
+            contentType: "text/plain",
+          });
+      });
+      expect(logoBox.x + logoBox.width).toBeLessThanOrEqual(cashBox.x);
+      expect(logoBox.y + logoBox.height).toBeGreaterThan(cashBox.y);
     }
+    for (const option of await options.all())
+      await expect(option).toBeInViewport({ ratio: 1 });
+    if (width <= 390) {
+      const readouts = [calendar, cash, profit];
+      const [dateStyle, cashStyle, profitStyle] = await Promise.all(
+        readouts.map((readout) =>
+          readout.evaluate((element) => {
+            const { fontSize, fontWeight, lineHeight, letterSpacing } =
+              getComputedStyle(element);
+            return { fontSize, fontWeight, lineHeight, letterSpacing };
+          }),
+        ),
+      );
+      expect(
+        [cashStyle, profitStyle],
+        "date, cash and profit have the same text styling",
+      ).toEqual([dateStyle, dateStyle]);
+      const [dateBox, cashBox, profitBox] = await Promise.all(
+        readouts.map(async (readout) => (await readout.boundingBox())!),
+      );
+      expect(
+        Math.abs(cashBox.y - dateBox.y - (profitBox.y - cashBox.y)),
+        "the three readouts are evenly spaced",
+      ).toBeLessThanOrEqual(0.5);
+      await expect(
+        calendar,
+        "the phone shows the date followed by the hour",
+      ).toHaveText(compactDateAndHour);
+      await expect(calendar.locator(".gameClockFace")).toHaveCount(0);
+      const { menuBox, optionsBox } = await expectSharedToolbarRow(player);
+      expect(Math.min(menuBox.width, menuBox.height)).toBeGreaterThanOrEqual(
+        44,
+      );
+      for (const box of [dateBox, cashBox, profitBox]) {
+        expect(box.x).toBeGreaterThanOrEqual(menuBox.x + menuBox.width - 1);
+        expect(box.x + box.width).toBeLessThanOrEqual(optionsBox.x + 1);
+      }
+      expect(
+        await clockReadoutReachable(calendar),
+        "the forecast touch target leaves the clock reachable",
+      ).toBe(true);
+      expect(
+        await profit.evaluate((button) => {
+          const { left, right, top, bottom, height } = button
+            .closest(".gameBalance")!
+            .getBoundingClientRect();
+          return (
+            height >= 44 &&
+            document.elementFromPoint(left + 1, top + 1) === button &&
+            document.elementFromPoint(right - 1, bottom - 1) === button
+          );
+        }),
+        "the forecast has a 44px touch target inside the balance area",
+      ).toBe(true);
+      await profit.click({ trial: true });
+      for (const option of await options.all()) {
+        const { width, height } = (await option.boundingBox())!;
+        expect(Math.min(width, height)).toBeGreaterThanOrEqual(44);
+        await option.click({ trial: true });
+      }
+    }
+    await expect(async () => {
+      const gap = await clock(player).evaluate((group) => {
+        const toolbar = group.closest(".MuiToolbar-root")!;
+        const edge =
+          toolbar.getBoundingClientRect().right -
+          parseFloat(getComputedStyle(toolbar).paddingRight);
+        return edge - group.getBoundingClientRect().right;
+      });
+      expect(Math.abs(gap)).toBeLessThanOrEqual(1);
+    }).toPass();
+    await expect(clock(player)).toHaveAccessibleDescription(
+      new RegExp(`${player === host ? guestName : hostName} selected 1×`),
+    );
   }
   await reviewScreenshot(guest.locator("#appbar"), {
     path: test.info().outputPath("v2-mobile-speed.png"),

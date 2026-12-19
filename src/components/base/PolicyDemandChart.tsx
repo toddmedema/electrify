@@ -2,7 +2,7 @@ import * as React from "react";
 import { Box } from "@mui/material";
 import UPlotChart from "./UPlotChart";
 import ChartLegend from "./ChartLegend";
-import { chartPalette, getThemeVersion, subscribeThemeMode } from "../../Theme";
+import { chartPalette } from "../../Theme";
 import { formatForecastWatts as formatWatts } from "../../helpers/Format";
 import { DESIGN_WIDTH, MAX_CHART_SCALE } from "./UPlotHelpers";
 
@@ -52,11 +52,6 @@ function comparisonLines({
 }
 
 export function PolicyDemandLegend(options: ComparisonOptions) {
-  React.useSyncExternalStore(
-    subscribeThemeMode,
-    getThemeVersion,
-    getThemeVersion,
-  );
   return (
     <ChartLegend
       items={comparisonLines(options).map(({ label, stroke, dash }) => ({

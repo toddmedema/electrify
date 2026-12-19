@@ -150,7 +150,7 @@ test.describe("shared browser analytics", () => {
       await page.goto("/?scenario=107", { waitUntil: "domcontentloaded" });
       expect(
         await page.evaluate(() => document.documentElement.dataset.theme),
-      ).toMatch(/^(light|dark)$/);
+      ).toBe("dark");
       expect(
         await page.evaluate(() => window.electrifyAnalytics),
       ).toBeUndefined();

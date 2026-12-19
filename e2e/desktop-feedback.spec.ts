@@ -72,8 +72,7 @@ async function captureMenu() {
   const folder = process.env.REVIEW_SCREENSHOT_DIR;
   if (!folder) return;
   const { page } = desktop;
-  await page.emulateMedia({ colorScheme: "light" });
-  await expect(page.locator("html")).toHaveAttribute("data-theme", "light");
+  await expect(page.locator("html")).toHaveAttribute("data-theme", "dark");
   await expect(
     page.getByRole("button", { name: "Quit", exact: true }),
   ).toBeVisible();
@@ -97,7 +96,7 @@ async function captureMenu() {
   });
   await fs.mkdir(folder, { recursive: true });
   await page.screenshot({
-    path: path.join(folder, "desktop-feedback-menu-light.png"),
+    path: path.join(folder, "desktop-feedback-menu.png"),
     clip,
     animations: "disabled",
   });
@@ -107,17 +106,12 @@ async function captureSettings() {
   const folder = process.env.REVIEW_SCREENSHOT_DIR;
   if (!folder) return;
   const { page } = desktop;
-  const appearance = page.getByRole("group", {
-    name: "Appearance",
-    exact: true,
-  });
-  const dark = appearance.getByRole("button", { name: "Dark", exact: true });
-  const light = appearance.getByRole("button", { name: "Light", exact: true });
-  await dark.click();
-  await expect(dark).toHaveAttribute("aria-pressed", "true");
-  await light.focus();
-  await expect(light).toBeFocused();
-  await expect(light).toHaveAttribute("aria-pressed", "false");
+  const units = page.getByRole("group", { name: "Units", exact: true });
+  const selected = units.getByRole("button", { pressed: true });
+  const other = units.getByRole("button", { pressed: false });
+  await expect(selected).toBeVisible();
+  await other.focus();
+  await expect(other).toBeFocused();
   const clip = await page.evaluate(() => {
     const column = document.querySelector("#gameCard footer")?.parentElement;
     if (!column) throw new Error("Missing Settings column for review capture");
@@ -136,8 +130,6 @@ async function captureSettings() {
     clip,
     animations: "disabled",
   });
-  await light.click();
-  await expect(light).toHaveAttribute("aria-pressed", "true");
   const highlights = page.getByRole("switch", {
     name: "Recorded highlights",
     exact: true,
@@ -808,8 +800,8 @@ test("mocked controller feedback is optional, bounded, independent of mute, and 
       () => window.feedbackControllerAudit.effects.length,
     );
     await page
-      .getByRole("group", { name: "Appearance", exact: true })
-      .getByRole("button", { name: "Light", exact: true })
+      .getByRole("group", { name: "Units", exact: true })
+      .getByRole("button", { name: "Metric", exact: true })
       .click();
     await expect
       .poll(() =>
@@ -883,8 +875,8 @@ test("mocked controller feedback is optional, bounded, independent of mute, and 
   );
   await waitForCooldown();
   await page
-    .getByRole("group", { name: "Appearance", exact: true })
-    .getByRole("button", { name: "Light", exact: true })
+    .getByRole("group", { name: "Units", exact: true })
+    .getByRole("button", { name: "Metric", exact: true })
     .click();
   expect(
     await page.evaluate(() => window.feedbackControllerAudit.effects.length),
@@ -913,8 +905,8 @@ test("mocked controller feedback is optional, bounded, independent of mute, and 
   );
   await waitForCooldown();
   await page
-    .getByRole("group", { name: "Appearance", exact: true })
-    .getByRole("button", { name: "Light", exact: true })
+    .getByRole("group", { name: "Units", exact: true })
+    .getByRole("button", { name: "Metric", exact: true })
     .click();
   expect(
     await page.evaluate(() => window.feedbackControllerAudit.effects.length),

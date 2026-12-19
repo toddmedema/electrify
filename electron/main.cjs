@@ -828,7 +828,7 @@ async function createWindow() {
     show: false,
     minWidth: Math.min(800, display.workAreaSize.width),
     minHeight: Math.min(600, display.workAreaSize.height),
-    backgroundColor: "#0b1016",
+    backgroundColor: "#101923",
     autoHideMenuBar: true,
     icon: path.join(root, "images/icon/512x512.png"),
     webPreferences: {

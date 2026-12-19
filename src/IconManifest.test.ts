@@ -67,11 +67,12 @@ describe("public/icons.json", () => {
   });
 
   it("lists every image path written literally in the app's source", () => {
-    const literal = /\/images\/[^"'`${}()\s]+\.(?:svg|png|jpe?g|gif|webp)/g;
+    const literal =
+      /(?:\/|(?<=["'`(]))images\/[^"'`${}()\s]+\.(?:svg|png|jpe?g|gif|webp)/g;
     const referenced = [
       ...new Set(
-        sourceFiles(srcDir).flatMap(
-          (file) => readFileSync(file, "utf8").match(literal) ?? [],
+        sourceFiles(srcDir).flatMap((file) =>
+          (readFileSync(file, "utf8").match(literal) ?? []).map(requestPath),
         ),
       ),
     ].sort();
@@ -80,13 +81,12 @@ describe("public/icons.json", () => {
     expect(referenced).toEqual(
       expect.arrayContaining([
         "/images/logo.svg",
+        "/images/logo-dark.svg",
         "/images/transmission.svg",
         "/images/manual-demand.webp",
       ]),
     );
-    expect(manifest).toEqual(
-      expect.arrayContaining(referenced.map(requestPath)),
-    );
+    expect(manifest).toEqual(expect.arrayContaining(referenced));
   });
 
   it("covers the icon of every scenario and the intertie", () => {

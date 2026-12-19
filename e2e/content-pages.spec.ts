@@ -1,10 +1,9 @@
 import { expect, test } from "./fixtures";
 
-for (const scheme of ["light", "dark"] as const) {
-  test(`the simulator guide stays readable and serves a responsive screenshot in ${scheme}`, async ({
+test.describe(() => {
+  test(`the simulator guide stays readable and serves a responsive screenshot`, async ({
     page,
   }) => {
-    await page.emulateMedia({ colorScheme: scheme });
     await page.goto("/power-grid-simulator.html");
     await expect(page.getByRole("heading", { level: 1 })).toBeVisible();
     await expect(
@@ -83,4 +82,4 @@ for (const scheme of ["light", "dark"] as const) {
     for (const pair of contrast)
       expect(pair.ratio, pair.text).toBeGreaterThanOrEqual(4.5);
   });
-}
+});

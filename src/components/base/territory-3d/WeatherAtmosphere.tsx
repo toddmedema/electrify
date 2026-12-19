@@ -15,13 +15,11 @@ function softStart(strength: number) {
 export default function WeatherAtmosphere({
   weather,
   motion,
-  dark,
   tutorialFocus = false,
   highQuality = false,
 }: {
   weather: MapWeather;
   motion: { allowed: boolean; rate: number };
-  dark: boolean;
   tutorialFocus?: boolean;
   highQuality?: boolean;
 }) {
@@ -39,8 +37,7 @@ export default function WeatherAtmosphere({
   const cover = Math.max(cloud, wet);
   // Brighten sparse fragments without washing out facilities under dense banks.
   const cloudOpacity =
-    Math.sqrt(cover) *
-    ((dark ? 0.38 : 0.48) + 0.16 * cloudMix.broken - 0.09 * cloudMix.banks);
+    Math.sqrt(cover) * (0.48 + 0.16 * cloudMix.broken - 0.09 * cloudMix.banks);
   const gust = Math.min(1, Math.max(0, (wind * 60 - 22) / 13));
   const rainOpacity = softStart(rain) * (0.14 + rain * 0.48);
   const snowOpacity = softStart(snowfall) * (0.18 + snowfall * 0.58);
@@ -76,7 +73,6 @@ export default function WeatherAtmosphere({
       ref={ref}
       aria-hidden="true"
       data-weather-motion={motion.allowed ? "running" : "paused"}
-      data-weather-theme={dark ? "dark" : "light"}
       data-weather-clear={clearLow ? "" : undefined}
       data-weather-quality={highQuality ? "high" : undefined}
       data-weather-focus={tutorialFocus ? "tutorial" : undefined}

@@ -3,10 +3,7 @@ function header(current) {
     <header class="topbar">
       <div class="topbar__inner">
         <a class="brand" href="/" aria-label="Electrify home">
-          <picture>
-            <source srcset="/images/logo-dark.svg" media="(prefers-color-scheme: dark)" />
-            <img src="/images/logo.svg" alt="" width="300" height="70" />
-          </picture>
+          <img src="/images/logo-dark.svg" alt="" width="300" height="70" />
         </a>
         <nav class="topnav" aria-label="Primary navigation">
           <a href="/about.html">About</a>
@@ -46,7 +43,8 @@ function documentShell(metadata, body, schema, context, isIndex = false) {
     <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
     <title>${e(metadata.title)}</title>
     <meta name="description" content="${e(metadata.description)}" />
-    <meta name="theme-color" content="#0084f8" />
+    <meta name="color-scheme" content="dark" />
+    <meta name="theme-color" content="#101923" />
     <link rel="icon" href="/favicon.ico" />
     <link rel="stylesheet" href="/legal.css" />
     <link rel="stylesheet" href="/scenarios.css" />

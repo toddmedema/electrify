@@ -12,6 +12,8 @@ import { reviewScreenshot } from "./review-screenshot";
 import { FINANCES_TUTORIAL_ID } from "../src/data/Scenarios";
 import { selectTutorialLesson, tutorialJournal } from "./tutorial-fixture";
 
+const theme = "dark";
+
 async function clickValue(region: Locator, value: Locator) {
   await value.scrollIntoViewIfNeeded();
   // Read both rectangles in one frame so catalog layout changes between browser
@@ -27,7 +29,7 @@ async function clickValue(region: Locator, value: Locator) {
   await region.click({ position });
 }
 
-for (const theme of ["light", "dark"] as const) {
+test.describe(() => {
   test(`facility values and build rows open the concept manual in ${theme}`, async ({
     page,
   }, info) => {
@@ -116,11 +118,7 @@ for (const theme of ["light", "dark"] as const) {
       await trigger.focus();
       await trigger.press("Enter");
       await expect(manual).toBeVisible();
-      if (
-        label === "Startup cost" &&
-        theme === "light" &&
-        info.project.name === "mobile-390px"
-      ) {
+      if (label === "Startup cost" && info.project.name === "mobile-390px") {
         await expect(manual).toHaveCSS("opacity", "1");
         await reviewScreenshot(page, {
           path: info.outputPath("build-row-manual-mobile.png"),
@@ -130,7 +128,7 @@ for (const theme of ["light", "dark"] as const) {
       await expect(page.locator(".manual-popover")).toHaveCount(0);
     }
   });
-}
+});
 
 for (const theme of ["light"] as const) {
   test(`enlarged manual help keeps its header and scroll body in a short viewport in ${theme}`, async ({
@@ -375,7 +373,7 @@ test("reading help preserves the current tutorial objective", async ({
   await expect(help).toBeFocused();
 });
 
-for (const theme of ["light", "dark"] as const) {
+test.describe(() => {
   test(`insights help shows only its chart subsection in ${theme}`, async ({
     page,
   }, info) => {
@@ -425,7 +423,7 @@ for (const theme of ["light", "dark"] as const) {
     await expect(pinned.getByRole("heading")).toHaveText(["Supply & Demand"]);
     await expect(pinned).toContainText("missing energy");
     await expect(pinned).not.toContainText("Choose a preset");
-    if (shots && theme === "light" && !info.project.use.hasTouch) {
+    if (shots && !info.project.use.hasTouch) {
       await page.screenshot({
         path: path.join(shots, "insights-subsection-desktop-light.png"),
         animations: "disabled",
@@ -450,7 +448,7 @@ for (const theme of ["light", "dark"] as const) {
         (element) => element.scrollWidth - element.clientWidth,
       ),
     ).toBeLessThanOrEqual(1);
-    if (shots && theme === "dark" && info.project.name === "mobile-390px") {
+    if (shots && info.project.name === "mobile-390px") {
       await page.screenshot({
         path: path.join(shots, "insights-subsection-mobile-dark.png"),
         animations: "disabled",
@@ -460,7 +458,7 @@ for (const theme of ["light", "dark"] as const) {
     await expect(pinned).toBeHidden();
     await expect(insights).toBeVisible();
   });
-}
+});
 
 test("customers chart help links to customer demand and pricing", async ({
   page,

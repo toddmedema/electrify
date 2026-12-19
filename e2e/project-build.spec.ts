@@ -26,6 +26,8 @@ import {
 } from "../src/helpers/ProjectBuild";
 import { formatPurchasePrice } from "../src/helpers/Format";
 
+const theme = "dark";
+
 /** Across the Valley on Burlington's regional board. */
 async function start(page: Page, theme: "light" | "dark") {
   await page.emulateMedia({ reducedMotion: "reduce" });
@@ -157,7 +159,7 @@ const labelFits = (button: Locator) =>
     return label.left >= bounds.left && label.right <= bounds.right;
   });
 
-for (const theme of ["light", "dark"] as const) {
+test.describe(() => {
   test(`plans on connected land, retains size across sites, and builds the exact site · ${theme}`, async ({
     page,
   }, testInfo) => {
@@ -383,7 +385,7 @@ for (const theme of ["light", "dark"] as const) {
       path: testInfo.outputPath(`project-construction-${theme}.png`),
     });
   });
-}
+});
 
 test("reviews a connection and project from the same tile", async ({
   page,

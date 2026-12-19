@@ -37,7 +37,6 @@ it("retimes visible weather through pause and fast play while respecting reduced
     const rates = FACILITY_MAP_PLAYBACK_RATE;
     const { rerender } = render(
       <WeatherAtmosphere
-        dark
         weather={weather}
         motion={{ allowed: true, rate: rates.PAUSED }}
       />,
@@ -46,7 +45,6 @@ it("retimes visible weather through pause and fast play while respecting reduced
     expect(animation.playbackRate).toBe(rates.PAUSED);
     rerender(
       <WeatherAtmosphere
-        dark
         weather={weather}
         motion={{ allowed: true, rate: rates.FAST }}
       />,
@@ -55,7 +53,6 @@ it("retimes visible weather through pause and fast play while respecting reduced
     expect(animation.playbackRate).toBe(rates.FAST);
     rerender(
       <WeatherAtmosphere
-        dark
         weather={weather}
         motion={{ allowed: true, rate: rates.FAST }}
         tutorialFocus
@@ -65,7 +62,6 @@ it("retimes visible weather through pause and fast play while respecting reduced
     expect(animation.playbackRate).toBeCloseTo(rates.FAST * 0.6);
     rerender(
       <WeatherAtmosphere
-        dark
         weather={weather}
         motion={{ allowed: false, rate: rates.FAST }}
       />,
@@ -81,7 +77,6 @@ it("retimes visible weather through pause and fast play while respecting reduced
 it("uses layered precipitation in high quality and keeps it paused for reduced motion", () => {
   const { container, rerender } = render(
     <WeatherAtmosphere
-      dark={false}
       highQuality
       weather={{
         rain: 0.8,
@@ -110,7 +105,6 @@ it("uses layered precipitation in high quality and keeps it paused for reduced m
 
   rerender(
     <WeatherAtmosphere
-      dark
       highQuality
       weather={{
         rain: 0,
@@ -138,7 +132,7 @@ it("fades a shower through light rain to zero on the original world layer", () =
   };
   const motion = { allowed: false, rate: 1 };
   const { container, rerender } = render(
-    <WeatherAtmosphere dark weather={weather} motion={motion} />,
+    <WeatherAtmosphere weather={weather} motion={motion} />,
   );
   // The weather layer is decorative and deliberately absent from the accessibility tree.
   // eslint-disable-next-line testing-library/no-container, testing-library/no-node-access
@@ -148,25 +142,17 @@ it("fades a shower through light rain to zero on the original world layer", () =
   expect(regular).toBeGreaterThan(0.3);
 
   rerender(
-    <WeatherAtmosphere dark weather={weather} motion={motion} tutorialFocus />,
+    <WeatherAtmosphere weather={weather} motion={motion} tutorialFocus />,
   );
   expect(Number(rain().style.opacity)).toBeLessThan(regular / 2);
   rerender(
-    <WeatherAtmosphere
-      dark
-      weather={{ ...weather, rain: 0.02 }}
-      motion={motion}
-    />,
+    <WeatherAtmosphere weather={{ ...weather, rain: 0.02 }} motion={motion} />,
   );
   expect(rain()).toBe(initialLayer);
   expect(Number(rain().style.opacity)).toBeGreaterThan(0);
   expect(Number(rain().style.opacity)).toBeLessThan(0.01);
   rerender(
-    <WeatherAtmosphere
-      dark
-      weather={{ ...weather, rain: 0 }}
-      motion={motion}
-    />,
+    <WeatherAtmosphere weather={{ ...weather, rain: 0 }} motion={motion} />,
   );
   expect(rain()).toBe(initialLayer);
   expect(rain()).toHaveStyle({ opacity: 0 });
@@ -176,7 +162,6 @@ it("fades a shower through light rain to zero on the original world layer", () =
 it("blends broken cloud, overcast and mixed precipitation on the same drift layer", () => {
   const sky = (cloud: number, rain = 0, snowfall = 0) => (
     <WeatherAtmosphere
-      dark={false}
       motion={{ allowed: false, rate: 1 }}
       weather={{ cloud, rain, snowfall, wind: 0, waterLevel: 0, snowpack: 0 }}
     />
@@ -221,7 +206,6 @@ it("skips the atmosphere only when every Low layer is clear", () => {
   };
   const atmosphere = (wind: number, highQuality = false) => (
     <WeatherAtmosphere
-      dark
       highQuality={highQuality}
       weather={{ ...clear, wind }}
       motion={{ allowed: true, rate: 1 }}
