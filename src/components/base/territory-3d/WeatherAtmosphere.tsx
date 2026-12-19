@@ -60,10 +60,11 @@ export default function WeatherAtmosphere({
   } else {
     layers.push(["mapWeatherWind", gust * 0.32]);
   }
+  const clearLow = !highQuality && layers.every(([, opacity]) => opacity === 0);
   const ref = useMapAnimationPlayback<HTMLDivElement>(
     motion.allowed,
     tutorialFocus ? motion.rate * 0.6 : motion.rate,
-    highQuality ? 1 : 0,
+    highQuality ? "high" : clearLow ? "clear-low" : "low",
   );
   const style = {
     "--map-weather-rain-angle": `${-(8 + wind * 25)}deg`,
@@ -76,6 +77,7 @@ export default function WeatherAtmosphere({
       aria-hidden="true"
       data-weather-motion={motion.allowed ? "running" : "paused"}
       data-weather-theme={dark ? "dark" : "light"}
+      data-weather-clear={clearLow ? "" : undefined}
       data-weather-quality={highQuality ? "high" : undefined}
       data-weather-focus={tutorialFocus ? "tutorial" : undefined}
       style={style}

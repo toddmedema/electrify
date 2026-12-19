@@ -1076,6 +1076,61 @@ test("desktop wheel zoom keeps the pointer anchored in every rendered frame", as
   }
 });
 
+test("clear Low weather skips painting and wakes without cutting a fade short", async ({
+  page,
+}) => {
+  await page.emulateMedia({ reducedMotion: "no-preference" });
+  await page.addInitScript(() => {
+    localStorage.setItem("audioEnabled", "false");
+    localStorage.setItem("highQualityGraphics", "false");
+    // Pause at Carbon Fee's all-clear opening weather (game seed 19).
+    Math.random = () => 19 / 2 ** 32;
+  });
+  await page.goto("/?scenario=100");
+  await page.getByRole("button", { name: "Start game", exact: true }).click();
+  const map = await returnToTerritoryMap(page);
+  await expect(map.locator("canvas.territory3DCanvas")).toHaveAttribute(
+    "data-renderer",
+    "ready",
+  );
+  const weather = map.locator(".territoryMapWeather");
+  await expect(weather.locator('[data-weather-visible="false"]')).toHaveCount(
+    4,
+  );
+  await expect(weather).toHaveCSS("content-visibility", "hidden");
+
+  // The owning component test covers which weather enables the attribute;
+  // drive it here to verify the real browser's discrete transition timing.
+  const sample = await weather.evaluate((el) => {
+    const visibility = () => getComputedStyle(el).contentVisibility;
+    el.removeAttribute("data-weather-clear");
+    const wakes = visibility();
+    el.setAttribute("data-weather-clear", "");
+    const fadeStart = visibility();
+    const fade = el
+      .getAnimations()
+      .find(
+        (animation): animation is CSSTransition =>
+          "transitionProperty" in animation &&
+          animation.transitionProperty === "content-visibility",
+      );
+    if (!fade) throw new Error("Clear atmosphere did not wait for its fade");
+    fade.pause();
+    fade.currentTime = Number(fade.effect!.getTiming().duration) / 2;
+    const fadeMidpoint = visibility();
+    el.removeAttribute("data-weather-clear");
+    const restarts = visibility();
+    return { wakes, fadeStart, fadeMidpoint, restarts };
+  });
+  expect(sample).toEqual({
+    wakes: "visible",
+    fadeStart: "visible",
+    fadeMidpoint: "visible",
+    restarts: "visible",
+  });
+  await expect(weather).toHaveCSS("content-visibility", "visible");
+});
+
 test("weather fades inside the seven-tile footprint without filling the notch", async ({
   page,
 }) => {
@@ -1126,6 +1181,7 @@ test("cloud repeats fade at their edges and leave the space outside SF unpainted
   const { map } = await startPausedMap(page, "dark", "ready", 100);
   const weather = map.locator(".territoryMapWeather");
   await expect(weather).toHaveAttribute("data-weather-quality", "high");
+  await expect(weather).toHaveCSS("content-visibility", "visible");
   // A live filtered SVG repeats erosion and blur on each camera repaint.
   const mask = () =>
     weather
@@ -1336,8 +1392,31 @@ test("pinch zooms the 3D map without magnifying the page", async ({
   page,
   isMobile,
 }) => {
+  const input = await page.context().newCDPSession(page);
+  if (isMobile) {
+    await input.send("Emulation.setDeviceMetricsOverride", {
+      ...page.viewportSize()!,
+      deviceScaleFactor: 2.75,
+      mobile: true,
+    });
+    await page.addInitScript(() =>
+      localStorage.setItem("highQualityGraphics", "false"),
+    );
+  }
   const { map, canvas } = await startPausedMap(page, "light");
   await readyDiagnostics(canvas);
+  if (isMobile) {
+    await expect
+      .poll(() =>
+        canvas.evaluate((element: HTMLCanvasElement) => ({
+          deviceDpr: window.devicePixelRatio,
+          dimensionsMatch:
+            element.width === element.clientWidth &&
+            element.height === element.clientHeight,
+        })),
+      )
+      .toEqual({ deviceDpr: 2.75, dimensionsMatch: true });
+  }
   const viewport = map.locator(".territoryMapViewport");
   const baseline = await readTerritoryMapCamera(viewport);
   const pageScale = await page.evaluate(() => window.visualViewport!.scale);
@@ -1358,7 +1437,6 @@ test("pinch zooms the 3D map without magnifying the page", async ({
     x: cameraX + (x - center.x) / scale,
     y: cameraY + (y - center.y) / scale,
   });
-  const input = await page.context().newCDPSession(page);
 
   if (isMobile) {
     await input.send("Input.dispatchTouchEvent", {

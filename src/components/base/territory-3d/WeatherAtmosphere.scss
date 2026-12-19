@@ -9,11 +9,22 @@
   --map-weather-snow-rim: #24405a96;
   --map-weather-wind: #477697b3;
   --map-weather-motion: paused;
+  --map-weather-fade: 320ms;
   position: absolute;
   inset: 0;
   contain: paint;
   container-type: size;
   pointer-events: none;
+
+  // Once the last layer finishes fading, skip styling and painting the clear
+  // subtree. Only transition into this state, so returning weather wakes it now.
+  @supports (content-visibility: hidden) and
+    (transition-behavior: allow-discrete) {
+    &[data-weather-clear] {
+      content-visibility: hidden;
+      transition: content-visibility var(--map-weather-fade) allow-discrete;
+    }
+  }
 
   &[data-weather-motion="running"] {
     --map-weather-motion: running;
@@ -87,15 +98,15 @@
     animation-play-state: var(--map-weather-motion);
     // Interpolate one angle for both rotation and the inverse camera offset.
     transition:
-      opacity 320ms ease-out,
-      --map-weather-angle 320ms ease-out;
+      opacity var(--map-weather-fade) ease-out,
+      --map-weather-angle var(--map-weather-fade) ease-out;
 
     &[data-weather-visible="false"] {
       visibility: hidden;
       transition:
-        opacity 320ms ease-out,
-        --map-weather-angle 320ms ease-out,
-        visibility 0s linear 320ms;
+        opacity var(--map-weather-fade) ease-out,
+        --map-weather-angle var(--map-weather-fade) ease-out,
+        visibility 0s linear var(--map-weather-fade);
     }
   }
 
@@ -120,7 +131,7 @@
     inset: 0;
     background-position: inherit;
     background-size: inherit;
-    transition: opacity 320ms ease-out;
+    transition: opacity var(--map-weather-fade) ease-out;
   }
 }
 
@@ -316,6 +327,10 @@
 }
 
 @media (prefers-reduced-motion: reduce) {
+  .territoryMapWeather[data-weather-clear] {
+    transition: none;
+  }
+
   .mapWeatherWorld > div {
     animation-play-state: paused;
 

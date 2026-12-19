@@ -365,6 +365,39 @@ it("draws four distinct farm footprints and keeps their fields and buildings cle
   expect(fields.size).toBe(4);
 });
 
+it("flattens only decorative farm props on Low without changing the crop floor", () => {
+  for (let variant = 0; variant < 4; variant++) {
+    const farmOnHigh = getTerrainModel("plains", {
+      variant,
+      graphicsQuality: "high",
+    });
+    expect(farmOnHigh.parts.some((part) => part.castsShadow)).toBe(true);
+    for (const footprint of [0, 0.6, 0.9]) {
+      const options = { variant, footprint };
+      const canonical = getTerrainModel("plains", options);
+      const low = getTerrainModel("plains", {
+        ...options,
+        graphicsQuality: "standard",
+      });
+      const high = getTerrainModel("plains", {
+        ...options,
+        graphicsQuality: "high",
+      });
+      expect(low.parts).toHaveLength(1);
+      expect(low.parts[0]).toEqual(canonical.parts[0]);
+      expect(low.height).toBe(0);
+      expect(low.footprint).toBe(canonical.footprint);
+      expect(low.flatBuildPad).toBe(canonical.flatBuildPad);
+      expect(low.terminals).toEqual(canonical.terminals);
+      expect(low.key).not.toBe(canonical.key);
+      expect(low.key).not.toBe(high.key);
+      expect(
+        getTerrainModel("plains", { ...options, graphicsQuality: "standard" }),
+      ).toBe(low);
+    }
+  }
+});
+
 it("separates the access lane from the orchard at their actual overlap", () => {
   const farm = getTerrainModel("plains", {
     variant: 1,
