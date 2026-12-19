@@ -736,14 +736,7 @@ export default function TransmissionPanel({
                   {logo ? (
                     <UtilityLogoIcon
                       logo={logo}
-                      color={
-                        peer &&
-                        gamePlayerColor(
-                          theme.palette.mode,
-                          game.multiplayer,
-                          peer.id,
-                        )
-                      }
+                      color={peer && gamePlayerColor(game.multiplayer, peer.id)}
                       className="transmissionListIcon facilityRowIcon"
                     />
                   ) : (

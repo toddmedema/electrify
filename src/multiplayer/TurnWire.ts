@@ -1,4 +1,9 @@
-import { isUtilityLogo, validUtilityLogoClaims } from "../data/UtilityLogos";
+import {
+  isUtilityColor,
+  validUtilityColors,
+  isUtilityLogo,
+  validUtilityLogoClaims,
+} from "../data/UtilityLogos";
 import type { WireMessage } from "./SessionTransport";
 import { decodeWire, encodeWire } from "./WireJson";
 
@@ -200,20 +205,25 @@ export function validTurnPayload(
     case "utility-logo-pick":
       return (
         !senderIsHost &&
-        exact(value, ["kind", "logo", "requestId"]) &&
+        exact(value, ["kind", "logo", "color", "requestId"]) &&
         id(value.requestId) &&
+        (value.color === undefined ||
+          value.color === null ||
+          isUtilityColor(value.color)) &&
         (value.logo === null || isUtilityLogo(value.logo))
       );
     case "utility-logo-claims":
       return (
         senderIsHost &&
-        exact(value, ["kind", "claims", "reply"]) &&
+        exact(value, ["kind", "claims", "colors", "reply"]) &&
+        (value.colors === undefined || validUtilityColors(value.colors)) &&
         validUtilityLogoClaims(value.claims) &&
         (value.reply === undefined ||
           (object(value.reply) &&
             exact(value.reply, ["requestId", "error"]) &&
             id(value.reply.requestId) &&
             (value.reply.error === undefined ||
+              value.reply.error === "color-taken" ||
               value.reply.error === "taken" ||
               value.reply.error === "locked")))
       );

@@ -7,7 +7,7 @@ import {
 import { DifficultyType } from "../../Types";
 import DifficultyPicker from "../base/DifficultyPicker";
 import { ScenarioDossier, SoloStartControls } from "../base/ScenarioDossier";
-import type { UtilityLogoId } from "../../data/UtilityLogos";
+import type { UtilityLogoId, UtilityColor } from "../../data/UtilityLogos";
 import ScreenPage from "../base/ScreenPage";
 import ScenarioLeaderboard from "../base/ScenarioLeaderboard";
 import { LEGACY_CAMPAIGN_ID } from "../../data/LegacyCampaign";
@@ -19,7 +19,7 @@ export interface CampaignSetupProps {
   activeGeneration?: number;
   busy?: boolean;
   onDifficulty: (difficulty: DifficultyType) => void;
-  onStart: (utilityLogo?: UtilityLogoId) => void;
+  onStart: (utilityLogo?: UtilityLogoId, utilityColor?: UtilityColor) => void;
   onBack: () => void;
   onResume?: () => void;
 }
@@ -35,6 +35,7 @@ export default function CampaignSetup({
   onBack,
   onResume,
 }: CampaignSetupProps): React.JSX.Element {
+  const [utilityColor, setUtilityColor] = useState<UtilityColor>();
   const [utilityLogo, setUtilityLogo] = useState<UtilityLogoId>();
   return (
     <ScreenPage
@@ -53,7 +54,10 @@ export default function CampaignSetup({
             summary="Inspired by Northern California history."
             secondary={
               onResume && (
-                <Button disabled={busy} onClick={() => onStart(utilityLogo)}>
+                <Button
+                  disabled={busy}
+                  onClick={() => onStart(utilityLogo, utilityColor)}
+                >
                   Start new campaign
                 </Button>
               )
@@ -71,9 +75,11 @@ export default function CampaignSetup({
             </div>
             <SoloStartControls
               logo={utilityLogo}
+              utilityColor={utilityColor}
+              onColor={setUtilityColor}
               onLogo={setUtilityLogo}
               busy={busy}
-              onStart={onResume ?? (() => onStart(utilityLogo))}
+              onStart={onResume ?? (() => onStart(utilityLogo, utilityColor))}
             >
               {onResume && activeGeneration !== undefined
                 ? `Resume term ${activeGeneration + 1}`

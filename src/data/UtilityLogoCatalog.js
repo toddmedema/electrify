@@ -1,3 +1,14 @@
+const UTILITY_COLORS = [
+  "Blue",
+  "Teal",
+  "Rose",
+  "Gold",
+  "Frost",
+  "Lime",
+  "Violet",
+  "Ember",
+];
+const isUtilityColor = (value) => UTILITY_COLORS.includes(value);
 const names = require("./UtilityLogoNames.json");
 
 const UTILITY_LOGOS = Object.entries(names).map(([id, name]) => ({ id, name }));
@@ -20,7 +31,13 @@ const utilityLogoName = (id) => names[id];
 
 function rosterIsValid(seats, allowRetired) {
   const seen = new Set();
-  for (const { utilityLogo } of seats) {
+  const colors = new Set();
+  for (const { utilityLogo, utilityColor } of seats) {
+    if (utilityColor !== undefined) {
+      if (!isUtilityColor(utilityColor) || colors.has(utilityColor))
+        return false;
+      colors.add(utilityColor);
+    }
     if (utilityLogo === undefined) continue;
     const allowed =
       isUtilityLogo(utilityLogo) ||
@@ -40,6 +57,8 @@ function validStoredUtilityLogoRoster(seats) {
 }
 
 module.exports = {
+  UTILITY_COLORS,
+  isUtilityColor,
   UTILITY_LOGOS,
   isUtilityLogo,
   isRetiredUtilityLogo,

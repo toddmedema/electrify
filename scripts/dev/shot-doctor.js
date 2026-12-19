@@ -56,12 +56,19 @@ async function main() {
       console.error(
         `${name}: ${lines.find((line) => line.includes("FATAL:")) || lines.slice(0, 2).join(" ")}`,
       );
+      console.error(
+        {
+          loopback: "Use npm run shot -- --local to capture without a server.",
+          browser:
+            "Local capture needs Chromium. If macOS denies bootstrap_check_in, run the capture in a local terminal that permits browser startup.",
+          github:
+            "Use --local and attach reviewed images in the GitHub PR editor.",
+        }[name],
+      );
       process.exitCode = 1;
     }
   }
   if (process.exitCode)
-    console.error(
-      "See docs/development-workflow.md#pr-screenshots for the hosted fallback.",
-    );
+    console.error("See docs/development-workflow.md#pr-screenshots.");
 }
 void main();

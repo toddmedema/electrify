@@ -59,10 +59,14 @@ it("previews and launches the same unlocked level when a remembered choice is lo
   const controls = mapDispatchToProps(dispatch);
   controls.onDelta({ difficulty: "CEO" });
   expect(dispatch).not.toHaveBeenCalled();
-  controls.onStart(100, "sunburst");
+  controls.onStart(100, "sunburst", "Teal");
   expect(dispatch).toHaveBeenCalledWith({
     type: "delta",
-    payload: { difficulty: "Intern", utilityLogo: "sunburst" },
+    payload: {
+      difficulty: "Intern",
+      utilityLogo: "sunburst",
+      utilityColor: "Teal",
+    },
   });
   expect(dispatch).toHaveBeenCalledWith({ type: "start", scenarioId: 100 });
 });

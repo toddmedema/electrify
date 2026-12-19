@@ -418,7 +418,8 @@ export default function MultiplayerRoot() {
           syncCoop();
         });
       },
-      pickUtilityLogo: (logo) => void session.selectUtilityLogo(logo),
+      pickUtilityLogo: (logo, color) =>
+        void session.selectUtilityLogo(logo, color),
       ready: (ready) => {
         const browse = session.getSnapshot().browse;
         void session

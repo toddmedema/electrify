@@ -6141,6 +6141,18 @@ html[data-touch-input="true"]:not([data-controller-input="true"])
   z-index: 2100;
 }
 
+.utilityPickers {
+  display: flex;
+  gap: 8px;
+  width: 100%;
+  max-width: 16rem;
+  min-width: 0;
+}
+.utilityColorSwatch {
+  width: 28px;
+  height: 28px;
+  border-radius: 50%;
+}
 .utilityLogoPicker {
   width: 100%;
   max-width: 16rem;
@@ -6158,9 +6170,33 @@ html[data-touch-input="true"]:not([data-controller-input="true"])
   pointer-events: none;
 }
 
-.scenarioStartControls .utilityLogoPicker {
+.utilityPickers > .utilityLogoPicker:has(.utilityColorValue) {
+  min-width: 144px;
+}
+
+.utilityLogoPicker .utilityColorValue {
+  color: var(--font-color-primary);
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  .utilityLogoChoice {
+    position: static;
+    width: auto;
+  }
+  .utilityColorSwatch {
+    width: 20px;
+    height: 20px;
+  }
+}
+
+.scenarioStartControls .utilityPickers {
   justify-self: center;
   max-width: 320px;
+}
+
+.campaignSetup .utilityPickers {
+  flex-direction: column;
+  align-items: center;
 }
 
 .utilityLogoGrid {
@@ -6196,6 +6232,19 @@ html[data-touch-input="true"]:not([data-controller-input="true"])
   }
 }
 
+.utilityLogoGrid.utilityColorGrid {
+  --utility-logo-button-size: 72px;
+}
+
+.utilityColorGrid .utilityLogoOption.MuiMenuItem-root {
+  flex-direction: column;
+  .utilityLogoChoice {
+    height: 36px;
+  }
+  .utilityColorName {
+    font-size: 0.875rem;
+  }
+}
 .utilityLogoRandomOption.MuiMenuItem-root {
   grid-column: 1 / -1;
   width: 100%;

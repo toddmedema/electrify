@@ -234,3 +234,30 @@ html[data-couch-shell-active="true"]
     padding: 8px 4px;
   }
 }
+
+.couchBranding {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 92px;
+  gap: 8px;
+  width: 100%;
+  max-width: 316px;
+  .couchColorGrid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    [aria-pressed="true"] {
+      outline: 2px solid var(--font-color-primary);
+      outline-offset: -2px;
+    }
+    .Mui-disabled .utilityColorSwatch {
+      opacity: 0.35;
+    }
+  }
+}
+
+@media (max-width: 560px) {
+  .couchBranding {
+    grid-template-columns: 1fr;
+    .couchColorGrid {
+      grid-template-columns: repeat(3, minmax(0, 1fr));
+    }
+  }
+}

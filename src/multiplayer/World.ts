@@ -69,6 +69,7 @@ import { STARTING_FLEET_SUPPLY_MARGIN } from "../helpers/StartingFleetSizing";
 import { storyHash } from "../data/WorldEvents";
 import {
   utilityLogoName,
+  assignUtilityColors,
   validUtilityLogoRoster,
   type UtilityLogoClaims,
 } from "../data/UtilityLogos";
@@ -1161,6 +1162,7 @@ function buildRoomView(
   game.multiplayer = {
     ...game.multiplayer!,
     seatOrder: world.seats.map(({ id }) => id),
+    utilityColors: assignUtilityColors(world.seats),
     utilityLogos,
     peers: game.multiplayer!.peers?.map((peer) => {
       const other =
@@ -1686,8 +1688,13 @@ function reassignSeats(world: World, seats: Seat[]) {
   const rekey = <T>(record: Record<string, T>) =>
     Object.fromEntries(Object.entries(record).map(([k, v]) => [id(k), v]));
   world.seats = seats.map(({ id, name }, index) => {
-    const { utilityLogo } = world.seats[index];
-    return { id, name, ...(utilityLogo && { utilityLogo }) };
+    const { utilityLogo, utilityColor } = world.seats[index];
+    return {
+      id,
+      name,
+      ...(utilityColor && { utilityColor }),
+      ...(utilityLogo && { utilityLogo }),
+    };
   });
   const names = new Map(world.seats.map((seat) => [seat.id, seat.name]));
   world.outcomes = rekey(world.outcomes);

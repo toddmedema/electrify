@@ -41,6 +41,7 @@ export default defineConfig({
   use: {
     launchOptions: base.use?.launchOptions,
     baseURL: request.baseURL,
+    ...(request.buildDir ? { serviceWorkers: "block" as const } : {}),
     headless: true,
     screenshot: "off",
     trace: "off",
