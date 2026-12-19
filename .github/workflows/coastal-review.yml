@@ -1,0 +1,55 @@
+name: Coastline review screenshots
+on:
+  pull_request:
+    branches: [master]
+permissions:
+  contents: read
+jobs:
+  coastline:
+    if: github.event.pull_request.number == 1110
+    name: Capture coastlines for review
+    runs-on: ubuntu-22.04
+    timeout-minutes: 12
+    env:
+      GIT_LFS_SKIP_SMUDGE: "1"
+      BROWSER: none
+      HOST: 127.0.0.1
+      PORT: "3189"
+      ELECTRIFY_E2E: "1"
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: 562089bf91261f6e155e60dcdf6aa78062100c89
+      - uses: ./.github/actions/install
+      - run: node scripts/ci/lfs-assets.js public
+      - run: npx playwright install --with-deps --only-shell chromium
+      - name: Zoom out and capture the map
+        run: |
+          python3 - <<'PY'
+          from pathlib import Path
+          runner = Path('e2e/shot.run.ts')
+          runner.write_text(runner.read_text().replace('await openView(page, request.view);', '''await openView(page, request.view);
+              const canvas = page.locator('canvas[data-renderer="ready"]').first();
+              await canvas.hover();
+              await page.mouse.wheel(0, 2100);
+              await page.mouse.move(5, 5);
+              await page.waitForTimeout(2500);'''))
+          PY
+          npm start > /tmp/preview.log 2>&1 &
+          trap 'kill $! || true' EXIT
+          for i in {1..100}; do
+            if curl -sf http://127.0.0.1:3189/ >/dev/null; then break; fi
+            sleep 2
+          done
+          tail -15 /tmp/preview.log
+          for scenario in 111 100; do
+            npm run shot -- --base-url http://127.0.0.1:3189 --scenario "$scenario" --view map --viewports 1100x800 --clip 'canvas[data-renderer="ready"]' --out /tmp/coast --name "coast$scenario"
+            convert /tmp/coast/coast$scenario*.png -quality 86 /tmp/coast/$scenario.jpg
+            base64 -w 1500 /tmp/coast/$scenario.jpg | sed "s/^/coast$scenario=/"
+          done
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: coastal-map-captures
+          path: /tmp/coast/*.png
+          retention-days: 2
