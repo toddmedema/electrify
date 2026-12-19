@@ -76,6 +76,40 @@ for (const theme of ["light", "dark"] as const) {
   });
 }
 
+test("Carbon Fee Events explains the law without giving the live result early @phone @minimum-phone", async ({
+  page,
+}, info) => {
+  await page.addInitScript(
+    (theme) => {
+      localStorage.setItem("theme", theme);
+      localStorage.setItem("audioEnabled", "false");
+    },
+    info.project.use.hasTouch ? "dark" : "light",
+  );
+  await page.goto("/?scenario=100");
+  await page.getByRole("button", { name: "Start game", exact: true }).click();
+  const log = page.locator(".eventLog");
+  await openPane(
+    log,
+    page.getByRole("button", { name: "Events", exact: true }),
+  );
+  const upcoming = log.getByRole("region", {
+    name: "Upcoming events",
+    exact: true,
+  });
+  const context = upcoming.getByText(
+    "A new state law ties the fee to emissions, which are higher for coal. Coal and gas will cost more to run.",
+    { exact: true },
+  );
+  await expect(context).toBeVisible();
+  await expect(upcoming).not.toContainText("is now in force");
+  await context.scrollIntoViewIfNeeded();
+  await reviewScreenshot(page, {
+    path: info.outputPath("carbon-fee-event-details.png"),
+    animations: "disabled",
+  });
+});
+
 test("Valley Events warns about the final inherited supply cutoff @phone", async ({
   page,
 }) => {
@@ -243,4 +277,28 @@ test("fast-forward groups repeat blackouts and keeps their history inspectable",
     .poll(() => history.locator(".kind-BLACKOUT").count())
     .toBeGreaterThanOrEqual(2);
   await expect(history.locator(".kind-BLACKOUT_OVER").first()).toBeVisible();
+});
+
+test.describe("Missing story asset", () => {
+  test.use({ serviceWorkers: "block" });
+  test("Carbon Fee remains playable without the optional story catalogue", async ({
+    page,
+  }) => {
+    let requested = false;
+    await page.route("**/ScenarioEventDetails.*json", (route) => {
+      requested = true;
+      return route.fulfill({ status: 503 });
+    });
+    await page.goto("/?scenario=100");
+    await page.getByRole("button", { name: "Start game", exact: true }).click();
+    const log = page.locator(".eventLog");
+    await openPane(
+      log,
+      page.getByRole("button", { name: "Events", exact: true }),
+    );
+    expect(requested).toBe(true);
+    await expect(
+      log.getByText("Coal and gas will cost more to run.", { exact: true }),
+    ).toBeVisible();
+  });
 });

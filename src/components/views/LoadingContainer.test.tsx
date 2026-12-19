@@ -1,3 +1,4 @@
+import * as copy from "../../data/ScenarioEventDetailsCopy";
 import { waitFor } from "@testing-library/react";
 import * as simulationData from "../../data/SimulationData";
 import * as workspace from "../base/MapWorkspaceLoader";
@@ -30,6 +31,30 @@ import {
   weatherFailureMessage,
   mapDispatchToProps,
 } from "./LoadingContainer";
+
+it("opens a save when optional event copy is unavailable", async () => {
+  const game = createGame({ scenarioId: 116, seed: 12345 });
+  const data = jest
+    .spyOn(simulationData, "loadSimulationData")
+    .mockResolvedValue(undefined);
+  const unavailable = jest
+    .spyOn(copy, "prepareScenarioEventDetails")
+    .mockRejectedValueOnce(new Error("Offline"));
+  const warn = jest.spyOn(console, "warn").mockImplementation(() => {});
+  const dispatch = jest.fn();
+  const onError = jest.fn();
+  try {
+    store.dispatch(resume(game));
+    await mapDispatchToProps(dispatch as never).load(game, onError);
+    expect(dispatch.mock.calls).toEqual([[loaded()]]);
+    expect(onError).not.toHaveBeenCalled();
+    expect(unavailable).toHaveBeenCalled();
+  } finally {
+    data.mockRestore();
+    unavailable.mockRestore();
+    warn.mockRestore();
+  }
+});
 
 it("opens the replacement save while the old city is still downloading", async () => {
   const game = createGame({ scenarioId: 116, seed: 12345 });
