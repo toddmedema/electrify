@@ -352,9 +352,12 @@ immediately if the session can't launch a browser, bind locally, or change profi
 
 Use [PR screenshots](../.github/workflows/review-shots.yml) with the **run ID** of the PR's
 Test Code workflow as `after`. For comparisons, add the Test Code run for the base revision as
-`before`. Check each run's head SHA and the presence of its `web-renderer` artifact. The build
-job uploads it before the test shards finish and keeps it for two days. If it expired, rerun
-the matching build and verify its SHA. Never substitute a different revision.
+`before`. The job refuses a run from another workflow or one built from a fork, because a
+fork's `web-renderer` bundle is the contributor's code, and it checks every run before it
+downloads any. It records each run's head SHA in the job summary and `builds.json`; confirm
+that SHA is the revision you mean. The build job uploads the artifact before the test shards
+finish and keeps it for two days. If it expired, rerun the matching build and verify its SHA.
+Never substitute a different revision.
 
 Pass one JSON string as the `request` input through Actions → PR screenshots → Run workflow,
 `workflow_call`, or the CLI. Replace the example IDs with the two run IDs.

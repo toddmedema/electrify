@@ -26,14 +26,18 @@ jobs:
     timeout-minutes: 15
     env:
       GIT_LFS_SKIP_SMUDGE: "1"
-      SHOT_REQUEST: ${{ inputs.request }}
     steps:
       - uses: actions/checkout@v7
         with:
           persist-credentials: false
       - uses: ./.github/actions/install
+      # Refuses runs that are not this repository's own Test Code builds. The only step that
+      # sees the token as an environment variable; later steps run npm scripts and a browser.
       - id: builds
         run: node scripts/ci/review-shots.js prepare
+        env:
+          SHOT_REQUEST: ${{ inputs.request }}
+          GITHUB_TOKEN: ${{ github.token }}
       - uses: actions/download-artifact@v8
         with:
           name: web-renderer
@@ -50,6 +54,8 @@ jobs:
       - run: npx playwright install --with-deps --only-shell chromium
       - run: npm run compatibility:generate && npm run icons:generate
       - run: node scripts/ci/review-shots.js capture
+        env:
+          SHOT_REQUEST: ${{ inputs.request }}
       - uses: actions/upload-artifact@v7
         with:
           name: review-shots-${{ github.run_id }}-${{ github.run_attempt }}
