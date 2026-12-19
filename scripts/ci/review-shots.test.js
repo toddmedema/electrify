@@ -106,7 +106,12 @@ test("the workflow gives the request and the token only to the steps that read t
   const workflow = parse(text);
   const job = workflow.jobs.capture;
   assert.deepEqual(workflow.permissions, { contents: "read", actions: "read" });
-  assert.ok(!("pull_request_target" in workflow.on));
+  assert.deepEqual(Object.keys(workflow.on).sort(), [
+    "workflow_call",
+    "workflow_dispatch",
+  ]);
+  for (const trigger of Object.values(workflow.on))
+    assert.equal(trigger.inputs.request.required, true);
   assert.ok(!/secrets\./.test(text));
   assert.ok(!("SHOT_REQUEST" in job.env), "the request belongs to two steps");
   assert.ok(!JSON.stringify(job.env).includes("token"));
