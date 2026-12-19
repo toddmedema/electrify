@@ -9,7 +9,7 @@ import {
   hydrateWorld,
 } from "../multiplayer/World";
 import { newMatchSpec } from "../multiplayer/WorkerProtocol";
-import { HEX_NEIGHBORS } from "./HexNeighbors";
+import { HEX_NEIGHBORS, waterPorts } from "./HexNeighbors";
 import { multiplayerTerritoryTiles } from "./MultiplayerTerritory";
 import type { TerritoryTileDefinition } from "../data/TerritoryTiles";
 
@@ -84,6 +84,16 @@ it.each([2, 3, 4])(
           board.find((tile) => tile.q === q && tile.r === r)?.terrain,
         ).not.toBe("river");
       }
+      const terrainAt = new Map(
+        board.map((tile) => [`${tile.q},${tile.r}`, tile.terrain]),
+      );
+      const neighboringLake = board.find(
+        (tile) => tile.q === 5 && tile.r === -5,
+      )!;
+      expect(neighboringLake.terrain).toBe("lake");
+      // The separate legacy lake sits immediately north of the corrected river
+      // but has no surveyed southward face.
+      expect(waterPorts(neighboringLake, terrainAt)).not.toContain(2);
       expect(views.some(({ tile, developed }) => tile.city && developed)).toBe(
         true,
       );

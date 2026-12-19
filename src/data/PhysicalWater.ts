@@ -954,13 +954,19 @@ export function physicalWater(
   // projected cells. Clear the original faces at both ends before applying
   // the ordered, reciprocal catalogue faces on the authoritative board.
   const refinements = local?.refinements ?? [];
+  const touched = new Set<WaterCell>();
   for (const { cell, terrain, passageOnly, replaceFaces } of refinements) {
     const tile = lookup(cell);
     if (!tile || (terrain === undefined && tile.terrain !== "river")) continue;
+    touched.add(tile);
     if (replaceFaces || tile.terrain !== terrain) {
       for (let edge = 0; edge < 6; edge++) {
         const neighbor = lookup(addEdge(tile, edge));
-        if (neighbor) neighbor.mask &= ~(1 << opposite(edge));
+        const face = 1 << opposite(edge);
+        if (neighbor && neighbor.mask & face) {
+          neighbor.mask &= ~face;
+          touched.add(neighbor);
+        }
       }
       tile.mask = 0;
     }
@@ -979,9 +985,9 @@ export function physicalWater(
       neighbor.mask |= 1 << opposite(edge);
     }
   }
-  for (const { cell } of refinements) {
-    const tile = lookup(cell);
-    if (tile?.terrain === "river" && tile.mask === 0) {
+  // Removing a reciprocal face can strand a river outside the patched cells.
+  for (const tile of touched) {
+    if (tile.terrain === "river" && tile.mask === 0) {
       delete tile.terrain;
       delete tile.passageOnly;
     }
