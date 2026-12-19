@@ -2678,7 +2678,11 @@ test.each(["Gold", undefined] as const)(
         },
       });
       await f.session.start({ saved: true, id: saved.matchId });
-      expect(f.posts.at(-1)?.kind).toBe("restore");
+      expect(
+        f.posts
+          .findLast((request) => request.kind === "restore")
+          ?.seats.map((seat) => seat.id),
+      ).toEqual([guest, host]);
       await f.session.restart();
       const restarted = f.posts.findLast(
         (request) => request.kind === "create",
