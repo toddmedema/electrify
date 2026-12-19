@@ -158,8 +158,8 @@ export function HeaderTools({
                   </>
                 ) : (
                   <>
-                    {tool.icon}
                     {term?.content}
+                    {tool.icon}
                   </>
                 )}
               </Button>
