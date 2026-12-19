@@ -13,6 +13,7 @@ import {
   checkpointWorld,
   createWorld,
   hydrateWorld,
+  roomView,
 } from "./World";
 import { getSimLocation, loadSimData } from "../testing/SimData";
 import { modScenario } from "../mods/ModScenario";
@@ -2642,6 +2643,75 @@ test("a host restarts the finished match with the same configuration and players
   expect(f.session.getSnapshot().view).toBeDefined();
   f.session.dispose();
 });
+
+test.each(["Gold", undefined] as const)(
+  "restart keeps reassigned company colors including %s without changing lobby choices",
+  async (color) => {
+    loadSimData(getSimLocation("SF")!);
+    const spec = {
+      ...COOP_TEST_SPEC,
+      customScenario: { ...COOP_TEST_SPEC.customScenario!, seed: 61 },
+    };
+    const saved = createWorld(
+      spec,
+      [
+        { id: "first", name: "First", utilityColor: "Rose" },
+        { id: "second", name: "Second", ...(color && { utilityColor: color }) },
+      ],
+      "colors",
+      "opening",
+    );
+    const f = fixture(true);
+    try {
+      await f.session.initialize();
+      f.checkpoint(saved);
+      await f.session.prepareResume(saved.matchId, "Saved colors");
+      f.event({
+        kind: "state",
+        state: {
+          ...f.session.getSnapshot().lobby,
+          members: [
+            { id: host, name: "Host", slot: "colors:second" },
+            { id: guest, name: "Guest", slot: "colors:first" },
+          ],
+          connected: [guest],
+        },
+      });
+      await f.session.start({ saved: true, id: saved.matchId });
+      expect(f.posts.at(-1)?.kind).toBe("restore");
+      await f.session.restart();
+      const restarted = f.posts.findLast(
+        (request) => request.kind === "create",
+      )!;
+      expect(restarted.seats).toStrictEqual([
+        { id: host, name: "Host", ...(color && { utilityColor: color }) },
+        { id: guest, name: "Guest", utilityColor: "Rose" },
+      ]);
+      const world = createWorld(
+        restarted.spec,
+        restarted.seats,
+        "restart",
+        "opening",
+      );
+      expect(roomView(world, host).game!.multiplayer!.utilityColors).toEqual({
+        host: color ?? "Blue",
+        guest: "Rose",
+      });
+      await f.session.backToLobby();
+      await f.session.start({ spec });
+      expect(
+        f.posts
+          .filter((request) => request.kind === "create")
+          .map((request) => request.seats.map((seat) => seat.utilityColor)),
+      ).toEqual([
+        [color, "Rose"],
+        [undefined, undefined],
+      ]);
+    } finally {
+      f.session.dispose();
+    }
+  },
+);
 
 test.each([undefined, 1, 2, 3] as const)(
   "a resumed custom match can restart its legacy map version %s without nearby cities",
