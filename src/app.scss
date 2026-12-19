@@ -1608,13 +1608,6 @@ span.weak {
   color: var(--delta-bad);
 }
 
-// Abbreviate the months before the wide bar gets crowded.
-@container appbar (max-width: 1320px) {
-  .missionSummaryMonthsTail {
-    display: none;
-  }
-}
-
 // Phones and narrow tablets keep the status together in one left-aligned readout.
 @media #{$single_pane_media} {
   .gridHealth {

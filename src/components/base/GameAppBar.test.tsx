@@ -519,7 +519,6 @@ describe("GameAppBar", () => {
         "speedChangeButtons",
       );
       expect(appbar.querySelectorAll(".gameStatusBar")).toHaveLength(1);
-      // The months label keeps its full text for assistive tech and copy, only its tail can hide.
       expect(
         screen.getByRole("button", { name: /^\d+ months left$/ }),
       ).toBeInTheDocument();

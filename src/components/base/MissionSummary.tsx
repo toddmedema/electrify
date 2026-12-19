@@ -1,3 +1,4 @@
+import { HeaderTools, type HeaderToolsProps } from "./Navigation";
 import { currentTick } from "../../helpers/GameSelectors";
 import { topBarForecastEndMinute } from "../../helpers/Projection";
 import * as React from "react";
@@ -123,8 +124,7 @@ export default function MissionSummary({
   upcoming = [],
   activeEvents = [],
   onEvidence,
-  scenarioOpen,
-  onCloseScenario,
+  headerTools,
   eventsOnly = false,
   gridSupplyRiskVisible = false,
 }: {
@@ -132,8 +132,7 @@ export default function MissionSummary({
   upcoming?: UpcomingStoryEventType[];
   activeEvents?: ActiveEventGroupType[];
   onEvidence?: (target: EvidenceTargetType) => void;
-  scenarioOpen?: boolean;
-  onCloseScenario?: () => void;
+  headerTools?: HeaderToolsProps;
   /** The shared couch bar reports common events, rather than one company's risk. */
   eventsOnly?: boolean;
   /** The actionable grid status already owns this supply forecast warning. */
@@ -201,6 +200,39 @@ export default function MissionSummary({
     () => shownRisk?.label || "",
     [shownRisk?.id], // eslint-disable-line react-hooks/exhaustive-deps
   );
+  const term =
+    mission.monthsRemaining === 0
+      ? "Term complete"
+      : `${mission.monthsRemaining} ${mission.monthsRemaining === 1 ? "month" : "months"} left`;
+  const tooltip = goal
+    ? `${goal.label}: ${goal.current}. ${goal.target}${goal.target.endsWith(".") ? "" : "."} ${goal.timing}`
+    : undefined;
+  const content = (
+    <span className="missionTerm" id={headerTools ? goalId : undefined}>
+      <span className="missionTime">{term}</span>{" "}
+      {goal && (
+        <span
+          className="missionSummaryHeadline"
+          id={headerTools ? undefined : goalId}
+        >
+          {goal.compact}
+        </span>
+      )}
+    </span>
+  );
+  const riskButton = shownRisk && (
+    <StatusReadout
+      className={`missionRiskButton${warning ? "" : " missionRiskEvent"}`}
+      textClassName="missionRiskText"
+      concept={warning ? "danger" : "forecast"}
+      color={warning ? "inherit" : "primary"}
+      aria-label={`${shownRisk.shortLabel}. ${shownRisk.label}`}
+      data-themed-tooltip={shownRisk.label}
+      onClick={() => onEvidence?.(shownRisk.target)}
+    >
+      {shortLabel}
+    </StatusReadout>
+  );
   return (
     <div
       className={`missionSummary${warning ? " statusWarning" : ""}`}
@@ -208,60 +240,36 @@ export default function MissionSummary({
     >
       <TooltipGroup>
         <div className="missionSummaryCopy">
-          {shownRisk && (
-            <StatusReadout
-              className={`missionRiskButton${warning ? "" : " missionRiskEvent"}`}
-              textClassName="missionRiskText"
-              concept={warning ? "danger" : "forecast"}
-              color={warning ? "inherit" : "primary"}
-              aria-label={`${shownRisk.shortLabel}. ${shownRisk.label}`}
-              data-themed-tooltip={shownRisk.label}
-              onClick={() => onEvidence?.(shownRisk.target)}
-            >
-              {shortLabel}
-            </StatusReadout>
+          {headerTools ? (
+            <HeaderTools
+              {...headerTools}
+              event={
+                shownRisk && !warning
+                  ? {
+                      text: shortLabel ?? shownRisk.shortLabel,
+                      description: shownRisk.label,
+                      onClick: () => onEvidence?.(shownRisk.target),
+                    }
+                  : undefined
+              }
+              warning={warning && riskButton}
+              scenario={{ content, descriptionId: goalId, tooltip }}
+            />
+          ) : (
+            <>
+              {riskButton}
+              <Button
+                className="missionSummaryMonths"
+                color="primary"
+                aria-label={term}
+                aria-describedby={goal ? goalId : undefined}
+                data-themed-tooltip={tooltip}
+                onClick={() => onEvidence?.("mission-details")}
+              >
+                {content}
+              </Button>
+            </>
           )}
-          <Button
-            className="missionSummaryMonths"
-            color="primary"
-            aria-label={
-              mission.monthsRemaining === 0
-                ? "Term complete"
-                : `${mission.monthsRemaining} ${mission.monthsRemaining === 1 ? "month" : "months"} left`
-            }
-            aria-describedby={goal ? goalId : undefined}
-            data-themed-tooltip={
-              goal
-                ? `${goal.label}: ${goal.current}. ${goal.target}${goal.target.endsWith(".") ? "" : "."} ${goal.timing}`
-                : undefined
-            }
-            aria-expanded={scenarioOpen}
-            aria-controls={scenarioOpen ? "tool-SCENARIO" : undefined}
-            onClick={
-              scenarioOpen
-                ? onCloseScenario
-                : () => onEvidence?.("mission-details")
-            }
-          >
-            <span>
-              {mission.monthsRemaining === 0 ? (
-                "Term complete"
-              ) : (
-                <>
-                  {mission.monthsRemaining} mo
-                  <span className="missionSummaryMonthsTail">
-                    {mission.monthsRemaining === 1 ? "nth" : "nths"}
-                  </span>{" "}
-                  left
-                </>
-              )}
-            </span>
-            {goal && (
-              <span className="missionSummaryHeadline" id={goalId}>
-                {goal.compact}
-              </span>
-            )}
-          </Button>
         </div>
       </TooltipGroup>
       <span className="srOnly" aria-live="polite">
