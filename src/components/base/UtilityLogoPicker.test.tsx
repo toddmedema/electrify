@@ -65,9 +65,19 @@ test("supports name typeahead and spatial navigation without selecting taken log
   expect(onChange).toHaveBeenCalledWith("grid-pylon");
 });
 
-test.each([undefined, "Blue"] as const)(
+test.each([
+  [undefined, "Auto"],
+  ["Blue", "Electric"],
+  ["Teal", "Ocean"],
+  ["Rose", "Sunset"],
+  ["Gold", "Copper"],
+  ["Frost", "Frost"],
+  ["Lime", "Uranium"],
+  ["Violet", "Plasma"],
+  ["Ember", "Ember"],
+] as const)(
   "collapsed player color names %s beside the swatch",
-  (color) => {
+  (color, name) => {
     render(
       <UtilityLogoPicker
         utilityColor={color}
@@ -75,7 +85,6 @@ test.each([undefined, "Blue"] as const)(
         onChange={jest.fn()}
       />,
     );
-    const name = color ?? "Auto";
     const picker = screen.getByRole("combobox", {
       name: "Player color: " + name,
     });
@@ -95,8 +104,8 @@ test("offers eight distinct player colors and selects from the second row", () =
     new Set(UTILITY_COLORS.map((choice) => playerColor(0, undefined, choice)))
       .size,
   ).toBe(8);
-  const blue = screen.getByRole("option", { name: "Blue" });
-  fireEvent.keyDown(blue, { key: "ArrowDown" });
+  const electric = screen.getByRole("option", { name: "Electric" });
+  fireEvent.keyDown(electric, { key: "ArrowDown" });
   const frost = screen.getByRole("option", { name: "Frost" });
   expect(frost).toHaveFocus();
   fireEvent.click(frost);

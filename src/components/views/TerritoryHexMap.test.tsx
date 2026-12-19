@@ -1167,7 +1167,7 @@ it("keeps surviving company badge and map colors after an earlier seat retires",
   const { rerender } = render(surface(opening));
   const before = colors(opening);
   expect(before.badge).toContain("url(");
-  expect(before.local).toBe("#d5be7c");
+  expect(before.local).toBe("#e8ad76");
   expect(before.peer).toMatch(/^#[0-9a-f]{6}$/);
   expect(before.peer).not.toBe(before.local);
   expect(speedControls()).toHaveAccessibleDescription(

@@ -658,8 +658,8 @@ test(
     const color = (page: Page) =>
       page.getByRole("combobox", { name: /Player color/ });
     await color(host).click();
-    await host.getByRole("option", { name: "Gold" }).click();
-    await expect(color(host)).toHaveAccessibleName("Player color: Gold");
+    await host.getByRole("option", { name: "Copper" }).click();
+    await expect(color(host)).toHaveAccessibleName("Player color: Copper");
 
     const guest = await campaign.addPlayer(width);
     await campaign.requestJoin(guest, invite);
@@ -667,10 +667,10 @@ test(
     await expect(picker(guest)).toHaveAccessibleName("Company logo: Random");
     await color(guest).click();
     await expect(
-      guest.getByRole("option", { name: /Gold.*Taken by SolarSam/ }),
+      guest.getByRole("option", { name: /Copper.*Taken by SolarSam/ }),
     ).toBeDisabled();
-    await guest.getByRole("option", { name: "Rose" }).click();
-    await expect(color(guest)).toHaveAccessibleName("Player color: Rose");
+    await guest.getByRole("option", { name: "Sunset" }).click();
+    await expect(color(guest)).toHaveAccessibleName("Player color: Sunset");
     await picker(guest).click();
     const claimed = guest.getByRole("option", {
       name: /Sunburst.*Taken by SolarSam/,

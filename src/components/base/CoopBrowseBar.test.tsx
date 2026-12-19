@@ -123,9 +123,9 @@ test("color choices keep the logo and lock other players' picks", () => {
     screen.getByRole("combobox", { name: "Player color: Auto" }),
   );
   expect(
-    screen.getByRole("option", { name: /Gold.*Taken by Alice/ }),
+    screen.getByRole("option", { name: /Copper.*Taken by Alice/ }),
   ).toHaveAttribute("aria-disabled", "true");
-  fireEvent.click(screen.getByRole("option", { name: "Rose" }));
+  fireEvent.click(screen.getByRole("option", { name: "Sunset" }));
   expect(controls.pickUtilityLogo).toHaveBeenCalledWith("sunburst", "Rose");
 });
 test("remembers only confirmed online logos, including Random", () => {

@@ -10,7 +10,7 @@ import {
   UTILITY_LOGOS,
   type UtilityLogoId,
 } from "../data/UtilityLogos";
-import { playerColor } from "../components/base/PlayerColor";
+import { playerColor, playerSwatches } from "../components/base/PlayerColor";
 import { CouchPlayerText } from "./PlayerColor";
 
 export const JOIN_HOLD_MS = 1000;
@@ -162,7 +162,8 @@ export function JoinRoster({
                         <Button
                           key={choice}
                           variant="outlined"
-                          aria-label={choice}
+                          aria-label={playerSwatches[choice].name}
+                          title={playerSwatches[choice].name}
                           aria-pressed={colors[seat.id] === choice}
                           disabled={seats.some(
                             (other) =>

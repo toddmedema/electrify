@@ -13,7 +13,7 @@ import {
 } from "../../data/UtilityLogos";
 
 import UtilityLogoIcon from "./UtilityLogoIcon";
-import { playerColor } from "./PlayerColor";
+import { playerColor, playerSwatches } from "./PlayerColor";
 
 const sortedLogos = UTILITY_LOGOS.toSorted((a, b) =>
   a.name.localeCompare(b.name),
@@ -214,7 +214,10 @@ function Picker<T extends string>({
     </FormControl>
   );
 }
-const colors = UTILITY_COLORS.map((id) => ({ id, name: id }));
+const colors = UTILITY_COLORS.map((id) => ({
+  id,
+  name: playerSwatches[id].name,
+}));
 export default function UtilityLogoPicker({
   logo,
   color,
@@ -259,7 +262,7 @@ export default function UtilityLogoPicker({
           disabled={disabled}
           automatic="Auto"
           swatch
-          color={(id) => (id ? playerColor(0, undefined, id) : ownColor)}
+          color={(id) => (id ? playerSwatches[id].color : ownColor)}
         />
       )}
     </div>

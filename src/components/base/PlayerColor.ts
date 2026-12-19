@@ -1,17 +1,21 @@
-import { type UtilityColor } from "../../data/UtilityLogos";
+import type { UtilityColor } from "../../data/UtilityLogos";
 import type { GameType } from "../../Types";
 import { TERRITORY_OWNER_PALETTE } from "./TerritoryMapLayout";
 
 const palette = TERRITORY_OWNER_PALETTE.dark;
-const swatches: Record<UtilityColor, string> = {
-  Blue: palette["--territory-owner-you"],
-  Teal: palette["--territory-owner-peer-0"],
-  Rose: palette["--territory-owner-peer-1"],
-  Gold: palette["--territory-owner-peer-2"],
-  Frost: "#e8f6ff",
-  Lime: "#bcf451",
-  Violet: "#ac87ff",
-  Ember: "#ff804b",
+// Saves and multiplayer messages use stable IDs, independent of the picker labels.
+export const playerSwatches: Record<
+  UtilityColor,
+  { name: string; color: string }
+> = {
+  Blue: { name: "Electric", color: palette["--territory-owner-you"] },
+  Teal: { name: "Ocean", color: palette["--territory-owner-peer-0"] },
+  Rose: { name: "Sunset", color: palette["--territory-owner-peer-1"] },
+  Gold: { name: "Copper", color: palette["--territory-owner-peer-2"] },
+  Frost: { name: "Frost", color: "#e8f6ff" },
+  Lime: { name: "Uranium", color: "#bcf451" },
+  Violet: { name: "Plasma", color: "#b17aff" },
+  Ember: { name: "Ember", color: "#ff693d" },
 };
 
 export function playerColor(
@@ -19,7 +23,7 @@ export function playerColor(
   seatId?: string,
   chosen?: UtilityColor,
 ) {
-  if (chosen) return swatches[chosen];
+  if (chosen) return playerSwatches[chosen].color;
   if (seatId && /^local-p[1-4]$/.test(seatId))
     seatIndex = Number(seatId.slice(-1)) - 1;
   const slot = seatIndex === 0 ? "you" : `peer-${seatIndex - 1}`;
