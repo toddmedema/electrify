@@ -542,6 +542,7 @@ test.describe(() => {
       await online.focus();
       await expect(online).toBeFocused();
       await expect(online).toHaveCSS("outline-style", "solid");
+      await expect(online).toHaveCSS("outline-offset", "2px");
       await expect(play).toHaveCSS("background-color", HOME_PRIMARY);
     }
   });

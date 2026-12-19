@@ -86,11 +86,8 @@ test("TV controller opens Play online without highlighting Play behind it", asyn
   await findWithController(couch, page, online);
   await expect(online).toHaveCSS("outline-style", "solid");
   await expect(online).toHaveCSS("outline-offset", "4px");
-  const { ring, fill } = await online.evaluate((button) => {
-    const style = getComputedStyle(button);
-    return { ring: style.outlineColor, fill: style.backgroundColor };
-  });
-  expect(ring).toBe(fill); // Both use the menu's blue at rest, separated by a gap.
+  await expect(online).toHaveCSS("outline-color", "rgb(255, 249, 235)");
+  await expect(online).toHaveCSS("background-color", "rgb(28, 35, 44)");
   await couch.input({ "101": ["confirm"] });
   const lobby = page.getByRole("dialog", { name: "Play online" });
   await expect(
@@ -99,10 +96,10 @@ test("TV controller opens Play online without highlighting Play behind it", asyn
   await expect(lobby.getByRole("button", { name: "Local Co-op" })).toHaveCount(
     0,
   );
-  await expect(page.locator("#menuCard [data-main-action]")).not.toHaveCSS(
-    "background-color",
-    /rgb\(.*\)/,
-  );
+  // The default stays amber, but never gains a second selection ring.
+  const play = page.locator("#menuCard [data-main-action]");
+  await expect(play).toHaveCSS("background-color", "rgb(255, 198, 97)");
+  await expect(play).toHaveCSS("outline-style", "none");
   await couch.input({ "101": ["back"] });
   await expect(online).toBeFocused();
 });
