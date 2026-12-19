@@ -1,3 +1,4 @@
+import { prepareScenarioEventDetails } from "../../data/ScenarioEventDetailsCopy";
 import * as React from "react";
 import { lazyView } from "./LazyViewBoundary";
 
@@ -8,10 +9,11 @@ let workspace: Module["default"] | undefined;
 
 /** Mission loading and direct entry share a single download, including on Retry. */
 export function loadMapWorkspace() {
-  return (pending ??= import(
-    /* webpackChunkName: "map-workspace" */ "./MapWorkspace"
-  )
-    .then((module) => {
+  return (pending ??= Promise.all([
+    import(/* webpackChunkName: "map-workspace" */ "./MapWorkspace"),
+    prepareScenarioEventDetails(),
+  ])
+    .then(([module]) => {
       workspace = module.default;
       return module;
     })

@@ -2,7 +2,7 @@ import {
   LEGACY_GENERATIONS,
   legacyGenerationTitle,
 } from "../../data/LegacyCampaign";
-import { SCENARIO_EVENT_DETAILS } from "../../data/ScenarioEventDetailsCopy";
+import { scenarioEventCopy } from "../../data/ScenarioEventDetailsCopy";
 import type {
   CompiledRuleChoice,
   CompiledScenarioRules,
@@ -23,13 +23,12 @@ export function scenarioEventDetail(
   key: string,
   phase: DetailPhase = "body",
 ): string | undefined {
-  if (!Object.hasOwn(SCENARIO_EVENT_DETAILS, key)) return undefined;
-  const detail = SCENARIO_EVENT_DETAILS[key];
+  const detail = scenarioEventCopy(key);
   return typeof detail === "string"
     ? phase === "body"
       ? detail
       : undefined
-    : detail[phase];
+    : detail?.[phase];
 }
 
 export function scenarioChoiceDetail(
