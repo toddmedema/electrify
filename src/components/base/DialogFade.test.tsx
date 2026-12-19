@@ -28,7 +28,7 @@ it("keeps a dialog exposed after the one before it reopens just as its fade ends
   jest.useFakeTimers();
   const advance = (ms: number) => act(() => void jest.advanceTimersByTime(ms));
   render(
-    <ThemeProvider theme={createAppTheme("light")}>
+    <ThemeProvider theme={createAppTheme()}>
       <Handover />
     </ThemeProvider>,
   );

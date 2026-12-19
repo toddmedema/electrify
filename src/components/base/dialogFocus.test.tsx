@@ -19,7 +19,7 @@ afterEach(() => {
 });
 
 function show(ui: ReactElement) {
-  render(<ThemeProvider theme={createAppTheme("light")}>{ui}</ThemeProvider>);
+  render(<ThemeProvider theme={createAppTheme()}>{ui}</ThemeProvider>);
 }
 
 test("an opened dialog focuses its first action and leaves the title untabbable", () => {

@@ -26,7 +26,7 @@ function setup(scenarioId = 116) {
   return {
     props,
     ...render(
-      <ThemeProvider theme={createAppTheme("light")}>
+      <ThemeProvider theme={createAppTheme()}>
         <GridStatus {...props} />
       </ThemeProvider>,
     ),
@@ -67,7 +67,7 @@ it("names a later shortfall on the reserve control and opens Lowest reserve", ()
     { ...props.now, minute: minute + 30, demandW: 100e6, supplyW: 50e6 },
   ];
   rerender(
-    <ThemeProvider theme={createAppTheme("light")}>
+    <ThemeProvider theme={createAppTheme()}>
       <GridStatus {...props} now={props.game.timeline[0]} />
     </ThemeProvider>,
   );
@@ -102,7 +102,7 @@ it("names the first month below the reliability threshold", () => {
     ],
   });
   rerender(
-    <ThemeProvider theme={createAppTheme("light")}>
+    <ThemeProvider theme={createAppTheme()}>
       <GridStatus {...props} />
     </ThemeProvider>,
   );
@@ -129,7 +129,7 @@ it.each([
     const { props, rerender } = setup();
     const now = { ...props.now, demandW: 100e6, supplyW, reserveW };
     rerender(
-      <ThemeProvider theme={createAppTheme("light")}>
+      <ThemeProvider theme={createAppTheme()}>
         <GridStatus {...props} now={now} />
       </ThemeProvider>,
     );
@@ -155,7 +155,7 @@ it("holds Lowest reserve until the tutorial reveals Insights", () => {
   fireEvent.click(readout);
   expect(props.onEvidence).not.toHaveBeenCalled();
   rerender(
-    <ThemeProvider theme={createAppTheme("light")}>
+    <ThemeProvider theme={createAppTheme()}>
       <GridStatus {...props} tutorialActions={["INSIGHTS"]} />
     </ThemeProvider>,
   );
