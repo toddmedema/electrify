@@ -439,6 +439,9 @@ class V2Campaign {
   }
 }
 
+// All seats in the two- and four-player regional blends meet the Year 1 requirement.
+const previewSeed = 1073741824;
+
 async function startCustom(
   newIsolatedContext: NewIsolatedContext,
   count: number,
@@ -446,7 +449,6 @@ async function startCustom(
   touchGuest = false,
   compactWidth = 390,
   scenarioSeed?: number,
-  previewSeed?: number,
 ) {
   const campaign = new V2Campaign(newIsolatedContext);
   const [host, ...guests] = await campaign.addPlayers(
@@ -456,24 +458,21 @@ async function startCustom(
         : 1280,
     ),
   );
-  // Fleet sizing and guest consent use the seed minted when Custom setup mounts.
-  // The create-message override below happens only after everyone is ready.
-  const restoreRandom =
-    previewSeed === undefined
-      ? undefined
-      : await host.evaluateHandle((seed) => {
-          const random = Math.random;
-          Math.random = () => seed / 2 ** 32;
-          return () => {
-            Math.random = random;
-          };
-        }, previewSeed);
+  // Custom setup draws the seed for fleet sizing and consent on mount.
+  // The optional create-message override only applies after guests are ready.
+  const restoreRandom = await host.evaluateHandle((seed) => {
+    const random = Math.random;
+    Math.random = () => seed / 2 ** 32;
+    return () => {
+      Math.random = random;
+    };
+  }, previewSeed);
   let invite: string;
   try {
     invite = await campaign.create(host);
   } finally {
-    await restoreRandom?.evaluate((restore) => restore());
-    await restoreRandom?.dispose();
+    await restoreRandom.evaluate((restore) => restore());
+    await restoreRandom.dispose();
   }
   await campaign.join(host, guests, invite);
   if (scenarioSeed !== undefined)
@@ -481,6 +480,12 @@ async function startCustom(
       (window as MultiplayerWindow).scenarioSeed = seed;
     }, scenarioSeed);
   await campaign.start(host);
+  for (const page of campaign.players) {
+    const actualSeed = await page.evaluate(
+      () => (window as MultiplayerWindow).observedRoomView?.game?.seed,
+    );
+    expect(actualSeed).toBe(scenarioSeed ?? previewSeed);
+  }
   return campaign;
 }
 
@@ -869,8 +874,6 @@ test(
   },
 );
 
-// All four regional blends clear Employee's first-year requirement on this seed.
-const fourPlayerPreviewSeed = 1073741824;
 for (const { count, fixedSeed } of [
   { count: 2 },
   { count: 4 },
@@ -897,19 +900,12 @@ for (const { count, fixedSeed } of [
         false,
         info.project.use.viewport?.width,
         seed,
-        count === 4 ? fourPlayerPreviewSeed : undefined,
       );
       const [host, ...guests] = campaign.players;
       const buyer = guests.at(-1)!;
       const owned = new Set<string>();
       for (const page of campaign.players) {
         await expect(territorialMap(page)).toBeVisible();
-        if (count === 4) {
-          const actualSeed = await page.evaluate(
-            () => (window as MultiplayerWindow).observedRoomView?.game?.seed,
-          );
-          expect(actualSeed).toBe(fourPlayerPreviewSeed);
-        }
         const game = (await projection(page))!.game!;
         expect(game.multiplayer?.territorial?.seatCount).toBe(count);
         const territory = game.multiplayer!.territorial!;
