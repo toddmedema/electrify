@@ -850,6 +850,8 @@ test(
   },
 );
 
+// All four regional blends clear Employee's first-year requirement on this seed.
+const fourPlayerPreviewSeed = 1073741824;
 for (const { count, fixedSeed } of [
   { count: 2 },
   { count: 4 },
@@ -882,6 +884,12 @@ for (const { count, fixedSeed } of [
       const owned = new Set<string>();
       for (const page of campaign.players) {
         await expect(territorialMap(page)).toBeVisible();
+        if (count === 4) {
+          const actualSeed = await page.evaluate(
+            () => (window as MultiplayerWindow).observedRoomView?.game?.seed,
+          );
+          expect(actualSeed).toBe(fourPlayerPreviewSeed);
+        }
         const game = (await projection(page))!.game!;
         expect(game.multiplayer?.territorial?.seatCount).toBe(count);
         const territory = game.multiplayer!.territorial!;
