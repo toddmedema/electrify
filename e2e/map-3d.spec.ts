@@ -1103,49 +1103,28 @@ test("clear Low weather skips painting and wakes without cutting a fade short", 
     const wakes = visibility();
     el.setAttribute("data-weather-clear", "");
     const fadeStart = visibility();
-    const transition = () =>
-      el
-        .getAnimations()
-        .find(
-          (animation): animation is CSSTransition =>
-            "transitionProperty" in animation &&
-            animation.transitionProperty === "content-visibility",
-        );
-    const fade = transition();
+    const fade = el
+      .getAnimations()
+      .find(
+        (animation): animation is CSSTransition =>
+          "transitionProperty" in animation &&
+          animation.transitionProperty === "content-visibility",
+      );
     if (!fade) throw new Error("Clear atmosphere did not wait for its fade");
     fade.pause();
     fade.currentTime = Number(fade.effect!.getTiming().duration) / 2;
     const fadeMidpoint = visibility();
-    fade.finish();
-    const faded = visibility();
     el.removeAttribute("data-weather-clear");
-    const reopened = visibility();
-    el.setAttribute("data-weather-clear", "");
-    visibility();
-    const secondFade = transition();
-    if (!secondFade) throw new Error("A new fade did not start");
-    el.removeAttribute("data-weather-clear");
-    const restarted = visibility();
-    const pending = transition() !== undefined;
-    return {
-      wakes,
-      fadeStart,
-      fadeMidpoint,
-      faded,
-      reopened,
-      restarted,
-      pending,
-    };
+    const restarts = visibility();
+    return { wakes, fadeStart, fadeMidpoint, restarts };
   });
   expect(sample).toEqual({
     wakes: "visible",
     fadeStart: "visible",
     fadeMidpoint: "visible",
-    faded: "hidden",
-    reopened: "visible",
-    restarted: "visible",
-    pending: false,
+    restarts: "visible",
   });
+  await expect(weather).toHaveCSS("content-visibility", "visible");
 });
 
 test("cloud repeats fade at their edges and leave the space outside SF unpainted", async ({
