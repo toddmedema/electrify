@@ -1072,6 +1072,82 @@ test("desktop wheel zoom keeps the pointer anchored in every rendered frame", as
   }
 });
 
+test("clear Low weather skips painting and wakes without cutting a fade short", async ({
+  page,
+}) => {
+  await page.emulateMedia({ reducedMotion: "no-preference" });
+  await page.addInitScript(() => {
+    localStorage.setItem("audioEnabled", "false");
+    localStorage.setItem("highQualityGraphics", "false");
+    // Pause at Carbon Fee's all-clear opening weather (game seed 19).
+    Math.random = () => 19 / 2 ** 32;
+  });
+  await page.goto("/?scenario=100");
+  await page.getByRole("button", { name: "Start game", exact: true }).click();
+  const map = await returnToTerritoryMap(page);
+  await expect(map.locator("canvas.territory3DCanvas")).toHaveAttribute(
+    "data-renderer",
+    "ready",
+  );
+  const weather = map.locator(".territoryMapWeather");
+  await expect(weather.locator('[data-weather-visible="false"]')).toHaveCount(
+    4,
+  );
+  await expect(weather).toHaveCSS("content-visibility", "hidden");
+
+  // The owning component test covers which weather enables the attribute;
+  // drive it here to verify the real browser's discrete transition timing.
+  const sample = await weather.evaluate((el) => {
+    const visibility = () => getComputedStyle(el).contentVisibility;
+    el.removeAttribute("data-weather-clear");
+    const wakes = visibility();
+    el.setAttribute("data-weather-clear", "");
+    const fadeStart = visibility();
+    const transition = () =>
+      el
+        .getAnimations()
+        .find(
+          (animation): animation is CSSTransition =>
+            "transitionProperty" in animation &&
+            animation.transitionProperty === "content-visibility",
+        );
+    const fade = transition();
+    if (!fade) throw new Error("Clear atmosphere did not wait for its fade");
+    fade.pause();
+    fade.currentTime = Number(fade.effect!.getTiming().duration) / 2;
+    const fadeMidpoint = visibility();
+    fade.finish();
+    const faded = visibility();
+    el.removeAttribute("data-weather-clear");
+    const reopened = visibility();
+    el.setAttribute("data-weather-clear", "");
+    visibility();
+    const secondFade = transition();
+    if (!secondFade) throw new Error("A new fade did not start");
+    el.removeAttribute("data-weather-clear");
+    const restarted = visibility();
+    const pending = transition() !== undefined;
+    return {
+      wakes,
+      fadeStart,
+      fadeMidpoint,
+      faded,
+      reopened,
+      restarted,
+      pending,
+    };
+  });
+  expect(sample).toEqual({
+    wakes: "visible",
+    fadeStart: "visible",
+    fadeMidpoint: "visible",
+    faded: "hidden",
+    reopened: "visible",
+    restarted: "visible",
+    pending: false,
+  });
+});
+
 test("cloud repeats fade at their edges and leave the space outside SF unpainted", async ({
   page,
 }) => {
@@ -1082,6 +1158,7 @@ test("cloud repeats fade at their edges and leave the space outside SF unpainted
   const { map } = await startPausedMap(page, "dark", "ready", 100);
   const weather = map.locator(".territoryMapWeather");
   await expect(weather).toHaveAttribute("data-weather-quality", "high");
+  await expect(weather).toHaveCSS("content-visibility", "visible");
   // A live filtered SVG repeats erosion and blur on each camera repaint.
   const mask = () =>
     weather
