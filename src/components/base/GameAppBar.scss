@@ -80,6 +80,20 @@
   flex-shrink: 1;
 }
 
+// Enlarged goals wrap instead of truncating. Use spare room on the separate
+// status row before growing the header into the Fleet and Insights panes.
+@media (min-width: 600px) {
+  html[data-interface-scale]:not([data-interface-scale="1"])
+    #appbar:not(.appbarSingleRow)
+    .mapScenarioStatus.missionSummaryMonths {
+    flex-shrink: 1;
+
+    .missionTerm {
+      max-width: none;
+    }
+  }
+}
+
 #appbar .gameStatusTools .missionRiskButton {
   margin-inline-start: 0;
 }
