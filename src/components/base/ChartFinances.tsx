@@ -65,6 +65,13 @@ export interface Props {
    * dashes would blur into a dotted line. For a chart whose projection is the point of it.
    */
   projectedNote?: string;
+  pointTooltip?: {
+    /** Keep placement stable while asynchronous chart values arrive. */
+    outside?: boolean;
+    formatValue?: (formatted: number | string) => string;
+    /** Keep forecast styling, shading and chart labels without repeating the status on hover. */
+    hideForecastNotes?: boolean;
+  };
   /** Warning periods on this chart's x scale, independent of the score/value's sign. */
   warningSpans?: Array<[number, number]>;
   warningNote?: string;
@@ -88,6 +95,7 @@ interface State {
   projectedSpans: Array<[number, number]>;
   negativeNote?: string;
   projectedNote?: string;
+  pointTooltip?: Props["pointTooltip"];
   warningSpans: Array<[number, number]>;
   warningNote?: string;
 }
@@ -201,15 +209,22 @@ function tooltip(idx: number, state: State): string {
   const note =
     state.negativeNote && d.value < 0 ? `\n${state.negativeNote}` : "";
   const projected =
-    state.projectedNote && d.projected ? `\n${state.projectedNote}` : "";
+    !state.pointTooltip?.hideForecastNotes && state.projectedNote && d.projected
+      ? `\n${state.projectedNote}`
+      : "";
   const warning =
+    !state.pointTooltip?.hideForecastNotes &&
     state.warningNote &&
     state.warningSpans.some(
       ([from, to]) => state.months[idx] >= from && state.months[idx] <= to,
     )
       ? `\n${state.warningNote}`
       : "";
-  return `${monthName} ${d.year}\n${(d.projected ? state.formatProjected : state.format)(d.value)}${note}${projected}${d.details ? `\n${d.details()}` : ""}${warning}`;
+  const formatted = (d.projected ? state.formatProjected : state.format)(
+    d.value,
+  );
+  const value = state.pointTooltip?.formatValue?.(formatted) ?? formatted;
+  return `${monthName} ${d.year}\n${value}${note}${projected}${d.details ? `\n${d.details()}` : ""}${warning}`;
 }
 
 const ChartFinances = (props: Props): React.JSX.Element => {
@@ -274,6 +289,7 @@ const ChartFinances = (props: Props): React.JSX.Element => {
       : [],
     negativeNote: props.negativeNote,
     projectedNote: props.projectedNote,
+    pointTooltip: props.pointTooltip,
     warningSpans: props.warningSpans ?? [],
     warningNote: props.warningNote,
   };
@@ -296,7 +312,7 @@ const ChartFinances = (props: Props): React.JSX.Element => {
         buildOptions={buildOptions}
         syncKey={props.syncKey}
         tooltip={tooltip}
-        tooltipOutside={!!props.timeline[0].details}
+        tooltipOutside={props.pointTooltip?.outside}
         interactiveTooltip={props.interactiveTooltip}
       />
     </>
