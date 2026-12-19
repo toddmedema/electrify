@@ -2681,7 +2681,7 @@ test.each(["Gold", undefined] as const)(
       expect(
         f.posts
           .findLast((request) => request.kind === "restore")
-          ?.seats.map((seat) => seat.id),
+          ?.seats?.map((seat) => seat.id),
       ).toEqual([guest, host]);
       await f.session.restart();
       const restarted = f.posts.findLast(
