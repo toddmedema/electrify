@@ -804,6 +804,23 @@ test("terrain reserves the structure footprint and unknown operation stays still
     }),
   ).toBe("gas");
 });
+test("Low uses fewer conductor triangles with the same overhead route", () => {
+  const views = [view(), view(1)];
+  const tiles = views.map(({ tile }) => tile);
+  const wires = hexWires(tiles, () => true);
+  const { terrain, structure } = setup();
+  const line = (graphicsQuality: "standard" | "high") =>
+    new SceneBuilder({ terrain, structure, graphicsQuality })
+      .build(views, tiles, wires, 0, "run")
+      .find(({ id }) => id === "wires:0")!.model;
+  const low = line("standard");
+  const high = line("high");
+  expect(low.connections).toEqual(high.connections);
+  expect(low.parts[0].mesh.positions.length).toBeLessThan(
+    high.parts[0].mesh.positions.length,
+  );
+});
+
 test("conductors use elevated real terminals and retain mesh identity across unrelated ticks", () => {
   const views = [view(), view(1)],
     tiles = views.map((item) => item.tile);
