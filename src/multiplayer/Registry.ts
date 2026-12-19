@@ -146,6 +146,7 @@ interface CoopControls {
   ready: (ready: boolean) => void;
   pickUtilityLogo?: (
     logo: import("../data/UtilityLogos").UtilityLogoId | null,
+    color?: import("../data/UtilityLogos").UtilityColor | null,
   ) => void;
   /** Leave the lobby, after confirming. */
   back: () => void;

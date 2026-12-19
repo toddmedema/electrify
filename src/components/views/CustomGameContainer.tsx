@@ -113,7 +113,7 @@ export const mapDispatchToProps = (dispatch: AppDispatch): DispatchProps => {
       if (coop?.role === "host" && !coop.local)
         dispatch(uiDelta({ coop: { ...coop, custom, buildStartingGrid } }));
     },
-    onStart: (setup: ScenarioType, buildStartingGrid) => {
+    onStart: (setup: ScenarioType, buildStartingGrid, branding) => {
       const scenario = withoutMod(setup);
       const role = coopRole();
       if (role) {
@@ -130,7 +130,7 @@ export const mapDispatchToProps = (dispatch: AppDispatch): DispatchProps => {
       recordCustomScenario(scenario);
       startWithSaveGuard(dispatch, () => {
         const difficulty = selectedDifficulty();
-        launchCustomScenario(dispatch, scenario, difficulty);
+        launchCustomScenario(dispatch, scenario, difficulty, branding);
       });
     },
   };

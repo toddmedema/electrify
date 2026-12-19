@@ -1,4 +1,9 @@
-import type { UtilityLogoClaims, UtilityLogoId } from "../data/UtilityLogos";
+import type {
+  UtilityColor,
+  UtilityColors,
+  UtilityLogoClaims,
+  UtilityLogoId,
+} from "../data/UtilityLogos";
 import type { ScenarioType } from "../Types";
 import type { BrowseState } from "./Browse";
 import type { CommandEnvelope, Seat, World } from "./Types";
@@ -53,7 +58,7 @@ export interface PendingCampaign {
 }
 export type UtilityLogoReply = {
   requestId: string;
-  error?: "taken" | "locked";
+  error?: "taken" | "color-taken" | "locked";
 };
 export type WireMessage =
   | { kind: "heartbeat" }
@@ -98,10 +103,16 @@ export type WireMessage =
   | { kind: "browse"; browse: BrowseState }
   | { kind: "scenario"; selectionKey: string; scenario: ScenarioType }
   | { kind: "campaign"; campaign?: PendingCampaign }
-  | { kind: "utility-logo-pick"; logo: UtilityLogoId | null; requestId: string }
+  | {
+      kind: "utility-logo-pick";
+      logo: UtilityLogoId | null;
+      color?: UtilityColor | null;
+      requestId: string;
+    }
   | {
       kind: "utility-logo-claims";
       claims: UtilityLogoClaims;
+      colors?: UtilityColors;
       reply?: UtilityLogoReply;
     };
 export type SessionRequest =

@@ -80,7 +80,7 @@ export const mapDispatchToProps = (dispatch: AppDispatch): DispatchProps => {
       if (d.difficulty && !difficultyAllowed(d.difficulty)) return;
       dispatch(uiDelta({ previewDifficulty: d.difficulty }));
     },
-    onStart: (scenarioId, utilityLogo) => {
+    onStart: (scenarioId, utilityLogo, utilityColor) => {
       const role = coopRole();
       if (role) {
         if (role === "host")
@@ -97,6 +97,7 @@ export const mapDispatchToProps = (dispatch: AppDispatch): DispatchProps => {
         dispatch(
           delta({
             difficulty,
+            ...(utilityColor && { utilityColor }),
             utilityLogo: utilityLogo ?? randomUtilityLogo(),
           }),
         );

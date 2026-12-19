@@ -1,6 +1,5 @@
 import * as React from "react";
 import { Typography } from "@mui/material";
-import { useTheme } from "@mui/material/styles";
 import type { GameType } from "../../Types";
 import { CouchPlayerText } from "../../couch/PlayerColor";
 import UtilityLogoIcon from "../base/UtilityLogoIcon";
@@ -53,7 +52,6 @@ export default function TerritorialAgreements({
 }
 
 function PeerAgreement({ game, peer }: { game: GameType; peer: Peer }) {
-  const mode = useTheme().palette.mode;
   const title = React.useId();
   const corridor = peer.corridor;
   const logo = claimedUtilityLogo(
@@ -98,7 +96,7 @@ function PeerAgreement({ game, peer }: { game: GameType; peer: Peer }) {
         {logo && (
           <UtilityLogoIcon
             logo={logo}
-            color={gamePlayerColor(mode, game.multiplayer, peer.id)}
+            color={gamePlayerColor(game.multiplayer, peer.id)}
           />
         )}
         <CouchPlayerText seatId={peer.id}>{peer.name}</CouchPlayerText>
