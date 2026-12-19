@@ -278,3 +278,24 @@ test("fast-forward groups repeat blackouts and keeps their history inspectable",
     .toBeGreaterThanOrEqual(2);
   await expect(history.locator(".kind-BLACKOUT_OVER").first()).toBeVisible();
 });
+
+test("Carbon Fee remains playable without the optional story catalogue", async ({
+  page,
+}) => {
+  let requested = false;
+  await page.route("**/ScenarioEventDetails.*json", (route) => {
+    requested = true;
+    return route.fulfill({ status: 503 });
+  });
+  await page.goto("/?scenario=100");
+  await page.getByRole("button", { name: "Start game", exact: true }).click();
+  const log = page.locator(".eventLog");
+  await openPane(
+    log,
+    page.getByRole("button", { name: "Events", exact: true }),
+  );
+  expect(requested).toBe(true);
+  await expect(
+    log.getByText("Coal and gas will cost more to run.", { exact: true }),
+  ).toBeVisible();
+});
