@@ -102,6 +102,7 @@ export interface StateProps {
   evidenceRequest?: import("../../Types").EvidenceRequestType;
   facilityDragActive?: boolean;
   events: GameEventType[];
+  historyDetails?: ReadonlyMap<number, string>;
   tutorialOpening?: GameEventType;
   blackoutSummary?: FastForwardBlackoutSummary;
   upcoming?: UpcomingStoryEventType[];
@@ -141,12 +142,14 @@ function flashClass(
 // The history does not change with the tick, so it skips rendering while its list is the same
 const EventHistoryList = React.memo(function EventHistoryList({
   events,
+  details,
   onSelect,
   tutorialOpeningId,
   offMapIds,
   flash,
 }: {
   events: GameEventType[];
+  details?: ReadonlyMap<number, string>;
   tutorialOpeningId?: number;
   offMapIds: ReadonlySet<number>;
   onSelect: (target?: StoryActionTargetType) => void;
@@ -175,6 +178,8 @@ const EventHistoryList = React.memo(function EventHistoryList({
             event.actionTarget ? () => onSelect(event.actionTarget) : undefined
           }
         >
+          {details?.get(event.id)}
+          {details?.has(event.id) ? " " : null}
           {event.message}
           {event.actionTarget?.card === "FACILITIES" &&
             event.actionTarget.facilityId !== undefined && (
@@ -714,6 +719,7 @@ export default function EventLog(props: Props): React.JSX.Element {
             )}
             <EventHistoryList
               events={visibleEvents}
+              details={props.historyDetails}
               offMapIds={offMapIds}
               onSelect={onSelect}
               tutorialOpeningId={tutorialOpening?.id}
