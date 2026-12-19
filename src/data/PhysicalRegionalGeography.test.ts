@@ -108,6 +108,78 @@ test("Carbon Fee has one continuous delta channel from the Bay to the two rivers
   expect(live?.tile).toMatchObject({ terrain: "river", waterMask: 0b010101 });
 });
 
+it.each([
+  [
+    "Sacramento",
+    [-5, 6],
+    [
+      [-6, 6],
+      [-4, 5],
+    ],
+  ],
+  [
+    "Sacramento",
+    [-6, 7],
+    [
+      [-6, 6],
+      [-7, 7],
+    ],
+  ],
+  [
+    "Philadelphia",
+    [-1, 1],
+    [
+      [-2, 1],
+      [0, 1],
+    ],
+  ],
+  [
+    "Seoul",
+    [-1, -3],
+    [
+      [0, -4],
+      [-2, -2],
+      [-2, -3],
+    ],
+  ],
+  [
+    "Seville",
+    [-5, 6],
+    [
+      [-6, 6],
+      [-4, 5],
+    ],
+  ],
+] as const)(
+  "%s maps %j as a continuous tidal river, not open sea",
+  (id, [q, r], neighbors) => {
+    const map = geography(id);
+    const cell = { q, r };
+    expect(map.terrainAt(cell)).toBe("river");
+    expect(map.passageOnlyAt?.(cell)).toBe(true);
+    for (const [nextQ, nextR] of neighbors) {
+      const other = { q: nextQ, r: nextR };
+      expect(map.terrainAt(other)).toBe("river");
+      const edge = HEX_NEIGHBORS.findIndex(
+        ([dq, dr]) => q + dq === other.q && r + dr === other.r,
+      );
+      expect(edge).toBeGreaterThanOrEqual(0);
+      expect((map.waterMaskAt?.(cell) ?? 0) & (1 << edge)).not.toBe(0);
+      expect(
+        (map.waterMaskAt?.(other) ?? 0) & (1 << ((edge + 3) % 6)),
+      ).not.toBe(0);
+    }
+    const plot = openingBoard(id).find(
+      ({ tile }) => tile.q === q && tile.r === r,
+    );
+    expect(plot?.tile).toMatchObject({
+      terrain: "river",
+      passageOnly: true,
+      siteKind: "general",
+    });
+  },
+);
+
 test("separate San Francisco river reaches leave at least one tile between them", () => {
   const map = geography("SF");
   const key = ({ q, r }: { q: number; r: number }) => `${q}:${r}`;
