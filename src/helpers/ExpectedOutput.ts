@@ -7,15 +7,18 @@ import {
   TerritoryTileId,
 } from "../Types";
 import {
-  getTerrainWindOutputFactor,
+  getTerrainModifiers,
+  isOceanWindTile,
   terrainModifiers,
 } from "./TerrainModifiers";
 import { MINUTES_PER_MONTH } from "./DateTime";
 import {
   getAirborneWindCapacityFactor,
   getOffshoreWindCapacityFactor,
+  getOffshoreWindOutputFactor,
   getSolarCapacityFactor,
   getWindCapacityFactor,
+  getWindOutputFactor,
 } from "./Energy";
 
 /**
@@ -100,16 +103,35 @@ export function technologyCapacityFactor(
     !!context.game.multiplayer?.territorial &&
     (technology.fuel === "Wind" || technology.fuel === "Offshore Wind")
   ) {
+    const { game, tileId } = context;
+    // A forecast batch stays on one tile. Resolving the tile can walk every co-op claim,
+    // so only do it once; still apply the turbine curve separately to every weather tick.
+    if (technology.fuel === "Offshore Wind") {
+      let hasOceanFallback: boolean | undefined;
+      const fallbackOffshoreWind = (windKph: number): number => {
+        hasOceanFallback ??= isOceanWindTile(game, tileId);
+        return hasOceanFallback ? windKph : 0;
+      };
+      return (
+        ticks.reduce(
+          (total, tick) =>
+            total +
+            getOffshoreWindOutputFactor(
+              tick.windOffshoreKph ?? fallbackOffshoreWind(tick.windKph),
+            ),
+          0,
+        ) / ticks.length
+      );
+    }
+    const { onshoreWindSpeed } = getTerrainModifiers(
+      game,
+      technology.fuel,
+      tileId,
+    );
     return (
       ticks.reduce(
         (total, tick) =>
-          total +
-          getTerrainWindOutputFactor(
-            context.game,
-            { fuel: technology.fuel, tileId: context.tileId },
-            tick.windKph,
-            tick.windOffshoreKph,
-          ),
+          total + getWindOutputFactor(tick.windKph * onshoreWindSpeed),
         0,
       ) / ticks.length
     );
