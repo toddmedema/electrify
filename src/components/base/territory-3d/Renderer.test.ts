@@ -1933,7 +1933,19 @@ test.each([
     flush(200);
     const held = renderer.diagnostics().phases["hail:0"];
     expect(callbacks.size).toBe(0);
-    renderer.update(instances, { ...visible, cameraX: 10_000 });
+    gl.bufferSubData.mockClear();
+    renderer.update(instances, {
+      ...visible,
+      motionAllowed: false,
+      scale: visible.scale * 1.01,
+    });
+    flush(300);
+    expect(gl.bufferSubData).toHaveBeenCalled();
+    renderer.update(instances, {
+      ...visible,
+      scale: visible.scale * 1.01,
+      cameraX: 10_000,
+    });
     flush(400);
     expect(renderer.diagnostics().drawCalls).toBe(0);
     expect(renderer.diagnostics().phases["hail:0"]).toBe(held);

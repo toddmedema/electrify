@@ -578,6 +578,41 @@ function sameProjection(a: MapFrame, b?: MapFrame): boolean {
   );
 }
 
+/** Only batch membership is cached; the shader always gets the latest projection. */
+function needsSceneCull(
+  frame: MapFrame,
+  previous: MapFrame | undefined,
+  hasHail: boolean,
+): boolean {
+  if (
+    !previous ||
+    previous.width !== frame.width ||
+    previous.height !== frame.height
+  )
+    return true;
+
+  const dx = Math.abs(previous.cameraX - frame.cameraX);
+  const dy = Math.abs(previous.cameraY - frame.cameraY);
+  if (previous.scale === frame.scale)
+    return dx >= CAMERA_OVERSCAN || dy >= CAMERA_OVERSCAN;
+
+  // A newly visible hailstone competes for a capped particle budget. Keep
+  // the existing cull cadence for those selections.
+  if (hasHail || !frame.scale || !previous.scale) return true;
+
+  // The same model-specific margin applies to both views, so only the
+  // change in projected world-space half extents consumes the overscan.
+  const scaleDelta = 1 / Math.abs(frame.scale) - 1 / Math.abs(previous.scale);
+  const halfWidthDelta = (frame.width * scaleDelta) / 2;
+  const halfHeightDelta = (frame.height * scaleDelta) / 2;
+  return (
+    dx + halfWidthDelta >= CAMERA_OVERSCAN ||
+    dy + halfHeightDelta >= CAMERA_OVERSCAN ||
+    // Don't keep a substantially wider old batch when zooming far in.
+    Math.min(halfWidthDelta, halfHeightDelta) <= -CAMERA_OVERSCAN
+  );
+}
+
 function sameVector(a: Vec3, b: Vec3): boolean {
   return a[0] === b[0] && a[1] === b[1] && a[2] === b[2];
 }
@@ -653,6 +688,7 @@ export class MapRenderer {
   private frame: MapFrame | undefined;
   private projectionFrame: MapFrame | undefined;
   private sceneFrame: MapFrame | undefined;
+  private sceneHasHail = false;
   private sceneInstances: readonly MapInstance[] | undefined;
   private clock = new FacilityMotionClock();
   private wildfire = new WildfireParticles();
@@ -772,14 +808,11 @@ export class MapRenderer {
       this.projection = projectionMatrix(frame);
       this.projectionFrame = frame;
     }
-    const scene = this.sceneFrame;
-    const viewChanged =
-      !scene ||
-      scene.width !== frame.width ||
-      scene.height !== frame.height ||
-      scene.scale !== frame.scale ||
-      Math.abs(scene.cameraX - frame.cameraX) >= CAMERA_OVERSCAN ||
-      Math.abs(scene.cameraY - frame.cameraY) >= CAMERA_OVERSCAN;
+    const viewChanged = needsSceneCull(
+      frame,
+      this.sceneFrame,
+      this.sceneHasHail,
+    );
     const instancesChanged = this.sceneInstances !== this.instances;
     if (projectionChanged || instancesChanged)
       this.wildfire.prepare(this.instances, frame);
@@ -1381,6 +1414,7 @@ export class MapRenderer {
 
   private buildScene(frame: MapFrame): void {
     this.sceneFrame = frame;
+    this.sceneHasHail = false;
     const used = new Set<MapMesh>();
     const nightLights: RenderItem[] = [];
     this.hasFacilityNightLights = false;
@@ -1405,6 +1439,7 @@ export class MapRenderer {
     try {
       for (const instance of this.instances) {
         const hail = instance.model.key === HAIL_MODEL_KEY;
+        this.sceneHasHail ||= hail;
         if (hail && hailBudget === 0) continue;
         const center = projectPoint(instance.position, frame);
         // Include offscreen tall models and the maximum three-tile shadow reach.
