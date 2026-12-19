@@ -1,3 +1,4 @@
+import { HeaderTools, type HeaderToolsProps } from "./Navigation";
 import { tutorialPresentation } from "../tutorials/Presentation";
 import { CouchPlayerText } from "../../couch/PlayerColor";
 import { useMoney } from "./CurrencyContext";
@@ -143,9 +144,7 @@ export interface DispatchProps {
 }
 
 export interface Props extends StateProps, DispatchProps {
-  eventStatus?: React.ReactNode;
-  scenarioOpen?: boolean;
-  onCloseScenario?: () => void;
+  headerTools?: HeaderToolsProps;
   beforeOpenInsights?: (dated: boolean) => void;
 }
 
@@ -521,18 +520,18 @@ export function GameAppBar(props: Props) {
         onEvidence={onEvidence}
       />
       {/* Tutorials have no term goal to track; their own HUD carries the objective. */}
-      {!isTutorial && !couchSeat && (
+      {!isTutorial && !couchSeat ? (
         <MissionSummary
           game={game}
           gridSupplyRiskVisible
           upcoming={props.upcomingEvents}
           activeEvents={activeEvents}
           onEvidence={onEvidence}
-          scenarioOpen={props.scenarioOpen}
-          onCloseScenario={props.onCloseScenario}
+          headerTools={props.headerTools}
         />
+      ) : (
+        props.headerTools && <HeaderTools {...props.headerTools} />
       )}
-      {props.eventStatus}
     </div>
   );
 

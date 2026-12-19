@@ -340,7 +340,9 @@ for (const theme of ["light", "dark"]) {
     await page.getByRole("button", { name: "Start game" }).click();
     // The initial forecast adds the announced event to the mobile header and resizes the plot.
     await expect(
-      page.getByRole("button", { name: /^Upcoming:/ }),
+      page
+        .getByRole("button", { name: "Events", exact: true })
+        .getByText(/^(Upcoming|Next):/),
     ).toBeVisible();
     await openFleet(page);
     const chart = page.locator("#chartSupplyDemand [role=img]");
@@ -433,7 +435,9 @@ for (const theme of ["light", "dark"]) {
     await openFleet(page);
     // The initial forecast adds the announced event to the mobile header and resizes the plot.
     await expect(
-      page.getByRole("button", { name: /^Upcoming:/ }),
+      page
+        .getByRole("button", { name: "Events", exact: true })
+        .getByText(/^(Upcoming|Next):/),
     ).toBeVisible();
     const production = page.locator("#chartSupplyDemand [role=img]");
     await scrub(page, production);
