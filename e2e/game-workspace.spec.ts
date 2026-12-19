@@ -11,6 +11,8 @@ import path from "node:path";
 import { editSavedGame, readSavedGame } from "./save-fixture";
 import { TICK_MS, YEARS_PER_TICK } from "../src/Constants";
 
+const theme = "dark";
+
 test.setTimeout(90_000);
 
 const monthlyProfitText = /^[+−-]?\$[\d.,]+[kMBT]?\/mo$/;
@@ -272,7 +274,7 @@ for (const floating of [false, true]) {
   });
 }
 
-for (const theme of ["light", "dark"] as const) {
+test.describe(() => {
   test(`mission header uses regular event text and matching button hover in ${theme}`, async ({
     page,
   }, testInfo) => {
@@ -380,7 +382,6 @@ for (const theme of ["light", "dark"] as const) {
     ).toBeLessThanOrEqual(1);
     if (
       process.env.REVIEW_SCREENSHOT_DIR &&
-      theme === "light" &&
       testInfo.project.name === "mobile-390px"
     ) {
       await programs.locator(".customerProgramsBody").evaluate((body) => {
@@ -447,7 +448,7 @@ for (const theme of ["light", "dark"] as const) {
     await expect(insights).toHaveCSS("outline-style", "solid");
     await expect(insights).toHaveCSS("outline-width", "2px");
   });
-}
+});
 
 test("Escape closes the game menu before an unsaved program decision", async ({
   page,
@@ -757,7 +758,7 @@ async function expectWindowsToClearDock(page: Page) {
   await expectWorkspaceDock(page);
 }
 
-for (const theme of ["light", "dark"] as const) {
+test.describe(() => {
   test(`game dock and tools stay usable in ${theme}`, async ({
     page,
   }, testInfo) => {
@@ -868,7 +869,7 @@ for (const theme of ["light", "dark"] as const) {
         .evaluate((element) => element.scrollWidth - element.clientWidth),
     ).toBeLessThanOrEqual(1);
   });
-}
+});
 
 test("dock labels support pointer, keyboard and touch without accidental tool activation", async ({
   page,

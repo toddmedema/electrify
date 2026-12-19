@@ -7,7 +7,7 @@ async function openSettings(page: import("@playwright/test").Page) {
   await expect(page.getByRole("heading", { name: "Settings" })).toBeVisible();
 }
 
-test("settings footer fits one row and the version opens cache reset in both themes", async ({
+test("settings footer fits one row and the version opens cache reset", async ({
   page,
 }, testInfo) => {
   await openSettings(page);
@@ -26,50 +26,46 @@ test("settings footer fits one row and the version opens cache reset in both the
     ["content-type"]?.includes("application/json")
     ? ((await response.json()) as { version: string })
     : undefined;
-  for (const theme of ["Light", "Dark"]) {
-    await page.getByRole("button", { name: theme, exact: true }).click();
-    await footer.scrollIntoViewIfNeeded();
-    await expect(version).toHaveText(/^\d{2}[a-z]{3,4}\d{2}-\d{4}$/);
-    if (metadata) await expect(version).toHaveText(metadata.version);
-    await expect(
-      footer.getByRole("button", { name: "Clear cache", exact: true }),
-    ).toHaveCount(0);
-    const rows = await footer
-      .locator(":scope > *")
-      .evaluateAll((elements) =>
-        elements.map((element) =>
-          Math.round(element.getBoundingClientRect().top),
-        ),
-      );
-    expect(new Set(rows).size).toBe(1);
-    await version.click();
-    const reset = page.getByRole("dialog", { name: "Clear cache and reload?" });
-    await expect(
-      reset.getByRole("button", { name: "Clear and reload" }),
-    ).toBeEnabled();
-    await reset.getByRole("button", { name: "Cancel", exact: true }).click();
-    await expect(reset).toBeHidden();
-    const bounds = (await version.boundingBox())!;
-    expect(bounds.x).toBeGreaterThanOrEqual(0);
-    expect(bounds.x + bounds.width).toBeLessThanOrEqual(
-      page.viewportSize()!.width,
+  await footer.scrollIntoViewIfNeeded();
+  await expect(version).toHaveText(/^\d{2}[a-z]{3,4}\d{2}-\d{4}$/);
+  if (metadata) await expect(version).toHaveText(metadata.version);
+  await expect(
+    footer.getByRole("button", { name: "Clear cache", exact: true }),
+  ).toHaveCount(0);
+  const rows = await footer
+    .locator(":scope > *")
+    .evaluateAll((elements) =>
+      elements.map((element) =>
+        Math.round(element.getBoundingClientRect().top),
+      ),
     );
-    if (theme === "Dark" && testInfo.project.name === "mobile-360px") {
-      await reviewScreenshot(footer, {
-        path: testInfo.outputPath("settings-footer.png"),
-        animations: "disabled",
-      });
-    }
-    if (
-      process.env.PR_SCREENSHOTS &&
-      ((testInfo.project.name === "desktop-chromium" && theme === "Light") ||
-        (testInfo.project.name === "mobile-390px" && theme === "Dark"))
-    ) {
-      await page.screenshot({
-        path: `pr-version-${testInfo.project.name}.png`,
-        animations: "disabled",
-      });
-    }
+  expect(new Set(rows).size).toBe(1);
+  await version.click();
+  const reset = page.getByRole("dialog", { name: "Clear cache and reload?" });
+  await expect(
+    reset.getByRole("button", { name: "Clear and reload" }),
+  ).toBeEnabled();
+  await reset.getByRole("button", { name: "Cancel", exact: true }).click();
+  await expect(reset).toBeHidden();
+  const bounds = (await version.boundingBox())!;
+  expect(bounds.x).toBeGreaterThanOrEqual(0);
+  expect(bounds.x + bounds.width).toBeLessThanOrEqual(
+    page.viewportSize()!.width,
+  );
+  if (testInfo.project.name === "mobile-360px") {
+    await reviewScreenshot(footer, {
+      path: testInfo.outputPath("settings-footer.png"),
+      animations: "disabled",
+    });
+  }
+  if (
+    process.env.PR_SCREENSHOTS &&
+    ["desktop-chromium", "mobile-390px"].includes(testInfo.project.name)
+  ) {
+    await page.screenshot({
+      path: `pr-version-${testInfo.project.name}.png`,
+      animations: "disabled",
+    });
   }
 });
 
@@ -156,8 +152,8 @@ test("settings controls are flush with each row's right edge", async ({
     return out;
   });
 
-  // Nine settings rows plus both volume sliders must be measured.
-  expect(offsets).toHaveLength(11);
+  // Eight settings rows plus both volume sliders must be measured.
+  expect(offsets).toHaveLength(10);
   for (const { control, offset } of offsets) {
     expect(Math.abs(offset), control).toBeLessThanOrEqual(2);
   }
@@ -169,7 +165,7 @@ test("settings controls and sound remain usable on phones", async ({
   test.skip(!testInfo.project.name.startsWith("mobile-"));
   await openSettings(page);
 
-  await expect(page.getByRole("group", { name: "Appearance" })).toBeVisible();
+  await expect(page.getByRole("group", { name: "Appearance" })).toHaveCount(0);
   await expect(page.getByRole("group", { name: "Units" })).toBeVisible();
   const graphics = page.getByRole("group", { name: "Graphics quality" });
   await expect(graphics).toBeVisible();

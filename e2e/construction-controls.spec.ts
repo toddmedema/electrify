@@ -1,6 +1,8 @@
 import { expect, test, Locator } from "./fixtures";
 import { openAvailableInterties, openBuild, openFleet } from "./layout";
 
+const theme = "dark";
+
 async function expectExpandedActions(row: Locator, touch: boolean) {
   const actions = row.locator(".facilityActions");
   const facts = row.locator(".facilityStats").last();
@@ -45,7 +47,7 @@ async function expectExpandedActions(row: Locator, touch: boolean) {
   }
 }
 
-for (const theme of ["light", "dark"] as const) {
+test.describe(() => {
   test(`facility construction details and actions reflow in ${theme}`, async ({
     page,
   }, testInfo) => {
@@ -462,4 +464,4 @@ for (const theme of ["light", "dark"] as const) {
       line.getByRole("button", { name: /^Pause Northern intertie/ }),
     ).toBeVisible();
   });
-}
+});

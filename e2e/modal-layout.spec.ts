@@ -6,7 +6,9 @@ import { SAVE_NAME_LIMIT } from "../src/SaveModel";
 import { readSavedGame, readSaveRecords } from "./save-fixture";
 import path from "node:path";
 
-for (const theme of ["light", "dark"]) {
+const theme = "dark";
+
+test.describe(() => {
   test.describe(theme, () => {
     test.beforeEach(async ({ page }) => {
       await page.addInitScript((mode) => {
@@ -143,7 +145,7 @@ for (const theme of ["light", "dark"]) {
         .getByRole("textbox", { name: "Preset name" })
         .fill("Grid watch");
       const shots = process.env.REVIEW_SCREENSHOT_DIR;
-      if (shots && theme === "dark" && info.project.name === "desktop-chromium")
+      if (shots && info.project.name === "desktop-chromium")
         await page.screenshot({
           path: path.join(shots, "preset-input-desktop-dark.png"),
           animations: "disabled",
@@ -175,7 +177,7 @@ for (const theme of ["light", "dark"]) {
       await expect(
         page.getByRole("option", { name: "Unsaved view" }),
       ).toHaveCount(0);
-      if (shots && theme === "dark" && info.project.name === "desktop-chromium")
+      if (shots && info.project.name === "desktop-chromium")
         await page.screenshot({
           path: path.join(shots, "preset-menu-desktop-dark.png"),
           animations: "disabled",
@@ -187,7 +189,7 @@ for (const theme of ["light", "dark"]) {
         exact: true,
       });
       await expect(rename.locator("svg")).toBeVisible();
-      if (shots && theme === "light" && info.project.name === "mobile-390px")
+      if (shots && info.project.name === "mobile-390px")
         await page.screenshot({
           path: path.join(shots, "preset-actions-mobile-light.png"),
           animations: "disabled",
@@ -416,4 +418,4 @@ for (const theme of ["light", "dark"]) {
       ).toBeVisible();
     });
   });
-}
+});

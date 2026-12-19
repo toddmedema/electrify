@@ -125,7 +125,6 @@ test("menus keep the calm loop without advancing to gameplay music", async ({
     await expect(heading).toBeVisible();
     await expect(page.locator("main.base_main")).toHaveCount(1);
     if (title === "Settings") {
-      await page.getByRole("button", { name: "Dark", exact: true }).click();
       await page
         .getByRole("slider", { name: "Music volume" })
         .press("ArrowLeft");

@@ -5,6 +5,8 @@ import { expectDialogToFit } from "./dialog-layout";
 import { readSavedGame, readSaveRecords } from "./save-fixture";
 import { openBuild } from "./layout";
 
+const theme = "dark";
+
 const setupHeading = (page: Page) =>
   page.getByRole("heading", {
     name: "Explore data center growth",
@@ -123,7 +125,7 @@ test("the landing page opens a prepared current-year grid and supports browser h
   await page.goForward();
   await ready(page);
 
-  for (const theme of ["light", "dark"] as const) {
+  test.describe(() => {
     await page.evaluate((mode) => localStorage.setItem("theme", mode), theme);
     await page.emulateMedia({ colorScheme: theme });
     await page.reload();
@@ -184,8 +186,7 @@ test("the landing page opens a prepared current-year grid and supports browser h
     const reviewDir = process.env.REVIEW_SCREENSHOT_DIR;
     if (
       reviewDir &&
-      ((theme === "light" && testInfo.project.name === "desktop-chromium") ||
-        (theme === "dark" && testInfo.project.name === "mobile-390px"))
+      ["desktop-chromium", "mobile-390px"].includes(testInfo.project.name)
     ) {
       await gridSize.scrollIntoViewIfNeeded();
       await page.screenshot({
@@ -224,7 +225,7 @@ test("the landing page opens a prepared current-year grid and supports browser h
       path: testInfo.outputPath(`data-center-controls-${theme}.png`),
       fullPage: true,
     });
-  }
+  });
   await page.getByRole("button", { name: "Back", exact: true }).click();
   await expect(page).toHaveURL(/\/data-centers\.html$/);
 });

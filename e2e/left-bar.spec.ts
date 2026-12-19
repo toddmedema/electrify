@@ -16,6 +16,8 @@ import { getDateFromMinute, MINUTES_PER_MONTH } from "../src/helpers/DateTime";
 import { editSavedGame, readSavedGame, waitForSavedGame } from "./save-fixture";
 import { reviewScreenshot } from "./review-screenshot";
 
+const theme = "dark";
+
 /** Paid connections, in the order they were bought. */
 const connectionReceipts = (game: GameType) => game.regionalConnections ?? [];
 
@@ -404,7 +406,7 @@ test("dragging a facility selects a compatible site and waits for confirmation",
   expect(cancelled.facilities).toEqual(before.facilities);
 });
 
-for (const theme of ["light", "dark"] as const) {
+test.describe(() => {
   test(`build catalogue preserves previews, sizing and responsive entry points · ${theme}`, async ({
     page,
   }, info) => {
@@ -945,4 +947,4 @@ for (const theme of ["light", "dark"] as const) {
     await expect(last).toBeFocused();
     expect(resizeErrors.length).toBeLessThanOrEqual(1);
   });
-}
+});

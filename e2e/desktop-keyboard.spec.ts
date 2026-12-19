@@ -51,26 +51,26 @@ test("packaged fullscreen menus support the same keyboard journey as web", async
   expect(desktop.externalRequests).toEqual([]);
 });
 
-test("desktop settings keep keyboard selection visible in dark mode", async () => {
+test("desktop settings keep keyboard selection visible", async () => {
   const { page } = desktop;
   await openSettingsWithKeyboard(page);
-  await page.keyboard.press("ArrowRight");
-  await page.keyboard.press("ArrowRight");
-  const dark = page
-    .getByRole("group", { name: "Appearance" })
-    .getByRole("button", { name: "Dark", exact: true });
-  await expect(dark).toBeFocused();
+  const graphics = page.getByRole("group", { name: "Graphics quality" });
+  const [first, second] = await graphics.getByRole("button").all();
+  const selected = graphics.getByRole("button", { pressed: true });
+  await expect(selected).toBeFocused();
+  const startsHigh = (await second.getAttribute("aria-pressed")) === "true";
+  const [previous, next] = startsHigh ? [second, first] : [first, second];
+  await page.keyboard.press(startsHigh ? "ArrowLeft" : "ArrowRight");
+  await expect(next).toBeFocused();
+  await expect(next).toHaveAttribute("aria-pressed", "false");
   await page.keyboard.press("Enter");
-  await expect(dark).toHaveAttribute("aria-pressed", "true");
+  await expect(next).toHaveAttribute("aria-pressed", "true");
   await expect(
     page.getByRole("switch", { name: "Fullscreen", exact: true }),
   ).toBeChecked();
-  await page.keyboard.press("ArrowLeft");
-  const light = page
-    .getByRole("group", { name: "Appearance" })
-    .getByRole("button", { name: "Light", exact: true });
-  await expect(light).toBeFocused();
-  await expect(light).toHaveAttribute("aria-pressed", "false");
+  await page.keyboard.press(startsHigh ? "ArrowRight" : "ArrowLeft");
+  await expect(previous).toBeFocused();
+  await expect(previous).toHaveAttribute("aria-pressed", "false");
   const shots = process.env.REVIEW_SCREENSHOT_DIR;
   if (shots)
     await page.screenshot({
