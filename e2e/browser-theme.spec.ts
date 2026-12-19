@@ -56,7 +56,7 @@ for (const saved of ["light", "blocked"] as const) {
         : route.abort(),
     );
     await page.goto("/");
-    await expect(page.locator("#root")).toBeEmpty();
+    await expect(page.locator("#root > .app-loading")).toHaveCount(1);
     await expectSlate(page);
   });
 }
