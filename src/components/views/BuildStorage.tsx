@@ -10,6 +10,7 @@ import {
   tileSupportsFacilityTechnology,
 } from "../../helpers/TerritoryTiles";
 import { storageMaxPeakWh } from "../../data/FacilityCapacity";
+import { facilityColor } from "../../Theme";
 import { sizeContextLine } from "../../helpers/SiteLimitCopy";
 import { useMoney } from "../base/CurrencyContext";
 import { GameBuildCompleteContext } from "../base/GameWorkspaceContext";
@@ -325,6 +326,7 @@ export function StorageBuildItem(
       className="storageBuildOption"
       name={displayName}
       iconSrc={`/images/${storage.name.toLowerCase()}.svg`}
+      facilityAccent={facilityColor()}
       preview={props.preview}
       previewSummary={
         props.preview && (
