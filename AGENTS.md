@@ -106,7 +106,13 @@ Examples:
   debug UI, and unrelated windows. Keep them in a temporary location and use GitHub CLI 2.99 or
   newer to upload them with `gh pr create --attach`, `gh pr edit --attach`, or
   `gh pr comment --attach`. Remove the files after a successful upload. Non-UI changes do not need
-  screenshots. If you cannot capture or upload, say so in the PR description and tell the user.
+  screenshots.
+- If local capture or upload fails, follow [PR screenshots](docs/development-workflow.md#pr-screenshots)
+  before reporting a blocker. Reuse the PR's CI build for hosted capture and GitHub's PR
+  editor for uploads if the CLI fails. Never create screenshot branches, commit review
+  images or push temporary workflows. Match the base and PR views at each width.
+  Verify the images are embedded. If the fallback also fails, report the failing step in the
+  PR and chat.
 
 ## Repository map
 
