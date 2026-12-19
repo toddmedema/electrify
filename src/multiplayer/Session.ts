@@ -168,7 +168,10 @@ export class MultiplayerSession {
   };
   private libraryRequest = 0;
   /** What the host last started, so a finished match can be played again. */
-  private matchSpec?: MatchSpec;
+  private lastMatch?: {
+    spec: MatchSpec;
+    restartColors: ReadonlyMap<string, UtilityColor | undefined>;
+  };
   private listeners = new Set<() => void>();
   private worker?: Worker;
   private hostedView = false;
@@ -1577,7 +1580,10 @@ export class MultiplayerSession {
   /** Starts the host's chosen scenario for the lobby, or resumes the last multiplayer save. */
   async start(
     choice:
-      | { spec: MatchSpec; restart?: true }
+      | {
+          spec: MatchSpec;
+          restartColors?: ReadonlyMap<string, UtilityColor | undefined>;
+        }
       | { saved: true; id?: string }
       | { recovery: true },
   ) {
@@ -1670,7 +1676,10 @@ export class MultiplayerSession {
               this.state.utilityLogos ?? {},
               id,
             );
-            const utilityColor = this.state.utilityColors?.[id];
+            const utilityColor =
+              "spec" in choice && choice.restartColors
+                ? choice.restartColors.get(id)
+                : this.state.utilityColors?.[id];
             return {
               id,
               name,
@@ -1688,7 +1697,7 @@ export class MultiplayerSession {
       if (rosterError) throw new Error(rosterError);
       const startSpec =
         "spec" in choice
-          ? choice.restart && choice.spec.territorialVersion === undefined
+          ? choice.restartColors && choice.spec.territorialVersion === undefined
             ? choice.spec
             : newMatchSpec(choice.spec, seats.length)
           : world!.spec;
@@ -1879,7 +1888,17 @@ export class MultiplayerSession {
         if (!receivedView) rollback(error);
         else this.stopHost(error);
       };
-      this.matchSpec = startSpec;
+      // Restores pair saved companies with new player IDs by seat index.
+      // Keep raw choices here because the room view resolves Auto to a color.
+      this.lastMatch = {
+        spec: startSpec,
+        restartColors: new Map(
+          seats.map((seat, index) => [
+            seat.id,
+            (world ? world.seats[index] : seat).utilityColor,
+          ]),
+        ),
+      };
       this.post(
         world
           ? {
@@ -2009,7 +2028,7 @@ export class MultiplayerSession {
       this.closing = true;
     }
     this.startGeneration++;
-    this.matchSpec = undefined;
+    this.lastMatch = undefined;
     this.worker?.terminate();
     this.worker = undefined;
     this.stopReplica();
@@ -2427,10 +2446,10 @@ export class MultiplayerSession {
   }
   /** The host plays the finished match's configuration again, at once, with the same players. */
   async restart() {
-    const spec = this.matchSpec;
-    if (!this.isHost() || !spec) return;
+    const match = this.lastMatch;
+    if (!this.isHost() || !match) return;
     await this.backToLobby();
-    await this.start({ spec, restart: true });
+    await this.start(match);
   }
   private endLocalMatch() {
     this.stopReplica();

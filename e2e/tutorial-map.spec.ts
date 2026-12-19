@@ -1109,6 +1109,7 @@ test("company logo selection and keyboard focus remain clear in dark mode @phone
   await page.getByRole("option", { name: "Sunburst", exact: true }).click();
   await expect(picker).toHaveAccessibleName("Company logo: Sunburst");
   const color = page.getByRole("combobox", { name: /Player color/ });
+  await expect(color).toHaveText("Auto");
   const logoBox = (await picker.boundingBox())!;
   const colorBox = (await color.boundingBox())!;
   expect(colorBox.x).toBeGreaterThanOrEqual(logoBox.x + logoBox.width);
@@ -1119,6 +1120,15 @@ test("company logo selection and keyboard focus remain clear in dark mode @phone
   await color.click();
   await page.getByRole("option", { name: "Rose" }).click();
   await expect(color).toHaveAccessibleName("Player color: Rose");
+  await expect(color).toHaveText("Rose");
+  const value = color.locator(".utilityColorValue");
+  await expect(value).toBeVisible();
+  const valueBox = (await value.boundingBox())!;
+  const arrow = (await color
+    .locator("..")
+    .locator(".MuiSelect-icon")
+    .boundingBox())!;
+  expect(valueBox.x + valueBox.width).toBeLessThanOrEqual(arrow.x);
   await expect(picker).toHaveAccessibleName("Company logo: Sunburst");
   await reviewScreenshot(page.locator(".utilityPickers"), {
     path: test.info().outputPath("company-logo-selected-dark.png"),

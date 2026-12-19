@@ -153,7 +153,16 @@ function Picker<T extends string>({
             options.find((option) => option.id === target.value)?.id ?? null,
           )
         }
-        renderValue={() => choice(value)}
+        renderValue={() =>
+          swatch ? (
+            <span className="utilityColorValue">
+              {choice(value)}
+              {name}
+            </span>
+          ) : (
+            choice(value)
+          )
+        }
         SelectDisplayProps={{ "aria-label": label + ": " + name, title: name }}
         MenuProps={{
           slotProps: {
