@@ -436,10 +436,10 @@ html:has(
     display: none;
   }
   .gameToolPanel {
-    border: 1px solid var(--border-subtle);
+    border: 1px solid var(--border-tile);
     border-radius: var(--radius-lg);
     padding: 0;
-    box-shadow: 0 2px 12px var(--shadow-ring);
+    box-shadow: 0 2px 12px var(--tooltip-shadow);
   }
   .gameToolBody {
     .facilitiesBody,

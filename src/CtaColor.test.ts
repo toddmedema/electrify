@@ -1,5 +1,6 @@
 import { readFileSync, readdirSync } from "node:fs";
 import { join } from "node:path";
+import { chartPalette, createAppTheme } from "./Theme";
 
 /*
  * ############################################################################
@@ -56,7 +57,7 @@ describe("the CTA blue is the logo blue", () => {
     ]);
   });
 
-  it("is declared once per palette, and never re-declared by any other rule", () => {
+  it("is declared once and never re-declared by any other rule", () => {
     const declarations = stylesheets("src").flatMap((path) =>
       Array.from(
         withoutComments(read(path)).matchAll(
@@ -65,21 +66,12 @@ describe("the CTA blue is the logo blue", () => {
         (match) => `${path}: ${match[1].trim().toLowerCase()}`,
       ),
     );
-    expect(declarations).toEqual([
-      `src/app.scss: ${CTA_BLUE.light}`,
-      `src/app.scss: ${CTA_BLUE.dark}`,
-    ]);
+    expect(declarations).toEqual([`src/app.scss: ${CTA_BLUE.dark}`]);
   });
 
-  it("is the interactive color the chart theme reads", () => {
-    const theme = read("src/Theme.tsx");
-    const logoBlue = theme.match(
-      /const LOGO_BLUE[^=]*=\s*\{\s*light:\s*"(#[0-9a-f]{6})",\s*dark:\s*"(#[0-9a-f]{6})"/i,
-    );
-    expect(logoBlue?.slice(1, 3).map((color) => color.toLowerCase())).toEqual([
-      CTA_BLUE.light,
-      CTA_BLUE.dark,
-    ]);
+  it("is the interactive color read by chart and Material UI consumers", () => {
+    expect(chartPalette().interactive).toBe(CTA_BLUE.dark);
+    expect(createAppTheme().palette.primary.main).toBe(CTA_BLUE.dark);
   });
 
   it("is the link and button blue on the static site pages, in both palettes", () => {

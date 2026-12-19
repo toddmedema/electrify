@@ -14,18 +14,13 @@ Guidance for UI work in Electrify, referenced from [AGENTS.md](../AGENTS.md#inte
 - Preserve the palette's semantic roles: electric blue means interaction, red a shortage or harmful
   state, amber warning, and green favorable change. Use the cool neutral surfaces for structure
   instead of introducing decorative colors.
-- **Never change the CTA color.** Outside the home menu, interactive controls and brand assets
-  use one blue per theme: `--interactive-blue`, `#0084f8` in light and `#629be1` in dark (`--brand`
-  on the static pages in `public/legal.css`). Do not re-declare it, add a deeper, lighter or
-  per-screen blue for buttons or links, or nudge it for a contrast score; fix the label instead.
-  Only hover and pressed states may shade it. `src/CtaColor.test.ts` and the home CTA test in
-  `e2e/main-menu.spec.ts` fail on any change, and only an explicit instruction in the task itself
-  may move them. The home menu deliberately uses one fixed charcoal, cream and amber palette
-  over the animated valley. Keep that exception scoped to the home menu; don’t change the shared
-  tokens or the game and site palettes.
-- Design light and dark modes as separate contrast systems rather than mechanically inverting
-  colors; use the shared theme and CSS tokens, and verify text, controls, charts, and SVGs in both
-  palettes.
+- **Never change the interactive blue.** In-game CTAs, buttons and links use
+  `--interactive-blue` (`#629be1`), and the static pages use the same `--brand`.
+  Only hover and pressed states may shade it. If contrast is too low, fix the ink or the surface.
+  Keep the charcoal, cream and amber home-screen controls from #1106.
+- Use the single dark slate interface. Avoid OS-dependent theme branches. Verify text, controls,
+  charts and SVGs against their actual painted surfaces, especially at 360 px. Keep the time of
+  day and lighting inside the map independent of the interface palette.
 - Make dense information readable through hierarchy: clear headings, direct labels, restrained
   dividers, and small tonal steps between page, panel, card, selected, and chart surfaces; prefer
   these to heavy shadows, ornamental decoration, or unnecessary nested cards.
