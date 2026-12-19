@@ -711,7 +711,7 @@ export function getRegionalGeography(
   startingYear: number,
   scenarioId: number,
   sources?: DataCenterCustomerSources,
-  version: RegionalMapVersion = 2,
+  version: RegionalMapVersion | "authored" = 2,
   includeCity = true,
 ): RegionalGeography {
   const sample = terrainSample(location);
@@ -723,12 +723,33 @@ export function getRegionalGeography(
     Math.abs(Number(entry[0]) - location.lat) < 0.05 &&
     Math.abs(Number(entry[1]) - location.long) < 0.05;
   const surveyed = version === CURRENT_REGIONAL_MAP_VERSION;
-  const atlasCenter = surveyed ? regionalAtlasCenter(location) : undefined;
-  const center = atlasCenter ?? location;
+  const atlasCenter =
+    surveyed || version === "authored"
+      ? regionalAtlasCenter(location)
+      : undefined;
+  const center = surveyed && atlasCenter ? atlasCenter : location;
   const anchorMoved = center !== location;
-  const physical = atlasCenter
+  const survey = atlasCenter
     ? catalogueWater({ id: location.id, ...atlasCenter })
     : undefined;
+  const physical = surveyed ? survey : undefined;
+  // Wildfire Emergency and separate co-op grids keep their five-ring layout.
+  // Beyond it, continue the surveyed ocean without moving their inland sites.
+  const outerCoast = version === "authored" ? survey : undefined;
+  const surveyFrame =
+    outerCoast && atlasCenter && atlasCenter !== location
+      ? regionalProjection(atlasCenter)
+      : undefined;
+  const localFrame = surveyFrame && regionalProjection(location);
+  const oceanAt = (cell: HexCoordinate) => {
+    if (!outerCoast || hexRadius(cell) <= REGIONAL_MAP_RADIUS) return;
+    const sample = outerCoast(
+      surveyFrame && localFrame
+        ? nearestRegionalHex(surveyFrame.project(localFrame.coordinates(cell)))
+        : cell,
+    );
+    return sample?.terrain === "ocean" ? sample : undefined;
+  };
   const projection =
     physical || anchorMoved ? regionalProjection(center) : undefined;
   const sampleProjection = anchorMoved
@@ -847,7 +868,7 @@ export function getRegionalGeography(
             terrain: coarsePhysicalWater(projection, { q, r }),
           }
         ).terrain
-      : water.get(`${q}:${r}`);
+      : (oceanAt({ q, r })?.terrain ?? water.get(`${q}:${r}`));
   const urbanRiverAt = ({ q, r }: HexCoordinate) =>
     wetAt({ q, r }) === "river" &&
     (urbanLand(q, r) ||
@@ -911,6 +932,10 @@ export function getRegionalGeography(
     terrainAt,
     urbanRiverAt,
     landTerrainAt,
+    ...(outerCoast && {
+      passageOnlyAt: (cell: HexCoordinate) =>
+        oceanAt(cell)?.passageOnly === true,
+    }),
     ...(physical
       ? {
           waterMaskAt: (cell: HexCoordinate) => physical(cell)?.mask,
