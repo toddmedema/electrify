@@ -13,7 +13,7 @@ import {
 import { MeshBuilder } from "./MeshBuilder";
 import { MapRenderer } from "./Renderer";
 import { OCEAN_WATER_MATERIAL } from "./OceanShader";
-import { projectPoint, tilePosition3D } from "./Projection";
+import { projectPoint, projectionMatrix, tilePosition3D } from "./Projection";
 import { packRiverCurrent } from "./RiverCurrent";
 import { getStructureModel } from "./StructureModels";
 import { getTerrainModel } from "./TerrainModels";
@@ -660,7 +660,6 @@ it("reuses static GPU batches for small zooms but reculls on reveal and contract
   renderer.update(instances, view);
   flush(0);
   expect(drawn()).toEqual(["tile-0", "edge"]);
-  const originalProjection = gl.uniformMatrix4fv.mock.calls[0][2];
 
   for (const [index, next] of [
     { ...view, scale: 0.78, cameraX: 8 },
@@ -673,9 +672,10 @@ it("reuses static GPU batches for small zooms but reculls on reveal and contract
     flush(16 * (index + 1));
     expect(gl.bufferSubData).not.toHaveBeenCalled();
     expect(gl.drawArraysInstanced).toHaveBeenCalled();
-    expect(gl.uniformMatrix4fv.mock.calls[0][2]).not.toEqual(
-      originalProjection,
-    );
+    for (const [, , projection] of gl.uniformMatrix4fv.mock.calls) {
+      expect(projection).toEqual(projectionMatrix(next));
+    }
+    expect(gl.uniformMatrix4fv).toHaveBeenCalled();
     expect(drawn()).toEqual(["tile-0", "edge"]);
   }
 
