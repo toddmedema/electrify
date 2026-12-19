@@ -73,19 +73,19 @@ it("retries failed or incomplete downloads and shares the first complete catalog
           <LoadedMapWorkspace />
         </Suspense>,
       );
-    const first = enter();
+    const { unmount: leaveFirst } = enter();
     expect(await screen.findByText("Missing cause")).toBeVisible();
     expect(forecast()?.message).toBeTruthy();
     expect(forecast()?.detail).toBeUndefined();
-    first.unmount();
+    leaveFirst();
     download.mockResolvedValueOnce({ ok: true, json: async () => ({}) });
-    const second = enter();
+    const { unmount: leaveSecond } = enter();
     expect(await screen.findByText("Missing cause")).toBeVisible();
     expect(warn).toHaveBeenCalledWith(
       expect.any(String),
       expect.objectContaining({ message: "Invalid scenario event catalogue" }),
     );
-    second.unmount();
+    leaveSecond();
 
     let finish!: () => void;
     download.mockResolvedValueOnce({

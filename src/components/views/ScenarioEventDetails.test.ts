@@ -120,6 +120,41 @@ test("an imported scenario keeps its original causes and a native mod keeps its 
   expect(JSON.stringify(game)).toBe(saved);
 });
 
+function importedEvent(scenarioId: number, phaseId: string) {
+  const scenario = modScenario({
+    schemaVersion: 1,
+    gameApi: 1,
+    id: "story-location",
+    title: "Local story",
+    creator: "Creator",
+    version: "1",
+    description: "Imports a challenge.",
+    baseScenarioId: 999,
+    seed: 42,
+    officialArcs: [{ scenarioId, includeChoices: false }],
+    scenario: { durationMonths: 192 },
+    objectives: [],
+    events: [],
+  });
+  const rules = scenario.mod!.rules!;
+  const event = rules.arcEvents!.find(
+    (entry) => entry.source?.phaseId === phaseId,
+  )!;
+  return { event, rules };
+}
+
+test("the imported visitor surge changes demand only", () => {
+  const { event } = importedEvent(105, "visitor-peak");
+  expect(event.effects).toEqual({ demandMultiplier: expect.any(Number) });
+});
+
+test("imported load forecasts omit the Copperbelt location", () => {
+  const { rules } = importedEvent(114, "reservoir-step-1");
+  expect(
+    scenarioLoadDetail("custom-114-copperbelt-mines", rules),
+  ).toBeUndefined();
+});
+
 test.each([
   [105, "visitor-peak", "no neighboring grid"],
   [107, "uri", "Texas"],
@@ -128,28 +163,8 @@ test.each([
 ] as const)(
   "importing arc %i keeps the receiving grid's context",
   (scenarioId, phaseId, place) => {
-    const scenario = modScenario({
-      schemaVersion: 1,
-      gameApi: 1,
-      id: "story-location",
-      title: "Local story",
-      creator: "Creator",
-      version: "1",
-      description: "Imports a challenge.",
-      baseScenarioId: 999,
-      seed: 42,
-      officialArcs: [{ scenarioId, includeChoices: false }],
-      scenario: { durationMonths: 192 },
-      objectives: [],
-      events: [],
-    });
-    const rules = scenario.mod!.rules!;
-    const event = rules.arcEvents!.find(
-      (entry) => entry.source?.phaseId === phaseId,
-    )!;
+    const { event, rules } = importedEvent(scenarioId, phaseId);
     expect(event.message).toMatch(/^San Francisco/);
-    if (scenarioId === 105)
-      expect(event.effects).toEqual({ demandMultiplier: expect.any(Number) });
     const sourceKey = `story:${scenarioId}:${event.source!.arcId}:${phaseId}`;
     expect(scenarioRuleEventDetail(sourceKey, undefined, "forecast")).toContain(
       place,
@@ -159,9 +174,5 @@ test.each([
         scenarioRuleEventDetail(event.key, rules, phase) ?? "",
       ).not.toContain(place);
     }
-    if (scenarioId === 114)
-      expect(
-        scenarioLoadDetail("custom-114-copperbelt-mines", rules),
-      ).toBeUndefined();
   },
 );
