@@ -426,3 +426,14 @@ test("marketing exports select seven scenes without running ordinary captures", 
     ["marketing.run.ts"],
   );
 });
+
+test("local PR shots need no preview URL and default to desktop and phone", () => {
+  const options = parse("--pr", "1116", "--view", "map");
+  assert.equal(options.local, true);
+  assert.equal(options.pr, 1116);
+  assert.deepEqual(options.viewports.map((v) => v.width), [1280, 390]);
+  assert.deepEqual(options.themes, ["dark"]);
+  assert.equal(parse("--local").local, true);
+  assert.throws(() => parse("--local", "--base-url", "http://localhost"), /cannot be combined/);
+  assert.throws(() => parse("--pr", "0"), /--pr must/);
+});
