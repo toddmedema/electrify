@@ -231,7 +231,7 @@ test("a focused company view keeps controller focus when the shell window does n
   await manager.open({ seats });
   try {
     assert.equal(manager.hasFocusedSeat(), false);
-    assert.equal(views[0].backgroundColor, "#0b1016");
+    assert.equal(views[0].backgroundColor, "#101923");
     views[0].focused = true;
     views[0].webContents.emit("focus");
     assert.equal(manager.hasFocusedSeat(), true);

@@ -74,23 +74,20 @@ describe("the CTA blue is the logo blue", () => {
     expect(createAppTheme().palette.primary.main).toBe(CTA_BLUE.dark);
   });
 
-  it("is the link and button blue on the static site pages, in both palettes", () => {
+  it("is the link and button blue on the static site pages", () => {
     const styles = withoutComments(read("public/legal.css"));
     expect(
       Array.from(styles.matchAll(/--brand:\s*(#[0-9a-f]{6})/gi), (match) =>
         match[1].toLowerCase(),
       ),
-    ).toEqual([CTA_BLUE.light, CTA_BLUE.dark]);
+    ).toEqual([CTA_BLUE.dark]);
     expect(styles).toMatch(/(^|\n)a\s*\{\s*color:\s*var\(--brand\);/);
     expect(styles).toMatch(
       /\.button--primary\s*\{\s*border-color:\s*var\(--brand\);\s*background:\s*var\(--brand\);/,
     );
     const shell = read("public/index.html");
     expect(shell).toMatch(
-      /\.app-loading a\s*\{[^}]*text-decoration-color:\s*#0084f8;/,
-    );
-    expect(shell).toMatch(
-      /@media \(prefers-color-scheme: dark\)[^@]*\.app-loading a\s*\{[^}]*text-decoration-color:\s*#629be1;/,
+      /\.app-loading a\s*\{[^}]*text-decoration-color:\s*#629be1;/,
     );
   });
 
