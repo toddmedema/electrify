@@ -3,12 +3,21 @@ const fs = require("node:fs");
 const path = require("node:path");
 const { createInterface } = require("node:readline");
 
+/** A problem the user can act on: reported as one line by shot.js, without a stack trace. */
+class LocalShotError extends Error {}
+
 function buildLocal(root, directory) {
-  execFileSync(process.execPath, ["scripts/dev/run.js", "build"], {
-    cwd: root,
-    env: { ...process.env, BUILD_PATH: directory },
-    stdio: ["ignore", 2, 2],
-  });
+  try {
+    execFileSync(process.execPath, ["scripts/dev/run.js", "build"], {
+      cwd: root,
+      env: { ...process.env, BUILD_PATH: directory },
+      stdio: ["ignore", 2, 2],
+    });
+  } catch (error) {
+    throw new LocalShotError(
+      `Local build failed${error.status ? ` (exit ${error.status})` : `: ${error.message}`}. Its output is above.`,
+    );
+  }
   return { url: "https://electrify.invalid", source: "local build" };
 }
 
@@ -19,7 +28,7 @@ function cleanHead(run = execFileSync) {
     git("diff", "--name-only", "HEAD") ||
     git("ls-files", "--others", "--exclude-standard")
   )
-    throw new Error(
+    throw new LocalShotError(
       "Commit changes before --pr or use --local for a working copy.",
     );
   return head;
@@ -56,30 +65,45 @@ async function attachReviewed(
     ),
   );
   if (!files.every((file) => fs.statSync(file).size > 0))
-    throw new Error("Empty screenshot");
+    throw new LocalShotError("Empty screenshot");
+  const kept = `Screenshots kept in ${options.outDir}.`;
   if (!(await confirm(files)))
-    throw new Error("Screenshots kept locally. Nothing attached.");
+    throw new LocalShotError(`${kept} Nothing attached.`);
   const repo = ["--repo", "toddmedema/electrify"];
   const pr = String(options.pr);
   if (cleanHead(run) !== revision)
-    throw new Error(
-      "Checkout changed during capture. Screenshots kept locally.",
-    );
+    throw new LocalShotError(`Checkout changed during capture. ${kept}`);
   const remote = run(
     "gh",
     ["pr", "view", pr, ...repo, "--json", "headRefOid", "--jq", ".headRefOid"],
     { encoding: "utf8" },
   ).trim();
   if (revision !== remote)
-    throw new Error(
-      "PR head differs from this checkout. Screenshots kept locally.",
+    throw new LocalShotError(`PR head differs from this checkout. ${kept}`);
+  try {
+    run(
+      "gh",
+      [
+        "pr",
+        "edit",
+        pr,
+        ...repo,
+        ...files.flatMap((file) => ["--attach", file]),
+      ],
+      { stdio: "inherit" },
     );
-  run(
-    "gh",
-    ["pr", "edit", pr, ...repo, ...files.flatMap((file) => ["--attach", file])],
-    { stdio: "inherit" },
-  );
+  } catch (error) {
+    throw new LocalShotError(
+      `gh pr edit failed: ${error.message.split("\n")[0]}. Some images may already be on the PR; check it before retrying. ${kept}`,
+    );
+  }
   for (const file of files) fs.unlinkSync(file);
+  // The directory is this run's own; rmdir leaves it alone if anything else landed in it.
+  try {
+    fs.rmdirSync(options.outDir);
+  } catch {
+    // Not empty, or already gone.
+  }
 }
 
-module.exports = { buildLocal, cleanHead, attachReviewed };
+module.exports = { LocalShotError, buildLocal, cleanHead, attachReviewed };

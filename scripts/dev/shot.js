@@ -10,7 +10,12 @@ const { createHash } = require("node:crypto");
 const { spawnSync } = require("node:child_process");
 const { alive, coordinationRoot, readOwner } = require("./coordination");
 
-const { buildLocal, cleanHead, attachReviewed } = require("./local-shot");
+const {
+  LocalShotError,
+  buildLocal,
+  cleanHead,
+  attachReviewed,
+} = require("./local-shot");
 
 const VIEWS = [
   "facilities",
@@ -363,7 +368,10 @@ async function resolveBaseUrl({
   throw new UsageError(NO_SERVER, false);
 }
 
-async function main(argv = process.argv.slice(2)) {
+async function main(
+  argv = process.argv.slice(2),
+  { interactive = process.stdin.isTTY } = {},
+) {
   const root = path.resolve(__dirname, "..", "..");
   let buildDir;
   try {
@@ -378,7 +386,7 @@ async function main(argv = process.argv.slice(2)) {
         "Playwright is not installed. Run npm ci first.",
         false,
       );
-    if (options.pr && !process.stdin.isTTY)
+    if (options.pr && !interactive)
       throw new UsageError(
         "--pr requires an interactive terminal for image review. Use --local for capture only.",
         false,
@@ -418,6 +426,10 @@ async function main(argv = process.argv.slice(2)) {
       await attachReviewed(options, revision);
     return result.status ?? 1;
   } catch (error) {
+    if (error instanceof LocalShotError) {
+      console.error(`shot: ${error.message}`);
+      return 1;
+    }
     if (!(error instanceof UsageError)) throw error;
     console.error(`shot: ${error.message}`);
     if (error.usage) console.error('Run "npm run shot -- --help" for usage.');
@@ -445,4 +457,5 @@ module.exports = {
   parseShotArgs,
   resolveBaseUrl,
   leasedPorts,
+  main,
 };

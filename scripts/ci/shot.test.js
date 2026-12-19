@@ -5,7 +5,12 @@ const http = require("node:http");
 const os = require("node:os");
 const path = require("node:path");
 const { spawnSync } = require("node:child_process");
-const { UsageError, parseShotArgs, resolveBaseUrl } = require("../dev/shot");
+const {
+  UsageError,
+  parseShotArgs,
+  resolveBaseUrl,
+  main,
+} = require("../dev/shot");
 
 const cwd = path.resolve("checkout");
 const parse = (...argv) => parseShotArgs(argv, { cwd });
@@ -445,7 +450,10 @@ test("local PR shots need no preview URL and default to desktop and phone", () =
 });
 
 test("only reviewed captures of the clean PR head are appended and failed uploads keep both files", async (t) => {
-  const { attachReviewed } = require("../dev/local-shot");
+  const { attachReviewed, LocalShotError } = require("../dev/local-shot");
+  // Each foreseeable failure must be a LocalShotError, which shot.js prints as one line.
+  const failure = (pattern) => (error) =>
+    error instanceof LocalShotError && pattern.test(error.message);
   const options = parse("--pr", "1116", "--view", "map");
   options.outDir = fs.mkdtempSync(path.join(os.tmpdir(), "shot-review-"));
   t.after(() => fs.rmSync(options.outDir, { recursive: true, force: true }));
@@ -467,12 +475,28 @@ test("only reviewed captures of the clean PR head are appended and failed upload
       assert.deepEqual(paths, files);
       return yes;
     });
-  await assert.rejects(attach(run("abc", "abc"), false), /Nothing attached/);
-  await assert.rejects(attach(run("abc", "abc", "dirty")), /Commit changes/);
-  await assert.rejects(attach(run("def", "def")), /Checkout changed/);
-  await assert.rejects(attach(run("abc", "def")), /PR head differs/);
+  await assert.rejects(
+    attach(run("abc", "abc"), false),
+    failure(/Nothing attached/),
+  );
+  assert.ok(files.every((file) => fs.existsSync(file)));
+  await assert.rejects(
+    attach(run("abc", "abc", "dirty")),
+    failure(/Commit changes/),
+  );
+  await assert.rejects(
+    attach(run("def", "def")),
+    failure(/Checkout changed.*kept in/),
+  );
+  await assert.rejects(
+    attach(run("abc", "def")),
+    failure(/PR head differs.*kept in/),
+  );
   assert.equal(edits.length, 0);
-  await assert.rejects(attach(run("abc", "abc", "", true)), /partial upload/);
+  await assert.rejects(
+    attach(run("abc", "abc", "", true)),
+    failure(/gh pr edit failed: partial upload.*check it before retrying/),
+  );
   assert.ok(files.every((file) => fs.existsSync(file)));
   await attach(run("abc", "abc"));
   assert.deepEqual(edits[1], [
@@ -487,6 +511,22 @@ test("only reviewed captures of the clean PR head are appended and failed upload
     files[1],
   ]);
   assert.ok(files.every((file) => !fs.existsSync(file)));
+  assert.ok(
+    !fs.existsSync(options.outDir),
+    "the empty capture directory goes too",
+  );
+});
+
+test("a failed local build is one message, not a stack trace", () => {
+  const { buildLocal, LocalShotError } = require("../dev/local-shot");
+  const empty = fs.mkdtempSync(path.join(os.tmpdir(), "shot-nobuild-"));
+  assert.throws(
+    () => buildLocal(empty, path.join(empty, "out")),
+    (error) =>
+      error instanceof LocalShotError &&
+      /Local build failed/.test(error.message),
+  );
+  fs.rmSync(empty, { recursive: true, force: true });
 });
 
 test("local capture resolves built pages and assets without serving files outside the build", async (t) => {
@@ -513,4 +553,31 @@ test("local capture resolves built pages and assets without serving files outsid
     });
   assert.deepEqual(await asset("/missing.js"), { status: 404 });
   assert.deepEqual(await asset("/..%2foutside"), { status: 403 });
+});
+
+test("a dirty checkout ends --pr with one message, not a stack trace", async (t) => {
+  const repo = fs.mkdtempSync(path.join(os.tmpdir(), "shot-dirty-"));
+  const before = process.cwd();
+  t.after(() => {
+    process.chdir(before);
+    fs.rmSync(repo, { recursive: true, force: true });
+  });
+  const git = (...args) =>
+    spawnSync("git", ["-c", "user.name=t", "-c", "user.email=t@t", ...args], {
+      cwd: repo,
+    });
+  git("init", "-q");
+  fs.writeFileSync(path.join(repo, "tracked"), "x");
+  git("add", "tracked");
+  git("commit", "-qm", "init");
+  fs.writeFileSync(path.join(repo, "untracked"), "x");
+  process.chdir(repo);
+  const lines = [];
+  t.mock.method(console, "error", (...args) => lines.push(args.join(" ")));
+  const status = await main(["--pr", "1118", "--view", "map"], {
+    interactive: true,
+  });
+  assert.equal(status, 1);
+  assert.match(lines.join("\n"), /^shot: Commit changes before --pr/);
+  assert.doesNotMatch(lines.join("\n"), /\n\s+at /);
 });
