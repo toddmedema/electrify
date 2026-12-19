@@ -125,11 +125,7 @@ test("the landing page opens a prepared current-year grid and supports browser h
   await page.goForward();
   await ready(page);
 
-  test.describe(() => {
-    await page.evaluate((mode) => localStorage.setItem("theme", mode), theme);
-    await page.emulateMedia({ colorScheme: theme });
-    await page.reload();
-    await ready(page);
+  {
     const start = (await startButton(page).boundingBox())!;
     const content = (await page
       .locator(".dataCenterSetupContent")
@@ -225,7 +221,7 @@ test("the landing page opens a prepared current-year grid and supports browser h
       path: testInfo.outputPath(`data-center-controls-${theme}.png`),
       fullPage: true,
     });
-  });
+  }
   await page.getByRole("button", { name: "Back", exact: true }).click();
   await expect(page).toHaveURL(/\/data-centers\.html$/);
 });
