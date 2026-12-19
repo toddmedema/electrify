@@ -3,7 +3,7 @@
 // Shared Material-UI theming
 // https://material-ui.com/customization/themes
 
-import { blue, green, red, amber } from "@mui/material/colors";
+import { blue, green, amber } from "@mui/material/colors";
 import { createTheme, Theme } from "@mui/material/styles";
 import { focusInitialDialogAction } from "./components/base/dialogFocus";
 import DialogFade from "./components/base/DialogFade";
@@ -187,7 +187,7 @@ export function createAppTheme(): Theme {
       },
       secondary: amber,
       success: { main: green[400] },
-      error: { main: red[400] },
+      error: { main: "#ff9590" },
       background: { default: PLOT_SURFACE, paper: "#182433" },
       text: { primary: TEXT_PRIMARY, secondary: TEXT_SECONDARY },
     },
@@ -387,6 +387,8 @@ export function createAppTheme(): Theme {
             },
           },
           root: {
+            "&:not(:hover):not(.Mui-focused):not(.Mui-disabled):not(.Mui-error) .MuiOutlinedInput-notchedOutline":
+              { borderColor: "var(--border-strong)" },
             "&:hover:not(.Mui-disabled):not(.Mui-error) .MuiOutlinedInput-notchedOutline":
               { borderColor: "var(--interactive-blue)" },
           },

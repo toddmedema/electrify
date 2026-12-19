@@ -37,12 +37,18 @@ test("Build and Insights stay legible in the slate UI @phone @minimum-phone", as
   });
   expect(contrastRatio(surface.edge, surface.fill)).toBeGreaterThanOrEqual(1.6);
   expect(surface.overflows).toBe(false);
+  await summary
+    .locator("img")
+    .first()
+    .evaluate((img) => (img as HTMLImageElement).decode());
   if (info.project.use.hasTouch)
     await reviewScreenshot(page, {
       path: info.outputPath("slate-build.png"),
       animations: "disabled",
     });
 
+  await build.getByRole("button", { name: "Close Build", exact: true }).click();
+  await expect(build).toBeHidden();
   const insights = page.getByRole("region", { name: "Insights", exact: true });
   await openPane(
     insights,
@@ -59,6 +65,20 @@ test("Build and Insights stay legible in the slate UI @phone @minimum-phone", as
       insights.getByRole("heading", { name: "Insights" }),
     ),
   ).toBeGreaterThanOrEqual(7);
+  const chartPicker = insights
+    .locator(".MuiOutlinedInput-notchedOutline")
+    .first();
+  await expect(chartPicker).toBeVisible();
+  const pickerPaint = await chartPicker.evaluate((edge) => {
+    const panel = edge.closest(".gameToolPanel")!;
+    return {
+      border: getComputedStyle(edge).borderTopColor,
+      fill: getComputedStyle(panel).backgroundColor,
+    };
+  });
+  expect(
+    contrastRatio(pickerPaint.border, pickerPaint.fill),
+  ).toBeGreaterThanOrEqual(3);
   await reviewScreenshot(page, {
     path: info.outputPath("slate-insights.png"),
     animations: "disabled",

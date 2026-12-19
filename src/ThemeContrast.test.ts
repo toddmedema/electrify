@@ -1,5 +1,10 @@
 import { decomposeColor, getContrastRatio } from "@mui/material/styles";
-import { chartPalette, demandTypeColors, fuelColors } from "./Theme";
+import {
+  chartPalette,
+  createAppTheme,
+  demandTypeColors,
+  fuelColors,
+} from "./Theme";
 
 function contrastOn(background: string) {
   const base = decomposeColor(background).values;
@@ -37,4 +42,10 @@ it("keeps every fuel and demand category visible, including the thin offshore wi
   ]) {
     expect(contrast(color)).toBeGreaterThanOrEqual(3);
   }
+});
+
+it("keeps error copy readable on the raised dialog surface", () => {
+  expect(
+    contrastOn("#1d2c3b")(createAppTheme().palette.error.main),
+  ).toBeGreaterThanOrEqual(4.5);
 });
