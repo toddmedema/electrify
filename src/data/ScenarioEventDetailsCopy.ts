@@ -41,7 +41,7 @@ export const SCENARIO_EVENT_DETAILS: Readonly<
   "scenario-116-contract-change-2020":
     "The old purchase terms rolled off at renewal. Champlain no longer buys nuclear power under its original agreement, and the suppliers' renewed terms reserve less power for the utilities that still have those contracts.",
   "scenario-116-contract-expiry":
-    "The remaining agreements signed before your term reached their end dates. Only new agreements the utility signed in time can still deliver from those suppliers.",
+    "The remaining inherited purchases reached their contract end dates. Replacement agreements keep their own end dates.",
   "scenario-116-contract-reminder-2016":
     "Several older supply agreements reach their renewal dates together. The sellers won't carry the full original allotments into the new terms.",
   "scenario-116-valley-supply-reduction-2017":
@@ -70,19 +70,19 @@ export const SCENARIO_EVENT_DETAILS: Readonly<
       "Gas plant suppliers are preparing lower bids, giving you a cheaper way to add capacity in the near term.",
   },
   "story:101:renewables-scale:clean-tech-load": {
-    body: "New factories are drawing power from the grid. Make sure your fleet can cover the extra demand through December 2013.",
+    body: "Manufacturers opened new factories, adding demand on top of what the grid already serves.",
     forecast:
       "The factories will add a new source of demand alongside the power your existing customers use.",
   },
   "story:101:renewables-scale:clean-tech-load-warning":
-    "Manufacturers are preparing to open new factories. Plan to serve the extra load in 2012 and 2013.",
+    "Manufacturers are preparing to open new factories. Line up supply before they connect.",
   "story:101:renewables-scale:integration-review": {
     body: "Grid planners looked back at the factories' first year on the grid. The review shows how much demand wind and solar covered and what backup you had when they fell short.",
     forecast:
       "Grid planners will look at what clean generation supplied and whether the fleet had backup when it was needed.",
   },
   "story:101:renewables-scale:manufacturing-warning":
-    "Solar and wind equipment makers expect larger production runs to cut costs. If your grid can wait until January 2009, new orders will be cheaper.",
+    "Solar and wind equipment makers expect larger production runs to cut costs for new orders.",
   "story:101:renewables-scale:procurement-step": {
     body: "Panel and turbine makers have brought their costs down. You can now add solar or wind for less through the end of your term.",
     forecast:
@@ -106,7 +106,7 @@ export const SCENARIO_EVENT_DETAILS: Readonly<
       "State regulators are preparing stricter rules to cut pollution from coal plants.",
   },
   "story:102:coal-transition:compliance-warning":
-    "Pennsylvania lawmakers passed a law to cut air pollution from coal plants.",
+    "State lawmakers passed a law to cut air pollution from coal plants.",
   "story:102:coal-transition:successor-review": {
     body: "Your board asked for a year of operating results to see how the shift away from coal is going.",
     forecast:
@@ -148,7 +148,7 @@ export const SCENARIO_EVENT_DETAILS: Readonly<
       "Emergency planners are watching for flooding at power plants and disruptions at oil docks.",
   },
   "story:104:hurricane-2008:outlook":
-    "Puerto Rico's emergency planners warned that one storm could damage both power plants and the docks that take oil deliveries.",
+    "Emergency planners warned that one storm could damage both power plants and the docks that take oil deliveries.",
   "story:104:hurricane-2008:restoration": {
     body: "Utility crews repaired the damaged plant equipment, and port operators reopened the oil docks.",
     forecast:
@@ -242,7 +242,7 @@ export const SCENARIO_EVENT_DETAILS: Readonly<
   "story:110:nuclear-trip:contingency-review":
     "Grid planners flagged how much of the city's power comes from one reactor. They're checking what could cover a sudden outage.",
   "story:110:nuclear-trip:trip":
-    "The reactor shut itself down after it detected a fault. France's nuclear regulator is keeping it offline until operators can show it's safe to restart.",
+    "The reactor shut itself down after it detected a fault. Nuclear safety regulators are keeping it offline until operators can show it's safe to restart.",
   "story:111:wildfire-intertie:outage": {
     body: "Fire damaged equipment along the northern power line. Grid operators restricted what the surviving equipment could safely carry.",
     forecast:
@@ -375,7 +375,7 @@ export const SCENARIO_EVENT_DETAILS: Readonly<
   "story:122:legacy-generation-6:regional-squeeze:end":
     "The temporary limit on northern imports has lifted. The northern connection can again deliver up to its usual limit.",
   "story:123:legacy-generation-7:bootleg-fire": {
-    body: "The fire has cut how much power can come in from the north. Local generation, storage or another route can help cover the missing imports through August.",
+    body: "The fire cut power imports from the north. Local generation, storage or another route can cover some of the gap.",
     forecast:
       "With less capacity expected from the northern connection, check what local supply, storage or another route can cover.",
   },
