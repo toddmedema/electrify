@@ -6219,10 +6219,9 @@ option {
 // src/CtaColor.test.ts and e2e/main-menu.spec.ts enforce all of this.
 // ============================================================================
 #menuCard {
-  // Keep the footer readable over the moving landscape in both themes.
-  .mainMenuFooter,
-  .homeExplore {
-    background-color: rgb(7 10 15 / 84%);
+  // Outline just the marks so the landscape shows through both footer rows.
+  .mainMenuFooter svg {
+    filter: drop-shadow(0 0 1px #070a0f) drop-shadow(0 1px 1px #070a0f);
   }
 
   .homeExplore {
@@ -6240,6 +6239,8 @@ option {
     min-width: 44px;
     min-height: 44px;
     color: #e6edf5;
+    -webkit-text-stroke: 2px #070a0f;
+    paint-order: stroke fill;
     font-size: var(--font-size-body2);
     font-weight: var(--font-weight-regular);
     text-decoration: underline;
@@ -6263,6 +6264,7 @@ html:is(:not([data-touch-input="true"]), [data-controller-input="true"])
   .homeExplore
   a:focus {
   background-color: var(--interactive-blue);
+  -webkit-text-stroke-width: 0;
   // Small type needs dark ink on the selected blue in both palettes.
   color: #0a0a0a;
   text-decoration-color: currentColor;

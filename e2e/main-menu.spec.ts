@@ -1,5 +1,9 @@
 import { expect, test, Locator, Page } from "./fixtures";
-import { expectReadableText, foregroundContrast } from "./contrast";
+import {
+  contrastRatio,
+  expectReadableText,
+  foregroundContrast,
+} from "./contrast";
 import { TUTORIALS } from "../src/data/Scenarios";
 import { tutorialChapterName } from "../src/TutorialCampaign";
 import { readSavedGame } from "./save-fixture";
@@ -521,9 +525,26 @@ for (const theme of ["light", "dark"] as const) {
     await expect(
       page.getByRole("button", { name: "Settings", exact: true }),
     ).toHaveCSS("color", LOGO_BLUE[theme]);
+    for (const selector of [".mainMenuFooter", ".homeExplore"]) {
+      const row = page.locator("#menuCard " + selector);
+      await expect(row).toHaveCSS("background-color", "rgba(0, 0, 0, 0)");
+      await expect(row).toHaveCSS("background-image", "none");
+    }
     for (const link of await page.locator("#menuCard .homeExplore a").all()) {
       await expect(link).toHaveCSS("text-decoration-color", LOGO_BLUE[theme]);
-      expect(await foregroundContrast(link)).toBeGreaterThanOrEqual(
+      // The outline is the surface touching the glyphs over the moving canvas.
+      const ink = await link.evaluate((element) => {
+        const style = getComputedStyle(element);
+        return {
+          fill: style.color,
+          stroke: style.webkitTextStrokeColor,
+          width: style.webkitTextStrokeWidth,
+          order: style.paintOrder,
+        };
+      });
+      expect(ink.width).toBe("2px");
+      expect(ink.order).toMatch(/^stroke/);
+      expect(contrastRatio(ink.fill, ink.stroke)).toBeGreaterThanOrEqual(
         theme === "dark" ? 10 : 4.5,
       );
     }
