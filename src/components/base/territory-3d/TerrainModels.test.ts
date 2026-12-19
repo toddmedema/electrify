@@ -367,6 +367,11 @@ it("draws four distinct farm footprints and keeps their fields and buildings cle
 
 it("flattens only decorative farm props on Low without changing the crop floor", () => {
   for (let variant = 0; variant < 4; variant++) {
+    const farmOnHigh = getTerrainModel("plains", {
+      variant,
+      graphicsQuality: "high",
+    });
+    expect(farmOnHigh.parts.some((part) => part.castsShadow)).toBe(true);
     for (const footprint of [0, 0.6, 0.9]) {
       const options = { variant, footprint };
       const canonical = getTerrainModel("plains", options);
@@ -389,8 +394,6 @@ it("flattens only decorative farm props on Low without changing the crop floor",
       expect(
         getTerrainModel("plains", { ...options, graphicsQuality: "standard" }),
       ).toBe(low);
-      if (!footprint)
-        expect(high.parts.some((part) => part.castsShadow)).toBe(true);
     }
   }
 });
