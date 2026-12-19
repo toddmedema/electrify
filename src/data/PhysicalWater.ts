@@ -26,9 +26,17 @@ export type PhysicalWaterSample = {
   passageOnly?: true;
   seasonalLake?: true;
 };
+export type ProjectedWaterRefinement = {
+  cell: HexCoordinate;
+  terrain?: WaterTerrain;
+  passageOnly?: true;
+  replaceFaces: boolean;
+  mask: number;
+};
 export type LocalWaterCoverage = {
   sample(point: GeographicPoint): PhysicalWaterSample | undefined;
   reaches: Reach[];
+  refinements?: readonly ProjectedWaterRefinement[];
 };
 
 interface WaterBucket {
@@ -941,6 +949,42 @@ export function physicalWater(
       (localCenter?.terrain === "river" && localCenter.passageOnly)
     )
       cell.passageOnly = true;
+  }
+  // Curated catalogue edits outrank the general survey only in their
+  // projected cells. Clear the original faces at both ends before applying
+  // the ordered, reciprocal catalogue faces on the authoritative board.
+  const refinements = local?.refinements ?? [];
+  for (const { cell, terrain, passageOnly, replaceFaces } of refinements) {
+    const tile = lookup(cell);
+    if (!tile || (terrain === undefined && tile.terrain !== "river")) continue;
+    if (replaceFaces || tile.terrain !== terrain) {
+      for (let edge = 0; edge < 6; edge++) {
+        const neighbor = lookup(addEdge(tile, edge));
+        if (neighbor) neighbor.mask &= ~(1 << opposite(edge));
+      }
+      tile.mask = 0;
+    }
+    tile.terrain = terrain;
+    tile.passageOnly = passageOnly;
+    if (terrain !== "lake") delete tile.seasonalLake;
+  }
+  for (const { cell, mask } of refinements) {
+    const tile = lookup(cell);
+    if (!tile?.terrain) continue;
+    for (let edge = 0; edge < 6; edge++) {
+      if (!(mask & (1 << edge))) continue;
+      const neighbor = lookup(addEdge(tile, edge));
+      if (!neighbor?.terrain) continue;
+      tile.mask |= 1 << edge;
+      neighbor.mask |= 1 << opposite(edge);
+    }
+  }
+  for (const { cell } of refinements) {
+    const tile = lookup(cell);
+    if (tile?.terrain === "river" && tile.mask === 0) {
+      delete tile.terrain;
+      delete tile.passageOnly;
+    }
   }
   return lookup;
 }

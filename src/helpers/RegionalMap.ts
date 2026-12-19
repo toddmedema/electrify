@@ -39,6 +39,7 @@ import {
   type GeographicPoint,
 } from "../data/RegionalProjection";
 import { territoryCoordinateHash } from "../data/Territories";
+import { catalogueRefinedWater } from "../data/PhysicalSoloWater";
 import type { TerritoryTileDefinition } from "../data/TerritoryTiles";
 import { CUSTOMER_MARKET_MULTIPLIER } from "./Customers";
 import { scenarioOpeningMinute } from "./DateTime";
@@ -854,6 +855,53 @@ function layoutFor(
     if (acquiredPlantSite(id) && buildingLand(cells.get(id)!)) {
       reserved.delete(id);
       buildSites.add(id);
+    }
+  }
+  // The authored grids keep their opening plots. A curated survey refinement
+  // only replaces free geography after siting, never a city, plant or purchase.
+  const refine =
+    game.regionalMapVersion === undefined
+      ? catalogueRefinedWater(game.location)
+      : undefined;
+  if (refine) {
+    for (const [id, cell] of cells) {
+      if (
+        reserved.has(id) ||
+        bought.has(id) ||
+        developed.has(id) ||
+        buildSites.has(id) ||
+        reshaped.has(id) ||
+        placements.has(id) ||
+        siteOnTile.has(id) ||
+        competitorSites.has(id)
+      )
+        continue;
+      const patch = refine(cell);
+      if (!patch) continue;
+      const { passageOnly: _passage, waterMask: _mask, ...unchanged } = cell;
+      cells.set(id, {
+        ...unchanged,
+        terrain:
+          patch.terrain ??
+          (land(cell) ? cell.terrain : geography.landTerrainAt(cell)),
+        ...(patch.terrain && { waterMask: patch.mask }),
+        ...(patch.passageOnly && { passageOnly: true }),
+      });
+    }
+    for (const [id, cell] of cells) {
+      if (!refine(cell) || cell.waterMask === undefined) continue;
+      let waterMask = cell.waterMask;
+      HEX_NEIGHBORS.forEach(([dq, dr], edge) => {
+        const other = cells.get(tileId({ q: cell.q + dq, r: cell.r + dr }));
+        if (
+          other &&
+          (land(other) ||
+            (other.waterMask !== undefined &&
+              !(other.waterMask & (1 << ((edge + 3) % 6)))))
+        )
+          waterMask &= ~(1 << edge);
+      });
+      if (waterMask !== cell.waterMask) cells.set(id, { ...cell, waterMask });
     }
   }
   const tiles: RegionalTile[] = [];

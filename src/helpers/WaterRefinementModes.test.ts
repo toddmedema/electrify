@@ -1,0 +1,135 @@
+import "../Store";
+import { regionalMapViews } from "./RegionalMap";
+import { getSimLocation, loadSimData } from "../testing/SimData";
+import { COOP_TEST_SPEC, coopSeats } from "../testing/MultiplayerFixtures";
+import {
+  checkpointWorld,
+  createWorld,
+  hydrateWorld,
+} from "../multiplayer/World";
+import { newMatchSpec } from "../multiplayer/WorkerProtocol";
+import { HEX_NEIGHBORS } from "./HexNeighbors";
+import { multiplayerTerritoryTiles } from "./MultiplayerTerritory";
+import type { TerritoryTileDefinition } from "../data/TerritoryTiles";
+
+beforeAll(() => {
+  for (const id of ["SF", "Sacramento", "Fresno"]) loadSimData(id);
+});
+
+function expectOpenFaces(
+  board: readonly TerritoryTileDefinition[],
+  coordinates: readonly (readonly [number, number])[],
+) {
+  const path = coordinates.map(([q, r]) =>
+    board.find((t) => t.q === q && t.r === r)!,
+  );
+  for (let i = 1; i < path.length; i++) {
+    const [a, b] = [path[i - 1], path[i]];
+    const edge = HEX_NEIGHBORS.findIndex(
+      ([dq, dr]) => a.q + dq === b.q && a.r + dr === b.r,
+    );
+    expect(edge).toBeGreaterThanOrEqual(0);
+    expect((a.waterMask ?? 0) & (1 << edge)).not.toBe(0);
+    expect((b.waterMask ?? 0) & (1 << ((edge + 3) % 6))).not.toBe(0);
+  }
+}
+
+it.each([2, 3, 4])(
+  "keeps the complete San Francisco Delta on every authored %i-player grid",
+  (seatCount) => {
+    const world = createWorld(
+      { scenarioId: 100, difficulty: "Employee" },
+      coopSeats(seatCount),
+      "delta",
+      "epoch",
+    );
+    const restored = hydrateWorld(checkpointWorld(world));
+    for (const [index, grid] of world.grids.entries()) {
+      const views = regionalMapViews(grid);
+      const board = views.map(({ tile }) => tile);
+      expect(board.find(({ q, r }) => q === 4 && r === -3)).toMatchObject({
+        terrain: "ocean",
+      });
+      for (const q of [5, 6, 7, 8]) {
+        expect(
+          board.find((tile) => tile.q === q && tile.r === -4),
+        ).toMatchObject({
+          terrain: "river",
+          passageOnly: true,
+          siteKind: "general",
+        });
+      }
+      expectOpenFaces(board, [
+        [4, -3],
+        [5, -4],
+        [6, -4],
+        [7, -4],
+        [8, -4],
+        [9, -5],
+      ]);
+      expectOpenFaces(board, [
+        [8, -4],
+        [8, -3],
+        [9, -3],
+        [10, -3],
+      ]);
+      for (const [q, r] of [
+        [6, -5],
+        [7, -3],
+        [8, -2],
+        [9, -2],
+      ]) {
+        expect(
+          board.find((tile) => tile.q === q && tile.r === r)?.terrain,
+        ).not.toBe("river");
+      }
+      expect(views.some(({ tile, developed }) => tile.city && developed)).toBe(
+        true,
+      );
+      expect(
+        views.filter(({ operatingFacility }) => operatingFacility),
+      ).toHaveLength(grid.facilities.length);
+      expect(
+        regionalMapViews(restored.grids[index]).map(({ tile }) => tile),
+      ).toEqual(board);
+    }
+  },
+);
+
+it.each([
+  {
+    ids: ["SF", "Sacramento"],
+    path: [
+      [-1, 1],
+      [0, 0],
+      [0, 1],
+      [1, 0],
+    ],
+  },
+  {
+    ids: ["SF", "Sacramento", "Fresno"],
+    path: [
+      [-1, -1],
+      [0, -1],
+    ],
+  },
+] as const)(
+  "projects the Delta into the shared $ids grid without replacing its bay",
+  ({ ids, path }) => {
+    const locations = ids.map((id) => getSimLocation(id)!);
+    const spec = newMatchSpec(COOP_TEST_SPEC, ids.length, locations);
+    expect(spec.regionalLocations?.map(({ id }) => id)).toEqual(ids);
+    const world = createWorld(spec, coopSeats(ids.length), "shared", "epoch");
+    const board = multiplayerTerritoryTiles(world.grids[0]);
+    const at = ([q, r]: readonly number[]) =>
+      board.find((tile) => tile.q === q && tile.r === r);
+    expect(at(path[0])).toMatchObject({ terrain: "ocean" });
+    for (const cell of path.slice(1))
+      expect(at(cell)).toMatchObject({ terrain: "river", passageOnly: true });
+    expectOpenFaces(board, path);
+    for (const grid of world.grids.slice(1))
+      expect(multiplayerTerritoryTiles(grid)).toEqual(board);
+    const restored = hydrateWorld(checkpointWorld(world));
+    expect(multiplayerTerritoryTiles(restored.grids[0])).toEqual(board);
+  },
+);
