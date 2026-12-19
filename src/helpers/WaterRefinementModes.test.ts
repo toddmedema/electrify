@@ -187,3 +187,38 @@ it.each([
     expect((at(source).waterMask ?? 0) & (1 << edge)).toBe(0);
   },
 );
+
+it("keeps the tidal restriction when fresh and tidal reaches project onto the same river tile", () => {
+  const ids = ["Vladivostok", "Harbin", "Seoul"];
+  for (const id of ids) loadSimData(id);
+  const location = getSimLocation(ids[0])!;
+  const opening = COOP_TEST_SPEC.customScenario!;
+  // This fleet sets the shared projection scale. Seoul's two river faces
+  // reach the same hex, with the freshwater face projected first.
+  const spec = newMatchSpec(
+    {
+      ...COOP_TEST_SPEC,
+      customScenario: {
+        ...opening,
+        location,
+        locationId: location.id,
+        facilities: Array(23).fill(opening.facilities[1]),
+      },
+    },
+    ids.length,
+    ids.map((id) => getSimLocation(id)!),
+  );
+  expect(spec.regionalLocations?.map(({ id }) => id)).toEqual(ids);
+  const world = createWorld(spec, coopSeats(ids.length), "audit-931", "epoch");
+  const board = multiplayerTerritoryTiles(world.grids[0]);
+  const at = (q: number, r: number) =>
+    board.find((tile) => tile.q === q && tile.r === r)!;
+  expectOpenFaces(board, [
+    [-5, 5],
+    [-4, 5],
+  ]);
+  expect(at(-4, 4).terrain).toBe("river");
+  expect(at(-4, 4).passageOnly).toBeUndefined();
+  expect(at(-4, 5).passageOnly).toBe(true);
+  expect(at(-5, 5).passageOnly).toBe(true);
+});
