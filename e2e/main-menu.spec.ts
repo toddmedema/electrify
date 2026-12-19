@@ -590,25 +590,33 @@ test("the valley moves only when motion is enabled @phone @minimum-phone", async
       return before === canvas.toDataURL();
     });
   await expect.poll(still).toBe(true);
-  // The opaque mist behind the footer stays centered as the sky changes.
-  const footerBackground = () =>
+  // Keep the landscape exposed at the bottom and the logo stable as the sky changes.
+  const logoBackground = () =>
     valley.evaluate((canvas: HTMLCanvasElement) => {
       const context = canvas.getContext("2d")!;
+      const logo = canvas
+        .parentElement!.querySelector(".homeLogo")!
+        .getBoundingClientRect();
       return Array.from(
-        context.getImageData(
-          canvas.width / 2,
-          (canvas.height * 674) / 720,
-          1,
-          1,
-        ).data,
+        context.getImageData(canvas.width / 2, logo.y + logo.height / 2, 1, 1)
+          .data,
       );
     });
-  const noon = await footerBackground();
+  await page.locator(".homeExplore").scrollIntoViewIfNeeded();
+  const bottom = await valley.evaluate((canvas: HTMLCanvasElement) => {
+    const pixel = canvas
+      .getContext("2d")!
+      .getImageData(canvas.width / 2, canvas.height - 1, 1, 1).data;
+    return Array.from(pixel.slice(0, 3));
+  });
+  expect(Math.min(...bottom)).toBeLessThan(200);
+  await page.locator(".homeLogo").scrollIntoViewIfNeeded();
+  const noon = await logoBackground();
   await page.emulateMedia({ reducedMotion: "no-preference" });
   await expect.poll(still).toBe(false);
   // A single repaint on the media change must not count as ongoing motion.
   expect(await still()).toBe(false);
-  const moving = await footerBackground();
+  const moving = await logoBackground();
   expect(Math.max(...moving.map((v, i) => Math.abs(v - noon[i])))).toBeLessThan(
     5,
   );

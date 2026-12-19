@@ -4520,15 +4520,6 @@ html[data-theme="dark"]
 }
 html[data-theme="dark"] .base_main #menuCard {
   background-color: inherit;
-
-  .mainMenuFooter {
-    inline-size: min(100%, 24rem);
-    margin-inline: auto;
-  }
-
-  .homeExplore a:not(:focus) {
-    color: var(--font-color-primary);
-  }
 }
 .screenCatalog > .cardList,
 .screenCatalog > .generatorComparisonSlot {
@@ -6228,6 +6219,12 @@ option {
 // src/CtaColor.test.ts and e2e/main-menu.spec.ts enforce all of this.
 // ============================================================================
 #menuCard {
+  // Keep the footer readable over the moving landscape in both themes.
+  .mainMenuFooter,
+  .homeExplore {
+    background-color: rgb(7 10 15 / 84%);
+  }
+
   .homeExplore {
     display: flex;
     flex: 0 0 auto;
@@ -6242,7 +6239,7 @@ option {
     justify-content: center;
     min-width: 44px;
     min-height: 44px;
-    color: var(--font-color-faded);
+    color: #e6edf5;
     font-size: var(--font-size-body2);
     font-weight: var(--font-weight-regular);
     text-decoration: underline;

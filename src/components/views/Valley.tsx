@@ -461,9 +461,8 @@ function paintMist(
   dark: boolean,
   logo: HTMLElement,
   menu: HTMLElement,
-  footer: HTMLElement,
 ) {
-  const { width, height } = c.canvas;
+  const { width } = c.canvas;
   const base = dark ? "#0c1424" : "#f8fbff";
   function mist(y: number, rx: number, ry: number) {
     c.save();
@@ -491,10 +490,6 @@ function paintMist(
     Math.min(340, width * 0.65),
     menu.offsetHeight + 24,
   );
-
-  // Bring the light up from the bottom edge behind both rows of links.
-  const footerHeight = height - footer.offsetTop;
-  mist(height, Math.min(850, width * 1.35), footerHeight * 1.65 + 32);
 }
 
 export function createValleyFrame(paintAt: (seconds: number) => void) {
@@ -528,7 +523,6 @@ export function Valley({
     const card = canvas.parentElement!;
     const logo = card.querySelector<HTMLElement>(".homeLogo")!;
     const menu = card.querySelector<HTMLElement>("#centeredMenu")!;
-    const footer = card.querySelector<HTMLElement>(".mainMenuFooter")!;
     const veil = document.createElement("canvas");
     const overlay = veil.getContext("2d");
     if (!overlay) return;
@@ -546,7 +540,7 @@ export function Valley({
       if (!canvas.width || !canvas.height) return;
       veil.width = canvas.width;
       veil.height = Math.max(canvas.height, card.scrollHeight);
-      paintMist(overlay, dark, logo, menu, footer);
+      paintMist(overlay, dark, logo, menu);
       const drawFrame = createValleyFrame((seconds) =>
         paint(context, staticScene() ? 7.5 : seconds, veil, scrollTop),
       );
