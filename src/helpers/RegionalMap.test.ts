@@ -7,11 +7,17 @@ import {
   regionalHexes,
   REGIONAL_MAP_RADIUS,
 } from "../data/RegionalGeography";
+import { catalogueWater } from "../data/PhysicalSoloWater";
+import { regionalMapCenter } from "../data/RegionalProjection";
 import { LEGACY_SCENARIOS } from "../data/LegacyCampaign";
 import { SCENARIOS } from "../data/Scenarios";
 import { CHERNOBYL_SCENARIO_ID } from "../data/ChernobylScenario";
 import { parseDataCenterCustomerSources } from "../data/DataCenterCustomers";
 import { createGame } from "../testing/Simulator";
+import { supportsCoopScenario } from "../multiplayer/ScenarioAvailability";
+import { createWorld } from "../multiplayer/World";
+import { coopSeats } from "../testing/MultiplayerFixtures";
+import { loadSimData } from "../testing/SimData";
 import type { GameType, LocationType } from "../Types";
 import { createDataCenterScenario } from "./DataCenterScenario";
 import { MAX_REGIONAL_PLACEMENT_RADIUS } from "./BoardGrowth";
@@ -370,12 +376,45 @@ it("retains other dam placements when a crowded regional hydro fleet sells a pla
   );
 });
 
-it.each([...SCENARIOS, ...LEGACY_SCENARIOS])(
-  "$name has five rings past the entire starting territory",
+function expectOuterOcean(
+  location: LocationType,
+  views: ReturnType<typeof regionalMapViews>,
+) {
+  const water = catalogueWater({
+    id: location.id,
+    ...regionalMapCenter(location),
+  })!;
+  const lost = views.flatMap(({ tile }) =>
+    hexRadius(tile) > REGIONAL_MAP_RADIUS &&
+    tile.terrain !== "ocean" &&
+    water(tile)?.terrain === "ocean"
+      ? [tile.id]
+      : [],
+  );
+  expect({ city: location.id, lost }).toEqual({ city: location.id, lost: [] });
+}
+
+it.each(SCENARIOS.filter(supportsCoopScenario))(
+  "$name keeps surveyed ocean beyond the starting area in co-op",
   (scenario) => {
-    const views = regionalMapViews(
-      createGame({ scenarioId: scenario.id, scenario, seed: 931 }),
+    loadSimData(scenario.location ?? scenario.locationId);
+    const world = createWorld(
+      { scenarioId: scenario.id, difficulty: "Manager" },
+      coopSeats(2),
+      "match",
+      "epoch",
     );
+    const game = world.grids[0];
+    expectOuterOcean(game.location, regionalMapViews(game));
+  },
+);
+
+it.each([...SCENARIOS, ...LEGACY_SCENARIOS])(
+  "$name keeps the surveyed ocean across five rings past the starting territory",
+  (scenario) => {
+    const game = createGame({ scenarioId: scenario.id, scenario, seed: 931 });
+    const views = regionalMapViews(game);
+    expectOuterOcean(game.location, views);
     const board = new Set(views.map(({ tile }) => `${tile.q},${tile.r}`));
     for (const { tile, owned } of views) {
       if (!owned) continue;
@@ -502,10 +541,11 @@ it("charges the outlying rate for a detached SF parcel", () => {
   expect(land(parcel.id)).toBe(land());
 });
 
-it("connects every urban hex contiguous with the city grid across the catalogue", () => {
+it("keeps connected city land and surrounding ocean across the catalogue", () => {
   const game = createGame({ scenarioId: 106, seed: 931 });
   for (const location of Object.values(cities)) {
     const views = regionalMapViews({ ...game, location, facilities: [] });
+    expectOuterOcean(location, views);
     const atHome = views.find(({ tile }) => tile.q === 0 && tile.r === 0)!;
     const owned = new Set(
       views
