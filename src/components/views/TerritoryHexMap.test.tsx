@@ -1270,6 +1270,46 @@ it("suppresses clicks after panning and a second touch, and allows the next deli
   expect(map.store.getState().game.regionalConnections).toBeUndefined();
 });
 
+it("only reads the viewport again for touch pinch when its layout may have moved", () => {
+  show();
+  const viewport = screen.getByRole("region", { name: "Regional map" });
+  const box = jest
+    .spyOn(viewport, "getBoundingClientRect")
+    .mockImplementation(
+      () => ({ left: 0, top: 0, width: 1280, height: 900 }) as DOMRect,
+    );
+  const touch = (pointerId: number, clientX: number) => ({
+    pointerId,
+    clientX,
+    clientY: 400,
+    pointerType: "touch",
+  });
+  fireEvent.pointerDown(viewport, touch(1, 500));
+  fireEvent.pointerDown(viewport, touch(2, 550));
+  box.mockClear();
+  fireEvent.pointerMove(viewport, touch(2, 560));
+  fireEvent.pointerMove(viewport, touch(1, 490));
+  expect(Number(viewport.getAttribute("data-camera-scale"))).toBeCloseTo(
+    0.875 * 1.4,
+  );
+  expect(box).not.toHaveBeenCalled();
+
+  box.mockImplementation(
+    () => ({ left: 32, top: 0, width: 1280, height: 900 }) as DOMRect,
+  );
+  fireEvent.scroll(window);
+  fireEvent.pointerMove(viewport, touch(2, 570));
+  fireEvent.pointerMove(viewport, touch(2, 575));
+  expect(box).toHaveBeenCalledTimes(1);
+
+  fireEvent.pointerCancel(viewport, touch(2, 575));
+  fireEvent.pointerDown(viewport, touch(3, 590));
+  expect(box.mock.calls.length).toBeGreaterThan(1);
+  box.mockClear();
+  fireEvent.pointerMove(viewport, touch(3, 595));
+  expect(box).not.toHaveBeenCalled();
+});
+
 it("shares pending cash with the surface, prevents duplicates, and waits for authoritative ownership after the receipt", async () => {
   const cash = 5e6;
   const map = show(cash);
