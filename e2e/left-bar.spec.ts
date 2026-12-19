@@ -615,7 +615,7 @@ for (const theme of ["light", "dark"] as const) {
       await expect(build).toHaveAttribute("aria-expanded", "false");
       await expect(tileSurfaces).toHaveCount(0);
     }
-    const months = page.getByRole("button", { name: /months left$/ });
+    const months = page.getByRole("button", { name: "Scenario", exact: true });
     const scenario = page.getByRole("region", {
       name: "Scenario",
       exact: true,

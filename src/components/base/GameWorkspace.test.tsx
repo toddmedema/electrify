@@ -36,17 +36,19 @@ jest.mock("../../data/DataCenterCustomers", () => ({
 jest.mock("./GameAppBar", () => {
   const { useDispatch } = jest.requireActual("react-redux");
   const { openEvidence } = jest.requireActual("../../helpers/Evidence");
+  const { HeaderTools } = jest.requireActual("./Navigation");
   return function Status({
-    eventStatus,
+    headerTools,
     beforeOpenInsights,
   }: {
-    eventStatus: React.ReactNode;
+    headerTools: import("./Navigation").HeaderToolsProps;
     beforeOpenInsights: (dated: boolean) => void;
   }) {
     const dispatch = useDispatch();
     return (
       <div>
-        Game status{eventStatus}
+        Game status
+        <HeaderTools {...headerTools} />
         <button
           onClick={() => {
             beforeOpenInsights(true);

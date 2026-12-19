@@ -1,8 +1,7 @@
 import * as React from "react";
-import { Badge, Button, IconButton } from "@mui/material";
+import { Badge, Button } from "@mui/material";
 import { Tooltip } from "./ThemedTooltip";
-import AppIcon from "./AppIcon";
-import { WarningCircleIcon } from "@phosphor-icons/react/dist/csr/WarningCircle";
+
 import { useAppSelector } from "../../Store";
 import { CardNameType } from "../../Types";
 import { getScenario } from "../../data/Scenarios";
@@ -44,15 +43,31 @@ const headerTools = GAME_TOOLS.filter(
   ({ id }) => id === "EVENTS" || id === "SCENARIO",
 );
 
-/** History stays mounted as alerts start and end, preserving keyboard focus. */
+export interface HeaderToolsProps {
+  openTools: GameTool[];
+  onToggle: (tool: GameTool) => void;
+}
+
+interface HeaderReadouts {
+  event?: { text: string; description: string; onClick: () => void };
+  warning?: React.ReactNode;
+  scenario?: {
+    content: React.ReactNode;
+    descriptionId: string;
+    tooltip?: string;
+  };
+}
+
+/** Keep the same triggers mounted as notices and alerts come and go. */
 export function HeaderTools({
   openTools,
   onToggle,
-}: {
-  openTools: GameTool[];
-  onToggle: (tool: GameTool) => void;
-}) {
-  const { labelId, buttonLabels, dockLabels } = useDockLabels<HTMLDivElement>();
+  event,
+  warning,
+  scenario,
+}: HeaderToolsProps & HeaderReadouts) {
+  const { labelId, fromTouch, buttonLabels, dockLabels } =
+    useDockLabels<HTMLDivElement>();
   const actions = useAppSelector(selectTutorialActions);
   const tutorial = useAppSelector(
     ({ game }) =>
@@ -79,52 +94,77 @@ export function HeaderTools({
               .filter(Boolean)
               .join(" ")
           : "";
+        const notice = events ? event : undefined;
+        const term = events ? undefined : scenario;
+        const description = [status, notice?.description]
+          .filter(Boolean)
+          .join(" ");
+        const details = term?.tooltip;
         return (
-          <Tooltip
-            key={tool.id}
-            open={labelId === tool.triggerId}
-            disableHoverListener
-            disableFocusListener
-            disableTouchListener
-            disableInteractive
-            title={status ? `${tool.label} · ${status}` : tool.label}
-          >
-            <IconButton
-              {...buttonLabels}
-              id={tool.triggerId}
-              className={events ? "mapEventStatus" : "mapScenarioStatus"}
-              color="primary"
-              data-emergency={events && emergency}
-              aria-label={tool.label}
-              aria-keyshortcuts={tool.keys.join(" ")}
-              aria-describedby={status ? "eventStatusLabel" : undefined}
-              aria-expanded={open}
-              aria-controls={open ? `tool-${tool.id}` : undefined}
-              data-game-destination={tool.id}
-              onClick={() => onToggle(tool.id)}
+          <React.Fragment key={tool.id}>
+            {!events && warning}
+            <Tooltip
+              open={labelId === tool.triggerId && (!details || fromTouch)}
+              disableHoverListener
+              disableFocusListener
+              disableTouchListener
+              disableInteractive
+              title={
+                description && !fromTouch
+                  ? `${tool.label} · ${description}`
+                  : tool.label
+              }
             >
-              <Badge
+              <Button
+                {...buttonLabels}
+                id={tool.triggerId}
+                className={
+                  events
+                    ? `mapEventStatus${notice ? " statusReadout missionRiskButton missionRiskEvent" : ""}`
+                    : `mapScenarioStatus${term ? " missionSummaryMonths" : ""}`
+                }
                 color="primary"
-                variant="dot"
-                invisible={!events || !unreadEvents}
+                data-emergency={events && emergency}
+                aria-label={tool.label}
+                aria-keyshortcuts={tool.keys.join(" ")}
+                aria-describedby={
+                  description ? "eventStatusLabel" : term?.descriptionId
+                }
+                data-themed-tooltip={details}
+                aria-expanded={open}
+                aria-controls={open ? `tool-${tool.id}` : undefined}
+                data-game-destination={tool.id}
+                onClick={notice ? notice.onClick : () => onToggle(tool.id)}
               >
-                {events && emergency ? (
-                  <AppIcon
-                    glyph={WarningCircleIcon}
-                    weight="fill"
-                    data-testid="events-emergency-icon"
-                  />
+                {events ? (
+                  <>
+                    <Badge
+                      color="primary"
+                      variant="dot"
+                      invisible={!unreadEvents}
+                    >
+                      {tool.icon}
+                    </Badge>
+                    {notice && (
+                      <span className="statusReadoutText missionRiskText">
+                        {notice.text}
+                      </span>
+                    )}
+                    {description && (
+                      <span className="srOnly" id="eventStatusLabel">
+                        {description}
+                      </span>
+                    )}
+                  </>
                 ) : (
-                  tool.icon
+                  <>
+                    {term?.content}
+                    {tool.icon}
+                  </>
                 )}
-              </Badge>
-              {status && (
-                <span className="srOnly" id="eventStatusLabel">
-                  {status}
-                </span>
-              )}
-            </IconButton>
-          </Tooltip>
+              </Button>
+            </Tooltip>
+          </React.Fragment>
         );
       })}
     </div>

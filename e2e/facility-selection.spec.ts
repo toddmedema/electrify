@@ -369,13 +369,17 @@ for (const theme of ["dark"] as const) {
     for (const width of [600, 561, 560, 360]) {
       await page.setViewportSize({ width, height: 800 });
       await expect(heading).toContainText("Generating");
-      // The stacked top bar remounts the mission summary and its forecast can wrap
-      // the headline when the announced event appears.
-      await expect(
-        page.locator("#appbar > .gameStatusBar").getByRole("button", {
-          name: /announced event: carbon fee rising/i,
-        }),
-      ).toBeVisible();
+      // The calendar keeps its name when the forecast fills in its description.
+      const calendar = page
+        .locator("#appbar > .gameStatusBar")
+        .getByRole("button", { name: "Events", exact: true });
+      await expect(calendar).toBeVisible();
+      await expect(calendar).toHaveAccessibleDescription(
+        /announced event: carbon fee rising/i,
+      );
+      await expect(calendar.locator(".missionRiskText")).toContainText(
+        "Carbon fee rising",
+      );
       // The responsive chrome and ResizeObserver-driven chart must settle before
       // recording the baseline; selection itself must still preserve it exactly.
       await disclosure(0).click({ trial: true });
