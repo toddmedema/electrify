@@ -1,6 +1,7 @@
 import { act, fireEvent, render, screen } from "@testing-library/react";
 import UtilityLogoPicker from "./UtilityLogoPicker";
-import type { UtilityLogoId } from "../../data/UtilityLogos";
+import { playerColor } from "./PlayerColor";
+import { UTILITY_COLORS, type UtilityLogoId } from "../../data/UtilityLogos";
 
 beforeEach(() => jest.useFakeTimers());
 afterEach(() => jest.useRealTimers());
@@ -62,4 +63,51 @@ test("supports name typeahead and spatial navigation without selecting taken log
   fireEvent.click(option("Pylon"));
   expect(onChange).toHaveBeenCalledTimes(1);
   expect(onChange).toHaveBeenCalledWith("grid-pylon");
+});
+
+test.each([
+  [undefined, "Auto"],
+  ["Blue", "Electric"],
+  ["Teal", "Ocean"],
+  ["Rose", "Sunset"],
+  ["Gold", "Copper"],
+  ["Frost", "Frost"],
+  ["Lime", "Uranium"],
+  ["Violet", "Plasma"],
+  ["Ember", "Ember"],
+] as const)(
+  "collapsed player color names %s beside the swatch",
+  (color, name) => {
+    render(
+      <UtilityLogoPicker
+        utilityColor={color}
+        onColor={jest.fn()}
+        onChange={jest.fn()}
+      />,
+    );
+    const picker = screen.getByRole("combobox", {
+      name: "Player color: " + name,
+    });
+    expect(picker).toHaveAttribute("title", name);
+    expect(picker).toHaveTextContent(name);
+  },
+);
+
+test("offers eight distinct player colors and selects from the second row", () => {
+  const onColor = jest.fn();
+  render(<UtilityLogoPicker onChange={jest.fn()} onColor={onColor} />);
+  fireEvent.mouseDown(
+    screen.getByRole("combobox", { name: "Player color: Auto" }),
+  );
+  expect(screen.getAllByRole("option")).toHaveLength(9);
+  expect(
+    new Set(UTILITY_COLORS.map((choice) => playerColor(0, undefined, choice)))
+      .size,
+  ).toBe(8);
+  const electric = screen.getByRole("option", { name: "Electric" });
+  fireEvent.keyDown(electric, { key: "ArrowDown" });
+  const frost = screen.getByRole("option", { name: "Frost" });
+  expect(frost).toHaveFocus();
+  fireEvent.click(frost);
+  expect(onColor).toHaveBeenCalledWith("Frost");
 });

@@ -45,7 +45,7 @@ export default function CampaignSetupContainer(): React.JSX.Element {
               dispatch(navigate("FACILITIES"));
             }
       }
-      onStart={(utilityLogo) => {
+      onStart={(utilityLogo, utilityColor) => {
         void runSaveTransition(() => {
           startLegacyCampaign(
             dispatch,
@@ -54,6 +54,8 @@ export default function CampaignSetupContainer(): React.JSX.Element {
               unlockedDifficulty(achievementJournal.getSnapshot().progress),
             ),
             utilityLogo ?? randomUtilityLogo(),
+            undefined,
+            utilityColor,
           );
         });
       }}

@@ -30,7 +30,7 @@ import { formatScore } from "../../helpers/Format";
 import { reliabilityRuleText } from "../../helpers/ObjectiveGoalCopy";
 import ScenarioLeaderboard from "../base/ScenarioLeaderboard";
 import { ScenarioDossier, SoloStartControls } from "../base/ScenarioDossier";
-import type { UtilityLogoId } from "../../data/UtilityLogos";
+import type { UtilityLogoId, UtilityColor } from "../../data/UtilityLogos";
 
 export interface StateProps {
   challenge?: ChallengeInvitation;
@@ -47,7 +47,11 @@ export interface StateProps {
 export interface DispatchProps {
   onBack: () => void;
   onDelta: (delta: Partial<GameType>) => void;
-  onStart: (scenarioId: number, utilityLogo?: UtilityLogoId) => void;
+  onStart: (
+    scenarioId: number,
+    utilityLogo?: UtilityLogoId,
+    utilityColor?: UtilityColor,
+  ) => void;
 }
 
 interface State {
@@ -55,6 +59,7 @@ interface State {
   location: LocationType | null;
   victoryDialogOpen?: boolean;
   utilityLogo?: UtilityLogoId;
+  utilityColor?: UtilityColor;
 }
 
 export interface Props extends StateProps, DispatchProps {}
@@ -81,6 +86,7 @@ export default class NewGameDetails extends React.Component<Props, State> {
         scenario,
         location: getScenarioLocation(scenario) || null,
         utilityLogo: undefined,
+        utilityColor: undefined,
       });
     }
   }
@@ -221,9 +227,13 @@ export default class NewGameDetails extends React.Component<Props, State> {
             ) : (
               <SoloStartControls
                 logo={utilityLogo}
+                utilityColor={this.state.utilityColor}
+                onColor={(utilityColor) => this.setState({ utilityColor })}
                 onLogo={(logo) => this.setState({ utilityLogo: logo })}
                 locked={!!challengeLock}
-                onStart={() => onStart(scenario.id, utilityLogo)}
+                onStart={() =>
+                  onStart(scenario.id, utilityLogo, this.state.utilityColor)
+                }
               >
                 {challenge ? "Start challenge" : "Start game"}
               </SoloStartControls>

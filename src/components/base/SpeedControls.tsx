@@ -7,8 +7,7 @@ import {
   Typography,
 } from "@mui/material";
 import { TooltipGroup } from "./ThemedTooltip";
-import { useTheme } from "@mui/material/styles";
-import { couchPlayerColor } from "../../couch/PlayerColor";
+import { useCouchPlayerColor } from "../../couch/PlayerColor";
 import AppIcon from "./AppIcon";
 import { PauseIcon } from "@phosphor-icons/react/dist/csr/Pause";
 import { CheckIcon } from "@phosphor-icons/react/dist/csr/Check";
@@ -367,10 +366,7 @@ function ReadyGlyph() {
 
 function MultiplayerSpeedControls(props: SpeedOptionsProps) {
   const id = React.useId();
-  const playerColor = couchPlayerColor(
-    props.multiplayer?.selfId,
-    useTheme().palette.mode,
-  );
+  const playerColor = useCouchPlayerColor(props.multiplayer?.selfId);
   if (props.multiplayer?.buildingStartingGrid) {
     const ready = !!props.multiplayer.ready;
     const deadline = props.multiplayer.startingGridDeadline;

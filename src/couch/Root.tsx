@@ -1,7 +1,7 @@
 import { createPortal } from "react-dom";
 import { TransitionGroup } from "react-transition-group";
 import RemovalCollapse from "../components/base/RemovalCollapse";
-import { CouchPlayerText } from "./PlayerColor";
+import { CouchColors, CouchPlayerText } from "./PlayerColor";
 import {
   cloneElement,
   useCallback,
@@ -80,7 +80,13 @@ import {
   LOGO_COLUMNS,
   ROSTER_ADVANCE_MS,
 } from "./JoinRoster";
-import { UTILITY_LOGOS, utilityLogoName } from "../data/UtilityLogos";
+import {
+  assignUtilityColors,
+  UTILITY_COLORS,
+  type UtilityColor,
+  UTILITY_LOGOS,
+  utilityLogoName,
+} from "../data/UtilityLogos";
 import { brandedUtilitySeats } from "../helpers/UtilityLogoAssignment";
 import { storyHash } from "../data/WorldEvents";
 import type { UtilityLogoId } from "../data/UtilityLogos";
@@ -457,7 +463,38 @@ export default function CouchRoot({ onClose }: { onClose: () => void }) {
     });
   };
 
+  const pickColor = (id: string, color: UtilityColor) => {
+    setSeats((previous) =>
+      previous.some((seat) => seat.id !== id && seat.utilityColor === color)
+        ? previous
+        : previous.map((seat) =>
+            seat.id === id ? { ...seat, utilityColor: color } : seat,
+          ),
+    );
+  };
   const logoInput = (seat: Seat, device: Device, roster: Seat[]) => {
+    if (
+      device.actions.includes("nextPane") ||
+      device.actions.includes("previousPane")
+    ) {
+      const choices = UTILITY_COLORS.filter(
+        (color) =>
+          !roster.some(
+            (other) => other.id !== seat.id && other.utilityColor === color,
+          ),
+      );
+      const index = choices.indexOf(assignUtilityColors(roster)[seat.id]);
+      pickColor(
+        seat.id,
+        choices[
+          (index +
+            (device.actions.includes("nextPane") ? 1 : -1) +
+            choices.length) %
+            choices.length
+        ],
+      );
+      return;
+    }
     if (seat.utilityLogo) return;
     const index = logoCursor(
       roster,
@@ -1757,7 +1794,7 @@ export default function CouchRoot({ onClose }: { onClose: () => void }) {
     </>
   ) : undefined;
   return (
-    <>
+    <CouchColors.Provider value={assignUtilityColors(seats)}>
       {stage === "play" && backdrop && backdrop.owner === globalOwner && (
         <CouchBackdrop backdrop={backdrop} onReady={acknowledgeBackdrop} />
       )}
@@ -1799,6 +1836,7 @@ export default function CouchRoot({ onClose }: { onClose: () => void }) {
               advancing={advancing}
               complete={setupReady}
               onPick={pickLogo}
+              onColor={pickColor}
             />
           </>,
           rosterSlot,
@@ -2241,6 +2279,6 @@ export default function CouchRoot({ onClose }: { onClose: () => void }) {
           )}
         </DialogActions>
       </Dialog>
-    </>
+    </CouchColors.Provider>
   );
 }

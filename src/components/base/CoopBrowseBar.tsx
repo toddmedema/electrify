@@ -3,7 +3,6 @@ import * as React from "react";
 import { TransitionGroup } from "react-transition-group";
 import RemovalCollapse from "./RemovalCollapse";
 import { Button, Typography, useMediaQuery } from "@mui/material";
-import { useTheme } from "@mui/material/styles";
 import { Tooltip } from "./ThemedTooltip";
 import AppIcon from "./AppIcon";
 import { CheckIcon } from "@phosphor-icons/react/dist/csr/Check";
@@ -22,6 +21,8 @@ import UtilityLogoPicker from "./UtilityLogoPicker";
 import { playerColor } from "./PlayerColor";
 import { readLogoPreference } from "../../multiplayer/SetupPreferences";
 import {
+  assignUtilityColors,
+  type UtilityColor,
   claimedUtilityLogo,
   type UtilityLogoId,
 } from "../../data/UtilityLogos";
@@ -223,7 +224,6 @@ export default function CoopBrowseBar({
   const kicked = React.useRef<string>();
   // A resized setup can remount this bar between the pick and its reply.
   const triedPreference = React.useRef(!!coop?.utilityLogoPending);
-  const mode = useTheme().palette.mode;
   const pickUtilityLogo =
     coop && !coop.local ? coopControls()?.pickUtilityLogo : undefined;
   const selfId = coop?.selfId;
@@ -259,8 +259,17 @@ export default function CoopBrowseBar({
       : "";
   const choices = coop.utilityLogos ?? {};
   const taken = new Map<UtilityLogoId, { name: string; color: string }>();
-  const colorFor = (id: string, index: number) => playerColor(mode, index, id);
+  const colors = assignUtilityColors(coop.players, coop.utilityColors);
+  const takenColors = new Map<UtilityColor, { name: string; color: string }>();
+  const colorFor = (id: string, index: number) =>
+    playerColor(index, id, colors[id]);
   coop.players.forEach((player, index) => {
+    const picked = coop.utilityColors?.[player.id];
+    if (picked && player.id !== selfId)
+      takenColors.set(picked, {
+        name: player.name,
+        color: colorFor(player.id, index),
+      });
     const logo = claimedUtilityLogo(choices, player.id);
     if (logo && player.id !== selfId)
       taken.set(logo, { name: player.name, color: colorFor(player.id, index) });
@@ -363,6 +372,9 @@ export default function CoopBrowseBar({
           {selfId && pickUtilityLogo && (
             <UtilityLogoPicker
               logo={selfLogo}
+              utilityColor={coop.utilityColors?.[selfId]}
+              takenColors={takenColors}
+              onColor={(color) => pickUtilityLogo(selfLogo ?? null, color)}
               color={colorFor(
                 selfId,
                 coop.players.findIndex(({ id }) => id === selfId),
@@ -377,7 +389,7 @@ export default function CoopBrowseBar({
           )}
           {coop.utilityLogoPending && (
             <span className="srOnly" role="status">
-              Confirming logo…
+              Confirming choice…
             </span>
           )}
           {coop.utilityLogoError && (

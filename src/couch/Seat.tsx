@@ -13,6 +13,7 @@ import { ThemedApp } from "../App";
 import { getDesktop } from "../Desktop";
 import { store } from "../Store";
 import CompositorContainer from "../components/CompositorContainer";
+import { CouchColors } from "./PlayerColor";
 import UnitsProvider from "../components/base/UnitsContext";
 import ScenarioChoiceDialog from "../components/base/ScenarioChoiceDialog";
 import {
@@ -173,56 +174,60 @@ export default function CouchSeat() {
   return (
     <StyledEngineProvider injectFirst>
       <ThemedApp>
-        <UnitsProvider>
-          <div className="appFrame couchSeat">
-            {state.error && <div role="alert">{state.error}</div>}
-            <div className="appFrameBody">
-              {loadError ? (
-                <div role="alert">
-                  <p>{loadError}</p>
-                  <button onClick={() => window.location.reload()}>
-                    Reload this company
-                  </button>
-                </div>
-              ) : loaded ? (
-                <CompositorContainer store={store} />
-              ) : (
-                <p role="status">Preparing your company…</p>
+        <CouchColors.Provider
+          value={state.view?.game?.multiplayer?.utilityColors}
+        >
+          <UnitsProvider>
+            <div className="appFrame couchSeat">
+              {state.error && <div role="alert">{state.error}</div>}
+              <div className="appFrameBody">
+                {loadError ? (
+                  <div role="alert">
+                    <p>{loadError}</p>
+                    <button onClick={() => window.location.reload()}>
+                      Reload this company
+                    </button>
+                  </div>
+                ) : loaded ? (
+                  <CompositorContainer store={store} />
+                ) : (
+                  <p role="status">Preparing your company…</p>
+                )}
+              </div>
+              {/* Keep the frozen map mounted and put entry focus on the result action. */}
+              {loaded && !loadError && ending && (
+                <Dialog
+                  open
+                  className="couchCompanyResult"
+                  aria-labelledby="couch-result-title"
+                  fullWidth
+                  maxWidth="xs"
+                  disableAutoFocus
+                >
+                  <DialogTitle id="couch-result-title">
+                    {ending.title}
+                  </DialogTitle>
+                  <DialogContent>
+                    {ending.reason && <Typography>{ending.reason}</Typography>}
+                    <Typography>
+                      Your grid stays as it ended.
+                      {!allRetired && " The other companies can play on."}
+                    </Typography>
+                  </DialogContent>
+                  <DialogActions>
+                    <Button
+                      autoFocus
+                      onClick={() => void client.leave().catch(() => undefined)}
+                    >
+                      Save & Quit for everyone
+                    </Button>
+                  </DialogActions>
+                </Dialog>
               )}
+              <ScenarioChoiceDialog />
             </div>
-            {/* Keep the frozen map mounted and put entry focus on the result action. */}
-            {loaded && !loadError && ending && (
-              <Dialog
-                open
-                className="couchCompanyResult"
-                aria-labelledby="couch-result-title"
-                fullWidth
-                maxWidth="xs"
-                disableAutoFocus
-              >
-                <DialogTitle id="couch-result-title">
-                  {ending.title}
-                </DialogTitle>
-                <DialogContent>
-                  {ending.reason && <Typography>{ending.reason}</Typography>}
-                  <Typography>
-                    Your grid stays as it ended.
-                    {!allRetired && " The other companies can play on."}
-                  </Typography>
-                </DialogContent>
-                <DialogActions>
-                  <Button
-                    autoFocus
-                    onClick={() => void client.leave().catch(() => undefined)}
-                  >
-                    Save & Quit for everyone
-                  </Button>
-                </DialogActions>
-              </Dialog>
-            )}
-            <ScenarioChoiceDialog />
-          </div>
-        </UnitsProvider>
+          </UnitsProvider>
+        </CouchColors.Provider>
       </ThemedApp>
     </StyledEngineProvider>
   );

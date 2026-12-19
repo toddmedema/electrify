@@ -385,8 +385,14 @@ test.each(["new", "restored"])(
 test("co-op logos are unique across viewpoints and follow saved companies to new players", () => {
   const seats = coopSeats(3);
   seats[1].utilityLogo = "sunburst";
+  seats[1].utilityColor = "Blue";
   const world = createWorld(COOP_TEST_SPEC, seats, "logo-match", "epoch");
   const logos = roomView(world, "0").game!.multiplayer!.utilityLogos!;
+  expect(roomView(world, "0").game!.multiplayer!.utilityColors).toEqual({
+    "0": "Teal",
+    "1": "Blue",
+    "2": "Rose",
+  });
   expect(logos["1"]).toBe("sunburst");
   expect(roomView(world, "0").game!.multiplayer!.peers).toContainEqual(
     expect.objectContaining({
@@ -414,6 +420,11 @@ test("co-op logos are unique across viewpoints and follow saved companies to new
     "Second",
     "Third",
   ]);
+  expect(roomView(restored, "5").game!.multiplayer!.utilityColors).toEqual({
+    "4": "Teal",
+    "5": "Blue",
+    "6": "Rose",
+  });
   expect(roomView(restored, "5").game!.multiplayer!.utilityLogos).toEqual({
     4: logos["0"],
     5: logos["1"],

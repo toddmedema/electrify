@@ -104,7 +104,15 @@ describe("SaveGame", () => {
   });
 
   it("preserves an assigned company logo and validates its ID", () => {
-    const save = serializeSave({ ...game, utilityLogo: "sunburst" });
+    const save = serializeSave({
+      ...game,
+      utilityLogo: "sunburst",
+      utilityColor: "Gold",
+    });
+    expect(parseSave(save)?.game.utilityColor).toBe("Gold");
+    expect(
+      parseSave({ ...save, game: { ...save.game, utilityColor: "unknown" } }),
+    ).toBeNull();
     expect(parseSave(save)?.game.utilityLogo).toBe("sunburst");
     expect(
       parseSave({ ...save, game: { ...save.game, utilityLogo: "unknown" } }),
