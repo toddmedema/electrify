@@ -1026,7 +1026,7 @@ function regionalLayout(
       game.startingYear,
       game.scenarioId,
       sources,
-      game.regionalMapVersion,
+      game.regionalMapVersion ?? "authored",
     );
     cached = {
       key,
