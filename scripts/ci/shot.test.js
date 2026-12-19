@@ -480,9 +480,25 @@ test("only reviewed captures of the clean PR head are appended and failed upload
     failure(/Nothing attached/),
   );
   assert.ok(files.every((file) => fs.existsSync(file)));
-  await assert.rejects(
-    attach(run("abc", "abc", "dirty")),
-    failure(/Commit changes/),
+  const kept = `Screenshots kept in ${options.outDir}.`;
+  await t.test("empty captures report the retained directory", async () => {
+    fs.writeFileSync(files[0], "");
+    await assert.rejects(
+      attach(run("abc", "abc")),
+      new LocalShotError(`Empty screenshot. ${kept}`),
+    );
+    assert.ok(files.every((file) => fs.existsSync(file)));
+  });
+  fs.writeFileSync(files[0], "fixture");
+  await t.test(
+    "a newly dirty checkout reports the retained directory",
+    async () => {
+      await assert.rejects(
+        attach(run("abc", "abc", "dirty")),
+        new LocalShotError(`Checkout changed during capture. ${kept}`),
+      );
+      assert.ok(files.every((file) => fs.existsSync(file)));
+    },
   );
   await assert.rejects(
     attach(run("def", "def")),
@@ -578,6 +594,9 @@ test("a dirty checkout ends --pr with one message, not a stack trace", async (t)
     interactive: true,
   });
   assert.equal(status, 1);
-  assert.match(lines.join("\n"), /^shot: Commit changes before --pr/);
+  assert.equal(
+    lines.join("\n"),
+    "shot: Commit changes before --pr or use --local for a working copy.",
+  );
   assert.doesNotMatch(lines.join("\n"), /\n\s+at /);
 });
