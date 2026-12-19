@@ -995,7 +995,7 @@ export class SceneBuilder {
               const path = span.filter(
                 (_, i) => i % 3 === 0 || i === span.length - 1,
               );
-              for (const point of path) lowY = Math.min(lowY, point[1]);
+              for (const point of span) lowY = Math.min(lowY, point[1]);
               builder.ribbon(path, OVERHEAD_WIRE_RADIUS, conductorColor);
               continue;
             }
