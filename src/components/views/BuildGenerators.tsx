@@ -15,6 +15,7 @@ import {
   tileSupportsFacilityTechnology,
 } from "../../helpers/TerritoryTiles";
 import { generatorMaxPeakW } from "../../data/FacilityCapacity";
+import { facilityColor } from "../../Theme";
 import { sizeContextLine } from "../../helpers/SiteLimitCopy";
 import { useMoney } from "../base/CurrencyContext";
 import {
@@ -769,6 +770,7 @@ export function GeneratorBuildItem(
     <BuildOptionCard
       name={generator.name}
       iconSrc={iconSrc}
+      facilityAccent={facilityColor(generator.fuel)}
       compared={props.compared}
       preview={props.preview}
       previewSummary={
