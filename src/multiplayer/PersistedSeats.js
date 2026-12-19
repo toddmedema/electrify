@@ -1,7 +1,7 @@
 // @ts-check
 // The Electron store and the world restore path accept the same saved seat fields.
 /** @satisfies {Record<keyof import("./Types").Seat, true>} */
-const fields = { id: true, name: true, utilityLogo: true };
+const fields = { id: true, name: true, utilityLogo: true, utilityColor: true };
 
 /** @param {unknown} seat */
 function hasPersistedSeatFields(seat) {

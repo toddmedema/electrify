@@ -99,7 +99,7 @@ export default function ChallengeLanding() {
       onContinue={saved || game.inGame ? continueGame : undefined}
       onBack={leave}
       onDelta={() => undefined}
-      onStart={(_scenarioId, utilityLogo) =>
+      onStart={(_scenarioId, utilityLogo, utilityColor) =>
         startWithSaveGuard(store.dispatch, () => {
           if (
             difficultyLockReason(
@@ -111,7 +111,10 @@ export default function ChallengeLanding() {
           logEvent("challenge_accept", { scenarioId: invitation.scenarioId });
           store.dispatch(launchRun(invitation));
           store.dispatch(
-            delta({ utilityLogo: utilityLogo ?? randomUtilityLogo() }),
+            delta({
+              ...(utilityColor && { utilityColor }),
+              utilityLogo: utilityLogo ?? randomUtilityLogo(),
+            }),
           );
         })
       }

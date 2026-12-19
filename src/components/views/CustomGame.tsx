@@ -1,3 +1,4 @@
+import UtilityLogoPicker from "../base/UtilityLogoPicker";
 import { currencyForLocation } from "../../helpers/Currency";
 import { COOP_CUSTOM_FACILITY_LIMIT } from "../../Constants";
 import { useMoney } from "../base/CurrencyContext";
@@ -118,7 +119,11 @@ export interface StateProps {
 export interface DispatchProps {
   onBack: () => void;
   onDelta: (delta: Partial<GameType>) => void;
-  onStart: (scenario: ScenarioType, buildStartingGrid?: boolean) => void;
+  onStart: (
+    scenario: ScenarioType,
+    buildStartingGrid?: boolean,
+    branding?: Pick<GameType, "utilityLogo" | "utilityColor">,
+  ) => void;
   /** A co-op host shares each change to the setup, including its preview seed. */
   onScenarioChange?: (
     scenario?: ScenarioType,
@@ -299,6 +304,8 @@ function facilitiesForStartingCustomers(
 
 export default function CustomGame(props: Props): React.JSX.Element {
   const { game, onBack, onDelta, onStart } = props;
+  const [utilityLogo, setLogo] = React.useState<GameType["utilityLogo"]>();
+  const [utilityColor, setColor] = React.useState<GameType["utilityColor"]>();
   const units = useUnits();
   const local = !!props.coop?.local;
   // Local co-op and online share the simplified setup: the fiddly numbers (seed, customers,
@@ -610,7 +617,9 @@ export default function CustomGame(props: Props): React.JSX.Element {
   const startGame = () => {
     if (guest || startDisabled) return;
     const setup = { ...scenario, seed: scenario.seed ?? previewSeed.current };
-    if (buildStartingGrid) onStart(setup, true);
+    if (!coop && (utilityLogo || utilityColor))
+      onStart(setup, undefined, { utilityLogo, utilityColor });
+    else if (buildStartingGrid) onStart(setup, true);
     else onStart(setup);
   };
   const addBlocked =
@@ -925,6 +934,14 @@ export default function CustomGame(props: Props): React.JSX.Element {
                 >
                   Game setup
                 </Typography>
+              )}
+              {!coop && (
+                <UtilityLogoPicker
+                  logo={utilityLogo}
+                  utilityColor={utilityColor}
+                  onChange={(logo) => setLogo(logo ?? undefined)}
+                  onColor={(color) => setColor(color ?? undefined)}
+                />
               )}
               <Table size="small" id="gameSetupTable">
                 <TableBody>

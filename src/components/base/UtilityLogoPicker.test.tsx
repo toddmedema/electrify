@@ -63,3 +63,22 @@ test("supports name typeahead and spatial navigation without selecting taken log
   expect(onChange).toHaveBeenCalledTimes(1);
   expect(onChange).toHaveBeenCalledWith("grid-pylon");
 });
+
+test.each([undefined, "Blue"] as const)(
+  "collapsed player color names %s beside the swatch",
+  (color) => {
+    render(
+      <UtilityLogoPicker
+        utilityColor={color}
+        onColor={jest.fn()}
+        onChange={jest.fn()}
+      />,
+    );
+    const name = color ?? "Auto";
+    const picker = screen.getByRole("combobox", {
+      name: "Player color: " + name,
+    });
+    expect(picker).toHaveAttribute("title", name);
+    expect(picker).toHaveTextContent(name);
+  },
+);

@@ -102,6 +102,10 @@ test("only the host can announce unique company logo claims", () => {
     requestId: "pick-logo",
   };
   expect(validTurnPayload(pick, false, epoch)).toBe(true);
+  expect(validTurnPayload({ ...pick, color: "Rose" }, false, epoch)).toBe(true);
+  expect(validTurnPayload({ ...pick, color: "invalid" }, false, epoch)).toBe(
+    false,
+  );
   expect(validTurnPayload({ ...pick, logo: null }, false, epoch)).toBe(true);
   expect(validTurnPayload({ ...pick, logo: "unknown" }, false, epoch)).toBe(
     false,
@@ -119,6 +123,20 @@ test("only the host can announce unique company logo claims", () => {
     claims: { guest: "sunburst" },
   };
   expect(validTurnPayload(announce, true, epoch)).toBe(true);
+  expect(
+    validTurnPayload(
+      { ...announce, colors: { a: "Blue", b: "Blue" } },
+      true,
+      epoch,
+    ),
+  ).toBe(false);
+  expect(
+    validTurnPayload(
+      { ...announce, colors: { a: "Blue", b: "Rose" } },
+      true,
+      epoch,
+    ),
+  ).toBe(true);
   expect(
     validTurnPayload(
       { ...announce, reply: { requestId: "pick-logo", error: "locked" } },

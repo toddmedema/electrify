@@ -1055,7 +1055,12 @@ it("keeps surviving company badge and map colors after an earlier seat retires",
   loadSimData("SF");
   const seats: Seat[] = [
     { id: "2", name: "Player 2", utilityLogo: "heavy-flywheel" },
-    { id: "1", name: "Player 1", utilityLogo: "sunburst" },
+    {
+      id: "1",
+      name: "Player 1",
+      utilityColor: "Gold",
+      utilityLogo: "sunburst",
+    },
     { id: "0", name: "Player 0", utilityLogo: "riven-peak" },
   ];
   const [retiring, local] = seats;
@@ -1105,7 +1110,7 @@ it("keeps surviving company badge and map colors after an earlier seat retires",
   const { rerender } = render(surface(opening));
   const before = colors(opening);
   expect(before.badge).toContain("url(");
-  expect(before.local).toMatch(/^#[0-9a-f]{6}$/);
+  expect(before.local).toBe("#926817");
   expect(before.peer).toMatch(/^#[0-9a-f]{6}$/);
   expect(before.peer).not.toBe(before.local);
   expect(speedControls()).toHaveAccessibleDescription(

@@ -109,6 +109,25 @@ test("players can choose from an icon-only grid unless another company has claim
   expect(controls.pickUtilityLogo).toHaveBeenCalledWith("grid-pylon");
 });
 
+test("color choices keep the logo and lock other players' picks", () => {
+  render(
+    <CoopBrowseBar
+      coop={coop({
+        selfId: "b",
+        utilityLogos: { b: "sunburst" },
+        utilityColors: { a: "Gold" },
+      })}
+    />,
+  );
+  fireEvent.mouseDown(
+    screen.getByRole("combobox", { name: "Player color: Auto" }),
+  );
+  expect(
+    screen.getByRole("option", { name: /Gold.*Taken by Alice/ }),
+  ).toHaveAttribute("aria-disabled", "true");
+  fireEvent.click(screen.getByRole("option", { name: "Rose" }));
+  expect(controls.pickUtilityLogo).toHaveBeenCalledWith("sunburst", "Rose");
+});
 test("remembers only confirmed online logos, including Random", () => {
   rememberLogo("sunburst");
   const guest = { selfId: "b", utilityLogos: { b: "sunburst" as const } };

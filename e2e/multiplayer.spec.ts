@@ -439,6 +439,9 @@ class V2Campaign {
   }
 }
 
+// All seats in the two- and four-player regional blends meet the Year 1 requirement.
+const previewSeed = 1073741824;
+
 async function startCustom(
   newIsolatedContext: NewIsolatedContext,
   count: number,
@@ -455,13 +458,34 @@ async function startCustom(
         : 1280,
     ),
   );
-  const invite = await campaign.create(host);
+  // Custom setup draws the seed for fleet sizing and consent on mount.
+  // The optional create-message override only applies after guests are ready.
+  const restoreRandom = await host.evaluateHandle((seed) => {
+    const random = Math.random;
+    Math.random = () => seed / 2 ** 32;
+    return () => {
+      Math.random = random;
+    };
+  }, previewSeed);
+  let invite: string;
+  try {
+    invite = await campaign.create(host);
+  } finally {
+    await restoreRandom.evaluate((restore) => restore());
+    await restoreRandom.dispose();
+  }
   await campaign.join(host, guests, invite);
   if (scenarioSeed !== undefined)
     await host.evaluate((seed) => {
       (window as MultiplayerWindow).scenarioSeed = seed;
     }, scenarioSeed);
   await campaign.start(host);
+  for (const page of campaign.players) {
+    const actualSeed = await page.evaluate(
+      () => (window as MultiplayerWindow).observedRoomView?.game?.seed,
+    );
+    expect(actualSeed).toBe(scenarioSeed ?? previewSeed);
+  }
   return campaign;
 }
 
@@ -631,11 +655,22 @@ test(
     };
     await expect(picker(host)).toHaveAccessibleName("Company logo: Random");
     await pick(host, "Sunburst");
+    const color = (page: Page) =>
+      page.getByRole("combobox", { name: /Player color/ });
+    await color(host).click();
+    await host.getByRole("option", { name: "Gold" }).click();
+    await expect(color(host)).toHaveAccessibleName("Player color: Gold");
 
     const guest = await campaign.addPlayer(width);
     await campaign.requestJoin(guest, invite);
     await campaign.waitForGuest(host, guest);
     await expect(picker(guest)).toHaveAccessibleName("Company logo: Random");
+    await color(guest).click();
+    await expect(
+      guest.getByRole("option", { name: /Gold.*Taken by SolarSam/ }),
+    ).toBeDisabled();
+    await guest.getByRole("option", { name: "Rose" }).click();
+    await expect(color(guest)).toHaveAccessibleName("Player color: Rose");
     await picker(guest).click();
     const claimed = guest.getByRole("option", {
       name: /Sunburst.*Taken by SolarSam/,
@@ -692,6 +727,10 @@ test(
       expect(new Set(Object.values(logos)).size).toBe(2);
       const guestSeat = page === guest ? view.seat : view.peers![0].id;
       expect(logos[guestSeat]).toBe("sunburst");
+      expect(view.utilityColors?.[guestSeat]).toBe("Rose");
+      expect(view.utilityColors?.[view.seat]).toBe(
+        page === guest ? "Rose" : "Gold",
+      );
       const cashLogo = page.locator("#topbar .gameCompanyLogo");
       if (width < 700) {
         await expect(cashLogo).toBeHidden();

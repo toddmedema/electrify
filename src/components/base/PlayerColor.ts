@@ -1,16 +1,22 @@
-import { couchPlayerColor } from "../../couch/PlayerColor";
+import { UTILITY_COLORS, type UtilityColor } from "../../data/UtilityLogos";
 import type { GameType } from "../../Types";
 import { TERRITORY_OWNER_PALETTE } from "./TerritoryMapLayout";
 
 type Mode = keyof typeof TERRITORY_OWNER_PALETTE;
 
-export function playerColor(mode: Mode, seatIndex: number, seatId?: string) {
+export function playerColor(
+  mode: Mode,
+  seatIndex: number,
+  seatId?: string,
+  chosen?: UtilityColor,
+) {
+  if (chosen) seatIndex = UTILITY_COLORS.indexOf(chosen);
+  else if (seatId && /^local-p[1-4]$/.test(seatId))
+    seatIndex = Number(seatId.slice(-1)) - 1;
   const slot = seatIndex === 0 ? "you" : `peer-${seatIndex - 1}`;
   const palette = TERRITORY_OWNER_PALETTE[mode];
   return (
-    couchPlayerColor(seatId, mode) ??
-    palette[`--territory-owner-${slot}`] ??
-    palette["--territory-owner-you"]
+    palette[`--territory-owner-${slot}`] ?? palette["--territory-owner-you"]
   );
 }
 
@@ -20,8 +26,9 @@ export function gamePlayerColor(
   seatId = multiplayer?.seat,
 ) {
   if (!multiplayer || !seatId) return playerColor(mode, 0);
-  const couchColor = couchPlayerColor(seatId, mode);
-  if (couchColor) return couchColor;
+  const chosen = multiplayer.utilityColors?.[seatId];
+  if (chosen) return playerColor(mode, 0, seatId, chosen);
+  if (seatId.startsWith("local-p")) return playerColor(mode, 0, seatId);
   const ownIndex = multiplayer.territorial?.seatIndex;
   if (ownIndex !== undefined) {
     if (seatId === multiplayer.seat) return playerColor(mode, ownIndex);
