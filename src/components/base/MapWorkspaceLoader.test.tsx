@@ -14,13 +14,19 @@ jest.mock("../../data/ScenarioEventDetailsAsset", () => ({
   scenarioEventSource: new URL("https://example.org/events.json"),
 }));
 
-jest.mock("./MapWorkspace", () => () => {
-  const { scenarioEventCopy } = jest.requireActual(
-    "../../data/ScenarioEventDetailsCopy",
-  );
-  return (
-    <div>{scenarioEventCopy("legacy:succession:1902") ?? "Missing cause"}</div>
-  );
+let mockChunkFailure = true;
+jest.mock("./MapWorkspace", () => {
+  if (mockChunkFailure) throw new Error("Workspace chunk failed");
+  return () => {
+    const { scenarioEventCopy } = jest.requireActual(
+      "../../data/ScenarioEventDetailsCopy",
+    );
+    return (
+      <div>
+        {scenarioEventCopy("legacy:succession:1902") ?? "Missing cause"}
+      </div>
+    );
+  };
 });
 
 it("retries failed or incomplete downloads and shares the first complete catalogue with direct entry", async () => {
@@ -42,6 +48,11 @@ it("retries failed or incomplete downloads and shares the first complete catalog
       );
       expect(scenarioEventCopy(key)).toBeUndefined();
     }
+
+    download.mockResolvedValueOnce({ ok: false, status: 503 });
+    await expect(loadMapWorkspace()).rejects.toThrow("Workspace chunk failed");
+    mockChunkFailure = false;
+    warn.mockClear();
 
     const state = {
       game: createGame({ scenarioId: 100, seed: 42 }),
@@ -91,16 +102,18 @@ it("retries failed or incomplete downloads and shares the first complete catalog
       </Suspense>,
     );
     await screen.findByText("Waiting");
+    const opening = loadMapWorkspace();
     expect(screen.queryByText("Missing cause")).not.toBeInTheDocument();
     await act(async () => {
       finish();
+      await opening;
     });
     expect(await screen.findByText(details[key])).toBeVisible();
     expect(forecast()?.detail).toBe(
       details["story:100:carbon-fee-ratchet:ratchet-onset"].forecast,
     );
     await loadMapWorkspace();
-    expect(download).toHaveBeenCalledTimes(6);
+    expect(download).toHaveBeenCalledTimes(7);
     expect(Object.keys(details)).toHaveLength(117);
     for (const [id, value] of Object.entries(details))
       expect(scenarioEventCopy(id)).toEqual(value);

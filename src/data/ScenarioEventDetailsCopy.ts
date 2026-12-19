@@ -43,6 +43,10 @@ export async function prepareScenarioEventDetails(): Promise<void> {
     }));
 }
 
+export function scenarioEventDetailsReady() {
+  return catalogue !== undefined;
+}
+
 export function scenarioEventCopy(key: string) {
   return catalogue && Object.hasOwn(catalogue, key)
     ? catalogue[key]

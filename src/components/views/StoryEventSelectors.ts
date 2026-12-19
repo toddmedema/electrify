@@ -1,3 +1,4 @@
+import { scenarioEventDetailsReady } from "../../data/ScenarioEventDetailsCopy";
 import {
   hasUtilityMarket,
   marketUtility,
@@ -55,8 +56,8 @@ export interface UpcomingStoryEventType {
 let upcomingCache:
   { key: string; events: UpcomingStoryEventType[] } | undefined;
 const NO_UPCOMING: UpcomingStoryEventType[] = [];
-// The result depends only on the game, and store state is immutable, so the same game object
-// always has the same answer; this skips rebuilding the key for each subscriber on each tick.
+// Optional copy can arrive on a later mission entry, even with the same game.
+let lastReady = scenarioEventDetailsReady();
 let lastGame: AppStateType["game"] | undefined;
 let lastEvents: UpcomingStoryEventType[] | undefined;
 
@@ -65,6 +66,12 @@ export function selectUpcomingStoryEvents(
   state: AppStateType,
 ): UpcomingStoryEventType[] {
   const game = state.game;
+  const ready = scenarioEventDetailsReady();
+  if (ready !== lastReady) {
+    lastReady = ready;
+    lastGame = undefined;
+    upcomingCache = undefined;
+  }
   if (game === lastGame && lastEvents) return lastEvents;
   const events = computeUpcomingStoryEvents(state);
   lastGame = game;

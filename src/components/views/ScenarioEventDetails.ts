@@ -57,12 +57,39 @@ export function scenarioRuleEventDetail(
   const source = rules.arcEvents?.find(
     (event) => event.key === (end ? key.slice(0, -4) : key),
   )?.source;
-  return source
-    ? scenarioEventDetail(
-        `story:${source.scenarioId}:${source.arcId}:${source.phaseId}${end ? ":end" : ""}`,
-        phase,
-      )
-    : undefined;
+  // Imported effects don't bring the source grid's geography, routes or fleet.
+  // Only reuse causes that still describe the adapted event.
+  if (!source) return undefined;
+  const { scenarioId, phaseId } = source;
+  switch (scenarioId) {
+    case 100:
+    case 101:
+    case 102:
+    case 103:
+    case 108:
+    case 113:
+      break;
+    case 105:
+      if (phaseId !== "visitor-warning" && phaseId !== "visitor-recovery")
+        return undefined;
+      break;
+    case 107:
+      if (phaseId === "uri" && phase === "forecast") return undefined;
+      break;
+    case 114:
+      if (phaseId !== "reservoir-step-3") return undefined;
+      break;
+    case 115:
+      if (phaseId !== "summer-peak-2" && phaseId !== "summer-peak-3")
+        return undefined;
+      break;
+    default:
+      return undefined;
+  }
+  return scenarioEventDetail(
+    `story:${source.scenarioId}:${source.arcId}:${source.phaseId}${end ? ":end" : ""}`,
+    phase,
+  );
 }
 
 export function scenarioLoadDetail(
@@ -74,6 +101,8 @@ export function scenarioLoadDetail(
     const source = rules.officialArcs.find(({ scenarioId }) =>
       id.startsWith(`custom-${scenarioId}-`),
     );
+    // Only the data center loads have location-independent forecasts.
+    if (source && source.scenarioId !== 106) return undefined;
     if (source)
       return scenarioEventDetail(
         `load:${id.slice(`custom-${source.scenarioId}-`.length)}`,
