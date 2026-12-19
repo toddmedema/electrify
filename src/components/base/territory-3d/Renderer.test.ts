@@ -643,6 +643,56 @@ it("samples submitted geometry and GPU instance styles only when explicitly requ
   expect(renderer.diagnostics(true).scene).toEqual([]);
   renderer.dispose();
 });
+it("reuses static GPU batches for small zooms but reculls on reveal and contraction", () => {
+  const { renderer, gl } = setup();
+  const stationary = {
+    ...scene(false)[0],
+    model: { ...model, parts: [model.parts[0]] },
+  };
+  const instances: MapInstance[] = [
+    stationary,
+    { ...stationary, id: "edge", position: [6, 0, 0] },
+    { ...stationary, id: "far", position: [8, 0, 0] },
+  ];
+  const view = { ...frame, motionAllowed: false };
+  const drawn = () => renderer.diagnostics(true).scene!.map(({ id }) => id);
+
+  renderer.update(instances, view);
+  flush(0);
+  expect(drawn()).toEqual(["tile-0", "edge"]);
+  const originalProjection = gl.uniformMatrix4fv.mock.calls[0][2];
+
+  for (const [index, next] of [
+    { ...view, scale: 0.78, cameraX: 8 },
+    { ...view, scale: 0.72, cameraX: -12 },
+  ].entries()) {
+    gl.bufferSubData.mockClear();
+    gl.drawArraysInstanced.mockClear();
+    gl.uniformMatrix4fv.mockClear();
+    renderer.update(instances, next);
+    flush(16 * (index + 1));
+    expect(gl.bufferSubData).not.toHaveBeenCalled();
+    expect(gl.drawArraysInstanced).toHaveBeenCalled();
+    expect(gl.uniformMatrix4fv.mock.calls[0][2]).not.toEqual(
+      originalProjection,
+    );
+    expect(drawn()).toEqual(["tile-0", "edge"]);
+  }
+
+  gl.bufferSubData.mockClear();
+  renderer.update(instances, { ...view, scale: 0.3 });
+  flush(48);
+  expect(gl.bufferSubData).toHaveBeenCalled();
+  expect(drawn()).toEqual(["tile-0", "edge", "far"]);
+
+  gl.bufferSubData.mockClear();
+  renderer.update(instances, { ...view, scale: 2 });
+  flush(64);
+  expect(gl.bufferSubData).toHaveBeenCalled();
+  expect(drawn()).toEqual(["tile-0"]);
+  renderer.dispose();
+});
+
 it("checks GPU errors on allocation without synchronizing an animated buffer update", () => {
   const { renderer, gl } = setup();
   renderer.update(scene(), frame);
