@@ -458,7 +458,22 @@ async function startCustom(
         : 1280,
     ),
   );
-  const invite = await campaign.create(host);
+  // Custom setup draws the seed for fleet sizing and consent on mount.
+  // The optional create-message override only applies after guests are ready.
+  const restoreRandom = await host.evaluateHandle((seed) => {
+    const random = Math.random;
+    Math.random = () => seed / 2 ** 32;
+    return () => {
+      Math.random = random;
+    };
+  }, previewSeed);
+  let invite: string;
+  try {
+    invite = await campaign.create(host);
+  } finally {
+    await restoreRandom.evaluate((restore) => restore());
+    await restoreRandom.dispose();
+  }
   await campaign.join(host, guests, invite);
   if (scenarioSeed !== undefined)
     await host.evaluate((seed) => {
