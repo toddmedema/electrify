@@ -1,6 +1,6 @@
 import { addContactPatch, contactShadowPart } from "./ContactShadows";
 import { cityLotFits, cityProjectBounds, cityStreetLots } from "./CityStreets";
-import { MeshBuilder } from "./MeshBuilder";
+import { FacadeBuilder, MeshBuilder } from "./MeshBuilder";
 import { rgb } from "./Palette";
 import { GROUND_HEX_CORNERS } from "./Projection";
 import { STRUCTURE_FINISH } from "./StructureFinishes";
@@ -57,8 +57,9 @@ export function getCityBuildingsModel(
   const cached = models.get(key);
   if (cached) return cached;
 
-  const body = new MeshBuilder();
-  const paving = new MeshBuilder();
+  const Builder = high ? MeshBuilder : FacadeBuilder;
+  const body = new Builder();
+  const paving = new Builder();
   const windows = new MeshBuilder();
   const contacts = new MeshBuilder();
   const lights: MapLightPool[] = [];

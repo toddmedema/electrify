@@ -17,7 +17,7 @@ import {
   enhancedGeothermalConstruction,
   gasCombinedCycleConstruction,
 } from "./IndustrialConstructionModels";
-import { MeshBuilder } from "./MeshBuilder";
+import { FacadeBuilder, MeshBuilder } from "./MeshBuilder";
 import { PALETTE as P, rgb } from "./Palette";
 import { STRUCTURE_FINISH, type StructureFinish } from "./StructureFinishes";
 import {
@@ -423,15 +423,17 @@ export function getTowerConstructionModel(progress: number): MapModel {
   return result;
 }
 
-function tower(progress = 1, key = "tower"): MapModel {
-  const body = new MeshBuilder();
+function tower(progress = 1, key = "tower", flat = false): MapModel {
+  const body = flat ? new FacadeBuilder() : new MeshBuilder();
+  const brace = (a: Vec3, b: Vec3, radius: number, color: RGB) =>
+    flat ? body.ribbon([a, b], radius, color) : body.beam(a, b, radius, color);
   const height = 0.29 * progress;
   const steel = P.steelShade;
   for (const x of [-1, 1])
     for (const z of [-1, 1]) {
       body.box([x * 0.045, 0.008, z * 0.025], [0.024, 0.016, 0.024], P.rock);
       if (height > 0)
-        body.beam(
+        brace(
           [x * 0.045, 0, z * 0.025],
           [
             x * (0.045 - progress * 0.028),
@@ -447,7 +449,7 @@ function tower(progress = 1, key = "tower"): MapModel {
     const width = 0.045 - y * 0.095;
     const ratio = Math.min(1, (height - y) / 0.075);
     for (const side of [-1, 1])
-      body.beam(
+      brace(
         [side * width, y, 0.018],
         [
           side * width * (1 - 2 * ratio),
@@ -462,7 +464,7 @@ function tower(progress = 1, key = "tower"): MapModel {
   if (height >= 0.269) {
     body.box([0, 0.245, 0], [0.17, 0.012, 0.016], steel);
     for (const x of [-0.08, 0.08]) {
-      body.cylinder([x, 0.251, 0], 0.009, 0.009, 0.018, P.steel);
+      body.cylinder([x, 0.251, 0], 0.009, 0.009, 0.018, P.steel, flat ? 3 : 6);
       terminals.push([x, 0.269, 0]);
     }
   }
@@ -4446,7 +4448,9 @@ export function getStructureModel(
   const key =
     facility && stage !== undefined
       ? `${variant}:construction:${stage}`
-      : highFactory || highCity
+      : highFactory ||
+          highCity ||
+          (resolvedKind === "tower" && quality === "high")
         ? `${variant}:high`
         : variant;
   let cache = models;
@@ -4459,7 +4463,7 @@ export function getStructureModel(
   const result = isCity
     ? city(citySizes[resolvedKind], growth, key, highCity)
     : resolvedKind === "tower"
-      ? tower()
+      ? tower(1, key, quality === "standard")
       : highFactory
         ? highFactory(size, terrain)
         : facilityFactories[resolvedKind](size, stage, terrain);

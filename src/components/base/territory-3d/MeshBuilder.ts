@@ -1,3 +1,4 @@
+import { CAMERA_COS, CAMERA_SIN } from "./Projection";
 import type { MapMesh, RGB, Vec3 } from "./Types";
 import type { StructureFinish } from "./StructureFinishes";
 
@@ -169,6 +170,29 @@ export class MeshBuilder {
     return this;
   }
 
+  // The orthographic map pans and zooms without rotating. Share both edges
+  // at each bend so adjacent segments cannot open a crack.
+  ribbon(points: readonly Vec3[], radius: number, color: RGB): this {
+    let left: Vec3 | undefined, right: Vec3 | undefined;
+    for (let i = 0; i < points.length; i++) {
+      const a = points[Math.max(0, i - 1)],
+        b = points[Math.min(points.length - 1, i + 1)];
+      const [x, y, z] = points[i];
+      const [dx, dy, dz] = unit(
+        cross(
+          [0, CAMERA_SIN, CAMERA_COS],
+          [b[0] - a[0], b[1] - a[1], b[2] - a[2]],
+        ),
+      );
+      const l: Vec3 = [x - dx * radius, y - dy * radius, z - dz * radius];
+      const r: Vec3 = [x + dx * radius, y + dy * radius, z + dz * radius];
+      if (left && right) this.quad(left, l, r, right, color);
+      left = l;
+      right = r;
+    }
+    return this;
+  }
+
   beam(a: Vec3, b: Vec3, radius: number, color: RGB, sides = 4): this {
     const direction = unit([b[0] - a[0], b[1] - a[1], b[2] - a[2]]);
     const u = unit(
@@ -265,5 +289,37 @@ export class MeshBuilder {
       mesh.finishes.set(this.finishes);
     }
     return mesh;
+  }
+}
+
+// Only use on static, unrotated details. The top and front are the two
+// visible faces of an axis-aligned box in the fixed map projection.
+export class FacadeBuilder extends MeshBuilder {
+  override box(center: Vec3, size: Vec3, color: RGB, rotation?: Vec3): this {
+    if (rotation) return super.box(center, size, color, rotation);
+    const [x, y, z] = center,
+      [w, h, d] = size;
+    const l = x - w / 2,
+      r = x + w / 2,
+      t = y + h / 2,
+      b = y - h / 2,
+      f = z + d / 2,
+      k = z - d / 2;
+    // Keep the sides on raised buildings for morning and evening shadows.
+    if (h > 0.01)
+      this.quad([l, b, k], [l, b, f], [l, t, f], [l, t, k], color).quad(
+        [r, b, f],
+        [r, b, k],
+        [r, t, k],
+        [r, t, f],
+        color,
+      );
+    return this.quad([l, t, k], [l, t, f], [r, t, f], [r, t, k], color).quad(
+      [l, b, f],
+      [r, b, f],
+      [r, t, f],
+      [l, t, f],
+      color,
+    );
   }
 }
