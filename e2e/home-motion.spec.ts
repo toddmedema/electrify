@@ -103,10 +103,11 @@ for (const theme of ["light", "dark"] as const) {
       .press("Tab");
     const about = explore.getByRole("link", { name: "About", exact: true });
     await expect(about).toBeFocused();
-    await expect(about).toHaveCSS(
-      "background-color",
-      theme === "light" ? "rgb(0, 132, 248)" : "rgb(98, 155, 225)",
-    );
+    await expect(about).toHaveCSS("background-color", "rgb(28, 35, 44)");
+    await expect(about).toHaveCSS("outline-color", "rgb(255, 249, 235)");
+    await expect(about).toHaveCSS("outline-style", "solid");
+    await expect(about).toHaveCSS("outline-width", "2px");
+    await expect(about).toHaveCSS("outline-offset", "2px");
     await expectReadableText(about, paletteFloor);
     await explore.getByRole("link", { name: "Classroom" }).click();
     await expect(page).toHaveURL(/classroom\.html$/);
