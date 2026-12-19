@@ -51,10 +51,18 @@ simulation date alongside each picture.
 Serve a fresh production web build with the normal repository tooling, then run:
 
 ```sh
-E2E_BASE_URL=http://127.0.0.1:49889 npm run test:e2e -- \
+ELECTRIFY_E2E_ALL_SPECS=1 E2E_BASE_URL=http://127.0.0.1:49889 npm run test:e2e -- \
   e2e/map-3d-performance.spec.ts \
   --project=desktop-chromium --project=mobile-390px --project=mobile-360px
 ```
+
+The default timing run uses Wildfire Emergency (111) in Los Angeles at month 42 of 60.
+The fixture funds the expansion with $500 million, connects eight tiles and builds
+two solar farms, two wind farms, two batteries, a gas peaker and a biomass plant.
+It simulates construction and dispatch, then resumes the 12-facility save before
+recording. The report includes the seed, sites and history length. On phones it
+records a separate two-finger pinch before the pan and rollover windows.
+Use the same scenario, seed, viewport and graphics quality for comparisons.
 
 Use the port printed by the task-owned production server. The timing journey
 runs when `E2E_BASE_URL` is set and requires a hashed production entrypoint. It covers the 1280 px desktop and 390/360 px phone layouts,
@@ -94,8 +102,8 @@ Settings → Display → Graphics quality → High enables the detailed material
 weather. The High Quality profile targets 60 Hz on desktop. It uses the production timing
 journey above, with `ELECTRIFY_MAP_GRAPHICS=high` and a desktop project such as
 `--project=desktop-1440px`. The timing report verifies that the requested renderer actually
-painted, and records the graphics preset, device pixel ratio and drawing-buffer size. Use the
-default scenario 116 for the developed valley or set `ELECTRIFY_MAP_FRAME_SCENARIO=105`
+painted, and records the graphics preset, device pixel ratio and drawing-buffer size. Use
+`ELECTRIFY_MAP_FRAME_SCENARIO=116` for the original valley or `ELECTRIFY_MAP_FRAME_SCENARIO=105`
 to measure Honolulu with ocean visible. To measure Retina load, set the test project's
 `deviceScaleFactor` to 2 in a local configuration and confirm the hardware GPU in the report.
 

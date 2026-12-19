@@ -996,7 +996,9 @@ export class SceneBuilder {
                 end = span[i];
               lowY = Math.min(lowY, start[1], end[1]);
               builder.beam(start, end, OVERHEAD_WIRE_RADIUS, conductorColor, 3);
-              builder.beam(start, end, 0.003, PALETTE.ink, 3);
+              // The outer conductor already encloses this concentric core.
+              if (this.factories.graphicsQuality === "high")
+                builder.beam(start, end, 0.003, PALETTE.ink, 3);
             }
           }
           midY = route.midY;
