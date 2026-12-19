@@ -76,6 +76,9 @@ for (const theme of ["light"] as const) {
       ]) {
         await expect(tooltip).toContainText(new RegExp(label + ".*[0-9]"));
       }
+      await page.screenshot({
+        path: testInfo.outputPath("scenario-score-hover.png"),
+      });
       await details.hover();
     }
     // Goals lead the tool, above the score outlook the player is reviewing
