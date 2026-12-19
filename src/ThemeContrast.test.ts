@@ -1,0 +1,40 @@
+import { decomposeColor, getContrastRatio } from "@mui/material/styles";
+import { chartPalette, demandTypeColors, fuelColors } from "./Theme";
+
+function contrastOn(background: string) {
+  const base = decomposeColor(background).values;
+  return (color: string) => {
+    const { values } = decomposeColor(color === "black" ? "#000000" : color);
+    const alpha = values[3] ?? 1;
+    const rgb = values
+      .slice(0, 3)
+      .map((channel, i) => channel * alpha + base[i] * (1 - alpha));
+    return getContrastRatio(`rgb(${rgb.join(", ")})`, background);
+  };
+}
+
+it("keeps chart labels, scale marks, and grid readable without making the grid compete with the data", () => {
+  const { axis, background, grid, legendText, tick, tickLabel } =
+    chartPalette();
+  const contrast = contrastOn(background);
+
+  expect(contrast(tickLabel)).toBeGreaterThanOrEqual(7);
+  expect(contrast(legendText)).toBeGreaterThanOrEqual(7);
+  expect(contrast(axis)).toBeGreaterThanOrEqual(3);
+  expect(contrast(tick)).toBeGreaterThanOrEqual(3);
+  expect(contrast(grid)).toBeGreaterThanOrEqual(1.8);
+  expect(contrast(grid)).toBeLessThan(contrast(axis));
+});
+
+it("keeps every fuel and demand category visible, including the thin offshore wind series", () => {
+  const { background, offshoreWind } = chartPalette();
+  const contrast = contrastOn(background);
+
+  expect(contrast(offshoreWind)).toBeGreaterThanOrEqual(4.5);
+  for (const color of [
+    ...Object.values(fuelColors()),
+    ...Object.values(demandTypeColors()),
+  ]) {
+    expect(contrast(color)).toBeGreaterThanOrEqual(3);
+  }
+});
