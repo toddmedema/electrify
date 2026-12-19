@@ -21,16 +21,17 @@ function buildLocal(root, directory) {
   return { url: "https://electrify.invalid", source: "local build" };
 }
 
-function cleanHead(run = execFileSync) {
+function cleanHead(
+  run = execFileSync,
+  dirtyMessage = "Commit changes before --pr or use --local for a working copy.",
+) {
   const git = (...args) => run("git", args, { encoding: "utf8" }).trim();
   const head = git("rev-parse", "HEAD");
   if (
     git("diff", "--name-only", "HEAD") ||
     git("ls-files", "--others", "--exclude-standard")
   )
-    throw new LocalShotError(
-      "Commit changes before --pr or use --local for a working copy.",
-    );
+    throw new LocalShotError(dirtyMessage);
   return head;
 }
 
@@ -64,15 +65,15 @@ async function attachReviewed(
       path.join(options.outDir, `${options.name}-${label}-${theme}.png`),
     ),
   );
-  if (!files.every((file) => fs.statSync(file).size > 0))
-    throw new LocalShotError("Empty screenshot");
   const kept = `Screenshots kept in ${options.outDir}.`;
+  if (!files.every((file) => fs.statSync(file).size > 0))
+    throw new LocalShotError(`Empty screenshot. ${kept}`);
   if (!(await confirm(files)))
     throw new LocalShotError(`${kept} Nothing attached.`);
   const repo = ["--repo", "toddmedema/electrify"];
   const pr = String(options.pr);
-  if (cleanHead(run) !== revision)
-    throw new LocalShotError(`Checkout changed during capture. ${kept}`);
+  const changed = `Checkout changed during capture. ${kept}`;
+  if (cleanHead(run, changed) !== revision) throw new LocalShotError(changed);
   const remote = run(
     "gh",
     ["pr", "view", pr, ...repo, "--json", "headRefOid", "--jq", ".headRefOid"],
