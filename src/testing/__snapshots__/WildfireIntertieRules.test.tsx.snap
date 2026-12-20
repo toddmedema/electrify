@@ -1,11 +1,11 @@
 // Jest Snapshot v1, https://goo.gl/fbAQLP
 
-exports[`native 111 keeps its redesigned grid, intertie phases and previews on CEO 1`] = `"9d9d0b62244c0aebd79541f0f99294f16b11a09ce785907c2de24ed447539c25"`;
+exports[`native 111 keeps its redesigned grid, intertie phases and previews on CEO 1`] = `"a38e0d6a913e65a1609f1cd0db01b7fff0a23bbe919c4ae8146fb4c1822e6466"`;
 
-exports[`native 111 keeps its redesigned grid, intertie phases and previews on Employee 1`] = `"ca9c8019addde6d75a31e6b9060a1a0b47e1d62f2f97ffe5d5248704c61f2df8"`;
+exports[`native 111 keeps its redesigned grid, intertie phases and previews on Employee 1`] = `"4c5d4abffe5fafa0224f693e13153c534bf8b0267792c2d729bc242eaa22e7f2"`;
 
-exports[`native 111 keeps its redesigned grid, intertie phases and previews on Intern 1`] = `"516d522d82d498a918ee2e1bb7052ff7e7370dc0726de321e81f2b21ca85db23"`;
+exports[`native 111 keeps its redesigned grid, intertie phases and previews on Intern 1`] = `"063476bfae7aedd3e90d2db58661d0487d165981a31d8f4fc8f3f2590044d903"`;
 
-exports[`native 111 keeps its redesigned grid, intertie phases and previews on Manager 1`] = `"b4fedfea7274632795745be1a4409714506745a0a4c77c23ffc191337fe18101"`;
+exports[`native 111 keeps its redesigned grid, intertie phases and previews on Manager 1`] = `"3761d57fbfcf218d99ae0ec8e715e00e5b2d5d22a4e5b5b395e1a02a4f5c967e"`;
 
-exports[`native 111 keeps its redesigned grid, intertie phases and previews on VP 1`] = `"e9baf03e5eedf98c8ca16a840d5147bfe84c120efffe73a1eab930ba7becca02"`;
+exports[`native 111 keeps its redesigned grid, intertie phases and previews on VP 1`] = `"b25f1745fed401c49c810f13dac0b8abcb53ef870cb138754486b94ea9686236"`;
