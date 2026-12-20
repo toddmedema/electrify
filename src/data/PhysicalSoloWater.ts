@@ -14,17 +14,21 @@ import {
 import type {
   PhysicalWaterSample,
   LocalWaterCoverage,
+  ProjectedWaterRefinement,
   Reach,
 } from "./PhysicalWater";
 import {
   PHYSICAL_SOLO_WATER_RADIUS,
   PHYSICAL_SOLO_WATER_DIGITS as digits,
   physicalSoloWaterRegions,
+  physicalSoloWaterRefinements,
 } from "./PhysicalSoloWaterAsset";
 
 const terrain = [undefined, "ocean", "lake", "river"] as const;
 const cells = regionalHexes(PHYSICAL_SOLO_WATER_RADIUS);
-const indices = new Map(cells.map(({ q, r }, index) => [`${q}:${r}`, index]));
+const key = ({ q, r }: HexCoordinate) => `${q}:${r}`;
+const indices = new Map(cells.map((cell, index) => [key(cell), index]));
+const indexOf = (cell: HexCoordinate) => indices.get(key(cell)) ?? -1;
 function indexedRegions() {
   return Object.entries(physicalSoloWaterRegions()).flatMap(
     ([id, entry], index) => {
@@ -39,6 +43,7 @@ function indexedRegions() {
           passages: new Set(passages),
           seasonalLakes: new Set(seasonalLakes),
           projection: regionalProjection(center),
+          refined: new Set(physicalSoloWaterRefinements()[id]),
           index,
         },
       ];
@@ -46,62 +51,56 @@ function indexedRegions() {
   );
 }
 
-let regions: ReturnType<typeof indexedRegions> | undefined;
+let regions: Map<string, Region> | undefined;
+function regionsById() {
+  return (regions ??= new Map(
+    indexedRegions().map((region) => [region.id, region]),
+  ));
+}
 
 function nextAt({ q, r }: HexCoordinate, edge: number) {
   const [dq, dr] = HEX_NEIGHBORS[edge];
   return { q: q + dq, r: r + dr };
 }
 
-function codeAt(grid: string, { q, r }: HexCoordinate): number {
-  const index = indices.get(`${q}:${r}`);
-  return index === undefined || index >= grid.length
-    ? 0
-    : digits.indexOf(grid[index]);
+function codeAt(grid: string, cell: HexCoordinate): number {
+  const index = indexOf(cell);
+  return index < 0 || index >= grid.length ? 0 : digits.indexOf(grid[index]);
 }
 
 function sampleAt(
-  grid: string,
+  region: Region,
   cell: HexCoordinate,
-  passages?: ReadonlySet<number>,
-  seasonalLakes?: ReadonlySet<number>,
 ): PhysicalWaterSample | undefined {
-  if (hexRadius(cell) > PHYSICAL_SOLO_WATER_RADIUS) return undefined;
-  const code = codeAt(grid, cell);
+  const index = indexOf(cell);
+  if (index < 0) return undefined;
+  const code = codeAt(region.grid, cell);
   const surface = terrain[code & 3];
   if (!surface) return { mask: 0 };
   let mask = code >> 2;
   for (let edge = 3; edge < 6; edge++) {
-    const other = codeAt(grid, nextAt(cell, edge)) >> 2;
+    const other = codeAt(region.grid, nextAt(cell, edge)) >> 2;
     if (other & (1 << (edge - 3))) mask |= 1 << edge;
   }
-  const index = indices.get(`${cell.q}:${cell.r}`);
   return {
     terrain: surface,
     mask,
-    ...(index !== undefined && passages?.has(index)
-      ? { passageOnly: true }
-      : {}),
-    ...(index !== undefined && seasonalLakes?.has(index)
-      ? { seasonalLake: true }
-      : {}),
+    ...(region.passages.has(index) && { passageOnly: true }),
+    ...(region.seasonalLakes.has(index) && { seasonalLake: true }),
   };
 }
 
 export function catalogueWater(
   location: Pick<LocationType, "id" | "lat" | "long">,
 ) {
-  const entries = physicalSoloWaterRegions();
-  if (!Object.hasOwn(entries, location.id)) return undefined;
-  const [lat, long, grid, passages, seasonalLakes] = entries[location.id]!;
+  const region = regionsById().get(location.id);
   if (
-    Math.abs(lat - location.lat) >= 0.05 ||
-    Math.abs(long - location.long) >= 0.05
+    !region ||
+    Math.abs(region.center.lat - location.lat) >= 0.05 ||
+    Math.abs(region.center.long - location.long) >= 0.05
   )
     return undefined;
-  const connectors = new Set(passages);
-  const seasonal = new Set(seasonalLakes);
-  return (cell: HexCoordinate) => sampleAt(grid, cell, connectors, seasonal);
+  return (cell: HexCoordinate) => sampleAt(region, cell);
 }
 
 type Region = ReturnType<typeof indexedRegions>[number];
@@ -116,17 +115,17 @@ function reachesFor(region: Region): Reach[] {
   const terrainAt = (cell: HexCoordinate) =>
     terrain[codeAt(region.grid, cell) & 3];
   for (const [index, cell] of cells.entries()) {
-    if (visited.has(index) || !sampleAt(region.grid, cell)?.mask) continue;
+    if (visited.has(index) || !sampleAt(region, cell)!.mask) continue;
     const id = 100_000 + region.index * edgeLimit + index;
     const pending = [cell];
     visited.add(index);
     for (const point of pending) {
-      const mask = sampleAt(region.grid, point)?.mask ?? 0;
+      const mask = sampleAt(region, point)!.mask;
       for (let edge = 0; edge < 6; edge++) {
         if ((mask & (1 << edge)) === 0) continue;
         const other = nextAt(point, edge);
-        const otherIndex = indices.get(`${other.q}:${other.r}`);
-        if (otherIndex === undefined) continue;
+        const otherIndex = indexOf(other);
+        if (otherIndex < 0) continue;
         if (!visited.has(otherIndex)) {
           pending.push(other);
           visited.add(otherIndex);
@@ -140,10 +139,9 @@ function reachesFor(region: Region): Reach[] {
         const seaPassage = [point, other].some(
           (cell) => terrainAt(cell) === "ocean",
         );
-        const tidal = riverEnds.every((end) => {
-          const index = indices.get(`${end.q}:${end.r}`)!;
-          return region.passages.has(index);
-        });
+        const tidal = riverEnds.every((end) =>
+          region.passages.has(indexOf(end)),
+        );
         reaches.push({
           id,
           kind: riverEnds.length === 0 ? (seaPassage ? 4 : 5) : tidal ? 3 : 2,
@@ -159,13 +157,118 @@ function reachesFor(region: Region): Reach[] {
   return reaches;
 }
 
+/** The exact curated sample for authored maps that keep their original start. */
+export function catalogueRefinedWater(
+  location: Pick<LocationType, "id" | "lat" | "long">,
+) {
+  const marked = regionsById().get(location.id)?.refined;
+  if (!marked?.size) return undefined;
+  const sample = catalogueWater(location);
+  if (!sample) return undefined;
+  return (cell: HexCoordinate) => {
+    const water = sample(cell);
+    // Include only reciprocal boundary faces of marked survey cells.
+    if (
+      marked.has(indexOf(cell)) ||
+      (water &&
+        HEX_NEIGHBORS.some(
+          (_, edge) =>
+            water.mask & (1 << edge) && marked.has(indexOf(nextAt(cell, edge))),
+        ))
+    )
+      return water;
+  };
+}
+
+function projectRefinements(
+  region: Region,
+  projection: RegionalProjection,
+  radius: number,
+): ProjectedWaterRefinement[] {
+  const marked = region.refined;
+  if (!marked.size) return [];
+  const result = new Map<string, ProjectedWaterRefinement>();
+  const target = (cell: HexCoordinate) =>
+    nearestRegionalHex(projection.project(region.projection.coordinates(cell)));
+  const centerIndex = (cell: HexCoordinate) =>
+    indexOf(
+      nearestRegionalHex(
+        region.projection.project(projection.coordinates(cell)),
+      ),
+    );
+  // Ocean wins over river, then lake, then dry ground. A shared river
+  // stays restricted if any contributing reach is tidal.
+  const priority = [undefined, "lake", "river", "ocean"];
+  const replace = (
+    cell: HexCoordinate,
+    surface: PhysicalWaterSample,
+    replaceFaces: boolean,
+  ) => {
+    const id = key(cell);
+    let patch = result.get(id);
+    if (!patch) {
+      patch = { cell, mask: 0, replaceFaces };
+      result.set(id, patch);
+    }
+    if (replaceFaces) patch.replaceFaces = true;
+    if (priority.indexOf(surface.terrain) > priority.indexOf(patch.terrain)) {
+      patch.terrain = surface.terrain;
+      patch.passageOnly = surface.passageOnly;
+    } else if (
+      patch.terrain === "river" &&
+      surface.terrain === "river" &&
+      surface.passageOnly
+    )
+      patch.passageOnly = true;
+    return patch;
+  };
+
+  for (const index of marked) {
+    const cell = target(cells[index]);
+    if (hexRadius(cell) > radius + 1) continue;
+    const center = centerIndex(cell);
+    if (marked.has(center)) {
+      const water = sampleAt(region, cells[center])!;
+      if (!water.terrain) replace(cell, water, true);
+    }
+  }
+
+  for (const index of marked) {
+    const source = cells[index];
+    const from = target(source);
+    const surface = sampleAt(region, source)!;
+    if (!surface.mask || hexRadius(from) > radius + 1) continue;
+    for (let edge = 0; edge < 6; edge++) {
+      if (!(surface.mask & (1 << edge))) continue;
+      const adjacent = nextAt(source, edge);
+      const other = sampleAt(region, adjacent);
+      if (!other?.terrain) continue;
+      const to = target(adjacent);
+      if (hexRadius(to) > radius + 1) continue;
+      if (key(from) === key(to)) {
+        // A coarse tile can retain a bay even when both ends collapse.
+        if (surface.terrain === "ocean") replace(from, surface, false);
+        if (other.terrain === "ocean") replace(to, other, false);
+        continue;
+      }
+      const face = HEX_NEIGHBORS.findIndex(
+        ([dq, dr]) => from.q + dq === to.q && from.r + dr === to.r,
+      );
+      if (face < 0) continue;
+      replace(from, surface, marked.has(centerIndex(from))).mask |= 1 << face;
+      replace(to, other, marked.has(centerIndex(to))).mask |=
+        1 << ((face + 3) % 6);
+    }
+  }
+  return [...result.values()];
+}
+
 /** Supplement the worldwide fallback with catalogue geometry in the shared world frame. */
 export function catalogueWaterCoverage(
   projection: RegionalProjection,
   radius: number,
 ): LocalWaterCoverage {
-  regions ??= indexedRegions();
-  const relevant = regions.filter(
+  const relevant = [...regionsById().values()].filter(
     ({ center }) =>
       hexRadius(projection.project(center)) <=
       radius + 2 + (PHYSICAL_SOLO_WATER_RADIUS * 12) / projection.tileKm,
@@ -183,17 +286,31 @@ export function catalogueWaterCoverage(
     }
     return best;
   };
+  // Unlike ordinary coverage, a curated edit remains authoritative near a
+  // neighboring catalogue center. Choose only among regions with edits here.
+  const refinements = new Map<
+    string,
+    { patch: ProjectedWaterRefinement; distance: number }
+  >();
+  for (const region of relevant)
+    for (const patch of projectRefinements(region, projection, radius)) {
+      const id = key(patch.cell);
+      const distance = hexRadius(
+        region.projection.project(projection.coordinates(patch.cell)),
+      );
+      const previous = refinements.get(id);
+      if (!previous || distance < previous.distance)
+        refinements.set(id, { patch, distance });
+    }
   return {
+    ...(refinements.size && {
+      refinements: [...refinements.values()].map(({ patch }) => patch),
+    }),
     sample(point) {
       const region = nearest(point);
       return (
         region &&
-        sampleAt(
-          region.grid,
-          nearestRegionalHex(region.projection.project(point)),
-          region.passages,
-          region.seasonalLakes,
-        )
+        sampleAt(region, nearestRegionalHex(region.projection.project(point)))
       );
     },
     reaches: relevant.flatMap((region) =>

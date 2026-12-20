@@ -52,6 +52,11 @@ export function facilityColor(fuel?: FuelNameType): string {
   return (fuel && fuelColors()[fuel]) || chartPalette().storage;
 }
 
+export function buildOutputFill(accent: string, compared = false): string {
+  // The blue comparison stroke needs more contrast than the usual pale line.
+  return withAlpha(accent, compared ? 0.14 : 0.24);
+}
+
 // Fuel price lines can overlap. Dashes distinguish them without relying on hue.
 // Ordered to match drawing order.
 export const fuelDashArrays = {

@@ -644,6 +644,53 @@ html:is(:not([data-touch-input="true"]), [data-controller-input="true"])
     height: 40px;
   }
 }
+// Keep the glow and second glint for the moment the award is earned.
+.isUnlocked .achievementArt,
+.achievementToastPanel .achievementArt {
+  --medal-light: color-mix(in srgb, var(--delta-good) 65%, white);
+  border-radius: 50%;
+  background: linear-gradient(
+    135deg,
+    var(--medal-light),
+    var(--delta-good) 35%,
+    var(--bg-raised) 65%,
+    var(--delta-good)
+  );
+
+  &::before {
+    content: "";
+  }
+  &::before,
+  &::after {
+    position: absolute;
+    background: var(--medal-light);
+    clip-path: polygon(
+      50% 0,
+      62% 38%,
+      100% 50%,
+      62% 62%,
+      50% 100%,
+      38% 62%,
+      0 50%,
+      38% 38%
+    );
+    width: 12px;
+    height: 12px;
+    top: 0;
+    right: 0;
+  }
+}
+.achievementToastPanel .achievementArt {
+  box-shadow: 0 0 16px color-mix(in srgb, var(--delta-good) 32%, transparent);
+  &::after {
+    content: "";
+    width: 8px;
+    height: 8px;
+    top: 32px;
+    right: auto;
+    left: -4px;
+  }
+}
 .achievementDescription {
   flex: 1;
   min-width: 0;
@@ -4961,7 +5008,11 @@ $homeSmokeCycle: 5.6s;
   box-sizing: border-box;
   padding: 2px;
   border-radius: 50%;
-  background: var(--font-color-primary);
+  background: color-mix(
+    in srgb,
+    var(--facility-accent, var(--font-color-primary)) 75%,
+    var(--font-color-primary)
+  );
 }
 
 // Preserve the artwork's silhouette in every avatar, including the manual and catalogs.

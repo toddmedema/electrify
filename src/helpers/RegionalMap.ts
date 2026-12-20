@@ -39,10 +39,16 @@ import {
   type GeographicPoint,
 } from "../data/RegionalProjection";
 import { territoryCoordinateHash } from "../data/Territories";
+import { catalogueRefinedWater } from "../data/PhysicalSoloWater";
 import type { TerritoryTileDefinition } from "../data/TerritoryTiles";
 import { CUSTOMER_MARKET_MULTIPLIER } from "./Customers";
 import { scenarioOpeningMinute } from "./DateTime";
-import { HEX_NEIGHBORS, isSingleLakeTile, territoryFade } from "./HexNeighbors";
+import {
+  HEX_NEIGHBORS,
+  isSingleLakeTile,
+  territoryFade,
+  waterPorts,
+} from "./HexNeighbors";
 import {
   DAM_WATER_RADIUS,
   grownBoardRadius,
@@ -856,10 +862,85 @@ function layoutFor(
       buildSites.add(id);
     }
   }
+  // The authored grids keep their opening plots. A curated survey refinement
+  // follows siting. A connection alone must not change the surveyed terrain
+  // or close the opposite river face on the neighboring tile.
+  const refine =
+    game.regionalMapVersion === undefined
+      ? catalogueRefinedWater(game.location)
+      : undefined;
+  const bankRiverEdges = new Map<FrontierTerritoryId, number | null>();
+  const refinedIds = new Set<FrontierTerritoryId>();
+  if (refine) {
+    for (const [id, cell] of cells) {
+      if (
+        reserved.has(id) ||
+        developed.has(id) ||
+        buildSites.has(id) ||
+        reshaped.has(id) ||
+        placements.has(id) ||
+        siteOnTile.has(id) ||
+        competitorSites.has(id)
+      )
+        continue;
+      const patch = refine(cell);
+      if (!patch) continue;
+      refinedIds.add(id);
+      const { passageOnly: _passage, waterMask: _mask, ...unchanged } = cell;
+      cells.set(id, {
+        ...unchanged,
+        terrain:
+          patch.terrain ??
+          (land(cell) ? cell.terrain : geography.landTerrainAt(cell)),
+        ...(patch.terrain && { waterMask: patch.mask }),
+        ...(patch.passageOnly && { passageOnly: true }),
+      });
+    }
+    closeSurveyFaces(cells);
+  }
+  // Before siting, clip surveyed openings to the authored board. After
+  // siting, check both sides of every correction, including inferred banks.
+  function closeSurveyFaces<T extends Cell>(
+    board: Map<FrontierTerritoryId, T>,
+    terrainAt?: Map<string, string>,
+  ) {
+    for (const [id, tile] of board) {
+      if (
+        terrainAt ? land(tile) : !refine!(tile) || tile.waterMask === undefined
+      )
+        continue;
+      let blocked = 0;
+      const lakeEdges: number[] = [];
+      neighborIds(tile).forEach((neighborId, edge) => {
+        const other = board.get(neighborId);
+        if (!other) return;
+        if (tile.terrain === "lake" && other.terrain === "lake")
+          lakeEdges.push(edge);
+        if (terrainAt && !refinedIds.has(id) && !refinedIds.has(neighborId))
+          return;
+        if (
+          land(other) ||
+          (other.waterMask !== undefined &&
+            !(other.waterMask & (1 << ((edge + 3) % 6))))
+        )
+          blocked |= 1 << edge;
+      });
+      if (!blocked) continue;
+      // Unsurveyed lakes and dam banks can infer an opening toward a
+      // corrected river. Materialize the remaining openings only.
+      const mask =
+        tile.waterMask ??
+        [
+          ...waterPorts(tile, terrainAt!, bankRiverEdges.get(id)),
+          ...lakeEdges,
+        ].reduce((bits, edge) => bits | (1 << edge), 0);
+      if (mask & blocked)
+        board.set(id, { ...tile, waterMask: mask & ~blocked });
+    }
+  }
   const tiles: RegionalTile[] = [];
   // Unsurveyed rivers leave a board by its rim: the drawn one, and the banks' wider one.
   const offMapRiverEdges = new Map<FrontierTerritoryId, number | null>();
-  const bankRiverEdges = new Map<FrontierTerritoryId, number | null>();
   const riverExit = (cell: Cell, rings: number) => {
     const edge = HEX_NEIGHBORS.findIndex(([dq, dr]) => {
       const next = { q: cell.q + dq, r: cell.r + dr };
@@ -933,6 +1014,12 @@ function layoutFor(
       occupiedDam,
     ).map((tile) => [tile.id, tile] as const),
   );
+  if (refinedIds.size) {
+    const terrainAt = new Map(
+      [...banked.values()].map((tile) => [`${tile.q},${tile.r}`, tile.terrain]),
+    );
+    closeSurveyFaces(banked, terrainAt);
+  }
   const bankedTiles = tiles
     .filter((tile) => hexRadius(tile) <= boardRadius)
     .map((tile) => banked.get(tile.id) ?? tile);
@@ -983,6 +1070,10 @@ function regionalLayout(
           ({ availableFromYear }) => game.date.year >= availableFromYear,
         ).length
       : undefined;
+  const bought = game.regionalConnections?.map(({ tileId }) => tileId);
+  const acquired = game.utilityExpansion?.acquisitions.map(
+    ({ targetId }) => targetId,
+  );
   const key = JSON.stringify([
     game.scenarioId,
     game.customScenario?.hydroInventoryKey,
@@ -995,8 +1086,8 @@ function regionalLayout(
     legacyHydroOffers,
     game.commissionedHydroSiteIds,
     game.retiredRegionalDams,
-    game.regionalConnections?.map(({ tileId }) => tileId),
-    game.utilityExpansion?.acquisitions.map(({ targetId }) => targetId),
+    bought,
+    acquired,
     facilities.map(
       ({
         id,
@@ -1039,11 +1130,9 @@ function regionalLayout(
         facilities,
         citySize,
         namedSiting,
-        new Set(game.regionalConnections?.map(({ tileId }) => tileId)),
+        new Set(bought),
         utilityMarketFor(game)?.competitors,
-        new Set(
-          game.utilityExpansion?.acquisitions.map(({ targetId }) => targetId),
-        ),
+        new Set(acquired),
       ),
     };
     layouts.set(game.location, cached);
