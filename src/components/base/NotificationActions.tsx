@@ -20,7 +20,9 @@ export function NotificationLink({
   return (
     <Button
       {...button}
-      className="notificationLink"
+      className={
+        mapAction ? "notificationLink notificationMapLink" : "notificationLink"
+      }
       aria-label={button["aria-label"] ?? label}
       aria-describedby={messageId}
     >
