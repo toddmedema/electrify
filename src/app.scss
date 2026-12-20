@@ -4934,6 +4934,7 @@ $homeSmokeCycle: 5.6s;
   }
 }
 
+.screenPage > #manual,
 .screenPage > .achievementGallery,
 .screenPage > .scrollable:has(.settingsGroup, .savedGames, .modsScreen) {
   background-image: var(--console-finish);
