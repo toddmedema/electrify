@@ -145,52 +145,8 @@
 }
 
 .insightsViewportReadout {
-  position: relative;
-  container: date-readout / inline-size;
   min-width: 0;
   flex: 1 1 auto;
-}
-
-.insightsPlanningFields {
-  display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(min(140px, 100%), 1fr));
-  column-gap: 12px;
-}
-
-.insightsPlanningDate {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  font-size: var(--font-size-caption);
-  .insightsTrackLabel {
-    white-space: nowrap;
-  }
-  @container date-readout (max-width: 14rem) {
-    .insightsTrackLabel {
-      display: none;
-    }
-  }
-  width: 100%;
-  min-height: 44px;
-  border: 0;
-  padding: 0;
-  background: transparent;
-  color: var(--interactive-blue);
-  cursor: pointer;
-  text-align: start;
-  text-decoration: underline;
-  text-underline-offset: 4px;
-}
-
-// Keep both lines inside the date target during a refresh.
-.insightsPlanningDate:has(+ .insightsForecastStatus:not(:empty)) {
-  padding-bottom: 1.2em;
-}
-
-.insightsPlanningDate + .insightsForecastStatus {
-  position: absolute;
-  bottom: 0;
-  pointer-events: none;
 }
 
 .insightsViewportDate {

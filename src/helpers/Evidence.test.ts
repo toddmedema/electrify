@@ -3,7 +3,6 @@ import type { AppDispatch } from "../Store";
 import { evidenceCard, focusEvidence, openEvidence } from "./Evidence";
 import uiReducer, {
   requestEvidence,
-  setPlanningMonth,
   setFacilityDragActive,
 } from "../reducers/UI";
 import cardReducer, { navigate } from "../reducers/Card";
@@ -98,24 +97,4 @@ it("does not acknowledge a destination until its actual element exists", () => {
   const request = store.getState().ui.evidenceRequest!;
   expect(dispatch(focusEvidence(request, null))).toBe(false);
   expect(store.getState().ui.evidenceRequest).toEqual(request);
-});
-
-it("pins the requested month across tools, including January, until cleared or the run changes", () => {
-  const { store, dispatch } = fixture();
-  const target = {
-    card: "INSIGHTS",
-    layer: "SPARE_CAPACITY",
-    planningMonth: 0,
-  } as const;
-  dispatch(openEvidence(target));
-  expect(store.getState().ui.evidenceRequest?.target).toEqual(target);
-  dispatch(navigate("FLEET"));
-  expect(store.getState().ui.planningMonth).toBe(0);
-  dispatch(setPlanningMonth(undefined));
-  expect(store.getState().ui.planningMonth).toBeUndefined();
-  dispatch(setPlanningMonth(14));
-  dispatch(openEvidence("finances"));
-  expect(store.getState().ui.planningMonth).toBe(14);
-  dispatch(quit());
-  expect(store.getState().ui.planningMonth).toBeUndefined();
 });

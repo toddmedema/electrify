@@ -665,7 +665,7 @@ describe("GameAppBar", () => {
     expect(onEvidence).toHaveBeenCalledWith({
       card: "INSIGHTS",
       layer: "SPARE_CAPACITY",
-      planningMonth: game.date.monthsElapsed,
+      forecastMonth: game.date.monthsElapsed,
     });
     mockPaneLayout = true;
   });
