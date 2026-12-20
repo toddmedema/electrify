@@ -554,6 +554,7 @@ export function createWorld(
           kind: openingSite(plant, index),
           ...(hydro[slot] && { hydroSiteId: hydro[slot] }),
           ...(plant.label !== undefined && { label: plant.label }),
+          ...(plant.assetId && { assetId: plant.assetId }),
         }));
       }),
     };

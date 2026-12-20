@@ -81,7 +81,7 @@ import {
   firstYearRequirement,
 } from "../../helpers/CustomGameForecast";
 import { getDateFromMinute } from "../../helpers/DateTime";
-import { landmarkPlant } from "../../helpers/LandmarkPlants";
+import { landmarkFleet, landmarkPlant } from "../../helpers/LandmarkPlants";
 import { getScenarioLocation } from "../../helpers/Locations";
 import { withRegionalStartingFleet } from "../../helpers/RegionalStartingFleet";
 import {
@@ -401,10 +401,16 @@ export default function CustomGame(props: Props): React.JSX.Element {
     try {
       if (!location)
         throw new Error("Choose a location before starting the game.");
-      const assignments = resolveStartingHydroSites(
-        location,
-        scenario.facilities,
-      );
+      const fleet =
+        scenario.startingFleetSource === "manual" && !scenario.mod
+          ? landmarkFleet(
+              scenario.facilities,
+              location.id,
+              scenario.startingYear,
+              true,
+            )
+          : scenario.facilities;
+      const assignments = resolveStartingHydroSites(location, fleet);
       const remaining = getHydroAvailability(
         {
           location,
@@ -423,7 +429,7 @@ export default function CustomGame(props: Props): React.JSX.Element {
           remaining.status === "available"
             ? remaining.remaining.map((site) => site.maxPeakW)
             : [],
-        assignments,
+        fleet,
       };
     } catch (error) {
       return {
@@ -432,7 +438,7 @@ export default function CustomGame(props: Props): React.JSX.Element {
             ? error.message
             : "Invalid starting Hydro fleet.",
         maxima: [],
-        assignments: [],
+        fleet: scenario.facilities,
       };
     }
   }, [scenario]);
@@ -1252,7 +1258,12 @@ export default function CustomGame(props: Props): React.JSX.Element {
               {landmark && (
                 <Typography variant="body2">
                   You start with {landmark.label} (
-                  {facilitySize(landmark.facility)}).{" "}
+                  {facilitySize(
+                    hydroSetup.fleet.find(
+                      (f) => f.assetId === landmark.facility.assetId,
+                    ) ?? landmark.facility,
+                  )}
+                  ).{" "}
                   {landmark.paused
                     ? "It starts paused. You can resume it or sell it."
                     : scenario.startingFleetSource === "manual"

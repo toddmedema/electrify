@@ -414,7 +414,15 @@ function layoutFor(
     facilities.find((f) => f.startingAssetId === plant.facility.assetId);
   if (parcel && cells.has(parcel)) {
     reserved.add(parcel);
-    if (inherited) placements.set(parcel, inherited);
+    if (inherited) {
+      placements.set(parcel, inherited);
+      if (isConventionalHydro(inherited)) {
+        const cell = cells.get(parcel)!;
+        if (!freshwater(cell))
+          cells.set(parcel, { ...cell, terrain: "lake", ...schematic });
+        reshaped.add(parcel);
+      }
+    }
   }
   const ordinary = plotOrder.filter(land);
   const reservoirs = plotOrder.filter(freshwater);

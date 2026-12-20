@@ -435,7 +435,9 @@ export class SceneBuilder {
         isCityMarinePassage(tile) ||
         (tile.terrain === "ocean" && tile.passageOnly && tile.bankedWater);
       const bank =
-        landmark && (tile.terrain === "river" || tile.terrain === "lake");
+        landmark &&
+        tile.landmark !== "plant" &&
+        (tile.terrain === "river" || tile.terrain === "lake");
       const surface = narrowMarine && !landmark ? "river" : tile.terrain;
       const onCityGrid = view.owned && view.developed ? true : undefined;
       let sharedCityBlock: TileScene["sharedCityBlock"];

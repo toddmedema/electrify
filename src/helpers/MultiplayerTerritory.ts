@@ -624,7 +624,11 @@ function boardFor(
       const { kind, slot, hydroSiteId } = plotSpec;
       const owned = starts[seat];
       const landmark = landmarks[seat];
-      if (landmark?.plant && plotSpec.label === landmark.plant.label) {
+      if (
+        landmark?.plant &&
+        plotSpec.assetId === landmark.plant.facility.assetId &&
+        !owned.includes(landmark.id)
+      ) {
         owned[slot + 1] = landmark.id;
         // A named dam's parcel is a dam site like any other opening dam's.
         if (hydroSiteId)
@@ -938,6 +942,7 @@ export function createMultiplayerTerritory(
     id: startingTileIds[slot + 1],
     hydroSiteId: regionalPlots?.[slot].hydroSiteId,
     label: regionalPlots?.[slot].label,
+    assetId: regionalPlots?.[slot].assetId,
   }));
   const tileForFacility = new Map(
     openingFleet.map((facility) => {
@@ -945,6 +950,7 @@ export function createMultiplayerTerritory(
       // before considering anonymous plots of the same technology.
       const named = remainingPlots.findIndex(
         (plot) =>
+          plot.assetId === facility.startingAssetId &&
           plot.label === facility.name &&
           (!regionalPlots || plot.hydroSiteId === facility.hydroSiteId),
       );

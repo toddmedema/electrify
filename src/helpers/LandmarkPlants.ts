@@ -102,7 +102,13 @@ export function landmarkFleet(
     dam &&
     fleet.some((f) => f.hydroSiteId === dam && (manual || f.assetId || f.label))
   )
-    return fleet.map((f) => (f.hydroSiteId === dam ? site.facility : f));
+    return fleet.map((f) =>
+      f.hydroSiteId !== dam
+        ? f
+        : manual
+          ? { ...f, assetId: site.facility.assetId, label: site.label }
+          : site.facility,
+    );
   let remaining = manual || site.paused ? 0 : site.peakW;
   const candidates = fleet.filter(
     (f) =>

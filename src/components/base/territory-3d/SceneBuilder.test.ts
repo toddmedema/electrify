@@ -266,7 +266,10 @@ test.each(registeredSites)(
     expect(site.facility?.name).toBe(site.tile.landmarkPlantName);
     expect(!!site.operatingFacility).toBe(site.tile.landmark === "plant");
     expect(["river", "lake", "ocean"].includes(site.tile.terrain)).toBe(
-      setting === "river" || setting === "lake" || setting === "offshore",
+      setting === "river" ||
+        setting === "lake" ||
+        setting === "reservoir" ||
+        setting === "offshore",
     );
     // Opaque architecture must draw after ground borders and selection rings.
     expect(

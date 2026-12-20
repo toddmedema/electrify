@@ -1855,7 +1855,9 @@ export const gameSlice = createSlice({
             landmark && search.assetId === landmark.facility.assetId
               ? landmark
               : undefined;
-          if (inheritedSite) facilitySearch.peakW = inheritedSite.peakW;
+          // Hydro keeps its exact selected capacity. Other landmark sizes bypass catalogue rounding.
+          if (inheritedSite && !inheritedSite.hydroSiteId)
+            facilitySearch.peakW = inheritedSite.peakW;
           const generator = GENERATORS(
             // These are inherited assets, already committed before month-one timed discounts.
             // Static package factors still apply through the retained custom scenario.

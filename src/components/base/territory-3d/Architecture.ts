@@ -235,7 +235,7 @@ function architecture(id: string, parts: Part[], offshore: boolean) {
           const rearLeft = edge(i, -1),
             rearRight = edge(i + 1, -1);
           body.quad(rearRight, rearLeft, up(rearLeft), up(rearRight), color);
-          body.quad(rearRight, rearLeft, left, right, color);
+          body.quad(rearLeft, rearRight, right, left, color);
           body.quad(
             up(left),
             up(right),

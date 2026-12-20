@@ -43,6 +43,7 @@ export interface RegionalOpeningPlot {
   kind: MultiplayerOpeningSite;
   hydroSiteId?: string;
   label?: string;
+  assetId?: string;
 }
 
 export function regionalFleetsForPeers(

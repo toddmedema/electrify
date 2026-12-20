@@ -167,7 +167,10 @@ export function getCityBuildingsModel(
     }
   };
 
-  lots.forEach(([lotX, z], index) => {
+  // Give full-width buildings priority. Shifted outer lots share a block
+  // with the inner column and only fit where its building was omitted.
+  const occupiedRows = new Set<string>();
+  const buildLot = ([lotX, z]: readonly number[], index: number) => {
     const infill = landmark && Math.abs(lotX) > 0.4;
     const x = infill ? Math.sign(lotX) * LANDMARK_INFILL_X : lotX;
     if (hasTower && x === 0 && z === 0) return;
@@ -261,6 +264,11 @@ export function getCityBuildingsModel(
     )
       return;
 
+    if (landmark) {
+      const block = Math.sign(x) + ":" + z;
+      if (infill && occupiedRows.has(block)) return;
+      if (x !== 0) occupiedRows.add(block);
+    }
     const floors = tower ? 4 : districtCenter ? 2 : 1;
     if (paired) {
       addBuilding(
@@ -295,7 +303,14 @@ export function getCityBuildingsModel(
         floors,
       );
     }
+  };
+  lots.forEach((lot, index) => {
+    if (!landmark || Math.abs(lot[0]) <= 0.4) buildLot(lot, index);
   });
+  if (landmark)
+    lots.forEach((lot, index) => {
+      if (Math.abs(lot[0]) > 0.4) buildLot(lot, index);
+    });
 
   const shadow = high ? contactShadowPart(contacts) : undefined;
   const lotsMesh = paving.build();

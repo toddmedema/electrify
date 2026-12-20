@@ -6,6 +6,7 @@ export type Setting =
   | "coast"
   | "river"
   | "lake"
+  | "reservoir"
   | "upland"
   | "plains"
   | "forest"
@@ -23,6 +24,13 @@ export function compatible(
       return (
         terrain === "city" &&
         HEX_NEIGHBORS.some((offset) => isCityTerrain(neighborAt(offset)))
+      );
+    case "reservoir":
+      return (
+        (tile.siteKind === "hydro" &&
+          (terrain === "lake" || terrain === "river")) ||
+        terrain === "hills" ||
+        terrain === "mountain"
       );
     case "upland":
       return terrain === "hills" || terrain === "mountain";
@@ -145,7 +153,7 @@ export const landmarkOffsets = new Map<
   ["Dubai", ["offshore", 0, -1]],
   ["Dublin", ["block", -1, 1]],
   ["Durban", ["block", -1, 0]],
-  ["Echo Summit", ["upland", 0, 1]],
+  ["Echo Summit", ["reservoir", 0, 1]],
   ["Edinburgh", ["upland", -1, 1]],
   ["Fairbanks", ["plains", -2, 2]],
   ["Fortaleza", ["block", -2, 2]],

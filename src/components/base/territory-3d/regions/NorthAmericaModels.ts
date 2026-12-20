@@ -119,7 +119,7 @@ function CAMountains(): MapModel {
   return landmark("CAMountains", 0.4, body, lamps);
 }
 const models = [
-  site("CAMountains", "upland", [0, 1], CAMountains, "Echo Summit"),
+  site("CAMountains", "reservoir", [0, 1], CAMountains, "Echo Summit"),
   site("Toronto", "block", [-1, 0], Toronto),
 ];
 export default models;
