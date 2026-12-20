@@ -906,8 +906,7 @@ export const SCENARIOS: ScenarioType[] = [
       },
     ],
     endTitle: "A bigger city, a bigger grid",
-    endMessage:
-      "The data centers are connected. See how your grid handled the demand, and what residents paid for it.",
+    endMessage: "The data centers are connected.",
   },
   {
     id: 107,
@@ -976,8 +975,6 @@ export const SCENARIOS: ScenarioType[] = [
       },
     ],
     endTitle: "After the thaw",
-    endMessage:
-      "The freeze is over. How well did your winter preparations hold up?",
   },
   {
     id: 108,
@@ -1059,8 +1056,6 @@ export const SCENARIOS: ScenarioType[] = [
       },
     ],
     endTitle: "The heat finally breaks",
-    endMessage:
-      "The summer is over. How much backup power did you need when the water ran low?",
   },
   {
     id: 110,
@@ -1124,7 +1119,7 @@ export const SCENARIOS: ScenarioType[] = [
     ],
     endTitle: "After the shutdown",
     endMessage:
-      "Losing your biggest reactor left the rest of the grid to cover the gap. See how your backup plan held up.",
+      "Losing your biggest reactor left the rest of the grid to cover the gap.",
   },
   {
     id: 111,
@@ -1176,8 +1171,7 @@ export const SCENARIOS: ScenarioType[] = [
       },
     ],
     endTitle: "After the wildfire outage",
-    endMessage:
-      "Your main import route lost 90% of its capacity. See how your replacement supply held up.",
+    endMessage: "Your main import route lost 90% of its capacity.",
   },
   {
     id: 113,
@@ -1255,8 +1249,7 @@ export const SCENARIOS: ScenarioType[] = [
       },
     ],
     endTitle: "Five years of breakdowns",
-    endMessage:
-      "New plants took years to build while old ones kept failing. Your results show whether you kept up.",
+    endMessage: "New plants took years to build while old ones kept failing.",
   },
   {
     id: 114,
@@ -1347,8 +1340,7 @@ export const SCENARIOS: ScenarioType[] = [
       },
     ],
     endTitle: "Two dry years",
-    endMessage:
-      "A grid built on one river needed another source of power. Did you find it before the water ran out?",
+    endMessage: "A grid built on one river needed another source of power.",
   },
   {
     id: 115,
@@ -1424,8 +1416,7 @@ export const SCENARIOS: ScenarioType[] = [
       },
     ],
     endTitle: "The monsoon finally arrived",
-    endMessage:
-      "Four summers pushed demand higher and higher. See how your grid handled the peak, and what it cost.",
+    endMessage: "Four summers pushed demand higher and higher.",
   },
   {
     id: 116,
@@ -1434,8 +1425,7 @@ export const SCENARIOS: ScenarioType[] = [
     locationId: "BurlingtonVT",
     location: BURLINGTON,
     summary: "Acquire three competing utilities by December 2014.",
-    threat:
-      "Purchased-power coverage shrinks in 2017 and 2020. Plan replacement supply as you expand.",
+    threat: "Purchased-power coverage shrinks in 2017 and 2020.",
     themes: ["Rapid growth"],
     ownership: "Investor",
     startingYear: 2005,
@@ -1449,8 +1439,6 @@ export const SCENARIOS: ScenarioType[] = [
     facilities: CHAMPLAIN_FACILITIES,
     utilityMarket: ACROSS_THE_VALLEY_MARKET,
     endTitle: "A company across the valley",
-    endMessage:
-      "See what expansion cost and how your larger company performed.",
   },
   CHERNOBYL_SCENARIO,
 ];

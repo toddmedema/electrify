@@ -133,7 +133,7 @@ export const END_OF_ERA_RULES: OfficialScenarioRuleDefinition = {
         id: "aging-warning",
         title: "Aging coal warning",
         message:
-          "In two years, coal plants at least 30 years old will face a temporary output limit. Prepare replacement power.",
+          "In two years, coal plants at least 30 years old will face a temporary output limit.",
         startMonth: 49,
         visibility: "forecast",
       },
@@ -347,8 +347,7 @@ export const HURRICANE_RULES: OfficialScenarioRuleDefinition = {
       {
         id: "outlook",
         title: "2008 hurricane outlook",
-        message:
-          "A hurricane may cut plant output and raise oil prices. Add backup power.",
+        message: "A hurricane may cut plant output and raise oil prices.",
         startMonth: 61,
         visibility: "forecast",
       },
@@ -415,7 +414,7 @@ export const HURRICANE_RULES: OfficialScenarioRuleDefinition = {
       messageByDifficulty: copyByDifficulty(
         HURRICANE_BALANCE,
         (balance, difficulty) =>
-          `A ${balance.severity.toLowerCase()} hurricane in 2008 may cut plant output for ${balance.durationMonths} months and raise oil prices. Add backup power. ${buildLeadTimeHint(difficulty)}`,
+          `A ${balance.severity.toLowerCase()} hurricane in 2008 may cut plant output for ${balance.durationMonths} months and raise oil prices. ${buildLeadTimeHint(difficulty)}`,
       ),
       source: {
         kind: "WORLD_EVENT",
@@ -486,7 +485,7 @@ export const NUCLEAR_TRIP_RULES: OfficialScenarioRuleDefinition = {
         id: "contingency-review",
         title: "Backup-power review",
         message:
-          "Your largest reactor may shut down between July 2026 and January 2027. To see the impact, pause the game, then pause the reactor.",
+          "Your largest reactor may shut down between July 2026 and January 2027.",
         startMonth: 2,
         visibility: "forecast",
       },
@@ -494,7 +493,7 @@ export const NUCLEAR_TRIP_RULES: OfficialScenarioRuleDefinition = {
         id: "trip",
         title: "Grand Nuclear Unit shuts down",
         message:
-          "Your largest generator is offline for the rest of the mission. Replace its power with backup generation and storage.",
+          "Your largest generator is offline for the rest of the mission.",
         startMonth: { from: 31, to: 37 },
         durationMonths: 48,
         visibility: "surprise",
@@ -525,7 +524,7 @@ export const NUCLEAR_TRIP_RULES: OfficialScenarioRuleDefinition = {
       messageByDifficulty: copyByDifficulty(
         HURRICANE_BALANCE,
         () =>
-          "Your largest reactor may shut down between July 2026 and January 2027. To see the impact, pause the game, then pause the reactor.",
+          "Your largest reactor may shut down between July 2026 and January 2027.",
       ),
       source: {
         kind: "WORLD_EVENT",
@@ -562,9 +561,9 @@ export const CALIFORNIA_WILDFIRE_RULES: OfficialScenarioRuleDefinition = {
     events: [
       {
         id: "readiness",
-        title: "Prepare for a northern intertie outage",
+        title: "Northern intertie warning",
         message:
-          "Your existing northern intertie will be limited to 4 MW in January and February 2025. Prepare local supply, storage, or an independent connection.",
+          "Your existing northern intertie will be limited to 4 MW in January and February 2025.",
         startMonth: 2,
         visibility: "surprise",
       },
@@ -572,11 +571,11 @@ export const CALIFORNIA_WILDFIRE_RULES: OfficialScenarioRuleDefinition = {
         id: "outage",
         title: "Northern intertie limited to 4 MW",
         message:
-          "Wildfire has cut the northern intertie to 4 MW through February. Use local supply or an independent connection to cover the gap.",
+          "Wildfire has cut the northern intertie to 4 MW through February.",
         startMonth: 13,
         durationMonths: 2,
         preview:
-          "The northern intertie will be limited to 4 MW through February. Prepare replacement supply.",
+          "The northern intertie will be limited to 4 MW through February.",
         effects: {
           transmissionCapacityLimitsMWByCorridor: {
             [WILDFIRE_CORRIDOR_ID]: WILDFIRE_INTERTIE_CAPACITY_LIMIT_W / 1e6,
@@ -598,7 +597,7 @@ export const CALIFORNIA_WILDFIRE_RULES: OfficialScenarioRuleDefinition = {
       messageByDifficulty: Object.fromEntries(
         DIFFICULTY_IDS.map((difficulty) => [
           difficulty,
-          `Your existing northern intertie will be limited to 4 MW in January and February 2025. Prepare local supply, storage, or an independent connection. ${buildLeadTimeHint(difficulty)}`,
+          `Your existing northern intertie will be limited to 4 MW in January and February 2025. ${buildLeadTimeHint(difficulty)}`,
         ]),
       ) as Record<DifficultyType, string>,
       source: {

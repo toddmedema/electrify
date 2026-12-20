@@ -5,7 +5,6 @@ import {
   continueAfterTutorialNoon,
   openTutorialChapterMenu,
   readTutorialSupplyChart,
-  tutorialGameAtGuide,
   tutorialMap,
 } from "./tutorial-fixture";
 import { reviewScreenshot } from "./review-screenshot";
@@ -23,7 +22,7 @@ const action = (page: Page, name: string) => gameAction(page, name).click();
 const solar = (page: Page) =>
   tutorialMap(page).locator('[data-map-facility="Solar"][data-owned="true"]');
 
-test("a tutorial campaign carries its grid, saves exercises, and restores the chapter checklist", async ({
+test("a tutorial campaign carries its live grid and reopens only the saved chapter", async ({
   page,
 }, testInfo) => {
   test.setTimeout(240000);
@@ -58,9 +57,7 @@ test("a tutorial campaign carries its grid, saves exercises, and restores the ch
 
   // The game menu offers no skip or restart: a chapter advances when it is done.
   await readTutorialSupplyChart(page);
-  if (testInfo.project.use.hasTouch)
-    await page.getByRole("button", { name: "slow speed", exact: true }).click();
-  else await page.keyboard.press("1");
+  await page.getByRole("button", { name: "normal speed", exact: true }).click();
   await continueAfterTutorialNoon(page);
   await completeTutorialSolarDemonstration(page);
   await page.getByRole("button", { name: "fast speed", exact: true }).click();
@@ -121,14 +118,21 @@ test("a tutorial campaign carries its grid, saves exercises, and restores the ch
     .getByRole("button", { name: "Cancel construction", exact: true })
     .click();
   await goal(page, "Build a gas peaker");
-  // Reload can beat the paused campaign’s 500 ms autosave. Wait for the rewound checkpoint.
-  await tutorialGameAtGuide(page, TUTORIAL_PEAKER);
+  // Reload restarts Chapter 2, not its previous step or its live carried grid.
   await page.reload();
   await page
     .getByRole("button", { name: "Resume tutorial", exact: true })
     .click();
-  await goal(page, "Build a gas peaker");
+  await expect(hud(page)).toContainText("Chapter 2: Generators");
+  await goal(page, "Open Build");
+  await reviewScreenshot(hud(page), {
+    path: testInfo.outputPath("resumed-chapter-2.png"),
+    animations: "disabled",
+  });
+  await expect(solar(page)).toHaveCount(0);
+  await expect(clock).not.toHaveAttribute("data-game-minute", handoffMinute!);
   await action(page, "Build");
+  await goal(page, "Build a gas peaker");
   await buildTutorialProject(page, "Natural Gas Peaker", {
     siteCue: "absent",
     guide: TUTORIAL_PEAKER,
@@ -149,14 +153,8 @@ test("a tutorial campaign carries its grid, saves exercises, and restores the ch
   await expect(solar(page)).toHaveCount(0);
   await openTutorialChapterMenu(page, "Practice on your grid");
   await expect(hud(page)).toHaveCount(0);
-  // Practice restores the grid the chapter left: the carried-forward chapter one solar plus
-  // the one built in chapter two.
-  await expect(solar(page)).toHaveCount(2);
-  await expect(
-    tutorialMap(page).locator(
-      `[data-map-facility="Solar"][data-map-target="${startingSite}"]`,
-    ),
-  ).toHaveCount(1);
+  // Practice still restores the live chapter-two grid, not the grid lost on reload.
+  await expect(solar(page)).toHaveCount(1);
 
   await page.reload();
   await page
@@ -164,7 +162,14 @@ test("a tutorial campaign carries its grid, saves exercises, and restores the ch
     .click();
   await expect(hud(page)).toContainText("Chapter 3: Storage");
   await expect(solar(page)).toHaveCount(0);
-  await openTutorialChapterMenu(page, "Earlier chapters");
+  await page.getByRole("button", { name: "menu", exact: true }).click();
+  await expect(
+    page.getByRole("button", { name: "Practice on your grid", exact: true }),
+  ).toHaveCount(0);
+  await page
+    .getByRole("dialog", { name: "Game menu" })
+    .getByRole("button", { name: "Earlier chapters", exact: true })
+    .click();
   const review = page.getByRole("dialog", { name: "Earlier chapters" });
   await review.getByText("Chapter 1: Electricity").click();
   await expect(

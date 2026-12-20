@@ -54,8 +54,8 @@ doesn't count. See [repair verification](docs/development-workflow.md#checks-bef
 
 `src/data/RunCompatibility.json` is a generated, git-ignored identity of the game reducer's
 runtime dependency graph and shipped data. Type-only, comment, and formatting changes leave
-official-run compatibility intact. Co-op also uses a broad source/data/lockfile identity. The npm
-entry points for `start`, `build`, `test*`, `sim`, and `typecheck` regenerate the manifest. Never
+official-run compatibility intact. Co-op also tracks its transport, workers, checkpoint code and
+their runtime dependencies. The npm entry points for `start`, `build`, `test*`, `sim`, and `typecheck` regenerate the manifest. Never
 commit or merge it. Run `npm run compatibility:generate` by hand only if your editor needs the
 missing file. See [run compatibility](docs/run-compatibility.md) for scope.
 
@@ -127,8 +127,8 @@ Examples:
 - `src/components/views/` contains screens with adjacent `*Container.tsx` Redux wiring; reusable
   UI and charts live in `src/components/base/`. `Compositor.tsx` selects the current screen from
   card-navigation state.
-- Save structure changes increment the version in `src/SaveSchema.ts`. Validate decoded
-  current-format payloads before use. Cover malformed and unsupported schema rejection,
+- Incompatible save structure or meaning changes increment the version in `src/SaveSchema.ts`.
+  Validate decoded current-format payloads before use. Cover malformed and unsupported rejection,
   current-format round trips and deterministic resumed simulation (`docs/saves.md`).
 - `src/testing/Simulator.tsx` drives the real reducer, not a second model. Add economic invariants
   to `src/testing/Invariants.tsx`; do not duplicate game formulas in the simulator.

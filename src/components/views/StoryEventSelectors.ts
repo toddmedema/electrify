@@ -6,7 +6,6 @@ import {
 } from "../../helpers/UtilityMarket";
 import { utilityPlanning } from "../../helpers/UtilityPlanning";
 import {
-  agreementSigningEndMinute,
   agreementUtilities,
   connectionAgreements,
   utilityOwnedAt,
@@ -102,11 +101,7 @@ function upcomingUtilityEvents(game: GameType): UpcomingStoryEventType[] {
           ? `${source.name} will end`
           : `${source.name} will fall to ${formatWatts(source.nominalW * source.deliverability)} deliverable`,
       )
-      .join(". ")}. ${
-      change.year === market.contractEndYear
-        ? `If you keep playing, build replacement supply or sign a trade that starts before January ${market.contractEndYear}.`
-        : "Build replacement supply or look for offers in Trade."
-    }`,
+      .join(". ")}.`,
     concept: "forecast",
     importance: "NOTABLE",
     actionTarget: { card: "INSIGHTS", layer: "SUPPLY_DEMAND" },
@@ -128,11 +123,7 @@ function upcomingUtilityEvents(game: GameType): UpcomingStoryEventType[] {
           message:
             phase === "start"
               ? `Your signed trade will start delivering up to ${formatWatts(source.nominalW * source.deliverability)}.`
-              : `Your signed trade for up to ${formatWatts(source.nominalW * source.deliverability)} will end. ${
-                  source.endMinute < agreementSigningEndMinute(market)
-                    ? "Build replacement supply or look for offers in Trade."
-                    : "Plan enough generation to cover the lost supply."
-                }`,
+              : `Your signed trade for up to ${formatWatts(source.nominalW * source.deliverability)} will end.`,
           concept: phase === "start" ? "supply" : "forecast",
           importance: "NOTABLE",
           actionTarget: { card: "INSIGHTS", layer: "SUPPLY_DEMAND" },

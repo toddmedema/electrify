@@ -1,4 +1,4 @@
-import type { Icon } from "@phosphor-icons/react/dist/lib/types";
+import type { Icon, IconWeight } from "@phosphor-icons/react/dist/lib/types";
 import AppIcon from "./AppIcon";
 import { BankIcon } from "@phosphor-icons/react/dist/csr/Bank";
 import { CurrencyDollarIcon } from "@phosphor-icons/react/dist/csr/CurrencyDollar";
@@ -120,6 +120,7 @@ const IMG_SIZES = { small: 20, medium: 24, large: 35 };
 
 export interface ConceptIconProps {
   concept: ConceptNameType;
+  weight?: IconWeight;
   fontSize?: "small" | "medium" | "large";
   style?: React.CSSProperties;
   className?: string;
@@ -135,6 +136,7 @@ export interface ConceptIconProps {
 
 export default function ConceptIcon({
   concept,
+  weight = concept === "supply" ? "fill" : undefined,
   fontSize = "medium",
   style,
   className,
@@ -167,7 +169,7 @@ export default function ConceptIcon({
   return (
     <AppIcon
       glyph={glyph}
-      weight={concept === "supply" ? "fill" : undefined}
+      weight={weight}
       className={classes}
       {...a11y}
       data-concept={concept}

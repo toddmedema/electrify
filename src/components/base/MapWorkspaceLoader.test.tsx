@@ -114,7 +114,7 @@ it("retries failed or incomplete downloads and shares the first complete catalog
     );
     await loadMapWorkspace();
     expect(download).toHaveBeenCalledTimes(7);
-    expect(Object.keys(details)).toHaveLength(117);
+    expect(Object.keys(details)).toHaveLength(114);
     for (const [id, value] of Object.entries(details))
       expect(scenarioEventCopy(id)).toEqual(value);
     expect(scenarioEventCopy("constructor")).toBeUndefined();

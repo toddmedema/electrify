@@ -24,24 +24,14 @@ export { SaveRepositoryError } from "./SaveModel";
 export const SAVE_DATABASE_NAME = "electrify-saves";
 export const SAVE_DATABASE_VERSION = 2;
 export const SAVE_LEASE_MS = 30_000;
-const TUTORIAL_CAMPAIGN_KEY = "tutorial-campaign";
+// Keep former full-board records at their original key; this is not a migration.
+export const TUTORIAL_CHAPTER_KEY = "tutorial-chapter";
 const TUTORIAL_CAMPAIGN_CONFLICT =
   "Tutorial progress changed in another window. From the main menu, select Tutorial or Resume tutorial.";
 
-export interface StoredTutorialCampaign {
-  revision: number;
-  current: unknown;
-  opening: unknown;
-  teachingGrid?: unknown;
-  discarded?: never;
-}
-
-type TutorialCampaignRecord =
-  StoredTutorialCampaign | { revision: number; discarded: true };
-
-type TutorialCampaignEntry = {
-  key: typeof TUTORIAL_CAMPAIGN_KEY;
-  value: TutorialCampaignRecord;
+type TutorialChapterEntry = {
+  key: typeof TUTORIAL_CHAPTER_KEY;
+  value: unknown;
 };
 
 interface SessionRecord {
@@ -528,74 +518,50 @@ export class SaveRepository {
     });
   }
 
-  readTutorialCampaign(): Promise<TutorialCampaignRecord | undefined> {
+  readTutorialChapter(): Promise<unknown> {
     return this.transaction(["sync"], "readonly", (tx, done, request) =>
       request(
-        tx.objectStore("sync").get(TUTORIAL_CAMPAIGN_KEY),
-        (entry: TutorialCampaignEntry | undefined) => done(entry?.value),
+        tx.objectStore("sync").get(TUTORIAL_CHAPTER_KEY),
+        (entry: TutorialChapterEntry | undefined) => done(entry?.value),
       ),
     );
   }
 
-  async discardTutorialCampaign(revision: number): Promise<void> {
+  /** The stable chapter ID is the only stored tutorial progress. */
+  async writeTutorialChapter(
+    previous: unknown,
+    chapterId: number,
+  ): Promise<void> {
+    if (!Number.isSafeInteger(chapterId) || chapterId < 0)
+      throw new SaveRepositoryError(
+        "invalid",
+        "This tutorial chapter is unavailable.",
+      );
     await this.transaction<void>(["sync"], "readwrite", (tx, done, request) => {
       const sync = tx.objectStore("sync");
       request(
-        sync.get(TUTORIAL_CAMPAIGN_KEY),
-        (entry?: TutorialCampaignEntry) => {
+        sync.get(TUTORIAL_CHAPTER_KEY),
+        (entry: TutorialChapterEntry | undefined) => {
+          const current = entry?.value;
+          // Only numbers are valid progress. A confirmed restart may replace malformed
+          // data, but not an otherwise valid chapter selected in another window.
           if (
-            !entry?.value ||
-            entry.value.discarded ||
-            !Object.is(entry.value.revision, revision)
+            !Object.is(current, previous) &&
+            (typeof current === "number" ||
+              typeof previous === "number" ||
+              current === undefined ||
+              previous === undefined)
           )
             throw new SaveRepositoryError(
               "conflict",
               TUTORIAL_CAMPAIGN_CONFLICT,
             );
-          // Retain the revision fence so a stale writer cannot reuse a discarded revision.
-          const next =
-            Number.isSafeInteger(revision) &&
-            revision > 0 &&
-            revision < Number.MAX_SAFE_INTEGER - 1
-              ? revision + 1
-              : 1;
-          sync.put({
-            key: TUTORIAL_CAMPAIGN_KEY,
-            value: { revision: next, discarded: true },
-          });
+          sync.put({ key: TUTORIAL_CHAPTER_KEY, value: chapterId });
           done(undefined);
         },
       );
     });
     this.changed();
-  }
-
-  async writeTutorialCampaign(
-    revision: number,
-    checkpoint: Omit<StoredTutorialCampaign, "revision">,
-  ): Promise<number> {
-    const next = await this.transaction<number>(
-      ["sync"],
-      "readwrite",
-      (tx, done, request) => {
-        const sync = tx.objectStore("sync");
-        request(
-          sync.get(TUTORIAL_CAMPAIGN_KEY),
-          (entry: TutorialCampaignEntry | undefined) => {
-            if ((entry?.value?.revision ?? 0) !== revision)
-              throw new SaveRepositoryError(
-                "conflict",
-                TUTORIAL_CAMPAIGN_CONFLICT,
-              );
-            const value = { ...checkpoint, revision: revision + 1 };
-            sync.put({ key: TUTORIAL_CAMPAIGN_KEY, value });
-            done(value.revision);
-          },
-        );
-      },
-    );
-    this.changed();
-    return next;
   }
 
   private summary(

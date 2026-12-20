@@ -126,9 +126,8 @@ test("Valley Events warns about the final inherited supply cutoff @phone", async
     exact: true,
   });
   await expect(upcoming.getByText("Expected Jan 2025")).toBeVisible();
-  await expect(upcoming.getByText(/Québec hydro will end/)).toBeVisible();
   await expect(
-    upcoming.getByText(/trade that starts before January 2025/),
+    upcoming.getByText("Québec hydro will end.", { exact: true }),
   ).toBeVisible();
   await expect(
     page

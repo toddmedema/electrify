@@ -27,6 +27,28 @@ test.each([
   );
 });
 
+test("web releases use co-op rules rather than the build timestamp when available", async () => {
+  const rules = manifest.multiplayerCompatibilityId;
+  fetchRelease.mockResolvedValueOnce({
+    ok: true,
+    json: async () => ({
+      version: "01jan27-0000",
+      multiplayerCompatibilityId: rules,
+    }),
+  });
+  fetchRelease.mockResolvedValueOnce({
+    ok: true,
+    json: async () => ({
+      version: "31dec26-2359",
+      multiplayerCompatibilityId: rules.replace(/.$/, (last) =>
+        last === "a" ? "b" : "a",
+      ),
+    }),
+  });
+  await expect(multiplayerUpdateRequired(false)).resolves.toBe(false);
+  await expect(multiplayerUpdateRequired(false)).resolves.toBe(true);
+});
+
 test("checks Steam cross-play rules independently of when the depot was built", async () => {
   const rules = manifest.multiplayerCompatibilityId;
   fetchRelease.mockResolvedValueOnce({

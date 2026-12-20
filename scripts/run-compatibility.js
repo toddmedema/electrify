@@ -48,7 +48,7 @@ function readInput(file) {
   };
 }
 
-// Co-op also compares tutorial presentation formerly embedded in the scenario source.
+// Keep a broad source identity for diagnostics, not multiplayer acceptance.
 const sourceFiles = [
   "src/data",
   "src/helpers",
@@ -84,8 +84,6 @@ for (const file of sourceInputs) {
   }
 }
 
-const externalPackages = new Set();
-const runtimeInputs = new Map();
 const packageName = (specifier) =>
   specifier
     .split("/")
@@ -93,7 +91,9 @@ const packageName = (specifier) =>
     .join("/");
 const printer = ts.createPrinter({ removeComments: true });
 
+const runtimeSourceCache = new Map();
 function runtimeSource(file) {
+  if (runtimeSourceCache.has(file)) return runtimeSourceCache.get(file);
   const { content } = readInput(file);
   const result = ts.transpileModule(content.toString("utf8"), {
     fileName: file,
@@ -131,10 +131,13 @@ function runtimeSource(file) {
   ]);
   const canonical = printer.printFile(transformed.transformed[0]);
   transformed.dispose();
-  return { parsed, canonical };
+  const source = { parsed, canonical };
+  runtimeSourceCache.set(file, source);
+  return source;
 }
 
-function followImport(from, specifier) {
+function followImport(from, specifier, graph) {
+  const { native, externalPackages } = graph;
   if (!specifier.startsWith(".")) {
     if (!builtinModules.includes(specifier) && !specifier.startsWith("node:"))
       externalPackages.add(packageName(specifier));
@@ -146,8 +149,10 @@ function followImport(from, specifier) {
   // Runtime integrity readers import this generated output. Bootstrap without requiring an
   // existing manifest, and never feed its previous contents back into its own identity.
   if (base === output) return;
-  if (!base.startsWith("src/"))
-    throw new Error(`Simulation import leaves src: ${from}: ${specifier}`);
+  if (!base.startsWith("src/") && !(native && base.startsWith("electron/")))
+    throw new Error(
+      `Simulation import leaves its runtime directories: ${from}: ${specifier}`,
+    );
   const file = [
     base,
     ...[
@@ -169,10 +174,11 @@ function followImport(from, specifier) {
   );
   if (!file)
     throw new Error(`Unresolved simulation import: ${from}: ${specifier}`);
-  visitRuntime(file);
+  visitRuntime(file, graph);
 }
 
-function visitRuntime(file) {
+function visitRuntime(file, graph) {
+  const { native, runtimeInputs } = graph;
   if (file === output || runtimeInputs.has(file)) return;
   if (file.endsWith(".json")) {
     runtimeInputs.set(
@@ -190,26 +196,56 @@ function visitRuntime(file) {
       (ts.isImportDeclaration(node) || ts.isExportDeclaration(node)) &&
       node.moduleSpecifier
     ) {
-      followImport(file, node.moduleSpecifier.text);
+      followImport(file, node.moduleSpecifier.text, graph);
     } else if (
       ts.isCallExpression(node) &&
       (node.expression.kind === ts.SyntaxKind.ImportKeyword ||
         (ts.isIdentifier(node.expression) &&
-          node.expression.text === "require"))
+          node.expression.text === "require") ||
+        (native &&
+          ts.isPropertyAccessExpression(node.expression) &&
+          ts.isIdentifier(node.expression.expression) &&
+          node.expression.expression.text === "require" &&
+          node.expression.name.text === "resolve"))
     ) {
       const argument = node.arguments[0];
+      // The Steam binding path selects a platform-specific binary from this package.
+      if (
+        file === "electron/steam-native.cjs" &&
+        ts.isIdentifier(node.expression) &&
+        argument &&
+        ts.isCallExpression(argument) &&
+        ts.isIdentifier(argument.expression) &&
+        argument.expression.text === "nativeBindingPath"
+      ) {
+        graph.externalPackages.add("steamworks.js");
+        return;
+      }
       if (!argument || !ts.isStringLiteral(argument))
         throw new Error(
           `Nonliteral simulation import in ${file}; declare its dependencies explicitly`,
         );
-      followImport(file, argument.text);
+      followImport(file, argument.text, graph);
     }
     ts.forEachChild(node, visit);
   };
   visit(parsed);
 }
 
-visitRuntime("src/reducers/Game.tsx");
+function runtimeGraph(entries, native = false) {
+  const graph = {
+    runtimeInputs: new Map(),
+    externalPackages: new Set(),
+    native,
+  };
+  for (const entry of entries) visitRuntime(entry, graph);
+  return graph;
+}
+
+const { runtimeInputs, externalPackages } = runtimeGraph([
+  "src/reducers/Game.tsx",
+]);
+
 for (const file of [...runtimeInputs.keys()].sort()) {
   if (!sourceInputs.includes(file))
     sourceDigest.update(`${file}\0${readInput(file).inputDigest}\n`);
@@ -225,8 +261,7 @@ const lock = JSON.parse(
 const packages = lock.packages;
 if (!packages || lock.lockfileVersion < 2)
   throw new Error("Simulation compatibility requires a packages lockfile");
-const runtimePackages = new Map();
-function followPackage(name, from = "", optional = false) {
+function followPackage(runtimePackages, name, from = "", optional = false) {
   // Published @types dependencies describe APIs; their declarations are erased above. A direct
   // runtime import is still recorded, so a new executable use cannot disappear into this rule.
   if (from && name.startsWith("@types/")) return;
@@ -255,26 +290,37 @@ function followPackage(name, from = "", optional = false) {
     integrity: entry.integrity,
   });
   for (const dependency of Object.keys(entry.dependencies || {}).sort())
-    followPackage(dependency, key, !!entry.optionalDependencies?.[dependency]);
+    followPackage(
+      runtimePackages,
+      dependency,
+      key,
+      !!entry.optionalDependencies?.[dependency],
+    );
   for (const dependency of Object.keys(entry.optionalDependencies || {}).sort())
-    followPackage(dependency, key, true);
+    followPackage(runtimePackages, dependency, key, true);
   for (const dependency of Object.keys(entry.peerDependencies || {}).sort())
     followPackage(
+      runtimePackages,
       dependency,
       key,
       !!entry.peerDependenciesMeta?.[dependency]?.optional,
     );
 }
-for (const name of [...externalPackages].sort()) followPackage(name);
+function hashRuntime(digest, runtimeInputs, externalPackages) {
+  for (const file of [...runtimeInputs.keys()].sort())
+    digest.update(
+      `${file}\0${crypto.createHash("sha256").update(runtimeInputs.get(file)).digest("hex")}\n`,
+    );
+  const runtimePackages = new Map();
+  for (const name of [...externalPackages].sort())
+    followPackage(runtimePackages, name);
+  for (const name of [...runtimePackages.keys()].sort())
+    digest.update(`${name}\0${JSON.stringify(runtimePackages.get(name))}\n`);
+}
 
 const digest = crypto.createHash("sha256");
 digest.update(`electrify-rules:${rulesRevision}\n`);
-for (const file of [...runtimeInputs.keys()].sort())
-  digest.update(
-    `${file}\0${crypto.createHash("sha256").update(runtimeInputs.get(file)).digest("hex")}\n`,
-  );
-for (const name of [...runtimePackages.keys()].sort())
-  digest.update(`${name}\0${JSON.stringify(runtimePackages.get(name))}\n`);
+hashRuntime(digest, runtimeInputs, externalPackages);
 for (const file of dataFiles.sort())
   digest.update(`${file}\0${readInput(file).inputDigest}\n`);
 const compatibilityId = `rules-${rulesRevision}-${digest.digest("hex")}`;
@@ -295,16 +341,33 @@ const modRuntimeId = `mod-${rulesRevision}-${modDigest.digest("hex")}`;
 // Steam leaderboards are named after compatibilityId, so co-op transport and interface edits must
 // not move it. Co-op lobbies and shared saves also require the same co-op code on every peer.
 const multiplayerDigest = crypto.createHash("sha256");
-multiplayerDigest.update(`${sourceId}\n${compatibilityId}\n${modRuntimeId}\n`);
-for (const file of [
-  ...filesUnder("src/multiplayer").filter(productionSource),
+multiplayerDigest.update(
+  `electrify-coop-runtime:v1\n${compatibilityId}\n${modRuntimeId}\n`,
+);
+const multiplayerFiles = filesUnder("src/multiplayer").filter(
+  (file) => productionSource(file) && !file.endsWith(".d.ts"),
+);
+const multiplayerEntries = [
+  ...multiplayerFiles.filter((file) => !file.endsWith(".tsx")),
   "src/workers/Multiplayer.worker.ts",
   "src/workers/MultiplayerReplica.worker.ts",
   "electron/steam-multiplayer.cjs",
   "electron/coop-codec.cjs",
-].sort()) {
-  multiplayerDigest.update(`${file}\0${readInput(file).inputDigest}\n`);
-}
+  "electron/crossplay-api.cjs",
+  "electron/steam-crossplay.cjs",
+  "electron/local-coop-save-client.cjs",
+  "electron/local-coop-save-process.cjs",
+];
+const multiplayer = runtimeGraph(multiplayerEntries, true);
+// Keep the co-op views themselves in the identity: some own session wiring. Don't walk
+// their presentation dependencies, which reach the rest of the application via React.
+for (const file of multiplayerFiles.filter((file) => file.endsWith(".tsx")))
+  multiplayer.runtimeInputs.set(file, runtimeSource(file).canonical);
+hashRuntime(
+  multiplayerDigest,
+  multiplayer.runtimeInputs,
+  multiplayer.externalPackages,
+);
 const manifest = {
   rulesRevision,
   sourceId,
