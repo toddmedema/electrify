@@ -4,6 +4,32 @@ import { DIFFICULTY_STORAGE_KEY } from "./difficulty-fixture";
 import { readSavedGame } from "./save-fixture";
 import type { ChallengeInvitation } from "../src/Types";
 
+test("Game details keeps even space between the briefing, setup and scores", async ({
+  page,
+}) => {
+  await page.goto("/?scenario=111");
+  const start = page.getByRole("button", { name: "Start game", exact: true });
+  await expect(start).toBeVisible();
+  await expect(page.locator("#leaderboard-title")).toBeAttached();
+  await page.evaluate(() => document.fonts.ready);
+  const gaps = await page
+    .locator(
+      ".scenarioHero, .scenarioWatchOut, .scenarioGoals, .difficultyPicker, .utilityPickers, #leaderboard-title",
+    )
+    .evaluateAll((sections) => {
+      const boxes = sections.map((section) => section.getBoundingClientRect());
+      return boxes.slice(1).map((box, i) => box.top - boxes[i].bottom);
+    });
+  const width = page.viewportSize()!.width;
+  if (width >= 900) {
+    expect(gaps).toHaveLength(5);
+    expect(Math.max(...gaps) - Math.min(...gaps)).toBeLessThanOrEqual(1);
+    expect(Math.min(...gaps)).toBeGreaterThan(16);
+  } else {
+    await expect(start).toBeInViewport({ ratio: 1 });
+  }
+});
+
 for (const theme of ["dark"] as const) {
   test(`locked levels explain their requirements and react to progress in ${theme}`, async ({
     page,
