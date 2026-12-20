@@ -1,27 +1,17 @@
-// Freeze the seasons that were active when runs began recording their own version.
-// Never change this fallback when a scenario moves to a new competitive season.
-function initialScoreVersionForScenario(scenarioId) {
+// The lifetime-rate targets changed only for Heatwave + Drought and Wildfire Emergency.
+// Steam also partitions each version by run compatibility.
+function scoreVersionForScenario(scenarioId) {
   return scenarioId === 108 || scenarioId === 111 ? 3 : 2;
 }
 
-const newerSeasons = {};
-
-function scoreVersionForScenario(scenarioId) {
-  return newerSeasons[scenarioId] ?? initialScoreVersionForScenario(scenarioId);
-}
-
-// Completed saves and offline Steam scores may still name a previous season.
+// Completed saves and offline Steam submissions keep their original board identity.
 function isSupportedScoreVersion(scenarioId, version) {
   return (
     version === undefined ||
-    (Number.isSafeInteger(version) &&
-      version >= 1 &&
-      version <= scoreVersionForScenario(scenarioId))
+    version === 1 ||
+    version === 2 ||
+    version === scoreVersionForScenario(scenarioId)
   );
 }
 
-module.exports = {
-  initialScoreVersionForScenario,
-  scoreVersionForScenario,
-  isSupportedScoreVersion,
-};
+module.exports = { scoreVersionForScenario, isSupportedScoreVersion };

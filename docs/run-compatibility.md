@@ -84,44 +84,34 @@ The manifest represents the data shipped with this build. Deployment must publis
 application code and its matching `public/data` together; it must not replace
 simulation data independently under an already-published build.
 
-Competitive scoring selects a version per scenario, independently of app build metadata.
-Heatwave + Drought (108) and Wildfire Emergency (111) use version 3 for their revised
-lifetime-rate targets. All other ranked missions keep version 2. Both versions combine
-separately rounded supply and blackout points into Service, omit investor customer points
-and rank only completed missions.
-
-Firebase board and rank queries require the scenario's current score version and a completed
-outcome. Profile bests use `v<version>:<scenarioId>` keys. Old scores, bests and recorded
-breakdowns retain their original identities and totals. Completing an unfinished save uses
-the current simulation and score rules.
-
-Production deploys Firestore rules and indexes before the web client. Existing versioned
-indexes serve both formulas. Older clients may still submit v2 or unversioned scores.
-The rules allow v3 only on 108 and 111 and require integer points for those rows.
-
-Steam board names include both the score version and a digest of the run compatibility ID.
-A change in simulation compatibility can select a different Steam board across builds even
-when a mission keeps its v2 prefix. Pending submissions retain their original challenge ID
-and version, including legacy v1 boards. Both v2 and v3 require a completed outcome.
-No score migration or deletion is needed.
-
 ## Competitive leaderboard seasons
 
-Web and Steam use the same explicit score season per scenario and difficulty.
-Advance only the affected scenario in `src/helpers/ScoreVersion.js` when its
-opening conditions or scoring rules make new runs incomparable to old ones.
-Deploy the corresponding Firestore write rule before the new season starts.
-App versions, solo save formats, and simulation or co-op fingerprints do not
-choose the current leaderboard.
+Web and Steam select a score season per scenario and difficulty, independent
+of app, save, or simulation versions. Heatwave + Drought (108) and Wildfire
+Emergency (111) use version 3 for their revised lifetime-rate targets. Other
+ranked missions currently keep version 2. Both versions combine separately
+rounded supply and blackout points into Service, omit investor customer points,
+and rank only completed missions.
 
-Runs keep their start season through save and resume. Saves without a start
-season use the fixed pre-cutover values, never the current selector. An older
-season's run can still finish and get completion credit but cannot submit to,
-rank on, or set a personal best for the new board. Historical scores stay on
-their previous boards.
+New solo runs save their start season. Old saves without a stamp use the frozen
+pre-cutover seasons in `src/helpers/ScoreVersion.js`, not the active selector.
+Runs from a previous season can still finish and earn completion credit, but
+cannot post to, rank on, or set a best on the new board. Historic scores and
+bests stay in place. Profile bests use `v<version>:<scenarioId>` keys.
 
-Steam retains the physical board namespace from release source `ee3dfea2` for
-the pre-cutover seasons. New seasons use a fixed namespace, distinct by scenario,
-difficulty and score version. Older names and queued submissions are left
-untouched; scores from earlier Steam runtime fingerprints aren't copied. The
-cutover key was verified from the release source, not on a published Steam depot.
+When a scenario changes enough that scores are no longer comparable, advance
+only its active season in `src/helpers/ScoreSeason.js`. Admit that season in the
+completed-save and native validator shared by `src/helpers/ScoreVersion.js`, but
+do not change its pre-stamp season defaults. Deploy the corresponding Firestore
+write rule before the client starts the season. Firebase reads filter by the
+active version and completed outcome; existing indexes serve all seasons.
+Firestore already accepts v3 integer scores for 108, 111 and 116, but 116 stays
+on v2 until its starting fleet changes. Old clients can still submit v2 or
+unversioned scores.
+
+Steam uses the physical board namespace computed for release source `ee3dfea2`
+for the pre-cutover seasons. Future seasons use a fixed namespace distinct by
+scenario, difficulty and score version. Older board names and queued
+submissions retain their original destinations; scores from other Steam
+fingerprints aren't copied. The retained namespace was verified against
+release source, not a published Steam depot.

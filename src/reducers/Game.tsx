@@ -402,10 +402,8 @@ import {
   FINANCES_TUTORIAL_ID,
   getScenario,
   getTutorialStep,
-  isRankedScenarioId,
   SCENARIOS,
 } from "../data/Scenarios";
-import { scoreVersionForScenario } from "../helpers/ScoreVersion";
 import {
   start,
   loaded,
@@ -1655,7 +1653,6 @@ export const gameSlice = createSlice({
         objectiveProgress: _objectiveProgress,
         campaign: _campaign,
         rulesChanged: _rulesChanged,
-        scoreVersionAtStart: _scoreVersionAtStart,
         ...payload
       } = action.payload;
       if (
@@ -1746,13 +1743,6 @@ export const gameSlice = createSlice({
         throw new Error(
           "This mod's runtime snapshot is invalid. Reimport a valid package before playing.",
         );
-      const scoreScenario = isLegacyCampaignScenario(scenario.id)
-        ? LEGACY_CAMPAIGN_ID
-        : scenario.id;
-      state.scoreVersionAtStart =
-        !state.multiplayer && isRankedScenarioId(scoreScenario)
-          ? scoreVersionForScenario(scoreScenario)
-          : undefined;
       const canonicalIdentity = captureRunIdentity(
         scenario,
         state.seed,
@@ -2387,7 +2377,6 @@ export const gameSlice = createSlice({
       state.runIdentity = undefined;
       state.challenge = undefined;
       delete state.rulesChanged;
-      delete state.scoreVersionAtStart;
       state.scenarioId = action.payload;
       // An empty timeline is how the loading screen tells a new game from a resumed one, so make
       // that true by construction rather than by whichever paths happen to lead here

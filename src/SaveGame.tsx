@@ -261,12 +261,6 @@ export function parseSave(
   if (typeof game !== "object" || game === null) {
     return null;
   }
-  if (
-    game.scoreVersionAtStart !== undefined &&
-    (!Number.isSafeInteger(game.scoreVersionAtStart) ||
-      game.scoreVersionAtStart < 2)
-  )
-    return null;
   // Shared grids are restored only as a validated whole world, never as a solo import.
   if (game.multiplayer) return null;
   // A present comparison month needs a valid price for every priced fuel.

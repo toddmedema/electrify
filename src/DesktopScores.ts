@@ -1,11 +1,11 @@
 import { getDesktop } from "./Desktop";
 import { APP_VERSION } from "./AppVersion";
 import type { DifficultyType, ScoreType, VictoryType, UserType } from "./Types";
-import { competitiveBestKey } from "./helpers/Scoring";
+import { competitiveBestKey } from "./helpers/CompetitiveBests";
 import {
   initialScoreVersionForScenario,
   scoreVersionForScenario,
-} from "./helpers/ScoreVersion";
+} from "./helpers/ScoreSeason";
 import type { SaveRepository } from "./SaveRepository";
 import { isRankedScenarioId } from "./data/Scenarios";
 import { Timestamp } from "firebase/firestore";

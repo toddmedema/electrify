@@ -10,7 +10,7 @@ import {
 } from "firebase/firestore";
 import { getDb } from "./Globals";
 import { isDesktopApp } from "./Desktop";
-import { scoreVersionForScenario } from "./helpers/ScoreVersion";
+import { scoreVersionForScenario } from "./helpers/ScoreSeason";
 import type { DifficultyType, ScoreType } from "./Types";
 
 /** A ten-minute visit-to-visit cache, including successful empty boards. */

@@ -9,7 +9,16 @@ import { getPlayedScenarioIds } from "../LocalStorage";
 import { createGame } from "../testing/Simulator";
 import { parseSave, serializeSave } from "../SaveGame";
 import { SAVE_SCHEMA_VERSION } from "../SaveSchema";
-import { hasChronicBlackouts, quit, tickState } from "./Game";
+import { parseSavedRunResult } from "../SaveModel";
+import { createLiveGameReducer } from "../LiveGameReducer";
+import {
+  hasChronicBlackouts,
+  initGame,
+  quit,
+  resume,
+  start,
+  tickState,
+} from "./Game";
 import { TICKS_PER_MONTH } from "../Constants";
 import {
   GameType,
@@ -48,24 +57,52 @@ describe("ending a scenario from inside the reducer", () => {
     jest.useRealTimers();
   });
 
+  it("records the active season during live solo initialization, not resume", () => {
+    const scenario = SCENARIOS.find((item) => item.id === 108)!;
+    const fixture = createGame({
+      scenarioId: scenario.id,
+      difficulty: "Intern",
+    });
+    const live = createLiveGameReducer();
+    const fresh = live(
+      live(undefined, start(scenario.id)),
+      initGame({
+        facilities: scenario.facilities,
+        cash: scenario.cash,
+        customers: fixture.customers,
+        location: fixture.location,
+      }),
+    );
+    expect(fresh.scoreVersionAtStart).toBe(3);
+    const resumed = live(fresh, resume({ ...fresh, scoreVersionAtStart: 2 }));
+    expect(resumed.scoreVersionAtStart).toBe(2);
+    expect(live(resumed, start(101)).scoreVersionAtStart).toBeUndefined();
+  });
+
   it.each([
-    [108, 2, false],
-    [108, 3, true],
-    [101, 2, true],
+    [108, 2, 2, false],
+    [108, 3, 3, true],
+    [108, undefined, 3, true],
+    [108, 4, undefined, false],
+    [101, 3, undefined, false],
+    [101, 2, 2, true],
   ] as const)(
-    "keeps saved scenario %i season %i on its own scoring path",
-    (scenarioId, scoreVersion, publishes) => {
+    "finishes saved scenario %i from start season %i without misclassifying its score",
+    (scenarioId, started, scoreVersion, publishes) => {
       store.dispatch(quit());
       const game = createGame({ scenarioId, difficulty: "Intern" });
-      expect(game.scoreVersionAtStart).toBe(scenarioId === 108 ? 3 : 2);
-      const raw = JSON.parse(JSON.stringify(serializeSave(game)));
-      raw.game.scoreVersionAtStart = scoreVersion;
-      // The normal carry-forward path strips the shared rules hash, not the
+      const raw = JSON.parse(
+        JSON.stringify(
+          serializeSave({ ...game, scoreVersionAtStart: started }),
+        ),
+      );
+      // The ordinary carry-forward path strips the shared rules hash, not the
       // separate start-time score version.
       raw.game.runIdentity.compatibilityId = `rules-1-${"0".repeat(64)}`;
       const restored = parseSave(raw);
-      expect(restored?.game.runIdentity).toBeUndefined();
-      expect(restored?.game.scoreVersionAtStart).toBe(scoreVersion);
+      expect(restored).not.toBeNull();
+      expect(restored!.game.runIdentity).toBeUndefined();
+      expect(restored!.game.scoreVersionAtStart).toBe(started);
       const submit = jest
         .spyOn(runEffects, "submitHighscore")
         .mockImplementation(() => {});
@@ -78,11 +115,10 @@ describe("ending a scenario from inside the reducer", () => {
         month: 12,
         atTerm: true,
       });
-      expect(store.getState().ui.victory).toMatchObject({
-        scenarioId,
-        outcome: "completed",
-        scoreVersion,
-      });
+      const victory = store.getState().ui.victory;
+      expect(victory).toMatchObject({ scenarioId, outcome: "completed" });
+      expect(victory?.scoreVersion).toBe(scoreVersion);
+      expect(parseSavedRunResult(victory)).not.toBeNull();
       expect(credit).toHaveBeenCalledWith(scenarioId);
       if (publishes)
         expect(submit).toHaveBeenCalledWith(
