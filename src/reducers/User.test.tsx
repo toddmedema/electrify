@@ -15,6 +15,7 @@ import { UserType } from "../Types";
 jest.mock("../AppVersion", () => ({ APP_VERSION: "26sept26-1507" }));
 
 const mockAddDoc = jest.fn();
+const mockOnSnapshot = jest.fn();
 const mockGetDoc = jest.fn();
 const mockGetDocs = jest.fn();
 const mockSetDoc = jest.fn();
@@ -24,6 +25,7 @@ const mockBatchCommit = jest.fn();
 const mockSignOut = jest.fn();
 
 jest.mock("firebase/firestore", () => ({
+  onSnapshot: (...args: unknown[]) => mockOnSnapshot(...args),
   addDoc: (...args: unknown[]) => mockAddDoc(...args),
   collection: (_db: unknown, name: string) => ({ name }),
   doc: (_db: unknown, name: string, id: string) => ({ path: `${name}/${id}` }),
@@ -75,6 +77,10 @@ function silenceWarnings() {
 beforeEach(() => {
   invalidateLeaderboards();
   jest.clearAllMocks();
+  mockOnSnapshot.mockImplementation((_, notify) => {
+    queueMicrotask(() => notify({ exists: () => true }));
+    return jest.fn();
+  });
   mockAddDoc.mockResolvedValue({ id: "score-1" });
   mockSetDoc.mockResolvedValue(undefined);
   mockGetDocs.mockResolvedValue({
@@ -251,6 +257,29 @@ describe("scenario score versions", () => {
 });
 
 describe("submitHighscore", () => {
+  it("holds a Valley score until publication and then posts it once as v3", async () => {
+    const store = makeStore(SIGNED_IN);
+    const unsubscribe = jest.fn();
+    mockOnSnapshot.mockReturnValueOnce(unsubscribe);
+    const pending = store.dispatch(
+      submitHighscore({ ...aSubmission(), scenarioId: 116, scoreVersion: 3 }),
+    );
+    expect(writesTo("scores")).toHaveLength(0);
+    const [marker, notify] = mockOnSnapshot.mock.calls[0];
+    expect(marker.path).toBe("scoreSeasons/116-v3");
+    notify({ exists: () => false });
+    await Promise.resolve();
+    expect(writesTo("scores")).toHaveLength(0);
+    notify({ exists: () => true });
+    await pending;
+    expect(unsubscribe).toHaveBeenCalledTimes(1);
+    expect(writesTo("scores")).toHaveLength(1);
+    expect(writesTo("scores")[0][1]).toMatchObject({
+      scenarioId: 116,
+      scoreVersion: 3,
+      uid: SIGNED_IN.uid,
+    });
+  });
   it.each([108, 116])(
     "does not move a previous season's result onto the active board for %i",
     async (scenarioId) => {

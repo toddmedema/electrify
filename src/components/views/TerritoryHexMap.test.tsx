@@ -1225,21 +1225,34 @@ it.each([360, 390])(
     const visible = owned.filter((tile) =>
       fullyVisible(tile, map.stage, width),
     );
-    // Seed 188 wires six tiles beside the capital and spare land a ring further out.
-    expect(visible.length).toBeGreaterThanOrEqual(6);
+    // No translation can fit more than a window of this many centers. Eight
+    // centers span at least 288px on this board, plus the two half cells.
+    expect(owned).toHaveLength(11);
+    const xs = owned
+      .map((tile) => {
+        expect(Number.parseFloat(tile.style.width)).toBe(96);
+        return tileCenter(tile, map.stage).x;
+      })
+      .sort((a, b) => a - b);
+    const maximum = Math.max(
+      ...xs.map(
+        (left) => xs.filter((x) => x >= left && x <= left + width - 96).length,
+      ),
+    );
+    expect(maximum).toBe(width === 360 ? 7 : 8);
+    expect(visible).toHaveLength(maximum);
     // Every wired tile touching the capital is on screen.
     const beside = owned.filter((tile) => {
       const [q, r] = tile.dataset.mapTarget!.split(":").slice(1).map(Number);
-      return Math.max(Math.abs(q), Math.abs(r), Math.abs(q + r)) <= 1;
+      return Math.max(Math.abs(q), Math.abs(r), Math.abs(q + r)) === 1;
     });
-    expect(beside.length).toBeGreaterThanOrEqual(4);
+    expect(beside).toHaveLength(4);
     expect(beside.every((tile) => visible.includes(tile))).toBe(true);
     const capital = map.target(HOME);
     expect(fullyVisible(capital, map.stage, width)).toBe(true);
     // Keep a full cell from the edge to its center, including the city artwork.
-    expect(tileCenter(capital, map.stage).x).toBeGreaterThanOrEqual(
-      Number.parseFloat(capital.style.width),
-    );
+    const { x, y } = tileCenter(capital, map.stage);
+    expect(Math.min(x, width - x, y, 900 - y)).toBeGreaterThanOrEqual(96);
     expect(Number.parseFloat(capital.style.width)).toBe(96);
   },
 );

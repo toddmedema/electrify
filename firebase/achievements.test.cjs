@@ -210,6 +210,38 @@ test("v3 starts authorized scenario seasons without changing the v2 rows", async
       ),
     );
     assert.equal(higher.data().count, scenarioId === 116 ? 0 : 1);
+    if (scenarioId === 116) {
+      const marker = doc(db, "scoreSeasons", "116-v3");
+      await assertFails(setDoc(marker, { open: true }));
+      await assertFails(
+        setDoc(doc(guest, "scoreSeasons", "116-v3"), { open: true }),
+      );
+      await environment.withSecurityRulesDisabled(async (admin) => {
+        await setDoc(doc(admin.firestore(), "scoreSeasons", "116-v3"), {
+          open: true,
+        });
+      });
+      await assertFails(deleteDoc(marker));
+      await assertFails(setDoc(marker, { open: false }));
+      assert.equal((await getDoc(marker)).exists(), true);
+      await assertSucceeds(setDoc(current, score));
+      assert.deepEqual(
+        (await getDocs(board.query)).docs.map((row) => row.data()),
+        [score],
+      );
+      assert.equal(
+        (
+          await getCountFromServer(
+            query(
+              board.query,
+              where("difficulty", "==", "CEO"),
+              where("score", ">", 94),
+            ),
+          )
+        ).data().count,
+        1,
+      );
+    }
     assert.equal((await getDoc(archived)).data().score, 999.5);
     await assertFails(setDoc(archived, score));
     await assertFails(deleteDoc(archived));
