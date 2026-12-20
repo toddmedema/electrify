@@ -590,9 +590,10 @@ html:is(:not([data-touch-input="true"]), [data-controller-input="true"])
 
   .ribbonGlint {
     position: absolute;
-    top: -3px;
-    left: calc(50% - 8px);
-    width: 16px;
+    z-index: 1;
+    top: -2px;
+    left: calc(50% - 10px);
+    width: 20px;
     height: 16px;
     background: #fff5da;
     clip-path: polygon(
@@ -605,7 +606,7 @@ html:is(:not([data-touch-input="true"]), [data-controller-input="true"])
       0 50%,
       39% 39%
     );
-    animation: ribbonGlint 260ms 150ms both;
+    animation: ribbonGlint 320ms 150ms both;
   }
 
   .ribbonHalf {
@@ -643,13 +644,15 @@ html:is(:not([data-touch-input="true"]), [data-controller-input="true"])
         left: 7px;
         height: 6px;
         background: #fff5da;
-        animation-delay: 430ms;
+        animation-delay: 450ms;
+        animation-duration: 560ms;
+        scale: -1 1;
       }
 
       &:last-child {
         height: 5px;
-        animation-delay: 530ms;
-        animation-duration: 520ms;
+        animation-delay: 570ms;
+        animation-duration: 500ms;
       }
     }
   }
@@ -673,7 +676,8 @@ html:is(:not([data-touch-input="true"]), [data-controller-input="true"])
   to {
     transform: scale(0);
   }
-  35% {
+  35%,
+  55% {
     transform: scale(1);
   }
 }
