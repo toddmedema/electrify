@@ -5,7 +5,8 @@ import { activeScenario } from "../../helpers/GameSelectors";
 import * as React from "react";
 import { Button, Typography } from "@mui/material";
 import ScreenPage from "../base/ScreenPage";
-import { InfoIcon } from "@phosphor-icons/react/dist/csr/Info";
+import { CaretRightIcon } from "@phosphor-icons/react/dist/csr/CaretRight";
+import { MapPinIcon } from "@phosphor-icons/react/dist/csr/MapPin";
 import VictoryConditionsDialog from "../base/VictoryConditionsDialog";
 import ConceptIcon from "../base/ConceptIcon";
 import { DIFFICULTY_LABELS, MONTHS } from "../../Constants";
@@ -141,15 +142,18 @@ export default class NewGameDetails extends React.Component<Props, State> {
             summary={scenario.summary}
             subtitle={
               <>
-                {location.name} ·{" "}
-                {scenario.startingMonth
-                  ? `${MONTHS[scenario.startingMonth - 1]} `
-                  : ""}
-                {scenario.startingYear}–
-                {scenario.startingMonth
-                  ? `${MONTHS[(scenario.startingMonth - 1 + scenario.durationMonths - 1) % 12]} `
-                  : ""}
-                {endYear}
+                <AppIcon glyph={MapPinIcon} fontSize="inherit" />
+                <span>
+                  {location.name} ·{" "}
+                  {scenario.startingMonth
+                    ? `${MONTHS[scenario.startingMonth - 1]} `
+                    : ""}
+                  {scenario.startingYear}–
+                  {scenario.startingMonth
+                    ? `${MONTHS[(scenario.startingMonth - 1 + scenario.durationMonths - 1) % 12]} `
+                    : ""}
+                  {endYear}
+                </span>
               </>
             }
             briefing={
@@ -166,7 +170,11 @@ export default class NewGameDetails extends React.Component<Props, State> {
                   </div>
                 )}
                 <Button
-                  startIcon={<AppIcon glyph={InfoIcon} />}
+                  className="scenarioGoals"
+                  startIcon={
+                    <ConceptIcon concept="goal" color="inherit" decorative />
+                  }
+                  endIcon={<AppIcon glyph={CaretRightIcon} />}
                   onClick={toggleVictoryDialog}
                 >
                   Goals and scoring

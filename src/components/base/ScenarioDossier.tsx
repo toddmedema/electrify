@@ -24,28 +24,27 @@ export function ScenarioDossier({
 }) {
   return (
     <section className="scenarioDossier" aria-labelledby="scenario-title">
-      <img
-        className="scenarioDossierIcon"
-        src={`/images/${icon.toLowerCase()}.svg`}
-        alt={`${title} icon`}
-      />
       <div className="scenarioDossierCopy">
-        <Typography
-          id="scenario-title"
-          variant="h6"
-          component="h1"
-          sx={{ fontWeight: 600, lineHeight: 1.2 }}
-        >
-          {title}
-        </Typography>
-        <Typography variant="overline" component="div">
-          {subtitle}
-        </Typography>
-        {summary && (
-          <Typography variant="body1" color="textSecondary">
-            {summary}
-          </Typography>
-        )}
+        <header className="scenarioHero">
+          <img
+            className="scenarioDossierIcon"
+            src={`/images/${icon.toLowerCase()}.svg`}
+            alt={`${title} icon`}
+          />
+          <div>
+            <Typography id="scenario-title" variant="h5" component="h1">
+              {title}
+            </Typography>
+            <Typography
+              variant="overline"
+              component="div"
+              color="text.secondary"
+            >
+              {subtitle}
+            </Typography>
+          </div>
+          {summary && <Typography variant="body1">{summary}</Typography>}
+        </header>
         {briefing}
         <div className="scenarioStartControls">{children}</div>
         {secondary}
