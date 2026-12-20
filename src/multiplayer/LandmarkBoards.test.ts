@@ -2,7 +2,11 @@ import "../Store";
 import { COOP_TEST_SPEC, coopSeats } from "../testing/MultiplayerFixtures";
 import { getSimLocation, loadSimData, simCities } from "../testing/SimData";
 import { tileFitsFacility } from "../helpers/TerritoryTiles";
-import { multiplayerTerritoryTile } from "../helpers/MultiplayerTerritory";
+import {
+  multiplayerTerritoryTile,
+  multiplayerTerritoryTiles,
+} from "../helpers/MultiplayerTerritory";
+import { compatible, landmarkOffsets } from "../data/LandmarkOffsets";
 import { createWorld } from "./World";
 import { newMatchSpec } from "./WorkerProtocol";
 
@@ -48,6 +52,28 @@ it.each([
           .map((f) => ({ grid, f })),
       );
       expect(plants.length).toBeGreaterThan(0);
+      // A flagged plant parcel is one the map can draw: the scene applies the same
+      // setting test beside each city, so a parcel it could not draw stays ordinary.
+      const undrawn = world.grids.flatMap((grid) => {
+        const tiles = multiplayerTerritoryTiles(grid);
+        return tiles
+          .filter((t) => t.city)
+          .flatMap((home) => {
+            const site = landmarkOffsets.get(home.city?.name ?? "");
+            const parcel =
+              site &&
+              tiles.find(
+                (t) => t.q === home.q + site[1] && t.r === home.r + site[2],
+              );
+            return site &&
+              parcel?.landmark === "plant" &&
+              !parcel.hydroSiteId &&
+              !compatible(site[0], parcel, tiles)
+              ? [parcel.id]
+              : [];
+          });
+      });
+      expect(undrawn).toEqual([]);
       for (const { grid, f } of plants) {
         const tile = multiplayerTerritoryTile(grid, f.tileId!)!;
         expect({

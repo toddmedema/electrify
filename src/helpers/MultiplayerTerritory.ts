@@ -366,13 +366,14 @@ function boardFor(
     const tile = byId.get(id);
     if (!tile || tile.city || used.has(id)) return undefined;
     const plant = landmarkPlant(locations[seat].id, game.startingYear);
-    // The shared board is drawn apart from this city, so its parcel can fall on water.
-    // A plant only needs dry, ordinary ground (its parcel is not drawn from the city's own
-    // streets); without that it takes an ordinary opening plot instead.
-    const fits = plant
-      ? plant.facility.hydroSiteId !== undefined ||
-        (!wet(tile.terrain) && tile.siteKind === "general")
-      : compatible(offset[0], tile, [...byId.values()]);
+    // The shared board is drawn apart from this city, so its parcel can fall on water or
+    // on ground the map cannot draw the landmark on. A parcel the scene would leave
+    // empty stays ordinary and the plant takes an opening plot. A dam keeps its parcel
+    // and is set up as one below.
+    const fits =
+      plant?.facility.hydroSiteId !== undefined ||
+      (compatible(offset[0], tile, [...byId.values()]) &&
+        (!plant || (!wet(tile.terrain) && tile.siteKind === "general")));
     if (!fits) return undefined;
     used.set(id, seat);
     byId.set(id, {
