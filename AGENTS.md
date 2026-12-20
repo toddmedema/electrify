@@ -127,8 +127,8 @@ Examples:
 - `src/components/views/` contains screens with adjacent `*Container.tsx` Redux wiring; reusable
   UI and charts live in `src/components/base/`. `Compositor.tsx` selects the current screen from
   card-navigation state.
-- Save structure changes increment the version in `src/SaveSchema.ts`. Validate decoded
-  current-format payloads before use. Cover malformed and unsupported schema rejection,
+- Incompatible save structure or meaning changes increment the version in `src/SaveSchema.ts`.
+  Validate decoded current-format payloads before use. Cover malformed and unsupported rejection,
   current-format round trips and deterministic resumed simulation (`docs/saves.md`).
 - `src/testing/Simulator.tsx` drives the real reducer, not a second model. Add economic invariants
   to `src/testing/Invariants.tsx`; do not duplicate game formulas in the simulator.
