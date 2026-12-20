@@ -1193,12 +1193,13 @@ span.weak {
 
 // Never squeezed by whatever is below it, on either layout
 #appbar {
-  #topbar {
-    background-image: var(--console-finish);
-  }
   min-width: 0;
   flex: 0 0 auto;
   position: relative;
+
+  #topbar {
+    background-image: var(--console-finish);
+  }
 }
 
 .missionSummary {
@@ -2687,7 +2688,7 @@ $pane_header_height: 48px;
   > .victoryDialogActions {
     padding-inline: 16px;
 
-    @media (min-width: 600px) {
+    @media (min-width: $phone_width) {
       padding-inline: 24px;
     }
   }

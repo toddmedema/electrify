@@ -52,6 +52,9 @@
     padding-inline: 0;
     background: transparent;
     container-type: scroll-state;
+    line-height: 32px;
+    font-weight: 600;
+    font-size: var(--font-size-caption-sm);
 
     // Hide scrolling text behind pinned labels. Browsers without scroll-state
     // queries keep the grain backing even when the label is at rest.
@@ -66,10 +69,6 @@
         content: none;
       }
     }
-
-    line-height: 32px;
-    font-weight: 600;
-    font-size: var(--font-size-caption-sm);
   }
 
   mark {
