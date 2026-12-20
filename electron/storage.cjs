@@ -1,7 +1,7 @@
 const fs = require("node:fs");
 const path = require("node:path");
 const crypto = require("node:crypto");
-const { libraryJson, parseLibrary } = require("./runtime.cjs");
+const { libraryJson, parseLibrary } = require("./save-library.cjs");
 
 function atomicWrite(filename, data) {
   fs.mkdirSync(path.dirname(filename), { recursive: true });

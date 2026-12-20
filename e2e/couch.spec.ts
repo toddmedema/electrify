@@ -1837,51 +1837,59 @@ async function checkCouchPurchases(
   await expect(combined).toBeFocused();
   await couch.input({ "202": ["confirm"] });
   await expect(purchase2).toHaveCount(0);
-  await expect
-    .poll(() => {
-      const second = couch.checkpoint()?.grids[1];
-      const claim = second?.multiplayer?.territorial?.claims.find(
-        ({ tileId }) => tileId === adjacentId,
-      );
-      return (
-        !!claim?.price &&
-        second!.facilities.some(
-          ({ name, tileId }) => name === "Solar" && tileId === adjacentId,
-        )
-      );
-    })
-    .toBe(true);
-  await expect(build1).toHaveCount(0);
-  await expect(build2).toHaveCount(0);
-  await p2.getByRole("button", { name: "Insights", exact: true }).click();
-  await expect(
-    p2.getByRole("region", { name: "Insights", exact: true }),
-  ).toBeVisible();
-  // Clear P1's pause vote. P2 is still at Normal; clicking its already-selected
-  // speed delays the menu while the forecast is running.
-  await couch.input({ "101": ["pause"] });
-  await Promise.all(
-    [p1, p2].map((seat) =>
-      expect(clock(seat)).toHaveAttribute("data-active-speed", "NORMAL"),
-    ),
-  );
   const gameMenu = page.getByRole("dialog", { name: "Game menu", exact: true });
-  await test.step("simultaneous Menu presses open one shared menu", async () => {
-    await couch.input({ "101": ["menu"], "202": ["menu"] });
-    await expectSharedMenu(page, gameMenu);
-    await info.attach(
-      "repair-proof:simultaneous Menu presses open one shared menu",
-      {
-        body: "passed",
-        contentType: "text/plain",
-      },
+  // The worker checkpoints every ten seconds. Keep checking the paid site
+  // from the moment P2 finishes, while the players open the shared menu.
+  // Both must finish before continuing to Settings or saving.
+  const openMenuWithForecast = async () => {
+    await expect(build1).toHaveCount(0);
+    await expect(build2).toHaveCount(0);
+    await p2.getByRole("button", { name: "Insights", exact: true }).click();
+    await expect(
+      p2.getByRole("region", { name: "Insights", exact: true }),
+    ).toBeVisible();
+    // Clear P1's pause vote. P2 is still at Normal; clicking its already-selected
+    // speed delays the menu while the forecast is running.
+    await couch.input({ "101": ["pause"] });
+    await Promise.all(
+      [p1, p2].map((seat) =>
+        expect(clock(seat)).toHaveAttribute("data-active-speed", "NORMAL"),
+      ),
     );
-  });
-  await Promise.all(
-    [p1, p2].map((seat) =>
-      expect(clock(seat)).toHaveAttribute("data-active-speed", "PAUSED"),
-    ),
-  );
+    await test.step("simultaneous Menu presses open one shared menu", async () => {
+      await couch.input({ "101": ["menu"], "202": ["menu"] });
+      await expectSharedMenu(page, gameMenu);
+      await info.attach(
+        "repair-proof:simultaneous Menu presses open one shared menu",
+        {
+          body: "passed",
+          contentType: "text/plain",
+        },
+      );
+    });
+    await Promise.all(
+      [p1, p2].map((seat) =>
+        expect(clock(seat)).toHaveAttribute("data-active-speed", "PAUSED"),
+      ),
+    );
+  };
+  await Promise.all([
+    expect
+      .poll(() => {
+        const second = couch.checkpoint()?.grids[1];
+        const claim = second?.multiplayer?.territorial?.claims.find(
+          ({ tileId }) => tileId === adjacentId,
+        );
+        return (
+          !!claim?.price &&
+          second!.facilities.some(
+            ({ name, tileId }) => name === "Solar" && tileId === adjacentId,
+          )
+        );
+      })
+      .toBe(true),
+    openMenuWithForecast(),
+  ]);
   const forecast = p2.locator(".insights:visible .uplot").first();
   await expect(forecast).toBeVisible();
   await expect(
@@ -1953,8 +1961,10 @@ async function checkCouchPurchases(
   ]);
   // A purchase review remains usable while the partner's real forecast/chart is open.
   await couch.input({ "101": ["build"] });
-  await expect(capacity(build1)).toHaveValue(solarSize);
-  await expect(review1).toBeEnabled();
+  await Promise.all([
+    expect(capacity(build1)).toHaveValue(solarSize),
+    expect(review1).toBeEnabled(),
+  ]);
   await review1.focus();
   await couch.input({ "101": ["confirm"] });
   await expect(purchase1).toBeVisible();

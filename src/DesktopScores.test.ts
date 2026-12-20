@@ -1,4 +1,3 @@
-import manifest from "./data/RunCompatibility.json";
 import { DesktopBridge, DesktopScore } from "./Desktop";
 import {
   desktopGlobalRank,
@@ -7,6 +6,9 @@ import {
   submitDesktopScore,
 } from "./DesktopScores";
 
+jest.mock("./data/RunCompatibility.json", () => ({
+  compatibilityId: "rules-3-a-different-runtime",
+}));
 jest.mock("./AppVersion", () => ({ APP_VERSION: "26sept26-1507" }));
 
 function bridge(entries: () => DesktopScore[]) {
@@ -53,6 +55,7 @@ it("waits for this run's submission before reading its Steam rank", async () => 
     scenarioId: 101,
     difficulty: "CEO",
     score: 812,
+    scoreVersion: 2,
   });
   const rank = desktopGlobalRank(101, "CEO", 812);
   await Promise.resolve();
@@ -96,6 +99,7 @@ it.each(["bankrupt", "fired"] as const)(
       difficulty: "CEO",
       score: 9999,
       outcome,
+      scoreVersion: 2,
     });
     expect(desktop.submitScore).not.toHaveBeenCalled();
   },
@@ -164,7 +168,8 @@ it.each([
     const selection = {
       scenarioId,
       scoreVersion,
-      challengeId: manifest.compatibilityId,
+      challengeId:
+        "rules-3-61385b64a33e14fdcff47e7184e749e58865182ade20dffc8a6186aa3c0c5815",
       difficulty: "CEO",
     };
     await submitDesktopScore({
@@ -172,6 +177,7 @@ it.each([
       difficulty: "CEO",
       score: 812,
       outcome: "completed",
+      scoreVersion,
     });
     expect(desktop.submitScore).toHaveBeenCalledWith(
       expect.objectContaining({ ...selection, outcome: "completed" }),
@@ -188,3 +194,15 @@ it.each([
       expect(request).toMatchObject(selection);
   },
 );
+
+it("never sends a stale result to the native bridge on the active season", async () => {
+  const desktop = bridge(() => []);
+  await submitDesktopScore({
+    scenarioId: 108,
+    difficulty: "CEO",
+    score: 812,
+    outcome: "completed",
+    scoreVersion: 2,
+  });
+  expect(desktop.submitScore).not.toHaveBeenCalled();
+});

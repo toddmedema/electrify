@@ -804,6 +804,35 @@ test("terrain reserves the structure footprint and unknown operation stays still
     }),
   ).toBe("gas");
 });
+test.each([50, 500])(
+  "Low uses fewer conductor triangles with the same overhead route from 50 MW to %i MW wind",
+  (endMW) => {
+    const views = [50e6, endMW * 1e6].map((peakW, q): TerritoryTileView => ({
+      ...view(q),
+      facility: { name: "Wind", fuel: "Wind", peakW, yearsToBuildLeft: 0 },
+    }));
+    const tiles = views.map(({ tile }) => tile);
+    const wires = hexWires(tiles, () => true);
+
+    const line = (graphicsQuality: "standard" | "high") =>
+      new SceneBuilder({
+        terrain: getTerrainModel,
+        structure: getStructureModel,
+        graphicsQuality,
+      })
+        .build(views, tiles, wires, 0, "run")
+        .find(({ id }) => id === "wires:0")!.model;
+    const low = line("standard");
+    const high = line("high");
+    const [connection] = high.connections!;
+    expect(connection.start[1] === connection.end[1]).toBe(endMW === 50);
+    expect(low.connections).toEqual(high.connections);
+    expect(low.parts[0].mesh.positions.length).toBeLessThan(
+      high.parts[0].mesh.positions.length,
+    );
+  },
+);
+
 test("conductors use elevated real terminals and retain mesh identity across unrelated ticks", () => {
   const views = [view(), view(1)],
     tiles = views.map((item) => item.tile);

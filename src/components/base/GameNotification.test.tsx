@@ -1,4 +1,5 @@
-import { act, fireEvent, render, screen } from "@testing-library/react";
+import { EyeIcon } from "@phosphor-icons/react/dist/csr/Eye";
+import { act, fireEvent, render, screen, within } from "@testing-library/react";
 import { useReducer } from "react";
 import type { PresentedSnackbar } from "../../Types";
 import reducer, {
@@ -217,6 +218,12 @@ it("labels the map action with an eye glyph instead of text", () => {
     const link = screen.getByRole("button", { name: "Show on map" });
     expect(link).toHaveAccessibleName("Show on map");
     expect(screen.queryByText("Show on map")).toBeNull();
+    const glyph = within(link).getByText("", {
+      selector: '.notificationLinkLabel svg[aria-hidden="true"]',
+    });
+    expect(glyph).toBeVisible();
+    render(<EyeIcon data-testid="reference-eye" />);
+    expect(glyph.innerHTML).toBe(screen.getByTestId("reference-eye").innerHTML);
   } finally {
     view.unmount();
   }
