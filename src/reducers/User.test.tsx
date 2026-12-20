@@ -88,7 +88,7 @@ beforeEach(() => {
 
 describe("scenario score versions", () => {
   const archived = { scoreVersion: 2, score: 9900, difficulty: "CEO", date: 1 };
-  it.each([108, 111])(
+  it.each([108, 111, 116])(
     "starts a new best on %i without changing historical keys",
     async (scenarioId) => {
       const bests = {
@@ -251,13 +251,16 @@ describe("scenario score versions", () => {
 });
 
 describe("submitHighscore", () => {
-  it("does not move a result from a previous season onto the active board", async () => {
-    const store = makeStore(SIGNED_IN);
-    const previous = { ...aSubmission(), scenarioId: 108, scoreVersion: 2 };
-    await store.dispatch(submitHighscore(previous));
-    expect(writesTo("scores")).toHaveLength(0);
-    expect(store.getState().user.bests?.["v3:108"]).toBeUndefined();
-  });
+  it.each([108, 116])(
+    "does not move a previous season's result onto the active board for %i",
+    async (scenarioId) => {
+      const store = makeStore(SIGNED_IN);
+      const previous = { ...aSubmission(), scenarioId, scoreVersion: 2 };
+      await store.dispatch(submitHighscore(previous));
+      expect(writesTo("scores")).toHaveLength(0);
+      expect(store.getState().user.bests?.["v3:" + scenarioId]).toBeUndefined();
+    },
+  );
 
   it("merges delayed Steam hydration without replacing a newer personal best or legacy records", () => {
     const legacy = { score: 9999, difficulty: "CEO", date: 1 };

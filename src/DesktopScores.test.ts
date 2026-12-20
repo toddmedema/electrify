@@ -161,6 +161,7 @@ it.each([
   [101, 2],
   [108, 3],
   [111, 3],
+  [116, 3],
 ])(
   "selects the same live Steam version for scenario %i submissions, boards and rank probes",
   async (scenarioId, scoreVersion) => {
@@ -169,7 +170,9 @@ it.each([
       scenarioId,
       scoreVersion,
       challengeId:
-        "rules-3-61385b64a33e14fdcff47e7184e749e58865182ade20dffc8a6186aa3c0c5815",
+        scenarioId === 116
+          ? "score-season"
+          : "rules-3-61385b64a33e14fdcff47e7184e749e58865182ade20dffc8a6186aa3c0c5815",
       difficulty: "CEO",
     };
     await submitDesktopScore({
@@ -195,14 +198,17 @@ it.each([
   },
 );
 
-it("never sends a stale result to the native bridge on the active season", async () => {
-  const desktop = bridge(() => []);
-  await submitDesktopScore({
-    scenarioId: 108,
-    difficulty: "CEO",
-    score: 812,
-    outcome: "completed",
-    scoreVersion: 2,
-  });
-  expect(desktop.submitScore).not.toHaveBeenCalled();
-});
+it.each([108, 116])(
+  "never sends a stale result to the native bridge for %i",
+  async (scenarioId) => {
+    const desktop = bridge(() => []);
+    await submitDesktopScore({
+      scenarioId,
+      difficulty: "CEO",
+      score: 812,
+      outcome: "completed",
+      scoreVersion: 2,
+    });
+    expect(desktop.submitScore).not.toHaveBeenCalled();
+  },
+);

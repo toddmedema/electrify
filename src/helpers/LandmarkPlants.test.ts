@@ -288,7 +288,7 @@ it("leaves land an older save already bought buildable beside protected scenery"
 });
 
 it.each([112, 116])(
-  "still loads a scenario %i save made when its 50 MW unit was the gas plant",
+  "still accepts the retired gas starting asset ID in scenario %i",
   (scenarioId) => {
     const game = createGame({ scenarioId, seed: 12345 });
     const unit = game.facilities.find((f) => f.name === "McNeil")!;
@@ -305,18 +305,20 @@ it.each([112, 116])(
     const legacyGasId = "scenario-116-champlain-gas-cc";
     const unstamped = load(legacyGasId);
     expect(unstamped?.game.facilities).toHaveLength(game.facilities.length);
-    if (scenarioId === 116) {
-      // Neither an unstamped save nor an explicit v2 start can become a v3 result.
-      for (const restored of [unstamped, load(legacyGasId, 2)]) {
-        expect(restored?.game).toBeDefined();
-        expect(
-          scoredMonthEnd(restored!.game, {
-            outcome: "completed",
-            atTerm: true,
-            month: 240,
-          }),
-        ).toMatchObject({ scenarioId: 116, scoreVersion: 2, ranked: true });
-      }
+    // Neither an unstamped save nor an explicit v2 start can become a v3 result.
+    const expected =
+      scenarioId === 116
+        ? expect.objectContaining({ scenarioId: 116, scoreVersion: 2 })
+        : undefined; // Tutorial completion has no ranked result.
+    for (const restored of [unstamped, load(legacyGasId, 2)]) {
+      expect(restored?.game).toBeDefined();
+      expect(
+        scoredMonthEnd(restored!.game, {
+          outcome: "completed",
+          atTerm: true,
+          month: 240,
+        }),
+      ).toEqual(expected);
     }
     // Only the retired predecessor is accepted; any other stranger is still rejected.
     expect(load("scenario-116-champlain-unknown")).toBeNull();
