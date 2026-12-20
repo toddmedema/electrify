@@ -1,4 +1,8 @@
 import { saveRunOutcome } from "./SaveSession";
+import {
+  continueTutorialCampaign,
+  leaveTutorialCampaign,
+} from "./TutorialCampaign";
 import { chapterCompletion } from "./components/tutorials/ChapterPrompts";
 import { tutorialCompleteDialog } from "./components/tutorials/CompleteDialog";
 import { isLegacyCampaignScenario } from "./data/LegacyCampaign";
@@ -107,11 +111,24 @@ export function presentMonthEnd(
       type: "win",
       score: totalScore(score),
     });
+    const nextTutorial = getNextTutorial(scenarioId);
     store.dispatch(
       tutorialCompleteDialog(store.dispatch, {
         title: scenario.endTitle || "Mission complete!",
         message: chapterCompletion[scenarioId] ?? scenario.endMessage,
-        nextTutorial: getNextTutorial(scenarioId),
+        nextTutorial,
+        campaign: tutorialCampaign
+          ? {
+              exit: () => leaveTutorialCampaign(store.dispatch),
+              next: nextTutorial
+                ? () =>
+                    void continueTutorialCampaign(
+                      store.dispatch,
+                      nextTutorial.id,
+                    )
+                : undefined,
+            }
+          : undefined,
       }),
     );
   } else {

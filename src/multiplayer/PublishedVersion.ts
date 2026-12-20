@@ -52,13 +52,14 @@ export async function multiplayerUpdateRequired(steam: boolean) {
     );
     if (!response.ok) return false;
     const { version, multiplayerCompatibilityId } = await response.json();
-    if (steam)
-      return (
-        typeof multiplayerCompatibilityId === "string" &&
-        /^coop-\d+-[a-f0-9]{64}$/.test(multiplayerCompatibilityId) &&
-        multiplayerCompatibilityId !== manifest.multiplayerCompatibilityId
-      );
-    return versionTime(version) > versionTime(APP_VERSION);
+    if (
+      typeof multiplayerCompatibilityId === "string" &&
+      /^coop-\d+-[a-f0-9]{64}$/.test(multiplayerCompatibilityId)
+    )
+      return multiplayerCompatibilityId !== manifest.multiplayerCompatibilityId;
+    // Older web metadata may only have a build timestamp. Never compare a Steam
+    // depot timestamp with a separate web release.
+    return !steam && versionTime(version) > versionTime(APP_VERSION);
   } catch {
     // An unavailable release check is not evidence that this build is stale.
     return false;

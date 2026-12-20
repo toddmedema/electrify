@@ -74,7 +74,7 @@ export const mapDispatchToProps = (
       const next = TUTORIALS.find(
         (tutorial) => !completed.includes(tutorial.id),
       );
-      // A stored checkpoint wins over the journal; the id only starts a new campaign.
+      // A saved chapter wins over the journal; the id only starts a new campaign.
       void openTutorialCampaign(dispatch, next?.id ?? TUTORIALS[0].id);
     },
   };
