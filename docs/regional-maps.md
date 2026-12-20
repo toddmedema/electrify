@@ -163,6 +163,28 @@ The solo sampler emits compact terrain and reciprocal face masks in
 `public/data/physical-solo-water-v5.json`. New co-op boards use that local detail
 in their common coordinates and use `public/data/physical-shared-water-v6.json` outside it.
 
+The San Francisco row simplifies the [surveyed Sacramento–San Joaquin confluence](https://www.water.ca.gov/Programs/All-Programs/National-Hydrography-Dataset-Stewardship)
+to a single tidal channel into the bay. The two main branches meet at one hex. At this
+scale, short sloughs and overlapping fragments give way to the longer mapped reach
+so separate rivers don’t share a tile edge. The tidal reach does not offer freshwater
+hydro or offshore wind sites.
+
+The Sacramento projection restores the same tidal channel near Sherman Island and
+the Rio Vista reach ([USGS Delta report](https://pubs.usgs.gov/publication/ofr20231087/full)).
+Narrow tidal stretches also keep their surveyed river faces across the Delaware at
+[Fort Mifflin](https://waterdata.usgs.gov/monitoring-location/USGS-01474703/), the lower
+[Han–Imjin junction](https://hangang.seoul.go.kr/www/contents/779.do?mid=588), and the
+[Guadalquivir navigation channel](https://www.puertodesevilla.com/en/navigable-channel/navigation).
+These are local corrections. Bays, reservoir tiles and real forks remain water; a
+river touching another reach is not enough evidence to erase it or invent a junction.
+
+Run `node scripts/generate-solo-physical-water.cjs --refine-layout` to reapply the
+corrections without a full resample. The generated `refined` index lists the locally
+changed cells per region, including both ends of changed water faces and any removed
+cells. When retrofitting a previously corrected packed atlas without this index,
+pass its output path and the original pre-refinement atlas as the second and third
+arguments after `--refine-layout`.
+
 The full game, simulation workers, and headless tools verify these two atlases before
 opening a board. The web build warms them for offline launch and the desktop inventory
 includes their exact bytes. The bundle check reports their combined gzip transfer.

@@ -26,9 +26,17 @@ export type PhysicalWaterSample = {
   passageOnly?: true;
   seasonalLake?: true;
 };
+export type ProjectedWaterRefinement = {
+  cell: HexCoordinate;
+  terrain?: WaterTerrain;
+  passageOnly?: true;
+  replaceFaces: boolean;
+  mask: number;
+};
 export type LocalWaterCoverage = {
   sample(point: GeographicPoint): PhysicalWaterSample | undefined;
   reaches: Reach[];
+  refinements?: readonly ProjectedWaterRefinement[];
 };
 
 interface WaterBucket {
@@ -55,7 +63,7 @@ interface WaterCell extends HexCoordinate, PhysicalWaterSample {
 const decodedAtlases = new WeakMap<WaterAtlas, Map<string, WaterBucket>>();
 const positionKey = ({ q, r }: HexCoordinate) => `${q}:${r}`;
 
-function bucketKey(long: number, lat: number) {
+function bucketKey({ long, lat }: GeographicPoint) {
   return `${Math.floor(long)},${Math.floor(lat)}`;
 }
 
@@ -160,13 +168,13 @@ function insideShore([exterior, ...holes]: Shore, p: GeographicPoint) {
 type BucketsAt = ReturnType<typeof atlasBuckets>;
 
 function lakeAt(point: GeographicPoint, bucketAt: BucketsAt) {
-  return bucketAt(bucketKey(point.long, point.lat))?.lakes.find(({ shore }) =>
+  return bucketAt(bucketKey(point))?.lakes.find(({ shore }) =>
     insideShore(shore, point),
   );
 }
 
 function marineAt(point: GeographicPoint, bucketAt: BucketsAt) {
-  const bucket = bucketAt(bucketKey(point.long, point.lat));
+  const bucket = bucketAt(bucketKey(point));
   if (
     bucket?.freshwaterExtents.some((shore) => insideShore(shore, point)) ||
     bucket?.observedLand.some((shore) => insideShore(shore, point))
@@ -178,6 +186,17 @@ function marineAt(point: GeographicPoint, bucketAt: BucketsAt) {
   return (
     bucket.land === 0 &&
     !bucket.shores.some((shore) => insideShore(shore, point))
+  );
+}
+
+function addFace(links: Map<number, number>, id: number, edge: number) {
+  links.set(id, (links.get(id) ?? 0) | (1 << edge));
+}
+
+function connects(a: WaterCell, b: WaterCell, id: number, edge: number) {
+  return (
+    ((a.links.get(id) ?? 0) & (1 << edge)) !== 0 &&
+    ((b.links.get(id) ?? 0) & (1 << opposite(edge))) !== 0
   );
 }
 
@@ -297,11 +316,7 @@ function addReach(
           const hit = crossing(a, b, cell, edge, approaches);
           if (!hit) continue;
           const location = projection.coordinates(hit);
-          if (
-            local &&
-            (bucketAt(bucketKey(location.long, location.lat))?.land ?? 2) < 2
-          )
-            continue;
+          if (local && (bucketAt(bucketKey(location))?.land ?? 2) < 2) continue;
           if (
             reach.kind === 5 &&
             (cell.terrain !== "lake" || neighbor.terrain !== "lake")
@@ -325,21 +340,15 @@ function addReach(
             neighbor.terrain !== "ocean" ||
             reach.kind === 4
           ) {
-            cell.links.set(
-              reach.id,
-              (cell.links.get(reach.id) ?? 0) | (1 << edge),
-            );
-            neighbor.links.set(
-              reach.id,
-              (neighbor.links.get(reach.id) ?? 0) | (1 << opposite(edge)),
-            );
+            addFace(cell.links, reach.id, edge);
+            addFace(neighbor.links, reach.id, opposite(edge));
             if (
               reach.kind !== 3 &&
               reach.kind !== 4 &&
               reach.kind !== RESTRICTED_RIVER
             ) {
               const fresh = (cell.freshLinks ??= new Map());
-              fresh.set(reach.id, (fresh.get(reach.id) ?? 0) | (1 << edge));
+              addFace(fresh, reach.id, edge);
             }
           }
         }
@@ -355,7 +364,7 @@ function waterAt(
   local?: LocalWaterCoverage,
 ): Omit<PhysicalWaterSample, "mask"> & { lake?: number } {
   const localAt = (point: GeographicPoint) =>
-    (bucketAt(bucketKey(point.long, point.lat))?.land ?? 2) === 2
+    (bucketAt(bucketKey(point))?.land ?? 2) === 2
       ? local?.sample(point)
       : undefined;
   const seaAt = (point: GeographicPoint) => {
@@ -383,8 +392,8 @@ function waterAt(
     nearbyLakes.add(nearby.id);
   }
   const observedLand = [point, ...inner].filter((position) =>
-    bucketAt(bucketKey(position.long, position.lat))?.observedLand.some(
-      (shore) => insideShore(shore, position),
+    bucketAt(bucketKey(position))?.observedLand.some((shore) =>
+      insideShore(shore, position),
     ),
   );
   // A narrow tidal channel may pass through land that an older outline omitted.
@@ -580,14 +589,12 @@ function localReachGroups(
       if (group !== first) connected.set(group, first);
   }
 
+  const groups = new Map<number, Set<number>>();
   const masks = new Map<number, number>();
   for (const [id, mask] of links) {
     const group = groupOf(id);
     masks.set(group, (masks.get(group) ?? 0) | mask);
-  }
-  const groups = new Map<number, Set<number>>();
-  for (const id of links.keys()) {
-    const group = groupOf(id);
+
     let members = groups.get(group);
     if (!members) groups.set(group, (members = new Set()));
     members.add(id);
@@ -609,10 +616,8 @@ function carryConfluenceAcrossSharedFace(
       const nearby = lookup(addEdge(junction, edge));
       if (!nearby) continue;
       for (const group of groups) {
-        const incoming = [...group].filter(
-          (id) =>
-            ((junction.links.get(id) ?? 0) & (1 << edge)) !== 0 &&
-            ((nearby.links.get(id) ?? 0) & (1 << opposite(edge))) !== 0,
+        const incoming = [...group].filter((id) =>
+          connects(junction, nearby, id, edge),
         );
         if (incoming.length < 2) continue;
         const computed = additions.get(nearby);
@@ -674,11 +679,7 @@ function selectRiverGroups(
       const neighbor = lookup(addEdge(cell, edge));
       if (!neighbor?.terrain) continue;
       for (const reach of reaches) {
-        if (
-          !((cell.links.get(reach) ?? 0) & (1 << edge)) ||
-          !((neighbor.links.get(reach) ?? 0) & (1 << opposite(edge)))
-        )
-          continue;
+        if (!connects(cell, neighbor, reach, edge)) continue;
         if (neighbor.terrain !== "river") {
           group.outlets++;
           break;
@@ -903,12 +904,11 @@ export function physicalWater(
       const first = mainReaches.get(cell);
       const second = mainReaches.get(other);
       let connected = sharedLakeFace(cell, other, edge, projection, bucketAt);
-      for (const [id, mask] of cell.links) {
+      for (const id of cell.links.keys()) {
         if (
           (first !== undefined && !first.has(id)) ||
           (second !== undefined && !second.has(id)) ||
-          (mask & (1 << edge)) === 0 ||
-          ((other.links.get(id) ?? 0) & (1 << reciprocal)) === 0
+          !connects(cell, other, id, edge)
         )
           continue;
         connected = true;
@@ -933,14 +933,55 @@ export function physicalWater(
       continue;
     }
     const center = projection.coordinates(cell);
-    const detailed =
-      (bucketAt(bucketKey(center.long, center.lat))?.land ?? 2) < 2;
+    const detailed = (bucketAt(bucketKey(center))?.land ?? 2) < 2;
     const localCenter = detailed ? undefined : local?.sample(center);
     if (
       !freshwater.has(cell) ||
       (localCenter?.terrain === "river" && localCenter.passageOnly)
     )
       cell.passageOnly = true;
+  }
+  // Curated catalogue edits outrank the general survey only in their
+  // projected cells. Clear the original faces at both ends before applying
+  // the ordered, reciprocal catalogue faces on the authoritative board.
+  const refinements = local?.refinements ?? [];
+  const touched = new Set<WaterCell>();
+  for (const { cell, terrain, passageOnly, replaceFaces } of refinements) {
+    const tile = lookup(cell);
+    if (!tile || (terrain === undefined && tile.terrain !== "river")) continue;
+    touched.add(tile);
+    if (replaceFaces || tile.terrain !== terrain) {
+      for (let edge = 0; edge < 6; edge++) {
+        const neighbor = lookup(addEdge(tile, edge));
+        const face = 1 << opposite(edge);
+        if (neighbor && neighbor.mask & face) {
+          neighbor.mask &= ~face;
+          touched.add(neighbor);
+        }
+      }
+      tile.mask = 0;
+    }
+    tile.terrain = terrain;
+    tile.passageOnly = passageOnly;
+    if (terrain !== "lake") delete tile.seasonalLake;
+  }
+  for (const { cell, mask } of refinements) {
+    const tile = lookup(cell);
+    if (!tile?.terrain) continue;
+    for (let edge = 0; edge < 6; edge++) {
+      if (!(mask & (1 << edge))) continue;
+      const neighbor = lookup(addEdge(tile, edge));
+      if (!neighbor?.terrain) continue;
+      tile.mask |= 1 << edge;
+      neighbor.mask |= 1 << opposite(edge);
+    }
+  }
+  // Removing a reciprocal face can strand a river outside the patched cells.
+  for (const tile of touched) {
+    if (tile.terrain === "river" && tile.mask === 0) {
+      delete tile.terrain;
+      delete tile.passageOnly;
+    }
   }
   return lookup;
 }
