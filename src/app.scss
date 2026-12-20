@@ -4934,8 +4934,10 @@ $homeSmokeCycle: 5.6s;
   }
 }
 
+.manual-popover.MuiPaper-root,
+.mapStatusLayersPanel.MuiPaper-root,
 .coopLobby .MuiDialog-paper,
-.MuiDialog-paper:has(> .couchJoinContent) {
+.MuiDialog-paper:has(> .couchJoinContent, > .purchaseReviewContent) {
   border: 1px solid var(--border-tile);
   background-image: var(--console-finish);
 }

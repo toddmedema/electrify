@@ -88,7 +88,7 @@
   flex-shrink: 0;
   border-top: 1px solid var(--border-subtle);
   padding: 8px 12px;
-  background: var(--bg-raised);
+  background: var(--bg-raised) var(--surface-grain);
   button {
     min-height: 44px;
   }
@@ -102,7 +102,7 @@
   flex-direction: column;
   overflow: hidden;
   padding: 0;
-  background: var(--bg-raised);
+  background: var(--console-finish) var(--bg-raised);
 }
 
 // A desktop tutorial prompt can shorten the map above the dock.

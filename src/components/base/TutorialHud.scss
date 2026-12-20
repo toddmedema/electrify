@@ -15,7 +15,7 @@
     max(16px, env(safe-area-inset-right)) 8px
     max(16px, env(safe-area-inset-left));
   border-bottom: 1px solid var(--tooltip-border);
-  background: var(--bg-primary);
+  background: var(--console-finish) var(--bg-primary);
   color: $font_color_primary;
 }
 
@@ -353,7 +353,7 @@
   overflow: visible;
   border: 1px solid var(--border-subtle);
   border-radius: var(--radius-md);
-  background: var(--bg-raised);
+  background: var(--console-finish) var(--bg-raised);
   box-shadow: 0 4px 20px var(--shadow-ring);
 
   &[data-tutorial-pending] {

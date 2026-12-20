@@ -5,7 +5,7 @@
   position: sticky;
   top: 0;
   z-index: 3;
-  background: var(--bg-primary);
+  background: var(--bg-primary) var(--surface-grain);
 }
 
 // The preset row can scroll away. The time controls are their own sticky box so
@@ -19,7 +19,7 @@
   top: 0;
   z-index: 4;
   width: 100%;
-  background: var(--bg-primary);
+  background: var(--bg-primary) var(--surface-grain);
 }
 
 // Whatever is scrolled or focused into view has to land below the pinned time controls. The room
@@ -336,7 +336,7 @@ html[data-interface-scale]:not([data-interface-scale="1"])
   .MuiDialog-paper {
     container-type: inline-size;
     container-name: insights;
-    background: var(--bg-primary);
+    background: var(--console-finish) var(--bg-primary);
   }
   .expandedChartTitle {
     display: flex;

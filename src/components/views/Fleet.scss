@@ -3,10 +3,7 @@
 
 .facilityRow.selected,
 .transmissionLine.selected {
-  background: var(--bg-raised);
-}
-.facilityRow.selected {
-  background-image: var(--console-finish);
+  background: var(--console-finish) var(--bg-raised);
 }
 .facilityRow.selected > .facilityRowHeader,
 .transmissionLine.selected > .facilityRowHeader {

@@ -53,7 +53,7 @@ $programs_column: 800px;
   border: 0;
   border-radius: 0;
   background: var(--bg-primary);
-  background-image: none;
+  background-image: var(--console-finish);
 }
 .programsTitleShort {
   display: none;

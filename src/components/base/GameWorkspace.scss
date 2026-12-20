@@ -158,11 +158,11 @@
   background: var(--bg-primary);
 }
 
-.gameToolPanel:not(.tileWorkspaceSurface) {
-  &,
-  > .gameToolHeader {
-    background-image: var(--console-finish);
-  }
+// The Build catalogue keeps its drafting grid on the header.
+.gameToolPanel:not(.tileWorkspaceSurface),
+.gameToolPanel:not(.tileWorkspaceBuilding) > .gameToolHeader,
+.tileWorkspaceBuilding .constructionPanel > .screenCatalog {
+  background-image: var(--console-finish);
 }
 
 .gameToolHeader {
