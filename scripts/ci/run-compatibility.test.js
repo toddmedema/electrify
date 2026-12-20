@@ -35,6 +35,10 @@ function fixture(t) {
     "electron/steam-workshop.cjs",
     "electron/steam-multiplayer.cjs",
     "electron/coop-codec.cjs",
+    "electron/crossplay-api.cjs",
+    "electron/steam-crossplay.cjs",
+    "electron/local-coop-save-client.cjs",
+    "electron/local-coop-save-process.cjs",
     "public/data/input.csv",
   ])
     write(file, "export const value = 1;\n");
@@ -143,7 +147,7 @@ for (const file of [
   test(`transport changes in ${file} move only multiplayer compatibility`, (t) => {
     const f = fixture(t);
     const before = f.manifest();
-    f.write(file, "changed co-op transport\n");
+    f.write(file, "export const value = 2;\n");
     const after = f.manifest();
     assert.equal(after.compatibilityId, before.compatibilityId);
     assert.equal(after.modRuntimeId, before.modRuntimeId);

@@ -41,23 +41,33 @@ prove equivalence for every player choice, difficulty, seed or mod. The generato
 an unchanged expected snapshot as evidence that edited code is equivalent, and does not run
 expensive simulations during each build/test pre-hook.
 
-The manifest retains a separate `sourceId` covering the original broad source/data/lockfile
-inputs, including tutorial presentation moved from scenario data to `src/components/tutorials`,
-plus any additional runtime dependencies. This preserves strict source matching for
-co-op without letting comments, types or dev-tool updates split single-player leaderboards.
+The manifest retains a separate `sourceId` for diagnostics. It covers the broad
+source, data and lockfile inputs, including tutorial presentation, but no longer
+decides whether players or checkpoints can join a co-op session.
 
-Steam leaderboard names derive from `compatibilityId`, so code that only co-op runs stays
-out of it. The manifest's separate `multiplayerCompatibilityId` hashes `sourceId`,
-`compatibilityId` and the mod runtime together with `src/multiplayer`, the co-op worker
-and the native Steam transport. Co-op
-lobbies and shared saves require it to match, so peers reject incompatible message formats
-and simulation builds before joining, without moving single-player leaderboards.
+Steam leaderboard names derive from `compatibilityId`, so co-op-only changes
+don't move them. The separate `multiplayerCompatibilityId` includes that rules
+identity and the mod runtime, the normalized co-op code, the co-op workers and
+native transport/checkpoint entry points, and their reachable runtime imports
+and installed dependencies. Co-op view entry points are included because they
+wire up sessions; their presentation dependencies are not additional roots.
+Standalone tutorial presentation and unused tooling packages no longer split
+co-op sessions. The exact match required by co-op lobbies and shared saves is
+unchanged.
 
-When simulation behavior is introduced through registration rather than a statically reachable
-import, add an explicit entry point to the generator. Changes to the digest algorithm,
-presentation boundaries or input-selection policy also require a rules
-revision bump. Canonical authored run identities check the scenario, seed,
-difficulty and digest.
+Changing how the co-op fingerprint is generated creates a one-time boundary
+with earlier co-op builds, even without a save schema bump. Host, peers and
+checkpoint validators must update together. Checkpoints from before the
+boundary cannot resume on the new build; solo save formats and leaderboard
+identity are unchanged by the generator change alone. Use an intentional
+prelaunch cutover, ideally alongside an already planned save boundary, not a
+compatibility allowlist.
+
+When simulation or transport behavior is introduced through registration rather
+than a statically reachable import, add an explicit entry point to the generator.
+An official rules input-selection or normalization change requires a rules
+revision bump; a co-op-only fingerprint change has its own input revision.
+Canonical authored run identities check the scenario, seed, difficulty and digest.
 
 The manifest also includes per-file fetch integrity metadata. Browser CSV and
 weather loads verify the actual response bytes, including offline-cache responses,
