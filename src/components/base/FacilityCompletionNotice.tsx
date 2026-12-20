@@ -57,14 +57,45 @@ function CommissioningRibbon({
   if (!play) return null;
   return (
     <span className="commissioningRibbon" aria-hidden="true">
-      <span className="ribbonGlint" />
-      {["left", "right"].map((side) => (
-        <span className="ribbonHalf" key={side}>
-          <span />
-          <span />
-          <span />
-        </span>
-      ))}
+      <svg className="ribbonScissors" viewBox="-20 -22 40 40">
+        {[1, -1].map((direction) => (
+          <g key={direction} transform={`scale(${direction} 1)`}>
+            <g className="scissorArm">
+              <path
+                d="M-9 -6 L-2 1 L6 13 Q9 12 6 6 L-6 -8 Z"
+                fill="#e3edf6"
+                stroke="#152332"
+              />
+              <circle
+                cx="-11.5"
+                cy="-10"
+                r="4.5"
+                fill="none"
+                stroke="#152332"
+                strokeWidth="5"
+              />
+              <circle
+                cx="-11.5"
+                cy="-10"
+                r="4.5"
+                fill="none"
+                stroke="#fff5da"
+                strokeWidth="3"
+              />
+            </g>
+          </g>
+        ))}
+        <circle r="2" fill="#152332" stroke="#fff5da" />
+      </svg>
+      <span className="ribbonStrips">
+        {["left", "right"].map((side) => (
+          <span className="ribbonHalf" key={side}>
+            <span />
+            <span />
+            <span />
+          </span>
+        ))}
+      </span>
     </span>
   );
 }

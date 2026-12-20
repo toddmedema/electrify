@@ -108,7 +108,7 @@ for (const theme of ["light"] as const) {
     await expect(completion).toBeVisible();
     await expect(page.locator("html")).toHaveAttribute(
       "data-motion-seen",
-      /ribbonGlint/,
+      /ribbonScissors/,
     );
     const closeFleet = page.getByRole("button", {
       name: "Close Fleet",
@@ -178,7 +178,8 @@ for (const theme of ["light"] as const) {
     });
     await expect(pulse).toHaveCount(0);
     const motion = await page.locator("html").getAttribute("data-motion-seen");
-    expect(motion?.match(/ribbonGlint/g)).toHaveLength(1);
+    expect(motion?.match(/ribbonScissors/g)).toHaveLength(1);
+    expect(motion?.match(/ribbonSnip/g)).toHaveLength(2);
     await page.emulateMedia({ reducedMotion: "reduce" });
     await expect(completion.locator(".commissioningRibbon")).toBeHidden();
     await showProjects();
