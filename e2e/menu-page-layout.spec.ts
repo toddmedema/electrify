@@ -81,6 +81,8 @@ async function expectPageLayout(page: Page, title: string) {
 
 async function captureReview(page: Page, filename: string) {
   await page.evaluate(() => document.fonts.ready);
+  // Outgoing pages keep their headings until the slide transition finishes.
+  await expect(page.locator(".screenPage")).toHaveCount(1);
   await page.locator(".screenHeaderTitle").click();
   await page.mouse.move(0, 0);
   const leaderboard = filename.startsWith("pr-details")
