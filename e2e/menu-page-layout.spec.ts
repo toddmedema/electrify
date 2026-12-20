@@ -142,6 +142,8 @@ test.describe(() => {
         .getByRole("button", { name: "View Custom Game details" })
         .click();
       await expectPageLayout(page, "Custom setup");
+      // The outgoing catalogue still has a header during the page transition.
+      await expect(page.locator(".screenPage")).toHaveCount(1);
       const start = page.locator("#topbar").getByRole("button", {
         name: "Start",
         exact: true,

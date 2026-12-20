@@ -4880,7 +4880,7 @@ $homeSmokeCycle: 5.6s;
 
 // Keep the terrain strongest at the edges of the reading column.
 .screenPage > .missionList,
-.campaignSetup > .scrollable {
+.screenPage > .scrollable:has(.scenarioDossier, .customSetupColumns) {
   background-image:
     linear-gradient(
       to right,
