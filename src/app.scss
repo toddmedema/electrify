@@ -4240,6 +4240,11 @@ $homeSmokeCycle: 5.6s;
     margin: 0 !important;
     align-self: center;
     flex-shrink: 0;
+
+    .MuiIconButton-root {
+      min-width: 2.75rem;
+      min-height: 2.75rem;
+    }
   }
 }
 
