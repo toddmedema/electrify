@@ -54,8 +54,8 @@ doesn't count. See [repair verification](docs/development-workflow.md#checks-bef
 
 `src/data/RunCompatibility.json` is a generated, git-ignored identity of the game reducer's
 runtime dependency graph and shipped data. Type-only, comment, and formatting changes leave
-official-run compatibility intact. Co-op also uses a broad source/data/lockfile identity. The npm
-entry points for `start`, `build`, `test*`, `sim`, and `typecheck` regenerate the manifest. Never
+official-run compatibility intact. Co-op also tracks its transport, workers, checkpoint code and
+their runtime dependencies. The npm entry points for `start`, `build`, `test*`, `sim`, and `typecheck` regenerate the manifest. Never
 commit or merge it. Run `npm run compatibility:generate` by hand only if your editor needs the
 missing file. See [run compatibility](docs/run-compatibility.md) for scope.
 
