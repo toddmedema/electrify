@@ -244,6 +244,14 @@ describe("scenario score versions", () => {
 });
 
 describe("submitHighscore", () => {
+  it("does not move a result from a previous season onto the active board", async () => {
+    const store = makeStore(SIGNED_IN);
+    const previous = { ...aSubmission(), scenarioId: 108, scoreVersion: 2 };
+    await store.dispatch(submitHighscore(previous));
+    expect(writesTo("scores")).toHaveLength(0);
+    expect(store.getState().user.bests?.["v3:108"]).toBeUndefined();
+  });
+
   it("merges delayed Steam hydration without replacing a newer personal best or legacy records", () => {
     const legacy = { score: 9999, difficulty: "CEO", date: 1 };
     const higher = { scoreVersion: 2, score: 900, difficulty: "CEO", date: 2 };

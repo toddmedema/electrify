@@ -7,6 +7,9 @@ import {
   submitDesktopScore,
 } from "./DesktopScores";
 
+jest.mock("./data/RunCompatibility.json", () => ({
+  compatibilityId: "rules-3-a-different-runtime",
+}));
 jest.mock("./AppVersion", () => ({ APP_VERSION: "26sept26-1507" }));
 
 function bridge(entries: () => DesktopScore[]) {
@@ -164,7 +167,7 @@ it.each([
     const selection = {
       scenarioId,
       scoreVersion,
-      challengeId: manifest.compatibilityId,
+      challengeId: "rules-3-61385b64a33e14fdcff47e7184e749e58865182ade20dffc8a6186aa3c0c5815",
       difficulty: "CEO",
     };
     await submitDesktopScore({
