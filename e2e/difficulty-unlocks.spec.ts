@@ -70,14 +70,16 @@ for (const theme of ["dark"] as const) {
     );
     const hint = page.locator(".difficultyLockHint");
     await expect(hint).toContainText(
-      "Complete an official scenario on Hard to unlock Expert.",
+      "Win a scenario on Hard to unlock Expert.",
     );
     await expect(beginner).toHaveAttribute("aria-pressed", "true");
     await picker
       .getByRole("button", { name: "Easy, locked", exact: true })
       .focus();
     await page.keyboard.press("Enter");
-    await expect(hint).toContainText("on Beginner to unlock Easy");
+    await expect(hint).toContainText(
+      "Win a scenario on Beginner to unlock Easy.",
+    );
     await expect(beginner).toHaveAttribute("aria-pressed", "true");
     expect(
       await page.evaluate(

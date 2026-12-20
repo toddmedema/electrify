@@ -2243,13 +2243,22 @@ $pane_header_height: 48px;
 }
 
 .scenarioDossier {
-  margin: 16px 0 12px;
+  --section-gap: 24px;
+  margin-block: var(--section-gap);
+
+  + .leaderboard {
+    margin-top: 0;
+
+    #HighScores th:has(> #leaderboard-title) {
+      padding-top: 0;
+    }
+  }
 }
 
 .scenarioDossierCopy {
   display: flex;
   flex-direction: column;
-  gap: 16px;
+  gap: var(--section-gap);
   max-width: $abswidthmax;
   margin-inline: auto;
 }
@@ -2258,8 +2267,7 @@ $pane_header_height: 48px;
   display: grid;
   grid-template-columns: auto minmax(0, 1fr);
   align-items: center;
-  gap: 4px 16px;
-  padding-block: 8px;
+  gap: 8px 20px;
 
   .MuiTypography-h5 {
     font-size: 1.75rem;
@@ -2289,7 +2297,7 @@ $pane_header_height: 48px;
 
 .scenarioBriefing {
   display: grid;
-  gap: 8px;
+  gap: var(--section-gap);
 }
 
 .scenarioGoals.MuiButton-root {
@@ -2346,7 +2354,7 @@ $pane_header_height: 48px;
   display: grid;
   grid-template-columns: minmax(0, 1fr);
   align-items: center;
-  gap: 16px;
+  gap: var(--section-gap) 16px;
 
   .difficultyPicker {
     border-radius: var(--radius-md);
@@ -2557,9 +2565,12 @@ $pane_header_height: 48px;
 }
 
 @media (max-width: $tablet_width) {
+  .scenarioDossier {
+    --section-gap: 16px;
+  }
+
   .scenarioHero {
     gap: 12px;
-    padding-block: 0;
 
     .MuiTypography-h5 {
       font-size: var(--font-size-display);
@@ -2590,11 +2601,9 @@ $pane_header_height: 48px;
 // Keep the launch controls close on short phones without shrinking the touch targets.
 @media (max-width: $phone_width) and (max-height: 700px) {
   .scenarioDossier {
-    margin-top: 8px;
+    --section-gap: 8px;
   }
 
-  .scenarioDossierCopy,
-  .scenarioStartControls,
   .scenarioHero {
     gap: 8px;
   }

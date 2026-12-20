@@ -268,9 +268,13 @@ test("scenario outlook flags insolvency with the first projected month-end", asy
   if (!testInfo.project.use.hasTouch) {
     await expect(page.locator(".gameStage")).toHaveAttribute(
       "data-layout",
-      "side",
+      "map",
     );
+    // The Scenario window sits on the right, leaving the left half of the map open.
+    await expect(page.locator(".gameMapStage")).toBeVisible();
+    await expect(panel).toBeInViewport({ ratio: 1 });
     const bounds = (await panel.boundingBox())!;
+    expect(bounds.x).toBeGreaterThanOrEqual(1920 / 2);
     expect(bounds.width).toBeLessThan(1920 / 2);
   }
   await expectDialogToFit(panel);
