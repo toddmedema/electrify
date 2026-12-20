@@ -249,6 +249,7 @@
 }
 
 .tileWorkspaceSurface.tileWorkspaceInspector {
+  background-image: var(--console-finish);
   top: calc(8px + var(--territory-map-inset, 0px));
   right: 8px;
   bottom: auto;
