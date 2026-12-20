@@ -167,10 +167,10 @@ test("current competitive scores require completion and the three numeric catego
   );
 });
 
-test("v3 starts separate completed boards for Heatwave and Wildfire while v2 rows survive", async () => {
+test("v3 starts authorized scenario seasons without changing the v2 rows", async () => {
   const db = environment.authenticatedContext("alice").firestore();
   const guest = environment.unauthenticatedContext().firestore();
-  for (const scenarioId of [108, 111]) {
+  for (const scenarioId of [108, 111, 116]) {
     const score = {
       uid: "alice",
       scenarioId,

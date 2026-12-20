@@ -27,6 +27,7 @@ it("delivers the live game's telemetry, history and score effects", () => {
   const submission: HighscoreSubmissionType = {
     outcome: "completed",
     score: 123,
+    scoreVersion: 2,
     scoreBreakdown: { financial: 123, environmental: 0, service: 0 },
     scenarioId: 101,
     difficulty: "Intern",
