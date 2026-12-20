@@ -32,25 +32,25 @@ function Toronto(): MapModel {
   for (let i = 0; i < 3; i++) {
     const angle = (i * Math.PI * 2) / 3;
     body.beam(
-      [x + 0.083 * Math.sin(angle), 0.032, 0.083 * Math.cos(angle)],
+      [x + 0.065 * Math.sin(angle), 0.032, 0.065 * Math.cos(angle)],
       [x, 0.384, 0],
-      0.022,
+      0.018,
       limestone,
       5,
     );
   }
   const ring = (y: number, base: number, top: number, h: number, color: RGB) =>
     body.cylinder([x, y, 0], base, top, h, color, 16);
-  ring(0.029, 0.056, 0.026, 0.33, limestone);
-  ring(0.359, 0.036, 0.098, 0.044, limestone);
-  ring(0.403, 0.098, 0.098, 0.026, slate);
-  lamps.cylinder([x, 0.429, 0], 0.101, 0.101, 0.014, light, 16);
-  ring(0.443, 0.102, 0.061, 0.026, snow);
-  ring(0.469, 0.028, 0.018, 0.064, limestone);
-  ring(0.533, 0.039, 0.034, 0.025, slate);
-  ring(0.558, 0.015, 0.009, 0.087, copper);
-  for (const y of [0.57, 0.602]) ring(y, 0.015, 0.014, 0.016, snow);
-  return landmark("Toronto", 0.645, body, lamps);
+  ring(0.029, 0.044, 0.018, 0.38, limestone);
+  ring(0.409, 0.02, 0.058, 0.032, limestone);
+  ring(0.441, 0.058, 0.058, 0.021, slate);
+  lamps.cylinder([x, 0.462, 0], 0.06, 0.06, 0.01, light, 16);
+  ring(0.472, 0.061, 0.037, 0.019, snow);
+  ring(0.491, 0.018, 0.011, 0.071, limestone);
+  ring(0.562, 0.025, 0.022, 0.017, slate);
+  ring(0.579, 0.01, 0.006, 0.108, copper);
+  for (const y of [0.59, 0.622]) ring(y, 0.011, 0.01, 0.012, snow);
+  return landmark("Toronto", 0.687, body, lamps);
 }
 function CAMountains(): MapModel {
   const body = new MeshBuilder(),

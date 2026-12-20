@@ -34,11 +34,28 @@ function Xian(): MapModel {
     scene.box([side * 0.07, 0.046, 0.216], [0.013, 0.028, 0.17], red);
   }
   // Leave a passage through the wall under the gatehouse.
-  scene.box([0, 0.146, 0], [0.128, 0.032, 0.176], brick);
-  scene.box([0, 0.173, 0], [0.414, 0.024, 0.23], stone);
+  const opening = (i: number, z: number): Vec3 => [
+    0.064 * Math.cos((i * Math.PI) / 12),
+    0.065 + 0.065 * Math.sin((i * Math.PI) / 12),
+    z,
+  ];
+  for (let i = 0; i < 12; i++) {
+    const left = opening(i + 1, 0.088),
+      right = opening(i, 0.088);
+    scene.quad(
+      left,
+      right,
+      [right[0], 0.162, 0.088],
+      [left[0], 0.162, 0.088],
+      brick,
+    );
+    scene.quad(opening(i + 1, -0.088), opening(i, -0.088), right, left, brick);
+    scene.beam(left, right, 0.008, stone);
+  }
+  scene.box([0, 0.173, 0], [0.595, 0.024, 0.23], stone);
   for (const tier of [0, 1]) {
-    const y = 0.185 + tier * 0.142,
-      width = 0.24 - tier * 0.044;
+    const y = 0.185 + tier * 0.12,
+      width = 0.335 - tier * 0.04;
     scene.box([0, y + 0.046, 0], [width * 1.56, 0.092, 0.157], red);
     for (const col of [-2, -1, 0, 1, 2])
       lights.box(
@@ -64,7 +81,7 @@ function Xian(): MapModel {
     }
     scene.box([0, y + 0.157, 0], [width * 1.32, 0.015, 0.022], trim);
   }
-  return landmark("Xian", 0.492, scene, lights);
+  return landmark("Xian", 0.47, scene, lights);
 }
 const models = [site("Xian", "block", [-1, 1], Xian, "Xi'an")];
 export default models;

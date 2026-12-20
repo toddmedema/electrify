@@ -231,6 +231,23 @@ test.each([
   },
 );
 
+test.each([
+  "RutlandVT",
+  "WhiteRiverJunctionVT",
+  "Frankfurt",
+  "Krakow",
+  "Zurich",
+])("%s keeps the riverside neighborhood around the landmark", (locationId) => {
+  const { site, scene } = landmarkScene(locationId);
+  expect(site.tile.terrain).toBe("river");
+  for (const layer of ["city-streets", "city-buildings"]) {
+    expect(
+      scene
+        .find((part) => part.id === layer + ":" + site.tile.id)
+        ?.model.parts.some((p) => p.mesh.positions.length > 0),
+    ).toBe(true);
+  }
+});
 test.each(registeredSites)(
   "places a single $locationId landmark on compatible terrain without a plant",
   ({ locationId, setting }) => {

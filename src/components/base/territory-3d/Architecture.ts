@@ -25,7 +25,19 @@ const colors = new Map(
 );
 type Part =
   | [
-      kind: "box" | "hall" | "truss" | "shell",
+      kind:
+        | "box"
+        | "hall"
+        | "truss"
+        | "shell"
+        | "turfRoof"
+        | "slope"
+        | "arch"
+        | "rock"
+        | "oval"
+        | "eaves"
+        | "saddle"
+        | "arcade",
       color: string,
       x: number,
       base: number,
@@ -70,7 +82,8 @@ function architecture(id: string, parts: Part[], offshore: boolean) {
   const glass = rgb("253f54");
   const signs = [-1, 1];
   const stone = rgb("b6aa93");
-  if (offshore) body.cylinder([0, -5, 0], 31, 27, 5, stone, 9);
+  const naturalBase = parts.some(([shape]) => shape === "rock");
+  if (offshore && !naturalBase) body.cylinder([0, -5, 0], 31, 27, 5, stone, 9);
 
   for (const part of parts) {
     const [kind, tint, x, y, z, a, b, c, d] = part;
@@ -142,6 +155,181 @@ function architecture(id: string, parts: Part[], offshore: boolean) {
         }
         break;
       }
+      case "turfRoof":
+      case "slope": {
+        // A signed rise selects the high side without a second orientation flag.
+        const x0 = x - a / 2,
+          x1 = x + a / 2,
+          high = y + Math.abs(b);
+        const left = b < 0 ? high : y,
+          right = b < 0 ? y : high;
+        const front = z + c / 2,
+          back = z - c / 2;
+        body.quad(
+          [x0, left, front],
+          [x1, right, front],
+          [x1, right, back],
+          [x0, left, back],
+          kind === "turfRoof" ? rgb("538651") : color,
+        );
+        const end = b < 0 ? x0 : x1;
+        for (const face of [front, back]) {
+          const u = face === front ? x0 : x1,
+            v = face === front ? x1 : x0;
+          body.triangle([u, y, face], [v, y, face], [end, high, face], color);
+        }
+        const near = b < 0 ? back : front,
+          far = b < 0 ? front : back;
+        body.quad(
+          [end, y, near],
+          [end, y, far],
+          [end, high, far],
+          [end, high, near],
+          color,
+        );
+        break;
+      }
+      case "rock":
+      case "oval": {
+        // A crag has an uneven skirt and a flat crown for the structure.
+        const rock = kind === "rock";
+        const point = (step: number, top: boolean): Vec3 => {
+          const theta = (step * Math.PI) / 12;
+          const scale = rock
+            ? (top ? 0.44 : 1) * (0.91 + 0.09 * Math.sin(theta * 7))
+            : 1;
+          return [
+            x + a * scale * Math.cos(theta),
+            top ? y + b : y,
+            z + c * scale * Math.sin(theta),
+          ];
+        };
+        for (let j = 0; j < 24; j++) {
+          const u = point(j, true),
+            v = point(j + 1, true);
+          body.quad(point(j + 1, false), point(j, false), u, v, color);
+          body.triangle([x, y + b, z], v, u, color);
+        }
+        break;
+      }
+      case "arch": {
+        // Pass-through opening with a curved soffit under a flat lintel.
+        const radius = a * 0.34,
+          spring = y + b - radius - 2;
+        const edge = (i: number, face: number): Vec3 => [
+          x - radius * Math.cos((i * Math.PI) / 12),
+          spring + radius * Math.sin((i * Math.PI) / 12),
+          z + (face * c) / 2,
+        ];
+        for (const side of signs)
+          body.box(
+            [x + side * a * 0.42, y + b / 2, z],
+            [a * 0.16, b, c],
+            color,
+          );
+        for (let i = 0; i < 12; i++) {
+          const left = edge(i, 1),
+            right = edge(i + 1, 1);
+          const up = ([px, , pz]: Vec3): Vec3 => [px, y + b, pz];
+          body.quad(left, right, up(right), up(left), color);
+          const rearLeft = edge(i, -1),
+            rearRight = edge(i + 1, -1);
+          body.quad(rearRight, rearLeft, up(rearLeft), up(rearRight), color);
+          body.quad(rearRight, rearLeft, left, right, color);
+          body.quad(
+            up(left),
+            up(right),
+            up(edge(i + 1, -1)),
+            up(edge(i, -1)),
+            color,
+          );
+        }
+        break;
+      }
+      case "eaves": {
+        // Swept corners, low central eaves and a tiled ridge.
+        for (const side of signs) {
+          const tip: Vec3 = [x + (side * a) / 2, y + b * 0.4, z + c / 2];
+          const rear: Vec3 = [tip[0], tip[1], z - c / 2];
+          const peak: Vec3 = [x + (side * a) / 4, y + b, z];
+          if (side === 1) body.triangle(rear, peak, tip, color);
+          else body.triangle(tip, peak, rear, color);
+          for (const face of signs) {
+            const mid: Vec3 = [x, y, z + (face * c) / 2];
+            const corner = face === 1 ? tip : rear;
+            const center: Vec3 = [x, y + b, z];
+            if (face * side === 1) body.quad(mid, corner, peak, center, color);
+            else body.quad(corner, mid, center, peak, color);
+            body.beam(mid, corner, 0.7, rgb("e1ac55"));
+          }
+        }
+        body.box([x, y + b, z], [a * 0.58, 1.6, 2], color);
+        break;
+      }
+      case "arcade": {
+        // Elliptical amphitheater. The surviving outer wall rises above the
+        // inner bowl only around part of the perimeter.
+        const at = (i: number, h: number, inset = 0): Vec3 => {
+          const t = (Math.PI * i) / 14;
+          return [
+            x + (a - inset) * Math.cos(t),
+            y + h,
+            z + (c - inset) * Math.sin(t),
+          ];
+        };
+        for (let j = 0; j < 28; j++) {
+          const levels = j >= 15 && j <= 25 ? 4 : j === 14 || j === 26 ? 3 : 2;
+          const storey = b / 4;
+          body.beam(at(j, 0), at(j, levels * storey), 1.8, color);
+          for (let k = 1; k <= levels; k++) {
+            const top = k * storey;
+            body.beam(at(j, top), at(j + 1, top), 1.35, color);
+            for (let part = 0; part < 4; part++) {
+              const curve = (u: number) =>
+                at(j + u, top - 3 + 2 * Math.sin(u * Math.PI));
+              body.beam(curve(part / 4), curve((part + 1) / 4), 0.9, color);
+            }
+          }
+          body.quad(
+            at(j + 1, 0, 3),
+            at(j, 0, 3),
+            at(j, levels * storey, 3),
+            at(j + 1, levels * storey, 3),
+            rgb("805a43"),
+          );
+          body.beam(
+            at(j, levels * storey, 1),
+            at(j + 1, levels * storey, 1),
+            2,
+            color,
+          );
+        }
+        break;
+      }
+      case "saddle": {
+        const rim = (i: number): Vec3 => {
+          const t = (i * Math.PI) / 16;
+          return [
+            x + a * Math.cos(t),
+            y + b * Math.cos(t) * Math.cos(t),
+            z + c * Math.sin(t),
+          ];
+        };
+        for (let i = 0; i < 32; i++) {
+          const start = rim(i),
+            end = rim(i + 1);
+          body.triangle([x, y, z], end, start, color);
+          body.quad(
+            [end[0], y, end[2]],
+            [start[0], y, start[2]],
+            start,
+            end,
+            glass,
+          );
+          body.beam(start, end, 1, color);
+        }
+        break;
+      }
       case "truss": {
         const point = (sx: number, sz: number, t: number): Vec3 => {
           const radius = (a + (b - a) * t) / 2;
@@ -176,7 +364,7 @@ function architecture(id: string, parts: Part[], offshore: boolean) {
     undefined,
     [0.01, 0.01, 0.01],
   );
-  if (!offshore)
+  if (!offshore && !naturalBase)
     scaled.box([0, -0.004, 0], [width / 50, 0.011, depth / 50], rgb("d5cab3"));
   let height = 0;
   for (let i = 1; i < mesh.positions.length; i += 3)
@@ -194,6 +382,14 @@ const lengths = new Map(
     hall: 8,
     truss: 8,
     shell: 8,
+    slope: 8,
+    turfRoof: 8,
+    arch: 8,
+    rock: 8,
+    oval: 8,
+    eaves: 8,
+    saddle: 8,
+    arcade: 8,
     box: 8,
     spire: 7,
     dome: 7,

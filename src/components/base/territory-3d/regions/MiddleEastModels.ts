@@ -10,8 +10,8 @@ const stone = rgb("#ead9b9");
 function Doha(): MapModel {
   const scene = new MeshBuilder(),
     lights = new MeshBuilder();
-  const bronze = rgb("#e5a454"),
-    glass = rgb("#376988");
+  const bronze = rgb("#c2b598"),
+    glass = rgb("#819ca9");
   // The real ocean runs along the eastern side of the plaza.
   scene.groundedBox([0, 0.012, 0], [0.81, 0.45], PALETTE.sand);
   scene.groundedBox([0, 0.022, 0.185], [0.8, 0.043], stone);
@@ -29,9 +29,21 @@ function Doha(): MapModel {
   }
   scene.cylinder([0, 0.012, -0.064], 0.214, 0.195, 0.026, stone, 16);
   scene.cylinder([0, 0.038, -0.064], 0.126, 0.126, 0.431, glass, 16, "smooth");
-  scene.cylinder([0, 0.469, -0.064], 0.126, 0.099, 0.055, bronze, 16, "smooth");
-  scene.cylinder([0, 0.524, -0.064], 0.099, 0.027, 0.035, bronze, 16, "smooth");
-  scene.cylinder([0, 0.559, -0.064], 0.009, 0.002, 0.085, bronze);
+  // The metal screen curves into the crown without a separate roof.
+  for (let i = 0; i < 8; i++) {
+    const a = (i * Math.PI) / 16,
+      b = ((i + 1) * Math.PI) / 16;
+    scene.cylinder(
+      [0, 0.469 + 0.09 * Math.sin(a), -0.064],
+      0.126 * Math.cos(a),
+      i === 7 ? 0 : 0.126 * Math.cos(b),
+      0.09 * (Math.sin(b) - Math.sin(a)),
+      glass,
+      16,
+      "smooth",
+    );
+  }
+  scene.cylinder([0, 0.559, -0.064], 0.006, 0.002, 0.085, stone);
   // Crossed screen over the curved glass facade.
   const joint = (i: number, j: number): Vec3 => [
     0.129 * Math.cos((i * Math.PI) / 8),
@@ -41,7 +53,7 @@ function Doha(): MapModel {
   for (let j = 0; j < 6; j++)
     for (let i = j % 2; i <= 8; i += 2) {
       for (const d of [-1, 1])
-        scene.beam(joint(i, j), joint(i + d, j + 1), 0.006, bronze);
+        scene.beam(joint(i, j), joint(i + d, j + 1), 0.004, bronze);
       if (i > 0 && i < 8)
         lights.quad(
           joint(i + 1, j + 0.18),

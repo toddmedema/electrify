@@ -112,11 +112,11 @@ function Hamburg(): MapModel {
   const back = [
     0.38, 0.336, 0.325, 0.353, 0.414, 0.357, 0.332, 0.326, 0.348, 0.392, 0.475,
   ];
-  const pane = rgb("#5694b8"),
-    sky = rgb("#bdedf5");
+  const pane = rgb("#20648c"),
+    sky = rgb("#85c6dc");
   const rim = (i: number, rear: boolean): Vec3 => [
     (i - 5) * 0.056,
-    rear ? back[i] : front[i],
+    rear ? back[i] - 0.045 : front[i] + 0.061,
     rear ? -0.19 : 0.09,
   ];
   const sill = ([x, , z]: Vec3): Vec3 => [x, 0.192, z];
@@ -136,9 +136,9 @@ function Hamburg(): MapModel {
   }
   wall(rim(0, true), rim(0, false));
   wall(rim(10, false), rim(10, true));
-  for (const y of [0.222, 0.26, 0.295])
+  for (const y of [0.222, 0.26, 0.295, 0.33, 0.36])
     body.box([0, y, 0.091], [0.56, 0.007, 0.005], sky);
-  return landmark("Hamburg", 0.485, body, lamps);
+  return landmark("Hamburg", 0.535, body, lamps);
 }
 const models = [
   site("Amsterdam", "lake", [1, 0], Amsterdam),
