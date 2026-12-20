@@ -88,6 +88,47 @@ function setup() {
   };
 }
 
+test("spans the ocean between San Francisco and Marin without obscuring a plant", () => {
+  const views = regionalMapViews(createGame({ scenarioId: 101, seed: 12345 }));
+  const tiles = views.map(({ tile }) => tile);
+  const gate = views.find(({ tile }) => tile.q === 0 && tile.r === -1)!;
+  const builder = new SceneBuilder({
+    terrain: getTerrainModel,
+    structure: getStructureModel,
+  });
+  const buildSite = (site: TerritoryTileView) =>
+    builder.build([site], tiles, [], 0, "run");
+  expect(gate.tile.terrain).toBe("ocean");
+  const scene = buildSite(gate);
+  expect(scene.map(({ model }) => model.key)).toContain("golden-gate");
+  // This surveyed ocean passage uses the banked channel shader.
+  expect(
+    scene
+      .find(({ id }) => id === `terrain:${gate.tile.id}`)
+      ?.model.parts.some(({ material }) => material === "river-water"),
+  ).toBe(true);
+  const wind = {
+    name: "Offshore Wind",
+    fuel: "Offshore Wind" as const,
+    peakW: 100e6,
+    yearsToBuildLeft: 0,
+  };
+  expect(
+    buildSite({ ...gate, facility: wind }).map(({ model }) => model.key),
+  ).not.toContain("golden-gate");
+  expect(buildSite(gate).map(({ model }) => model.key)).toContain(
+    "golden-gate",
+  );
+  const otherCity = tiles.map((tile) =>
+    tile.city ? { ...tile, city: { ...tile.city, name: "Elsewhere" } } : tile,
+  );
+  expect(
+    builder
+      .build([gate], otherCity, [], 0, "run")
+      .map(({ model }) => model.key),
+  ).not.toContain("golden-gate");
+});
+
 test("draws a narrow surveyed marine passage as a banked channel", () => {
   const { builder, terrain } = setup();
   const passage = view();

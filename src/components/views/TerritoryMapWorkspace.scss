@@ -108,6 +108,11 @@
       border-bottom-left-radius: 0;
     }
 
+    // Leave the northwest approach visible, including room for the utility badge.
+    &.besideBridge {
+      transform: translateX(16px);
+    }
+
     // Keep the name centered on the map anchor. The badge overlaps only its left edge.
     .territoryCityLogo {
       position: absolute;

@@ -43,6 +43,7 @@ import { isSoloRegionalGame } from "../../helpers/SoloMapVersion";
 import type { RendererState } from "../base/territory-3d/TerritoryCanvas3D";
 import useTerritoryCamera, { PAN_OVERSCAN } from "./useTerritoryCamera";
 import { isRegionalMultiplayerVersion } from "../../data/MultiplayerRegions";
+import { goldenGateCrossing } from "../base/MapLandmarks";
 import { readMapWeather } from "../base/territory-3d/MapWeather";
 import WeatherAtmosphere from "../base/territory-3d/WeatherAtmosphere";
 import { useAppDispatch, useAppSelector } from "../../Store";
@@ -374,6 +375,7 @@ export default function TerritoryHexMap({
     () => topology.map((view) => view.tile),
     [topology],
   );
+  const crossing = React.useMemo(() => goldenGateCrossing(tiles), [tiles]);
   /** Board coordinates in hex space, so the controller hover only steps onto real tiles. */
   const board = React.useMemo(() => {
     const coordinates = new Set<string>();
@@ -2120,7 +2122,11 @@ export default function TerritoryHexMap({
                   </svg>
                 )}
                 {showName && (
-                  <strong>
+                  <strong
+                    className={
+                      tile.id === crossing?.city ? "besideBridge" : undefined
+                    }
+                  >
                     {cityLogo && (
                       <UtilityLogoIcon
                         logo={cityLogo}

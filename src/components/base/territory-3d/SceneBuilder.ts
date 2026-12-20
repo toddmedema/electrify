@@ -4,6 +4,8 @@ import {
   isCityTerrain,
 } from "../../../helpers/CityTerrain";
 import type { CityGrowthSector } from "../../../helpers/CityDemand";
+import { goldenGateCrossing } from "../MapLandmarks";
+import { goldenGate } from "./GoldenGate";
 import { farmLayout, terrainArtHash } from "./TerrainVariants";
 import type { TerritoryTileDefinition } from "../../../data/TerritoryTiles";
 import {
@@ -75,6 +77,7 @@ interface TileScene {
   cityStreets?: MapInstance;
   /** Beach or cliff trim along a land tile's sea-facing edges. */
   coast?: MapInstance;
+  landmark?: MapInstance;
   /** A submerged cable comes ashore here. */
   cabled: boolean;
   model?: MapModel;
@@ -293,6 +296,7 @@ export class SceneBuilder {
   private wireModels: MapInstance[] = [];
   private tiles?: readonly TerritoryTileDefinition[];
   private terrainAt = new Map<string, TerrainType>();
+  private goldenGateSite?: string;
   private cityTiles = new Set<string>();
   private waterFlow: ReturnType<typeof waterwayFlow> = {
     direction: new Map(),
@@ -321,6 +325,7 @@ export class SceneBuilder {
       this.terrainAt = new Map(
         allTiles.map(({ q, r, terrain }) => [`${q},${r}`, terrain]),
       );
+      this.goldenGateSite = goldenGateCrossing(allTiles)?.water;
       this.cityTiles = new Set(
         allTiles.filter(isCityTerrain).map(({ q, r }) => `${q},${r}`),
       );
@@ -694,6 +699,16 @@ export class SceneBuilder {
                 ),
               }
             : undefined,
+          landmark:
+            tile.id === this.goldenGateSite && !kind
+              ? {
+                  id: `landmark:${tileKey}`,
+                  position,
+                  fog: view.visibilityDistance,
+                  active: false,
+                  model: goldenGate(),
+                }
+              : undefined,
           coast: coastModel
             ? {
                 id: `coast:${tileKey}`,
@@ -758,6 +773,7 @@ export class SceneBuilder {
       endpoints.set(tileKey, endpoint);
       instances.push(cell.terrain);
       if (cell.coast) instances.push(cell.coast);
+      if (cell.landmark) instances.push(cell.landmark);
       if (cell.cityStreets) {
         if (cell.cityStreets.onPlayerGrid !== onCityGrid)
           cell.cityStreets = { ...cell.cityStreets, onPlayerGrid: onCityGrid };
