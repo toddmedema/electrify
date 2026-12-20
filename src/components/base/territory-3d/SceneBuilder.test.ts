@@ -2756,13 +2756,22 @@ test("draws every shape of lake city shore", () => {
     }
 });
 
-test.each(["Tripoli", "Tunis"])(
+test.each([
+  ["Tripoli", 0.33],
+  ["Tunis", 0.19],
+] as const)(
   "%s arch soffit faces down into the opening",
-  (city) => {
-    const { normals } = landmarkSites.get(city)!.build().parts[0].mesh;
+  (city, lintelHeight) => {
+    const { positions, normals } = landmarkSites.get(city)!.build()
+      .parts[0].mesh;
     const curved: number[] = [];
     for (let i = 0; i < normals.length; i += 9) {
-      if (normals[i] && normals[i + 1] && normals[i + 2] === 0)
+      if (
+        positions[i + 1] < lintelHeight &&
+        normals[i] &&
+        normals[i + 1] &&
+        normals[i + 2] === 0
+      )
         curved.push(normals[i + 1]);
     }
     expect(curved).toHaveLength(24);
@@ -2776,7 +2785,7 @@ test("Taipei infill keeps the neighboring building lots clear", () => {
     .find((part) => part.id === "city-buildings:" + site.tile.id)!
     .model.parts.find((p) => p.castsShadow === false && !p.material)!.mesh;
   // Each paved foundation is a box of twelve triangles.
-  const lots = [];
+  const lots: ReturnType<typeof cityProjectBounds>[] = [];
   for (let i = 0; i < positions.length; i += 108) {
     const vertices = positions.slice(i, i + 108);
     const x = vertices.filter((_, j) => j % 3 === 0),
