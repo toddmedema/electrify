@@ -4934,7 +4934,8 @@ $homeSmokeCycle: 5.6s;
   }
 }
 
-.screenPage > .scrollable:has(.settingsGroup, .savedGames) {
+.screenPage > .achievementGallery,
+.screenPage > .scrollable:has(.settingsGroup, .savedGames, .modsScreen) {
   background-image: var(--console-finish);
 }
 
