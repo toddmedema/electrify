@@ -12,6 +12,7 @@ const {
   doc,
   getDoc,
   getDocs,
+  getCountFromServer,
   query,
   where,
   setDoc,
@@ -185,7 +186,8 @@ test("v3 starts authorized scenario seasons without changing the v2 rows", async
       setDoc(archived, { ...score, scoreVersion: 2, score: 999.5 }),
     );
     const current = doc(db, "scores", "v3-" + scenarioId);
-    await assertSucceeds(setDoc(current, score));
+    if (scenarioId === 116) await assertFails(setDoc(current, score));
+    else await assertSucceeds(setDoc(current, score));
     const board = await assertSucceeds(
       getDocs(
         query(
@@ -198,8 +200,16 @@ test("v3 starts authorized scenario seasons without changing the v2 rows", async
     );
     assert.deepEqual(
       board.docs.map((row) => row.data()),
-      [score],
+      scenarioId === 116 ? [] : [score],
     );
+    const higher = await getCountFromServer(
+      query(
+        board.query,
+        where("difficulty", "==", "CEO"),
+        where("score", ">", 94),
+      ),
+    );
+    assert.equal(higher.data().count, scenarioId === 116 ? 0 : 1);
     assert.equal((await getDoc(archived)).data().score, 999.5);
     await assertFails(setDoc(archived, score));
     await assertFails(deleteDoc(archived));
