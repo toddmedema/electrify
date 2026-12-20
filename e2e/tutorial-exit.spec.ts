@@ -70,16 +70,16 @@ test("the game menu returns directly to the main menu and leaves the unfinished 
   ).toBeVisible();
 });
 
-test("main menu does not record an unfinished tutorial", async ({ page }) => {
+test("resuming an unfinished tutorial restarts the chapter", async ({ page }) => {
   await reachStartTimeStep(page);
   await page.getByRole("button", { name: "normal speed", exact: true }).click();
   await continueAfterTutorialNoon(page);
   await completeTutorialSolarDemonstration(page);
   await openTutorialChapterMenu(page, "Main menu");
-  // The campaign resumes at the finished chapter's final step, not the lesson's first.
+  // An unfinished chapter resumes from its authored opening, not its previous step.
   await selectTutorialLesson(page, 0);
   await expect(
-    page.getByText("Reach midnight without a blackout", { exact: true }),
+    page.getByText("Inspect the coal plant on the map", { exact: true }),
   ).toBeVisible();
 });
 
