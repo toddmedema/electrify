@@ -5,6 +5,8 @@ import { DifficultyType, ScenarioType } from "../../Types";
 import { Box, Typography } from "@mui/material";
 import { objectiveGoalGroups } from "../../helpers/ObjectivePresentation";
 import { formatLargeMassApprox, KG_PER_MEGATONNE } from "../../helpers/Units";
+import ConceptIcon from "./ConceptIcon";
+import ScoreIcon from "./ScoreIcon";
 import { useUnits } from "./UnitsContext";
 import {
   scoredPublicRateTarget,
@@ -44,16 +46,17 @@ export default function VictoryConditions({
   const scoringId = React.useId();
   const required = objectives.filter((objective) => objective.required);
   const optional = objectives.filter((objective) => !objective.required);
-  const objectiveRows = (goals: typeof objectives) => (
-    <ul className="victoryObjectiveList">
-      {objectiveGoalGroups(
-        goals,
-        scenario.startingYear,
-        scenario.durationMonths,
-        (scenario.startingMonth ?? 1) - 1,
-        currency,
-      ).map((objective) => (
-        <li key={objective.id}>
+  const objectiveRows = (goals: typeof objectives) =>
+    objectiveGoalGroups(
+      goals,
+      scenario.startingYear,
+      scenario.durationMonths,
+      (scenario.startingMonth ?? 1) - 1,
+      currency,
+    ).map((objective) => (
+      <li key={objective.id}>
+        <ConceptIcon concept="goal" fontSize="small" decorative />
+        <div>
           <Typography component="p" variant="body2" sx={{ fontWeight: 600 }}>
             {objective.label}
           </Typography>
@@ -67,10 +70,9 @@ export default function VictoryConditions({
               {goal}
             </Typography>
           ))}
-        </li>
-      ))}
-    </ul>
-  );
+        </div>
+      </li>
+    ));
 
   return (
     <div className="victoryConditions">
@@ -83,11 +85,17 @@ export default function VictoryConditions({
         >
           Requirements
         </Typography>
-        <ul className="victorySurvivalList">
-          <li>{SOLVENCY_GOAL}</li>
-          <li>{reliabilityRuleText(difficulty, scenario)}</li>
+        <ul>
+          <li>
+            <ConceptIcon concept="finances" fontSize="small" decorative />
+            <span>{SOLVENCY_GOAL}</span>
+          </li>
+          <li>
+            <ConceptIcon concept="supply" fontSize="small" decorative />
+            <span>{reliabilityRuleText(difficulty, scenario)}</span>
+          </li>
+          {objectiveRows(required)}
         </ul>
-        {required.length > 0 && objectiveRows(required)}
       </Box>
 
       {optional.length > 0 && (
@@ -103,7 +111,7 @@ export default function VictoryConditions({
           <Typography variant="body2" color="textSecondary">
             Stretch goals; not required to win.
           </Typography>
-          {objectiveRows(optional)}
+          <ul>{objectiveRows(optional)}</ul>
         </Box>
       )}
 
@@ -126,7 +134,10 @@ export default function VictoryConditions({
         <dl className="victoryScoringRules">
           {Object.entries(rules).map(([category, rule]) => (
             <div key={category}>
-              <dt>{scoreLabel(category)}</dt>
+              <dt>
+                <ScoreIcon category={category} />
+                {scoreLabel(category)}
+              </dt>
               <dd>{rule}</dd>
             </div>
           ))}
