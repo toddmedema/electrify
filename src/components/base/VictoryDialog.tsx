@@ -129,6 +129,8 @@ export default function VictoryDialog(props: Props): React.JSX.Element {
   return (
     <Dialog
       open={true}
+      className={preview ? undefined : "runResultDialog"}
+      data-outcome={victory.outcome}
       // The run is over either way; dismissing by backdrop or Esc is the same as "Keep playing"
       // only after a completed term. A failed run is terminal and would fail and submit again on
       // the next month if it could resume.

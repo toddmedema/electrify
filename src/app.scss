@@ -2637,6 +2637,27 @@ $pane_header_height: 48px;
   }
 }
 
+.runResultDialog {
+  --result-light: var(--warning-icon);
+  --result-source: 29%;
+
+  &:is([data-outcome="bankrupt"], [data-outcome="fired"]) {
+    --result-light: var(--blackout-red);
+    --result-source: 71%;
+  }
+
+  .MuiDialog-paper {
+    background-image:
+      var(--surface-grain),
+      radial-gradient(
+        ellipse 72% 55% at var(--result-source) 0%,
+        color-mix(in srgb, var(--result-light) 18%, transparent),
+        transparent 88%
+      ),
+      radial-gradient(ellipse at center, transparent 44%, #00000038 100%);
+  }
+}
+
 .victoryDebrief {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
