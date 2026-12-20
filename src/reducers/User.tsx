@@ -17,6 +17,7 @@ import {
   getDoc,
   getDocs,
   limit,
+  onSnapshot,
   orderBy,
   query,
   serverTimestamp,
@@ -255,7 +256,26 @@ export const submitHighscore = createAsyncThunk<
     const { submitDesktopScore } = await import("../DesktopScores");
     await submitDesktopScore(submission);
     invalidateLeaderboards();
-  } else await submitScore(uid, displayName, submission);
+  } else {
+    // The entry page can reach players before the publisher has verified it.
+    // Wait on the release marker without relabelling the pending score.
+    if (submission.scenarioId === 116 && submission.scoreVersion === 3) {
+      await new Promise<void>((resolve, reject) => {
+        const stop = onSnapshot(
+          doc(getDb(), "scoreSeasons", "116-v3"),
+          (snapshot) => {
+            if (!snapshot.exists()) return;
+            stop();
+            resolve();
+          },
+          reject,
+        );
+      });
+      if (getState().user.uid !== uid)
+        return { uid, scenarioId: submission.scenarioId };
+    }
+    await submitScore(uid, displayName, submission);
+  }
 
   // A profile read or account switch may have finished during the upload.
   const user = getState().user;

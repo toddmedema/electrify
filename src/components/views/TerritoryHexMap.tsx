@@ -287,6 +287,52 @@ interface Props {
   onProjectDrop?: (key: TerritoryMapTileKey) => void;
   projectWindOutput?: Partial<Record<TerrainType, number>>;
 }
+// On a phone a bounding-box midpoint can clip both sides of the grid.
+// Slide the visible window between tile edges, keeping home and its neighbors.
+function phoneOpeningX(
+  views: readonly TerritoryTileView[],
+  home: HexPosition,
+  y: number,
+  halfWidth: number,
+  halfHeight: number,
+) {
+  const focus = hexCenter(home).x;
+  const reach = halfWidth - HEX_WIDTH / 2;
+  let left = focus - Math.max(0, halfWidth - HEX_WIDTH);
+  let right = 2 * focus - left;
+  const xs: number[] = [];
+  for (const { tile, owned } of views) {
+    if (!owned) continue;
+    const point = hexCenter(tile);
+    if (Math.abs(point.y - y) + HEX_HEIGHT / 2 > halfHeight) continue;
+    xs.push(point.x);
+    const q = tile.q - home.q,
+      r = tile.r - home.r;
+    if (Math.max(Math.abs(q), Math.abs(r), Math.abs(q + r)) === 1) {
+      left = Math.max(left, point.x - reach);
+      right = Math.min(right, point.x + reach);
+    }
+  }
+  if (left > right) return focus;
+  let best = focus,
+    count = -1;
+  for (const x of [focus, ...xs.flatMap((x) => [x - reach, x + reach])]) {
+    const candidate = Math.max(left, Math.min(right, x));
+    const visible = xs.filter(
+      (value) => Math.abs(value - candidate) <= reach,
+    ).length;
+    if (
+      visible > count ||
+      (visible === count &&
+        Math.abs(candidate - focus) < Math.abs(best - focus))
+    ) {
+      best = candidate;
+      count = visible;
+    }
+  }
+  return best;
+}
+
 export default function TerritoryHexMap({
   game,
   views,
@@ -813,12 +859,28 @@ export default function TerritoryHexMap({
     const homeMargin = regionalMultiplayer ? HEX_WIDTH / 2 : HEX_WIDTH;
     const rangeX = Math.max(0, size.width / halfScale - homeMargin);
     const rangeY = Math.max(0, size.height / halfScale - homeMargin);
+    const y = Math.max(focus.y - rangeY, Math.min(center.y, focus.y + rangeY));
+    const phoneOpening =
+      !previous &&
+      !game.multiplayer &&
+      !legacy &&
+      size.width < 600 &&
+      homeTile &&
+      activeRoving === homeKey;
     // Keep the capital visible while widening toward the established grid.
     // Frame once per run or generation. New purchases and resize keep the player's camera.
     setCamera(
       {
-        x: Math.max(focus.x - rangeX, Math.min(center.x, focus.x + rangeX)),
-        y: Math.max(focus.y - rangeY, Math.min(center.y, focus.y + rangeY)),
+        x: phoneOpening
+          ? phoneOpeningX(
+              views,
+              homeTile,
+              y,
+              size.width / halfScale,
+              size.height / halfScale,
+            )
+          : Math.max(focus.x - rangeX, Math.min(center.x, focus.x + rangeX)),
+        y,
         zoom: openingZoom,
       },
       handover && motion.allowed,
@@ -833,6 +895,8 @@ export default function TerritoryHexMap({
     sceneId,
     legacyGeneration,
     legacyTermStart,
+    game.multiplayer,
+    homeKey,
     regionalMultiplayer,
     homeTile,
     minZoom,
