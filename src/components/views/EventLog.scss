@@ -40,7 +40,7 @@
   gap: $space-2;
   min-height: var(--event-log-header-size);
   padding: 0 $space-4;
-  background: var(--bg-primary);
+  background: var(--bg-primary) var(--surface-grain);
 
   h3 {
     margin: 0;

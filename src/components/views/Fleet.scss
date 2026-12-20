@@ -3,7 +3,7 @@
 
 .facilityRow.selected,
 .transmissionLine.selected {
-  background: var(--bg-raised);
+  background: var(--console-finish) var(--bg-raised);
 }
 .facilityRow.selected > .facilityRowHeader,
 .transmissionLine.selected > .facilityRowHeader {
@@ -522,11 +522,11 @@
   }
 }
 .base_main .facilityRow.bulkSelected {
-  background: var(--bg-selected);
+  background-color: var(--bg-selected);
 }
 // The expanded row's detail keeps its own raised surface when the row is also bulk-selected.
 .base_main .facilityRow.selected.bulkSelected {
-  background: var(--bg-raised);
+  background-color: var(--bg-raised);
 }
 .base_main .facilityRow.bulkSelected > .facilityRowHeader {
   box-shadow: inset 4px 0 0 var(--interactive-blue);

@@ -1,5 +1,8 @@
 .missionLoading {
   position: relative;
+  background-image:
+    var(--surface-grain),
+    radial-gradient(ellipse at center, transparent 38%, #00000030);
 
   .missionLoadingArt {
     position: relative;
