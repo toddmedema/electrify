@@ -477,9 +477,23 @@ html:is(:not([data-touch-input="true"]), [data-controller-input="true"])
   white-space: normal;
   overflow-wrap: anywhere;
 
+  // The message and the action each own a symmetric band of transparent padding,
+  // so the glyph-to-glyph gaps on either side of the label match the close
+  // button's internal box.
+  > span:not(.notificationLinkLabel) {
+    padding-right: 10px;
+  }
+
   .notificationLinkLabel {
     color: var(--interactive-blue);
     font-weight: 600;
+
+    // Sit the glyph on the text line with the same symmetric transparent band as
+    // the close button, instead of leaving it raised on the baseline.
+    svg {
+      vertical-align: middle;
+      padding: 0 10px;
+    }
   }
 
   @media (pointer: coarse) {
