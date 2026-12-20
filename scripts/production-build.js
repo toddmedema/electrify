@@ -30,6 +30,7 @@ function productionCompression(
           ...config.optimization.splitChunks?.cacheGroups,
           // Share small modules duplicated across the renderer and forecast workers.
           sharedModules: {
+            type: /^javascript\//,
             minChunks: 2,
             minSize: 4000,
             reuseExistingChunk: true,

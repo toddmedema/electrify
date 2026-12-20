@@ -1,5 +1,10 @@
 import { addContactPatch, contactShadowPart } from "./ContactShadows";
-import { cityLotFits, cityProjectBounds, cityStreetLots } from "./CityStreets";
+import {
+  cityLotFits,
+  cityProjectBounds,
+  cityStreetLots,
+  LANDMARK_INFILL_X,
+} from "./CityStreets";
 import { MeshBuilder } from "./MeshBuilder";
 import { rgb } from "./Palette";
 import { GROUND_HEX_CORNERS } from "./Projection";
@@ -33,12 +38,14 @@ export function getCityBuildingsModel(
     adjacentEdges,
     sharedBlock,
     hasTower,
+    landmark,
     river,
   }: {
     variant: number;
     adjacentEdges: number;
     sharedBlock?: "west" | "east";
     hasTower: boolean;
+    landmark?: MapModel;
     river?: MapModel;
   },
   quality: GraphicsQuality = "standard",
@@ -50,10 +57,12 @@ export function getCityBuildingsModel(
     sharedBlock === "east" ? 2 : Number(sharedBlock === "west");
   const layoutVariant = sharedVariant * 2 + Number(hasTower);
   const key = `${variant}:${quality}:${adjacentEdges}:${layoutVariant}:${river?.key ?? "land"}`;
-  const models = occupant
-    ? (occupiedModels.get(occupant) ?? new Map<string, MapModel>())
+  // Reserve landmark foundations while keeping normal city lots around them.
+  const project = landmark ?? occupant;
+  const models = project
+    ? (occupiedModels.get(project) ?? new Map<string, MapModel>())
     : vacantModels;
-  if (occupant) occupiedModels.set(occupant, models);
+  if (project) occupiedModels.set(project, models);
   const cached = models.get(key);
   if (cached) return cached;
 
@@ -62,7 +71,7 @@ export function getCityBuildingsModel(
   const windows = new MeshBuilder();
   const contacts = new MeshBuilder();
   const lights: MapLightPool[] = [];
-  const bounds = occupant && cityProjectBounds(occupant);
+  const bounds = project && cityProjectBounds(project);
   const lots = occupant ? edgeLots : cityStreetLots;
 
   if (sharedBlock === "east") {
@@ -158,7 +167,9 @@ export function getCityBuildingsModel(
     }
   };
 
-  lots.forEach(([x, z], index) => {
+  lots.forEach(([lotX, z], index) => {
+    const infill = landmark && Math.abs(lotX) > 0.4;
+    const x = infill ? Math.sign(lotX) * LANDMARK_INFILL_X : lotX;
     if (hasTower && x === 0 && z === 0) return;
     // Reserve higher silhouettes for a few blocks and leave small greens between them.
     const districtCenter =
@@ -167,7 +178,7 @@ export function getCityBuildingsModel(
       index === (variant % 2 ? 8 : 13);
     const tower = urbanCore && !occupant && variant === 3 && index === 18;
     const courtyard =
-      !occupant &&
+      !bounds &&
       ((variant === 0 && adjacentEdges !== 0 && index === 6) ||
         (variant === 2 && urbanCore && index === 18)) &&
       cityLotFits(x, z, 0.085, 0.071, adjacentEdges, river);
@@ -179,6 +190,7 @@ export function getCityBuildingsModel(
       )
         return;
       if (
+        !landmark &&
         !urbanCore &&
         (index + variant) % 4 === 0 &&
         !districtCenter &&
@@ -202,7 +214,7 @@ export function getCityBuildingsModel(
     }
     const style = (index * 2 + variant) % 3;
     const paired =
-      !occupant &&
+      !project &&
       !districtCenter &&
       !tower &&
       !river &&
@@ -210,13 +222,14 @@ export function getCityBuildingsModel(
       Math.abs(x) < 0.4 &&
       (index + variant) % 2 === 0;
     const buildingStyle = districtCenter || tower ? 1 : style;
-    const width = occupant
-      ? 0.047
-      : paired
-        ? 0.058
-        : [0.082, 0.118, 0.106][buildingStyle];
+    const width =
+      occupant || infill
+        ? 0.047
+        : paired
+          ? 0.058
+          : [0.082, 0.118, 0.106][buildingStyle];
     const depth = occupant ? 0.049 : [0.095, 0.114, 0.118][buildingStyle];
-    const bankScale = river ? 0.8 : 1;
+    const lotScale = river ? 0.8 : 1;
     const height = occupant
       ? [0.022, 0.03, 0.027][buildingStyle]
       : tower
@@ -225,14 +238,14 @@ export function getCityBuildingsModel(
           ? 0.12
           : [0.044, 0.064, 0.068][buildingStyle] +
             ((index + variant) % 3) * 0.006;
-    const halfWidth = (width * bankScale) / 2 + (paired ? 0.043 : 0);
+    const halfWidth = (width * lotScale) / 2 + (paired ? 0.043 : 0);
     if (
       (!occupant || river) &&
       !cityLotFits(
         x,
         z,
         halfWidth + 0.01,
-        (depth * bankScale) / 2 + 0.01,
+        (depth * lotScale) / 2 + 0.01,
         adjacentEdges,
         river,
       )
@@ -276,8 +289,8 @@ export function getCityBuildingsModel(
         z,
         index,
         buildingStyle,
-        width * bankScale,
-        depth * bankScale,
+        width * lotScale,
+        depth * lotScale,
         height,
         floors,
       );
@@ -287,7 +300,7 @@ export function getCityBuildingsModel(
   const shadow = high ? contactShadowPart(contacts) : undefined;
   const lotsMesh = paving.build();
   const result = model(
-    `city-buildings:${key}:${occupant?.key ?? "open"}`,
+    `city-buildings:${key}:${project?.key ?? "open"}`,
     body,
     [],
     [

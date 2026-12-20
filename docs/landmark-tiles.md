@@ -2,6 +2,21 @@
 
 One visual concept per other location in the weather catalog. The first ten modeled locations are Amsterdam, Brasilia, Doha, Durban, Echo Summit, Hamburg, Toronto, Vientiane, Xi’an and Zagreb. Each scene fits one hex near downtown. The other entries are proposals. Check exact placement and terrain before modeling, especially for sites outside the city center. Industrial landmarks can depict historic equipment without implying a working plant or adding generating capacity.
 
+## Adding a batch
+
+Choose a site on the actual game board before drawing the model. Inspect the city center, the proposed hex and its six neighbors in `regionalMapViews`. Record the weather ID, axial offset from the city, setting and mesh builder in [landmarkSites](../src/components/base/territory-3d/Landmarks.ts). Supply the displayed city name when it differs from the ID. The offset stays fixed as the player expands. A facility or connection takes priority. If the board lacks the required terrain, the game leaves the site alone.
+
+| Setting              | What the map provides                                              | What to model                                                                                                                |
+| -------------------- | ------------------------------------------------------------------ | ---------------------------------------------------------------------------------------------------------------------------- |
+| `block`              | Streets and buildings on a city tile beside more city              | The building and its immediate plaza. The renderer fits the foundation into the central parcel and fills the remaining lots. |
+| `coast`              | A city block touching ocean, including the existing beach or cliff | A waterfront building and promenade                                                                                          |
+| `river` or `lake`    | A channel or lake with a shared opening to another water tile      | A dry foundation, building and quay. The renderer fits them to the bank. Leave the water to the map.                         |
+| `upland` or `plains` | A level pad within the existing relief or fields                   | Structures, vegetation and local detail inside the pad                                                                       |
+
+A contained reflecting pool or raised reservoir can belong to a model. A channel that reaches a hex edge needs a matching opening on the next tile. A crossing that spans two shores needs a dedicated placement rule like [Golden Gate](../src/components/base/MapLandmarks.ts).
+
+Run `npm run test:once -- SceneBuilder.test CityRiverBank.test CityStreets.test`. Every registered site gets a seeded scene test. Check a wider screenshot with adjacent tiles visible at normal and close zoom. Look for interrupted streets, roofs covering nearby buildings, water ending at a seam, and visible terrain changes when an occupied site returns to ordinary use. Review these images in small batches before shipping more locations. Check the production bundle as the catalog grows.
+
 ## North America
 
 | Map                               | Tile concept                                                                                          |
@@ -113,7 +128,7 @@ One visual concept per other location in the weather catalog. The first ten mode
 
 | Map                        | Tile concept                                                                                   |
 | -------------------------- | ---------------------------------------------------------------------------------------------- |
-| Amsterdam, Netherlands     | Canal windmill with broad timber sails                                                         |
+| Amsterdam, Netherlands     | Windmill with broad timber sails on a lake shore                                               |
 | Athens, Greece             | Parthenon in warm light on a rocky hill                                                        |
 | Barcelona, Spain           | Sagrada Família spires with colored tips                                                       |
 | Belgrade, Serbia           | Ada Bridge with one needle-like pylon                                                          |

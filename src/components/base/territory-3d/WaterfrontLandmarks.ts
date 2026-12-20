@@ -79,8 +79,8 @@ export function CAMountains(): MapModel {
 export function Hamburg(): MapModel {
   const body = new MeshBuilder(),
     lamps = new MeshBuilder();
-  body.cylinder([0, 0, 0], 0.458, 0.458, 0.012, water, 12);
-  body.groundedBox([0, 0.045, -0.043], [0.651, 0.403], rgb("#a18b79"));
+
+  body.groundedBox([0, 0.045, -0.043], [0.584, 0.305], rgb("#a18b79"));
   body.box([0, 0.05, -0.043], [0.66, 0.016, 0.41], limestone);
   body.groundedBox([0, 0.172, -0.05], [0.554, 0.271], rgb("#af4f38"));
   for (const y of [0.094, 0.141]) {
@@ -121,24 +121,13 @@ export function Hamburg(): MapModel {
   wall(rim(10, false), rim(10, true));
   for (const y of [0.222, 0.26, 0.295])
     body.box([0, y, 0.091], [0.56, 0.007, 0.005], sky);
-  // Harbor ferry and its split wake in front of the quay.
-  body.box([0.097, 0.026, 0.277], [0.2, 0.029, 0.066], copper);
-  body.box([0.091, 0.051, 0.277], [0.144, 0.028, 0.055], snow);
-  body.box([0.092, 0.052, 0.305], [0.124, 0.012, 0.004], slate);
-  for (const side of [-1, 1])
-    body.beam(
-      [0.002, 0.014, 0.277 + 0.027 * side],
-      [-0.183, 0.014, 0.277 + 0.066 * side],
-      0.006,
-      snow,
-    );
   return landmark("Hamburg", 0.485, body, lamps);
 }
 
 export function Toronto(): MapModel {
   const body = new MeshBuilder(),
     lamps = new MeshBuilder();
-  body.cylinder([0, 0, 0], 0.451, 0.42, 0.02, rgb("#749852"), 10);
+  body.groundedBox([-0.035, 0.02, 0.04], [0.72, 0.54], rgb("#96948a"));
   body.cylinder([0, 0.02, 0], 0.356, 0.356, 0.009, rgb("#bdb6ae"), 10);
   // Rail corridor beside the retractable stadium dome.
   for (const z of [0.247, 0.305]) {
@@ -174,14 +163,5 @@ export function Toronto(): MapModel {
   ring(0.533, 0.039, 0.034, 0.025, slate);
   ring(0.558, 0.015, 0.009, 0.087, copper);
   for (const y of [0.57, 0.602]) ring(y, 0.015, 0.014, 0.016, snow);
-  for (const [tx, tz] of [
-    [-0.32, 0.169],
-    [-0.26, 0.185],
-    [0.287, 0.159],
-    [0.34, 0.068],
-    [0.281, -0.126],
-  ]) {
-    body.cylinder([tx, 0.02, tz], 0.046, 0.029, 0.067, rgb("#38744d"), 7);
-  }
   return landmark("Toronto", 0.645, body, lamps);
 }

@@ -81,35 +81,9 @@ export function Durban(): MapModel {
 
 export function Amsterdam(): MapModel {
   const scene = new MeshBuilder();
-  // A canal basin with brick quays, a moored launch and a grassy mill yard.
-  scene.cylinder([0, 0, 0], 0.466, 0.455, 0.026, grass, 16);
-  // The canal bends out to the edges of the lot beyond the quays.
-  const canal = rgb("#339bc0");
-  scene.groundedBox([0, 0.029, 0.218], [0.718, 0.204], canal);
-  for (const side of [-1, 1]) {
-    // Reverse the winding on the west bank so both surfaces face the sky.
-    scene.quad(
-      [side * 0.359, 0.029, side > 0 ? 0.116 : 0.32],
-      [side * 0.359, 0.029, side > 0 ? 0.32 : 0.116],
-      [side * 0.5, 0.005, side > 0 ? 0.238 : 0.043],
-      [side * 0.5, 0.005, side > 0 ? 0.043 : 0.238],
-      canal,
-    );
-  }
-  // Footbridge to the mill yard
-  for (const x of [-0.24, -0.16]) {
-    scene.beam([x, 0.073, 0.09], [x, 0.117, 0.214], 0.009, chalk);
-    scene.beam([x, 0.117, 0.214], [x, 0.073, 0.339], 0.009, chalk);
-    for (const z of [0.11, 0.21, 0.32])
-      scene.box([x, 0.071, z], [0.012, 0.084, 0.012], timber);
-  }
-  scene.box([-0.2, 0.062, 0.213], [0.09, 0.021, 0.27], timber);
-  for (const z of [0.113, 0.32])
-    scene.groundedBox([0, 0.047, z], [0.72, 0.026], brick);
-  scene.box([0.209, 0.05, 0.268], [0.173, 0.034, 0.063], slate);
-  scene.box([0.185, 0.078, 0.268], [0.079, 0.033, 0.052], chalk);
-  for (const x of [-0.31, 0.29, 0.38]) tree(scene, x, -0.093, 0.024);
-
+  // The map supplies the water. Only the mill yard and quay occupy the bank.
+  scene.groundedBox([-0.048, 0.025, -0.04], [0.39, 0.32], grass);
+  scene.groundedBox([-0.048, 0.046, 0.12], [0.4, 0.028], brick);
   // Octagonal smock mill with a gallery above the brick foot.
   scene.cylinder([-0.048, 0.023, -0.078], 0.164, 0.136, 0.136, brick, 8);
   scene.cylinder(

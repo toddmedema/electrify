@@ -132,17 +132,9 @@ export function Doha(): MapModel {
     lights = new MeshBuilder();
   const bronze = rgb("#e5a454"),
     glass = rgb("#376988");
-  // Palm promenade along the Corniche and a dhow with a triangular sail.
-  scene.groundedBox([0, 0.012, 0], [0.81, 0.58], PALETTE.sand);
-  scene.groundedBox([0, 0.016, 0.267], [0.73, 0.133], PALETTE.oceanMid);
+  // The real ocean runs along the eastern side of the plaza.
+  scene.groundedBox([0, 0.012, 0], [0.81, 0.45], PALETTE.sand);
   scene.groundedBox([0, 0.022, 0.185], [0.8, 0.043], stone);
-  scene.box([0.176, 0.032, 0.274], [0.118, 0.032, 0.041], PALETTE.timber);
-  scene.triangle(
-    [0.126, 0.049, 0.274],
-    [0.219, 0.049, 0.274],
-    [0.198, 0.142, 0.274],
-    PALETTE.cream,
-  );
   for (const x of [-0.321, -0.195, 0.195, 0.321]) {
     scene.cylinder([x, 0.012, 0.134], 0.012, 0.007, 0.098, PALETTE.timber, 5);
     for (let i = 0; i < 6; i++) {

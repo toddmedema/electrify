@@ -4,7 +4,7 @@ import {
   isCityTerrain,
 } from "../../../helpers/CityTerrain";
 import type { CityGrowthSector } from "../../../helpers/CityDemand";
-import { mapLandmarks } from "./Landmarks";
+import { bankLandmark, mapLandmarks } from "./Landmarks";
 import { farmLayout, terrainArtHash } from "./TerrainVariants";
 import type { TerritoryTileDefinition } from "../../../data/TerritoryTiles";
 import {
@@ -77,6 +77,7 @@ interface TileScene {
   /** Beach or cliff trim along a land tile's sea-facing edges. */
   coast?: MapInstance;
   landmark?: MapInstance;
+  landmarkSource?: MapModel;
   /** A submerged cable comes ashore here. */
   cabled: boolean;
   model?: MapModel;
@@ -388,7 +389,10 @@ export class SceneBuilder {
         tileKey = territoryMapTileKey(tile),
         occupant = structureKind(view),
         landmark =
-          !occupant || (occupant === "tower" && !view.connection)
+          !view.facility &&
+          !view.operatingFacility &&
+          !view.connection &&
+          (!occupant || occupant === "tower")
             ? this.landmarks.get(tile.id)
             : undefined,
         kind = landmark ? undefined : occupant,
@@ -419,19 +423,13 @@ export class SceneBuilder {
       const coordinate = `${tile.q},${tile.r}`;
       const sharedWaterLevel = reservoirLevels.get(coordinate);
       const sharedReservoir = reservoirLevels.has(coordinate);
-      const urban = !landmark && isCityTerrain(tile);
+      const urban = isCityTerrain(tile);
       const narrowMarine =
         isCityMarinePassage(tile) ||
         (tile.terrain === "ocean" && tile.passageOnly && tile.bankedWater);
-      // Landmarks supply their own relief. Keep the sea shader beneath the bridge
-      // and a level ground plane beneath the land models.
-      const surface = landmark
-        ? tile.terrain === "ocean"
-          ? "ocean"
-          : "city"
-        : narrowMarine
-          ? "river"
-          : tile.terrain;
+      const bank =
+        landmark && (tile.terrain === "river" || tile.terrain === "lake");
+      const surface = narrowMarine && !landmark ? "river" : tile.terrain;
       const onCityGrid = view.owned && view.developed ? true : undefined;
       let sharedCityBlock: TileScene["sharedCityBlock"];
       if (tile.terrain === "city" && cityBlockLots.has(`${tile.q},${tile.r}`)) {
@@ -456,7 +454,7 @@ export class SceneBuilder {
         cell.tile !== tile ||
         cell.offMapRiverEdge !== view.offMapRiverEdge ||
         cell.kind !== kind ||
-        cell.landmark?.model !== landmark ||
+        cell.landmarkSource !== landmark ||
         cell.size !== size ||
         cell.sharedCityBlock !== sharedCityBlock ||
         cell.damAngle !== damAngle ||
@@ -478,7 +476,7 @@ export class SceneBuilder {
           kind && !followsTerrain
             ? this.factories.structure(kind, growth, size)
             : undefined;
-        const footprint = standardModel?.footprint ?? 0;
+        const footprint = landmark?.footprint ?? standardModel?.footprint ?? 0;
         const position = tilePosition3D(tile);
         const neighborEdges = (terrain: TerrainType) =>
           HEX_NEIGHBORS.reduce(
@@ -552,7 +550,7 @@ export class SceneBuilder {
               : tile.terrain === "forest"
                 ? { adjacentEdges: neighborEdges("forest") }
                 : tile.terrain === "lake"
-                  ? { adjacentEdges: wideLakeEdges, waterfront: urban }
+                  ? { adjacentEdges: wideLakeEdges, waterfront: urban || bank }
                   : {}),
         });
         const terrain =
@@ -617,6 +615,7 @@ export class SceneBuilder {
             : undefined;
         const model =
           unfitted && riverProject ? riverProject(unfitted) : unfitted;
+        const placed = bank ? bankLandmark(landmark, terrain) : landmark;
         const cityOccupant = kind === "tower" ? undefined : model;
         const coastModel = shoreline
           ? getCoastModel(
@@ -706,6 +705,7 @@ export class SceneBuilder {
                     adjacentEdges: cityEdges,
                     sharedBlock: sharedCityBlock,
                     hasTower: kind === "tower",
+                    landmark: placed,
                     river: urbanBank,
                   },
                   this.factories.graphicsQuality,
@@ -713,13 +713,14 @@ export class SceneBuilder {
                 ),
               }
             : undefined,
-          landmark: landmark
+          landmarkSource: landmark,
+          landmark: placed
             ? {
                 id: `landmark:${tileKey}`,
-                position,
+                position: structurePosition,
                 fog: view.visibilityDistance,
                 active: false,
-                model: landmark,
+                model: placed,
               }
             : undefined,
           coast: coastModel
@@ -787,6 +788,8 @@ export class SceneBuilder {
       instances.push(cell.terrain);
       if (cell.coast) instances.push(cell.coast);
       if (cell.landmark) {
+        if (cell.landmark.onPlayerGrid !== onCityGrid)
+          cell.landmark = { ...cell.landmark, onPlayerGrid: onCityGrid };
         instances.push(cell.landmark);
         if (this.overheadWireTiles.has(tileKey)) {
           cell.gridJunction ??= gridJunction(cell.terrain, tileKey);
