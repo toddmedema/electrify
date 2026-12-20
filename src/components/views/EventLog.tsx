@@ -169,6 +169,9 @@ const EventHistoryList = React.memo(function EventHistoryList({
           icon={
             <ConceptIcon
               concept={event.concept || KIND_CONCEPTS[event.kind]}
+              weight="fill"
+              color="inherit"
+              monochrome
               fontSize="small"
             />
           }

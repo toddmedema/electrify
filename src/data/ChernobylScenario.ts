@@ -81,7 +81,7 @@ export const CHERNOBYL_SCENARIO: ScenarioType = {
   ],
   endTitle: "Five years of recovery",
   endMessage:
-    "Your term is over. Review the service you restored, what customers paid and the emissions your grid produced. The disaster's human and environmental consequences continue.",
+    "Your term is over. The disaster's human and environmental consequences continue.",
 };
 
 // Official plant chronology: https://www2.chnpp.gov.ua/en/101-2011-06-10-13-28-26
