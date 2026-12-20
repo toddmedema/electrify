@@ -2255,33 +2255,81 @@ $pane_header_height: 48px;
 }
 
 .scenarioDossier {
-  display: flex;
-  flex-direction: column;
-  margin: 16px 0 12px;
-}
+  --section-gap: 24px;
+  margin-block: var(--section-gap);
 
-.scenarioDossierIcon {
-  display: block;
-  width: 96px;
-  aspect-ratio: 1;
-  align-self: center;
-  margin-bottom: 12px;
+  + .leaderboard {
+    margin-top: 0;
+
+    #HighScores th:has(> #leaderboard-title) {
+      padding-top: 0;
+    }
+  }
 }
 
 .scenarioDossierCopy {
   display: flex;
   flex-direction: column;
-  gap: 12px;
-  text-align: center;
+  gap: var(--section-gap);
+  max-width: $abswidthmax;
+  margin-inline: auto;
 }
 
-// The description's two companions, both quieter than the Start action below: the way into the
-// goals (a text button, blue for interaction) and the one risk to watch for (amber for warning).
-.scenarioBriefing {
-  display: flex;
-  flex-direction: column;
+.scenarioHero {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
   align-items: center;
-  gap: 8px;
+  gap: 8px 20px;
+
+  .MuiTypography-h5 {
+    font-size: 1.75rem;
+    text-wrap: balance;
+    overflow-wrap: anywhere;
+  }
+
+  .MuiTypography-overline {
+    display: flex;
+    align-items: flex-start;
+    gap: 4px;
+    margin-top: 4px;
+
+    svg {
+      margin-top: 2px;
+    }
+  }
+}
+
+.scenarioDossierIcon {
+  display: block;
+  grid-row: 1 / 3;
+  filter: drop-shadow(0 0 16px var(--daylight-fill));
+  width: 80px;
+  aspect-ratio: 1;
+}
+
+.scenarioBriefing {
+  display: grid;
+  gap: var(--section-gap);
+}
+
+.scenarioGoals.MuiButton-root {
+  justify-content: flex-start;
+  padding-inline: 20px 16px;
+  background-color: var(--interactive-tint);
+  border: 1px solid var(--border-subtle);
+
+  .MuiButton-startIcon {
+    margin-right: 12px;
+  }
+
+  .MuiButton-endIcon {
+    margin-left: auto;
+  }
+
+  &:hover {
+    border-color: var(--border-selected);
+    background-color: var(--bg-selected);
+  }
 }
 
 // A tinted note rather than a filled alert: the amber is soft enough that the text keeps the
@@ -2293,7 +2341,6 @@ $pane_header_height: 48px;
   gap: 12px;
   box-sizing: border-box;
   width: 100%;
-  max-width: 560px;
   padding: 12px 16px;
   border: 1px solid
     color-mix(in srgb, var(--warning-dot) 55%, var(--bg-primary));
@@ -2319,9 +2366,51 @@ $pane_header_height: 48px;
   display: grid;
   grid-template-columns: minmax(0, 1fr);
   align-items: center;
-  gap: 16px;
-  margin-top: 4px;
-  padding-top: 12px;
+  gap: var(--section-gap) 16px;
+
+  .difficultyPicker {
+    border-radius: var(--radius-md);
+    background-color: var(--bg-sunken);
+    background-image: var(--console-finish);
+    box-shadow: inset 0 0 0 1px var(--border-subtle);
+    padding-bottom: 12px;
+
+    > .MuiTypography-root {
+      padding-inline: 16px;
+    }
+
+    > .MuiTypography-root:first-child {
+      padding-top: 12px;
+    }
+  }
+
+  .MuiToggleButton-root.Mui-selected {
+    box-shadow: inset 0 -3px var(--interactive-blue);
+  }
+
+  .difficultyLockHint {
+    font-size: var(--font-size-caption);
+    color: var(--font-color-faded);
+  }
+
+  .difficultyDescription {
+    color: var(--font-color-primary);
+  }
+}
+
+@media (min-width: 700px) {
+  .scenarioBriefing + .scenarioStartControls:has(.utilityPickers) {
+    grid-template-columns: 320px minmax(0, 1fr);
+
+    > :not(.utilityPickers, .scenarioStartButton) {
+      grid-column: 1 / -1;
+    }
+
+    .scenarioStartButton {
+      width: 100%;
+      min-width: 0;
+    }
+  }
 }
 
 .scenarioStartButton.MuiButton-root {
@@ -2346,7 +2435,6 @@ $pane_header_height: 48px;
   .MuiToggleButton-root {
     min-width: 0;
     flex: 1;
-    gap: 4px;
     padding: 4px 8px;
     font-size: var(--font-size-caption);
     line-height: 1.25;
@@ -2372,49 +2460,59 @@ $pane_header_height: 48px;
   padding: 4px 0 12px;
 }
 
-.victoryConditions {
+.missionRequirements,
+.victoryConditions ul,
+.victoryScoringRules,
+.victoryScoreBreakdown {
+  margin: 8px 0 0;
+  padding: 0 12px;
+  border-radius: var(--radius-md);
+  background: color-mix(in srgb, var(--bg-sunken) 64%, transparent);
+  box-shadow: inset 0 1px 2px var(--bg-primary);
+  font-size: var(--font-size-body2);
+  font-variant-numeric: tabular-nums;
   overflow-wrap: anywhere;
 
-  > section + section {
-    margin-top: 16px;
+  > li,
+  > div {
+    padding-block: 8px;
+
+    & + * {
+      border-top: 1px solid var(--border-subtle);
+    }
   }
 
-  ul {
-    padding-left: 20px;
-    margin: 8px 0 0;
-    font-size: var(--font-size-body2);
-  }
-
-  li + li {
-    margin-top: 8px;
-  }
-
-  .victoryObjectiveList {
-    margin-top: 12px;
-  }
-
-  dl {
-    margin: 12px 0 0;
-    font-size: var(--font-size-body2);
-  }
-
-  dl > div + div {
-    margin-top: 12px;
-  }
-
+  > li,
   dt {
-    font-weight: 600;
+    display: flex;
+    align-items: flex-start;
+    gap: 8px;
   }
 
   dd {
     margin: 0;
-    color: $font_color_faded;
   }
 }
 
-.victoryScoring {
-  padding-top: 12px;
-  border-top: 1px solid var(--border-subtle);
+.victoryConditions {
+  > section + section {
+    margin-top: 16px;
+  }
+
+  dt,
+  .victoryRule {
+    font-weight: 600;
+  }
+
+  .victoryRule > span {
+    font-weight: 400;
+    color: $font_color_faded;
+  }
+
+  dd {
+    padding-left: 28px;
+    color: $font_color_faded;
+  }
 }
 
 .resultLeaderboard {
@@ -2478,13 +2576,25 @@ $pane_header_height: 48px;
 }
 
 @media (max-width: $tablet_width) {
-  .scenarioDossierIcon {
-    width: 88px;
-    margin-bottom: 8px;
+  .scenarioDossier {
+    --section-gap: 16px;
   }
 
-  .scenarioStartControls {
-    grid-template-columns: 1fr;
+  .scenarioHero {
+    gap: 12px;
+
+    .MuiTypography-h5 {
+      font-size: var(--font-size-display);
+    }
+
+    > p {
+      grid-column: 1 / -1;
+    }
+  }
+
+  .scenarioDossierIcon {
+    width: 56px;
+    grid-row: 1;
   }
 
   .scenarioStartButton.MuiButton-root {
@@ -2494,8 +2604,30 @@ $pane_header_height: 48px;
   }
 
   .difficultyPicker .MuiToggleButton-root {
-    flex-direction: column;
     padding-inline: 2px;
+  }
+}
+
+// Keep the launch controls close on short phones without shrinking the touch targets.
+@media (max-width: $phone_width) and (max-height: 700px) {
+  .scenarioDossier {
+    --section-gap: 8px;
+  }
+
+  .scenarioHero {
+    gap: 8px;
+  }
+
+  .scenarioWatchOut {
+    padding-block: 8px;
+  }
+
+  .scenarioStartControls .difficultyPicker {
+    padding-bottom: 8px;
+
+    > .MuiTypography-root {
+      padding-inline: 12px;
+    }
   }
 }
 
@@ -2707,19 +2839,29 @@ $pane_header_height: 48px;
 }
 
 .victoryDebrief {
-  display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 8px 16px;
   margin: 16px 0 4px;
-  padding-top: 12px;
-  border-top: 1px solid var(--border-subtle);
+}
+
+.victoryMetrics {
+  display: grid;
+  border-radius: var(--radius-md);
+  overflow: hidden;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 1px;
+  font-variant-numeric: tabular-nums;
 }
 
 .victoryMetric {
   display: grid;
+  padding: 8px;
+  background: var(--bg-raised);
   grid-template-columns: auto minmax(0, 1fr);
   align-items: center;
   gap: 0 8px;
+
+  &:last-child:nth-child(odd) {
+    grid-column: 1 / -1;
+  }
 
   .conceptIcon {
     grid-row: 1 / span 2;
@@ -2738,22 +2880,35 @@ $pane_header_height: 48px;
   }
 }
 
-.victoryMetric:not(:has(.conceptIcon)) {
-  grid-template-columns: minmax(0, 1fr);
-}
-
 .victoryScore,
-.victoryScoreBreakdown,
 .victoryStanding {
   text-align: center;
 }
 
 .victoryScore {
   margin: 8px 0 0 !important;
+  font-variant-numeric: tabular-nums;
 }
 
 .victoryScoreBreakdown {
-  margin-top: 2px !important;
+  > div {
+    display: flex;
+    justify-content: space-between;
+    gap: 8px;
+  }
+
+  dd {
+    text-align: right;
+    font-weight: 600;
+
+    &[data-sign="1"] {
+      color: var(--delta-good);
+    }
+
+    &[data-sign="-1"] {
+      color: var(--delta-bad);
+    }
+  }
 }
 
 .victoryStanding {
@@ -3090,15 +3245,25 @@ $pane_header_height: 48px;
     margin-bottom: 12px;
   }
 
-  .customSetupOutlook-deficit .customSetupOutlookState {
-    color: var(--delta-bad);
+  .customSetupOutlook-deficit {
+    --outlook-color: var(--delta-bad);
   }
 
-  .customSetupOutlook-covered .customSetupOutlookState {
-    color: $font_color_primary;
+  .customSetupOutlook-covered {
+    --outlook-color: var(--delta-good);
+  }
+
+  .customSetupOutlook-ready {
+    box-shadow: inset 3px 0 var(--outlook-color);
+    background-image: var(--console-finish);
+
+    .customSetupOutlookState {
+      color: var(--outlook-color);
+    }
   }
 
   .customSetupOutlookMetrics {
+    font-variant-numeric: tabular-nums;
     display: grid;
     grid-template-columns: minmax(0, 0.8fr) minmax(0, 1.2fr);
     gap: 12px;
@@ -3157,9 +3322,23 @@ $pane_header_height: 48px;
     margin-top: 8px;
   }
 
-  // Facility cards line up with the settings column at every width, not just side by side.
-  .customSetupFacilities .build-list-item {
-    margin-inline: 0;
+  .customStartingFleet:not(:empty) {
+    overflow: hidden;
+    border: 1px solid var(--border-subtle);
+    border-radius: var(--radius-lg);
+    background-color: var(--bg-raised);
+
+    .build-list-item {
+      margin: 0;
+      border: 0;
+      border-radius: 0;
+      box-shadow: none;
+      background: transparent;
+    }
+
+    .startingFacility + .startingFacility {
+      border-top: 1px solid var(--border-subtle);
+    }
   }
 
   .customSetupLabel {
@@ -4081,6 +4260,11 @@ $homeSmokeCycle: 5.6s;
     margin: 0 !important;
     align-self: center;
     flex-shrink: 0;
+
+    .MuiIconButton-root {
+      min-width: 2.75rem;
+      min-height: 2.75rem;
+    }
   }
 }
 
@@ -4509,6 +4693,7 @@ $homeSmokeCycle: 5.6s;
 }
 .base_main .customSetupSettings #gameSetupTable td {
   padding: 8px 0;
+  border-bottom: 1px solid var(--border-subtle);
 }
 .base_main .customSetupSettings #gameSetupTable td + td {
   padding-left: 12px;
@@ -4801,10 +4986,8 @@ $homeSmokeCycle: 5.6s;
 }
 // Victory conditions pair each goal with its target; long date windows can wrap.
 .missionRequirements {
-  margin: 0;
-
-  dd {
-    margin: 4px 0 0;
+  dd.MuiTypography-root {
+    margin: 4px 0 0 28px;
     display: flex;
     flex-wrap: wrap;
     align-items: baseline;
@@ -5074,6 +5257,24 @@ $homeSmokeCycle: 5.6s;
   line-height: 1.4;
 }
 
+// A trailing rule separates management sections without changing the Manual's sticky offsets.
+.settingsGroup > .sectionLabel,
+.modsScreen .sectionLabel,
+.base_main #manual .manual-group {
+  display: flex;
+  align-items: center;
+  gap: $space-3;
+  color: var(--font-color-primary);
+  font-size: var(--font-size-body2);
+
+  &::after {
+    content: "";
+    flex: 1;
+    height: 1px;
+    background: var(--border-subtle);
+  }
+}
+
 // The one list primitive: rows on the page surface, grouped into a rounded section with
 // hairlines between them, on a sunken page. Settings, the Manual, the game catalog and customer
 // programs all use it.
@@ -5110,6 +5311,14 @@ $homeSmokeCycle: 5.6s;
     margin: 0 0 $space-2;
   }
 
+  .campaignEntry {
+    background:
+      var(--console-finish),
+      linear-gradient(to right, var(--bg-raised) 35%, transparent),
+      var(--terrain-contours) right center / cover,
+      var(--bg-raised);
+  }
+
   .missionSectionHeader {
     background: transparent;
   }
@@ -5122,6 +5331,58 @@ $homeSmokeCycle: 5.6s;
   .MuiListSubheader-root {
     padding-left: 0;
     padding-right: 0;
+  }
+}
+
+.campaignTerms {
+  width: min(100%, $abswidthmax);
+  align-self: center;
+  font-variant-numeric: tabular-nums;
+
+  ol {
+    padding: 0;
+    margin: 0;
+    list-style: none;
+  }
+
+  li {
+    position: relative;
+    display: grid;
+    grid-template-columns: 24px minmax(0, 1fr);
+    gap: 12px;
+    padding-block: 4px;
+
+    &:not(:last-child)::before {
+      content: "";
+      position: absolute;
+      left: 12px;
+      top: 28px;
+      bottom: -4px;
+      width: 1px;
+      background: var(--border-tile);
+    }
+
+    > span {
+      display: grid;
+      place-items: center;
+      height: 24px;
+      border-radius: 50%;
+      box-shadow: inset 0 0 0 1px var(--border-tile);
+      background: var(--bg-raised);
+      font-size: var(--font-size-caption);
+      font-weight: 600;
+    }
+
+    &[aria-current="step"] {
+      > span {
+        background: var(--font-color-primary);
+        color: var(--bg-primary);
+      }
+
+      p {
+        font-weight: 700;
+      }
+    }
   }
 }
 
@@ -5417,6 +5678,18 @@ img[src$="/transmission.svg"] {
   .saveEntry,
   .modEntry {
     padding: 16px;
+  }
+}
+
+.savedGames .saveEntry[data-current-save] {
+  border-color: var(--border-selected);
+  box-shadow: inset 4px 0 var(--border-selected);
+  background: var(--console-finish) var(--bg-selected);
+}
+
+@media (max-width: $narrow_phone_width) {
+  .savedGames .saveEntry {
+    padding: $space-3;
   }
 }
 

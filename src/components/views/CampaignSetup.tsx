@@ -86,7 +86,11 @@ export default function CampaignSetup({
                 : "Start campaign"}
             </SoloStartControls>
           </ScenarioDossier>
-          <Box component="section" aria-labelledby="campaign-terms-title">
+          <Box
+            component="section"
+            className="campaignTerms"
+            aria-labelledby="campaign-terms-title"
+          >
             <Typography
               id="campaign-terms-title"
               component="h2"
@@ -95,17 +99,18 @@ export default function CampaignSetup({
             >
               Your CEO terms
             </Typography>
-            <Box
-              component="ol"
-              aria-label="Campaign generations"
-              sx={{ m: 0, pl: 3 }}
-            >
+            <Box component="ol" aria-label="Campaign generations" role="list">
               {LEGACY_GENERATIONS.map((generation) => (
                 <Box
                   component="li"
                   key={generation.scenarioId}
-                  sx={{ pl: 0.5, py: 0.5 }}
+                  aria-current={
+                    onResume && activeGeneration === generation.index
+                      ? "step"
+                      : undefined
+                  }
                 >
+                  <span aria-hidden="true">{generation.index + 1}</span>
                   <Typography>{legacyGenerationTitle(generation)}</Typography>
                 </Box>
               ))}

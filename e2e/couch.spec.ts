@@ -1728,7 +1728,20 @@ async function checkCouchPurchases(
   await expect(page.locator("#yearProgressBar")).toHaveCount(1);
   await expect(page.locator(".missionSummary")).toBeVisible();
   await Promise.all([expectSeatChromeRemoved(p1), expectSeatChromeRemoved(p2)]);
-  await runNormally(p1, p2);
+  // These seats have separate pages and pointers. Submit both choices before
+  // checking the effective speed in either seat.
+  await Promise.all(
+    [p1, p2].map((seat) =>
+      speedControls(seat)
+        .getByRole("button", { name: "normal speed", exact: true })
+        .click(),
+    ),
+  );
+  await Promise.all(
+    [p1, p2].map((seat) =>
+      expect(clock(seat)).toHaveAttribute("data-active-speed", "NORMAL"),
+    ),
+  );
   await expect.poll(() => couch.checkpoint()?.grids.length).toBe(2);
   const originalCounts = couch
     .checkpoint()!
@@ -1964,13 +1977,16 @@ async function checkCouchPurchases(
   await Promise.all([
     expect(capacity(build1)).toHaveValue(solarSize),
     expect(review1).toBeEnabled(),
+    // Reopening Build with the controller restores focus to the Solar review.
+    expect(review1).toBeFocused(),
   ]);
-  await review1.focus();
   await couch.input({ "101": ["confirm"] });
-  await expect(purchase1).toBeVisible();
-  await expect(
-    p2.getByRole("region", { name: "Insights", exact: true }),
-  ).toBeVisible();
+  await Promise.all([
+    expect(purchase1).toBeVisible(),
+    expect(
+      p2.getByRole("region", { name: "Insights", exact: true }),
+    ).toBeVisible(),
+  ]);
   if (megawatts === 50 && process.env.REVIEW_SCREENSHOT_DIR) {
     // A toast can expire during a click. Hide it only in the capture and leave both seats intact.
     for (const [id, seat] of [

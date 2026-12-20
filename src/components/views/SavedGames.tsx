@@ -480,13 +480,18 @@ export default function SavedGames(): React.JSX.Element {
                       <Stack
                         direction="row"
                         spacing={1}
-                        sx={{ alignItems: "flex-start" }}
+                        useFlexGap
+                        sx={{
+                          alignItems: "flex-start",
+                          flexWrap: "wrap",
+                          justifyContent: "flex-end",
+                        }}
                       >
                         <Typography
                           component="h2"
                           variant="h6"
                           sx={{
-                            flex: 1,
+                            flex: "1 1 9.5rem",
                             minWidth: 0,
                             fontWeight: 600,
                             overflowWrap: "anywhere",
@@ -494,32 +499,34 @@ export default function SavedGames(): React.JSX.Element {
                         >
                           {title}
                         </Typography>
-                        <IconButton
-                          aria-label={`Actions for ${title}`}
-                          aria-haspopup="menu"
-                          aria-expanded={
-                            menu?.save.id === save.id ? true : undefined
-                          }
-                          disabled={busy}
-                          onClick={(event) =>
-                            setMenu({ anchor: event.currentTarget, save })
-                          }
-                        >
-                          <OverflowMenuGlyph />
-                        </IconButton>
-                        <Button
-                          variant="contained"
-                          data-dialog-primary
-                          sx={{ flexShrink: 0 }}
-                          disabled={
-                            busy || (!current && !!saves.unavailable?.[save.id])
-                          }
-                          onClick={() =>
-                            resumable ? loadSave(save) : viewResult(save)
-                          }
-                        >
-                          {resumable ? "Load" : "View result"}
-                        </Button>
+                        <Stack direction="row" spacing={1}>
+                          <IconButton
+                            aria-label={`Actions for ${title}`}
+                            aria-haspopup="menu"
+                            aria-expanded={
+                              menu?.save.id === save.id ? true : undefined
+                            }
+                            disabled={busy}
+                            onClick={(event) =>
+                              setMenu({ anchor: event.currentTarget, save })
+                            }
+                          >
+                            <OverflowMenuGlyph />
+                          </IconButton>
+                          <Button
+                            variant="contained"
+                            data-dialog-primary
+                            disabled={
+                              busy ||
+                              (!current && !!saves.unavailable?.[save.id])
+                            }
+                            onClick={() =>
+                              resumable ? loadSave(save) : viewResult(save)
+                            }
+                          >
+                            {resumable ? "Load" : "View result"}
+                          </Button>
+                        </Stack>
                       </Stack>
                       <Tooltip title={subtitle} describeChild>
                         <Typography

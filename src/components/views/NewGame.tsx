@@ -329,8 +329,9 @@ export default function NewGame(props: Props): React.JSX.Element {
         {!props.coop && (
           <>
             <MissionSectionHeader>Campaign</MissionSectionHeader>
-            <div className="groupedList">
+            <div className="groupedList campaignEntry">
               <NavigableCardRow
+                className="missionCatalogItem"
                 testId="legacy-campaign-entry"
                 avatar={<Avatar src="/images/coal.svg" alt="" />}
                 title="Legacy campaign"

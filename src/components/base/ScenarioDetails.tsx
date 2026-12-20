@@ -37,6 +37,7 @@ import {
 import { ScoreProjectionType } from "../../helpers/ScoreProjection";
 import { useAppSelector } from "../../Store";
 import { GameCard } from "./GameCard";
+import ConceptIcon from "./ConceptIcon";
 import ChartFinances from "./ChartFinances";
 import CoopScoreOutlook from "./CoopScoreOutlook";
 import type { ProjectionView } from "../../helpers/Projection";
@@ -424,18 +425,29 @@ export function ScenarioDetailsContent({
                 Number(a.required === false) - Number(b.required === false),
             )
             .map((requirement) => (
-              <React.Fragment key={requirement.id}>
+              <div key={requirement.id}>
                 <Typography
                   component="dt"
                   variant="body2"
-                  sx={{ mt: 2, fontWeight: 600, overflowWrap: "anywhere" }}
+                  sx={{ fontWeight: 600, overflowWrap: "anywhere" }}
                 >
+                  <ConceptIcon
+                    concept={
+                      requirement.id === "cash"
+                        ? "finances"
+                        : requirement.id === "survival"
+                          ? "supply"
+                          : "goal"
+                    }
+                    fontSize="small"
+                    decorative
+                  />
                   <span>{requirement.label}</span>
                   {requirement.required === false && (
                     <Typography
                       component="span"
                       variant="body2"
-                      sx={{ ml: 1, color: "text.secondary" }}
+                      sx={{ color: "text.secondary" }}
                     >
                       Optional
                     </Typography>
@@ -459,7 +471,7 @@ export function ScenarioDetailsContent({
                     </Box>
                   )}
                 </Typography>
-              </React.Fragment>
+              </div>
             ))}
         </Box>
       </Box>
