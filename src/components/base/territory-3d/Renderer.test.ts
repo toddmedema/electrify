@@ -651,8 +651,8 @@ it("reuses static GPU batches for small zooms but reculls on reveal and contract
   };
   const instances: MapInstance[] = [
     stationary,
-    { ...stationary, id: "edge", position: [6, 0, 0] },
-    { ...stationary, id: "far", position: [8, 0, 0] },
+    { ...stationary, id: "edge", position: [2.9, 0, 0] },
+    { ...stationary, id: "far", position: [4.5, 0, 0] },
   ];
   const view = { ...frame, motionAllowed: false };
   const drawn = () => renderer.diagnostics(true).scene!.map(({ id }) => id);
@@ -2456,5 +2456,98 @@ it("moves High cloud shadows with wind and freezes them while hidden or reduced"
   flush(10400);
   expect(shadow()).toBeUndefined();
   expect(callbacks.size).toBe(0);
+  renderer.dispose();
+});
+
+it.each(["standard", "high"] as const)(
+  "culls short offscreen casters but retains raised shadows and offset parts on %s",
+  (graphicsQuality) => {
+    const { renderer } = setup();
+    const part = {
+      mesh: new MeshBuilder()
+        .box([0, 0.04, 0], [0.2, 0.08, 0.2], [1, 1, 1])
+        .build(),
+      castsShadow: true,
+    };
+    const short: MapInstance = {
+      ...scene(false)[0],
+      id: "short",
+      position: [4, 0, 0],
+      model: { ...model, height: 0.08, parts: [part] },
+    };
+    const instances: MapInstance[] = [
+      short,
+      { ...short, id: "raised", position: [4, 0.6, 0] },
+      {
+        ...short,
+        id: "offset",
+        model: { ...short.model, parts: [{ ...part, position: [-2, 0, 0] }] },
+      },
+      {
+        ...short,
+        id: "moving",
+        model: { ...short.model, parts: [{ ...part, motion: "sway" }] },
+      },
+    ];
+    const view = {
+      ...frame,
+      graphicsQuality,
+      lighting: { ...frame.lighting, direction: [0.96, 0.25, 0] as Vec3 },
+    };
+    const drawn = () => renderer.diagnostics(true).scene!.map(({ id }) => id);
+    renderer.update(instances, view);
+    flush(0);
+    expect(drawn()).toEqual(["raised", "offset", "moving"]);
+    renderer.update(instances, { ...view, cameraX: 256 });
+    flush(16);
+    expect(drawn()).toContain("short");
+    renderer.dispose();
+  },
+);
+
+it("preserves the last painted surface when the first shared copy is culled", () => {
+  const { renderer } = setup();
+  const surface = (id: string, color: Vec3): MapInstance => ({
+    ...scene(false)[0],
+    id,
+    model: {
+      ...model,
+      parts: [
+        { mesh: new MeshBuilder().box([0, 0, 0], [1, 0.02, 1], color).build() },
+      ],
+    },
+  });
+  const a = surface("A", [1, 0, 0]),
+    b = surface("B", [0, 0, 1]);
+  // Both boxes cover the same pixels at the same depth. LEQUAL gives B the last word.
+  renderer.update(
+    [{ ...a, id: "offscreen", position: [4, 0, 0] }, b, a],
+    frame,
+  );
+  flush(0);
+  expect(renderer.diagnostics(true).scene!.map((item) => item.id)).toEqual([
+    "A",
+    "B",
+  ]);
+  renderer.dispose();
+});
+
+it("keeps the border pass active when only its shadow margin intersects the view", () => {
+  const { renderer, gl } = setup();
+  renderer.update(
+    [
+      {
+        ...scene(false)[0],
+        position: [4, 0, 0],
+        model: {
+          ...model,
+          parts: [{ mesh: model.parts[0].mesh, material: "map-border" }],
+        },
+      },
+    ],
+    frame,
+  );
+  flush(0);
+  expect(gl.disable).toHaveBeenCalledWith(gl.DEPTH_TEST);
   renderer.dispose();
 });

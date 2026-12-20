@@ -27,6 +27,8 @@ const rotate = ([x, y, z]: Vec3, [rx, ry, rz]: Vec3): Vec3 => {
 
 /** Shared solid primitives, built once and cached by the terrain/model factories. */
 export class MeshBuilder {
+  // Use only on upright static boxes. Keep both sides for oblique shadows.
+  constructor(private readonly boxes: "closed" | "open-bottom" = "closed") {}
   private positions: number[] = [];
   private normals: number[] = [];
   private colors: number[] = [];
@@ -90,15 +92,22 @@ export class MeshBuilder {
 
   box(center: Vec3, size: Vec3, color: RGB, rotation: Vec3 = [0, 0, 0]): this {
     const [x, y, z] = size.map((n) => n / 2);
-    const mesh = new MeshBuilder()
-      .quad([-x, y, -z], [-x, y, z], [x, y, z], [x, y, -z], color)
-      .quad([-x, -y, z], [-x, -y, -z], [x, -y, -z], [x, -y, z], color)
+    const mesh = new MeshBuilder().quad(
+      [-x, y, -z],
+      [-x, y, z],
+      [x, y, z],
+      [x, y, -z],
+      color,
+    );
+    if (this.boxes === "closed" || rotation[0] || rotation[2])
+      mesh.quad([-x, -y, z], [-x, -y, -z], [x, -y, -z], [x, -y, z], color);
+    const solid = mesh
       .quad([-x, -y, z], [x, -y, z], [x, y, z], [-x, y, z], color)
       .quad([x, -y, -z], [-x, -y, -z], [-x, y, -z], [x, y, -z], color)
       .quad([-x, -y, -z], [-x, -y, z], [-x, y, z], [-x, y, -z], color)
       .quad([x, -y, z], [x, -y, -z], [x, y, -z], [x, y, z], color)
       .build();
-    return this.merge(mesh, center, rotation);
+    return this.merge(solid, center, rotation);
   }
 
   /** Extend a footing to the local ground plane while preserving its bearing surface. */

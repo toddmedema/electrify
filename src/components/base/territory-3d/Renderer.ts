@@ -63,6 +63,7 @@ import type {
   MapInstance,
   MapLighting,
   MapMesh,
+  MapModel,
   ModelPart,
   RendererDiagnostics,
   RendererSceneInstance,
@@ -92,6 +93,9 @@ const SOFTWARE_MAX_PIXELS = 650000;
 const SOFTWARE_HIGH_FRAME_MS = 100;
 const SOFTWARE_HIGH_MAX_YIELD_MS = 1000;
 const CAMERA_OVERSCAN = HEX_WIDTH / 2;
+const MAX_SHADOW_REACH = 3;
+const MIN_LIGHT_HEIGHT = 0.25;
+const SHADOW_PLANE = 0.003;
 const FOG_MIX = [0, 0.07, 0.14, 0.22];
 const FOG_SATURATION = [1, 0.9, 0.78, 0.66];
 const MAP_BORDER_MATERIAL = 4;
@@ -224,11 +228,11 @@ ${
 `
     : ""
 }  if (uShadow) {
-    vec2 reach = -uLight.xz * max(0.0, world.y - 0.003) / max(0.25, uLight.y);
+    vec2 reach = -uLight.xz * max(0.0, world.y - ${SHADOW_PLANE}) / max(${MIN_LIGHT_HEIGHT}, uLight.y);
     float distance = length(reach);
-    if (distance > 3.0) reach *= 3.0 / distance;
+    if (distance > ${MAX_SHADOW_REACH}.0) reach *= ${MAX_SHADOW_REACH}.0 / distance;
     world.xz += reach;
-    world.y = 0.003;
+    world.y = ${SHADOW_PLANE};
   }
   gl_Position = uProjection * world;
   vNormal = normalize(mat3(aTransform) * aNormal);
@@ -575,6 +579,65 @@ function sameProjection(a: MapFrame, b?: MapFrame): boolean {
     a.scale === b.scale &&
     a.cameraX === b.cameraX &&
     a.cameraY === b.cameraY
+  );
+}
+
+// Cache in tile widths. Part offsets matter for shared forest edges and
+// mountain supports. Dynamic geometry keeps the original full shadow margin.
+interface StaticBounds {
+  radius: number;
+  casterTop: number;
+}
+const boundsCache = new WeakMap<MapModel, StaticBounds | null>();
+function staticBounds(model: MapModel): StaticBounds | null {
+  const cached = boundsCache.get(model);
+  if (cached !== undefined) return cached;
+  if (
+    model.nightLights ||
+    model.parts.some(
+      // Border presence controls whether opaque geometry draws before or after shadows.
+      (p) =>
+        p.motion ||
+        p.waterLevelRange ||
+        rippleSurface(p.material) ||
+        p.material === "map-border" ||
+        p.material === "map-border-glow",
+    )
+  ) {
+    boundsCache.set(model, null);
+    return null;
+  }
+  let radius = 0,
+    casterTop = -Infinity;
+  for (const part of model.parts) {
+    const [x, y, z] = part.position ?? [0, 0, 0];
+    const v = part.mesh.positions;
+    for (let i = 0; i < v.length; i += 3) {
+      const height = y + v[i + 1];
+      radius = Math.max(
+        radius,
+        Math.abs(x + v[i]),
+        Math.abs(z + v[i + 2]) * CAMERA_SIN + Math.abs(height) * CAMERA_COS,
+      );
+      if (part.castsShadow) casterTop = Math.max(casterTop, height);
+    }
+  }
+  const bounds = { radius, casterTop };
+  boundsCache.set(model, bounds);
+  return bounds;
+}
+
+function cullRadius({ model, position }: MapInstance, fallback: number) {
+  const bounds = staticBounds(model);
+  if (!bounds) return fallback;
+  if (bounds.casterTop === -Infinity) return bounds.radius;
+  // The vertex shader projects onto the ground. Bound every light direction
+  // so sunrise and sunset never invalidate a cached camera batch.
+  const reach = Math.max(0, position[1] + bounds.casterTop) / MIN_LIGHT_HEIGHT;
+  return (
+    bounds.radius +
+    Math.abs(position[1] - SHADOW_PLANE) * CAMERA_COS +
+    Math.min(MAX_SHADOW_REACH, reach)
   );
 }
 
@@ -1419,16 +1482,16 @@ export class MapRenderer {
     const nightLights: RenderItem[] = [];
     this.hasFacilityNightLights = false;
     const grouped = {
-      receivers: new Map<GpuMesh, RenderItem[]>(),
-      water: new Map<GpuMesh, RenderItem[]>(),
-      relief: new Map<GpuMesh, RenderItem[]>(),
-      opaque: new Map<GpuMesh, RenderItem[]>(),
-      borderGlow: new Map<GpuMesh, RenderItem[]>(),
-      borders: new Map<GpuMesh, RenderItem[]>(),
-      shadows: new Map<GpuMesh, RenderItem[]>(),
-      contacts: new Map<GpuMesh, RenderItem[]>(),
-      nightLights: new Map<GpuMesh, RenderItem[]>(),
-      transparent: new Map<GpuMesh, RenderItem[]>(),
+      receivers: new Map<MapMesh, RenderItem[]>(),
+      water: new Map<MapMesh, RenderItem[]>(),
+      relief: new Map<MapMesh, RenderItem[]>(),
+      opaque: new Map<MapMesh, RenderItem[]>(),
+      borderGlow: new Map<MapMesh, RenderItem[]>(),
+      borders: new Map<MapMesh, RenderItem[]>(),
+      shadows: new Map<MapMesh, RenderItem[]>(),
+      contacts: new Map<MapMesh, RenderItem[]>(),
+      nightLights: new Map<MapMesh, RenderItem[]>(),
+      transparent: new Map<MapMesh, RenderItem[]>(),
     };
     this.motionItems = [];
     this.waterBatches = [];
@@ -1442,22 +1505,28 @@ export class MapRenderer {
         this.sceneHasHail ||= hail;
         if (hail && hailBudget === 0) continue;
         const center = projectPoint(instance.position, frame);
-        // Include offscreen tall models and the maximum three-tile shadow reach.
-        const margin =
-          ((hail
-            ? 1.25
-            : 3 + Math.max(instance.model.height, instance.model.footprint)) *
-            HEX_WIDTH +
-            CAMERA_OVERSCAN) *
-          Math.abs(frame.scale);
-        if (
-          center.x < -margin ||
-          center.x > frame.width + margin ||
-          center.y < -margin ||
-          center.y > frame.height + margin
-        )
+        // Keep first-use ordering inside the original batch window. Dropping
+        // the first copy of a shared mesh must not reorder coplanar pixels.
+        const windowRadius = hail
+          ? 1.25
+          : MAX_SHADOW_REACH +
+            Math.max(instance.model.height, instance.model.footprint);
+        const outside = Math.max(
+          -center.x,
+          center.x - frame.width,
+          -center.y,
+          center.y - frame.height,
+        );
+        const scale = Math.abs(frame.scale);
+        if (outside > (windowRadius * HEX_WIDTH + CAMERA_OVERSCAN) * scale)
           continue;
-        this.sceneInstanceCount++;
+        const visible =
+          hail ||
+          outside <= CAMERA_OVERSCAN * scale ||
+          outside <=
+            (cullRadius(instance, windowRadius) * HEX_WIDTH + CAMERA_OVERSCAN) *
+              scale;
+        if (visible) this.sceneInstanceCount++;
         let hasSurfaceWater = false;
         for (const part of instance.model.parts) {
           if (hail) {
@@ -1466,23 +1535,19 @@ export class MapRenderer {
           }
           if (part.hideWhenInactive && !instance.active) continue;
           hasSurfaceWater ||= rippleSurface(part.material);
-          let mesh = this.meshes.get(part.mesh);
-          if (!mesh) {
-            mesh = this.createMesh(part.mesh);
-            this.meshes.set(part.mesh, mesh);
+          let item: RenderItem | undefined;
+          if (visible) {
+            item = { instance, part, pose: new Float32Array(INSTANCE_FLOATS) };
+            this.pose(item);
+            if (part.motion && instance.active) this.motionItems.push(item);
           }
-          used.add(part.mesh);
-          const item: RenderItem = {
-            instance,
-            part,
-            pose: new Float32Array(INSTANCE_FLOATS),
-          };
-          this.pose(item);
-          if (part.motion && instance.active) this.motionItems.push(item);
-          const add = (pass: Map<GpuMesh, RenderItem[]>) => {
-            const items = pass.get(mesh!);
-            if (items) items.push(item);
-            else pass.set(mesh!, [item]);
+          const add = (pass: Map<MapMesh, RenderItem[]>) => {
+            let items = pass.get(part.mesh);
+            if (!items) {
+              items = [];
+              pass.set(part.mesh, items);
+            }
+            if (item) items.push(item);
           };
           if (part.material === "map-border-glow") add(grouped.borderGlow);
           else if (part.material === "map-border") add(grouped.borders);
@@ -1522,21 +1587,20 @@ export class MapRenderer {
             }
         }
       }
-      if (nightLights.length) {
-        const quad = NIGHT_LIGHT_POOL_PART.mesh;
-        let mesh = this.meshes.get(quad);
-        if (!mesh) {
-          mesh = this.createMesh(quad);
-          this.meshes.set(quad, mesh);
-        }
-        used.add(quad);
-        grouped.nightLights.set(mesh, nightLights);
-      }
+      if (nightLights.length)
+        grouped.nightLights.set(NIGHT_LIGHT_POOL_PART.mesh, nightLights);
       const shared = new Map<GpuMesh, Batch[]>();
       this.hasLandBatch = false;
       for (const name of Object.keys(grouped) as (keyof Passes)[]) {
         const batches: Batch[] = [];
-        for (const [mesh, items] of grouped[name]) {
+        for (const [source, items] of grouped[name]) {
+          if (!items.length) continue;
+          let mesh = this.meshes.get(source);
+          if (!mesh) {
+            mesh = this.createMesh(source);
+            this.meshes.set(source, mesh);
+          }
+          used.add(source);
           const candidates = shared.get(mesh) ?? [];
           const existing = candidates.find(
             (batch) =>

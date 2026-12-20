@@ -298,7 +298,7 @@ function city(
   key: string,
   high: boolean,
 ): MapModel {
-  const body = new MeshBuilder();
+  const body = new MeshBuilder(high ? "open-bottom" : "closed");
   const panes: CityPane[] = [];
   const window: AddCityWindow = (...corners) => {
     panes.push(corners);
@@ -424,7 +424,7 @@ export function getTowerConstructionModel(progress: number): MapModel {
 }
 
 function tower(progress = 1, key = "tower", flat = false): MapModel {
-  const body = flat ? new FacadeBuilder() : new MeshBuilder();
+  const body = flat ? new FacadeBuilder() : new MeshBuilder("open-bottom");
   const brace = (a: Vec3, b: Vec3, radius: number, color: RGB) =>
     flat ? body.ribbon([a, b], radius, color) : body.beam(a, b, radius, color);
   const height = 0.29 * progress;

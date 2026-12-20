@@ -57,9 +57,10 @@ export function getCityBuildingsModel(
   const cached = models.get(key);
   if (cached) return cached;
 
-  const Builder = high ? MeshBuilder : FacadeBuilder;
-  const body = new Builder();
-  const paving = new Builder();
+  const builder = () =>
+    high ? new MeshBuilder("open-bottom") : new FacadeBuilder();
+  const body = builder();
+  const paving = builder();
   const windows = new MeshBuilder();
   const contacts = new MeshBuilder();
   const lights: MapLightPool[] = [];
