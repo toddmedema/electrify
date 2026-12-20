@@ -158,6 +158,18 @@
   background: var(--bg-primary);
 }
 
+.gameToolPanel:is(
+  [data-game-tool="FLEET"],
+  [data-game-tool="AGREEMENTS"],
+  [data-game-tool="PROGRAMS"],
+  [data-game-tool="INSIGHTS"]
+) {
+  &,
+  > .gameToolHeader {
+    background-image: var(--console-finish);
+  }
+}
+
 .gameToolHeader {
   display: flex;
   flex: 0 0 auto;
