@@ -454,6 +454,9 @@ for (const theme of ["dark"] as const) {
     page,
   }, info) => {
     await page.emulateMedia({ reducedMotion: "reduce" });
+    await page.addInitScript(() =>
+      localStorage.setItem("highQualityGraphics", "true"),
+    );
     // Burlington is drawn small on its lake bank, with no room for further buildings, so the
     // home city's floors are read on San Francisco's dry ground.
     await startPausedMap(page, theme, "ready", 100);
@@ -1094,8 +1097,9 @@ test("clear Low weather skips painting and wakes without cutting a fade short", 
     "ready",
   );
   const weather = map.locator(".territoryMapWeather");
+  await expect(weather.locator(".mapWeatherClouds")).toHaveCount(0);
   await expect(weather.locator('[data-weather-visible="false"]')).toHaveCount(
-    4,
+    3,
   );
   await expect(weather).toHaveCSS("content-visibility", "hidden");
 
@@ -1248,6 +1252,9 @@ test("weather textures stay anchored to the terrain through zoom and pan", async
   page,
 }, info) => {
   await page.emulateMedia({ reducedMotion: "reduce" });
+  await page.addInitScript(() =>
+    localStorage.setItem("highQualityGraphics", "true"),
+  );
   // Across the Valley opens under Burlington's recorded January cloud cover.
   const { map } = await startPausedMap(
     page,
