@@ -8,6 +8,7 @@ import { newMatchSpec } from "../multiplayer/WorkerProtocol";
 
 import { facilityIconSrc } from "./FacilityIcon";
 import { facilityAgeYears } from "./Financials";
+import { scoredMonthEnd } from "./MonthEndResult";
 import { parseSave, serializeSave } from "../SaveGame";
 import { DEFAULT_CUSTOM_SCENARIO } from "../data/Scenarios";
 import { createGame } from "../testing/Simulator";
@@ -69,6 +70,23 @@ it.each([112, 116])(
     ).toBeUndefined();
   },
 );
+
+it("scores a McNeil-started Across the Valley run on the new board", () => {
+  const game = createGame({ scenarioId: 116, seed: 12345 });
+  expect(game.facilities.find(({ name }) => name === "McNeil")).toMatchObject({
+    fuel: "Biomass",
+    peakW: 50e6,
+  });
+  const restored = parseSave(JSON.parse(JSON.stringify(serializeSave(game))));
+  expect(restored?.game).toBeDefined();
+  expect(
+    scoredMonthEnd(restored!.game, {
+      outcome: "completed",
+      atTerm: true,
+      month: 240,
+    }),
+  ).toMatchObject({ scenarioId: 116, scoreVersion: 3, ranked: true });
+});
 
 it.each([
   ["Anchorage", 2020, "Fire Island", 17.6e6],
