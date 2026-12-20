@@ -2551,3 +2551,21 @@ it("keeps the border pass active when only its shadow margin intersects the view
   expect(gl.disable).toHaveBeenCalledWith(gl.DEPTH_TEST);
   renderer.dispose();
 });
+
+it("keeps mounted terrain through the pan buffer and culls distant ground", () => {
+  const { renderer } = setup();
+  // At 96 px per hex the right edge is just past x=2. The mounted
+  // artwork can extend another hex plus two quarter-hex pan margins.
+  const ground = (x: number): MapInstance => ({
+    ...scene(false)[0],
+    id: `terrain:${x}`,
+    position: [x, 0, 0],
+    model: getTerrainModel("plains"),
+  });
+  renderer.update([ground(3.5), ground(4)], frame);
+  flush(0);
+  expect(renderer.diagnostics(true).scene!.map(({ id }) => id)).toEqual([
+    "terrain:3.5",
+  ]);
+  renderer.dispose();
+});
