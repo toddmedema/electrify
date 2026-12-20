@@ -991,11 +991,20 @@ export class SceneBuilder {
               ? urbanConductor
               : PALETTE.steel;
           for (const span of route.spans) {
+            if (this.factories.graphicsQuality !== "high") {
+              const path = span.filter(
+                (_, i) => i % 3 === 0 || i === span.length - 1,
+              );
+              for (const point of span) lowY = Math.min(lowY, point[1]);
+              builder.ribbon(path, OVERHEAD_WIRE_RADIUS, conductorColor);
+              continue;
+            }
             for (let i = 1; i < span.length; i++) {
               const start = span[i - 1],
                 end = span[i];
               lowY = Math.min(lowY, start[1], end[1]);
               builder.beam(start, end, OVERHEAD_WIRE_RADIUS, conductorColor, 3);
+
               builder.beam(start, end, 0.003, PALETTE.ink, 3);
             }
           }

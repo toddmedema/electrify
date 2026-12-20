@@ -37,10 +37,9 @@ export function shoreRingTerms(): readonly {
   }));
 }
 
+// The 18-bit shore mask uses signed distance to unit hexes with sides at x = ±0.5.
 const OCEAN_SHORE = `
-// Each mask contains 18 shoreline bits.
 precision highp int;
-// Signed distance to a unit-width hex with flat sides at x = +/-0.5.
 float hexEdgeDistance(vec2 p) {
   const vec3 k = vec3(-0.866025404, 0.5, 0.577350269);
   p = abs(p.yx);
@@ -64,11 +63,15 @@ float shoreDistance(vec2 local, uint mask) {
  * true distance to the nearest land hex and stay continuous across tiles
  * without per-coastline meshes. Expects vLocal, vSurfacePosition, vMaterial,
  * the shared lighting uniforms and surfaceNoise/surfaceGrain to be declared.
+ *
+ * Voronoi edges form caustics. Value noise and its analytic gradient share
+ * four hashes to shape wind-stretched ripples. Fade those at pixel scale
+ * to avoid shimmer, retaining broad patches in open water. Skip shoreline
+ * terms beyond two rings. Keep the shelf distinct even at night.
  */
 export const OCEAN_FRAGMENT = `
 ${OCEAN_SHORE}
 const vec3 OCEAN_VIEW = vec3(0.0, ${float(CAMERA_SIN)}, ${float(CAMERA_COS)});
-// Thin bright lines where two Voronoi cells meet: light focused by a rippled surface.
 float causticWeb(vec2 p) {
   vec2 cell = floor(p), offset = fract(p);
   float nearest = 8.0, second = 8.0;
@@ -82,7 +85,6 @@ float causticWeb(vec2 p) {
     }
   return 1.0 - smoothstep(0.0, 0.07, sqrt(second) - sqrt(nearest));
 }
-// Value noise with its analytic gradient, from the same four corner hashes.
 vec3 surfaceNoiseGradient(vec2 point) {
   vec2 cell = floor(point);
   vec2 edge = fract(point);
@@ -102,22 +104,18 @@ vec3 oceanLit(float band) {
   float wind = uWeather.y;
   float cloud = uWeather.x;
   uint mask = uint(vMaterial.w + 0.5);
-  // Open water with no land within two rings skips every shoreline term.
   float swell = mask == 0u ? 0.5 : surfaceNoise(world * 1.7 + vec2(3.1, 7.7));
   float shore = shoreDistance(vLocal, mask);
   float depth = smoothstep(0.0, ${float(OCEAN_DEPTH_REACH)}, shore + (swell - 0.5) * ${float(OCEAN_SWELL_SHIFT * 2)});
   vec3 water = mix(${color(PALETTE.oceanShallow)}, ${color(PALETTE.oceanMid)}, smoothstep(0.0, 0.55, depth));
   water = mix(water, ${color(PALETTE.oceanDeep)}, smoothstep(0.5, 0.9, depth));
-  // Broad tonal patches keep open water alive after the fine detail fades out.
   float tone = surfaceNoise(world * 0.3 + 41.0);
   water *= 0.93 + 0.14 * tone;
   water = mix(water, ${color(PALETTE.oceanMid)}, 0.22 * smoothstep(0.55, 1.0, depth) * tone);
 
-  // Fade fine detail once it nears pixel size, so distant water does not shimmer.
   float detail = 1.0 - smoothstep(0.05, 0.18, length(fwidth(world)) * 11.0);
   vec3 normal = vec3(0.0, 1.0, 0.0);
   if (detail > 0.01) {
-    // A warped, wind-stretched height field gives broken wave strokes and a rippled normal.
     vec2 stretch = vec2(6.5, 11.0);
     vec3 wave = surfaceNoiseGradient(world * stretch + surfaceNoise(world * 2.3) * 0.6);
     float roughness = (0.75 + wind * 0.9) * detail * 0.3;
@@ -135,22 +133,18 @@ vec3 oceanLit(float band) {
 
   float foam = 0.0;
   if (shore < 0.25) {
-    // Surf laps at the shore and a broken second line marks the shelf.
     float spray = surfaceNoise(world * 26.0);
     float surf = 1.0 - smoothstep(0.015, 0.09, shore + (spray - 0.5) * ${float(OCEAN_SPRAY_SHIFT)} * detail);
     float shelf = (1.0 - smoothstep(0.006, 0.02, abs(shore - 0.16 - (swell - 0.5) * 0.04)))
       * smoothstep(0.5, 0.75, surfaceNoise(world * 7.0 + 5.0));
     foam = max(surf, shelf * 0.14 * detail);
   }
-  // Keep the shelf calm under territory outlines and wires.
   water = mix(water, ${color(PALETTE.oceanShallow)}, 0.15 * (1.0 - smoothstep(0.0, 0.5, depth)));
   vec3 albedo = mix(water, vec3(0.97, 0.99, 0.98), foam * 0.85);
 
   vec3 lit = albedo * (uAmbient + (1.0 - uAmbient) * band);
   lit *= mix(vec3(1.0), uLightColor, 0.5);
-  // Low sun keeps the shelf and surf distinct instead of sinking into one navy.
   lit = max(lit, albedo * 0.38);
-  // A faint sky reflection, with soft cloud shapes, sheen and sun sparkle on the ripples.
   vec3 reflected = reflect(-OCEAN_VIEW, normal);
   vec3 horizon = mix(uBackground, uLightColor, 0.45);
   vec3 zenith = mix(vec3(0.32, 0.58, 0.92) * uLightColor, uBackground, cloud * 0.6);
@@ -165,7 +159,6 @@ vec3 oceanLit(float band) {
   float sparkle = pow(gloss, 160.0) * 0.7 * detail;
   lit += uLightColor * (sheen + sparkle) * mix(1.0, 0.12, cloud) * (1.0 - foam)
     * smoothstep(0.1, 0.5, depth);
-  // Night keeps a turquoise shelf and lifts deep water off the dark background.
   lit *= mix(1.0, 0.40, uNight);
   lit += (${color(PALETTE.oceanShallow)} * 0.10 * (1.0 - smoothstep(0.0, 0.5, depth))
     + vec3(0.02, 0.05, 0.08) * depth + vec3(0.018, 0.05, 0.085)) * uNight;
@@ -214,7 +207,6 @@ vec3 highOceanLit(float footprint) {
     foam = max(wash, strands * (1.0 - smoothstep(0.04, 0.19, shore)) * 0.73);
     foam *= mix(0.60, 1.0, resolvedDetail(footprint, 12.0));
   }
-  // Low sun still separates the shelf from deep water, with no daylight glint at night.
   water *= mix(0.86 + uAmbient * 0.14, 0.47, uNight);
   water += vec3(0.013, 0.040, 0.056) * uNight;
   foam *= mix(0.43, 1.0, clarity);

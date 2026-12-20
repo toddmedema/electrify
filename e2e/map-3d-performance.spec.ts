@@ -11,7 +11,9 @@ import {
   returnToTerritoryMap,
   showMapFacilityStatus,
 } from "./layout";
-import { readSavedGame, readSaveRecords } from "./save-fixture";
+import { serializeSave } from "../src/SaveGame";
+import { developLA } from "./developed-la";
+import { editSavedGame, readSavedGame, readSaveRecords } from "./save-fixture";
 import { reviewScreenshot } from "./review-screenshot";
 
 async function startMap(
@@ -24,7 +26,7 @@ async function startMap(
       localStorage.setItem("theme", theme);
       localStorage.setItem("audioEnabled", "false");
       localStorage.setItem("highQualityGraphics", String(highQuality));
-      // The board places Burlington's plants from the run's seed. Pin it so every run starts
+      // The board places plants from the run's seed. Pin it so every run starts
       // from the same board.
       Math.random = () => 0.25;
     },
@@ -52,6 +54,21 @@ async function startMap(
       ),
     )
     .toBe(true);
+  if (scenario === 111) {
+    await page.goto("/");
+    await editSavedGame(
+      page,
+      (save) => {
+        Object.assign(save, serializeSave(developLA(save.game)));
+      },
+      id!,
+    );
+    await page.goto("/");
+    await page.getByRole("button", { name: "Continue", exact: true }).click();
+    await returnToTerritoryMap(page);
+    await expect(canvas).toHaveAttribute("data-renderer", "ready");
+    await expect(pause).toHaveAttribute("aria-pressed", "true");
+  }
   return { map, canvas, pause };
 }
 
@@ -467,6 +484,40 @@ function stats(values: readonly number[]) {
   };
 }
 
+// Keep the active pinch separate from idle frames and month rollovers.
+async function measurePinch(page: Page, viewport: Locator) {
+  const box = (await viewport.boundingBox())!;
+  const x = box.x + box.width / 2;
+  const y = box.y + box.height / 2;
+  const input = await page.context().newCDPSession(page);
+  const initial = await readTerritoryMapCamera(viewport);
+  await beginWindow(page);
+  for (let step = 0; step <= 30; step++) {
+    const radius = 30 + step;
+    await input.send("Input.dispatchTouchEvent", {
+      type: step ? "touchMove" : "touchStart",
+      touchPoints: [
+        { x: x - radius, y, id: 1 },
+        { x: x + radius, y, id: 2 },
+      ],
+    });
+  }
+  await input.send("Input.dispatchTouchEvent", {
+    type: "touchEnd",
+    touchPoints: [],
+  });
+  const gaps = await page.evaluate(() => {
+    const probe = window.__mapFrameProbe!;
+    probe.stop();
+    return probe.gaps;
+  });
+  await input.detach();
+  const final = await readTerritoryMapCamera(viewport);
+  expect(final.scale).toBeGreaterThan(initial.scale);
+  expect(gaps.length).toBeGreaterThan(0);
+  return { initial, final, callbackGaps: stats(gaps), gaps };
+}
+
 test("production 3D frame evidence includes panning and real month rollovers", async ({
   page,
 }, info) => {
@@ -475,7 +526,7 @@ test("production 3D frame evidence includes panning and real month rollovers", a
     "Set E2E_BASE_URL to a production build to collect timing evidence.",
   );
   const highQuality = process.env.ELECTRIFY_MAP_GRAPHICS === "high";
-  const scenario = Number(process.env.ELECTRIFY_MAP_FRAME_SCENARIO ?? 116);
+  const scenario = Number(process.env.ELECTRIFY_MAP_FRAME_SCENARIO ?? 111);
   const originalViewport = page.viewportSize()!;
   const desktop = originalViewport.width >= 700;
   test.skip(highQuality && !desktop, "High quality timing targets desktop.");
@@ -488,6 +539,18 @@ test("production 3D frame evidence includes panning and real month rollovers", a
   await expect
     .poll(async () => (await sample(canvas)).graphicsQuality)
     .toBe(highQuality ? "high" : "standard");
+  const game = (await readSavedGame(page))!;
+  const workload = {
+    seed: game.seed,
+    months: game.monthlyHistory.length,
+    connections: game.regionalConnections?.length ?? 0,
+    fleet: game.facilities.map(({ name, tileId }) => ({ name, tileId })),
+  };
+  if (scenario === 111) {
+    expect(workload.months).toBe(42);
+    expect(workload.connections).toBe(8);
+    expect(workload.fleet).toHaveLength(12);
+  }
   const runtime = await page.evaluate(() => ({
     mainScript: Array.from(document.scripts).find((script) =>
       /\/static\/js\/main\.[a-f0-9]+\.js/.test(script.src),
@@ -509,6 +572,10 @@ test("production 3D frame evidence includes panning and real month rollovers", a
       topology.some(({ modelKey }) => modelKey.startsWith("terrain:ocean")),
     ).toBe(true);
   const viewport = map.locator(".territoryMapViewport");
+  const pinch =
+    !desktop && info.project.use.hasTouch
+      ? await measurePinch(page, viewport)
+      : undefined;
   const speeds = [
     "slow speed",
     "fast speed",
@@ -602,6 +669,8 @@ test("production 3D frame evidence includes panning and real month rollovers", a
     targetHz,
     frameBudgetMs: 1000 / targetHz,
     runtime,
+    workload,
+    pinch,
     windows,
     limits:
       "CPU frame timing includes renderer scene preparation and submission, and excludes asynchronous GPU execution. Timer queries, when available and not disjoint, measure the submitted map draw interval. RAF gaps measure callback scheduling, not physical presentation. Viewport emulation is not real phone testing. Existing targets and bundle ceilings are unchanged; timing samples are lab evidence, not machine-dependent CI gates.",
