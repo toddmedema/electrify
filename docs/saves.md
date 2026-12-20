@@ -7,9 +7,22 @@ stored original when validation fails. A newer solo schema keeps the existing
 newer-app message.
 
 `parseSave` decodes packed records and validates the game state at the same
-boundary for device, cloud, shared and file-import saves. When the structure
-changes, increment the schema and verify a current-format round trip, rejection
-of invalid payloads, and deterministic continuation through the real reducer.
+boundary for device, cloud, shared and file-import saves.
+
+Bump the schema when a new build can't safely read or interpret a previously
+valid current-format save. That includes changes to the meaning of saved state,
+even when the JSON shape is unchanged. For example, a map update that makes an
+existing facility site illegal needs its own cutover; an earlier release's bump
+doesn't protect saves written after that release.
+
+Don't bump for an optional additive field if absence already means exactly the
+same thing as a documented default. For example, a missing utility color means
+Auto, not an unknown explicit color. Validate supplied values and verify that
+an omitted field behaves like the default through a packed save round trip.
+Don't default missing fields that would guess at finances, decisions, or
+progress. A format cutover still needs a current-format round trip, rejection of
+unsupported or invalid payloads, and deterministic continuation through the
+real reducer.
 
 An authored save in the current schema can continue under changed simulation
 rules after its embedded setup and recorded progress pass validation. The loader
@@ -25,9 +38,16 @@ Co-op checkpoints also require the current world schema and multiplayer rules
 fingerprint. The loader validates every grid and connection together, and the
 saved match specification selects the board.
 
-Across the Valley and the agreement tutorial store acquisitions, contracts and
-debt in `utilityExpansion`. Solo regional saves store the map and surveyed
-Hydro siting versions. The opening fleet and its wired land are derived from
+Tutorial progress lives separately from saved games. It stores the stable
+chapter ID, not a step, board, facilities, or finances. Resuming opens that
+chapter at its authored start; live handoffs and practice grids last only in
+the current session. Changing objectives within a chapter doesn't require a
+save schema bump. A retired chapter ID needs a deliberate fallback. Earlier
+full tutorial checkpoints aren't converted.
+
+Across the Valley stores acquisitions, contracts and debt in
+`utilityExpansion`. Solo regional saves store the map and surveyed Hydro siting
+versions. The opening fleet and its wired land are derived from
 the board. Each purchased connection records its tile, price, distance and
 construction lead time. Wildfire Emergency checkpoints retain the authored
 ground conditions and the fire once it begins.

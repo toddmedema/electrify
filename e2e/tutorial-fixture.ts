@@ -1,13 +1,9 @@
 import type { Locator } from "@playwright/test";
 import { openMapProjectCatalogue, setMapProjectCapacity } from "./layout";
-import { getTutorialStep, TUTORIALS } from "../src/data/Scenarios";
+import { TUTORIALS } from "../src/data/Scenarios";
 import type { TutorialBuildGuide } from "../src/data/TutorialMap";
-import { tutorialGuideSite } from "../src/helpers/TutorialGuide";
 import { emptyRecord, mergeRecords } from "../src/achievements/Progress";
 import { expect, type Page } from "./fixtures";
-import { decodeSave } from "../src/SaveEncoding";
-import { SAVE_DATABASE_NAME } from "../src/SaveRepository";
-import type { GameType, SaveGameType } from "../src/Types";
 
 export function tutorialJournal(tutorials: number[]) {
   return {
@@ -22,7 +18,7 @@ export function tutorialJournal(tutorials: number[]) {
 
 // The catalog no longer lists lessons: the campaign is one game, reached from the main
 // menu. The journal the caller pre-records makes the requested lesson the next one, so the
-// button starts it; a stored checkpoint instead resumes, which the label names.
+// button starts it; a stored chapter instead reopens that chapter from its opening.
 export async function selectTutorialLesson(page: Page, id: number) {
   void id;
   await page.getByRole("button", { name: /^(Resume )?tutorial$/i }).click();
@@ -54,60 +50,6 @@ export async function openTutorialChapterMenu(page: Page, action: string) {
     .getByRole("dialog", { name: "Game menu" })
     .getByRole("button", { name: action, exact: true })
     .click();
-}
-
-/**
- * The tutorial's own checkpoint: a lesson is not a saved game, so its board is read from the
- * campaign record the app writes when the page hides.
- */
-async function readTutorialCheckpoint(
-  page: Page,
-): Promise<GameType | undefined> {
-  await page.evaluate(() => window.dispatchEvent(new Event("pagehide")));
-  const record = await page.evaluate(
-    (databaseName) =>
-      new Promise<{ current?: unknown } | undefined>((resolve, reject) => {
-        const request = indexedDB.open(databaseName);
-        request.onerror = () => reject(request.error);
-        request.onsuccess = () => {
-          const db = request.result;
-          const read = db
-            .transaction("sync", "readonly")
-            .objectStore("sync")
-            .get("tutorial-campaign");
-          read.onerror = () => reject(read.error);
-          read.onsuccess = () => {
-            db.close();
-            resolve(read.result?.value);
-          };
-        };
-      }),
-    SAVE_DATABASE_NAME,
-  );
-  await page.evaluate(() => window.dispatchEvent(new Event("pageshow")));
-  return record?.current
-    ? (decodeSave(record.current) as SaveGameType).game
-    : undefined;
-}
-
-/** The lesson's board once its checkpoint reaches the step that teaches this project. */
-export async function tutorialGameAtGuide(
-  page: Page,
-  guide: TutorialBuildGuide,
-): Promise<GameType> {
-  let game: GameType | undefined;
-  await expect
-    .poll(
-      async () => {
-        game = await readTutorialCheckpoint(page);
-        return (
-          game !== undefined && getTutorialStep(game)?.buildGuide === guide
-        );
-      },
-      { message: `the tutorial checkpoint reaches the ${guide.name} step` },
-    )
-    .toBe(true);
-  return game!;
 }
 
 export const tutorialMap = (page: Page) =>
@@ -332,16 +274,9 @@ export async function buildTutorialProject(
   else await choose.click();
   const map = openMap ?? tutorialMap(page);
   const sites = map.locator('[data-project-site="owned"]:visible');
-  if (guide) {
-    // The lesson's site comes from the seeded board of its own city, not from a fixed ID.
-    const site = tutorialGuideSite(
-      await tutorialGameAtGuide(page, guide),
-      guide,
-    );
-    expect(site, "a connected, vacant site for the lesson").toBeDefined();
-    await expect(sites).toHaveCount(1);
-    await expect(sites.first()).toHaveAttribute("data-map-target", site!);
-  }
+  // The selected worked project must expose exactly one available site. The site
+  // rules are also tested against authored boards without depending on a stored game.
+  if (guide) await expect(sites).toHaveCount(1);
   if (storage || siteCue === "absent") {
     // These steps leave the map unringed: compatible sites stay visible, but no
     // tutorial frame may sit on them.

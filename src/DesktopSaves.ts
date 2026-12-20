@@ -17,7 +17,10 @@ import {
 import { sessionChanged } from "./SaveLibrary";
 import { subscribeCloudSaveRequests } from "./SaveEffects";
 import { pageHidden } from "./reducers/GameActions";
-import { checkpointTutorialCampaignForExit } from "./TutorialCampaign";
+import {
+  checkpointTutorialCampaignForExit,
+  refreshTutorialCampaignHint,
+} from "./TutorialCampaign";
 
 // Saves already live in IndexedDB; this mirror guards against losing that database. Each write
 // carries every save, so batch the 15-second play checkpoints rather than mirroring each one.
@@ -51,6 +54,7 @@ export async function initializeDesktopSaves(): Promise<void> {
     transport.seed(library);
   }
   await saveRepository.markDesktopInitialized();
+  await refreshTutorialCampaignHint();
 }
 
 export function startDesktopSaves(store: AppStore): () => void {

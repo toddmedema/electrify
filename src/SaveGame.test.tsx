@@ -5,6 +5,8 @@ import gameReducer, {
   tickState,
 } from "./reducers/Game";
 import { isResumedGame, parseSave, serializeSave } from "./SaveGame";
+import { encodeSave } from "./SaveEncoding";
+import { playerColor } from "./components/base/PlayerColor";
 import { createGame } from "./testing/Simulator";
 import { GameType } from "./Types";
 import {
@@ -118,6 +120,28 @@ describe("SaveGame", () => {
       parseSave({ ...save, game: { ...save.game, utilityLogo: "unknown" } }),
     ).toBeNull();
     expect(parseSave(serializeSave(game))?.game.utilityLogo).toBeUndefined();
+  });
+
+  it("keeps automatic color for an omitted value in a packed current-format save", () => {
+    const packed = JSON.parse(JSON.stringify(encodeSave(serializeSave(game))));
+    expect(packed.game).not.toHaveProperty("utilityColor");
+
+    const restored = parseSave(packed);
+    expect(restored).not.toBeNull();
+    expect(playerColor(0, undefined, restored?.game.utilityColor)).toBe(
+      playerColor(0),
+    );
+    const chosen = parseSave({
+      ...packed,
+      game: { ...packed.game, utilityColor: "Gold" },
+    });
+    expect(chosen?.game.utilityColor).toBe("Gold");
+    expect(playerColor(0, undefined, chosen?.game.utilityColor)).not.toBe(
+      playerColor(0),
+    );
+    expect(
+      parseSave({ ...packed, game: { ...packed.game, utilityColor: null } }),
+    ).toBeNull();
   });
 
   it("round trips a fuel price baseline across repeated loads", () => {

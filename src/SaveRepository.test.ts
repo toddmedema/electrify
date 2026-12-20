@@ -81,37 +81,57 @@ describe("SaveRepository", () => {
     });
   }
 
-  it("holds a tutorial checkpoint separately from regular saves and refuses a stale tab", async () => {
-    const state = { current: { step: 2 }, opening: { step: 0 } };
-    await expect(repository.readTutorialCampaign()).resolves.toBeUndefined();
-    await expect(repository.writeTutorialCampaign(0, state)).resolves.toBe(1);
+  it("holds only the chapter ID separately from regular saves and refuses a stale tab", async () => {
+    await expect(repository.readTutorialChapter()).resolves.toBeUndefined();
+    await repository.writeTutorialChapter(undefined, 0);
     await expect(
-      other.writeTutorialCampaign(0, { ...state, current: { step: 1 } }),
+      other.writeTutorialChapter(undefined, 1),
     ).rejects.toMatchObject({ code: "conflict" });
-    await expect(other.readTutorialCampaign()).resolves.toEqual({
-      ...state,
-      revision: 1,
+    await expect(other.readTutorialChapter()).resolves.toBe(0);
+    await other.writeTutorialChapter(0, 1);
+    await expect(repository.writeTutorialChapter(0, 2)).rejects.toMatchObject({
+      code: "conflict",
     });
+    await expect(repository.readTutorialChapter()).resolves.toBe(1);
     await expect(repository.list()).resolves.toEqual([]);
   });
 
-  it("discards a tutorial checkpoint without letting a stale tab replace the new campaign", async () => {
-    const state = { current: { step: 2 }, opening: { step: 0 } };
-    await repository.writeTutorialCampaign(0, state);
-    await other.writeTutorialCampaign(1, state);
-    await expect(repository.discardTutorialCampaign(1)).rejects.toMatchObject({
-      code: "conflict",
-    });
-
-    await repository.discardTutorialCampaign(2);
-    await expect(other.readTutorialCampaign()).resolves.toEqual({
-      discarded: true,
-      revision: 3,
-    });
-    await expect(repository.writeTutorialCampaign(3, state)).resolves.toBe(4);
-    await expect(other.writeTutorialCampaign(2, state)).rejects.toMatchObject({
-      code: "conflict",
-    });
+  it("ignores an old tutorial snapshot without changing it", async () => {
+    const previous = process.env.REACT_APP_DESKTOP;
+    process.env.REACT_APP_DESKTOP = "true";
+    const legacy = {
+      key: "tutorial-campaign",
+      value: { current: { step: 2 }, opening: { step: 0 }, revision: 1 },
+    };
+    try {
+      await repository.restoreBackup({
+        version: 1,
+        saves: [],
+        payloads: [],
+        sync: [legacy],
+      });
+      await expect(repository.readTutorialChapter()).resolves.toBeUndefined();
+      await repository.writeTutorialChapter(undefined, 1);
+      const backup = await repository.backup();
+      expect(backup).toEqual({
+        version: 1,
+        saves: [],
+        payloads: [],
+        sync: [legacy, { key: "tutorial-chapter", value: 1 }],
+      });
+      const restored = new SaveRepository(parseSave, {
+        databaseName: `${databaseName}-restored`,
+      });
+      try {
+        await restored.restoreBackup(backup);
+        await expect(restored.readTutorialChapter()).resolves.toBe(1);
+      } finally {
+        restored.close();
+      }
+    } finally {
+      if (previous === undefined) delete process.env.REACT_APP_DESKTOP;
+      else process.env.REACT_APP_DESKTOP = previous;
+    }
   });
 
   it("continues one campaign save across a native generation ID without accepting another company's evidence", async () => {
