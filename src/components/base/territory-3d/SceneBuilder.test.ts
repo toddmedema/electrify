@@ -1,5 +1,6 @@
 import type { MapInstance } from "./Types";
 import type { CityGrowthSector } from "../../../helpers/CityDemand";
+import { SCENARIOS } from "../../../data/Scenarios";
 import { STORAGE } from "../../../data/Facilities";
 import { createGame } from "../../../testing/Simulator";
 import {
@@ -101,11 +102,18 @@ test("spans the ocean between San Francisco and Marin without obscuring a plant"
   expect(gate.tile.terrain).toBe("ocean");
   const scene = buildSite(gate);
   expect(scene.map(({ model }) => model.key)).toContain("golden-gate");
-  // This surveyed ocean passage uses the banked channel shader.
+  const bridge = scene.find((i) => i.model.key === "golden-gate")!.model;
+  expect(bridge.parts.some((part) => part.terrainRelief)).toBe(true);
+  expect(
+    bridge.parts.some(
+      (part) => part.castsShadow && !part.receivesShadow && !part.terrainRelief,
+    ),
+  ).toBe(true);
+  // The crossing replaces the stock narrow channel with the open sea.
   expect(
     scene
       .find(({ id }) => id === `terrain:${gate.tile.id}`)
-      ?.model.parts.some(({ material }) => material === "river-water"),
+      ?.model.parts.some(({ material }) => material === "ocean-water"),
   ).toBe(true);
   const wind = {
     name: "Offshore Wind",
@@ -128,6 +136,61 @@ test("spans the ocean between San Francisco and Marin without obscuring a plant"
       .map(({ model }) => model.key),
   ).not.toContain("golden-gate");
 });
+
+test.each([
+  "Durban",
+  "Amsterdam",
+  "Zagreb",
+  "CAMountains",
+  "Hamburg",
+  "Toronto",
+  "Brasilia",
+  "Xian",
+  "Doha",
+  "Vientiane",
+])(
+  "places a single %s landmark on a dry site without a plant",
+  (locationId) => {
+    const scenario = {
+      ...SCENARIOS.find((s) => s.id === 101)!,
+      locationId,
+      location: getSimLocation(locationId)!,
+      id: 999,
+    };
+    const views = regionalMapViews(
+      createGame({ scenarioId: 999, scenario, seed: 12345 }),
+    );
+    const builder = new SceneBuilder({
+      terrain: getTerrainModel,
+      structure: getStructureModel,
+    });
+    const scene = builder.build(
+      views,
+      views.map((v) => v.tile),
+      [],
+      0,
+      "run",
+    );
+    const landmarks = scene.filter((i) => i.id.startsWith("landmark:"));
+    expect(landmarks.map((i) => i.model.key)).toEqual([locationId]);
+    const site = views.find(
+      (v) => `landmark:${v.tile.id}` === landmarks[0].id,
+    )!;
+    expect(site.facility).toBeUndefined();
+    expect(["river", "lake", "ocean"]).not.toContain(site.tile.terrain);
+    // Opaque architecture must draw after ground borders and selection rings.
+    expect(
+      landmarks[0].model.parts.some(
+        (part) =>
+          part.castsShadow && !part.receivesShadow && !part.terrainRelief,
+      ),
+    ).toBe(true);
+    for (const part of landmarks[0].model.parts) {
+      expect(part.mesh.positions.length).toBeGreaterThan(0);
+      expect(part.mesh.positions.every(Number.isFinite)).toBe(true);
+    }
+  },
+);
 
 test("draws a narrow surveyed marine passage as a banked channel", () => {
   const { builder, terrain } = setup();

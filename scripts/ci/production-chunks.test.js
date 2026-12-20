@@ -24,7 +24,9 @@ test(
       await Promise.all([
         fs.writeFile(
           path.join(directory, "shared.js"),
-          `export function forecast(value) { return value * 3 + 7; }
+          // A small shared module below webpack's default 20 kB threshold.
+          `/* ${"x".repeat(5000)} */
+           export function forecast(value) { return value * 3 + 7; }
            export function replay(value) { return value * 5 + 9; }
            export function unused() { return "unused export marker"; }`,
         ),
@@ -51,13 +53,6 @@ test(
         optimization: {
           ...optimization,
           concatenateModules: false,
-          // A small fixture exercises the production chunk policy without the
-          // size of the real simulation data needed to cross webpack's defaults.
-          splitChunks: {
-            ...optimization.splitChunks,
-            minSize: 0,
-            minRemainingSize: 0,
-          },
         },
       });
       const stats = await new Promise((resolve, reject) =>
