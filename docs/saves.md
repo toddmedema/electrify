@@ -38,9 +38,16 @@ Co-op checkpoints also require the current world schema and multiplayer rules
 fingerprint. The loader validates every grid and connection together, and the
 saved match specification selects the board.
 
-Across the Valley and the agreement tutorial store acquisitions, contracts and
-debt in `utilityExpansion`. Solo regional saves store the map and surveyed
-Hydro siting versions. The opening fleet and its wired land are derived from
+Tutorial progress lives separately from saved games. It stores the stable
+chapter ID, not a step, board, facilities, or finances. Resuming opens that
+chapter at its authored start; live handoffs and practice grids last only in
+the current session. Changing objectives within a chapter doesn't require a
+save schema bump. A retired chapter ID needs a deliberate fallback. Earlier
+full tutorial checkpoints aren't converted.
+
+Across the Valley stores acquisitions, contracts and debt in
+`utilityExpansion`. Solo regional saves store the map and surveyed Hydro siting
+versions. The opening fleet and its wired land are derived from
 the board. Each purchased connection records its tile, price, distance and
 construction lead time. Wildfire Emergency checkpoints retain the authored
 ground conditions and the fire once it begins.

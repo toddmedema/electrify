@@ -29,9 +29,12 @@ Text line endings are normalized to LF; binary bytes are hashed unchanged. Files
 are sorted by path. An input that is only a Git LFS pointer is rejected.
 
 All seven tutorials keep ordered step IDs, progression predicates, capstone outcomes and actions
-in scenario data. Saved step indexes refer to that order. The HUD resolves each ID to its
-instructions, selectors and device variants in `src/components/tutorials`. The generator
-follows every runtime import from the rules, including any new dependency introduced there.
+in scenario data. Step indexes refer to that order only while the chapter is
+running. Tutorial progress stores the chapter ID; there is no saved step to
+reinterpret. The HUD resolves each step ID to its instructions, selectors and
+device variants in `src/components/tutorials`. Authored tutorial rules that
+remain reachable from the shared reducer can still affect its automatically
+generated rules identity.
 
 This removes common false changes while remaining conservative about executable edits.
 Refactoring a runtime formula can still change the fingerprint even if its outputs happen to
