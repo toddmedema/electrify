@@ -1,9 +1,15 @@
 const path = require("node:path");
-const { isSupportedScoreVersion } = require("../src/helpers/ScoreVersion.js");
+const { isSupportedScoreVersion } = require("../src/helpers/ScoreSeason.js");
+
+const { isAppUrl, trustedSender } = require("./app-origin.cjs");
+const {
+  MAX_LIBRARY_BYTES,
+  libraryJson,
+  parseLibrary,
+} = require("./save-library.cjs");
 
 const APP_ORIGIN = "electrify://app";
 const APP_URL = `${APP_ORIGIN}/index.html`;
-const MAX_LIBRARY_BYTES = 64 * 1024 * 1024;
 const RESOLUTIONS = [
   [800, 600],
   [1024, 768],
@@ -15,21 +21,6 @@ const RESOLUTIONS = [
   [2560, 1440],
   [3840, 2160],
 ];
-
-function isAppUrl(value) {
-  try {
-    const url = new URL(value);
-    return (
-      url.protocol === "electrify:" &&
-      url.hostname === "app" &&
-      !url.port &&
-      !url.username &&
-      !url.password
-    );
-  } catch {
-    return false;
-  }
-}
 
 function resolveAsset(root, value) {
   if (!isAppUrl(value)) throw new Error("Untrusted asset origin");
@@ -44,16 +35,6 @@ function resolveAsset(root, value) {
   if (relative.startsWith("..") || path.isAbsolute(relative))
     throw new Error("Asset path escapes the bundle");
   return filename;
-}
-
-function trustedSender(event, window) {
-  return (
-    window &&
-    !window.isDestroyed() &&
-    event.sender === window.webContents &&
-    event.senderFrame === window.webContents.mainFrame &&
-    isAppUrl(event.senderFrame.url)
-  );
 }
 
 function resolutionsFor(display, current) {
@@ -216,23 +197,6 @@ function validateTimelineEvent(input) {
     scenarioId: input.scenarioId,
     year: input.year,
   };
-}
-
-function libraryJson(library) {
-  if (!library || typeof library !== "object" || library.version !== 1)
-    throw new Error("Invalid desktop save library");
-  const json = JSON.stringify(library);
-  if (Buffer.byteLength(json) > MAX_LIBRARY_BYTES)
-    throw new Error("The desktop save library is too large");
-  return json;
-}
-
-function parseLibrary(json) {
-  if (Buffer.byteLength(json) > MAX_LIBRARY_BYTES)
-    throw new Error("The desktop save library is too large");
-  const library = JSON.parse(json);
-  libraryJson(library);
-  return library;
 }
 
 module.exports = {

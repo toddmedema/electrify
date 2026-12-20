@@ -1872,6 +1872,8 @@ export interface GameType {
   desktopAchievements?: import("./achievements/SimulationHooks").AchievementProgress;
   runIdentity?: RunIdentity;
   challenge?: ChallengeInvitation;
+  /** Competitive season at the start of this run, independent of the sim build. */
+  scoreVersionAtStart?: number;
   /** Progress continued under different simulation rules; refresh future forecasts on load. */
   rulesChanged?: boolean;
   policies?: PoliciesType;

@@ -4,6 +4,12 @@ import path from "path";
 const theme = "dark";
 
 async function expectPageLayout(page: Page, title: string) {
+  // A page opened from the in-game menu can re-mount while it settles, leaving a box measured a
+  // moment earlier detached. Measure again until the page holds still.
+  await expect(() => measurePageLayout(page, title)).toPass();
+}
+
+async function measurePageLayout(page: Page, title: string) {
   const frame = page.locator(".base_main:not([inert]) > .screenPage");
   await expect(frame.locator(".screenHeaderTitle")).toHaveText(title);
   const header = frame.locator(".screenHeader");

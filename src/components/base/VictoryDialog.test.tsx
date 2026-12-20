@@ -394,6 +394,42 @@ describe("VictoryDialog", () => {
     }
   });
 
+  // The stylesheet picks gold or red result lighting from this attribute.
+  it.each([
+    ["completed", "Mission complete", "won"],
+    ["bankrupt", "Bankrupt!", "lost"],
+    ["fired", "Fired!", "lost"],
+  ] as const)(
+    "marks a %s result for its lighting",
+    (outcome, title, marker) => {
+      renderDialog({ victory: aVictory({ outcome }) });
+      expect(screen.getByRole("heading", { name: title })).toHaveAttribute(
+        "data-outcome",
+        marker,
+      );
+    },
+  );
+
+  it("leaves the challenge preview on the standard dialog finish", async () => {
+    const scenario = SCENARIOS.find((s) => s.id === 101)!;
+    renderDialog({
+      victory: aVictory({
+        ranked: false,
+        runIdentity: captureRunIdentity(scenario, 42, "CEO"),
+      }),
+      loggedIn: false,
+    });
+    expect(
+      screen.getByRole("heading", { name: "Mission complete" }),
+    ).toHaveAttribute("data-outcome", "won");
+    await userEvent.click(
+      screen.getByRole("button", { name: "Challenge a friend" }),
+    );
+    expect(
+      screen.getByRole("heading", { name: "Challenge a friend" }),
+    ).not.toHaveAttribute("data-outcome");
+  });
+
   it("uses the scenario's own ending when it has one", () => {
     renderDialog({
       victory: aVictory({
