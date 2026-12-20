@@ -57,11 +57,8 @@ test("the game menu returns directly to the main menu and leaves the unfinished 
   await page.getByRole("button", { name: "menu", exact: true }).click();
   const menu = page.getByRole("dialog", { name: "Game menu" });
   const leave = menu.getByRole("button", { name: "Main menu", exact: true });
-  await expect(leave).toHaveAccessibleDescription(
-    "You’ll restart this chapter when you return.",
-  );
   await reviewScreenshot(menu, {
-    path: testInfo.outputPath("tutorial-return-note.png"),
+    path: testInfo.outputPath("tutorial-game-menu.png"),
     animations: "disabled",
   });
   await leave.click();
