@@ -17,8 +17,11 @@ jest.mock("../AppVersion", () => ({ APP_VERSION: "26sept26-1507" }));
 const mockAddDoc = jest.fn();
 const mockOnSnapshot = jest.fn();
 const mockTransaction = jest.fn();
-const records = new Map<string, any>();
-const commitScore = async (_db: unknown, run: Function) =>
+const records = new Map<string, unknown>();
+const commitScore = async (
+  _db: unknown,
+  run: (transaction: unknown) => Promise<unknown>,
+) =>
   run({
     get: async ({ path }: { path: string }) => ({
       exists: () => records.has(path),
@@ -58,7 +61,7 @@ jest.mock("firebase/firestore", () => ({
 
 jest.mock("../Globals", () => ({
   getDb: () => ({}),
-  getLocalStorage: () => window.localStorage,
+  getLocalStorage: () => localStorage,
   logout: () => mockSignOut(),
 }));
 
@@ -311,7 +314,9 @@ describe("submitHighscore", () => {
       uid: "player-1",
       appVersion: "26sept26-1507",
     });
-    expect(records.get("users/player-1").bests["v3:116"].score).toBe(420);
+    expect(records.get("users/player-1")).toMatchObject({
+      bests: { "v3:116": { score: 420 } },
+    });
     await login("player-1");
     expect(mockTransaction).toHaveBeenCalledTimes(3);
     await login("player-1");
