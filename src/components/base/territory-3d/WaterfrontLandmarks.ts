@@ -1,3 +1,4 @@
+import { landmark } from "./LandmarkModel";
 import { MeshBuilder } from "./MeshBuilder";
 import { rgb } from "./Palette";
 import type { MapModel, RGB, Vec3 } from "./Types";
@@ -8,24 +9,6 @@ const limestone = rgb("#e8dfc8"),
   copper = rgb("#ce553a"),
   water = rgb("#219ec6");
 const light = [0.1, 0, 0] as const;
-function model(
-  key: string,
-  height: number,
-  body: MeshBuilder,
-  lamps: MeshBuilder,
-): MapModel {
-  return {
-    key,
-    height,
-    footprint: 0.9,
-    terminals: [],
-    parts: [
-      { mesh: body.build(), castsShadow: true, receivesShadow: true },
-      { mesh: lamps.build(), material: "city-window" },
-    ],
-  };
-}
-
 export function CAMountains(): MapModel {
   const body = new MeshBuilder(),
     lamps = new MeshBuilder();
@@ -90,7 +73,7 @@ export function CAMountains(): MapModel {
       );
     }
   }
-  return model("CAMountains", 0.4, body, lamps);
+  return landmark("CAMountains", 0.4, body, lamps);
 }
 
 export function Hamburg(): MapModel {
@@ -149,7 +132,7 @@ export function Hamburg(): MapModel {
       0.006,
       snow,
     );
-  return model("Hamburg", 0.485, body, lamps);
+  return landmark("Hamburg", 0.485, body, lamps);
 }
 
 export function Toronto(): MapModel {
@@ -200,5 +183,5 @@ export function Toronto(): MapModel {
   ]) {
     body.cylinder([tx, 0.02, tz], 0.046, 0.029, 0.067, rgb("#38744d"), 7);
   }
-  return model("Toronto", 0.645, body, lamps);
+  return landmark("Toronto", 0.645, body, lamps);
 }

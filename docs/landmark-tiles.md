@@ -1,6 +1,6 @@
 # Landmark tile ideas beyond San Francisco
 
-One visual concept per other location in the weather catalog. These are sketches for the regional maps. Check exact placement and terrain before modeling, especially for sites outside the city center. Industrial landmarks can depict historic equipment without implying a working plant or adding generating capacity.
+One visual concept per other location in the weather catalog. The first ten modeled locations are Amsterdam, Brasilia, Doha, Durban, Echo Summit, Hamburg, Toronto, Vientiane, Xi’an and Zagreb. Each scene fits one hex near downtown. The other entries are proposals. Check exact placement and terrain before modeling, especially for sites outside the city center. Industrial landmarks can depict historic equipment without implying a working plant or adding generating capacity.
 
 ## North America
 

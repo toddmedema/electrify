@@ -1,3 +1,4 @@
+import { landmark } from "./LandmarkModel";
 import { MeshBuilder } from "./MeshBuilder";
 import { PALETTE, rgb } from "./Palette";
 import type { MapModel, Vec3, RGB } from "./Types";
@@ -5,24 +6,6 @@ import type { MapModel, Vec3, RGB } from "./Types";
 const lamp: RGB = [0.1, 0.08, 0];
 const turf = rgb("#8fbc62");
 const stone = rgb("#ead9b9");
-
-function landmark(
-  key: string,
-  height: number,
-  scene: MeshBuilder,
-  lights: MeshBuilder,
-): MapModel {
-  return {
-    key,
-    height,
-    footprint: 1,
-    terminals: [],
-    parts: [
-      { mesh: scene.build(), castsShadow: true, receivesShadow: true },
-      { mesh: lights.build(), material: "city-window" },
-    ],
-  };
-}
 
 function tree(scene: MeshBuilder, x: number, z: number) {
   scene.box([x, 0.044, z], [0.014, 0.08, 0.014], PALETTE.timber);

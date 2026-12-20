@@ -4,8 +4,7 @@ import {
   isCityTerrain,
 } from "../../../helpers/CityTerrain";
 import type { CityGrowthSector } from "../../../helpers/CityDemand";
-import { goldenGateCrossing } from "../MapLandmarks";
-import { goldenGate } from "./GoldenGate";
+import { mapLandmarks } from "./Landmarks";
 import { farmLayout, terrainArtHash } from "./TerrainVariants";
 import type { TerritoryTileDefinition } from "../../../data/TerritoryTiles";
 import {
@@ -296,7 +295,7 @@ export class SceneBuilder {
   private wireModels: MapInstance[] = [];
   private tiles?: readonly TerritoryTileDefinition[];
   private terrainAt = new Map<string, TerrainType>();
-  private goldenGateSite?: string;
+  private landmarks = new Map<string, MapModel>();
   private cityTiles = new Set<string>();
   private waterFlow: ReturnType<typeof waterwayFlow> = {
     direction: new Map(),
@@ -325,7 +324,7 @@ export class SceneBuilder {
       this.terrainAt = new Map(
         allTiles.map(({ q, r, terrain }) => [`${q},${r}`, terrain]),
       );
-      this.goldenGateSite = goldenGateCrossing(allTiles)?.water;
+      this.landmarks = mapLandmarks(allTiles);
       this.cityTiles = new Set(
         allTiles.filter(isCityTerrain).map(({ q, r }) => `${q},${r}`),
       );
@@ -370,6 +369,7 @@ export class SceneBuilder {
         lakeVisibility.set(position, visibilityDistance);
       if (
         tile.terrain === "city" &&
+        !this.landmarks.has(tile.id) &&
         !tile.city &&
         !facility &&
         !operatingFacility &&
@@ -386,7 +386,12 @@ export class SceneBuilder {
     for (const view of views) {
       const { tile } = view,
         tileKey = territoryMapTileKey(tile),
-        kind = structureKind(view),
+        occupant = structureKind(view),
+        landmark =
+          !occupant || (occupant === "tower" && !view.connection)
+            ? this.landmarks.get(tile.id)
+            : undefined,
+        kind = landmark ? undefined : occupant,
         size =
           kind && kind !== "tower" && !tile.city && view.facility
             ? facilitySize(view.facility.peakW)
@@ -414,11 +419,19 @@ export class SceneBuilder {
       const coordinate = `${tile.q},${tile.r}`;
       const sharedWaterLevel = reservoirLevels.get(coordinate);
       const sharedReservoir = reservoirLevels.has(coordinate);
-      const urban = isCityTerrain(tile);
+      const urban = !landmark && isCityTerrain(tile);
       const narrowMarine =
         isCityMarinePassage(tile) ||
         (tile.terrain === "ocean" && tile.passageOnly && tile.bankedWater);
-      const surface = narrowMarine ? "river" : tile.terrain;
+      // Landmarks supply their own relief. Keep the sea shader beneath the bridge
+      // and a level ground plane beneath the land models.
+      const surface = landmark
+        ? tile.terrain === "ocean"
+          ? "ocean"
+          : "city"
+        : narrowMarine
+          ? "river"
+          : tile.terrain;
       const onCityGrid = view.owned && view.developed ? true : undefined;
       let sharedCityBlock: TileScene["sharedCityBlock"];
       if (tile.terrain === "city" && cityBlockLots.has(`${tile.q},${tile.r}`)) {
@@ -443,6 +456,7 @@ export class SceneBuilder {
         cell.tile !== tile ||
         cell.offMapRiverEdge !== view.offMapRiverEdge ||
         cell.kind !== kind ||
+        cell.landmark?.model !== landmark ||
         cell.size !== size ||
         cell.sharedCityBlock !== sharedCityBlock ||
         cell.damAngle !== damAngle ||
@@ -699,16 +713,15 @@ export class SceneBuilder {
                 ),
               }
             : undefined,
-          landmark:
-            tile.id === this.goldenGateSite && !kind
-              ? {
-                  id: `landmark:${tileKey}`,
-                  position,
-                  fog: view.visibilityDistance,
-                  active: false,
-                  model: goldenGate(),
-                }
-              : undefined,
+          landmark: landmark
+            ? {
+                id: `landmark:${tileKey}`,
+                position,
+                fog: view.visibilityDistance,
+                active: false,
+                model: landmark,
+              }
+            : undefined,
           coast: coastModel
             ? {
                 id: `coast:${tileKey}`,
@@ -773,7 +786,14 @@ export class SceneBuilder {
       endpoints.set(tileKey, endpoint);
       instances.push(cell.terrain);
       if (cell.coast) instances.push(cell.coast);
-      if (cell.landmark) instances.push(cell.landmark);
+      if (cell.landmark) {
+        instances.push(cell.landmark);
+        if (this.overheadWireTiles.has(tileKey)) {
+          cell.gridJunction ??= gridJunction(cell.terrain, tileKey);
+          instances.push(cell.gridJunction);
+          endpoint.gridJunction = cell.gridJunction;
+        }
+      }
       if (cell.cityStreets) {
         if (cell.cityStreets.onPlayerGrid !== onCityGrid)
           cell.cityStreets = { ...cell.cityStreets, onPlayerGrid: onCityGrid };

@@ -28,6 +28,12 @@ function productionCompression(
         chunks: "all",
         cacheGroups: {
           ...config.optimization.splitChunks?.cacheGroups,
+          // Share small modules duplicated across the renderer and forecast workers.
+          sharedModules: {
+            minChunks: 2,
+            minSize: 4000,
+            reuseExistingChunk: true,
+          },
           achievementHooks: {
             test: /[\\/]src[\\/]achievements[\\/]SimulationHooks\.ts$/,
             name: "achievement-hooks",

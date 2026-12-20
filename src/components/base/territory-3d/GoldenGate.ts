@@ -1,6 +1,97 @@
 import { MeshBuilder } from "./MeshBuilder";
 import { rgb } from "./Palette";
-import type { MapModel } from "./Types";
+import type { MapModel, Vec3 } from "./Types";
+
+// Cross sections in span coordinates. Each row gives distance along the coast,
+// waterline, bluff height and ridge height. The Marin headlands are steeper
+// than the low, wooded Presidio. Leave the channel clear between the piers.
+function headlands() {
+  const land = new MeshBuilder();
+  const surf = rgb("#a3e2dc"),
+    rock = rgb("#94644d"),
+    sandstone = rgb("#d1a072");
+  const dry = rgb("#bbb05b"),
+    grass = rgb("#7d9956"),
+    pine = rgb("#316a4c");
+  const edge = 0.5 / Math.sqrt(3);
+  for (const side of [-1, 1]) {
+    const marin = side < 0;
+    const coast = marin
+      ? [
+          [-edge, 0.46, 0.015, 0.03],
+          [-0.23, 0.26, 0.064, 0.15],
+          [-0.17, 0.228, 0.078, 0.21],
+          [-0.1, 0.35, 0.045, 0.135],
+          [-0.057, 0.3, 0.035, 0.093],
+          [0.035, 0.31, 0.036, 0.09],
+          [0.09, 0.285, 0.065, 0.112],
+          [0.16, 0.244, 0.075, 0.17],
+          [0.21, 0.224, 0.051, 0.115],
+          [edge, 0.46, 0.015, 0.03],
+        ]
+      : [
+          [-edge, 0.46, 0.012, 0.028],
+          [-0.22, 0.36, 0.025, 0.06],
+          [-0.145, 0.31, 0.044, 0.092],
+          [-0.1, 0.32, 0.023, 0.075],
+          [-0.035, 0.355, 0.023, 0.072],
+          [0.06, 0.34, 0.027, 0.075],
+          [0.13, 0.31, 0.035, 0.095],
+          [0.18, 0.261, 0.025, 0.07],
+          [0.24, 0.312, 0.018, 0.062],
+          [edge, 0.46, 0.01, 0.02],
+        ];
+    let previous: Vec3[] | undefined;
+    for (const [z, x, lip, h] of coast) {
+      const row: Vec3[] = [
+        [side * (x - 0.025), 0.002, z],
+        [side * x, 0.009, z],
+        [side * (x + 0.018), lip, z],
+        [(side * (x + 0.5)) / 2, h, z],
+        [side * 0.5, 0.001, z],
+      ];
+      if (previous) {
+        const colors = [
+          surf,
+          lip > 0.04 ? rock : sandstone,
+          marin ? dry : grass,
+          grass,
+        ];
+        const [a, b] = marin ? [row, previous] : [previous, row];
+        colors.forEach((color, i) =>
+          land.quad(a[i], b[i], b[i + 1], a[i + 1], color),
+        );
+      }
+      previous = row;
+      if (!marin && Math.abs(z) > 0.095 && Math.abs(z) < 0.25) {
+        for (const dx of [-0.021, 0.017])
+          land.cylinder(
+            [(x + 0.5) / 2 + dx, h - 0.033, z + dx * 0.6],
+            0.033,
+            0,
+            0.09 + dx,
+            pine,
+            6,
+          );
+      }
+    }
+  }
+  // Exposed rock shelves and white water at the Pacific entrance.
+  for (const [x, z, r] of [
+    [-0.215, 0.24, 0.042],
+    [-0.19, 0.205, 0.025],
+    [-0.255, 0.277, 0.024],
+    [0.245, 0.204, 0.022],
+    [0.29, 0.262, 0.036],
+  ]) {
+    land.cylinder([x, 0.001, z], r + 0.013, r + 0.008, 0.004, surf, 7);
+    land.cylinder([x, 0.003, z], r, r * 0.55, r * 0.87, rock, 5);
+  }
+  // Fort Point's brick courtyard sits just inside the south anchorage.
+  land.box([0.359, 0.054, -0.078], [0.055, 0.04, 0.075], rgb("#9b4932"));
+  land.box([0.359, 0.075, -0.078], [0.057, 0.006, 0.077], rgb("#dcc190"));
+  return land;
+}
 
 let bridge: MapModel | undefined;
 
@@ -66,10 +157,15 @@ export function goldenGate(): MapModel {
     key: "golden-gate",
     parts: [
       {
+        mesh: align(headlands()),
+        terrainRelief: true,
+        castsShadow: true,
+        receivesShadow: true,
+      },
+      {
         mesh: align(span),
         material: "city-avenue",
         castsShadow: true,
-        receivesShadow: true,
       },
       { mesh: align(lamps), material: "city-window" },
     ],
