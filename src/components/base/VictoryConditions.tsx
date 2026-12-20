@@ -16,7 +16,10 @@ import {
 import { scenarioObjectiveDefinitions } from "../../helpers/ObjectiveRules";
 import {
   reliabilityRuleText,
-  SOLVENCY_GOAL,
+  reliabilityGoalText,
+  RELIABILITY_GOAL_TITLE,
+  SOLVENCY_GOAL_TITLE,
+  SOLVENCY_GOAL_TEXT,
 } from "../../helpers/ObjectiveGoalCopy";
 
 export interface Props {
@@ -88,11 +91,20 @@ export default function VictoryConditions({
         <ul>
           <li>
             <ConceptIcon concept="finances" fontSize="small" decorative />
-            <span>{SOLVENCY_GOAL}</span>
+            <span className="victoryRule">
+              {SOLVENCY_GOAL_TITLE}. <span>{SOLVENCY_GOAL_TEXT}</span>
+            </span>
           </li>
           <li>
             <ConceptIcon concept="supply" fontSize="small" decorative />
-            <span>{reliabilityRuleText(difficulty, scenario)}</span>
+            {scenario.reliabilityFailureDisabled ? (
+              <span>{reliabilityRuleText(difficulty, scenario)}</span>
+            ) : (
+              <span className="victoryRule">
+                {RELIABILITY_GOAL_TITLE}.{" "}
+                <span>{reliabilityGoalText(difficulty)}</span>
+              </span>
+            )}
           </li>
           {objectiveRows(required)}
         </ul>
