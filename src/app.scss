@@ -6405,12 +6405,6 @@ option {
 
   .powerAgreement {
     margin: 0;
-    .MuiCardHeader-root {
-      padding-block: var(--space-1);
-    }
-    .buildOptionMetrics {
-      row-gap: var(--space-2);
-    }
   }
 
   .powerAgreement .MuiCardHeader-title {
@@ -6481,7 +6475,12 @@ option {
   overflow: auto;
 }
 .territoryAgreements {
-  padding: 16px;
+  padding: 16px $space-2;
+
+  // The wrapper supplies the same inset as Build's card margins.
+  .transmissionProject {
+    margin-inline: 0;
+  }
 
   > section:not(:empty) + .availableInterties {
     margin-top: $space-2;
@@ -6590,7 +6589,7 @@ option {
 }
 @media (max-width: 599px) {
   .territoryAgreements {
-    padding: 12px;
+    padding-block: 12px;
   }
   .territoryDetail > header,
   .territorySites {
