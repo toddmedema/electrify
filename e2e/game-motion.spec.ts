@@ -106,6 +106,10 @@ for (const theme of ["light"] as const) {
       .click();
     await expect(row.locator(".facilityReadyLabel")).toHaveText("Ready");
     await expect(completion).toBeVisible();
+    await expect(page.locator("html")).toHaveAttribute(
+      "data-motion-seen",
+      /ribbonScissors/,
+    );
     const closeFleet = page.getByRole("button", {
       name: "Close Fleet",
       exact: true,
@@ -173,7 +177,11 @@ for (const theme of ["light"] as const) {
       path: info.outputPath("completion-inspection.png"),
     });
     await expect(pulse).toHaveCount(0);
+    const motion = await page.locator("html").getAttribute("data-motion-seen");
+    expect(motion?.match(/ribbonScissors/g)).toHaveLength(1);
+    expect(motion?.match(/ribbonSnip/g)).toHaveLength(2);
     await page.emulateMedia({ reducedMotion: "reduce" });
+    await expect(completion.locator(".commissioningRibbon")).toBeHidden();
     await showProjects();
     await list.getByRole("menuitem", { name: "Show Solar on map" }).click();
     await expect(pulse).toHaveAttribute("data-motion", "false");

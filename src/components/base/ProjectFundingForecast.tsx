@@ -1,8 +1,6 @@
 import * as React from "react";
 import { Button } from "@mui/material";
-import { ReactReduxContext } from "react-redux";
 import type {
-  AppStateType,
   FacilityShoppingType,
   GameType,
   TerritoryId,
@@ -11,8 +9,6 @@ import type {
 import ProjectImpact from "./ProjectImpact";
 import { useBuildCash } from "./useBuildCash";
 import "./ProjectFundingForecast.scss";
-
-const noSubscription = () => () => undefined;
 
 /** Comparing financing never spends cash or changes the live purchase quote. */
 export default function ProjectFundingForecast({
@@ -36,15 +32,6 @@ export default function ProjectFundingForecast({
 }) {
   const [loan, setLoan] = React.useState(false);
   const available = useBuildCash(cash, liveCash);
-  const context = React.useContext(ReactReduxContext);
-  const readMonth = () =>
-    (context?.store.getState() as Partial<AppStateType> | undefined)?.ui
-      ?.planningMonth;
-  const planningMonth = React.useSyncExternalStore(
-    context?.store.subscribe ?? noSubscription,
-    readMonth,
-    readMonth,
-  );
   const canPayCash = cashDue !== undefined && available >= cashDue;
   const canBorrow = loanDue !== undefined && available >= loanDue;
   if (!canPayCash && !canBorrow) return null;
@@ -58,7 +45,6 @@ export default function ProjectFundingForecast({
         territoryId={territoryId}
         tileId={tileId}
         financed={financed}
-        planningMonth={planningMonth}
       >
         {canPayCash && canBorrow && (
           <div

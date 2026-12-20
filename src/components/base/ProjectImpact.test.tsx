@@ -44,23 +44,18 @@ afterEach(() => {
   jest.useRealTimers();
 });
 
-it("drops old estimates when payment or month changes and reports late opening", () => {
+it("drops old estimates when payment changes", () => {
   const game = createGame({ scenarioId: 100, seed: 12345 });
   const facility = GENERATORS(game, 50e6, [], []).find(
     (f) => f.name === "Natural Gas Peaker",
   )!;
-  const view = (financed: boolean, planningMonth: number, state = game) => (
-    <ProjectImpact
-      game={state}
-      facility={facility}
-      financed={financed}
-      planningMonth={planningMonth}
-    />
+  const view = (financed: boolean, state = game) => (
+    <ProjectImpact game={state} facility={facility} financed={financed} />
   );
-  const { rerender } = render(view(false, 1));
+  const { rerender } = render(view(false));
   flush();
   const { requestId, comparison } = workers[0].postMessage.mock.calls[0][0];
-  expect(comparison).toEqual({ financed: false, planningMonth: 1 });
+  expect(comparison).toEqual({ financed: false });
   const baseline = {
     demandW: [30e6, 40e6],
     reachableSupplyW: [20e6, 30e6],
@@ -72,13 +67,12 @@ it("drops old estimates when payment or month changes and reports late opening",
     baseline,
     proposed: { ...baseline, closingCash: 1e6 },
     month: 1,
-    commissionedMinute: 2 * MINUTES_PER_MONTH,
+    commissionedMinute: MINUTES_PER_MONTH,
     financed: false,
   };
   const deliver = () =>
     act(() => workers[0].onmessage?.({ data: { requestId, result } }));
   deliver();
-  expect(screen.getByText(/Too late to supply/)).toBeVisible();
   const chart = screen.getByRole("img", {
     name: /Estimated supply and demand/,
   });
@@ -97,51 +91,27 @@ it("drops old estimates when payment or month changes and reports late opening",
   fireEvent.click(summary);
   expect(screen.getByText(/\$3M/)).toBeVisible();
   expect(screen.getByText(/\$1M/)).toBeVisible();
-  rerender(view(true, 1));
+  rerender(view(true));
   expect(chart).not.toBeInTheDocument();
   expect(table).not.toBeInTheDocument();
   flush();
   deliver();
   expect(screen.queryByRole("table")).toBeNull();
-  expect(workers[1].postMessage.mock.calls[0][0].comparison).toEqual({
-    financed: true,
-    planningMonth: 1,
-  });
-  rerender(view(true, 2));
-  flush();
-  const latest = workers[2].postMessage.mock.calls[0][0];
-  expect(latest.comparison).toEqual({ financed: true, planningMonth: 2 });
+  const latest = workers[1].postMessage.mock.calls[0][0];
+  expect(latest.comparison).toEqual({ financed: true });
   act(() =>
-    workers[2].onmessage?.({
+    workers[1].onmessage?.({
       data: { requestId: latest.requestId, error: true },
     }),
   );
   expect(screen.getByRole("status")).toHaveTextContent(/unavailable/);
-  rerender(view(true, 2, { ...game, interestRate: game.interestRate + 0.01 }));
+  rerender(view(true, { ...game, interestRate: game.interestRate + 0.01 }));
   expect(screen.getByRole("status")).toHaveTextContent(
     "Estimating this choice",
   );
 });
 
-it("explains when a past pin cannot be used for a future purchase", () => {
-  const game = createGame({ scenarioId: 100, seed: 12345 });
-  const facility = GENERATORS(game, 50e6, [], []).find(
-    (f) => f.name === "Natural Gas Peaker",
-  )!;
-  render(
-    <ProjectImpact
-      game={{ ...game, date: { ...game.date, monthsElapsed: 2 } }}
-      facility={facility}
-      financed={false}
-      planningMonth={1}
-    />,
-  );
-  flush();
-  expect(screen.getByRole("status")).toHaveTextContent("Feb 2020 has ended");
-  expect(workers).toHaveLength(0);
-});
-
-it("compares the selected calendar month with the chosen financing in the worker", () => {
+it("compares the first full operating month with the chosen financing in the worker", () => {
   const game = createGame({ scenarioId: 100, seed: 12345 });
   const facility = GENERATORS(game, 50e6, [], []).find(
     (f) => f.name === "Natural Gas Peaker",
@@ -154,11 +124,13 @@ it("compares the selected calendar month with the chosen financing in the worker
       undefined,
       undefined,
       undefined,
-      { financed, planningMonth: 13 },
+      { financed },
     )!;
   const cash = compare(false);
   const loan = compare(true);
-  expect(loan.month).toEqual(13);
+  expect(loan.month).toEqual(
+    Math.ceil(loan.commissionedMinute / MINUTES_PER_MONTH),
+  );
   expect(loan.baseline).toEqual(cash.baseline);
   expect(loan.proposed.closingCash).not.toEqual(cash.proposed.closingCash);
 });

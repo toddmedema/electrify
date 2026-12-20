@@ -234,7 +234,7 @@ export function GameAppBar(props: Props) {
         beforeOpenInsights?.(
           typeof target === "object" &&
             target.card === "INSIGHTS" &&
-            target.planningMonth !== undefined,
+            target.forecastMonth !== undefined,
         );
       dispatchEvidence?.(target);
     },

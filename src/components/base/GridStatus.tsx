@@ -81,7 +81,7 @@ export default function GridStatus({
   const shortfallTime = when
     ? `${sameDay ? "" : `${when.month} ${when.year}, `}${formatClockTime(when)}`
     : undefined;
-  const planningMonth =
+  const forecastMonth =
     when?.monthsElapsed ??
     (gap ? (gap.year - game.startingYear) * 12 + gap.month - 1 : undefined);
   const riskMonth = gap ? `${MONTHS[gap.month - 1]} ${gap.year}` : undefined;
@@ -106,17 +106,13 @@ export default function GridStatus({
       <button
         type="button"
         className="gridHealthSummary gridStatusButton"
-        aria-label={
-          openForecast
-            ? `${summary}. Open Lowest reserve${planningMonth !== undefined && !tutorial ? " and track this month" : ""}`
-            : summary
-        }
+        aria-label={openForecast ? `${summary}. Open Lowest reserve` : summary}
         aria-disabled={openForecast ? undefined : true}
         onClick={() =>
           openForecast?.({
             card: "INSIGHTS",
             layer: "SPARE_CAPACITY",
-            planningMonth,
+            forecastMonth,
           })
         }
       >

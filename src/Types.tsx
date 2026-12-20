@@ -309,7 +309,7 @@ export type StoryActionTargetType =
   | { card: "FACILITIES"; facilityId: number; view?: never; fuel?: never }
   | {
       card: "INSIGHTS";
-      planningMonth?: number;
+      forecastMonth?: number;
       eventKey?: string;
       layer?:
         | "FINANCES"
@@ -2251,8 +2251,6 @@ export interface UIType {
   // The chart Insights is holding full screen. Transient presentation state; the tutorial uses
   // the expand action itself, so a stale value can never pre-satisfy a step.
   insightsChartExpanded?: string;
-  /** Pinned month in game.date.monthsElapsed coordinates, including January as zero. */
-  planningMonth?: number;
   evidenceRequest?: EvidenceRequestType;
   mapFocus?: MapFocusTarget;
   evidenceSequence?: number;

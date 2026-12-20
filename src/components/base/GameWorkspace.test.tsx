@@ -14,7 +14,7 @@ import userEvent from "@testing-library/user-event";
 import { Provider } from "react-redux";
 import cardReducer, { initialCard, navigate } from "../../reducers/Card";
 import gameReducer from "../../reducers/Game";
-import uiReducer, { setPlanningMonth } from "../../reducers/UI";
+import uiReducer from "../../reducers/UI";
 import settingsReducer, { initialSettings } from "../../reducers/Settings";
 import type { FacilityShoppingType, GameType, SettingsType } from "../../Types";
 import { createWorld } from "../../multiplayer/World";
@@ -56,12 +56,12 @@ jest.mock("./GameAppBar", () => {
               openEvidence({
                 card: "INSIGHTS",
                 layer: "SPARE_CAPACITY",
-                planningMonth: 43,
+                forecastMonth: 43,
               }),
             );
           }}
         >
-          Track shortage
+          View shortage
         </button>
       </div>
     );
@@ -260,51 +260,18 @@ afterEach(() => {
 });
 
 it.each([360, 1280])(
-  "preserves Build across a dated warning and unpin at %ipx",
+  "preserves Build across a dated warning at %ipx",
   async (width) => {
     const app = setup(width, {}, createGame({ scenarioId: 108, seed: 263 }));
     await app.user.click(app.action("Build"));
     await app.user.click(await screen.findByRole("tab", { name: "Storage" }));
-    await app.user.click(
-      screen.getByRole("button", { name: "Track shortage" }),
-    );
+    await app.user.click(screen.getByRole("button", { name: "View shortage" }));
     expect(await screen.findByText("Insight charts")).toBeVisible();
-    await app.user.click(screen.getByRole("button", { name: "Unpin month" }));
     const back = screen.getByRole("button", { name: "Back to Build" });
     expect(back).toHaveFocus();
     await app.user.click(back);
     expect(
       await screen.findByRole("tab", { name: "Storage", selected: true }),
-    ).toBeVisible();
-  },
-);
-it.each([360, 1280])(
-  "reopens the pinned month and resumes a storage draft at %ipx",
-  async (width) => {
-    const app = setup(width, {}, createGame({ scenarioId: 108, seed: 263 }));
-    act(() => {
-      app.store.dispatch(setPlanningMonth(43));
-    });
-    await app.user.click(app.action("Build"));
-    await app.user.click(await screen.findByRole("tab", { name: "Storage" }));
-    await app.user.click(
-      screen.getByRole("button", {
-        name: "View Aug 2026 · Lowest reserve in Insights",
-      }),
-    );
-    expect(await screen.findByText("Insight charts")).toBeVisible();
-    expect(app.store.getState().ui.evidenceRequest?.target).toMatchObject({
-      planningMonth: 43,
-      layer: "SPARE_CAPACITY",
-    });
-    await app.user.click(screen.getByRole("button", { name: "Back to Build" }));
-    expect(
-      await screen.findByRole("tab", { name: "Storage", selected: true }),
-    ).toBeVisible();
-    await app.user.click(screen.getByRole("button", { name: "Unpin month" }));
-    expect(screen.queryByRole("group", { name: "Pinned month" })).toBeNull();
-    expect(
-      screen.getByRole("tab", { name: "Storage", selected: true }),
     ).toBeVisible();
   },
 );
@@ -665,9 +632,7 @@ it.each([360, 1280])(
     );
     const draft = () => screen.getByRole("heading", { name: "20MW Wind" });
     expect(draft()).toBeVisible();
-    await app.user.click(
-      screen.getByRole("button", { name: "Track shortage" }),
-    );
+    await app.user.click(screen.getByRole("button", { name: "View shortage" }));
     expect(await screen.findByText("Insight charts")).toBeVisible();
     await app.user.click(app.action("Build"));
     expect(draft()).toBeVisible();

@@ -151,6 +151,21 @@ for (const theme of ["dark"] as const) {
     await expect(easy).toHaveText("Easy");
     await easy.click();
     await expect(easy).toHaveAttribute("aria-pressed", "true");
+    await expect(beginner).toHaveAttribute("aria-pressed", "false");
+    // The translucent border also picks up the surface painted beneath it.
+    const edge = (element: Element) => {
+      const style = getComputedStyle(element);
+      return [style.borderTopColor, style.backgroundColor];
+    };
+    await expect(beginner).toHaveCSS(
+      "border-top-color",
+      await expert.evaluate(
+        (element) => getComputedStyle(element).borderTopColor,
+      ),
+    );
+    await expect
+      .poll(() => beginner.evaluate(edge))
+      .toEqual(await expert.evaluate(edge));
     await expect(hint).toContainText("on Easy to unlock Medium");
     // A different scenario sees the same account-wide unlock, which survives a refresh.
     await page.evaluate(() => {

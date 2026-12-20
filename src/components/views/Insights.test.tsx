@@ -857,42 +857,24 @@ describe("Insights layers", () => {
     cacheProjection(overviewGame, overviewProjection);
   });
 
-  it("tracks a calendar month without changing the preset and returns to the dated evidence", async () => {
-    const track = jest.fn();
+  it("opens the shortage month without changing the preset", async () => {
     const ready = jest.fn();
     const props = {
       game: overviewGame,
       selectedFacilityId: null,
       facilityDragActive: false,
-      onPlanningMonth: track,
       onEvidenceReady: ready,
     };
-    const { rerender } = render(<Insights {...props} />);
-    await user.click(screen.getByRole("button", { name: /Track a month/ }));
-    const dialog = screen.getByRole("dialog", { name: "Track a month" });
-    await user.selectOptions(
-      within(dialog).getByRole("combobox", { name: "Forecast month" }),
-      "7",
-    );
-    await user.click(
-      within(dialog).getByRole("button", { name: "Track month" }),
-    );
-    expect(track).toHaveBeenCalledWith(7);
-    expect(
-      screen.getByLabelText("Displayed date range: Aug 2020"),
-    ).toBeInTheDocument();
     const request = {
       id: 1,
       runId: 0,
       target: {
         card: "INSIGHTS" as const,
         layer: "SPARE_CAPACITY" as const,
-        planningMonth: 12,
+        forecastMonth: 12,
       },
     };
-    rerender(
-      <Insights {...props} planningMonth={12} evidenceRequest={request} />,
-    );
+    render(<Insights {...props} evidenceRequest={request} />);
     expect(
       screen.getByLabelText("Displayed date range: Jan 2021"),
     ).toBeInTheDocument();
@@ -2891,41 +2873,3 @@ it.each(["evidence", "tutorial"] as const)(
     }
   },
 );
-
-it("restores the same calendar month after unpinning a held viewport", () => {
-  const game = createGame({ scenarioId: 100, seed: 188 });
-  const saved = {
-    viewport: [12 * MINUTES_PER_MONTH, 13 * MINUTES_PER_MONTH] as [
-      number,
-      number,
-    ],
-    month: 0,
-  };
-  const save = jest.fn();
-  const props = {
-    game,
-    selectedFacilityId: null,
-    facilityDragActive: false,
-    savedViewport: saved,
-    onViewportChange: save,
-  };
-  const view = render(<Insights {...props} planningMonth={12} />);
-  const later = {
-    ...game,
-    date: { ...game.date, monthsElapsed: 3, minute: 3 * MINUTES_PER_MONTH },
-  };
-  view.rerender(<Insights {...props} game={later} planningMonth={12} />);
-  view.rerender(<Insights {...props} game={later} />);
-  view.unmount();
-  render(
-    <Insights
-      {...props}
-      game={later}
-      savedViewport={save.mock.calls.at(-1)?.[0] ?? saved}
-    />,
-  );
-  expect(screen.getByTestId("supply-demand-chart")).toHaveAttribute(
-    "data-domain",
-    JSON.stringify(saved.viewport),
-  );
-});

@@ -227,7 +227,7 @@ export interface OutlookRequest {
   territoryId?: TerritoryId;
   tileId?: TerritoryTileId;
   repower?: CoalRepowerImpactRequest;
-  comparison?: { financed: boolean; planningMonth?: number };
+  comparison?: { financed: boolean };
 }
 export type OutlookReply = {
   requestId: number;
@@ -267,7 +267,6 @@ export function computeOutlook<K extends OutlookKind>(
         game,
         facility,
         comparison.financed,
-        comparison.planningMonth,
         territoryId,
         tileId,
       )) as OutlookResults[K];
