@@ -402,8 +402,13 @@ function layoutFor(
         shuffleRank(a) - shuffleRank(b),
     );
   const offset = landmarkOffsets.get(geography.city);
-  const parcel = offset && tileId({ q: offset[1], r: offset[2] });
   const plant = landmarkPlant(game.location.id, game.startingYear);
+  const landmarkTile = offset && tileId({ q: offset[1], r: offset[2] });
+  // Scenery never takes back land an older save already paid for.
+  const parcel =
+    landmarkTile && (plant || !bought.has(landmarkTile))
+      ? landmarkTile
+      : undefined;
   const inherited =
     plant &&
     facilities.find((f) => f.startingAssetId === plant.facility.assetId);

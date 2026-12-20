@@ -72,6 +72,14 @@ export const CHAMPLAIN_FACILITIES: ScenarioFacilityType[] = [
   },
 ];
 
+/**
+ * Opening assets an earlier version authored under another id. A save keeps the id it
+ * started with, so the current asset accepts its predecessor when a save is validated.
+ */
+export const RETIRED_STARTING_ASSET_IDS: Readonly<Record<string, string>> = {
+  "scenario-116-champlain-mcneil": "scenario-116-champlain-gas-cc",
+};
+
 export const CHAMPLAIN: UtilityAreaType = {
   id: "champlain",
   name: "Champlain Electric",

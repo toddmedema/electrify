@@ -358,15 +358,22 @@ function boardFor(
   });
 
   const landmarks = homes.map((home, seat) => {
-    const area = regional ? seat : 0;
-    const offset = landmarkOffsets.get(geographies[area].city);
+    // Shared boards of versions 1 to 3 keep the layout they were drawn with.
+    if (!regional) return undefined;
+    const offset = landmarkOffsets.get(geographies[seat].city);
     if (!offset) return undefined;
     const id = idAt(home.q + offset[1], home.r + offset[2]);
     const tile = byId.get(id);
     if (!tile || tile.city || used.has(id)) return undefined;
-    const plant = landmarkPlant(locations[area].id, game.startingYear);
-    if (!plant && !compatible(offset[0], tile, [...byId.values()]))
-      return undefined;
+    const plant = landmarkPlant(locations[seat].id, game.startingYear);
+    // The shared board is drawn apart from this city, so its parcel can fall on water.
+    // A plant only needs dry, ordinary ground (its parcel is not drawn from the city's own
+    // streets); without that it takes an ordinary opening plot instead.
+    const fits = plant
+      ? plant.facility.hydroSiteId !== undefined ||
+        (!wet(tile.terrain) && tile.siteKind === "general")
+      : compatible(offset[0], tile, [...byId.values()]);
+    if (!fits) return undefined;
     used.set(id, seat);
     byId.set(id, {
       ...tile,
@@ -616,15 +623,7 @@ function boardFor(
       const { kind, slot, hydroSiteId } = plotSpec;
       const owned = starts[seat];
       const landmark = landmarks[seat];
-      if (
-        landmark?.plant &&
-        (regional
-          ? plotSpec.label === landmark.plant.label
-          : slot ===
-            openingSites.lastIndexOf(
-              landmark.plant.facility.hydroSiteId ? "hydro" : "land",
-            ))
-      ) {
+      if (landmark?.plant && plotSpec.label === landmark.plant.label) {
         owned[slot + 1] = landmark.id;
         continue;
       }
@@ -934,9 +933,7 @@ export function createMultiplayerTerritory(
     kind,
     id: startingTileIds[slot + 1],
     hydroSiteId: regionalPlots?.[slot].hydroSiteId,
-    label:
-      regionalPlots?.[slot].label ??
-      board.byId.get(startingTileIds[slot + 1])?.landmarkPlantName,
+    label: regionalPlots?.[slot].label,
   }));
   const tileForFacility = new Map(
     openingFleet.map((facility) => {

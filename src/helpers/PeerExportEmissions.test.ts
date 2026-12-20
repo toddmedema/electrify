@@ -6,11 +6,18 @@ import type { GeneratorOperatingType, StorageOperatingType } from "../Types";
 import { pooledPeerExportEmissions } from "./PeerExportEmissions";
 
 const game = createGame({ scenarioId: 116, seed: 61 });
+// Burlington opens without a gas plant, so any thermal unit serves as the shell.
 const template = game.facilities.find(
   (facility): facility is GeneratorOperatingType =>
-    !isStorage(facility) && facility.fuel === "Natural Gas",
+    !isStorage(facility) && facility.fuel === "Oil",
 )!;
-const gas = { ...template, currentW: 50, btuPerWh: 7, paused: false };
+const gas: GeneratorOperatingType = {
+  ...template,
+  fuel: "Natural Gas",
+  currentW: 50,
+  btuPerWh: 7,
+  paused: false,
+};
 const wind: GeneratorOperatingType = {
   ...template,
   fuel: "Wind",

@@ -4,15 +4,17 @@ import { forecastCoopYearOne } from "./CustomGameForecast";
 import { multiplayerTerritoryTile } from "./MultiplayerTerritory";
 import { createWorld } from "../multiplayer/World";
 import { coopSeats } from "../testing/MultiplayerFixtures";
+import { newMatchSpec } from "../multiplayer/WorkerProtocol";
 
 import { facilityIconSrc } from "./FacilityIcon";
 import { facilityAgeYears } from "./Financials";
 import { parseSave, serializeSave } from "../SaveGame";
 import { DEFAULT_CUSTOM_SCENARIO } from "../data/Scenarios";
 import { createGame } from "../testing/Simulator";
-import { getSimLocation, loadSimData } from "../testing/SimData";
+import { getSimLocation, loadSimData, simCities } from "../testing/SimData";
 import reducer, { sellFacility, togglePauseFacility } from "../reducers/Game";
 import { regionalMapViews, regionalProjectSites } from "./RegionalMap";
+import type { FrontierTerritoryId } from "../Types";
 
 it("keeps the Golden Gate out of offshore offers", () => {
   const views = regionalMapViews(createGame({ scenarioId: 101, seed: 12345 }));
@@ -38,6 +40,13 @@ it.each([112, 116])(
       yearsToBuildLeft: 0,
     });
     expect(game.facilities.reduce((sum, f) => sum + f.peakW, 0)).toBe(178e6);
+    // The documented calibration belongs to the inherited unit alone.
+    const other = game.facilities.find(
+      (f) => f.fuel === "Biomass" && f !== plant,
+    )!;
+    expect(plant).toMatchObject({ capacityFactor: 0.472, lifespanYears: 50 });
+    expect(other.capacityFactor).not.toBe(0.472);
+    expect(other.lifespanYears).not.toBe(50);
     expect(
       regionalMapViews(game).find((v) => v.operatingFacility === plant)?.tile,
     ).toMatchObject({ q: 0, r: 1 });
@@ -149,30 +158,35 @@ it("keeps a retired station protected and the original opening fleet intact", ()
   });
 });
 
-it("assigns the landmark to its named co-op plot even when other land plants come first", () => {
+it("assigns the landmark to its named co-op plot even when another plant comes first", () => {
+  loadSimData("CAMountains");
   const scenario = {
     ...DEFAULT_CUSTOM_SCENARIO,
-    locationId: "Vienna",
-    location: getSimLocation("Vienna")!,
+    locationId: "CAMountains",
+    location: getSimLocation("CAMountains")!,
+    startingYear: 2020,
   };
-  loadSimData("Vienna");
-  const world = createWorld(
+  const spec = newMatchSpec(
     {
       scenarioId: scenario.id,
       customScenario: scenario,
       difficulty: "Intern",
-      territorialVersion: 3,
+      territorialVersion: REGIONAL_MULTIPLAYER_VERSION,
     },
-    coopSeats(2),
-    "sites",
-    "epoch",
+    2,
+    simCities(),
   );
-  for (const grid of world.grids) {
-    const station = grid.facilities.find((f) => f.name === "Spittelau")!;
-    expect(
-      multiplayerTerritoryTile(grid, station.tileId)?.landmarkPlantName,
-    ).toBe("Spittelau");
-  }
+  const { grids } = createWorld(spec, coopSeats(2), "sites", "epoch");
+  const [first, named] = grids[0].facilities;
+  expect(first.name).toBe("Natural Gas Peaker");
+  expect(named.name).toBe("Loon Lake");
+  expect(multiplayerTerritoryTile(grids[0], named.tileId)).toMatchObject({
+    landmark: "plant",
+    landmarkPlantName: "Loon Lake",
+  });
+  expect(multiplayerTerritoryTile(grids[0], first.tileId)?.landmark).toBe(
+    undefined,
+  );
 });
 
 it("keeps an existing project on a protected Paris tile until sale", () => {
@@ -202,6 +216,58 @@ it("keeps an existing project on a protected Paris tile until sale", () => {
     regionalMapViews(sold).find((v) => v.tile.id === tileId),
   ).toMatchObject({ reserved: true, buildSite: false });
 });
+
+it("leaves land an older save already bought buildable beside protected scenery", () => {
+  const scenario = {
+    ...DEFAULT_CUSTOM_SCENARIO,
+    locationId: "Paris",
+    location: getSimLocation("Paris")!,
+  };
+  const game = createGame({ scenarioId: scenario.id, scenario, seed: 12345 });
+  const tileId = regionalMapViews(game).find(
+    (v) => v.tile.landmark === "protected",
+  )!.tile.id;
+  expect(
+    regionalMapViews(game).find((v) => v.tile.id === tileId),
+  ).toMatchObject({ reserved: true, buildSite: false });
+  const bought = {
+    ...game,
+    regionalConnections: [
+      {
+        tileId: tileId as FrontierTerritoryId,
+        minute: 0,
+        price: 1e6,
+        connectionDistance: 1,
+        connectionMinute: 0,
+      },
+    ],
+  };
+  const view = regionalMapViews(bought).find((v) => v.tile.id === tileId)!;
+  expect(view.tile.landmark).toBeUndefined();
+  expect(view).toMatchObject({ reserved: false, buildSite: true });
+});
+
+it.each([112, 116])(
+  "still loads a scenario %i save made when its 50 MW unit was the gas plant",
+  (scenarioId) => {
+    const game = createGame({ scenarioId, seed: 12345 });
+    const unit = game.facilities.find((f) => f.name === "McNeil")!;
+    const load = (assetId: string) => {
+      const older = {
+        ...game,
+        facilities: game.facilities.map((f) =>
+          f === unit ? { ...f, startingAssetId: assetId } : f,
+        ),
+      };
+      return parseSave(JSON.parse(JSON.stringify(serializeSave(older))));
+    };
+    expect(load("scenario-116-champlain-gas-cc")?.game.facilities).toHaveLength(
+      game.facilities.length,
+    );
+    // Only the retired predecessor is accepted; any other stranger is still rejected.
+    expect(load("scenario-116-champlain-unknown")).toBeNull();
+  },
+);
 
 it("retains a manually chosen oil plant alongside CopenHill", () => {
   const scenario = {

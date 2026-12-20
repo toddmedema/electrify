@@ -32,6 +32,7 @@ import {
 } from "../src/helpers/RegionalMap";
 import { TERRAIN_LABELS } from "../src/data/TerrainLabels";
 import { getTerrainModel } from "../src/components/base/territory-3d/TerrainModels";
+import { swapOilForGasCombinedCycle } from "./gas-fixture";
 import { editSavedGame, readSavedGame } from "./save-fixture";
 import { YEARS_PER_TICK } from "../src/Constants";
 import { getDateFromMinute, MINUTES_PER_MONTH } from "../src/helpers/DateTime";
@@ -2260,9 +2261,7 @@ test("shows extreme cold on the 3D map and explains the plant derate", async ({
     .toBe(116);
 
   const gasTile = await editSavedGame(page, ({ game }) => {
-    const gas = game.facilities.find(
-      (facility) => facility.fuel === "Natural Gas",
-    )!;
+    const gas = swapOilForGasCombinedCycle(game);
     game.date = getDateFromMinute(12 * 60, game.startingYear);
     game.speed = "PAUSED";
     game.worldEvents.active = [

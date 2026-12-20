@@ -8,7 +8,7 @@ import { cos } from "../helpers/Libm";
 import { isConventionalHydro } from "./HydroSites";
 import { WORLD_LAND_PATHS } from "./WorldLand";
 
-export const REGIONAL_MULTIPLAYER_VERSION = 6;
+export const REGIONAL_MULTIPLAYER_VERSION = 7;
 export type TerritorialMapVersion =
   1 | 2 | 3 | typeof REGIONAL_MULTIPLAYER_VERSION;
 

@@ -72,7 +72,7 @@ jest.mock(
 const replace = createAction<GameType>("test/replace");
 // Vacant, connected land beside the home city on the seed-188 regional board.
 const SITE = "frontier:2:-1";
-const SECOND_SITE = "frontier:2:-3";
+const SECOND_SITE = "frontier:-2:1";
 afterEach(() => {
   registerMultiplayerRuntime(undefined);
 });

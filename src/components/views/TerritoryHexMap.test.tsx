@@ -140,7 +140,7 @@ jest.mock("../base/territory-3d/TerritoryScene3D", () => {
 const HOME = "frontier:0:0";
 /** Vacant land already wired to the city. */
 const SITE = "frontier:2:-1";
-const SECOND_SITE = "frontier:2:-3";
+const SECOND_SITE = "frontier:-2:1";
 /** Land beside the grid that the company has not connected. */
 const OPEN_HILLS = "frontier:1:3";
 const OTHER_OPEN_HILLS = "frontier:2:0";
@@ -1222,9 +1222,18 @@ it.each([360, 390])(
     const owned = screen
       .getAllByRole<HTMLButtonElement>("button")
       .filter((tile) => tile.dataset.owned === "true");
-    expect(
-      owned.filter((tile) => fullyVisible(tile, map.stage, width)).length,
-    ).toBeGreaterThanOrEqual(8);
+    const visible = owned.filter((tile) =>
+      fullyVisible(tile, map.stage, width),
+    );
+    // Seed 188 wires six tiles beside the capital and spare land a ring further out.
+    expect(visible.length).toBeGreaterThanOrEqual(6);
+    // Every wired tile touching the capital is on screen.
+    const beside = owned.filter((tile) => {
+      const [q, r] = tile.dataset.mapTarget!.split(":").slice(1).map(Number);
+      return Math.max(Math.abs(q), Math.abs(r), Math.abs(q + r)) <= 1;
+    });
+    expect(beside.length).toBeGreaterThanOrEqual(4);
+    expect(beside.every((tile) => visible.includes(tile))).toBe(true);
     const capital = map.target(HOME);
     expect(fullyVisible(capital, map.stage, width)).toBe(true);
     // Keep a full cell from the edge to its center, including the city artwork.

@@ -2,7 +2,14 @@ import { TUTORIAL_UI_SELECTORS } from "../components/tutorials/Targets";
 import { tutorialPresentation } from "../components/tutorials/Presentation";
 import fs from "fs";
 import path from "path";
-import { AppStateType, isGatedStep, ScenarioType } from "../Types";
+import {
+  AppStateType,
+  FacilityOperatingType,
+  isGatedStep,
+  ScenarioType,
+} from "../Types";
+import { FACILITY_FUELS } from "./FacilityFuels";
+import { facilityIconSrc } from "../helpers/FacilityIcon";
 import { getScenarioLocation } from "../helpers/Locations";
 import { intertiesEnabledForScenario } from "./AdjacentMarkets";
 import {
@@ -284,9 +291,9 @@ describe("authored starting fleets", () => {
   });
 
   it("only labels starting facilities whose fleet icon still resolves", () => {
-    // The fleet draws each plant's icon from its name, and a label replaces that name. Only
-    // Uranium falls back to the Nuclear artwork, so any other label needs an image of its own.
-    const images = path.resolve(__dirname, "../../public/images");
+    // The fleet draws a labeled plant's icon from its fuel, or from Nuclear for Uranium. A
+    // label never replaces the artwork, but the artwork for that fuel must exist.
+    const images = path.resolve(__dirname, "../../public");
     const missing = SCENARIOS.flatMap((scenario) =>
       [
         ...scenario.facilities,
@@ -294,8 +301,16 @@ describe("authored starting fleets", () => {
           (step) => step.capstone?.checkpoint?.facilities || [],
         ),
       ]
-        .filter(({ fuel, label }) => label && fuel !== "Uranium")
-        .map(({ label }) => `${label!.toLowerCase()}.svg`)
+        .filter(({ label }) => label)
+        .map((facility) =>
+          facilityIconSrc({
+            ...facility,
+            name: facility.label!,
+            fuel:
+              facility.fuel ??
+              FACILITY_FUELS[facility.name as keyof typeof FACILITY_FUELS],
+          } as FacilityOperatingType),
+        )
         .filter((icon) => !fs.existsSync(path.join(images, icon)))
         .map((icon) => `${scenario.name}: ${icon}`),
     );

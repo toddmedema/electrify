@@ -5,7 +5,7 @@ export function facilityIconSrc(facility: FacilityOperatingType): string {
   const name =
     facility.fuel === "Uranium"
       ? "nuclear"
-      : facility.fuel === "Natural Gas"
+      : facility.fuel === "Natural Gas" && facility.gasCycle
         ? "natural gas " +
           (facility.gasCycle === "combined"
             ? "cc"

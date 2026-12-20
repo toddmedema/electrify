@@ -28,7 +28,7 @@ test("starts a two-company region anywhere nearby playable cities can connect", 
     "Helsinki",
     "Tallinn",
   ]);
-  expect(spec.territorialVersion).toBe(6);
+  expect(spec.territorialVersion).toBe(7);
   expect(newMatchSpec(spec, 2, [])).toBe(spec);
 });
 
@@ -56,7 +56,7 @@ test.each([
     2,
     simCities(),
   );
-  expect(spec.territorialVersion).toBe(6);
+  expect(spec.territorialVersion).toBe(7);
   expect(spec.regionalLocations).toHaveLength(2);
   expect(spec.regionalLocations?.[0].id).toBe(id);
 });
