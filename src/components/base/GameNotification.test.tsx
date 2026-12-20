@@ -232,9 +232,9 @@ it("labels the map action with an eye glyph instead of text", () => {
 it("keeps other action labels as visible text", () => {
   const view = render(<NoticeStack notices={notices} />);
   try {
-    expect(
-      screen.getByRole("button", { name: "View events" }),
-    ).toHaveTextContent("View events");
+    const link = screen.getByRole("button", { name: "View events" });
+    expect(link).toHaveTextContent("View events");
+    expect(within(link).getByText("View events")).toBeVisible();
   } finally {
     view.unmount();
   }
