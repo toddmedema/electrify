@@ -1,4 +1,4 @@
-import { landmarkOffsets } from "../data/LandmarkOffsets";
+import { compatible, landmarkOffsets } from "../data/LandmarkOffsets";
 import { landmarkPlant } from "./LandmarkPlants";
 import {
   claimConnectionMinute,
@@ -360,11 +360,13 @@ function boardFor(
   const landmarks = homes.map((home, seat) => {
     const area = regional ? seat : 0;
     const offset = landmarkOffsets.get(geographies[area].city);
-    if (!offset) return;
-    const id = idAt(home.q + offset[0], home.r + offset[1]);
+    if (!offset) return undefined;
+    const id = idAt(home.q + offset[1], home.r + offset[2]);
     const tile = byId.get(id);
-    if (!tile || tile.city || used.has(id)) return;
+    if (!tile || tile.city || used.has(id)) return undefined;
     const plant = landmarkPlant(locations[area].id, game.startingYear);
+    if (!plant && !compatible(offset[0], tile, [...byId.values()]))
+      return undefined;
     used.set(id, seat);
     byId.set(id, {
       ...tile,
@@ -614,7 +616,15 @@ function boardFor(
       const { kind, slot, hydroSiteId } = plotSpec;
       const owned = starts[seat];
       const landmark = landmarks[seat];
-      if (landmark?.plant && plotSpec.label === landmark.plant.label) {
+      if (
+        landmark?.plant &&
+        (regional
+          ? plotSpec.label === landmark.plant.label
+          : slot ===
+            openingSites.lastIndexOf(
+              landmark.plant.facility.hydroSiteId ? "hydro" : "land",
+            ))
+      ) {
         owned[slot + 1] = landmark.id;
         continue;
       }
@@ -924,20 +934,31 @@ export function createMultiplayerTerritory(
     kind,
     id: startingTileIds[slot + 1],
     hydroSiteId: regionalPlots?.[slot].hydroSiteId,
-    label: regionalPlots?.[slot].label,
+    label:
+      regionalPlots?.[slot].label ??
+      board.byId.get(startingTileIds[slot + 1])?.landmarkPlantName,
   }));
   const tileForFacility = new Map(
     openingFleet.map((facility) => {
-      const slot = remainingPlots.findIndex(
-        ({ kind, hydroSiteId, label }) =>
-          (label
-            ? facility.name === label
-            : kind ===
-              (regionalPlots
-                ? multiplayerOpeningSite(facility)
-                : openingSite(facility))) &&
-          (!regionalPlots || hydroSiteId === facility.hydroSiteId),
+      // A generic land slot can precede the named plant. Match the label
+      // before considering anonymous plots of the same technology.
+      const named = remainingPlots.findIndex(
+        (plot) =>
+          plot.label === facility.name &&
+          (!regionalPlots || plot.hydroSiteId === facility.hydroSiteId),
       );
+      const slot =
+        named >= 0
+          ? named
+          : remainingPlots.findIndex(
+              ({ kind, hydroSiteId, label }) =>
+                !label &&
+                kind ===
+                  (regionalPlots
+                    ? multiplayerOpeningSite(facility)
+                    : openingSite(facility)) &&
+                (!regionalPlots || hydroSiteId === facility.hydroSiteId),
+            );
       if (slot === -1) throw new Error("Missing regional opening plot");
       return [facility.id, remainingPlots.splice(slot, 1)[0].id] as const;
     }),

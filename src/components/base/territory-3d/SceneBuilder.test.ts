@@ -186,7 +186,7 @@ test("covers the playable catalog once, plus the dedicated Golden Gate crossing"
   ).toEqual(simLocationIds().sort());
   expect(landmarkSites.size).toBe(entries.length);
   for (const [name, site] of entries)
-    expect(landmarkOffsets.get(name)).toEqual(site.offset);
+    expect(landmarkOffsets.get(name)).toEqual([site.setting, ...site.offset]);
 });
 const registeredSites = [...landmarkSites.values()];
 function landmarkScene(locationId: string) {
@@ -263,9 +263,8 @@ test.each(registeredSites)(
     expect(site.reserved).toBe(true);
     expect(site.buildSite).toBeFalsy();
     expect(site.connectable).toBeFalsy();
-    if (site.tile.landmark === "plant")
-      expect(site.operatingFacility?.name).toBe(site.tile.landmarkPlantName);
-    else expect(site.facility).toBeUndefined();
+    expect(site.facility?.name).toBe(site.tile.landmarkPlantName);
+    expect(!!site.operatingFacility).toBe(site.tile.landmark === "plant");
     expect(["river", "lake", "ocean"].includes(site.tile.terrain)).toBe(
       setting === "river" || setting === "lake" || setting === "offshore",
     );

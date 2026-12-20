@@ -1,3 +1,11 @@
+import {
+  bestFitHydroSite,
+  HYDRO_SITES,
+  offeredHydroSiteIds,
+  resolveHydroInventory,
+  resolveStartingHydroSites,
+} from "../data/HydroSites";
+import { landmarkPlant } from "./LandmarkPlants";
 import { isLegacyCampaignScenario } from "../data/LegacyCampaign";
 import { TICKS_PER_YEAR } from "../Constants";
 import { getStartingCustomers } from "../data/LocationProfiles";
@@ -120,6 +128,40 @@ export function coopSeatScenario(
   };
 }
 
+/** Reserve every named dam before a neighboring utility draws from the
+ * same watershed, even when the dam's home seat is initialized last. */
+export function coopLandmarkDams(
+  scenario: ScenarioType,
+  cities: readonly LocationType[],
+) {
+  const occupied = new Set<string>();
+  for (const city of cities) {
+    const id = landmarkPlant(city.id, scenario.startingYear)?.hydroSiteId;
+    if (id) occupied.add(id);
+  }
+  const host = cities[0];
+  if (!occupied.size || !host) return { occupied, scenario };
+  const own = landmarkPlant(host.id, scenario.startingYear)?.hydroSiteId;
+  const assigned = resolveStartingHydroSites(host, scenario.facilities);
+  const inventory = resolveHydroInventory(host);
+  if (!inventory) return { occupied, scenario };
+  const free = offeredHydroSiteIds(inventory)
+    .filter((id) => !occupied.has(id) && !assigned.includes(id))
+    .map((id) => HYDRO_SITES[id]);
+  const facilities = scenario.facilities.map((f, i) => {
+    const id = assigned[i];
+    if (!id || id === own || !occupied.has(id)) return f;
+    const replacement = bestFitHydroSite(free, f.peakW ?? 0);
+    if (!replacement)
+      throw new Error(
+        "A neighboring utility already operates this dam. Choose another starting plant.",
+      );
+    free.splice(free.indexOf(replacement), 1);
+    return { ...f, hydroSiteId: replacement.id };
+  });
+  return { occupied, scenario: { ...scenario, facilities } };
+}
+
 /**
  * One first-year outlook per co-op seat, the way the match world opens each grid: the host
  * plays the shared setup, and each other seat plays it in its own city. Dam claims follow the
@@ -131,11 +173,14 @@ export function forecastCoopYearOne(
   seed: number,
   seatLocations: readonly LocationType[],
 ): YearOneOutlook[] {
-  const occupiedHydroSites = new Set<string>();
+  const { occupied: occupiedHydroSites, scenario: shared } = coopLandmarkDams(
+    scenario,
+    seatLocations,
+  );
   let hostCapacityW = 0;
   return seatLocations.map((location, index) => {
     const seat = coopSeatScenario(
-      scenario,
+      shared,
       location,
       index,
       occupiedHydroSites,

@@ -1,6 +1,5 @@
 import type { TerritoryTileDefinition } from "../../../data/TerritoryTiles";
-import { isCityTerrain } from "../../../helpers/CityTerrain";
-import { HEX_NEIGHBORS } from "../../../helpers/HexNeighbors";
+import { compatible, type Setting } from "../../../data/LandmarkOffsets";
 import { goldenGateCrossing } from "../MapLandmarks";
 import { isDryRiverLot, riverProjectPlacement } from "./CityRiverBank";
 import { cityProjectBounds, LANDMARK_PARCEL_RADIUS } from "./CityStreets";
@@ -10,15 +9,6 @@ import type { MapModel } from "./Types";
 
 // These are preferred sites relative to the city, never instructions to change
 // the board. Skip incompatible geography rather than inventing a shoreline.
-type Setting =
-  | "block"
-  | "coast"
-  | "river"
-  | "lake"
-  | "upland"
-  | "plains"
-  | "forest"
-  | "offshore";
 export interface Site {
   locationId: string;
   offset: readonly [number, number];
@@ -33,50 +23,6 @@ export function site(
   city = locationId,
 ): [string, Site] {
   return [city, { locationId, setting, offset, build }];
-}
-
-function compatible(
-  setting: Setting,
-  tile: TerritoryTileDefinition,
-  tiles: readonly TerritoryTileDefinition[],
-) {
-  const { terrain, q, r } = tile;
-  const neighborAt = ([dq, dr]: readonly [number, number]) =>
-    tiles.find((t) => t.q === q + dq && t.r === r + dr);
-  switch (setting) {
-    case "block":
-      return (
-        terrain === "city" &&
-        HEX_NEIGHBORS.some((offset) => isCityTerrain(neighborAt(offset)))
-      );
-    case "upland":
-      return terrain === "hills" || terrain === "mountain";
-    case "offshore":
-      return (
-        terrain === "ocean" && HEX_NEIGHBORS.some((o) => neighborAt(o)?.city)
-      );
-    case "forest":
-      return terrain === "forest";
-    case "plains":
-      return terrain === "plains";
-    case "coast":
-      if (terrain !== "city") return false;
-      break;
-    default:
-      if (terrain !== setting) return false;
-  }
-  return HEX_NEIGHBORS.some((offset, edge) => {
-    const neighbor = neighborAt(offset);
-    if (!neighbor) return false;
-    if (setting === "coast") return neighbor.terrain === "ocean";
-    const open = (t: TerritoryTileDefinition, e: number) =>
-      t.waterMask === undefined || !!(t.waterMask & (1 << e));
-    return (
-      (neighbor.terrain === "river" || neighbor.terrain === "lake") &&
-      open(tile, edge) &&
-      open(neighbor, (edge + 3) % 6)
-    );
-  });
 }
 
 // Reserve a city parcel, leaving the edge blocks and through streets to the

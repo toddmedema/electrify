@@ -81,6 +81,7 @@ import {
   firstYearRequirement,
 } from "../../helpers/CustomGameForecast";
 import { getDateFromMinute } from "../../helpers/DateTime";
+import { landmarkPlant } from "../../helpers/LandmarkPlants";
 import { getScenarioLocation } from "../../helpers/Locations";
 import { withRegionalStartingFleet } from "../../helpers/RegionalStartingFleet";
 import {
@@ -490,6 +491,7 @@ export default function CustomGame(props: Props): React.JSX.Element {
   // one of its options renders blank and drops the choice on the next edit. Listed last, under
   // its own heading, so it doesn't shuffle the rest of the list around.
   const current = getScenarioLocation(scenario);
+  const landmark = current && landmarkPlant(current.id, scenario.startingYear);
   const selectableLocations = React.useMemo(
     () =>
       current && !cities.some((c: CityType) => c.id === current.id)
@@ -1247,6 +1249,17 @@ export default function CustomGame(props: Props): React.JSX.Element {
               >
                 Facilities
               </Typography>
+              {landmark && (
+                <Typography variant="body2">
+                  You start with {landmark.label} (
+                  {facilitySize(landmark.facility)}).{" "}
+                  {landmark.paused
+                    ? "It starts paused. You can resume it or sell it."
+                    : scenario.startingFleetSource === "manual"
+                      ? "You keep the plants you choose below. You can sell the landmark during play."
+                      : "It replaces capacity in the regional fleet. You can sell it during play."}
+                </Typography>
+              )}
               {scenario.startingFleetSource !== "regional" && (
                 <Button
                   disabled={guest}

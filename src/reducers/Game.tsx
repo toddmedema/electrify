@@ -1774,7 +1774,12 @@ export const gameSlice = createSlice({
       const startingFacilities =
         checkpoint?.facilities ??
         (landmark
-          ? landmarkFleet(a.facilities, a.location.id, scenario.startingYear)
+          ? landmarkFleet(
+              a.facilities,
+              a.location.id,
+              scenario.startingYear,
+              scenario.startingFleetSource === "manual",
+            )
           : a.facilities);
       const startingRate = checkpoint?.dollarsPerkWh ?? scenario.dollarsPerkWh;
       state.startingMonth = scenario.startingMonth;
@@ -1864,7 +1869,7 @@ export const gameSlice = createSlice({
             [],
             undefined,
             undefined,
-            { inherited: true },
+            { inherited: true, landmark: inheritedSite },
           ).find((g: FacilityShoppingType) =>
             matchesStartingFacility(g, facilitySearch),
           );
@@ -1873,13 +1878,6 @@ export const gameSlice = createSlice({
               `Starting Hydro plant ${startingIndex + 1} is unavailable in ${scenario.startingYear} or has inconsistent technology settings.`,
             );
           if (generator) {
-            if (inheritedSite) {
-              generator.lifespanYears = inheritedSite.lifespanYears;
-              generator.maxPeakW = Math.max(
-                generator.maxPeakW,
-                inheritedSite.peakW,
-              );
-            }
             const existingIds = new Set(state.facilities.map(({ id }) => id));
             state = buildFacilityHelper(state, generator, {
               financed: false,
@@ -2061,25 +2059,31 @@ export const gameSlice = createSlice({
         state.multiplayer = multiplayer;
       }
       if (state.multiplayer?.buildingStartingGrid) {
-        // Keep the same territory and site mix while exchanging the inherited
-        // fleet for its opening build value.
+        // The landmark stays in the fleet. Only exchanged assets fund construction.
+        const retained = state.facilities.filter(
+          (f) => landmark && f.startingAssetId === landmark.facility.assetId,
+        );
         const opening = state.timeline[0];
         opening.customers = startingCustomers;
         opening.customerRate = startingRate;
         opening.cash = Math.round(
           startingCash +
-            state.facilities.reduce(
-              (total, plant) =>
-                total +
-                plant.buildCost *
-                  getTerrainModifiers(state, plant.fuel, plant.tileId)
-                    .buildCost,
-              0,
-            ),
+            state.facilities
+              .filter((f) => !retained.includes(f))
+              .reduce(
+                (total, plant) =>
+                  total +
+                  plant.buildCost *
+                    getTerrainModifiers(state, plant.fuel, plant.tileId)
+                      .buildCost,
+                0,
+              ),
         );
-        state.facilities = [];
+        state.facilities = retained;
         if (state.transmission) state.transmission.lines = [];
-        state.commissionedHydroSiteIds = [];
+        state.commissionedHydroSiteIds = retained.flatMap((f) =>
+          f.hydroSiteId ? [f.hydroSiteId] : [],
+        );
         refreshInterestRate(state, opening.cash, opening.cash);
       }
       desktopSimulationHooks()?.initialize(state);

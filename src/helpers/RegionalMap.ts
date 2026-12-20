@@ -402,7 +402,7 @@ function layoutFor(
         shuffleRank(a) - shuffleRank(b),
     );
   const offset = landmarkOffsets.get(geography.city);
-  const parcel = offset && tileId({ q: offset[0], r: offset[1] });
+  const parcel = offset && tileId({ q: offset[1], r: offset[2] });
   const plant = landmarkPlant(game.location.id, game.startingYear);
   const inherited =
     plant &&
@@ -567,7 +567,9 @@ function layoutFor(
         ? pinned.id !== facility.hydroSiteId
         : reserved.has(id) &&
           !acquiredPlantSite(id) &&
-          !(id === parcel && plant && !inherited))
+          // Older saves can already own a project here. New orders still
+          // require regionalProjectSite, which rejects this reserved tile.
+          id !== parcel)
     )
       continue;
     // Some paid plots are plains only after a surveyed dam extends its bank.

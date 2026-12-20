@@ -140,10 +140,14 @@ it("starts a large Vienna fleet from the co-op lobby selection", () => {
   expect(hydroSites[0]).toBe("orl-k-cze");
   loadSimData(custom.location!);
   const world = createWorld(browseSpec(setup)!, coopSeats(2), "test", "epoch");
-  expect(world.grids.map(({ facilities }) => facilities.length)).toEqual([
-    custom.facilities.length,
-    custom.facilities.length,
-  ]);
+  for (const { facilities } of world.grids) {
+    expect(facilities.filter((f) => f.name === "Spittelau")).toMatchObject([
+      { peakW: 6.4e6, fuel: "Biomass" },
+    ]);
+    expect(facilities.filter((f) => f.name !== "Spittelau")).toHaveLength(
+      custom.facilities.length,
+    );
+  }
 });
 
 it("covers constrained opening capacity using local fuels or modeled backup", () => {

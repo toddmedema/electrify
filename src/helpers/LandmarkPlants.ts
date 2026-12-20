@@ -9,9 +9,14 @@ export function landmarkPlant(locationId: string, year: number) {
     peakW: number,
     vintage: number,
     lifespanYears: number,
-    hydroSiteId?: string,
+    attributes: {
+      hydroSiteId?: string;
+      constructionCost?: number;
+      capacityFactor?: number;
+    } = {},
   ) {
     if (year < vintage || year >= vintage + lifespanYears) return;
+    const { hydroSiteId } = attributes;
     const facility: ScenarioFacilityType = {
       assetId:
         locationId === "BurlingtonVT"
@@ -25,6 +30,9 @@ export function landmarkPlant(locationId: string, year: number) {
     };
     return {
       facility,
+      technology: name,
+      vintage,
+      ...attributes,
       lifespanYears,
       peakW,
       label,
@@ -33,9 +41,14 @@ export function landmarkPlant(locationId: string, year: number) {
   }
   switch (locationId) {
     case "BurlingtonVT":
-      return plant("McNeil", "Biomass", 50e6, 1984, 50);
+      return plant("McNeil", "Biomass", 50e6, 1984, 50, {
+        constructionCost: 67e6,
+        capacityFactor: 0.472,
+      });
     case "CAMountains":
-      return plant("Loon Lake", "Hydro", 70e6, 1971, 80, "loon-lake-us");
+      return plant("Loon Lake", "Hydro", 70e6, 1971, 80, {
+        hydroSiteId: "loon-lake-us",
+      });
     case "Copenhagen":
       return plant("CopenHill", "Biomass", 55e6, 2017, 30);
     case "Vienna":
@@ -43,9 +56,14 @@ export function landmarkPlant(locationId: string, year: number) {
         ? plant("Spittelau", "Biomass", 16e6, 2015, 30)
         : plant("Spittelau", "Biomass", 6.4e6, 1971, 44);
     case "Manama":
-      return plant("Bahrain World Trade Center", "Wind", 675000, 2008, 20);
+      return plant("Bahrain World Trade Center", "Wind", 675000, 2008, 20, {
+        capacityFactor: 0.186,
+      });
     case "Anchorage":
-      return plant("Fire Island", "Wind", 17.6e6, 2012, 25);
+      return plant("Fire Island", "Wind", 17.6e6, 2012, 25, {
+        constructionCost: 64e6,
+        capacityFactor: 0.32,
+      });
     case "Cleveland":
       return plant("Great Lakes Science Center", "Wind", 225000, 2006, 25);
     case "London":
@@ -73,15 +91,22 @@ export function landmarkFleet(
   fleet: ScenarioFacilityType[],
   locationId: string,
   year: number,
+  manual = false,
 ) {
   const site = landmarkPlant(locationId, year);
   if (!site || fleet.some((f) => f.assetId === site.facility.assetId))
     return fleet;
   const dam = site.facility.hydroSiteId;
-  let remaining = site.paused ? 0 : site.peakW;
+  // An explicitly selected version of the same dam is already in the budget.
+  if (
+    dam &&
+    fleet.some((f) => f.hydroSiteId === dam && (manual || f.assetId || f.label))
+  )
+    return fleet.map((f) => (f.hydroSiteId === dam ? site.facility : f));
+  let remaining = manual || site.paused ? 0 : site.peakW;
   const candidates = fleet.filter(
     (f) =>
-      !f.assetId &&
+      (!f.assetId || f.assetId === "scenario-999-natural-gas-peaker") &&
       !f.label &&
       !f.peakWh &&
       f.peakW &&
