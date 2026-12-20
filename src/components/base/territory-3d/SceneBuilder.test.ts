@@ -2299,6 +2299,50 @@ it("routes Kariba's lake through the spillway and leaves the undeveloped Kafue b
   ).toBe(false);
 });
 
+it.each(HEX_NEIGHBORS)(
+  "catches spillway water inside a terminal basin fed from (%i,%i)",
+  (q, r) => {
+    const site = view();
+    const edge = HEX_NEIGHBORS.findIndex(([x, y]) => x === q && y === r);
+    site.tile = { ...site.tile, terrain: "river", waterMask: 1 << edge };
+    const source = {
+      ...view(1).tile,
+      q,
+      r,
+      terrain: "river" as const,
+      waterMask: 1 << ((edge + 3) % 6),
+    };
+    const hydro = {
+      name: "Hydro" as const,
+      fuel: "Hydro" as const,
+      peakW: 200e6,
+      yearsToBuildLeft: 0,
+    };
+    const [ground] = new SceneBuilder({
+      terrain: getTerrainModel,
+      structure: getStructureModel,
+    }).build(
+      [{ ...site, facility: hydro }],
+      [site.tile, source],
+      [],
+      0,
+      "run",
+      undefined,
+      undefined,
+      [-q, -r],
+    );
+    const [x, , z] = tilePosition3D(source);
+    const tail = {
+      ...ground.model,
+      parts: ground.model.parts
+        .filter((part) => part.spillwayBearing !== undefined)
+        .map((part) => ({ ...part, position: [0, 1, 0] as const })),
+    };
+    expect(surfaceHeight(tail, -x * 0.28, -z * 0.28)).toBeGreaterThan(0);
+    expect(surfaceHeight(tail, -x * 0.49, -z * 0.49)).toBe(0);
+  },
+);
+
 it("banks both ends of the Burlington dam on the generated Lake Champlain map", () => {
   const game = createGame({ scenarioId: 116, seed: 0x40000000 });
   const views = regionalMapViews(game);
