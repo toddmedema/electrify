@@ -10,7 +10,7 @@ const { createHash } = require("node:crypto");
 const { spawnSync } = require("node:child_process");
 const { alive, coordinationRoot, readOwner } = require("./coordination");
 
-const { buildLocal, cleanHead, attachReviewed } = require("./local-shot");
+const { LocalShotError, buildLocal } = require("./local-shot");
 
 const VIEWS = [
   "facilities",
@@ -32,7 +32,6 @@ Starts a scenario in headless Chromium, opens a view, and writes small PNGs (dev
 One line per file is printed: absolute path, pixel size, file size.
 
   --local               Build this checkout and capture without a server (default 1280,390 dark).
-  --pr <number>         Like --local, then prompt to attach reviewed images to this PR.
   --scenario <id>       Scenario to start (default ${DEFAULT_SCENARIO}).
   --view <name>         ${VIEWS.join(" | ")} (default facilities).
   --viewports <list>    Comma-separated widths, or WxH (default 1280). 390 and 360 emulate
@@ -56,7 +55,7 @@ Files are named <name>-<viewport>-<theme>.png. The game is paused while it is ca
 game draws random weather, so figures such as reserve and income differ between runs: compare
 layout, not values.
 
-Unless using --local or --pr, start the app first, in the background: npm start (it prints "Reserved E2E_PORT=<port>").`;
+Unless using --local, start the app first, in the background: npm start (it prints "Reserved E2E_PORT=<port>").`;
 
 class UsageError extends Error {
   /** `usage` adds a pointer to --help; environment problems are not usage mistakes. */
@@ -67,7 +66,6 @@ class UsageError extends Error {
 }
 
 const VALUE_OPTIONS = new Set([
-  "pr",
   "scenario",
   "view",
   "url",
@@ -197,15 +195,9 @@ function parseShotArgs(argv, { cwd = process.cwd() } = {}) {
     };
   }
 
-  const pr =
-    raw.pr === undefined
-      ? undefined
-      : integer("pr", raw.pr, 1, Number.MAX_SAFE_INTEGER);
-  const local = raw.local || pr !== undefined;
+  const local = raw.local;
   if (local && raw["base-url"] !== undefined)
-    throw new UsageError("--local or --pr cannot be combined with --base-url");
-  if (pr && raw.out !== undefined)
-    throw new UsageError("--pr uses a fresh output directory, omit --out");
+    throw new UsageError("--local cannot be combined with --base-url");
   const hasUrl = raw.url !== undefined;
   if (hasUrl && raw.scenario !== undefined)
     throw new UsageError("use either --scenario or --url, not both");
@@ -239,7 +231,7 @@ function parseShotArgs(argv, { cwd = process.cwd() } = {}) {
   if (!name) throw new UsageError("--name needs letters or digits");
   return {
     help: false,
-    ...(local ? { local, pr } : {}),
+    ...(local ? { local } : {}),
     route: hasUrl ? raw.url : `/?scenario=${scenario}`,
     game,
     view,
@@ -378,17 +370,9 @@ async function main(argv = process.argv.slice(2)) {
         "Playwright is not installed. Run npm ci first.",
         false,
       );
-    if (options.pr && !process.stdin.isTTY)
-      throw new UsageError(
-        "--pr requires an interactive terminal for image review. Use --local for capture only.",
-        false,
-      );
-    const revision = options.pr ? cleanHead() : undefined;
     if (options.local) {
       fs.mkdirSync(path.join(root, ".tmp"), { recursive: true });
       buildDir = fs.mkdtempSync(path.join(root, ".tmp/shot-build-"));
-      if (options.pr)
-        options.outDir = fs.mkdtempSync(path.join(root, ".tmp/shot-pr-"));
     }
     const base = buildDir
       ? buildLocal(root, buildDir)
@@ -414,10 +398,12 @@ async function main(argv = process.argv.slice(2)) {
       },
     );
     if (result.error) throw result.error;
-    if (result.status === 0 && options.pr)
-      await attachReviewed(options, revision);
     return result.status ?? 1;
   } catch (error) {
+    if (error instanceof LocalShotError) {
+      console.error(`shot: ${error.message}`);
+      return 1;
+    }
     if (!(error instanceof UsageError)) throw error;
     console.error(`shot: ${error.message}`);
     if (error.usage) console.error('Run "npm run shot -- --help" for usage.');

@@ -37,7 +37,8 @@ Every turn re-reads the whole conversation, so many small turns and large images
   calls, instead of one lookup per turn.
 - Prefer DOM text, computed styles and test assertions to screenshots. When you need an image, use
   `npm run shot` (see `npm run shot -- --help`). It captures headless, device-scale-1 PNGs from
-  this checkout's `npm start` server by default. Use `--clip <selector>` to capture one component.
+  this checkout's `npm start` server by default. Use `--local` to build without a server.
+  Use `--clip <selector>` to capture one component.
 - Look at each image once; do not reopen unchanged screenshots after later edits.
 - For any task that uses subagents, follow the [multi-agent-work skill](.agents/skills/multi-agent-work/SKILL.md):
   give subagents focused checks and let the integrating agent own validation of the combined change.
@@ -106,12 +107,7 @@ Examples:
   debug UI, and unrelated windows. Keep them in a temporary location and use GitHub CLI 2.99 or
   newer to upload them with `gh pr create --attach`, `gh pr edit --attach`, or
   `gh pr comment --attach`. Remove the files after a successful upload. Non-UI changes do not need
-  screenshots.
-- For an existing PR, use `npm run shot -- --pr NUMBER` in an interactive terminal and inspect
-  the printed PNGs before answering the upload prompt. For capture alone use `--local`. Both
-  build this checkout without a preview server. Follow [PR screenshots](docs/development-workflow.md#pr-screenshots)
-  if a step fails. Verify the embeds. Never commit review images or push temporary workflows.
-  Report any remaining capture or upload failure in the PR and chat.
+  screenshots. If capture or upload fails, say so in the PR and chat.
 
 ## Repository map
 

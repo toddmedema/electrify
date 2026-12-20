@@ -427,66 +427,31 @@ test("marketing exports select seven scenes without running ordinary captures", 
   );
 });
 
-test("local PR shots need no preview URL and default to desktop and phone", () => {
-  const options = parse("--pr", "1116", "--view", "map");
+test("local shots need no preview URL and default to desktop and phone", () => {
+  const options = parse("--local", "--view", "map");
   assert.equal(options.local, true);
-  assert.equal(options.pr, 1116);
   assert.deepEqual(
     options.viewports.map((v) => v.width),
     [1280, 390],
   );
   assert.deepEqual(options.themes, ["dark"]);
-  assert.equal(parse("--local").local, true);
   assert.throws(
     () => parse("--local", "--base-url", "http://localhost"),
     /cannot be combined/,
   );
-  assert.throws(() => parse("--pr", "0"), /--pr must/);
+  assert.throws(() => parse("--pr", "1116"), /unknown option --pr/);
 });
 
-test("only reviewed captures of the clean PR head are appended and failed uploads keep both files", async (t) => {
-  const { attachReviewed } = require("../dev/local-shot");
-  const options = parse("--pr", "1116", "--view", "map");
-  options.outDir = fs.mkdtempSync(path.join(os.tmpdir(), "shot-review-"));
-  t.after(() => fs.rmSync(options.outDir, { recursive: true, force: true }));
-  const files = ["1280", "390"].map((width) =>
-    path.join(options.outDir, `s108-map-${width}-dark.png`),
+test("a failed local build is one message, not a stack trace", () => {
+  const { buildLocal, LocalShotError } = require("../dev/local-shot");
+  const empty = fs.mkdtempSync(path.join(os.tmpdir(), "shot-nobuild-"));
+  assert.throws(
+    () => buildLocal(empty, path.join(empty, "out")),
+    (error) =>
+      error instanceof LocalShotError &&
+      /Local build failed/.test(error.message),
   );
-  files.forEach((file) => fs.writeFileSync(file, "fixture"));
-  const edits = [];
-  const run =
-    (local, remote, dirty = "", fail = false) =>
-    (cmd, args) => {
-      if (cmd === "git") return args[0] === "rev-parse" ? local : dirty;
-      if (args[1] === "view") return remote;
-      edits.push(args);
-      if (fail) throw new Error("partial upload");
-    };
-  const attach = (execute, yes = true) =>
-    attachReviewed(options, "abc", execute, async (paths) => {
-      assert.deepEqual(paths, files);
-      return yes;
-    });
-  await assert.rejects(attach(run("abc", "abc"), false), /Nothing attached/);
-  await assert.rejects(attach(run("abc", "abc", "dirty")), /Commit changes/);
-  await assert.rejects(attach(run("def", "def")), /Checkout changed/);
-  await assert.rejects(attach(run("abc", "def")), /PR head differs/);
-  assert.equal(edits.length, 0);
-  await assert.rejects(attach(run("abc", "abc", "", true)), /partial upload/);
-  assert.ok(files.every((file) => fs.existsSync(file)));
-  await attach(run("abc", "abc"));
-  assert.deepEqual(edits[1], [
-    "pr",
-    "edit",
-    "1116",
-    "--repo",
-    "toddmedema/electrify",
-    "--attach",
-    files[0],
-    "--attach",
-    files[1],
-  ]);
-  assert.ok(files.every((file) => !fs.existsSync(file)));
+  fs.rmSync(empty, { recursive: true, force: true });
 });
 
 test("local capture resolves built pages and assets without serving files outside the build", async (t) => {
