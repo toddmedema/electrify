@@ -88,26 +88,25 @@ simulation data independently under an already-published build.
 
 Web and Steam select a score season per scenario and difficulty, independent
 of app, save, or simulation versions. Heatwave + Drought (108) and Wildfire
-Emergency (111) use version 3 for their revised lifetime-rate targets. Other
-ranked missions currently keep version 2. Both versions combine separately
+Emergency (111) use version 3 for their revised lifetime-rate targets. Across
+the Valley (116) uses version 3 for its new starting fleet. Other ranked
+missions currently keep version 2. Both versions combine separately
 rounded supply and blackout points into Service, omit investor customer points,
 and rank only completed missions.
 
 New solo runs save their start season. Old saves without a stamp use the frozen
-pre-cutover seasons in `src/helpers/ScoreVersion.js`, not the active selector.
+pre-cutover seasons defined in `src/helpers/ScoreSeason.js`, not the active selector.
 Runs from a previous season can still finish and earn completion credit, but
 cannot post to, rank on, or set a best on the new board. Historic scores and
 bests stay in place. Profile bests use `v<version>:<scenarioId>` keys.
 
 When a scenario changes enough that scores are no longer comparable, advance
-only its active season in `src/helpers/ScoreSeason.js`. Admit that season in the
-completed-save and native validator shared by `src/helpers/ScoreVersion.js`, but
-do not change its pre-stamp season defaults. Deploy the corresponding Firestore
-write rule before the client starts the season. Firebase reads filter by the
+only its active season in `src/helpers/ScoreSeason.js`. The completed-save and
+native validators read the same policy. Do not change the pre-stamp defaults.
+Deploy the corresponding Firestore write rule before the client starts the season. Firebase reads filter by the
 active version and completed outcome; existing indexes serve all seasons.
-Firestore already accepts v3 integer scores for 108, 111 and 116, but 116 stays
-on v2 until its starting fleet changes. Old clients can still submit v2 or
-unversioned scores.
+Firestore accepts v3 integer scores for 108, 111 and 116. Old clients can
+still submit v2 or unversioned scores.
 
 Steam uses the physical board namespace computed for release source `ee3dfea2`
 for the pre-cutover seasons. Future seasons use a fixed namespace distinct by

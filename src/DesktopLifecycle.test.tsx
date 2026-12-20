@@ -12,7 +12,7 @@ import {
   reset,
   restoreCompetitiveBests,
 } from "./reducers/User";
-import { competitiveBest } from "./helpers/Scoring";
+import { competitiveBest } from "./helpers/CompetitiveBests";
 import { savedRunResult } from "./SaveModel";
 import { fakeSaveFile, fakeSavedResult } from "./testing/SaveTestHelpers";
 import { saveRepository } from "./SaveSession";

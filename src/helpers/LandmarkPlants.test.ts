@@ -10,10 +10,17 @@ import { facilityIconSrc } from "./FacilityIcon";
 import { facilityAgeYears } from "./Financials";
 import { scoredMonthEnd } from "./MonthEndResult";
 import { parseSave, serializeSave } from "../SaveGame";
-import { DEFAULT_CUSTOM_SCENARIO } from "../data/Scenarios";
+import { DEFAULT_CUSTOM_SCENARIO, getScenario } from "../data/Scenarios";
+import { createLiveGameReducer } from "../LiveGameReducer";
+import { getStartingCustomers } from "../data/LocationProfiles";
 import { createGame } from "../testing/Simulator";
 import { getSimLocation, loadSimData, simCities } from "../testing/SimData";
-import reducer, { sellFacility, togglePauseFacility } from "../reducers/Game";
+import reducer, {
+  initGame,
+  sellFacility,
+  start,
+  togglePauseFacility,
+} from "../reducers/Game";
 import { regionalMapViews, regionalProjectSites } from "./RegionalMap";
 import type { FrontierTerritoryId } from "../Types";
 
@@ -72,7 +79,20 @@ it.each([112, 116])(
 );
 
 it("scores a McNeil-started Across the Valley run on the new board", () => {
-  const game = createGame({ scenarioId: 116, seed: 12345 });
+  const scenario = getScenario(116)!;
+  const fixture = createGame({ scenarioId: scenario.id, seed: 12345 });
+  const live = createLiveGameReducer();
+  const game = live(
+    live(undefined, start(scenario.id)),
+    initGame({
+      facilities: scenario.facilities,
+      cash: scenario.cash,
+      customers:
+        scenario.startingCustomers || getStartingCustomers(fixture.location),
+      location: fixture.location,
+      seed: 12345,
+    }),
+  );
   expect(game.facilities.find(({ name }) => name === "McNeil")).toMatchObject({
     fuel: "Biomass",
     peakW: 50e6,
