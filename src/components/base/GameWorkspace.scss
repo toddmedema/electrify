@@ -158,12 +158,7 @@
   background: var(--bg-primary);
 }
 
-.gameToolPanel:is(
-  [data-game-tool="FLEET"],
-  [data-game-tool="AGREEMENTS"],
-  [data-game-tool="PROGRAMS"],
-  [data-game-tool="INSIGHTS"]
-) {
+.gameToolPanel:not(.tileWorkspaceSurface) {
   &,
   > .gameToolHeader {
     background-image: var(--console-finish);
