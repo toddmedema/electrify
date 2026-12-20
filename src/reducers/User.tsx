@@ -31,8 +31,11 @@ import {
 } from "../helpers/DisplayName";
 import { isDesktopApp } from "../Desktop";
 import { APP_VERSION } from "../AppVersion";
-import { scoreVersionForScenario } from "../helpers/ScoreVersion";
-import { competitiveBest, competitiveBestKey } from "../helpers/Scoring";
+import { scoreVersionForScenario } from "../helpers/ScoreSeason";
+import {
+  competitiveBest,
+  competitiveBestKey,
+} from "../helpers/CompetitiveBests";
 
 export const initialUser: UserType = {};
 
@@ -52,6 +55,7 @@ const RENAME_BACKFILL_LIMIT = 100;
 export interface HighscoreSubmissionType {
   outcome: NonNullable<VictoryType["outcome"]>;
   score: number;
+  scoreVersion: number;
   scoreBreakdown: ScoreBreakdownType; // For analytics purposes only
   scenarioId: number;
   difficulty: DifficultyType;
@@ -64,7 +68,7 @@ async function submitScore(
 ) {
   const scoreSubmission: ScoreType = {
     appVersion: APP_VERSION,
-    scoreVersion: scoreVersionForScenario(submission.scenarioId),
+    scoreVersion: submission.scoreVersion,
     outcome: "completed",
     score: submission.score,
     scoreBreakdown: submission.scoreBreakdown, // For analytics purposes only
@@ -240,7 +244,11 @@ export const submitHighscore = createAsyncThunk<
   { state: UserSliceStateType }
 >("user/submitHighscore", async (submission, { getState }) => {
   const { uid, displayName } = getState().user;
-  if (!uid || submission.outcome !== "completed") {
+  if (
+    !uid ||
+    submission.outcome !== "completed" ||
+    submission.scoreVersion !== scoreVersionForScenario(submission.scenarioId)
+  ) {
     return { uid, scenarioId: submission.scenarioId };
   }
   if (process.env.REACT_APP_DESKTOP === "true" && isDesktopApp()) {
@@ -258,7 +266,7 @@ export const submitHighscore = createAsyncThunk<
   }
   const best: BestScoreType = {
     appVersion: APP_VERSION,
-    scoreVersion: scoreVersionForScenario(submission.scenarioId),
+    scoreVersion: submission.scoreVersion,
     score: submission.score,
     difficulty: submission.difficulty,
     date: Date.now(),

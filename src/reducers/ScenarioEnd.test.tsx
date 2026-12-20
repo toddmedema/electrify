@@ -1,15 +1,25 @@
 import { createNextState as produce } from "@reduxjs/toolkit";
 import cloneDeep from "lodash.clonedeep";
+import { getStartingCustomers } from "../data/LocationProfiles";
 import { CUSTOM_SCENARIO_ID, SCENARIOS, TUTORIALS } from "../data/Scenarios";
 import { store } from "../Store";
 import * as SaveSession from "../SaveSession";
-import { runEffects } from "../RunEndEffects";
+import { presentMonthEnd, runEffects } from "../RunEndEffects";
 import { playOutOnTheStore } from "../testing/LiveClockFixture";
 import { getPlayedScenarioIds } from "../LocalStorage";
 import { createGame } from "../testing/Simulator";
 import { parseSave, serializeSave } from "../SaveGame";
 import { SAVE_SCHEMA_VERSION } from "../SaveSchema";
-import { hasChronicBlackouts, quit, tickState } from "./Game";
+import { parseSavedRunResult } from "../SaveModel";
+import { createLiveGameReducer } from "../LiveGameReducer";
+import {
+  hasChronicBlackouts,
+  initGame,
+  quit,
+  resume,
+  start,
+  tickState,
+} from "./Game";
 import { TICKS_PER_MONTH } from "../Constants";
 import {
   GameType,
@@ -47,6 +57,83 @@ describe("ending a scenario from inside the reducer", () => {
     jest.restoreAllMocks();
     jest.useRealTimers();
   });
+
+  it("records the active season during live solo initialization, not resume", () => {
+    const scenario = SCENARIOS.find((item) => item.id === 108)!;
+    const fixture = createGame({
+      scenarioId: scenario.id,
+      difficulty: "Intern",
+    });
+    const live = createLiveGameReducer();
+    const fresh = live(
+      live(undefined, start(scenario.id)),
+      initGame({
+        facilities: scenario.facilities,
+        cash: scenario.cash,
+        customers:
+          scenario.startingCustomers || getStartingCustomers(fixture.location),
+        location: fixture.location,
+      }),
+    );
+    expect(fresh.scoreVersionAtStart).toBe(3);
+    const resumed = live(fresh, resume({ ...fresh, scoreVersionAtStart: 2 }));
+    expect(resumed.scoreVersionAtStart).toBe(2);
+    expect(live(resumed, start(101)).scoreVersionAtStart).toBeUndefined();
+  });
+
+  it.each([
+    [108, 2, 2, false],
+    [108, 3, 3, true],
+    [108, undefined, 3, true],
+    [108, 4, undefined, false],
+    [101, 3, undefined, false],
+    [101, 2, 2, true],
+  ] as const)(
+    "finishes saved scenario %i from start season %i without misclassifying its score",
+    (scenarioId, started, scoreVersion, publishes) => {
+      store.dispatch(quit());
+      const game = createGame({ scenarioId, difficulty: "Intern" });
+      const raw = JSON.parse(
+        JSON.stringify(
+          serializeSave({ ...game, scoreVersionAtStart: started }),
+        ),
+      );
+      // The ordinary carry-forward path strips the shared rules hash, not the
+      // separate start-time score version.
+      raw.game.runIdentity.compatibilityId = `rules-1-${"0".repeat(64)}`;
+      const restored = parseSave(raw);
+      expect(restored).not.toBeNull();
+      expect(restored!.game.runIdentity).toBeUndefined();
+      expect(restored!.game.scoreVersionAtStart).toBe(started);
+      const submit = jest
+        .spyOn(runEffects, "submitHighscore")
+        .mockImplementation(() => {});
+      const credit = jest
+        .spyOn(runEffects, "recordScenarioPlayed")
+        .mockImplementation(() => {});
+      jest.spyOn(SaveSession, "saveRunOutcome").mockImplementation(() => {});
+      presentMonthEnd(store, restored!.game, {
+        outcome: "completed",
+        month: 12,
+        atTerm: true,
+      });
+      const victory = store.getState().ui.victory;
+      expect(victory).toMatchObject({ scenarioId, outcome: "completed" });
+      expect(victory?.scoreVersion).toBe(scoreVersion);
+      expect(parseSavedRunResult(victory)).not.toBeNull();
+      expect(credit).toHaveBeenCalledWith(scenarioId);
+      expect(submit.mock.calls).toEqual(
+        publishes
+          ? [
+              [
+                expect.objectContaining({ scenarioId, scoreVersion }),
+                expect.any(Function),
+              ],
+            ]
+          : [],
+      );
+    },
+  );
 
   /**
    * The score screen is a component now rather than JSX built in here, so what the reducer owes it

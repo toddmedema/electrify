@@ -24,7 +24,7 @@ import { isDesktopApp } from "../../Desktop";
 import SignInButtons from "./SignInButtons";
 import { isRankedScenarioId } from "../../data/Scenarios";
 import ResultLeaderboard from "./ResultLeaderboard";
-import { scoreVersionForScenario } from "../../helpers/ScoreVersion";
+import { scoreVersionForScenario } from "../../helpers/ScoreSeason";
 import { isLegacyCampaignScenario } from "../../data/LegacyCampaign";
 
 export interface StateProps {
