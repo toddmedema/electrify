@@ -4934,9 +4934,16 @@ $homeSmokeCycle: 5.6s;
   }
 }
 
+.coopLobby .MuiDialog-paper,
+.MuiDialog-paper:has(> .couchJoinContent) {
+  border: 1px solid var(--border-tile);
+  background-image: var(--console-finish);
+}
+
 .screenPage > #manual,
 .screenPage > .achievementGallery,
-.screenPage > .scrollable:has(.settingsGroup, .savedGames, .modsScreen) {
+.screenPage > .scrollable:has(.settingsGroup, .savedGames, .modsScreen),
+.screenPage > .scrollable:has(.couchSetupRoster):not(:has(.couchCustomSetup)) {
   background-image: var(--console-finish);
 }
 
@@ -5426,7 +5433,7 @@ img[src$="/transmission.svg"] {
 }
 
 .coopBrowseBar {
-  background: var(--bg-raised);
+  background: var(--console-finish) var(--bg-raised);
   border-bottom: 1px solid var(--border-subtle);
 
   .coopBarColumn {
