@@ -4564,11 +4564,14 @@ $homeSmokeCycle: 5.6s;
   background-image: var(--console-finish);
 }
 
-.MuiPopover-paper,
-.MuiDialog-paper:where(
-  :not(.MuiDialog-paperFullScreen, :has(> [data-outcome]))
-) {
-  border: 1px solid var(--border-tile);
+// Paint the rim inside the paper so it adds no width to the pause menu
+// and no height to the half-screen manual popover.
+.MuiPaper-root.MuiPopover-paper,
+.MuiPaper-root.MuiDialog-paper:where(
+    :not(.MuiDialog-paperFullScreen, :has(> [data-outcome]))
+  ) {
+  outline: 1px solid var(--border-tile);
+  outline-offset: -1px;
 }
 
 .MuiDialog-paper {
