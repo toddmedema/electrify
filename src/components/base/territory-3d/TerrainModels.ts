@@ -20,7 +20,12 @@ import type {
   TerrainModelOptions,
   Vec3,
 } from "./Types";
-import { WATERSHED_BANK_DEPTH } from "./WaterSurface";
+import {
+  RESERVOIR_DAM_CUT,
+  RESERVOIR_FULL_HEIGHT,
+  waterEdgeBlend,
+  WATERSHED_BANK_DEPTH,
+} from "./WaterSurface";
 
 type GroundPoint = readonly [number, number];
 
@@ -1427,4 +1432,125 @@ export function getTerrainModel(
     undefined,
     waterfront,
   ));
+}
+
+/** Raise the inner bank above high water before computing its normals,
+ * fading to the ordinary shelf profile at every tile boundary. */
+class DamGround extends GroundBuilder {
+  constructor(
+    turf: RGB,
+    private readonly height: number,
+  ) {
+    super(turf);
+  }
+
+  override triangle(
+    a: Vec3,
+    b: Vec3,
+    c: Vec3,
+    color: RGB,
+    colorB = color,
+    colorC = color,
+  ): this {
+    const raise = (p: Vec3): Vec3 =>
+      p[1] === 0 ? [p[0], this.height * waterEdgeBlend(p[0], p[2]), p[2]] : p;
+    return super.triangle(raise(a), raise(b), raise(c), color, colorB, colorC);
+  }
+}
+
+/** Build the channel and its banks together. Each mouth has its own sector
+ * leading into the pool, so even an inlet next to the outlet joins upstream
+ * of the wall. Only the outlet sector carries water past the spillway. */
+export function damChannel(
+  turf: RGB,
+  mask: number,
+  lakeEdges: number,
+  outlet: number,
+  shared: boolean,
+) {
+  const floor = new DamGround(
+    turf,
+    shared ? 0.013 : RESERVOIR_FULL_HEIGHT + 0.01,
+  );
+  const pool = new MeshBuilder();
+  const tail = new MeshBuilder();
+  substrate(floor, false, mask, lakeEdges, WATERSHED_BANK_DEPTH - 0.006);
+  const next = (edge: number) => (edge + 1) % 6;
+  const a = HEX[outlet],
+    b = HEX[next(outlet)];
+  const section = (along: number, half: number): RiverSection => {
+    const at = (across: number): GroundPoint => [
+      (a[0] + b[0]) * along + ((b[0] - a[0]) * across) / GROUND_RADIUS,
+      (a[1] + b[1]) * along + ((b[1] - a[1]) * across) / GROUND_RADIUS,
+    ];
+    const width = 0.24 + ((along - 0.1) / 0.4) * (GROUND_RADIUS / 2 - 0.24);
+    return [at(-width), at(-half), at(half), at(width)];
+  };
+  const start = section(0.1, 0.24);
+  const inner = HEX.map((p, i) =>
+    i === outlet ? start[0] : i === next(outlet) ? start[3] : scaled(p, 0.55),
+  );
+  for (let edge = 0; edge < 6; edge++) {
+    const i = next(edge);
+    const [left, right] = [inner[edge], inner[i]];
+    const open = mask & (1 << edge);
+    if (!open && edge !== outlet) {
+      // Curve around the pool instead of tracing the underlying hex.
+      let previous = left;
+      for (let step = 1; step <= 6; step++) {
+        const t = step / 6;
+        const rim = scaled(lerp(left, right, t), 1 + 0.58 * t * (1 - t));
+        surface(
+          pool,
+          [[0, 0, 0], point(previous), point(rim)],
+          PALETTE.riverWater,
+        );
+        surface(
+          floor,
+          [
+            previous,
+            lerp(HEX[edge], HEX[i], (step - 1) / 6),
+            lerp(HEX[edge], HEX[i], t),
+            rim,
+          ].map((p) => point(p)),
+          turf,
+        );
+        riverShelf(
+          floor,
+          previous,
+          rim,
+          scaled(previous, 0.78),
+          scaled(rim, 0.78),
+        );
+        previous = rim;
+      }
+      continue;
+    }
+    surface(pool, [[0, 0, 0], point(left), point(right)], PALETTE.riverWater);
+    const [l, r] = waterMouth(edge, lakeEdges);
+    const mouth: RiverSection = [HEX[edge], l, r, HEX[i]];
+    if (edge === outlet) {
+      const wall = section(RESERVOIR_DAM_CUT, 0.15);
+      riverStrip(floor, pool, start, wall);
+      if (open) riverStrip(floor, tail, wall, mouth);
+      else {
+        // Inland drain with no receiving tile. Round off the plunge pool
+        // inside the shoreline instead of inventing a port into dry land.
+        const lip = section(0.35, 0.116);
+        const bend = section(0.397, 0.078);
+        const end = section(0.418, 0);
+        riverStrip(floor, tail, wall, lip);
+        riverStrip(floor, tail, lip, bend);
+        riverStrip(floor, tail, bend, end);
+        surface(
+          floor,
+          [end[0], a, b, end[3]].map((p) => point(p)),
+          turf,
+        );
+      }
+    } else {
+      riverStrip(floor, pool, [left, left, right, right], mouth);
+    }
+  }
+  return { ground: floor.build(), pool: pool.build(), tail: tail.build() };
 }

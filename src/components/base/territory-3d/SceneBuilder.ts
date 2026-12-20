@@ -413,9 +413,7 @@ export class SceneBuilder {
             ? "scorched"
             : undefined;
       const damAngle =
-        (kind === "hydro" ||
-          view.reservoirSite ||
-          tile.damOutlet !== undefined) &&
+        (kind === "hydro" || view.reservoirSite) &&
         (tile.terrain === "river" || tile.terrain === "lake")
           ? damBearing(
               tile,
@@ -567,6 +565,7 @@ export class SceneBuilder {
             ? hydroTerrain(ground, damAngle, sharedReservoir, {
                 climate: groundClimate,
                 bankMask: tile.damBankMask,
+                lakeEdges: wideLakeEdges,
                 waterMask: (ports ?? []).reduce(
                   (mask, edge) => mask | (1 << edge),
                   lakeEdges,
