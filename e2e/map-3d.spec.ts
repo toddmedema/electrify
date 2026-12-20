@@ -453,16 +453,19 @@ test("high quality mountain shadows soften where the terrain reaches grade", asy
 for (const theme of ["dark"] as const) {
   test(`city windows fill from the bottom as service returns at night in ${theme}`, async ({
     page,
+    newIsolatedContext,
   }, info) => {
-    await page.emulateMedia({ reducedMotion: "reduce" });
-    await page.addInitScript(() =>
-      localStorage.setItem("highQualityGraphics", "true"),
-    );
-    // Burlington is drawn small on its lake bank, with no room for further buildings, so the
-    // home city's floors are read on San Francisco's dry ground.
-    await startPausedMap(page, theme, "ready", 100);
+    async function startCity(city: Page, scenarioId: number) {
+      await city.emulateMedia({ reducedMotion: "reduce" });
+      await city.addInitScript(() => {
+        localStorage.setItem("highQualityGraphics", "true");
+        // The extra context doesn't inherit the default page's invitation fixture.
+        localStorage.setItem("electrify-cloud-save-prompt-seen", "true");
+      });
+      await startPausedMap(city, theme, "ready", scenarioId);
+    }
 
-    async function resumeAt(minute: number, served: number) {
+    async function resumeAt(page: Page, minute: number, served: number) {
       await editSavedGame(page, ({ game }) => {
         game.date = getDateFromMinute(minute, game.startingYear);
         game.speed = "PAUSED";
@@ -591,37 +594,59 @@ for (const theme of ["dark"] as const) {
       );
     }
 
-    const daytime = await resumeAt(720, 1);
-    const dark = await resumeAt(0, 0);
-    const partial = await resumeAt(0, 0.5);
-    await reviewScreenshot(page, {
-      path: info.outputPath("partial-service.png"),
-      animations: "disabled",
-    });
-    const restored = await resumeAt(0, 1);
-    await reviewScreenshot(page, {
-      path: info.outputPath("full-service.png"),
-      animations: "disabled",
-    });
+    // San Francisco has space to show the home city's floors on dry ground.
+    async function homeLights() {
+      await startCity(page, 100);
+      const daytime = await resumeAt(page, 720, 1);
+      const dark = await resumeAt(page, 0, 0);
+      const partial = await resumeAt(page, 0, 0.5);
+      await reviewScreenshot(page, {
+        path: info.outputPath("partial-service.png"),
+        animations: "disabled",
+      });
+      const restored = await resumeAt(page, 0, 1);
+      await reviewScreenshot(page, {
+        path: info.outputPath("full-service.png"),
+        animations: "disabled",
+      });
 
-    expect(dark.brightness).toBeLessThan(daytime.brightness * 0.65);
-    expect(dark.backdrop).toBeLessThan(daytime.backdrop);
-    expect(restored.owned).toBeGreaterThan(dark.owned + 12);
-    const proportion =
-      (partial.owned - dark.owned) / (restored.owned - dark.owned);
-    expect(proportion).toBeGreaterThan(0.25);
-    expect(proportion).toBeLessThan(0.75);
-    // Higher floors light up on recovery, pulling the center of the glow up.
-    expect(partial.ownedMeanY).toBeGreaterThan(restored.ownedMeanY);
+      return { daytime, dark, partial, restored };
+    }
 
-    // Across the Valley has competitor towns: their lights ignore Burlington's service.
-    await startPausedMap(page, theme);
-    const rivalDark = await resumeAt(0, 0);
-    const rivalPartial = await resumeAt(0, 0.5);
-    const rivalRestored = await resumeAt(0, 1);
-    expect(rivalDark.neighbor).toBeGreaterThan(0);
-    expect(rivalPartial.neighbor).toBe(rivalDark.neighbor);
-    expect(rivalRestored.neighbor).toBe(rivalDark.neighbor);
+    // Across the Valley has competitor towns whose lights ignore Burlington's service.
+    async function rivalLights(valley: Page) {
+      await startCity(valley, 116);
+      const rivalDark = await resumeAt(valley, 0, 0);
+      const rivalPartial = await resumeAt(valley, 0, 0.5);
+      const rivalRestored = await resumeAt(valley, 0, 1);
+      return { rivalDark, rivalPartial, rivalRestored };
+    }
+
+    // Each board has its own Continue save. Overlap the two boards while keeping
+    // every service change, reload and pixel sample in order within each one.
+    const context = await newIsolatedContext({ ...info.project.use });
+    try {
+      const valley = await context.newPage();
+      const [
+        { daytime, dark, partial, restored },
+        { rivalDark, rivalPartial, rivalRestored },
+      ] = await Promise.all([homeLights(), rivalLights(valley)]);
+      expect(dark.brightness).toBeLessThan(daytime.brightness * 0.65);
+      expect(dark.backdrop).toBeLessThan(daytime.backdrop);
+      expect(restored.owned).toBeGreaterThan(dark.owned + 12);
+      const proportion =
+        (partial.owned - dark.owned) / (restored.owned - dark.owned);
+      expect(proportion).toBeGreaterThan(0.25);
+      expect(proportion).toBeLessThan(0.75);
+      // Higher floors light up on recovery, pulling the center of the glow up.
+      expect(partial.ownedMeanY).toBeGreaterThan(restored.ownedMeanY);
+
+      expect(rivalDark.neighbor).toBeGreaterThan(0);
+      expect(rivalPartial.neighbor).toBe(rivalDark.neighbor);
+      expect(rivalRestored.neighbor).toBe(rivalDark.neighbor);
+    } finally {
+      await context.close();
+    }
   });
 }
 
