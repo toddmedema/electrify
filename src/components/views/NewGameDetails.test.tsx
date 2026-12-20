@@ -75,12 +75,17 @@ describe("NewGameDetails briefing", () => {
     screen.findByText("Complete this mission to join the leaderboard");
 
   it("keeps the regular location pin and its decorative semantics", async () => {
-    const { container } = render(<NewGameDetails {...props()} />);
+    render(<NewGameDetails {...props()} />);
     await boardLoaded();
-    const pin = container.querySelector(".scenarioHero svg")!;
-    const reference = render(
-      <AppIcon glyph={MapPinIcon} fontSize="inherit" />,
-    ).container.querySelector("svg")!;
+    const pin = screen.getByText("", { selector: ".scenarioHero svg" });
+    render(
+      <AppIcon
+        glyph={MapPinIcon}
+        fontSize="inherit"
+        data-testid="regular-pin"
+      />,
+    );
+    const reference = screen.getByTestId("regular-pin");
     expect(pin).toHaveClass("MuiSvgIcon-fontSizeInherit");
     for (const attribute of [
       "viewBox",
