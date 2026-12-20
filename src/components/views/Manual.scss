@@ -46,13 +46,27 @@
   // Sticky so the player can still tell which section they're scrolling through. The
   // line-height is the header's full height (MUI adds no vertical padding) and sets where
   // entry titles pin below it - keep in sync with GROUP_HEADER_HEIGHT in views/Manual.tsx.
-  // A label on the page rather than a band across it: it shares the page's surface, opaque
-  // so nothing scrolling beneath a pinned label shows through its narrow strip
   .manual-group {
     // A heading element (h2) for the group, without the heading's default margins
     margin: 0;
     padding-inline: 0;
-    background: var(--bg-primary);
+    background: transparent;
+    container-type: scroll-state;
+
+    // Hide scrolling text behind pinned labels. Browsers without scroll-state
+    // queries keep the grain backing even when the label is at rest.
+    &::before {
+      content: "";
+      position: absolute;
+      inset: 0;
+      z-index: -1;
+      background: var(--bg-primary) var(--surface-grain);
+
+      @container scroll-state(stuck: none) {
+        content: none;
+      }
+    }
+
     line-height: 32px;
     font-weight: 600;
     font-size: var(--font-size-caption-sm);
