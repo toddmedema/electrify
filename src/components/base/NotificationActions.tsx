@@ -1,5 +1,6 @@
 import * as React from "react";
 import { Button, IconButton, SnackbarContent } from "@mui/material";
+import { EyeIcon } from "@phosphor-icons/react/dist/csr/Eye";
 import { XIcon } from "@phosphor-icons/react/dist/csr/X";
 import type { SpeedType } from "../../Types";
 import { useAppDispatch } from "../../Store";
@@ -13,6 +14,9 @@ export function NotificationLink({
   ...button
 }: React.ComponentProps<typeof Button> & { label: string }) {
   const messageId = React.useId();
+  // The map action shows an unfilled eye instead of repeating the link text. The
+  // label stays the accessible name, so the link is still announced verbatim.
+  const mapAction = label === "Show on map";
   return (
     <Button
       {...button}
@@ -21,7 +25,13 @@ export function NotificationLink({
       aria-describedby={messageId}
     >
       <span id={messageId}>{children}</span>
-      <span className="notificationLinkLabel">{label}</span>
+      <span className="notificationLinkLabel">
+        {mapAction ? (
+          <AppIcon glyph={EyeIcon} fontSize="small" aria-hidden />
+        ) : (
+          label
+        )}
+      </span>
     </Button>
   );
 }

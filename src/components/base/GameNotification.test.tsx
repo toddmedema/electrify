@@ -198,6 +198,41 @@ it("announces routine guidance politely", () => {
   expect(screen.queryByRole("alert")).not.toBeInTheDocument();
 });
 
+it("labels the map action with an eye glyph instead of text", () => {
+  const view = render(
+    <NoticeStack
+      notices={[
+        {
+          open: true,
+          message: "Event for Wind",
+          actionLabel: "Show on map",
+          timeout: 6000,
+          group: "wind",
+        },
+      ]}
+    />,
+  );
+  try {
+    // "Show on map" survives only as the accessible name; the visible label is the glyph.
+    const link = screen.getByRole("button", { name: "Show on map" });
+    expect(link).toHaveAccessibleName("Show on map");
+    expect(screen.queryByText("Show on map")).toBeNull();
+  } finally {
+    view.unmount();
+  }
+});
+
+it("keeps other action labels as visible text", () => {
+  const view = render(<NoticeStack notices={notices} />);
+  try {
+    expect(
+      screen.getByRole("button", { name: "View events" }),
+    ).toHaveTextContent("View events");
+  } finally {
+    view.unmount();
+  }
+});
+
 it("keeps a decision in the front card until it is dismissed", () => {
   jest.useFakeTimers();
   const view = render(
