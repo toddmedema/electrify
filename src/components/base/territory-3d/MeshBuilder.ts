@@ -314,8 +314,8 @@ export class FacadeBuilder extends MeshBuilder {
       b = y - h / 2,
       f = z + d / 2,
       k = z - d / 2;
-    // Keep the sides on raised buildings for morning and evening shadows.
-    if (h > 0.01)
+    // Thin elevated roofs still cast side shadows at low sun. Omit sides only on low paving.
+    if (h > 0.01 || b > 0.01)
       this.quad([l, b, k], [l, b, f], [l, t, f], [l, t, k], color).quad(
         [r, b, f],
         [r, b, k],
