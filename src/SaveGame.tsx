@@ -385,6 +385,13 @@ export function parseSave(
   };
   if (inheritedScenario && !Array.isArray(inheritedScenario.facilities))
     return null;
+  // getScenarioLocation falls back to indexing the location table by ID.
+  if (
+    inheritedScenario?.startingFleetSource === "manual" &&
+    !inheritedScenario.location &&
+    typeof inheritedScenario.locationId !== "string"
+  )
+    return null;
   const manualSite =
     inheritedScenario?.startingFleetSource === "manual" &&
     inheritedScenario.mod === undefined &&
