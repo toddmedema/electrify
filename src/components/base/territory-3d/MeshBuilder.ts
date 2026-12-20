@@ -306,6 +306,12 @@ export class MeshBuilder {
 export class FacadeBuilder extends MeshBuilder {
   override box(center: Vec3, size: Vec3, color: RGB, rotation?: Vec3): this {
     if (rotation) return super.box(center, size, color, rotation);
+    return this.facade(center, size, color);
+  }
+
+  // For a centered flat roof, span the wall and eave with the same two
+  // side quads. The front and top keep their authored dimensions.
+  facade(center: Vec3, size: Vec3, color: RGB, roofTop?: Vec3): this {
     const [x, y, z] = center,
       [w, h, d] = size;
     const l = x - w / 2,
@@ -314,15 +320,27 @@ export class FacadeBuilder extends MeshBuilder {
       b = y - h / 2,
       f = z + d / 2,
       k = z - d / 2;
-    // Thin elevated roofs still cast side shadows at low sun. Omit sides only on low paving.
-    if (h > 0.01 || b > 0.01)
-      this.quad([l, b, k], [l, b, f], [l, t, f], [l, t, k], color).quad(
+    // Keep the sides on raised buildings for morning and evening shadows.
+    if (h > 0.01) {
+      const [width, top, depth] = roofTop ?? [w, t, d];
+      const left = x - width / 2,
+        right = x + width / 2,
+        front = z + depth / 2,
+        back = z - depth / 2;
+      this.quad(
+        [l, b, k],
+        [l, b, f],
+        [left, top, front],
+        [left, top, back],
+        color,
+      ).quad(
         [r, b, f],
         [r, b, k],
-        [r, t, k],
-        [r, t, f],
+        [right, top, back],
+        [right, top, front],
         color,
       );
+    }
     return this.quad([l, t, k], [l, t, f], [r, t, f], [r, t, k], color).quad(
       [l, b, f],
       [r, b, f],
