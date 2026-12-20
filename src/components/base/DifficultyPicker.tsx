@@ -207,14 +207,15 @@ export default function DifficultyPicker({
                 if (lockReason(d)) setInspected(d);
               }}
             >
-              {lockReason(d) && (
+              {lockReason(d) ? (
                 <AppIcon
                   glyph={LockIcon}
                   aria-hidden="true"
                   sx={{ fontSize: 14 }}
                 />
+              ) : (
+                DIFFICULTY_LABELS[d]
               )}
-              {DIFFICULTY_LABELS[d]}
             </ToggleButton>
           ))}
         </ToggleButtonGroup>
