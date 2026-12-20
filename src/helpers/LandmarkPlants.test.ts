@@ -580,6 +580,11 @@ it.each([false, true])(
     ]) {
       expect(load([{ ...game.facilities[0], ...edit }])).toBeNull();
     }
-    if (restricted) expect(load([])).toBeNull();
+    expect(load([]) === null).toBe(restricted);
+
+    const malformed = JSON.parse(JSON.stringify(serializeSave(game)));
+    delete malformed.game.customScenario.location;
+    malformed.game.customScenario.locationId = { toString: null };
+    expect(parseSave(malformed)).toBeNull();
   },
 );
