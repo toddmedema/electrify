@@ -7,12 +7,11 @@ const {
   trustedSender,
   normalizeDisplay,
   resolutionsFor,
-  validateBoard,
-  validateScore,
   libraryJson,
   parseLibrary,
   MAX_LIBRARY_BYTES,
 } = require("./runtime.cjs");
+const { validateBoard, validateScore } = require("./leaderboard-selection.cjs");
 
 test("score metadata survives validation and rejects invalid build versions", () => {
   const score = {
@@ -180,8 +179,8 @@ test("current Steam scoring accepts only completed missions and preserves legacy
     );
 });
 
-test("Steam accepts v3 only for the two rebalanced missions and still validates their v2 queues", () => {
-  for (const scenarioId of [108, 111]) {
+test("Steam accepts v3 only for enabled missions and still validates their v2 queues", () => {
+  for (const scenarioId of [108, 111, 116]) {
     for (const scoreVersion of [2, 3]) {
       const board = {
         scenarioId,

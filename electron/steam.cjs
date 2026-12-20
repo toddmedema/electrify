@@ -6,11 +6,8 @@ const {
   SteamLeaderboards,
 } = require("./steam-native.cjs");
 const { atomicWrite, readJson } = require("./storage.cjs");
-const {
-  validateScore,
-  validateActivity,
-  validateTimelineEvent,
-} = require("./runtime.cjs");
+const { validateActivity, validateTimelineEvent } = require("./runtime.cjs");
+const { validateScore } = require("./leaderboard-selection.cjs");
 const { SteamActivity } = require("./steam-activity.cjs");
 const fs = require("node:fs");
 const path = require("node:path");

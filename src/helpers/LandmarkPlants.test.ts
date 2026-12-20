@@ -272,18 +272,32 @@ it.each([112, 116])(
   (scenarioId) => {
     const game = createGame({ scenarioId, seed: 12345 });
     const unit = game.facilities.find((f) => f.name === "McNeil")!;
-    const load = (assetId: string) => {
+    const load = (assetId: string, scoreVersionAtStart?: number) => {
       const older = {
         ...game,
+        scoreVersionAtStart,
         facilities: game.facilities.map((f) =>
           f === unit ? { ...f, startingAssetId: assetId } : f,
         ),
       };
       return parseSave(JSON.parse(JSON.stringify(serializeSave(older))));
     };
-    expect(load("scenario-116-champlain-gas-cc")?.game.facilities).toHaveLength(
-      game.facilities.length,
-    );
+    const legacyGasId = "scenario-116-champlain-gas-cc";
+    const unstamped = load(legacyGasId);
+    expect(unstamped?.game.facilities).toHaveLength(game.facilities.length);
+    if (scenarioId === 116) {
+      // Neither an unstamped save nor an explicit v2 start can become a v3 result.
+      for (const restored of [unstamped, load(legacyGasId, 2)]) {
+        expect(restored?.game).toBeDefined();
+        expect(
+          scoredMonthEnd(restored!.game, {
+            outcome: "completed",
+            atTerm: true,
+            month: 240,
+          }),
+        ).toMatchObject({ scenarioId: 116, scoreVersion: 2, ranked: true });
+      }
+    }
     // Only the retired predecessor is accepted; any other stranger is still rejected.
     expect(load("scenario-116-champlain-unknown")).toBeNull();
   },

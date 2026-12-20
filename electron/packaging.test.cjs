@@ -134,8 +134,8 @@ test("the packaged mod parser loads, validates and digests without checkout depe
   const probe = `
     const assert = require("node:assert/strict");
     const { ModStore } = require("./electron/mods.cjs");
-    const { validateScore } = require("./electron/runtime.cjs");
-    const score = { scenarioId: 111, scoreVersion: 3, score: 95, outcome: "completed", difficulty: "CEO", challengeId: "rules-live" };
+    const { validateScore } = require("./electron/leaderboard-selection.cjs");
+    const score = { scenarioId: 116, scoreVersion: 3, score: 95, outcome: "completed", difficulty: "CEO", challengeId: "score-season" };
     assert.deepEqual(validateScore(score), score);
     const { LocalCoopSaveStore } = require("./electron/local-coop-storage.cjs");
     assert.equal(typeof LocalCoopSaveStore, "function");
