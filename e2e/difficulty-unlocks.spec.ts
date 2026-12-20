@@ -60,10 +60,12 @@ for (const theme of ["dark"] as const) {
       });
       await expect(locked).toHaveAttribute("aria-disabled", "true");
       await expect(locked.locator("svg")).toHaveCount(1);
+      expect(await locked.innerText()).toBe("");
     }
     // aria-disabled blocks selection; a physical tap/click still explains the lock.
     await expert.scrollIntoViewIfNeeded();
     const lockedBounds = (await expert.boundingBox())!;
+    const rowTop = (await beginner.boundingBox())!.y;
     await page.mouse.click(
       lockedBounds.x + lockedBounds.width / 2,
       lockedBounds.y + lockedBounds.height / 2,
@@ -88,6 +90,7 @@ for (const theme of ["dark"] as const) {
     ).toBeLessThanOrEqual(1);
     for (const control of await picker.getByRole("button").all()) {
       const bounds = (await control.boundingBox())!;
+      expect(bounds.y).toBe(rowTop);
       expect(bounds.height).toBeGreaterThanOrEqual(
         info.project.name.startsWith("mobile") ? 44 : 40,
       );
@@ -145,6 +148,7 @@ for (const theme of ["dark"] as const) {
     }, DIFFICULTY_STORAGE_KEY);
     const easy = picker.getByRole("button", { name: "Easy", exact: true });
     await expect(easy).toHaveAttribute("aria-disabled", "false");
+    await expect(easy).toHaveText("Easy");
     await easy.click();
     await expect(easy).toHaveAttribute("aria-pressed", "true");
     await expect(hint).toContainText("on Easy to unlock Medium");
