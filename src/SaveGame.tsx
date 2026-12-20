@@ -50,7 +50,7 @@ import { validScenarioRuleState } from "./helpers/ScenarioRuleValidation";
 import { validGameObjectiveProgress } from "./helpers/ObjectiveRules";
 import { MINUTES_PER_MONTH } from "./helpers/DateTime";
 import { landmarkPlant, manualDamFleet } from "./helpers/LandmarkPlants";
-import { getScenarioLocation, isValidLocation } from "./helpers/Locations";
+import { getLocation, isValidLocation } from "./helpers/Locations";
 import { isValidDifficulty } from "./helpers/Difficulty";
 import {
   validGasCycle,
@@ -385,21 +385,31 @@ export function parseSave(
   };
   if (inheritedScenario && !Array.isArray(inheritedScenario.facilities))
     return null;
-  // getScenarioLocation falls back to indexing the location table by ID.
-  if (
-    inheritedScenario?.startingFleetSource === "manual" &&
-    !inheritedScenario.location &&
-    typeof inheritedScenario.locationId !== "string"
-  )
-    return null;
-  const manualSite =
-    inheritedScenario?.startingFleetSource === "manual" &&
-    inheritedScenario.mod === undefined &&
-    getScenarioLocation(inheritedScenario)?.id === game.location.id &&
-    inheritedScenario.startingYear === game.startingYear &&
-    Number.isInteger(inheritedScenario.startingYear)
-      ? landmarkPlant(game.location.id, game.startingYear)
-      : undefined;
+  let manualSite: ReturnType<typeof landmarkPlant>;
+  if (inheritedScenario?.startingFleetSource === "manual") {
+    // Never coerce an imported key while indexing the location table.
+    if (
+      !inheritedScenario.location &&
+      typeof inheritedScenario.locationId !== "string"
+    )
+      return null;
+    if (inheritedScenario.mod === undefined) {
+      const location =
+        inheritedScenario.location === undefined
+          ? getLocation(inheritedScenario.locationId)
+          : inheritedScenario.location;
+      if (!isValidLocation(location)) return null;
+      // A projected co-op guest keeps the host's setup but plays in its own city.
+      if (location.id !== game.location.id) {
+        if (territorySites === undefined) return null;
+      } else if (
+        inheritedScenario.startingYear === game.startingYear &&
+        Number.isInteger(inheritedScenario.startingYear)
+      ) {
+        manualSite = landmarkPlant(location.id, game.startingYear);
+      }
+    }
+  }
   let inheritedFleet = inheritedScenario?.facilities;
   if (manualSite?.hydroSiteId && inheritedFleet) {
     if (
