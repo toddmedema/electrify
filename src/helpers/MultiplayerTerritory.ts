@@ -1,3 +1,5 @@
+import { landmarkOffsets } from "../data/LandmarkOffsets";
+import { landmarkPlant } from "./LandmarkPlants";
 import {
   claimConnectionMinute,
   pendingTileConnections,
@@ -355,6 +357,23 @@ function boardFor(
     });
   });
 
+  const landmarks = homes.map((home, seat) => {
+    const area = regional ? seat : 0;
+    const offset = landmarkOffsets.get(geographies[area].city);
+    if (!offset) return;
+    const id = idAt(home.q + offset[0], home.r + offset[1]);
+    const tile = byId.get(id);
+    if (!tile || tile.city || used.has(id)) return;
+    const plant = landmarkPlant(locations[area].id, game.startingYear);
+    used.set(id, seat);
+    byId.set(id, {
+      ...tile,
+      landmarkPlantName: plant?.label,
+      landmark: plant ? "plant" : "protected",
+    });
+    return { id, plant };
+  });
+
   const access = homes.map((home, seat) => {
     const urban = cells.filter(
       (cell) =>
@@ -594,6 +613,11 @@ function boardFor(
       if (!plotSpec) continue;
       const { kind, slot, hydroSiteId } = plotSpec;
       const owned = starts[seat];
+      const landmark = landmarks[seat];
+      if (landmark?.plant && plotSpec.label === landmark.plant.label) {
+        owned[slot + 1] = landmark.id;
+        continue;
+      }
       const candidates = [
         ...new Set(
           [...owned, ...access[seat]]
@@ -1051,6 +1075,7 @@ export function multiplayerOwnedTileIds(game: GameType): FrontierTerritoryId[] {
 export function multiplayerTerritoryClaimable(tile: TerritoryTileDefinition) {
   return (
     !tile.city &&
+    tile.landmark !== "protected" &&
     (tile.terrain === "river" ||
       tile.singleLake ||
       !wet(tile.terrain) ||
@@ -1348,7 +1373,7 @@ export function multiplayerTerritoryViews(game: GameType): TerritoryTileView[] {
       connectable: canClaimTile(game, tile, own),
       operatingFacility,
       facility,
-      reserved: !!facility,
+      reserved: !!facility || tile.landmark === "protected",
       reservoirSite: !!tile.hydroSiteId && reservoirSites.has(tile.hydroSiteId),
       visibilityDistance: fade(tile),
     };

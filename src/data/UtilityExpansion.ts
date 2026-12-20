@@ -51,11 +51,12 @@ export const CHAMPLAIN_FACILITIES: ScenarioFacilityType[] = [
     initialAgeYears: 10,
   },
   {
-    assetId: "scenario-116-champlain-gas-cc",
-    name: "Natural Gas CC",
-    fuel: "Natural Gas",
+    assetId: "scenario-116-champlain-mcneil",
+    label: "McNeil",
+    name: "Biomass",
+    fuel: "Biomass",
     peakW: 50e6,
-    initialAgeYears: 8,
+    initialAgeYears: 21,
   },
   {
     assetId: "scenario-116-champlain-biomass",

@@ -64,6 +64,7 @@ import {
 } from "../helpers/CustomGameFleet";
 import { regionalStartingFleet } from "../helpers/RegionalStartingFleet";
 import { resolveStartingHydroSites } from "../data/HydroSites";
+import { landmarkFleet } from "../helpers/LandmarkPlants";
 import { startingFacilityQuote } from "../helpers/StartingFacilities";
 import { STARTING_FLEET_SUPPLY_MARGIN } from "../helpers/StartingFleetSizing";
 import { storyHash } from "../data/WorldEvents";
@@ -527,9 +528,13 @@ export function createWorld(
 
   const buildGrids = (buildingStartingGrid: boolean) => {
     const fleets = localScenarios?.map((local, index) =>
-      backupW[index]
-        ? withStartingBackup(local, backupW[index])
-        : local.facilities,
+      landmarkFleet(
+        backupW[index]
+          ? withStartingBackup(local, backupW[index])
+          : local.facilities,
+        locations[index].id,
+        scenario.startingYear,
+      ),
     );
     const opening = fleets && {
       locations: [...locations],

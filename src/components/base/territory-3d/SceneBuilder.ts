@@ -389,13 +389,16 @@ export class SceneBuilder {
       const { tile } = view,
         tileKey = territoryMapTileKey(tile),
         occupant = structureKind(view),
-        landmark =
-          !view.facility &&
-          !view.operatingFacility &&
-          !view.connection &&
-          (!occupant || occupant === "tower")
-            ? this.landmarks.get(tile.id)
-            : undefined,
+        landmark = (
+          tile.landmark === "plant"
+            ? view.facility?.name === tile.landmarkPlantName
+            : !view.facility &&
+              !view.operatingFacility &&
+              !view.connection &&
+              (!occupant || occupant === "tower")
+        )
+          ? this.landmarks.get(tile.id)
+          : undefined,
         kind = landmark ? undefined : occupant,
         size =
           kind && kind !== "tower" && !tile.city && view.facility

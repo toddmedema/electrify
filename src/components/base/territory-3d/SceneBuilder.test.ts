@@ -11,6 +11,7 @@ import AfricaModels from "./regions/AfricaModels";
 import EastAsiaModels from "./regions/EastAsiaModels";
 import SoutheastAsiaModels from "./regions/SoutheastAsiaModels";
 import MiddleEastModels from "./regions/MiddleEastModels";
+import { landmarkOffsets } from "../../../data/LandmarkOffsets";
 import { mapLandmarks } from "./Landmarks";
 import { CUSTOM_SCENARIO_ID, SCENARIOS } from "../../../data/Scenarios";
 import { STORAGE } from "../../../data/Facilities";
@@ -184,6 +185,8 @@ test("covers the playable catalog once, plus the dedicated Golden Gate crossing"
     [...entries.map(([, entry]) => entry.locationId), "SF"].sort(),
   ).toEqual(simLocationIds().sort());
   expect(landmarkSites.size).toBe(entries.length);
+  for (const [name, site] of entries)
+    expect(landmarkOffsets.get(name)).toEqual(site.offset);
 });
 const registeredSites = [...landmarkSites.values()];
 function landmarkScene(locationId: string) {
@@ -249,7 +252,7 @@ test.each([
   }
 });
 test.each(registeredSites)(
-  "places a single $locationId landmark on compatible terrain without a plant",
+  "places a single $locationId landmark on its reserved parcel",
   ({ locationId, setting }) => {
     const { landmarks, site, views } = landmarkScene(locationId);
     const pack = regionsFor(views.map((v) => v.tile));
@@ -257,7 +260,12 @@ test.each(registeredSites)(
       views.find((v) => v.tile.city)?.tile.city?.name,
     );
     expect(landmarks.map((i) => i.model.key)).toEqual([locationId]);
-    expect(site.facility).toBeUndefined();
+    expect(site.reserved).toBe(true);
+    expect(site.buildSite).toBeFalsy();
+    expect(site.connectable).toBeFalsy();
+    if (site.tile.landmark === "plant")
+      expect(site.operatingFacility?.name).toBe(site.tile.landmarkPlantName);
+    else expect(site.facility).toBeUndefined();
     expect(["river", "lake", "ocean"].includes(site.tile.terrain)).toBe(
       setting === "river" || setting === "lake" || setting === "offshore",
     );

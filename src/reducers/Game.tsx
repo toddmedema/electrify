@@ -183,6 +183,7 @@ import {
   validRetrofitFacility,
 } from "../helpers/BuildValidation";
 import { defaultDispatchIndex } from "../helpers/DispatchOrder";
+import { landmarkFleet, landmarkPlant } from "../helpers/LandmarkPlants";
 import { startingFacilityStarts } from "../helpers/StartingFacilityStarts";
 import {
   pendingScenarioChoice,
@@ -1767,7 +1768,14 @@ export const gameSlice = createSlice({
         scenario.tutorialSteps?.[state.tutorialStep]?.capstone?.checkpoint;
       const startingCash = checkpoint?.cash ?? a.cash;
       const startingCustomers = checkpoint?.startingCustomers ?? a.customers;
-      const startingFacilities = checkpoint?.facilities ?? a.facilities;
+      const landmark = scenario.mod
+        ? undefined
+        : landmarkPlant(a.location.id, scenario.startingYear);
+      const startingFacilities =
+        checkpoint?.facilities ??
+        (landmark
+          ? landmarkFleet(a.facilities, a.location.id, scenario.startingYear)
+          : a.facilities);
       const startingRate = checkpoint?.dollarsPerkWh ?? scenario.dollarsPerkWh;
       state.startingMonth = scenario.startingMonth;
       state.date = getDateFromMinute(
@@ -1838,6 +1846,11 @@ export const gameSlice = createSlice({
             label,
           } = search;
           const facilitySearch = startingFacilitySearch(search);
+          const inheritedSite =
+            landmark && search.assetId === landmark.facility.assetId
+              ? landmark
+              : undefined;
+          if (inheritedSite) facilitySearch.peakW = inheritedSite.peakW;
           const generator = GENERATORS(
             // These are inherited assets, already committed before month-one timed discounts.
             // Static package factors still apply through the retained custom scenario.
@@ -1860,6 +1873,13 @@ export const gameSlice = createSlice({
               `Starting Hydro plant ${startingIndex + 1} is unavailable in ${scenario.startingYear} or has inconsistent technology settings.`,
             );
           if (generator) {
+            if (inheritedSite) {
+              generator.lifespanYears = inheritedSite.lifespanYears;
+              generator.maxPeakW = Math.max(
+                generator.maxPeakW,
+                inheritedSite.peakW,
+              );
+            }
             const existingIds = new Set(state.facilities.map(({ id }) => id));
             state = buildFacilityHelper(state, generator, {
               financed: false,
@@ -1881,6 +1901,7 @@ export const gameSlice = createSlice({
               );
               if (built) {
                 if (label) built.name = label;
+                if (inheritedSite?.paused) built.paused = true;
                 if (search.assetId) built.startingAssetId = search.assetId;
                 if (search.cashBackMultiplier !== undefined)
                   built.cashBackMultiplier = search.cashBackMultiplier;

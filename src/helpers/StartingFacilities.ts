@@ -24,6 +24,7 @@ export function startingFacilitySearch(
   } = search;
   if (
     technology.peakW !== undefined &&
+    !_assetId?.startsWith("residual-") &&
     technology.name !== "Hydro" &&
     technology.fuel !== "Hydro"
   )

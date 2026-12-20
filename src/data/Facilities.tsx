@@ -430,7 +430,9 @@ export function GENERATORS(
   );
   const solarCapacityFactor = getSolarCapacityFactor(irradiancesWM2);
 
-  const steamMaxPeakW = generatorMaxPeakW(state, "Natural Gas Steam");
+  const steamMaxPeakW =
+    generatorMaxPeakW(state, "Natural Gas Steam") ||
+    (inherited && year >= 1925 ? peakW : 0);
   // Project scale follows historical unit sizes, so early small utilities can buy gas steam.
   const steamReferenceW =
     year < 1942 ? 25000000 : year < 1960 ? 100000000 : 300000000;
