@@ -279,6 +279,31 @@ describe("scenario score versions", () => {
 });
 
 describe("submitHighscore", () => {
+  it("keeps a higher Valley best committed by another tab while publication was pending", async () => {
+    const store = makeStore(SIGNED_IN);
+    const higher = { score: 999, scoreVersion: 3, date: 1, difficulty: "CEO" };
+    records.set("users/player-1", { bests: { "v3:116": higher } });
+    await store.dispatch(
+      submitHighscore({ ...aSubmission(), scenarioId: 116, scoreVersion: 3 }),
+    );
+    expect(writesTo("scores")).toHaveLength(1);
+    expect(mockSetDoc).not.toHaveBeenCalled();
+    expect(store.getState().user.bests?.["v3:116"]).toEqual(higher);
+  });
+
+  it("does not flush a waiting Valley score after an account switch", async () => {
+    const store = makeStore(SIGNED_IN);
+    mockOnSnapshot.mockReturnValueOnce(jest.fn());
+    const pending = store.dispatch(
+      submitHighscore({ ...aSubmission(), scenarioId: 116, scoreVersion: 3 }),
+    );
+    store.dispatch(delta({ uid: "other" }));
+    mockOnSnapshot.mock.calls[0][1]({ exists: () => true });
+    await pending;
+    expect(mockTransaction).not.toHaveBeenCalled();
+    expect(writesTo("scores")).toHaveLength(0);
+  });
+
   it("replays a closed Valley board after reload only for the original account", async () => {
     const original = makeStore(SIGNED_IN);
     const score = { ...aSubmission(), scenarioId: 116, scoreVersion: 3 };

@@ -1,3 +1,7 @@
+import {
+  pendingValleyScores,
+  publishValleyScore,
+} from "../helpers/ValleyScores";
 import { measureFirestoreRead } from "../FirestoreReads";
 import { invalidateLeaderboards } from "../Leaderboard";
 import { createAsyncThunk, createSlice, PayloadAction } from "@reduxjs/toolkit";
@@ -17,7 +21,6 @@ import {
   getDoc,
   getDocs,
   limit,
-  onSnapshot,
   orderBy,
   query,
   serverTimestamp,
@@ -181,8 +184,9 @@ export interface ProfileType {
  */
 export const loadProfile = createAsyncThunk<
   ProfileType,
-  { uid: string; googleDisplayName?: string | null }
->("user/loadProfile", async ({ uid }) => {
+  { uid: string; googleDisplayName?: string | null },
+  { state: UserSliceStateType }
+>("user/loadProfile", async ({ uid }, { dispatch, getState }) => {
   const ref = doc(getDb(), "users", uid);
   const snapshot = await measureFirestoreRead(
     "profile.load",
@@ -191,8 +195,15 @@ export const loadProfile = createAsyncThunk<
   );
   if (!snapshot.exists()) {
     await setDoc(ref, { createdAt: serverTimestamp() }, { merge: true });
-    return {};
   }
+  if (
+    getState().user.uid === uid &&
+    !(process.env.REACT_APP_DESKTOP === "true" && isDesktopApp())
+  ) {
+    for (const replay of pendingValleyScores(uid))
+      void dispatch(submitHighscore({ ...replay.submission, replay }));
+  }
+  if (!snapshot.exists()) return {};
   const data = snapshot.data() as ProfileType;
   return { displayName: data.displayName, bests: data.bests };
 });
@@ -241,9 +252,11 @@ export const logout = createAsyncThunk("user/logout", async () => {
  */
 export const submitHighscore = createAsyncThunk<
   { uid?: string; scenarioId: number; best?: BestScoreType },
-  HighscoreSubmissionType,
+  HighscoreSubmissionType & {
+    replay?: ReturnType<typeof pendingValleyScores>[number];
+  },
   { state: UserSliceStateType }
->("user/submitHighscore", async (submission, { getState }) => {
+>("user/submitHighscore", async (submission, { getState, requestId }) => {
   const { uid, displayName } = getState().user;
   if (
     !uid ||
@@ -256,26 +269,17 @@ export const submitHighscore = createAsyncThunk<
     const { submitDesktopScore } = await import("../DesktopScores");
     await submitDesktopScore(submission);
     invalidateLeaderboards();
-  } else {
-    // The entry page can reach players before the publisher has verified it.
-    // Wait on the release marker without relabelling the pending score.
-    if (submission.scenarioId === 116 && submission.scoreVersion === 3) {
-      await new Promise<void>((resolve, reject) => {
-        const stop = onSnapshot(
-          doc(getDb(), "scoreSeasons", "116-v3"),
-          (snapshot) => {
-            if (!snapshot.exists()) return;
-            stop();
-            resolve();
-          },
-          reject,
-        );
-      });
-      if (getState().user.uid !== uid)
-        return { uid, scenarioId: submission.scenarioId };
-    }
-    await submitScore(uid, displayName, submission);
-  }
+  } else if (submission.scenarioId === 116 && submission.scoreVersion === 3) {
+    const best = await publishValleyScore(
+      uid,
+      submission,
+      requestId,
+      () => getState().user.uid,
+      submission.replay,
+    );
+    if (best) invalidateLeaderboards();
+    return { uid, scenarioId: submission.scenarioId, best };
+  } else await submitScore(uid, displayName, submission);
 
   // A profile read or account switch may have finished during the upload.
   const user = getState().user;
