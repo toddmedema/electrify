@@ -367,7 +367,7 @@ html[data-touch-input="true"]:not(
   border: 1px solid var(--tooltip-border);
   border-radius: var(--radius-md);
   color: var(--font-color-primary);
-  background: var(--tooltip-bg);
+  background: var(--console-finish) var(--tooltip-bg);
   box-shadow: 0 4px 12px var(--tooltip-shadow);
   font-size: var(--font-size-body2);
   font-weight: 600;
@@ -461,7 +461,7 @@ html:is(:not([data-touch-input="true"]), [data-controller-input="true"])
 // shadow to separate it from the white background behind
 .snackbar {
   .MuiSnackbarContent-root {
-    background-color: $bg_primary;
+    background: var(--console-finish) $bg_primary;
     color: $font_color_primary;
     border: 1px solid var(--border-strong);
     border-radius: var(--radius-sm);
@@ -510,7 +510,7 @@ html:is(:not([data-touch-input="true"]), [data-controller-input="true"])
     inset: 0 8px -6px;
     z-index: 1;
     pointer-events: none;
-    background: var(--bg-primary);
+    background: var(--console-finish) var(--bg-primary);
     border: 1px solid var(--border-strong);
     border-radius: var(--radius-md);
   }
@@ -813,7 +813,7 @@ html:is(:not([data-touch-input="true"]), [data-controller-input="true"])
 }
 // The popup steps up a surface instead of adding a strong shadow.
 .achievementToastPanel.MuiPaper-root {
-  background-color: var(--bg-raised);
+  background: var(--console-finish) var(--bg-raised);
 }
 .achievementToastText {
   flex: 1;

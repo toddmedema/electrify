@@ -268,6 +268,8 @@ for (const theme of ["dark"] as const) {
       manual.getByRole("textbox", { name: "Search the manual" }),
     ).toHaveCount(0);
     const viewport = page.viewportSize()!;
+    // The opening scale animation can hide an oversized border box.
+    await expect(manual).toHaveCSS("transform", "none");
     const box = (await manual.boundingBox())!;
     expect(box.height).toBeLessThanOrEqual(viewport.height / 2 + 1);
     expect(box.x).toBeGreaterThanOrEqual(0);
