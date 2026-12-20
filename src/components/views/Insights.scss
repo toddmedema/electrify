@@ -1,4 +1,5 @@
 @use "../../layout-tokens" as *;
+@use "../dispatch";
 
 .insightsStickyHeader {
   position: sticky;
@@ -152,11 +153,12 @@ html[data-interface-scale]:not([data-interface-scale="1"])
 }
 
 .insightEventDetails {
+  @include dispatch.paper;
   width: min(300px, calc(100vw - 32px));
   padding: 12px 12px;
 
   .MuiTypography-caption {
-    display: block;
+    @include dispatch.dateline;
     margin: 1px 0 8px;
   }
 
