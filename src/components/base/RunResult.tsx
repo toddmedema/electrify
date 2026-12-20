@@ -92,7 +92,7 @@ export function RunDebrief({
   // scenario isn't recorded with the result, so it keeps the month count.
   const scenario =
     scenarioId === undefined ? undefined : getScenario(scenarioId);
-  const currency = debrief.currencyCode
+  const scenarioCurrency = debrief.currencyCode
     ? currencyByCode(debrief.currencyCode)
     : scenario
       ? currencyForLocation(
@@ -100,7 +100,8 @@ export function RunDebrief({
           scenario.startingYear,
         )
       : USD_CURRENCY;
-  const { formatMoneyConcise } = useMoney(currency);
+  const { currency, formatMoneyConcise, formatRateCompact } =
+    useMoney(scenarioCurrency);
   const roundedReliability = formatPercent(debrief.reliability, 2);
   const reliability =
     debrief.reliability < 1 && roundedReliability === "100%"
@@ -127,11 +128,22 @@ export function RunDebrief({
       label: "emissions",
       value: formatLargeMassSignificant(debrief.kgco2e, units),
     },
-    ...(debrief.scenarioMetrics || []).filter(
-      (metric) =>
-        !compact ||
-        !["net income", "demand served"].includes(metric.label.toLowerCase()),
-    ),
+    ...(debrief.scenarioMetrics || [])
+      .map((metric) => {
+        if (metric.dollars === undefined) return metric;
+        return metric.rateYear === undefined
+          ? { ...metric, value: formatMoneyConcise(metric.dollars) }
+          : {
+              ...metric,
+              label: `lifetime rate · ${metric.rateYear} ${currency.code === "USD" ? "dollars" : currency.code}`,
+              value: `${formatRateCompact(metric.dollars)}/kWh`,
+            };
+      })
+      .filter(
+        (metric) =>
+          !compact ||
+          !["net income", "demand served"].includes(metric.label.toLowerCase()),
+      ),
   ];
   return (
     <section className="victoryDebrief" aria-label="Mission results">

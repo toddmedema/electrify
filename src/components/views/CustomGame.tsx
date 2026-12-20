@@ -330,11 +330,11 @@ export default function CustomGame(props: Props): React.JSX.Element {
           : props.scenario),
     ),
   );
-  const currency = currencyForLocation(
+  const scenarioCurrency = currencyForLocation(
     getScenarioLocation(scenario),
     scenario.startingYear,
   );
-  const { formatMoneyConcise } = useMoney(currency);
+  const { currency, formatMoneyConcise } = useMoney(scenarioCurrency);
   const [victoryDialogOpen, setVictoryDialogOpen] = React.useState(false);
   const [feeDialogOpen, setFeeDialogOpen] = React.useState(false);
   const [addName, setAddName] = React.useState("");

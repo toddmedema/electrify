@@ -76,9 +76,16 @@ export function scoredMonthEnd(
   }
   // History counts playable months and spans the whole career in a campaign.
   const tenureMonths = history.length;
+  const lifetimeRate =
+    summary.supplyWh > 0 ? revenue / (summary.supplyWh / 1000) : undefined;
   debrief.scenarioMetrics = [
     {
       concept: "money",
+      ...(scenario.ownership === "Investor"
+        ? { dollars: summary.netWorth }
+        : lifetimeRate === undefined
+          ? {}
+          : { dollars: lifetimeRate, rateYear: state.startingYear }),
       label:
         scenario.ownership === "Investor"
           ? "final net worth"
@@ -86,8 +93,8 @@ export function scoredMonthEnd(
       value:
         scenario.ownership === "Investor"
           ? formatMoneyConcise(summary.netWorth, currency)
-          : summary.supplyWh > 0
-            ? `${formatRateCompact(revenue / (summary.supplyWh / 1000), currency)}/kWh`
+          : lifetimeRate !== undefined
+            ? `${formatRateCompact(lifetimeRate, currency)}/kWh`
             : "No electricity supplied",
     },
     ...(outcome === "completed"

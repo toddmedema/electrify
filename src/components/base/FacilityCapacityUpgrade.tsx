@@ -81,8 +81,8 @@ export default function FacilityCapacityUpgrade({
   fallbackFocusRef?: React.RefObject<HTMLElement>;
   children?: React.ReactNode;
 } & FacilityCapacityUpgradeActions) {
-  const currency = currencyForLocation(game.location, game.startingYear);
-  const money = useMoney(currency);
+  const money = useMoney(currencyForLocation(game.location, game.startingYear));
+  const { currency } = money;
   const storage = isStorage(facility);
   const size = facility.peakWh ?? facility.peakW;
   const capacity = storage ? formatWattHours : formatWatts;

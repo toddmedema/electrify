@@ -1,3 +1,4 @@
+import { currencyOverride } from "../../helpers/DisplayCurrency";
 import {
   setPlanningMonth,
   delta as uiDelta,
@@ -24,6 +25,7 @@ const mapStateToProps = (state: AppStateType): StateProps => {
     evidenceRunId: state.ui.evidenceRunId,
     activeCard: state.card.name,
     game: state.game,
+    systemCurrency: currencyOverride(state.settings?.displayCurrency),
     live: true,
     selectedFacilityId: state.ui.selectedFacilityId,
     facilityDragActive: state.ui.facilityDragActive,

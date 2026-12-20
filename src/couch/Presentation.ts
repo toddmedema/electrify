@@ -5,6 +5,7 @@ export function seatPresentation(settings: SettingsType) {
   return {
     highQualityGraphics: settings.highQualityGraphics,
     interfaceScale: settings.interfaceScale,
+    displayCurrency: settings.displayCurrency,
     units: settings.units,
     screenEdgePadding: 0,
     audioEnabled: false,

@@ -1,3 +1,6 @@
+import { useCurrency } from "./CurrencyContext";
+import { currencyForLocation } from "../../helpers/Currency";
+import { getScenarioLocation } from "../../helpers/Locations";
 import { useMemo } from "react";
 import {
   Accordion,
@@ -192,9 +195,12 @@ export default function ModDetails({
   scenario: ScenarioType;
   diagnostics?: ModDiagnostic[];
 }) {
+  const currency = useCurrency(
+    currencyForLocation(getScenarioLocation(scenario), scenario.startingYear),
+  );
   const facts = useMemo(
-    () => modPlayerFacts(scenario, { diagnostics }),
-    [scenario, diagnostics],
+    () => modPlayerFacts(scenario, { diagnostics, currency }),
+    [scenario, diagnostics, currency],
   );
   return <ModFacts facts={facts} />;
 }

@@ -4,7 +4,8 @@ import { configureStore, createSlice, PayloadAction } from "@reduxjs/toolkit";
 import { Provider } from "react-redux";
 import type { LocationType } from "../../Types";
 import { currencyByCode, CurrencyType } from "../../helpers/Currency";
-import CurrencyProvider, { useCurrency, useMoney } from "./CurrencyContext";
+import CurrencyProvider from "./CurrencyProvider";
+import { useCurrency, useMoney } from "./CurrencyContext";
 
 const place = (country: string): LocationType => ({
   id: country,
@@ -48,7 +49,9 @@ test("the provider follows the location and starting year through render guards"
       ) => action.payload,
     },
   });
-  const store = configureStore({ reducer: { game: game.reducer } });
+  const store = configureStore({
+    reducer: { game: game.reducer, settings: () => ({}) },
+  });
   render(
     <Provider store={store}>
       <CurrencyProvider>

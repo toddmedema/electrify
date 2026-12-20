@@ -9,6 +9,8 @@ it.each([
   ["ru", "RUB"],
   ["sr-Latn-RS", "RSD"],
   ["fr-BF", "XOF"],
+  ["en-GI", "GBP"],
+  ["es-PR", "USD"],
   ["ja", "JPY"],
   ["zh-Hant-TW", "TWD"],
   ["en-US", "USD"],
