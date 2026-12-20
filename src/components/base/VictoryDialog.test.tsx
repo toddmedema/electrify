@@ -216,13 +216,16 @@ describe("VictoryDialog", () => {
   it("shows the breakdown before any of the async data lands", () => {
     renderDialog();
     expect(screen.getByLabelText("Final score 812 points")).toBeInTheDocument();
-    // Gains carry an explicit "+", losses keep their "-", so the line reads as pluses and
-    // minuses at a glance
-    expect(
-      screen.getByText(
-        "+800 electricity supplied · +30 emissions · -18 blackouts",
-      ),
-    ).toBeInTheDocument();
+    const terms = screen.getAllByRole("term");
+    const values = screen.getAllByRole("definition");
+    [
+      ["electricity supplied", "+800"],
+      ["emissions", "+30"],
+      ["blackouts", "-18"],
+    ].forEach(([category, points], index) => {
+      expect(terms[index]).toHaveTextContent(category);
+      expect(values[index]).toHaveTextContent(points);
+    });
   });
 
   it("summarizes mission results", () => {
@@ -274,7 +277,7 @@ describe("VictoryDialog", () => {
     expect(screen.queryByText("Net income")).not.toBeInTheDocument();
     expect(screen.queryByText("Demand served")).not.toBeInTheDocument();
     expect(screen.getByText("customers")).toBeVisible();
-    expect(screen.getByText("emissions")).toBeVisible();
+    expect(within(metrics).getByText("emissions")).toBeVisible();
     expect(screen.getByText("$700M")).toBeVisible();
     expect(screen.getByLabelText("Money")).toBeVisible();
     expect(screen.queryByText("$330M")).not.toBeInTheDocument();
@@ -401,7 +404,10 @@ describe("VictoryDialog", () => {
     expect(screen.getByText("The lights stayed on")).toBeInTheDocument();
     expect(screen.getByText("Your city never noticed.")).toBeInTheDocument();
     // The compact breakdown remains: the override replaces the flavour text, not the score.
-    expect(screen.getByText(/800 electricity supplied/)).toBeInTheDocument();
+    expect(screen.getAllByRole("term")[0]).toHaveTextContent(
+      "electricity supplied",
+    );
+    expect(screen.getAllByRole("definition")[0]).toHaveTextContent("+800");
   });
 });
 
