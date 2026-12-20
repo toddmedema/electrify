@@ -444,7 +444,20 @@ export function GameAppBar(props: Props) {
             Practice on your grid
           </Button>
         )}
-        <Button size="large" onClick={handleQuit}>
+        {inCampaign && (
+          <Typography
+            id="tutorial-exit-note"
+            variant="body2"
+            color="text.secondary"
+          >
+            You’ll restart this chapter when you return.
+          </Typography>
+        )}
+        <Button
+          size="large"
+          onClick={handleQuit}
+          aria-describedby={inCampaign ? "tutorial-exit-note" : undefined}
+        >
           {isTutorial ? "Main menu" : inMultiplayer ? "Leave" : "Save & Quit"}
         </Button>
         {process.env.REACT_APP_DESKTOP === "true" &&
