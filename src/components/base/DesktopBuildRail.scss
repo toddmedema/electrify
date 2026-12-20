@@ -93,6 +93,7 @@
     border: 1px solid var(--border-subtle);
     border-radius: inherit;
     background: var(--bg-raised);
+    background-image: var(--drafting-grid);
     pointer-events: none;
   }
   img {
@@ -142,6 +143,7 @@
   border: 1px solid var(--border-subtle);
   border-radius: var(--radius-lg);
   background: var(--bg-raised);
+  background-image: var(--drafting-grid);
   box-shadow: 0 8px 24px var(--shadow-ring);
   pointer-events: auto;
 }

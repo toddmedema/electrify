@@ -8,6 +8,18 @@
 // ===============================================
 
 :root {
+  // Tile a small static noise sample. The red channel controls white flecks' opacity.
+  --surface-grain: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='128' height='128'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.85' stitchTiles='stitch'/%3E%3CfeColorMatrix values='0 0 0 0 1 0 0 0 0 1 0 0 0 0 1 .16 0 0 0 -.065'/%3E%3C/filter%3E%3Cpath filter='url(%23n)' d='M0 0h128v128H0z'/%3E%3C/svg%3E");
+  --console-finish:
+    linear-gradient(
+      to bottom,
+      #ffffff1a 1px,
+      #ffffff06 1px,
+      transparent 55%,
+      #00000012
+    ),
+    var(--surface-grain);
+  --drafting-grid: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='64' height='64' fill='none' stroke='%23b7daf7'%3E%3Cpath opacity='.035' d='M0 .5h64M0 16.5h64M0 32.5h64M0 48.5h64M.5 0v64M16.5 0v64M32.5 0v64M48.5 0v64'/%3E%3Cpath opacity='.09' d='M12 16.5h9M16.5 12v9'/%3E%3C/svg%3E");
   --control-size: 2.5rem;
   --font-family: "Inter", "Segoe UI", Arial, sans-serif;
   // One corner scale for the whole app. Chips, badges and inline marks take sm; buttons, inputs,
@@ -1181,6 +1193,9 @@ span.weak {
 
 // Never squeezed by whatever is below it, on either layout
 #appbar {
+  #topbar {
+    background-image: var(--console-finish);
+  }
   min-width: 0;
   flex: 0 0 auto;
   position: relative;
@@ -4613,6 +4628,11 @@ $homeSmokeCycle: 5.6s;
   }
 }
 
+.tileWorkspaceBuilding > .gameToolHeader,
+.buildFacilities .constructionHeader {
+  background-image: var(--drafting-grid);
+}
+
 .constructionPanel {
   display: flex;
   flex: 1 1 auto;
@@ -6081,6 +6101,20 @@ option {
   --home-primary-ink: #21180b;
   --home-primary-hover: #ffda93;
   --home-focus-gap: 2px;
+
+  // Stay behind the controls and let the valley show through the linework.
+  &::after {
+    content: "";
+    position: fixed;
+    inset: 0;
+    z-index: -1;
+    pointer-events: none;
+    background:
+      url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='520' height='240' fill='none' stroke='white' stroke-opacity='.14'%3E%3Cpath d='M0 94h68l42-42h88m8 0h86l48 48h48m8 0h124M0 102h72l42-42h88v32m0 8v46l30 30h96m8 0h56v-72M332 180v60M332 0v32l60 60v4'/%3E%3Ccircle cx='202' cy='52' r='4'/%3E%3Ccircle cx='202' cy='96' r='4'/%3E%3Ccircle cx='332' cy='176' r='4'/%3E%3Ccircle cx='392' cy='100' r='4'/%3E%3C/svg%3E")
+        center top,
+      var(--surface-grain);
+    mask-image: linear-gradient(black, transparent 42%);
+  }
 
   html[data-controller-input="true"] & {
     --home-focus-gap: #{focus.$guide-ring-gap};
