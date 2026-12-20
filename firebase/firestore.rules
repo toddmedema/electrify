@@ -411,7 +411,7 @@ service cloud.firestore {
         // whole points, so accepting only integers also excludes infinities and NaN.
         return data.scoreVersion == 2
           || (data.scoreVersion == 3
-            && data.scenarioId is int && data.scenarioId in [108, 111]
+            && data.scenarioId is int && data.scenarioId in [108, 111, 116]
             && data.score is int
             && data.scoreBreakdown["service"] is int
             && data.scoreBreakdown["financial"] is int

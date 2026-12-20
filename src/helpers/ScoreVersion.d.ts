@@ -1,5 +1,6 @@
-export function scoreVersionForScenario(scenarioId: number): 2 | 3;
+export function initialScoreVersionForScenario(scenarioId: number): number;
+export function scoreVersionForScenario(scenarioId: number): number;
 export function isSupportedScoreVersion(
   scenarioId: number,
   version: unknown,
-): version is 1 | 2 | 3 | undefined;
+): version is number | undefined;

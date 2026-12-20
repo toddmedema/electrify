@@ -48,8 +48,7 @@ The manifest retains a separate `sourceId` for diagnostics. It covers the broad
 source, data and lockfile inputs, including tutorial presentation, but no longer
 decides whether players or checkpoints can join a co-op session.
 
-Steam leaderboard names derive from `compatibilityId`, so co-op-only changes
-don't move them. The separate `multiplayerCompatibilityId` includes that rules
+The separate `multiplayerCompatibilityId` includes the official-run rules
 identity and the mod runtime, the normalized co-op code, the co-op workers and
 native transport/checkpoint entry points, and their reachable runtime imports
 and installed dependencies. Co-op view entry points are included because they
@@ -105,3 +104,24 @@ A change in simulation compatibility can select a different Steam board across b
 when a mission keeps its v2 prefix. Pending submissions retain their original challenge ID
 and version, including legacy v1 boards. Both v2 and v3 require a completed outcome.
 No score migration or deletion is needed.
+
+## Competitive leaderboard seasons
+
+Web and Steam use the same explicit score season per scenario and difficulty.
+Advance only the affected scenario in `src/helpers/ScoreVersion.js` when its
+opening conditions or scoring rules make new runs incomparable to old ones.
+Deploy the corresponding Firestore write rule before the new season starts.
+App versions, solo save formats, and simulation or co-op fingerprints do not
+choose the current leaderboard.
+
+Runs keep their start season through save and resume. Saves without a start
+season use the fixed pre-cutover values, never the current selector. An older
+season's run can still finish and get completion credit but cannot submit to,
+rank on, or set a personal best for the new board. Historical scores stay on
+their previous boards.
+
+Steam retains the physical board namespace from release source `ee3dfea2` for
+the pre-cutover seasons. New seasons use a fixed namespace, distinct by scenario,
+difficulty and score version. Older names and queued submissions are left
+untouched; scores from earlier Steam runtime fingerprints aren't copied. The
+cutover key was verified from the release source, not on a published Steam depot.

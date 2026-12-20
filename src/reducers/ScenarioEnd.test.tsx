@@ -3,7 +3,7 @@ import cloneDeep from "lodash.clonedeep";
 import { CUSTOM_SCENARIO_ID, SCENARIOS, TUTORIALS } from "../data/Scenarios";
 import { store } from "../Store";
 import * as SaveSession from "../SaveSession";
-import { runEffects } from "../RunEndEffects";
+import { presentMonthEnd, runEffects } from "../RunEndEffects";
 import { playOutOnTheStore } from "../testing/LiveClockFixture";
 import { getPlayedScenarioIds } from "../LocalStorage";
 import { createGame } from "../testing/Simulator";
@@ -47,6 +47,51 @@ describe("ending a scenario from inside the reducer", () => {
     jest.restoreAllMocks();
     jest.useRealTimers();
   });
+
+  it.each([
+    [108, 2, false],
+    [108, 3, true],
+    [101, 2, true],
+  ] as const)(
+    "keeps saved scenario %i season %i on its own scoring path",
+    (scenarioId, scoreVersion, publishes) => {
+      store.dispatch(quit());
+      const game = createGame({ scenarioId, difficulty: "Intern" });
+      expect(game.scoreVersionAtStart).toBe(scenarioId === 108 ? 3 : 2);
+      const raw = JSON.parse(JSON.stringify(serializeSave(game)));
+      raw.game.scoreVersionAtStart = scoreVersion;
+      // The normal carry-forward path strips the shared rules hash, not the
+      // separate start-time score version.
+      raw.game.runIdentity.compatibilityId = `rules-1-${"0".repeat(64)}`;
+      const restored = parseSave(raw);
+      expect(restored?.game.runIdentity).toBeUndefined();
+      expect(restored?.game.scoreVersionAtStart).toBe(scoreVersion);
+      const submit = jest
+        .spyOn(runEffects, "submitHighscore")
+        .mockImplementation(() => {});
+      const credit = jest
+        .spyOn(runEffects, "recordScenarioPlayed")
+        .mockImplementation(() => {});
+      jest.spyOn(SaveSession, "saveRunOutcome").mockImplementation(() => {});
+      presentMonthEnd(store, restored!.game, {
+        outcome: "completed",
+        month: 12,
+        atTerm: true,
+      });
+      expect(store.getState().ui.victory).toMatchObject({
+        scenarioId,
+        outcome: "completed",
+        scoreVersion,
+      });
+      expect(credit).toHaveBeenCalledWith(scenarioId);
+      if (publishes)
+        expect(submit).toHaveBeenCalledWith(
+          expect.objectContaining({ scenarioId, scoreVersion }),
+          expect.any(Function),
+        );
+      else expect(submit).not.toHaveBeenCalled();
+    },
+  );
 
   /**
    * The score screen is a component now rather than JSX built in here, so what the reducer owes it

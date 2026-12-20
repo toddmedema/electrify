@@ -2,10 +2,12 @@ import { getDesktop } from "./Desktop";
 import { APP_VERSION } from "./AppVersion";
 import type { DifficultyType, ScoreType, VictoryType, UserType } from "./Types";
 import { competitiveBestKey } from "./helpers/Scoring";
-import { scoreVersionForScenario } from "./helpers/ScoreVersion";
+import {
+  initialScoreVersionForScenario,
+  scoreVersionForScenario,
+} from "./helpers/ScoreVersion";
 import type { SaveRepository } from "./SaveRepository";
 import { isRankedScenarioId } from "./data/Scenarios";
-import manifest from "./data/RunCompatibility.json";
 import { Timestamp } from "firebase/firestore";
 
 /** Restore only explicitly current completed official results after a Steam restart. */
@@ -39,11 +41,20 @@ export async function readDesktopCompetitiveBests(
   return bests;
 }
 
+// Keep the physical board from the cutover release source (ee3dfea2) for the
+// existing score versions. Only deliberately opening a new season moves boards.
+const CUTOVER_BOARD_KEY =
+  "rules-3-61385b64a33e14fdcff47e7184e749e58865182ade20dffc8a6186aa3c0c5815";
+
 function liveBoard(scenarioId: number) {
+  const scoreVersion = scoreVersionForScenario(scenarioId);
   return {
     scenarioId,
-    challengeId: manifest.compatibilityId,
-    scoreVersion: scoreVersionForScenario(scenarioId),
+    challengeId:
+      scoreVersion === initialScoreVersionForScenario(scenarioId)
+        ? CUTOVER_BOARD_KEY
+        : "score-season",
+    scoreVersion,
   };
 }
 
@@ -82,13 +93,19 @@ export async function submitDesktopScore(submission: {
   scenarioId: number;
   difficulty: DifficultyType;
   score: number;
+  scoreVersion: number;
 }): Promise<void> {
-  if (submission.outcome !== "completed") return;
+  const board = liveBoard(submission.scenarioId);
+  if (
+    submission.outcome !== "completed" ||
+    submission.scoreVersion !== board.scoreVersion
+  )
+    return;
   const request = (async () => {
     await getDesktop()?.submitScore({
       ...submission,
       appVersion: APP_VERSION,
-      ...liveBoard(submission.scenarioId),
+      ...board,
     });
   })();
   submissions.add(request);

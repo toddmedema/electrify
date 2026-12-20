@@ -20,6 +20,7 @@ import { recordScenarioPlayed } from "./LocalStorage";
 import { submitHighscore, type HighscoreSubmissionType } from "./reducers/User";
 import { scoredMonthEnd, failureMessage } from "./helpers/MonthEndResult";
 import type { MonthEndVerdict } from "./helpers/ObjectiveRules";
+import { scoreVersionForScenario } from "./helpers/ScoreVersion";
 import { summarizeHistory } from "./helpers/DateTime";
 import {
   competitiveBest,
@@ -50,11 +51,12 @@ type RunEndStore = MiddlewareAPI<RunEffectDispatch, AppStateType>;
 
 /** Publish the committed solo result while the previous personal best is still available. */
 function presentRunVictory(store: RunEndStore, victory: VictoryType): void {
-  const { scenarioId, difficulty, score, outcome, breakdown } = victory;
-  const previousBest = competitiveBest(
-    store.getState().user.bests,
-    scenarioId,
-  )?.score;
+  const { scenarioId, difficulty, score, scoreVersion, outcome, breakdown } =
+    victory;
+  const currentBoard = scoreVersion === scoreVersionForScenario(scenarioId);
+  const previousBest = currentBoard
+    ? competitiveBest(store.getState().user.bests, scenarioId)?.score
+    : undefined;
   if (victory.ranked && !isLegacyCampaignScenario(scenarioId))
     runEffects.recordScenarioPlayed(scenarioId);
   runEffects.logEvent("scenario_end", {
@@ -71,11 +73,12 @@ function presentRunVictory(store: RunEndStore, victory: VictoryType): void {
   if (victory.challenge)
     runEffects.logEvent("challenge_complete", { scenarioId, outcome });
   store.dispatch(victoryOpen({ ...victory, previousBest }));
-  if (victory.ranked && outcome === "completed")
+  if (victory.ranked && outcome === "completed" && currentBoard)
     runEffects.submitHighscore(
       {
         outcome,
         score,
+        scoreVersion,
         scoreBreakdown: breakdown,
         scenarioId,
         difficulty,
