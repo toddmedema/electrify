@@ -1,5 +1,6 @@
 import { createNextState as produce } from "@reduxjs/toolkit";
 import cloneDeep from "lodash.clonedeep";
+import { getStartingCustomers } from "../data/LocationProfiles";
 import { CUSTOM_SCENARIO_ID, SCENARIOS, TUTORIALS } from "../data/Scenarios";
 import { store } from "../Store";
 import * as SaveSession from "../SaveSession";
@@ -69,7 +70,8 @@ describe("ending a scenario from inside the reducer", () => {
       initGame({
         facilities: scenario.facilities,
         cash: scenario.cash,
-        customers: fixture.customers,
+        customers:
+          scenario.startingCustomers || getStartingCustomers(fixture.location),
         location: fixture.location,
       }),
     );
