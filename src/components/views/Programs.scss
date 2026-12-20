@@ -50,7 +50,14 @@
   .insightsRateMetrics {
     display: grid;
     grid-template-columns: 1fr auto;
+    padding-block: 8px;
     gap: 12px;
+
+    // Paint into the gutter without changing column alignment or scroll width.
+    background: var(--bg-raised);
+    box-shadow:
+      -8px 0 var(--bg-raised),
+      8px 0 var(--bg-raised);
 
     &:not(:has(.insightsRateMetricCustomers)) > :last-child {
       text-align: right;
@@ -76,6 +83,10 @@
   .insightsRateMetricValue {
     font-size: var(--font-size-subtitle);
     font-variant-numeric: tabular-nums;
+  }
+
+  .insightsRateMetric:first-child .insightsRateMetricValue {
+    font-size: 1.125rem;
   }
 
   .insightsRateMetricCustomers .insightsRateMetricValue {
@@ -111,6 +122,10 @@
 
     .insightsRateMetricValue {
       font-size: var(--font-size-body2);
+    }
+
+    .insightsRateMetric:first-child .insightsRateMetricValue {
+      font-size: var(--font-size-subtitle);
     }
 
     .insightsRateMarkDesktop {
