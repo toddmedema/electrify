@@ -2,7 +2,7 @@
   "legacy:succession:1902": "The board wants the young grid to reach more homes and businesses without leaving existing customers short.",
   "legacy:succession:1922": "The board's priority this term is keeping electricity affordable as more customers come to depend on it.",
   "legacy:succession:1942": "As more households plug in, the board wants enough spare capacity to cover the busiest hours.",
-  "legacy:succession:1962": "The utility can now trade with neighboring grids; helping customers use less power can also put off the need for new plants.",
+  "legacy:succession:1962": "The utility can now trade with neighboring grids.",
   "legacy:succession:1982": "The board wants the utility to keep enough cash on hand to pay its bills when power gets scarce.",
   "legacy:succession:2002": "The board wants enough evening supply to serve customers after solar output drops.",
   "legacy:succession:2022": "The board wants to phase out the oldest oil units without leaving customers short of power.",
@@ -24,7 +24,7 @@
     "forecast": "The remaining server buildings will add overnight demand on top of what the first phase already draws."
   },
   "scenario-116-contract-change-2020": "The suppliers offered less power when the old terms came up for renewal.",
-  "scenario-116-contract-expiry": "The original contracts ended on their own schedule.",
+  "scenario-116-contract-expiry": "The inherited contracts shared a January 2025 end date.",
   "scenario-116-contract-reminder-2016": "Several suppliers' contracts come up for renewal at the same time.",
   "scenario-116-valley-supply-reduction-2017": "The smaller allotment was written into the original agreement.",
   "scenario-116-valley-supply-reminder-2013": "Buying Valley won't undo a cut that's already in its contract.",
@@ -82,8 +82,8 @@
   },
   "story:103:shale-boom:freeze-warning": "Forecasters expect heating demand to strain the same gas supply that power plants rely on.",
   "story:103:shale-boom:normalization": {
-    "body": "With the local discount gone, a plant that looked cheap to run now has to make sense at ordinary fuel prices.",
-    "forecast": "A plant built around today's shale discount will still need to make sense at ordinary fuel prices."
+    "body": "The local shale discount has ended.",
+    "forecast": "The local shale discount will end."
   },
   "story:103:shale-boom:regional-glut": {
     "body": "New wells have brought more gas to the region than local buyers need.",
@@ -222,13 +222,10 @@
     "forecast": "More San Francisco homes and shops will connect to the city's first grid."
   },
   "story:117:legacy-generation-1:hydro-era-growth": {
-    "body": "River power can serve the new customers without buying more coal.",
-    "forecast": "River power could serve the new customers without buying more coal."
+    "body": "More homes and shops have joined the grid.",
+    "forecast": "More homes and shops will join the grid."
   },
-  "story:117:legacy-generation-1:hydro-opportunity": {
-    "body": "The river can supply power without a coal delivery.",
-    "forecast": "River power won't need a coal delivery."
-  },
+  "story:117:legacy-generation-1:hydro-opportunity": "First Falls can support up to 750 kW.",
   "story:118:legacy-generation-2:growth-first-decade": {
     "body": "Electric service is reaching more homes and shops.",
     "forecast": "Electric service will reach more homes and shops."
@@ -253,8 +250,8 @@
     "body": "Households are using electricity for more of their daily needs.",
     "forecast": "Households will rely on electricity for more of their daily needs."
   },
-  "story:121:legacy-generation-5:oil-shock-1973": "Higher oil costs make every MWh you can save more valuable.",
-  "story:121:legacy-generation-5:oil-shock-1979": "Utilities still leaning on oil will feel the increase most.",
+  "story:121:legacy-generation-5:oil-shock-1973": "Efficiency and curtailment programs are now available.",
+  "story:121:legacy-generation-5:oil-shock-1979": "This is the second oil shock in six years.",
   "story:122:legacy-generation-6:regional-squeeze": {
     "body": "Neighboring grids need more of their own power.",
     "forecast": "Neighboring grids will have less power to spare."
@@ -314,17 +311,9 @@
     "body": "Two inherited contracts came up for renewal together.",
     "forecast": "Two inherited contracts will come up for renewal together."
   },
-  "utility:purchase:Champlain Electric:2025": {
-    "body": "New trades don't inherit the old contract's end date.",
-    "forecast": "New trades won't inherit the old contract's end date."
-  },
   "utility:purchase:Ridge Electric:2020": {
     "body": "The supplier set aside less power for Ridge under the renewed terms.",
     "forecast": "The supplier will reserve less power for Ridge under the renewed terms."
-  },
-  "utility:purchase:Ridge Electric:2025": {
-    "body": "The old agreement didn't renew automatically.",
-    "forecast": "The old agreement won't renew automatically."
   },
   "utility:purchase:Valley Electric:2017": {
     "body": "The smaller allotment was written into the original agreement.",
@@ -333,9 +322,5 @@
   "utility:purchase:Valley Electric:2020": {
     "body": "The renewed agreement guarantees less power from Québec.",
     "forecast": "The renewed agreement will guarantee less power from Québec."
-  },
-  "utility:purchase:Valley Electric:2025": {
-    "body": "Trades you sign keep their own end dates.",
-    "forecast": "Any trades you sign will keep their own end dates."
   }
 }
