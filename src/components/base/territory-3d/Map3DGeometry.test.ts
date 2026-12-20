@@ -202,24 +202,27 @@ const warehouse = {
 } as const;
 
 it.each(["high", "standard"] as const)(
-  "casts the warehouse roof edge shadow at sunrise on %s",
+  "casts the warehouse roof edge shadow at both low sun angles on %s",
   (quality) => {
     const { parts } = getCityBuildingsModel(warehouse, quality);
     // Clear sky at 7am. Sample the pixel behind the east corner, beyond the wall shadow.
-    const view = {
-      width: 1,
-      height: 1,
-      scale: 1,
-      cameraX: 50.5,
-      cameraY: -11.5,
-    };
-    expect(
-      parts.some(
-        ({ mesh, castsShadow }) =>
-          castsShadow &&
-          coverage(mesh, 3.284205, 1.468207, 0.003, view)[0] === 1,
-      ),
-    ).toBe(true);
+    for (const direction of [1, -1]) {
+      const view = {
+        width: 1,
+        height: 1,
+        scale: 1,
+        cameraX: 64 - direction * 13.5,
+        cameraY: -11.5,
+      };
+      expect(
+        parts.some(
+          ({ mesh, castsShadow }) =>
+            castsShadow &&
+            coverage(mesh, direction * 3.284205, 1.468207, 0.003, view)[0] ===
+              1,
+        ),
+      ).toBe(true);
+    }
   },
 );
 
@@ -230,4 +233,9 @@ it("omits side faces on Standard warehouse paving", () => {
   expect(paving.mesh.normals.every((n, i) => i % 3 !== 0 || n === 0)).toBe(
     true,
   );
+});
+
+it("keeps the Standard warehouse block within its original triangle budget", () => {
+  const body = getCityBuildingsModel(warehouse, "standard").parts[0].mesh;
+  expect(body.positions.length / 9).toBeLessThanOrEqual(168);
 });
