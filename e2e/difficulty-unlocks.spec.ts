@@ -149,6 +149,14 @@ for (const theme of ["dark"] as const) {
     const easy = picker.getByRole("button", { name: "Easy", exact: true });
     await expect(easy).toHaveAttribute("aria-disabled", "false");
     await expect(easy).toHaveText("Easy");
+    // The translucent border also picks up the surface painted beneath it.
+    const edge = (element: Element) => {
+      const style = getComputedStyle(element);
+      return [style.borderTopColor, style.backgroundColor];
+    };
+    await expect
+      .poll(() => expert.evaluate(edge))
+      .toEqual(await easy.evaluate(edge));
     await easy.click();
     await expect(easy).toHaveAttribute("aria-pressed", "true");
     await expect(hint).toContainText("on Easy to unlock Medium");
