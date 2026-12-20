@@ -122,12 +122,16 @@ describe("ending a scenario from inside the reducer", () => {
       expect(victory?.scoreVersion).toBe(scoreVersion);
       expect(parseSavedRunResult(victory)).not.toBeNull();
       expect(credit).toHaveBeenCalledWith(scenarioId);
-      if (publishes)
-        expect(submit).toHaveBeenCalledWith(
-          expect.objectContaining({ scenarioId, scoreVersion }),
-          expect.any(Function),
-        );
-      else expect(submit).not.toHaveBeenCalled();
+      expect(submit.mock.calls).toEqual(
+        publishes
+          ? [
+              [
+                expect.objectContaining({ scenarioId, scoreVersion }),
+                expect.any(Function),
+              ],
+            ]
+          : [],
+      );
     },
   );
 
