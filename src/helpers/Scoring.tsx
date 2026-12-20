@@ -1,3 +1,4 @@
+import { scoreVersionForScenario } from "./ScoreVersion";
 import { CurrencyType, USD_CURRENCY } from "./Currency";
 import {
   formatMoneyConcise,
@@ -7,11 +8,26 @@ import {
 import { getRateInflationIndex } from "../data/Economy";
 import {
   MonthlyHistoryType,
+  BestScoreType,
   LegacyScoreCategoryType,
   ScenarioType,
   ScoreBreakdownType,
   ScoreCategoryType,
 } from "../Types";
+
+export function competitiveBestKey(scenarioId: number): string {
+  return `v${scoreVersionForScenario(scenarioId)}:${scenarioId}`;
+}
+export function competitiveBest(
+  bests: Record<string, BestScoreType> | undefined,
+  scenarioId: number,
+): BestScoreType | undefined {
+  const best = bests?.[competitiveBestKey(scenarioId)];
+  return best?.scoreVersion === scoreVersionForScenario(scenarioId) &&
+    Number.isFinite(best.score)
+    ? best
+    : undefined;
+}
 
 // Current category headings and original labels for recorded historical results.
 export const SCORE_LABELS: Record<

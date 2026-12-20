@@ -135,8 +135,14 @@ test("the packaged mod parser loads, validates and digests without checkout depe
     const assert = require("node:assert/strict");
     const { ModStore } = require("./electron/mods.cjs");
     const { validateScore } = require("./electron/leaderboard-selection.cjs");
-    const score = { scenarioId: 116, scoreVersion: 3, score: 95, outcome: "completed", difficulty: "CEO", challengeId: "score-season" };
+    const score = { scenarioId: 111, scoreVersion: 3, score: 95, outcome: "completed", difficulty: "CEO", challengeId: "score-season" };
     assert.deepEqual(validateScore(score), score);
+    const advanced = { ...score, scenarioId: 116 };
+    assert.deepEqual(validateScore(advanced), advanced);
+    for (const scoreVersion of [undefined, 2])
+      assert.equal(validateScore({ ...advanced, scoreVersion }).scoreVersion, scoreVersion);
+    assert.throws(() => validateScore({ ...advanced, scoreVersion: 4 }), /Invalid leaderboard/);
+    assert.throws(() => validateScore({ ...score, scenarioId: 101 }), /Invalid leaderboard/);
     const { LocalCoopSaveStore } = require("./electron/local-coop-storage.cjs");
     assert.equal(typeof LocalCoopSaveStore, "function");
     const codec = require("./electron/coop-codec.cjs");
@@ -206,6 +212,7 @@ test("the packaged mod parser loads, validates and digests without checkout depe
       "RuleIdentity.js",
       "ScenarioText.js",
       "ScoreSeason.js",
+      "ScoreVersion.js",
     ]) {
       const filename = path.join(directory, "src", "helpers", dependency);
       const original = fs.readFileSync(filename);

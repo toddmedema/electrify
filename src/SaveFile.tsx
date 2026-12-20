@@ -34,4 +34,6 @@ export function downloadSaveRecovery(id: string, raw: unknown): void {
   downloadJson(`electrify-recovery-${fragment || "save"}.json`, raw);
 }
 
+export { downloadJson };
+
 export const MAX_SAVE_FILE_BYTES = 8 * 1024 * 1024;

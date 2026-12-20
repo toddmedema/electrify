@@ -4,6 +4,12 @@ import path from "path";
 const theme = "dark";
 
 async function expectPageLayout(page: Page, title: string) {
+  // A page opened from the in-game menu can re-mount while it settles, leaving a box measured a
+  // moment earlier detached. Measure again until the page holds still.
+  await expect(() => measurePageLayout(page, title)).toPass();
+}
+
+async function measurePageLayout(page: Page, title: string) {
   const frame = page.locator(".base_main:not([inert]) > .screenPage");
   await expect(frame.locator(".screenHeaderTitle")).toHaveText(title);
   const header = frame.locator(".screenHeader");
@@ -142,6 +148,8 @@ test.describe(() => {
         .getByRole("button", { name: "View Custom Game details" })
         .click();
       await expectPageLayout(page, "Custom setup");
+      // The outgoing catalogue still has a header during the page transition.
+      await expect(page.locator(".screenPage")).toHaveCount(1);
       const start = page.locator("#topbar").getByRole("button", {
         name: "Start",
         exact: true,

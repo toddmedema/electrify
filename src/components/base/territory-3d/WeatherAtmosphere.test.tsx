@@ -163,6 +163,7 @@ it("blends broken cloud, overcast and mixed precipitation on the same drift laye
   const sky = (cloud: number, rain = 0, snowfall = 0) => (
     <WeatherAtmosphere
       motion={{ allowed: false, rate: 1 }}
+      highQuality
       weather={{ cloud, rain, snowfall, wind: 0, waterLevel: 0, snowpack: 0 }}
     />
   );
@@ -193,6 +194,34 @@ it("blends broken cloud, overcast and mixed precipitation on the same drift laye
   rerender(sky(1, 0, 0.7));
   expect(opacity("snow")).toBeGreaterThan(opacity("banks"));
   expect(opacity("rain")).toBe(0);
+});
+
+it("uses lighting alone for Low overcast and keeps storm cues", () => {
+  const sky = (rain: number) => (
+    <WeatherAtmosphere
+      motion={{ allowed: true, rate: 1 }}
+      weather={{
+        cloud: 1,
+        rain,
+        snowfall: 0,
+        wind: 0,
+        waterLevel: 0,
+        snowpack: 0,
+      }}
+    />
+  );
+  const { container, rerender } = render(sky(0));
+  /* eslint-disable testing-library/no-container, testing-library/no-node-access */
+  expect(container.querySelector(".mapWeatherClouds")).toBeNull();
+  expect(container.firstChild).toHaveAttribute("data-weather-clear");
+  rerender(sky(0.8));
+  expect(container.querySelector(".mapWeatherClouds")).toBeNull();
+  expect(container.firstChild).not.toHaveAttribute("data-weather-clear");
+  expect(container.querySelector(".mapWeatherRain")).toHaveAttribute(
+    "data-weather-visible",
+    "true",
+  );
+  /* eslint-enable testing-library/no-container, testing-library/no-node-access */
 });
 
 it("skips the atmosphere only when every Low layer is clear", () => {

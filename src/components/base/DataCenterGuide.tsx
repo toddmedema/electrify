@@ -238,7 +238,6 @@ export default function DataCenterGuide() {
         data-data-center-guide="true"
         fullWidth
         maxWidth="sm"
-        slotProps={{ paper: { sx: { backgroundImage: "none" } } }}
       >
         <DialogTitle id="data-center-guide-title">
           New to Electrify?

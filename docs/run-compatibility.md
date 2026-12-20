@@ -95,18 +95,33 @@ rounded supply and blackout points into Service, omit investor customer points,
 and rank only completed missions.
 
 New solo runs save their start season. Old saves without a stamp use the frozen
-pre-cutover seasons defined in `src/helpers/ScoreSeason.js`, not the active selector.
+pre-cutover seasons in `src/helpers/ScoreVersion.js`, not the active selector.
 Runs from a previous season can still finish and earn completion credit, but
 cannot post to, rank on, or set a best on the new board. Historic scores and
 bests stay in place. Profile bests use `v<version>:<scenarioId>` keys.
 
-When a scenario changes enough that scores are no longer comparable, advance
-only its active season in `src/helpers/ScoreSeason.js`. The completed-save and
-native validators read the same policy. Do not change the pre-stamp defaults.
-Deploy the corresponding Firestore write rule before the client starts the season. Firebase reads filter by the
-active version and completed outcome; existing indexes serve all seasons.
-Firestore accepts v3 integer scores for 108, 111 and 116. Old clients can
-still submit v2 or unversioned scores.
+When a scenario changes enough that scores are no longer comparable, coordinate
+the Firestore rollout with client activation. Update `supportedFormula` in
+`firebase/firestore.rules` for that scenario and season. Add emulator cases
+for denied early writes and successful eligible writes at activation, then run
+`npm run test:rules`.
+Deploy and verify the rule before activating the season in the client. The
+deployed rule must keep the board closed until the agreed opening.
+
+In the client, advance only the scenario’s entry in `newerSeasons` in
+`src/helpers/ScoreSeason.js`. Use consecutive versions because completed saves
+and native submissions accept every version from 1 through the active season.
+Leave `src/helpers/ScoreVersion.js` frozen.
+It supplies unstamped defaults and participates in the simulation fingerprint.
+
+Moving the shared download, sender and library helpers into separate files
+changes the co-op identity once. Future leaderboard-only season changes leave
+both the official and co-op identities intact.
+
+Firebase reads filter by the active version and completed outcome. Existing
+indexes serve all seasons. Firestore accepts v3 integer scores for 108 and 111.
+Scenario 116 opens v3 when the release goes live. Old clients can still submit
+v2 or unversioned scores.
 
 Steam uses the physical board namespace computed for release source `ee3dfea2`
 for the pre-cutover seasons. Future seasons use a fixed namespace distinct by

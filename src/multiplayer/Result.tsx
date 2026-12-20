@@ -95,7 +95,9 @@ export default function CoopResult({
       {complete ? (
         <MatchResultTitle results={results} />
       ) : (
-        <DialogTitle id="coop-result-title">{title}</DialogTitle>
+        <DialogTitle id="coop-result-title" data-outcome={ending?.outcome}>
+          {title}
+        </DialogTitle>
       )}
       <DialogContent>
         {!complete && message && (

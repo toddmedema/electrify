@@ -1059,6 +1059,35 @@ test("terrain reserves the structure footprint and unknown operation stays still
     }),
   ).toBe("gas");
 });
+test.each([50, 500])(
+  "Low uses fewer conductor triangles with the same overhead route from 50 MW to %i MW wind",
+  (endMW) => {
+    const views = [50e6, endMW * 1e6].map((peakW, q): TerritoryTileView => ({
+      ...view(q),
+      facility: { name: "Wind", fuel: "Wind", peakW, yearsToBuildLeft: 0 },
+    }));
+    const tiles = views.map(({ tile }) => tile);
+    const wires = hexWires(tiles, () => true);
+
+    const line = (graphicsQuality: "standard" | "high") =>
+      new SceneBuilder({
+        terrain: getTerrainModel,
+        structure: getStructureModel,
+        graphicsQuality,
+      })
+        .build(views, tiles, wires, 0, "run")
+        .find(({ id }) => id === "wires:0")!.model;
+    const low = line("standard");
+    const high = line("high");
+    const [connection] = high.connections!;
+    expect(connection.start[1] === connection.end[1]).toBe(endMW === 50);
+    expect(low.connections).toEqual(high.connections);
+    expect(low.parts[0].mesh.positions.length).toBeLessThan(
+      high.parts[0].mesh.positions.length,
+    );
+  },
+);
+
 test("conductors use elevated real terminals and retain mesh identity across unrelated ticks", () => {
   const views = [view(), view(1)],
     tiles = views.map((item) => item.tile);
@@ -2784,13 +2813,15 @@ test.each([
 
 test("Taipei infill keeps the neighboring building lots clear", () => {
   const { site, scene } = landmarkScene("Taipei");
-  const { positions } = scene
+  const { positions, normals } = scene
     .find((part) => part.id === "city-buildings:" + site.tile.id)!
     .model.parts.find((p) => p.castsShadow === false && !p.material)!.mesh;
-  // Each paved foundation is a box of twelve triangles.
+  // Each paved foundation has one upward quad, regardless of hidden faces.
+  const tops = positions.filter((_, i) => normals[i - (i % 3) + 1] > 0.99);
+  expect(tops.length % 18).toBe(0);
   const lots: ReturnType<typeof cityProjectBounds>[] = [];
-  for (let i = 0; i < positions.length; i += 108) {
-    const vertices = positions.slice(i, i + 108);
+  for (let i = 0; i < tops.length; i += 18) {
+    const vertices = tops.slice(i, i + 18);
     const x = vertices.filter((_, j) => j % 3 === 0),
       z = vertices.filter((_, j) => j % 3 === 2);
     const west = Math.min(...x),

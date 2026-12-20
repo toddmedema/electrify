@@ -1,8 +1,9 @@
-// Freeze the seasons already active before saves began recording their start season.
-function initialScoreVersionForScenario(scenarioId) {
-  return scenarioId === 108 || scenarioId === 111 ? 3 : 2;
-}
+const {
+  scoreVersionForScenario: initialScoreVersionForScenario,
+} = require("./ScoreVersion");
 
+// The frozen ScoreVersion module describes the pre-cutover boards. New seasons
+// are selected only by ranking code, outside the shared simulation runtime.
 // Across the Valley opens with McNeil biomass instead of combined-cycle gas.
 const newerSeasons = { 116: 3 };
 

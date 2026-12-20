@@ -102,6 +102,25 @@ test("the match result adds both scores and explains which company lost and why"
   expect(screen.getByText("The company ran out of money.")).toBeVisible();
 });
 
+// The stylesheet picks gold or red result lighting from `data-outcome`.
+test("a finished match takes its lighting from the team result", () => {
+  show();
+  expect(
+    screen.getByRole("heading", { name: "Match complete" }),
+  ).toHaveAttribute("data-outcome", "mixed");
+});
+
+test("a company that retired early takes its lighting from its own ending", () => {
+  show({
+    complete: false,
+    ending: { outcome: "bankrupt", title: "Bankrupt!", month: 3 },
+  });
+  expect(screen.getByRole("heading", { name: "Bankrupt!" })).toHaveAttribute(
+    "data-outcome",
+    "bankrupt",
+  );
+});
+
 test("a guest waits for the host to choose the next game", () => {
   show({ host: false, hostName: "Ada", selfId: "grace" });
   expect(screen.getByRole("status")).toHaveTextContent(
