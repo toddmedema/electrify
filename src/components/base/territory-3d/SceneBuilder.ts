@@ -107,6 +107,7 @@ function reservoirLevel(view: TerritoryTileView) {
 }
 
 export interface ModelFactories {
+  sites?: ReadonlyMap<string, import("./Landmarks").Site>;
   graphicsQuality?: TerrainModelOptions["graphicsQuality"];
   terrain: (terrain: TerrainType, options?: TerrainModelOptions) => MapModel;
   structure: (
@@ -325,7 +326,7 @@ export class SceneBuilder {
       this.terrainAt = new Map(
         allTiles.map(({ q, r, terrain }) => [`${q},${r}`, terrain]),
       );
-      this.landmarks = mapLandmarks(allTiles);
+      this.landmarks = mapLandmarks(allTiles, this.factories.sites);
       this.cityTiles = new Set(
         allTiles.filter(isCityTerrain).map(({ q, r }) => `${q},${r}`),
       );

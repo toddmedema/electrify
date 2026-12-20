@@ -1,7 +1,8 @@
-import { landmark } from "./LandmarkModel";
-import { MeshBuilder } from "./MeshBuilder";
-import { rgb } from "./Palette";
-import type { MapModel, Vec3 } from "./Types";
+import { landmark } from "../LandmarkModel";
+import { MeshBuilder } from "../MeshBuilder";
+import { site } from "../Landmarks";
+import { rgb } from "../Palette";
+import type { MapModel, Vec3 } from "../Types";
 
 const chalk = rgb("#fff5df");
 const slate = rgb("#364659");
@@ -9,77 +10,17 @@ const grass = rgb("#83bd66");
 const brick = rgb("#b85132");
 const timber = rgb("#673928");
 const paving = rgb("#d6c9ae");
-
 function tree(scene: MeshBuilder, x: number, z: number, y = 0) {
   scene.cylinder([x, y, z], 0.012, 0.01, 0.08, timber);
   scene.cylinder([x, y + 0.046, z], 0.048, 0.028, 0.085, rgb("#357a51"));
 }
 
-export function Durban(): MapModel {
-  const scene = new MeshBuilder();
-  scene.cylinder([0, 0, 0], 0.456, 0.448, 0.019, paving, 24);
-  // Concentric sections of the stadium bowl, from turf up to the fabric canopy.
-  const rings = [
-    [0.233, 0.147, 0.025, grass],
-    [0.295, 0.206, 0.136, rgb("#1897a2")],
-    [0.385, 0.28, 0.165, slate],
-    [0.368, 0.27, 0.019, rgb("#93a9ad")],
-    [0.251, 0.166, 0.195, rgb("#e8f5ff")],
-  ] as const;
-  for (let i = 0; i < 24; i++) {
-    const point = (ring: number, step: number): Vec3 => {
-      const [x, z, y] = rings[ring];
-      const angle = (step * Math.PI) / 12;
-      return [Math.cos(angle) * x, y, Math.sin(angle) * z];
-    };
-    scene.triangle([0, 0.025, 0], point(0, i + 1), point(0, i), grass);
-    for (let j = 1; j < rings.length; j++) {
-      // The facade descends from the rim, but the roof faces upward.
-      const [a, b] = j === 4 ? [4, 2] : [j - 1, j];
-      scene.quad(
-        point(a, i),
-        point(a, i + 1),
-        point(b, i + 1),
-        point(b, i),
-        rings[j][3],
-      );
-    }
-    scene.beam(point(3, i), point(2, i), 0.009, chalk);
-  }
-  scene.box([0, 0.027, 0], [0.008, 0.003, 0.245], chalk);
-  for (const side of [-1, 1]) {
-    scene.box([side * 0.173, 0.04, 0], [0.012, 0.031, 0.068], chalk);
-    tree(scene, side * 0.18, 0.345, 0.018);
-    tree(scene, side * 0.28, 0.275, 0.018);
-  }
+const limestone = rgb("#e8dfc8");
+const snow = rgb("#f5fbff");
+const darkSlate = rgb("#364a62");
+const light = [0.1, 0, 0] as const;
 
-  // The arch splits into two legs at the south entrance.
-  const arch = (i: number, side: number): Vec3 => {
-    const t = i / 10;
-    return [
-      t * 0.423,
-      0.021 + 0.428 * (1 - t * t),
-      side * Math.max(0, t - 0.2) * 0.158,
-    ];
-  };
-  for (let i = -10; i < 10; i++) {
-    scene.beam(arch(i, 1), arch(i + 1, 1), 0.023, chalk, 6);
-    if (i >= 2) scene.beam(arch(i, -1), arch(i + 1, -1), 0.023, chalk, 6);
-    if (i % 2 === 0 && Math.abs(i) <= 6) {
-      for (const side of [-1, 1]) {
-        scene.beam(
-          arch(i, side),
-          [i * 0.042, 0.175, side * 0.23 * Math.sqrt(1 - (i * i) / 60)],
-          0.004,
-          chalk,
-        );
-      }
-    }
-  }
-  return landmark("Durban", 0.472, scene);
-}
-
-export function Amsterdam(): MapModel {
+function Amsterdam(): MapModel {
   const scene = new MeshBuilder();
   // The map supplies the water. Only the mill yard and quay occupy the bank.
   scene.groundedBox([-0.048, 0.025, -0.04], [0.39, 0.32], grass);
@@ -110,8 +51,7 @@ export function Amsterdam(): MapModel {
   scene.box([-0.048, 0.394, 0.111], [0.04, 0.04, 0.018], chalk);
   return landmark("Amsterdam", 0.65, scene);
 }
-
-export function Zagreb(): MapModel {
+function Zagreb(): MapModel {
   const scene = new MeshBuilder();
   const blue = rgb("#1473da");
   // A stepped masonry cutting, with terraced paths climbing beside the tracks.
@@ -153,3 +93,56 @@ export function Zagreb(): MapModel {
   scene.groundedBox([0, 0.031, 0.347], [0.348, 0.091], paving);
   return landmark("Zagreb", 0.512, scene);
 }
+function Hamburg(): MapModel {
+  const body = new MeshBuilder(),
+    lamps = new MeshBuilder();
+
+  body.groundedBox([0, 0.045, -0.043], [0.584, 0.305], rgb("#a18b79"));
+  body.box([0, 0.05, -0.043], [0.66, 0.016, 0.41], limestone);
+  body.groundedBox([0, 0.172, -0.05], [0.554, 0.271], rgb("#af4f38"));
+  for (const y of [0.094, 0.141]) {
+    for (let i = -5; i <= 5; i++)
+      body.box([i * 0.048, y, 0.086], [0.024, 0.021, 0.006], darkSlate);
+  }
+  lamps.box([0, 0.182, -0.05], [0.529, 0.019, 0.249], light);
+  // A continuous scalloped parapet with different crests on the river and city faces.
+  const front = [
+    0.464, 0.371, 0.328, 0.315, 0.328, 0.368, 0.325, 0.306, 0.313, 0.34, 0.405,
+  ];
+  const back = [
+    0.38, 0.336, 0.325, 0.353, 0.414, 0.357, 0.332, 0.326, 0.348, 0.392, 0.475,
+  ];
+  const pane = rgb("#5694b8"),
+    sky = rgb("#bdedf5");
+  const rim = (i: number, rear: boolean): Vec3 => [
+    (i - 5) * 0.056,
+    rear ? back[i] : front[i],
+    rear ? -0.19 : 0.09,
+  ];
+  const sill = ([x, , z]: Vec3): Vec3 => [x, 0.192, z];
+  const wall = (a: Vec3, b: Vec3) => {
+    body.quad(sill(a), sill(b), b, a, pane, pane, sky, sky);
+    body.beam(a, b, 0.009, snow);
+    body.beam(sill(a), a, 0.004, limestone);
+  };
+  for (let i = 0; i < front.length - 1; i++) {
+    const a = rim(i, false),
+      b = rim(i + 1, false),
+      c = rim(i + 1, true),
+      d = rim(i, true);
+    wall(a, b);
+    wall(c, d);
+    body.quad(a, b, c, d, snow);
+  }
+  wall(rim(0, true), rim(0, false));
+  wall(rim(10, false), rim(10, true));
+  for (const y of [0.222, 0.26, 0.295])
+    body.box([0, y, 0.091], [0.56, 0.007, 0.005], sky);
+  return landmark("Hamburg", 0.485, body, lamps);
+}
+const models = [
+  site("Amsterdam", "lake", [1, 0], Amsterdam),
+  site("Zagreb", "upland", [1, -1], Zagreb),
+  site("Hamburg", "river", [-1, 0], Hamburg),
+];
+export default models;

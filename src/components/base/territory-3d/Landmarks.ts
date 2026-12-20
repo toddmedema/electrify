@@ -6,21 +6,26 @@ import { isDryRiverLot, riverProjectPlacement } from "./CityRiverBank";
 import { cityProjectBounds, LANDMARK_PARCEL_RADIUS } from "./CityStreets";
 import { MeshBuilder } from "./MeshBuilder";
 import { goldenGate } from "./GoldenGate";
-import { Amsterdam, Durban, Zagreb } from "./PublicLandmarks";
-import { CAMountains, Hamburg, Toronto } from "./WaterfrontLandmarks";
-import { Brasilia, Doha, Vientiane, Xian } from "./CivicLandmarks";
 import type { MapModel } from "./Types";
 
 // These are preferred sites relative to the city, never instructions to change
 // the board. Skip incompatible geography rather than inventing a shoreline.
-type Setting = "block" | "coast" | "river" | "lake" | "upland" | "plains";
-interface Site {
+type Setting =
+  | "block"
+  | "coast"
+  | "river"
+  | "lake"
+  | "upland"
+  | "plains"
+  | "forest"
+  | "offshore";
+export interface Site {
   locationId: string;
   offset: readonly [number, number];
   setting: Setting;
   build: () => MapModel;
 }
-function site(
+export function site(
   locationId: string,
   setting: Setting,
   offset: Site["offset"],
@@ -29,19 +34,6 @@ function site(
 ): [string, Site] {
   return [city, { locationId, setting, offset, build }];
 }
-
-export const landmarkSites: ReadonlyMap<string, Site> = new Map([
-  site("Durban", "block", [-1, 0], Durban),
-  site("Amsterdam", "lake", [1, 0], Amsterdam),
-  site("Zagreb", "upland", [1, -1], Zagreb),
-  site("CAMountains", "upland", [0, 1], CAMountains, "Echo Summit"),
-  site("Hamburg", "river", [-1, 0], Hamburg),
-  site("Toronto", "block", [-1, 0], Toronto),
-  site("Brasilia", "block", [0, 1], Brasilia),
-  site("Xian", "block", [-1, 1], Xian, "Xi'an"),
-  site("Doha", "coast", [0, -1], Doha),
-  site("Vientiane", "plains", [1, -1], Vientiane),
-]);
 
 function compatible(
   setting: Setting,
@@ -59,6 +51,12 @@ function compatible(
       );
     case "upland":
       return terrain === "hills" || terrain === "mountain";
+    case "offshore":
+      return (
+        terrain === "ocean" && HEX_NEIGHBORS.some((o) => neighborAt(o)?.city)
+      );
+    case "forest":
+      return terrain === "forest";
     case "plains":
       return terrain === "plains";
     case "coast":
@@ -110,13 +108,16 @@ function buildSite(site: Site) {
   };
 }
 
-const models = new Map<Site, MapModel>();
-export function mapLandmarks(tiles: readonly TerritoryTileDefinition[]) {
+const models = new WeakMap<Site, MapModel>();
+export function mapLandmarks(
+  tiles: readonly TerritoryTileDefinition[],
+  landmarkSites?: ReadonlyMap<string, Site>,
+) {
   const landmarks = new Map<string, MapModel>();
   const crossing = goldenGateCrossing(tiles);
   if (crossing) landmarks.set(crossing.water, goldenGate());
   for (const { city, q, r } of tiles) {
-    const site = city?.name && landmarkSites.get(city.name);
+    const site = city?.name && landmarkSites?.get(city.name);
     if (!site) continue;
     const [dq, dr] = site.offset;
     const tile = tiles.find((t) => t.q === q + dq && t.r === r + dr);

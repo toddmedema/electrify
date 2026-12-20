@@ -1,6 +1,17 @@
 import type { MapInstance } from "./Types";
 import type { CityGrowthSector } from "../../../helpers/CityDemand";
-import { landmarkSites, mapLandmarks } from "./Landmarks";
+import fs from "fs";
+import { district } from "./Architecture";
+import { regions } from "./regions";
+import { regionsFor } from "./RegionalSites";
+import EuropeModels from "./regions/EuropeModels";
+import NorthAmericaModels from "./regions/NorthAmericaModels";
+import SouthAmericaModels from "./regions/SouthAmericaModels";
+import AfricaModels from "./regions/AfricaModels";
+import EastAsiaModels from "./regions/EastAsiaModels";
+import SoutheastAsiaModels from "./regions/SoutheastAsiaModels";
+import MiddleEastModels from "./regions/MiddleEastModels";
+import { mapLandmarks } from "./Landmarks";
 import { CUSTOM_SCENARIO_ID, SCENARIOS } from "../../../data/Scenarios";
 import { STORAGE } from "../../../data/Facilities";
 import { createGame } from "../../../testing/Simulator";
@@ -8,7 +19,11 @@ import {
   COOP_TEST_SPEC,
   coopSeats,
 } from "../../../testing/MultiplayerFixtures";
-import { getSimLocation, loadSimData } from "../../../testing/SimData";
+import {
+  getSimLocation,
+  loadSimData,
+  simLocationIds,
+} from "../../../testing/SimData";
 import { multiplayerTerritoryViews } from "../../../helpers/MultiplayerTerritory";
 import { newMatchSpec } from "../../../multiplayer/WorkerProtocol";
 import { createWorld, roomView } from "../../../multiplayer/World";
@@ -139,6 +154,37 @@ test("spans the ocean between San Francisco and Marin without obscuring a plant"
   ).not.toContain("golden-gate");
 });
 
+const customModels = new Map(
+  Object.entries({
+    EuropeModels,
+    NorthAmericaModels,
+    SouthAmericaModels,
+    AfricaModels,
+    EastAsiaModels,
+    SoutheastAsiaModels,
+    MiddleEastModels,
+  }),
+);
+const entries = Object.entries(regions).flatMap(([region, cities]) => {
+  const sites =
+    customModels.get(region) ??
+    district(
+      JSON.parse(
+        fs.readFileSync("public/landmarks/" + region + ".json", "utf8"),
+      ),
+    );
+  test(region + " routes every board to its own landmark pack", () => {
+    expect(sites.map(([name]) => name).sort()).toEqual([...cities].sort());
+  });
+  return sites;
+});
+const landmarkSites = new Map(entries);
+test("covers the playable catalog once, plus the dedicated Golden Gate crossing", () => {
+  expect(
+    [...entries.map(([, entry]) => entry.locationId), "SF"].sort(),
+  ).toEqual(simLocationIds().sort());
+  expect(landmarkSites.size).toBe(entries.length);
+});
 const registeredSites = [...landmarkSites.values()];
 function landmarkScene(locationId: string) {
   const scenario = {
@@ -151,6 +197,7 @@ function landmarkScene(locationId: string) {
     createGame({ scenarioId: CUSTOM_SCENARIO_ID, scenario, seed: 12345 }),
   );
   const builder = new SceneBuilder({
+    sites: landmarkSites,
     terrain: getTerrainModel,
     structure: getStructureModel,
   });
@@ -167,13 +214,17 @@ function landmarkScene(locationId: string) {
 }
 
 test.each(registeredSites)(
-  "places a single $locationId landmark on dry ground without a plant",
+  "places a single $locationId landmark on compatible terrain without a plant",
   ({ locationId, setting }) => {
-    const { landmarks, site } = landmarkScene(locationId);
+    const { landmarks, site, views } = landmarkScene(locationId);
+    const pack = regionsFor(views.map((v) => v.tile));
+    expect(regions[pack]).toContain(
+      views.find((v) => v.tile.city)?.tile.city?.name,
+    );
     expect(landmarks.map((i) => i.model.key)).toEqual([locationId]);
     expect(site.facility).toBeUndefined();
     expect(["river", "lake", "ocean"].includes(site.tile.terrain)).toBe(
-      setting === "river" || setting === "lake",
+      setting === "river" || setting === "lake" || setting === "offshore",
     );
     // Opaque architecture must draw after ground borders and selection rings.
     expect(
@@ -206,7 +257,7 @@ test.each(
       const cut = views.map(({ tile }) =>
         (tile === site.tile) === closeSite ? { ...tile, waterMask: 0 } : tile,
       );
-      expect(mapLandmarks(cut).has(site.tile.id)).toBe(false);
+      expect(mapLandmarks(cut, landmarkSites).has(site.tile.id)).toBe(false);
     }
     expect(
       ground.parts.some(
@@ -241,7 +292,9 @@ test.each(
     const flattened = isolated.map((t) =>
       t === site.tile ? t : { ...t, terrain: "plains" as const },
     );
-    expect(mapLandmarks(flattened).has(site.tile.id)).toBe(false);
+    expect(mapLandmarks(flattened, landmarkSites).has(site.tile.id)).toBe(
+      false,
+    );
   },
 );
 

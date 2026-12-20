@@ -1,10 +1,10 @@
-# Landmark tile ideas beyond San Francisco
+# Landmark tiles
 
-One visual concept per other location in the weather catalog. The first ten modeled locations are Amsterdam, Brasilia, Doha, Durban, Echo Summit, Hamburg, Toronto, Vientiane, Xi’an and Zagreb. Each scene fits one hex near downtown. The other entries are proposals. Check exact placement and terrain before modeling, especially for sites outside the city center. Industrial landmarks can depict historic equipment without implying a working plant or adding generating capacity.
+Each of the 286 playable maps has one landmark on the seeded starting board. The Golden Gate has its own crossing rule. Ten custom models cover Amsterdam, Brasília, Doha, Durban, Echo Summit, Hamburg, Toronto, Vientiane, Xi’an and Zagreb. The remaining 275 sites use regional data. The architecture is stylized and placement is approximate at this map scale. Industrial scenery adds no generating capacity.
 
 ## Adding a batch
 
-Choose a site on the actual game board before drawing the model. Inspect the city center, the proposed hex and its six neighbors in `regionalMapViews`. Record the weather ID, axial offset from the city, setting and mesh builder in [landmarkSites](../src/components/base/territory-3d/Landmarks.ts). Supply the displayed city name when it differs from the ID. The offset stays fixed as the player expands. A facility or connection takes priority. If the board lacks the required terrain, the game leaves the site alone.
+Choose a site on the actual game board before drawing the model. Inspect the city center, the proposed hex and its six neighbors in `regionalMapViews`. Register the displayed city name in the [region index](../src/components/base/territory-3d/regions/index.ts) and append its blueprint to the corresponding [asset](../public/landmarks). The offset stays fixed as the player expands. A facility or connection takes priority. If the board lacks the required terrain, the game leaves the site alone.
 
 | Setting              | What the map provides                                              | What to model                                                                                                                |
 | -------------------- | ------------------------------------------------------------------ | ---------------------------------------------------------------------------------------------------------------------------- |
@@ -17,342 +17,342 @@ A contained reflecting pool or raised reservoir can belong to a model. A channel
 
 Run `npm run test:once -- SceneBuilder.test CityRiverBank.test CityStreets.test`. Every registered site gets a seeded scene test. Check a wider screenshot with adjacent tiles visible at normal and close zoom. Look for interrupted streets, roofs covering nearby buildings, water ending at a seam, and visible terrain changes when an occupied site returns to ordinary use. Review these images in small batches before shipping more locations. Check the production bundle as the catalog grows.
 
-## North America
+## Regional assets
 
-| Map                               | Tile concept                                                                                          |
-| --------------------------------- | ----------------------------------------------------------------------------------------------------- |
-| Albuquerque, NM                   | Balloon field with a glowing striped envelope                                                         |
-| Anchorage, AK                     | Inlet wind turbine against a snowy ridge                                                              |
-| Atlanta, GA                       | Peach-shaped water tower over a rail yard                                                             |
-| Austin, TX                        | Moonlight tower with a crown of white lamps                                                           |
-| Baltimore, MD                     | Inner Harbor brick powerhouse with tall stacks                                                        |
-| Boston, MA                        | Zakim Bridge with paired white pylons                                                                 |
-| Bridgetown, Barbados              | Sugar mill tower above a cane field                                                                   |
-| Buffalo, NY                       | Niagara Falls with a powerhouse below the mist                                                        |
-| Burlington, VT                    | [McNeil station](https://www.burlingtonelectric.com/mcneil/) with a woodchip train                    |
-| Calgary, AB                       | Calgary Tower with its red observation deck                                                           |
-| Cancun, Mexico                    | Beach resort with curved solar shade sails                                                            |
-| Charlotte, NC                     | Lakefront nuclear station with two containment domes                                                  |
-| Chicago, IL                       | Willis Tower with twin white antennas                                                                 |
-| Cleveland, OH                     | Lakefront wind turbine beside a science museum                                                        |
-| Columbus, OH                      | Scioto riverfront with illuminated arch bridges                                                       |
-| Dallas, TX                        | Reunion Tower with an illuminated lattice sphere                                                      |
-| Denver, CO                        | Airport terminal with white peaks and a solar field                                                   |
-| Detroit, MI                       | Auto factory with a rooftop lightning bolt                                                            |
-| Echo Summit, CA                   | Sierra reservoir with a steep downhill penstock                                                       |
-| Fairbanks, AK                     | Aurora above an insulated district heating pipeline                                                   |
-| Fresno, CA                        | Valley irrigation canal shaded by solar panels                                                        |
-| Guadalajara, Mexico               | Cathedral with yellow twin spires                                                                     |
-| Guatemala City, Guatemala         | Forest ravine crossed by a transmission span                                                          |
-| Halifax, NS                       | Harbor star fort with a signal mast                                                                   |
-| Havana, Cuba                      | Morro lighthouse on a harbor rampart                                                                  |
-| Honolulu, HI                      | Diamond Head crater with a coastal lighthouse                                                         |
-| Houston, TX                       | Ship channel refinery with a flare stack                                                              |
-| Indianapolis, IN                  | Speedway oval with solar panels in the infield                                                        |
-| Iqaluit, NU                       | Arctic power house with bright insulated fuel tanks                                                   |
-| Jacksonville, FL                  | Blue lift bridge with raised center span                                                              |
-| Kansas City, MO                   | Union Station with illuminated arched windows                                                         |
-| Kingston, Jamaica                 | Blue Mountains coffee farm with a solar dryer                                                         |
-| Las Vegas, NV                     | [Hoover Dam](https://www.usbr.gov/lc/hooverdam/faqs/powerfaq.html) with intake towers in a red canyon |
-| Los Angeles, CA                   | Griffith Observatory with three copper domes                                                          |
-| Managua, Nicaragua                | Volcanic steam wells feeding a geothermal plant                                                       |
-| Manassas, VA                      | Data center with rooftop cooling fans and a substation                                                |
-| Memphis, TN                       | Silver pyramid on the Mississippi bank                                                                |
-| Mexico City, Mexico               | Angel of Independence on a gilded column                                                              |
-| Miami, FL                         | Art Deco hotel with pink and teal neon                                                                |
-| Milwaukee, WI                     | Art museum with white wing-like sunshades                                                             |
-| Minneapolis, MN                   | St. Anthony Falls with a mill race and turbine                                                        |
-| Monterrey, Mexico                 | Fundidora blast furnace with exposed red piping                                                       |
-| Montreal, QC                      | Biosphere’s open geodesic dome                                                                        |
-| Nashville, TN                     | Guitar-shaped solar array by the river                                                                |
-| Nassau, Bahamas                   | Striped lighthouse on a coral jetty                                                                   |
-| New Orleans, LA                   | Flood pump station with oversized outfall pipes                                                       |
-| New York, NY                      | Statue of Liberty with a glowing torch                                                                |
-| Panama City, Panama               | Canal lock with a ship between paired gates                                                           |
-| Philadelphia, PA                  | Fairmount Water Works with a riverside wheel                                                          |
-| Phoenix, AZ                       | Desert nuclear station with grouped cooling towers                                                    |
-| Pittsburgh, PA                    | Three Rivers steel mill with a glowing furnace                                                        |
-| Port-au-Prince, Haiti             | Hillside homes sharing a solar battery bank                                                           |
-| Portland, OR                      | Bonneville Dam with a stepped fish ladder                                                             |
-| Rutland, VT                       | Maple sugarhouse with a wood-fired evaporator                                                         |
-| Sacramento, CA                    | Golden Tower Bridge with a lift span                                                                  |
-| Salt Lake City, UT                | Salt evaporation ponds in pastel bands                                                                |
-| San Antonio, TX                   | River Walk with a string of warm lamps                                                                |
-| San Diego, CA                     | Curved Coronado Bridge above a naval ship                                                             |
-| San Jose, Costa Rica              | Cloud forest hydro intake with a waterfall                                                            |
-| San Juan, Puerto Rico             | El Morro fort with a round coastal sentry box                                                         |
-| San Salvador, El Salvador         | Volcano flank with geothermal steam vents                                                             |
-| Santo Domingo, Dominican Republic | Ozama River floating power plant with paired stacks                                                   |
-| Seattle, WA                       | Space Needle with a saucer observation deck                                                           |
-| St. Louis, MO                     | Gateway Arch beside the Mississippi                                                                   |
-| Tegucigalpa, Honduras             | Mountain switchbacks with solar road lights                                                           |
-| Tijuana, Mexico                   | Border crossing with twin rows of solar shade roofs                                                   |
-| Toronto, ON                       | CN Tower with a lit observation ring                                                                  |
-| Tucson, AZ                        | Solar telescope dome above a cactus ridge                                                             |
-| Vancouver, BC                     | Grouse Mountain wind turbine on a snowy ridge                                                         |
-| White River Junction, VT          | Connecticut River hydro dam beside a rail junction                                                    |
-| Winnipeg, MB                      | Red River floodway with a gated inlet                                                                 |
-| Yellowknife, NT                   | Mine headframe with a cluster of diesel generators                                                    |
+The map matches the cities on the current board and loads the corresponding JSON or custom model modules. Concurrent views reuse the same request. If a pack is unavailable, play continues with ordinary terrain. Revisiting the region retries the request.
 
-## South America
+Each row contains the weather ID, displayed city name, setting, axial offsets q and r, and an array of parts. The model uses hundredths of a hex width, positive z toward the viewer, and y measured from the base. See [Architecture.ts](../src/components/base/territory-3d/Architecture.ts) for dimensions, colors and validation. Use `forest` to leave trees around a clearing and `offshore` for isolated marine structures adjacent to a city, such as Nassau’s lighthouse. Keep water channels in map geometry.
 
-| Map                     | Tile concept                                            |
-| ----------------------- | ------------------------------------------------------- |
-| Asuncion, Paraguay      | River port with a floating fuel terminal                |
-| Belem, Brazil           | Amazon river market with blue turrets and solar awnings |
-| Bogota, Colombia        | Monserrate cable car above the city                     |
-| Brasilia, Brazil        | National Congress towers between two opposing bowls     |
-| Buenos Aires, Argentina | Obelisk amid streams of avenue lights                   |
-| Caracas, Venezuela      | Ávila cable car on a lush ridge                         |
-| Cordoba, Argentina      | Sierras dam with a flared spillway                      |
-| Fortaleza, Brazil       | White wind turbines among coastal dunes                 |
-| Georgetown, Guyana      | Demerara floating bridge with a retractable span        |
-| Guayaquil, Ecuador      | Santa Ana hill with painted houses and a beacon         |
-| La Paz, Bolivia         | Colorful electric gondolas across a deep valley         |
-| Lima, Peru              | Pacific cliffs with a solar-lit coastal path            |
-| Manaus, Brazil          | Meeting of the Waters with dark and sandy currents      |
-| Medellin, Colombia      | Metrocable gondolas above red hillside homes            |
-| Mendoza, Argentina      | Andean vineyard with a small canal turbine              |
-| Montevideo, Uruguay     | Rambla shoreline with a wind-powered beacon             |
-| Paramaribo, Suriname    | Suriname River bridge with a steep central arch         |
-| Porto Alegre, Brazil    | Gasômetro power house with a single tall chimney        |
-| Quito, Ecuador          | TelefériQo cable cars on volcanic slopes                |
-| Recife, Brazil          | Reef breakwater with a solar navigation light           |
-| Rio de Janeiro, Brazil  | Sugarloaf Mountain with a suspended cable car           |
-| Salvador, Brazil        | Lacerda Elevator linking two city levels                |
-| Santiago, Chile         | Gran Torre Santiago against snowy peaks                 |
-| Sao Paulo, Brazil       | Octávio Frias bridge with an X-shaped pylon             |
-| Ushuaia, Argentina      | Red and white lighthouse on a rocky islet               |
+## Photo references
 
-## Europe
+The links below point to the source pages for the visual references used during modeling. Review included the surrounding hexes at seed 12345 in groups of ten, with five in the last group. No reference photography ships with the game.
 
-| Map                        | Tile concept                                                                                   |
-| -------------------------- | ---------------------------------------------------------------------------------------------- |
-| Amsterdam, Netherlands     | Windmill with broad timber sails on a lake shore                                               |
-| Athens, Greece             | Parthenon in warm light on a rocky hill                                                        |
-| Barcelona, Spain           | Sagrada Família spires with colored tips                                                       |
-| Belgrade, Serbia           | Ada Bridge with one needle-like pylon                                                          |
-| Bergen, Norway             | Fløibanen funicular climbing between painted houses                                            |
-| Berlin, Germany            | TV tower with a silver ball and striped antenna                                                |
-| Brussels, Belgium          | Atomium with connected silver spheres                                                          |
-| Bucharest, Romania         | Palace of Parliament in stepped white tiers                                                    |
-| Budapest, Hungary          | Chain Bridge with glowing stone portals                                                        |
-| Cologne, Germany           | Twin cathedral spires above the Rhine                                                          |
-| Copenhagen, Denmark        | CopenHill power plant with a green ski slope                                                   |
-| Dublin, Ireland            | Poolbeg chimneys with red and white bands                                                      |
-| Edinburgh, United Kingdom  | Castle on a dark volcanic crag                                                                 |
-| Frankfurt, Germany         | Euro sculpture ringed by golden stars                                                          |
-| Geneva, Switzerland        | Jet d’Eau fountain rising from the lake                                                        |
-| Gothenburg, Sweden         | Blue electric tram crossing a canal                                                            |
-| Hamburg, Germany           | Elbphilharmonie wave roof above a brick warehouse                                              |
-| Helsinki, Finland          | District heating plant with a striped thermal tank                                             |
-| Krakow, Poland             | Wawel hill with a riverside dragon flame                                                       |
-| Kyiv, Ukraine              | Dnipro hydro dam with a row of red gantries                                                    |
-| Lisbon, Portugal           | Yellow electric tram climbing a cobbled hill                                                   |
-| London, United Kingdom     | Battersea Power Station with four white chimneys                                               |
-| Lyon, France               | Fourvière basilica above a funicular track                                                     |
-| Madrid, Spain              | Puerta de Alcalá with five illuminated arches                                                  |
-| Manchester, United Kingdom | Brick textile mill with a steam engine flywheel                                                |
-| Marseille, France          | Notre-Dame de la Garde with a golden summit                                                    |
-| Milan, Italy               | Bosco Verticale towers with planted balconies                                                  |
-| Minsk, Belarus             | National Library with glowing faceted walls                                                    |
-| Moscow, Russia             | St. Basil’s Cathedral with patterned onion domes                                               |
-| Munich, Germany            | Olympic Park with translucent tent roofs                                                       |
-| Murmansk, Russia           | Icebreaker moored beside snowy harbor cranes                                                   |
-| Naples, Italy              | Vesuvius with a broken crater rim                                                              |
-| Oslo, Norway               | Opera House sloping into the fjord                                                             |
-| Palermo, Italy             | Teatro Massimo with a broad stone staircase                                                    |
-| Paris, France              | [Eiffel Tower](https://www.toureiffel.paris/en/the-monument/lights) with gold lattice lighting |
-| Porto, Portugal            | Dom Luís I Bridge with an electric train on top                                                |
-| Prague, Czechia            | Charles Bridge with rows of stone figures                                                      |
-| Reykjavik, Iceland         | Geothermal plant with looping silver pipes and steam                                           |
-| Riga, Latvia               | Daugava dam with a long row of spillway gates                                                  |
-| Rome, Italy                | Colosseum with tiers of glowing arches                                                         |
-| Rotterdam, Netherlands     | Port tank farm and a wind turbine on the dike                                                  |
-| Seville, Spain             | Solar tower with a bright white receiver                                                       |
-| Sofia, Bulgaria            | Gold and green domes of Alexander Nevsky Cathedral                                             |
-| St. Petersburg, Russia     | Palace Bridge opening above the Neva                                                           |
-| Stockholm, Sweden          | Waterfront district heating plant with a timber barge                                          |
-| Tallinn, Estonia           | Old town towers with red conical roofs                                                         |
-| Tromso, Norway             | Arctic Cathedral with triangular white ribs                                                    |
-| Vienna, Austria            | Spittelau waste plant with a gold globe chimney                                                |
-| Vilnius, Lithuania         | TV tower above a pine forest                                                                   |
-| Warsaw, Poland             | Palace of Culture and Science with a clock spire                                               |
-| Zagreb, Croatia            | Blue funicular car on a short steep track                                                      |
-| Zurich, Switzerland        | Lakefront electric tram beside twin church towers                                              |
+### North America
 
-## Middle East
+| Batch | Map                               | Model and reference                                                                                                                                                         | Setting  |
+| ----- | --------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | -------- |
+| 01    | Albuquerque, NM                   | [Albuquerque balloon fiesta](https://www.visitalbuquerque.org/things-to-do/)                                                                                                | block    |
+| 01    | Anchorage, AK                     | [Anchorage Fire Island wind farm](https://alaskabeacon.com/2024/09/03/in-anchorage-a-coal-inspired-startup-could-help-pave-the-path-to-wind-and-solar/)                     | block    |
+| 01    | Atlanta, GA                       | [Atlanta Bank of America Plaza](https://www.skyscrapercenter.com/building/bank-of-america-plaza/429)                                                                        | block    |
+| 01    | Austin, TX                        | [Austin moonlight tower](https://www.kut.org/life-arts/2017-01-10/a-new-documentary-illuminates-the-history-of-austins-iconic-moonlight-towers)                             | block    |
+| 01    | Baltimore, MD                     | [Baltimore Pratt Street Power Plant](https://www.loc.gov/item/md1370/)                                                                                                      | block    |
+| 01    | Boston, MA                        | [Prudential Center Boston skyscraper](https://mass.historicbuildingsct.com/?p=310)                                                                                          | block    |
+| 01    | Bridgetown, Barbados              | [Morgan Lewis windmill Barbados](https://barbadosbydrone.com/drones/morgn-lewis-windmill/)                                                                                  | upland   |
+| 01    | Buffalo, NY                       | [Buffalo New York City Hall](https://www.wkbw.com/news/local-news/buffalo/buffalo-swears-in-first-new-mayor-in-20-years-sean-ryan-takes-office-with-ambitious-agenda)       | block    |
+| 01    | Burlington, VT                    | [McNeil generating station Burlington](https://www.sevendaysvt.com/news/burlington-seeks-to-buy-out-its-mcneil-plant-partners-42068678)                                     | upland   |
+| 01    | Calgary, AB                       | [Calgary Tower](https://somanytraveltales.com/things-to-do-in-calgary/)                                                                                                     | block    |
+| 02    | Cancun, Mexico                    | [Cancun El Rey ruins pyramids](https://www.exploratoryglory.com/travel-blog/el-rey-archaeological-zone-cancun-mexico)                                                       | forest   |
+| 02    | Charlotte, NC                     | [Charlotte Duke Energy Center tower](https://www.pinterest.com/pin/meet-the-man-behind-the-duke-energy-center-lights-charlottefive--459367230720249431/)                    | block    |
+| 02    | Chicago, IL                       | [Chicago Willis Tower](https://wallpapers.com/wallpapers/willis-tower-chicago-observation-deck-zeftqrjcwh1d5dvp.html)                                                       | block    |
+| 02    | Cleveland, OH                     | [Cleveland Great Lakes Science Center wind turbine](https://greatscience.com/plan-your-visit)                                                                               | block    |
+| 02    | Columbus, OH                      | [Columbus LeVeque tower](https://www.zillow.com/homedetails/50-W-Broad-St-UNIT-3502-Columbus-OH-43215/247455588_zpid/)                                                      | block    |
+| 02    | Dallas, TX                        | [Dallas Reunion tower](https://www.wallstreetoasis.com/forum/private-equity/what-does-the-private-equity-environment-of-dallas-look-like)                                   | block    |
+| 02    | Denver, CO                        | [Denver airport white tent terminal](https://www.itmedia.co.jp/style/articles/1404/11/news005.html)                                                                         | block    |
+| 02    | Detroit, MI                       | [Detroit Renaissance Center skyline](https://visitdetroit.com/media/press-releases/mmgy-global-selected-as-agency-of-record-by-visit-detroit/)                              | block    |
+| 02    | Fairbanks, AK                     | [Immaculate Conception Church](https://www.tripadvisor.es/Attraction_Review-g60826-d12946873-Reviews-Immaculate_Conception_Parish-Fairbanks_Alaska.html)                    | plains   |
+| 02    | Fresno, CA                        | [Fresno water tower](https://www.gribblenation.org/2018/04/old-fresno-water-tower.html)                                                                                     | block    |
+| 03    | Guadalajara, Mexico               | [Guadalajara Cathedral Mexico](https://revisionesgdl.com/2021/08/11/los-5-templos-mas-antiguos-de-guadalajara/)                                                             | block    |
+| 03    | Guatemala City, Guatemala         | [Guatemala City Torre del Reformador](https://www.flickr.com/photos/184442015%40N04/52474315104/)                                                                           | block    |
+| 03    | Halifax, NS                       | [Halifax Old Town Clock](https://www.ferries.ca/stories/24-hours-in-halifax-nova-scotia)                                                                                    | block    |
+| 03    | Havana, Cuba                      | [Havana Morro lighthouse](https://tocororocubano.com/faro-de-la-habana-la-excursion-que-te-espera/)                                                                         | block    |
+| 03    | Honolulu, HI                      | [Honolulu Aloha Tower](https://www.flickr.com/photos/warrenlemay/52247054932)                                                                                               | block    |
+| 03    | Houston, TX                       | [Houston Williams Tower](https://www.houstonchronicle.com/business/real-estate/article/lyondellbasell-office-move-downtown-galleria-18076645.php)                           | block    |
+| 03    | Indianapolis, IN                  | [Indianapolis Soldiers and Sailors Monument](https://quirkytravelguy.com/seeing-indianapolis-via-the-cultural-trail/)                                                       | block    |
+| 03    | Iqaluit, NU                       | [Iqaluit Saint Jude cathedral](https://7toucans.com/en/things-to-do-when-traveling/north-america/canada/iqaluit/2132-st-jude-s-cathedral)                                   | upland   |
+| 03    | Jacksonville, FL                  | [Jacksonville Bank of America Tower](https://bankofamericatowerjax.cbre-properties.com/)                                                                                    | block    |
+| 03    | Kansas City, MO                   | [Kansas City Liberty Memorial](https://www.visitkc.com/articles/memorials-and-tributes-throughout-kansas-city/)                                                             | forest   |
+| 04    | Kingston, Jamaica                 | [Kingston Jamaica Devon House](https://www.getyourguide.com/kingston-jamaica-l322/bob-marley-museum-and-devon-house-kingston-day-tour-t611447/)                             | block    |
+| 04    | Las Vegas, NV                     | [Las Vegas Stratosphere Tower](https://keyszers.deviantart.com/art/stratosphere-las-vegas-209112693)                                                                        | block    |
+| 04    | Los Angeles, CA                   | [Los Angeles Griffith Observatory](https://www.hoteis.com/go/eua/melhores-museus-los-angeles)                                                                               | block    |
+| 04    | Managua, Nicaragua                | [Managua old cathedral](https://lacgeo.com/managua-nicaragua)                                                                                                               | block    |
+| 04    | Manassas, VA                      | [Manassas water tower](https://patch.com/virginia/manassas/manassas-city-council-delays-decision-future-water-tower-0)                                                      | forest   |
+| 04    | Memphis, TN                       | [Memphis pyramid](https://www.pinterest.com/pin/memphis-pyramid-building-at-night--228979962300764349/)                                                                     | block    |
+| 04    | Mexico City, Mexico               | [Mexico City Angel of Independence](https://kennedyslaw.com/en/news/2025/kennedys-announces-strategic-growth-in-mexico-city-office/)                                        | block    |
+| 04    | Miami, FL                         | [Miami Colony Hotel South Beach](https://www.saatchiart.com/en-dk/print/Photography-Miami-South-Beach-Art-Deco-2003-17/888771/4079237/view)                                 | block    |
+| 04    | Milwaukee, WI                     | [Milwaukee Art Museum wings](https://note.com/pomukatsura/n/n25596a3cf4e6)                                                                                                  | block    |
+| 04    | Minneapolis, MN                   | [Minneapolis Foshay Tower](https://www.williamdrewphotography.com/store/art_print_products/us-mn-minneapolis-foshay-at-night)                                               | block    |
+| 05    | Monterrey, Mexico                 | [Monterrey Horno 3](https://elpidiodesign.blogspot.com/2013/03/horno-3.html)                                                                                                | block    |
+| 05    | Montreal, QC                      | [Montreal Olympic stadium tower](https://manchesterhistory.net/architecture/1970/olympicstadium.html)                                                                       | block    |
+| 05    | Nashville, TN                     | [Nashville AT&T building](https://alabnews.com/jackson-police-arrest-attorney-james-drew-farmer-after-alleged-threats-against-city-employees/)                              | block    |
+| 05    | Nassau, Bahamas                   | [Nassau Paradise Island lighthouse](https://ringfineart.com/products/nassau-harbor-light-2)                                                                                 | offshore |
+| 05    | New Orleans, LA                   | [New Orleans St Louis Cathedral](https://www.tripadvisor.co.uk/AttractionProductReview-g60864-d13429747-New_Orleans_French_Quarter_Walking_Tour-New_Orleans_Louisiana.html) | block    |
+| 05    | New York, NY                      | [New York Empire State Building](https://www.eventiculturalimagazine.com/arte-e-cultura/la-storia-dei-grattacieli/)                                                         | block    |
+| 05    | Panama City, Panama               | [Panama City F&F tower](https://www.aladdin.st/norden-23/flying_back_home.html)                                                                                             | block    |
+| 05    | Philadelphia, PA                  | [Philadelphia City Hall](https://www.getyourguide.com/love-park-l4900/)                                                                                                     | block    |
+| 05    | Phoenix, AZ                       | [Phoenix Arizona State Capitol](https://tiogatours.nl/voorpret/bezienswaardigheden/amerika/arizona/phoenix/)                                                                | block    |
+| 05    | Pittsburgh, PA                    | [Pittsburgh Cathedral of Learning](https://www.post-gazette.com/opinion/columnists/2022/06/23/abolitionist-black-students-nobel-presbyterian/stories/202206160004)          | upland   |
+| 06    | Port-au-Prince, Haiti             | [Port au Prince Iron Market Haiti](https://www.tripadvisor.com/Tourism-g147307-Port_au_Prince_Ouest_Department_Haiti-Vacations.html)                                        | block    |
+| 06    | Portland, OR                      | [Portland Oregon US Bancorp Tower](https://www.loopnet.com/Listing/111-SW-5th-Ave-Portland-OR/4390042/)                                                                     | block    |
+| 06    | Rutland, VT                       | [Rutland Merchants Row](https://www.walmart.com/ip/15858262119)                                                                                                             | upland   |
+| 06    | Sacramento, CA                    | [Sacramento California State Capitol](https://www.americanlandmarks.org/post/2017/10/16/california-state-capitol-building)                                                  | block    |
+| 06    | Salt Lake City, UT                | [Salt Lake Temple](https://commons.wikimedia.org/wiki/Category%3ASalt_Lake_Temple)                                                                                          | block    |
+| 06    | San Antonio, TX                   | [San Antonio Tower of the Americas](https://retirementnowwhatdoido.com/2020/02/07/tower-of-the-americas-san-antonio/)                                                       | block    |
+| 06    | San Diego, CA                     | [San Diego California Tower Balboa Park](https://coolsandiegosights.com/2019/04/08/natural-beauty-on-a-balboa-park-walk/)                                                   | block    |
+| 06    | San Jose, Costa Rica              | [San Jose Costa Rica National Theatre](https://www.independent.co.uk/travel/48-hours-in/san-jose-costa-rica-city-guide-things-to-do-best-hotels-restaurants-a9284831.html)  | upland   |
+| 06    | San Juan, Puerto Rico             | [San Juan El Morro lighthouse](https://elblogpuertorico.blogspot.com/2017/06/faro-del-castillo-san-felipe-del-morro.html)                                                   | block    |
+| 06    | San Salvador, El Salvador         | [San Salvador Monumento al Divino Salvador del Mundo](https://ricardosiman.com/el-salvador-maravilloso/atardecer-en-el-salvador-del-mundo)                                  | upland   |
+| 07    | Santo Domingo, Dominican Republic | [Santo Domingo Faro a Colon](https://cdn.com.do/estilos-de-vida/los-faros-mas-emblematicos-de-republica-dominicana/)                                                        | block    |
+| 07    | Seattle, WA                       | [Seattle Space Needle](https://www.spaceneedle.com/seasonpass)                                                                                                              | upland   |
+| 07    | St. Louis, MO                     | [St Louis Gateway Arch](https://www.roadtrippin.fr/poi/route-66-missouri-saint-louis.php)                                                                                   | block    |
+| 07    | Tegucigalpa, Honduras             | [Tegucigalpa Basilica Suyapa](https://www.elheraldo.hn/tegucigalpa/comiezan-preparativos-279-aniversario-virgen-suyapa-honduras-MK28884833)                                 | upland   |
+| 07    | Tijuana, Mexico                   | [Tijuana Centro Cultural dome](https://mundobrg.com/arte-y-cultura/ya-esta-abierto-el-domo-imax-del-cecut/)                                                                 | block    |
+| 07    | Tucson, AZ                        | [Tucson Mission San Xavier del Bac](https://www.strollsandstoriestours.com/post/san-xavier-del-bac-mission-tucson)                                                          | block    |
+| 07    | Vancouver, BC                     | [Vancouver Harbour Centre](https://www.spacelist.ca/listings/829636/bc/vancouver/for-lease/office/2050-555_west_hastings_street)                                            | block    |
+| 07    | White River Junction, VT          | [White River Junction Vermont train station](https://www.airial.travel/attractions/united-states/hartford/white-river-junction-historic-district-sbwZLMx3)                  | upland   |
+| 07    | Winnipeg, MB                      | [Winnipeg Canadian Museum for Human Rights](https://trendonomist.com/19-canadian-museums-that-are-seriously-worth-the-visit/)                                               | block    |
+| 07    | Yellowknife, NT                   | [Yellowknife Giant Mine headframe](https://indigenous-tairp.com/news/yellowknife-s-giant-mine-canada-downplayed-arsenic-exposure-as-an)                                     | forest   |
 
-| Map                             | Tile concept                                                                                                  |
-| ------------------------------- | ------------------------------------------------------------------------------------------------------------- |
-| Abu Dhabi, United Arab Emirates | Desert solar tower ringed by mirrored petals                                                                  |
-| Amman, Jordan                   | Citadel hill with two upright stone columns                                                                   |
-| Ankara, Turkey                  | Atakule tower with a glass observation globe                                                                  |
-| Baghdad, Iraq                   | Split turquoise dome of the Martyr’s Monument                                                                 |
-| Beirut, Lebanon                 | Raouché sea arch and its smaller rock stack                                                                   |
-| Damascus, Syria                 | Old city courtyard with striped stone arches                                                                  |
-| Doha, Qatar                     | West Bay tower with a glowing lattice skin                                                                    |
-| Dubai, United Arab Emirates     | Burj Khalifa rising from a reflecting pool                                                                    |
-| Istanbul, Turkey                | Bosphorus suspension bridge over a ferry                                                                      |
-| Jeddah, Saudi Arabia            | Red Sea fountain rising above a pump platform                                                                 |
-| Jerusalem, Israel               | Chords Bridge with a harp of white cables                                                                     |
-| Kuwait City, Kuwait             | Kuwait Towers with blue mosaic spheres                                                                        |
-| Manama, Bahrain                 | [Bahrain World Trade Center](https://www.bahrainwtc.com/the-bwtc/overview/) with turbines between sail towers |
-| Muscat, Oman                    | Incense burner monument on a coastal ridge                                                                    |
-| Riyadh, Saudi Arabia            | Kingdom Centre with an illuminated sky arch                                                                   |
-| Tehran, Iran                    | Milad Tower with a faceted observation pod                                                                    |
-| Tel Aviv, Israel                | White apartment roofs with solar water heaters                                                                |
+### South America
 
-## Caucasus
+| Batch | Map                     | Model and reference                                                                                                                                              | Setting |
+| ----- | ----------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------- |
+| 08    | Asuncion, Paraguay      | [Asuncion Palacio de Lopez](https://smplugareshistoricosdelparaguay.blogspot.com/2020/09/lugares-historicos-del-paraguay.html)                                   | block   |
+| 08    | Belem, Brazil           | [Belem Mercado Ver o Peso](https://www.anywhereigo.net/entry/%E3%83%99%E3%83%AC%E3%83%B3%E8%A6%B3%E5%85%89_Atrium_Quinta_de_Pedras)                              | block   |
+| 08    | Bogota, Colombia        | [Bogota Torre Colpatria](https://soniamares.wixsite.com/historiadeldiseno/1970-1999)                                                                             | block   |
+| 08    | Buenos Aires, Argentina | [Buenos Aires Obelisco](https://travel-dealz.de/blog/lieblings-reiseziele-ditmar/)                                                                               | block   |
+| 08    | Caracas, Venezuela      | [Caracas Parque Central towers](https://www.pinterest.com/pin/327636941618742987/)                                                                               | upland  |
+| 08    | Cordoba, Argentina      | [Cordoba Argentina cathedral](https://gauchachica.com/blogs/gaucha-travel/cordoba)                                                                               | block   |
+| 08    | Fortaleza, Brazil       | [Fortaleza Mucuripe lighthouse](https://mais.opovo.com.br/reportagens-especiais/2021/07/20/decadencia-e-abandono--cupula-do-farol-velho-do-mucuripe-desaba.html) | block   |
+| 08    | Georgetown, Guyana      | [Georgetown Guyana St Georges Cathedral](https://karinasextraordinarylife.com/2014/04/28/guide-to-guyana/dsc01427/)                                              | plains  |
+| 08    | Guayaquil, Ecuador      | [Guayaquil Torre Morisca](https://www.eluniverso.com/noticias/2017/05/03/nota/6165103/torre-morisca-se-iluminara/)                                               | block   |
+| 08    | La Paz, Bolivia         | [La Paz Bolivia San Francisco church](https://religionunplugged.com/news/la-paz-san-francisco-basilica-a-living-memory-of-the-citys-past-and-present-7hzez)      | block   |
+| 09    | Lima, Peru              | [Lima Peru cathedral](https://timesofindia.indiatimes.com/travel/lima/travel-guide/cathedral-of-lima/is58066121.cms)                                             | block   |
+| 09    | Manaus, Brazil          | [Manaus Teatro Amazonas](https://www.portaldoholanda.com.br/manaus/teatro-amazonas-oferece-programacao-cultural-para-todas-as-plateias)                          | block   |
+| 09    | Medellin, Colombia      | [Medellin Coltejer tower](https://cl.pinterest.com/pin/107875353568395403/)                                                                                      | upland  |
+| 09    | Mendoza, Argentina      | [Mendoza Argentina portones parque San Martin](https://www.miguiadeturismo.ar/ar/mendoza/mendoza/que-hacer/portones-del-parque-general-san-martin)               | block   |
+| 09    | Montevideo, Uruguay     | [Montevideo Palacio Salvo](https://www.tripadvisor.com.tr/Attraction_Review-g294323-d314445-Reviews-Salvo_Palace-Montevideo_Montevideo_Department.html)          | block   |
+| 09    | Paramaribo, Suriname    | [Paramaribo Saint Peter and Paul cathedral](https://commons.wikimedia.org/wiki/File%3ASaints_Peter_and_Paul_Cathedral_Paramaribo.jpg)                            | forest  |
+| 09    | Porto Alegre, Brazil    | [Porto Alegre Usina do Gasometro](https://www.sigaturismo.com.br/passeio/city-tour-pa-pum-ndash-panoramico-compartilhado)                                        | block   |
+| 09    | Quito, Ecuador          | [Quito Basilica del Voto Nacional](https://onlineradiobox.com/mx/Zacatecas-/)                                                                                    | block   |
+| 09    | Recife, Brazil          | [Recife Torre Malakoff](https://www.tripadvisor.com.br/Restaurant_Review-g304560-d25305995-Reviews-Moendo_Na_Laje-Recife_State_of_Pernambuco.html)               | block   |
+| 09    | Rio de Janeiro, Brazil  | [Rio de Janeiro Christ the Redeemer](https://varldenshistoria.se/teknik/byggnader/100-miljoner-manniskor-har-rostat-har-ar-varldens-sju-nya-underverk)           | block   |
+| 10    | Salvador, Brazil        | [Elevador Lacerda Salvador](https://www.casadoamarelindo.com/es/tourism/salvador.html)                                                                           | block   |
+| 10    | Santiago, Chile         | [Gran Torre Santiago](https://commons.wikimedia.org/wiki/File%3AGran_Torre_Santiago%2C_Providencia%2C_Santiago_20230323.jpg)                                     | block   |
+| 10    | Sao Paulo, Brazil       | [MASP Sao Paulo](https://portugueseblog.wordpress.com/2011/06/22/brazilian-landmarks-masp-museu-de-arte-de-sao-paulo-sao-paulo-museum-of-art/)                   | block   |
+| 10    | Ushuaia, Argentina      | [Les Eclaireurs lighthouse Ushuaia](https://www.loscauquenes.com/en/cruising-beagle-channel/)                                                                    | upland  |
 
-| Map              | Tile concept                             |
-| ---------------- | ---------------------------------------- |
-| Baku, Azerbaijan | Caspian oil derrick on a trestle pier    |
-| Tbilisi, Georgia | Peace Bridge with a glowing glass canopy |
-| Yerevan, Armenia | Cascade stairway with terraced fountains |
+### Europe
 
-## Central Asia
+| Batch | Map                        | Model and reference                                                                                                                                   | Setting |
+| ----- | -------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------- | ------- |
+| 10    | Athens, Greece             | [Parthenon Athens](https://www.pttours.cz/nejlepsi-destinace-pro-plavbu-lodi/stredozemni-more/recko/pireus-atheny)                                    | block   |
+| 10    | Barcelona, Spain           | [Sagrada Familia Barcelona](https://inmobiliare.com/la-sagrada-familia-es-nombrada-el-edificio-mas-bonito-del-mundo/)                                 | block   |
+| 10    | Belgrade, Serbia           | [Genex tower Belgrade](https://kobieta.gazeta.pl/podrozowanie/7%2C197873%2C32717277%2Ckiedys-symbol-nowoczesnosci-dzis-nosi-miano-najbrzydszego.html) | upland  |
+| 10    | Bergen, Norway             | [Bryggen Bergen](https://bergentrip.com/)                                                                                                             | block   |
+| 10    | Berlin, Germany            | [Berlin TV Tower](https://www.berlin-tickets.com/tv-tower/)                                                                                           | block   |
+| 10    | Brussels, Belgium          | [Atomium Brussels](https://www.landolia.com/album/573/guywets/)                                                                                       | block   |
+| 11    | Bucharest, Romania         | [Palace Parliament Bucharest](https://en.advisor.travel/poi/Palace-of-the-Parliament-4404)                                                            | block   |
+| 11    | Budapest, Hungary          | [Hungarian Parliament Budapest](https://disabledaccessibletravel.com/accessible-parliament-budapest/)                                                 | block   |
+| 11    | Cologne, Germany           | [Cologne Cathedral](https://ru.pinterest.com/pin/705305991654212867/)                                                                                 | block   |
+| 11    | Copenhagen, Denmark        | [CopenHill waste power plant](https://www.hkgbc.org.hk/eng/news-events/news/2026/20260611.jsp)                                                        | block   |
+| 11    | Dublin, Ireland            | [Poolbeg chimneys Dublin](https://irl.sika.com/en/reference-projects/poolbeg-generation-station-dublin.html)                                          | block   |
+| 11    | Edinburgh, United Kingdom  | [Scott Monument Edinburgh](https://www.lasimagenesqueyoveo.com/2017/07/imprescindibles-en-tu-visita-escocia-14.html)                                  | upland  |
+| 11    | Frankfurt, Germany         | [Commerzbank tower Frankfurt](https://www.commerzbank.de/group/who-we-are/history/)                                                                   | forest  |
+| 11    | Geneva, Switzerland        | [Palais des Nations](https://www.iru.org/join-us/working-iru/job-opportunities)                                                                       | upland  |
+| 11    | Gothenburg, Sweden         | [Lilla Bommen Gothenburg](https://commons.wikimedia.org/wiki/File%3A00_2998_G%C3%B6teborg_-_Lilla_Bommen.jpg)                                         | block   |
+| 11    | Helsinki, Finland          | [Helsinki Cathedral](https://www.transavia.com/en-NL/destinations/finland/helsinki/sightseeing/)                                                      | block   |
+| 12    | Krakow, Poland             | [St Mary Basilica Krakow](https://www.artofit.org/image-gallery/887561039037969327/st-mary-s-basilica-krakow/)                                        | upland  |
+| 12    | Kyiv, Ukraine              | [Kyiv Motherland monument](https://haydamak.net/tpost/ypi8vujhh1-ukraina-kiev-obnovlyonnaya-rodina-mat)                                               | block   |
+| 12    | Lisbon, Portugal           | [Belem tower Lisbon](https://www.wmf.org/projects/tower-bel%C3%A9m)                                                                                   | block   |
+| 12    | London, United Kingdom     | [Battersea power station London](https://courrier.jp/expat/articles/39417/)                                                                           | block   |
+| 12    | Lyon, France               | [Fourviere Basilica Lyon](https://www.touropia.com/tourist-attractions-in-lyon/)                                                                      | upland  |
+| 12    | Madrid, Spain              | [Madrid Gate of Europe](https://www.connections.be/en/flights/spain/madrid)                                                                           | block   |
+| 12    | Manchester, United Kingdom | [Manchester Beetham tower](https://www.geograph.org.uk/photo/1951485)                                                                                 | block   |
+| 12    | Marseille, France          | [Marseille Notre Dame de la Garde](https://www.viator.com/tours/Marseille/Private-Guided-Tour-of-the-Provencal-Region-and-Cote-dAzur/d485-479992P1)   | block   |
+| 12    | Milan, Italy               | [Milan Pirelli tower](https://www.archiweb.cz/b/mrakodrap-pirelli-grattacielo-pirelli)                                                                | block   |
+| 12    | Minsk, Belarus             | [National library Belarus Minsk](https://fearlessfemaletravels.com/13-things-to-do-in-minsk-belarus/)                                                 | block   |
+| 13    | Moscow, Russia             | [Saint Basil cathedral Moscow](https://artrkl.com/blogs/news/zodiac-signs-as-buildings)                                                               | block   |
+| 13    | Munich, Germany            | [BMW headquarters Munich](https://zanimljivosti.net/10-stvari-koje-niste-znali-o-bmw-u-napravili-su-lamborghini-294)                                  | block   |
+| 13    | Murmansk, Russia           | [Alyosha Monument Murmansk](https://ambra-tour.com/en/murmansk)                                                                                       | upland  |
+| 13    | Naples, Italy              | [Castel Nuovo Naples](https://archiport.de/de/architektur/gotik/schloesser/neapel-maschio-angioino)                                                   | block   |
+| 13    | Oslo, Norway               | [Oslo opera house](https://swensonstone.com/projects/oslo-opera-house)                                                                                | block   |
+| 13    | Palermo, Italy             | [Palermo Teatro Massimo](https://podroze.onet.pl/ciekawe/polka-we-wloszech-wloska-tesciowa-to-skarb/wvp0w4b)                                          | block   |
+| 13    | Paris, France              | [Eiffel Tower Paris](https://investnews.com.br/financas/olimpiadas-paris-2024-quanto-custa-viajar-e-como-se-planejar/)                                | block   |
+| 13    | Porto, Portugal            | [Clerigos Tower Porto](https://airial.travel/attractions/portugal/porto/cl%C3%A9rigos-tower-porto-W-jYivIT)                                           | block   |
+| 13    | Prague, Czechia            | [Prague Dancing House](https://triple.guide/attractions/5532da75-0bf2-4863-b327-15d8477b0701)                                                         | block   |
+| 13    | Reykjavik, Iceland         | [Hallgrimskirkja Reykjavik](https://extraguide.ru/iceland/reykjavik/sights/)                                                                          | upland  |
+| 14    | Riga, Latvia               | [Riga TV Tower](https://radiomap.eu/lv/riga)                                                                                                          | block   |
+| 14    | Rome, Italy                | [Colosseum Rome](https://www.tickets-rome.com/fr/colosseum/inside-colosseum/)                                                                         | block   |
+| 14    | Rotterdam, Netherlands     | [Euromast Rotterdam](https://ourworldforyou.com/12-things-to-see-do-in-rotterdam-netherlands/)                                                        | block   |
+| 14    | Seville, Spain             | [Giralda Seville](https://www.adrianohotel.com/la-giralda-de-sevilla)                                                                                 | block   |
+| 14    | Sofia, Bulgaria            | [Alexander Nevsky cathedral Sofia](https://www.pittorest.com/bulgarie)                                                                                | plains  |
+| 14    | St. Petersburg, Russia     | [Lakhta Center St Petersburg](https://depositphotos.com/photo/skyscraper-lakhta-center-coast-gulf-finland-petersburg-russia-208676422.html)           | block   |
+| 14    | Stockholm, Sweden          | [Stockholm city hall](https://www.tripadvisor.ca/Attraction_Review-g189852-d208370-Reviews-Stockholm_City_Hall-Stockholm.html)                        | block   |
+| 14    | Tallinn, Estonia           | [Tallinn town hall](https://lovetallinn.com/sights/town-hall-square/)                                                                                 | plains  |
+| 14    | Tromso, Norway             | [Arctic cathedral Tromso](https://podroze.onet.pl/ciekawe/bylem-w-miescie-pod-biegunem-zima-tak-wyjatkowego-miejsca-nie-widzialem/v6j6n0t)            | upland  |
+| 14    | Vienna, Austria            | [Spittelau incinerator Vienna](https://www.cestujlevne.com/pruvodce/rakousko/viden/teplarna-spittelau)                                                | block   |
+| 15    | Vilnius, Lithuania         | [Gediminas Tower Vilnius](https://becid.eu/facts/does-lithuania-really-should-be-grateful-to-russia-both-for-vilnius-and-klaipeda/)                   | plains  |
+| 15    | Warsaw, Poland             | [Palace culture science Warsaw](https://mrmierzejewski.com/hugo-theme-console/photos/warsaw-poland/)                                                  | block   |
+| 15    | Zurich, Switzerland        | [Grossmunster Zurich](https://www.destguides.com/switzerland/landmarks-switzerland)                                                                   | upland  |
 
-| Map                  | Tile concept                                 |
-| -------------------- | -------------------------------------------- |
-| Almaty, Kazakhstan   | Kok Tobe TV tower with a cable car           |
-| Astana, Kazakhstan   | Baiterek tower cradling a gold sphere        |
-| Kabul, Afghanistan   | Ridge-top solar panels above a mountain pass |
-| Tashkent, Uzbekistan | TV tower with three angled legs              |
+### Middle East
 
-## Africa
+| Batch | Map                             | Model and reference                                                                                                                                                | Setting |
+| ----- | ------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------ | ------- |
+| 15    | Abu Dhabi, United Arab Emirates | [Sheikh Zayed Grand mosque Abu Dhabi](https://wikiway.com/oae/abu-dabi/bolshaya-mechet-sheykha-zayda/)                                                             | plains  |
+| 15    | Amman, Jordan                   | [Temple of Hercules, Amman](https://solo-collections.com/product/jordan-amman-001-temple-of-hercules/)                                                             | block   |
+| 15    | Ankara, Turkey                  | [Atakule Ankara](https://en.wikipedia.org/wiki/Ankara)                                                                                                             | block   |
+| 15    | Baghdad, Iraq                   | [Al Shaheed Monument Baghdad](https://designediniraq.org/ar/entry/al-shaheed-monument/)                                                                            | block   |
+| 15    | Beirut, Lebanon                 | [Mohammad Al Amin mosque Beirut](https://www.kontraktorkubahmasjid.com/masjid-mohammad-al-amin/)                                                                   | block   |
+| 15    | Damascus, Syria                 | [Umayyad Mosque Damascus](https://www.moneycontrol.com/travel/copenhagen-beats-vienna-to-become-the-most-liveable-city-in-the-world-in-2025-article-13131706.html) | block   |
+| 15    | Dubai, United Arab Emirates     | [Burj Al Arab Dubai](https://unsplash.com/s/photos/dubai)                                                                                                          | block   |
+| 16    | Istanbul, Turkey                | [Galata Tower Istanbul](https://www.blog.almosafer.com/en/things-to-do-in-istanbul)                                                                                | block   |
+| 16    | Jeddah, Saudi Arabia            | [Jeddah Lighthouse](https://www.pinterest.com/pin/302796774927811963/)                                                                                             | block   |
+| 16    | Jerusalem, Israel               | [Dome of Rock Jerusalem](https://x.com/sekakenpr/status/1689431282986438656)                                                                                       | block   |
+| 16    | Kuwait City, Kuwait             | [Kuwait Towers](https://expatpanda.com/%EF%BB%BFwhere-do-i-take-my-friends-and-family-in-kuwait/)                                                                  | block   |
+| 16    | Manama, Bahrain                 | [Bahrain World Trade Center turbines](https://unsplash.com/photos/the-illuminated-bahrain-world-trade-center-at-night-7QwpquDuXE0)                                 | block   |
+| 16    | Muscat, Oman                    | [Sultan Qaboos Grand Mosque Muscat](https://www.inspiringtravel.co.uk/middle-east/oman/travel-guides/best-things-to-do-in-oman)                                    | block   |
+| 16    | Riyadh, Saudi Arabia            | [Kingdom Centre Riyadh](https://getoccupi.com/malls/kingdom-centre-riyadh)                                                                                         | block   |
+| 16    | Tehran, Iran                    | [Azadi tower Tehran](https://getoccupi.com/malls/tida)                                                                                                             | block   |
+| 16    | Tel Aviv, Israel                | [Azrieli Towers Tel Aviv](https://en-academic.com/dic.nsf/enwiki/9432345)                                                                                          | block   |
 
-| Map                        | Tile concept                                                                                      |
-| -------------------------- | ------------------------------------------------------------------------------------------------- |
-| Abidjan, Ivory Coast       | Lagoon crossing with a fan of white stay cables                                                   |
-| Abuja, Nigeria             | Aso Rock with a slender radio mast at its foot                                                    |
-| Accra, Ghana               | Black Star Gate with a star-shaped cutout                                                         |
-| Addis Ababa, Ethiopia      | Blue and white electric tram on a raised track                                                    |
-| Alexandria, Egypt          | Harbor lighthouse inspired by the Pharos                                                          |
-| Algiers, Algeria           | Three curved fins of the Martyrs’ Memorial                                                        |
-| Antananarivo, Madagascar   | Rova palace above terraced red roofs                                                              |
-| Bamako, Mali               | Niger River crossing with a solar-lit roadway                                                     |
-| Cairo, Egypt               | Giza pyramids with a strip of green floodplain                                                    |
-| Cape Town, South Africa    | Table Mountain cableway on a flat-topped cliff                                                    |
-| Casablanca, Morocco        | Hassan II Mosque minaret on a sea wall                                                            |
-| Dakar, Senegal             | Atlantic headland with a white lighthouse                                                         |
-| Dar es Salaam, Tanzania    | Indian Ocean harbor with a gas pipeline landfall                                                  |
-| Durban, South Africa       | Moses Mabhida Stadium with a sweeping arch                                                        |
-| Gaborone, Botswana         | Dryland reservoir with a solar pump house                                                         |
-| Harare, Zimbabwe           | Jacaranda-lined avenue of solar streetlights                                                      |
-| Johannesburg, South Africa | [Orlando cooling towers](https://visit.gauteng.net/visit/soweto-towers-gn) in bright mural colors |
-| Kampala, Uganda            | Lake Victoria landing with a solar fish dryer                                                     |
-| Kano, Nigeria              | Mud-brick city gate with rooftop solar lanterns                                                   |
-| Khartoum, Sudan            | Blue and White Nile confluence with two water colors                                              |
-| Kigali, Rwanda             | Convention Centre dome with glowing colored rings                                                 |
-| Kinshasa, DR Congo         | Congo rapids around a rocky island                                                                |
-| Lagos, Nigeria             | Lagoon power barge beside a floating neighborhood                                                 |
-| Luanda, Angola             | Offshore oil platform with a helicopter deck                                                      |
-| Lusaka, Zambia             | Kafue Gorge hydro station below a steep escarpment                                                |
-| Maputo, Mozambique         | Green-domed station with an electric rail spur                                                    |
-| Marrakesh, Morocco         | Koutoubia minaret beside a palm courtyard                                                         |
-| Mombasa, Kenya             | Crossed elephant tusk arches above a boulevard                                                    |
-| Nairobi, Kenya             | Rift Valley geothermal steam pipes across grassland                                               |
-| Niamey, Niger              | Niger riverbank with a solar irrigation wheel                                                     |
-| Ouagadougou, Burkina Faso  | Sahel solar farm with a red dirt service road                                                     |
-| Port Louis, Mauritius      | Sugarcane mill with a bagasse boiler                                                              |
-| Tripoli, Libya             | Mediterranean harbor with a red stone fortress                                                    |
-| Tunis, Tunisia             | White hillside homes with blue solar collectors                                                   |
-| Windhoek, Namibia          | Desert water reclamation plant with circular tanks                                                |
+### Caucasus
 
-## South Asia
+| Batch | Map              | Model and reference                                                                                                              | Setting |
+| ----- | ---------------- | -------------------------------------------------------------------------------------------------------------------------------- | ------- |
+| 16    | Baku, Azerbaijan | [Flame towers Baku](https://mhelansary.wixsite.com/to-go/post/azerbaijan)                                                        | block   |
+| 17    | Tbilisi, Georgia | [Tbilisi Holy Trinity cathedral](https://rwmena.blogspot.com/p/blog-page_1246.html)                                              | block   |
+| 17    | Yerevan, Armenia | [Yerevan Cascade](https://www.karpaten.ro/oferta-cazare-circuit-azerbaijan-georgia-si-armenia-circuite-georgia-armenia-georgia/) | block   |
 
-| Map                    | Tile concept                                          |
-| ---------------------- | ----------------------------------------------------- |
-| Ahmedabad, India       | Sabarmati riverfront with stepped, lamp-lined banks   |
-| Bengaluru, India       | Tech campus with a solar canopy over electric buses   |
-| Chennai, India         | Bay of Bengal lighthouse in red and white stripes     |
-| Chittagong, Bangladesh | Shipbreaking beach with a half-dismantled tanker      |
-| Colombo, Sri Lanka     | Lotus Tower with a luminous pink bud                  |
-| Delhi, India           | Lotus Temple with white petal shells                  |
-| Dhaka, Bangladesh      | Elevated electric metro above a busy market           |
-| Hyderabad, India       | Charminar with four arched gateways                   |
-| Islamabad, Pakistan    | Faisal Mosque with a tent roof and four minarets      |
-| Jaipur, India          | Hawa Mahal in tiers of pink windows                   |
-| Karachi, Pakistan      | Arabian Sea nuclear station with coastal intake pipes |
-| Kathmandu, Nepal       | Boudhanath stupa with a gilt stepped spire            |
-| Kolkata, India         | Howrah Bridge with a cantilever steel frame           |
-| Lahore, Pakistan       | Minar-e-Pakistan on a flower-shaped base              |
-| Lucknow, India         | Rumi Darwaza with a scalloped arch                    |
-| Male, Maldives         | Island desalination plant with turquoise intake pipes |
-| Mumbai, India          | Bandra–Worli Sea Link with diamond-shaped pylons      |
-| Pune, India            | Western Ghats reservoir with hillside penstocks       |
+### Africa
 
-## East Asia
+| Batch | Map                        | Model and reference                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                    | Setting |
+| ----- | -------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------- |
+| 17    | Abidjan, Ivory Coast       | [St Paul Cathedral Abidjan](https://www.petitfute.com/idees-de-sejours/5568-les-merveilles-de-la-cote-d-ivoire.html)                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                   | block   |
+| 17    | Abuja, Nigeria             | [Abuja National Mosque](https://dilemma-x.net/2015/03/11/nigeria-abuja-millenium-tower-construction-update/)                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                           | block   |
+| 17    | Accra, Ghana               | [Black star gate Accra](https://www.citylifeaccra.com/best-of-accra-features/welcome-to-accra)                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                         | block   |
+| 17    | Addis Ababa, Ethiopia      | [African Union headquarters Addis Ababa](https://wallpapercat.com/addis-ababa-wallpapers)                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                              | block   |
+| 18    | Alexandria, Egypt          | [Citadel Qaitbay Alexandria](https://www.agrinewz.com/Section-182/%D9%85%D9%86%D9%88%D8%B9%D8%A7%D8%AA/%D8%A7%D9%84%D8%A5%D8%B3%D9%83%D9%86%D8%AF%D8%B1%D9%8A%D8%A9-%D8%A3%D8%A8%D8%B1%D8%B2-%D8%A7%D9%84%D9%88%D8%AC%D9%87%D8%A7%D8%AA-%D8%A7%D9%84%D8%B3%D9%8A%D8%A7%D8%AD%D9%8A%D8%A9-%D9%81%D9%8A-%D9%85%D8%B5%D8%B1-%D8%AA%D8%AD%D8%AA%D8%B6%D9%86-10-%D9%85%D8%B9%D8%A7%D9%84%D9%85-%D8%AA%D8%A7%D8%B1%D9%8A%D8%AE%D9%8A%D8%A9-%D9%88%D8%AB%D9%82%D8%A7%D9%81%D9%8A%D8%A9-%D9%88%D8%B7%D8%A8%D9%8A%D8%B9%D9%8A%D8%A9-%D8%AA%D8%AC%D8%B0%D8%A8-%D9%85%D9%84%D8%A7%D9%8A%D9%8A%D9%86-%D8%A7%D9%84%D8%B2%D9%88%D8%A7%D8%B1-1414639) | block   |
+| 18    | Algiers, Algeria           | [Maqam Echahid Algiers](https://utazomagyar.hu/latnivalok/algiers)                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                     | block   |
+| 18    | Antananarivo, Madagascar   | [Rova Antananarivo](https://fr.wikivoyage.org/wiki/ROVAN%27ANTANANARIVO)                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                               | plains  |
+| 18    | Bamako, Mali               | [Grande mosquee Bamako](https://tapismosqueeafrique.com/references)                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                    | block   |
+| 18    | Cairo, Egypt               | [Great pyramids Giza](https://www.onthegotours.com/uk/p/tours/c/egypt/l/pyramids-of-giza)                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                              | block   |
+| 18    | Cape Town, South Africa    | [Cape Town stadium](https://www.ibtimes.co.uk/1797665)                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                 | block   |
+| 18    | Casablanca, Morocco        | [Hassan II mosque Casablanca](https://www.getyourguide.com/en-gb/casablanca-l244/casablanca-multi-faith-cultural-tour-t1144961/)                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                       | block   |
+| 18    | Dakar, Senegal             | [Dakar Mamelles Lighthouse](https://www.lonelyplanet.com/senegal/dakar/attractions/mamelles-lighthouse/a/poi-sig/1327603/355589)                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                       | plains  |
+| 18    | Dar es Salaam, Tanzania    | [Dar es Salaam twin towers Tanzania](https://www.zaraholdings.ca/real-estate)                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                          | block   |
+| 18    | Gaborone, Botswana         | [iTowers Gaborone](https://area.co.bw/project/i-towers/)                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                               | block   |
+| 19    | Harare, Zimbabwe           | [Eastgate Centre, Harare](https://en.wikipedia.org/wiki/Eastgate_Centre%2C_Harare)                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                     | block   |
+| 19    | Johannesburg, South Africa | [Hillbrow Tower](https://en.wikipedia.org/wiki/Hillbrow_Tower)                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                         | block   |
+| 19    | Kampala, Uganda            | [Uganda National Mosque](https://en.wikipedia.org/wiki/Uganda_National_Mosque)                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                         | block   |
+| 19    | Kano, Nigeria              | [Gidan Makama Museum Kano](https://en.wikipedia.org/wiki/Gidan_Makama_Museum_Kano)                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                     | block   |
+| 19    | Khartoum, Sudan            | [Corinthia Hotel Khartoum](https://en.wikipedia.org/wiki/Corinthia_Hotel_Khartoum)                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                     | plains  |
+| 19    | Kigali, Rwanda             | [Kigali Convention Centre](https://en.wikipedia.org/wiki/Kigali_Convention_Centre)                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                     | block   |
+| 19    | Kinshasa, DR Congo         | [Limete Tower](https://en.wikipedia.org/wiki/Limete_Tower)                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                             | block   |
+| 19    | Lagos, Nigeria             | [National Theatre, Lagos](https://en.wikipedia.org/wiki/National_Theatre%2C_Nigeria)                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                   | block   |
+| 19    | Luanda, Angola             | [Fortress of São Miguel](https://en.wikipedia.org/wiki/Fortress_of_S%C3%A3o_Miguel)                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                    | block   |
+| 19    | Lusaka, Zambia             | [Lusaka National Museum](https://en.wikipedia.org/wiki/Lusaka_National_Museum)                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                         | block   |
+| 20    | Maputo, Mozambique         | [Maputo Central Railway Station](https://en.wikipedia.org/wiki/Maputo_Central_Railway_Station)                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                         | block   |
+| 20    | Marrakesh, Morocco         | [Kutubiyya Mosque](https://en.wikipedia.org/wiki/Kutubiyya_Mosque)                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                     | block   |
+| 20    | Mombasa, Kenya             | [Fort Jesus](https://en.wikipedia.org/wiki/Fort_Jesus)                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                 | plains  |
+| 20    | Nairobi, Kenya             | [Kenyatta International Convention Centre](https://en.wikipedia.org/wiki/Kenyatta_International_Convention_Centre)                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                     | block   |
+| 20    | Niamey, Niger              | [Grand Mosque of Niamey](https://en.wikipedia.org/wiki/Grand_Mosque_of_Niamey)                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                         | block   |
+| 20    | Ouagadougou, Burkina Faso  | [Ouagadougou Cathedral](https://en.wikipedia.org/wiki/Ouagadougou_Cathedral)                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                           | block   |
+| 20    | Port Louis, Mauritius      | [Blue Penny Museum](https://en.wikipedia.org/wiki/Blue_Penny_Museum)                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                   | block   |
+| 20    | Tripoli, Libya             | [Arch of Marcus Aurelius](https://www.tripadvisor.com/Attraction_Review-g293807-d600549-Reviews-The_Arch_of_Marcus_Aurelius-Tripoli_Tripoli_District.html)                                                                                                                                                                                                                                                                                                                                                                                                                                                                             | block   |
+| 20    | Tunis, Tunisia             | [Cathedral of St. Vincent de Paul](https://en.wikipedia.org/wiki/Cathedral_of_Saint_Vincent_de_Paul)                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                   | block   |
+| 20    | Windhoek, Namibia          | [Christ Church, Windhoek](https://en.wikipedia.org/wiki/Christ_Church%2C_Windhoek)                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                     | block   |
 
-| Map                   | Tile concept                                              |
-| --------------------- | --------------------------------------------------------- |
-| Beijing, China        | Bird’s Nest stadium with a glowing red bowl               |
-| Busan, South Korea    | Diamond Bridge with a blue-lit span over the bay          |
-| Chengdu, China        | Panda-shaped solar array on the plain                     |
-| Chongqing, China      | Monorail passing through a hillside tower block           |
-| Fukuoka, Japan        | Green stepped terraces of ACROS Fukuoka                   |
-| Guangzhou, China      | Twisting lattice of Canton Tower                          |
-| Harbin, China         | Illuminated ice palace on a snowy bank                    |
-| Hong Kong, China      | Peak Tram climbing past high-rise towers                  |
-| Lhasa, China          | Potala Palace with stacked red and white walls            |
-| Nagoya, Japan         | Golden roof ornaments on Nagoya Castle                    |
-| Novosibirsk, Russia   | Ob hydro station with a broad reservoir                   |
-| Osaka, Japan          | Neon canal district with a giant illuminated crab         |
-| Sapporo, Japan        | Odori Park TV tower with a glowing clock                  |
-| Seoul, South Korea    | N Seoul Tower with a color-lit mast                       |
-| Shanghai, China       | Oriental Pearl Tower with stacked pink spheres            |
-| Shenzhen, China       | Electric bus depot with rows of charging arms             |
-| Taipei, Taiwan        | Taipei 101 with stacked green tiers                       |
-| Tokyo, Japan          | Tokyo Tower with an orange and white lattice              |
-| Ulaanbaatar, Mongolia | District heating pipes between a plant and a ger district |
-| Urumqi, China         | Wind farm sweeping across a mountain pass                 |
-| Vladivostok, Russia   | Russky Bridge with tricolor stay cables                   |
-| Wuhan, China          | Yangtze double-deck bridge with trains below traffic      |
-| Xi'an, China          | City wall gate with a lit double roof                     |
-| Yakutsk, Russia       | Raised heating mains crossing frozen ground               |
+### Central Asia
 
-## Southeast Asia
+| Batch | Map                  | Model and reference                                                                                                                   | Setting |
+| ----- | -------------------- | ------------------------------------------------------------------------------------------------------------------------------------- | ------- |
+| 17    | Almaty, Kazakhstan   | [Kok Tobe TV tower Almaty](https://www.tripadvisor.ru/Attraction_Review-g298251-d7224436-Reviews-Almaty_Television_Tower-Almaty.html) | block   |
+| 17    | Astana, Kazakhstan   | [Bayterek Astana](https://www.alean.ru/trips/kazahstan/astana_nur-sultan/puteshestvie_v_serdce_kazahskoj_stepi_3_dnya/)               | plains  |
+| 17    | Kabul, Afghanistan   | [Darul Aman palace Kabul](https://desertedplaces.blogspot.com/2017/04/the-ruins-of-darul-aman-palace-of.html)                         | block   |
+| 17    | Tashkent, Uzbekistan | [Tashkent TV Tower](https://www.liveinternet.ru/users/portfolio_detskoe/post190901648/)                                               | block   |
 
-| Map                         | Tile concept                                   |
-| --------------------------- | ---------------------------------------------- |
-| Bandar Seri Begawan, Brunei | Water village with solar roofs on stilts       |
-| Bangkok, Thailand           | Chao Phraya electric ferry at a pagoda pier    |
-| Cebu, Philippines           | Island crossing with twin cross-topped pylons  |
-| Chiang Mai, Thailand        | Gold hilltop chedi among forested slopes       |
-| Davao, Philippines          | Durian-shaped solar pavilion by the waterfront |
-| Denpasar, Bali              | Balinese split gate framing a solar courtyard  |
-| Hanoi, Vietnam              | Red footbridge to a small lake temple          |
-| Ho Chi Minh City, Vietnam   | Bitexco tower with its projecting helipad      |
-| Jakarta, Indonesia          | Monas crowned with a golden flame              |
-| Kuala Lumpur, Malaysia      | Petronas Towers joined by a skybridge          |
-| Manila, Philippines         | Jeepney charging stop under a solar canopy     |
-| Medan, Indonesia            | Palm mill with a domed biogas digester         |
-| Phnom Penh, Cambodia        | Independence Monument with a red lotus crown   |
-| Singapore, Singapore        | Supertree Grove with solar crowns              |
-| Surabaya, Indonesia         | Shark and crocodile sculpture by a river       |
-| Vientiane, Laos             | Pha That Luang with a golden central spire     |
-| Yangon, Myanmar             | Shwedagon Pagoda with a gleaming gold spire    |
+### South Asia
 
-## Oceania
+| Batch | Map                    | Model and reference                                                                             | Setting |
+| ----- | ---------------------- | ----------------------------------------------------------------------------------------------- | ------- |
+| 21    | Ahmedabad, India       | [Sabarmati Ashram](https://en.wikipedia.org/wiki/Sabarmati_Ashram)                              | block   |
+| 21    | Bengaluru, India       | [Vidhana Soudha](https://en.wikipedia.org/wiki/Vidhana_Soudha)                                  | block   |
+| 21    | Chennai, India         | [Chennai Lighthouse](https://en.wikipedia.org/wiki/Chennai_Lighthouse)                          | block   |
+| 21    | Chittagong, Bangladesh | [Baitul Falah](https://en.wikipedia.org/wiki/Jamiatul_Falah_Mosque)                             | forest  |
+| 21    | Colombo, Sri Lanka     | [Lotus Tower](https://en.wikipedia.org/wiki/Lotus_Tower)                                        | block   |
+| 21    | Delhi, India           | [Qutb Minar](https://en.wikipedia.org/wiki/Qutb_Minar)                                          | block   |
+| 21    | Dhaka, Bangladesh      | [Jatiya Sangsad Bhaban](https://en.wikipedia.org/wiki/Jatiya_Sangsad_Bhaban)                    | forest  |
+| 21    | Hyderabad, India       | [Charminar](https://en.wikipedia.org/wiki/Charminar)                                            | block   |
+| 21    | Islamabad, Pakistan    | [Faisal Mosque](https://en.wikipedia.org/wiki/Faisal_Mosque)                                    | block   |
+| 21    | Jaipur, India          | [Hawa Mahal](https://en.wikipedia.org/wiki/Hawa_Mahal)                                          | block   |
+| 22    | Karachi, Pakistan      | [Mazar-e-Quaid](https://en.wikipedia.org/wiki/Mazar-e-Quaid)                                    | block   |
+| 22    | Kathmandu, Nepal       | [Boudhanath](https://en.wikipedia.org/wiki/Boudha_Stupa)                                        | upland  |
+| 22    | Kolkata, India         | [Victoria Memorial, Kolkata](https://en.wikipedia.org/wiki/Victoria_Memorial%2C_Kolkata)        | block   |
+| 22    | Lahore, Pakistan       | [Minar-e-Pakistan](https://en.wikipedia.org/wiki/Minar-e-Pakistan)                              | block   |
+| 22    | Lucknow, India         | [Rumi Darwaza](https://en.wikipedia.org/wiki/Rumi_Darwaza)                                      | block   |
+| 22    | Male, Maldives         | [Gadi Buru clock tower](https://en.wikipedia.org/wiki/File%3AGadi_Buru_clock_tower_%282%29.jpg) | plains  |
+| 22    | Mumbai, India          | [Gateway of India](https://en.wikipedia.org/wiki/Gateway_of_India)                              | block   |
+| 22    | Pune, India            | [Shaniwar Wada](https://en.wikipedia.org/wiki/Shaniwar_Wada)                                    | block   |
 
-| Map                            | Tile concept                                          |
-| ------------------------------ | ----------------------------------------------------- |
-| Adelaide, Australia            | Hillside vineyard with solar panels shading the vines |
-| Alice Springs, Australia       | Red dirt solar array beside a satellite dish          |
-| Auckland, New Zealand          | Sky Tower on a green volcanic cone                    |
-| Brisbane, Australia            | Story Bridge with a violet-lit steel truss            |
-| Canberra, Australia            | Parliament House flag mast rising from a grass roof   |
-| Christchurch, New Zealand      | Red electric tram by a river bend                     |
-| Darwin, Australia              | Harbor gas terminal with a long loading jetty         |
-| Hobart, Australia              | Tasman Bridge with high concrete piers                |
-| Honiara, Solomon Islands       | Island microgrid with a solar roof and battery hut    |
-| Melbourne, Australia           | Green and gold electric tram at a city stop           |
-| Noumea, New Caledonia          | Nickel smelter with a glowing furnace hall            |
-| Papeete, French Polynesia      | Black sand coast with a solar catamaran dock          |
-| Perth, Australia               | Swan River bell tower with a glass spire              |
-| Port Moresby, Papua New Guinea | Stilt village with a floating solar dock              |
-| Queenstown, New Zealand        | Skyline gondola above the lake                        |
-| Suva, Fiji                     | Tropical hillside dam with a forested reservoir       |
-| Sydney, Australia              | Opera House sails on a harbor point                   |
-| Wellington, New Zealand        | Wind turbines on a green coastal ridge                |
+### East Asia
+
+| Batch | Map                   | Model and reference                                                                                                    | Setting |
+| ----- | --------------------- | ---------------------------------------------------------------------------------------------------------------------- | ------- |
+| 22    | Beijing, China        | [Temple of Heaven](https://en.wikipedia.org/wiki/Temple_of_Heaven)                                                     | block   |
+| 22    | Busan, South Korea    | [Busan Tower](https://en.wikipedia.org/wiki/Busan_Tower)                                                               | block   |
+| 23    | Chengdu, China        | [West Pearl Tower](https://en.wikipedia.org/wiki/Tianfu_Panda_Tower)                                                   | block   |
+| 23    | Chongqing, China      | [Raffles City Chongqing](https://en.wikipedia.org/wiki/Raffles_City_Chongqing)                                         | upland  |
+| 23    | Fukuoka, Japan        | [Fukuoka Tower](https://en.wikipedia.org/wiki/Fukuoka_Tower)                                                           | block   |
+| 23    | Guangzhou, China      | [Canton Tower](https://en.wikipedia.org/wiki/Canton_Tower)                                                             | block   |
+| 23    | Harbin, China         | [Saint Sophia Cathedral, Harbin](https://en.wikipedia.org/wiki/Saint_Sophia_Cathedral%2C_Harbin)                       | block   |
+| 23    | Hong Kong, China      | [Bank of China Tower (Hong Kong)](https://en.wikipedia.org/wiki/Bank_of_China_Tower_%28Hong_Kong%29)                   | block   |
+| 23    | Lhasa, China          | [Potala Palace](https://en.wikipedia.org/wiki/Potala_Palace)                                                           | upland  |
+| 23    | Nagoya, Japan         | [Nagoya Castle](https://en.wikipedia.org/wiki/Nagoya_Castle)                                                           | block   |
+| 23    | Novosibirsk, Russia   | [Novosibirsk Opera and Ballet Theatre](https://en.wikipedia.org/wiki/Novosibirsk_Opera_and_Ballet_Theatre)             | block   |
+| 23    | Osaka, Japan          | [Osaka Castle](https://en.wikipedia.org/wiki/File%3A3rd_Osaka_Castle_Keep_Tower_completion_and_under_construction.jpg) | block   |
+| 24    | Sapporo, Japan        | [Sapporo TV Tower](https://en.wikipedia.org/wiki/Sapporo_TV_Tower)                                                     | block   |
+| 24    | Seoul, South Korea    | [N Seoul Tower](https://en.wikipedia.org/wiki/Namsan_Seoul_Tower)                                                      | block   |
+| 24    | Shanghai, China       | [Oriental Pearl Tower](https://en.wikipedia.org/wiki/Oriental_Pearl_Tower)                                             | block   |
+| 24    | Shenzhen, China       | [Ping An Finance Centre](https://en.wikipedia.org/wiki/Ping_An_Finance_Centre)                                         | block   |
+| 24    | Taipei, Taiwan        | [Taipei 101](https://en.wikipedia.org/wiki/File%3ATaipei_101_from_Xiangshan_20260927_%28cropped%29.jpg)                | upland  |
+| 24    | Tokyo, Japan          | [Tokyo Tower](https://en.wikipedia.org/wiki/Tokyo_Tower)                                                               | block   |
+| 24    | Ulaanbaatar, Mongolia | [Gandantegchinlen Monastery](https://en.wikipedia.org/wiki/Gandantegchinlen_Monastery)                                 | block   |
+| 24    | Urumqi, China         | [Grand Bazaar (Ürümqi)](https://en.wikipedia.org/wiki/Grand_Bazaar%2C_%C3%9Cr%C3%BCmqi)                                | block   |
+| 24    | Vladivostok, Russia   | [Vladivostok railway station](https://en.wikipedia.org/wiki/Vladivostok_railway_station)                               | upland  |
+| 24    | Wuhan, China          | [Yellow Crane Tower](https://en.wikipedia.org/wiki/Yellow_Crane_Tower)                                                 | block   |
+| 25    | Yakutsk, Russia       | [Russo-Asiatic Bank](https://en.wikipedia.org/wiki/File%3ARusAsian_bank_Yakutsk.jpg)                                   | block   |
+
+### Southeast Asia
+
+| Batch | Map                         | Model and reference                                                                                     | Setting |
+| ----- | --------------------------- | ------------------------------------------------------------------------------------------------------- | ------- |
+| 25    | Bandar Seri Begawan, Brunei | [Omar Ali Saifuddien Mosque](https://en.wikipedia.org/wiki/Omar_Ali_Saifuddien_Mosque)                  | forest  |
+| 25    | Bangkok, Thailand           | [Wat Arun](https://en.wikipedia.org/wiki/Wat_Arun)                                                      | block   |
+| 25    | Cebu, Philippines           | [Basilica del Santo Niño](https://en.wikipedia.org/wiki/Basilica_del_Santo_Ni%C3%B1o)                   | upland  |
+| 25    | Chiang Mai, Thailand        | [Wat Chedi Luang](https://en.wikipedia.org/wiki/Wat_Chedi_Luang)                                        | forest  |
+| 25    | Davao, Philippines          | [Davao Cathedral](https://en.wikipedia.org/wiki/Davao_Cathedral)                                        | upland  |
+| 25    | Denpasar, Bali              | [Bajra Sandhi Monument](https://en.wikipedia.org/wiki/Bajra_Sandhi_Monument)                            | plains  |
+| 25    | Hanoi, Vietnam              | [One Pillar Pagoda](https://en.wikipedia.org/wiki/One_Pillar_Pagoda)                                    | block   |
+| 25    | Ho Chi Minh City, Vietnam   | [Bitexco Financial Tower](https://en.wikipedia.org/wiki/Bitexco_Financial_Tower)                        | block   |
+| 25    | Jakarta, Indonesia          | [National Monument (Indonesia)](https://en.wikipedia.org/wiki/National_Monument_%28Indonesia%29)        | block   |
+| 26    | Kuala Lumpur, Malaysia      | [Petronas Towers](https://en.wikipedia.org/wiki/File%3AKuala_Lumpur_Twin_Towers%282023%29.jpg)          | block   |
+| 26    | Manila, Philippines         | [Rizal Monument](https://en.wikipedia.org/wiki/Rizal_Monument)                                          | block   |
+| 26    | Medan, Indonesia            | [Great Mosque of Medan](https://en.wikipedia.org/wiki/Grand_Mosque_of_Medan)                            | block   |
+| 26    | Phnom Penh, Cambodia        | [Independence Monument, Phnom Penh](https://en.wikipedia.org/wiki/Independence_Monument_%28Cambodia%29) | block   |
+| 26    | Singapore, Singapore        | [Marina Bay Sands](https://en.wikipedia.org/wiki/Marina_Bay_Sands)                                      | block   |
+| 26    | Surabaya, Indonesia         | [Heroes Monument](https://en.wikipedia.org/wiki/Heroes_Monument)                                        | block   |
+| 26    | Yangon, Myanmar             | [Shwedagon Pagoda](https://en.wikipedia.org/wiki/Shwedagon_Pagoda)                                      | plains  |
+
+### Oceania
+
+| Batch | Map                            | Model and reference                                                                                                                                           | Setting |
+| ----- | ------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------- |
+| 26    | Adelaide, Australia            | [Adelaide Oval](https://en.wikipedia.org/wiki/Adelaide_Oval)                                                                                                  | block   |
+| 26    | Alice Springs, Australia       | [Anzac Hill](https://en.wikipedia.org/wiki/ANZAC_Hill)                                                                                                        | plains  |
+| 26    | Auckland, New Zealand          | [Sky Tower (Auckland)](https://en.wikipedia.org/wiki/Sky_Tower_%28Auckland%29)                                                                                | block   |
+| 27    | Brisbane, Australia            | [Brisbane City Hall](https://en.wikipedia.org/wiki/Brisbane_City_Hall)                                                                                        | block   |
+| 27    | Canberra, Australia            | [Parliament House, Canberra](https://en.wikipedia.org/wiki/Parliament_House%2C_Canberra)                                                                      | block   |
+| 27    | Christchurch, New Zealand      | [ChristChurch Cathedral](https://en.wikipedia.org/wiki/Christ_Church_Cathedral%2C_Christchurch)                                                               | block   |
+| 27    | Darwin, Australia              | [Darwin Convention Centre](https://en.wikipedia.org/wiki/Darwin_Convention_Centre)                                                                            | block   |
+| 27    | Hobart, Australia              | [Mount Wellington (Tasmania)](https://en.wikipedia.org/wiki/Mount_Wellington_%28Tasmania%29)                                                                  | upland  |
+| 27    | Honiara, Solomon Islands       | [Solomon Islands National Parliament Building](https://en.wikipedia.org/wiki/File%3ALong_shot_of_the_Solomon_Islands_Parliament_House._%2810708895683%29.jpg) | upland  |
+| 27    | Melbourne, Australia           | [Eureka Tower](https://en.wikipedia.org/wiki/Eureka_Tower)                                                                                                    | block   |
+| 27    | Noumea, New Caledonia          | [Tjibaou Cultural Centre](https://en.wikipedia.org/wiki/Jean-Marie_Tjibaou_Cultural_Centre)                                                                   | upland  |
+| 27    | Papeete, French Polynesia      | [Notre-Dame Cathedral, Papeete](https://en.wikipedia.org/wiki/File%3ACath%C3%A9drale.Papeete.JPG)                                                             | upland  |
+| 27    | Perth, Australia               | [Perth Mint](https://en.wikipedia.org/wiki/File%3A2023-10-11-Perth-Mint-01.jpg)                                                                               | block   |
+| 28    | Port Moresby, Papua New Guinea | [National Parliament House (Papua New Guinea)](https://en.wikipedia.org/wiki/File%3APort_Moresby_parliament_building_front%2C_by_Steve_Shattuck.jpg)          | plains  |
+| 28    | Queenstown, New Zealand        | [Skyline Queenstown](https://en.wikipedia.org/wiki/Skyline_Enterprises)                                                                                       | upland  |
+| 28    | Suva, Fiji                     | [Sacred Heart Cathedral, Suva](https://en.wikipedia.org/wiki/Sacred_Heart_Cathedral%2C_Suva)                                                                  | upland  |
+| 28    | Sydney, Australia              | [Sydney Opera House](https://en.wikipedia.org/wiki/Sydney_Opera_House)                                                                                        | block   |
+| 28    | Wellington, New Zealand        | [Beehive (New Zealand)](https://en.wikipedia.org/wiki/The_Beehive)                                                                                            | upland  |

@@ -5,6 +5,7 @@ import type { CityGrowthSector } from "../../../helpers/CityDemand";
 import type { TerritoryTileView } from "../../../helpers/TerritoryMapState";
 import type { TerritoryTileDefinition } from "../../../data/TerritoryTiles";
 import type { HexWire } from "../TerritoryHexGeometry";
+import { useRegionalSites } from "./RegionalSites";
 import { SceneBuilder } from "./SceneBuilder";
 import { MapRenderer } from "./Renderer";
 import { getTerrainModel } from "./TerrainModels";
@@ -93,9 +94,11 @@ export default function TerritoryScene3D({
   } = React.useSyncExternalStore(camera.subscribe, camera.getSnapshot);
   const frame = { ...viewport, cameraX, cameraY, scale: baseScale * zoom };
   const graphicsQuality = viewport.graphicsQuality ?? "standard";
+  const sites = useRegionalSites(tiles);
   const builder = React.useMemo(
     () =>
       new SceneBuilder({
+        sites,
         graphicsQuality,
         terrain: (terrain, options) =>
           getTerrainModel(
@@ -115,7 +118,7 @@ export default function TerritoryScene3D({
             graphicsQuality,
           ),
       }),
-    [graphicsQuality],
+    [graphicsQuality, sites],
   );
   const loadRenderer = React.useMemo(
     () => rendererLoader(graphicsQuality),
