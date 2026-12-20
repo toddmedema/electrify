@@ -8,6 +8,18 @@
 // ===============================================
 
 :root {
+  // Tile a small static noise sample. The red channel controls white flecks' opacity.
+  --surface-grain: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='128' height='128'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.85' stitchTiles='stitch'/%3E%3CfeColorMatrix values='0 0 0 0 1 0 0 0 0 1 0 0 0 0 1 .16 0 0 0 -.065'/%3E%3C/filter%3E%3Cpath filter='url(%23n)' d='M0 0h128v128H0z'/%3E%3C/svg%3E");
+  --console-finish:
+    linear-gradient(
+      to bottom,
+      #ffffff1a 1px,
+      #ffffff06 1px,
+      transparent 55%,
+      #00000012
+    ),
+    var(--surface-grain);
+  --drafting-grid: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='64' height='64' fill='none' stroke='%23b7daf7'%3E%3Cpath opacity='.035' d='M0 .5h64M0 16.5h64M0 32.5h64M0 48.5h64M.5 0v64M16.5 0v64M32.5 0v64M48.5 0v64'/%3E%3Cpath opacity='.09' d='M12 16.5h9M16.5 12v9'/%3E%3C/svg%3E");
   --control-size: 2.5rem;
   --font-family: "Inter", "Segoe UI", Arial, sans-serif;
   // One corner scale for the whole app. Chips, badges and inline marks take sm; buttons, inputs,
@@ -355,7 +367,7 @@ html[data-touch-input="true"]:not(
   border: 1px solid var(--tooltip-border);
   border-radius: var(--radius-md);
   color: var(--font-color-primary);
-  background: var(--tooltip-bg);
+  background: var(--console-finish) var(--tooltip-bg);
   box-shadow: 0 4px 12px var(--tooltip-shadow);
   font-size: var(--font-size-body2);
   font-weight: 600;
@@ -449,7 +461,7 @@ html:is(:not([data-touch-input="true"]), [data-controller-input="true"])
 // shadow to separate it from the white background behind
 .snackbar {
   .MuiSnackbarContent-root {
-    background-color: $bg_primary;
+    background: var(--console-finish) $bg_primary;
     color: $font_color_primary;
     border: 1px solid var(--border-strong);
     border-radius: var(--radius-sm);
@@ -510,7 +522,7 @@ html:is(:not([data-touch-input="true"]), [data-controller-input="true"])
     inset: 0 8px -6px;
     z-index: 1;
     pointer-events: none;
-    background: var(--bg-primary);
+    background: var(--console-finish) var(--bg-primary);
     border: 1px solid var(--border-strong);
     border-radius: var(--radius-md);
   }
@@ -813,7 +825,7 @@ html:is(:not([data-touch-input="true"]), [data-controller-input="true"])
 }
 // The popup steps up a surface instead of adding a strong shadow.
 .achievementToastPanel.MuiPaper-root {
-  background-color: var(--bg-raised);
+  background: var(--console-finish) var(--bg-raised);
 }
 .achievementToastText {
   flex: 1;
@@ -1196,6 +1208,10 @@ span.weak {
   min-width: 0;
   flex: 0 0 auto;
   position: relative;
+
+  #topbar {
+    background-image: var(--console-finish);
+  }
 }
 
 .missionSummary {
@@ -2631,6 +2647,62 @@ $pane_header_height: 48px;
       var(--manual-help-wash),
       var(--manual-help-wash)
     );
+  }
+}
+
+// Match summaries use the team outcome, even when the local company retired early.
+.MuiDialog-paper:has(> .MuiDialogTitle-root[data-outcome]) {
+  --result-light: var(--warning-icon);
+  --result-source: 29%;
+
+  &:has(
+    > :is(
+      [data-outcome="lost"],
+      [data-outcome="bankrupt"],
+      [data-outcome="fired"]
+    )
+  ) {
+    --result-light: var(--blackout-red);
+    --result-source: 71%;
+  }
+
+  background-image:
+    var(--surface-grain),
+    radial-gradient(
+      ellipse 72% 55% at var(--result-source) 0%,
+      color-mix(in srgb, var(--result-light) 18%, transparent),
+      transparent 88%
+    ),
+    radial-gradient(ellipse at center, transparent 44%, #00000038 100%);
+}
+
+#victory-title {
+  padding-bottom: 12px;
+
+  &[data-outcome] {
+    display: grid;
+    justify-items: center;
+    gap: 4px;
+    text-align: center;
+  }
+
+  .conceptIcon {
+    font-size: 44px;
+  }
+
+  .MuiTypography-h5 {
+    font-weight: 600;
+  }
+}
+
+.MuiDialog-paper:has(> #victory-title) {
+  > .MuiDialogContent-root,
+  > .victoryDialogActions {
+    padding-inline: 16px;
+
+    @media (min-width: $phone_width) {
+      padding-inline: 24px;
+    }
   }
 }
 
@@ -4499,6 +4571,21 @@ $homeSmokeCycle: 5.6s;
 .decisionImpactFact > .conceptIcon {
   color: var(--font-color-faded);
 }
+// Menus and select lists also use Popover paper. Result dialogs keep their outcome lighting.
+.MuiPaper-root:is(.MuiDialog-paper, .MuiPopover-paper) {
+  background-image: var(--console-finish);
+}
+
+// Paint the rim inside the paper so it adds no width to the pause menu
+// and no height to the half-screen manual popover.
+.MuiPaper-root.MuiPopover-paper,
+.MuiPaper-root.MuiDialog-paper:where(
+    :not(.MuiDialog-paperFullScreen, :has(> [data-outcome]))
+  ) {
+  outline: 1px solid var(--border-tile);
+  outline-offset: -1px;
+}
+
 .MuiDialog-paper {
   timeline-scope: --dialog-scroll;
 }
@@ -4623,6 +4710,11 @@ $homeSmokeCycle: 5.6s;
   .Mui-selected {
     font-weight: 600;
   }
+}
+
+.tileWorkspaceBuilding > .gameToolHeader,
+.buildFacilities .constructionHeader {
+  background-image: var(--drafting-grid);
 }
 
 .constructionPanel {
@@ -4870,6 +4962,33 @@ $homeSmokeCycle: 5.6s;
   }
 }
 
+.screenPage > #manual,
+.screenPage > .achievementGallery,
+.screenPage > .scrollable:has(.settingsGroup, .savedGames, .modsScreen),
+.screenPage > .scrollable:has(.couchSetupRoster):not(:has(.couchCustomSetup)) {
+  background-image: var(--console-finish);
+}
+
+// Keep the terrain strongest at the edges of the reading column.
+.screenPage > .missionList,
+.screenPage
+  > .scrollable:has(
+    .scenarioDossier,
+    .customSetupColumns,
+    .dataCenterSetupContent
+  ) {
+  background-image:
+    linear-gradient(
+      to right,
+      transparent,
+      var(--bg-primary) 33% 67%,
+      transparent
+    ),
+    var(--terrain-contours);
+  background-size: 100% 100%;
+  background-repeat: no-repeat;
+}
+
 // A quiet edge separates scrolling content without shading the page below the title.
 .screenHeader {
   flex: 0 0 auto;
@@ -4908,7 +5027,7 @@ $homeSmokeCycle: 5.6s;
   padding: $space-3 $space-4;
   // The chart tooltip's surface: in dark the paper alone sank into the header it hangs from
   border: 1px solid var(--tooltip-border);
-  background: var(--tooltip-bg);
+  background: var(--console-finish) var(--tooltip-bg);
   box-shadow: 0 8px 24px var(--tooltip-shadow);
 }
 .cloudSyncCardPinned.MuiPaper-root {
@@ -5341,7 +5460,7 @@ img[src$="/transmission.svg"] {
 }
 
 .coopBrowseBar {
-  background: var(--bg-raised);
+  background: var(--console-finish) var(--bg-raised);
   border-bottom: 1px solid var(--border-subtle);
 
   .coopBarColumn {
@@ -5591,11 +5710,6 @@ img[src$="/transmission.svg"] {
   gap: 4px;
   padding: 24px 16px 16px;
   text-align: center;
-  background: radial-gradient(
-    ellipse at top,
-    color-mix(in srgb, var(--coop-match-accent) 22%, transparent),
-    transparent 70%
-  );
 
   svg {
     width: 56px;
