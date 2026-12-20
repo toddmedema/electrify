@@ -17,6 +17,8 @@ it.each([
   ["Vienna", 3],
   ["Cleveland", 3],
   ["Anchorage", 2],
+  ["CAMountains", 2],
+  ["CAMountains", 3],
 ])(
   "sites %s's landmark plant on ground that can host it with %i seats",
   (id, count) => {

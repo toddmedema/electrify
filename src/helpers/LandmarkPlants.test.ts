@@ -183,6 +183,8 @@ it("assigns the landmark to its named co-op plot even when another plant comes f
   expect(multiplayerTerritoryTile(grids[0], named.tileId)).toMatchObject({
     landmark: "plant",
     landmarkPlantName: "Loon Lake",
+    siteKind: "hydro",
+    hydroSiteId: "loon-lake-us",
   });
   expect(multiplayerTerritoryTile(grids[0], first.tileId)?.landmark).toBe(
     undefined,

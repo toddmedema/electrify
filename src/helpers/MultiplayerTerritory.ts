@@ -625,6 +625,9 @@ function boardFor(
       const landmark = landmarks[seat];
       if (landmark?.plant && plotSpec.label === landmark.plant.label) {
         owned[slot + 1] = landmark.id;
+        // A named dam's parcel is a dam site like any other opening dam's.
+        if (hydroSiteId)
+          byId.set(landmark.id, damPlot(byId.get(landmark.id)!, hydroSiteId));
         continue;
       }
       const candidates = [
