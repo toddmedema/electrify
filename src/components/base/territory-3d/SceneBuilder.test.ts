@@ -2233,6 +2233,72 @@ it.each(["standard", "high"] as const)(
   },
 );
 
+it("routes Kariba's lake through the spillway and leaves the undeveloped Kafue bend open", () => {
+  const views = regionalMapViews(createGame({ scenarioId: 114, seed: 12345 }));
+  const kariba = views.find(({ tile }) => tile.hydroSiteId === "kariba-zmb")!;
+  const kafue = views.find(
+    ({ tile }) => tile.hydroSiteId === "kafue-gorge-zmb",
+  )!;
+  const scene = new SceneBuilder({
+    terrain: getTerrainModel,
+    structure: getStructureModel,
+  }).build(
+    [kariba, kafue],
+    views.map(({ tile }) => tile),
+    [],
+    0,
+    "run",
+    undefined,
+    views,
+  );
+  const terrain = (site: TerritoryTileView) =>
+    scene.find(({ id }) => id === `terrain:${site.tile.id}`)!.model;
+  const dam = terrain(kariba);
+  // Lift only the requested triangles for the height probe so missing water
+  // is distinguishable from a surface at zero elevation.
+  const covers = (
+    material: "watershed-water" | "river-water",
+    x: number,
+    z: number,
+  ) =>
+    surfaceHeight(
+      {
+        ...dam,
+        parts: dam.parts
+          .filter((part) => part.material === material)
+          .map((part) => ({ ...part, position: [0, 1, 0] })),
+      },
+      x,
+      z,
+    ) > 0;
+  // West lake mouth to the pool, then southwest out beneath the spillway.
+  for (const [x, z] of [
+    [-0.49, 0],
+    [-0.37, -0.04],
+    [-0.22, -0.04],
+    [0, 0],
+    [-0.1, Math.sqrt(3) * 0.1],
+  ])
+    expect(covers("watershed-water", x, z)).toBe(true);
+  for (const t of [0.14, 0.18, 0.24])
+    expect(covers("river-water", -t, Math.sqrt(3) * t)).toBe(true);
+  for (const side of [-0.185, 0.185])
+    expect(
+      surfaceHeight(
+        dam,
+        (side * Math.sqrt(3)) / 2 - 0.12,
+        side / 2 + 0.12 * Math.sqrt(3),
+      ),
+    ).toBeGreaterThan(0);
+  expect(
+    terrain(kafue).parts.some(
+      (part) =>
+        part.reservoirBearing !== undefined ||
+        part.spillwayBearing !== undefined,
+    ),
+  ).toBe(false);
+});
+
 it("banks both ends of the Burlington dam on the generated Lake Champlain map", () => {
   const game = createGame({ scenarioId: 116, seed: 0x40000000 });
   const views = regionalMapViews(game);
