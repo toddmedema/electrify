@@ -131,6 +131,9 @@ const LAKE_FOG_STYLES = FOG_MIX.map(
   (fog, index) =>
     `vec2(${fog.toFixed(2)}, ${FOG_SATURATION[index].toFixed(2)})`,
 ).join(", ");
+// Lake edge weights use only the two shared corners. Connected reservoirs get
+// their height from the transform, and raised headwaters shape only dry channels.
+// Ocean shore masks follow world-axis ring order around the instance origin.
 const vertex = (hasOcean: boolean, high = false) => `#version 300 es
 precision highp float;
 precision highp int;
@@ -169,7 +172,6 @@ vec2 lakeFogStyle(vec2 local, uint samples, vec2 center) {
     : (local.y >= diagonal ? 3 : local.y > -diagonal ? 4 : 5);
   int b = (a + 1) % 6;
   vec2 p = lakeCorners[a], q = lakeCorners[b];
-  // The weights on a shared edge depend only on its two shared corners.
   vec2 weights = vec2(crossGround(local, q), crossGround(p, local)) / crossGround(p, q);
   return center * (1.0 - weights.x - weights.y)
     + lakeCornerStyle(samples, a) * weights.x
@@ -179,11 +181,9 @@ void main() {
   vec4 world = aTransform * vec4(aPosition, 1.0);
   bool reservoir = aMaterial.z == ${RESERVOIR_WATER_MATERIAL}.0;
   bool river = aMaterial.z == ${RIVER_WATER_MATERIAL}.0 || reservoir;
-  // A connected reservoir supplies its height through the instance transform.
   bool fixedWaterHeight = aMaterial.z == ${RIVER_WATER_MATERIAL}.0 && aMaterial.x == ${RIVER_FIXED_HEIGHT}.0;
   if ((aMaterial.z == 2.0 || river) && !fixedWaterHeight) {
     world.y += mix(${WATERSHED_LEVEL_OFFSETS[0]}, ${WATERSHED_LEVEL_OFFSETS[1]}, uWeather.z);
-    // Elevated headwater vertices represent a higher *dry* channel only.
     if (river) world.y -= aPosition.y * uWeather.z;
   }
   if (reservoir) {
@@ -202,8 +202,7 @@ void main() {
   vSurfacePosition = world.xyz;
 ${
   hasOcean || high
-    ? `  // Ocean shore masks are in world-axis ring order, around the instance origin.
-  vLocal = world.xz - aTransform[3].xz;
+    ? `  vLocal = world.xz - aTransform[3].xz;
 `
     : ""
 }${
@@ -267,6 +266,10 @@ ${high ? "  if (aColor.a > 1.0) vMaterial.z = aColor.a;\n" : ""}  if (reservoir)
   if (aMaterial.z == ${CITY_AVENUE_MATERIAL}.0)
     vMaterial.x = mix(0.55, uCityService, aMaterial.x);
 }`;
+// The mountain apron blends into the ground, so its lowest triangles must
+// leave the edge and shadow stencil clear. Continuous lighting softens ridges
+// while snow follows the slope and ice stays anchored to the landscape.
+// Ocean shading handles night separately. Keep river water blue-green before fog.
 const fragment = (ocean = "", high = false) => `#version 300 es
 precision highp float;
 in vec3 vNormal;
@@ -308,8 +311,6 @@ void main() {
 ${
   high
     ? `    if (vMaterial.z == 3.0) {
-      // The mountain apron merges into the ground. Its lowest triangles
-      // should neither trace the tile edge nor consume a shadow stencil sample.
       float apron = smoothstep(0.008, 0.075, vSurfacePosition.y);
       if (apron <= 0.0) discard;
       opacity *= apron;
@@ -349,7 +350,6 @@ ${
     float service = mix(1.0, uCityService, vMaterial.x);
     vec3 lamp = mix(vec3(1.0, 0.71, 0.42), vec3(1.0, 0.62, 0.31), vMaterial.x);
     float coreWeight = core * core;
-    // The apron carries a muted reflection. Rain raises it gently without changing the lamp.
     vec3 pavement = vec3(0.92, 0.78, 0.65) + uSurfaceRain * vec3(0.032, 0.052, 0.063);
     vec3 tint = mix(pavement, lamp, coreWeight);
     float spread = 0.34 * coreWeight + 0.66 * shoulder * shoulder * (3.0 - 2.0 * shoulder);
@@ -361,7 +361,6 @@ ${
     : ""
 }  vec3 normal = normalize(vNormal);
   float incidence = max(0.0, dot(normal, uLight));
-  // Keep the faceted lighting without flipping whole polygons as the sun moves.
   float band = 0.48 + 0.28 * smoothstep(0.14, 0.36, incidence)
     + 0.24 * smoothstep(0.58, 0.82, incidence);
   bool cityWindow = vMaterial.z == ${CITY_WINDOW_MATERIAL}.0;
@@ -383,17 +382,14 @@ ${
 }    if (vMaterial.z == 3.0) {
       float snowLine = mix(0.75, 0.25, uWeather.w);
       float cap = smoothstep(snowLine, snowLine + 0.13, vSurfacePosition.y);
-      // Snow clings more strongly to shoulders than to steep rock faces.
       base = mix(base, vec3(0.88, 0.93, 0.98),
         cap * smoothstep(0.0, 0.18, uWeather.w) * (0.52 + 0.48 * normal.y));
     }
     if (vMaterial.z == 3.0 || vMaterial.z == ${HILL_MATERIAL}.0) {
-      // Continuous lighting carries the relief through a rocky ridge or a grassy slope.
       float flatBand = uLight.y < 0.25 ? 0.48 : (uLight.y < 0.7 ? 0.76 : 1.0);
       band = max(0.38, flatBand + 0.92 * (incidence - uLight.y));
     }
     if (vMaterial.z == ${FRESHWATER_GROUND_MATERIAL}.0 && vSurfacePosition.y < 0.0 && normal.y > 0.18) {
-      // Colour varies across the exposed mineral shelf and the finer sediment below.
       vec2 shore = vSurfacePosition.xz;
       float patches = surfaceNoise(shore * 9.0);
       float grains = surfaceNoise(shore * 27.0 + 1.7);
@@ -401,7 +397,6 @@ ${
       base += sediment * vec3(0.112, 0.087, 0.052);
     }
     if (!riverWater && vMaterial.w > 0.0 && normal.y > 0.08) {
-      // Anchor the glaze to the landscape. Bare rock and shaded foliage show through.
       vec2 surface = vSurfacePosition.xz + vSurfacePosition.y * vec2(0.22, -0.37);
       float exposure = smoothstep(0.08, 0.76, normal.y);
       float patches = surfaceNoise(surface * vec2(7.0, 10.0));
@@ -423,7 +418,6 @@ ${
     : `    lit = base * (uAmbient + (1.0 - uAmbient) * band);
     lit *= mix(vec3(1.0), uLightColor, 0.65);
     if (vMaterial.z == 1.0 || vMaterial.z == 2.0 || riverWater) {
-      // A bounded sky tint and broad glint, with the normal shadow pass laid over both.
       float cloud = uWeather.x;
       vec3 sky = mix(uLightColor * uAmbient, uBackground, 0.35 + cloud * 0.35);
       float ripple = sin(dot(vSurfacePosition.xz, vec2(17.0, 43.0)));
@@ -438,7 +432,6 @@ ${
 ${
   ocean
     ? `  }
-  // The ocean applies its own night response.
   if (!ocean) `
     : "  "
 }lit *= mix(1.0, ${
@@ -449,8 +442,7 @@ ${
 ${
   high
     ? ""
-    : `  // Preserve a blue-green surface in low light, before applying distance fog.
-  if (riverWater) {
+    : `  if (riverWater) {
     float current = surfaceNoise(vSurfacePosition.xz * 7.0);
     lit += vec3(0.036, 0.106, 0.138) * uNight;
     lit += vec3(0.024, 0.044, 0.054) * (current - 0.42);
@@ -1522,7 +1514,9 @@ export class MapRenderer {
           continue;
         const visible =
           hail ||
-          outside <= CAMERA_OVERSCAN * scale ||
+          // Match TerritoryHexMap's mounted artwork during a pan: one hex,
+          // plus a quarter each for the cull buffer and camera travel.
+          outside <= (HEX_WIDTH + CAMERA_OVERSCAN) * scale ||
           outside <=
             (cullRadius(instance, windowRadius) * HEX_WIDTH + CAMERA_OVERSCAN) *
               scale;
