@@ -1967,12 +1967,10 @@ async function checkCouchPurchases(
   ]);
   await review1.focus();
   await couch.input({ "101": ["confirm"] });
-  await Promise.all([
-    expect(purchase1).toBeVisible(),
-    expect(
-      p2.getByRole("region", { name: "Insights", exact: true }),
-    ).toBeVisible(),
-  ]);
+  await expect(purchase1).toBeVisible();
+  await expect(
+    p2.getByRole("region", { name: "Insights", exact: true }),
+  ).toBeVisible();
   if (megawatts === 50 && process.env.REVIEW_SCREENSHOT_DIR) {
     // A toast can expire during a click. Hide it only in the capture and leave both seats intact.
     for (const [id, seat] of [
