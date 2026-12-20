@@ -23,7 +23,6 @@ import gameReducer, {
 import {
   DifficultyType,
   LocationType,
-  ScenarioFacilityType,
   ScenarioType,
   TickPresentFutureType,
 } from "../Types";
@@ -103,22 +102,32 @@ export function coopSeatScenario(
   seatIndex: number,
   occupiedHydroSites: ReadonlySet<string>,
   capacityW: number,
+  useLocalBlend = regionalFleetsForPeers(scenario),
 ): ScenarioType {
   const anchor = getScenarioLocation(scenario);
   if (!anchor || seatIndex === 0 || location.id === anchor.id) return scenario;
-  const useLocalBlend = regionalFleetsForPeers(scenario);
-  const facilities: ScenarioFacilityType[] =
-    useLocalBlend && capacityW > 0
-      ? regionalStartingFleet(
-          location,
-          scenario.startingYear,
-          capacityW,
-          "custom",
-          occupiedHydroSites,
-        )
-      : scenario.facilities;
+  const generated = useLocalBlend && capacityW > 0;
+  let facilities = scenario.facilities;
+  if (generated) {
+    // Other assigned dams cannot be resized when the landmark is installed.
+    const site = landmarkPlant(location.id, scenario.startingYear);
+    const dam = site?.hydroSiteId && !site.paused ? site.facility : undefined;
+    const remaining = capacityW - (dam?.peakW ?? 0);
+    facilities =
+      remaining > 0
+        ? regionalStartingFleet(
+            location,
+            scenario.startingYear,
+            remaining,
+            "custom",
+            occupiedHydroSites,
+          )
+        : [];
+    if (dam) facilities.push(dam);
+  }
   return {
     ...scenario,
+    startingFleetSource: generated ? "regional" : scenario.startingFleetSource,
     locationId: location.id,
     location,
     startingCustomers:
