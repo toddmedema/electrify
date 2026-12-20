@@ -89,6 +89,7 @@ async function settleSheets(page: Page) {
 async function commissionPlants(page: Page, theme: "light" | "dark") {
   await startGame(page, theme, 111, 1, false);
   await editSavedGame(page, ({ game }) => {
+    game.facilities[0].name = "Offshore Wind Farm";
     // Each project finishes on its own tick to exercise the ordinary snackbar queue.
     game.facilities.slice(0, 4).forEach((facility, index) => {
       facility.yearsToBuildLeft = (index + 0.5) * YEARS_PER_TICK;
@@ -154,6 +155,18 @@ test("a notice stack exposes one action and at most two pending card edges @mini
   await expect(edges).toHaveCount(2);
   await expect(host).toHaveCSS("position", "fixed");
   await expect(dismiss).toHaveCount(1);
+  const eye = front.getByRole("button", { name: "Show on map" }).locator("svg");
+  const [iconBox, dismissBox] = await Promise.all([
+    eye.boundingBox(),
+    dismiss.boundingBox(),
+  ]);
+  expect(
+    Math.abs(
+      iconBox!.y +
+        iconBox!.height / 2 -
+        (dismissBox!.y + dismissBox!.height / 2),
+    ),
+  ).toBeLessThan(2);
   let bottom = await front.evaluate(
     (node) => node.getBoundingClientRect().bottom,
   );

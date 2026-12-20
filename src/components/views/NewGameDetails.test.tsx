@@ -1,3 +1,5 @@
+import { MapPinIcon } from "@phosphor-icons/react/dist/csr/MapPin";
+import AppIcon from "../base/AppIcon";
 import { invalidateLeaderboards } from "../../Leaderboard";
 import ScenarioLeaderboard from "../base/ScenarioLeaderboard";
 import * as React from "react";
@@ -71,6 +73,35 @@ describe("NewGameDetails briefing", () => {
   // Lets the leaderboard request settle so no state update lands after the test
   const boardLoaded = () =>
     screen.findByText("Complete this mission to join the leaderboard");
+
+  it("keeps the regular location pin and its decorative semantics", async () => {
+    render(<NewGameDetails {...props()} />);
+    await boardLoaded();
+    const pin = screen.getByText("", { selector: ".scenarioHero svg" });
+    render(
+      <AppIcon
+        glyph={MapPinIcon}
+        fontSize="inherit"
+        data-testid="regular-pin"
+      />,
+    );
+    const reference = screen.getByTestId("regular-pin");
+    expect(pin).toHaveClass("MuiSvgIcon-fontSizeInherit");
+    for (const attribute of [
+      "viewBox",
+      "width",
+      "height",
+      "fill",
+      "aria-hidden",
+      "focusable",
+    ]) {
+      expect(pin).toHaveAttribute(
+        attribute,
+        reference.getAttribute(attribute)!,
+      );
+    }
+    expect(pin.innerHTML).toEqual(reference.innerHTML);
+  });
 
   it("describes the scenario once, flags its one risk and keeps goals a tap away", async () => {
     const scenario = getScenario(110)!;

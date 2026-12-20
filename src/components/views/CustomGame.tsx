@@ -1398,7 +1398,7 @@ export default function CustomGame(props: Props): React.JSX.Element {
               )}
 
               <TransitionGroup
-                component={null}
+                className="customStartingFleet"
                 childFactory={(
                   child: React.ReactElement<
                     React.ComponentProps<typeof RemovalCollapse>

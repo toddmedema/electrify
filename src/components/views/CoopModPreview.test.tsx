@@ -234,11 +234,14 @@ test("a received snapshot shows author claims and announced facts while keeping 
   expect(screen.getByRole("alert")).toHaveTextContent(
     "Modded · Unranked · No achievements",
   );
-  await waitFor(() =>
-    expect(
-      screen.getByRole("button", { name: "Keep a copy from Workshop" }),
-    ).toBeEnabled(),
-  );
+  const keepCopy = screen.getByRole("button", {
+    name: "Keep a copy from Workshop",
+  });
+  expect(keepCopy).toBeDisabled();
+  await act(async () => {
+    await desktopStateReady;
+  });
+  expect(keepCopy).toBeEnabled();
   expect(mods).not.toHaveBeenCalled();
   await userEvent.click(screen.getByRole("button", { name: "I'm ready" }));
   expect(controls.ready).toHaveBeenCalledWith(true);

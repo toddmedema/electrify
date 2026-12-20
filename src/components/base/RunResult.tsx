@@ -8,6 +8,7 @@ import { useMoney } from "./CurrencyContext";
 import { getScenario } from "../../data/Scenarios";
 import { Box, Typography } from "@mui/material";
 import { VictoryDebriefType, VictoryType } from "../../Types";
+import ScoreIcon from "./ScoreIcon";
 import ConceptIcon from "./ConceptIcon";
 import {
   formatCustomerCount,
@@ -39,12 +40,6 @@ export function ResultScore({
 }: {
   result: Pick<VictoryType, "score" | "breakdown">;
 }): React.JSX.Element {
-  const summary = Object.entries(result.breakdown)
-    .map(
-      ([category, points = 0]) =>
-        `${points > 0 ? "+" : ""}${formatScore(points)} ${scoreLabel(category)}`,
-    )
-    .join(" · ");
   return (
     <>
       <Typography
@@ -55,13 +50,20 @@ export function ResultScore({
       >
         {formatScore(result.score)} points
       </Typography>
-      <Typography
-        className="victoryScoreBreakdown"
-        variant="body2"
-        color="text.secondary"
-      >
-        {summary}
-      </Typography>
+      <dl className="victoryScoreBreakdown">
+        {Object.entries(result.breakdown).map(([category, points = 0]) => (
+          <div key={category}>
+            <dt>
+              <ScoreIcon category={category} />
+              {scoreLabel(category)}
+            </dt>
+            <dd data-sign={Math.sign(points)}>
+              {points > 0 ? "+" : ""}
+              {formatScore(points)}
+            </dd>
+          </div>
+        ))}
+      </dl>
     </>
   );
 }
@@ -133,20 +135,20 @@ export function RunDebrief({
   ];
   return (
     <section className="victoryDebrief" aria-label="Mission results">
-      {metrics.map((metric) => (
-        <div key={metric.label} className="victoryMetric">
-          {(compact || metric.concept !== "money") && (
+      <div className="victoryMetrics">
+        {metrics.map((metric) => (
+          <div key={metric.label} className="victoryMetric">
             <ConceptIcon concept={metric.concept} fontSize="small" />
-          )}
-          <strong>{metric.value}</strong>
-          <span>{metric.label}</span>
-        </div>
-      ))}
+            <strong>{metric.value}</strong>
+            <span>{metric.label}</span>
+          </div>
+        ))}
+      </div>
       {!!objectiveResults?.length && (
         <Box
           component="section"
           aria-label="Objective results"
-          sx={{ gridColumn: "1 / -1", mt: 1, minWidth: 0 }}
+          sx={{ mt: 1, minWidth: 0 }}
         >
           <Typography
             component="h3"

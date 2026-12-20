@@ -4,8 +4,14 @@
 
 .insightsCashBuffer {
   margin-bottom: 12px;
-  padding-bottom: 8px;
-  border-bottom: 1px solid var(--border-subtle);
+  padding: 8px 12px;
+  border-radius: var(--radius-md);
+  background: var(--console-finish) var(--bg-raised);
+
+  h3 {
+    margin-bottom: 4px;
+    font-weight: var(--font-weight-emphasis);
+  }
 }
 
 .insightsFinanceLedger {
@@ -76,7 +82,7 @@
   }
 
   .insightsFinanceNet {
-    background: var(--bg-raised);
+    background: var(--console-finish) var(--bg-raised);
     border-top: 1px solid var(--border-strong);
 
     > * {

@@ -10,6 +10,13 @@
   min-height: 0;
   box-sizing: border-box;
   color: var(--font-color-primary);
+  // Shade the map edge without obscuring terrain between the controls.
+  background-image: linear-gradient(
+    to right,
+    color-mix(in srgb, var(--bg-primary) 70%, transparent),
+    color-mix(in srgb, var(--bg-primary) 40%, transparent) 80%,
+    transparent
+  );
   outline-offset: -4px;
   pointer-events: none;
 }
@@ -34,7 +41,7 @@
       background: var(--bg-sunken);
     }
     span {
-      font-size: 10px;
+      font-size: 11px;
     }
     strong {
       font-size: 13px;
@@ -104,7 +111,7 @@
   &#{focus.$visible}::before,
   &[aria-pressed="true"]::before {
     border-color: var(--interactive-blue);
-    background: var(--bg-sunken);
+    background-color: var(--bg-selected);
   }
   &:focus-visible {
     outline: none !important;
@@ -115,7 +122,9 @@
     outline-offset: -2px;
   }
   &[aria-pressed="true"]::before {
-    box-shadow: inset 3px 0 var(--interactive-blue);
+    box-shadow:
+      inset 3px 0 var(--interactive-blue),
+      inset 0 1px var(--border-selected);
   }
   &[aria-disabled="true"] {
     cursor: default;

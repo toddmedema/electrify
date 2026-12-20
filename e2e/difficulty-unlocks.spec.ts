@@ -4,6 +4,32 @@ import { DIFFICULTY_STORAGE_KEY } from "./difficulty-fixture";
 import { readSavedGame } from "./save-fixture";
 import type { ChallengeInvitation } from "../src/Types";
 
+test("Game details keeps even space between the briefing, setup and scores", async ({
+  page,
+}) => {
+  await page.goto("/?scenario=111");
+  const start = page.getByRole("button", { name: "Start game", exact: true });
+  await expect(start).toBeVisible();
+  await expect(page.locator("#leaderboard-title")).toBeAttached();
+  await page.evaluate(() => document.fonts.ready);
+  const gaps = await page
+    .locator(
+      ".scenarioHero, .scenarioWatchOut, .scenarioGoals, .difficultyPicker, .utilityPickers, #leaderboard-title",
+    )
+    .evaluateAll((sections) => {
+      const boxes = sections.map((section) => section.getBoundingClientRect());
+      return boxes.slice(1).map((box, i) => box.top - boxes[i].bottom);
+    });
+  const width = page.viewportSize()!.width;
+  if (width >= 900) {
+    expect(gaps).toHaveLength(5);
+    expect(Math.max(...gaps) - Math.min(...gaps)).toBeLessThanOrEqual(1);
+    expect(Math.min(...gaps)).toBeGreaterThan(16);
+  } else {
+    await expect(start).toBeInViewport({ ratio: 1 });
+  }
+});
+
 for (const theme of ["dark"] as const) {
   test(`locked levels explain their requirements and react to progress in ${theme}`, async ({
     page,
@@ -34,24 +60,28 @@ for (const theme of ["dark"] as const) {
       });
       await expect(locked).toHaveAttribute("aria-disabled", "true");
       await expect(locked.locator("svg")).toHaveCount(1);
+      expect(await locked.innerText()).toBe("");
     }
     // aria-disabled blocks selection; a physical tap/click still explains the lock.
     await expert.scrollIntoViewIfNeeded();
     const lockedBounds = (await expert.boundingBox())!;
+    const rowTop = (await beginner.boundingBox())!.y;
     await page.mouse.click(
       lockedBounds.x + lockedBounds.width / 2,
       lockedBounds.y + lockedBounds.height / 2,
     );
     const hint = page.locator(".difficultyLockHint");
     await expect(hint).toContainText(
-      "Complete an official scenario on Hard to unlock Expert.",
+      "Win a scenario on Hard to unlock Expert.",
     );
     await expect(beginner).toHaveAttribute("aria-pressed", "true");
     await picker
       .getByRole("button", { name: "Easy, locked", exact: true })
       .focus();
     await page.keyboard.press("Enter");
-    await expect(hint).toContainText("on Beginner to unlock Easy");
+    await expect(hint).toContainText(
+      "Win a scenario on Beginner to unlock Easy.",
+    );
     await expect(beginner).toHaveAttribute("aria-pressed", "true");
     expect(
       await page.evaluate(
@@ -60,6 +90,7 @@ for (const theme of ["dark"] as const) {
     ).toBeLessThanOrEqual(1);
     for (const control of await picker.getByRole("button").all()) {
       const bounds = (await control.boundingBox())!;
+      expect(bounds.y).toBe(rowTop);
       expect(bounds.height).toBeGreaterThanOrEqual(
         info.project.name.startsWith("mobile") ? 44 : 40,
       );
@@ -117,6 +148,7 @@ for (const theme of ["dark"] as const) {
     }, DIFFICULTY_STORAGE_KEY);
     const easy = picker.getByRole("button", { name: "Easy", exact: true });
     await expect(easy).toHaveAttribute("aria-disabled", "false");
+    await expect(easy).toHaveText("Easy");
     await easy.click();
     await expect(easy).toHaveAttribute("aria-pressed", "true");
     await expect(hint).toContainText("on Easy to unlock Medium");

@@ -1,4 +1,5 @@
-import { act, fireEvent, render, screen } from "@testing-library/react";
+import { EyeIcon } from "@phosphor-icons/react/dist/csr/Eye";
+import { act, fireEvent, render, screen, within } from "@testing-library/react";
 import { useReducer } from "react";
 import type { PresentedSnackbar } from "../../Types";
 import reducer, {
@@ -196,6 +197,47 @@ it("announces routine guidance politely", () => {
   render(<NoticeStack notices={[{ ...notices[0], routine: true }]} />);
   expect(screen.getByRole("status")).toHaveTextContent("Event for Wind");
   expect(screen.queryByRole("alert")).not.toBeInTheDocument();
+});
+
+it("labels the map action with an eye glyph instead of text", () => {
+  const view = render(
+    <NoticeStack
+      notices={[
+        {
+          open: true,
+          message: "Event for Wind",
+          actionLabel: "Show on map",
+          timeout: 6000,
+          group: "wind",
+        },
+      ]}
+    />,
+  );
+  try {
+    // "Show on map" survives only as the accessible name; the visible label is the glyph.
+    const link = screen.getByRole("button", { name: "Show on map" });
+    expect(link).toHaveAccessibleName("Show on map");
+    expect(screen.queryByText("Show on map")).toBeNull();
+    const glyph = within(link).getByText("", {
+      selector: '.notificationLinkLabel svg[aria-hidden="true"]',
+    });
+    expect(glyph).toBeVisible();
+    render(<EyeIcon data-testid="reference-eye" />);
+    expect(glyph.innerHTML).toBe(screen.getByTestId("reference-eye").innerHTML);
+  } finally {
+    view.unmount();
+  }
+});
+
+it("keeps other action labels as visible text", () => {
+  const view = render(<NoticeStack notices={notices} />);
+  try {
+    const link = screen.getByRole("button", { name: "View events" });
+    expect(link).toHaveTextContent("View events");
+    expect(within(link).getByText("View events")).toBeVisible();
+  } finally {
+    view.unmount();
+  }
 });
 
 it("keeps a decision in the front card until it is dismissed", () => {
