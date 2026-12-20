@@ -631,8 +631,7 @@ export const PARADISE_RULES: OfficialScenarioRuleDefinition = {
       {
         id: "cargo-warning",
         title: "Fuel delivery warning",
-        message:
-          "Oil prices may rise this fall. Prepare local generation or storage before September.",
+        message: "Oil prices may rise in September 2013.",
         startMonth: 102,
         visibility: "forecast",
       },
@@ -701,7 +700,7 @@ export const PARADISE_RULES: OfficialScenarioRuleDefinition = {
       hidePreview: true,
       messageByDifficulty: byDifficulty(
         (difficulty) =>
-          `Oil prices may rise ${Math.round((PARADISE_BALANCE[difficulty].oilShock - 1) * 100)}% this fall. Prepare local generation or storage before September.`,
+          `Oil prices may rise ${Math.round((PARADISE_BALANCE[difficulty].oilShock - 1) * 100)}% in September 2013.`,
       ),
       source: source("danger", "NOTABLE", FLEET_TARGET),
     },
@@ -917,7 +916,7 @@ export const HEATWAVE_DROUGHT_RULES: OfficialScenarioRuleDefinition = {
         id: "seasonal-warning",
         title: "A hot, dry summer ahead",
         message:
-          "Heat in June–August 2026 will raise demand as drought cuts hydro and nuclear output. Build generation and storage.",
+          "Heat in June–August 2026 will raise demand as drought cuts hydro and nuclear output.",
         startMonth: 7,
         visibility: "forecast",
       },
@@ -982,7 +981,7 @@ export const HEATWAVE_DROUGHT_RULES: OfficialScenarioRuleDefinition = {
       hidePreview: true,
       messageByDifficulty: byDifficulty(
         (difficulty) =>
-          `Heat in June–August 2026 will raise demand as drought cuts hydro and nuclear output. Build generation and storage. ${buildLeadTimeHint(difficulty)}`,
+          `Heat in June–August 2026 will raise demand as drought cuts hydro and nuclear output. ${buildLeadTimeHint(difficulty)}`,
       ),
       source: source("forecast", "NOTABLE", SUPPLY_DEMAND_TARGET),
     },
@@ -1106,7 +1105,7 @@ export const DELHI_SUMMER_RULES: OfficialScenarioRuleDefinition = {
         id: "summer-outlook",
         title: "A hotter summer than the last",
         message:
-          "Pre-monsoon demand peaks rise each year as heat cuts coal and gas output. Build for the peak, not the average.",
+          "Pre-monsoon demand peaks rise each year as heat cuts coal and gas output.",
         startMonth: 3,
         visibility: "forecast",
       },

@@ -478,8 +478,7 @@ export function legacyRuleDefinitions(
       events.push({
         id: "hydro-opportunity",
         title: "River power is available",
-        message:
-          "A small hydro site is now available. Compare its construction cost with your coal bill.",
+        message: "A small hydro site is now available.",
         preview: "A small hydro site will become available in 1895.",
         visibility: "forecast",
         startMonth: 157,
@@ -502,15 +501,13 @@ export function legacyRuleDefinitions(
       events.push({
         id: "oil-shock-1973",
         title: "Oil prices rise",
-        message:
-          "The 1973 oil shock raises the cost of oil-fired electricity. Efficiency can reduce the fuel you need.",
+        message: "The 1973 oil shock raises the cost of oil-fired electricity.",
         startMonth: 133,
       });
       events.push({
         id: "oil-shock-1979",
         title: "Another oil shock",
-        message:
-          "Oil prices rise again. Your earlier efficiency and supply decisions now matter.",
+        message: "Oil prices rise again.",
         startMonth: 205,
       });
       break;
@@ -540,9 +537,9 @@ export function legacyRuleDefinitions(
       events.push({
         id: "bootleg-fire",
         title: "Wildfire cuts northern imports",
-        message: `Northern imports are limited to ${Math.round(context.northCapacityMW * 0.25 * 100) / 100} MW through August. Use local supply, storage, or another connection.`,
+        message: `Northern imports are limited to ${Math.round(context.northCapacityMW * 0.25 * 100) / 100} MW through August.`,
         preview:
-          "Northern imports will be restricted during July and August 2021. This advance warning is a gameplay allowance.",
+          "Northern imports will be restricted during July and August 2021.",
         visibility: "forecast",
         startMonth: 235,
         durationMonths: 2,
@@ -562,8 +559,7 @@ export function legacyRuleDefinitions(
       events.push({
         id: "aging-oil",
         title: "Old oil plants lose output",
-        message:
-          "Oil plants at least 30 years old are down to 60% output. Newer and replacement equipment is unaffected.",
+        message: "Oil plants at least 30 years old are down to 60% output.",
         preview: "Oil plants at least 30 years old will lose output in 2030.",
         visibility: "forecast",
         startMonth: 97,
@@ -592,8 +588,7 @@ export function legacyRuleDefinitions(
       events.push({
         id: "inherited-aging-oil",
         title: "Old oil plants retain reduced output",
-        message:
-          "Oil plants commissioned by 2000 remain at 60% output. Newer equipment is unaffected.",
+        message: "Oil plants commissioned by 2000 remain at 60% output.",
         visibility: "forecast",
         startMonth: 1,
         durationMonths: "untilEnd",

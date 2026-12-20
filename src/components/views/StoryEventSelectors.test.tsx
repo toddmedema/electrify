@@ -238,16 +238,13 @@ test("announces inherited contract changes without routine-upkeep events and ref
       expect.objectContaining({
         label: "Expected Jan 2020",
         title: "Champlain Electric power purchases change",
-        message: expect.stringMatching(
-          /Regional nuclear will end.*offers in Trade/,
-        ),
+        message:
+          "Regional nuclear will end. Québec hydro will fall to 57MW deliverable.",
       }),
       expect.objectContaining({
         label: "Expected Jan 2025",
         title: "Champlain Electric power purchases change",
-        message: expect.stringMatching(
-          /Québec hydro will end.*before January 2025/,
-        ),
+        message: "Québec hydro will end.",
       }),
     ]),
   );
@@ -317,7 +314,7 @@ test("refreshes replacement start and expiry announcements when an agreement is 
     expect.objectContaining({
       label: "Expected Jan 2022",
       title: expect.stringContaining("Regional firm ends"),
-      message: expect.stringMatching(/95MW.*offers in Trade/),
+      message: "Your signed trade for up to 95MW will end.",
     }),
   ]);
   const started = {
