@@ -5193,6 +5193,24 @@ $homeSmokeCycle: 5.6s;
   line-height: 1.4;
 }
 
+// A trailing rule separates management sections without changing the Manual's sticky offsets.
+.settingsGroup > .sectionLabel,
+.modsScreen .sectionLabel,
+.base_main #manual .manual-group {
+  display: flex;
+  align-items: center;
+  gap: $space-3;
+  color: var(--font-color-primary);
+  font-size: var(--font-size-body2);
+
+  &::after {
+    content: "";
+    flex: 1;
+    height: 1px;
+    background: var(--border-subtle);
+  }
+}
+
 // The one list primitive: rows on the page surface, grouped into a rounded section with
 // hairlines between them, on a sunken page. Settings, the Manual, the game catalog and customer
 // programs all use it.
@@ -5596,6 +5614,18 @@ img[src$="/transmission.svg"] {
   .saveEntry,
   .modEntry {
     padding: 16px;
+  }
+}
+
+.savedGames .saveEntry[data-current-save] {
+  border-color: var(--border-selected);
+  box-shadow: inset 4px 0 var(--border-selected);
+  background: var(--console-finish) var(--bg-selected);
+}
+
+@media (max-width: $narrow_phone_width) {
+  .savedGames .saveEntry {
+    padding: $space-3;
   }
 }
 
