@@ -71,7 +71,7 @@ async function main() {
     (file) => fs.readFileSync(path.join("build", file), "utf8"),
     read,
   );
-  console.log("Across the Valley v3 release marker confirmed.");
+  process.stdout.write("Across the Valley v3 release marker confirmed.\n");
 }
 
 if (require.main === module)
