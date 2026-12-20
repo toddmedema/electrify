@@ -49,7 +49,8 @@ import {
 import { validScenarioRuleState } from "./helpers/ScenarioRuleValidation";
 import { validGameObjectiveProgress } from "./helpers/ObjectiveRules";
 import { MINUTES_PER_MONTH } from "./helpers/DateTime";
-import { isValidLocation } from "./helpers/Locations";
+import { landmarkPlant, manualDamFleet } from "./helpers/LandmarkPlants";
+import { getScenarioLocation, isValidLocation } from "./helpers/Locations";
 import { isValidDifficulty } from "./helpers/Difficulty";
 import {
   validGasCycle,
@@ -384,8 +385,26 @@ export function parseSave(
   };
   if (inheritedScenario && !Array.isArray(inheritedScenario.facilities))
     return null;
+  const manualSite =
+    inheritedScenario?.startingFleetSource === "manual" &&
+    inheritedScenario.mod === undefined &&
+    getScenarioLocation(inheritedScenario)?.id === game.location.id &&
+    inheritedScenario.startingYear === game.startingYear &&
+    Number.isInteger(inheritedScenario.startingYear)
+      ? landmarkPlant(game.location.id, game.startingYear)
+      : undefined;
+  let inheritedFleet = inheritedScenario?.facilities;
+  if (manualSite?.hydroSiteId && inheritedFleet) {
+    if (
+      inheritedFleet.some(
+        (f) => !f || typeof f !== "object" || Array.isArray(f),
+      )
+    )
+      return null;
+    inheritedFleet = manualDamFleet(inheritedFleet, manualSite);
+  }
   if (
-    inheritedScenario?.facilities.some(
+    inheritedFleet?.some(
       (starting) =>
         starting?.saleRestricted &&
         !game.facilities!.some(
@@ -401,11 +420,18 @@ export function parseSave(
         return true;
       }
       const current = facility as unknown as Record<string, unknown>;
-      const inheritedAsset = inheritedScenario?.facilities.find(
+      const inheritedAsset = inheritedFleet?.find(
         (starting) =>
           starting?.assetId !== undefined &&
           starting.assetId === current.startingAssetId,
       );
+      if (
+        manualSite?.hydroSiteId &&
+        current.startingAssetId === manualSite.facility.assetId &&
+        (facility.fuel !== "Hydro" ||
+          facility.hydroSiteId !== manualSite.hydroSiteId)
+      )
+        return true;
       const renewal = facility.renewal;
       if (
         renewal !== undefined &&
