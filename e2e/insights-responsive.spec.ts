@@ -340,7 +340,7 @@ test.describe(() => {
       .getByRole("button");
     await expect(icons).toHaveCount(5);
     await expect(
-      viewportToolbar.getByRole("button", { name: /^Track a month/ }),
+      viewportToolbar.getByLabel(/Displayed date range/),
     ).toBeInViewport({ ratio: 1 });
     const viewportButtonBoxes = viewportControlBoxes;
     expect(

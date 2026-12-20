@@ -77,7 +77,7 @@ it("names a later shortfall on the reserve control and opens Lowest reserve", ()
   expect(status).toHaveTextContent("Short at 6:45 PM");
   fireEvent.click(status);
   expect(props.onEvidence).toHaveBeenCalledWith({
-    planningMonth: 0,
+    forecastMonth: 0,
     card: "INSIGHTS",
     layer: "SPARE_CAPACITY",
   });
@@ -114,7 +114,7 @@ it("names the first month below the reliability threshold", () => {
   expect(props.onEvidence).toHaveBeenCalledWith({
     card: "INSIGHTS",
     layer: "SPARE_CAPACITY",
-    planningMonth: 6,
+    forecastMonth: 6,
   });
 });
 

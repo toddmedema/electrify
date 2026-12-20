@@ -13,7 +13,6 @@ import {
   acknowledgeEvidence,
   requestEvidence,
   setMapFocus,
-  setPlanningMonth,
   selectFacility,
   viewForecastingOpening,
   snackbarOpen,
@@ -74,12 +73,6 @@ export const openEvidence =
       }
       return;
     }
-    if (
-      typeof target === "object" &&
-      target.card === "INSIGHTS" &&
-      target.planningMonth !== undefined
-    )
-      dispatch(setPlanningMonth(target.planningMonth));
     const name = evidenceCard(target);
     if (name && (name !== card.name || typeof target === "object")) {
       dispatch(

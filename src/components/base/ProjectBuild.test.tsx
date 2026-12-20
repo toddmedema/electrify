@@ -30,7 +30,7 @@ import {
 import { registerMultiplayerRuntime } from "../../multiplayer/Registry";
 import gameReducer, { buildFacility } from "../../reducers/Game";
 import cardReducer from "../../reducers/Card";
-import uiReducer, { setPlanningMonth } from "../../reducers/UI";
+import uiReducer from "../../reducers/UI";
 import { isStorage, type GameType, type TerritoryTileId } from "../../Types";
 import type { Command } from "../../multiplayer/Types";
 
@@ -55,15 +55,13 @@ jest.mock(
       tileId,
       financed,
       children,
-      planningMonth,
     }: {
       tileId?: string;
       financed: boolean;
       children: React.ReactNode;
-      planningMonth?: number;
     }) => (
       <div data-testid="impact">
-        {tileId} {financed ? "Loan" : "Cash"} {planningMonth}
+        {tileId} {financed ? "Loan" : "Cash"}
         {children}
       </div>
     ),
@@ -172,18 +170,13 @@ function runtime(submit: (command: Command) => Promise<void>) {
   });
 }
 
-it("keeps the comparison on the selected site, funding and pinned month", () => {
-  const { store, second } = show();
-  act(() => {
-    store.dispatch(setPlanningMonth(24));
-  });
+it("keeps the comparison on the selected site and funding", () => {
+  const { second } = show();
   second();
-  expect(screen.getByTestId("impact")).toHaveTextContent(
-    SECOND_SITE + " Cash 24",
-  );
+  expect(screen.getByTestId("impact")).toHaveTextContent(SECOND_SITE + " Cash");
   fireEvent.click(screen.getByRole("button", { name: "With loan" }));
   fireEvent.click(screen.getByRole("button", { name: "Owned site" }));
-  expect(screen.getByTestId("impact")).toHaveTextContent(SITE + " Loan 24");
+  expect(screen.getByTestId("impact")).toHaveTextContent(SITE + " Loan");
 });
 
 it.each(["Cash", "Loan"])(

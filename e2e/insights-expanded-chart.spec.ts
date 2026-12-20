@@ -73,9 +73,9 @@ test("forecast refresh leaves chart dates and navigation readable", async ({
     await expect(
       navigation.getByText("Updating…", { exact: true }),
     ).toBeVisible();
-    await expect(
-      navigation.getByRole("button", { name: /^Track a month/ }),
-    ).toBeInViewport({ ratio: 1 });
+    await expect(navigation.getByLabel(/Displayed date range/)).toBeInViewport({
+      ratio: 1,
+    });
     await expect(
       navigation.locator(".insightsViewportButtons").getByRole("button"),
     ).toHaveCount(5);

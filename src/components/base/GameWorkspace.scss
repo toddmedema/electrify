@@ -632,3 +632,10 @@ html:has(
     }
   }
 }
+
+.returnToBuild {
+  flex: 0 0 auto;
+  text-align: center;
+  background: var(--console-finish) var(--bg-raised);
+  border-bottom: 1px solid var(--border-subtle);
+}

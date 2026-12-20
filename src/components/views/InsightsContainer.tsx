@@ -1,8 +1,4 @@
-import {
-  setPlanningMonth,
-  delta as uiDelta,
-  insightsChartExpanded,
-} from "../../reducers/UI";
+import { delta as uiDelta, insightsChartExpanded } from "../../reducers/UI";
 import { selectPresentedTutorialStep } from "../../reducers/Tutorial";
 import { connectToStore } from "../base/ConnectToStore";
 import type { AppDispatch } from "../../Store";
@@ -19,7 +15,6 @@ const mapStateToProps = (state: AppStateType): StateProps => {
   const result = selectPresentedTutorialStep(state)?.resultReview?.storyTarget;
   return {
     evidenceRequest: state.ui.evidenceRequest,
-    planningMonth: state.ui.planningMonth,
     savedViewport: state.ui.insightsViewport,
     evidenceRunId: state.ui.evidenceRunId,
     activeCard: state.card.name,
@@ -38,7 +33,6 @@ const mapStateToProps = (state: AppStateType): StateProps => {
 };
 
 const mapDispatchToProps = (dispatch: AppDispatch): DispatchProps => ({
-  onPlanningMonth: (month) => dispatch(setPlanningMonth(month)),
   onViewportChange: (saved) => dispatch(uiDelta({ insightsViewport: saved })),
   onChartExpandedChange: (layer) => dispatch(insightsChartExpanded(layer)),
   onEvidenceReady: (request, element) => {

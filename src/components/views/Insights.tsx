@@ -55,7 +55,7 @@ import {
   TickPresentFutureType,
   UnitSystemType,
 } from "../../Types";
-import { MONTHS, PRICED_FUELS } from "../../Constants";
+import { PRICED_FUELS } from "../../Constants";
 import { FORECASTING_HEAT_WAVE_KEY } from "../../data/OfficialScenarioRules";
 import {
   deriveExpandedSummary,
@@ -363,7 +363,6 @@ function LiveChartAnnotations({
 }
 
 export interface StateProps {
-  planningMonth?: number;
   savedViewport?: SavedViewport;
   evidenceRequest?: import("../../Types").EvidenceRequestType;
   evidenceRunId?: number;
@@ -379,7 +378,6 @@ export interface StateProps {
 }
 
 export interface DispatchProps {
-  onPlanningMonth?: (month: number) => void;
   onViewportChange?: (saved: SavedViewport) => void;
   onEvidenceReady?: (
     request: import("../../Types").EvidenceRequestType,
@@ -488,147 +486,6 @@ function viewportLabel(
 
 function monthWindow(month: number): [number, number] {
   return [month * MINUTES_PER_MONTH, (month + 1) * MINUTES_PER_MONTH];
-}
-
-function PlanningDate({
-  label,
-  first,
-  end,
-  suggested,
-  startingYear,
-  updating,
-  onTrack,
-}: {
-  label: string;
-  first: number;
-  end: number;
-  suggested: number;
-  startingYear: number;
-  updating: boolean;
-  onTrack?: (month: number) => void;
-}) {
-  const [choice, setChoice] = React.useState<number>();
-  const date = (
-    <Typography
-      component="span"
-      className="insightsViewportDate"
-      variant="body2"
-      aria-label={`Displayed date range: ${label}`}
-    >
-      {label}
-    </Typography>
-  );
-  if (!onTrack || first >= end) return date;
-  const dismiss = () => setChoice(undefined);
-  const valid = choice !== undefined && choice >= first && choice < end;
-  const firstYear = Math.floor(first / 12);
-  const lastYear = Math.floor((end - 1) / 12);
-  const year = valid ? Math.floor(choice / 12) : firstYear;
-  return (
-    <>
-      <Tooltip title="Track a month">
-        <button
-          type="button"
-          className="insightsPlanningDate"
-          aria-label={`Track a month. Showing ${label}`}
-          aria-haspopup="dialog"
-          onClick={() =>
-            setChoice(Math.min(end - 1, Math.max(first, suggested)))
-          }
-        >
-          {date}
-          <span className="insightsTrackLabel">Track month</span>
-        </button>
-      </Tooltip>
-      {choice !== undefined && (
-        <DecisionDialog
-          open
-          title="Track a month"
-          onClose={dismiss}
-          maxWidth="xs"
-          fullWidth
-          actions={
-            <>
-              <Button onClick={dismiss}>Cancel</Button>
-              <Button
-                variant="contained"
-                disabled={!valid || updating}
-                onClick={() => {
-                  onTrack(choice);
-                  dismiss();
-                }}
-              >
-                Track month
-              </Button>
-            </>
-          }
-        >
-          <DialogContentText>
-            Keep this month in view while you compare projects. Forecasts can
-            change as you play.
-          </DialogContentText>
-          <div className="insightsPlanningFields">
-            <TextField
-              select
-              fullWidth
-              margin="normal"
-              label="Forecast year"
-              slotProps={{ select: { native: true } }}
-              value={year}
-              onChange={(e) =>
-                setChoice(
-                  Math.min(
-                    end - 1,
-                    Math.max(
-                      first,
-                      Number(e.target.value) * 12 + (choice % 12),
-                    ),
-                  ),
-                )
-              }
-            >
-              {Array.from({ length: lastYear - firstYear + 1 }, (_, index) => {
-                const offset = firstYear + index;
-                return (
-                  <option key={offset} value={offset}>
-                    {startingYear + offset}
-                  </option>
-                );
-              })}
-            </TextField>
-            <TextField
-              select
-              fullWidth
-              margin="normal"
-              label="Forecast month"
-              slotProps={{ select: { native: true } }}
-              value={valid ? choice : ""}
-              onChange={(e) => setChoice(Number(e.target.value))}
-            >
-              {!valid && (
-                <option value="" disabled>
-                  Choose
-                </option>
-              )}
-              {MONTHS.map((name, index) => {
-                const month = year * 12 + index;
-                return (
-                  <option
-                    key={month}
-                    value={month}
-                    disabled={month < first || month >= end}
-                  >
-                    {name}
-                  </option>
-                );
-              })}
-            </TextField>
-          </div>
-          {updating && <div role="status">Updating forecast…</div>}
-        </DecisionDialog>
-      )}
-    </>
-  );
 }
 
 function viewportAnnouncement(
@@ -992,11 +849,6 @@ export default class Insights extends React.Component<Props, State> {
       };
     }
     if (month === state.viewportMonth) return null;
-    if (
-      props.planningMonth !== undefined &&
-      rangesEqual(state.viewport, monthWindow(props.planningMonth))
-    )
-      return { viewportMonth: month };
     const advanced = advanceViewport(
       props.game,
       state.viewport,
@@ -1028,7 +880,6 @@ export default class Insights extends React.Component<Props, State> {
     }
     return (
       nextState !== this.state ||
-      nextProps.planningMonth !== this.props.planningMonth ||
       nextProps.evidenceRequest !== this.props.evidenceRequest ||
       nextProps.evidenceRunId !== this.props.evidenceRunId ||
       nextProps.activeCard !== this.props.activeCard ||
@@ -1103,15 +954,9 @@ export default class Insights extends React.Component<Props, State> {
           month - previousState.viewportMonth,
         ),
       );
-    // A held month did not advance with the clock. Start following from here on release.
-    const released =
-      previousProps.planningMonth !== undefined &&
-      previousProps.planningMonth !== this.props.planningMonth &&
-      rangesEqual(viewport, monthWindow(previousProps.planningMonth));
     if (
-      (released ||
-        (!rangesEqual(viewport, previousState.viewport) &&
-          !automaticallyAdvanced)) &&
+      !rangesEqual(viewport, previousState.viewport) &&
+      !automaticallyAdvanced &&
       !(saved && saved.month === month && rangesEqual(saved.viewport, viewport))
     ) {
       this.props.onViewportChange?.({ viewport: [...viewport], month });
@@ -1140,11 +985,6 @@ export default class Insights extends React.Component<Props, State> {
       termStart > 0 && origin.viewport[1] === termStart * MINUTES_PER_MONTH
         ? [origin.viewport[0], scenarioEndMinute(this.props.game)!]
         : origin.viewport;
-    if (
-      this.props.planningMonth !== undefined &&
-      rangesEqual(viewport, monthWindow(this.props.planningMonth))
-    )
-      return viewport;
     return advanceViewport(
       this.props.game,
       viewport,
@@ -1223,13 +1063,13 @@ export default class Insights extends React.Component<Props, State> {
     if (target === "finances") layer = "financeDetails";
     else if (typeof target === "object" && target.card === "INSIGHTS") {
       layer = storyInsightLayer(target.layer) ?? "supplyDemand";
-      if (target.planningMonth !== undefined) {
+      if (target.forecastMonth !== undefined) {
         if (!projectionReady(this.props.game)) return;
         const bounds = this.shownProjection?.projection.domain.x;
         if (!bounds) return;
         const range = clampChartViewport(
           bounds,
-          monthWindow(target.planningMonth),
+          monthWindow(target.forecastMonth),
           MINUTES_PER_MONTH,
         );
         if (!rangesEqual(range, this.state.viewport)) {
@@ -1802,25 +1642,14 @@ export default class Insights extends React.Component<Props, State> {
         aria-describedby={hintId}
       >
         <div className="insightsViewportReadout">
-          <PlanningDate
-            label={rangeLabel}
-            first={this.props.game.date.monthsElapsed}
-            end={Math.floor(bounds[1] / MINUTES_PER_MONTH)}
-            suggested={
-              this.props.planningMonth ??
-              Math.floor(range[0] / MINUTES_PER_MONTH)
-            }
-            startingYear={this.props.game.startingYear}
-            updating={updating}
-            onTrack={
-              this.props.game.tutorialStep < 0 && this.props.onPlanningMonth
-                ? (month) => {
-                    this.props.onPlanningMonth?.(month);
-                    setRange(monthWindow(month));
-                  }
-                : undefined
-            }
-          />
+          <Typography
+            component="span"
+            className="insightsViewportDate"
+            variant="body2"
+            aria-label={`Displayed date range: ${rangeLabel}`}
+          >
+            {rangeLabel}
+          </Typography>
           {/* Keep the live region mounted so a refresh changes its contents. */}
           <div className="insightsForecastStatus" role="status">
             {updating && (

@@ -7,7 +7,7 @@ import { navigate, tutorialViewedMapTool } from "../../reducers/GameActions";
 import { controllerReplacesPointer } from "../../desktop/InputPresentation";
 import { SIDE_TOOL_MIN_WIDTH, useWorkspaceLayout } from "../../WorkspaceLayout";
 import { BuildForecastProvider } from "./BuildForecast";
-import PlanningBar from "./PlanningBar";
+import { Button } from "@mui/material";
 import GameAppBar from "./GameAppBar";
 import Navigation, { gameToolForCard } from "./Navigation";
 import { GAME_TOOLS, type GameTool, type MapPanelView } from "./GameNavigation";
@@ -76,17 +76,16 @@ export default function MapWorkspace({
   const floating = desktopMap && !controllerReplacesPointer();
   const requestedPanel = building ? undefined : candidate;
   const destination = projectBusy ? undefined : requestedPanel;
-  const [planOrigin, setPlanOrigin] = React.useState<GameTool>();
-  const reviewingPlan =
-    destination === "INSIGHTS" && planOrigin === "BUILD_GENERATORS";
+  const [reviewingBuild, setReviewingBuild] = React.useState(false);
+  const reviewingPlan = destination === "INSIGHTS" && reviewingBuild;
   React.useLayoutEffect(() => {
-    if (destination !== "INSIGHTS") setPlanOrigin(undefined);
+    if (destination !== "INSIGHTS") setReviewingBuild(false);
   }, [destination]);
   const tileClose = React.useRef<() => void>();
   const projectClose = React.useRef<(dismissedBy?: KeyboardEvent) => void>();
   const closeProjectForInsights = React.useCallback((dated: boolean) => {
     if (dated && projectClose.current) {
-      setPlanOrigin("BUILD_GENERATORS");
+      setReviewingBuild(true);
       return;
     }
     // The builder sits above the tool tray, including on floating layouts.
@@ -533,24 +532,20 @@ export default function MapWorkspace({
                     onToggle: toggleTool,
                   }}
                 />
-                <PlanningBar
-                  busy={projectBusy}
-                  viewing={active === "INSIGHTS" && !projectOpen}
-                  previous={planOrigin}
-                  onInspect={() =>
-                    setPlanOrigin(
-                      projectOpen
-                        ? "BUILD_GENERATORS"
-                        : active && isDockTool(active)
-                          ? active
-                          : undefined,
-                    )
-                  }
-                  onReturn={(tool) => {
-                    if (reviewingPlan) returnToMap();
-                    else dispatch(navigate(tool));
-                  }}
-                />
+                {reviewingPlan &&
+                  active === "INSIGHTS" &&
+                  !projectOpen &&
+                  tutorialStep < 0 && (
+                    <div className="returnToBuild">
+                      <Button
+                        autoFocus
+                        disabled={projectBusy}
+                        onClick={() => returnToMap()}
+                      >
+                        Back to Build
+                      </Button>
+                    </div>
+                  )}
                 <div
                   className="gameStage"
                   data-layout="map"

@@ -8,7 +8,7 @@ import {
   selectProject,
 } from "../helpers/ProjectBuild";
 import { createGame } from "../testing/Simulator";
-import { isStorage, type GameType } from "../Types";
+import { type GameType } from "../Types";
 import reducer, {
   buildFacility,
   generateForecastTimeline,
@@ -59,7 +59,6 @@ it.each([false, true])(
   "compares the same month to the real site and loan order (financed %s)",
   (financed) => {
     const { game, quote, tileId, facility } = fixture();
-    const month = 18;
     const review = projectReview(game, quote, financed);
     const purchased = reducer(
       game,
@@ -76,11 +75,13 @@ it.each([false, true])(
       game,
       facility,
       financed,
-      month,
       undefined,
       tileId,
     );
-    expect(result.month).toBe(month);
+    const { month } = result;
+    expect(month).toBe(
+      Math.ceil(result.commissionedMinute / MINUTES_PER_MONTH),
+    );
     expect(result.financed).toBe(financed);
     expect(result.baseline).toEqual(forecastMonth(game, month));
     expect(result.proposed).toEqual(forecastMonth(purchased, month));
@@ -90,57 +91,10 @@ it.each([false, true])(
   },
 );
 
-it("retains a missed January target and defaults to the first complete operating month", () => {
+it("rejects a project without enough cash for the loan", () => {
   const { game, tileId, facility } = fixture();
-  const january = previewBuildComparison(
-    game,
-    facility,
-    false,
-    0,
-    undefined,
-    tileId,
-  );
-  expect(january.month).toBe(0);
-  expect(january.commissionedMinute).toBeGreaterThan(MINUTES_PER_MONTH);
-  expect(january.proposed.minimumMarginW).toBe(january.baseline.minimumMarginW);
-  const first = previewBuildComparison(
-    game,
-    facility,
-    false,
-    undefined,
-    undefined,
-    tileId,
-  );
-  expect(first.month).toBe(
-    Math.ceil(january.commissionedMinute / MINUTES_PER_MONTH),
-  );
   currentTick(game)!.cash = 0;
   expect(() =>
-    previewBuildComparison(game, facility, true, 0, undefined, tileId),
+    previewBuildComparison(game, facility, true, undefined, tileId),
   ).toThrow(/payment terms/);
-});
-
-it("compares reserve with the same post-month coal restart before wind opens", () => {
-  const game = createGame({ scenarioId: 103, seed: 188, difficulty: "CEO" });
-  currentTick(game)!.cash = 1e10;
-  const wind = GENERATORS(game, 20e6, [], []).find((f) => f.name === "Wind")!;
-  const coal = game.facilities[0];
-  if (isStorage(coal) || coal.name !== "Coal")
-    throw new Error("Expected initial coal plant");
-  coal.costPerStart = 1e9;
-  // A second unit covers the idle period through January close.
-  game.facilities.unshift({
-    ...coal,
-    id: 9999,
-    peakW: 365e6,
-    minimumStableOutput: 0,
-    costPerStart: 0,
-    variableOperatingCostPerMWh: 0,
-  });
-  const result = previewBuildComparison(game, wind, false, 0);
-  expect(result.commissionedMinute).toBeGreaterThan(MINUTES_PER_MONTH);
-  expect(result.baseline.minimumMarginW).toBe(result.proposed.minimumMarginW);
-  expect(result.baseline.reachableSupplyW).toEqual(
-    result.proposed.reachableSupplyW,
-  );
 });
