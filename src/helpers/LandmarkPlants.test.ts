@@ -1,5 +1,8 @@
 import { REGIONAL_MULTIPLAYER_VERSION } from "../data/MultiplayerRegions";
-import { forecastCoopYearOne } from "./CustomGameForecast";
+import {
+  forecastCoopYearOne,
+  forecastCustomGameYearOne,
+} from "./CustomGameForecast";
 
 import { multiplayerTerritoryTile } from "./MultiplayerTerritory";
 import { getBuildFacilityQuote } from "../data/Facilities";
@@ -448,31 +451,135 @@ it("reserves Loon Lake for Echo Summit before the host draws from the same water
   expect(grids[1].commissionedHydroSiteIds).toContain("loon-lake-us");
 });
 
-it("keeps a manually sized Loon Lake dam and its opening age", () => {
+it("budgets a generated guest dam independently of the manual host", () => {
+  const cities = [
+    getSimLocation("Sacramento")!,
+    getSimLocation("CAMountains")!,
+  ];
+  cities.forEach((city) => loadSimData(city));
   const scenario = {
     ...DEFAULT_CUSTOM_SCENARIO,
-    locationId: "CAMountains",
-    location: getSimLocation("CAMountains")!,
+    seed: 12345,
     startingYear: 2020,
     startingFleetSource: "manual" as const,
+    locationId: cities[0].id,
+    location: cities[0],
     facilities: [
       {
         name: "Hydro",
-        peakW: 20e6,
+        fuel: "Hydro" as const,
+        peakW: 70e6,
         hydroSiteId: "loon-lake-us",
-        initialAgeYears: 6,
-        cashBackMultiplier: 0.5,
       },
     ],
   };
-  const game = createGame({ scenarioId: scenario.id, scenario, seed: 12345 });
-  expect(game.facilities).toMatchObject([
+  const world = createWorld(
     {
-      name: "Loon Lake",
-      peakW: 20e6,
-      startingAssetId: "landmark-camountains",
-      cashBackMultiplier: 0.5,
+      scenarioId: scenario.id,
+      customScenario: scenario,
+      difficulty: "Intern",
+      territorialVersion: REGIONAL_MULTIPLAYER_VERSION,
+      regionalLocations: cities,
     },
-  ]);
-  expect(facilityAgeYears(game.facilities[0], game.date.minute)).toBe(6);
+    coopSeats(2),
+    "manual",
+    "epoch",
+  );
+  for (const [host, guest] of [
+    world.grids,
+    hydrateWorld(checkpointWorld(world)).grids,
+  ]) {
+    expect(host.facilities).toMatchObject([{ fuel: "Hydro", peakW: 70e6 }]);
+    expect(host.commissionedHydroSiteIds).not.toContain("loon-lake-us");
+    expect(guest.facilities.reduce((w, f) => w + f.peakW, 0)).toBe(70e6);
+    expect(guest.facilities).toMatchObject([
+      { name: "Loon Lake", peakW: 70e6, hydroSiteId: "loon-lake-us" },
+    ]);
+    const tileId = guest.facilities[0].tileId;
+    expect(guest.multiplayer?.territorial?.startingTileIds).toContain(tileId);
+    expect(multiplayerTerritoryTile(guest, tileId)).toMatchObject({
+      landmark: "plant",
+      hydroSiteId: "loon-lake-us",
+    });
+  }
+  const [host, guest] = forecastCoopYearOne(scenario, "Intern", 12345, cities);
+  expect(host.worstShortfallW).toBeGreaterThan(0);
+  expect(guest).toEqual(
+    forecastCustomGameYearOne(
+      {
+        ...scenario,
+        locationId: cities[1].id,
+        location: cities[1],
+        startingCustomers:
+          scenario.startingCustomers ?? getStartingCustomers(cities[0]),
+        startingInterties: [],
+      },
+      "Intern",
+      12345,
+    ),
+  );
 });
+
+it.each([false, true])(
+  "round trips a manually sized Loon Lake dam (restricted %s)",
+  (restricted) => {
+    const scenario = {
+      ...DEFAULT_CUSTOM_SCENARIO,
+      locationId: "CAMountains",
+      location: getSimLocation("CAMountains")!,
+      startingYear: 2020,
+      startingFleetSource: "manual" as const,
+      facilities: [
+        {
+          name: "Hydro",
+          peakW: 20e6,
+          hydroSiteId: "loon-lake-us",
+          initialAgeYears: 6,
+          cashBackMultiplier: 0.5,
+          initialReservoirFraction: 0.3,
+          ...(restricted
+            ? { assetId: "selected-dam", saleRestricted: true }
+            : {}),
+        },
+      ],
+    };
+    const game = createGame({ scenarioId: scenario.id, scenario, seed: 12345 });
+    expect(game.facilities).toMatchObject([
+      {
+        name: "Loon Lake",
+        peakW: 20e6,
+        startingAssetId: "landmark-camountains",
+        cashBackMultiplier: 0.5,
+      },
+    ]);
+    expect(facilityAgeYears(game.facilities[0], game.date.minute)).toBe(6);
+
+    const load = (facilities = game.facilities) =>
+      parseSave(
+        JSON.parse(JSON.stringify(serializeSave({ ...game, facilities }))),
+      );
+    const saved = load();
+    expect(saved).not.toBeNull();
+    expect(game.facilities[0].reservoirWh).toBeGreaterThan(0);
+    expect(saved!.game.facilities).toMatchObject([
+      {
+        startingAssetId: "landmark-camountains",
+        hydroSiteId: "loon-lake-us",
+        peakW: 20e6,
+        cashBackMultiplier: 0.5,
+        reservoirWh: game.facilities[0].reservoirWh,
+      },
+    ]);
+    expect(
+      facilityAgeYears(saved!.game.facilities[0], saved!.game.date.minute),
+    ).toBe(6);
+    for (const edit of [
+      { cashBackMultiplier: 0.75 },
+      { startingAssetId: "selected-dam" },
+      { saleRestricted: !restricted },
+    ]) {
+      expect(load([{ ...game.facilities[0], ...edit }])).toBeNull();
+    }
+    if (restricted) expect(load([])).toBeNull();
+  },
+);
