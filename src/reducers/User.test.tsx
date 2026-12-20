@@ -16,6 +16,20 @@ jest.mock("../AppVersion", () => ({ APP_VERSION: "26sept26-1507" }));
 
 const mockAddDoc = jest.fn();
 const mockOnSnapshot = jest.fn();
+const mockTransaction = jest.fn();
+const records = new Map<string, any>();
+const commitScore = async (_db: unknown, run: Function) =>
+  run({
+    get: async ({ path }: { path: string }) => ({
+      exists: () => records.has(path),
+      data: () => records.get(path),
+    }),
+    set: ({ path }: { path: string }, value: unknown, options?: unknown) => {
+      records.set(path, value);
+      if (path.startsWith("scores/")) mockAddDoc({ name: "scores" }, value);
+      else mockSetDoc({ path }, value, options);
+    },
+  });
 const mockGetDoc = jest.fn();
 const mockGetDocs = jest.fn();
 const mockSetDoc = jest.fn();
@@ -25,6 +39,7 @@ const mockBatchCommit = jest.fn();
 const mockSignOut = jest.fn();
 
 jest.mock("firebase/firestore", () => ({
+  runTransaction: (...args: unknown[]) => mockTransaction(...args),
   onSnapshot: (...args: unknown[]) => mockOnSnapshot(...args),
   addDoc: (...args: unknown[]) => mockAddDoc(...args),
   collection: (_db: unknown, name: string) => ({ name }),
@@ -43,6 +58,7 @@ jest.mock("firebase/firestore", () => ({
 
 jest.mock("../Globals", () => ({
   getDb: () => ({}),
+  getLocalStorage: () => window.localStorage,
   logout: () => mockSignOut(),
 }));
 
@@ -77,6 +93,9 @@ function silenceWarnings() {
 beforeEach(() => {
   invalidateLeaderboards();
   jest.clearAllMocks();
+  localStorage.clear();
+  records.clear();
+  mockTransaction.mockImplementation(commitScore);
   mockOnSnapshot.mockImplementation((_, notify) => {
     queueMicrotask(() => notify({ exists: () => true }));
     return jest.fn();
@@ -257,6 +276,48 @@ describe("scenario score versions", () => {
 });
 
 describe("submitHighscore", () => {
+  it("replays a closed Valley board after reload only for the original account", async () => {
+    const original = makeStore(SIGNED_IN);
+    const score = { ...aSubmission(), scenarioId: 116, scoreVersion: 3 };
+    mockOnSnapshot.mockReturnValueOnce(jest.fn());
+    void original.dispatch(submitHighscore(score));
+    mockOnSnapshot.mock.calls[0][1]({ exists: () => false });
+    expect(writesTo("scores")).toHaveLength(0);
+    // Discard this store and listener. Only browser storage survives the reload.
+    async function login(uid: string) {
+      const next = makeStore({ uid });
+      mockGetDoc.mockResolvedValueOnce({
+        exists: () => true,
+        data: () => ({}),
+      });
+      await next.dispatch(loadProfile({ uid }));
+      await new Promise((resolve) => setTimeout(resolve, 0));
+      return next;
+    }
+    await login("other");
+    expect(mockOnSnapshot).toHaveBeenCalledTimes(1);
+    mockTransaction.mockRejectedValueOnce(new Error("offline"));
+    await login("player-1");
+    expect(mockTransaction).toHaveBeenCalledTimes(1);
+    expect(writesTo("scores")).toHaveLength(0);
+    mockTransaction.mockImplementationOnce(async (db, run) => {
+      await commitScore(db, run);
+      throw new Error("lost acknowledgement");
+    });
+    await login("player-1");
+    expect(writesTo("scores")).toHaveLength(1);
+    expect(writesTo("scores")[0][1]).toMatchObject({
+      ...score,
+      uid: "player-1",
+      appVersion: "26sept26-1507",
+    });
+    expect(records.get("users/player-1").bests["v3:116"].score).toBe(420);
+    await login("player-1");
+    expect(mockTransaction).toHaveBeenCalledTimes(3);
+    await login("player-1");
+    expect(mockTransaction).toHaveBeenCalledTimes(3);
+    expect(writesTo("scores")).toHaveLength(1);
+  });
   it("holds a Valley score until publication and then posts it once as v3", async () => {
     const store = makeStore(SIGNED_IN);
     const unsubscribe = jest.fn();
