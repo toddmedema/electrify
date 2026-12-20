@@ -63,6 +63,7 @@ import type {
   MapInstance,
   MapLighting,
   MapMesh,
+  MapModel,
   ModelPart,
   RendererDiagnostics,
   RendererSceneInstance,
@@ -92,6 +93,9 @@ const SOFTWARE_MAX_PIXELS = 650000;
 const SOFTWARE_HIGH_FRAME_MS = 100;
 const SOFTWARE_HIGH_MAX_YIELD_MS = 1000;
 const CAMERA_OVERSCAN = HEX_WIDTH / 2;
+const MAX_SHADOW_REACH = 3;
+const MIN_LIGHT_HEIGHT = 0.25;
+const SHADOW_PLANE = 0.003;
 const FOG_MIX = [0, 0.07, 0.14, 0.22];
 const FOG_SATURATION = [1, 0.9, 0.78, 0.66];
 const MAP_BORDER_MATERIAL = 4;
@@ -127,6 +131,9 @@ const LAKE_FOG_STYLES = FOG_MIX.map(
   (fog, index) =>
     `vec2(${fog.toFixed(2)}, ${FOG_SATURATION[index].toFixed(2)})`,
 ).join(", ");
+// Lake edge weights use only the two shared corners. Connected reservoirs get
+// their height from the transform, and raised headwaters shape only dry channels.
+// Ocean shore masks follow world-axis ring order around the instance origin.
 const vertex = (hasOcean: boolean, high = false) => `#version 300 es
 precision highp float;
 precision highp int;
@@ -165,7 +172,6 @@ vec2 lakeFogStyle(vec2 local, uint samples, vec2 center) {
     : (local.y >= diagonal ? 3 : local.y > -diagonal ? 4 : 5);
   int b = (a + 1) % 6;
   vec2 p = lakeCorners[a], q = lakeCorners[b];
-  // The weights on a shared edge depend only on its two shared corners.
   vec2 weights = vec2(crossGround(local, q), crossGround(p, local)) / crossGround(p, q);
   return center * (1.0 - weights.x - weights.y)
     + lakeCornerStyle(samples, a) * weights.x
@@ -175,11 +181,9 @@ void main() {
   vec4 world = aTransform * vec4(aPosition, 1.0);
   bool reservoir = aMaterial.z == ${RESERVOIR_WATER_MATERIAL}.0;
   bool river = aMaterial.z == ${RIVER_WATER_MATERIAL}.0 || reservoir;
-  // A connected reservoir supplies its height through the instance transform.
   bool fixedWaterHeight = aMaterial.z == ${RIVER_WATER_MATERIAL}.0 && aMaterial.x == ${RIVER_FIXED_HEIGHT}.0;
   if ((aMaterial.z == 2.0 || river) && !fixedWaterHeight) {
     world.y += mix(${WATERSHED_LEVEL_OFFSETS[0]}, ${WATERSHED_LEVEL_OFFSETS[1]}, uWeather.z);
-    // Elevated headwater vertices represent a higher *dry* channel only.
     if (river) world.y -= aPosition.y * uWeather.z;
   }
   if (reservoir) {
@@ -198,8 +202,7 @@ void main() {
   vSurfacePosition = world.xyz;
 ${
   hasOcean || high
-    ? `  // Ocean shore masks are in world-axis ring order, around the instance origin.
-  vLocal = world.xz - aTransform[3].xz;
+    ? `  vLocal = world.xz - aTransform[3].xz;
 `
     : ""
 }${
@@ -224,11 +227,11 @@ ${
 `
     : ""
 }  if (uShadow) {
-    vec2 reach = -uLight.xz * max(0.0, world.y - 0.003) / max(0.25, uLight.y);
+    vec2 reach = -uLight.xz * max(0.0, world.y - ${SHADOW_PLANE}) / max(${MIN_LIGHT_HEIGHT}, uLight.y);
     float distance = length(reach);
-    if (distance > 3.0) reach *= 3.0 / distance;
+    if (distance > ${MAX_SHADOW_REACH}.0) reach *= ${MAX_SHADOW_REACH}.0 / distance;
     world.xz += reach;
-    world.y = 0.003;
+    world.y = ${SHADOW_PLANE};
   }
   gl_Position = uProjection * world;
   vNormal = normalize(mat3(aTransform) * aNormal);
@@ -263,6 +266,10 @@ ${high ? "  if (aColor.a > 1.0) vMaterial.z = aColor.a;\n" : ""}  if (reservoir)
   if (aMaterial.z == ${CITY_AVENUE_MATERIAL}.0)
     vMaterial.x = mix(0.55, uCityService, aMaterial.x);
 }`;
+// The mountain apron blends into the ground, so its lowest triangles must
+// leave the edge and shadow stencil clear. Continuous lighting softens ridges
+// while snow follows the slope and ice stays anchored to the landscape.
+// Ocean shading handles night separately. Keep river water blue-green before fog.
 const fragment = (ocean = "", high = false) => `#version 300 es
 precision highp float;
 in vec3 vNormal;
@@ -304,8 +311,6 @@ void main() {
 ${
   high
     ? `    if (vMaterial.z == 3.0) {
-      // The mountain apron merges into the ground. Its lowest triangles
-      // should neither trace the tile edge nor consume a shadow stencil sample.
       float apron = smoothstep(0.008, 0.075, vSurfacePosition.y);
       if (apron <= 0.0) discard;
       opacity *= apron;
@@ -345,7 +350,6 @@ ${
     float service = mix(1.0, uCityService, vMaterial.x);
     vec3 lamp = mix(vec3(1.0, 0.71, 0.42), vec3(1.0, 0.62, 0.31), vMaterial.x);
     float coreWeight = core * core;
-    // The apron carries a muted reflection. Rain raises it gently without changing the lamp.
     vec3 pavement = vec3(0.92, 0.78, 0.65) + uSurfaceRain * vec3(0.032, 0.052, 0.063);
     vec3 tint = mix(pavement, lamp, coreWeight);
     float spread = 0.34 * coreWeight + 0.66 * shoulder * shoulder * (3.0 - 2.0 * shoulder);
@@ -357,7 +361,6 @@ ${
     : ""
 }  vec3 normal = normalize(vNormal);
   float incidence = max(0.0, dot(normal, uLight));
-  // Keep the faceted lighting without flipping whole polygons as the sun moves.
   float band = 0.48 + 0.28 * smoothstep(0.14, 0.36, incidence)
     + 0.24 * smoothstep(0.58, 0.82, incidence);
   bool cityWindow = vMaterial.z == ${CITY_WINDOW_MATERIAL}.0;
@@ -379,17 +382,14 @@ ${
 }    if (vMaterial.z == 3.0) {
       float snowLine = mix(0.75, 0.25, uWeather.w);
       float cap = smoothstep(snowLine, snowLine + 0.13, vSurfacePosition.y);
-      // Snow clings more strongly to shoulders than to steep rock faces.
       base = mix(base, vec3(0.88, 0.93, 0.98),
         cap * smoothstep(0.0, 0.18, uWeather.w) * (0.52 + 0.48 * normal.y));
     }
     if (vMaterial.z == 3.0 || vMaterial.z == ${HILL_MATERIAL}.0) {
-      // Continuous lighting carries the relief through a rocky ridge or a grassy slope.
       float flatBand = uLight.y < 0.25 ? 0.48 : (uLight.y < 0.7 ? 0.76 : 1.0);
       band = max(0.38, flatBand + 0.92 * (incidence - uLight.y));
     }
     if (vMaterial.z == ${FRESHWATER_GROUND_MATERIAL}.0 && vSurfacePosition.y < 0.0 && normal.y > 0.18) {
-      // Colour varies across the exposed mineral shelf and the finer sediment below.
       vec2 shore = vSurfacePosition.xz;
       float patches = surfaceNoise(shore * 9.0);
       float grains = surfaceNoise(shore * 27.0 + 1.7);
@@ -397,7 +397,6 @@ ${
       base += sediment * vec3(0.112, 0.087, 0.052);
     }
     if (!riverWater && vMaterial.w > 0.0 && normal.y > 0.08) {
-      // Anchor the glaze to the landscape. Bare rock and shaded foliage show through.
       vec2 surface = vSurfacePosition.xz + vSurfacePosition.y * vec2(0.22, -0.37);
       float exposure = smoothstep(0.08, 0.76, normal.y);
       float patches = surfaceNoise(surface * vec2(7.0, 10.0));
@@ -419,7 +418,6 @@ ${
     : `    lit = base * (uAmbient + (1.0 - uAmbient) * band);
     lit *= mix(vec3(1.0), uLightColor, 0.65);
     if (vMaterial.z == 1.0 || vMaterial.z == 2.0 || riverWater) {
-      // A bounded sky tint and broad glint, with the normal shadow pass laid over both.
       float cloud = uWeather.x;
       vec3 sky = mix(uLightColor * uAmbient, uBackground, 0.35 + cloud * 0.35);
       float ripple = sin(dot(vSurfacePosition.xz, vec2(17.0, 43.0)));
@@ -434,7 +432,6 @@ ${
 ${
   ocean
     ? `  }
-  // The ocean applies its own night response.
   if (!ocean) `
     : "  "
 }lit *= mix(1.0, ${
@@ -445,8 +442,7 @@ ${
 ${
   high
     ? ""
-    : `  // Preserve a blue-green surface in low light, before applying distance fog.
-  if (riverWater) {
+    : `  if (riverWater) {
     float current = surfaceNoise(vSurfacePosition.xz * 7.0);
     lit += vec3(0.036, 0.106, 0.138) * uNight;
     lit += vec3(0.024, 0.044, 0.054) * (current - 0.42);
@@ -575,6 +571,65 @@ function sameProjection(a: MapFrame, b?: MapFrame): boolean {
     a.scale === b.scale &&
     a.cameraX === b.cameraX &&
     a.cameraY === b.cameraY
+  );
+}
+
+// Cache in tile widths. Part offsets matter for shared forest edges and
+// mountain supports. Dynamic geometry keeps the original full shadow margin.
+interface StaticBounds {
+  radius: number;
+  casterTop: number;
+}
+const boundsCache = new WeakMap<MapModel, StaticBounds | null>();
+function staticBounds(model: MapModel): StaticBounds | null {
+  const cached = boundsCache.get(model);
+  if (cached !== undefined) return cached;
+  if (
+    model.nightLights ||
+    model.parts.some(
+      // Border presence controls whether opaque geometry draws before or after shadows.
+      (p) =>
+        p.motion ||
+        p.waterLevelRange ||
+        rippleSurface(p.material) ||
+        p.material === "map-border" ||
+        p.material === "map-border-glow",
+    )
+  ) {
+    boundsCache.set(model, null);
+    return null;
+  }
+  let radius = 0,
+    casterTop = -Infinity;
+  for (const part of model.parts) {
+    const [x, y, z] = part.position ?? [0, 0, 0];
+    const v = part.mesh.positions;
+    for (let i = 0; i < v.length; i += 3) {
+      const height = y + v[i + 1];
+      radius = Math.max(
+        radius,
+        Math.abs(x + v[i]),
+        Math.abs(z + v[i + 2]) * CAMERA_SIN + Math.abs(height) * CAMERA_COS,
+      );
+      if (part.castsShadow) casterTop = Math.max(casterTop, height);
+    }
+  }
+  const bounds = { radius, casterTop };
+  boundsCache.set(model, bounds);
+  return bounds;
+}
+
+function cullRadius({ model, position }: MapInstance, fallback: number) {
+  const bounds = staticBounds(model);
+  if (!bounds) return fallback;
+  if (bounds.casterTop === -Infinity) return bounds.radius;
+  // The vertex shader projects onto the ground. Bound every light direction
+  // so sunrise and sunset never invalidate a cached camera batch.
+  const reach = Math.max(0, position[1] + bounds.casterTop) / MIN_LIGHT_HEIGHT;
+  return (
+    bounds.radius +
+    Math.abs(position[1] - SHADOW_PLANE) * CAMERA_COS +
+    Math.min(MAX_SHADOW_REACH, reach)
   );
 }
 
@@ -1419,16 +1474,16 @@ export class MapRenderer {
     const nightLights: RenderItem[] = [];
     this.hasFacilityNightLights = false;
     const grouped = {
-      receivers: new Map<GpuMesh, RenderItem[]>(),
-      water: new Map<GpuMesh, RenderItem[]>(),
-      relief: new Map<GpuMesh, RenderItem[]>(),
-      opaque: new Map<GpuMesh, RenderItem[]>(),
-      borderGlow: new Map<GpuMesh, RenderItem[]>(),
-      borders: new Map<GpuMesh, RenderItem[]>(),
-      shadows: new Map<GpuMesh, RenderItem[]>(),
-      contacts: new Map<GpuMesh, RenderItem[]>(),
-      nightLights: new Map<GpuMesh, RenderItem[]>(),
-      transparent: new Map<GpuMesh, RenderItem[]>(),
+      receivers: new Map<MapMesh, RenderItem[]>(),
+      water: new Map<MapMesh, RenderItem[]>(),
+      relief: new Map<MapMesh, RenderItem[]>(),
+      opaque: new Map<MapMesh, RenderItem[]>(),
+      borderGlow: new Map<MapMesh, RenderItem[]>(),
+      borders: new Map<MapMesh, RenderItem[]>(),
+      shadows: new Map<MapMesh, RenderItem[]>(),
+      contacts: new Map<MapMesh, RenderItem[]>(),
+      nightLights: new Map<MapMesh, RenderItem[]>(),
+      transparent: new Map<MapMesh, RenderItem[]>(),
     };
     this.motionItems = [];
     this.waterBatches = [];
@@ -1442,22 +1497,30 @@ export class MapRenderer {
         this.sceneHasHail ||= hail;
         if (hail && hailBudget === 0) continue;
         const center = projectPoint(instance.position, frame);
-        // Include offscreen tall models and the maximum three-tile shadow reach.
-        const margin =
-          ((hail
-            ? 1.25
-            : 3 + Math.max(instance.model.height, instance.model.footprint)) *
-            HEX_WIDTH +
-            CAMERA_OVERSCAN) *
-          Math.abs(frame.scale);
-        if (
-          center.x < -margin ||
-          center.x > frame.width + margin ||
-          center.y < -margin ||
-          center.y > frame.height + margin
-        )
+        // Keep first-use ordering inside the original batch window. Dropping
+        // the first copy of a shared mesh must not reorder coplanar pixels.
+        const windowRadius = hail
+          ? 1.25
+          : MAX_SHADOW_REACH +
+            Math.max(instance.model.height, instance.model.footprint);
+        const outside = Math.max(
+          -center.x,
+          center.x - frame.width,
+          -center.y,
+          center.y - frame.height,
+        );
+        const scale = Math.abs(frame.scale);
+        if (outside > (windowRadius * HEX_WIDTH + CAMERA_OVERSCAN) * scale)
           continue;
-        this.sceneInstanceCount++;
+        const visible =
+          hail ||
+          // Match TerritoryHexMap's mounted artwork during a pan: one hex,
+          // plus a quarter each for the cull buffer and camera travel.
+          outside <= (HEX_WIDTH + CAMERA_OVERSCAN) * scale ||
+          outside <=
+            (cullRadius(instance, windowRadius) * HEX_WIDTH + CAMERA_OVERSCAN) *
+              scale;
+        if (visible) this.sceneInstanceCount++;
         let hasSurfaceWater = false;
         for (const part of instance.model.parts) {
           if (hail) {
@@ -1466,23 +1529,19 @@ export class MapRenderer {
           }
           if (part.hideWhenInactive && !instance.active) continue;
           hasSurfaceWater ||= rippleSurface(part.material);
-          let mesh = this.meshes.get(part.mesh);
-          if (!mesh) {
-            mesh = this.createMesh(part.mesh);
-            this.meshes.set(part.mesh, mesh);
+          let item: RenderItem | undefined;
+          if (visible) {
+            item = { instance, part, pose: new Float32Array(INSTANCE_FLOATS) };
+            this.pose(item);
+            if (part.motion && instance.active) this.motionItems.push(item);
           }
-          used.add(part.mesh);
-          const item: RenderItem = {
-            instance,
-            part,
-            pose: new Float32Array(INSTANCE_FLOATS),
-          };
-          this.pose(item);
-          if (part.motion && instance.active) this.motionItems.push(item);
-          const add = (pass: Map<GpuMesh, RenderItem[]>) => {
-            const items = pass.get(mesh!);
-            if (items) items.push(item);
-            else pass.set(mesh!, [item]);
+          const add = (pass: Map<MapMesh, RenderItem[]>) => {
+            let items = pass.get(part.mesh);
+            if (!items) {
+              items = [];
+              pass.set(part.mesh, items);
+            }
+            if (item) items.push(item);
           };
           if (part.material === "map-border-glow") add(grouped.borderGlow);
           else if (part.material === "map-border") add(grouped.borders);
@@ -1522,21 +1581,20 @@ export class MapRenderer {
             }
         }
       }
-      if (nightLights.length) {
-        const quad = NIGHT_LIGHT_POOL_PART.mesh;
-        let mesh = this.meshes.get(quad);
-        if (!mesh) {
-          mesh = this.createMesh(quad);
-          this.meshes.set(quad, mesh);
-        }
-        used.add(quad);
-        grouped.nightLights.set(mesh, nightLights);
-      }
+      if (nightLights.length)
+        grouped.nightLights.set(NIGHT_LIGHT_POOL_PART.mesh, nightLights);
       const shared = new Map<GpuMesh, Batch[]>();
       this.hasLandBatch = false;
       for (const name of Object.keys(grouped) as (keyof Passes)[]) {
         const batches: Batch[] = [];
-        for (const [mesh, items] of grouped[name]) {
+        for (const [source, items] of grouped[name]) {
+          if (!items.length) continue;
+          let mesh = this.meshes.get(source);
+          if (!mesh) {
+            mesh = this.createMesh(source);
+            this.meshes.set(source, mesh);
+          }
+          used.add(source);
           const candidates = shared.get(mesh) ?? [];
           const existing = candidates.find(
             (batch) =>

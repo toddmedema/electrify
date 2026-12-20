@@ -55,8 +55,11 @@ function terrainCache(climate: RegionalGroundClimate): TerrainCache {
 }
 
 class GroundBuilder extends MeshBuilder {
-  constructor(readonly turf: RGB) {
-    super();
+  constructor(
+    readonly turf: RGB,
+    boxes: "closed" | "open-bottom" = "closed",
+  ) {
+    super(boxes);
   }
 }
 const hillModels = new WeakMap<HillSite["terrainAt"], Map<string, MapModel>>();
@@ -1111,7 +1114,10 @@ function build(
     2;
   const { turf, fieldMargin } = GROUND_PALETTES[climate];
   const floor = new GroundBuilder(turf);
-  const relief = new GroundBuilder(turf);
+  const relief = new GroundBuilder(
+    turf,
+    detailedFarms ? "open-bottom" : "closed",
+  );
   const water = new MeshBuilder();
   const contacts = detailedFarms ? new MeshBuilder() : undefined;
   let supportY: number | undefined;

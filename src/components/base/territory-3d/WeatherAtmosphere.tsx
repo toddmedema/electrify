@@ -42,7 +42,6 @@ export default function WeatherAtmosphere({
   const rainOpacity = softStart(rain) * (0.14 + rain * 0.48);
   const snowOpacity = softStart(snowfall) * (0.18 + snowfall * 0.58);
   const layers: [className: string, opacity: number][] = [
-    ["mapWeatherClouds", cloudOpacity],
     [
       "mapWeatherRain",
       rainOpacity + (highQuality ? softStart(rain - 0.32) * 0.12 : 0),
@@ -50,6 +49,8 @@ export default function WeatherAtmosphere({
     ["mapWeatherSnow", snowOpacity],
   ];
   if (highQuality) {
+    // Low already conveys overcast through the scene lighting.
+    layers.unshift(["mapWeatherClouds", cloudOpacity]);
     layers.push(
       ["mapWeatherRain mapWeatherRainNear", rainOpacity * 0.55],
       ["mapWeatherSnow mapWeatherSnowNear", snowOpacity * 0.55],

@@ -1,3 +1,4 @@
+import { getCityBuildingsModel } from "./CityBuildings";
 import { hexCenter } from "../TerritoryHexGeometry";
 import { MeshBuilder } from "./MeshBuilder";
 import { projectPoint, projectionMatrix, tilePosition3D } from "./Projection";
@@ -112,4 +113,75 @@ it("builds a finite three-dimensional conductor between elevated terminals", () 
   expect(
     Math.min(...Array.from(mesh.positions).filter((_v, i) => i % 3 === 1)),
   ).toBeGreaterThan(0.3);
+});
+
+it("keeps all visible faces, colors and side walls of upright High city lots", () => {
+  const site = { variant: 0, adjacentEdges: 63, hasTower: false };
+  const lots = getCityBuildingsModel(site, "high").parts[1].mesh;
+  expect(lots.positions.length).toBeGreaterThan(0);
+  expect(Array.from(lots.normals).filter((_, i) => i % 3 === 1)).not.toContain(
+    -1,
+  );
+  for (const rotation of [
+    [0, 0, 0],
+    [0, 0.4, 0],
+  ] as const) {
+    const build = (builder: MeshBuilder) =>
+      builder.box([0, 0.5, 0], [1, 1, 1], PALETTE.steel, rotation).build();
+    const closed = build(new MeshBuilder());
+    const open = build(new MeshBuilder("open-bottom"));
+    for (const field of ["positions", "normals", "colors"] as const)
+      expect([...open[field]]).toEqual([
+        ...closed[field].slice(0, 18),
+        ...closed[field].slice(36),
+      ]);
+  }
+});
+
+// Sample pixel centers rather than comparing platform-specific antialiasing.
+function coverage(mesh: MapMesh, shadowX?: number) {
+  const view = { width: 64, height: 64, scale: 0.25, cameraX: 0, cameraY: 0 };
+  const mask = new Uint8Array(view.width * view.height);
+  const p = mesh.positions;
+  for (let i = 0; i < p.length; i += 9) {
+    const points = [i, i + 3, i + 6].map((j) => {
+      const x = p[j],
+        y = p[j + 1],
+        z = p[j + 2];
+      return projectPoint(
+        shadowX === undefined ? [x, y, z] : [x - shadowX * y, 0, z - 0.6 * y],
+        view,
+      );
+    });
+    const edges = points.map((a, j) => {
+      const b = points[(j + 1) % 3];
+      return (x: number, y: number) =>
+        (b.x - a.x) * (y - a.y) - (b.y - a.y) * (x - a.x);
+    });
+    if (Math.abs(edges[0](points[2].x, points[2].y)) < 1e-6) continue;
+    for (let k = 0; k < mask.length; k++) {
+      const x = (k % view.width) + 0.5,
+        y = Math.floor(k / view.width) + 0.5;
+      if (
+        edges.every((edge) => edge(x, y) >= 0) ||
+        edges.every((edge) => edge(x, y) <= 0)
+      )
+        mask[k] = 1;
+    }
+  }
+  return mask;
+}
+
+it("matches closed box pixels from the camera and both low sun angles", () => {
+  const build = (mesh: MeshBuilder) =>
+    mesh
+      .box([0, 0.15, 0], [0.35, 0.3, 0.45], PALETTE.steel, [0, 0.3, 0])
+      .build();
+  const closed = build(new MeshBuilder()),
+    open = build(new MeshBuilder("open-bottom"));
+  for (const angle of [undefined, -2, 2]) {
+    const reference = coverage(closed, angle);
+    expect(reference).toContain(1);
+    expect(coverage(open, angle)).toEqual(reference);
+  }
 });
