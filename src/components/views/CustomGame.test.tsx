@@ -1254,30 +1254,33 @@ it("pins solo Start in the header and centers co-op Start under the options", ()
   expect(localStart.matches(".scrollable button")).toBe(true);
 });
 
-it.each([49, 50])(
-  "reserves Loon Lake before starting %i anonymous manual dams",
-  (count) => {
-    render(
-      <CustomGame
-        game={createGame({ scenarioId: 100 })}
-        scenario={{
-          ...DEFAULT_CUSTOM_SCENARIO,
-          locationId: "CAMountains",
-          location: LOCATIONS.CAMountains,
-          startingYear: 2020,
-          startingFleetSource: "manual",
-          facilities: Array.from({ length: count }, () => ({
-            name: "Hydro",
-            peakW: 1e6,
-          })),
-        }}
-        onBack={jest.fn()}
-        onDelta={jest.fn()}
-        onStart={jest.fn()}
-      />,
-    );
-    const start = screen.getByRole("button", { name: /^Start$/ });
-    if (count === 50) expect(start).toBeDisabled();
-    else expect(start).toBeEnabled();
-  },
-);
+function manualDamStart(count: number) {
+  render(
+    <CustomGame
+      game={createGame({ scenarioId: 100 })}
+      scenario={{
+        ...DEFAULT_CUSTOM_SCENARIO,
+        locationId: "CAMountains",
+        location: LOCATIONS.CAMountains,
+        startingYear: 2020,
+        startingFleetSource: "manual",
+        facilities: Array.from({ length: count }, () => ({
+          name: "Hydro",
+          peakW: 1e6,
+        })),
+      }}
+      onBack={jest.fn()}
+      onDelta={jest.fn()}
+      onStart={jest.fn()}
+    />,
+  );
+  return screen.getByRole("button", { name: /^Start$/ });
+}
+
+it("reserves Loon Lake before starting 49 anonymous manual dams", () => {
+  expect(manualDamStart(49)).toBeEnabled();
+});
+
+it("reserves Loon Lake before starting 50 anonymous manual dams", () => {
+  expect(manualDamStart(50)).toBeDisabled();
+});
