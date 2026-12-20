@@ -43,10 +43,69 @@ export function constructionYieldsToSnackbar(
   return !!(snackbar.open && (snackbar.overModal || snackbar.keepsSlot));
 }
 
+function CommissioningRibbon({
+  notice,
+  celebrated,
+}: {
+  notice: NonNullable<ReturnType<typeof selectConstructionPause>>;
+  celebrated?: WeakSet<object>;
+}) {
+  const [play] = React.useState(() => !celebrated?.has(notice));
+  React.useLayoutEffect(() => {
+    celebrated?.add(notice);
+  }, [celebrated, notice]);
+  if (!play) return null;
+  return (
+    <span className="commissioningRibbon" aria-hidden="true">
+      <svg className="ribbonScissors" viewBox="-20 -22 40 40">
+        {[1, -1].map((direction) => (
+          <g key={direction} transform={`scale(${direction} 1)`}>
+            <g className="scissorArm">
+              <path
+                d="M-9 -6 L-2 1 L6 13 Q9 12 6 6 L-6 -8 Z"
+                fill="#e3edf6"
+                stroke="#152332"
+              />
+              <circle
+                cx="-11.5"
+                cy="-10"
+                r="4.5"
+                fill="none"
+                stroke="#152332"
+                strokeWidth="5"
+              />
+              <circle
+                cx="-11.5"
+                cy="-10"
+                r="4.5"
+                fill="none"
+                stroke="#fff5da"
+                strokeWidth="3"
+              />
+            </g>
+          </g>
+        ))}
+        <circle r="2" fill="#152332" stroke="#fff5da" />
+      </svg>
+      <span className="ribbonStrips">
+        {["left", "right"].map((side) => (
+          <span className="ribbonHalf" key={side}>
+            <span />
+            <span />
+            <span />
+          </span>
+        ))}
+      </span>
+    </span>
+  );
+}
+
 export default function FacilityCompletionNotice({
+  celebrated,
   speedDisabled = false,
   waitingLabel,
 }: {
+  celebrated?: WeakSet<object>;
   speedDisabled?: boolean;
   waitingLabel?: string;
 }) {
@@ -107,28 +166,35 @@ export default function FacilityCompletionNotice({
         speedDisabled={speedDisabled}
         waitingLabel={waitingLabel}
         message={
-          <NotificationLink
-            label={
-              single
-                ? facilityDestination(single) === "FLEET"
-                  ? "Show in Fleet"
-                  : "Show on map"
-                : "Show projects"
-            }
-            aria-label={single ? buttonLabel(single) : undefined}
-            aria-haspopup={single ? undefined : "menu"}
-            aria-expanded={single ? undefined : !!menu}
-            aria-controls={menu ? menuId : undefined}
-            onClick={(event) =>
-              single ? showFacility(single) : setMenu(event.currentTarget)
-            }
-          >
-            <span role="status">
-              {single
-                ? constructionCompletionTitle(projectName(single))
-                : constructionCompletionTitle(completed.length + " projects")}
-            </span>
-          </NotificationLink>
+          <>
+            <CommissioningRibbon
+              key={notice.minute + ":" + notice.facilityIds.join(",")}
+              notice={notice}
+              celebrated={celebrated}
+            />
+            <NotificationLink
+              label={
+                single
+                  ? facilityDestination(single) === "FLEET"
+                    ? "Show in Fleet"
+                    : "Show on map"
+                  : "Show projects"
+              }
+              aria-label={single ? buttonLabel(single) : undefined}
+              aria-haspopup={single ? undefined : "menu"}
+              aria-expanded={single ? undefined : !!menu}
+              aria-controls={menu ? menuId : undefined}
+              onClick={(event) =>
+                single ? showFacility(single) : setMenu(event.currentTarget)
+              }
+            >
+              <span role="status">
+                {single
+                  ? constructionCompletionTitle(projectName(single))
+                  : constructionCompletionTitle(completed.length + " projects")}
+              </span>
+            </NotificationLink>
+          </>
         }
       />
       {completed.length > 1 && (

@@ -5,6 +5,7 @@ import { regionalMapViews } from "../../helpers/RegionalMap";
 import { createGame } from "../../testing/Simulator";
 import { loaded, quit, resume, setSpeed } from "../../reducers/Game";
 import { showFacilityCompletionPause } from "../../reducers/UI";
+import GameNotification from "./GameNotification";
 import FacilityCompletionNotice, {
   constructionYieldsToSnackbar,
 } from "./FacilityCompletionNotice";
@@ -74,6 +75,55 @@ it("lets construction cover routine news and yields to dialog feedback and a sto
 const completion = () =>
   screen.queryByRole("region", { name: "Construction complete" });
 const resumeButton = () => screen.getByRole("button", { name: "Resume" });
+
+it("cuts one ribbon per construction batch, even across interruptions", () => {
+  showNotice();
+  const stack = (interrupt = false) => (
+    <Provider store={store}>
+      <GameNotification
+        game
+        construction
+        speedDisabled={false}
+        snackbar={{
+          open: interrupt,
+          overModal: interrupt,
+          message: "Copied",
+          timeout: 500,
+        }}
+        closeSnackbar={jest.fn()}
+        dismissSnackbar={jest.fn()}
+      />
+    </Provider>
+  );
+  const view = render(stack());
+  // Decorative motion is deliberately absent from the accessibility tree.
+  // eslint-disable-next-line testing-library/no-node-access
+  const ribbon = () => completion()?.querySelector(".commissioningRibbon");
+  const first = ribbon();
+  expect(first).toHaveAttribute("aria-hidden", "true");
+  view.rerender(stack());
+  expect(ribbon()).toBe(first);
+  view.rerender(stack(true));
+  expect(completion()).not.toBeInTheDocument();
+  view.rerender(stack());
+  expect(completion()).toBeVisible();
+  expect(ribbon()).toBeNull();
+
+  const { facilities, date } = store.getState().game;
+  act(() => {
+    store.dispatch(
+      showFacilityCompletionPause({
+        facilityIds: facilities.slice(0, 2).map(({ id }) => id),
+        minute: date.minute,
+        resumeSpeed: "NORMAL",
+      }),
+    );
+  });
+  const next = ribbon();
+  expect(next).toBeInTheDocument();
+  fireEvent.click(screen.getByRole("button", { name: "Show projects" }));
+  expect(next).toBeInTheDocument();
+});
 
 it("resumes the clock at the speed from before the pause", () => {
   showNotice();
