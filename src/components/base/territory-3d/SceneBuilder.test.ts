@@ -213,6 +213,24 @@ function landmarkScene(locationId: string) {
   return { scene, views, landmarks, site };
 }
 
+test.each([
+  ["Anchorage", ["forest"]],
+  ["Albuquerque", ["plains"]],
+  ["LA", ["hills", "mountain"]],
+  ["Dubai", ["ocean"]],
+  ["Ushuaia", ["ocean"]],
+  ["Taipei", ["city"]],
+  ["Khartoum", ["city"]],
+  ["Frankfurt", ["city", "river"]],
+  ["Oslo", ["ocean", "lake"]],
+] as const)(
+  "%s preserves the landmark's geographic setting",
+  (locationId, allowed) => {
+    const { site } = landmarkScene(locationId);
+    expect(allowed).toContain(site.tile.terrain);
+  },
+);
+
 test.each(registeredSites)(
   "places a single $locationId landmark on compatible terrain without a plant",
   ({ locationId, setting }) => {
