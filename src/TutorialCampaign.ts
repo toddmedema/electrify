@@ -6,7 +6,7 @@ import {
   runSaveTransition,
   saveRepository,
 } from "./SaveSession";
-import type { AppDispatch } from "./Store";
+import type { Dispatch } from "@reduxjs/toolkit";
 import { getStore } from "./StoreRegistry";
 import type { GameType } from "./Types";
 import { navigate } from "./reducers/Card";
@@ -125,13 +125,13 @@ function monitorCampaign(session: CampaignSession): void {
   });
 }
 
-function restoreLiveGrid(dispatch: AppDispatch, game: GameType): void {
+function restoreLiveGrid(dispatch: Dispatch, game: GameType): void {
   dispatch(quit({ continueMusic: true }));
   dispatch(resume(game));
 }
 
 export async function openTutorialCampaign(
-  dispatch: AppDispatch,
+  dispatch: Dispatch,
   firstScenarioId: number,
   restart?: { marker: unknown },
 ): Promise<void> {
@@ -182,7 +182,7 @@ export async function openTutorialCampaign(
   }
 }
 
-export function leaveTutorialCampaign(dispatch: AppDispatch): void {
+export function leaveTutorialCampaign(dispatch: Dispatch): void {
   const session = active;
   if (!session) return;
   stopCampaign(session);
@@ -191,7 +191,7 @@ export function leaveTutorialCampaign(dispatch: AppDispatch): void {
 }
 
 export async function continueTutorialCampaign(
-  dispatch: AppDispatch,
+  dispatch: Dispatch,
   nextScenarioId: number,
 ): Promise<void> {
   const session = active;
@@ -252,7 +252,7 @@ export async function continueTutorialCampaign(
 
 /** Keep capstone retries and authored exercise resets in the open campaign. */
 export function resetTutorialCampaignExercise(
-  dispatch: AppDispatch,
+  dispatch: Dispatch,
   scenarioId: number,
   tutorialStep: number,
 ): boolean {
@@ -271,7 +271,7 @@ export function resetTutorialCampaignExercise(
 }
 
 export function confirmTutorialChapterAdvance(
-  dispatch: AppDispatch,
+  dispatch: Dispatch,
   scenarioId: number,
   nextScenarioId: number,
 ): void {
@@ -286,7 +286,7 @@ export function confirmTutorialChapterAdvance(
   );
 }
 
-export function restartTutorialChapter(dispatch: AppDispatch): void {
+export function restartTutorialChapter(dispatch: Dispatch): void {
   const session = active;
   if (!session || session.leaving || !session.opening) return;
   session.leaving = true;
@@ -302,7 +302,7 @@ export function hasTutorialPracticeGrid(): boolean {
   return !!active?.teachingGrid;
 }
 
-export function practiceTutorialGrid(dispatch: AppDispatch): void {
+export function practiceTutorialGrid(dispatch: Dispatch): void {
   const session = active;
   const grid = session?.teachingGrid;
   if (!session || session.leaving || !grid) return;
