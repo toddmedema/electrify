@@ -55,8 +55,10 @@ native transport/checkpoint entry points, and their reachable runtime imports
 and installed dependencies. Co-op view entry points are included because they
 wire up sessions; their presentation dependencies are not additional roots.
 Standalone tutorial presentation and unused tooling packages no longer split
-co-op sessions. The exact match required by co-op lobbies and shared saves is
-unchanged.
+co-op sessions. Both web and Steam check the published co-op identity rather
+than requiring an update for a newer timestamp alone. Web falls back to the
+timestamp for older release metadata with no usable identity. The exact match
+required by co-op lobbies and shared saves is unchanged.
 
 Changing how the co-op fingerprint is generated creates a one-time boundary
 with earlier co-op builds, even without a save schema bump. Host, peers and
