@@ -1,3 +1,4 @@
+import { downloadJson } from "./helpers/DownloadJson";
 import { parseSave } from "./SaveGame";
 import { validateSaveFileEnvelope } from "./SaveModel";
 import { encodeSave } from "./SaveEncoding";
@@ -33,19 +34,6 @@ export function downloadSaveRecovery(id: string, raw: unknown): void {
   downloadJson(`electrify-recovery-${fragment || "save"}.json`, raw);
 }
 
-export function downloadJson(filename: string, raw: unknown): void {
-  const url = URL.createObjectURL(
-    new Blob([JSON.stringify(raw)], { type: "application/json" }),
-  );
-  const link = document.createElement("a");
-  link.href = url;
-  link.download = filename;
-  // Firefox follows only anchors attached to the document.
-  document.body.appendChild(link);
-  link.click();
-  link.remove();
-  // Revoking synchronously can cancel a Safari download before it starts.
-  setTimeout(() => URL.revokeObjectURL(url), 0);
-}
+export { downloadJson };
 
 export const MAX_SAVE_FILE_BYTES = 8 * 1024 * 1024;

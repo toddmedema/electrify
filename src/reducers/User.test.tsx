@@ -56,6 +56,7 @@ function makeStore(user: UserType = {}) {
 function aSubmission(score = 420) {
   return {
     score,
+    scoreVersion: 2,
     outcome: "completed" as const,
     scoreBreakdown: { service: 400, financial: 20, environmental: 0 },
     scenarioId: 101,
@@ -96,7 +97,9 @@ describe("scenario score versions", () => {
         ["v2:" + scenarioId]: archived,
       };
       const store = makeStore({ ...SIGNED_IN, bests });
-      await store.dispatch(submitHighscore({ ...aSubmission(), scenarioId }));
+      await store.dispatch(
+        submitHighscore({ ...aSubmission(), scenarioId, scoreVersion: 3 }),
+      );
       expect(writesTo("scores")[0][1]).toMatchObject({
         scenarioId,
         scoreVersion: 3,
@@ -110,7 +113,7 @@ describe("scenario score versions", () => {
         { merge: true },
       );
       await store.dispatch(
-        submitHighscore({ ...aSubmission(300), scenarioId }),
+        submitHighscore({ ...aSubmission(300), scenarioId, scoreVersion: 3 }),
       );
       expect(mockSetDoc).toHaveBeenCalledTimes(1);
       expect(store.getState().user.bests).toEqual({ ...bests, [key]: current });
@@ -137,7 +140,9 @@ describe("scenario score versions", () => {
         }),
       );
       const pending = store.dispatch(loadProfile({ uid: SIGNED_IN.uid! }));
-      await store.dispatch(submitHighscore({ ...aSubmission(), scenarioId }));
+      await store.dispatch(
+        submitHighscore({ ...aSubmission(), scenarioId, scoreVersion: 3 }),
+      );
       finish({
         exists: () => true,
         data: () => ({
@@ -194,7 +199,9 @@ describe("scenario score versions", () => {
         }),
       );
       const pending = store.dispatch(loadProfile({ uid: SIGNED_IN.uid! }));
-      await store.dispatch(submitHighscore({ ...aSubmission(), scenarioId }));
+      await store.dispatch(
+        submitHighscore({ ...aSubmission(), scenarioId, scoreVersion }),
+      );
       const stale = { ...archived, scoreVersion, score: 300 };
       finish({
         exists: () => true,
@@ -227,7 +234,7 @@ describe("scenario score versions", () => {
         }),
       );
       const pending = store.dispatch(
-        submitHighscore({ ...aSubmission(), scenarioId }),
+        submitHighscore({ ...aSubmission(), scenarioId, scoreVersion }),
       );
       const higher = { ...archived, scoreVersion };
       mockGetDoc.mockResolvedValueOnce({
@@ -244,6 +251,14 @@ describe("scenario score versions", () => {
 });
 
 describe("submitHighscore", () => {
+  it("does not move a result from a previous season onto the active board", async () => {
+    const store = makeStore(SIGNED_IN);
+    const previous = { ...aSubmission(), scenarioId: 108, scoreVersion: 2 };
+    await store.dispatch(submitHighscore(previous));
+    expect(writesTo("scores")).toHaveLength(0);
+    expect(store.getState().user.bests?.["v3:108"]).toBeUndefined();
+  });
+
   it("merges delayed Steam hydration without replacing a newer personal best or legacy records", () => {
     const legacy = { score: 9999, difficulty: "CEO", date: 1 };
     const higher = { scoreVersion: 2, score: 900, difficulty: "CEO", date: 2 };
