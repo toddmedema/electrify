@@ -494,6 +494,18 @@ html:is(:not([data-touch-input="true"]), [data-controller-input="true"])
     font-weight: 600;
   }
 
+  // Only the message wraps. Keep the eye centered alongside the dismiss control.
+  &.notificationMapLink {
+    flex-wrap: nowrap;
+    gap: 20px;
+
+    .notificationLinkLabel {
+      display: flex;
+      flex: none;
+      padding-inline: 8px;
+    }
+  }
+
   @media (pointer: coarse) {
     min-height: 44px;
   }
