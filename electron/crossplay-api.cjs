@@ -1,5 +1,5 @@
 const { randomBytes } = require("node:crypto");
-const { trustedSender } = require("./runtime.cjs");
+const { trustedSender } = require("./app-origin.cjs");
 const {
   CrossplayApiError,
   SESSION_REFRESH_MS,

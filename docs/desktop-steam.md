@@ -522,8 +522,10 @@ approve the product.
   rather than allowing a last-writer replacement to discard another computer's saves.
 - The adapter creates leaderboards named
   `electrify-v<scoreVersion>-s<scenarioId>-<lowercase-difficulty>-<digest>`, where `digest` is the first 24 hex
-  characters of SHA256 of the generated run-compatibility ID. This keeps scores under different
-  simulation rules separate. Every native request must include the current compatibility ID.
+  characters of SHA256 of the score board's namespace. The original score seasons
+  retain the release-source namespace. New seasons are shared with web and do not
+  move when the simulation fingerprint changes. Queued scores keep their original
+  destination. See [score seasons](run-compatibility.md#competitive-leaderboard-seasons).
   The boards use descending numeric scores and KeepBest. Confirm client writes and global reads
   are enabled in Steamworks so that both global and friends views work; set Community Names
   there if boards should appear in the Community Hub. Check with two accounts that own the
