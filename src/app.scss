@@ -4878,6 +4878,21 @@ $homeSmokeCycle: 5.6s;
   }
 }
 
+// Keep the terrain strongest at the edges of the reading column.
+.screenPage > .missionList,
+.campaignSetup > .scrollable {
+  background-image:
+    linear-gradient(
+      to right,
+      transparent,
+      var(--bg-primary) 33% 67%,
+      transparent
+    ),
+    var(--terrain-contours);
+  background-size: 100% 100%;
+  background-repeat: no-repeat;
+}
+
 // A quiet edge separates scrolling content without shading the page below the title.
 .screenHeader {
   flex: 0 0 auto;
@@ -6101,20 +6116,6 @@ option {
   --home-primary-ink: #21180b;
   --home-primary-hover: #ffda93;
   --home-focus-gap: 2px;
-
-  // Stay behind the controls and let the valley show through the linework.
-  &::after {
-    content: "";
-    position: fixed;
-    inset: 0;
-    z-index: -1;
-    pointer-events: none;
-    background:
-      url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='520' height='240' fill='none' stroke='white' stroke-opacity='.14'%3E%3Cpath d='M0 94h68l42-42h88m8 0h86l48 48h48m8 0h124M0 102h72l42-42h88v32m0 8v46l30 30h96m8 0h56v-72M332 180v60M332 0v32l60 60v4'/%3E%3Ccircle cx='202' cy='52' r='4'/%3E%3Ccircle cx='202' cy='96' r='4'/%3E%3Ccircle cx='332' cy='176' r='4'/%3E%3Ccircle cx='392' cy='100' r='4'/%3E%3C/svg%3E")
-        center top,
-      var(--surface-grain);
-    mask-image: linear-gradient(black, transparent 42%);
-  }
 
   html[data-controller-input="true"] & {
     --home-focus-gap: #{focus.$guide-ring-gap};
