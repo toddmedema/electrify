@@ -1,5 +1,6 @@
 import { getCityBuildingsModel } from "./CityBuildings";
 import { hexCenter } from "../TerritoryHexGeometry";
+import { terrainArtHash } from "./TerrainVariants";
 import { MeshBuilder } from "./MeshBuilder";
 import { projectPoint, projectionMatrix, tilePosition3D } from "./Projection";
 import { PALETTE } from "./Palette";
@@ -139,8 +140,13 @@ it("keeps all visible faces, colors and side walls of upright High city lots", (
 });
 
 // Sample pixel centers rather than comparing platform-specific antialiasing.
-function coverage(mesh: MapMesh, shadowX?: number) {
-  const view = { width: 64, height: 64, scale: 0.25, cameraX: 0, cameraY: 0 };
+function coverage(
+  mesh: MapMesh,
+  shadowX?: number,
+  shadowZ = 0.6,
+  plane = 0,
+  view = { width: 64, height: 64, scale: 0.25, cameraX: 0, cameraY: 0 },
+) {
   const mask = new Uint8Array(view.width * view.height);
   const p = mesh.positions;
   for (let i = 0; i < p.length; i += 9) {
@@ -149,7 +155,9 @@ function coverage(mesh: MapMesh, shadowX?: number) {
         y = p[j + 1],
         z = p[j + 2];
       return projectPoint(
-        shadowX === undefined ? [x, y, z] : [x - shadowX * y, 0, z - 0.6 * y],
+        shadowX === undefined
+          ? [x, y, z]
+          : [x - shadowX * (y - plane), plane, z - shadowZ * (y - plane)],
         view,
       );
     });
@@ -184,4 +192,42 @@ it("matches closed box pixels from the camera and both low sun angles", () => {
     expect(reference).toContain(1);
     expect(coverage(open, angle)).toEqual(reference);
   }
+});
+
+const warehouse = {
+  variant: terrainArtHash(0, 0) >>> 28,
+  adjacentEdges: 2,
+  sharedBlock: "east",
+  hasTower: false,
+} as const;
+
+it.each(["high", "standard"] as const)(
+  "casts the warehouse roof edge shadow at sunrise on %s",
+  (quality) => {
+    const { parts } = getCityBuildingsModel(warehouse, quality);
+    // Clear sky at 7am. Sample the pixel behind the east corner, beyond the wall shadow.
+    const view = {
+      width: 1,
+      height: 1,
+      scale: 1,
+      cameraX: 50.5,
+      cameraY: -11.5,
+    };
+    expect(
+      parts.some(
+        ({ mesh, castsShadow }) =>
+          castsShadow &&
+          coverage(mesh, 3.284205, 1.468207, 0.003, view)[0] === 1,
+      ),
+    ).toBe(true);
+  },
+);
+
+it("omits side faces on Standard warehouse paving", () => {
+  const paving = getCityBuildingsModel(warehouse, "standard").parts[1];
+  expect(paving.castsShadow).toBe(false);
+  expect(paving.mesh.normals.length).toBeGreaterThan(0);
+  expect(paving.mesh.normals.every((n, i) => i % 3 !== 0 || n === 0)).toBe(
+    true,
+  );
 });
