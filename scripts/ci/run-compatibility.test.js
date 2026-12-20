@@ -35,6 +35,10 @@ function fixture(t) {
     "electron/steam-workshop.cjs",
     "electron/steam-multiplayer.cjs",
     "electron/coop-codec.cjs",
+    "electron/crossplay-api.cjs",
+    "electron/steam-crossplay.cjs",
+    "electron/local-coop-save-client.cjs",
+    "electron/local-coop-save-process.cjs",
     "public/data/input.csv",
   ])
     write(file, "export const value = 1;\n");
@@ -143,7 +147,7 @@ for (const file of [
   test(`transport changes in ${file} move only multiplayer compatibility`, (t) => {
     const f = fixture(t);
     const before = f.manifest();
-    f.write(file, "changed co-op transport\n");
+    f.write(file, "export const value = 2;\n");
     const after = f.manifest();
     assert.equal(after.compatibilityId, before.compatibilityId);
     assert.equal(after.modRuntimeId, before.modRuntimeId);
@@ -209,7 +213,7 @@ test("types, comments, formatting and quote choice cannot split official runs", 
   assert.equal(after.compatibilityId, before.compatibilityId);
   assert.equal(after.modRuntimeId, before.modRuntimeId);
   assert.notEqual(after.sourceId, before.sourceId);
-  assert.notEqual(
+  assert.equal(
     after.multiplayerCompatibilityId,
     before.multiplayerCompatibilityId,
   );
@@ -230,7 +234,7 @@ test("unrelated helpers, reducers and dev dependencies leave official runs compa
   const after = f.manifest();
   assert.equal(after.compatibilityId, before.compatibilityId);
   assert.notEqual(after.sourceId, before.sourceId);
-  assert.notEqual(
+  assert.equal(
     after.multiplayerCompatibilityId,
     before.multiplayerCompatibilityId,
   );
@@ -347,7 +351,7 @@ test("a missing import beside the generated manifest still fails closed", (t) =>
   assert.match(result.stderr, /Unresolved simulation import/);
 });
 
-test("separated tutorial presentation changes co-op identity while preserving official runs", (t) => {
+test("separated tutorial presentation does not split compatible co-op builds", (t) => {
   const f = fixture(t);
   const before = f.manifest();
   f.write(
@@ -356,7 +360,9 @@ test("separated tutorial presentation changes co-op identity while preserving of
   );
   const after = f.manifest();
   assert.equal(after.compatibilityId, before.compatibilityId);
-  assert.notEqual(
+  assert.equal(after.modRuntimeId, before.modRuntimeId);
+  assert.deepEqual(after.dataIntegrity, before.dataIntegrity);
+  assert.equal(
     after.multiplayerCompatibilityId,
     before.multiplayerCompatibilityId,
   );
@@ -402,6 +408,49 @@ for (const dependency of ["redux", "immer"])
     f.write("package-lock.json", JSON.stringify(f.lock));
     assert.notEqual(f.manifest().compatibilityId, before.compatibilityId);
   });
+
+test("co-op executable imports and their runtime packages change only co-op identity", (t) => {
+  const f = fixture(t);
+  f.lock.packages["node_modules/koffi"] = {
+    version: "1",
+    integrity: "sha512-first",
+    dependencies: { "native-dependency": "1" },
+  };
+  f.lock.packages["node_modules/native-dependency"] = {
+    version: "1",
+    integrity: "sha512-first",
+  };
+  f.write("package-lock.json", JSON.stringify(f.lock));
+  f.write(
+    "src/multiplayer/World.ts",
+    'export { value } from "../CoopRuntime";\n',
+  );
+  f.write("src/CoopRuntime.ts", "export const value = 1;\n");
+  f.write(
+    "electron/steam-multiplayer.cjs",
+    'module.exports = require("koffi");\n',
+  );
+  const before = f.manifest();
+
+  f.write("src/CoopRuntime.ts", "export const value = 2;\n");
+  const source = f.manifest();
+  assert.equal(source.compatibilityId, before.compatibilityId);
+  assert.equal(source.modRuntimeId, before.modRuntimeId);
+  assert.notEqual(
+    source.multiplayerCompatibilityId,
+    before.multiplayerCompatibilityId,
+  );
+
+  f.lock.packages["node_modules/native-dependency"].integrity = "sha512-second";
+  f.write("package-lock.json", JSON.stringify(f.lock));
+  const native = f.manifest();
+  assert.equal(native.compatibilityId, source.compatibilityId);
+  assert.equal(native.modRuntimeId, source.modRuntimeId);
+  assert.notEqual(
+    native.multiplayerCompatibilityId,
+    source.multiplayerCompatibilityId,
+  );
+});
 
 test("shipped input bytes change compatibility and keep fetch-integrity metadata", (t) => {
   const f = fixture(t);
