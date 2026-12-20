@@ -56,6 +56,7 @@ import {
 import { publicRateCap } from "../helpers/Customers";
 import {
   coopLandmarkDams,
+  coopSeatScenario,
   forecastCustomGameYearOne,
   summarizeYearOneOutlook,
 } from "../helpers/CustomGameForecast";
@@ -63,7 +64,6 @@ import {
   startingBackupW,
   withStartingBackup,
 } from "../helpers/CustomGameFleet";
-import { regionalStartingFleet } from "../helpers/RegionalStartingFleet";
 import { resolveStartingHydroSites } from "../data/HydroSites";
 import { landmarkFleet } from "../helpers/LandmarkPlants";
 import { startingFacilityQuote } from "../helpers/StartingFacilities";
@@ -503,27 +503,18 @@ export function createWorld(
     forecastCustomGameYearOne(scenario, spec.difficulty, seed)
       .worstShortfallW === 0;
   const localScenarios = regionalLocations?.map((city, index) => {
-    const facilities =
-      index > 0 && capacityW > 0
-        ? regionalStartingFleet(
-            city,
-            scenario.startingYear,
-            capacityW,
-            "custom",
-            occupiedHydro,
-          )
-        : scenario.facilities;
-    resolveStartingHydroSites(city, facilities).forEach((id) => {
+    const local = coopSeatScenario(
+      scenario,
+      city,
+      index,
+      occupiedHydro,
+      capacityW,
+      useLocalMix,
+    );
+    resolveStartingHydroSites(city, local.facilities).forEach((id) => {
       if (id) occupiedHydro.add(id);
     });
-    return {
-      ...scenario,
-      locationId: city.id,
-      location: city,
-      startingCustomers: customers,
-      startingInterties: [],
-      facilities,
-    };
+    return local;
   });
   let backupW = seats.map((_, index) => {
     // Only guests with a generated local mix can have a reserve, including on restore.
@@ -542,7 +533,7 @@ export function createWorld(
           : local.facilities,
         locations[index].id,
         scenario.startingYear,
-        scenario.startingFleetSource === "manual",
+        local.startingFleetSource === "manual",
       ),
     );
     const opening = fleets && {
