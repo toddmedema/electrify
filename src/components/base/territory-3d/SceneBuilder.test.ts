@@ -2755,3 +2755,44 @@ test("draws every shape of lake city shore", () => {
         ).not.toThrow();
     }
 });
+
+test.each(["Tripoli", "Tunis"])(
+  "%s arch soffit faces down into the opening",
+  (city) => {
+    const { normals } = landmarkSites.get(city)!.build().parts[0].mesh;
+    const curved: number[] = [];
+    for (let i = 0; i < normals.length; i += 9) {
+      if (normals[i] && normals[i + 1] && normals[i + 2] === 0)
+        curved.push(normals[i + 1]);
+    }
+    expect(curved).toHaveLength(24);
+    expect(Math.max(...curved)).toBeLessThan(0);
+  },
+);
+
+test("Taipei infill keeps the neighboring building lots clear", () => {
+  const { site, scene } = landmarkScene("Taipei");
+  const { positions } = scene
+    .find((part) => part.id === "city-buildings:" + site.tile.id)!
+    .model.parts.find((p) => p.castsShadow === false && !p.material)!.mesh;
+  // Each paved foundation is a box of twelve triangles.
+  const lots = [];
+  for (let i = 0; i < positions.length; i += 108) {
+    const vertices = positions.slice(i, i + 108);
+    const x = vertices.filter((_, j) => j % 3 === 0),
+      z = vertices.filter((_, j) => j % 3 === 2);
+    const west = Math.min(...x),
+      east = Math.max(...x),
+      north = Math.min(...z),
+      south = Math.max(...z);
+    for (const other of lots)
+      expect(
+        west >= other.east ||
+          east <= other.west ||
+          north >= other.south ||
+          south <= other.north,
+      ).toBe(true);
+    lots.push({ west, east, north, south });
+  }
+  expect(lots.length).toBeGreaterThan(1);
+});

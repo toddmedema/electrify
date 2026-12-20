@@ -2,7 +2,12 @@ import { REGIONAL_MULTIPLAYER_VERSION } from "../data/MultiplayerRegions";
 import { forecastCoopYearOne } from "./CustomGameForecast";
 
 import { multiplayerTerritoryTile } from "./MultiplayerTerritory";
-import { createWorld } from "../multiplayer/World";
+import { getBuildFacilityQuote } from "../data/Facilities";
+import {
+  checkpointWorld,
+  hydrateWorld,
+  createWorld,
+} from "../multiplayer/World";
 import { coopSeats } from "../testing/MultiplayerFixtures";
 import { newMatchSpec } from "../multiplayer/WorkerProtocol";
 
@@ -16,6 +21,7 @@ import { getStartingCustomers } from "../data/LocationProfiles";
 import { createGame } from "../testing/Simulator";
 import { getSimLocation, loadSimData, simCities } from "../testing/SimData";
 import reducer, {
+  buildFacility,
   initGame,
   sellFacility,
   start,
@@ -174,10 +180,35 @@ it("does not duplicate Loon Lake and restores its sale", () => {
   };
   const game = createGame({ scenarioId: scenario.id, scenario, seed: 12345 });
   expect(game.facilities).toMatchObject([{ name: "Loon Lake", peakW: 70e6 }]);
+  const parcel = regionalMapViews(game).find(
+    (v) => v.tile.landmark === "plant",
+  )!.tile;
+  expect(parcel).toMatchObject({
+    terrain: "lake",
+    siteKind: "hydro",
+    hydroSiteId: "loon-lake-us",
+    damBankMask: expect.any(Number),
+  });
   const sold = reducer(game, sellFacility(game.facilities[0].id));
   expect(
     parseSave(JSON.parse(JSON.stringify(serializeSave(sold))))?.game.facilities,
   ).toEqual([]);
+  const quote = getBuildFacilityQuote(
+    sold,
+    { name: "Hydro", fuel: "Hydro", peakW: 10e6 },
+    undefined,
+    parcel.id,
+  )!;
+  const rebuilt = reducer(
+    sold,
+    buildFacility({ facility: quote, financed: false, tileId: parcel.id }),
+  );
+  const resumed = parseSave(
+    JSON.parse(JSON.stringify(serializeSave(rebuilt))),
+  )!.game;
+  expect(resumed.facilities).toMatchObject([
+    { tileId: parcel.id, hydroSiteId: "loon-lake-us", peakW: 10e6 },
+  ]);
 });
 
 it("keeps a retired station protected and the original opening fleet intact", () => {
@@ -217,6 +248,46 @@ it("assigns the landmark to its named co-op plot even when another plant comes f
   const { grids } = createWorld(spec, coopSeats(2), "sites", "epoch");
   const [first, named] = grids[0].facilities;
   expect(first.name).toBe("Natural Gas Peaker");
+  expect(named.name).toBe("Loon Lake");
+  expect(multiplayerTerritoryTile(grids[0], named.tileId)).toMatchObject({
+    landmark: "plant",
+    landmarkPlantName: "Loon Lake",
+    siteKind: "hydro",
+    hydroSiteId: "loon-lake-us",
+  });
+  expect(multiplayerTerritoryTile(grids[0], first.tileId)?.landmark).toBe(
+    undefined,
+  );
+});
+
+it("keeps a namesake Solar plant off the co-op dam parcel", () => {
+  loadSimData("CAMountains");
+  const scenario = {
+    ...DEFAULT_CUSTOM_SCENARIO,
+    locationId: "CAMountains",
+    location: getSimLocation("CAMountains")!,
+    startingYear: 2020,
+    startingFleetSource: "manual" as const,
+    facilities: [{ name: "Solar", label: "Loon Lake", peakW: 20e6 }],
+  };
+  const spec = newMatchSpec(
+    {
+      scenarioId: scenario.id,
+      customScenario: scenario,
+      difficulty: "Intern",
+      territorialVersion: REGIONAL_MULTIPLAYER_VERSION,
+    },
+    2,
+    simCities(),
+  );
+  const world = createWorld(spec, coopSeats(2), "sites", "epoch");
+  const { grids } = world;
+  const [first, named] = grids[0].facilities;
+  expect(first.name).toBe("Loon Lake");
+  expect(first.tileId).not.toBe(named.tileId);
+  expect(hydrateWorld(checkpointWorld(world)).grids[0].facilities).toEqual(
+    grids[0].facilities,
+  );
   expect(named.name).toBe("Loon Lake");
   expect(multiplayerTerritoryTile(grids[0], named.tileId)).toMatchObject({
     landmark: "plant",
@@ -375,4 +446,33 @@ it("reserves Loon Lake for Echo Summit before the host draws from the same water
   expect(grids[0].facilities).toMatchObject([{ fuel: "Hydro", peakW: 70e6 }]);
   expect(grids[0].commissionedHydroSiteIds).not.toContain("loon-lake-us");
   expect(grids[1].commissionedHydroSiteIds).toContain("loon-lake-us");
+});
+
+it("keeps a manually sized Loon Lake dam and its opening age", () => {
+  const scenario = {
+    ...DEFAULT_CUSTOM_SCENARIO,
+    locationId: "CAMountains",
+    location: getSimLocation("CAMountains")!,
+    startingYear: 2020,
+    startingFleetSource: "manual" as const,
+    facilities: [
+      {
+        name: "Hydro",
+        peakW: 20e6,
+        hydroSiteId: "loon-lake-us",
+        initialAgeYears: 6,
+        cashBackMultiplier: 0.5,
+      },
+    ],
+  };
+  const game = createGame({ scenarioId: scenario.id, scenario, seed: 12345 });
+  expect(game.facilities).toMatchObject([
+    {
+      name: "Loon Lake",
+      peakW: 20e6,
+      startingAssetId: "landmark-camountains",
+      cashBackMultiplier: 0.5,
+    },
+  ]);
+  expect(facilityAgeYears(game.facilities[0], game.date.minute)).toBe(6);
 });
