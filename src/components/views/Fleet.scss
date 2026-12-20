@@ -123,7 +123,6 @@
 }
 
 .facilities .facilitySectionLabel {
-  background: var(--console-finish) var(--bg-raised);
   display: flex;
   align-items: center;
   justify-content: space-between;
@@ -135,18 +134,15 @@
   font-weight: 600;
   text-transform: none;
   letter-spacing: 0;
-  color: var(--font-color-primary);
+  color: var(--font-color-faded);
 }
-.facilitySectionLabel > span {
+.facilitySectionLabel > .facilitySectionFlow {
   font-size: var(--font-size-caption);
   font-weight: 400;
   color: var(--font-color-faded);
 }
 .facilities .facilitySectionLabel > .facilitySectionTitle {
   flex-shrink: 0;
-  font-size: var(--font-size-body2);
-  font-weight: 600;
-  color: var(--font-color-primary);
 }
 .facilities .fleetAgreementsHeading {
   flex-wrap: wrap;
