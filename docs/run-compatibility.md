@@ -100,14 +100,20 @@ cannot post to, rank on, or set a best on the new board. Historic scores and
 bests stay in place. Profile bests use `v<version>:<scenarioId>` keys.
 
 When a scenario changes enough that scores are no longer comparable, advance
-only its active season in `src/helpers/ScoreSeason.js`. Admit that season in the
-completed-save and native validator shared by `src/helpers/ScoreVersion.js`, but
-do not change its pre-stamp season defaults. Deploy the corresponding Firestore
-write rule before the client starts the season. Firebase reads filter by the
-active version and completed outcome; existing indexes serve all seasons.
-Firestore already accepts v3 integer scores for 108, 111 and 116, but 116 stays
-on v2 until its starting fleet changes. Old clients can still submit v2 or
-unversioned scores.
+only its entry in `newerSeasons` in `src/helpers/ScoreSeason.js`. Use consecutive
+versions because completed saves and native submissions accept every version
+from 1 through the active season. Leave `src/helpers/ScoreVersion.js` frozen.
+It supplies unstamped defaults and participates in the simulation fingerprint.
+
+Moving the shared download, sender and library helpers into separate files
+changes the co-op identity once. Future leaderboard-only season changes leave
+both the official and co-op identities intact.
+
+Keep future seasons closed to Firestore writes until activation. Firebase reads
+filter by the active version and completed outcome. Existing indexes serve all
+seasons. Firestore accepts v3 integer scores for 108 and 111. Scenario 116 stays
+on v2 and rejects v3 writes. Old clients can still submit v2 or unversioned
+scores.
 
 Steam uses the physical board namespace computed for release source `ee3dfea2`
 for the pre-cutover seasons. Future seasons use a fixed namespace distinct by
