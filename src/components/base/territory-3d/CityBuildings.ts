@@ -5,7 +5,13 @@ import { rgb } from "./Palette";
 import { GROUND_HEX_CORNERS } from "./Projection";
 import { STRUCTURE_FINISH } from "./StructureFinishes";
 import { gable, model } from "./StructureMesh";
-import type { GraphicsQuality, MapLightPool, MapModel } from "./Types";
+import type {
+  GraphicsQuality,
+  MapLightPool,
+  MapModel,
+  RGB,
+  Vec3,
+} from "./Types";
 
 const pavement = rgb("#8d8981");
 const roofColors = [
@@ -67,14 +73,41 @@ export function getCityBuildingsModel(
   const bounds = occupant && cityProjectBounds(occupant);
   const lots = occupant ? edgeLots : cityStreetLots;
 
+  const addWalls = (
+    center: Vec3,
+    size: Vec3,
+    color: RGB,
+    flatRoof?: { y: number; size: Vec3; color: RGB },
+  ) => {
+    if (body instanceof FacadeBuilder) {
+      const [width, thickness, depth] = flatRoof?.size ?? size;
+      body.facade(
+        center,
+        size,
+        color,
+        flatRoof && [width, flatRoof.y + thickness / 2, depth],
+      );
+    } else
+      body.withFinish(STRUCTURE_FINISH.masonry, (mesh) =>
+        mesh.box(center, size, color),
+      );
+    if (flatRoof)
+      body.box(
+        [center[0], flatRoof.y, center[2]],
+        flatRoof.size,
+        flatRoof.color,
+      );
+  };
+
   if (sharedBlock === "east") {
     // A shallow industrial parcel occupies the center of the block on both sides.
     const x = 0.5;
     paving.box([x, 0.004, 0], [0.188, 0.008, 0.132], pavement);
-    body.withFinish(high ? STRUCTURE_FINISH.masonry : undefined, (mesh) => {
-      mesh.box([x, 0.034, 0], [0.176, 0.052, 0.103], warehouseWalls);
+    addWalls([x, 0.034, 0], [0.176, 0.052, 0.103], warehouseWalls, {
+      y: 0.063,
+      size: [0.18, 0.009, 0.109],
+      color: warehouseRoof,
     });
-    body.box([x, 0.063, 0], [0.18, 0.009, 0.109], warehouseRoof);
     for (const offset of [-0.052, 0, 0.052]) {
       body.box([x + offset, 0.069, 0], [0.019, 0.006, 0.061], roofColors[1]);
       body.box(
@@ -98,9 +131,18 @@ export function getCityBuildingsModel(
     const roof = roofColors[(index + 2 * variant) % roofColors.length];
     const wall = wallColors[(index + variant) % wallColors.length];
     paving.box([x, 0.003, z], [width + 0.014, 0.006, depth + 0.014], pavement);
-    body.withFinish(high ? STRUCTURE_FINISH.masonry : undefined, (mesh) => {
-      mesh.box([x, height / 2 + 0.006, z], [width, height, depth], wall);
-    });
+    addWalls(
+      [x, height / 2 + 0.006, z],
+      [width, height, depth],
+      wall,
+      style === 0
+        ? undefined
+        : {
+            y: height + 0.008,
+            size: [width + 0.006, 0.008, depth + 0.006],
+            color: roof,
+          },
+    );
     if (style === 0) {
       gable(
         body,
@@ -109,11 +151,6 @@ export function getCityBuildingsModel(
         roof,
       );
     } else {
-      body.box(
-        [x, height + 0.008, z],
-        [width + 0.006, 0.008, depth + 0.006],
-        roof,
-      );
       if (style === 1 && !occupant && floors > 1)
         body.box(
           [x, height + 0.026, z],
