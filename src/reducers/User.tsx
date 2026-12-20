@@ -265,20 +265,35 @@ export const submitHighscore = createAsyncThunk<
   ) {
     return { uid, scenarioId: submission.scenarioId };
   }
+  const localBest = (): BestScoreType => ({
+    appVersion: APP_VERSION,
+    scoreVersion: submission.scoreVersion,
+    score: submission.score,
+    difficulty: submission.difficulty,
+    date: Date.now(),
+  });
   if (process.env.REACT_APP_DESKTOP === "true" && isDesktopApp()) {
     const { submitDesktopScore } = await import("../DesktopScores");
     await submitDesktopScore(submission);
     invalidateLeaderboards();
   } else if (submission.scenarioId === 116 && submission.scoreVersion === 3) {
-    const best = await publishValleyScore(
-      uid,
-      submission,
-      requestId,
-      () => getState().user.uid,
-      submission.replay,
-    );
-    if (best) invalidateLeaderboards();
-    return { uid, scenarioId: submission.scenarioId, best };
+    let accepted;
+    try {
+      accepted = await publishValleyScore(
+        uid,
+        submission,
+        requestId,
+        () => getState().user.uid,
+        submission.replay,
+      );
+    } catch (error) {
+      // A fresh result still counts locally. Only the queued transaction may
+      // write the remote best, and a replay isn't a new local result.
+      if (submission.replay) throw error;
+      return { uid, scenarioId: submission.scenarioId, best: localBest() };
+    }
+    if (accepted) invalidateLeaderboards();
+    return { uid, scenarioId: submission.scenarioId, best: accepted };
   } else await submitScore(uid, displayName, submission);
 
   // A profile read or account switch may have finished during the upload.
@@ -288,13 +303,7 @@ export const submitHighscore = createAsyncThunk<
   if (previous && previous.score >= submission.score) {
     return { uid, scenarioId: submission.scenarioId };
   }
-  const best: BestScoreType = {
-    appVersion: APP_VERSION,
-    scoreVersion: submission.scoreVersion,
-    score: submission.score,
-    difficulty: submission.difficulty,
-    date: Date.now(),
-  };
+  const best = localBest();
   if (!(process.env.REACT_APP_DESKTOP === "true" && isDesktopApp()))
     await saveBest(uid, submission.scenarioId, best);
   return { uid, scenarioId: submission.scenarioId, best };
