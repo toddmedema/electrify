@@ -1,4 +1,4 @@
-import { downloadJson } from "../SaveFile";
+import { downloadJson } from "../helpers/DownloadJson";
 import { getScenario } from "../data/Scenarios";
 import { browserCheckpoints } from "./BrowserCheckpoints";
 import { CrossplayApiError, type CrossplayApi } from "./CrossplayApi";

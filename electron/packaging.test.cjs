@@ -137,6 +137,12 @@ test("the packaged mod parser loads, validates and digests without checkout depe
     const { validateScore } = require("./electron/runtime.cjs");
     const score = { scenarioId: 111, scoreVersion: 3, score: 95, outcome: "completed", difficulty: "CEO", challengeId: "rules-live" };
     assert.deepEqual(validateScore(score), score);
+    const advanced = { ...score, scenarioId: 116 };
+    assert.deepEqual(validateScore(advanced), advanced);
+    for (const scoreVersion of [undefined, 2])
+      assert.equal(validateScore({ ...advanced, scoreVersion }).scoreVersion, scoreVersion);
+    assert.throws(() => validateScore({ ...advanced, scoreVersion: 4 }), /Invalid leaderboard/);
+    assert.throws(() => validateScore({ ...score, scenarioId: 101 }), /Invalid leaderboard/);
     const { LocalCoopSaveStore } = require("./electron/local-coop-storage.cjs");
     assert.equal(typeof LocalCoopSaveStore, "function");
     const codec = require("./electron/coop-codec.cjs");
@@ -192,6 +198,14 @@ test("the packaged mod parser loads, validates and digests without checkout depe
       stagedSources.filter((file) => !file.endsWith(".js")),
       [path.join("src", "data", "UtilityLogoNames.json")],
     );
+    const selector = path.join(directory, "src/helpers/ScoreSeason.js");
+    if (fs.existsSync(selector))
+      fs.writeFileSync(
+        selector,
+        fs
+          .readFileSync(selector, "utf8")
+          .replace("const newerSeasons = {", "const newerSeasons = {116: 3,"),
+      );
     const run = () =>
       spawnSync(process.execPath, ["-e", probe], {
         cwd: directory,
