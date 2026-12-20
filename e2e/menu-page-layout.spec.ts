@@ -233,6 +233,8 @@ test.describe(() => {
       await menu
         .getByRole("button", { name: "Saved games", exact: true })
         .click();
+      // The lazy fallback has the same title but no scrollable content.
+      await expect(page.locator(".savedGames")).toBeVisible();
       await expectPageLayout(page, "Saved games");
       await page.goto("/?dataCenters=1");
       await expectPageLayout(page, "Explore data center growth");
