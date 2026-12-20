@@ -71,6 +71,7 @@ export default function FacilityRowIcon({
   activityLabel?: string;
   dimmed?: boolean;
 }) {
+  const accent = facilityColor(facility.fuel);
   const storage = isStorage(facility) ? facility : undefined;
   const capacityFraction =
     facility.yearsToBuildLeft > 0 ? null : facilityStoredFraction(facility);
@@ -86,6 +87,7 @@ export default function FacilityRowIcon({
       <div>
         <Avatar
           className={activity === "IDLE" ? "facilityIconIdle" : ""}
+          sx={{ "--facility-accent": accent }}
           alt={activityLabel ? facility.name : ""}
           src={facilityIconSrc(facility)}
         />
@@ -123,7 +125,7 @@ export default function FacilityRowIcon({
           aria-label={activityLabel && `${facility.name} ${activityLabel}`}
           aria-hidden={activityLabel ? undefined : true}
         >
-          {activityIcon(activity, facilityColor(facility.fuel))}
+          {activityIcon(activity, accent)}
         </div>
       </div>
     </ListItemAvatar>

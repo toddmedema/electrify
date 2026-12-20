@@ -10,6 +10,7 @@ import {
   Typography,
 } from "@mui/material";
 import { ChevronDownGlyph, ChevronUpGlyph } from "./Glyphs";
+import { buildOutputFill } from "../../Theme";
 import ConceptIcon from "./ConceptIcon";
 import AppIcon from "./AppIcon";
 import { ProhibitIcon } from "@phosphor-icons/react/dist/csr/Prohibit";
@@ -19,6 +20,7 @@ interface BuildOptionCardContent {
   component?: "li" | "article";
   className?: string;
   compared?: boolean;
+  facilityAccent?: string;
   /** Attributes for the card root, such as data-testid */
   cardProps?: Record<`data-${string}`, string>;
   /** Heading semantics for cards within a section */
@@ -196,6 +198,17 @@ export default function BuildOptionCard(
         .join(" ")}
       {...props.cardProps}
       data-build-option={name}
+      sx={
+        props.facilityAccent
+          ? {
+              "--facility-accent": props.facilityAccent,
+              "--spark-fill": buildOutputFill(
+                props.facilityAccent,
+                props.compared,
+              ),
+            }
+          : undefined
+      }
     >
       <CardHeader
         className={

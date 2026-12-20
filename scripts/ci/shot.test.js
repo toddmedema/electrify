@@ -426,3 +426,56 @@ test("marketing exports select seven scenes without running ordinary captures", 
     ["marketing.run.ts"],
   );
 });
+
+test("local shots need no preview URL and default to desktop and phone", () => {
+  const options = parse("--local", "--view", "map");
+  assert.equal(options.local, true);
+  assert.deepEqual(
+    options.viewports.map((v) => v.width),
+    [1280, 390],
+  );
+  assert.deepEqual(options.themes, ["dark"]);
+  assert.throws(
+    () => parse("--local", "--base-url", "http://localhost"),
+    /cannot be combined/,
+  );
+  assert.throws(() => parse("--pr", "1116"), /unknown option --pr/);
+});
+
+test("a failed local build is one message, not a stack trace", () => {
+  const { buildLocal, LocalShotError } = require("../dev/local-shot");
+  const empty = fs.mkdtempSync(path.join(os.tmpdir(), "shot-nobuild-"));
+  assert.throws(
+    () => buildLocal(empty, path.join(empty, "out")),
+    (error) =>
+      error instanceof LocalShotError &&
+      /Local build failed/.test(error.message),
+  );
+  fs.rmSync(empty, { recursive: true, force: true });
+});
+
+test("local capture resolves built pages and assets without serving files outside the build", async (t) => {
+  const { shotAsset } = await import("../../e2e/shot-asset.ts");
+  const dir = fs.realpathSync(
+    fs.mkdtempSync(path.join(os.tmpdir(), "shot-build-")),
+  );
+  t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
+  const root = path.join(dir, "build");
+  fs.mkdirSync(path.join(root, "invite"), { recursive: true });
+  const files = ["index.html", "invite/index.html", "app.js", "a b.svg"];
+  for (const file of files) fs.writeFileSync(path.join(root, file), "fixture");
+  fs.writeFileSync(path.join(dir, "outside"), "private");
+  const asset = (route) =>
+    shotAsset(root, new URL(route, "https://electrify.invalid"));
+  for (const [index, route] of [
+    "/?scenario=103",
+    "/invite/",
+    "/app.js?v=2",
+    "/a%20b.svg",
+  ].entries())
+    assert.deepEqual(await asset(route), {
+      path: path.join(root, files[index]),
+    });
+  assert.deepEqual(await asset("/missing.js"), { status: 404 });
+  assert.deepEqual(await asset("/..%2foutside"), { status: 403 });
+});

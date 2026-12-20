@@ -39,13 +39,13 @@ export const TERRITORY_OWNER_PALETTE: Record<
     "--territory-owner-peer-2": "#926817",
   },
   dark: {
-    "--territory-owner-you": "#62acfa",
+    "--territory-owner-you": "#48b4ff",
     "--territory-owner-valley": "#d2a469",
     "--territory-owner-ridge": "#b69bdf",
     "--territory-owner-municipal": "#b0bd92",
-    "--territory-owner-peer-0": "#7dc9bf",
-    "--territory-owner-peer-1": "#d9a0bc",
-    "--territory-owner-peer-2": "#d5be7c",
+    "--territory-owner-peer-0": "#27d6be",
+    "--territory-owner-peer-1": "#ff86a6",
+    "--territory-owner-peer-2": "#e8ad76",
   },
 };
 

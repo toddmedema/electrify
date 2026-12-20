@@ -7,7 +7,9 @@ export interface ShotRequest {
   marketing?: boolean;
   /** Origin of the app to photograph. */
   baseURL: string;
-  /** Route to open, such as "/?scenario=108" or "/manual". */
+  /** Built renderer to answer requests from, with no server; `baseURL` is then a placeholder. */
+  buildDir?: string;
+  /** Route to open, such as "/?scenario=108" or "/about.html". */
   route: string;
   /** Start the game from the route and open `view`; false photographs the route as loaded. */
   game: boolean;

@@ -3,7 +3,7 @@ import { PlayCircleIcon } from "@phosphor-icons/react/dist/csr/PlayCircle";
 import { LockIcon } from "@phosphor-icons/react/dist/csr/Lock";
 import AppIcon from "./AppIcon";
 import UtilityLogoPicker from "./UtilityLogoPicker";
-import type { UtilityLogoId } from "../../data/UtilityLogos";
+import type { UtilityColor, UtilityLogoId } from "../../data/UtilityLogos";
 
 export function ScenarioDossier({
   title,
@@ -57,12 +57,16 @@ export function ScenarioDossier({
 export function SoloStartControls({
   logo,
   onLogo,
+  utilityColor,
+  onColor,
   busy,
   locked,
   onStart,
   children,
 }: {
   logo?: UtilityLogoId;
+  utilityColor?: UtilityColor;
+  onColor: (color?: UtilityColor) => void;
   onLogo: (logo?: UtilityLogoId) => void;
   busy?: boolean;
   locked?: boolean;
@@ -73,6 +77,8 @@ export function SoloStartControls({
     <>
       <UtilityLogoPicker
         logo={logo}
+        utilityColor={utilityColor}
+        onColor={(color) => onColor(color ?? undefined)}
         onChange={(value) => onLogo(value ?? undefined)}
         disabled={busy}
       />

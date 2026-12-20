@@ -5,7 +5,6 @@ import {
 } from "../../desktop/InputNavigation";
 import { controllerMapPanEvent, type MapPan } from "../../desktop/MapPan";
 import { restoreToolTriggerFocus } from "../../FocusVisibility";
-import { couchPlayerColor } from "../../couch/PlayerColor";
 import * as React from "react";
 import { Button } from "@mui/material";
 import ConceptIcon from "../base/ConceptIcon";
@@ -1143,14 +1142,16 @@ export default function TerritoryHexMap({
       : [],
     (a, b) => a === b,
   );
+  const { utilityColor } = game;
+  const utilityColors = game.multiplayer?.utilityColors;
   const ownerPalette = React.useMemo(() => {
     // Both the SVG overlay and the 3D borders resolve these same palette variables.
     const palette: Record<string, string> = {
       ...TERRITORY_OWNER_PALETTE.dark,
       "--territory-owner-you": playerColor(
-        "dark",
         seatIndex ?? Math.max(0, seatOrder.indexOf(seatId ?? "")),
         seatId,
+        seatId ? utilityColors?.[seatId] : utilityColor,
       ),
     };
     for (const [id, variable] of Object.entries(peerColors)) {
@@ -1162,13 +1163,21 @@ export default function TerritoryHexMap({
             : index
           : seatOrder.indexOf(id);
       const peerColor =
-        slot >= 0
-          ? playerColor("dark", slot, id)
-          : couchPlayerColor(id, "dark");
+        slot >= 0 || utilityColors?.[id] || id.startsWith("local-p")
+          ? playerColor(Math.max(0, slot), id, utilityColors?.[id])
+          : undefined;
       if (peerColor) palette[variable.slice(4, -1)] = peerColor;
     }
     return palette;
-  }, [orderedPeers, seatOrder, seatId, peerColors, seatIndex]);
+  }, [
+    orderedPeers,
+    seatOrder,
+    seatId,
+    peerColors,
+    seatIndex,
+    utilityColor,
+    utilityColors,
+  ]);
   const tileHover = (view: TerritoryTileView) => {
     const { tile } = view;
     const missingHydroSite =

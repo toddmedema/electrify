@@ -6,7 +6,6 @@ import { useGameWorkspaceLayout } from "./GameWorkspaceContext";
 import type { AppDispatch } from "../../Store";
 import * as React from "react";
 import { Button, Toolbar, Typography, useMediaQuery } from "@mui/material";
-import { useTheme } from "@mui/material/styles";
 import { Tooltip } from "./ThemedTooltip";
 import { getTimeFromTimeline, MINUTES_PER_MONTH } from "../../helpers/DateTime";
 import { projectionSignature } from "../../helpers/Projection";
@@ -290,7 +289,6 @@ export function GameAppBar(props: Props) {
   }, [layout]);
   const couchSeat = !!window.electrifyCouch;
   const multiplayer = game.multiplayer;
-  const colorMode = useTheme().palette.mode;
   const inMultiplayer = !!multiplayer;
   const clock = multiplayer?.clock;
   const startingGridDeadline = clock?.startingGridDeadline;
@@ -535,7 +533,7 @@ export function GameAppBar(props: Props) {
               {logo && (
                 <UtilityLogoIcon
                   logo={logo}
-                  color={gamePlayerColor(colorMode, multiplayer)}
+                  color={gamePlayerColor(multiplayer)}
                   className="gameCompanyLogo"
                 />
               )}

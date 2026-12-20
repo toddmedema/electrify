@@ -1,6 +1,6 @@
 // `npm run shot`: small headless screenshots of the running app, for agents and reviewers.
 //
-// This file only parses and validates the command line and finds the app to photograph. The
+// This file validates the command line and selects a running app or fresh local build. The
 // browser work lives in e2e/shot.run.ts, which reuses the e2e fixtures and navigation helpers
 // (cloud-save marker, openPane, openBuild) through the Playwright runner, so a layout change
 // that updates those helpers updates screenshots too.
@@ -9,6 +9,8 @@ const path = require("node:path");
 const { createHash } = require("node:crypto");
 const { spawnSync } = require("node:child_process");
 const { alive, coordinationRoot, readOwner } = require("./coordination");
+
+const { LocalShotError, buildLocal } = require("./local-shot");
 
 const VIEWS = [
   "facilities",
@@ -29,6 +31,7 @@ const USAGE = `Usage: npm run shot -- [options]
 Starts a scenario in headless Chromium, opens a view, and writes small PNGs (device scale 1).
 One line per file is printed: absolute path, pixel size, file size.
 
+  --local               Build this checkout and capture without a server (default 1280,390 dark).
   --scenario <id>       Scenario to start (default ${DEFAULT_SCENARIO}).
   --view <name>         ${VIEWS.join(" | ")} (default facilities).
   --viewports <list>    Comma-separated widths, or WxH (default 1280). 390 and 360 emulate
@@ -37,7 +40,7 @@ One line per file is printed: absolute path, pixel size, file size.
   --clip <selector>     Capture only the first element matching this Playwright selector,
                         e.g. ".facilityRow:has-text('Solar')". Smaller than a full viewport.
   --full-page           Capture the whole scrollable page instead of the viewport.
-  --url <path>          Photograph an arbitrary route such as /manual instead of a started
+  --url <path>          Photograph an arbitrary route such as /about.html instead of a started
                         game. Add --view to start the game from that route and open a view.
   --out <dir>           Output directory (default ${DEFAULT_OUT.replaceAll("\\", "/")}, git-ignored).
   --name <prefix>       File name prefix (default: scenario, view, --clip and --full-page, or
@@ -52,7 +55,7 @@ Files are named <name>-<viewport>-<theme>.png. The game is paused while it is ca
 game draws random weather, so figures such as reserve and income differ between runs: compare
 layout, not values.
 
-Start the app first, in the background: npm start (it prints "Reserved E2E_PORT=<port>").`;
+Unless using --local, start the app first, in the background: npm start (it prints "Reserved E2E_PORT=<port>").`;
 
 class UsageError extends Error {
   /** `usage` adds a pointer to --help; environment problems are not usage mistakes. */
@@ -74,7 +77,7 @@ const VALUE_OPTIONS = new Set([
   "base-url",
   "delay",
 ]);
-const FLAG_OPTIONS = new Set(["full-page", "help", "marketing"]);
+const FLAG_OPTIONS = new Set(["local", "full-page", "help", "marketing"]);
 const ALIASES = { viewport: "viewports", themes: "theme" };
 
 function integer(name, value, min, max) {
@@ -192,6 +195,9 @@ function parseShotArgs(argv, { cwd = process.cwd() } = {}) {
     };
   }
 
+  const local = raw.local;
+  if (local && raw["base-url"] !== undefined)
+    throw new UsageError("--local cannot be combined with --base-url");
   const hasUrl = raw.url !== undefined;
   if (hasUrl && raw.scenario !== undefined)
     throw new UsageError("use either --scenario or --url, not both");
@@ -225,11 +231,12 @@ function parseShotArgs(argv, { cwd = process.cwd() } = {}) {
   if (!name) throw new UsageError("--name needs letters or digits");
   return {
     help: false,
+    ...(local ? { local } : {}),
     route: hasUrl ? raw.url : `/?scenario=${scenario}`,
     game,
     view,
-    viewports: viewportList(raw.viewports ?? "1280"),
-    themes: list("theme", raw.theme ?? "light", THEMES),
+    viewports: viewportList(raw.viewports ?? (local ? "1280,390" : "1280")),
+    themes: list("theme", raw.theme ?? (local ? "dark" : "light"), THEMES),
     clip: raw.clip,
     fullPage: !!raw["full-page"],
     outDir: path.resolve(cwd, raw.out ?? DEFAULT_OUT),
@@ -350,6 +357,7 @@ async function resolveBaseUrl({
 
 async function main(argv = process.argv.slice(2)) {
   const root = path.resolve(__dirname, "..", "..");
+  let buildDir;
   try {
     const options = parseShotArgs(argv);
     if (options.help) {
@@ -362,7 +370,13 @@ async function main(argv = process.argv.slice(2)) {
         "Playwright is not installed. Run npm ci first.",
         false,
       );
-    const base = await resolveBaseUrl({ flag: options.baseUrl, root });
+    if (options.local) {
+      fs.mkdirSync(path.join(root, ".tmp"), { recursive: true });
+      buildDir = fs.mkdtempSync(path.join(root, ".tmp/shot-build-"));
+    }
+    const base = buildDir
+      ? buildLocal(root, buildDir)
+      : await resolveBaseUrl({ flag: options.baseUrl, root });
     console.error(`shot: ${base.url} (${base.source})`);
     const { baseUrl: _flag, help: _help, ...request } = options;
     const result = spawnSync(
@@ -373,7 +387,11 @@ async function main(argv = process.argv.slice(2)) {
         stdio: "inherit",
         env: {
           ...process.env,
-          ELECTRIFY_SHOT: JSON.stringify({ ...request, baseURL: base.url }),
+          ELECTRIFY_SHOT: JSON.stringify({
+            ...request,
+            buildDir,
+            baseURL: base.url,
+          }),
           FORCE_COLOR: "0",
         },
         windowsHide: true,
@@ -382,10 +400,16 @@ async function main(argv = process.argv.slice(2)) {
     if (result.error) throw result.error;
     return result.status ?? 1;
   } catch (error) {
+    if (error instanceof LocalShotError) {
+      console.error(`shot: ${error.message}`);
+      return 1;
+    }
     if (!(error instanceof UsageError)) throw error;
     console.error(`shot: ${error.message}`);
     if (error.usage) console.error('Run "npm run shot -- --help" for usage.');
     return 2;
+  } finally {
+    if (buildDir) fs.rmSync(buildDir, { recursive: true, force: true });
   }
 }
 
