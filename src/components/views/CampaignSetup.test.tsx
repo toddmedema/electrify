@@ -32,6 +32,7 @@ it("shows nine continuous CEO terms and starts only after the player chooses", a
     screen.getByRole("list", { name: "Campaign generations" }),
   ).getAllByRole("listitem");
   expect(terms).toHaveLength(9);
+  expect(screen.queryByRole("listitem", { current: "step" })).toBeNull();
   LEGACY_GENERATIONS.forEach((generation, index) => {
     expect(terms[index]).toHaveTextContent(
       `${generation.name} (${generation.startYear}–${generation.startYear + 19})`,
@@ -100,6 +101,9 @@ it("offers an existing company separately from starting over", async () => {
     <CampaignSetup {...props({ activeGeneration: 3, onResume, onStart })} />,
   );
   await screen.findByText("Complete all nine terms to join the leaderboard");
+  expect(screen.getByRole("listitem", { current: "step" })).toHaveTextContent(
+    LEGACY_GENERATIONS[3].name,
+  );
   fireEvent.click(screen.getByRole("button", { name: "Resume term 4" }));
   expect(onResume).toHaveBeenCalledTimes(1);
   expect(onStart).not.toHaveBeenCalled();
