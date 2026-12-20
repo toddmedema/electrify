@@ -41,6 +41,9 @@ for (const profile of [false, true]) {
         optimized.optimization;
       assert.equal(usedExports, "global");
       assert.equal(splitChunks.chunks, "all");
+      const { type } = splitChunks.cacheGroups.sharedModules;
+      assert.ok(type instanceof RegExp && type.test("javascript/auto"));
+      assert.equal(type.test("css/mini-extract"), false);
       assert.equal(splitChunks.cacheGroups.achievementHooks.enforce, true);
       assert.equal(splitChunks.cacheGroups.achievementHooks.minSize, 0);
       assert.deepEqual(

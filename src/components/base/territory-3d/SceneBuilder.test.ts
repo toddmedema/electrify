@@ -30,6 +30,7 @@ import {
 import { surfaceClearance, surfaceHeight } from "./SurfaceHeight";
 import { getTerrainModel } from "./TerrainModels";
 import { getStructureModel } from "./StructureModels";
+import { cityProjectBounds } from "./CityStreets";
 import { isDryRiverLot } from "./CityRiverBank";
 import { buildOwnershipBorder, buildSelectionBorder } from "./BorderGeometry";
 import { TERRITORY_OWNER_PALETTE } from "../TerritoryMapLayout";
@@ -149,7 +150,7 @@ test.each([
   "Doha",
   "Vientiane",
 ])(
-  "places a single %s landmark on a dry site without a plant",
+  "places a single %s landmark on dry ground without a plant",
   (locationId) => {
     const scenario = {
       ...SCENARIOS.find((s) => s.id === 101)!,
@@ -177,7 +178,33 @@ test.each([
       (v) => `landmark:${v.tile.id}` === landmarks[0].id,
     )!;
     expect(site.facility).toBeUndefined();
-    expect(["river", "lake", "ocean"]).not.toContain(site.tile.terrain);
+    const ground = scene.find(
+      (instance) => instance.id === `terrain:${site.tile.id}`,
+    )!.model;
+    if (locationId === "Hamburg" || locationId === "Amsterdam") {
+      expect(site.tile.terrain).toBe(
+        locationId === "Hamburg" ? "river" : "lake",
+      );
+      expect(
+        ground.parts.some(
+          (p) =>
+            p.material === "river-water" || p.material === "watershed-water",
+        ),
+      ).toBe(true);
+      expect(isDryRiverLot(cityProjectBounds(landmarks[0].model), ground)).toBe(
+        true,
+      );
+    } else expect(["river", "lake", "ocean"]).not.toContain(site.tile.terrain);
+    if (locationId === "Toronto") {
+      for (const layer of ["city-streets", "city-buildings"]) {
+        const part = scene.find(
+          (instance) => instance.id === `${layer}:${site.tile.id}`,
+        );
+        expect(part?.model.parts.some((p) => p.mesh.positions.length > 0)).toBe(
+          true,
+        );
+      }
+    }
     // Opaque architecture must draw after ground borders and selection rings.
     expect(
       landmarks[0].model.parts.some(
