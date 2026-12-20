@@ -424,7 +424,10 @@ export class SceneBuilder {
       const coordinate = `${tile.q},${tile.r}`;
       const sharedWaterLevel = reservoirLevels.get(coordinate);
       const sharedReservoir = reservoirLevels.has(coordinate);
-      const urban = isCityTerrain(tile);
+      // Keep the town visible around a river landmark even on rural banks.
+      // Let the regular bank clipper keep streets and lots out of the channel.
+      const riverLandmark = tile.terrain === "river" && !!landmark;
+      const urban = isCityTerrain(tile) || riverLandmark;
       const narrowMarine =
         isCityMarinePassage(tile) ||
         (tile.terrain === "ocean" && tile.passageOnly && tile.bankedWater);
@@ -688,7 +691,7 @@ export class SceneBuilder {
                     adjacentEdges: cityEdges,
                     river: urbanBank,
                   },
-                  cityOccupant,
+                  riverLandmark ? placed : cityOccupant,
                 ),
               }
             : undefined,
