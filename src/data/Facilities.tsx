@@ -322,6 +322,9 @@ export function airborneWindCostPerW(year: number): number {
 }
 
 interface FacilityQuoteOptions {
+  landmark?: ReturnType<
+    typeof import("../helpers/LandmarkPlants").landmarkPlant
+  >;
   inherited?: boolean;
   pinnedHydroSiteId?: string;
 }
@@ -335,7 +338,7 @@ export function GENERATORS(
   airborneWindSpeedsKph: number[] = [],
   territoryId?: TerritoryId,
   tileId?: TerritoryTileId,
-  { inherited, pinnedHydroSiteId }: FacilityQuoteOptions = {},
+  { inherited, pinnedHydroSiteId, landmark }: FacilityQuoteOptions = {},
 ) {
   const magnitude = log10(peakW) - 6; // 0 = 1MW, 4 = 10GW (+1 for each 10x)
   const year = state.date.year;
@@ -430,7 +433,9 @@ export function GENERATORS(
   );
   const solarCapacityFactor = getSolarCapacityFactor(irradiancesWM2);
 
-  const steamMaxPeakW = generatorMaxPeakW(state, "Natural Gas Steam");
+  const steamMaxPeakW =
+    generatorMaxPeakW(state, "Natural Gas Steam") ||
+    (landmark?.technology === "Natural Gas Steam" ? peakW : 0);
   // Project scale follows historical unit sizes, so early small utilities can buy gas steam.
   const steamReferenceW =
     year < 1942 ? 25000000 : year < 1960 ? 100000000 : 300000000;
@@ -944,6 +949,16 @@ export function GENERATORS(
       g.capacityFactor = getOffshoreWindCapacityFactor(
         offshoreWindSpeedsKph.length ? offshoreWindSpeedsKph : windSpeedsKph,
       );
+    }
+    // Reprice documented nominal construction costs into the catalog's 2023 dollars.
+    // These override only the inherited unit, never a new shop project.
+    if (landmark && landmark.technology === g.name) {
+      g.lifespanYears = landmark.lifespanYears;
+      g.maxPeakW = Math.max(g.maxPeakW, landmark.peakW);
+      if (landmark.constructionCost)
+        g.buildCost =
+          landmark.constructionCost / getCostTableDeflator(landmark.vintage);
+      if (landmark.capacityFactor) g.capacityFactor = landmark.capacityFactor;
     }
     applyLegacyGeneratorEra(state, g);
     const mod = facilityModifier(state, g.name);

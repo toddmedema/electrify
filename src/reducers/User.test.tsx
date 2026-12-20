@@ -15,6 +15,24 @@ import { UserType } from "../Types";
 jest.mock("../AppVersion", () => ({ APP_VERSION: "26sept26-1507" }));
 
 const mockAddDoc = jest.fn();
+const mockOnSnapshot = jest.fn();
+const mockTransaction = jest.fn();
+const records = new Map<string, unknown>();
+const commitScore = async (
+  _db: unknown,
+  run: (transaction: unknown) => Promise<unknown>,
+) =>
+  run({
+    get: async ({ path }: { path: string }) => ({
+      exists: () => records.has(path),
+      data: () => records.get(path),
+    }),
+    set: ({ path }: { path: string }, value: unknown, options?: unknown) => {
+      records.set(path, value);
+      if (path.startsWith("scores/")) mockAddDoc({ name: "scores" }, value);
+      else mockSetDoc({ path }, value, options);
+    },
+  });
 const mockGetDoc = jest.fn();
 const mockGetDocs = jest.fn();
 const mockSetDoc = jest.fn();
@@ -24,6 +42,8 @@ const mockBatchCommit = jest.fn();
 const mockSignOut = jest.fn();
 
 jest.mock("firebase/firestore", () => ({
+  runTransaction: (...args: unknown[]) => mockTransaction(...args),
+  onSnapshot: (...args: unknown[]) => mockOnSnapshot(...args),
   addDoc: (...args: unknown[]) => mockAddDoc(...args),
   collection: (_db: unknown, name: string) => ({ name }),
   doc: (_db: unknown, name: string, id: string) => ({ path: `${name}/${id}` }),
@@ -41,6 +61,7 @@ jest.mock("firebase/firestore", () => ({
 
 jest.mock("../Globals", () => ({
   getDb: () => ({}),
+  getLocalStorage: () => localStorage,
   logout: () => mockSignOut(),
 }));
 
@@ -75,6 +96,13 @@ function silenceWarnings() {
 beforeEach(() => {
   invalidateLeaderboards();
   jest.clearAllMocks();
+  localStorage.clear();
+  records.clear();
+  mockTransaction.mockImplementation(commitScore);
+  mockOnSnapshot.mockImplementation((_, notify) => {
+    queueMicrotask(() => notify({ exists: () => true }));
+    return jest.fn();
+  });
   mockAddDoc.mockResolvedValue({ id: "score-1" });
   mockSetDoc.mockResolvedValue(undefined);
   mockGetDocs.mockResolvedValue({
@@ -88,7 +116,7 @@ beforeEach(() => {
 
 describe("scenario score versions", () => {
   const archived = { scoreVersion: 2, score: 9900, difficulty: "CEO", date: 1 };
-  it.each([108, 111])(
+  it.each([108, 111, 116])(
     "starts a new best on %i without changing historical keys",
     async (scenarioId) => {
       const bests = {
@@ -251,13 +279,108 @@ describe("scenario score versions", () => {
 });
 
 describe("submitHighscore", () => {
-  it("does not move a result from a previous season onto the active board", async () => {
+  it("keeps a higher Valley best committed by another tab while publication was pending", async () => {
     const store = makeStore(SIGNED_IN);
-    const previous = { ...aSubmission(), scenarioId: 108, scoreVersion: 2 };
-    await store.dispatch(submitHighscore(previous));
-    expect(writesTo("scores")).toHaveLength(0);
-    expect(store.getState().user.bests?.["v3:108"]).toBeUndefined();
+    const higher = { score: 999, scoreVersion: 3, date: 1, difficulty: "CEO" };
+    records.set("users/player-1", { bests: { "v3:116": higher } });
+    await store.dispatch(
+      submitHighscore({ ...aSubmission(), scenarioId: 116, scoreVersion: 3 }),
+    );
+    expect(writesTo("scores")).toHaveLength(1);
+    expect(mockSetDoc).not.toHaveBeenCalled();
+    expect(store.getState().user.bests?.["v3:116"]).toEqual(higher);
   });
+
+  it("does not flush a waiting Valley score after an account switch", async () => {
+    const store = makeStore(SIGNED_IN);
+    mockOnSnapshot.mockReturnValueOnce(jest.fn());
+    const pending = store.dispatch(
+      submitHighscore({ ...aSubmission(), scenarioId: 116, scoreVersion: 3 }),
+    );
+    store.dispatch(delta({ uid: "other" }));
+    mockOnSnapshot.mock.calls[0][1]({ exists: () => true });
+    await pending;
+    expect(mockTransaction).not.toHaveBeenCalled();
+    expect(writesTo("scores")).toHaveLength(0);
+  });
+
+  it("replays a closed Valley board after reload only for the original account", async () => {
+    const original = makeStore(SIGNED_IN);
+    const score = { ...aSubmission(), scenarioId: 116, scoreVersion: 3 };
+    mockOnSnapshot.mockReturnValueOnce(jest.fn());
+    void original.dispatch(submitHighscore(score));
+    mockOnSnapshot.mock.calls[0][1]({ exists: () => false });
+    expect(writesTo("scores")).toHaveLength(0);
+    // Discard this store and listener. Only browser storage survives the reload.
+    async function login(uid: string) {
+      const next = makeStore({ uid });
+      mockGetDoc.mockResolvedValueOnce({
+        exists: () => true,
+        data: () => ({}),
+      });
+      await next.dispatch(loadProfile({ uid }));
+      await new Promise((resolve) => setTimeout(resolve, 0));
+      return next;
+    }
+    await login("other");
+    expect(mockOnSnapshot).toHaveBeenCalledTimes(1);
+    mockTransaction.mockRejectedValueOnce(new Error("offline"));
+    await login("player-1");
+    expect(mockTransaction).toHaveBeenCalledTimes(1);
+    expect(writesTo("scores")).toHaveLength(0);
+    mockTransaction.mockImplementationOnce(async (db, run) => {
+      await commitScore(db, run);
+      throw new Error("lost acknowledgement");
+    });
+    await login("player-1");
+    expect(writesTo("scores")).toHaveLength(1);
+    expect(writesTo("scores")[0][1]).toMatchObject({
+      ...score,
+      uid: "player-1",
+      appVersion: "26sept26-1507",
+    });
+    expect(records.get("users/player-1")).toMatchObject({
+      bests: { "v3:116": { score: 420 } },
+    });
+    await login("player-1");
+    expect(mockTransaction).toHaveBeenCalledTimes(3);
+    await login("player-1");
+    expect(mockTransaction).toHaveBeenCalledTimes(3);
+    expect(writesTo("scores")).toHaveLength(1);
+  });
+  it("holds a Valley score until publication and then posts it once as v3", async () => {
+    const store = makeStore(SIGNED_IN);
+    const unsubscribe = jest.fn();
+    mockOnSnapshot.mockReturnValueOnce(unsubscribe);
+    const pending = store.dispatch(
+      submitHighscore({ ...aSubmission(), scenarioId: 116, scoreVersion: 3 }),
+    );
+    expect(writesTo("scores")).toHaveLength(0);
+    const [marker, notify] = mockOnSnapshot.mock.calls[0];
+    expect(marker.path).toBe("scoreSeasons/116-v3");
+    notify({ exists: () => false });
+    await Promise.resolve();
+    expect(writesTo("scores")).toHaveLength(0);
+    notify({ exists: () => true });
+    await pending;
+    expect(unsubscribe).toHaveBeenCalledTimes(1);
+    expect(writesTo("scores")).toHaveLength(1);
+    expect(writesTo("scores")[0][1]).toMatchObject({
+      scenarioId: 116,
+      scoreVersion: 3,
+      uid: SIGNED_IN.uid,
+    });
+  });
+  it.each([108, 116])(
+    "does not move a previous season's result onto the active board for %i",
+    async (scenarioId) => {
+      const store = makeStore(SIGNED_IN);
+      const previous = { ...aSubmission(), scenarioId, scoreVersion: 2 };
+      await store.dispatch(submitHighscore(previous));
+      expect(writesTo("scores")).toHaveLength(0);
+      expect(store.getState().user.bests?.["v3:" + scenarioId]).toBeUndefined();
+    },
+  );
 
   it("merges delayed Steam hydration without replacing a newer personal best or legacy records", () => {
     const legacy = { score: 9999, difficulty: "CEO", date: 1 };

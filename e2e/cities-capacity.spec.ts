@@ -1,5 +1,5 @@
 import type { Locator, Page } from "@playwright/test";
-import { isStorage, type GameType } from "../src/Types";
+import type { GameType } from "../src/Types";
 import type { MapCanvas } from "../src/components/base/territory-3d/Types";
 import { facilityExpansionQuote } from "../src/helpers/FacilityExpansion";
 import { currentTick } from "../src/helpers/GameSelectors";
@@ -14,6 +14,7 @@ import {
   returnToTerritoryMap,
   selectTerritoryMapTile,
 } from "./layout";
+import { swapOilForGasCombinedCycle } from "./gas-fixture";
 import { editSavedGame, readSavedGame } from "./save-fixture";
 import { reviewScreenshot } from "./review-screenshot";
 
@@ -102,6 +103,10 @@ test(
   async ({ page }, info) => {
     test.skip(info.project.name !== "mobile-360px");
     await start(page, "dark");
+    await editSavedGame(page, ({ game }) => {
+      swapOilForGasCombinedCycle(game);
+    });
+    await continueGame(page);
     const before = (await readSavedGame(page))!;
     const facility = before.facilities.find(
       ({ name }) => name === "Natural Gas CC",
@@ -136,11 +141,7 @@ test("an inherited gas steam plant submits exhaust only while generating", async
 }, info) => {
   await start(page, "light");
   const plantId = await editSavedGame(page, ({ game }) => {
-    const facility = game.facilities.find(
-      (plant) => plant.name === "Natural Gas CC",
-    );
-    if (!facility || isStorage(facility))
-      throw new Error("Expected a gas generator fixture");
+    const facility = swapOilForGasCombinedCycle(game);
     facility.name = "Natural Gas Steam";
     facility.gasCycle = "steam";
     facility.currentW = facility.peakW / 2;
@@ -305,9 +306,7 @@ test.describe(() => {
   }, info) => {
     await start(page, theme);
     const ids = await editSavedGame(page, ({ game }) => {
-      const active = game.facilities.find(
-        (facility) => facility.name === "Natural Gas CC",
-      )!;
+      const active = swapOilForGasCombinedCycle(game);
       const idle = game.facilities.find((facility) => facility.fuel === "Oil")!;
       active.currentW = active.peakW / 2;
       active.paused = false;
@@ -422,9 +421,7 @@ test.describe(() => {
   }, info) => {
     await start(page, theme);
     await editSavedGame(page, ({ game }) => {
-      const facility = game.facilities.find(
-        (facility) => facility.name === "Natural Gas CC",
-      )!;
+      const facility = swapOilForGasCombinedCycle(game);
       facility.currentW = facility.peakW / 2;
       facility.paused = false;
     });

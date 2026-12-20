@@ -61,9 +61,11 @@ describe("SaveModel", () => {
     expect(
       parseSavedRunResult({ ...current, scenarioId: 108, scoreVersion: 4 }),
     ).toBeNull();
-    for (const scoreVersion of [1, 2, 3]) {
-      const recorded = { ...current, scenarioId: 111, scoreVersion };
-      expect(parseSavedRunResult(recorded)).toEqual(recorded);
+    for (const scenarioId of [111, 116]) {
+      for (const scoreVersion of [1, 2, 3]) {
+        const recorded = { ...current, scenarioId, scoreVersion };
+        expect(parseSavedRunResult(recorded)).toEqual(recorded);
+      }
     }
   });
   it("reads current and recorded legacy breakdowns without changing their totals", () => {

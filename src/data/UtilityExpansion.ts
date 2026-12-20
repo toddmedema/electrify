@@ -51,11 +51,12 @@ export const CHAMPLAIN_FACILITIES: ScenarioFacilityType[] = [
     initialAgeYears: 10,
   },
   {
-    assetId: "scenario-116-champlain-gas-cc",
-    name: "Natural Gas CC",
-    fuel: "Natural Gas",
+    assetId: "scenario-116-champlain-mcneil",
+    label: "McNeil",
+    name: "Biomass",
+    fuel: "Biomass",
     peakW: 50e6,
-    initialAgeYears: 8,
+    initialAgeYears: 21,
   },
   {
     assetId: "scenario-116-champlain-biomass",
@@ -70,6 +71,14 @@ export const CHAMPLAIN_FACILITIES: ScenarioFacilityType[] = [
     initialAgeYears: 3,
   },
 ];
+
+/**
+ * Opening assets an earlier version authored under another id. A save keeps the id it
+ * started with, so the current asset accepts its predecessor when a save is validated.
+ */
+export const RETIRED_STARTING_ASSET_IDS: Readonly<Record<string, string>> = {
+  "scenario-116-champlain-mcneil": "scenario-116-champlain-gas-cc",
+};
 
 export const CHAMPLAIN: UtilityAreaType = {
   id: "champlain",

@@ -183,6 +183,7 @@ import {
   validRetrofitFacility,
 } from "../helpers/BuildValidation";
 import { defaultDispatchIndex } from "../helpers/DispatchOrder";
+import { landmarkFleet, landmarkPlant } from "../helpers/LandmarkPlants";
 import { startingFacilityStarts } from "../helpers/StartingFacilityStarts";
 import {
   pendingScenarioChoice,
@@ -1767,7 +1768,19 @@ export const gameSlice = createSlice({
         scenario.tutorialSteps?.[state.tutorialStep]?.capstone?.checkpoint;
       const startingCash = checkpoint?.cash ?? a.cash;
       const startingCustomers = checkpoint?.startingCustomers ?? a.customers;
-      const startingFacilities = checkpoint?.facilities ?? a.facilities;
+      const landmark = scenario.mod
+        ? undefined
+        : landmarkPlant(a.location.id, scenario.startingYear);
+      const startingFacilities =
+        checkpoint?.facilities ??
+        (landmark
+          ? landmarkFleet(
+              a.facilities,
+              a.location.id,
+              scenario.startingYear,
+              scenario.startingFleetSource === "manual",
+            )
+          : a.facilities);
       const startingRate = checkpoint?.dollarsPerkWh ?? scenario.dollarsPerkWh;
       state.startingMonth = scenario.startingMonth;
       state.date = getDateFromMinute(
@@ -1838,6 +1851,13 @@ export const gameSlice = createSlice({
             label,
           } = search;
           const facilitySearch = startingFacilitySearch(search);
+          const inheritedSite =
+            landmark && search.assetId === landmark.facility.assetId
+              ? landmark
+              : undefined;
+          // Hydro keeps its exact selected capacity. Other landmark sizes bypass catalogue rounding.
+          if (inheritedSite && !inheritedSite.hydroSiteId)
+            facilitySearch.peakW = inheritedSite.peakW;
           const generator = GENERATORS(
             // These are inherited assets, already committed before month-one timed discounts.
             // Static package factors still apply through the retained custom scenario.
@@ -1851,7 +1871,7 @@ export const gameSlice = createSlice({
             [],
             undefined,
             undefined,
-            { inherited: true },
+            { inherited: true, landmark: inheritedSite },
           ).find((g: FacilityShoppingType) =>
             matchesStartingFacility(g, facilitySearch),
           );
@@ -1881,6 +1901,7 @@ export const gameSlice = createSlice({
               );
               if (built) {
                 if (label) built.name = label;
+                if (inheritedSite?.paused) built.paused = true;
                 if (search.assetId) built.startingAssetId = search.assetId;
                 if (search.cashBackMultiplier !== undefined)
                   built.cashBackMultiplier = search.cashBackMultiplier;
@@ -2040,25 +2061,31 @@ export const gameSlice = createSlice({
         state.multiplayer = multiplayer;
       }
       if (state.multiplayer?.buildingStartingGrid) {
-        // Keep the same territory and site mix while exchanging the inherited
-        // fleet for its opening build value.
+        // The landmark stays in the fleet. Only exchanged assets fund construction.
+        const retained = state.facilities.filter(
+          (f) => landmark && f.startingAssetId === landmark.facility.assetId,
+        );
         const opening = state.timeline[0];
         opening.customers = startingCustomers;
         opening.customerRate = startingRate;
         opening.cash = Math.round(
           startingCash +
-            state.facilities.reduce(
-              (total, plant) =>
-                total +
-                plant.buildCost *
-                  getTerrainModifiers(state, plant.fuel, plant.tileId)
-                    .buildCost,
-              0,
-            ),
+            state.facilities
+              .filter((f) => !retained.includes(f))
+              .reduce(
+                (total, plant) =>
+                  total +
+                  plant.buildCost *
+                    getTerrainModifiers(state, plant.fuel, plant.tileId)
+                      .buildCost,
+                0,
+              ),
         );
-        state.facilities = [];
+        state.facilities = retained;
         if (state.transmission) state.transmission.lines = [];
-        state.commissionedHydroSiteIds = [];
+        state.commissionedHydroSiteIds = retained.flatMap((f) =>
+          f.hydroSiteId ? [f.hydroSiteId] : [],
+        );
         refreshInterestRate(state, opening.cash, opening.cash);
       }
       desktopSimulationHooks()?.initialize(state);

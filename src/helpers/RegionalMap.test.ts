@@ -566,7 +566,9 @@ it("keeps connected city land and surrounding ocean across the catalogue", () =>
     ).toEqual([]);
     expect(city.every(({ id }) => owned.has(id))).toBe(true);
     for (const tile of city.slice(1)) {
-      expect(views.find((view) => view.tile === tile)?.buildSite).toBe(true);
+      expect(views.find((view) => view.tile === tile)?.buildSite).toBe(
+        tile.landmark !== "protected",
+      );
     }
     expect(
       views.filter(

@@ -403,6 +403,11 @@ service cloud.firestore {
       allow read, delete: if false;
     }
 
+    // Only the production publisher can create the immutable release marker.
+    match /scoreSeasons/116-v3 {
+      allow get: if isSignedIn();
+    }
+
     // Publicly readable: hiding the board from logged-out players inverts the incentive to sign
     // up, since seeing named strangers above you is the reason to bother.
     match /scores/{scoreId} {
@@ -411,7 +416,10 @@ service cloud.firestore {
         // whole points, so accepting only integers also excludes infinities and NaN.
         return data.scoreVersion == 2
           || (data.scoreVersion == 3
-            && data.scenarioId is int && data.scenarioId in [108, 111]
+            && data.scenarioId is int
+            && (data.scenarioId in [108, 111]
+              || (data.scenarioId == 116
+                && exists(/databases/$(database)/documents/scoreSeasons/116-v3)))
             && data.score is int
             && data.scoreBreakdown["service"] is int
             && data.scoreBreakdown["financial"] is int

@@ -117,7 +117,7 @@ it("reports equal service when owned generation covers demand without the agreem
   game.transmission!.acceptedAgreements = [];
   currentTick(game)!.customers = 10000;
   const native = createGame({ scenarioId: 116, seed: 12345 }).facilities.filter(
-    (facility) => facility.fuel === "Natural Gas",
+    (facility) => facility.fuel === "Oil",
   );
   native.forEach((facility) => {
     facility.peakW = 300e6;

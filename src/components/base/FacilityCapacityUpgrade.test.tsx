@@ -159,6 +159,18 @@ it("explains unavailable upgrades on hover and focus without opening a review", 
   expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
 });
 
+it("says a named landmark plant cannot be expanded instead of quoting a zero limit", () => {
+  const view = show();
+  const landmark = cloneDeep(view.game);
+  landmark.facilities[0].name = "McNeil";
+  view.rerender(landmark);
+  const offer = screen.getByRole("button", { name: "Upgrade capacity" });
+  expect(offer).toHaveAttribute("aria-disabled", "true");
+  expect(screen.getByText("McNeil can't be expanded.")).toBeVisible();
+  expect(offer).toHaveAccessibleDescription("McNeil can't be expanded.");
+  expect(screen.queryByText(/0 ?W limit/)).not.toBeInTheDocument();
+});
+
 it.each([
   [false, "220 MW → 500 MW"],
   [true, "10 MWh → 40 MWh"],

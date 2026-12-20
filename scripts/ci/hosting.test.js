@@ -1077,3 +1077,68 @@ test("deployment conflicts and incompatible cache policies abort before any AWS 
     );
   }
 });
+
+test("Valley admission requires successful production publication of this build", async () => {
+  const { steps } = parse(
+    fs.readFileSync(".github/workflows/deploy-prod.yml", "utf8"),
+  ).jobs.deploy;
+  const publication = steps.findIndex(
+    ({ run }) => run === "./scripts/deploy.sh ci-prod",
+  );
+  const opening = steps.findIndex(
+    ({ run }) => run === "node scripts/hosting/open-valley.js",
+  );
+  assert.ok(
+    publication >= 0 && opening > publication,
+    "season opens after production publication",
+  );
+  assert.equal(steps[opening].if, undefined);
+  assert.equal(steps[publication]["continue-on-error"], undefined);
+  assert.equal(steps[opening]["continue-on-error"], undefined);
+  const { openValley } = require("../hosting/open-valley");
+  let writes = 0;
+  const marker = {
+    async get() {
+      return { exists: writes > 0 };
+    },
+    async create() {
+      writes++;
+    },
+  };
+  const files = {
+    "index.html": "release entry",
+    "package.json": "release metadata",
+  };
+  const publish = (read) => openValley(marker, (name) => files[name], read);
+  const live = async (url) =>
+    new Response(
+      url.endsWith("/") ? files["index.html"] : files["package.json"],
+    );
+  await assert.rejects(publish(async () => new Response("old")));
+  await assert.rejects(
+    publish(async (url) =>
+      url.endsWith("/") ? live(url) : new Response("old"),
+    ),
+  );
+  await assert.rejects(
+    publish(async () => new Response("release entry", { status: 503 })),
+  );
+  assert.equal(writes, 0);
+  await publish(live);
+  await publish(live);
+  assert.equal(writes, 1);
+  await assert.rejects(
+    openValley(
+      {
+        ...marker,
+        get: async () => ({ exists: false }),
+        create: async () => {
+          throw new Error("denied");
+        },
+      },
+      (name) => files[name],
+      live,
+    ),
+    /denied/,
+  );
+});

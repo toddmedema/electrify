@@ -88,8 +88,9 @@ simulation data independently under an already-published build.
 
 Web and Steam select a score season per scenario and difficulty, independent
 of app, save, or simulation versions. Heatwave + Drought (108) and Wildfire
-Emergency (111) use version 3 for their revised lifetime-rate targets. Other
-ranked missions currently keep version 2. Both versions combine separately
+Emergency (111) use version 3 for their revised lifetime-rate targets. Across
+the Valley (116) uses version 3 for its new starting fleet. Other ranked
+missions currently keep version 2. Both versions combine separately
 rounded supply and blackout points into Service, omit investor customer points,
 and rank only completed missions.
 
@@ -119,7 +120,7 @@ both the official and co-op identities intact.
 
 Firebase reads filter by the active version and completed outcome. Existing
 indexes serve all seasons. Firestore accepts v3 integer scores for 108 and 111.
-Scenario 116 stays on v2 and rejects v3 writes. Old clients can still submit
+Scenario 116 opens v3 when the release goes live. Old clients can still submit
 v2 or unversioned scores.
 
 Steam uses the physical board namespace computed for release source `ee3dfea2`

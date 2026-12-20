@@ -22,9 +22,8 @@ const {
   trustedSender,
   normalizeDisplay,
   resolutionsFor,
-  validateBoard,
-  validateScore,
 } = require("./runtime.cjs");
+const { validateBoard, validateScore } = require("./leaderboard-selection.cjs");
 const { atomicWrite, readJson, DesktopSaveStore } = require("./storage.cjs");
 const { CouchViews } = require("./couch.cjs");
 const { LocalCoopSaveClient } = require("./local-coop-save-client.cjs");

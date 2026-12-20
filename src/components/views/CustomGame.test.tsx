@@ -1253,3 +1253,34 @@ it("pins solo Start in the header and centers co-op Start under the options", ()
   expect(localStart.matches(".coopSetupStart button")).toBe(true);
   expect(localStart.matches(".scrollable button")).toBe(true);
 });
+
+function manualDamStart(count: number) {
+  render(
+    <CustomGame
+      game={createGame({ scenarioId: 100 })}
+      scenario={{
+        ...DEFAULT_CUSTOM_SCENARIO,
+        locationId: "CAMountains",
+        location: LOCATIONS.CAMountains,
+        startingYear: 2020,
+        startingFleetSource: "manual",
+        facilities: Array.from({ length: count }, () => ({
+          name: "Hydro",
+          peakW: 1e6,
+        })),
+      }}
+      onBack={jest.fn()}
+      onDelta={jest.fn()}
+      onStart={jest.fn()}
+    />,
+  );
+  return screen.getByRole("button", { name: /^Start$/ });
+}
+
+it("reserves Loon Lake before starting 49 anonymous manual dams", () => {
+  expect(manualDamStart(49)).toBeEnabled();
+});
+
+it("reserves Loon Lake before starting 50 anonymous manual dams", () => {
+  expect(manualDamStart(50)).toBeDisabled();
+});

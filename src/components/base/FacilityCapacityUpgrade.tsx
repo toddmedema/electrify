@@ -102,16 +102,19 @@ export default function FacilityCapacityUpgrade({
     technologyMaximum,
     site?.maxSize ?? Infinity,
   );
+  // An inherited landmark plant keeps its own name, which is no catalog technology.
   const capacityReason =
-    physicalMaximum <= size
-      ? reachedCapacityReason({
-          name: facility.name,
-          technologyLimit: technologyMaximum,
-          siteLimit: site?.maxSize,
-          terrain: tile?.terrain,
-          format: capacity,
-        })
-      : undefined;
+    technologyMaximum <= 0
+      ? `${facility.name} can't be expanded.`
+      : physicalMaximum <= size
+        ? reachedCapacityReason({
+            name: facility.name,
+            technologyLimit: technologyMaximum,
+            siteLimit: site?.maxSize,
+            terrain: tile?.terrain,
+            format: capacity,
+          })
+        : undefined;
   const capacityReasonId = React.useId();
   const physicalUnavailable = facility.upgradeInProgress
     ? "Finish the existing retrofit first."

@@ -1,8 +1,8 @@
-import { downloadJson } from "./helpers/DownloadJson";
 import { parseSave } from "./SaveGame";
 import { validateSaveFileEnvelope } from "./SaveModel";
 import { encodeSave } from "./SaveEncoding";
 import type { SaveFileType } from "./Types";
+import { downloadJson } from "./helpers/DownloadJson";
 
 /** Filename fragments are selected from the player's save name, never used as a path. */
 export function saveFilename(name: string, year: number): string {

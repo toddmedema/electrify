@@ -351,6 +351,29 @@ async function expectPhysicalMap(network: Locator, game: GameType) {
     "data-renderer",
     "ready",
   );
+  // An inherited landmark plant stands in its landmark model, which lazy-loads with the
+  // city's regional pack. Wait for it so the structure check never sees the stand-in.
+  const landmarkPlants = views
+    .filter(
+      ({ tile, facility }) =>
+        tile.landmark === "plant" && facility?.name === tile.landmarkPlantName,
+    )
+    .map(({ tile }): string => tile.id);
+  await expect
+    .poll(() =>
+      network.evaluate((element, ids) => {
+        const scene = new Set(
+          element.querySelector<MapCanvas>("canvas.territory3DCanvas")!
+            .map3DDiagnostics!(true).scene!.map((instance) => instance.id),
+        );
+        return ids.filter(
+          (id) =>
+            element.querySelector(`button[data-map-target="${id}"]`) &&
+            !scene.has(`landmark:${id}`),
+        );
+      }, landmarkPlants),
+    )
+    .toEqual([]);
   // Resize/focus can move the camera between awaits. Compare one physical render.
   const { targets, viewport, scene } = await network.evaluate((element) => {
     const viewport = element
@@ -420,9 +443,10 @@ async function expectPhysicalMap(network: Locator, game: GameType) {
   const mounted = views.filter((view) => rendered.has(view.tile.id));
   const structures = mounted.filter(
     ({ tile, facility, developed }) =>
-      tile.city ||
-      facility ||
-      (developed && !["lake", "river", "ocean"].includes(tile.terrain)),
+      !landmarkPlants.includes(tile.id) &&
+      (tile.city ||
+        facility ||
+        (developed && !["lake", "river", "ocean"].includes(tile.terrain))),
   );
   expect(
     scene
@@ -430,6 +454,22 @@ async function expectPhysicalMap(network: Locator, game: GameType) {
       .map((instance) => instance.id.slice(10))
       .sort(),
   ).toEqual(structures.map(({ tile }) => tile.id).sort());
+  // A landmark plant is drawn as its landmark, never as a second structure.
+  expect(
+    scene
+      .filter(
+        (instance) =>
+          instance.id.startsWith("landmark:") &&
+          landmarkPlants.includes(instance.id.slice(9)),
+      )
+      .map((instance) => instance.id.slice(9))
+      .sort(),
+  ).toEqual(
+    mounted
+      .filter(({ tile }) => landmarkPlants.includes(tile.id))
+      .map(({ tile }) => tile.id)
+      .sort(),
+  );
   for (const instance of scene) {
     expect(instance.triangles).toBeGreaterThan(0);
     if (instance.id === "border:ownership") {
@@ -506,11 +546,13 @@ async function expectPhysicalMap(network: Locator, game: GameType) {
           ).toContainEqual(endpoint);
           continue;
         }
-        expect(
-          view.facility?.yearsToBuildLeft,
-          `junction at ${tileId} serves a plant under construction`,
-        ).toBeGreaterThan(0);
-        // A temporary post ends at the top of its rendered junction.
+        // A landmark plant has no wiring terminals of its own, so its line lands on a post.
+        if (!landmarkPlants.includes(tileId))
+          expect(
+            view.facility?.yearsToBuildLeft,
+            `junction at ${tileId} serves a plant under construction`,
+          ).toBeGreaterThan(0);
+        // A post ends at the top of its rendered junction.
         expect(
           endpoint[1],
           `junction terminal height at ${tileId}`,

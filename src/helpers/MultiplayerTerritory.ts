@@ -1,3 +1,5 @@
+import { compatible, landmarkOffsets } from "../data/LandmarkOffsets";
+import { landmarkPlant } from "./LandmarkPlants";
 import {
   claimConnectionMinute,
   pendingTileConnections,
@@ -355,6 +357,33 @@ function boardFor(
     });
   });
 
+  const landmarks = homes.map((home, seat) => {
+    // Shared boards of versions 1 to 3 keep the layout they were drawn with.
+    if (!regional) return undefined;
+    const offset = landmarkOffsets.get(geographies[seat].city);
+    if (!offset) return undefined;
+    const id = idAt(home.q + offset[1], home.r + offset[2]);
+    const tile = byId.get(id);
+    if (!tile || tile.city || used.has(id)) return undefined;
+    const plant = landmarkPlant(locations[seat].id, game.startingYear);
+    // The shared board is drawn apart from this city, so its parcel can fall on water or
+    // on ground the map cannot draw the landmark on. A parcel the scene would leave
+    // empty stays ordinary and the plant takes an opening plot. A dam keeps its parcel
+    // and is set up as one below.
+    const fits =
+      plant?.facility.hydroSiteId !== undefined ||
+      (compatible(offset[0], tile, [...byId.values()]) &&
+        (!plant || (!wet(tile.terrain) && tile.siteKind === "general")));
+    if (!fits) return undefined;
+    used.set(id, seat);
+    byId.set(id, {
+      ...tile,
+      landmarkPlantName: plant?.label,
+      landmark: plant ? "plant" : "protected",
+    });
+    return { id, plant };
+  });
+
   const access = homes.map((home, seat) => {
     const urban = cells.filter(
       (cell) =>
@@ -594,6 +623,18 @@ function boardFor(
       if (!plotSpec) continue;
       const { kind, slot, hydroSiteId } = plotSpec;
       const owned = starts[seat];
+      const landmark = landmarks[seat];
+      if (
+        landmark?.plant &&
+        plotSpec.assetId === landmark.plant.facility.assetId &&
+        !owned.includes(landmark.id)
+      ) {
+        owned[slot + 1] = landmark.id;
+        // A named dam's parcel is a dam site like any other opening dam's.
+        if (hydroSiteId)
+          byId.set(landmark.id, damPlot(byId.get(landmark.id)!, hydroSiteId));
+        continue;
+      }
       const candidates = [
         ...new Set(
           [...owned, ...access[seat]]
@@ -901,19 +942,30 @@ export function createMultiplayerTerritory(
     id: startingTileIds[slot + 1],
     hydroSiteId: regionalPlots?.[slot].hydroSiteId,
     label: regionalPlots?.[slot].label,
+    assetId: regionalPlots?.[slot].assetId,
   }));
   const tileForFacility = new Map(
     openingFleet.map((facility) => {
-      const slot = remainingPlots.findIndex(
-        ({ kind, hydroSiteId, label }) =>
-          (label
-            ? facility.name === label
-            : kind ===
-              (regionalPlots
-                ? multiplayerOpeningSite(facility)
-                : openingSite(facility))) &&
-          (!regionalPlots || hydroSiteId === facility.hydroSiteId),
+      // A generic land slot can precede the named plant. Match the label
+      // before considering anonymous plots of the same technology.
+      const named = remainingPlots.findIndex(
+        (plot) =>
+          plot.assetId === facility.startingAssetId &&
+          plot.label === facility.name &&
+          (!regionalPlots || plot.hydroSiteId === facility.hydroSiteId),
       );
+      const slot =
+        named >= 0
+          ? named
+          : remainingPlots.findIndex(
+              ({ kind, hydroSiteId, label }) =>
+                !label &&
+                kind ===
+                  (regionalPlots
+                    ? multiplayerOpeningSite(facility)
+                    : openingSite(facility)) &&
+                (!regionalPlots || hydroSiteId === facility.hydroSiteId),
+            );
       if (slot === -1) throw new Error("Missing regional opening plot");
       return [facility.id, remainingPlots.splice(slot, 1)[0].id] as const;
     }),
@@ -1051,6 +1103,7 @@ export function multiplayerOwnedTileIds(game: GameType): FrontierTerritoryId[] {
 export function multiplayerTerritoryClaimable(tile: TerritoryTileDefinition) {
   return (
     !tile.city &&
+    tile.landmark !== "protected" &&
     (tile.terrain === "river" ||
       tile.singleLake ||
       !wet(tile.terrain) ||
@@ -1348,7 +1401,7 @@ export function multiplayerTerritoryViews(game: GameType): TerritoryTileView[] {
       connectable: canClaimTile(game, tile, own),
       operatingFacility,
       facility,
-      reserved: !!facility,
+      reserved: !!facility || tile.landmark === "protected",
       reservoirSite: !!tile.hydroSiteId && reservoirSites.has(tile.hydroSiteId),
       visibilityDistance: fade(tile),
     };

@@ -55,6 +55,7 @@ import {
 } from "../helpers/DateTime";
 import { publicRateCap } from "../helpers/Customers";
 import {
+  coopLandmarkDams,
   forecastCustomGameYearOne,
   summarizeYearOneOutlook,
 } from "../helpers/CustomGameForecast";
@@ -64,6 +65,7 @@ import {
 } from "../helpers/CustomGameFleet";
 import { regionalStartingFleet } from "../helpers/RegionalStartingFleet";
 import { resolveStartingHydroSites } from "../data/HydroSites";
+import { landmarkFleet } from "../helpers/LandmarkPlants";
 import { startingFacilityQuote } from "../helpers/StartingFacilities";
 import { STARTING_FLEET_SUPPLY_MARGIN } from "../helpers/StartingFleetSizing";
 import { storyHash } from "../data/WorldEvents";
@@ -411,7 +413,15 @@ export function createWorld(
   seats = seats.map((seat) => ({ ...seat }));
   // A running match owns its selection; later library edits cannot replace its snapshot.
   spec = cloneDeep(spec);
-  const { scenario, location, regionalLocations } = matchScenario(spec);
+  const {
+    scenario: original,
+    location,
+    regionalLocations,
+  } = matchScenario(spec);
+  const { scenario, occupied: occupiedHydro } = coopLandmarkDams(
+    original,
+    regionalLocations ?? [],
+  );
   const { territorialVersion, buildStartingGrid = false } = spec;
   const territorial = territorialVersion !== undefined;
   // Share the scenario clock and setup while each regional city uses its own local conditions.
@@ -492,7 +502,6 @@ export function createWorld(
     capacityW > 0 &&
     forecastCustomGameYearOne(scenario, spec.difficulty, seed)
       .worstShortfallW === 0;
-  const occupiedHydro = new Set<string>();
   const localScenarios = regionalLocations?.map((city, index) => {
     const facilities =
       index > 0 && capacityW > 0
@@ -527,9 +536,14 @@ export function createWorld(
 
   const buildGrids = (buildingStartingGrid: boolean) => {
     const fleets = localScenarios?.map((local, index) =>
-      backupW[index]
-        ? withStartingBackup(local, backupW[index])
-        : local.facilities,
+      landmarkFleet(
+        backupW[index]
+          ? withStartingBackup(local, backupW[index])
+          : local.facilities,
+        locations[index].id,
+        scenario.startingYear,
+        scenario.startingFleetSource === "manual",
+      ),
     );
     const opening = fleets && {
       locations: [...locations],
@@ -540,6 +554,7 @@ export function createWorld(
           kind: openingSite(plant, index),
           ...(hydro[slot] && { hydroSiteId: hydro[slot] }),
           ...(plant.label !== undefined && { label: plant.label }),
+          ...(plant.assetId && { assetId: plant.assetId }),
         }));
       }),
     };

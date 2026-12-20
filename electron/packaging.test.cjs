@@ -134,8 +134,8 @@ test("the packaged mod parser loads, validates and digests without checkout depe
   const probe = `
     const assert = require("node:assert/strict");
     const { ModStore } = require("./electron/mods.cjs");
-    const { validateScore } = require("./electron/runtime.cjs");
-    const score = { scenarioId: 111, scoreVersion: 3, score: 95, outcome: "completed", difficulty: "CEO", challengeId: "rules-live" };
+    const { validateScore } = require("./electron/leaderboard-selection.cjs");
+    const score = { scenarioId: 111, scoreVersion: 3, score: 95, outcome: "completed", difficulty: "CEO", challengeId: "score-season" };
     assert.deepEqual(validateScore(score), score);
     const advanced = { ...score, scenarioId: 116 };
     assert.deepEqual(validateScore(advanced), advanced);
@@ -198,14 +198,6 @@ test("the packaged mod parser loads, validates and digests without checkout depe
       stagedSources.filter((file) => !file.endsWith(".js")),
       [path.join("src", "data", "UtilityLogoNames.json")],
     );
-    const selector = path.join(directory, "src/helpers/ScoreSeason.js");
-    if (fs.existsSync(selector))
-      fs.writeFileSync(
-        selector,
-        fs
-          .readFileSync(selector, "utf8")
-          .replace("const newerSeasons = {", "const newerSeasons = {116: 3,"),
-      );
     const run = () =>
       spawnSync(process.execPath, ["-e", probe], {
         cwd: directory,
@@ -219,6 +211,8 @@ test("the packaged mod parser loads, validates and digests without checkout depe
       "ScenarioRulesSchema.js",
       "RuleIdentity.js",
       "ScenarioText.js",
+      "ScoreSeason.js",
+      "ScoreVersion.js",
     ]) {
       const filename = path.join(directory, "src", "helpers", dependency);
       const original = fs.readFileSync(filename);

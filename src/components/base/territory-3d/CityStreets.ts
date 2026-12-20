@@ -25,6 +25,10 @@ export interface CityStreetSite {
 }
 
 const blockWidth = 0.25;
+// Keep one block either side of center for the landmark. Narrow buildings
+// fill the space before the outermost north-south street at 1.5 blocks.
+export const LANDMARK_PARCEL_RADIUS = blockWidth;
+export const LANDMARK_INFILL_X = blockWidth * 1.25;
 const blockDepth = tilePosition3D({ q: 0, r: 1 })[2] / 4;
 const columns = [-2, -1, 0, 1, 2] as const;
 const rows = [-3, -2, -1, 0, 1, 2, 3] as const;

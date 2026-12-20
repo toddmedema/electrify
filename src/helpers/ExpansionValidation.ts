@@ -16,6 +16,7 @@ import {
 } from "./GasConversion";
 import { TICK_MINUTES, LOAN_MONTHS } from "../Constants";
 import { getInflationIndex, hasEconomy } from "../data/Economy";
+import { RETIRED_STARTING_ASSET_IDS } from "../data/UtilityExpansion";
 import {
   acquiredCustomerMarket,
   acquisitionAssets,
@@ -292,7 +293,11 @@ export function validUtilityExpansion(
   }
   const homeAssets = new Set(
     getScenario(game.scenarioId, game.customScenario)?.facilities.flatMap(
-      ({ assetId }) => (assetId ? [assetId] : []),
+      ({ assetId }) => {
+        if (!assetId) return [];
+        const retired = RETIRED_STARTING_ASSET_IDS[assetId];
+        return retired ? [assetId, retired] : [assetId];
+      },
     ),
   );
   const assetIds = new Set<string>();

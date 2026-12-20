@@ -39,6 +39,7 @@ const water = (terrain: TerrainType) =>
 export function isGeneralBuildingLand(tile: TerritoryTileDefinition): boolean {
   return (
     !tile.city &&
+    tile.landmark !== "protected" &&
     (isCityRiver(tile) ||
       (!water(tile.terrain) &&
         tile.siteKind !== "hydro" &&
@@ -50,7 +51,7 @@ export function tileSupportsFacilityTechnology(
   tile: TerritoryTileDefinition,
   facility: SiteTechnology,
 ): boolean {
-  if (tile.city) return false;
+  if (tile.city || tile.landmark === "protected") return false;
   // A dam goes back where it stood, as the inherited one did, whatever the ground.
   if (tile.inheritedDam && isConventionalHydro(facility)) return true;
   // The physical resource comes first: a named or general site label never overrides terrain.
@@ -75,7 +76,7 @@ export function territoryTilePowerLimit(
   tile: TerritoryTileDefinition,
   facility?: Pick<FacilityShoppingType, "fuel" | "peakWh">,
 ): number {
-  if (tile.city) return 0;
+  if (tile.city || tile.landmark === "protected") return 0;
   const river = isCityRiver(tile);
   const limit =
     isGeneralBuildingLand(tile) &&

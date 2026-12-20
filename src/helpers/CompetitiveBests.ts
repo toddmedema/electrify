@@ -9,10 +9,12 @@ import {
 import type { BestScoreType } from "../Types";
 
 export function competitiveBestKey(scenarioId: number): string {
-  const version = scoreVersionForScenario(scenarioId);
-  return version === initialScoreVersionForScenario(scenarioId)
-    ? cutoverBestKey(scenarioId)
-    : `v${version}:${scenarioId}`;
+  if (
+    scoreVersionForScenario(scenarioId) ===
+    initialScoreVersionForScenario(scenarioId)
+  )
+    return cutoverBestKey(scenarioId);
+  return `v${scoreVersionForScenario(scenarioId)}:${scenarioId}`;
 }
 
 export function competitiveBest(

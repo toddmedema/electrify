@@ -1,3 +1,5 @@
+import { landmarkOffsets } from "../data/LandmarkOffsets";
+import { landmarkPlant } from "./LandmarkPlants";
 import type {
   CitySizeType,
   FacilityOperatingType,
@@ -333,6 +335,7 @@ function layoutFor(
     | "commissionedHydroSiteIds"
     | "date"
     | "retiredRegionalDams"
+    | "startingYear"
     | "startingMonth"
     | "utilityExpansion"
     | "regionalMapVersion"
@@ -398,6 +401,29 @@ function layoutFor(
         Number(hexRadius(a) > 3) - Number(hexRadius(b) > 3) ||
         shuffleRank(a) - shuffleRank(b),
     );
+  const offset = landmarkOffsets.get(geography.city);
+  const plant = landmarkPlant(game.location.id, game.startingYear);
+  const landmarkTile = offset && tileId({ q: offset[1], r: offset[2] });
+  // Scenery never takes back land an older save already paid for.
+  const parcel =
+    landmarkTile && (plant || !bought.has(landmarkTile))
+      ? landmarkTile
+      : undefined;
+  const inherited =
+    plant &&
+    facilities.find((f) => f.startingAssetId === plant.facility.assetId);
+  if (parcel && cells.has(parcel)) {
+    reserved.add(parcel);
+    if (inherited) {
+      placements.set(parcel, inherited);
+      if (isConventionalHydro(inherited)) {
+        const cell = cells.get(parcel)!;
+        if (!freshwater(cell))
+          cells.set(parcel, { ...cell, terrain: "lake", ...schematic });
+        reshaped.add(parcel);
+      }
+    }
+  }
   const ordinary = plotOrder.filter(land);
   const reservoirs = plotOrder.filter(freshwater);
   const sea = plotOrder.filter(offshoreWater);
@@ -459,9 +485,10 @@ function layoutFor(
   const competition = placeCompetitors(
     geography,
     competitors,
-    new Set(
-      [HOME, ...connectedCityTiles([...cells.values()], HOME)].map(tileId),
-    ),
+    new Set([
+      ...reserved,
+      ...connectedCityTiles([...cells.values()], HOME).map(tileId),
+    ]),
   );
   const competitorSites = competition.sites;
   // The company is handed nothing beside a competitor: its plants, spare sites and opening
@@ -537,7 +564,7 @@ function layoutFor(
       : Infinity;
   };
   // Reserve chosen plots before assigning illustrative positions to older plants.
-  const projectedFacilities = new Set<number>();
+  const projectedFacilities = new Set<number>(inherited ? [inherited.id] : []);
   const bankProjects = new Map<FrontierTerritoryId, FacilityOperatingType>();
   for (const facility of facilities) {
     const position = regionalTileCoordinates(facility.tileId);
@@ -551,7 +578,11 @@ function layoutFor(
       placements.has(id) ||
       (pinned
         ? pinned.id !== facility.hydroSiteId
-        : reserved.has(id) && !acquiredPlantSite(id))
+        : reserved.has(id) &&
+          !acquiredPlantSite(id) &&
+          // Older saves can already own a project here. New orders still
+          // require regionalProjectSite, which rejects this reserved tile.
+          id !== parcel)
     )
       continue;
     // Some paid plots are plains only after a surveyed dam extends its bank.
@@ -766,6 +797,12 @@ function layoutFor(
     if (!bought.has(id) && !acquiredSites.has(id))
       connectToCity(cells.get(id)!);
 
+  // A sold plant leaves a wired parcel. Never reassign another inherited plant to it.
+  if (parcel && plant && !inherited && cells.has(parcel)) {
+    reserved.delete(parcel);
+    developed.add(parcel);
+  }
+
   // Keep space for the next projects, even when all current wires end at occupied sites.
   // Choose the nearest vacant land after placing the fleet to preserve plant positions.
   const vacant = (cell: Cell) => clear(cell) && buildingLand(cell);
@@ -964,6 +1001,12 @@ function layoutFor(
       ...cell,
       id,
       territoryId: id,
+      ...(id === parcel
+        ? {
+            landmarkPlantName: plant?.label,
+            landmark: plant ? ("plant" as const) : ("protected" as const),
+          }
+        : {}),
       ...(singleLake ? { singleLake: true as const } : {}),
     };
     const facility = placements.get(id);

@@ -8,6 +8,9 @@ import type { TerritorySiteKind } from "./Territories";
 
 /** One hex of a regional or co-op board. */
 type TileBase = {
+  /** Protected scenery, or the plot of an opening generator (also after sale). */
+  landmark?: "protected" | "plant";
+  landmarkPlantName?: string;
   id: TerritoryTileId;
   territoryId: TerritoryId;
   q: number;

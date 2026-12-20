@@ -88,6 +88,9 @@ describe("ending a scenario from inside the reducer", () => {
     [108, 4, undefined, false],
     [101, 3, undefined, false],
     [101, 2, 2, true],
+    [116, undefined, 2, false],
+    [116, 2, 2, false],
+    [116, 3, 3, true],
   ] as const)(
     "finishes saved scenario %i from start season %i without misclassifying its score",
     (scenarioId, started, scoreVersion, publishes) => {

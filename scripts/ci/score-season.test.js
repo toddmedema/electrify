@@ -34,14 +34,18 @@ test("advancing one leaderboard season preserves run identities and completed re
       "scripts/testing/replication-runtime.js",
     ])
       fs.cpSync(path.join(source, name), file(name), { recursive: true });
-    const before = manifest();
     const selector = file("src/helpers/ScoreSeason.js");
-    fs.writeFileSync(
-      selector,
-      fs
-        .readFileSync(selector, "utf8")
-        .replace("const newerSeasons = {", "const newerSeasons = {116: 3,"),
-    );
+    const active = fs.readFileSync(selector, "utf8");
+    fs.writeFileSync(selector, active.replace("116: 3", ""));
+    const check = (version) =>
+      run(
+        "-e",
+        `require("node:assert/strict").equal(require("./src/helpers/ScoreSeason").scoreVersionForScenario(116), ${version})`,
+      );
+    check(2);
+    const before = manifest();
+    fs.writeFileSync(selector, active);
+    check(3);
     const after = manifest();
     assert.equal(after.compatibilityId, before.compatibilityId);
     assert.equal(

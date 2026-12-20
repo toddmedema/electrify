@@ -1,12 +1,30 @@
 import type { MapInstance } from "./Types";
 import type { CityGrowthSector } from "../../../helpers/CityDemand";
+import fs from "fs";
+import { district } from "./Architecture";
+import { regions } from "./regions";
+import { regionsFor } from "./RegionalSites";
+import EuropeModels from "./regions/EuropeModels";
+import NorthAmericaModels from "./regions/NorthAmericaModels";
+import SouthAmericaModels from "./regions/SouthAmericaModels";
+import AfricaModels from "./regions/AfricaModels";
+import EastAsiaModels from "./regions/EastAsiaModels";
+import SoutheastAsiaModels from "./regions/SoutheastAsiaModels";
+import MiddleEastModels from "./regions/MiddleEastModels";
+import { landmarkOffsets } from "../../../data/LandmarkOffsets";
+import { mapLandmarks } from "./Landmarks";
+import { CUSTOM_SCENARIO_ID, SCENARIOS } from "../../../data/Scenarios";
 import { STORAGE } from "../../../data/Facilities";
 import { createGame } from "../../../testing/Simulator";
 import {
   COOP_TEST_SPEC,
   coopSeats,
 } from "../../../testing/MultiplayerFixtures";
-import { getSimLocation, loadSimData } from "../../../testing/SimData";
+import {
+  getSimLocation,
+  loadSimData,
+  simLocationIds,
+} from "../../../testing/SimData";
 import { multiplayerTerritoryViews } from "../../../helpers/MultiplayerTerritory";
 import { newMatchSpec } from "../../../multiplayer/WorkerProtocol";
 import { createWorld, roomView } from "../../../multiplayer/World";
@@ -29,6 +47,7 @@ import {
 import { surfaceClearance, surfaceHeight } from "./SurfaceHeight";
 import { getTerrainModel } from "./TerrainModels";
 import { getStructureModel } from "./StructureModels";
+import { cityProjectBounds } from "./CityStreets";
 import { isDryRiverLot } from "./CityRiverBank";
 import { buildOwnershipBorder, buildSelectionBorder } from "./BorderGeometry";
 import { TERRITORY_OWNER_PALETTE } from "../TerritoryMapLayout";
@@ -87,6 +106,242 @@ function setup() {
     structure,
   };
 }
+
+test("spans the ocean between San Francisco and Marin without obscuring a plant", () => {
+  const views = regionalMapViews(createGame({ scenarioId: 101, seed: 12345 }));
+  const tiles = views.map(({ tile }) => tile);
+  const gate = views.find(({ tile }) => tile.q === 0 && tile.r === -1)!;
+  const builder = new SceneBuilder({
+    terrain: getTerrainModel,
+    structure: getStructureModel,
+  });
+  const buildSite = (site: TerritoryTileView) =>
+    builder.build([site], tiles, [], 0, "run");
+  expect(gate.tile.terrain).toBe("ocean");
+  const scene = buildSite(gate);
+  expect(scene.map(({ model }) => model.key)).toContain("golden-gate");
+  const bridge = scene.find((i) => i.model.key === "golden-gate")!.model;
+  expect(bridge.parts.some((part) => part.terrainRelief)).toBe(true);
+  expect(
+    bridge.parts.some(
+      (part) => part.castsShadow && !part.receivesShadow && !part.terrainRelief,
+    ),
+  ).toBe(true);
+  // The crossing replaces the stock narrow channel with the open sea.
+  expect(
+    scene
+      .find(({ id }) => id === `terrain:${gate.tile.id}`)
+      ?.model.parts.some(({ material }) => material === "ocean-water"),
+  ).toBe(true);
+  const wind = {
+    name: "Offshore Wind",
+    fuel: "Offshore Wind" as const,
+    peakW: 100e6,
+    yearsToBuildLeft: 0,
+  };
+  expect(
+    buildSite({ ...gate, facility: wind }).map(({ model }) => model.key),
+  ).not.toContain("golden-gate");
+  expect(buildSite(gate).map(({ model }) => model.key)).toContain(
+    "golden-gate",
+  );
+  const otherCity = tiles.map((tile) =>
+    tile.city ? { ...tile, city: { ...tile.city, name: "Elsewhere" } } : tile,
+  );
+  expect(
+    builder
+      .build([gate], otherCity, [], 0, "run")
+      .map(({ model }) => model.key),
+  ).not.toContain("golden-gate");
+});
+
+const customModels = new Map(
+  Object.entries({
+    EuropeModels,
+    NorthAmericaModels,
+    SouthAmericaModels,
+    AfricaModels,
+    EastAsiaModels,
+    SoutheastAsiaModels,
+    MiddleEastModels,
+  }),
+);
+const entries = Object.entries(regions).flatMap(([region, cities]) => {
+  const sites =
+    customModels.get(region) ??
+    district(
+      JSON.parse(
+        fs.readFileSync("public/landmarks/" + region + ".json", "utf8"),
+      ),
+    );
+  test(region + " routes every board to its own landmark pack", () => {
+    expect(sites.map(([name]) => name).sort()).toEqual([...cities].sort());
+  });
+  return sites;
+});
+const landmarkSites = new Map(entries);
+test("covers the playable catalog once, plus the dedicated Golden Gate crossing", () => {
+  expect(
+    [...entries.map(([, entry]) => entry.locationId), "SF"].sort(),
+  ).toEqual(simLocationIds().sort());
+  expect(landmarkSites.size).toBe(entries.length);
+  for (const [name, site] of entries)
+    expect(landmarkOffsets.get(name)).toEqual([site.setting, ...site.offset]);
+});
+const registeredSites = [...landmarkSites.values()];
+function landmarkScene(locationId: string) {
+  const scenario = {
+    ...SCENARIOS.find((s) => s.id === 101)!,
+    locationId,
+    location: getSimLocation(locationId)!,
+    id: CUSTOM_SCENARIO_ID,
+  };
+  const views = regionalMapViews(
+    createGame({ scenarioId: CUSTOM_SCENARIO_ID, scenario, seed: 12345 }),
+  );
+  const builder = new SceneBuilder({
+    sites: landmarkSites,
+    terrain: getTerrainModel,
+    structure: getStructureModel,
+  });
+  const scene = builder.build(
+    views,
+    views.map((v) => v.tile),
+    [],
+    0,
+    "run",
+  );
+  const landmarks = scene.filter((i) => i.id.startsWith("landmark:"));
+  const site = views.find((v) => `landmark:${v.tile.id}` === landmarks[0]?.id)!;
+  return { scene, views, landmarks, site };
+}
+
+test.each([
+  ["Anchorage", ["forest"]],
+  ["Albuquerque", ["plains"]],
+  ["LA", ["hills", "mountain"]],
+  ["Dubai", ["ocean"]],
+  ["Ushuaia", ["ocean"]],
+  ["Taipei", ["city"]],
+  ["Khartoum", ["city"]],
+  ["Frankfurt", ["city", "river"]],
+  ["Oslo", ["ocean", "lake"]],
+] as const)(
+  "%s preserves the landmark's geographic setting",
+  (locationId, allowed) => {
+    const { site } = landmarkScene(locationId);
+    expect(allowed).toContain(site.tile.terrain);
+  },
+);
+
+test.each([
+  "RutlandVT",
+  "WhiteRiverJunctionVT",
+  "Frankfurt",
+  "Krakow",
+  "Zurich",
+])("%s keeps the riverside neighborhood around the landmark", (locationId) => {
+  const { site, scene } = landmarkScene(locationId);
+  expect(site.tile.terrain).toBe("river");
+  for (const layer of ["city-streets", "city-buildings"]) {
+    expect(
+      scene
+        .find((part) => part.id === layer + ":" + site.tile.id)
+        ?.model.parts.some((p) => p.mesh.positions.length > 0),
+    ).toBe(true);
+  }
+});
+test.each(registeredSites)(
+  "places a single $locationId landmark on its reserved parcel",
+  ({ locationId, setting }) => {
+    const { landmarks, site, views } = landmarkScene(locationId);
+    const pack = regionsFor(views.map((v) => v.tile));
+    expect(regions[pack]).toContain(
+      views.find((v) => v.tile.city)?.tile.city?.name,
+    );
+    expect(landmarks.map((i) => i.model.key)).toEqual([locationId]);
+    expect(site.reserved).toBe(true);
+    expect(site.buildSite).toBeFalsy();
+    expect(site.connectable).toBeFalsy();
+    expect(site.facility?.name).toBe(site.tile.landmarkPlantName);
+    expect(!!site.operatingFacility).toBe(site.tile.landmark === "plant");
+    expect(["river", "lake", "ocean"].includes(site.tile.terrain)).toBe(
+      setting === "river" ||
+        setting === "lake" ||
+        setting === "reservoir" ||
+        setting === "offshore",
+    );
+    // Opaque architecture must draw after ground borders and selection rings.
+    expect(
+      landmarks[0].model.parts.some(
+        (part) =>
+          part.castsShadow && !part.receivesShadow && !part.terrainRelief,
+      ),
+    ).toBe(true);
+    for (const part of landmarks[0].model.parts) {
+      expect(part.mesh.positions.length).toBeGreaterThan(0);
+      expect(part.mesh.positions.every(Number.isFinite)).toBe(true);
+    }
+  },
+);
+
+test.each(
+  registeredSites.filter(
+    ({ setting }) => setting === "river" || setting === "lake",
+  ),
+)(
+  "$locationId fits the bank of a connected waterway",
+  ({ locationId, setting }) => {
+    const { views, scene, landmarks, site } = landmarkScene(locationId);
+    const ground = scene.find(
+      (instance) => instance.id === `terrain:${site.tile.id}`,
+    )!.model;
+    expect(site.tile.terrain).toBe(setting);
+    // Cutting either side of every connection must disqualify this site.
+    for (const closeSite of [true, false]) {
+      const cut = views.map(({ tile }) =>
+        (tile === site.tile) === closeSite ? { ...tile, waterMask: 0 } : tile,
+      );
+      expect(mapLandmarks(cut, landmarkSites).has(site.tile.id)).toBe(false);
+    }
+    expect(
+      ground.parts.some(
+        (p) => p.material === "river-water" || p.material === "watershed-water",
+      ),
+    ).toBe(true);
+    expect(isDryRiverLot(cityProjectBounds(landmarks[0].model), ground)).toBe(
+      true,
+    );
+  },
+);
+
+test.each(
+  registeredSites.filter(
+    ({ setting }) => setting === "block" || setting === "coast",
+  ),
+)(
+  "$locationId preserves streets and buildings around the landmark",
+  ({ locationId }) => {
+    const { scene, site, views } = landmarkScene(locationId);
+    for (const layer of ["city-streets", "city-buildings"]) {
+      const part = scene.find(
+        (instance) => instance.id === `${layer}:${site.tile.id}`,
+      );
+      expect(part?.model.parts.some((p) => p.mesh.positions.length > 0)).toBe(
+        true,
+      );
+    }
+    const isolated = views
+      .filter((v) => v.tile === site.tile || v.tile.city)
+      .map((v) => v.tile);
+    const flattened = isolated.map((t) =>
+      t === site.tile ? t : { ...t, terrain: "plains" as const },
+    );
+    expect(mapLandmarks(flattened, landmarkSites).has(site.tile.id)).toBe(
+      false,
+    );
+  },
+);
 
 test("draws a narrow surveyed marine passage as a banked channel", () => {
   const { builder, terrain } = setup();
@@ -2531,4 +2786,56 @@ test("draws every shape of lake city shore", () => {
           }),
         ).not.toThrow();
     }
+});
+
+test.each([
+  ["Tripoli", 0.33],
+  ["Tunis", 0.19],
+] as const)(
+  "%s arch soffit faces down into the opening",
+  (city, lintelHeight) => {
+    const { positions, normals } = landmarkSites.get(city)!.build()
+      .parts[0].mesh;
+    const curved: number[] = [];
+    for (let i = 0; i < normals.length; i += 9) {
+      if (
+        positions[i + 1] < lintelHeight &&
+        normals[i] &&
+        normals[i + 1] &&
+        normals[i + 2] === 0
+      )
+        curved.push(normals[i + 1]);
+    }
+    expect(curved).toHaveLength(24);
+    expect(Math.max(...curved)).toBeLessThan(0);
+  },
+);
+
+test("Taipei infill keeps the neighboring building lots clear", () => {
+  const { site, scene } = landmarkScene("Taipei");
+  const { positions, normals } = scene
+    .find((part) => part.id === "city-buildings:" + site.tile.id)!
+    .model.parts.find((p) => p.castsShadow === false && !p.material)!.mesh;
+  // Each paved foundation has one upward quad, regardless of hidden faces.
+  const tops = positions.filter((_, i) => normals[i - (i % 3) + 1] > 0.99);
+  expect(tops.length % 18).toBe(0);
+  const lots: ReturnType<typeof cityProjectBounds>[] = [];
+  for (let i = 0; i < tops.length; i += 18) {
+    const vertices = tops.slice(i, i + 18);
+    const x = vertices.filter((_, j) => j % 3 === 0),
+      z = vertices.filter((_, j) => j % 3 === 2);
+    const west = Math.min(...x),
+      east = Math.max(...x),
+      north = Math.min(...z),
+      south = Math.max(...z);
+    for (const other of lots)
+      expect(
+        west >= other.east ||
+          east <= other.west ||
+          north >= other.south ||
+          south <= other.north,
+      ).toBe(true);
+    lots.push({ west, east, north, south });
+  }
+  expect(lots.length).toBeGreaterThan(1);
 });
