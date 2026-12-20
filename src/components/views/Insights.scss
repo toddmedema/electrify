@@ -336,7 +336,7 @@ html[data-interface-scale]:not([data-interface-scale="1"])
   .MuiDialog-paper {
     container-type: inline-size;
     container-name: insights;
-    background: var(--console-finish) var(--bg-primary);
+    background-color: var(--bg-primary);
   }
   .expandedChartTitle {
     display: flex;

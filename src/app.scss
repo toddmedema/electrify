@@ -4558,6 +4558,18 @@ $homeSmokeCycle: 5.6s;
 .decisionImpactFact > .conceptIcon {
   color: var(--font-color-faded);
 }
+// Menus and select lists also use Popover paper. Result dialogs keep their outcome lighting.
+.MuiPaper-root:is(.MuiDialog-paper, .MuiPopover-paper) {
+  background-image: var(--console-finish);
+}
+
+.MuiPopover-paper,
+.MuiDialog-paper:where(
+  :not(.MuiDialog-paperFullScreen, :has(> [data-outcome]))
+) {
+  border: 1px solid var(--border-tile);
+}
+
 .MuiDialog-paper {
   timeline-scope: --dialog-scroll;
 }
@@ -4934,14 +4946,6 @@ $homeSmokeCycle: 5.6s;
   }
 }
 
-.manual-popover.MuiPaper-root,
-.mapStatusLayersPanel.MuiPaper-root,
-.coopLobby .MuiDialog-paper,
-.MuiDialog-paper:has(> .couchJoinContent, > .purchaseReviewContent) {
-  border: 1px solid var(--border-tile);
-  background-image: var(--console-finish);
-}
-
 .screenPage > #manual,
 .screenPage > .achievementGallery,
 .screenPage > .scrollable:has(.settingsGroup, .savedGames, .modsScreen),
@@ -5002,7 +5006,7 @@ $homeSmokeCycle: 5.6s;
   padding: $space-3 $space-4;
   // The chart tooltip's surface: in dark the paper alone sank into the header it hangs from
   border: 1px solid var(--tooltip-border);
-  background: var(--tooltip-bg);
+  background: var(--console-finish) var(--tooltip-bg);
   box-shadow: 0 8px 24px var(--tooltip-shadow);
 }
 .cloudSyncCardPinned.MuiPaper-root {
