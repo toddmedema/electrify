@@ -1,4 +1,4 @@
-const { isSupportedScoreVersion } = require("../src/helpers/ScoreVersion.js");
+const { isSupportedScoreVersion } = require("../src/helpers/ScoreSeason.js");
 
 function validateBoard(input) {
   const difficulties = ["Intern", "Employee", "Manager", "VP", "CEO"];

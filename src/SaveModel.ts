@@ -1,4 +1,4 @@
-import { isSupportedScoreVersion } from "./helpers/ScoreVersion";
+import { isSupportedScoreVersion } from "./helpers/ScoreSeason";
 import { isCurrencyCode } from "./helpers/Currency";
 import { isCompletedLegacyCampaign } from "./helpers/LegacyCampaign";
 import { LEGACY_CAMPAIGN_ID } from "./data/LegacyCampaign";

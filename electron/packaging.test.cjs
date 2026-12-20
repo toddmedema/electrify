@@ -205,6 +205,7 @@ test("the packaged mod parser loads, validates and digests without checkout depe
       "ScenarioRulesSchema.js",
       "RuleIdentity.js",
       "ScenarioText.js",
+      "ScoreSeason.js",
     ]) {
       const filename = path.join(directory, "src", "helpers", dependency);
       const original = fs.readFileSync(filename);
