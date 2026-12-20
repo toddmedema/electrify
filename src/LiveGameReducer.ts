@@ -30,6 +30,12 @@ import {
   start,
   launchRun,
 } from "./reducers/GameActions";
+import { isRankedScenarioId } from "./data/Scenarios";
+import {
+  isLegacyCampaignScenario,
+  LEGACY_CAMPAIGN_ID,
+} from "./data/LegacyCampaign";
+import { scoreVersionForScenario } from "./helpers/ScoreSeason";
 import { pendingScenarioChoice } from "./helpers/ScenarioChoices";
 import type { GameType, SpeedType } from "./Types";
 
@@ -295,6 +301,21 @@ export function createLiveGameReducer() {
       speedBeforeBlockingCard !== undefined
     )
       speedBeforeBlockingCard = "PAUSED";
-    return controls(next, action);
+    const controlled = controls(next, action);
+    if (initGame.match(action)) {
+      const scoreScenario = isLegacyCampaignScenario(controlled.scenarioId)
+        ? LEGACY_CAMPAIGN_ID
+        : controlled.scenarioId;
+      return {
+        ...controlled,
+        scoreVersionAtStart:
+          !controlled.multiplayer && isRankedScenarioId(scoreScenario)
+            ? scoreVersionForScenario(scoreScenario)
+            : undefined,
+      };
+    }
+    if (start.match(action) && controlled.scoreVersionAtStart !== undefined)
+      return { ...controlled, scoreVersionAtStart: undefined };
+    return controlled;
   };
 }

@@ -15,7 +15,7 @@ import {
   type MonthEndVerdict,
   type RunFailureType,
 } from "./ObjectiveRules";
-import { initialScoreVersionForScenario } from "./ScoreVersion";
+import { scoreVersionFromStart } from "./ScoreSeason";
 import {
   computeScoreBreakdown,
   startingDollarRevenue,
@@ -112,9 +112,10 @@ export function scoredMonthEnd(
     scenarioName,
     difficulty: state.difficulty,
     score: finalScore,
-    scoreVersion:
-      state.scoreVersionAtStart ??
-      initialScoreVersionForScenario(scoredScenarioId),
+    scoreVersion: scoreVersionFromStart(
+      scoredScenarioId,
+      state.scoreVersionAtStart,
+    ),
     breakdown: score,
     endTitle:
       verdict.outcome !== "completed"

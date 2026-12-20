@@ -31,8 +31,11 @@ import {
 } from "../helpers/DisplayName";
 import { isDesktopApp } from "../Desktop";
 import { APP_VERSION } from "../AppVersion";
-import { scoreVersionForScenario } from "../helpers/ScoreVersion";
-import { competitiveBest, competitiveBestKey } from "../helpers/Scoring";
+import { scoreVersionForScenario } from "../helpers/ScoreSeason";
+import {
+  competitiveBest,
+  competitiveBestKey,
+} from "../helpers/CompetitiveBests";
 
 export const initialUser: UserType = {};
 

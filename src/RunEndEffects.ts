@@ -20,10 +20,10 @@ import { recordScenarioPlayed } from "./LocalStorage";
 import { submitHighscore, type HighscoreSubmissionType } from "./reducers/User";
 import { scoredMonthEnd, failureMessage } from "./helpers/MonthEndResult";
 import type { MonthEndVerdict } from "./helpers/ObjectiveRules";
-import { scoreVersionForScenario } from "./helpers/ScoreVersion";
+import { scoreVersionForScenario } from "./helpers/ScoreSeason";
+import { competitiveBest } from "./helpers/CompetitiveBests";
 import { summarizeHistory } from "./helpers/DateTime";
 import {
-  competitiveBest,
   computeScoreBreakdown,
   startingDollarRevenue,
   totalScore,
