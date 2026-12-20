@@ -43,10 +43,38 @@ export function constructionYieldsToSnackbar(
   return !!(snackbar.open && (snackbar.overModal || snackbar.keepsSlot));
 }
 
+function CommissioningRibbon({
+  notice,
+  celebrated,
+}: {
+  notice: NonNullable<ReturnType<typeof selectConstructionPause>>;
+  celebrated?: WeakSet<object>;
+}) {
+  const [play] = React.useState(() => !celebrated?.has(notice));
+  React.useLayoutEffect(() => {
+    celebrated?.add(notice);
+  }, [celebrated, notice]);
+  if (!play) return null;
+  return (
+    <span className="commissioningRibbon" aria-hidden="true">
+      <span className="ribbonGlint" />
+      {["left", "right"].map((side) => (
+        <span className="ribbonHalf" key={side}>
+          <span />
+          <span />
+          <span />
+        </span>
+      ))}
+    </span>
+  );
+}
+
 export default function FacilityCompletionNotice({
+  celebrated,
   speedDisabled = false,
   waitingLabel,
 }: {
+  celebrated?: WeakSet<object>;
   speedDisabled?: boolean;
   waitingLabel?: string;
 }) {
@@ -107,28 +135,35 @@ export default function FacilityCompletionNotice({
         speedDisabled={speedDisabled}
         waitingLabel={waitingLabel}
         message={
-          <NotificationLink
-            label={
-              single
-                ? facilityDestination(single) === "FLEET"
-                  ? "Show in Fleet"
-                  : "Show on map"
-                : "Show projects"
-            }
-            aria-label={single ? buttonLabel(single) : undefined}
-            aria-haspopup={single ? undefined : "menu"}
-            aria-expanded={single ? undefined : !!menu}
-            aria-controls={menu ? menuId : undefined}
-            onClick={(event) =>
-              single ? showFacility(single) : setMenu(event.currentTarget)
-            }
-          >
-            <span role="status">
-              {single
-                ? constructionCompletionTitle(projectName(single))
-                : constructionCompletionTitle(completed.length + " projects")}
-            </span>
-          </NotificationLink>
+          <>
+            <CommissioningRibbon
+              key={notice.minute + ":" + notice.facilityIds.join(",")}
+              notice={notice}
+              celebrated={celebrated}
+            />
+            <NotificationLink
+              label={
+                single
+                  ? facilityDestination(single) === "FLEET"
+                    ? "Show in Fleet"
+                    : "Show on map"
+                  : "Show projects"
+              }
+              aria-label={single ? buttonLabel(single) : undefined}
+              aria-haspopup={single ? undefined : "menu"}
+              aria-expanded={single ? undefined : !!menu}
+              aria-controls={menu ? menuId : undefined}
+              onClick={(event) =>
+                single ? showFacility(single) : setMenu(event.currentTarget)
+              }
+            >
+              <span role="status">
+                {single
+                  ? constructionCompletionTitle(projectName(single))
+                  : constructionCompletionTitle(completed.length + " projects")}
+              </span>
+            </NotificationLink>
+          </>
         }
       />
       {completed.length > 1 && (
