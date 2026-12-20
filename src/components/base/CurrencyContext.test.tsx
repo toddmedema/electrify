@@ -72,3 +72,39 @@ test("the provider follows the location and starting year through render guards"
   });
   expect(screen.getByText("UAH: ₴4.22k")).toBeInTheDocument();
 });
+
+test("system currency overrides live and preview prices through render guards without changing the game", () => {
+  const game = { location: place("India"), startingYear: 2020 };
+  const settings = createSlice({
+    name: "settings",
+    initialState: { displayCurrency: "scenario" },
+    reducers: {
+      select: (state, action: PayloadAction<string>) => {
+        state.displayCurrency = action.payload;
+      },
+    },
+  });
+  const store = configureStore({
+    reducer: { game: () => game, settings: settings.reducer },
+  });
+  render(
+    <Provider store={store}>
+      <CurrencyProvider>
+        <RenderGuard>
+          <Label />
+          <Label override={currencyByCode("EUR")} />
+        </RenderGuard>
+      </CurrencyProvider>
+    </Provider>,
+  );
+  expect(screen.getByText("INR: €85.1")).toBeInTheDocument();
+  act(() => {
+    store.dispatch(settings.actions.select("system"));
+  });
+  expect(screen.getAllByText("USD: $100")).toHaveLength(2);
+  expect(store.getState().game).toBe(game);
+  act(() => {
+    store.dispatch(settings.actions.select("scenario"));
+  });
+  expect(screen.getByText("INR: €85.1")).toBeInTheDocument();
+});
