@@ -5,7 +5,6 @@ import {
   DialogActions,
   DialogContent,
   DialogTitle,
-  Stack,
   Typography,
 } from "@mui/material";
 import {
@@ -17,7 +16,6 @@ import FeedbackPrompt from "./FeedbackPrompt";
 import AppIcon from "./AppIcon";
 import { ShareNetworkIcon } from "@phosphor-icons/react/dist/csr/ShareNetwork";
 import ConceptIcon from "./ConceptIcon";
-import { WarningIcon } from "@phosphor-icons/react/dist/csr/Warning";
 import { VictoryType } from "../../Types";
 import { canShare, shareText, type ShareResultType } from "../../helpers/Share";
 import { formatScore } from "../../helpers/Format";
@@ -129,8 +127,6 @@ export default function VictoryDialog(props: Props): React.JSX.Element {
   return (
     <Dialog
       open={true}
-      className={preview ? undefined : "runResultDialog"}
-      data-outcome={victory.outcome}
       // The run is over either way; dismissing by backdrop or Esc is the same as "Keep playing"
       // only after a completed term. A failed run is terminal and would fail and submit again on
       // the next month if it could resume.
@@ -149,36 +145,26 @@ export default function VictoryDialog(props: Props): React.JSX.Element {
         },
       }}
     >
-      <DialogTitle id="victory-title" sx={{ pb: 1.5 }}>
+      <DialogTitle
+        id="victory-title"
+        data-outcome={preview ? undefined : failed ? "lost" : "won"}
+      >
         {preview ? (
           shareTitle
         ) : (
-          <Stack
-            spacing={0.5}
-            sx={{ alignItems: "center", textAlign: "center" }}
-          >
-            {failed ? (
-              <AppIcon
-                glyph={WarningIcon}
-                color="error"
-                sx={{ fontSize: 44 }}
-                aria-hidden
-              />
-            ) : (
-              <ConceptIcon
-                concept="goal"
-                color="warning"
-                style={{ fontSize: 44 }}
-                decorative
-              />
-            )}
-            <Typography variant="h5" component="span" sx={{ fontWeight: 600 }}>
+          <>
+            <ConceptIcon
+              concept={failed ? "danger" : "goal"}
+              color={failed ? "error" : "warning"}
+              decorative
+            />
+            <Typography variant="h5" component="span">
               {displayTitle}
             </Typography>
-          </Stack>
+          </>
         )}
       </DialogTitle>
-      <DialogContent sx={{ px: { xs: 2, sm: 3 } }} hidden={preview}>
+      <DialogContent hidden={preview}>
         {endMessage && (
           <Typography variant="body1" gutterBottom sx={{ textAlign: "center" }}>
             {endMessage}
@@ -274,12 +260,7 @@ export default function VictoryDialog(props: Props): React.JSX.Element {
       </DialogContent>
       <DialogActions
         className="victoryDialogActions"
-        disableSpacing
-        sx={{
-          px: { xs: 2, sm: 3 },
-          pb: 2,
-          display: preview ? "none" : undefined,
-        }}
+        sx={{ display: preview ? "none" : undefined }}
       >
         <Typography
           id="victory-share-status"
@@ -339,7 +320,7 @@ export default function VictoryDialog(props: Props): React.JSX.Element {
       </DialogActions>
       {preview && (
         <>
-          <DialogContent sx={{ px: { xs: 2, sm: 3 } }}>
+          <DialogContent>
             <Typography id="challenge-preview-copy">
               {shared.content.text}
             </Typography>
@@ -359,11 +340,7 @@ export default function VictoryDialog(props: Props): React.JSX.Element {
               </Typography>
             )}
           </DialogContent>
-          <DialogActions
-            className="victoryDialogActions"
-            disableSpacing
-            sx={{ px: { xs: 2, sm: 3 }, pb: 2 }}
-          >
+          <DialogActions className="victoryDialogActions">
             <div className="victoryNextActions">
               <Button disabled={sharing} onClick={closePreview}>
                 Cancel

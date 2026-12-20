@@ -2637,24 +2637,59 @@ $pane_header_height: 48px;
   }
 }
 
-.runResultDialog {
+// Match summaries use the team outcome, even when the local company retired early.
+.MuiDialog-paper:has(> .MuiDialogTitle-root[data-outcome]) {
   --result-light: var(--warning-icon);
   --result-source: 29%;
 
-  &:is([data-outcome="bankrupt"], [data-outcome="fired"]) {
+  &:has(
+    > :is(
+      [data-outcome="lost"],
+      [data-outcome="bankrupt"],
+      [data-outcome="fired"]
+    )
+  ) {
     --result-light: var(--blackout-red);
     --result-source: 71%;
   }
 
-  .MuiDialog-paper {
-    background-image:
-      var(--surface-grain),
-      radial-gradient(
-        ellipse 72% 55% at var(--result-source) 0%,
-        color-mix(in srgb, var(--result-light) 18%, transparent),
-        transparent 88%
-      ),
-      radial-gradient(ellipse at center, transparent 44%, #00000038 100%);
+  background-image:
+    var(--surface-grain),
+    radial-gradient(
+      ellipse 72% 55% at var(--result-source) 0%,
+      color-mix(in srgb, var(--result-light) 18%, transparent),
+      transparent 88%
+    ),
+    radial-gradient(ellipse at center, transparent 44%, #00000038 100%);
+}
+
+#victory-title {
+  padding-bottom: 12px;
+
+  &[data-outcome] {
+    display: grid;
+    justify-items: center;
+    gap: 4px;
+    text-align: center;
+  }
+
+  .conceptIcon {
+    font-size: 44px;
+  }
+
+  .MuiTypography-h5 {
+    font-weight: 600;
+  }
+}
+
+.MuiDialog-paper:has(> #victory-title) {
+  > .MuiDialogContent-root,
+  > .victoryDialogActions {
+    padding-inline: 16px;
+
+    @media (min-width: 600px) {
+      padding-inline: 24px;
+    }
   }
 }
 
@@ -5635,11 +5670,6 @@ img[src$="/transmission.svg"] {
   gap: 4px;
   padding: 24px 16px 16px;
   text-align: center;
-  background: radial-gradient(
-    ellipse at top,
-    color-mix(in srgb, var(--coop-match-accent) 22%, transparent),
-    transparent 70%
-  );
 
   svg {
     width: 56px;

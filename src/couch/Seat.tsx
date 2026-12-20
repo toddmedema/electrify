@@ -204,7 +204,10 @@ export default function CouchSeat() {
                   maxWidth="xs"
                   disableAutoFocus
                 >
-                  <DialogTitle id="couch-result-title">
+                  <DialogTitle
+                    id="couch-result-title"
+                    data-outcome={ending.outcome}
+                  >
                     {ending.title}
                   </DialogTitle>
                   <DialogContent>
