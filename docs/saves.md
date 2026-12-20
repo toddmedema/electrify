@@ -7,9 +7,22 @@ stored original when validation fails. A newer solo schema keeps the existing
 newer-app message.
 
 `parseSave` decodes packed records and validates the game state at the same
-boundary for device, cloud, shared and file-import saves. When the structure
-changes, increment the schema and verify a current-format round trip, rejection
-of invalid payloads, and deterministic continuation through the real reducer.
+boundary for device, cloud, shared and file-import saves.
+
+Bump the schema when a new build can't safely read or interpret a previously
+valid current-format save. That includes changes to the meaning of saved state,
+even when the JSON shape is unchanged. For example, a map update that makes an
+existing facility site illegal needs its own cutover; an earlier release's bump
+doesn't protect saves written after that release.
+
+Don't bump for an optional additive field if absence already means exactly the
+same thing as a documented default. For example, a missing utility color means
+Auto, not an unknown explicit color. Validate supplied values and verify that
+an omitted field behaves like the default through a packed save round trip.
+Don't default missing fields that would guess at finances, decisions, or
+progress. A format cutover still needs a current-format round trip, rejection of
+unsupported or invalid payloads, and deterministic continuation through the
+real reducer.
 
 An authored save in the current schema can continue under changed simulation
 rules after its embedded setup and recorded progress pass validation. The loader
