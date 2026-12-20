@@ -124,8 +124,7 @@ export const LOAD_SHEDDING_RULES: OfficialScenarioRuleDefinition = {
       {
         id: "maintenance-backlog",
         title: "The maintenance backlog is growing",
-        message:
-          "Coal output falling each year. Build replacement capacity before shortages begin.",
+        message: "Coal output is falling each year.",
         startMonth: 7,
         visibility: "forecast",
       },

@@ -144,11 +144,19 @@ function ScenarioChoice({
                 }}
               >
                 {scenarioChoiceDescription(option, game.difficulty, currency)}
-                {!affordable && " · Insufficient cash"}
+                {!affordable && (
+                  <Box
+                    component="span"
+                    sx={{ color: "var(--warning-on-fill)" }}
+                  >
+                    {" · Insufficient cash"}
+                  </Box>
+                )}
               </Typography>
               {grant > 0 && (
                 <Typography
                   id={`scenarioChoiceGrant-${option.id}`}
+                  sx={{ color: "var(--delta-good)" }}
                   variant="body2"
                 >
                   One-time grant: {formatMoneyConcise(grant)}

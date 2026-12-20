@@ -430,7 +430,7 @@ export const ACROSS_THE_VALLEY_MARKET: UtilityMarketType = {
       year: 2013,
       ownedUtilityId: "valley-electric",
       title: "Valley supply reduction ahead",
-      text: "Valley's nuclear purchase will drop from 160 to 80 MW in January 2017. Prepare to replace 76 MW of deliverable supply.",
+      text: "Valley's nuclear purchase will drop from 160 to 80 MW in January 2017, a loss of 76 MW of deliverable supply.",
       importance: "NOTABLE",
       reportedKey: "scenario-116-valley-supply-reminder-2013",
       actionTarget: { card: "FACILITIES", view: "FLEET" },
@@ -447,7 +447,7 @@ export const ACROSS_THE_VALLEY_MARKET: UtilityMarketType = {
     {
       year: 2016,
       title: "Legacy power contracts change in 2020",
-      text: "On 1 Jan 2020, 100 MW of nuclear supply will end. Québec and Ridge coverage will also fall; sign replacements or build new supply.",
+      text: "On 1 Jan 2020, 100 MW of nuclear supply will end. Québec and Ridge coverage will also fall.",
       importance: "NOTABLE",
       reportedKey: "scenario-116-contract-reminder-2016",
       actionTarget: { card: "INSIGHTS", layer: "SUPPLY_DEMAND" },
@@ -463,7 +463,7 @@ export const ACROSS_THE_VALLEY_MARKET: UtilityMarketType = {
     {
       year: 2025,
       title: "Inherited power purchases ended",
-      text: "Your remaining inherited power purchases have ended. Signed replacement trades can deliver through their end dates.",
+      text: "Champlain no longer receives Québec hydro under its original contract.",
       importance: "CRITICAL",
       reportedKey: "scenario-116-contract-expiry",
       actionTarget: { card: "INSIGHTS", layer: "SUPPLY_DEMAND" },
