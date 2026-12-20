@@ -588,3 +588,57 @@ it.each([false, true])(
     expect(parseSave(malformed)).toBeNull();
   },
 );
+
+describe("manual opening location validation", () => {
+  function damSave() {
+    const scenario = {
+      ...DEFAULT_CUSTOM_SCENARIO,
+      locationId: "CAMountains",
+      location: getSimLocation("CAMountains")!,
+      startingYear: 2020,
+      startingFleetSource: "manual" as const,
+      facilities: [{ name: "Hydro", peakW: 20e6, hydroSiteId: "loon-lake-us" }],
+    };
+    const game = createGame({ scenarioId: scenario.id, scenario, seed: 12345 });
+    const save = JSON.parse(JSON.stringify(serializeSave(game)));
+    delete save.game.customScenario.location;
+    return save;
+  }
+
+  it("restores a known fallback and rejects unresolved location keys", () => {
+    const save = damSave();
+    expect(parseSave(save)).not.toBeNull();
+    for (const id of ["unknown-city", "__proto__", "constructor", "toString"]) {
+      save.game.customScenario.locationId = id;
+      expect(parseSave(save) === null).toBe(true);
+    }
+  });
+
+  it("rejects a forged Coal plant claiming the dam at an unresolved location", () => {
+    const save = damSave();
+    const scenario = save.game.customScenario;
+    scenario.locationId = "unknown-city";
+    scenario.facilities[0] = {
+      name: "Coal",
+      fuel: "Coal",
+      peakW: 20e6,
+      assetId: "landmark-camountains",
+    };
+    const plant = save.game.facilities[0];
+    plant.name = plant.fuel = "Coal";
+    delete plant.hydroSiteId;
+    expect(plant.startingAssetId).toBe("landmark-camountains");
+    expect(parseSave(save) === null).toBe(true);
+  });
+
+  it("rejects incomplete or mismatched explicit manual locations on solo import", () => {
+    const save = damSave();
+    for (const location of [
+      { id: "CAMountains" },
+      getSimLocation("Sacramento")!,
+    ]) {
+      save.game.customScenario.location = location;
+      expect(parseSave(save) === null).toBe(true);
+    }
+  });
+});
