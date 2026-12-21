@@ -629,6 +629,36 @@ test("the crescent rises and sets at the mountains without a dark disk or detach
   expect(await hasLimb(1080)).toBe(true);
 });
 
+test("turbines and waterfront sails frame the home menu as the valley narrows", async ({
+  page,
+}) => {
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  await page.goto("/");
+  const valley = page.locator("#menuCard canvas[aria-hidden=true]");
+  await expect(valley).toBeVisible();
+  for (const width of [1280, 760, 600, 360]) {
+    await page.setViewportSize({ width, height: 760 });
+    await expect(valley).toHaveAttribute("width", String(width));
+    // This daylight transect crosses the white turbine towers and Canada Place sails.
+    const [west, center, east] = await valley.evaluate(
+      (canvas: HTMLCanvasElement) => {
+        const row = canvas
+          .getContext("2d")!
+          .getImageData(0, (420 * canvas.height) / 720, canvas.width, 1).data;
+        const counts = [0, 0, 0];
+        for (let x = 0; x < canvas.width; x++) {
+          if (row[4 * x] > 245 && row[4 * x + 1] > 245)
+            counts[Math.floor((3 * x) / canvas.width)]++;
+        }
+        return counts;
+      },
+    );
+    expect.soft(west).toBeGreaterThan(0);
+    expect.soft(center).toBe(0);
+    expect.soft(east).toBeGreaterThan(0);
+  }
+});
+
 test("the reservoir reaches both spillways as the valley narrows", async ({
   page,
 }) => {
