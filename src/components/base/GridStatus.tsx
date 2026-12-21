@@ -169,7 +169,7 @@ export default function GridStatus({
   const future = shortfallTime
     ? `Short at ${shortfallTime}`
     : riskMonth
-      ? `Shortage: ${riskMonth}`
+      ? `Short in ${riskMonth}`
       : undefined;
   const tutorial = !!getScenario(game.scenarioId, game.customScenario)
     ?.tutorialSteps;
@@ -202,38 +202,33 @@ export default function GridStatus({
           })
         }
       >
-        <span className="gridStatusCurrent">
+        <span
+          className="gridStatusGauge"
+          data-moving={paused ? undefined : true}
+        >
+          <GridGaugeReading
+            kind="supply"
+            label="Supply"
+            text={supply}
+            ratio={ceilingW > 0 ? Math.max(0, now.supplyW / ceilingW) : 0}
+          />
+          <GridGaugeReading
+            kind="demand"
+            label="Demand"
+            text={demand}
+            ratio={ceilingW > 0 ? Math.max(0, now.demandW / ceilingW) : 0}
+          />
+        </span>
+        <span className="gridStatusSummary">
           <span className="gridStatusNow">
-            <span className="gridStatusQualifier">NOW</span>{" "}
             <Power
               text={health.watts === 0 ? "0MW" : formatWatts(health.watts)}
             />{" "}
             {health.state === "blackout" ? "short" : "reserve"}
             {health.state === "low-reserve" && " · Low"}
           </span>
-          <span
-            className="gridStatusGauge"
-            data-moving={paused ? undefined : true}
-          >
-            <GridGaugeReading
-              kind="supply"
-              label="Supply"
-              text={supply}
-              ratio={ceilingW > 0 ? Math.max(0, now.supplyW / ceilingW) : 0}
-            />
-            <GridGaugeReading
-              kind="demand"
-              label="Demand"
-              text={demand}
-              ratio={ceilingW > 0 ? Math.max(0, now.demandW / ceilingW) : 0}
-            />
-          </span>
+          {future && <span className="gridStatusFuture">{future}</span>}
         </span>
-        {future && (
-          <span className="gridStatusFuture">
-            <span className="gridStatusQualifier">FUTURE</span> {future}
-          </span>
-        )}
       </button>
       <span className="srOnly" aria-live="polite">
         {future ? `Future supply warning. ${future}.` : ""}

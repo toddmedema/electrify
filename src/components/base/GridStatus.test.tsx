@@ -108,7 +108,7 @@ it("names the first month below the reliability threshold", () => {
   );
   expect(
     screen.getByRole("button", { name: /^Current grid status/ }),
-  ).toHaveTextContent(`Shortage: Jul ${game.startingYear}`);
+  ).toHaveTextContent(`Short in Jul ${game.startingYear}`);
   expect(readProjection).toHaveBeenCalledWith(game, now, "top-bar");
   fireEvent.click(screen.getByRole("button", { name: /^Current grid status/ }));
   expect(props.onEvidence).toHaveBeenCalledWith({

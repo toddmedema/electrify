@@ -6,8 +6,8 @@ import { reviewScreenshot } from "./review-screenshot";
 async function checkPhoneLayout(page: Page, status: Locator) {
   const gauge = status.locator(".gridStatusGauge");
   const reserve = status.locator(".gridStatusNow");
-  expect((await gauge.boundingBox())!.x).toBeGreaterThanOrEqual(
-    (await reserve.boundingBox())!.x + (await reserve.boundingBox())!.width,
+  expect((await reserve.boundingBox())!.x).toBeGreaterThanOrEqual(
+    (await gauge.boundingBox())!.x + (await gauge.boundingBox())!.width,
   );
   // A future shortage must not tint a healthy present-day meter amber.
   await expect(status.locator(".gridStatusFuture")).toBeVisible();
@@ -58,7 +58,7 @@ for (const theme of ["dark"] as const) {
       name: /^Current grid status: NOW/,
     });
     await expect(status).toBeVisible();
-    await expect(status).toContainText(/NOW.*\d.*MW.*reserve/);
+    await expect(status).toContainText(/Supply.*Demand.*\d.*MW.*reserve/);
     await expect(status).toHaveAccessibleName(/Open Lowest reserve/);
     const power = status.locator(".gridStatusNow .gridStatusPower");
     await expect(power).toBeVisible();

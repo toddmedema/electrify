@@ -2302,9 +2302,7 @@ test("TV saved display preferences style direct scenario links before play", asy
   await expect(page.locator("#appbar:visible")).toBeVisible();
   const warning = page.locator(".gridHealth.statusWarning");
   await expect(warning).toBeVisible();
-  await expect(warning.locator(".gridStatusFuture")).toContainText(
-    "FUTURE Shortage:",
-  );
+  await expect(warning.locator(".gridStatusFuture")).toContainText("Short in");
   expect(
     await foregroundContrast(warning.locator(".gridStatusButton")),
     "actionable supply warning text keeps contrast on its amber surface",

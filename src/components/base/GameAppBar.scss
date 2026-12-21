@@ -274,10 +274,9 @@ html[data-couch-seat] #appbar #topbar {
   }
   .gridStatusButton {
     display: flex;
-    flex-direction: column;
-    align-items: flex-start;
-    justify-content: center;
-    gap: 4px;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 2px 12px;
     min-height: 40px;
     min-width: 0;
     padding: 4px 0;
@@ -301,12 +300,11 @@ html[data-couch-seat] #appbar #topbar {
   }
 }
 
-.gridStatusCurrent {
+.gridStatusSummary {
   display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 2px 12px;
-  min-inline-size: 0;
+  flex-direction: column;
+  align-items: flex-start;
+  line-height: 1.15;
 }
 
 .gridStatusGauge {
@@ -341,7 +339,7 @@ html[data-couch-seat] #appbar #topbar {
 }
 
 .gridStatusGaugeFill-supply {
-  background: var(--delta-good);
+  background: var(--font-color-primary);
 }
 
 :is(.gridHealth-low-reserve, .gridHealth-at-limit) .gridStatusGaugeFill-supply {
@@ -366,50 +364,14 @@ html[data-couch-seat] #appbar #topbar {
   color: var(--font-color-primary);
 
   .gridStatusButton {
-    flex-direction: row;
     flex-wrap: nowrap;
-    align-items: center;
-    gap: 4px;
     padding-inline: 4px;
     white-space: nowrap;
   }
 
   --grid-track: clamp(56px, calc(30vw - 328px), 104px);
-  .gridStatusCurrent {
-    flex-wrap: nowrap;
-  }
-}
-// At the tight desktop breakpoint the warning goes below the readout, giving
-// the mission and speed controls room to stay alongside it.
-@container appbar (max-width: 83rem) {
-  #appbar.appbarSingleRow
-    .gameStatusBar
-    .gridHealth
-    .gridStatusButton:has(.gridStatusFuture) {
-    display: grid;
-    grid-template-areas: "now gauge" "future gauge";
-    gap: 1px 12px;
-    .gridStatusCurrent {
-      display: contents;
-    }
-    .gridStatusNow {
-      grid-area: now;
-    }
-    .gridStatusFuture {
-      grid-area: future;
-      justify-self: start;
-    }
-    .gridStatusGauge {
-      grid-area: gauge;
-    }
-  }
 }
 
-.gridStatusQualifier {
-  font-size: 0.75em;
-  font-weight: 600;
-  letter-spacing: 0.04em;
-}
 .gridStatusPower {
   font-variant-numeric: tabular-nums;
   font-weight: 600;
@@ -421,6 +383,14 @@ html[data-couch-seat] #appbar #topbar {
 }
 .gridStatusNow {
   white-space: nowrap;
+
+  .gridStatusPower {
+    font-size: 1.25em;
+    font-weight: 700;
+  }
+  &:only-child .gridStatusPower {
+    display: block;
+  }
 }
 .gridStatusFuture {
   color: var(--warning-on-fill);
@@ -439,13 +409,10 @@ html[data-couch-seat] #appbar #topbar {
     padding-inline: max(16px, env(safe-area-inset-left))
       max(16px, env(safe-area-inset-right));
     justify-content: flex-start;
-    .gridStatusCurrent {
-      width: 100%;
-      column-gap: 8px;
-      --grid-track: clamp(64px, calc(15vw + 10px), 72px);
-      .gridStatusGauge {
-        column-gap: 4px;
-      }
+    .gridStatusGauge {
+      flex: 1 0 auto;
+      --grid-track: minmax(64px, 1fr);
+      column-gap: 4px;
     }
 
     .gridStatusButton {
@@ -454,7 +421,7 @@ html[data-couch-seat] #appbar #topbar {
       white-space: normal;
       // Reserve room for the map and chart below a two-line gauge plus warning.
       padding-block: 0;
-      gap: 2px;
+
       .gridStatusFuture {
         padding-block: 0;
       }

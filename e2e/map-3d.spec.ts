@@ -897,7 +897,7 @@ for (const theme of ["dark"] as const) {
       capital.getByText("Burlington", { exact: true }),
     ).toBeInViewport({ ratio: 1 });
     await expect(page.locator(".gridStatusButton:visible")).toContainText(
-      /NOW.*[kMGT]?W/,
+      /Supply.*Demand.*\d[kMGT]?W (reserve|short)/,
     );
     await reviewScreenshot(map, {
       path: info.outputPath(`map-3d-${theme}.png`),

@@ -152,9 +152,9 @@ async function expectWideHeaderRow(page: Page, alert: string, risk?: string) {
   await expect(events).toHaveAccessibleDescription(new RegExp("^" + alert));
   if (risk) await expect(events.getByText(risk, { exact: true })).toBeVisible();
   const status = toolbar.getByRole("button", { name: /^Current grid status:/ });
-  const now = toolbar.getByText(/^NOW /);
+  const now = toolbar.locator(".gridStatusNow");
   const gauge = toolbar.locator(".gridStatusGauge");
-  const future = toolbar.getByText(/^FUTURE /);
+  const future = toolbar.locator(".gridStatusFuture");
   const row = [
     toolbar.locator(".gameStatusValue").first(),
     toolbar.getByLabel(/^Next month profit forecast /),
@@ -174,8 +174,6 @@ async function expectWideHeaderRow(page: Page, alert: string, risk?: string) {
     }
     await expectGoalBelowTime(term, "Acquire utilities (0/3)");
     await expectHeaderGoal(page);
-    // The grid stays on the toolbar row. Its warning stacks below NOW
-    // beside the gauge when the full inline readout would crowd the tools.
     const grid = (await status.boundingBox())!;
     for (const reading of [now, gauge, future]) {
       await expect(reading).toBeInViewport({ ratio: 1 });
@@ -188,13 +186,9 @@ async function expectWideHeaderRow(page: Page, alert: string, risk?: string) {
     const present = (await now.boundingBox())!;
     const bars = (await gauge.boundingBox())!;
     const warning = (await future.boundingBox())!;
-    expect(present.x + present.width).toBeLessThanOrEqual(bars.x);
-    if (width <= 1321) {
-      expect(warning.y).toBeGreaterThanOrEqual(present.y + present.height);
-      expect(warning.x + warning.width).toBeLessThanOrEqual(bars.x);
-    } else {
-      expect(warning.x).toBeGreaterThanOrEqual(bars.x + bars.width);
-    }
+    expect(bars.x + bars.width).toBeLessThanOrEqual(present.x);
+    expect(warning.y).toBeGreaterThanOrEqual(present.y + present.height);
+    expect(warning.x).toBe(present.x);
     const middle = boxes[0].y + boxes[0].height / 2;
     for (const [index, box] of boxes.entries()) {
       expect(box.y).toBeLessThan(middle);
@@ -309,15 +303,15 @@ for (const theme of ["dark"] as const) {
     await page.getByRole("button", { name: "Continue", exact: true }).click();
     const grid = page.locator(".gridHealth:visible");
     const risk = grid.getByRole("button", {
-      name: /^Current grid status: NOW.*FUTURE Shortage:/,
+      name: /^Current grid status: NOW.*FUTURE Short in/,
     });
     await expect(risk).toBeVisible({ timeout: 30_000 });
     await expect(grid).toHaveClass(/gridHealth-low-reserve/);
-    await expect(risk).toContainText(/NOW.*reserve.*Low.*FUTURE Shortage:/);
+    await expect(risk).toContainText(/Supply.*Demand.*reserve.*Low.*Short in/);
     await expect(
       page
         .locator(".missionRiskButton:visible")
-        .filter({ hasText: "Shortage:" }),
+        .filter({ hasText: /Shortage:|Short in/ }),
     ).toHaveCount(0);
     expect(await risk.evaluate((el) => el.scrollWidth <= el.clientWidth)).toBe(
       true,
@@ -389,7 +383,7 @@ for (const theme of ["dark"] as const) {
     });
     await page.reload();
     await page.getByRole("button", { name: "Continue", exact: true }).click();
-    await expect(grid.getByText(/^FUTURE Short at/)).toBeVisible();
+    await expect(grid.getByText(/^Short at/)).toBeVisible();
     if (info.project.name === "desktop-chromium") {
       await expectWideHeaderRow(
         page,
