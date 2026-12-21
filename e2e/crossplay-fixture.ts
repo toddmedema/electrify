@@ -638,6 +638,8 @@ export function crossplayFixture() {
   const steamUsers = new Map<string, string>();
   const usedTickets = new Set<string>();
   const fixtureStarted = Date.now();
+  // Record score requests at initiation, including those still in flight at a mode change.
+  const scoreRequests: { operation: string; page: Page }[] = [];
   const operations: {
     operation: string;
     page?: Page;
@@ -917,6 +919,8 @@ export function crossplayFixture() {
     origin?: string,
   ) {
     const started = Date.now();
+    if (operation === "scores/read" || operation === "scores/submit")
+      scoreRequests.push({ operation, page });
     const result = { status: 500, body: {} as RequestData };
     const headers: Record<string, string | undefined> = {
       origin,
@@ -1013,6 +1017,7 @@ export function crossplayFixture() {
 
   return {
     operations,
+    scoreRequests,
     elapsedMs: () => Date.now() - fixtureStarted,
     hostSeat: (page: Page) => rooms.get(roomId(page) ?? "")?.hostId,
     // Compile outside the running campaign so the fixture cannot stall its lease clock.

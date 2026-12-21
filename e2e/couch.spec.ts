@@ -255,8 +255,8 @@ test("TV controllers join, pick separate logos and start in a different region",
   await couch.input({ "101": ["confirm"] });
   await expect(location).toHaveText("Helsinki (Helsingfors), Finland");
   await expect(location).toBeFocused();
-  await customMode(page).click();
-  await expect(customMode(page)).toHaveAttribute("aria-pressed", "true");
+  const standard = page.getByRole("button", { name: "Standard", exact: true });
+  await expect(standard).toHaveAttribute("aria-pressed", "true");
   const difficulty = page.getByRole("combobox", {
     name: "Difficulty",
     exact: true,
@@ -268,6 +268,14 @@ test("TV controllers join, pick separate logos and start in a different region",
   await expect(medium).toBeVisible();
   await findWithController(couch, page, medium);
   await couch.input({ "101": ["confirm"] });
+  await expect(difficulty).toHaveText("Medium");
+
+  await couch.input({ "101": ["down"] });
+  await expect(standard).toBeFocused();
+  await couch.input({ "101": ["right"] });
+  await expect(customMode(page)).toBeFocused();
+  await couch.input({ "101": ["confirm"] });
+  await expect(customMode(page)).toHaveAttribute("aria-pressed", "true");
   await expect(difficulty).toHaveText("Medium");
 
   for (const name of ["Starting year", "Duration", "Ownership", "Carbon fee"]) {

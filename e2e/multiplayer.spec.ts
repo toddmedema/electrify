@@ -99,6 +99,7 @@ test.afterEach(async ({ browser }) => {
 
 class V2Campaign {
   readonly fixture = crossplayFixture();
+  customStartIndex = 0;
   readonly players: Page[] = [];
   readonly errors: string[] = [];
   readonly modRequests: ModRequest[][] = [];
@@ -369,6 +370,7 @@ class V2Campaign {
 
   async start(host = this.players[0]) {
     // These journeys begin with operating facilities and the usual speed vote.
+    this.customStartIndex = this.fixture.scoreRequests.length;
     await setupMode(host, "Custom").click();
     await startingGridChoice(host, "blend").click();
     await Promise.all(
@@ -1377,12 +1379,14 @@ test("co-op forecasts both companies and reports a team win without a leaderboar
   await expect(
     host.getByRole("region", { name: "Co-op high scores" }),
   ).toHaveCount(0);
+  const { scoreRequests } = campaign.fixture;
+  const standardRequests = scoreRequests.slice(0, campaign.customStartIndex);
+  for (const player of [host, guest])
+    expect(standardRequests.some(({ page }) => page === player)).toBe(true);
   expect(
-    campaign.fixture.operations.filter(
-      ({ operation }) =>
-        operation === "scores/read" || operation === "scores/submit",
-    ),
+    scoreRequests.filter(({ operation }) => operation === "scores/submit"),
   ).toHaveLength(0);
+  expect(scoreRequests.slice(campaign.customStartIndex)).toHaveLength(0);
   expect(campaign.errors).toEqual([]);
 });
 
