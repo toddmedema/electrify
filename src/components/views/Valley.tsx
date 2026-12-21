@@ -9,6 +9,25 @@ export function solarTilt(phase: number) {
   return -0.43 * Math.cos(phase) * daylight * daylight * (3 - 2 * daylight);
 }
 
+export function valleyForeground(right: number) {
+  const narrow = right < 760;
+  const span = Math.min(590, right * 0.94);
+  const center = right / 2;
+  const bankTop = 627;
+  const racks = [];
+  for (let row = 0; row < (narrow ? 1 : 2); row++) {
+    const y = narrow ? 568 : 605 + row * 77;
+    const panels = narrow
+      ? 1
+      : Math.min(3, Math.floor((right / 2 - 195) / 114));
+    for (let i = 0; i < panels; i++) {
+      const x = right - 62 - i * 114 - row * 38;
+      racks.push({ x, footY: y + 51, scale: 1 });
+    }
+  }
+  return { narrow, span, center, racks, bankTop };
+}
+
 // Generate in scene order once so skipping hidden objects never shifts the seed.
 function createLandscape() {
   let seed = 741;
@@ -144,7 +163,7 @@ function paint(c: CanvasRenderingContext2D, t: number) {
   }
   c.setTransform(Math.max(w / 1280, h / 760), 0, 0, h / 720, 0, 0);
   const right = Math.min(1280, w / c.getTransform().a);
-  const narrow = right < 760;
+  const { narrow, span, center, racks, bankTop } = valleyForeground(right);
   const horizon = tone(0x5767a8, 0xfef8dc, 0xffce82);
   rect(
     gradient(
@@ -419,8 +438,8 @@ function paint(c: CanvasRenderingContext2D, t: number) {
   glow(trainX, 543, 32, "#ffe69aaa");
   // Leave the channel between the banks open to the reservoir.
   const bank = right / 2 - Math.min(185, right * 0.28);
-  rect(steel, 0, 627, bank, 165);
-  rect(steel, right - bank, 627, bank, 165);
+  rect(steel, 0, bankTop, bank, 165);
+  rect(steel, right - bank, bankTop, bank, 165);
   const foreground = tone(0x101931, 0x285150, 0x262445);
   for (const h of scene.front) hill(h, foreground);
   const pine = tone(0x070f22, 0x153849, 0x211a39);
@@ -431,8 +450,7 @@ function paint(c: CanvasRenderingContext2D, t: number) {
   // structure below the railway on phones, where the scene is cropped on the right.
   function hydroDam() {
     c.save();
-    const span = Math.min(590, right * 0.94);
-    c.translate(right / 2, narrow ? 610 : 582);
+    c.translate(center, narrow ? 610 : 582);
     c.scale(span / 600, narrow ? 0.8 : 1);
     const concrete = tone(0x374769, 0x91adb5, 0x837a8b);
     const edge = tone(0x7685a5, 0xf6edcf, 0xffc49b);
@@ -599,27 +617,21 @@ function paint(c: CanvasRenderingContext2D, t: number) {
   const reflection = tone(0x495a94, 0x92defe, 0xffa489);
   const rim = tone(0x7c8fb3, 0xebfbff, 0xffe0b9);
   const post = tone(0x516683, 0x67899e, 0xd59780);
-  for (let row = 0; row < (narrow ? 1 : 2); row++) {
-    const y = narrow ? 568 : 605 + row * 77;
-    const panels = narrow
-      ? 1
-      : Math.min(3, Math.floor((right / 2 - 195) / 114));
-    for (let i = 0; i < panels; i++) {
-      const x = right - 62 - i * 114 - row * 38;
-      rect(post, x - 4, y, 8, 51);
-      line(post, 4, x - 16, y + 50, x, y + 27, x + 16, y + 50);
-      line(post, 4, x - 19, y + 10, x, y + 29, x + 19, y + 10);
-      c.save();
-      c.translate(x, y);
-      c.transform(cos(tilt), sin(tilt), -0.32, 0.88, 0, 0);
-      rect(steel, -49, -18, 98, 42);
-      rect(rim, -49, -20, 98, 41);
-      rect(gradient(-19, 20, reflection, glass, steel), -47, -18, 94, 37);
-      c.globalAlpha = 0.64;
-      for (let j = -2; j <= 2; j++) line(rim, 1, j * 16, -18, j * 16, 19);
-      for (const yCell of [-6, 6]) line(rim, 1, -47, yCell, 47, yCell);
-      c.restore();
-    }
+  for (const { x, footY } of racks) {
+    const y = footY - 51;
+    rect(post, x - 4, y, 8, 51);
+    line(post, 4, x - 16, y + 50, x, y + 27, x + 16, y + 50);
+    line(post, 4, x - 19, y + 10, x, y + 29, x + 19, y + 10);
+    c.save();
+    c.translate(x, y);
+    c.transform(cos(tilt), sin(tilt), -0.32, 0.88, 0, 0);
+    rect(steel, -49, -18, 98, 42);
+    rect(rim, -49, -20, 98, 41);
+    rect(gradient(-19, 20, reflection, glass, steel), -47, -18, 94, 37);
+    c.globalAlpha = 0.64;
+    for (let j = -2; j <= 2; j++) line(rim, 1, j * 16, -18, j * 16, 19);
+    for (const yCell of [-6, 6]) line(rim, 1, -47, yCell, 47, yCell);
+    c.restore();
   }
   c.resetTransform();
 }
