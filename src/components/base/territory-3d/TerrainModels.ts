@@ -1,11 +1,10 @@
 import { scorchTerrainMesh } from "./TerrainWeatherMaterials";
 import type { RegionalGroundClimate } from "../../../data/RegionalGeography";
 import type { TerrainType } from "../../../Types";
-import { HEX_NEIGHBORS } from "../TerritoryHexGeometry";
 import { contactShadowPart } from "./ContactShadows";
 import { buildFarms } from "./FarmModels";
 import { getForestModel } from "./ForestModels";
-import { buildHillRelief } from "./HillModels";
+import { buildHillRelief, HILL_GRID_PAD_WIDTH } from "./HillModels";
 import { MeshBuilder } from "./MeshBuilder";
 import { buildMountainRelief, mountainProfile } from "./MountainModels";
 import { GROUND_PALETTES, PALETTE, rgb } from "./Palette";
@@ -25,6 +24,7 @@ import { WATERSHED_BANK_DEPTH } from "./WaterSurface";
 type GroundPoint = readonly [number, number];
 
 const CLEAR_WIDTHS = [0.55, 0.65, 0.8, 1.2] as const;
+const HILL_CLEAR_WIDTHS = [0.2, 0.4, HILL_GRID_PAD_WIDTH, ...CLEAR_WIDTHS];
 const FARM_CLEAR_WIDTHS = [0, 0.26, ...CLEAR_WIDTHS];
 const DEPTH = 0.055;
 const RIVER_PORT_HALF_WIDTH = 0.145;
@@ -232,6 +232,7 @@ function hillFace(
   builder: GroundBuilder,
   face: readonly Vec3[],
   clear: number,
+  supportY: number,
 ) {
   if (!face.some((point) => point[1] > 1e-9)) return;
   if (!clear) {
@@ -243,13 +244,12 @@ function hillFace(
     clip(clip(poly, axis, -clear, -1, false), axis, clear, 1, false),
     clip(poly, axis, clear, 1, true),
   ];
-  strips(face, 0).forEach((column, x) => {
+  strips(face, 0).forEach((column) => {
     if (column.length < 3) return;
-    strips(column, 2).forEach((strip, z) => {
-      if (x === 1 && z === 1) return;
+    strips(column, 2).forEach((strip) => {
       const graded = strip.map(([px, y, pz]): Vec3 => [
         px,
-        Math.max(Math.abs(px), Math.abs(pz)) <= clear + 1e-9 ? 0 : y,
+        Math.max(Math.abs(px), Math.abs(pz)) <= clear + 1e-9 ? supportY : y,
         pz,
       ]);
       if (graded.some((p) => p[1] > 0)) surface(builder, graded, builder.turf);
@@ -1121,7 +1121,6 @@ function build(
   const water = new MeshBuilder();
   const contacts = detailedFarms ? new MeshBuilder() : undefined;
   let supportY: number | undefined;
-  let flatBuildPad: readonly Vec3[] | undefined;
   let slopeNormal: ((x: number, z: number) => Vec3 | undefined) | undefined;
   const sharedFloor =
     terrain === "mountain" || terrain === "hills" || terrain === "city"
@@ -1162,38 +1161,23 @@ function build(
       break;
     }
     case "hills": {
-      supportY = 0;
-      // The wider square cut intersects diagonal edges. A hexagonal pad
-      // clears the structure radius and retains the neighboring slope.
-      const joined =
-        hillSite &&
-        HEX_NEIGHBORS.some(([dq, dr]) => {
-          const neighbor = hillSite.terrainAt.get(
-            `${hillSite.q + dq},${hillSite.r + dr}`,
-          );
-          return neighbor === "hills" || neighbor === "mountain";
-        });
-      const hexPad = clear > 0.325 && joined ? Math.min(clear, 0.49) : 0;
-      if (clear)
-        flatBuildPad = hexPad
-          ? HEX.map(([x, z]): Vec3 => [
-              2 * hexPad * x,
-              0,
-              2 * hexPad * z,
-            ]).reverse()
-          : [
-              [-clear, 0, -clear],
-              [-clear, 0, clear],
-              [clear, 0, clear],
-              [clear, 0, -clear],
-            ];
-      slopeNormal = buildHillRelief(
-        (face) => hillFace(relief, face, hexPad ? 0 : clear),
+      const radius = (HILL_CLEAR_WIDTHS[bucket] ?? 0) / 2;
+      // Follow the grid where the pad lines up with a ring. Wide squares
+      // would cross the diagonal tile boundaries, so terrace those too.
+      const hexPad =
+        radius === HILL_GRID_PAD_WIDTH / 2 || radius > 0.325
+          ? Math.min(radius, 0.46)
+          : 0;
+      const squarePad = hexPad ? 0 : radius;
+      const hill = buildHillRelief(
+        (face, elevation) => hillFace(relief, face, squarePad, elevation),
         hillSite,
         variant,
         hexPad,
-        hexPad ? 0 : clear,
+        squarePad,
       );
+      slopeNormal = hill.normal;
+      supportY = hill.supportY;
       break;
     }
     case "city":
@@ -1283,7 +1267,6 @@ function build(
     footprint: 1,
     height,
     ...(supportY !== undefined && { supportY }),
-    ...(flatBuildPad && { flatBuildPad }),
   };
 }
 
@@ -1325,7 +1308,13 @@ export function getTerrainModel(
   const bucket =
     requested > 0.8 ? 3 : requested > 0.65 ? 2 : requested > 0.55 ? 1 : 0;
   if (terrain === "hills") {
-    const profile = requested > 0 ? bucket : -1;
+    const profile =
+      requested > 0
+        ? HILL_CLEAR_WIDTHS.findIndex(
+            (width, i) =>
+              requested <= width || i === HILL_CLEAR_WIDTHS.length - 1,
+          )
+        : -1;
     const site = options?.hillSite;
     let model: MapModel;
     if (site) {
@@ -1340,14 +1329,9 @@ export function getTerrainModel(
         build(climate, cache, "hills", profile, 0, 0, 0, 0, site);
       models.set(key, model);
     } else {
-      model = cache.models.hills[variant * 5 + profile + 1] ??= build(
-        climate,
-        cache,
-        "hills",
-        profile,
-        0,
-        variant,
-      );
+      model = cache.models.hills[
+        variant * (HILL_CLEAR_WIDTHS.length + 1) + profile + 1
+      ] ??= build(climate, cache, "hills", profile, 0, variant);
     }
     return scorched ? scorchedRelief(model) : model;
   }

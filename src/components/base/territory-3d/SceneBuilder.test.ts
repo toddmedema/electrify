@@ -801,10 +801,13 @@ test("keeps a battery contact shadow in the flat build pad of a cleared hill", (
     "high",
   );
   const hill = getTerrainModel("hills", { footprint: battery.footprint });
-  expect(surfaceHeight(hill, 0, 0)).toBe(0);
+  expect(surfaceHeight(hill, 0, 0)).toBeGreaterThan(0);
   const contact = facilityContactModel(battery, hill);
   expect(contact).toBeDefined();
-  expect(surfaceHeight(contact!, 0, 0)).toBeCloseTo(0.0035, 5);
+  expect(surfaceHeight(contact!, 0, 0)).toBeCloseTo(
+    surfaceHeight(hill, 0, 0) + 0.0035,
+    5,
+  );
 });
 
 test("repaints cached hills when a view changes ground climate", () => {
@@ -982,6 +985,38 @@ test("scatters the four farm layouts across open plains consistently on scene re
   expect(layouts(views.slice(1))).toEqual(original.slice(1));
   for (const [i, site] of views.entries())
     expect(layouts([site])[0]).toBe(original[i]);
+});
+
+test("a pylon sits on the ridge and leaves the nearby slope intact", () => {
+  const hill = {
+    ...view(),
+    tile: { ...view().tile, terrain: "hills" as const },
+  };
+  const tiles = [hill.tile, { ...view(1).tile, terrain: "hills" as const }];
+  const builder = new SceneBuilder({
+    terrain: getTerrainModel,
+    structure: getStructureModel,
+  });
+  const [natural] = builder.build(
+    [{ ...hill, developed: false }],
+    tiles,
+    [],
+    0,
+    "run",
+  );
+  const [graded, tower] = builder.build([hill], tiles, [], 1, "run");
+  expect(tower.position[1]).toBeCloseTo(surfaceHeight(natural.model, 0, 0), 5);
+  for (const x of [-0.057, 0.057])
+    for (const z of [-0.037, 0.037])
+      expect(surfaceHeight(graded.model, x, z)).toBeCloseTo(
+        tower.position[1],
+        5,
+      );
+  for (const x of [-0.25, 0.25])
+    expect(surfaceHeight(graded.model, x, 0)).toBeCloseTo(
+      surfaceHeight(natural.model, x, 0),
+      5,
+    );
 });
 
 test("hill slopes use neighboring terrain even outside the rendered view", () => {

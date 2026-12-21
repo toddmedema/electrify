@@ -3,6 +3,7 @@ import type { TerrainType } from "../../../Types";
 import { HEX_NEIGHBORS, waterPorts } from "../TerritoryHexGeometry";
 import { GROUND_RADIUS, tilePosition3D } from "./Projection";
 import { GROUND_PALETTES, PALETTE } from "./Palette";
+import { getStructureModel } from "./StructureModels";
 import { surfaceHeight } from "./SurfaceHeight";
 import { getTerrainModel } from "./TerrainModels";
 import type { MapMesh, MapModel, ModelPart, Vec3 } from "./Types";
@@ -387,7 +388,6 @@ it("flattens only decorative farm props on Low without changing the crop floor",
       expect(low.parts[0]).toEqual(canonical.parts[0]);
       expect(low.height).toBe(0);
       expect(low.footprint).toBe(canonical.footprint);
-      expect(low.flatBuildPad).toBe(canonical.flatBuildPad);
       expect(low.terminals).toEqual(canonical.terminals);
       expect(low.key).not.toBe(canonical.key);
       expect(low.key).not.toBe(high.key);
@@ -736,6 +736,17 @@ it("climbs continuously from the foothill into the mountain slope", () => {
   }
 });
 
+it("blends the ground around a small oil plant without a steep lip", () => {
+  const footprint = getStructureModel("oil", [], "small").footprint;
+  const hill = getTerrainModel("hills", { footprint });
+  const { normals } = hill.parts[1].mesh;
+  // A 45-degree bank already reads as a cliff on these rolling hills.
+  const up = normals.filter((_, i) => i % 3 === 1);
+  expect(Math.min(...up)).toBeGreaterThan(Math.SQRT1_2);
+  for (const x of [-footprint / 2, footprint / 2])
+    expect(surfaceHeight(hill, x, 0)).toBeCloseTo(hill.supportY!, 6);
+});
+
 it("samples different stretches of the ridge and levels only the occupied site", () => {
   const terrainAt = new Map<string, TerrainType>([
     ["0,0", "hills"],
@@ -747,7 +758,10 @@ it("samples different stretches of the ridge and levels only the occupied site",
     const natural = getTerrainModel("hills", { hillSite });
     const graded = getTerrainModel("hills", { hillSite, footprint: 0.6 });
     expect(surfaceHeight(natural, 0, 0)).toBeGreaterThan(0.08);
-    expect(surfaceHeight(graded, 0, 0)).toBe(0);
+    expect(surfaceHeight(graded, 0, 0)).toBeCloseTo(
+      surfaceHeight(natural, 0, 0),
+      5,
+    );
     return natural.height;
   });
   expect(new Set(crests).size).toBe(3);
