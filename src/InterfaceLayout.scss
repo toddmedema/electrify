@@ -93,6 +93,10 @@ html[data-interface-scale]:not([data-interface-scale="1"]) {
   .purchaseReviewContent .decisionImpact {
     padding-inline: 1rem;
   }
+  .purchaseReviewContent
+    > :is(.buildPaymentComparison, .projectFundingForecast) {
+    margin-inline: 1rem;
+  }
 }
 
 // Shared enlarged surfaces use the same type-derived measure, from setup through the final decision.
@@ -131,8 +135,12 @@ html[data-interface-scale]:not([data-interface-scale="1"]) {
   .MuiDialog-paper {
     margin: 1rem;
   }
+  // Keep both edges aligned with the dialog content as text grows.
+  .MuiDialogTitle-root {
+    padding-inline: 1rem;
+  }
   .MuiDialogActions-root {
-    padding: 0.75rem;
+    padding: 0.75rem 1rem;
   }
   :is(.MuiMenuItem-root, .MuiTab-root) {
     white-space: normal;
