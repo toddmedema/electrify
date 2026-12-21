@@ -290,6 +290,67 @@ html[data-couch-seat] #appbar #topbar {
   }
 }
 
+.gridStatusCurrent {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 8px;
+  min-inline-size: 0;
+}
+
+.gridStatusGauge {
+  display: grid;
+  grid-template-columns: max-content minmax(24px, 1fr) 7.5ch;
+  align-items: center;
+  gap: 1px 4px;
+  flex: 1 1 auto;
+  white-space: nowrap;
+  font-size: 0.875em;
+  line-height: 1.15;
+  color: var(--font-color-primary);
+
+  .gridStatusPower {
+    text-align: end;
+  }
+
+  @media (min-width: 700px) {
+    min-inline-size: 9rem;
+  }
+}
+
+.gridStatusGaugeTrack {
+  block-size: 6px;
+  inline-size: 100%;
+  border-radius: 2px;
+  overflow: hidden;
+  background: color-mix(in srgb, currentColor 18%, transparent);
+}
+
+.gridStatusGaugeFill {
+  display: block;
+  block-size: 100%;
+  transform-origin: left center;
+  background: var(--font-color-faded);
+}
+
+.gridStatusGaugeFill-supply {
+  background: var(--delta-good);
+}
+
+:is(.gridHealth-low-reserve, .gridHealth-at-limit) .gridStatusGaugeFill-supply {
+  background: var(--warning-on-fill);
+}
+
+.gridHealth-blackout .gridStatusGaugeFill-supply {
+  background: var(--blackout-on-tint);
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .gridStatusGauge[data-moving="true"] .gridStatusGaugeFill {
+    transition: transform 120ms ease-out;
+  }
+}
+
 #appbar.appbarSingleRow .gameStatusBar .gridHealth {
   flex: none;
   padding-inline: 0;
@@ -329,6 +390,18 @@ html[data-couch-seat] #appbar #topbar {
     background: color-mix(in srgb, var(--warning-fill) 45%, var(--bg-primary));
   }
 }
+// At the tight desktop breakpoint the warning goes below the readout, giving
+// the mission and speed controls room to stay alongside it.
+@container appbar (max-width: 83rem) {
+  #appbar.appbarSingleRow
+    .gameStatusBar
+    .gridHealth
+    .gridStatusButton:has(.gridStatusFuture) {
+    flex-direction: column;
+    align-items: flex-start;
+  }
+}
+
 .gridStatusQualifier {
   font-size: 0.75em;
   font-weight: 600;
@@ -357,6 +430,10 @@ html[data-couch-seat] #appbar #topbar {
     padding-inline: max(16px, env(safe-area-inset-left))
       max(16px, env(safe-area-inset-right));
     justify-content: flex-start;
+    .gridStatusCurrent {
+      width: 100%;
+    }
+
     .gridStatusButton {
       width: 100%;
       min-height: 44px;
@@ -385,7 +462,7 @@ html[data-couch-seat] #appbar #topbar {
   }
 
   // Fit a quiet calendar and the term beside grid status when there's no notice.
-  @container phone-appbar (min-width: 22rem) {
+  @container phone-appbar (min-width: 23.5rem) {
     #appbar .gameStatusBar:has(.missionSummary):not(:has(.missionRiskButton)) {
       display: grid;
       grid-template-columns: minmax(0, 1fr) auto;

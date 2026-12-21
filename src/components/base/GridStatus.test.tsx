@@ -1,10 +1,10 @@
-import { fireEvent, render, screen } from "@testing-library/react";
+import { fireEvent, render, renderHook, screen } from "@testing-library/react";
 import { ThemeProvider } from "@mui/material/styles";
 import { createAppTheme } from "../../Theme";
 import { createGame } from "../../testing/Simulator";
 import { getDateFromMinute } from "../../helpers/DateTime";
 import { selectProjection } from "../../helpers/Projection";
-import GridStatus from "./GridStatus";
+import GridStatus, { useGridGaugeCeiling } from "./GridStatus";
 import {
   projectionReady,
   readProjection,
@@ -72,7 +72,7 @@ it("names a later shortfall on the reserve control and opens Lowest reserve", ()
     </ThemeProvider>,
   );
   const status = screen.getByRole("button", {
-    name: /Current grid status: NOW .* reserve\. FUTURE Short at 6:45 PM\. Open Lowest reserve/,
+    name: /Current grid status: NOW .* reserve\. FUTURE Short at 6:45 PM\. Supply .* Demand .* Open Lowest reserve/,
   });
   expect(status).toHaveTextContent("Short at 6:45 PM");
   fireEvent.click(status);
@@ -164,4 +164,67 @@ it("holds Lowest reserve until the tutorial reveals Insights", () => {
     card: "INSIGHTS",
     layer: "SPARE_CAPACITY",
   });
+});
+
+it("shows two separate readings without substituting their difference for reserve", () => {
+  const { props, rerender } = setup();
+  const now = { ...props.now, supplyW: 318e6, demandW: 236e6, reserveW: 192e6 };
+  rerender(<GridStatus {...props} now={now} gaugeCeilingW={400e6} />);
+  const status = screen.getByRole("button", {
+    name: /192MW reserve.*Supply 318MW.*Demand 236MW.*Open Lowest reserve/,
+  });
+  // These decorative fills must stay out of the accessibility tree.
+  // eslint-disable-next-line testing-library/no-node-access
+  const fills = status.querySelectorAll<HTMLElement>(".gridStatusGaugeFill");
+  expect(fills).toHaveLength(2);
+  expect(fills[0].style.transform).toBe("scaleX(0.795)");
+  expect(fills[1].style.transform).toBe("scaleX(0.59)");
+
+  rerender(
+    <GridStatus
+      {...props}
+      now={{ ...now, supplyW: 236e6, demandW: 318e6 }}
+      gaugeCeilingW={400e6}
+    />,
+  );
+  expect(status).toHaveAccessibleName(/82MW short.*Supply 236MW.*Demand 318MW/);
+  expect(fills[0].style.transform).toBe("scaleX(0.59)");
+  expect(fills[1].style.transform).toBe("scaleX(0.795)");
+
+  rerender(<GridStatus {...props} now={{ ...now, supplyW: 0, demandW: 0 }} />);
+  for (const fill of fills) {
+    expect(fill.style.transform).toBe("scaleX(0)");
+  }
+});
+
+it("holds the live scale and rebases against only the latest settled year", () => {
+  const game = { ...createGame({ scenarioId: 116 }), inGame: true };
+  const now = { ...game.timeline[0], supplyW: 318e6, demandW: 236e6 };
+  const { result, rerender } = renderHook(
+    ({ game, now }) => useGridGaugeCeiling(game, now),
+    { initialProps: { game, now } },
+  );
+  const initial = result.current;
+  expect(initial).toBeGreaterThan(318e6);
+  rerender({ game, now: { ...now, supplyW: 200e6 } });
+  expect(result.current).toBe(initial);
+  rerender({ game, now: { ...now, demandW: initial + 1 } });
+  const expanded = result.current;
+  expect(expanded).toBeGreaterThan(initial);
+  rerender({ game, now });
+  expect(result.current).toBe(expanded);
+
+  rerender({
+    game: {
+      ...game,
+      date: { ...game.date, monthsElapsed: 12 },
+      monthlyHistory: Array.from({ length: 13 }, (_, index) => ({
+        ...game.monthlyHistory[0],
+        peakDemandW: index === 0 ? 500e6 : index === 12 ? 900e6 : 400e6,
+      })),
+    },
+    now,
+  });
+  expect(result.current).toBeGreaterThanOrEqual(500e6);
+  expect(result.current).toBeLessThan(900e6);
 });

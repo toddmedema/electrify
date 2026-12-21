@@ -22,8 +22,26 @@ for (const theme of ["dark"] as const) {
     await expect(status).toBeVisible();
     await expect(status).toContainText(/NOW.*\d.*MW.*reserve/);
     await expect(status).toHaveAccessibleName(/Open Lowest reserve/);
-    const power = status.locator(".gridStatusPower");
+    const power = status.locator(".gridStatusNow .gridStatusPower");
     await expect(power).toBeVisible();
+    await expect(status).toHaveAccessibleName(/Supply .*W.*Demand .*W/);
+    const tracks = status.locator(".gridStatusGaugeTrack");
+    await expect(tracks).toHaveCount(2);
+    const [supply, demand] = await tracks.evaluateAll((elements) =>
+      elements.map((track) => {
+        const { width, left, height } = track.getBoundingClientRect();
+        return { width, left, height };
+      }),
+    );
+    expect(supply).toEqual(demand);
+    expect(supply.width).toBeGreaterThanOrEqual(24);
+    expect(supply.height).toBe(6);
+    expect(
+      await status
+        .locator(".gridStatusGaugeFill")
+        .first()
+        .evaluate((fill) => getComputedStyle(fill).transitionDuration),
+    ).toBe("0s");
     expect(
       await status.evaluate((el) => el.scrollWidth <= el.clientWidth),
     ).toBe(true);
@@ -68,3 +86,70 @@ for (const theme of ["dark"] as const) {
     ).toBe(JSON.stringify(["cash"]));
   });
 }
+
+test("the shared grid gauge fits larger text on a narrow screen @minimum-phone", async ({
+  page,
+}, info) => {
+  test.setTimeout(120000);
+  await page.addInitScript(() => {
+    localStorage.setItem("interfaceScale", "1.5");
+    localStorage.setItem("audioEnabled", "false");
+    Math.random = () => 0.25;
+  });
+  await page.goto("/?scenario=108");
+  await page.getByRole("button", { name: "Start game", exact: true }).click();
+  const status = page.getByRole("button", {
+    name: /^Current grid status: NOW/,
+  });
+  await expect(status).toHaveAccessibleName(/Supply .*W.*Demand .*W/);
+  await expect(page.locator("html")).toHaveAttribute(
+    "data-interface-scale",
+    "1.5",
+  );
+  await expect(page.locator("#speedChangeButtons")).toBeVisible();
+  const check = await status.evaluate((element) => {
+    const button = element.getBoundingClientRect();
+    const gauge = element
+      .querySelector(".gridStatusGauge")!
+      .getBoundingClientRect();
+    const speed = document
+      .querySelector("#speedChangeButtons")!
+      .getBoundingClientRect();
+    const mission = document
+      .querySelector(".gameStatusBar .missionSummary")!
+      .getBoundingClientRect();
+    return {
+      gaugeFits:
+        gauge.left >= button.left &&
+        gauge.right <= button.right + 0.5 &&
+        Array.from(element.querySelector(".gridStatusGauge")!.children).every(
+          (child) => child.getBoundingClientRect().right <= button.right + 0.5,
+        ),
+      buttonFits: button.left >= 0 && button.right <= window.innerWidth + 0.5,
+      speedFits: speed.left >= 0 && speed.right <= window.innerWidth + 0.5,
+      missionFits:
+        mission.left >= 0 && mission.right <= window.innerWidth + 0.5,
+    };
+  });
+  expect(check).toEqual({
+    gaugeFits: true,
+    buttonFits: true,
+    speedFits: true,
+    missionFits: true,
+  });
+  await reviewScreenshot(page.locator("#appbar"), {
+    path: info.outputPath("grid-status-enlarged.png"),
+    animations: "disabled",
+  });
+
+  const fill = status.locator(".gridStatusGaugeFill").first();
+  const speed = page.locator("#speedChangeButtons");
+  await page.emulateMedia({ reducedMotion: "no-preference" });
+  await speed.getByRole("button", { name: "slow speed", exact: true }).click();
+  await expect(fill).toHaveCSS("transition-duration", "0.12s");
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  await expect(fill).toHaveCSS("transition-duration", "0s");
+  await page.emulateMedia({ reducedMotion: "no-preference" });
+  await speed.getByRole("button", { name: "pause", exact: true }).click();
+  await expect(fill).toHaveCSS("transition-duration", "0s");
+});
