@@ -14,7 +14,7 @@ import { sampleForecastTimeline } from "./ForecastSampling";
 import {
   generateForecastTimeline,
   forecastMonthClosingTimelineAtCustomerRate,
-} from "../reducers/Game";
+} from "../engine/Forecast";
 import { GameType, MonthlyHistoryType, TickPresentFutureType } from "../Types";
 import type { ObjectiveMonthFacts } from "../data/ScenarioObjectives";
 import {

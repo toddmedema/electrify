@@ -102,7 +102,7 @@ import PolicyDemandChart, {
   PolicyDemandChartPlaceholder,
 } from "../base/PolicyDemandChart";
 import { deriveExpandedSummary } from "../../helpers/DateTime";
-import { generateForecastTimeline } from "../../reducers/Game";
+import { generateForecastTimeline } from "../../engine/Forecast";
 import { HOURS_PER_YEAR_REAL, TICKS_PER_YEAR } from "../../Constants";
 import { getSolarOutputFactor } from "../../helpers/Energy";
 import {

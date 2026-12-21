@@ -22,8 +22,8 @@ jest.mock("../data/Weather", () => ({
   initWeather: jest.fn((_location: unknown, done: () => void) => done()),
 }));
 // These worlds are stubs; opening a real fleet is covered by World.territorial.test.
-jest.mock("../reducers/Game", () => ({
-  ...jest.requireActual("../reducers/Game"),
+jest.mock("../engine/Forecast", () => ({
+  ...jest.requireActual("../engine/Forecast"),
   openStartingGrid: (grid: World["grids"][number]) => {
     delete grid.multiplayer!.buildingStartingGrid;
   },

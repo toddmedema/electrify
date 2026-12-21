@@ -9,7 +9,7 @@ import {
   openPolicyDecision,
   closePolicyDecision,
 } from "../../reducers/GameActions";
-import { previewUtilityAcquisition } from "../../reducers/Game";
+import { previewUtilityAcquisition } from "../../engine/Previews";
 import { acquisitionQuote, utilityOffer } from "../../helpers/Expansion";
 import {
   formatCount,

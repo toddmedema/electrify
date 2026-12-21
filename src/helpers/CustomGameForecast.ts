@@ -14,12 +14,8 @@ import { getScenarioLocation } from "./Locations";
 import { reliabilityThreshold } from "./ObjectiveRules";
 import { regionalStartingFleet } from "./RegionalStartingFleet";
 import { regionalFleetsForPeers } from "../data/MultiplayerRegions";
-import gameReducer, {
-  delta,
-  generateNewTimeline,
-  initGame,
-  start,
-} from "../reducers/Game";
+import gameReducer, { delta, initGame, start } from "../reducers/Game";
+import { generateNewTimeline } from "../engine/Forecast";
 import {
   DifficultyType,
   LocationType,

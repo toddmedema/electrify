@@ -1,3 +1,4 @@
+import * as Demand from "../../engine/Demand";
 import GeneratorDay from "../base/GeneratorDay";
 import { FACILITY_FUELS } from "../../data/FacilityFuels";
 import ConstructionBuildHeader from "../base/ConstructionBuildHeader";
@@ -602,7 +603,7 @@ describe("the three-year build forecast", () => {
   const callbacks = { onBack: jest.fn(), onBuildGenerator: jest.fn() };
   let timeline: jest.SpyInstance;
   beforeEach(() => {
-    timeline = jest.spyOn(GameReducer, "generateResourceForecast");
+    timeline = jest.spyOn(Demand, "generateResourceForecast");
   });
   afterEach(() => {
     // Restore quote spies even when an earlier assertion fails, so they cannot leak into

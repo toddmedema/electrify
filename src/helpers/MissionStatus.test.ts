@@ -1,3 +1,4 @@
+import * as Forecast from "../engine/Forecast";
 import { createNextState as produce } from "@reduxjs/toolkit";
 import { createGame } from "../testing/Simulator";
 import {
@@ -459,7 +460,7 @@ test("immutable tick reads reuse cached projections without simulation mutations
   let game = createGame({ scenarioId: 103 });
   // Warm the top-bar cache before checking per-tick reuse and rollover rebuilds.
   selectProjection(game, game.timeline[0], undefined, "top-bar");
-  const rebuilds = jest.spyOn(GameModule, "generateForecastTimeline");
+  const rebuilds = jest.spyOn(Forecast, "generateForecastTimeline");
   let changed = 0;
   let steadyTicks = 0;
   let rebuildCount = 0;
@@ -517,7 +518,7 @@ test.each([
             };
     });
     const generate = jest
-      .spyOn(GameModule, "generateForecastTimeline")
+      .spyOn(Forecast, "generateForecastTimeline")
       .mockImplementation((_game, _cash, _customers, ticks = 0, step = 60) =>
         Array.from({ length: ticks }, (_, i) =>
           Object.assign({}, game.timeline[0], {

@@ -1,4 +1,4 @@
-import * as game from "../reducers/Game";
+import * as game from "../engine/Tick";
 import { runMonths } from "./SimulationTestHelpers";
 import { createGame } from "./Simulator";
 

@@ -29,11 +29,8 @@ import {
   TUTORIAL_PRACTICE_STEP,
 } from "../../TutorialCampaign";
 import { getStore } from "../../StoreRegistry";
-import {
-  generateForecastTimeline,
-  setSpeed,
-  startTutorial,
-} from "../../reducers/Game";
+import { generateForecastTimeline } from "../../engine/Forecast";
+import { setSpeed, startTutorial } from "../../reducers/Game";
 import { quitSavedGame, runSaveTransition } from "../../SaveSession";
 import {
   AppStateType,

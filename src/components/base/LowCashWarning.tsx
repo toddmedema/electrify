@@ -16,11 +16,8 @@ import {
 import { currencyForLocation } from "../../helpers/Currency";
 import { formatDecimalNumber } from "../../helpers/Format";
 import { pendingScenarioChoice } from "../../helpers/ScenarioChoices";
-import {
-  delta,
-  forecastMonthClosingCashAtCustomerRate,
-  setSpeed,
-} from "../../reducers/Game";
+import { delta, setSpeed } from "../../reducers/Game";
+import { forecastMonthClosingCashAtCustomerRate } from "../../engine/Forecast";
 import {
   BANKRUPTCY_NOTICE_GROUP,
   constructionNoticeHoldsClock,
