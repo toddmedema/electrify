@@ -1283,10 +1283,8 @@ it.each(["wide lake", "narrow river"])(
           );
     };
     const expected = midpoint(neighbor.parts.find(isWater)!.mesh, 0.5);
-    if (!wide)
-      expect(expected).toEqual(
-        Array.from(new Float32Array(PALETTE.riverWater)),
-      );
+    const river = new Float32Array(PALETTE.riverWater);
+    expect(expected.every((value, i) => value === river[i])).toBe(!wide);
     expect(midpoint(pool, -0.5)).toEqual(expected);
   },
 );
