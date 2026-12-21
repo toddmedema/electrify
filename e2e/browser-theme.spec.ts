@@ -61,7 +61,7 @@ for (const saved of ["light", "blocked"] as const) {
   });
 }
 
-test("system appearance does not change the game UI or hide Reduce motion @phone @minimum-phone", async ({
+test("system appearance does not change the game UI @phone @minimum-phone", async ({
   page,
 }) => {
   await page.addInitScript(() => localStorage.setItem("theme", "light"));
@@ -69,9 +69,9 @@ test("system appearance does not change the game UI or hide Reduce motion @phone
   await page.goto("/");
   await page.getByRole("button", { name: "Settings", exact: true }).click();
   await expectSlate(page);
-  await expect(
-    page.getByRole("switch", { name: "Reduce motion" }),
-  ).toBeVisible();
+  await expect(page.getByRole("switch", { name: "Reduce motion" })).toHaveCount(
+    0,
+  );
   await expect(page.getByText("Appearance", { exact: true })).toHaveCount(0);
   await page.emulateMedia({ colorScheme: "dark", reducedMotion: "reduce" });
   await expectSlate(page);

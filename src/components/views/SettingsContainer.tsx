@@ -47,9 +47,6 @@ const mapDispatchToProps = (
     onHighQualityGraphicsChange: (highQualityGraphics) => {
       dispatch(changeSettings({ highQualityGraphics }));
     },
-    onReduceMotionChange: (reduceMotion) => {
-      dispatch(changeSettings({ reduceMotion }));
-    },
     onClockTypeChange: (clockType) => {
       dispatch(changeSettings({ clockType }));
     },

@@ -587,6 +587,7 @@ test("a failed load can be retried", async ({ page }) => {
 test("the valley moves only when motion is enabled @phone @minimum-phone", async ({
   page,
 }) => {
+  await page.addInitScript(() => localStorage.setItem("reduceMotion", "true"));
   await page.emulateMedia({ reducedMotion: "reduce" });
   await page.goto("/");
   const valley = page.locator("#menuCard canvas[aria-hidden=true]");
@@ -636,38 +637,6 @@ test("the valley moves only when motion is enabled @phone @minimum-phone", async
   await page.emulateMedia({ reducedMotion: "reduce" });
   await expect.poll(still).toBe(true);
   expect(await riverMoves()).toBe(false);
-});
-
-test("Electrify's Reduce motion setting pauses the home valley @phone @minimum-phone", async ({
-  page,
-}) => {
-  await page.emulateMedia({ reducedMotion: "no-preference" });
-  await page.goto("/");
-  const valley = page.locator("#menuCard canvas[aria-hidden=true]");
-  const still = () =>
-    valley.evaluate(async (canvas: HTMLCanvasElement) => {
-      const before = canvas.toDataURL();
-      for (let i = 0; i < 6; i++) await new Promise(requestAnimationFrame);
-      return before === canvas.toDataURL();
-    });
-  await expect.poll(still).toBe(false);
-  const settings = page.getByRole("button", { name: "Settings", exact: true });
-  const back = page.getByRole("button", { name: "Back", exact: true });
-  const reduce = page.getByRole("switch", { name: "Reduce motion" });
-  await settings.click();
-  await expect(reduce).not.toBeChecked();
-  await reduce.focus();
-  await reduce.press("Space");
-  await expect(reduce).toBeChecked();
-  await back.click();
-  await expect.poll(still).toBe(true);
-  await page.reload();
-  await expect.poll(still).toBe(true);
-  await settings.click();
-  await expect(reduce).toBeChecked();
-  await reduce.click();
-  await back.click();
-  await expect.poll(still).toBe(false);
 });
 
 test("reduced motion skips the logo movement and stagger", async ({ page }) => {

@@ -1989,7 +1989,6 @@ export interface SettingsType {
   units: UnitSystemType;
   clockType?: ClockType;
   highQualityGraphics?: boolean;
-  reduceMotion?: boolean;
   autoPauseOnFacilityCompletion?: boolean;
   // Explicit device multiplier; absent in older fixtures means 100%.
   interfaceScale?: number;
