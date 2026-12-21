@@ -2581,20 +2581,19 @@ for (const width of [1280, 360]) {
     const status = guest
       .getByRole("region", { name: "Playing together" })
       .getByRole("status");
-    await expect(status).toContainText("Custom game on");
     const difficulty = host.getByRole("combobox", {
       name: "Difficulty",
       exact: true,
     });
+    const currentDifficulty = (await difficulty.innerText()).trim();
+    await expect(status).toHaveText(`Custom co-op on ${currentDifficulty}`);
     const nextDifficulty =
-      (await difficulty.innerText()).trim() === "Beginner"
-        ? "Easy"
-        : "Beginner";
+      currentDifficulty === "Beginner" ? "Easy" : "Beginner";
     await difficulty.click();
     await host
       .getByRole("option", { name: nextDifficulty, exact: true })
       .click();
-    await expect(status).toHaveText(`Custom game on ${nextDifficulty}`);
+    await expect(status).toHaveText(`Custom co-op on ${nextDifficulty}`);
     await campaign.start();
     expect((await campaign.fixture.checkpoint())?.spec.scenarioId).toBe(999);
     expect(campaign.errors).toEqual([]);
