@@ -33,7 +33,7 @@ import type { Command, World } from "./Types";
 import { corridorsForGame } from "../data/IntertieAccess";
 import { parseSave, serializeSave } from "../SaveGame";
 import { COOP_TEST_SPEC, coopSeats } from "../testing/MultiplayerFixtures";
-import { DIFFICULTY_IDS } from "../Constants";
+import { DIFFICULTY_IDS, TICKS_PER_MONTH } from "../Constants";
 import { validBrowseState } from "./Browse";
 import { SAVE_SCHEMA_VERSION } from "../SaveSchema";
 
@@ -676,7 +676,7 @@ test("commands leave no reducer-frozen objects in the grid the clock mutates", (
   visit(world.grids[0], "grid");
   expect(frozen).toEqual([]);
 });
-test("running gas supplies a neighbor's shortage and settles both energy and money once", () => {
+function tradingWorld() {
   const world = create(2);
   const receiver = world.grids[1];
   for (const plant of [...receiver.facilities])
@@ -687,6 +687,39 @@ test("running gas supplies a neighbor's shortage and settles both energy and mon
     });
   command(world, 0, { kind: "ready" });
   command(world, 1, { kind: "ready" });
+  return world;
+}
+
+test("live and durable checkpoints settle the same peer trades across month close", () => {
+  const world = tradingWorld();
+  for (let i = 0; i < TICKS_PER_MONTH - 2; i++) stepWorld(world);
+  const saved = nativeCodec.parse(
+    nativeCodec.stringify(checkpointWorld(world)),
+  );
+  const live = hydrateWorld(saved);
+  const resumed = restoreWorld(saved, "new-epoch");
+  resumed.seats.forEach((_seat, i) => command(resumed, i, { kind: "ready" }));
+
+  const historyLength = world.grids[0].monthlyHistory.length;
+  for (let i = 0; i < 4; i++) {
+    stepWorld(world);
+    for (const copy of [live, resumed]) {
+      stepWorld(copy);
+      expect(copy.edges).toEqual(world.edges);
+      expect(copy.grids.map(currentTick)).toEqual(world.grids.map(currentTick));
+    }
+  }
+  expect(world.grids[0].monthlyHistory).toHaveLength(historyLength + 1);
+  expect(currentTick(world.grids[1])!.expensesImports).toBeGreaterThan(0);
+  for (const copy of [live, resumed]) {
+    expect(copy.grids.map((g) => g.monthlyHistory)).toEqual(
+      world.grids.map((g) => g.monthlyHistory),
+    );
+  }
+});
+
+test("running gas supplies a neighbor's shortage and settles both energy and money once", () => {
+  const world = tradingWorld();
   stepWorld(world);
   const sent = world.edges[0].flowW;
   expect(sent).toBeGreaterThan(0);
