@@ -594,6 +594,14 @@ test("the crescent rises and sets at the mountains without a dark disk or detach
   await pauseBrowserClock(page);
   await page.goto("/");
   const valley = page.locator("#menuCard canvas[aria-hidden=true]");
+  // Production waits for two animation frames after checking stored data.
+  // Drive startup until the first paint so loading time cannot shift moonrise.
+  await expect
+    .poll(async () => {
+      if (!(await valley.count())) await page.clock.runFor(16);
+      return valley.evaluateAll(([canvas]) => canvas?.getAttribute("width"));
+    })
+    .toBe("1280");
   await expect(valley).toBeVisible();
   // A clear strip under the high eastern cloud should follow the sky gradient.
   const streak = await valley.evaluate((canvas: HTMLCanvasElement) => {
