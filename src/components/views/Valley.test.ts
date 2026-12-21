@@ -32,12 +32,16 @@ test("the valley skips missed frames and paints the current scene time", () => {
 });
 
 // The canvas crops the 1280-unit landscape from the right on taller screens.
-test.each([244, 323, 365, 513, 645, 759, 760, 761, 845, 878, 1024, 1188, 1280])(
+const widths = [
+  244, 323, 365, 513, 645, 759, 760, 761, 845, 878, 1024, 1188, 1280,
+];
+
+test.each(widths)(
   "solar racks stand on the right bank at scene width %i",
   (right) => {
-    const { narrow, center, span, racks, bankTop } = valleyForeground(right);
+    const { center, span, racks } = valleyForeground(right);
     expect(racks.length).toBeGreaterThan(0);
-    for (const { x, footY, scale } of racks) {
+    for (const { x, scale } of racks) {
       // Project the outer glass and backing corners through the tracker sweep.
       for (const phase of [0, Math.PI / 2, Math.PI]) {
         const tilt = solarTilt(phase);
@@ -46,6 +50,15 @@ test.each([244, 323, 365, 513, 645, 759, 760, 761, 845, 878, 1024, 1188, 1280])(
         expect(left).toBeGreaterThan(center + span / 2);
         expect(edge).toBeLessThan(right);
       }
+    }
+  },
+);
+
+test.each(widths)(
+  "rack feet are on visible ground at scene width %i",
+  (right) => {
+    const { narrow, racks, bankTop } = valleyForeground(right);
+    for (const { footY } of racks) {
       expect(footY).toBeGreaterThan(bankTop);
       expect(footY - (narrow ? 72 : 0)).toBeLessThan(720);
     }
