@@ -20,8 +20,8 @@ export function valleyForeground(right: number, width = right) {
   const bankTop = 627;
   // The projected panel reaches 57 units either side. Leave another five
   // for clearance and limit height so both rows fit below the railway.
-  const scale = Math.min(0.76, shoulder / 124);
-  const pitch = 124 * scale;
+  const pitch = Math.min(124 * 0.76, shoulder);
+  const scale = pitch / 124;
   // Leave the centered home links a 700 px clear strip in the front row.
   const frontRoom = Math.min(shoulder, ((width - 700) / 2) * (right / width));
   const racks = [];
