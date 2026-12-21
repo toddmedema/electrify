@@ -49,7 +49,6 @@ function renderSettings(overrides: Partial<Props> = {}) {
     onDisplayCurrencyChange: () => undefined,
     onUnitsChange: () => undefined,
     onHighQualityGraphicsChange: () => undefined,
-    onReduceMotionChange: () => undefined,
     onClockTypeChange: () => undefined,
     onCompletionPauseChange: () => undefined,
     onInterfaceScaleChange: () => undefined,

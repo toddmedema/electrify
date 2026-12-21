@@ -23,7 +23,6 @@ const InstallAppButton = React.lazy(() => import("../base/InstallAppButton"));
 export interface StateProps {
   audioEnabled?: boolean;
   deferServices?: boolean;
-  reduceMotion?: boolean;
   hasSavedGame: boolean;
   hasSavedGames: boolean;
   resumeTutorials?: boolean;
@@ -135,7 +134,7 @@ const MainMenu = (props: Props): React.JSX.Element => {
       onPointerCancel={clearTouchPress}
       onPointerLeave={clearTouchPress}
     >
-      <Valley reduceMotion={props.reduceMotion} />
+      <Valley />
       <div id="logo">
         <div className="homeLogo">
           <img

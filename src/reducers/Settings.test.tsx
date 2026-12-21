@@ -49,17 +49,20 @@ it.each(["light", "dark", "system"])(
   (previousTheme) => {
     localStorage.setItem("theme", previousTheme);
     localStorage.setItem("highQualityGraphics", "false");
-    localStorage.setItem("reduceMotion", "true");
     const { initialSettings } = settings();
     expect(initialSettings).not.toHaveProperty("theme");
     expect(seatPresentation(initialSettings)).not.toHaveProperty("theme");
     expect(initialSettings).toMatchObject({
       highQualityGraphics: false,
-      reduceMotion: true,
     });
     expect(localStorage.getItem("theme")).toBe(previousTheme);
   },
 );
+
+it("ignores the retired Reduce motion override", () => {
+  localStorage.setItem("reduceMotion", "true");
+  expect(settings().initialSettings).not.toHaveProperty("reduceMotion");
+});
 
 it("defaults to pausing on commissioning and persists the choice to keep playing", () => {
   const { default: reducer, initialSettings, change } = settings();

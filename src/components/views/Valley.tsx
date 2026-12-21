@@ -637,7 +637,7 @@ export function createValleyFrame(paintAt: (seconds: number) => void) {
   };
 }
 
-export function Valley({ reduceMotion = false }: { reduceMotion?: boolean }) {
+export function Valley() {
   const ref = useRef<HTMLCanvasElement>(null);
   useEffect(() => {
     const canvas = ref.current;
@@ -645,7 +645,6 @@ export function Valley({ reduceMotion = false }: { reduceMotion?: boolean }) {
     const context = canvas.getContext("2d");
     if (!context) return;
     const reduce = window.matchMedia("(prefers-reduced-motion: reduce)");
-    const staticScene = () => reduceMotion || reduce.matches;
     let frame = 0;
     let start: number | undefined;
     const refresh = () => {
@@ -654,12 +653,12 @@ export function Valley({ reduceMotion = false }: { reduceMotion?: boolean }) {
       canvas.height = window.innerHeight;
       if (!canvas.width || !canvas.height) return;
       const drawFrame = createValleyFrame((seconds) =>
-        paint(context, staticScene() ? 7.5 : seconds),
+        paint(context, reduce.matches ? 7.5 : seconds),
       );
       const animateValley = (now: number) => {
         start ??= now;
         drawFrame(now - start);
-        if (!staticScene()) frame = requestAnimationFrame(animateValley);
+        if (!reduce.matches) frame = requestAnimationFrame(animateValley);
       };
       animateValley(performance.now());
     };
@@ -671,7 +670,7 @@ export function Valley({ reduceMotion = false }: { reduceMotion?: boolean }) {
       window.removeEventListener("resize", refresh);
       reduce.removeEventListener("change", refresh);
     };
-  }, [reduceMotion]);
+  }, []);
   return (
     <canvas
       aria-hidden="true"
