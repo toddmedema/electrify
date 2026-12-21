@@ -163,7 +163,11 @@ function projectedObjectives(
   return results;
 }
 
-function objectiveDetail(result: ObjectiveResult, game: GameType): string {
+function objectiveDetail(
+  result: ObjectiveResult,
+  game: GameType,
+  currency: CurrencyType,
+): string {
   if (result.observed === undefined || result.status === "unverifiable")
     return "Forecast does not cover every required month or measurement.";
   const prefix =
@@ -174,15 +178,15 @@ function objectiveDetail(result: ObjectiveResult, game: GameType): string {
         : result.metric === "monthEndDebt"
           ? "Highest debt"
           : "Projected value";
-  return `${prefix}: ${objectiveValueText(result.objective, result.observed, result.target, 2, currencyForLocation(game.location, game.startingYear))} · ${objectiveWindowText(result.objective, game.startingYear, activeScenario(game)!.durationMonths, legacyMonthOffset(game))}.`;
+  return `${prefix}: ${objectiveValueText(result.objective, result.observed, result.target, 2, currency)} · ${objectiveWindowText(result.objective, game.startingYear, activeScenario(game)!.durationMonths, legacyMonthOffset(game))}.`;
 }
 
 /** All required goals plus month-end bankruptcy and the rolling three-month blackout rule. */
 export function projectMission(
   game: GameType,
   projection: ProjectionView,
+  currency = currencyForLocation(game.location, game.startingYear),
 ): MissionProjection {
-  const currency = currencyForLocation(game.location, game.startingYear);
   const scenario = activeScenario(game)!;
   const elapsed = game.date.monthsElapsed;
   const end = scenario.durationMonths + legacyMonthOffset(game);
@@ -225,7 +229,7 @@ export function projectMission(
               ? "The required window is complete."
               : status === "unavailable" || !forecast
                 ? "Forecast does not cover every required month or measurement."
-                : objectiveDetail(forecast, game),
+                : objectiveDetail(forecast, game, currency),
       };
     },
   );

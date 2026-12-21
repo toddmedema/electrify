@@ -1,3 +1,4 @@
+import { useCurrency } from "./CurrencyContext";
 import { currencyForLocation } from "../../helpers/Currency";
 import { getScenarioLocation } from "../../helpers/Locations";
 import * as React from "react";
@@ -34,9 +35,8 @@ export default function VictoryConditions({
 }: Props): React.JSX.Element {
   const objectives = scenarioObjectiveDefinitions(scenario);
   const units = useUnits();
-  const currency = currencyForLocation(
-    getScenarioLocation(scenario),
-    scenario.startingYear,
+  const currency = useCurrency(
+    currencyForLocation(getScenarioLocation(scenario), scenario.startingYear),
   );
   const rules = scoreRuleText(
     scenario.ownership,

@@ -1,3 +1,4 @@
+import { useCurrency } from "../base/CurrencyContext";
 import * as React from "react";
 import { Button, Typography } from "@mui/material";
 import { CaretDownIcon } from "@phosphor-icons/react/dist/csr/CaretDown";
@@ -92,7 +93,9 @@ export default function InsightsFinances({
 }: Props) {
   const [expensesOpen, setExpensesOpen] = React.useState(false);
   const cashBufferTitle = React.useId();
-  const currency = currencyForLocation(game.location, game.startingYear);
+  const currency = useCurrency(
+    currencyForLocation(game.location, game.startingYear),
+  );
   const { formatMoneyConcise, formatForecastMoney } =
     currencyFormatters(currency);
 

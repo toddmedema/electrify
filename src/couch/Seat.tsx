@@ -14,6 +14,7 @@ import { getDesktop } from "../Desktop";
 import { store } from "../Store";
 import CompositorContainer from "../components/CompositorContainer";
 import { CouchColors } from "./PlayerColor";
+import CurrencyProvider from "../components/base/CurrencyProvider";
 import UnitsProvider from "../components/base/UnitsContext";
 import ScenarioChoiceDialog from "../components/base/ScenarioChoiceDialog";
 import {
@@ -178,57 +179,63 @@ export default function CouchSeat() {
           value={state.view?.game?.multiplayer?.utilityColors}
         >
           <UnitsProvider>
-            <div className="appFrame couchSeat">
-              {state.error && <div role="alert">{state.error}</div>}
-              <div className="appFrameBody">
-                {loadError ? (
-                  <div role="alert">
-                    <p>{loadError}</p>
-                    <button onClick={() => window.location.reload()}>
-                      Reload this company
-                    </button>
-                  </div>
-                ) : loaded ? (
-                  <CompositorContainer store={store} />
-                ) : (
-                  <p role="status">Preparing your company…</p>
-                )}
-              </div>
-              {/* Keep the frozen map mounted and put entry focus on the result action. */}
-              {loaded && !loadError && ending && (
-                <Dialog
-                  open
-                  className="couchCompanyResult"
-                  aria-labelledby="couch-result-title"
-                  fullWidth
-                  maxWidth="xs"
-                  disableAutoFocus
-                >
-                  <DialogTitle
-                    id="couch-result-title"
-                    data-outcome={ending.outcome}
+            <CurrencyProvider>
+              <div className="appFrame couchSeat">
+                {state.error && <div role="alert">{state.error}</div>}
+                <div className="appFrameBody">
+                  {loadError ? (
+                    <div role="alert">
+                      <p>{loadError}</p>
+                      <button onClick={() => window.location.reload()}>
+                        Reload this company
+                      </button>
+                    </div>
+                  ) : loaded ? (
+                    <CompositorContainer store={store} />
+                  ) : (
+                    <p role="status">Preparing your company…</p>
+                  )}
+                </div>
+                {/* Keep the frozen map mounted and put entry focus on the result action. */}
+                {loaded && !loadError && ending && (
+                  <Dialog
+                    open
+                    className="couchCompanyResult"
+                    aria-labelledby="couch-result-title"
+                    fullWidth
+                    maxWidth="xs"
+                    disableAutoFocus
                   >
-                    {ending.title}
-                  </DialogTitle>
-                  <DialogContent>
-                    {ending.reason && <Typography>{ending.reason}</Typography>}
-                    <Typography>
-                      Your grid stays as it ended.
-                      {!allRetired && " The other companies can play on."}
-                    </Typography>
-                  </DialogContent>
-                  <DialogActions>
-                    <Button
-                      autoFocus
-                      onClick={() => void client.leave().catch(() => undefined)}
+                    <DialogTitle
+                      id="couch-result-title"
+                      data-outcome={ending.outcome}
                     >
-                      Save & Quit for everyone
-                    </Button>
-                  </DialogActions>
-                </Dialog>
-              )}
-              <ScenarioChoiceDialog />
-            </div>
+                      {ending.title}
+                    </DialogTitle>
+                    <DialogContent>
+                      {ending.reason && (
+                        <Typography>{ending.reason}</Typography>
+                      )}
+                      <Typography>
+                        Your grid stays as it ended.
+                        {!allRetired && " The other companies can play on."}
+                      </Typography>
+                    </DialogContent>
+                    <DialogActions>
+                      <Button
+                        autoFocus
+                        onClick={() =>
+                          void client.leave().catch(() => undefined)
+                        }
+                      >
+                        Save & Quit for everyone
+                      </Button>
+                    </DialogActions>
+                  </Dialog>
+                )}
+                <ScenarioChoiceDialog />
+              </div>
+            </CurrencyProvider>
           </UnitsProvider>
         </CouchColors.Provider>
       </ThemedApp>

@@ -554,6 +554,9 @@ test("Mission 4 · use Insights and Programs to earn profit", async ({
   await expect(netProfit.getByRole("cell").first()).toHaveText("—");
   await expect(netProfit.getByRole("cell").last()).not.toHaveText("—");
   await next(page);
+  await goal(page, "Display currency");
+  await expect(page.locator(".tutorialHud")).toContainText("Settings");
+  await next(page);
   await goal(page, "Expand the chart full screen");
   await page
     .getByRole("button", { name: "Expand Cash chart", exact: true })

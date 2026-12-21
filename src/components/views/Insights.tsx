@@ -363,6 +363,7 @@ function LiveChartAnnotations({
 }
 
 export interface StateProps {
+  systemCurrency?: CurrencyType;
   savedViewport?: SavedViewport;
   evidenceRequest?: import("../../Types").EvidenceRequestType;
   evidenceRunId?: number;
@@ -880,6 +881,7 @@ export default class Insights extends React.Component<Props, State> {
     }
     return (
       nextState !== this.state ||
+      nextProps.systemCurrency !== this.props.systemCurrency ||
       nextProps.evidenceRequest !== this.props.evidenceRequest ||
       nextProps.evidenceRunId !== this.props.evidenceRunId ||
       nextProps.activeCard !== this.props.activeCard ||
@@ -1765,7 +1767,8 @@ export default class Insights extends React.Component<Props, State> {
     const finance = financeMetadata(
       id,
       this.context as UnitSystemType,
-      currencyForLocation(game.location, game.startingYear),
+      this.props.systemCurrency ??
+        currencyForLocation(game.location, game.startingYear),
     );
     const chartId = `chartInsights${id[0].toUpperCase()}${id.slice(1)}Plot`;
 

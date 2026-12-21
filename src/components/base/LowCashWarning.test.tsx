@@ -1,3 +1,4 @@
+import { change as changeSettings } from "../../reducers/Settings";
 import * as React from "react";
 import { Provider } from "react-redux";
 import {
@@ -418,5 +419,29 @@ it("restores a rejected co-op swipe and preserves newer gestures and runs", asyn
     expect(selectBankruptcyNotice(store.getState().ui)).toBeUndefined();
   } finally {
     registerMultiplayerRuntime(undefined);
+  }
+});
+
+it("refreshes a paused quote after switching display currency", async () => {
+  const game = createGame({ scenarioId: 100, seed: 123 });
+  game.location = { ...game.location, country: "India" };
+  start(game);
+  render(
+    <Provider store={store}>
+      <LowCashWarning />
+    </Provider>,
+  );
+  await waitFor(() => expect(notice().detail).toContain("₹"));
+  const paused = store.getState().game;
+  try {
+    act(() => {
+      store.dispatch(changeSettings({ displayCurrency: "system" }));
+    });
+    await waitFor(() => expect(notice().detail).toContain("¢/kWh"));
+    expect(store.getState().game).toBe(paused);
+  } finally {
+    act(() => {
+      store.dispatch(changeSettings({ displayCurrency: "scenario" }));
+    });
   }
 });

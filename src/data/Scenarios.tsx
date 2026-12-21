@@ -389,6 +389,10 @@ export const SCENARIOS: ScenarioType[] = [
         card: "INSIGHTS",
       },
       {
+        id: "finances.currency",
+        card: "INSIGHTS",
+      },
+      {
         id: "finances.expandChart",
         card: "INSIGHTS",
         // The uiSlice action, named as a string: a scenario file must not import the UI

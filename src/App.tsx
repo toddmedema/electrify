@@ -17,7 +17,7 @@ import type { User } from "firebase/auth";
 import CompositorContainer from "./components/CompositorContainer";
 import ShellGame from "./couch/ShellGame";
 import UnitsProvider from "./components/base/UnitsContext";
-import CurrencyProvider from "./components/base/CurrencyContext";
+import CurrencyProvider from "./components/base/CurrencyProvider";
 import { navigateBack } from "./reducers/Card";
 import { pageHidden, pageVisible, systemSuspend } from "./reducers/GameActions";
 import { pauseAudio, resumeAudio } from "./reducers/Settings";

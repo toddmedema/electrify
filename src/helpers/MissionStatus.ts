@@ -153,8 +153,10 @@ function objectiveRequirement(
 }
 
 /** Objectives render the same completed-month verdict used by live and headless termination. */
-export function getMissionStatus(game: GameType) {
-  const currency = currencyForLocation(game.location, game.startingYear);
+export function getMissionStatus(
+  game: GameType,
+  currency = currencyForLocation(game.location, game.startingYear),
+) {
   const scenario = activeScenario(game);
   const duration = scenario?.durationMonths || 240;
   const monthsRemaining = Math.max(0, duration - legacyCompletedMonths(game));

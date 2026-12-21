@@ -59,6 +59,11 @@ export const initialSettings: SettingsType = {
   // getStorageChoice rather than getStorageString so a hand-edited or outdated value falls back
   // to metric instead of reaching the formatters as a system that does not exist
   units: getStorageChoice("units", UNIT_SYSTEMS, DEFAULT_UNIT_SYSTEM),
+  displayCurrency: getStorageChoice(
+    "displayCurrency",
+    ["scenario", "system"] as const,
+    "scenario",
+  ),
   clockType: getStorageChoice(
     "clockType",
     ["analog", "digital"] as const,

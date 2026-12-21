@@ -187,13 +187,14 @@ export function scenarioScoreProjection(
 export function scenarioLossSummary(
   game: GameType,
   outlook: MissionProjection | undefined,
+  currency = currencyForLocation(game.location, game.startingYear),
 ): {
   text: string;
   failures: { id: string; text: string }[];
   firstMonth?: number;
 } {
   if (!outlook) return { text: "Updating forecast…", failures: [] };
-  const currency = currencyForLocation(game.location, game.startingYear);
+
   const risks = outlook.requirements
     .filter(
       (row) =>
