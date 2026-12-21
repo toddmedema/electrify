@@ -336,7 +336,18 @@ test("B3/B4 commit, mutation and dispatch census at FAST", async ({
   await closeCatalog();
   census.catalog = windowCounts(await openCatalog([await reset(page, cdp)]));
 
-  await report(testInfo, census);
+  // Keep the existing opening gates separate from this running workload.
+  await fast.click();
+  const running = [await reset(page, cdp)];
+  for (let i = 0; i < ORDINARY_STEPS; i++) running.push(await step(page, cdp));
+  await expect(catalog).toBeVisible();
+  expect(running[ORDINARY_STEPS].game!.minute).toBeGreaterThan(
+    running[0].game!.minute,
+  );
+  expect(running[ORDINARY_STEPS].game!.monthsElapsed).toBe(
+    running[0].game!.monthsElapsed,
+  );
+  await report(testInfo, { ...census, catalogRunning: windowCounts(running) });
   await testInfo.attach("context.json", {
     body: JSON.stringify(
       { start, ordinaryMinutes, rolloverStep: crossing },

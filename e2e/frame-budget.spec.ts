@@ -48,7 +48,8 @@ async function installProbe(page: Page) {
     .locator("#appbar:visible .gameStatus .weak")
     .first()
     .evaluate((date) => {
-      const month = () => date.textContent!.match(/[A-Za-z]+ \d+/)![0];
+      // The analog clock appends hour digits directly after the four-digit year.
+      const month = () => date.textContent!.match(/[A-Za-z]+ \d{4}/)![0];
       const probe: FrameProbe = {
         gaps: [],
         boundaries: [],
