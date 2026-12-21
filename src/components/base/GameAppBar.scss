@@ -385,7 +385,6 @@ html[data-couch-seat] #appbar #topbar {
   white-space: nowrap;
 
   .gridStatusPower {
-    font-size: 1.25em;
     font-weight: 700;
   }
   &:only-child .gridStatusPower {
@@ -445,10 +444,7 @@ html[data-couch-seat] #appbar #topbar {
     }
   }
   // On a separate row, align the calendar inside its touch target with the grid readout.
-  #appbar
-    .missionSummary
-    .gameStatusTools:has(.missionRiskButton)
-    .mapEventStatus {
+  #appbar .missionSummary .gameStatusTools .mapEventStatus {
     margin-inline-start: -8px;
     justify-content: flex-start;
   }
