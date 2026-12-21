@@ -556,15 +556,21 @@ export default function UPlotChart<S>(
       }),
     [],
   );
-  const summaryFormatter =
-    props.formatSummaryValue || ((value: number) => number.format(value));
-  const formatSummaryValue = (value: number, index: number, point: number) =>
-    withoutNegativeZero(
-      summaryFormatter(value === 0 ? 0 : value, index, point),
-    );
-  const seriesSummary = (props.summaryData || data)
-    .slice(1)
-    .map((series, index) => {
+  // Live annotations move every tick. The accessible data only changes with the series.
+  const {
+    summaryData = data,
+    seriesLabels,
+    formatSummaryValue: formatter,
+    summaryRangeGroup,
+  } = props;
+  const accessibleLabel = React.useMemo(() => {
+    const summaryFormatter =
+      formatter || ((value: number) => number.format(value));
+    const formatSummaryValue = (value: number, index: number, point: number) =>
+      withoutNegativeZero(
+        summaryFormatter(value === 0 ? 0 : value, index, point),
+      );
+    const seriesSummary = summaryData.slice(1).map((series, index) => {
       // Charts can carry thousands of points and desktop renders several together. Derive the
       // accessible summary in one pass instead of allocating a filtered copy and spreading it
       // into Math.min/Math.max for every series.
@@ -592,7 +598,7 @@ export default function UPlotChart<S>(
         }
         latest = value;
         latestIndex = i;
-        const group = props.summaryRangeGroup?.(index, i) || "";
+        const group = summaryRangeGroup?.(index, i) || "";
         const range = ranges.get(group);
         if (!range) {
           ranges.set(group, {
@@ -621,7 +627,7 @@ export default function UPlotChart<S>(
         });
       }
       return {
-        label: props.seriesLabels?.[index] || `Series ${index + 1}`,
+        label: seriesLabels?.[index] || `Series ${index + 1}`,
         latest: formatSummaryValue(latest, index, latestIndex),
         range: Array.from(ranges, ([group, range]) => {
           const minimum = formatSummaryValue(
@@ -639,12 +645,20 @@ export default function UPlotChart<S>(
         trend: latest > first ? "up" : latest < first ? "down" : "flat",
       };
     });
-  const accessibleLabel = `${ariaLabel}. ${seriesSummary
-    .map(
-      (series) =>
-        `${series.label}: latest ${series.latest}, ${series.range}, trend ${series.trend}`,
-    )
-    .join(". ")}`;
+    return `${ariaLabel}. ${seriesSummary
+      .map(
+        (series) =>
+          `${series.label}: latest ${series.latest}, ${series.range}, trend ${series.trend}`,
+      )
+      .join(". ")}`;
+  }, [
+    ariaLabel,
+    summaryData,
+    seriesLabels,
+    formatter,
+    summaryRangeGroup,
+    number,
+  ]);
 
   // Refs rather than deps: the plot is built once, and everything it calls back into wants the
   // newest render's values, not the ones that happened to be current when it was built.
@@ -1327,9 +1341,21 @@ export default function UPlotChart<S>(
     };
   }, [viewportEnabled, tooltipOutside, plotLayout, anchorGestureScroll]);
 
+  const lastAnnotationDraw = React.useRef({
+    data,
+    hasEvents: annotations.events.length > 0,
+  });
   React.useLayoutEffect(() => {
-    // Event rows can appear when a new projection is ready; recompute their reserved padding.
-    plotRef.current?.redraw(true, true);
+    const plot = plotRef.current;
+    if (!plot) return;
+    // The live marker is a draw hook. Reuse series paths unless the data
+    // or the row of event badges (which changes axis padding) has changed.
+    const previous = lastAnnotationDraw.current;
+    const hasEvents = annotations.events.length > 0;
+    const rebuild =
+      previous.data !== dataRef.current || previous.hasEvents !== hasEvents;
+    plot.redraw(rebuild, rebuild);
+    lastAnnotationDraw.current = { data: dataRef.current, hasEvents };
   }, [annotations]);
 
   const selectPoint = (index: number) => {

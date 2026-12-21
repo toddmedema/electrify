@@ -8,7 +8,7 @@ import * as React from "react";
 import { Button, Toolbar, Typography, useMediaQuery } from "@mui/material";
 import { Tooltip } from "./ThemedTooltip";
 import { getTimeFromTimeline, MINUTES_PER_MONTH } from "../../helpers/DateTime";
-import { projectionSignature } from "../../helpers/Projection";
+import { signature as projectionSignature } from "./DeferredProjection";
 import { TICK_MINUTES } from "../../Constants";
 import { formatNumber } from "../../helpers/Format";
 import { navigate } from "../../reducers/Card";
