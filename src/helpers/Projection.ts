@@ -1,3 +1,4 @@
+import { facilityLoanBalance } from "./Financials";
 import { utilityAcquisitions } from "./Expansion";
 import { needsObjectiveEnergyMeters } from "./ScenarioRules";
 import { GAME_TO_REAL_YEARS } from "../Constants";
@@ -13,7 +14,7 @@ import { sampleForecastTimeline } from "./ForecastSampling";
 import {
   generateForecastTimeline,
   forecastMonthClosingTimelineAtCustomerRate,
-} from "../reducers/Game";
+} from "../engine/Forecast";
 import { GameType, MonthlyHistoryType, TickPresentFutureType } from "../Types";
 import type { ObjectiveMonthFacts } from "../data/ScenarioObjectives";
 import {
@@ -362,10 +363,16 @@ function buildProjection(
   blackouts.unshift({ minute: rangeMin, value: 0 });
   const sampled = sampleForecastTimeline(timeline, 240 * MAX_FORECAST_YEARS);
 
+  // Only the private closing pass can include the final payment without
+  // changing the live frame, which remains playable until the month ends.
+  const needsClosingLedger =
+    game.utilityExpansion ||
+    game.facilities.some((f) => facilityLoanBalance(f) > 0) ||
+    game.transmission?.lines.some((line) => line.loanAmountLeft > 0);
   const financeProjected = ticks
     ? [
         summarizeTimeline(
-          game.utilityExpansion
+          needsClosingLedger
             ? (forecastMonthClosingTimelineAtCustomerRate(
                 game,
                 game.dollarsPerkWh,

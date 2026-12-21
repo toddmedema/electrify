@@ -6,6 +6,10 @@ import { act, fireEvent, render, screen, within } from "@testing-library/react";
 import uPlot from "uplot";
 import { Dialog } from "@mui/material";
 import UPlotChart, { BuildContext } from "./UPlotChart";
+import {
+  ChartAnnotationsContext,
+  ChartEventMarker,
+} from "./ChartAnnotationsContext";
 import { ChartPresentationContext } from "./ChartPresentationContext";
 import {
   ChartViewportContext,
@@ -102,6 +106,52 @@ describe("UPlotChart resizing", () => {
     });
     jest.restoreAllMocks();
     jest.useRealTimers();
+  });
+
+  it("moves the live marker without rebuilding paths or scanning the series again", () => {
+    const group = jest.fn(() => "forecast" as const);
+    const data: uPlot.AlignedData = [
+      [0, 15],
+      [1, 2],
+    ];
+    const chart = (now: number, events: ChartEventMarker[], points = data) => (
+      <ChartAnnotationsContext.Provider value={{ now, events }}>
+        <UPlotChart
+          ariaLabel="Supply"
+          state={{}}
+          data={points}
+          summaryRangeGroup={group}
+          buildOptions={() => ({ width: 0, height: 0, series: [{}, {}] })}
+        />
+      </ChartAnnotationsContext.Provider>
+    );
+    const { rerender } = render(chart(0, []));
+    expect(group).toHaveBeenCalled();
+    group.mockClear();
+    uPlotPrototype.redraw.mockClear();
+    rerender(chart(15, []));
+    expect(group).not.toHaveBeenCalled();
+    expect(uPlotPrototype.redraw).toHaveBeenCalledWith(false, false);
+    rerender(chart(15, [{ key: "storm", x: 15, number: 1 }]));
+    expect(uPlotPrototype.redraw).toHaveBeenLastCalledWith(true, true);
+    uPlotPrototype.redraw.mockClear();
+    rerender(chart(15, []));
+    expect(uPlotPrototype.redraw).toHaveBeenLastCalledWith(true, true);
+    uPlotPrototype.redraw.mockClear();
+    rerender(
+      chart(
+        15,
+        [],
+        [
+          [0, 15],
+          [1, 5],
+        ],
+      ),
+    );
+    expect(uPlotPrototype.redraw).toHaveBeenLastCalledWith(true, true);
+    expect(screen.getByRole("img")).toHaveAccessibleName(
+      /latest 5, range 1 to 5/,
+    );
   });
 
   it("formats summary extrema using their original point indices", () => {

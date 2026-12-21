@@ -87,16 +87,10 @@ import {
   multiplayerOwnedTileIds,
   multiplayerTerritoryTile,
 } from "../helpers/MultiplayerTerritory";
-import reducer, {
-  basePeerTradePrice,
-  delta,
-  gameSlice,
-  generateNewTimeline,
-  initGame,
-  openStartingGrid,
-  start,
-  tickStatePhases,
-} from "../reducers/Game";
+import reducer, { delta, gameSlice, initGame, start } from "../reducers/Game";
+import { basePeerTradePrice } from "../engine/DispatchPlan";
+import { generateNewTimeline, openStartingGrid } from "../engine/Forecast";
+import { tickStatePhases } from "../engine/Tick";
 import * as gameActions from "../reducers/GameActions";
 import { clearPeerMarket } from "./Market";
 import {

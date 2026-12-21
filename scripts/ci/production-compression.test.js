@@ -46,6 +46,20 @@ for (const profile of [false, true]) {
       assert.equal(type.test("css/mini-extract"), false);
       assert.equal(splitChunks.cacheGroups.achievementHooks.enforce, true);
       assert.equal(splitChunks.cacheGroups.achievementHooks.minSize, 0);
+      // Imported icon paths share one chunk so their repeated SVG syntax compresses together.
+      const { icons } = splitChunks.cacheGroups;
+      assert.equal(icons.name, "icons");
+      assert.equal(icons.enforce, true);
+      assert.ok(
+        icons.priority > 0,
+        "icons must outrank the default groups to stay in one chunk",
+      );
+      for (const path of [
+        "/repo/node_modules/@phosphor-icons/react/dist/csr/Gear.es.js",
+        "C:\\repo\\node_modules\\@phosphor-icons\\react\\dist\\csr\\Gear.es.js",
+      ])
+        assert.ok(icons.test.test(path), path);
+      assert.equal(icons.test.test("/repo/node_modules/react/index.js"), false);
       assert.deepEqual(
         {
           ...otherOptimization,

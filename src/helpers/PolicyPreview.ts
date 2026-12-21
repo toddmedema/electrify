@@ -1,6 +1,6 @@
 import cloneDeep from "lodash.clonedeep";
 import { GameType, PolicyChangeType, TickPresentFutureType } from "../Types";
-import { generateForecastTimeline } from "../reducers/Game";
+import { generateForecastTimeline } from "../engine/Forecast";
 import {
   getTimeFromTimeline,
   MINUTES_PER_MONTH,

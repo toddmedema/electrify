@@ -19,11 +19,9 @@ import { getTimeFromTimeline } from "../helpers/DateTime";
 import { reservoirOutlook } from "../helpers/HydroOutlook";
 import { selectProjection } from "../helpers/Projection";
 import { pendingScenarioChoice } from "../helpers/ScenarioChoices";
-import gameReducer, {
-  buildFacility,
-  generateNewTimeline,
-  tickState,
-} from "../reducers/Game";
+import gameReducer, { buildFacility } from "../reducers/Game";
+import { generateNewTimeline } from "../engine/Forecast";
+import { tickState } from "../engine/Tick";
 import { chooseScenarioResponse } from "../reducers/GameActions";
 import { GameType } from "../Types";
 import { createGame } from "./Simulator";

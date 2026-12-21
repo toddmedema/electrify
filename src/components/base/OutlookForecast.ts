@@ -13,11 +13,13 @@ import {
 import {
   forecastMonthClosingCashAtCustomerRate,
   generateForecastTimeline,
-  generateResourceForecast,
+} from "../../engine/Forecast";
+import { generateResourceForecast } from "../../engine/Demand";
+import {
   previewBuildComparison,
   previewCoalRepowerImpact,
   previewFacilityBuild,
-} from "../../reducers/Game";
+} from "../../engine/Previews";
 import type {
   CoalRepowerType,
   FacilityShoppingType,

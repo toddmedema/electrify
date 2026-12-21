@@ -221,6 +221,7 @@ export default function Navigation({
             disableInteractive
           >
             <Button
+              disableRipple
               id={tool.triggerId}
               {...buttonLabels}
               className={`gameDockAction ${tool.id === "BUILD_GENERATORS" ? "button-buildFacility gameDockBuild" : ""}${open ? " gameDockActionOpen" : ""}`}

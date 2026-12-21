@@ -4,7 +4,7 @@ import type {
   PowerAgreementReceipt,
   TickPresentFutureType,
 } from "../Types";
-import { generateForecastTimeline } from "../reducers/Game";
+import { generateForecastTimeline } from "../engine/Forecast";
 import { currentTick } from "./GameSelectors";
 import { utilityMarketFor } from "./UtilityMarket";
 import { projectionSignature } from "./Projection";

@@ -1,9 +1,7 @@
 import { createSelector } from "@reduxjs/toolkit";
 import { RootState, useAppDispatch, useAppSelector } from "../../Store";
-import {
-  continueLegacyCampaign,
-  nextLegacyTermOpening,
-} from "../../reducers/Game";
+import { continueLegacyCampaign } from "../../reducers/Game";
+import { nextLegacyTermOpening } from "../../engine/Campaign";
 import { quitSavedGame } from "../../SaveSession";
 import { navigate } from "../../reducers/Card";
 import { NAV_CARDS } from "../../Constants";

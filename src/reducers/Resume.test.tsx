@@ -10,6 +10,7 @@ import {
   serializeCommitmentMetadata,
 } from "../helpers/Commitment";
 import { getTimeFromTimeline } from "../helpers/DateTime";
+import { currentTick } from "../helpers/GameSelectors";
 import { GameType, ScenarioType } from "../Types";
 
 jest.setTimeout(60000);
@@ -190,6 +191,8 @@ describe("resuming a save mid-month", () => {
     for (let i = 0; i < 100; i++) {
       tickState(uninterrupted);
       tickState(restored);
+      expect(restored.date).toEqual(uninterrupted.date);
+      expect(currentTick(restored)).toEqual(currentTick(uninterrupted));
       expect(restored.policies).toEqual(uninterrupted.policies);
       expect(restored.facilities).toEqual(uninterrupted.facilities);
     }

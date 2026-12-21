@@ -10,6 +10,7 @@ import { createGame } from "../testing/Simulator";
 import { borderingGame } from "../testing/AcquisitionFixtures";
 import reducer, {
   buildFacility,
+  generateForecastTimeline,
   tickState,
   tick,
   reprioritizeFacility,
@@ -290,6 +291,43 @@ it("rejects malformed, shrinking, stale, foreign, over-limit, conflicting and un
   const poor = cloneDeep(game);
   currentTick(poor)!.cash = 0;
   expect(reducer(poor, expandFacility(action))).toEqual(poor);
+});
+
+it("charges the last partial expansion payment once across forecasts and month opening", () => {
+  const game = setup();
+  for (let i = 1; i < TICKS_PER_MONTH; i++) tickState(game);
+  const debtFree = cloneDeep(game);
+  // One $100 payment at month close and $50 on the next live tick.
+  game.facilities[0].expansionLoans = [
+    {
+      loanAmountTotal: 120 * 100 * TICKS_PER_MONTH,
+      loanAmountLeft: 150,
+      loanMonthlyPayment: 100 * TICKS_PER_MONTH,
+      interestRate: 0,
+      startsMinute: 0,
+      months: 120,
+    },
+  ];
+  const before = cloneDeep(game);
+  const now = currentTick(game)!;
+  const forecast = (state: GameType) =>
+    generateForecastTimeline(state, now.cash, now.customers, 4);
+  const projected = forecast(game);
+  const control = forecast(debtFree);
+  expect(projected.map((frame, i) => control[i].cash - frame.cash)).toEqual([
+    0, 100, 150, 150,
+  ]);
+  expect(game).toEqual(before);
+
+  tickState(game);
+  tickState(debtFree);
+  expect(game.monthlyHistory).toHaveLength(1);
+  expect(game.facilities[0].expansionLoans?.[0].loanAmountLeft).toBe(50);
+  expect(currentCash(debtFree) - currentCash(game)).toBe(100);
+  tickState(game);
+  tickState(debtFree);
+  expect(game.facilities[0].expansionLoans).toBeUndefined();
+  expect(currentCash(debtFree) - currentCash(game)).toBe(150);
 });
 
 it("finances added capacity independently, settles its equity on cancellation and retains debt on completion", () => {

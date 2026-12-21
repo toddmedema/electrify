@@ -262,13 +262,14 @@ function show(
   cash = 1e9,
   inspectionInitiallyOpen = false,
   initialSelected: TerritoryTileId = HOME,
-  projectSites?: ReadonlyMap<TerritoryTileId, ReadyProjectSite>,
+  planning?: ReadonlyMap<TerritoryTileId, ReadyProjectSite> | "browsing",
   projectPending = false,
   project?: ProjectSelection,
   floatingFleet = false,
   veto?: (id: TerritoryMapTileKey) => boolean,
   game = createGame({ scenarioId: 116, seed: 188 }),
 ) {
+  const projectSites = planning === "browsing" ? undefined : planning;
   currentTick(game)!.cash = cash;
   const store = configureStore({
     reducer: {
@@ -342,7 +343,7 @@ function show(
           highlightedFacilityId={cue.highlightedFacilityId}
           detailFacilityId={cue.detailFacilityId}
           project={project}
-          projectPlanning={!!projectSites}
+          projectPlanning={!!planning}
           projectPending={projectPending}
           projectSites={projectSites}
           projectWindOutput={projectSites && { forest: 0.8, mountain: 1.29 }}
@@ -413,6 +414,7 @@ function show(
     store,
     stage,
     viewport,
+    tiles,
     target,
     candidates,
     onSelect,
@@ -779,6 +781,11 @@ it("names and describes land, plants and the home city", () => {
   expect(map.target(occupied.tile.id)).toHaveAccessibleDescription(
     new RegExp(occupied.facility!.name),
   );
+  expect(map.target(OPEN_HILLS)).toHaveAccessibleDescription("Hills");
+});
+
+it("keeps plain land inspectable while browsing Build without a project", () => {
+  const map = show(1e9, false, HOME, "browsing");
   expect(map.target(OPEN_HILLS)).toHaveAccessibleDescription("Hills");
 });
 
@@ -1737,9 +1744,13 @@ it("retains wire topology through power ticks and camera movement, then updates 
   const topology = jest.spyOn(HexGeometry, "hexWires");
   const map = show();
   const firstPasses = topology.mock.calls.length;
+  const centers = jest.spyOn(HexGeometry, "hexCenter");
+  centers.mockClear();
   act(() => {
     map.store.dispatch(delta({ speed: "NORMAL" }));
   });
+  // A clock update leaves every tile where it was, so no center is recomputed.
+  expect(centers).toHaveBeenCalledTimes(0);
   fireEvent.wheel(map.viewport, { deltaX: 1, deltaY: 1 });
   expect(topology).toHaveBeenCalledTimes(firstPasses);
   const game = map.store.getState().game;

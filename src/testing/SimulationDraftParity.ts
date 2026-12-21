@@ -1,5 +1,5 @@
 import { createNextState } from "@reduxjs/toolkit";
-import * as Game from "../reducers/Game";
+import * as Game from "../engine/Tick";
 import { GameType } from "../Types";
 import { runSimulation, SimOptionsType } from "./Simulator";
 

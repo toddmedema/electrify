@@ -43,6 +43,14 @@ function productionCompression(
             minSize: 0,
             enforce: true,
           },
+          // Keep the imported icon paths together so recurring SVG syntax compresses
+          // across screens instead of being split over a dozen lazy chunks.
+          icons: {
+            test: /[\\/]node_modules[\\/]@phosphor-icons[\\/]/,
+            name: "icons",
+            enforce: true,
+            priority: 10,
+          },
           achievementHooks: {
             test: /[\\/]src[\\/]achievements[\\/]SimulationHooks\.ts$/,
             name: "achievement-hooks",

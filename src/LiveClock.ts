@@ -1,11 +1,7 @@
 import type { Middleware, MiddlewareAPI } from "@reduxjs/toolkit";
 import type { RunEffectDispatch } from "./RunEndEffects";
-import {
-  facilityCompletionsSince,
-  sellFacility,
-  setSpeed,
-  tick,
-} from "./reducers/Game";
+import { facilityCompletionsSince } from "./engine/Notices";
+import { sellFacility, setSpeed, tick } from "./reducers/Game";
 import {
   dismissFacilityCompletionPause,
   snackbarOpen,

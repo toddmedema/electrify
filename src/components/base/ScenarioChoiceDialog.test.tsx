@@ -26,12 +26,15 @@ let mockShowDecision = true;
 let mockMultiplayer: GameType["multiplayer"];
 jest.mock("../../Store", () => ({
   useAppDispatch: () => mockDispatch,
-  useAppSelector: () => ({
-    inGame: true,
-    difficulty: "CEO",
-    date: {},
-    multiplayer: mockMultiplayer,
-  }),
+  useAppSelector: (select: (state: unknown) => unknown) =>
+    select({
+      game: {
+        inGame: true,
+        difficulty: "CEO",
+        date: {},
+        multiplayer: mockMultiplayer,
+      },
+    }),
 }));
 jest.mock("../../helpers/ScenarioChoices", () => ({
   ...jest.requireActual("../../helpers/ScenarioChoices"),

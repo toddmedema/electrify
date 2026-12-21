@@ -11,9 +11,8 @@ import {
   returnToTerritoryMap,
   showMapFacilityStatus,
 } from "./layout";
-import { serializeSave } from "../src/SaveGame";
-import { developLA } from "./developed-la";
-import { editSavedGame, readSavedGame, readSaveRecords } from "./save-fixture";
+import { resumeDevelopedLA, waitForPersistedGrid } from "./developed-la";
+import { readSavedGame } from "./save-fixture";
 import { reviewScreenshot } from "./review-screenshot";
 
 async function startMap(
@@ -47,24 +46,9 @@ async function startMap(
   const saved = page.locator("#appbar:visible [data-save-state]").first();
   await expect(saved).toHaveAttribute("data-save-state", "saved");
   const id = await saved.getAttribute("data-active-save-id");
-  await expect
-    .poll(async () =>
-      (await readSaveRecords(page)).some(
-        (record) => record.metadata.id === id && record.save !== undefined,
-      ),
-    )
-    .toBe(true);
+  await waitForPersistedGrid(page, id);
   if (scenario === 111) {
-    await page.goto("/");
-    await editSavedGame(
-      page,
-      (save) => {
-        Object.assign(save, serializeSave(developLA(save.game)));
-      },
-      id!,
-    );
-    await page.goto("/");
-    await page.getByRole("button", { name: "Continue", exact: true }).click();
+    await resumeDevelopedLA(page, id!);
     await returnToTerritoryMap(page);
     await expect(canvas).toHaveAttribute("data-renderer", "ready");
     await expect(pause).toHaveAttribute("aria-pressed", "true");

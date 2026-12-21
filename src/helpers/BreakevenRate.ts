@@ -1,4 +1,4 @@
-import { generateForecastTimeline } from "../reducers/Game";
+import { generateForecastTimeline } from "../engine/Forecast";
 import type { GameType } from "../Types";
 import {
   deriveExpandedSummary,

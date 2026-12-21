@@ -35,9 +35,9 @@ import gameReducer, {
   start,
   sellFacility,
   retrofitFacility,
-  tickState,
   togglePauseFacility,
 } from "../reducers/Game";
+import { tickState } from "../engine/Tick";
 import { DIFFICULTIES, GAME_TO_REAL_YEARS, TICK_MINUTES } from "../Constants";
 import { GENERATORS, STORAGE } from "../data/Facilities";
 import { CUSTOM_SCENARIO_ID, SCENARIOS, getScenario } from "../data/Scenarios";

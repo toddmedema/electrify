@@ -6,7 +6,7 @@ import reducer, {
   buildTransmissionLine,
   generateNewTimeline,
 } from "../reducers/Game";
-import * as GameModule from "../reducers/Game";
+import * as GameModule from "../engine/Forecast";
 import {
   chooseScenarioResponse,
   acquireUtility,

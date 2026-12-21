@@ -77,6 +77,7 @@ import {
   hexWires,
   foregroundOrigin,
   type HexPosition,
+  type MapPoint,
   type HexWire,
 } from "../base/TerritoryHexGeometry";
 import {
@@ -133,8 +134,9 @@ class MapSceneBoundary extends React.Component<
 function useStableArray<T>(next: T[], equal: (a: T, b: T) => boolean): T[] {
   const retained = React.useRef(next);
   if (
-    next.length !== retained.current.length ||
-    next.some((item, i) => !equal(item, retained.current[i]))
+    next !== retained.current &&
+    (next.length !== retained.current.length ||
+      next.some((item, i) => !equal(item, retained.current[i])))
   )
     retained.current = next;
   return retained.current;
@@ -357,7 +359,8 @@ export default function TerritoryHexMap({
   projectWindOutput,
 }: Props) {
   const territorial = game.multiplayer?.territorial;
-  const showingProjectSites = projectPlanning || !!onProjectDrop;
+  // Browsing the catalogue has no site restrictions until a project is selected.
+  const showingProjectSites = projectSites !== undefined;
   const mapId = React.useId();
   const workspace = useGameWorkspaceLayout();
   const webGLAvailable = typeof WebGL2RenderingContext !== "undefined";
@@ -426,13 +429,16 @@ export default function TerritoryHexMap({
   const board = React.useMemo(() => {
     const coordinates = new Set<string>();
     const keys = new Map<string, TerritoryMapTileKey>();
+    const centers = new Map<TerritoryMapTileKey, MapPoint>();
     for (const view of topology) {
       const { q, r } = view.tile;
       const coordinate = `${q},${r}`;
       coordinates.add(coordinate);
-      keys.set(coordinate, territoryMapTileKey(view.tile));
+      const key = territoryMapTileKey(view.tile);
+      keys.set(coordinate, key);
+      centers.set(key, hexCenter(view.tile));
     }
-    return { coordinates, keys };
+    return { coordinates, keys, centers };
   }, [topology]);
   const {
     seed,
@@ -1137,19 +1143,31 @@ export default function TerritoryHexMap({
       element.removeEventListener("gestureend", gestureEnd);
     };
   }, [clearHover, panBy, zoomAt]);
-  const renderedTiles = useStableArray(
-    tiles.filter((tile) => {
-      const point = hexCenter(tile);
-      return (
-        territoryMapTileKey(tile) === activeRoving ||
-        (Math.abs(point.x - cullCenter.x) <
-          worldWidth / 2 + HEX_WIDTH + PAN_OVERSCAN &&
-          Math.abs(point.y - cullCenter.y) <
-            worldHeight / 2 + HEX_WIDTH + PAN_OVERSCAN)
-      );
-    }),
-    (a, b) => a === b,
+  // Power and status change every tick, but the camera and tile centers usually stay put.
+  const visibleTiles = React.useMemo(
+    () =>
+      tiles.filter((tile) => {
+        const key = territoryMapTileKey(tile);
+        const point = board.centers.get(key)!;
+        return (
+          key === activeRoving ||
+          (Math.abs(point.x - cullCenter.x) <
+            worldWidth / 2 + HEX_WIDTH + PAN_OVERSCAN &&
+            Math.abs(point.y - cullCenter.y) <
+              worldHeight / 2 + HEX_WIDTH + PAN_OVERSCAN)
+        );
+      }),
+    [
+      tiles,
+      board,
+      activeRoving,
+      cullCenter.x,
+      cullCenter.y,
+      worldWidth,
+      worldHeight,
+    ],
   );
+  const renderedTiles = useStableArray(visibleTiles, (a, b) => a === b);
   React.useLayoutEffect(syncControllerHover, [
     renderedTiles,
     syncControllerHover,
@@ -1985,7 +2003,7 @@ export default function TerritoryHexMap({
           {renderedViews.map((view) => {
             const { tile, facility, disaster } = view,
               key = territoryMapTileKey(tile),
-              point = hexCenter(tile);
+              point = board.centers.get(key)!;
             const status = facilityMapStatus(view, game.date.minute);
             const construction = view.connection
               ? tileConnectionProgress(view.connection, game.date.minute)

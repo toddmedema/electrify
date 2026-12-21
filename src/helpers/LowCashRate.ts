@@ -1,5 +1,5 @@
 import { getScenario } from "../data/Scenarios";
-import { forecastMonthClosingCashAtCustomerRate } from "../reducers/Game";
+import { forecastMonthClosingCashAtCustomerRate } from "../engine/Forecast";
 import { GameType } from "../Types";
 import { publicRateCap } from "./Customers";
 

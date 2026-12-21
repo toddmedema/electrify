@@ -113,9 +113,16 @@ Examples:
 
 - `src/Store.tsx` assembles the `card`, `game`, `settings`, `ui`, and `user` slices. Use the typed
   hooks it exports in function components.
-- `src/reducers/Game.tsx` owns the simulation clock and state transitions; pure calculations belong
-  in `src/helpers/`, and authored scenarios, facilities, economics, weather, and stories belong in
-  `src/data/`.
+- `src/reducers/Game.tsx` owns the `game` slice and its actions. The simulation they call lives in
+  `src/engine/`; pure calculations belong in `src/helpers/`, and authored scenarios, facilities,
+  economics, weather, and stories belong in `src/data/`.
+- `src/engine/` is the simulation as plain functions over game state. It must not import the store,
+  reducers, `LiveClock`, React, or components (lint enforces this), so workers, co-op, forecasts and
+  `src/testing/Simulator.tsx` can load it. `Tick.ts` orders a tick, `MonthClose.ts` closes and opens
+  months, `Dispatch*.ts` clears supply, `Accounting.ts` and `Loans.ts` settle money, and
+  `Forecast.ts` and `Previews.ts` replay private copies for projections. New code imports from
+  `src/engine/` directly; `Game.tsx` only re-exports names that existing callers still use.
+  Engine changes follow the reducer rule under "Changes that span files".
 - `src/reducers/GameActions.tsx` intentionally breaks reducer import cycles. Put cross-slice game
   action creators there instead of importing `Game.tsx` from another slice.
 - `src/Types.tsx` is the canonical domain model and `src/Constants.tsx` holds shared simulation
@@ -134,7 +141,7 @@ Examples:
   to `src/testing/Invariants.tsx`; do not duplicate game formulas in the simulator.
 - See the [simulation reference links](src/testing/README.md#model-references) for domain
   assumptions and data provenance.
-- Several files are large: `app.scss`, `reducers/Game.tsx`, `views/Insights.tsx`,
+- Several files are large: `app.scss`, `engine/Dispatch.ts`, `views/Insights.tsx`,
   `data/WorldEvents.tsx`, `data/TransmissionProfiles.ts`, `data/Scenarios.tsx`, and `Types.tsx`.
   Search them for the symbol you need and read that range instead of loading the whole file.
 

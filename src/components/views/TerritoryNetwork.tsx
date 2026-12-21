@@ -131,23 +131,14 @@ function ProjectBuildUnavailable({
   );
 }
 
+type ProjectPlanner = typeof import("../base/ProjectBuild").default;
+
 function DeferredProjectBuild({
-  onLoadFailure,
+  planner: ProjectBuild,
   ...props
-}: React.ComponentProps<typeof import("../base/ProjectBuild").default> & {
-  onLoadFailure: () => void;
+}: React.ComponentProps<ProjectPlanner> & {
+  planner: React.LazyExoticComponent<ProjectPlanner>;
 }) {
-  // A new opening can retry a failed chunk without disturbing the map or saved project.
-  const [ProjectBuild] = React.useState(() =>
-    React.lazy(() =>
-      import(
-        /* webpackChunkName: "project-build" */ "../base/ProjectBuild"
-      ).catch(() => {
-        onLoadFailure();
-        return { default: ProjectBuildUnavailable };
-      }),
-    ),
-  );
   const focusHandoff = React.useRef(false);
   return (
     <ProjectFocusHandoff.Provider value={focusHandoff}>
@@ -295,12 +286,26 @@ function TileNetwork(props: Props) {
     reviewingBuildPower && !desktopRail && !projectPending;
   const showingCatalogue = reviewingPowerCatalogue || catalogue;
   const projectLoadFailed = React.useRef(false);
-  const [projectLoadAttempt, setProjectLoadAttempt] = React.useState(0);
+  // Keep the lazy component alive across openings so the loading panel only
+  // takes focus on a cold load. A failed import still gets a fresh attempt.
+  const createPlanner = React.useCallback(
+    () =>
+      React.lazy(() =>
+        import(
+          /* webpackChunkName: "project-build" */ "../base/ProjectBuild"
+        ).catch(() => {
+          projectLoadFailed.current = true;
+          return { default: ProjectBuildUnavailable };
+        }),
+      ),
+    [],
+  );
+  const [planner, setPlanner] = React.useState(createPlanner);
   const retryFailedProjectLoad = React.useCallback(() => {
     if (!projectLoadFailed.current) return;
     projectLoadFailed.current = false;
-    setProjectLoadAttempt((attempt) => attempt + 1);
-  }, []);
+    setPlanner(createPlanner);
+  }, [createPlanner]);
   const [project, setProject] = useToolState<ProjectSelection | undefined>(
     "network.project",
     undefined,
@@ -597,6 +602,9 @@ function TileNetwork(props: Props) {
       pendingIds.size,
     ],
   );
+  React.useImperativeHandle(panel?.projectLauncher, () => startProject, [
+    startProject,
+  ]);
   React.useEffect(() => {
     if (panel?.projectRequested) startProject();
   }, [panel?.projectRequested, startProject]);
@@ -970,10 +978,7 @@ function TileNetwork(props: Props) {
             <GameToolCloseContext.Provider value={closeProject}>
               <GameBuildCompleteContext.Provider value={closeProject}>
                 <DeferredProjectBuild
-                  key={projectLoadAttempt}
-                  onLoadFailure={() => {
-                    projectLoadFailed.current = true;
-                  }}
+                  planner={planner}
                   game={game}
                   project={project}
                   candidate={candidate}

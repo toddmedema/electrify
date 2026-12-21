@@ -8,8 +8,8 @@ import * as React from "react";
 import { Button, Toolbar, Typography, useMediaQuery } from "@mui/material";
 import { Tooltip } from "./ThemedTooltip";
 import { getTimeFromTimeline, MINUTES_PER_MONTH } from "../../helpers/DateTime";
-import { projectionSignature } from "../../helpers/Projection";
-import { TICK_MINUTES } from "../../Constants";
+import { signature as projectionSignature } from "./DeferredProjection";
+import { TICK_MINUTES, TICK_MS } from "../../Constants";
 import { formatNumber } from "../../helpers/Format";
 import { navigate } from "../../reducers/Card";
 import { SIDE_LAYOUT_MEDIA, SIDE_TOOL_MIN_WIDTH } from "../../Globals";
@@ -29,11 +29,8 @@ import {
   TUTORIAL_PRACTICE_STEP,
 } from "../../TutorialCampaign";
 import { getStore } from "../../StoreRegistry";
-import {
-  generateForecastTimeline,
-  setSpeed,
-  startTutorial,
-} from "../../reducers/Game";
+import { generateForecastTimeline } from "../../engine/Forecast";
+import { setSpeed, startTutorial } from "../../reducers/Game";
 import { quitSavedGame, runSaveTransition } from "../../SaveSession";
 import {
   AppStateType,
@@ -216,6 +213,56 @@ export function upcomingMonthProfit(game: GameType): number {
   return profit;
 }
 
+// The analog hands transition for this long (the `transform` duration in GameCalendar.scss).
+// Change one and change the other.
+const CLOCK_HAND_TRANSITION_MS = 160;
+
+// At fast forward, publish one coherent reading per hand transition, while keeping warnings,
+// pause and speed changes immediate.
+function useStatusReading(game: GameType, now: TickPresentFutureType | null) {
+  const { date, seed, speed } = game;
+  const health = now && getGridHealth(game, now);
+  const next = {
+    date,
+    now,
+    seed,
+    speed,
+    health,
+    negative: now && now.cash < 0,
+  };
+  const [reading, setReading] = React.useState<typeof next | null>(null);
+  const fast = speed === "FAST" || speed === "ULTRA";
+  if (!fast || !game.inGame || !now) {
+    if (reading) setReading(null);
+    return next;
+  }
+  if (!reading) {
+    setReading(next);
+    return next;
+  }
+  const interval =
+    Math.round(CLOCK_HAND_TRANSITION_MS / TICK_MS[speed]) * TICK_MINUTES;
+  const elapsed = date.minute - reading.date.minute;
+  if (
+    elapsed > 0 &&
+    elapsed < interval &&
+    reading.speed === speed &&
+    reading.seed === seed &&
+    reading.health?.state === health?.state &&
+    next.negative === reading.negative
+  )
+    return reading;
+  if (
+    reading.date !== date ||
+    reading.now !== now ||
+    reading.speed !== speed ||
+    reading.seed !== seed ||
+    reading.health?.state !== health?.state
+  )
+    setReading(next);
+  return next;
+}
+
 /** Present the current company's money, grid status and requested shared-clock speed.
  * Couch seats leave common calendar/menu chrome to the shell; memoized controls avoid tick churn. */
 
@@ -245,6 +292,7 @@ export function GameAppBar(props: Props) {
     props;
   const date = game.date;
   const now = getTimeFromTimeline(date.minute, game.timeline);
+  const reading = useStatusReading(game, now);
   const gaugeCeilingW = useGridGaugeCeiling(game, now);
   const [menuOpen, setMenuOpen] = React.useState(false);
   const online = useOnline();
@@ -485,11 +533,11 @@ export function GameAppBar(props: Props) {
     ],
   );
 
-  if (!game.inGame || !now) {
+  if (!game.inGame || !now || !reading.now || !reading.health) {
     return <span />;
   }
 
-  const gridHealth = getGridHealth(game, now);
+  const gridHealth = reading.health;
   const cashNegative = now.cash < 0;
   const logo = multiplayer
     ? (selectedPlayerLogo(
@@ -504,7 +552,8 @@ export function GameAppBar(props: Props) {
     <div className="gameStatusBar">
       <GridStatus
         game={game}
-        now={now}
+        now={reading.now}
+        liveTick={now}
         gaugeCeilingW={gaugeCeilingW}
         tutorialActions={props.tutorialActions}
         onEvidence={onEvidence}
@@ -544,7 +593,7 @@ export function GameAppBar(props: Props) {
                 useSeatColor={!cashNegative}
                 className={`gameStatusValue${cashNegative ? " gameCashNegative" : ""}`}
               >
-                {formatMoneyStable(now.cash)}
+                {formatMoneyStable(reading.now.cash)}
               </CouchPlayerText>
               <Tooltip title="Next month forecast: revenue minus operating expenses, including interest and imports.">
                 <Typography
@@ -573,7 +622,7 @@ export function GameAppBar(props: Props) {
             </span>
             {!couchSeat && (
               <GameDate
-                date={date}
+                date={reading.date}
                 location={game.location}
                 clockType={
                   inMultiplayer && phoneToolbar ? "compact" : props.clockType
@@ -664,7 +713,7 @@ export function GameAppBar(props: Props) {
       <span className="srOnly" aria-live="polite">
         {gridHealth.announcement}
       </span>
-      {!couchSeat && <YearProgressBar date={date} />}
+      {!couchSeat && <YearProgressBar date={reading.date} />}
     </div>
   );
 }
