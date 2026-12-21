@@ -1,5 +1,6 @@
 import { Fragment, useLayoutEffect, useRef } from "react";
-import type { GameType, ScenarioChoiceType } from "../../Types";
+import { createSelector } from "@reduxjs/toolkit";
+import type { AppStateType, GameType, ScenarioChoiceType } from "../../Types";
 import { CouchPlayerText } from "../../couch/PlayerColor";
 import { useMoney } from "./CurrencyContext";
 import { currentCash } from "../../helpers/GameSelectors";
@@ -13,10 +14,17 @@ import { chooseScenarioResponse } from "../../reducers/GameActions";
 import ConceptIcon from "./ConceptIcon";
 import "./ScenarioChoiceDialog.scss";
 
+const selectPrompt = createSelector(
+  (state: AppStateType) => state.game,
+  (game) => {
+    const decision = game.inGame ? pendingScenarioChoice(game) : undefined;
+    return decision ? { game, decision } : undefined;
+  },
+);
+
 export default function ScenarioChoiceDialog() {
-  const game = useAppSelector((state) => state.game);
-  const decision = game.inGame ? pendingScenarioChoice(game) : undefined;
-  return decision ? <ScenarioChoice game={game} decision={decision} /> : null;
+  const prompt = useAppSelector(selectPrompt);
+  return prompt ? <ScenarioChoice {...prompt} /> : null;
 }
 
 function ScenarioChoice({

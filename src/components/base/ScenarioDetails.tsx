@@ -37,7 +37,7 @@ import {
 } from "../../helpers/LegacyCampaign";
 import { ScoreProjectionType } from "../../helpers/ScoreProjection";
 import { useAppSelector } from "../../Store";
-import { GameCard } from "./GameCard";
+import GameCard from "./GameCard";
 import ConceptIcon from "./ConceptIcon";
 import ChartFinances from "./ChartFinances";
 import CoopScoreOutlook from "./CoopScoreOutlook";
@@ -293,12 +293,7 @@ export default function ScenarioDetails(): React.JSX.Element | null {
     return null;
   }
   return (
-    <GameCard
-      className="scenarioDetails"
-      title="Scenario"
-      id="scenarioPane"
-      game={game}
-    >
+    <GameCard className="scenarioDetails" title="Scenario" id="scenarioPane">
       {/* Focusable so a keyboard can scroll it; mostly text, with few controls to tab through */}
       <div
         ref={scroll}
