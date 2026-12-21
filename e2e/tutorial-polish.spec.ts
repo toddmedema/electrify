@@ -100,7 +100,9 @@ test.describe("wide touch tutorial", () => {
         .getByRole("button", { name, exact: true })
         .boundingBox())!;
       expect(
-        Math.abs(heading.y + heading.height / 2 - (button.y + button.height / 2)),
+        Math.abs(
+          heading.y + heading.height / 2 - (button.y + button.height / 2),
+        ),
       ).toBeLessThanOrEqual(1);
     }
   });
