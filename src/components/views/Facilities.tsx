@@ -918,16 +918,19 @@ export default class Facilities extends React.Component<Props, SelectionState> {
     });
   };
 
-  private liveSelectionCount = () =>
-    this.props.game.facilities.filter((facility) =>
-      this.state.ids.includes(facility.id),
-    ).length;
+  private liveSelectionCount = (ids = new Set(this.state.ids)) =>
+    ids.size
+      ? this.props.game.facilities.reduce(
+          (count, facility) => (ids.has(facility.id) ? count + 1 : count),
+          0,
+        )
+      : 0;
 
   // Empty selections remain editable until explicitly cleared. Stale IDs from
   // departed facilities must still leave Escape to the active screen.
-  private selectionModeActive = () =>
+  private selectionModeActive = (count?: number) =>
     this.state.selectionMode &&
-    (!this.state.ids.length || this.liveSelectionCount() > 0);
+    (!this.state.ids.length || (count ?? this.liveSelectionCount()) > 0);
 
   private modalOpen = () =>
     !!document.querySelector(
@@ -1098,8 +1101,11 @@ export default class Facilities extends React.Component<Props, SelectionState> {
       nextProps.facilityDragActive !== this.props.facilityDragActive ||
       (nextProps.game.speed !== "FAST" && nextProps.game.speed !== "ULTRA") ||
       nextProps.selectedFacilityId !== this.props.selectedFacilityId ||
-      nextProps.game.facilities.map((facility) => facility.id).join("|") !==
-        this.props.game.facilities.map((facility) => facility.id).join("|")
+      nextProps.game.facilities.length !== this.props.game.facilities.length ||
+      nextProps.game.facilities.some(
+        (facility, index) =>
+          facility.id !== this.props.game.facilities[index].id,
+      )
     ) {
       return true;
     }
@@ -1248,11 +1254,7 @@ export default class Facilities extends React.Component<Props, SelectionState> {
       onSellingRule,
       selectedFacilityId,
     } = this.props;
-    const selection = game.facilities.filter((f) =>
-      this.state.ids.includes(f.id),
-    );
     const selectionEnabled = this.mouseEnabled();
-    const selectionMode = this.selectionModeActive();
     const facilitiesCount = game.facilities.length;
     const utilityMarket = hasUtilityMarket(game);
     const territorial = !!game.multiplayer?.territorial;
@@ -1260,6 +1262,9 @@ export default class Facilities extends React.Component<Props, SelectionState> {
       this.props.territoryView ??
       (territorial || utilityMarket ? "FACILITIES" : "FLEET");
     const showFleet = territoryView === "FLEET";
+    const selectedIds = new Set(this.state.ids);
+    const selectionCount = showFleet ? this.liveSelectionCount(selectedIds) : 0;
+    const selectionMode = this.selectionModeActive(selectionCount);
     // The host refuses work that takes months until a starting grid's clock runs.
     const buildingStartingGrid = !!game.multiplayer?.buildingStartingGrid;
     const onRetrofit = buildingStartingGrid ? undefined : this.props.onRetrofit;
@@ -1279,13 +1284,17 @@ export default class Facilities extends React.Component<Props, SelectionState> {
         game.transmission &&
         (game.multiplayer || corridorsForLocation(game.location).length)
       );
-    const activeStoryEvents = game.worldEvents.active.filter(
-      (event) =>
-        game.date.minute >= event.startsMinute &&
-        game.date.minute < event.endsMinute &&
-        !isWeatherHazardEvent(event.definitionId),
-    );
-    const storyEffects = combineStoryEffects(activeStoryEvents);
+    const activeStoryEvents = showFleet
+      ? game.worldEvents.active.filter(
+          (event) =>
+            game.date.minute >= event.startsMinute &&
+            game.date.minute < event.endsMinute &&
+            !isWeatherHazardEvent(event.definitionId),
+        )
+      : [];
+    const storyEffects = activeStoryEvents.length
+      ? combineStoryEffects(activeStoryEvents)
+      : {};
 
     return (
       <GameCard
@@ -1368,16 +1377,15 @@ export default class Facilities extends React.Component<Props, SelectionState> {
                 <Typography
                   component="div"
                   id="dispatch-order"
-                  className={`facilitySectionLabel facilityDispatchHeader${selectionMode || selection.length > 1 ? " facilityDispatchSelecting" : ""}`}
+                  className={`facilitySectionLabel facilityDispatchHeader${selectionMode || selectionCount > 1 ? " facilityDispatchSelecting" : ""}`}
                   variant="overline"
                 >
                   <span className="facilitySectionTitle">Plants & storage</span>
-                  {selectionEnabled &&
-                  (selectionMode || selection.length > 1) ? (
+                  {selectionEnabled && (selectionMode || selectionCount > 1) ? (
                     <div className="facilitySelectionBar">
                       <span role="status" aria-label="Facility selection">
-                        {selection.length}{" "}
-                        {selection.length === 1 ? "facility" : "facilities"}{" "}
+                        {selectionCount}{" "}
+                        {selectionCount === 1 ? "facility" : "facilities"}{" "}
                         selected
                       </span>
                       <div className="facilitySelectionActions">
@@ -1386,7 +1394,7 @@ export default class Facilities extends React.Component<Props, SelectionState> {
                           endIcon={<ChevronDownGlyph />}
                           aria-haspopup="menu"
                           aria-expanded={!!this.state.menu}
-                          disabled={!selection.length}
+                          disabled={!selectionCount}
                           onClick={this.openActions}
                         >
                           Actions
@@ -1448,10 +1456,8 @@ export default class Facilities extends React.Component<Props, SelectionState> {
                               onCancelRetrofit={this.props.onCancelRetrofit}
                               onRowClick={this.onRowClick}
                               onContextMenu={this.onContextMenu}
-                              bulkSelected={selection.some(
-                                (f) => f.id === g.id,
-                              )}
-                              selectionCount={selection.length}
+                              bulkSelected={selectedIds.has(g.id)}
+                              selectionCount={selectionCount}
                               selected={selectedFacilityId === g.id}
                               storyOutputMultiplier={storyOutputMultiplier(
                                 g,
