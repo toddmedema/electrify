@@ -6900,3 +6900,26 @@ html[data-touch-input="true"]:not([data-controller-input="true"])
     --utility-logo-option-size: 52px;
   }
 }
+
+.generatorOverview {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  justify-content: space-between;
+  .generatorDay {
+    flex: 0 0 120px;
+    color: var(--font-color-secondary);
+    font-size: var(--font-size-caption-sm);
+    line-height: 1.4;
+    text-align: center;
+    svg {
+      display: block;
+      width: 100%;
+      color: var(--font-color-primary);
+    }
+  }
+  .generatorDayAxis {
+    display: flex;
+    justify-content: space-between;
+  }
+}

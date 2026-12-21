@@ -1,3 +1,4 @@
+import GeneratorDay from "../base/GeneratorDay";
 import {
   facilityBuildYears,
   facilityConstructionReview,
@@ -455,22 +456,7 @@ export function GeneratorBuildItem(
     outputShape?.kind === "water-inflow" ? outputShape : undefined;
   const capacityFactor = typicalCapacityFactor(generator, outputShape);
   const typicalOutputW = generator.peakW * capacityFactor;
-  // A short role tag stays on the card; how to use it waits for the details
-  const [role, roleHint] =
-    generator.fuel === "Hydro"
-      ? [
-          "Flexible water supply",
-          "Rain and snow refill the reservoir; generation drains it.",
-        ]
-      : WEATHER_DEPENDENT_FUELS.includes(generator.fuel)
-        ? ["Weather-dependent supply", "Pair with backup or storage."]
-        : generator.gasCycle === "simple"
-          ? ["Fast-start, costly per MWh", "Covers peaks and backup."]
-          : generator.gasCycle === "combined"
-            ? ["Efficient, slow to start", "Best run steadily for hours."]
-            : generator.spinMinutes > 60
-              ? ["Steady supply", "Best for demand that lasts for hours."]
-              : ["Fast response", ""];
+
   const openReview = (e: React.SyntheticEvent) => {
     e.stopPropagation();
     if (props.onPickSite) {
@@ -634,11 +620,6 @@ export function GeneratorBuildItem(
           format: formatWatts,
         })
       : undefined;
-  const context = sizeContext ?? (props.preview ? undefined : role);
-  const description = [roleHint, generator.description]
-    .filter(Boolean)
-    .join(" ");
-
   const iconSrc = `/images/${generator.name.toLowerCase()}.svg`;
   if (
     !props.preview &&
@@ -808,10 +789,18 @@ export function GeneratorBuildItem(
       }
       onResetSize={props.onResetSize}
       sizeAction={sizeAction}
-      description={props.preview ? description : undefined}
-      context={context}
+      context={sizeContext}
       summary={
         <>
+          <div className="buildOptionDescription generatorOverview">
+            <Typography variant="body2" color="textSecondary">
+              {generator.description}
+              {props.preview &&
+                WEATHER_DEPENDENT_FUELS.includes(generator.fuel) &&
+                " Pair with backup or storage."}
+            </Typography>
+            <GeneratorDay name={generator.name} />
+          </div>
           {props.hydroAvailability &&
             (!props.previewSiteIssue ||
               props.hydroAvailability.eligible.length > 0) && (
@@ -846,15 +835,6 @@ export function GeneratorBuildItem(
       footerActions={compareAction}
       details={
         <>
-          {!props.preview && (
-            <Typography
-              className="buildOptionDescription"
-              variant="body2"
-              color="textSecondary"
-            >
-              {description}
-            </Typography>
-          )}
           {(props.advantages || []).length > 0 && (
             <Box sx={{ px: 2, pb: 1 }}>
               <Stack
