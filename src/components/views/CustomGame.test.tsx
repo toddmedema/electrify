@@ -21,6 +21,7 @@ import { createGame } from "../../testing/Simulator";
 import type { CoopSelectionType } from "../../Types";
 import ScreenPage from "../base/ScreenPage";
 import { SetupHeaderActions } from "../base/CoopBrowseBar";
+import { rememberSetup } from "../../multiplayer/SetupPreferences";
 import CustomGame from "./CustomGame";
 
 jest.mock("../../OfflineWeatherData", () => ({
@@ -772,6 +773,44 @@ it("quotes electricity rates at the prices of a historical starting year", () =>
     }),
   );
 });
+
+it.each(["solo", "local", "online"])(
+  "sizes a new %s grid with regional customers despite an old setup count",
+  (mode) => {
+    jest.useFakeTimers();
+    const local = mode === "local";
+    const scenario: ScenarioType = {
+      ...SIZED,
+      startingFleetSource: "regional",
+      startingCustomers: 123456,
+      seed: 4242,
+    };
+    if (mode !== "solo")
+      rememberSetup(local, {
+        scenario,
+        difficulty: "Employee",
+        buildStartingGrid: false,
+      });
+    render(
+      <CustomGame
+        game={createGame({ scenarioId: 100 })}
+        scenario={scenario}
+        coop={
+          mode === "solo"
+            ? undefined
+            : { ...readyCoopHost, local: local ? true : undefined }
+        }
+        onBack={jest.fn()}
+        onDelta={jest.fn()}
+        onStart={jest.fn()}
+      />,
+    );
+    expect(answerFleet().scenario.startingCustomers).toBe(1_000_000);
+    expect(
+      screen.queryByLabelText("Starting customers"),
+    ).not.toBeInTheDocument();
+  },
+);
 
 it("sizes a starting grid for the setup it opens with", () => {
   jest.useFakeTimers();
