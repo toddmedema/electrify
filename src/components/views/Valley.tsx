@@ -1,4 +1,5 @@
 import { useEffect, useRef } from "react";
+import { drawClouds } from "./ValleyClouds";
 
 const tau = Math.PI * 2;
 const clamp = (x: number) => Math.min(1, Math.max(0, x));
@@ -203,29 +204,28 @@ function paint(c: CanvasRenderingContext2D, t: number) {
     }
     c.globalAlpha = 1;
   }
-  const moon = sun < -0.36;
-  const xOrb = right * (0.5 + (moon ? 0.305 : -0.4) * cos(phase)),
-    yOrb = 342 - (moon ? -242 : 294) * sun;
-  c.globalAlpha = moon ? clamp((-sun - 0.36) * 5) : clamp((sun + 0.36) * 5);
-  glow(xOrb, yOrb, 192, moon ? "#90cbff6a" : "#ffea87fa");
-  orb(moon ? "#f0ffff" : "#fffcd1", xOrb, yOrb, moon ? 27 : 47);
-  if (moon) orb("#172960", xOrb - 11, yOrb - 8, 24);
-  c.globalAlpha = 1;
-  const cloud = tone(0x384a83, 0xffffff, 0xffbc9c);
-  for (const [i, { offset, y, alpha }] of scene.clouds.entries()) {
-    const x = ((offset + t * (5 + (i % 5))) % 1700) - 320;
-    if (x > right || x + 246 < 0) continue;
-    c.globalAlpha = alpha;
-    c.beginPath();
-    c.moveTo(x, y);
-    c.bezierCurveTo(x + 20, y - 5, x + 25, y - 19, x + 58, y - 14);
-    c.bezierCurveTo(x + 75, y - 47, x + 120, y - 40, x + 136, y - 19);
-    c.bezierCurveTo(x + 174, y - 23, x + 181, y - 5, x + 246, y);
-    c.fillStyle = cloud;
-    c.fill();
-    rect(cloud, x + 39, y + 6, 132, 2);
+  // Both lights cross the same horizon half a cycle apart. Keep drawing
+  // past the horizon so the terrain, not a change in opacity, hides each limb.
+  for (const moon of [false, true]) {
+    const elevation = moon ? -sun : sun;
+    const x = right * (0.5 + (moon ? 0.4 : -0.4) * cos(phase));
+    const y = 342 - (moon ? 242 : 294) * elevation;
+    if (y > 440) continue;
+    c.globalAlpha = clamp((440 - y) / 98);
+    glow(x, y, 192, moon ? "#90cbff6a" : "#ffea87fa");
+    c.globalAlpha = 1;
+    if (moon) {
+      // Trace the lit rim, then curve back between the tips, leaving sky inside.
+      c.beginPath();
+      c.arc(x, y, 27, -Math.PI / 2, Math.PI);
+      c.bezierCurveTo(x - 8, y + 9, x + 9, y - 8, x, y - 27);
+      c.fillStyle = "#f0ffff";
+      c.fill();
+    } else {
+      orb("#fffcd1", x, y, 47);
+    }
   }
-  c.globalAlpha = 1;
+  drawClouds({ c, clouds: scene.clouds, t, right, tone });
   // Snow ridges and foothills
   const face = tone(0x333d78, 0x87b5d5, 0xbb7791),
     shade = tone(0x253565, 0x5c8bb8, 0x865a83),
