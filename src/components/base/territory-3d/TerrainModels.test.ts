@@ -3,6 +3,7 @@ import type { TerrainType } from "../../../Types";
 import { HEX_NEIGHBORS, waterPorts } from "../TerritoryHexGeometry";
 import { GROUND_RADIUS, tilePosition3D } from "./Projection";
 import { GROUND_PALETTES, PALETTE } from "./Palette";
+import { getStructureModel } from "./StructureModels";
 import { surfaceHeight } from "./SurfaceHeight";
 import { getTerrainModel } from "./TerrainModels";
 import type { MapMesh, MapModel, ModelPart, Vec3 } from "./Types";
@@ -733,6 +734,17 @@ it("climbs continuously from the foothill into the mountain slope", () => {
       expect(heights[i]).toBeGreaterThanOrEqual(heights[i - 1]);
     }
   }
+});
+
+it("blends the ground around a small oil plant without a steep lip", () => {
+  const footprint = getStructureModel("oil", [], "small").footprint;
+  const hill = getTerrainModel("hills", { footprint });
+  const { normals } = hill.parts[1].mesh;
+  // A 45-degree bank already reads as a cliff on these rolling hills.
+  const up = normals.filter((_, i) => i % 3 === 1);
+  expect(Math.min(...up)).toBeGreaterThan(Math.SQRT1_2);
+  for (const x of [-footprint / 2, footprint / 2])
+    expect(surfaceHeight(hill, x, 0)).toBeCloseTo(hill.supportY!, 6);
 });
 
 it("samples different stretches of the ridge and levels only the occupied site", () => {
