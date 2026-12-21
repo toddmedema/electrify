@@ -19,6 +19,8 @@ import { formatMoneyStable, formatForecastMoney } from "../../helpers/Format";
 import { ThemeProvider } from "@mui/material/styles";
 import { createAppTheme } from "../../Theme";
 import userEvent from "@testing-library/user-event";
+import * as Projection from "../../helpers/Projection";
+import { signature } from "./DeferredProjection";
 import { createGame } from "../../testing/Simulator";
 import gameReducer, { delta } from "../../reducers/Game";
 import { schedulePolicy } from "../../reducers/GameActions";
@@ -240,6 +242,21 @@ describe("GameAppBar", () => {
       fireEvent.click(button);
     }
     expect(onSpeedChange).not.toHaveBeenCalled();
+  });
+
+  it("shares the rendered grid's forecast key with Insights", () => {
+    const game = gameReducer(
+      createGame({ scenarioId: 106 }),
+      delta({ dollarsPerkWh: 0.12 }),
+    );
+    const compute = jest.spyOn(Projection, "projectionSignature");
+    try {
+      signature(game);
+      upcomingMonthProfit(game);
+      expect(compute).toHaveBeenCalledTimes(1);
+    } finally {
+      compute.mockRestore();
+    }
   });
 
   it("shows next month's profit and updates it when pricing or programs change", () => {
