@@ -1,3 +1,4 @@
+import { achievementHooks } from "./Achievements";
 import cloneDeep from "lodash.clonedeep";
 import { createNextState as produce } from "@reduxjs/toolkit";
 import catalog from "./AchievementCatalog.json";
@@ -642,4 +643,24 @@ test("telemetry validation drops malformed imported counters and unknown awards 
     expect(restored).not.toBeNull();
     expect(restored!.game.desktopAchievements).toBeUndefined();
   }
+});
+
+test("Standard co-op earns a completion milestone without recording a solo Challenge win", () => {
+  const state = finished();
+  state.customScenario = {
+    ...SCENARIOS.find(({ id }) => id === state.scenarioId)!,
+    coopSetupMode: "standard",
+  };
+  state.scenarioId = state.customScenario.id = 999;
+  state.multiplayer = { seat: "host", standardSetup: true };
+  delete state.desktopAchievements;
+  achievementHooks.finish(state, "completed");
+  expect(earned(state)).toContain("STAYING_POWER");
+  expect(state).not.toHaveProperty("desktopAchievements.completion");
+
+  delete state.multiplayer.standardSetup;
+  state.customScenario.coopSetupMode = "custom";
+  delete state.desktopAchievements;
+  achievementHooks.finish(state, "completed");
+  expect(state.desktopAchievements).toBeUndefined();
 });

@@ -1,4 +1,6 @@
-import { Box, DialogTitle, Typography } from "@mui/material";
+import { getScenarioLocation } from "../helpers/Locations";
+import type { TeamScoreStatus } from "./useTeamScore";
+import { Button, Box, DialogTitle, Typography } from "@mui/material";
 import type { ReactNode } from "react";
 import ConceptIcon from "../components/base/ConceptIcon";
 import { formatPercent, formatScore } from "../helpers/Format";
@@ -68,12 +70,18 @@ export function MatchResult({
   scenario,
   selfId,
   companyName,
+  scoreStatus,
+  onRetryScore,
 }: {
   results: CompanyResultType[];
   scenario?: ScenarioType;
   selfId?: string;
+  scoreStatus?: TeamScoreStatus;
+  onRetryScore?: () => void;
   companyName?: (company: CompanyResultType) => ReactNode;
 }) {
+  const city = getScenarioLocation(scenario)?.name;
+  const rank = typeof scoreStatus === "object" ? scoreStatus.rank : null;
   const score = formatScore(combinedScore(results));
   return (
     <>
@@ -88,6 +96,20 @@ export function MatchResult({
         <Typography component="p" variant="h4">
           <strong>{score}</strong> points
         </Typography>
+        {scoreStatus && (
+          <Typography role="status" variant="subtitle1">
+            {scoreStatus === "saving"
+              ? "Checking the leaderboard…"
+              : scoreStatus === "failed"
+                ? "Couldn’t submit the team score."
+                : rank
+                  ? `Your team placed #${rank}${city ? " in " + city : ""}!`
+                  : "Your score didn’t change the top 10."}
+          </Typography>
+        )}
+        {scoreStatus === "failed" && (
+          <Button onClick={onRetryScore}>Retry score submission</Button>
+        )}
       </div>
       <ul className="coopMatchCompanies" aria-label="Company results">
         {results.map((company) => (

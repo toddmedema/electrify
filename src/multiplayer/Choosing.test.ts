@@ -75,3 +75,42 @@ it("rejects an empty manual couch fleet but retains the online setup", () => {
   );
   expect(readSetupPreferences(true)).toBeUndefined();
 });
+
+it("requires fresh guest readiness when the host opens Custom with the same rules", () => {
+  const base: BrowseState = {
+    session: "test",
+    revision: 1,
+    phase: "browsing",
+    card: "CUSTOM_GAME",
+    custom: { ...COOP_TEST_SPEC.customScenario!, coopSetupMode: "standard" },
+    difficulty: COOP_TEST_SPEC.difficulty,
+    buildStartingGrid: true,
+  };
+  const edited: BrowseState = {
+    ...base,
+    custom: { ...base.custom!, coopSetupMode: "custom" },
+  };
+  expect(validBrowseState(edited)).toBe(true);
+  expect(selectionKey(edited)).not.toBe(selectionKey(base));
+});
+
+it("ignores a malformed saved Custom draft without dropping the Standard setup", () => {
+  const scenario = COOP_TEST_SPEC.customScenario!;
+  localStorage.setItem(
+    "onlineGameSetup",
+    JSON.stringify({
+      scenario,
+      difficulty: COOP_TEST_SPEC.difficulty,
+      buildStartingGrid: true,
+      customSetup: false,
+      customDraft: {
+        scenario: { ...scenario, facilities: [null] },
+        buildStartingGrid: false,
+      },
+    }),
+  );
+  expect(readSetupPreferences(false)).toMatchObject({
+    customSetup: false,
+    customDraft: undefined,
+  });
+});

@@ -36,8 +36,12 @@ async function enter(page: Page, { localCoop = false } = {}) {
 async function start(host: Page, guest: Page) {
   await lobby(host).getByRole("button", { name: "Host a game" }).click();
   await expect(
-    host.getByRole("heading", { name: "Custom setup" }),
+    host.getByRole("heading", { name: "Co-op setup" }),
   ).toBeVisible();
+  await host
+    .getByRole("group", { name: "Game mode" })
+    .getByRole("button", { name: "Custom", exact: true })
+    .click();
   await host
     .getByRole("button", { name: "Regional blend", exact: true })
     .click();
@@ -423,7 +427,7 @@ test("a copied web invite opens the join prompt and admits the guest directly", 
     await enter(page);
     await lobby(page).getByRole("button", { name: "Host a game" }).click();
     await expect(
-      page.getByRole("heading", { name: "Custom setup" }),
+      page.getByRole("heading", { name: "Co-op setup" }),
     ).toBeVisible();
     const code = page.getByRole("button", { name: "Copy code", exact: true });
     const share = page.getByRole("button", { name: "Copy link", exact: true });
@@ -466,7 +470,7 @@ test("a copied web invite opens the join prompt and admits the guest directly", 
       .getByRole("button", { name: "Join", exact: true })
       .click();
     await expect(
-      guest.getByRole("heading", { name: "Custom setup" }),
+      guest.getByRole("heading", { name: "Co-op setup" }),
     ).toBeVisible();
     expect(fixture.seatId(guest)).toBeTruthy();
   } finally {
@@ -596,4 +600,76 @@ test("a host who leaves the tab for a few seconds keeps the match and its lease"
   } finally {
     await guestContext.close();
   }
+});
+
+test("Standard co-op hides custom rules until the host chooses Custom", async ({
+  page,
+}, info) => {
+  const fixture = crossplayFixture();
+  await fixture.install(page, "web");
+  if (info.project.name === "mobile-360px")
+    await page.addInitScript(() =>
+      localStorage.setItem("interfaceScale", "1.5"),
+    );
+  await enter(page);
+  await lobby(page).getByRole("button", { name: "Host a game" }).click();
+  const mode = page.getByRole("group", { name: "Game mode" });
+  const standard = mode.getByRole("button", { name: "Standard" });
+  const custom = mode.getByRole("button", { name: "Custom" });
+  await expect(standard).toHaveAttribute("aria-pressed", "true", {
+    timeout: 60_000,
+  });
+  await expect(custom).toBeEnabled();
+  expect(
+    await mode.evaluate((el) => el.scrollWidth - el.clientWidth),
+  ).toBeLessThanOrEqual(1);
+  await expect(
+    page.getByRole("combobox", { name: "Starting year" }),
+  ).toHaveCount(0);
+  await expect(page.getByRole("group", { name: "Starting grid" })).toHaveCount(
+    0,
+  );
+  await expect(
+    page.getByRole("region", { name: "Co-op high scores" }),
+  ).toBeVisible();
+  await expect(
+    page.getByText(
+      "Custom games don’t count toward high scores or achievements.",
+    ),
+  ).toHaveCount(0);
+  const settings = page.locator(".scrollable").filter({ has: mode });
+  await reviewScreenshot(settings, {
+    path: info.outputPath("standard-coop.png"),
+    animations: "disabled",
+    scale: "css",
+  });
+  await custom.click();
+  await expect(
+    page.getByText(
+      "Custom games don’t count toward high scores or achievements.",
+    ),
+  ).toBeVisible();
+  await expect(
+    page.getByRole("region", { name: "Co-op high scores" }),
+  ).toHaveCount(0);
+  if (!info.project.use.hasTouch) await expect(custom).toBeFocused();
+  await expect(
+    page.getByRole("combobox", { name: "Starting year" }),
+  ).toBeVisible();
+  const grid = page.getByRole("group", { name: "Starting grid" });
+  await grid.getByRole("button", { name: "Regional blend" }).click();
+  await expect(
+    grid.getByRole("button", { name: "Regional blend" }),
+  ).toHaveAttribute("aria-pressed", "true");
+  await reviewScreenshot(settings, {
+    path: info.outputPath("custom-coop.png"),
+    animations: "disabled",
+    scale: "css",
+  });
+  await standard.click();
+  await expect(grid).toHaveCount(0);
+  await custom.click();
+  await expect(
+    grid.getByRole("button", { name: "Regional blend" }),
+  ).toHaveAttribute("aria-pressed", "true");
 });

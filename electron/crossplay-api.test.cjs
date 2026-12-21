@@ -340,3 +340,25 @@ test("only a finished match may ask to reopen its campaign lobby", () => {
     false,
   );
 });
+
+test("Steam accepts the Standard board and rejects Custom scores", () => {
+  const board = {
+    mode: "standard",
+    locationId: "Austin",
+    difficulty: "Employee",
+    ownership: "Investor",
+    durationMonths: 240,
+    playerCount: 2,
+  };
+  assert.equal(validateCrossplayRequest("scores/read", board), true);
+  assert.equal(
+    validateCrossplayRequest("scores/read", { ...board, mode: "custom" }),
+    false,
+  );
+  const snapshot = { content: "YWJj", digest: "a".repeat(64) };
+  assert.equal(validateCrossplayRequest("scores/couch", snapshot), true);
+  assert.equal(
+    validateCrossplayRequest("scores/couch", { ...snapshot, score: 500 }),
+    false,
+  );
+});

@@ -36,6 +36,7 @@ export interface LobbyState {
   savedAt?: number | null;
   sharedAt?: number | null;
   confirmedRevision?: number;
+  teamPlacement?: { matchId: string; rank: number | null };
   error?: string;
 }
 export interface SharedSaveLibrary {

@@ -9,6 +9,7 @@ const WINDOW_MS = 60_000;
 const JSON_LIMIT = 128 * 1024;
 const TRANSFER_LIMIT = 8 * 1024 * 1024 + 4096;
 const BULK_OPERATIONS = new Set([
+  "scores/couch",
   "save/read",
   "save/download",
   "save/publish",
@@ -135,7 +136,8 @@ function createCrossplay({
         415,
         "invalid_request",
       );
-      const bulk = /^(save|transfer)\//.test(operation);
+      const bulk =
+        operation === "scores/couch" || /^(save|transfer)\//.test(operation);
       requireValue(!bulk || BULK_OPERATIONS.has(operation), 404, "not_found");
       const maxBytes = bulk ? TRANSFER_LIMIT : JSON_LIMIT;
       requireValue(
@@ -148,6 +150,8 @@ function createCrossplay({
         operation === "auth/google" || operation === "auth/steam";
       const authorization = request.get("authorization");
       const actor = exchange ? undefined : await identity.auth(authorization);
+      if (operation === "scores/couch")
+        await limit("couch-score", actor.account, 6);
       if (actor && bulk) await limit("bulk", actor.account, 20);
       let requestBody;
       try {

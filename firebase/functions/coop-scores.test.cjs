@@ -3,11 +3,12 @@ const { test } = require("node:test");
 const { createCoopScores } = require("./coop-scores.cjs");
 
 const board = {
+  mode: "standard",
   locationId: "SF",
   difficulty: "Manager",
   playerCount: 2,
-  ownership: "Public",
-  durationMonths: 60,
+  ownership: "Investor",
+  durationMonths: 240,
 };
 const match = { roomId: "room", matchId: "match" };
 const { scoreStore } = require("../../scripts/testing/coop-score-store");
@@ -41,7 +42,9 @@ test("team bests require confirmed host results and isolate all board rules", as
   };
   await submit("first", 10, ["Valley", "North"]);
   await submit("first", -5, ["Old", "Run"]);
+  assert.deepEqual(room.teamPlacement, { matchId: match.matchId, rank: null });
   await submit("second", 42, ["Harbor", "West"]);
+  assert.deepEqual(room.teamPlacement, { matchId: match.matchId, rank: 1 });
   const read = (changes = {}) =>
     scores("scores/read", { account: "reader" }, { ...board, ...changes });
   assert.deepEqual(await read(), [
@@ -53,8 +56,6 @@ test("team bests require confirmed host results and isolate all board rules", as
     { playerCount: 3 },
     { playerCount: 4 },
     { difficulty: "VP" },
-    { ownership: "Investor" },
-    { durationMonths: 12 },
   ])
     assert.deepEqual(await read(changes), []);
   await submit("first", 70, ["Valley", "North"]);
@@ -80,15 +81,14 @@ test("rejects nonhosts, unfinished games, invalid and inconsistent submissions",
     { score: 1.5 },
     { playerCount: 5 },
     { difficulty: "Other" },
-    { ownership: "Other" },
+    { ownership: "Public" },
+    { durationMonths: 12 },
     { durationMonths: 0 },
   ])
     await assert.rejects(submit(change), { status: 400 });
   for (const change of [
     { score: 51 },
     { companies: ["Bay", "North"] },
-    { ownership: "Investor" },
-    { durationMonths: 12 },
     { matchId: "another" },
   ])
     await assert.rejects(submit(change), { status: 409 });
@@ -140,4 +140,45 @@ test("an expired lease cannot publish, and renewal allows a retry", async (t) =>
   assert.deepEqual(await scores("scores/read", actor, board), [
     { companies, score: 70 },
   ]);
+});
+
+test("only Standard can add to the new board; legacy history is left alone", async () => {
+  const actor = { account: "host", binding: "binding" };
+  const companies = ["North", "Bay"];
+  const room = confirmed("host", 50, companies);
+  const db = scoreStore(new Map([[match.roomId, room]]));
+  const history = db
+    .collection("coopScoreBoardsV2")
+    .doc("SF:Manager:2:Investor:240")
+    .collection("scores");
+  await db.runTransaction(async (tx) =>
+    tx.set(history.doc(actor.account), { score: 900, companies }),
+  );
+  const scores = createCoopScores(db);
+  const payload = { ...match, ...board, score: 50, companies };
+  const { mode: _mode, ...legacy } = payload;
+  await assert.rejects(scores("scores/submit", actor, legacy), {
+    status: 409,
+  });
+  await assert.rejects(
+    scores("scores/submit", actor, { ...payload, mode: "custom" }),
+    {
+      status: 409,
+    },
+  );
+  delete room.head.ranking.mode;
+  await assert.rejects(scores("scores/submit", actor, payload), {
+    status: 409,
+  });
+  room.head.ranking.mode = "standard";
+  assert.deepEqual(await scores("scores/read", actor, board), []);
+  await scores("scores/submit", actor, payload);
+  assert.deepEqual(await scores("scores/read", actor, board), [
+    { score: 50, companies },
+  ]);
+  const historical = await history.orderBy("score", "desc").limit(10).get();
+  assert.deepEqual(
+    historical.docs.map((doc) => doc.data()),
+    [{ score: 900, companies }],
+  );
 });

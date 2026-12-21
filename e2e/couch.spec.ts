@@ -255,6 +255,8 @@ test("TV controllers join, pick separate logos and start in a different region",
   await couch.input({ "101": ["confirm"] });
   await expect(location).toHaveText("Helsinki (Helsingfors), Finland");
   await expect(location).toBeFocused();
+  const standard = page.getByRole("button", { name: "Standard", exact: true });
+  await expect(standard).toHaveAttribute("aria-pressed", "true");
   const difficulty = page.getByRole("combobox", {
     name: "Difficulty",
     exact: true,
@@ -268,6 +270,15 @@ test("TV controllers join, pick separate logos and start in a different region",
   await couch.input({ "101": ["confirm"] });
   await expect(difficulty).toHaveText("Medium");
 
+  await findWithController(couch, page, standard, "up");
+  await expect(standard).toBeFocused();
+  await couch.input({ "101": ["right"] });
+  await expect(customMode(page)).toBeFocused();
+  await couch.input({ "101": ["confirm"] });
+  await expect(customMode(page)).toHaveAttribute("aria-pressed", "true");
+  await expect(difficulty).toHaveText("Medium");
+
+  await findWithController(couch, page, difficulty);
   for (const name of ["Starting year", "Duration", "Ownership", "Carbon fee"]) {
     await couch.input({ "101": ["down"] });
     await expect(
@@ -440,6 +451,11 @@ async function openCouchSetup<Actor extends Page | Frame>(
   ).toBeVisible();
 }
 
+const customMode = (page: Page | Frame) =>
+  page
+    .getByRole("group", { name: "Game mode" })
+    .getByRole("button", { name: "Custom", exact: true });
+
 async function startCouch<Actor extends Page | Frame>(
   page: Page,
   couch: CouchFixture<Actor>,
@@ -455,10 +471,12 @@ async function startCouch<Actor extends Page | Frame>(
     await useShortfallFixture(page, options.seed, options.durationMonths);
   await openCouchSetup(page, couch);
   const openReplies = await couch.settledNativeRequests("open");
-  if (!options.buildStartingGrid)
+  if (!options.buildStartingGrid) {
+    await customMode(page).click();
     await page
       .getByRole("button", { name: "Regional blend", exact: true })
       .click();
+  }
   const start = startCoop(page);
   await expect(start).toBeEnabled({ timeout: 30000 });
   await start.click();
@@ -482,6 +500,7 @@ test(
     const couch = await createCouchFixture(context, page);
     await page.emulateMedia({ reducedMotion: "reduce" });
     await openCouchSetup(page, couch);
+    await customMode(page).click();
     const ownGrid = page.getByRole("button", {
       name: "Build your own",
       exact: true,
@@ -1293,6 +1312,7 @@ async function useShortfallFixture(
               ...message.spec,
               customScenario: {
                 ...scenario,
+                coopSetupMode: "custom",
                 seed: fixtureSeed ?? scenario.seed,
                 durationMonths,
                 facilities: [

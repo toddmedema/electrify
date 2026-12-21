@@ -7,8 +7,9 @@ function scoreStore(rooms) {
     collection: (name) => ({
       doc: (key) => {
         if (name === "coopRooms") return { room: rooms.get(key) };
-        const entries = boards.get(key) ?? new Map();
-        boards.set(key, entries);
+        const namespace = `${name}/${key}`;
+        const entries = boards.get(namespace) ?? new Map();
+        boards.set(namespace, entries);
         return {
           collection: () => ({
             doc: (account) => ({ entries, account }),
@@ -17,10 +18,10 @@ function scoreStore(rooms) {
                 get: async () => {
                   assert.equal(direction, "desc");
                   return {
-                    docs: [...entries.values()]
-                      .sort((a, b) => b[field] - a[field])
+                    docs: [...entries.entries()]
+                      .sort(([, a], [, b]) => b[field] - a[field])
                       .slice(0, limit)
-                      .map((entry) => ({ data: () => entry })),
+                      .map(([id, entry]) => ({ id, data: () => entry })),
                   };
                 },
               }),
@@ -40,6 +41,9 @@ function scoreStore(rooms) {
                   exists: entries.has(account),
                   data: () => entries.get(account),
                 }),
+          update: ({ room }, values) => {
+            room.teamPlacement = values["room.teamPlacement"];
+          },
           set: ({ entries, account }, score) => entries.set(account, score),
         }),
       );

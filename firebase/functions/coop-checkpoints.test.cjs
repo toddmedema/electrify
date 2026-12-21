@@ -61,7 +61,10 @@ function encoded(value) {
   };
 }
 
-function fixture(spec = { scenarioId: 106, difficulty: "Employee" }) {
+function fixture(
+  spec = { scenarioId: 106, difficulty: "Employee" },
+  seatCount = 2,
+) {
   const objects = new Map();
   let generation = 0;
   const bucket = {
@@ -113,6 +116,10 @@ function fixture(spec = { scenarioId: 106, difficulty: "Employee" }) {
   const seats = [
     { id: host, name: "Host" },
     { id: guest, name: "Guest" },
+    ...Array.from({ length: seatCount - 2 }, (_unused, i) => ({
+      id: randomUUID(),
+      name: `Guest ${i + 2}`,
+    })),
   ];
   matchLocations(spec, seats.length).forEach(loadSimData);
   const world = {
@@ -476,7 +483,7 @@ test("preserves the original roster and removes retired guests from required att
   assert.deepEqual(state.members, world.seats);
 });
 
-test("only a completed custom checkpoint carries the derived team score", async (t) => {
+test("legacy custom completion never publishes a ranked team score", async (t) => {
   const { COOP_TEST_SPEC } = require("../../src/testing/MultiplayerFixtures");
   const {
     applyCommand,
@@ -534,13 +541,157 @@ test("only a completed custom checkpoint carries the derived team score", async 
     assert.equal(validateCheckpoint(encodeWire(forged)).ranking, undefined);
   });
   await handle("save/publish", context(), encoded(checkpointWorld(world)));
-  assert.deepEqual(state.head.ranking, {
-    locationId: "SF",
-    difficulty: spec.difficulty,
-    playerCount: 2,
-    ownership: spec.customScenario.ownership,
-    durationMonths: 1,
-    companies: results.map((r) => r.name),
-    score: results.reduce((n, r) => n + r.score, 0),
+  assert.equal(state.head.ranking, undefined);
+});
+
+test("a canonical settled Standard checkpoint supplies only the new ranked board", async () => {
+  const { simCities } = require("../../src/testing/SimData");
+  const { standardCoopSetup } = require("../../src/multiplayer/StandardSetup");
+  const {
+    regionalMultiplayerLocations,
+  } = require("../../src/data/MultiplayerRegions");
+  const { sizeCustomGameFleet } = require("../../src/helpers/CustomGameFleet");
+  const {
+    EMPTY_HISTORY,
+    getDateFromMinute,
+    MINUTES_PER_MONTH,
+  } = require("../../src/helpers/DateTime");
+  const { currentTick } = require("../../src/helpers/GameSelectors");
+  const { createCoopScores } = require("./coop-scores.cjs");
+  const { scoreStore } = require("../../scripts/testing/coop-score-store");
+  const cities = simCities();
+  const city = cities.find(({ id }) => id === "Austin");
+  const roster = regionalMultiplayerLocations(city, 4, cities);
+  roster.forEach(loadSimData);
+  const preset = standardCoopSetup(city);
+  const scenario = {
+    ...preset,
+    facilities: sizeCustomGameFleet(preset, 61),
+    seed: 61,
+    coopSetupMode: "standard",
+  };
+  const spec = newMatchSpec(
+    {
+      scenarioId: scenario.id,
+      difficulty: "Employee",
+      customScenario: scenario,
+      buildStartingGrid: true,
+    },
+    4,
+    roster,
+  );
+  const { context, state, world, roomId } = fixture(spec, 4);
+  await handle("save/publish", context(), encoded(world));
+  assert.equal(state.head.ranking, undefined);
+  const { expireStartingGrid } = require("../../src/multiplayer/World");
+  const {
+    STARTING_GRID_COUNTDOWN_MS,
+  } = require("../../src/multiplayer/Timing");
+  world.startingGridDeadline = STARTING_GRID_COUNTDOWN_MS;
+  assert.equal(expireStartingGrid(world, STARTING_GRID_COUNTDOWN_MS), true);
+  for (const grid of world.grids) {
+    assert.equal(grid.multiplayer.buildingStartingGrid, undefined);
+    assert.ok(currentTick(grid).cash > scenario.cash);
+  }
+  // Jump a synthetic, valid match to its settled month without running 20 realtime years.
+  const end = scenario.durationMonths * MINUTES_PER_MONTH;
+  for (const [i, grid] of world.grids.entries()) {
+    const offset = end - grid.date.minute;
+    grid.date = getDateFromMinute(end, grid.startingYear);
+    if (grid.policies) grid.policies.month = grid.date.monthsElapsed;
+    grid.monthlyHistory = Array.from(
+      { length: scenario.durationMonths },
+      (_, index) => {
+        const date = getDateFromMinute(
+          (scenario.durationMonths - 1 - index) * MINUTES_PER_MONTH,
+          grid.startingYear,
+        );
+        return {
+          ...EMPTY_HISTORY,
+          year: date.year,
+          month: date.monthNumber,
+          supplyWh: 1e12,
+          demandWh: 1e12,
+          cash: 1e9,
+        };
+      },
+    );
+    for (const tick of grid.timeline) tick.minute += offset;
+    currentTick(grid).cash = -100;
+    const outcome = {
+      outcome: "completed",
+      month: scenario.durationMonths,
+      title: "Mission complete!",
+    };
+    grid.multiplayer.ending = outcome;
+    grid.transmission.lines.forEach((line) => {
+      line.currentFlowW = 0;
+    });
+    world.outcomes[world.seats[i].id] = outcome;
+  }
+  // A terminal world retires all companies and closes every peer link.
+  for (const edge of world.edges) {
+    edge.disabled = true;
+    edge.flowW = 0;
+    edge.ratingW = 0;
+  }
+  world.readyRequired = false;
+  world.revision++;
+  await handle("save/publish", context(), encoded(checkpointWorld(world)));
+  const ranking = state.head.ranking;
+  assert.equal(ranking?.mode, "standard");
+  assert.equal(ranking?.locationId, "Austin");
+  const actor = { account: "host-account", binding: "host-binding" };
+  state.members = state.members.map((member, index) =>
+    index === 0 ? { ...member, ...actor, active: true } : member,
+  );
+  Object.assign(state, {
+    leaseUntil: Date.now() + 10000,
+    expiresAt: Date.now() + 10000,
   });
+  const scoreApi = createCoopScores(
+    scoreStore(new Map([[roomId, state]])),
+    checkpointValidatorPath,
+  );
+  await scoreApi("scores/submit", actor, {
+    ...ranking,
+    roomId,
+    matchId: world.matchId,
+  });
+  const { score, companies, ...board } = ranking;
+  const couch = { account: "couch" };
+  const { restoreWorld } = require("../../src/multiplayer/World");
+  const { localSeatId } = require("../../src/couch/Protocol");
+  const local = () =>
+    restoreWorld(
+      checkpointWorld(world),
+      randomUUID(),
+      world.seats.map(({ name }, i) => ({ name, id: localSeatId(i) })),
+    );
+  const submitCouch = (source = local()) => {
+    const { content, digest } = encoded(checkpointWorld(source));
+    return scoreApi("scores/couch", couch, { content, digest });
+  };
+  assert.deepEqual(await scoreApi("scores/read", actor, board), [
+    { score, companies },
+  ]);
+
+  await assert.rejects(submitCouch(world), { status: 409 });
+  assert.deepEqual(await submitCouch(), { rank: 2 });
+  assert.deepEqual(await submitCouch(), { rank: 2 });
+  assert.deepEqual(await scoreApi("scores/read", actor, board), [
+    { score, companies },
+    { score, companies },
+  ]);
+  const { validateCheckpoint } = require(checkpointValidatorPath);
+  for (const grid of world.grids) {
+    const opening = currentTick(grid);
+    const closing = grid.monthlyHistory[0];
+    [closing.cash, opening.cash] = [opening.cash, closing.cash];
+  }
+  await assert.rejects(submitCouch(), { status: 409 });
+  assert.equal(
+    validateCheckpoint(encodeWire(checkpointWorld(world))).ranking,
+    undefined,
+  );
 });
