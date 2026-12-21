@@ -945,3 +945,23 @@ test("a hidden guest keeps the relay pair while the host lease is live", async (
     generation,
   );
 });
+
+test("guests see the team placement only for the current saved match", async () => {
+  const ctx = setup();
+  const host = await ctx.login("host");
+  const guest = await ctx.login("guest");
+  const room = await ctx.create(host);
+  await ctx.joinPlayer(room, guest);
+  const roomId = room.lobby.lobbyId;
+  const stored = ctx.documents.get(roomId);
+  stored.head = { matchId: "finished", savedAt: 10000 };
+  stored.teamPlacement = { matchId: "finished", rank: 3 };
+  const poll = async () =>
+    (await ctx.call("room/state", { roomId }, { token: guest })).body.lobby;
+  assert.deepEqual((await poll()).teamPlacement, {
+    matchId: "finished",
+    rank: 3,
+  });
+  ctx.documents.get(roomId).head.matchId = "next";
+  assert.equal((await poll()).teamPlacement, undefined);
+});

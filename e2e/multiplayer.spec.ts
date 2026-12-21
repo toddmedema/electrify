@@ -54,6 +54,10 @@ const entry = (page: Page) =>
   page.getByRole("button", { name: "Play online", exact: true });
 const grid = (page: Page) => page.locator("#mapPane");
 /** The starting-grid toggle group; its pressed button is the current choice. */
+const setupMode = (page: Page, mode: "Standard" | "Custom") =>
+  page
+    .getByRole("group", { name: "Game mode" })
+    .getByRole("button", { name: mode, exact: true });
 const startingGrid = (page: Page) =>
   page.getByRole("group", { name: "Starting grid" });
 const startingGridChoice = (page: Page, value: "own" | "blend") =>
@@ -95,6 +99,7 @@ test.afterEach(async ({ browser }) => {
 
 class V2Campaign {
   readonly fixture = crossplayFixture();
+  customStartIndex = 0;
   readonly players: Page[] = [];
   readonly errors: string[] = [];
   readonly modRequests: ModRequest[][] = [];
@@ -307,7 +312,7 @@ class V2Campaign {
   async create(host: Page) {
     await lobby(host).getByRole("button", { name: "Host a game" }).click();
     await expect(
-      host.getByRole("heading", { name: "Custom setup" }),
+      host.getByRole("heading", { name: "Co-op setup" }),
     ).toBeVisible();
     const code = await host.locator(".coopInviteDigits").innerText();
     expect(code).toMatch(/^[a-z0-9]{6}$/);
@@ -326,7 +331,7 @@ class V2Campaign {
   async waitForGuest(host: Page, guest: Page) {
     const name = this.names[this.players.indexOf(guest)];
     await expect(
-      guest.getByRole("heading", { name: "Custom setup" }),
+      guest.getByRole("heading", { name: "Co-op setup" }),
     ).toBeVisible();
     await expect(
       host
@@ -365,6 +370,8 @@ class V2Campaign {
 
   async start(host = this.players[0]) {
     // These journeys begin with operating facilities and the usual speed vote.
+    this.customStartIndex = this.fixture.scoreRequests.length;
+    await setupMode(host, "Custom").click();
     await startingGridChoice(host, "blend").click();
     await Promise.all(
       this.players
@@ -599,6 +606,7 @@ test(
         exact: true,
       })
       .click();
+    await setupMode(host, "Custom").click();
     const picks = [
       ["Difficulty", "Hard"],
       ["Starting year", "2040"],
@@ -1292,7 +1300,7 @@ test("V2 restores the confirmed save with the original host and keeps both compa
   expect(campaign.errors).toEqual([]);
 });
 
-test("co-op forecasts both companies and publishes a team win to the setup high scores", async ({
+test("co-op forecasts both companies and reports a team win without a leaderboard", async ({
   newIsolatedContext,
 }) => {
   const campaign = await startCustom(newIsolatedContext, 2, false, true);
@@ -1361,17 +1369,23 @@ test("co-op forecasts both companies and publishes a team win to the setup high 
     });
   }
   const result = host.getByRole("dialog", { name: "Match complete" });
-  await expect(result.getByRole("status")).toHaveText("Team score submitted.");
-  await result.getByRole("button", { name: "Return to lobby" }).click();
-  const board = host.getByRole("region", { name: "Co-op high scores" });
   await expect(
-    board.getByRole("row", { name: `1 ${names.join(" · ")}` }),
-  ).toBeVisible();
-  await reviewScreenshot(board, {
-    path: test.info().outputPath("coop-score-board.png"),
-    animations: "disabled",
-    scale: "css",
-  });
+    result.getByText(
+      /Checking the leaderboard|Your team placed|Couldn’t submit the team score|didn’t change the top 10/,
+    ),
+  ).toHaveCount(0);
+  await result.getByRole("button", { name: "Return to lobby" }).click();
+  await expect(
+    host.getByRole("region", { name: "Co-op high scores" }),
+  ).toHaveCount(0);
+  const { scoreRequests } = campaign.fixture;
+  const standardRequests = scoreRequests.slice(0, campaign.customStartIndex);
+  for (const player of [host, guest])
+    expect(standardRequests.some(({ page }) => page === player)).toBe(true);
+  expect(
+    scoreRequests.filter(({ operation }) => operation === "scores/submit"),
+  ).toHaveLength(0);
+  expect(scoreRequests.slice(campaign.customStartIndex)).toHaveLength(0);
   expect(campaign.errors).toEqual([]);
 });
 
@@ -2345,6 +2359,29 @@ test(
     const [host, guest] = await campaign.addPlayers([width, width]);
     await campaign.join(host, [guest], await campaign.create(host));
     const ready = guest.getByRole("button", { name: "I'm ready", exact: true });
+    await expect(setupMode(host, "Standard")).toHaveAttribute(
+      "aria-pressed",
+      "true",
+    );
+    await expect(startingGrid(host)).toHaveCount(0);
+    await expect(
+      host.getByRole("combobox", { name: "Starting year" }),
+    ).toHaveCount(0);
+    await expect(guest.getByText("Standard", { exact: true })).toBeVisible();
+    await ready.click();
+    await expect(
+      host.getByRole("button", { name: "Start", exact: true }),
+    ).toBeEnabled();
+    await setupMode(host, "Custom").click();
+    await expect(
+      guest.getByText(
+        "Custom games don’t count toward high scores or achievements.",
+        { exact: true },
+      ),
+    ).toBeVisible();
+    await expect(
+      host.getByRole("button", { name: "Waiting for players", exact: true }),
+    ).toBeDisabled();
     await expect(startingGridChoice(host, "own")).toHaveAttribute(
       "aria-pressed",
       "true",
@@ -2467,8 +2504,15 @@ for (const width of [1280, 360]) {
     await host.getByRole("combobox", { name: "Logo: Random" }).click();
     await host.getByRole("option", { name: "Sunburst", exact: true }).click();
 
+    await setupMode(host, "Custom").click();
+    await expect(
+      guest.getByText(
+        "Custom games don’t count toward high scores or achievements.",
+        { exact: true },
+      ),
+    ).toBeVisible();
     for (const page of campaign.players) {
-      const setup = page.getByRole("heading", { name: "Custom setup" });
+      const setup = page.getByRole("heading", { name: "Co-op setup" });
       await expect(setup).toBeVisible();
       const action = page.getByRole("button", {
         name: page === host ? "Waiting for players" : "I'm ready",
@@ -2542,20 +2586,19 @@ for (const width of [1280, 360]) {
     const status = guest
       .getByRole("region", { name: "Playing together" })
       .getByRole("status");
-    await expect(status).toContainText("Custom game on");
     const difficulty = host.getByRole("combobox", {
       name: "Difficulty",
       exact: true,
     });
+    const currentDifficulty = (await difficulty.innerText()).trim();
+    await expect(status).toHaveText(`Custom co-op on ${currentDifficulty}`);
     const nextDifficulty =
-      (await difficulty.innerText()).trim() === "Beginner"
-        ? "Easy"
-        : "Beginner";
+      currentDifficulty === "Beginner" ? "Easy" : "Beginner";
     await difficulty.click();
     await host
       .getByRole("option", { name: nextDifficulty, exact: true })
       .click();
-    await expect(status).toHaveText(`Custom game on ${nextDifficulty}`);
+    await expect(status).toHaveText(`Custom co-op on ${nextDifficulty}`);
     await campaign.start();
     expect((await campaign.fixture.checkpoint())?.spec.scenarioId).toBe(999);
     expect(campaign.errors).toEqual([]);

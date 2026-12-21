@@ -62,6 +62,7 @@ const description = (value) =>
       /^[\x20-\x7e\r\n]+$/.test(sdp),
   });
 const scoreBoard = {
+  mode: values(["standard"]),
   locationId: (value) =>
     typeof value === "string" && /^[A-Za-z0-9_-]{1,32}$/.test(value),
   difficulty: values(["Intern", "Employee", "Manager", "VP", "CEO"]),
@@ -71,6 +72,7 @@ const scoreBoard = {
 };
 const REQUESTS = {
   "scores/read": [scoreBoard],
+  "scores/couch": [{ content: encoded, digest }],
   "scores/submit": [
     {
       ...scoreBoard,

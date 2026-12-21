@@ -1,3 +1,5 @@
+import { desktopSimulationHooks } from "../achievements/SimulationHooks";
+import { validStandardCoopOpening } from "./StandardSetup";
 import { facilityReservoirLevel } from "../helpers/TerritoryMapState";
 import {
   isRegionalMultiplayerVersion,
@@ -418,6 +420,9 @@ export function createWorld(
     location,
     regionalLocations,
   } = matchScenario(spec);
+  const standardSetup = original.coopSetupMode === "standard";
+  if (standardSetup && !validStandardCoopOpening(spec))
+    throw new Error("This match does not use the Standard opening rules");
   const { scenario, occupied: occupiedHydro } = coopLandmarkDams(
     original,
     regionalLocations ?? [],
@@ -439,6 +444,7 @@ export function createWorld(
         difficulty: spec.difficulty,
         multiplayer: {
           seat: seats[index].id,
+          ...(standardSetup && { standardSetup: true }),
           ...(buildingStartingGrid && { buildingStartingGrid: true }),
         },
       }),
@@ -490,14 +496,17 @@ export function createWorld(
       )
     : 0;
   const pinnedBackupW =
+    !standardSetup &&
     Array.isArray(savedBackupW) &&
     savedBackupW.length === seats.length &&
     savedBackupW.every((w) => Number.isSafeInteger(w) && w >= 0)
       ? (savedBackupW as number[])
       : undefined;
-  // Other cities take the host's capacity in their own blend. When that capacity serves the
-  // host's first year, they get whatever backup their weather and demand still need.
+  // Standard starts in construction mode. Price its commissioning budgets from the base
+  // regional mixes; don't add hypothetical backup plants that no one will start with.
+  // Custom regional blends retain their existing adaptive backup.
   const hostServesFirstYear =
+    !standardSetup &&
     !pinnedBackupW &&
     capacityW > 0 &&
     forecastCustomGameYearOne(scenario, spec.difficulty, seed)
@@ -953,6 +962,9 @@ export function stepWorld(world: World): void {
   let logos: UtilityLogoClaims | undefined;
   const companyName: CompanyName = (id) =>
     utilityLogoName((logos ??= worldUtilityLogos(world))[id]);
+  const achievementHistory = world.grids[active[0]].multiplayer?.standardSetup
+    ? world.grids.map((grid) => grid.monthlyHistory.length)
+    : undefined;
   const phases = world.grids.map((g, i) => {
     // A retired company neither buys nor sells; its frozen grid only keeps its seat.
     if (!active.includes(i))
@@ -1023,8 +1035,16 @@ export function stepWorld(world: World): void {
   // A company whose run ended at this rollover retires: its clock, links and votes stop here.
   active.forEach((i) => {
     const seat = world.seats[i];
-    const ending = world.grids[i].multiplayer!.ending;
+    const grid = world.grids[i];
+    const ending = grid.multiplayer!.ending;
+    if (
+      achievementHistory &&
+      grid.monthlyHistory.length > achievementHistory[i]
+    )
+      desktopSimulationHooks()?.month(grid, !ending);
     if (!ending) return;
+    if (achievementHistory)
+      desktopSimulationHooks()?.finish(grid, ending.outcome);
     world.outcomes[seat.id] = ending;
     delete world.activities[seat.id];
     world.ready = world.ready.filter((id) => id !== seat.id);
@@ -1414,8 +1434,15 @@ function validGridHeaders(world: World) {
       g.startingYear === scenario.startingYear &&
       JSON.stringify(g.location) ===
         JSON.stringify(regionalLocations?.[i] ?? location) &&
+      g.multiplayer.standardSetup ===
+        (scenario.coopSetupMode === "standard" ? true : undefined) &&
+      (!g.multiplayer.standardSetup ||
+        (!g.storyEffectsDisabled &&
+          !g.weatherHazardsDisabled &&
+          !g.meaningfulDecisionGateWaived)) &&
       g.multiplayer.seat === world.seats[i].id &&
       g.seed === world.grids[0].seed &&
+      (!g.multiplayer.standardSetup || g.seed === scenario.seed) &&
       !!g.timeline?.length &&
       Number.isFinite(g.date?.minute) &&
       (world.outcomes?.[world.seats[i].id]
@@ -1750,7 +1777,9 @@ export function hydrateWorld(value: unknown): World {
     world.seats,
     world.matchId,
     world.epoch,
-    world.grids[0].multiplayer?.territorial?.regionalOpening?.backupW,
+    world.spec.customScenario?.coopSetupMode === "standard"
+      ? undefined
+      : world.grids[0].multiplayer?.territorial?.regionalOpening?.backupW,
   );
   const result = cloneDeep(world);
   if (
@@ -1764,6 +1793,12 @@ export function hydrateWorld(value: unknown): World {
   // Some checkpoints record retirement only in the world's seat outcomes.
   result.grids.forEach((grid) => {
     const multiplayer = grid.multiplayer!;
+    if (
+      multiplayer.standardSetup &&
+      grid.desktopAchievements !== undefined &&
+      !desktopSimulationHooks()?.validate(grid.desktopAchievements)
+    )
+      delete grid.desktopAchievements;
     const outcome = result.outcomes[multiplayer.seat];
     if (outcome) multiplayer.ending = outcome;
   });

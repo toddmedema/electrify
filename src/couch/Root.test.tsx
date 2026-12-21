@@ -26,7 +26,8 @@ import {
 } from "../multiplayer/WorkerProtocol";
 import { createWorld, roomView } from "../multiplayer/World";
 import { store } from "../Store";
-import { COOP_TEST_SPEC } from "../testing/MultiplayerFixtures";
+import { standardCoopSetup } from "../multiplayer/StandardSetup";
+import { sizeCustomGameFleet } from "../helpers/CustomGameFleet";
 import { loadSimData, simCities } from "../testing/SimData";
 import { couchPlatformActive, couchPlatformMatch } from "./Platform";
 import CouchRoot from "./Root";
@@ -105,11 +106,15 @@ beforeEach(() => {
 
 afterEach(() => jest.useRealTimers());
 
+const scoreRequest = jest.fn();
+jest.mock("../multiplayer/SnapshotCodec", () => ({
+  encodeSnapshot: async () => ({ content: "encoded", digest: "digest" }),
+}));
 async function mount(audio?: ReactNode) {
   const view = render(
     <Provider store={store}>
       <div ref={setSetupRosterSlot} />
-      <CouchRoot onClose={() => {}} />
+      <CouchRoot scoreApi={{ request: scoreRequest }} onClose={() => {}} />
       {audio}
     </Provider>,
   );
@@ -239,8 +244,26 @@ it("rejects a binding when a newer disconnect arrives before its acknowledgment"
 let baseline: ReturnType<typeof createWorld>;
 beforeAll(() => {
   loadSimData("SF");
+  const preset = standardCoopSetup(
+    simCities().find((city) => city.id === "SF"),
+  );
+  const seed = 61;
   baseline = createWorld(
-    newMatchSpec(COOP_TEST_SPEC, 2, simCities()),
+    newMatchSpec(
+      {
+        scenarioId: preset.id,
+        difficulty: "Employee",
+        buildStartingGrid: true,
+        customScenario: {
+          ...preset,
+          seed,
+          coopSetupMode: "standard",
+          facilities: sizeCustomGameFleet(preset, seed),
+        },
+      },
+      2,
+      simCities(),
+    ),
     [
       { id: "local-p1", name: "Sunburst", utilityLogo: "sunburst" },
       { id: "local-p2", name: "Bolt", utilityLogo: "clipped-bolt" },
@@ -256,6 +279,21 @@ function mockCouchWorker() {
     onmessage: null as ((event: MessageEvent<WorkerResponse>) => void) | null,
     terminate: jest.fn(),
     postMessage(message: WorkerRequest) {
+      if (
+        message.kind === "checkpoint" &&
+        message.requestId?.startsWith("local-score-")
+      ) {
+        worker.onmessage!(
+          new MessageEvent("message", {
+            data: {
+              kind: "checkpoint",
+              world: baseline,
+              requestId: message.requestId,
+            },
+          }),
+        );
+        return;
+      }
       if (message.kind !== "create") return;
       const { seats, matchId, epoch } = message;
       expect(message.spec).toEqual(baseline.spec);
@@ -311,7 +349,7 @@ async function confirmLocalGame() {
       fireEvent.click(button);
   }
   act(() => jest.advanceTimersByTime(ROSTER_ADVANCE_MS));
-  act(() => coopControls()!.start(COOP_TEST_SPEC));
+  act(() => coopControls()!.start(baseline.spec));
 }
 
 it("cancels a partial join and keeps the logo cursors separate", async () => {
@@ -402,67 +440,65 @@ describe("a running two-seat session", () => {
     else Reflect.deleteProperty(window, "crypto");
   });
 
-  it("shows a team score storage failure on Match complete and keeps the exit available", async () => {
-    const original = Storage.prototype.setItem;
-    const storage = jest
-      .spyOn(Storage.prototype, "setItem")
-      .mockImplementation(function (this: Storage, key, value) {
-        if (key.startsWith("electrify.coop-scores.v2:"))
-          throw new Error("Storage full");
-        original.call(this, key, value);
-      });
-    try {
-      const results = baseline.seats.map((seat) => ({
-        ...seat,
-        outcome: "completed" as const,
-        title: "Mission complete!",
-        month: 60,
-        score: 500,
-        cash: 200e6,
-        reliability: 1,
-        kgco2e: 500,
-      }));
-      const publish = () =>
-        act(() =>
-          worker.onmessage!(
-            new MessageEvent("message", {
-              data: {
-                kind: "summary",
-                summary: {
-                  matchId: baseline.matchId,
-                  epoch: baseline.epoch,
-                  date: baseline.grids[0].date,
-                  revision: baseline.revision + 1,
-                  players: baseline.seats.map((seat) => ({
-                    ...seat,
-                    retired: true,
-                  })),
-                  complete: true,
-                  outcomes: Object.fromEntries(
-                    results.map((result) => [result.id, result]),
-                  ),
-                  results,
-                },
-              } satisfies WorkerResponse,
-            }),
-          ),
-        );
-      publish();
-      const dialog = within(
-        await screen.findByRole("dialog", { name: "Match complete" }),
+  it("retries a failed couch submission on the shared board without blocking exit", async () => {
+    scoreRequest
+      .mockRejectedValueOnce(new Error("offline"))
+      .mockResolvedValueOnce({ rank: 3 });
+    const results = baseline.seats.map((seat) => ({
+      ...seat,
+      outcome: "completed" as const,
+      title: "Mission complete!",
+      month: 60,
+      score: 500,
+      cash: 200e6,
+      reliability: 1,
+      kgco2e: 500,
+    }));
+    const publish = () =>
+      act(() =>
+        worker.onmessage!(
+          new MessageEvent("message", {
+            data: {
+              kind: "summary",
+              summary: {
+                matchId: baseline.matchId,
+                epoch: baseline.epoch,
+                date: baseline.grids[0].date,
+                revision: baseline.revision + 1,
+                players: baseline.seats.map((seat) => ({
+                  ...seat,
+                  retired: true,
+                })),
+                complete: true,
+                outcomes: Object.fromEntries(
+                  results.map((result) => [result.id, result]),
+                ),
+                results,
+              },
+            } satisfies WorkerResponse,
+          }),
+        ),
       );
-      expect(await dialog.findByRole("alert")).toHaveTextContent(
-        "Couldn’t save the team score on this device.",
-      );
-      expect(
-        dialog.getByRole("button", { name: "Save & return to setup" }),
-      ).toBeEnabled();
-      storage.mockRestore();
-      publish();
-      await waitFor(() => expect(dialog.queryByRole("alert")).toBeNull());
-    } finally {
-      storage.mockRestore();
-    }
+    publish();
+    const dialog = within(
+      await screen.findByRole("dialog", { name: "Match complete" }),
+    );
+    const retry = await dialog.findByRole("button", {
+      name: "Retry score submission",
+    });
+    expect(
+      dialog.getByRole("button", { name: "Save & return to setup" }),
+    ).toBeEnabled();
+    expect(scoreRequest).toHaveBeenCalledWith(
+      "scores/couch",
+      { content: "encoded", digest: "digest" },
+      { userAction: false },
+    );
+    fireEvent.click(retry);
+    expect(
+      await dialog.findByText(/Your team placed #3 in San Francisco/),
+    ).toBeVisible();
+    expect(dialog.queryByText(/Couldn’t submit/)).toBeNull();
   });
 
   it("keeps the worker cause in session recovery after a seat is lost", async () => {

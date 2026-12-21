@@ -533,4 +533,13 @@ async function reap(bucket, loadRoom, now = Date.now(), pagination) {
   }
 }
 
-module.exports = { checkpointValidatorReady, handle, reap };
+async function couchRanking(body, runtimePath) {
+  const { bytes } = compressedBody(body);
+  const { ranking, matchId, localRoster } = await validateCheckpoint(
+    bytes,
+    runtimePath,
+  );
+  if (!ranking || !localRoster) refuse("unconfirmed_score", 409);
+  return { ...ranking, matchId };
+}
+module.exports = { checkpointValidatorReady, handle, reap, couchRanking };
