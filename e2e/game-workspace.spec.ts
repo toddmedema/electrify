@@ -1738,9 +1738,13 @@ for (const theme of ["light"] as const) {
         exact: true,
       });
       await expect(reserve).toBeVisible();
-      await page
-        .getByRole("button", { name: "Close Insights", exact: true })
-        .click();
+      await expect(reserve).toBeFocused();
+      const close = page.getByRole("button", {
+        name: "Close Insights",
+        exact: true,
+      });
+      await expect(close).toBeInViewport({ ratio: 1 });
+      await close.click();
       await expect(reserve).toHaveCount(0);
     }
   });
