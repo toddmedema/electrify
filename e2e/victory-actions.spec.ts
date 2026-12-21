@@ -164,6 +164,17 @@ for (const { theme, native, currentRank } of [
       .click();
     const dialog = page.getByRole("dialog", { name: "Mission complete" });
     await expect(dialog).toBeVisible();
+    if (!nativeBoard) {
+      const group = dialog.getByRole("group", { name: "Sign in" });
+      const offset = await group.evaluate((element) => {
+        const buttons = element.getBoundingClientRect();
+        const dialog = element
+          .closest('[role="dialog"]')!
+          .getBoundingClientRect();
+        return (buttons.left + buttons.right - dialog.left - dialog.right) / 2;
+      });
+      expect(Math.abs(offset)).toBeLessThanOrEqual(1);
+    }
     await expect(
       dialog.getByText("How was your first scenario?"),
     ).toBeVisible();
@@ -448,6 +459,14 @@ for (const theme of ["light"] as const) {
     await expect(dialog).toBeVisible();
     const metrics = dialog.locator(".victoryMetric");
     await expect(metrics).toHaveCount(4);
+    const tops = await metrics
+      .locator("strong")
+      .evaluateAll((values) =>
+        values.map((value) => value.getBoundingClientRect().top),
+      );
+    for (const index of [0, 2]) {
+      expect(Math.abs(tops[index] - tops[index + 1])).toBeLessThanOrEqual(1);
+    }
     await expect(
       metrics.filter({
         hasText: /tenure|Cash stayed above|Largest shortage|Billed rate/,
