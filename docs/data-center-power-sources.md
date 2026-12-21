@@ -68,10 +68,9 @@ significant digits, so their exact proportions can change. A regional hydro shar
 never implies that a new dam can be built at the selected city's coordinates.
 
 The demand slider defaults to a hypothetical 100 MW project.
-It is not a researched forecast of proposed data centers. Editing accounts
-changes the ordinary grid's size without changing that preset or a player's
-chosen project size. The dedicated setup treats the selected MW as a constant total
-electricity draw, including cooling; no arbitrary winter seasonality is imposed.
+It is not a researched forecast of proposed data centers. The dedicated setup treats
+the selected MW as a constant total electricity draw, including cooling. It adds no
+arbitrary winter seasonality.
 Existing regional data-center demand and growth remain in both comparison runs.
 The selected arrival year and MW replace the fixed story's
 schedule; zero MW keeps an explicit zero-load schedule for a matched baseline.

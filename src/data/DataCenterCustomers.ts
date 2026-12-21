@@ -125,6 +125,6 @@ export function getDataCenterCustomerProfile(
   return {
     ...reference,
     basis: "reference-utility",
-    note: `No verified local account count is available. This is an example sized to ${reference.serviceArea}, not an estimate for ${location.name}. Change the account count to match your community.`,
+    note: `No verified local account count is available. This is an example sized to ${reference.serviceArea}, not an estimate for ${location.name}.`,
   };
 }

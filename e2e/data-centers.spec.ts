@@ -167,18 +167,9 @@ test("the landing page opens a prepared current-year grid and supports browser h
     expect(gridSummary.y).toBeGreaterThan(power.y + power.height);
     expect((await assumptions.boundingBox())!.y).toBeGreaterThan(gridSummary.y);
     await gridSize.locator("summary").click();
-    const accountInput = page.getByRole("textbox", {
-      name: "Homes and businesses served",
-    });
-    await accountInput.fill("");
-    await accountInput.pressSequentially("1234567");
-    await expect(accountInput).toHaveValue("1,234,567");
-    await expect(startButton(page)).toBeEnabled({ timeout: 60000 });
-    const accounts = (await page
-      .getByRole("textbox", { name: "Homes and businesses served" })
-      .boundingBox())!;
-    const source = (await gridSize.locator("p").last().boundingBox())!;
-    expect(source.y).toBeGreaterThan(accounts.y + accounts.height);
+    await expect(gridSize.locator("input")).toHaveCount(0);
+    await expect(gridSize.getByRole("link")).toBeVisible();
+    await expect(startButton(page)).toBeEnabled();
     const reviewDir = process.env.REVIEW_SCREENSHOT_DIR;
     if (
       reviewDir &&
@@ -276,15 +267,13 @@ for (const theme of ["light"] as const) {
 
     await gridSummary.focus();
     await gridSummary.press("Enter");
-    const accounts = page.getByRole("textbox", {
-      name: "Homes and businesses served",
-    });
-    await expect(accounts).toBeVisible();
-    await accounts.fill("1234567");
-    await expect(startButton(page)).toBeEnabled();
+    const source = grid.getByRole("link");
+    await expect(source).toBeVisible();
+    await page.keyboard.press("Tab");
+    await expect(source).toBeFocused();
     await gridSummary.focus();
     await gridSummary.press("Space");
-    await expect(accounts).not.toBeVisible();
+    await expect(source).not.toBeVisible();
 
     await assumptionsSummary.focus();
     await assumptionsSummary.press("Enter");
@@ -302,9 +291,7 @@ for (const theme of ["light"] as const) {
 
     await gridSummary.focus();
     await gridSummary.press("Enter");
-    await accounts.fill("100000000");
-    await expect(gridSummary).toContainText("100M accounts");
-    // Check this last: calibrating the maximum grid can delay subsequent requests.
+    await expect(gridSummary).toContainText("accounts");
     expect(
       await gridSummary.evaluate((el) => el.scrollWidth - el.clientWidth),
     ).toBeLessThanOrEqual(1);
@@ -710,9 +697,7 @@ for (const [city, accounts, energy, territory] of [
     ).toHaveAttribute("aria-valuetext", "100MW");
     const grid = page.locator(".dataCenterSetupGridSize");
     await grid.locator("summary").click();
-    await expect(
-      page.getByRole("textbox", { name: "Homes and businesses served" }),
-    ).toHaveValue(accounts.toLocaleString("en-US"));
+    await expect(grid).toContainText(accounts.toLocaleString("en-US"));
     await expect(grid).toContainText(territory);
     const assumptions = page.locator(".dataCenterSetupAssumptions").filter({
       has: page.locator("summary", {

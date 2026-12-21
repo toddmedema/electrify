@@ -165,13 +165,7 @@
   }
 
   .dataCenterSetupGridSizeBody {
-    display: grid;
-    gap: var(--space-3);
     max-width: 32rem;
-
-    .MuiFormHelperText-root {
-      margin-inline: 0;
-    }
   }
 
   // Assumptions read as labelled facts: a short label column beside a capped measure, so each

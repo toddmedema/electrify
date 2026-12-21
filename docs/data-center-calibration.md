@@ -3,8 +3,7 @@
 Research snapshot: October 1, 2026. These inputs describe named utility territories,
 not municipal population or metropolitan data-center markets. The fixed sales snapshot
 is used for any selected opening year; it is not a reconstruction of historical demand
-or a prediction of future utility plans. Edited account counts scale its annual energy
-and, where available, peak proportionally.
+or a prediction of future utility plans.
 
 | Location / territory          |  Accounts | Annual energy (MWh) |   Year | Observed peak (MW) |
 | ----------------------------- | --------: | ------------------: | -----: | -----------------: |

@@ -88,7 +88,6 @@ export default function DataCenterSetup({ onBack, onStart, onResume }: Props) {
   const [cityError, setCityError] = React.useState(false);
   const [location, setLocation] = React.useState<CityType | null>(null);
   const [demandTick, setDemandTick] = React.useState(wToSliderTick(100e6));
-  const [accountsInput, setAccountsInput] = React.useState<string>();
   const [attempt, setAttempt] = React.useState(0);
   const [customerSources, setCustomerSources] =
     React.useState<DataCenterCustomerSources>();
@@ -102,16 +101,6 @@ export default function DataCenterSetup({ onBack, onStart, onResume }: Props) {
     location && validStartingYear(startingYear)
       ? getDataCenterPowerMix(location, startingYear)
       : undefined;
-  const startingCustomers =
-    accountsInput === undefined
-      ? customerProfile?.customers
-      : Number(accountsInput);
-  const validAccounts =
-    startingCustomers !== undefined &&
-    Number.isInteger(startingCustomers) &&
-    startingCustomers >= 1 &&
-    startingCustomers <= 100000000;
-
   React.useEffect(() => {
     let active = true;
     initCities()
@@ -150,17 +139,16 @@ export default function DataCenterSetup({ onBack, onStart, onResume }: Props) {
     location &&
       !weatherUnavailable &&
       customerProfile &&
-      validStartingYear(startingYear) &&
-      validAccounts
+      validStartingYear(startingYear)
       ? {
-          key: `${location.id}:${startingYear}:${startingCustomers}:${attempt}`,
+          key: `${location.id}:${startingYear}:${customerProfile.customers}:${attempt}`,
           scope: location,
           message: (requestId: number): DataCenterSetupRequest => ({
             requestId,
             location,
             startingYear,
             customerProfile,
-            startingCustomers,
+            startingCustomers: customerProfile.customers,
           }),
         }
       : undefined,
@@ -218,7 +206,6 @@ export default function DataCenterSetup({ onBack, onStart, onResume }: Props) {
                 void prefetchLocationWeather(selected);
               setLocation(selected);
               setDemandTick(wToSliderTick(100e6));
-              setAccountsInput(undefined);
             }}
           />
           {location && (
@@ -303,8 +290,7 @@ export default function DataCenterSetup({ onBack, onStart, onResume }: Props) {
                 </Button>
               }
             >
-              We couldn’t prepare this grid. Try a smaller account count or
-              retry.
+              We couldn’t prepare this grid.
             </Alert>
           )}
           {location && (
@@ -378,41 +364,18 @@ export default function DataCenterSetup({ onBack, onStart, onResume }: Props) {
                 {customerProfile && (
                   <details className="dataCenterSetupAssumptions dataCenterSetupGridSize">
                     <summary>
-                      <span>
-                        {accountsInput !== undefined
-                          ? "Your grid size"
-                          : "Grid size"}
+                      <span>Grid size</span>
+                      <span className="dataCenterSetupAccountCount">
+                        {formatCount(customerProfile.customers)} accounts
                       </span>
-                      {validAccounts && (
-                        <span className="dataCenterSetupAccountCount">
-                          {formatCount(startingCustomers!)} accounts
-                        </span>
-                      )}
                     </summary>
                     <div className="dataCenterSetupDisclosureBody dataCenterSetupGridSizeBody">
-                      <TextField
-                        label="Homes and businesses served"
-                        value={(
-                          accountsInput ?? String(startingCustomers ?? "")
-                        ).replace(/\B(?=(\d{3})+(?!\d))/g, ",")}
-                        slotProps={{ htmlInput: { inputMode: "numeric" } }}
-                        error={!validAccounts}
-                        helperText={
-                          validAccounts
-                            ? "Customer accounts, not population."
-                            : "Enter a whole number from 1 to 100M."
-                        }
-                        onChange={(event) => {
-                          const digits = event.target.value.replace(/,/g, "");
-                          if (/^\d*$/.test(digits)) setAccountsInput(digits);
-                        }}
-                      />
                       <Typography variant="body2" color="textSecondary">
-                        {accountsInput !== undefined
-                          ? `Published reference: ${formatCount(customerProfile.customers)} accounts from `
-                          : customerProfile.basis === "reference-utility"
-                            ? "Example size based on "
-                            : "Based on "}
+                        {customerProfile.basis === "reference-utility"
+                          ? "Local figures are unavailable. This example uses "
+                          : "This grid serves "}
+                        {customerProfile.customers.toLocaleString("en-US")}{" "}
+                        customer accounts based on{" "}
                         <a
                           href={customerProfile.sourceUrl}
                           target="_blank"
@@ -456,8 +419,7 @@ export default function DataCenterSetup({ onBack, onStart, onResume }: Props) {
                                     published {customerProfile.energySourceYear}{" "}
                                     electricity sales
                                   </a>
-                                  . Changing the account count scales this
-                                  total.
+                                  .
                                 </>
                               ) : (
                                 <>

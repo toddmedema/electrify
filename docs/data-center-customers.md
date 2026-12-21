@@ -15,8 +15,8 @@ crosses city boundaries, or covers only part of a city. The UI must identify tha
 the source link. They do not identify which power plants the utility owns or buys from.
 
 Sources are fixed published snapshots. Selecting a starting year from 2010–2049 does not turn
-them into historical counts or population forecasts. Users can change the account count to
-match their intended community. Values published as “about”, “more than” or “approximately”
+them into historical counts or population forecasts. Setup automatically uses the published
+count for the local utility or a regional example. Values published as “about”, “more than” or “approximately”
 retain the source's rounded precision. Undated corporate profile pages have no invented year.
 
 Updated October 1, 2026: the US setup now also calibrates annual electricity use.
