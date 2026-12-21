@@ -90,7 +90,7 @@ for (const pointer of ["coarse", "fine"]) {
     });
 
     for (const scale of [1, 1.5, 2]) {
-      test(`centers the step heading with both navigation controls at ${scale}x`, async ({
+      test(`centers the step heading with both navigation controls at ${scale}x with a ${pointer} pointer`, async ({
         page,
       }) => {
         await page.addInitScript(
