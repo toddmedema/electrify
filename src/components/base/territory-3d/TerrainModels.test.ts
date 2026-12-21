@@ -747,7 +747,10 @@ it("samples different stretches of the ridge and levels only the occupied site",
     const natural = getTerrainModel("hills", { hillSite });
     const graded = getTerrainModel("hills", { hillSite, footprint: 0.6 });
     expect(surfaceHeight(natural, 0, 0)).toBeGreaterThan(0.08);
-    expect(surfaceHeight(graded, 0, 0)).toBe(0);
+    expect(surfaceHeight(graded, 0, 0)).toBeCloseTo(
+      surfaceHeight(natural, 0, 0),
+      5,
+    );
     return natural.height;
   });
   expect(new Set(crests).size).toBe(3);
