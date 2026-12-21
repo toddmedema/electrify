@@ -204,7 +204,11 @@ test("swiping either way on a linked notification dismisses one card @phone @min
   for (const direction of [-1, 1]) {
     const before = await message.innerText();
     await expect(link).toHaveAccessibleDescription(before);
-    const box = (await (direction < 0 ? link : message).boundingBox())!;
+    const target = direction < 0 ? link : message;
+    // The header can resize after the clock resumes. Wait for the target to
+    // settle before sending touch events at fixed screen coordinates.
+    await target.tap({ trial: true });
+    const box = (await target.boundingBox())!;
     const x = box.x + box.width / 2;
     const y = box.y + box.height / 2;
     await session.send("Input.dispatchTouchEvent", {
