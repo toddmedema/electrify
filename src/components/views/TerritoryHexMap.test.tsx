@@ -262,13 +262,14 @@ function show(
   cash = 1e9,
   inspectionInitiallyOpen = false,
   initialSelected: TerritoryTileId = HOME,
-  projectSites?: ReadonlyMap<TerritoryTileId, ReadyProjectSite>,
+  planning?: ReadonlyMap<TerritoryTileId, ReadyProjectSite> | "browsing",
   projectPending = false,
   project?: ProjectSelection,
   floatingFleet = false,
   veto?: (id: TerritoryMapTileKey) => boolean,
   game = createGame({ scenarioId: 116, seed: 188 }),
 ) {
+  const projectSites = planning === "browsing" ? undefined : planning;
   currentTick(game)!.cash = cash;
   const store = configureStore({
     reducer: {
@@ -342,7 +343,7 @@ function show(
           highlightedFacilityId={cue.highlightedFacilityId}
           detailFacilityId={cue.detailFacilityId}
           project={project}
-          projectPlanning={!!projectSites}
+          projectPlanning={!!planning}
           projectPending={projectPending}
           projectSites={projectSites}
           projectWindOutput={projectSites && { forest: 0.8, mountain: 1.29 }}
@@ -780,6 +781,11 @@ it("names and describes land, plants and the home city", () => {
   expect(map.target(occupied.tile.id)).toHaveAccessibleDescription(
     new RegExp(occupied.facility!.name),
   );
+  expect(map.target(OPEN_HILLS)).toHaveAccessibleDescription("Hills");
+});
+
+it("keeps plain land inspectable while browsing Build without a project", () => {
+  const map = show(1e9, false, HOME, "browsing");
   expect(map.target(OPEN_HILLS)).toHaveAccessibleDescription("Hills");
 });
 

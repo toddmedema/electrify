@@ -36,6 +36,7 @@ export const MapWorkspacePanelContext = createContext<
       tileWindow?: MapTileWindow;
       /** Retained dock tools, including windows hidden by the compact layout. */
       openPanels?: readonly GameToolType[];
+      projectLauncher?: RefObject<() => void>;
       projectRequested?: boolean;
       reviewingPlan?: boolean;
       projectBlocked?: boolean;

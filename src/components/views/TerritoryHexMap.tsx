@@ -359,7 +359,8 @@ export default function TerritoryHexMap({
   projectWindOutput,
 }: Props) {
   const territorial = game.multiplayer?.territorial;
-  const showingProjectSites = projectPlanning || !!onProjectDrop;
+  // Browsing the catalogue has no site restrictions until a project is selected.
+  const showingProjectSites = projectSites !== undefined;
   const mapId = React.useId();
   const workspace = useGameWorkspaceLayout();
   const webGLAvailable = typeof WebGL2RenderingContext !== "undefined";

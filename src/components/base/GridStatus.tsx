@@ -133,12 +133,14 @@ function GridGaugeReading({
 export default function GridStatus({
   game,
   now,
+  liveTick = now,
   gaugeCeilingW = 0,
   tutorialActions,
   onEvidence,
 }: {
   game: GameType;
   now: TickPresentFutureType;
+  liveTick?: TickPresentFutureType;
   gaugeCeilingW?: number;
   tutorialActions?: TutorialActionType[];
   onEvidence?: (target: EvidenceTargetType) => void;
@@ -147,7 +149,7 @@ export default function GridStatus({
   const forecastEnd = topBarForecastEndMinute(game);
   const gap = useSupplyRisk(
     game,
-    now,
+    liveTick,
     hasUtilityMarket(game) && game.date.minute < forecastEnd,
   );
   const shortfall = projectedShortfall(game.timeline, game.date.minute);

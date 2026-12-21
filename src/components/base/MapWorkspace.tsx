@@ -82,6 +82,7 @@ export default function MapWorkspace({
     if (destination !== "INSIGHTS") setReviewingBuild(false);
   }, [destination]);
   const tileClose = React.useRef<() => void>();
+  const projectLauncher = React.useRef<() => void>(null);
   const projectClose = React.useRef<(dismissedBy?: KeyboardEvent) => void>();
   const closeProjectForInsights = React.useCallback((dated: boolean) => {
     if (dated && projectClose.current) {
@@ -360,6 +361,11 @@ export default function MapWorkspace({
         projectClose.current();
         return;
       }
+      // A mounted planner can open directly, without a round trip through the card stack.
+      if (tool === "BUILD_GENERATORS" && projectLauncher.current) {
+        projectLauncher.current();
+        return;
+      }
       if (projectCoversTool) {
         projectClose.current?.();
         dispatch(navigate(tool));
@@ -467,6 +473,7 @@ export default function MapWorkspace({
           }
         : undefined,
       reviewingPlan,
+      projectLauncher,
       projectRequested: !projectBusy && building,
       projectBlocked,
       buildCategory,

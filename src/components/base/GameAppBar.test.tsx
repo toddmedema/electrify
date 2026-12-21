@@ -48,7 +48,7 @@ jest.mock("../../Globals", () => ({
 }));
 jest.mocked(isDesktopScreen).mockImplementation(() => mockDesktop);
 
-function renderAppBar(overrides: Partial<Props> = {}) {
+function appBar(overrides: Partial<Props>) {
   const game = createGame({ scenarioId: 101 });
   const props: Props = {
     game: { ...game, inGame: true },
@@ -59,11 +59,15 @@ function renderAppBar(overrides: Partial<Props> = {}) {
     onSpeedChange: () => undefined,
     ...overrides,
   };
-  return render(
+  return (
     <ThemeProvider theme={createAppTheme()}>
       <GameAppBar {...props} />
-    </ThemeProvider>,
+    </ThemeProvider>
   );
+}
+
+function renderAppBar(overrides: Partial<Props> = {}) {
+  return render(appBar(overrides));
 }
 
 const originalMatchMedia = window.matchMedia;
@@ -93,6 +97,35 @@ afterEach(() => {
 });
 
 describe("GameAppBar", () => {
+  it("samples fast readings but immediately shows a blackout and the paused time", () => {
+    const game = createGame({ scenarioId: 101 });
+    const frame = (tick: number, speed: SpeedType, blackout = false) => {
+      const date = getDateFromMinute(tick * TICK_MINUTES, game.startingYear);
+      const now = getTimeFromTimeline(date.minute, game.timeline)!;
+      const current = {
+        ...now,
+        minute: date.minute,
+        supplyW: blackout ? 0 : 100,
+        demandW: 50,
+        reserveW: blackout ? 0 : 50,
+      };
+      return appBar({
+        game: { ...game, inGame: true, speed, date, timeline: [current] },
+      });
+    };
+    const { rerender } = render(frame(0, "FAST"));
+    const clock = screen.getByRole("group", { name: "Game clock" });
+    rerender(frame(1, "FAST"));
+    expect(clock).toHaveAttribute("data-game-minute", "0");
+    rerender(frame(2, "FAST", true));
+    expect(clock).toHaveAttribute("data-game-minute", "30");
+    expect(
+      screen.getByLabelText(/Current grid status: NOW .* short/),
+    ).toBeInTheDocument();
+    rerender(frame(3, "PAUSED", true));
+    expect(clock).toHaveAttribute("data-game-minute", "45");
+  });
+
   it("presents precise game time and local daylight on an analog face", () => {
     const game = createGame({ scenarioId: 101 });
     renderAppBar({
