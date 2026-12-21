@@ -257,16 +257,26 @@ html[data-couch-seat] #appbar #topbar {
   }
 }
 
-// The operating quantity remains visible at every width. The mission yields first.
+// Tint the condition, not the entire chart: a future warning is not a current blackout.
 #appbar .gameStatusBar .gridHealth {
   padding-block: 0;
   min-height: 40px;
+  background: var(--bg-raised);
+  border-color: var(--border-subtle);
+  color: var(--font-color-primary);
+  &.gridHealth-low-reserve .gridStatusNow,
+  &.gridHealth-at-limit .gridStatusNow {
+    color: var(--warning-on-fill);
+  }
+  &.gridHealth-blackout .gridStatusNow {
+    color: var(--blackout-on-tint);
+    background: var(--bg-primary);
+  }
   .gridStatusButton {
     display: flex;
-    flex-direction: column;
-    align-items: flex-start;
-    justify-content: center;
-    gap: 4px;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 2px 12px;
     min-height: 40px;
     min-width: 0;
     padding: 4px 0;
@@ -290,6 +300,62 @@ html[data-couch-seat] #appbar #topbar {
   }
 }
 
+.gridStatusSummary {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  line-height: 1.15;
+}
+
+.gridStatusGauge {
+  display: grid;
+  grid-template-columns: max-content var(--grid-track, 68px) max-content;
+  align-items: center;
+  gap: 1px 6px;
+  flex: none;
+  white-space: nowrap;
+  font-size: inherit;
+  line-height: 1.15;
+  color: var(--font-color-primary);
+
+  .gridStatusPower {
+    text-align: end;
+  }
+}
+
+.gridStatusGaugeTrack {
+  block-size: 6px;
+  inline-size: 100%;
+  border-radius: 2px;
+  overflow: hidden;
+  background: color-mix(in srgb, currentColor 18%, transparent);
+}
+
+.gridStatusGaugeFill {
+  display: block;
+  block-size: 100%;
+  transform-origin: left center;
+  background: var(--font-color-faded);
+}
+
+.gridStatusGaugeFill-supply {
+  background: var(--font-color-primary);
+}
+
+:is(.gridHealth-low-reserve, .gridHealth-at-limit) .gridStatusGaugeFill-supply {
+  background: var(--warning-on-fill);
+}
+
+.gridHealth-blackout .gridStatusGaugeFill-supply {
+  background: var(--blackout-on-tint);
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .gridStatusGauge[data-moving="true"] .gridStatusGaugeFill {
+    transition: transform 120ms ease-out;
+  }
+}
+
 #appbar.appbarSingleRow .gameStatusBar .gridHealth {
   flex: none;
   padding-inline: 0;
@@ -298,42 +364,14 @@ html[data-couch-seat] #appbar #topbar {
   color: var(--font-color-primary);
 
   .gridStatusButton {
-    flex-direction: row;
     flex-wrap: nowrap;
-    align-items: center;
-    gap: 4px;
     padding-inline: 4px;
     white-space: nowrap;
   }
 
-  .gridStatusNow,
-  .gridStatusFuture {
-    padding: 4px;
-    border-radius: var(--radius-sm);
-  }
-
-  &.gridHealth-low-reserve .gridStatusNow,
-  &.gridHealth-at-limit .gridStatusNow {
-    color: var(--warning-on-fill);
-  }
-
-  &.gridHealth-blackout .gridStatusNow {
-    // The opaque base keeps the blackout pulse from washing out the shortage text.
-    background:
-      linear-gradient(var(--blackout-tint), var(--blackout-tint)),
-      var(--bg-primary);
-    color: var(--blackout-on-tint);
-  }
-
-  .gridStatusFuture {
-    background: color-mix(in srgb, var(--warning-fill) 45%, var(--bg-primary));
-  }
+  --grid-track: clamp(56px, calc(30vw - 328px), 104px);
 }
-.gridStatusQualifier {
-  font-size: 0.75em;
-  font-weight: 600;
-  letter-spacing: 0.04em;
-}
+
 .gridStatusPower {
   font-variant-numeric: tabular-nums;
   font-weight: 600;
@@ -343,8 +381,25 @@ html[data-couch-seat] #appbar #topbar {
   margin-inline-start: 3px;
   font-weight: 400;
 }
+.gridStatusNow {
+  white-space: nowrap;
+
+  .gridStatusPower {
+    font-weight: 700;
+  }
+  &:not(:only-child) {
+    // Align the reading with the text inside the warning below.
+    padding-inline-start: 4px;
+  }
+  &:only-child .gridStatusPower {
+    display: block;
+  }
+}
 .gridStatusFuture {
   color: var(--warning-on-fill);
+  background: color-mix(in srgb, var(--warning-fill) 35%, var(--bg-primary));
+  padding: 1px 4px;
+  border-radius: var(--radius-sm);
 }
 @media (max-width: 599px) {
   #appbar .gameStatusBar {
@@ -357,10 +412,22 @@ html[data-couch-seat] #appbar #topbar {
     padding-inline: max(16px, env(safe-area-inset-left))
       max(16px, env(safe-area-inset-right));
     justify-content: flex-start;
+    .gridStatusGauge {
+      flex: 1 0 auto;
+      --grid-track: minmax(64px, 1fr);
+      column-gap: 4px;
+    }
+
     .gridStatusButton {
       width: 100%;
       min-height: 44px;
       white-space: normal;
+      // Reserve room for the map and chart below a two-line gauge plus warning.
+      padding-block: 0;
+
+      .gridStatusFuture {
+        padding-block: 0;
+      }
     }
   }
   #appbar .gameStatusBar .missionSummary {
@@ -369,11 +436,19 @@ html[data-couch-seat] #appbar #topbar {
     min-width: 0;
     width: 100%;
   }
-  // On a separate row, align the calendar inside its touch target with the grid readout.
-  #appbar
+  // At enlarged scales, give the term its own line when a risk needs space.
+  html[data-interface-scale]:not([data-interface-scale="1"])
+    #appbar
     .missionSummary
-    .gameStatusTools:has(.missionRiskButton)
-    .mapEventStatus {
+    .gameStatusTools:has(.missionRiskButton) {
+    flex-wrap: wrap;
+    row-gap: 0;
+    .mapScenarioStatus.missionSummaryMonths {
+      max-width: 100%;
+    }
+  }
+  // On a separate row, align the calendar inside its touch target with the grid readout.
+  #appbar .missionSummary .gameStatusTools .mapEventStatus {
     margin-inline-start: -8px;
     justify-content: flex-start;
   }
@@ -381,33 +456,7 @@ html[data-couch-seat] #appbar #topbar {
     .gameStatusTools
     .mapScenarioStatus.missionSummaryMonths
     .missionTerm {
-    max-width: 32vw;
-  }
-
-  // Fit a quiet calendar and the term beside grid status when there's no notice.
-  @container phone-appbar (min-width: 22rem) {
-    #appbar .gameStatusBar:has(.missionSummary):not(:has(.missionRiskButton)) {
-      display: grid;
-      grid-template-columns: minmax(0, 1fr) auto;
-      padding-inline-end: max(12px, env(safe-area-inset-right));
-
-      .gridHealth,
-      .missionSummary {
-        padding-inline: 0;
-        width: auto;
-      }
-      .gridHealth {
-        padding-inline-start: max(16px, env(safe-area-inset-left));
-        min-width: 0;
-      }
-      .missionSummaryHeadline {
-        display: -webkit-box;
-        -webkit-box-orient: vertical;
-        -webkit-line-clamp: 2;
-        white-space: normal;
-        overflow-wrap: anywhere;
-      }
-    }
+    max-width: min(14em, 60vw);
   }
 }
 

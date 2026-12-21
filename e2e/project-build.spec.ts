@@ -232,6 +232,26 @@ test.describe(() => {
     const loanColumn = comparison.getByRole("columnheader", { name: "Loan" });
     await expect(cashColumn).toBeInViewport();
     await expect(loanColumn).toBeInViewport();
+    const title = surface.getByRole("heading", { name: projectTitle });
+    const titleLeft = await title.evaluate((heading) => {
+      const text = Array.from(heading.childNodes).find(
+        (node) => node.nodeType === Node.TEXT_NODE && node.textContent?.trim(),
+      )!;
+      const range = document.createRange();
+      range.selectNode(text);
+      return range.getBoundingClientRect().left;
+    });
+    const onlineDate = surface.getByText("Online date", { exact: true });
+    const total = comparison.getByRole("rowheader", {
+      name: "Total",
+      exact: true,
+    });
+    expect(
+      Math.abs((await onlineDate.boundingBox())!.x - titleLeft),
+    ).toBeLessThanOrEqual(1);
+    expect(
+      Math.abs((await total.boundingBox())!.x - titleLeft),
+    ).toBeLessThanOrEqual(1);
     const cashHead = (await cashColumn.boundingBox())!;
     const loanHead = (await loanColumn.boundingBox())!;
     expect(Math.abs(cashHead.y - loanHead.y)).toBeLessThanOrEqual(1);

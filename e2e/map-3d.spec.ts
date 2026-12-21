@@ -490,6 +490,12 @@ for (const theme of ["dark"] as const) {
       const map = await returnToTerritoryMap(page);
       const canvas = map.locator("canvas.territory3DCanvas");
       await expect(canvas).toHaveAttribute("data-renderer", "ready");
+      const game = (await readSavedGame(page))!;
+      // The seeded Valley forecast changes the header height after first paint.
+      // Measure all three service states with the same map height.
+      if (game.scenarioId === 116) {
+        await expect(page.locator("#appbar .gridStatusFuture")).toBeVisible();
+      }
       const { scene, graphicsQuality } = await readyDiagnostics(canvas, true);
       expect(graphicsQuality).toBe("high");
       const { width, height } = (await canvas.boundingBox())!;
@@ -503,7 +509,6 @@ for (const theme of ["dark"] as const) {
         cameraY: camera.y,
         scale: camera.scale,
       };
-      const game = (await readSavedGame(page))!;
       const home = regionalMapViews(game).find(
         ({ owned, tile }) => owned && tile.city,
       )!.tile;
@@ -897,7 +902,7 @@ for (const theme of ["dark"] as const) {
       capital.getByText("Burlington", { exact: true }),
     ).toBeInViewport({ ratio: 1 });
     await expect(page.locator(".gridStatusButton:visible")).toContainText(
-      /NOW.*[kMGT]?W/,
+      /Supply.*Demand.*\d[kMGT]?W (reserve|short)/,
     );
     await reviewScreenshot(map, {
       path: info.outputPath(`map-3d-${theme}.png`),

@@ -151,12 +151,15 @@ async function expectWideHeaderRow(page: Page, alert: string, risk?: string) {
   const events = toolbar.getByRole("button", { name: "Events", exact: true });
   await expect(events).toHaveAccessibleDescription(new RegExp("^" + alert));
   if (risk) await expect(events.getByText(risk, { exact: true })).toBeVisible();
+  const status = toolbar.getByRole("button", { name: /^Current grid status:/ });
+  const now = toolbar.locator(".gridStatusNow");
+  const gauge = toolbar.locator(".gridStatusGauge");
+  const future = toolbar.locator(".gridStatusFuture");
   const row = [
     toolbar.locator(".gameStatusValue").first(),
     toolbar.getByLabel(/^Next month profit forecast /),
     toolbar.locator("[data-game-minute]"),
-    toolbar.getByText(/^NOW /),
-    toolbar.getByText(/^FUTURE /),
+    status,
     events,
     toolbar.getByRole("button", { name: "Scenario", exact: true }),
     toolbar.getByRole("group", { name: "game speed" }),
@@ -171,6 +174,21 @@ async function expectWideHeaderRow(page: Page, alert: string, risk?: string) {
     }
     await expectGoalBelowTime(term, "Acquire utilities (0/3)");
     await expectHeaderGoal(page);
+    const grid = (await status.boundingBox())!;
+    for (const reading of [now, gauge, future]) {
+      await expect(reading).toBeInViewport({ ratio: 1 });
+      const box = (await reading.boundingBox())!;
+      expect(box.x).toBeGreaterThanOrEqual(grid.x);
+      expect(box.x + box.width).toBeLessThanOrEqual(grid.x + grid.width);
+      expect(box.y).toBeGreaterThanOrEqual(grid.y);
+      expect(box.y + box.height).toBeLessThanOrEqual(grid.y + grid.height);
+    }
+    const present = (await now.boundingBox())!;
+    const bars = (await gauge.boundingBox())!;
+    const warning = (await future.boundingBox())!;
+    expect(bars.x + bars.width).toBeLessThanOrEqual(present.x);
+    expect(warning.y).toBeGreaterThanOrEqual(present.y + present.height);
+    expect(warning.x).toBe(present.x);
     const middle = boxes[0].y + boxes[0].height / 2;
     for (const [index, box] of boxes.entries()) {
       expect(box.y).toBeLessThan(middle);
@@ -219,7 +237,7 @@ async function expectHeaderGoal(page: Page) {
   ).toBe(true);
 }
 
-async function expectCompactStatusRow(page: Page) {
+async function expectPhoneStatusRows(page: Page) {
   const grid = (await page
     .getByRole("button", { name: /^Current grid status:/ })
     .boundingBox())!;
@@ -228,9 +246,16 @@ async function expectCompactStatusRow(page: Page) {
     .boundingBox())!;
   expect(grid.height).toBeGreaterThanOrEqual(44);
   expect(term.height).toBeGreaterThanOrEqual(44);
-  expect(grid.x + grid.width).toBeLessThan(term.x);
-  expect(grid.y + grid.height).toBeGreaterThan(term.y + term.height / 2);
-  expect(term.y + term.height).toBeGreaterThan(grid.y + grid.height / 2);
+  const events = (await page
+    .getByRole("button", { name: "Events", exact: true })
+    .boundingBox())!;
+  expect(events.height).toBeGreaterThanOrEqual(44);
+  expect(grid.width).toBeGreaterThanOrEqual(page.viewportSize()!.width - 32);
+  expect(grid.y + grid.height).toBeLessThanOrEqual(Math.min(events.y, term.y));
+  expect(events.x + events.width).toBeLessThanOrEqual(term.x);
+  expect(events.y + events.height).toBeGreaterThan(term.y + term.height / 2);
+  expect(term.y + term.height).toBeGreaterThan(events.y + events.height / 2);
+  await expect(page.locator(".gridStatusGauge")).toBeInViewport({ ratio: 1 });
 }
 
 async function range(page: Page) {
@@ -278,15 +303,15 @@ for (const theme of ["dark"] as const) {
     await page.getByRole("button", { name: "Continue", exact: true }).click();
     const grid = page.locator(".gridHealth:visible");
     const risk = grid.getByRole("button", {
-      name: /^Current grid status: NOW.*FUTURE Shortage:/,
+      name: /^Current grid status: NOW.*FUTURE Short in/,
     });
     await expect(risk).toBeVisible({ timeout: 30_000 });
     await expect(grid).toHaveClass(/gridHealth-low-reserve/);
-    await expect(risk).toContainText(/NOW.*reserve.*Low.*FUTURE Shortage:/);
+    await expect(risk).toContainText(/Supply.*Demand.*reserve.*Low.*Short in/);
     await expect(
       page
         .locator(".missionRiskButton:visible")
-        .filter({ hasText: "Shortage:" }),
+        .filter({ hasText: /Shortage:|Short in/ }),
     ).toHaveCount(0);
     expect(await risk.evaluate((el) => el.scrollWidth <= el.clientWidth)).toBe(
       true,
@@ -358,7 +383,7 @@ for (const theme of ["dark"] as const) {
     });
     await page.reload();
     await page.getByRole("button", { name: "Continue", exact: true }).click();
-    await expect(grid.getByText(/^FUTURE Short at/)).toBeVisible();
+    await expect(grid.getByText(/^Short at/)).toBeVisible();
     if (info.project.name === "desktop-chromium") {
       await expectWideHeaderRow(
         page,
@@ -480,7 +505,7 @@ for (const theme of ["dark"] as const) {
     await page.getByRole("button", { name: "pause", exact: true }).click();
     await expect(page.locator(".missionRiskButton:visible")).toHaveCount(0);
     if (info.project.name.startsWith("mobile")) {
-      await expectCompactStatusRow(page);
+      await expectPhoneStatusRows(page);
       await expectGoalBelowTime(months, /Keep ≥80% of customer baseline/);
     }
     await expect(page.locator("#chartSupplyDemand")).toBeVisible();

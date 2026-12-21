@@ -631,7 +631,7 @@ describe("GameAppBar", () => {
     }));
     expect(reserveCapacityW(game, now)).toBe(now.reserveW);
     renderAppBar({ game: { ...game, inGame: true } });
-    expect(screen.getByText(/^NOW/)).toBeInTheDocument();
+    expect(screen.getByText("Supply")).toBeInTheDocument();
     expect(
       screen.getByLabelText(/Current grid status: NOW .* reserve/),
     ).toBeVisible();
@@ -658,8 +658,9 @@ describe("GameAppBar", () => {
     const status = screen.getByRole("button", {
       name: /Current grid status: NOW 10MW reserve. FUTURE Short at/,
     });
-    expect(status).toHaveTextContent(/NOW 10MW reserve/);
-    expect(status).toHaveTextContent(/FUTURE Short at/);
+    expect(status).toHaveTextContent(/Supply.*Demand.*10MW reserve/);
+    expect(status).not.toHaveTextContent(/NOW|FUTURE/);
+    expect(status).toHaveTextContent(/Short at/);
     fireEvent.click(status);
     expect(screen.queryByRole("dialog", { name: "Grid status" })).toBeNull();
     expect(onEvidence).toHaveBeenCalledWith({

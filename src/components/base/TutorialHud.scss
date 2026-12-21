@@ -264,7 +264,7 @@
 }
 
 // Wider screens put the step name, the text and the buttons side by side. The header and footer
-// keep a fixed line at the top as tall as the theme's 40px buttons, so they line up with the
+// keep a fixed line at the top as tall as the navigation buttons, so they line up with the
 // action and Next never moves as the explanation grows.
 @media screen and (min-width: $fold_pane_min_width) {
   .tutorialHud {
@@ -278,14 +278,20 @@
     padding-bottom: 12px;
   }
 
-  .tutorialHudHeader,
-  .tutorialHudFooter {
-    align-self: start;
-    min-height: 40px;
-  }
-
   .tutorialHudHeader {
     grid-area: step;
+    min-height: 2.5rem;
+  }
+
+  @media (pointer: coarse) {
+    // The global 44px touch minimum would otherwise stop scaling with the heading.
+    .tutorialHud:not(.tutorialHud-desktop) .tutorialHudFooter > button {
+      min-height: var(--control-size) !important;
+    }
+
+    .tutorialHudHeader {
+      min-height: var(--control-size);
+    }
   }
 
   .tutorialHudContent {

@@ -2387,20 +2387,19 @@ $pane_header_height: 48px;
 }
 
 .closableDialogTitle {
-  display: flex;
-  align-items: flex-start;
-  gap: 8px;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  grid-template-rows: 1lh auto;
+  column-gap: 8px;
 
   .closableDialogTitleText {
-    flex: 1;
-    min-width: 0;
+    grid-area: 1 / 1 / span 2;
     overflow-wrap: anywhere;
   }
 
-  // The 48px tap target overhangs the title's first line instead of growing the bar beneath it
   .MuiIconButton-root {
-    flex-shrink: 0;
-    margin: -12px 0;
+    grid-area: 1 / 2;
+    align-self: center;
   }
 }
 
@@ -2561,6 +2560,11 @@ $pane_header_height: 48px;
 @media (min-width: 700px) {
   .scenarioBriefing + .scenarioStartControls:has(.utilityPickers) {
     grid-template-columns: 320px minmax(0, 1fr);
+    align-items: stretch;
+
+    .utilityLogoPicker .MuiOutlinedInput-root {
+      flex: 1;
+    }
 
     > :not(.utilityPickers, .scenarioStartButton) {
       grid-column: 1 / -1;
@@ -2987,6 +2991,11 @@ $pane_header_height: 48px;
 }
 
 .MuiDialog-paper:has(> #victory-title) {
+  > .MuiDialogContent-root {
+    // Keep scrolled results above the fade on the action bar.
+    scroll-padding-block-end: 16px;
+  }
+
   > .MuiDialogContent-root,
   > .victoryDialogActions {
     padding-inline: 16px;
@@ -3012,6 +3021,8 @@ $pane_header_height: 48px;
 
 .victoryMetric {
   display: grid;
+  grid-row: span 2;
+  grid-template-rows: subgrid;
   padding: 8px;
   background: var(--bg-raised);
   grid-template-columns: auto minmax(0, 1fr);
@@ -3027,6 +3038,7 @@ $pane_header_height: 48px;
   }
 
   strong {
+    align-self: start;
     min-width: 0;
     line-height: 1.25;
     overflow-wrap: anywhere;
@@ -6224,6 +6236,7 @@ img[src$="/transmission.svg"] {
 }
 
 .coopMatchCompany {
+  container-type: inline-size;
   padding: 12px;
   border-width: 1px;
   border-style: solid;
@@ -6244,10 +6257,17 @@ img[src$="/transmission.svg"] {
 
 .coopMatchMetrics {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(min(5rem, 100%), 1fr));
+  grid-template-columns: minmax(0, 1fr);
   gap: 8px;
   margin: 8px 0 0;
   font-variant-numeric: tabular-nums;
+
+  @container (min-width: calc(14rem + 8px)) {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  @container (min-width: calc(28rem + 24px)) {
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+  }
 
   dt {
     font-size: 0.8rem;

@@ -2785,9 +2785,9 @@ test("TV couch player toolbars match named warning captions after a plant pause"
   await expect(seat.locator(".gridHealth")).toHaveClass(
     /gridHealth-stable statusWarning/,
   );
-  await expect(seat.locator(".gridStatusNow")).toHaveText(/NOW.*W.*reserve/);
+  await expect(seat.locator(".gridStatusNow")).toHaveText(/\d.*W.*reserve/);
   const warning = seat.locator(".gridStatusFuture");
-  await expect(warning).toHaveText(/FUTURE Short at/);
+  await expect(warning).toHaveText(/^Short at/);
   await expect(warning).toBeVisible();
   expect(await renderedFontSize(warning)).toBe(
     await renderedFontSize(seat.locator(".gridHealth:visible")),

@@ -277,6 +277,12 @@ for (const theme of ["dark"] as const) {
             .boundingBox(),
         ]);
         expect(title!.x + title!.width + 7).toBeLessThanOrEqual(close!.x);
+        const lineHeight = await dialog
+          .locator(".closableDialogTitleText")
+          .evaluate((el) => parseFloat(getComputedStyle(el).lineHeight));
+        expect(
+          Math.abs(title!.y + lineHeight / 2 - (close!.y + close!.height / 2)),
+        ).toBeLessThanOrEqual(1);
         await dialog
           .getByRole("button", { name: "close", exact: true })
           .click();

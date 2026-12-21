@@ -81,3 +81,53 @@ test("the Coal readout prompt leaves the facility inspector clear", async ({
     animations: "disabled",
   });
 });
+
+for (const pointer of ["coarse", "fine"]) {
+  test.describe(`wide ${pointer} tutorial`, () => {
+    test.use({
+      hasTouch: pointer === "coarse",
+      viewport: { width: 700, height: 800 },
+    });
+
+    for (const scale of [1, 1.5, 2]) {
+      test(`centers the step heading with both navigation controls at ${scale}x with a ${pointer} pointer`, async ({
+        page,
+      }) => {
+        await page.addInitScript(
+          (value) => localStorage.setItem("interfaceScale", String(value)),
+          scale,
+        );
+        await startTutorialMission(page, 0);
+        expect(
+          await page.evaluate(
+            (type) => matchMedia(`(pointer: ${type})`).matches,
+            pointer,
+          ),
+        ).toBe(true);
+        await expect(page.locator("html")).toHaveAttribute(
+          "data-interface-scale",
+          String(scale),
+        );
+        await expect(page.locator(".tutorialHud")).not.toHaveClass(
+          /tutorialHud-desktop/,
+        );
+        const coal = tutorialCoal(page);
+        await expect(coal).toHaveClass(/tutorialTarget/);
+        await coal.click();
+        const hud = page.locator(".tutorialHud");
+        await expect(hud).toContainText("Read the plant’s output");
+        const heading = (await hud.getByRole("heading").first().boundingBox())!;
+        for (const name of ["Back", "Next"]) {
+          const button = (await hud
+            .getByRole("button", { name, exact: true })
+            .boundingBox())!;
+          expect(
+            Math.abs(
+              heading.y + heading.height / 2 - (button.y + button.height / 2),
+            ),
+          ).toBeLessThanOrEqual(1);
+        }
+      });
+    }
+  });
+}

@@ -70,7 +70,7 @@ import { restoreMenuFocus } from "./useMenuKeys";
 import { createSelector } from "@reduxjs/toolkit";
 import GameMenu from "./GameMenu";
 import { GameDate, YearProgressBar } from "./GameCalendar";
-import GridStatus from "./GridStatus";
+import GridStatus, { useGridGaugeCeiling } from "./GridStatus";
 import { getGridHealth } from "../../helpers/GridStatus";
 import { selectTutorialActions } from "../../reducers/Tutorial";
 import TutorialPrompt from "../tutorials/TutorialPrompt";
@@ -245,6 +245,7 @@ export function GameAppBar(props: Props) {
     props;
   const date = game.date;
   const now = getTimeFromTimeline(date.minute, game.timeline);
+  const gaugeCeilingW = useGridGaugeCeiling(game, now);
   const [menuOpen, setMenuOpen] = React.useState(false);
   const online = useOnline();
   // The Scenario tool opens by navigation (see evidenceCard); there is nothing in it to point at
@@ -504,6 +505,7 @@ export function GameAppBar(props: Props) {
       <GridStatus
         game={game}
         now={now}
+        gaugeCeilingW={gaugeCeilingW}
         tutorialActions={props.tutorialActions}
         onEvidence={onEvidence}
       />

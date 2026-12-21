@@ -21,6 +21,16 @@ test("Game details keeps even space between the briefing, setup and scores", asy
       return boxes.slice(1).map((box, i) => box.top - boxes[i].bottom);
     });
   const width = page.viewportSize()!.width;
+  if (width >= 700) {
+    const button = (await start.boundingBox())!;
+    const selectors = page.locator(".utilityPickers .MuiOutlinedInput-root");
+    await expect(selectors).toHaveCount(2);
+    for (const selector of await selectors.all()) {
+      const box = (await selector.boundingBox())!;
+      expect(box.y).toBeCloseTo(button.y, 0);
+      expect(box.height).toBeCloseTo(button.height, 0);
+    }
+  }
   if (width >= 900) {
     expect(gaps).toHaveLength(5);
     expect(Math.max(...gaps) - Math.min(...gaps)).toBeLessThanOrEqual(1);
