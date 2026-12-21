@@ -2967,6 +2967,11 @@ $pane_header_height: 48px;
 }
 
 .MuiDialog-paper:has(> #victory-title) {
+  > .MuiDialogContent-root {
+    // Keep scrolled results above the fade on the action bar.
+    scroll-padding-block-end: 16px;
+  }
+
   > .MuiDialogContent-root,
   > .victoryDialogActions {
     padding-inline: 16px;
