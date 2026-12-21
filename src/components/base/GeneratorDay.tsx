@@ -61,7 +61,7 @@ export default function GeneratorDay({ name }: { name: string }) {
       role="img"
       aria-label={`Example day for ${name}: ${pattern}.`}
     >
-      Example day
+      Example output
       <svg viewBox="0 0 119 27" aria-hidden="true">
         {Array.from(hours, (digit, hour) => {
           const height = Number(digit) * 3;

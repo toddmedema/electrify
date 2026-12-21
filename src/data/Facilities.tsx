@@ -445,7 +445,7 @@ export function GENERATORS(
     {
       name: "Coal",
       fuel: FACILITY_FUELS.Coal,
-      description: "Steady power, but slow to adjust and high in emissions.",
+      description: "Steady power with slow starts and high emissions.",
       available: true, // Coal was first type of electric plant
       buildCost: scaledBuildCost(
         costBetween(year, 2019, 3.676 * CPI_2019_TO_2023, 2023, 4.103),
@@ -485,7 +485,7 @@ export function GENERATORS(
     {
       name: "Nuclear",
       fuel: FACILITY_FUELS.Nuclear,
-      description: "Steady, low-carbon power, but takes years to build.",
+      description: "Steady, low-carbon power that takes years to build.",
       available: year > 1956, // First full scale plant was Calder Hall in 1956
       buildCost: scaledBuildCost(
         costBetween(year, 2019, 6.041 * CPI_2019_TO_2023, 2023, 7.861),
@@ -516,8 +516,7 @@ export function GENERATORS(
       name: "Natural Gas Peaker",
       fuel: FACILITY_FUELS["Natural Gas Peaker"],
       gasCycle: "simple",
-      description:
-        "Starts in minutes but burns more gas per MWh than combined cycle.",
+      description: "Covers peaks in minutes but burns more gas per MWh.",
       available: year > 1940, // First full scale plant was 4MW in Switzerland in 1940
       buildCost: scaledBuildCost(
         costBetween(year, 2019, 0.713 * CPI_2019_TO_2023, 2023, 0.836),
@@ -588,7 +587,7 @@ export function GENERATORS(
       fuel: FACILITY_FUELS["Natural Gas CC"],
       gasCycle: "combined",
       description:
-        "Combined cycle uses less gas than a peaker but starts more slowly.",
+        "Combined cycle saves gas but takes longer to start than a peaker.",
       // Combined cycles existed from the 1960s, but the modern baseload design dates from the
       // first F-class turbine entering combined-cycle service at Virginia Power's Chesterfield
       // station in 1990; the 1990s "dash for gas" followed.
@@ -631,8 +630,7 @@ export function GENERATORS(
     {
       name: "Oil",
       fuel: FACILITY_FUELS.Oil,
-      description:
-        "Starts in minutes, but fuel is expensive and emissions are high.",
+      description: "Fast backup, but high fuel costs and emissions.",
       available: true,
       buildCost: scaledBuildCost(
         costBetween(year, 2019, 1.8 * CPI_2019_TO_2023, 2023, 1.248),
@@ -668,7 +666,7 @@ export function GENERATORS(
       name: "Biomass",
       fuel: FACILITY_FUELS.Biomass,
       description:
-        "Burns plant material for steady power, but releases lots of CO₂.",
+        "Burns plant material for steady power with high CO₂ emissions.",
       available: true,
       // EIA's 50 MW fluidized-bed reference plant costs $4,843/kW in 2025 dollars. Converted
       // to the table's 2023 base with CPI-U (304.702 / 321.943 = 0.94645), then split into the
@@ -702,7 +700,7 @@ export function GENERATORS(
     {
       name: "Wind",
       fuel: FACILITY_FUELS.Wind,
-      description: "Turbines on land cost less to build, but winds vary more.",
+      description: "Cheaper to build on land, but winds vary more than at sea.",
       available: year > 1941, // First megawatt-size turbine was in Vermont in 1941
       buildCost: scaledBuildCost(
         windCostPerW(year),
@@ -736,7 +734,7 @@ export function GENERATORS(
       name: "Offshore Wind",
       fuel: FACILITY_FUELS["Offshore Wind"],
       description:
-        "Winds at sea are usually steadier, but turbines cost more to build.",
+        "Steadier winds at sea, but higher build costs than on land.",
       available: year > 1991 && hasOffshoreWind(state.location),
       // Vindeby, Denmark, was the first offshore wind farm, at 4.95MW in 1991:
       // https://en.wikipedia.org/wiki/Vindeby_Offshore_Wind_Farm
@@ -767,7 +765,7 @@ export function GENERATORS(
       name: "Airborne Wind",
       fuel: FACILITY_FUELS["Airborne Wind"],
       description:
-        "Winds high above ground are steadier, but equipment needs frequent upkeep.",
+        "Steadier winds high above ground, but frequent maintenance.",
       // NAWEP's current schedule reaches commissioning in 2028 and mature operation in 2030.
       available: year >= 2030,
       buildCost: scaledBuildCost(
@@ -792,7 +790,7 @@ export function GENERATORS(
     {
       name: "Solar",
       fuel: FACILITY_FUELS.Solar,
-      description: "No fuel costs, but only generates in daylight.",
+      description: "No fuel costs, but no power after sunset.",
       available: year > 1982, // First megawatt-sized installations around 1982 https://www1.eere.energy.gov/solar/pdfs/solar_timeline.pdf
       buildCost: scaledBuildCost(
         solarCostPerW(year),
@@ -824,8 +822,7 @@ export function GENERATORS(
     {
       name: "Hydro",
       fuel: FACILITY_FUELS.Hydro,
-      description:
-        "Release water when demand peaks, but the reservoir can run dry.",
+      description: "Save water for peak demand, but watch the reservoir level.",
       available: year > 1882 && hydroAvailability.status === "available",
       ...(tileId !== undefined &&
         !state.multiplayer?.territorial &&
@@ -894,7 +891,7 @@ export function GENERATORS(
       name: "Enhanced Geothermal",
       fuel: FACILITY_FUELS["Enhanced Geothermal"],
       description:
-        "Works in more places than geothermal but costs more to build.",
+        "More sites than conventional geothermal, but higher build costs.",
       available: year >= 2030,
       buildCost: scaledBuildCost(
         Math.max(enhancedGeothermalCostPerW, 1.15 * geothermalCostPerW(year)),

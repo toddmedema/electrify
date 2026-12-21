@@ -6907,7 +6907,7 @@ html[data-touch-input="true"]:not([data-controller-input="true"])
   gap: 12px;
   justify-content: space-between;
   .generatorDay {
-    flex: 0 0 120px;
+    flex: 0 0 max(120px, 9em);
     color: var(--font-color-secondary);
     font-size: var(--font-size-caption-sm);
     line-height: 1.4;
@@ -6915,7 +6915,9 @@ html[data-touch-input="true"]:not([data-controller-input="true"])
     svg {
       display: block;
       width: 100%;
-      color: var(--font-color-primary);
+      margin-block: 4px;
+      border-bottom: 1px solid var(--spark-baseline);
+      color: var(--spark-stroke);
     }
   }
   .generatorDayAxis {
