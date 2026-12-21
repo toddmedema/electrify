@@ -6,6 +6,8 @@ const {
   openaiRequest,
 } = require("./dispatch-pr-repair");
 const { dispatchState } = require("./pr-repair-state");
+const { repairAuthorization } = require("./pr-repair-authorization");
+const { githubPullRequest } = require("./pr-repair-delivery");
 const { ciBaselineReader } = require("./pr-repair-evidence");
 
 const safetyHelper = {
@@ -216,6 +218,213 @@ function fixture({
     created,
   };
 }
+
+function pullReads(t, statusesByPR) {
+  const repository = "toddmedema/electrify";
+  const calls = [];
+  t.mock.method(globalThis, "fetch", async (url, options) => {
+    const pr = Number(
+      new RegExp(
+        `^https://api.github.com/repos/${repository}/pulls/(\\d+)$`,
+      ).exec(url)?.[1],
+    );
+    assert.ok(pr, `Unexpected mocked request: ${url}`);
+    assert.equal(options.method ?? "GET", "GET");
+    calls.push(pr);
+    const next = statusesByPR[pr]?.shift() ?? 200;
+    const [status, retryAfter] = Array.isArray(next) ? next : [next];
+    if (status !== 200)
+      return new Response("upstream body must not be reported", {
+        status,
+        headers: retryAfter ? { "Retry-After": retryAfter } : {},
+      });
+    return Response.json({
+      number: pr,
+      state: "open",
+      draft: false,
+      user: { type: "User", id: 775657 },
+      head: {
+        ref: `pr-${pr}`,
+        sha: record.head,
+        repo: { full_name: repository },
+      },
+      base: { repo: { full_name: repository } },
+    });
+  });
+  const readPull = githubPullRequest(repository, "fake-token");
+  const authorize = repairAuthorization({
+    repository,
+    readPull,
+    runGh: async (args) => {
+      assert.equal(args[0], "api");
+      const ref = new URL(args[1], "https://api.github.com").searchParams.get(
+        "ref",
+      );
+      assert.match(ref, /^refs\/heads\/pr-\d+$/);
+      return JSON.stringify([
+        {
+          ref,
+          after: record.head,
+          activity_type: "push",
+          actor: { type: "User", id: 775657 },
+        },
+      ]);
+    },
+  });
+  return { authorize, calls, readPull };
+}
+
+test("an exhausted GitHub PR read defers only that PR and permits the next wake", async (t) => {
+  const { authorize, calls } = pullReads(t, { 27: [503, 502, 504] });
+  const { dispatch, logs, posts, state } = fixture();
+
+  await dispatch({ authorize, records: [record, { ...record, pr: 28 }] });
+  assert.deepEqual(calls, [27, 27, 27, 28, 28]);
+  assert.deepEqual(
+    posts.map(({ body }) => body.metadata.pr),
+    ["28"],
+  );
+  assert.equal((await state.read(27)).tip, null);
+  assert.match(logs.join("\n"), /#27:.*HTTP 504.*next wake/);
+  assert.doesNotMatch(logs.join("\n"), /upstream body/);
+
+  await dispatch({ authorize });
+  assert.deepEqual(
+    posts.map(({ body }) => body.metadata.pr),
+    ["28", "27"],
+  );
+});
+
+test("a recovered transient GitHub PR read starts the repair normally", async (t) => {
+  const { authorize, calls } = pullReads(t, { 27: [503] });
+  const { dispatch, logs, posts } = fixture();
+
+  await dispatch({ authorize });
+  assert.deepEqual(calls, [27, 27, 27]);
+  assert.equal(posts.length, 1);
+  assert.doesNotMatch(logs.join("\n"), /next wake/);
+});
+
+test("permanent and rate-limited GitHub PR reads are not retried or hidden", async (t) => {
+  const { authorize, calls } = pullReads(t, { 27: [401], 28: [429] });
+  const { dispatch, logs, posts } = fixture();
+
+  await assert.rejects(
+    dispatch({
+      authorize,
+      records: [record, { ...record, pr: 28 }, { ...record, pr: 29 }],
+    }),
+    /#27: GitHub PR read failed \(HTTP 401\)\n#28: GitHub PR read failed \(HTTP 429\)/,
+  );
+  assert.deepEqual(calls, [27, 28, 29, 29]);
+  assert.equal(posts[0].body.metadata.pr, "29");
+  assert.doesNotMatch(logs.join("\n"), /next wake/);
+});
+
+test("a long Retry-After defers an automatic wake but keeps manual failure visible", async (t) => {
+  const { authorize, calls } = pullReads(t, {
+    27: [
+      [503, "120"],
+      [503, "120"],
+    ],
+  });
+  const { dispatch, logs, posts } = fixture();
+
+  await dispatch({ authorize });
+  assert.match(logs.join("\n"), /#27:.*HTTP 503.*next wake/);
+  await assert.rejects(
+    dispatch({ authorize, retry: { pr: 27, head: record.head } }),
+    /#27:.*HTTP 503/,
+  );
+  assert.deepEqual(calls, [27, 27]);
+  assert.equal(posts.length, 0);
+});
+
+test("temporary PR read failure releases only the new pre-push delivery claim", async (t) => {
+  const { readPull, calls } = pullReads(t, {
+    27: [[503, "120"], 200, [503, "120"]],
+  });
+  const commit = "c".repeat(40);
+  const { dispatch, posts, sessions, state, logs } = fixture({
+    checkpoint: { status: "validated", commit },
+    bundle: Buffer.from("bundle"),
+  });
+  await dispatch();
+  sessions.push({
+    id: "sess_test1",
+    status: "idle",
+    metadata: posts[0].body.metadata,
+  });
+  const deliver = async ({ pr }) => {
+    await readPull(pr);
+    return commit;
+  };
+  await dispatch({ deliver });
+  assert.match(logs.join("\n"), /#27:.*HTTP 503.*next wake/);
+  assert.equal((await state.read(27)).deliveryAttempt, undefined);
+
+  await dispatch({ deliver });
+  assert.equal((await state.read(27)).lastDelivered, commit);
+  assert.equal((await state.read(27)).deliveryAttempt, "sess_test1");
+
+  await assert.rejects(dispatch({ deliver, force: true }), /#27:.*HTTP 503/);
+  assert.equal((await state.read(27)).deliveryAttempt, "sess_test1");
+  assert.equal((await state.read(27)).lastDelivered, commit);
+  await dispatch({ deliver });
+  assert.equal(
+    calls.length,
+    3,
+    "the old attempt is not automatically replayed",
+  );
+  assert.equal(posts.length, 1);
+});
+
+test("a failed pre-push delivery rollback stays visible and keeps the lock", async (t) => {
+  const { readPull, calls } = pullReads(t, { 27: [[503, "120"]] });
+  const commit = "c".repeat(40);
+  const { dispatch, posts, sessions, state, logs } = fixture({
+    checkpoint: { status: "validated", commit },
+    bundle: Buffer.from("bundle"),
+  });
+  await dispatch();
+  sessions.push({
+    id: "sess_test1",
+    status: "idle",
+    metadata: posts[0].body.metadata,
+  });
+  const deliver = async ({ pr }) => {
+    await readPull(pr);
+    return commit;
+  };
+
+  await assert.rejects(
+    dispatch({
+      deliver,
+      records: [record, { ...record, pr: 28 }],
+      state: {
+        ...state,
+        async write(pr, before, next) {
+          if (before.deliveryAttempt && !next.deliveryAttempt)
+            throw new Error("repair state ref update was not confirmed");
+          return state.write(pr, before, next);
+        },
+      },
+    }),
+    /#27: .*HTTP 503.*delivery attempt could not be restored: repair state ref update was not confirmed/,
+  );
+  const locked = await state.read(27);
+  assert.equal(locked.deliveryAttempt, "sess_test1");
+  assert.equal(locked.lastDelivered, undefined);
+  assert.doesNotMatch(logs.join("\n"), /deferred until the next wake/);
+  assert.equal(posts.at(-1).body.metadata.pr, "28");
+
+  await dispatch({ deliver });
+  assert.deepEqual(
+    calls,
+    [27],
+    "an unconfirmed rollback does not replay delivery",
+  );
+});
 
 test("separate sessions for separate PRs with a single agent for routine repairs", async () => {
   const { dispatch, posts } = fixture();

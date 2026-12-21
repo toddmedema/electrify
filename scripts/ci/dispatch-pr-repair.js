@@ -19,6 +19,7 @@ const {
   delivery,
   githubGitTransport,
   githubPullRequest,
+  GitHubPullUnavailableError,
   maxBundleBytes,
 } = require("./pr-repair-delivery");
 
@@ -282,6 +283,7 @@ async function dispatchRepair({
   retry,
   runId,
   log = (line) => process.stdout.write(`${line}\n`),
+  warn = log,
 }) {
   if (ping) {
     const session = await request(sessionsPath, {
@@ -484,13 +486,34 @@ async function dispatchRepair({
         ...history,
         deliveryAttempt: latest.id,
       });
-      const pushed = await deliver({
-        pr,
-        head,
-        base,
-        commit: checkpoint.commit,
-        bundle,
-      });
+      let pushed;
+      try {
+        pushed = await deliver({
+          pr,
+          head,
+          base,
+          commit: checkpoint.commit,
+          bundle,
+        });
+      } catch (error) {
+        // Delivery's PR reads are both before push. Only this typed error
+        // proves that no push was attempted. Restore the old claim so a
+        // normal wake can try again without replaying an earlier attempt.
+        if (
+          error instanceof GitHubPullUnavailableError &&
+          history.deliveryAttempt !== latest.id
+        ) {
+          try {
+            await state.write(pr, attempted, history);
+          } catch (restoreError) {
+            throw new Error(
+              `${error.message}; delivery attempt could not be restored: ${restoreError.message}`,
+              { cause: restoreError },
+            );
+          }
+        }
+        throw error;
+      }
       const coveredReviews =
         history.reviewScope &&
         history.reviewScope.dispatch === latest.metadata.dispatch
@@ -740,6 +763,10 @@ async function dispatchRepair({
       const pr = Number.isSafeInteger(record?.pr)
         ? `#${record.pr}`
         : "Unknown PR";
+      if (error instanceof GitHubPullUnavailableError && !force) {
+        warn(`${pr}: ${error.message}; deferred until the next wake.`);
+        continue;
+      }
       errors.push(`${pr}: ${error.message}`);
     }
   }
@@ -834,6 +861,7 @@ async function main(filename, env) {
         ? { pr: Number(env.RETRY_PR), head: env.RETRY_HEAD }
         : undefined,
     runId: env.GITHUB_RUN_ID,
+    warn: (line) => process.stdout.write(`::warning::${line}\n`),
   });
 }
 

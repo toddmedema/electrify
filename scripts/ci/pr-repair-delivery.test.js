@@ -4,7 +4,11 @@ const { mkdtempSync, readFileSync, rmSync } = require("node:fs");
 const { tmpdir } = require("node:os");
 const path = require("node:path");
 const { test } = require("node:test");
-const { delivery } = require("./pr-repair-delivery");
+const {
+  delivery,
+  githubPullRequest,
+  GitHubPullUnavailableError,
+} = require("./pr-repair-delivery");
 
 const repository = "fixture/electrify";
 
@@ -78,6 +82,23 @@ test("trusted delivery imports the exact bundle and advances only the verified P
   const remoteHead = () =>
     git("--git-dir", remote, "rev-parse", "refs/heads/pr");
   assert.equal(remoteHead(), head);
+
+  // Retryable errors must never escape from a point after push. Test both
+  // reads against the actual writer and verify the local remote did not move.
+  const statuses = [503, 200, 503];
+  t.mock.method(globalThis, "fetch", async () => {
+    const status = statuses.shift();
+    assert.ok(status, "unexpected retry");
+    return status === 200
+      ? Response.json(pull)
+      : new Response(null, { status, headers: { "Retry-After": "120" } });
+  });
+  const readPull = githubPullRequest(repository, "fake-token");
+  for (const read of ["initial", "immediately before push"]) {
+    await assert.rejects(send(readPull)(update), GitHubPullUnavailableError);
+    assert.equal(remoteHead(), head, `${read} read must fail before push`);
+  }
+  assert.deepEqual(statuses, []);
 
   reads = 0;
   await assert.rejects(

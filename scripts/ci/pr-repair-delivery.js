@@ -2,6 +2,7 @@ const { spawnSync } = require("node:child_process");
 const { mkdtempSync, readFileSync, rmSync, writeFileSync } = require("node:fs");
 const { devNull, tmpdir } = require("node:os");
 const path = require("node:path");
+const { setTimeout: sleep } = require("node:timers/promises");
 const { checkBundle, shaPattern } = require("./pr-repair-safety.cjs");
 const { githubRequest } = require("./pr-repair-state");
 
@@ -9,22 +10,52 @@ const maxBundleBytes = 1024 * 1024;
 const canaryPrefix = "agent-repair-canary/";
 const repositoryPattern = /^[\w.-]+\/[\w.-]+$/;
 
+class GitHubPullUnavailableError extends Error {
+  constructor(status, attempts) {
+    super(
+      `GitHub PR read unavailable (HTTP ${status} after ${attempts} ${attempts === 1 ? "attempt" : "attempts"})`,
+    );
+  }
+}
+
+const pullReadBackoffs = [250, 500];
+const maxPullReadBackoff = 2_000;
+
+function retryAfterMs(value) {
+  if (value == null) return 0;
+  if (/^\d+$/.test(value)) return Number(value) * 1000;
+  return Math.max(0, Date.parse(value) - Date.now()) || 0;
+}
+
 function githubPullRequest(repository, token) {
   return async (pr) => {
-    const response = await fetch(
-      `https://api.github.com/repos/${repository}/pulls/${pr}`,
-      {
-        headers: {
-          Authorization: `Bearer ${token}`,
-          Accept: "application/vnd.github+json",
+    for (let attempt = 0; ; attempt++) {
+      const response = await fetch(
+        `https://api.github.com/repos/${repository}/pulls/${pr}`,
+        {
+          headers: {
+            Authorization: `Bearer ${token}`,
+            Accept: "application/vnd.github+json",
+          },
+          redirect: "error",
+          signal: AbortSignal.timeout(30_000),
         },
-        redirect: "error",
-        signal: AbortSignal.timeout(30_000),
-      },
-    );
-    if (!response.ok)
-      throw new Error(`GitHub PR read failed (HTTP ${response.status})`);
-    return response.json();
+      );
+      if (response.ok) return response.json();
+      void response.body?.cancel().catch(() => {});
+      if (![502, 503, 504].includes(response.status))
+        throw new Error(`GitHub PR read failed (HTTP ${response.status})`);
+
+      const backoff = pullReadBackoffs[attempt];
+      const wait = Math.max(
+        backoff ?? 0,
+        retryAfterMs(response.headers.get("Retry-After")),
+      );
+      // Don't occupy the workflow for a long server-directed pause.
+      if (backoff === undefined || wait > maxPullReadBackoff)
+        throw new GitHubPullUnavailableError(response.status, attempt + 1);
+      await sleep(wait);
+    }
   };
 }
 
@@ -308,6 +339,7 @@ module.exports = {
   delivery,
   githubGitTransport,
   githubPullRequest,
+  GitHubPullUnavailableError,
   maxBundleBytes,
   verifiedRefs,
 };
