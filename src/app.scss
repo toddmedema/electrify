@@ -2992,6 +2992,8 @@ $pane_header_height: 48px;
 
 .victoryMetric {
   display: grid;
+  grid-row: span 2;
+  grid-template-rows: subgrid;
   padding: 8px;
   background: var(--bg-raised);
   grid-template-columns: auto minmax(0, 1fr);
@@ -3007,6 +3009,7 @@ $pane_header_height: 48px;
   }
 
   strong {
+    align-self: start;
     min-width: 0;
     line-height: 1.25;
     overflow-wrap: anywhere;
