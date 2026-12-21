@@ -305,6 +305,39 @@ test("a recovered transient GitHub PR read starts the repair normally", async (t
   assert.doesNotMatch(logs.join("\n"), /next wake/);
 });
 
+test("an exhausted PR read for CI diagnostics defers instead of spending an attempt without them", async (t) => {
+  const { calls, readPull } = pullReads(t, {
+    27: [503, 502, 504, 503, 503, 503],
+  });
+  let listed = 0;
+  const readCiEvidence = ciEvidenceReader(
+    "toddmedema/electrify",
+    readPull,
+    async () => {
+      listed++;
+      return JSON.stringify({ workflow_runs: [] });
+    },
+  );
+  const { dispatch, logs, posts, state } = fixture();
+
+  await dispatch({ readCiEvidence });
+  assert.deepEqual(calls, [27, 27, 27]);
+  assert.equal(listed, 0);
+  assert.equal(posts.length, 0, "no session starts without diagnostics");
+  assert.equal((await state.read(27)).tip, null);
+  assert.match(logs.join("\n"), /#27:.*HTTP 504.*next wake/);
+  assert.doesNotMatch(logs.join("\n"), /diagnostics were unavailable/);
+
+  await assert.rejects(
+    dispatch({ readCiEvidence, force: true }),
+    /#27:.*HTTP 503/,
+  );
+  assert.equal(posts.length, 0);
+
+  await dispatch({ readCiEvidence });
+  assert.equal(posts.length, 1);
+});
+
 test("permanent and rate-limited GitHub PR reads are not retried or hidden", async (t) => {
   const { authorize, calls } = pullReads(t, { 27: [401], 28: [429] });
   const { dispatch, logs, posts } = fixture();

@@ -598,7 +598,11 @@ async function dispatchRepair({
     if (failed.length && readCiEvidence) {
       try {
         ciEvidence = await readCiEvidence(repair);
-      } catch {
+      } catch (error) {
+        // A temporary GitHub outage is not missing evidence. Nothing is
+        // reserved yet, so defer rather than spend a limited repair attempt on
+        // a session that never sees the failing logs.
+        if (error instanceof GitHubPullUnavailableError) throw error;
         log(`#${pr}: failed CI diagnostics were unavailable.`);
       }
     }
