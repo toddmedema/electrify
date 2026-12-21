@@ -2537,6 +2537,11 @@ $pane_header_height: 48px;
 @media (min-width: 700px) {
   .scenarioBriefing + .scenarioStartControls:has(.utilityPickers) {
     grid-template-columns: 320px minmax(0, 1fr);
+    align-items: stretch;
+
+    .utilityLogoPicker .MuiOutlinedInput-root {
+      flex: 1;
+    }
 
     > :not(.utilityPickers, .scenarioStartButton) {
       grid-column: 1 / -1;
