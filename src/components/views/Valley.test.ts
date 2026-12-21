@@ -33,7 +33,20 @@ test("the valley skips missed frames and paints the current scene time", () => {
 
 // The canvas crops the 1280-unit landscape from the right on taller screens.
 const widths = [
-  244, 323, 365, 513, 645, 759, 760, 761, 845, 878, 1024, 1188, 1280,
+  360 / Math.fround(944 / 760), // 360 × 944 with the canvas transform rounded to float32.
+  244,
+  323,
+  365,
+  513,
+  645,
+  759,
+  760,
+  761,
+  845,
+  878,
+  1024,
+  1188,
+  1280,
 ];
 
 test.each(widths)(
