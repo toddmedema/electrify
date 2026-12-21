@@ -1,3 +1,4 @@
+import { settleProjectLoan } from "../engine/Loans";
 import { reviewedRenewal, renewalTerms } from "../helpers/FacilityRenewal";
 import {
   AWAITING_TILE_CONNECTION,
@@ -437,7 +438,6 @@ import {
   FuelProductionType,
   CoalRepowerType,
   FacilityUpgradeType,
-  LoanInfo,
   isCoalRepower,
   RenewFacilityAction,
   RetrofitFacilityAction,
@@ -5176,21 +5176,6 @@ export function peerTradePrice(
   return state.multiplayer?.pricePerMWh ?? basePeerTradePrice(tick);
 }
 
-/** Settle one interval of a fixed-rate facility loan, including a conversion loan. */
-function settleFacilityLoan(loan: LoanInfo, ticksPerMonth: number) {
-  const monthlyInterest = getPaymentInterest(
-    loan.loanAmountLeft,
-    loan.interestRate,
-  );
-  // The final interval only pays the principal still outstanding.
-  const principal = Math.min(
-    (loan.loanMonthlyPayment - monthlyInterest) / ticksPerMonth,
-    loan.loanAmountLeft,
-  );
-  loan.loanAmountLeft -= principal;
-  return { interest: monthlyInterest / ticksPerMonth, principal };
-}
-
 function createDispatchScratch(retentionBaseline?: number) {
   return {
     retentionBaseline,
@@ -6617,7 +6602,7 @@ function* supplyFacilitiesFinancesPhases(
   expensesOM += oneTimeWorldEventCost(hazardOneTimeCosts, prev, now);
   let expensesFuel = 0;
   let expensesInterest = 0;
-  const settleExpansionLoans = !preRoll && advanceConstruction;
+  const settleLoans = !preRoll && advanceConstruction;
   // A reforecast of the current frame retains the interest actually booked before any action.
   let expansionInterest = !advanceConstruction
     ? (now.expensesExpansionInterest ?? 0)
@@ -6705,8 +6690,8 @@ function* supplyFacilitiesFinancesPhases(
         feeableKgco2e += facilityFeeableKgco2e;
         facilityExpenses += facilityFuel + carbonFee * facilityFeeableKgco2e;
       }
-      if (g.loanAmountLeft > 0) {
-        const { interest, principal } = settleFacilityLoan(g, ticksPerMonth);
+      if (settleLoans && g.loanAmountLeft > 0) {
+        const { interest, principal } = settleProjectLoan(g, ticksPerMonth);
         expensesInterest += interest;
         principalRepayment += principal;
         facilityExpenses += interest;
@@ -6714,8 +6699,8 @@ function* supplyFacilitiesFinancesPhases(
           logGameEvent(state, "LOAN", `Loan paid off: ${g.name}`);
       }
       const projectLoan = g.repowerLoan;
-      if (projectLoan && projectLoan.loanAmountLeft > 0) {
-        const { interest, principal } = settleFacilityLoan(
+      if (settleLoans && projectLoan && projectLoan.loanAmountLeft > 0) {
+        const { interest, principal } = settleProjectLoan(
           projectLoan,
           ticksPerMonth,
         );
@@ -6725,28 +6710,20 @@ function* supplyFacilitiesFinancesPhases(
         if (!simulated && projectLoan.loanAmountLeft <= 0)
           logGameEvent(state, "LOAN", `Conversion loan paid off: ${g.name}`);
       }
-      if (
-        settleExpansionLoans &&
-        (g.expansionLoans || g.expansionInProgress?.loan)
-      ) {
+      if (settleLoans && (g.expansionLoans || g.expansionInProgress?.loan)) {
         const pendingLoan = g.expansionInProgress?.loan;
         const loans = pendingLoan
           ? [...(g.expansionLoans ?? []), pendingLoan]
           : g.expansionLoans!;
         for (const loan of loans) {
           if (loan.loanAmountLeft <= 0) continue;
-          const interest = getPaymentInterest(
-            loan.loanAmountLeft,
-            loan.interestRate,
-          );
-          const principal = Math.min(
-            (loan.loanMonthlyPayment - interest) / ticksPerMonth,
-            loan.loanAmountLeft,
+          const { interest, principal } = settleProjectLoan(
+            loan,
+            ticksPerMonth,
           );
           principalRepayment += principal;
-          loan.loanAmountLeft -= principal;
-          expansionInterest += interest / ticksPerMonth;
-          facilityExpenses += interest / ticksPerMonth;
+          expansionInterest += interest;
+          facilityExpenses += interest;
         }
         if (g.expansionLoans?.some((loan) => loan.loanAmountLeft === 0)) {
           g.expansionLoans = g.expansionLoans.filter(
@@ -6793,20 +6770,12 @@ function* supplyFacilitiesFinancesPhases(
     } else {
       // Full amortizing payments start with the loan, as the purchase screen quotes and as
       // interties already do: construction is not an interest-only holiday.
-      const paymentInterest = getPaymentInterest(
-        g.loanAmountLeft,
-        g.interestRate,
-      );
-      if (g.loanAmountLeft > 0) {
-        const paymentPrincipal = Math.min(
-          (g.loanMonthlyPayment - paymentInterest) / ticksPerMonth,
-          g.loanAmountLeft,
-        );
-        principalRepayment += paymentPrincipal;
-        g.loanAmountLeft -= paymentPrincipal;
+      if (settleLoans && g.loanAmountLeft > 0) {
+        const { interest, principal } = settleProjectLoan(g, ticksPerMonth);
+        principalRepayment += principal;
+        facilityExpenses = interest;
+        expensesInterest += interest;
       }
-      facilityExpenses = paymentInterest / ticksPerMonth;
-      expensesInterest += facilityExpenses;
       // A half-built plant is already costing interest, and a row that only started counting on
       // the day it switched on would hide the cheapest place to notice that
       if (!simulated) {
@@ -6838,18 +6807,10 @@ function* supplyFacilitiesFinancesPhases(
         ticksPerYear;
     });
   transmission.lines.forEach((line) => {
-    if (line.loanAmountLeft <= 0) return;
-    const paymentInterest = getPaymentInterest(
-      line.loanAmountLeft,
-      line.interestRate,
-    );
-    const paymentPrincipal = Math.min(
-      (line.loanMonthlyPayment - paymentInterest) / ticksPerMonth,
-      line.loanAmountLeft,
-    );
-    expensesInterest += paymentInterest / ticksPerMonth;
-    transmissionPrincipalRepayment += paymentPrincipal;
-    line.loanAmountLeft -= paymentPrincipal;
+    if (!settleLoans || line.loanAmountLeft <= 0) return;
+    const { interest, principal } = settleProjectLoan(line, ticksPerMonth);
+    expensesInterest += interest;
+    transmissionPrincipalRepayment += principal;
   });
   let corporatePrincipalRepayment = 0;
   if (state.utilityExpansion) {
@@ -6865,7 +6826,7 @@ function* supplyFacilitiesFinancesPhases(
           loan.loanMonthlyPayment / ticksPerMonth - interest,
         ),
       );
-      if (!preRoll && advanceConstruction) {
+      if (settleLoans) {
         loan.loanAmountLeft -= principal;
         corporatePrincipalRepayment += principal;
       }
@@ -6976,7 +6937,7 @@ function* supplyFacilitiesFinancesPhases(
   now.expensesOM = expensesOM + (rebookingFrame ? immediateCosts : 0);
   now.expensesFuel = expensesFuel;
   now.expensesCarbonFee = expensesCarbonFee;
-  now.expensesInterest = expensesInterest;
+  if (advanceConstruction) now.expensesInterest = expensesInterest;
   now.localKgco2e = kgco2e;
   now.importedKgco2e = (importedWh / 1000000) * now.importKgco2ePerMWh;
   // Deliberately added here and not to the `kgco2e` accumulator above, which is what
@@ -7200,8 +7161,6 @@ function supplyForecastPass(
           t.cash,
           t.minute,
           // Just like currentCash, the live transmission balance already represents this tick.
-          // The cloned line has made one forecast payment, so using it here would grant project
-          // equity before the matching principal has actually left cash.
           state.transmission?.lines,
           state,
         );
