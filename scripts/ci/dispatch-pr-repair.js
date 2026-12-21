@@ -461,7 +461,10 @@ async function dispatchRepair({
       runnerCheckpoint?.status === "validated" &&
       Boolean(runnerCheckpoint.commit);
     if (runnerCandidate && latest.metadata.base === base) {
-      if (!force && history.deliveryAttempt === latest.id) {
+      const alreadyAttempted =
+        history.deliveryAttempt === latest.id ||
+        history.pendingDeliveryRestore === latest.id;
+      if (!force && alreadyAttempted) {
         log(
           `#${pr}: delivery was already attempted; inspect the previous run before retrying with force.`,
         );
@@ -485,6 +488,7 @@ async function dispatchRepair({
       const attempted = await state.write(pr, history, {
         ...history,
         deliveryAttempt: latest.id,
+        pendingDeliveryRestore: undefined,
       });
       let pushed;
       try {
@@ -499,16 +503,27 @@ async function dispatchRepair({
         // Delivery's PR reads are both before push. Only this typed error
         // proves that no push was attempted. Restore the old claim so a
         // normal wake can try again without replaying an earlier attempt.
-        if (
-          error instanceof GitHubPullUnavailableError &&
-          history.deliveryAttempt !== latest.id
-        ) {
+        if (error instanceof GitHubPullUnavailableError && !alreadyAttempted) {
+          // A ref update can succeed even if its response is lost. Keep a
+          // replay guard in the restored state until that write is confirmed.
+          let restored;
           try {
-            await state.write(pr, attempted, history);
+            restored = await state.write(pr, attempted, {
+              ...history,
+              pendingDeliveryRestore: latest.id,
+            });
           } catch (restoreError) {
             throw new Error(
               `${error.message}; delivery attempt could not be restored: ${restoreError.message}`,
               { cause: restoreError },
+            );
+          }
+          try {
+            await state.write(pr, restored, history);
+          } catch (releaseError) {
+            throw new Error(
+              `${error.message}; delivery attempt restored but guard release was not confirmed: ${releaseError.message}`,
+              { cause: releaseError },
             );
           }
         }

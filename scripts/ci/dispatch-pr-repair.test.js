@@ -413,14 +413,18 @@ test("temporary PR read failure releases only the new pre-push delivery claim", 
 });
 
 test("a failed pre-push delivery rollback stays visible and keeps the lock", async (t) => {
-  await failedRollback(t, false);
+  await failedRollback(t, "before");
 });
 
 test("a lost restoration response after the ref moves still blocks automatic delivery", async (t) => {
-  await failedRollback(t, true);
+  await failedRollback(t, "after");
 });
 
-async function failedRollback(t, applied) {
+test("a failed guard release keeps the confirmed restoration blocked", async (t) => {
+  await failedRollback(t, "release");
+});
+
+async function failedRollback(t, failure) {
   const { readPull, calls } = pullReads(t, { 27: [[503, "120"], 200] });
   const commit = "c".repeat(40);
   const { dispatch, posts, sessions, state, logs, deliveries } = fixture({
@@ -445,18 +449,23 @@ async function failedRollback(t, applied) {
       state: {
         ...state,
         async write(pr, before, next) {
-          if (before.deliveryAttempt && !next.deliveryAttempt) {
-            if (applied) await state.write(pr, before, next);
+          if (failure === "release") {
+            if (before.pendingDeliveryRestore)
+              throw new Error("release unavailable");
+          } else if (before.deliveryAttempt && !next.deliveryAttempt) {
+            if (failure === "after") await state.write(pr, before, next);
             throw new Error("repair state ref update was not confirmed");
           }
           return state.write(pr, before, next);
         },
       },
     }),
-    /#27: .*HTTP 503.*delivery attempt could not be restored: repair state ref update was not confirmed/,
+    failure === "release"
+      ? /#27: .*HTTP 503.*guard release was not confirmed: release unavailable/
+      : /#27: .*HTTP 503.*delivery attempt could not be restored: repair state ref update was not confirmed/,
   );
   const locked = await state.read(27);
-  if (!applied) assert.equal(locked.deliveryAttempt, "sess_test1");
+  if (failure === "before") assert.equal(locked.deliveryAttempt, "sess_test1");
   assert.equal(locked.lastDelivered, undefined);
   assert.doesNotMatch(logs.join("\n"), /deferred until the next wake/);
   assert.equal(posts.at(-1).body.metadata.pr, "28");

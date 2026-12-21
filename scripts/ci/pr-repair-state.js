@@ -66,6 +66,8 @@ function validState(state) {
       shaPattern.test(state.lastDelivered)) &&
     (state.deliveryAttempt === undefined ||
       state.sessions.includes(state.deliveryAttempt)) &&
+    (state.pendingDeliveryRestore === undefined ||
+      state.sessions.includes(state.pendingDeliveryRestore)) &&
     (state.pending === null ||
       (typeof state.pending === "string" &&
         claimPattern.test(state.pending))) &&
@@ -151,6 +153,7 @@ function dispatchState(request, anchor) {
             lastDelivered: state.lastDelivered,
             manualRetry: state.manualRetry,
             deliveryAttempt: state.deliveryAttempt,
+            pendingDeliveryRestore: state.pendingDeliveryRestore,
             reviewScope: state.reviewScope,
             pendingReview: state.pendingReview,
           }),

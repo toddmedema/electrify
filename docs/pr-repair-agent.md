@@ -55,11 +55,13 @@ The dispatcher checks the comment, its author's current repository role, and the
 Edited, minimized, or deleted approvals do not count. Each new head needs its own authorization.
 A scheduled wake or manual retry uses the same checks; the normal cooldowns and caps still apply.
 
-GitHub pull-request reads retry up to three times on a 502, 503 or 504. If they still fail, or
+The runner makes up to three attempts to read a pull request on a 502, 503 or 504. If they still fail, or
 GitHub asks for a longer wait, a scheduled wake logs a `deferred until the next wake` warning and
 leaves only that PR for the next pass. A manual retry or `force` run fails visibly instead.
 A deferred read never starts a session or spends an attempt, and a delivery read that fails before
-the push restores the previous delivery claim.
+the push restores the previous delivery claim. A separate guard blocks automatic delivery
+of that session until the runner confirms the restoration and releases the guard. If either
+write is unconfirmed, inspect the run and PR head before using `force` to retry a blocked delivery.
 
 Fork repairs run in the credential-free sandbox using public data. A validated fork bundle stays
 in its repair session for a maintainer to retrieve. Only same-repository heads are push targets.
