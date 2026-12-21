@@ -1,6 +1,6 @@
 const CACHE_VERSION = "electrify-v2";
 const WEATHER_INDEX = "/data/weather/index.json";
-const DATA_CENTER_CUSTOMERS = "/data/data-center-customers.json";
+const DATA_CENTER_CUSTOMERS = "/data/data-center-customers.json?v=2";
 const PHYSICAL_WATER_ASSETS = [
   "/data/physical-solo-water-v5.json",
   "/data/physical-shared-water-v6.json",
@@ -388,6 +388,23 @@ self.addEventListener("fetch", (event) => {
     });
     event.waitUntil(result.catch(() => undefined));
     event.respondWith(result);
+    return;
+  }
+
+  if (url.pathname + url.search === DATA_CENTER_CUSTOMERS) {
+    const network = fetch(request, { cache: "no-cache" });
+    event.waitUntil(cacheNetworkResponse(network, request));
+    event.respondWith(
+      network.then(
+        async (response) =>
+          response.ok ? response : (await caches.match(request)) || response,
+        async (error) => {
+          const cached = await caches.match(request);
+          if (!cached) throw error;
+          return cached;
+        },
+      ),
+    );
     return;
   }
 
