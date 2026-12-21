@@ -625,6 +625,13 @@ test("the crescent rises and sets at the mountains without a dark disk or detach
   expect.soft(below).toBeGreaterThan(110);
   expect.soft(hollow).toBeGreaterThan(110);
   expect.soft(hollow).toBeLessThan(220);
+  // Halfway out from the center is still sky. Only the outer rim is lit.
+  const [inside, rim] = await valley.evaluate((canvas: HTMLCanvasElement) => {
+    const ctx = canvas.getContext("2d")!;
+    return [650, 661].map((x) => ctx.getImageData(x, 60, 1, 1).data[0]);
+  });
+  expect.soft(inside).toBeLessThan(180);
+  expect(rim).toBeGreaterThan(200);
   await page.clock.fastForward(5800);
   expect(await hasLimb(1080)).toBe(true);
 });
@@ -685,6 +692,25 @@ test("the reservoir reaches both spillways as the valley narrows", async ({
       // Daylight lake and ripples are brighter than either wooded bank.
       expect(blue).toBeGreaterThan(150);
     }
+  }
+});
+
+test("spillways replace the powerhouse below 600px", async ({ page }) => {
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  await page.goto("/");
+  const valley = page.locator("#menuCard canvas[aria-hidden=true]");
+  await expect(valley).toBeVisible();
+  for (const width of [599, 600]) {
+    await page.setViewportSize({ width, height: 760 });
+    await expect(valley).toHaveAttribute("width", String(width));
+    // The same spot just right of center shows bright falling water or a dark vent.
+    const blue = await valley.evaluate(
+      (canvas: HTMLCanvasElement) =>
+        canvas
+          .getContext("2d")!
+          .getImageData(284, (562 * canvas.height) / 720, 1, 1).data[2],
+    );
+    expect.soft(blue > 160).toBe(width === 599);
   }
 });
 
