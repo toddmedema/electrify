@@ -30,7 +30,7 @@ import { getTowerConstructionModel } from "./StructureModels";
 import { MeshBuilder } from "./MeshBuilder";
 import { overheadWire, OVERHEAD_WIRE_RADIUS } from "./OverheadWires";
 import { PALETTE, rgb } from "./Palette";
-import { coastEdges, lakeCornerFog, oceanShoreMask } from "./Shoreline";
+import { coastEdges, groundCornerFog, oceanShoreMask } from "./Shoreline";
 import {
   coastStyle,
   coastTop,
@@ -305,6 +305,9 @@ export class SceneBuilder {
     upstreamWater: new Map(),
   };
   private downstream?: readonly [number, number];
+  private fogBoard: readonly TerritoryTileView[] = [];
+  private visibility = new Map<string, number>();
+  private fogCorners = new Map<TerritoryTileDefinition, number | undefined>();
   private farms = new Map<string, number>();
   private cells = new Map<string, TileScene>();
   private instances: MapInstance[] = [];
@@ -357,7 +360,24 @@ export class SceneBuilder {
     const byId = new Map<string, TerritoryTileView>(
       views.map((view) => [territoryMapTileKey(view.tile), view]),
     );
-    const lakeVisibility = new Map<string, number>();
+    // Neighbors outside the camera still contribute. Reuse samples across
+    // camera moves and simulation ticks until a visibility ring changes.
+    if (this.fogBoard !== boardViews) {
+      if (
+        boardViews.length !== this.fogBoard.length ||
+        boardViews.some(
+          ({ tile, visibilityDistance }, i) =>
+            tile !== this.fogBoard[i].tile ||
+            visibilityDistance !== this.fogBoard[i].visibilityDistance,
+        )
+      ) {
+        this.visibility.clear();
+        this.fogCorners.clear();
+        for (const { tile, visibilityDistance } of boardViews)
+          this.visibility.set(`${tile.q},${tile.r}`, visibilityDistance);
+      }
+      this.fogBoard = boardViews;
+    }
     const cityBlockLots = new Map<string, number>();
     for (const {
       tile,
@@ -367,8 +387,7 @@ export class SceneBuilder {
       visibilityDistance,
     } of views) {
       const position = `${tile.q},${tile.r}`;
-      if (tile.terrain === "lake")
-        lakeVisibility.set(position, visibilityDistance);
+
       if (
         tile.terrain === "city" &&
         !this.landmarks.has(tile.id) &&
@@ -760,19 +779,24 @@ export class SceneBuilder {
         };
         this.cells.set(tileKey, cell);
       }
-      const lakeFog =
-        tile.terrain === "lake"
-          ? lakeCornerFog(
-              tile.q,
-              tile.r,
-              view.visibilityDistance,
-              lakeVisibility,
-            )
-          : undefined;
-      if (cell.terrain.frost !== frost || cell.terrain.lakeFog !== lakeFog)
-        cell.terrain = { ...cell.terrain, frost, lakeFog };
-      if (cell.coast && cell.coast.frost !== frost)
-        cell.coast = { ...cell.coast, frost };
+      if (!this.fogCorners.has(tile))
+        this.fogCorners.set(
+          tile,
+          groundCornerFog(
+            tile.q,
+            tile.r,
+            view.visibilityDistance,
+            this.visibility,
+          ),
+        );
+      const cornerFog = this.fogCorners.get(tile);
+      if (cell.terrain.frost !== frost || cell.terrain.cornerFog !== cornerFog)
+        cell.terrain = { ...cell.terrain, frost, cornerFog };
+      if (
+        cell.coast &&
+        (cell.coast.frost !== frost || cell.coast.cornerFog !== cornerFog)
+      )
+        cell.coast = { ...cell.coast, frost, cornerFog };
       const reservoir = reservoirLevel(view);
       const terrainWaterLevel = kind === "hydro" ? reservoir : sharedWaterLevel;
       if (cell.terrain.waterLevel !== terrainWaterLevel)
@@ -807,8 +831,15 @@ export class SceneBuilder {
         }
       }
       if (cell.cityStreets) {
-        if (cell.cityStreets.onPlayerGrid !== onCityGrid)
-          cell.cityStreets = { ...cell.cityStreets, onPlayerGrid: onCityGrid };
+        if (
+          cell.cityStreets.onPlayerGrid !== onCityGrid ||
+          cell.cityStreets.cornerFog !== cornerFog
+        )
+          cell.cityStreets = {
+            ...cell.cityStreets,
+            cornerFog,
+            onPlayerGrid: onCityGrid,
+          };
         instances.push(cell.cityStreets);
       }
       // A city fitted onto a narrow water bank can have no room for any further building.

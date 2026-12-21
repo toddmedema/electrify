@@ -1468,6 +1468,27 @@ it("releases partially initialized geometry when a vertex upload fails", () => {
   renderer.dispose();
 });
 
+it("updates corner fog without changing the center style or displacing frost", () => {
+  const { renderer, gl } = setup();
+  const terrain = {
+    ...scene(false)[0],
+    id: "terrain:plain",
+    model: { ...model, parts: [model.parts[0]] },
+    frost: true,
+  };
+  for (const cornerFog of [0x333334, undefined]) {
+    renderer.update([{ ...terrain, cornerFog }], frame);
+    gl.bufferSubData.mockClear();
+    flush(0);
+    const pose = gl.bufferSubData.mock.calls[0][2] as Float32Array;
+    expect(pose[16]).toBe(0);
+    expect(pose[18]).toBe(cornerFog ? -cornerFog : 0);
+    expect(pose[19]).toBe(1);
+    expect(pose[23]).toBe(1);
+  }
+  renderer.dispose();
+});
+
 it("batches explicit facility materials, lights only producing windows, and preserves fog", () => {
   const { renderer, gl } = setup();
   const mesh = model.parts[0].mesh;
