@@ -1,6 +1,6 @@
-import type { Page } from "@playwright/test";
+import { expect, type Page } from "@playwright/test";
 import { serializeSave } from "../src/SaveGame";
-import { editSavedGame } from "./save-fixture";
+import { editSavedGame, readSaveRecords } from "./save-fixture";
 import type { GameType } from "../src/Types";
 import { getBuildFacilityQuote } from "../src/data/Facilities";
 import { FACILITY_FUELS } from "../src/data/FacilityFuels";
@@ -91,6 +91,15 @@ function developLA(game: GameType) {
   return game;
 }
 
+export async function waitForPersistedGrid(page: Page, id: string | null) {
+  await expect
+    .poll(async () =>
+      (await readSaveRecords(page)).some(
+        (record) => record.metadata.id === id && record.save !== undefined,
+      ),
+    )
+    .toBe(true);
+}
 export async function resumeDevelopedLA(page: Page, id: string) {
   await page.goto("/");
   await editSavedGame(

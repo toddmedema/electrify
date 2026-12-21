@@ -33,7 +33,12 @@ import type { Command, World } from "./Types";
 import { corridorsForGame } from "../data/IntertieAccess";
 import { parseSave, serializeSave } from "../SaveGame";
 import { COOP_TEST_SPEC, coopSeats } from "../testing/MultiplayerFixtures";
-import { DIFFICULTY_IDS, TICKS_PER_MONTH } from "../Constants";
+import {
+  DIFFICULTY_IDS,
+  TICKS_PER_MONTH,
+  TICKS_PER_HOUR,
+  GAME_TO_REAL_YEARS,
+} from "../Constants";
 import { validBrowseState } from "./Browse";
 import { SAVE_SCHEMA_VERSION } from "../SaveSchema";
 
@@ -702,7 +707,26 @@ test("live and durable checkpoints settle the same peer trades across month clos
 
   const historyLength = world.grids[0].monthlyHistory.length;
   for (let i = 0; i < 4; i++) {
+    // The final frame is replaced at close. Only the earlier settlements carry over.
+    const before = world.grids.map((g) =>
+      g.timeline
+        .slice(0, -1)
+        .reduce((sum, t) => sum + t.expensesImports + t.revenueExports, 0),
+    );
     stepWorld(world);
+    if (i === 1) {
+      const payment =
+        (world.edges[0].flowW / 1e6 / TICKS_PER_HOUR) *
+        GAME_TO_REAL_YEARS *
+        world.pricePerMWh;
+      expect(payment).toBeGreaterThan(0);
+      expect(
+        world.grids[0].monthlyHistory[0].revenueExports! - before[0],
+      ).toBeCloseTo(payment, 3);
+      expect(
+        world.grids[1].monthlyHistory[0].expensesImports! - before[1],
+      ).toBeCloseTo(payment, 3);
+    }
     for (const copy of [live, resumed]) {
       stepWorld(copy);
       expect(copy.edges).toEqual(world.edges);

@@ -5,7 +5,7 @@
 // run at 60 Hz even when the physical display supports 120 Hz. E2E_CPU_RATE is a lab proxy only.
 import { expect, Page, test } from "./fixtures";
 import fs from "fs";
-import { resumeDevelopedLA } from "./developed-la";
+import { resumeDevelopedLA, waitForPersistedGrid } from "./developed-la";
 import {
   openAvailableInterties,
   openPane,
@@ -190,6 +190,7 @@ for (const journey of journeys) {
       await expect(saved).toHaveAttribute("data-save-state", "saved");
       const id = await saved.getAttribute("data-active-save-id");
       if (!id) throw new Error("Missing active LA save");
+      await waitForPersistedGrid(page, id);
       await resumeDevelopedLA(page, id);
       await expect(pause).toHaveAttribute("aria-pressed", "true");
     }

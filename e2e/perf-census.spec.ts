@@ -326,7 +326,9 @@ test("B3/B4 commit, mutation and dispatch census at FAST", async ({
     return samples;
   };
   const closeCatalog = async () => {
-    await page.locator("#close-button").click();
+    await page
+      .getByRole("button", { name: "Close Build", exact: true })
+      .click();
     for (let i = 0; i < CATALOG_STEPS; i++) {
       await step(page, cdp);
     }
