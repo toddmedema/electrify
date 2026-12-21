@@ -278,14 +278,20 @@
     padding-bottom: 12px;
   }
 
-  .tutorialHudHeader,
-  .tutorialHudFooter {
-    align-self: start;
-    min-height: var(--control-size);
-  }
-
   .tutorialHudHeader {
     grid-area: step;
+    min-height: 2.5rem;
+  }
+
+  @media (pointer: coarse) {
+    // The global 44px touch minimum would otherwise stop scaling with the heading.
+    .tutorialHud:not(.tutorialHud-desktop) .tutorialHudFooter > button {
+      min-height: var(--control-size) !important;
+    }
+
+    .tutorialHudHeader {
+      min-height: var(--control-size);
+    }
   }
 
   .tutorialHudContent {
