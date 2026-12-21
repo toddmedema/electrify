@@ -413,9 +413,17 @@ test("temporary PR read failure releases only the new pre-push delivery claim", 
 });
 
 test("a failed pre-push delivery rollback stays visible and keeps the lock", async (t) => {
-  const { readPull, calls } = pullReads(t, { 27: [[503, "120"]] });
+  await failedRollback(t, false);
+});
+
+test("a lost restoration response after the ref moves still blocks automatic delivery", async (t) => {
+  await failedRollback(t, true);
+});
+
+async function failedRollback(t, applied) {
+  const { readPull, calls } = pullReads(t, { 27: [[503, "120"], 200] });
   const commit = "c".repeat(40);
-  const { dispatch, posts, sessions, state, logs } = fixture({
+  const { dispatch, posts, sessions, state, logs, deliveries } = fixture({
     checkpoint: { status: "validated", commit },
     bundle: Buffer.from("bundle"),
   });
@@ -437,8 +445,10 @@ test("a failed pre-push delivery rollback stays visible and keeps the lock", asy
       state: {
         ...state,
         async write(pr, before, next) {
-          if (before.deliveryAttempt && !next.deliveryAttempt)
+          if (before.deliveryAttempt && !next.deliveryAttempt) {
+            if (applied) await state.write(pr, before, next);
             throw new Error("repair state ref update was not confirmed");
+          }
           return state.write(pr, before, next);
         },
       },
@@ -446,7 +456,7 @@ test("a failed pre-push delivery rollback stays visible and keeps the lock", asy
     /#27: .*HTTP 503.*delivery attempt could not be restored: repair state ref update was not confirmed/,
   );
   const locked = await state.read(27);
-  assert.equal(locked.deliveryAttempt, "sess_test1");
+  if (!applied) assert.equal(locked.deliveryAttempt, "sess_test1");
   assert.equal(locked.lastDelivered, undefined);
   assert.doesNotMatch(logs.join("\n"), /deferred until the next wake/);
   assert.equal(posts.at(-1).body.metadata.pr, "28");
@@ -457,7 +467,11 @@ test("a failed pre-push delivery rollback stays visible and keeps the lock", asy
     [27],
     "an unconfirmed rollback does not replay delivery",
   );
-});
+  assert.equal(posts.length, 2);
+  await dispatch({ force: true });
+  assert.equal(deliveries.length, 1);
+  assert.equal((await state.read(27)).lastDelivered, commit);
+}
 
 test("separate sessions for separate PRs with a single agent for routine repairs", async () => {
   const { dispatch, posts } = fixture();
