@@ -1,3 +1,4 @@
+import { DATA_CENTER_CUSTOMERS_URL } from "../src/data/DataCenterCustomers";
 import { expect, test } from "./fixtures";
 import { openFleet, selectTerritoryMapTile } from "./layout";
 import { readSavedGame, waitForSavedGame } from "./save-fixture";
@@ -126,8 +127,9 @@ test("installed play preloads official weather and enables custom cities after s
     .toEqual([true, true, true, false, false]);
   await expect
     .poll(() =>
-      page.evaluate(async () =>
-        Boolean(await caches.match("/data/data-center-customers.json")),
+      page.evaluate(
+        async (url) => Boolean(await caches.match(url)),
+        DATA_CENTER_CUSTOMERS_URL,
       ),
     )
     .toBe(true);

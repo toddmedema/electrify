@@ -310,6 +310,21 @@ function facilitiesForStartingCustomers(
   );
 }
 
+function SetupPage(
+  props: React.PropsWithChildren<Pick<Props, "coop" | "onBack">>,
+) {
+  return (
+    <ScreenPage
+      id="listCard"
+      title={props.coop ? "Co-op setup" : "Custom setup"}
+      onBack={props.onBack}
+      trailing={<SetupHeaderActions coop={props.coop} />}
+    >
+      {props.children}
+    </ScreenPage>
+  );
+}
+
 export default function CustomGame(props: Props): React.JSX.Element {
   const guest = props.coop?.role === "guest";
   const [sources, setSources] =
@@ -329,7 +344,14 @@ export default function CustomGame(props: Props): React.JSX.Element {
   }, [guest]);
   // Resolve once before sizing or sharing a grid. Offline starts without a cached
   // file retain regional counts. Guests always receive the host's resolved setup.
-  if (!guest && sources === undefined) return <WorkspaceLoading />;
+  if (!guest && sources === undefined) {
+    if (props.coop?.local) return <WorkspaceLoading />;
+    return (
+      <SetupPage coop={props.coop} onBack={props.onBack}>
+        <WorkspaceLoading />
+      </SetupPage>
+    );
+  }
   return <CustomGameForm {...props} sources={sources ?? null} />;
 }
 
@@ -370,16 +392,22 @@ export function CustomGameForm(
   const warnUnranked = guest
     ? props.scenario.coopSetupMode === "custom"
     : editingRules;
-  const customSetup = (stored: ScenarioType) =>
-    prepareCustomSetup({
+  const customSetup = (stored: ScenarioType) => {
+    const opening = customOpening(
+      getScenarioLocation(stored),
+      stored.startingYear,
+      sources,
+      coop ? undefined : rememberedCashTier(stored),
+    );
+    return prepareCustomSetup({
       ...stored,
-      ...customOpening(
-        getScenarioLocation(stored),
-        stored.startingYear,
-        sources,
-        coop ? undefined : rememberedCashTier(stored),
-      ),
+      ...opening,
+      facilities:
+        stored.startingFleetSource === "manual"
+          ? facilitiesForStartingCustomers(stored, opening.startingCustomers)
+          : stored.facilities,
     });
+  };
   const [scenario, setScenario] = React.useState<ScenarioType>(() => {
     if (guest) return prepareCustomSetup(props.scenario);
     const stored = remembered?.scenario ?? props.scenario;
@@ -1713,17 +1741,12 @@ export function CustomGameForm(
 
   if (local) return editor;
   return (
-    <ScreenPage
-      id="listCard"
-      title={coop ? "Co-op setup" : "Custom setup"}
-      onBack={onBack}
-      trailing={<SetupHeaderActions coop={props.coop} />}
-    >
+    <SetupPage coop={props.coop} onBack={onBack}>
       <CoopBrowseBar coop={props.coop} firstYear={firstYear} />
       {editor}
       {props.coop && !loadingSetup && (
         <div className="coopSetupStart">{startAction}</div>
       )}
-    </ScreenPage>
+    </SetupPage>
   );
 }

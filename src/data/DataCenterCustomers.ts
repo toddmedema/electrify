@@ -28,7 +28,9 @@ export type DataCenterCustomerSources = Record<
 // snapshots, not estimates for the user's selected starting year. Custom games and
 // the data-center explorer share this download. See
 // docs/data-center-customers.md.
-export const DATA_CENTER_CUSTOMERS_URL = "/data/data-center-customers.json";
+// Keep in sync with the service worker's offline warmer. A distinct URL also
+// avoids unflagged national totals under a previous cache-first worker.
+export const DATA_CENTER_CUSTOMERS_URL = "/data/data-center-customers.json?v=2";
 
 const FALLBACK_REFERENCE = "PIT";
 const REGION_REFERENCES: Record<string, string> = {
