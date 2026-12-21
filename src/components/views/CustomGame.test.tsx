@@ -827,18 +827,15 @@ it.each(["solo", "local", "online", "legacy local", "legacy online"])(
         onStart={jest.fn()}
       />,
     );
+    // Older remembered games open in Standard and keep their settings as a Custom draft.
+    const openings = [answerFleet().scenario];
     if (legacy) {
-      // Older remembered games open in Standard and keep their settings as a Custom draft.
-      expect(answerFleet().scenario).toMatchObject({
-        startingCustomers: 1_000_000,
-        cash: 200_000_000,
-      });
       fireEvent.click(screen.getByRole("button", { name: "Custom" }));
+      openings.push(answerFleet().scenario);
     }
-    expect(answerFleet().scenario).toMatchObject({
-      startingCustomers: 384_194,
-      cash: 76_838_800,
-    });
+    const standard = { startingCustomers: 1_000_000, cash: 200_000_000 };
+    const custom = { startingCustomers: 384_194, cash: 76_838_800 };
+    expect(openings).toMatchObject(legacy ? [standard, custom] : [custom]);
     expect(
       screen.queryByLabelText("Starting customers"),
     ).not.toBeInTheDocument();
