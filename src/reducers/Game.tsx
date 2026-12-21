@@ -5340,136 +5340,22 @@ function* supplyFacilitiesFinancesPhases(
   // Private forecasts continue to estimate peer supply as zero.
   const peerSettlement = !!state.multiplayer && !simulated;
 
-  // Everything being built right now emits while it is being built, spread evenly across each
-  // project's schedule. Derived from how far each clock actually moved rather than from elapsed
-  // time: the decrements below are clamped at zero, so a project finishing mid-tick advances by
-  // less than a full tick, and only the delta makes the lifetime total come out exact.
-  // At rollover getTimeFromTimeline clamps both now and prev to the final frame. Keep that
-  // frame's already-recorded construction charge when booking the boundary's additional work.
-  let constructionKgco2e =
-    repowerEmissions +
-    (now === prev && (!simulated || settlementEndMinute > now.minute)
-      ? now.constructionKgco2e || 0
-      : 0);
-  const accrueConstruction = (
-    asset: ConstructionEmissions & { yearsToBuildLeft: number },
-    yearsToBuild: number,
-  ) => {
-    const total = asset.constructionKgco2eTotal;
-    if (!total || !(yearsToBuild > 0)) return;
-    const complete = Math.min(
-      1,
-      Math.max(0, 1 - asset.yearsToBuildLeft / yearsToBuild),
-    );
-    // A month-boundary pre-roll moves the live build clock, but its frames are re-run and its
-    // tick is not the one that gets recorded. Booking nothing here and leaving the marker alone
-    // lets the next real tick charge for everything the clock moved, pre-roll included, so the
-    // schedule is unchanged and the lifetime total still comes out exact.
-    if (preRoll) return;
-    const owed = total * complete - (asset.constructionKgco2eEmitted || 0);
-    if (owed <= 0) return;
-    // Charged against how far the build actually got rather than against elapsed time, which is
-    // what makes the last partial tick land on the total instead of overshooting it.
-    asset.constructionKgco2eEmitted =
-      (asset.constructionKgco2eEmitted || 0) + owed;
-    constructionKgco2e += owed;
-  };
-
-  // Update facility construction status
-  facilities.forEach((f: FacilityOperatingType) => {
-    if (advanceConstruction && f.yearsToBuildLeft > 0) {
-      f.yearsToBuildLeft = Math.max(
-        0,
-        f.yearsToBuildLeft - YEARS_PER_TICK * tickScale,
-      );
-      if (f.yearsToBuildLeft === 0) {
-        const connects = facilityBuildConnectionMinute(state, f);
-        if (connects !== undefined && connects > settlementEndMinute) {
-          f.yearsToBuildLeft = AWAITING_TILE_CONNECTION;
-          return;
-        }
-        f.minuteOperational = Math.max(now.minute, connects ?? now.minute);
-
-        if (
-          isConventionalHydro(f) &&
-          f.hydroSiteId &&
-          !state.commissionedHydroSiteIds.includes(f.hydroSiteId)
-        )
-          state.commissionedHydroSiteIds.push(f.hydroSiteId);
-        if (realSettlement && !state.multiplayer)
-          announceConstructionCompletion(state, f, live);
-      }
-    }
-  });
-
-  // A facility can finish during pre-roll; its remaining emissions still belong to the next
-  // recorded tick even though its construction clock has already reached zero.
-  if (advanceConstruction) {
-    facilities.forEach((facility) =>
-      accrueConstruction(facility, facility.yearsToBuild),
-    );
-  }
-
-  const transmission = state.transmission ?? emptyTransmissionState();
-  transmission.lines.forEach((line) => {
-    // Month-boundary pre-roll stabilizes generator output against the new weather frame. It is
-    // not elapsed game time and must not quietly shorten an intertie's authored build schedule.
-    if (!advanceConstruction || preRoll) return;
-    if (line.yearsToBuildLeft <= 0) return;
-    line.yearsToBuildLeft = Math.max(
-      0,
-      line.yearsToBuildLeft - YEARS_PER_TICK * tickScale,
-    );
-    const context = accessContextForGame(state);
-    const corridor = effectiveCorridor(line.corridorId, context);
-    accrueConstruction(line, corridor?.yearsToBuild ?? 0);
-    if (line.yearsToBuildLeft === 0 && !simulated) {
-      const peer = state.multiplayer?.peers?.find(
-        ({ corridor }) => corridor.id === line.corridorId,
-      );
-      const name = peer && companyName ? companyName(peer.id) : line.name;
-      logGameEvent(state, "CONSTRUCTION", `Intertie open: ${name}`);
-    }
-  });
-  // Accrue the final emissions before deleting a facility expansion's completed job.
-  facilities.forEach((facility) => {
-    const expansion = facility.expansionInProgress;
-    if (!advanceConstruction || preRoll || !expansion) return;
-    expansion.yearsToBuildLeft = Math.max(
-      0,
-      expansion.yearsToBuildLeft - YEARS_PER_TICK * tickScale,
-    );
-    accrueConstruction(expansion, expansion.yearsToBuild);
-    if (expansion.yearsToBuildLeft > 0) return;
-    const previousCapacityW = facility.peakW;
-    const previousSize = facility.peakWh ?? facility.peakW;
-    completeFacilityExpansion(facility, utilityMarketFor(state));
-    if (
-      realSettlement &&
-      isMaterialCapacityDecision(state, facility.peakW - previousCapacityW)
-    ) {
-      // A tick's working state shares immutable history with the Redux snapshot. Copy only
-      // when recording a completion, including entries updated by a later expansion of this plant.
-      state.meaningfulDecisions = state.meaningfulDecisions.map((entry) => ({
-        ...entry,
-      }));
-      recordMeaningfulDecision(state, {
-        lever: `asset-expansion:${facility.id}`,
-        label: `Expand ${facility.name}`,
-        kind: "asset",
-        before: String(previousSize),
-        after: String(facility.peakWh ?? facility.peakW),
-      });
-    }
-    // A reforecast can omit `simulated` while operating on a private fleet and shared history.
-    // Only an elapsed live tick is allowed to announce that the actual facility has completed.
-    if (realSettlement)
-      logGameEvent(
-        state,
-        "CONSTRUCTION",
-        `Capacity expansion complete: ${facility.name}, ${isStorage(facility) ? formatWattHours(facility.peakWh) : formatWatts(facility.peakW)}`,
-      );
-  });
+  const { transmission, constructionKgco2e } = advanceConstructionProjects(
+    state,
+    prev,
+    now,
+    tickScale,
+    {
+      advanceConstruction,
+      preRoll,
+      simulated,
+      realSettlement,
+      settlementEndMinute,
+      companyName,
+      live,
+      repowerEmissions,
+    },
+  );
 
   const airborneWindOutputFactor = getAirborneWindOutputFactor(
     now.windAirborneKph || 0,
@@ -5480,29 +5366,18 @@ function* supplyFacilitiesFinancesPhases(
   );
 
   const tickStoryEffects = storyEffectsAt(tickDate, state);
-  // Pre-check how much extra supply we'll need to charge batteries
-  let indexOfLastUnchargedBattery = -1;
-  let totalChargeNeeded = 0;
   const { chargeRequests, storageHeadroom } = scratch;
-  chargeRequests.clear();
   storageHeadroom.clear();
-  facilities.forEach((g: FacilityOperatingType, i: number) => {
-    if (
-      !peerSettlement &&
-      g.peakWh &&
-      g.currentWh < g.peakWh &&
-      g.yearsToBuildLeft === 0 &&
-      !g.paused
-    ) {
-      if (!peerSettlement) indexOfLastUnchargedBattery = i;
-      const requestedW = Math.min(
-        g.peakW * storyOutputMultiplier(g, tickStoryEffects, now.minute),
-        ((g.peakWh - g.currentWh) * ticksPerHour) / g.roundTripEfficiency,
-      );
-      chargeRequests.set(g.id, requestedW);
-      if (!peerSettlement) totalChargeNeeded += requestedW;
-    }
-  });
+  const chargePlan = planStorageCharging(
+    facilities,
+    tickStoryEffects,
+    now.minute,
+    ticksPerHour,
+    peerSettlement,
+    chargeRequests,
+  );
+  const { indexOfLastUnchargedBattery } = chargePlan;
+  let { totalChargeNeeded } = chargePlan;
 
   if (tickStoryEffects.transmissionCapacityLimitsWByCorridor)
     now.transmissionCapacityLimitsWByCorridor =
@@ -5561,11 +5436,7 @@ function* supplyFacilitiesFinancesPhases(
           stepMinutes,
         }).gridChargeW
       : 0;
-  const peerHeadroom: {
-    generator: GeneratorOperatingType;
-    watts: number;
-    costPerMWh: number;
-  }[] = [];
+  const peerHeadroom: DispatchHeadroom[] = [];
   const customerChargeHeadroom: typeof peerHeadroom | undefined =
     customerChargeRequestW > 0 ? [] : undefined;
   const startedFacilityIds = new Set<number>();
@@ -5951,21 +5822,8 @@ function* supplyFacilitiesFinancesPhases(
             battery.currentW > 0
           )
             return sum;
-          const alreadyChargingW = Math.max(
-            0,
-            -battery.currentW / battery.roundTripEfficiency,
-          );
           return (
-            sum +
-            Math.max(
-              0,
-              Math.min(
-                (storageHeadroom.get(battery.id)?.peakW ?? battery.peakW) -
-                  alreadyChargingW,
-                ((battery.peakWh - battery.currentWh) * ticksPerHour) /
-                  battery.roundTripEfficiency,
-              ),
-            )
+            sum + storageChargeCapacity(battery, storageHeadroom, ticksPerHour)
           );
         }, 0);
   const chargeStorage = (availableW: number) => {
@@ -5979,19 +5837,9 @@ function* supplyFacilitiesFinancesPhases(
         battery.currentW > 0
       )
         continue;
-      const alreadyChargingW = Math.max(
-        0,
-        -battery.currentW / battery.roundTripEfficiency,
-      );
-      const draw = Math.max(
-        0,
-        Math.min(
-          remaining,
-          (storageHeadroom.get(battery.id)?.peakW ?? battery.peakW) -
-            alreadyChargingW,
-          ((battery.peakWh - battery.currentWh) * ticksPerHour) /
-            battery.roundTripEfficiency,
-        ),
+      const draw = Math.min(
+        remaining,
+        storageChargeCapacity(battery, storageHeadroom, ticksPerHour),
       );
       battery.currentW -= draw * battery.roundTripEfficiency;
       battery.currentWh = Math.min(
@@ -6019,83 +5867,20 @@ function* supplyFacilitiesFinancesPhases(
     chargeStorage(Math.max(0, supply - charge - now.demandW));
   let peer: PeerSettlement | undefined;
   if (peerSettlement) {
-    const peerExportHeadroom = peerHeadroom.filter(
-      (item) => peerTradePrice(state, now) > item.costPerMWh,
-    );
-    const storageChargeW =
-      transmission.buyingRule === "SHORTAGES_AND_STORAGE"
-        ? chargeCapacityW()
-        : 0;
-    const reserveW = now.demandW * PEER_TRADE_RESERVE_FRACTION;
-    const surplusW = Math.max(0, supply - charge - now.demandW);
-    const exportSurplusW = Math.max(0, surplusW - reserveW);
-    const intensity = (g: GeneratorOperatingType) =>
-      (g.btuPerWh || 0) * (FUELS[g.fuel]?.kgCO2ePerBtu || 0) * 1e6;
-    peer = yield {
-      storageChargeW,
-      offerW:
-        storageChargeW > 0
-          ? 0
-          : exportSurplusW +
-            Math.max(
-              0,
-              peerExportHeadroom.reduce((sum, item) => sum + item.watts, 0) -
-                Math.max(0, now.demandW + reserveW + charge - supply),
-            ),
-      shortageW: Math.max(0, now.demandW + charge - supply),
-      pricePerMWh: peerTradePrice(state, now),
-      temperatureC: now.temperatureC,
-      solarIrradianceWM2: now.solarIrradianceWM2,
-      emissionsAt: (exportedW) => {
-        if (state.utilityExpansion) {
-          return pooledPeerExportEmissions(
-            exportedW,
-            exportSurplusW,
-            supply - entitlementDeliveredW,
-            facilities,
-            peerExportHeadroom,
-          );
-        }
-        let watts = entitlementDeliveredW,
-          weighted = 0;
-        let boughtW = entitlementDeliveredW;
-        for (const source of entitlementOffers) {
-          const amount = Math.min(boughtW, source.capacityW);
-          boughtW -= amount;
-          weighted += amount * source.emissionsKgPerMWh;
-        }
-        for (const g of facilities) {
-          if (isStorage(g) || g.paused) continue;
-          watts += g.currentW;
-          weighted += g.currentW * intensity(g);
-        }
-        let extra = Math.max(
-          0,
-          exportedW - Math.max(0, supply - charge - now.demandW),
-        );
-        let additionalBoughtW = Math.min(
-          extra,
-          entitlementCapacityW - entitlementDeliveredW,
-        );
-        extra -= additionalBoughtW;
-        let alreadyUsedW = entitlementDeliveredW;
-        for (const source of entitlementOffers) {
-          const used = Math.min(alreadyUsedW, source.capacityW);
-          alreadyUsedW -= used;
-          const amount = Math.min(additionalBoughtW, source.capacityW - used);
-          additionalBoughtW -= amount;
-          watts += amount;
-          weighted += amount * source.emissionsKgPerMWh;
-        }
-        for (const item of peerExportHeadroom) {
-          const delivered = Math.min(item.watts, extra);
-          watts += delivered;
-          weighted += delivered * intensity(item.generator);
-          extra -= delivered;
-        }
-        return watts > 0 ? weighted / watts : 0;
-      },
-    };
+    const { plan, peerExportHeadroom, surplusW, exportSurplusW } =
+      preparePeerPlan(state, now, {
+        peerHeadroom,
+        storageChargeW:
+          transmission.buyingRule === "SHORTAGES_AND_STORAGE"
+            ? chargeCapacityW()
+            : 0,
+        supply,
+        charge,
+        entitlementDeliveredW,
+        entitlementCapacityW,
+        entitlementOffers,
+      });
+    peer = yield plan;
     let extra = Math.max(
       0,
       (peer?.exportedW || 0) -
@@ -7027,6 +6812,328 @@ function* supplyFacilitiesFinancesPhases(
     );
   }
   return now;
+}
+
+/** Construction settles before dispatch, including interties available for this trade. */
+function advanceConstructionProjects(
+  state: GameType,
+  prev: TickPresentFutureType,
+  now: TickPresentFutureType,
+  tickScale: number,
+  {
+    advanceConstruction,
+    preRoll,
+    simulated,
+    realSettlement,
+    settlementEndMinute,
+    companyName,
+    live,
+    repowerEmissions,
+  }: {
+    advanceConstruction: boolean;
+    preRoll?: boolean;
+    simulated?: boolean;
+    realSettlement: boolean;
+    settlementEndMinute: number;
+    companyName?: TickOptions["companyName"];
+    live?: LiveTickReceipt;
+    repowerEmissions: number;
+  },
+) {
+  const { facilities } = state;
+  // Everything being built right now emits while it is being built, spread evenly across each
+  // project's schedule. Derived from how far each clock actually moved rather than from elapsed
+  // time: the decrements below are clamped at zero, so a project finishing mid-tick advances by
+  // less than a full tick, and only the delta makes the lifetime total come out exact.
+  // At rollover getTimeFromTimeline clamps both now and prev to the final frame. Keep that
+  // frame's already-recorded construction charge when booking the boundary's additional work.
+  let constructionKgco2e =
+    repowerEmissions +
+    (now === prev && (!simulated || settlementEndMinute > now.minute)
+      ? now.constructionKgco2e || 0
+      : 0);
+  const accrueConstruction = (
+    asset: ConstructionEmissions & { yearsToBuildLeft: number },
+    yearsToBuild: number,
+  ) => {
+    const total = asset.constructionKgco2eTotal;
+    if (!total || !(yearsToBuild > 0)) return;
+    const complete = Math.min(
+      1,
+      Math.max(0, 1 - asset.yearsToBuildLeft / yearsToBuild),
+    );
+    // A month-boundary pre-roll moves the live build clock, but its frames are re-run and its
+    // tick is not the one that gets recorded. Booking nothing here and leaving the marker alone
+    // lets the next real tick charge for everything the clock moved, pre-roll included, so the
+    // schedule is unchanged and the lifetime total still comes out exact.
+    if (preRoll) return;
+    const owed = total * complete - (asset.constructionKgco2eEmitted || 0);
+    if (owed <= 0) return;
+    // Charged against how far the build actually got rather than against elapsed time, which is
+    // what makes the last partial tick land on the total instead of overshooting it.
+    asset.constructionKgco2eEmitted =
+      (asset.constructionKgco2eEmitted || 0) + owed;
+    constructionKgco2e += owed;
+  };
+
+  // Update facility construction status
+  facilities.forEach((f: FacilityOperatingType) => {
+    if (advanceConstruction && f.yearsToBuildLeft > 0) {
+      f.yearsToBuildLeft = Math.max(
+        0,
+        f.yearsToBuildLeft - YEARS_PER_TICK * tickScale,
+      );
+      if (f.yearsToBuildLeft === 0) {
+        const connects = facilityBuildConnectionMinute(state, f);
+        if (connects !== undefined && connects > settlementEndMinute) {
+          f.yearsToBuildLeft = AWAITING_TILE_CONNECTION;
+          return;
+        }
+        f.minuteOperational = Math.max(now.minute, connects ?? now.minute);
+
+        if (
+          isConventionalHydro(f) &&
+          f.hydroSiteId &&
+          !state.commissionedHydroSiteIds.includes(f.hydroSiteId)
+        )
+          state.commissionedHydroSiteIds.push(f.hydroSiteId);
+        if (realSettlement && !state.multiplayer)
+          announceConstructionCompletion(state, f, live);
+      }
+    }
+  });
+
+  // A facility can finish during pre-roll; its remaining emissions still belong to the next
+  // recorded tick even though its construction clock has already reached zero.
+  if (advanceConstruction) {
+    facilities.forEach((facility) =>
+      accrueConstruction(facility, facility.yearsToBuild),
+    );
+  }
+
+  const transmission = state.transmission ?? emptyTransmissionState();
+  transmission.lines.forEach((line) => {
+    // Month-boundary pre-roll stabilizes generator output against the new weather frame. It is
+    // not elapsed game time and must not quietly shorten an intertie's authored build schedule.
+    if (!advanceConstruction || preRoll) return;
+    if (line.yearsToBuildLeft <= 0) return;
+    line.yearsToBuildLeft = Math.max(
+      0,
+      line.yearsToBuildLeft - YEARS_PER_TICK * tickScale,
+    );
+    const context = accessContextForGame(state);
+    const corridor = effectiveCorridor(line.corridorId, context);
+    accrueConstruction(line, corridor?.yearsToBuild ?? 0);
+    if (line.yearsToBuildLeft === 0 && !simulated) {
+      const peer = state.multiplayer?.peers?.find(
+        ({ corridor }) => corridor.id === line.corridorId,
+      );
+      const name = peer && companyName ? companyName(peer.id) : line.name;
+      logGameEvent(state, "CONSTRUCTION", `Intertie open: ${name}`);
+    }
+  });
+  // Accrue the final emissions before deleting a facility expansion's completed job.
+  facilities.forEach((facility) => {
+    const expansion = facility.expansionInProgress;
+    if (!advanceConstruction || preRoll || !expansion) return;
+    expansion.yearsToBuildLeft = Math.max(
+      0,
+      expansion.yearsToBuildLeft - YEARS_PER_TICK * tickScale,
+    );
+    accrueConstruction(expansion, expansion.yearsToBuild);
+    if (expansion.yearsToBuildLeft > 0) return;
+    const previousCapacityW = facility.peakW;
+    const previousSize = facility.peakWh ?? facility.peakW;
+    completeFacilityExpansion(facility, utilityMarketFor(state));
+    if (
+      realSettlement &&
+      isMaterialCapacityDecision(state, facility.peakW - previousCapacityW)
+    ) {
+      // A tick's working state shares immutable history with the Redux snapshot. Copy only
+      // when recording a completion, including entries updated by a later expansion of this plant.
+      state.meaningfulDecisions = state.meaningfulDecisions.map((entry) => ({
+        ...entry,
+      }));
+      recordMeaningfulDecision(state, {
+        lever: `asset-expansion:${facility.id}`,
+        label: `Expand ${facility.name}`,
+        kind: "asset",
+        before: String(previousSize),
+        after: String(facility.peakWh ?? facility.peakW),
+      });
+    }
+    // A reforecast can omit `simulated` while operating on a private fleet and shared history.
+    // Only an elapsed live tick is allowed to announce that the actual facility has completed.
+    if (realSettlement)
+      logGameEvent(
+        state,
+        "CONSTRUCTION",
+        `Capacity expansion complete: ${facility.name}, ${isStorage(facility) ? formatWattHours(facility.peakWh) : formatWatts(facility.peakW)}`,
+      );
+  });
+
+  return { transmission, constructionKgco2e };
+}
+
+/** Co-op defers charging until the host has collected every grid’s shortage. */
+function planStorageCharging(
+  facilities: FacilityOperatingType[],
+  tickStoryEffects: WorldEventEffectsType,
+  minute: number,
+  ticksPerHour: number,
+  peerSettlement: boolean,
+  chargeRequests: Map<number, number>,
+) {
+  // Pre-check how much extra supply we'll need to charge batteries
+  let indexOfLastUnchargedBattery = -1;
+  let totalChargeNeeded = 0;
+  chargeRequests.clear();
+  if (peerSettlement) return { indexOfLastUnchargedBattery, totalChargeNeeded };
+  facilities.forEach((g: FacilityOperatingType, i: number) => {
+    if (
+      g.peakWh &&
+      g.currentWh < g.peakWh &&
+      g.yearsToBuildLeft === 0 &&
+      !g.paused
+    ) {
+      indexOfLastUnchargedBattery = i;
+      const requestedW = Math.min(
+        g.peakW * storyOutputMultiplier(g, tickStoryEffects, minute),
+        ((g.peakWh - g.currentWh) * ticksPerHour) / g.roundTripEfficiency,
+      );
+      chargeRequests.set(g.id, requestedW);
+      totalChargeNeeded += requestedW;
+    }
+  });
+
+  return { indexOfLastUnchargedBattery, totalChargeNeeded };
+}
+
+/** The advertised charge budget and the actual draw share both power and energy limits. */
+function storageChargeCapacity(
+  battery: import("../Types").StorageOperatingType,
+  storageHeadroom: ReturnType<typeof createDispatchScratch>["storageHeadroom"],
+  ticksPerHour: number,
+) {
+  const alreadyChargingW = Math.max(
+    0,
+    -battery.currentW / battery.roundTripEfficiency,
+  );
+  return Math.max(
+    0,
+    Math.min(
+      (storageHeadroom.get(battery.id)?.peakW ?? battery.peakW) -
+        alreadyChargingW,
+      ((battery.peakWh - battery.currentWh) * ticksPerHour) /
+        battery.roundTripEfficiency,
+    ),
+  );
+}
+
+interface DispatchHeadroom {
+  generator: GeneratorOperatingType;
+  watts: number;
+  costPerMWh: number;
+}
+
+/** Keep the eligible generators in dispatch order for settlement after the market clears. */
+function preparePeerPlan(
+  state: GameType,
+  now: TickPresentFutureType,
+  {
+    peerHeadroom,
+    storageChargeW,
+    supply,
+    charge,
+    entitlementDeliveredW,
+    entitlementCapacityW,
+    entitlementOffers,
+  }: {
+    peerHeadroom: DispatchHeadroom[];
+    storageChargeW: number;
+    supply: number;
+    charge: number;
+    entitlementDeliveredW: number;
+    entitlementCapacityW: number;
+    entitlementOffers: ReturnType<typeof dispatchAgreementSources>;
+  },
+) {
+  const { facilities } = state;
+  const pricePerMWh = peerTradePrice(state, now);
+  const peerExportHeadroom = peerHeadroom.filter(
+    (item) => pricePerMWh > item.costPerMWh,
+  );
+  const reserveW = now.demandW * PEER_TRADE_RESERVE_FRACTION;
+  const surplusW = Math.max(0, supply - charge - now.demandW);
+  const exportSurplusW = Math.max(0, surplusW - reserveW);
+  const intensity = (g: GeneratorOperatingType) =>
+    (g.btuPerWh || 0) * (FUELS[g.fuel]?.kgCO2ePerBtu || 0) * 1e6;
+  const plan: PeerPlan = {
+    storageChargeW,
+    offerW:
+      storageChargeW > 0
+        ? 0
+        : exportSurplusW +
+          Math.max(
+            0,
+            peerExportHeadroom.reduce((sum, item) => sum + item.watts, 0) -
+              Math.max(0, now.demandW + reserveW + charge - supply),
+          ),
+    shortageW: Math.max(0, now.demandW + charge - supply),
+    pricePerMWh,
+    temperatureC: now.temperatureC,
+    solarIrradianceWM2: now.solarIrradianceWM2,
+    emissionsAt: (exportedW) => {
+      if (state.utilityExpansion) {
+        return pooledPeerExportEmissions(
+          exportedW,
+          exportSurplusW,
+          supply - entitlementDeliveredW,
+          facilities,
+          peerExportHeadroom,
+        );
+      }
+      let watts = entitlementDeliveredW,
+        weighted = 0;
+      let boughtW = entitlementDeliveredW;
+      for (const source of entitlementOffers) {
+        const amount = Math.min(boughtW, source.capacityW);
+        boughtW -= amount;
+        weighted += amount * source.emissionsKgPerMWh;
+      }
+      for (const g of facilities) {
+        if (isStorage(g) || g.paused) continue;
+        watts += g.currentW;
+        weighted += g.currentW * intensity(g);
+      }
+      let extra = Math.max(
+        0,
+        exportedW - Math.max(0, supply - charge - now.demandW),
+      );
+      let additionalBoughtW = Math.min(
+        extra,
+        entitlementCapacityW - entitlementDeliveredW,
+      );
+      extra -= additionalBoughtW;
+      let alreadyUsedW = entitlementDeliveredW;
+      for (const source of entitlementOffers) {
+        const used = Math.min(alreadyUsedW, source.capacityW);
+        alreadyUsedW -= used;
+        const amount = Math.min(additionalBoughtW, source.capacityW - used);
+        additionalBoughtW -= amount;
+        watts += amount;
+        weighted += amount * source.emissionsKgPerMWh;
+      }
+      for (const item of peerExportHeadroom) {
+        const delivered = Math.min(item.watts, extra);
+        watts += delivered;
+        weighted += delivered * intensity(item.generator);
+        extra -= delivered;
+      }
+      return watts > 0 ? weighted / watts : 0;
+    },
+  };
+  return { plan, peerExportHeadroom, surplusW, exportSurplusW };
 }
 
 type ForecastObserver = (state: GameType, tick: TickPresentFutureType) => void;
