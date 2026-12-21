@@ -665,7 +665,12 @@ test.describe(() => {
     }
     if (!desktop) {
       const windCard = catalogue.locator('[data-build-option="Wind"]');
-      await expect(windCard.getByRole("img", { name: "Wind" })).toBeVisible();
+      await expect(
+        windCard.getByRole("img", { name: "Wind", exact: true }),
+      ).toBeVisible();
+      await expect(
+        windCard.getByRole("img", { name: /^Example output for Wind:/ }),
+      ).toBeVisible();
       await expect(
         windCard.getByText("Build time", { exact: true }),
       ).toBeVisible();
