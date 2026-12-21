@@ -75,6 +75,30 @@ for (const theme of ["light"] as const) {
       .getByRole("alert")
       .filter({ hasText: "Northern intertie limited to 4 MW" });
     await expect(pauseNotice).toBeVisible();
+    const actions = pauseNotice.getByRole("button");
+    await expect
+      .soft(actions.first())
+      .toHaveAccessibleName("Resume", { timeout: 1000 });
+    await expect
+      .soft(actions.nth(1))
+      .toHaveAccessibleName(/^(Show on map|View event)$/, { timeout: 1000 });
+    await expect
+      .soft(actions.last())
+      .toHaveAccessibleName("Dismiss notification");
+    await expect
+      .soft(ongoing)
+      .toHaveCSS("padding-bottom", "0px", { timeout: 1000 });
+    const surfaces = await events
+      .locator(".eventLogItem:visible")
+      .evaluateAll((rows) =>
+        rows.map((row) => {
+          const style = getComputedStyle(row);
+          return [style.backgroundColor, style.backgroundImage];
+        }),
+      );
+    expect
+      .soft([...new Set(surfaces.flat())].sort())
+      .toEqual(["none", "rgba(0, 0, 0, 0)"]);
     await page.mouse.move(0, 0);
     await page.clock.fastForward(10000);
     await expect(

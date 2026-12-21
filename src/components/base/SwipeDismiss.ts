@@ -95,9 +95,11 @@ export function useSwipeToDismiss<T extends HTMLElement>(
           y: event.clientY,
           pointerId: event.pointerId,
         };
-        // A message can itself be a button. Keep taps targeted at the control
+        // A message can be a button or a label for the eye. Keep taps targeted at the control
         // while its captured drag events bubble to the toast.
-        const control = (event.target as Element).closest("button, a");
+        const control = (event.target as Element).closest(
+          "button, a, label[for]",
+        );
         (control ?? event.currentTarget).setPointerCapture?.(event.pointerId);
       },
       onClickCapture: (event: React.MouseEvent<T>) => {

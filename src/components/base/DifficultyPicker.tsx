@@ -131,8 +131,13 @@ export default function DifficultyPicker({
             >
               {lockReason(d) ? (
                 <span style={{ display: "flex", flexDirection: "column" }}>
-                  <span>
-                    <AppIcon glyph={LockIcon} sx={{ fontSize: 14, mr: 0.5 }} />
+                  <span
+                    style={{ display: "inline-flex", alignItems: "center" }}
+                  >
+                    <AppIcon
+                      glyph={LockIcon}
+                      sx={{ fontSize: 14, mr: 0.5, translate: "0 4.6875%" }}
+                    />
                     {DIFFICULTY_LABELS[d]} · Locked
                   </span>
                   <Typography

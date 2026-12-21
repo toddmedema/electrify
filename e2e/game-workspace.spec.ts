@@ -199,16 +199,18 @@ test("swiping either way on a linked notification dismisses one card @phone @min
   await page.emulateMedia({ reducedMotion: "reduce" });
   const host = await commissionPlants(page, "dark");
   const link = host.getByRole("button", { name: "Show on map" });
+  const message = host.locator("label.notificationLink");
   const session = await page.context().newCDPSession(page);
   for (const direction of [-1, 1]) {
-    // The header can resize after the clock resumes. Wait for a stable
-    // touch target before sending the gesture at fixed screen coordinates.
+    // Check that the eye is reachable on each new card.
     await link.tap({ trial: true });
-    const before = await link.innerText();
-    // The header can resize after the clock resumes. Wait for the link to
+    const before = await message.innerText();
+    await expect(link).toHaveAccessibleDescription(before);
+    const target = direction < 0 ? link : message;
+    // The header can resize after the clock resumes. Wait for the target to
     // settle before sending touch events at fixed screen coordinates.
-    await link.tap({ trial: true });
-    const box = (await link.boundingBox())!;
+    await target.tap({ trial: true });
+    const box = (await target.boundingBox())!;
     const x = box.x + box.width / 2;
     const y = box.y + box.height / 2;
     await session.send("Input.dispatchTouchEvent", {
@@ -225,7 +227,7 @@ test("swiping either way on a linked notification dismisses one card @phone @min
       type: "touchEnd",
       touchPoints: [],
     });
-    await expect(link).not.toHaveText(before, { timeout: 1500 });
+    await expect(message).not.toHaveText(before, { timeout: 1500 });
   }
   await expect(host.locator("[data-notification-edge]")).toHaveCount(1);
   await link.tap();
