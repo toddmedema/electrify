@@ -19,7 +19,12 @@ import type {
   TerrainModelOptions,
   Vec3,
 } from "./Types";
-import { WATERSHED_BANK_DEPTH } from "./WaterSurface";
+import {
+  RESERVOIR_DAM_CUT,
+  RESERVOIR_FULL_HEIGHT,
+  waterEdgeBlend,
+  WATERSHED_BANK_DEPTH,
+} from "./WaterSurface";
 
 type GroundPoint = readonly [number, number];
 
@@ -58,6 +63,7 @@ class GroundBuilder extends MeshBuilder {
   constructor(
     readonly turf: RGB,
     boxes: "closed" | "open-bottom" = "closed",
+    readonly impounded = false,
   ) {
     super(boxes);
   }
@@ -267,12 +273,21 @@ function riverShelfProfile(rim: GroundPoint, bed: GroundPoint) {
 }
 
 function riverShelf(
-  floor: MeshBuilder,
+  floor: GroundBuilder,
   a: GroundPoint,
   b: GroundPoint,
   lowA: GroundPoint,
   lowB: GroundPoint,
 ) {
+  if (floor.impounded) {
+    const colors = lakeBankColors(floor.turf, 0, 1);
+    lakeShelf(
+      floor,
+      { rim: a, bed: lowA, ...colors },
+      { rim: b, bed: lowB, ...colors },
+    );
+    return;
+  }
   const [rimA, shallowA, bedA] = riverShelfProfile(a, lowA);
   const [rimB, shallowB, bedB] = riverShelfProfile(b, lowB);
   const silt = mixColor(PALETTE.riverShelf, PALETTE.riverShallows, 0.38);
@@ -328,7 +343,17 @@ function riverStrip(
   water: MeshBuilder,
   from: RiverSection,
   to: RiverSection,
-  toBed?: readonly [GroundPoint, GroundPoint],
+  {
+    toBed,
+    fromBed,
+    startColor = PALETTE.riverWater,
+    endColor = PALETTE.riverWater,
+  }: {
+    toBed?: readonly [GroundPoint, GroundPoint];
+    fromBed?: readonly [GroundPoint, GroundPoint];
+    startColor?: RGB;
+    endColor?: RGB;
+  } = {},
 ) {
   const [landA, a, b, landB, riseA] = from;
   const [landC, c, d, landD, riseB] = to;
@@ -342,13 +367,15 @@ function riverStrip(
     [b, d, landD, landB].map((p) => point(p)),
     floor.turf,
   );
+  const start = floor.impounded ? 0 : riseA;
+  const end = floor.impounded ? 0 : riseB;
   surface(
     water,
-    [point(a, riseA), point(c, riseB), point(d, riseB), point(b, riseA)],
-    PALETTE.riverWater,
+    [point(a, start), point(c, end), point(d, end), point(b, start)],
+    (i) => (i === 0 || i === 3 ? startColor : endColor),
   );
   if (a !== b || c !== d) {
-    const [bedA, bedB] = riverBed(a, b);
+    const [bedA, bedB] = fromBed ?? riverBed(a, b);
     const [bedC, bedD] = toBed ?? riverBed(c, d);
     if (a !== landA || c !== landC) riverShelf(floor, a, c, bedA, bedC);
     if (b !== landB || d !== landD) riverShelf(floor, d, b, bedD, bedB);
@@ -457,7 +484,7 @@ function feederReach(
         if (index === joiningBank) bed[1] = to[2];
         if (index === joiningBank + 1) bed[0] = to[1];
       }
-      riverStrip(floor, water, from, to, bed);
+      riverStrip(floor, water, from, to, { toBed: bed });
     });
     previous = sections;
   }
@@ -757,18 +784,25 @@ function lakeBankStrip(
   a: LakeBankSample,
   b: LakeBankSample,
 ) {
-  const [rimA, shelfA, bedA] = riverShelfProfile(a.rim, a.bed);
-  const [rimB, shelfB, bedB] = riverShelfProfile(b.rim, b.bed);
-  const beach = [floor.turf, floor.turf, b.shelf, a.shelf];
-  const sediment = [a.shelf, b.shelf, b.sediment, a.sediment];
+  lakeShelf(floor, a, b);
   const shallows = [a.water, b.water, b.deep, a.deep];
-  surface(floor, [rimA, rimB, shelfB, shelfA], (i) => beach[i]);
-  surface(floor, [shelfA, shelfB, bedB, bedA], (i) => sediment[i]);
   surface(
     water,
     [a.rim, b.rim, b.shallow, a.shallow].map((p) => point(p)),
     (i) => shallows[i],
   );
+}
+function lakeShelf(
+  floor: GroundBuilder,
+  a: Omit<LakeBankSample, "shallow">,
+  b: Omit<LakeBankSample, "shallow">,
+) {
+  const [rimA, shelfA, bedA] = riverShelfProfile(a.rim, a.bed);
+  const [rimB, shelfB, bedB] = riverShelfProfile(b.rim, b.bed);
+  const beach = [floor.turf, floor.turf, b.shelf, a.shelf];
+  const sediment = [a.shelf, b.shelf, b.sediment, a.sediment];
+  surface(floor, [rimA, rimB, shelfB, shelfA], (i) => beach[i]);
+  surface(floor, [shelfA, shelfB, bedB, bedA], (i) => sediment[i]);
 }
 const distance = (a: GroundPoint, b: GroundPoint) =>
   Math.hypot(b[0] - a[0], b[1] - a[1]);
@@ -1107,13 +1141,14 @@ function build(
   hillSite?: HillSite,
   farmStyle?: "flat" | "detailed",
   waterfront = false,
+  impounded = false,
 ): MapModel {
   const detailedFarms = farmStyle === "detailed";
   const clear =
     ((terrain === "plains" ? FARM_CLEAR_WIDTHS : CLEAR_WIDTHS)[bucket] ?? 0) /
     2;
   const { turf, fieldMargin } = GROUND_PALETTES[climate];
-  const floor = new GroundBuilder(turf);
+  const floor = new GroundBuilder(turf, "closed", impounded);
   const relief = new GroundBuilder(
     turf,
     detailedFarms ? "open-bottom" : "closed",
@@ -1228,11 +1263,11 @@ function build(
   for (let i = 1; i < raised.positions.length; i += 3)
     height = Math.max(height, raised.positions[i]);
   const floorMesh = sharedFloor ?? floor.build();
-  if (terrain === "lake") smoothLakeBanks(floorMesh);
+  if (terrain === "lake" || impounded) smoothLakeBanks(floorMesh);
   const groundKey = climate === "temperate" ? "" : `:${climate}`;
   const contact = contacts && contactShadowPart(contacts);
   return {
-    key: `terrain:${terrain}:${bucket}:${mask}${hillSite ? `:${hillSite.q},${hillSite.r}` : ""}${variant ? `:${variant}` : ""}${lakeEdges ? `:lake:${lakeEdges}` : ""}${waterfront ? ":waterfront" : ""}${foothillEdges ? `:foothills:${foothillEdges}` : ""}${groundKey}${detailedFarms ? ":high" : farmStyle === "flat" ? ":flat" : ""}`,
+    key: `terrain:${terrain}:${bucket}:${mask}${hillSite ? `:${hillSite.q},${hillSite.r}` : ""}${variant ? `:${variant}` : ""}${lakeEdges ? `:lake:${lakeEdges}` : ""}${waterfront ? ":waterfront" : ""}${impounded ? ":impounded" : ""}${foothillEdges ? `:foothills:${foothillEdges}` : ""}${groundKey}${detailedFarms ? ":high" : farmStyle === "flat" ? ":flat" : ""}`,
     parts: [
       {
         mesh: floorMesh,
@@ -1396,7 +1431,9 @@ export function getTerrainModel(
         ? variant
         : 0;
   const waterfront = terrain === "lake" && !!options?.waterfront;
-  const shape = lakeEdges * 4 + modelVariant + (waterfront ? 256 : 0);
+  const impounded = terrain === "river" && !!options?.impounded;
+  const shape =
+    lakeEdges * 4 + modelVariant + (waterfront || impounded ? 256 : 0);
   const index = (shape * CLEAR_WIDTHS.length + bucket) * 64 + ports;
   return (cache.models[terrain][index] ??= build(
     climate,
@@ -1410,5 +1447,162 @@ export function getTerrainModel(
     undefined,
     undefined,
     waterfront,
+    impounded,
   ));
+}
+
+/** Raise the inner bank above high water before computing its normals,
+ * fading to the ordinary shelf profile at every tile boundary. */
+class DamGround extends GroundBuilder {
+  constructor(
+    turf: RGB,
+    shared: boolean,
+    private readonly direction: GroundPoint,
+  ) {
+    super(turf, "closed", shared);
+  }
+
+  override triangle(
+    a: Vec3,
+    b: Vec3,
+    c: Vec3,
+    color: RGB,
+    colorB = color,
+    colorC = color,
+  ): this {
+    const raise = (p: Vec3): Vec3 => {
+      if (p[1] !== 0) return p;
+      const [x, , z] = p;
+      // Shared pools sit below grade. Only the wall needs raised shoulders.
+      if (
+        this.impounded &&
+        (x * this.direction[0] + z * this.direction[1] <
+          RESERVOIR_DAM_CUT - 1e-6 ||
+          Math.abs(x * this.direction[1] - z * this.direction[0]) > 0.2)
+      )
+        return p;
+      const height = this.impounded ? 0.013 : RESERVOIR_FULL_HEIGHT + 0.01;
+      return [x, height * waterEdgeBlend(x, z), z];
+    };
+    return super.triangle(raise(a), raise(b), raise(c), color, colorB, colorC);
+  }
+}
+
+/** Build the channel and its banks together. Each mouth has its own sector
+ * leading into the pool, so even an inlet next to the outlet joins upstream
+ * of the wall. Only the outlet sector carries water past the spillway. */
+export function damChannel(
+  turf: RGB,
+  mask: number,
+  lakeEdges: number,
+  outlet: number,
+  shared: boolean,
+) {
+  const next = (edge: number) => (edge + 1) % 6;
+  const a = HEX[outlet],
+    b = HEX[next(outlet)];
+  const floor = new DamGround(turf, shared, [a[0] + b[0], a[1] + b[1]]);
+  const deep = shared ? LAKE_WATER : PALETTE.riverWater;
+  // The sloping inlet banks and curved lake shore must meet at the same
+  // submerged points, including when a drawdown reveals the entire shelf.
+  const poolBed = (rim: GroundPoint) => scaled(rim, shared ? 0.64 : 0.78);
+  const poolJoin = (left: GroundPoint, right: GroundPoint) => ({
+    startColor: deep,
+    fromBed: [poolBed(left), poolBed(right)] as const,
+  });
+  const pool = new MeshBuilder();
+  const tail = new MeshBuilder();
+  substrate(floor, false, mask, lakeEdges, WATERSHED_BANK_DEPTH - 0.006);
+
+  const section = (along: number, half: number): RiverSection => {
+    const at = (across: number): GroundPoint => [
+      (a[0] + b[0]) * along + ((b[0] - a[0]) * across) / GROUND_RADIUS,
+      (a[1] + b[1]) * along + ((b[1] - a[1]) * across) / GROUND_RADIUS,
+    ];
+    const width = 0.24 + ((along - 0.1) / 0.4) * (GROUND_RADIUS / 2 - 0.24);
+    return [at(-width), at(-half), at(half), at(width)];
+  };
+  const start = section(0.1, 0.24);
+  const inner = HEX.map((p, i) =>
+    i === outlet ? start[0] : i === next(outlet) ? start[3] : scaled(p, 0.55),
+  );
+  for (let edge = 0; edge < 6; edge++) {
+    const i = next(edge);
+    const [left, right] = [inner[edge], inner[i]];
+    const open = mask & (1 << edge);
+    if (!open && edge !== outlet) {
+      // Curve around the pool instead of tracing the underlying hex.
+      let previous = left;
+      for (let step = 1; step <= 6; step++) {
+        const t = step / 6;
+        const rim = scaled(lerp(left, right, t), 1 + 0.58 * t * (1 - t));
+        const bedA = poolBed(previous),
+          bedB = poolBed(rim);
+        if (shared) {
+          const colors = lakeBankColors(turf, 0.4);
+          lakeBankStrip(
+            floor,
+            pool,
+            { rim: previous, bed: bedA, shallow: bedA, ...colors },
+            { rim, bed: bedB, shallow: bedB, ...colors },
+          );
+        } else riverShelf(floor, previous, rim, bedA, bedB);
+        surface(
+          pool,
+          [
+            [0, 0, 0],
+            point(shared ? bedA : previous),
+            point(shared ? bedB : rim),
+          ],
+          deep,
+        );
+        surface(
+          floor,
+          [
+            previous,
+            lerp(HEX[edge], HEX[i], (step - 1) / 6),
+            lerp(HEX[edge], HEX[i], t),
+            rim,
+          ].map((p) => point(p)),
+          turf,
+        );
+        previous = rim;
+      }
+      continue;
+    }
+    surface(pool, [[0, 0, 0], point(left), point(right)], deep);
+    const [l, r] = waterMouth(edge, lakeEdges);
+    const mouth: RiverSection = [HEX[edge], l, r, HEX[i]];
+    if (edge === outlet) {
+      const wall = section(RESERVOIR_DAM_CUT, 0.15);
+      riverStrip(floor, pool, start, wall, poolJoin(left, right));
+      if (open) riverStrip(floor, tail, wall, mouth);
+      else {
+        // Inland drain with no receiving tile. Round off the plunge pool
+        // inside the shoreline instead of inventing a port into dry land.
+        const lip = section(0.35, 0.116);
+        const bend = section(0.397, 0.078);
+        const end = section(0.418, 0);
+        riverStrip(floor, tail, wall, lip);
+        riverStrip(floor, tail, lip, bend);
+        // The rim tapers to a point. End the bed just inside it so the
+        // last two bank faces meet instead of collapsing into a vertical slit.
+        const tip = lerp(lerp(bend[1], bend[2], 0.5), end[1], 0.5);
+        riverStrip(floor, tail, bend, end, { toBed: [tip, tip] });
+        surface(
+          floor,
+          [end[0], a, b, end[3]].map((p) => point(p)),
+          turf,
+        );
+      }
+    } else {
+      riverStrip(floor, pool, [left, left, right, right], mouth, {
+        ...poolJoin(left, right),
+        endColor: lakeEdges & (1 << edge) ? deep : PALETTE.riverWater,
+      });
+    }
+  }
+  const ground = floor.build();
+  if (shared) smoothLakeBanks(ground);
+  return { ground, pool: pool.build(), tail: tail.build() };
 }
