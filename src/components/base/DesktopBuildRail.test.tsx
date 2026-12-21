@@ -4,6 +4,7 @@ import * as React from "react";
 import { act, fireEvent, render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import DesktopBuildRail from "./DesktopBuildRail";
+import { buildPreviewDescriptions } from "./BuildPreviewDescriptions";
 import { GameToolMemoryContext } from "./GameToolMemory";
 import { createGame } from "../../testing/Simulator";
 import { getSimLocation, loadSimData } from "../../testing/SimData";
@@ -114,6 +115,13 @@ function show(
 }
 const wind = () =>
   screen.getByRole("button", { name: "Choose sites for Wind" });
+
+it("keeps rail summaries within 10% across all locations and eras", () => {
+  const lengths = Object.values(buildPreviewDescriptions).map(
+    (text) => text.length,
+  );
+  expect(Math.max(...lengths)).toBeLessThanOrEqual(Math.min(...lengths) * 1.1);
+});
 
 it("can plan Hydro from the rail when all available dams are off the map", () => {
   const { game, onProject } = show(undefined, undefined, undefined, 100);
