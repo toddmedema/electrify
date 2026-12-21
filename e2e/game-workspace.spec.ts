@@ -391,7 +391,9 @@ test.describe(() => {
     const readout = status.getByRole("button", {
       name: /^Current grid status: NOW .* short/,
     });
-    await expect(readout).toContainText(/\d.*MW.*short/);
+    const now = readout.locator(".gridStatusNow");
+    await expect(now).toBeVisible();
+    await expect(now).toContainText(/\d.*MW.*short/);
     expect((await readout.boundingBox())!.height).toBeGreaterThanOrEqual(44);
     expect(
       await readout.evaluate((el) => el.scrollWidth <= el.clientWidth),
@@ -1000,7 +1002,9 @@ test("dock labels support pointer, keyboard and touch without accidental tool ac
   const readout = status.getByRole("button", {
     name: /^Current grid status: NOW/,
   });
-  await expect(readout).toContainText(/\d.*W.*reserve/);
+  const now = readout.locator(".gridStatusNow");
+  await expect(now).toBeVisible();
+  await expect(now).toContainText(/\d.*W.*reserve/);
   await expect(readout).toHaveCSS("text-align", "left");
   await readout.click();
   const reserve = page.getByRole("region", {
