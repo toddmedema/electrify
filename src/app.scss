@@ -2363,20 +2363,19 @@ $pane_header_height: 48px;
 }
 
 .closableDialogTitle {
-  display: flex;
-  align-items: flex-start;
-  gap: 8px;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  grid-template-rows: 1lh auto;
+  column-gap: 8px;
 
   .closableDialogTitleText {
-    flex: 1;
-    min-width: 0;
+    grid-area: 1 / 1 / span 2;
     overflow-wrap: anywhere;
   }
 
-  // The 48px tap target overhangs the title's first line instead of growing the bar beneath it
   .MuiIconButton-root {
-    flex-shrink: 0;
-    margin: -12px 0;
+    grid-area: 1 / 2;
+    align-self: center;
   }
 }
 
