@@ -5,6 +5,7 @@
 // run at 60 Hz even when the physical display supports 120 Hz. E2E_CPU_RATE is a lab proxy only.
 import { expect, Page, test } from "./fixtures";
 import fs from "fs";
+import { resumeDevelopedLA } from "./developed-la";
 import {
   openAvailableInterties,
   openPane,
@@ -137,6 +138,7 @@ function summarize(gaps: FrameGap[], budgetMs: number, displayMs: number) {
 }
 
 const journeys = [
+  { name: "developed LA", scenario: 111, pane: "facilities" },
   { name: "main panes", scenario: 103, pane: "facilities" },
   { name: "Insights", scenario: 103, pane: "insights" },
   { name: "monthly shortfalls", scenario: 100, pane: "insights" },
@@ -182,6 +184,14 @@ for (const journey of journeys) {
     const appbar = page.locator("#appbar:visible").first();
     const pause = appbar.getByRole("button", { name: "pause", exact: true });
     await expect(pause).toHaveAttribute("aria-pressed", "true");
+    if (journey.name === "developed LA") {
+      const saved = appbar.locator("[data-save-state]").first();
+      await expect(saved).toHaveAttribute("data-save-state", "saved");
+      const id = await saved.getAttribute("data-active-save-id");
+      if (!id) throw new Error("Missing active LA save");
+      await resumeDevelopedLA(page, id);
+      await expect(pause).toHaveAttribute("aria-pressed", "true");
+    }
     if (journey.pane === "insights")
       await openPane(
         page.locator(".insights"),
@@ -272,6 +282,10 @@ for (const journey of journeys) {
     });
     await pause.click();
     const years = result.boundaries.filter(({ year }) => year);
+    for (const boundary of years) {
+      expect(boundary.from).toMatch(/^Dec \d{4}$/);
+      expect(boundary.to).toMatch(/^Jan \d{4}$/);
+    }
     expect(
       years.length,
       "sample must include a rendered January boundary",

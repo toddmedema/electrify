@@ -11,9 +11,8 @@ import {
   returnToTerritoryMap,
   showMapFacilityStatus,
 } from "./layout";
-import { serializeSave } from "../src/SaveGame";
-import { developLA } from "./developed-la";
-import { editSavedGame, readSavedGame, readSaveRecords } from "./save-fixture";
+import { resumeDevelopedLA } from "./developed-la";
+import { readSavedGame, readSaveRecords } from "./save-fixture";
 import { reviewScreenshot } from "./review-screenshot";
 
 async function startMap(
@@ -55,16 +54,7 @@ async function startMap(
     )
     .toBe(true);
   if (scenario === 111) {
-    await page.goto("/");
-    await editSavedGame(
-      page,
-      (save) => {
-        Object.assign(save, serializeSave(developLA(save.game)));
-      },
-      id!,
-    );
-    await page.goto("/");
-    await page.getByRole("button", { name: "Continue", exact: true }).click();
+    await resumeDevelopedLA(page, id!);
     await returnToTerritoryMap(page);
     await expect(canvas).toHaveAttribute("data-renderer", "ready");
     await expect(pause).toHaveAttribute("aria-pressed", "true");

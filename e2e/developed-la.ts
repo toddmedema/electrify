@@ -1,3 +1,6 @@
+import type { Page } from "@playwright/test";
+import { serializeSave } from "../src/SaveGame";
+import { editSavedGame } from "./save-fixture";
 import type { GameType } from "../src/Types";
 import { getBuildFacilityQuote } from "../src/data/Facilities";
 import { FACILITY_FUELS } from "../src/data/FacilityFuels";
@@ -39,7 +42,7 @@ function advance(state: GameType, minute: number) {
 
 // Finance the expansion up front. Keep the new sites near the camera and
 // simulate construction, dispatch and history before sampling any frames.
-export function developLA(game: GameType) {
+function developLA(game: GameType) {
   loadSimData(game.location);
   currentTick(game)!.cash = 500e6;
   const sites = [];
@@ -86,4 +89,17 @@ export function developLA(game: GameType) {
   }
   game.speed = "PAUSED";
   return game;
+}
+
+export async function resumeDevelopedLA(page: Page, id: string) {
+  await page.goto("/");
+  await editSavedGame(
+    page,
+    (save) => {
+      Object.assign(save, serializeSave(developLA(save.game)));
+    },
+    id,
+  );
+  await page.goto("/");
+  await page.getByRole("button", { name: "Continue", exact: true }).click();
 }
