@@ -3,6 +3,23 @@ import { regionalMapViews } from "../src/helpers/RegionalMap";
 import { readSavedGame } from "./save-fixture";
 import { hexCenter } from "../src/components/base/TerritoryHexGeometry";
 
+// Measure the artwork, since a centered SVG can contain an off-center path.
+export async function expectCenteredButtonIcons(button: Locator) {
+  const offsets = await button.evaluate((element) => {
+    const bounds = element.getBoundingClientRect();
+    return Array.from(element.querySelectorAll("svg"), (svg) => {
+      const ink = svg.getBBox();
+      const center = new DOMPoint(
+        ink.x + ink.width / 2,
+        ink.y + ink.height / 2,
+      ).matrixTransform(svg.getScreenCTM()!);
+      return Math.abs(center.y - (bounds.top + bounds.height / 2));
+    });
+  });
+  expect(offsets.length).toBeGreaterThan(0);
+  expect(Math.max(...offsets)).toBeLessThan(0.5);
+}
+
 /** Both providers must remain equal, usable columns at every supported width. */
 export async function expectSignInButtonsToFit(scope: Page | Locator) {
   await expectMailingListChoice(scope);
@@ -37,6 +54,7 @@ export async function expectSignInButtonsToFit(scope: Page | Locator) {
   expect(consentLayout.gap).toBeGreaterThanOrEqual(0);
   // Sharing enables sign-in after preparing its snapshot; allow transitions to settle.
   await expect(apple).toBeEnabled();
+  await expectCenteredButtonIcons(apple);
   for (const button of [google, apple]) {
     await expect(button).toHaveClass(/MuiButton-outlined\b/);
     await expect(button).toHaveClass(/MuiButton-colorPrimary\b/);

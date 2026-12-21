@@ -1,7 +1,7 @@
 import * as React from "react";
 import { Button } from "@mui/material";
 import type { PresentedSnackbar } from "../../Types";
-import { NotificationCard, NotificationLink } from "./NotificationActions";
+import { NotificationCard } from "./NotificationActions";
 import { BANKRUPTCY_NOTICE_GROUP } from "../../reducers/UI";
 import DeferredSnackbar from "./DeferredSnackbar";
 import FacilityCompletionNotice, {
@@ -43,11 +43,14 @@ function SnackbarCard({
       waitingLabel={waitingLabel}
       onDismiss={(...args) => dismissSnackbar(snackbar.id, ...args)}
       className={secondary ? "notificationDecision" : undefined}
+      link={
+        snackbar.actionLabel && !secondary
+          ? { label: snackbar.actionLabel, onClick: activate }
+          : undefined
+      }
       message={
         snackbar.actionLabel && !secondary ? (
-          <NotificationLink label={snackbar.actionLabel} onClick={activate}>
-            {snackbar.message}
-          </NotificationLink>
+          snackbar.message
         ) : (
           <>
             {snackbar.detail ? (

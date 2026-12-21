@@ -457,6 +457,37 @@ html:is(:not([data-touch-input="true"]), [data-controller-input="true"])
   right: 0;
 }
 
+// Phosphor paths can sit above or below the center of their 256-unit viewBox.
+// Shift the artwork by 8, 12 or 16 units without moving the button's line box.
+:is(.MuiButton-startIcon, .MuiButton-endIcon, .statusIcon) {
+  :is(
+    [data-glyph="FunnelSimpleIcon"],
+    [data-glyph="CaretDownIcon"],
+    [data-glyph="CheckIcon"],
+    [data-glyph="TrophyIcon"]
+  ) {
+    translate: 0 -3.125%;
+  }
+
+  :is(
+    [data-glyph="CaretUpIcon"],
+    [data-glyph="SortDescendingIcon"],
+    [data-glyph="DownloadSimpleIcon"],
+    [data-glyph="BankIcon"],
+    [data-glyph="CalendarBlankIcon"]
+  ) {
+    translate: 0 3.125%;
+  }
+
+  [data-glyph="LockIcon"] {
+    translate: 0 4.6875%;
+  }
+
+  [data-glyph="AppleLogoIcon"] {
+    translate: 0 6.25%;
+  }
+}
+
 // MUI toasts default to white-on-near-black, which reads as a different app alongside the
 // otherwise light UI - so invert it, and lean on a border plus the existing elevation
 // shadow to separate it from the white background behind
@@ -477,6 +508,11 @@ html:is(:not([data-touch-input="true"]), [data-controller-input="true"])
   }
 }
 
+label.notificationLink {
+  display: block;
+  cursor: pointer;
+}
+
 .notificationLink.MuiButton-root {
   justify-content: space-between;
   flex-wrap: wrap;
@@ -493,18 +529,6 @@ html:is(:not([data-touch-input="true"]), [data-controller-input="true"])
   .notificationLinkLabel {
     color: var(--interactive-blue);
     font-weight: 600;
-  }
-
-  // Only the message wraps. Keep the eye centered alongside the dismiss control.
-  &.notificationMapLink {
-    flex-wrap: nowrap;
-    gap: 20px;
-
-    .notificationLinkLabel {
-      display: flex;
-      flex: none;
-      padding-inline: 8px;
-    }
   }
 
   @media (pointer: coarse) {
@@ -569,7 +593,7 @@ html:is(:not([data-touch-input="true"]), [data-controller-input="true"])
       min-height: 40px;
     }
 
-    .snackbarClose {
+    .MuiIconButton-root {
       min-width: 40px;
     }
   }
@@ -579,7 +603,7 @@ html:is(:not([data-touch-input="true"]), [data-controller-input="true"])
       min-height: 44px;
     }
 
-    .MuiSnackbarContent-action .snackbarClose {
+    .MuiSnackbarContent-action .MuiIconButton-root {
       min-width: 44px;
     }
   }

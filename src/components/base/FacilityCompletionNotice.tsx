@@ -12,7 +12,7 @@ import { navigate } from "../../reducers/Card";
 import { getHydroSite } from "../../data/HydroSites";
 import { isSoloRegionalGame } from "../../helpers/SoloMapVersion";
 import { facilityDestination as destinationFor } from "../../helpers/RegionalMap";
-import { NotificationCard, NotificationLink } from "./NotificationActions";
+import { NotificationCard } from "./NotificationActions";
 import {
   constructionNoticeHoldsClock,
   dismissFacilityCompletionPause,
@@ -165,6 +165,19 @@ export default function FacilityCompletionNotice({
         }
         speedDisabled={speedDisabled}
         waitingLabel={waitingLabel}
+        link={{
+          label: single
+            ? facilityDestination(single) === "FLEET"
+              ? "Show in Fleet"
+              : "Show on map"
+            : "Show projects",
+          "aria-label": single ? buttonLabel(single) : undefined,
+          "aria-haspopup": single ? undefined : "menu",
+          "aria-expanded": single ? undefined : !!menu,
+          "aria-controls": menu ? menuId : undefined,
+          onClick: (event) =>
+            single ? showFacility(single) : setMenu(event.currentTarget),
+        }}
         message={
           <>
             <CommissioningRibbon
@@ -172,28 +185,11 @@ export default function FacilityCompletionNotice({
               notice={notice}
               celebrated={celebrated}
             />
-            <NotificationLink
-              label={
-                single
-                  ? facilityDestination(single) === "FLEET"
-                    ? "Show in Fleet"
-                    : "Show on map"
-                  : "Show projects"
-              }
-              aria-label={single ? buttonLabel(single) : undefined}
-              aria-haspopup={single ? undefined : "menu"}
-              aria-expanded={single ? undefined : !!menu}
-              aria-controls={menu ? menuId : undefined}
-              onClick={(event) =>
-                single ? showFacility(single) : setMenu(event.currentTarget)
-              }
-            >
-              <span role="status">
-                {single
-                  ? constructionCompletionTitle(projectName(single))
-                  : constructionCompletionTitle(completed.length + " projects")}
-              </span>
-            </NotificationLink>
+            <span role="status">
+              {single
+                ? constructionCompletionTitle(projectName(single))
+                : constructionCompletionTitle(completed.length + " projects")}
+            </span>
           </>
         }
       />

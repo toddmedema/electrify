@@ -13,8 +13,6 @@
   background: transparent;
 
   &:is(.ongoing, .upcoming, .kind-WORLD_EVENT) {
-    @include dispatch.paper;
-
     .eventLogWhen {
       @include dispatch.dateline;
     }
@@ -49,19 +47,6 @@
     // The red edge takes its width from the padding, so text stays in line with other rows.
     padding-left: calc(1rem - 4px);
     border-left: 4px solid $blackout_red;
-    background-color: var(--blackout-tint);
-
-    &.actionable {
-      &:focus-visible {
-        background-color: var(--blackout-tint);
-      }
-
-      @media (hover: hover) and (pointer: fine) {
-        &:hover {
-          background-color: var(--blackout-tint);
-        }
-      }
-    }
   }
 }
 
@@ -108,23 +93,14 @@
     --event-ink: #c6b5ff;
   }
 
-  &.kind-BLACKOUT {
+  &.kind-BLACKOUT,
+  &.importance-CRITICAL:not(.upcoming) {
     --event-ink: var(--blackout-on-tint);
-    background: var(--blackout-tint);
   }
 
   // Keep the loss figures neutral. The light starts at the restored supply icon.
   &.kind-BLACKOUT_OVER:not(.importance-CRITICAL) {
     --event-ink: var(--delta-good);
-    background-image: linear-gradient(
-      to right,
-      color-mix(in srgb, var(--delta-good) 16%, transparent),
-      transparent 9rem
-    );
-  }
-
-  &.importance-CRITICAL:not(.upcoming) {
-    --event-ink: var(--blackout-on-tint);
   }
 }
 
