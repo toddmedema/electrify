@@ -1,3 +1,4 @@
+import { useCurrency } from "./CurrencyContext";
 import { useToolScroll } from "./GameToolMemory";
 import { currencyForLocation } from "../../helpers/Currency";
 import { activeScenario, currentTick } from "../../helpers/GameSelectors";
@@ -147,7 +148,11 @@ function ScoreOutlook(props: {
   const change = projection ? projection.final - current : 0;
   const duration = activeScenario(game)!.durationMonths;
   const ended = legacyCompletedMonths(game) >= duration;
-  const loss = scenarioLossSummary(game, outlook);
+  const loss = scenarioLossSummary(
+    game,
+    outlook,
+    useCurrency(currencyForLocation(game.location, game.startingYear)),
+  );
   const warningSpans = React.useMemo<Array<[number, number]>>(
     () =>
       loss.firstMonth === undefined
@@ -316,9 +321,11 @@ export function ScenarioDetailsContent({
   scenario: ScenarioType;
 }): React.JSX.Element {
   const units = useUnits();
-  const currency = currencyForLocation(game.location, game.startingYear);
+  const currency = useCurrency(
+    currencyForLocation(game.location, game.startingYear),
+  );
   const location = getScenarioLocation(scenario);
-  const mission = getMissionStatus(game);
+  const mission = getMissionStatus(game, currency);
   const objectives = scenarioObjectiveDefinitions(scenario, game);
   const objectiveIds = new Set(objectives.map((objective) => objective.id));
   const goals = [
@@ -339,7 +346,7 @@ export function ScenarioDetailsContent({
   const coop = !!game.multiplayer;
   const forecast = useScenarioForecast(game, !coop);
   const missionProjection = forecast
-    ? projectMission(game, forecast)
+    ? projectMission(game, forecast, currency)
     : undefined;
   const offset = legacyMonthOffset(game);
   const history = React.useMemo(

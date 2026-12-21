@@ -256,6 +256,10 @@ export function parseSavedRunResult(raw: unknown): SavedRunResult | null {
               !object(metric) ||
               !text(metric.label) ||
               !text(metric.value) ||
+              (metric.dollars !== undefined && !finite(metric.dollars)) ||
+              (metric.rateYear !== undefined &&
+                (!Number.isSafeInteger(metric.rateYear) ||
+                  metric.dollars === undefined)) ||
               !concepts.has(metric.concept as string),
           ))) ||
       (summary.objectiveResults !== undefined &&
@@ -291,11 +295,15 @@ export function parseSavedRunResult(raw: unknown): SavedRunResult | null {
         : {
             scenarioMetrics: (summary.scenarioMetrics as NonNullable<
               typeof debrief
-            >["scenarioMetrics"])!.map(({ label, value, concept }) => ({
-              label,
-              value,
-              concept,
-            })),
+            >["scenarioMetrics"])!.map(
+              ({ label, value, concept, dollars, rateYear }) => ({
+                ...(dollars === undefined ? {} : { dollars }),
+                ...(rateYear === undefined ? {} : { rateYear }),
+                label,
+                value,
+                concept,
+              }),
+            ),
           }),
       ...(summary.objectiveResults === undefined
         ? {}

@@ -365,9 +365,17 @@ html[data-couch-seat] #appbar #topbar {
   }
   #appbar .gameStatusBar .missionSummary {
     flex: 1 0 auto;
-    padding-left: 16px;
+    padding-left: max(16px, env(safe-area-inset-left));
     min-width: 0;
     width: 100%;
+  }
+  // On a separate row, align the calendar inside its touch target with the grid readout.
+  #appbar
+    .missionSummary
+    .gameStatusTools:has(.missionRiskButton)
+    .mapEventStatus {
+    margin-inline-start: -8px;
+    justify-content: flex-start;
   }
   #appbar
     .gameStatusTools

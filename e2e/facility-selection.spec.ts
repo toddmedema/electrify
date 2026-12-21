@@ -476,3 +476,37 @@ test("selling an open facility collapses its row before removing it", async ({
   expect(midpoint).toBeGreaterThan(1);
   expect(midpoint).toBeLessThan(started - 1);
 });
+
+test("Fleet headings blend into the card and stacked status icons align", async ({
+  page,
+  isMobile,
+}) => {
+  await page.addInitScript(() => {
+    Math.random = () => 0.25;
+  });
+  await page.goto("/?scenario=108");
+  await page.getByRole("button", { name: "Start game", exact: true }).click();
+  await openFleet(page);
+  const heading = page.locator(".facilities:visible #dispatch-order");
+  await expect(heading).toBeVisible();
+  const title = heading.locator(".facilitySectionTitle");
+  const flow = heading.locator(".facilitySectionFlow");
+  expect
+    .soft(await title.evaluate((el) => getComputedStyle(el).color))
+    .toBe(await flow.evaluate((el) => getComputedStyle(el).color));
+  expect
+    .soft(await heading.evaluate((el) => getComputedStyle(el).backgroundImage))
+    .toBe("none");
+  expect
+    .soft(await heading.evaluate((el) => getComputedStyle(el).backgroundColor))
+    .toBe("rgba(0, 0, 0, 0)");
+  if (isMobile) {
+    await expect(page.locator("#appbar .missionRiskButton")).toBeVisible();
+    const left = (selector: string) =>
+      page.locator(selector).evaluate((el) => el.getBoundingClientRect().left);
+    expect(await left("#appbar .mapEventStatus .MuiBadge-root")).toBeCloseTo(
+      await left("#appbar .gridStatusNow"),
+      0,
+    );
+  }
+});

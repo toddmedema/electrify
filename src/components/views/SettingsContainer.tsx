@@ -38,6 +38,9 @@ const mapDispatchToProps = (
     onSoundEffectsVolumeChange: (v: number) => {
       dispatch(changeSettings({ soundEffectsVolume: v }));
     },
+    onDisplayCurrencyChange: (displayCurrency) => {
+      dispatch(changeSettings({ displayCurrency }));
+    },
     onUnitsChange: (v: UnitSystemType) => {
       dispatch(changeSettings({ units: v }));
     },

@@ -346,6 +346,7 @@ function facts(
   scenario: ScenarioType,
   author: boolean,
   diagnostics: ModDiagnostic[] = [],
+  displayCurrency?: CurrencyType,
 ): ModRuleFacts {
   const mod = scenario.mod;
   if (!mod || !validScenarioMod(mod, scenario))
@@ -354,7 +355,7 @@ function facts(
   const location = getScenarioLocation(scenario);
   const currency = author
     ? USD_CURRENCY
-    : currencyForLocation(location, scenario.startingYear);
+    : (displayCurrency ?? currencyForLocation(location, scenario.startingYear));
   const displayMoney = (value: number) => money(value, currency);
   const mode = mod.source.objectiveMode;
   // A guest uses the host's validated snapshot without loading simulation data or forecasting.
@@ -722,9 +723,15 @@ export function modPlayerFacts(
   scenario: ScenarioType,
   options: {
     diagnostics?: ModDiagnostic[];
+    currency?: CurrencyType;
   } = {},
 ): ModRuleFacts {
-  return facts(scenario, false, modPlayerDiagnostics(options.diagnostics));
+  return facts(
+    scenario,
+    false,
+    modPlayerDiagnostics(options.diagnostics),
+    options.currency,
+  );
 }
 
 /** Compiler diagnostics can name private events; only the explicit author tool exposes them. */

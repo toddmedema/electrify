@@ -168,6 +168,11 @@ function scenarioMetrics(
               )
               .map((metric) => ({
                 label: metric.label,
+                ...(metric.available &&
+                metric.unit === "dollars" &&
+                typeof metric.value === "number"
+                  ? { dollars: metric.value }
+                  : {}),
                 value:
                   catalogDebrief && !metric.available
                     ? "Not reached"

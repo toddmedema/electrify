@@ -1,4 +1,5 @@
 import { expect, test } from "./fixtures";
+import { startTutorialMission } from "./tutorial-fixture";
 import { reviewScreenshot } from "./review-screenshot";
 
 async function openSettings(page: import("@playwright/test").Page) {
@@ -152,8 +153,8 @@ test("settings controls are flush with each row's right edge", async ({
     return out;
   });
 
-  // All nine settings rows plus both volume sliders must be measured.
-  expect(offsets).toHaveLength(11);
+  // All ten settings rows plus both volume sliders must be measured.
+  expect(offsets).toHaveLength(12);
   for (const { control, offset } of offsets) {
     expect(Math.abs(offset), control).toBeLessThanOrEqual(2);
   }
@@ -189,4 +190,29 @@ test("settings controls and sound remain usable on phones", async ({
       Math.max(0, element.scrollWidth - element.clientWidth),
     );
   expect(overflow).toBeLessThanOrEqual(1);
+});
+
+test.describe("display currency", () => {
+  test.use({ locale: "fr-CA" });
+  test("uses the device region and remembers the choice across reloads @minimum-phone", async ({
+    page,
+  }) => {
+    await openSettings(page);
+    const group = page.getByRole("group", { name: "Display currency" });
+    const scenario = group.getByRole("button", { name: "Scenario" });
+    const system = group.getByRole("button", { name: "System (CAD)" });
+    await expect(scenario).toHaveAttribute("aria-pressed", "true");
+    await system.click();
+    await expect(system).toHaveAttribute("aria-pressed", "true");
+    await openSettings(page);
+    await expect(system).toHaveAttribute("aria-pressed", "true");
+    await startTutorialMission(page, 4);
+    await page.getByRole("button", { name: "Insights", exact: true }).click();
+    await expect(
+      page.getByRole("table", { name: "Yearly profit comparison" }),
+    ).toContainText("CA$");
+    await openSettings(page);
+    await scenario.click();
+    await expect(scenario).toHaveAttribute("aria-pressed", "true");
+  });
 });

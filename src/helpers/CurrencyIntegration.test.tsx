@@ -191,6 +191,12 @@ test("community and co-op mod previews use the selected location's currency", ()
       .value,
   ).toContain("₹");
   expect(JSON.stringify(facts)).toContain("Operating expense: ₹89.9k/month");
+  const systemFacts = modPlayerFacts(scenario, {
+    currency: currencyByCode("EUR"),
+  });
+  expect(JSON.stringify(systemFacts)).toContain(
+    "Operating expense: €851/month",
+  );
   const summary = modBrowseSummary(scenario);
   expect(summary.objectives[0].target).toContain("₹8.99/kWh");
   expect(JSON.stringify(scenario)).toBe(before);

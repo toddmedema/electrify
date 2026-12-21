@@ -49,7 +49,8 @@ import {
 import { validScenarioRuleState } from "./helpers/ScenarioRuleValidation";
 import { validGameObjectiveProgress } from "./helpers/ObjectiveRules";
 import { MINUTES_PER_MONTH } from "./helpers/DateTime";
-import { isValidLocation } from "./helpers/Locations";
+import { landmarkPlant, manualDamFleet } from "./helpers/LandmarkPlants";
+import { getLocation, isValidLocation } from "./helpers/Locations";
 import { isValidDifficulty } from "./helpers/Difficulty";
 import {
   validGasCycle,
@@ -384,8 +385,43 @@ export function parseSave(
   };
   if (inheritedScenario && !Array.isArray(inheritedScenario.facilities))
     return null;
+  let manualSite: ReturnType<typeof landmarkPlant>;
+  if (inheritedScenario?.startingFleetSource === "manual") {
+    // Never coerce an imported key while indexing the location table.
+    if (
+      !inheritedScenario.location &&
+      typeof inheritedScenario.locationId !== "string"
+    )
+      return null;
+    if (inheritedScenario.mod === undefined) {
+      const location =
+        inheritedScenario.location === undefined
+          ? getLocation(inheritedScenario.locationId)
+          : inheritedScenario.location;
+      if (!isValidLocation(location)) return null;
+      // A projected co-op guest keeps the host's setup but plays in its own city.
+      if (location.id !== game.location.id) {
+        if (territorySites === undefined) return null;
+      } else if (
+        inheritedScenario.startingYear === game.startingYear &&
+        Number.isInteger(inheritedScenario.startingYear)
+      ) {
+        manualSite = landmarkPlant(location.id, game.startingYear);
+      }
+    }
+  }
+  let inheritedFleet = inheritedScenario?.facilities;
+  if (manualSite?.hydroSiteId && inheritedFleet) {
+    if (
+      inheritedFleet.some(
+        (f) => !f || typeof f !== "object" || Array.isArray(f),
+      )
+    )
+      return null;
+    inheritedFleet = manualDamFleet(inheritedFleet, manualSite);
+  }
   if (
-    inheritedScenario?.facilities.some(
+    inheritedFleet?.some(
       (starting) =>
         starting?.saleRestricted &&
         !game.facilities!.some(
@@ -401,11 +437,18 @@ export function parseSave(
         return true;
       }
       const current = facility as unknown as Record<string, unknown>;
-      const inheritedAsset = inheritedScenario?.facilities.find(
+      const inheritedAsset = inheritedFleet?.find(
         (starting) =>
           starting?.assetId !== undefined &&
           starting.assetId === current.startingAssetId,
       );
+      if (
+        manualSite?.hydroSiteId &&
+        current.startingAssetId === manualSite.facility.assetId &&
+        (facility.fuel !== "Hydro" ||
+          facility.hydroSiteId !== manualSite.hydroSiteId)
+      )
+        return true;
       const renewal = facility.renewal;
       if (
         renewal !== undefined &&

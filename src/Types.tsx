@@ -309,7 +309,7 @@ export type StoryActionTargetType =
   | { card: "FACILITIES"; facilityId: number; view?: never; fuel?: never }
   | {
       card: "INSIGHTS";
-      planningMonth?: number;
+      forecastMonth?: number;
       eventKey?: string;
       layer?:
         | "FINANCES"
@@ -980,6 +980,7 @@ export type TutorialStepId =
   | "generators.diversify"
   | "finances.openInsights"
   | "finances.compareCosts"
+  | "finances.currency"
   | "finances.expandChart"
   | "finances.openPrograms"
   | "finances.raiseRate"
@@ -1984,6 +1985,7 @@ export interface SettingsType {
   soundEffectsVolume: number;
   controllerVibrationEnabled?: boolean;
   steamTimelineEnabled?: boolean;
+  displayCurrency?: "scenario" | "system";
   units: UnitSystemType;
   clockType?: ClockType;
   highQualityGraphics?: boolean;
@@ -2165,6 +2167,10 @@ export interface VictoryDebriefType {
   unservedWh: number;
   kgco2e: number;
   scenarioMetrics?: Array<{
+    /** Raw USD for changing display currency. Older results retain only formatted text. */
+    dollars?: number;
+    /** Lifetime prices are dollars per kWh in this year's purchasing power. */
+    rateYear?: number;
     label: string;
     value: string;
     concept: ConceptNameType;
@@ -2245,8 +2251,6 @@ export interface UIType {
   // The chart Insights is holding full screen. Transient presentation state; the tutorial uses
   // the expand action itself, so a stale value can never pre-satisfy a step.
   insightsChartExpanded?: string;
-  /** Pinned month in game.date.monthsElapsed coordinates, including January as zero. */
-  planningMonth?: number;
   evidenceRequest?: EvidenceRequestType;
   mapFocus?: MapFocusTarget;
   evidenceSequence?: number;

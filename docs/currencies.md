@@ -1,9 +1,17 @@
 # Local currency display
 
 Game cash, costs, retail rates, forecasts and scores are stored and calculated in
-USD. Currency is a presentation choice resolved from the location's country.
+USD. Settings → Display currency defaults to Scenario, which uses the location’s
+country. System uses the device locale exposed by the browser or desktop app.
 Formatting multiplies a USD value by `unitsPerDollar` exactly once; it never writes
 converted amounts into the game state. There is no runtime exchange-rate request.
+
+The device stores only the choice, so changing devices or locales doesn't change
+a run. System uses the region in `navigator.language`, infers a likely region
+with `Intl.Locale.maximize()` for language-only tags, and uses USD for unknown
+or unsupported regions. The toggle shows the resolved code. Region mappings in
+`src/helpers/DisplayCurrency.ts` use the same frozen rates as scenarios.
+Gibraltar uses [sterling at parity](https://www.gibraltar.gov.gi/new/sites/default/files/Press%20archives/Press%20Releases/2013/713-2013.pdf#page=9).
 
 Every country in the shipped weather catalogue has an explicit mapping in
 `src/data/Currencies.ts`. Country names match catalogue metadata, rather than
@@ -72,13 +80,14 @@ Callers add the `/kWh` unit where the surrounding label requires it.
 
 `CurrencyProvider` sits above the compositor and follows `game.location` and
 `game.startingYear`. `useMoney()` reads it; `useMoney(override)` binds an explicit
-preview or result currency. Previews and saved results must resolve their own
+preview or result currency. System takes precedence over these overrides.
+Previews and saved results must resolve their own
 location/year or stored display code so another active game cannot supply their
 currency. Old saves infer local currency from retained location metadata. A legacy
 custom result that lacks both metadata and a stored currency code cannot recover
-its original denomination and uses the documented USD fallback. Previously saved
-free-text event messages remain authored strings; newly generated messages use
-the run's currency.
+its original denomination and uses the documented USD fallback. Free-text
+event messages created by the simulation keep the scenario currency because
+they have no raw amounts to reformat.
 
 Resolver tests check every catalogue country and official scenario. Formatter
 tests pin USD compatibility, local major-unit rates, exact prices, signs and tiny

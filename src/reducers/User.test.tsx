@@ -1,3 +1,5 @@
+import { competitiveBest } from "../helpers/CompetitiveBests";
+import { pendingValleyScores } from "../helpers/ValleyScores";
 import { invalidateLeaderboards, loadLeaderboard } from "../Leaderboard";
 import { configureStore } from "@reduxjs/toolkit";
 import userReducer, {
@@ -279,6 +281,56 @@ describe("scenario score versions", () => {
 });
 
 describe("submitHighscore", () => {
+  it("keeps the local Valley best across failed publications", async () => {
+    const store = makeStore(SIGNED_IN);
+    for (const score of [640, 500]) {
+      mockTransaction.mockRejectedValueOnce(new Error("offline"));
+      await store.dispatch(
+        submitHighscore({
+          ...aSubmission(score),
+          scenarioId: 116,
+          scoreVersion: 3,
+        }),
+      );
+      expect(competitiveBest(store.getState().user.bests, 116)?.score).toBe(
+        640,
+      );
+      expect(
+        pendingValleyScores("player-1").map((r) => r.submission.score),
+      ).toContain(score);
+    }
+    expect(mockSetDoc).not.toHaveBeenCalled();
+    expect(records.size).toBe(0);
+    expect(writesTo("scores")).toHaveLength(0);
+  });
+
+  it("does not credit a failed Valley publication to another account", async () => {
+    const store = makeStore(SIGNED_IN);
+    let fail!: () => void;
+    const started = new Promise<void>((resolve) =>
+      mockTransaction.mockImplementationOnce(
+        () =>
+          new Promise((_, reject) => {
+            fail = () => reject(new Error("offline"));
+            resolve();
+          }),
+      ),
+    );
+    const pending = store.dispatch(
+      submitHighscore({
+        ...aSubmission(640),
+        scenarioId: 116,
+        scoreVersion: 3,
+      }),
+    );
+    await started;
+    store.dispatch(delta({ uid: "other" }));
+    fail();
+    await pending;
+    expect(competitiveBest(store.getState().user.bests, 116)).toBeUndefined();
+    expect(pendingValleyScores("player-1")).toHaveLength(1);
+  });
+
   it("keeps a higher Valley best committed by another tab while publication was pending", async () => {
     const store = makeStore(SIGNED_IN);
     const higher = { score: 999, scoreVersion: 3, date: 1, difficulty: "CEO" };

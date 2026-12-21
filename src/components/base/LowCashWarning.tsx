@@ -1,3 +1,4 @@
+import { currencyOverride } from "../../helpers/DisplayCurrency";
 import * as React from "react";
 import {
   AppThunk,
@@ -64,6 +65,7 @@ type WarningSession = {
   runId: number;
   forecast?: SolventForecast;
   quotedGame?: GameType;
+  quotedCurrency?: string;
   resumeSpeed?: SpeedType;
 };
 const sessions = new WeakMap<() => RootState, WarningSession>();
@@ -107,7 +109,16 @@ export const offerLowCashWarning =
     const month = game.date.monthsElapsed;
     const active = selectBankruptcyNotice(state.ui);
     const existing = !!active && game.lowCashWarningMonth === month;
-    if (existing && session.quotedGame === game && !afterModal) return;
+    const currency =
+      currencyOverride(state.settings.displayCurrency) ??
+      currencyForLocation(game.location, game.startingYear);
+    if (
+      existing &&
+      session.quotedGame === game &&
+      session.quotedCurrency === currency.code &&
+      !afterModal
+    )
+      return;
 
     const dismiss = () =>
       dispatch(snackbarDiscardGroup(BANKRUPTCY_NOTICE_GROUP));
@@ -152,7 +163,7 @@ export const offerLowCashWarning =
             : "Raise rates " +
               formatDecimalNumber(increase, { digits: 2, trim: true }) +
               "%";
-    const currency = currencyForLocation(game.location, game.startingYear);
+    session.quotedCurrency = currency.code;
     const price =
       rate === null
         ? ""
@@ -232,6 +243,9 @@ export const offerLowCashWarning =
 export default function LowCashWarning() {
   const dispatch = useAppDispatch();
   const game = useAppSelector(selectWarningGame);
+  const displayCurrency = useAppSelector(
+    (state) => state.settings.displayCurrency,
+  );
   const wasBlocked = React.useRef(false);
   React.useEffect(() => {
     if (!game) return;
@@ -269,6 +283,6 @@ export default function LowCashWarning() {
       cancelled = true;
       observer?.disconnect();
     };
-  }, [dispatch, game]);
+  }, [dispatch, game, displayCurrency]);
   return null;
 }

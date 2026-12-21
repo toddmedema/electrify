@@ -36,6 +36,7 @@ import {
   controllerReplacesPointer,
   useControllerInput,
 } from "../../desktop/InputPresentation";
+import { currencyOverride } from "../../helpers/DisplayCurrency";
 import { UNIT_SYSTEMS, UNIT_SYSTEM_LABELS } from "../../helpers/Units";
 import KeyboardShortcuts, { SHORTCUTS } from "../base/KeyboardShortcuts";
 import ScreenPage from "../base/ScreenPage";
@@ -80,6 +81,7 @@ export interface DispatchProps {
   onAudioChange: (change: boolean) => void;
   onMusicVolumeChange: (change: number) => void;
   onSoundEffectsVolumeChange: (change: number) => void;
+  onDisplayCurrencyChange: (mode: "scenario" | "system") => void;
   onUnitsChange: (change: UnitSystemType) => void;
   onHighQualityGraphicsChange: (enabled: boolean) => void;
   onReduceMotionChange: (enabled: boolean) => void;
@@ -390,6 +392,24 @@ export default function Settings(props: Props): React.JSX.Element {
                       {UNIT_SYSTEM_LABELS[system]}
                     </ToggleButton>
                   ))}
+                </ToggleButtonGroup>
+              </SettingRow>
+
+              <SettingRow label="Display currency" stackOnMobile>
+                <ToggleButtonGroup
+                  exclusive
+                  size="small"
+                  value={props.settings.displayCurrency ?? "scenario"}
+                  aria-label="Display currency"
+                  onChange={(_event, value: "scenario" | "system" | null) =>
+                    value && props.onDisplayCurrencyChange(value)
+                  }
+                  sx={pairedChoiceSx}
+                >
+                  <ToggleButton value="scenario">Scenario</ToggleButton>
+                  <ToggleButton value="system">
+                    System ({currencyOverride("system")?.code})
+                  </ToggleButton>
                 </ToggleButtonGroup>
               </SettingRow>
 

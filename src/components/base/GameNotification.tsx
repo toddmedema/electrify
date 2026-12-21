@@ -89,6 +89,8 @@ function frontKey({ game, construction, snackbar }: Props) {
 export default class GameNotification extends React.Component<Props> {
   private front = React.createRef<HTMLDivElement>();
   private previousFocus: HTMLElement | null = null;
+  // The keyed snackbar can unmount and restore an interrupted construction notice.
+  private celebrated = new WeakSet<object>();
   private remainingTime = new Map<number, number>();
 
   getSnapshotBeforeUpdate(previous: Props) {
@@ -186,6 +188,7 @@ export default class GameNotification extends React.Component<Props> {
           >
             {showConstruction ? (
               <FacilityCompletionNotice
+                celebrated={this.celebrated}
                 speedDisabled={speedDisabled}
                 waitingLabel={waitingLabel}
               />

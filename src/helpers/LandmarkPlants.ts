@@ -85,6 +85,22 @@ export function landmarkPlant(locationId: string, year: number) {
   }
 }
 
+// A manual dam keeps its selected size and obligations. Save validation needs
+// the same identity without adding any plants to the original setup.
+export function manualDamFleet(
+  fleet: ScenarioFacilityType[],
+  site: ReturnType<typeof landmarkPlant>,
+) {
+  const dam = site?.hydroSiteId;
+  if (!site || !dam || fleet.some((f) => f.assetId === site.facility.assetId))
+    return fleet;
+  return fleet.map((f) =>
+    f.hydroSiteId === dam
+      ? { ...f, assetId: site.facility.assetId, label: site.label }
+      : f,
+  );
+}
+
 // Count the landmark inside the opening budget. Prefer the same technology, then
 // the largest anonymous units. Keep storage, named obligations and other dams intact.
 export function landmarkFleet(
@@ -102,13 +118,9 @@ export function landmarkFleet(
     dam &&
     fleet.some((f) => f.hydroSiteId === dam && (manual || f.assetId || f.label))
   )
-    return fleet.map((f) =>
-      f.hydroSiteId !== dam
-        ? f
-        : manual
-          ? { ...f, assetId: site.facility.assetId, label: site.label }
-          : site.facility,
-    );
+    return manual
+      ? manualDamFleet(fleet, site)
+      : fleet.map((f) => (f.hydroSiteId === dam ? site.facility : f));
   let remaining = manual || site.paused ? 0 : site.peakW;
   const candidates = fleet.filter(
     (f) =>
