@@ -2254,6 +2254,13 @@ it("routes Kariba's lake through the spillway and leaves the undeveloped Kafue b
   const terrain = (site: TerritoryTileView) =>
     scene.find(({ id }) => id === `terrain:${site.tile.id}`)!.model;
   const dam = terrain(kariba);
+  // Away from the abutments the pool has a lake bank at grade, not
+  // an elevated levee that exposes sediment even at full capacity.
+  const upstream = [0.16, -Math.sqrt(3) * 0.16] as const;
+  expect(surfaceHeight(dam, ...upstream)).toBe(0);
+  expect(
+    scene.find(({ id }) => id === `terrain:${kariba.tile.id}`)!.lakeFog,
+  ).toBeDefined();
   // Lift only the requested triangles for the height probe so missing water
   // is distinguishable from a surface at zero elevation.
   const covers = (
@@ -2424,6 +2431,7 @@ it("drives the connected lake upstream of a dam from a single reservoir level", 
   const near = water(-1, 0, "lake");
   const far = water(-3, 0, "lake");
   const upstreamRiver = water(-2, 0, "river");
+  const source = water(-4, 0, "river", 1 << 1);
   const separate = water(-2, 1, "lake", 0);
   const tailwater = water(1, 0, "lake");
   const mouth = water(2, 0, "river");
@@ -2437,6 +2445,7 @@ it("drives the connected lake upstream of a dam from a single reservoir level", 
     mouth,
     ocean,
     upstreamRiver,
+    source,
   ];
   const tiles = views.map(({ tile }) => tile);
   const build = (visible = views, board = views) => {
@@ -2453,14 +2462,12 @@ it("drives the connected lake upstream of a dam from a single reservoir level", 
       instances.find(({ id }) => id === `terrain:${item.tile.id}`)!;
   };
   const low = build();
-  expect([dam, near, far].map((item) => low(item).waterLevel)).toEqual([
-    0.27, 0.27, 0.27,
-  ]);
   expect(
-    [separate, tailwater, mouth, ocean, upstreamRiver].map(
-      (item) => low(item).waterLevel,
-    ),
-  ).toEqual([undefined, undefined, undefined, undefined, undefined]);
+    [dam, near, far, upstreamRiver, source].map((item) => low(item).waterLevel),
+  ).toEqual([0.27, 0.27, 0.27, 0.27, 0.27]);
+  expect(
+    [separate, tailwater, mouth, ocean].map((item) => low(item).waterLevel),
+  ).toEqual([undefined, undefined, undefined, undefined]);
   const levelRange = (item: MapInstance) =>
     item.model.parts.find(({ waterLevelRange }) => waterLevelRange)
       ?.waterLevelRange;
@@ -2468,19 +2475,30 @@ it("drives the connected lake upstream of a dam from a single reservoir level", 
   expect(levelRange(low(near))).toEqual(levelRange(low(dam)));
   expect(levelRange(low(far))).toEqual(levelRange(low(dam)));
 
+  for (const river of [upstreamRiver, source]) {
+    const surface = low(river).model.parts.find(
+      (part) => part.waterLevelRange,
+    )!;
+    expect(surface.waterLevelRange).toEqual(levelRange(low(dam)));
+    expect(surface.mesh.positions.every((v, i) => i % 3 !== 1 || v === 0)).toBe(
+      true,
+    );
+  }
   hydro.reservoirWh = 0;
-  const dry = build([far]);
+  const dry = build([far, source]);
+  expect(dry(source).waterLevel).toBe(0);
   expect(dry(far).waterLevel).toBe(0);
   expect(dry(far).model).toBe(low(far).model);
 
   const second = { ...hydro, reservoirWh: 62 };
   const upstreamDam = { ...near, facility: second, operatingFacility: second };
   const cascade = build(
-    [dam, upstreamDam, far],
+    [dam, upstreamDam, far, upstreamRiver],
     [dam, upstreamDam, ...views.slice(2)],
   );
   expect(cascade(dam).waterLevel).toBe(0);
   expect(cascade(upstreamDam).waterLevel).toBe(0.62);
+  expect(cascade(upstreamRiver).waterLevel).toBe(0.62);
   expect(cascade(far).waterLevel).toBe(0.62);
 
   const retired: TerritoryTileView = {
