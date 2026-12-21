@@ -35,6 +35,14 @@ function productionCompression(
             minSize: 4000,
             reuseExistingChunk: true,
           },
+          // The journal, game and co-op workers all read the same catalog.
+          // JSON is outside sharedModules and would ship once per entry point.
+          achievementCatalog: {
+            test: /[\\/]src[\\/]achievements[\\/]AchievementCatalog\.json$/,
+            name: "achievement-catalog",
+            minSize: 0,
+            enforce: true,
+          },
           achievementHooks: {
             test: /[\\/]src[\\/]achievements[\\/]SimulationHooks\.ts$/,
             name: "achievement-hooks",

@@ -1,10 +1,10 @@
-import { DIFFICULTY_IDS } from "../Constants";
 import type { CompanyResultType, DifficultyType, ScenarioType } from "../Types";
 import { getScenarioLocation, isValidLocationId } from "../helpers/Locations";
 import { combinedScore } from "./Scoring";
-import { CUSTOM_SCENARIO_ID } from "../data/Scenarios";
+import { standardCoopScenario } from "./StandardSetup";
 
 export interface CoopScoreBoard {
+  mode: "standard";
   locationId: string;
   difficulty: DifficultyType;
   playerCount: number;
@@ -24,8 +24,8 @@ export function coopScoreBoard(
 ): CoopScoreBoard | undefined {
   const locationId = getScenarioLocation(scenario)?.id;
   if (
-    scenario?.id !== CUSTOM_SCENARIO_ID ||
-    scenario.mod ||
+    !scenario ||
+    !standardCoopScenario(scenario) ||
     !["Public", "Investor"].includes(scenario.ownership) ||
     !Number.isSafeInteger(scenario.durationMonths) ||
     scenario.durationMonths < 1 ||
@@ -34,6 +34,7 @@ export function coopScoreBoard(
   )
     return undefined;
   return {
+    mode: "standard",
     locationId,
     difficulty,
     playerCount,
@@ -99,44 +100,15 @@ export function readScoreEntries(
   return value;
 }
 
-// Keep the couch leaderboard on the TV even when Steam is offline.
-const localKey = (board: CoopScoreBoard) =>
-  `electrify.coop-scores.v2:${board.locationId}:${board.difficulty}:${board.playerCount}:${board.ownership}:${board.durationMonths}`;
-
-type LocalScore = CoopScoreEntry & { matchId: string };
-
-export function localCoopScores(board: CoopScoreBoard): LocalScore[] {
-  const raw = localStorage.getItem(localKey(board));
-  if (raw === null) return [];
-  // Never replace an unreadable board with a single new score.
-  const entries = readScoreEntries(JSON.parse(raw), board);
+export function readPlacement(value: unknown) {
+  const rank = (value as { rank?: unknown } | null)?.rank;
   if (
-    !entries.every(
-      (entry): entry is LocalScore =>
-        "matchId" in entry &&
-        typeof entry.matchId === "string" &&
-        !!entry.matchId.trim(),
-    )
+    rank === null ||
+    (typeof rank === "number" &&
+      Number.isInteger(rank) &&
+      rank >= 1 &&
+      rank <= COOP_SCORE_LIMIT)
   )
-    throw new Error("Invalid local co-op scores");
-  return entries;
-}
-
-export function saveLocalCoopScore(
-  board: CoopScoreBoard,
-  matchId: string,
-  entry: CoopScoreEntry,
-) {
-  if (!DIFFICULTY_IDS.includes(board.difficulty) || !isScoreEntry(entry, board))
-    return;
-  const entries = localCoopScores(board);
-  if (entries.some((score) => score.matchId === matchId)) return;
-  localStorage.setItem(
-    localKey(board),
-    JSON.stringify(
-      [...entries, { ...entry, matchId }]
-        .sort((a, b) => b.score - a.score)
-        .slice(0, COOP_SCORE_LIMIT),
-    ),
-  );
+    return { rank };
+  throw new Error("Invalid team placement");
 }

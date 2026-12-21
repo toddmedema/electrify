@@ -424,3 +424,33 @@ html[data-interface-scale]:not([data-interface-scale="1"]) {
     text-align: start;
   }
 }
+
+.MuiToggleButtonGroup-root.coopModes {
+  display: flex;
+  margin: 8px auto 16px;
+  width: min(calc(100% - 16px), 40rem);
+  .MuiToggleButton-root {
+    flex: 1 1 0;
+    min-width: 0;
+    flex-direction: column;
+    gap: 4px;
+    padding: 12px 8px;
+    text-transform: none;
+    overflow-wrap: anywhere;
+  }
+}
+
+.coopStandardSetup {
+  .coopLeaderboard {
+    margin: 8px 0;
+    padding-block: 8px;
+  }
+  @media (min-width: 800px) {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+    gap: 32px;
+    .coopLeaderboard {
+      border: 0;
+    }
+  }
+}

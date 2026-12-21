@@ -15,6 +15,7 @@ const AppIcon = forwardRef<SVGSVGElement, AppIconProps>(function AppIcon(
   return (
     <SvgIcon
       component={glyph}
+      data-glyph={glyph.displayName}
       inheritViewBox
       weight={weight}
       ref={ref}

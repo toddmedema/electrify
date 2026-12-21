@@ -1,3 +1,6 @@
+import CoopLeaderboard from "../../multiplayer/LeaderboardTable";
+import { coopScoreBoard } from "../../multiplayer/Leaderboard";
+import { standardCoopSetup } from "../../multiplayer/StandardSetup";
 import UtilityLogoPicker from "../base/UtilityLogoPicker";
 import { currencyForLocation } from "../../helpers/Currency";
 import { COOP_CUSTOM_FACILITY_LIMIT } from "../../Constants";
@@ -41,8 +44,6 @@ import { InfoIcon } from "@phosphor-icons/react/dist/csr/Info";
 import { PlayCircleIcon } from "@phosphor-icons/react/dist/csr/PlayCircle";
 import LocationPicker from "../base/LocationPicker";
 import CouchLocationPicker from "../../couch/LocationPicker";
-import CoopLeaderboard from "../../multiplayer/LeaderboardTable";
-import { coopScoreBoard } from "../../multiplayer/Leaderboard";
 import { useOfflineWeather } from "../base/useOfflineWeather";
 import ConceptIcon from "../base/ConceptIcon";
 import InfoDialog from "../base/InfoDialog";
@@ -340,16 +341,37 @@ export function CustomGameForm(
   const [utilityColor, setColor] = React.useState<GameType["utilityColor"]>();
   const units = useUnits();
   const local = !!props.coop?.local;
-  // Both co-op modes hide seed and cash. Only local play uses the couch layout.
+  // Online and couch share the two setup modes. Location and difficulty stay
+  // available in both; the selected mode controls which rules are editable.
   const coop = !!props.coop;
   const host = props.coop?.role === "host";
   const [remembered] = React.useState(() =>
     host ? readSetupPreferences(local) : undefined,
   );
-  const [scenario, setScenario] = React.useState<ScenarioType>(() => {
-    if (props.coop?.role === "guest") return prepareCustomSetup(props.scenario);
-    const stored = remembered?.scenario ?? props.scenario;
-    const setup = prepareCustomSetup({
+  // Older remembered settings describe an editable game. Keep them as a Custom draft.
+  const [editingRules, setEditingRules] = React.useState(
+    () =>
+      host &&
+      (remembered?.customSetup ?? props.scenario.coopSetupMode === "custom"),
+  );
+  const customDraft = React.useRef(
+    remembered?.customDraft ??
+      (remembered && remembered.customSetup === undefined
+        ? {
+            scenario: remembered.scenario,
+            buildStartingGrid: remembered.buildStartingGrid,
+          }
+        : undefined),
+  );
+  const guest = props.coop?.role === "guest";
+  const customRules =
+    !coop ||
+    (guest ? props.scenario.coopSetupMode !== "standard" : editingRules);
+  const warnUnranked = guest
+    ? props.scenario.coopSetupMode === "custom"
+    : editingRules;
+  const customSetup = (stored: ScenarioType) =>
+    prepareCustomSetup({
       ...stored,
       ...customOpening(
         getScenarioLocation(stored),
@@ -358,6 +380,11 @@ export function CustomGameForm(
         coop ? undefined : rememberedCashTier(stored),
       ),
     });
+  const [scenario, setScenario] = React.useState<ScenarioType>(() => {
+    if (guest) return prepareCustomSetup(props.scenario);
+    const stored = remembered?.scenario ?? props.scenario;
+    if (!customRules) return standardCoopSetup(getScenarioLocation(stored));
+    const setup = customSetup(stored);
     return (local && !remembered) ||
       (!coop && setup.startingFleetSource === "regional")
       ? withRegionalStartingFleet(setup)
@@ -388,26 +415,28 @@ export function CustomGameForm(
     return `starting-facility-${key}`;
   };
   const previewSeed = React.useRef(scenario.seed ?? newSeed());
-  const guest = props.coop?.role === "guest";
   const [buildOwnGrid, setStartingGrid] = React.useState(
     remembered?.buildStartingGrid ?? true,
   );
   const buildStartingGrid = guest
     ? !!props.coop?.buildStartingGrid
-    : coop && buildOwnGrid;
+    : coop && (!customRules || buildOwnGrid);
   React.useEffect(() => {
     if (host)
       rememberSetup(local, {
         scenario,
         buildStartingGrid,
         difficulty: game.difficulty,
+        customSetup: editingRules,
+        customDraft: customDraft.current,
       });
-  }, [host, local, scenario, buildStartingGrid, game.difficulty]);
+  }, [host, local, scenario, buildStartingGrid, game.difficulty, editingRules]);
   const atCoopFacilityLimit =
     host && scenario.facilities.length >= COOP_CUSTOM_FACILITY_LIMIT;
   const overCoopFacilityLimit =
     host && scenario.facilities.length > COOP_CUSTOM_FACILITY_LIMIT;
   const coopFacilityLimitNoticeId = React.useId();
+  const setupModeDescriptionId = React.useId();
   // The starting fleet is the local grid's blend, sized to the customers it serves. It is made
   // again whenever the location or era changes, until the player builds their own.
   const [fleetAttempt, setFleetAttempt] = React.useState(0);
@@ -544,14 +573,22 @@ export function CustomGameForm(
   const weatherUnavailable = !!current && !!isLocationUnavailable?.(current);
   const players = props.coop?.players;
   const gridCount = Math.max(2, players?.length ?? 0);
-  const scoreBoard =
-    coop && coopScoreBoard(scenario, game.difficulty, gridCount);
-  const leaderboard = scoreBoard && current && (
+  const board =
+    coop &&
+    !customRules &&
+    coopScoreBoard(
+      {
+        ...scenario,
+        coopSetupMode: "standard",
+      },
+      game.difficulty,
+      gridCount,
+    );
+  const leaderboard = board && current && (
     <CoopLeaderboard
-      key={JSON.stringify(scoreBoard)}
-      board={scoreBoard}
+      key={JSON.stringify(board)}
+      board={board}
       locationName={current.name}
-      local={local}
     />
   );
   const plannedLocations = React.useMemo(
@@ -598,6 +635,7 @@ export function CustomGameForm(
   const forecastInvalid = unavailable.length > 0 || !!hydroSetup.error;
   const [customFacilities, setCustomFacilities] = React.useState(false);
   const facilitiesHidden =
+    (coop && !customRules) ||
     (!coop && !customFacilities) ||
     local ||
     (buildStartingGrid && !forecastInvalid && !overCoopFacilityLimit);
@@ -645,11 +683,11 @@ export function CustomGameForm(
         facilities: fleet.result,
       }));
       setFleetStale(false);
-    } else if (!local && fleet.status === "error") {
+    } else if (!local && (!coop || customRules) && fleet.status === "error") {
       // Keep the fleet it had; the outlook says whether it serves the grid.
       setFleetStale(false);
     }
-  }, [fleet, fleetSizing, local]);
+  }, [fleet, fleetSizing, local, coop, customRules]);
   const setupBlocked =
     fleetSizing ||
     forecastInvalid ||
@@ -657,13 +695,25 @@ export function CustomGameForm(
     overCoopFacilityLimit ||
     (local && !scenario.facilities.length);
   const startDisabled = setupBlocked || regionBlocked;
+  const currentSetup = React.useMemo(
+    () => ({
+      ...scenario,
+      ...(coop && {
+        coopSetupMode: customRules
+          ? ("custom" as const)
+          : ("standard" as const),
+      }),
+      seed: scenario.seed ?? previewSeed.current,
+    }),
+    [scenario, coop, customRules],
+  );
   const resetFleet = () => {
     setFleetStale(true);
     setScenario(prepareCustomSetup(withRegionalStartingFleet(scenario)));
   };
   const startGame = () => {
     if (guest || startDisabled) return;
-    const setup = { ...scenario, seed: scenario.seed ?? previewSeed.current };
+    const setup = currentSetup;
     if (!coop && (utilityLogo || utilityColor))
       onStart(setup, undefined, { utilityLogo, utilityColor });
     else if (buildStartingGrid) onStart(setup, true);
@@ -677,7 +727,7 @@ export function CustomGameForm(
       onScenarioChange?.(
         setupBlocked || fleetStale || (coop && citiesLoading)
           ? undefined
-          : { ...scenario, seed: scenario.seed ?? previewSeed.current },
+          : currentSetup,
         ...(buildStartingGrid ? [true] : []),
       );
   }, [
@@ -687,7 +737,7 @@ export function CustomGameForm(
     setupBlocked,
     coop,
     citiesLoading,
-    scenario,
+    currentSetup,
     onScenarioChange,
   ]);
   const forecast = useWorkerRequest(
@@ -855,6 +905,11 @@ export function CustomGameForm(
   );
   const chooseLocation = (picked: CityType) => {
     if (!isLocationUnavailable) void prefetchLocationWeather(picked);
+    if (host && !customRules) {
+      setFleetStale(true);
+      setScenario(standardCoopSetup(picked));
+      return;
+    }
     const opening = customOpening(
       picked,
       scenario.startingYear,
@@ -895,6 +950,75 @@ export function CustomGameForm(
       </Typography>
     );
 
+  const changeSetupMode = (mode: "standard" | "custom") => {
+    if (guest || (mode === "custom") === editingRules) return;
+    if (editingRules) {
+      customDraft.current = { scenario, buildStartingGrid: buildOwnGrid };
+      setScenario(standardCoopSetup(getScenarioLocation(scenario)));
+    } else {
+      const rememberedDraft = customDraft.current;
+      setScenario(customSetup(rememberedDraft?.scenario ?? scenario));
+      setStartingGrid(rememberedDraft?.buildStartingGrid ?? true);
+    }
+    setFleetStale(
+      mode === "standard" ||
+        (customDraft.current?.scenario ?? scenario).startingFleetSource ===
+          "regional",
+    );
+    setEditingRules(mode === "custom");
+  };
+  const setupMode =
+    coop &&
+    (guest ? (
+      <Typography variant="h6" component="h2" sx={{ mx: 2 }}>
+        {props.scenario.coopSetupMode === "standard"
+          ? "Standard"
+          : warnUnranked
+            ? "Custom"
+            : "—"}
+      </Typography>
+    ) : (
+      <ToggleButtonGroup
+        className="coopModes"
+        exclusive
+        value={customRules ? "custom" : "standard"}
+        aria-label="Game mode"
+        disabled={props.coop?.starting}
+        onChange={(_event, mode) => {
+          if (mode === "standard" || mode === "custom") changeSetupMode(mode);
+        }}
+      >
+        <ToggleButton
+          value="standard"
+          aria-label="Standard"
+          aria-describedby={setupModeDescriptionId + "-standard"}
+        >
+          <strong>Standard</strong>
+          <Typography
+            component="span"
+            variant="body2"
+            id={setupModeDescriptionId + "-standard"}
+          >
+            Set a high score together
+          </Typography>
+        </ToggleButton>
+        <ToggleButton
+          value="custom"
+          aria-label="Custom"
+          aria-describedby={setupModeDescriptionId + "-custom"}
+        >
+          <strong>Custom</strong>
+          <Typography
+            component="span"
+            variant="body2"
+            id={setupModeDescriptionId + "-custom"}
+          >
+            Play by your own rules
+          </Typography>
+        </ToggleButton>
+      </ToggleButtonGroup>
+    ));
+
   const startAction = props.coop ? (
     <CoopStartButton
       coop={props.coop}
@@ -921,28 +1045,31 @@ export function CustomGameForm(
     <WorkspaceLoading />
   ) : (
     <div className={local ? undefined : "scrollable"}>
-      <>
+      {setupMode}
+      {!local && (
+        <div className="customSetupHeader">
+          <Typography variant="h6" component="h2">
+            Location
+          </Typography>
+        </div>
+      )}
+      <fieldset className="coopFieldset" disabled={guest}>
         {!local && (
-          <div className="customSetupHeader">
-            <Typography variant="h6" component="h2">
-              Location
-            </Typography>
-          </div>
+          <>
+            <LocationPicker
+              showHeading={false}
+              locations={selectableLocations}
+              value={location}
+              loading={citiesLoading}
+              isLocationUnavailable={isLocationUnavailable}
+              onChange={chooseLocation}
+            />
+            {regionalGridNote}
+          </>
         )}
+      </fieldset>
+      <div className={leaderboard ? "coopStandardSetup" : undefined}>
         <fieldset className="coopFieldset" disabled={guest}>
-          {!local && (
-            <>
-              <LocationPicker
-                showHeading={false}
-                locations={selectableLocations}
-                value={location}
-                loading={citiesLoading}
-                isLocationUnavailable={isLocationUnavailable}
-                onChange={chooseLocation}
-              />
-              {regionalGridNote}
-            </>
-          )}
           <div
             className={
               local
@@ -976,6 +1103,7 @@ export function CustomGameForm(
               )}
               <Table size="small" id="gameSetupTable">
                 <TableBody>
+                  {coop && !local && difficultyRow}
                   {local && (
                     <>
                       <TableRow>
@@ -994,7 +1122,7 @@ export function CustomGameForm(
                       {difficultyRow}
                     </>
                   )}
-                  <TableRow>
+                  <TableRow hidden={!customRules}>
                     <TableCell>Start year</TableCell>
                     <TableCell>
                       <Select
@@ -1016,7 +1144,7 @@ export function CustomGameForm(
                       </Select>
                     </TableCell>
                   </TableRow>
-                  <TableRow>
+                  <TableRow hidden={!customRules}>
                     <TableCell>Duration</TableCell>
                     <TableCell>
                       <Select
@@ -1045,7 +1173,7 @@ export function CustomGameForm(
                       </Select>
                     </TableCell>
                   </TableRow>
-                  <TableRow>
+                  <TableRow hidden={!customRules}>
                     <TableCell>
                       <span className="customSetupLabel">
                         Ownership
@@ -1106,7 +1234,7 @@ export function CustomGameForm(
                       </Select>
                     </TableCell>
                   </TableRow>
-                  <TableRow>
+                  <TableRow hidden={!customRules}>
                     <TableCell>
                       <span className="customSetupLabel">
                         Carbon fee
@@ -1147,7 +1275,7 @@ export function CustomGameForm(
                       </Select>
                     </TableCell>
                   </TableRow>
-                  {!local && difficultyRow}
+                  {!coop && difficultyRow}
                   <TableRow hidden={coop}>
                     <TableCell>Seed</TableCell>
                     <TableCell>
@@ -1192,7 +1320,7 @@ export function CustomGameForm(
                       </div>
                     </TableCell>
                   </TableRow>
-                  {coop && (
+                  {coop && customRules && (
                     <TableRow>
                       <TableCell>Starting grid</TableCell>
                       <TableCell>
@@ -1232,6 +1360,23 @@ export function CustomGameForm(
                   )}
                 </TableBody>
               </Table>
+              {coop && !customRules && (
+                <Typography sx={{ my: 1 }}>
+                  Build your own grids and run your utilities for{" "}
+                  {scenario.durationMonths / 12} years starting in{" "}
+                  {scenario.startingYear}. Finish together to qualify for the
+                  leaderboard.
+                </Typography>
+              )}
+              {coop && warnUnranked && (
+                <Typography
+                  variant="body2"
+                  color="text.secondary"
+                  sx={{ my: 1 }}
+                >
+                  Custom games don’t count toward high scores or achievements.
+                </Typography>
+              )}
               {!coop && (
                 <FormControlLabel
                   control={
@@ -1511,31 +1656,32 @@ export function CustomGameForm(
             </section>
           </div>
         </fieldset>
-        {local &&
-          (fleet.status === "error" || (!fleetSizing && setupBlocked)) && (
-            <div className="customSetupActions couchSetupActions">
-              <Typography role="alert">
-                Couldn’t prepare the starting grid. Try again or choose a
-                different location or year.
-              </Typography>
-              <Button
-                onClick={() => {
-                  setFleetStale(true);
-                  setFleetAttempt((attempt) => attempt + 1);
-                }}
-              >
-                Try again
-              </Button>
-            </div>
-          )}
-        {local ? (
-          <div className="coopSetupStart">{startAction}</div>
-        ) : !props.coop ? (
-          <ScreenHeaderStart>{startAction}</ScreenHeaderStart>
-        ) : null}
-      </>
-
-      {!local && leaderboard}
+        {leaderboard}
+      </div>
+      {((local && !fleetSizing && setupBlocked) ||
+        (!guest &&
+          (local || (coop && !customRules)) &&
+          fleet.status === "error")) && (
+        <div className="customSetupActions couchSetupActions">
+          <Typography role="alert">
+            Couldn’t prepare the starting grid. Try again or choose a different
+            location{customRules ? " or year." : "."}
+          </Typography>
+          <Button
+            onClick={() => {
+              setFleetStale(true);
+              setFleetAttempt((attempt) => attempt + 1);
+            }}
+          >
+            Try again
+          </Button>
+        </div>
+      )}
+      {local ? (
+        <div className="coopSetupStart">{startAction}</div>
+      ) : !props.coop ? (
+        <ScreenHeaderStart>{startAction}</ScreenHeaderStart>
+      ) : null}
       <InfoDialog
         open={ownershipDialogOpen}
         onClose={() => setOwnershipDialogOpen(false)}
@@ -1565,17 +1711,11 @@ export function CustomGameForm(
     </div>
   );
 
-  if (local)
-    return (
-      <>
-        {editor}
-        {!loadingSetup && leaderboard}
-      </>
-    );
+  if (local) return editor;
   return (
     <ScreenPage
       id="listCard"
-      title="Custom setup"
+      title={coop ? "Co-op setup" : "Custom setup"}
       onBack={onBack}
       trailing={<SetupHeaderActions coop={props.coop} />}
     >

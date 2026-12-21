@@ -508,3 +508,26 @@ test("followers receive account-scoped sync status without duplicate merges", as
   stopLeader();
   stopFollower();
 });
+
+test("online Standard resume treats the first active snapshot as earlier evidence", () => {
+  const f = fixture();
+  const stop = startAchievementServices(f.observer, f.journal);
+  const state = f.observer.getState();
+  state.ui = { ...state.ui, evidenceRunId: 9 };
+  state.saves = { ...state.saves, transitioning: true };
+  const progress = f.game().desktopAchievements!;
+  f.publish({
+    inGame: true,
+    multiplayer: { seat: "guest", standardSetup: true },
+    customScenario: { coopSetupMode: "standard" } as GameType["customScenario"],
+    desktopAchievements: { ...progress, earned: ["LIGHTS_ON"] },
+  });
+  f.observer.getState().saves.transitioning = false;
+  f.publish();
+  expect(f.journal.getSnapshot().progress.earned).toEqual([]);
+  f.publish({
+    desktopAchievements: { ...progress, earned: ["LIGHTS_ON", "FOUR_NINES"] },
+  });
+  expect(f.journal.getSnapshot().progress.earned).toEqual(["FOUR_NINES"]);
+  stop();
+});

@@ -1188,6 +1188,8 @@ export interface ScenarioType {
   feePerKgCO2e: number;
   /** Custom setup follows the location blend until the player edits the fleet. */
   startingFleetSource?: "regional" | "manual";
+  /** Shows the selected setup mode to co-op guests. Not a difficulty. */
+  coopSetupMode?: "standard" | "custom";
   facilities: ScenarioFacilityType[];
   /** Neighboring utilities the company can acquire, with their inherited supply contracts. */
   utilityMarket?: UtilityMarketType;
@@ -1804,6 +1806,8 @@ export interface GameType {
   /** Isolated co-op grid; never publish its score or run the single-player clock/effects. */
   multiplayer?: {
     seat: string;
+    /** Verified against the canonical opening when this world was created. */
+    standardSetup?: true;
     /** The shared opening build phase is still active. */
     buildingStartingGrid?: true;
     /** Match seat IDs in palette order, including retired companies. Published for rendering. */

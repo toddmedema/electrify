@@ -750,7 +750,7 @@ test("tapping a construction completion centers and highlights the facility with
     page.viewportSize()!.width / 2,
     0,
   );
-  const headline = row.getByText("Natural Gas CC complete", {
+  const headline = completion.getByText("Natural Gas CC complete", {
     exact: true,
   });
   if (info.project.use.hasTouch) await headline.tap();

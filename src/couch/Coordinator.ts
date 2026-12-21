@@ -89,7 +89,8 @@ export class CouchCoordinator {
   private requests = new Map<
     string,
     {
-      resolve: () => void;
+      score?: (world: World) => void;
+      resolve?: () => void;
       reject: (error: Error) => void;
       timer: ReturnType<typeof setTimeout>;
     }
@@ -598,6 +599,14 @@ export class CouchCoordinator {
     const request = data.requestId
       ? this.requests.get(data.requestId)
       : undefined;
+    if (data.requestId?.startsWith("local-score-")) {
+      if (request?.score) {
+        clearTimeout(request.timer);
+        this.requests.delete(data.requestId);
+        request.score(data.world);
+      }
+      return;
+    }
     this.savesPending++;
     this.update({ saving: true });
     // Serialize both periodic and explicit saves; older completions cannot replace newer writes.
@@ -616,7 +625,7 @@ export class CouchCoordinator {
         if (data.requestId) this.requests.delete(data.requestId);
         if (request) {
           clearTimeout(request.timer);
-          request.resolve();
+          request.resolve?.();
         }
         if (generation === this.lifecycle) {
           this.savesPending--;
@@ -651,6 +660,18 @@ export class CouchCoordinator {
         }
       },
     );
+  }
+  /** Capture the finished world without overwriting a local save or blocking exit. */
+  scoreCheckpoint(): Promise<World> {
+    const requestId = `local-score-${++this.saveNumber}`;
+    return new Promise((resolve, reject) => {
+      const timer = setTimeout(() => {
+        this.requests.delete(requestId);
+        reject(new Error("Score checkpoint timed out"));
+      }, SAVE_TIMEOUT_MS);
+      this.requests.set(requestId, { timer, reject, score: resolve });
+      this.post({ kind: "checkpoint", requestId });
+    });
   }
   /** FIFO worker messages put every already accepted command before this whole-world barrier. */
   save(pause = false): Promise<void> {

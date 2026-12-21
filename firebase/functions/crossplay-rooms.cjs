@@ -239,6 +239,9 @@ function createRooms({ store, inviteKey, extensions = {} }) {
         ...(room.head && {
           savedAt: room.head.savedAt,
           sharedAt: room.head.savedAt,
+          ...(room.teamPlacement?.matchId === room.head.matchId && {
+            teamPlacement: room.teamPlacement,
+          }),
         }),
       },
       authority: {

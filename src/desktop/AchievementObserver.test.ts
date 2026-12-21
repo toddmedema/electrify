@@ -78,3 +78,25 @@ test("restored intent is retried once, while custom and transitioning state neve
   expect(f.submit).toHaveBeenCalledTimes(1);
   f.stop();
 });
+
+test("online Standard resume skips old awards and submits only newly earned evidence", () => {
+  const f = fixture();
+  f.state.ui = { evidenceRunId: 1 } as RootState["ui"];
+  f.state.game.multiplayer = { seat: "host", standardSetup: true };
+  f.state.game.customScenario = {
+    coopSetupMode: "standard",
+  } as RootState["game"]["customScenario"];
+  f.state.game.desktopAchievements!.earned = ["LIGHTS_ON"];
+  f.state.saves.transitioning = true;
+  f.notify();
+  f.state.saves.transitioning = false;
+  f.notify();
+  expect(f.submit).not.toHaveBeenCalled();
+  f.state.game.desktopAchievements!.earned.push("GOOD_NEIGHBOR");
+  f.notify();
+  expect(f.submit).toHaveBeenCalledWith({
+    earned: ["GOOD_NEIGHBOR"],
+    completion: undefined,
+  });
+  f.stop();
+});

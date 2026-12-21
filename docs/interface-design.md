@@ -31,7 +31,6 @@ Guidance for UI work in Electrify, referenced from [AGENTS.md](../AGENTS.md#inte
   that supported range.
 - Never make color or an icon the only carrier of meaning: pair symbols and state colors with text,
   and distinguish chart series with direct labels, patterns, or line styles as well as color.
-  The one exception is a toast’s “Show on map” action. An outlined eye may replace that label
-  only when the same button visibly identifies the event or project, its accessible name describes
-  the map action, and its accessible description is the toast message. Keep all other toast
-  destination labels visible.
+  In toasts, use an outlined eye for “Show on map” and “View …” actions. Keep the destination
+  in the button’s accessible name and link the visible message to the button as its description
+  and tap target. Place text actions first, then the eye, then Close.
