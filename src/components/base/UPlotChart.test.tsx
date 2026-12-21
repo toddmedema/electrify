@@ -132,10 +132,16 @@ describe("UPlotChart resizing", () => {
     rerender(chart(15, []));
     expect(group).not.toHaveBeenCalled();
     expect(uPlotPrototype.redraw).toHaveBeenCalledWith(false, false);
+    rerender(chart(15, [{ key: "storm", x: 15, number: 1 }]));
+    expect(uPlotPrototype.redraw).toHaveBeenLastCalledWith(true, true);
+    uPlotPrototype.redraw.mockClear();
+    rerender(chart(15, []));
+    expect(uPlotPrototype.redraw).toHaveBeenLastCalledWith(true, true);
+    uPlotPrototype.redraw.mockClear();
     rerender(
       chart(
         15,
-        [{ key: "storm", x: 15, number: 1 }],
+        [],
         [
           [0, 15],
           [1, 5],
