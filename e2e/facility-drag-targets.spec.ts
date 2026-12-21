@@ -1,3 +1,4 @@
+import { expectFleetRowColumns } from "./fleet-row-columns";
 import { expect, test, type Page } from "./fixtures";
 import { openFleet } from "./layout";
 
@@ -155,6 +156,16 @@ async function openPausedValleyFleet(page: Page) {
   });
   return fleet;
 }
+
+test("agreement icons and labels align with plants at each text size", async ({
+  page,
+}) => {
+  const fleet = await openPausedValleyFleet(page);
+  const agreement = fleet.locator(".fleetAgreementRow").first();
+  await expectFleetRowColumns(fleet, agreement);
+  await page.addStyleTag({ content: "html { font-size: 150% !important; }" });
+  await expectFleetRowColumns(fleet, agreement);
+});
 
 for (const section of ["facility", "Trade"] as const) {
   test(`a ${section} row below expanded details stays aligned with its grab point`, async ({
