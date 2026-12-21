@@ -21,6 +21,11 @@ async function checkPhoneLayout(page: Page, status: Locator) {
     return color;
   });
   await expect(health).toHaveCSS("background-color", neutral);
+  const calendar = page.locator("#appbar .mapEventStatus .MuiBadge-root");
+  expect((await calendar.boundingBox())!.x).toBeCloseTo(
+    (await gauge.boundingBox())!.x,
+    0,
+  );
   const mission = page.locator(".gameStatusBar .missionSummary");
   await expect(mission).toBeVisible();
   expect((await mission.boundingBox())!.y).toBeGreaterThanOrEqual(
@@ -60,8 +65,17 @@ for (const theme of ["dark"] as const) {
     await expect(status).toBeVisible();
     await expect(status).toContainText(/Supply.*Demand.*\d.*MW.*reserve/);
     await expect(status).toHaveAccessibleName(/Open Lowest reserve/);
+    if (page.viewportSize()!.width < 600) await checkPhoneLayout(page, status);
     const power = status.locator(".gridStatusNow .gridStatusPower");
     await expect(power).toBeVisible();
+    for (const selector of [".gridStatusPower", ".gridStatusUnit"]) {
+      const sizes = await status
+        .locator(selector)
+        .evaluateAll((elements) =>
+          elements.map((element) => getComputedStyle(element).fontSize),
+        );
+      expect(sizes).toEqual([sizes[0], sizes[0], sizes[0]]);
+    }
     await expect(status).toHaveAccessibleName(/Supply .*W.*Demand .*W/);
     const tracks = status.locator(".gridStatusGaugeTrack");
     await expect(tracks).toHaveCount(2);
@@ -74,7 +88,7 @@ for (const theme of ["dark"] as const) {
     expect(supply).toEqual(demand);
     // A colored dash cannot communicate a useful quantitative comparison.
     expect(supply.width).toBeGreaterThanOrEqual(55);
-    if (page.viewportSize()!.width < 600) await checkPhoneLayout(page, status);
+
     expect(supply.height).toBe(6);
     expect(
       await status
