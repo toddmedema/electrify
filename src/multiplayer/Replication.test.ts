@@ -2,10 +2,12 @@ import "../Store";
 import cloneDeep from "lodash.clonedeep";
 import { webcrypto } from "crypto";
 import { TextEncoder } from "util";
+import { TICKS_PER_MONTH } from "../Constants";
 import { loadSimData } from "../testing/SimData";
 import { COOP_TEST_SPEC, coopSeats } from "../testing/MultiplayerFixtures";
 import {
   checkpointWorld,
+  companyResults,
   createWorld,
   hydrateWorld,
   restoreWorld,
@@ -13,6 +15,7 @@ import {
   worldBlockers,
 } from "./World";
 import type { Command, CommandEnvelope } from "./Types";
+import { combinedScore } from "./Scoring";
 import {
   applyRecord,
   canonicalWorldBytes,
@@ -308,4 +311,53 @@ test("canonical bytes preserve special numbers/array undefined, omit object unde
   expect(await worldDigest(new TextEncoder().encode("abc"), digest)).toBe(
     "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad",
   );
+});
+
+test("local authority settles the same commands, checkpoint and scores without recording network replay", () => {
+  const spec = {
+    ...COOP_TEST_SPEC,
+    customScenario: {
+      ...COOP_TEST_SPEC.customScenario!,
+      seed: 19,
+      durationMonths: 1,
+    },
+  };
+  const world = () => createWorld(spec, coopSeats(2), "match", "epoch");
+  const localClock = jest.fn(() => 123);
+  const offline = new ReplicatedWorld(world(), localClock, { record: false });
+  const online = new ReplicatedWorld(world());
+  const replica = bootstrap(online);
+  for (const host of [offline, online]) {
+    for (const { id } of host.world.seats) {
+      expect(command(host, id, { kind: "rate", value: -1 })).toMatchObject({
+        recorded: true,
+        error: expect.any(String),
+      });
+      expect(
+        command(host, id, { kind: "rate", value: 0.12 }).error,
+      ).toBeUndefined();
+      expect(command(host, id, { kind: "ready" }).error).toBeUndefined();
+      expect(
+        command(host, id, { kind: "speed", speed: "FAST" }).error,
+      ).toBeUndefined();
+    }
+    for (let i = 0; i <= TICKS_PER_MONTH + 1; i++) host.step();
+  }
+  replay(online, replica);
+  const results = companyResults(online.world);
+  expect(results).toHaveLength(2);
+  expect(results.map(({ outcome, month }) => [outcome, month])).toEqual([
+    ["completed", 1],
+    ["completed", 1],
+  ]);
+  expect(combinedScore(results)).not.toBe(0);
+  for (const candidate of [offline.world, replica.world]) {
+    expect(companyResults(candidate)).toEqual(results);
+    expect(checkpointWorld(candidate)).toEqual(checkpointWorld(online.world));
+  }
+  expect(offline.drain()).toBeUndefined();
+  expect(offline.index).toBe(0);
+  expect(localClock).not.toHaveBeenCalled();
+  offline.fault("Fixture stopped");
+  expect(() => offline.step()).toThrow(/stopped/);
 });

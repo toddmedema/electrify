@@ -103,6 +103,7 @@ const outlook = new OutlookPublication(loadOutlookWorker, () =>
 );
 const post = (event: WorkerResponse) => worker.postMessage(event);
 function flushRecords() {
+  if (local) return;
   clearTimeout(recordTimer);
   recordTimer = undefined;
   recordDue = Infinity;
@@ -110,7 +111,6 @@ function flushRecords() {
   const batch = replicated.drain();
   if (!batch) return;
   flushedIndex = replicated.index;
-  if (local) return;
   let from = batch.from;
   let records: ReplicaRecord[] = [];
   const message = (items: ReplicaRecord[]) => ({
@@ -145,9 +145,7 @@ function flushRecords() {
   if (records.length) post(message(records));
 }
 function requestRecords(urgent = false) {
-  if (!replicated || replicated.index <= flushedIndex) return;
-  // Couch play shares the worker and does not need a network record log.
-  if (local) return flushRecords();
+  if (local || !replicated || replicated.index <= flushedIndex) return;
   const delay = urgent ? 0 : 100;
   const due = performance.now() + delay;
   if (recordDue <= due) return;
@@ -361,7 +359,8 @@ async function startMatch(
     );
     world = restoreWorld(request.world, request.epoch, request.seats);
   }
-  replicated = new ReplicatedWorld(world);
+  // Couch seats share this authority; there are no replica peers to replay its moves.
+  replicated = new ReplicatedWorld(world, undefined, { record: !local });
   hostSeat = request.hostSeat || world.seats[0].id;
   if (!local && !world.seats.some((seat) => seat.id === hostSeat))
     throw new Error("The host company is missing from the match");

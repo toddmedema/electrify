@@ -891,7 +891,10 @@ test("local shell summaries follow an active company's calendar", async () => {
   const scope = globalThis as unknown as Worker;
   const previousMessage = scope.onmessage;
   const post = jest.spyOn(scope, "postMessage").mockImplementation(() => {});
-  const { createWorld } = jest.requireMock("../multiplayer/World");
+  const { createWorld, stepWorld } = jest.requireMock("../multiplayer/World");
+  const { ReplicatedWorld } =
+    require("../multiplayer/Replication") as typeof import("../multiplayer/Replication");
+  const drain = jest.spyOn(ReplicatedWorld.prototype, "drain");
   const outcomes = {
     "local-p1": { outcome: "bankrupt", title: "Bankrupt", month: 1 },
   };
@@ -913,6 +916,10 @@ test("local shell summaries follow an active company's calendar", async () => {
     selectedSpeeds: { "local-p1": "PAUSED", "local-p2": "NORMAL" },
   };
   createWorld.mockReturnValue(world);
+  // Advance a local tick without simulating an entire map in this worker harness.
+  stepWorld.mockImplementation(() => {
+    if (!world.paused) world.revision++;
+  });
   const create = createWorld.getMockImplementation();
   createWorld.mockImplementation((...args: unknown[]) => {
     // Local simulation must install the real telemetry hooks before creating any grid.
@@ -954,7 +961,26 @@ test("local shell summaries follow an active company's calendar", async () => {
         ],
       }),
     });
+    world.paused = false;
+    world.speed = "NORMAL";
+    jest.advanceTimersByTime(TICK_MS.PAUSED);
+    await scope.onmessage!({
+      data: { kind: "checkpoint", requestId: "local-save" },
+    } as MessageEvent<WorkerRequest>);
+    expect(world.revision).toBe(5);
+    expect(post).toHaveBeenCalledWith({
+      kind: "checkpoint",
+      requestId: "local-save",
+      world,
+    });
+    expect(drain).not.toHaveBeenCalled();
+    expect(
+      post.mock.calls.some(([event]) =>
+        ["records", "baseline", "keepalive"].includes(event.kind),
+      ),
+    ).toBe(false);
   } finally {
+    drain.mockRestore();
     jest.clearAllTimers();
     post.mockRestore();
     scope.onmessage = previousMessage;
