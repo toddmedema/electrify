@@ -201,7 +201,6 @@ export default function BuildOptionCard(
       sx={
         props.facilityAccent
           ? {
-              "--facility-accent": props.facilityAccent,
               "--spark-fill": buildOutputFill(
                 props.facilityAccent,
                 props.compared,

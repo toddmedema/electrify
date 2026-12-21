@@ -87,7 +87,6 @@ export default function FacilityRowIcon({
       <div>
         <Avatar
           className={activity === "IDLE" ? "facilityIconIdle" : ""}
-          sx={{ "--facility-accent": accent }}
           alt={activityLabel ? facility.name : ""}
           src={facilityIconSrc(facility)}
         />
