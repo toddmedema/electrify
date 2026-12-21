@@ -3,6 +3,7 @@ import path from "path";
 import "../src/Store";
 import { test, expect, type Page } from "./fixtures";
 import {
+  expectCenteredButtonIcons,
   openBuild,
   openPane,
   readTerritoryMapCamera,
@@ -110,6 +111,9 @@ for (const theme of ["dark"] as const) {
       headings.indexOf("Challenges"),
     );
     await expect(page.locator('[class*="-exit-active"]')).toHaveCount(0);
+    await expectCenteredButtonIcons(
+      page.getByRole("button", { name: /^(Recommended|Newest first)$/ }),
+    );
     const catalogColumn = await page
       .locator(".missionList .groupedList")
       .first()

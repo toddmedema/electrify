@@ -1,5 +1,5 @@
 import { expect, test } from "./fixtures";
-import { openPane, openFleet } from "./layout";
+import { expectCenteredButtonIcons, openPane, openFleet } from "./layout";
 import { reviewScreenshot } from "./review-screenshot";
 import { editSavedGame, waitForSavedGame } from "./save-fixture";
 
@@ -35,9 +35,11 @@ test.describe(() => {
       page.locator(".eventLog"),
       page.getByRole("button", { name: "Events", exact: true }),
     );
-    await page
-      .getByRole("button", { name: "Filter event history, All events" })
-      .click();
+    const filter = page.getByRole("button", {
+      name: "Filter event history, All events",
+    });
+    await expectCenteredButtonIcons(filter);
+    await filter.click();
     await page.getByRole("menuitemcheckbox", { name: "Blackouts" }).click();
     await page
       .getByRole("menuitemcheckbox", { name: "Market & finance" })
