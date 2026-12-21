@@ -1,3 +1,4 @@
+import { damChannel } from "./TerrainModels";
 import { MeshBuilder } from "./MeshBuilder";
 import { GROUND_PALETTES, PALETTE } from "./Palette";
 import type { RegionalGroundClimate } from "../../../data/RegionalGeography";
@@ -241,6 +242,7 @@ export function lakeReservoirTerrain(model: MapModel): MapModel {
 }
 
 interface DamBanks {
+  lakeEdges: number;
   waterMask: number;
   bankMask?: number;
   climate?: RegionalGroundClimate;
@@ -328,12 +330,54 @@ export function hydroTerrain(
     damTerrains.set(model, variants);
   }
   const bankKey = banks
-    ? `:banks:${banks.bankMask}:${banks.waterMask}:${banks.climate ?? "temperate"}`
+    ? `:banks:${banks.bankMask}:${banks.lakeEdges}:${banks.waterMask}:${banks.climate ?? "temperate"}`
     : "";
   const key = `${model.key}:hydro:${bearing}${sharedReservoir ? ":lake" : ""}${bankKey}`;
   const cached = variants.get(key);
   if (cached) return cached;
   const angle = (bearing * Math.PI) / 6;
+  const outlet = ((5 - bearing) / 2 + 6) % 6;
+  if (banks?.waterMask) {
+    const { ground, pool, tail } = damChannel(
+      GROUND_PALETTES[banks.climate ?? "temperate"].turf,
+      banks.waterMask,
+      banks.lakeEdges,
+      outlet,
+      sharedReservoir,
+    );
+    const water = new MeshBuilder();
+    if (!sharedReservoir) {
+      const emit = waterEmitter(water);
+      for (let i = 0; i < pool.positions.length; i += 9) {
+        const [a, b, c] = faceVertices(pool, i);
+        subdivide(emit, a, b, c, 2);
+      }
+    }
+    const surface = { castsShadow: false, receivesShadow: true };
+    const channel: MapModel = {
+      ...model,
+      key,
+      parts: [
+        { ...surface, mesh: ground, material: "freshwater-ground" },
+        sharedReservoir
+          ? sharedWaterSurface({ ...surface, mesh: pool })
+          : {
+              ...surface,
+              mesh: water.build(),
+              material: "reservoir-water",
+              reservoirBearing: angle,
+            },
+        {
+          ...surface,
+          mesh: tail,
+          material: "river-water",
+          spillwayBearing: angle,
+        },
+      ],
+    };
+    variants.set(key, channel);
+    return channel;
+  }
   const sin = Math.sin(angle);
   const cos = Math.cos(angle);
   const depth = ([x, , z]: Vec3) => x * sin + z * cos - RESERVOIR_DAM_CUT;

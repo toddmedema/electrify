@@ -7,6 +7,7 @@ import type { TutorialBuildGuide } from "../../data/TutorialMap";
 import { getTutorialStep } from "../../data/Scenarios";
 import type { FacilityShoppingType, TerritoryTileId } from "../../Types";
 import BuildGeneratorsContainer from "./BuildGeneratorsContainer";
+import { oceanBuildSite } from "../base/BuildAvailability";
 import BuildStorageContainer from "./BuildStorageContainer";
 const categories = [
   ["BUILD_GENERATORS", "Generators", "Generator"],
@@ -31,11 +32,13 @@ export default function BuildFacilities({
   const card = useAppSelector((state) => state.card.name);
   const introductoryChoices =
     getTutorialStep(game)?.phase === "GENERATOR_CHOICES";
-  const guidedCategory = buildGuide
-    ? buildGuide.storage
-      ? "BUILD_STORAGE"
-      : "BUILD_GENERATORS"
-    : undefined;
+  const guidedCategory = oceanBuildSite(game, tileId)
+    ? "BUILD_GENERATORS"
+    : buildGuide
+      ? buildGuide.storage
+        ? "BUILD_STORAGE"
+        : "BUILD_GENERATORS"
+      : undefined;
   const visibleCategories = categories.filter(
     ([name]) => !guidedCategory || name === guidedCategory,
   );

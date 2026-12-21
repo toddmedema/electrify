@@ -261,7 +261,6 @@ function gridJunction(
 function sharedReservoirLevels(
   views: readonly TerritoryTileView[],
   upstreamWater: ReadonlyMap<string, readonly string[]>,
-  terrainAt: ReadonlyMap<string, TerrainType>,
 ) {
   const dams = new Map<string, number | undefined>();
   for (const view of views) {
@@ -278,10 +277,8 @@ function sharedReservoirLevels(
       for (const upstream of upstreamWater.get(id) ?? []) {
         if (dams.has(upstream)) continue;
         basin.push(upstream);
-        if (terrainAt.get(upstream) === "lake") {
-          levels.set(upstream, level);
-          levels.set(dam, level);
-        }
+        levels.set(upstream, level);
+        levels.set(dam, level);
       }
     }
   }
@@ -357,6 +354,10 @@ export class SceneBuilder {
     const byId = new Map<string, TerritoryTileView>(
       views.map((view) => [territoryMapTileKey(view.tile), view]),
     );
+    const reservoirLevels = sharedReservoirLevels(
+      boardViews,
+      this.waterFlow.upstreamWater,
+    );
     const lakeVisibility = new Map<string, number>();
     const cityBlockLots = new Map<string, number>();
     for (const {
@@ -367,7 +368,7 @@ export class SceneBuilder {
       visibilityDistance,
     } of views) {
       const position = `${tile.q},${tile.r}`;
-      if (tile.terrain === "lake")
+      if (tile.terrain === "lake" || reservoirLevels.has(position))
         lakeVisibility.set(position, visibilityDistance);
       if (
         tile.terrain === "city" &&
@@ -379,11 +380,6 @@ export class SceneBuilder {
       )
         cityBlockLots.set(position, visibilityDistance);
     }
-    const reservoirLevels = sharedReservoirLevels(
-      boardViews,
-      this.waterFlow.upstreamWater,
-      this.terrainAt,
-    );
     const instances: MapInstance[] = [];
     for (const view of views) {
       const { tile } = view,
@@ -413,9 +409,7 @@ export class SceneBuilder {
             ? "scorched"
             : undefined;
       const damAngle =
-        (kind === "hydro" ||
-          view.reservoirSite ||
-          tile.damOutlet !== undefined) &&
+        (kind === "hydro" || view.reservoirSite) &&
         (tile.terrain === "river" || tile.terrain === "lake")
           ? damBearing(
               tile,
@@ -549,6 +543,9 @@ export class SceneBuilder {
                   ? terrainVariant
                   : undefined,
           ports,
+          ...(sharedReservoir &&
+            damAngle === undefined &&
+            tile.terrain === "river" && { impounded: true }),
           ...(tile.terrain === "hills"
             ? { hillSite: { q: tile.q, r: tile.r, terrainAt: this.terrainAt } }
             : tile.terrain === "mountain"
@@ -567,6 +564,7 @@ export class SceneBuilder {
             ? hydroTerrain(ground, damAngle, sharedReservoir, {
                 climate: groundClimate,
                 bankMask: tile.damBankMask,
+                lakeEdges: wideLakeEdges,
                 waterMask: (ports ?? []).reduce(
                   (mask, edge) => mask | (1 << edge),
                   lakeEdges,
@@ -761,7 +759,7 @@ export class SceneBuilder {
         this.cells.set(tileKey, cell);
       }
       const lakeFog =
-        tile.terrain === "lake"
+        tile.terrain === "lake" || sharedReservoir
           ? lakeCornerFog(
               tile.q,
               tile.r,

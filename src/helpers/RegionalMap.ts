@@ -1223,10 +1223,13 @@ export function facilityDestination(
 /** Quotes use the finished board, including any changes to the sampled city footprint. */
 export function regionalTile(game: GameType, id: TerritoryTileId | undefined) {
   if (!id?.startsWith("frontier:")) return undefined;
-  return regionalLayout(
-    game,
-    layouts.get(game.location)?.sources,
-  ).layout.tiles.find((tile) => tile.id === id);
+  return regionalTiles(game).find((tile) => tile.id === id);
+}
+
+export function regionalTiles(
+  game: GameType,
+): readonly TerritoryTileDefinition[] {
+  return regionalLayout(game, layouts.get(game.location)?.sources).layout.tiles;
 }
 
 /** Remaining names without a surveyed, vacant freshwater hex on the active board. */

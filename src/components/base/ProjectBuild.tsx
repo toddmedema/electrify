@@ -1,3 +1,4 @@
+import { offshoreDistance } from "../../helpers/OffshoreWind";
 import * as React from "react";
 import { useStore } from "react-redux";
 import { Alert, Checkbox, Button, FormControlLabel } from "@mui/material";
@@ -145,6 +146,10 @@ export default function ProjectBuild({
   const hasRegionalHydroSiteThatFits = regionalHydroSites.some(
     (site) => project && site.maxPeakW >= project.peakW,
   );
+  const distance =
+    ready?.facility.fuel === "Offshore Wind"
+      ? offshoreDistance(game, candidate)
+      : 0;
   const payment = ready && {
     cash: projectReview(game, ready, false, availableCash),
     loan: projectReview(game, ready, true, availableCash),
@@ -253,6 +258,14 @@ export default function ProjectBuild({
             </dl>
           )}
           <div className="projectCandidateScroll" key={regionalHydroSiteId}>
+            {distance > 0 && (
+              <p className="projectSiteEstimate">
+                {distance === 1
+                  ? "1 tile from shore"
+                  : distance + " tiles from shore"}
+                . Farther sites cost more to build and connect.
+              </p>
+            )}
             {payment && startingGrid && (
               <dl className="projectFacts">
                 <div>
