@@ -202,6 +202,8 @@ test("swiping either way on a linked notification dismisses one card @phone @min
   const message = host.locator("label.notificationLink");
   const session = await page.context().newCDPSession(page);
   for (const direction of [-1, 1]) {
+    // Check that the eye is reachable on each new card.
+    await link.tap({ trial: true });
     const before = await message.innerText();
     await expect(link).toHaveAccessibleDescription(before);
     const target = direction < 0 ? link : message;
