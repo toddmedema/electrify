@@ -1090,22 +1090,25 @@ function meshEdges(faces: Vec3[][]) {
   return edges;
 }
 
-it("joins exposed reservoir banks to the inlet without low-water cracks", () => {
-  for (let outlet = 0; outlet < 6; outlet++) {
-    const mask = (1 << outlet) | (1 << ((outlet + 1) % 6));
-    const { ground } = damChannel(PALETTE.riverShelf, mask, 0, outlet, true);
-    const edges = meshEdges(triangles(ground));
-    // Every sloping edge inside the pool must have a face on both sides.
-    const exposed = [...edges.values()].filter(
-      ({ a, b, count }) =>
-        count === 1 &&
-        a[1] !== b[1] &&
-        Math.min(a[1], b[1]) < 0 &&
-        [a, b].every(([x, , z]) => Math.hypot(x, z) < 0.49),
-    );
-    expect(exposed).toEqual([]);
-  }
-});
+it.each([true, false])(
+  "joins exposed reservoir banks without low-water cracks (open outlet %s)",
+  (open) => {
+    for (let outlet = 0; outlet < 6; outlet++) {
+      const mask = (open ? 1 << outlet : 0) | (1 << ((outlet + 1) % 6));
+      const { ground } = damChannel(PALETTE.riverShelf, mask, 0, outlet, true);
+      const edges = meshEdges(triangles(ground));
+      // Every sloping edge inside the pool must have a face on both sides.
+      const exposed = [...edges.values()].filter(
+        ({ a, b, count }) =>
+          count === 1 &&
+          a[1] !== b[1] &&
+          Math.min(a[1], b[1]) < 0 &&
+          [a, b].every(([x, , z]) => Math.hypot(x, z) < 0.49),
+      );
+      expect(exposed).toEqual([]);
+    }
+  },
+);
 
 it.each([
   { ports: [1, 2], shape: "tight bend" },
