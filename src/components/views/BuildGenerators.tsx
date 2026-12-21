@@ -148,6 +148,12 @@ import BuildPurchaseReviewDialog, {
   type FacilityPurchaseSubmission,
 } from "../base/BuildPurchaseReviewDialog";
 import Sparkline from "../base/Sparkline";
+import GeneratorDay from "../base/GeneratorDay";
+import {
+  BuildOutputMonth,
+  BuildOutputMonthProvider,
+} from "../base/BuildOutputMonth";
+import { generatorDayProfiles } from "../base/GeneratorDayProfile";
 import InteractiveSparkline from "../base/InteractiveSparkline";
 
 function percent(fraction: number): string {
@@ -181,16 +187,41 @@ const EMPTY_FORECAST: BuildForecast = {
   solarIrradiances: [],
 };
 
+const ON_DEMAND_MONTHS = new Array<number>(12).fill(1);
+
 function ExpectedOutputMetric(props: {
   shape?: ExpectedOutputShape;
   ceiling: number;
   focusOnDemand?: boolean;
+  currentMonth: number;
 }): React.JSX.Element {
-  const { shape, ceiling } = props;
+  const { shape, ceiling, currentMonth } = props;
+  const inspection = React.useContext(BuildOutputMonth);
   let caption = shape ? "" : "Calculating output…";
   let chart: React.ReactNode = null;
   if (shape && shape.kind === "on-demand") {
     caption = "On demand";
+    if (inspection)
+      return (
+        <InteractiveSparkline
+          className="buildOptionMetric buildOptionOutput"
+          chartClassName="buildOptionSparkline"
+          captionClassName="buildOptionOutputCaption"
+          captionFirst
+          label="Typical monthly output"
+          defaultIndex={currentMonth}
+          caption={() => "On demand"}
+          values={ON_DEMAND_MONTHS}
+          domain={[0, ceiling]}
+          width={96}
+          height={24}
+          stretch
+          baseline
+          dash
+          inspection={inspection}
+          ariaLabel="Available on demand."
+        />
+      );
     chart = (
       <Sparkline
         values={new Array(12).fill(ceiling)}
@@ -216,6 +247,7 @@ function ExpectedOutputMetric(props: {
         chartClassName="buildOptionSparkline"
         captionClassName="buildOptionOutputCaption"
         captionFirst
+        inspection={inspection}
         label={`Typical monthly ${water ? "water inflow" : "output"}`}
         defaultIndex={shape.lowMonth}
         caption={(month) =>
@@ -279,6 +311,7 @@ interface GeneratorBuildItemProps {
   /** Typical-year output; computed from the generator alone when omitted (on-demand plants only) */
   outputShape?: ExpectedOutputShape;
   outputCeiling?: number;
+  outputWeather?: BuildForecast["timeline"];
   forecastPending?: boolean;
   territoryAvailability?: ReturnType<typeof multiplayerBuildAvailability>;
   tileId?: TerritoryTileId;
@@ -303,6 +336,17 @@ interface GeneratorBuildItemProps {
 export function GeneratorBuildItem(
   props: GeneratorBuildItemProps,
 ): React.JSX.Element {
+  // The desktop rail preview still pairs its two charts when no list exists.
+  return !props.preview ? (
+    <GeneratorBuildCard {...props} />
+  ) : (
+    <BuildOutputMonthProvider>
+      <GeneratorBuildCard {...props} />
+    </BuildOutputMonthProvider>
+  );
+}
+
+function GeneratorBuildCard(props: GeneratorBuildItemProps): React.JSX.Element {
   const { formatMoneyConcise, formatForecastMoney, formatPurchasePrice } =
     useMoney();
   const { generator, cash } = props;
@@ -679,6 +723,22 @@ export function GeneratorBuildItem(
     );
   }
 
+  const currentMonth = props.date.monthsElapsed % 12;
+  const example = (
+    <GeneratorDay
+      name={generator.name}
+      defaultMonth={
+        outputShape && outputShape.kind !== "on-demand"
+          ? outputShape.lowMonth
+          : currentMonth
+      }
+      days={generatorDayProfiles(
+        generator,
+        props.outputWeather,
+        props.game ? { game: props.game, tileId: buildTileId } : undefined,
+      )}
+    />
+  );
   const comparison = props.previewComparison?.markers;
   const metrics = (
     <>
@@ -713,8 +773,10 @@ export function GeneratorBuildItem(
           shape={outputShape}
           ceiling={props.outputCeiling || 1}
           focusOnDemand
+          currentMonth={currentMonth}
         />
       )}
+      {!props.preview && example}
       {props.secondaryMetric === "lcWh" && (
         <BuildMetric
           asDetailRow={props.preview}
@@ -813,6 +875,7 @@ export function GeneratorBuildItem(
       context={context}
       summary={
         <>
+          {props.preview && <div className="generatorOverview">{example}</div>}
           {props.hydroAvailability &&
             (!props.previewSiteIssue ||
               props.hydroAvailability.eligible.length > 0) && (
@@ -901,6 +964,7 @@ export function GeneratorBuildItem(
                   <ExpectedOutputMetric
                     shape={outputShape}
                     ceiling={props.outputCeiling || 1}
+                    currentMonth={currentMonth}
                   />
                 }
               />
@@ -1601,7 +1665,7 @@ function BuildGenerators(props: Props): React.JSX.Element {
 
   if (!now) return <span />;
 
-  return (
+  const catalog = (
     <div
       className="flexContainer screenCatalog"
       ref={evidenceAnchor}
@@ -1781,6 +1845,7 @@ function BuildGenerators(props: Props): React.JSX.Element {
                 secondaryMetric={sort === "buildCost" ? "yearsToBuild" : sort}
                 advantages={advantages.slice(0, 2)}
                 outputShape={outputShapes.get(g.name)}
+                outputWeather={forecastedTimeline}
                 outputCeiling={outputCeiling}
                 forecastPending={!forecast}
                 compared={compared}
@@ -1817,6 +1882,7 @@ function BuildGenerators(props: Props): React.JSX.Element {
       </List>
     </div>
   );
+  return <BuildOutputMonthProvider>{catalog}</BuildOutputMonthProvider>;
 }
 
 export default React.memo(BuildGenerators, sameBuildQuote);
