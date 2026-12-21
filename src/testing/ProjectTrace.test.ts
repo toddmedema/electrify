@@ -1,4 +1,4 @@
-import { TICKS_PER_MONTH } from "../Constants";
+import { TICK_MINUTES, TICKS_PER_MONTH } from "../Constants";
 import { facilityExpansionQuote } from "../helpers/FacilityExpansion";
 import { currentTick } from "../helpers/GameSelectors";
 import {
@@ -61,7 +61,8 @@ it("carries concurrent financed projects across a calendar boundary", () => {
       lineBuild: line.yearsToBuildLeft,
     };
   };
-  let previous = read();
+  const opening = read();
+  let previous = opening;
   for (const month of [0, 1, 1]) {
     tickState(game);
     expect(game.monthlyHistory).toHaveLength(month);
@@ -69,6 +70,18 @@ it("carries concurrent financed projects across a calendar boundary", () => {
     for (const key of Object.keys(next) as (keyof typeof next)[]) {
       expect(next[key]).toBeGreaterThan(0);
       expect(next[key]).toBeLessThan(previous[key]);
+    }
+    if (game.date.minute === TICKS_PER_MONTH * TICK_MINUTES) {
+      // Principal rises slightly as interest falls. A calendar change adds no payments.
+      for (const key of [
+        "batteryDebt",
+        "conversionDebt",
+        "lineDebt",
+      ] as const) {
+        const ordinary = opening[key] - previous[key];
+        const boundary = previous[key] - next[key];
+        expect(Math.abs(boundary / ordinary - 1)).toBeLessThan(0.01);
+      }
     }
     previous = next;
   }
