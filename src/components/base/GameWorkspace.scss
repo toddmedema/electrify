@@ -379,6 +379,8 @@ html:has(
 
     > .gameStage {
       min-height: min(8rem, 40%);
+      // Focusing a chart should scroll its contents, never the panel header.
+      overflow: clip;
     }
   }
 }
