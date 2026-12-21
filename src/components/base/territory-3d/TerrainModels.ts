@@ -347,10 +347,12 @@ function riverStrip(
     toBed,
     fromBed,
     startColor = PALETTE.riverWater,
+    endColor = PALETTE.riverWater,
   }: {
     toBed?: readonly [GroundPoint, GroundPoint];
     fromBed?: readonly [GroundPoint, GroundPoint];
     startColor?: RGB;
+    endColor?: RGB;
   } = {},
 ) {
   const [landA, a, b, landB, riseA] = from;
@@ -370,7 +372,7 @@ function riverStrip(
   surface(
     water,
     [point(a, start), point(c, end), point(d, end), point(b, start)],
-    (i) => (i === 0 || i === 3 ? startColor : PALETTE.riverWater),
+    (i) => (i === 0 || i === 3 ? startColor : endColor),
   );
   if (a !== b || c !== d) {
     const [bedA, bedB] = fromBed ?? riverBed(a, b);
@@ -1610,13 +1612,10 @@ export function damChannel(
         );
       }
     } else {
-      riverStrip(
-        floor,
-        pool,
-        [left, left, right, right],
-        mouth,
-        poolJoin(left, right),
-      );
+      riverStrip(floor, pool, [left, left, right, right], mouth, {
+        ...poolJoin(left, right),
+        endColor: lakeEdges & (1 << edge) ? deep : PALETTE.riverWater,
+      });
     }
   }
   const ground = floor.build();
