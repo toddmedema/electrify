@@ -14,7 +14,7 @@ test("chart-heavy controls remain responsive during pointer gestures", async ({
   });
   await page.goto("/");
   await page.getByRole("button", { name: "Play", exact: true }).click();
-  await page.getByRole("button", { name: "View Custom Game details" }).click();
+  await page.getByRole("button", { name: "Set up a custom game" }).click();
   await page
     .locator("#topbar")
     .getByRole("button", { name: "Start", exact: true })

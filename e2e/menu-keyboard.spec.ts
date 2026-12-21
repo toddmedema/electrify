@@ -108,9 +108,7 @@ for (const theme of ["dark"] as const) {
     }, theme);
     await page.goto("/");
     await page.getByRole("button", { name: "Play", exact: true }).click();
-    await page
-      .getByRole("button", { name: "View Custom Game details" })
-      .click();
+    await page.getByRole("button", { name: "Set up a custom game" }).click();
     const picker = page.locator(".locationPicker");
     await expect(picker).toBeVisible();
     const geometry = () =>

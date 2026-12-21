@@ -20,6 +20,7 @@ import { createGame } from "../../testing/Simulator";
 import type { CoopSelectionType } from "../../Types";
 import ScreenPage from "../base/ScreenPage";
 import { SetupHeaderActions } from "../base/CoopBrowseBar";
+import { readSetupPreferences } from "../../multiplayer/SetupPreferences";
 import CustomGame from "./CustomGame";
 
 jest.mock("../../OfflineWeatherData", () => ({
@@ -69,6 +70,7 @@ afterEach(() => {
 // Most tests start from a fleet the player already has, so nothing is waiting to be sized.
 const SIZED: ScenarioType = {
   ...DEFAULT_CUSTOM_SCENARIO,
+  coopSetupMode: "custom",
   facilities: [
     ...DEFAULT_CUSTOM_SCENARIO.facilities,
     { name: "Natural Gas CC", peakW: 100_000_000, initialAgeYears: 5 },
@@ -502,6 +504,7 @@ it("blocks a retained facility when its capacity exceeds the selected year's lim
       game={createGame({ scenarioId: 100 })}
       scenario={{
         ...DEFAULT_CUSTOM_SCENARIO,
+        coopSetupMode: "custom",
         facilities: [{ name: "Battery", peakWh: 100_000_000 }],
       }}
       onBack={jest.fn()}
@@ -542,6 +545,7 @@ it("allows a co-op host to reach the facility limit and prevents another additio
       game={createGame({ scenarioId: 100 })}
       scenario={{
         ...DEFAULT_CUSTOM_SCENARIO,
+        coopSetupMode: "custom",
         facilities: Array.from(
           { length: COOP_CUSTOM_FACILITY_LIMIT - 1 },
           () => ({ name: "Coal", peakW: 100_000_000 }),
@@ -599,6 +603,7 @@ it("lets a host repair an oversized recalled fleet before sharing or starting it
       game={createGame({ scenarioId: 100 })}
       scenario={{
         ...DEFAULT_CUSTOM_SCENARIO,
+        coopSetupMode: "custom",
         facilities: Array.from(
           { length: COOP_CUSTOM_FACILITY_LIMIT + 1 },
           () => ({ name: "Coal", peakW: 100_000_000 }),
@@ -636,6 +641,7 @@ it("shows no pending outlook for a starting grid that needs facilities removed",
       game={createGame({ scenarioId: 100 })}
       scenario={{
         ...DEFAULT_CUSTOM_SCENARIO,
+        coopSetupMode: "custom",
         facilities: Array.from(
           { length: COOP_CUSTOM_FACILITY_LIMIT + 1 },
           () => ({ name: "Coal", peakW: 100_000_000 }),
@@ -749,6 +755,7 @@ it("sizes a starting grid for the setup it opens with", () => {
       scenario={{
         ...DEFAULT_CUSTOM_SCENARIO,
         startingFleetSource: "regional",
+        coopSetupMode: "custom",
         seed: 4242,
       }}
       onBack={jest.fn()}
@@ -820,6 +827,7 @@ it("only shares a custom setup once the starting grid has settled", async () => 
       scenario={{
         ...DEFAULT_CUSTOM_SCENARIO,
         startingFleetSource: "regional",
+        coopSetupMode: "custom",
         seed: 4242,
       }}
       coop={{
@@ -861,6 +869,7 @@ it("only shares a custom setup once the starting grid has settled", async () => 
     expect.objectContaining({
       facilities,
       startingYear: 2030,
+      coopSetupMode: "custom",
       seed: 4242,
     }),
     true,
@@ -1228,9 +1237,9 @@ it("pins solo Start in the header and centers co-op Start under the options", ()
   expect(body).toContainElement(
     screen.getByRole("heading", { name: "Location" }),
   );
-  expect(body).toContainElement(
-    screen.getByRole("region", { name: "Co-op high scores" }),
-  );
+  expect(
+    screen.queryByRole("region", { name: "Co-op high scores" }),
+  ).not.toBeInTheDocument();
   expect(body).not.toContainElement(onlineStart);
   unmountOnline();
 
@@ -1283,4 +1292,56 @@ it("reserves Loon Lake before starting 49 anonymous manual dams", () => {
 
 it("reserves Loon Lake before starting 50 anonymous manual dams", () => {
   expect(manualDamStart(50)).toBeDisabled();
+});
+
+it("opens co-op in Standard and keeps Custom rules out of the preset", async () => {
+  await initCities();
+  jest.useFakeTimers();
+  render(
+    <CustomGame
+      coop={readyCoopHost}
+      game={createGame({ scenarioId: 100 })}
+      scenario={DEFAULT_CUSTOM_SCENARIO}
+      onBack={jest.fn()}
+      onDelta={jest.fn()}
+      onStart={jest.fn()}
+    />,
+  );
+  answerFleet();
+  const standard = screen.getByRole("button", { name: "Standard" });
+  const custom = screen.getByRole("button", { name: "Custom" });
+  expect(standard).toHaveAttribute("aria-pressed", "true");
+  expect(
+    screen.queryByRole("combobox", { name: "Starting year" }),
+  ).not.toBeInTheDocument();
+  expect(
+    screen.queryByRole("group", { name: "Starting grid" }),
+  ).not.toBeInTheDocument();
+  fireEvent.click(custom);
+  answerFleet();
+  fireEvent.mouseDown(setupCombobox("Starting year"));
+  fireEvent.click(screen.getByRole("option", { name: "2040" }));
+  fireEvent.click(screen.getByRole("button", { name: "Regional blend" }));
+  answerFleet();
+  fireEvent.click(standard);
+  answerFleet();
+  expect(
+    screen.queryByRole("combobox", { name: "Starting year" }),
+  ).not.toBeInTheDocument();
+  expect(readSetupPreferences(false)).toMatchObject({
+    customSetup: false,
+    buildStartingGrid: true,
+    scenario: {
+      startingYear: DEFAULT_CUSTOM_SCENARIO.startingYear,
+      ownership: DEFAULT_CUSTOM_SCENARIO.ownership,
+      durationMonths: DEFAULT_CUSTOM_SCENARIO.durationMonths,
+    },
+  });
+
+  fireEvent.click(custom);
+  answerFleet();
+  expect(setupCombobox("Starting year")).toHaveTextContent("2040");
+  expect(
+    screen.getByRole("button", { name: "Regional blend" }),
+  ).toHaveAttribute("aria-pressed", "true");
 });

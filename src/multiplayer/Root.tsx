@@ -12,12 +12,6 @@ import { getDesktop } from "../Desktop";
 import { firebaseAppAuth, login } from "../Globals";
 import type { GameType } from "../Types";
 import { CUSTOM_SCENARIO_ID } from "../data/Scenarios";
-import { activeScenario } from "../helpers/GameSelectors";
-import {
-  coopScoreBoard,
-  notifyCoopScoreSaved,
-  winningScore,
-} from "./Leaderboard";
 import { store, useAppSelector } from "../Store";
 import { multiplayerSnapshot, quit } from "../reducers/GameActions";
 import { navigate } from "../reducers/Card";
@@ -392,8 +386,6 @@ export default function MultiplayerRoot() {
     const stopCoop = session.subscribe(syncCoop);
     const stopStore = store.subscribe(syncCoop);
     registerCoopControls({
-      readScores: (board, signal, retry) =>
-        scoreApi.request("scores/read", board, { signal, userAction: retry }),
       start: (spec) => {
         if (
           spec.scenarioId !== CUSTOM_SCENARIO_ID ||
@@ -631,67 +623,6 @@ export default function MultiplayerRoot() {
     hasView &&
     !interrupted &&
     (complete || (!!ending && watching !== endingKey));
-  const finishedView =
-    host && complete && !interrupted ? state.view : undefined;
-  const finishedGame = finishedView?.game;
-  const playerCount = finishedView?.grids.length ?? 0;
-  const board =
-    finishedGame &&
-    coopScoreBoard(
-      activeScenario(finishedGame),
-      finishedGame.difficulty,
-      playerCount,
-    );
-  const entry =
-    board &&
-    winningScore(finishedGame?.multiplayer?.results ?? [], playerCount);
-  const submission =
-    entry &&
-    board &&
-    lobbyId &&
-    JSON.stringify({
-      ...board,
-      ...entry,
-      roomId: lobbyId,
-      matchId: finishedView?.matchId,
-    });
-  const completedMatch = submission ? finishedView?.matchId : undefined;
-  const scoreRetryMatch = useRef<string>();
-  const [scoreAttempt, setScoreAttempt] = useState(0);
-  const [scoreStatus, setScoreStatus] = useState<{
-    matchId: string;
-    state: "saving" | "saved" | "failed";
-  }>();
-  useEffect(() => {
-    if (!submission || !completedMatch) return;
-    const userAction = scoreRetryMatch.current === completedMatch;
-    scoreRetryMatch.current = undefined;
-    let active = true;
-    setScoreStatus({ matchId: completedMatch, state: "saving" });
-    // The service derives the ranking from this explicit, confirmed head.
-    void session
-      .save()
-      .then(() =>
-        scoreApi.request("scores/submit", JSON.parse(submission), {
-          userAction,
-        }),
-      )
-      .then(
-        () => {
-          notifyCoopScoreSaved();
-          if (active)
-            setScoreStatus({ matchId: completedMatch, state: "saved" });
-        },
-        () => {
-          if (active)
-            setScoreStatus({ matchId: completedMatch, state: "failed" });
-        },
-      );
-    return () => {
-      active = false;
-    };
-  }, [completedMatch, submission, scoreApi, scoreAttempt, session]);
-
   return (
     <>
       {couchOpen && CouchRoot && (
@@ -776,16 +707,6 @@ export default function MultiplayerRoot() {
           selfId={state.lobby.selfId}
           onWatch={() => setWatching(endingKey)}
           working={finishing}
-          scoreStatus={
-            scoreStatus?.matchId === completedMatch
-              ? scoreStatus?.state
-              : undefined
-          }
-          onRetryScore={() => {
-            if (!completedMatch) return;
-            scoreRetryMatch.current = completedMatch;
-            setScoreAttempt((attempt) => attempt + 1);
-          }}
           onRestart={() =>
             finishMatch(
               () => session.restart(),

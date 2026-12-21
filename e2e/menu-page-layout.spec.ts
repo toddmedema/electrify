@@ -146,9 +146,7 @@ test.describe(() => {
       await expectPageLayout(page, "Choose a game");
       if (screenshots && testInfo.project.name === "desktop-chromium")
         await captureReview(page, "pr-menu-dark-desktop.png");
-      await page
-        .getByRole("button", { name: "View Custom Game details" })
-        .click();
+      await page.getByRole("button", { name: "Set up a custom game" }).click();
       await expectPageLayout(page, "Custom setup");
       // The outgoing catalogue still has a header during the page transition.
       await expect(page.locator(".screenPage")).toHaveCount(1);

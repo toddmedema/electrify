@@ -25,7 +25,7 @@ test("Back, Forward, Escape and the header retrace ordinary cards at the same ad
   await page.goto("/");
   await page.getByRole("button", { name: "Play", exact: true }).click();
   await onCard(page, "Choose a game", "/#");
-  await page.getByRole("button", { name: "View Custom Game details" }).click();
+  await page.getByRole("button", { name: "Set up a custom game" }).click();
   await onCard(page, "Custom setup", "/#");
   await page.reload();
   await onCard(page, "Custom setup", "/#");

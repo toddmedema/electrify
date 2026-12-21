@@ -1349,7 +1349,7 @@ test("controller chooses an autocomplete city and starts a custom game", async (
   await chooseNewGame(page);
   await select(
     page,
-    page.getByRole("button", { name: "View Custom Game details", exact: true }),
+    page.getByRole("button", { name: "Set up a custom game", exact: true }),
   );
   await input(page, "confirm");
   const search = page.getByRole("combobox", { name: "Search playable cities" });
@@ -2486,7 +2486,7 @@ test("TV maximum custom setup gives location and select values enough room", asy
   );
   await page.getByRole("button", { name: "Play", exact: true }).press("Enter");
   await page
-    .getByRole("button", { name: "View Custom Game details", exact: true })
+    .getByRole("button", { name: "Set up a custom game", exact: true })
     .press("Enter");
   await expect(
     page.getByRole("heading", { name: "Custom setup", exact: true }),

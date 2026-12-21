@@ -1188,6 +1188,8 @@ export interface ScenarioType {
   feePerKgCO2e: number;
   /** Custom setup follows the location blend until the player edits the fleet. */
   startingFleetSource?: "regional" | "manual";
+  /** Shows the selected setup mode to co-op guests. Not a difficulty. */
+  coopSetupMode?: "standard" | "custom";
   facilities: ScenarioFacilityType[];
   /** Neighboring utilities the company can acquire, with their inherited supply contracts. */
   utilityMarket?: UtilityMarketType;

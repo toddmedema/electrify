@@ -29,39 +29,29 @@ function confirmed(account, score, companies, rule = board) {
     },
   };
 }
-test("team bests require confirmed host results and isolate all board rules", async () => {
-  const room = {};
-  const scores = setup(room);
-  const submit = async (account, score, companies) => {
-    Object.assign(room, confirmed(account, score, companies));
-    const payload = { ...board, ...match, score, companies };
-    const actor = { account, binding: "binding" };
-    await scores("scores/submit", actor, payload);
-    await scores("scores/submit", actor, payload);
-  };
-  await submit("first", 10, ["Valley", "North"]);
-  await submit("first", -5, ["Old", "Run"]);
-  await submit("second", 42, ["Harbor", "West"]);
-  const read = (changes = {}) =>
-    scores("scores/read", { account: "reader" }, { ...board, ...changes });
-  assert.deepEqual(await read(), [
-    { score: 42, companies: ["Harbor", "West"] },
-    { score: 10, companies: ["Valley", "North"] },
-  ]);
-  for (const changes of [
-    { locationId: "LA" },
-    { playerCount: 3 },
-    { playerCount: 4 },
-    { difficulty: "VP" },
-    { ownership: "Investor" },
-    { durationMonths: 12 },
-  ])
-    assert.deepEqual(await read(changes), []);
-  await submit("first", 70, ["Valley", "North"]);
-  assert.deepEqual(await read(), [
-    { score: 70, companies: ["Valley", "North"] },
-    { score: 42, companies: ["Harbor", "West"] },
-  ]);
+test("preserves historical records but never writes another custom result", async () => {
+  const actor = { account: "host", binding: "binding" };
+  const companies = ["North", "Bay"];
+  const db = scoreStore(
+    new Map([[match.roomId, confirmed("host", 50, companies)]]),
+  );
+  const existing = { score: 42, companies: ["Old", "Team"] };
+  const boardKey = "SF:Manager:2:Public:60";
+  await db.runTransaction(async (transaction) => {
+    transaction.set(
+      db
+        .collection("coopScoreBoardsV2")
+        .doc(boardKey)
+        .collection("scores")
+        .doc(actor.account),
+      existing,
+    );
+  });
+  const scores = createCoopScores(db);
+  const submission = { ...board, ...match, score: 50, companies };
+  await scores("scores/submit", actor, submission);
+  await scores("scores/submit", actor, submission);
+  assert.deepEqual(await scores("scores/read", actor, board), [existing]);
 });
 test("rejects nonhosts, unfinished games, invalid and inconsistent submissions", async () => {
   const companies = ["North", "Bay"];
@@ -97,29 +87,7 @@ test("rejects nonhosts, unfinished games, invalid and inconsistent submissions",
   assert.deepEqual(await scores("scores/read", {}, board), []);
 });
 
-test("overlapping wins from two rooms keep the same host's best score", async () => {
-  const companies = ["North", "Bay"];
-  const rooms = new Map([
-    ["first", confirmed("host", 70, companies)],
-    ["second", confirmed("host", 10, companies)],
-  ]);
-  const scores = createCoopScores(scoreStore(rooms));
-  const actor = { account: "host", binding: "binding" };
-  const submit = (roomId, score) =>
-    scores("scores/submit", actor, {
-      ...board,
-      ...match,
-      roomId,
-      score,
-      companies,
-    });
-  await Promise.all([submit("first", 70), submit("second", 10)]);
-  assert.deepEqual(await scores("scores/read", actor, board), [
-    { score: 70, companies },
-  ]);
-});
-
-test("an expired lease cannot publish, and renewal allows a retry", async (t) => {
+test("an expired lease cannot submit, and a renewed client can finish normally", async (t) => {
   t.mock.timers.enable({ apis: ["Date"], now: 1000 });
   const companies = ["North", "Bay"];
   const room = confirmed("host", 70, companies);
@@ -137,7 +105,5 @@ test("an expired lease cannot publish, and renewal allows a retry", async (t) =>
   assert.deepEqual(await scores("scores/read", actor, board), []);
   room.leaseUntil = Date.now() + 1;
   await submit();
-  assert.deepEqual(await scores("scores/read", actor, board), [
-    { companies, score: 70 },
-  ]);
+  assert.deepEqual(await scores("scores/read", actor, board), []);
 });

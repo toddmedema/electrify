@@ -1,3 +1,4 @@
+import { DEFAULT_CUSTOM_SCENARIO } from "../../data/Scenarios";
 import UtilityLogoPicker from "../base/UtilityLogoPicker";
 import { currencyForLocation } from "../../helpers/Currency";
 import { COOP_CUSTOM_FACILITY_LIMIT } from "../../Constants";
@@ -40,8 +41,6 @@ import { InfoIcon } from "@phosphor-icons/react/dist/csr/Info";
 import { PlayCircleIcon } from "@phosphor-icons/react/dist/csr/PlayCircle";
 import LocationPicker from "../base/LocationPicker";
 import CouchLocationPicker from "../../couch/LocationPicker";
-import CoopLeaderboard from "../../multiplayer/LeaderboardTable";
-import { coopScoreBoard } from "../../multiplayer/Leaderboard";
 import { useOfflineWeather } from "../base/useOfflineWeather";
 import ConceptIcon from "../base/ConceptIcon";
 import InfoDialog from "../base/InfoDialog";
@@ -303,32 +302,61 @@ function facilitiesForStartingCustomers(
   );
 }
 
+function standardCoopSetup(location: ReturnType<typeof getScenarioLocation>) {
+  const defaults = DEFAULT_CUSTOM_SCENARIO;
+  return prepareCustomSetup(
+    withRegionalStartingFleet({
+      ...defaults,
+      locationId: location?.id ?? defaults.locationId,
+      location,
+      startingCustomers: getStartingCustomers(
+        location ?? getScenarioLocation(defaults),
+      ),
+    }),
+  );
+}
+
 export default function CustomGame(props: Props): React.JSX.Element {
   const { game, onBack, onDelta, onStart } = props;
   const [utilityLogo, setLogo] = React.useState<GameType["utilityLogo"]>();
   const [utilityColor, setColor] = React.useState<GameType["utilityColor"]>();
   const units = useUnits();
   const local = !!props.coop?.local;
-  // Local co-op and online share the simplified setup: the fiddly numbers (seed, customers,
-  // cash) are hidden and the fleet defaults to the regional mix. Only the couch chrome - the
-  // location picker, the roster bar and the page wrapper - is keyed to local alone.
+  // Online and couch share the two setup modes. Location and difficulty stay
+  // available in both; the selected mode controls which rules are editable.
   const coop = !!props.coop;
   const host = props.coop?.role === "host";
   const [remembered] = React.useState(() =>
     host ? readSetupPreferences(local) : undefined,
   );
+  // Older remembered settings describe an editable game. Keep them as a Custom draft.
+  const [editingRules, setEditingRules] = React.useState(
+    () =>
+      host &&
+      (remembered?.customSetup ??
+        (!!remembered || props.scenario.coopSetupMode === "custom")),
+  );
+  const customDraft = React.useRef(remembered?.customDraft);
+  const guest = props.coop?.role === "guest";
+  const customRules =
+    !coop ||
+    (guest ? props.scenario.coopSetupMode !== "standard" : editingRules);
   const [scenario, setScenario] = React.useState<ScenarioType>(() =>
-    prepareCustomSetup(
-      remembered?.scenario ??
-        (local
-          ? withRegionalStartingFleet({
-              ...props.scenario,
-              startingCustomers: getStartingCustomers(
-                getScenarioLocation(props.scenario),
-              ),
-            })
-          : props.scenario),
-    ),
+    host && !editingRules
+      ? standardCoopSetup(
+          getScenarioLocation(remembered?.scenario ?? props.scenario),
+        )
+      : prepareCustomSetup(
+          remembered?.scenario ??
+            (local
+              ? withRegionalStartingFleet({
+                  ...props.scenario,
+                  startingCustomers: getStartingCustomers(
+                    getScenarioLocation(props.scenario),
+                  ),
+                })
+              : props.scenario),
+        ),
   );
   const scenarioCurrency = currencyForLocation(
     getScenarioLocation(scenario),
@@ -355,26 +383,28 @@ export default function CustomGame(props: Props): React.JSX.Element {
     return `starting-facility-${key}`;
   };
   const previewSeed = React.useRef(scenario.seed ?? newSeed());
-  const guest = props.coop?.role === "guest";
   const [buildOwnGrid, setStartingGrid] = React.useState(
     remembered?.buildStartingGrid ?? true,
   );
   const buildStartingGrid = guest
     ? !!props.coop?.buildStartingGrid
-    : coop && buildOwnGrid;
+    : coop && (!customRules || buildOwnGrid);
   React.useEffect(() => {
     if (host)
       rememberSetup(local, {
         scenario,
         buildStartingGrid,
         difficulty: game.difficulty,
+        customSetup: editingRules,
+        customDraft: customDraft.current,
       });
-  }, [host, local, scenario, buildStartingGrid, game.difficulty]);
+  }, [host, local, scenario, buildStartingGrid, game.difficulty, editingRules]);
   const atCoopFacilityLimit =
     host && scenario.facilities.length >= COOP_CUSTOM_FACILITY_LIMIT;
   const overCoopFacilityLimit =
     host && scenario.facilities.length > COOP_CUSTOM_FACILITY_LIMIT;
   const coopFacilityLimitNoticeId = React.useId();
+  const setupModeDescriptionId = React.useId();
   // The starting fleet is the local grid's blend, sized to the customers it serves. It is made
   // again whenever the location, era or customers change, until the player builds their own.
   const [fleetAttempt, setFleetAttempt] = React.useState(0);
@@ -512,16 +542,6 @@ export default function CustomGame(props: Props): React.JSX.Element {
   const weatherUnavailable = !!current && !!isLocationUnavailable?.(current);
   const players = props.coop?.players;
   const gridCount = Math.max(2, players?.length ?? 0);
-  const scoreBoard =
-    coop && coopScoreBoard(scenario, game.difficulty, gridCount);
-  const leaderboard = scoreBoard && current && (
-    <CoopLeaderboard
-      key={JSON.stringify(scoreBoard)}
-      board={scoreBoard}
-      locationName={current.name}
-      local={local}
-    />
-  );
   const plannedLocations = React.useMemo(
     () =>
       coop && !guest
@@ -565,7 +585,9 @@ export default function CustomGame(props: Props): React.JSX.Element {
 
   const forecastInvalid = unavailable.length > 0 || !!hydroSetup.error;
   const facilitiesHidden =
-    local || (buildStartingGrid && !forecastInvalid && !overCoopFacilityLimit);
+    (coop && !customRules) ||
+    local ||
+    (buildStartingGrid && !forecastInvalid && !overCoopFacilityLimit);
   React.useLayoutEffect(() => {
     const pending = focusAfterRemoval.current;
     if (!pending) return;
@@ -622,9 +644,21 @@ export default function CustomGame(props: Props): React.JSX.Element {
     overCoopFacilityLimit ||
     (local && !scenario.facilities.length);
   const startDisabled = setupBlocked || regionBlocked;
+  const currentSetup = React.useMemo(
+    () => ({
+      ...scenario,
+      ...(coop && {
+        coopSetupMode: customRules
+          ? ("custom" as const)
+          : ("standard" as const),
+      }),
+      seed: scenario.seed ?? previewSeed.current,
+    }),
+    [scenario, coop, customRules],
+  );
   const startGame = () => {
     if (guest || startDisabled) return;
-    const setup = { ...scenario, seed: scenario.seed ?? previewSeed.current };
+    const setup = currentSetup;
     if (!coop && (utilityLogo || utilityColor))
       onStart(setup, undefined, { utilityLogo, utilityColor });
     else if (buildStartingGrid) onStart(setup, true);
@@ -638,7 +672,7 @@ export default function CustomGame(props: Props): React.JSX.Element {
       onScenarioChange?.(
         setupBlocked || fleetStale || (coop && citiesLoading)
           ? undefined
-          : { ...scenario, seed: scenario.seed ?? previewSeed.current },
+          : currentSetup,
         ...(buildStartingGrid ? [true] : []),
       );
   }, [
@@ -648,7 +682,7 @@ export default function CustomGame(props: Props): React.JSX.Element {
     setupBlocked,
     coop,
     citiesLoading,
-    scenario,
+    currentSetup,
     onScenarioChange,
   ]);
   const forecast = useWorkerRequest(
@@ -872,6 +906,60 @@ export default function CustomGame(props: Props): React.JSX.Element {
       </Typography>
     );
 
+  const changeSetupMode = (mode: "standard" | "custom") => {
+    if (guest || (mode === "custom") === editingRules) return;
+    if (editingRules) {
+      customDraft.current = { scenario, buildStartingGrid: buildOwnGrid };
+      setScenario(standardCoopSetup(getScenarioLocation(scenario)));
+    } else {
+      const rememberedDraft = customDraft.current;
+      setScenario(rememberedDraft?.scenario ?? scenario);
+      setStartingGrid(rememberedDraft?.buildStartingGrid ?? true);
+    }
+    setFleetStale(
+      mode === "standard" ||
+        (customDraft.current?.scenario ?? scenario).startingFleetSource ===
+          "regional",
+    );
+    setEditingRules(mode === "custom");
+  };
+  const setupMode = coop && (
+    <div className="coopSetupMode">
+      {guest ? (
+        <Typography component="p">
+          {customRules ? "Custom setup" : "Standard setup"}
+        </Typography>
+      ) : (
+        <ToggleButtonGroup
+          exclusive
+          value={customRules ? "custom" : "standard"}
+          aria-label="Setup mode"
+          aria-describedby={setupModeDescriptionId}
+          disabled={props.coop?.starting}
+          onChange={(_event, mode) => {
+            if (mode === "standard" || mode === "custom") changeSetupMode(mode);
+          }}
+        >
+          <ToggleButton value="standard">Standard</ToggleButton>
+          <ToggleButton value="custom">Custom</ToggleButton>
+        </ToggleButtonGroup>
+      )}
+      <Typography
+        id={setupModeDescriptionId}
+        component="p"
+        variant="body2"
+        color="textSecondary"
+      >
+        {customRules
+          ? guest
+            ? "The host chooses the starting grid and rules."
+            : "Choose your starting grid and rules."
+          : `Build your own grid. ${DEFAULT_CUSTOM_SCENARIO.startingYear} · ${DEFAULT_CUSTOM_SCENARIO.durationMonths / 12} years · Investor-owned · No carbon fee.`}{" "}
+        Co-op has no leaderboards.
+      </Typography>
+    </div>
+  );
+
   const startAction = props.coop ? (
     <CoopStartButton
       coop={props.coop}
@@ -951,6 +1039,7 @@ export default function CustomGame(props: Props): React.JSX.Element {
                   onColor={(color) => setColor(color ?? undefined)}
                 />
               )}
+              {setupMode}
               <Table size="small" id="gameSetupTable">
                 <TableBody>
                   {local && (
@@ -1002,7 +1091,7 @@ export default function CustomGame(props: Props): React.JSX.Element {
                       </Typography>
                     </TableCell>
                   </TableRow>
-                  <TableRow>
+                  <TableRow hidden={!customRules}>
                     <TableCell>Start year</TableCell>
                     <TableCell>
                       <Select
@@ -1024,7 +1113,7 @@ export default function CustomGame(props: Props): React.JSX.Element {
                       </Select>
                     </TableCell>
                   </TableRow>
-                  <TableRow>
+                  <TableRow hidden={!customRules}>
                     <TableCell>Duration</TableCell>
                     <TableCell>
                       <Select
@@ -1053,7 +1142,7 @@ export default function CustomGame(props: Props): React.JSX.Element {
                       </Select>
                     </TableCell>
                   </TableRow>
-                  <TableRow>
+                  <TableRow hidden={!customRules}>
                     <TableCell>
                       <span className="customSetupLabel">
                         Ownership
@@ -1114,7 +1203,7 @@ export default function CustomGame(props: Props): React.JSX.Element {
                       </Select>
                     </TableCell>
                   </TableRow>
-                  <TableRow>
+                  <TableRow hidden={!customRules}>
                     <TableCell>
                       <span className="customSetupLabel">
                         Carbon fee
@@ -1200,7 +1289,7 @@ export default function CustomGame(props: Props): React.JSX.Element {
                       </div>
                     </TableCell>
                   </TableRow>
-                  {coop && (
+                  {coop && customRules && (
                     <TableRow>
                       <TableCell>Starting grid</TableCell>
                       <TableCell>
@@ -1520,7 +1609,7 @@ export default function CustomGame(props: Props): React.JSX.Element {
             <div className="customSetupActions couchSetupActions">
               <Typography role="alert">
                 Couldn’t prepare the starting grid. Try again or choose a
-                different location or year.
+                different location{customRules ? " or year." : "."}
               </Typography>
               <Button
                 onClick={() => {
@@ -1539,7 +1628,6 @@ export default function CustomGame(props: Props): React.JSX.Element {
         ) : null}
       </>
 
-      {!local && leaderboard}
       <VictoryConditionsDialog
         open={victoryDialogOpen}
         onClose={() => setVictoryDialogOpen(false)}
@@ -1560,21 +1648,20 @@ export default function CustomGame(props: Props): React.JSX.Element {
     </div>
   );
 
-  if (local)
-    return (
-      <>
-        {editor}
-        {!loadingSetup && leaderboard}
-      </>
-    );
+  if (local) return editor;
   return (
     <ScreenPage
       id="listCard"
-      title="Custom setup"
+      title={coop ? "Co-op setup" : "Custom setup"}
       onBack={onBack}
       trailing={<SetupHeaderActions coop={props.coop} />}
     >
       <CoopBrowseBar coop={props.coop} firstYear={firstYear} />
+      {!coop && (
+        <Typography className="soloCustomNotice" variant="body2">
+          Set your own rules. No leaderboard.
+        </Typography>
+      )}
       {editor}
       {props.coop && !loadingSetup && (
         <div className="coopSetupStart">{startAction}</div>

@@ -1108,9 +1108,7 @@ for (const theme of ["dark"] as const) {
     }, theme);
     await page.goto("/");
     await page.getByRole("button", { name: "Play", exact: true }).click();
-    await page
-      .getByRole("button", { name: "View Custom Game details" })
-      .click();
+    await page.getByRole("button", { name: "Set up a custom game" }).click();
     const year = page.getByRole("combobox", { name: "Starting year" });
     await year.click();
     await page.getByRole("option", { name: "2030", exact: true }).click();

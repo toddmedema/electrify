@@ -75,7 +75,7 @@ test("an active run stays paused while browsing and cancelling a challenge", asy
   expect((await savedGame(page)).date.minute).toBe(before.date.minute);
   expect((await savedGame(page)).speed).toBe("PAUSED");
   await page
-    .getByRole("button", { name: "View Custom Game details", exact: true })
+    .getByRole("button", { name: "Set up a custom game", exact: true })
     .click();
   await expect(
     page.getByRole("heading", { name: "Custom setup", exact: true }),

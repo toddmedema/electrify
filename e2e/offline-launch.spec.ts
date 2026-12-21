@@ -133,7 +133,7 @@ test("installed play preloads official weather and enables custom cities after s
     .toBe(true);
 
   await page.getByRole("button", { name: "Play", exact: true }).click();
-  await page.getByRole("button", { name: "View Custom Game details" }).click();
+  await page.getByRole("button", { name: "Set up a custom game" }).click();
   const weatherSearch = page.getByRole("combobox", {
     name: "Search playable cities",
   });

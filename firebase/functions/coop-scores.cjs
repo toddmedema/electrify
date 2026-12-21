@@ -26,7 +26,7 @@ function boardId(body) {
   return `${locationId}:${difficulty}:${playerCount}:${ownership}:${durationMonths}`;
 }
 
-/** A confirmed host checkpoint supplies the score. A retry cannot add a second row. */
+/** Keep legacy reads and acknowledge valid older clients without writing unranked results. */
 function createCoopScores(db) {
   return async (operation, actor, body) => {
     if (operation === "scores/read") {
@@ -54,11 +54,6 @@ function createCoopScores(db) {
         companies.length === body.playerCount &&
         companies.every((name) => text(name, 80) && name.trim()),
     );
-    const entry = db
-      .collection("coopScoreBoardsV2")
-      .doc(id)
-      .collection("scores")
-      .doc(actor.account);
     await db.runTransaction(async (transaction) => {
       const snapshot = await transaction.get(
         db.collection("coopRooms").doc(body.roomId),
@@ -88,12 +83,6 @@ function createCoopScores(db) {
         409,
         "unconfirmed_score",
       );
-      const previous = await transaction.get(entry);
-      if (!previous.exists || score > previous.data().score)
-        transaction.set(entry, {
-          score: result.score,
-          companies: result.companies,
-        });
     });
     return {};
   };

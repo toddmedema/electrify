@@ -106,6 +106,9 @@ for (const theme of ["dark"] as const) {
       .getByRole("heading", { level: 2 })
       .allTextContents();
     expect(headings.slice(0, 2)).toEqual(["Campaign", "Challenges"]);
+    await expect(
+      page.getByRole("button", { name: "Set up a custom game" }),
+    ).toBeVisible();
     expect(headings.indexOf("Campaign")).toBeLessThan(
       headings.indexOf("Challenges"),
     );

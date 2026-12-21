@@ -6896,3 +6896,19 @@ html[data-touch-input="true"]:not([data-controller-input="true"])
     --utility-logo-option-size: 52px;
   }
 }
+
+.coopSetupMode {
+  display: grid;
+  justify-items: start;
+  gap: 8px;
+  padding-block: 8px;
+
+  .MuiToggleButton-root {
+    min-block-size: 44px;
+    white-space: normal;
+  }
+}
+
+.soloCustomNotice {
+  padding-inline: 16px;
+}

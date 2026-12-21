@@ -47,7 +47,7 @@ describe("NewGame", () => {
       screen
         .getAllByRole("heading", { level: 2 })
         .map((heading) => heading.textContent),
-    ).toEqual(["Campaign", "Challenges", "Custom game"]);
+    ).toEqual(["Campaign", "Challenges"]);
     fireEvent.click(
       screen.getByRole("button", { name: "View legacy campaign" }),
     );
