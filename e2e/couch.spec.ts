@@ -2776,7 +2776,7 @@ test("TV couch player toolbars match named warning captions after a plant pause"
     "Physical split-screen caption sizing in both palettes",
   );
   const couch = await createCouchFixture(context, page, { embedded: true });
-  await startCouch(page, couch);
+  await startCouch(page, couch, { seed: 314159 });
   const seat = couch.seats.get("local-p1")!.page;
   await seat.getByRole("button", { name: "Fleet", exact: true }).click();
   await seat.getByRole("button", { name: "Inspect Coal", exact: true }).click();
