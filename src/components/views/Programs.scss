@@ -1,3 +1,5 @@
+@use "../../surfaces";
+
 .customerProgramsEmbedded {
   display: flex;
   flex: 1 1 auto;
@@ -54,10 +56,16 @@
     gap: 12px;
 
     // Paint into the gutter without changing column alignment or scroll width.
-    background: var(--bg-raised);
-    box-shadow:
-      -8px 0 var(--bg-raised),
-      8px 0 var(--bg-raised);
+    position: relative;
+    isolation: isolate;
+
+    &::before {
+      @include surfaces.recessed;
+      content: "";
+      position: absolute;
+      inset: 0 -8px;
+      z-index: -1;
+    }
 
     &:not(:has(.insightsRateMetricCustomers)) > :last-child {
       text-align: right;

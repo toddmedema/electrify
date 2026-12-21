@@ -384,7 +384,7 @@ export default class ScenarioLeaderboard extends React.Component<Props, State> {
                 </TableRow>
               )}
               {myTopScore && (
-                <TableRow sx={{ fontWeight: 600, bgcolor: "action.selected" }}>
+                <TableRow className="personalScore">
                   <TableCell className="rank" />
                   <TableCell>Your best</TableCell>
                   <TableCell align="right">
@@ -426,14 +426,7 @@ export default class ScenarioLeaderboard extends React.Component<Props, State> {
                   return (
                     <TableRow
                       key={i}
-                      sx={
-                        mine
-                          ? {
-                              fontWeight: 600,
-                              bgcolor: "action.selected",
-                            }
-                          : undefined
-                      }
+                      className={mine ? "personalScore" : undefined}
                     >
                       <TableCell className="rank">{i + 1}</TableCell>
                       {/* Scores set before display names existed carry no name */}
