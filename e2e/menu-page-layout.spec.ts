@@ -183,6 +183,9 @@ test.describe(() => {
         }),
       ).not.toBeDisabled();
       if (screenshots && testInfo.project.name === "desktop-chromium") {
+        await page
+          .getByRole("checkbox", { name: "Custom starting facilities" })
+          .check();
         await expect(page.locator(".customSetupOutlook-ready")).toBeVisible({
           timeout: 60000,
         });

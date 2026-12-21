@@ -153,20 +153,28 @@ for (const theme of ["dark"] as const) {
       }),
     ).toBeVisible();
     await expect(page.locator('[class*="-exit-active"]')).toHaveCount(0);
-    const logo = await page
-      .getByRole("combobox", { name: /Company logo/ })
-      .boundingBox();
+    const pickers = (await page.locator(".utilityPickers").boundingBox())!;
+    const logo = (await page
+      .getByRole("combobox", { name: /^Logo:/ })
+      .boundingBox())!;
+    const color = (await page
+      .getByRole("combobox", { name: /^Color:/ })
+      .boundingBox())!;
+    expect(logo.width).toBeCloseTo(color.width, 0);
+    expect(logo.y).toBeCloseTo(color.y, 0);
+    expect(logo.x).toBeCloseTo(pickers.x, 0);
+    expect(color.x + color.width).toBeCloseTo(pickers.x + pickers.width, 0);
     const start = await page
       .getByRole("button", { name: "Start campaign", exact: true })
       .boundingBox();
-    for (const box of [logo!, start!]) {
+    for (const box of [pickers, start!]) {
       expect(
         Math.abs(
           box.x + box.width / 2 - (catalogColumn!.x + catalogColumn!.width / 2),
         ),
       ).toBeLessThanOrEqual(1);
     }
-    expect(start!.y).toBeGreaterThanOrEqual(logo!.y + logo!.height);
+    expect(start!.y).toBeGreaterThanOrEqual(pickers.y + pickers.height);
     expect(start!.y + start!.height).toBeLessThanOrEqual(
       (await page.getByText("Your CEO terms").boundingBox())!.y,
     );

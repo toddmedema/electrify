@@ -205,6 +205,9 @@ test("swiping either way on a linked notification dismisses one card @phone @min
     // touch target before sending the gesture at fixed screen coordinates.
     await link.tap({ trial: true });
     const before = await link.innerText();
+    // The header can resize after the clock resumes. Wait for the link to
+    // settle before sending touch events at fixed screen coordinates.
+    await link.tap({ trial: true });
     const box = (await link.boundingBox())!;
     const x = box.x + box.width / 2;
     const y = box.y + box.height / 2;

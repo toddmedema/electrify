@@ -1109,32 +1109,42 @@ test("company logo selection and keyboard focus remain clear in dark mode @phone
 }) => {
   await page.addInitScript(() => localStorage.setItem("theme", "dark"));
   await page.goto("/?scenario=116");
-  const picker = page.getByRole("combobox", { name: /Company logo/ });
+  const picker = page.getByRole("combobox", { name: /Logo/ });
   await picker.click();
   await page.getByRole("option", { name: "Sunburst", exact: true }).click();
-  await expect(picker).toHaveAccessibleName("Company logo: Sunburst");
-  const color = page.getByRole("combobox", { name: /Player color/ });
-  await expect(color).toHaveText("Auto");
+  await expect(picker).toHaveAccessibleName("Logo: Sunburst");
+  const color = page.getByRole("combobox", { name: /Color/ });
+  await expect(color).toHaveAccessibleName("Color: Random");
+  await expect(color.locator(".utilityColorSwatch")).toHaveCount(0);
   const logoBox = (await picker.boundingBox())!;
   const colorBox = (await color.boundingBox())!;
   expect(colorBox.x).toBeGreaterThanOrEqual(logoBox.x + logoBox.width);
+  expect(colorBox.width).toBeCloseTo(logoBox.width, 0);
   expect(colorBox.y).toBeCloseTo(logoBox.y, 0);
+  if (page.viewportSize()!.width < 600) {
+    const row = (await page.locator(".scenarioStartControls").boundingBox())!;
+    expect(logoBox.x).toBeCloseTo(row.x, 0);
+    expect(colorBox.x + colorBox.width).toBeCloseTo(row.x + row.width, 0);
+  }
   expect(colorBox.x + colorBox.width).toBeLessThanOrEqual(
     page.viewportSize()!.width,
   );
+  const expectCenteredColor = async (selector: string) => {
+    await expect(color).toHaveText("");
+    const icon = color.locator(selector);
+    await expect(icon).toBeVisible();
+    const box = (await icon.boundingBox())!;
+    const field = (await color.boundingBox())!;
+    expect(box.x + box.width / 2).toBeCloseTo(field.x + field.width / 2, 0);
+    expect(box.y + box.height / 2).toBeCloseTo(field.y + field.height / 2, 0);
+  };
+  await expectCenteredColor(".utilityLogoIcon");
   await color.click();
-  await page.getByRole("option", { name: "Uranium" }).click();
-  await expect(color).toHaveAccessibleName("Player color: Uranium");
-  await expect(color).toHaveText("Uranium");
-  const value = color.locator(".utilityColorValue");
-  await expect(value).toBeVisible();
-  const valueBox = (await value.boundingBox())!;
-  const arrow = (await color
-    .locator("..")
-    .locator(".MuiSelect-icon")
-    .boundingBox())!;
-  expect(valueBox.x + valueBox.width).toBeLessThanOrEqual(arrow.x);
-  await expect(picker).toHaveAccessibleName("Company logo: Sunburst");
+  await expect(page.getByText("Random", { exact: true })).toBeVisible();
+  await page.getByText("Uranium", { exact: true }).click();
+  await expect(color).toHaveAccessibleName("Color: Uranium");
+  await expectCenteredColor(".utilityColorSwatch");
+  await expect(picker).toHaveAccessibleName("Logo: Sunburst");
   await reviewScreenshot(page.locator(".utilityPickers"), {
     path: test.info().outputPath("company-logo-selected-dark.png"),
     animations: "disabled",
@@ -1162,8 +1172,8 @@ test("a city name stays centered with its company logo overlapping the left edge
   page,
 }) => {
   await page.goto("/?scenario=116");
-  const picker = page.getByRole("combobox", { name: /Company logo/ });
-  await expect(picker).toHaveAccessibleName("Company logo: Random");
+  const picker = page.getByRole("combobox", { name: /Logo/ });
+  await expect(picker).toHaveAccessibleName("Logo: Random");
   await expect(picker.locator("svg.utilityLogoIcon")).toBeVisible();
   const field = (await picker.boundingBox())!;
   const icon = (await picker.locator("svg.utilityLogoIcon").boundingBox())!;
@@ -1172,7 +1182,7 @@ test("a city name stays centered with its company logo overlapping the left edge
   ).toBeLessThan(1);
   await picker.click();
   await expect(page.getByRole("option")).toHaveCount(13);
-  const logoGrid = page.getByRole("listbox", { name: "Company logo" });
+  const logoGrid = page.getByRole("listbox", { name: "Logo" });
   await expect(logoGrid).toHaveCSS("display", "grid");
   expect(
     await logoGrid.evaluate(
@@ -1216,14 +1226,14 @@ test("a city name stays centered with its company logo overlapping the left edge
     scale: "css",
   });
   await option("Sunburst").click();
-  await expect(picker).toHaveAccessibleName("Company logo: Sunburst");
+  await expect(picker).toHaveAccessibleName("Logo: Sunburst");
   await picker.focus();
   await page.keyboard.press("p");
   await page.keyboard.press("y");
-  await expect(picker).toHaveAccessibleName("Company logo: Pylon");
+  await expect(picker).toHaveAccessibleName("Logo: Pylon");
   await picker.click();
   await option("Sunburst").click();
-  await expect(picker).toHaveAccessibleName("Company logo: Sunburst");
+  await expect(picker).toHaveAccessibleName("Logo: Sunburst");
   await page.getByRole("button", { name: "Start game", exact: true }).click();
 
   const map = tutorialMap(page);

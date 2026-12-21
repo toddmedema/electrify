@@ -6,6 +6,7 @@ import {
   render,
   screen,
   waitFor,
+  within,
 } from "@testing-library/react";
 import { DEFAULT_CUSTOM_SCENARIO, SCENARIOS } from "../../data/Scenarios";
 import { initCities } from "../../data/Cities";
@@ -111,6 +112,12 @@ function setupControl(
   return control;
 }
 
+function toggleCustomFacilities() {
+  fireEvent.click(
+    screen.getByRole("checkbox", { name: "Custom starting facilities" }),
+  );
+}
+
 function setupCombobox(name: string) {
   return setupControl(screen.getByLabelText(name), "combobox", name);
 }
@@ -128,6 +135,7 @@ it("opens after economic data is loaded and names every setup control", () => {
       onStart={jest.fn()}
     />,
   );
+  toggleCustomFacilities();
 
   expect(
     screen.getByRole("heading", { name: "Custom setup" }),
@@ -155,6 +163,26 @@ it("opens after economic data is loaded and names every setup control", () => {
   expect(
     screen.queryByText("Same seed, same weather and fuel prices."),
   ).not.toBeInTheDocument();
+});
+
+it("compares customer choice and scoring in ownership help", () => {
+  render(
+    <CustomGame
+      game={createGame({ scenarioId: 100 })}
+      scenario={SIZED}
+      onBack={jest.fn()}
+      onDelta={jest.fn()}
+      onStart={jest.fn()}
+    />,
+  );
+  fireEvent.click(
+    screen.getByRole("button", { name: "Compare ownership types" }),
+  );
+  const dialog = screen.getByRole("dialog", { name: "Ownership" });
+  expect(dialog).toHaveTextContent(/net worth/);
+  expect(dialog).toHaveTextContent(/can’t switch/);
+  expect(dialog).toHaveTextContent(/average rate/);
+  expect(within(dialog).queryByRole("table")).toBeNull();
 });
 
 it("hides the fiddly numbers (seed, customers, cash) for co-op, keeping the core choices", () => {
@@ -286,6 +314,7 @@ it("shows an accessible Year 1 outlook and starts with its preview seed", () => 
       onStart={onStart}
     />,
   );
+  toggleCustomFacilities();
 
   expect(
     screen.getByRole("region", { name: "Year 1 outlook" }),
@@ -323,6 +352,7 @@ it("keeps Play available when the optional outlook fails", () => {
       onStart={jest.fn()}
     />,
   );
+  toggleCustomFacilities();
 
   act(() => jest.advanceTimersByTime(250));
   act(() =>
@@ -345,6 +375,7 @@ it("starts a managed fleet with biomass below the manual picker minimum", () => 
       onStart={onStart}
     />,
   );
+  toggleCustomFacilities();
 
   answerFleet([{ name: "Biomass", fuel: "Biomass", peakW: 1_000_000 }]);
   expect(screen.getByRole("button", { name: "Remove Biomass" })).toBeVisible();
@@ -393,6 +424,7 @@ it.each(["startup", "postMessage"])(
         onStart={onStart}
       />,
     );
+    toggleCustomFacilities();
 
     act(() => jest.advanceTimersByTime(250));
     expect(screen.getByText("Year 1 outlook unavailable.")).toBeInTheDocument();
@@ -448,6 +480,7 @@ it.each<[number, string]>([
         onStart={jest.fn()}
       />,
     );
+    toggleCustomFacilities();
 
     act(() => jest.advanceTimersByTime(250));
     const firstRequest = (worker.postMessage as jest.Mock).mock.calls[0][0];
@@ -496,6 +529,7 @@ it("does not forecast a facility that is unavailable in the selected year", () =
       onStart={jest.fn()}
     />,
   );
+  toggleCustomFacilities();
 
   expect(
     screen.getByText("Fix the facility issue to calculate an outlook."),
@@ -519,6 +553,7 @@ it("blocks a retained facility when its capacity exceeds the selected year's lim
       onStart={onStart}
     />,
   );
+  toggleCustomFacilities();
 
   const start = screen.getByRole("button", { name: /^Start$/ });
   expect(start).toBeEnabled();
@@ -774,6 +809,13 @@ it("sizes a starting grid for the setup it opens with", () => {
     />,
   );
 
+  const customize = screen.getByRole("checkbox", {
+    name: "Custom starting facilities",
+  });
+  expect(customize).not.toBeChecked();
+  expect(screen.queryByRole("region", { name: "Year 1 outlook" })).toBeNull();
+  expect(screen.queryByRole("combobox", { name: "Facility type" })).toBeNull();
+  fireEvent.click(customize);
   // Nothing is forecast or started until the grid it would forecast has been sized.
   expect(
     screen.getByText("Sizing the starting grid to local demand…"),
@@ -897,6 +939,7 @@ it("sizes the grid again when its customers, era or place change", () => {
       onStart={jest.fn()}
     />,
   );
+  toggleCustomFacilities();
   expect(fleetWorker.postMessage).not.toHaveBeenCalled();
   answerFleet();
 
@@ -952,6 +995,7 @@ it.each([
         onStart={onStart}
       />,
     );
+    toggleCustomFacilities();
     act(() => jest.advanceTimersByTime(300));
     expect(mockCreateFleetWorker).not.toHaveBeenCalled();
     expect(
@@ -977,6 +1021,7 @@ it("preserves a manually edited fleet until the player requests the regional ble
       onStart={jest.fn()}
     />,
   );
+  toggleCustomFacilities();
   act(() => jest.advanceTimersByTime(1000));
   expect(fleetWorker.postMessage).not.toHaveBeenCalled();
 
@@ -1015,6 +1060,42 @@ it("preserves a manually edited fleet until the player requests the regional ble
   ).toBeInTheDocument();
 });
 
+it("restores the regional blend before starting when customization is turned off", () => {
+  jest.useFakeTimers();
+  const onStart = jest.fn();
+  render(
+    <CustomGame
+      game={createGame({ scenarioId: 100 })}
+      scenario={{ ...SIZED, startingFleetSource: "regional" }}
+      onBack={jest.fn()}
+      onDelta={jest.fn()}
+      onStart={onStart}
+    />,
+  );
+  answerFleet();
+  expect(mockCreateForecastWorker).not.toHaveBeenCalled();
+  toggleCustomFacilities();
+  fireEvent.click(
+    screen.getByRole("button", { name: "Remove Natural Gas CC" }),
+  );
+  // A different seed requires fresh sizing instead of the cached regional result.
+  fireEvent.change(screen.getByRole("textbox", { name: "Seed" }), {
+    target: { value: "721" },
+  });
+  toggleCustomFacilities();
+  expect(screen.queryByRole("region", { name: "Facilities" })).toBeNull();
+  const start = screen.getByRole("button", { name: "Start" });
+  expect(start).toBeDisabled();
+  answerFleet();
+  fireEvent.click(start);
+  expect(onStart).toHaveBeenCalledWith(
+    expect.objectContaining({
+      startingFleetSource: "regional",
+      facilities: SIZED.facilities,
+    }),
+  );
+});
+
 it("keeps the fleet and Play available when sizing fails", () => {
   jest.useFakeTimers();
   const onStart = jest.fn();
@@ -1027,6 +1108,7 @@ it("keeps the fleet and Play available when sizing fails", () => {
       onStart={onStart}
     />,
   );
+  toggleCustomFacilities();
   act(() => jest.advanceTimersByTime(250));
   const request = (fleetWorker.postMessage as jest.Mock).mock.calls[0][0];
   act(() => {
@@ -1143,6 +1225,7 @@ it("offers researched Hydro maxima below 100MW and rejects oversized starting fl
       onStart={onStart}
     />,
   );
+  toggleCustomFacilities();
   fireEvent.mouseDown(setupCombobox("Facility type"));
   fireEvent.click(screen.getByRole("option", { name: "Hydro" }));
   fireEvent.mouseDown(setupCombobox("Facility size"));
@@ -1178,6 +1261,7 @@ it("offers researched Hydro maxima below 100MW and rejects oversized starting fl
       onStart={onStart}
     />,
   );
+  toggleCustomFacilities();
   expect(screen.getByRole("alert")).toHaveTextContent(
     "Choose a smaller plant or another location",
   );
