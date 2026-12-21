@@ -64,6 +64,7 @@ it("carries concurrent financed projects across a calendar boundary", () => {
   const opening = read();
   let previous = opening;
   for (const month of [0, 1, 1]) {
+    const priorInterest = currentTick(game)!.expensesInterest;
     tickState(game);
     expect(game.monthlyHistory).toHaveLength(month);
     const next = read();
@@ -72,6 +73,12 @@ it("carries concurrent financed projects across a calendar boundary", () => {
       expect(next[key]).toBeLessThan(previous[key]);
     }
     if (game.date.minute === TICKS_PER_MONTH * TICK_MINUTES) {
+      // These projects began two intervals before close. Both interest charges
+      // belong in the statement even though the intervals share a display frame.
+      expect(priorInterest).toBeGreaterThan(0);
+      expect(
+        Math.abs(game.monthlyHistory[0].expensesInterest / priorInterest - 2),
+      ).toBeLessThan(0.01);
       // Principal rises slightly as interest falls. A calendar change adds no payments.
       for (const key of [
         "batteryDebt",
