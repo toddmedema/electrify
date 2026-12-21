@@ -19,6 +19,7 @@ const {
   delivery,
   githubGitTransport,
   githubPullRequest,
+  GitHubPullUnavailableError,
   maxBundleBytes,
 } = require("./pr-repair-delivery");
 
@@ -282,6 +283,7 @@ async function dispatchRepair({
   retry,
   runId,
   log = (line) => process.stdout.write(`${line}\n`),
+  warn = log,
 }) {
   if (ping) {
     const session = await request(sessionsPath, {
@@ -459,7 +461,10 @@ async function dispatchRepair({
       runnerCheckpoint?.status === "validated" &&
       Boolean(runnerCheckpoint.commit);
     if (runnerCandidate && latest.metadata.base === base) {
-      if (!force && history.deliveryAttempt === latest.id) {
+      const alreadyAttempted =
+        history.deliveryAttempt === latest.id ||
+        history.pendingDeliveryRestore === latest.id;
+      if (!force && alreadyAttempted) {
         log(
           `#${pr}: delivery was already attempted; inspect the previous run before retrying with force.`,
         );
@@ -483,14 +488,47 @@ async function dispatchRepair({
       const attempted = await state.write(pr, history, {
         ...history,
         deliveryAttempt: latest.id,
+        pendingDeliveryRestore: undefined,
       });
-      const pushed = await deliver({
-        pr,
-        head,
-        base,
-        commit: checkpoint.commit,
-        bundle,
-      });
+      let pushed;
+      try {
+        pushed = await deliver({
+          pr,
+          head,
+          base,
+          commit: checkpoint.commit,
+          bundle,
+        });
+      } catch (error) {
+        // Delivery's PR reads are both before push. Only this typed error
+        // proves that no push was attempted. Restore the old claim so a
+        // normal wake can try again without replaying an earlier attempt.
+        if (error instanceof GitHubPullUnavailableError && !alreadyAttempted) {
+          // A ref update can succeed even if its response is lost. Keep a
+          // replay guard in the restored state until that write is confirmed.
+          let restored;
+          try {
+            restored = await state.write(pr, attempted, {
+              ...history,
+              pendingDeliveryRestore: latest.id,
+            });
+          } catch (restoreError) {
+            throw new Error(
+              `${error.message}; delivery attempt could not be restored: ${restoreError.message}`,
+              { cause: restoreError },
+            );
+          }
+          try {
+            await state.write(pr, restored, history);
+          } catch (releaseError) {
+            throw new Error(
+              `${error.message}; delivery attempt restored but guard release was not confirmed: ${releaseError.message}`,
+              { cause: releaseError },
+            );
+          }
+        }
+        throw error;
+      }
       const coveredReviews =
         history.reviewScope &&
         history.reviewScope.dispatch === latest.metadata.dispatch
@@ -575,7 +613,11 @@ async function dispatchRepair({
     if (failed.length && readCiEvidence) {
       try {
         ciEvidence = await readCiEvidence(repair);
-      } catch {
+      } catch (error) {
+        // A temporary GitHub outage is not missing evidence. Nothing is
+        // reserved yet, so defer rather than spend a limited repair attempt on
+        // a session that never sees the failing logs.
+        if (error instanceof GitHubPullUnavailableError) throw error;
         log(`#${pr}: failed CI diagnostics were unavailable.`);
       }
     }
@@ -740,6 +782,10 @@ async function dispatchRepair({
       const pr = Number.isSafeInteger(record?.pr)
         ? `#${record.pr}`
         : "Unknown PR";
+      if (error instanceof GitHubPullUnavailableError && !force) {
+        warn(`${pr}: ${error.message}; deferred until the next wake.`);
+        continue;
+      }
       errors.push(`${pr}: ${error.message}`);
     }
   }
@@ -834,6 +880,7 @@ async function main(filename, env) {
         ? { pr: Number(env.RETRY_PR), head: env.RETRY_HEAD }
         : undefined,
     runId: env.GITHUB_RUN_ID,
+    warn: (line) => process.stdout.write(`::warning::${line}\n`),
   });
 }
 
