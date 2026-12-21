@@ -2679,6 +2679,10 @@ $pane_header_height: 48px;
     overflow: hidden;
   }
 
+  table + [role="status"] {
+    margin-top: 8px;
+  }
+
   td {
     padding: 8px;
     text-align: left;
