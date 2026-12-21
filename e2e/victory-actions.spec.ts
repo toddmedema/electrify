@@ -242,6 +242,10 @@ for (const { theme, native, currentRank } of [
       "background-color",
       surface,
     );
+    await expect(dialog.locator(".victoryMetrics")).toHaveCSS(
+      "background-color",
+      surface,
+    );
     const thisRun = leaderboard.getByRole("row", { name: "This run" });
     await expect(thisRun).toHaveCSS("background-color", "rgba(0, 0, 0, 0)");
     await expect(thisRun.getByRole("cell").first()).toHaveCSS(
@@ -250,6 +254,10 @@ for (const { theme, native, currentRank } of [
     );
     if (nativeBoard) {
       await expect(leaderboard.getByRole("row")).toHaveCount(4);
+      await expect(thisRun.getByRole("cell").first()).not.toHaveCSS(
+        "box-shadow",
+        "none",
+      );
       await expect(leaderboard.getByRole("columnheader")).toHaveCount(0);
       await expect(
         leaderboard

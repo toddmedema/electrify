@@ -425,6 +425,17 @@ test("reviews a connection and project from the same tile", async ({
     "background-color",
     "rgba(0, 0, 0, 0)",
   );
+  const forecast = surface.locator(".projectImpact table");
+  await expect(forecast).not.toHaveCSS("background-color", "rgba(0, 0, 0, 0)");
+  await expect(forecast.locator("td").last()).toHaveCSS(
+    "background-color",
+    "rgba(0, 0, 0, 0)",
+  );
+  expect(
+    await forecast.evaluate(
+      (table) => table.scrollWidth - table.parentElement!.clientWidth,
+    ),
+  ).toBeLessThanOrEqual(1);
   const cash = surface.getByRole("button", { name: "Cash", exact: true });
   await expect(cash).toBeVisible();
   await expect(cash).toBeEnabled();
