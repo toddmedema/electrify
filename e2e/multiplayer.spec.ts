@@ -1352,6 +1352,26 @@ test("co-op forecasts both companies and publishes a team win to the setup high 
     await expect(
       result.getByRole("group", { name: /^Combined score .+ points$/ }),
     ).toBeVisible();
+    const rowCounts = await result
+      .locator(".coopMatchMetrics")
+      .evaluateAll((lists) =>
+        lists.map((list) => {
+          const rows = new Map<number, number>();
+          for (const metric of list.children) {
+            const top = metric.getBoundingClientRect().top;
+            rows.set(top, (rows.get(top) ?? 0) + 1);
+          }
+          return [...rows.values()];
+        }),
+      );
+    expect(rowCounts).toEqual(
+      index
+        ? [
+            [2, 2],
+            [2, 2],
+          ]
+        : [[4], [4]],
+    );
     await reviewScreenshot(result, {
       path: test
         .info()
