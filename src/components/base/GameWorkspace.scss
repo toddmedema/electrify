@@ -369,6 +369,20 @@ html:has(
 // The phone dock sits below the map, with a single edge between their surfaces.
 .gameWorkspace[data-compact-dock="true"] {
   --game-dock-clearance: 12px;
+
+  // Enlarged status rows can otherwise push an open panel underneath the dock.
+  &:has(> .gameStage:not([data-panel-count="0"])) {
+    > #appbar {
+      flex-shrink: 1;
+      overflow-y: auto;
+    }
+
+    > .gameStage {
+      min-height: min(8rem, 40%);
+      // Focusing a chart should scroll its contents, never the panel header.
+      overflow: clip;
+    }
+  }
 }
 .gameWorkspace[data-compact-dock="true"] #navfooter.gameActionDock {
   position: relative;

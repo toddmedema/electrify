@@ -1,3 +1,4 @@
+import { expectFleetRowColumns } from "./fleet-row-columns";
 import type { Locator } from "@playwright/test";
 import { reviewScreenshot } from "./review-screenshot";
 import { expect, test } from "./fixtures";
@@ -357,6 +358,7 @@ for (const theme of ["light"] as const) {
       .click();
     await openFleet(page);
     const line = facilities.locator(".transmissionLine").first();
+    await expectFleetRowColumns(facilities, line);
     const buying = facilities.getByRole("combobox", {
       name: "Buying",
       exact: true,

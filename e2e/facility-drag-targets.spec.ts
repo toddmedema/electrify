@@ -1,3 +1,4 @@
+import { expectFleetRowColumns } from "./fleet-row-columns";
 import { expect, test, type Page } from "./fixtures";
 import { openFleet } from "./layout";
 
@@ -154,6 +155,22 @@ async function openPausedValleyFleet(page: Page) {
     content: ".facilitiesBody { overflow-anchor: none; }",
   });
   return fleet;
+}
+
+for (const scale of ["1", "1.5"]) {
+  test(`agreement icons and labels align with plants at scale ${scale}`, async ({
+    page,
+  }) => {
+    await page.addInitScript(
+      (size) => localStorage.setItem("interfaceScale", size),
+      scale,
+    );
+    const fleet = await openPausedValleyFleet(page);
+    await expectFleetRowColumns(
+      fleet,
+      fleet.locator(".fleetAgreementRow").first(),
+    );
+  });
 }
 
 for (const section of ["facility", "Trade"] as const) {

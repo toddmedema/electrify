@@ -231,6 +231,7 @@ export default function VictoryDialog(props: Props): React.JSX.Element {
               variant="body2"
               color="textSecondary"
               component="div"
+              sx={{ display: "grid", justifyItems: "center" }}
             >
               <Typography variant="body2" sx={{ mb: 1 }}>
                 Sign in to join the leaderboard

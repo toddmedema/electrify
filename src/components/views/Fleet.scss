@@ -8,6 +8,7 @@
 .facilityRow.selected > .facilityRowHeader,
 .transmissionLine.selected > .facilityRowHeader {
   background: var(--bg-selected);
+  border-bottom: 1px solid var(--border-selected);
 }
 
 // Plants and interties share one scroll region; only dispatchable rows can move.
@@ -64,6 +65,9 @@
 // like Insights -- the list gives up its own scroll so there is one scroll container for drag.
 .facilities {
   container: facilities / size;
+  --fleet-grip-width: 16px;
+  --fleet-icon-start: calc(8px + var(--fleet-grip-width));
+  --fleet-icon-end: 4.5rem;
 }
 
 .facilities .facilitiesBody {
@@ -91,7 +95,7 @@
     }
 
     .chartTooltipValues {
-      line-height: 1.35;
+      line-height: 1.2;
       grid-template-columns: fit-content(55%) minmax(0, 1fr);
 
       > div {
@@ -213,12 +217,10 @@
   cursor: grab;
   touch-action: pan-y;
 
-  .facility {
-    padding-left: 4px;
-  }
   .fleetAgreementGrip {
-    flex-shrink: 0;
-    width: 16px;
+    position: absolute;
+    left: 4px;
+    width: var(--fleet-grip-width);
     height: 20px;
     color: var(--font-color-faded);
   }
@@ -359,7 +361,7 @@
   align-items: center;
   gap: 4px;
   align-self: stretch;
-  width: 4.5rem;
+  width: var(--fleet-icon-end);
   min-height: var(--control-size);
   margin: 0;
   padding: 12px 0 12px 4px;
@@ -405,9 +407,23 @@
 .transmissionFleet {
   margin-top: 0;
 }
-// A row without a grip carries its icon inside the disclosure, as a plant row does.
-.transmissionLine .facilityDisclosure .transmissionListIcon {
-  margin-right: 8px;
+.base_main
+  :is(.fleetAgreementRow, .transmissionLine)
+  .facilityDisclosure
+  .facility {
+  padding-left: var(--fleet-icon-start);
+
+  .transmissionIcon,
+  .transmissionListIcon {
+    width: 2.5rem;
+    height: 2.5rem;
+  }
+  > :is(.transmissionIcon, .transmissionListIcon) {
+    flex-shrink: 0;
+    margin-right: calc(
+      var(--fleet-icon-end) - var(--fleet-icon-start) - 2.5rem
+    );
+  }
 }
 .transmissionLine .transmissionLineDetails {
   padding: 0 16px 16px;
@@ -588,6 +604,9 @@ html[data-interface-scale]:not([data-interface-scale="1"]) {
 }
 
 html[data-interface-scale]:not([data-interface-scale="1"]) {
+  .facilities {
+    --fleet-grip-width: 1rem;
+  }
   .facilityDragHandle svg {
     width: 1rem;
     height: 1rem;

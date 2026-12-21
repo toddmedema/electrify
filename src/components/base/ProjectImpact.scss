@@ -1,3 +1,5 @@
+@use "../../surfaces";
+
 .projectImpact {
   margin: 12px 0;
   font-size: var(--font-size-body2);
@@ -8,7 +10,9 @@
   }
   table {
     width: 100%;
-    border-collapse: collapse;
+    @include surfaces.recessed;
+    border-spacing: 0;
+    padding: 4px 8px;
     font-variant-numeric: tabular-nums;
     table-layout: auto;
     margin-bottom: 0;
@@ -38,7 +42,9 @@
     padding: 4px 0 4px 4px;
     text-align: right;
     overflow-wrap: anywhere;
-    border-bottom: 1px solid var(--border-subtle);
+  }
+  tbody :is(th, td) {
+    border-top: 1px solid var(--border-subtle);
   }
   td {
     white-space: nowrap;
@@ -54,6 +60,5 @@
   }
   td:last-child {
     font-weight: 700;
-    background: var(--bg-raised);
   }
 }

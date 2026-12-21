@@ -505,7 +505,7 @@ test("Fleet headings blend into the card and stacked status icons align", async 
     const left = (selector: string) =>
       page.locator(selector).evaluate((el) => el.getBoundingClientRect().left);
     expect(await left("#appbar .mapEventStatus .MuiBadge-root")).toBeCloseTo(
-      await left("#appbar .gridStatusNow"),
+      await left("#appbar .gridStatusGauge"),
       0,
     );
   }
