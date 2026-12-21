@@ -257,10 +257,21 @@ html[data-couch-seat] #appbar #topbar {
   }
 }
 
-// The operating quantity remains visible at every width. The mission yields first.
+// Tint the condition, not the entire chart: a future warning is not a current blackout.
 #appbar .gameStatusBar .gridHealth {
   padding-block: 0;
   min-height: 40px;
+  background: var(--bg-raised);
+  border-color: var(--border-subtle);
+  color: var(--font-color-primary);
+  &.gridHealth-low-reserve .gridStatusNow,
+  &.gridHealth-at-limit .gridStatusNow {
+    color: var(--warning-on-fill);
+  }
+  &.gridHealth-blackout .gridStatusNow {
+    color: var(--blackout-on-tint);
+    background: var(--bg-primary);
+  }
   .gridStatusButton {
     display: flex;
     flex-direction: column;
@@ -294,27 +305,23 @@ html[data-couch-seat] #appbar #topbar {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  gap: 4px 8px;
+  gap: 2px 12px;
   min-inline-size: 0;
 }
 
 .gridStatusGauge {
   display: grid;
-  grid-template-columns: max-content minmax(24px, 1fr) 7.5ch;
+  grid-template-columns: max-content var(--grid-track, 68px) max-content;
   align-items: center;
-  gap: 1px 4px;
-  flex: 1 1 auto;
+  gap: 1px 6px;
+  flex: none;
   white-space: nowrap;
-  font-size: 0.875em;
+  font-size: inherit;
   line-height: 1.15;
   color: var(--font-color-primary);
 
   .gridStatusPower {
     text-align: end;
-  }
-
-  @media (min-width: 700px) {
-    min-inline-size: 9rem;
   }
 }
 
@@ -367,27 +374,9 @@ html[data-couch-seat] #appbar #topbar {
     white-space: nowrap;
   }
 
-  .gridStatusNow,
-  .gridStatusFuture {
-    padding: 4px;
-    border-radius: var(--radius-sm);
-  }
-
-  &.gridHealth-low-reserve .gridStatusNow,
-  &.gridHealth-at-limit .gridStatusNow {
-    color: var(--warning-on-fill);
-  }
-
-  &.gridHealth-blackout .gridStatusNow {
-    // The opaque base keeps the blackout pulse from washing out the shortage text.
-    background:
-      linear-gradient(var(--blackout-tint), var(--blackout-tint)),
-      var(--bg-primary);
-    color: var(--blackout-on-tint);
-  }
-
-  .gridStatusFuture {
-    background: color-mix(in srgb, var(--warning-fill) 45%, var(--bg-primary));
+  --grid-track: clamp(56px, calc(30vw - 328px), 104px);
+  .gridStatusCurrent {
+    flex-wrap: nowrap;
   }
 }
 // At the tight desktop breakpoint the warning goes below the readout, giving
@@ -397,8 +386,22 @@ html[data-couch-seat] #appbar #topbar {
     .gameStatusBar
     .gridHealth
     .gridStatusButton:has(.gridStatusFuture) {
-    flex-direction: column;
-    align-items: flex-start;
+    display: grid;
+    grid-template-areas: "now gauge" "future gauge";
+    gap: 1px 12px;
+    .gridStatusCurrent {
+      display: contents;
+    }
+    .gridStatusNow {
+      grid-area: now;
+    }
+    .gridStatusFuture {
+      grid-area: future;
+      justify-self: start;
+    }
+    .gridStatusGauge {
+      grid-area: gauge;
+    }
   }
 }
 
@@ -416,8 +419,14 @@ html[data-couch-seat] #appbar #topbar {
   margin-inline-start: 3px;
   font-weight: 400;
 }
+.gridStatusNow {
+  white-space: nowrap;
+}
 .gridStatusFuture {
   color: var(--warning-on-fill);
+  background: color-mix(in srgb, var(--warning-fill) 35%, var(--bg-primary));
+  padding: 1px 4px;
+  border-radius: var(--radius-sm);
 }
 @media (max-width: 599px) {
   #appbar .gameStatusBar {
@@ -459,35 +468,6 @@ html[data-couch-seat] #appbar #topbar {
     .mapScenarioStatus.missionSummaryMonths
     .missionTerm {
     max-width: min(14em, 60vw);
-  }
-
-  // Fit a quiet calendar and the term beside grid status when there's no notice.
-  @container phone-appbar (min-width: 23.5rem) {
-    #appbar .gameStatusBar:has(.missionSummary):not(:has(.missionRiskButton)) {
-      display: grid;
-      grid-template-columns: minmax(0, 1fr) auto;
-      padding-inline-end: max(12px, env(safe-area-inset-right));
-
-      .gridHealth,
-      .missionSummary {
-        padding-inline: 0;
-        width: auto;
-      }
-      .gridHealth {
-        padding-inline-start: max(16px, env(safe-area-inset-left));
-        min-width: 0;
-      }
-      .missionTerm {
-        max-width: 32vw;
-      }
-      .missionSummaryHeadline {
-        display: -webkit-box;
-        -webkit-box-orient: vertical;
-        -webkit-line-clamp: 2;
-        white-space: normal;
-        overflow-wrap: anywhere;
-      }
-    }
   }
 }
 

@@ -1,6 +1,32 @@
 /* eslint-disable testing-library/prefer-screen-queries -- Playwright owns browser queries. */
+import type { Locator, Page } from "@playwright/test";
 import { expect, test } from "./fixtures";
 import { reviewScreenshot } from "./review-screenshot";
+
+async function checkPhoneLayout(page: Page, status: Locator) {
+  const gauge = status.locator(".gridStatusGauge");
+  const reserve = status.locator(".gridStatusNow");
+  expect((await gauge.boundingBox())!.x).toBeGreaterThanOrEqual(
+    (await reserve.boundingBox())!.x + (await reserve.boundingBox())!.width,
+  );
+  const mission = page.locator(".gameStatusBar .missionSummary");
+  await expect(mission).toBeVisible();
+  expect((await mission.boundingBox())!.y).toBeGreaterThanOrEqual(
+    (await status.boundingBox())!.y + (await status.boundingBox())!.height - 1,
+  );
+}
+
+async function openWithKeyboard(page: Page, status: Locator) {
+  const wide = page.viewportSize()!;
+  const header = page.locator("#appbar");
+  await page.setViewportSize({ ...wide, width: 1119 });
+  await expect(header).not.toHaveClass(/appbarSingleRow/);
+  await status.focus();
+  await page.setViewportSize(wide);
+  await expect(header).toHaveClass(/appbarSingleRow/);
+  await expect(status).toBeFocused();
+  await page.keyboard.press("Enter");
+}
 
 for (const theme of ["dark"] as const) {
   test(`reserve opens the lowest-reserve chart in ${theme}`, async ({
@@ -34,19 +60,9 @@ for (const theme of ["dark"] as const) {
       }),
     );
     expect(supply).toEqual(demand);
-    expect(supply.width, "Readings must look like bars, not swatches").toBeGreaterThanOrEqual(55);
-    if (page.viewportSize()!.width < 600) {
-      const gauge = status.locator(".gridStatusGauge");
-      const reserve = status.locator(".gridStatusNow");
-      expect((await gauge.boundingBox())!.x).toBeGreaterThanOrEqual(
-        (await reserve.boundingBox())!.x + (await reserve.boundingBox())!.width,
-      );
-      const mission = page.locator(".gameStatusBar .missionSummary");
-      await expect(mission).toBeVisible();
-      expect((await mission.boundingBox())!.y).toBeGreaterThanOrEqual(
-        (await status.boundingBox())!.y + (await status.boundingBox())!.height - 1,
-      );
-    }
+    // A colored dash cannot communicate a useful quantitative comparison.
+    expect(supply.width).toBeGreaterThanOrEqual(55);
+    if (page.viewportSize()!.width < 600) await checkPhoneLayout(page, status);
     expect(supply.height).toBe(6);
     expect(
       await status
@@ -67,15 +83,7 @@ for (const theme of ["dark"] as const) {
     if (info.project.use.hasTouch) {
       await status.tap();
     } else {
-      const wide = page.viewportSize()!;
-      const header = page.locator("#appbar");
-      await page.setViewportSize({ ...wide, width: 1119 });
-      await expect(header).not.toHaveClass(/appbarSingleRow/);
-      await status.focus();
-      await page.setViewportSize(wide);
-      await expect(header).toHaveClass(/appbarSingleRow/);
-      await expect(status).toBeFocused();
-      await page.keyboard.press("Enter");
+      await openWithKeyboard(page, status);
     }
     await expect(
       page.getByRole("dialog", { name: "Grid status", exact: true }),
