@@ -613,6 +613,14 @@ test.describe(() => {
           exact: true,
         }),
       });
+      const day = card.getByRole("img", {
+        name: new RegExp(`^Example output for ${name}:`),
+      });
+      await expect(day).toBeVisible();
+      await expect(day.locator("rect")).toHaveCount(24);
+      expect(
+        await day.evaluate((el) => el.scrollWidth - el.clientWidth),
+      ).toBeLessThanOrEqual(1);
       const output = card.getByRole("group", { name: /^Typical monthly/ });
       await expect(output).toBeVisible();
       await output.scrollIntoViewIfNeeded();
@@ -664,6 +672,19 @@ test.describe(() => {
           new RegExp(
             `^${month}: \\d+(?:\\.\\d+)?% ${name === "Hydro" ? "of typical water" : "capacity"}$`,
           ),
+        );
+        await expect(day).toContainText(`${month} day`);
+        const other = name === "Solar" ? "Hydro" : "Solar";
+        const otherCard = page.locator(`[data-build-option="${other}"]`);
+        await expect(
+          otherCard.locator(".buildOptionOutputCaption").first(),
+        ).toHaveText(new RegExp(`^${month}:`));
+        await expect(otherCard.locator(".generatorDay")).toContainText(
+          `${month} day`,
+        );
+        await expect(otherCard.locator(".sparklineMarker")).toHaveAttribute(
+          "cx",
+          (await output.locator(".sparklineMarker").getAttribute("cx"))!,
         );
         const percentage = Number(
           (await caption.innerText()).match(/: (\d+(?:\.\d+)?)%/)![1],
