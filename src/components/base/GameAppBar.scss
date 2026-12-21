@@ -458,7 +458,7 @@ html[data-couch-seat] #appbar #topbar {
     .gameStatusTools
     .mapScenarioStatus.missionSummaryMonths
     .missionTerm {
-    max-width: 32vw;
+    max-width: min(14em, 60vw);
   }
 
   // Fit a quiet calendar and the term beside grid status when there's no notice.
@@ -476,6 +476,9 @@ html[data-couch-seat] #appbar #topbar {
       .gridHealth {
         padding-inline-start: max(16px, env(safe-area-inset-left));
         min-width: 0;
+      }
+      .missionTerm {
+        max-width: 32vw;
       }
       .missionSummaryHeadline {
         display: -webkit-box;
