@@ -9,7 +9,7 @@ export function solarTilt(phase: number) {
   return -0.43 * Math.cos(phase) * daylight * daylight * (3 - 2 * daylight);
 }
 
-export function valleyForeground(right: number) {
+export function valleyForeground(right: number, width = right) {
   const narrow = right < 760;
   // Reserve enough ground for one tracker before fitting the dam. Keep the
   // dam centered wherever possible and shift it left only on tighter crops.
@@ -22,12 +22,15 @@ export function valleyForeground(right: number) {
   // for clearance and limit height so both rows fit below the railway.
   const scale = Math.min(0.76, shoulder / 124);
   const pitch = 124 * scale;
+  // Leave the centered home links a 700 px clear strip in the front row.
+  const frontRoom = Math.min(shoulder, ((width - 700) / 2) * (right / width));
   const racks = [];
   for (let row = 0; row < (narrow ? 1 : 2); row++) {
     const footY = narrow ? 638 : 634 + row * 75;
-    const stagger = Math.min(row * 25, shoulder - pitch);
+    const room = row ? frontRoom : shoulder;
+    const stagger = Math.max(0, Math.min(row * 25, room - pitch));
     for (let i = 0; i < (narrow ? 1 : 3); i++) {
-      if (stagger + (i + 1) * pitch > shoulder) break;
+      if (stagger + (i + 1) * pitch > room) break;
       const x = right - stagger - (i + 0.5) * pitch;
       racks.push({ x, footY, scale });
     }
@@ -170,7 +173,7 @@ function paint(c: CanvasRenderingContext2D, t: number) {
   }
   c.setTransform(Math.max(w / 1280, h / 760), 0, 0, h / 720, 0, 0);
   const right = Math.min(1280, w / c.getTransform().a);
-  const { narrow, span, center, racks, bankTop } = valleyForeground(right);
+  const { narrow, span, center, racks, bankTop } = valleyForeground(right, w);
   const horizon = tone(0x5767a8, 0xfef8dc, 0xffce82);
   rect(
     gradient(
