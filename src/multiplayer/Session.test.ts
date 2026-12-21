@@ -37,7 +37,10 @@ import type {
 import type { RoomView, World } from "./Types";
 import type { BrowseState } from "./Browse";
 import type { WorkerRequest, WorkerResponse } from "./WorkerProtocol";
-import { COOP_TEST_SPEC } from "../testing/MultiplayerFixtures";
+import {
+  COOP_TEST_SPEC,
+  LEGACY_DAM_TEST_SPEC,
+} from "../testing/MultiplayerFixtures";
 import { DEFAULT_CUSTOM_SCENARIO } from "../data/Scenarios";
 import { REGIONAL_MULTIPLAYER_VERSION } from "../data/MultiplayerRegions";
 import { coopSelection } from "./Choosing";
@@ -2905,7 +2908,6 @@ test.each([
         financed: true,
         ...destination,
         quotedCost: 1,
-        operatingAreaId: "untrusted",
       },
     });
     expect(sentCommands(f)).toEqual([
@@ -2935,6 +2937,91 @@ test.each([
     f.session.dispose();
   },
 );
+
+test("online and direct builds check the same dam identity and company destination", async () => {
+  loadSimData("SF");
+  // The guest is the first company on the restored roster and controls this
+  // inherited Hydro plot. Host authority is independent of company order.
+  const roster = [
+    { id: guest, name: "Guest" },
+    { id: host, name: "Host" },
+    { id: "third", name: "Third" },
+    { id: "fourth", name: "Fourth" },
+  ];
+  const online = createWorld(LEGACY_DAM_TEST_SPEC, roster, "match", "epoch");
+  const local = createWorld(LEGACY_DAM_TEST_SPEC, roster, "match", "epoch");
+  const tileId = "frontier:-2:-3";
+  const quote = getBuildFacilityQuote(
+    online.grids[0],
+    { name: "Hydro", fuel: "Hydro", peakW: 1e6 },
+    undefined,
+    tileId,
+  )!;
+  expect(quote).toBeDefined();
+  const reviewKey = facilityConstructionReview(
+    online.grids[0],
+    quote,
+    false,
+    tileId,
+  ).key;
+  const f = fixture();
+  await f.session.initialize();
+  await deliver(f, { grids: ownGrid() });
+  try {
+    const payload = {
+      facility: quote,
+      financed: false,
+      tileId,
+      reviewKey,
+    };
+    const offers = [
+      { ...payload, facility: { ...quote, hydroSiteId: "stale-dam-identity" } },
+      { ...payload, operatingAreaId: undefined },
+      payload,
+    ];
+    for (const [i, build] of offers.entries()) {
+      const command = {
+        kind: "action",
+        name: "buildFacility",
+        payload: build,
+      } as const;
+      const sequence = i + 1;
+      const submission = f.session
+        .submit(command)
+        .catch((error: Error) => error.message);
+      const envelope = { matchId: "match", epoch: "epoch", sequence };
+      const directError = applyCommand(local, guest, { ...envelope, command });
+      const onlineError = applyCommand(online, guest, {
+        ...envelope,
+        command: sentCommands(f).at(-1)!,
+      });
+      await deliver(f, {
+        revision: sequence + 1,
+        lastSequence: sequence,
+        receipt: { sequence, error: onlineError },
+        grids: ownGrid(),
+      });
+      await submission;
+      expect(directError).toBe(
+        [
+          "That build is unavailable",
+          "Build for the company without an operating-area destination",
+          undefined,
+        ][i],
+      );
+      expect(onlineError).toBe(directError);
+      expect(online.grids[0].facilities).toEqual(local.grids[0].facilities);
+    }
+    expect(online.grids[0].facilities).toEqual([
+      expect.objectContaining({
+        hydroSiteId: "dutch-flat-us",
+        tileId,
+      }),
+    ]);
+  } finally {
+    f.session.dispose();
+  }
+});
 
 test("the host builds the exact project site selected through a public session", async () => {
   loadSimData("SF");
