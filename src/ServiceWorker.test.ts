@@ -1,3 +1,9 @@
+import {
+  DATA_CENTER_CUSTOMERS_URL,
+  getDataCenterCustomerProfile,
+  parseDataCenterCustomerSources,
+} from "./data/DataCenterCustomers";
+import { LOCATIONS } from "./Constants";
 import { readFileSync, readdirSync } from "fs";
 import { resolve, sep } from "path";
 import { runInNewContext } from "vm";
@@ -253,6 +259,46 @@ function dataWorker() {
   return { ...sw, entries, path };
 }
 
+describe("customer catalog upgrades", () => {
+  const oldUrl = "/data/data-center-customers.json";
+  const current = JSON.parse(
+    readFileSync(resolve(process.cwd(), "public" + oldUrl), "utf8"),
+  );
+  const old = JSON.parse(JSON.stringify(current));
+  delete old.sources.Tijuana.national;
+  const customers = async (result: Promise<WorkerResponse>) =>
+    getDataCenterCustomerProfile(
+      { ...LOCATIONS.PIT, id: "Tijuana", region: "North America" },
+      parseDataCenterCustomerSources(await (await result).json()),
+    ).customers;
+
+  it("misses the unflagged catalog even under a previous cache-first worker", async () => {
+    const sw = dataWorker();
+    sw.entries.set(oldUrl, jsonResponse(old));
+    const cached = await sw.match(DATA_CENTER_CUSTOMERS_URL);
+    expect(
+      await customers(Promise.resolve(cached ?? jsonResponse(current))),
+    ).toBe(615768);
+    sw.fetch.mockRejectedValue(new Error("offline"));
+    await expect(
+      sw.request("cors", DATA_CENTER_CUSTOMERS_URL).result,
+    ).rejects.toThrow("offline");
+  });
+
+  it("opens with fresh customers and retains them offline", async () => {
+    const sw = dataWorker();
+    sw.entries.set(DATA_CENTER_CUSTOMERS_URL, jsonResponse(old));
+    sw.fetch.mockResolvedValue(jsonResponse(current));
+    const online = sw.request("cors", DATA_CENTER_CUSTOMERS_URL);
+    expect(await customers(online.result)).toBe(615768);
+    await Promise.all(online.work);
+    sw.fetch.mockRejectedValue(new Error("offline"));
+    expect(
+      await customers(sw.request("cors", DATA_CENTER_CUSTOMERS_URL).result),
+    ).toBe(615768);
+  });
+});
+
 describe("simulation data integrity", () => {
   const url = "/data/weather/PIT.bin";
   it.each([url, "/data/FuelPricesRaw.csv"])(
@@ -446,7 +492,7 @@ describe("SYNC_OFFICIAL_OFFLINE_DATA", () => {
       "custom",
     );
     expect(sw.entries.has("/data/weather/Tokyo.bin")).toBe(false);
-    expect(sw.entries.has("/data/data-center-customers.json")).toBe(true);
+    expect(sw.entries.has(DATA_CENTER_CUSTOMERS_URL)).toBe(true);
     expect(
       sw.fetch.mock.calls.map(([request]) => sw.path(request)),
     ).not.toContain("/data/weather/Paris.bin");

@@ -842,6 +842,82 @@ it.each(["solo", "local", "online", "legacy local", "legacy online"])(
   },
 );
 
+it.each(["solo", "online host"])(
+  "keeps Back available to a %s while customer data is pending",
+  (mode) => {
+    const load = jest
+      .spyOn(utilityData, "initDataCenterCustomers")
+      .mockReturnValueOnce(new Promise(() => {}));
+    const onBack = jest.fn();
+    const share = jest.fn();
+    try {
+      render(
+        <CustomGameLoader
+          game={createGame({ scenarioId: 100 })}
+          scenario={SIZED}
+          coop={mode === "solo" ? undefined : readyCoopHost}
+          onBack={onBack}
+          onScenarioChange={share}
+          onDelta={jest.fn()}
+          onStart={jest.fn()}
+        />,
+      );
+      expect(share).not.toHaveBeenCalled();
+      expect(mockCreateFleetWorker).not.toHaveBeenCalled();
+      const back = screen.getByRole("button", { name: "Back" });
+      expect(back).toBeVisible();
+      fireEvent.click(back);
+      expect(onBack).toHaveBeenCalledTimes(1);
+    } finally {
+      load.mockRestore();
+    }
+  },
+);
+
+it.each([1_000_000, 384_194])(
+  "rescales recalled manual generation once from %i customers and preserves storage",
+  async (startingCustomers) => {
+    const battery = { name: "Battery", peakWh: 100_000_000 };
+    const generator = {
+      name: "Natural Gas CC",
+      peakW: startingCustomers * 1000,
+      initialAgeYears: 5,
+    };
+    rememberSetup(false, {
+      scenario: {
+        ...SIZED,
+        startingFleetSource: "manual",
+        startingCustomers,
+        facilities: [generator, battery],
+      },
+      difficulty: "Employee",
+      buildStartingGrid: false,
+      customSetup: true,
+    });
+    const share = jest.fn();
+    render(
+      <CustomGame
+        game={createGame({ scenarioId: 100 })}
+        scenario={SIZED}
+        coop={readyCoopHost}
+        onBack={jest.fn()}
+        onScenarioChange={share}
+        onDelta={jest.fn()}
+        onStart={jest.fn()}
+      />,
+    );
+    await waitFor(() =>
+      expect(share.mock.calls.at(-1)?.[0]).toMatchObject({
+        startingCustomers: 384_194,
+      }),
+    );
+    expect(share.mock.calls.at(-1)[0].facilities).toEqual([
+      { ...generator, peakW: 384_194_000 },
+      battery,
+    ]);
+  },
+);
+
 it("waits for customer data and sizes only once if the download fails", async () => {
   jest.useFakeTimers();
   const load = jest
