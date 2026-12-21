@@ -79,7 +79,7 @@ export const mapStateToProps = (
   if (coop?.role === "guest")
     return { coop, game, unlockedThrough, scenario: coop.custom };
 
-  // Start from the player's last custom setup. Mod rules belong to their original scenario.
+  // Keep solo settings, but never carry a hand-picked fleet into a new setup.
   const current = state.game.customScenario?.mod
     ? undefined
     : state.game.customScenario;
@@ -89,7 +89,10 @@ export const mapStateToProps = (
     unlockedThrough,
     scenario: coop
       ? DEFAULT_CUSTOM_SETUP
-      : (current ?? getCustomScenario(DEFAULT_CUSTOM_SETUP)),
+      : {
+          ...(current ?? getCustomScenario(DEFAULT_CUSTOM_SETUP)),
+          startingFleetSource: "regional",
+        },
   };
 };
 

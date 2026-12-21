@@ -12,6 +12,8 @@ import {
   Button,
   Card,
   CardHeader,
+  Checkbox,
+  FormControlLabel,
   IconButton,
   MenuItem,
   Select,
@@ -45,7 +47,6 @@ import { coopScoreBoard } from "../../multiplayer/Leaderboard";
 import { useOfflineWeather } from "../base/useOfflineWeather";
 import ConceptIcon from "../base/ConceptIcon";
 import InfoDialog from "../base/InfoDialog";
-import VictoryConditionsDialog from "../base/VictoryConditionsDialog";
 import DifficultyPicker from "../base/DifficultyPicker";
 import CoopBrowseBar, {
   CoopStartButton,
@@ -327,7 +328,9 @@ export default function CustomGame(props: Props): React.JSX.Element {
                 getScenarioLocation(props.scenario),
               ),
             })
-          : props.scenario),
+          : !coop && props.scenario.startingFleetSource === "regional"
+            ? withRegionalStartingFleet(props.scenario)
+            : props.scenario),
     ),
   );
   const scenarioCurrency = currencyForLocation(
@@ -335,7 +338,7 @@ export default function CustomGame(props: Props): React.JSX.Element {
     scenario.startingYear,
   );
   const { currency, formatMoneyConcise } = useMoney(scenarioCurrency);
-  const [victoryDialogOpen, setVictoryDialogOpen] = React.useState(false);
+  const [ownershipDialogOpen, setOwnershipDialogOpen] = React.useState(false);
   const [feeDialogOpen, setFeeDialogOpen] = React.useState(false);
   const [addName, setAddName] = React.useState("");
   const [addSize, setAddSize] = React.useState(GENERATOR_SIZES_W[2]);
@@ -564,8 +567,11 @@ export default function CustomGame(props: Props): React.JSX.Element {
   );
 
   const forecastInvalid = unavailable.length > 0 || !!hydroSetup.error;
+  const [customFacilities, setCustomFacilities] = React.useState(false);
   const facilitiesHidden =
-    local || (buildStartingGrid && !forecastInvalid && !overCoopFacilityLimit);
+    (!coop && !customFacilities) ||
+    local ||
+    (buildStartingGrid && !forecastInvalid && !overCoopFacilityLimit);
   React.useLayoutEffect(() => {
     const pending = focusAfterRemoval.current;
     if (!pending) return;
@@ -622,6 +628,10 @@ export default function CustomGame(props: Props): React.JSX.Element {
     overCoopFacilityLimit ||
     (local && !scenario.facilities.length);
   const startDisabled = setupBlocked || regionBlocked;
+  const resetFleet = () => {
+    setFleetStale(true);
+    setScenario(prepareCustomSetup(withRegionalStartingFleet(scenario)));
+  };
   const startGame = () => {
     if (guest || startDisabled) return;
     const setup = { ...scenario, seed: scenario.seed ?? previewSeed.current };
@@ -652,7 +662,7 @@ export default function CustomGame(props: Props): React.JSX.Element {
     onScenarioChange,
   ]);
   const forecast = useWorkerRequest(
-    local ||
+    facilitiesHidden ||
       buildStartingGrid ||
       forecastInvalid ||
       weatherUnavailable ||
@@ -1058,9 +1068,9 @@ export default function CustomGame(props: Props): React.JSX.Element {
                       <span className="customSetupLabel">
                         Ownership
                         <IconButton
-                          onClick={() => setVictoryDialogOpen(true)}
+                          onClick={() => setOwnershipDialogOpen(true)}
                           data-controller-secondary
-                          aria-label="Goals for each ownership type"
+                          aria-label="Compare ownership types"
                           color="primary"
                           size="small"
                         >
@@ -1240,6 +1250,24 @@ export default function CustomGame(props: Props): React.JSX.Element {
                   )}
                 </TableBody>
               </Table>
+              {!coop && (
+                <FormControlLabel
+                  control={
+                    <Checkbox
+                      checked={customFacilities}
+                      onChange={(_, checked) => {
+                        setCustomFacilities(checked);
+                        if (
+                          !checked &&
+                          scenario.startingFleetSource !== "regional"
+                        )
+                          resetFleet();
+                      }}
+                    />
+                  }
+                  label="Custom starting facilities"
+                />
+              )}
             </section>
 
             <section
@@ -1272,15 +1300,7 @@ export default function CustomGame(props: Props): React.JSX.Element {
                 </Typography>
               )}
               {scenario.startingFleetSource !== "regional" && (
-                <Button
-                  disabled={guest}
-                  onClick={() => {
-                    setFleetStale(true);
-                    setScenario(
-                      prepareCustomSetup(withRegionalStartingFleet(scenario)),
-                    );
-                  }}
-                >
+                <Button disabled={guest} onClick={resetFleet}>
                   Use regional fleet
                 </Button>
               )}
@@ -1385,12 +1405,6 @@ export default function CustomGame(props: Props): React.JSX.Element {
                             </strong>
                           </div>
                         </div>
-                        <Typography
-                          variant="caption"
-                          className="customSetupOutlookAssumption"
-                        >
-                          Includes reserve. Assumes the same plants and rate.
-                        </Typography>
                       </>
                     )}
                   </div>
@@ -1540,13 +1554,22 @@ export default function CustomGame(props: Props): React.JSX.Element {
       </>
 
       {!local && leaderboard}
-      <VictoryConditionsDialog
-        open={victoryDialogOpen}
-        onClose={() => setVictoryDialogOpen(false)}
-        title={`Goals: ${scenario.ownership}-owned`}
-        scenario={scenario}
-        difficulty={game.difficulty}
-      />
+      <InfoDialog
+        open={ownershipDialogOpen}
+        onClose={() => setOwnershipDialogOpen(false)}
+        title="Ownership"
+      >
+        <p>
+          With an <strong>investor-owned utility</strong>, you compete for
+          customers and earn points for growing your net worth. High rates and
+          blackouts can drive customers to rivals.
+        </p>
+        <p>
+          With a <strong>publicly owned utility</strong>, customers can’t switch
+          providers. You earn points for keeping your average rate below the
+          target and lose points for going above it.
+        </p>
+      </InfoDialog>
 
       <InfoDialog
         open={feeDialogOpen}
