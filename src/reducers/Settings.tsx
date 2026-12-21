@@ -76,7 +76,6 @@ export const initialSettings: SettingsType = {
     (typeof window !== "undefined" &&
       (window.innerWidth || document.documentElement.clientWidth) >=
         HIGH_GRAPHICS_MIN_WIDTH),
-  reduceMotion: getStorageBooleanOrUndefined("reduceMotion") ?? false,
   interfaceScale: storedInterfaceScale(),
   screenEdgePadding: storedScreenEdgePadding(),
 };

@@ -1,3 +1,4 @@
+import { offshorePremium } from "./OffshoreWind";
 import { regionalMapViews, regionalProjectSites } from "./RegionalMap";
 import { getRegionalGeography } from "../data/RegionalGeography";
 import { createGame } from "../testing/Simulator";
@@ -485,3 +486,44 @@ it.each([
     );
   },
 );
+
+it("prices Offshore Wind by distance from shore in Build and at purchase", () => {
+  const game = createGame({ scenarioId: 100, seed: 188 });
+  currentTick(game)!.cash = 1e10;
+  const project = {
+    name: "Offshore Wind",
+    fuel: "Offshore Wind",
+    peakW: 100e6,
+  } as const;
+  const sites = [
+    ...projectMapSites(game, project, regionalMapViews(game)).values(),
+  ].sort((a, b) => a.facility.buildCost - b.facility.buildCost);
+  const near = sites[0],
+    far = sites[sites.length - 1];
+  expect(far.facility.buildCost).toBeGreaterThan(near.facility.buildCost);
+  expect(near.facility.buildCost).toEqual(
+    getBuildFacilityQuote(game, project)!.buildCost,
+  );
+  expect(
+    projectSiteQuote(game, project, far.tile.id).facility?.buildCost,
+  ).toEqual(far.facility.buildCost);
+  const built = gameReducer(
+    game,
+    buildFacility({
+      facility: far.facility,
+      tileId: far.tile.id,
+      financed: false,
+    }),
+  );
+  expect(currentTick(built)!.cash).toBe(1e10 - far.facility.buildCost);
+  expect(
+    built.facilities.find((f) => f.tileId === far.tile.id)?.buildCost,
+  ).toBe(far.facility.buildCost);
+});
+
+it("includes the first cable span and scales extra offshore work with MW and distance", () => {
+  expect(offshorePremium(100e6, 1)).toBe(0);
+  expect(offshorePremium(100e6, 2)).toBe(8e6);
+  expect(offshorePremium(100e6, 3)).toBe(16e6);
+  expect(offshorePremium(50e6, 3)).toBe(8e6);
+});

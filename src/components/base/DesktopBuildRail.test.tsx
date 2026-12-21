@@ -1366,3 +1366,24 @@ it("clears the Lithium Battery shortcut when resizing at the rail limit", () => 
   fireEvent.wheel(trigger, { deltaY: -100 });
   expect(select()).toBeDisabled();
 });
+
+it("limits the ocean rail to Offshore Wind and restores other choices on land", () => {
+  const game = createGame({ scenarioId: 100, seed: 188 });
+  const views = regionalMapViews(game);
+  const [sea] = regionalProjectSites(views, {
+    name: "Offshore Wind",
+    fuel: "Offshore Wind",
+  });
+  const [land] = regionalProjectSites(views, { name: "Wind", fuel: "Wind" });
+  const { update } = show(sea.id, undefined, undefined, 100);
+  expect(
+    screen.queryByRole("button", { name: "Choose sites for Solar" }),
+  ).toBeNull();
+  expect(
+    screen.getByRole("button", { name: "Choose sites for Offshore Wind" }),
+  ).toBeEnabled();
+  update(false, 0, undefined, land.id);
+  expect(
+    screen.getByRole("button", { name: "Choose sites for Solar" }),
+  ).toBeEnabled();
+});

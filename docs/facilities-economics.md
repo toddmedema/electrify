@@ -33,6 +33,20 @@ airborne wind 5% (LBNL's utility-scale solar and land-based wind reports put 5-2
 oil keep 25%. A flat 25% had made a 10 MW solar farm cost 4.5x its reference price per watt and an
 early 5 MW offshore farm over $30/W.
 
+### Offshore distance
+
+The first ocean hex next to land uses the reference price. Each additional 10 km hex
+to the nearest shore adds $40,000/MW for installation and $40,000/MW for the export cable.
+A 100 MW farm three tiles out adds $16 million before normal price modifiers. Both costs
+are part of the financed project. Shared territory claims still have their own fee.
+
+[DTU, Table III](https://backend.orbit.dtu.dk/ws/files/131767234/Christoph_Overplanting_conference_paper.pdf#page=5)
+models turbine and foundation installation at €4,000/MW/km.
+[Guidehouse, Table 2](https://efiling.energy.ca.gov/GetDocument.aspx?tn=250520#page=20)
+reports export cable estimates of $3,600–5,167/MW/km. The game rounds both to
+$4,000/MW/km, using approximate currency parity and treating shore distance as a proxy
+for vessel travel and cable length. It doesn't model seabed depth or port location.
+
 ## What changed in real terms
 
 | Facility                  | Older observation in latest-year dollars | Latest observation |        Real change | Model source                                         |

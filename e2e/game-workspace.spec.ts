@@ -192,6 +192,42 @@ test("a notice stack exposes one action and at most two pending card edges @mini
   await expect(host).toHaveCount(0);
 });
 
+test("swiping either way on a linked notification dismisses one card @phone @minimum-phone", async ({
+  page,
+}, info) => {
+  test.skip(!info.project.use.hasTouch);
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  const host = await commissionPlants(page, "dark");
+  const link = host.getByRole("button", { name: "Show on map" });
+  const message = host.locator("label.notificationLink");
+  const session = await page.context().newCDPSession(page);
+  for (const direction of [-1, 1]) {
+    const before = await message.innerText();
+    await expect(link).toHaveAccessibleDescription(before);
+    const box = (await (direction < 0 ? link : message).boundingBox())!;
+    const x = box.x + box.width / 2;
+    const y = box.y + box.height / 2;
+    await session.send("Input.dispatchTouchEvent", {
+      type: "touchStart",
+      touchPoints: [{ x, y }],
+    });
+    for (const distance of [24, 48, 80]) {
+      await session.send("Input.dispatchTouchEvent", {
+        type: "touchMove",
+        touchPoints: [{ x: x + direction * distance, y }],
+      });
+    }
+    await session.send("Input.dispatchTouchEvent", {
+      type: "touchEnd",
+      touchPoints: [],
+    });
+    await expect(message).not.toHaveText(before, { timeout: 1500 });
+  }
+  await expect(host.locator("[data-notification-edge]")).toHaveCount(1);
+  await link.tap();
+  await expect(host.locator("[data-notification-edge]")).toHaveCount(0);
+});
+
 test("map notifications stay centered below the header on desktop and phones", async ({
   page,
 }, info) => {

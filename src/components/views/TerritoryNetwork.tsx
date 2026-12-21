@@ -4,6 +4,7 @@ import {
   type DataCenterCustomerSources,
 } from "../../data/DataCenterCustomers";
 import { multiplayerTerritoryViews } from "../../helpers/MultiplayerTerritory";
+import { hasOffshoreWind } from "../../data/Weather";
 import { regionalMapViews } from "../../helpers/RegionalMap";
 import { unavailableMapConnectionReason } from "../../helpers/MapConnections";
 import "./MultiplayerTerritory.scss";
@@ -444,15 +445,25 @@ function TileNetwork(props: Props) {
     : town && tick
       ? sumCityDemand(cityDemandByType(game, tick, town.id, ownedCity))
       : 0;
-  const building = !!(
-    view?.owned &&
-    tile &&
-    !view.reserved &&
-    !view.facility &&
-    (regional
-      ? view.buildSite
-      : view.developed && tileHasConstructionTechnology(tile))
-  );
+  const offshore =
+    regional &&
+    tile?.terrain === "ocean" &&
+    tile.siteKind === "wind" &&
+    !view?.reserved &&
+    !view?.facility;
+  const offshoreAvailable =
+    offshore && game.date.year > 1991 && hasOffshoreWind(game.location);
+  const building =
+    offshoreAvailable ||
+    !!(
+      view?.owned &&
+      tile &&
+      !view.reserved &&
+      !view.facility &&
+      (regional
+        ? view.buildSite
+        : view.developed && tileHasConstructionTechnology(tile))
+    );
   const keepRail = railPinned || building || !!tutorialActions;
   // A player can unpin while the host confirms a purchase. The project
   // itself keeps the rail mounted until the confirmation closes it.
@@ -1042,7 +1053,7 @@ function TileNetwork(props: Props) {
             view.acquisitionId
               ? view.ownerName
               : regional && !view.facility
-                ? tile.city || view.owned
+                ? tile.city || view.owned || offshore
                   ? undefined
                   : "Unconnected"
                 : !view.owned &&
@@ -1189,14 +1200,25 @@ function TileNetwork(props: Props) {
             )}
             {showBuildHere && (
               <Button variant="contained" onClick={() => startProject(view)}>
-                Build here
+                {offshore ? "Build Offshore Wind" : "Build here"}
               </Button>
             )}
-            {!view.owned && !view.ownerKey && !quote && !companyEnded && (
+            {offshore && !offshoreAvailable && !companyEnded && (
               <Typography variant="body2">
-                {unavailableMapConnectionReason(game, view)}
+                {hasOffshoreWind(game.location)
+                  ? "Offshore Wind becomes available in 1992."
+                  : "Offshore Wind isn’t available in this region."}
               </Typography>
             )}
+            {!offshore &&
+              !view.owned &&
+              !view.ownerKey &&
+              !quote &&
+              !companyEnded && (
+                <Typography variant="body2">
+                  {unavailableMapConnectionReason(game, view)}
+                </Typography>
+              )}
             {peer && (
               <Button
                 onClick={() => {

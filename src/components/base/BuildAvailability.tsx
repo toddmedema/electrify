@@ -16,15 +16,27 @@ import type {
 
 import { regionalConnectionQuotes } from "../../helpers/RegionalConnections";
 import {
+  multiplayerTerritoryTile,
   multiplayerBuildAvailability,
   multiplayerAdjacentClaimQuotes,
   multiplayerClaimQuote,
   withMultiplayerProjectClaims,
 } from "../../helpers/MultiplayerTerritory";
 import {
+  regionalTile,
   regionalMapViews,
   regionalProjectSite,
 } from "../../helpers/RegionalMap";
+
+export function oceanBuildSite(game: GameType, id?: TerritoryTileId) {
+  return (
+    !!id &&
+    (game.multiplayer?.territorial
+      ? multiplayerTerritoryTile(game, id)
+      : regionalTile(game, id)
+    )?.terrain === "ocean"
+  );
+}
 
 /** A site-bound project may only plan with the rights it can buy on that tile. */
 export function projectCatalogueGame(game: GameType, tileId?: TerritoryTileId) {

@@ -3,8 +3,9 @@ import type { TerrainType } from "../../../Types";
 import { HEX_NEIGHBORS, waterPorts } from "../TerritoryHexGeometry";
 import { GROUND_RADIUS, tilePosition3D } from "./Projection";
 import { GROUND_PALETTES, PALETTE } from "./Palette";
+import { getStructureModel } from "./StructureModels";
 import { surfaceHeight } from "./SurfaceHeight";
-import { getTerrainModel } from "./TerrainModels";
+import { damChannel, getTerrainModel } from "./TerrainModels";
 import type { MapMesh, MapModel, ModelPart, Vec3 } from "./Types";
 import {
   RESERVOIR_DAM_CUT,
@@ -387,7 +388,6 @@ it("flattens only decorative farm props on Low without changing the crop floor",
       expect(low.parts[0]).toEqual(canonical.parts[0]);
       expect(low.height).toBe(0);
       expect(low.footprint).toBe(canonical.footprint);
-      expect(low.flatBuildPad).toBe(canonical.flatBuildPad);
       expect(low.terminals).toEqual(canonical.terminals);
       expect(low.key).not.toBe(canonical.key);
       expect(low.key).not.toBe(high.key);
@@ -736,6 +736,17 @@ it("climbs continuously from the foothill into the mountain slope", () => {
   }
 });
 
+it("blends the ground around a small oil plant without a steep lip", () => {
+  const footprint = getStructureModel("oil", [], "small").footprint;
+  const hill = getTerrainModel("hills", { footprint });
+  const { normals } = hill.parts[1].mesh;
+  // A 45-degree bank already reads as a cliff on these rolling hills.
+  const up = normals.filter((_, i) => i % 3 === 1);
+  expect(Math.min(...up)).toBeGreaterThan(Math.SQRT1_2);
+  for (const x of [-footprint / 2, footprint / 2])
+    expect(surfaceHeight(hill, x, 0)).toBeCloseTo(hill.supportY!, 6);
+});
+
 it("samples different stretches of the ridge and levels only the occupied site", () => {
   const terrainAt = new Map<string, TerrainType>([
     ["0,0", "hills"],
@@ -747,7 +758,10 @@ it("samples different stretches of the ridge and levels only the occupied site",
     const natural = getTerrainModel("hills", { hillSite });
     const graded = getTerrainModel("hills", { hillSite, footprint: 0.6 });
     expect(surfaceHeight(natural, 0, 0)).toBeGreaterThan(0.08);
-    expect(surfaceHeight(graded, 0, 0)).toBe(0);
+    expect(surfaceHeight(graded, 0, 0)).toBeCloseTo(
+      surfaceHeight(natural, 0, 0),
+      5,
+    );
     return natural.height;
   });
   expect(new Set(crests).size).toBe(3);
@@ -1076,12 +1090,7 @@ it.each(["river", "lake"] as const)(
   },
 );
 
-it.each([
-  { ports: [1, 2], shape: "tight bend" },
-  { ports: [1, 3], shape: "wide bend" },
-  { ports: [0, 2, 4], shape: "junction" },
-])("keeps the interior banks smooth at a $shape", ({ ports }) => {
-  const faces = waterTriangles(getTerrainModel("river", { ports }));
+function meshEdges(faces: Vec3[][]) {
   const edges = new Map<string, { a: Vec3; b: Vec3; count: number }>();
   for (const face of faces) {
     face.forEach((a, i) => {
@@ -1092,6 +1101,36 @@ it.each([
       else edges.set(key, { a, b, count: 1 });
     });
   }
+  return edges;
+}
+
+it.each([true, false])(
+  "joins exposed reservoir banks without low-water cracks (open outlet %s)",
+  (open) => {
+    for (let outlet = 0; outlet < 6; outlet++) {
+      const mask = (open ? 1 << outlet : 0) | (1 << ((outlet + 1) % 6));
+      const { ground } = damChannel(PALETTE.riverShelf, mask, 0, outlet, true);
+      const edges = meshEdges(triangles(ground));
+      // Every sloping edge inside the pool must have a face on both sides.
+      const exposed = [...edges.values()].filter(
+        ({ a, b, count }) =>
+          count === 1 &&
+          a[1] !== b[1] &&
+          Math.min(a[1], b[1]) < 0 &&
+          [a, b].every(([x, , z]) => Math.hypot(x, z) < 0.49),
+      );
+      expect(exposed).toEqual([]);
+    }
+  },
+);
+
+it.each([
+  { ports: [1, 2], shape: "tight bend" },
+  { ports: [1, 3], shape: "wide bend" },
+  { ports: [0, 2, 4], shape: "junction" },
+])("keeps the interior banks smooth at a $shape", ({ ports }) => {
+  const faces = waterTriangles(getTerrainModel("river", { ports }));
+  const edges = meshEdges(faces);
   const banks = new Map<string, { point: Vec3; neighbors: Vec3[] }>();
   for (const { a, b, count } of edges.values()) {
     if (count !== 1) continue;
@@ -1223,20 +1262,52 @@ it("fills a shared corner where three lake tiles meet and keeps shoreline elsewh
   ).toBeCloseTo(Math.sqrt(3) / 2, 6);
 });
 
+const waterEdge = ({ positions, colors }: MapMesh, x: number) => {
+  const samples = new Map<number, number[]>();
+  for (let i = 0; i < positions.length; i += 3) {
+    if (Math.abs(positions[i] - x) < EPSILON)
+      samples.set(positions[i + 2], Array.from(colors.slice(i, i + 3)));
+  }
+  return [...samples.entries()].sort(([a], [b]) => a - b);
+};
+
+it.each(["wide lake", "narrow river"])(
+  "matches the dam inlet to the neighboring %s at mid-channel",
+  (kind) => {
+    const wide = kind === "wide lake";
+    const { pool } = damChannel(
+      PALETTE.riverShelf,
+      (1 << 1) | (1 << 4),
+      wide ? 1 << 4 : 0,
+      1,
+      true,
+    );
+    const neighbor = getTerrainModel(
+      "lake",
+      wide ? { adjacentEdges: 1 << 1 } : { ports: [1] },
+    );
+    const midpoint = (mesh: MapMesh, x: number) => {
+      const samples = waterEdge(mesh, x);
+      const [a, left] = samples.filter(([z]) => z <= 0).at(-1)!;
+      const [b, right] = samples.find(([z]) => z >= 0)!;
+      return a === b
+        ? left
+        : left.map(
+            (channel, i) => channel + (right[i] - channel) * (-a / (b - a)),
+          );
+    };
+    const expected = midpoint(neighbor.parts.find(isWater)!.mesh, 0.5);
+    const river = new Float32Array(PALETTE.riverWater);
+    expect(expected.every((value, i) => value === river[i])).toBe(!wide);
+    expect(midpoint(pool, -0.5)).toEqual(expected);
+  },
+);
+
 it("continues the lake shallows and their colors through a shared boundary", () => {
   const west = getTerrainModel("lake", { adjacentEdges: 1 << 1, variant: 1 });
   const east = getTerrainModel("lake", { adjacentEdges: 1 << 4, variant: 2 });
-  const waterEdge = (model: MapModel, x: number) => {
-    const { positions, colors } = model.parts.find(isWater)!.mesh;
-    const samples = new Map<number, number[]>();
-    for (let i = 0; i < positions.length; i += 3) {
-      if (Math.abs(positions[i] - x) < EPSILON)
-        samples.set(positions[i + 2], Array.from(colors.slice(i, i + 3)));
-    }
-    return [...samples.entries()].sort(([a], [b]) => a - b);
-  };
-  const shore = waterEdge(west, 0.5);
-  expect(shore).toEqual(waterEdge(east, -0.5));
+  const shore = waterEdge(west.parts.find(isWater)!.mesh, 0.5);
+  expect(shore).toEqual(waterEdge(east.parts.find(isWater)!.mesh, -0.5));
   expect(shore.length).toBeGreaterThan(2);
   const shoreAndOffshore = shore.slice(0, 2).map(([, color]) => color);
   expect(shoreAndOffshore[0]).not.toEqual(shoreAndOffshore[1]);

@@ -1233,12 +1233,27 @@ export class MultiplayerSession {
         reviewKey?: string;
         connectionQuoteKey?: string;
       };
-      const { name, peakW, peakWh, gasCycle, resilience } = payload.facility;
+      const { name, fuel, peakW, peakWh, gasCycle, resilience, hydroSiteId } =
+        payload.facility;
       command = {
         ...command,
         payload: {
-          facility: { name, peakW, peakWh, gasCycle, resilience },
+          facility: {
+            name,
+            peakW,
+            peakWh,
+            gasCycle,
+            resilience,
+            ...(hydroSiteId !== undefined && { hydroSiteId, fuel }),
+          },
           financed: payload.financed,
+          // Preserve the rejected destination's presence, not its untrusted value.
+          ...(Object.prototype.hasOwnProperty.call(
+            payload,
+            "operatingAreaId",
+          ) && {
+            operatingAreaId: null,
+          }),
           ...(payload.territoryId !== undefined && {
             territoryId: payload.territoryId,
           }),

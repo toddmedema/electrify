@@ -148,16 +148,21 @@ export class ReplicatedWorld {
   private next = 1;
   private times: { index: number; time: number }[] = [];
   private terminal = false;
+  private readonly record: boolean;
   constructor(
     readonly world: World,
     private now: () => number = () => performance.now(),
-  ) {}
+    options: { record?: boolean } = {},
+  ) {
+    this.record = options.record !== false;
+  }
   get index() {
     return this.next - 1;
   }
   private append(record: ReplicaRecord) {
     if (this.terminal)
       throw new ReplicaMismatch("The replicated world has stopped");
+    if (!this.record) return;
     const time = this.now();
     this.times = this.times.filter((entry) => time - entry.time <= 30000);
     this.times.push({ index: this.next++, time });
@@ -182,7 +187,8 @@ export class ReplicatedWorld {
       openingTime,
     );
     const recorded = (this.world.sequences?.[seat] || 0) > previous;
-    if (recorded)
+    // A receipt reflects the accepted sequence even when no replica log exists.
+    if (recorded && this.record)
       this.append({
         t: "command",
         seat,
@@ -211,6 +217,7 @@ export class ReplicatedWorld {
     const previous = this.world.revision;
     stepWorld(this.world);
     if (previous === this.world.revision) return false;
+    if (!this.record) return true;
     const last = this.pending[this.pending.length - 1];
     if (last?.t === "step" && last.n < 10000) {
       last.n++;
@@ -240,6 +247,8 @@ export class ReplicatedWorld {
   }
   /** Capture before appending verify. Callers flush prior records before sending this snapshot. */
   baseline(): ReplicaBaseline {
+    if (!this.record)
+      throw new ReplicaMismatch("Local play has no replica baseline");
     if (this.terminal)
       throw new ReplicaMismatch("The replicated world has stopped");
     const baseline = {

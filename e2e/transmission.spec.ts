@@ -8,6 +8,17 @@ import {
   openFleet,
 } from "./layout";
 
+async function cardInsets(card: Locator) {
+  return card.evaluate((element) => {
+    const panel = element.closest(".gameToolPanel")!.getBoundingClientRect();
+    const rect = element.getBoundingClientRect();
+    return [
+      Math.round(rect.left - panel.left),
+      Math.round(panel.right - rect.right),
+    ];
+  });
+}
+
 async function expectIntertieHeadingGap(projects: Locator) {
   const [headingBox, northBox, southBox] = await Promise.all([
     projects
@@ -49,6 +60,7 @@ test("California players can build and understand an intertie @phone @minimum-ph
   await openFleet(page);
   const build = await openBuild(page);
   await expect(build.getByRole("tab", { name: "Interties" })).toHaveCount(0);
+  const buildInsets = await cardInsets(build.locator(".buildOption").first());
   const projects = await openAvailableInterties(page);
   await expect(
     projects.getByRole("heading", { name: "Share power with nearby grids" }),
@@ -66,6 +78,7 @@ test("California players can build and understand an intertie @phone @minimum-ph
   const northernProject = projects.getByTestId(
     "transmission-project-california-north",
   );
+  expect(await cardInsets(northernProject)).toEqual(buildInsets);
   await expectIntertieHeadingGap(projects);
   await northernProject
     .getByRole("button", { name: "Show Pacific Northwest details" })
