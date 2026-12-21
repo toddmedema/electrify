@@ -45,6 +45,9 @@ for (const theme of ["dark"] as const) {
       process.env.PR_SCREENSHOTS &&
       info.project.name === "desktop-chromium"
     ) {
+      await page
+        .getByRole("checkbox", { name: "Custom starting facilities" })
+        .check();
       await expect(
         page.getByRole("region", { name: "Year 1 outlook" }),
       ).not.toHaveAttribute("aria-busy", "true", { timeout: 20000 });

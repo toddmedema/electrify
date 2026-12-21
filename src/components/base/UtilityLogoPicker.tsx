@@ -114,7 +114,6 @@ function Picker<T extends string>({
   onChange,
   disabled,
   taken,
-  automatic,
   color,
   swatch = false,
 }: {
@@ -124,17 +123,16 @@ function Picker<T extends string>({
   onChange: (value: T | null) => void;
   disabled?: boolean;
   taken?: ReadonlyMap<T, Owner>;
-  automatic: string;
   color: (value?: T) => string;
   swatch?: boolean;
 }) {
-  const name = options.find((option) => option.id === value)?.name ?? automatic;
+  const name = options.find((option) => option.id === value)?.name ?? "Random";
   function choice(id?: T, menu = false) {
     const owner = id ? taken?.get(id) : undefined;
     return (
       <Choice
         logo={!swatch && isUtilityLogo(id) ? id : undefined}
-        swatch={swatch && (!!id || !menu)}
+        swatch={swatch && !!id}
         color={owner?.color ?? color(id)}
         selected={menu && id === value}
         taken={!!owner}
@@ -180,13 +178,13 @@ function Picker<T extends string>({
         <MenuItem
           value="random"
           className="utilityLogoOption utilityLogoRandomOption"
-          aria-label={automatic}
+          aria-label="Random"
         >
           {choice(undefined, true)}
           <span
             className={swatch ? "utilityColorName" : "srOnly utilityLogoName"}
           >
-            {automatic}
+            Random
           </span>
         </MenuItem>
         {options.map(({ id, name }) => {
@@ -224,7 +222,7 @@ export default function UtilityLogoPicker({
   onChange,
   taken,
   disabled,
-  label = "Company logo",
+  label = "Logo",
   utilityColor,
   onColor,
   takenColors,
@@ -249,18 +247,16 @@ export default function UtilityLogoPicker({
         onChange={onChange}
         taken={taken}
         disabled={disabled}
-        automatic="Random"
         color={() => ownColor}
       />
       {onColor && (
         <Picker
-          label="Player color"
+          label="Color"
           options={colors}
           value={utilityColor}
           onChange={onColor}
           taken={takenColors}
           disabled={disabled}
-          automatic="Auto"
           swatch
           color={(id) => (id ? playerSwatches[id].color : ownColor)}
         />

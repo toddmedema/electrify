@@ -75,25 +75,20 @@ test.each([
   ["Lime", "Uranium"],
   ["Violet", "Plasma"],
   ["Ember", "Ember"],
-] as const)(
-  "collapsed player color names %s beside the swatch",
-  (color, name) => {
-    render(
-      <UtilityLogoPicker
-        utilityColor={color}
-        onColor={jest.fn()}
-        onChange={jest.fn()}
-      />,
-    );
-    const picker = screen.getByRole("combobox", {
-      name: "Color: " + name,
-    });
-    expect(picker.querySelector(".utilityColorSwatch") !== null).toBe(!!color);
-    expect(picker.querySelector(".utilityLogoIcon") !== null).toBe(!color);
-    expect(picker).toHaveAttribute("title", name);
-    expect(picker).toHaveTextContent(name);
-  },
-);
+] as const)("collapsed color picker names %s", (color, name) => {
+  render(
+    <UtilityLogoPicker
+      utilityColor={color}
+      onColor={jest.fn()}
+      onChange={jest.fn()}
+    />,
+  );
+  const picker = screen.getByRole("combobox", {
+    name: "Color: " + name,
+  });
+  expect(picker).toHaveAttribute("title", name);
+  expect(picker).toHaveTextContent(name);
+});
 
 test("offers eight distinct player colors and selects from the second row", () => {
   const onColor = jest.fn();

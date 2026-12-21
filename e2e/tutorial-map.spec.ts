@@ -1115,11 +1115,18 @@ test("company logo selection and keyboard focus remain clear in dark mode @phone
   await expect(picker).toHaveAccessibleName("Logo: Sunburst");
   const color = page.getByRole("combobox", { name: /Color/ });
   await expect(color).toHaveText("Random");
+  await expect(color.locator(".utilityLogoIcon")).toBeVisible();
+  await expect(color.locator(".utilityColorSwatch")).toHaveCount(0);
   const logoBox = (await picker.boundingBox())!;
   const colorBox = (await color.boundingBox())!;
   expect(colorBox.x).toBeGreaterThanOrEqual(logoBox.x + logoBox.width);
   expect(colorBox.width).toBeCloseTo(logoBox.width, 0);
   expect(colorBox.y).toBeCloseTo(logoBox.y, 0);
+  if (page.viewportSize()!.width < 600) {
+    const row = (await page.locator(".scenarioStartControls").boundingBox())!;
+    expect(logoBox.x).toBeCloseTo(row.x, 0);
+    expect(colorBox.x + colorBox.width).toBeCloseTo(row.x + row.width, 0);
+  }
   expect(colorBox.x + colorBox.width).toBeLessThanOrEqual(
     page.viewportSize()!.width,
   );
@@ -1127,6 +1134,7 @@ test("company logo selection and keyboard focus remain clear in dark mode @phone
   await page.getByRole("option", { name: "Uranium" }).click();
   await expect(color).toHaveAccessibleName("Color: Uranium");
   await expect(color).toHaveText("Uranium");
+  await expect(color.locator(".utilityColorSwatch")).toBeVisible();
   const value = color.locator(".utilityColorValue");
   await expect(value).toBeVisible();
   const valueBox = (await value.boundingBox())!;

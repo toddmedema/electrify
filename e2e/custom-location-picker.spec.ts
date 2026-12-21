@@ -203,6 +203,9 @@ test("custom setup uses side-by-side settings and facilities only in two-pane la
   page,
 }, testInfo) => {
   await openCustomSetup(page);
+  await page
+    .getByRole("checkbox", { name: "Custom starting facilities" })
+    .check();
   // Measure the settled setup, not its translated position during the outgoing card transition.
   await expect(
     page.getByRole("region", { name: "Available games" }),
@@ -273,6 +276,9 @@ test("Year 1 outlook recalculates from the selected facilities", async ({
   page,
 }) => {
   await openCustomSetup(page);
+  await page
+    .getByRole("checkbox", { name: "Custom starting facilities" })
+    .check();
 
   const outlook = page.getByRole("region", { name: "Year 1 outlook" });
   await expect(outlook).toContainText(/Demand covered|Deficit forecast/, {
@@ -520,6 +526,9 @@ test("moving to another place sizes a starting fleet that is viable there", asyn
   page,
 }) => {
   await openCustomSetup(page);
+  await page
+    .getByRole("checkbox", { name: "Custom starting facilities" })
+    .check();
 
   const play = page
     .locator("#topbar")
@@ -547,6 +556,9 @@ test("location constraints keep Play valid only where the starting fleet is viab
   page,
 }) => {
   await openCustomSetup(page);
+  await page
+    .getByRole("checkbox", { name: "Custom starting facilities" })
+    .check();
 
   const play = page
     .locator("#topbar")
