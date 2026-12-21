@@ -28,6 +28,7 @@ import { currentTick } from "../../helpers/GameSelectors";
 import {
   catalogueSlider,
   catalogueSiteAvailability,
+  oceanBuildSite,
   getBuildAvailability,
 } from "./BuildAvailability";
 import { buildRailSiteReason } from "./BuildRailAvailability";
@@ -135,7 +136,8 @@ function catalogueSites(
       if (!quote.facility) continue;
       // For this terrain and land market, the first valid quote has the lowest claim fee.
       // Named Hydro sites have individual inventory and capacity checks.
-      if (facility.name !== "Hydro") pricedGroups.add(priceGroup);
+      if (facility.name !== "Hydro" && facility.fuel !== "Offshore Wind")
+        pricedGroups.add(priceGroup);
       minimum = Math.min(
         minimum,
         quote.connectionCost + amountDue(quote.facility),
@@ -407,6 +409,7 @@ export default function DesktopBuildRail({
   const previewId = React.useId();
   const previewHintId = React.useId();
   const sizingId = React.useId();
+  const offshoreOnly = oceanBuildSite(planningGame, siteId);
   const options = React.useMemo<FacilityShoppingType[]>(() => {
     const catalogue = (watts: number) =>
       [
@@ -427,6 +430,7 @@ export default function DesktopBuildRail({
         ),
         // Planning inputs, rather than clock ticks or map focus, own catalogue pricing.
       ]
+        .filter(({ name }) => !offshoreOnly || name === "Offshore Wind")
         .filter(({ name }) => !buildGuide || name === buildGuide.name)
         .sort(
           (a, b) =>
@@ -859,7 +863,11 @@ export default function DesktopBuildRail({
     forecast,
     dollarsPerkWh,
   ]);
-  const technologyGroups = buildGuide ? [!!buildGuide.storage] : [false, true];
+  const technologyGroups = offshoreOnly
+    ? [false]
+    : buildGuide
+      ? [!!buildGuide.storage]
+      : [false, true];
   const sizeControl = (storage: boolean) => {
     const category = storage ? "storage" : "generator";
     const label = sizeControlLabel(storage);
