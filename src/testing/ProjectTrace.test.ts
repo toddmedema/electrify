@@ -1,4 +1,5 @@
-import { TICK_MINUTES, TICKS_PER_MONTH } from "../Constants";
+import { selectProjection } from "../helpers/Projection";
+import { TICKS_PER_MONTH } from "../Constants";
 import { facilityExpansionQuote } from "../helpers/FacilityExpansion";
 import { currentTick } from "../helpers/GameSelectors";
 import {
@@ -62,9 +63,10 @@ it("carries concurrent financed projects across a calendar boundary", () => {
     };
   };
   const opening = read();
-  let previous = opening;
-  for (const month of [0, 1, 1]) {
-    const priorInterest = currentTick(game)!.expensesInterest;
+  const projected = selectProjection(game, currentTick(game)!)
+    .financeProjected[0];
+  expect(read()).toEqual(opening);
+  const advance = (previous: typeof opening, month: number) => {
     tickState(game);
     expect(game.monthlyHistory).toHaveLength(month);
     const next = read();
@@ -72,26 +74,28 @@ it("carries concurrent financed projects across a calendar boundary", () => {
       expect(next[key]).toBeGreaterThan(0);
       expect(next[key]).toBeLessThan(previous[key]);
     }
-    if (game.date.minute === TICKS_PER_MONTH * TICK_MINUTES) {
-      // These projects began two intervals before close. Both interest charges
-      // belong in the statement even though the intervals share a display frame.
-      expect(priorInterest).toBeGreaterThan(0);
-      expect(
-        Math.abs(game.monthlyHistory[0].expensesInterest / priorInterest - 2),
-      ).toBeLessThan(0.01);
-      // Principal rises slightly as interest falls. A calendar change adds no payments.
-      for (const key of [
-        "batteryDebt",
-        "conversionDebt",
-        "lineDebt",
-      ] as const) {
-        const ordinary = opening[key] - previous[key];
-        const boundary = previous[key] - next[key];
-        expect(Math.abs(boundary / ordinary - 1)).toBeLessThan(0.01);
-      }
-    }
-    previous = next;
+    return next;
+  };
+  const previous = advance(opening, 0);
+  const priorInterest = currentTick(game)!.expensesInterest;
+  const next = advance(previous, 1);
+  // These projects began two intervals before close. Both interest charges
+  // belong in the statement even though the intervals share a display frame.
+  expect(priorInterest).toBeGreaterThan(0);
+  expect(
+    Math.abs(game.monthlyHistory[0].expensesInterest / priorInterest - 2),
+  ).toBeLessThan(0.01);
+  expect(projected.expensesInterest).toBeCloseTo(
+    game.monthlyHistory[0].expensesInterest,
+    2,
+  );
+  // Principal rises slightly as interest falls. A calendar change adds no payments.
+  for (const key of ["batteryDebt", "conversionDebt", "lineDebt"] as const) {
+    const ordinary = opening[key] - previous[key];
+    const boundary = previous[key] - next[key];
+    expect(Math.abs(boundary / ordinary - 1)).toBeLessThan(0.01);
   }
+  advance(next, 1);
 });
 
 it("charges just one expansion installment on the month boundary", () => {

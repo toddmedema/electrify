@@ -5,7 +5,11 @@ import { GENERATORS } from "../data/Facilities";
 import { getScenario } from "../data/Scenarios";
 import { accessContextForGame } from "../data/IntertieAccess";
 import { currentTick } from "../helpers/GameSelectors";
-import { facilityLoanMonths, purchaseTerms } from "../helpers/Financials";
+import {
+  facilityLoanMonths,
+  purchaseTerms,
+  loanBalanceAfterTicks,
+} from "../helpers/Financials";
 import { getScenarioLocation } from "../helpers/Locations";
 import { gameObjectiveResults } from "../helpers/ObjectiveRules";
 import { pendingScenarioChoice } from "../helpers/ScenarioChoices";
@@ -190,6 +194,8 @@ function playWorld(scenarioId: number) {
     "initial",
   );
   const initial = cloneDeep(world);
+  const loans: { id: number; expectedBalance: number }[] = [];
+  const monthEndBalances: number[] = [];
   for (const [index, seat] of world.seats.entries()) {
     const game = world.grids[index];
     if (scenarioId === 111)
@@ -224,6 +230,15 @@ function playWorld(scenarioId: number) {
       landCost: facility.landCost,
       loanAmountTotal: terms.loanAmount,
     });
+    loans.push({
+      id: built!.id,
+      expectedBalance: loanBalanceAfterTicks(
+        terms.loanAmount,
+        terms.monthlyPayment,
+        built!.interestRate,
+        TICKS_PER_MONTH,
+      ),
+    });
     expect(currentTick(builtGame)!.cash).toBeCloseTo(
       openingCash - terms.amountDue,
       2,
@@ -252,7 +267,20 @@ function playWorld(scenarioId: number) {
         });
     }
     stepWorld(world);
+    // An opening project owes one month of payments even when the clock pre-rolls.
+    if (steps + 1 === TICKS_PER_MONTH) {
+      for (const [index, loan] of loans.entries()) {
+        const project = world.grids[index].facilities.find(
+          (f) => f.id === loan.id,
+        );
+        monthEndBalances.push(project!.loanAmountLeft);
+      }
+    }
   }
+  expect(monthEndBalances).toHaveLength(world.seats.length);
+  loans.forEach((loan, i) => {
+    expect(monthEndBalances[i]).toBeCloseTo(loan.expectedBalance, 2);
+  });
   return { initial, world };
 }
 

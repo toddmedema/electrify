@@ -413,6 +413,7 @@ function show(
     store,
     stage,
     viewport,
+    tiles,
     target,
     candidates,
     onSelect,
@@ -1742,9 +1743,7 @@ it("retains wire topology through power ticks and camera movement, then updates 
     map.store.dispatch(delta({ speed: "NORMAL" }));
   });
   // A clock update should not recompute geometry for every visible target.
-  expect(centers.mock.calls.length).toBeLessThan(
-    map.viewport.querySelectorAll("[data-map-target]").length,
-  );
+  expect(centers.mock.calls.length).toBeLessThan(map.tiles().length);
   fireEvent.wheel(map.viewport, { deltaX: 1, deltaY: 1 });
   expect(topology).toHaveBeenCalledTimes(firstPasses);
   const game = map.store.getState().game;

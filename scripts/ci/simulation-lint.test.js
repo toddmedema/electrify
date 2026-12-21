@@ -5,6 +5,7 @@ const { ESLint } = require("eslint");
 const eslint = new ESLint();
 const simulationPaths = [
   "src/data/LintProbe.tsx",
+  "src/engine/LintProbe.ts",
   "src/helpers/LintProbe.ts",
   "src/reducers/LintProbe.tsx",
   "src/SaveGame.tsx",

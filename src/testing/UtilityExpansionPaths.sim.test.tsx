@@ -160,6 +160,7 @@ it("corporate loans pay only elapsed ticks across the first acquired month close
       plan: { scheduledActions: expansionBalanceActions(fixture, 12345) },
     },
   );
+  expect(currentTick(game)!.expensesInterest).toBe(0);
   for (const loan of game.utilityExpansion!.loans) {
     const expected = loanBalanceAfterTicks(
       loan.principal,

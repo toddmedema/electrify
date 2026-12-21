@@ -706,33 +706,35 @@ test("live and durable checkpoints settle the same peer trades across month clos
   resumed.seats.forEach((_seat, i) => command(resumed, i, { kind: "ready" }));
 
   const historyLength = world.grids[0].monthlyHistory.length;
-  for (let i = 0; i < 4; i++) {
-    // The final frame is replaced at close. Only the earlier settlements carry over.
-    const before = world.grids.map((g) =>
-      g.timeline
-        .slice(0, -1)
-        .reduce((sum, t) => sum + t.expensesImports + t.revenueExports, 0),
-    );
+  const advance = () => {
     stepWorld(world);
-    if (i === 1) {
-      const payment =
-        (world.edges[0].flowW / 1e6 / TICKS_PER_HOUR) *
-        GAME_TO_REAL_YEARS *
-        world.pricePerMWh;
-      expect(payment).toBeGreaterThan(0);
-      expect(
-        world.grids[0].monthlyHistory[0].revenueExports! - before[0],
-      ).toBeCloseTo(payment, 3);
-      expect(
-        world.grids[1].monthlyHistory[0].expensesImports! - before[1],
-      ).toBeCloseTo(payment, 3);
-    }
     for (const copy of [live, resumed]) {
       stepWorld(copy);
       expect(copy.edges).toEqual(world.edges);
       expect(copy.grids.map(currentTick)).toEqual(world.grids.map(currentTick));
     }
-  }
+  };
+  advance();
+  // The final frame is replaced at close. Only the earlier settlements carry over.
+  const before = world.grids.map((g) =>
+    g.timeline
+      .slice(0, -1)
+      .reduce((sum, t) => sum + t.expensesImports + t.revenueExports, 0),
+  );
+  advance();
+  const payment =
+    (world.edges[0].flowW / 1e6 / TICKS_PER_HOUR) *
+    GAME_TO_REAL_YEARS *
+    world.pricePerMWh;
+  expect(payment).toBeGreaterThan(0);
+  expect(
+    world.grids[0].monthlyHistory[0].revenueExports! - before[0],
+  ).toBeCloseTo(payment, 3);
+  expect(
+    world.grids[1].monthlyHistory[0].expensesImports! - before[1],
+  ).toBeCloseTo(payment, 3);
+  advance();
+  advance();
   expect(world.grids[0].monthlyHistory).toHaveLength(historyLength + 1);
   expect(currentTick(world.grids[1])!.expensesImports).toBeGreaterThan(0);
   for (const copy of [live, resumed]) {
