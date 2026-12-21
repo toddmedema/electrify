@@ -1,3 +1,4 @@
+import { buildPreviewDescriptions } from "../base/BuildPreviewDescriptions";
 import {
   facilityBuildYears,
   facilityConstructionReview,
@@ -32,10 +33,8 @@ import {
   Box,
   Button,
   Checkbox,
-  Chip,
   FormControlLabel,
   List,
-  Stack,
   Typography,
   IconButton,
   useMediaQuery,
@@ -307,7 +306,6 @@ interface GeneratorBuildItemProps {
   location: LocationType;
   seed: number;
   secondaryMetric?: string;
-  advantages?: string[];
   /** Typical-year output; computed from the generator alone when omitted (on-demand plants only) */
   outputShape?: ExpectedOutputShape;
   outputCeiling?: number;
@@ -871,7 +869,9 @@ function GeneratorBuildCard(props: GeneratorBuildItemProps): React.JSX.Element {
       }
       onResetSize={props.onResetSize}
       sizeAction={sizeAction}
-      description={props.preview ? description : undefined}
+      description={
+        props.preview ? buildPreviewDescriptions[generator.name] : undefined
+      }
       context={context}
       summary={
         <>
@@ -919,22 +919,6 @@ function GeneratorBuildCard(props: GeneratorBuildItemProps): React.JSX.Element {
               {description}
             </Typography>
           )}
-          {(props.advantages || []).length > 0 && (
-            <Box sx={{ px: 2, pb: 1 }}>
-              <Stack
-                direction="row"
-                spacing={0.75}
-                useFlexGap
-                sx={{ flexWrap: "wrap" }}
-                role="group"
-                aria-label="Generator advantages"
-              >
-                {(props.advantages || []).map((advantage) => (
-                  <Chip key={advantage} size="small" label={advantage} />
-                ))}
-              </Stack>
-            </Box>
-          )}
           <BuildDetails
             label={
               props.preview
@@ -981,13 +965,13 @@ function GeneratorBuildCard(props: GeneratorBuildItemProps): React.JSX.Element {
               />
             )}
             <BuildDetailRow
-              label={props.preview ? "Fixed operating cost" : "Fixed"}
+              label="Fixed cost"
               value={formatMoneyConcise(generator.annualOperatingCost) + "/yr"}
               entry={MANUAL_ENTRY.OPERATING_COSTS}
             />
             {hasVariableOM && (
               <BuildDetailRow
-                label="Variable"
+                label="Variable cost"
                 value={
                   formatMoneyConcise(
                     generator.variableOperatingCostPerMWh || 0,
@@ -1591,15 +1575,6 @@ function BuildGenerators(props: Props): React.JSX.Element {
       generator.peakW <= generator.maxPeakW &&
       (territoryAvailabilityByName.get(generator.name)?.buildable ?? true),
   );
-  const lowestBuildCost = Math.min(
-    ...buildableGenerators.map((generator) => generator.buildCost),
-  );
-  const fastestBuild = Math.min(
-    ...buildableGenerators.map((generator) => generator.yearsToBuild),
-  );
-  const lowestEnergyCost = Math.min(
-    ...buildableGenerators.map((generator) => generator.lcWh),
-  );
   const comparedGenerators = generators.filter((generator) =>
     comparedNames.includes(generator.name),
   );
@@ -1729,16 +1704,6 @@ function BuildGenerators(props: Props): React.JSX.Element {
           </TransitionGroup>
         )}
         {generators.map((g: GeneratorShoppingType) => {
-          const advantages = [
-            g.buildCost === lowestBuildCost ? "Lowest upfront cost" : undefined,
-            !startingGrid && g.yearsToBuild === fastestBuild
-              ? "Fastest online"
-              : undefined,
-            forecast && g.lcWh === lowestEnergyCost
-              ? "Lowest lifetime cost"
-              : undefined,
-            g.btuPerWh === 0 ? "No direct emissions" : undefined,
-          ].filter((value): value is string => Boolean(value));
           const compared = comparedNames.includes(g.name);
           return (
             <React.Fragment key={g.name}>
@@ -1843,7 +1808,6 @@ function BuildGenerators(props: Props): React.JSX.Element {
                 }
                 cash={cash}
                 secondaryMetric={sort === "buildCost" ? "yearsToBuild" : sort}
-                advantages={advantages.slice(0, 2)}
                 outputShape={outputShapes.get(g.name)}
                 outputWeather={forecastedTimeline}
                 outputCeiling={outputCeiling}

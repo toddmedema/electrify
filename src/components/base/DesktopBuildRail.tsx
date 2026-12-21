@@ -1,5 +1,7 @@
 import { tileFitsFacility } from "../../helpers/TerritoryTiles";
 import * as React from "react";
+import AppIcon from "./AppIcon";
+import { PushPinIcon } from "@phosphor-icons/react/dist/csr/PushPin";
 import { Button } from "@mui/material";
 import {
   hasNavigationFocus,
@@ -927,7 +929,7 @@ export default function DesktopBuildRail({
             aria-label={pinned ? "Unpin build rail" : "Pin build rail"}
             onClick={onTogglePin}
           >
-            {pinned ? "Unpin" : "Pin"}
+            <AppIcon glyph={PushPinIcon} weight={pinned ? "fill" : "regular"} />
           </Button>
         </div>
       )}

@@ -1,3 +1,4 @@
+import { buildPreviewDescriptions } from "../base/BuildPreviewDescriptions";
 import {
   facilityBuildYears,
   facilityConstructionReview,
@@ -333,7 +334,9 @@ export function StorageBuildItem(
           <BuildDetails label="storage properties">{metrics}</BuildDetails>
         )
       }
-      description={props.preview ? storage.description : undefined}
+      description={
+        props.preview ? buildPreviewDescriptions[storage.name] : undefined
+      }
       review={
         props.preview
           ? undefined
@@ -385,7 +388,7 @@ export function StorageBuildItem(
           }
         >
           <BuildDetailRow
-            label={props.preview ? "Fixed operating cost" : "Fixed"}
+            label="Fixed cost"
             value={`${formatMoneyConcise(storage.annualOperatingCost)}/yr`}
             entry={MANUAL_ENTRY.OPERATING_COSTS}
           />

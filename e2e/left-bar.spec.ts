@@ -825,7 +825,7 @@ test.describe(() => {
         .getByRole("table", { name: "advanced storage properties" })
         .getByRole("rowheader"),
     ).toHaveText([
-      "Fixed operating cost",
+      "Fixed cost",
       "Ramp up/down time",
       "Accounting lifetime",
       "Stored energy lost per hour",
