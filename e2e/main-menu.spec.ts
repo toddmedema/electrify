@@ -4,6 +4,7 @@ import {
   expectReadableText,
   foregroundContrast,
 } from "./contrast";
+import { pauseBrowserClock } from "./browser-clock";
 import { TUTORIALS } from "../src/data/Scenarios";
 import { tutorialChapterName } from "../src/TutorialCampaign";
 import { readSavedGame } from "./save-fixture";
@@ -582,6 +583,48 @@ test("a failed load can be retried", async ({ page }) => {
   await expect(
     page.getByRole("button", { name: "Play", exact: true }),
   ).toBeEnabled();
+});
+
+test("the crescent rises and sets at the mountains without a dark disk or detached cloud streaks", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 1280, height: 720 });
+  await page.emulateMedia({ reducedMotion: "no-preference" });
+  await page.clock.install();
+  await pauseBrowserClock(page);
+  await page.goto("/");
+  const valley = page.locator("#menuCard canvas[aria-hidden=true]");
+  await expect(valley).toBeVisible();
+  // A clear strip under the high eastern cloud should follow the sky gradient.
+  const streak = await valley.evaluate((canvas: HTMLCanvasElement) => {
+    const ctx = canvas.getContext("2d")!;
+    const red = (y: number) => ctx.getImageData(910, y, 1, 1).data[0];
+    return Math.abs(red(96) - red(99));
+  });
+  expect.soft(streak).toBeLessThan(10);
+  // Look for a bright limb just above either ridge in the first and last
+  // two seconds of night, before the old midair fade would show the moon.
+  const hasLimb = (x: number) =>
+    valley.evaluate((canvas: HTMLCanvasElement, left) => {
+      const pixels = canvas
+        .getContext("2d")!
+        .getImageData(left, 205, 80, 60).data;
+      return pixels.some(
+        (v, i) =>
+          i % 4 === 0 && v > 200 && pixels[i + 1] > 220 && pixels[i + 2] > 230,
+      );
+    }, x);
+  await page.clock.fastForward(16700);
+  expect.soft(await hasLimb(120)).toBe(true);
+  await page.clock.fastForward(5800);
+  // At midnight the crescent's hollow should show the softly lit sky.
+  const hollow = await valley.evaluate(
+    (canvas: HTMLCanvasElement) =>
+      canvas.getContext("2d")!.getImageData(630, 92, 1, 1).data[2],
+  );
+  expect.soft(hollow).toBeGreaterThan(110);
+  await page.clock.fastForward(5800);
+  expect(await hasLimb(1080)).toBe(true);
 });
 
 test("the reservoir reaches both spillways as the valley narrows", async ({
