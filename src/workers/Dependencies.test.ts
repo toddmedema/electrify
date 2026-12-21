@@ -41,12 +41,14 @@ describe("simulation worker dependencies", () => {
 
   afterEach(() => {
     globalThis.onmessage = previousHandler;
+    jest.dontMock("../reducers/Game");
     for (const service of browserServices) jest.dontMock(service);
   });
 
   it.each([
     "Projection",
     "Outlook",
+    "CoopOutlook",
     "PolicyPreview",
     "CustomGameForecast",
     "CustomGameFleet",
@@ -55,6 +57,13 @@ describe("simulation worker dependencies", () => {
     "Multiplayer",
     "MultiplayerReplica",
   ])("initializes %s without loading browser services", (worker) => {
+    if (
+      ["Projection", "Outlook", "CoopOutlook", "PolicyPreview"].includes(worker)
+    ) {
+      jest.doMock("../reducers/Game", () => {
+        throw new Error("Read-only forecast worker loaded the game reducer");
+      });
+    }
     require(`./${worker}.worker`);
     expect(globalThis.onmessage).toEqual(expect.any(Function));
   });

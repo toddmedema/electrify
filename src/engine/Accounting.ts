@@ -287,7 +287,7 @@ export function settleOperatingAccounts(
   let corporatePrincipalRepayment = 0;
   if (state.utilityExpansion) {
     for (const loan of state.utilityExpansion.loans) {
-      if (loan.loanAmountLeft <= 0) continue;
+      if (!settleLoans || loan.loanAmountLeft <= 0) continue;
       const interest =
         getPaymentInterest(loan.loanAmountLeft, loan.interestRate) /
         ticksPerMonth;
@@ -298,10 +298,8 @@ export function settleOperatingAccounts(
           loan.loanMonthlyPayment / ticksPerMonth - interest,
         ),
       );
-      if (settleLoans) {
-        loan.loanAmountLeft -= principal;
-        corporatePrincipalRepayment += principal;
-      }
+      loan.loanAmountLeft -= principal;
+      corporatePrincipalRepayment += principal;
       expensesInterest += interest;
     }
     const market = utilityMarketFor(state);

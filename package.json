@@ -168,6 +168,7 @@
       {
         "files": [
           "src/data/**",
+          "src/engine/**",
           "src/helpers/**",
           "src/reducers/**",
           "src/SaveGame.tsx",
@@ -387,6 +388,12 @@
         "branches": 75,
         "functions": 80,
         "lines": 85
+      },
+      "src/engine/": {
+        "statements": 75,
+        "branches": 58,
+        "functions": 50,
+        "lines": 75
       },
       "src/reducers/": {
         "statements": 75,
