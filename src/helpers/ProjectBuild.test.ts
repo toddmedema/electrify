@@ -1,3 +1,4 @@
+import { offshorePremium } from "./OffshoreWind";
 import { regionalMapViews, regionalProjectSites } from "./RegionalMap";
 import { getRegionalGeography } from "../data/RegionalGeography";
 import { createGame } from "../testing/Simulator";
@@ -518,4 +519,11 @@ it("prices Offshore Wind by distance from shore in Build and at purchase", () =>
   expect(
     built.facilities.find((f) => f.tileId === far.tile.id)?.buildCost,
   ).toBe(far.facility.buildCost);
+});
+
+it("includes the first cable span and scales extra offshore work with MW and distance", () => {
+  expect(offshorePremium(100e6, 1)).toBe(0);
+  expect(offshorePremium(100e6, 2)).toBe(8e6);
+  expect(offshorePremium(100e6, 3)).toBe(16e6);
+  expect(offshorePremium(50e6, 3)).toBe(8e6);
 });
