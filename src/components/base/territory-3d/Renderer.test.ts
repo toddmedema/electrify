@@ -2590,3 +2590,31 @@ it("keeps mounted terrain through the pan buffer and culls distant ground", () =
   ]);
   renderer.dispose();
 });
+
+it("keeps a translated edge tree's fog offset separate from its world position", () => {
+  const { renderer, gl } = setup();
+  const forest = getTerrainModel("forest", { adjacentEdges: 1 });
+  const tree = forest.parts.find(
+    (part) => part.position && part.material === "forest-canopy",
+  )!;
+  const [x, , z] = tree.position!;
+  renderer.update(
+    [
+      {
+        ...scene(false)[0],
+        id: "terrain:forest",
+        position: [3, 0, 4],
+        cornerFog: 0x333334,
+        model: { ...forest, parts: [tree] },
+      },
+    ],
+    frame,
+  );
+  flush(0);
+  const pose = gl.bufferSubData.mock.calls[0][2] as Float32Array;
+  expect(pose[12]).toBeCloseTo(3 + x);
+  expect(pose[14]).toBeCloseTo(4 + z);
+  expect(pose[3]).toBeCloseTo(x);
+  expect(pose[11]).toBeCloseTo(z);
+  renderer.dispose();
+});
