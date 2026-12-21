@@ -6477,16 +6477,13 @@ option {
 .territoryAgreements {
   padding: 16px $space-2;
 
-  // The wrapper supplies the same inset as Build's card margins.
-  .transmissionProject {
-    margin-inline: 0;
-  }
-
   > section:not(:empty) + .availableInterties {
     margin-top: $space-2;
   }
 
   .availableInterties .cardList {
+    // Extend the list through the panel padding so cards keep Build's own margins.
+    margin-inline: -$space-2;
     padding-bottom: $space-4;
 
     @media (max-width: 599px) {
