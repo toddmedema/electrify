@@ -189,6 +189,7 @@ jest.mock("./TerritoryHexMap", () => {
               !!tile.hydroSiteId ||
               tile.terrain === "river" ||
               tile.terrain === "lake" ||
+              tile.terrain === "ocean" ||
               mockTerritoryMapTileKey(tile) === props.selected,
           )
           .map(({ tile }) => {
