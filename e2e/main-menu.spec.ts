@@ -584,6 +584,37 @@ test("a failed load can be retried", async ({ page }) => {
   ).toBeEnabled();
 });
 
+test("the reservoir reaches both spillways as the valley narrows", async ({
+  page,
+}) => {
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  await page.goto("/");
+  const valley = page.locator("#menuCard canvas[aria-hidden=true]");
+  await expect(valley).toBeVisible();
+  // At 760px high, sample just above each outer gate, between railway piers.
+  for (const [width, y, left, right] of [
+    [900, 572, 290, 610],
+    [360, 530, 80, 216],
+  ]) {
+    await page.setViewportSize({ width, height: 760 });
+    await expect(valley).toHaveAttribute("width", String(width));
+    for (const x of [left, right]) {
+      const blue = await valley.evaluate(
+        (canvas: HTMLCanvasElement, point) =>
+          canvas
+            .getContext("2d")!
+            .getImageData(point.x, (point.y * canvas.height) / 720, 1, 1)
+            .data[2],
+        { x, y },
+      );
+      // Daylight lake and ripples are brighter than either wooded bank.
+      expect(blue, `reservoir at x=${x} on ${width}px canvas`).toBeGreaterThan(
+        150,
+      );
+    }
+  }
+});
+
 test("the valley moves only when motion is enabled @phone @minimum-phone", async ({
   page,
 }) => {
