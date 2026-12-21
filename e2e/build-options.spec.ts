@@ -613,6 +613,14 @@ test.describe(() => {
           exact: true,
         }),
       });
+      const day = card.getByRole("img", {
+        name: new RegExp(`^Example output for ${name}:`),
+      });
+      await expect(day).toBeVisible();
+      await expect(day.locator("rect")).toHaveCount(24);
+      expect(
+        await day.evaluate((el) => el.scrollWidth - el.clientWidth),
+      ).toBeLessThanOrEqual(1);
       const output = card.getByRole("group", { name: /^Typical monthly/ });
       await expect(output).toBeVisible();
       await output.scrollIntoViewIfNeeded();

@@ -659,6 +659,15 @@ export function GeneratorBuildItem(
     );
   }
 
+  const tradeoff = (
+    <span className="buildOptionDescription">
+      {generator.description}
+      {props.preview &&
+        WEATHER_DEPENDENT_FUELS.includes(generator.fuel) &&
+        " Pair with backup or storage."}
+    </span>
+  );
+  const example = <GeneratorDay name={generator.name} />;
   const comparison = props.previewComparison?.markers;
   const metrics = (
     <>
@@ -695,6 +704,7 @@ export function GeneratorBuildItem(
           focusOnDemand
         />
       )}
+      {!props.preview && example}
       {props.secondaryMetric === "lcWh" && (
         <BuildMetric
           asDetailRow={props.preview}
@@ -789,18 +799,20 @@ export function GeneratorBuildItem(
       }
       onResetSize={props.onResetSize}
       sizeAction={sizeAction}
-      context={sizeContext}
+      context={sizeContext ?? (props.preview ? undefined : tradeoff)}
       summary={
         <>
-          <div className="buildOptionDescription generatorOverview">
-            <Typography variant="body2" color="textSecondary">
-              {generator.description}
-              {props.preview &&
-                WEATHER_DEPENDENT_FUELS.includes(generator.fuel) &&
-                " Pair with backup or storage."}
+          {(props.preview || sizeContext) && (
+            <Typography
+              component="div"
+              className="generatorOverview"
+              variant="body2"
+              color="textSecondary"
+            >
+              {tradeoff}
+              {props.preview && example}
             </Typography>
-            <GeneratorDay name={generator.name} />
-          </div>
+          )}
           {props.hydroAvailability &&
             (!props.previewSiteIssue ||
               props.hydroAvailability.eligible.length > 0) && (
@@ -827,7 +839,7 @@ export function GeneratorBuildItem(
       }
       warning={
         props.previewSiteIssue ??
-        (canBuild || (props.preview && buildSubtitle === generator.description)
+        (canBuild || buildSubtitle === generator.description
           ? undefined
           : buildSubtitle)
       }

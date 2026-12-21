@@ -4567,6 +4567,38 @@ $homeSmokeCycle: 5.6s;
   .nowrap {
     white-space: nowrap;
   }
+  .generatorOverview {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    padding: 0 16px 8px;
+  }
+  .generatorDay {
+    grid-row: span 3;
+    align-self: start;
+    flex: 0 0 max(120px, 9em);
+    width: min(100%, max(120px, 9em));
+    color: var(--font-color-secondary);
+    font-size: var(--font-size-caption-sm);
+    line-height: 1.3;
+    text-align: center;
+    svg {
+      display: block;
+      width: 100%;
+      height: 20px;
+      margin-block: 4px;
+      border-bottom: 1px solid var(--spark-baseline);
+      color: var(--spark-stroke);
+    }
+  }
+  .generatorDayAxis {
+    display: flex;
+    justify-content: space-between;
+  }
+  .buildOptionContext .buildOptionDescription,
+  .generatorOverview .buildOptionDescription {
+    padding: 0;
+  }
   .buildOptionWarning,
   .buildOptionDescription {
     padding: 0 12px 8px;
@@ -4979,6 +5011,7 @@ $homeSmokeCycle: 5.6s;
     .buildOptionMetrics {
       grid-template-columns: repeat(6, minmax(0, 1fr)) !important;
     }
+    .generatorDay,
     .buildOptionMetric {
       grid-column: span 2;
     }
@@ -6898,30 +6931,5 @@ html[data-touch-input="true"]:not([data-controller-input="true"])
 @media (pointer: coarse) {
   .utilityLogoGrid {
     --utility-logo-option-size: 52px;
-  }
-}
-
-.generatorOverview {
-  display: flex;
-  align-items: center;
-  gap: 12px;
-  justify-content: space-between;
-  .generatorDay {
-    flex: 0 0 max(120px, 9em);
-    color: var(--font-color-secondary);
-    font-size: var(--font-size-caption-sm);
-    line-height: 1.4;
-    text-align: center;
-    svg {
-      display: block;
-      width: 100%;
-      margin-block: 4px;
-      border-bottom: 1px solid var(--spark-baseline);
-      color: var(--spark-stroke);
-    }
-  }
-  .generatorDayAxis {
-    display: flex;
-    justify-content: space-between;
   }
 }

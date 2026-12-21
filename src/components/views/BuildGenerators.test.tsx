@@ -1178,6 +1178,7 @@ it.each(
   const chart = screen.getByRole("img", {
     name: new RegExp(`^Example output for ${name}: .+`),
   });
+  // eslint-disable-next-line testing-library/no-node-access -- The hourly bars are hidden behind one accessible chart label.
   const hours = Array.from(chart.querySelectorAll("rect"), (bar) =>
     Number(bar.getAttribute("height")),
   );
