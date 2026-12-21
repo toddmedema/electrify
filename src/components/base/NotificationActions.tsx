@@ -110,7 +110,7 @@ export function NotificationCard({
   const { label: actionLabel, ...actionProps } = link ?? {};
   const view =
     actionLabel === "Show on map" || actionLabel?.startsWith("View ");
-  const accessibleName = actionProps["aria-label"] ?? actionLabel;
+  const accessibleName = link?.["aria-label"] ?? actionLabel;
   const content = React.useRef<HTMLDivElement>(null);
   const swipe = useSwipeToDismiss(content, onDismiss, true);
   return (
