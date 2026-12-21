@@ -387,6 +387,10 @@ html[data-couch-seat] #appbar #topbar {
   .gridStatusPower {
     font-weight: 700;
   }
+  &:not(:only-child) {
+    // Align the reading with the text inside the warning below.
+    padding-inline-start: 4px;
+  }
   &:only-child .gridStatusPower {
     display: block;
   }
