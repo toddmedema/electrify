@@ -419,3 +419,27 @@ test.describe(() => {
     });
   });
 });
+
+test("enlarged Goals dialog aligns the title, requirements and actions", async ({
+  page,
+}) => {
+  await page.addInitScript(() => localStorage.setItem("interfaceScale", "1.5"));
+  await page.goto("/?scenario=111");
+  await page.getByRole("button", { name: "Goals and scoring" }).click();
+  const dialog = page.getByRole("dialog", { name: "Goals", exact: true });
+  await expectDialogToFit(dialog);
+  const title = (await dialog
+    .locator(".closableDialogTitleText")
+    .boundingBox())!;
+  const requirements = (await dialog
+    .getByRole("heading", { name: "Requirements" })
+    .boundingBox())!;
+  const close = (await dialog
+    .getByRole("button", { name: "Close", exact: true })
+    .boundingBox())!;
+  expect.soft(title.x).toBeCloseTo(requirements.x, 0);
+  expect(close.x + close.width).toBeCloseTo(
+    requirements.x + requirements.width,
+    0,
+  );
+});
