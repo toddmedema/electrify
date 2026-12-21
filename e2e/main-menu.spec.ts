@@ -4,6 +4,7 @@ import {
   expectReadableText,
   foregroundContrast,
 } from "./contrast";
+import { pauseBrowserClock } from "./browser-clock";
 import { TUTORIALS } from "../src/data/Scenarios";
 import { tutorialChapterName } from "../src/TutorialCampaign";
 import { readSavedGame } from "./save-fixture";
@@ -582,6 +583,167 @@ test("a failed load can be retried", async ({ page }) => {
   await expect(
     page.getByRole("button", { name: "Play", exact: true }),
   ).toBeEnabled();
+});
+
+test("the crescent rises and sets at the mountains without a dark disk or detached cloud streaks", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 1280, height: 720 });
+  await page.emulateMedia({ reducedMotion: "no-preference" });
+  await page.clock.install();
+  await pauseBrowserClock(page);
+  await page.goto("/");
+  const valley = page.locator("#menuCard canvas[aria-hidden=true]");
+  // Production waits for two animation frames after checking stored data.
+  // Drive startup until the first paint so loading time cannot shift moonrise.
+  await expect
+    .poll(async () => {
+      if (!(await valley.count())) await page.clock.runFor(16);
+      return valley.evaluateAll(([canvas]) => canvas?.getAttribute("width"));
+    })
+    .toBe("1280");
+  await expect(valley).toBeVisible();
+  // A clear strip under the high eastern cloud should follow the sky gradient.
+  const streak = await valley.evaluate((canvas: HTMLCanvasElement) => {
+    const ctx = canvas.getContext("2d")!;
+    const red = (y: number) => ctx.getImageData(910, y, 1, 1).data[0];
+    return Math.abs(red(96) - red(99));
+  });
+  expect.soft(streak).toBeLessThan(10);
+  // Look for a bright limb just above either ridge in the first and last
+  // two seconds of night, before the old midair fade would show the moon.
+  const hasLimb = (x: number) =>
+    valley.evaluate((canvas: HTMLCanvasElement, left) => {
+      const pixels = canvas
+        .getContext("2d")!
+        .getImageData(left, 205, 80, 60).data;
+      return pixels.some(
+        (v, i) =>
+          i % 4 === 0 && v > 200 && pixels[i + 1] > 220 && pixels[i + 2] > 230,
+      );
+    }, x);
+  await page.clock.fastForward(16700);
+  expect.soft(await hasLimb(120)).toBe(true);
+  await page.clock.fastForward(5800);
+  // At midnight the crescent's hollow should show the softly lit sky.
+  const [hollow, below] = await valley.evaluate((canvas: HTMLCanvasElement) => {
+    const ctx = canvas.getContext("2d")!;
+    return [40, 92].map((y) => ctx.getImageData(630, y, 1, 1).data[2]);
+  });
+  expect.soft(below).toBeGreaterThan(110);
+  expect.soft(hollow).toBeGreaterThan(110);
+  expect.soft(hollow).toBeLessThan(220);
+  // Halfway out from the center is still sky. Only the outer rim is lit.
+  const [inside, rim] = await valley.evaluate((canvas: HTMLCanvasElement) => {
+    const ctx = canvas.getContext("2d")!;
+    return [650, 661].map((x) => ctx.getImageData(x, 60, 1, 1).data[0]);
+  });
+  expect.soft(inside).toBeLessThan(180);
+  expect(rim).toBeGreaterThan(200);
+  await page.clock.fastForward(5800);
+  expect(await hasLimb(1080)).toBe(true);
+});
+
+test("turbines and waterfront sails frame the home menu as the valley narrows", async ({
+  page,
+}) => {
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  await page.goto("/");
+  const valley = page.locator("#menuCard canvas[aria-hidden=true]");
+  await expect(valley).toBeVisible();
+  for (const width of [1280, 760, 600, 360]) {
+    await page.setViewportSize({ width, height: 760 });
+    await expect(valley).toHaveAttribute("width", String(width));
+    // This daylight transect crosses the white turbine towers and Canada Place sails.
+    const [west, center, east] = await valley.evaluate(
+      (canvas: HTMLCanvasElement) => {
+        const row = canvas
+          .getContext("2d")!
+          .getImageData(0, (420 * canvas.height) / 720, canvas.width, 1).data;
+        const counts = [0, 0, 0];
+        for (let x = 0; x < canvas.width; x++) {
+          if (row[4 * x] > 245 && row[4 * x + 1] > 245)
+            counts[Math.floor((3 * x) / canvas.width)]++;
+        }
+        return counts;
+      },
+    );
+    expect.soft(west).toBeGreaterThan(0);
+    expect.soft(center).toBe(0);
+    expect.soft(east).toBeGreaterThan(0);
+  }
+});
+
+test("the reservoir reaches both spillways as the valley narrows", async ({
+  page,
+}) => {
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  await page.goto("/");
+  const valley = page.locator("#menuCard canvas[aria-hidden=true]");
+  await expect(valley).toBeVisible();
+  // At 760px high, sample just above each outer gate, between railway piers.
+  for (const [width, y, left, right] of [
+    [900, 572, 290, 610],
+    [360, 530, 80, 216],
+  ]) {
+    await page.setViewportSize({ width, height: 760 });
+    await expect(valley).toHaveAttribute("width", String(width));
+    for (const x of [left, right]) {
+      const blue = await valley.evaluate(
+        (canvas: HTMLCanvasElement, point) =>
+          canvas
+            .getContext("2d")!
+            .getImageData(point.x, (point.y * canvas.height) / 720, 1, 1)
+            .data[2],
+        { x, y },
+      );
+      // Daylight lake and ripples are brighter than either wooded bank.
+      expect(blue).toBeGreaterThan(150);
+    }
+  }
+});
+
+test("spillways replace the powerhouse below 600px", async ({ page }) => {
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  await page.goto("/");
+  const valley = page.locator("#menuCard canvas[aria-hidden=true]");
+  await expect(valley).toBeVisible();
+  for (const width of [599, 600]) {
+    await page.setViewportSize({ width, height: 760 });
+    await expect(valley).toHaveAttribute("width", String(width));
+    // The same spot just right of center shows bright falling water or a dark vent.
+    const blue = await valley.evaluate(
+      (canvas: HTMLCanvasElement) =>
+        canvas
+          .getContext("2d")!
+          .getImageData(284, (562 * canvas.height) / 720, 1, 1).data[2],
+    );
+    expect.soft(blue > 160).toBe(width === 599);
+  }
+});
+
+test("the center pier between the phone spillways has no seam or double highlight", async ({
+  page,
+}) => {
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  await page.setViewportSize({ width: 599, height: 760 });
+  await page.goto("/");
+  const valley = page.locator("#menuCard canvas[aria-hidden=true]");
+  await expect(valley).toBeVisible();
+  await expect(valley).toHaveAttribute("width", "599");
+  // The two mirrored wings meet at x = 263.5. Read the deck and the pier
+  // beneath it across the middle twelve columns of the shared pier.
+  const spread = await valley.evaluate((canvas: HTMLCanvasElement) => {
+    const ctx = canvas.getContext("2d")!;
+    return [574, 578].map((y) => {
+      const { data } = ctx.getImageData(258, y, 12, 1);
+      const reds = Array.from({ length: 12 }, (_, i) => data[4 * i]);
+      return Math.max(...reds) - Math.min(...reds);
+    });
+  });
+  // One flat concrete face: a seam or a cream edge strip shifts red by 40+.
+  expect(spread[0]).toBeLessThan(12);
+  expect(spread[1]).toBeLessThan(12);
 });
 
 test("the valley moves only when motion is enabled @phone @minimum-phone", async ({

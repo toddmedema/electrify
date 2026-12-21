@@ -1,4 +1,6 @@
 import { useEffect, useRef } from "react";
+import { drawCity } from "./ValleyCity";
+import { drawClouds } from "./ValleyClouds";
 
 const tau = Math.PI * 2;
 const clamp = (x: number) => Math.min(1, Math.max(0, x));
@@ -94,7 +96,10 @@ function createLandscape() {
         r: 14 + rand() * 51,
       };
     });
-    return { x, y, width, trees };
+    // Include overhanging branches when fitting a hill against the reservoir.
+    const left = Math.min(x - width, ...trees.map((t) => t.x - t.r * 0.22));
+    const right = Math.max(x + width, ...trees.map((t) => t.x + t.r * 0.22));
+    return { x, y, width, trees, left, right };
   }
   const back = hill(118, 478, 264);
   const middle = [hill(41, 518, 204), hill(1254, 535, 247)];
@@ -174,6 +179,10 @@ function paint(c: CanvasRenderingContext2D, t: number) {
   c.setTransform(Math.max(w / 1280, h / 760), 0, 0, h / 720, 0, 0);
   const right = Math.min(1280, w / c.getTransform().a);
   const { narrow, span, center, racks, bankTop } = valleyForeground(right, w);
+  // The outer gate piers sit 191 units from the center in dam coordinates.
+  const channel = span * (191 / 600);
+  const leftBank = center - channel;
+  const rightBank = center + channel;
   const horizon = tone(0x5767a8, 0xfef8dc, 0xffce82);
   rect(
     gradient(
@@ -196,29 +205,33 @@ function paint(c: CanvasRenderingContext2D, t: number) {
     }
     c.globalAlpha = 1;
   }
-  const moon = sun < -0.36;
-  const xOrb = right * (0.5 + (moon ? 0.305 : -0.4) * cos(phase)),
-    yOrb = 342 - (moon ? -242 : 294) * sun;
-  c.globalAlpha = moon ? clamp((-sun - 0.36) * 5) : clamp((sun + 0.36) * 5);
-  glow(xOrb, yOrb, 192, moon ? "#90cbff6a" : "#ffea87fa");
-  orb(moon ? "#f0ffff" : "#fffcd1", xOrb, yOrb, moon ? 27 : 47);
-  if (moon) orb("#172960", xOrb - 11, yOrb - 8, 24);
-  c.globalAlpha = 1;
-  const cloud = tone(0x384a83, 0xffffff, 0xffbc9c);
-  for (const [i, { offset, y, alpha }] of scene.clouds.entries()) {
-    const x = ((offset + t * (5 + (i % 5))) % 1700) - 320;
-    if (x > right || x + 246 < 0) continue;
-    c.globalAlpha = alpha;
-    c.beginPath();
-    c.moveTo(x, y);
-    c.bezierCurveTo(x + 20, y - 5, x + 25, y - 19, x + 58, y - 14);
-    c.bezierCurveTo(x + 75, y - 47, x + 120, y - 40, x + 136, y - 19);
-    c.bezierCurveTo(x + 174, y - 23, x + 181, y - 5, x + 246, y);
-    c.fillStyle = cloud;
-    c.fill();
-    rect(cloud, x + 39, y + 6, 132, 2);
+  // Both lights cross the same horizon half a cycle apart. Keep drawing
+  // past the horizon so the terrain, not a change in opacity, hides each limb.
+  for (const moon of [false, true]) {
+    const direction = moon ? -1 : 1;
+    const x = right * (0.5 - direction * 0.4 * cos(phase));
+    const y = 342 - direction * 294 * sun;
+    if (y > 440) continue;
+    c.globalAlpha = clamp((440 - y) / 98);
+    glow(x, y, 192, moon ? "#90cbff6a" : "#ffea87fa");
+    c.globalAlpha = 1;
+    if (moon) {
+      // Tilt the tips toward the upper right and lower left. The inner
+      // curve bows out to 21 units, leaving a six-unit rim at its widest.
+      c.save();
+      c.translate(x, y);
+      c.rotate(Math.PI / 6);
+      c.beginPath();
+      c.arc(0, 0, 27, -Math.PI / 2, Math.PI / 2);
+      c.bezierCurveTo(28, 21, 28, -21, 0, -27);
+      c.fillStyle = "#f0ffff";
+      c.fill();
+      c.restore();
+    } else {
+      orb("#fffcd1", x, y, 47);
+    }
   }
-  c.globalAlpha = 1;
+  drawClouds({ c, clouds: scene.clouds, t, right, tone });
   // Snow ridges and foothills
   const face = tone(0x333d78, 0x87b5d5, 0xbb7791),
     shade = tone(0x253565, 0x5c8bb8, 0x865a83),
@@ -315,34 +328,18 @@ function paint(c: CanvasRenderingContext2D, t: number) {
     c.fillRect(x, y, width, 1.4);
   }
   c.globalAlpha = 1;
-  // Waterfront district
-  const wallColors = [
-    tone(0x303566, 0x7192ae, 0x88567f),
-    tone(0x222954, 0x49688a, 0x563f66),
+  drawCity({
+    c,
+    district: scene.district,
+    right,
+    t,
+    light,
+    tone,
+    rect,
+    shape,
     steel,
-  ];
-  const trim = tone(0x494565, 0xe9ded1, 0xffb282);
-  for (const [k, row] of scene.district.entries()) {
-    const walls = wallColors[k],
-      y = 436 + k * 5;
-    for (const [i, { x, height: b, windows, reflections }] of row.entries()) {
-      if (x - 7 > right) break;
-      rect(walls, x, y - b, 32, b);
-      rect(walls, x + 6, y - b - 7, 14, 8);
-      rect(trim, x, y - b, 6, b);
-      if (i % 3 === 0) line(walls, 2, x + 8, y - b, x + 8, y - b - 28);
-      const power = clamp(0.7 - light * 1.3 + 0.4 * sin(i * 6 + k));
-      for (const { u, z, threshold } of windows)
-        rect(threshold < power ? lamp : "#95cfff52", x + u, y - b + z, 3, 4);
-      if (reflections.length && power > 0) {
-        c.globalAlpha = power;
-        for (const [j, width] of reflections.entries())
-          rect(lamp, x + sin(j + t * 5) * 7, y + j * 4, width, 1.6);
-        c.globalAlpha = 1;
-      }
-    }
-  }
-  rect(steel, 792, 444, 488, 6);
+    lamp,
+  });
   function tree(x: number, y: number, r: number, color: string) {
     if (x - r * 0.22 > right || x + r * 0.22 < 0) return;
     rect(color, x - r * 0.035, y - r * 0.5, r * 0.07, r * 0.5);
@@ -362,16 +359,27 @@ function paint(c: CanvasRenderingContext2D, t: number) {
       );
     }
   }
-  function hill({ x, y, width, trees }: typeof scene.back, color: string) {
+  function hill(
+    { x, y, width, trees }: typeof scene.back,
+    color: string,
+    offset = 0,
+  ) {
     c.fillStyle = color;
     c.beginPath();
-    c.ellipse(x, y, width, 49, 0, Math.PI, tau);
+    c.ellipse(x + offset, y, width, 49, 0, Math.PI, tau);
     c.fill();
     for (const treeData of trees)
-      tree(treeData.x, treeData.y, treeData.r, color);
+      tree(treeData.x + offset, treeData.y, treeData.r, color);
   }
-  hill(scene.back, tone(0x122247, 0x236160, 0x313357));
-  function turbine(x: number, y: number, r: number) {
+  // Slide the whole headland west with the crop. Keep the innermost
+  // turbine on screen and leave room for its 56-unit blades beside the menu.
+  const windOffset = Math.min(0, Math.max(46, right * 0.29 - 56) - 309);
+  hill(scene.back, tone(0x122247, 0x236160, 0x313357), windOffset);
+  function turbine(origin: number, y: number, r: number) {
+    // Once the hub leaves the frame, carry its blades off the edge quickly.
+    const hub = origin + windOffset;
+    const x = hub < 0 ? 2 * hub : hub;
+    if (x + r < 0) return;
     const white = tone(0x9badce, 0xfffcf0, 0xffd5ad);
     shape(
       white,
@@ -386,7 +394,7 @@ function paint(c: CanvasRenderingContext2D, t: number) {
     );
     c.save();
     c.translate(x, y - r * 1.46);
-    c.rotate(t * 1.42 + x);
+    c.rotate(t * 1.42 + origin);
     for (let i = 0; i < 3; i++) {
       shape(
         white,
@@ -410,7 +418,10 @@ function paint(c: CanvasRenderingContext2D, t: number) {
   turbine(309, 451, 56);
   turbine(206, 431, 88);
   turbine(53, 454, 120);
-  for (const h of scene.middle) hill(h, steel);
+  // On phones the raised dam meets the middle headland as well.
+  const [west, east] = scene.middle;
+  hill(west, steel, narrow ? Math.min(0, leftBank - west.right) : 0);
+  hill(east, steel);
   // Raise the foreground on narrow screens to clear the footer.
   if (narrow) c.translate(0, -72);
   // Elevated electric railway
@@ -447,20 +458,26 @@ function paint(c: CanvasRenderingContext2D, t: number) {
   }
   glow(trainX, 543, 32, "#ffe69aaa");
   // Leave the channel between the banks open to the reservoir.
-  const channel = span * (185 / 590);
-  rect(steel, 0, bankTop, center - channel, 165);
-  rect(steel, center + channel, bankTop, right - center - channel, 165);
+  rect(steel, 0, bankTop, leftBank, 165);
+  rect(steel, rightBank, bankTop, right - rightBank, 165);
   const foreground = tone(0x101931, 0x285150, 0x262445);
-  for (const h of scene.front) hill(h, foreground);
+  // Shift only hills that intrude on the intake, including their widest branches.
+  const [eastHill, westHill] = scene.front;
+  hill(eastHill, foreground, Math.max(0, rightBank - eastHill.left));
+  hill(westHill, foreground, Math.min(0, leftBank - westHill.right));
   const pine = tone(0x070f22, 0x153849, 0x211a39);
   for (const { x, r } of scene.forest) {
-    if (x < right * 0.31) tree(x, 735, r, pine);
+    if (x + r * 0.22 < leftBank) tree(x, 735, r, pine);
   }
   // The river runs through the gap between the wooded banks. Fit the same
   // structure below the railway on phones, where the scene is cropped on the right.
   function hydroDam() {
     c.save();
-    c.translate(center, narrow ? 610 : 582);
+    // Mirror the wings about a whole device pixel. On a fractional center their
+    // antialiased edges meet halfway and leave a hairline of lake between them.
+    const pixel = c.getTransform().a;
+    const mid = Math.round(center * pixel) / pixel;
+    c.translate(mid, narrow ? 610 : 582);
     c.scale(span / 600, narrow ? 0.8 : 1);
     const concrete = tone(0x374769, 0x91adb5, 0x837a8b);
     const edge = tone(0x7685a5, 0xf6edcf, 0xffc49b);
@@ -478,7 +495,7 @@ function paint(c: CanvasRenderingContext2D, t: number) {
     );
     // Continue the right abutment out to the edge of the canvas. Overlap
     // its rock faces and let the river carve the lower shoreline.
-    const edgeX = ((right - center) * 600) / span;
+    const edgeX = ((right - mid) * 600) / span;
     shape(foreground, 296, -14, edgeX, 2, edgeX, bottom, 230, bottom, 230, 90);
     shape(pine, 296, 29, 320, 57, 305, 85, 342, bottom, 252, bottom, 246, 94);
     // Cut the waterline into both banks, widening downstream.
@@ -532,14 +549,20 @@ function paint(c: CanvasRenderingContext2D, t: number) {
       tone(0x38739b, 0x3799bb, 0x557ba6),
       foam,
     );
+    // On phones run four gates per side all the way to the center pier.
+    // Both layouts end at the same outer abutment.
+    const powerhouse = w >= 600;
+    const gates = powerhouse ? 3 : 4;
+    const pitch = powerhouse ? 41 : 46;
+    const firstGate = 148 - (gates - 1) * pitch;
     for (const side of [-1, 1]) {
       c.save();
       c.scale(side, 1);
       shape(face, 0, 7, 190, 7, 286, -10, 260, 50, 189, 79, 0, 79);
       shape(shade, 190, 7, 286, -10, 260, 50, 189, 79);
       shape(edge, 190, 5, 286, -12, 286, -8, 190, 10);
-      for (let i = 0; i < 3; i++) {
-        const x = 66 + i * 41;
+      for (let i = 0; i < gates; i++) {
+        const x = firstGate + i * pitch;
         rect(steel, x, 10, 32, 18);
         rect(shade, x + 2, 12, 28, 4);
         // The falling sheets flare out at the foot of the dam.
@@ -569,16 +592,21 @@ function paint(c: CanvasRenderingContext2D, t: number) {
           orb(j % 3 ? foam : water, x - 5 + j * 6, 81 + wave * 1.6, 4.6 + wave);
         }
         rect(foam, x + 3, 90 + sin(4 * t + x), 23, 1.5);
-        rect(concrete, x - 9, 1, 9, 22);
-        rect(edge, x - 9, 1, 3, 22);
+        const pier = Math.max(0, x - (pitch - 32));
+        rect(concrete, pier, 1, x - pier, 22);
+        // Phones put the innermost gates against the center, where both wings'
+        // lit edges would double up into one bright stripe down the middle pier.
+        if (pier > 0) rect(edge, pier, 1, 3, 22);
       }
       rect(concrete, 180, 0, 11, 74);
       rect(edge, 180, 0, 3, 74);
       rect(steel, 0, 5, 191, 5);
       rect(edge, 0, 3, 191, 2);
-      for (let x = 58; x < 192; x += 41) {
-        rect(steel, x, -5, 2, 9);
-        rect(lamp, x - 1, -6, 4, 2);
+      // Both wings share the center lamp on the uninterrupted deck.
+      const firstLamp = powerhouse ? firstGate - 7 : side === 1 ? 0 : pitch;
+      for (let x = firstLamp; x < 192; x += pitch) {
+        rect(steel, x - 1, -5, 2, 9);
+        rect(lamp, x - 2, -6, 4, 2);
       }
       // Jagged abutments below the trees.
       shape(
@@ -603,26 +631,19 @@ function paint(c: CanvasRenderingContext2D, t: number) {
       shape(pine, 300, 25, 300, 103, 241, 96, 260, 90, 218, 80, 248, 66);
       c.restore();
     }
-    // Central generating hall and the gantry crane over the intake.
-    const crane = tone(0x935555, 0xe37241, 0xf6834e);
-    for (const x of [-40, 32]) {
-      rect(crane, x, -22, 8, 25);
-      rect(shade, x + 6, -22, 2, 25);
+    if (powerhouse) {
+      rect(shade, -53, 4, 106, 68);
+      rect(steel, -57, 0, 114, 8);
+      rect(edge, -57, 0, 114, 2);
+      // Recessed ventilation louvers between the powerhouse's concrete piers.
+      for (const x of [-44, -12, 20]) {
+        rect(deep, x, 18, 24, 33);
+        for (let y = 21; y < 50; y += 6) rect(shade, x, y, 24, 2);
+      }
+      rect(steel, -62, 57, 124, 20);
+      rect(concrete, -62, 57, 124, 3);
+      for (let x = -54; x < 54; x += 28) rect(deep, x, 64, 22, 13);
     }
-    rect(crane, -49, -25, 98, 7);
-    rect(edge, -49, -25, 98, 2);
-    rect(steel, -12, -18, 24, 6);
-    rect(shade, -53, 4, 106, 68);
-    rect(steel, -57, 0, 114, 8);
-    rect(edge, -57, 0, 114, 2);
-    rect(deep, -49, 15, 98, 41);
-    for (let x = -46; x < 46; x += 12) {
-      rect(light < 0.45 ? lamp : concrete, x, 19, 8, 13);
-      rect(light < 0.45 ? trim : shade, x, 34, 8, 17);
-    }
-    rect(steel, -62, 57, 124, 20);
-    rect(concrete, -62, 57, 124, 3);
-    for (let x = -54; x < 54; x += 28) rect(deep, x, 64, 22, 13);
     c.restore();
   }
   hydroDam();
