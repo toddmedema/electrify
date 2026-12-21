@@ -59,7 +59,7 @@ export default function GeneratorDay({ name }: { name: string }) {
     <span
       className="generatorDay"
       role="img"
-      aria-label={`Example day for ${name}: ${pattern}.`}
+      aria-label={`Example output for ${name}: ${pattern}.`}
     >
       Example output
       <svg viewBox="0 0 119 27" aria-hidden="true">

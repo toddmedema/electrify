@@ -1,3 +1,5 @@
+import GeneratorDay from "../base/GeneratorDay";
+import { FACILITY_FUELS } from "../../data/FacilityFuels";
 import ConstructionBuildHeader from "../base/ConstructionBuildHeader";
 import { CurrencyContext } from "../base/CurrencyContext";
 import { currencyByCode } from "../../helpers/Currency";
@@ -1168,6 +1170,22 @@ it("explains unavailable technologies and hides their comparison button", () => 
   ).toBeDisabled();
 });
 
+// Cover technologies outside the catalog scenario below, including older gas plants.
+it.each(
+  Object.entries(FACILITY_FUELS).filter(([, fuel]) => fuel !== undefined),
+)("illustrates a full day of output for %s", (name) => {
+  render(<GeneratorDay name={name} />);
+  const chart = screen.getByRole("img", {
+    name: new RegExp(`^Example output for ${name}: .+`),
+  });
+  const hours = Array.from(chart.querySelectorAll("rect"), (bar) =>
+    Number(bar.getAttribute("height")),
+  );
+  expect(hours).toHaveLength(24);
+  expect(Math.min(...hours)).toBeGreaterThanOrEqual(0);
+  expect(Math.max(...hours)).toBeGreaterThan(0);
+});
+
 it("draws each generator's typical year against one shared scale", () => {
   const game = createGame({ scenarioId: 100, difficulty: "Employee" });
   const monthly = jest.spyOn(ExpectedOutput, "expectedMonthlyOutputShape");
@@ -1186,11 +1204,9 @@ it("draws each generator's typical year against one shared scale", () => {
   const cards = screen.getAllByRole("button", {
     name: /^Review purchase of/,
   });
-  const days = screen.getAllByRole("img", { name: /^Example day for / });
-  expect(days).toHaveLength(cards.length);
-  for (const day of days) {
-    expect(day.querySelectorAll("rect")).toHaveLength(24);
-  }
+  expect(
+    screen.getAllByRole("img", { name: /^Example output for / }),
+  ).toHaveLength(cards.length);
   expect(within(buildOption("Wind")).getByText(/on land/i)).toBeVisible();
   // Once per generator in the list, not again inside each card
   expect(monthly).toHaveBeenCalledTimes(cards.length);
