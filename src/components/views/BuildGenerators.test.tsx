@@ -1186,6 +1186,12 @@ it("draws each generator's typical year against one shared scale", () => {
   const cards = screen.getAllByRole("button", {
     name: /^Review purchase of/,
   });
+  const days = screen.getAllByRole("img", { name: /^Example day for / });
+  expect(days).toHaveLength(cards.length);
+  for (const day of days) {
+    expect(day.querySelectorAll("rect")).toHaveLength(24);
+  }
+  expect(within(buildOption("Wind")).getByText(/on land/i)).toBeVisible();
   // Once per generator in the list, not again inside each card
   expect(monthly).toHaveBeenCalledTimes(cards.length);
   monthly.mockRestore();
