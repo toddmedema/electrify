@@ -131,7 +131,7 @@ export default function Sparkline(props: Props): React.JSX.Element | null {
         strokeLinejoin="round"
         strokeLinecap="round"
       />
-      {lowMarker && !dash && (
+      {lowMarker && (!dash || props.markerIndex !== undefined) && (
         <circle
           className="sparklineMarker"
           cx={coordinates[markerIndex][0].toFixed(1)}
