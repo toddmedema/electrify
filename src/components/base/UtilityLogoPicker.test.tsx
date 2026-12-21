@@ -15,7 +15,7 @@ test("supports name typeahead and spatial navigation without selecting taken log
     />,
   );
   const picker = screen.getByRole("combobox", {
-    name: "Company logo: Random",
+    name: "Logo: Random",
   });
 
   // Keep both typed prefixes within the typeahead window under any runner load.
@@ -66,7 +66,7 @@ test("supports name typeahead and spatial navigation without selecting taken log
 });
 
 test.each([
-  [undefined, "Auto"],
+  [undefined, "Random"],
   ["Blue", "Electric"],
   ["Teal", "Ocean"],
   ["Rose", "Sunset"],
@@ -86,8 +86,10 @@ test.each([
       />,
     );
     const picker = screen.getByRole("combobox", {
-      name: "Player color: " + name,
+      name: "Color: " + name,
     });
+    expect(picker.querySelector(".utilityColorSwatch") !== null).toBe(!!color);
+    expect(picker.querySelector(".utilityLogoIcon") !== null).toBe(!color);
     expect(picker).toHaveAttribute("title", name);
     expect(picker).toHaveTextContent(name);
   },
@@ -96,9 +98,7 @@ test.each([
 test("offers eight distinct player colors and selects from the second row", () => {
   const onColor = jest.fn();
   render(<UtilityLogoPicker onChange={jest.fn()} onColor={onColor} />);
-  fireEvent.mouseDown(
-    screen.getByRole("combobox", { name: "Player color: Auto" }),
-  );
+  fireEvent.mouseDown(screen.getByRole("combobox", { name: "Color: Random" }));
   expect(screen.getAllByRole("option")).toHaveLength(9);
   expect(
     new Set(UTILITY_COLORS.map((choice) => playerColor(0, undefined, choice)))

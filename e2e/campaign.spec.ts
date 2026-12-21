@@ -154,7 +154,7 @@ for (const theme of ["dark"] as const) {
     ).toBeVisible();
     await expect(page.locator('[class*="-exit-active"]')).toHaveCount(0);
     const logo = await page
-      .getByRole("combobox", { name: /Company logo/ })
+      .getByRole("combobox", { name: /Logo/ })
       .boundingBox();
     const start = await page
       .getByRole("button", { name: "Start campaign", exact: true })

@@ -757,6 +757,13 @@ it("sizes a starting grid for the setup it opens with", () => {
     />,
   );
 
+  const customize = screen.getByRole("checkbox", {
+    name: "Custom starting facilities",
+  });
+  expect(customize).not.toBeChecked();
+  expect(screen.queryByRole("region", { name: "Year 1 outlook" })).toBeNull();
+  expect(screen.queryByRole("combobox", { name: "Facility type" })).toBeNull();
+  fireEvent.click(customize);
   // Nothing is forecast or started until the grid it would forecast has been sized.
   expect(
     screen.getByText("Sizing the starting grid to local demand…"),
