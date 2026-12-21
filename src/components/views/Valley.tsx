@@ -216,12 +216,17 @@ function paint(c: CanvasRenderingContext2D, t: number) {
     glow(x, y, 192, moon ? "#90cbff6a" : "#ffea87fa");
     c.globalAlpha = 1;
     if (moon) {
-      // Trace the lit rim, then curve back between the tips, leaving sky inside.
+      // Tilt the tips toward the upper right and lower left. The inner
+      // curve bows out to 21 units, leaving a six-unit rim at its widest.
+      c.save();
+      c.translate(x, y);
+      c.rotate(Math.PI / 6);
       c.beginPath();
-      c.arc(x, y, 27, -Math.PI / 2, Math.PI);
-      c.bezierCurveTo(x - 6, y + 12, x + 12, y - 6, x, y - 27);
+      c.arc(0, 0, 27, -Math.PI / 2, Math.PI / 2);
+      c.bezierCurveTo(28, 21, 28, -21, 0, -27);
       c.fillStyle = "#f0ffff";
       c.fill();
+      c.restore();
     } else {
       orb("#fffcd1", x, y, 47);
     }
@@ -540,14 +545,20 @@ function paint(c: CanvasRenderingContext2D, t: number) {
       tone(0x38739b, 0x3799bb, 0x557ba6),
       foam,
     );
+    // On phones run four gates per side all the way to the center pier.
+    // Both layouts end at the same outer abutment.
+    const powerhouse = w >= 600;
+    const gates = powerhouse ? 3 : 4;
+    const pitch = powerhouse ? 41 : 46;
+    const firstGate = 148 - (gates - 1) * pitch;
     for (const side of [-1, 1]) {
       c.save();
       c.scale(side, 1);
       shape(face, 0, 7, 190, 7, 286, -10, 260, 50, 189, 79, 0, 79);
       shape(shade, 190, 7, 286, -10, 260, 50, 189, 79);
       shape(edge, 190, 5, 286, -12, 286, -8, 190, 10);
-      for (let i = 0; i < 3; i++) {
-        const x = 66 + i * 41;
+      for (let i = 0; i < gates; i++) {
+        const x = firstGate + i * pitch;
         rect(steel, x, 10, 32, 18);
         rect(shade, x + 2, 12, 28, 4);
         // The falling sheets flare out at the foot of the dam.
@@ -577,16 +588,19 @@ function paint(c: CanvasRenderingContext2D, t: number) {
           orb(j % 3 ? foam : water, x - 5 + j * 6, 81 + wave * 1.6, 4.6 + wave);
         }
         rect(foam, x + 3, 90 + sin(4 * t + x), 23, 1.5);
-        rect(concrete, x - 9, 1, 9, 22);
-        rect(edge, x - 9, 1, 3, 22);
+        const pier = Math.max(0, x - (pitch - 32));
+        rect(concrete, pier, 1, x - pier, 22);
+        rect(edge, pier, 1, 3, 22);
       }
       rect(concrete, 180, 0, 11, 74);
       rect(edge, 180, 0, 3, 74);
       rect(steel, 0, 5, 191, 5);
       rect(edge, 0, 3, 191, 2);
-      for (let x = 58; x < 192; x += 41) {
-        rect(steel, x, -5, 2, 9);
-        rect(lamp, x - 1, -6, 4, 2);
+      // Both wings share the center lamp on the uninterrupted deck.
+      const firstLamp = powerhouse ? firstGate - 7 : side === 1 ? 0 : pitch;
+      for (let x = firstLamp; x < 192; x += pitch) {
+        rect(steel, x - 1, -5, 2, 9);
+        rect(lamp, x - 2, -6, 4, 2);
       }
       // Jagged abutments below the trees.
       shape(
@@ -611,26 +625,19 @@ function paint(c: CanvasRenderingContext2D, t: number) {
       shape(pine, 300, 25, 300, 103, 241, 96, 260, 90, 218, 80, 248, 66);
       c.restore();
     }
-    // Central generating hall and the gantry crane over the intake.
-    const crane = tone(0x935555, 0xe37241, 0xf6834e);
-    for (const x of [-40, 32]) {
-      rect(crane, x, -22, 8, 25);
-      rect(shade, x + 6, -22, 2, 25);
+    if (powerhouse) {
+      rect(shade, -53, 4, 106, 68);
+      rect(steel, -57, 0, 114, 8);
+      rect(edge, -57, 0, 114, 2);
+      // Recessed ventilation louvers between the powerhouse's concrete piers.
+      for (const x of [-44, -12, 20]) {
+        rect(deep, x, 18, 24, 33);
+        for (let y = 21; y < 50; y += 6) rect(shade, x, y, 24, 2);
+      }
+      rect(steel, -62, 57, 124, 20);
+      rect(concrete, -62, 57, 124, 3);
+      for (let x = -54; x < 54; x += 28) rect(deep, x, 64, 22, 13);
     }
-    rect(crane, -49, -25, 98, 7);
-    rect(edge, -49, -25, 98, 2);
-    rect(steel, -12, -18, 24, 6);
-    rect(shade, -53, 4, 106, 68);
-    rect(steel, -57, 0, 114, 8);
-    rect(edge, -57, 0, 114, 2);
-    // Recessed ventilation louvers between the powerhouse's concrete piers.
-    for (const x of [-44, -12, 20]) {
-      rect(deep, x, 18, 24, 33);
-      for (let y = 21; y < 50; y += 6) rect(shade, x, y, 24, 2);
-    }
-    rect(steel, -62, 57, 124, 20);
-    rect(concrete, -62, 57, 124, 3);
-    for (let x = -54; x < 54; x += 28) rect(deep, x, 64, 22, 13);
     c.restore();
   }
   hydroDam();
