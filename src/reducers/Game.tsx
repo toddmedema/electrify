@@ -6741,7 +6741,12 @@ function* supplyFacilitiesFinancesPhases(
   now.expensesOM = expensesOM + (rebookingFrame ? immediateCosts : 0);
   now.expensesFuel = expensesFuel;
   now.expensesCarbonFee = expensesCarbonFee;
-  if (advanceConstruction) now.expensesInterest = expensesInterest;
+  // Closing reuses the last frame. Cash already paid the earlier interval,
+  // but both interest charges must reach the monthly statement.
+  if (advanceConstruction)
+    now.expensesInterest =
+      expensesInterest +
+      (settleLoans && rebookingFrame ? now.expensesInterest : 0);
   now.localKgco2e = kgco2e;
   now.importedKgco2e = (importedWh / 1000000) * now.importKgco2ePerMWh;
   // Deliberately added here and not to the `kgco2e` accumulator above, which is what
