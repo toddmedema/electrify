@@ -9,8 +9,18 @@ async function checkPhoneLayout(page: Page, status: Locator) {
   expect((await reserve.boundingBox())!.x).toBeGreaterThanOrEqual(
     (await gauge.boundingBox())!.x + (await gauge.boundingBox())!.width,
   );
+  const warning = status.locator(".gridStatusFuture");
+  await expect(warning).toBeVisible();
+  const warningTextLeft = await warning.evaluate((element) => {
+    const range = document.createRange();
+    range.selectNodeContents(element);
+    return range.getBoundingClientRect().left;
+  });
+  expect(warningTextLeft).toBeCloseTo(
+    (await reserve.locator(".gridStatusPower").boundingBox())!.x,
+    0,
+  );
   // A future shortage must not tint a healthy present-day meter amber.
-  await expect(status.locator(".gridStatusFuture")).toBeVisible();
   const health = page.locator(".gridHealth-stable");
   const neutral = await health.evaluate((element) => {
     const probe = document.createElement("span");
