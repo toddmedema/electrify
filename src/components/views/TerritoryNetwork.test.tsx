@@ -1939,3 +1939,25 @@ it.each([360, 390])(
     ).toBeEnabled();
   },
 );
+
+it("offers only Offshore Wind when building from an ocean tile", async () => {
+  const game = createGame({ scenarioId: 100, seed: 188 });
+  currentTick(game)!.cash = 1e10;
+  const site = regionalProjectSites(regionalMapViews(game), {
+    name: "Offshore Wind",
+    fuel: "Offshore Wind",
+  })[0];
+  show(game);
+  inspect(site.id);
+  await openProjectPlanner(
+    within(surface()).getByRole("button", { name: "Build Offshore Wind" }),
+  );
+  const build = within(catalogue());
+  expect(build.queryByRole("tab", { name: "Storage" })).toBeNull();
+  expect(
+    build.getAllByRole("button", { name: /Review purchase of/ }),
+  ).toHaveLength(1);
+  expect(
+    build.getByRole("button", { name: "Review purchase of Offshore Wind" }),
+  ).toBeEnabled();
+});
