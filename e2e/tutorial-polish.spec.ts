@@ -81,3 +81,27 @@ test("the Coal readout prompt leaves the facility inspector clear", async ({
     animations: "disabled",
   });
 });
+
+test.describe("wide touch tutorial", () => {
+  test.use({ hasTouch: true, viewport: { width: 700, height: 800 } });
+
+  test("centers the step heading with both navigation controls", async ({
+    page,
+  }) => {
+    await startTutorialMission(page, 0);
+    const coal = tutorialCoal(page);
+    await expect(coal).toHaveClass(/tutorialTarget/);
+    await coal.click();
+    const hud = page.locator(".tutorialHud");
+    await expect(hud).toContainText("Read the plant’s output");
+    const heading = (await hud.getByRole("heading").first().boundingBox())!;
+    for (const name of ["Back", "Next"]) {
+      const button = (await hud
+        .getByRole("button", { name, exact: true })
+        .boundingBox())!;
+      expect(
+        Math.abs(heading.y + heading.height / 2 - (button.y + button.height / 2)),
+      ).toBeLessThanOrEqual(1);
+    }
+  });
+});
