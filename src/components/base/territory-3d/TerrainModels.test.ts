@@ -4,7 +4,7 @@ import { HEX_NEIGHBORS, waterPorts } from "../TerritoryHexGeometry";
 import { GROUND_RADIUS, tilePosition3D } from "./Projection";
 import { GROUND_PALETTES, PALETTE } from "./Palette";
 import { surfaceHeight } from "./SurfaceHeight";
-import { getTerrainModel } from "./TerrainModels";
+import { damChannel, getTerrainModel } from "./TerrainModels";
 import type { MapMesh, MapModel, ModelPart, Vec3 } from "./Types";
 import {
   RESERVOIR_DAM_CUT,
@@ -1076,12 +1076,7 @@ it.each(["river", "lake"] as const)(
   },
 );
 
-it.each([
-  { ports: [1, 2], shape: "tight bend" },
-  { ports: [1, 3], shape: "wide bend" },
-  { ports: [0, 2, 4], shape: "junction" },
-])("keeps the interior banks smooth at a $shape", ({ ports }) => {
-  const faces = waterTriangles(getTerrainModel("river", { ports }));
+function meshEdges(faces: Vec3[][]) {
   const edges = new Map<string, { a: Vec3; b: Vec3; count: number }>();
   for (const face of faces) {
     face.forEach((a, i) => {
@@ -1092,6 +1087,33 @@ it.each([
       else edges.set(key, { a, b, count: 1 });
     });
   }
+  return edges;
+}
+
+it("joins exposed reservoir banks to the inlet without low-water cracks", () => {
+  for (let outlet = 0; outlet < 6; outlet++) {
+    const mask = (1 << outlet) | (1 << ((outlet + 1) % 6));
+    const { ground } = damChannel(PALETTE.riverShelf, mask, 0, outlet, true);
+    const edges = meshEdges(triangles(ground));
+    // Every sloping edge inside the pool must have a face on both sides.
+    const exposed = [...edges.values()].filter(
+      ({ a, b, count }) =>
+        count === 1 &&
+        a[1] !== b[1] &&
+        Math.min(a[1], b[1]) < 0 &&
+        [a, b].every(([x, , z]) => Math.hypot(x, z) < 0.49),
+    );
+    expect(exposed).toEqual([]);
+  }
+});
+
+it.each([
+  { ports: [1, 2], shape: "tight bend" },
+  { ports: [1, 3], shape: "wide bend" },
+  { ports: [0, 2, 4], shape: "junction" },
+])("keeps the interior banks smooth at a $shape", ({ ports }) => {
+  const faces = waterTriangles(getTerrainModel("river", { ports }));
+  const edges = meshEdges(faces);
   const banks = new Map<string, { point: Vec3; neighbors: Vec3[] }>();
   for (const { a, b, count } of edges.values()) {
     if (count !== 1) continue;
