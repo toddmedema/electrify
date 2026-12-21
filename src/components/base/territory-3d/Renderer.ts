@@ -178,7 +178,8 @@ vec2 cornerFogStyle(vec2 local, uint samples, vec2 center) {
     + groundCornerStyle(samples, b) * weights.y;
 }
 void main() {
-  vec4 world = aTransform * vec4(aPosition, 1.0);
+  // The affine matrix's last row carries the part offset for fog only.
+  vec4 world = vec4((aTransform * vec4(aPosition, 1.0)).xyz, 1.0);
   bool reservoir = aMaterial.z == ${RESERVOIR_WATER_MATERIAL}.0;
   bool river = aMaterial.z == ${RIVER_WATER_MATERIAL}.0 || reservoir;
   bool fixedWaterHeight = aMaterial.z == ${RIVER_WATER_MATERIAL}.0 && aMaterial.x == ${RIVER_FIXED_HEIGHT}.0;
@@ -251,7 +252,8 @@ ${high ? "    tint *= mix(0.77, 1.0, smoothstep(0.31, 0.60, aColor.g));\n" : ""}
   }
   vStyle = aStyle;
   if (aStyle.z < 0.0) {
-    vStyle.xw = cornerFogStyle(aPosition.xz, uint(-aStyle.z) - 1u, aStyle.xw);
+    vec2 tileLocal = aPosition.xz + vec2(aTransform[0].w, aTransform[2].w);
+    vStyle.xw = cornerFogStyle(tileLocal, uint(-aStyle.z) - 1u, aStyle.xw);
     vStyle.z = 0.0;
   }
   vMaterial = aMaterial;
@@ -1717,6 +1719,10 @@ export class MapRenderer {
     pose[17] = alpha;
     // Terrain has no glow. Negative values carry six packed corner samples
     // without widening the instance buffer or displacing frost/shore masks.
+    if (instance.cornerFog && part.position) {
+      pose[3] = part.position[0];
+      pose[11] = part.position[2];
+    }
     pose[18] = instance.cornerFog ? -instance.cornerFog : glow;
     const facility =
       part.material === "facility-surface" ||
