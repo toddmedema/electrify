@@ -4,7 +4,7 @@ import { currentTick } from "../../helpers/GameSelectors";
 import type { GameType } from "../../Types";
 import { signature } from "./DeferredProjection";
 import type { BuildForecast } from "./OutlookForecast";
-import { useOutlookWorker } from "./useOutlookWorker";
+import { outlookScope, useOutlookWorker } from "./useOutlookWorker";
 
 const BuildForecastContext = React.createContext<
   { forecast: BuildForecast | undefined } | undefined
@@ -23,7 +23,14 @@ function buildForecastKey(game: GameType): string | undefined {
 
 /** Start after the game paints, and keep the worker/data alive when the catalog closes. */
 export function BuildForecastProvider(props: { children: React.ReactNode }) {
-  const game = useAppSelector((state) => state.game);
+  // The worker only needs the first snapshot for each request in this run.
+  const game = useAppSelector(
+    (state) => state.game,
+    (before, after) =>
+      before === after ||
+      (outlookScope(before) === outlookScope(after) &&
+        buildForecastKey(before) === buildForecastKey(after)),
+  );
   const forecast = useOutlookWorker("build", buildForecastKey(game), game);
   const value = React.useMemo(() => ({ forecast }), [forecast]);
   return (

@@ -1,5 +1,6 @@
 import { offshoreDistance } from "../../helpers/OffshoreWind";
 import * as React from "react";
+import { useEventCallback } from "@mui/material/utils";
 import { useStore } from "react-redux";
 import { Alert, Checkbox, Button, FormControlLabel } from "@mui/material";
 import type { RootState } from "../../Store";
@@ -7,6 +8,7 @@ import { useAppDispatch } from "../../Store";
 import {
   isStorage,
   type CardNameType,
+  type FacilityShoppingType,
   type GameType,
   type TerritoryTileId,
 } from "../../Types";
@@ -98,6 +100,13 @@ export default function ProjectBuild({
 }) {
   const dispatch = useAppDispatch();
 
+  // Map callbacks capture the latest site. Keep their identity stable across ticks.
+  const pickSite = useEventCallback((option: FacilityShoppingType) =>
+    onProject(selectProject(option)),
+  );
+  const changeCategory = useEventCallback((category: CardNameType) =>
+    onCategoryChange?.(category),
+  );
   const startingGrid = !!game.multiplayer?.buildingStartingGrid;
   const store = useStore<RootState>();
   const { availableCash, readAvailableCash } = useTerritoryTilePurchases();
@@ -241,9 +250,9 @@ export default function ProjectBuild({
         <BuildFacilities
           category={buildCategory}
           buildGuide={buildGuide}
-          onCategoryChange={onCategoryChange}
+          onCategoryChange={onCategoryChange ? changeCategory : undefined}
           tileId={buildGuide ? undefined : candidate}
-          onPickSite={(option) => onProject(selectProject(option))}
+          onPickSite={pickSite}
         />
       ) : (
         <div className="projectCandidateContent">

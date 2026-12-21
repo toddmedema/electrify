@@ -119,3 +119,50 @@ it("clears warmed estimates when a different saved run replaces the game", () =>
   flush();
   expect(worker.postMessage).toHaveBeenCalledTimes(2);
 });
+
+it("skips ordinary frames and refreshes the worker with exact paused inputs", () => {
+  const game = createGame({ scenarioId: 103, seed: 12345 });
+  game.speed = "FAST";
+  const store = configureStore({
+    reducer: {
+      game: (state = game, action: { type: string; payload?: GameType }) =>
+        action.type === "replace" ? action.payload! : state,
+    },
+  });
+  const onRender = jest.fn();
+  render(
+    <Provider store={store}>
+      <React.Profiler id="forecast" onRender={onRender}>
+        <BuildForecastProvider>
+          <Catalog game={game} />
+        </BuildForecastProvider>
+      </React.Profiler>
+    </Provider>,
+  );
+  flush();
+  onRender.mockClear();
+  const next = {
+    ...game,
+    date: { ...game.date, minute: game.timeline[1].minute },
+  };
+  act(() => store.dispatch({ type: "replace", payload: next }));
+  flush();
+  expect(onRender).not.toHaveBeenCalled();
+  expect(worker.postMessage).toHaveBeenCalledTimes(1);
+  act(() =>
+    worker.onmessage?.({
+      data: {
+        requestId: worker.postMessage.mock.calls[0][0].requestId,
+        result,
+      },
+    }),
+  );
+  act(() =>
+    store.dispatch({ type: "replace", payload: { ...next, speed: "PAUSED" } }),
+  );
+  flush();
+  expect(worker.postMessage).toHaveBeenCalledTimes(2);
+  expect(worker.postMessage.mock.calls[1][0].game.date.minute).toBe(
+    next.date.minute,
+  );
+});

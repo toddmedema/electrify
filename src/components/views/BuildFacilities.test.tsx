@@ -1,8 +1,10 @@
+import { Profiler } from "react";
 import { configureStore } from "@reduxjs/toolkit";
 import { act, fireEvent, render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { Provider } from "react-redux";
 import cardReducer, { initialCard } from "../../reducers/Card";
+import gameReducer, { setSpeed } from "../../reducers/Game";
 import uiReducer from "../../reducers/UI";
 import { createGame } from "../../testing/Simulator";
 import BuildFacilities from "./BuildFacilities";
@@ -27,14 +29,20 @@ jest.mock("./BuildGeneratorsContainer", () => () => (
 ));
 jest.mock("./BuildStorageContainer", () => () => <div>Storage catalog</div>);
 
-function setup(scenarioId = 103, tutorialStep = 0, isolated = true) {
+function setup(
+  scenarioId = 103,
+  tutorialStep = 0,
+  isolated = true,
+  onRender = jest.fn(),
+) {
   const game = createGame({ scenarioId });
   game.tutorialStep = tutorialStep;
   if (isolated)
     game.location = { ...game.location, id: "HNL", name: "Honolulu, HI" };
   const store = configureStore({
-    reducer: { game: () => game, card: cardReducer, ui: uiReducer },
+    reducer: { game: gameReducer, card: cardReducer, ui: uiReducer },
     preloadedState: {
+      game,
       card: {
         ...initialCard,
         name: "BUILD_GENERATORS" as const,
@@ -44,7 +52,9 @@ function setup(scenarioId = 103, tutorialStep = 0, isolated = true) {
   });
   render(
     <Provider store={store}>
-      <BuildFacilities />
+      <Profiler id="catalog" onRender={onRender}>
+        <BuildFacilities />
+      </Profiler>
     </Provider>,
   );
   return store;
@@ -145,4 +155,17 @@ it("keeps the build categories available in the generator lesson", () => {
     "true",
   );
   expect(screen.getByRole("tab", { name: "Storage" })).toBeVisible();
+});
+
+it("keeps the category controls idle when only game speed changes", () => {
+  const onRender = jest.fn();
+  const store = setup(103, 0, false, onRender);
+  onRender.mockClear();
+  act(() => {
+    store.dispatch(setSpeed("FAST"));
+  });
+  expect(store.getState().game.speed).toBe("FAST");
+  expect(onRender).not.toHaveBeenCalled();
+  fireEvent.click(screen.getByRole("tab", { name: "Storage" }));
+  expect(screen.getByRole("tabpanel")).toHaveAccessibleName("Storage");
 });

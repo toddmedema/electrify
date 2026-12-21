@@ -10,6 +10,11 @@ import {
 } from "./OutlookForecast";
 import { createOutlookWorker } from "./OutlookWorkerClient";
 
+/** Imported saves have new run/location objects even when seed and month agree. */
+export function outlookScope(game: GameType) {
+  return game.runIdentity ?? game.location ?? game.monthlyHistory;
+}
+
 /** Persistent outlook worker; one request runs while edits collapse to the newest snapshot. */
 export function useOutlookWorker<K extends OutlookKind>(
   kind: K,
@@ -17,8 +22,7 @@ export function useOutlookWorker<K extends OutlookKind>(
   game: GameType,
   freshness: "retain" | "current" = "retain",
 ): OutlookResults[K] {
-  // Imported saves carry new run/location objects even when their seed and month agree.
-  const scope = game.runIdentity ?? game.location ?? game.monthlyHistory;
+  const scope = outlookScope(game);
   const [settled, setSettled] = React.useState<{
     scope: unknown;
     key: string;

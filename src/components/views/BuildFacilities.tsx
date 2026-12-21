@@ -14,7 +14,7 @@ const categories = [
   ["BUILD_STORAGE", "Storage", "Storage"],
 ] as const;
 
-export default function BuildFacilities({
+function BuildFacilities({
   category,
   buildGuide,
   onCategoryChange,
@@ -28,11 +28,12 @@ export default function BuildFacilities({
   tileId?: TerritoryTileId;
 }): React.JSX.Element {
   const dispatch = useAppDispatch();
-  const game = useAppSelector((state) => state.game);
+  const ocean = useAppSelector((state) => oceanBuildSite(state.game, tileId));
   const card = useAppSelector((state) => state.card.name);
-  const introductoryChoices =
-    getTutorialStep(game)?.phase === "GENERATOR_CHOICES";
-  const guidedCategory = oceanBuildSite(game, tileId)
+  const introductoryChoices = useAppSelector(
+    (state) => getTutorialStep(state.game)?.phase === "GENERATOR_CHOICES",
+  );
+  const guidedCategory = ocean
     ? "BUILD_GENERATORS"
     : buildGuide
       ? buildGuide.storage
@@ -173,3 +174,5 @@ export default function BuildFacilities({
     </div>
   );
 }
+
+export default React.memo(BuildFacilities);
