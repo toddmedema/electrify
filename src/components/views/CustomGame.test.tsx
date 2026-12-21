@@ -429,12 +429,9 @@ it.each(["startup", "postMessage"])(
       failure === "postMessage" ? 1 : 0,
     );
 
-    fireEvent.change(
-      screen.getByRole("slider", { name: "Starting customers" }),
-      {
-        target: { value: 2_000_000 },
-      },
-    );
+    fireEvent.change(screen.getByRole("textbox", { name: "Seed" }), {
+      target: { value: "77" },
+    });
     act(() => jest.advanceTimersByTime(250));
     const request = (recoveredWorker.postMessage as jest.Mock).mock.calls[0][0];
     act(() => {
@@ -476,12 +473,9 @@ it.each<[number, string]>([
 
     act(() => jest.advanceTimersByTime(250));
     const firstRequest = (worker.postMessage as jest.Mock).mock.calls[0][0];
-    fireEvent.change(
-      screen.getByRole("slider", { name: "Starting customers" }),
-      {
-        target: { value: 2_000_000 },
-      },
-    );
+    fireEvent.change(screen.getByRole("textbox", { name: "Seed" }), {
+      target: { value: "77" },
+    });
     act(() => jest.advanceTimersByTime(250));
     const secondRequest = (worker.postMessage as jest.Mock).mock.calls[1][0];
     act(() => {
@@ -948,7 +942,7 @@ it("only shares a custom setup once the starting grid has settled", async () => 
   );
 });
 
-it("sizes the grid again when its customers, era or place change", () => {
+it("sizes the grid again when its era or place changes", () => {
   jest.useFakeTimers();
   render(
     <CustomGame
@@ -962,20 +956,6 @@ it("sizes the grid again when its customers, era or place change", () => {
   toggleCustomFacilities();
   expect(fleetWorker.postMessage).not.toHaveBeenCalled();
   answerFleet();
-
-  fireEvent.change(screen.getByRole("slider", { name: "Starting customers" }), {
-    target: { value: 2000000 },
-  });
-  expect(screen.getByRole("button", { name: /^Start$/ })).toBeDisabled();
-  expect(
-    answerFleet([{ name: "Coal", fuel: "Coal", peakW: 900_000_000 }]),
-  ).toMatchObject({
-    scenario: expect.objectContaining({ startingCustomers: 2_000_000 }),
-  });
-  expect(
-    screen.getByRole("button", { name: "Remove Coal" }),
-  ).toBeInTheDocument();
-  expect(screen.getByRole("button", { name: /^Start$/ })).toBeEnabled();
 
   fireEvent.mouseDown(screen.getByRole("combobox", { name: "Starting year" }));
   fireEvent.click(screen.getByRole("option", { name: "2050" }));
@@ -1057,10 +1037,8 @@ it("preserves a manually edited fleet until the player requests the regional ble
     screen.getByRole("button", { name: "Remove Natural Gas CC" }),
   ).toBeInTheDocument();
 
-  // A manual fleet remains editable as the grid grows.
-  fireEvent.change(screen.getByRole("slider", { name: "Starting customers" }), {
-    target: { value: 1500000 },
-  });
+  // A manual fleet remains editable after changing location.
+  fireEvent.click(screen.getByRole("button", { name: /Select Honolulu, HI/ }));
   act(() => jest.advanceTimersByTime(1000));
   expect(fleetWorker.postMessage).not.toHaveBeenCalled();
   expect(
@@ -1288,12 +1266,14 @@ it("offers researched Hydro maxima below 100MW and rejects oversized starting fl
   expect(screen.getByRole("button", { name: /^Start$/ })).toBeDisabled();
 });
 
-it("updates setup cash and carbon fees from the selected city's currency", () => {
+it("updates currency and regional customers when switching cities", () => {
+  const onStart = jest.fn();
   const location = {
     ...LOCATIONS.SF,
     id: "currency-paris",
     name: "Paris",
     country: "France",
+    region: "Europe",
   };
   render(
     <CustomGame
@@ -1305,8 +1285,12 @@ it("updates setup cash and carbon fees from the selected city's currency", () =>
       }}
       onBack={jest.fn()}
       onDelta={jest.fn()}
-      onStart={jest.fn()}
+      onStart={onStart}
     />,
+  );
+  fireEvent.click(screen.getByRole("button", { name: /^Start$/ }));
+  expect(onStart).toHaveBeenLastCalledWith(
+    expect.objectContaining({ startingCustomers: 900_000 }),
   );
   expect(setupCombobox("Starting cash")).toHaveTextContent(/^€/);
   fireEvent.mouseDown(setupCombobox("Carbon fee"));
@@ -1318,6 +1302,10 @@ it("updates setup cash and carbon fees from the selected city's currency", () =>
   fireEvent.keyDown(screen.getByRole("listbox"), { key: "Escape" });
   fireEvent.click(screen.getByRole("button", { name: /Select Honolulu, HI/ }));
   expect(setupCombobox("Starting cash")).toHaveTextContent(/^\$/);
+  fireEvent.click(screen.getByRole("button", { name: /^Start$/ }));
+  expect(onStart).toHaveBeenLastCalledWith(
+    expect.objectContaining({ startingCustomers: 1_000_000 }),
+  );
 });
 
 it("pins solo Start in the header and centers co-op Start under the options", () => {
