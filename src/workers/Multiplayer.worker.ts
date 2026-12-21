@@ -340,7 +340,9 @@ async function startMatch(
   local = !!request.local;
   online = !request.local && !!request.online;
   replicationOpen = !online;
-  if (local) {
+  const spec =
+    request.kind === "create" ? request.spec : savedMatchSpec(request.world);
+  if (local || spec.customScenario?.coopSetupMode === "standard") {
     const { achievementHooks } = await import("../achievements/Achievements");
     installSimulationHooks(achievementHooks);
   }
@@ -353,7 +355,6 @@ async function startMatch(
       request.epoch,
     );
   } else {
-    const spec = savedMatchSpec(request.world);
     await loadMultiplayerSimulationData(
       spec,
       (request.world as World).seats?.length ?? 0,

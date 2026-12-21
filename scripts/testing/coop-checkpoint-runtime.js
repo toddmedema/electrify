@@ -1,6 +1,17 @@
 const { createHash } = require("node:crypto");
 const { canonicalRuleJson } = require("../../src/helpers/RuleIdentity");
-const { loadSimData } = require("../../src/testing/SimData");
+const {
+  getSimLocation,
+  loadSimData,
+  simCities,
+} = require("../../src/testing/SimData");
+const {
+  regionalMultiplayerLocations,
+} = require("../../src/data/MultiplayerRegions");
+const { achievementHooks } = require("../../src/achievements/Achievements");
+const {
+  installSimulationHooks,
+} = require("../../src/achievements/SimulationHooks");
 const { decodeWire, encodeWire } = require("../../src/multiplayer/WireJson");
 const {
   hydrateWorld,
@@ -32,7 +43,24 @@ function validateCheckpoint(json) {
   if (input?.rules !== RULES || input?.gameSchema !== SAVE_SCHEMA_VERSION)
     throw new Error("Incompatible multiplayer checkpoint");
   const spec = savedMatchSpec(input);
-  matchLocations(spec, input.seats?.length ?? 0).forEach(loadSimData);
+  const locations = matchLocations(spec, input.seats?.length ?? 0);
+  if (spec.customScenario?.coopSetupMode === "standard") {
+    const anchor = locations[0];
+    const catalog = simCities();
+    const knownAnchor = [
+      getSimLocation(anchor.id),
+      catalog.find((city) => city.id === anchor.id),
+    ].some(
+      (city) => city && canonicalRuleJson(city) === canonicalRuleJson(anchor),
+    );
+    const roster =
+      knownAnchor &&
+      regionalMultiplayerLocations(anchor, input.seats.length, catalog);
+    if (!roster || canonicalRuleJson(roster) !== canonicalRuleJson(locations))
+      throw new Error("Standard co-op must use the shipped city roster");
+    installSimulationHooks(achievementHooks);
+  }
+  locations.forEach(loadSimData);
   const hydrated = hydrateWorld(input);
   const { matchId, epoch, revision, schema, gameSchema, rules, seats } = input;
   const scenario = spec.customScenario;

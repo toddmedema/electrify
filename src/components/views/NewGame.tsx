@@ -157,11 +157,7 @@ function MissionListItem(props: MissionListItemProps): React.JSX.Element {
       testId={`mission-row-${s.id}`}
       className="missionCatalogItem"
       onOpen={readOnly ? undefined : onSelect}
-      ariaLabel={
-        s.id === CUSTOM_SCENARIO_ID
-          ? "Set up a custom game"
-          : `View ${name} details`
-      }
+      ariaLabel={`View ${name} details`}
       avatar={
         <Badge
           overlap="circular"
@@ -296,28 +292,23 @@ export default function NewGame(props: Props): React.JSX.Element {
   )!.label;
 
   const customGame = (
-    <div className="groupedList customGameEntry">
-      <MissionListItem
-        key={CUSTOM_SCENARIO_ID}
-        s={{
-          ...DEFAULT_CUSTOM_SCENARIO,
-          summary:
-            "Choose the location, starting grid and rules. No leaderboard.",
-        }}
-        completed={false}
-        onSelect={props.onCustomGame}
-        readOnly={guest}
-      />
-    </div>
+    <>
+      <MissionSectionHeader>Custom game</MissionSectionHeader>
+      <div className="groupedList">
+        <MissionListItem
+          key={CUSTOM_SCENARIO_ID}
+          s={DEFAULT_CUSTOM_SCENARIO}
+          completed={false}
+          onSelect={props.onCustomGame}
+          readOnly={guest}
+        />
+      </div>
+    </>
   );
   return (
     <ScreenPage
       id="listCard"
-      controllerEntry={
-        props.coop
-          ? "#challenge-catalog .missionItem button"
-          : ".missionList .missionItem button"
-      }
+      controllerEntry=".missionList .missionItem button"
       title={
         props.coop && !props.coop.local
           ? "Choose a game together"
@@ -359,7 +350,6 @@ export default function NewGame(props: Props): React.JSX.Element {
             </div>
           </>
         )}
-        {!props.coop?.local && customGame}
         <MissionSectionHeader
           action={
             <Button
@@ -445,6 +435,7 @@ export default function NewGame(props: Props): React.JSX.Element {
             />
           ))}
         </div>
+        {!props.coop?.local && customGame}
         {props.onCommunityScenarios && !guest && !props.coop?.local && (
           <>
             <MissionSectionHeader>Community scenarios</MissionSectionHeader>

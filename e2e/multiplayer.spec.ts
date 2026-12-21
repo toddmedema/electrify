@@ -56,7 +56,7 @@ const grid = (page: Page) => page.locator("#mapPane");
 /** The starting-grid toggle group; its pressed button is the current choice. */
 const setupMode = (page: Page, mode: "Standard" | "Custom") =>
   page
-    .getByRole("group", { name: "Setup mode" })
+    .getByRole("group", { name: "Game mode" })
     .getByRole("button", { name: mode, exact: true });
 const startingGrid = (page: Page) =>
   page.getByRole("group", { name: "Starting grid" });
@@ -2364,16 +2364,14 @@ test(
     await expect(
       host.getByRole("combobox", { name: "Starting year" }),
     ).toHaveCount(0);
-    await expect(
-      guest.getByText("Standard setup", { exact: true }),
-    ).toBeVisible();
+    await expect(guest.getByText("Standard", { exact: true })).toBeVisible();
     await ready.click();
     await expect(
       host.getByRole("button", { name: "Start", exact: true }),
     ).toBeEnabled();
     await setupMode(host, "Custom").click();
     await expect(
-      guest.getByText("Custom setup", { exact: true }),
+      guest.getByText("No leaderboards or achievements.", { exact: true }),
     ).toBeVisible();
     await expect(
       host.getByRole("button", { name: "Waiting for players", exact: true }),
@@ -2502,7 +2500,7 @@ for (const width of [1280, 360]) {
 
     await setupMode(host, "Custom").click();
     await expect(
-      guest.getByText("Custom setup", { exact: true }),
+      guest.getByText("No leaderboards or achievements.", { exact: true }),
     ).toBeVisible();
     for (const page of campaign.players) {
       const setup = page.getByRole("heading", { name: "Co-op setup" });

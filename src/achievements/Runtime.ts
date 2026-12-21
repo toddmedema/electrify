@@ -1,3 +1,4 @@
+import { standardCoopAchievements } from "../multiplayer/AchievementEligibility";
 import { ForegroundSync } from "../ForegroundSync";
 import type { AppStore } from "../Store";
 import { firebaseAppAuth } from "../Globals";
@@ -41,6 +42,7 @@ export function startAchievementServices(
   let retryTimer: ReturnType<typeof setTimeout> | undefined;
   let previous = store.getState().game;
   let observed = "";
+  let standardRun: number | undefined;
   let priorAccountAwards = new Set<string>();
   let priorAccountCompletion = "";
   let uid = store.getState().user.uid;
@@ -133,7 +135,11 @@ export function startAchievementServices(
     },
   );
   const publish = () => {
-    const { game, user, saves } = store.getState();
+    const { game, user, saves, ui } = store.getState();
+    const standard = standardCoopAchievements(game);
+    const run = standard ? (ui.evidenceRunId ?? 0) : undefined;
+    const newStandardRun = standard && run !== standardRun;
+    standardRun = run;
     if (uid !== user.uid) {
       uid = user.uid;
       epoch++;
@@ -156,12 +162,12 @@ export function startAchievementServices(
     previous = game;
     // Evidence only changes during live play. Anything already present outside it came with a
     // loaded save or shared link, which may be another player's or another account's run.
-    if (!progress || !game.inGame) {
+    if (!progress || !game.inGame || newStandardRun) {
       priorAccountAwards = new Set(progress?.earned ?? []);
       priorAccountCompletion = JSON.stringify(progress?.completion);
       return;
     }
-    if (saves.transitioning || game.customScenario) return;
+    if (saves.transitioning || (game.customScenario && !standard)) return;
     const intent = {
       earned: progress.earned.filter((id) => !priorAccountAwards.has(id)),
       completion:

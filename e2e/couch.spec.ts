@@ -444,7 +444,7 @@ async function openCouchSetup<Actor extends Page | Frame>(
 
 const customMode = (page: Page | Frame) =>
   page
-    .getByRole("group", { name: "Setup mode" })
+    .getByRole("group", { name: "Game mode" })
     .getByRole("button", { name: "Custom", exact: true });
 
 async function startCouch<Actor extends Page | Frame>(
@@ -1303,6 +1303,7 @@ async function useShortfallFixture(
               ...message.spec,
               customScenario: {
                 ...scenario,
+                coopSetupMode: "custom",
                 seed: fixtureSeed ?? scenario.seed,
                 durationMonths,
                 facilities: [

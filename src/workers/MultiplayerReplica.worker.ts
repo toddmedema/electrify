@@ -1,3 +1,5 @@
+import { achievementHooks } from "../achievements/Achievements";
+import { installSimulationHooks } from "../achievements/SimulationHooks";
 import { loadMultiplayerSimulationData } from "../multiplayer/SimulationData";
 import { ReplicaRuntime } from "../multiplayer/ReplicaRuntime";
 import type { ReplicaRequest } from "../multiplayer/ReplicaProtocol";
@@ -11,7 +13,8 @@ const runtime = new ReplicaRuntime(
   undefined,
   loadOutlookWorker,
 );
-// Replica workers deliberately never install account achievement hooks.
+// Replay the same deterministic evidence as the host; only the shell publishes awards.
+installSimulationHooks(achievementHooks);
 worker.onmessage = ({ data }: MessageEvent<ReplicaRequest>) => {
   void runtime.receive(data);
 };

@@ -1806,6 +1806,8 @@ export interface GameType {
   /** Isolated co-op grid; never publish its score or run the single-player clock/effects. */
   multiplayer?: {
     seat: string;
+    /** Verified against the canonical opening when this world was created. */
+    standardSetup?: true;
     /** The shared opening build phase is still active. */
     buildingStartingGrid?: true;
     /** Match seat IDs in palette order, including retired companies. Published for rendering. */

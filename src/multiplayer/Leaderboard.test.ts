@@ -5,6 +5,7 @@ import {
 } from "./Leaderboard";
 
 const board = {
+  mode: "standard",
   locationId: "SF",
   difficulty: "Manager",
   playerCount: 2,

@@ -43,7 +43,8 @@ export default function CoopLeaderboard({
     [local],
   );
   useEffect(() => {
-    const selection = {
+    const selection: CoopScoreBoard = {
+      mode: "standard",
       locationId,
       difficulty,
       playerCount,

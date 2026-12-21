@@ -1,3 +1,4 @@
+import { standardCoopAchievements } from "../multiplayer/AchievementEligibility";
 import catalog from "./AchievementCatalog.json";
 import type {
   AchievementMonth,
@@ -32,11 +33,12 @@ const emptyMonth = (): AchievementMonth => ({
   efficiencyWh: 0,
 });
 const eligible = (game: GameType) =>
-  !game.customScenario &&
   !game.storyEffectsDisabled &&
   !game.weatherHazardsDisabled &&
   !game.meaningfulDecisionGateWaived &&
-  OFFICIAL_IDS.includes(game.scenarioId);
+  (game.multiplayer
+    ? standardCoopAchievements(game)
+    : !game.customScenario && OFFICIAL_IDS.includes(game.scenarioId));
 export const reliable = (month: MonthlyHistoryType) =>
   month.demandWh > 0 && month.supplyWh / month.demandWh >= 0.999;
 const intensity = (months: MonthlyHistoryType[]) => {
@@ -50,7 +52,11 @@ function award(progress: AchievementProgress, id: string): void {
 }
 
 function initialize(game: GameType): void {
-  if (game.customScenario) return;
+  if (
+    (game.customScenario || game.multiplayer) &&
+    !standardCoopAchievements(game)
+  )
+    return;
   game.desktopAchievements = {
     version: 1,
     startedWithCoal:
@@ -180,19 +186,25 @@ export const achievementHooks: SimulationHooks = {
       return;
     }
     if (outcome !== "completed") return;
-    const scenario = SCENARIOS.find(({ id }) => id === game.scenarioId)!;
-    if (game.monthlyHistory.length < scenario.durationMonths!) return;
+    const standard = standardCoopAchievements(game);
+    const scenario = standard
+      ? game.customScenario
+      : SCENARIOS.find(({ id }) => id === game.scenarioId);
+    if (!scenario || game.monthlyHistory.length < scenario.durationMonths!)
+      return;
     const progress = progressFor(game);
-    progress.completion = {
-      scenarioId: game.scenarioId,
-      difficulty: game.difficulty,
-    };
+    // Completing a co-op utility can earn milestones, not authored mission wins.
+    if (!standard)
+      progress.completion = {
+        scenarioId: game.scenarioId,
+        difficulty: game.difficulty,
+      };
     award(progress, "STAYING_POWER");
     if (game.difficulty === "CEO") award(progress, "CHIEF_ELECTRICITY_OFFICER");
     const entry = catalog.find(
       (item) => "scenarioId" in item && item.scenarioId === game.scenarioId,
     );
-    if (entry) award(progress, entry.id);
+    if (!standard && entry) award(progress, entry.id);
     const lifetime = summarizeHistory(game.monthlyHistory);
     if (
       lifetime.demandWh > 0 &&

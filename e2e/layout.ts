@@ -527,7 +527,7 @@ export async function openCustomSetup(page: Page) {
   });
   await page.goto("/");
   await page.getByRole("button", { name: "Play", exact: true }).click();
-  await page.getByRole("button", { name: "Set up a custom game" }).click();
+  await page.getByRole("button", { name: "View Custom Game details" }).click();
   await expect(
     page.getByRole("heading", { name: "Custom setup" }),
   ).toBeVisible();

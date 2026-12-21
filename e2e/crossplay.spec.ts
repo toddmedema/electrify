@@ -39,7 +39,7 @@ async function start(host: Page, guest: Page) {
     host.getByRole("heading", { name: "Co-op setup" }),
   ).toBeVisible();
   await host
-    .getByRole("group", { name: "Setup mode" })
+    .getByRole("group", { name: "Game mode" })
     .getByRole("button", { name: "Custom", exact: true })
     .click();
   await host
@@ -613,10 +613,12 @@ test("Standard co-op hides custom rules until the host chooses Custom", async ({
     );
   await enter(page);
   await lobby(page).getByRole("button", { name: "Host a game" }).click();
-  const mode = page.getByRole("group", { name: "Setup mode" });
+  const mode = page.getByRole("group", { name: "Game mode" });
   const standard = mode.getByRole("button", { name: "Standard" });
   const custom = mode.getByRole("button", { name: "Custom" });
-  await expect(standard).toHaveAttribute("aria-pressed", "true");
+  await expect(standard).toHaveAttribute("aria-pressed", "true", {
+    timeout: 60_000,
+  });
   await expect(custom).toBeEnabled();
   expect(
     await mode.evaluate((el) => el.scrollWidth - el.clientWidth),
@@ -629,7 +631,10 @@ test("Standard co-op hides custom rules until the host chooses Custom", async ({
   );
   await expect(
     page.getByRole("region", { name: "Co-op high scores" }),
-  ).toHaveCount(0);
+  ).toBeVisible();
+  await expect(page.getByText("No leaderboards or achievements.")).toHaveCount(
+    0,
+  );
   const settings = page.locator(".customSetupSettings");
   await reviewScreenshot(settings, {
     path: info.outputPath("standard-coop.png"),
@@ -637,6 +642,12 @@ test("Standard co-op hides custom rules until the host chooses Custom", async ({
     scale: "css",
   });
   await custom.click();
+  await expect(
+    page.getByText("No leaderboards or achievements."),
+  ).toBeVisible();
+  await expect(
+    page.getByRole("region", { name: "Co-op high scores" }),
+  ).toHaveCount(0);
   if (!info.project.use.hasTouch) await expect(custom).toBeFocused();
   await expect(
     page.getByRole("combobox", { name: "Starting year" }),

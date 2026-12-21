@@ -40,6 +40,8 @@ export default function CoopResult({
   hostName,
   selfId,
   working = false,
+  scoreStatus,
+  onRetryScore,
   onWatch,
   onRestart,
   onReturnToLobby,
@@ -55,6 +57,8 @@ export default function CoopResult({
   selfId?: string;
   /** The host is already restarting or returning everyone to the lobby. */
   working?: boolean;
+  scoreStatus?: "saving" | "saved" | "failed";
+  onRetryScore?: () => void;
   onWatch: () => void;
   /** The host plays the same game again with the same players. */
   onRestart: () => void;
@@ -176,6 +180,20 @@ export default function CoopResult({
                 </Box>
               ))}
           </>
+        )}
+        {complete && scoreStatus && (
+          <Box sx={{ mt: 2 }}>
+            <Typography variant="body2" role="status">
+              {scoreStatus === "saving"
+                ? "Saving the team score…"
+                : scoreStatus === "saved"
+                  ? "Team score submitted."
+                  : "Couldn’t submit the team score."}
+            </Typography>
+            {scoreStatus === "failed" && (
+              <Button onClick={onRetryScore}>Retry score submission</Button>
+            )}
+          </Box>
         )}
         {!host && scenario?.mod && (
           <Box sx={{ mt: 2 }}>

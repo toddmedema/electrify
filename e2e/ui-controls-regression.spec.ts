@@ -25,7 +25,9 @@ for (const theme of ["dark"] as const) {
     }, theme);
     await page.goto("/");
     await page.getByRole("button", { name: "Play", exact: true }).click();
-    await page.getByRole("button", { name: "Set up a custom game" }).click();
+    await page
+      .getByRole("button", { name: "View Custom Game details" })
+      .click();
     const map = page.getByRole("group", { name: "Playable locations map" });
     await expect(map).toBeVisible();
     const seed = page.getByRole("textbox", { name: "Seed", exact: true });

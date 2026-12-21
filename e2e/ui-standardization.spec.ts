@@ -20,7 +20,9 @@ test.describe(() => {
     }, theme);
     await page.goto("/");
     await page.getByRole("button", { name: "Play", exact: true }).click();
-    await page.getByRole("button", { name: "Set up a custom game" }).click();
+    await page
+      .getByRole("button", { name: "View Custom Game details" })
+      .click();
     const seed = page.getByRole("textbox", { name: "Seed", exact: true });
     await seed.scrollIntoViewIfNeeded();
     await expect(seed).toBeVisible();

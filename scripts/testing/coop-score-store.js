@@ -7,8 +7,9 @@ function scoreStore(rooms) {
     collection: (name) => ({
       doc: (key) => {
         if (name === "coopRooms") return { room: rooms.get(key) };
-        const entries = boards.get(key) ?? new Map();
-        boards.set(key, entries);
+        const namespace = `${name}/${key}`;
+        const entries = boards.get(namespace) ?? new Map();
+        boards.set(namespace, entries);
         return {
           collection: () => ({
             doc: (account) => ({ entries, account }),

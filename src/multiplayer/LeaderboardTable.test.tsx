@@ -23,6 +23,7 @@ test("setup refreshes its board if a team score finishes saving after the result
   render(
     <CoopLeaderboard
       board={{
+        mode: "standard",
         locationId: "SF",
         difficulty: "Manager",
         playerCount: 2,

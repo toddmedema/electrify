@@ -23,6 +23,13 @@ import { SetupHeaderActions } from "../base/CoopBrowseBar";
 import { readSetupPreferences } from "../../multiplayer/SetupPreferences";
 import CustomGame from "./CustomGame";
 
+jest.mock("../../data/Cities", () => {
+  const cities = () =>
+    (
+      require("../../testing/SimData") as typeof import("../../testing/SimData")
+    ).simCities();
+  return { getCities: cities, initCities: () => Promise.resolve(cities()) };
+});
 jest.mock("../../OfflineWeatherData", () => ({
   prefetchLocationWeather: jest.fn(() => Promise.resolve()),
 }));
@@ -620,6 +627,9 @@ it("lets a host repair an oversized recalled fleet before sharing or starting it
   const start = screen.getByRole("button", { name: "Start" });
   expect(start).toBeDisabled();
   expect(onScenarioChange.mock.calls).toEqual([[undefined, true]]);
+  await act(async () => {
+    await initCities();
+  });
   fireEvent.click(
     screen.getAllByLabelText("Remove Coal", { selector: "button" })[0],
   );
@@ -1312,12 +1322,16 @@ it("opens co-op in Standard and keeps Custom rules out of the preset", async () 
   const custom = screen.getByRole("button", { name: "Custom" });
   expect(standard).toHaveAttribute("aria-pressed", "true");
   expect(
+    screen.queryByText("No leaderboards or achievements."),
+  ).not.toBeInTheDocument();
+  expect(
     screen.queryByRole("combobox", { name: "Starting year" }),
   ).not.toBeInTheDocument();
   expect(
     screen.queryByRole("group", { name: "Starting grid" }),
   ).not.toBeInTheDocument();
   fireEvent.click(custom);
+  expect(screen.getByText("No leaderboards or achievements.")).toBeVisible();
   answerFleet();
   fireEvent.mouseDown(setupCombobox("Starting year"));
   fireEvent.click(screen.getByRole("option", { name: "2040" }));

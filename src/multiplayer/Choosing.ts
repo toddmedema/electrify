@@ -25,7 +25,7 @@ function viewing(browse?: BrowseState): string | undefined {
     return `${browse.mod.title} on ${difficulty} · Modded · Unranked`;
   if (browse.card === "MODS") return "Choosing a community scenario…";
   if (browse.card === "CUSTOM_GAME")
-    return browse.custom
+    return browse.custom?.coopSetupMode
       ? `${browse.custom.coopSetupMode === "standard" ? "Standard" : "Custom"} co-op on ${difficulty}`
       : "Choosing co-op rules…";
   const name =
