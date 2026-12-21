@@ -234,6 +234,20 @@ for (const { theme, native, currentRank } of [
     }
     await leaderboard.scrollIntoViewIfNeeded();
     await expect(leaderboard).toBeVisible();
+    const breakdown = dialog.locator(".victoryScoreBreakdown");
+    const surface = await breakdown.evaluate(
+      (element) => getComputedStyle(element).backgroundColor,
+    );
+    await expect(leaderboard.getByRole("table")).toHaveCSS(
+      "background-color",
+      surface,
+    );
+    const thisRun = leaderboard.getByRole("row", { name: "This run" });
+    await expect(thisRun).toHaveCSS("background-color", "rgba(0, 0, 0, 0)");
+    await expect(thisRun.getByRole("cell").first()).toHaveCSS(
+      "padding-left",
+      "12px",
+    );
     if (nativeBoard) {
       await expect(leaderboard.getByRole("row")).toHaveCount(4);
       await expect(leaderboard.getByRole("columnheader")).toHaveCount(0);
