@@ -1114,8 +1114,7 @@ test("company logo selection and keyboard focus remain clear in dark mode @phone
   await page.getByRole("option", { name: "Sunburst", exact: true }).click();
   await expect(picker).toHaveAccessibleName("Logo: Sunburst");
   const color = page.getByRole("combobox", { name: /Color/ });
-  await expect(color).toHaveText("Random");
-  await expect(color.locator(".utilityLogoIcon")).toBeVisible();
+  await expect(color).toHaveAccessibleName("Color: Random");
   await expect(color.locator(".utilityColorSwatch")).toHaveCount(0);
   const logoBox = (await picker.boundingBox())!;
   const colorBox = (await color.boundingBox())!;
@@ -1130,19 +1129,21 @@ test("company logo selection and keyboard focus remain clear in dark mode @phone
   expect(colorBox.x + colorBox.width).toBeLessThanOrEqual(
     page.viewportSize()!.width,
   );
+  const expectCenteredColor = async (selector: string) => {
+    await expect(color).toHaveText("");
+    const icon = color.locator(selector);
+    await expect(icon).toBeVisible();
+    const box = (await icon.boundingBox())!;
+    const field = (await color.boundingBox())!;
+    expect(box.x + box.width / 2).toBeCloseTo(field.x + field.width / 2, 0);
+    expect(box.y + box.height / 2).toBeCloseTo(field.y + field.height / 2, 0);
+  };
+  await expectCenteredColor(".utilityLogoIcon");
   await color.click();
-  await page.getByRole("option", { name: "Uranium" }).click();
+  await expect(page.getByText("Random", { exact: true })).toBeVisible();
+  await page.getByText("Uranium", { exact: true }).click();
   await expect(color).toHaveAccessibleName("Color: Uranium");
-  await expect(color).toHaveText("Uranium");
-  await expect(color.locator(".utilityColorSwatch")).toBeVisible();
-  const value = color.locator(".utilityColorValue");
-  await expect(value).toBeVisible();
-  const valueBox = (await value.boundingBox())!;
-  const arrow = (await color
-    .locator("..")
-    .locator(".MuiSelect-icon")
-    .boundingBox())!;
-  expect(valueBox.x + valueBox.width).toBeLessThanOrEqual(arrow.x);
+  await expectCenteredColor(".utilityColorSwatch");
   await expect(picker).toHaveAccessibleName("Logo: Sunburst");
   await reviewScreenshot(page.locator(".utilityPickers"), {
     path: test.info().outputPath("company-logo-selected-dark.png"),
