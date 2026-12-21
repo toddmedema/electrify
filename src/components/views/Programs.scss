@@ -1,3 +1,5 @@
+@use "../../surfaces";
+
 .customerProgramsEmbedded {
   display: flex;
   flex: 1 1 auto;
@@ -47,17 +49,17 @@
     }
   }
 
+  // Keep the painted gutter outside the grid so its edges align with the text.
+  .programsRateSurface {
+    @include surfaces.recessed;
+    margin-inline: -8px;
+    padding: 8px;
+  }
+
   .insightsRateMetrics {
     display: grid;
     grid-template-columns: 1fr auto;
-    padding-block: 8px;
     gap: 12px;
-
-    // Paint into the gutter without changing column alignment or scroll width.
-    background: var(--bg-raised);
-    box-shadow:
-      -8px 0 var(--bg-raised),
-      8px 0 var(--bg-raised);
 
     &:not(:has(.insightsRateMetricCustomers)) > :last-child {
       text-align: right;

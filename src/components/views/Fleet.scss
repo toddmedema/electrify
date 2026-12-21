@@ -8,6 +8,7 @@
 .facilityRow.selected > .facilityRowHeader,
 .transmissionLine.selected > .facilityRowHeader {
   background: var(--bg-selected);
+  border-bottom: 1px solid var(--border-selected);
 }
 
 // Plants and interties share one scroll region; only dispatchable rows can move.

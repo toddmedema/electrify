@@ -1,4 +1,5 @@
 @use "sass:map";
+@use "surfaces";
 @use "layout-tokens" as *;
 @use "focus-visibility" as focus;
 
@@ -2626,15 +2627,20 @@ $pane_header_height: 48px;
 .missionRequirements,
 .victoryConditions ul,
 .victoryScoringRules,
-.victoryScoreBreakdown {
+.victoryScoreBreakdown,
+.resultLeaderboard table {
   margin: 8px 0 0;
-  padding: 0 12px;
-  border-radius: var(--radius-md);
-  background: color-mix(in srgb, var(--bg-sunken) 64%, transparent);
-  box-shadow: inset 0 1px 2px var(--bg-primary);
+  @include surfaces.recessed;
   font-size: var(--font-size-body2);
   font-variant-numeric: tabular-nums;
   overflow-wrap: anywhere;
+}
+
+.missionRequirements,
+.victoryConditions ul,
+.victoryScoringRules,
+.victoryScoreBreakdown {
+  padding: 0 12px;
 
   > li,
   > div {
@@ -2678,6 +2684,18 @@ $pane_header_height: 48px;
   }
 }
 
+// A rank marker distinguishes the player's score without tinting the row.
+.resultLeaderboard .currentRun,
+#HighScores .personalScore {
+  td {
+    font-weight: var(--font-weight-emphasis);
+  }
+
+  &:not(:only-child) td:first-child {
+    box-shadow: inset 4px 0 var(--border-selected);
+  }
+}
+
 .resultLeaderboard {
   margin-top: 16px;
   padding-top: 12px;
@@ -2685,33 +2703,35 @@ $pane_header_height: 48px;
 
   table {
     width: 100%;
-    table-layout: auto;
-    border-collapse: collapse;
-    font-size: var(--font-size-body2);
+    border-spacing: 0;
+    overflow: hidden;
+  }
+
+  table + [role="status"] {
+    margin-top: 8px;
   }
 
   td {
-    padding: 4px 8px;
+    padding: 8px;
     text-align: left;
     overflow-wrap: anywhere;
   }
 
-  .currentRun {
-    font-weight: 600;
-    background: var(--bg-selected);
+  tr + tr td {
+    border-top: 1px solid var(--border-subtle);
   }
 
   td:first-child {
     width: 1%;
     white-space: nowrap;
     font-variant-numeric: tabular-nums;
-    padding-left: 0;
+    padding-left: 12px;
   }
 
   td:last-child {
     width: 1%;
     white-space: nowrap;
-    padding-right: 0;
+    padding-right: 12px;
     text-align: right;
     font-variant-numeric: tabular-nums;
   }
@@ -3011,11 +3031,10 @@ $pane_header_height: 48px;
 }
 
 .victoryMetrics {
+  @include surfaces.recessed;
   display: grid;
-  border-radius: var(--radius-md);
   overflow: hidden;
   grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 1px;
   font-variant-numeric: tabular-nums;
 }
 
@@ -3024,10 +3043,17 @@ $pane_header_height: 48px;
   grid-row: span 2;
   grid-template-rows: subgrid;
   padding: 8px;
-  background: var(--bg-raised);
   grid-template-columns: auto minmax(0, 1fr);
   align-items: center;
   gap: 0 8px;
+
+  &:nth-child(even) {
+    border-left: 1px solid var(--border-subtle);
+  }
+
+  &:nth-child(n + 3) {
+    border-top: 1px solid var(--border-subtle);
+  }
 
   &:last-child:nth-child(odd) {
     grid-column: 1 / -1;
@@ -4446,8 +4472,7 @@ $homeSmokeCycle: 5.6s;
   gap: 8px;
   margin: 0 12px 12px;
   padding: 8px;
-  background: var(--bg-raised);
-  border-radius: var(--radius-sm);
+  @include surfaces.recessed;
 
   .buildPrimerCopy {
     flex: 1;

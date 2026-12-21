@@ -245,35 +245,40 @@ for (const { theme, native, currentRank } of [
     }
     await leaderboard.scrollIntoViewIfNeeded();
     await expect(leaderboard).toBeVisible();
+    const breakdown = dialog.locator(".victoryScoreBreakdown");
+    const surface = await breakdown.evaluate(
+      (element) => getComputedStyle(element).backgroundColor,
+    );
+    await expect(leaderboard.locator("table")).toHaveCSS(
+      "background-color",
+      surface,
+    );
+    await expect(dialog.locator(".victoryMetrics")).toHaveCSS(
+      "background-color",
+      surface,
+    );
+    const thisRun = leaderboard.getByRole("row", { name: "This run" });
+    const rankCell = thisRun.getByRole("cell").first();
+    await expect(thisRun).toHaveCSS("background-color", "rgba(0, 0, 0, 0)");
+    await expect(rankCell).toHaveCSS("padding-left", "12px");
     if (nativeBoard) {
       await expect(leaderboard.getByRole("row")).toHaveCount(4);
+      await expect(rankCell).not.toHaveCSS("box-shadow", "none");
       await expect(leaderboard.getByRole("columnheader")).toHaveCount(0);
+      await expect(rankCell).toBeVisible();
+      await expect(rankCell).toHaveAccessibleName(`Rank ${currentRank}`);
       await expect(
-        leaderboard
-          .getByRole("row", { name: "This run" })
-          .getByRole("cell", { name: `Rank ${currentRank}`, exact: true }),
-      ).toBeVisible();
-      await expect(
-        leaderboard
-          .getByRole("row", { name: "This run" })
-          .getByRole("cell", { name: "Current operator", exact: true }),
+        thisRun.getByRole("cell", { name: "Current operator", exact: true }),
       ).toBeVisible();
       const finalScore = await dialog.getByLabel(/^Final score/).innerText();
-      await expect(
-        leaderboard
-          .getByRole("row", { name: "This run" })
-          .getByRole("cell")
-          .last(),
-      ).toHaveText(finalScore.replace(/ points$/, ""));
+      await expect(thisRun.getByRole("cell").last()).toHaveText(
+        finalScore.replace(/ points$/, ""),
+      );
       await expect(
         leaderboard.getByRole("cell", {
           name: "Lakeside Municipal Electricity Cooperative",
         }),
       ).toBeVisible();
-      const rankCell = leaderboard
-        .getByRole("row", { name: "This run" })
-        .getByRole("cell")
-        .first();
       expect(
         await rankCell.evaluate((el) => getComputedStyle(el).whiteSpace),
       ).toBe("nowrap");
