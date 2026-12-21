@@ -608,9 +608,7 @@ test("the reservoir reaches both spillways as the valley narrows", async ({
         { x, y },
       );
       // Daylight lake and ripples are brighter than either wooded bank.
-      expect(blue, `reservoir at x=${x} on ${width}px canvas`).toBeGreaterThan(
-        150,
-      );
+      expect(blue).toBeGreaterThan(150);
     }
   }
 });

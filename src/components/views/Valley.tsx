@@ -94,7 +94,10 @@ function createLandscape() {
         r: 14 + rand() * 51,
       };
     });
-    return { x, y, width, trees };
+    // Include overhanging branches when fitting a hill against the reservoir.
+    const left = Math.min(x - width, ...trees.map((t) => t.x - t.r * 0.22));
+    const right = Math.max(x + width, ...trees.map((t) => t.x + t.r * 0.22));
+    return { x, y, width, trees, left, right };
   }
   const back = hill(118, 478, 264);
   const middle = [hill(41, 518, 204), hill(1254, 535, 247)];
@@ -174,6 +177,10 @@ function paint(c: CanvasRenderingContext2D, t: number) {
   c.setTransform(Math.max(w / 1280, h / 760), 0, 0, h / 720, 0, 0);
   const right = Math.min(1280, w / c.getTransform().a);
   const { narrow, span, center, racks, bankTop } = valleyForeground(right, w);
+  // The outer gate piers sit 191 units from the center in dam coordinates.
+  const channel = span * (191 / 600);
+  const leftBank = center - channel;
+  const rightBank = center + channel;
   const horizon = tone(0x5767a8, 0xfef8dc, 0xffce82);
   rect(
     gradient(
@@ -362,13 +369,17 @@ function paint(c: CanvasRenderingContext2D, t: number) {
       );
     }
   }
-  function hill({ x, y, width, trees }: typeof scene.back, color: string) {
+  function hill(
+    { x, y, width, trees }: typeof scene.back,
+    color: string,
+    offset = 0,
+  ) {
     c.fillStyle = color;
     c.beginPath();
-    c.ellipse(x, y, width, 49, 0, Math.PI, tau);
+    c.ellipse(x + offset, y, width, 49, 0, Math.PI, tau);
     c.fill();
     for (const treeData of trees)
-      tree(treeData.x, treeData.y, treeData.r, color);
+      tree(treeData.x + offset, treeData.y, treeData.r, color);
   }
   hill(scene.back, tone(0x122247, 0x236160, 0x313357));
   function turbine(x: number, y: number, r: number) {
@@ -410,7 +421,10 @@ function paint(c: CanvasRenderingContext2D, t: number) {
   turbine(309, 451, 56);
   turbine(206, 431, 88);
   turbine(53, 454, 120);
-  for (const h of scene.middle) hill(h, steel);
+  // On phones the raised dam meets the middle headland as well.
+  const [west, east] = scene.middle;
+  hill(west, steel, narrow ? Math.min(0, leftBank - west.right) : 0);
+  hill(east, steel);
   // Raise the foreground on narrow screens to clear the footer.
   if (narrow) c.translate(0, -72);
   // Elevated electric railway
@@ -447,14 +461,16 @@ function paint(c: CanvasRenderingContext2D, t: number) {
   }
   glow(trainX, 543, 32, "#ffe69aaa");
   // Leave the channel between the banks open to the reservoir.
-  const channel = span * (185 / 590);
-  rect(steel, 0, bankTop, center - channel, 165);
-  rect(steel, center + channel, bankTop, right - center - channel, 165);
+  rect(steel, 0, bankTop, leftBank, 165);
+  rect(steel, rightBank, bankTop, right - rightBank, 165);
   const foreground = tone(0x101931, 0x285150, 0x262445);
-  for (const h of scene.front) hill(h, foreground);
+  // Shift only hills that intrude on the intake, including their widest branches.
+  const [eastHill, westHill] = scene.front;
+  hill(eastHill, foreground, Math.max(0, rightBank - eastHill.left));
+  hill(westHill, foreground, Math.min(0, leftBank - westHill.right));
   const pine = tone(0x070f22, 0x153849, 0x211a39);
   for (const { x, r } of scene.forest) {
-    if (x < right * 0.31) tree(x, 735, r, pine);
+    if (x + r * 0.22 < leftBank) tree(x, 735, r, pine);
   }
   // The river runs through the gap between the wooded banks. Fit the same
   // structure below the railway on phones, where the scene is cropped on the right.
