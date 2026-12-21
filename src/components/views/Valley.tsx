@@ -1,4 +1,5 @@
 import { useEffect, useRef } from "react";
+import { drawCity } from "./ValleyCity";
 import { drawClouds } from "./ValleyClouds";
 
 const tau = Math.PI * 2;
@@ -207,9 +208,9 @@ function paint(c: CanvasRenderingContext2D, t: number) {
   // Both lights cross the same horizon half a cycle apart. Keep drawing
   // past the horizon so the terrain, not a change in opacity, hides each limb.
   for (const moon of [false, true]) {
-    const elevation = moon ? -sun : sun;
-    const x = right * (0.5 + (moon ? 0.4 : -0.4) * cos(phase));
-    const y = 342 - (moon ? 242 : 294) * elevation;
+    const direction = moon ? -1 : 1;
+    const x = right * (0.5 - direction * 0.4 * cos(phase));
+    const y = 342 - direction * 294 * sun;
     if (y > 440) continue;
     c.globalAlpha = clamp((440 - y) / 98);
     glow(x, y, 192, moon ? "#90cbff6a" : "#ffea87fa");
@@ -218,7 +219,7 @@ function paint(c: CanvasRenderingContext2D, t: number) {
       // Trace the lit rim, then curve back between the tips, leaving sky inside.
       c.beginPath();
       c.arc(x, y, 27, -Math.PI / 2, Math.PI);
-      c.bezierCurveTo(x - 8, y + 9, x + 9, y - 8, x, y - 27);
+      c.bezierCurveTo(x - 6, y + 12, x + 12, y - 6, x, y - 27);
       c.fillStyle = "#f0ffff";
       c.fill();
     } else {
@@ -322,34 +323,19 @@ function paint(c: CanvasRenderingContext2D, t: number) {
     c.fillRect(x, y, width, 1.4);
   }
   c.globalAlpha = 1;
-  // Waterfront district
-  const wallColors = [
-    tone(0x303566, 0x7192ae, 0x88567f),
-    tone(0x222954, 0x49688a, 0x563f66),
+  drawCity({
+    c,
+    district: scene.district,
+    right,
+    t,
+    light,
+    tone,
+    rect,
+    shape,
     steel,
-  ];
+    lamp,
+  });
   const trim = tone(0x494565, 0xe9ded1, 0xffb282);
-  for (const [k, row] of scene.district.entries()) {
-    const walls = wallColors[k],
-      y = 436 + k * 5;
-    for (const [i, { x, height: b, windows, reflections }] of row.entries()) {
-      if (x - 7 > right) break;
-      rect(walls, x, y - b, 32, b);
-      rect(walls, x + 6, y - b - 7, 14, 8);
-      rect(trim, x, y - b, 6, b);
-      if (i % 3 === 0) line(walls, 2, x + 8, y - b, x + 8, y - b - 28);
-      const power = clamp(0.7 - light * 1.3 + 0.4 * sin(i * 6 + k));
-      for (const { u, z, threshold } of windows)
-        rect(threshold < power ? lamp : "#95cfff52", x + u, y - b + z, 3, 4);
-      if (reflections.length && power > 0) {
-        c.globalAlpha = power;
-        for (const [j, width] of reflections.entries())
-          rect(lamp, x + sin(j + t * 5) * 7, y + j * 4, width, 1.6);
-        c.globalAlpha = 1;
-      }
-    }
-  }
-  rect(steel, 792, 444, 488, 6);
   function tree(x: number, y: number, r: number, color: string) {
     if (x - r * 0.22 > right || x + r * 0.22 < 0) return;
     rect(color, x - r * 0.035, y - r * 0.5, r * 0.07, r * 0.5);

@@ -618,11 +618,13 @@ test("the crescent rises and sets at the mountains without a dark disk or detach
   expect.soft(await hasLimb(120)).toBe(true);
   await page.clock.fastForward(5800);
   // At midnight the crescent's hollow should show the softly lit sky.
-  const hollow = await valley.evaluate(
-    (canvas: HTMLCanvasElement) =>
-      canvas.getContext("2d")!.getImageData(630, 92, 1, 1).data[2],
-  );
+  const [hollow, below] = await valley.evaluate((canvas: HTMLCanvasElement) => {
+    const ctx = canvas.getContext("2d")!;
+    return [40, 92].map((y) => ctx.getImageData(630, y, 1, 1).data[2]);
+  });
+  expect.soft(below).toBeGreaterThan(110);
   expect.soft(hollow).toBeGreaterThan(110);
+  expect.soft(hollow).toBeLessThan(220);
   await page.clock.fastForward(5800);
   expect(await hasLimb(1080)).toBe(true);
 });
