@@ -458,7 +458,15 @@ for (const theme of ["dark"] as const) {
     async function startCity(city: Page, scenarioId: number) {
       await city.emulateMedia({ reducedMotion: "reduce" });
       await city.addInitScript(() => {
-        localStorage.setItem("highQualityGraphics", "true");
+        // The initial scenario only creates a paused save. Every sampled
+        // Continue load starts at the root and renders in high quality.
+        const creatingSave = new URLSearchParams(location.search).has(
+          "scenario",
+        );
+        localStorage.setItem(
+          "highQualityGraphics",
+          creatingSave ? "false" : "true",
+        );
         // The extra context doesn't inherit the default page's invitation fixture.
         localStorage.setItem("electrify-cloud-save-prompt-seen", "true");
       });
@@ -477,7 +485,8 @@ for (const theme of ["dark"] as const) {
       const map = await returnToTerritoryMap(page);
       const canvas = map.locator("canvas.territory3DCanvas");
       await expect(canvas).toHaveAttribute("data-renderer", "ready");
-      const { scene } = await readyDiagnostics(canvas, true);
+      const { scene, graphicsQuality } = await readyDiagnostics(canvas, true);
+      expect(graphicsQuality).toBe("high");
       const { width, height } = (await canvas.boundingBox())!;
       const camera = await readTerritoryMapCamera(
         map.locator(".territoryMapViewport"),

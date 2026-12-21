@@ -1,7 +1,9 @@
+import { currencyForLocation } from "../helpers/Currency";
 import type { CompanyOutcomeType, GameType } from "../Types";
 import { activeScenario, currentTick } from "../helpers/GameSelectors";
 import {
-  scenarioLossSummary,
+  scenarioLossReasons,
+  type ScenarioLossReason,
   scenarioOpenMonth,
   scenarioScoreProjection,
 } from "../components/base/ScenarioOutlook";
@@ -14,7 +16,8 @@ import type { Seat } from "./Types";
 
 export interface CompanyForecast {
   status: "win" | "loss" | "unknown";
-  reasons: string[];
+  reasons: ScenarioLossReason[];
+  currencyCode?: string;
   projectedScore?: number;
   /** Present when the planning horizon ends before the scenario does. */
   partialThrough?: string;
@@ -81,9 +84,8 @@ export function forecastCompany(
   };
   return {
     status: mission.status,
-    reasons: scenarioLossSummary(game, mission).failures.map(
-      ({ text }) => text,
-    ),
+    reasons: scenarioLossReasons(game, mission).reasons,
+    currencyCode: currencyForLocation(game.location, game.startingYear).code,
     projectedScore: scenarioScoreProjection(game, scenario, scoreForecast)
       ?.final,
     partialThrough:

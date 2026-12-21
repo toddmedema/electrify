@@ -1,4 +1,6 @@
 import "../Store";
+import { scenarioLossText } from "../components/base/ScenarioOutlook";
+import { currencyByCode } from "../helpers/Currency";
 import { loadSimData } from "../testing/SimData";
 import { currentTick } from "../helpers/GameSelectors";
 import { pendingScenarioChoice } from "../helpers/ScenarioChoices";
@@ -147,10 +149,18 @@ test("a forecast worker startup failure preserves the match and still projects t
         name: views["0"].grids[1].seat.name,
         forecast: expect.objectContaining({
           status: "loss",
-          reasons: [expect.stringContaining("Cash below")],
+          reasons: [expect.objectContaining({ kind: "cash", id: "cash" })],
         }),
       }),
     ]);
+    const forecast =
+      views["0"].game!.multiplayer!.outlook!.companies[1].forecast!;
+    expect(
+      scenarioLossText(
+        forecast.reasons[0],
+        currencyByCode(forecast.currencyCode),
+      ),
+    ).toContain("Cash below $0");
     expect(world.revision).toBe(revision);
   } finally {
     jest.useRealTimers();
