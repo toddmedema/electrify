@@ -673,6 +673,19 @@ test.describe(() => {
             `^${month}: \\d+(?:\\.\\d+)?% ${name === "Hydro" ? "of typical water" : "capacity"}$`,
           ),
         );
+        await expect(day).toContainText(`${month} day`);
+        const other = name === "Solar" ? "Hydro" : "Solar";
+        const otherCard = page.locator(`[data-build-option="${other}"]`);
+        await expect(
+          otherCard.locator(".buildOptionOutputCaption").first(),
+        ).toHaveText(new RegExp(`^${month}:`));
+        await expect(otherCard.locator(".generatorDay")).toContainText(
+          `${month} day`,
+        );
+        await expect(otherCard.locator(".sparklineMarker")).toHaveAttribute(
+          "cx",
+          (await output.locator(".sparklineMarker").getAttribute("cx"))!,
+        );
         const percentage = Number(
           (await caption.innerText()).match(/: (\d+(?:\.\d+)?)%/)![1],
         );

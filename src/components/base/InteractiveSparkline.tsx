@@ -2,6 +2,12 @@ import * as React from "react";
 import { Typography } from "@mui/material";
 import Sparkline, { Props as SparklineProps } from "./Sparkline";
 
+export interface SparklineInspection {
+  index: number | null;
+  owner: string | null;
+  select: (owner: string, index: number | null) => void;
+}
+
 interface Props extends Omit<SparklineProps, "markerIndex"> {
   label: string;
   defaultIndex: number;
@@ -12,6 +18,7 @@ interface Props extends Omit<SparklineProps, "markerIndex"> {
   captionClassName?: string;
   captionFirst?: boolean;
   chartFooter?: React.ReactNode;
+  inspection?: SparklineInspection;
 }
 
 /** Shared point inspection for monthly trends, measured against the actual SVG width. */
@@ -25,6 +32,7 @@ export default function InteractiveSparkline({
   captionClassName = "",
   captionFirst,
   chartFooter,
+  inspection,
   ...sparkline
 }: Props): React.JSX.Element | null {
   const [inspectedIndex, setInspectedIndex] = React.useState<number | null>(
@@ -32,15 +40,25 @@ export default function InteractiveSparkline({
   );
   const chartRef = React.useRef<HTMLDivElement>(null);
   const captionId = React.useId();
+  const selectShared = inspection?.select;
+  React.useEffect(
+    () => () => selectShared?.(captionId, null),
+    [captionId, selectShared],
+  );
   const lastIndex = sparkline.values.length - 1;
   const clamp = (index: number) => Math.max(0, Math.min(lastIndex, index));
-  const index = clamp(inspectedIndex ?? defaultIndex);
-  const inspecting = inspectedIndex !== null;
-  const reset = () => setInspectedIndex(null);
+  const selectedIndex = inspection ? inspection.index : inspectedIndex;
+  const index = clamp(selectedIndex ?? defaultIndex);
+  const inspecting = selectedIndex !== null;
+  const select = (index: number | null) => {
+    if (inspection) inspection.select(captionId, index);
+    else setInspectedIndex(index);
+  };
+  const reset = () => select(null);
   const inspectPointer = (event: React.PointerEvent<HTMLDivElement>) => {
     const bounds = chartRef.current?.getBoundingClientRect();
     if (!bounds?.width) return;
-    setInspectedIndex(
+    select(
       clamp(
         Math.round(((event.clientX - bounds.left) / bounds.width) * lastIndex),
       ),
@@ -51,8 +69,12 @@ export default function InteractiveSparkline({
   const readout = (
     <Typography
       id={captionId}
-      role="status"
-      aria-live="polite"
+      role={
+        !inspection || inspection.owner === captionId ? "status" : undefined
+      }
+      aria-live={
+        !inspection || inspection.owner === captionId ? "polite" : "off"
+      }
       aria-atomic="true"
       variant="caption"
       color="textSecondary"
@@ -97,7 +119,7 @@ export default function InteractiveSparkline({
             return;
         }
         event.preventDefault();
-        setInspectedIndex(clamp(nextIndex));
+        select(clamp(nextIndex));
       }}
     >
       {captionFirst && readout}

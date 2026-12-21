@@ -1174,7 +1174,14 @@ it("explains unavailable technologies and hides their comparison button", () => 
 it.each(
   Object.entries(FACILITY_FUELS).filter(([, fuel]) => fuel !== undefined),
 )("illustrates a full day of output for %s", (name) => {
-  render(<GeneratorDay name={name} />);
+  render(
+    <GeneratorDay
+      name={name}
+      days={Array.from({ length: 12 }, () =>
+        Array.from({ length: 24 }, (_, hour) => hour / 24),
+      )}
+    />,
+  );
   const chart = screen.getByRole("img", {
     name: new RegExp(`^Example output for ${name}: .+`),
   });
@@ -1208,7 +1215,9 @@ it("draws each generator's typical year against one shared scale", () => {
   expect(
     screen.getAllByRole("img", { name: /^Example output for / }),
   ).toHaveLength(cards.length);
-  expect(within(buildOption("Wind")).getByText(/on land/i)).toBeVisible();
+  expect(
+    within(buildOption("Wind")).getByText("Weather-dependent supply"),
+  ).toBeVisible();
   // Once per generator in the list, not again inside each card
   expect(monthly).toHaveBeenCalledTimes(cards.length);
   monthly.mockRestore();
@@ -2302,4 +2311,45 @@ it("restores Solar to the fixed catalog size across reopen", () => {
   );
   fireEvent.click(screen.getByRole("button", { name: "Take loan" }));
   expect(build.mock.calls[0][0].peakW).toBe(2e9);
+});
+
+it("inspects one month across every Build chart and keeps its day profile when resizing", () => {
+  const game = createGame({ scenarioId: 100, difficulty: "Employee" });
+  render(
+    <BuildGenerators
+      game={game}
+      onBack={jest.fn()}
+      onBuildGenerator={jest.fn()}
+    />,
+  );
+  const inspect = (name: string) =>
+    within(buildOption(name)).getByRole("group", {
+      name: "Typical monthly output",
+    });
+  const day = () =>
+    within(buildOption("Solar")).getByRole("img", {
+      name: /^Example output for Solar:/,
+    });
+  fireEvent.keyDown(inspect("Solar"), { key: "Home" });
+  expect(inspect("Wind")).toHaveTextContent(/^Jan:/);
+  const bars = () => {
+    // eslint-disable-next-line testing-library/no-node-access -- The bars share one accessible label.
+    return Array.from(day().querySelectorAll("rect"), (bar) =>
+      bar.getAttribute("height"),
+    );
+  };
+  const january = bars();
+  fireEvent.keyDown(inspect("Solar"), { key: "End" });
+  fireEvent.keyDown(inspect("Solar"), { key: "ArrowLeft" });
+  expect(inspect("Wind")).toHaveTextContent(/^Nov:/);
+  expect(
+    screen.getAllByRole("img", { name: /^Example output for / }),
+  ).toHaveLength(screen.getAllByText("Nov day").length);
+  expect(day()).toHaveTextContent("Nov day");
+  const november = bars();
+  expect(november).not.toEqual(january);
+
+  fireEvent.keyDown(screen.getByRole("slider"), { key: "ArrowRight" });
+  expect(day()).toHaveTextContent("Nov day");
+  expect(bars()).toEqual(november);
 });

@@ -1215,6 +1215,7 @@ export default function DesktopBuildRail({
                       : undefined
                   }
                   forecastPending={!forecast}
+                  outputWeather={forecast?.timeline}
                   outputShape={expectedMonthlyOutputShape(
                     facility,
                     forecast?.timeline ?? [],

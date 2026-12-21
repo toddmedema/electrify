@@ -445,7 +445,8 @@ export function GENERATORS(
     {
       name: "Coal",
       fuel: FACILITY_FUELS.Coal,
-      description: "Steady power with slow starts and high emissions.",
+      description:
+        "Runs on demand, with slow ramping and high direct emissions",
       available: true, // Coal was first type of electric plant
       buildCost: scaledBuildCost(
         costBetween(year, 2019, 3.676 * CPI_2019_TO_2023, 2023, 4.103),
@@ -485,7 +486,8 @@ export function GENERATORS(
     {
       name: "Nuclear",
       fuel: FACILITY_FUELS.Nuclear,
-      description: "Steady, low-carbon power that takes years to build.",
+      description:
+        "Low direct emissions and steady output, but very slow to change",
       available: year > 1956, // First full scale plant was Calder Hall in 1956
       buildCost: scaledBuildCost(
         costBetween(year, 2019, 6.041 * CPI_2019_TO_2023, 2023, 7.861),
@@ -516,7 +518,8 @@ export function GENERATORS(
       name: "Natural Gas Peaker",
       fuel: FACILITY_FUELS["Natural Gas Peaker"],
       gasCycle: "simple",
-      description: "Covers peaks in minutes but burns more gas per MWh.",
+      description:
+        "A combustion turbine that starts in minutes to cover demand peaks and shortfalls",
       available: year > 1940, // First full scale plant was 4MW in Switzerland in 1940
       buildCost: scaledBuildCost(
         costBetween(year, 2019, 0.713 * CPI_2019_TO_2023, 2023, 0.836),
@@ -555,7 +558,8 @@ export function GENERATORS(
             name: "Natural Gas Steam",
             fuel: FACILITY_FUELS["Natural Gas Steam"],
             gasCycle: "steam",
-            description: "Steady supply, but takes hours to start.",
+            description:
+              "A gas-fired boiler raises steam for a turbine. It takes hours to warm up and works best when run steadily",
             available: true,
             // Historical EPA project costs and NREL oil/gas steam O&M, in 2023 dollars.
             buildCost: scaledBuildCost(
@@ -587,7 +591,7 @@ export function GENERATORS(
       fuel: FACILITY_FUELS["Natural Gas CC"],
       gasCycle: "combined",
       description:
-        "Combined cycle saves gas but takes longer to start than a peaker.",
+        "Reuses the gas turbine's exhaust to raise steam for a second turbine, saving fuel per MWh and taking longer to start",
       // Combined cycles existed from the 1960s, but the modern baseload design dates from the
       // first F-class turbine entering combined-cycle service at Virginia Power's Chesterfield
       // station in 1990; the 1990s "dash for gas" followed.
@@ -630,7 +634,7 @@ export function GENERATORS(
     {
       name: "Oil",
       fuel: FACILITY_FUELS.Oil,
-      description: "Fast backup, but high fuel costs and emissions.",
+      description: "Starts quickly, but fuel is costly and has high emissions",
       available: true,
       buildCost: scaledBuildCost(
         costBetween(year, 2019, 1.8 * CPI_2019_TO_2023, 2023, 1.248),
@@ -666,7 +670,7 @@ export function GENERATORS(
       name: "Biomass",
       fuel: FACILITY_FUELS.Biomass,
       description:
-        "Burns plant material for steady power with high CO₂ emissions.",
+        "Runs on demand by burning plant material, with high direct CO2 emissions",
       available: true,
       // EIA's 50 MW fluidized-bed reference plant costs $4,843/kW in 2025 dollars. Converted
       // to the table's 2023 base with CPI-U (304.702 / 321.943 = 0.94645), then split into the
@@ -700,7 +704,8 @@ export function GENERATORS(
     {
       name: "Wind",
       fuel: FACILITY_FUELS.Wind,
-      description: "Cheaper to build on land, but winds vary more than at sea.",
+      description:
+        "Output changes with the wind, which is often strong in spring and fall.",
       available: year > 1941, // First megawatt-size turbine was in Vermont in 1941
       buildCost: scaledBuildCost(
         windCostPerW(year),
@@ -733,8 +738,7 @@ export function GENERATORS(
     {
       name: "Offshore Wind",
       fuel: FACILITY_FUELS["Offshore Wind"],
-      description:
-        "Steadier winds at sea, but higher build costs than on land.",
+      description: "Steadier and stronger than onshore, at a price",
       available: year > 1991 && hasOffshoreWind(state.location),
       // Vindeby, Denmark, was the first offshore wind farm, at 4.95MW in 1991:
       // https://en.wikipedia.org/wiki/Vindeby_Offshore_Wind_Farm
@@ -765,7 +769,7 @@ export function GENERATORS(
       name: "Airborne Wind",
       fuel: FACILITY_FUELS["Airborne Wind"],
       description:
-        "Steadier winds high above ground, but frequent maintenance.",
+        "Uses steadier high-altitude wind; new technology with frequent maintenance",
       // NAWEP's current schedule reaches commissioning in 2028 and mature operation in 2030.
       available: year >= 2030,
       buildCost: scaledBuildCost(
@@ -790,7 +794,8 @@ export function GENERATORS(
     {
       name: "Solar",
       fuel: FACILITY_FUELS.Solar,
-      description: "No fuel costs, but no power after sunset.",
+      description:
+        "Produces only in daylight and usually peaks near sunny midday",
       available: year > 1982, // First megawatt-sized installations around 1982 https://www1.eere.energy.gov/solar/pdfs/solar_timeline.pdf
       buildCost: scaledBuildCost(
         solarCostPerW(year),
@@ -822,7 +827,8 @@ export function GENERATORS(
     {
       name: "Hydro",
       fuel: FACILITY_FUELS.Hydro,
-      description: "Save water for peak demand, but watch the reservoir level.",
+      description:
+        "Low direct emissions and controllable output, but limited by water and suitable sites",
       available: year > 1882 && hydroAvailability.status === "available",
       ...(tileId !== undefined &&
         !state.multiplayer?.territorial &&
@@ -862,7 +868,8 @@ export function GENERATORS(
     {
       name: "Geothermal",
       fuel: FACILITY_FUELS.Geothermal,
-      description: "Steady power, but few sites have enough underground heat.",
+      description:
+        "Steady low-carbon output, but only at suitable underground heat sources",
       available: (geothermalLocations || 0) > 0,
       buildCost: scaledBuildCost(
         geothermalCostPerW(year),
@@ -891,7 +898,7 @@ export function GENERATORS(
       name: "Enhanced Geothermal",
       fuel: FACILITY_FUELS["Enhanced Geothermal"],
       description:
-        "More sites than conventional geothermal, but higher build costs.",
+        "Steady low-carbon output in more locations than conventional geothermal",
       available: year >= 2030,
       buildCost: scaledBuildCost(
         Math.max(enhancedGeothermalCostPerW, 1.15 * geothermalCostPerW(year)),
