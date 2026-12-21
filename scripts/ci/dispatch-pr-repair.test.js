@@ -222,7 +222,7 @@ function fixture({
 function pullReads(t, statusesByPR) {
   const repository = "toddmedema/electrify";
   const calls = [];
-  t.mock.method(globalThis, "fetch", async (url, options) => {
+  t.mock.method(global, "fetch", async (url, options) => {
     const pr = Number(
       new RegExp(
         `^https://api.github.com/repos/${repository}/pulls/(\\d+)$`,

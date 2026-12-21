@@ -86,7 +86,7 @@ test("trusted delivery imports the exact bundle and advances only the verified P
   // Retryable errors must never escape from a point after push. Test both
   // reads against the actual writer and verify the local remote did not move.
   const statuses = [503, 200, 503];
-  t.mock.method(globalThis, "fetch", async () => {
+  t.mock.method(global, "fetch", async () => {
     const status = statuses.shift();
     assert.ok(status, "unexpected retry");
     return status === 200
