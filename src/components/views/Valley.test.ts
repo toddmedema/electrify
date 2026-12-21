@@ -32,7 +32,7 @@ test("the valley skips missed frames and paints the current scene time", () => {
 });
 
 // The canvas crops the 1280-unit landscape from the right on taller screens.
-test.each([244, 323, 365, 513, 645, 759, 760, 761, 878, 1024, 1188, 1280])(
+test.each([244, 323, 365, 513, 645, 759, 760, 761, 845, 878, 1024, 1188, 1280])(
   "solar racks stand on the right bank at scene width %i",
   (right) => {
     const { narrow, center, span, racks, bankTop } = valleyForeground(right);
