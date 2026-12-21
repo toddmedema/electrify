@@ -1599,7 +1599,10 @@ export function damChannel(
         const end = section(0.418, 0);
         riverStrip(floor, tail, wall, lip);
         riverStrip(floor, tail, lip, bend);
-        riverStrip(floor, tail, bend, end);
+        // The rim tapers to a point. End the bed just inside it so the
+        // last two bank faces meet instead of collapsing into a vertical slit.
+        const tip = lerp(lerp(bend[1], bend[2], 0.5), end[1], 0.5);
+        riverStrip(floor, tail, bend, end, { toBed: [tip, tip] });
         surface(
           floor,
           [end[0], a, b, end[3]].map((p) => point(p)),
