@@ -64,3 +64,18 @@ test.each(widths)(
     }
   },
 );
+
+test.each([
+  [723, 641],
+  [769, 742],
+  [989, 730],
+  [1280, 800],
+])("front row clears centered home links at %i × %i", (width, height) => {
+  const right = Math.min(1280, (width * 760) / height);
+  const { racks } = valleyForeground(right, width);
+  const front = racks.filter((rack) => rack.footY > 650);
+  if (width === 1280) expect(front.length).toBeGreaterThan(0);
+  for (const { x, scale } of front) {
+    expect(((x - 57 * scale) * width) / right).toBeGreaterThan(width / 2 + 340);
+  }
+});
