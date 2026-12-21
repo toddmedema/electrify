@@ -79,8 +79,22 @@ test("a running mod never seeds or leaks into the custom game setup", () => {
   const props = mapStateToProps(state(modded));
   expect(props.scenario?.mod).toBeUndefined();
   expect(props.scenario).toHaveProperty("name", "My setup");
-  // An ordinary custom run still reopens where the player left it.
-  expect(mapStateToProps(state(setup)).scenario).toBe(setup);
+});
+
+test("solo setup keeps the last settings but always starts with the regional blend", () => {
+  const manual = {
+    ...setup,
+    startingFleetSource: "manual" as const,
+    facilities: [],
+  };
+  recordCustomScenario(manual);
+  for (const current of [manual, undefined]) {
+    expect(mapStateToProps(state(current)).scenario).toMatchObject({
+      name: setup.name,
+      startingYear: setup.startingYear,
+      startingFleetSource: "regional",
+    });
+  }
 });
 
 test("starting or remembering a custom game strips any mod effects", () => {

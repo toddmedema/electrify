@@ -36,6 +36,9 @@ test.describe(() => {
     await seed.focus();
     await expect(seed).toHaveCSS("outline-style", "none");
     await expect(seed.locator("..")).toHaveClass(/Mui-focused/);
+    await page
+      .getByRole("checkbox", { name: "Custom starting facilities" })
+      .check();
     const facilitySelectors = page.locator(
       ".customFacilityPicker [role=combobox]",
     );
