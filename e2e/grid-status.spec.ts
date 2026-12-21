@@ -34,7 +34,19 @@ for (const theme of ["dark"] as const) {
       }),
     );
     expect(supply).toEqual(demand);
-    expect(supply.width).toBeGreaterThanOrEqual(24);
+    expect(supply.width, "Readings must look like bars, not swatches").toBeGreaterThanOrEqual(55);
+    if (page.viewportSize()!.width < 600) {
+      const gauge = status.locator(".gridStatusGauge");
+      const reserve = status.locator(".gridStatusNow");
+      expect((await gauge.boundingBox())!.x).toBeGreaterThanOrEqual(
+        (await reserve.boundingBox())!.x + (await reserve.boundingBox())!.width,
+      );
+      const mission = page.locator(".gameStatusBar .missionSummary");
+      await expect(mission).toBeVisible();
+      expect((await mission.boundingBox())!.y).toBeGreaterThanOrEqual(
+        (await status.boundingBox())!.y + (await status.boundingBox())!.height - 1,
+      );
+    }
     expect(supply.height).toBe(6);
     expect(
       await status
