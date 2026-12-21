@@ -133,6 +133,7 @@ import {
   catalogueSlider,
   catalogueSiteAvailability,
   projectCatalogueGame,
+  oceanBuildSite,
   getBuildAvailability,
   getSiteInventory,
 } from "../base/BuildAvailability";
@@ -1381,8 +1382,10 @@ function BuildGenerators(props: Props): React.JSX.Element {
     )!;
     return withResilienceOptions(candidate, game, {}).buildCost;
   };
+  const offshoreOnly = oceanBuildSite(game, tileId);
   const quoteMenu = (size: number) =>
     quoteGenerators(size)
+      .filter(({ fuel }) => !offshoreOnly || fuel === "Offshore Wind")
       .filter(({ name }) => !buildGuide || name === buildGuide.name)
       .map((generator) => {
         const size = exactSizeFor(generator.name);

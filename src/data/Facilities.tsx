@@ -29,6 +29,7 @@ import { buildStorySnapshot } from "../helpers/Story";
 import { getDateFromMinute, MINUTES_PER_MONTH } from "../helpers/DateTime";
 import { hasFuelPrices } from "./FuelPrices";
 import { getCostTableDeflator, getInflationIndex, hasEconomy } from "./Economy";
+import { offshoreDistance, offshorePremium } from "../helpers/OffshoreWind";
 import { DIFFICULTIES } from "../Constants";
 import { costBetween } from "../helpers/Math";
 import { facilityModifier, modScaledValue } from "../helpers/ScenarioMod";
@@ -959,6 +960,12 @@ export function GENERATORS(
         g.buildCost =
           landmark.constructionCost / getCostTableDeflator(landmark.vintage);
       if (landmark.capacityFactor) g.capacityFactor = landmark.capacityFactor;
+    }
+    if (!inherited && g.fuel === "Offshore Wind" && selectedTileId) {
+      g.buildCost += offshorePremium(
+        g.peakW,
+        offshoreDistance(state, selectedTileId),
+      );
     }
     applyLegacyGeneratorEra(state, g);
     const mod = facilityModifier(state, g.name);

@@ -78,9 +78,6 @@ export function addContactPatch(
     }
     emit(polygon);
   };
-  // A graded hill leaves its flat build pad in the underlying floor mesh.
-  // The pad and neighboring slope faces have disjoint interiors.
-  if (relief.flatBuildPad) emitClipped(relief.flatBuildPad);
   // Copy each original face inside the decal. Sampling just the four corners
   // can bridge a ridge or sink into a slope.
   for (const { mesh } of relief.parts) {

@@ -1,6 +1,9 @@
-import { useEffect } from "react";
+import { useContext, useEffect } from "react";
 import { Box, Typography } from "@mui/material";
 import type { GameType } from "../../Types";
+import { currencyByCode } from "../../helpers/Currency";
+import { SystemCurrencyContext } from "./CurrencyContext";
+import { scenarioLossText } from "./ScenarioOutlook";
 import { formatForecastNumber, formatScore } from "../../helpers/Format";
 import { combinedScore } from "../../multiplayer/Scoring";
 import { companyLossReason } from "../../multiplayer/MatchResult";
@@ -11,6 +14,7 @@ export default function CoopScoreOutlook({
 }: {
   multiplayer: NonNullable<GameType["multiplayer"]>;
 }) {
+  const systemCurrency = useContext(SystemCurrencyContext);
   const { outlook, seat } = multiplayer;
   useEffect(() => {
     const request = multiplayerRuntime()?.scenarioOutlook;
@@ -99,7 +103,12 @@ export default function CoopScoreOutlook({
               ? ending.outcome === "completed"
                 ? []
                 : [companyLossReason(ending)]
-              : (forecast?.reasons ?? []);
+              : (forecast?.reasons.map((reason) =>
+                  scenarioLossText(
+                    reason,
+                    systemCurrency ?? currencyByCode(forecast.currencyCode),
+                  ),
+                ) ?? []);
             return (
               <Box
                 component="li"

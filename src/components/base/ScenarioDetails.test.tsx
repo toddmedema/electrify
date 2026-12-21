@@ -1,5 +1,7 @@
 import { createTheme, ThemeProvider } from "@mui/material/styles";
 import { render, screen, within } from "@testing-library/react";
+import { USD_CURRENCY } from "../../helpers/Currency";
+import { SystemCurrencyContext } from "./CurrencyContext";
 import * as DateTime from "../../helpers/DateTime";
 import { configureStore } from "@reduxjs/toolkit";
 import { Provider } from "react-redux";
@@ -77,7 +79,8 @@ it("shows the combined score, frozen losses, and the reason for each company at 
             score: -10,
             forecast: {
               status: "loss",
-              reasons: ["Cash below $0 by May 2020."],
+              reasons: [{ id: "cash", kind: "cash", by: "May 2020" }],
+              currencyCode: "USD",
               projectedScore: 25,
             },
           },
@@ -414,4 +417,55 @@ it("shows the acquisition deadline in scenario details", () => {
   ).toBeInTheDocument();
   expect(goals).not.toHaveTextContent("customer baseline");
   expect(goals).not.toHaveTextContent(/retire|original oil/i);
+});
+
+it("converts a company's debt limit only when the viewer overrides its scenario currency", () => {
+  const game = createGame({ scenarioId: 111, seed: 931 });
+  const multiplayer: NonNullable<typeof game.multiplayer> = {
+    seat: "bay",
+    outlook: {
+      updating: false,
+      companies: [
+        {
+          id: "bay",
+          name: "Bay",
+          score: 0,
+          forecast: {
+            status: "loss",
+            currencyCode: "EUR",
+            reasons: [
+              {
+                kind: "objective",
+                id: "debt",
+                target: 100,
+                objective: {
+                  id: "debt",
+                  label: "Debt limit",
+                  required: true,
+                  metric: "monthEndDebt",
+                  fromMonth: 1,
+                  throughMonth: 1,
+                  maxDebt: 100,
+                },
+              },
+            ],
+          },
+        },
+      ],
+    },
+  };
+  const content = (
+    <ScenarioDetailsContent
+      game={{ ...game, multiplayer }}
+      scenario={activeScenario(game)!}
+    />
+  );
+  const { rerender } = render(content);
+  expect(screen.getByText("Debt >€85.1.")).toBeVisible();
+  rerender(
+    <SystemCurrencyContext.Provider value={USD_CURRENCY}>
+      {content}
+    </SystemCurrencyContext.Provider>,
+  );
+  expect(screen.getByText("Debt >$100.")).toBeVisible();
 });

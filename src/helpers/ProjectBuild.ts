@@ -1,3 +1,4 @@
+import { offshoreDistance } from "./OffshoreWind";
 import { isCityTerrain } from "./CityTerrain";
 import {
   type RegionalConnectionQuote,
@@ -213,7 +214,7 @@ export function projectMapSites(
     // Ordinary regional sites share an engineering price and vary by urban land cost.
     // Named dams on older shared maps can also have different capacity limits.
     const quotes = new Map<
-      TerritoryMapTileKey | boolean,
+      TerritoryMapTileKey | boolean | number,
       FacilityShoppingType | undefined
     >();
     const connected = new Set(
@@ -227,9 +228,11 @@ export function projectMapSites(
           : regionalConnections.get(tile.id);
         if (!connected.has(tile.id) && !connection) return [];
         const key =
-          conventionalHydro && tile.hydroSiteId
-            ? territoryMapTileKey(tile)
-            : isCityTerrain(tile);
+          project.fuel === "Offshore Wind"
+            ? offshoreDistance(game, tile.id)
+            : conventionalHydro && tile.hydroSiteId
+              ? territoryMapTileKey(tile)
+              : isCityTerrain(tile);
         if (!quotes.has(key))
           quotes.set(
             key,
