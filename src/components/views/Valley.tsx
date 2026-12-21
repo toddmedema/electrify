@@ -11,18 +11,25 @@ export function solarTilt(phase: number) {
 
 export function valleyForeground(right: number) {
   const narrow = right < 760;
-  const span = Math.min(590, right * 0.94);
-  const center = right / 2;
+  // Reserve enough ground for one tracker before fitting the dam. Keep the
+  // dam centered wherever possible and shift it left only on tighter crops.
+  const reserve = Math.min(96, right * 0.22);
+  const span = Math.min(590, right * 0.96 - reserve);
+  const center = Math.min(right / 2, right - reserve - span / 2);
+  const shoulder = right - (center + span / 2);
   const bankTop = 627;
+  // The projected panel reaches 57 units either side. Leave another five
+  // for clearance and limit height so both rows fit below the railway.
+  const scale = Math.min(0.76, shoulder / 124);
+  const pitch = 124 * scale;
   const racks = [];
   for (let row = 0; row < (narrow ? 1 : 2); row++) {
-    const y = narrow ? 568 : 605 + row * 77;
-    const panels = narrow
-      ? 1
-      : Math.min(3, Math.floor((right / 2 - 195) / 114));
-    for (let i = 0; i < panels; i++) {
-      const x = right - 62 - i * 114 - row * 38;
-      racks.push({ x, footY: y + 51, scale: 1 });
+    const footY = narrow ? 638 : 634 + row * 75;
+    const stagger = Math.min(row * 25, shoulder - pitch);
+    for (let i = 0; i < (narrow ? 1 : 3); i++) {
+      if (stagger + (i + 1) * pitch > shoulder) break;
+      const x = right - stagger - (i + 0.5) * pitch;
+      racks.push({ x, footY, scale });
     }
   }
   return { narrow, span, center, racks, bankTop };
@@ -437,9 +444,9 @@ function paint(c: CanvasRenderingContext2D, t: number) {
   }
   glow(trainX, 543, 32, "#ffe69aaa");
   // Leave the channel between the banks open to the reservoir.
-  const bank = right / 2 - Math.min(185, right * 0.28);
-  rect(steel, 0, bankTop, bank, 165);
-  rect(steel, right - bank, bankTop, bank, 165);
+  const channel = span * (185 / 590);
+  rect(steel, 0, bankTop, center - channel, 165);
+  rect(steel, center + channel, bankTop, right - center - channel, 165);
   const foreground = tone(0x101931, 0x285150, 0x262445);
   for (const h of scene.front) hill(h, foreground);
   const pine = tone(0x070f22, 0x153849, 0x211a39);
@@ -466,6 +473,11 @@ function paint(c: CanvasRenderingContext2D, t: number) {
       deep,
       steel,
     );
+    // Continue the right abutment out to the edge of the canvas. Overlap
+    // its rock faces and let the river carve the lower shoreline.
+    const edgeX = ((right - center) * 600) / span;
+    shape(foreground, 296, -14, edgeX, 2, edgeX, bottom, 230, bottom, 230, 90);
+    shape(pine, 296, 29, 320, 57, 305, 85, 342, bottom, 252, bottom, 246, 94);
     // Cut the waterline into both banks, widening downstream.
     shape(
       river,
@@ -617,13 +629,15 @@ function paint(c: CanvasRenderingContext2D, t: number) {
   const reflection = tone(0x495a94, 0x92defe, 0xffa489);
   const rim = tone(0x7c8fb3, 0xebfbff, 0xffe0b9);
   const post = tone(0x516683, 0x67899e, 0xd59780);
-  for (const { x, footY } of racks) {
-    const y = footY - 51;
-    rect(post, x - 4, y, 8, 51);
-    line(post, 4, x - 16, y + 50, x, y + 27, x + 16, y + 50);
-    line(post, 4, x - 19, y + 10, x, y + 29, x + 19, y + 10);
+  for (const { x, footY, scale } of racks) {
     c.save();
-    c.translate(x, y);
+    c.translate(x, footY);
+    c.scale(scale, scale);
+    shape(pine, -25, 0, 0, -3, 25, 0, 6, 4);
+    rect(post, -4, -51, 8, 51);
+    line(post, 4, -16, -1, 0, -24, 16, -1);
+    line(post, 4, -19, -41, 0, -22, 19, -41);
+    c.translate(0, -51);
     c.transform(cos(tilt), sin(tilt), -0.32, 0.88, 0, 0);
     rect(steel, -49, -18, 98, 42);
     rect(rim, -49, -20, 98, 41);
