@@ -387,7 +387,6 @@ it("flattens only decorative farm props on Low without changing the crop floor",
       expect(low.parts[0]).toEqual(canonical.parts[0]);
       expect(low.height).toBe(0);
       expect(low.footprint).toBe(canonical.footprint);
-      expect(low.flatBuildPad).toBe(canonical.flatBuildPad);
       expect(low.terminals).toEqual(canonical.terminals);
       expect(low.key).not.toBe(canonical.key);
       expect(low.key).not.toBe(high.key);

@@ -198,23 +198,27 @@ function hillSurface(site: HillSite | undefined, variant: number) {
 
 /** Use the same lattice on both sides of a shared edge, including its corners. */
 export function buildHillRelief(
-  face: (vertices: readonly Vec3[]) => void,
+  face: (vertices: readonly Vec3[], supportY: number) => void,
   site: HillSite | undefined,
   variant: number,
   hexPad: number,
   squarePad: number,
 ) {
   const { height: naturalHeight, foothills } = hillSurface(site, variant);
+  // Keep the site's original elevation, cutting uphill and filling downhill.
+  const supportY = squarePad || hexPad ? naturalHeight(0, 0) : 0;
   const height = (x: number, z: number) => {
     if (!squarePad) return naturalHeight(x, z);
     const distance = Math.max(Math.abs(x), Math.abs(z)) - squarePad;
-    if (distance <= 0) return 0;
+    if (distance <= 0) return supportY;
     const inset = 0.5 - Math.max(...EDGES.map(({ nx, nz }) => x * nx + z * nz));
-    const runout = Math.min(0.19, Math.max(1e-8, inset * 1.15));
-    return naturalHeight(x, z) * smooth(distance / runout);
+    const runout = Math.min(squarePad, 0.19, Math.max(1e-8, inset * 1.15));
+    return (
+      supportY + (naturalHeight(x, z) - supportY) * smooth(distance / runout)
+    );
   };
   if (!hexPad) {
-    reliefGrid(height, (a, b, c) => face([a, c, b]));
+    reliefGrid(height, (a, b, c) => face([a, c, b], supportY));
   } else {
     const steps = RELIEF_EDGE_STEPS;
     for (const { ax, az, dx, dz } of EDGES) {
@@ -226,14 +230,19 @@ export function buildHillRelief(
         const a: Vec3 = [x, height(x, z), z];
         const b: Vec3 = [bx, height(bx, bz), bz];
         const pad = 2 * hexPad;
-        const c: Vec3 = [x * pad, 0, z * pad];
-        const d: Vec3 = [bx * pad, 0, bz * pad];
-        face([a, b, c]);
-        face([b, d, c]);
+        const c: Vec3 = [x * pad, supportY, z * pad];
+        const d: Vec3 = [bx * pad, supportY, bz * pad];
+        face([a, b, c], supportY);
+        face([b, d, c], supportY);
+        face([c, d, [0, supportY, 0]], supportY);
       }
     }
   }
   const normal = reliefNormal(height);
-  return (x: number, z: number) =>
-    foothillEdgeNormal(foothills, x, z) ?? (hexPad ? undefined : normal(x, z));
+  return {
+    supportY,
+    normal: (x: number, z: number) =>
+      foothillEdgeNormal(foothills, x, z) ??
+      (hexPad ? undefined : normal(x, z)),
+  };
 }
