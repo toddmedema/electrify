@@ -831,6 +831,23 @@ test("repaints cached hills when a view changes ground climate", () => {
   expect(build("arid")).toBe(dry);
 });
 
+test("ground shares fog across an edge even when its neighbor is culled", () => {
+  const west = view();
+  const east = view(1);
+  east.visibilityDistance = 1;
+  const { builder } = setup();
+  const tiles = [west.tile, east.tile];
+  const build = (visible: TerritoryTileView[]) =>
+    builder.build(visible, tiles, [], 0, "run", undefined, [west, east]);
+  const sample = (instance: MapInstance, corner: number) =>
+    ((instance.lakeFog! - 1) >> (corner * 4)) & 15;
+  const [left, right] = build([west, east]);
+  expect(sample(left, 1)).toBe(3);
+  expect(sample(right, 5)).toBe(sample(left, 1));
+  expect(sample(right, 4)).toBe(sample(left, 2));
+  expect(sample(build([west])[0], 1)).toBe(3);
+});
+
 test("neighboring lake tiles share wide basin edges without adding river ports", () => {
   const west = view();
   west.tile = { ...west.tile, terrain: "lake" };
