@@ -362,6 +362,7 @@ export default function MapWorkspace({
         return;
       }
       // A mounted planner can open directly, without a round trip through the card stack.
+      // Keep this after the close above: a press on an open planner closes it, never restarts it.
       if (tool === "BUILD_GENERATORS" && projectLauncher.current) {
         projectLauncher.current();
         return;

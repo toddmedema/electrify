@@ -405,6 +405,27 @@ it("opens the shared Build catalogue from the territorial multiplayer desktop do
   expect(trigger).toHaveFocus();
 });
 
+it("closes Build on a second dock press instead of restarting the planner", async () => {
+  const app = setup(1280, {}, true);
+  const trigger = app.action("Build");
+  await app.user.click(trigger);
+  await screen.findByRole("tab", { name: "Generators" });
+  expect(trigger).toHaveAttribute("aria-expanded", "true");
+  await app.user.click(trigger);
+  expect(screen.queryByRole("region", { name: "Build" })).toBeNull();
+  expect(trigger).toHaveAttribute("aria-expanded", "false");
+});
+
+it("opens Build once and closes it again on a quick double press, before the planner has loaded", async () => {
+  const app = setup(1280, {}, true);
+  const trigger = app.action("Build");
+  await app.user.dblClick(trigger);
+  // Neither press may restart the planner, so it stays closed once the lazy chunk settles.
+  await act(() => new Promise((resolve) => setTimeout(resolve, 50)));
+  expect(screen.queryByRole("region", { name: "Build" })).toBeNull();
+  expect(trigger).toHaveAttribute("aria-expanded", "false");
+});
+
 it.each([
   ["single player", true],
   ["online multiplayer", "multiplayer"],
