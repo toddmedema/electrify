@@ -52,20 +52,12 @@
   .insightsRateMetrics {
     display: grid;
     grid-template-columns: 1fr auto;
-    padding-block: 8px;
     gap: 12px;
 
-    // Paint into the gutter without changing column alignment or scroll width.
-    position: relative;
-    isolation: isolate;
-
-    &::before {
-      @include surfaces.recessed;
-      content: "";
-      position: absolute;
-      inset: 0 -8px;
-      z-index: -1;
-    }
+    // Extend the surface into the gutter while keeping the columns aligned.
+    @include surfaces.recessed;
+    margin-inline: -8px;
+    padding: 8px;
 
     &:not(:has(.insightsRateMetricCustomers)) > :last-child {
       text-align: right;
