@@ -9,6 +9,18 @@ async function checkPhoneLayout(page: Page, status: Locator) {
   expect((await gauge.boundingBox())!.x).toBeGreaterThanOrEqual(
     (await reserve.boundingBox())!.x + (await reserve.boundingBox())!.width,
   );
+  // A future shortage must not tint a healthy present-day meter amber.
+  await expect(status.locator(".gridStatusFuture")).toBeVisible();
+  const health = page.locator(".gridHealth-stable");
+  const neutral = await health.evaluate((element) => {
+    const probe = document.createElement("span");
+    probe.style.backgroundColor = "var(--bg-raised)";
+    element.append(probe);
+    const color = getComputedStyle(probe).backgroundColor;
+    probe.remove();
+    return color;
+  });
+  await expect(health).toHaveCSS("background-color", neutral);
   const mission = page.locator(".gameStatusBar .missionSummary");
   await expect(mission).toBeVisible();
   expect((await mission.boundingBox())!.y).toBeGreaterThanOrEqual(

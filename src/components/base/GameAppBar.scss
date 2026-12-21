@@ -441,6 +441,11 @@ html[data-couch-seat] #appbar #topbar {
     justify-content: flex-start;
     .gridStatusCurrent {
       width: 100%;
+      column-gap: 8px;
+      --grid-track: clamp(64px, calc(15vw + 10px), 72px);
+      .gridStatusGauge {
+        column-gap: 4px;
+      }
     }
 
     .gridStatusButton {
