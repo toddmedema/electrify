@@ -452,6 +452,12 @@ html[data-couch-seat] #appbar #topbar {
       width: 100%;
       min-height: 44px;
       white-space: normal;
+      // Reserve room for the map and chart below a two-line gauge plus warning.
+      padding-block: 0;
+      gap: 2px;
+      .gridStatusFuture {
+        padding-block: 0;
+      }
     }
   }
   #appbar .gameStatusBar .missionSummary {
@@ -459,6 +465,17 @@ html[data-couch-seat] #appbar #topbar {
     padding-left: max(16px, env(safe-area-inset-left));
     min-width: 0;
     width: 100%;
+  }
+  // At enlarged scales, give the term its own line when a risk needs space.
+  html[data-interface-scale]:not([data-interface-scale="1"])
+    #appbar
+    .missionSummary
+    .gameStatusTools:has(.missionRiskButton) {
+    flex-wrap: wrap;
+    row-gap: 0;
+    .mapScenarioStatus.missionSummaryMonths {
+      max-width: 100%;
+    }
   }
   // On a separate row, align the calendar inside its touch target with the grid readout.
   #appbar
