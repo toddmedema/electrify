@@ -12,7 +12,7 @@ it("keeps window reflections below the quay and under the tower through a slow w
     lineTo: jest.fn(),
     fill: jest.fn(),
   };
-  const sample = (t: number) => {
+  const sample = (t: number, threshold = 0) => {
     rect.mockClear();
     drawCity({
       c: c as unknown as CanvasRenderingContext2D,
@@ -23,7 +23,7 @@ it("keeps window reflections below the quay and under the tower through a slow w
           {
             x: 792,
             height: 100,
-            windows: [{ u: 9, z: 9, threshold: 0 }],
+            windows: [{ u: 9, z: 9, threshold }],
             reflections: [20, 20, 20, 20],
           },
         ],
@@ -41,6 +41,7 @@ it("keeps window reflections below the quay and under the tower through a slow w
       ([color, , , , height]) => color === "lamp" && height < 4,
     );
   };
+  expect(sample(0, 1)).toHaveLength(0);
   const start = sample(0);
   expect(start.length).toBeGreaterThan(0);
   for (const [, x, y] of start) {

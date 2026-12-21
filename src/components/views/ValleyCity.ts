@@ -76,17 +76,22 @@ export function drawCity({
         1,
         Math.max(0, 0.7 - light * 1.3 + 0.4 * Math.sin(i * 6 + k)),
       );
+      let hasLitWindow = false;
       for (const { u, z, threshold } of windows) {
         if (z + 4 > h || u + 4 > w) continue;
+        if (threshold < power) hasLitWindow = true;
         rect(threshold < power ? lamp : "#95cfff52", x + u - 2, roof + z, 4, 4);
       }
       if (style === 4) {
         for (let z = 6; z < h; z += 8) rect(trim, x - 2, roof + z, w + 3, 1.5);
       }
-      if (reflections.length && power > 0) {
+      if (reflections.length && hasLitWindow) {
         c.globalAlpha = power;
-        for (const [j, width] of reflections.entries())
-          rect(lamp, x + Math.sin(j + t * 5) * 7, y + j * 4, width, 1.6);
+        // The quay ends at y=450. Keep the nearest glints under their building.
+        for (const [j, width] of reflections.entries()) {
+          const sway = Math.min(7, (w - width) / 2) * Math.sin(j + t * 2.5);
+          rect(lamp, x + (w - width) / 2 + sway, 453 + j * 4, width, 1.6);
+        }
         c.globalAlpha = 1;
       }
     }

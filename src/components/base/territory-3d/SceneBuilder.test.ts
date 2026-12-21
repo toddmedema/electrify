@@ -119,6 +119,7 @@ test("spans the ocean between San Francisco and Marin without obscuring a plant"
   const buildSite = (site: TerritoryTileView) =>
     builder.build([site], tiles, [], 0, "run");
   expect(gate.tile.terrain).toBe("ocean");
+  expect(terrainLabel(gate.tile)).toBe("Golden Gate Bridge");
   const scene = buildSite(gate);
   expect(scene.map(({ model }) => model.key)).toContain("golden-gate");
   const bridge = scene.find((i) => i.model.key === "golden-gate")!.model;
@@ -252,6 +253,9 @@ test.each([
     ).toBe(true);
   }
 });
+test("identifies Delhi’s tower on the city block", () => {
+  expect(terrainLabel(landmarkScene("Delhi").site.tile)).toBe("Qutb Minar");
+});
 test.each(registeredSites)(
   "places a single $locationId landmark on its reserved parcel",
   ({ locationId, setting }) => {
@@ -264,7 +268,6 @@ test.each(registeredSites)(
     const label = terrainLabel(site.tile);
     expect(label).toBeTruthy();
     expect(label).not.toBe(TERRAIN_LABELS[site.tile.terrain]);
-    if (locationId === "Delhi") expect(label).toBe("Qutb Minar");
     expect(site.reserved).toBe(true);
     expect(site.buildSite).toBeFalsy();
     expect(site.connectable).toBeFalsy();

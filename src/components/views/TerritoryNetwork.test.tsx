@@ -1081,7 +1081,10 @@ it("shows why an unavailable map technology cannot pick a site", async () => {
     name: "Select site for Geothermal",
   });
   expect(pick).toBeDisabled();
-  expect(pick.closest("li")).not.toHaveTextContent("Build cost");
+  const card = within(catalogue())
+    .getAllByRole("listitem")
+    .find((item) => within(item).queryByText("Geothermal"));
+  expect(card).not.toHaveTextContent("Build cost");
   expect(pick).toHaveAccessibleDescription(
     "No geothermal sites near Burlington.",
   );

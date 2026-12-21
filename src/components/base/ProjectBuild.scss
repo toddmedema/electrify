@@ -1,3 +1,14 @@
+.projectSize {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  min-height: 44px;
+  font-size: 0.875rem;
+  border-bottom: 1px solid var(--border-subtle);
+  strong {
+    white-space: nowrap;
+  }
+}
 .projectCandidateContent {
   display: flex;
   flex-direction: column;

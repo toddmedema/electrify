@@ -10,6 +10,7 @@ import type { TerritorySiteKind } from "./Territories";
 type TileBase = {
   /** Protected scenery, or the plot of an opening generator (also after sale). */
   landmark?: "protected" | "plant";
+  landmarkCity?: string;
   landmarkPlantName?: string;
   id: TerritoryTileId;
   territoryId: TerritoryId;

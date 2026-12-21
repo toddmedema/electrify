@@ -138,7 +138,9 @@ export default function BuildOptionCard(
   const footerDetails = props.detailsInHeader ? undefined : detailsButton;
   // A disabled Review says why through the visible shortfall rather than staying silent.
   const describedBy =
-    props.review?.disabled && props.warning ? warningId : undefined;
+    props.review?.disabled && (props.warning || (!metrics && context))
+      ? warningId
+      : undefined;
   const reviewButton = props.review && (
     <Button
       id={props.review.id}
@@ -224,10 +226,13 @@ export default function BuildOptionCard(
             ...(titleComponent && { component: titleComponent }),
             id: titleId,
           },
-          ...(warningInHeader && {
+          ...((warningInHeader ||
+            (!metrics && !!context && !props.warning)) && {
             subheader: {
               component: "div",
-              className: "buildOptionHeaderWarning",
+              className: warningInHeader
+                ? "buildOptionHeaderWarning"
+                : undefined,
               id: warningId,
             },
           }),

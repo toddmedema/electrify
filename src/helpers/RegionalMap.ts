@@ -1003,6 +1003,7 @@ function layoutFor(
       territoryId: id,
       ...(id === parcel
         ? {
+            landmarkCity: geography.city,
             landmarkPlantName: plant?.label,
             landmark: plant ? ("plant" as const) : ("protected" as const),
           }

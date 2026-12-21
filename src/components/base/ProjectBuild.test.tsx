@@ -179,7 +179,7 @@ it("reprices the chosen site and buys the resized project", async () => {
     store.dispatch(replace(changed));
   });
   expect(cash).toBeDisabled();
-  fireEvent.change(screen.getByRole("slider", { name: "Generator capacity" }), {
+  fireEvent.change(screen.getByRole("slider", { name: "Project capacity" }), {
     target: { value: "9" },
   });
   expect(cash).toBeEnabled();
@@ -389,6 +389,13 @@ it("shows a construction cash shortfall for storage", () => {
   );
   fireEvent.click(screen.getByRole("button", { name: "Owned site" }));
   expect(screen.getByRole("heading", { name: /^\S+W Battery$/ })).toBeVisible();
+  fireEvent.change(
+    screen.getByRole("slider", { name: "Project storage capacity" }),
+    {
+      target: { value: "10" },
+    },
+  );
+  expect(screen.getByRole("heading", { name: "5MW Battery" })).toBeVisible();
   expect(screen.queryByText(/h at full power/)).not.toBeInTheDocument();
   const newer = JSON.parse(JSON.stringify(store.getState().game)) as GameType;
   currentTick(newer)!.cash = 0;

@@ -703,6 +703,9 @@ function GeneratorBuildCard(props: GeneratorBuildItemProps): React.JSX.Element {
     !props.preview &&
     (props.hydroAvailability?.remaining.length === 0 ||
       sites?.remaining === 0 ||
+      (generator.name === "Geothermal" &&
+        (territorialSites?.remaining ?? generator.viableLocationsRemaining) ===
+          0) ||
       (props.tileId !== undefined && props.territoryAvailability?.total === 0))
   ) {
     return (
@@ -710,7 +713,11 @@ function GeneratorBuildCard(props: GeneratorBuildItemProps): React.JSX.Element {
         name={generator.name}
         iconSrc={iconSrc}
         review={{
-          ariaLabel: `Review purchase of ${generator.name}`,
+          ariaLabel:
+            showSelectSite && generator.name === "Geothermal"
+              ? "Select site for Geothermal"
+              : `Review purchase of ${generator.name}`,
+          pickSite: showSelectSite && generator.name === "Geothermal",
           disabled: true,
           onClick: () => undefined,
         }}

@@ -15,24 +15,6 @@
   );
 }
 
-// These breakpoints follow available width at the chosen scale, including edge padding.
-:root:has(.gameWorkspace[data-dock-size="medium"]) {
-  --game-dock-bottom: max(1.5rem, env(safe-area-inset-bottom));
-  --game-dock-button-width: 4rem;
-  --game-dock-button-height: 4rem;
-  --game-dock-icon-size: 1.75rem;
-  --game-dock-label-size: 0.8125rem;
-  --game-dock-label-line: 1.125rem;
-}
-:root:has(.gameWorkspace[data-dock-size="large"]) {
-  --game-dock-bottom: max(2.5rem, env(safe-area-inset-bottom));
-  --game-dock-button-width: 5rem;
-  --game-dock-button-height: 4.5rem;
-  --game-dock-icon-size: 2.125rem;
-  --game-dock-label-size: 0.9375rem;
-  --game-dock-label-line: 1.25rem;
-}
-
 :root:has(.gameWorkspace[data-compact-dock="true"]) {
   --game-dock-bottom: 0px;
   --game-dock-button-height: max(48px, 2.75rem);
