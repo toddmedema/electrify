@@ -8,6 +8,9 @@ import {
 import { RELIEF_EDGE_STEPS, reliefGrid, reliefNormal } from "./ReliefMesh";
 import type { HillSite, Vec3 } from "./Types";
 
+// The middle ring of the six-step relief grid gives a level hexagon with
+// three more rows available to blend back into the unmodified hillside.
+export const HILL_GRID_PAD_WIDTH = 0.5;
 export const FOOTHILL_RIM_ELEVATION = 0.222;
 const FOOTHILL_CORNER_ELEVATION = 0.155;
 const APPROACH_WIDTH = 0.72;
@@ -206,18 +209,27 @@ export function buildHillRelief(
 ) {
   const { height: naturalHeight, foothills } = hillSurface(site, variant);
   // Keep the site's original elevation, cutting uphill and filling downhill.
-  const supportY = squarePad || hexPad ? naturalHeight(0, 0) : 0;
+  const radius = squarePad || hexPad;
+  const wideTerrace = hexPad > HILL_GRID_PAD_WIDTH / 2;
+  const supportY = radius ? naturalHeight(0, 0) : 0;
   const height = (x: number, z: number) => {
-    if (!squarePad) return naturalHeight(x, z);
-    const distance = Math.max(Math.abs(x), Math.abs(z)) - squarePad;
-    if (distance <= 0) return supportY;
+    if (!radius || wideTerrace) return naturalHeight(x, z);
     const inset = 0.5 - Math.max(...EDGES.map(({ nx, nz }) => x * nx + z * nz));
-    const runout = Math.min(squarePad, 0.19, Math.max(1e-8, inset * 1.15));
+    const distance = hexPad
+      ? 0.5 - inset - hexPad
+      : Math.hypot(
+          Math.max(0, Math.abs(x) - squarePad),
+          Math.max(0, Math.abs(z) - squarePad),
+        );
+    if (distance <= 0) return supportY;
+    // Measure the whole bank from foundation to rim. Using only the remaining
+    // inset makes the blend accelerate sharply as it approaches the edge.
+    const runout = Math.min(radius * 1.5, distance + Math.max(0, inset));
     return (
       supportY + (naturalHeight(x, z) - supportY) * smooth(distance / runout)
     );
   };
-  if (!hexPad) {
+  if (!wideTerrace) {
     reliefGrid(height, (a, b, c) => face([a, c, b], supportY));
   } else {
     const steps = RELIEF_EDGE_STEPS;
@@ -243,6 +255,6 @@ export function buildHillRelief(
     supportY,
     normal: (x: number, z: number) =>
       foothillEdgeNormal(foothills, x, z) ??
-      (hexPad ? undefined : normal(x, z)),
+      (wideTerrace ? undefined : normal(x, z)),
   };
 }
