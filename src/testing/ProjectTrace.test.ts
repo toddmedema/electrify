@@ -2,6 +2,8 @@ import { selectProjection } from "../helpers/Projection";
 import { TICKS_PER_MONTH } from "../Constants";
 import { facilityExpansionQuote } from "../helpers/FacilityExpansion";
 import { currentTick } from "../helpers/GameSelectors";
+import { getTimeFromTimeline, MINUTES_PER_MONTH } from "../helpers/DateTime";
+import { forecastMonthClosingTimelineAtCustomerRate } from "../engine/Forecast";
 import {
   buildFacility,
   buildTransmissionLine,
@@ -89,6 +91,10 @@ it("carries concurrent financed projects across a calendar boundary", () => {
     game.monthlyHistory[0].expensesInterest,
     2,
   );
+  // The private closing replay that adds the last installment must not move the rest of the month.
+  const closed = game.monthlyHistory[0];
+  for (const key of ["revenue", "expensesOM", "expensesFuel"] as const)
+    expect(projected[key]).toBeCloseTo(closed[key], 2);
   // Principal rises slightly as interest falls. A calendar change adds no payments.
   for (const key of ["batteryDebt", "conversionDebt", "lineDebt"] as const) {
     const ordinary = opening[key] - previous[key];
@@ -131,6 +137,37 @@ it("charges just one expansion installment on the month boundary", () => {
   );
   tickState(game);
   expect(currentTick(game)!.expensesExpansionInterest).toBeGreaterThan(0);
+});
+
+it("keeps both expansion interest charges on the closing frame's sub-ledger", () => {
+  let game = createGame({ scenarioId: 104, seed: 818 });
+  for (let i = 0; i < TICKS_PER_MONTH - 2; i++) tickState(game);
+  const plant = game.facilities[0];
+  const targetSize = plant.peakW * 1.2;
+  const quote = facilityExpansionQuote(game, plant.id, targetSize, true);
+  if (quote.status !== "ready" || !quote.loan)
+    throw new Error("Expected financed expansion quote");
+  game = officialCommand(
+    game,
+    expandFacility({
+      facilityId: plant.id,
+      targetSize,
+      quoteKey: quote.quoteKey,
+      financed: true,
+    }),
+  );
+  tickState(game);
+  const closing = getTimeFromTimeline(
+    (game.date.monthsElapsed + 1) * MINUTES_PER_MONTH,
+    forecastMonthClosingTimelineAtCustomerRate(game, game.dollarsPerkWh)!,
+  )!;
+  // The expansion is this game's only loan, so its sub-ledger is the whole
+  // interest charge, which already holds both elapsed intervals.
+  expect(closing.expensesInterest).toBeGreaterThan(0);
+  expect(closing.expensesExpansionInterest).toBeCloseTo(
+    closing.expensesInterest,
+    2,
+  );
 });
 
 it("books the data center decision grant once in the month of acceptance", () => {

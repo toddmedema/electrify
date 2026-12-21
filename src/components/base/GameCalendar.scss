@@ -128,6 +128,7 @@ html[data-couch-seat] #appbar #topbar {
   transform-origin: center bottom;
 
   @media (prefers-reduced-motion: no-preference) {
+    // Keep in step with CLOCK_HAND_TRANSITION_MS in GameAppBar.tsx, which samples the HUD by it.
     transition: transform 160ms linear;
   }
   background: currentColor;

@@ -213,8 +213,12 @@ export function upcomingMonthProfit(game: GameType): number {
   return profit;
 }
 
-// The analog hands transition over 160ms. At fast forward, publish one coherent
-// reading per transition, while keeping warnings, pause and speed changes immediate.
+// The analog hands transition for this long (the `transform` duration in GameCalendar.scss).
+// Change one and change the other.
+const CLOCK_HAND_TRANSITION_MS = 160;
+
+// At fast forward, publish one coherent reading per hand transition, while keeping warnings,
+// pause and speed changes immediate.
 function useStatusReading(game: GameType, now: TickPresentFutureType | null) {
   const { date, seed, speed } = game;
   const health = now && getGridHealth(game, now);
@@ -236,7 +240,8 @@ function useStatusReading(game: GameType, now: TickPresentFutureType | null) {
     setReading(next);
     return next;
   }
-  const interval = Math.round(160 / TICK_MS[speed]) * TICK_MINUTES;
+  const interval =
+    Math.round(CLOCK_HAND_TRANSITION_MS / TICK_MS[speed]) * TICK_MINUTES;
   const elapsed = date.minute - reading.date.minute;
   if (
     elapsed > 0 &&

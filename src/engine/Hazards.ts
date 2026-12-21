@@ -34,7 +34,7 @@ import {
   MAX_WORLD_EVENT_CHECKS,
   trimWorldEventOccurrences,
   storyEffectsAt,
-  storyEffectsCache,
+  clearStoryEffectsCache,
 } from "./Stories";
 import { logGameEvent } from "./Notices";
 
@@ -430,5 +430,5 @@ export function endWeatherHazardsForFacility(state: GameType, id: number) {
     };
   });
   // Selling changes the affected equipment; discard cached effects after the edit.
-  if (edited) storyEffectsCache.clear();
+  if (edited) clearStoryEffectsCache();
 }

@@ -167,6 +167,39 @@
       },
       {
         "files": [
+          "src/engine/**"
+        ],
+        "excludedFiles": [
+          "*.test.*",
+          "*.spec.*"
+        ],
+        "rules": {
+          "no-restricted-imports": [
+            "error",
+            {
+              "patterns": [
+                {
+                  "group": [
+                    "**/reducers",
+                    "**/reducers/**",
+                    "**/Store",
+                    "**/StoreRegistry",
+                    "**/LiveClock",
+                    "**/components/**",
+                    "react",
+                    "react-dom",
+                    "react-redux",
+                    "@mui/**"
+                  ],
+                  "message": "The engine runs without the store, the live clock or the screens, so workers and headless runs can load it. Pass what it needs in, and keep reducers calling the engine rather than the reverse."
+                }
+              ]
+            }
+          ]
+        }
+      },
+      {
+        "files": [
           "src/data/**",
           "src/engine/**",
           "src/helpers/**",

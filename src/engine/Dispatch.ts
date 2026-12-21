@@ -771,9 +771,12 @@ export function* supplyFacilitiesFinancesPhases(
         battery.currentW > 0
       )
         continue;
-      const draw = Math.min(
-        remaining,
-        storageChargeCapacity(battery, storageHeadroom, ticksPerHour),
+      const draw = Math.max(
+        0,
+        Math.min(
+          remaining,
+          storageChargeCapacity(battery, storageHeadroom, ticksPerHour),
+        ),
       );
       battery.currentW -= draw * battery.roundTripEfficiency;
       battery.currentWh = Math.min(

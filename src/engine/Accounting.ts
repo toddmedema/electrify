@@ -86,8 +86,8 @@ export function settleOperatingAccounts(
     ? (now.expensesExpansionInterest ?? 0)
     : 0;
   let principalRepayment = 0;
-  // Hoisted out of the loop below, the way the demand pass at the top of this file already does
-  // it: prices move by the month, and this is per facility per tick
+  // Hoisted out of the loop below, the way the demand pass in Demand.ts does it: prices move by
+  // the month, and this is per facility per tick
   // At rollover the live clock has advanced beyond the timeline and rebooks its last frame
   // using the closing clock's price. Preserve that accounting while pricing future samples
   // at their own month, rather than the forecast's starting month.
@@ -153,7 +153,7 @@ export function settleOperatingAccounts(
         // them, but they do not buy a fuel and therefore have no entry in the price table. In
         // JavaScript even zero times undefined is NaN; the first operating tick after construction
         // used to feed that through expenses into cash, where saving or charting exposed it as
-        // null. An unpriced resource costs zero here, matching generatorCostPerMWh above.
+        // null. An unpriced resource costs zero here, matching generatorCostPerMWh in FuelCosts.ts.
         const facilityFuel = (fuelBtu * (fuelPrices[g.fuel] ?? 0)) / 1000000;
         const facilityKgco2e = fuelBtu * fuel.kgCO2ePerBtu;
         const facilityFeeableKgco2e = fuelBtu * feeableKgCO2ePerBtu(g.fuel);
@@ -207,7 +207,7 @@ export function settleOperatingAccounts(
       // Only a real tick is a tick of this facility's life. The pre-roll frames after a month
       // rollover and every tick of every forecast come through here too, and neither happened
       if (!simulated) {
-        // What the supply pass above actually counted: a paused facility is still winding
+        // What the supply pass in Dispatch.ts actually counted: a paused facility is still winding
         // down, and those watts are deliberately left out of the company's supply, so
         // crediting them here would book revenue nobody was paid for. Its potential keeps
         // accruing though -- being switched off is exactly what a capacity factor is for
@@ -286,6 +286,9 @@ export function settleOperatingAccounts(
   });
   let corporatePrincipalRepayment = 0;
   if (state.utilityExpansion) {
+    // Corporate loans keep their own schedule rather than settleProjectLoan: the principal is the
+    // scheduled payment less interest, so the last bit can differ from a project loan's. Moving
+    // them would shift the recorded checkpoint hashes for nothing a player would see.
     for (const loan of state.utilityExpansion.loans) {
       if (!settleLoans || loan.loanAmountLeft <= 0) continue;
       const interest =
@@ -321,12 +324,16 @@ export function settleOperatingAccounts(
         DIFFICULTIES[state.difficulty].expensesOM) /
       (12 * ticksPerMonth);
   }
-  if (expansionInterest > 0) {
-    expensesInterest += expansionInterest;
-    now.expensesExpansionInterest = expansionInterest;
-  } else if (now.expensesExpansionInterest !== undefined) {
+  expensesInterest += expansionInterest;
+  // Closing reuses the last frame, so the caller adds the interval already on it to
+  // `expensesInterest`. Keep this sub-ledger in step with that total.
+  const rebookedExpansionInterest =
+    settleLoans && prev === now ? (now.expensesExpansionInterest ?? 0) : 0;
+  const bookedExpansionInterest = expansionInterest + rebookedExpansionInterest;
+  if (bookedExpansionInterest > 0)
+    now.expensesExpansionInterest = bookedExpansionInterest;
+  else if (now.expensesExpansionInterest !== undefined)
     delete now.expensesExpansionInterest;
-  }
   const expensesCarbonFee = carbonFee * feeableKgco2e;
 
   return {

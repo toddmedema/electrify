@@ -184,6 +184,9 @@ import {
 import { applyAcquireUtility } from "../engine/Acquisition";
 import { applyPolicyEdit } from "../engine/Programs";
 
+// The engine owns these. They stay importable from the reducer because tests and screens
+// already import them from here; new code should import from src/engine directly. Keep the
+// Previews exports: they hold Previews.ts in the run-compatibility graph (scripts/run-compatibility.js).
 export { facilityCompletionsSince } from "../engine/Notices";
 export { logFuelCrossovers } from "../engine/FuelCosts";
 export { recordExpansionMilestones } from "../engine/Notices";

@@ -118,3 +118,61 @@ test("simulation lint keeps test and spec oracles and presentation math outside 
       filePath,
     );
 });
+
+async function importRestrictions(code, filePath) {
+  const [result] = await eslint.lintText(code, { filePath });
+  assert(
+    !result.messages.some((message) => message.fatal),
+    JSON.stringify(result.messages),
+  );
+  return result.messages.filter(
+    (message) => message.ruleId === "no-restricted-imports",
+  );
+}
+
+// Static imports and re-exports are the only forms the engine uses. The rule does not see
+// require() or import(), so a new use of either needs its own check.
+test("engine lint rejects imports of the store, reducers, clock and screens", async () => {
+  for (const code of [
+    'import { gameSlice } from "../reducers/Game";',
+    'import { store } from "../Store";',
+    'import { registry } from "../StoreRegistry";',
+    'import { clock } from "../LiveClock";',
+    'import { GameCard } from "../components/base/GameCard";',
+    'import React from "react";',
+    'import { useSelector } from "react-redux";',
+    'import { Button } from "@mui/material";',
+    'import type { RootState } from "../Store";',
+    'export { gameSlice } from "../reducers/Game";',
+  ])
+    assert.equal(
+      (await importRestrictions(code, "src/engine/LintProbe.ts")).length,
+      1,
+      code,
+    );
+});
+
+test("engine lint permits helpers, data, types and Immer's current", async () => {
+  const code = `import { current, isDraft } from "@reduxjs/toolkit";
+    import cloneDeep from "lodash.clonedeep";
+    import { pow } from "../helpers/Pow";
+    import { FACILITIES } from "../data/Facilities";
+    import type { GameType } from "../Types";
+    import { settleProjectLoan } from "./Loans";
+    export const values = [current, isDraft, cloneDeep, pow, FACILITIES, settleProjectLoan];`;
+  assert.deepEqual(
+    await importRestrictions(code, "src/engine/LintProbe.ts"),
+    [],
+  );
+});
+
+test("the engine import boundary stays out of screens, reducers and engine tests", async () => {
+  const code =
+    'import React from "react"; import { store } from "../Store"; import { gameSlice } from "../reducers/Game";';
+  for (const filePath of [
+    "src/components/base/LintProbe.tsx",
+    "src/reducers/LintProbe.tsx",
+    "src/engine/LintProbe.test.ts",
+  ])
+    assert.deepEqual(await importRestrictions(code, filePath), [], filePath);
+});

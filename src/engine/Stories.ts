@@ -208,7 +208,12 @@ export function updateWorldEvents(state: GameType): Set<FuelNameType> {
  * Scheduled effects for any simulated date. Persisted live occurrences win over a newly resolved
  * copy, which is what preserves facility IDs and other onset-time attributes after they are drawn.
  */
-export const storyEffectsCache = new Map<string, WorldEventEffectsType>();
+const storyEffectsCache = new Map<string, WorldEventEffectsType>();
+
+/** Drop cached effects after something outside this module edits the occurrences they were built from. */
+export function clearStoryEffectsCache() {
+  storyEffectsCache.clear();
+}
 
 /**
  * storyEffectsAt runs several times per forecast tick, and serializing every occurrence for each

@@ -1,4 +1,17 @@
-export {};
+import { readdirSync } from "fs";
+
+// Every worker entry point is checked, so a new one cannot skip the browser-service guard.
+const workers = readdirSync(__dirname)
+  .filter((file) => file.endsWith(".worker.ts"))
+  .map((file) => file.replace(/\.worker\.ts$/, ""));
+
+// Read-only forecast workers must not load the game reducer either.
+const reducerFreeWorkers = [
+  "Projection",
+  "Outlook",
+  "CoopOutlook",
+  "PolicyPreview",
+];
 
 const browserServices = [
   "../RunEndEffects",
@@ -45,26 +58,20 @@ describe("simulation worker dependencies", () => {
     for (const service of browserServices) jest.dontMock(service);
   });
 
-  it.each([
-    "Projection",
-    "Outlook",
-    "CoopOutlook",
-    "PolicyPreview",
-    "CustomGameForecast",
-    "CustomGameFleet",
-    "ScenarioStartingPeak",
-    "DataCenterSetup",
-    "Multiplayer",
-    "MultiplayerReplica",
-  ])("initializes %s without loading browser services", (worker) => {
-    if (
-      ["Projection", "Outlook", "CoopOutlook", "PolicyPreview"].includes(worker)
-    ) {
-      jest.doMock("../reducers/Game", () => {
-        throw new Error("Read-only forecast worker loaded the game reducer");
-      });
-    }
-    require(`./${worker}.worker`);
-    expect(globalThis.onmessage).toEqual(expect.any(Function));
+  it("names only workers that exist", () => {
+    expect(workers).toEqual(expect.arrayContaining(reducerFreeWorkers));
   });
+
+  it.each(workers)(
+    "initializes %s without loading browser services",
+    (worker) => {
+      if (reducerFreeWorkers.includes(worker)) {
+        jest.doMock("../reducers/Game", () => {
+          throw new Error("Read-only forecast worker loaded the game reducer");
+        });
+      }
+      require(`./${worker}.worker`);
+      expect(globalThis.onmessage).toEqual(expect.any(Function));
+    },
+  );
 });

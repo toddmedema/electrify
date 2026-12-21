@@ -126,6 +126,36 @@ describe("GameAppBar", () => {
     expect(clock).toHaveAttribute("data-game-minute", "45");
   });
 
+  it("publishes the next fast reading once the hands have finished moving", () => {
+    const game = createGame({ scenarioId: 101 });
+    const frame = (tick: number) => {
+      const date = getDateFromMinute(tick * TICK_MINUTES, game.startingYear);
+      const now = getTimeFromTimeline(date.minute, game.timeline)!;
+      return appBar({
+        game: {
+          ...game,
+          inGame: true,
+          speed: "FAST",
+          date,
+          timeline: [{ ...now, minute: date.minute }],
+        },
+      });
+    };
+    const { rerender } = render(frame(0));
+    const clock = screen.getByRole("group", { name: "Game clock" });
+    // A 160 ms hand transition spans ten 60 Hz ticks at Fast: the reading holds, then moves on.
+    for (let tick = 1; tick < 10; tick++) {
+      rerender(frame(tick));
+      expect(clock).toHaveAttribute("data-game-minute", "0");
+    }
+    rerender(frame(10));
+    expect(clock).toHaveAttribute("data-game-minute", "150");
+    rerender(frame(11));
+    expect(clock).toHaveAttribute("data-game-minute", "150");
+    rerender(frame(20));
+    expect(clock).toHaveAttribute("data-game-minute", "300");
+  });
+
   it("presents precise game time and local daylight on an analog face", () => {
     const game = createGame({ scenarioId: 101 });
     renderAppBar({

@@ -1745,11 +1745,12 @@ it("retains wire topology through power ticks and camera movement, then updates 
   const map = show();
   const firstPasses = topology.mock.calls.length;
   const centers = jest.spyOn(HexGeometry, "hexCenter");
+  centers.mockClear();
   act(() => {
     map.store.dispatch(delta({ speed: "NORMAL" }));
   });
-  // A clock update should not recompute geometry for every visible target.
-  expect(centers.mock.calls.length).toBeLessThan(map.tiles().length);
+  // A clock update leaves every tile where it was, so no center is recomputed.
+  expect(centers).toHaveBeenCalledTimes(0);
   fireEvent.wheel(map.viewport, { deltaX: 1, deltaY: 1 });
   expect(topology).toHaveBeenCalledTimes(firstPasses);
   const game = map.store.getState().game;
