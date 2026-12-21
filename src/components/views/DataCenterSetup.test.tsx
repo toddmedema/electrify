@@ -275,46 +275,30 @@ it("selects a community using the map", async () => {
   expect(request.location.name).toContain("San Francisco");
 });
 
-it("recalibrates edited account counts, preserving demand and resetting accounts for another location", async () => {
+it("shows read-only grid size and starts with each city's published count", async () => {
   const onStart = jest.fn();
   await renderSetup(onStart);
-  await chooseCity("San Francisco");
-  reply(preparedScenario());
-  const demand = setupControl("Power needed", "slider");
-  fireEvent.change(demand, {
-    target: { value: "19" },
-  });
-  fireEvent.click(screen.getByText("Grid size"));
-  const accounts = setupControl("Homes and businesses served", "textbox");
-  fireEvent.change(accounts, { target: { value: "" } });
-  expect(accounts).toHaveValue("");
-  expectStartHidden();
-  fireEvent.change(accounts, { target: { value: "0" } });
-  expectStartHidden();
-  fireEvent.change(accounts, { target: { value: "100,000,001" } });
-  expect(accounts).toHaveAttribute("aria-invalid", "true");
-  expectStartHidden();
-  fireEvent.change(accounts, { target: { value: "123456" } });
-  expectStartHidden();
-  expect(accounts).toHaveValue("123,456");
-  await waitFor(() => expect(worker.postMessage).toHaveBeenCalledTimes(2));
-  expect(request.startingCustomers).toBe(123456);
-  reply(preparedScenario());
-  expect(setupControl("Power needed", "slider")).toHaveValue("19");
-  fireEvent.click(startButton());
-  expect(onStart.mock.calls[0][0].startingCustomers).toBe(123456);
-  await chooseCity("Los Angeles");
-  expectStartHidden();
-  expect(request.startingCustomers).toBe(
-    getDataCenterCustomerProfile(
+  for (const city of ["San Francisco", "Los Angeles"]) {
+    await chooseCity(city);
+    expectStartHidden();
+    const profile = getDataCenterCustomerProfile(
       request.location,
       loadDataCenterCustomerSources(),
-    ).customers,
-  );
-  reply(preparedScenario());
-  expect(setupControl("Homes and businesses served", "textbox")).toHaveValue(
-    request.startingCustomers!.toLocaleString("en-US"),
-  );
+    );
+    reply(preparedScenario());
+    if (city === "San Francisco")
+      fireEvent.click(screen.getByText("Grid size"));
+    expect(
+      screen.queryByLabelText("Homes and businesses served"),
+    ).not.toBeInTheDocument();
+    expect(
+      screen.getByRole("link", { name: profile.serviceArea }),
+    ).toHaveAttribute("href", profile.sourceUrl);
+    fireEvent.click(startButton());
+    expect(onStart).toHaveBeenLastCalledWith(
+      expect.objectContaining({ startingCustomers: profile.customers }),
+    );
+  }
 });
 
 it("blocks starting and offers retry after a worker error", async () => {

@@ -347,11 +347,12 @@ test("TV controllers join, pick separate logos and start in a different region",
   expect([first.date.minute, second.date.minute]).toEqual([0, 0]);
   const firstDay = getTimeFromTimeline(first.date.minute, first.timeline);
   const secondDay = getTimeFromTimeline(second.date.minute, second.timeline);
-  expect(world.spec.customScenario?.cash).toBe(200_000_000);
+  expect(world.spec.customScenario?.startingCustomers).toBe(430_000);
+  expect(world.spec.customScenario?.cash).toBe(86_000_000);
   // Each territory's facilities run during pre-roll, so balances can differ at
   // minute zero even when both companies received the same opening cash.
   expect(world.grids.map((grid) => grid.customScenario?.cash)).toEqual([
-    200_000_000, 200_000_000,
+    86_000_000, 86_000_000,
   ]);
   expect(firstDay?.cash).toBeGreaterThan(0);
   expect(secondDay?.cash).toBeGreaterThan(0);
@@ -461,14 +462,14 @@ async function startCouch<Actor extends Page | Frame>(
   couch: CouchFixture<Actor>,
   options: {
     seed?: number;
+    gasPeakW?: number;
     useDefaultFleet?: boolean;
     durationMonths?: number;
     buildStartingGrid?: boolean;
   } = {},
 ) {
   await page.emulateMedia({ reducedMotion: "reduce" });
-  if (!options.useDefaultFleet)
-    await useShortfallFixture(page, options.seed, options.durationMonths);
+  if (!options.useDefaultFleet) await useShortfallFixture(page, options);
   await openCouchSetup(page, couch);
   const openReplies = await couch.settledNativeRequests("open");
   if (!options.buildStartingGrid) {
@@ -1292,13 +1293,16 @@ test(
 
 async function useShortfallFixture(
   page: Page,
-  seed?: number,
-  durationMonths = 120,
+  {
+    seed,
+    durationMonths = 120,
+    gasPeakW = 250_000_000,
+  }: { seed?: number; durationMonths?: number; gasPeakW?: number },
 ) {
   // Gameplay journeys need a controlled shortage when Coal pauses. Substitute this opening
   // at the worker boundary, and run the production world, coordinator and seat renderers.
   await page.addInitScript(
-    ({ fixtureSeed, durationMonths }) => {
+    ({ fixtureSeed, durationMonths, gasPeakW }) => {
       const post = Worker.prototype.postMessage;
       Worker.prototype.postMessage = function (message, ...args: []) {
         if (
@@ -1319,7 +1323,7 @@ async function useShortfallFixture(
                   {
                     name: "Natural Gas CC",
                     fuel: "Natural Gas",
-                    peakW: 250000000,
+                    peakW: gasPeakW,
                   },
                   { name: "Coal", fuel: "Coal", peakW: 500000000 },
                 ],
@@ -1330,7 +1334,7 @@ async function useShortfallFixture(
         return post.call(this, message, ...args);
       };
     },
-    { fixtureSeed: seed, durationMonths },
+    { fixtureSeed: seed, durationMonths, gasPeakW },
   );
 }
 
@@ -2775,7 +2779,9 @@ test("TV couch player toolbars match named warning captions after a plant pause"
     "Physical split-screen caption sizing in both palettes",
   );
   const couch = await createCouchFixture(context, page, { embedded: true });
-  await startCouch(page, couch);
+  // With 384,194 San Francisco customers, 250 MW of gas covers even the
+  // forecast peak. Size the backup below demand so pausing Coal matters.
+  await startCouch(page, couch, { seed: 314159, gasPeakW: 100_000_000 });
   const seat = couch.seats.get("local-p1")!.page;
   await seat.getByRole("button", { name: "Fleet", exact: true }).click();
   await seat.getByRole("button", { name: "Inspect Coal", exact: true }).click();

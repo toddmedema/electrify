@@ -2,9 +2,9 @@
 
 Researched September 30, 2026. The old builder reused authored-scenario customer counts or
 continent-wide round numbers. Neither is a researched inventory of the selected city's grid.
-The dedicated builder now reads `public/data/data-center-customers.json` instead. The setup
+Custom games and the data-center explorer share `public/data/data-center-customers.json`. Each setup
 screen downloads it on open, like the weather catalog, so it stays out of the app bundle; the
-main thread resolves the selected location's profile and sends it with each worker request.
+main thread resolves the profile before sizing the grid. Co-op guests use the host’s count and cash.
 `src/data/DataCenterCustomers.ts` validates the file and applies the regional examples below.
 
 ## What these numbers describe
@@ -15,8 +15,8 @@ crosses city boundaries, or covers only part of a city. The UI must identify tha
 the source link. They do not identify which power plants the utility owns or buys from.
 
 Sources are fixed published snapshots. Selecting a starting year from 2010–2049 does not turn
-them into historical counts or population forecasts. Users can change the account count to
-match their intended community. Values published as “about”, “more than” or “approximately”
+them into historical counts or population forecasts. Setup automatically uses the published
+count for the local utility or a regional example. Values published as “about”, “more than” or “approximately”
 retain the source's rounded precision. Undated corporate profile pages have no invented year.
 
 Updated October 1, 2026: the US setup now also calibrates annual electricity use.
@@ -224,8 +224,16 @@ mirror of a filing, a figure older than 2019, or a table whose scope could not b
 Some weather-catalog locations still have no verified local account count. The lookup explicitly
 marks those results `reference-utility`, using a researched utility as an **example size**, not as
 an estimate for the selected city. Neither climate nor continent determines a city's account count.
-The UI exposes this limitation and lets users enter their own count. This is deliberately different
-from silently presenting an assumed number as local research.
+The explorer identifies the example utility. Records marked `national` cover a whole country
+or nearly all of it. Both setups use the regional example’s account count for those locations.
+Only the explorer also calibrates demand with the example’s energy and peak data where
+available. Utility service territories that cross city or state boundaries still qualify.
+
+Custom games start with $200 per account in 2020 dollars. Solo players can also choose $100,
+$500 or $1,000 per account. The existing era adjustment applies to the total. Switching cities
+or years preserves the selected tier. If the source file cannot load, ordinary custom games
+use the built-in regional counts. The explorer still requires the source file for calibration.
+These defaults do not replace the cash or customers of saved games, scenarios or mods.
 
 References by region: North America uses Duquesne Light; South America uses Enel Sao Paulo;
 Europe uses the London network; Africa uses City Power; Middle East uses DEWA; Caucasus uses

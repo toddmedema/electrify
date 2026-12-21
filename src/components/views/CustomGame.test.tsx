@@ -21,8 +21,19 @@ import { createGame } from "../../testing/Simulator";
 import type { CoopSelectionType } from "../../Types";
 import ScreenPage from "../base/ScreenPage";
 import { SetupHeaderActions } from "../base/CoopBrowseBar";
-import { readSetupPreferences } from "../../multiplayer/SetupPreferences";
-import CustomGame from "./CustomGame";
+import {
+  rememberSetup,
+  readSetupPreferences,
+} from "../../multiplayer/SetupPreferences";
+import CustomGameLoader, { CustomGameForm, Props } from "./CustomGame";
+import * as utilityData from "../../data/DataCenterCustomers";
+import { loadDataCenterCustomerSources } from "../../testing/SimData";
+
+function CustomGame(props: Props) {
+  return (
+    <CustomGameForm {...props} sources={loadDataCenterCustomerSources()} />
+  );
+}
 
 jest.mock("../../data/Cities", () => {
   const cities = () =>
@@ -437,12 +448,9 @@ it.each(["startup", "postMessage"])(
       failure === "postMessage" ? 1 : 0,
     );
 
-    fireEvent.change(
-      screen.getByRole("slider", { name: "Starting customers" }),
-      {
-        target: { value: 2_000_000 },
-      },
-    );
+    fireEvent.change(screen.getByRole("textbox", { name: "Seed" }), {
+      target: { value: "77" },
+    });
     act(() => jest.advanceTimersByTime(250));
     const request = (recoveredWorker.postMessage as jest.Mock).mock.calls[0][0];
     act(() => {
@@ -484,12 +492,9 @@ it.each<[number, string]>([
 
     act(() => jest.advanceTimersByTime(250));
     const firstRequest = (worker.postMessage as jest.Mock).mock.calls[0][0];
-    fireEvent.change(
-      screen.getByRole("slider", { name: "Starting customers" }),
-      {
-        target: { value: 2_000_000 },
-      },
-    );
+    fireEvent.change(screen.getByRole("textbox", { name: "Seed" }), {
+      target: { value: "77" },
+    });
     act(() => jest.advanceTimersByTime(250));
     const secondRequest = (worker.postMessage as jest.Mock).mock.calls[1][0];
     act(() => {
@@ -737,7 +742,7 @@ it("re-quotes starting cash when the starting year changes", () => {
   fireEvent.click(screen.getByRole("button", { name: /^Start$/ }));
 
   const inflation = getFuelEscalation(2080) / getFuelEscalation(2020);
-  const expectedCash = Number((500000000 * inflation).toPrecision(2));
+  const expectedCash = Number((384_194 * 500 * inflation).toPrecision(2));
   expect(onStart).toHaveBeenCalledWith(
     expect.objectContaining({ startingYear: 2080, cash: expectedCash }),
   );
@@ -789,6 +794,85 @@ it("quotes electricity rates at the prices of a historical starting year", () =>
   );
 });
 
+it.each(["solo", "local", "online", "legacy local", "legacy online"])(
+  "sizes a new %s grid with local customers despite an old setup count",
+  (mode) => {
+    jest.useFakeTimers();
+    const local = mode.endsWith("local");
+    const legacy = mode.startsWith("legacy");
+    const scenario: ScenarioType = {
+      ...SIZED,
+      coopSetupMode: legacy ? undefined : "custom",
+      startingFleetSource: "regional",
+      startingCustomers: 123456,
+      seed: 4242,
+    };
+    if (mode !== "solo")
+      rememberSetup(local, {
+        scenario,
+        difficulty: "Employee",
+        buildStartingGrid: false,
+      });
+    render(
+      <CustomGame
+        game={createGame({ scenarioId: 100 })}
+        scenario={scenario}
+        coop={
+          mode === "solo"
+            ? undefined
+            : { ...readyCoopHost, local: local ? true : undefined }
+        }
+        onBack={jest.fn()}
+        onDelta={jest.fn()}
+        onStart={jest.fn()}
+      />,
+    );
+    // Older remembered games open in Standard and keep their settings as a Custom draft.
+    const openings = [answerFleet().scenario];
+    if (legacy) {
+      fireEvent.click(screen.getByRole("button", { name: "Custom" }));
+      openings.push(answerFleet().scenario);
+    }
+    const standard = { startingCustomers: 1_000_000, cash: 200_000_000 };
+    const custom = { startingCustomers: 384_194, cash: 76_838_800 };
+    expect(openings).toMatchObject(legacy ? [standard, custom] : [custom]);
+    expect(
+      screen.queryByLabelText("Starting customers"),
+    ).not.toBeInTheDocument();
+  },
+);
+
+it("waits for customer data and sizes only once if the download fails", async () => {
+  jest.useFakeTimers();
+  const load = jest
+    .spyOn(utilityData, "initDataCenterCustomers")
+    .mockRejectedValueOnce(new Error("offline"));
+  try {
+    render(
+      <CustomGameLoader
+        game={createGame({ scenarioId: 100 })}
+        scenario={{
+          ...SIZED,
+          startingFleetSource: "regional",
+          startingCustomers: 123456,
+        }}
+        onBack={jest.fn()}
+        onDelta={jest.fn()}
+        onStart={jest.fn()}
+      />,
+    );
+    expect(fleetWorker.postMessage).not.toHaveBeenCalled();
+    await screen.findByRole("combobox", { name: "Starting cash" });
+    expect(answerFleet().scenario).toMatchObject({
+      startingCustomers: 1_000_000,
+      cash: 200_000_000,
+    });
+    expect(fleetWorker.postMessage).toHaveBeenCalledTimes(1);
+  } finally {
+    load.mockRestore();
+  }
+});
+
 it("sizes a starting grid for the setup it opens with", () => {
   jest.useFakeTimers();
   const forecast = forecastWorkerStub();
@@ -833,7 +917,7 @@ it("sizes a starting grid for the setup it opens with", () => {
     scenario: expect.objectContaining({
       locationId: DEFAULT_CUSTOM_SCENARIO.locationId,
       startingYear: 2020,
-      startingCustomers: 1_000_000,
+      startingCustomers: 384_194,
     }),
   });
 
@@ -907,7 +991,7 @@ it("only shares a custom setup once the starting grid has settled", async () => 
     ),
   );
 
-  // The customers slider is hidden in co-op, so change the era to re-settle the grid.
+  // Changing the era triggers a new fleet request.
   fireEvent.mouseDown(screen.getByRole("combobox", { name: "Starting year" }));
   fireEvent.click(screen.getByRole("option", { name: "2030" }));
   expect(onScenarioChange).toHaveBeenLastCalledWith(undefined, true);
@@ -928,7 +1012,7 @@ it("only shares a custom setup once the starting grid has settled", async () => 
   );
 });
 
-it("sizes the grid again when its customers, era or place change", () => {
+it("sizes the grid again when its era or place changes", () => {
   jest.useFakeTimers();
   render(
     <CustomGame
@@ -942,20 +1026,6 @@ it("sizes the grid again when its customers, era or place change", () => {
   toggleCustomFacilities();
   expect(fleetWorker.postMessage).not.toHaveBeenCalled();
   answerFleet();
-
-  fireEvent.change(screen.getByRole("slider", { name: "Starting customers" }), {
-    target: { value: 2000000 },
-  });
-  expect(screen.getByRole("button", { name: /^Start$/ })).toBeDisabled();
-  expect(
-    answerFleet([{ name: "Coal", fuel: "Coal", peakW: 900_000_000 }]),
-  ).toMatchObject({
-    scenario: expect.objectContaining({ startingCustomers: 2_000_000 }),
-  });
-  expect(
-    screen.getByRole("button", { name: "Remove Coal" }),
-  ).toBeInTheDocument();
-  expect(screen.getByRole("button", { name: /^Start$/ })).toBeEnabled();
 
   fireEvent.mouseDown(screen.getByRole("combobox", { name: "Starting year" }));
   fireEvent.click(screen.getByRole("option", { name: "2050" }));
@@ -1037,10 +1107,8 @@ it("preserves a manually edited fleet until the player requests the regional ble
     screen.getByRole("button", { name: "Remove Natural Gas CC" }),
   ).toBeInTheDocument();
 
-  // A manual fleet remains editable as the grid grows.
-  fireEvent.change(screen.getByRole("slider", { name: "Starting customers" }), {
-    target: { value: 1500000 },
-  });
+  // A manual fleet remains editable after changing location.
+  fireEvent.click(screen.getByRole("button", { name: /Select Honolulu, HI/ }));
   act(() => jest.advanceTimersByTime(1000));
   expect(fleetWorker.postMessage).not.toHaveBeenCalled();
   expect(
@@ -1268,12 +1336,14 @@ it("offers researched Hydro maxima below 100MW and rejects oversized starting fl
   expect(screen.getByRole("button", { name: /^Start$/ })).toBeDisabled();
 });
 
-it("updates setup cash and carbon fees from the selected city's currency", () => {
+it("updates currency, customers and cash when switching cities", () => {
+  const onStart = jest.fn();
   const location = {
     ...LOCATIONS.SF,
     id: "currency-paris",
     name: "Paris",
     country: "France",
+    region: "Europe",
   };
   render(
     <CustomGame
@@ -1285,8 +1355,15 @@ it("updates setup cash and carbon fees from the selected city's currency", () =>
       }}
       onBack={jest.fn()}
       onDelta={jest.fn()}
-      onStart={jest.fn()}
+      onStart={onStart}
     />,
+  );
+  fireEvent.click(screen.getByRole("button", { name: /^Start$/ }));
+  expect(onStart).toHaveBeenLastCalledWith(
+    expect.objectContaining({
+      startingCustomers: 2_400_000,
+      cash: 480_000_000,
+    }),
   );
   expect(setupCombobox("Starting cash")).toHaveTextContent(/^€/);
   fireEvent.mouseDown(setupCombobox("Carbon fee"));
@@ -1298,6 +1375,10 @@ it("updates setup cash and carbon fees from the selected city's currency", () =>
   fireEvent.keyDown(screen.getByRole("listbox"), { key: "Escape" });
   fireEvent.click(screen.getByRole("button", { name: /Select Honolulu, HI/ }));
   expect(setupCombobox("Starting cash")).toHaveTextContent(/^\$/);
+  fireEvent.click(screen.getByRole("button", { name: /^Start$/ }));
+  expect(onStart).toHaveBeenLastCalledWith(
+    expect.objectContaining({ startingCustomers: 309_839, cash: 61_967_800 }),
+  );
 });
 
 it("pins solo Start in the header and centers co-op Start under the options", () => {
@@ -1419,13 +1500,21 @@ it("opens co-op in Standard and keeps Custom rules out of the preset", async () 
   expect(
     screen.queryByRole("group", { name: "Starting grid" }),
   ).not.toBeInTheDocument();
+  fireEvent.click(screen.getByRole("button", { name: /Select Honolulu, HI/ }));
+  expect(answerFleet().scenario).toMatchObject({
+    startingCustomers: 1_000_000,
+    cash: 200_000_000,
+  });
   fireEvent.click(custom);
   expect(
     screen.getByText(
       "Custom games don’t count toward high scores or achievements.",
     ),
   ).toBeVisible();
-  answerFleet();
+  expect(answerFleet().scenario).toMatchObject({
+    startingCustomers: 309_839,
+    cash: 61_967_800,
+  });
   fireEvent.mouseDown(setupCombobox("Starting year"));
   fireEvent.click(screen.getByRole("option", { name: "2040" }));
   fireEvent.click(screen.getByRole("button", { name: "Regional blend" }));

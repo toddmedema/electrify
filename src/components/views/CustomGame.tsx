@@ -21,7 +21,6 @@ import {
   MenuItem,
   Select,
   SelectChangeEvent,
-  Slider,
   Table,
   TableBody,
   TableCell,
@@ -63,6 +62,15 @@ import {
   prepareCustomSetup,
   standardCustomRate,
 } from "../../helpers/CustomSetup";
+import {
+  initDataCenterCustomers,
+  DataCenterCustomerSources,
+} from "../../data/DataCenterCustomers";
+import {
+  customOpening,
+  customCashOptions,
+  rememberedCashTier,
+} from "../../helpers/CustomGameEconomy";
 import { getStartingCustomers } from "../../data/LocationProfiles";
 import { regionalMultiplayerLocations } from "../../data/MultiplayerRegions";
 import { prefetchLocationWeather } from "../../OfflineWeatherData";
@@ -91,8 +99,6 @@ import {
   formatWatts,
   formatForecastWatts,
   formatForecastNumber,
-  formatCount,
-  formatCustomerCount,
   formatFacilitySize,
 } from "../../helpers/Format";
 import { formatPricePerLargeMass, largeMassUnit } from "../../helpers/Units";
@@ -203,7 +209,6 @@ function nearestIndex(options: number[], value: number): number {
   return best;
 }
 
-const STARTING_CASH = [100000000, 200000000, 500000000, 1000000000];
 const FEES_PER_TON = [0, 20, 50, 100];
 const GENERATOR_SIZES_W = [
   100000000, 250000000, 500000000, 1000000000, 2000000000,
@@ -306,7 +311,32 @@ function facilitiesForStartingCustomers(
 }
 
 export default function CustomGame(props: Props): React.JSX.Element {
-  const { game, onBack, onDelta, onStart } = props;
+  const guest = props.coop?.role === "guest";
+  const [sources, setSources] =
+    React.useState<DataCenterCustomerSources | null>();
+  React.useEffect(() => {
+    if (guest) return;
+    let active = true;
+    void initCities();
+    initDataCenterCustomers()
+      .catch(() => null)
+      .then((loaded) => {
+        if (active) setSources(loaded);
+      });
+    return () => {
+      active = false;
+    };
+  }, [guest]);
+  // Resolve once before sizing or sharing a grid. Offline starts without a cached
+  // file retain regional counts. Guests always receive the host's resolved setup.
+  if (!guest && sources === undefined) return <WorkspaceLoading />;
+  return <CustomGameForm {...props} sources={sources ?? null} />;
+}
+
+export function CustomGameForm(
+  props: Props & { sources: DataCenterCustomerSources | null },
+) {
+  const { game, onBack, onDelta, onStart, sources } = props;
   const [utilityLogo, setLogo] = React.useState<GameType["utilityLogo"]>();
   const [utilityColor, setColor] = React.useState<GameType["utilityColor"]>();
   const units = useUnits();
@@ -340,25 +370,26 @@ export default function CustomGame(props: Props): React.JSX.Element {
   const warnUnranked = guest
     ? props.scenario.coopSetupMode === "custom"
     : editingRules;
-  const [scenario, setScenario] = React.useState<ScenarioType>(() =>
-    host && !editingRules
-      ? standardCoopSetup(
-          getScenarioLocation(remembered?.scenario ?? props.scenario),
-        )
-      : prepareCustomSetup(
-          remembered?.scenario ??
-            (local
-              ? withRegionalStartingFleet({
-                  ...props.scenario,
-                  startingCustomers: getStartingCustomers(
-                    getScenarioLocation(props.scenario),
-                  ),
-                })
-              : !coop && props.scenario.startingFleetSource === "regional"
-                ? withRegionalStartingFleet(props.scenario)
-                : props.scenario),
-        ),
-  );
+  const customSetup = (stored: ScenarioType) =>
+    prepareCustomSetup({
+      ...stored,
+      ...customOpening(
+        getScenarioLocation(stored),
+        stored.startingYear,
+        sources,
+        coop ? undefined : rememberedCashTier(stored),
+      ),
+    });
+  const [scenario, setScenario] = React.useState<ScenarioType>(() => {
+    if (guest) return prepareCustomSetup(props.scenario);
+    const stored = remembered?.scenario ?? props.scenario;
+    if (!customRules) return standardCoopSetup(getScenarioLocation(stored));
+    const setup = customSetup(stored);
+    return (local && !remembered) ||
+      (!coop && setup.startingFleetSource === "regional")
+      ? withRegionalStartingFleet(setup)
+      : setup;
+  });
   const scenarioCurrency = currencyForLocation(
     getScenarioLocation(scenario),
     scenario.startingYear,
@@ -407,7 +438,7 @@ export default function CustomGame(props: Props): React.JSX.Element {
   const coopFacilityLimitNoticeId = React.useId();
   const setupModeDescriptionId = React.useId();
   // The starting fleet is the local grid's blend, sized to the customers it serves. It is made
-  // again whenever the location, era or customers change, until the player builds their own.
+  // again whenever the location or era changes, until the player builds their own.
   const [fleetAttempt, setFleetAttempt] = React.useState(0);
   const [fleetStale, setFleetStale] = React.useState(
     () => !guest && scenario.startingFleetSource === "regional",
@@ -494,13 +525,12 @@ export default function CustomGame(props: Props): React.JSX.Element {
   // may be feed, in the money of the year the game starts in. All move with the starting year,
   // which is why changing that year has to re-quote whatever was already chosen rather than
   // leaving a 2020 amount on a 2080 game -- see changeStartingYear below.
-  const cashOptions = React.useMemo(
-    () =>
-      STARTING_CASH.map((cash: number) =>
-        inEraMoney(cash, scenario.startingYear),
-      ),
-    [scenario.startingYear],
+  const cashOptions = customCashOptions(
+    scenario.startingCustomers ??
+      getStartingCustomers(getScenarioLocation(scenario)),
+    scenario.startingYear,
   );
+  const cashTier = coop ? undefined : nearestIndex(cashOptions, scenario.cash);
   const feeOptions = React.useMemo(
     () => FEES_PER_TON.map((f: number) => inEraMoney(f, scenario.startingYear)),
     [scenario.startingYear],
@@ -789,36 +819,13 @@ export default function CustomGame(props: Props): React.JSX.Element {
   const change = (delta: Partial<ScenarioType>) => {
     if (guest) return;
     const next = { ...scenario, ...delta };
+    const resize =
+      next.startingFleetSource === "regional" &&
+      (delta.startingYear !== undefined || delta.location !== undefined);
+    if (resize) setFleetStale(true);
     setScenario(
-      prepareCustomSetup(
-        next.startingFleetSource === "regional" &&
-          delta.startingYear !== undefined
-          ? withRegionalStartingFleet(next)
-          : next,
-      ),
+      prepareCustomSetup(resize ? withRegionalStartingFleet(next) : next),
     );
-  };
-
-  const changeStartingCustomers = (
-    startingCustomers: number,
-    delta: Partial<ScenarioType> = {},
-  ) => {
-    if (guest) return;
-    if (scenario.startingFleetSource === "regional") setFleetStale(true);
-    setScenario((currentScenario: ScenarioType) => {
-      const next = { ...currentScenario, ...delta, startingCustomers };
-      return prepareCustomSetup(
-        next.startingFleetSource === "regional"
-          ? withRegionalStartingFleet(next)
-          : {
-              ...next,
-              facilities: facilitiesForStartingCustomers(
-                currentScenario,
-                startingCustomers,
-              ),
-            },
-      );
-    });
   };
 
   /**
@@ -829,19 +836,15 @@ export default function CustomGame(props: Props): React.JSX.Element {
    * 2080 and leaving seven cents behind would silently hand back a game that cannot be won.
    */
   const changeStartingYear = (startingYear: number) => {
-    const cash = coop ? undefined : nearestIndex(cashOptions, scenario.cash);
     const fee = nearestIndex(feeOptions, scenario.feePerKgCO2e * 1000);
-    if (scenario.startingFleetSource === "regional") setFleetStale(true);
     change({
       startingYear,
-      cash:
-        cash === undefined
-          ? inEraMoney(
-              props.scenario.cash,
-              startingYear,
-              props.scenario.startingYear,
-            )
-          : inEraMoney(STARTING_CASH[cash], startingYear),
+      ...customOpening(
+        getScenarioLocation(scenario),
+        startingYear,
+        sources,
+        cashTier,
+      ),
       dollarsPerkWh: standardCustomRate({ ...scenario, startingYear }),
       feePerKgCO2e: inEraMoney(FEES_PER_TON[fee], startingYear) / 1000,
     });
@@ -902,9 +905,25 @@ export default function CustomGame(props: Props): React.JSX.Element {
   );
   const chooseLocation = (picked: CityType) => {
     if (!isLocationUnavailable) void prefetchLocationWeather(picked);
-    changeStartingCustomers(getStartingCustomers(picked), {
+    if (host && !customRules) {
+      setFleetStale(true);
+      setScenario(standardCoopSetup(picked));
+      return;
+    }
+    const opening = customOpening(
+      picked,
+      scenario.startingYear,
+      sources,
+      cashTier,
+    );
+    change({
       locationId: picked.id,
       location: picked,
+      ...opening,
+      facilities: facilitiesForStartingCustomers(
+        scenario,
+        opening.startingCustomers,
+      ),
     });
   };
   // Keep the picker mounted on subsequent edits so controller focus stays put.
@@ -938,7 +957,7 @@ export default function CustomGame(props: Props): React.JSX.Element {
       setScenario(standardCoopSetup(getScenarioLocation(scenario)));
     } else {
       const rememberedDraft = customDraft.current;
-      setScenario(rememberedDraft?.scenario ?? scenario);
+      setScenario(customSetup(rememberedDraft?.scenario ?? scenario));
       setStartingGrid(rememberedDraft?.buildStartingGrid ?? true);
     }
     setFleetStale(
@@ -1103,37 +1122,6 @@ export default function CustomGame(props: Props): React.JSX.Element {
                       {difficultyRow}
                     </>
                   )}
-                  <TableRow hidden={coop}>
-                    <TableCell>Customers</TableCell>
-                    <TableCell>
-                      <Slider
-                        disabled={guest}
-                        aria-label="Starting customers"
-                        min={100000}
-                        max={5000000}
-                        step={50000}
-                        value={
-                          scenario.startingCustomers ||
-                          getStartingCustomers(getScenarioLocation(scenario))
-                        }
-                        valueLabelDisplay="auto"
-                        valueLabelFormat={(value: number) =>
-                          `${formatCustomerCount(value)} customers`
-                        }
-                        onChange={(_event: Event, value: number | number[]) =>
-                          changeStartingCustomers(
-                            Array.isArray(value) ? value[0] : value,
-                          )
-                        }
-                      />
-                      <Typography variant="caption" color="textSecondary">
-                        {formatCount(
-                          scenario.startingCustomers ||
-                            getStartingCustomers(getScenarioLocation(scenario)),
-                        )}
-                      </Typography>
-                    </TableCell>
-                  </TableRow>
                   <TableRow hidden={!customRules}>
                     <TableCell>Start year</TableCell>
                     <TableCell>
