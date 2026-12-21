@@ -1454,3 +1454,21 @@ it("canonicalizes repeated options into a bounded cache without leaking tile var
     );
   expect(continuousVariants.size).toBe(5);
 });
+
+it.each(["city", "ocean", "plains"] as const)(
+  "interpolates %s fog from its own center to each shared edge",
+  (terrain) => {
+    const faces = getTerrainModel(terrain)
+      .parts.flatMap((part) => triangles(part.mesh))
+      .filter((face) => face.every(([, y]) => y === 0));
+    for (const [i, corner] of CORNERS.entries()) {
+      const edge = [corner, CORNERS[(i + 1) % 6]];
+      const face = faces.find((points) =>
+        edge.every(([x, , z]) =>
+          points.some((p) => Math.hypot(p[0] - x, p[2] - z) < EPSILON),
+        ),
+      );
+      expect(face).toContainEqual([0, 0, 0]);
+    }
+  },
+);

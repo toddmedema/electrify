@@ -613,10 +613,10 @@ test(
     await host
       .getByRole("button", { name: "Regional blend", exact: true })
       .click();
-    const logo = host.getByRole("combobox", { name: /Company logo/ });
+    const logo = host.getByRole("combobox", { name: /Logo/ });
     await logo.click();
     await host.getByRole("option", { name: "Sunburst", exact: true }).click();
-    await expect(logo).toHaveAccessibleName("Company logo: Sunburst");
+    await expect(logo).toHaveAccessibleName("Logo: Sunburst");
 
     await host.getByRole("button", { name: "Back", exact: true }).click();
     await host
@@ -633,7 +633,7 @@ test(
     await expect(
       host.getByRole("button", { name: "Regional blend", exact: true }),
     ).toHaveAttribute("aria-pressed", "true");
-    await expect(logo).toHaveAccessibleName("Company logo: Sunburst");
+    await expect(logo).toHaveAccessibleName("Logo: Sunburst");
     expect(campaign.errors).toEqual([]);
   },
 );
@@ -646,31 +646,29 @@ test(
     const width = info.project.use.viewport?.width ?? 1280;
     const host = await campaign.addPlayer(width);
     const invite = await campaign.create(host);
-    const picker = (page: Page) =>
-      page.getByRole("combobox", { name: /Company logo/ });
+    const picker = (page: Page) => page.getByRole("combobox", { name: /Logo/ });
     const pick = async (page: Page, name: string) => {
       await picker(page).click();
       await page.getByRole("option", { name, exact: true }).click();
-      await expect(picker(page)).toHaveAccessibleName(`Company logo: ${name}`);
+      await expect(picker(page)).toHaveAccessibleName(`Logo: ${name}`);
     };
-    await expect(picker(host)).toHaveAccessibleName("Company logo: Random");
+    await expect(picker(host)).toHaveAccessibleName("Logo: Random");
     await pick(host, "Sunburst");
-    const color = (page: Page) =>
-      page.getByRole("combobox", { name: /Player color/ });
+    const color = (page: Page) => page.getByRole("combobox", { name: /Color/ });
     await color(host).click();
     await host.getByRole("option", { name: "Copper" }).click();
-    await expect(color(host)).toHaveAccessibleName("Player color: Copper");
+    await expect(color(host)).toHaveAccessibleName("Color: Copper");
 
     const guest = await campaign.addPlayer(width);
     await campaign.requestJoin(guest, invite);
     await campaign.waitForGuest(host, guest);
-    await expect(picker(guest)).toHaveAccessibleName("Company logo: Random");
+    await expect(picker(guest)).toHaveAccessibleName("Logo: Random");
     await color(guest).click();
     await expect(
       guest.getByRole("option", { name: /Copper.*Taken by SolarSam/ }),
     ).toBeDisabled();
     await guest.getByRole("option", { name: "Sunset" }).click();
-    await expect(color(guest)).toHaveAccessibleName("Player color: Sunset");
+    await expect(color(guest)).toHaveAccessibleName("Color: Sunset");
     await picker(guest).click();
     const claimed = guest.getByRole("option", {
       name: /Sunburst.*Taken by SolarSam/,
@@ -698,16 +696,13 @@ test(
     await expect(
       guest.getByRole("option", { name: "Random", exact: true }),
     ).toHaveAttribute("aria-selected", "true");
-    await reviewScreenshot(
-      guest.getByRole("listbox", { name: "Company logo" }),
-      {
-        path: test.info().outputPath("company-logo-taken.png"),
-        animations: "disabled",
-        scale: "css",
-      },
-    );
+    await reviewScreenshot(guest.getByRole("listbox", { name: "Logo" }), {
+      path: test.info().outputPath("company-logo-taken.png"),
+      animations: "disabled",
+      scale: "css",
+    });
     await guest.getByRole("option", { name: "Pylon", exact: true }).click();
-    await expect(picker(guest)).toHaveAccessibleName("Company logo: Pylon");
+    await expect(picker(guest)).toHaveAccessibleName("Logo: Pylon");
     await picker(host).click();
     await expect(
       host.getByRole("option", { name: /Pylon.*Taken by WindyWren/ }),
@@ -718,7 +713,7 @@ test(
       guest.getByRole("option", { name: "Sunburst", exact: true }),
     ).toBeEnabled();
     await guest.getByRole("option", { name: "Sunburst", exact: true }).click();
-    await expect(picker(guest)).toHaveAccessibleName("Company logo: Sunburst");
+    await expect(picker(guest)).toHaveAccessibleName("Logo: Sunburst");
 
     await campaign.start(host);
     for (const page of [host, guest]) {
@@ -2469,7 +2464,7 @@ for (const width of [1280, 360]) {
     const invite = await campaign.create(host);
     await campaign.requestJoin(guest, invite);
     await campaign.waitForGuest(host, guest);
-    await host.getByRole("combobox", { name: "Company logo: Random" }).click();
+    await host.getByRole("combobox", { name: "Logo: Random" }).click();
     await host.getByRole("option", { name: "Sunburst", exact: true }).click();
 
     for (const page of campaign.players) {

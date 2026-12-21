@@ -59,22 +59,24 @@ export function coastEdges(
   );
 }
 
-/** Pack six averaged fog values as four-bit samples. The two or three lake
- * tiles at a corner all use the same contributors. Zero means no lake fog. */
-export function lakeCornerFog(
+/** Pack six four-bit samples. Each corner averages the same two or three
+ * adjoining tiles regardless of which tile is being drawn. */
+export function groundCornerFog(
   q: number,
   r: number,
   ownFog: number,
-  lakeFog: ReadonlyMap<string, number>,
-): number {
+  visibility: ReadonlyMap<string, number>,
+): number | undefined {
   let packed = 0;
   for (const [corner, [dq, dr]] of HEX_NEIGHBORS.entries()) {
     const [prevQ, prevR] = HEX_NEIGHBORS[(corner + 5) % 6];
-    const a = lakeFog.get(`${q + dq},${r + dr}`);
-    const b = lakeFog.get(`${q + prevQ},${r + prevR}`);
+    const a = visibility.get(`${q + dq},${r + dr}`);
+    const b = visibility.get(`${q + prevQ},${r + prevR}`);
     const count = 1 + Number(a !== undefined) + Number(b !== undefined);
     const average = (ownFog + (a ?? 0) + (b ?? 0)) / count;
     packed |= Math.round(average * 5) << (corner * 4);
   }
-  return packed + 1;
+  // Repeating the center nibble means there is no gradient to interpolate.
+  // Offset by one so a clear perimeter also has a nonzero encoding.
+  return packed === ownFog * 5 * 0x111111 ? undefined : packed + 1;
 }

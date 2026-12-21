@@ -3,7 +3,7 @@ import { expect, test } from "./fixtures";
 import { pauseBrowserClock } from "./browser-clock";
 import type { MapCanvas, RGB } from "../src/components/base/territory-3d/Types";
 import { PALETTE } from "../src/components/base/territory-3d/Palette";
-import { readCanopyDroughtResponse } from "./map-canopy-shader";
+import { readCanopyResponse } from "./map-canopy-shader";
 import type { GameType, TerrainType, TerritoryTileId } from "../src/Types";
 import {
   closeTileSurface,
@@ -324,10 +324,15 @@ test("high quality drought changes the needles and preserves the bark", async ({
   }
   expect(needles.size).toBeGreaterThanOrEqual(3);
 
-  const [barkDelta, ...needleDeltas] = await readCanopyDroughtResponse(canvas, [
-    PALETTE.timber,
-    ...needles.values(),
-  ]);
+  const {
+    center,
+    translated,
+    baked,
+    drought: [barkDelta, ...needleDeltas],
+  } = await readCanopyResponse(canvas, [PALETTE.timber, ...needles.values()]);
+  expect(center).toBe(0);
+  expect(baked).toBeGreaterThan(center);
+  expect(translated).toBeCloseTo(baked, 5);
   expect(barkDelta).toBeLessThan(0.001);
   expect(Math.min(...needleDeltas)).toBeGreaterThan(0.05);
 });

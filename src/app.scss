@@ -3426,13 +3426,6 @@ $pane_header_height: 48px;
     }
   }
 
-  .customSetupOutlookAssumption {
-    display: block;
-    margin-top: 8px;
-    color: $font_color_faded;
-    line-height: 1.3;
-  }
-
   .customSetupActions {
     padding: 0.75rem;
     text-align: center;
@@ -3505,6 +3498,13 @@ $pane_header_height: 48px;
       grid-template-columns: repeat(2, minmax(0, 1fr));
       align-items: start;
       gap: 24px;
+    }
+
+    .customSetupSettings:has(+ .customSetupFacilities[hidden]):has(
+        .utilityPickers
+      ) {
+      width: min(100%, 35rem);
+      margin-inline: auto;
     }
 
     .customSetupSettings #gameSetupTable {
@@ -6757,10 +6757,14 @@ html[data-touch-input="true"]:not([data-controller-input="true"])
 }
 
 .utilityPickers {
-  display: flex;
+  display: grid;
+  grid-auto-flow: column;
+  grid-auto-columns: minmax(0, 1fr);
   gap: 8px;
   width: 100%;
-  max-width: 16rem;
+  @media (min-width: $phone_width) {
+    max-width: 320px;
+  }
   min-width: 0;
 }
 .utilityColorSwatch {
@@ -6770,7 +6774,7 @@ html[data-touch-input="true"]:not([data-controller-input="true"])
 }
 .utilityLogoPicker {
   width: 100%;
-  max-width: 16rem;
+  min-width: 0;
   .MuiSelect-select {
     display: flex;
     align-items: center;
@@ -6785,33 +6789,8 @@ html[data-touch-input="true"]:not([data-controller-input="true"])
   pointer-events: none;
 }
 
-.utilityPickers > .utilityLogoPicker:has(.utilityColorValue) {
-  min-width: 144px;
-}
-
-.utilityLogoPicker .utilityColorValue {
-  color: var(--font-color-primary);
-  display: inline-flex;
-  align-items: center;
-  gap: 4px;
-  .utilityLogoChoice {
-    position: static;
-    width: auto;
-  }
-  .utilityColorSwatch {
-    width: 20px;
-    height: 20px;
-  }
-}
-
 .scenarioStartControls .utilityPickers {
   justify-self: center;
-  max-width: 320px;
-}
-
-.campaignSetup .utilityPickers {
-  flex-direction: column;
-  align-items: center;
 }
 
 .utilityLogoGrid {

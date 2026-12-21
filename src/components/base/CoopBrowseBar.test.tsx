@@ -70,11 +70,11 @@ test("players can choose from an icon-only grid unless another company has claim
       coop={coop({ selfId: "b", utilityLogos: { a: "sunburst" } })}
     />,
   );
-  const picker = screen.getByRole("combobox", { name: /Company logo/ });
-  expect(picker).toHaveAccessibleName("Company logo: Random");
+  const picker = screen.getByRole("combobox", { name: /Logo/ });
+  expect(picker).toHaveAccessibleName("Logo: Random");
   expect(picker.textContent).toBe("");
   fireEvent.mouseDown(picker);
-  expect(screen.getByRole("listbox", { name: "Company logo" })).toHaveClass(
+  expect(screen.getByRole("listbox", { name: "Logo" })).toHaveClass(
     "utilityLogoGrid",
   );
   const optionNames = [
@@ -119,9 +119,7 @@ test("color choices keep the logo and lock other players' picks", () => {
       })}
     />,
   );
-  fireEvent.mouseDown(
-    screen.getByRole("combobox", { name: "Player color: Auto" }),
-  );
+  fireEvent.mouseDown(screen.getByRole("combobox", { name: "Color: Random" }));
   expect(
     screen.getByRole("option", { name: /Copper.*Taken by Alice/ }),
   ).toHaveAttribute("aria-disabled", "true");
@@ -133,7 +131,7 @@ test("remembers only confirmed online logos, including Random", () => {
   const guest = { selfId: "b", utilityLogos: { b: "sunburst" as const } };
   const { rerender } = render(<CoopBrowseBar coop={coop(guest)} />);
   const choose = (name: string) => {
-    fireEvent.mouseDown(screen.getByRole("combobox", { name: /Company logo/ }));
+    fireEvent.mouseDown(screen.getByRole("combobox", { name: /Logo/ }));
     fireEvent.click(screen.getByRole("option", { name }));
   };
 
