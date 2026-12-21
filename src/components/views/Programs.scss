@@ -49,15 +49,17 @@
     }
   }
 
+  // Keep the painted gutter outside the grid so its edges align with the text.
+  .programsRateSurface {
+    @include surfaces.recessed;
+    margin-inline: -8px;
+    padding: 8px;
+  }
+
   .insightsRateMetrics {
     display: grid;
     grid-template-columns: 1fr auto;
     gap: 12px;
-
-    // Extend the surface into the gutter while keeping the columns aligned.
-    @include surfaces.recessed;
-    margin-inline: -8px;
-    padding: 8px;
 
     &:not(:has(.insightsRateMetricCustomers)) > :last-child {
       text-align: right;

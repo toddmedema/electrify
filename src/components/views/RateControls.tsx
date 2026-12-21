@@ -369,8 +369,8 @@ export default function RateControls({ game, onDelta }: RateControlsProps) {
           />
         )}
       </div>
-      <div className="insightsRateMetrics" aria-hidden="true">
-        {rateMetrics}
+      <div className="programsRateSurface" aria-hidden="true">
+        <div className="insightsRateMetrics">{rateMetrics}</div>
       </div>
       {canFollow && (
         <span className="srOnly" role="status" aria-live="polite">
