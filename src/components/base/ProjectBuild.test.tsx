@@ -126,6 +126,7 @@ function show(
             setProject(selection);
             setCatalogue(false);
           }}
+          onUpdateProject={setProject}
           onClose={close}
           onBuilt={onBuilt}
           onBusy={() => undefined}
@@ -161,6 +162,34 @@ function show(
     onBuilt,
   };
 }
+it("reprices the chosen site and buys the resized project", async () => {
+  const { second, store, game } = show();
+  second();
+  const cash = screen.getByRole("button", { name: "Cash" });
+  const smaller = { name: "Wind", fuel: "Wind", peakW: 10e6 } as const;
+  const quote = projectSiteQuote(game, smaller, SECOND_SITE);
+  if (!quote.facility) throw new Error("Expected wind site");
+  const required = projectReview(game, quote, false, 1e9).required;
+  const changed = {
+    ...game,
+    timeline: game.timeline.map((tick) => ({ ...tick })),
+  };
+  currentTick(changed)!.cash = required;
+  act(() => {
+    store.dispatch(replace(changed));
+  });
+  expect(cash).toBeDisabled();
+  fireEvent.change(screen.getByRole("slider", { name: "Generator capacity" }), {
+    target: { value: "9" },
+  });
+  expect(cash).toBeEnabled();
+  fireEvent.click(cash);
+  await waitFor(() =>
+    expect(store.getState().game.facilities).toContainEqual(
+      expect.objectContaining({ ...smaller, tileId: SECOND_SITE }),
+    ),
+  );
+});
 function runtime(submit: (command: Command) => Promise<void>) {
   registerMultiplayerRuntime({
     submit,

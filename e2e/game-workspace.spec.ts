@@ -113,18 +113,23 @@ async function commissionPlants(page: Page, theme: "light" | "dark") {
   return host;
 }
 
-test("snackbars clear medium and large floating docks", async ({
-  page,
-}, info) => {
+test("snackbars clear the fixed-size desktop dock", async ({ page }, info) => {
   test.skip(info.project.name !== "desktop-chromium");
+  await page.setViewportSize({ width: 1280, height: 1080 });
   const snackbar = await commissionPlants(page, "light");
+  const dimensions = () =>
+    page
+      .locator("#navfooter")
+      .evaluate((el) => [
+        el.clientWidth,
+        el.clientHeight,
+        el.querySelector("svg")!.getBoundingClientRect().width,
+      ]);
+  const normal = await dimensions();
   for (const width of [1600, 2200]) {
     await page.setViewportSize({ width, height: 1080 });
-    await expect(page.locator(".gameWorkspace")).toHaveAttribute(
-      "data-dock-size",
-      width === 2200 ? "large" : "medium",
-    );
     await expect(snackbar).toBeVisible();
+    await expect.poll(dimensions).toEqual(normal);
     await expect
       .poll(async () => {
         const [toast, dock] = await Promise.all([

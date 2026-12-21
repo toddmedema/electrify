@@ -11,6 +11,7 @@ import AfricaModels from "./regions/AfricaModels";
 import EastAsiaModels from "./regions/EastAsiaModels";
 import SoutheastAsiaModels from "./regions/SoutheastAsiaModels";
 import MiddleEastModels from "./regions/MiddleEastModels";
+import { terrainLabel, TERRAIN_LABELS } from "../../../data/TerrainLabels";
 import { landmarkOffsets } from "../../../data/LandmarkOffsets";
 import { mapLandmarks } from "./Landmarks";
 import { CUSTOM_SCENARIO_ID, SCENARIOS } from "../../../data/Scenarios";
@@ -260,6 +261,10 @@ test.each(registeredSites)(
       views.find((v) => v.tile.city)?.tile.city?.name,
     );
     expect(landmarks.map((i) => i.model.key)).toEqual([locationId]);
+    const label = terrainLabel(site.tile);
+    expect(label).toBeTruthy();
+    expect(label).not.toBe(TERRAIN_LABELS[site.tile.terrain]);
+    if (locationId === "Delhi") expect(label).toBe("Qutb Minar");
     expect(site.reserved).toBe(true);
     expect(site.buildSite).toBeFalsy();
     expect(site.connectable).toBeFalsy();
