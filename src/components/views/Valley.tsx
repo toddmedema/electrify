@@ -335,7 +335,6 @@ function paint(c: CanvasRenderingContext2D, t: number) {
     steel,
     lamp,
   });
-  const trim = tone(0x494565, 0xe9ded1, 0xffb282);
   function tree(x: number, y: number, r: number, color: string) {
     if (x - r * 0.22 > right || x + r * 0.22 < 0) return;
     rect(color, x - r * 0.035, y - r * 0.5, r * 0.07, r * 0.5);
@@ -367,8 +366,15 @@ function paint(c: CanvasRenderingContext2D, t: number) {
     for (const treeData of trees)
       tree(treeData.x + offset, treeData.y, treeData.r, color);
   }
-  hill(scene.back, tone(0x122247, 0x236160, 0x313357));
-  function turbine(x: number, y: number, r: number) {
+  // Slide the whole headland west with the crop. Keep the innermost
+  // turbine on screen and leave room for its 56-unit blades beside the menu.
+  const windOffset = Math.min(0, Math.max(46, right * 0.29 - 56) - 309);
+  hill(scene.back, tone(0x122247, 0x236160, 0x313357), windOffset);
+  function turbine(origin: number, y: number, r: number) {
+    // Once the hub leaves the frame, carry its blades off the edge quickly.
+    const hub = origin + windOffset;
+    const x = hub < 0 ? 2 * hub : hub;
+    if (x + r < 0) return;
     const white = tone(0x9badce, 0xfffcf0, 0xffd5ad);
     shape(
       white,
@@ -383,7 +389,7 @@ function paint(c: CanvasRenderingContext2D, t: number) {
     );
     c.save();
     c.translate(x, y - r * 1.46);
-    c.rotate(t * 1.42 + x);
+    c.rotate(t * 1.42 + origin);
     for (let i = 0; i < 3; i++) {
       shape(
         white,
@@ -617,10 +623,10 @@ function paint(c: CanvasRenderingContext2D, t: number) {
     rect(shade, -53, 4, 106, 68);
     rect(steel, -57, 0, 114, 8);
     rect(edge, -57, 0, 114, 2);
-    rect(deep, -49, 15, 98, 41);
-    for (let x = -46; x < 46; x += 12) {
-      rect(light < 0.45 ? lamp : concrete, x, 19, 8, 13);
-      rect(light < 0.45 ? trim : shade, x, 34, 8, 17);
+    // Recessed ventilation louvers between the powerhouse's concrete piers.
+    for (const x of [-44, -12, 20]) {
+      rect(deep, x, 18, 24, 33);
+      for (let y = 21; y < 50; y += 6) rect(shade, x, y, 24, 2);
     }
     rect(steel, -62, 57, 124, 20);
     rect(concrete, -62, 57, 124, 3);

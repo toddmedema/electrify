@@ -30,7 +30,11 @@ export function drawCity({
   steel,
   lamp,
 }: Waterfront) {
-  if (right < 792) return;
+  // Keep the start of the quay at the same fraction of the visible valley.
+  // Crop the far towers instead of squeezing the buildings and reflections.
+  const offset = (right - 1280) * (792 / 1280);
+  c.save();
+  c.translate(offset, 0);
   const walls = [
     tone(0x303566, 0x7192ae, 0x88567f),
     tone(0x222954, 0x49688a, 0x563f66),
@@ -42,7 +46,7 @@ export function drawCity({
   for (const [k, row] of district.entries()) {
     const y = 436 + k * 5;
     for (const [i, { x, height, windows, reflections }] of row.entries()) {
-      if (x > right) break;
+      if (x + offset > right) break;
       // Low waterfront blocks expose the taller towers behind them.
       const h = k === 2 ? height * 0.56 : height;
       const roof = y - h;
@@ -111,4 +115,5 @@ export function drawCity({
     shape(trim, x, 394, x + 4, 427, x - 4, 427);
   }
   rect(steel, 792, 444, 488, 6);
+  c.restore();
 }
