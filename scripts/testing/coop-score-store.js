@@ -18,10 +18,10 @@ function scoreStore(rooms) {
                 get: async () => {
                   assert.equal(direction, "desc");
                   return {
-                    docs: [...entries.values()]
-                      .sort((a, b) => b[field] - a[field])
+                    docs: [...entries.entries()]
+                      .sort(([, a], [, b]) => b[field] - a[field])
                       .slice(0, limit)
-                      .map((entry) => ({ data: () => entry })),
+                      .map(([id, entry]) => ({ id, data: () => entry })),
                   };
                 },
               }),
@@ -41,6 +41,9 @@ function scoreStore(rooms) {
                   exists: entries.has(account),
                   data: () => entries.get(account),
                 }),
+          update: ({ room }, values) => {
+            room.teamPlacement = values["room.teamPlacement"];
+          },
           set: ({ entries, account }, score) => entries.set(account, score),
         }),
       );

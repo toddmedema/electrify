@@ -31,10 +31,11 @@ test("setup refreshes its board if a team score finishes saving after the result
         durationMonths: 60,
       }}
       locationName="San Francisco"
-      local={false}
     />,
   );
-  expect(await screen.findByText(/set the first high score/)).toBeVisible();
+  expect(
+    await screen.findByText(/first team to set a high score/),
+  ).toBeVisible();
   act(notifyCoopScoreSaved);
   expect(
     await screen.findByRole("row", { name: "1 North · Bay 73" }),
@@ -45,5 +46,5 @@ test("setup refreshes its board if a team score finishes saving after the result
   fireEvent.click(retry);
   expect(await screen.findByText("90")).toBeVisible();
   expect(screen.queryByRole("button", { name: "Try again" })).toBeNull();
-  expect(screen.getByText(/Public.*60 months/)).toBeVisible();
+  expect(screen.getByText(/San Francisco.*2 players/)).toBeVisible();
 });

@@ -12,21 +12,15 @@ import {
 import { DIFFICULTY_LABELS } from "../Constants";
 import { formatScore } from "../helpers/Format";
 import type { CoopScoreBoard, CoopScoreEntry } from "./Leaderboard";
-import {
-  localCoopScores,
-  readScoreEntries,
-  subscribeCoopScores,
-} from "./Leaderboard";
+import { readScoreEntries, subscribeCoopScores } from "./Leaderboard";
 import { coopControls } from "./Registry";
 
 export default function CoopLeaderboard({
   board,
   locationName,
-  local,
 }: {
   board: CoopScoreBoard;
   locationName: string;
-  local: boolean;
 }) {
   const [entries, setEntries] = useState<CoopScoreEntry[]>();
   const [failed, setFailed] = useState(false);
@@ -36,11 +30,8 @@ export default function CoopLeaderboard({
   const { locationId, difficulty, playerCount, ownership, durationMonths } =
     board;
   useEffect(
-    () =>
-      local
-        ? undefined
-        : subscribeCoopScores(() => setRevision((value) => value + 1)),
-    [local],
+    () => subscribeCoopScores(() => setRevision((value) => value + 1)),
+    [],
   );
   useEffect(() => {
     const selection: CoopScoreBoard = {
@@ -51,15 +42,6 @@ export default function CoopLeaderboard({
       ownership,
       durationMonths,
     };
-    if (local) {
-      try {
-        setEntries(localCoopScores(selection));
-        setFailed(false);
-      } catch (_error) {
-        setFailed(true);
-      }
-      return;
-    }
     const controller = new AbortController();
     const read = coopControls()?.readScores;
     if (!read) {
@@ -86,11 +68,10 @@ export default function CoopLeaderboard({
     playerCount,
     ownership,
     durationMonths,
-    local,
     attempt,
     revision,
   ]);
-  const selection = `${locationName} · ${DIFFICULTY_LABELS[difficulty]} · ${playerCount} players · ${ownership === "Public" ? "Public" : "Investor-owned"} · ${durationMonths} ${durationMonths === 1 ? "month" : "months"}`;
+  const selection = `${locationName} · ${DIFFICULTY_LABELS[difficulty]} · ${playerCount} players`;
   return (
     <Box
       component="section"
@@ -102,7 +83,7 @@ export default function CoopLeaderboard({
         Co-op high scores
       </Typography>
       <Typography variant="body2" color="text.secondary">
-        {selection} · {local ? "This device" : "Online"}
+        {selection}
       </Typography>
       <Table size="small" aria-label={`High scores for ${selection}`}>
         <TableHead>
@@ -133,7 +114,7 @@ export default function CoopLeaderboard({
                   {failed
                     ? "Couldn’t load co-op high scores."
                     : entries
-                      ? "Win together to set the first high score."
+                      ? "Be the first team to set a high score."
                       : "Loading high scores…"}
                 </Typography>
                 {failed && (

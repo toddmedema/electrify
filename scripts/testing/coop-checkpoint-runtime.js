@@ -12,6 +12,7 @@ const { achievementHooks } = require("../../src/achievements/Achievements");
 const {
   installSimulationHooks,
 } = require("../../src/achievements/SimulationHooks");
+const { isLocalRoster } = require("../../src/couch/Protocol");
 const { decodeWire, encodeWire } = require("../../src/multiplayer/WireJson");
 const {
   hydrateWorld,
@@ -105,6 +106,7 @@ function validateCheckpoint(json) {
     schema,
     gameSchema,
     rules,
+    localRoster: isLocalRoster(seats),
     ...(entry && { ranking: { ...board, ...entry } }),
     seats: seats.map(({ id, name }) => ({ id, name })),
     activeSeatIds: seats

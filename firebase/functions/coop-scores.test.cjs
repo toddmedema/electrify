@@ -42,7 +42,9 @@ test("team bests require confirmed host results and isolate all board rules", as
   };
   await submit("first", 10, ["Valley", "North"]);
   await submit("first", -5, ["Old", "Run"]);
+  assert.deepEqual(room.teamPlacement, { matchId: match.matchId, rank: null });
   await submit("second", 42, ["Harbor", "West"]);
+  assert.deepEqual(room.teamPlacement, { matchId: match.matchId, rank: 1 });
   const read = (changes = {}) =>
     scores("scores/read", { account: "reader" }, { ...board, ...changes });
   assert.deepEqual(await read(), [

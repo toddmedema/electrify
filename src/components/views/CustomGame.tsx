@@ -556,7 +556,6 @@ export default function CustomGame(props: Props): React.JSX.Element {
       key={JSON.stringify(board)}
       board={board}
       locationName={current.name}
-      local={local}
     />
   );
   const plannedLocations = React.useMemo(
@@ -940,47 +939,57 @@ export default function CustomGame(props: Props): React.JSX.Element {
     );
     setEditingRules(mode === "custom");
   };
-  const setupMode = coop && (
-    <TableRow>
-      <TableCell>Game mode</TableCell>
-      <TableCell>
-        {guest ? (
-          <Typography component="span">
-            {props.scenario.coopSetupMode === "standard"
-              ? "Standard"
-              : warnUnranked
-                ? "Custom"
-                : "—"}
-          </Typography>
-        ) : (
-          <ToggleButtonGroup
-            exclusive
-            value={customRules ? "custom" : "standard"}
-            aria-label="Game mode"
-            aria-describedby={warnUnranked ? setupModeDescriptionId : undefined}
-            disabled={props.coop?.starting}
-            onChange={(_event, mode) => {
-              if (mode === "standard" || mode === "custom")
-                changeSetupMode(mode);
-            }}
-          >
-            <ToggleButton value="standard">Standard</ToggleButton>
-            <ToggleButton value="custom">Custom</ToggleButton>
-          </ToggleButtonGroup>
-        )}
-        {warnUnranked && (
+  const setupMode =
+    coop &&
+    (guest ? (
+      <Typography variant="h6" component="h2" sx={{ mx: 2 }}>
+        {props.scenario.coopSetupMode === "standard"
+          ? "Standard"
+          : warnUnranked
+            ? "Custom"
+            : "—"}
+      </Typography>
+    ) : (
+      <ToggleButtonGroup
+        className="coopModes"
+        exclusive
+        value={customRules ? "custom" : "standard"}
+        aria-label="Game mode"
+        disabled={props.coop?.starting}
+        onChange={(_event, mode) => {
+          if (mode === "standard" || mode === "custom") changeSetupMode(mode);
+        }}
+      >
+        <ToggleButton
+          value="standard"
+          aria-label="Standard"
+          aria-describedby={setupModeDescriptionId + "-standard"}
+        >
+          <strong>Standard</strong>
           <Typography
-            id={setupModeDescriptionId}
-            component="p"
+            component="span"
             variant="body2"
-            color="textSecondary"
+            id={setupModeDescriptionId + "-standard"}
           >
-            No leaderboards or achievements.
+            Set a high score together
           </Typography>
-        )}
-      </TableCell>
-    </TableRow>
-  );
+        </ToggleButton>
+        <ToggleButton
+          value="custom"
+          aria-label="Custom"
+          aria-describedby={setupModeDescriptionId + "-custom"}
+        >
+          <strong>Custom</strong>
+          <Typography
+            component="span"
+            variant="body2"
+            id={setupModeDescriptionId + "-custom"}
+          >
+            Play by your own rules
+          </Typography>
+        </ToggleButton>
+      </ToggleButtonGroup>
+    ));
 
   const startAction = props.coop ? (
     <CoopStartButton
@@ -1008,28 +1017,31 @@ export default function CustomGame(props: Props): React.JSX.Element {
     <WorkspaceLoading />
   ) : (
     <div className={local ? undefined : "scrollable"}>
-      <>
+      {setupMode}
+      {!local && (
+        <div className="customSetupHeader">
+          <Typography variant="h6" component="h2">
+            Location
+          </Typography>
+        </div>
+      )}
+      <fieldset className="coopFieldset" disabled={guest}>
         {!local && (
-          <div className="customSetupHeader">
-            <Typography variant="h6" component="h2">
-              Location
-            </Typography>
-          </div>
+          <>
+            <LocationPicker
+              showHeading={false}
+              locations={selectableLocations}
+              value={location}
+              loading={citiesLoading}
+              isLocationUnavailable={isLocationUnavailable}
+              onChange={chooseLocation}
+            />
+            {regionalGridNote}
+          </>
         )}
+      </fieldset>
+      <div className={leaderboard ? "coopStandardSetup" : undefined}>
         <fieldset className="coopFieldset" disabled={guest}>
-          {!local && (
-            <>
-              <LocationPicker
-                showHeading={false}
-                locations={selectableLocations}
-                value={location}
-                loading={citiesLoading}
-                isLocationUnavailable={isLocationUnavailable}
-                onChange={chooseLocation}
-              />
-              {regionalGridNote}
-            </>
-          )}
           <div
             className={
               local
@@ -1063,6 +1075,7 @@ export default function CustomGame(props: Props): React.JSX.Element {
               )}
               <Table size="small" id="gameSetupTable">
                 <TableBody>
+                  {coop && !local && difficultyRow}
                   {local && (
                     <>
                       <TableRow>
@@ -1079,7 +1092,6 @@ export default function CustomGame(props: Props): React.JSX.Element {
                         </TableCell>
                       </TableRow>
                       {difficultyRow}
-                      {setupMode}
                     </>
                   )}
                   <TableRow hidden={coop}>
@@ -1266,8 +1278,7 @@ export default function CustomGame(props: Props): React.JSX.Element {
                       </Select>
                     </TableCell>
                   </TableRow>
-                  {!local && difficultyRow}
-                  {!local && setupMode}
+                  {!coop && difficultyRow}
                   <TableRow hidden={coop}>
                     <TableCell>Seed</TableCell>
                     <TableCell>
@@ -1352,6 +1363,23 @@ export default function CustomGame(props: Props): React.JSX.Element {
                   )}
                 </TableBody>
               </Table>
+              {coop && !customRules && (
+                <Typography sx={{ my: 1 }}>
+                  Build your own grids and run your utilities for{" "}
+                  {scenario.durationMonths / 12} years starting in{" "}
+                  {scenario.startingYear}. Finish together to qualify for the
+                  leaderboard.
+                </Typography>
+              )}
+              {coop && warnUnranked && (
+                <Typography
+                  variant="body2"
+                  color="text.secondary"
+                  sx={{ my: 1 }}
+                >
+                  Custom games don’t count toward high scores or achievements.
+                </Typography>
+              )}
             </section>
 
             <section
@@ -1627,33 +1655,32 @@ export default function CustomGame(props: Props): React.JSX.Element {
             </section>
           </div>
         </fieldset>
-        {((local && !fleetSizing && setupBlocked) ||
-          (!guest &&
-            (local || (coop && !customRules)) &&
-            fleet.status === "error")) && (
-          <div className="customSetupActions couchSetupActions">
-            <Typography role="alert">
-              Couldn’t prepare the starting grid. Try again or choose a
-              different location{customRules ? " or year." : "."}
-            </Typography>
-            <Button
-              onClick={() => {
-                setFleetStale(true);
-                setFleetAttempt((attempt) => attempt + 1);
-              }}
-            >
-              Try again
-            </Button>
-          </div>
-        )}
-        {local ? (
-          <div className="coopSetupStart">{startAction}</div>
-        ) : !props.coop ? (
-          <ScreenHeaderStart>{startAction}</ScreenHeaderStart>
-        ) : null}
-      </>
-
-      {!local && leaderboard}
+        {leaderboard}
+      </div>
+      {((local && !fleetSizing && setupBlocked) ||
+        (!guest &&
+          (local || (coop && !customRules)) &&
+          fleet.status === "error")) && (
+        <div className="customSetupActions couchSetupActions">
+          <Typography role="alert">
+            Couldn’t prepare the starting grid. Try again or choose a different
+            location{customRules ? " or year." : "."}
+          </Typography>
+          <Button
+            onClick={() => {
+              setFleetStale(true);
+              setFleetAttempt((attempt) => attempt + 1);
+            }}
+          >
+            Try again
+          </Button>
+        </div>
+      )}
+      {local ? (
+        <div className="coopSetupStart">{startAction}</div>
+      ) : !props.coop ? (
+        <ScreenHeaderStart>{startAction}</ScreenHeaderStart>
+      ) : null}
       <VictoryConditionsDialog
         open={victoryDialogOpen}
         onClose={() => setVictoryDialogOpen(false)}
@@ -1674,13 +1701,7 @@ export default function CustomGame(props: Props): React.JSX.Element {
     </div>
   );
 
-  if (local)
-    return (
-      <>
-        {editor}
-        {!loadingSetup && leaderboard}
-      </>
-    );
+  if (local) return editor;
   return (
     <ScreenPage
       id="listCard"

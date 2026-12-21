@@ -1374,7 +1374,11 @@ test("co-op forecasts both companies and reports a team win without a leaderboar
     });
   }
   const result = host.getByRole("dialog", { name: "Match complete" });
-  await expect(result.getByText("Team score submitted.")).toHaveCount(0);
+  await expect(
+    result.getByText(
+      /Checking the leaderboard|Your team placed|Couldn’t submit the team score|didn’t change the top 10/,
+    ),
+  ).toHaveCount(0);
   await result.getByRole("button", { name: "Return to lobby" }).click();
   await expect(
     host.getByRole("region", { name: "Co-op high scores" }),
@@ -2375,7 +2379,10 @@ test(
     ).toBeEnabled();
     await setupMode(host, "Custom").click();
     await expect(
-      guest.getByText("No leaderboards or achievements.", { exact: true }),
+      guest.getByText(
+        "Custom games don’t count toward high scores or achievements.",
+        { exact: true },
+      ),
     ).toBeVisible();
     await expect(
       host.getByRole("button", { name: "Waiting for players", exact: true }),
@@ -2504,7 +2511,10 @@ for (const width of [1280, 360]) {
 
     await setupMode(host, "Custom").click();
     await expect(
-      guest.getByText("No leaderboards or achievements.", { exact: true }),
+      guest.getByText(
+        "Custom games don’t count toward high scores or achievements.",
+        { exact: true },
+      ),
     ).toBeVisible();
     for (const page of campaign.players) {
       const setup = page.getByRole("heading", { name: "Co-op setup" });

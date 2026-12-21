@@ -1321,8 +1321,13 @@ it("opens co-op in Standard and keeps Custom rules out of the preset", async () 
   const standard = screen.getByRole("button", { name: "Standard" });
   const custom = screen.getByRole("button", { name: "Custom" });
   expect(standard).toHaveAttribute("aria-pressed", "true");
+  expect(standard).toHaveAccessibleDescription("Set a high score together");
+  expect(custom).toHaveAccessibleDescription("Play by your own rules");
+  expect(screen.getByText(/20 years starting in 2020/)).toBeVisible();
   expect(
-    screen.queryByText("No leaderboards or achievements."),
+    screen.queryByText(
+      "Custom games don’t count toward high scores or achievements.",
+    ),
   ).not.toBeInTheDocument();
   expect(
     screen.queryByRole("combobox", { name: "Starting year" }),
@@ -1331,7 +1336,11 @@ it("opens co-op in Standard and keeps Custom rules out of the preset", async () 
     screen.queryByRole("group", { name: "Starting grid" }),
   ).not.toBeInTheDocument();
   fireEvent.click(custom);
-  expect(screen.getByText("No leaderboards or achievements.")).toBeVisible();
+  expect(
+    screen.getByText(
+      "Custom games don’t count toward high scores or achievements.",
+    ),
+  ).toBeVisible();
   answerFleet();
   fireEvent.mouseDown(setupCombobox("Starting year"));
   fireEvent.click(screen.getByRole("option", { name: "2040" }));

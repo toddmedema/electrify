@@ -270,7 +270,7 @@ test("TV controllers join, pick separate logos and start in a different region",
   await couch.input({ "101": ["confirm"] });
   await expect(difficulty).toHaveText("Medium");
 
-  await couch.input({ "101": ["down"] });
+  await findWithController(couch, page, standard, "up");
   await expect(standard).toBeFocused();
   await couch.input({ "101": ["right"] });
   await expect(customMode(page)).toBeFocused();
@@ -278,6 +278,7 @@ test("TV controllers join, pick separate logos and start in a different region",
   await expect(customMode(page)).toHaveAttribute("aria-pressed", "true");
   await expect(difficulty).toHaveText("Medium");
 
+  await findWithController(couch, page, difficulty);
   for (const name of ["Starting year", "Duration", "Ownership", "Carbon fee"]) {
     await couch.input({ "101": ["down"] });
     await expect(

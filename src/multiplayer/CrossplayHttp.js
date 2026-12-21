@@ -137,7 +137,11 @@ function parseCrossplaySession(value) {
 
 /** @param {string} operation */
 function crossplayTransfer(operation) {
-  return operation.startsWith("save/") || operation.startsWith("transfer/");
+  return (
+    operation === "scores/couch" ||
+    operation.startsWith("save/") ||
+    operation.startsWith("transfer/")
+  );
 }
 
 /** @param {string} operation */
@@ -148,6 +152,7 @@ function crossplayUserAction(operation) {
     operation === "room/list" ||
     operation === "room/reconnect" ||
     operation === "scores/read" ||
+    operation === "scores/couch" ||
     operation === "scores/submit"
   );
 }

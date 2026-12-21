@@ -632,10 +632,12 @@ test("Standard co-op hides custom rules until the host chooses Custom", async ({
   await expect(
     page.getByRole("region", { name: "Co-op high scores" }),
   ).toBeVisible();
-  await expect(page.getByText("No leaderboards or achievements.")).toHaveCount(
-    0,
-  );
-  const settings = page.locator(".customSetupSettings");
+  await expect(
+    page.getByText(
+      "Custom games don’t count toward high scores or achievements.",
+    ),
+  ).toHaveCount(0);
+  const settings = page.locator(".scrollable").filter({ has: mode });
   await reviewScreenshot(settings, {
     path: info.outputPath("standard-coop.png"),
     animations: "disabled",
@@ -643,7 +645,9 @@ test("Standard co-op hides custom rules until the host chooses Custom", async ({
   });
   await custom.click();
   await expect(
-    page.getByText("No leaderboards or achievements."),
+    page.getByText(
+      "Custom games don’t count toward high scores or achievements.",
+    ),
   ).toBeVisible();
   await expect(
     page.getByRole("region", { name: "Co-op high scores" }),

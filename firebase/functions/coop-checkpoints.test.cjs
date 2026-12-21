@@ -649,23 +649,47 @@ test("a canonical settled Standard checkpoint supplies only the new ranked board
     leaseUntil: Date.now() + 10000,
     expiresAt: Date.now() + 10000,
   });
-  const scoreApi = createCoopScores(scoreStore(new Map([[roomId, state]])));
+  const scoreApi = createCoopScores(
+    scoreStore(new Map([[roomId, state]])),
+    checkpointValidatorPath,
+  );
   await scoreApi("scores/submit", actor, {
     ...ranking,
     roomId,
     matchId: world.matchId,
   });
   const { score, companies, ...board } = ranking;
+  const couch = { account: "couch" };
+  const { restoreWorld } = require("../../src/multiplayer/World");
+  const { localSeatId } = require("../../src/couch/Protocol");
+  const local = () =>
+    restoreWorld(
+      checkpointWorld(world),
+      randomUUID(),
+      world.seats.map(({ name }, i) => ({ name, id: localSeatId(i) })),
+    );
+  const submitCouch = (source = local()) => {
+    const { content, digest } = encoded(checkpointWorld(source));
+    return scoreApi("scores/couch", couch, { content, digest });
+  };
   assert.deepEqual(await scoreApi("scores/read", actor, board), [
     { score, companies },
   ]);
 
+  await assert.rejects(submitCouch(world), { status: 409 });
+  assert.deepEqual(await submitCouch(), { rank: 2 });
+  assert.deepEqual(await submitCouch(), { rank: 2 });
+  assert.deepEqual(await scoreApi("scores/read", actor, board), [
+    { score, companies },
+    { score, companies },
+  ]);
   const { validateCheckpoint } = require(checkpointValidatorPath);
   for (const grid of world.grids) {
     const opening = currentTick(grid);
     const closing = grid.monthlyHistory[0];
     [closing.cash, opening.cash] = [opening.cash, closing.cash];
   }
+  await assert.rejects(submitCouch(), { status: 409 });
   assert.equal(
     validateCheckpoint(encodeWire(checkpointWorld(world))).ranking,
     undefined,
