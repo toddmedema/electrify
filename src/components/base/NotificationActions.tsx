@@ -8,35 +8,13 @@ import { setSpeed } from "../../reducers/Game";
 import AppIcon from "./AppIcon";
 import { useSwipeToDismiss } from "./SwipeDismiss";
 
-export function NotificationLink({
-  label,
-  children,
-  ...button
-}: React.ComponentProps<typeof Button> & { label: string }) {
-  const messageId = React.useId();
-  // The map action shows an unfilled eye instead of repeating the link text. The
-  // label stays the accessible name, so the link is still announced verbatim.
-  const mapAction = label === "Show on map";
-  return (
-    <Button
-      {...button}
-      className={
-        mapAction ? "notificationLink notificationMapLink" : "notificationLink"
-      }
-      aria-label={button["aria-label"] ?? label}
-      aria-describedby={messageId}
-    >
-      <span id={messageId}>{children}</span>
-      <span className="notificationLinkLabel">
-        {mapAction ? (
-          <AppIcon glyph={EyeIcon} fontSize="small" aria-hidden />
-        ) : (
-          label
-        )}
-      </span>
-    </Button>
-  );
-}
+type NotificationLink = {
+  label: string;
+  onClick: React.MouseEventHandler<HTMLButtonElement>;
+} & Pick<
+  React.AriaAttributes,
+  "aria-label" | "aria-haspopup" | "aria-expanded" | "aria-controls"
+>;
 
 function clockButton(speed: SpeedType) {
   return document.querySelector<HTMLButtonElement>(
@@ -102,6 +80,7 @@ export function NotificationDismiss({
 /** The same layout and dismissal controls for every card in the stack. */
 export function NotificationCard({
   message,
+  link,
   controls,
   onDismiss,
   waitingLabel,
@@ -114,6 +93,7 @@ export function NotificationCard({
   className,
 }: {
   message: React.ReactNode;
+  link?: NotificationLink;
   controls?: React.ReactNode;
   onDismiss: (onRetained?: () => void) => void;
   waitingLabel?: string;
@@ -125,6 +105,12 @@ export function NotificationCard({
   escapeOwned?: boolean;
   className?: string;
 }) {
+  const messageId = React.useId();
+  const actionId = React.useId();
+  const { label: actionLabel, ...actionProps } = link ?? {};
+  const view =
+    actionLabel === "Show on map" || actionLabel?.startsWith("View ");
+  const accessibleName = actionProps["aria-label"] ?? actionLabel;
   const content = React.useRef<HTMLDivElement>(null);
   const swipe = useSwipeToDismiss(content, onDismiss, true);
   return (
@@ -133,7 +119,25 @@ export function NotificationCard({
       className={className ? "snackbarContent " + className : "snackbarContent"}
       role={role}
       aria-label={label}
-      message={message}
+      message={
+        view ? (
+          <label className="notificationLink" id={messageId} htmlFor={actionId}>
+            {message}
+          </label>
+        ) : actionLabel ? (
+          <Button
+            {...actionProps}
+            className="notificationLink"
+            aria-label={accessibleName}
+            aria-describedby={messageId}
+          >
+            <span id={messageId}>{message}</span>
+            <span className="notificationLinkLabel">{actionLabel}</span>
+          </Button>
+        ) : (
+          message
+        )
+      }
       {...swipe.handlers}
       onKeyDown={(event) => {
         if (event.key !== "Escape" || event.defaultPrevented || escapeOwned)
@@ -146,6 +150,18 @@ export function NotificationCard({
           {controls}
           {resumeSpeed && (
             <NotificationResume speed={resumeSpeed} disabled={speedDisabled} />
+          )}
+          {view && (
+            <IconButton
+              {...actionProps}
+              id={actionId}
+              color="primary"
+              aria-label={accessibleName}
+              aria-describedby={messageId}
+              title={accessibleName}
+            >
+              <AppIcon glyph={EyeIcon} fontSize="small" aria-hidden />
+            </IconButton>
           )}
           <NotificationDismiss
             onDismiss={() => onDismiss()}

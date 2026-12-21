@@ -26,7 +26,6 @@
 
 // Ongoing, upcoming and history use the same section divider.
 .eventLogSection:not(.eventHistory) {
-  padding-bottom: $space-2;
   border-bottom: 1px solid var(--border-subtle);
 }
 

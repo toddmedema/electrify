@@ -95,7 +95,7 @@ export function useSwipeToDismiss<T extends HTMLElement>(
         if (
           event.button !== 0 ||
           exit.current !== undefined ||
-          (event.target as HTMLElement).closest("button, a")
+          (event.target as HTMLElement).closest("button, a, label[for]")
         )
           return;
         gesture.current += 1;
