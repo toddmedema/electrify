@@ -473,7 +473,11 @@ function paint(c: CanvasRenderingContext2D, t: number) {
   // structure below the railway on phones, where the scene is cropped on the right.
   function hydroDam() {
     c.save();
-    c.translate(center, narrow ? 610 : 582);
+    // Mirror the wings about a whole device pixel. On a fractional center their
+    // antialiased edges meet halfway and leave a hairline of lake between them.
+    const pixel = c.getTransform().a;
+    const mid = Math.round(center * pixel) / pixel;
+    c.translate(mid, narrow ? 610 : 582);
     c.scale(span / 600, narrow ? 0.8 : 1);
     const concrete = tone(0x374769, 0x91adb5, 0x837a8b);
     const edge = tone(0x7685a5, 0xf6edcf, 0xffc49b);
@@ -491,7 +495,7 @@ function paint(c: CanvasRenderingContext2D, t: number) {
     );
     // Continue the right abutment out to the edge of the canvas. Overlap
     // its rock faces and let the river carve the lower shoreline.
-    const edgeX = ((right - center) * 600) / span;
+    const edgeX = ((right - mid) * 600) / span;
     shape(foreground, 296, -14, edgeX, 2, edgeX, bottom, 230, bottom, 230, 90);
     shape(pine, 296, 29, 320, 57, 305, 85, 342, bottom, 252, bottom, 246, 94);
     // Cut the waterline into both banks, widening downstream.
@@ -590,7 +594,9 @@ function paint(c: CanvasRenderingContext2D, t: number) {
         rect(foam, x + 3, 90 + sin(4 * t + x), 23, 1.5);
         const pier = Math.max(0, x - (pitch - 32));
         rect(concrete, pier, 1, x - pier, 22);
-        rect(edge, pier, 1, 3, 22);
+        // Phones put the innermost gates against the center, where both wings'
+        // lit edges would double up into one bright stripe down the middle pier.
+        if (pier > 0) rect(edge, pier, 1, 3, 22);
       }
       rect(concrete, 180, 0, 11, 74);
       rect(edge, 180, 0, 3, 74);

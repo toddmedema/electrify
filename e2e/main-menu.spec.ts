@@ -714,6 +714,30 @@ test("spillways replace the powerhouse below 600px", async ({ page }) => {
   }
 });
 
+test("the center pier between the phone spillways has no seam or double highlight", async ({
+  page,
+}) => {
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  await page.setViewportSize({ width: 599, height: 760 });
+  await page.goto("/");
+  const valley = page.locator("#menuCard canvas[aria-hidden=true]");
+  await expect(valley).toBeVisible();
+  await expect(valley).toHaveAttribute("width", "599");
+  // The two mirrored wings meet at x = 263.5. Read the deck and the pier
+  // beneath it across the middle twelve columns of the shared pier.
+  const spread = await valley.evaluate((canvas: HTMLCanvasElement) => {
+    const ctx = canvas.getContext("2d")!;
+    return [574, 578].map((y) => {
+      const { data } = ctx.getImageData(258, y, 12, 1);
+      const reds = Array.from({ length: 12 }, (_, i) => data[4 * i]);
+      return Math.max(...reds) - Math.min(...reds);
+    });
+  });
+  // One flat concrete face: a seam or a cream edge strip shifts red by 40+.
+  expect(spread[0]).toBeLessThan(12);
+  expect(spread[1]).toBeLessThan(12);
+});
+
 test("the valley moves only when motion is enabled @phone @minimum-phone", async ({
   page,
 }) => {
