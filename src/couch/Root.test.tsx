@@ -26,7 +26,8 @@ import {
 } from "../multiplayer/WorkerProtocol";
 import { createWorld, roomView } from "../multiplayer/World";
 import { store } from "../Store";
-import { COOP_TEST_SPEC } from "../testing/MultiplayerFixtures";
+import { standardCoopSetup } from "../multiplayer/StandardSetup";
+import { sizeCustomGameFleet } from "../helpers/CustomGameFleet";
 import { loadSimData, simCities } from "../testing/SimData";
 import { couchPlatformActive, couchPlatformMatch } from "./Platform";
 import CouchRoot from "./Root";
@@ -239,8 +240,26 @@ it("rejects a binding when a newer disconnect arrives before its acknowledgment"
 let baseline: ReturnType<typeof createWorld>;
 beforeAll(() => {
   loadSimData("SF");
+  const preset = standardCoopSetup(
+    simCities().find((city) => city.id === "SF"),
+  );
+  const seed = 61;
   baseline = createWorld(
-    newMatchSpec(COOP_TEST_SPEC, 2, simCities()),
+    newMatchSpec(
+      {
+        scenarioId: preset.id,
+        difficulty: "Employee",
+        buildStartingGrid: true,
+        customScenario: {
+          ...preset,
+          seed,
+          coopSetupMode: "standard",
+          facilities: sizeCustomGameFleet(preset, seed),
+        },
+      },
+      2,
+      simCities(),
+    ),
     [
       { id: "local-p1", name: "Sunburst", utilityLogo: "sunburst" },
       { id: "local-p2", name: "Bolt", utilityLogo: "clipped-bolt" },
@@ -311,7 +330,7 @@ async function confirmLocalGame() {
       fireEvent.click(button);
   }
   act(() => jest.advanceTimersByTime(ROSTER_ADVANCE_MS));
-  act(() => coopControls()!.start(COOP_TEST_SPEC));
+  act(() => coopControls()!.start(baseline.spec));
 }
 
 it("cancels a partial join and keeps the logo cursors separate", async () => {
@@ -407,7 +426,7 @@ describe("a running two-seat session", () => {
     const storage = jest
       .spyOn(Storage.prototype, "setItem")
       .mockImplementation(function (this: Storage, key, value) {
-        if (key.startsWith("electrify.coop-scores.v2:"))
+        if (key.startsWith("electrify.coop-scores.standard.v1:"))
           throw new Error("Storage full");
         original.call(this, key, value);
       });
