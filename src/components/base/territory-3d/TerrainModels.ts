@@ -172,11 +172,15 @@ function substrate(
 }
 
 function ground(builder: MeshBuilder, color: RGB) {
-  surface(
-    builder,
-    HEX.map((p) => point(p)),
-    color,
-  );
+  // Anchor each sector at the tile's own fog level. A perimeter fan
+  // would interpolate only between the neighbors' shared corner samples.
+  for (const [i, corner] of HEX.entries())
+    builder.triangle(
+      [0, 0, 0],
+      point(HEX[(i + 1) % HEX.length]),
+      point(corner),
+      color,
+    );
 }
 
 function landFloor(cache: TerrainCache, turf: RGB): MapMesh {

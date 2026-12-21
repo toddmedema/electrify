@@ -124,14 +124,14 @@ const rippleSurface = (material: ModelPart["material"]) =>
   material === "spillway-water" ||
   isRiverWater(material);
 const NIGHT_BACKGROUND: Vec3 = [0.022, 0.032, 0.047];
-const LAKE_FOG_CORNERS = GROUND_HEX_CORNERS.map(
+const GROUND_FOG_CORNERS = GROUND_HEX_CORNERS.map(
   ([x, z]) => `vec2(${x.toFixed(8)}, ${z.toFixed(8)})`,
 ).join(", ");
-const LAKE_FOG_STYLES = FOG_MIX.map(
+const GROUND_FOG_STYLES = FOG_MIX.map(
   (fog, index) =>
     `vec2(${fog.toFixed(2)}, ${FOG_SATURATION[index].toFixed(2)})`,
 ).join(", ");
-// Lake edge weights use only the two shared corners. Connected reservoirs get
+// Ground edge weights use only the two shared corners. Connected reservoirs get
 // their height from the transform, and raised headwaters shape only dry channels.
 // Ocean shore masks follow world-axis ring order around the instance origin.
 const vertex = (hasOcean: boolean, high = false) => `#version 300 es
@@ -156,29 +156,30 @@ flat out vec4 vMaterial;
 out vec3 vSurfacePosition;
 ${hasOcean || high ? "out vec2 vLocal;\n" : ""}
 ${high ? "out vec2 vTailwater;\n" + RIVER_CURRENT_VERTEX : ""}
-const vec2 lakeCorners[6] = vec2[6](${LAKE_FOG_CORNERS});
-const vec2 fogStyles[4] = vec2[4](${LAKE_FOG_STYLES});
-vec2 lakeCornerStyle(uint samples, int corner) {
+const vec2 groundCorners[6] = vec2[6](${GROUND_FOG_CORNERS});
+const vec2 fogStyles[4] = vec2[4](${GROUND_FOG_STYLES});
+vec2 groundCornerStyle(uint samples, int corner) {
   float level = float((samples >> uint(corner * 4)) & 15u) / 5.0;
   int lower = int(level);
   return mix(fogStyles[lower], fogStyles[min(3, lower + 1)], fract(level));
 }
 float crossGround(vec2 a, vec2 b) { return a.x * b.y - a.y * b.x; }
-vec2 lakeFogStyle(vec2 local, uint samples, vec2 center) {
+vec2 cornerFogStyle(vec2 local, uint samples, vec2 center) {
   if (dot(local, local) < 1e-8) return center;
   float diagonal = abs(local.x) * 0.577350269;
   int a = local.x >= 0.0
     ? (local.y <= -diagonal ? 0 : local.y < diagonal ? 1 : 2)
     : (local.y >= diagonal ? 3 : local.y > -diagonal ? 4 : 5);
   int b = (a + 1) % 6;
-  vec2 p = lakeCorners[a], q = lakeCorners[b];
+  vec2 p = groundCorners[a], q = groundCorners[b];
   vec2 weights = vec2(crossGround(local, q), crossGround(p, local)) / crossGround(p, q);
   return center * (1.0 - weights.x - weights.y)
-    + lakeCornerStyle(samples, a) * weights.x
-    + lakeCornerStyle(samples, b) * weights.y;
+    + groundCornerStyle(samples, a) * weights.x
+    + groundCornerStyle(samples, b) * weights.y;
 }
 void main() {
-  vec4 world = aTransform * vec4(aPosition, 1.0);
+  // The affine matrix's last row carries the part offset for fog only.
+  vec4 world = vec4((aTransform * vec4(aPosition, 1.0)).xyz, 1.0);
   bool reservoir = aMaterial.z == ${RESERVOIR_WATER_MATERIAL}.0;
   bool river = aMaterial.z == ${RIVER_WATER_MATERIAL}.0 || reservoir;
   bool fixedWaterHeight = aMaterial.z == ${RIVER_WATER_MATERIAL}.0 && aMaterial.x == ${RIVER_FIXED_HEIGHT}.0;
@@ -250,8 +251,11 @@ ${
 ${high ? "    tint *= mix(0.77, 1.0, smoothstep(0.31, 0.60, aColor.g));\n" : ""}    vColor = mix(aColor.rgb, tint, dry * mix(0.63, 0.83, parched));
   }
   vStyle = aStyle;
-  if (river && aMaterial.w > 0.0)
-    vStyle.xw = lakeFogStyle(aPosition.xz, uint(aMaterial.w) - 1u, aStyle.xw);
+  if (aStyle.z < 0.0) {
+    vec2 tileLocal = aPosition.xz + vec2(aTransform[0].w, aTransform[2].w);
+    vStyle.xw = cornerFogStyle(tileLocal, uint(-aStyle.z) - 1u, aStyle.xw);
+    vStyle.z = 0.0;
+  }
   vMaterial = aMaterial;
 ${high ? "  if (aColor.a > 1.0) vMaterial.z = aColor.a;\n" : ""}  if (reservoir) vMaterial.xy = vec2(0.0, 1.0);
   if (aMaterial.z == ${RIVER_WATER_MATERIAL}.0) {
@@ -1439,7 +1443,7 @@ export class MapRenderer {
         previous.onPlayerGrid !== next.onPlayerGrid ||
         previous.motionKey !== next.motionKey ||
         previous.shore !== next.shore ||
-        previous.lakeFog !== next.lakeFog ||
+        previous.cornerFog !== next.cornerFog ||
         previous.riverCurrent !== next.riverCurrent ||
         previous.spillwayActive !== next.spillwayActive ||
         previous.wildfire !== next.wildfire
@@ -1713,7 +1717,13 @@ export class MapRenderer {
     pose[14] = instance.position[2] + (part.position?.[2] ?? 0) + shiftZ;
     pose[16] = FOG_MIX[instance.fog];
     pose[17] = alpha;
-    pose[18] = glow;
+    // Terrain has no glow. Negative values carry six packed corner samples
+    // without widening the instance buffer or displacing frost/shore masks.
+    if (instance.cornerFog && part.position) {
+      pose[3] = part.position[0];
+      pose[11] = part.position[2];
+    }
+    pose[18] = instance.cornerFog ? -instance.cornerFog : glow;
     const facility =
       part.material === "facility-surface" ||
       part.material === "facility-window";
@@ -1786,12 +1796,12 @@ export class MapRenderer {
                                       : 0;
     if (part.material === "contact-shadow") pose[22] = CONTACT_SHADOW_MATERIAL;
     if (cityAvenue) pose[22] = CITY_AVENUE_MATERIAL;
-    // Water reuses the frost slot for shoreline or fog data.
+    // Water reuses the frost slot for shoreline data.
     pose[23] =
       pose[22] === OCEAN_WATER_MATERIAL
         ? (instance.shore ?? 0)
         : isRiverWater(part.material) || sharedReservoir
-          ? (instance.lakeFog ?? 0)
+          ? 0
           : instance.frost &&
               pose[22] !== 1 &&
               pose[22] !== 2 &&
