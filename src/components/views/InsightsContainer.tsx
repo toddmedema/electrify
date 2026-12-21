@@ -1,3 +1,4 @@
+import { currencyOverride } from "../../helpers/DisplayCurrency";
 import { delta as uiDelta, insightsChartExpanded } from "../../reducers/UI";
 import { selectPresentedTutorialStep } from "../../reducers/Tutorial";
 import { connectToStore } from "../base/ConnectToStore";
@@ -19,6 +20,7 @@ const mapStateToProps = (state: AppStateType): StateProps => {
     evidenceRunId: state.ui.evidenceRunId,
     activeCard: state.card.name,
     game: state.game,
+    systemCurrency: currencyOverride(state.settings?.displayCurrency),
     live: true,
     selectedFacilityId: state.ui.selectedFacilityId,
     facilityDragActive: state.ui.facilityDragActive,

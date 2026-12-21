@@ -1,3 +1,4 @@
+import { useMoney } from "../base/CurrencyContext";
 import * as React from "react";
 import type {
   TutorialStepPresentation,
@@ -234,6 +235,13 @@ export const chapterPrompts: Record<
       <TutorialPrompt text="This year is forecast to lose money because expenses exceed revenue. Compare Revenue and Expenses." />
     ),
   },
+  "finances.currency": {
+    target: '[aria-label="Yearly profit comparison"]',
+    action: "Display currency",
+    content: (
+      <TutorialPrompt text="You can change Display currency in Settings. Choose Scenario for local prices or System for your device’s currency." />
+    ),
+  },
   "finances.expandChart": {
     target: '.insightsTrack[data-layer="cash"] .insightsExpandChart',
     action: "Expand the chart full screen",
@@ -260,12 +268,7 @@ export const chapterPrompts: Record<
   "finances.raiseRate": {
     target: "#rateSlider",
     action: "Raise the electricity rate",
-    content: (
-      <TutorialPrompt
-        text="Set the rate to at least 5¢ per kWh to help cover costs."
-        controllerText="Move right on the rate slider to reach at least 5¢ per kWh and help cover costs."
-      />
-    ),
+    content: <RatePrompt cents={5} />,
   },
   "finances.earnProfit": {
     controllerFocusTarget: FAST_CLOCK,
@@ -293,12 +296,7 @@ export const chapterPrompts: Record<
   "pricing.lowerRate": {
     target: "#rateSlider",
     action: "Set a rate below the market price",
-    content: (
-      <TutorialPrompt
-        text="Set a rate of 6¢ per kWh or less. You still need to cover costs."
-        controllerText="Move left on the rate slider to reach 6¢ per kWh or less. Make sure you can still cover costs."
-      />
-    ),
+    content: <RatePrompt cents={6} />,
   },
   "pricing.findGrowth": {
     target: "#chartInsightsCustomers",
@@ -457,3 +455,18 @@ export const chapterCompletion: Readonly<Partial<Record<number, string>>> = {
   5: "You spotted a shortage and built in time to cover it.",
   112: "You put a regional power trade to work. Use Trade to track delivery and check end dates.",
 };
+
+function RatePrompt({ cents }: { cents: 5 | 6 }) {
+  const rate = useMoney().formatRateCompact(cents / 100);
+  return cents === 5 ? (
+    <TutorialPrompt
+      text={`Set the rate to at least ${rate} per kWh to help cover costs.`}
+      controllerText={`Move right on the rate slider to reach at least ${rate} per kWh and help cover costs.`}
+    />
+  ) : (
+    <TutorialPrompt
+      text={`Set a rate of ${rate} per kWh or less. You still need to cover costs.`}
+      controllerText={`Move left on the rate slider to reach ${rate} per kWh or less. Make sure you can still cover costs.`}
+    />
+  );
+}

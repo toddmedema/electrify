@@ -194,6 +194,8 @@ describe("ending a scenario from inside the reducer", () => {
       concept: "money",
       label: `lifetime rate · ${state.startingYear} dollars`,
       value: "9.9¢/kWh",
+      dollars: expect.any(Number),
+      rateYear: state.startingYear,
     });
   });
 

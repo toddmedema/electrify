@@ -1,3 +1,4 @@
+import { currencyOverride } from "../../helpers/DisplayCurrency";
 import { connect } from "react-redux";
 import { MONTH_NAMES } from "../../Constants";
 import type { AppStateType } from "../../Types";
@@ -8,7 +9,7 @@ import TutorialPrompt from "./TutorialPrompt";
 
 export default connect(
   (
-    { game }: AppStateType,
+    { game, settings }: AppStateType,
     { lesson }: { lesson: "finances" | "forecasting" },
   ) => {
     if (lesson === "finances") {
@@ -19,7 +20,8 @@ export default connect(
         return { text: "Compare the closed month with its opening forecast." };
 
       const { formatForecastMoney, formatMoneyConcise } = currencyFormatters(
-        currencyForLocation(game.location, game.startingYear),
+        currencyOverride(settings?.displayCurrency) ??
+          currencyForLocation(game.location, game.startingYear),
       );
       const month = MONTH_NAMES[closed.month - 1];
       const opening = game.tutorialFinanceOpeningProfit;

@@ -1,3 +1,5 @@
+import { currencyForLocation } from "../../helpers/Currency";
+import { useCurrency } from "./CurrencyContext";
 import { HeaderTools, type HeaderToolsProps } from "./Navigation";
 import { currentTick } from "../../helpers/GameSelectors";
 import { topBarForecastEndMinute } from "../../helpers/Projection";
@@ -138,7 +140,10 @@ export default function MissionSummary({
   /** The actionable grid status already owns this supply forecast warning. */
   gridSupplyRiskVisible?: boolean;
 }) {
-  const mission = getMissionStatus(game);
+  const currency = useCurrency(
+    currencyForLocation(game.location, game.startingYear),
+  );
+  const mission = getMissionStatus(game, currency);
   const goal = eventsOnly ? undefined : mission.headline;
   const goalId = React.useId();
   const calculatedRisk = useMissionRisk(game, mission, upcoming, !eventsOnly);

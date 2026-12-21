@@ -46,6 +46,7 @@ function renderSettings(overrides: Partial<Props> = {}) {
     onAudioChange: () => undefined,
     onMusicVolumeChange: () => undefined,
     onSoundEffectsVolumeChange: () => undefined,
+    onDisplayCurrencyChange: () => undefined,
     onUnitsChange: () => undefined,
     onHighQualityGraphicsChange: () => undefined,
     onReduceMotionChange: () => undefined,
