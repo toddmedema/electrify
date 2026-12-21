@@ -322,7 +322,7 @@ html .gameNotification.MuiSnackbar-root.MuiSnackbar-anchorOriginTopCenter {
   html:has(.gameWorkspace[data-desktop-map="true"]) .gameNotification {
     pointer-events: none;
 
-    :is(button, a) {
+    :is(button, a, label.notificationLink) {
       pointer-events: auto;
     }
   }
