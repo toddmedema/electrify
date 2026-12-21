@@ -32,7 +32,7 @@ function productionCompression(
           sharedModules: {
             type: /^javascript\//,
             minChunks: 2,
-            minSize: 4000,
+            minSize: 1000,
             reuseExistingChunk: true,
           },
           // The journal, game and co-op workers all read the same catalog.
@@ -40,6 +40,13 @@ function productionCompression(
           achievementCatalog: {
             test: /[\\/]src[\\/]achievements[\\/]AchievementCatalog\.json$/,
             name: "achievement-catalog",
+            minSize: 0,
+            enforce: true,
+          },
+          // Otherwise each of eight lazy regional model bundles embeds this helper.
+          landmarkModel: {
+            test: /[\\/]territory-3d[\\/]LandmarkModel\.ts$/,
+            name: "landmark-model",
             minSize: 0,
             enforce: true,
           },
