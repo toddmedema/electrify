@@ -22,7 +22,15 @@ import type { CoopSelectionType } from "../../Types";
 import ScreenPage from "../base/ScreenPage";
 import { SetupHeaderActions } from "../base/CoopBrowseBar";
 import { rememberSetup } from "../../multiplayer/SetupPreferences";
-import CustomGame from "./CustomGame";
+import CustomGameLoader, { CustomGameForm, Props } from "./CustomGame";
+import * as utilityData from "../../data/DataCenterCustomers";
+import { loadDataCenterCustomerSources } from "../../testing/SimData";
+
+function CustomGame(props: Props) {
+  return (
+    <CustomGameForm {...props} sources={loadDataCenterCustomerSources()} />
+  );
+}
 
 jest.mock("../../OfflineWeatherData", () => ({
   prefetchLocationWeather: jest.fn(() => Promise.resolve()),
@@ -716,7 +724,7 @@ it("re-quotes starting cash when the starting year changes", () => {
   fireEvent.click(screen.getByRole("button", { name: /^Start$/ }));
 
   const inflation = getFuelEscalation(2080) / getFuelEscalation(2020);
-  const expectedCash = Number((500000000 * inflation).toPrecision(2));
+  const expectedCash = Number((384_194 * 500 * inflation).toPrecision(2));
   expect(onStart).toHaveBeenCalledWith(
     expect.objectContaining({ startingYear: 2080, cash: expectedCash }),
   );
@@ -769,7 +777,7 @@ it("quotes electricity rates at the prices of a historical starting year", () =>
 });
 
 it.each(["solo", "local", "online"])(
-  "sizes a new %s grid with regional customers despite an old setup count",
+  "sizes a new %s grid with local customers despite an old setup count",
   (mode) => {
     jest.useFakeTimers();
     const local = mode === "local";
@@ -799,12 +807,46 @@ it.each(["solo", "local", "online"])(
         onStart={jest.fn()}
       />,
     );
-    expect(answerFleet().scenario.startingCustomers).toBe(1_000_000);
+    expect(answerFleet().scenario).toMatchObject({
+      startingCustomers: 384_194,
+      cash: 76_838_800,
+    });
     expect(
       screen.queryByLabelText("Starting customers"),
     ).not.toBeInTheDocument();
   },
 );
+
+it("waits for customer data and sizes only once if the download fails", async () => {
+  jest.useFakeTimers();
+  const load = jest
+    .spyOn(utilityData, "initDataCenterCustomers")
+    .mockRejectedValueOnce(new Error("offline"));
+  try {
+    render(
+      <CustomGameLoader
+        game={createGame({ scenarioId: 100 })}
+        scenario={{
+          ...SIZED,
+          startingFleetSource: "regional",
+          startingCustomers: 123456,
+        }}
+        onBack={jest.fn()}
+        onDelta={jest.fn()}
+        onStart={jest.fn()}
+      />,
+    );
+    expect(fleetWorker.postMessage).not.toHaveBeenCalled();
+    await screen.findByRole("combobox", { name: "Starting cash" });
+    expect(answerFleet().scenario).toMatchObject({
+      startingCustomers: 1_000_000,
+      cash: 200_000_000,
+    });
+    expect(fleetWorker.postMessage).toHaveBeenCalledTimes(1);
+  } finally {
+    load.mockRestore();
+  }
+});
 
 it("sizes a starting grid for the setup it opens with", () => {
   jest.useFakeTimers();
@@ -849,7 +891,7 @@ it("sizes a starting grid for the setup it opens with", () => {
     scenario: expect.objectContaining({
       locationId: DEFAULT_CUSTOM_SCENARIO.locationId,
       startingYear: 2020,
-      startingCustomers: 1_000_000,
+      startingCustomers: 384_194,
     }),
   });
 
@@ -922,7 +964,7 @@ it("only shares a custom setup once the starting grid has settled", async () => 
     ),
   );
 
-  // The customers slider is hidden in co-op, so change the era to re-settle the grid.
+  // Changing the era triggers a new fleet request.
   fireEvent.mouseDown(screen.getByRole("combobox", { name: "Starting year" }));
   fireEvent.click(screen.getByRole("option", { name: "2030" }));
   expect(onScenarioChange).toHaveBeenLastCalledWith(undefined, true);
@@ -1266,7 +1308,7 @@ it("offers researched Hydro maxima below 100MW and rejects oversized starting fl
   expect(screen.getByRole("button", { name: /^Start$/ })).toBeDisabled();
 });
 
-it("updates currency and regional customers when switching cities", () => {
+it("updates currency, customers and cash when switching cities", () => {
   const onStart = jest.fn();
   const location = {
     ...LOCATIONS.SF,
@@ -1290,7 +1332,10 @@ it("updates currency and regional customers when switching cities", () => {
   );
   fireEvent.click(screen.getByRole("button", { name: /^Start$/ }));
   expect(onStart).toHaveBeenLastCalledWith(
-    expect.objectContaining({ startingCustomers: 900_000 }),
+    expect.objectContaining({
+      startingCustomers: 2_400_000,
+      cash: 480_000_000,
+    }),
   );
   expect(setupCombobox("Starting cash")).toHaveTextContent(/^€/);
   fireEvent.mouseDown(setupCombobox("Carbon fee"));
@@ -1304,7 +1349,7 @@ it("updates currency and regional customers when switching cities", () => {
   expect(setupCombobox("Starting cash")).toHaveTextContent(/^\$/);
   fireEvent.click(screen.getByRole("button", { name: /^Start$/ }));
   expect(onStart).toHaveBeenLastCalledWith(
-    expect.objectContaining({ startingCustomers: 1_000_000 }),
+    expect.objectContaining({ startingCustomers: 309_839, cash: 61_967_800 }),
   );
 });
 

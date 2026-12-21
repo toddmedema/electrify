@@ -149,6 +149,7 @@
       "note": "More than 2.4 million homes and businesses in the supplier's London network; not every Greater London account."
     },
     "Dublin": {
+      "national": true,
       "customers": 2400000,
       "serviceArea": "ESB Networks, Republic of Ireland",
       "sourceLabel": "ESB Networks: Our people",
@@ -618,6 +619,7 @@
       "note": "About 16,000 QEC electricity customers in 25 Nunavut communities; territory-wide, not Iqaluit alone."
     },
     "MexicoCity": {
+      "national": true,
       "customers": 49016942,
       "serviceArea": "CFE Suministro Basico, Mexico nationwide",
       "sourceLabel": "CFE Informe Anual, 2024",
@@ -628,6 +630,7 @@
       "note": "CFE basic-supply customers and sales across Mexico in 2024; nationwide, not Mexico City alone."
     },
     "Guadalajara": {
+      "national": true,
       "customers": 49016942,
       "serviceArea": "CFE Suministro Basico, Mexico nationwide",
       "sourceLabel": "CFE Informe Anual, 2024",
@@ -638,6 +641,7 @@
       "note": "CFE basic-supply customers and sales across Mexico in 2024; nationwide, not Guadalajara alone."
     },
     "Monterrey": {
+      "national": true,
       "customers": 49016942,
       "serviceArea": "CFE Suministro Basico, Mexico nationwide",
       "sourceLabel": "CFE Informe Anual, 2024",
@@ -648,6 +652,7 @@
       "note": "CFE basic-supply customers and sales across Mexico in 2024; nationwide, not Monterrey alone."
     },
     "Tijuana": {
+      "national": true,
       "customers": 49016942,
       "serviceArea": "CFE Suministro Basico, Mexico nationwide",
       "sourceLabel": "CFE Informe Anual, 2024",
@@ -658,6 +663,7 @@
       "note": "CFE basic-supply customers and sales across Mexico in 2024; nationwide, not Tijuana alone."
     },
     "Cancun": {
+      "national": true,
       "customers": 49016942,
       "serviceArea": "CFE Suministro Basico, Mexico nationwide",
       "sourceLabel": "CFE Informe Anual, 2024",
@@ -678,6 +684,7 @@
       "note": "Edesur billed contracts in April 2025 and billed energy for the year to April 2025; excludes Edeeste's eastern Santo Domingo."
     },
     "Kingston": {
+      "national": true,
       "customers": 709963,
       "serviceArea": "Jamaica Public Service, Jamaica",
       "sourceLabel": "JPS annual report, 2025",
@@ -688,6 +695,7 @@
       "note": "JPS customers and energy sales across Jamaica in 2025; nationwide, not Kingston alone."
     },
     "Bridgetown": {
+      "national": true,
       "customers": 135000,
       "serviceArea": "Barbados Light & Power, Barbados",
       "sourceLabel": "Emera annual MD&A, 2024",
@@ -716,6 +724,7 @@
       "note": "CAESS customers and energy sales in 2024; excludes Delsur, which serves southern San Salvador."
     },
     "Tegucigalpa": {
+      "national": true,
       "customers": 2059094,
       "serviceArea": "ENEE, Honduras",
       "sourceLabel": "CEPAL SICA electricity statistics, 2024",
@@ -726,6 +735,7 @@
       "note": "ENEE customers and energy sales across Honduras in 2024; nationwide, not Tegucigalpa alone."
     },
     "Managua": {
+      "national": true,
       "customers": 1387400,
       "serviceArea": "Disnorte-Dissur, Nicaragua",
       "sourceLabel": "CEPAL SICA electricity statistics, 2024",
@@ -851,6 +861,7 @@
       "note": "About 610,000 active UTE services in Montevideo at Dec 2024 (published in thousands); UTE serves all of Uruguay."
     },
     "Asuncion": {
+      "national": true,
       "customers": 1800000,
       "serviceArea": "ANDE, Paraguay",
       "sourceLabel": "ANDE Memoria Anual 2025",
@@ -920,6 +931,7 @@
       "note": "About 3.1 million Equatorial Para consumers at end of 2025 (published in thousands), statewide, not Belem alone."
     },
     "Georgetown": {
+      "national": true,
       "customers": 227000,
       "serviceArea": "Guyana Power and Light, Guyana national grid",
       "sourceLabel": "Guyana Department of Public Information, Apr 2024",
@@ -1021,6 +1033,7 @@
       "note": "About 1.15 million Unareti POD and 11,313 GWh/yr across Milan, Rozzano and Brescia; not Milan alone."
     },
     "Naples": {
+      "national": true,
       "customers": 31849004,
       "serviceArea": "e-distribuzione (Enel), Italy",
       "sourceLabel": "e-distribuzione output report, 2024",
@@ -1032,6 +1045,7 @@
       "note": "e-distribuzione users and energy distributed nationwide in 2024, not Naples alone."
     },
     "Palermo": {
+      "national": true,
       "customers": 31849004,
       "serviceArea": "e-distribuzione (Enel), Italy",
       "sourceLabel": "e-distribuzione output report, 2024",
@@ -1240,6 +1254,7 @@
       "note": "Network users and electricity delivered in the Belgrade distribution area (DP Beograd) in 2025."
     },
     "Zagreb": {
+      "national": true,
       "customers": 2575510,
       "serviceArea": "HEP ODS, Croatia",
       "sourceLabel": "HEP ODS security of supply report, 2024",
@@ -1248,6 +1263,7 @@
       "note": "Billing metering points on Croatia's national distribution network in 2024; nationwide, not Zagreb alone."
     },
     "Athens": {
+      "national": true,
       "customers": 7674171,
       "serviceArea": "HEDNO, Greece",
       "sourceLabel": "HEDNO company profile, 2025",
@@ -1258,6 +1274,7 @@
       "note": "HEDNO medium- and low-voltage customers and energy consumed in 2025; nationwide, not Athens alone."
     },
     "Riga": {
+      "national": true,
       "customers": 774000,
       "serviceArea": "Sadales tikls, Latvia",
       "sourceLabel": "Sadales tikls annual report, 2025",
@@ -1268,6 +1285,7 @@
       "note": "About 774,000 distribution system users and electricity distributed in 2025; covers 99% of Latvia, not Riga alone."
     },
     "Vilnius": {
+      "national": true,
       "customers": 1894000,
       "serviceArea": "ESO (Energijos skirstymo operatorius), Lithuania",
       "sourceLabel": "ESO annual report, 2025",
@@ -1278,6 +1296,7 @@
       "note": "ESO electricity customers at end of 2025 and electricity distributed; nationwide, not Vilnius alone."
     },
     "Tallinn": {
+      "national": true,
       "customers": 533000,
       "serviceArea": "Elektrilevi, Estonia",
       "sourceLabel": "Elektrilevi annual report, 2025",
@@ -1308,6 +1327,7 @@
       "note": "Alexandria DISCOM MV/LV subscribers (reported in thousands) at June 2023 and energy sold in FY2022/23."
     },
     "Tunis": {
+      "national": true,
       "customers": 4582694,
       "serviceArea": "STEG, Tunisia nationwide",
       "sourceLabel": "STEG en chiffres, 2024",
@@ -1356,6 +1376,7 @@
       "note": "ECG active customers at Q3 2025; covers all of southern Ghana, not Accra alone; excludes 646,510 inactive accounts."
     },
     "Abidjan": {
+      "national": true,
       "customers": 5282283,
       "serviceArea": "CIE, Cote d'Ivoire nationwide",
       "sourceLabel": "CIE annual report, 2025",
@@ -1366,6 +1387,7 @@
       "note": "CIE LV and HV customers at end-2025 and national energy sales; nationwide, not Abidjan alone; excludes exports."
     },
     "Dakar": {
+      "national": true,
       "customers": 2410431,
       "serviceArea": "SENELEC, Senegal nationwide",
       "sourceLabel": "SENELEC annual report, 2023",
@@ -1376,6 +1398,7 @@
       "note": "SENELEC LV, MV and HV customers and retail sales in 2023; nationwide, not Dakar alone; excludes exports to NAWEC."
     },
     "Bamako": {
+      "national": true,
       "customers": 714358,
       "serviceArea": "Energie du Mali (EDM-SA), Mali nationwide",
       "sourceLabel": "EDM-SA website key figures, 2021",
@@ -1384,6 +1407,7 @@
       "note": "EDM-SA electricity subscribers at 30 June 2021; nationwide grid, not Bamako alone."
     },
     "Ouagadougou": {
+      "national": true,
       "customers": 1041462,
       "serviceArea": "SONABEL, Burkina Faso nationwide",
       "sourceLabel": "ARSE activity report, 2024",
@@ -1392,6 +1416,7 @@
       "note": "SONABEL subscribers at end-2023, implied by the regulator's 2024 projection; nationwide, not Ouagadougou alone."
     },
     "Niamey": {
+      "national": true,
       "customers": 768000,
       "serviceArea": "NIGELEC, Niger nationwide",
       "sourceLabel": "NIGELEC website",
@@ -1427,6 +1452,7 @@
       "note": "Kenya Power customers and sales in its Coast region, FY to June 2025; whole coast, not Mombasa alone, and excludes REP accounts."
     },
     "Kampala": {
+      "national": true,
       "customers": 2487346,
       "serviceArea": "UEDCL, Uganda national grid",
       "sourceLabel": "UEDCL annual report, 2025",
@@ -1443,6 +1469,7 @@
       "note": "EUCL grid electricity customers recorded by its Kigali branch in 2023; excludes off-grid solar households."
     },
     "DarEsSalaam": {
+      "national": true,
       "customers": 4982259,
       "serviceArea": "TANESCO, mainland Tanzania",
       "sourceLabel": "EWURA electricity sub-sector performance report, FY2023/24",
@@ -1451,6 +1478,7 @@
       "note": "Distribution-network customers nationwide at June 2024, 99.5% of them TANESCO's; not Dar es Salaam alone."
     },
     "Lusaka": {
+      "national": true,
       "customers": 1438153,
       "serviceArea": "ZESCO, Zambia",
       "sourceLabel": "ZESCO integrated report, 2025",
@@ -1467,6 +1495,7 @@
       "note": "EDM's estimated end-2024 customer count for Maputo City; excludes Matola and the rest of Maputo province."
     },
     "Gaborone": {
+      "national": true,
       "customers": 593686,
       "serviceArea": "Botswana Power Corporation, Botswana",
       "sourceLabel": "BPC integrated report, 2024",
@@ -1493,6 +1522,7 @@
       "note": "Consumer units eThekwini Municipality supplied with electricity, June 2023; excludes areas Eskom supplies directly."
     },
     "PortLouis": {
+      "national": true,
       "customers": 525388,
       "serviceArea": "Central Electricity Board, Mauritius",
       "sourceLabel": "CEB annual report, 2023/24",
@@ -1525,6 +1555,7 @@
       "note": "ADDC electricity customers in 2023; excludes Al Ain Distribution Company's 163,241 customers."
     },
     "Doha": {
+      "national": true,
       "customers": 504685,
       "serviceArea": "KAHRAMAA, Qatar",
       "sourceLabel": "KAHRAMAA annual statistics report, 2023",
@@ -1549,6 +1580,7 @@
       "note": "SEC Western region subscribers (Makkah, Madinah and other western provinces), not Jeddah alone."
     },
     "Manama": {
+      "national": true,
       "customers": 464684,
       "serviceArea": "Electricity and Water Authority (EWA), Bahrain",
       "sourceLabel": "EWA statistical book, 2022",
@@ -1577,6 +1609,7 @@
       "note": "JEPCO subscribers across its central Jordan concession area, not Amman alone."
     },
     "TelAviv": {
+      "national": true,
       "customers": 3000000,
       "serviceArea": "Israel Electric Corporation (IEC), Israel",
       "sourceLabel": "State Comptroller report on IEC, 2024",
@@ -1585,6 +1618,7 @@
       "note": "About 3 million IEC customers nationwide, not Tel Aviv alone; some now buy energy from private suppliers."
     },
     "Jerusalem": {
+      "national": true,
       "customers": 3000000,
       "serviceArea": "Israel Electric Corporation (IEC), Israel",
       "sourceLabel": "State Comptroller report on IEC, 2024",
@@ -1593,6 +1627,7 @@
       "note": "About 3 million IEC customers nationwide; East Jerusalem is mostly served by JDECO, which is excluded."
     },
     "Baku": {
+      "national": true,
       "customers": 3171830,
       "serviceArea": "Azerishiq, Azerbaijan",
       "sourceLabel": "Azerbaijan Energy Regulatory Agency consumer data, 2026",
@@ -1601,6 +1636,7 @@
       "note": "Residential plus non-residential electricity consumers nationwide as of June 2026, not Baku alone."
     },
     "Tashkent": {
+      "national": true,
       "customers": 8301831,
       "serviceArea": "Regional Electric Networks (RENE), Uzbekistan",
       "sourceLabel": "Regional Electric Networks company page, 2025",

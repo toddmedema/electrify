@@ -85,10 +85,10 @@ are rounded to the two significant digits the game builds them at. A shortfall t
 the blend can cover is made up with one firm gas, steam, coal or oil plant of the era.
 
 The regional fleet is sized at the hardest difficulty and the setup's seed, so every easier
-difficulty is covered too. Changing the location, starting year or customer count triggers a new
+difficulty is covered too. Changing the location or starting year triggers a new
 calibration. Adding or removing a plant switches to a manual fleet. It keeps the player's plant
 choices when the location or year changes, and flags any that the new grid cannot support.
-Changing the customer count scales manual generators with demand. **Use regional fleet** restores
+Moving to a different utility scales manual generators with its account count. **Use regional fleet** restores
 automatic sizing. The Year 1 outlook forecasts the fleet that will be played.
 
 ## Existing data centers and growth

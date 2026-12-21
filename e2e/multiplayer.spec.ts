@@ -2525,10 +2525,11 @@ for (const width of [1280, 360]) {
           (node) => node.getBoundingClientRect().right - window.innerWidth,
         ),
       ).toBeLessThanOrEqual(1);
-      // Co-op hides the fiddly numbers; the rows must carry the attribute and
-      // actually drop out of the layout, not just keep it. Match on DOM text, since
-      // a hidden row's role name no longer computes from its contents.
-      for (const label of [/^Customers/, /^Cash/, /^Seed/]) {
+      await expect(
+        page.locator("#gameSetupTable tr").filter({ hasText: /^Customers/ }),
+      ).toHaveCount(0);
+      // Cash and seed are still solo controls. Both rows stay hidden in co-op.
+      for (const label of [/^Cash/, /^Seed/]) {
         const row = page
           .locator("#gameSetupTable tr")
           .filter({ hasText: label });
@@ -2557,7 +2558,14 @@ for (const width of [1280, 360]) {
       .click();
     await expect(status).toHaveText(`Custom game on ${nextDifficulty}`);
     await campaign.start();
-    expect((await campaign.fixture.checkpoint())?.spec.scenarioId).toBe(999);
+    expect((await campaign.fixture.checkpoint())?.spec).toMatchObject({
+      scenarioId: 999,
+      customScenario: {
+        locationId: "SF",
+        startingCustomers: 384_194,
+        cash: 76_838_800,
+      },
+    });
     expect(campaign.errors).toEqual([]);
   });
 }

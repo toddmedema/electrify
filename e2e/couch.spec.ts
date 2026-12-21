@@ -336,11 +336,12 @@ test("TV controllers join, pick separate logos and start in a different region",
   expect([first.date.minute, second.date.minute]).toEqual([0, 0]);
   const firstDay = getTimeFromTimeline(first.date.minute, first.timeline);
   const secondDay = getTimeFromTimeline(second.date.minute, second.timeline);
-  expect(world.spec.customScenario?.cash).toBe(200_000_000);
+  expect(world.spec.customScenario?.startingCustomers).toBe(430_000);
+  expect(world.spec.customScenario?.cash).toBe(86_000_000);
   // Each territory's facilities run during pre-roll, so balances can differ at
   // minute zero even when both companies received the same opening cash.
   expect(world.grids.map((grid) => grid.customScenario?.cash)).toEqual([
-    200_000_000, 200_000_000,
+    86_000_000, 86_000_000,
   ]);
   expect(firstDay?.cash).toBeGreaterThan(0);
   expect(secondDay?.cash).toBeGreaterThan(0);

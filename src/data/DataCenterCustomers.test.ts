@@ -59,6 +59,20 @@ describe("data-center customer source boundaries", () => {
   );
 });
 
+test("Tijuana uses the North American example instead of Mexico's national utility", () => {
+  expect(
+    getDataCenterCustomerProfile({
+      ...LOCATIONS.PIT,
+      id: "Tijuana",
+      region: "North America",
+    }),
+  ).toMatchObject({
+    basis: "reference-utility",
+    customers: 615768,
+    annualMWh: 12743605,
+  });
+});
+
 test("Las Vegas uses its own utility instead of the North America example", () => {
   expect(
     getDataCenterCustomerProfile({
@@ -91,19 +105,35 @@ test("every catalog location has a well-formed customer profile", () => {
   }: {
     cities: Record<string, LocationType & { region: string }>;
   } = require("../../public/data/weather/index.json");
-  const profiles = Object.values(cities).map((city) =>
-    getDataCenterCustomerProfile(city),
-  );
+  const sources = loadDataCenterCustomerSources();
+  const profiles = Object.values(cities).map((city) => {
+    const profile = getDataCenterCustomerProfile(city);
+    const source = sources[city.id];
+    expect(profile).toMatchObject(
+      source && !source.national
+        ? { ...source, basis: "local-utility" }
+        : { basis: "reference-utility" },
+    );
+    return profile;
+  });
   profiles.forEach((profile) => {
     expect(Number.isInteger(profile.customers)).toBe(true);
     expect(profile.customers).toBeGreaterThan(0);
     expect(profile.sourceUrl).toMatch(/^https?:\/\//);
     expect(profile.serviceArea).not.toMatch(/[^\x20-\x7e]|\.$/);
   });
-  const local = profiles.filter(({ basis }) => basis === "local-utility");
-  expect(local.length).toBeGreaterThan(profiles.length / 2);
-  local.forEach(({ note }) => expect(note.length).toBeLessThanOrEqual(140));
-  local
+  // Measure research coverage independently of which territories qualify for play.
+  const researched = Object.keys(cities)
+    .filter((id) => sources[id])
+    .map((id) => sources[id]);
+  expect(researched.length).toBeGreaterThan(profiles.length / 2);
+  expect(
+    profiles.filter(({ basis }) => basis === "local-utility"),
+  ).toHaveLength(researched.filter((source) => !source.national).length);
+  researched.forEach(({ note }) =>
+    expect(note.length).toBeLessThanOrEqual(140),
+  );
+  researched
     .filter(({ annualMWh }) => annualMWh)
     .forEach(({ annualMWh, customers, energySourceYear }) => {
       expect(energySourceYear).toBeDefined();

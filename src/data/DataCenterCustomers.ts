@@ -2,6 +2,8 @@ import { LocationType } from "../Types";
 
 export interface DataCenterCustomerProfile {
   customers: number;
+  /** A country-wide total retained for attribution, unsuitable for sizing a city. */
+  national?: boolean;
   serviceArea: string;
   sourceLabel: string;
   sourceUrl: string;
@@ -23,8 +25,8 @@ export type DataCenterCustomerSources = Record<
 
 // Published electricity accounts/meters, never population. Rounded source claims
 // ("more than", "approximately") retain their published precision. These are fixed
-// snapshots, not estimates for the user's selected starting year. Only the data-center
-// setup needs them, so they are downloaded from /data rather than bundled. See
+// snapshots, not estimates for the user's selected starting year. Custom games and
+// the data-center explorer share this download. See
 // docs/data-center-customers.md.
 export const DATA_CENTER_CUSTOMERS_URL = "/data/data-center-customers.json";
 
@@ -53,6 +55,7 @@ function isSource(value: unknown): boolean {
   return (
     typeof source === "object" &&
     source !== null &&
+    (source.national === undefined || typeof source.national === "boolean") &&
     Number.isInteger(source.customers) &&
     source.customers! > 0 &&
     ["serviceArea", "sourceLabel", "sourceUrl", "note"].every(
@@ -83,7 +86,8 @@ export function parseDataCenterCustomerSources(
     throw new Error(`invalid data-center customer source ${invalid[0]}`);
   }
   const missing = Object.values(REGION_REFERENCES).find(
-    (id) => !(id in sources),
+    (id) =>
+      !(id in sources) || (sources as DataCenterCustomerSources)[id].national,
   );
   if (missing) {
     throw new Error(`missing regional customer reference ${missing}`);
@@ -119,7 +123,7 @@ export function getDataCenterCustomerProfile(
   sources: DataCenterCustomerSources,
 ): DataCenterCustomerProfile {
   const local = sources[location.id];
-  if (local) return { ...local, basis: "local-utility" };
+  if (local && !local.national) return { ...local, basis: "local-utility" };
   const reference =
     sources[REGION_REFERENCES[location.region || ""] || FALLBACK_REFERENCE];
   return {

@@ -61,6 +61,15 @@ import {
   prepareCustomSetup,
   standardCustomRate,
 } from "../../helpers/CustomSetup";
+import {
+  initDataCenterCustomers,
+  DataCenterCustomerSources,
+} from "../../data/DataCenterCustomers";
+import {
+  customOpening,
+  customCashOptions,
+  rememberedCashTier,
+} from "../../helpers/CustomGameEconomy";
 import { getStartingCustomers } from "../../data/LocationProfiles";
 import { regionalMultiplayerLocations } from "../../data/MultiplayerRegions";
 import { prefetchLocationWeather } from "../../OfflineWeatherData";
@@ -199,7 +208,6 @@ function nearestIndex(options: number[], value: number): number {
   return best;
 }
 
-const STARTING_CASH = [100000000, 200000000, 500000000, 1000000000];
 const FEES_PER_TON = [0, 20, 50, 100];
 const GENERATOR_SIZES_W = [
   100000000, 250000000, 500000000, 1000000000, 2000000000,
@@ -302,7 +310,32 @@ function facilitiesForStartingCustomers(
 }
 
 export default function CustomGame(props: Props): React.JSX.Element {
-  const { game, onBack, onDelta, onStart } = props;
+  const guest = props.coop?.role === "guest";
+  const [sources, setSources] =
+    React.useState<DataCenterCustomerSources | null>();
+  React.useEffect(() => {
+    if (guest) return;
+    let active = true;
+    void initCities();
+    initDataCenterCustomers()
+      .catch(() => null)
+      .then((loaded) => {
+        if (active) setSources(loaded);
+      });
+    return () => {
+      active = false;
+    };
+  }, [guest]);
+  // Resolve once before sizing or sharing a grid. Offline starts without a cached
+  // file retain regional counts. Guests always receive the host's resolved setup.
+  if (!guest && sources === undefined) return <WorkspaceLoading />;
+  return <CustomGameForm {...props} sources={sources ?? null} />;
+}
+
+export function CustomGameForm(
+  props: Props & { sources: DataCenterCustomerSources | null },
+) {
+  const { game, onBack, onDelta, onStart, sources } = props;
   const [utilityLogo, setLogo] = React.useState<GameType["utilityLogo"]>();
   const [utilityColor, setColor] = React.useState<GameType["utilityColor"]>();
   const units = useUnits();
@@ -318,7 +351,12 @@ export default function CustomGame(props: Props): React.JSX.Element {
     const stored = remembered?.scenario ?? props.scenario;
     const setup = prepareCustomSetup({
       ...stored,
-      startingCustomers: getStartingCustomers(getScenarioLocation(stored)),
+      ...customOpening(
+        getScenarioLocation(stored),
+        stored.startingYear,
+        sources,
+        coop ? undefined : rememberedCashTier(stored),
+      ),
     });
     return (local && !remembered) ||
       (!coop && setup.startingFleetSource === "regional")
@@ -458,13 +496,12 @@ export default function CustomGame(props: Props): React.JSX.Element {
   // may be feed, in the money of the year the game starts in. All move with the starting year,
   // which is why changing that year has to re-quote whatever was already chosen rather than
   // leaving a 2020 amount on a 2080 game -- see changeStartingYear below.
-  const cashOptions = React.useMemo(
-    () =>
-      STARTING_CASH.map((cash: number) =>
-        inEraMoney(cash, scenario.startingYear),
-      ),
-    [scenario.startingYear],
+  const cashOptions = customCashOptions(
+    scenario.startingCustomers ??
+      getStartingCustomers(getScenarioLocation(scenario)),
+    scenario.startingYear,
   );
+  const cashTier = coop ? undefined : nearestIndex(cashOptions, scenario.cash);
   const feeOptions = React.useMemo(
     () => FEES_PER_TON.map((f: number) => inEraMoney(f, scenario.startingYear)),
     [scenario.startingYear],
@@ -749,18 +786,15 @@ export default function CustomGame(props: Props): React.JSX.Element {
    * 2080 and leaving seven cents behind would silently hand back a game that cannot be won.
    */
   const changeStartingYear = (startingYear: number) => {
-    const cash = coop ? undefined : nearestIndex(cashOptions, scenario.cash);
     const fee = nearestIndex(feeOptions, scenario.feePerKgCO2e * 1000);
     change({
       startingYear,
-      cash:
-        cash === undefined
-          ? inEraMoney(
-              props.scenario.cash,
-              startingYear,
-              props.scenario.startingYear,
-            )
-          : inEraMoney(STARTING_CASH[cash], startingYear),
+      ...customOpening(
+        getScenarioLocation(scenario),
+        startingYear,
+        sources,
+        cashTier,
+      ),
       dollarsPerkWh: standardCustomRate({ ...scenario, startingYear }),
       feePerKgCO2e: inEraMoney(FEES_PER_TON[fee], startingYear) / 1000,
     });
@@ -821,12 +855,20 @@ export default function CustomGame(props: Props): React.JSX.Element {
   );
   const chooseLocation = (picked: CityType) => {
     if (!isLocationUnavailable) void prefetchLocationWeather(picked);
-    const startingCustomers = getStartingCustomers(picked);
+    const opening = customOpening(
+      picked,
+      scenario.startingYear,
+      sources,
+      cashTier,
+    );
     change({
       locationId: picked.id,
       location: picked,
-      startingCustomers,
-      facilities: facilitiesForStartingCustomers(scenario, startingCustomers),
+      ...opening,
+      facilities: facilitiesForStartingCustomers(
+        scenario,
+        opening.startingCustomers,
+      ),
     });
   };
   // Keep the picker mounted on subsequent edits so controller focus stays put.
