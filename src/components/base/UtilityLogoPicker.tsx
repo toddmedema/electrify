@@ -150,17 +150,11 @@ function Picker<T extends string>({
             options.find((option) => option.id === target.value)?.id ?? null,
           )
         }
-        renderValue={() =>
-          swatch ? (
-            <span className="utilityColorValue">
-              {choice(value)}
-              {name}
-            </span>
-          ) : (
-            choice(value)
-          )
-        }
-        SelectDisplayProps={{ "aria-label": label + ": " + name, title: name }}
+        renderValue={() => choice(value)}
+        SelectDisplayProps={{
+          "aria-label": label + ": " + name,
+          title: swatch ? undefined : name,
+        }}
         MenuProps={{
           slotProps: {
             paper: { sx: { maxHeight: 320 } },

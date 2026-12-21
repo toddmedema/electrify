@@ -6784,22 +6784,6 @@ html[data-touch-input="true"]:not([data-controller-input="true"])
   pointer-events: none;
 }
 
-.utilityLogoPicker .utilityColorValue {
-  color: var(--font-color-primary);
-  display: inline-flex;
-  align-items: center;
-  gap: 4px;
-  .utilityLogoChoice {
-    position: static;
-    width: auto;
-  }
-  .utilityLogoIcon,
-  .utilityColorSwatch {
-    width: 20px;
-    height: 20px;
-  }
-}
-
 .scenarioStartControls .utilityPickers {
   justify-self: center;
 }
