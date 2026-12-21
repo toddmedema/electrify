@@ -125,38 +125,44 @@ it("does not price catalogues while the upgrade review is closed or its clock ad
 });
 
 it("explains unavailable upgrades on hover and focus without opening a review", async () => {
-  const view = show();
-  const retrofit = cloneDeep(view.game);
-  retrofit.facilities[0].upgradeInProgress = {
-    upgrade: "coldWeatherPackage",
-    cost: 1e6,
-    startsMinute: 0,
-    completesMinute: 100,
-  };
-  view.rerender(retrofit);
-  const offer = screen.getByRole("button", { name: "Upgrade capacity" });
-  expect(offer).toHaveAttribute("aria-disabled", "true");
-  expect(
-    screen.queryByText("Finish the existing retrofit first."),
-  ).not.toBeInTheDocument();
-  await userEvent.hover(offer);
-  expect(await screen.findByRole("tooltip")).toHaveTextContent(
-    "Finish the existing retrofit first.",
-  );
-  await userEvent.unhover(offer);
-  await waitFor(() =>
-    expect(screen.queryByRole("tooltip")).not.toBeInTheDocument(),
-  );
+  jest.useFakeTimers();
+  try {
+    const user = userEvent.setup({ advanceTimers: jest.advanceTimersByTime });
+    const view = show();
+    const retrofit = cloneDeep(view.game);
+    retrofit.facilities[0].upgradeInProgress = {
+      upgrade: "coldWeatherPackage",
+      cost: 1e6,
+      startsMinute: 0,
+      completesMinute: 100,
+    };
+    view.rerender(retrofit);
+    const offer = screen.getByRole("button", { name: "Upgrade capacity" });
+    expect(offer).toHaveAttribute("aria-disabled", "true");
+    expect(
+      screen.queryByText("Finish the existing retrofit first."),
+    ).not.toBeInTheDocument();
+    await user.hover(offer);
+    expect(await screen.findByRole("tooltip")).toHaveTextContent(
+      "Finish the existing retrofit first.",
+    );
+    await user.unhover(offer);
+    await waitFor(() =>
+      expect(screen.queryByRole("tooltip")).not.toBeInTheDocument(),
+    );
 
-  const capped = cloneDeep(view.game);
-  capped.facilities[0].peakW = 6e9;
-  view.rerender(capped);
-  expect(screen.getByText("Already at Oil's 6GW limit.")).toBeVisible();
-  expect(offer).toHaveAccessibleDescription("Already at Oil's 6GW limit.");
-  await userEvent.tab();
-  expect(offer).toHaveFocus();
-  await userEvent.keyboard("{Enter}");
-  expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+    const capped = cloneDeep(view.game);
+    capped.facilities[0].peakW = 6e9;
+    view.rerender(capped);
+    expect(screen.getByText("Already at Oil's 6GW limit.")).toBeVisible();
+    expect(offer).toHaveAccessibleDescription("Already at Oil's 6GW limit.");
+    await user.tab();
+    expect(offer).toHaveFocus();
+    await user.keyboard("{Enter}");
+    expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+  } finally {
+    jest.useRealTimers();
+  }
 });
 
 it("says a named landmark plant cannot be expanded instead of quoting a zero limit", () => {

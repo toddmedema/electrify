@@ -58,11 +58,6 @@ export function resetSwipe(element: HTMLElement | null) {
   element.style.opacity = "";
 }
 
-/**
- * Swipe-to-dismiss for a toast in a function component; Compositor's class keeps the same
- * behaviour with these helpers. Presses that start on a button stay clicks: capturing the
- * pointer would retarget the button's pointerup to the toast, so its click would never fire.
- */
 export function useSwipeToDismiss<T extends HTMLElement>(
   ref: React.RefObject<T | null>,
   onDismiss: (onRetained?: () => void) => void,
@@ -92,11 +87,7 @@ export function useSwipeToDismiss<T extends HTMLElement>(
   const handlers = React.useMemo(
     () => ({
       onPointerDown: (event: React.PointerEvent<T>) => {
-        if (
-          event.button !== 0 ||
-          exit.current !== undefined ||
-          (event.target as HTMLElement).closest("button, a")
-        )
+        if (event.button !== 0 || exit.current !== undefined || drag.current)
           return;
         gesture.current += 1;
         drag.current = {
@@ -104,7 +95,16 @@ export function useSwipeToDismiss<T extends HTMLElement>(
           y: event.clientY,
           pointerId: event.pointerId,
         };
-        event.currentTarget.setPointerCapture?.(event.pointerId);
+        // A message can itself be a button. Keep taps targeted at the control
+        // while its captured drag events bubble to the toast.
+        const control = (event.target as Element).closest("button, a");
+        (control ?? event.currentTarget).setPointerCapture?.(event.pointerId);
+      },
+      onClickCapture: (event: React.MouseEvent<T>) => {
+        // A completed swipe must not also activate the underlying action.
+        if (exit.current === undefined) return;
+        event.preventDefault();
+        event.stopPropagation();
       },
       onPointerMove: (event: React.PointerEvent<T>) => {
         const start = drag.current;
@@ -116,12 +116,9 @@ export function useSwipeToDismiss<T extends HTMLElement>(
       },
       onPointerUp: (event: React.PointerEvent<T>) => {
         const start = drag.current;
+        if (!start || start.pointerId !== event.pointerId) return;
         const end = { x: event.clientX, y: event.clientY };
-        if (
-          start &&
-          start.pointerId === event.pointerId &&
-          shouldDismissSwipe(start, end)
-        ) {
+        if (shouldDismissSwipe(start, end)) {
           drag.current = undefined;
           const card = event.currentTarget;
           const acceptedGesture = gesture.current;
@@ -139,6 +136,7 @@ export function useSwipeToDismiss<T extends HTMLElement>(
         resetSwipe(event.currentTarget);
       },
       onPointerCancel: (event: React.PointerEvent<T>) => {
+        if (drag.current?.pointerId !== event.pointerId) return;
         drag.current = undefined;
         resetSwipe(event.currentTarget);
       },
