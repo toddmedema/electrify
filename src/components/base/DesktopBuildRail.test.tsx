@@ -821,8 +821,10 @@ it("opens sizing on hover and keeps it open after a click until an outside press
     const slider = screen.getByRole("slider", { name: "Storage capacity" });
     expect(slider).not.toHaveFocus();
     const sizing = screen.getByRole("region", { name: "Storage sizing" });
-    expect(slider).toHaveAccessibleDescription(
-      /Compare the resulting Discharge power \(MW\) and duration/,
+    expect(slider).not.toHaveAccessibleDescription();
+    expect(slider).toHaveAttribute(
+      "aria-valuetext",
+      expect.stringMatching(/Wh/),
     );
     expect(within(sizing).queryByRole("button")).not.toBeInTheDocument();
     fireEvent.mouseLeave(trigger);

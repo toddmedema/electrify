@@ -285,8 +285,18 @@ function show(
           returnToMap,
           projectRequested,
           openPanels,
+          projectWindow:
+            width && width >= 900
+              ? { area: { width, height: 720 }, front: true, raise: jest.fn() }
+              : undefined,
           tileWindow: floatingInspection
-            ? { tray, stackingIndex: 0, front: true, raise: jest.fn() }
+            ? {
+                tray,
+                stackingIndex: 0,
+                topOfTray: true,
+                front: true,
+                raise: jest.fn(),
+              }
             : undefined,
         }}
       >
@@ -1186,18 +1196,28 @@ it("focuses the rail for each inspection without stealing focus on Build reopen"
 it("pins the rail across project dismissal and lets a keyboard player unpin it", async () => {
   show(ready(), 1280);
   await openProjectPlanner(screen.getByRole("button", { name: "Build" }));
-  const pin = screen.getByRole("button", { name: "Pin build rail" });
+  const pin = within(catalogue()).getByRole("button", { name: "Pin Build" });
   pin.focus();
   await userEvent.keyboard("{Enter}");
-  expect(pin).toHaveAccessibleName("Unpin build rail");
+  expect(pin).toHaveAttribute("aria-pressed", "true");
   expect(localStorage.getItem("buildRailPinned")).toBe("true");
   fireEvent.click(
     within(catalogue()).getByRole("button", { name: "Close Build" }),
   );
-  expect(pin).toBeVisible();
-  pin.focus();
+  const rail = screen.getByRole("complementary", { name: "Build facilities" });
+  expect(rail).toBeVisible();
+  expect(within(rail).queryByRole("button", { name: /pin/i })).toBeNull();
+  await openProjectPlanner(screen.getByRole("button", { name: "Build" }));
+  const pinned = within(catalogue()).getByRole("button", {
+    name: "Pin Build",
+    pressed: true,
+  });
+  pinned.focus();
   await userEvent.keyboard("{Enter}");
-  expect(pin).not.toBeInTheDocument();
+  fireEvent.click(
+    within(catalogue()).getByRole("button", { name: "Close Build" }),
+  );
+  expect(rail).not.toBeInTheDocument();
   expect(screen.getByRole("button", { name: "Build" })).toHaveFocus();
   expect(localStorage.getItem("buildRailPinned")).toBe("false");
 });
@@ -1354,7 +1374,10 @@ async function acceptRailPurchase(unpin: boolean) {
   expect(commands).toHaveLength(1);
   if (unpin) {
     await userEvent.click(
-      within(rail).getByRole("button", { name: "Unpin build rail" }),
+      within(screen.getByRole("dialog")).getByRole("button", {
+        name: "Pin Build",
+        pressed: true,
+      }),
     );
     expect(rail).toBeVisible();
   }
@@ -1866,33 +1889,36 @@ it("switches between a surveyed hydro site and an off-map dam at the project siz
   await openProjectPlanner(
     buildRail().getByRole("button", { name: "Choose sites for Hydro" }),
   );
-  const planner = () => within(surface());
   inspect(conemaugh.id);
-  expect(planner().getByText("Online date")).toBeVisible();
-  expect(planner().getByRole("button", { name: "Cash" })).toBeEnabled();
+  const surveyed = within(surface());
+  expect(surveyed.getByText("Online date")).toBeVisible();
+  expect(surveyed.getByRole("button", { name: "Cash" })).toBeEnabled();
   const conemaughButton = inspectButton(conemaugh.id);
   const riverButton = inspectButton(river.id);
   fireEvent.focus(riverButton);
   fireEvent.click(riverButton);
   expect(conemaughButton).toHaveAttribute("aria-pressed", "true");
-  expect(planner().getByRole("button", { name: "Cash" })).toBeEnabled();
-  fireEvent.click(planner().getByRole("button", { name: "Cancel" }));
+  const retained = within(surface());
+  expect(retained.getByRole("button", { name: "Cash" })).toBeEnabled();
+  fireEvent.click(retained.getByRole("button", { name: "Cancel" }));
   await openProjectPlanner(
     buildRail().getByRole("button", { name: "Choose sites for Hydro" }),
   );
   fireEvent.click(
-    planner().getByRole("button", { name: "Off-map hydro sites" }),
+    within(surface()).getByRole("button", { name: "Off-map hydro sites" }),
   );
   const offMapSites = within(
-    planner().getByRole("list", { name: "Off-map hydro sites" }),
+    within(surface()).getByRole("list", { name: "Off-map hydro sites" }),
   );
   fireEvent.click(offMapSites.getByRole("button", { name: "Racine 50MW max" }));
-  expect(planner().getByText("Online date")).toBeVisible();
-  expect(planner().getByRole("heading", { name: "20MW Hydro" })).toHaveFocus();
+  const racine = within(surface());
+  expect(racine.getByText("Online date")).toBeVisible();
+  expect(racine.getByRole("heading", { name: "20MW Hydro" })).toHaveFocus();
   expect(conemaughButton).toHaveAttribute("aria-pressed", "false");
   setGeneratorCapacity(wToSliderTick(30e6));
-  expect(planner().getByRole("heading", { name: "30MW Hydro" })).toBeVisible();
-  expect(planner().getByText("Online date")).toBeVisible();
+  const resized = within(surface());
+  expect(resized.getByRole("heading", { name: "30MW Hydro" })).toBeVisible();
+  expect(resized.getByText("Online date")).toBeVisible();
   inspect(conemaugh.id);
   expect(
     screen.queryByText("Site max", { exact: true }),
@@ -1901,10 +1927,7 @@ it("switches between a surveyed hydro site and an off-map dam at the project siz
     screen.getByText("Hydro is too large for this site. Up to 20MW here."),
   ).toBeVisible();
   expect(
-    screen.queryByRole("button", { name: "Cash" }),
-  ).not.toBeInTheDocument();
-  expect(
-    screen.queryByRole("button", { name: "Loan" }),
+    screen.queryByRole("button", { name: /^(Cash|Loan)$/ }),
   ).not.toBeInTheDocument();
 
   fireEvent.click(buildRail().getByRole("button", { name: /Generators:/ }));
@@ -1912,9 +1935,10 @@ it("switches between a surveyed hydro site and an off-map dam at the project siz
   fireEvent.keyDown(slider, { key: "End" });
   await act(async () => Promise.resolve());
   expect(slider).toHaveValue(String(wToSliderTick(20e6)));
-  expect(planner().getByRole("heading", { name: "20MW Hydro" })).toBeVisible();
+  const capped = within(surface());
+  expect(capped.getByRole("heading", { name: "20MW Hydro" })).toBeVisible();
   expect(inspectButton(conemaugh.id)).toHaveAttribute("aria-pressed", "true");
-  expect(planner().getByRole("button", { name: "Cash" })).toBeEnabled();
+  expect(capped.getByRole("button", { name: "Cash" })).toBeEnabled();
 });
 
 it.each([360, 390])(

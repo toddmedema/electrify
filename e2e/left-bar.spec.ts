@@ -137,12 +137,44 @@ test("Build reveals the desktop rail and a keyboard pin survives a reload", asyn
   const rail = page.getByRole("complementary", { name: "Build facilities" });
   await expect(rail).toHaveCount(0);
   await build.click();
-  await rail.getByRole("button", { name: "Pin build rail" }).press("Enter");
+  const catalogue = page.getByRole("region", { name: "Build", exact: true });
+  const pin = catalogue.getByRole("button", { name: "Pin Build" });
+  const heading = catalogue.getByRole("heading", {
+    name: "Build",
+    exact: true,
+  });
+  await expect(
+    catalogue.getByRole("tab", { name: "Generators" }),
+  ).toBeVisible();
+  const initial = (await catalogue.boundingBox())!;
+  await heading.press("ArrowLeft");
+  await heading.press("Shift+ArrowLeft");
+  await expect
+    .poll(async () => (await catalogue.boundingBox())!.width)
+    .toBeLessThan(initial.width);
+  const resized = (await catalogue.boundingBox())!;
+  expect(resized.x).toBeLessThan(initial.x);
+  await pin.press("Enter");
+  await expect(pin).toHaveAttribute("aria-pressed", "true");
+  const fleet = page
+    .getByRole("navigation", { name: "Game actions" })
+    .getByRole("button", { name: "Fleet", exact: true });
+  await fleet.click();
+  await expect(catalogue).toHaveAttribute("data-map-window-front", "false");
+  await build.click();
+  await expect(catalogue).toHaveAttribute("data-map-window-front", "true");
   await page.getByRole("button", { name: "Close Build", exact: true }).click();
+  await page.getByRole("button", { name: "Close Fleet", exact: true }).click();
   await expect(rail).toBeVisible();
   await page.goto("/");
   await page.getByRole("button", { name: "Continue", exact: true }).click();
-  await rail.getByRole("button", { name: "Unpin build rail" }).press("Enter");
+  await build.click();
+  await expect(pin).toHaveAttribute("aria-pressed", "true");
+  await expect
+    .poll(async () => (await catalogue.boundingBox())?.width)
+    .toBe(resized.width);
+  await pin.press("Enter");
+  await catalogue.getByRole("button", { name: "Close Build" }).click();
   await expect(rail).toHaveCount(0);
   await expect(build).toBeFocused();
 });
@@ -188,15 +220,12 @@ test("gameplay shortcuts leave the build surface quiet until keyboard navigation
 
   await page.keyboard.press("Tab");
   const firstControl = desktop
-    ? rail.getByRole("button", { name: "Pin build rail" })
+    ? rail.getByRole("button", { name: /^Generators:/ })
     : map.getByRole("button", { name: "Close Build", exact: true });
   await expect(firstControl).toBeFocused();
   await expect(firstControl).toHaveCSS("outline-style", "solid");
   if (desktop) {
-    // The pin leads the rail now, so the generators size control is the second stop.
-    const sizing = rail.getByRole("button", { name: /^Generators:/ });
-    await page.keyboard.press("Tab");
-    await expect(sizing).toBeFocused();
+    const sizing = firstControl;
     await expect(
       rail.getByRole("slider", { name: "Generator capacity", exact: true }),
     ).toBeVisible();
@@ -403,6 +432,18 @@ test("dragging a facility selects a compatible site and waits for confirmation",
   await expect(
     project.getByRole("button", { name: "Loan", exact: true }),
   ).toBeVisible();
+  await expect(
+    project.getByRole("button", { name: "Pin Build" }),
+  ).toHaveAttribute("aria-pressed", "true");
+  const edge = project.locator('.mapWindowResizeEdge[data-edge="w"]');
+  const initial = (await project.boundingBox())!;
+  await edge.hover();
+  await page.mouse.down();
+  await page.mouse.move(initial.x - 48, initial.y + initial.height / 2);
+  await page.mouse.up();
+  await expect
+    .poll(async () => (await project.boundingBox())!.width)
+    .toBeGreaterThan(initial.width);
   await reviewScreenshot(page, {
     path: info.outputPath("dragged-project-review.png"),
     scale: "css",
@@ -987,4 +1028,45 @@ test.describe(() => {
     await expect(last).toBeFocused();
     expect(resizeErrors.length).toBeLessThanOrEqual(1);
   });
+});
+
+test("notification clearance follows Build as it moves back under the app bar", async ({
+  page,
+}) => {
+  test.skip(page.viewportSize()!.width < 900, "Desktop map windows");
+  await startMap(page, "light", false);
+  await page.locator("#buildNav").click();
+  const build = page.getByRole("region", { name: "Build", exact: true });
+  await expect(build.getByRole("tab", { name: "Generators" })).toBeVisible();
+  const header = build.locator(".gameToolHeader");
+  const top = () =>
+    page.evaluate(() =>
+      parseFloat(
+        document.documentElement.style.getPropertyValue(
+          "--game-notification-top",
+        ),
+      ),
+    );
+  const bar = await page
+    .locator("#appbar:visible")
+    .evaluate((el) => el.getBoundingClientRect().bottom);
+  const box = (await header.boundingBox())!;
+  await page.mouse.move(box.x + 40, box.y + 20);
+  await page.mouse.down();
+  await page.mouse.move(box.x + 40, box.y + 140);
+  await expect
+    .poll(async () => (await header.boundingBox())!.y)
+    .toBeGreaterThan(bar + 96);
+  await test.step("dragging Build clears its old notification offset", async () => {
+    await expect.poll(top).toBe(bar + 8);
+    await test
+      .info()
+      .attach(
+        "repair-proof:dragging Build clears its old notification offset",
+        { body: "passed", contentType: "text/plain" },
+      );
+  });
+  await page.mouse.move(box.x + 40, box.y + 20);
+  await page.mouse.up();
+  await expect.poll(top).toBeGreaterThanOrEqual(box.y + box.height + 8);
 });

@@ -206,7 +206,7 @@ test.describe(() => {
     );
     const [first, second] = twoWindSites(before);
     expect(first && second, "two connected sites for the project").toBeTruthy();
-    const owned = await selectTerritoryMapTile(page, first);
+    const owned = await selectTerritoryMapTile(page, first, network);
     const ownedQuote = projectSiteQuote(before, project, first.id);
     expect(ownedQuote.facility).toBeDefined();
     if (!ownedQuote.facility)
@@ -265,7 +265,7 @@ test.describe(() => {
     });
 
     // The size carries to another site, which is priced and reviewed on its own.
-    const target = await selectTerritoryMapTile(page, second);
+    const target = await selectTerritoryMapTile(page, second, network);
     const targetQuote = projectSiteQuote(before, project, second.id);
     expect(targetQuote.facility).toBeDefined();
     if (!targetQuote.facility)
