@@ -1070,3 +1070,78 @@ test("notification clearance follows Build as it moves back under the app bar", 
   await page.mouse.up();
   await expect.poll(top).toBeGreaterThanOrEqual(box.y + box.height + 8);
 });
+
+test("Build resize handles stay reachable beside the visible rail", async ({
+  page,
+}, info) => {
+  test.skip(info.project.name !== "desktop-chromium", "Desktop map windows");
+  await startMap(page, theme, false);
+  const nav = page.locator("#buildNav");
+  const build = page.getByRole("region", { name: "Build", exact: true });
+  const rail = page.getByRole("complementary", { name: "Build facilities" });
+  const pin = build.getByRole("button", { name: "Pin Build" });
+  const open = async () => {
+    await nav.click();
+    await expect(build.getByRole("tab", { name: "Generators" })).toBeVisible();
+    await expect(rail).toBeVisible();
+  };
+  const drag = async (selector: string, target: number) => {
+    const handle = build.locator(selector);
+    const box = (await handle.boundingBox())!;
+    const x = box.x + Math.min(40, box.width / 2);
+    const y = box.y + box.height / 2;
+    await page.mouse.move(x, y);
+    await page.mouse.down();
+    await page.mouse.move(target === 0 ? 0 : x + target, y);
+    await page.mouse.up();
+  };
+  const reachable = async () => {
+    for (const edge of ["nw", "w"]) {
+      const handle = build.locator(`.mapWindowResizeEdge[data-edge="${edge}"]`);
+      expect(
+        await handle.evaluate((el) => {
+          const { x, y, width, height } = el.getBoundingClientRect();
+          return (
+            document.elementFromPoint(x + width / 2, y + height / 2) === el
+          );
+        }),
+        edge,
+      ).toBe(true);
+    }
+    const bounds = (await rail.boundingBox())!;
+    expect((await build.boundingBox())!.x).toBeGreaterThanOrEqual(
+      bounds.x + bounds.width,
+    );
+    await rail.getByRole("button").first().click({ trial: true });
+  };
+  await open();
+  await pin.click();
+  await expect(pin).toHaveAttribute("aria-pressed", "true");
+  await drag(".gameToolHeader", 0);
+  await test.step("Build receives pointer input along its left edge", async () => {
+    await reachable();
+    await info.attach(
+      "repair-proof:Build receives pointer input along its left edge",
+      { body: "passed", contentType: "text/plain" },
+    );
+  });
+  const before = (await build.boundingBox())!;
+  const west = '.mapWindowResizeEdge[data-edge="w"]';
+  await drag(west, 48);
+  const after = (await build.boundingBox())!;
+  expect(after.x).toBe(before.x + 48);
+  expect(after.x + after.width).toBe(before.x + before.width);
+  await drag(west, 0);
+  expect(await build.boundingBox()).toEqual(before);
+  await reachable();
+  await page.goto("/");
+  await page.getByRole("button", { name: "Continue", exact: true }).click();
+  await open();
+  await expect(pin).toHaveAttribute("aria-pressed", "true");
+  expect((await build.boundingBox())!.x).toBe(before.x);
+  await reachable();
+  await pin.click();
+  await expect(pin).toHaveAttribute("aria-pressed", "false");
+  await drag(".gameToolHeader", 0);
+  await reachable();
+});

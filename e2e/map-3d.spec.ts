@@ -2730,3 +2730,70 @@ test("tile inspection shares the desktop window stack", async ({
   });
   await expect(inspector).toHaveCount(0);
 });
+
+test("Fleet stays reachable when Build opens beside pinned windows", async ({
+  page,
+}, info) => {
+  test.skip(info.project.name !== "desktop-chromium", "Floating map windows");
+  await page.setViewportSize({ width: 1130, height: 900 });
+  await startPausedMap(page, "dark");
+  const button = (name: string) =>
+    page.getByRole("button", { name, exact: true });
+  const fleet = page.getByRole("region", { name: "Fleet", exact: true });
+  const rail = page.getByRole("complementary", { name: "Build facilities" });
+  const edge = (side: string) =>
+    fleet.locator(`.mapWindowResizeEdge[data-edge="${side}"]`);
+  const checkHandles = async () => {
+    for (const side of ["nw", "w"]) {
+      expect(
+        await edge(side).evaluate((el) => {
+          const { x, y, width, height } = el.getBoundingClientRect();
+          return (
+            document.elementFromPoint(x + width / 2, y + height / 2) === el
+          );
+        }),
+        side,
+      ).toBe(true);
+    }
+    await rail.getByRole("button").first().click({ trial: true });
+  };
+  await button("Fleet").click();
+  await button("Pin Fleet").click();
+  await button("Insights").click();
+  await button("Build").click();
+  await expect(page.getByRole("tab", { name: "Generators" })).toBeVisible();
+  await expect(button("Pin Build")).toHaveAttribute("aria-pressed", "false");
+  await button("Fleet").click();
+  await expect(fleet).toHaveAttribute("data-map-window-front", "true");
+  await test.step("Fleet receives pointer input beside the rail", async () => {
+    await checkHandles();
+    await info.attach(
+      "repair-proof:Fleet receives pointer input beside the rail",
+      { body: "passed", contentType: "text/plain" },
+    );
+  });
+  const header = (await fleet.locator(".gameToolHeader").boundingBox())!;
+  await page.mouse.move(header.x + 40, header.y + 20);
+  await page.mouse.down();
+  await page.mouse.move(0, header.y + 20);
+  await page.mouse.up();
+  await checkHandles();
+  const before = (await fleet.boundingBox())!;
+  const west = (await edge("w").boundingBox())!;
+  await page.mouse.move(west.x + 4, west.y + west.height / 2);
+  await page.mouse.down();
+  await page.mouse.move(west.x + 28, west.y + west.height / 2);
+  await page.mouse.up();
+  const resized = (await fleet.boundingBox())!;
+  expect(resized.x).toBe(before.x + 24);
+  expect(resized.x + resized.width).toBe(before.x + before.width);
+  await button("Build").click();
+  await button("Pin Build").click();
+  await expect(button("Pin Build")).toHaveAttribute("aria-pressed", "true");
+  await page.goto("/");
+  await button("Continue").click();
+  await button("Fleet").click();
+  await expect(rail).toBeVisible();
+  await expect.poll(() => fleet.boundingBox()).toEqual(resized);
+  await checkHandles();
+});
