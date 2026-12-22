@@ -3,6 +3,7 @@ type CloudLayer = {
   clouds: readonly { offset: number; y: number; alpha: number }[];
   t: number;
   right: number;
+  period: number;
   tone: (night: number, day: number, dusk: number) => string;
 };
 
@@ -35,12 +36,12 @@ function cloudShapes() {
 
 let shapes: ReturnType<typeof cloudShapes> | undefined;
 
-export function drawClouds({ c, clouds, t, right, tone }: CloudLayer) {
+export function drawClouds({ c, clouds, t, right, period, tone }: CloudLayer) {
   const contours = (shapes ??= cloudShapes());
   const light = tone(0x384a83, 0xffffff, 0xffbc9c);
   const shadow = tone(0x192e5b, 0x8dbad5, 0xba7795);
   for (const [i, { offset, y, alpha }] of clouds.entries()) {
-    const x = ((offset + t * (5 + (i % 5))) % 1700) - 320;
+    const x = ((offset + t * (5 + (i % 5))) % period) - 320;
     const scale = 0.58 + (i % 5) * 0.13;
     const width = 246 * scale;
     if (x > right || x + width < 0) continue;
