@@ -1,6 +1,6 @@
 const { execFile } = require("node:child_process");
 const { createHash, randomUUID } = require("node:crypto");
-const { readFileSync } = require("node:fs");
+const { appendFileSync, readFileSync } = require("node:fs");
 const path = require("node:path");
 const { promisify } = require("node:util");
 const { ciEvidenceReader, ciBaselineReader } = require("./pr-repair-evidence");
@@ -28,6 +28,13 @@ const version = "electrify-pr-repair-v1";
 const shaPattern = /^[a-f0-9]{40}$/;
 const bundlePath = "/workspace/outputs/pr-repair.bundle";
 const maxAttemptsPerHead = 2;
+const agedAfterSeconds = 2 * 60 * 60;
+const blockers = new Set([
+  "toolchain",
+  "validation-timeout",
+  "cleanup",
+  "product",
+]);
 const githubTools = ["pull_request_read", "get_job_logs"];
 
 function hash(value) {
@@ -171,6 +178,12 @@ async function readCheckpoint(request, sessionId, turnId) {
     return {
       turn: turnId,
       status: result.status,
+      blocker:
+        result.status === "blocked" && blockers.has(result.blocker)
+          ? result.blocker
+          : null,
+      candidateRetained:
+        result.status === "blocked" && result.candidateRetained === true,
       retryPlan:
         result.status === "blocked" && typeof result.retryPlan === "string"
           ? result.retryPlan.trim().slice(0, 300)
@@ -252,6 +265,41 @@ async function knownSessions(request, scope, history, listed) {
   );
 }
 
+// An idle session can still be provisioning. Only its single root turn can
+// distinguish a pending session from one that ended without a checkpoint.
+async function readTerminalTurn(request, id) {
+  const {
+    data: [turn],
+  } = await request(`${sessionsPath}/${id}/turns?order=asc&limit=1`);
+  if (!["completed", "failed", "cancelled"].includes(turn?.status)) return null;
+  return {
+    turnStatus: turn.status,
+    checkpoint:
+      turn.status === "completed"
+        ? await readCheckpoint(request, id, turn.id)
+        : null,
+  };
+}
+
+function describeOutcome(session, base, checkpoint, turnStatus, runner) {
+  if (!session) return;
+  if (runner && checkpoint?.status === "validated" && checkpoint.commit)
+    return (
+      `Validated commit ${checkpoint.commit} remains in ${session.id}` +
+      (session.metadata.base !== base ? "; the base advanced." : ".")
+    );
+  if (runner && checkpoint?.status === "blocked")
+    return (
+      `Repair blocked${checkpoint.blocker ? ` (${checkpoint.blocker})` : ""} in ${session.id}.` +
+      (checkpoint.candidateRetained && checkpoint.commit
+        ? ` Unvalidated candidate ${checkpoint.commit} was retained; not delivered.`
+        : "")
+    );
+  if (!checkpoint || checkpoint.status === "repaired")
+    return `Session ${session.id} ended without a usable validation checkpoint (${turnStatus || session.status}).`;
+  return `Session ${session.id} ended with ${checkpoint.status}; no new commit delivered.`;
+}
+
 function activeInvestigation({ status, environment, created_at }) {
   const age = Math.floor(Date.now() / 1000) - created_at;
   if (!Number.isFinite(age) || age < -60) return false;
@@ -278,6 +326,7 @@ async function dispatchRepair({
   readCiBaseline,
   instructions,
   records,
+  snapshots = [],
   ping = false,
   force = false,
   retry,
@@ -304,6 +353,35 @@ async function dispatchRepair({
     return;
   }
 
+  // Recovery reads never enter the dispatch or delivery path. Use only recorded
+  // receipts for this authorized head, even when the digest has no ready work.
+  async function reportRecorded({ pr, head, base }, history, sessions) {
+    for (const id of history.sessions) {
+      try {
+        const session = sessions.find((item) => item.id === id);
+        if (
+          session?.metadata.head !== head ||
+          session.metadata.delivery !== "runner"
+        )
+          continue;
+        let terminal;
+        if (session.status === "idle") {
+          terminal = await readTerminalTurn(request, id);
+          if (!terminal) continue;
+        } else if (!["failed", "budget_reached"].includes(session.status))
+          continue;
+        const { checkpoint, turnStatus } = terminal ?? {};
+        if (checkpoint?.commit && checkpoint.commit === history.lastDelivered)
+          continue;
+        log(
+          `#${pr}: ${describeOutcome(session, base, checkpoint, turnStatus, true)}`,
+        );
+      } catch {
+        warn(`#${pr}: could not read prior outcome for ${id}.`);
+      }
+    }
+  }
+
   if (retry) {
     if (
       !Number.isSafeInteger(retry.pr) ||
@@ -320,10 +398,7 @@ async function dispatchRepair({
     }
     force = true;
   }
-  if (!records.length) {
-    log("No open PR needs work. No sessions started.");
-    return;
-  }
+  if (!records.length) log("No open PR needs work. No sessions started.");
   let tools;
   const sharedSessions = new Map();
   const baselines = new Map();
@@ -422,34 +497,42 @@ async function dispatchRepair({
     const previous = await knownSessions(request, scope, history, listed);
     if (hasMore)
       throw new Error("Too many sessions to verify the latest receipt");
+    await reportRecorded(
+      repair,
+      { ...history, sessions: history.sessions.slice(1) },
+      previous,
+    );
     const headAttempts = previous.filter(
       (session) => session.metadata.head === head,
     );
-    if (
-      previous.some(
-        (session) =>
-          !["idle", "failed", "budget_reached"].includes(session.status),
-      )
-    ) {
-      log(`#${pr}: a repair session is still active.`);
+    const active = previous.find(
+      (session) =>
+        !["idle", "failed", "budget_reached"].includes(session.status),
+    );
+    if (active) {
+      const aged = Date.now() / 1000 - active.created_at >= agedAfterSeconds;
+      log(
+        aged
+          ? `#${pr}: active repair session ${active.id} has not stopped after two hours; inspect before retrying.`
+          : `#${pr}: a repair session is still active.`,
+      );
       return;
     }
     const latest = previous[0];
+    let turnStatus;
     let checkpoint = null;
     if (latest?.status === "idle") {
-      // Each scoped session starts exactly one root turn. An idle session may still be provisioning.
-      const {
-        data: [turn],
-      } = await request(`${sessionsPath}/${latest.id}/turns?order=asc&limit=1`);
-      if (
-        !turn ||
-        !["completed", "failed", "cancelled"].includes(turn.status)
-      ) {
-        log(`#${pr}: a repair turn is still pending.`);
+      const terminal = await readTerminalTurn(request, latest.id);
+      if (!terminal) {
+        const aged = Date.now() / 1000 - latest.created_at >= agedAfterSeconds;
+        log(
+          aged
+            ? `#${pr}: repair session ${latest.id} has no terminal turn after two hours; inspect before retrying.`
+            : `#${pr}: a repair turn is still pending.`,
+        );
         return;
       }
-      if (turn.status === "completed")
-        checkpoint = await readCheckpoint(request, latest.id, turn.id);
+      ({ turnStatus, checkpoint } = terminal);
     }
     const runnerCheckpoint =
       latest?.metadata.delivery === "runner" &&
@@ -550,6 +633,13 @@ async function dispatchRepair({
         await finishReviews(delivered);
       return;
     }
+    const disposition = describeOutcome(
+      latest,
+      base,
+      checkpoint,
+      turnStatus,
+      Boolean(runnerCheckpoint),
+    );
     const attemptLimit =
       previous.length >= maxAttemptsPerPr
         ? "repair attempt limit reached."
@@ -563,33 +653,42 @@ async function dispatchRepair({
       previous.length <= maxAttemptsPerPr,
     );
     if (attemptLimit && !extraAttempt) {
-      const staleNotice =
-        runnerCandidate && latest.metadata.base !== base
-          ? ` Validated commit ${checkpoint.commit} remains in ${latest.id}. The base advanced; review the candidate before delivery.`
-          : "";
-      log(`#${pr}: ${attemptLimit}${staleNotice}`);
+      log(`#${pr}: ${attemptLimit}${disposition ? ` ${disposition}` : ""}`);
       return;
     }
     // A moved base invalidates a validated bundle and can explain a skipped turn.
     const refreshBase =
       (runnerCandidate || runnerCheckpoint?.status === "skipped") &&
       latest.metadata.base !== base;
-    const plannedRetry =
-      runnerCheckpoint?.status === "blocked" &&
-      latest.metadata.key === key &&
-      Boolean(runnerCheckpoint.retryPlan);
+    // Retry a clean supervisor timeout only once on this head and only from
+    // the latest exact snapshot. Never restart a session with unresolved
+    // process cleanup or invent a retry for a missing toolchain.
+    let retryPlan = "";
+    if (runnerCheckpoint?.status === "blocked" && latest.metadata.key === key) {
+      if (runnerCheckpoint.blocker === "validation-timeout") {
+        if (latest.metadata.base === base && headAttempts.length === 1)
+          retryPlan =
+            runnerCheckpoint.retryPlan ||
+            "Recover from the clean validation timeout. Inspect retained candidate evidence, prove the failed case first, and run the required supervised checks without repeating unrelated gates.";
+      } else if (!["toolchain", "cleanup"].includes(runnerCheckpoint.blocker)) {
+        retryPlan = runnerCheckpoint.retryPlan;
+      }
+    }
     if (
       !force &&
-      !plannedRetry &&
+      !retryPlan &&
       previous.some(
         ({ metadata }) =>
           metadata.key === key && (!refreshBase || metadata.base === base),
       )
     ) {
-      log(`#${pr}: this repair snapshot was already dispatched.`);
+      log(
+        `#${pr}: this repair snapshot was already dispatched.${disposition ? ` ${disposition}` : ""}`,
+      );
       return;
     }
 
+    if (disposition) log(`#${pr}: ${disposition}`);
     tools ??= restrictedTools(
       (await request(`/agents/${agentId}`)).tools ?? [],
     );
@@ -606,7 +705,9 @@ async function dispatchRepair({
           status: checkpoint?.status ?? latest.status,
           commit: checkpoint?.commit ?? null,
           summary: checkpoint?.summary ?? "",
-          ...(checkpoint?.retryPlan ? { retryPlan: checkpoint.retryPlan } : {}),
+          ...(checkpoint?.blocker ? { blocker: checkpoint.blocker } : {}),
+          ...(checkpoint?.candidateRetained ? { candidateRetained: true } : {}),
+          ...(retryPlan ? { retryPlan } : {}),
         }
       : null;
     let ciEvidence;
@@ -789,10 +890,33 @@ async function dispatchRepair({
       errors.push(`${pr}: ${error.message}`);
     }
   }
+  if (!retry) {
+    const ready = new Set(records.map((record) => record?.pr));
+    for (const snapshot of snapshots) {
+      const { pr, head, base } = snapshot;
+      if (
+        ready.has(pr) ||
+        !Number.isSafeInteger(pr) ||
+        pr < 1 ||
+        !shaPattern.test(head) ||
+        !shaPattern.test(base)
+      )
+        continue;
+      try {
+        if (!(await authorize({ pr, head }))) continue;
+        const history = await state.read(pr);
+        const scope = { workflow: version, repository, pr: String(pr) };
+        const sessions = await knownSessions(request, scope, history, []);
+        await reportRecorded(snapshot, history, sessions);
+      } catch {
+        warn(`#${pr}: could not collect prior repair outcomes.`);
+      }
+    }
+  }
   if (errors.length) throw new Error(errors.join("\n"));
 }
 
-async function main(filename, env) {
+async function main(filename, env, digest) {
   const {
     GITHUB_REPOSITORY: repository,
     PR_REPAIR_AGENT_ID: agentId,
@@ -809,7 +933,9 @@ async function main(filename, env) {
       "Missing or invalid repository, agent, or read-only template ID",
     );
   const records = ping ? [] : JSON.parse(readFileSync(filename, "utf8"));
-  if ((ping || records.length) && !apiKey)
+  const snapshots =
+    ping || !digest ? [] : JSON.parse(readFileSync(digest, "utf8"));
+  if ((ping || records.length || snapshots.length) && !apiKey)
     throw new Error("Set OPENAI_API_KEY");
   if (records.length && !env.PR_REPAIR_DELIVERY_TOKEN)
     throw new Error(
@@ -873,6 +999,7 @@ async function main(filename, env) {
       "utf8",
     ),
     records,
+    snapshots,
     ping,
     force: env.FORCE === "true",
     retry:
@@ -880,12 +1007,17 @@ async function main(filename, env) {
         ? { pr: Number(env.RETRY_PR), head: env.RETRY_HEAD }
         : undefined,
     runId: env.GITHUB_RUN_ID,
+    log(line) {
+      process.stdout.write(`${line}\n`);
+      if (env.GITHUB_STEP_SUMMARY && /^#\d+:/.test(line))
+        appendFileSync(env.GITHUB_STEP_SUMMARY, `- ${line}\n`);
+    },
     warn: (line) => process.stdout.write(`::warning::${line}\n`),
   });
 }
 
 if (require.main === module) {
-  main(process.argv[2], process.env).catch((error) => {
+  main(process.argv[2], process.env, process.argv[3]).catch((error) => {
     console.error(`PR repair dispatch failed: ${error.message}`);
     process.exitCode = 1;
   });

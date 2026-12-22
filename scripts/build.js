@@ -4,6 +4,7 @@ const path = require("node:path");
 const fs = require("node:fs");
 const { buildVersion, writeBuildVersion } = require("./build-version");
 const { verifyEditionBundle } = require("./verify-edition-bundle");
+const { checkoutRoot } = require("./dev/harness");
 
 const steamAppId = process.env.REACT_APP_STEAM_APP_ID;
 if (
@@ -38,10 +39,12 @@ const result = spawnSync(
 if (result.error) throw result.error;
 if (result.status !== 0) process.exit(result.status || 1);
 deferStyles(path.resolve(output, "index.html"));
-const {
-  multiplayerCompatibilityId,
-  dataIntegrity,
-} = require("../src/data/RunCompatibility.json");
+const { multiplayerCompatibilityId, dataIntegrity } = require(
+  path.join(
+    checkoutRoot(path.resolve(__dirname, "..")),
+    "src/data/RunCompatibility.json",
+  ),
+);
 writeBuildVersion(version, output, multiplayerCompatibilityId);
 verifyEditionBundle(output, "web");
 

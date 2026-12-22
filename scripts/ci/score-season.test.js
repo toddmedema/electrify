@@ -31,6 +31,7 @@ test("advancing one leaderboard season preserves run identities and completed re
       "public/data",
       "package-lock.json",
       "scripts/run-compatibility.js",
+      "scripts/dev/harness.js",
       "scripts/testing/replication-runtime.js",
     ])
       fs.cpSync(path.join(source, name), file(name), { recursive: true });
