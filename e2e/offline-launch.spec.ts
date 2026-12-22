@@ -46,6 +46,8 @@ test("one online visit stores everything a styled offline launch needs", async (
   const handoff = await page.evaluate(async () => {
     const manifest = await (await fetch("/asset-manifest.json")).json();
     const path = "/data/neighbor-cities-v1.json";
+    const expected =
+      manifest.regionalIntegrity ?? manifest.physicalWaterIntegrity;
     const catalog = await caches.match(path);
     const digest = catalog
       ? await crypto.subtle.digest("SHA-256", await catalog.arrayBuffer())
@@ -55,14 +57,18 @@ test("one online visit stores everything a styled offline launch needs", async (
       : undefined;
     return {
       waterOnlyManifest: Boolean(manifest.physicalWaterIntegrity),
-      readableCatalog: Boolean(
-        integrity && integrity === manifest.regionalIntegrity?.[path],
-      ),
+      readableCatalog: Boolean(integrity && integrity === expected?.[path]),
     };
   });
-  expect(handoff, "offline catalog handoff").toEqual({
-    waterOnlyManifest: false,
-    readableCatalog: true,
+  await test.step("offline catalog handoff", async () => {
+    expect(handoff).toEqual({
+      waterOnlyManifest: false,
+      readableCatalog: true,
+    });
+    await test.info().attach("repair-proof:offline catalog handoff", {
+      body: "passed",
+      contentType: "text/plain",
+    });
   });
   expect(
     await page.evaluate(async () =>
