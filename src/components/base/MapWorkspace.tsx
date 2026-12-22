@@ -84,14 +84,18 @@ export default function MapWorkspace({
   const tileClose = React.useRef<() => void>();
   const projectLauncher = React.useRef<() => void>(null);
   const projectClose = React.useRef<(dismissedBy?: KeyboardEvent) => void>();
-  const closeProjectForInsights = React.useCallback((dated: boolean) => {
-    if (dated && projectClose.current) {
-      setReviewingBuild(true);
-      return;
-    }
-    // The builder sits above the tool tray, including on floating layouts.
-    projectClose.current?.();
-  }, []);
+  const [projectRaised, setProjectRaised] = React.useState(false);
+  const raiseProject = React.useCallback(() => setProjectRaised(true), []);
+  const closeProjectForInsights = React.useCallback(
+    (dated: boolean) => {
+      if (dated && projectClose.current) {
+        setReviewingBuild(true);
+        return;
+      }
+      if (!floating) projectClose.current?.();
+    },
+    [floating],
+  );
   const [projectOpen, setProjectOpen] = React.useState(false);
   const [projectHeader, setProjectHeader] = React.useState<HTMLElement | null>(
     null,
@@ -101,6 +105,7 @@ export default function MapWorkspace({
     (close: (dismissedBy?: KeyboardEvent) => void) => {
       projectClose.current = close;
       setProjectOpen(true);
+      setProjectRaised(true);
     },
     [],
   );
@@ -152,7 +157,8 @@ export default function MapWorkspace({
     [dockTools, floating, topWindow],
   );
   const visiblePanels = projectCoversTool ? [] : openPanels;
-  const active = projectCoversTool ? undefined : topWindow;
+  const projectFront = projectOpen && (projectRaised || !topWindow);
+  const active = projectCoversTool || projectFront ? undefined : topWindow;
   // Navigation remembers the last dock tool even when a tile covers it. Teach
   // the tool the player actually sees, excluding the temporary raise on Close.
   const viewed = stack.raisedToClose ? undefined : active;
@@ -318,6 +324,7 @@ export default function MapWorkspace({
   const raise = React.useCallback(
     (item: MapWindow, raisedToClose = false) => {
       if (!floating) return;
+      setProjectRaised(false);
       setStack((current) =>
         !current.windows.includes(item) ||
         (current.windows.at(-1) === item &&
@@ -358,11 +365,14 @@ export default function MapWorkspace({
         return;
       }
       if (tool === "BUILD_GENERATORS" && projectClose.current) {
-        projectClose.current();
+        if (floating && !projectFront) {
+          raiseProject();
+          focusHeading(tool);
+        } else projectClose.current();
         return;
       }
       // A mounted planner can open directly, without a round trip through the card stack.
-      // Keep this after the close above: a press on an open planner closes it, never restarts it.
+      // An open planner was raised or closed above. Never restart it.
       if (tool === "BUILD_GENERATORS" && projectLauncher.current) {
         projectLauncher.current();
         return;
@@ -390,6 +400,8 @@ export default function MapWorkspace({
       openPanels,
       projectBusy,
       projectCoversTool,
+      projectFront,
+      raiseProject,
       reviewingPlan,
       returnToMap,
       raise,
@@ -425,7 +437,10 @@ export default function MapWorkspace({
   }, [active, floating, focusHeading]);
   React.useEffect(() => {
     if (retainFocus.current) retainFocus.current = false;
-    else if (destination) focusHeading(destination);
+    else if (destination) {
+      setProjectRaised(false);
+      focusHeading(destination);
+    }
   }, [card, destination, focusHeading]);
   React.useEffect(() => {
     const escape = (event: KeyboardEvent) => {
@@ -440,12 +455,7 @@ export default function MapWorkspace({
         return;
       event.preventDefault();
       event.stopImmediatePropagation();
-      const target = event.target;
-      if (
-        projectClose.current &&
-        (!floating ||
-          !(target instanceof Element && tray.current?.contains(target)))
-      )
+      if (projectClose.current && (!floating || projectFront))
         projectClose.current(event);
       else if (active === "TILE") tileClose.current?.();
       else if (active === "PROGRAMS" && programBack) programBack();
@@ -453,7 +463,7 @@ export default function MapWorkspace({
     };
     document.addEventListener("keydown", escape);
     return () => document.removeEventListener("keydown", escape);
-  }, [active, close, floating, programBack]);
+  }, [active, close, floating, programBack, projectFront]);
   const panelOpen = openPanels.length > 0;
   const projectBlocked = !floating && destination !== undefined;
   const inspectionIndex = windows.indexOf("TILE");
@@ -465,6 +475,9 @@ export default function MapWorkspace({
       showTile,
       hideTile,
       openPanels: dockTools,
+      projectWindow: floating
+        ? { area, front: projectFront, raise: raiseProject }
+        : undefined,
       tileWindow: floating
         ? {
             tray,
@@ -485,6 +498,9 @@ export default function MapWorkspace({
       onProjectBusyChange: setProjectBusy,
     }),
     [
+      area,
+      projectFront,
+      raiseProject,
       buildCategory,
       dockTools,
       floating,
@@ -593,6 +609,7 @@ export default function MapWorkspace({
                                   ? {
                                       area,
                                       slot:
+                                        (projectOpen ? 1 : 0) +
                                         columns.length -
                                         1 -
                                         columns.indexOf(tool.id),

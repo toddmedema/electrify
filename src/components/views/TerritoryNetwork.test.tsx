@@ -285,6 +285,10 @@ function show(
           returnToMap,
           projectRequested,
           openPanels,
+          projectWindow:
+            width && width >= 900
+              ? { area: { width, height: 720 }, front: true, raise: jest.fn() }
+              : undefined,
           tileWindow: floatingInspection
             ? { tray, stackingIndex: 0, front: true, raise: jest.fn() }
             : undefined,
@@ -1186,18 +1190,28 @@ it("focuses the rail for each inspection without stealing focus on Build reopen"
 it("pins the rail across project dismissal and lets a keyboard player unpin it", async () => {
   show(ready(), 1280);
   await openProjectPlanner(screen.getByRole("button", { name: "Build" }));
-  const pin = screen.getByRole("button", { name: "Pin build rail" });
+  const pin = within(catalogue()).getByRole("button", { name: "Pin Build" });
   pin.focus();
   await userEvent.keyboard("{Enter}");
-  expect(pin).toHaveAccessibleName("Unpin build rail");
+  expect(pin).toHaveAttribute("aria-pressed", "true");
   expect(localStorage.getItem("buildRailPinned")).toBe("true");
   fireEvent.click(
     within(catalogue()).getByRole("button", { name: "Close Build" }),
   );
-  expect(pin).toBeVisible();
-  pin.focus();
+  const rail = screen.getByRole("complementary", { name: "Build facilities" });
+  expect(rail).toBeVisible();
+  expect(within(rail).queryByRole("button", { name: /pin/i })).toBeNull();
+  await openProjectPlanner(screen.getByRole("button", { name: "Build" }));
+  const pinned = within(catalogue()).getByRole("button", {
+    name: "Pin Build",
+    pressed: true,
+  });
+  pinned.focus();
   await userEvent.keyboard("{Enter}");
-  expect(pin).not.toBeInTheDocument();
+  fireEvent.click(
+    within(catalogue()).getByRole("button", { name: "Close Build" }),
+  );
+  expect(rail).not.toBeInTheDocument();
   expect(screen.getByRole("button", { name: "Build" })).toHaveFocus();
   expect(localStorage.getItem("buildRailPinned")).toBe("false");
 });
@@ -1354,7 +1368,10 @@ async function acceptRailPurchase(unpin: boolean) {
   expect(commands).toHaveLength(1);
   if (unpin) {
     await userEvent.click(
-      within(rail).getByRole("button", { name: "Unpin build rail" }),
+      within(screen.getByRole("dialog")).getByRole("button", {
+        name: "Pin Build",
+        pressed: true,
+      }),
     );
     expect(rail).toBeVisible();
   }

@@ -253,6 +253,7 @@ function setup(
 afterEach(() => {
   // Testing Library registered its unmount before this hook.
   styles.sheet.flush();
+  localStorage.removeItem("buildRailPinned");
   delete document.documentElement.dataset.controllerInput;
   act(() => resetInputPresentation());
   resize(originalWidth);
@@ -460,6 +461,7 @@ it.each([
     act(() => updateInputPresentation({ active: true, connected: true }));
     expect(workspace).toHaveAttribute("data-map-windows", "true");
     expect(screen.getByRole("region", { name: "Build" })).toBeVisible();
+    await app.user.click(screen.getByRole("button", { name: "Pin Build" }));
     await app.user.click(notes);
     await app.user.type(notes, "Still typing");
     expect(notes).toHaveValue("Still typing");

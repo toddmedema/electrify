@@ -545,6 +545,18 @@ html:has(
       border-color: var(--border-strong);
     }
   }
+  // Build lives on the map so site selection and the rail stay mounted.
+  // Match the tray inset and stack either side of its z-index of 5.
+  .tileWorkspaceSurface[data-resizable="true"] {
+    margin: 12px 0 0 12px;
+    z-index: 4;
+    &[data-map-window-front="true"] {
+      z-index: 6;
+    }
+    max-height: none;
+    bottom: auto;
+    right: auto;
+  }
   .gameToolPanel[data-resizable="true"] > .gameToolHeader {
     cursor: grab;
     touch-action: none;
