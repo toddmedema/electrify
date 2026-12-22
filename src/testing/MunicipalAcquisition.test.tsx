@@ -1,5 +1,8 @@
 import { acquisitionQuote, ownedUtility } from "../helpers/Expansion";
 import { validUtilityExpansion } from "../helpers/ExpansionValidation";
+import { modScenario } from "../mods/ModScenario";
+import { modPackage } from "./ModFixtures";
+import { gameObjectiveResults } from "../helpers/ObjectiveRules";
 import { currentTick } from "../helpers/GameSelectors";
 import { regionalMapViews } from "../helpers/RegionalMap";
 import {
@@ -36,7 +39,13 @@ it("adds a Pittsburgh neighbor's customers and debt only when the utility is pur
   const bought = copyOfficialGame(reducer(game, action));
   expect(ownedUtility(bought, targetId)).toBe(true);
   expect(currentTick(bought)!.entitlementImportCapacityW).toBeUndefined();
-  expect(bought.timeline.at(-1)!.agreementImportedW).toBeUndefined();
+  const forecast = bought.timeline.at(-1)!;
+  expect(forecast.agreementImportedW).toBeUndefined();
+  expect(forecast.agreementAvailableMWh).toBeUndefined();
+  expect(forecast.agreementUsefulMWh).toBeUndefined();
+  expect(forecast.agreementPayments).toBeUndefined();
+  expect(forecast.agreementUsefulValues).toBeUndefined();
+  expect(forecast.agreementUnusedExpenses).toBeUndefined();
   expect(currentTick(bought)!.customers).toBeCloseTo(
     currentTick(game)!.customers + quote.customers,
     6,
@@ -95,4 +104,57 @@ it("retains a municipal purchase when resuming a Legacy company", () => {
   expect(ownedUtility(bought, targetId)).toBe(true);
   const restored = parseSave(JSON.parse(JSON.stringify(serializeSave(bought))));
   expect(restored?.game.utilityExpansion).toEqual(bought.utilityExpansion);
+});
+
+it("preserves a completed mod retention deadline through a later municipal purchase and resume", () => {
+  const scenario = modScenario(
+    modPackage({
+      baseScenarioId: 103,
+      seed: 12345,
+      officialArcs: [],
+      scenario: { durationMonths: 6 },
+      objectives: [
+        {
+          id: "early",
+          label: "Keep customers",
+          metric: "customerRetention",
+          deadlineMonth: 3,
+          minRetainedShare: 0.9,
+        },
+      ],
+    }),
+  );
+  const options = { scenarioId: scenario.id, scenario, seed: 12345 };
+  const opening = createGame(options);
+  const targetId = regionalMapViews(opening).find(
+    ({ acquisitionId }) =>
+      acquisitionId && competitorRoute(opening, acquisitionId),
+  )!.acquisitionId!;
+  const game = borderingGame([targetId], { ...options, cash: 1e12 });
+  runMonths(game, 3 - game.date.monthsElapsed);
+  const completed = gameObjectiveResults(game).find(
+    ({ id }) => id === "early",
+  )!;
+  expect(completed.status).toBe("completed");
+  const observations = game.objectiveProgress!.entries.find(
+    ({ id }) => id === "early",
+  )!.observations;
+  const quote = acquisitionQuote(game, targetId)!;
+  const bought = reducer(
+    game,
+    acquireUtility({ targetId, financed: true, quoteKey: quote.quoteKey }),
+  );
+  expect(ownedUtility(bought, targetId)).toBe(true);
+  expect(gameObjectiveResults(bought).find(({ id }) => id === "early")).toEqual(
+    completed,
+  );
+  expect(
+    bought.objectiveProgress!.entries.find(({ id }) => id === "early")!
+      .observations,
+  ).toEqual(observations);
+  const restored = parseSave(JSON.parse(JSON.stringify(serializeSave(bought))));
+  expect(restored).not.toBeNull();
+  expect(
+    gameObjectiveResults(restored!.game).find(({ id }) => id === "early"),
+  ).toEqual(completed);
 });
