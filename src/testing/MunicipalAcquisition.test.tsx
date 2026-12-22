@@ -17,7 +17,7 @@ import { copyOfficialGame } from "./OfficialScenarioExecutionFixtures";
 import { runMonths } from "./SimulationTestHelpers";
 import { competitorRoute, createGame } from "./Simulator";
 
-it("adds a Pittsburgh neighbor's customers and debt only when the utility is purchased", () => {
+function pittsburghPurchase() {
   const options = { scenarioId: 103, seed: 12345 };
   const opening = createGame(options);
   expect(opening.utilityExpansion).toBeUndefined();
@@ -37,6 +37,37 @@ it("adds a Pittsburgh neighbor's customers and debt only when the utility is pur
     quoteKey: quote.quoteKey,
   });
   const bought = copyOfficialGame(reducer(game, action));
+  return { game, targetId, quote, action, bought };
+}
+
+it("municipal saves allow only absent or zero entitlement meters before and after purchase", () => {
+  const { game, bought } = pittsburghPurchase();
+  for (const state of [game, bought]) {
+    const save = serializeSave(copyOfficialGame(state));
+    const load = () => parseSave(JSON.parse(JSON.stringify(save)));
+    expect(load()).not.toBeNull();
+    const now = currentTick(save.game)!;
+    const forecast = save.game.timeline.at(-1)!;
+    expect(forecast.minute).toBeGreaterThan(now.minute);
+    for (const tick of [now, forecast]) {
+      for (const meter of [
+        "entitlementImportedW",
+        "entitlementImportCapacityW",
+      ] as const) {
+        expect(tick[meter]).toBeUndefined();
+        for (const value of [-1, 1, "0", null]) {
+          Object.assign(tick, { [meter]: value });
+          expect(load() && { meter, value, minute: tick.minute }).toBeNull();
+        }
+        tick[meter] = 0;
+        expect(load()).not.toBeNull();
+      }
+    }
+  }
+});
+
+it("adds a Pittsburgh neighbor's customers and debt only when the utility is purchased", () => {
+  const { game, targetId, quote, action, bought } = pittsburghPurchase();
   expect(ownedUtility(bought, targetId)).toBe(true);
   expect(currentTick(bought)!.entitlementImportCapacityW).toBeUndefined();
   const forecast = bought.timeline.at(-1)!;
