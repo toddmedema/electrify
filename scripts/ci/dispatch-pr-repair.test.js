@@ -1518,3 +1518,61 @@ test("does not auto-retry a validation timeout after the base moves", async () =
   assert.equal(posts.length, 1);
   assert.match(logs.at(-1), /blocked \(validation-timeout\)/i);
 });
+
+const changedChecks = { ...record, failed: ["Desktop integration tests"] };
+
+for (const [sessionStatus, status] of [
+  ["failed", null],
+  ["budget_reached", null],
+  ["idle", "failed"],
+  ["idle", "cancelled"],
+  ["idle", "completed"],
+]) {
+  for (const successor of [false, true]) {
+    test(`${sessionStatus} session with ${status ?? "no"} turn reports missing checkpoint on ${successor ? "successor" : "quiet"} wake`, async () => {
+      const { dispatch, posts, created, state, logs, deliveries } = fixture({
+        status,
+      });
+      await dispatch();
+      created.get("sess_test1").status = sessionStatus;
+      if (successor) await dispatch({ records: [changedChecks] });
+      const before = await state.read(record.pr);
+      logs.length = 0;
+      await dispatch(
+        successor
+          ? { records: [changedChecks] }
+          : { records: [], snapshots: [record] },
+      );
+      assert.ok(
+        logs.some((line) =>
+          line.includes(
+            `Session sess_test1 ended without a usable validation checkpoint (${status ?? sessionStatus})`,
+          ),
+        ),
+        logs.join("\n"),
+      );
+      assert.deepEqual(await state.read(record.pr), before);
+      assert.deepEqual(deliveries, []);
+      assert.equal(posts.length, successor ? 2 : 1);
+    });
+  }
+}
+
+for (const blocker of ["toolchain", "cleanup"]) {
+  test(`${blocker} blocks a same-snapshot retry but changed checks remain eligible`, async () => {
+    const { dispatch, created, logs, posts } = fixture({
+      checkpoint: { status: "blocked", blocker, retryPlan: "Try again." },
+    });
+    await dispatch();
+    created.get("sess_test1").status = "idle";
+    await dispatch();
+    assert.equal(posts.length, 1);
+    logs.length = 0;
+    await dispatch({ records: [changedChecks] });
+    assert.equal(posts.length, 2);
+    assert.ok(
+      logs.some((line) => line.includes(`blocked (${blocker}) in sess_test1`)),
+    );
+    assert.equal(JSON.parse(posts[1].body.input).prior.retryPlan, undefined);
+  });
+}
