@@ -982,6 +982,35 @@ test.describe(() => {
       const comparison = project.getByRole("table", {
         name: "Cash and loan comparison",
       });
+      const size = project.locator(".projectSize");
+      const capacity = size.getByText(/^[\d,.]+[kMGT]W(?:h)?$/);
+      const slider = size.locator(".MuiSlider-root");
+      const value = (await capacity.boundingBox())!;
+      const track = (await slider.boundingBox())!;
+      const date = (await project
+        .locator(".projectQuoteTiming")
+        .boundingBox())!;
+      expect(value.y + value.height).toBeLessThanOrEqual(date.y);
+      expect(value.x + value.width).toBeLessThan(track.x);
+      expect(track.x + track.width).toBeGreaterThan(date.x + date.width - 24);
+      const payment = comparison
+        .getByRole("row", { name: /^Monthly payment/ })
+        .getByRole("cell")
+        .last();
+      for (const property of [
+        "font-size",
+        "font-weight",
+        "font-variant-numeric",
+        "color",
+      ]) {
+        await expect(capacity).toHaveCSS(
+          property,
+          await payment.evaluate(
+            (el, key) => getComputedStyle(el).getPropertyValue(key),
+            property,
+          ),
+        );
+      }
       await expect(
         comparison
           .getByRole("row", { name: /^Due now/ })
@@ -1247,3 +1276,18 @@ for (const theme of ["dark"] as const) {
       .click();
   });
 }
+
+test("facility icon rings match the artwork in Build", async ({ page }) => {
+  await page.goto("/?scenario=111");
+  await page.getByRole("button", { name: "Start game", exact: true }).click();
+  const build = await openBuild(page);
+  for (const [name, color] of Object.entries({
+    Oil: "rgb(189, 189, 189)",
+    Wind: "rgb(0, 150, 136)",
+    Hydro: "rgb(64, 196, 255)",
+  })) {
+    await expect(
+      build.locator(`[data-build-option="${name}"] .MuiAvatar-root`),
+    ).toHaveCSS("background-color", color);
+  }
+});

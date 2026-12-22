@@ -3,6 +3,7 @@ import type { TerritoryTileDefinition } from "../../data/TerritoryTiles";
 import { formatCount } from "../../helpers/Format";
 import { terrainLabel } from "../../data/TerrainLabels";
 export function territoryTileLabel(tile: TerritoryTileDefinition): string {
+  if (tile.landmark) return terrainLabel(tile);
   if (tile.city) return tile.city.name ?? citySizeLabel(tile.city.size);
   // Rivers and lakes without a named site are scenery, not building plots.
   if (

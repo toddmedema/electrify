@@ -11,6 +11,7 @@ import AfricaModels from "./regions/AfricaModels";
 import EastAsiaModels from "./regions/EastAsiaModels";
 import SoutheastAsiaModels from "./regions/SoutheastAsiaModels";
 import MiddleEastModels from "./regions/MiddleEastModels";
+import { terrainLabel, TERRAIN_LABELS } from "../../../data/TerrainLabels";
 import { landmarkOffsets } from "../../../data/LandmarkOffsets";
 import { mapLandmarks } from "./Landmarks";
 import { CUSTOM_SCENARIO_ID, SCENARIOS } from "../../../data/Scenarios";
@@ -118,6 +119,7 @@ test("spans the ocean between San Francisco and Marin without obscuring a plant"
   const buildSite = (site: TerritoryTileView) =>
     builder.build([site], tiles, [], 0, "run");
   expect(gate.tile.terrain).toBe("ocean");
+  expect(terrainLabel(gate.tile)).toBe("Golden Gate Bridge");
   const scene = buildSite(gate);
   expect(scene.map(({ model }) => model.key)).toContain("golden-gate");
   const bridge = scene.find((i) => i.model.key === "golden-gate")!.model;
@@ -251,6 +253,9 @@ test.each([
     ).toBe(true);
   }
 });
+test("identifies Delhi’s tower on the city block", () => {
+  expect(terrainLabel(landmarkScene("Delhi").site.tile)).toBe("Qutb Minar");
+});
 test.each(registeredSites)(
   "places a single $locationId landmark on its reserved parcel",
   ({ locationId, setting }) => {
@@ -260,6 +265,9 @@ test.each(registeredSites)(
       views.find((v) => v.tile.city)?.tile.city?.name,
     );
     expect(landmarks.map((i) => i.model.key)).toEqual([locationId]);
+    const label = terrainLabel(site.tile);
+    expect(label).toBeTruthy();
+    expect(label).not.toBe(TERRAIN_LABELS[site.tile.terrain]);
     expect(site.reserved).toBe(true);
     expect(site.buildSite).toBeFalsy();
     expect(site.connectable).toBeFalsy();

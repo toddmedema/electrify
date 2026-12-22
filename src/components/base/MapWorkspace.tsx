@@ -521,13 +521,6 @@ export default function MapWorkspace({
                 data-desktop-map={desktopMap || undefined}
                 data-map-windows={floating || undefined}
                 data-compact-dock={effectiveWidth < 700}
-                data-dock-size={
-                  effectiveWidth >= 2200
-                    ? "large"
-                    : effectiveWidth >= 1600
-                      ? "medium"
-                      : "normal"
-                }
                 ref={workspace}
                 style={{
                   ["--game-tool-width" as string]: `${presentation.toolWidth}px`,

@@ -5619,17 +5619,42 @@ $homeSmokeCycle: 5.6s;
 
 // The 500-grid facility and scenario icons draw a black outer ring by design. On the dark
 // surfaces that ring disappears and the silhouette shrinks, so every image avatar sits on a
-// light plate a couple of pixels larger than the art.
+// contrasting plate a couple of pixels larger than the art.
 .MuiAvatar-root:has(> .MuiAvatar-img):not(.customerProgramIcon),
 .scenarioDossierIcon {
   box-sizing: border-box;
   padding: 2px;
   border-radius: 50%;
-  background: color-mix(
-    in srgb,
-    var(--facility-accent, var(--font-color-primary)) 75%,
-    var(--font-color-primary)
-  );
+  background: var(--font-color-primary);
+}
+
+// Match the largest non-black fill in each SVG. Key by artwork so compact
+// cards and manual entries get the same ring even without fuel or chart data.
+$facilityIconFills: (
+  "airborne wind": #009688,
+  "battery": #c6ff00,
+  "biomass": #558b2f,
+  "coal": #ef6c00,
+  "enhanced geothermal": #bf360c,
+  "geothermal": #bf360c,
+  "hydro": #40c4ff,
+  "iron-air battery": #c6ff00,
+  "natural gas cc": #7e57c2,
+  "natural gas peaker": #7e57c2,
+  "natural gas steam": #7e57c2,
+  "nuclear": #607d8b,
+  "offshore wind": #009688,
+  "oil": #bdbdbd,
+  "pumped hydro": #29abe2,
+  "solar": #ffc107,
+  "wind": #009688,
+);
+
+@each $icon, $fill in $facilityIconFills {
+  .MuiAvatar-root:has(> .MuiAvatar-img[src$="/#{$icon}.svg"]),
+  .scenarioDossierIcon[src$="/#{$icon}.svg"] {
+    background: $fill;
+  }
 }
 
 // Preserve the artwork's silhouette in every avatar, including the manual and catalogs.

@@ -378,6 +378,7 @@ function boardFor(
     used.set(id, seat);
     byId.set(id, {
       ...tile,
+      landmarkCity: geographies[seat].city,
       landmarkPlantName: plant?.label,
       landmark: plant ? "plant" : "protected",
     });

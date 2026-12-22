@@ -17,6 +17,32 @@ function productionCompression(
     throw new Error("CRA's production Terser plugin was not found");
   return {
     ...config,
+    module: {
+      ...config.module,
+      rules: [
+        ...config.module.rules,
+        {
+          test: /[\\/]src[\\/]data[\\/]HydroSiteCatalogue\.json$/,
+          parser: {
+            // Keep the source records in the research catalogue and out of the
+            // renderer and workers. Preserve any new gameplay fields by default.
+            parse(source) {
+              const catalogue = JSON.parse(source);
+              for (const site of catalogue.sites) {
+                delete site.source;
+                delete site.sourceUrl;
+                delete site.accessed;
+                delete site.datasetVersion;
+                delete site.originalValue;
+                delete site.originalUnit;
+                delete site.notes;
+              }
+              return catalogue;
+            },
+          },
+        },
+      ],
+    },
     optimization: {
       ...config.optimization,
       // Webpack otherwise emits a separate version of a shared module whenever a

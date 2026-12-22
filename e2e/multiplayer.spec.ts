@@ -869,7 +869,7 @@ test(
     );
     for (const city of ["Tallinn", "Helsinki"]) {
       const capital = map.getByRole("button", {
-        name: new RegExp(`^Inspect .*${city}`),
+        name: new RegExp(`^Inspect ${city} · `),
       });
       await expect(capital).toBeInViewport({ ratio: 0.9 });
     }

@@ -2,7 +2,24 @@ import { offshoreDistance } from "../../helpers/OffshoreWind";
 import * as React from "react";
 import { useEventCallback } from "@mui/material/utils";
 import { useStore } from "react-redux";
-import { Alert, Checkbox, Button, FormControlLabel } from "@mui/material";
+import { storagePowerW } from "../../data/FacilityCapacity";
+import { getLegacyBuildBounds } from "../../data/LegacyEra";
+import {
+  STORAGE_SLIDER_BOUNDS,
+  wToSliderTick,
+} from "../../helpers/BuildSizing";
+import {
+  catalogueSlider,
+  catalogueSiteAvailability,
+  projectCatalogueGame,
+} from "./BuildAvailability";
+import {
+  Slider,
+  Alert,
+  Checkbox,
+  Button,
+  FormControlLabel,
+} from "@mui/material";
 import type { RootState } from "../../Store";
 import { useAppDispatch } from "../../Store";
 import {
@@ -41,6 +58,60 @@ import ProjectFundingForecast from "./ProjectFundingForecast";
 import BuildPaymentComparison from "./BuildPaymentComparison";
 import BuildFacilities from "../views/BuildFacilities";
 import "./ProjectBuild.scss";
+
+function ProjectSize({
+  game,
+  facility,
+  candidate,
+  onChange,
+}: {
+  game: GameType;
+  facility: FacilityShoppingType;
+  candidate?: TerritoryTileId;
+  onChange: (project: ProjectSelection) => void;
+}) {
+  const storage = isStorage(facility);
+  const era = getLegacyBuildBounds(game);
+  const { minTick, maxTick, sizeAt } = catalogueSlider(
+    [facility],
+    catalogueSiteAvailability(projectCatalogueGame(game, candidate), candidate),
+    storage
+      ? STORAGE_SLIDER_BOUNDS
+      : {
+          minTick: era ? wToSliderTick(era.minW) : 0,
+          maxTick: era ? wToSliderTick(era.maxW) : 34,
+        },
+  );
+  const size = storage ? facility.peakWh : facility.peakW;
+  const format = storage ? formatWattHours : formatWatts;
+  if (maxTick <= minTick) return null;
+  return (
+    <div className="projectSize constructionControls">
+      <span className="constructionCapacity">{format(size)}</span>
+      <Slider
+        className="constructionCapacitySlider"
+        aria-label={storage ? "Project storage capacity" : "Project capacity"}
+        min={minTick}
+        max={maxTick}
+        value={size === sizeAt(maxTick) ? maxTick : wToSliderTick(size)}
+        getAriaValueText={() => format(size)}
+        onChange={(_, value) => {
+          if (typeof value !== "number") return;
+          const next = sizeAt(value);
+          onChange(
+            storage
+              ? {
+                  name: facility.name,
+                  peakWh: next,
+                  peakW: storagePowerW(facility.name, next),
+                }
+              : { ...selectProject(facility), peakW: next },
+          );
+        }}
+      />
+    </div>
+  );
+}
 
 function quoteProject(
   game: GameType,
@@ -256,6 +327,14 @@ export default function ProjectBuild({
         />
       ) : (
         <div className="projectCandidateContent">
+          {ready && onUpdateProject && !buildGuide && !progress && (
+            <ProjectSize
+              game={game}
+              facility={ready.facility}
+              candidate={candidate}
+              onChange={onUpdateProject}
+            />
+          )}
           {payment && (
             <dl className="projectQuoteTiming">
               <dt>Online date</dt>

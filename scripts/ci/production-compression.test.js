@@ -67,8 +67,17 @@ for (const profile of [false, true]) {
         },
         original.optimization,
       );
+      const rules = optimized.module.rules;
+      assert.equal(
+        rules.at(-1).test.source,
+        /[\\/]src[\\/]data[\\/]HydroSiteCatalogue\.json$/.source,
+      );
       assert.deepEqual(
-        { ...optimized, optimization: original.optimization },
+        {
+          ...optimized,
+          module: { ...optimized.module, rules: rules.slice(0, -1) },
+          optimization: original.optimization,
+        },
         original,
       );
 
@@ -100,3 +109,26 @@ for (const profile of [false, true]) {
     }
   });
 }
+
+test("production Hydro data retains every gameplay field and skips per-site research", () => {
+  const config = productionCompression(createConfig("production"));
+  const file = require.resolve("../../src/data/HydroSiteCatalogue.json");
+  const rule = config.module.rules.find(({ test }) => test?.test(file));
+  assert.ok(rule?.parser?.parse);
+  assert.equal(
+    rule.test.test(file.replace("HydroSiteCatalogue", "RegionalTerrain")),
+    false,
+  );
+  const catalogue = require(file);
+  const shipped = rule.parser.parse(JSON.stringify(catalogue));
+  assert.deepEqual(shipped, {
+    ...catalogue,
+    sites: catalogue.sites.map(({ id, name, maxPeakW, lat, lon }) => ({
+      id,
+      name,
+      maxPeakW,
+      lat,
+      lon,
+    })),
+  });
+});
