@@ -1,10 +1,11 @@
 const CACHE_VERSION = "electrify-v2";
 const WEATHER_INDEX = "/data/weather/index.json";
 const DATA_CENTER_CUSTOMERS = "/data/data-center-customers.json?v=2";
+const NEIGHBOR_CITIES = "/data/neighbor-cities-v1.json";
 const REGIONAL_ASSETS = [
   "/data/physical-solo-water-v5.json",
   "/data/physical-shared-water-v6.json",
-  "/data/neighbor-cities-v1.json",
+  NEIGHBOR_CITIES,
 ];
 const SHA256_INTEGRITY = /^sha256-[A-Za-z0-9+/]{43}=$/;
 // Generated from public/images at build time (scripts/generate-icon-manifest.js).
@@ -157,9 +158,9 @@ async function cacheBuild() {
   if (!manifestResponse.ok) {
     throw new Error(`${manifestResponse.status} fetching ${ASSET_MANIFEST}`);
   }
-  const { files, entrypoints, physicalWaterIntegrity } =
+  const { files, entrypoints, regionalIntegrity } =
     await manifestResponse.json();
-  const atlases = regionalRequests(physicalWaterIntegrity);
+  const atlases = regionalRequests(regionalIntegrity);
   if (atlases.length !== REGIONAL_ASSETS.length)
     throw new Error("The build is missing regional water integrity");
   const assets = Object.values(files).filter(
@@ -172,7 +173,7 @@ async function cacheBuild() {
   )
     .filter(({ cached }) => !cached)
     .map(({ url }) => url);
-  await Promise.all([
+  const responses = await Promise.all([
     ...atlases.map((atlas) => cacheWhenNeeded(cache, atlas)),
     ...missing.map((url) => fetchAndCache(cache, url, true)),
   ]);
@@ -183,6 +184,12 @@ async function cacheBuild() {
   if (!page.ok || !entrypoints.every((file) => html.includes(file))) {
     throw new Error("The deployed page does not match its asset manifest");
   }
+  // While this worker waits, the active water-only worker checks the catalog's
+  // plain URL with SRI. Keep the versioned copy for current and future builds.
+  await cache.put(
+    NEIGHBOR_CITIES,
+    responses[REGIONAL_ASSETS.indexOf(NEIGHBOR_CITIES)],
+  );
   await cache.put("/", page);
 
   const current = new Set(assets);
@@ -215,7 +222,8 @@ async function cacheWhenNeeded(cache, request) {
   const cached = await cache.match(cacheKey(request));
   const integrity = typeof request === "string" ? "" : request.integrity;
   if (!cached?.ok || !(await matchesIntegrity(cached, integrity)))
-    await fetchAndCache(cache, request, true);
+    return fetchAndCache(cache, request, true);
+  return cached;
 }
 
 /** Fill holes and replace old bytes for a selected location and its watershed. */

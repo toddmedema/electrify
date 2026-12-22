@@ -561,7 +561,7 @@ describe("cacheBuild", () => {
   const atlasIntegrity = integrity[atlas];
   const atlasKey = atlas + "?integrity=" + encodeURIComponent(atlasIntegrity);
   const manifest = {
-    physicalWaterIntegrity: integrity,
+    regionalIntegrity: integrity,
     files: {
       "main.css": css,
       "main.js": js,
@@ -643,6 +643,26 @@ describe("cacheBuild", () => {
     await expect(
       sw.request("cors", atlas, atlasIntegrity).result,
     ).rejects.toThrow("offline");
+  });
+
+  it("keeps the previous page if the active worker cannot read the new catalog", async () => {
+    const sw = buildWorker();
+    const catalog = "/data/neighbor-cities-v1.json";
+    const put = sw.put.getMockImplementation()!;
+    sw.put.mockImplementation(
+      async (request: FetchRequest, value: WorkerResponse) => {
+        if (request === catalog) throw new Error("quota");
+        return put(request, value);
+      },
+    );
+    await Promise.all(sw.message({ type: "CACHE_BUILD" }));
+    expect(await sw.entries.get("/")?.text()).toBe("old page");
+    expect(sw.entries.has("/static/css/main.old.css")).toBe(true);
+    sw.put.mockImplementation(put);
+    await Promise.all(sw.message({ type: "CACHE_BUILD" }));
+    expect(await sw.entries.get("/")?.text()).toBe(newPage);
+    expect(await sw.entries.get(catalog)?.text()).toBe(catalog);
+    expect(fetched(sw).filter((path) => path === catalog)).toHaveLength(1);
   });
 
   it("retains the last complete build when the new supposedly shipped atlas differs", async () => {

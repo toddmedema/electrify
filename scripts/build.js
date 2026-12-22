@@ -51,7 +51,8 @@ verifyEditionBundle(output, "web");
 // The service worker installs these exact atlases before it advances the offline page.
 const assetManifestPath = path.join(output, "asset-manifest.json");
 const assetManifest = JSON.parse(fs.readFileSync(assetManifestPath, "utf8"));
-assetManifest.physicalWaterIntegrity = Object.fromEntries(
+// A water-only worker must reject this manifest instead of publishing a page without its catalog.
+assetManifest.regionalIntegrity = Object.fromEntries(
   [
     "/data/physical-solo-water-v5.json",
     "/data/physical-shared-water-v6.json",
