@@ -384,7 +384,7 @@ export function StorageBuildItem(
       details={
         <>
           <Typography
-            className="buildOptionDescription"
+            className="buildOptionContext"
             variant="body2"
             color="textSecondary"
           >
