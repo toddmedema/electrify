@@ -1029,3 +1029,44 @@ test.describe(() => {
     expect(resizeErrors.length).toBeLessThanOrEqual(1);
   });
 });
+
+test("notification clearance follows Build as it moves back under the app bar", async ({
+  page,
+}) => {
+  test.skip(page.viewportSize()!.width < 900, "Desktop map windows");
+  await startMap(page, "light", false);
+  await page.locator("#buildNav").click();
+  const build = page.getByRole("region", { name: "Build", exact: true });
+  await expect(build.getByRole("tab", { name: "Generators" })).toBeVisible();
+  const header = build.locator(".gameToolHeader");
+  const top = () =>
+    page.evaluate(() =>
+      parseFloat(
+        document.documentElement.style.getPropertyValue(
+          "--game-notification-top",
+        ),
+      ),
+    );
+  const bar = await page
+    .locator("#appbar:visible")
+    .evaluate((el) => el.getBoundingClientRect().bottom);
+  const box = (await header.boundingBox())!;
+  await page.mouse.move(box.x + 40, box.y + 20);
+  await page.mouse.down();
+  await page.mouse.move(box.x + 40, box.y + 140);
+  await expect
+    .poll(async () => (await header.boundingBox())!.y)
+    .toBeGreaterThan(bar + 96);
+  await test.step("dragging Build clears its old notification offset", async () => {
+    await expect.poll(top).toBe(bar + 8);
+    await test
+      .info()
+      .attach(
+        "repair-proof:dragging Build clears its old notification offset",
+        { body: "passed", contentType: "text/plain" },
+      );
+  });
+  await page.mouse.move(box.x + 40, box.y + 20);
+  await page.mouse.up();
+  await expect.poll(top).toBeGreaterThanOrEqual(box.y + box.height + 8);
+});
