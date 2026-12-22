@@ -1,23 +1,17 @@
+import { acquisitionMarketFor } from "./UtilityMarket";
 import catalog from "../../public/data/neighbor-cities-v1.json";
 import { getSimLocation, simCities } from "../testing/SimData";
 import { acquisitionQuote, includesWaterLink } from "./Expansion";
 import { neighborCities } from "./NeighborCities";
 import { isCityTerrain } from "./CityTerrain";
 import { createGame } from "../testing/Simulator";
-import { regionalMapViews } from "./RegionalMap";
+import { openingMunicipalities, regionalMapViews } from "./RegionalMap";
 
 it("shows independent municipalities across Delhi's opening board", () => {
   const game = createGame({ scenarioId: 115, seed: 931 });
   const towns = regionalMapViews(game).filter((view) => view.acquisitionId);
   expect(towns.map(({ tile }) => tile.city?.name)).toEqual(
-    expect.arrayContaining([
-      "Gurugram",
-      "Noida",
-      "Ghaziabad",
-      "Faridabad",
-      "Meerut",
-      "Rohtak",
-    ]),
+    expect.arrayContaining(["Meerut", "Rohtak"]),
   );
   for (const { owned, tile, utilityId, acquisitionId } of towns) {
     expect(owned).toBe(false);
@@ -65,12 +59,24 @@ it.each(
   (batch) => {
     const opening = createGame({ scenarioId: 115, seed: 931 });
     for (const location of locations.slice(batch * 10, batch * 10 + 10)) {
-      const cities = neighborCities(location);
-      // Exercise the full board without buying any municipality.
-      const game = {
+      const original = {
         ...opening,
         location,
         facilities: [],
+        municipalUtilities: undefined,
+      };
+      const owned = new Set(
+        regionalMapViews(original)
+          .filter((view) => view.owned)
+          .map((view) => view.tile.id as string),
+      );
+      const cities = neighborCities(location).filter(
+        (city) => !owned.has(`frontier:${city.q}:${city.r}`),
+      );
+      // Exercise the full board without buying any municipality.
+      const game = {
+        ...original,
+        municipalUtilities: openingMunicipalities(original),
         regionalConnections: [
           {
             tileId: "frontier:18:0" as const,
@@ -114,6 +120,19 @@ it("keeps Delhi's opening territory intact when adding neighboring utilities", (
     baseline.filter((view) => view.owned).map((view) => view.tile.id),
   );
   const views = regionalMapViews(game);
+  const competitors = acquisitionMarketFor(game)!.competitors;
+  for (const name of ["Gurugram", "Faridabad", "Loni", "Noida", "Ghaziabad"]) {
+    const seat = neighborCities(game.location).find(
+      (city) => city.town === name,
+    )!;
+    const view = views.find(
+      ({ tile }) => tile.q === seat.q && tile.r === seat.r,
+    )!;
+    expect(view.owned).toBe(true);
+    expect(view.tile.city).toBeUndefined();
+    expect(isCityTerrain(view.tile)).toBe(true);
+    expect(competitors.some((city) => city.town === name)).toBe(false);
+  }
   expect(
     views
       .filter((view) => owned.has(view.tile.id) && view.acquisitionId)

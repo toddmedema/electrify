@@ -495,11 +495,17 @@ function layoutFor(
   const competitorSites = competition.sites;
   // Municipal seats are surveyed in advance. Reserve even distant seats now,
   // but reveal them only when normal board growth reaches their ring.
+  const homeParcels = new Set<FrontierTerritoryId>();
   if (game.municipalUtilities) {
     const byId = new Map(competitors.map((company) => [company.id, company]));
     for (const city of neighborCities(game.location)) {
       const competitor = byId.get(city.id);
       if (competitor) competitorSites.set(tileId(city), { competitor });
+      else if (
+        game.municipalUtilities !== true &&
+        game.municipalUtilities.includes(city.id)
+      )
+        homeParcels.add(tileId(city));
     }
   }
   // The company is handed nothing beside a competitor: its plants, spare sites and opening
@@ -1099,6 +1105,13 @@ function layoutFor(
   // company's wires. Apply municipal buildings after the terrain survey,
   // and keep the home city first for maps centered on the original hub.
   const surveyed = connectedCityTerrain(bankedTiles);
+  // A wire or an opening plant may reach a town beyond the urban core.
+  // Keep its parcel ordinary and unlabeled, without overwriting water or relief.
+  for (const tile of surveyed) {
+    if (!homeParcels.has(tile.id)) continue;
+    if (tile.terrain === "plains") tile.terrain = "city";
+    if (tile.terrain === "river") tile.urbanRiver = true;
+  }
   const displayTiles = game.municipalUtilities
     ? surveyed.filter((tile) => !competitorSites.has(tile.id))
     : surveyed;
@@ -1221,6 +1234,18 @@ function regionalLayout(
     layouts.set(game.location, cached);
   }
   return cached;
+}
+
+/** Freeze the original wires before reserving towns. Later builds and sales
+ * must never turn a home parcel into a seller or remove a neighbor. */
+export function openingMunicipalities(game: GameType): true | string[] {
+  const cities = neighborCities(game.location);
+  if (!cities.length) return true;
+  const { developed } = regionalLayout(game).layout;
+  const inside = cities
+    .filter((city) => developed.has(tileId(city)))
+    .map((city) => city.id);
+  return inside.length ? inside : true;
 }
 
 /** An inherited plant is already operating at the scenario's actual opening minute. */

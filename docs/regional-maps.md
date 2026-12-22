@@ -57,7 +57,9 @@ Receipts live in `regionalConnections` on the saved game and exist only after th
 ### Municipal distribution
 
 New solo regional games show real population centers as the board grows, through ring 18.
-Select a town to see its customers and peak demand. Zoom in or select a compact marker
+Towns inside the opening grid become ordinary city parcels. They have no separate label or purchase offer.
+The game records those parcels at startup so expanding the grid never absorbs a seller for free.
+Select a neighboring town to see its customers and peak demand. Zoom in or select a compact marker
 to read its name. A town has its own distribution network even where the built-up areas touch.
 Extend the grid to its border to bid. Where mapped open water separates the networks, the
 purchase includes the cable and the town becomes available when it appears on the board.

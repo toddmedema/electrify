@@ -1802,8 +1802,8 @@ export interface GameType {
   regionalMapVersion?: typeof import("./data/RegionalGeography").CURRENT_REGIONAL_MAP_VERSION;
   /** Save boundary for solo projects committed on the named Hydro board. */
   regionalHydroSitingVersion?: 1;
-  /** Older regional boards keep their original sites and connections. */
-  municipalUtilities?: true;
+  /** IDs absorbed by the opening grid. True preserves boards with no exclusions. */
+  municipalUtilities?: true | string[];
   utilityExpansion?: UtilityExpansionState;
   /** Isolated co-op grid; never publish its score or run the single-player clock/effects. */
   multiplayer?: {

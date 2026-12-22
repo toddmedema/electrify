@@ -1,4 +1,5 @@
 import { reviewedRenewal, renewalTerms } from "../helpers/FacilityRenewal";
+import { openingMunicipalities } from "../helpers/RegionalMap";
 import { purchaseRegionalConnection } from "../helpers/RegionalConnections";
 import { expandFacility, cancelFacilityExpansion } from "./GameActions";
 import {
@@ -695,7 +696,7 @@ export const gameSlice = createSlice({
       if (mapVersion !== undefined) {
         state.regionalMapVersion = mapVersion;
         if (!market && !a.territorialStart && !scenario.tutorialSteps)
-          state.municipalUtilities = true;
+          state.municipalUtilities = openingMunicipalities(state);
       }
       if (isSoloRegionalGame(state)) state.regionalHydroSitingVersion = 1;
       if (market) {

@@ -57,12 +57,19 @@ export function municipalMarket(
     scenario?.startingCustomers ?? getStartingCustomers(location);
   const demandScale = game.startingDemandScale ?? 1;
   const demandShapeExponent = game.demandShapeExponent ?? 1;
-  const key = [startingYear, customers, demandScale, demandShapeExponent].join(
-    ":",
-  );
+  const key = [
+    startingYear,
+    customers,
+    demandScale,
+    demandShapeExponent,
+    municipalUtilities,
+  ].join(":");
   const cached = markets.get(location);
   if (cached?.key === key) return cached.market;
-  const cities = neighborCities(location);
+  const cities = neighborCities(location).filter(
+    (city) =>
+      municipalUtilities === true || !municipalUtilities.includes(city.id),
+  );
   if (!cities.length) return;
 
   const home = {

@@ -69,7 +69,7 @@ type HydroInventoryState = Pick<
   | "customScenario"
   | "utilityExpansion"
 > & {
-  municipalUtilities?: true;
+  municipalUtilities?: GameType["municipalUtilities"];
   seed?: never;
   date?: Pick<GameType["date"], "year"> &
     Partial<Pick<GameType["date"], "minute">>;

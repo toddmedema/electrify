@@ -211,7 +211,7 @@ it("adds a Pittsburgh neighbor's customers and debt only when the utility is pur
 it("scales accounts and network costs to Delhi's neighboring populations", () => {
   const opening = createGame({ scenarioId: 115, seed: 931 });
   const utilities = acquisitionMarketFor(opening)!.competitors;
-  const large = utilities.find(({ town }) => town === "Faridabad")!;
+  const large = utilities.find(({ town }) => town === "Meerut")!;
   const small = utilities.find(({ town }) => town === "Sonipat")!;
   expect(large.customers).toBeGreaterThan(250000);
   expect(large.customers).toBeLessThan(400000);
@@ -293,4 +293,17 @@ it("preserves a completed mod retention deadline through a later municipal purch
   expect(
     gameObjectiveResults(restored!.game).find(({ id }) => id === "early"),
   ).toEqual(completed);
+});
+
+it("keeps absorbed Delhi parcels on resume and rejects duplicate or foreign IDs", () => {
+  const game = createGame({ scenarioId: 115, seed: 931 });
+  const wire = JSON.parse(JSON.stringify(serializeSave(game)));
+  const ids = wire.game.municipalUtilities;
+  expect(ids).toContain("mun-1271951");
+  expect(parseSave(wire)?.game.municipalUtilities).toEqual(ids);
+  for (const invalid of [[], [ids[0], ids[0]], ["mun-unknown"]]) {
+    expect(
+      validUtilityExpansion({ ...game, municipalUtilities: invalid }),
+    ).toBe(false);
+  }
 });

@@ -1,3 +1,4 @@
+import { neighborCities } from "./NeighborCities";
 import {
   MAX_FACILITY_EXPANSION_COST,
   validExpandedFacilityCapacity,
@@ -168,10 +169,20 @@ export function validUtilityExpansion(
   projectedCoop = false,
 ): boolean {
   if (obsoleteAreaState(game)) return false;
+  const excluded = game.municipalUtilities;
+  if (excluded !== undefined && excluded !== true) {
+    if (!Array.isArray(excluded) || !game.location) return false;
+    const ids = new Set(neighborCities(game.location).map((city) => city.id));
+    if (
+      !excluded.length ||
+      excluded.length > ids.size ||
+      !excluded.every((id) => ids.delete(id))
+    )
+      return false;
+  }
   if (
     game.municipalUtilities !== undefined &&
-    (game.municipalUtilities !== true ||
-      !game.regionalMapVersion ||
+    (!game.regionalMapVersion ||
       projectedCoop ||
       game.multiplayer ||
       utilityMarketFor(game) ||

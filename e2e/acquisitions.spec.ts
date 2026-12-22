@@ -2374,20 +2374,37 @@ test("map tile hover and right-click expose the tile's own actions", async ({
     .toBe(true);
 });
 
-test("Delhi buys Faridabad without receiving a power plant @phone @minimum-phone", async ({
+test("Delhi buys Meerut without receiving a power plant @phone @minimum-phone", async ({
   page,
 }) => {
   await startMap(page, "dark", 115);
-  const initial = (await readSavedGame(page))!;
-  const seller = regionalMapViews(initial).find(
-    (view) => view.tile.city?.name === "Faridabad",
-  )!;
+  const opening = (await readSavedGame(page))!;
+  loadSimData(opening.location);
+  const views = regionalMapViews(opening);
+  expect(views.find((view) => view.tile.id === "frontier:0:2")).toMatchObject({
+    owned: true,
+    tile: { terrain: "city" },
+  });
+  expect(views.some((view) => view.tile.city?.name === "Faridabad")).toBe(
+    false,
+  );
+  const seller = views.find((view) => view.tile.city?.name === "Meerut")!;
   expect(seller.owned).toBe(false);
+  const approach = approachToSeller(opening, seller.acquisitionId!)!;
+  await editSavedGame(page, ({ game }) => {
+    currentTick(game)!.cash = 2e9;
+    connectApproach(game, approach);
+  });
+  await page.goto("/");
+  await page.getByRole("button", { name: "Continue", exact: true }).click();
+  await openMap(page);
+  await finishConnections(page);
+  const initial = (await readSavedGame(page))!;
   const surface = await inspectTile(page, seller.tile);
   await expect(surface).toContainText("Peak demand");
   await surface.getByRole("button", { name: /^Acquire / }).click();
   const review = page.getByRole("dialog", {
-    name: "Acquire Faridabad Municipal Electric?",
+    name: "Acquire Meerut Municipal Electric?",
   });
   await expectDialogToFit(review);
   await expect(review).toContainText("No plants or supply trades transfer");
