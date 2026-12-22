@@ -146,6 +146,19 @@ export function validUtilityExpansion(
       getScenario(game.scenarioId, game.customScenario)?.tutorialSteps)
   )
     return false;
+  // Municipal utilities have no import contracts. Earlier saves recorded
+  // zero on these meters even when the company had no entitlements.
+  if (
+    game.municipalUtilities &&
+    game.timeline.some(
+      (tick) =>
+        (tick.entitlementImportedW !== undefined &&
+          tick.entitlementImportedW !== 0) ||
+        (tick.entitlementImportCapacityW !== undefined &&
+          tick.entitlementImportCapacityW !== 0),
+    )
+  )
+    return false;
   const state = game.utilityExpansion;
   const market = acquisitionMarketFor(game);
   if (!market || (game.municipalUtilities && !state))
