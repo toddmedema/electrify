@@ -7,7 +7,7 @@ export const buildPreviewDescriptions: Readonly<Record<string, string>> = {
   "Natural Gas Peaker": "Starts in minutes to cover sudden spikes in demand.",
   "Natural Gas Steam": "Takes hours to warm up, then delivers steady power.",
   "Natural Gas CC": "Reuses exhaust heat to save fuel but starts slowly.",
-  Oil: "Starts quickly but burns costly fuel and emits CO₂.",
+  Oil: "Burns costly fuel and releases CO₂ as it makes power.",
   Biomass: "Burns plant matter for power and releases a lot of CO₂.",
   Wind: "Pair with backup or storage for days with little wind.",
   "Offshore Wind": "Gives steadier power than onshore wind at higher cost.",
