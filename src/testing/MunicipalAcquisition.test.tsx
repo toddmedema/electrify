@@ -35,6 +35,8 @@ it("adds a Pittsburgh neighbor's customers and debt only when the utility is pur
   });
   const bought = copyOfficialGame(reducer(game, action));
   expect(ownedUtility(bought, targetId)).toBe(true);
+  expect(currentTick(bought)!.entitlementImportCapacityW).toBeUndefined();
+  expect(bought.timeline.at(-1)!.agreementImportedW).toBeUndefined();
   expect(currentTick(bought)!.customers).toBeCloseTo(
     currentTick(game)!.customers + quote.customers,
     6,
