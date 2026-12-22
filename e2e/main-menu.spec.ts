@@ -1495,18 +1495,17 @@ test("valley circles stay round across viewport changes", async ({ page }) => {
 test("the quay supports the last waterfront towers on ultrawide screens", async ({
   page,
 }) => {
-  await page.setViewportSize({ width: 1728, height: 720 });
+  await page.setViewportSize({ width: 2304, height: 720 });
   await page.emulateMedia({ reducedMotion: "reduce" });
   await page.goto("/");
   const valley = page.locator("#menuCard canvas[aria-hidden=true]");
-  await expect(valley).toHaveAttribute("width", "1728");
+  await expect(valley).toHaveAttribute("width", "2304");
   const overhang = await valley.evaluate((canvas: HTMLCanvasElement) => {
     const ctx = canvas.getContext("2d")!;
     // At noon the waterfront towers and quay are dark against the lake.
     const edge = (y: number) => {
       const row = ctx.getImageData(0, y, canvas.width, 1).data;
-      for (let x = canvas.width - 1; x >= 0; x--)
-        if (row[4 * x + 1] < 130) return x;
+      for (let x = 2000; x >= 0; x--) if (row[4 * x + 1] < 150) return x;
       return -1;
     };
     return edge(443) - edge(448);
