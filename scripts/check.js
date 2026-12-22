@@ -386,6 +386,12 @@ function run(step, workers, directory) {
       gateArguments(step, workers),
       options.env,
     );
+    if (trusted?.[0] === "--test") {
+      // The sealed manifest picks the suite, but cases may create their own
+      // isolated repositories and exercise their ordinary npm entry points.
+      delete options.env.ELECTRIFY_REPAIR_HARNESS;
+      delete options.env.ELECTRIFY_REPAIR_HARNESS_SHA;
+    }
     const child = trusted
       ? spawn(process.execPath, trusted, options)
       : process.platform === "win32"
