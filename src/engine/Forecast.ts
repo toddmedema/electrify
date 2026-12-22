@@ -270,7 +270,11 @@ export function forecastMonthClosingTimelineAtCustomerRate(
   const forecast = cloneDeep(state);
   forecast.dollarsPerkWh = dollarsPerkWh;
   forecast.rateFollowsInflation = false;
-  forecast.timeline = reforecastSupply(forecast, { simulated: true });
+  // The current frame already includes peer trades that a single-grid replay cannot settle.
+  forecast.timeline = reforecastSupply(forecast, {
+    simulated: true,
+    preserveCurrentFrame: true,
+  });
   const closesMinute = (state.date.monthsElapsed + 1) * MINUTES_PER_MONTH;
   for (
     let minute = state.date.minute + TICK_MINUTES;

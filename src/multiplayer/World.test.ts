@@ -13,6 +13,7 @@ import { getHydroAvailability } from "../data/HydroSites";
 import { getBuildFacilityQuote } from "../data/Facilities";
 import { facilityConstructionReview } from "../helpers/FacilityConstructionReview";
 import { currentTick } from "../helpers/GameSelectors";
+import { selectProjection } from "../helpers/Projection";
 import { regionalMapViews } from "../helpers/RegionalMap";
 import { projectMapSites, projectSiteQuote } from "../helpers/ProjectBuild";
 import {
@@ -766,6 +767,12 @@ test("running gas supplies a neighbor's shortage and settles both energy and mon
   expect(currentTick(world.grids[1])!.supplyW).toBe(recorded.supplyW);
   expect(currentTick(world.grids[1])!.expensesImports).toBe(
     recorded.expensesImports,
+  );
+  const receiver = world.grids[1];
+  const projection = selectProjection(receiver, currentTick(receiver)!);
+  expect(projection.financeProjected[0].expensesImports).toBeCloseTo(
+    recorded.expensesImports,
+    3,
   );
 });
 test("the host rejects stale tile-less loan terms and settles a freshly reviewed order", () => {

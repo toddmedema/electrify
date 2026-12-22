@@ -58,7 +58,7 @@ function productionCompression(
           sharedModules: {
             type: /^javascript\//,
             minChunks: 2,
-            minSize: 4000,
+            minSize: 2000,
             reuseExistingChunk: true,
           },
           // The journal, game and co-op workers all read the same catalog.
