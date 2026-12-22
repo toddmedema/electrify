@@ -1,5 +1,12 @@
 const assert = require("node:assert/strict");
-const { mkdtempSync, mkdirSync, rmSync, writeFileSync } = require("node:fs");
+const {
+  cpSync,
+  mkdtempSync,
+  mkdirSync,
+  rmSync,
+  writeFileSync,
+} = require("node:fs");
+const { spawnSync } = require("node:child_process");
 const { tmpdir } = require("node:os");
 const path = require("node:path");
 const test = require("node:test");
@@ -25,4 +32,60 @@ test("a trusted repair harness rejects changes after it is sealed", (t) => {
     () => commandRoot({ ELECTRIFY_REPAIR_HARNESS: root }, root),
     /outside the candidate checkout/,
   );
+});
+
+test("sealed development commands discover browser and simulation tests from the checkout", (t) => {
+  const checkout = path.resolve(__dirname, "../..");
+  const harness = mkdtempSync(path.join(tmpdir(), "electrify-harness-"));
+  t.after(() => rmSync(harness, { recursive: true, force: true }));
+  cpSync(path.join(checkout, "scripts"), path.join(harness, "scripts"), {
+    recursive: true,
+  });
+  cpSync(
+    path.join(checkout, "package.json"),
+    path.join(harness, "package.json"),
+  );
+  const env = {
+    ...process.env,
+    CI: "true",
+    GITHUB_ACTIONS: "true",
+    npm_config_ignore_scripts: "true",
+    ELECTRIFY_REPAIR_HARNESS: harness,
+    ELECTRIFY_REPAIR_HARNESS_SHA: writeHarnessManifest(harness),
+  };
+  for (const [name, args, match] of [
+    [
+      "production browser",
+      [
+        "playwright",
+        "test",
+        "--config",
+        "e2e/production.playwright.config.ts",
+        "--list",
+        "--reporter=list",
+      ],
+      /Total: [1-9]\d* tests? in/,
+    ],
+    [
+      "simulation Jest",
+      [
+        "jest",
+        "test",
+        "--watchAll=false",
+        "--runInBand",
+        "--listTests",
+        "--testMatch=**/src/**/*.sim.test.{ts,tsx}",
+      ],
+      /\.sim\.test\.tsx?\b/,
+    ],
+  ]) {
+    const result = spawnSync(
+      process.execPath,
+      [path.join(harness, "scripts/dev/run.js"), ...args],
+      { cwd: checkout, env, encoding: "utf8", timeout: 30_000 },
+    );
+    assert.equal(result.status, 0, `${name}: ${result.error || result.stderr}`);
+    assert.match(result.stdout, match, name);
+    assertHarnessIntact(harness, env.ELECTRIFY_REPAIR_HARNESS_SHA);
+  }
 });
