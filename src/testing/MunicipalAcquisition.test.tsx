@@ -119,7 +119,7 @@ it("preserves a completed mod retention deadline through a later municipal purch
           label: "Keep customers",
           metric: "customerRetention",
           deadlineMonth: 3,
-          minRetainedShare: 0.9,
+          minRetainedShare: 1,
         },
       ],
     }),
