@@ -1116,7 +1116,7 @@ test("a review write outage does not repeat an already verified push", async () 
 });
 
 test("a stale validated bundle is rebuilt for the new base without delivering it", async () => {
-  const { dispatch, posts, sessions, deliveries } = fixture({
+  const { dispatch, posts, sessions, deliveries, logs } = fixture({
     checkpoint: { status: "validated", commit: "c".repeat(40) },
     bundle: Buffer.from("bundle bytes"),
   });
@@ -1130,6 +1130,10 @@ test("a stale validated bundle is rebuilt for the new base without delivering it
   await dispatch({ records: [{ ...record, base }] });
   assert.deepEqual(deliveries, []);
   assert.equal(posts.length, 2);
+  assert.match(
+    logs.join("\n"),
+    /Validated commit c{40} remains in sess_test1.*base advanced/,
+  );
   assert.equal(posts[1].body.metadata.base, base);
   assert.equal(JSON.parse(posts[1].body.input).headAttempt, 2);
   await dispatch({ records: [{ ...record, base }] });
@@ -1400,6 +1404,60 @@ test("reports a blocked toolchain without treating the failed repair as delivere
   assert.equal(deliveries.length, 0);
   assert.ok(!requests.some((request) => request.includes("/artifacts")));
   assert.match(logs.at(-1), /blocked.*toolchain.*candidate.*retained/i);
+});
+
+test("a retained timeout remains visible when its successor starts and on subsequent wakes", async () => {
+  const { dispatch, logs, created, posts } = fixture({
+    checkpoint: {
+      status: "blocked",
+      blocker: "validation-timeout",
+      candidateRetained: true,
+      commit: "c".repeat(40),
+    },
+  });
+  await dispatch();
+  created.get("sess_test1").status = "idle";
+  for (let wake = 0; wake < 2; wake++) {
+    logs.length = 0;
+    await dispatch();
+    assert.equal(posts.length, 2);
+    assert.match(
+      logs.join("\n"),
+      /validation-timeout.*sess_test1.*c{40}.*retained/,
+    );
+  }
+});
+
+test("nonactionable heads report recorded blockers without admitting work", async () => {
+  const { dispatch, logs, created, posts, requests, state, deliveries } =
+    fixture({
+      checkpoint: {
+        status: "blocked",
+        blocker: "validation-timeout",
+        candidateRetained: true,
+        commit: "c".repeat(40),
+      },
+    });
+  await dispatch();
+  created.get("sess_test1").status = "idle";
+  const before = await state.read(record.pr);
+  const wake = {
+    records: [],
+    snapshots: [{ ...record, failed: [] }],
+    force: true,
+  };
+  requests.length = 0;
+  await dispatch({ ...wake, authorize: async () => null, state: {} });
+  assert.deepEqual(requests, []);
+  assert.doesNotMatch(logs.join("\n"), /validation-timeout/);
+  await dispatch(wake);
+  assert.match(
+    logs.join("\n"),
+    /validation-timeout.*sess_test1.*c{40}.*retained/,
+  );
+  assert.deepEqual(await state.read(record.pr), before);
+  assert.deepEqual(deliveries, []);
+  assert.equal(posts.length, 1);
 });
 
 test("a clean validator timeout gets one bounded recovery on the same snapshot", async () => {
