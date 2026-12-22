@@ -185,6 +185,7 @@ export default function MapPanelWindow({
     focusKey: React.Key;
     selectingSite?: boolean;
     headerRef?: React.Ref<HTMLElement>;
+    pin?: WindowPin;
     siteLabel?: string;
   };
   children: React.ReactNode;
@@ -331,6 +332,7 @@ export default function MapPanelWindow({
       remember(fit(final, area, minimum), fit(active.start, area, minimum));
     setDraft(undefined);
   };
+  const pin = floating ?? project?.pin;
   const pinLabel = project ? "Build" : label;
   const movable = !!floating;
   React.useLayoutEffect(() => {
@@ -453,24 +455,26 @@ export default function MapPanelWindow({
             {label}
           </h2>
         </Tooltip>
-        {floating && (
+        {pin && (
           <Tooltip
             title={
-              floating.pinned
+              pin.pinned
                 ? "Unpin " + pinLabel
-                : "Keep " + pinLabel + " open when switching tools"
+                : floating
+                  ? "Keep " + pinLabel + " open when switching tools"
+                  : "Keep the Build rail open"
             }
             describeChild
           >
             <IconButton
               color="primary"
               aria-label={`Pin ${pinLabel}`}
-              aria-pressed={floating.pinned}
-              onClick={floating.onTogglePin}
+              aria-pressed={pin.pinned}
+              onClick={pin.onTogglePin}
             >
               <AppIcon
                 glyph={PushPinIcon}
-                weight={floating.pinned ? "fill" : "regular"}
+                weight={pin.pinned ? "fill" : "regular"}
               />
             </IconButton>
           </Tooltip>
@@ -552,7 +556,14 @@ export function MapProjectPanel({
       }
       label={title}
       icon={catalogue && <ConceptIcon concept="build" decorative />}
-      project={{ catalogue, focusKey, selectingSite, headerRef, siteLabel }}
+      project={{
+        catalogue,
+        focusKey,
+        selectingSite,
+        headerRef,
+        siteLabel,
+        pin,
+      }}
       onClose={onClose}
     >
       {children}

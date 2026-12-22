@@ -978,7 +978,7 @@ function TileNetwork(props: Props) {
       />
       <ProjectPinContext.Provider
         value={
-          panel?.projectWindow && !tutorialActions
+          desktopRail && !tutorialActions
             ? {
                 pinned: railPinned,
                 onTogglePin: () => {

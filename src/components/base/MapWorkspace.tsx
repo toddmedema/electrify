@@ -4,6 +4,7 @@ import MapPanelSlide from "./MapPanelSlide";
 import { useAppDispatch, useAppSelector } from "../../Store";
 import { restoreToolTriggerFocus } from "../../FocusVisibility";
 import { navigate, tutorialViewedMapTool } from "../../reducers/GameActions";
+import { tutorialActionsForGame } from "../../reducers/Tutorial";
 import { controllerReplacesPointer } from "../../desktop/InputPresentation";
 import { SIDE_TOOL_MIN_WIDTH, useWorkspaceLayout } from "../../WorkspaceLayout";
 import { BuildForecastProvider } from "./BuildForecast";
@@ -74,6 +75,10 @@ export default function MapWorkspace({
   const { effectiveWidth } = presentation;
   const desktopMap = effectiveWidth >= SIDE_TOOL_MIN_WIDTH;
   const floating = desktopMap && !controllerReplacesPointer();
+  const tutorial = useAppSelector(
+    (state) => !!tutorialActionsForGame(state.game),
+  );
+  const floatingProject = floating && !tutorial;
   const requestedPanel = building ? undefined : candidate;
   const destination = projectBusy ? undefined : requestedPanel;
   const [reviewingBuild, setReviewingBuild] = React.useState(false);
@@ -157,7 +162,9 @@ export default function MapWorkspace({
     [dockTools, floating, topWindow],
   );
   const visiblePanels = projectCoversTool ? [] : openPanels;
-  const projectFront = projectOpen && (projectRaised || !topWindow);
+  // Anchored tutorial projects always paint above the tray, even when a tile takes focus.
+  const projectFront =
+    projectOpen && (!floatingProject || projectRaised || !topWindow);
   const active = projectCoversTool || projectFront ? undefined : topWindow;
   // Navigation remembers the last dock tool even when a tile covers it. Teach
   // the tool the player actually sees, excluding the temporary raise on Close.
@@ -250,9 +257,20 @@ export default function MapWorkspace({
     if (buildHeader) observer?.observe(buildHeader);
     if (buildPanel) observer?.observe(buildPanel);
     observer?.observe(frame);
+    // Dragging or moving with the keyboard changes position without resizing.
+    const movement =
+      buildPanel && typeof MutationObserver !== "undefined"
+        ? new MutationObserver(measure)
+        : undefined;
+    if (buildPanel)
+      movement?.observe(buildPanel, {
+        attributes: true,
+        attributeFilter: ["style"],
+      });
     window.addEventListener("resize", measure);
     return () => {
       observer?.disconnect();
+      movement?.disconnect();
       window.removeEventListener("resize", measure);
       style.removeProperty("--game-notification-top");
     };
@@ -475,7 +493,7 @@ export default function MapWorkspace({
       showTile,
       hideTile,
       openPanels: dockTools,
-      projectWindow: floating
+      projectWindow: floatingProject
         ? { area, front: projectFront, raise: raiseProject }
         : undefined,
       tileWindow: floating
@@ -505,6 +523,7 @@ export default function MapWorkspace({
       buildCategory,
       dockTools,
       floating,
+      floatingProject,
       hideTile,
       inspectionFront,
       inspectionIndex,
