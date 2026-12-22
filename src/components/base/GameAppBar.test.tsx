@@ -97,7 +97,7 @@ afterEach(() => {
 });
 
 describe("GameAppBar", () => {
-  it("replaces a payment and gives the new amount its own 1.4 seconds", () => {
+  it("replaces a payment and gives the new amount its own 1.7 seconds", () => {
     jest.useFakeTimers();
     const payment = (id: number, amount: number) =>
       appBar({ buildPayment: { id, amount, at: Date.now() } });
@@ -106,7 +106,7 @@ describe("GameAppBar", () => {
     act(() => jest.advanceTimersByTime(1000));
     rerender(payment(2, 1.8e6));
     expect(screen.queryByText("−$9M")).toBeNull();
-    act(() => jest.advanceTimersByTime(1399));
+    act(() => jest.advanceTimersByTime(1699));
     expect(screen.getByText("−$1.8M")).toBeVisible();
     act(() => jest.advanceTimersByTime(1));
     expect(screen.queryByText("−$1.8M")).toBeNull();
@@ -141,7 +141,7 @@ describe("GameAppBar", () => {
     rerender(frame(TICK_MINUTES, 12e6, { id: 1, amount: 9e6, at: Date.now() }));
     expect(screen.getByText(formatMoneyStable(12e6))).toBeVisible();
     expect(menu).toHaveFocus();
-    act(() => jest.advanceTimersByTime(1400));
+    act(() => jest.advanceTimersByTime(1700));
     expect(menu).toHaveFocus();
   });
 

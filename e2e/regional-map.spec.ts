@@ -547,7 +547,16 @@ test("a Los Angeles City site keeps the land charge out of the project summary",
     .press("Enter");
   const payment = page.locator(".buildPayment");
   await expect(payment).toHaveText("−" + due);
-  await expect(payment).toHaveCSS("animation-duration", "1.4s");
+  const drop = await payment.evaluate((element) => {
+    const effect = element.getAnimations()[0]?.effect;
+    if (!(effect instanceof KeyframeEffect)) return null;
+    const frames = effect.getKeyframes();
+    return {
+      duration: effect.getTiming().duration,
+      end: frames[frames.length - 1].transform,
+    };
+  });
+  expect(drop).toEqual({ duration: 1700, end: "translateY(35px)" });
   await expect(payment).toHaveCount(0);
   await waitForSavedGame(
     page,
