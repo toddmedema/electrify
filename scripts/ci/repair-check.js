@@ -705,6 +705,9 @@ function main(args) {
     reports = mkdtempSync(path.join(root, "repair-"));
     print(`Focused check evidence written to ${reports}`);
   }
+  // Discovery imports app modules before the renderer build runs. A fresh
+  // candidate has no generated compatibility manifest yet.
+  if (options.cases.length) npm("compatibility:generate");
   const browsers = browserBatches(options.cases).map((wanted, index) =>
     selectBrowserBatch(wanted, path.join(reports, String(index + 1))),
   );
