@@ -657,8 +657,10 @@ test("the regional Build dock selects a real site and saves the chosen construct
   await expect(payment).toHaveCSS("animation-name", "none");
   await expect(payment).toBeInViewport({ ratio: 1 });
   const bounds = (await payment.boundingBox())!;
-  const header = (await page.locator("#appbar").boundingBox())!;
-  expect(bounds.y).toBeGreaterThanOrEqual(header.y + header.height);
+  const header = (await page.locator("#topbar").boundingBox())!;
+  expect(bounds.y - header.y - header.height).toBeCloseTo(4, 0);
+  await expect(payment).toHaveCSS("background-color", "rgba(0, 0, 0, 0)");
+  await expect(payment).toHaveCSS("color", "rgb(255, 149, 144)");
   await expect(project).toHaveCount(0);
   const approval = page
     .getByRole("alert")
