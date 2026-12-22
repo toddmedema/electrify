@@ -37,7 +37,12 @@ import {
   utilityMarketFor,
   acquisitionMarketFor,
 } from "./UtilityMarket";
-import { bordersCompetitor, regionalCompetitorSites } from "./RegionalMap";
+import { neighborCities } from "./NeighborCities";
+import {
+  bordersCompetitor,
+  regionalCompetitorSites,
+  regionalMapViews,
+} from "./RegionalMap";
 import { intertieContextForGame } from "./Transmission";
 import { DAYS_PER_YEAR, DIFFICULTIES, LOAN_MONTHS } from "../Constants";
 import { getInflationIndex, hasEconomy } from "../data/Economy";
@@ -439,10 +444,23 @@ export function bordersUtility(game: GameType, targetId: string): boolean {
   return bordersCompetitor(game, targetId);
 }
 
-/** A neighboring utility can be bought without a power agreement or a line. */
+/** A network across open water includes its link in the purchase. */
+export function includesWaterLink(game: GameType, targetId: string) {
+  return (
+    !!game.municipalUtilities &&
+    neighborCities(game.location).some(
+      (city) => city.id === targetId && city.acrossWater,
+    )
+  );
+}
+
 export function acquisitionQuote(game: GameType, targetId: string) {
   const offer = utilityOffer(game, targetId);
-  if (!offer || !bordersUtility(game, targetId)) return undefined;
+  if (!offer) return undefined;
+  const reachable = includesWaterLink(game, targetId)
+    ? regionalMapViews(game).some((view) => view.acquisitionId === targetId)
+    : bordersUtility(game, targetId);
+  if (!reachable) return undefined;
   return {
     ...offer,
     quoteKey: JSON.stringify([

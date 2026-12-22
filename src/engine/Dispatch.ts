@@ -341,7 +341,10 @@ export function* supplyFacilitiesFinancesPhases(
     (sum, offer) => sum + offer.capacityW,
     0,
   );
-  const agreementStorageDemandW = state.utilityExpansion
+  // A municipal purchase adds a financial ledger, but no firm imports,
+  // agreement storage rights, or transmission reserve credit.
+  const hasContracts = !!state.utilityExpansion && !state.municipalUtilities;
+  const agreementStorageDemandW = hasContracts
     ? [...chargeRequests.values()].reduce((sum, watts) => sum + watts, 0)
     : 0;
   let entitlementDeliveredW = Math.min(
@@ -820,8 +823,7 @@ export function* supplyFacilitiesFinancesPhases(
     peer = yield plan;
     let extra = Math.max(
       0,
-      (peer?.exportedW || 0) -
-        (state.utilityExpansion ? exportSurplusW : surplusW),
+      (peer?.exportedW || 0) - (hasContracts ? exportSurplusW : surplusW),
     );
     for (const item of peerExportHeadroom) {
       const { generator, watts } = item;
@@ -977,7 +979,7 @@ export function* supplyFacilitiesFinancesPhases(
   ).exportedW.reduce((sum, w) => sum + w, 0);
   const clearing = clearTransmissionMarket({
     // Contract/load arithmetic may leave a few ULPs at the served-load boundary.
-    localSupplyW: state.utilityExpansion
+    localSupplyW: hasContracts
       ? supplyAtDemandBoundary(localSupplyW - agreementExportedW, now.demandW)
       : localSupplyW,
     demandW: now.demandW,
@@ -1130,7 +1132,7 @@ export function* supplyFacilitiesFinancesPhases(
           offers.length
         : 0;
   supply = clearing.localAvailableSupplyW;
-  if (state.utilityExpansion) {
+  if (hasContracts) {
     now.entitlementImportedW = entitlementDeliveredW;
     now.entitlementImportCapacityW = entitlementCapacityW;
     now.agreementImportedW = Object.fromEntries(
@@ -1154,7 +1156,7 @@ export function* supplyFacilitiesFinancesPhases(
     usedCoveredW -= used;
     return { ...source.offer, importLimitW: source.capacityW - used };
   });
-  const remainingImportHeadroomW = !state.utilityExpansion
+  const remainingImportHeadroomW = !hasContracts
     ? 0
     : transmission.buyingRule === "NONE"
       ? allocateIntertieFlows(

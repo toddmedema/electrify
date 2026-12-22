@@ -427,13 +427,13 @@ it.each([...SCENARIOS, ...LEGACY_SCENARIOS])(
 it("projects real facilities, reserves their cells and connects them to the city", () => {
   const game = createGame({ scenarioId: 106, seed: 931 });
   const views = regionalMapViews(game);
-  const city = views.find((view) => view.tile.city)!;
+  const city = views.find((view) => view.owned && view.tile.city)!;
   expect(city.tile.city?.name).toBe("Manassas");
   expect(city.owned).toBe(true);
   expect(city.ownerName).toBe("City of Manassas Electric Department");
   const developed = new Set(
     views
-      .filter((view) => view.developed)
+      .filter((view) => view.owned && view.developed)
       .map(({ tile }) => `${tile.q}:${tile.r}`),
   );
   const reachable = new Set(["0:0"]);
@@ -474,7 +474,7 @@ it("projects real facilities, reserves their cells and connects them to the city
 
 function expectConnectedBuildSites(game: GameType) {
   const views = regionalMapViews(game);
-  const city = views.find(({ tile }) => tile.city)!;
+  const city = views.find(({ tile, owned }) => owned && tile.city)!;
   const developed = new Set(
     views
       .filter((view) => view.developed && view.owned && !view.connection)
@@ -525,10 +525,11 @@ it("excludes detached river tiles from Solar sites while retaining urban rivers 
   expect(detached.buildSite).toBe(false);
 });
 
-it("charges the outlying rate for a detached SF parcel", () => {
+it("keeps the outlying rate for a detached SF parcel in pre-municipal saves", () => {
   const game = {
     ...createGame({ scenarioId: 106, seed: 931 }),
     location: cities.SF,
+    municipalUtilities: undefined,
     facilities: [],
   };
   const views = regionalMapViews(game);
@@ -553,15 +554,30 @@ it("keeps connected city land and surrounding ocean across the catalogue", () =>
         .map(({ tile }) => tile.id),
     );
     const city = connectedCityTiles(
-      views.map(({ tile }) => tile),
+      views.filter((view) => !view.acquisitionId).map(({ tile }) => tile),
       atHome.tile,
     );
     expect(city.map(({ id }) => id)).toEqual(
       expect.arrayContaining([atHome.tile.id]),
     );
+    const municipalities = views.filter((view) => view.acquisitionId);
+    for (const view of municipalities) {
+      expect(view.tile.city?.name).toBeTruthy();
+      expect(view.owned || view.connectable || view.buildSite).toBeFalsy();
+    }
+    const urban = new Set(
+      views
+        .filter((view) => view.tile.city)
+        .flatMap(({ tile }) =>
+          connectedCityTiles(
+            views.map((view) => view.tile),
+            tile,
+          ),
+        ),
+    );
     expect(
       views
-        .filter(({ tile }) => isCityTerrain(tile) && !city.includes(tile))
+        .filter(({ tile }) => isCityTerrain(tile) && !urban.has(tile))
         .map(({ tile }) => [location.id, tile.id]),
     ).toEqual([]);
     expect(city.every(({ id }) => owned.has(id))).toBe(true);

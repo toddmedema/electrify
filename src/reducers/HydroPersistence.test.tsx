@@ -306,9 +306,9 @@ it("restores a sold dam's chosen river tile when its save is reopened", () => {
 
 it("reopens a paid river connection after the commissioned dam is sold", () => {
   let state = createGame({ scenarioId: 114, seed: 123 });
-  // Extend the grid from Lusaka to the Kafue.
+  // Route around Chilanga Township, which owns the parcel at (-2, 2).
   const route = [
-    "frontier:-2:2",
+    "frontier:-2:1",
     "frontier:-3:2",
     "frontier:-4:2",
     "frontier:-4:3",

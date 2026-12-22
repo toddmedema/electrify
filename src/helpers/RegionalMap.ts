@@ -1,3 +1,4 @@
+import { neighborCities } from "./NeighborCities";
 import { landmarkOffsets } from "../data/LandmarkOffsets";
 import { landmarkPlant } from "./LandmarkPlants";
 import type {
@@ -59,7 +60,7 @@ import {
 import { cos } from "./Libm";
 import { bankDamSites, regionalDrainage } from "./WaterwayFlow";
 import { isSoloRegionalGame } from "./SoloMapVersion";
-import { marketCompetitor, utilityMarketFor } from "./UtilityMarket";
+import { marketCompetitor, acquisitionMarketFor } from "./UtilityMarket";
 import { requiredTerrain } from "./TechnologySiting";
 import { readTerritoryDisasters } from "./TerritoryDisasters";
 import { isCityRiver, isCityTerrain } from "./CityTerrain";
@@ -338,6 +339,7 @@ function layoutFor(
     | "startingYear"
     | "startingMonth"
     | "utilityExpansion"
+    | "municipalUtilities"
     | "regionalMapVersion"
   >,
   geography: RegionalGeography,
@@ -484,17 +486,26 @@ function layoutFor(
   // Competitors are drawn before anything the company owns, so buying never moves them.
   const competition = placeCompetitors(
     geography,
-    competitors,
+    game.municipalUtilities ? [] : competitors,
     new Set([
       ...reserved,
       ...connectedCityTiles([...cells.values()], HOME).map(tileId),
     ]),
   );
   const competitorSites = competition.sites;
+  // Municipal seats are surveyed in advance. Reserve even distant seats now,
+  // but reveal them only when normal board growth reaches their ring.
+  if (game.municipalUtilities) {
+    const byId = new Map(competitors.map((company) => [company.id, company]));
+    for (const city of neighborCities(game.location)) {
+      const competitor = byId.get(city.id);
+      if (competitor) competitorSites.set(tileId(city), { competitor });
+    }
+  }
   // The company is handed nothing beside a competitor: its plants, spare sites and opening
   // lines all keep clear, and land that touches a competitor has to be bought or built to.
   const besideCompetitor = new Set(
-    [...competitorSites.keys()]
+    (game.municipalUtilities ? [] : [...competitorSites.keys()])
       .flatMap((id) => neighborIds(regionalTileCoordinates(id)!))
       .filter((id) => !competitorSites.has(id)),
   );
@@ -503,6 +514,11 @@ function layoutFor(
   const acquiredSites = new Set<FrontierTerritoryId>();
   for (const [id, site] of competitorSites) {
     const position = regionalTileCoordinates(id)!;
+    if (game.municipalUtilities) {
+      reserved.add(id);
+      if (acquired.has(site.competitor.id)) acquiredSites.add(id);
+      continue;
+    }
     while (
       radius < Math.min(MAX_REGIONAL_PLACEMENT_RADIUS, hexRadius(position) + 1)
     )
@@ -837,7 +853,9 @@ function layoutFor(
   for (const id of acquiredSites) developed.add(id);
   // Extend after siting and wiring the fleet so the extra land never moves an opening plot.
   const openingExtent = Math.max(
-    ...Array.from(developed, (id) => hexRadius(cells.get(id)!)),
+    ...Array.from(developed, (id) =>
+      hexRadius(cells.get(id) ?? regionalTileCoordinates(id)!),
+    ),
   );
   // The board grows as the company does: wired, acquired and bought land keeps spare rings
   // beyond it. Paid sites stay on the board even after the fleet shrinks. Rings are appended
@@ -1023,6 +1041,9 @@ function layoutFor(
               ...base,
               city: {
                 name: competitorTown.competitor.town,
+                ...(game.municipalUtilities
+                  ? { municipal: true as const }
+                  : {}),
                 size: citySizeFor(competitorTown.competitor.customers),
               },
             }
@@ -1074,8 +1095,25 @@ function layoutFor(
     const site = siteOnTile.get(tile.id);
     if (site && tile.damOutlet === undefined) offMapHydroSites.push(site);
   }
+  // Keep the surveyed urban footprint through towns that interrupt the
+  // company's wires. Apply municipal buildings after the terrain survey,
+  // and keep the home city first for maps centered on the original hub.
+  const surveyed = connectedCityTerrain(bankedTiles);
+  const displayTiles = game.municipalUtilities
+    ? surveyed.filter((tile) => !competitorSites.has(tile.id))
+    : surveyed;
+  if (game.municipalUtilities) {
+    for (const tile of surveyed) {
+      if (!competitorSites.has(tile.id)) continue;
+      displayTiles.push(
+        tile.terrain === "river"
+          ? { ...tile, urbanRiver: true }
+          : { ...tile, terrain: "city" },
+      );
+    }
+  }
   return {
-    tiles: connectedCityTerrain(bankedTiles),
+    tiles: displayTiles,
     offMapRiverEdges,
     offMapHydroSites,
     developed,
@@ -1125,6 +1163,7 @@ function regionalLayout(
     game.startingYear,
     game.startingMonth,
     game.regionalMapVersion,
+    game.municipalUtilities,
     namedSiting,
     citySize,
     legacyHydroOffers,
@@ -1175,7 +1214,7 @@ function regionalLayout(
         citySize,
         namedSiting,
         new Set(bought),
-        utilityMarketFor(game)?.competitors,
+        acquisitionMarketFor(game)?.competitors,
         new Set(acquired),
       ),
     };
@@ -1276,7 +1315,7 @@ export function regionalMapViews(
   const owns = ({ id }: RegionalTile) =>
     !competitorOwned(id) && (developed.has(id) || receipts.has(id));
   const fade = territoryFade(tiles.filter(owns));
-  const homeUtility = utilityMarketFor(game)?.home.id;
+  const homeUtility = acquisitionMarketFor(game)?.home.id;
   const cityUtility = ({ id, city }: TerritoryTileDefinition) => {
     const utilityId =
       city &&
@@ -1524,7 +1563,7 @@ export function bordersCompetitor(
   game: GameType,
   competitorId: string,
 ): boolean {
-  if (!marketCompetitor(utilityMarketFor(game), competitorId)) return false;
+  if (!marketCompetitor(acquisitionMarketFor(game), competitorId)) return false;
   const views = regionalMapViews(game);
   const wired = new Set(
     views

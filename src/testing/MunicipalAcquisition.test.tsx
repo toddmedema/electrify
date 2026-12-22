@@ -78,3 +78,21 @@ it("scales accounts and network costs to Delhi's neighboring populations", () =>
     acquisitionMarketFor({ ...opening, municipalUtilities: undefined }),
   ).toBeUndefined();
 });
+
+it("retains a municipal purchase when resuming a Legacy company", () => {
+  const options = { scenarioId: 117, seed: 611 };
+  const opening = createGame(options);
+  const targetId = regionalMapViews(opening).find(
+    ({ acquisitionId }) =>
+      acquisitionId && competitorRoute(opening, acquisitionId),
+  )!.acquisitionId!;
+  const game = borderingGame([targetId], { ...options, cash: 1e12 });
+  const quote = acquisitionQuote(game, targetId)!;
+  const bought = reducer(
+    game,
+    acquireUtility({ targetId, financed: false, quoteKey: quote.quoteKey }),
+  );
+  expect(ownedUtility(bought, targetId)).toBe(true);
+  const restored = parseSave(JSON.parse(JSON.stringify(serializeSave(bought))));
+  expect(restored?.game.utilityExpansion).toEqual(bought.utilityExpansion);
+});

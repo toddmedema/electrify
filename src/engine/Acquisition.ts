@@ -24,10 +24,11 @@ export function applyAcquireUtility(
       : undefined;
   if (!quote || !transferUtility(state, payload)) return false;
   const now = getTimeFromTimeline(state.date.minute, state.timeline)!;
-  now.entitlementImportCapacityW = entitlementSources(state, now).reduce(
-    (sum, source) => sum + source.capacityW,
-    0,
-  );
+  if (!state.municipalUtilities)
+    now.entitlementImportCapacityW = entitlementSources(state, now).reduce(
+      (sum, source) => sum + source.capacityW,
+      0,
+    );
   if (!state.campaign)
     rebaseGameRetentionBaseline(state, expansionRetentionBaseline(state));
   refreshInterestRate(state, now.cash, now.netWorth);

@@ -54,6 +54,27 @@ Receipts live in `regionalConnections` on the saved game and exist only after th
 
 ## Neighboring utilities
 
+### Municipal distribution
+
+New solo regional games show real population centers as the board grows, through ring 18.
+Select a town to see its customers and peak demand. Zoom in or select a compact marker
+to read its name. A town has its own distribution network even where the built-up areas touch.
+Extend the grid to its border to bid. Where mapped open water separates the networks, the
+purchase includes the cable and the town becomes available when it appears on the board.
+
+The buyer takes on customers, network upkeep and debt, and supplies the new demand from
+its existing system. No generators or trade contracts transfer. These are fictional distributors.
+The population estimates describe modern settlements even in historical games. Each network
+uses a regional household-size proxy of 2.5 to 5 residents per account, informed by
+[UN DESA household size estimates](https://www.un.org/development/desa/pd/sites/www.un.org.development.desa.pd/files/files/documents/2020/Jan/un_2019_household_size_and_composition.pdf).
+In opening-year game dollars, the model assigns $1,600 of equity, $800 of debt, a $20 fee
+and $160 of annual network upkeep per account. These are game assumptions.
+
+Older games keep their original sites and paid routes. Tutorials, co-op, Wildfire Emergency
+and scenarios with authored markets keep their existing boards.
+
+### Authored markets
+
 A scenario can declare neighbors in `ScenarioType.utilityMarket`: competitors with a real town, latitude and longitude, plants, debt and supply contracts. Across the Valley and the Trade lesson do. The generator draws each competitor's town as a city and each plant as a facility, using only the coordinates and the regional terrain, so the company's fleet and purchases never move them. Hexes are 10 km apart: a town 100 km away stands about ten rings out. A town that falls on water or on another site moves to the nearest free land hex. Each plant takes the nearest free suitable hex to its town, and a hydro plant takes a river or lake hex within two hexes when there is one, or turns the nearest free land hex into a reservoir. Every site stays within 18 rings of home, and the board extends as far as it needs to include them. On a board with too little land, a town or plant fills in the nearest free hex. The home city's wired urban area stops at a competitor's town and plants.
 
 Competitor tiles can't be connected. They stay the competitor's until the company buys the utility: connected land beside any of its tiles lets **Acquire** confirm. The purchase moves the town, plants and customers to the company, and those tiles join its border. The deal's terms come from the scenario's data; see [Across the Valley](across-the-valley.md). No engine code names a scenario.
@@ -228,3 +249,32 @@ the regional water atlas radius. A city hex needs at least four built-up samples
 20% of the sampled land. Tiles classified as water by the regional map keep their waterways.
 The urban atlas contains modified Copernicus Sentinel data (2021) processed by the ESA WorldCover
 consortium. [WorldCover product and attribution](https://doi.org/10.5281/zenodo.7254221)
+
+## Updating municipal locations
+
+The catalog adapts names, coordinates and populations from the 22 December 2026
+[GeoNames cities500 export](https://download.geonames.org/export/dump/cities500.zip)
+under [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). The
+[2024 US Census Gazetteer](https://www2.census.gov/geo/docs/maps-data/data/gazetteer/2024_Gazetteer/2024_Gaz_place_national.zip)
+helps prioritize incorporated places. Noida and Greater Noida use separate populations from
+[India’s 2011 district census handbook, page 45](https://censusindia.gov.in/nada/index.php/catalog/1212/download/3862/DH_2011_0910_PART_A_DCHB_GAUTAM_BUDDHA_NAGAR.pdf#page=45).
+
+Run one batch at a time from the repository root with the two downloaded archives.
+Batch 1 begins with Delhi, followed by the weather index in order. Batches 1–28 have
+ten locations each and batch 29 has six.
+
+```sh
+python3 scripts/generate-neighbor-cities.py cities500.zip 2024_Gaz_place_national.zip 1
+npx prettier --write src/data/NeighborCities.json
+npm run test:once -- NeighborCities MunicipalAcquisition
+```
+
+Each row stores the GeoNames ID, name, latitude, longitude, population, axial q and r,
+and a flag for separation by water. Up to eight seats appear in rings 1–6, seven in
+7–12 and six in 13–18. The generator ranks by incorporation and population, allows up
+to 12 km of displacement, avoids landmark lots and usually leaves a free hex between towns.
+The result samples nearby places, including some unincorporated communities and towns
+across national borders. Iqaluit has no qualifying neighbor. Review changed rows for
+aliases, city districts, repeated population estimates, missing close neighbors and
+island access. Existing purchases reference stable IDs, positions and account counts.
+Treat changes to those terms as a save compatibility decision.

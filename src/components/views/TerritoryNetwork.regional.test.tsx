@@ -257,9 +257,7 @@ it("shows a nearby utility's own load and reviews its acquisition before a grid 
   fireEvent.click(screen.getByRole("button", { name: "Inspect Meerut" }));
   const city = screen.getByRole("dialog", { name: "Meerut" });
   expect(within(city).getByText("Customers")).toBeVisible();
-  expect(within(city).getByText("Peak demand").parentElement).toHaveTextContent(
-    /[1-9].*[MG]W/,
-  );
+  expect(city).toHaveTextContent(/Peak demand\s*[1-9][\d.,]*\s*[MG]W/);
   fireEvent.click(within(city).getByRole("button", { name: /^Acquire \(/ }));
   const review = screen.getByRole("dialog", { name: /Acquire Meerut/ });
   expect(review).toHaveTextContent(/Connect land/);

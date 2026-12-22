@@ -10,7 +10,11 @@ import {
   closePolicyDecision,
 } from "../../reducers/GameActions";
 import { previewUtilityAcquisition } from "../../engine/Previews";
-import { acquisitionQuote, utilityOffer } from "../../helpers/Expansion";
+import {
+  acquisitionQuote,
+  utilityOffer,
+  includesWaterLink,
+} from "../../helpers/Expansion";
 import {
   formatCount,
   formatNumber,
@@ -212,6 +216,8 @@ export default function AcquisitionReviewDialog({
                 <Typography variant="body2">
                   You’ll supply these customers from your grid. No plants or
                   supply trades transfer.
+                  {includesWaterLink(game, targetId) &&
+                    " The purchase includes a cable across the water."}
                 </Typography>
               )}
               {!!offer.facilities.length && (
