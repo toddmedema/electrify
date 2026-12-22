@@ -1379,3 +1379,46 @@ test("withdrawn authorization during CI lookups prevents reserving or creating a
   assert.equal(posts.length, 0);
   assert.equal((await state.read(record.pr)).tip, null);
 });
+
+test("reports a blocked toolchain without treating the failed repair as delivered", async () => {
+  const commit = "c".repeat(40);
+  const { dispatch, posts, created, deliveries, requests, logs } = fixture({
+    checkpoint: {
+      status: "blocked",
+      blocker: "toolchain",
+      commit,
+      candidateRetained: true,
+    },
+    bundle: Buffer.from("not a validated repair"),
+  });
+  await dispatch();
+  created.get("sess_test1").status = "idle";
+  await dispatch();
+  assert.equal(posts.length, 1);
+  assert.equal(deliveries.length, 0);
+  assert.ok(!requests.some((request) => request.includes("/artifacts")));
+  assert.match(logs.at(-1), /blocked.*toolchain.*candidate.*retained/i);
+});
+
+test("a clean validator timeout gets one bounded recovery on the same snapshot", async () => {
+  const { dispatch, posts, created, logs } = fixture({
+    checkpoint: {
+      status: "blocked",
+      blocker: "validation-timeout",
+      commit: null,
+    },
+  });
+  await dispatch();
+  created.get("sess_test1").status = "idle";
+  await dispatch();
+  assert.equal(posts.length, 2);
+  const input = JSON.parse(posts[1].body.input);
+  assert.equal(input.prior.blocker, "validation-timeout");
+  assert.match(
+    input.prior.retryPlan,
+    /validation.*timeout|timeout.*validation/i,
+  );
+  await dispatch();
+  assert.equal(posts.length, 2);
+  assert.match(logs.at(-1), /still active/);
+});
