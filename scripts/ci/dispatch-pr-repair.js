@@ -265,6 +265,22 @@ async function knownSessions(request, scope, history, listed) {
   );
 }
 
+// An idle session can still be provisioning. Only its single root turn can
+// distinguish a pending session from one that ended without a checkpoint.
+async function readTerminalTurn(request, id) {
+  const {
+    data: [turn],
+  } = await request(`${sessionsPath}/${id}/turns?order=asc&limit=1`);
+  if (!["completed", "failed", "cancelled"].includes(turn?.status)) return null;
+  return {
+    turnStatus: turn.status,
+    checkpoint:
+      turn.status === "completed"
+        ? await readCheckpoint(request, id, turn.id)
+        : null,
+  };
+}
+
 function describeOutcome(session, base, checkpoint, turnStatus, runner) {
   if (!session) return;
   if (runner && checkpoint?.status === "validated" && checkpoint.commit)
@@ -344,23 +360,21 @@ async function dispatchRepair({
       try {
         const session = sessions.find((item) => item.id === id);
         if (
-          session?.status !== "idle" ||
-          session.metadata.head !== head ||
+          session?.metadata.head !== head ||
           session.metadata.delivery !== "runner"
         )
           continue;
-        const {
-          data: [turn],
-        } = await request(`${sessionsPath}/${id}/turns?order=asc&limit=1`);
-        if (turn?.status !== "completed") continue;
-        const result = await readCheckpoint(request, id, turn.id);
-        if (
-          !result ||
-          (result.commit && result.commit === history.lastDelivered)
-        )
+        let terminal;
+        if (session.status === "idle") {
+          terminal = await readTerminalTurn(request, id);
+          if (!terminal) continue;
+        } else if (!["failed", "budget_reached"].includes(session.status))
+          continue;
+        const { checkpoint, turnStatus } = terminal ?? {};
+        if (checkpoint?.commit && checkpoint.commit === history.lastDelivered)
           continue;
         log(
-          `#${pr}: ${describeOutcome(session, base, result, turn.status, true)}`,
+          `#${pr}: ${describeOutcome(session, base, checkpoint, turnStatus, true)}`,
         );
       } catch {
         warn(`#${pr}: could not read prior outcome for ${id}.`);
@@ -508,12 +522,8 @@ async function dispatchRepair({
     let turnStatus;
     let checkpoint = null;
     if (latest?.status === "idle") {
-      // Each scoped session starts exactly one root turn. An idle session may still be provisioning.
-      const {
-        data: [turn],
-      } = await request(`${sessionsPath}/${latest.id}/turns?order=asc&limit=1`);
-      turnStatus = turn?.status;
-      if (!["completed", "failed", "cancelled"].includes(turnStatus)) {
+      const terminal = await readTerminalTurn(request, latest.id);
+      if (!terminal) {
         const aged = Date.now() / 1000 - latest.created_at >= agedAfterSeconds;
         log(
           aged
@@ -522,8 +532,7 @@ async function dispatchRepair({
         );
         return;
       }
-      if (turn.status === "completed")
-        checkpoint = await readCheckpoint(request, latest.id, turn.id);
+      ({ turnStatus, checkpoint } = terminal);
     }
     const runnerCheckpoint =
       latest?.metadata.delivery === "runner" &&

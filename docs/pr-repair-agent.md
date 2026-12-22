@@ -125,7 +125,9 @@ between status reads. Failures include a bounded excerpt and point to the full s
   attempt on the same snapshot if its checkpoint names a concrete new diagnostic or fix. The next
   session receives that plan and the prior result.
   A supervisor timeout can get one bounded retry on the same head and base if every old child
-  stopped. A missing toolchain or pending cleanup needs intervention, not another automatic attempt.
+  stopped. A missing toolchain or pending cleanup prevents automatic retries of that snapshot.
+  A changed set of failed checks creates a different snapshot, which remains eligible under the
+  existing authorization and attempt limits.
   The wake summary reports blocked, stale, failed and missing-checkpoint outcomes separately from
   a verified push. An aged but unconfirmed session stays locked rather than creating a second writer.
   An unvalidated patch may be retained as `pr-repair.candidate.bundle` for manual review. The writer
