@@ -37,7 +37,10 @@ test("repair typecheck sizes only its sequential TypeScript processes to availab
   );
 
   // Simulate the memory visible to Node rather than assuming CI's host size.
-  const memory = path.join(root, "memory.cjs");
+  // Node treats a backslash as an escape inside quoted NODE_OPTIONS, and every
+  // Windows path has them. Put one in the path so Linux CI checks the quoting too.
+  const memory = path.join(root, "preload\\memory.cjs");
+  mkdirSync(path.dirname(memory), { recursive: true });
   writeFileSync(
     memory,
     `
@@ -60,11 +63,12 @@ test("repair typecheck sizes only its sequential TypeScript processes to availab
     ],
     ["normal local and CI checks", false, 16, 64, "", []],
     ["explicit heap limit", true, 16, 64, " --max_old_space_size=6144", []],
+    ["explicit total heap limit", true, 16, 64, " --max-heap-size=6144", []],
   ]) {
     const env = { ...process.env };
     delete env.ELECTRIFY_REPAIR_HARNESS;
     delete env.ELECTRIFY_REPAIR_HARNESS_SHA;
-    const options = `--require="${memory}"${override}`;
+    const options = `--require=${JSON.stringify(memory)}${override}`;
     const result = spawnSync(
       process.execPath,
       [path.join(hosted ? sealed : candidate, "scripts/dev/typecheck.js")],

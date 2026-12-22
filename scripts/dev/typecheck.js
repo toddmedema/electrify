@@ -12,8 +12,9 @@ const largeRepair =
   process.env.ELECTRIFY_REPAIR_HARNESS &&
   Math.min(totalmem(), process.constrainedMemory() || Infinity) >=
     12 * 1024 ** 3;
+// A command-line old-space flag also overrides --max-heap-size, so count that too.
 const explicitHeap =
-  /(?:^|[\s"])--max[-_]old[-_]space[-_]size(?:[-_]percentage)?(?=[=\s"]|$)/.test(
+  /(?:^|[\s"])--max[-_](?:old[-_]space|heap)[-_]size(?:[-_]percentage)?(?=[=\s"]|$)/.test(
     process.env.NODE_OPTIONS || "",
   );
 const nodeArgs =
