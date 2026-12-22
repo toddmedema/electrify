@@ -1,12 +1,20 @@
-.projectSize {
-  display: flex;
-  align-items: center;
-  gap: 16px;
+.projectSize.constructionControls {
+  grid-template-columns: max-content minmax(80px, 1fr);
+  flex-shrink: 0;
   min-height: 44px;
-  font-size: 0.875rem;
+  margin-inline: 16px;
+  padding: 0;
+  font-size: 13px;
+  line-height: 1.25;
   border-bottom: 1px solid var(--border-subtle);
-  strong {
-    white-space: nowrap;
+
+  .constructionCapacity {
+    font-variant-numeric: tabular-nums;
+  }
+
+  .constructionCapacitySlider.MuiSlider-root {
+    width: auto;
+    margin-right: 12px;
   }
 }
 .projectCandidateContent {

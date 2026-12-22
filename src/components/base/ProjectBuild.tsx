@@ -86,9 +86,10 @@ function ProjectSize({
   const format = storage ? formatWattHours : formatWatts;
   if (maxTick <= minTick) return null;
   return (
-    <div className="projectSize">
-      <span>{storage ? "Storage" : "Capacity"}</span>
+    <div className="projectSize constructionControls">
+      <span className="constructionCapacity">{format(size)}</span>
       <Slider
+        className="constructionCapacitySlider"
         aria-label={storage ? "Project storage capacity" : "Project capacity"}
         min={minTick}
         max={maxTick}
@@ -108,7 +109,6 @@ function ProjectSize({
           );
         }}
       />
-      <strong>{format(size)}</strong>
     </div>
   );
 }
@@ -327,6 +327,14 @@ export default function ProjectBuild({
         />
       ) : (
         <div className="projectCandidateContent">
+          {ready && onUpdateProject && !buildGuide && !progress && (
+            <ProjectSize
+              game={game}
+              facility={ready.facility}
+              candidate={candidate}
+              onChange={onUpdateProject}
+            />
+          )}
           {payment && (
             <dl className="projectQuoteTiming">
               <dt>Online date</dt>
@@ -338,14 +346,6 @@ export default function ProjectBuild({
             </dl>
           )}
           <div className="projectCandidateScroll" key={regionalHydroSiteId}>
-            {ready && onUpdateProject && !buildGuide && !progress && (
-              <ProjectSize
-                game={game}
-                facility={ready.facility}
-                candidate={candidate}
-                onChange={onUpdateProject}
-              />
-            )}
             {distance > 0 && (
               <p className="projectSiteEstimate">
                 {distance === 1

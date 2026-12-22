@@ -984,7 +984,7 @@ test.describe(() => {
       });
       const size = project.locator(".projectSize");
       const capacity = size.getByText(/^[\d,.]+[kMGT]W(?:h)?$/);
-      const slider = size.getByRole("slider");
+      const slider = size.locator(".MuiSlider-root");
       const value = (await capacity.boundingBox())!;
       const track = (await slider.boundingBox())!;
       const date = (await project
