@@ -1,7 +1,5 @@
 import { tileFitsFacility } from "../../helpers/TerritoryTiles";
 import * as React from "react";
-import AppIcon from "./AppIcon";
-import { PushPinIcon } from "@phosphor-icons/react/dist/csr/PushPin";
 import { Button } from "@mui/material";
 import {
   hasNavigationFocus,
@@ -222,6 +220,7 @@ function hydroSliderMaxW(
 
 /** A catalogue of technology identities; only the active preview mounts a full build card. */
 export default function DesktopBuildRail({
+  onWidthChange,
   game,
   project,
   regionalHydroSiteId,
@@ -230,8 +229,6 @@ export default function DesktopBuildRail({
   busy,
   focusRequest,
   onFocusHandled,
-  pinned,
-  onTogglePin,
   onGeneratorPowerCommit,
   onStorageEnergyCommit,
   onProject,
@@ -244,10 +241,9 @@ export default function DesktopBuildRail({
   siteId?: TerritoryTileId;
   buildGuide?: TutorialBuildGuide;
   busy: boolean;
+  onWidthChange?: (width: number) => void;
   focusRequest: number;
   onFocusHandled?: () => void;
-  pinned?: boolean;
-  onTogglePin?: () => void;
   onGeneratorPowerCommit?: (watts: number) => void;
   onStorageEnergyCommit?: (wattHours: number) => void;
   onProject?: (project: ProjectSelection | undefined) => void;
@@ -480,6 +476,7 @@ export default function DesktopBuildRail({
     const list = technologyList.current;
     if (!railElement || !list) return;
     const measure = () => {
+      onWidthChange?.(railElement.offsetWidth);
       if (list.clientHeight <= 0) return;
       if (condensed) {
         // A list that overflows when compact cannot fit full-size buttons.
@@ -499,8 +496,11 @@ export default function DesktopBuildRail({
       observer.observe(generatorSizeButton.current);
     observer.observe(list);
     for (const section of Array.from(list.children)) observer.observe(section);
-    return () => observer.disconnect();
-  }, [condensed, options]);
+    return () => {
+      observer.disconnect();
+      onWidthChange?.(0);
+    };
+  }, [condensed, options, onWidthChange]);
   const cash = currentTick(game)?.cash ?? 0;
   const canChoose = (facility: FacilityShoppingType) => {
     const site = sites.get(facility.name);
@@ -922,17 +922,6 @@ export default function DesktopBuildRail({
           dismiss();
       }}
     >
-      {onTogglePin && (
-        <div className="desktopBuildSizing">
-          <Button
-            className="desktopBuildSize"
-            aria-label={pinned ? "Unpin build rail" : "Pin build rail"}
-            onClick={onTogglePin}
-          >
-            <AppIcon glyph={PushPinIcon} weight={pinned ? "fill" : "regular"} />
-          </Button>
-        </div>
-      )}
       {!buildGuide?.storage && showSizeControls && (
         <div className="desktopBuildSizing">{sizeControl(false)}</div>
       )}
@@ -1092,7 +1081,6 @@ export default function DesktopBuildRail({
       {sizing && !buildGuide && (
         <section
           className="desktopBuildSizePopover"
-          data-category={sizing.category}
           data-escape-overlay="true"
           id={sizingId}
           ref={sizingPanel}
@@ -1104,9 +1092,6 @@ export default function DesktopBuildRail({
           <input
             ref={sizingInput}
             type="range"
-            aria-describedby={
-              sizing.category === "storage" ? `${sizingId}-hint` : undefined
-            }
             aria-label={
               sizing.category === "storage"
                 ? "Storage capacity"
@@ -1160,12 +1145,6 @@ export default function DesktopBuildRail({
               else commitStorageEnergy(tick);
             }}
           />
-          {sizing.category === "storage" && (
-            <p id={`${sizingId}-hint`}>
-              Set energy capacity in MWh. Compare the resulting Discharge power
-              (MW) and duration in the preview.
-            </p>
-          )}
         </section>
       )}
       {facility && (

@@ -1,7 +1,11 @@
 // Keep CRA's production compiler and compatibility settings; allow its compressor
 // four passes so the same renderer fits the existing shipped-JavaScript budget.
 const path = require("node:path");
-const configPath = require.resolve("react-scripts/config/webpack.config");
+const { checkoutRequire, checkoutRoot } = require("./dev/harness");
+const fromCheckout = checkoutRequire(
+  checkoutRoot(path.resolve(__dirname, "..")),
+);
+const configPath = fromCheckout.resolve("react-scripts/config/webpack.config");
 const TerserPlugin = require(
   require.resolve("terser-webpack-plugin", {
     paths: [path.dirname(configPath)],
@@ -114,11 +118,11 @@ function productionCompression(
 if (require.main === module) {
   process.env.BABEL_ENV = "production";
   process.env.NODE_ENV = "production";
-  require("react-scripts/config/env");
+  fromCheckout("react-scripts/config/env");
   const createConfig = require(configPath);
   require.cache[configPath].exports = (environment) =>
     productionCompression(createConfig(environment));
-  require("react-scripts/scripts/build");
+  fromCheckout("react-scripts/scripts/build");
 }
 
 module.exports = { productionCompression };

@@ -12,7 +12,11 @@ import { CouchPlayerText } from "../../couch/PlayerColor";
 import * as React from "react";
 import { TransitionGroup } from "react-transition-group";
 import MapPanelSlide from "../base/MapPanelSlide";
-import { MapProjectPanel, ProjectFocusHandoff } from "../base/MapPanelWindow";
+import {
+  MapProjectPanel,
+  ProjectFocusHandoff,
+  ProjectPinContext,
+} from "../base/MapPanelWindow";
 import RemovalCollapse from "../base/RemovalCollapse";
 import { Button, Typography, useMediaQuery } from "@mui/material";
 import { SIDE_TOOL_MIN_WIDTH } from "../../WorkspaceLayout";
@@ -547,13 +551,22 @@ function TileNetwork(props: Props) {
     const previous = previousPanels.current;
     previousPanels.current = openPanels;
     // Closing or raising an existing dock window leaves the inspection in place.
-    // Opening a dock tool dismisses the inspection and preserves floating Build.
+    // A pinned Build stays available beside the newly opened tool.
     if (
       !retainingProject &&
       openPanels?.some((tool) => !previous?.includes(tool))
-    )
+    ) {
       closeTileWindow(false);
-  }, [closeTileWindow, openPanels, retainingProject]);
+      if (planning && !railPinned && !projectBusy.current) clearProject();
+    }
+  }, [
+    clearProject,
+    closeTileWindow,
+    openPanels,
+    planning,
+    railPinned,
+    retainingProject,
+  ]);
   const startProject = React.useCallback(
     (site?: TerritoryTileView) => {
       if (!buildAllowed) {
@@ -628,13 +641,15 @@ function TileNetwork(props: Props) {
         clearProject();
         setSelected(inspected);
         // Explicit dismissal can reactivate the inspector that supplied the
-        // project's opening site, when that inspector is still frontmost.
+        // project's opening site, if it is still on top of the tray.
         if (
           returnToInspection &&
-          tileWindow?.front &&
+          tileWindow?.topOfTray &&
           inspected &&
           inspected === origin.inspection
         ) {
+          // Give the inspector focus in the same render as its new activation.
+          tileWindow.raise();
           setActivation((value) => value + 1);
           return;
         }
@@ -645,23 +660,23 @@ function TileNetwork(props: Props) {
           : undefined;
       restoreToolTriggerFocus(rail ?? buildTrigger(), dismissedBy);
     },
-    [
-      clearProject,
-      inspected,
-      reviewingPowerCatalogue,
-      setSelected,
-      tileWindow?.front,
-    ],
+    [clearProject, inspected, reviewingPowerCatalogue, setSelected, tileWindow],
   );
   const dismissProject = React.useCallback(
     (event?: KeyboardEvent) => closeProject(event, true),
     [closeProject],
   );
+  // Updating the close target (for example, when inspection gains focus)
+  // must not register Build as a newly opened foreground window.
+  const dismissRef = React.useRef(dismissProject);
+  React.useLayoutEffect(() => {
+    dismissRef.current = dismissProject;
+  }, [dismissProject]);
   React.useLayoutEffect(() => {
     if (!projectVisible || !showProject) return;
-    showProject(dismissProject);
+    showProject((event) => dismissRef.current(event));
     return hideProject;
-  }, [projectVisible, showProject, hideProject, dismissProject]);
+  }, [projectVisible, showProject, hideProject]);
   const projectPricingKey = mapProject
     ? `${signature(game)}|${!!game.multiplayer?.buildingStartingGrid}|${game.interestRate}|${JSON.stringify(views.map(({ tile }) => territoryMapTileKey(tile)))}|${JSON.stringify(game.multiplayer?.tileOwners)}|${game.multiplayer?.territorial?.claims.length ?? 0}`
     : undefined;
@@ -854,6 +869,7 @@ function TileNetwork(props: Props) {
     >
       {showBuildRail && views.length > 0 && (
         <DesktopBuildRail
+          onWidthChange={panel?.setBuildRailWidth}
           game={game}
           project={showingLiveProject && !catalogue ? project : undefined}
           regionalHydroSiteId={
@@ -864,17 +880,6 @@ function TileNetwork(props: Props) {
           busy={projectPending || pendingIds.size > 0}
           focusRequest={railFocusRequest}
           onFocusHandled={consumeRailFocus}
-          pinned={railPinned}
-          onTogglePin={
-            tutorialActions
-              ? undefined
-              : () => {
-                  setRailPinned(!railPinned);
-                  setStorageKeyValue("buildRailPinned", !railPinned);
-                  if (railPinned && !building && !showingLiveProject)
-                    restoreToolTriggerFocus(buildTrigger());
-                }
-          }
           onGeneratorPowerCommit={
             tutorialStep?.phase === "GENERATOR_POWER"
               ? commitTutorialPower
@@ -972,73 +977,87 @@ function TileNetwork(props: Props) {
         onExpand={() => menu && inspect(menu.key, true, "expand")}
         onAcquire={setReview}
       />
-      <TransitionGroup component={null}>
-        {projectVisible && (
-          <MapPanelSlide key="project">
-            <GameToolCloseContext.Provider value={closeProject}>
-              <GameBuildCompleteContext.Provider value={closeProject}>
-                <DeferredProjectBuild
-                  planner={planner}
-                  game={game}
-                  project={project}
-                  candidate={candidate}
-                  siteLabel={boundTile && terrainLabel(boundTile)}
-                  regionalHydroSiteId={regionalHydroSiteId}
-                  compatibleSites={projectSites?.size ?? 0}
-                  siteConstructionMonths={siteConstructionMonths}
-                  catalogue={showingCatalogue}
-                  buildGuide={buildGuide}
-                  sitePromptRef={buildGuide ? setGuidedSitePrompt : undefined}
-                  buildCategory={panel?.buildCategory}
-                  onCategoryChange={panel?.setBuildCategory}
-                  onProject={(selection) =>
-                    openRailProject(selection, undefined, false)
-                  }
-                  onUpdateProject={(selection) => {
-                    if (!projectBusy.current) setProject(selection);
-                  }}
-                  onRegionalHydroSite={
-                    regional
-                      ? (siteId) => {
-                          if (projectBusy.current) return;
-                          setPickedSite(undefined);
-                          setSelected(undefined);
-                          setRegionalHydroSiteId(siteId);
-                        }
-                      : undefined
-                  }
-                  onClose={dismissProject}
-                  onBuilt={({ tile, connection }, facilityId) => {
-                    const key = tile && territoryMapTileKey(tile);
-                    if (key && regional && inspected === key)
-                      setInspectedFacilityId(facilityId);
-                    if (!key || !connection) {
-                      closeProject();
-                      return;
+      <ProjectPinContext.Provider
+        value={
+          desktopRail && !tutorialActions
+            ? {
+                pinned: railPinned,
+                onTogglePin: () => {
+                  setRailPinned(!railPinned);
+                  setStorageKeyValue("buildRailPinned", !railPinned);
+                },
+              }
+            : undefined
+        }
+      >
+        <TransitionGroup component={null}>
+          {projectVisible && (
+            <MapPanelSlide key="project">
+              <GameToolCloseContext.Provider value={closeProject}>
+                <GameBuildCompleteContext.Provider value={closeProject}>
+                  <DeferredProjectBuild
+                    planner={planner}
+                    game={game}
+                    project={project}
+                    candidate={candidate}
+                    siteLabel={boundTile && terrainLabel(boundTile)}
+                    regionalHydroSiteId={regionalHydroSiteId}
+                    compatibleSites={projectSites?.size ?? 0}
+                    siteConstructionMonths={siteConstructionMonths}
+                    catalogue={showingCatalogue}
+                    buildGuide={buildGuide}
+                    sitePromptRef={buildGuide ? setGuidedSitePrompt : undefined}
+                    buildCategory={panel?.buildCategory}
+                    onCategoryChange={panel?.setBuildCategory}
+                    onProject={(selection) =>
+                      openRailProject(selection, undefined, false)
                     }
-                    setConnectionError((error) =>
-                      error?.tileId === tile?.id ? undefined : error,
-                    );
-                    clearProject();
-                    if (inspected) {
-                      setSelected(inspected);
-                      return;
+                    onUpdateProject={(selection) => {
+                      if (!projectBusy.current) setProject(selection);
+                    }}
+                    onRegionalHydroSite={
+                      regional
+                        ? (siteId) => {
+                            if (projectBusy.current) return;
+                            setPickedSite(undefined);
+                            setSelected(undefined);
+                            setRegionalHydroSiteId(siteId);
+                          }
+                        : undefined
                     }
-                    lastTile.current = key;
-                    setSelected(key);
-                    setInspected(key);
-                  }}
-                  onBusy={(busy) => {
-                    projectBusy.current = busy;
-                    setProjectPending(busy);
-                    panel?.onProjectBusyChange?.(busy);
-                  }}
-                />
-              </GameBuildCompleteContext.Provider>
-            </GameToolCloseContext.Provider>
-          </MapPanelSlide>
-        )}
-      </TransitionGroup>
+                    onClose={dismissProject}
+                    onBuilt={({ tile, connection }, facilityId) => {
+                      const key = tile && territoryMapTileKey(tile);
+                      if (key && regional && inspected === key)
+                        setInspectedFacilityId(facilityId);
+                      if (!key || !connection) {
+                        closeProject();
+                        return;
+                      }
+                      setConnectionError((error) =>
+                        error?.tileId === tile?.id ? undefined : error,
+                      );
+                      clearProject();
+                      if (inspected) {
+                        setSelected(inspected);
+                        return;
+                      }
+                      lastTile.current = key;
+                      setSelected(key);
+                      setInspected(key);
+                    }}
+                    onBusy={(busy) => {
+                      projectBusy.current = busy;
+                      setProjectPending(busy);
+                      panel?.onProjectBusyChange?.(busy);
+                    }}
+                  />
+                </GameBuildCompleteContext.Provider>
+              </GameToolCloseContext.Provider>
+            </MapPanelSlide>
+          )}
+        </TransitionGroup>
+      </ProjectPinContext.Provider>
       {view && tile && inspected && (
         <TileInspectionSurface
           map={map}

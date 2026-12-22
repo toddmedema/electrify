@@ -9,6 +9,8 @@
  */
 const { spawnSync } = require("child_process");
 const path = require("path");
+const { checkoutRequire, checkoutRoot } = require("./dev/harness");
+const root = checkoutRoot(path.resolve(__dirname, ".."));
 
 const FLAGS = {
   "--scenario": "SIM_SCENARIO",
@@ -151,7 +153,7 @@ function parseSimArguments(args, inherited = process.env) {
 function requireScenarios() {
   const fs = require("fs");
   const source = fs.readFileSync(
-    path.resolve(__dirname, "..", "src", "data", "Scenarios.tsx"),
+    path.join(root, "src", "data", "Scenarios.tsx"),
     "utf8",
   );
   const SCENARIOS = [];
@@ -191,9 +193,7 @@ function main() {
     [
       // Let Node walk parent module directories. A git worktree may have only CRA's local cache in
       // its own node_modules while sharing the repository's installed dependencies one level up.
-      require.resolve("react-scripts/bin/react-scripts.js", {
-        paths: [path.resolve(__dirname, "..")],
-      }),
+      checkoutRequire(root).resolve("react-scripts/bin/react-scripts.js"),
       "test",
       "--watchAll=false",
       // The CLI runs one suite; avoid worker startup and the shared OS temporary cache.
@@ -202,7 +202,7 @@ function main() {
       "--testMatch",
       "**/src/testing/SimCli.tsx",
     ],
-    { stdio: "inherit", env: parsed.env, cwd: path.resolve(__dirname, "..") },
+    { stdio: "inherit", env: parsed.env, cwd: root },
   );
   return result.status === null ? 1 : result.status;
 }
