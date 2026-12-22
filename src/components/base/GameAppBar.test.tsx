@@ -112,6 +112,39 @@ describe("GameAppBar", () => {
     expect(screen.queryByText("−$1.8M")).toBeNull();
   });
 
+  it("refreshes sampled cash immediately without taking focus during fast forward", () => {
+    jest.useFakeTimers();
+    const game = createGame({ scenarioId: 101 });
+    const frame = (
+      minute: number,
+      cash: number,
+      buildPayment?: Props["buildPayment"],
+    ) => {
+      const date = getDateFromMinute(minute, game.startingYear);
+      const now = getTimeFromTimeline(minute, game.timeline)!;
+      return appBar({
+        game: {
+          ...game,
+          inGame: true,
+          speed: "FAST",
+          date,
+          timeline: [{ ...now, minute, cash }],
+        },
+        buildPayment,
+      });
+    };
+    const { rerender } = render(frame(0, 20e6));
+    const menu = screen.getByRole("button", { name: "menu" });
+    act(() => menu.focus());
+    rerender(frame(TICK_MINUTES, 21e6));
+    expect(screen.getByText(formatMoneyStable(20e6))).toBeVisible();
+    rerender(frame(TICK_MINUTES, 12e6, { id: 1, amount: 9e6, at: Date.now() }));
+    expect(screen.getByText(formatMoneyStable(12e6))).toBeVisible();
+    expect(menu).toHaveFocus();
+    act(() => jest.advanceTimersByTime(1400));
+    expect(menu).toHaveFocus();
+  });
+
   it("samples fast readings but immediately shows a blackout and the paused time", () => {
     const game = createGame({ scenarioId: 101 });
     const frame = (tick: number, speed: SpeedType, blackout = false) => {

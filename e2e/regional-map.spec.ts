@@ -535,7 +535,20 @@ test("a Los Angeles City site keeps the land charge out of the project summary",
   await expect(project.getByText("Land included", { exact: true })).toHaveCount(
     0,
   );
-  await project.getByRole("button", { name: "Cash", exact: true }).click();
+  const due = await project
+    .getByRole("row", { name: /^Due now/ })
+    .getByRole("cell")
+    .first()
+    .innerText();
+  await expect(page.locator(".buildPayment")).toHaveCount(0);
+  await page.emulateMedia({ reducedMotion: "no-preference" });
+  await project
+    .getByRole("button", { name: "Cash", exact: true })
+    .press("Enter");
+  const payment = page.locator(".buildPayment");
+  await expect(payment).toHaveText("−" + due);
+  await expect(payment).toHaveCSS("animation-duration", "1.4s");
+  await expect(payment).toHaveCount(0);
   await waitForSavedGame(
     page,
     (game) =>
@@ -580,7 +593,13 @@ test("Build offers adjacent regional land with the connection price included", a
   await expect(project).not.toContainText(
     /Total project cost|Facility construction|Transmission connection|Both start together/,
   );
+  const due = await project
+    .getByRole("row", { name: /^Due now/ })
+    .getByRole("cell")
+    .last()
+    .innerText();
   await project.getByRole("button", { name: "Loan", exact: true }).click();
+  await expect(page.locator(".buildPayment")).toHaveText("−" + due);
   await expect(project).toHaveCount(0);
   await waitForSavedGame(
     page,
@@ -624,11 +643,31 @@ test("the regional Build dock selects a real site and saves the chosen construct
   await expect(project.getByText("Online date")).toBeVisible();
   const trackers = project.getByRole("checkbox", { name: /Solar trackers/i });
   if (await trackers.count()) await trackers.check();
-  await project.getByRole("button", { name: "Loan", exact: true }).click();
+  const due = await project
+    .getByRole("row", { name: /^Due now/ })
+    .getByRole("cell")
+    .last()
+    .innerText();
+  const loan = project.getByRole("button", { name: "Loan", exact: true });
+  if (info.project.use.hasTouch) await loan.tap();
+  else await loan.click();
+  const payment = page.locator(".buildPayment");
+  await expect(payment).toHaveText("−" + due);
+  await expect(payment).toHaveCSS("pointer-events", "none");
+  await expect(payment).toHaveCSS("animation-name", "none");
+  await expect(payment).toBeInViewport({ ratio: 1 });
+  const bounds = (await payment.boundingBox())!;
+  const header = (await page.locator("#appbar").boundingBox())!;
+  expect(bounds.y).toBeGreaterThanOrEqual(header.y + header.height);
   await expect(project).toHaveCount(0);
   const approval = page
     .getByRole("alert")
     .filter({ hasText: /Construction started: solar plant/ });
+  await expect(approval).toContainText("Paid " + due);
+  const toast = (await approval.boundingBox())!;
+  expect(
+    toast.x >= bounds.x + bounds.width || toast.y >= bounds.y + bounds.height,
+  ).toBe(true);
   await expect(approval).toBeVisible();
   if (info.project.use.hasTouch) {
     // The phone notification has no close button; swipe the message as a player would.

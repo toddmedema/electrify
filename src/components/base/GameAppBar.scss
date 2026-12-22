@@ -474,3 +474,38 @@ html[data-couch-seat] #appbar #topbar {
     }
   }
 }
+
+.buildPayment {
+  position: fixed;
+  z-index: 1200;
+  translate: -50% 0;
+  pointer-events: none;
+  user-select: none;
+  padding: 4px 8px;
+  border: 1px solid var(--border-subtle);
+  font-variant-numeric: tabular-nums;
+  border-radius: var(--radius-sm);
+  background: var(--bg-raised);
+  color: var(--font-color-primary);
+  white-space: nowrap;
+  font-size: var(--font-size-body2);
+  font-weight: 700;
+  line-height: 1.25;
+
+  @media (prefers-reduced-motion: no-preference) {
+    animation: buildPaymentDrop 1.4s ease-out forwards;
+  }
+}
+
+@keyframes buildPaymentDrop {
+  0% {
+    transform: translateY(0);
+  }
+  35% {
+    opacity: 1;
+  }
+  100% {
+    transform: translateY(40px);
+    opacity: 0;
+  }
+}
