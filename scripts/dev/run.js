@@ -47,6 +47,9 @@ async function runCommand(command, args = [], options = {}) {
   const entryRoot = commandRoot(env, root);
   const descriptor = commands[command];
   if (!descriptor) throw new Error(`Unknown development command: ${command}`);
+  const entry = descriptor.dependency
+    ? checkoutRequire(root).resolve(descriptor.dependency)
+    : path.join(entryRoot, descriptor.entry);
   if (
     command === "start" &&
     env.PORT &&
@@ -194,9 +197,7 @@ async function runCommand(command, args = [], options = {}) {
         resolve(code ?? (signal === "SIGINT" ? 130 : 1)),
       );
       const invocation = {
-        entry: descriptor.dependency
-          ? checkoutRequire(root).resolve(descriptor.dependency)
-          : path.join(entryRoot, descriptor.entry),
+        entry,
         args,
         prepare,
       };

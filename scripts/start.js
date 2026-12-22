@@ -93,8 +93,9 @@ function start(compile) {
   // BROWSER in the environment still opens the browser it names.
   process.env.BROWSER ??= "none";
 
-  const devServerConfigPath =
-    require.resolve("react-scripts/config/webpackDevServer.config");
+  const devServerConfigPath = fromCheckout.resolve(
+    "react-scripts/config/webpackDevServer.config",
+  );
   const createDevServerConfig = fromCheckout(
     "react-scripts/config/webpackDevServer.config",
   );

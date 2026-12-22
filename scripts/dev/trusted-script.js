@@ -1,10 +1,10 @@
 const { readFileSync } = require("node:fs");
 const path = require("node:path");
-const { commandRoot } = require("./harness");
+const { checkoutRequire, commandRoot } = require("./harness");
 
 const tools = {
-  eslint: "eslint/bin/eslint.js",
-  prettier: "prettier/bin/prettier.cjs",
+  eslint: "bin/eslint.js",
+  prettier: "bin/prettier.cjs",
 };
 
 function commandWords(body) {
@@ -41,7 +41,12 @@ function trustedScript(script, args, env = process.env) {
   if (command === "node" && file === "--test") return [file, ...rest, ...args];
   if (Object.hasOwn(tools, command))
     return [
-      path.join(process.cwd(), "node_modules", tools[command]),
+      path.join(
+        path.dirname(
+          checkoutRequire(process.cwd()).resolve(`${command}/package.json`),
+        ),
+        tools[command],
+      ),
       file,
       ...rest,
       ...args,

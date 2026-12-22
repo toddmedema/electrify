@@ -924,7 +924,7 @@ async function main(filename, env) {
         : undefined,
     runId: env.GITHUB_RUN_ID,
     log(line) {
-      console.log(line);
+      process.stdout.write(`${line}\n`);
       if (env.GITHUB_STEP_SUMMARY && /^#\d+:/.test(line))
         appendFileSync(env.GITHUB_STEP_SUMMARY, `- ${line}\n`);
     },
