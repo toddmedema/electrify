@@ -869,6 +869,7 @@ function TileNetwork(props: Props) {
     >
       {showBuildRail && views.length > 0 && (
         <DesktopBuildRail
+          onWidthChange={panel?.setBuildRailWidth}
           game={game}
           project={showingLiveProject && !catalogue ? project : undefined}
           regionalHydroSiteId={

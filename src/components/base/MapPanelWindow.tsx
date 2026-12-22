@@ -27,8 +27,12 @@ type WindowPin = { pinned: boolean; onTogglePin: () => void };
 export const ProjectPinContext = React.createContext<WindowPin | undefined>(
   undefined,
 );
+// Coordinates stay relative to the tray even when a rail covers its left edge.
+type WindowArea = Size & { left?: number };
+const availableWidth = (area: WindowArea) =>
+  Math.max(0, area.width - (area.left ?? 0));
 type MapWindowLayout = WindowPin & {
-  area: Size;
+  area: WindowArea;
   defaultWidth: number;
   scale: number;
   /** Zero is the active work area. Pinned tools fill columns to its left. */
@@ -87,13 +91,13 @@ function readRect(key: string): Rect | undefined {
 const clamp = (value: number, min: number, max: number) =>
   Math.max(min, Math.min(value, max));
 
-function fit(rect: Rect, area: Size, minimum: Size): Rect {
-  const width = clamp(rect.width, minimum.width, area.width);
+function fit(rect: Rect, area: WindowArea, minimum: Size): Rect {
+  const width = clamp(rect.width, minimum.width, availableWidth(area));
   const height = clamp(rect.height, minimum.height, area.height);
   return {
     width,
     height,
-    x: clamp(rect.x, 0, area.width - width),
+    x: clamp(rect.x, area.left ?? 0, area.width - width),
     y: clamp(rect.y, 0, area.height - height),
   };
 }
@@ -103,7 +107,7 @@ function adjust(
   dx: number,
   dy: number,
   operation: Operation,
-  area: Size,
+  area: WindowArea,
   minimum: Size,
 ): Rect {
   if (operation === "move")
@@ -112,7 +116,7 @@ function adjust(
   const right = start.x + start.width;
   const bottom = start.y + start.height;
   const x = operation.includes("w")
-    ? clamp(start.x + dx, 0, right - minimum.width)
+    ? clamp(start.x + dx, area.left ?? 0, right - minimum.width)
     : start.x;
   const y = operation.includes("n")
     ? clamp(start.y + dy, 0, bottom - minimum.height)
@@ -231,7 +235,7 @@ export default function MapPanelWindow({
   const area = floating?.area;
   const scale = floating?.scale ?? 1;
   const minimum = {
-    width: Math.min(320 * scale, area?.width ?? 0),
+    width: area ? Math.min(320 * scale, availableWidth(area)) : 0,
     height: Math.min((project ? 320 : 240) * scale, area?.height ?? 0),
   };
   // Cascade additional comparisons when the map has no room for another column.
@@ -239,7 +243,7 @@ export default function MapPanelWindow({
   const cascade =
     floating &&
     area &&
-    floating.slot * columnStep + floating.defaultWidth > area.width;
+    floating.slot * columnStep + floating.defaultWidth > availableWidth(area);
   const rect =
     floating && area && area.width > 0 && area.height > 0
       ? fit(

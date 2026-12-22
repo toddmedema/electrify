@@ -37,7 +37,7 @@ export const MapWorkspacePanelContext = createContext<
       hideTile?: () => void;
       tileWindow?: MapTileWindow;
       projectWindow?: {
-        area: { width: number; height: number };
+        area: { width: number; height: number; left?: number };
         front: boolean;
         raise: () => void;
       };
@@ -51,6 +51,7 @@ export const MapWorkspacePanelContext = createContext<
       setBuildCategory?: (category: CardNameType) => void;
       showProject?: (close: (dismissedBy?: KeyboardEvent) => void) => void;
       hideProject?: () => void;
+      setBuildRailWidth?: (width: number) => void;
       setProjectHeader?: (header: HTMLElement | null) => void;
       onProjectBusyChange?: (busy: boolean) => void;
     }
