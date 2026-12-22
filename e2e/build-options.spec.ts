@@ -40,6 +40,67 @@ async function openingSite(page: Page) {
   return tile;
 }
 
+test("construction payment bevel sinks on hold without buying #1129 @minimum-phone", async ({
+  page,
+}) => {
+  // The edge must still show when content motion is disabled.
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  await page.addInitScript(() => {
+    localStorage.setItem("audioEnabled", "false");
+    Math.random = () => 0.25;
+  });
+  await page.goto("/?scenario=100");
+  await page.getByRole("button", { name: "Start game", exact: true }).click();
+  const catalog = await openBuild(page);
+  await catalog.getByRole("tab", { name: "Generators", exact: true }).click();
+  await catalog
+    .getByRole("slider", { name: "Generator capacity" })
+    .press("Home");
+  const project = await reviewBuildProject(catalog, "Solar");
+
+  const cash = project.getByRole("button", { name: "Cash", exact: true });
+  const loan = project.getByRole("button", { name: "Loan", exact: true });
+  const cancel = project.getByRole("button", { name: "Cancel", exact: true });
+  for (const button of [cash, loan, cancel]) {
+    await expect(button).toBeInViewport();
+    expect((await button.boundingBox())!.height).toBeGreaterThanOrEqual(44);
+  }
+  await expect(cash).toBeEnabled();
+  await cash.hover();
+  const [cashBox, loanBox, cancelBox] = await Promise.all(
+    [cash, loan, cancel].map((button) => button.boundingBox()),
+  );
+  const readEdge = () =>
+    cash.evaluate((button) =>
+      [null, "::before", "::after"].map(
+        (layer) => getComputedStyle(button, layer).boxShadow,
+      ),
+    );
+  const restingEdge = await readEdge();
+  await page.mouse.down();
+  try {
+    await expect
+      .poll(readEdge, {
+        message:
+          "A held Cash button changes edge lighting even with reduced motion",
+        timeout: 1500,
+      })
+      .not.toEqual(restingEdge);
+    await expect(cash).toBeEnabled();
+    expect(await cash.boundingBox()).toEqual(cashBox);
+    expect(await loan.boundingBox()).toEqual(loanBox);
+    expect(await cancel.boundingBox()).toEqual(cancelBox);
+    // Releasing outside the target cancels without committing the purchase.
+    await page.mouse.move(1, 1);
+  } finally {
+    await page.mouse.up();
+  }
+  await expect(project).toBeVisible();
+  await expect(cash).toBeEnabled();
+  await cash.hover();
+  await expect.poll(readEdge).toEqual(restingEdge);
+});
+
 test("The End of an Era offers slow-start gas baseload", async ({ page }) => {
   await page.goto("/?scenario=102");
   await page.getByRole("button", { name: "Start game", exact: true }).click();
