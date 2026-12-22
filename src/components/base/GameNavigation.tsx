@@ -58,14 +58,14 @@ export const GAME_TOOLS: {
     triggerId: "eventsNav",
     // The same calendar the top-bar upcoming-event readout and the event cards wear, so the
     // symbol for "events" is one glyph everywhere.
-    icon: <ConceptIcon concept="forecast" />,
+    icon: <ConceptIcon concept="forecast" color="inherit" />,
     keys: ["E"],
   },
   {
     id: "SCENARIO",
     label: "Scenario",
     triggerId: "scenarioNav",
-    icon: <ConceptIcon concept="goal" />,
+    icon: <ConceptIcon concept="goal" color="inherit" />,
     keys: ["S"],
   },
 ];

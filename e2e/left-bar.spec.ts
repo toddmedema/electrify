@@ -91,6 +91,41 @@ async function startMapWithStorage(page: Page, theme: "light" | "dark") {
   return returnToTerritoryMap(page);
 }
 
+test("rail descriptions reserve two lines across technologies", async ({
+  page,
+}, info) => {
+  test.skip(info.project.name !== "desktop-chromium", "Desktop build rail");
+  await page.setViewportSize({ width: 940, height: 900 });
+  const network = await startMapWithStorage(page, theme);
+  const rail = network.getByRole("complementary", { name: "Build facilities" });
+  const choices = rail.getByRole("button", { name: /^Choose sites for / });
+  await expect(choices.first()).toBeVisible();
+  const lengths: number[] = [];
+  for (const choice of await choices.all()) {
+    const name = (await choice.getAttribute("aria-label"))!.replace(
+      "Choose sites for ",
+      "",
+    );
+    await choice.focus();
+    const description = rail
+      .getByRole("region", { name: name + " technology preview", exact: true })
+      .locator(".buildOptionDescription");
+    await expect(description).toBeVisible();
+    const { length, lines } = await description.evaluate((element) => {
+      const style = getComputedStyle(element);
+      return {
+        length: element.textContent!.length,
+        lines:
+          (element.scrollHeight - parseFloat(style.paddingBottom)) /
+          parseFloat(style.lineHeight),
+      };
+    });
+    expect.soft(lines, name).toBeCloseTo(2, 1);
+    lengths.push(length);
+  }
+  expect(Math.max(...lengths)).toBeLessThanOrEqual(Math.min(...lengths) * 1.1);
+});
+
 test("Build reveals the desktop rail and a keyboard pin survives a reload", async ({
   page,
 }) => {
@@ -790,7 +825,7 @@ test.describe(() => {
         .getByRole("table", { name: "advanced storage properties" })
         .getByRole("rowheader"),
     ).toHaveText([
-      "Fixed operating cost",
+      "Fixed cost",
       "Ramp up/down time",
       "Accounting lifetime",
       "Stored energy lost per hour",
