@@ -606,17 +606,17 @@ async function dispatchRepair({
     // Retry a clean supervisor timeout only once on this head and only from
     // the latest exact snapshot. Never restart a session with unresolved
     // process cleanup or invent a retry for a missing toolchain.
-    const retryPlan =
-      runnerCheckpoint?.status === "blocked" &&
-      latest.metadata.key === key &&
-      !["toolchain", "cleanup"].includes(runnerCheckpoint.blocker)
-        ? runnerCheckpoint.retryPlan ||
-          (runnerCheckpoint.blocker === "validation-timeout" &&
-          latest.metadata.base === base &&
-          headAttempts.length === 1
-            ? "Recover from the clean validation timeout. Inspect retained candidate evidence, prove the failed case first, and run the required supervised checks without repeating unrelated gates."
-            : "")
-        : "";
+    let retryPlan = "";
+    if (runnerCheckpoint?.status === "blocked" && latest.metadata.key === key) {
+      if (runnerCheckpoint.blocker === "validation-timeout") {
+        if (latest.metadata.base === base && headAttempts.length === 1)
+          retryPlan =
+            runnerCheckpoint.retryPlan ||
+            "Recover from the clean validation timeout. Inspect retained candidate evidence, prove the failed case first, and run the required supervised checks without repeating unrelated gates.";
+      } else if (!["toolchain", "cleanup"].includes(runnerCheckpoint.blocker)) {
+        retryPlan = runnerCheckpoint.retryPlan;
+      }
+    }
     if (
       !force &&
       !retryPlan &&

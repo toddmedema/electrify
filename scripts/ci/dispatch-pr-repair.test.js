@@ -1450,6 +1450,7 @@ test("does not auto-retry a validation timeout after the base moves", async () =
     checkpoint: {
       status: "blocked",
       blocker: "validation-timeout",
+      retryPlan: "Run smaller validation batches.",
       commit: null,
     },
   });
