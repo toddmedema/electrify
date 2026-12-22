@@ -2,12 +2,16 @@ import { acquisitionQuote, ownedUtility } from "../helpers/Expansion";
 import { validUtilityExpansion } from "../helpers/ExpansionValidation";
 import { currentTick } from "../helpers/GameSelectors";
 import { regionalMapViews } from "../helpers/RegionalMap";
-import { utilityMarketFor } from "../helpers/UtilityMarket";
+import {
+  acquisitionMarketFor,
+  utilityMarketFor,
+} from "../helpers/UtilityMarket";
 import reducer from "../reducers/Game";
 import { acquireUtility } from "../reducers/GameActions";
 import { parseSave, serializeSave } from "../SaveGame";
 import { borderingGame } from "./AcquisitionFixtures";
 import { copyOfficialGame } from "./OfficialScenarioExecutionFixtures";
+import { runMonths } from "./SimulationTestHelpers";
 import { competitorRoute, createGame } from "./Simulator";
 
 it("adds a Pittsburgh neighbor's customers and debt only when the utility is purchased", () => {
@@ -43,6 +47,32 @@ it("adds a Pittsburgh neighbor's customers and debt only when the utility is pur
   expect(validUtilityExpansion(bought)).toBe(true);
   const restored = parseSave(JSON.parse(JSON.stringify(serializeSave(bought))));
   expect(restored?.game.utilityExpansion).toEqual(bought.utilityExpansion);
-  bought.utilityExpansion!.acquisitions[0].transferredCustomers++;
-  expect(validUtilityExpansion(bought)).toBe(false);
+  const forged = copyOfficialGame(bought);
+  forged.utilityExpansion!.acquisitions[0].transferredCustomers++;
+  expect(validUtilityExpansion(forged)).toBe(false);
+  const resumed = copyOfficialGame(restored!.game);
+  expect(quote.networkOMPerMonth).toBeGreaterThan(0);
+  runMonths(resumed, 1);
+  expect(resumed.utilityExpansion!.loans[0].loanAmountLeft).toBeLessThan(
+    quote.assumedDebt,
+  );
+  expect(
+    parseSave(JSON.parse(JSON.stringify(serializeSave(resumed)))),
+  ).toBeTruthy();
+});
+
+it("scales accounts and network costs to Delhi's neighboring populations", () => {
+  const opening = createGame({ scenarioId: 115, seed: 931 });
+  const utilities = acquisitionMarketFor(opening)!.competitors;
+  const large = utilities.find(({ town }) => town === "Faridabad")!;
+  const small = utilities.find(({ town }) => town === "Sonipat")!;
+  expect(large.customers).toBeGreaterThan(250000);
+  expect(large.customers).toBeLessThan(400000);
+  expect(small.customers).toBeGreaterThan(40000);
+  expect(small.customers).toBeLessThan(100000);
+  expect(large.equityPrice).toBeGreaterThan(small.equityPrice);
+  expect(large.annualNetworkOM).toBeGreaterThan(small.annualNetworkOM);
+  expect(
+    acquisitionMarketFor({ ...opening, municipalUtilities: undefined }),
+  ).toBeUndefined();
 });

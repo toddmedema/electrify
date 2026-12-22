@@ -48,7 +48,7 @@ export function previewUtilityAcquisition(
   financed: boolean,
 ): UtilityAcquisitionPreview | undefined {
   const quote = acquisitionQuote(game, targetId);
-  if (!quote || !game.utilityExpansion) return undefined;
+  if (!quote) return undefined;
   const snapshot = cloneDeep(isDraft(game) ? current(game) : game);
   const tick = getTimeFromTimeline(snapshot.date.minute, snapshot.timeline);
   if (!tick) return undefined;

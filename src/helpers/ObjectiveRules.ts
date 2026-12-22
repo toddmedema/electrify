@@ -1,6 +1,6 @@
 import { legacyMonthOffset, legacyCompletedMonths } from "./LegacyCampaign";
 import { isLegacyCampaignScenario } from "../data/LegacyCampaign";
-import { utilityMarketFor } from "./UtilityMarket";
+import { acquisitionMarketFor, utilityMarketFor } from "./UtilityMarket";
 import {
   acquiredCustomerMarket,
   expansionRetentionBaseline,
@@ -542,7 +542,7 @@ function objectiveRetentionBaseline(
   scenario: ScenarioType,
 ): number {
   if (game.campaign) return game.campaign.openingCustomers;
-  return !!scenario.utilityMarket
+  return scenario.utilityMarket || game.utilityExpansion
     ? expansionRetentionBaseline(
         withScenarioMarket(game, scenario),
         scenario.durationMonths * MINUTES_PER_MONTH,
@@ -821,21 +821,22 @@ function validGameObjectiveProgressForDefinitions(
   const progress = game.objectiveProgress;
   if (
     progress.retentionBaseline !==
-      (!!utilityMarketFor(game) || game.campaign
+      (!!game.utilityExpansion || game.campaign
         ? objectiveRetentionBaseline(game, scenario)
         : game.customerMarketSize / CUSTOMER_MARKET_MULTIPLIER) ||
     !validObjectiveProgress(progress, objectives, context)
   )
     return false;
+  const market = scenario.mod && acquisitionMarketFor(game);
   if (
     scenario.mod &&
-    (!!utilityMarketFor(game)
+    (market
       ? game.customerMarketSize -
         acquiredCustomerMarket(
-          utilityMarketFor(game)!,
+          market,
           game.utilityExpansion?.acquisitions ?? [],
         ) +
-        utilityMarketFor(game)!.home.addressablePool
+        market.home.addressablePool
       : game.customerMarketSize) !==
       scenario.mod.parameters.startingCustomers * CUSTOMER_MARKET_MULTIPLIER
   )

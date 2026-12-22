@@ -357,6 +357,7 @@ export const gameSlice = createSlice({
       delete state.objectiveProgress;
       delete state.tutorialIntertieStress;
       delete state.utilityExpansion;
+      delete state.municipalUtilities;
       delete state.policies;
       delete state.policyPause;
       const a = action.payload;
@@ -691,7 +692,11 @@ export const gameSlice = createSlice({
 
       const market = utilityMarketFor(state);
       const mapVersion = soloMapVersion(state);
-      if (mapVersion !== undefined) state.regionalMapVersion = mapVersion;
+      if (mapVersion !== undefined) {
+        state.regionalMapVersion = mapVersion;
+        if (!market && !a.territorialStart && !scenario.tutorialSteps)
+          state.municipalUtilities = true;
+      }
       if (isSoloRegionalGame(state)) state.regionalHydroSitingVersion = 1;
       if (market) {
         state.utilityExpansion = {

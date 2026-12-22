@@ -35,6 +35,7 @@ import {
   marketCompetitor,
   marketUtility,
   utilityMarketFor,
+  acquisitionMarketFor,
 } from "./UtilityMarket";
 import { getScenario } from "../data/Scenarios";
 import { getScenarioLocation } from "./Locations";
@@ -135,9 +136,19 @@ export function validUtilityExpansion(
   projectedCoop = false,
 ): boolean {
   if (obsoleteAreaState(game)) return false;
+  if (
+    game.municipalUtilities !== undefined &&
+    (game.municipalUtilities !== true ||
+      !game.regionalMapVersion ||
+      projectedCoop ||
+      game.multiplayer ||
+      utilityMarketFor(game) ||
+      getScenario(game.scenarioId, game.customScenario)?.tutorialSteps)
+  )
+    return false;
   const state = game.utilityExpansion;
-  const market = utilityMarketFor(game);
-  if (!market)
+  const market = acquisitionMarketFor(game);
+  if (!market || (game.municipalUtilities && !state))
     return (
       state === undefined &&
       game.facilities.every(
@@ -157,7 +168,9 @@ export function validUtilityExpansion(
     state.acquisitions.length > market.competitors.length ||
     state.networkAssets.length !== state.acquisitions.length ||
     state.loans.length > market.competitors.length * 2 ||
-    !validMarketHeader(game, market)
+    (game.municipalUtilities
+      ? !state.acquisitions.length
+      : !validMarketHeader(game, market))
   )
     return false;
   if (!validTerritoryNetwork(game, projectedCoop)) return false;
@@ -276,6 +289,11 @@ export function validUtilityExpansion(
     )
   )
     return false;
+  // Distribution-only transfers bring no assets or contract meters.
+  if (game.municipalUtilities)
+    return game.facilities.every(
+      (facility) => facility.acquiredExpansion === undefined,
+    );
   const expectedAssets = new Map<
     string,
     import("../Types").FacilityOperatingType
@@ -386,7 +404,7 @@ function validNetworkValue(
   game: GameType,
   network: UtilityNetworkAsset,
 ): boolean {
-  const market = utilityMarketFor(game);
+  const market = acquisitionMarketFor(game);
   const target = marketCompetitor(market, network.targetId);
   if (!market || !target) return false;
   const date = getDateFromMinute(network.activatedMinute, game.startingYear);

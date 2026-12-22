@@ -1,5 +1,8 @@
 import { settleProjectLoan } from "./Loans";
-import { networkAnnualOM, utilityMarketFor } from "../helpers/UtilityMarket";
+import {
+  networkAnnualOM,
+  acquisitionMarketFor,
+} from "../helpers/UtilityMarket";
 import {
   facilityMaintenanceCost,
   getPaymentInterest,
@@ -305,7 +308,7 @@ export function settleOperatingAccounts(
       corporatePrincipalRepayment += principal;
       expensesInterest += interest;
     }
-    const market = utilityMarketFor(state);
+    const market = acquisitionMarketFor(state);
     const annualNetworkOM = !market
       ? 0
       : networkAnnualOM(

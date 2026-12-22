@@ -35,6 +35,7 @@ import {
   marketUtility,
   networkAnnualOM,
   utilityMarketFor,
+  acquisitionMarketFor,
 } from "./UtilityMarket";
 import { bordersCompetitor, regionalCompetitorSites } from "./RegionalMap";
 import { intertieContextForGame } from "./Transmission";
@@ -86,7 +87,7 @@ export function ownedUtility(
 ): boolean {
   return (
     !!game.utilityExpansion &&
-    (targetId === utilityMarketFor(game)?.home.id ||
+    (targetId === acquisitionMarketFor(game)?.home.id ||
       game.utilityExpansion.acquisitions.some(
         (receipt) => receipt.targetId === targetId,
       ))
@@ -100,7 +101,7 @@ export function expansionRetentionBaseline(
 ): number {
   if (game.date) beforeMinute = Math.min(beforeMinute, game.date.minute + 1);
   return (
-    (utilityMarketFor(game)?.home.customers ?? 0) +
+    (acquisitionMarketFor(game)?.home.customers ?? 0) +
     (game.utilityExpansion?.acquisitions.reduce(
       (sum, receipt) =>
         sum +
@@ -232,9 +233,10 @@ export function acquisitionAssets(
   targetId: string,
   openingBookValue = false,
 ): FacilityOperatingType[] | undefined {
-  const market = utilityMarketFor(game);
+  const market = acquisitionMarketFor(game);
   const competitor = marketCompetitor(market, targetId);
   if (!market || !competitor) return undefined;
+  if (!competitor.facilities.length) return [];
   const opening = sellerOpening(game, market);
   const sites = openingBookValue ? undefined : regionalCompetitorSites(game);
   const siteOf = (assetId: string | undefined) =>
@@ -276,7 +278,7 @@ export function regionalAcquisitionValuation(
   target: UtilityCompetitorType,
   index: number,
 ) {
-  const market = utilityMarketFor(game);
+  const market = acquisitionMarketFor(game);
   const assets = acquisitionAssets(game, target.id);
   if (!assets || !market) return undefined;
   const generatorValue = assets.reduce(
@@ -285,7 +287,7 @@ export function regionalAcquisitionValuation(
   );
   let equityPrice = target.equityPrice * index;
   const assumedDebt = target.assumedDebt * index;
-  {
+  if (target.facilities.length) {
     // The listing's base price included its original opening fleet at book value.
     // Replace that component with today's value of the actual seller fleet.
     const opening = {
@@ -343,10 +345,15 @@ export function utilityOffer(
   game: GameType,
   targetId: string,
 ): UtilityOffer | undefined {
-  const market = utilityMarketFor(game);
+  const market = acquisitionMarketFor(game);
   const target = marketCompetitor(market, targetId);
   const expansion = game.utilityExpansion;
-  if (!market || !target || !expansion || ownedUtility(game, targetId))
+  if (
+    !market ||
+    !target ||
+    (!expansion && !game.municipalUtilities) ||
+    ownedUtility(game, targetId)
+  )
     return undefined;
   const index = marketPriceIndex(game, market);
   const valuation = regionalAcquisitionValuation(game, target, index);
@@ -369,7 +376,7 @@ export function utilityOffer(
   const acquiredCustomers = sellerCustomers(target, game.date.minute);
   const owned: UtilityId[] = [
     market.home.id,
-    ...expansion.acquisitions
+    ...(expansion?.acquisitions ?? [])
       .filter((receipt) => receipt.minute <= game.date.minute)
       .map((receipt) => receipt.targetId),
   ];
@@ -465,7 +472,7 @@ export function validAcquisitionAction(
   const action = value as Partial<AcquireUtilityAction>;
   return (
     Object.keys(value).length === 3 &&
-    !!marketCompetitor(utilityMarketFor(game), action.targetId) &&
+    !!marketCompetitor(acquisitionMarketFor(game), action.targetId) &&
     typeof action.financed === "boolean" &&
     typeof action.quoteKey === "string"
   );
@@ -498,16 +505,10 @@ export function acquiredCustomerMarket(
 /** Every guard passes before ownership, money, equipment or the shared customer pool changes. */
 export function transferUtility(game: GameType, value: unknown): boolean {
   if (!validAcquisitionAction(game, value)) return false;
-  const market = utilityMarketFor(game);
+  const market = acquisitionMarketFor(game);
   const quote = acquisitionQuote(game, value.targetId);
   const now = getTimeFromTimeline(game.date.minute, game.timeline);
-  if (
-    !market ||
-    !quote ||
-    quote.quoteKey !== value.quoteKey ||
-    !now ||
-    !game.utilityExpansion
-  )
+  if (!market || !quote || quote.quoteKey !== value.quoteKey || !now)
     return false;
   const due = acquisitionPaymentDue(quote, value.financed);
   if (now.cash < due) return false;
@@ -532,6 +533,7 @@ export function transferUtility(game: GameType, value: unknown): boolean {
   const oldProgramCustomers = programCustomers(game);
   now.cash -= due;
   now.customers += quote.customers;
+  game.utilityExpansion ??= { acquisitions: [], loans: [], networkAssets: [] };
   game.utilityExpansion.acquisitions.push({
     targetId: quote.targetId,
     minute: game.date.minute,
