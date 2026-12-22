@@ -1,4 +1,5 @@
 import * as React from "react";
+import { useMoney } from "./CurrencyContext";
 import { Button } from "@mui/material";
 import type { PresentedSnackbar } from "../../Types";
 import { NotificationCard } from "./NotificationActions";
@@ -30,6 +31,7 @@ function SnackbarCard({
 > & {
   waitingLabel?: string;
 }) {
+  const { formatPurchasePrice } = useMoney();
   const detailId = React.useId();
   const secondary = snackbar.actionPlacement === "secondary";
   const activate = (event: React.MouseEvent<HTMLElement>) =>
@@ -50,7 +52,15 @@ function SnackbarCard({
       }
       message={
         snackbar.actionLabel && !secondary ? (
-          snackbar.message
+          <>
+            {snackbar.message}
+            {snackbar.paid && (
+              <span className="srOnly">
+                {" "}
+                Paid {formatPurchasePrice(snackbar.paid)}.
+              </span>
+            )}
+          </>
         ) : (
           <>
             {snackbar.detail ? (

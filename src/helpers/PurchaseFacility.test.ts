@@ -86,10 +86,14 @@ it("requires fresh consent after a tile-less price change and books the approved
     store.dispatch(purchaseFacility(facility, true, undefined, undefined, key));
   expect((await buy(oldQuote, oldReview.key)).status).toBe("rejected");
   expect(store.getState().game).toBe(updated);
+  expect(store.getState().ui.buildPayment).toBeUndefined();
   const before = currentTick(updated)!.cash;
   const purchase = await buy(quote, review.key);
   expect(purchase.status).toBe("accepted");
   const after = store.getState().game;
+  expect(store.getState().ui.buildPayment?.amount).toBeCloseTo(
+    review.terms.amountDue,
+  );
   expect(currentTick(after)!.cash).toBe(before - review.terms.amountDue);
   expect(
     after.facilities.find(
@@ -156,6 +160,9 @@ it("waits for the requested tile and project rather than acknowledging an unrela
     );
     const accepted = await result;
     expect(accepted.status).toBe("accepted");
+    expect(store.getState().ui.buildPayment?.amount).toBeCloseTo(
+      facility.buildCost,
+    );
     expect(store.getState().ui.arrivingFacilityId).toBe(
       store
         .getState()
