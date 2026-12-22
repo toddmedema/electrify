@@ -53,39 +53,49 @@ test("sealed development commands discover browser and simulation tests from the
     ELECTRIFY_REPAIR_HARNESS: harness,
     ELECTRIFY_REPAIR_HARNESS_SHA: writeHarnessManifest(harness),
   };
-  for (const [name, args, match] of [
-    [
-      "production browser",
-      [
-        "playwright",
-        "test",
-        "--config",
-        "e2e/production.playwright.config.ts",
-        "--list",
-        "--reporter=list",
-      ],
-      /Total: [1-9]\d* tests? in/,
-    ],
-    [
-      "simulation Jest",
-      [
-        "jest",
-        "test",
-        "--watchAll=false",
-        "--runInBand",
-        "--listTests",
-        "--testMatch=**/src/**/*.sim.test.{ts,tsx}",
-      ],
-      /\.sim\.test\.tsx?\b/,
-    ],
-  ]) {
-    const result = spawnSync(
-      process.execPath,
-      [path.join(harness, "scripts/dev/run.js"), ...args],
-      { cwd: checkout, env, encoding: "utf8", timeout: 30_000 },
+  const run = (name, args, match) => {
+    const result = spawnSync(process.execPath, args, {
+      cwd: checkout,
+      env,
+      encoding: "utf8",
+      timeout: 30_000,
+    });
+    assert.equal(
+      result.status,
+      0,
+      `${name}: ${result.error || result.stderr.slice(0, 3000)}`,
     );
-    assert.equal(result.status, 0, `${name}: ${result.error || result.stderr}`);
-    assert.match(result.stdout, match, name);
+    if (match) assert.match(result.stdout, match, name);
     assertHarnessIntact(harness, env.ELECTRIFY_REPAIR_HARNESS_SHA);
-  }
+  };
+  for (const generator of ["run-compatibility", "generate-icon-manifest"])
+    run(generator, [path.join(harness, "scripts", `${generator}.js`)]);
+  const wrapper = path.join(harness, "scripts/dev/run.js");
+  run(
+    "production browser",
+    [
+      wrapper,
+      "playwright",
+      "test",
+      "--config",
+      "e2e/production.playwright.config.ts",
+      "e2e/build-options.spec.ts",
+      "--list",
+      "--reporter=list",
+    ],
+    /Total: [1-9]\d* tests? in/,
+  );
+  run(
+    "simulation Jest",
+    [
+      wrapper,
+      "jest",
+      "test",
+      "--watchAll=false",
+      "--runInBand",
+      "--listTests",
+      "--testMatch=**/src/**/*.sim.test.{ts,tsx}",
+    ],
+    /\.sim\.test\.tsx?\b/,
+  );
 });

@@ -1,6 +1,7 @@
 const { createHash } = require("node:crypto");
 const fs = require("node:fs");
 const path = require("node:path");
+const { createRequire } = require("node:module");
 
 function digest(value) {
   return createHash("sha256").update(value).digest("hex");
@@ -77,7 +78,19 @@ function commandRoot(env, checkout) {
   return root;
 }
 
+// Code/fixtures belong to the candidate checkout, not the archive of trusted
+// scripts. Only the supervisor sets this environment in a hosted repair.
+function checkoutRoot(ordinaryRoot) {
+  return process.env.ELECTRIFY_REPAIR_HARNESS ? process.cwd() : ordinaryRoot;
+}
+
+function checkoutRequire(root) {
+  return createRequire(path.resolve(root, "package.json"));
+}
+
 module.exports = {
+  checkoutRoot,
+  checkoutRequire,
   assertHarnessIntact,
   commandRoot,
   writeHarnessManifest,

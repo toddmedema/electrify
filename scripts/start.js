@@ -3,6 +3,10 @@
 // translating only those retired options to their current equivalents.
 const { spawnSync } = require("node:child_process");
 const path = require("node:path");
+const { checkoutRequire, checkoutRoot } = require("./dev/harness");
+const fromCheckout = checkoutRequire(
+  checkoutRoot(path.resolve(__dirname, "..")),
+);
 function captureMiddlewares(callback, devServer) {
   if (!callback) {
     return [];
@@ -84,19 +88,21 @@ function start(compile) {
   process.env.BABEL_ENV = "development";
   process.env.NODE_ENV = "development";
   process.env.REACT_APP_VERSION = require("./build-version").buildVersion();
-  require("react-scripts/config/env");
+  fromCheckout("react-scripts/config/env");
   // The dev server prints its URL instead of opening a tab on every start; an explicit
   // BROWSER in the environment still opens the browser it names.
   process.env.BROWSER ??= "none";
 
   const devServerConfigPath =
     require.resolve("react-scripts/config/webpackDevServer.config");
-  const createDevServerConfig = require("react-scripts/config/webpackDevServer.config");
+  const createDevServerConfig = fromCheckout(
+    "react-scripts/config/webpackDevServer.config",
+  );
 
   require.cache[devServerConfigPath].exports = (...args) =>
     adaptDevServerConfig(createDevServerConfig(...args), compile);
 
-  require("react-scripts/scripts/start");
+  fromCheckout("react-scripts/scripts/start");
 }
 
 if (require.main === module) start();

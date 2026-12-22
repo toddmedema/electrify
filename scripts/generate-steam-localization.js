@@ -1,7 +1,10 @@
 const fs = require("node:fs");
 const path = require("node:path");
-const ts = require("typescript");
-const { presenceTokens } = require("../electron/steam-text.cjs");
+const { checkoutRequire, checkoutRoot } = require("./dev/harness");
+const scriptRoot = checkoutRoot(path.resolve(__dirname, ".."));
+const fromCheckout = checkoutRequire(scriptRoot);
+const ts = fromCheckout("typescript");
+const { presenceTokens } = fromCheckout("./electron/steam-text.cjs");
 
 function literalNumber(node, module, resolve, visiting = new Set()) {
   ({ node, module, visiting } = resolve(node, module, visiting));
@@ -158,7 +161,7 @@ function renderLocalization(scenarios) {
     .join("\n")}\n    }\n  }\n}\n`;
 }
 
-function readAuthoredScenarioMetadata(root = path.resolve(__dirname, "..")) {
+function readAuthoredScenarioMetadata(root = scriptRoot) {
   const directory = path.join(root, "src/data");
   return readScenarioMetadata(
     fs.readFileSync(path.join(directory, "Scenarios.tsx"), "utf8"),
@@ -174,10 +177,10 @@ function readAuthoredScenarioMetadata(root = path.resolve(__dirname, "..")) {
   );
 }
 
-async function generateSteamLocalization(root = path.resolve(__dirname, "..")) {
+async function generateSteamLocalization(root = scriptRoot) {
   const scenarios = readAuthoredScenarioMetadata(root);
   const metadataPath = path.join(root, "electron/steam-localization.cjs");
-  const prettier = require("prettier");
+  const prettier = fromCheckout("prettier");
   fs.writeFileSync(
     metadataPath,
     await prettier.format(renderMetadata(scenarios), {
