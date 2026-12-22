@@ -104,3 +104,52 @@ test("sealed development commands discover browser and simulation tests from the
     /\.sim\.test\.tsx?\b/,
   );
 });
+
+test("sealed gate selection does not leak into standalone test fixtures", (t) => {
+  const checkout = path.resolve(__dirname, "../..");
+  const root = mkdtempSync(path.join(tmpdir(), "electrify-harness-fixture-"));
+  t.after(() => rmSync(root, { recursive: true, force: true }));
+  const candidate = path.join(root, "candidate");
+  const harness = path.join(root, "sealed");
+  mkdirSync(candidate);
+  cpSync(path.join(checkout, "scripts"), path.join(harness, "scripts"), {
+    recursive: true,
+  });
+  writeFileSync(path.join(candidate, "package.json"), "{}");
+  writeFileSync(
+    path.join(harness, "package.json"),
+    JSON.stringify({
+      scripts: { "test:ci-tools": "node --test fixture.test.cjs" },
+    }),
+  );
+  writeFileSync(
+    path.join(candidate, "fixture.test.cjs"),
+    `
+    const { test } = require("node:test");
+    const { strictEqual } = require("node:assert");
+    test("standalone fixture", () => {
+      strictEqual(process.env.ELECTRIFY_REPAIR_HARNESS, undefined);
+      strictEqual(process.env.ELECTRIFY_REPAIR_HARNESS_SHA, undefined);
+    });
+  `,
+  );
+  const sha = writeHarnessManifest(harness);
+  const result = spawnSync(
+    process.execPath,
+    [path.join(harness, "scripts/check.js"), "--steps", "tooling"],
+    {
+      cwd: candidate,
+      encoding: "utf8",
+      timeout: 30_000,
+      env: {
+        ...process.env,
+        GITHUB_ACTIONS: "true",
+        NODE_PATH: path.join(checkout, "node_modules"),
+        ELECTRIFY_REPAIR_HARNESS: harness,
+        ELECTRIFY_REPAIR_HARNESS_SHA: sha,
+      },
+    },
+  );
+  assert.equal(result.status, 0, result.stderr);
+  assertHarnessIntact(harness, sha);
+});
