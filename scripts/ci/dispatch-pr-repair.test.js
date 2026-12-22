@@ -141,8 +141,10 @@ function fixture({
               ),
         };
       case "/agents/sessions/sess_test1/turns":
+      case "/agents/sessions/sess_test2/turns":
         return { data: [{ id: "turn_test", status }] };
       case "/agents/sessions/sess_test1/turns/turn_test/items":
+      case "/agents/sessions/sess_test2/turns/turn_test/items":
         return {
           data: checkpoint
             ? [
@@ -1421,4 +1423,39 @@ test("a clean validator timeout gets one bounded recovery on the same snapshot",
   await dispatch();
   assert.equal(posts.length, 2);
   assert.match(logs.at(-1), /still active/);
+  created.get("sess_test2").status = "idle";
+  await dispatch();
+  assert.equal(posts.length, 2);
+  assert.match(logs.at(-1), /attempt limit.*validation-timeout/);
+});
+
+test("a cleanup blocker cannot use a proposed retry", async () => {
+  const { dispatch, posts, created, logs } = fixture({
+    checkpoint: {
+      status: "blocked",
+      blocker: "cleanup",
+      retryPlan: "Run again.",
+      commit: null,
+    },
+  });
+  await dispatch();
+  created.get("sess_test1").status = "idle";
+  await dispatch();
+  assert.equal(posts.length, 1);
+  assert.match(logs.at(-1), /blocked \(cleanup\)/i);
+});
+
+test("does not auto-retry a validation timeout after the base moves", async () => {
+  const { dispatch, posts, created, logs } = fixture({
+    checkpoint: {
+      status: "blocked",
+      blocker: "validation-timeout",
+      commit: null,
+    },
+  });
+  await dispatch();
+  created.get("sess_test1").status = "idle";
+  await dispatch({ records: [{ ...record, base: "c".repeat(40) }] });
+  assert.equal(posts.length, 1);
+  assert.match(logs.at(-1), /blocked \(validation-timeout\)/i);
 });
