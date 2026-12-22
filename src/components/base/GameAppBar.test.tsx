@@ -112,6 +112,22 @@ describe("GameAppBar", () => {
     expect(screen.queryByText("−$1.8M")).toBeNull();
   });
 
+  it("shows a fresh payment when a canceled project's ID is reused", () => {
+    jest.useFakeTimers();
+    const game = { ...createGame({ scenarioId: 101 }), inGame: true };
+    const purchase = () =>
+      appBar({ game, buildPayment: { id: 7, amount: 9e6, at: Date.now() } });
+    const { rerender } = render(purchase());
+    expect(screen.getByText("−$9M")).toBeVisible();
+    act(() => jest.advanceTimersByTime(1700));
+    expect(screen.queryByText("−$9M")).toBeNull();
+
+    rerender(purchase());
+    expect(screen.getByText("−$9M")).toBeVisible();
+    act(() => jest.advanceTimersByTime(1700));
+    expect(screen.queryByText("−$9M")).toBeNull();
+  });
+
   it("refreshes sampled cash immediately without taking focus during fast forward", () => {
     jest.useFakeTimers();
     const game = createGame({ scenarioId: 101 });
