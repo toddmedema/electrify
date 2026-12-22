@@ -74,6 +74,10 @@ export const value = 1;
   };
   write("package-lock.json", JSON.stringify(lock));
   write("scripts/run-compatibility.js", fs.readFileSync(generator));
+  write(
+    "scripts/dev/harness.js",
+    fs.readFileSync(require.resolve("../dev/harness")),
+  );
   const output = path.join(root, "src/data/RunCompatibility.json");
   const run = () =>
     spawnSync(

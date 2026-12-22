@@ -265,6 +265,25 @@ async function knownSessions(request, scope, history, listed) {
   );
 }
 
+function describeOutcome(session, base, checkpoint, turnStatus, runner) {
+  if (!session) return;
+  if (runner && checkpoint?.status === "validated" && checkpoint.commit)
+    return (
+      `Validated commit ${checkpoint.commit} remains in ${session.id}` +
+      (session.metadata.base !== base ? "; the base advanced." : ".")
+    );
+  if (runner && checkpoint?.status === "blocked")
+    return (
+      `Repair blocked${checkpoint.blocker ? ` (${checkpoint.blocker})` : ""} in ${session.id}.` +
+      (checkpoint.candidateRetained && checkpoint.commit
+        ? ` Unvalidated candidate ${checkpoint.commit} was retained; not delivered.`
+        : "")
+    );
+  if (!checkpoint || checkpoint.status === "repaired")
+    return `Session ${session.id} ended without a usable validation checkpoint (${turnStatus || session.status}).`;
+  return `Session ${session.id} ended with ${checkpoint.status}; no new commit delivered.`;
+}
+
 function activeInvestigation({ status, environment, created_at }) {
   const age = Math.floor(Date.now() / 1000) - created_at;
   if (!Number.isFinite(age) || age < -60) return false;
@@ -291,6 +310,7 @@ async function dispatchRepair({
   readCiBaseline,
   instructions,
   records,
+  snapshots = [],
   ping = false,
   force = false,
   retry,
@@ -317,6 +337,37 @@ async function dispatchRepair({
     return;
   }
 
+  // Recovery reads never enter the dispatch or delivery path. Use only recorded
+  // receipts for this authorized head, even when the digest has no ready work.
+  async function reportRecorded({ pr, head, base }, history, sessions) {
+    for (const id of history.sessions) {
+      try {
+        const session = sessions.find((item) => item.id === id);
+        if (
+          session?.status !== "idle" ||
+          session.metadata.head !== head ||
+          session.metadata.delivery !== "runner"
+        )
+          continue;
+        const {
+          data: [turn],
+        } = await request(`${sessionsPath}/${id}/turns?order=asc&limit=1`);
+        if (turn?.status !== "completed") continue;
+        const result = await readCheckpoint(request, id, turn.id);
+        if (
+          !result ||
+          (result.commit && result.commit === history.lastDelivered)
+        )
+          continue;
+        log(
+          `#${pr}: ${describeOutcome(session, base, result, turn.status, true)}`,
+        );
+      } catch {
+        warn(`#${pr}: could not read prior outcome for ${id}.`);
+      }
+    }
+  }
+
   if (retry) {
     if (
       !Number.isSafeInteger(retry.pr) ||
@@ -333,10 +384,7 @@ async function dispatchRepair({
     }
     force = true;
   }
-  if (!records.length) {
-    log("No open PR needs work. No sessions started.");
-    return;
-  }
+  if (!records.length) log("No open PR needs work. No sessions started.");
   let tools;
   const sharedSessions = new Map();
   const baselines = new Map();
@@ -435,6 +483,11 @@ async function dispatchRepair({
     const previous = await knownSessions(request, scope, history, listed);
     if (hasMore)
       throw new Error("Too many sessions to verify the latest receipt");
+    await reportRecorded(
+      repair,
+      { ...history, sessions: history.sessions.slice(1) },
+      previous,
+    );
     const headAttempts = previous.filter(
       (session) => session.metadata.head === head,
     );
@@ -571,18 +624,13 @@ async function dispatchRepair({
         await finishReviews(delivered);
       return;
     }
-    const disposition =
-      runnerCandidate && latest.metadata.base !== base
-        ? `Validated commit ${checkpoint.commit} remains in ${latest.id}; the base advanced.`
-        : runnerCheckpoint?.status === "blocked"
-          ? `Repair blocked${runnerCheckpoint.blocker ? ` (${runnerCheckpoint.blocker})` : ""} in ${latest.id}.` +
-            (runnerCheckpoint.candidateRetained && runnerCheckpoint.commit
-              ? ` Unvalidated candidate ${runnerCheckpoint.commit} was retained; not delivered.`
-              : "")
-          : latest && (!checkpoint || checkpoint.status === "repaired")
-            ? `Session ${latest.id} ended without a usable validation checkpoint (${turnStatus || latest.status}).`
-            : latest &&
-              `Session ${latest.id} ended with ${checkpoint.status}; no new commit delivered.`;
+    const disposition = describeOutcome(
+      latest,
+      base,
+      checkpoint,
+      turnStatus,
+      Boolean(runnerCheckpoint),
+    );
     const attemptLimit =
       previous.length >= maxAttemptsPerPr
         ? "repair attempt limit reached."
@@ -631,6 +679,7 @@ async function dispatchRepair({
       return;
     }
 
+    if (disposition) log(`#${pr}: ${disposition}`);
     tools ??= restrictedTools(
       (await request(`/agents/${agentId}`)).tools ?? [],
     );
@@ -832,10 +881,33 @@ async function dispatchRepair({
       errors.push(`${pr}: ${error.message}`);
     }
   }
+  if (!retry) {
+    const ready = new Set(records.map((record) => record?.pr));
+    for (const snapshot of snapshots) {
+      const { pr, head, base } = snapshot;
+      if (
+        ready.has(pr) ||
+        !Number.isSafeInteger(pr) ||
+        pr < 1 ||
+        !shaPattern.test(head) ||
+        !shaPattern.test(base)
+      )
+        continue;
+      try {
+        if (!(await authorize({ pr, head }))) continue;
+        const history = await state.read(pr);
+        const scope = { workflow: version, repository, pr: String(pr) };
+        const sessions = await knownSessions(request, scope, history, []);
+        await reportRecorded(snapshot, history, sessions);
+      } catch {
+        warn(`#${pr}: could not collect prior repair outcomes.`);
+      }
+    }
+  }
   if (errors.length) throw new Error(errors.join("\n"));
 }
 
-async function main(filename, env) {
+async function main(filename, env, digest) {
   const {
     GITHUB_REPOSITORY: repository,
     PR_REPAIR_AGENT_ID: agentId,
@@ -852,7 +924,9 @@ async function main(filename, env) {
       "Missing or invalid repository, agent, or read-only template ID",
     );
   const records = ping ? [] : JSON.parse(readFileSync(filename, "utf8"));
-  if ((ping || records.length) && !apiKey)
+  const snapshots =
+    ping || !digest ? [] : JSON.parse(readFileSync(digest, "utf8"));
+  if ((ping || records.length || snapshots.length) && !apiKey)
     throw new Error("Set OPENAI_API_KEY");
   if (records.length && !env.PR_REPAIR_DELIVERY_TOKEN)
     throw new Error(
@@ -916,6 +990,7 @@ async function main(filename, env) {
       "utf8",
     ),
     records,
+    snapshots,
     ping,
     force: env.FORCE === "true",
     retry:
@@ -933,7 +1008,7 @@ async function main(filename, env) {
 }
 
 if (require.main === module) {
-  main(process.argv[2], process.env).catch((error) => {
+  main(process.argv[2], process.env, process.argv[3]).catch((error) => {
     console.error(`PR repair dispatch failed: ${error.message}`);
     process.exitCode = 1;
   });

@@ -509,8 +509,13 @@ test("pre-push checks committed site changes and skips unrelated changes", async
       "site:check": scripts["site:check"],
     },
   });
-  for (const file of ["check-changed.js", "generate.js", "registry.js"]) {
-    const relative = `scripts/site/${file}`;
+  for (const relative of [
+    "scripts/site/check-changed.js",
+    "scripts/site/generate.js",
+    "scripts/site/registry.js",
+    "scripts/dev/trusted-script.js",
+    "scripts/dev/harness.js",
+  ]) {
     write(relative, fs.readFileSync(path.join(ROOT, relative), "utf8"));
   }
   const git = (...args) => execFileSync("git", args, { cwd: root });

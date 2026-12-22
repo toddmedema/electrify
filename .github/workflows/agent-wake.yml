@@ -400,7 +400,7 @@ jobs:
           FORCE: ${{ github.event.inputs.force }}
           RETRY_PR: ${{ inputs.retry_pr }}
           RETRY_HEAD: ${{ inputs.retry_head }}
-        run: node scripts/ci/dispatch-pr-repair.js "$RUNNER_TEMP/ready.json"
+        run: node scripts/ci/dispatch-pr-repair.js "$RUNNER_TEMP/ready.json" "$RUNNER_TEMP/records.json"
 
   delivery-canary:
     if: >-
