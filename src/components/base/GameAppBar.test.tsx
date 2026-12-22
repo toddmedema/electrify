@@ -97,6 +97,21 @@ afterEach(() => {
 });
 
 describe("GameAppBar", () => {
+  it("replaces a payment and gives the new amount its own 1.4 seconds", () => {
+    jest.useFakeTimers();
+    const payment = (id: number, amount: number) =>
+      appBar({ buildPayment: { id, amount, at: Date.now() } });
+    const { rerender } = render(payment(1, 9e6));
+    expect(screen.getByText("−$9M")).toHaveAttribute("aria-hidden", "true");
+    act(() => jest.advanceTimersByTime(1000));
+    rerender(payment(2, 1.8e6));
+    expect(screen.queryByText("−$9M")).toBeNull();
+    act(() => jest.advanceTimersByTime(1399));
+    expect(screen.getByText("−$1.8M")).toBeVisible();
+    act(() => jest.advanceTimersByTime(1));
+    expect(screen.queryByText("−$1.8M")).toBeNull();
+  });
+
   it("samples fast readings but immediately shows a blackout and the paused time", () => {
     const game = createGame({ scenarioId: 101 });
     const frame = (tick: number, speed: SpeedType, blackout = false) => {
