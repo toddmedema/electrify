@@ -4,7 +4,7 @@ test("biomass ground stays inside the circular badge", async ({ page }) => {
   await page.goto("/images/biomass.svg");
   const spill = await page.evaluate(async () => {
     const image = new Image();
-    image.src = location.href;
+    image.src = window.location.href;
     await image.decode();
     const canvas = new OffscreenCanvas(500, 500);
     const context = canvas.getContext("2d")!;
