@@ -184,6 +184,15 @@
       padding-block: 4px;
     }
 
+    // Keep the total above the payment buttons when capacity is adjustable.
+    &:has(.projectSize) {
+      --project-panel-min: 312px;
+
+      .buildPaymentComparison :is(th, td) {
+        padding-block: 2px;
+      }
+    }
+
     .buildPaymentComparison :is(th, td) {
       padding-block: 4px;
     }
