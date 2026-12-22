@@ -641,13 +641,15 @@ function TileNetwork(props: Props) {
         clearProject();
         setSelected(inspected);
         // Explicit dismissal can reactivate the inspector that supplied the
-        // project's opening site, when that inspector is still frontmost.
+        // project's opening site, if it is still on top of the tray.
         if (
           returnToInspection &&
-          tileWindow?.front &&
+          tileWindow?.topOfTray &&
           inspected &&
           inspected === origin.inspection
         ) {
+          // Give the inspector focus in the same render as its new activation.
+          tileWindow.raise();
           setActivation((value) => value + 1);
           return;
         }
@@ -658,13 +660,7 @@ function TileNetwork(props: Props) {
           : undefined;
       restoreToolTriggerFocus(rail ?? buildTrigger(), dismissedBy);
     },
-    [
-      clearProject,
-      inspected,
-      reviewingPowerCatalogue,
-      setSelected,
-      tileWindow?.front,
-    ],
+    [clearProject, inspected, reviewingPowerCatalogue, setSelected, tileWindow],
   );
   const dismissProject = React.useCallback(
     (event?: KeyboardEvent) => closeProject(event, true),

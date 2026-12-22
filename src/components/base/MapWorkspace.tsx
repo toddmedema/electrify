@@ -482,6 +482,7 @@ export default function MapWorkspace({
         ? {
             tray,
             stackingIndex: inspectionIndex,
+            topOfTray: topWindow === "TILE",
             front: inspectionFront,
             raise: () => raise("TILE"),
           }
@@ -507,6 +508,7 @@ export default function MapWorkspace({
       hideTile,
       inspectionFront,
       inspectionIndex,
+      topWindow,
       panelOpen,
       projectBusy,
       projectBlocked,

@@ -546,9 +546,9 @@ html:has(
     }
   }
   // Build lives on the map so site selection and the rail stay mounted.
-  // Match the tray inset and stack either side of its z-index of 5.
+  // Keep the project’s 16px top clearance and stack either side of the tray.
   .tileWorkspaceSurface[data-resizable="true"] {
-    margin: 12px 0 0 12px;
+    margin: 16px 0 0 12px;
     z-index: 4;
     &[data-map-window-front="true"] {
       z-index: 6;

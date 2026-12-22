@@ -290,7 +290,13 @@ function show(
               ? { area: { width, height: 720 }, front: true, raise: jest.fn() }
               : undefined,
           tileWindow: floatingInspection
-            ? { tray, stackingIndex: 0, front: true, raise: jest.fn() }
+            ? {
+                tray,
+                stackingIndex: 0,
+                topOfTray: true,
+                front: true,
+                raise: jest.fn(),
+              }
             : undefined,
         }}
       >

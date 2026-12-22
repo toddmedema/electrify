@@ -548,6 +548,7 @@ test("opening Fleet focuses its heading and inspecting a facility keeps keyboard
   if (await page.locator(".gameWorkspace").getAttribute("data-map-windows")) {
     await page.getByRole("button", { name: "Pin Fleet" }).click();
     const build = await openBuild(page);
+    await build.getByRole("button", { name: "Pin Build" }).click();
     await expect(fleet).toBeVisible();
     await openPane(
       page.getByRole("region", { name: "Insights", exact: true }),

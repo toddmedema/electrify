@@ -22,6 +22,8 @@ export const useGameWorkspaceLayout = () =>
 export type MapTileWindow = {
   tray: RefObject<HTMLDivElement>;
   stackingIndex: number;
+  /** Top of the tray even when Build covers it. */
+  topOfTray: boolean;
   front: boolean;
   raise: () => void;
 };
