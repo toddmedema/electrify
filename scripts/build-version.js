@@ -1,6 +1,9 @@
 const fs = require("node:fs");
 const path = require("node:path");
-const packageJson = require("../package.json");
+const { checkoutRoot } = require("./dev/harness");
+const packageJson = require(
+  path.join(checkoutRoot(path.resolve(__dirname, "..")), "package.json"),
+);
 
 const MONTHS = [
   "jan",

@@ -6,10 +6,11 @@
 const fs = require("fs");
 const path = require("path");
 const crypto = require("crypto");
-const ts = require("typescript");
+const { checkoutRequire, checkoutRoot } = require("./dev/harness");
 const { builtinModules } = require("module");
 
-const root = path.resolve(__dirname, "..");
+const root = checkoutRoot(path.resolve(__dirname, ".."));
+const ts = checkoutRequire(root)("typescript");
 const output = "src/data/RunCompatibility.json";
 const rulesRevision = 3;
 const sourceExtension = /\.(?:[cm]?[jt]sx?|json)$/;

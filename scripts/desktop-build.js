@@ -11,13 +11,13 @@ function desktopBuild() {
   if (Number(process.versions.node.split(".")[0]) !== 26)
     throw new Error("Use Node 26 to build Electrify");
   for (const script of [
-    "scripts/run-compatibility.js",
-    "scripts/generate-icon-manifest.js",
-    "scripts/generate-steam-localization.js",
-    "scripts/generate-achievements.js",
-    "scripts/production-build.js",
+    "run-compatibility.js",
+    "generate-icon-manifest.js",
+    "generate-steam-localization.js",
+    "generate-achievements.js",
+    "production-build.js",
   ]) {
-    const result = spawnSync(process.execPath, [script], {
+    const result = spawnSync(process.execPath, [path.join(__dirname, script)], {
       stdio: "inherit",
       env: {
         ...process.env,
