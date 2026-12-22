@@ -8,7 +8,8 @@
 const fs = require("fs");
 const path = require("path");
 
-const root = path.resolve(__dirname, "..");
+const { checkoutRoot } = require("./dev/harness");
+const root = checkoutRoot(path.resolve(__dirname, ".."));
 const publicDir = path.join(root, "public");
 const imagesDir = path.join(publicDir, "images");
 const output = path.join(publicDir, "icons.json");

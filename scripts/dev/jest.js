@@ -1,7 +1,11 @@
 const fs = require("node:fs");
 const path = require("node:path");
 
-const environment = require.resolve("jest-environment-jsdom");
+const { checkoutRequire, checkoutRoot } = require("./harness");
+const fromCheckout = checkoutRequire(
+  checkoutRoot(path.resolve(__dirname, "../..")),
+);
+const environment = fromCheckout.resolve("jest-environment-jsdom");
 const jsdom = require.resolve("jsdom", { paths: [path.dirname(environment)] });
 const selectors = require.resolve("nwsapi", { paths: [path.dirname(jsdom)] });
 const engine = fs.readFileSync(selectors, "utf8");
@@ -23,4 +27,4 @@ if (engine.includes(before)) {
   throw new Error("Review the Jest selector backport for this NWSAPI version.");
 }
 
-require("react-scripts/bin/react-scripts");
+fromCheckout("react-scripts/bin/react-scripts");

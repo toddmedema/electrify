@@ -283,6 +283,7 @@ function repairFixture(t) {
       scripts: {
         "check:repair": script("./repair-check"),
         "check:prepush": script("../site/check-changed"),
+        "compatibility:generate": "node witness.cjs manifest",
         "check:ci": `${script("../check")} --ci`,
         typecheck: "node witness.cjs ok",
         lint: "node witness.cjs ok",
@@ -308,7 +309,12 @@ function repairFixture(t) {
       mkdirSync(directory, { recursive: true });
       writeFileSync(directory + "/renderer", renderer);
     }
+    if (mode === "manifest") {
+      mkdirSync(".tmp", { recursive: true });
+      writeFileSync(".tmp/manifest-ready", "ready");
+    }
     if (mode === "case") {
+      assert.equal(readFileSync(".tmp/manifest-ready", "utf8"), "ready");
       const web = renderer !== "desktop";
       if (renderer === "production") {
         assert.equal(process.env.ELECTRIFY_E2E_ALL_SPECS, "1");
@@ -696,6 +702,7 @@ test("the repair CLI records exact red and green for both Jest profiles", (t) =>
   for (const [directory, file] of [
     ["ci", "repair-check.js"],
     ["dev", "harness.js"],
+    ["dev", "trusted-script.js"],
   ]) {
     const parent = path.join(harness, "scripts", directory);
     mkdirSync(parent, { recursive: true });

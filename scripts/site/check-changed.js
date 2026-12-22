@@ -1,5 +1,6 @@
 const { execFileSync, spawnSync } = require("node:child_process");
 const { STATIC_PAGES } = require("./registry");
+const { trustedScript } = require("../dev/trusted-script");
 
 const sitePaths = [
   "site/",
@@ -52,7 +53,11 @@ function checkChangedSite(args) {
 
   const result = spawnSync(
     process.execPath,
-    [process.env.npm_execpath, "run", "site:check"],
+    trustedScript("site:check", []) || [
+      process.env.npm_execpath,
+      "run",
+      "site:check",
+    ],
     {
       stdio: "inherit",
     },

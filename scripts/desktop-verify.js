@@ -4,7 +4,11 @@ const path = require("node:path");
 const os = require("node:os");
 const crypto = require("node:crypto");
 const { execFileSync, spawnSync } = require("node:child_process");
-const { verifyRuntimeNotices } = require("./runtime-notices");
+// Renderer verification also runs in the sealed harness, without the packaging
+// inputs. Load notice policy only when verifying an actual Electron package.
+function verifyRuntimeNotices(resources) {
+  require("./runtime-notices").verifyRuntimeNotices(resources);
+}
 
 function macArchitectures(file) {
   return execFileSync("/usr/bin/lipo", ["-archs", file], {
