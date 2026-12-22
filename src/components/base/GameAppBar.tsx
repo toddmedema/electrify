@@ -686,7 +686,7 @@ export function GameAppBar(props: Props) {
             {props.buildPayment && (
               <BuildPayment
                 balance={balance}
-                key={props.buildPayment.id}
+                key={`${props.buildPayment.id}:${props.buildPayment.at}`}
                 {...props.buildPayment}
               />
             )}
