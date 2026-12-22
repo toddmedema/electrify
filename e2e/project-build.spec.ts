@@ -467,11 +467,18 @@ test("reviews a connection and project from the same tile", async ({
   await expect(page.locator(".tileWorkspaceProject")).toHaveCount(0);
   await selectTerritoryMapTile(page, site);
   const summary = surface.getByRole("group", { name: "Under construction" });
-  await expect(summary.getByText("Facility online")).toBeInViewport();
-  await expect(summary.getByText("Transmission online")).toBeInViewport();
-  await expect(
-    surface.getByRole("button", { name: "Cancel construction of Wind" }),
-  ).toBeInViewport({ ratio: 0.98 });
+  const step = "under-construction actions stay in view";
+  await test.step(step, async () => {
+    await expect(summary.getByText("Facility online")).toBeInViewport();
+    await expect(summary.getByText("Transmission online")).toBeInViewport();
+    await expect(
+      surface.getByRole("button", { name: "Cancel construction of Wind" }),
+    ).toBeInViewport({ ratio: 0.98 });
+    await test.info().attach(`repair-proof:${step}`, {
+      body: "passed",
+      contentType: "text/plain",
+    });
+  });
 });
 
 test("plans a project from a connected tile inspector", async ({ page }) => {
