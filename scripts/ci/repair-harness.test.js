@@ -130,10 +130,13 @@ test("sealed gate selection does not leak into standalone test fixtures", (t) =>
     test("standalone fixture", () => {
       strictEqual(process.env.ELECTRIFY_REPAIR_HARNESS, undefined);
       strictEqual(process.env.ELECTRIFY_REPAIR_HARNESS_SHA, undefined);
+      require("node:fs").writeFileSync("fixture-ran", "yes");
     });
   `,
   );
   const sha = writeHarnessManifest(harness);
+  const env = { ...process.env };
+  delete env.NODE_TEST_CONTEXT;
   const result = spawnSync(
     process.execPath,
     [path.join(harness, "scripts/check.js"), "--steps", "tooling"],
@@ -142,7 +145,7 @@ test("sealed gate selection does not leak into standalone test fixtures", (t) =>
       encoding: "utf8",
       timeout: 30_000,
       env: {
-        ...process.env,
+        ...env,
         GITHUB_ACTIONS: "true",
         NODE_PATH: path.join(checkout, "node_modules"),
         ELECTRIFY_REPAIR_HARNESS: harness,
@@ -151,5 +154,12 @@ test("sealed gate selection does not leak into standalone test fixtures", (t) =>
     },
   );
   assert.equal(result.status, 0, result.stderr);
+  assert.equal(
+    require("node:fs").readFileSync(
+      path.join(candidate, "fixture-ran"),
+      "utf8",
+    ),
+    "yes",
+  );
   assertHarnessIntact(harness, sha);
 });
