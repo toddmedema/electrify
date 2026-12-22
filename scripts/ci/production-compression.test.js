@@ -67,8 +67,17 @@ for (const profile of [false, true]) {
         },
         original.optimization,
       );
+      const rules = optimized.module.rules;
+      assert.equal(
+        rules.at(-1).test.source,
+        /[\\/]src[\\/]data[\\/]HydroSiteCatalogue\.json$/.source,
+      );
       assert.deepEqual(
-        { ...optimized, optimization: original.optimization },
+        {
+          ...optimized,
+          module: { ...optimized.module, rules: rules.slice(0, -1) },
+          optimization: original.optimization,
+        },
         original,
       );
 
