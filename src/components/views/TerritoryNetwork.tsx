@@ -28,7 +28,7 @@ import { getScenario, getTutorialStep } from "../../data/Scenarios";
 import { showsGuidedTutorialMap, guidedMapViews } from "../../data/TutorialMap";
 import { tutorialGuideSite } from "../../helpers/TutorialGuide";
 import { getStorageBoolean, setStorageKeyValue } from "../../LocalStorage";
-import DesktopBuildRail, { BUILD_RAIL_WIDTH } from "../base/DesktopBuildRail";
+import DesktopBuildRail from "../base/DesktopBuildRail";
 import { restoreToolTriggerFocus } from "../../FocusVisibility";
 import { sellerCustomers, utilityOffer } from "../../helpers/Expansion";
 import {
@@ -480,8 +480,7 @@ function TileNetwork(props: Props) {
   React.useLayoutEffect(() => {
     railAfterProject.current = keepRail;
   }, [keepRail]);
-  const showBuildRail =
-    railAllowed && (keepRail || showingLiveProject) && views.length > 0;
+  const showBuildRail = railAllowed && (keepRail || showingLiveProject);
   const buildTrigger = () =>
     map.current
       ?.closest(".gameWorkspace")
@@ -868,8 +867,9 @@ function TileNetwork(props: Props) {
         territorial ? "Territorial map workspace" : "Regional map workspace"
       }
     >
-      {showBuildRail && (
+      {showBuildRail && views.length > 0 && (
         <DesktopBuildRail
+          onWidthChange={panel?.setBuildRailWidth}
           game={game}
           project={showingLiveProject && !catalogue ? project : undefined}
           regionalHydroSiteId={
@@ -982,7 +982,6 @@ function TileNetwork(props: Props) {
           desktopRail && !tutorialActions
             ? {
                 pinned: railPinned,
-                railWidth: showBuildRail ? BUILD_RAIL_WIDTH : 0,
                 onTogglePin: () => {
                   setRailPinned(!railPinned);
                   setStorageKeyValue("buildRailPinned", !railPinned);

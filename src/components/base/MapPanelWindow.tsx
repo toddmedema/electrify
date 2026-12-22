@@ -24,9 +24,9 @@ import { primaryAction } from "./dialogFocus";
 
 type Size = { width: number; height: number };
 type WindowPin = { pinned: boolean; onTogglePin: () => void };
-export const ProjectPinContext = React.createContext<
-  (WindowPin & { railWidth: number }) | undefined
->(undefined);
+export const ProjectPinContext = React.createContext<WindowPin | undefined>(
+  undefined,
+);
 // Coordinates stay relative to the tray even when a rail covers its left edge.
 type WindowArea = Size & { left?: number };
 const availableWidth = (area: WindowArea) =>
@@ -550,7 +550,7 @@ export function MapProjectPanel({
         projectWindow &&
         pin && {
           ...pin,
-          area: { ...projectWindow.area, left: pin.railWidth },
+          area: projectWindow.area,
           scale,
           slot: 0,
           defaultWidth: catalogue

@@ -66,7 +66,12 @@ export default function MapWorkspace({
   const memory = sharedMemory ?? localMemory.current;
   const workspace = React.useRef<HTMLDivElement>(null);
   const tray = React.useRef<HTMLDivElement>(null);
-  const area = useMapWindowArea(tray);
+  const traySize = useMapWindowArea(tray);
+  const [railWidth, setBuildRailWidth] = React.useState(0);
+  const area = React.useMemo(
+    () => ({ ...traySize, left: railWidth }),
+    [traySize, railWidth],
+  );
   const retainFocus = React.useRef(false);
   const retainWindows = React.useRef(false);
 
@@ -513,6 +518,7 @@ export default function MapWorkspace({
       setBuildCategory,
       showProject,
       hideProject,
+      setBuildRailWidth,
       setProjectHeader,
       onProjectBusyChange: setProjectBusy,
     }),

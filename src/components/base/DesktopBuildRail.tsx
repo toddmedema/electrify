@@ -218,10 +218,9 @@ function hydroSliderMaxW(
   return cap && cap > 0 ? cap : undefined;
 }
 
-export const BUILD_RAIL_WIDTH = 80;
-
 /** A catalogue of technology identities; only the active preview mounts a full build card. */
 export default function DesktopBuildRail({
+  onWidthChange,
   game,
   project,
   regionalHydroSiteId,
@@ -242,6 +241,7 @@ export default function DesktopBuildRail({
   siteId?: TerritoryTileId;
   buildGuide?: TutorialBuildGuide;
   busy: boolean;
+  onWidthChange?: (width: number) => void;
   focusRequest: number;
   onFocusHandled?: () => void;
   onGeneratorPowerCommit?: (watts: number) => void;
@@ -476,6 +476,7 @@ export default function DesktopBuildRail({
     const list = technologyList.current;
     if (!railElement || !list) return;
     const measure = () => {
+      onWidthChange?.(railElement.offsetWidth);
       if (list.clientHeight <= 0) return;
       if (condensed) {
         // A list that overflows when compact cannot fit full-size buttons.
@@ -495,8 +496,11 @@ export default function DesktopBuildRail({
       observer.observe(generatorSizeButton.current);
     observer.observe(list);
     for (const section of Array.from(list.children)) observer.observe(section);
-    return () => observer.disconnect();
-  }, [condensed, options]);
+    return () => {
+      observer.disconnect();
+      onWidthChange?.(0);
+    };
+  }, [condensed, options, onWidthChange]);
   const cash = currentTick(game)?.cash ?? 0;
   const canChoose = (facility: FacilityShoppingType) => {
     const site = sites.get(facility.name);
@@ -906,7 +910,6 @@ export default function DesktopBuildRail({
   return (
     <aside
       className="desktopBuildRail"
-      style={{ width: BUILD_RAIL_WIDTH }}
       aria-label="Build facilities"
       aria-busy={busy}
       tabIndex={-1}
