@@ -1223,7 +1223,7 @@ export function* supplyFacilitiesFinancesPhases(
       : 0;
   const unusedAgreementExpenses = monthlyAgreementTopUp;
   const expensesImports = physicalImportExpenses + unusedAgreementExpenses;
-  if (state.utilityExpansion) {
+  if (hasContracts) {
     now.agreementUnusedExpenses = unusedAgreementExpenses;
     if (Object.keys(agreementClosingExpenses).length)
       now.agreementClosingExpenses = agreementClosingExpenses;

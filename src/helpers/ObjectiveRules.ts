@@ -348,9 +348,11 @@ export function objectiveContextForDefinitions(
       : {}),
     durationMonths: scenario.durationMonths,
     ownership: scenario.ownership,
-    ...(!!scenario.utilityMarket
+    // Municipal buyers keep their monthly evidence. Only transfers before
+    // each goal's deadline count toward that goal's customer benchmark.
+    ...(scenario.utilityMarket || (game.utilityExpansion && !game.campaign)
       ? {
-          retentionAtDeadlineOnly: true,
+          ...(scenario.utilityMarket && { retentionAtDeadlineOnly: true }),
           retentionBaselines: Object.fromEntries(
             definitions.flatMap((objective) =>
               objective.metric === "customerRetention"
