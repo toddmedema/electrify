@@ -106,3 +106,17 @@ it.each(
     }
   },
 );
+
+it("keeps Delhi's opening territory intact when adding neighboring utilities", () => {
+  const game = createGame({ scenarioId: 115, seed: 931 });
+  const baseline = regionalMapViews({ ...game, municipalUtilities: undefined });
+  const owned = new Set(
+    baseline.filter((view) => view.owned).map((view) => view.tile.id),
+  );
+  const views = regionalMapViews(game);
+  expect(
+    views
+      .filter((view) => owned.has(view.tile.id) && view.acquisitionId)
+      .map((view) => view.tile.city?.name),
+  ).toEqual([]);
+});
