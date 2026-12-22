@@ -284,11 +284,10 @@ function BuildPayment({
   const [visible, setVisible] = React.useState(() => Date.now() - at < 1400);
   React.useLayoutEffect(() => {
     const cash = balance.current?.querySelector(".gameStatusValue");
-    const bar = cash?.closest("#appbar");
+    const bar = cash?.closest("#topbar");
     const node = label.current;
     if (!cash || !bar || !node) return;
-    // The phone gauge sits between the balance and the map. Clear the whole
-    // bar, including its scroll container, while staying centered on cash.
+    // Keep the debit under the cash row even when the gauge wraps below it.
     const place = () => {
       const rect = cash.getBoundingClientRect();
       node.style.left = rect.left + rect.width / 2 + "px";

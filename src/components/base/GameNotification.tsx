@@ -164,11 +164,7 @@ export default class GameNotification extends React.Component<Props> {
           showConstruction || snackbar.group === BANKRUPTCY_NOTICE_GROUP
         }
         overModal={snackbar.overModal}
-        className={
-          inWorkspace
-            ? `snackbar gameNotification${snackbar.paid && !showConstruction ? " buildConfirmation" : ""}`
-            : "snackbar"
-        }
+        className={inWorkspace ? "snackbar gameNotification" : "snackbar"}
         anchorOrigin={{ vertical: "top", horizontal: "center" }}
         open={key !== undefined}
         displayTime={

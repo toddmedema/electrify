@@ -643,11 +643,3 @@ html:has(
   background: var(--console-finish) var(--bg-raised);
   border-bottom: 1px solid var(--border-subtle);
 }
-
-// On narrow screens the confirmation shares the debit's horizontal space.
-// Reserve its full path for the life of this toast so its controls stay put.
-@media (max-width: 899px) {
-  .gameNotification.buildConfirmation {
-    margin-top: 72px;
-  }
-}
