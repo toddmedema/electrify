@@ -596,6 +596,16 @@ test("cash evidence is temporary, explicit layer edits are configured, and reloa
   await expect(page.locator(".missionRiskButton:visible")).toContainText(
     "Check finances",
   );
+  const mission = page.locator(".missionSummary:visible");
+  await expect(mission.locator(".missionRiskButton .conceptIcon")).toHaveCSS(
+    "color",
+    "rgb(255, 213, 79)",
+  );
+  for (const tool of ["#eventsNav", "#scenarioNav"]) {
+    await expect
+      .soft(mission.locator(`${tool} .conceptIcon`))
+      .toHaveCSS("color", "rgb(98, 155, 225)");
+  }
   await expect(
     page.getByRole("button", { name: "pause", exact: true }),
   ).toHaveAttribute("aria-pressed", "true");
