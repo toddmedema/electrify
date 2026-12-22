@@ -6,6 +6,7 @@ import {
   isStorage,
   type FacilityOperatingType,
   type GameType,
+  type TickPresentFutureType,
   type UtilityNetworkAsset,
   type UtilityMarketType,
   type UtilityTargetId,
@@ -130,6 +131,37 @@ function validMarketHeader(game: GameType, market: UtilityMarketType): boolean {
   );
 }
 
+// Municipal purchases transfer no contracts. Earlier saves can still carry
+// zero readings and empty settlement records on those frames.
+function validMunicipalMeters(tick: TickPresentFutureType): boolean {
+  const readings = [
+    tick.entitlementImportedW,
+    tick.entitlementImportCapacityW,
+    tick.agreementUnusedExpenses,
+    tick.agreementExportedW,
+  ];
+  const settlements = [
+    tick.agreementImportedW,
+    tick.agreementAvailableMWh,
+    tick.agreementUsefulMWh,
+    tick.agreementPayments,
+    tick.agreementUsefulValues,
+    tick.agreementClosingExpenses,
+  ];
+  return (
+    readings.every((value) => value === undefined || value === 0) &&
+    settlements.every((values) => {
+      if (values === undefined) return true;
+      if (!record(values)) return false;
+      const prototype = Object.getPrototypeOf(values);
+      return (
+        (prototype === Object.prototype || prototype === null) &&
+        Reflect.ownKeys(values).length === 0
+      );
+    })
+  );
+}
+
 /** Current saves contain one company and one bounded, receipt-owned acquisition ledger. */
 export function validUtilityExpansion(
   game: GameType,
@@ -146,18 +178,7 @@ export function validUtilityExpansion(
       getScenario(game.scenarioId, game.customScenario)?.tutorialSteps)
   )
     return false;
-  // Municipal utilities have no import contracts. Earlier saves recorded
-  // zero on these meters even when the company had no entitlements.
-  if (
-    game.municipalUtilities &&
-    game.timeline.some(
-      (tick) =>
-        (tick.entitlementImportedW !== undefined &&
-          tick.entitlementImportedW !== 0) ||
-        (tick.entitlementImportCapacityW !== undefined &&
-          tick.entitlementImportCapacityW !== 0),
-    )
-  )
+  if (game.municipalUtilities && !game.timeline.every(validMunicipalMeters))
     return false;
   const state = game.utilityExpansion;
   const market = acquisitionMarketFor(game);
