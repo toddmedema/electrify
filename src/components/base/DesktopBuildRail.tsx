@@ -218,6 +218,8 @@ function hydroSliderMaxW(
   return cap && cap > 0 ? cap : undefined;
 }
 
+export const BUILD_RAIL_WIDTH = 80;
+
 /** A catalogue of technology identities; only the active preview mounts a full build card. */
 export default function DesktopBuildRail({
   game,
@@ -904,6 +906,7 @@ export default function DesktopBuildRail({
   return (
     <aside
       className="desktopBuildRail"
+      style={{ width: BUILD_RAIL_WIDTH }}
       aria-label="Build facilities"
       aria-busy={busy}
       tabIndex={-1}
