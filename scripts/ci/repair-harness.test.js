@@ -70,6 +70,11 @@ test("sealed development commands discover browser and simulation tests from the
   };
   for (const generator of ["run-compatibility", "generate-icon-manifest"])
     run(generator, [path.join(harness, "scripts", `${generator}.js`)]);
+  run("desktop renderer verifier", [
+    "-e",
+    "if (typeof require(process.argv[1]).verifyBuild !== 'function') process.exit(1)",
+    path.join(harness, "scripts/desktop-verify.js"),
+  ]);
   const wrapper = path.join(harness, "scripts/dev/run.js");
   run(
     "production browser",
