@@ -29,7 +29,7 @@ import { restoreToolTriggerFocus } from "../../FocusVisibility";
 import { sellerCustomers, utilityOffer } from "../../helpers/Expansion";
 import {
   marketCompetitor,
-  utilityMarketFor,
+  acquisitionMarketFor,
 } from "../../helpers/UtilityMarket";
 import TileConnectionBuildStatus from "../base/TileConnectionBuildStatus";
 import { currentTick } from "../../helpers/GameSelectors";
@@ -410,7 +410,7 @@ function TileNetwork(props: Props) {
   const facilityStatus = view?.facility
     ? facilityMapStatus(view, game.date.minute)
     : undefined;
-  const market = utilityMarketFor(game);
+  const market = acquisitionMarketFor(game);
   // A competitor's town, whether or not the company has bought it. The home city reports the
   // company's own grid.
   const town = marketCompetitor(market, view?.utilityId);

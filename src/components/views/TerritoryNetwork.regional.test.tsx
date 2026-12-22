@@ -239,3 +239,29 @@ it("explains the missing cash instead of letting an unaffordable connection star
   expect(within(dialog).getByText(/more cash needed\./)).toBeVisible();
   expect(store.getState().game.regionalConnections).toBeUndefined();
 });
+
+it("shows a nearby utility's own load and reviews its acquisition before a grid connection", () => {
+  const game = createGame({ scenarioId: 115, seed: 931 });
+  const store = configureStore({
+    reducer: { card: cardReducer, ui: uiReducer, game: () => game },
+  });
+  render(
+    <Provider store={store}>
+      <TerritoryNetwork
+        game={game}
+        onAcquire={jest.fn()}
+        facilityActions={{ onTogglePause: jest.fn(), onSell: jest.fn() }}
+      />
+    </Provider>,
+  );
+  fireEvent.click(screen.getByRole("button", { name: "Inspect Meerut" }));
+  const city = screen.getByRole("dialog", { name: "Meerut" });
+  expect(within(city).getByText("Customers")).toBeVisible();
+  expect(within(city).getByText("Peak demand").parentElement).toHaveTextContent(
+    /[1-9].*[MG]W/,
+  );
+  fireEvent.click(within(city).getByRole("button", { name: /^Acquire \(/ }));
+  const review = screen.getByRole("dialog", { name: /Acquire Meerut/ });
+  expect(review).toHaveTextContent(/Connect land/);
+  expect(review).toHaveTextContent(/No plants or supply trades transfer/);
+});

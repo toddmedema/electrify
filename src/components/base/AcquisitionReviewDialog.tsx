@@ -20,6 +20,7 @@ import {
 } from "../../helpers/Format";
 import { currentTick } from "../../helpers/GameSelectors";
 import {
+  acquisitionMarketFor,
   marketCompetitor,
   utilityMarketFor,
 } from "../../helpers/UtilityMarket";
@@ -137,7 +138,7 @@ export default function AcquisitionReviewDialog({
   const unavailable = !quote || !onAcquire;
   const cashMonthly = offer.cashMonthlyDebtService + offer.networkOMPerMonth;
   // A town utility with no trades or network of its own has nothing to say about either.
-  const seller = marketCompetitor(utilityMarketFor(game), offer.targetId);
+  const seller = marketCompetitor(acquisitionMarketFor(game), offer.targetId);
   const sellsTrades = !!seller?.entitlements.length;
   const sellsNetwork = (seller?.annualNetworkOM ?? 0) > 0;
 
@@ -207,6 +208,12 @@ export default function AcquisitionReviewDialog({
           <details className="acquisitionDisclosure" open>
             <summary>Plants &amp; trade</summary>
             <div>
+              {!offer.facilities.length && !sellsTrades && (
+                <Typography variant="body2">
+                  You’ll supply these customers from your grid. No plants or
+                  supply trades transfer.
+                </Typography>
+              )}
               {!!offer.facilities.length && (
                 <>
                   <Typography component="h3" variant="subtitle2">
@@ -303,7 +310,7 @@ export default function AcquisitionReviewDialog({
               />
             </div>
           </details>
-          {(sellsTrades || sellsNetwork) && (
+          {(sellsTrades || sellsNetwork) && utilityMarketFor(game) && (
             <details className="acquisitionDisclosure">
               <summary>Supply &amp; operating changes</summary>
               <div>
