@@ -1517,7 +1517,8 @@ span.weak {
   background: var(--warning-fill);
   color: var(--warning-on-fill);
 
-  .conceptIcon {
+  &.gridHealth .conceptIcon,
+  .missionRiskButton .conceptIcon {
     color: var(--warning-icon);
   }
 }
