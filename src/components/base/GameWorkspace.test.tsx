@@ -405,6 +405,24 @@ it("opens the shared Build catalogue from the territorial multiplayer desktop do
   expect(trigger).toHaveFocus();
 });
 
+it("pins the resizable Build window across tool changes and raises it from the dock", async () => {
+  const app = setup(1280, {}, true);
+  await app.user.click(app.action("Build"));
+  await screen.findByRole("tab", { name: "Generators" });
+  const build = screen.getByRole("region", { name: "Build" });
+  expect(build).toHaveAttribute("data-resizable", "true");
+  const pin = within(build).getByRole("button", { name: "Pin Build" });
+  await app.user.click(pin);
+  expect(pin).toHaveAttribute("aria-pressed", "true");
+  await app.user.click(app.action("Fleet"));
+  expect(build).toHaveAttribute("data-map-window-front", "false");
+  await app.user.click(app.action("Build"));
+  expect(build).toHaveAttribute("data-map-window-front", "true");
+  await app.user.click(pin);
+  await app.user.click(app.action("Trade"));
+  expect(build).not.toBeInTheDocument();
+});
+
 it("closes Build on a second dock press instead of restarting the planner", async () => {
   const app = setup(1280, {}, true);
   const trigger = app.action("Build");
