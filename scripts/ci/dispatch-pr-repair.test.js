@@ -504,8 +504,10 @@ test("separate sessions for separate PRs with a single agent for routine repairs
   assert.deepEqual(routine.environment, {
     type: "openai_hosted",
     environment_template_id: "template_test",
+    container_size: "large",
     files: [safetyHelper, validationHelper],
   });
+  assert.deepEqual(complex.environment, routine.environment);
   assert.equal(routine.vault_ids, undefined);
   assert.deepEqual(JSON.parse(routine.input).failed, [
     "CPU tests and static checks",

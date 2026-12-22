@@ -826,6 +826,7 @@ async function dispatchRepair({
         environment: {
           type: "openai_hosted",
           environment_template_id: templateId,
+          container_size: "large",
           files: [
             safetyHelper,
             ...(validationHelper ? [validationHelper] : []),
