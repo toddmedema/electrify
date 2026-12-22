@@ -30,7 +30,7 @@ on:
   push:
     branches: [master]
   schedule:
-    - cron: "23 */2 * * *" # safety net for anything an event missed; costs nothing when there is no work
+    - cron: "3,13,23,33,43,53 * * * *" # collect completed sessions and catch missed events; no model turn without actionable work
   workflow_dispatch:
     inputs:
       force:

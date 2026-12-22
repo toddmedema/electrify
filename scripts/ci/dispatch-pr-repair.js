@@ -1,6 +1,6 @@
 const { execFile } = require("node:child_process");
 const { createHash, randomUUID } = require("node:crypto");
-const { readFileSync } = require("node:fs");
+const { appendFileSync, readFileSync } = require("node:fs");
 const path = require("node:path");
 const { promisify } = require("node:util");
 const { ciEvidenceReader, ciBaselineReader } = require("./pr-repair-evidence");
@@ -28,6 +28,13 @@ const version = "electrify-pr-repair-v1";
 const shaPattern = /^[a-f0-9]{40}$/;
 const bundlePath = "/workspace/outputs/pr-repair.bundle";
 const maxAttemptsPerHead = 2;
+const agedAfterSeconds = 2 * 60 * 60;
+const blockers = new Set([
+  "toolchain",
+  "validation-timeout",
+  "cleanup",
+  "product",
+]);
 const githubTools = ["pull_request_read", "get_job_logs"];
 
 function hash(value) {
@@ -171,6 +178,12 @@ async function readCheckpoint(request, sessionId, turnId) {
     return {
       turn: turnId,
       status: result.status,
+      blocker:
+        result.status === "blocked" && blockers.has(result.blocker)
+          ? result.blocker
+          : null,
+      candidateRetained:
+        result.status === "blocked" && result.candidateRetained === true,
       retryPlan:
         result.status === "blocked" && typeof result.retryPlan === "string"
           ? result.retryPlan.trim().slice(0, 300)
@@ -425,27 +438,35 @@ async function dispatchRepair({
     const headAttempts = previous.filter(
       (session) => session.metadata.head === head,
     );
-    if (
-      previous.some(
-        (session) =>
-          !["idle", "failed", "budget_reached"].includes(session.status),
-      )
-    ) {
-      log(`#${pr}: a repair session is still active.`);
+    const active = previous.find(
+      (session) =>
+        !["idle", "failed", "budget_reached"].includes(session.status),
+    );
+    if (active) {
+      const aged = Date.now() / 1000 - active.created_at >= agedAfterSeconds;
+      log(
+        aged
+          ? `#${pr}: active repair session ${active.id} has not stopped after two hours; inspect before retrying.`
+          : `#${pr}: a repair session is still active.`,
+      );
       return;
     }
     const latest = previous[0];
+    let turnStatus;
     let checkpoint = null;
     if (latest?.status === "idle") {
       // Each scoped session starts exactly one root turn. An idle session may still be provisioning.
       const {
         data: [turn],
       } = await request(`${sessionsPath}/${latest.id}/turns?order=asc&limit=1`);
-      if (
-        !turn ||
-        !["completed", "failed", "cancelled"].includes(turn.status)
-      ) {
-        log(`#${pr}: a repair turn is still pending.`);
+      turnStatus = turn?.status;
+      if (!["completed", "failed", "cancelled"].includes(turnStatus)) {
+        const aged = Date.now() / 1000 - latest.created_at >= agedAfterSeconds;
+        log(
+          aged
+            ? `#${pr}: repair session ${latest.id} has no terminal turn after two hours; inspect before retrying.`
+            : `#${pr}: a repair turn is still pending.`,
+        );
         return;
       }
       if (turn.status === "completed")
@@ -550,6 +571,18 @@ async function dispatchRepair({
         await finishReviews(delivered);
       return;
     }
+    const disposition =
+      runnerCandidate && latest.metadata.base !== base
+        ? `Validated commit ${checkpoint.commit} remains in ${latest.id}; the base advanced.`
+        : runnerCheckpoint?.status === "blocked"
+          ? `Repair blocked${runnerCheckpoint.blocker ? ` (${runnerCheckpoint.blocker})` : ""} in ${latest.id}.` +
+            (runnerCheckpoint.candidateRetained && runnerCheckpoint.commit
+              ? ` Unvalidated candidate ${runnerCheckpoint.commit} was retained; not delivered.`
+              : "")
+          : latest && (!checkpoint || checkpoint.status === "repaired")
+            ? `Session ${latest.id} ended without a usable validation checkpoint (${turnStatus || latest.status}).`
+            : latest &&
+              `Session ${latest.id} ended with ${checkpoint.status}; no new commit delivered.`;
     const attemptLimit =
       previous.length >= maxAttemptsPerPr
         ? "repair attempt limit reached."
@@ -563,30 +596,38 @@ async function dispatchRepair({
       previous.length <= maxAttemptsPerPr,
     );
     if (attemptLimit && !extraAttempt) {
-      const staleNotice =
-        runnerCandidate && latest.metadata.base !== base
-          ? ` Validated commit ${checkpoint.commit} remains in ${latest.id}. The base advanced; review the candidate before delivery.`
-          : "";
-      log(`#${pr}: ${attemptLimit}${staleNotice}`);
+      log(`#${pr}: ${attemptLimit}${disposition ? ` ${disposition}` : ""}`);
       return;
     }
     // A moved base invalidates a validated bundle and can explain a skipped turn.
     const refreshBase =
       (runnerCandidate || runnerCheckpoint?.status === "skipped") &&
       latest.metadata.base !== base;
-    const plannedRetry =
+    // Retry a clean supervisor timeout only once on this head and only from
+    // the latest exact snapshot. Never restart a session with unresolved
+    // process cleanup or invent a retry for a missing toolchain.
+    const retryPlan =
       runnerCheckpoint?.status === "blocked" &&
       latest.metadata.key === key &&
-      Boolean(runnerCheckpoint.retryPlan);
+      !["toolchain", "cleanup"].includes(runnerCheckpoint.blocker)
+        ? runnerCheckpoint.retryPlan ||
+          (runnerCheckpoint.blocker === "validation-timeout" &&
+          latest.metadata.base === base &&
+          headAttempts.length === 1
+            ? "Recover from the clean validation timeout. Inspect retained candidate evidence, prove the failed case first, and run the required supervised checks without repeating unrelated gates."
+            : "")
+        : "";
     if (
       !force &&
-      !plannedRetry &&
+      !retryPlan &&
       previous.some(
         ({ metadata }) =>
           metadata.key === key && (!refreshBase || metadata.base === base),
       )
     ) {
-      log(`#${pr}: this repair snapshot was already dispatched.`);
+      log(
+        `#${pr}: this repair snapshot was already dispatched.${disposition ? ` ${disposition}` : ""}`,
+      );
       return;
     }
 
@@ -606,7 +647,9 @@ async function dispatchRepair({
           status: checkpoint?.status ?? latest.status,
           commit: checkpoint?.commit ?? null,
           summary: checkpoint?.summary ?? "",
-          ...(checkpoint?.retryPlan ? { retryPlan: checkpoint.retryPlan } : {}),
+          ...(checkpoint?.blocker ? { blocker: checkpoint.blocker } : {}),
+          ...(checkpoint?.candidateRetained ? { candidateRetained: true } : {}),
+          ...(retryPlan ? { retryPlan } : {}),
         }
       : null;
     let ciEvidence;
@@ -880,6 +923,11 @@ async function main(filename, env) {
         ? { pr: Number(env.RETRY_PR), head: env.RETRY_HEAD }
         : undefined,
     runId: env.GITHUB_RUN_ID,
+    log(line) {
+      console.log(line);
+      if (env.GITHUB_STEP_SUMMARY && /^#\d+:/.test(line))
+        appendFileSync(env.GITHUB_STEP_SUMMARY, `- ${line}\n`);
+    },
     warn: (line) => process.stdout.write(`::warning::${line}\n`),
   });
 }
