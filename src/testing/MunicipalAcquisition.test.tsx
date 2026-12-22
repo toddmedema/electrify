@@ -66,6 +66,111 @@ it("municipal saves allow only absent or zero entitlement meters before and afte
   }
 });
 
+it("municipal saves reject contract readings before and after purchase", () => {
+  const { game, bought } = pittsburghPurchase();
+  const accepted: unknown[] = [];
+  for (const [phase, state] of Object.entries({
+    before: game,
+    after: bought,
+  })) {
+    const save: ReturnType<typeof serializeSave> = JSON.parse(
+      JSON.stringify(serializeSave(state)),
+    );
+    expect(parseSave(save)).not.toBeNull();
+    const { timeline } = save.game;
+    const now = currentTick(save.game)!;
+    const forecast = timeline.at(-1)!;
+    expect(forecast.minute).toBeGreaterThan(now.minute);
+    for (const tick of new Set([timeline[0], now, forecast])) {
+      // Keep a real spot-export control so the generic export bound permits 1 W.
+      const exportedW = tick.exportedW;
+      tick.exportedW = Math.max(1, exportedW ?? 0);
+      expect(parseSave(save)).not.toBeNull();
+      const probe = (field: keyof typeof tick, values: unknown[]) => {
+        expect(tick[field]).toBeUndefined();
+        // Inject after decoding so NaN and Infinity never become JSON null.
+        for (const value of values) {
+          Object.assign(tick, { [field]: value });
+          if (parseSave(save))
+            accepted.push({ phase, minute: tick.minute, field, value });
+          delete tick[field];
+        }
+      };
+      for (const field of [
+        "entitlementImportedW",
+        "entitlementImportCapacityW",
+        "agreementUnusedExpenses",
+        "agreementExportedW",
+      ] as const) {
+        probe(field, [-1, 1, "0", false, null, NaN, Infinity, [], {}]);
+      }
+      for (const field of [
+        "agreementImportedW",
+        "agreementAvailableMWh",
+        "agreementUsefulMWh",
+        "agreementPayments",
+        "agreementUsefulValues",
+        "agreementClosingExpenses",
+      ] as const) {
+        const key = field === "agreementClosingExpenses" ? "0" : "fake";
+        probe(field, [
+          { [key]: 1 },
+          { [key]: 0 },
+          null,
+          [],
+          false,
+          0,
+          "",
+          new Date(0),
+          new Map(),
+          new Set(),
+        ]);
+      }
+      tick.exportedW = exportedW;
+    }
+  }
+  expect(accepted).toEqual([]);
+});
+
+it("resumes neutral municipal contract readings with unchanged finances", () => {
+  const { game, bought } = pittsburghPurchase();
+  for (const state of [game, bought]) {
+    const save = serializeSave(copyOfficialGame(state));
+    const load = () => parseSave(JSON.parse(JSON.stringify(save)))!.game;
+    const clean = copyOfficialGame(load());
+    for (const tick of save.game.timeline) {
+      Object.assign(tick, {
+        entitlementImportedW: 0,
+        entitlementImportCapacityW: 0,
+        agreementImportedW: {},
+        agreementAvailableMWh: {},
+        agreementUsefulMWh: {},
+        agreementPayments: {},
+        agreementUsefulValues: {},
+        agreementUnusedExpenses: 0,
+      });
+    }
+    expect(load().utilityExpansion).toEqual(clean.utilityExpansion);
+    for (const tick of save.game.timeline) {
+      tick.agreementClosingExpenses = Object.create(null);
+      if (tick.exportedW !== undefined) tick.agreementExportedW = 0;
+    }
+    expect(parseSave(save)).not.toBeNull();
+    const neutral = copyOfficialGame(load());
+    for (const resumed of [clean, neutral]) {
+      runMonths(resumed, 1);
+      expect(
+        parseSave(JSON.parse(JSON.stringify(serializeSave(resumed)))),
+      ).not.toBeNull();
+    }
+    expect(currentTick(neutral)!.cash).toBe(currentTick(clean)!.cash);
+    expect(currentTick(neutral)!.netWorth).toBe(currentTick(clean)!.netWorth);
+    expect(neutral.utilityExpansion?.loans).toEqual(
+      clean.utilityExpansion?.loans,
+    );
+  }
+});
+
 it("adds a Pittsburgh neighbor's customers and debt only when the utility is purchased", () => {
   const { game, targetId, quote, action, bought } = pittsburghPurchase();
   expect(ownedUtility(bought, targetId)).toBe(true);
