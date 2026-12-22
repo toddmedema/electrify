@@ -272,6 +272,8 @@ function useStatusReading(
   return next;
 }
 
+const BUILD_PAYMENT_MS = 1700;
+
 function BuildPayment({
   amount,
   at,
@@ -281,7 +283,9 @@ function BuildPayment({
 }) {
   const { formatPurchasePrice } = useMoney();
   const label = React.useRef<HTMLSpanElement>(null);
-  const [visible, setVisible] = React.useState(() => Date.now() - at < 1400);
+  const [visible, setVisible] = React.useState(
+    () => Date.now() - at < BUILD_PAYMENT_MS,
+  );
   React.useLayoutEffect(() => {
     const cash = balance.current?.querySelector(".gameStatusValue");
     const bar = cash?.closest("#topbar");
@@ -299,7 +303,7 @@ function BuildPayment({
     observer.observe(cash);
     const timer = window.setTimeout(
       () => setVisible(false),
-      at + 1400 - Date.now(),
+      at + BUILD_PAYMENT_MS - Date.now(),
     );
     return () => {
       observer.disconnect();
@@ -308,7 +312,12 @@ function BuildPayment({
   }, [at, balance, visible]);
   return visible
     ? createPortal(
-        <span ref={label} className="buildPayment" aria-hidden="true">
+        <span
+          ref={label}
+          className="buildPayment"
+          style={{ animationDuration: BUILD_PAYMENT_MS + "ms" }}
+          aria-hidden="true"
+        >
           −{formatPurchasePrice(amount)}
         </span>,
         document.body,
