@@ -1,9 +1,10 @@
 const CACHE_VERSION = "electrify-v2";
 const WEATHER_INDEX = "/data/weather/index.json";
 const DATA_CENTER_CUSTOMERS = "/data/data-center-customers.json?v=2";
-const PHYSICAL_WATER_ASSETS = [
+const REGIONAL_ASSETS = [
   "/data/physical-solo-water-v5.json",
   "/data/physical-shared-water-v6.json",
+  "/data/neighbor-cities-v1.json",
 ];
 const SHA256_INTEGRITY = /^sha256-[A-Za-z0-9+/]{43}=$/;
 // Generated from public/images at build time (scripts/generate-icon-manifest.js).
@@ -49,8 +50,8 @@ function absoluteUrl(request) {
   ).href;
 }
 
-function physicalWaterRequests(integrities) {
-  return PHYSICAL_WATER_ASSETS.flatMap((path) => {
+function regionalRequests(integrities) {
+  return REGIONAL_ASSETS.flatMap((path) => {
     const integrity = integrities?.[path];
     return typeof integrity === "string" && SHA256_INTEGRITY.test(integrity)
       ? [new Request(absoluteUrl(path), { integrity })]
@@ -61,7 +62,7 @@ function physicalWaterRequests(integrities) {
 function cacheKey(request) {
   if (typeof request !== "string" && request.integrity) {
     const url = new URL(request.url);
-    if (PHYSICAL_WATER_ASSETS.includes(url.pathname)) {
+    if (REGIONAL_ASSETS.includes(url.pathname)) {
       // A partial deploy must leave the last page and its matching atlas playable.
       url.searchParams.set("integrity", request.integrity);
       return url.href;
@@ -158,8 +159,8 @@ async function cacheBuild() {
   }
   const { files, entrypoints, physicalWaterIntegrity } =
     await manifestResponse.json();
-  const atlases = physicalWaterRequests(physicalWaterIntegrity);
-  if (atlases.length !== PHYSICAL_WATER_ASSETS.length)
+  const atlases = regionalRequests(physicalWaterIntegrity);
+  if (atlases.length !== REGIONAL_ASSETS.length)
     throw new Error("The build is missing regional water integrity");
   const assets = Object.values(files).filter(
     (file) => file.startsWith("/static/") && !/\.(map|txt)$/.test(file),
@@ -231,7 +232,7 @@ async function cacheScenarioData({
           .map((id) => `/data/weather/${id}.bin`)
       : [];
   const cache = await caches.open(CACHE_VERSION);
-  requests.push(...physicalWaterRequests(physicalWaterIntegrity));
+  requests.push(...regionalRequests(physicalWaterIntegrity));
   await Promise.allSettled(
     [...MARKET_DATA, ...requests].map((request) =>
       cacheWhenNeeded(cache, request),

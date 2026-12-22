@@ -1,4 +1,4 @@
-import catalog from "../data/NeighborCities.json";
+import catalog from "../../public/data/neighbor-cities-v1.json";
 import { getSimLocation, simCities } from "../testing/SimData";
 import { acquisitionQuote, includesWaterLink } from "./Expansion";
 import { neighborCities } from "./NeighborCities";

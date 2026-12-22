@@ -55,9 +55,10 @@ assetManifest.physicalWaterIntegrity = Object.fromEntries(
   [
     "/data/physical-solo-water-v5.json",
     "/data/physical-shared-water-v6.json",
+    "/data/neighbor-cities-v1.json",
   ].map((path) => {
     if (!dataIntegrity[path])
-      throw new Error("Build is missing regional water data: " + path);
+      throw new Error("Build is missing regional data: " + path);
     return [path, dataIntegrity[path]];
   }),
 );

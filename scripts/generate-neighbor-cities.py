@@ -154,7 +154,7 @@ def select(key):
     return [weather[key]["lat"], weather[key]["long"], result]
 
 
-path = Path("src/data/NeighborCities.json")
+path = Path("public/data/neighbor-cities-v1.json")
 data = json.loads(path.read_text()) if path.exists() else {}
 start = (args.batch - 1) * 10
 for key in order[start:start + 10]:

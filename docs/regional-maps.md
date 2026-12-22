@@ -265,7 +265,7 @@ ten locations each and batch 29 has six.
 
 ```sh
 python3 scripts/generate-neighbor-cities.py cities500.zip 2024_Gaz_place_national.zip 1
-npx prettier --write src/data/NeighborCities.json
+npx prettier --write public/data/neighbor-cities-v1.json
 npm run test:once -- NeighborCities MunicipalAcquisition
 ```
 

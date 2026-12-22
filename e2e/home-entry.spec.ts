@@ -93,7 +93,10 @@ test("a fresh production title defers the game until an action and preserves the
   page.on("request", (request) => {
     if (request.url().endsWith(".woff2")) fonts.push(request.url());
     const path = new URL(request.url()).pathname;
-    if (/^\/data\/physical-(solo|shared)-water-v\d+\.json$/.test(path))
+    if (
+      path === "/data/neighbor-cities-v1.json" ||
+      /^\/data\/physical-(solo|shared)-water-v\d+\.json$/.test(path)
+    )
       atlasRequests.push(path);
   });
   await page.goto("/");
@@ -135,6 +138,7 @@ test("a fresh production title defers the game until an action and preserves the
     page.getByRole("heading", { name: "Settings", exact: true }),
   ).toBeVisible();
   expect(atlasRequests.sort()).toEqual([
+    "/data/neighbor-cities-v1.json",
     "/data/physical-shared-water-v6.json",
     "/data/physical-solo-water-v5.json",
   ]);
