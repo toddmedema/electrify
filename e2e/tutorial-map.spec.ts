@@ -1450,3 +1450,35 @@ test("a running solo clock pauses while dragging a trade and resumes at its prev
   await expect(speed).toHaveAttribute("aria-pressed", "true");
   await expect.poll(minute).toBeGreaterThan(pausedAt!);
 });
+
+test("Mission 2 · Escape closes anchored Build before the inspected tile", async ({
+  page,
+}, info) => {
+  test.skip(!!info.project.use.hasTouch, "Desktop map windows");
+  await startMission(page, 1);
+  await action(page, "Build");
+  await goal(page, "Build a gas peaker");
+  await tutorialMap(page).locator("[data-map-target]").first().press("Enter");
+  const inspector = page.locator(".tileWorkspaceInspector");
+  await expect(inspector).toBeVisible();
+  await page
+    .getByRole("button", {
+      name: "Choose sites for Natural Gas Peaker",
+      exact: true,
+    })
+    .press("Enter");
+  const project = page.locator(".tileWorkspaceProject");
+  await expect(project).toBeVisible();
+  await expect(project).not.toHaveAttribute("data-resizable", "true");
+  await inspector.press("Escape");
+  await test.step("Escape dismisses the tutorial project first", async () => {
+    await expect(project).toHaveCount(0);
+    await test
+      .info()
+      .attach("repair-proof:Escape dismisses the tutorial project first", {
+        body: "passed",
+        contentType: "text/plain",
+      });
+  });
+  await expect(inspector).toBeVisible();
+});
