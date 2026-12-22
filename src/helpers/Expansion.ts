@@ -251,12 +251,17 @@ export function acquisitionAssets(
           ([, site]) =>
             site.competitorId === targetId && site.assetId === assetId,
         )?.[0];
+  const targetIsGenerated = competitor.equityPriceExcludesFleet === true;
   let nextId = nextFacilityId(game);
   const result: FacilityOperatingType[] = [];
   for (const search of competitor.facilities) {
+    const tile = siteOf(search.assetId);
+    // A compact regional fleet may have fewer plants than its modeled mix when
+    // no nearby land remains. Only mapped plants belong to the acquired company.
+    if (targetIsGenerated && !openingBookValue && !tile) continue;
     const quote = startingFacilityQuote(opening, search);
     if (!quote) {
-      if (openingBookValue) return undefined;
+      if (openingBookValue || targetIsGenerated) return undefined;
       continue;
     }
     result.push(
@@ -265,9 +270,12 @@ export function acquisitionAssets(
         market,
         quote,
         nextId++,
-        siteOf(search.assetId),
+        tile,
         !openingBookValue && search.assetId && !isStorage(quote)
-          ? sellerGeneratorAge(game.seed, search.assetId)
+          ? Math.min(
+              sellerGeneratorAge(game.seed, search.assetId),
+              targetIsGenerated ? (search.initialAgeYears ?? 0) : Infinity,
+            )
           : (search.initialAgeYears ?? 0),
         search.assetId,
         search.hydroSiteId,
@@ -292,7 +300,10 @@ export function regionalAcquisitionValuation(
   );
   let equityPrice = target.equityPrice * index;
   const assumedDebt = target.assumedDebt * index;
-  if (target.facilities.length) {
+  if (target.equityPriceExcludesFleet) {
+    // Generated network valuations are exclusive of the fleet's depreciated book value.
+    equityPrice += generatorValue;
+  } else if (target.facilities.length) {
     // The listing's base price included its original opening fleet at book value.
     // Replace that component with today's value of the actual seller fleet.
     const opening = {

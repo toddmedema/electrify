@@ -216,8 +216,11 @@ export default function AcquisitionReviewDialog({
                 <Typography variant="body2">
                   You’ll supply these customers from your grid. No plants or
                   supply trades transfer.
-                  {includesWaterLink(game, targetId) &&
-                    " The purchase includes a cable across the water."}
+                </Typography>
+              )}
+              {includesWaterLink(game, targetId) && (
+                <Typography variant="body2">
+                  Cable across the water included.
                 </Typography>
               )}
               {!!offer.facilities.length && (

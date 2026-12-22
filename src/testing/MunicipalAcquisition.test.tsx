@@ -9,7 +9,9 @@ import {
   acquisitionMarketFor,
   utilityMarketFor,
 } from "../helpers/UtilityMarket";
-import reducer from "../reducers/Game";
+import reducer, { sellFacility } from "../reducers/Game";
+import { facilityCashBack } from "../helpers/Financials";
+import { marketPriceIndex } from "../helpers/Expansion";
 import { acquireUtility } from "../reducers/GameActions";
 import { parseSave, serializeSave } from "../SaveGame";
 import { borderingGame } from "./AcquisitionFixtures";
@@ -171,9 +173,47 @@ it("resumes neutral municipal contract readings with unchanged finances", () => 
   }
 });
 
-it("adds a Pittsburgh neighbor's customers and debt only when the utility is purchased", () => {
+it("adds a Pittsburgh neighbor's plants, customers and debt only when the utility is purchased", () => {
   const { game, targetId, quote, action, bought } = pittsburghPurchase();
   expect(ownedUtility(bought, targetId)).toBe(true);
+  expect(quote.facilities.length).toBeGreaterThan(0);
+  const transferred = bought.facilities.filter((f) =>
+    quote.facilities.some(
+      (asset) => asset.startingAssetId === f.startingAssetId,
+    ),
+  );
+  expect(transferred).toHaveLength(quote.facilities.length);
+  expect(bought.facilities).toHaveLength(
+    game.facilities.length + transferred.length,
+  );
+  const afterViews = regionalMapViews(bought);
+  const market = acquisitionMarketFor(game)!;
+  const seller = market.competitors.find(({ id }) => id === targetId)!;
+  const index = marketPriceIndex(game, market);
+  expect(quote.equityPrice).toBeCloseTo(
+    seller.equityPrice * index +
+      transferred.reduce(
+        (sum, facility) => sum + facilityCashBack(facility, game.date.minute),
+        0,
+      ),
+    5,
+  );
+  expect(quote.networkInitialValue).toBeCloseTo(
+    (seller.equityPrice + seller.assumedDebt) * index,
+    5,
+  );
+  const forgedBeforePurchase = copyOfficialGame(game);
+  forgedBeforePurchase.facilities.push(transferred[0]);
+  expect(validUtilityExpansion(forgedBeforePurchase)).toBe(false);
+  for (const facility of transferred) {
+    expect(facility.tileId).toBeDefined();
+    expect(
+      afterViews.find(({ tile }) => tile.id === facility.tileId),
+    ).toMatchObject({
+      owned: true,
+      operatingFacility: { id: facility.id },
+    });
+  }
   expect(currentTick(bought)!.entitlementImportCapacityW).toBeUndefined();
   const forecast = bought.timeline.at(-1)!;
   expect(forecast.agreementImportedW).toBeUndefined();
@@ -194,6 +234,21 @@ it("adds a Pittsburgh neighbor's customers and debt only when the utility is pur
   expect(validUtilityExpansion(bought)).toBe(true);
   const restored = parseSave(JSON.parse(JSON.stringify(serializeSave(bought))));
   expect(restored?.game.utilityExpansion).toEqual(bought.utilityExpansion);
+  expect(restored?.game.facilities).toEqual(bought.facilities);
+  const sold = copyOfficialGame(
+    reducer(bought, sellFacility(transferred[0].id)),
+  );
+  expect(
+    regionalMapViews(sold).find(
+      ({ tile }) => tile.id === transferred[0].tileId,
+    ),
+  ).toMatchObject({
+    owned: true,
+    buildSite: true,
+  });
+  expect(
+    parseSave(JSON.parse(JSON.stringify(serializeSave(sold)))),
+  ).not.toBeNull();
   const forged = copyOfficialGame(bought);
   forged.utilityExpansion!.acquisitions[0].transferredCustomers++;
   expect(validUtilityExpansion(forged)).toBe(false);
@@ -299,9 +354,16 @@ it("keeps absorbed Delhi parcels on resume and rejects duplicate or foreign IDs"
   const game = createGame({ scenarioId: 115, seed: 931 });
   const wire = JSON.parse(JSON.stringify(serializeSave(game)));
   const ids = wire.game.municipalUtilities;
-  expect(ids).toContain("mun-1271951");
+  expect(ids.excludedTownIds).toContain("mun-1271951");
   expect(parseSave(wire)?.game.municipalUtilities).toEqual(ids);
-  for (const invalid of [[], [ids[0], ids[0]], ["mun-unknown"]]) {
+  for (const invalid of [
+    {
+      ...ids,
+      excludedTownIds: [ids.excludedTownIds[0], ids.excludedTownIds[0]],
+    },
+    { ...ids, excludedTownIds: ["mun-unknown"] },
+    { ...ids, openingTiles: ["frontier:999:999"] },
+  ]) {
     expect(
       validUtilityExpansion({ ...game, municipalUtilities: invalid }),
     ).toBe(false);

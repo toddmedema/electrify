@@ -1241,8 +1241,10 @@ export interface UtilityCompetitorType extends UtilityAreaType {
   tieCorridorId?: string;
   lat: number;
   long: number;
-  /** Listing in price-year dollars, including the opening fleet at book value. */
+  /** Listing in price-year dollars, including the opening fleet unless explicitly excluded. */
   equityPrice: number;
+  /** Generated listings quote the network equity before adding the inherited fleet. */
+  equityPriceExcludesFleet?: true;
   assumedDebt: number;
   fee: number;
   facilities: ScenarioFacilityType[];
@@ -1802,8 +1804,11 @@ export interface GameType {
   regionalMapVersion?: typeof import("./data/RegionalGeography").CURRENT_REGIONAL_MAP_VERSION;
   /** Save boundary for solo projects committed on the named Hydro board. */
   regionalHydroSitingVersion?: 1;
-  /** IDs absorbed by the opening grid. True preserves boards with no exclusions. */
-  municipalUtilities?: true | string[];
+  /** Immutable opening footprint, used to reserve seller fleets without moving home plots. */
+  municipalUtilities?: {
+    excludedTownIds: string[];
+    openingTiles: FrontierTerritoryId[];
+  };
   utilityExpansion?: UtilityExpansionState;
   /** Isolated co-op grid; never publish its score or run the single-player clock/effects. */
   multiplayer?: {

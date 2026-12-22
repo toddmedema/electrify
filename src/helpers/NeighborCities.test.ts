@@ -1,4 +1,5 @@
 import { acquisitionMarketFor } from "./UtilityMarket";
+import { hexRadius } from "../data/RegionalGeography";
 import catalog from "../../public/data/neighbor-cities-v1.json";
 import { getSimLocation, simCities } from "../testing/SimData";
 import { acquisitionQuote, includesWaterLink } from "./Expansion";
@@ -9,7 +10,9 @@ import { openingMunicipalities, regionalMapViews } from "./RegionalMap";
 
 it("shows independent municipalities across Delhi's opening board", () => {
   const game = createGame({ scenarioId: 115, seed: 931 });
-  const towns = regionalMapViews(game).filter((view) => view.acquisitionId);
+  const towns = regionalMapViews(game).filter(
+    (view) => view.acquisitionId && view.tile.city,
+  );
   expect(towns.map(({ tile }) => tile.city?.name)).toEqual(
     expect.arrayContaining(["Meerut", "Rohtak"]),
   );
@@ -21,13 +24,18 @@ it("shows independent municipalities across Delhi's opening board", () => {
 });
 
 it("offers a cable with a visible island purchase and keeps the seller off the grid until closing", () => {
-  const game = {
+  const opening = {
     ...createGame({ scenarioId: 115, seed: 931 }),
     location: getSimLocation("Singapore")!,
+    municipalUtilities: undefined,
     facilities: [],
   };
+  const game = {
+    ...opening,
+    municipalUtilities: openingMunicipalities(opening),
+  };
   const views = regionalMapViews(game);
-  const seller = views.find((view) => view.tile.city?.name === "Johor Bahru")!;
+  const seller = views.find((view) => view.tile.city?.name === "Batam")!;
   expect(seller.owned).toBe(false);
   expect(includesWaterLink(game, seller.acquisitionId!)).toBe(true);
   expect(
@@ -70,13 +78,14 @@ it.each(
           .filter((view) => view.owned)
           .map((view) => view.tile.id as string),
       );
+      const municipalUtilities = openingMunicipalities(original);
       const cities = neighborCities(location).filter(
-        (city) => !owned.has(`frontier:${city.q}:${city.r}`),
+        (city) => !municipalUtilities.excludedTownIds.includes(city.id),
       );
       // Exercise the full board without buying any municipality.
       const game = {
         ...original,
-        municipalUtilities: openingMunicipalities(original),
+        municipalUtilities,
         regionalConnections: [
           {
             tileId: "frontier:18:0" as const,
@@ -90,10 +99,35 @@ it.each(
       const views = regionalMapViews(game);
       const sellers = new Map(
         views
-          .filter((view) => view.acquisitionId)
+          .filter((view) => view.acquisitionId && view.tile.city)
           .map((view) => [view.acquisitionId, view]),
       );
       expect([location.id, sellers.size]).toEqual([location.id, cities.length]);
+      const plants = views.filter(
+        (view) => view.acquisitionId && view.facility,
+      );
+      const expectedPlants =
+        acquisitionMarketFor(game)?.competitors.reduce(
+          (count, competitor) => count + competitor.facilities.length,
+          0,
+        ) ?? 0;
+      // Island markets can run out of nearby plant plots; never fabricate land
+      // or move a plant across the board just to match the illustrative fuel mix.
+      expect(plants.length).toBeLessThanOrEqual(expectedPlants);
+      expect(
+        plants.every(
+          ({ tile, owned: isOwned, acquisitionId }) =>
+            hexRadius({
+              q: tile.q - sellers.get(acquisitionId!)!.tile.q,
+              r: tile.r - sellers.get(acquisitionId!)!.tile.r,
+            }) <= 3 &&
+            !owned.has(tile.id) &&
+            !tile.city &&
+            !tile.landmark &&
+            !isOwned &&
+            !["city", "river", "lake", "ocean"].includes(tile.terrain),
+        ),
+      ).toBe(true);
       expect(new Set(cities.map((city) => city.town)).size).toBe(cities.length);
       for (const city of cities) {
         const view = sellers.get(city.id)!;
@@ -138,4 +172,36 @@ it("keeps Delhi's opening territory intact when adding neighboring utilities", (
       .filter((view) => owned.has(view.tile.id) && view.acquisitionId)
       .map((view) => view.tile.city?.name),
   ).toEqual([]);
+});
+
+it("uses the same seed to retain mapped seller identities as supply scales", () => {
+  const game = createGame({ scenarioId: 115, seed: 931 });
+  const base = acquisitionMarketFor(game)!;
+  const scaled = {
+    ...game,
+    startingDemandScale: (game.startingDemandScale ?? 1) * 2,
+  };
+  const other = acquisitionMarketFor(scaled)!;
+  expect(other.competitors.map(({ id }) => id)).toEqual(
+    base.competitors.map(({ id }) => id),
+  );
+  expect(
+    other.competitors.flatMap(({ facilities }) =>
+      facilities.map((f) => f.peakW),
+    ),
+  ).not.toEqual(
+    base.competitors.flatMap(({ facilities }) =>
+      facilities.map((f) => f.peakW),
+    ),
+  );
+  const plantViews = (state: typeof game) =>
+    regionalMapViews(state).filter(
+      (view) => view.acquisitionId && view.facility,
+    );
+  expect(plantViews(game).map((view) => view.facility?.peakW)).not.toEqual(
+    plantViews(scaled).map((view) => view.facility?.peakW),
+  );
+  expect(acquisitionMarketFor({ ...game })?.competitors).toEqual(
+    base.competitors,
+  );
 });

@@ -30,7 +30,7 @@ import { getLegacyBuildBounds } from "../data/LegacyEra";
 import { gasHeatRate } from "../data/GasPlantVintages";
 import { facilityConstructionReview } from "../helpers/FacilityConstructionReview";
 import { isLegacyCampaignScenario } from "../data/LegacyCampaign";
-import { utilityMarketFor } from "../helpers/UtilityMarket";
+import { acquisitionMarketFor } from "../helpers/UtilityMarket";
 import { coalRepowerInProgress } from "../helpers/CoalRepower";
 import { getHydroAvailability, isConventionalHydro } from "../data/HydroSites";
 import { validBuildFacility } from "../helpers/BuildValidation";
@@ -380,7 +380,7 @@ export function applyCancelFacilityExpansion(
   // Cancellation unwinds the investment. Already emitted construction carbon remains.
   const emitted = expansion.constructionKgco2eEmitted ?? 0;
   recordAcquiredExpansion(
-    utilityMarketFor(state),
+    acquisitionMarketFor(state),
     facility,
     0,
     0,

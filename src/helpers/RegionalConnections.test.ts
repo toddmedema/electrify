@@ -607,26 +607,29 @@ describe("connecting tiles in every scenario", () => {
     );
   });
 
-  // Wiring around Masaya already crosses the pond on a new seed-4 map.
-  // Exercise the unconnected pond in both generations of the layout.
+  // Municipal fleet sites and the two outlying spare plots change opening wires.
+  // Use a seed with the same unconnected pond in each generation of the layout.
   it.each([
     { seed: 4, municipalUtilities: undefined },
-    { seed: 14, municipalUtilities: true as const },
+    { seed: 11, municipalUtilities: true as const },
   ])(
     "connects a single lake in Managua, restores it and blocks a larger lake (seed $seed)",
     ({ seed, municipalUtilities }) => {
       const pond = "frontier:1:2";
+      const opening = createGame({
+        scenarioId: DEFAULT_CUSTOM_SCENARIO.id,
+        scenario: {
+          ...DEFAULT_CUSTOM_SCENARIO,
+          locationId: "Managua",
+          location: getSimLocation("Managua"),
+        },
+        seed,
+      });
       const game = richGame({
-        ...createGame({
-          scenarioId: DEFAULT_CUSTOM_SCENARIO.id,
-          scenario: {
-            ...DEFAULT_CUSTOM_SCENARIO,
-            locationId: "Managua",
-            location: getSimLocation("Managua"),
-          },
-          seed,
-        }),
-        municipalUtilities,
+        ...opening,
+        municipalUtilities: municipalUtilities
+          ? opening.municipalUtilities
+          : undefined,
       });
       const views = regionalMapViews(game);
       const view = views.find(({ tile }) => tile.id === pond)!;

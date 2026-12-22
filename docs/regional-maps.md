@@ -54,7 +54,7 @@ Receipts live in `regionalConnections` on the saved game and exist only after th
 
 ## Neighboring utilities
 
-### Municipal distribution
+### Municipal utilities
 
 New solo regional games show real population centers as the board grows, through ring 18.
 Towns inside the opening grid become ordinary city parcels. They have no separate label or purchase offer.
@@ -64,13 +64,19 @@ to read its name. A town has its own distribution network even where the built-u
 Extend the grid to its border to bid. Where mapped open water separates the networks, the
 purchase includes the cable and the town becomes available when it appears on the board.
 
-The buyer takes on customers, network upkeep and debt, and supplies the new demand from
-its existing system. No generators or trade contracts transfer. These are fictional distributors.
+The buyer takes on customers, operating plants, network upkeep and debt. Municipal fleets
+are modeled from the regional capacity mix, era, seed and customer count (900 W of desired
+nameplate per account, with local technology limits and one or two representative plants).
+They are not claims about real utilities' equipment. No firm supply contracts transfer.
+Plants occupy stable available land within three tiles of their town. Where space is scarce,
+the fleet is smaller or absent; the original grid and its opening plots
+stay intact. The same acquisition, book-value and loan rules apply to authored utility fleets.
 The population estimates describe modern settlements even in historical games. Each network
 uses a regional household-size proxy of 2.5 to 5 residents per account, informed by
 [UN DESA household size estimates](https://www.un.org/development/desa/pd/sites/www.un.org.development.desa.pd/files/files/documents/2020/Jan/un_2019_household_size_and_composition.pdf).
-In opening-year game dollars, the model assigns $1,600 of equity, $800 of debt, a $20 fee
-and $160 of annual network upkeep per account. These are game assumptions.
+In opening-year game dollars, the model assigns $1,600 of network equity, $800 of debt, a $20 fee
+and $160 of annual network upkeep per account. The purchase price includes the plant fleet's
+depreciated book value. These are game assumptions.
 
 Older games keep their original sites and paid routes. Tutorials, co-op, Wildfire Emergency
 and scenarios with authored markets keep their existing boards.

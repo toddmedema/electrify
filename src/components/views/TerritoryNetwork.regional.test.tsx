@@ -261,5 +261,5 @@ it("shows a nearby utility's own load and reviews its acquisition before a grid 
   fireEvent.click(within(city).getByRole("button", { name: /^Acquire \(/ }));
   const review = screen.getByRole("dialog", { name: /Acquire Meerut/ });
   expect(review).toHaveTextContent(/Connect land/);
-  expect(review).toHaveTextContent(/No plants or supply trades transfer/);
+  expect(review).toHaveTextContent(/Operating plants/);
 });

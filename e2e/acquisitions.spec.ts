@@ -2374,7 +2374,7 @@ test("map tile hover and right-click expose the tile's own actions", async ({
     .toBe(true);
 });
 
-test("Delhi buys Meerut without receiving a power plant @phone @minimum-phone", async ({
+test("Delhi buys Meerut and receives its operating plants @phone @minimum-phone", async ({
   page,
 }) => {
   await startMap(page, "dark", 115);
@@ -2407,7 +2407,11 @@ test("Delhi buys Meerut without receiving a power plant @phone @minimum-phone", 
     name: "Acquire Meerut Municipal Electric?",
   });
   await expectDialogToFit(review);
-  await expect(review).toContainText("No plants or supply trades transfer");
+  await expect(review).toContainText("Operating plants");
+  await test.info().attach("Meerut acquisition review", {
+    body: await review.screenshot(),
+    contentType: "image/png",
+  });
   await review.getByRole("button", { name: "Take loan", exact: true }).click();
   await expect(review).toBeHidden();
   await expect
@@ -2418,6 +2422,13 @@ test("Delhi buys Meerut without receiving a power plant @phone @minimum-phone", 
     )
     .toBe(seller.acquisitionId);
   const after = (await readSavedGame(page))!;
-  expect(after.facilities).toHaveLength(initial.facilities.length);
+  expect(after.facilities.length).toBeGreaterThan(initial.facilities.length);
+  const received = after.facilities.filter(({ startingAssetId }) =>
+    startingAssetId?.startsWith(`${seller.acquisitionId}-plant-`),
+  );
+  expect(received.length).toBeGreaterThan(0);
+  expect(
+    received.every(({ tileId }) => !!tileId && ownsRegionalTile(after, tileId)),
+  ).toBe(true);
   expect(ownsRegionalTile(after, seller.tile.id)).toBe(true);
 });

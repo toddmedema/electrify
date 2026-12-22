@@ -1,4 +1,15 @@
-import type { GameType, UtilityMarketType } from "../Types";
+import type {
+  GameType,
+  FuelNameType,
+  ScenarioFacilityType,
+  UtilityMarketType,
+} from "../Types";
+import { getDataCenterPowerMix } from "../data/DataCenterPowerMix";
+import { generatorMaxPeakW } from "../data/FacilityCapacity";
+import { getStartingFacilityAge } from "../data/StartingFacilityAges";
+import { isLegacyEraGame } from "../data/LegacyEra";
+import { getDateFromMinute } from "./DateTime";
+import { randomAt, RANDOM_STREAM, roundToSignificantDigits } from "./Math";
 import { LEGACY_CAMPAIGN_ID } from "../data/LegacyCampaign";
 import { getStartingCustomers } from "../data/LocationProfiles";
 import { getScenario } from "../data/Scenarios";
@@ -27,6 +38,7 @@ type MarketGame = Pick<GameType, "scenarioId" | "customScenario"> &
     Pick<
       GameType,
       | "location"
+      | "seed"
       | "municipalUtilities"
       | "startingYear"
       | "startingDemandScale"
@@ -40,11 +52,113 @@ const markets = new WeakMap<
   { key: string; market: UtilityMarketType }
 >();
 
-/**
- * Distribution-only utilities. The company buys the network and has to supply
- * the new accounts itself. Listing prices and upkeep are game assumptions in
- * opening dollars, scaled down from the integrated Across the Valley utilities.
+/** Compact representative fleets use the same regional capacity mix and technology
+ * size limits as opening fleets. They are modeled assets, not claims about real ownership.
+ * Avoid allocating a city's shared named water resources to every neighboring seller.
  */
+function municipalFleet(
+  game: MarketGame,
+  location: NonNullable<MarketGame["location"]>,
+  startingYear: number,
+  id: string,
+  accounts: number,
+  demandScale: number,
+): ScenarioFacilityType[] {
+  const context = {
+    scenarioId: game.scenarioId,
+    customScenario: undefined,
+    date: getDateFromMinute(0, startingYear),
+    utilityExpansion: undefined,
+  };
+  const legacy = isLegacyEraGame(context);
+  const capacity = accounts * demandScale * 900;
+  const shares = getDataCenterPowerMix(location, startingYear).shares;
+  type Choice = { name: string; fuel: FuelNameType; firstYear: number };
+  const choices: Choice[] = [
+    { name: "Coal", fuel: "Coal", firstYear: 1882 },
+    {
+      name:
+        startingYear >= 1990 && capacity >= 20e6
+          ? "Natural Gas CC"
+          : "Natural Gas Peaker",
+      fuel: "Natural Gas",
+      firstYear:
+        startingYear >= 1990 && capacity >= 20e6 ? 1990 : legacy ? 1950 : 1941,
+    },
+    { name: "Oil", fuel: "Oil", firstYear: legacy ? 1942 : 1882 },
+    { name: "Biomass", fuel: "Biomass", firstYear: legacy ? 1982 : 1882 },
+    { name: "Wind", fuel: "Wind", firstYear: legacy ? 1982 : 1942 },
+    { name: "Solar", fuel: "Sun", firstYear: 1983 },
+  ];
+  const viable = choices.filter(
+    ({ name, firstYear }) =>
+      startingYear >= firstYear &&
+      !(name === "Coal" && legacy && startingYear >= 1942) &&
+      !(name === "Coal" && startingYear >= 1942 && capacity < 50e6) &&
+      !(name === "Biomass" && capacity < 10e6),
+  );
+  const address = Number(id.slice(4));
+  const pick = (pool: Choice[], slot: number) => {
+    const weight = (candidate: Choice) => shares[candidate.fuel] ?? 0;
+    const total = pool.reduce((sum, candidate) => sum + weight(candidate), 0);
+    let draw =
+      randomAt(
+        game.seed ?? 0,
+        RANDOM_STREAM.municipalFleet,
+        address * 4 + slot,
+      ) * total;
+    return (
+      pool.find((candidate) => {
+        draw -= weight(candidate);
+        return draw < 0;
+      }) ?? pool[0]
+    );
+  };
+  const dispatchable = viable.filter(
+    ({ fuel }) => fuel !== "Sun" && fuel !== "Wind",
+  );
+  // Prefer a representative dispatchable source; a renewable-heavy region
+  // without observed thermal resources should not inherit a fabricated coal fleet.
+  const lead = dispatchable.some(({ fuel }) => (shares[fuel] ?? 0) > 0)
+    ? pick(dispatchable, 0)
+    : viable.some(({ fuel }) => (shares[fuel] ?? 0) > 0)
+      ? pick(viable, 0)
+      : (viable.find(({ fuel }) => fuel === "Wind" || fuel === "Sun") ??
+        pick(dispatchable, 0));
+  if (!lead) return [];
+  const alternate = viable.filter(
+    ({ fuel }) => fuel !== lead.fuel && (shares[fuel] ?? 0) >= 0.05,
+  );
+  const second =
+    capacity >= 50e6 && alternate.length ? pick(alternate, 1) : undefined;
+  return [lead, ...(second ? [second] : [])].map(
+    ({ name, fuel, firstYear }, slot) => {
+      const requested = capacity * (second ? (slot ? 0.3 : 0.7) : 1);
+      const max = generatorMaxPeakW(context, name);
+      const peakW = Math.min(
+        max,
+        Math.max(1, roundToSignificantDigits(requested, 2)),
+      );
+      // Bound the representative age by the technology's arrival in this era.
+      const age = Math.floor(
+        Math.min(
+          startingYear - firstYear,
+          getStartingFacilityAge(location, fuel, startingYear, name).ageYears,
+        ),
+      );
+      return {
+        name,
+        fuel,
+        peakW,
+        assetId: `${id}-plant-${slot}`,
+        initialAgeYears: age,
+      };
+    },
+  );
+}
+
+/** Municipal utilities share the scenario market's acquisition model and network accounting.
+ * No fictional firm contracts or import rights transfer. */
 export function municipalMarket(
   game: MarketGame,
 ): UtilityMarketType | undefined {
@@ -62,13 +176,14 @@ export function municipalMarket(
     customers,
     demandScale,
     demandShapeExponent,
-    municipalUtilities,
+    game.scenarioId,
+    game.seed,
+    municipalUtilities.excludedTownIds.join(","),
   ].join(":");
   const cached = markets.get(location);
   if (cached?.key === key) return cached.market;
   const cities = neighborCities(location).filter(
-    (city) =>
-      municipalUtilities === true || !municipalUtilities.includes(city.id),
+    (city) => !municipalUtilities.excludedTownIds.includes(city.id),
   );
   if (!cities.length) return;
 
@@ -104,10 +219,18 @@ export function municipalMarket(
         customers: accounts,
         addressablePool: accounts * CUSTOMER_MARKET_MULTIPLIER,
         equityPrice: accounts * 1600,
+        equityPriceExcludesFleet: true,
         assumedDebt: accounts * 800,
         fee: accounts * 20,
         annualNetworkOM: accounts * 160,
-        facilities: [],
+        facilities: municipalFleet(
+          game,
+          location,
+          startingYear,
+          id,
+          accounts,
+          demandScale,
+        ),
       };
     }),
   };
