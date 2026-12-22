@@ -12,10 +12,10 @@ export function solarTilt(phase: number) {
 }
 
 export function valleyForeground(right: number, width = right) {
-  const narrow = right < 760;
+  const narrow = right < 720;
   // Reserve enough ground for one tracker before fitting the dam. Keep the
-  // dam centered wherever possible and shift it left only on tighter crops.
-  const reserve = Math.min(96, right * 0.22);
+  // dam centered where possible. Preserve the 96px bank at 760px tall.
+  const reserve = Math.min((96 * 720) / 760, right * 0.22);
   const span = Math.min(590, right * 0.96 - reserve);
   const center = Math.min(right / 2, right - reserve - span / 2);
   const shoulder = right - (center + span / 2);
@@ -41,38 +41,42 @@ export function valleyForeground(right: number, width = right) {
 }
 
 // Generate in scene order once so skipping hidden objects never shifts the seed.
-function createLandscape() {
+function createLandscape(width: number) {
   let seed = 741;
   const rand = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
-  const stars = Array.from({ length: 215 }, () => ({
-    x: rand() * 1280,
+  const star = () => ({
+    x: rand() * width,
     y: rand() * 365,
     r: rand() * 1.35,
-  }));
-  const clouds = Array.from({ length: 17 }, () => ({
-    offset: rand() * 1700,
+  });
+  const stars = Array.from({ length: 215 }, star);
+  const cloud = () => ({
+    offset: rand() * (width + 420),
     y: 25 + rand() * 270,
     alpha: 0.24 + rand() * 0.44,
-  }));
+  });
+  const clouds = Array.from({ length: 17 }, cloud);
   const peaks = Array.from({ length: 12 }, () => 223 + rand() * 103);
+  function ridgeHeight(k: number, i: number) {
+    const x = i * 3;
+    return (
+      346 +
+      k * 27 +
+      25 * Math.sin(0.013 * x + k) +
+      8 * Math.sin(0.032 * x) -
+      rand() * 5
+    );
+  }
   const ridges = Array.from({ length: 3 }, (_, k) =>
-    Array.from({ length: Math.ceil(1280 / 3) }, (_, i) => {
-      const x = i * 3;
-      return (
-        346 +
-        k * 27 +
-        25 * Math.sin(0.013 * x + k) +
-        8 * Math.sin(0.032 * x) -
-        rand() * 5
-      );
-    }),
+    Array.from({ length: Math.ceil(1280 / 3) }, (_, i) => ridgeHeight(k, i)),
   );
-  const ripples = Array.from({ length: 400 }, () => ({
-    offset: rand() * 1280,
+  const ripple = () => ({
+    offset: rand() * width,
     y: 441 + rand() * 190,
     alpha: 0.12 + rand() * 0.36,
     width: rand() * 46,
-  }));
+  });
+  const ripples = Array.from({ length: 400 }, ripple);
   const district = Array.from({ length: 3 }, (_, k) =>
     Array.from({ length: 15 }, (_, i) => {
       const x = 787 + i * 35 + rand() * 18;
@@ -108,7 +112,18 @@ function createLandscape() {
     x: rand() * 367,
     r: 57 + rand() * 150,
   }));
+  // Extend the scenery after generating the original valley so resizing
+  // never re-rolls the skyline, trees or the first mountain range.
+  const extra = (width - 1280) / 1280;
+  while (peaks.length * 119 - 17 < width) peaks.push(223 + rand() * 103);
+  for (const [k, ridge] of ridges.entries()) {
+    while (ridge.length * 3 < width) ridge.push(ridgeHeight(k, ridge.length));
+  }
+  for (let i = 0; i < extra * 215; i++) stars.push(star());
+  for (let i = 0; i < extra * 17; i++) clouds.push(cloud());
+  for (let i = 0; i < extra * 400; i++) ripples.push(ripple());
   return {
+    width,
     stars,
     clouds,
     peaks,
@@ -124,9 +139,15 @@ function createLandscape() {
 let landscape: ReturnType<typeof createLandscape> | undefined;
 
 function paint(c: CanvasRenderingContext2D, t: number) {
-  const scene = (landscape ??= createLandscape());
   const w = c.canvas.width,
     h = c.canvas.height;
+  // Fit the full height and reveal more terrain on wide screens.
+  const scale = h / 720;
+  c.setTransform(scale, 0, 0, scale, 0, 0);
+  const right = w / scale;
+  const width = Math.max(1280, Math.ceil(right));
+  if (landscape?.width !== width) landscape = createLandscape(width);
+  const scene = landscape;
   const { sin, cos } = Math;
   const phase = (t * tau) / 30,
     sun = sin(phase);
@@ -176,8 +197,6 @@ function paint(c: CanvasRenderingContext2D, t: number) {
     colors.forEach((v, i) => g.addColorStop(i / (colors.length - 1), v));
     return g;
   }
-  c.setTransform(Math.max(w / 1280, h / 760), 0, 0, h / 720, 0, 0);
-  const right = Math.min(1280, w / c.getTransform().a);
   const { narrow, span, center, racks, bankTop } = valleyForeground(right, w);
   // The outer gate piers sit 191 units from the center in dam coordinates.
   const channel = span * (191 / 600);
@@ -194,7 +213,7 @@ function paint(c: CanvasRenderingContext2D, t: number) {
     ),
     0,
     0,
-    1280,
+    width,
     720,
   );
   if (light < 1) {
@@ -231,7 +250,7 @@ function paint(c: CanvasRenderingContext2D, t: number) {
       orb("#fffcd1", x, y, 47);
     }
   }
-  drawClouds({ c, clouds: scene.clouds, t, right, tone });
+  drawClouds({ c, clouds: scene.clouds, t, right, tone, period: width + 420 });
   // Snow ridges and foothills
   const face = tone(0x333d78, 0x87b5d5, 0xbb7791),
     shade = tone(0x253565, 0x5c8bb8, 0x865a83),
@@ -317,12 +336,12 @@ function paint(c: CanvasRenderingContext2D, t: number) {
     ),
     0,
     440,
-    1280,
+    width,
     280,
   );
   c.fillStyle = horizon;
   for (const { offset, y, alpha, width } of scene.ripples) {
-    const x = (offset + t * 6) % 1280;
+    const x = (offset + t * 6) % scene.width;
     if (x > right) continue;
     c.globalAlpha = alpha;
     c.fillRect(x, y, width, 1.4);
@@ -421,7 +440,7 @@ function paint(c: CanvasRenderingContext2D, t: number) {
   // On phones the raised dam meets the middle headland as well.
   const [west, east] = scene.middle;
   hill(west, steel, narrow ? Math.min(0, leftBank - west.right) : 0);
-  hill(east, steel);
+  hill(east, steel, width - 1280);
   // Raise the foreground on narrow screens to clear the footer.
   if (narrow) c.translate(0, -72);
   // Elevated electric railway
@@ -443,10 +462,10 @@ function paint(c: CanvasRenderingContext2D, t: number) {
     );
     line(steel, 2, x + 3, 555, x + 3, 523, x + 15, 523);
   }
-  line(steel, 1, 0, 524, 1280, 524);
-  rect(steel, 0, 551, 1280, 10);
-  rect(tone(0x58648b, 0xc49574, 0xdd856d), 0, 551, 1280, 3);
-  const trainX = ((t * 142 + 146) % 2060) - 80;
+  line(steel, 1, 0, 524, width, 524);
+  rect(steel, 0, 551, width, 10);
+  rect(tone(0x58648b, 0xc49574, 0xdd856d), 0, 551, width, 3);
+  const trainX = ((t * 142 + 146) % (width + 780)) - 80;
   for (let i = 0; i < 7; i++) {
     const x = trainX - i * 93;
     if (x < 0 || x - 96 > right) continue;
@@ -463,7 +482,7 @@ function paint(c: CanvasRenderingContext2D, t: number) {
   const foreground = tone(0x101931, 0x285150, 0x262445);
   // Shift only hills that intrude on the intake, including their widest branches.
   const [eastHill, westHill] = scene.front;
-  hill(eastHill, foreground, Math.max(0, rightBank - eastHill.left));
+  hill(eastHill, foreground, Math.max(width - 1280, rightBank - eastHill.left));
   hill(westHill, foreground, Math.min(0, leftBank - westHill.right));
   const pine = tone(0x070f22, 0x153849, 0x211a39);
   for (const { x, r } of scene.forest) {
@@ -478,7 +497,9 @@ function paint(c: CanvasRenderingContext2D, t: number) {
     const pixel = c.getTransform().a;
     const mid = Math.round(center * pixel) / pixel;
     c.translate(mid, narrow ? 610 : 582);
-    c.scale(span / 600, narrow ? 0.8 : 1);
+    const damWidth = span / 600;
+    const damHeight = narrow ? 0.8 : 1;
+    c.scale(damWidth, damHeight);
     const concrete = tone(0x374769, 0x91adb5, 0x837a8b);
     const edge = tone(0x7685a5, 0xf6edcf, 0xffc49b);
     const shade = tone(0x182847, 0x496981, 0x484464);
@@ -587,10 +608,19 @@ function paint(c: CanvasRenderingContext2D, t: number) {
           );
         }
         c.globalAlpha = 1;
+        // Match the bubble height to its width even on a narrow spillway.
+        c.save();
+        c.scale(1, damWidth / damHeight);
         for (let j = 0; j < 8; j++) {
           const wave = sin(6 * t + j * 2 + x * side);
-          orb(j % 3 ? foam : water, x - 5 + j * 6, 81 + wave * 1.6, 4.6 + wave);
+          orb(
+            j % 3 ? foam : water,
+            x - 5 + j * 6,
+            ((81 + wave * 1.6) * damHeight) / damWidth,
+            4.6 + wave,
+          );
         }
+        c.restore();
         rect(foam, x + 3, 90 + sin(4 * t + x), 23, 1.5);
         const pier = Math.max(0, x - (pitch - 32));
         rect(concrete, pier, 1, x - pier, 22);
