@@ -1112,7 +1112,7 @@ function TileNetwork(props: Props) {
               >
                 <ExpandedFacilityDetails
                   mapInspector
-                  connectionMinute={view.connection?.connectionMinute}
+                  connection={view.connection}
                   facility={operatingFacility}
                   game={game}
                   expandRequest={expandRequest}
@@ -1138,6 +1138,7 @@ function TileNetwork(props: Props) {
             </div>
           )}
           {view.connection &&
+            !(operatingFacility && operatingFacility.yearsToBuildLeft > 0) &&
             (view.facility ? (
               <TileConnectionBuildStatus
                 connection={view.connection}

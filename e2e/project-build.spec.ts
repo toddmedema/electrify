@@ -463,6 +463,15 @@ test("reviews a connection and project from the same tile", async ({
     "aria-pressed",
     "true",
   );
+  await cash.click();
+  await expect(page.locator(".tileWorkspaceProject")).toHaveCount(0);
+  await selectTerritoryMapTile(page, site);
+  const summary = surface.getByRole("group", { name: "Under construction" });
+  await expect(summary.getByText("Facility online")).toBeInViewport();
+  await expect(summary.getByText("Transmission online")).toBeInViewport();
+  await expect(
+    surface.getByRole("button", { name: "Cancel construction of Wind" }),
+  ).toBeInViewport({ ratio: 0.98 });
 });
 
 test("plans a project from a connected tile inspector", async ({ page }) => {
