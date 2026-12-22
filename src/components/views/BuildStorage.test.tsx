@@ -477,7 +477,7 @@ it("opens at average storage energy capacity", () => {
 });
 
 it("shows lithium and iron-air efficiency before opening details", () => {
-  const state = createGame({ scenarioId: 100 });
+  const state = createGame({ scenarioId: 100, seed: 611 });
   state.date.year = 2030;
   render(
     <BuildStorage game={state} onBack={jest.fn()} onBuildStorage={jest.fn()} />,
@@ -494,6 +494,8 @@ it("shows lithium and iron-air efficiency before opening details", () => {
   fireEvent.click(
     screen.getByRole("button", { name: "Show Lithium Battery details" }),
   );
+  const battery = STORAGE(state, 100e6).find(({ name }) => name === "Battery")!;
+  expect(screen.getByText(battery.description)).toBeVisible();
   const table = screen.getByRole("table", { name: "storage properties" });
   expect(
     within(table).queryByRole("row", { name: /Efficiency/ }),
