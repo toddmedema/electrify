@@ -27,6 +27,7 @@ import {
 import { acceptPowerAgreement } from "../../reducers/GameActions";
 import gameReducer, { buildTransmissionLine } from "../../reducers/Game";
 import { regionalContractEndMinute } from "../../helpers/RegionalPowerContracts";
+import FleetAgreements from "../views/FleetAgreements";
 import cardReducer from "../../reducers/Card";
 import settingsReducer from "../../reducers/Settings";
 import userReducer from "../../reducers/User";
@@ -548,4 +549,25 @@ it.each([
       "You can't pause this intertie until the trade ends.",
     ),
   ).toBe(locks);
+});
+
+it("drops the Fleet trade list once every regional trade has ended", () => {
+  const game = regionalFixture(60);
+  const quote = powerAgreementQuote(game, "regional:california-north:firm")!;
+  game.transmission!.acceptedAgreements = [quote.receipt];
+  const view = (minute: number) => (
+    <FleetAgreements
+      game={{
+        ...game,
+        date: getDateFromMinute(minute, game.startingYear),
+      }}
+      sensors={[]}
+      onDragStart={jest.fn()}
+      onDragEnd={jest.fn()}
+    />
+  );
+  const { container, rerender } = render(view(game.date.minute));
+  expect(screen.getByRole("region", { name: "Fleet trade" })).toBeVisible();
+  rerender(view(quote.receipt.endMinute));
+  expect(container).toBeEmptyDOMElement();
 });

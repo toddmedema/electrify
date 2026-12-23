@@ -30,6 +30,8 @@ export default function FleetAgreements({
   onDragEnd: (move: ReprioritizePowerAgreementAction | null) => void;
 }) {
   const agreements = dispatchOrderedAgreements(game);
+  // Regional trades are optional, so drop the list once none are signed or running.
+  if (game.regionalContracts && !agreements.length) return null;
   const branding = gameUtilityBranding(game);
   const tick = currentTick(game);
   const importedW = tick?.importedW ?? 0;
