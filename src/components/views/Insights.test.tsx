@@ -1418,15 +1418,16 @@ describe("Insights layers", () => {
     };
     // The pane's chart help links dispatch into the UI slice; the charts themselves are mocked.
     const store = configureStore({ reducer: { ui: uiReducer } });
-    const pane = (game: GameType) => (
+    const pane = (game: GameType, facilityDragActive = false) => (
       <Provider store={store}>
         <Insights
           game={game}
           selectedFacilityId={null}
-          facilityDragActive={false}
+          facilityDragActive={facilityDragActive}
         />
       </Provider>
     );
+    const render = jest.spyOn(Insights.prototype, "render");
     let view;
     try {
       // The spinner's reveal delay is wall-clock work; the fake clock runs it by hand.
@@ -1472,12 +1473,42 @@ describe("Insights layers", () => {
       ).toHaveAttribute("aria-hidden", "true");
       expect(screen.queryByText(/Calculating forecast/)).toBeNull();
 
+      // A long update redraws the pane once to show the spinner, not every half second.
+      render.mockClear();
+      // One act per delay, so a re-armed timer would be scheduled and then fire.
+      for (let delay = 0; delay < 4; delay++) {
+        act(() => {
+          jest.advanceTimersByTime(500);
+        });
+      }
+      expect(render).not.toHaveBeenCalled();
+
       ready.mockReturnValue(true);
       act(() => publish?.());
       expect(toolbar.getByRole("status")).toBe(status);
       expect(status).toBeEmptyDOMElement();
+
+      // An update that outlasts the delay during a fleet drag waits for the drop to redraw.
+      const nextMonth = {
+        ...tutorialGame,
+        date: getDateFromMinute(
+          2 * MINUTES_PER_MONTH,
+          tutorialGame.startingYear,
+        ),
+      };
+      ready.mockReturnValue(false);
+      view.rerender(pane(nextMonth));
+      view.rerender(pane(nextMonth, true));
+      render.mockClear();
+      act(() => {
+        jest.advanceTimersByTime(500);
+      });
+      expect(render).not.toHaveBeenCalled();
+      view.rerender(pane(nextMonth));
+      expect(status).toHaveTextContent("Updating forecast");
     } finally {
       if (view) view.unmount();
+      render.mockRestore();
       global.Worker = originalWorker;
       projection.mockRestore();
       ready.mockRestore();

@@ -1438,11 +1438,16 @@ export default class Insights extends React.Component<Props, State> {
       }
       return;
     }
-    if (this.updateIndicatorTimer === undefined) {
+    // Once shown, the spinner needs no timer; re-arming would redraw the pane every delay.
+    if (
+      !this.updateIndicatorVisible &&
+      this.updateIndicatorTimer === undefined
+    ) {
       this.updateIndicatorTimer = window.setTimeout(() => {
         this.updateIndicatorTimer = undefined;
         this.updateIndicatorVisible = !projectionReady(this.props.game);
-        this.forceUpdate();
+        // Like a landed projection, this waits out a fleet drag and renders on release.
+        if (!this.props.facilityDragActive) this.forceUpdate();
       }, UPDATE_INDICATOR_DELAY_MS);
     }
   }
