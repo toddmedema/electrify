@@ -71,15 +71,22 @@ function edgeFrame(edge: number, edges: number) {
   ];
 }
 
-/** Give each sloped sand quad an upward-facing winding. */
+/** Give each sloped sand quad an upward-facing winding. Each triangle is wound
+ * on its own: a bar tip collapses two corners, and a bank can twist. */
 function facingUp(
   builder: MeshBuilder,
   [a, b, c, d]: readonly Vec3[],
   color: RGB,
 ) {
-  const normalY = (b[2] - a[2]) * (c[0] - a[0]) - (b[0] - a[0]) * (c[2] - a[2]);
-  if (normalY < 0) builder.quad(a, d, c, b, color);
-  else builder.quad(a, b, c, d, color);
+  for (const [p, q, r] of [
+    [a, b, c],
+    [a, c, d],
+  ]) {
+    const normalY =
+      (q[2] - p[2]) * (r[0] - p[0]) - (q[0] - p[0]) * (r[2] - p[2]);
+    if (normalY < 0) builder.triangle(p, r, q, color);
+    else builder.triangle(p, q, r, color);
+  }
 }
 
 const lift = ([x, z]: Point, y: number): Vec3 => [x, y, z];

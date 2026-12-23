@@ -202,3 +202,27 @@ test.each([0, 1, 2, 3, 4, 5])(
     }
   },
 );
+
+it("turns every delta bank and bar face upward, down to the bar tips", () => {
+  for (let edge = 0; edge < 6; edge++)
+    for (let variant = 0; variant < 4; variant++) {
+      const face = 1 << edge;
+      const { positions, normals } = getCoastModel(
+        "beach",
+        0,
+        face,
+        "temperate",
+        face,
+        variant,
+      ).parts[0].mesh;
+      let downward = 0;
+      for (let i = 0; i < positions.length; i += 9) {
+        const [ax, , az, bx, , bz, cx, , cz] = positions.slice(i, i + 9);
+        const area = Math.abs(
+          ((bz - az) * (cx - ax) - (bx - ax) * (cz - az)) / 2,
+        );
+        if (area > 1e-9 && normals[i + 1] < 0) downward++;
+      }
+      expect(downward).toBe(0);
+    }
+});
