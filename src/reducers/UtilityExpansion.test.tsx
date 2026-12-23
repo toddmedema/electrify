@@ -3,6 +3,7 @@ import {
   GAME_TO_REAL_YEARS,
   TICKS_PER_HOUR,
   TICKS_PER_YEAR,
+  YEARS_PER_TICK,
 } from "../Constants";
 import { getInflationIndex } from "../data/Economy";
 import { DEMAND_TYPES } from "../data/DemandProfiles";
@@ -266,18 +267,30 @@ it("keeps corporate debt after plant sales and never writes impaired network val
 
 it("keeps intertie construction and pause available after utility acquisition", () => {
   const game = buy(ready());
+  const openingLine = game.transmission!.lines.find(
+    (line) => line.corridorId === "vt-champlain-regional",
+  )!;
+  expect(reducer(game, togglePauseTransmissionLine(openingLine.id))).toBe(game);
+  const corridorId = "vt-champlain-valley";
+  const built = copyOfficialGame(
+    reducer(game, buildTransmissionLine({ corridorId, financed: true })),
+  );
+  const line = built.transmission!.lines.find(
+    (item) => item.corridorId === corridorId,
+  )!;
+  expect(line.yearsToBuildLeft).toBeGreaterThan(0);
+  // Exercise commissioning on the last construction tick.
+  line.yearsToBuildLeft = YEARS_PER_TICK;
+  tickState(built);
+  expect(line.yearsToBuildLeft).toBe(0);
+  const paused = reducer(built, togglePauseTransmissionLine(line.id));
   expect(
-    reducer(
-      game,
-      buildTransmissionLine({
-        corridorId: "vt-champlain-valley",
-        financed: true,
-      }),
-    ).transmission!.lines.map((line) => line.corridorId),
-  ).toContain("vt-champlain-valley");
-  expect(
-    reducer(game, togglePauseTransmissionLine(1)).transmission!.lines[0].paused,
+    paused.transmission!.lines.find((item) => item.id === line.id)?.paused,
   ).toBe(true);
+  expect(
+    paused.transmission!.lines.find((item) => item.id === openingLine.id)
+      ?.paused,
+  ).toBeFalsy();
 });
 
 it("ordinary builds join the common fleet and forecasts leave the live company untouched", () => {

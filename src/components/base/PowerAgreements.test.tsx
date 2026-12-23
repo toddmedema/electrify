@@ -206,9 +206,9 @@ it("targets Valley supply and Accept when resuming Mission 7 without a regional 
     name: "Review Valley Electric supply agreement",
   });
   expect(offer.matches(target!)).toBe(true);
-  const prompt = render(<Provider store={store}>{content}</Provider>);
-  expect(prompt.container).toHaveTextContent("Valley Electric supply");
-  expect(prompt.container).toHaveTextContent("70%");
+  const { container } = render(<Provider store={store}>{content}</Provider>);
+  expect(container).toHaveTextContent("Valley Electric supply");
+  expect(container).toHaveTextContent("70%");
   fireEvent.click(offer);
   const accept = screen.getByRole("button", { name: "Accept agreement" });
   expect(accept.matches(target!)).toBe(true);
