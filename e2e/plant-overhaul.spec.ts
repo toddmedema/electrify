@@ -46,6 +46,14 @@ test("an aging coal plant runs at half capacity during its planned retrofit", as
     row.getByRole("button", { name: "Cancel retrofit of Coal" }),
   ).toBeVisible();
   await expect(row.getByRole("button", { name: "Sell Coal" })).toHaveCount(0);
+  // The row's state and time left stay whole at every width.
+  await expect
+    .poll(() =>
+      row
+        .locator(".facilityStatusDetail")
+        .evaluate((detail) => detail.scrollWidth - detail.clientWidth),
+    )
+    .toBeLessThanOrEqual(0);
   await expect
     .poll(
       async () =>

@@ -380,7 +380,13 @@ function FacilityListItem(props: FacilityListItemProps): React.JSX.Element {
       : `Upgrading ${Math.round(builtFraction * 100)}%`;
     detail = (
       <>
-        <span className="facilityStatusLong">
+        <span
+          className={
+            renewing
+              ? "facilityStatusLong facilityStatusRenewal"
+              : "facilityStatusLong"
+          }
+        >
           {repowering
             ? `Repowering ${repowerPercent}%`
             : renewing
@@ -396,7 +402,7 @@ function FacilityListItem(props: FacilityListItemProps): React.JSX.Element {
           {repowering
             ? `Repowering ${repowerPercent}%`
             : renewing
-              ? `Retrofit · ${daysLeft}d`
+              ? `${facility.paused ? "Paused" : "Retrofit"} · ${daysLeft}d`
               : `${daysLeft}d left`}
         </span>
       </>
