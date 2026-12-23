@@ -1372,18 +1372,25 @@ it.each([false, true])(
         />
       </Provider>,
     );
-    await user.click(
-      screen.getByRole("button", { name: `Inspect ${target.id}` }),
-    );
-    const acquire = screen.getByRole("button", { name: /^Acquire \(\$/ });
+    const label = `Inspect ${target.id}`;
+    const tile = screen.getByLabelText(label, { selector: "button" });
+    expect(tile).toHaveAccessibleName(label);
+    expect(tile).toBeVisible();
+    await user.click(tile);
+    const acquire = within(screen.getByRole("dialog")).getByRole("button", {
+      name: /^Acquire \(\$/,
+    });
     expect(acquire).toBeEnabled();
-    expect(game.transmission!.lines).toEqual([]);
+    expect(game.transmission!.lines.map((line) => line.corridorId)).toEqual([
+      "vt-champlain-regional",
+    ]);
     await user.click(acquire);
-    expect(
-      screen.getByRole("dialog", { name: "Acquire Ridge Electric?" }),
-    ).toBeVisible();
+    const review = screen.getByRole("dialog", {
+      name: "Acquire Ridge Electric?",
+    });
+    expect(review).toBeVisible();
     expect(onAcquire).not.toHaveBeenCalled();
-    await user.click(screen.getByRole("button", { name: "Cancel" }));
+    await user.click(within(review).getByRole("button", { name: "Cancel" }));
     expect(
       screen.queryByRole("dialog", { name: "Acquire Ridge Electric?" }),
     ).not.toBeInTheDocument();

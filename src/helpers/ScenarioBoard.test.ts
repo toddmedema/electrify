@@ -282,7 +282,10 @@ it("keeps the board steady and unwired while a power agreement with a seller sta
   const game = ready();
   const connectable = [...regionalConnectionQuotes(game).keys()];
   const board = regionalMapViews(game);
-  const offer = powerAgreementQuote(game, "valley-purchase")!;
+  const offer = powerAgreementQuote(
+    game,
+    "regional:vt-champlain-regional:firm",
+  )!;
   expect(
     acceptAgreement(game, { blockId: offer.id, quoteKey: offer.quoteKey }),
   ).toBe(true);
@@ -411,7 +414,7 @@ it.each([
   },
 );
 
-it("refuses a saved intertie line in a game that trades through its utility market", () => {
+it("rejects replacing the starting intertie with an unrelated line", () => {
   const game = ready();
   const corridor = effectiveCorridor(
     "vt-champlain-valley",
@@ -419,7 +422,7 @@ it("refuses a saved intertie line in a game that trades through its utility mark
   )!;
   const raw = JSON.parse(JSON.stringify(serializeSave(game)));
   expect(parseSave(raw)).not.toBeNull();
-  // Well formed in every other way: the engine simply never builds a market game a line.
+  // Even a valid build cannot replace the interface used by opening agreements.
   const line = {
     id: 1,
     corridorId: corridor.id,

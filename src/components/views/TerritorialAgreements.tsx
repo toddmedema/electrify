@@ -31,7 +31,7 @@ export default function TerritorialAgreements({
   return (
     <div className="territoryAgreements multiplayerAgreements">
       {game.multiplayer?.peers?.some(({ connected }) => connected) && (
-        <section aria-label="Co-op trade rules">
+        <section aria-label="Co-op agreement rules">
           {price !== undefined && (
             <Typography variant="body2">
               Peer market price {formatPricePerMWh(price)}
@@ -76,7 +76,7 @@ function PeerAgreement({ game, peer }: { game: GameType; peer: Peer }) {
     if (game.multiplayer?.ending) return "Your company retired";
     if (peer.connected) return "Connected";
     if (peer.border)
-      return "Trade starts when both tile connections are complete.";
+      return "Power can flow once both tile connections are complete.";
     return "Connect a tile next to this company’s grid to trade.";
   }
 

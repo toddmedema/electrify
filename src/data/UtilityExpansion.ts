@@ -355,7 +355,7 @@ export const ACROSS_THE_VALLEY_MARKET: UtilityMarketType = {
     "scenario-116-ridge-gas-cc": 147475,
   },
   objectives: VALLEY_OBJECTIVES,
-  // Trade blocks, with legacy purchase prices authored in 2005 dollars.
+  // Only published saves use these offers. Prices are in 2005 dollars.
   agreementBlocks: [
     {
       id: "valley-purchase",
@@ -464,7 +464,7 @@ export const ACROSS_THE_VALLEY_MARKET: UtilityMarketType = {
     {
       year: 2020,
       title: "Legacy power purchases reduced",
-      text: "Champlain’s 100 MW nuclear trade has ended. Inherited Québec coverage is now 60 MW; Ridge’s inherited firm coverage is 20 MW if acquired.",
+      text: "Champlain’s 100 MW nuclear agreement has ended. Inherited Québec coverage is now 60 MW; Ridge’s inherited firm coverage is 20 MW if acquired.",
       importance: "CRITICAL",
       reportedKey: "scenario-116-contract-change-2020",
       actionTarget: { card: "INSIGHTS", layer: "SUPPLY_DEMAND" },
@@ -480,7 +480,7 @@ export const ACROSS_THE_VALLEY_MARKET: UtilityMarketType = {
   ],
 };
 
-/** The Trade lesson buys from the same neighbors, with no ownership goal. */
+/** The Agreements lesson buys from the same neighbors, with no ownership goal. */
 export const TRADE_TUTORIAL_MARKET: UtilityMarketType = {
   ...ACROSS_THE_VALLEY_MARKET,
   objectives: undefined,

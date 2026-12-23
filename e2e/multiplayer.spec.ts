@@ -1238,12 +1238,14 @@ test(
       .toBeTruthy();
 
     for (const page of [host, guest])
-      await page.getByRole("button", { name: "Trade", exact: true }).click();
+      await page
+        .getByRole("button", { name: "Agreements", exact: true })
+        .click();
     if (!openingBorder) {
       for (const page of [host, guest]) {
         await expect(
           page.getByText(
-            "Trade starts when both tile connections are complete.",
+            "Power can flow once both tile connections are complete.",
           ),
         ).toBeVisible();
         expect((await projection(page))!.game!.transmission!.lines).toEqual([]);
@@ -1252,7 +1254,7 @@ test(
     }
     for (const page of [host, guest]) {
       await expect(
-        page.getByRole("region", { name: "Co-op trade rules" }),
+        page.getByRole("region", { name: "Co-op agreement rules" }),
       ).toBeVisible();
       const peer = (await projection(page))!.game!.multiplayer!.peers![0];
       expect(peer.endpoints).toBeDefined();

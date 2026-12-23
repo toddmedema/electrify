@@ -308,7 +308,7 @@ it.each([390, 1280])(
 );
 
 it.each([390, 1280])(
-  "restores Close Trade after Settings without suppressing fresh controller entry at %ipx",
+  "restores Close Agreements after Settings without suppressing fresh controller entry at %ipx",
   async (width) => {
     loadSimData("SF");
     const game = createWorld(COOP_TEST_SPEC, coopSeats(2), "match", "epoch")
@@ -334,10 +334,10 @@ it.each([390, 1280])(
     );
     fireEvent.click(app.action("Fleet"));
     act(() => screen.getByRole("button", { name: "Close Fleet" }).focus());
-    fireEvent.click(app.action("Trade"));
+    fireEvent.click(app.action("Agreements"));
     const buying = () => screen.getByLabelText("Buying");
     expect(buying()).toHaveFocus();
-    const close = screen.getByRole("button", { name: "Close Trade" });
+    const close = screen.getByRole("button", { name: "Close Agreements" });
     act(() => close.focus());
     expect(close).toHaveFocus();
 
@@ -346,7 +346,7 @@ it.each([390, 1280])(
     expect(close).not.toBeInTheDocument();
     app.rerender(app.workspace);
     expect(buying()).toBeVisible();
-    const restored = screen.getByRole("button", { name: "Close Trade" });
+    const restored = screen.getByRole("button", { name: "Close Agreements" });
     await waitFor(() => expect(restored).toHaveFocus());
   },
 );
@@ -378,7 +378,7 @@ it.each([390, 1280])(
     );
     // The trade panel opens with Buying focused, so the tool memory records the
     // Buying control, not the Close button.
-    fireEvent.click(app.action("Trade"));
+    fireEvent.click(app.action("Agreements"));
     const buying = () => screen.getByLabelText("Buying");
     expect(buying()).toHaveFocus();
 
@@ -420,7 +420,7 @@ it("pins the resizable Build window across tool changes and raises it from the d
   await app.user.click(app.action("Build"));
   expect(build).toHaveAttribute("data-map-window-front", "true");
   await app.user.click(pin);
-  await app.user.click(app.action("Trade"));
+  await app.user.click(app.action("Agreements"));
   expect(build).not.toBeInTheDocument();
 });
 
@@ -489,7 +489,7 @@ it.each([360, SIDE_TOOL_MIN_WIDTH - 1])(
     ).not.toBeInTheDocument();
     for (const name of [
       "Fleet",
-      "Trade",
+      "Agreements",
       "Programs",
       "Insights",
       "Events",
@@ -553,35 +553,34 @@ it.each([390, 1280])(
 
 it("retains a pinned tool when returning to the regional map", async () => {
   const app = setup(1280, {}, true);
-  await app.user.click(app.action("Trade"));
-  await app.user.click(screen.getByRole("button", { name: "Pin Trade" }));
+  await app.user.click(app.action("Agreements"));
+  await app.user.click(screen.getByRole("button", { name: "Pin Agreements" }));
   act(() => {
     app.store.dispatch(navigate("FACILITIES"));
   });
   await app.user.click(app.action("Fleet"));
-  expect(screen.getByRole("button", { name: "Pin Trade" })).toHaveAttribute(
-    "aria-pressed",
-    "true",
-  );
+  expect(
+    screen.getByRole("button", { name: "Pin Agreements" }),
+  ).toHaveAttribute("aria-pressed", "true");
 });
 it("replaces unpinned desktop tools and keeps only explicit comparisons", async () => {
   const app = setup(1280, {}, true);
   await app.user.click(app.action("Fleet"));
   const fleet = screen.getByRole("region", { name: "Fleet" });
-  await app.user.click(app.action("Trade"));
+  await app.user.click(app.action("Agreements"));
   expect(fleet).not.toBeInTheDocument();
-  const pin = screen.getByRole("button", { name: "Pin Trade" });
+  const pin = screen.getByRole("button", { name: "Pin Agreements" });
   await app.user.click(pin);
   expect(pin).toHaveAttribute("aria-pressed", "true");
   await app.user.click(app.action("Fleet"));
   await app.user.click(app.action("Insights"));
   expect(screen.queryByRole("region", { name: "Fleet" })).toBeNull();
-  expect(screen.getByRole("region", { name: "Trade" })).toBeVisible();
+  expect(screen.getByRole("region", { name: "Agreements" })).toBeVisible();
   await app.user.click(pin);
   expect(pin).toHaveAttribute("aria-pressed", "false");
   expect(screen.queryByRole("region", { name: "Insights" })).toBeNull();
   await app.user.click(app.action("Fleet"));
-  expect(screen.queryByRole("region", { name: "Trade" })).toBeNull();
+  expect(screen.queryByRole("region", { name: "Agreements" })).toBeNull();
 });
 
 it("keeps desktop map tools open and only closes the selected window", async () => {
@@ -594,8 +593,8 @@ it("keeps desktop map tools open and only closes the selected window", async () 
     within(fleet).getByRole("button", { name: "Pin Fleet" }),
   );
   fireEvent.change(notes, { target: { value: "Inspect this plant" } });
-  await app.user.click(app.action("Trade"));
-  const agreements = screen.getByRole("region", { name: "Trade" });
+  await app.user.click(app.action("Agreements"));
+  const agreements = screen.getByRole("region", { name: "Agreements" });
   expect(agreements).toHaveAttribute("data-map-window-front", "true");
 
   await app.user.click(notes);
@@ -617,20 +616,20 @@ it("keeps desktop map tools open and only closes the selected window", async () 
   expect(notes).toHaveFocus();
   expect(agreements).not.toBeInTheDocument();
   act(() => resize(1280));
-  expect(screen.getByRole("region", { name: "Trade" })).toBeVisible();
+  expect(screen.getByRole("region", { name: "Agreements" })).toBeVisible();
 
-  await app.user.click(app.action("Trade"));
-  expect(screen.getByRole("region", { name: "Trade" })).toHaveAttribute(
+  await app.user.click(app.action("Agreements"));
+  expect(screen.getByRole("region", { name: "Agreements" })).toHaveAttribute(
     "data-map-window-front",
     "true",
   );
-  await app.user.click(app.action("Trade"));
+  await app.user.click(app.action("Agreements"));
   expect(
-    screen.queryByRole("region", { name: "Trade" }),
+    screen.queryByRole("region", { name: "Agreements" }),
   ).not.toBeInTheDocument();
   expect(fleet).toBeVisible();
   expect(notes).toHaveValue("Inspect this plant");
-  expect(app.action("Trade")).toHaveFocus();
+  expect(app.action("Agreements")).toHaveFocus();
   expect(app.action("Fleet")).toHaveAttribute("aria-expanded", "true");
   await app.user.keyboard("{Escape}");
   expect(fleet).not.toBeInTheDocument();
@@ -642,8 +641,10 @@ it.each(["navigate", "map", "close"])(
   "preserves hidden pins during compact %s",
   async (action) => {
     const app = setup(1280, {}, true);
-    await app.user.click(app.action("Trade"));
-    await app.user.click(screen.getByRole("button", { name: "Pin Trade" }));
+    await app.user.click(app.action("Agreements"));
+    await app.user.click(
+      screen.getByRole("button", { name: "Pin Agreements" }),
+    );
     await app.user.click(app.action("Fleet"));
     act(() => resize(360));
     if (action === "map")
@@ -654,12 +655,11 @@ it.each(["navigate", "map", "close"])(
       await app.user.click(
         app.action(action === "close" ? "Fleet" : "Insights"),
       );
-    expect(screen.queryByRole("region", { name: "Trade" })).toBeNull();
+    expect(screen.queryByRole("region", { name: "Agreements" })).toBeNull();
     act(() => resize(1280));
-    expect(screen.getByRole("button", { name: "Pin Trade" })).toHaveAttribute(
-      "aria-pressed",
-      "true",
-    );
+    expect(
+      screen.getByRole("button", { name: "Pin Agreements" }),
+    ).toHaveAttribute("aria-pressed", "true");
   },
 );
 
