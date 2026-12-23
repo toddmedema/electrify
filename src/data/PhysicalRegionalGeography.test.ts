@@ -145,8 +145,6 @@ it.each([
   ["Kolkata", -5, 6, 0b000101],
   ["Kolkata", -6, 7, 0b000110],
   ["Kolkata", 7, 9, 0b100010],
-  ["KuwaitCity", 4, -8, 0b100010],
-  ["KuwaitCity", 4, -6, 0b011000],
   ["London", 5, 0, 0b110000],
   ["Manchester", 12, -3, 0b011010],
   ["Manchester", 14, -3, 0b010010],
@@ -769,7 +767,9 @@ test("Kuwait's inland desert stays dry across the 30-degree bucket edge", () => 
   ).toEqual([false, false, false, false, false, false]);
   expect(terrainAt({ q: 0, r: -7 })).not.toBe("ocean");
   expect(terrainAt({ q: 0, r: -9 })).not.toBe("ocean");
+  // The Khor al-Zubair inlet remains marine on both sides of the bucket edge.
   expect(terrainAt({ q: 4, r: -8 })).toBe("ocean");
+  expect(terrainAt({ q: 4, r: -6 })).toBe("ocean");
 });
 
 test("Colombo keeps the mapped coastal outlet and a developed city", () => {
@@ -1011,6 +1011,24 @@ it.each([
   },
 );
 
+it.each(["Porto", "Georgetown"])(
+  "%s opens with a developed river city and no tidal power site",
+  (id) => {
+    const board = openingBoard(id);
+    expect(board.find(({ tile }) => tile.city)).toMatchObject({
+      developed: true,
+      tile: { q: 0, r: 0, terrain: "river", passageOnly: true },
+    });
+    for (const fuel of ["Hydro", "Offshore Wind"] as const) {
+      expect(
+        regionalProjectSites(board, { name: fuel, fuel }).some(
+          ({ q, r }) => q === 0 && r === 0,
+        ),
+      ).toBe(false);
+    }
+  },
+);
+
 test("Guayaquil's upper Guayas estuary is visibly continuous past Isla Santay", () => {
   const sample = geography("Guayaquil");
   expect(sample.terrainAt({ q: 0, r: 0 })).toBe("ocean");
@@ -1165,6 +1183,11 @@ test("a shifted shared lattice preserves the Lagos lagoon outlet and Cần Giờ
   expect(saigon({ q: 0, r: 2 })).toMatchObject({
     terrain: "river",
     mask: 3,
+    passageOnly: true,
+  });
+  expect(saigon({ q: -1, r: 4 })).toMatchObject({
+    terrain: "river",
+    mask: 0b001001,
     passageOnly: true,
   });
   expect(saigon({ q: 1, r: 5 })).toMatchObject({ terrain: "ocean" });
