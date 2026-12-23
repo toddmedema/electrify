@@ -33,7 +33,7 @@ import {
 } from "./BuildAvailability";
 import { buildRailSiteReason } from "./BuildRailAvailability";
 import {
-  multiplayerAdjacentClaimQuotes,
+  multiplayerClaimQuotes,
   multiplayerBuildAvailability,
   multiplayerHydroAvailability,
   multiplayerOwnedTileIds,
@@ -101,7 +101,7 @@ function catalogueSites(
         ? [siteId]
         : [
             ...multiplayerOwnedTileIds(game),
-            ...multiplayerAdjacentClaimQuotes(game)
+            ...multiplayerClaimQuotes(game)
               .sort((a, b) => a.price - b.price)
               .map(({ tileId }) => tileId),
           ]
@@ -281,10 +281,7 @@ export default function DesktopBuildRail({
   const planningGame = React.useMemo(
     () =>
       territorial
-        ? withMultiplayerProjectClaims(
-            game,
-            multiplayerAdjacentClaimQuotes(game),
-          )
+        ? withMultiplayerProjectClaims(game, multiplayerClaimQuotes(game))
         : game,
     // Quoting depends on current ownership and the facility planning inputs.
     // eslint-disable-next-line react-hooks/exhaustive-deps

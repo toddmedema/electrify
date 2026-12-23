@@ -1,3 +1,4 @@
+import { formatConnectionDuration } from "../../helpers/TerritoryConnections";
 import { offshoreDistance } from "../../helpers/OffshoreWind";
 import * as React from "react";
 import { useEventCallback } from "@mui/material/utils";
@@ -346,6 +347,18 @@ export default function ProjectBuild({
             </dl>
           )}
           <div className="projectCandidateScroll" key={regionalHydroSiteId}>
+            {ready?.connection && (
+              <p className="projectSiteEstimate">
+                Includes {price(ready.connection.price)}
+                {!startingGrid &&
+                  ` and ${formatConnectionDuration(ready.connection.buildMonths)}`}{" "}
+                to connect{" "}
+                {ready.connection.purchases.length === 1
+                  ? "1 tile"
+                  : `${ready.connection.purchases.length} tiles`}
+                .
+              </p>
+            )}
             {distance > 0 && (
               <p className="projectSiteEstimate">
                 {distance === 1

@@ -842,7 +842,7 @@ it("shows a town's plant capacity without a vacant site limit", () => {
   expect(surface()).not.toHaveTextContent("Site limit");
 });
 
-it("starts construction on exactly the inspected tile and keeps building locked", () => {
+it("starts construction along the inspected route and keeps building locked", () => {
   setControllerInput();
   const game = ready();
   // Rivers and single lakes carry wires but are not building sites.
@@ -860,9 +860,9 @@ it("starts construction on exactly the inspected tile and keeps building locked"
   expect(currentTick(store.getState().game)!.cash).toBe(before - quote.price);
   expect(ownsRegionalTile(store.getState().game, tile.id)).toBe(true);
   expect(screen.getAllByRole("dialog")).toHaveLength(1);
-  expect(quote.buildMonths).toBe(2);
+  expect(quote.buildMonths).toBe(6);
   expect(surface()).toHaveTextContent(
-    "Connection under construction · Connects Mar 2005",
+    "Connection under construction · Connects Jul 2005",
   );
   expect(
     within(surface()).queryByRole("button", { name: "Build here" }),
@@ -870,7 +870,9 @@ it("starts construction on exactly the inspected tile and keeps building locked"
   expect(
     within(surface()).getByRole("button", { name: "Close tile" }),
   ).toHaveFocus();
-  expect(store.getState().game.regionalConnections).toHaveLength(1);
+  expect(store.getState().game.regionalConnections).toEqual(
+    quote.purchases.map((step) => ({ ...step, minute: game.date.minute })),
+  );
 });
 
 it("keeps unaffordable tiles inspectable without spending", () => {

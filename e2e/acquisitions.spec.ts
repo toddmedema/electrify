@@ -163,7 +163,7 @@ const sellerTiles = (game: GameType, targetId: string) =>
 
 /** Land the company could wire next: vacant, connectable, and not a seller's ground. */
 const connectableViews = (game: GameType) =>
-  regionalMapViews(game).filter(({ connectable }) => connectable);
+  regionalMapViews(game).filter(({ route }) => route?.tileIds.length === 1);
 
 const positionKey = ({ q, r }: { q: number; r: number }) => `${q},${r}`;
 
@@ -204,7 +204,7 @@ function approachToSeller(
     regionalConnectionTerrain(view.tile) &&
     !!regionalTileCoordinates(view.tile.id);
   const queue = views
-    .filter(({ connectable }) => connectable)
+    .filter(({ route }) => route?.tileIds.length === 1)
     .map((view) => ({ view, path: [view] }));
   const seen = new Set(queue.map(({ view }) => view.tile.id));
   for (const { view, path } of queue) {
@@ -1990,7 +1990,7 @@ for (const theme of ["dark"] as const) {
     await surface.getByRole("button", { name: "Close tile" }).click();
     await expect(surface).toHaveCount(0);
     const next = regionalMapViews(bought).find(
-      (view) => view.connectable,
+      (view) => view.route?.tileIds.length === 1,
     )!.tile;
     await panToTile(page, next);
     const nextTarget = network.locator(`[data-map-target="${next.id}"]`);
@@ -2037,7 +2037,7 @@ for (const theme of ["dark"] as const) {
     const network = await openMap(page);
     const before = (await readSavedGame(page))!;
     const tile = regionalMapViews(before).find(
-      (view) => view.connectable,
+      (view) => view.route?.tileIds.length === 1,
     )!.tile;
     await panToTile(page, tile);
     const target = network.locator(`[data-map-target="${tile.id}"]`);

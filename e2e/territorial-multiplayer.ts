@@ -27,8 +27,8 @@ export async function solarConnectionTarget(
   peakW: number,
 ) {
   const expansion = multiplayerTerritoryViews(game).find(
-    ({ tile, connectable, reserved }) =>
-      connectable &&
+    ({ tile, route, reserved }) =>
+      route?.tileIds.length === 1 &&
       !reserved &&
       tileFitsFacility(tile, { name: "Solar", fuel: "Sun", peakW }),
   );
@@ -94,8 +94,8 @@ export async function claimToPeerBorder(
   if (!path)
     throw new Error(`No claimable route to ${peerId} on seed ${opening.seed}`);
   if (!path.length) {
-    const available = [...tiles.values()].find((tile) =>
-      multiplayerClaimQuote(opening, tile.id),
+    const available = [...tiles.values()].find(
+      (tile) => multiplayerClaimQuote(opening, tile.id)?.purchases.length === 1,
     );
     if (!available) throw new Error("No neighboring neutral land to claim");
     path.push(available.id);

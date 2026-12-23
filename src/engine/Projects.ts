@@ -28,7 +28,10 @@ import type { TerritoryId } from "../Types";
 import { currencyForLocation } from "../helpers/Currency";
 import { getLegacyBuildBounds } from "../data/LegacyEra";
 import { gasHeatRate } from "../data/GasPlantVintages";
-import { facilityConstructionReview } from "../helpers/FacilityConstructionReview";
+import {
+  facilityConstructionReview,
+  facilityBuildYears,
+} from "../helpers/FacilityConstructionReview";
 import { isLegacyCampaignScenario } from "../data/LegacyCampaign";
 import { utilityMarketFor } from "../helpers/UtilityMarket";
 import { coalRepowerInProgress } from "../helpers/CoalRepower";
@@ -264,7 +267,9 @@ export function applyBuildFacility(
   const instant = state.multiplayer?.buildingStartingGrid === true;
   if (claim && territorial) {
     now.cash -= claim.price;
-    territorial.claims.push(multiplayerClaimReceipt(state, claim));
+    territorial.claims.push(
+      ...claim.purchases.map((step) => multiplayerClaimReceipt(state, step)),
+    );
   }
   logGameEvent(
     state,
@@ -275,10 +280,19 @@ export function applyBuildFacility(
       actionTarget: { card: "FACILITIES", view: "FLEET" },
     },
   );
-  state = buildFacilityHelper(state, built, {
-    financed: payload.financed,
-    instant,
-  });
+  state = buildFacilityHelper(
+    state,
+    {
+      ...built,
+      yearsToBuild: instant
+        ? built.yearsToBuild
+        : facilityBuildYears(state, built, placement?.tileId ?? regionalTileId),
+    },
+    {
+      financed: payload.financed,
+      instant,
+    },
+  );
   const added = state.facilities.find(({ id }) => !existingIds.has(id));
   if (!added) return false;
   if (placement || regionalTileId !== undefined || damTileId !== undefined)

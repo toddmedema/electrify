@@ -72,6 +72,7 @@ export interface TerritoryTileView {
   /** A vacant, connected plot represented by the regional map. */
   buildSite?: boolean;
   connectable?: boolean;
+  route?: import("./ConnectionRoutes").ConnectionRoute;
   acquisitionId?: UtilityAcquisitionId;
   /** The market utility whose city stands here: the home city or a competitor's town. */
   utilityId?: UtilityId;

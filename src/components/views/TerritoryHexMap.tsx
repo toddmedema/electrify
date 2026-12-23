@@ -22,6 +22,7 @@ import {
   type TerritoryTileView,
 } from "../../helpers/TerritoryMapState";
 import {
+  formatConnectionDuration,
   tileConnectionLabel,
   tileConnectionProgress,
 } from "../../helpers/TerritoryConnections";
@@ -29,6 +30,7 @@ import { cityGrowthAt, type CityGrowthSector } from "../../helpers/CityDemand";
 import {
   type ProjectSelection,
   type ReadyProjectSite,
+  projectBuildMonths,
   projectSiteCapitalCost,
 } from "../../helpers/ProjectBuild";
 import {
@@ -1335,6 +1337,19 @@ export default function TerritoryHexMap({
     () => tiles.find((tile) => territoryMapTileKey(tile) === activeSelected),
     [tiles, activeSelected],
   );
+  const selectedRoute =
+    activeSelected &&
+    (!showingProjectSites || projectSites?.get(activeSelected)?.connection)
+      ? byKey.get(activeSelected)?.route
+      : undefined;
+  const routeTiles = React.useMemo(
+    () =>
+      selectedRoute?.tileIds.slice(0, -1).flatMap((id) => {
+        const tile = byKey.get(id)?.tile;
+        return tile ? [tile] : [];
+      }),
+    [byKey, selectedRoute],
+  );
   const highlightedView = React.useMemo(
     () =>
       highlightedFacilityId == null
@@ -1868,6 +1883,7 @@ export default function TerritoryHexMap({
                 peerColors={peerColors}
                 competitorIds={competitorIds}
                 selectedTile={selectedTile}
+                routeTiles={routeTiles}
                 highlightedTile={
                   highlightedView &&
                   highlightedView.tile.id !== selectedTile?.id
@@ -2049,7 +2065,7 @@ export default function TerritoryHexMap({
                 ? projectPlacementNote(tile, project, placementCatalogue)
                 : undefined);
             const projectLabel = projectSite
-              ? `${siteNote ? `${siteNote} · ` : ""}Total project cost ${projectPrice} · ${projectSite.connection ? "Connection included" : !territorial ? "Available site" : "Already connected"}${outputModifier ? ` · ${outputModifier} estimated output vs flat terrain` : ""}`
+              ? `${siteNote ? `${siteNote} · ` : ""}Total project cost ${projectPrice} · ${projectSite.connection ? `Connection included · ${projectSite.connection.purchases.length === 1 ? "1 tile" : projectSite.connection.purchases.length + " tiles"} · ${formatConnectionDuration(projectBuildMonths(game, projectSite))} total` : !territorial ? "Available site" : "Already connected"}${outputModifier ? ` · ${outputModifier} estimated output vs flat terrain` : ""}`
               : undefined;
             const growth = tile.city && cityGrowth.get(tile.territoryId);
             const terrainAndStatus = [

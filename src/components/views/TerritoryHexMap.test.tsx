@@ -1074,9 +1074,7 @@ it("updates the tooltip and company color after a peer claims a tile", async () 
   const local = roomView(world, "0").game!;
   const peer = roomView(world, "1").game!;
   const candidate = multiplayerTerritoryViews(peer).find(
-    ({ tile }) =>
-      multiplayerClaimQuote(peer, tile.id) &&
-      !multiplayerClaimQuote(local, tile.id),
+    ({ route }) => route?.tileIds.length === 1,
   )!.tile;
   const quote = multiplayerClaimQuote(peer, candidate.id)!;
   const store = configureStore({ reducer: { game: () => local } });
@@ -2058,11 +2056,10 @@ it("shows the inherited dam capacity on water even when Hydro is too large", () 
 /** Water with no named dam, away from towns and other companies. */
 const sceneryWater = (game: GameType, terrain: "lake" | "river") =>
   regionalMapViews(game).find(
-    ({ tile, facility, reserved, ownerKey, connectable }) =>
+    ({ tile, facility, reserved, ownerKey }) =>
       !facility &&
       !reserved &&
       !ownerKey &&
-      !connectable &&
       !tile.city &&
       !tile.urbanRiver &&
       !tile.hydroSiteId &&

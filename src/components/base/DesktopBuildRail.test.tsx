@@ -38,7 +38,7 @@ import { tileFitsFacility } from "../../helpers/TerritoryTiles";
 
 import {
   createMultiplayerTerritory,
-  multiplayerAdjacentClaimQuotes,
+  multiplayerClaimQuotes,
   multiplayerTerritoryTile,
 } from "../../helpers/MultiplayerTerritory";
 
@@ -355,7 +355,7 @@ it("opens a territorial project when an owned site is cheaper than the preferred
     });
     const citySite = citySiteIds.find((id) => {
       territory.startingTileIds = [territory.homeTileId, id];
-      const plains = multiplayerAdjacentClaimQuotes(game).find(({ tileId }) => {
+      const plains = multiplayerClaimQuotes(game).find(({ tileId }) => {
         const tile = multiplayerTerritoryTile(game, tileId);
         return tile?.terrain === "plains" && tileFitsFacility(tile, project);
       });
@@ -365,7 +365,7 @@ it("opens a territorial project when an owned site is cheaper than the preferred
     });
     if (!citySite)
       throw new Error("No buildable city and adjacent plains pair");
-    const claims = multiplayerAdjacentClaimQuotes(game);
+    const claims = multiplayerClaimQuotes(game);
     game.multiplayer!.tileOwners = Object.fromEntries(
       claims
         .filter(({ tileId }) => tileId !== adjacentSiteId)
@@ -407,7 +407,7 @@ it("opens a territorial project without requiring cash for default winterization
     )!;
     const project = selectProject(gas);
     if (isStorage(project)) throw new Error("Expected a gas generator");
-    const site = multiplayerAdjacentClaimQuotes(game).find(({ tileId }) =>
+    const site = multiplayerClaimQuotes(game).find(({ tileId }) =>
       Boolean(projectSiteQuote(game, project, tileId).facility),
     );
     if (!site) throw new Error("No adjacent gas site in the test board");

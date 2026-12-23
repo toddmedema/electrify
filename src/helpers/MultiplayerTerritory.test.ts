@@ -239,6 +239,17 @@ test("the reducer debits verified adjacent claims and enforces occupancy for rea
     game,
   );
 
+  const remote = allTiles
+    .map(({ id }) => multiplayerClaimQuote(game, id))
+    .find((q) => q?.purchases.length === 3)!;
+  const interrupted = {
+    ...game,
+    multiplayer: {
+      ...game.multiplayer!,
+      tileOwners: { [remote.purchases[1].tileId]: { seat: "1", name: "Peer" } },
+    },
+  };
+  expect(reducer(interrupted, acquireTile(remote))).toBe(interrupted);
   const claimed = reducer(game, acquireTile(eligible));
   expect(currentCash(claimed)).toBe(currentCash(game) - eligible.price);
   expect(multiplayerOwnedTileIds(claimed)).toContain(eligible.tileId);
@@ -263,6 +274,10 @@ test("the reducer debits verified adjacent claims and enforces occupancy for rea
     name: "Solar",
     peakW: project.peakW,
   });
+  const plant = built.facilities.find((f) => f.tileId === eligible.tileId)!;
+  expect(plant.yearsToBuildLeft).toBeCloseTo(
+    quote.yearsToBuild + eligible.buildMonths / 12,
+  );
   expect(reducer(built, build)).toBe(built);
 });
 

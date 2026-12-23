@@ -112,13 +112,13 @@ test("explains a rejected Solar site on hover or tap", async ({
 }) => {
   const map = await start(page, "dark");
   const game = (await readSavedGame(page))!;
-  // Beyond the adjacent ring, land still needs a route before Solar can be quoted.
+  // A rural river can carry a connection but cannot host Solar.
   const rejected = regionalMapViews(game).find(
-    ({ tile, reserved, owned, connectable }) =>
+    ({ tile, reserved, owned }) =>
       !reserved &&
       !owned &&
-      !connectable &&
-      tile.terrain === "plains" &&
+      !tile.urbanRiver &&
+      tile.terrain === "river" &&
       clearOfCities(game)(tile),
   )!.tile;
   const catalogue = await openMapProjectCatalogue(page, map);
@@ -412,10 +412,20 @@ test("reviews a connection and project from the same tile", async ({
 }) => {
   await start(page, "dark");
   const game = (await readSavedGame(page))!;
-  const site = regionalMapViews(game).find(
-    ({ tile, reserved, connectable }) =>
-      !reserved && connectable && tile.terrain === "hills",
-  )!.tile;
+  const view = regionalMapViews(game).find(
+    ({ tile, route }) =>
+      (route?.tileIds.length ?? 0) > 1 && tile.terrain === "hills",
+  )!;
+  const site = view.tile;
+  loadSimData(game.location);
+  const offer = projectSiteQuote(
+    game,
+    { name: "Wind", fuel: "Wind", peakW: 20e6 },
+    site.id,
+  );
+  if (!offer.facility || !offer.connection)
+    throw new Error("Expected a remote Wind site");
+  const { connection } = offer;
   await selectTerritoryMapTile(page, site);
   const surface = page.locator(".tileWorkspaceSurface:visible");
   const combined = surface.getByRole("button", {
@@ -441,6 +451,14 @@ test("reviews a connection and project from the same tile", async ({
   await expect(
     surface.getByRole("heading", { name: /MW Wind \+ Connection$/ }),
   ).toBeVisible();
+  const summaryLine = surface.locator(".projectSiteEstimate").first();
+  await expect(summaryLine).toContainText(
+    `${connection.purchases.length} tiles`,
+  );
+  await expect(summaryLine).toContainText(`${connection.buildMonths} months`);
+  await expect(summaryLine).toContainText(
+    formatPurchasePrice(connection.price),
+  );
   await expect(surface.locator(".projectImpact .uplot")).toHaveCSS(
     "background-color",
     "rgba(0, 0, 0, 0)",

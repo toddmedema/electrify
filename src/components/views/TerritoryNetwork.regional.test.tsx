@@ -210,7 +210,9 @@ it("shows Connect in an unconnected tile's inspector and starts its construction
   const dialog = screen.getByRole("dialog");
   const connect = within(dialog).getByRole("button", { name: /^Connect \(/ });
   expect(connect).toBeEnabled();
-  expect(within(dialog).getByText(/to connect$/)).toBeVisible();
+  expect(
+    within(dialog).getByText(/3 tiles · 6 months to connect$/),
+  ).toBeVisible();
   fireEvent.click(connect);
   expect(
     await within(screen.getByRole("dialog")).findByText(
@@ -218,7 +220,7 @@ it("shows Connect in an unconnected tile's inspector and starts its construction
     ),
   ).toBeVisible();
   const state = store.getState().game;
-  expect(state.regionalConnections).toHaveLength(1);
+  expect(state.regionalConnections).toHaveLength(3);
   expect(currentTick(state)!.cash).toBeLessThan(cash);
   expect(
     within(screen.getByRole("dialog")).queryByRole("button", {

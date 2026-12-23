@@ -1,3 +1,4 @@
+import { connectionRoutes } from "./ConnectionRoutes";
 import { landmarkOffsets } from "../data/LandmarkOffsets";
 import { landmarkPlant } from "./LandmarkPlants";
 import type {
@@ -1346,24 +1347,24 @@ export function regionalMapViews(
     };
   });
   if (game.multiplayer) return views;
-  // Company property, including a tower still going up, can anchor another connection.
-  const reached = new Set(
-    views.filter(({ owned }) => owned).map(({ tile }) => tile.id),
+  const protectedViews = holdLessonSite(game, views);
+  const blocked = new Set(
+    protectedViews.filter((v) => v.reserved).map((v) => v.tile.id),
   );
-  const offered = views.map((view) => {
-    const { tile } = view;
-    return !view.owned &&
-      !view.reserved &&
+  const routes = connectionRoutes(
+    tiles,
+    new Set(tiles.filter(owns).map((t) => t.id)),
+    pending,
+    (tile) =>
+      !blocked.has(tile.id) &&
       !tile.city &&
       regionalConnectionTerrain(tile) &&
-      HEX_NEIGHBORS.some(([dq, dr]) =>
-        reached.has(tileId({ q: tile.q + dq, r: tile.r + dr })),
-      ) &&
-      regionalTileCoordinates(tile.id)
-      ? { ...view, connectable: true }
-      : view;
+      !!regionalTileCoordinates(tile.id),
+  );
+  return protectedViews.map((view) => {
+    const route = routes.get(view.tile.id);
+    return route ? { ...view, connectable: true, route } : view;
   });
-  return holdLessonSite(game, offered);
 }
 
 /**

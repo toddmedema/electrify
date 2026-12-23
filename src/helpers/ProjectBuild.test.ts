@@ -360,7 +360,7 @@ it.each([
   ["Facility", 20e6, false],
   ["Connection", 10e3, true],
 ] as const)(
-  "%s finishes last when both jobs start together",
+  "adds connection time when the longer job is %s",
   (last, peakW, financed) => {
     const game = createGame({
       scenarioId: 116,
@@ -400,7 +400,7 @@ it.each([
     const lineFinishesLast = last === "Connection";
     expect(connects > facilityOnly.online.minute).toBe(lineFinishesLast);
     expect(review.online.minute).toBe(
-      Math.max(connects, facilityOnly.online.minute),
+      connects - game.date.minute + facilityOnly.online.minute,
     );
     const order = {
       facility: quote.facility,
@@ -432,7 +432,8 @@ it.each([
     )!;
     expect(started).toMatchObject({
       minuteCreated: game.date.minute,
-      yearsToBuildLeft: quote.facility.yearsToBuild,
+      yearsToBuildLeft:
+        quote.facility.yearsToBuild + quote.connection.buildMonths / 12,
     });
     expect(started.loanAmountTotal).toBe(review.terms.loanAmount);
     expect(started.loanMonthlyPayment).toBe(review.terms.monthlyPayment);
@@ -462,14 +463,12 @@ it.each([
     expect(savedBeforeConnection).not.toBeNull();
     expect(
       plant.constructionKgco2eEmitted === plant.constructionKgco2eTotal,
-    ).toBe(lineFinishesLast);
+    ).toBe(false);
     tickState(state);
-    expect(plant.minuteOperational).toBe(
-      lineFinishesLast ? connects : undefined,
-    );
+    expect(plant.minuteOperational).toBeUndefined();
     while (
       plant.yearsToBuildLeft > 0 &&
-      state.date.minute <= facilityOnly.online.minute
+      state.date.minute <= review.online.minute
     )
       tickState(state);
     const opening = getDateFromMinute(
@@ -481,9 +480,7 @@ it.each([
       year: review.online.year,
     });
     expect(plant.yearsToBuildLeft).toBe(0);
-    expect(plant.minuteOperational).toBeLessThan(
-      facilityOnly.online.minute + (connects - game.date.minute),
-    );
+    expect(plant.minuteOperational).toBeLessThanOrEqual(review.online.minute);
   },
 );
 

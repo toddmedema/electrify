@@ -202,7 +202,10 @@ describe("connecting tiles in every scenario", () => {
     );
     for (const quote of quotes.values())
       expect(quote.buildMonths).toBe(
-        { Intern: 1, Employee: 2, Manager: 3, VP: 4, CEO: 6 }[game.difficulty],
+        quote.purchases.length *
+          { Intern: 1, Employee: 2, Manager: 3, VP: 4, CEO: 6 }[
+            game.difficulty
+          ],
       );
   });
 
@@ -213,7 +216,8 @@ describe("connecting tiles in every scenario", () => {
       const project = { name: "Solar", fuel: "Sun", peakW: 1e6 } as const;
       const views = regionalMapViews(game);
       const adjacent = views.find(
-        ({ tile, connectable }) => connectable && tile.terrain === "plains",
+        ({ tile, route }) =>
+          route?.tileIds.length === 1 && tile.terrain === "plains",
       )!;
       const connection = regionalConnectionQuotes(game, views).get(
         adjacent.tile.id,
@@ -275,7 +279,7 @@ describe("connecting tiles in every scenario", () => {
 
   it("buys the shortest route with the plant and adds every segment to cost and time", () => {
     const game = richGame(createGame({ scenarioId: 115, seed: 12345 }));
-    const id = "frontier:2:-4";
+    const id = "frontier:-5:1";
     const project = { name: "Solar", fuel: "Sun", peakW: 1e6 } as const;
     const sites = projectMapSites(game, project, regionalMapViews(game));
     const site = sites.get(id);
@@ -488,8 +492,10 @@ describe("connecting tiles in every scenario", () => {
       ...regionalConnectionQuotes(bought, regionalMapViews(bought)).values(),
     ].find(
       (offer) =>
-        !regionalConnectionQuotes(game).has(offer.tileId) &&
-        offer.connectionMinute >= quote.connectionMinute,
+        offer.purchases.length === 1 &&
+        regionalConnectionQuotes(game).get(offer.tileId)?.purchases.length ===
+          2 &&
+        offer.connectionMinute === quote.connectionMinute,
     );
     expect(next).toBeDefined();
     const chained = buy(bought, next!);
@@ -596,7 +602,7 @@ describe("connecting tiles in every scenario", () => {
     expect(placements(views)).toEqual(placements(regionalMapViews(game)));
   });
 
-  it("rejects stale quotes, duplicates, thin cash and tiles that are not adjacent", () => {
+  it("rejects stale quotes, duplicates, thin cash and blocked tiles", () => {
     const { game, quote } = losAngeles();
     expect(buy(game, { ...quote, quoteKey: "stale" })).toBe(game);
     expect(
@@ -611,7 +617,7 @@ describe("connecting tiles in every scenario", () => {
     )!;
     expect(mapConnectionQuote(game, distant.tile.id)).toBeUndefined();
     expect(unavailableMapConnectionReason(game, distant)).toMatch(
-      /adjacent tile first|cannot be connected/,
+      /route|cannot be connected/,
     );
     const blockedWater = views.find(
       ({ tile }) => tile.terrain === "ocean" || tile.terrain === "lake",
@@ -637,10 +643,7 @@ describe("connecting tiles in every scenario", () => {
     const further = regionalMapViews(game).find(
       ({ tile }) => tile.id === "frontier:2:-4",
     )!;
-    expect(further.connectable).toBeFalsy();
-    expect(unavailableMapConnectionReason(game, further)).toBe(
-      "Connect an adjacent tile first.",
-    );
+    expect(further.route?.tileIds).toHaveLength(2);
     const quote = mapConnectionQuote(game, before.tile.id)!;
     expect(quote.price).toBeGreaterThan(0);
     const bought = buy(game, quote);
@@ -650,7 +653,11 @@ describe("connecting tiles in every scenario", () => {
       buildSite: false,
     });
     expect(after.find(({ tile }) => tile.id === further.tile.id)).toMatchObject(
-      { connectable: true, buildSite: false },
+      {
+        connectable: true,
+        buildSite: false,
+        route: { tileIds: [further.tile.id] },
+      },
     );
   });
 

@@ -450,10 +450,8 @@ it("projects real facilities, reserves their cells and connects them to the city
       .filter((view) => view.operatingFacility)
       .map((view) => view.operatingFacility),
   ).toEqual(expect.arrayContaining(game.facilities));
-  // Connectable land is ordinary, vacant and beside company property; nothing wired is offered.
-  const owned = new Set(
-    views.filter((view) => view.owned).map(({ tile }) => `${tile.q}:${tile.r}`),
-  );
+  // Every offered route begins at company property and crosses only eligible plots.
+  const owned = new Set(views.filter((v) => v.owned).map((v) => v.tile.id));
   const connectable = views.filter((view) => view.connectable);
   expect(connectable.length).toBeGreaterThan(0);
   for (const view of connectable) {
@@ -463,11 +461,18 @@ it("projects real facilities, reserves their cells and connects them to the city
       isGeneralBuildingLand(view.tile) ||
         (view.tile.terrain === "river" && !view.buildSite),
     ).toBe(true);
-    expect(
-      HEX_NEIGHBORS.some(([dq, dr]) =>
-        owned.has(`${view.tile.q + dq}:${view.tile.r + dr}`),
-      ),
-    ).toBe(true);
+    const path = view.route!.tileIds.map(
+      (id) => views.find((v) => v.tile.id === id)!.tile,
+    );
+    expect(path[path.length - 1]).toEqual(view.tile);
+    for (const [index, step] of path.entries()) {
+      expect(
+        HEX_NEIGHBORS.some(([dq, dr]) => {
+          const id = `frontier:${step.q + dq}:${step.r + dr}` as const;
+          return index ? path[index - 1].id === id : owned.has(id);
+        }),
+      ).toBe(true);
+    }
   }
   expectConnectedBuildSites(game);
 });

@@ -1,6 +1,6 @@
 import { TICK_MINUTES, YEARS_PER_TICK } from "../Constants";
 import type { FacilityShoppingType, GameType, TerritoryTileId } from "../Types";
-import { getDateFromMinute } from "./DateTime";
+import { getDateFromMinute, MINUTES_PER_MONTH } from "./DateTime";
 import { isSoloRegionalGame } from "./SoloMapVersion";
 import { facilityLoanMonths, purchaseTerms } from "./Financials";
 import { facilityBuildConnectionMinute } from "./TerritoryConnections";
@@ -24,8 +24,22 @@ export function estimatedFacilityOnlineDate(
 export function facilityBuildYears(
   game: GameType | undefined,
   facility: Pick<FacilityShoppingType, "yearsToBuild">,
+  tileId?: TerritoryTileId,
+  connectionMinute?: number,
 ) {
-  return game?.multiplayer?.buildingStartingGrid ? 0 : facility.yearsToBuild;
+  if (game?.multiplayer?.buildingStartingGrid) return 0;
+  if (!game) return facility.yearsToBuild;
+  const ready =
+    connectionMinute ??
+    (tileId
+      ? facilityBuildConnectionMinute(game, {
+          tileId,
+          minuteCreated: game.date.minute,
+        })
+      : undefined);
+  const waiting =
+    ready === undefined ? 0 : Math.max(0, ready - game.date.minute);
+  return facility.yearsToBuild + waiting / (12 * MINUTES_PER_MONTH);
 }
 
 /** Compare the terms a player approved with the quote the host can actually execute. */
@@ -43,17 +57,8 @@ export function facilityConstructionReview(
     interestRate,
     loanMonths,
   );
-  const buildYears = facilityBuildYears(game, facility);
-  const online = estimatedFacilityOnlineDate(
-    game,
-    buildYears,
-    game.multiplayer?.territorial && tileId
-      ? facilityBuildConnectionMinute(game, {
-          tileId,
-          minuteCreated: game.date.minute,
-        })
-      : undefined,
-  );
+  const buildYears = facilityBuildYears(game, facility, tileId);
+  const online = estimatedFacilityOnlineDate(game, buildYears);
   const hydroSiteId =
     (tileId !== undefined || isSoloRegionalGame(game)) &&
     !game.multiplayer?.territorial

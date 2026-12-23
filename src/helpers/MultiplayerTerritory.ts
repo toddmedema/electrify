@@ -1,3 +1,8 @@
+import {
+  quoteRoute,
+  connectionRoutes,
+  type ConnectionRoute,
+} from "./ConnectionRoutes";
 import { compatible, landmarkOffsets } from "../data/LandmarkOffsets";
 import { landmarkPlant } from "./LandmarkPlants";
 import {
@@ -5,7 +10,6 @@ import {
   pendingTileConnections,
   tileConnectionDuration,
 } from "./TerritoryConnections";
-import { MINUTES_PER_MONTH } from "./DateTime";
 import { bankDamSites } from "./WaterwayFlow";
 import { isCityTerrain } from "./CityTerrain";
 import {
@@ -106,6 +110,7 @@ export interface TerritorialState {
     minute: number;
     price: number;
     setup?: true;
+    connectionMinute?: number;
   }[];
   /** Starting grids only: the plots of the dams that were traded for cash. */
   inheritedDams?: (InheritedDam & { tileId: FrontierTerritoryId })[];
@@ -1125,48 +1130,84 @@ const claimPrice: Record<TerrainType, number> = {
   ocean: 3_500_000,
 };
 
-const canClaimTile = (
-  game: GameType,
-  tile: BoardTile,
-  owned: ReadonlySet<FrontierTerritoryId>,
-) =>
-  multiplayerTerritoryClaimable(tile) &&
-  !game.multiplayer?.tileOwners?.[tile.id] &&
-  !owned.has(tile.id) &&
-  neighbors(tile).some((neighbor) => owned.has(neighbor));
+function claimRoutes(game: GameType, tiles: BoardTile[]) {
+  return connectionRoutes(
+    tiles,
+    new Set(multiplayerOwnedTileIds(game)),
+    pendingTileConnections(game),
+    (tile) =>
+      multiplayerTerritoryClaimable(tile) &&
+      !game.multiplayer?.tileOwners?.[tile.id],
+  );
+}
 
-function quoteClaim(game: GameType, tile: BoardTile) {
+function quoteClaim(game: GameType, route: ConnectionRoute) {
   const duration = game.multiplayer?.buildingStartingGrid
     ? 0
     : tileConnectionDuration(game.difficulty);
-  const price = claimPrice[tile.terrain];
   return {
-    tileId: tile.id,
-    price,
+    ...quoteRoute(route, game.date.minute, duration, (tileId) => ({
+      price: claimPrice[multiplayerTerritoryTile(game, tileId)!.terrain],
+    })),
     territorial: true as const,
-    buildMonths: duration / MINUTES_PER_MONTH,
-    connectionMinute: game.date.minute + duration,
-    quoteKey: `territorial-v1:${tile.id}:${price}:${duration}`,
   };
 }
 
-export function multiplayerClaimQuote(game: GameType, id: unknown) {
+export function multiplayerClaimQuote(
+  game: GameType,
+  id: unknown,
+  knownRoute?: ConnectionRoute,
+) {
   const tile = multiplayerTerritoryTile(game, id);
   if (
     !tile ||
-    !canClaimTile(game, tile, new Set(multiplayerOwnedTileIds(game)))
+    !multiplayerTerritoryClaimable(tile) ||
+    game.multiplayer?.tileOwners?.[tile.id] ||
+    multiplayerOwnedTileIds(game).includes(tile.id)
   )
     return undefined;
-  return quoteClaim(game, tile);
+  const route =
+    knownRoute ??
+    claimRoutes(game, multiplayerTerritoryTiles(game)).get(tile.id);
+  return route && quoteClaim(game, route);
 }
 
-export function multiplayerAdjacentClaimQuotes(game: GameType) {
-  const board = territories(game);
-  if (!board) return [];
-  const owned = new Set(multiplayerOwnedTileIds(game));
-  return [...board.byId.values()].flatMap((tile) =>
-    canClaimTile(game, tile, owned) ? [quoteClaim(game, tile)] : [],
+export function multiplayerClaimQuotes(game: GameType) {
+  return [...claimRoutes(game, multiplayerTerritoryTiles(game)).values()].map(
+    (route) => quoteClaim(game, route),
   );
+}
+
+/** Replay validates one receipt at a time, including upstream construction delays. */
+export function validClaimStep(
+  game: GameType,
+  receipt: TerritorialState["claims"][number],
+) {
+  const tile = multiplayerTerritoryTile(game, receipt.tileId);
+  if (
+    !tile ||
+    !multiplayerTerritoryClaimable(tile) ||
+    claimPrice[tile.terrain] !== receipt.price
+  )
+    return false;
+  const owned = new Set(multiplayerOwnedTileIds(game));
+  const adjacent = neighbors(tile).filter((id) => owned.has(id));
+  if (!adjacent.length) return false;
+  if (receipt.connectionMinute === undefined) return true;
+  if (receipt.setup) return false;
+  const claims = game.multiplayer!.territorial!.claims;
+  return adjacent.some((id) => {
+    const parent = claims.find((c) => c.tileId === id);
+    return (
+      parent &&
+      claimConnectionMinute(parent, game.difficulty) > receipt.minute &&
+      (receipt.connectionMinute ===
+        claimConnectionMinute(parent, game.difficulty) ||
+        receipt.connectionMinute ===
+          claimConnectionMinute(parent, game.difficulty) +
+            tileConnectionDuration(game.difficulty))
+    );
+  });
 }
 
 /** Ready can end setup without advancing the clock. Keep the phase on the receipt. */
@@ -1175,13 +1216,22 @@ export function multiplayerClaimReceipt(
   {
     tileId,
     price,
-  }: Pick<TerritorialState["claims"][number], "tileId" | "price">,
+    connectionMinute,
+  }: Pick<
+    TerritorialState["claims"][number],
+    "tileId" | "price" | "connectionMinute"
+  >,
 ): TerritorialState["claims"][number] {
   return {
     tileId,
     price,
     minute: game.date.minute,
     ...(game.multiplayer?.buildingStartingGrid && { setup: true }),
+    ...(connectionMinute !== undefined &&
+      connectionMinute >
+        game.date.minute + tileConnectionDuration(game.difficulty) && {
+        connectionMinute,
+      }),
   };
 }
 
@@ -1379,6 +1429,7 @@ export function multiplayerTerritoryViews(game: GameType): TerritoryTileView[] {
   )?.name;
   const groundClimate = regionalGroundClimate(game.location);
   const tiles = multiplayerTerritoryTiles(game);
+  const routes = claimRoutes(game, tiles);
   const fade = territoryFade(tiles.filter(({ id }) => own.has(id)));
   return tiles.map((tile) => {
     const owned = own.has(tile.id);
@@ -1399,7 +1450,8 @@ export function multiplayerTerritoryViews(game: GameType): TerritoryTileView[] {
       owned,
       developed: (owned || !!owner) && !connection && !owner?.connectionHalted,
       connection,
-      connectable: canClaimTile(game, tile, own),
+      connectable: routes.has(tile.id),
+      route: routes.get(tile.id),
       operatingFacility,
       facility,
       reserved: !!facility || tile.landmark === "protected",

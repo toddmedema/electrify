@@ -327,7 +327,8 @@ it("reopens a paid river connection after the commissioned dam is sold", () => {
   )?.tile;
   if (!river) throw new Error("Expected a connectable Hydro river site");
   const dry = views.find(
-    ({ tile }) => tile.terrain !== "river" && quotes.has(tile.id),
+    ({ tile }) =>
+      tile.terrain !== "river" && quotes.get(tile.id)?.purchases.length === 1,
   )!.tile;
   for (const { id } of [river, dry]) {
     const quote = quotes.get(id)!;

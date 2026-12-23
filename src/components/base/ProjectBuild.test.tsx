@@ -40,7 +40,7 @@ import {
   coopSeats,
 } from "../../testing/MultiplayerFixtures";
 import {
-  multiplayerAdjacentClaimQuotes,
+  multiplayerClaimQuotes,
   withMultiplayerProjectClaims,
 } from "../../helpers/MultiplayerTerritory";
 import { pendingTileConnections } from "../../helpers/TerritoryConnections";
@@ -587,7 +587,7 @@ it.each(["Solar", "Lithium Battery"])(
       "pending-project",
       "opening",
     ).grids[0];
-    const claim = multiplayerAdjacentClaimQuotes(game).find(
+    const claim = multiplayerClaimQuotes(game).find(
       ({ tileId }) =>
         "facility" in
         projectSiteQuote(
@@ -651,7 +651,7 @@ it("keeps construction available while the connection is pending on a newly clai
     "opening",
   ).grids[0];
   const project = { name: "Solar", fuel: "Sun", peakW: 1e6 } as const;
-  const claim = multiplayerAdjacentClaimQuotes(game).find(
+  const claim = multiplayerClaimQuotes(game).find(
     ({ tileId }) => "facility" in projectSiteQuote(game, project, tileId),
   )!;
   const owned = withMultiplayerProjectClaims(game, [claim]);

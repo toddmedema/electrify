@@ -27,7 +27,7 @@ import { currentTick } from "./GameSelectors";
 import { STARTING_TERRITORY_BUFFER } from "./HexNeighbors";
 import {
   createMultiplayerTerritory,
-  multiplayerClaimQuote,
+  multiplayerClaimQuotes,
   multiplayerOwnedTileIds,
   multiplayerTerritoryTiles,
   multiplayerTerritoryViews,
@@ -285,14 +285,12 @@ describe("the co-op board", () => {
           Math.max(ring(tiles), ring(owned) + STARTING_TERRITORY_BUFFER),
         ),
       );
-      const quote = tiles
-        .flatMap(({ id }) => multiplayerClaimQuote(current, id) ?? [])
-        .sort(
-          (a, b) =>
-            hexRadius(regionalTileCoordinates(b.tileId)!) -
-              hexRadius(regionalTileCoordinates(a.tileId)!) ||
-            a.tileId.localeCompare(b.tileId),
-        )[0];
+      const quote = multiplayerClaimQuotes(current).sort(
+        (a, b) =>
+          hexRadius(regionalTileCoordinates(b.tileId) ?? { q: 0, r: 0 }) -
+            hexRadius(regionalTileCoordinates(a.tileId) ?? { q: 0, r: 0 }) ||
+          a.tileId.localeCompare(b.tileId),
+      )[0];
       expect(quote).toBeDefined();
       const next = gameReducer(
         game,
@@ -330,6 +328,7 @@ it("buys the 401st affordable connection and reopens the expanded board", () => 
   while (game.regionalConnections.length < 400) {
     const before = game.regionalConnections.length;
     for (const quote of regionalConnectionQuotes(game).values()) {
+      if (quote.purchases.length !== 1) continue;
       game.regionalConnections.push({
         ...quote.purchases[0],
         minute: game.date.minute,
