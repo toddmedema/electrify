@@ -2054,6 +2054,33 @@ it.each([
   },
 );
 
+it.each([
+  ["SwiftShader", "high", false],
+  ["llvmpipe (LLVM 15.0.0, 256 bits)", "high", false],
+  ["ANGLE Metal Renderer", "high", true],
+  ["ANGLE Metal Renderer", "standard", false],
+] as const)(
+  "multisamples the map on %s at %s quality: %s",
+  (backend, quality, antialias) => {
+    const gl = Object.assign(mockContext(), {
+      getExtension: (name: string) =>
+        name === "WEBGL_debug_renderer_info"
+          ? { UNMASKED_RENDERER_WEBGL: 0x9246 }
+          : null,
+      getParameter: () => backend,
+    });
+    // The renderer may ask a spare canvas before creating the map's context.
+    const getContext = jest
+      .spyOn(HTMLCanvasElement.prototype, "getContext")
+      .mockImplementation(() => gl as never);
+    const canvas = document.createElement("canvas") as MapCanvas;
+    const renderer = new MapRenderer(canvas, jest.fn(), quality);
+    const map = (getContext.mock.instances as unknown[]).lastIndexOf(canvas);
+    expect(getContext.mock.calls[map][1]).toMatchObject({ antialias });
+    renderer.dispose();
+  },
+);
+
 it.each([false, true])(
   "routes land, ocean and mixed batches as the scene changes with optional shader rejection %s",
   (rejectLand) => {
