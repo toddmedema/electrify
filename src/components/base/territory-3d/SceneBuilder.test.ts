@@ -1272,6 +1272,39 @@ test.each([
   },
 );
 
+test("extends both river banks into open sea but keeps banked passages clear", () => {
+  const river = view();
+  river.tile = { ...river.tile, terrain: "river", waterMask: 1 << 1 };
+  const sea = view(1);
+  sea.tile = { ...sea.tile, terrain: "ocean", waterMask: 1 << 4 };
+  const coast = (bankedWater: boolean) => {
+    const receiver = {
+      ...sea,
+      tile: { ...sea.tile, passageOnly: true, bankedWater },
+    };
+    const scene = new SceneBuilder({
+      terrain: getTerrainModel,
+      structure: getStructureModel,
+    }).build([river, receiver], [river.tile, receiver.tile], [], 0, "run");
+    return scene.find(({ id }) => id === `coast:${river.tile.id}`);
+  };
+  expect(coast(true)).toBeUndefined();
+  const delta = coast(false);
+  expect(delta).toBeDefined();
+  const { positions } = delta!.model.parts[0].mesh;
+  for (const side of [-1, 1]) {
+    expect(
+      positions.some(
+        (x, i) =>
+          i % 3 === 0 &&
+          x > 0.59 &&
+          positions[i + 1] > 0.001 &&
+          positions[i + 2] * side > 0.1,
+      ),
+    ).toBe(true);
+  }
+});
+
 test("gives ocean tiles their nearby land and coastal land a sea-facing trim", () => {
   const ocean: TerritoryTileView = {
     ...view(),
