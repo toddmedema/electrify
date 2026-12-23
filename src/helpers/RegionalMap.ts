@@ -1,3 +1,4 @@
+import { connectionRoutes } from "./ConnectionRoutes";
 import { neighborCities } from "./NeighborCities";
 import { landmarkOffsets } from "../data/LandmarkOffsets";
 import { landmarkPlant } from "./LandmarkPlants";
@@ -104,7 +105,10 @@ const neighborIds = ({ q, r }: HexCoordinate) =>
 const offshoreWater = ({ terrain, passageOnly }: Cell) =>
   terrain === "ocean" && !passageOnly;
 export const regionalConnectionTerrain = (tile: TerritoryTileDefinition) =>
-  buildingLand(tile) || tile.terrain === "river" || tile.singleLake === true;
+  buildingLand(tile) ||
+  tile.terrain === "river" ||
+  tile.singleLake === true ||
+  !!tile.hydroSiteId;
 
 const freshwater = ({ terrain, seasonalLake, passageOnly }: Cell) =>
   !seasonalLake && !passageOnly && (terrain === "river" || terrain === "lake");
@@ -659,7 +663,7 @@ function layoutFor(
       const spare = survey.filter(
         (cell) =>
           land(cell) &&
-          !bought.has(tileId(cell)) &&
+          // Keep a surveyed reservoir on its original tile after the route is paid.
           // The authored Wildfire board has no freshwater. Leave its opening
           // fleet, fire ground and the first ring of connection offers intact.
           (game.scenarioId !== LA_WILDFIRE_SCENARIO_ID ||
@@ -930,16 +934,9 @@ function layoutFor(
   };
   // A plant on a bought tile is already wired by its receipt. Tracing a representative path
   // from it would hand over every tile along the way without paying for them.
-  const damLines: Cell[] = [];
-  for (const [id, facility] of placements) {
+  for (const [id] of placements) {
     if (bought.has(id) || acquiredSites.has(id)) continue;
-    if (
-      namedSiting &&
-      isConventionalHydro(facility) &&
-      !operatingAtOpening(game.startingMonth, facility)
-    )
-      damLines.push(cells.get(id)!);
-    else connectToCity(cells.get(id)!);
+    connectToCity(cells.get(id)!);
   }
 
   // A sold plant leaves a wired parcel. Never reassign another inherited plant to it.
@@ -1258,18 +1255,8 @@ function layoutFor(
       );
     }
   }
-  // Route each dedicated dam line after normal siting. Its wires cross
-  // intervening plots without granting ownership or rerouting the grid.
-  const damService = new Set<FrontierTerritoryId>();
-  if (damLines.length) {
-    const linked = new Set(developed);
-    for (const dam of damLines) connectToCity(dam, linked);
-    for (const id of linked)
-      if (!developed.has(id) && !bought.has(id)) damService.add(id);
-  }
   return {
     tiles: displayTiles,
-    damService,
     offMapRiverEdges,
     developed,
     reserved,
@@ -1429,7 +1416,6 @@ export function regionalMapViews(
     layout: {
       tiles,
       offMapRiverEdges,
-      damService,
       developed,
       reserved,
       reshaped,
@@ -1455,10 +1441,7 @@ export function regionalMapViews(
   const competitorOwned = (id: FrontierTerritoryId) =>
     competitorSites.has(id) && !acquiredSites.has(id);
   const owns = ({ id }: RegionalTile) =>
-    !competitorOwned(id) &&
-    (developed.has(id) ||
-      receipts.has(id) ||
-      (damService.has(id) && facilityIds.has(id)));
+    !competitorOwned(id) && (developed.has(id) || receipts.has(id));
   const fade = territoryFade(tiles.filter(owns));
   const homeUtility = acquisitionMarketFor(game)?.home.id;
   const cityUtility = ({ id, city }: TerritoryTileDefinition) => {
@@ -1514,8 +1497,7 @@ export function regionalMapViews(
       ownerName: owned ? utility : "Regional terrain",
       ownerKey: owned ? "you" : undefined,
       owned,
-      developed: wired || damService.has(tile.id),
-      ...(damService.has(tile.id) ? { damService: true as const } : {}),
+      developed: wired,
       ...cityUtility(tile),
       ...(connection ? { connection } : {}),
       facility,
@@ -1531,26 +1513,24 @@ export function regionalMapViews(
     };
   });
   if (game.multiplayer) return views;
-  // Company property, including a tower still going up, can anchor another connection.
-  const reached = new Set(
-    views
-      .filter(({ owned, damService }) => owned && !damService)
-      .map(({ tile }) => tile.id),
+  const protectedViews = holdLessonSite(game, views);
+  const blocked = new Set(
+    protectedViews.filter((v) => v.reserved).map((v) => v.tile.id),
   );
-  const offered = views.map((view) => {
-    const { tile } = view;
-    return !view.owned &&
-      !view.reserved &&
+  const routes = connectionRoutes(
+    tiles,
+    new Set(tiles.filter(owns).map((t) => t.id)),
+    pending,
+    (tile) =>
+      !blocked.has(tile.id) &&
       !tile.city &&
       regionalConnectionTerrain(tile) &&
-      HEX_NEIGHBORS.some(([dq, dr]) =>
-        reached.has(tileId({ q: tile.q + dq, r: tile.r + dr })),
-      ) &&
-      regionalTileCoordinates(tile.id)
-      ? { ...view, connectable: true }
-      : view;
+      !!regionalTileCoordinates(tile.id),
+  );
+  return protectedViews.map((view) => {
+    const route = routes.get(view.tile.id);
+    return route ? { ...view, connectable: true, route } : view;
   });
-  return holdLessonSite(game, offered);
 }
 
 /**
@@ -1730,8 +1710,7 @@ export function bordersCompetitor(
   const wired = new Set(
     views
       .filter(
-        ({ owned, developed, connection, damService }) =>
-          owned && developed && !connection && !damService,
+        ({ owned, developed, connection }) => owned && developed && !connection,
       )
       .map(({ tile }) => tileId(tile)),
   );

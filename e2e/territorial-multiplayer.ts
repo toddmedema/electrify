@@ -21,22 +21,26 @@ export const territorialMap = (page: Actor) =>
   page.getByRole("region", { name: "Territorial map workspace", exact: true });
 
 /** Find a legal Solar plot on the whole board, including virtualized tiles outside the camera. */
-export async function solarConnectionTarget(
-  page: Page,
-  game: GameType,
-  peakW: number,
-) {
+export function solarConnectionPlot(game: GameType, peakW: number) {
   const expansion = multiplayerTerritoryViews(game).find(
-    ({ tile, connectable, reserved }) =>
-      connectable &&
+    ({ tile, route, reserved }) =>
+      route?.tileIds.length === 1 &&
       !reserved &&
       tileFitsFacility(tile, { name: "Solar", fuel: "Sun", peakW }),
   );
   if (!expansion)
     throw new Error(`No adjacent Solar plot on seed ${game.seed}`);
+  return expansion.tile;
+}
+
+export async function solarConnectionTarget(
+  page: Page,
+  game: GameType,
+  peakW: number,
+) {
   const target = await panToTerritoryMapTile(
     page,
-    expansion.tile,
+    solarConnectionPlot(game, peakW),
     territorialMap(page),
   );
   await expect(target).toHaveAttribute("data-project-site", "connection");
@@ -94,8 +98,8 @@ export async function claimToPeerBorder(
   if (!path)
     throw new Error(`No claimable route to ${peerId} on seed ${opening.seed}`);
   if (!path.length) {
-    const available = [...tiles.values()].find((tile) =>
-      multiplayerClaimQuote(opening, tile.id),
+    const available = [...tiles.values()].find(
+      (tile) => multiplayerClaimQuote(opening, tile.id)?.purchases.length === 1,
     );
     if (!available) throw new Error("No neighboring neutral land to claim");
     path.push(available.id);

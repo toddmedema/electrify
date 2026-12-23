@@ -67,16 +67,19 @@ it("starts a queued connection from a pending claim and unlocks construction at 
   const first = [...opening.keys()].find((tileId) => dryLand(initial, tileId))!;
   let game = connect(initial, first);
   // Land that only the pending claim reaches.
-  const second = [...regionalConnectionQuotes(game).keys()].find(
-    (tileId) => !opening.has(tileId) && dryLand(game, tileId),
-  )!;
+  const second = [...regionalConnectionQuotes(game).values()].find(
+    ({ tileId, purchases }) =>
+      purchases.length === 1 &&
+      opening.get(tileId)?.purchases.length === 2 &&
+      dryLand(game, tileId),
+  )!.tileId;
   expect(second).toBeDefined();
 
   advanceTo(game, TICK_MINUTES);
   game = connect(game, second);
   const online = game.regionalConnections![1].connectionMinute;
   const firstOnline = game.regionalConnections![0].connectionMinute;
-  expect(online).toBeGreaterThan(firstOnline);
+  expect(online).toBe(firstOnline + TICK_MINUTES);
   const quote = getBuildFacilityQuote(game, { name: "Wind", peakW: 10e6 })!;
   const build = buildFacility({
     facility: quote,

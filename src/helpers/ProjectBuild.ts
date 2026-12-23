@@ -1,7 +1,9 @@
+import { tileConnectionDuration } from "./TerritoryConnections";
 import { offshoreDistance } from "./OffshoreWind";
 import { isCityTerrain } from "./CityTerrain";
 import {
   type RegionalConnectionQuote,
+  regionalConnectionQuote,
   regionalConnectionQuotes,
 } from "./RegionalConnections";
 import {
@@ -34,7 +36,11 @@ import { tileFitsFacility } from "./TerritoryTiles";
 import { getDateFromMinute, MINUTES_PER_MONTH } from "./DateTime";
 import { formatWatts } from "./Format";
 import { currentTick } from "./GameSelectors";
-import { facilityConstructionReview } from "./FacilityConstructionReview";
+import {
+  estimatedFacilityOnlineDate,
+  facilityBuildYears,
+  facilityConstructionReview,
+} from "./FacilityConstructionReview";
 import { isSoloRegionalGame } from "./SoloMapVersion";
 import { projectSiteSizeIssue } from "./SiteLimitCopy";
 
@@ -86,6 +92,7 @@ export function projectSiteQuote(
   game: GameType,
   project: ProjectSelection,
   tileId: TerritoryTileId,
+  route?: TerritoryTileView["route"],
 ):
   | { reason?: string; facility?: undefined }
   | {
@@ -98,17 +105,26 @@ export function projectSiteQuote(
       reason?: undefined;
     } {
   const territorial = game.multiplayer?.territorial;
-  const claim = territorial ? multiplayerClaimQuote(game, tileId) : undefined;
+  const claim = territorial
+    ? multiplayerClaimQuote(game, tileId, route)
+    : undefined;
   const placementGame = claim
     ? withMultiplayerProjectClaims(game, [claim])
     : game;
   const views = territorial ? [] : regionalMapViews(game);
-  const connectedSite = territorial
-    ? multiplayerTerritoryTile(game, tileId)
-    : regionalProjectSite(views, project, tileId);
+  const needsDamRoute =
+    project.fuel === "Hydro" &&
+    project.peakWh === undefined &&
+    isSoloRegionalGame(game) &&
+    !views.find((v) => v.tile.id === tileId)?.owned;
+  const connectedSite = needsDamRoute
+    ? undefined
+    : territorial
+      ? multiplayerTerritoryTile(game, tileId)
+      : regionalProjectSite(views, project, tileId);
   const regionalConnection = connectedSite
     ? undefined
-    : regionalConnectionQuotes(game, views).get(tileId);
+    : regionalConnectionQuote(game, tileId, views);
   const tile =
     connectedSite ??
     (regionalConnection && regionalProjectSite(views, project, tileId, true));
@@ -159,35 +175,6 @@ export function projectMapSites(
   if (!territorial) {
     const conventionalHydro =
       project.fuel === "Hydro" && project.peakWh === undefined;
-    if (conventionalHydro && isSoloRegionalGame(game)) {
-      // Each named site is quoted on its own cap. A small site must not
-      // blank the price of a larger one, or paint a price where it cannot fit.
-      return new Map<TerritoryMapTileKey, ReadyProjectSite>(
-        regionalProjectSites(views, project).flatMap((tile) => {
-          if (!(project.peakW <= tile.maxPeakW)) return [];
-          const facility = getBuildFacilityQuote(
-            game,
-            project,
-            undefined,
-            tile.id,
-          );
-          return facility && facility.viableLocationsRemaining !== 0
-            ? [
-                [
-                  territoryMapTileKey(tile),
-                  {
-                    facility,
-                    tile,
-                    owned: true,
-                    connection: undefined,
-                    connectionCost: 0,
-                  },
-                ],
-              ]
-            : [];
-        }),
-      );
-    }
     // Ordinary regional sites share an engineering price and vary by urban land cost.
     // Named dams on older shared maps can also have different capacity limits.
     const quotes = new Map<
@@ -195,7 +182,9 @@ export function projectMapSites(
       FacilityShoppingType | undefined
     >();
     const connected = new Set(
-      regionalProjectSites(views, project).map(({ id }) => id),
+      conventionalHydro && isSoloRegionalGame(game)
+        ? views.filter((v) => v.owned).map((v) => v.tile.id)
+        : regionalProjectSites(views, project).map(({ id }) => id),
     );
     const regionalConnections = regionalConnectionQuotes(game, views);
     return new Map<TerritoryMapTileKey, ReadyProjectSite>(
@@ -234,10 +223,10 @@ export function projectMapSites(
     );
   }
   return new Map(
-    views.flatMap(({ tile, owned, connectable, reserved }) => {
+    views.flatMap(({ tile, owned, connectable, reserved, route }) => {
       if ((!owned && !connectable) || reserved) return [];
       const key = territoryMapTileKey(tile);
-      const quote = projectSiteQuote(game, project, tile.id);
+      const quote = projectSiteQuote(game, project, tile.id, route);
       return quote.facility && territoryMapTileKey(quote.tile) === key
         ? [[key, quote] as const]
         : [];
@@ -248,6 +237,33 @@ export function projectMapSites(
 /** Total capital price, before choosing cash or loan terms in the final review. */
 export function projectSiteCapitalCost(quote: ReadyProjectSite): number {
   return quote.connectionCost + quote.facility.buildCost;
+}
+
+// Map prices are cached across ticks. New work still starts on the current tick.
+function reviewedConnectionMinute(
+  game: GameType,
+  connection: ReadyProjectSite["connection"],
+) {
+  if (!connection) return undefined;
+  return Math.max(
+    connection.connectionMinute,
+    game.date.minute +
+      connection.purchases.length *
+        (game.multiplayer?.buildingStartingGrid
+          ? 0
+          : tileConnectionDuration(game.difficulty)),
+  );
+}
+
+export function projectBuildMonths(game: GameType, site: ReadyProjectSite) {
+  return Math.round(
+    facilityBuildYears(
+      game,
+      site.facility,
+      site.tile.id,
+      reviewedConnectionMinute(game, site.connection),
+    ) * 12,
+  );
 }
 
 export function projectReview(
@@ -265,20 +281,22 @@ export function projectReview(
   const required =
     (quote.connection?.price ?? 0) + construction.terms.amountDue;
   const connection = quote.connection;
+  const connectionMinute = reviewedConnectionMinute(game, connection);
   const connects =
-    connection && "connectionMinute" in connection
-      ? getDateFromMinute(
-          Math.max(
-            connection.connectionMinute,
-            game.date.minute + connection.buildMonths * MINUTES_PER_MONTH,
-          ),
-          game.startingYear,
-        )
+    connectionMinute !== undefined
+      ? getDateFromMinute(connectionMinute, game.startingYear)
       : undefined;
-  const online =
-    connects && connects.minute > construction.online.minute
-      ? connects
-      : construction.online;
+  const online = connection
+    ? estimatedFacilityOnlineDate(
+        game,
+        facilityBuildYears(
+          game,
+          quote.facility,
+          quote.tile?.id,
+          connectionMinute,
+        ),
+      )
+    : construction.online;
   const buildKey =
     connects && !game.multiplayer?.territorial
       ? JSON.stringify([construction.key, connects.year, connects.month])
@@ -292,6 +310,10 @@ export function projectReview(
     availableCash,
     online,
     connects,
+    connectionMonths: Math.ceil(
+      ((connectionMinute ?? game.date.minute) - game.date.minute) /
+        MINUTES_PER_MONTH,
+    ),
     key: JSON.stringify([connection?.quoteKey, buildKey, availableCash]),
     buildKey,
   };

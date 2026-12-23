@@ -14,6 +14,7 @@ import { TerritoryTilePurchasesProvider } from "./TerritoryTilePurchases";
 import { createGame } from "../../testing/Simulator";
 import { loadSimData } from "../../testing/SimData";
 import { currentTick } from "../../helpers/GameSelectors";
+import { getDateFromMinute, MINUTES_PER_MONTH } from "../../helpers/DateTime";
 import {
   floorToTwoSignificantDigits,
   formatMoneyConcise,
@@ -40,7 +41,7 @@ import {
   coopSeats,
 } from "../../testing/MultiplayerFixtures";
 import {
-  multiplayerAdjacentClaimQuotes,
+  multiplayerClaimQuotes,
   withMultiplayerProjectClaims,
 } from "../../helpers/MultiplayerTerritory";
 import { pendingTileConnections } from "../../helpers/TerritoryConnections";
@@ -584,7 +585,7 @@ it.each(["Solar", "Lithium Battery"])(
       "pending-project",
       "opening",
     ).grids[0];
-    const claim = multiplayerAdjacentClaimQuotes(game).find(
+    const claim = multiplayerClaimQuotes(game).find(
       ({ tileId }) =>
         "facility" in
         projectSiteQuote(
@@ -639,6 +640,43 @@ it.each(["Solar", "Lithium Battery"])(
   },
 );
 
+it("updates the remaining connection duration while a project review stays open", () => {
+  loadSimData("SF");
+  const opening = createWorld(
+    { ...COOP_TEST_SPEC, territorialVersion: 1 },
+    coopSeats(2),
+    "pending-project",
+    "opening",
+  ).grids[0];
+  const at = (game: GameType, month: number): GameType => {
+    const minute = month * MINUTES_PER_MONTH;
+    return {
+      ...game,
+      date: getDateFromMinute(minute, game.startingYear),
+      timeline: [{ ...currentTick(opening)!, minute }],
+    };
+  };
+  const buying = at(opening, 0.25);
+  const route = multiplayerClaimQuotes(buying).find(
+    ({ purchases }) => purchases.length === 2,
+  )!;
+  const game = at(withMultiplayerProjectClaims(buying, route.purchases), 1);
+  const project = { name: "Solar", fuel: "Sun", peakW: 1e6 } as const;
+  const target = multiplayerClaimQuotes(game).find(
+    ({ tileId, purchases, connectionMinute }) =>
+      purchases.length === 1 &&
+      connectionMinute === route.connectionMinute &&
+      !!projectSiteQuote(game, project, tileId).facility,
+  )!;
+  const store = reviewProject(game, project, target.tileId);
+  const estimate = screen.getByText(/includes .* to connect 1 tile/i);
+  expect(estimate).toHaveTextContent("4 months");
+  act(() => {
+    store.dispatch(replace(at(game, 1.5)));
+  });
+  expect(estimate).toHaveTextContent("3 months");
+});
+
 it("keeps construction available while the connection is pending on a newly claimed tile", () => {
   loadSimData("SF");
   const game = createWorld(
@@ -648,7 +686,7 @@ it("keeps construction available while the connection is pending on a newly clai
     "opening",
   ).grids[0];
   const project = { name: "Solar", fuel: "Sun", peakW: 1e6 } as const;
-  const claim = multiplayerAdjacentClaimQuotes(game).find(
+  const claim = multiplayerClaimQuotes(game).find(
     ({ tileId }) => "facility" in projectSiteQuote(game, project, tileId),
   )!;
   const owned = withMultiplayerProjectClaims(game, [claim]);

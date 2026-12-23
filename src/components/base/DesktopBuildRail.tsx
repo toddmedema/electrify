@@ -33,7 +33,8 @@ import {
 } from "./BuildAvailability";
 import { buildRailSiteReason } from "./BuildRailAvailability";
 import {
-  multiplayerAdjacentClaimQuotes,
+  multiplayerClaimQuotes,
+  multiplayerClaimRoutes,
   multiplayerBuildAvailability,
   multiplayerHydroAvailability,
   multiplayerOwnedTileIds,
@@ -41,6 +42,7 @@ import {
   withMultiplayerProjectClaims,
 } from "../../helpers/MultiplayerTerritory";
 import { purchaseTerms } from "../../helpers/Financials";
+import { offshoreDistance } from "../../helpers/OffshoreWind";
 import { hasVisibleEscapeOverlay } from "./VisibleEscapeOverlay";
 import { expectedMonthlyOutputShape } from "../../helpers/ExpectedOutput";
 import {
@@ -98,14 +100,17 @@ function catalogueSites(
   const occupied = new Set(game.facilities.map(({ tileId }) => tileId));
   const territorialSites = multiplayer
     ? (siteId !== undefined
-        ? [siteId]
+        ? [{ tileId: siteId, claim: undefined }]
         : [
-            ...multiplayerOwnedTileIds(game),
-            ...multiplayerAdjacentClaimQuotes(game)
+            ...multiplayerOwnedTileIds(game).map((tileId) => ({
+              tileId,
+              claim: undefined,
+            })),
+            ...multiplayerClaimQuotes(game)
               .sort((a, b) => a.price - b.price)
-              .map(({ tileId }) => tileId),
+              .map((claim) => ({ tileId: claim.tileId, claim })),
           ]
-      ).flatMap((id) => {
+      ).flatMap(({ tileId: id, claim }) => {
         const tile = multiplayerTerritoryTile(game, id);
         if (!tile || occupied.has(id)) return [];
         const landPrice = regionalLandPricePerAcre(
@@ -113,7 +118,7 @@ function catalogueSites(
           game.date.year,
           isCityTerrain(tile),
         );
-        return [{ tile, priceGroup: `${tile.terrain}:${landPrice}` }];
+        return [{ tile, claim, priceGroup: `${tile.terrain}:${landPrice}` }];
       })
     : undefined;
   const amountDue = (facility: FacilityShoppingType) =>
@@ -124,20 +129,35 @@ function catalogueSites(
       !game.multiplayer?.buildingStartingGrid,
       game.interestRate,
     ).amountDue;
+  // Routing is a search of the whole board, so do it once for every option.
+  const routes = multiplayer ? multiplayerClaimRoutes(game) : undefined;
   const cheapestDue = (facility: FacilityShoppingType) => {
     if (!territorialSites) return amountDue(facility);
     const project = selectProject(facility);
     const pricedGroups = new Set<string>();
     let minimum = Infinity;
-    for (const { tile, priceGroup } of territorialSites) {
-      if (pricedGroups.has(priceGroup) || !tileFitsFacility(tile, project))
-        continue;
-      const quote = projectSiteQuote(game, project, tile.id);
+    for (const { tile, claim, priceGroup } of territorialSites) {
+      if (!tileFitsFacility(tile, project)) continue;
+      let group = priceGroup;
+      if (facility.fuel === "Offshore Wind" && siteId === undefined) {
+        // A claim can reveal nearer land. Group by the coast that this
+        // placement alone would reveal, just as projectSiteQuote prices it.
+        const placement = claim
+          ? withMultiplayerProjectClaims(game, [claim])
+          : game;
+        group += `:${offshoreDistance(placement, tile.id)}`;
+      }
+      if (pricedGroups.has(group)) continue;
+      const quote = projectSiteQuote(
+        game,
+        project,
+        tile.id,
+        routes?.get(tile.id),
+      );
       if (!quote.facility) continue;
       // For this terrain and land market, the first valid quote has the lowest claim fee.
       // Named Hydro sites have individual inventory and capacity checks.
-      if (facility.name !== "Hydro" && facility.fuel !== "Offshore Wind")
-        pricedGroups.add(priceGroup);
+      if (facility.name !== "Hydro") pricedGroups.add(group);
       minimum = Math.min(
         minimum,
         quote.connectionCost + amountDue(quote.facility),
@@ -274,10 +294,7 @@ export default function DesktopBuildRail({
   const planningGame = React.useMemo(
     () =>
       territorial
-        ? withMultiplayerProjectClaims(
-            game,
-            multiplayerAdjacentClaimQuotes(game),
-          )
+        ? withMultiplayerProjectClaims(game, multiplayerClaimQuotes(game))
         : game,
     // Quoting depends on current ownership and the facility planning inputs.
     // eslint-disable-next-line react-hooks/exhaustive-deps

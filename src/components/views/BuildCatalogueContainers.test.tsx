@@ -1,5 +1,11 @@
 import { configureStore } from "@reduxjs/toolkit";
-import { fireEvent, render, screen, within } from "@testing-library/react";
+import {
+  fireEvent,
+  isInaccessible,
+  render,
+  screen,
+  within,
+} from "@testing-library/react";
 import { Provider } from "react-redux";
 import { wToSliderTick } from "../../helpers/BuildSizing";
 import { GameToolMemoryContext } from "../base/GameToolMemory";
@@ -54,9 +60,13 @@ it.each([
         </GameToolMemoryContext.Provider>
       </Provider>,
     );
-    fireEvent.click(
-      screen.getByRole("button", { name: `Review purchase of ${label}` }),
-    );
+    // Avoid computing the accessible name of every button in the catalogue.
+    const name = `Review purchase of ${label}`;
+    const review = screen.getByLabelText(name);
+    expect(review).toHaveRole("button");
+    expect(review).toHaveAccessibleName(name);
+    expect(isInaccessible(review)).toBe(false);
+    fireEvent.click(review);
     const dialog = screen.getByRole("dialog");
     fireEvent.click(within(dialog).getByRole("button", { name: "Pay cash" }));
 

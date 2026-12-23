@@ -1,3 +1,4 @@
+import * as connections from "../helpers/TerritoryConnections";
 import {
   buildFacilityWithDuration,
   occupyHydroSites,
@@ -154,7 +155,11 @@ it("reserves exactly the requested dam and rejects invalid orders", () => {
       gameReducer(s, buildFacility({ facility, financed: false, tileId })),
     ).toEqual(s);
 });
+afterEach(() => {
+  jest.restoreAllMocks();
+});
 it("releases both canceled and sold sites while forecasts preserve commissioning history", () => {
+  jest.spyOn(connections, "tileConnectionDuration").mockReturnValue(0);
   const s = state();
   const largest = getHydroAvailability(s, MW).largest!;
   // Rounding creates equal ceilings; leave one largest site for these exhaustion checks.

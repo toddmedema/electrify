@@ -13,10 +13,13 @@ export const tileConnectionDuration = (difficulty: DifficultyType) =>
   connectionMonths[difficulty] * MINUTES_PER_MONTH;
 
 export function claimConnectionMinute(
-  claim: { minute: number; setup?: true },
+  claim: { minute: number; setup?: true; connectionMinute?: number },
   difficulty: DifficultyType,
 ) {
-  return claim.minute + (claim.setup ? 0 : tileConnectionDuration(difficulty));
+  return (
+    claim.connectionMinute ??
+    claim.minute + (claim.setup ? 0 : tileConnectionDuration(difficulty))
+  );
 }
 
 export type TileConnection = {

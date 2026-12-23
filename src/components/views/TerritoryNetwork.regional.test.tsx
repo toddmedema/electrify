@@ -1,3 +1,4 @@
+import * as connections from "../../helpers/TerritoryConnections";
 import { configureStore, createNextState } from "@reduxjs/toolkit";
 import { fireEvent, render, screen, within } from "@testing-library/react";
 import { Provider } from "react-redux";
@@ -103,8 +104,12 @@ it("shows the home city's demand by use in its inspector", () => {
   ).toBeVisible();
 });
 
+afterEach(() => {
+  jest.restoreAllMocks();
+});
 it("keeps a facility inspector through updates and closes it when a dam takes its plot", () => {
   const scenario = { scenarioId: 111, seed: 1 };
+  jest.spyOn(connections, "tileConnectionDuration").mockReturnValue(0);
   const opening = createGame(scenario);
   currentTick(opening)!.cash = 1e12;
   const hydroSiteId = "venice-hydro-us";
@@ -217,7 +222,9 @@ it("shows Connect in an unconnected tile's inspector and starts its construction
   const dialog = screen.getByRole("dialog");
   const connect = within(dialog).getByRole("button", { name: /^Connect \(/ });
   expect(connect).toBeEnabled();
-  expect(within(dialog).getByText(/to connect$/)).toBeVisible();
+  expect(
+    within(dialog).getByText(/3 tiles · 6 months to connect$/),
+  ).toBeVisible();
   fireEvent.click(connect);
   expect(
     await within(screen.getByRole("dialog")).findByText(
@@ -225,7 +232,7 @@ it("shows Connect in an unconnected tile's inspector and starts its construction
     ),
   ).toBeVisible();
   const state = store.getState().game;
-  expect(state.regionalConnections).toHaveLength(1);
+  expect(state.regionalConnections).toHaveLength(3);
   expect(currentTick(state)!.cash).toBeLessThan(cash);
   expect(
     within(screen.getByRole("dialog")).queryByRole("button", {

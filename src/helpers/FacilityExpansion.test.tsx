@@ -1,3 +1,4 @@
+import * as connections from "../helpers/TerritoryConnections";
 import { replacementValue } from "./Hazards";
 import { retrofitCost } from "./Retrofit";
 import { getDateFromMinute, MINUTES_PER_MONTH } from "./DateTime";
@@ -714,7 +715,11 @@ it("round trips pending work, rejects malformed saves, blocks retrofits and keep
   ).toBeLessThan(game.facilities[0].expansionInProgress!.yearsToBuildLeft);
 });
 
+afterEach(() => {
+  jest.restoreAllMocks();
+});
 function commissionedHydro() {
+  jest.spyOn(connections, "tileConnectionDuration").mockReturnValue(0);
   const initial = setup(103);
   const hydroQuote = getBuildFacilityQuote(initial, {
     name: "Hydro",

@@ -92,6 +92,7 @@ import ExpandedFacilityDetails, {
 } from "../base/ExpandedFacilityDetails";
 import { signature } from "../base/DeferredProjection";
 import {
+  projectBuildMonths,
   projectMapSites,
   projectSiteQuote,
   projectTitle,
@@ -692,13 +693,13 @@ function TileNetwork(props: Props) {
     if (!projectSites?.size) return undefined;
     let shortest = Infinity;
     let longest = 0;
-    for (const { facility } of projectSites.values()) {
-      const months = Math.round(facility.yearsToBuild * 12);
+    for (const site of projectSites.values()) {
+      const months = projectBuildMonths(game, site);
       shortest = Math.min(shortest, months);
       longest = Math.max(longest, months);
     }
     return shortest === longest ? String(shortest) : `${shortest}–${longest}`;
-  }, [projectSites]);
+  }, [game, projectSites]);
   const inspect = (
     key: TerritoryMapTileKey,
     activate = false,
@@ -1236,9 +1237,17 @@ function TileNetwork(props: Props) {
           </div>
           {canConnectHere && quote && (
             <div className="tilePurchaseSummary">
-              {!territorial && quote.buildMonths !== undefined && (
+              {(!territorial || quote.purchases.length > 1) && (
                 <Typography variant="body2">
-                  {formatConnectionDuration(quote.buildMonths)} to connect
+                  {[
+                    quote.purchases.length > 1 &&
+                      `${quote.purchases.length} tiles`,
+                    // Starting-grid routes connect at once, so no wait to state.
+                    quote.buildMonths > 0 &&
+                      `${formatConnectionDuration(quote.buildMonths)} to connect`,
+                  ]
+                    .filter(Boolean)
+                    .join(" · ")}
                 </Typography>
               )}
               {availableCash < quote.price && (
@@ -1265,7 +1274,7 @@ function TileNetwork(props: Props) {
                   : `Connect (${formatPurchasePrice(quote.price)})`}
                 {!pendingIds.has(tile.id) &&
                   territorial &&
-                  quote.buildMonths !== undefined &&
+                  quote.purchases.length === 1 &&
                   ` · ${formatConnectionDuration(quote.buildMonths)}`}
               </Button>
               {showConnectAndBuild && (

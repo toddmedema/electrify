@@ -19,6 +19,13 @@ import {
   trackerHailDamageFactorForYear,
 } from "./Hazards";
 import { TRACKER_HAIL_PRO_YEAR } from "../data/Hazards";
+import { createWorld } from "../multiplayer/World";
+import { COOP_TEST_SPEC, coopSeats } from "../testing/MultiplayerFixtures";
+import { acquireTile } from "../reducers/GameActions";
+import { multiplayerClaimQuotes } from "./MultiplayerTerritory";
+import { loadSimData } from "../testing/SimData";
+import { projectSiteQuote } from "./ProjectBuild";
+import { formatBuildMonths } from "./Format";
 
 it("acknowledges a purchase in the dispatching store, but not a rejected build", () => {
   const game = createGame({ scenarioId: 103 });
@@ -210,6 +217,61 @@ it("waits for the requested tile and project rather than acknowledging an unrela
         .getState()
         .game.facilities.find((candidate) => candidate.tileId === target.id)!
         .id,
+    );
+  } finally {
+    registerMultiplayerRuntime(undefined);
+  }
+});
+
+it("counts the rest of the connection in the confirmation for a pending tile", async () => {
+  loadSimData("SF");
+  const opening = createWorld(
+    { ...COOP_TEST_SPEC, territorialVersion: 1 },
+    coopSeats(2),
+    "snackbar",
+    "opening",
+  ).grids[0];
+  const project = { name: "Solar", fuel: "Sun", peakW: 1e6 } as const;
+  const claim = multiplayerClaimQuotes(opening).find(
+    ({ tileId }) => "facility" in projectSiteQuote(opening, project, tileId),
+  )!;
+  const game = gameReducer(opening, acquireTile(claim));
+  const quote = projectSiteQuote(game, project, claim.tileId);
+  if (!quote.facility) throw new Error("Expected the pending tile to quote");
+  const store = configureStore({
+    reducer: {
+      game: gameReducer,
+      card: cardReducer,
+      ui: uiReducer,
+      user: userReducer,
+      settings: settingsReducer,
+      saves: savesReducer,
+    },
+    preloadedState: { game },
+    middleware: (defaults) =>
+      defaults({ serializableCheck: false, immutableCheck: false }),
+  });
+  registerMultiplayerRuntime({
+    submit: async (command) => {
+      if (command.kind === "action" && command.name === "buildFacility")
+        store.dispatch(
+          buildFacility(command.payload as Parameters<typeof buildFacility>[0]),
+        );
+    },
+    command: jest.fn(),
+    activity: jest.fn(),
+    leave: async () => undefined,
+  });
+  try {
+    await store.dispatch(
+      purchaseFacility(quote.facility, false, undefined, claim.tileId),
+    );
+    const built = store
+      .getState()
+      .game.facilities.find(({ tileId }) => tileId === claim.tileId)!;
+    expect(built.yearsToBuild).toBeGreaterThan(quote.facility.yearsToBuild);
+    expect(store.getState().ui.snackbar.message).toContain(
+      `online in ${formatBuildMonths(built.yearsToBuild, "long")}`,
     );
   } finally {
     registerMultiplayerRuntime(undefined);

@@ -460,10 +460,8 @@ it("projects real facilities, reserves their cells and connects them to the city
       .filter((view) => view.operatingFacility)
       .map((view) => view.operatingFacility),
   ).toEqual(expect.arrayContaining(game.facilities));
-  // Connectable land is ordinary, vacant and beside company property; nothing wired is offered.
-  const owned = new Set(
-    views.filter((view) => view.owned).map(({ tile }) => `${tile.q}:${tile.r}`),
-  );
+  // Every offered route begins at company property and crosses only eligible plots.
+  const owned = new Set(views.filter((v) => v.owned).map((v) => v.tile.id));
   const connectable = views.filter((view) => view.connectable);
   expect(connectable.length).toBeGreaterThan(0);
   for (const view of connectable) {
@@ -471,13 +469,23 @@ it("projects real facilities, reserves their cells and connects them to the city
     expect(view.tile.city).toBeUndefined();
     expect(
       isGeneralBuildingLand(view.tile) ||
-        (view.tile.terrain === "river" && !view.buildSite),
+        (view.tile.terrain === "river" && !view.buildSite) ||
+        (view.tile.terrain === "lake" &&
+          (view.tile.singleLake || !!view.tile.hydroSiteId) &&
+          !view.buildSite),
     ).toBe(true);
-    expect(
-      HEX_NEIGHBORS.some(([dq, dr]) =>
-        owned.has(`${view.tile.q + dq}:${view.tile.r + dr}`),
-      ),
-    ).toBe(true);
+    const path = view.route!.tileIds.map(
+      (id) => views.find((v) => v.tile.id === id)!.tile,
+    );
+    expect(path[path.length - 1]).toEqual(view.tile);
+    for (const [index, step] of path.entries()) {
+      expect(
+        HEX_NEIGHBORS.some(([dq, dr]) => {
+          const id = `frontier:${step.q + dq}:${step.r + dr}` as const;
+          return index ? path[index - 1].id === id : owned.has(id);
+        }),
+      ).toBe(true);
+    }
   }
   expectConnectedBuildSites(game);
 });
@@ -769,7 +777,7 @@ it("keeps Legacy's four surveyed sites fixed across generations, seeds and board
   }
 });
 
-it("opens First Falls with the actual event, needs no separate connection, and pins both build routes", () => {
+it("opens First Falls with the actual event, buys the same route for explicit and catalogue orders", () => {
   const opening = createGame({ scenarioId: 117, seed: 123 });
   const later = createNextState(opening, (draft) => {
     const minute = 13 * 12 * MINUTES_PER_MONTH;
@@ -792,7 +800,9 @@ it("opens First Falls with the actual event, needs no separate connection, and p
   expect([
     ...projectMapSites(later, project, regionalMapViews(later)).values(),
   ]).toContainEqual(priced);
-  expect(priced).toMatchObject({ connectionCost: 0, connection: undefined });
+  if (!priced.facility || !priced.connection)
+    throw new Error("Missing First Falls route");
+  expect(priced.connectionCost).toBeGreaterThan(0);
   expect(priced.facility).toMatchObject({
     hydroSiteId: LEGACY_HYDRO_SITES[0].id,
   });
@@ -822,7 +832,12 @@ it("opens First Falls with the actual event, needs no separate connection, and p
       regionalMapViews(built).find(({ tile }) => tile.id === site.id)
         ?.operatingFacility?.id,
     ).toBe(dam?.id);
-    expect(built.regionalConnections).toEqual(later.regionalConnections);
+    expect(built.regionalConnections).toEqual(
+      priced.connection.purchases.map((step) => ({
+        ...step,
+        minute: later.date.minute,
+      })),
+    );
     expect(
       gameReducer(
         built,
@@ -906,7 +921,7 @@ it("keeps all four historical reactors on adjacent, distinct plots north of Kyiv
 });
 
 it.each([1, 6, 931, 12345])(
-  "keeps Wildfire's opening plants, city and priced connections clear of all dams at seed %i",
+  "preserves Wildfire's opening grid and quotes the same routes to all reservoir plots at seed %i",
   (seed) => {
     const game = createGame({ scenarioId: 111, difficulty: "Intern", seed });
     const original = {
@@ -938,11 +953,11 @@ it.each([1, 6, 931, 12345])(
       opening
         .filter(({ tile }) => dams.has(tile.id))
         .every(
-          ({ tile, owned, operatingFacility, connectable }) =>
+          ({ tile, owned, operatingFacility, route }) =>
             tile.terrain === "plains" &&
             !owned &&
             !operatingFacility &&
-            !connectable,
+            (route?.tileIds.length ?? 0) > 1,
         ),
     ).toBe(true);
   },

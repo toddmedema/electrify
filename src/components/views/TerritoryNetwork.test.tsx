@@ -76,6 +76,9 @@ import { createWorld } from "../../multiplayer/World";
 import * as multiplayerTerritory from "../../helpers/MultiplayerTerritory";
 
 let mockProjectLoadFailure = false;
+// The mocked map draws only the first ring of connections, which keeps role
+// queries fast. A test that inspects a farther site names it here.
+const mockFarSites = new Set<TerritoryTileId>();
 function setControllerInput() {
   document.documentElement.dataset.controllerInput = "true";
 }
@@ -84,6 +87,7 @@ afterEach(() => {
   delete document.documentElement.dataset.controllerInput;
   registerMultiplayerRuntime(undefined);
   mockProjectLoadFailure = false;
+  mockFarSites.clear();
   jest.restoreAllMocks();
 });
 
@@ -182,14 +186,12 @@ jest.mock("./TerritoryHexMap", () => {
         <button className="territoryMapLayerToggle" aria-label="Map layers" />
         {props.views
           .filter(
-            ({ tile, owned, connectable }) =>
+            ({ tile, owned, route }) =>
               owned ||
               tile.city ||
-              connectable ||
               !!tile.hydroSiteId ||
-              tile.terrain === "river" ||
-              tile.terrain === "lake" ||
-              tile.terrain === "ocean" ||
+              route?.tileIds.length === 1 ||
+              mockFarSites.has(tile.id) ||
               mockTerritoryMapTileKey(tile) === props.selected,
           )
           .map(({ tile }) => {
@@ -357,16 +359,6 @@ const inspect = (id: TerritoryTileId) =>
   fireEvent.click(screen.getByTestId(`tile-${id}`));
 const surface = () => screen.getByRole("dialog");
 const catalogue = () => screen.getByRole("region", { name: "Build" });
-function buildNavigation() {
-  // The map stub exposes hundreds of buttons. Check the fixture's navigation
-  // button directly so these tests spend their time exercising the planner.
-  const build = screen.getByText("Build", { selector: "#buildNav" });
-  expect(build).toHaveRole("button");
-  expect(build).toHaveAccessibleName("Build");
-  expect(isInaccessible(build)).toBe(false);
-  return build;
-}
-
 async function openProjectPlanner(button: HTMLElement) {
   fireEvent.click(button);
   // Let the mocked lazy import settle and flush the Suspense retry before reading the panel.
@@ -384,8 +376,8 @@ function buildSites(game: GameType) {
 const freeTile = (game: GameType) => buildSites(game)[0];
 /** Land beside the company's grid that it has not connected yet. */
 const connectableTiles = (game: GameType) =>
-  regionalMapViews(game).flatMap(({ tile, connectable }) =>
-    connectable && !tile.city ? [tile] : [],
+  regionalMapViews(game).flatMap(({ tile, route }) =>
+    route?.tileIds.length === 1 && !tile.city ? [tile] : [],
   );
 /** Connectable building land (rivers carry wires but aren't building sites). */
 const connectableHills = (game: GameType) =>
@@ -508,7 +500,7 @@ it("keeps connection purchases out of a reviewed tutorial's menu and inspector",
   );
   const views = guidedMapViews(regionalMapViews(game));
   const view = views.find(
-    ({ tile, connectable }) => connectable && !tile.city,
+    ({ tile, route }) => route?.tileIds.length === 1 && !tile.city,
   )!;
   const tile = screen.getByRole("button", { name: `Inspect ${view.tile.id}` });
 
@@ -588,7 +580,8 @@ it("focuses every explicit activation, including another tile with the same head
   setControllerInput();
   const game = ready();
   const sites = regionalMapViews(game).filter(
-    ({ tile, connectable, facility }) => connectable && !tile.city && !facility,
+    ({ tile, route, facility }) =>
+      route?.tileIds.length === 1 && !tile.city && !facility,
   );
   const first = sites.find(({ tile }) =>
     sites.some(
@@ -852,13 +845,17 @@ it("shows a town's plant capacity without a vacant site limit", () => {
   expect(surface()).not.toHaveTextContent("Site limit");
 });
 
-it("starts construction on exactly the inspected tile and keeps building locked", () => {
+it("starts construction along the inspected route and keeps building locked", () => {
   setControllerInput();
   const game = ready();
   // Rivers and single lakes carry wires but are not building sites.
-  const tile = connectableTiles(game).find(
-    ({ terrain }) => terrain !== "river" && terrain !== "lake",
-  )!;
+  const tile = regionalMapViews(game).find(
+    ({ tile, route }) =>
+      route?.tileIds.length === 3 &&
+      tile.terrain !== "river" &&
+      tile.terrain !== "lake",
+  )!.tile;
+  mockFarSites.add(tile.id);
   const quote = regionalConnectionQuote(game, tile.id)!;
   const before = currentTick(game)!.cash;
   const { store } = show(game);
@@ -870,9 +867,9 @@ it("starts construction on exactly the inspected tile and keeps building locked"
   expect(currentTick(store.getState().game)!.cash).toBe(before - quote.price);
   expect(ownsRegionalTile(store.getState().game, tile.id)).toBe(true);
   expect(screen.getAllByRole("dialog")).toHaveLength(1);
-  expect(quote.buildMonths).toBe(2);
+  expect(quote.buildMonths).toBe(6);
   expect(surface()).toHaveTextContent(
-    "Connection under construction · Connects Mar 2005",
+    "Connection under construction · Connects Jul 2005",
   );
   expect(
     within(surface()).queryByRole("button", { name: "Build here" }),
@@ -880,7 +877,46 @@ it("starts construction on exactly the inspected tile and keeps building locked"
   expect(
     within(surface()).getByRole("button", { name: "Close tile" }),
   ).toHaveFocus();
-  expect(store.getState().game.regionalConnections).toHaveLength(1);
+  expect(store.getState().game.regionalConnections).toEqual(
+    quote.purchases.map((step) => ({ ...step, minute: game.date.minute })),
+  );
+});
+
+it("says how many tiles a one-click Connect buys", () => {
+  const game = ready();
+  const view = regionalMapViews(game).find(
+    ({ tile, route }) => route?.tileIds.length === 3 && !tile.city,
+  )!;
+  mockFarSites.add(view.tile.id);
+  show(game);
+  fireEvent.contextMenu(
+    screen.getByRole("button", { name: `Inspect ${view.tile.id}` }),
+  );
+  expect(
+    screen.getByRole("menuitem", { name: /^Connect \(/ }),
+  ).toHaveTextContent("3 tiles");
+});
+
+it("states no wait for a route bought with the starting grid", () => {
+  loadSimData("SF");
+  const game = createWorld(
+    LEGACY_DAM_TEST_SPEC,
+    coopSeats(4),
+    "starting-route",
+    "opening",
+  ).grids[0];
+  expect(game.multiplayer?.buildingStartingGrid).toBe(true);
+  const view = multiplayerTerritory
+    .multiplayerTerritoryViews(game)
+    .find(
+      ({ tile, route }) =>
+        route?.tileIds.length === 2 && tile.terrain === "plains",
+    )!;
+  mockFarSites.add(view.tile.id);
+  show(game);
+  inspect(view.tile.id);
+  expect(surface()).toHaveTextContent("2 tiles");
+  expect(surface()).not.toHaveTextContent("Instant to connect");
 });
 
 it("keeps unaffordable tiles inspectable without spending", () => {
@@ -1203,33 +1239,44 @@ it("focuses the rail for each inspection without stealing focus on Build reopen"
   inspectSite();
 });
 
+// Locate the toolbar controls before computing accessible names. A role
+// search would compute the name of every technology and map button.
+function buildButton() {
+  const build = screen.getByText("Build", { selector: "button" });
+  expect(build).toHaveRole("button");
+  expect(build).toHaveAccessibleName("Build");
+  expect(isInaccessible(build)).toBe(false);
+  return build;
+}
+
+function catalogueButton(name: "Pin Build" | "Close Build") {
+  const button = within(catalogue()).getByLabelText(name);
+  expect(button).toHaveRole("button");
+  expect(button).toHaveAccessibleName(name);
+  expect(isInaccessible(button)).toBe(false);
+  return button;
+}
+
 it("pins the rail across project dismissal and lets a keyboard player unpin it", async () => {
   show(ready(), 1280);
-  const build = buildNavigation();
-  await openProjectPlanner(build);
-  const pin = within(catalogue()).getByRole("button", { name: "Pin Build" });
+  await openProjectPlanner(buildButton());
+  const pin = catalogueButton("Pin Build");
   pin.focus();
   await userEvent.keyboard("{Enter}");
   expect(pin).toHaveAttribute("aria-pressed", "true");
   expect(localStorage.getItem("buildRailPinned")).toBe("true");
-  fireEvent.click(
-    within(catalogue()).getByRole("button", { name: "Close Build" }),
-  );
+  fireEvent.click(catalogueButton("Close Build"));
   const rail = screen.getByRole("complementary", { name: "Build facilities" });
   expect(rail).toBeVisible();
   expect(within(rail).queryByRole("button", { name: /pin/i })).toBeNull();
-  await openProjectPlanner(build);
-  const pinned = within(catalogue()).getByRole("button", {
-    name: "Pin Build",
-    pressed: true,
-  });
+  await openProjectPlanner(buildButton());
+  const pinned = catalogueButton("Pin Build");
+  expect(pinned).toHaveAttribute("aria-pressed", "true");
   pinned.focus();
   await userEvent.keyboard("{Enter}");
-  fireEvent.click(
-    within(catalogue()).getByRole("button", { name: "Close Build" }),
-  );
+  fireEvent.click(catalogueButton("Close Build"));
   expect(rail).not.toBeInTheDocument();
-  expect(build).toHaveFocus();
+  expect(buildButton()).toHaveFocus();
   expect(localStorage.getItem("buildRailPinned")).toBe("false");
 });
 
@@ -1239,12 +1286,11 @@ it("uses the contextual desktop rail for Build and owned empty tiles, preselecti
   const rail = () =>
     screen.queryByRole("complementary", { name: "Build facilities" });
   expect(rail()).toBeNull();
-  await openProjectPlanner(buildNavigation());
+  const build = buildButton();
+  await openProjectPlanner(build);
   expect(catalogue()).toBeVisible();
   expect(rail()).toBeVisible();
-  fireEvent.click(
-    within(catalogue()).getByRole("button", { name: "Close Build" }),
-  );
+  fireEvent.click(catalogueButton("Close Build"));
   expect(rail()).toBeNull();
   const id = freeTile(game).id;
   inspect(id);
@@ -1838,6 +1884,7 @@ it("switches a Hydro review directly to owned water with an inherited dam", asyn
   ).grids[0];
   const water = "frontier:-1:-1";
   const other = "frontier:-3:-3";
+  mockFarSites.add(other);
   const readViews = multiplayerTerritory.multiplayerTerritoryViews;
   const inherited = readViews(game).find(({ tile }) => tile.id === water)!;
   expect(inherited).toMatchObject({
@@ -1888,6 +1935,8 @@ it("switches between two named dams at the project size", async () => {
     (view) => view.tile.terrain === "river" && !view.tile.hydroSiteId,
   )!.tile;
   localStorage.setItem("buildRailPinned", "true");
+  mockFarSites.add(conemaugh.id);
+  mockFarSites.add(river.id);
   show(game, 1280);
   setGeneratorCapacity(wToSliderTick(20e6));
   await openProjectPlanner(
@@ -1911,11 +1960,15 @@ it("switches between two named dams at the project size", async () => {
   inspect(views.find((view) => view.tile.hydroSiteId === "racine-us")!.tile.id);
   const racine = within(surface());
   expect(racine.getByText("Online date")).toBeVisible();
-  expect(racine.getByRole("heading", { name: "20MW Hydro" })).toHaveFocus();
+  expect(
+    racine.getByRole("heading", { name: "20MW Hydro + Connection" }),
+  ).toHaveFocus();
   expect(conemaughButton).toHaveAttribute("aria-pressed", "false");
   setGeneratorCapacity(wToSliderTick(30e6));
   const resized = within(surface());
-  expect(resized.getByRole("heading", { name: "30MW Hydro" })).toBeVisible();
+  expect(
+    resized.getByRole("heading", { name: "30MW Hydro + Connection" }),
+  ).toBeVisible();
   expect(resized.getByText("Online date")).toBeVisible();
   inspect(conemaugh.id);
   expect(
@@ -1934,7 +1987,9 @@ it("switches between two named dams at the project size", async () => {
   await act(async () => Promise.resolve());
   expect(slider).toHaveValue(String(wToSliderTick(20e6)));
   const capped = within(surface());
-  expect(capped.getByRole("heading", { name: "20MW Hydro" })).toBeVisible();
+  expect(
+    capped.getByRole("heading", { name: "20MW Hydro + Connection" }),
+  ).toBeVisible();
   expect(inspectButton(conemaugh.id)).toHaveAttribute("aria-pressed", "true");
   expect(capped.getByRole("button", { name: "Cash" })).toBeEnabled();
 });
@@ -1973,6 +2028,7 @@ it("offers only Offshore Wind when building from an ocean tile", async () => {
     name: "Offshore Wind",
     fuel: "Offshore Wind",
   })[0];
+  mockFarSites.add(site.id);
   show(game);
   inspect(site.id);
   await openProjectPlanner(

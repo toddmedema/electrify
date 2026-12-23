@@ -1094,20 +1094,24 @@ export const gameSlice = createSlice({
         )
           return;
         tick.cash -= quote.price;
-        territorial.claims.push(multiplayerClaimReceipt(state, quote));
+        territorial.claims.push(
+          ...quote.purchases.map((step) =>
+            multiplayerClaimReceipt(state, step),
+          ),
+        );
         refreshInterestRate(state, tick.cash);
         state.timeline = reforecastSupply(state, { simulated: true });
-        logGameEvent(state, "BUILD", "Claimed land tile");
+        logGameEvent(state, "BUILD", "Started grid connection");
         return;
       }
-      // A solo company extends its regional grid one priced tile at a time.
+      // A solo company extends its regional grid along the reviewed route.
       if (!purchaseRegionalConnection(state, action.payload)) return;
       refreshInterestRate(
         state,
         getTimeFromTimeline(state.date.minute, state.timeline)!.cash,
       );
       state.timeline = reforecastSupply(state, { simulated: true });
-      logGameEvent(state, "BUILD", "Connected map tile");
+      logGameEvent(state, "BUILD", "Started grid connection");
     });
     builder.addCase(acquireUtility, (state, action) => {
       applyAcquireUtility(state, action.payload);

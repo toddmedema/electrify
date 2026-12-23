@@ -777,8 +777,8 @@ test("fades from each player's property and leaves the fade unchanged when a lin
   expect(
     distances({ ...game, multiplayer: { ...game.multiplayer!, peers } }),
   ).toEqual(before);
-  const target = multiplayerTerritoryTiles(game).find(({ id }) =>
-    multiplayerClaimQuote(game, id),
+  const target = multiplayerTerritoryTiles(game).find(
+    ({ id }) => multiplayerClaimQuote(game, id)?.purchases.length === 1,
   )!.id;
   expect(before[target]).toBe(1);
   claim(world, "0", target);
@@ -1779,8 +1779,10 @@ test.each([
     );
     const game = roomView(world, "0").game!;
     const candidate = multiplayerTerritoryViews(game).find(
-      ({ tile, connectable, reserved }) =>
-        connectable && !reserved && tileFitsFacility(tile, adjacentSolar),
+      ({ tile, route, reserved }) =>
+        route?.tileIds.length === 3 &&
+        !reserved &&
+        tileFitsFacility(tile, adjacentSolar),
     )!.tile;
     const claim = multiplayerClaimQuote(game, candidate.id)!;
     const facility = getBuildFacilityQuote(
@@ -1831,14 +1833,22 @@ test.each([
     expect(site.developed).toBe(buildingStartingGrid);
     expect(!!site.connection).toBe(!buildingStartingGrid);
     expect(currentTick(built)!.cash).toBeCloseTo(before - required, 2);
-    const claims = [
-      {
-        tileId: candidate.id,
-        price: claim.price,
+    const claims = claim.purchases.map(
+      ({ tileId, price, connectionMinute }, i) => ({
+        tileId,
+        price,
         minute: game.date.minute,
-        ...(buildingStartingGrid && { setup: true }),
-      },
-    ];
+        ...(buildingStartingGrid
+          ? { setup: true }
+          : i > 0
+            ? { connectionMinute }
+            : {}),
+      }),
+    );
+    expect(claims).toHaveLength(3);
+    expect(built.facilities[0].yearsToBuildLeft).toBeCloseTo(
+      buildingStartingGrid ? 0 : facility.yearsToBuild + claim.buildMonths / 12,
+    );
     expect(built.multiplayer!.territorial!.claims).toEqual(claims);
     expect(
       roomView(world, "1").game!.multiplayer!.tileOwners![candidate.id]?.seat,
@@ -1890,8 +1900,8 @@ test("a host orders competing claims and charges only the winning company", () =
   const second = roomView(world, "1").game!;
   const candidate = board.find(
     (tile) =>
-      multiplayerClaimQuote(first, tile.id) &&
-      multiplayerClaimQuote(second, tile.id),
+      multiplayerClaimQuote(first, tile.id)?.purchases.length === 1 &&
+      multiplayerClaimQuote(second, tile.id)?.purchases.length === 1,
   )!;
   expect(candidate).toBeDefined();
   const quotes = [first, second].map((grid) =>
@@ -2087,6 +2097,39 @@ test("automatic territorial interties resume only as zero-cost completed links",
   expect(() => hydrateWorld(checkpoint)).toThrow(/invalid grids/i);
 });
 
+test("resume rejects a default connection that finishes before its only parent", () => {
+  const world = createWorld(
+    {
+      ...COOP_TEST_SPEC,
+      territorialVersion: 3,
+      buildStartingGrid: false,
+      customScenario: {
+        ...COOP_TEST_SPEC.customScenario!,
+        seed: 1,
+        startingYear: 2020,
+        cash: 10e9,
+      },
+    },
+    coopSeats(2),
+    "board",
+    "epoch",
+  );
+  claim(world, "0", "frontier:1:-6");
+  claim(world, "0", "frontier:2:-7");
+  // This neighboring order can build in parallel via the first tower.
+  claim(world, "0", "frontier:0:-6");
+  const saved = save(world);
+  const [first, parent, child, parallel] =
+    saved.grids[0].multiplayer!.territorial!.claims;
+  expect(first.tileId).toBe("frontier:0:-5");
+  expect(parent.connectionMinute).toBeDefined();
+  expect(child.connectionMinute).toBe(parent.connectionMinute);
+  expect(parallel.connectionMinute).toBeUndefined();
+  expect(() => hydrateWorld(save(world))).not.toThrow();
+  delete child.connectionMinute;
+  expect(() => hydrateWorld(saved)).toThrow();
+});
+
 test("Intern connects instantly in setup and takes one month after Ready at the same minute", () => {
   let world = createWorld(
     {
@@ -2104,8 +2147,9 @@ test("Intern connects instantly in setup and takes one month after Ready at the 
   world = hydrateWorld(save(world));
   const setup = roomView(world, "0").game!;
   expect(setup.multiplayer!.peers![0].connected).toBe(true);
-  const id = multiplayerTerritoryViews(setup).find((view) => view.connectable)!
-    .tile.id;
+  const id = multiplayerTerritoryViews(setup).find(
+    (view) => view.route?.tileIds.length === 1,
+  )!.tile.id;
   const before = multiplayerClaimQuote(setup, id)!;
   expect(before.buildMonths).toBe(0);
   for (const seat of world.seats)

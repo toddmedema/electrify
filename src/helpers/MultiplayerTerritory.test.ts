@@ -9,24 +9,29 @@ import {
 } from "../data/MultiplayerRegions";
 import reducer, { gameSlice } from "../reducers/Game";
 import { acquireTile } from "../reducers/GameActions";
-import { LOCATIONS } from "../Constants";
+import { LOCATIONS, TICK_MINUTES } from "../Constants";
 import { getScenario } from "../data/Scenarios";
 import { getBuildFacilityQuote } from "../data/Facilities";
 import { frontierCoordinates, frontierTerritoryId } from "../data/Territories";
 import { getSimLocation, loadSimData } from "../testing/SimData";
 import { COOP_TEST_SPEC, coopSeats } from "../testing/MultiplayerFixtures";
-import { applyCommand, createWorld } from "../multiplayer/World";
+import { applyCommand, createWorld, stepWorld } from "../multiplayer/World";
+import type { Command } from "../multiplayer/Types";
 import type { FrontierTerritoryId, GameType } from "../Types";
+import { facilityConstructionReview } from "./FacilityConstructionReview";
 import { currentCash } from "./GameSelectors";
+import { claimConnectionMinute } from "./TerritoryConnections";
 import { HEX_NEIGHBORS } from "./HexNeighbors";
 import {
   createMultiplayerTerritory,
   multiplayerBorderConnection,
   multiplayerBuildAvailability,
   multiplayerClaimQuote,
+  multiplayerClaimQuotes,
   multiplayerOwnedTileIds,
   multiplayerTerritoryClaimable,
   multiplayerTerritoryTiles,
+  validClaimStep,
 } from "./MultiplayerTerritory";
 import { tileFitsFacility } from "./TerritoryTiles";
 
@@ -239,6 +244,17 @@ test("the reducer debits verified adjacent claims and enforces occupancy for rea
     game,
   );
 
+  const remote = allTiles
+    .map(({ id }) => multiplayerClaimQuote(game, id))
+    .find((q) => q?.purchases.length === 3)!;
+  const interrupted = {
+    ...game,
+    multiplayer: {
+      ...game.multiplayer!,
+      tileOwners: { [remote.purchases[1].tileId]: { seat: "1", name: "Peer" } },
+    },
+  };
+  expect(reducer(interrupted, acquireTile(remote))).toBe(interrupted);
   const claimed = reducer(game, acquireTile(eligible));
   expect(currentCash(claimed)).toBe(currentCash(game) - eligible.price);
   expect(multiplayerOwnedTileIds(claimed)).toContain(eligible.tileId);
@@ -263,7 +279,103 @@ test("the reducer debits verified adjacent claims and enforces occupancy for rea
     name: "Solar",
     peakW: project.peakW,
   });
+  const plant = built.facilities.find((f) => f.tileId === eligible.tileId)!;
+  expect(plant.yearsToBuildLeft).toBeCloseTo(
+    quote.yearsToBuild + eligible.buildMonths / 12,
+  );
   expect(reducer(built, build)).toBe(built);
+});
+
+test("the host accepts a reviewed build a few ticks after its tile began connecting", () => {
+  const world = createWorld(
+    { ...COOP_TEST_SPEC, territorialVersion: 1 },
+    coopSeats(2),
+    "review",
+    "opening",
+  );
+  const sequences = world.seats.map(() => 0);
+  const send = (seat: number, command: Command) =>
+    applyCommand(world, world.seats[seat].id, {
+      matchId: world.matchId,
+      epoch: world.epoch,
+      sequence: ++sequences[seat],
+      command,
+    });
+  world.seats.forEach((_seat, i) => send(i, { kind: "ready" }));
+  world.seats.forEach((_seat, i) => send(i, { kind: "speed", speed: "FAST" }));
+  const project = { name: "Solar", fuel: "Sun", peakW: 1e6 } as const;
+  const claim = multiplayerClaimQuotes(world.grids[0]).find(({ tileId }) =>
+    tileFitsFacility(
+      multiplayerTerritoryTiles(world.grids[0]).find(
+        ({ id }) => id === tileId,
+      )!,
+      project,
+    ),
+  )!;
+  expect(
+    send(0, { kind: "action", name: "acquireTile", payload: claim }),
+  ).toBeUndefined();
+  const reviewed = world.grids[0];
+  const facility = getBuildFacilityQuote(
+    reviewed,
+    project,
+    undefined,
+    claim.tileId,
+  )!;
+  const reviewKey = facilityConstructionReview(
+    reviewed,
+    facility,
+    false,
+    claim.tileId,
+  ).key;
+  const reviewedMinute = reviewed.date.minute;
+  stepWorld(world);
+  stepWorld(world);
+  expect(world.grids[0].date.minute).toBeGreaterThan(reviewedMinute);
+  expect(
+    send(0, {
+      kind: "action",
+      name: "buildFacility",
+      payload: {
+        facility,
+        financed: false,
+        tileId: claim.tileId,
+        reviewKey,
+      },
+    }),
+  ).toBeUndefined();
+});
+
+test("rejects a saved claim that connects sooner than a new tower could", () => {
+  const game = createMultiplayerTerritory(initial, 0, 2, 2);
+  const quote = multiplayerClaimQuotes(game).find(
+    ({ purchases }) => purchases.length === 2,
+  )!;
+  const claimed = reducer(game, acquireTile(quote));
+  const [first, second] = claimed.multiplayer!.territorial!.claims;
+  // The parent is mid-build when the next tile is bought a tick later.
+  const later = {
+    tileId: second.tileId,
+    price: second.price,
+    minute: first.minute + TICK_MINUTES,
+  };
+  const parentOnly = {
+    ...claimed,
+    multiplayer: {
+      ...claimed.multiplayer!,
+      territorial: {
+        ...claimed.multiplayer!.territorial!,
+        claims: [first],
+      },
+    },
+  };
+  expect(validClaimStep(parentOnly, later)).toBe(true);
+  expect(
+    validClaimStep(parentOnly, {
+      ...later,
+      connectionMinute: claimConnectionMinute(first, game.difficulty),
+    }),
+  ).toBe(false);
 });
 
 function californiaSharedTiles() {

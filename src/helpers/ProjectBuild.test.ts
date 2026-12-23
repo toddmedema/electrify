@@ -7,6 +7,7 @@ import { GENERATORS, getBuildFacilityQuote, STORAGE } from "../data/Facilities";
 import { generatorMaxPeakW, storageMaxPeakWh } from "../data/FacilityCapacity";
 import { getHydroAvailability } from "../data/HydroSites";
 import {
+  projectBuildMonths,
   projectReview,
   projectSiteQuote,
   projectCatalogue,
@@ -18,6 +19,7 @@ import { regionalConnectionQuotes } from "./RegionalConnections";
 import cloneDeep from "lodash.clonedeep";
 import gameReducer, { buildFacility, tickState } from "../reducers/Game";
 import { getDateFromMinute } from "./DateTime";
+import { formatBuildMonths } from "./Format";
 import { validUtilityExpansion } from "./ExpansionValidation";
 import { TICKS_PER_YEAR, TICK_MINUTES } from "../Constants";
 import { parseSave, serializeSave } from "../SaveGame";
@@ -112,6 +114,7 @@ it("validates the exact named dam selected on a surveyed water tile", () => {
   ).toBe(game);
   const order = {
     ...mappedOrder,
+    connectionQuoteKey: mapped.connection?.quoteKey,
     reviewKey: projectReview(game, mapped, false).buildKey,
   };
   expect(
@@ -122,7 +125,7 @@ it("validates the exact named dam selected on a surveyed water tile", () => {
     accepted.facilities.find((facility) => facility.tileId === tileId),
   ).toMatchObject({ hydroSiteId: "austin-us" });
   expect(currentTick(accepted)!.cash).toBeCloseTo(
-    currentTick(game)!.cash - mapped.facility.buildCost,
+    currentTick(game)!.cash - mapped.facility.buildCost - mapped.connectionCost,
     2,
   );
   expect(gameReducer(accepted, buildFacility(order))).toBe(accepted);
@@ -257,6 +260,18 @@ it("reviews the canonical project loan and invalidates changed review details", 
   expect(projectReview(game, quote, true, 100).key).not.toBe(review.key);
 });
 
+it("rounds a map site's build time like the catalogue does", () => {
+  const game = createGame({ scenarioId: 116, seed: 188 });
+  currentTick(game)!.cash = 1e9;
+  const project = { name: "Solar", fuel: "Sun", peakW: 10e6 } as const;
+  const site = [
+    ...projectMapSites(game, project, regionalMapViews(game)).values(),
+  ].find(({ connection }) => !connection)!;
+  // 9.4 months of work: the catalogue card reads 9, so the map must too.
+  expect(formatBuildMonths(site.facility.yearsToBuild)).toBe("9 mo");
+  expect(projectBuildMonths(game, site)).toBe(9);
+});
+
 it("shows the actual reducer completion month for fractional-month construction", () => {
   const { game, project } = fixture();
   game.difficulty = "Manager";
@@ -300,7 +315,7 @@ it.each([
   ["Facility", 20e6, false],
   ["Connection", 10e3, true],
 ] as const)(
-  "%s finishes last when both jobs start together",
+  "adds connection time when the longer job is %s",
   (last, peakW, financed) => {
     const game = createGame({
       scenarioId: 116,
@@ -340,7 +355,7 @@ it.each([
     const lineFinishesLast = last === "Connection";
     expect(connects > facilityOnly.online.minute).toBe(lineFinishesLast);
     expect(review.online.minute).toBe(
-      Math.max(connects, facilityOnly.online.minute),
+      connects - game.date.minute + facilityOnly.online.minute,
     );
     const order = {
       facility: quote.facility,
@@ -372,7 +387,8 @@ it.each([
     )!;
     expect(started).toMatchObject({
       minuteCreated: game.date.minute,
-      yearsToBuildLeft: quote.facility.yearsToBuild,
+      yearsToBuildLeft:
+        quote.facility.yearsToBuild + quote.connection.buildMonths / 12,
     });
     expect(started.loanAmountTotal).toBe(review.terms.loanAmount);
     expect(started.loanMonthlyPayment).toBe(review.terms.monthlyPayment);
@@ -402,14 +418,12 @@ it.each([
     expect(savedBeforeConnection).not.toBeNull();
     expect(
       plant.constructionKgco2eEmitted === plant.constructionKgco2eTotal,
-    ).toBe(lineFinishesLast);
+    ).toBe(false);
     tickState(state);
-    expect(plant.minuteOperational).toBe(
-      lineFinishesLast ? connects : undefined,
-    );
+    expect(plant.minuteOperational).toBeUndefined();
     while (
       plant.yearsToBuildLeft > 0 &&
-      state.date.minute <= facilityOnly.online.minute
+      state.date.minute <= review.online.minute
     )
       tickState(state);
     const opening = getDateFromMinute(
@@ -421,9 +435,7 @@ it.each([
       year: review.online.year,
     });
     expect(plant.yearsToBuildLeft).toBe(0);
-    expect(plant.minuteOperational).toBeLessThan(
-      facilityOnly.online.minute + (connects - game.date.minute),
-    );
+    expect(plant.minuteOperational).toBeLessThanOrEqual(review.online.minute);
   },
 );
 

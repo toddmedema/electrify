@@ -22,6 +22,7 @@ import {
   type TerritoryTileView,
 } from "../../helpers/TerritoryMapState";
 import {
+  formatConnectionDuration,
   tileConnectionLabel,
   tileConnectionProgress,
 } from "../../helpers/TerritoryConnections";
@@ -29,6 +30,7 @@ import { cityGrowthAt, type CityGrowthSector } from "../../helpers/CityDemand";
 import {
   type ProjectSelection,
   type ReadyProjectSite,
+  projectBuildMonths,
   projectSiteCapitalCost,
 } from "../../helpers/ProjectBuild";
 import {
@@ -417,7 +419,6 @@ export default function TerritoryHexMap({
       tile: view.tile,
       offMapRiverEdge: view.offMapRiverEdge,
       ownerKey: view.ownerKey,
-      wireOwner: view.damService ? "you" : view.ownerKey,
       utilityId: view.utilityId,
       developed: view.developed,
       submerged: needsSubmergedCable(view),
@@ -426,7 +427,6 @@ export default function TerritoryHexMap({
       sameTile(a.tile, b.tile) &&
       a.offMapRiverEdge === b.offMapRiverEdge &&
       a.ownerKey === b.ownerKey &&
-      a.wireOwner === b.wireOwner &&
       a.utilityId === b.utilityId &&
       a.developed === b.developed &&
       a.submerged === b.submerged,
@@ -1412,7 +1412,7 @@ export default function TerritoryHexMap({
           id: territoryMapTileKey(tile),
         })),
         (tile) => !!index.get(tile.id)?.developed,
-        (a, b) => index.get(a.id)?.wireOwner === index.get(b.id)?.wireOwner,
+        (a, b) => index.get(a.id)?.ownerKey === index.get(b.id)?.ownerKey,
         (tile) => !!index.get(tile.id)?.submerged,
       ),
       ...activeInterties,
@@ -1421,6 +1421,19 @@ export default function TerritoryHexMap({
   const selectedTile = React.useMemo(
     () => tiles.find((tile) => territoryMapTileKey(tile) === activeSelected),
     [tiles, activeSelected],
+  );
+  const selectedRoute =
+    activeSelected &&
+    (!showingProjectSites || projectSites?.get(activeSelected)?.connection)
+      ? byKey.get(activeSelected)?.route
+      : undefined;
+  const routeTiles = React.useMemo(
+    () =>
+      selectedRoute?.tileIds.slice(0, -1).flatMap((id) => {
+        const tile = byKey.get(id)?.tile;
+        return tile ? [tile] : [];
+      }),
+    [byKey, selectedRoute],
   );
   const highlightedView = React.useMemo(
     () =>
@@ -1955,6 +1968,7 @@ export default function TerritoryHexMap({
                 peerColors={peerColors}
                 competitorIds={competitorIds}
                 selectedTile={selectedTile}
+                routeTiles={routeTiles}
                 highlightedTile={
                   highlightedView &&
                   highlightedView.tile.id !== selectedTile?.id
@@ -2136,8 +2150,15 @@ export default function TerritoryHexMap({
               (project && projectSite
                 ? projectPlacementNote(tile, project, placementCatalogue)
                 : undefined);
+            // Nothing waits in the starting grid, so there is no total to state.
+            const months = projectSite?.connection
+              ? projectBuildMonths(game, projectSite)
+              : 0;
+            const totalWait = months
+              ? ` · ${formatConnectionDuration(months)} total`
+              : "";
             const projectLabel = projectSite
-              ? `${siteNote ? `${siteNote} · ` : ""}Total project cost ${projectPrice} · ${projectSite.connection ? "Connection included" : !territorial ? "Available site" : "Already connected"}${outputModifier ? ` · ${outputModifier} estimated output vs flat terrain` : ""}`
+              ? `${siteNote ? `${siteNote} · ` : ""}Total project cost ${projectPrice} · ${projectSite.connection ? `Connection included · ${projectSite.connection.purchases.length === 1 ? "1 tile" : projectSite.connection.purchases.length + " tiles"}${totalWait}` : !territorial ? "Available site" : "Already connected"}${outputModifier ? ` · ${outputModifier} estimated output vs flat terrain` : ""}`
               : undefined;
             const growth = tile.city && cityGrowth.get(tile.territoryId);
             const terrainAndStatus = [

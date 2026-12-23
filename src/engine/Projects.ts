@@ -28,7 +28,10 @@ import type { TerritoryId } from "../Types";
 import { currencyForLocation } from "../helpers/Currency";
 import { getLegacyBuildBounds } from "../data/LegacyEra";
 import { gasHeatRate } from "../data/GasPlantVintages";
-import { facilityConstructionReview } from "../helpers/FacilityConstructionReview";
+import {
+  facilityConstructionReview,
+  facilityBuildYears,
+} from "../helpers/FacilityConstructionReview";
 import { isLegacyCampaignScenario } from "../data/LegacyCampaign";
 import { acquisitionMarketFor } from "../helpers/UtilityMarket";
 import { coalRepowerInProgress } from "../helpers/CoalRepower";
@@ -126,7 +129,7 @@ export function applyBuildFacility(
   const territorial = state.multiplayer?.territorial;
   const regionalTileId =
     payload.tileId !== undefined && !territorial ? payload.tileId : undefined;
-  const connection =
+  let connection =
     regionalTileId !== undefined && payload.connectionQuoteKey !== undefined
       ? regionalConnectionQuote(state, regionalTileId)
       : undefined;
@@ -217,6 +220,21 @@ export function applyBuildFacility(
     )?.id;
     if (tileId === undefined) return false;
   }
+  // Direct catalogue and simulation orders also pay for the route. A reviewed
+  // order must carry the exact route the player approved.
+  if (
+    hydro &&
+    isSoloRegionalGame(state) &&
+    tileId !== undefined &&
+    !connection
+  ) {
+    const view = regionalMapViews(state).find((v) => v.tile.id === tileId);
+    if (!view?.owned) {
+      if (payload.reviewKey !== undefined) return false;
+      connection = regionalConnectionQuote(state, tileId);
+      if (!connection) return false;
+    }
+  }
   const built = hydroSiteId ? { ...requested, hydroSiteId } : requested;
   const now = getTimeFromTimeline(state.date.minute, state.timeline);
   const { amountDue } = purchaseTerms(
@@ -244,8 +262,11 @@ export function applyBuildFacility(
     return false;
   }
   if (connection) {
-    if (!regionalSite) return false;
-    const tile = regionalSite;
+    const tile =
+      regionalSite ??
+      (tileId &&
+        regionalProjectSite(regionalMapViews(state), requested, tileId, true));
+    if (!tile) return false;
     const review = projectReview(
       state,
       {
@@ -255,7 +276,11 @@ export function applyBuildFacility(
       },
       payload.financed,
     );
-    if (payload.reviewKey !== review.buildKey) return false;
+    if (
+      payload.connectionQuoteKey !== undefined &&
+      payload.reviewKey !== review.buildKey
+    )
+      return false;
     if (
       !purchaseRegionalConnection(state, {
         tileId: connection.tileId,
@@ -279,7 +304,9 @@ export function applyBuildFacility(
   const instant = state.multiplayer?.buildingStartingGrid === true;
   if (claim && territorial) {
     now.cash -= claim.price;
-    territorial.claims.push(multiplayerClaimReceipt(state, claim));
+    territorial.claims.push(
+      ...claim.purchases.map((step) => multiplayerClaimReceipt(state, step)),
+    );
   }
   logGameEvent(
     state,
@@ -290,10 +317,19 @@ export function applyBuildFacility(
       actionTarget: { card: "FACILITIES", view: "FLEET" },
     },
   );
-  state = buildFacilityHelper(state, built, {
-    financed: payload.financed,
-    instant,
-  });
+  state = buildFacilityHelper(
+    state,
+    {
+      ...built,
+      yearsToBuild: instant
+        ? built.yearsToBuild
+        : facilityBuildYears(state, built, tileId),
+    },
+    {
+      financed: payload.financed,
+      instant,
+    },
+  );
   const added = state.facilities.find(({ id }) => !existingIds.has(id));
   if (!added) return false;
   if (tileId !== undefined) added.tileId = tileId;

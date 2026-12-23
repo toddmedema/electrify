@@ -46,7 +46,7 @@ import {
 } from "../../Types";
 import { LEGACY_SCENARIOS } from "../../data/LegacyCampaign";
 import {
-  multiplayerAdjacentClaimQuotes,
+  multiplayerClaimQuotes,
   multiplayerHydroAvailability,
   withMultiplayerProjectClaims,
 } from "../../helpers/MultiplayerTerritory";
@@ -69,7 +69,7 @@ const buildOption = (name: string) =>
 
 function coopHydro(game: ReturnType<typeof coopSites>) {
   return multiplayerHydroAvailability(
-    withMultiplayerProjectClaims(game, multiplayerAdjacentClaimQuotes(game)),
+    withMultiplayerProjectClaims(game, multiplayerClaimQuotes(game)),
     1e6,
   );
 }
@@ -209,7 +209,9 @@ it("keeps the Biomass limit separate from the available Hydro sites", () => {
     coopHydro(game)
       .remaining.map(({ maxPeakW }) => maxPeakW)
       .sort((a, b) => a - b),
-  ).toEqual([30e6, 40e6]);
+  ).toEqual([
+    10e6, 10e6, 20e6, 30e6, 40e6, 70e6, 70e6, 200e6, 200e6, 200e6, 300e6,
+  ]);
   const onPickSite = jest.fn();
   render(
     <BuildGenerators
