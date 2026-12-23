@@ -2069,6 +2069,62 @@ const sceneryWater = (game: GameType, terrain: "lake" | "river") =>
       tile.terrain === terrain,
   )!;
 
+it("brings an off-screen project site into view without moving a chosen one", () => {
+  // A short map, so the two farthest dams cannot share the screen.
+  jest.spyOn(HTMLElement.prototype, "clientHeight", "get").mockReturnValue(600);
+  const opening = createGame({ scenarioId: 117, seed: 123 });
+  const game = { ...opening, date: { ...opening.date, year: 1942 } };
+  const views = regionalMapViews(game);
+  const store = configureStore({ reducer: { game: () => game } });
+  const surface = (project?: ProjectSelection, selected?: TerritoryTileId) => (
+    <Provider store={store}>
+      <TerritoryTilePurchasesProvider game={game}>
+        <TerritoryHexMap
+          game={game}
+          views={views}
+          project={project}
+          projectPlanning={!!project}
+          projectSites={project && projectMapSites(game, project, views)}
+          selected={selected}
+          onSelect={jest.fn()}
+        />
+      </TerritoryTilePurchasesProvider>
+    </Provider>
+  );
+  const { rerender } = render(surface());
+  const viewport = screen.getByRole("region", { name: "Regional map" });
+  // eslint-disable-next-line testing-library/no-node-access
+  const stage = viewport.querySelector<HTMLElement>(".territoryMapStage")!;
+  const camera = () => stage.style.transform;
+  const opened = camera();
+
+  // Coal can use land beside the city, which is already on screen.
+  rerender(surface({ name: "Coal", fuel: "Coal", peakW: 1e6 }));
+  expect(camera()).toBe(opened);
+  rerender(surface());
+
+  // Every dam is at least 13 hexes away. The nearest to hold 1MW is Upper River.
+  const hydro = { name: "Hydro", fuel: "Hydro", peakW: 1e6 } as const;
+  rerender(surface(hydro));
+  const dam = "frontier:16:-11";
+  // eslint-disable-next-line testing-library/no-node-access
+  const site = stage.querySelector<HTMLButtonElement>(
+    `[data-map-target="${dam}"][data-project-site]`,
+  )!;
+  expect(site).toBeInTheDocument();
+  const center = tileCenter(site, stage);
+  expect(center.x).toBeGreaterThan(0);
+  expect(center.x).toBeLessThan(viewport.clientWidth);
+  expect(center.y).toBeGreaterThan(0);
+  expect(center.y).toBeLessThan(viewport.clientHeight);
+
+  // Resizing past the chosen dam's limit leaves the camera on it.
+  rerender(surface(hydro, dam));
+  const chosen = camera();
+  rerender(surface({ ...hydro, peakW: 100e6 }, dam));
+  expect(camera()).toBe(chosen);
+});
+
 it("offers Hydro crossing connections only when the river can be claimed", () => {
   const game = createGame({ scenarioId: 116, seed: 188 });
   const views = regionalMapViews(game);

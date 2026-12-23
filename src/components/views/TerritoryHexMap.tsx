@@ -221,10 +221,11 @@ export interface MapTileMenuTarget {
   left: number;
 }
 
-function uncoveredMapCenterShift(viewport: HTMLElement | null, scale: number) {
-  if (!viewport || scale <= 0) return { x: 0, y: 0 };
+/** The largest part of the map no panel covers: its offset from the map center and its size. */
+function uncoveredMapArea(viewport: HTMLElement | null, scale: number) {
+  if (!viewport || scale <= 0) return undefined;
   const map = viewport.getBoundingClientRect();
-  if (map.width <= 0 || map.height <= 0) return { x: 0, y: 0 };
+  if (map.width <= 0 || map.height <= 0) return undefined;
   type Region = Pick<DOMRect, "left" | "right" | "top" | "bottom">;
   let free: Region[] = [map];
   const panels = viewport
@@ -263,7 +264,14 @@ function uncoveredMapCenterShift(viewport: HTMLElement | null, scale: number) {
   return {
     x: ((left + right) / 2 - (map.left + map.right) / 2) / scale,
     y: ((top + bottom) / 2 - (map.top + map.bottom) / 2) / scale,
+    width: (right - left) / scale,
+    height: (bottom - top) / scale,
   };
+}
+
+function uncoveredMapCenterShift(viewport: HTMLElement | null, scale: number) {
+  const area = uncoveredMapArea(viewport, scale);
+  return { x: area?.x ?? 0, y: area?.y ?? 0 };
 }
 
 interface Props {
@@ -915,6 +923,63 @@ export default function TerritoryHexMap({
     byKey,
     views,
     setCamera,
+  ]);
+  // A project can fit only land far from the company, such as a dam upriver. When the player
+  // picks or resizes one and no highlighted site is in view, bring the nearest into view.
+  const offered = projectSites?.values().next().value?.facility;
+  const offeredProject =
+    offered && `${offered.name}|${offered.peakW}|${offered.peakWh}`;
+  const revealed = React.useRef<{
+    project: string;
+    sites: NonNullable<typeof projectSites>;
+  }>();
+  React.useLayoutEffect(() => {
+    if (!offeredProject || !projectSites) {
+      revealed.current = undefined;
+      return;
+    }
+    const previous = revealed.current;
+    if (!size.width || !size.height || previous?.project === offeredProject)
+      return;
+    revealed.current = { project: offeredProject, sites: projectSites };
+    // Lessons frame their own taught site. A resize keeps a site the player chose.
+    if (guidedSite || (selected && previous?.sites.has(selected))) return;
+    const pose = camera.getSnapshot();
+    const poseScale = baseScale * pose.zoom;
+    const area = uncoveredMapArea(viewport.current, poseScale) ?? {
+      x: 0,
+      y: 0,
+      width: size.width / poseScale,
+      height: size.height / poseScale,
+    };
+    const center = { x: pose.x + area.x, y: pose.y + area.y };
+    const points = [...projectSites.values()].map(({ tile }) =>
+      hexCenter(tile),
+    );
+    if (
+      points.some(
+        (point) =>
+          Math.abs(point.x - center.x) < area.width / 2 &&
+          Math.abs(point.y - center.y) < area.height / 2,
+      )
+    )
+      return;
+    const span = (point: MapPoint) =>
+      Math.hypot(point.x - center.x, point.y - center.y);
+    const nearest = points.reduce((best, point) =>
+      span(point) < span(best) ? point : best,
+    );
+    setCamera({ x: nearest.x - area.x, y: nearest.y - area.y });
+  }, [
+    baseScale,
+    camera,
+    guidedSite,
+    offeredProject,
+    projectSites,
+    selected,
+    setCamera,
+    size.height,
+    size.width,
   ]);
   const narrowMap = (workspace?.effectiveWidth ?? size.width) <= 740;
   const guidedProjectTile = guidedSite && projectSites?.get(guidedSite)?.tile;
