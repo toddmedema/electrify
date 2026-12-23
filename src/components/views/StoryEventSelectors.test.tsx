@@ -10,6 +10,7 @@ import {
   powerAgreementQuote,
 } from "../../helpers/PowerAgreements";
 import type { GameType, UtilityTargetId } from "../../Types";
+import reducer, { buildTransmissionLine } from "../../reducers/Game";
 import { modScenario } from "../../mods/ModScenario";
 import type { ModPackage } from "../../mods/ModSchema";
 
@@ -336,4 +337,32 @@ test("refreshes replacement start and expiry announcements when an agreement is 
     ),
   ).toEqual([]);
   expect(upcoming(game)).toEqual(before);
+});
+
+test("names a regional trade by its supplier, not the company's own grid", () => {
+  const built = reducer(
+    createGame({ scenarioId: 100, seed: 61 }),
+    buildTransmissionLine({
+      corridorId: "california-north",
+      financed: false,
+    }),
+  );
+  const line = { ...built.transmission!.lines[0], yearsToBuildLeft: 0 };
+  const signed = {
+    ...built,
+    date: getDateFromMinute(18 * MINUTES_PER_MONTH, built.startingYear),
+    transmission: { ...built.transmission!, lines: [line] },
+  };
+  const quote = powerAgreementQuote(signed, "regional:california-north:firm")!;
+  expect(
+    acceptAgreement(signed, { blockId: quote.id, quoteKey: quote.quoteKey }),
+  ).toBe(true);
+  expect(
+    selectUpcomingStoryEvents({ game: signed } as AppStateType)
+      .filter((event) => event.key.startsWith("utility:agreement:"))
+      .map((event) => event.title),
+  ).toEqual([
+    "Pacific Northwest: Firm supply begins",
+    "Pacific Northwest: Firm supply ends",
+  ]);
 });

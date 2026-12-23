@@ -116,10 +116,14 @@ function upcomingUtilityEvents(game: GameType): UpcomingStoryEventType[] {
         ["end", source.endMinute],
       ] as const) {
         if (startsMinute <= game.date.minute) continue;
+        // A regional trade's name already leads with its supplier.
+        const holder = source.product
+          ? ""
+          : `${marketUtility(market, id)?.name}: `;
         events.push({
           key: `utility:agreement:${source.id}:${phase}`,
           ...dated(startsMinute),
-          title: `${marketUtility(market, id)?.name}: ${source.name} ${phase === "start" ? "begins" : "ends"}`,
+          title: `${holder}${source.name} ${phase === "start" ? "begins" : "ends"}`,
           message:
             phase === "start"
               ? `Your signed trade will start delivering up to ${formatWatts(source.nominalW * source.deliverability)}.`
