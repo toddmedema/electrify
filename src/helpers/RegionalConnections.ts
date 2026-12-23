@@ -62,8 +62,8 @@ export function regionalConnectionQuotes(
   const towerMinute = game.date.minute + duration;
   // When each owned hex's route is live: wired land now, a tower under construction later.
   const liveAt = new Map<string, number>();
-  for (const { tile, owned, connection } of views)
-    if (owned)
+  for (const { tile, owned, connection, damService } of views)
+    if (owned && !damService)
       liveAt.set(
         `${tile.q},${tile.r}`,
         connection?.connectionMinute ?? game.date.minute,

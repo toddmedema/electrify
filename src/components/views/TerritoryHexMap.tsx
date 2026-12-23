@@ -417,6 +417,7 @@ export default function TerritoryHexMap({
       tile: view.tile,
       offMapRiverEdge: view.offMapRiverEdge,
       ownerKey: view.ownerKey,
+      wireOwner: view.damService ? "you" : view.ownerKey,
       utilityId: view.utilityId,
       developed: view.developed,
       submerged: needsSubmergedCable(view),
@@ -425,6 +426,7 @@ export default function TerritoryHexMap({
       sameTile(a.tile, b.tile) &&
       a.offMapRiverEdge === b.offMapRiverEdge &&
       a.ownerKey === b.ownerKey &&
+      a.wireOwner === b.wireOwner &&
       a.utilityId === b.utilityId &&
       a.developed === b.developed &&
       a.submerged === b.submerged,
@@ -1410,7 +1412,7 @@ export default function TerritoryHexMap({
           id: territoryMapTileKey(tile),
         })),
         (tile) => !!index.get(tile.id)?.developed,
-        (a, b) => index.get(a.id)?.ownerKey === index.get(b.id)?.ownerKey,
+        (a, b) => index.get(a.id)?.wireOwner === index.get(b.id)?.wireOwner,
         (tile) => !!index.get(tile.id)?.submerged,
       ),
       ...activeInterties,

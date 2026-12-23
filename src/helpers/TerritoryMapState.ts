@@ -65,6 +65,8 @@ export interface TerritoryTileView {
   ownerName: string;
   owned: boolean;
   developed: boolean;
+  /** A dedicated dam line can cross unowned ground without extending service to it. */
+  damService?: true;
   connection?: TileConnection;
   facility?: TileFacilityView;
   operatingFacility?: FacilityOperatingType;

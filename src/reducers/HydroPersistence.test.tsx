@@ -183,8 +183,10 @@ it.each(["paid", "commissioned"])(
     if (phase === "commissioned") {
       dam.yearsToBuildLeft = YEARS_PER_TICK / 2;
       tickState(built);
-      expect(built.commissionedHydroSiteIds).toContain(hydroSiteId);
     }
+    expect(built.commissionedHydroSiteIds.includes(hydroSiteId)).toBe(
+      phase === "commissioned",
+    );
     const save = JSON.parse(JSON.stringify(serializeSave(built)));
     const reopened = parseSave(save)!.game;
     expect(reopened.regionalConnections).toEqual(connected.regionalConnections);
@@ -610,6 +612,19 @@ it("does not give away Solar land when Isabella's construction is canceled", () 
   )!.game;
   expect(reopened.facilities.some((f) => f.tileId === parcel)).toBe(false);
   expect(currentTick(reopened)!.cash).toBeCloseTo(currentTick(game)!.cash, 2);
+  const route = regionalMapViews(built);
+  expect(route.find((v) => v.tile.id === tileId)).toMatchObject({
+    damService: true,
+    owned: true,
+    developed: true,
+    operatingFacility: { id: dam.id },
+  });
+  expect(route.find((v) => v.tile.id === parcel)).toMatchObject({
+    damService: true,
+    owned: false,
+    developed: true,
+    buildSite: false,
+  });
 });
 
 it("keeps all 15 LA dam links separate from paid land through construction, cancellation and sale", () => {

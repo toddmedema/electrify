@@ -883,14 +883,17 @@ function layoutFor(
   const clearForLine = (cell: Cell) =>
     !competitorSites.has(tileId(cell)) && !besideCompetitor.has(tileId(cell));
   /** The shortest line to company land that stays clear of every competitor. */
-  const lineAround = (from: Cell) => {
+  const lineAround = (
+    from: Cell,
+    network: ReadonlySet<FrontierTerritoryId>,
+  ) => {
     const previous = new Map<Cell, Cell | undefined>([[from, undefined]]);
     for (const [cell] of previous) {
       for (const id of neighborIds(cell)) {
         const next = cells.get(id);
         if (!next || previous.has(next) || !clearForLine(next)) continue;
         previous.set(next, cell);
-        if (!developed.has(id)) continue;
+        if (!network.has(id)) continue;
         const line: Cell[] = [];
         for (let at: Cell | undefined = cell; at; at = previous.get(at))
           line.push(at);
@@ -899,10 +902,10 @@ function layoutFor(
     }
     return undefined;
   };
-  const connectToCity = (cell: Cell) => {
+  const connectToCity = (cell: Cell, network = developed) => {
     let current = cell;
-    while (!developed.has(tileId(current))) {
-      developed.add(tileId(current));
+    while (!network.has(tileId(current))) {
+      network.add(tileId(current));
       const { q, r } = current;
       const distanceFromCity = hexRadius(current);
       const inward = HEX_NEIGHBORS.flatMap(([dq, dr]) => {
@@ -913,23 +916,31 @@ function layoutFor(
       });
       // Wires route around a competitor's town and plants where they can.
       const open = inward.filter(clearForLine);
-      const detour = open.length ? undefined : lineAround(current);
+      const detour = open.length ? undefined : lineAround(current, network);
       if (detour) {
-        for (const step of detour) developed.add(tileId(step));
+        for (const step of detour) network.add(tileId(step));
         return;
       }
       const next = open.length ? open : inward;
       current =
-        next.find((cell) => developed.has(tileId(cell))) ??
+        next.find((cell) => network.has(tileId(cell))) ??
         next.find(land) ??
         next[0];
     }
   };
   // A plant on a bought tile is already wired by its receipt. Tracing a representative path
   // from it would hand over every tile along the way without paying for them.
-  for (const id of placements.keys())
-    if (!bought.has(id) && !acquiredSites.has(id))
-      connectToCity(cells.get(id)!);
+  const damLines: Cell[] = [];
+  for (const [id, facility] of placements) {
+    if (bought.has(id) || acquiredSites.has(id)) continue;
+    if (
+      namedSiting &&
+      isConventionalHydro(facility) &&
+      !operatingAtOpening(game.startingMonth, facility)
+    )
+      damLines.push(cells.get(id)!);
+    else connectToCity(cells.get(id)!);
+  }
 
   // A sold plant leaves a wired parcel. Never reassign another inherited plant to it.
   if (parcel && plant && !inherited && cells.has(parcel)) {
@@ -1247,8 +1258,18 @@ function layoutFor(
       );
     }
   }
+  // Route each dedicated dam line after normal siting. Its wires cross
+  // intervening plots without granting ownership or rerouting the grid.
+  const damService = new Set<FrontierTerritoryId>();
+  if (damLines.length) {
+    const linked = new Set(developed);
+    for (const dam of damLines) connectToCity(dam, linked);
+    for (const id of linked)
+      if (!developed.has(id) && !bought.has(id)) damService.add(id);
+  }
   return {
     tiles: displayTiles,
+    damService,
     offMapRiverEdges,
     developed,
     reserved,
@@ -1408,6 +1429,7 @@ export function regionalMapViews(
     layout: {
       tiles,
       offMapRiverEdges,
+      damService,
       developed,
       reserved,
       reshaped,
@@ -1433,7 +1455,10 @@ export function regionalMapViews(
   const competitorOwned = (id: FrontierTerritoryId) =>
     competitorSites.has(id) && !acquiredSites.has(id);
   const owns = ({ id }: RegionalTile) =>
-    !competitorOwned(id) && (developed.has(id) || receipts.has(id));
+    !competitorOwned(id) &&
+    (developed.has(id) ||
+      receipts.has(id) ||
+      (damService.has(id) && facilityIds.has(id)));
   const fade = territoryFade(tiles.filter(owns));
   const homeUtility = acquisitionMarketFor(game)?.home.id;
   const cityUtility = ({ id, city }: TerritoryTileDefinition) => {
@@ -1489,7 +1514,8 @@ export function regionalMapViews(
       ownerName: owned ? utility : "Regional terrain",
       ownerKey: owned ? "you" : undefined,
       owned,
-      developed: wired,
+      developed: wired || damService.has(tile.id),
+      ...(damService.has(tile.id) ? { damService: true as const } : {}),
       ...cityUtility(tile),
       ...(connection ? { connection } : {}),
       facility,
@@ -1507,7 +1533,9 @@ export function regionalMapViews(
   if (game.multiplayer) return views;
   // Company property, including a tower still going up, can anchor another connection.
   const reached = new Set(
-    views.filter(({ owned }) => owned).map(({ tile }) => tile.id),
+    views
+      .filter(({ owned, damService }) => owned && !damService)
+      .map(({ tile }) => tile.id),
   );
   const offered = views.map((view) => {
     const { tile } = view;
@@ -1702,7 +1730,8 @@ export function bordersCompetitor(
   const wired = new Set(
     views
       .filter(
-        ({ owned, developed, connection }) => owned && developed && !connection,
+        ({ owned, developed, connection, damService }) =>
+          owned && developed && !connection && !damService,
       )
       .map(({ tile }) => tileId(tile)),
   );
