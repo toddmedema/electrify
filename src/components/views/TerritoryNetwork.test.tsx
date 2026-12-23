@@ -78,7 +78,7 @@ import * as multiplayerTerritory from "../../helpers/MultiplayerTerritory";
 let mockProjectLoadFailure = false;
 // The mocked map draws only the first ring of connections, which keeps role
 // queries fast. A test that inspects a farther site names it here.
-let mockFarSite: TerritoryTileId | undefined;
+const mockFarSites = new Set<TerritoryTileId>();
 function setControllerInput() {
   document.documentElement.dataset.controllerInput = "true";
 }
@@ -87,7 +87,7 @@ afterEach(() => {
   delete document.documentElement.dataset.controllerInput;
   registerMultiplayerRuntime(undefined);
   mockProjectLoadFailure = false;
-  mockFarSite = undefined;
+  mockFarSites.clear();
   jest.restoreAllMocks();
 });
 
@@ -190,11 +190,7 @@ jest.mock("./TerritoryHexMap", () => {
               owned ||
               tile.city ||
               route?.tileIds.length === 1 ||
-              tile.id === mockFarSite ||
-              !!tile.hydroSiteId ||
-              tile.terrain === "river" ||
-              tile.terrain === "lake" ||
-              tile.terrain === "ocean" ||
+              mockFarSites.has(tile.id) ||
               mockTerritoryMapTileKey(tile) === props.selected,
           )
           .map(({ tile }) => {
@@ -858,7 +854,7 @@ it("starts construction along the inspected route and keeps building locked", ()
       tile.terrain !== "river" &&
       tile.terrain !== "lake",
   )!.tile;
-  mockFarSite = tile.id;
+  mockFarSites.add(tile.id);
   const quote = regionalConnectionQuote(game, tile.id)!;
   const before = currentTick(game)!.cash;
   const { store } = show(game);
@@ -890,7 +886,7 @@ it("says how many tiles a one-click Connect buys", () => {
   const view = regionalMapViews(game).find(
     ({ tile, route }) => route?.tileIds.length === 3 && !tile.city,
   )!;
-  mockFarSite = view.tile.id;
+  mockFarSites.add(view.tile.id);
   show(game);
   fireEvent.contextMenu(
     screen.getByRole("button", { name: `Inspect ${view.tile.id}` }),
@@ -915,7 +911,7 @@ it("states no wait for a route bought with the starting grid", () => {
       ({ tile, route }) =>
         route?.tileIds.length === 2 && tile.terrain === "plains",
     )!;
-  mockFarSite = view.tile.id;
+  mockFarSites.add(view.tile.id);
   show(game);
   inspect(view.tile.id);
   expect(surface()).toHaveTextContent("2 tiles");
@@ -1242,32 +1238,44 @@ it("focuses the rail for each inspection without stealing focus on Build reopen"
   inspectSite();
 });
 
+// Locate the toolbar controls before computing accessible names. A role
+// search would compute the name of every technology and map button.
+function buildButton() {
+  const build = screen.getByText("Build", { selector: "button" });
+  expect(build).toHaveRole("button");
+  expect(build).toHaveAccessibleName("Build");
+  expect(isInaccessible(build)).toBe(false);
+  return build;
+}
+
+function catalogueButton(name: "Pin Build" | "Close Build") {
+  const button = within(catalogue()).getByLabelText(name);
+  expect(button).toHaveRole("button");
+  expect(button).toHaveAccessibleName(name);
+  expect(isInaccessible(button)).toBe(false);
+  return button;
+}
+
 it("pins the rail across project dismissal and lets a keyboard player unpin it", async () => {
   show(ready(), 1280);
-  await openProjectPlanner(screen.getByRole("button", { name: "Build" }));
-  const pin = within(catalogue()).getByRole("button", { name: "Pin Build" });
+  await openProjectPlanner(buildButton());
+  const pin = catalogueButton("Pin Build");
   pin.focus();
   await userEvent.keyboard("{Enter}");
   expect(pin).toHaveAttribute("aria-pressed", "true");
   expect(localStorage.getItem("buildRailPinned")).toBe("true");
-  fireEvent.click(
-    within(catalogue()).getByRole("button", { name: "Close Build" }),
-  );
+  fireEvent.click(catalogueButton("Close Build"));
   const rail = screen.getByRole("complementary", { name: "Build facilities" });
   expect(rail).toBeVisible();
   expect(within(rail).queryByRole("button", { name: /pin/i })).toBeNull();
-  await openProjectPlanner(screen.getByRole("button", { name: "Build" }));
-  const pinned = within(catalogue()).getByRole("button", {
-    name: "Pin Build",
-    pressed: true,
-  });
+  await openProjectPlanner(buildButton());
+  const pinned = catalogueButton("Pin Build");
+  expect(pinned).toHaveAttribute("aria-pressed", "true");
   pinned.focus();
   await userEvent.keyboard("{Enter}");
-  fireEvent.click(
-    within(catalogue()).getByRole("button", { name: "Close Build" }),
-  );
+  fireEvent.click(catalogueButton("Close Build"));
   expect(rail).not.toBeInTheDocument();
-  expect(screen.getByRole("button", { name: "Build" })).toHaveFocus();
+  expect(buildButton()).toHaveFocus();
   expect(localStorage.getItem("buildRailPinned")).toBe("false");
 });
 
@@ -1277,16 +1285,11 @@ it("uses the contextual desktop rail for Build and owned empty tiles, preselecti
   const rail = () =>
     screen.queryByRole("complementary", { name: "Build facilities" });
   expect(rail()).toBeNull();
-  const build = screen.getByText("Build", { selector: "button" });
-  expect(build).toHaveRole("button");
-  expect(build).toHaveAccessibleName("Build");
-  expect(isInaccessible(build)).toBe(false);
+  const build = buildButton();
   await openProjectPlanner(build);
   expect(catalogue()).toBeVisible();
   expect(rail()).toBeVisible();
-  fireEvent.click(
-    within(catalogue()).getByRole("button", { name: "Close Build" }),
-  );
+  fireEvent.click(catalogueButton("Close Build"));
   expect(rail()).toBeNull();
   const id = freeTile(game).id;
   inspect(id);
@@ -1883,6 +1886,7 @@ it("switches a Hydro review directly to owned water with an inherited dam", asyn
   ).grids[0];
   const water = "frontier:-1:-1";
   const other = "frontier:-3:-3";
+  mockFarSites.add(other);
   const readViews = multiplayerTerritory.multiplayerTerritoryViews;
   const inherited = readViews(game).find(({ tile }) => tile.id === water)!;
   expect(inherited).toMatchObject({
@@ -1933,6 +1937,8 @@ it("switches between a surveyed hydro site and an off-map dam at the project siz
     (view) => view.tile.terrain === "river" && !view.tile.hydroSiteId,
   )!.tile;
   localStorage.setItem("buildRailPinned", "true");
+  mockFarSites.add(conemaugh.id);
+  mockFarSites.add(river.id);
   show(game, 1280);
   setGeneratorCapacity(wToSliderTick(20e6));
   await openProjectPlanner(
@@ -2025,6 +2031,7 @@ it("offers only Offshore Wind when building from an ocean tile", async () => {
     name: "Offshore Wind",
     fuel: "Offshore Wind",
   })[0];
+  mockFarSites.add(site.id);
   show(game);
   inspect(site.id);
   await openProjectPlanner(
