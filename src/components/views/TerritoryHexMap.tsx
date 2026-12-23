@@ -2064,8 +2064,15 @@ export default function TerritoryHexMap({
               (project && projectSite
                 ? projectPlacementNote(tile, project, placementCatalogue)
                 : undefined);
+            // Nothing waits in the starting grid, so there is no total to state.
+            const months = projectSite?.connection
+              ? projectBuildMonths(game, projectSite)
+              : 0;
+            const totalWait = months
+              ? ` · ${formatConnectionDuration(months)} total`
+              : "";
             const projectLabel = projectSite
-              ? `${siteNote ? `${siteNote} · ` : ""}Total project cost ${projectPrice} · ${projectSite.connection ? `Connection included · ${projectSite.connection.purchases.length === 1 ? "1 tile" : projectSite.connection.purchases.length + " tiles"} · ${formatConnectionDuration(projectBuildMonths(game, projectSite))} total` : !territorial ? "Available site" : "Already connected"}${outputModifier ? ` · ${outputModifier} estimated output vs flat terrain` : ""}`
+              ? `${siteNote ? `${siteNote} · ` : ""}Total project cost ${projectPrice} · ${projectSite.connection ? `Connection included · ${projectSite.connection.purchases.length === 1 ? "1 tile" : projectSite.connection.purchases.length + " tiles"}${totalWait}` : !territorial ? "Available site" : "Already connected"}${outputModifier ? ` · ${outputModifier} estimated output vs flat terrain` : ""}`
               : undefined;
             const growth = tile.city && cityGrowth.get(tile.territoryId);
             const terrainAndStatus = [

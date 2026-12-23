@@ -885,6 +885,43 @@ it("starts construction along the inspected route and keeps building locked", ()
   );
 });
 
+it("says how many tiles a one-click Connect buys", () => {
+  const game = ready();
+  const view = regionalMapViews(game).find(
+    ({ tile, route }) => route?.tileIds.length === 3 && !tile.city,
+  )!;
+  mockFarSite = view.tile.id;
+  show(game);
+  fireEvent.contextMenu(
+    screen.getByRole("button", { name: `Inspect ${view.tile.id}` }),
+  );
+  expect(
+    screen.getByRole("menuitem", { name: /^Connect \(/ }),
+  ).toHaveTextContent("3 tiles");
+});
+
+it("states no wait for a route bought with the starting grid", () => {
+  loadSimData("SF");
+  const game = createWorld(
+    LEGACY_DAM_TEST_SPEC,
+    coopSeats(4),
+    "starting-route",
+    "opening",
+  ).grids[0];
+  expect(game.multiplayer?.buildingStartingGrid).toBe(true);
+  const view = multiplayerTerritory
+    .multiplayerTerritoryViews(game)
+    .find(
+      ({ tile, route }) =>
+        route?.tileIds.length === 2 && tile.terrain === "plains",
+    )!;
+  mockFarSite = view.tile.id;
+  show(game);
+  inspect(view.tile.id);
+  expect(surface()).toHaveTextContent("2 tiles");
+  expect(surface()).not.toHaveTextContent("Instant to connect");
+});
+
 it("keeps unaffordable tiles inspectable without spending", () => {
   const game = ready();
   const tile = connectableTiles(game)[0];

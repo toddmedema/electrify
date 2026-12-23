@@ -1260,9 +1260,15 @@ function TileNetwork(props: Props) {
             <div className="tilePurchaseSummary">
               {(!territorial || quote.purchases.length > 1) && (
                 <Typography variant="body2">
-                  {quote.purchases.length > 1 &&
-                    `${quote.purchases.length} tiles · `}
-                  {formatConnectionDuration(quote.buildMonths)} to connect
+                  {[
+                    quote.purchases.length > 1 &&
+                      `${quote.purchases.length} tiles`,
+                    // Starting-grid routes connect at once, so no wait to state.
+                    quote.buildMonths > 0 &&
+                      `${formatConnectionDuration(quote.buildMonths)} to connect`,
+                  ]
+                    .filter(Boolean)
+                    .join(" · ")}
                 </Typography>
               )}
               {availableCash < quote.price && (

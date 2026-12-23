@@ -2053,6 +2053,44 @@ it("shows the inherited dam capacity on water even when Hydro is too large", () 
   );
 });
 
+it("states no total wait for a route priced in the starting grid", () => {
+  loadSimData("SF");
+  const game = createWorld(
+    LEGACY_DAM_TEST_SPEC,
+    coopSeats(4),
+    "starting-route",
+    "opening",
+  ).grids[0];
+  const views = multiplayerTerritoryViews(game);
+  const site = views.find(
+    ({ tile, route }) =>
+      route?.tileIds.length === 2 && tile.terrain === "plains",
+  )!.tile.id;
+  const project = { name: "Solar", fuel: "Sun", peakW: 1e6 } as const;
+  const store = configureStore({ reducer: { game: () => game } });
+  render(
+    <Provider store={store}>
+      <TerritoryTilePurchasesProvider game={game}>
+        <TerritoryHexMap
+          game={game}
+          views={views}
+          project={project}
+          projectPlanning
+          projectSites={projectMapSites(game, project, views)}
+          selected={site}
+          onSelect={jest.fn()}
+        />
+      </TerritoryTilePurchasesProvider>
+    </Provider>,
+  );
+  const selected = screen.getByRole("button", {
+    pressed: true,
+    name: /Inspect/,
+  });
+  expect(selected).toHaveAccessibleName(/Connection included · 2 tiles/);
+  expect(selected).not.toHaveAccessibleName(/Instant total/);
+});
+
 /** Water with no named dam, away from towns and other companies. */
 const sceneryWater = (game: GameType, terrain: "lake" | "river") =>
   regionalMapViews(game).find(
