@@ -2119,8 +2119,9 @@ export type SavedRunResult = Pick<
   | "debrief"
 > & { outcome: Exclude<SaveStatus, "inProgress"> };
 
-/** A cloud backup version in a newer save schema, retained in the account until an update. */
+/** A backup retained in the account because this build cannot read its schema. */
 export interface IncompatibleCloudSave {
+  code: "unsupported" | "incompatible";
   id: SaveId;
   version: string;
 }

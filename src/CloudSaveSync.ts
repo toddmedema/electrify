@@ -284,10 +284,10 @@ export class CloudSaveSync {
       } catch (error) {
         if (
           !(error instanceof SaveRepositoryError) ||
-          error.code !== "incompatible"
+          (error.code !== "incompatible" && error.code !== "unsupported")
         )
           throw error;
-        issue = { id: head.id, version: head.version };
+        issue = { id: head.id, version: head.version, code: error.code };
         this.incompatible.set(head.id, issue);
       }
     }
