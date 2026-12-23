@@ -72,7 +72,9 @@ export function facilityConstructionReview(
     facility.peakWh,
     facility.buildCost,
     facility.annualOperatingCost,
-    buildYears,
+    // The wait for a connection shrinks every tick. The online month below
+    // already carries it, so the key keeps only the construction time.
+    facilityBuildYears(game, facility),
     online.year,
     online.month,
     financed,

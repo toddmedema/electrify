@@ -1207,7 +1207,13 @@ export function validClaimStep(
   const adjacent = neighbors(tile).filter((id) => owned.has(id));
   if (!adjacent.length) return false;
   if (receipt.connectionMinute === undefined) return true;
-  if (receipt.setup) return false;
+  // A route step never finishes before a tower of its own could.
+  if (
+    receipt.setup ||
+    receipt.connectionMinute <
+      receipt.minute + tileConnectionDuration(game.difficulty)
+  )
+    return false;
   const claims = game.multiplayer!.territorial!.claims;
   return adjacent.some((id) => {
     const parent = claims.find((c) => c.tileId === id);
