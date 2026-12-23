@@ -145,27 +145,35 @@
   background: transparent;
 }
 
+// The date and its spinner share one row, so a slow refresh never moves the date or the
+// buttons. The row's height never depends on the status, so the spinner appearing or
+// leaving shifts nothing.
 .insightsViewportReadout {
+  display: flex;
   min-width: 0;
   flex: 1 1 auto;
+  align-items: center;
+  gap: 6px;
 }
 
 .insightsViewportDate {
   display: block;
+  min-width: 0;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
   font-variant-numeric: tabular-nums;
 }
 
-// Stack the status with the date so it does not take width from the date or buttons.
+// The slot exists whether or not it holds the spinner, so a quick update appearing or
+// disappearing never moves the date. Its size matches the spinner it reserves.
 .insightsForecastStatus {
   display: flex;
+  flex: 0 0 auto;
   align-items: center;
-  gap: 4px;
+  min-width: 0.75rem;
+  min-height: 0.75rem;
   color: var(--font-color-faded);
-  font-size: var(--font-size-caption);
-  line-height: 1.2;
   white-space: nowrap;
 }
 
@@ -243,6 +251,14 @@
 @container insights (max-width: 700px) {
   .insightsViewportDate {
     font-size: var(--font-size-body2);
+  }
+
+  // The date fills the row here, so the status keeps its slot on a row of its own
+  // below it instead of taking width from the date.
+  .insightsViewportReadout {
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 2px;
   }
 
   .insightsViewportToolbar {

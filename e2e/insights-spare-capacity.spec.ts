@@ -31,9 +31,6 @@ for (const theme of ["dark"] as const) {
       name: "Lowest reserve evidence",
     });
     await expect(track).toBeVisible();
-    await expect(track).toContainText(
-      "Lowest reserve in each month. Below zero is a shortage.",
-    );
     await expect(track.getByRole("img")).toHaveAccessibleName(
       /Values below zero are a shortage/,
     );

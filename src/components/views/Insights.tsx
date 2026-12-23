@@ -430,6 +430,9 @@ const VIEWPORT_PAN_FRACTION = 0.25;
 // Button-driven moves ease so the range visibly settles; drag, pinch and wheel stay instant.
 const VIEWPORT_ZOOM_ANIMATION_MS = 500;
 const VIEWPORT_PAN_ANIMATION_MS = 300;
+// A quick recomputation is invisible: the updating spinner waits this long before it appears,
+// so a fast month rollover or decision never flashes the status.
+const UPDATE_INDICATOR_DELAY_MS = 500;
 
 function scenarioEndMinute(game: GameType): number | undefined {
   const months = activeScenario(game)?.durationMonths;
@@ -779,6 +782,10 @@ export default class Insights extends React.Component<Props, State> {
     scope: unknown;
   };
   private unsubscribeProjection?: () => void;
+  // Update-streak bookkeeping outlives renders: the timer's whole job is to re-render the
+  // pane once an update has actually run for UPDATE_INDICATOR_DELAY_MS.
+  private updateIndicatorTimer?: number;
+  private updateIndicatorVisible = false;
 
   private shortfallCache:
     | {
@@ -913,6 +920,10 @@ export default class Insights extends React.Component<Props, State> {
   public componentWillUnmount() {
     this.paneObserver?.disconnect();
     this.unsubscribeProjection?.();
+    if (this.updateIndicatorTimer !== undefined) {
+      window.clearTimeout(this.updateIndicatorTimer);
+      this.updateIndicatorTimer = undefined;
+    }
     this.cancelPendingLayerEvidence();
     if (this.state.expandedLayer) this.props.onChartExpandedChange?.(undefined);
   }
@@ -921,8 +932,10 @@ export default class Insights extends React.Component<Props, State> {
     // forceUpdate because the new projection is not a prop or state change. A fleet drag holds
     // renders back on purpose (see shouldComponentUpdate) and catches up on release anyway.
     this.unsubscribeProjection = subscribeProjection(() => {
+      this.syncUpdateIndicator();
       if (!this.props.facilityDragActive) this.forceUpdate();
     });
+    this.syncUpdateIndicator();
     this.requestStaleProjection();
     const pane = this.paneRef.current;
     if (pane && typeof ResizeObserver !== "undefined") {
@@ -941,6 +954,7 @@ export default class Insights extends React.Component<Props, State> {
     if (previousState.presetDialog && !this.state.presetDialog) {
       this.presetActionsRef.current?.focus({ preventScroll: true });
     }
+    this.syncUpdateIndicator();
     this.requestStaleProjection();
     // Compare values, not identity: see getDerivedStateFromProps
     const { viewport } = this.state;
@@ -1410,6 +1424,29 @@ export default class Insights extends React.Component<Props, State> {
     if (now) requestProjection(game, now);
   }
 
+  /**
+   * Keeps the update spinner's delay bookkeeping in step with the projection it describes.
+   * While a recomputation runs, nothing else re-renders the pane, so the timer's job is to
+   * make the pane notice once the update has actually run for UPDATE_INDICATOR_DELAY_MS.
+   */
+  private syncUpdateIndicator() {
+    if (projectionReady(this.props.game)) {
+      this.updateIndicatorVisible = false;
+      if (this.updateIndicatorTimer !== undefined) {
+        window.clearTimeout(this.updateIndicatorTimer);
+        this.updateIndicatorTimer = undefined;
+      }
+      return;
+    }
+    if (this.updateIndicatorTimer === undefined) {
+      this.updateIndicatorTimer = window.setTimeout(() => {
+        this.updateIndicatorTimer = undefined;
+        this.updateIndicatorVisible = !projectionReady(this.props.game);
+        this.forceUpdate();
+      }, UPDATE_INDICATOR_DELAY_MS);
+    }
+  }
+
   private cashOffset(game: GameType): number {
     const shown = this.shownProjection;
     // Leave the previous month's forecast in place until its replacement arrives.
@@ -1657,7 +1694,6 @@ export default class Insights extends React.Component<Props, State> {
             {updating && (
               <>
                 <span className="srOnly">Updating forecast</span>
-                <span aria-hidden="true">Updating…</span>
                 <CircularProgress
                   size="0.75rem"
                   color="inherit"
@@ -1843,23 +1879,14 @@ export default class Insights extends React.Component<Props, State> {
           break;
         case "spareCapacity":
           body = (
-            <>
-              <ChartMonthlySpareCapacity
-                height={140}
-                past={projection.financePast}
-                projected={projection.financeProjected}
-                startingYear={game.startingYear}
-                domain={projection.domain}
-                syncKey={syncKey}
-              />
-              <Typography
-                variant="caption"
-                component="p"
-                sx={{ mx: 2, my: 1, color: "text.secondary" }}
-              >
-                Lowest reserve in each month. Below zero is a shortage.
-              </Typography>
-            </>
+            <ChartMonthlySpareCapacity
+              height={140}
+              past={projection.financePast}
+              projected={projection.financeProjected}
+              startingYear={game.startingYear}
+              domain={projection.domain}
+              syncKey={syncKey}
+            />
           );
           break;
         case "supplyDemand": {
@@ -2456,7 +2483,9 @@ export default class Insights extends React.Component<Props, State> {
         </GameCard>
       );
     }
-    const updating = !projectionReady(game);
+    // A quick recomputation never flashes the status: the spinner waits out the indicator
+    // delay, and syncUpdateIndicator's timer re-renders the pane when the delay elapses.
+    const updating = !projectionReady(game) && this.updateIndicatorVisible;
     const viewportBounds = projection.domain.x;
     const minViewportSpan = Math.min(
       viewportBounds[1] - viewportBounds[0],

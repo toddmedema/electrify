@@ -1393,7 +1393,7 @@ describe("Insights layers", () => {
     }
   });
 
-  it("shows a spinner while the forecast loads and an updating status while it refreshes", () => {
+  it("shows a spinner while the forecast loads and withholds it from a quick refresh", () => {
     const originalWorker = global.Worker;
     let publish: (() => void) | undefined;
     const subscription = jest
@@ -1429,6 +1429,8 @@ describe("Insights layers", () => {
     );
     let view;
     try {
+      // The spinner's reveal delay is wall-clock work; the fake clock runs it by hand.
+      jest.useFakeTimers();
       loadSimData(tutorialGame.location);
       global.Worker = jest.fn() as unknown as typeof Worker;
 
@@ -1452,8 +1454,22 @@ describe("Insights layers", () => {
       ready.mockReturnValue(false);
       view.rerender(pane(rollover));
       expect(toolbar.getByRole("status")).toBe(status);
+      // A quick update never flashes the status: one millisecond short of the delay, and
+      // the toolbar still shows no spinner.
+      act(() => {
+        jest.advanceTimersByTime(499);
+      });
+      expect(status).toBeEmptyDOMElement();
+
+      // At the delay the spinner joins the date on the same row, and the row never
+      // appears or disappears: the status only ever holds the spinner.
+      act(() => {
+        jest.advanceTimersByTime(1);
+      });
       expect(status).toHaveTextContent("Updating forecast");
-      expect(within(status).getByText("Updating…")).toBeVisible();
+      expect(
+        within(status).getByRole("progressbar", { hidden: true }),
+      ).toHaveAttribute("aria-hidden", "true");
       expect(screen.queryByText(/Calculating forecast/)).toBeNull();
 
       ready.mockReturnValue(true);
