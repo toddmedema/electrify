@@ -1,3 +1,7 @@
+import { acquisitionMarketFor } from "./UtilityMarket";
+import { validTransmissionLine } from "../SaveGame";
+import { accessContextForGame, corridorsForGame } from "../data/IntertieAccess";
+import { ordinaryTileConnectionPrice } from "./Territories";
 import { createGame } from "../testing/Simulator";
 import { regionalMapViews } from "./RegionalMap";
 import { regionalConnectionQuotes } from "./RegionalConnections";
@@ -20,6 +24,48 @@ test("First Light can afford a line from its opening budget", () => {
   );
   expect(Math.min(...prices)).toBeLessThan(game.campaign!.openingCash / 2);
 });
+test("a feeder costs more as the grid grows and retains its historical quote", () => {
+  const game = opening();
+  const later = {
+    ...game,
+    scenarioId: 121,
+    date: getDateFromMinute(86 * 12 * MINUTES_PER_MONTH, 1882),
+  };
+  const price = (minute: number) =>
+    ordinaryTileConnectionPrice(later, minute, "plains", 2);
+  expect(price(0)).toBe(ordinaryTileConnectionPrice(game, 0, "plains", 2));
+  expect(price(later.date.minute)).toBeGreaterThan(price(0));
+  const line = corridorsForGame(later)[0];
+  const modern = corridorsForGame({
+    ...later,
+    scenarioId: 124,
+    date: { year: 2023 },
+  }).find((c) => c.id === line.id)!;
+  expect(line.buildCost).toBeGreaterThan(0);
+  expect(line.buildCost).toBeLessThan(modern.buildCost);
+  expect(line.capacityW).toBe(modern.capacityW);
+  const receipt = {
+    ...line,
+    id: 1,
+    corridorId: line.id,
+    minuteCreated: later.date.minute,
+    yearsToBuildLeft: 0,
+    financed: false,
+    loanAmountLeft: 0,
+    loanMonthlyPayment: 0,
+    interestRate: 0,
+    currentFlowW: 0,
+  };
+  const context = accessContextForGame({ ...later, scenarioId: 124 });
+  expect(validTransmissionLine(receipt, context, 1882)).toBe(true);
+  expect(
+    validTransmissionLine(
+      { ...receipt, buildCost: line.buildCost + 1000 },
+      context,
+      1882,
+    ),
+  ).toBe(false);
+});
 test("San Francisco starts small and grows by one or two city tiles per CEO", () => {
   const game = opening();
   let count = 0;
@@ -32,6 +78,38 @@ test("San Francisco starts small and grows by one or two city tiles per CEO", ()
     expect(current - count).toBeLessThanOrEqual(2);
     count = current;
   }
+});
+test("a previously acquired town stays on the map before its scheduled appearance", () => {
+  const game = opening();
+  const town = acquisitionMarketFor({
+    ...game,
+    scenarioId: 118,
+  })!.competitors.find(
+    (c) => !acquisitionMarketFor(game)!.competitors.some((a) => a.id === c.id),
+  )!;
+  const inherited = {
+    ...game,
+    utilityExpansion: {
+      networkAssets: [],
+      loans: [],
+      acquisitions: [
+        {
+          targetId: town.id,
+          minute: 0,
+          financed: false,
+          transferredCustomers: town.customers,
+        },
+      ],
+    },
+  };
+  expect(
+    regionalMapViews(inherited).find(
+      (view) => view.tile.city?.name === town.town,
+    )?.owned,
+  ).toBe(true);
+  expect(
+    regionalMapViews(game).some((view) => view.tile.city?.name === town.town),
+  ).toBe(false);
 });
 test("the crossing stays reserved and unnamed until 1937", () => {
   const game = opening();

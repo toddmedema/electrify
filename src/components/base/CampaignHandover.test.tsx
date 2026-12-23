@@ -100,12 +100,14 @@ it("shows concise term results and requires an explicit handover", async () => {
   render(
     <CampaignHandover
       term={term}
+      score={-12}
       nextObjectives={nextObjectives}
       onContinue={onContinue}
       onExit={onExit}
     />,
   );
   expect(screen.getByRole("dialog", { name: "Term 1 complete" })).toBeVisible();
+  expect(screen.getByText("Term score · -12 points")).toBeVisible();
   expect(screen.queryByText("First Light (1882–1901)")).not.toBeInTheDocument();
   expect(screen.getByRole("img", { name: "Met" })).toBeVisible();
   expect(

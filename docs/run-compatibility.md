@@ -90,7 +90,8 @@ Web and Steam select a score season per scenario and difficulty, independent
 of app, save, or simulation versions. Municipal acquisitions advance Heatwave + Drought (108) to version 4 and
 100–107, 110, 113–115, 117 and 126 to version 3. Wildfire Emergency (111)
 and Across the Valley (116) retain version 3. Other ranked missions retain
-their existing seasons. These versions combine separately
+their existing seasons. Legacy (117) advances again to version 4 with the
+term-based formula when the publisher opens `117-v4`. These versions combine separately
 rounded supply and blackout points into Service, omit investor customer points,
 and rank only completed missions.
 

@@ -1296,6 +1296,11 @@ export const MANUAL_ENTRIES: ManualEntryType[] = [
           performance and Environmental impact, including{" "}
           <EntryLink to={MANUAL_ENTRY.EMISSIONS}>emissions</EntryLink>.
         </p>
+        <p>
+          In the Legacy campaign, each CEO scores points at a different scale as
+          the grid grows. Check your term’s score breakdown for the current
+          rules. Your campaign score adds up all nine terms.
+        </p>
         <p>Investor-owned points:</p>
         <table className="points">
           <tbody>
