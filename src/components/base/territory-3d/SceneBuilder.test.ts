@@ -1297,14 +1297,13 @@ test("gives ocean tiles their nearby land and coastal land a sea-facing trim", (
   expect(byId.has(`coast:${ocean.tile.id}`)).toBe(false);
   const coast = byId.get(`coast:${shore.tile.id}`)!;
   // Every other edge is off the map, which reads as open water.
-  expect(coast.model.key).toMatch(/^coast:(beach|cliff):16\/63(:|$)/);
+  expect(coast.model.key).toMatch(/^coast:beach:16\/63(:|$)/);
   expect(coast.position).toBe(byId.get(`terrain:${shore.tile.id}`)!.position);
 });
 
-test.each(["plains", "hills"] as const)(
-  "joins the High Quality %s shoreline to the inland grade",
+test.each(["plains", "hills", "mountain", "forest"] as const)(
+  "gives the High Quality %s coast a level beach without raised faces",
   (terrain) => {
-    // This plains coordinate has a rocky shore variant.
     const shore = {
       ...view(),
       developed: false,
@@ -1324,17 +1323,23 @@ test.each(["plains", "hills"] as const)(
       structure: getStructureModel,
       graphicsQuality: "high",
     }).build([shore, ocean], [shore.tile, ocean.tile, ...inland], [], 0, "run");
-    const ground = scene.find(
-      ({ id }) => id === `terrain:${shore.tile.id}`,
-    )!.model;
     const coast = scene.find(
       ({ id }) => id === `coast:${shore.tile.id}`,
     )!.model;
-    const edge = surfaceHeight(coast, 0.49, 0);
-    const inlandHeight =
-      terrain === "hills" ? surfaceHeight(ground, 0.22, 0) : 0.008;
-    expect(edge).toBeGreaterThan(terrain === "hills" ? 0.025 : 0);
-    expect(edge).toBeLessThan(inlandHeight);
+    expect(coast.key).toMatch(/^coast:beach:/);
+    expect(coast.parts[0].castsShadow).toBe(false);
+    expect(coast.parts[0].receivesShadow).toBe(true);
+    expect(
+      Math.max(...coast.parts[0].mesh.positions.filter((_, i) => i % 3 === 1)),
+    ).toBeCloseTo(0.0025, 6);
+    const ground = scene.find(
+      ({ id }) => id === `terrain:${shore.tile.id}`,
+    )!.model;
+    // The sand appears above the natural land at the seaward edge instead of
+    // being buried beneath the relief. The mountain/hill can still rise inland.
+    expect(surfaceHeight(coast, 0.49, 0)).toBeGreaterThan(
+      surfaceHeight(ground, 0.49, 0, true),
+    );
   },
 );
 

@@ -31,12 +31,7 @@ import { MeshBuilder } from "./MeshBuilder";
 import { overheadWire, OVERHEAD_WIRE_RADIUS } from "./OverheadWires";
 import { PALETTE, rgb } from "./Palette";
 import { coastEdges, groundCornerFog, oceanShoreMask } from "./Shoreline";
-import {
-  coastStyle,
-  coastTop,
-  getCoastModel,
-  scorchedCoast,
-} from "./CoastModels";
+import { coastStyle, getCoastModel, scorchedCoast } from "./CoastModels";
 import { GROUND_RADIUS, tilePosition3D } from "./Projection";
 import { surfaceHeight } from "./SurfaceHeight";
 import {
@@ -74,7 +69,7 @@ interface TileScene {
   cityBuildings?: MapInstance;
   sharedCityBlock?: "west" | "east";
   cityStreets?: MapInstance;
-  /** Beach or cliff trim along a land tile's sea-facing edges. */
+  /** Beach trim along a land tile's sea-facing edges. */
   coast?: MapInstance;
   landmark?: MapInstance;
   landmarkSource?: MapModel;
@@ -644,24 +639,10 @@ export class SceneBuilder {
         const cityOccupant = kind === "tower" ? undefined : model;
         const coastModel = shoreline
           ? getCoastModel(
-              coastStyle(
-                tile.terrain,
-                terrainArtHash(tile.q, tile.r),
-                footprint,
-                cabled,
-              ),
+              coastStyle(footprint, cabled),
               shoreline,
-              coastTop(tile.terrain, groundClimate),
               open,
               groundClimate,
-              this.factories.graphicsQuality === "high"
-                ? {
-                    relief:
-                      tile.terrain === "hills" || tile.terrain === "mountain"
-                        ? terrain
-                        : undefined,
-                  }
-                : undefined,
             )
           : undefined;
         cell = {

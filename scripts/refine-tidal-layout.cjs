@@ -4,9 +4,12 @@ const { packedWaterRow } = require("./packed-water-row.cjs");
 // reaches carry flow but are neither hydro sites nor offshore wind plots.
 const TIDAL_RIVER_LAYOUTS = {
   // USGS OFR 2023-1087, Figs. 3 and 6: Sherman Island and the lower Sacramento.
-  // Connect the missing Sacramento stem face at the same junction as SF.
+  // Carry the narrow Delta channel to the bay and connect the missing stem face.
   Sacramento: {
     riverCells: [
+      [-10, 7],
+      [-9, 7],
+      [-8, 6],
       [-6, 7],
       [-5, 6],
     ],
