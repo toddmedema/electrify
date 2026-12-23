@@ -21,9 +21,9 @@ const missions = [
     actions: ["Fleet", "Programs", "Insights"],
   },
   {
-    name: "Trade",
+    name: "Agreements",
     id: 112,
-    actions: ["Fleet", "Trade", "Build", "Programs", "Insights", "Events"],
+    actions: ["Fleet", "Agreements", "Build", "Programs", "Insights", "Events"],
   },
 ];
 
@@ -62,8 +62,8 @@ for (const mission of missions) {
     for (const [name, key] of [
       ["Fleet", "q"],
       ["Fleet", "f"],
-      ["Trade", "w"],
-      ["Trade", "a"],
+      ["Agreements", "w"],
+      ["Agreements", "a"],
       ["Events", "e"],
       ["Programs", "r"],
       ["Programs", "p"],

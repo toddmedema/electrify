@@ -16,6 +16,7 @@ import {
 } from "../data/Economy";
 import { loanBalanceAfterTicks } from "./Financials";
 import { interpretScenarioRuleReport } from "./ScenarioRuleRuntime";
+import { agreementMarketFor } from "./RegionalPowerContracts";
 import cloneDeep from "lodash.clonedeep";
 import { TICKS_PER_MONTH, TICK_MINUTES } from "../Constants";
 import { LEGACY_SCENARIOS } from "../data/LegacyCampaign";
@@ -24,16 +25,8 @@ import {
   retiredLegacyScenarioObjectives,
   scenarioRules,
 } from "./ScenarioRules";
-import {
-  MINUTES_PER_MONTH,
-  summarizeTimeline,
-  summarizeHistory,
-} from "./DateTime";
-import {
-  computeScoreBreakdown,
-  startingDollarRevenue,
-  totalScore,
-} from "./Scoring";
+import { MINUTES_PER_MONTH, summarizeTimeline } from "./DateTime";
+import { legacyCampaignScore, totalScore } from "./Scoring";
 import {
   gameObjectiveResults,
   scenarioObjectiveDefinitions,
@@ -210,7 +203,7 @@ test("only the scheduled 20-year boundary pauses for a CEO handover and continua
   );
   expect(validLegacyCampaign(next)).toBe(true);
   expect(next.campaign?.pendingHandover).toBe(false);
-  expect(next.campaign?.inheritedDemandMultiplier).toBeCloseTo(2.025);
+  expect(next.campaign?.inheritedDemandMultiplier).toBeCloseTo(2.835);
   expect(next.objectiveProgress?.completedMonths).toBe(0);
   expect(next.objectiveProgress?.retentionBaseline).toBe(
     game.timeline[0].customers,
@@ -336,6 +329,26 @@ test("late CEO reports keep bounded local windows in both linked and standalone 
   ).toBe(true);
 });
 
+test("First Light saves made before workshop growth still load after 1890", () => {
+  const game = closingCompany();
+  const key = "story:117:legacy-generation-1:workshop-growth";
+  expect(game.worldEvents.occurrences.some((e) => e.key === key)).toBe(true);
+  game.scoreVersionAtStart = 3;
+  game.worldEvents.occurrences = game.worldEvents.occurrences.filter(
+    (e) => e.key !== key,
+  );
+  game.worldEvents.active = game.worldEvents.active.filter(
+    (e) => e.key !== key,
+  );
+  game.worldEvents.checkedKeys = game.worldEvents.checkedKeys.filter(
+    (k) => k !== key,
+  );
+  game.reportedEventKeys = game.reportedEventKeys.filter((k) => k !== key);
+  expect(parseSave(serializeSave(game))).not.toBeNull();
+  game.scoreVersionAtStart = 4;
+  expect(parseSave(serializeSave(game))).toBeNull();
+});
+
 test("a resumed later generation does not mistake missing presentation history for an unclosed month", () => {
   const game = cloneDeep(reducer(closingCompany(), continueLegacyCampaign()));
   game.monthlyHistory = [];
@@ -410,6 +423,14 @@ test("all nine generations retain bounded, verifiable saves past 1200 global mon
       }
     }
     expect(handovers).toHaveLength(8);
+    const intertieOpening = handovers.find(
+      ({ after }) => after.date.year === 1962,
+    )!;
+    expect(intertieOpening).toBeDefined();
+    expect(intertieOpening.before.transmission).toBeUndefined();
+    expect(
+      agreementMarketFor(intertieOpening.after)?.agreementBlocks.length,
+    ).toBeGreaterThan(0);
     for (const { before, after } of handovers) {
       expect(after.facilities).toEqual(before.facilities);
       expect(after.date).toEqual(before.date);
@@ -424,11 +445,7 @@ test("all nine generations retain bounded, verifiable saves past 1200 global mon
     expect(game.runIdentity).toBeUndefined();
     expect(outcomes).toHaveLength(1);
     expect(outcomes[0].outcome).toBe("completed");
-    const breakdown = computeScoreBreakdown(
-      LEGACY_SCENARIOS[8],
-      summarizeHistory(game.monthlyHistory),
-      startingDollarRevenue(game.monthlyHistory, game.startingYear, game.seed),
-    );
+    const breakdown = legacyCampaignScore(game.monthlyHistory);
     expect(outcomes[0]).toMatchObject({
       ranked: true,
       scenarioId: 117,

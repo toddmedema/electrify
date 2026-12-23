@@ -341,7 +341,7 @@ for (const [theme, winning] of [
     await page.keyboard.press("Enter");
     await expect(easy).toHaveAttribute("aria-pressed", "true");
     await expect(launch).toContainText(
-      "Keep the power flowing. Don't leave more than 5% of demand unserved in each of 3 consecutive months.",
+      "Don't leave more than 5% of demand unserved in each of 3 consecutive months.",
     );
     await expect(launch).toContainText("Retain your starting customers");
     await expect(launch).toContainText(

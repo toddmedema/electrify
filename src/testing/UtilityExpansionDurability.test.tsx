@@ -44,7 +44,9 @@ function ready(targetId: UtilityTargetId): GameType {
     { cash: 1e9 },
   );
   expect(acquisitionQuote(game, targetId)).toBeDefined();
-  expect(game.transmission!.lines).toEqual([]);
+  expect(game.transmission!.lines.map((line) => line.corridorId)).toEqual([
+    "vt-champlain-regional",
+  ]);
   return game;
 }
 

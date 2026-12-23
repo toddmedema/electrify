@@ -1,4 +1,8 @@
-import { connectionAgreements } from "../helpers/PowerAgreements";
+import {
+  connectionAgreements,
+  utilityOwnedAt,
+} from "../helpers/PowerAgreements";
+import { agreementMarketFor } from "../helpers/RegionalPowerContracts";
 import { marketUtilities, utilityMarketFor } from "../helpers/UtilityMarket";
 import {
   acquisitionTargetForCorridor,
@@ -8,6 +12,7 @@ import { validHydroClaims } from "../data/HydroSites";
 import { getTotalDebt } from "../helpers/Financials";
 import {
   GAME_TO_REAL_YEARS,
+  TICK_MINUTES,
   TICKS_PER_HOUR,
   TICKS_PER_MONTH,
 } from "../Constants";
@@ -735,6 +740,20 @@ function checkTrade(
   }
   const importsFlow = importedW > 0;
   const unusedAgreementExpenses = now.agreementUnusedExpenses ?? 0;
+  const hasMinimum = () => {
+    const contracts = agreementMarketFor(state);
+    if (!contracts) return false;
+    // A month close can report the interval ending at the displayed minute.
+    return [now.minute, Math.max(0, now.minute - TICK_MINUTES)].some((minute) =>
+      marketUtilities(contracts).some(
+        ({ id }) =>
+          utilityOwnedAt(state, id, minute) &&
+          connectionAgreements(state, id, minute).some(
+            (source) => source.active && source.minimumMWhPerMonth > 0,
+          ),
+      ),
+    );
+  };
   const physicalImportExpenses =
     (now.expensesImports || 0) - unusedAgreementExpenses;
   const expenseTolerance = Math.max(
@@ -744,7 +763,7 @@ function checkTrade(
   if (
     !Number.isFinite(unusedAgreementExpenses) ||
     unusedAgreementExpenses < 0 ||
-    (!state.utilityExpansion && unusedAgreementExpenses !== 0) ||
+    (unusedAgreementExpenses !== 0 && !hasMinimum()) ||
     physicalImportExpenses < -expenseTolerance ||
     (importsFlow
       ? physicalImportExpenses <= 0

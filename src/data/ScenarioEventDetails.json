@@ -221,6 +221,10 @@
     "body": "More San Francisco homes and shops are wiring up to the city's first grid.",
     "forecast": "More San Francisco homes and shops will connect to the city's first grid."
   },
+  "story:117:legacy-generation-1:workshop-growth": {
+    "body": "San Francisco workshops are switching from steam engines to electric motors.",
+    "forecast": "San Francisco workshops will need more power as they install electric motors."
+  },
   "story:117:legacy-generation-1:hydro-era-growth": {
     "body": "More homes and shops have joined the grid.",
     "forecast": "More homes and shops will join the grid."

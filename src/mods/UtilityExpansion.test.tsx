@@ -213,3 +213,34 @@ it.each([116, 999])(
     }
   },
 );
+
+it("recognizes a published market snapshot from before Agreements without allowing changes to prices", () => {
+  const scenario = cloneDeep(modScenario(pack()));
+  delete scenario.startingAgreements;
+  for (const notice of scenario.utilityMarket!.notices!)
+    notice.text = notice.text.replace("nuclear agreement", "nuclear trade");
+  const valid = () => {
+    scenario.mod!.setupDigest = modSetupDigest(scenario);
+    scenario.mod!.runtimeDigest = modRuntimeDigest(scenario.mod!);
+    return validScenarioMod(scenario.mod, scenario);
+  };
+  expect(valid()).toBe(true);
+  const game = createGame({
+    scenarioId: 999,
+    scenario: cloneDeep(scenario),
+    seed: 12345,
+    difficulty: "Employee",
+  });
+  expect(game.transmission?.lines).toEqual([]);
+  const capacity = currentTick(game)!.entitlementImportCapacityW!;
+  expect(capacity).toBeGreaterThan(0);
+  const restored = parseSave(JSON.parse(JSON.stringify(serializeSave(game))));
+  expect(restored).not.toBeNull();
+  expect(currentTick(restored!.game)!.entitlementImportCapacityW).toBe(
+    capacity,
+  );
+  currentTick(game)!.entitlementImportCapacityW = capacity + 1e9;
+  expect(parseSave(serializeSave(game))).toBeNull();
+  scenario.utilityMarket!.home.entitlements[0].pricePerMWh++;
+  expect(valid()).toBe(false);
+});

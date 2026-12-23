@@ -1,3 +1,4 @@
+import { createLegacyAgreementGame } from "../testing/LegacyAgreementFixture";
 import type {
   GameType,
   GeneratorOperatingType,
@@ -65,7 +66,7 @@ import {
 afterEach(() => jest.restoreAllMocks());
 
 function at(month = 156) {
-  const game = createGame({
+  const game = createLegacyAgreementGame({
     scenarioId: 116,
     seed: 12345,
     difficulty: "Employee",
@@ -92,7 +93,7 @@ it.each([
 ] as const)(
   "keeps a purchased neighbor %s contract honest across acquisition and save/resume",
   (blockId, targetId) => {
-    let game = createGame({
+    let game = createLegacyAgreementGame({
       scenarioId: 116,
       seed: 61,
       difficulty: "Employee",
@@ -179,7 +180,7 @@ function request(game: ReturnType<typeof at>, watts: number) {
 let playedSignedGame: ReturnType<typeof at> | undefined;
 function playedAgreement() {
   if (!playedSignedGame) {
-    const played = createGame({
+    const played = createLegacyAgreementGame({
       scenarioId: 116,
       seed: 12345,
       difficulty: "Employee",
@@ -1428,7 +1429,7 @@ it("keeps the closing minimum in the finance projection when the current frame i
 
 it("retains settled agreement accounts and the closing month when acquiring a territory", () => {
   // Connections finish in one month at Intern, when the forecast below closes that month.
-  let game = createGame({
+  let game = createLegacyAgreementGame({
     scenarioId: 116,
     seed: 12345,
     difficulty: "Intern",

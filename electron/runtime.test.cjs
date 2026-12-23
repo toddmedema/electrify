@@ -184,7 +184,8 @@ test("Steam accepts v3 only for enabled missions and still validates their v2 qu
     100, 101, 102, 103, 104, 105, 106, 107, 108, 110, 111, 113, 114, 115, 116,
     117, 126,
   ]) {
-    for (const scoreVersion of scenarioId === 108 ? [2, 3, 4] : [2, 3]) {
+    const latest = scenarioId === 108 || scenarioId === 117 ? 4 : 3;
+    for (const scoreVersion of latest === 4 ? [2, 3, 4] : [2, 3]) {
       const board = {
         scenarioId,
         scoreVersion,
@@ -208,8 +209,7 @@ test("Steam accepts v3 only for enabled missions and still validates their v2 qu
         /Invalid leaderboard/,
       );
       assert.throws(
-        () =>
-          validateBoard({ ...board, scoreVersion: scenarioId === 108 ? 5 : 4 }),
+        () => validateBoard({ ...board, scoreVersion: latest + 1 }),
         /Invalid leaderboard/,
       );
     }

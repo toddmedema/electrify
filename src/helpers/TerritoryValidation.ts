@@ -11,6 +11,7 @@ import { territoryHexDistance } from "./TerritoryTiles";
 import { TICK_MINUTES } from "../Constants";
 import type { GameType, TerritoryTileId } from "../Types";
 import { hasEconomy } from "../data/Economy";
+import { isLegacyCampaignScenario } from "../data/LegacyCampaign";
 import { ordinaryTileConnectionPrice } from "./Territories";
 
 const record = (value: unknown): value is Record<string, unknown> =>
@@ -89,7 +90,7 @@ function validRegionalConnectionPrices(game: GameType): boolean {
     const tile = tiles.get(tileId);
     return (
       !!tile &&
-      close(
+      (close(
         price,
         ordinaryTileConnectionPrice(
           game,
@@ -97,7 +98,19 @@ function validRegionalConnectionPrices(game: GameType): boolean {
           tile.terrain,
           connectionDistance,
         ),
-      )
+      ) ||
+        // Receipts written before historical pricing used the general price.
+        (isLegacyCampaignScenario(game.scenarioId) &&
+          (game.scoreVersionAtStart ?? 2) < 4 &&
+          close(
+            price,
+            ordinaryTileConnectionPrice(
+              { seed: game.seed, startingYear: game.startingYear },
+              minute,
+              tile.terrain,
+              connectionDistance,
+            ),
+          )))
     );
   });
 }

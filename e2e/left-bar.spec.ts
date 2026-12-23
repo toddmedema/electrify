@@ -7,6 +7,8 @@ import {
   selectTerritoryMapTile,
   setMapProjectCapacity,
 } from "./layout";
+import { generateNewTimeline } from "../src/engine/Forecast";
+import { loadSimData } from "../src/testing/SimData";
 import { currentTick } from "../src/helpers/GameSelectors";
 import {
   regionalMapViews,
@@ -81,10 +83,12 @@ async function startMapWithStorage(page: Page, theme: "light" | "dark") {
   await editSavedGame(page, ({ game }) => {
     // Compare lithium and iron-air batteries after both enter the catalogue.
     const minute = (2031 - game.startingYear) * 12 * MINUTES_PER_MONTH;
-    const offset = minute - game.date.minute;
+    const { cash, customers } = currentTick(game)!;
     game.date = getDateFromMinute(minute, game.startingYear);
     game.objectiveProgress = undefined;
-    for (const tick of game.timeline) tick.minute += offset;
+    // The original supply agreements have expired by 2031.
+    loadSimData(game.location);
+    game.timeline = generateNewTimeline(game, cash, customers);
   });
   await page.goto("/");
   await page.getByRole("button", { name: "Continue", exact: true }).click();

@@ -450,7 +450,9 @@ test("regional map starts with two connected sites and keeps Fleet and intertie 
       exact: true,
     }),
   ).toBeVisible();
-  await page.getByRole("button", { name: "Close Trade", exact: true }).click();
+  await page
+    .getByRole("button", { name: "Close Agreements", exact: true })
+    .click();
   await expect(map).toBeVisible();
   await expect(map.locator(`[data-map-target="${plotId}"]`)).toHaveAttribute(
     "data-map-facility",
@@ -984,7 +986,7 @@ test("a new custom grid starts on the 3D map for the selected city", async ({
   await expect.poll(() => vacantSites(map).count()).toBeGreaterThanOrEqual(2);
 });
 
-test("map layers align with the desktop dock and clear the flush phone dock", async ({
+test("map layers align with the desktop dock and clear the floating phone dock", async ({
   page,
 }) => {
   await startRegionalGame(page);
@@ -1003,12 +1005,14 @@ test("map layers align with the desktop dock and clear the flush phone dock", as
   ]);
   expect(right(mapBox!) - right(layersBox!)).toBeCloseTo(width < 600 ? 8 : 16);
   if (width < 700) {
-    expect(dockBox!.x).toBeCloseTo(mapBox!.x);
-    expect(right(dockBox!)).toBeCloseTo(right(mapBox!));
-    expect(dockBox!.y).toBeCloseTo(bottom(mapBox!));
+    // A centered capsule inside the map, not a full-width bar below it.
+    expect(dockBox!.x).toBeGreaterThan(mapBox!.x);
+    expect(dockBox!.x - mapBox!.x).toBeCloseTo(
+      right(mapBox!) - right(dockBox!),
+      0,
+    );
+    expect(bottom(dockBox!)).toBeLessThan(bottom(mapBox!));
     expect(dockBox!.y - bottom(layersBox!)).toBeGreaterThanOrEqual(8);
-    await expect(dock).toHaveCSS("border-top-width", "0px");
-    await expect(dock).toHaveCSS("box-shadow", "none");
   } else if (width >= 900) {
     expect(bottom(layersBox!)).toBeCloseTo(bottom(dockBox!));
     expect(layersBox!.x - right(dockBox!)).toBeGreaterThanOrEqual(8);

@@ -1,4 +1,9 @@
-import { utilityMarketFor } from "../helpers/UtilityMarket";
+import { getCostTableDeflator } from "./Economy";
+import { isLegacyCampaignScenario } from "./LegacyCampaign";
+import {
+  utilityMarketFor,
+  legacyAgreementMarketFor,
+} from "../helpers/UtilityMarket";
 import { getScenario } from "./Scenarios";
 import type {
   FrozenStartingIntertieAccessType,
@@ -240,7 +245,9 @@ export const SCENARIO_INTERTIE_ACCESS: readonly ScenarioIntertieAccess[] = [
 ];
 export function accessContextForGame(
   game: Pick<GameType, "scenarioId" | "location" | "customScenario"> &
-    Partial<Pick<GameType, "multiplayer" | "utilityExpansion">>,
+    Partial<
+      Pick<GameType, "multiplayer" | "utilityExpansion" | "regionalContracts">
+    >,
 ): IntertieAccessContext {
   const custom = game.customScenario;
   return {
@@ -367,14 +374,28 @@ export function effectiveMarket(
     : market;
 }
 
+/** The campaign buys the same physical project in the order year's dollars.
+ * Keep capacity, embodied carbon and the separately indexed O&M base unchanged. */
+export function corridorCapitalCost(
+  cost: number,
+  scenarioId: number | undefined,
+  year: number,
+) {
+  return isLegacyCampaignScenario(scenarioId)
+    ? cost * getCostTableDeflator(year)
+    : cost;
+}
+
 /** Corridors that can be ordered this year: their path exists and has not been cut off. */
 export function corridorsForGame(
   game: Pick<GameType, "scenarioId" | "location" | "customScenario"> &
-    Partial<Pick<GameType, "multiplayer" | "utilityExpansion">> & {
+    Partial<
+      Pick<GameType, "multiplayer" | "utilityExpansion" | "regionalContracts">
+    > & {
       date: Pick<GameType["date"], "year">;
     },
 ) {
-  if (utilityMarketFor(game)) return [];
+  if (legacyAgreementMarketFor(game)) return [];
   if (game.multiplayer) {
     const starting =
       getScenario(game.scenarioId, game.customScenario)?.startingInterties ||
@@ -391,5 +412,17 @@ export function corridorsForGame(
       ({ id, buildCost }) =>
         buildCost > 0 && corridorOpenInYear(id, game.date.year),
     )
-    .map((c) => effectiveCorridor(c.id, accessContextForGame(game))!);
+    .map((c) => {
+      const project = effectiveCorridor(c.id, accessContextForGame(game))!;
+      if (game.customScenario || !isLegacyCampaignScenario(game.scenarioId))
+        return project;
+      return {
+        ...project,
+        buildCost: corridorCapitalCost(
+          project.buildCost,
+          game.scenarioId,
+          game.date.year,
+        ),
+      };
+    });
 }

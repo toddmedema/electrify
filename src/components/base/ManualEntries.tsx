@@ -115,7 +115,7 @@ export const MANUAL_ENTRY = {
   PRICING: "Pricing",
   POWER_AND_ENERGY: "Power and energy",
   RESERVE_CAPACITY: "Reserve capacity",
-  AGREEMENTS: "Trade",
+  AGREEMENTS: "Agreements",
   ROUND_TRIP_EFFICIENCY: "Round-trip efficiency",
   SCORE: "Score",
   SYMBOLS: "Symbol guide",
@@ -127,7 +127,7 @@ export const MANUAL_ENTRY = {
 export const MANUAL_SECTION = {
   SUPPLY_DEMAND: "Supply & Demand",
   LOWEST_RESERVE: "Lowest reserve",
-  POWER_EXCHANGE: "Trade in Insights",
+  POWER_EXCHANGE: "Agreements in Insights",
   DEMAND_BY_USE: "Demand by use",
   SUPPLY_BY_FUEL: "Supply by Fuel",
   STORED_ENERGY: "Stored Energy",
@@ -1132,39 +1132,56 @@ export const MANUAL_ENTRIES: ManualEntryType[] = [
         <p>
           On the 3D map, open{" "}
           <GameNavigationLabel destination="AGREEMENTS">
-            Trade
+            Agreements
           </GameNavigationLabel>{" "}
-          to see <strong>Active</strong> trades and review{" "}
-          <strong>Offers</strong>. Across the Valley has offers to buy power or
-          sell surplus. In co-op, set buying and selling in Trade after
-          connecting to another player.
+          to see <strong>Active</strong> agreements and review{" "}
+          <strong>Offers</strong>. In co-op, set buying and selling in
+          Agreements after connecting to another player.
         </p>
         <p>
-          In <strong>Fleet</strong>, Trade shows current imports and exports and
-          how much power each trade is supplying. Drag a row higher to use that
+          In <strong>Fleet</strong>, the Agreements section shows current
+          imports and exports and how much power each agreement supplies.
+          Inherited and long-term supply come first. Firm and seasonal supply
+          cover shortages. Within each group, drag a row higher to use that
           supply first.
         </p>
         <p>
           Where available, open{" "}
           <GameNavigationLabel destination="AGREEMENTS">
-            Trade
+            Agreements
           </GameNavigationLabel>{" "}
           and scroll to <strong>Available Interties</strong> to compare costs
           and capacities. Manage approved interties in <strong>Fleet</strong>.
         </p>
         <p>
-          A regional connection carries power. Trades set the price, capacity
-          and dates for buying or selling power. Sales earn money on surplus
-          power you deliver after serving customers and charging storage. The
-          sale price follows inflation after signing.
+          Choose one offer per operating intertie. Firm and long-term agreements
+          have a monthly energy minimum. You pay for it even if you use less,
+          and you can’t pause the intertie until the agreement ends.
+        </p>
+        <ul>
+          <li>
+            <strong>Seasonal surplus</strong> covers shortages before spot
+            purchases. It can be interrupted and has no minimum or reserve
+            credit.
+          </li>
+          <li>
+            <strong>Firm supply</strong> also covers shortages before spot
+            purchases. You pay a premium and buy at least 10% of available
+            energy.
+          </li>
+          <li>
+            <strong>Long-term supply</strong> runs before dispatchable plants.
+            You get a discount and buy at least 70% of available energy.
+          </li>
+        </ul>
+        <p>
+          Sales earn money on surplus power you deliver after serving customers
+          and charging storage. The sale price follows inflation after signing.
         </p>
         <p>
-          Acquiring another utility can bring its supply trades with their
-          original end dates. When a replacement is available, review how much
-          power it can deliver, the rate, the term and any monthly energy
-          minimum. A minimum means you pay for the difference if you use less.
-          Across the Valley has no spot purchases. Before a trade ends, arrange
-          replacement supply in Trade or build generation.
+          When you acquire a utility, its supply agreements keep their original
+          end dates. Before they expire, review replacement offers or build
+          generation.
         </p>
         <p>
           On maps with market or peer connections,{" "}
@@ -1295,6 +1312,11 @@ export const MANUAL_ENTRIES: ManualEntryType[] = [
           The tables below show how points add up across Service, Financial
           performance and Environmental impact, including{" "}
           <EntryLink to={MANUAL_ENTRY.EMISSIONS}>emissions</EntryLink>.
+        </p>
+        <p>
+          In the Legacy campaign, each CEO scores points at a different scale as
+          the grid grows. Check your term’s score breakdown for the current
+          rules. Your campaign score adds up all nine terms.
         </p>
         <p>Investor-owned points:</p>
         <table className="points">

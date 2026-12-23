@@ -44,7 +44,7 @@ it("quotes a sub-MW early plant with its own scale, heat rate and timing", () =>
   expect(quote.annualOperatingCost).toBeCloseTo(30000);
   expect(getLegacyBuildBounds(game)).toEqual({
     minW: 50000,
-    defaultW: 100000,
+    defaultW: 50000,
     maxW: 500000,
   });
   const laterQuote = GENERATORS(gameAt(1902), 100000, [], []).find(

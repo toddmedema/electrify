@@ -317,7 +317,18 @@ test("municipal score seasons open exactly the affected boards and preserve arch
       score(id, previous),
     );
   }
+  const legacy = doc(db, "scoreSeasons", "117-v4");
+  await assertFails(setDoc(legacy, { open: true }));
+  await assertFails(setDoc(row(117, 4), score(117, 4)));
+  await environment.withSecurityRulesDisabled(async (admin) => {
+    await setDoc(doc(admin.firestore(), "scoreSeasons", "117-v4"), {
+      open: true,
+    });
+  });
+  await assertSucceeds(setDoc(row(117, 4), score(117, 4)));
+  assert.deepEqual((await getDoc(row(117, 3))).data(), score(117, 3));
   for (const [id, version] of [
+    [117, 5],
     [0, 3],
     [109, 3],
     [112, 3],

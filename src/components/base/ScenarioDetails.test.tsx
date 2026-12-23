@@ -27,7 +27,15 @@ it("keeps the successor's scenario forecast open after the first 240 months", ()
       ...tick,
       minute: tick.minute + offset,
     })),
-    monthlyHistory: [],
+    monthlyHistory: [
+      {
+        ...DateTime.EMPTY_HISTORY,
+        year: 1901,
+        month: 12,
+        supplyWh: 4e9,
+        demandWh: 4e9,
+      },
+    ],
   };
   const originalWorker = global.Worker;
   global.Worker = jest.fn() as unknown as typeof Worker;
@@ -38,8 +46,9 @@ it("keeps the successor's scenario forecast open after the first 240 months", ()
   try {
     renderDetails(game);
     const outlook = screen.getByRole("region", { name: "Score outlook" });
-    expect(outlook).toHaveTextContent("Score now");
-    expect(outlook).toHaveTextContent("Projected final");
+    expect(outlook).toHaveTextContent("Campaign score so far · 10");
+    expect(outlook).toHaveTextContent("This term0");
+    expect(outlook).toHaveTextContent("Projected term score");
     expect(
       screen.getByRole("status", { name: "Updating score outlook" }),
     ).toHaveTextContent("Updating...");

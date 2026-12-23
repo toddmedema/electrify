@@ -1,9 +1,9 @@
+import { agreementMarketFor } from "./RegionalPowerContracts";
 import { GENERATORS } from "../data/Facilities";
 import {
   entitlementCapacityAt,
   entitlementEndYear,
   marketUtility,
-  utilityMarketFor,
 } from "./UtilityMarket";
 import type { GameType, UtilityId, UtilityTargetId } from "../Types";
 import type { ProjectionView } from "./Projection";
@@ -37,8 +37,9 @@ export function utilityPlanning(
   forecast?: ProjectionView,
   prospectiveTarget?: UtilityTargetId,
 ) {
-  const market = utilityMarketFor(game);
-  if (!market) return undefined;
+  const market = agreementMarketFor(game);
+  if (!market || (!game.utilityExpansion && !market.home.entitlements.length))
+    return undefined;
   const utilityEntitlementEndYear = (
     source: Parameters<typeof entitlementEndYear>[1],
   ) => entitlementEndYear(market, source);
