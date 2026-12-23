@@ -227,7 +227,7 @@ it("recognizes a published market snapshot from before Agreements without allowi
   expect(valid()).toBe(true);
   const game = createGame({
     scenarioId: 999,
-    scenario,
+    scenario: cloneDeep(scenario),
     seed: 12345,
     difficulty: "Employee",
   });
@@ -239,6 +239,8 @@ it("recognizes a published market snapshot from before Agreements without allowi
   expect(currentTick(restored!.game)!.entitlementImportCapacityW).toBe(
     capacity,
   );
+  currentTick(game)!.entitlementImportCapacityW = capacity + 1e9;
+  expect(parseSave(serializeSave(game))).toBeNull();
   scenario.utilityMarket!.home.entitlements[0].pricePerMWh++;
   expect(valid()).toBe(false);
 });
