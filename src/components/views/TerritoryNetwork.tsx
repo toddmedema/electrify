@@ -337,8 +337,6 @@ function TileNetwork(props: Props) {
   );
   const [pickedSite, setPickedSite] = React.useState<TerritoryTileId>();
   const candidate = boundTile?.id ?? pickedSite;
-  const [regionalHydroSiteId, setRegionalHydroSiteId] =
-    React.useState<string>();
   const [guidedSitePrompt, setGuidedSitePrompt] =
     React.useState<HTMLParagraphElement | null>(null);
   const projectBusy = React.useRef(false);
@@ -506,7 +504,6 @@ function TileNetwork(props: Props) {
     setPlanning(false);
     setBoundTile(undefined);
     setPickedSite(undefined);
-    setRegionalHydroSiteId(undefined);
     setRailSite(undefined);
   }, []);
   const close = React.useCallback(() => {
@@ -590,7 +587,6 @@ function TileNetwork(props: Props) {
       setSelected(site && territoryMapTileKey(site.tile));
       setBoundTile(buildGuide ? undefined : site?.tile);
       setPickedSite(undefined);
-      setRegionalHydroSiteId(undefined);
       setCatalogue(true);
       setRailSite(undefined);
       // On desktop this lesson opens the rail. On narrow layouts it opens the catalogue.
@@ -763,7 +759,6 @@ function TileNetwork(props: Props) {
     if (!mode && planning && !catalogue) {
       // A peer's retained alias can share an economic ID with a local site.
       const site = activated.owned || id === key ? id : undefined;
-      setRegionalHydroSiteId(undefined);
       if (site && site === candidate) {
         setSelected(undefined);
         setPickedSite(undefined);
@@ -776,7 +771,6 @@ function TileNetwork(props: Props) {
     if (planning) {
       setPlanning(false);
       setPickedSite(undefined);
-      setRegionalHydroSiteId(undefined);
     }
     setExpandRequest(mode === "expand" ? activation + 1 : undefined);
     setActivation((value) => value + 1);
@@ -854,7 +848,6 @@ function TileNetwork(props: Props) {
         fromRail && preferredKey === inspected ? inspected : undefined,
     };
     setPickedSite(preferredTile?.id);
-    setRegionalHydroSiteId(undefined);
     setSelected(preferredKey);
   };
   return (
@@ -872,9 +865,6 @@ function TileNetwork(props: Props) {
           onWidthChange={panel?.setBuildRailWidth}
           game={game}
           project={showingLiveProject && !catalogue ? project : undefined}
-          regionalHydroSiteId={
-            showingLiveProject ? regionalHydroSiteId : undefined
-          }
           siteId={buildGuide ? undefined : preferredSite}
           buildGuide={buildGuide}
           busy={projectPending || pendingIds.size > 0}
@@ -1001,7 +991,6 @@ function TileNetwork(props: Props) {
                     project={project}
                     candidate={candidate}
                     siteLabel={boundTile && terrainLabel(boundTile)}
-                    regionalHydroSiteId={regionalHydroSiteId}
                     compatibleSites={projectSites?.size ?? 0}
                     siteConstructionMonths={siteConstructionMonths}
                     catalogue={showingCatalogue}
@@ -1015,16 +1004,6 @@ function TileNetwork(props: Props) {
                     onUpdateProject={(selection) => {
                       if (!projectBusy.current) setProject(selection);
                     }}
-                    onRegionalHydroSite={
-                      regional
-                        ? (siteId) => {
-                            if (projectBusy.current) return;
-                            setPickedSite(undefined);
-                            setSelected(undefined);
-                            setRegionalHydroSiteId(siteId);
-                          }
-                        : undefined
-                    }
                     onClose={dismissProject}
                     onBuilt={({ tile, connection }, facilityId) => {
                       const key = tile && territoryMapTileKey(tile);

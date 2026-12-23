@@ -1805,11 +1805,10 @@ it("sizes an oversized Hydro project to the largest site and restores the previo
       name: `${formatWatts(cap)} Hydro`,
     }),
   ).toBeVisible();
-  fireEvent.click(
-    within(surface()).getByRole("button", { name: "Off-map hydro sites" }),
-  );
-  fireEvent.click(
-    within(surface()).getByRole("button", { name: "Racine 50MW max" }),
+  inspect(
+    regionalMapViews(game).find(
+      (view) => view.tile.hydroSiteId === "racine-us",
+    )!.tile.id,
   );
   expect(within(surface()).getByRole("button", { name: "Cash" })).toBeEnabled();
   fireEvent.click(
@@ -1873,7 +1872,7 @@ it("switches a Hydro review directly to owned water with an inherited dam", asyn
   ).toBeEnabled();
 });
 
-it("switches between a surveyed hydro site and an off-map dam at the project size", async () => {
+it("switches between two named dams at the project size", async () => {
   const game = createGame({ scenarioId: 103, seed: 123 });
   currentTick(game)!.cash = 1e9;
   const views = regionalMapViews(game);
@@ -1904,13 +1903,11 @@ it("switches between a surveyed hydro site and an off-map dam at the project siz
   await openProjectPlanner(
     buildRail().getByRole("button", { name: "Choose sites for Hydro" }),
   );
-  fireEvent.click(
-    within(surface()).getByRole("button", { name: "Off-map hydro sites" }),
+  inspect(
+    regionalMapViews(game).find(
+      (view) => view.tile.hydroSiteId === "racine-us",
+    )!.tile.id,
   );
-  const offMapSites = within(
-    within(surface()).getByRole("list", { name: "Off-map hydro sites" }),
-  );
-  fireEvent.click(offMapSites.getByRole("button", { name: "Racine 50MW max" }));
   const racine = within(surface());
   expect(racine.getByText("Online date")).toBeVisible();
   expect(racine.getByRole("heading", { name: "20MW Hydro" })).toHaveFocus();
@@ -1942,7 +1939,7 @@ it("switches between a surveyed hydro site and an off-map dam at the project siz
 });
 
 it.each([360, 390])(
-  "uses only Select site to reach a named off-map dam from the %i px catalogue",
+  "uses only Select site to reach a named dam from the %i px catalogue",
   async (width) => {
     const game = createGame({ scenarioId: 103, seed: 123 });
     currentTick(game)!.cash = 1e9;
@@ -1957,11 +1954,10 @@ it.each([360, 390])(
     });
     expect(selectSite).toBeEnabled();
     fireEvent.click(selectSite);
-    fireEvent.click(
-      within(surface()).getByRole("button", { name: "Off-map hydro sites" }),
-    );
-    fireEvent.click(
-      within(surface()).getByRole("button", { name: "Racine 50MW max" }),
+    inspect(
+      regionalMapViews(game).find(
+        (view) => view.tile.hydroSiteId === "racine-us",
+      )!.tile.id,
     );
     expect(
       within(surface()).getByRole("button", { name: "Cash" }),

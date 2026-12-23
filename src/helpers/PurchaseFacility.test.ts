@@ -68,16 +68,23 @@ it("opens Events from the Legacy Hydro construction receipt using a view action"
     middleware: (getDefault) =>
       getDefault({ serializableCheck: false, immutableCheck: false }),
   });
-  const quote = getBuildFacilityQuote(game, {
+  const project = {
     name: "Hydro",
     fuel: "Hydro",
     peakW: 750_000,
     hydroSiteId: "legacy-sierra-first-falls",
-  })!;
-  expect(quote).toBeDefined();
-  expect(await store.dispatch(purchaseFacility(quote, true))).toMatchObject({
-    status: "accepted",
-  });
+  } as const;
+  const tileId = regionalProjectSites(regionalMapViews(game), project).find(
+    (site) => site.hydroSiteId === project.hydroSiteId,
+  )!.id;
+  const quote = getBuildFacilityQuote(game, project, undefined, tileId)!;
+  expect(quote).toMatchObject(project);
+  expect(
+    await store.dispatch(purchaseFacility(quote, true, undefined, tileId)),
+  ).toMatchObject({ status: "accepted" });
+  expect(store.getState().game.facilities).toContainEqual(
+    expect.objectContaining({ ...project, tileId, buildCost: quote.buildCost }),
+  );
   const { snackbar } = store.getState().ui;
   expect(snackbar.message).toMatch(/^Construction started: hydro plant/);
   expect(snackbar).toMatchObject({

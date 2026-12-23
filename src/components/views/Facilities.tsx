@@ -41,9 +41,6 @@ import FacilityContextMenu, { FacilityMenuTarget } from "./FacilityContextMenu";
 import { facilityGroupMoves } from "./FacilitySelection";
 import { TickThrottle } from "../../helpers/RenderThrottle";
 import { currentGenerationW } from "../../helpers/GameSelectors";
-import { isSoloRegionalGame } from "../../helpers/SoloMapVersion";
-import { isOffMapRegionalHydro } from "../../helpers/RegionalMap";
-import { getHydroSite } from "../../data/HydroSites";
 import {
   AcquireUtilityAction,
   FacilityOperatingType,
@@ -233,13 +230,6 @@ function FacilityListItem(props: FacilityListItemProps): React.JSX.Element {
       "facilityActions",
     )
   );
-  const offMapDam = isOffMapRegionalHydro(
-    isSoloRegionalGame(game),
-    facility,
-    game.startingMonth,
-  )
-    ? getHydroSite(facility.hydroSiteId ?? "")?.name
-    : undefined;
   const underConstruction = facility.yearsToBuildLeft > 0;
   // Names the company an acquired plant came from.
   const sellerName = assetSeller(
@@ -563,7 +553,6 @@ function FacilityListItem(props: FacilityListItemProps): React.JSX.Element {
               aria-describedby={repowering ? repowerProgressId : undefined}
               aria-label={
                 `Inspect ${facility.name}` +
-                (offMapDam ? `, ${offMapDam}` : "") +
                 (sellerName ? `, ${sellerName}` : "") +
                 (hazardStatus && !underConstruction
                   ? `, ${hazardStatusText(hazardStatus).spoken}`
@@ -583,11 +572,6 @@ function FacilityListItem(props: FacilityListItemProps): React.JSX.Element {
                   name={
                     <>
                       <span className="facilityName">{facility.name}</span>
-                      {offMapDam && (
-                        <span className="facilityTerritoryLabel">
-                          {offMapDam}
-                        </span>
-                      )}
                       {sellerName && (
                         <span className="facilityTerritoryLabel">
                           {sellerName}

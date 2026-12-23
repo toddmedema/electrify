@@ -1,9 +1,6 @@
 import { buildFacilityWithDuration } from "../testing/BuildFacilityWithDuration";
 import { MINUTES_PER_MONTH } from "../helpers/DateTime";
-import {
-  isOffMapRegionalHydro,
-  regionalMapViews,
-} from "../helpers/RegionalMap";
+import { regionalMapViews } from "../helpers/RegionalMap";
 import { regionalConnectionQuotes } from "../helpers/RegionalConnections";
 import { projectReview, projectSiteQuote } from "../helpers/ProjectBuild";
 import { currentTick } from "../helpers/GameSelectors";
@@ -148,14 +145,6 @@ it.each([1, 7])(
       );
     const site = placed(game);
     expect(site).toBeDefined();
-    expect(isOffMapRegionalHydro(true, dam, game.startingMonth)).toBe(false);
-    for (const minuteOperational of [undefined, opening + 1]) {
-      const project = { ...dam, minuteOperational };
-      expect(isOffMapRegionalHydro(true, project, game.startingMonth)).toBe(
-        true,
-      );
-      expect(placed({ ...game, facilities: [project] })).toBeUndefined();
-    }
     const sold = dispatch(game, sellFacility(dam.id));
     expect(sold.retiredRegionalDams).toEqual([
       { siteId: dam.hydroSiteId, tileId: site!.tile.id },
@@ -167,7 +156,7 @@ it.each([1, 7])(
   },
 );
 
-it("releases an off-map Hydro site after cancellation or sale of the commissioned dam", () => {
+it("releases a mapped Hydro site after cancellation or sale of the commissioned dam", () => {
   const starting = createGame({ scenarioId: 100, seed: 931 });
   currentTick(starting)!.cash = 1e12;
   const facility = {
@@ -176,20 +165,24 @@ it("releases an off-map Hydro site after cancellation or sale of the commissione
     peakW: 10e6,
     hydroSiteId: "edward-c-hyatt-us",
   } as const;
-  const order = buildFacility({ facility, financed: false });
+  const tileId = regionalMapViews(starting).find(
+    (view) => view.tile.hydroSiteId === facility.hydroSiteId,
+  )!.tile.id;
+  const order = buildFacility({ facility, financed: false, tileId });
   const built = dispatch(starting, order);
   const project = built.facilities.find(
     ({ hydroSiteId }) => hydroSiteId === facility.hydroSiteId,
   )!;
   expect(project).toBeDefined();
-  expect(project.tileId).toBeUndefined();
-  expect(isOffMapRegionalHydro(true, project)).toBe(true);
-  expect(getBuildFacilityQuote(built, facility)).toBeUndefined();
+  expect(project.tileId).toBe(tileId);
+  expect(
+    getBuildFacilityQuote(built, facility, undefined, tileId),
+  ).toBeUndefined();
 
   const cancelled = dispatch(cloneDeep(built), sellFacility(project.id));
-  expect(getBuildFacilityQuote(cancelled, facility)?.hydroSiteId).toBe(
-    facility.hydroSiteId,
-  );
+  expect(
+    getBuildFacilityQuote(cancelled, facility, undefined, tileId)?.hydroSiteId,
+  ).toBe(facility.hydroSiteId);
 
   project.yearsToBuildLeft = YEARS_PER_TICK / 2;
   tickState(built);
@@ -198,14 +191,16 @@ it("releases an off-map Hydro site after cancellation or sale of the commissione
     facility.hydroSiteId,
   );
   expect(
-    isOffMapRegionalHydro(
-      true,
-      reopened.game.facilities.find(({ id }) => id === project.id)!,
-    ),
-  ).toBe(true);
+    reopened.game.facilities.find(({ id }) => id === project.id)?.tileId,
+  ).toBe(tileId);
   const retired = dispatch(reopened.game, sellFacility(project.id));
-  expect(retired.retiredRegionalDams).toBeUndefined();
-  expect(getBuildFacilityQuote(retired, facility)).toMatchObject(facility);
+  expect(retired.retiredRegionalDams).toContainEqual({
+    siteId: facility.hydroSiteId,
+    tileId,
+  });
+  expect(
+    getBuildFacilityQuote(retired, facility, undefined, tileId),
+  ).toMatchObject(facility);
   const replacement = dispatch(retired, order);
   expect(replacement.facilities).toContainEqual(
     expect.objectContaining({

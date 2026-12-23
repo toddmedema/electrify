@@ -3,7 +3,17 @@ import { act, fireEvent, render, screen } from "@testing-library/react";
 import { store } from "../../Store";
 import { regionalMapViews } from "../../helpers/RegionalMap";
 import { createGame } from "../../testing/Simulator";
-import { loaded, quit, resume, setSpeed } from "../../reducers/Game";
+import cloneDeep from "lodash.clonedeep";
+import { YEARS_PER_TICK } from "../../Constants";
+import { currentTick } from "../../helpers/GameSelectors";
+import gameReducer, {
+  buildFacility,
+  tickState,
+  loaded,
+  quit,
+  resume,
+  setSpeed,
+} from "../../reducers/Game";
 import { showFacilityCompletionPause } from "../../reducers/UI";
 import GameNotification from "./GameNotification";
 import FacilityCompletionNotice, {
@@ -191,14 +201,28 @@ it("doesn't repeat a finished project's pause after changing speed and pausing b
   expect(completion()).not.toBeInTheDocument();
 });
 
-it("opens Fleet from the completion notice for an off-map Hydro project", () => {
-  const game = createGame({ scenarioId: 114, seed: 931 });
-  const facility = game.facilities.find(({ fuel }) => fuel === "Hydro")!;
-  delete facility.tileId;
-  delete facility.startingAssetId;
-  facility.hydroSiteId = "kafue-gorge-zmb";
-  facility.minuteCreated = 1;
-  facility.minuteOperational = 1440;
+it("focuses the mapped Hydro project from its completion notice", () => {
+  const starting = createGame({ scenarioId: 100, seed: 931 });
+  currentTick(starting)!.cash = 1e12;
+  const hydroSiteId = "edward-c-hyatt-us";
+  const tileId = regionalMapViews(starting).find(
+    ({ tile }) => tile.hydroSiteId === hydroSiteId,
+  )!.tile.id;
+  const game = cloneDeep(
+    gameReducer(
+      starting,
+      buildFacility({
+        facility: { name: "Hydro", fuel: "Hydro", peakW: 10e6, hydroSiteId },
+        financed: false,
+        tileId,
+      }),
+    ),
+  );
+  const facility = game.facilities.find((f) => f.hydroSiteId === hydroSiteId)!;
+  facility.yearsToBuildLeft = YEARS_PER_TICK / 2;
+  tickState(game);
+  expect(facility.tileId).toBe(tileId);
+  expect(game.commissionedHydroSiteIds).toContain(hydroSiteId);
   store.dispatch(quit());
   store.dispatch(resume(game));
   store.dispatch(loaded());
@@ -216,12 +240,14 @@ it("opens Fleet from the completion notice for an off-map Hydro project", () => 
     </Provider>,
   );
   const action = screen.getByRole("button", {
-    name: "Show Kafue Gorge in Fleet",
+    name: `Show ${facility.name} on map`,
   });
-  expect(action).toHaveAccessibleDescription("Kafue Gorge complete");
-  expect(screen.queryByText("Show in Fleet")).not.toBeInTheDocument();
+  expect(action).toHaveAccessibleDescription(`${facility.name} complete`);
+  expect(screen.queryByText("Show on map")).not.toBeInTheDocument();
   fireEvent.click(action);
-  expect(store.getState().card.name).toBe("FLEET");
-  expect(store.getState().ui.selectedFacilityId).toBe(facility.id);
-  expect(store.getState().ui.mapFocus).toBeUndefined();
+  expect(store.getState().card.name).toBe("FACILITIES");
+  expect(store.getState().ui.selectedFacilityId).toBeUndefined();
+  expect(store.getState().ui.mapFocus).toEqual({
+    flashFacilityId: facility.id,
+  });
 });

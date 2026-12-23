@@ -1,8 +1,8 @@
 import { nextFacilityId } from "../helpers/FacilityIds";
 import {
-  operatingAtOpening,
   regionalMapViews,
   regionalProjectSite,
+  regionalProjectSites,
   regionalTileCoordinates,
 } from "../helpers/RegionalMap";
 import {
@@ -202,6 +202,18 @@ export function applyBuildFacility(
     regionalTileId !== damTileId
   )
     return false;
+  // Catalogue and simulation orders also need a physical site. Shared
+  // regional grids can use an unnamed reservoir for a new dam.
+  let tileId = placement?.tileId ?? regionalTileId ?? damTileId;
+  if (hydro && tileId === undefined) {
+    if (territorial) return false;
+    tileId = regionalProjectSites(regionalMapViews(state), requested).find(
+      (site) =>
+        site.hydroSiteId === hydroSiteId ||
+        (!isSoloRegionalGame(state) && !site.hydroSiteId),
+    )?.id;
+    if (tileId === undefined) return false;
+  }
   const built = hydroSiteId ? { ...requested, hydroSiteId } : requested;
   const now = getTimeFromTimeline(state.date.minute, state.timeline);
   const { amountDue } = purchaseTerms(
@@ -281,8 +293,7 @@ export function applyBuildFacility(
   });
   const added = state.facilities.find(({ id }) => !existingIds.has(id));
   if (!added) return false;
-  if (placement || regionalTileId !== undefined || damTileId !== undefined)
-    added.tileId = placement?.tileId ?? regionalTileId ?? damTileId;
+  if (tileId !== undefined) added.tileId = tileId;
   // Book this loan at the quoted rate, then price the next one against the new debt and cash.
   if (payload.financed || claim || connection)
     refreshInterestRate(state, now.cash);
@@ -431,13 +442,9 @@ export function applySellFacility(state: GameType, id: number): boolean {
   ) {
     const damTile =
       sold.tileId ??
-      (state.multiplayer ||
-      (isSoloRegionalGame(state) &&
-        operatingAtOpening(state.startingMonth, sold))
-        ? regionalMapViews(state).find(
-            ({ operatingFacility }) => operatingFacility?.id === sold.id,
-          )?.tile.id
-        : undefined);
+      regionalMapViews(state).find(
+        ({ operatingFacility }) => operatingFacility?.id === sold.id,
+      )?.tile.id;
     if (damTile && regionalTileCoordinates(damTile))
       (state.retiredRegionalDams ??= []).push({
         siteId: sold.hydroSiteId,

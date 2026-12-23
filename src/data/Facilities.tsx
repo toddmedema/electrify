@@ -17,7 +17,6 @@ import {
   isConventionalHydro,
   validHydroCapacity,
 } from "./HydroSites";
-import { regionalOffMapHydroSites } from "../helpers/RegionalMap";
 import {
   batteryYearsToBuild,
   naturalGasCCYearsToBuild,
@@ -1238,17 +1237,7 @@ export function getBuildFacilityQuote(
         !(game.multiplayer && tileId !== undefined)))
   )
     return undefined;
-  const offMapSite =
-    requestedHydroSiteId !== undefined && tileId === undefined
-      ? regionalOffMapHydroSites(game).find(
-          ({ id }) => id === requestedHydroSiteId,
-        )
-      : undefined;
-  if (
-    requestedHydroSiteId !== undefined &&
-    tileId === undefined &&
-    (!offMapSite || size > offMapSite.maxPeakW)
-  )
+  if (requestedHydroSiteId !== undefined && tileId === undefined)
     return undefined;
   const options: FacilityShoppingType[] =
     requested.peakWh === undefined
@@ -1273,12 +1262,6 @@ export function getBuildFacilityQuote(
       candidate.gasCycle === requested.gasCycle,
   );
   if (!quote) return undefined;
-  if (offMapSite && !isStorage(quote))
-    quote = {
-      ...quote,
-      hydroSiteId: offMapSite.id,
-      maxPeakW: Math.min(quote.maxPeakW, offMapSite.maxPeakW),
-    };
   if (
     (requestedHydroSiteId !== undefined &&
       quote.hydroSiteId !== requestedHydroSiteId) ||

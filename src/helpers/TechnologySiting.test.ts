@@ -15,11 +15,7 @@ import {
   multiplayerTerritoryTiles,
 } from "./MultiplayerTerritory";
 import { projectMapSites, selectProject } from "./ProjectBuild";
-import {
-  regionalMapViews,
-  regionalOffMapHydroSites,
-  regionalProjectSites,
-} from "./RegionalMap";
+import { regionalMapViews, regionalProjectSites } from "./RegionalMap";
 import {
   requiredTerrain,
   terrainSuitsTechnology,
@@ -239,24 +235,26 @@ describe("Los Angeles wildfire (scenario 111)", () => {
     return game;
   };
 
-  it("offers conventional Hydro off-map and keeps Pumped Hydro on suitable land", () => {
+  it("offers conventional Hydro on water and keeps Pumped Hydro on suitable land", () => {
     const game = base();
     const views = regionalMapViews(game);
     const [hydro, pumped] = BOUND;
-    expect(regionalProjectSites(views, siting(hydro))).toEqual([]);
-    expect(regionalOffMapHydroSites(game).length).toBeGreaterThan(0);
+    expect(regionalProjectSites(views, siting(hydro)).length).toBeGreaterThan(
+      0,
+    );
     const pumpedSites = regionalProjectSites(views, siting(pumped));
     expect(pumpedSites.length).toBeGreaterThan(0);
     expectOnlyNeededTerrain(pumpedSites, pumped, "LA");
   });
 
-  it("buys a named off-map Hydro project and refuses to put it on plains", () => {
+  it("buys a named Hydro project and refuses to put it on plains", () => {
     const game = base();
     const hydro = BOUND[0];
-    const site = regionalOffMapHydroSites(game).find(
-      ({ maxPeakW }) => maxPeakW >= peakW(hydro),
-    )!;
-    const facility = { ...selection(hydro), hydroSiteId: site.id };
+    const site = regionalProjectSites(
+      regionalMapViews(game),
+      siting(hydro),
+    ).find(({ maxPeakW }) => maxPeakW >= peakW(hydro))!;
+    const facility = { ...selection(hydro), hydroSiteId: site.hydroSiteId };
     const plains = regionalMapViews(game).find(
       ({ tile, buildSite }) => tile.terrain === "plains" && buildSite,
     )!.tile;
@@ -268,14 +266,14 @@ describe("Los Angeles wildfire (scenario 111)", () => {
     ).toBe(game);
     const built = gameReducer(
       game,
-      buildFacility({ facility, financed: false }),
+      buildFacility({ facility, financed: false, tileId: site.id }),
     );
     expect(built.facilities).toHaveLength(game.facilities.length + 1);
     const plant = built.facilities.find(
-      ({ hydroSiteId }) => hydroSiteId === site.id,
+      ({ hydroSiteId }) => hydroSiteId === site.hydroSiteId,
     );
     expect(plant).toBeDefined();
-    expect(plant?.tileId).toBeUndefined();
+    expect(plant?.tileId).toBe(site.id);
   });
 
   it.each(["Pumped Hydro", "Geothermal"] as const)(
