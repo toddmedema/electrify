@@ -102,4 +102,40 @@ describe("useBreakevenRate", () => {
     act(() => workers[2].onerror?.());
     expect(screen.getByTestId("quote")).toHaveTextContent("unavailable");
   });
+
+  it("still refreshes when inputs change again before the reply", () => {
+    const game = makeGame();
+    const view = render(<Probe game={game} maximum={0.05} />);
+    act(() => workers[0].reply(0.025));
+
+    // Months can pass faster than a quote takes, so each change must not restart the request.
+    const next = repriced(game);
+    view.rerender(<Probe game={next} maximum={0.05} />);
+    const latest = repriced(next);
+    view.rerender(<Probe game={latest} maximum={0.05} />);
+    act(() => workers[1].reply(0.03));
+    expect(screen.getByTestId("quote")).toHaveTextContent("0.03");
+
+    // The newest inputs are priced as soon as the older request is done.
+    expect(workers).toHaveLength(3);
+    expect(workers[2].posted[0].game.dollarsPerkWh).toBe(latest.dollarsPerkWh);
+    act(() => workers[2].reply(0.035));
+    expect(screen.getByTestId("quote")).toHaveTextContent("0.035");
+    expect(workers).toHaveLength(3);
+  });
+
+  it("never shows another game's quote or lets its request finish", () => {
+    const view = render(<Probe game={makeGame()} maximum={0.05} />);
+    act(() => workers[0].reply(0.025));
+    const other = createGame({ scenarioId: 107, seed: 456 });
+    view.rerender(<Probe game={other} maximum={0.05} />);
+    expect(screen.getByTestId("quote")).toHaveTextContent("none");
+
+    const third = createGame({ scenarioId: 107, seed: 789 });
+    view.rerender(<Probe game={third} maximum={0.05} />);
+    expect(workers[1].terminate).toHaveBeenCalled();
+    expect(workers).toHaveLength(3);
+    view.unmount();
+    expect(workers[2].terminate).toHaveBeenCalled();
+  });
 });
