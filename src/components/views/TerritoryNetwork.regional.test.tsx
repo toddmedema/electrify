@@ -3,7 +3,9 @@ import { fireEvent, render, screen, within } from "@testing-library/react";
 import { Provider } from "react-redux";
 import { useAppSelector } from "../../Store";
 import cardReducer from "../../reducers/Card";
-import gameReducer from "../../reducers/Game";
+import gameReducer, { buildFacility, tickState } from "../../reducers/Game";
+import { YEARS_PER_TICK } from "../../Constants";
+import { regionalMapViews } from "../../helpers/RegionalMap";
 import uiReducer from "../../reducers/UI";
 import { currentTick } from "../../helpers/GameSelectors";
 import { createGame } from "../../testing/Simulator";
@@ -103,8 +105,12 @@ it("shows the home city's demand by use in its inspector", () => {
 
 it("keeps a facility inspector through updates and closes it when a dam takes its plot", () => {
   const scenario = { scenarioId: 111, seed: 1 };
-  const sharedPlot = "frontier:-2:-1" as const;
   const opening = createGame(scenario);
+  currentTick(opening)!.cash = 1e12;
+  const hydroSiteId = "venice-hydro-us";
+  const sharedPlot = regionalMapViews(opening).find(
+    ({ tile }) => tile.hydroSiteId === hydroSiteId,
+  )!.tile.id;
   const game = {
     ...opening,
     facilities: opening.facilities.map((facility) =>
@@ -113,20 +119,21 @@ it("keeps a facility inspector through updates and closes it when a dam takes it
         : facility,
     ),
   };
-  const built = createGame({
-    ...scenario,
-    initialBuild: { name: "Hydro", peakW: 10_000_000, financed: true },
+  const built = gameReducer(
+    opening,
+    buildFacility({
+      facility: { name: "Hydro", fuel: "Hydro", peakW: 10e6, hydroSiteId },
+      financed: true,
+      tileId: sharedPlot,
+    }),
+  );
+  const damBuilt = createNextState(built, (draft) => {
+    draft.facilities.find(
+      (f) => f.hydroSiteId === hydroSiteId,
+    )!.yearsToBuildLeft = YEARS_PER_TICK / 2;
+    tickState(draft);
   });
-  const hydroSiteId = "venice-hydro-us";
-  const damBuilt = {
-    ...built,
-    facilities: built.facilities.map((facility) =>
-      facility.name === "Hydro"
-        ? { ...facility, hydroSiteId, minuteOperational: 0 }
-        : facility,
-    ),
-    commissionedHydroSiteIds: [...game.commissionedHydroSiteIds, hydroSiteId],
-  };
+  expect(damBuilt.commissionedHydroSiteIds).toContain(hydroSiteId);
   const solar = game.facilities.find(({ name }) => name === "Solar")!;
   const actions = {
     onTogglePause: jest.fn(),

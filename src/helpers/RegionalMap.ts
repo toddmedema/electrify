@@ -13,6 +13,7 @@ import type {
 } from "../Types";
 import type { DataCenterCustomerSources } from "../data/DataCenterCustomers";
 import { CHERNOBYL_SCENARIO_ID } from "../data/ChernobylScenario";
+import { LA_WILDFIRE_SCENARIO_ID } from "../data/WildfireFootprints";
 import { getTutorialStep } from "../data/Scenarios";
 import { type TutorialBuildGuide, withinGuidedMap } from "../data/TutorialMap";
 import { isLegacyEraGame, LEGACY_HYDRO_SITES } from "../data/LegacyEra";
@@ -656,7 +657,14 @@ function layoutFor(
         );
       const water = survey.filter(freshwater);
       const spare = survey.filter(
-        (cell) => land(cell) && !bought.has(tileId(cell)),
+        (cell) =>
+          land(cell) &&
+          !bought.has(tileId(cell)) &&
+          // The authored Wildfire board has no freshwater. Leave its opening
+          // fleet, fire ground and the first ring of connection offers intact.
+          (game.scenarioId !== LA_WILDFIRE_SCENARIO_ID ||
+            (cell.terrain === "plains" &&
+              hexRadius(cell) > REGIONAL_MAP_RADIUS + 1)),
       );
       const mapped = new Set<string>();
       const assign = (site: HydroSite, cell: Cell) => {
