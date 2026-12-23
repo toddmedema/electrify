@@ -877,7 +877,7 @@ export default function PowerAgreements({
                     label={selling ? "Maximum delivery" : "Maximum supply"}
                     value={
                       <DetailValue
-                        value={`${formatNumber(review.deliverableW / 1e6, { maximumFractionDigits: 1 })} MW`}
+                        value={`${formatNumber(review.deliverableW < 10e6 ? review.deliverableW / 1e6 : Math.round(review.deliverableW / 1e6))} MW`}
                         caption={monthlyEnergy(review.maximumMWhPerMonth)}
                       />
                     }

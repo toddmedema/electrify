@@ -571,3 +571,10 @@ it("drops the Fleet trade list once every regional trade has ended", () => {
   rerender(view(quote.receipt.endMinute));
   expect(container).toBeEmptyDOMElement();
 });
+
+it("rounds a regional offer's maximum supply to whole megawatts", () => {
+  const dialog = reviewRegional("Firm supply", 60);
+  const max = within(dialog).getByRole("row", { name: /Maximum supply/ });
+  expect(max).toHaveTextContent("69 MW");
+  expect(max).not.toHaveTextContent(/\d\.\d MW(?!h)/);
+});
