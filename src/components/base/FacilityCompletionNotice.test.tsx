@@ -4,8 +4,9 @@ import { store } from "../../Store";
 import { regionalMapViews } from "../../helpers/RegionalMap";
 import { createGame } from "../../testing/Simulator";
 import cloneDeep from "lodash.clonedeep";
-import { YEARS_PER_TICK } from "../../Constants";
+import { TICK_MINUTES, YEARS_PER_TICK } from "../../Constants";
 import { currentTick } from "../../helpers/GameSelectors";
+import * as connections from "../../helpers/TerritoryConnections";
 import gameReducer, {
   buildFacility,
   tickState,
@@ -39,6 +40,7 @@ function showNotice() {
 
 afterEach(() => {
   store.dispatch(quit());
+  jest.restoreAllMocks();
 });
 
 it("names a finished plant without its site", () => {
@@ -208,6 +210,10 @@ it("focuses the mapped Hydro project from its completion notice", () => {
   const tileId = regionalMapViews(starting).find(
     ({ tile }) => tile.hydroSiteId === hydroSiteId,
   )!.tile.id;
+  // Keep the paid route and finish its construction in a few simulation ticks.
+  jest
+    .spyOn(connections, "tileConnectionDuration")
+    .mockReturnValue(TICK_MINUTES);
   const game = cloneDeep(
     gameReducer(
       starting,
@@ -220,7 +226,11 @@ it("focuses the mapped Hydro project from its completion notice", () => {
   );
   const facility = game.facilities.find((f) => f.hydroSiteId === hydroSiteId)!;
   facility.yearsToBuildLeft = YEARS_PER_TICK / 2;
-  tickState(game);
+  const ready = connections.facilityBuildConnectionMinute(game, facility)!;
+  expect(ready).toBeGreaterThan(game.date.minute);
+  do {
+    tickState(game);
+  } while (game.date.minute < ready);
   expect(facility.tileId).toBe(tileId);
   expect(game.commissionedHydroSiteIds).toContain(hydroSiteId);
   store.dispatch(quit());

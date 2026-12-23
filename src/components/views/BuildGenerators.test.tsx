@@ -210,7 +210,7 @@ it("keeps the Biomass limit separate from the available Hydro sites", () => {
       .remaining.map(({ maxPeakW }) => maxPeakW)
       .sort((a, b) => a - b),
   ).toEqual([
-    10e6, 10e6, 20e6, 30e6, 40e6, 70e6, 70e6, 200e6, 200e6, 200e6, 300e6,
+    10e6, 10e6, 20e6, 30e6, 40e6, 70e6, 70e6, 200e6, 200e6, 200e6, 300e6, 300e6,
   ]);
   const onPickSite = jest.fn();
   render(
