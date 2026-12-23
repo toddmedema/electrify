@@ -11,8 +11,12 @@ function cancelWindowMinutes(upgrade: unknown): number | undefined {
 
 const REFUND_ATTRIBUTES = ["retrofit", "facilityId", "upgrade", "cost"];
 
-/** A cancellation refund exactly as the reducer records it, with nothing else riding on it. */
-export function isRetrofitRefund(event: ActiveWorldEventType): boolean {
+/**
+ * A cancellation refund exactly as the reducer records it, with nothing else riding on it. The
+ * value must already have an event's shape; validWorldEvent asks once it has checked that.
+ */
+export function isRetrofitRefund(value: object): boolean {
+  const event = value as ActiveWorldEventType;
   const { retrofit, facilityId, upgrade, cost } = event.attributes;
   const key = `retrofit-refund:${facilityId}:${upgrade}:${event.startsMinute}`;
   return (
