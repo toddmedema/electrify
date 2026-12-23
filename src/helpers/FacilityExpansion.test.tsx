@@ -714,7 +714,7 @@ it("round trips pending work, rejects malformed saves, blocks retrofits and keep
   ).toBeLessThan(game.facilities[0].expansionInProgress!.yearsToBuildLeft);
 });
 
-it("pins hydro expansion to its original named site without releasing any other claim", () => {
+function commissionedHydro() {
   const initial = setup(103);
   const hydroQuote = getBuildFacilityQuote(initial, {
     name: "Hydro",
@@ -725,9 +725,14 @@ it("pins hydro expansion to its original named site without releasing any other 
   );
   const hydro = game.facilities.find((facility) => facility.fuel === "Hydro")!;
   expect(hydro.hydroSiteId).toBeDefined();
-  hydro.yearsToBuildLeft = 0;
-  hydro.minuteOperational = 0;
-  game.commissionedHydroSiteIds.push(hydro.hydroSiteId!);
+  hydro.yearsToBuildLeft = YEARS_PER_TICK / 2;
+  tickState(game);
+  expect(game.commissionedHydroSiteIds).toContain(hydro.hydroSiteId);
+  return { game, hydro };
+}
+
+it("pins hydro expansion to its original named site without releasing any other claim", () => {
+  const { game, hydro } = commissionedHydro();
   const claims = [...game.commissionedHydroSiteIds];
   // Inherited sites can be absent from the inventory offered for fresh construction.
   const result = quote(game, hydro.id, hydro.peakW * 1.05);
@@ -757,22 +762,12 @@ it("keeps decimal generator targets exact through pending and completed save rou
 });
 
 it("rejects fractional hydro targets in live quotes and imported pending projects", () => {
-  const initial = setup(103);
-  const hydroQuote = getBuildFacilityQuote(initial, {
-    name: "Hydro",
-    peakW: 1e6,
-  })!;
-  const game = cloneDeep(
-    reducer(initial, buildFacility({ facility: hydroQuote, financed: false })),
-  );
-  const hydro = game.facilities.find((facility) => facility.fuel === "Hydro")!;
-  hydro.yearsToBuildLeft = 0;
-  hydro.minuteOperational = 0;
-  game.commissionedHydroSiteIds.push(hydro.hydroSiteId!);
+  const { game, hydro } = commissionedHydro();
   expect(facilityExpansionQuote(game, hydro.id, 1000000.5).status).toBe(
     "unavailable",
   );
   const started = begin(game, hydro.id, 1000001);
+  expect(parseSave(serializeSave(started))).not.toBeNull();
   const saved = serializeSave(started);
   const pending = saved.game.facilities.find(
     ({ id }) => id === hydro.id,
