@@ -346,6 +346,13 @@ function show(
   };
 }
 // Check the target's accessible role and name without scanning every map button.
+const labelledButton = (container: HTMLElement, name: string | RegExp) => {
+  const button = within(container).getByLabelText(name, { selector: "button" });
+  expect(button).toHaveRole("button");
+  expect(button).toHaveAccessibleName(name);
+  expect(isInaccessible(button)).toBe(false);
+  return button;
+};
 const inspectButton = (id: TerritoryTileId) => {
   const button = screen.getByTestId(`tile-${id}`);
   expect(button).toHaveRole("button");
@@ -1046,7 +1053,7 @@ it.each([undefined, 1280])(
       activity: jest.fn(),
       leave: async () => undefined,
     });
-    await openProjectPlanner(screen.getByRole("button", { name: "Build" }));
+    await openProjectPlanner(buildNavigation());
     await openProjectPlanner(
       screen.getByLabelText(
         width ? "Choose sites for Wind" : "Select site for Wind",
@@ -1058,7 +1065,7 @@ it.each([undefined, 1280])(
     await act(async () => {
       await Promise.resolve();
     });
-    fireEvent.click(screen.getByRole("button", { name: "Build" }));
+    fireEvent.click(buildNavigation());
     requestProject();
     inspect(other.id);
     fireEvent.keyDown(surface(), { key: "Escape" });
@@ -1207,27 +1214,21 @@ it("pins the rail across project dismissal and lets a keyboard player unpin it",
   show(ready(), 1280);
   const build = buildNavigation();
   await openProjectPlanner(build);
-  const pin = within(catalogue()).getByRole("button", { name: "Pin Build" });
+  const pin = labelledButton(catalogue(), "Pin Build");
   pin.focus();
   await userEvent.keyboard("{Enter}");
   expect(pin).toHaveAttribute("aria-pressed", "true");
   expect(localStorage.getItem("buildRailPinned")).toBe("true");
-  fireEvent.click(
-    within(catalogue()).getByRole("button", { name: "Close Build" }),
-  );
+  fireEvent.click(labelledButton(catalogue(), "Close Build"));
   const rail = screen.getByRole("complementary", { name: "Build facilities" });
   expect(rail).toBeVisible();
   expect(within(rail).queryByRole("button", { name: /pin/i })).toBeNull();
   await openProjectPlanner(build);
-  const pinned = within(catalogue()).getByRole("button", {
-    name: "Pin Build",
-    pressed: true,
-  });
+  const pinned = labelledButton(catalogue(), "Pin Build");
+  expect(pinned).toHaveAttribute("aria-pressed", "true");
   pinned.focus();
   await userEvent.keyboard("{Enter}");
-  fireEvent.click(
-    within(catalogue()).getByRole("button", { name: "Close Build" }),
-  );
+  fireEvent.click(labelledButton(catalogue(), "Close Build"));
   expect(rail).not.toBeInTheDocument();
   expect(build).toHaveFocus();
   expect(localStorage.getItem("buildRailPinned")).toBe("false");
@@ -1242,9 +1243,7 @@ it("uses the contextual desktop rail for Build and owned empty tiles, preselecti
   await openProjectPlanner(buildNavigation());
   expect(catalogue()).toBeVisible();
   expect(rail()).toBeVisible();
-  fireEvent.click(
-    within(catalogue()).getByRole("button", { name: "Close Build" }),
-  );
+  fireEvent.click(labelledButton(catalogue(), "Close Build"));
   expect(rail()).toBeNull();
   const id = freeTile(game).id;
   inspect(id);
@@ -1252,9 +1251,7 @@ it("uses the contextual desktop rail for Build and owned empty tiles, preselecti
   expect(
     within(inspector).queryByRole("tab", { name: "Generators" }),
   ).not.toBeInTheDocument();
-  const wind = within(rail()!).getByRole("button", {
-    name: "Choose sites for Wind",
-  });
+  const wind = labelledButton(rail()!, "Choose sites for Wind");
   await openProjectPlanner(wind);
   expect(wind).toHaveAttribute("aria-pressed", "true");
   expect(within(surface()).getByRole("button", { name: "Cash" })).toBeEnabled();
@@ -1372,12 +1369,14 @@ function pendingRailBuild() {
 
 async function acceptRailPurchase(unpin: boolean) {
   const { store, rail, site, commands, finishBuild } = pendingRailBuild();
-  const build = screen.getByRole("button", { name: "Build" });
+  const build = buildNavigation();
   await openProjectPlanner(
     within(rail).getByRole("button", { name: "Choose sites for Wind" }),
   );
   inspect(site.id);
-  await userEvent.click(screen.getByRole("button", { name: "Loan" }));
+  await userEvent.click(
+    within(surface()).getByRole("button", { name: "Loan" }),
+  );
   expect(commands).toHaveLength(1);
   if (unpin) {
     await userEvent.click(
@@ -1889,10 +1888,9 @@ it("switches between two named dams at the project size", async () => {
   )!.tile;
   localStorage.setItem("buildRailPinned", "true");
   show(game, 1280);
+  const rail = screen.getByRole("complementary", { name: "Build facilities" });
   setGeneratorCapacity(wToSliderTick(20e6));
-  await openProjectPlanner(
-    buildRail().getByRole("button", { name: "Choose sites for Hydro" }),
-  );
+  await openProjectPlanner(labelledButton(rail, "Choose sites for Hydro"));
   inspect(conemaugh.id);
   const surveyed = within(surface());
   expect(surveyed.getByText("Online date")).toBeVisible();
@@ -1905,9 +1903,7 @@ it("switches between two named dams at the project size", async () => {
   const retained = within(surface());
   expect(retained.getByRole("button", { name: "Cash" })).toBeEnabled();
   fireEvent.click(retained.getByRole("button", { name: "Cancel" }));
-  await openProjectPlanner(
-    buildRail().getByRole("button", { name: "Choose sites for Hydro" }),
-  );
+  await openProjectPlanner(labelledButton(rail, "Choose sites for Hydro"));
   inspect(views.find((view) => view.tile.hydroSiteId === "racine-us")!.tile.id);
   const racine = within(surface());
   expect(racine.getByText("Online date")).toBeVisible();
@@ -1928,7 +1924,7 @@ it("switches between two named dams at the project size", async () => {
     screen.queryByRole("button", { name: /^(Cash|Loan)$/ }),
   ).not.toBeInTheDocument();
 
-  fireEvent.click(buildRail().getByRole("button", { name: /Generators:/ }));
+  fireEvent.click(labelledButton(rail, /Generators:/));
   const slider = screen.getByRole("slider", { name: "Generator capacity" });
   fireEvent.keyDown(slider, { key: "End" });
   await act(async () => Promise.resolve());

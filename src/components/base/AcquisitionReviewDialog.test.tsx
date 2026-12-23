@@ -111,7 +111,7 @@ it.each(pricingTargets)(
     expect(screen.getByRole("button", { name: "Pay cash" })).toBeEnabled();
     expect(screen.getByRole("button", { name: "Take loan" })).toBeEnabled();
 
-    const assets = disclosure("Plants & trade");
+    const assets = disclosure("Plants & agreements");
     expect(within(assets).getByText("Operating plants")).toBeVisible();
     expect(
       within(assets)
@@ -132,7 +132,7 @@ it.each(pricingTargets)(
     for (const contract of quote.contracts)
       expect(within(assets).getByText(contract.name)).toBeVisible();
 
-    await user.click(within(assets).getByText("Plants & trade"));
+    await user.click(within(assets).getByText("Plants & agreements"));
     expect(within(assets).getByText("Operating plants")).not.toBeVisible();
 
     const financing = disclosure("Financing breakdown");
@@ -158,7 +158,7 @@ it.each(pricingTargets)(
 
 it("keeps Valley’s inherited supply and future reduction discoverable", async () => {
   review("valley-electric");
-  const assets = disclosure("Plants & trade");
+  const assets = disclosure("Plants & agreements");
   const schedule = disclosure("Supply & operating changes");
   await userEvent.click(
     within(schedule).getByText("Supply & operating changes"),
@@ -174,13 +174,13 @@ it("keeps Valley’s inherited supply and future reduction discoverable", async 
   expect(screen.queryByText(/Plan replacement supply/)).not.toBeInTheDocument();
 });
 
-it("leaves out the trades and network review a town utility doesn't have", () => {
+it("leaves out the agreements and network review a town utility doesn't have", () => {
   const { quote } = review("vergennes-electric");
   expect(quote.contracts).toEqual([]);
-  const assets = disclosure("Plants & trade");
+  const assets = disclosure("Plants & agreements");
   expect(within(assets).getByText("Operating plants")).toBeVisible();
-  expect(assets).not.toHaveTextContent("Supply trades");
-  expect(assets).not.toHaveTextContent("No supply trades transfer.");
+  expect(assets).not.toHaveTextContent("Supply agreements");
+  expect(assets).not.toHaveTextContent("No supply agreements transfer.");
   expect(screen.queryByText("Supply & operating changes")).toBeNull();
 });
 
@@ -188,7 +188,7 @@ it.each([2017, 2024])(
   "keeps the current Valley supply and its reduction date discoverable in %i",
   (year) => {
     review("valley-electric", year);
-    const assets = disclosure("Plants & trade");
+    const assets = disclosure("Plants & agreements");
     expect(
       within(assets).getByText(/nuclear purchase is now/),
     ).toHaveTextContent("76MW");
@@ -200,11 +200,13 @@ it("explains expired power rights from a 2025 purchase", () => {
   const { quote, preview } = review("valley-electric", 2025);
   expect(quote.contracts).toEqual([]);
   expect(screen.getByText(expectedMargin(preview))).toBeVisible();
-  const assets = disclosure("Plants & trade");
+  const assets = disclosure("Plants & agreements");
   expect(
     within(assets).getByText(/nuclear purchase has expired/),
   ).toBeVisible();
-  expect(within(assets).getByText("No supply trades transfer.")).toBeVisible();
+  expect(
+    within(assets).getByText("No supply agreements transfer."),
+  ).toBeVisible();
   expect(screen.queryByText(/Retire the acquired oil/)).not.toBeInTheDocument();
 });
 

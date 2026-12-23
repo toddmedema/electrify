@@ -1,6 +1,8 @@
 import { useMoney } from "../base/CurrencyContext";
 import * as React from "react";
+import { connect } from "react-redux";
 import type {
+  AppStateType,
   TutorialStepPresentation,
   TutorialStepId,
   TutorialUiIdType,
@@ -67,6 +69,12 @@ const OPEN_BUILD_PROMPT = {
     <TutorialPrompt text="Order more generating capacity when your grid needs it." />
   ),
 };
+const ValleySupplyPrompt = connect(({ game }: AppStateType) => ({
+  text: game.regionalContracts
+    ? "Choose Valley Electric’s Long-term supply. You’ll pay for at least 70% of available power each month."
+    : "Choose Valley Electric supply. You’ll pay for at least 70% of available power each month.",
+}))(TutorialPrompt);
+
 export const chapterPrompts: Record<
   Exclude<TutorialStepId, StorageTutorialStepId>,
   TutorialStepPresentation
@@ -394,33 +402,30 @@ export const chapterPrompts: Record<
   "trade.openTrade": {
     skipBeacon: true,
     target: "#agreementsNav",
-    action: "Open Trade",
-    content: (
-      <TutorialPrompt text="It’s 2005 in the Champlain Valley. Your grid can buy backup power from utilities across its borders." />
-    ),
+    action: "Open Agreements",
+    content: <TutorialPrompt text="Buy power from a neighboring utility." />,
   },
   "trade.acceptTrade": {
     target: [
-      '[aria-label="Review Valley Electric supply trade"]',
+      '[aria-label="Review Valley Electric: Long-term supply agreement"]',
+      '[aria-label="Review Valley Electric supply agreement"]',
       '[role="dialog"] .MuiDialogActions-root button.MuiButton-contained',
     ].join(", "),
-    action: "Review and accept a supply trade",
-    content: (
-      <TutorialPrompt text="Each supplier can have one agreement with you. Check Valley Electric’s price and minimum payment before accepting." />
-    ),
+    action: "Review and accept a supply agreement",
+    content: <ValleySupplyPrompt />,
   },
   "trade.openFleet": {
     target: "#fleetNav",
     action: "Open Fleet",
     content: (
-      <TutorialPrompt text="You can see how much power the agreement delivers in Fleet." />
+      <TutorialPrompt text="Check how much power Valley Electric supplies." />
     ),
   },
   "trade.readTrade": {
     target: ".fleetAgreements",
-    action: "Read Trade in Fleet",
+    action: "Read Agreements in Fleet",
     content: (
-      <TutorialPrompt text="Trade lists power bought from neighboring utilities. Each row shows whether that supplier is delivering." />
+      <TutorialPrompt text="Find Valley Electric. “Idle” means you’re drawing no power from it." />
     ),
   },
   "trade.importPower": {
@@ -429,15 +434,15 @@ export const chapterPrompts: Record<
     action: "Run the clock until your grid imports power",
     content: (
       <TutorialPrompt
-        text="Watch for imports in Trade below the Fleet chart."
-        controllerText="Select 1× in the clock controls. Watch for imports in Trade below the Fleet chart."
+        text="Watch for “Importing” beside Valley Electric."
+        controllerText="Select 1× in the clock controls. Watch for “Importing” beside Valley Electric."
       />
     ),
   },
   "trade.readFlows": {
     target: '.fleetAgreements [role="list"]',
     nextLabel: "Finish tutorial",
-    action: "Read your trade flows",
+    action: "Read your power flows",
     content: (
       <TutorialPrompt
         text="Drag a supplier higher to use its power first."
@@ -453,7 +458,7 @@ export const chapterCompletion: Readonly<Partial<Record<number, string>>> = {
   3: "You learned how to price electricity to attract customers while covering your costs.",
   4: "Your closed month finished with a profit.",
   5: "You spotted a shortage and built in time to cover it.",
-  112: "You put a regional power trade to work. Use Trade to track delivery and check end dates.",
+  112: "You put a regional power agreement to work. Use Agreements to track delivery and check end dates.",
 };
 
 function RatePrompt({ cents }: { cents: 5 | 6 }) {

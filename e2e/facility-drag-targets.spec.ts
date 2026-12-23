@@ -173,7 +173,7 @@ for (const scale of ["1", "1.5"]) {
   });
 }
 
-for (const section of ["facility", "Trade"] as const) {
+for (const section of ["facility", "Agreements"] as const) {
   test(`a ${section} row below expanded details stays aligned with its grab point`, async ({
     page,
   }, testInfo) => {
@@ -181,7 +181,7 @@ for (const section of ["facility", "Trade"] as const) {
     const fleet = await openPausedValleyFleet(page);
 
     const facilities = fleet.locator(".facilityRow");
-    const isTrade = section === "Trade";
+    const isTrade = section === "Agreements";
     const expanded = isTrade ? facilities.last() : facilities.first();
     await expanded.locator(".facilityDisclosure").click();
     await expect(expanded.locator(".facilityDetails")).toBeVisible();

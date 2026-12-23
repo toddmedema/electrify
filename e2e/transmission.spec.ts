@@ -276,10 +276,12 @@ test("island grids do not offer interties or power exchange", async ({
     page.getByRole("button", { name: "Insights", exact: true }),
   );
   await insights.getByRole("button", { name: /Charts \(/ }).click();
-  await expect(insights.getByRole("checkbox", { name: "Trade" })).toHaveCount(
-    0,
-  );
-  await expect(insights.getByRole("heading", { name: "Trade" })).toHaveCount(0);
+  await expect(
+    insights.getByRole("checkbox", { name: "Agreements" }),
+  ).toHaveCount(0);
+  await expect(
+    insights.getByRole("heading", { name: "Agreements" }),
+  ).toHaveCount(0);
 });
 
 test("unified facility rows support keyboard inspection and dispatch reordering", async ({

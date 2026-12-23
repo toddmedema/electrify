@@ -201,7 +201,7 @@ it.each([false, true])(
       const onError = jest.fn();
       await mapDispatchToProps(dispatch as never).load(parsed!.game, onError);
       expect(onError.mock.calls).toEqual(
-        forged ? [[expect.stringContaining("trade history")]] : [],
+        forged ? [[expect.stringContaining("agreement history")]] : [],
       );
       expect(dispatch.mock.calls).toEqual(forged ? [] : [[loaded()]]);
       expect(parseSave(wire) === null).toBe(forged);

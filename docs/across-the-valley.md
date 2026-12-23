@@ -3,8 +3,8 @@
 Scenario 116 is a fictional Vermont Investor utility, January 2005–December 2024.
 Acquire three competing utilities by December 2014. Build facilities, sign power
 agreements, and connect land as your service area grows. All owned customers and
-facilities share one company power pool. There is no additional line project,
-transfer bottleneck or recurring connection fee.
+facilities share one company power pool. Acquisitions need no additional intertie. Champlain starts with a 300 MW
+regional intertie for market purchases and sales.
 
 The scenario is data on the standard game, with no engine logic of its own. It
 plays on Burlington's [regional map](regional-maps.md), the board every
@@ -16,8 +16,7 @@ declaration.
 
 Inherited nuclear and Québec hydro commitments retain their original dates.
 Each deal transfers the seller's customers and operating plants. Regional deals
-also transfer debt and inherited power contracts. A PPA with the acquired seller
-ends as an external delivery and charge. Competitor tiles can't be connected.
+also transfer debt and inherited power contracts. Buying the seller leaves the regional intertie in service. Competitor tiles can't be connected.
 Connect your own land until it borders one of the seller's tiles, then acquire
 the utility. Connection prices and timing are in [territories](territories.md).
 
@@ -41,10 +40,10 @@ where **Connect** starts the hookup while the map stays open.
 **Build** lets players choose a technology and size first, then compare compatible
 connected sites. Inspection spends nothing. The selected site shows project costs,
 expected output and commissioning date; only explicit confirmation starts construction.
-The map stays visible while Fleet, Trade and the other dock icons open one
+The map stays visible while Fleet, Agreements and the other dock icons open one
 inspection or tool panel; selecting the active icon closes that panel. There is no
 separate Map button. Terrain and structures fade slightly with distance from company
-land. Signing a trade or operating an intertie does not change the fading. The wires
+land. Signing an agreement or operating an intertie does not change the fading. The wires
 are visual and add no transmission management. Utility names float above their land,
 with the player labeled "You" and distinct ownership borders. Native map buttons
 support keyboard, touch and controller selection without a numbered key.
@@ -215,21 +214,21 @@ Valley's nuclear right falls from 160 to 80 MW in January 2017 (152 to 76 MW
 deliverable). In January 2020, Champlain's 100 MW nuclear right ends, both Québec
 rights fall from 120 to 60 MW (114 to 57 MW deliverable), and Ridge's firm pool
 falls from 40 to 20 MW (38 to 19 MW deliverable). Remaining agreements retain
-their existing real prices. Players must sign finite replacements or build supply;
-there is no spot purchase fallback. The Valley reminder arrives in 2013, and
+their existing real prices. Players can sign a standard agreement, buy spot power on
+the remaining intertie capacity or build their own supply. The Valley reminder arrives in 2013, and
 the common 2020 change is announced in 2016. All remaining inherited purchases
 end in January 2025. Events lists that final cutoff for players who keep
-playing. Signed replacements can extend past it if deliveries start earlier.
+playing. New agreements must fit within the remaining scenario term.
 
 Use **Acquire** from any competitor's tile to review price, customer transfer,
 plants, and expected supply margin. Every offer lists the operating plants it
 transfers. Regional offers add financing and dated power contracts. Confirmation
 requires connected land that borders one of the seller's tiles, an up-to-date
-quote, and enough cash. Trade shows the forecasted cash impact against
+quote, and enough cash. Agreements shows the forecasted cash impact against
 omitting the agreement rather than assuming unlimited substitute purchases.
 
-Drag a supply trade higher in **Fleet** to use it first when your grid needs power.
-You can put an inherited trade ahead of a newly signed one. Your firm supplier
+Drag a supply agreement higher in **Fleet** to use it first when your grid needs power.
+You can put an inherited agreement ahead of a newly signed one. Your firm supplier
 still earns its minimum payment on the power it had ready.
 
 Scenario's Supply plan shares the existing tariff-sensitive projection. It shows
@@ -269,13 +268,12 @@ totals, transaction and financial ledgers, and one forecast timeline.
 
 Each purchase in the matrix first connects land to the seller's border through the
 real connection command, so the cases include that spending. Separate controls
-check that unused finite agreements still charge their minimum and that signing a
-neighbor PPA cannot create duplicate power after buying its seller.
+check that unused finite agreements still charge their minimum and that acquired supply uses its own interface. Legacy saves also check that a purchase
+from a neighboring utility ends when its seller joins the company.
 
 Prepared cash and financed portfolios track full-term service, acquisitions, customer
-retention and financial invariants. Unprepared acquisition controls must
-expose the 2020 loss of contracted coverage instead of receiving free replacement
-market access. CEO cash plans also exercise neighboring acquisition dates in
+retention and financial invariants. The inherited-only controls switch off spot purchases to isolate the
+2020 loss of contracted coverage. CEO cash plans also exercise neighboring acquisition dates in
 January and May 2014. Report current integrated outcomes with the PR;
 historical physical-routing results do not establish this revision's balance.
 

@@ -970,29 +970,34 @@ test("Mission 6 · read a shortage forecast and finish a new generator", async (
     animations: "disabled",
   });
   await handoff.getByRole("button", { name: "Next chapter" }).click();
-  await expect(hud(page)).toContainText("Chapter 7: Trade");
+  await expect(hud(page)).toContainText("Chapter 7: Agreements");
 });
 
 async function signValleyAgreement(page: Page) {
-  await action(page, "Trade");
+  await action(page, "Agreements");
   const logo = page
-    .getByRole("article", { name: "Valley Electric supply", exact: true })
+    .getByRole("article", {
+      name: "Valley Electric: Long-term supply",
+      exact: true,
+    })
     .locator("[data-utility-logo]");
   await expect(logo).toBeVisible();
   const supplierLogo = await logo.getAttribute("data-utility-logo");
   expect(supplierLogo).toBeTruthy();
   await page
     .getByRole("button", {
-      name: "Review Valley Electric supply trade",
+      name: "Review Valley Electric: Long-term supply agreement",
       exact: true,
     })
     .click();
   await expect(
     page.getByRole("dialog", {
-      name: "Review Valley Electric supply trade",
+      name: "Review Valley Electric: Long-term supply agreement",
     }),
   ).toBeVisible();
-  await page.getByRole("button", { name: "Accept trade", exact: true }).click();
+  await page
+    .getByRole("button", { name: "Accept agreement", exact: true })
+    .click();
   await goal(page, "Open Fleet");
   return supplierLogo;
 }
@@ -1000,7 +1005,7 @@ async function signValleyAgreement(page: Page) {
 async function openFleetBesideAgreements(page: Page) {
   await action(page, "Fleet");
   await page.getByRole("button", { name: "Pin Fleet" }).click();
-  // Expose the heading, chart and Close button even after Trade opens.
+  // Expose the heading, chart and Close button even after Agreements opens.
   const title = page.getByRole("heading", { name: "Fleet", exact: true });
   const box = (await title.boundingBox())!;
   const x = box.x + box.width / 2;
@@ -1011,14 +1016,14 @@ async function openFleetBesideAgreements(page: Page) {
   await page.mouse.up();
 }
 
-test("closing a tool keeps Trade waiting for Fleet selection", async ({
+test("closing a tool keeps Agreements waiting for Fleet selection", async ({
   page,
 }) => {
   await startMission(page, 112);
   const floating = page.viewportSize()!.width >= 900;
   const fleet = page.getByRole("region", { name: "Fleet", exact: true });
   const agreements = page.getByRole("region", {
-    name: "Trade",
+    name: "Agreements",
     exact: true,
   });
   if (floating) await openFleetBesideAgreements(page);
@@ -1028,15 +1033,15 @@ test("closing a tool keeps Trade waiting for Fleet selection", async ({
     await fleet.getByRole("button", { name: "Close Fleet" }).click();
     await expect(agreements).toHaveAttribute("data-map-window-front", "true");
   } else {
-    await agreements.getByRole("button", { name: "Close Trade" }).click();
+    await agreements.getByRole("button", { name: "Close Agreements" }).click();
   }
   await expect(fleet).toHaveCount(0);
   await goal(page, "Open Fleet");
   await action(page, "Fleet");
-  await goal(page, "Read Trade in Fleet");
+  await goal(page, "Read Agreements in Fleet");
 });
 
-test("selecting Fleet explains Trade, then focuses the import clock", async ({
+test("selecting Fleet explains Agreements, then focuses the import clock", async ({
   page,
 }) => {
   await startMission(page, 112);
@@ -1052,10 +1057,10 @@ test("selecting Fleet explains Trade, then focuses the import clock", async ({
   }
   await expect(fleet).toHaveAttribute("data-map-window-front", "true");
   await expect(fleet.locator("#chartSupplyDemand")).toBeVisible();
-  await goal(page, "Read Trade in Fleet");
-  await expect(fleet.getByRole("region", { name: "Fleet trade" })).toHaveClass(
-    /tutorialTarget/,
-  );
+  await goal(page, "Read Agreements in Fleet");
+  await expect(
+    fleet.getByRole("region", { name: "Fleet agreements" }),
+  ).toHaveClass(/tutorialTarget/);
   await expect(page.locator("#speedChangeButtons")).not.toHaveClass(
     /tutorialTarget/,
   );
@@ -1066,14 +1071,14 @@ test("selecting Fleet explains Trade, then focuses the import clock", async ({
   );
 });
 
-test("an open tile keeps Trade waiting until Fleet is revealed", async ({
+test("an open tile keeps Agreements waiting until Fleet is revealed", async ({
   page,
 }) => {
   await startMission(page, 112);
   const floating = page.viewportSize()!.width >= 900;
   const fleet = page.getByRole("region", { name: "Fleet", exact: true });
   const closeAgreements = page.getByRole("button", {
-    name: "Close Trade",
+    name: "Close Agreements",
     exact: true,
   });
   if (floating) {
@@ -1088,7 +1093,7 @@ test("an open tile keeps Trade waiting until Fleet is revealed", async ({
   const inspector = page.getByRole("dialog", { name: "Biomass", exact: true });
   await expect(inspector).toBeVisible();
   if (floating) {
-    await action(page, "Trade");
+    await action(page, "Agreements");
     await closeAgreements.click();
     await expect(inspector).toHaveAttribute("data-map-window-front", "true");
     await expect(fleet).toHaveAttribute("data-map-window-front", "false");
@@ -1101,7 +1106,7 @@ test("an open tile keeps Trade waiting until Fleet is revealed", async ({
     await action(page, "Fleet");
   }
   await expect(fleet).toHaveAttribute("data-map-window-front", "true");
-  await goal(page, "Read Trade in Fleet");
+  await goal(page, "Read Agreements in Fleet");
 });
 
 test("company logo selection and keyboard focus remain clear in dark mode @phone @minimum-phone", async ({
@@ -1294,17 +1299,17 @@ test("Mission 7 · sign a trade and find live imports in Fleet", async ({
   }
   await action(page, "Fleet");
   await expect(fleet).toHaveAttribute("data-map-window-front", "true");
-  await goal(page, "Read Trade in Fleet");
+  await goal(page, "Read Agreements in Fleet");
   const agreements = fleet.getByRole("region", {
-    name: "Fleet trade",
+    name: "Fleet agreements",
   });
   const agreementHeading = agreements.locator(".fleetAgreementsHeading");
   const dispatchOrder = agreements.getByRole("list", {
-    name: "Trade dispatch order",
+    name: "Agreement dispatch order",
   });
   const rows = dispatchOrder.getByRole("listitem");
   const headings = fleet.locator(".facilitySectionTitle");
-  await expect(headings).toHaveText(["Plants & storage", "Trade"]);
+  await expect(headings).toHaveText(["Plants & storage", "Agreements"]);
   const matchingStyle = await headings.evaluateAll(([plants, trade]) => {
     const a = getComputedStyle(plants);
     const b = getComputedStyle(trade);
@@ -1315,7 +1320,7 @@ test("Mission 7 · sign a trade and find live imports in Fleet", async ({
     );
   });
   expect(matchingStyle).toBe(true);
-  // Trade is now after the plant rows; it remains reachable in the same Fleet scroller.
+  // Agreements is now after the plant rows; it remains reachable in the same Fleet scroller.
   await agreementHeading.scrollIntoViewIfNeeded();
   await expect(agreementHeading).toBeInViewport();
   await expect(agreements).toHaveClass(/tutorialTarget/);
@@ -1327,7 +1332,7 @@ test("Mission 7 · sign a trade and find live imports in Fleet", async ({
   await expect(rows).toHaveCount(3);
   await expect(
     agreements.getByRole("button", {
-      name: /^Reorder Valley Electric supply,/,
+      name: /^Reorder Valley Electric: Long-term supply,/,
     }),
   ).toBeVisible();
   await expect(
@@ -1343,20 +1348,20 @@ test("Mission 7 · sign a trade and find live imports in Fleet", async ({
     scale: "css",
   });
   await page.getByRole("button", { name: "fast speed", exact: true }).click();
-  await goal(page, "Read your trade flows");
+  await goal(page, "Read your power flows");
   await expect(
     page.getByRole("button", { name: "pause", exact: true }),
   ).toHaveAttribute("aria-pressed", "true");
   const chart = page.locator("#chartSupplyDemand");
   await expect(
-    chart.locator(".chartLegendLabel").getByText("Trade", { exact: true }),
+    chart.locator(".chartLegendLabel").getByText("Agreements", { exact: true }),
   ).toBeVisible();
   await expect(dispatchOrder).toHaveClass(/tutorialTarget/);
   await expect(agreementHeading).toContainText(
     /Importing [1-9][\d.]*\s*[kMG]?W/,
   );
   const valley = agreements.getByRole("button", {
-    name: /^Reorder Valley Electric supply, Importing/,
+    name: /^Reorder Valley Electric: Long-term supply, Importing/,
   });
   await expect(valley).toBeVisible();
   await expect(valley.locator("img")).toHaveAttribute(
@@ -1419,7 +1424,7 @@ test("a running solo clock pauses while dragging a trade and resumes at its prev
   await page.getByRole("button", { name: "Start game", exact: true }).click();
   const fleet = await openFleet(page);
   const rows = fleet
-    .getByRole("list", { name: "Trade dispatch order" })
+    .getByRole("list", { name: "Agreement dispatch order" })
     .getByRole("listitem");
   await expect(rows).toHaveCount(2);
   const id = (await rows.last().getAttribute("data-rfd-draggable-id"))!;
