@@ -168,6 +168,8 @@ to a single tidal channel through the Suisun and Carquinez approaches into open 
 scale, short sloughs and overlapping fragments give way to the longer mapped reach
 so separate rivers don’t share a tile edge. The tidal reach does not offer freshwater
 hydro or offshore wind sites.
+Co-op boards have coarser tiles, so they keep the narrow Carquinez and Delta approaches
+as bay (`SHARED_BAY` in `src/data/PhysicalSoloWater.ts`).
 
 The Sacramento projection extends the same tidal channel to the bay approaches near Sherman Island and
 the Rio Vista reach ([USGS Delta report](https://pubs.usgs.gov/publication/ofr20231087/full)).
