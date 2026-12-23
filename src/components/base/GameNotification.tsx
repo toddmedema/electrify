@@ -47,7 +47,11 @@ function SnackbarCard({
       className={secondary ? "notificationDecision" : undefined}
       link={
         snackbar.actionLabel && !secondary
-          ? { label: snackbar.actionLabel, onClick: activate }
+          ? {
+              label: snackbar.actionLabel,
+              view: snackbar.actionPlacement === "view",
+              onClick: activate,
+            }
           : undefined
       }
       message={

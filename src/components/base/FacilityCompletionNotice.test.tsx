@@ -161,7 +161,11 @@ it("lists projects that finish together without pausing or offering Resume", () 
       <FacilityCompletionNotice />
     </Provider>,
   );
-  expect(screen.getByRole("button", { name: "Show projects" })).toBeVisible();
+  const action = screen.getByRole("button", { name: "Show projects" });
+  expect(action).toBeVisible();
+  expect(action).toHaveAttribute("aria-haspopup", "menu");
+  expect(action).toHaveAccessibleDescription("2 projects complete");
+  expect(screen.queryByText("Show projects")).not.toBeInTheDocument();
   expect(
     screen.queryByRole("button", { name: /^Resume$/ }),
   ).not.toBeInTheDocument();
@@ -211,9 +215,12 @@ it("opens Fleet from the completion notice for an off-map Hydro project", () => 
       <FacilityCompletionNotice />
     </Provider>,
   );
-  fireEvent.click(
-    screen.getByRole("button", { name: "Show Kafue Gorge in Fleet" }),
-  );
+  const action = screen.getByRole("button", {
+    name: "Show Kafue Gorge in Fleet",
+  });
+  expect(action).toHaveAccessibleDescription("Kafue Gorge complete");
+  expect(screen.queryByText("Show in Fleet")).not.toBeInTheDocument();
+  fireEvent.click(action);
   expect(store.getState().card.name).toBe("FLEET");
   expect(store.getState().ui.selectedFacilityId).toBe(facility.id);
   expect(store.getState().ui.mapFocus).toBeUndefined();

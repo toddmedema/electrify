@@ -209,6 +209,7 @@ export const liveClockMiddleware: Middleware<
             runId: before.ui.evidenceRunId ?? 0,
             timeout: 6000,
             actionLabel: "View blackouts",
+            actionPlacement: "view",
             group: "fast-forward-blackout-history",
             routine: true,
             action: () => {
@@ -314,6 +315,7 @@ export const liveClockMiddleware: Middleware<
               group: BLACKOUT_NOTICE_GROUP,
               routine: true,
               actionLabel: "View blackouts",
+              actionPlacement: "view",
               action: () =>
                 api.dispatch(
                   openEvidence({
@@ -350,6 +352,7 @@ export const liveClockMiddleware: Middleware<
               routine: true,
               actionLabel:
                 destination === "FLEET" ? "Show in Fleet" : "Show on map",
+              actionPlacement: "view",
               action: () => {
                 const { card, game } = api.getState();
                 if (!game.facilities.some(({ id }) => id === notice.facilityId))

@@ -680,6 +680,18 @@ test("the regional Build dock selects a real site and saves the chosen construct
     toast.x >= bounds.x + bounds.width || toast.y >= bounds.y + bounds.height,
   ).toBe(true);
   await expect(approval).toBeVisible();
+  const viewEvents = approval.getByRole("button", { name: "View events" });
+  await expect(viewEvents.locator('svg[aria-hidden="true"]')).toBeVisible();
+  await expect(viewEvents).toHaveAccessibleDescription(
+    /Construction started: solar plant/,
+  );
+  await expect(approval.getByText("View events", { exact: true })).toHaveCount(
+    0,
+  );
+  await reviewScreenshot(approval, {
+    path: info.outputPath("construction-receipt-eye.png"),
+    animations: "disabled",
+  });
   if (info.project.use.hasTouch) {
     // The phone notification has no close button; swipe the message as a player would.
     const message = approval.getByText(/Construction started: solar plant/);

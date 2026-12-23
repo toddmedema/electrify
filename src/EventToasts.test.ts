@@ -131,6 +131,7 @@ describe("event toasts", () => {
     expect(offer?.payload).toMatchObject({
       message: "Heatwave begins",
       actionLabel: "View event",
+      actionPlacement: "view",
       resumeSpeed: "FAST",
     });
     if (typeof offer?.payload !== "object") throw new Error("No notice");
