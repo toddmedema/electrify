@@ -1,6 +1,8 @@
 import { useMoney } from "../base/CurrencyContext";
 import * as React from "react";
+import { connect } from "react-redux";
 import type {
+  AppStateType,
   TutorialStepPresentation,
   TutorialStepId,
   TutorialUiIdType,
@@ -67,6 +69,12 @@ const OPEN_BUILD_PROMPT = {
     <TutorialPrompt text="Order more generating capacity when your grid needs it." />
   ),
 };
+const ValleySupplyPrompt = connect(({ game }: AppStateType) => ({
+  text: game.regionalContracts
+    ? "Choose Valley Electric’s Long-term supply. You’ll pay for at least 70% of available power each month."
+    : "Choose Valley Electric supply. You’ll pay for at least 70% of available power each month.",
+}))(TutorialPrompt);
+
 export const chapterPrompts: Record<
   Exclude<TutorialStepId, StorageTutorialStepId>,
   TutorialStepPresentation
@@ -400,12 +408,11 @@ export const chapterPrompts: Record<
   "trade.acceptTrade": {
     target: [
       '[aria-label="Review Valley Electric: Long-term supply agreement"]',
+      '[aria-label="Review Valley Electric supply agreement"]',
       '[role="dialog"] .MuiDialogActions-root button.MuiButton-contained',
     ].join(", "),
     action: "Review and accept a supply agreement",
-    content: (
-      <TutorialPrompt text="Choose Valley Electric’s Long-term supply. You’ll pay for at least 70% of available power each month." />
-    ),
+    content: <ValleySupplyPrompt />,
   },
   "trade.openFleet": {
     target: "#fleetNav",

@@ -109,8 +109,10 @@ shapes, line derates and import emissions used by spot power.
 Long-term imports serve demand before dispatchable plants; seasonal and firm agreements fill
 residual shortfalls before optional spot purchases. One product may occupy the corridor at a
 time, and contracts and spot imports share the same physical line and regional market budget.
-Terms end by the end of the run. Published saves without the new-game contract marker retain
-their original rules. Across the Valley and Mission 7 use the same offers and spot controls.
+Terms end by the end of the run. Saves with an existing transmission network and no regional contract marker
+keep their original catalog. When a Legacy campaign first opens transmission in 1962, it
+starts with regional agreements even if you resumed a save from before that opening.
+Across the Valley and Mission 7 use the same offers and spot controls.
 Wildfire Emergency applies the same outage limits to agreements and spot imports. Co-op keeps its peer trading rules.
 
 A scenario can set `startingAgreements` without declaring competitors. Set `corridorId` to

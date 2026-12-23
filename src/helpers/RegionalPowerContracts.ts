@@ -20,7 +20,7 @@ import {
   isLegacyCampaignScenario,
 } from "../data/LegacyCampaign";
 import { getScenario } from "../data/Scenarios";
-import { utilityMarketFor } from "./UtilityMarket";
+import { entitlementsAt, utilityMarketFor } from "./UtilityMarket";
 import { MINUTES_PER_MONTH } from "./DateTime";
 import { TICK_MINUTES, YEARS_PER_TICK } from "../Constants";
 
@@ -238,13 +238,19 @@ export function hasMinimumPurchaseCommitment(
   game: GameType,
   corridorId: string,
 ): boolean {
-  return !!(
-    game.regionalContracts &&
-    game.transmission?.acceptedAgreements?.some(
-      (receipt) =>
-        (receipt.blockId === `regional:${corridorId}:takeOrPay` ||
-          receipt.blockId === `regional:${corridorId}:firm`) &&
-        receipt.endMinute > game.date.minute,
+  if (!game.regionalContracts) return false;
+  const market = regionalContractMarket(game);
+  if (
+    market?.home.corridorId === corridorId &&
+    entitlementsAt(market, market.home.id, game.date.year).some(
+      (source) => source.nominalW > 0,
     )
+  )
+    return true;
+  return !!game.transmission?.acceptedAgreements?.some(
+    (receipt) =>
+      (receipt.blockId === `regional:${corridorId}:takeOrPay` ||
+        receipt.blockId === `regional:${corridorId}:firm`) &&
+      receipt.endMinute > game.date.minute,
   );
 }

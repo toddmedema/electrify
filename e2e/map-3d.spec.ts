@@ -1,4 +1,4 @@
-import type { Locator, Page } from "@playwright/test";
+import type { Locator, Page, TestInfo } from "@playwright/test";
 import { expect, test } from "./fixtures";
 import { pauseBrowserClock } from "./browser-clock";
 import type { MapCanvas, RGB } from "../src/components/base/territory-3d/Types";
@@ -455,222 +455,200 @@ test("high quality mountain shadows soften where the terrain reaches grade", asy
   ).toBeGreaterThan(1);
 });
 
-for (const theme of ["dark"] as const) {
-  test(`city windows fill from the bottom as service returns at night in ${theme}`, async ({
-    page,
-    newIsolatedContext,
-  }, info) => {
-    async function startCity(city: Page, scenarioId: number) {
-      await city.emulateMedia({ reducedMotion: "reduce" });
-      await city.addInitScript(() => {
-        // The initial scenario only creates a paused save. Every sampled
-        // Continue load starts at the root and renders in high quality.
-        const creatingSave = new URLSearchParams(location.search).has(
-          "scenario",
-        );
-        localStorage.setItem(
-          "highQualityGraphics",
-          creatingSave ? "false" : "true",
-        );
-        // The extra context doesn't inherit the default page's invitation fixture.
-        localStorage.setItem("electrify-cloud-save-prompt-seen", "true");
-      });
-      await startPausedMap(city, theme, "ready", scenarioId);
-    }
-
-    async function resumeAt(page: Page, minute: number, served: number) {
-      // Project the edited board against the resumed scene. Reading it back
-      // would trigger another pagehide save after every Continue.
-      const board = await editSavedGame(page, ({ game }) => {
-        game.date = getDateFromMinute(minute, game.startingYear);
-        game.speed = "PAUSED";
-        const tick = currentTick(game)!;
-        tick.supplyW = tick.demandW * served;
-        // Keep Valley's forecast warning visible by declining optional spot purchases.
-        if (game.scenarioId === 116) game.transmission!.buyingRule = "NONE";
-        return game;
-      });
-      await page.goto("/");
-      await page.getByRole("button", { name: "Continue", exact: true }).click();
-      const map = await returnToTerritoryMap(page);
-      const canvas = map.locator("canvas.territory3DCanvas");
-      await expect(canvas).toHaveAttribute("data-renderer", "ready");
-      // The seeded Valley forecast changes the header height after first paint.
-      // Measure all three service states with the same map height.
-      if (board.scenarioId === 116) {
-        await expect(page.locator("#appbar .gridStatusFuture")).toBeVisible();
-      }
-      const { scene, graphicsQuality } = await readyDiagnostics(canvas, true);
-      expect(graphicsQuality).toBe("high");
-      const { width, height } = (await canvas.boundingBox())!;
-      const camera = await readTerritoryMapCamera(
-        map.locator(".territoryMapViewport"),
+test.describe(() => {
+  async function startCity(city: Page, scenarioId: number) {
+    await city.emulateMedia({ reducedMotion: "reduce" });
+    await city.addInitScript(() => {
+      // The initial scenario only creates a paused save. Every sampled
+      // Continue load starts at the root and renders in high quality.
+      const creatingSave = new URLSearchParams(location.search).has("scenario");
+      localStorage.setItem(
+        "highQualityGraphics",
+        creatingSave ? "false" : "true",
       );
-      const frame = {
-        width,
-        height,
-        cameraX: camera.x,
-        cameraY: camera.y,
-        scale: camera.scale,
+    });
+    await startPausedMap(city, "dark", "ready", scenarioId);
+  }
+
+  async function resumeAt(
+    page: Page,
+    info: TestInfo,
+    minute: number,
+    served: number,
+  ) {
+    // Project the edited board against the resumed scene. Reading it back
+    // would trigger another pagehide save after every Continue.
+    const board = await editSavedGame(page, ({ game }) => {
+      game.date = getDateFromMinute(minute, game.startingYear);
+      game.speed = "PAUSED";
+      const tick = currentTick(game)!;
+      tick.supplyW = tick.demandW * served;
+      // Keep Valley's forecast warning visible by declining optional spot purchases.
+      if (game.scenarioId === 116) game.transmission!.buyingRule = "NONE";
+      return game;
+    });
+    await page.goto("/");
+    await page.getByRole("button", { name: "Continue", exact: true }).click();
+    const map = await returnToTerritoryMap(page);
+    const canvas = map.locator("canvas.territory3DCanvas");
+    await expect(canvas).toHaveAttribute("data-renderer", "ready");
+    // The seeded Valley forecast changes the header height after first paint.
+    // Measure all three service states with the same map height.
+    if (board.scenarioId === 116) {
+      await expect(page.locator("#appbar .gridStatusFuture")).toBeVisible();
+    }
+    const { scene, graphicsQuality } = await readyDiagnostics(canvas, true);
+    expect(graphicsQuality).toBe("high");
+    const { width, height } = (await canvas.boundingBox())!;
+    const camera = await readTerritoryMapCamera(
+      map.locator(".territoryMapViewport"),
+    );
+    const frame = {
+      width,
+      height,
+      cameraX: camera.x,
+      cameraY: camera.y,
+      scale: camera.scale,
+    };
+    const views = regionalMapViews(board);
+    const home = views.find(({ owned, tile }) => owned && tile.city)!.tile;
+    // The nearest competitor town keeps its own lights, whatever the home city's service.
+    const rival = views
+      .filter(
+        ({ owned, tile, acquisitionId }) =>
+          !owned && tile.city && acquisitionId,
+      )
+      .sort(
+        (a, b) => hexDistance(a.tile, home) - hexDistance(b.tile, home),
+      )[0]?.tile;
+    const cities = [home, rival ?? home].map(({ id: city }) => {
+      const { min, max } = scene!.find(({ id }) => id === `structure:${city}`)!;
+      const topLeft = projectPoint([min[0], max[1], min[2]], frame);
+      const bottomRight = projectPoint([max[0], min[1], max[2]], frame);
+      return {
+        left: Math.max(0, Math.floor(topLeft.x)),
+        top: Math.max(0, Math.floor(topLeft.y)),
+        right: Math.min(width, Math.ceil(bottomRight.x)),
+        bottom: Math.min(height, Math.ceil(bottomRight.y)),
       };
-      const views = regionalMapViews(board);
-      const home = views.find(({ owned, tile }) => owned && tile.city)!.tile;
-      // The nearest competitor town keeps its own lights, whatever the home city's service.
-      const rival = views
-        .filter(
-          ({ owned, tile, acquisitionId }) =>
-            !owned && tile.city && acquisitionId,
-        )
-        .sort(
-          (a, b) => hexDistance(a.tile, home) - hexDistance(b.tile, home),
-        )[0]?.tile;
-      const cities = [home, rival ?? home].map(({ id: city }) => {
-        const { min, max } = scene!.find(
-          ({ id }) => id === `structure:${city}`,
-        )!;
-        const topLeft = projectPoint([min[0], max[1], min[2]], frame);
-        const bottomRight = projectPoint([max[0], min[1], max[2]], frame);
-        return {
-          left: Math.max(0, Math.floor(topLeft.x)),
-          top: Math.max(0, Math.floor(topLeft.y)),
-          right: Math.min(width, Math.ceil(bottomRight.x)),
-          bottom: Math.min(height, Math.ceil(bottomRight.y)),
-        };
+    });
+    // Sample city lights before the illustrated weather is composited over
+    // the WebGL scene. Keep the paused animations at their current phase.
+    const capture = () =>
+      canvas.screenshot({
+        scale: "css",
+        animations: "allow",
+        style: ".territoryMapWeather { visibility: hidden; }",
       });
-      // Sample city lights before the illustrated weather is composited over
-      // the WebGL scene. Keep the paused animations at their current phase.
-      const capture = () =>
-        canvas.screenshot({
-          scale: "css",
-          animations: "allow",
-          style: ".territoryMapWeather { visibility: hidden; }",
-        });
-      const screenshot =
-        served === 0
-          ? await test.step("map capture preserves the paused cloud layer", async () => {
-              const readCloudTransform = () =>
-                map
-                  .locator(".mapWeatherClouds")
-                  .evaluate((layer) => getComputedStyle(layer).transform);
-              const before = await readCloudTransform();
-              const png = await capture();
-              expect(await readCloudTransform()).toBe(before);
-              await info.attach(
-                "repair-proof:map capture preserves the paused cloud layer",
-                { body: "passed", contentType: "text/plain" },
-              );
-              return png;
-            })
-          : await capture();
-      return canvas.evaluate(
-        async (element: HTMLCanvasElement, { base64, cities }) => {
-          const png = Uint8Array.from(atob(base64), (byte) =>
-            byte.charCodeAt(0),
-          );
-          const bitmap = await createImageBitmap(
-            new Blob([png], { type: "image/png" }),
-          );
-          const { width, height } = bitmap;
-          const context = new OffscreenCanvas(width, height).getContext("2d")!;
-          context.drawImage(bitmap, 0, 0);
-          bitmap.close();
-          const pixels = context.getImageData(0, 0, width, height).data;
-          let brightness = 0;
-          for (let i = 0; i < pixels.length; i += 4)
-            brightness += (pixels[i] + pixels[i + 1] + pixels[i + 2]) / 3;
-          const [owned, neighbor] = cities.map(
-            ({ left, top, right, bottom }) => {
-              let warm = 0;
-              let sumY = 0;
-              for (let y = top; y < bottom; y++) {
-                for (let x = left; x < right; x++) {
-                  const i = (y * width + x) * 4;
-                  const r = pixels[i],
-                    g = pixels[i + 1],
-                    b = pixels[i + 2];
-                  // Bright amber panes remain distinct even through the neighbor's fog.
-                  if (r > 120 && r - g > 12 && g - b > 25) {
-                    warm++;
-                    sumY += y;
-                  }
-                }
+    const screenshot =
+      served === 0
+        ? await test.step("map capture preserves the paused cloud layer", async () => {
+            const readCloudTransform = () =>
+              map
+                .locator(".mapWeatherClouds")
+                .evaluate((layer) => getComputedStyle(layer).transform);
+            const before = await readCloudTransform();
+            const png = await capture();
+            expect(await readCloudTransform()).toBe(before);
+            await info.attach(
+              "repair-proof:map capture preserves the paused cloud layer",
+              { body: "passed", contentType: "text/plain" },
+            );
+            return png;
+          })
+        : await capture();
+    return canvas.evaluate(
+      async (element: HTMLCanvasElement, { base64, cities }) => {
+        const png = Uint8Array.from(atob(base64), (byte) => byte.charCodeAt(0));
+        const bitmap = await createImageBitmap(
+          new Blob([png], { type: "image/png" }),
+        );
+        const { width, height } = bitmap;
+        const context = new OffscreenCanvas(width, height).getContext("2d")!;
+        context.drawImage(bitmap, 0, 0);
+        bitmap.close();
+        const pixels = context.getImageData(0, 0, width, height).data;
+        let brightness = 0;
+        for (let i = 0; i < pixels.length; i += 4)
+          brightness += (pixels[i] + pixels[i + 1] + pixels[i + 2]) / 3;
+        const [owned, neighbor] = cities.map(({ left, top, right, bottom }) => {
+          let warm = 0;
+          let sumY = 0;
+          for (let y = top; y < bottom; y++) {
+            for (let x = left; x < right; x++) {
+              const i = (y * width + x) * 4;
+              const r = pixels[i],
+                g = pixels[i + 1],
+                b = pixels[i + 2];
+              // Bright amber panes remain distinct even through the neighbor's fog.
+              if (r > 120 && r - g > 12 && g - b > 25) {
+                warm++;
+                sumY += y;
               }
-              return { warm, sumY };
-            },
-          );
-          // Read the WebGL backdrop separately from the overlaid weather illustration.
-          const gl = element.getContext("webgl2")!;
-          const [red, green, blue] = gl.getParameter(
-            gl.COLOR_CLEAR_VALUE,
-          ) as Float32Array;
-          const backdrop = red + green + blue;
-          return {
-            owned: owned.warm,
-            ownedMeanY: owned.warm ? owned.sumY / owned.warm : 0,
-            neighbor: neighbor.warm,
-            backdrop,
-            brightness: brightness / (width * height),
-          };
-        },
-        { base64: screenshot.toString("base64"), cities },
-      );
-    }
+            }
+          }
+          return { warm, sumY };
+        });
+        // Read the WebGL backdrop separately from the overlaid weather illustration.
+        const gl = element.getContext("webgl2")!;
+        const [red, green, blue] = gl.getParameter(
+          gl.COLOR_CLEAR_VALUE,
+        ) as Float32Array;
+        const backdrop = red + green + blue;
+        return {
+          owned: owned.warm,
+          ownedMeanY: owned.warm ? owned.sumY / owned.warm : 0,
+          neighbor: neighbor.warm,
+          backdrop,
+          brightness: brightness / (width * height),
+        };
+      },
+      { base64: screenshot.toString("base64"), cities },
+    );
+  }
 
+  test("city windows fill from the bottom as service returns at night in dark", async ({
+    page,
+  }, info) => {
     // San Francisco has space to show the home city's floors on dry ground.
-    async function homeLights() {
-      await startCity(page, 100);
-      const daytime = await resumeAt(page, 720, 1);
-      const dark = await resumeAt(page, 0, 0);
-      const partial = await resumeAt(page, 0, 0.5);
-      await reviewScreenshot(page, {
-        path: info.outputPath("partial-service.png"),
-        animations: "disabled",
-      });
-      const restored = await resumeAt(page, 0, 1);
-      await reviewScreenshot(page, {
-        path: info.outputPath("full-service.png"),
-        animations: "disabled",
-      });
+    await startCity(page, 100);
+    const daytime = await resumeAt(page, info, 720, 1);
+    const dark = await resumeAt(page, info, 0, 0);
+    const partial = await resumeAt(page, info, 0, 0.5);
+    await reviewScreenshot(page, {
+      path: info.outputPath("partial-service.png"),
+      animations: "disabled",
+    });
+    const restored = await resumeAt(page, info, 0, 1);
+    await reviewScreenshot(page, {
+      path: info.outputPath("full-service.png"),
+      animations: "disabled",
+    });
 
-      return { daytime, dark, partial, restored };
-    }
-
-    // Across the Valley has competitor towns whose lights ignore Burlington's service.
-    async function rivalLights(valley: Page) {
-      await startCity(valley, 116);
-      const rivalDark = await resumeAt(valley, 0, 0);
-      const rivalPartial = await resumeAt(valley, 0, 0.5);
-      const rivalRestored = await resumeAt(valley, 0, 1);
-      return { rivalDark, rivalPartial, rivalRestored };
-    }
-
-    // Each board has its own Continue save. Overlap the two boards while keeping
-    // every service change, reload and pixel sample in order within each one.
-    const context = await newIsolatedContext({ ...info.project.use });
-    try {
-      const valley = await context.newPage();
-      const [
-        { daytime, dark, partial, restored },
-        { rivalDark, rivalPartial, rivalRestored },
-      ] = await Promise.all([homeLights(), rivalLights(valley)]);
-      expect(dark.brightness).toBeLessThan(daytime.brightness * 0.65);
-      expect(dark.backdrop).toBeLessThan(daytime.backdrop);
-      expect(restored.owned).toBeGreaterThan(dark.owned + 12);
-      const proportion =
-        (partial.owned - dark.owned) / (restored.owned - dark.owned);
-      expect(proportion).toBeGreaterThan(0.25);
-      expect(proportion).toBeLessThan(0.75);
-      // Higher floors light up on recovery, pulling the center of the glow up.
-      expect(partial.ownedMeanY).toBeGreaterThan(restored.ownedMeanY);
-
-      expect(rivalDark.neighbor).toBeGreaterThan(0);
-      expect(rivalPartial.neighbor).toBe(rivalDark.neighbor);
-      expect(rivalRestored.neighbor).toBe(rivalDark.neighbor);
-    } finally {
-      await context.close();
-    }
+    expect(dark.brightness).toBeLessThan(daytime.brightness * 0.65);
+    expect(dark.backdrop).toBeLessThan(daytime.backdrop);
+    expect(restored.owned).toBeGreaterThan(dark.owned + 12);
+    const proportion =
+      (partial.owned - dark.owned) / (restored.owned - dark.owned);
+    expect(proportion).toBeGreaterThan(0.25);
+    expect(proportion).toBeLessThan(0.75);
+    // Higher floors light up on recovery, pulling the center of the glow up.
+    expect(partial.ownedMeanY).toBeGreaterThan(restored.ownedMeanY);
   });
-}
+
+  test("neighboring city windows stay lit as home service returns at night in dark", async ({
+    page,
+  }, info) => {
+    await startCity(page, 116);
+    const rivalDark = await resumeAt(page, info, 0, 0);
+    const rivalPartial = await resumeAt(page, info, 0, 0.5);
+    const rivalRestored = await resumeAt(page, info, 0, 1);
+
+    expect(rivalDark.neighbor).toBeGreaterThan(0);
+    expect(rivalPartial.neighbor).toBe(rivalDark.neighbor);
+    expect(rivalRestored.neighbor).toBe(rivalDark.neighbor);
+  });
+});
 
 test("Valley town growth survives resume and adds buildings to the map", async ({
   page,
