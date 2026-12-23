@@ -1359,7 +1359,9 @@ function BuildGenerators(props: Props): React.JSX.Element {
           : 10
         : baseClampSizeTick(
             wToSliderTick(
-              legacyBounds && game.date.year >= 1942
+              // The campaign opens at its default: the small first plant says nothing
+              // about the next order, and late terms outgrow their inherited average.
+              legacyBounds && (game.date.year < 1902 || game.date.year >= 1942)
                 ? legacyBounds.defaultW
                 : game.facilities.length
                   ? averageBuildSize(game.facilities, false)

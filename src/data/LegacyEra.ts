@@ -24,7 +24,7 @@ export function getLegacyBuildBounds(
 ): { minW: number; defaultW: number; maxW: number } | undefined {
   if (!isLegacyEraGame(game)) return undefined;
   if (game.date.year < 1902)
-    return { minW: 50000, defaultW: 100000, maxW: 500000 };
+    return { minW: 50000, defaultW: 50000, maxW: 500000 };
   if (game.date.year < 1942)
     return { minW: 50000, defaultW: 500000, maxW: 5000000 };
   const minW = 1000000;

@@ -7,6 +7,7 @@ import { navigate } from "../../reducers/Card";
 import { NAV_CARDS } from "../../Constants";
 import { getScenario } from "../../data/Scenarios";
 import { scenarioObjectiveDefinitions } from "../../helpers/ObjectiveRules";
+import { legacyTermScore, totalScore } from "../../helpers/Scoring";
 import CampaignHandover from "./CampaignHandover";
 
 /** Preview the same inherited company and frozen goals used to open the next term. */
@@ -36,12 +37,14 @@ export default function CampaignHandoverContainer(): React.JSX.Element | null {
       (NAV_CARDS.includes(state.card.name) ||
         state.card.name.startsWith("BUILD_")),
   );
+  const history = useAppSelector((state) => state.game.monthlyHistory);
   const term = campaign?.completedTerms.at(-1);
   const nextObjectives = useAppSelector(selectNextTermObjectives);
   if (!visible || !campaign?.pendingHandover || !term) return null;
   return (
     <CampaignHandover
       term={term}
+      score={totalScore(legacyTermScore(term.generationIndex, history))}
       nextObjectives={nextObjectives}
       onContinue={() => {
         dispatch(

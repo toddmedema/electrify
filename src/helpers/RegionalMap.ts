@@ -1,4 +1,6 @@
 import { connectionRoutes } from "./ConnectionRoutes";
+import { surveyedMunicipalMarket } from "./MunicipalUtilities";
+import { LEGACY_CAMPAIGN_ID } from "../data/LegacyCampaign";
 import { neighborCities } from "./NeighborCities";
 import { landmarkOffsets } from "../data/LandmarkOffsets";
 import { landmarkPlant } from "./LandmarkPlants";
@@ -362,6 +364,10 @@ function remainingNamedDams(
     : [...remaining].reverse();
 }
 
+const beforeGoldenGate = (
+  game: Pick<GameType, "scenarioId" | "customScenario" | "date">,
+) => isLegacyEraGame(game) && game.date.year < 1937;
+
 function layoutFor(
   game: Pick<
     GameType,
@@ -546,6 +552,17 @@ function layoutFor(
       : undefined,
   );
   const competitorSites = competition.sites;
+  if (isLegacyEraGame(game) && game.municipalUtilities) {
+    const active = new Set(
+      acquisitionMarketFor(game)?.competitors.map((c) => c.id),
+    );
+    for (const [id, site] of competitorSites) {
+      if (!active.has(site.competitor.id)) {
+        reserved.add(id);
+        competitorSites.delete(id);
+      }
+    }
+  }
   // The company is handed nothing beside a competitor: its plants, spare sites and opening
   // lines all keep clear, and land that touches a competitor has to be bought or built to.
   const besideCompetitor = new Set(
@@ -800,12 +817,20 @@ function layoutFor(
   // The existing renderer uses the developed hex graph to draw suspended and submerged
   // connections. Trace representative paths to the home city without adding dispatch rules.
   // The home city's own urban area is wired; a competitor's town and plants stop it.
-  const developed = new Set(
-    connectedCityTiles(
-      [...cells.values()].filter((cell) => !competitorSites.has(tileId(cell))),
-      HOME,
-    ).map(tileId),
+  const core = connectedCityTiles(
+    [...cells.values()].filter((cell) => !competitorSites.has(tileId(cell))),
+    HOME,
   );
+  // Survey the full footprint for the board and municipal siting, then wire and paint only
+  // the streets reached by this CEO. Existing plants and receipts keep their lines.
+  // The board and its named dams are sized around the whole city, so they hold still as it grows.
+  const coreRings = core.map(hexRadius);
+  if (isLegacyEraGame(game) && game.municipalUtilities) {
+    for (const tile of core.splice(1 + game.scenarioId - LEGACY_CAMPAIGN_ID)) {
+      if (tile.terrain === "city") tile.terrain = "plains";
+    }
+  }
+  const developed = new Set(core.map(tileId));
   const clearForLine = (cell: Cell) =>
     !competitorSites.has(tileId(cell)) && !besideCompetitor.has(tileId(cell));
   /** The shortest line to company land that stays clear of every competitor. */
@@ -894,6 +919,7 @@ function layoutFor(
   // on it: rings appended as the company grows never hold one, so buying land neither moves a
   // dam nor takes it off the map list.
   const surveyedRadius = grownBoardRadius(radius, [
+    ...coreRings,
     Math.max(...Array.from(developed, (id) => hexRadius(cells.get(id)!))),
   ]);
   // A bought company's town and plants are wired by the purchase itself.
@@ -908,6 +934,7 @@ function layoutFor(
   // beyond it. Paid sites stay on the board even after the fleet shrinks. Rings are appended
   // after siting plants and their connections, so growth never moves an existing tile.
   const boardRadius = grownBoardRadius(radius, [
+    ...coreRings,
     openingExtent,
     ...[...bought].flatMap((id) => {
       const position = regionalTileCoordinates(id);
@@ -1068,7 +1095,7 @@ function layoutFor(
       territoryId: id,
       ...(id === parcel
         ? {
-            landmarkCity: geography.city,
+            landmarkCity: beforeGoldenGate(game) ? undefined : geography.city,
             landmarkPlantName: plant?.label,
             landmark: plant ? ("plant" as const) : ("protected" as const),
           }
@@ -1149,7 +1176,12 @@ function layoutFor(
   // A wire or an opening plant may reach a town beyond the urban core.
   // Keep its parcel ordinary and unlabeled, without overwriting water or relief.
   for (const tile of surveyed) {
-    if (!homeParcels.has(tile.id) || !developed.has(tile.id)) continue;
+    if (
+      isLegacyEraGame(game) ||
+      !homeParcels.has(tile.id) ||
+      !developed.has(tile.id)
+    )
+      continue;
     if (tile.terrain === "plains") tile.terrain = "city";
     if (tile.terrain === "river") tile.urbanRiver = true;
   }
@@ -1238,6 +1270,7 @@ function regionalLayout(
     namedSiting,
     citySize,
     legacyHydroOffers,
+    beforeGoldenGate(game),
     game.commissionedHydroSiteIds,
     game.retiredRegionalDams,
     bought,
@@ -1285,7 +1318,10 @@ function regionalLayout(
         citySize,
         namedSiting,
         new Set(bought),
-        acquisitionMarketFor(game)?.competitors,
+        (game.municipalUtilities
+          ? surveyedMunicipalMarket(game)
+          : acquisitionMarketFor(game)
+        )?.competitors,
         new Set(acquired),
       ),
     };

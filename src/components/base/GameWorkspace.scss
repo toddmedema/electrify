@@ -15,12 +15,21 @@
   );
 }
 
+// Phones can't spare the desktop's 24px of air: clear the capsule by 8px.
 :root:has(.gameWorkspace[data-compact-dock="true"]) {
-  --game-dock-bottom: 0px;
-  --game-dock-button-height: max(48px, 2.75rem);
   --game-dock-clearance: calc(
-    var(--game-dock-button-height) + 20px + env(safe-area-inset-bottom)
+    var(--game-dock-button-height) + 0.5rem + 10px + var(--game-dock-bottom)
   );
+}
+
+// Short screens give the map all they can: 4px under the capsule and 4px over it.
+@media (max-height: 420px) {
+  :root:has(.gameWorkspace[data-compact-dock="true"]) {
+    --game-dock-bottom: max(4px, env(safe-area-inset-bottom));
+    --game-dock-clearance: calc(
+      var(--game-dock-button-height) + 0.5rem + 6px + var(--game-dock-bottom)
+    );
+  }
 }
 
 .gameWorkspace {
@@ -356,9 +365,13 @@ html:has(
   display: none !important;
 }
 
-// The phone dock sits below the map, with a single edge between their surfaces.
+// The dock floats on every screen; on a short or narrow screen only the stage around it gives
+// way.
 .gameWorkspace[data-compact-dock="true"] {
-  --game-dock-clearance: 12px;
+  // Tool sheets already stop above the dock, so their contents don't reserve that room again.
+  .gameStage .gameToolBody {
+    --game-dock-clearance: 12px;
+  }
 
   // Enlarged status rows can otherwise push an open panel underneath the dock.
   &:has(> .gameStage:not([data-panel-count="0"])) {
@@ -374,28 +387,16 @@ html:has(
     }
   }
 }
+// A crowded dock scrolls inside its capsule instead of growing into a full-width bar, so the
+// floating dock never becomes a page-level nav on any screen.
 .gameWorkspace[data-compact-dock="true"] #navfooter.gameActionDock {
-  position: relative;
-  flex: 0 0 auto;
-  bottom: auto;
-  left: auto;
-  transform: none;
-  width: 100%;
-  max-width: 100%;
-  padding: 4px env(safe-area-inset-right)
-    calc(4px + env(safe-area-inset-bottom)) env(safe-area-inset-left);
-  border-radius: 0;
-  background: var(--bg-raised);
-  background-image: var(--console-finish);
-  box-shadow: none;
+  padding: 0.25rem max(0.25rem, env(safe-area-inset-right)) 0.25rem
+    max(0.25rem, env(safe-area-inset-left));
   overflow-x: auto;
   touch-action: pan-x;
+
   .gameDockAction.MuiButton-root {
-    flex: 1 0 max(44px, 2.75rem);
-    min-width: max-content;
-    padding-inline: 2px;
-    border-radius: var(--radius-md);
-    // The scrollable dock clips the outer ring, including after a pointer handoff.
+    // The scrolling capsule clips the outer ring, including after a pointer handoff.
     &#{focus.$visible} {
       outline-offset: -2px;
     }

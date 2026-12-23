@@ -807,6 +807,8 @@ async function expectWorkspaceDock(page: Page) {
     });
     expect(map).toEqual(stage);
     expect(dock.height).toBeGreaterThanOrEqual(44);
+    // The dock floats over the map on every screen; it never sits below the stage as a bar.
+    expect(dock.y).toBeLessThan(stage.y + stage.height - 1);
     expect(dock.y + dock.height).toBeLessThanOrEqual(height + 1);
     expect(dock.x).toBeGreaterThanOrEqual(0);
     expect(dock.x + dock.width).toBeLessThanOrEqual(width + 1);
@@ -1979,6 +1981,10 @@ for (const width of [360]) {
     expect(commitBox!.y + commitBox!.height).toBeLessThanOrEqual(
       dockBox!.y + 1,
     );
+    // The sheet already stops above the dock, so its footer must not reserve dock room again.
+    expect(
+      panel!.y + panel!.height - (commitBox!.y + commitBox!.height),
+    ).toBeLessThanOrEqual(24);
     expect(
       await commit.evaluate((element) => {
         const box = element.getBoundingClientRect();

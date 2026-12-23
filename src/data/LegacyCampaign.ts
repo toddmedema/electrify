@@ -119,7 +119,7 @@ const portfolios: ScenarioType["facilities"][] = [
     {
       assetId: "legacy-first-steam",
       fuel: "Coal",
-      peakW: 100000,
+      peakW: 75000,
       initialAgeYears: 0,
     },
   ],
@@ -473,6 +473,7 @@ export function legacyRuleDefinitions(
     case 0:
       events.push(
         growth("first-growth", 25, 1.35),
+        growth("workshop-growth", 97, 1.4),
         growth("hydro-era-growth", 169, 1.5),
       );
       events.push({

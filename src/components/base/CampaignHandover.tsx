@@ -26,6 +26,7 @@ import { LegacyCampaignTermType } from "../../Types";
 
 export interface CampaignHandoverProps {
   term: LegacyCampaignTermType;
+  score?: number;
   nextObjectives: CompiledRuleObjective[];
   busy?: boolean;
   onContinue: () => void;
@@ -34,6 +35,7 @@ export interface CampaignHandoverProps {
 
 export default function CampaignHandover({
   term,
+  score,
   nextObjectives,
   busy,
   onContinue,
@@ -63,6 +65,11 @@ export default function CampaignHandover({
         Term {term.generationIndex + 1} complete
       </DialogTitle>
       <DialogContent sx={{ px: 2, pb: 3 }}>
+        {score !== undefined && (
+          <Typography>
+            Term score · {score} {Math.abs(score) === 1 ? "point" : "points"}
+          </Typography>
+        )}
         <Box
           component="ul"
           aria-label="Term results"
