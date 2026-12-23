@@ -253,14 +253,6 @@
     font-size: var(--font-size-body2);
   }
 
-  // The date fills the row here, so the status keeps its slot on a row of its own
-  // below it instead of taking width from the date.
-  .insightsViewportReadout {
-    flex-direction: column;
-    align-items: flex-start;
-    gap: 2px;
-  }
-
   .insightsViewportToolbar {
     height: auto;
     min-height: 44px;
@@ -279,6 +271,15 @@
       height: 44px;
       flex-basis: 44px;
     }
+  }
+}
+
+@container insights (max-width: 480px) {
+  // Reserve the spinner below the date where the buttons leave little horizontal room.
+  .insightsViewportReadout {
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 2px;
   }
 }
 
