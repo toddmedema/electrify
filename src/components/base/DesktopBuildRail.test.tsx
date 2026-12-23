@@ -35,6 +35,7 @@ import {
 import { formatPurchasePrice } from "../../helpers/Format";
 import { wToSliderTick } from "../../helpers/BuildSizing";
 import { tileFitsFacility } from "../../helpers/TerritoryTiles";
+import * as ConnectionRoutes from "../../helpers/ConnectionRoutes";
 
 import {
   createMultiplayerTerritory,
@@ -329,6 +330,15 @@ function prepareTerritorialGame(game: GameType, buildingStartingGrid?: true) {
   Object.assign(game, createMultiplayerTerritory(game, 0, 2, 2));
   return game.multiplayer.territorial!;
 }
+
+it("routes the co-op board a few times per render, not once per priced site", () => {
+  const routing = jest.spyOn(ConnectionRoutes, "connectionRoutes");
+  show(undefined, (game) => {
+    prepareTerritorialGame(game);
+  });
+  expect(routing.mock.calls.length).toBeLessThan(10);
+  routing.mockRestore();
+});
 
 it("opens a territorial project when an owned site is cheaper than the preferred claim", () => {
   const project = { name: "Wind", fuel: "Wind", peakW: 20e6 } as const;

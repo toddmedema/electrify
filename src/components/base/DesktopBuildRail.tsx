@@ -34,6 +34,7 @@ import {
 import { buildRailSiteReason } from "./BuildRailAvailability";
 import {
   multiplayerClaimQuotes,
+  multiplayerClaimRoutes,
   multiplayerBuildAvailability,
   multiplayerHydroAvailability,
   multiplayerOwnedTileIds,
@@ -41,6 +42,7 @@ import {
   withMultiplayerProjectClaims,
 } from "../../helpers/MultiplayerTerritory";
 import { purchaseTerms } from "../../helpers/Financials";
+import { offshoreDistance } from "../../helpers/OffshoreWind";
 import { hasVisibleEscapeOverlay } from "./VisibleEscapeOverlay";
 import { expectedMonthlyOutputShape } from "../../helpers/ExpectedOutput";
 import {
@@ -124,20 +126,31 @@ function catalogueSites(
       !game.multiplayer?.buildingStartingGrid,
       game.interestRate,
     ).amountDue;
+  // Routing is a search of the whole board, so do it once for every option.
+  const routes = multiplayer ? multiplayerClaimRoutes(game) : undefined;
   const cheapestDue = (facility: FacilityShoppingType) => {
     if (!territorialSites) return amountDue(facility);
     const project = selectProject(facility);
     const pricedGroups = new Set<string>();
     let minimum = Infinity;
     for (const { tile, priceGroup } of territorialSites) {
-      if (pricedGroups.has(priceGroup) || !tileFitsFacility(tile, project))
-        continue;
-      const quote = projectSiteQuote(game, project, tile.id);
+      if (!tileFitsFacility(tile, project)) continue;
+      // Offshore Wind's price also rises with its distance from shore.
+      const group =
+        facility.fuel === "Offshore Wind"
+          ? `${priceGroup}:${offshoreDistance(game, tile.id)}`
+          : priceGroup;
+      if (pricedGroups.has(group)) continue;
+      const quote = projectSiteQuote(
+        game,
+        project,
+        tile.id,
+        routes?.get(tile.id),
+      );
       if (!quote.facility) continue;
       // For this terrain and land market, the first valid quote has the lowest claim fee.
       // Named Hydro sites have individual inventory and capacity checks.
-      if (facility.name !== "Hydro" && facility.fuel !== "Offshore Wind")
-        pricedGroups.add(priceGroup);
+      if (facility.name !== "Hydro") pricedGroups.add(group);
       minimum = Math.min(
         minimum,
         quote.connectionCost + amountDue(quote.facility),

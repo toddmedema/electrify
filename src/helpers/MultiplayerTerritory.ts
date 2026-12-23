@@ -1098,12 +1098,20 @@ function withInheritedDam(game: GameType, tile: BoardTile): BoardTile {
   return marked;
 }
 
+/** One board for a whole pass: resolving it rechecks every claim. */
+function tileLookup(game: GameType) {
+  const board = territories(game);
+  return (id: unknown) => {
+    const tile =
+      typeof id === "string"
+        ? board?.byId.get(id as FrontierTerritoryId)
+        : undefined;
+    return tile && withInheritedDam(game, tile);
+  };
+}
+
 export function multiplayerTerritoryTile(game: GameType, id: unknown) {
-  const tile =
-    typeof id === "string"
-      ? territories(game)?.byId.get(id as FrontierTerritoryId)
-      : undefined;
-  return tile && withInheritedDam(game, tile);
+  return tileLookup(game)(id);
 }
 
 export function multiplayerTerritoryTiles(game: GameType) {
@@ -1166,6 +1174,11 @@ function quoteClaim(game: GameType, route: ConnectionRoute) {
   };
 }
 
+/** Every reachable tile's route in one pass. Quote many tiles from this. */
+export function multiplayerClaimRoutes(game: GameType) {
+  return claimRoutes(game, multiplayerTerritoryTiles(game));
+}
+
 export function multiplayerClaimQuote(
   game: GameType,
   id: unknown,
@@ -1179,15 +1192,13 @@ export function multiplayerClaimQuote(
     multiplayerOwnedTileIds(game).includes(tile.id)
   )
     return undefined;
-  const route =
-    knownRoute ??
-    claimRoutes(game, multiplayerTerritoryTiles(game)).get(tile.id);
+  const route = knownRoute ?? multiplayerClaimRoutes(game).get(tile.id);
   return route && quoteClaim(game, route);
 }
 
 export function multiplayerClaimQuotes(game: GameType) {
-  return [...claimRoutes(game, multiplayerTerritoryTiles(game)).values()].map(
-    (route) => quoteClaim(game, route),
+  return [...multiplayerClaimRoutes(game).values()].map((route) =>
+    quoteClaim(game, route),
   );
 }
 
@@ -1322,8 +1333,9 @@ export function multiplayerHydroAvailability(
   const sites = new Map<string, number>();
   const offer = (siteId: string, limit: number) =>
     sites.set(siteId, Math.max(limit, sites.get(siteId) ?? 0));
+  const tileAt = tileLookup(game);
   for (const id of own) {
-    const tile = multiplayerTerritoryTile(game, id);
+    const tile = tileAt(id);
     if (!tile || game.facilities.some((facility) => facility.tileId === id))
       continue;
     const { inheritedDam, hydroSiteId } = tile;
@@ -1367,8 +1379,9 @@ export function multiplayerBuildAvailability(
   const own = new Set(multiplayerOwnedTileIds(game));
   const occupied = new Set(game.facilities.map((plant) => plant.tileId));
   const sourceIds = tileId === undefined ? own : [tileId];
+  const tileAt = tileLookup(game);
   const compatible = [...sourceIds].flatMap((id) => {
-    const tile = multiplayerTerritoryTile(game, id);
+    const tile = tileAt(id);
     return tile &&
       own.has(tile.id) &&
       tileSupportsFacilityTechnology(tile, facility)
