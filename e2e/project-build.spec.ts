@@ -206,7 +206,7 @@ test.describe(() => {
     );
     const [first, second] = twoWindSites(before);
     expect(first && second, "two connected sites for the project").toBeTruthy();
-    const owned = await selectTerritoryMapTile(page, first);
+    const owned = await selectTerritoryMapTile(page, first, network);
     const ownedQuote = projectSiteQuote(before, project, first.id);
     expect(ownedQuote.facility).toBeDefined();
     if (!ownedQuote.facility)
@@ -265,7 +265,7 @@ test.describe(() => {
     });
 
     // The size carries to another site, which is priced and reviewed on its own.
-    const target = await selectTerritoryMapTile(page, second);
+    const target = await selectTerritoryMapTile(page, second, network);
     const targetQuote = projectSiteQuote(before, project, second.id);
     expect(targetQuote.facility).toBeDefined();
     if (!targetQuote.facility)
@@ -463,6 +463,22 @@ test("reviews a connection and project from the same tile", async ({
     "aria-pressed",
     "true",
   );
+  await cash.click();
+  await expect(page.locator(".tileWorkspaceProject")).toHaveCount(0);
+  await selectTerritoryMapTile(page, site);
+  const summary = surface.getByRole("group", { name: "Under construction" });
+  const step = "under-construction actions stay in view";
+  await test.step(step, async () => {
+    await expect(summary.getByText("Facility online")).toBeInViewport();
+    await expect(summary.getByText("Transmission online")).toBeInViewport();
+    await expect(
+      surface.getByRole("button", { name: "Cancel construction of Wind" }),
+    ).toBeInViewport({ ratio: 0.98 });
+    await test.info().attach(`repair-proof:${step}`, {
+      body: "passed",
+      contentType: "text/plain",
+    });
+  });
 });
 
 test("plans a project from a connected tile inspector", async ({ page }) => {

@@ -4028,3 +4028,42 @@ test(
     }
   },
 );
+
+test(
+  "TV couch can clear a saved Build pin in a wide seat",
+  { tag: "@tv-behavior" },
+  async ({ context, page }) => {
+    await context.addInitScript(() =>
+      localStorage.setItem("buildRailPinned", "true"),
+    );
+    const couch = await createCouchFixture(context, page, { embedded: true });
+    await startCouch(page, couch, { seed: 314159 });
+    await couch.resize(3840, 1080);
+    const seat = couch.seats.get("local-p1")!.page;
+    const rail = seat.getByRole("complementary", { name: "Build facilities" });
+    await expect(rail).toBeVisible();
+    await couch.input({ "101": ["build"] });
+    const build = seat.getByRole("region", { name: "Build", exact: true });
+    await expect(build).toBeVisible();
+    await expect(build).not.toHaveAttribute("data-resizable", "true");
+    const pin = build.getByRole("button", { name: "Pin Build", exact: true });
+    await test.step("a wide seat shows the saved Build pin", async () => {
+      await expect(pin).toHaveAttribute("aria-pressed", "true");
+      await test
+        .info()
+        .attach("repair-proof:a wide seat shows the saved Build pin", {
+          body: "passed",
+          contentType: "text/plain",
+        });
+    });
+    await pin.press("Enter");
+    await expect(pin).toHaveAttribute("aria-pressed", "false");
+    await build
+      .getByRole("button", { name: "Close Build", exact: true })
+      .press("Enter");
+    await expect(rail).toHaveCount(0);
+    expect(
+      await seat.evaluate(() => localStorage.getItem("buildRailPinned")),
+    ).toBe("false");
+  },
+);

@@ -5,6 +5,7 @@ import { useMoney } from "./CurrencyContext";
 import { useGameWorkspaceLayout } from "./GameWorkspaceContext";
 import type { AppDispatch } from "../../Store";
 import * as React from "react";
+import { createPortal } from "react-dom";
 import { Button, Toolbar, Typography, useMediaQuery } from "@mui/material";
 import { Tooltip } from "./ThemedTooltip";
 import { getTimeFromTimeline, MINUTES_PER_MONTH } from "../../helpers/DateTime";
@@ -107,6 +108,7 @@ export {
  */
 
 export interface StateProps {
+  buildPayment?: AppStateType["ui"]["buildPayment"];
   activeEvents?: ActiveEventGroupType[];
   upcomingEvents?: UpcomingStoryEventType[];
   game: GameType;
@@ -219,10 +221,15 @@ const CLOCK_HAND_TRANSITION_MS = 160;
 
 // At fast forward, publish one coherent reading per hand transition, while keeping warnings,
 // pause and speed changes immediate.
-function useStatusReading(game: GameType, now: TickPresentFutureType | null) {
+function useStatusReading(
+  game: GameType,
+  now: TickPresentFutureType | null,
+  payment?: StateProps["buildPayment"],
+) {
   const { date, seed, speed } = game;
   const health = now && getGridHealth(game, now);
   const next = {
+    payment,
     date,
     now,
     seed,
@@ -244,6 +251,7 @@ function useStatusReading(game: GameType, now: TickPresentFutureType | null) {
     Math.round(CLOCK_HAND_TRANSITION_MS / TICK_MS[speed]) * TICK_MINUTES;
   const elapsed = date.minute - reading.date.minute;
   if (
+    reading.payment === payment &&
     elapsed > 0 &&
     elapsed < interval &&
     reading.speed === speed &&
@@ -253,6 +261,7 @@ function useStatusReading(game: GameType, now: TickPresentFutureType | null) {
   )
     return reading;
   if (
+    reading.payment !== payment ||
     reading.date !== date ||
     reading.now !== now ||
     reading.speed !== speed ||
@@ -261,6 +270,59 @@ function useStatusReading(game: GameType, now: TickPresentFutureType | null) {
   )
     setReading(next);
   return next;
+}
+
+const BUILD_PAYMENT_MS = 1700;
+
+function BuildPayment({
+  amount,
+  at,
+  balance,
+}: NonNullable<StateProps["buildPayment"]> & {
+  balance: React.RefObject<HTMLSpanElement>;
+}) {
+  const { formatPurchasePrice } = useMoney();
+  const label = React.useRef<HTMLSpanElement>(null);
+  const [visible, setVisible] = React.useState(
+    () => Date.now() - at < BUILD_PAYMENT_MS,
+  );
+  React.useLayoutEffect(() => {
+    const cash = balance.current?.querySelector(".gameStatusValue");
+    const bar = cash?.closest("#topbar");
+    const node = label.current;
+    if (!cash || !bar || !node) return;
+    // Keep the debit under the cash row even when the gauge wraps below it.
+    const place = () => {
+      const rect = cash.getBoundingClientRect();
+      node.style.left = rect.left + rect.width / 2 + "px";
+      node.style.top = bar.getBoundingClientRect().bottom + 4 + "px";
+    };
+    place();
+    const observer = new ResizeObserver(place);
+    observer.observe(bar);
+    observer.observe(cash);
+    const timer = window.setTimeout(
+      () => setVisible(false),
+      at + BUILD_PAYMENT_MS - Date.now(),
+    );
+    return () => {
+      observer.disconnect();
+      window.clearTimeout(timer);
+    };
+  }, [at, balance, visible]);
+  return visible
+    ? createPortal(
+        <span
+          ref={label}
+          className="buildPayment"
+          style={{ animationDuration: BUILD_PAYMENT_MS + "ms" }}
+          aria-hidden="true"
+        >
+          −{formatPurchasePrice(amount)}
+        </span>,
+        document.body,
+      )
+    : null;
 }
 
 /** Present the current company's money, grid status and requested shared-clock speed.
@@ -292,7 +354,7 @@ export function GameAppBar(props: Props) {
     props;
   const date = game.date;
   const now = getTimeFromTimeline(date.minute, game.timeline);
-  const reading = useStatusReading(game, now);
+  const reading = useStatusReading(game, now, props.buildPayment);
   const gaugeCeilingW = useGridGaugeCeiling(game, now);
   const [menuOpen, setMenuOpen] = React.useState(false);
   const online = useOnline();
@@ -318,6 +380,7 @@ export function GameAppBar(props: Props) {
   // controls; a player tabbed onto one keeps their place rather than dropping to the page.
   const narrowStatus = useMediaQuery("(max-width: 699px)", { noSsr: true });
   const layout = narrowStatus ? "phone" : singleRow ? "wide" : "regular";
+  const balance = React.useRef<HTMLSpanElement>(null);
   const layoutSeen = React.useRef(layout);
   const refocus = React.useRef<string>();
   if (layoutSeen.current !== layout) {
@@ -580,7 +643,7 @@ export function GameAppBar(props: Props) {
         <Toolbar className={inBlackout ? "blackout-pulsing" : ""}>
           {!couchSeat && menu}
           <Typography variant="h6" component="div" className="gameStatus">
-            <span className="gameBalance">
+            <span className="gameBalance" ref={balance}>
               {logo && (
                 <UtilityLogoIcon
                   logo={logo}
@@ -620,6 +683,13 @@ export function GameAppBar(props: Props) {
                 </Typography>
               </Tooltip>
             </span>
+            {props.buildPayment && (
+              <BuildPayment
+                balance={balance}
+                key={`${props.buildPayment.id}:${props.buildPayment.at}`}
+                {...props.buildPayment}
+              />
+            )}
             {!couchSeat && (
               <GameDate
                 date={reading.date}
@@ -742,6 +812,7 @@ const mapStateToProps = (state: AppStateType): StateProps => ({
   game: state.game,
   clockType: state.settings.clockType,
   tutorialActions: selectTutorialActions(state),
+  buildPayment: state.ui.buildPayment,
   evidenceRequest: state.ui.evidenceRequest,
   facilityDragActive: state.ui.facilityDragActive,
   hasConstructionPause: constructionNoticeHoldsClock(

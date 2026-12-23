@@ -4,6 +4,7 @@ import * as React from "react";
 import { act, fireEvent, render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import DesktopBuildRail from "./DesktopBuildRail";
+import { buildPreviewDescriptions } from "./BuildPreviewDescriptions";
 import { GameToolMemoryContext } from "./GameToolMemory";
 import { createGame } from "../../testing/Simulator";
 import { getSimLocation, loadSimData } from "../../testing/SimData";
@@ -114,6 +115,41 @@ function show(
 }
 const wind = () =>
   screen.getByRole("button", { name: "Choose sites for Wind" });
+
+it("keeps rail summaries within 10% across all locations and eras", () => {
+  const lengths = Object.values(buildPreviewDescriptions).map(
+    (text) => text.length,
+  );
+  expect(Math.max(...lengths)).toBeLessThanOrEqual(Math.min(...lengths) * 1.1);
+});
+
+it.each([3, 4])(
+  "doesn't promise a quick start for legacy Oil in generation %i",
+  (generation) => {
+    show(undefined, undefined, undefined, LEGACY_CAMPAIGN_ID + generation);
+    fireEvent.mouseEnter(
+      screen.getByRole("button", { name: "Choose sites for Oil" }),
+    );
+    const preview = within(screen.getByLabelText("Oil technology preview"));
+    expect(preview.queryByText(/starts quickly/i)).not.toBeInTheDocument();
+    fireEvent.click(preview.getByRole("button", { name: "Advanced" }));
+    expect(preview.getByText("240 min")).toBeVisible();
+  },
+);
+
+it("shows the full storage description only in Advanced", () => {
+  const { game } = show();
+  const battery = projectCatalogue(game, 1e8, true).find(
+    ({ name }) => name === "Battery",
+  )!;
+  fireEvent.mouseEnter(
+    screen.getByRole("button", { name: "Choose sites for Battery" }),
+  );
+  const preview = within(screen.getByLabelText("Battery technology preview"));
+  expect(preview.queryByText(battery.description)).not.toBeInTheDocument();
+  fireEvent.click(preview.getByRole("button", { name: "Advanced" }));
+  expect(preview.getByText(battery.description)).toBeVisible();
+});
 
 it("can plan Hydro from the rail when all available dams are off the map", () => {
   const { game, onProject } = show(undefined, undefined, undefined, 100);
@@ -785,8 +821,10 @@ it("opens sizing on hover and keeps it open after a click until an outside press
     const slider = screen.getByRole("slider", { name: "Storage capacity" });
     expect(slider).not.toHaveFocus();
     const sizing = screen.getByRole("region", { name: "Storage sizing" });
-    expect(slider).toHaveAccessibleDescription(
-      /Compare the resulting Discharge power \(MW\) and duration/,
+    expect(slider).not.toHaveAccessibleDescription();
+    expect(slider).toHaveAttribute(
+      "aria-valuetext",
+      expect.stringMatching(/Wh/),
     );
     expect(within(sizing).queryByRole("button")).not.toBeInTheDocument();
     fireEvent.mouseLeave(trigger);

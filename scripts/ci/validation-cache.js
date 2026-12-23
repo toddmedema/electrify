@@ -2,7 +2,10 @@ const fs = require("node:fs");
 const path = require("node:path");
 const { execFileSync } = require("node:child_process");
 const { createHash } = require("node:crypto");
-const ts = require("typescript");
+const { checkoutRequire, checkoutRoot } = require("../dev/harness");
+const ts = checkoutRequire(checkoutRoot(path.resolve(__dirname, "../..")))(
+  "typescript",
+);
 const { builtinModules } = require("node:module");
 
 const generated = [
@@ -45,6 +48,8 @@ const operationalEnv = new Set([
   "ELECTRIFY_DEVELOPMENT_GROUP",
   "ELECTRIFY_COORDINATION_WAIT_MS",
   "ELECTRIFY_CHECK_REUSE_RENDERERS_ONLY",
+  // Temp paths are operational; the sealed manifest SHA still keys validation.
+  "ELECTRIFY_REPAIR_HARNESS",
   "ELECTRIFY_E2E_OUTPUT_DIR",
   "ELECTRIFY_TASK_ID",
   "CODEX_THREAD_ID",

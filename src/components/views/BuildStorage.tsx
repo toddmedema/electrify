@@ -1,3 +1,4 @@
+import { buildPreviewDescriptions } from "../base/BuildPreviewDescriptions";
 import {
   facilityBuildYears,
   facilityConstructionReview,
@@ -333,7 +334,9 @@ export function StorageBuildItem(
           <BuildDetails label="storage properties">{metrics}</BuildDetails>
         )
       }
-      description={props.preview ? storage.description : undefined}
+      description={
+        props.preview ? buildPreviewDescriptions[storage.name] : undefined
+      }
       review={
         props.preview
           ? undefined
@@ -379,42 +382,53 @@ export function StorageBuildItem(
       }
       metrics={props.preview ? undefined : metrics}
       details={
-        <BuildDetails
-          label={
-            props.preview ? "advanced storage properties" : "storage properties"
-          }
-        >
-          <BuildDetailRow
-            label={props.preview ? "Fixed operating cost" : "Fixed"}
-            value={`${formatMoneyConcise(storage.annualOperatingCost)}/yr`}
-            entry={MANUAL_ENTRY.OPERATING_COSTS}
-          />
-          <BuildDetailRow
-            label="Ramp up/down time"
-            value={`${storage.spinMinutes} min`}
-            entry={MANUAL_ENTRY.RAMP_RATE}
-          />
-          <BuildDetailRow
-            label="Accounting lifetime"
-            value={`${storage.lifespanYears} years`}
-            entry={MANUAL_ENTRY.ACCOUNTING_LIFETIME}
-          />
-          <BuildDetailRow
-            label="Stored energy lost per hour"
-            value={`${formatNumber(storage.hourlyLoss * 100)}%`}
-            entry={MANUAL_ENTRY.ROUND_TRIP_EFFICIENCY}
-          />
-          {!startingGrid && (
+        <>
+          <Typography
+            className="buildOptionContext"
+            variant="body2"
+            color="textSecondary"
+          >
+            {storage.description}
+          </Typography>
+          <BuildDetails
+            label={
+              props.preview
+                ? "advanced storage properties"
+                : "storage properties"
+            }
+          >
             <BuildDetailRow
-              label="Construction emissions"
-              value={`${formatLargeMassValueConcise(
-                (storage.constructionKgco2ePerWh || 0) * storage.peakWh,
-                units,
-              )} ${largeMassUnit(units)}`}
-              entry={MANUAL_ENTRY.EMISSIONS}
+              label="Fixed cost"
+              value={`${formatMoneyConcise(storage.annualOperatingCost)}/yr`}
+              entry={MANUAL_ENTRY.OPERATING_COSTS}
             />
-          )}
-        </BuildDetails>
+            <BuildDetailRow
+              label="Ramp up/down time"
+              value={`${storage.spinMinutes} min`}
+              entry={MANUAL_ENTRY.RAMP_RATE}
+            />
+            <BuildDetailRow
+              label="Accounting lifetime"
+              value={`${storage.lifespanYears} years`}
+              entry={MANUAL_ENTRY.ACCOUNTING_LIFETIME}
+            />
+            <BuildDetailRow
+              label="Stored energy lost per hour"
+              value={`${formatNumber(storage.hourlyLoss * 100)}%`}
+              entry={MANUAL_ENTRY.ROUND_TRIP_EFFICIENCY}
+            />
+            {!startingGrid && (
+              <BuildDetailRow
+                label="Construction emissions"
+                value={`${formatLargeMassValueConcise(
+                  (storage.constructionKgco2ePerWh || 0) * storage.peakWh,
+                  units,
+                )} ${largeMassUnit(units)}`}
+                entry={MANUAL_ENTRY.EMISSIONS}
+              />
+            )}
+          </BuildDetails>
+        </>
       }
     >
       <BuildPurchaseReviewDialog

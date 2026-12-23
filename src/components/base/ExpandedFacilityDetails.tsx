@@ -1,4 +1,9 @@
-import { AWAITING_TILE_CONNECTION } from "../../helpers/TerritoryConnections";
+import { getDateFromMinute } from "../../helpers/DateTime";
+import {
+  AWAITING_TILE_CONNECTION,
+  tileConnectionProgress,
+  type TileConnection,
+} from "../../helpers/TerritoryConnections";
 import * as React from "react";
 import {
   Button,
@@ -163,46 +168,88 @@ const MemoizedFacilityActions = React.memo(
   },
 );
 
-function FacilityConstructionSummary({
-  facility,
-  game,
-  connectionMinute: connects,
+function ConstructionReading({
+  label,
+  online,
+  progress,
+  project,
 }: {
-  facility: FacilityOperatingType;
-  game: GameType;
-  connectionMinute?: number;
+  label: string;
+  online: ReturnType<typeof getDateFromMinute>;
+  progress?: number;
+  project: "Facility" | "Transmission";
 }) {
-  const status = facilityOperatingStatus(facility, game.date.minute);
-  const awaitingConnection =
-    facility.yearsToBuildLeft === AWAITING_TILE_CONNECTION;
-  const online =
-    !awaitingConnection || connects !== undefined
-      ? estimatedFacilityOnlineDate(game, facility.yearsToBuildLeft, connects)
-      : undefined;
-  const progress = constructionFraction(facility);
-
   return (
-    <div className="tileFacilitySummary">
-      <Typography variant="body2" className="tileFacilityStatus">
-        {status.label}
-      </Typography>
-      {online && (
-        <div className="tileFacilityReading">
-          <span>Expected online</span>
-          <strong>
-            {online.month} {online.year}
-          </strong>
-        </div>
-      )}
-      {progress !== undefined && !awaitingConnection && (
+    <>
+      <div className="tileFacilityReading">
+        <span>{label}</span>
+        <strong>
+          {online.month} {online.year}
+        </strong>
+      </div>
+      {progress !== undefined && (
         <div className="tileFacilityProgress">
           <LinearProgress
             variant="determinate"
             value={progress * 100}
-            aria-label="Facility construction"
+            aria-label={project + " construction"}
           />
           <span>{formatPercent(progress)} built</span>
         </div>
+      )}
+    </>
+  );
+}
+
+function FacilityConstructionSummary({
+  facility,
+  game,
+  connection,
+}: {
+  facility: FacilityOperatingType;
+  game: GameType;
+  connection?: TileConnection;
+}) {
+  const status = facilityOperatingStatus(facility, game.date.minute);
+  const awaitingConnection =
+    facility.yearsToBuildLeft === AWAITING_TILE_CONNECTION;
+  const connects = connection?.connectionMinute;
+  const online =
+    !awaitingConnection || connects !== undefined
+      ? estimatedFacilityOnlineDate(game, facility.yearsToBuildLeft, connects)
+      : undefined;
+  return (
+    <div className="tileFacilitySummary" role="group" aria-label={status.label}>
+      <Typography variant="body2" className="tileFacilityStatus">
+        {status.label}
+      </Typography>
+      {online && (
+        <ConstructionReading
+          project="Facility"
+          label={connection ? "Facility online" : "Expected online"}
+          online={online}
+          progress={
+            awaitingConnection ? undefined : constructionFraction(facility)
+          }
+        />
+      )}
+      {connection && (
+        <>
+          <ConstructionReading
+            project="Transmission"
+            label="Transmission online"
+            online={getDateFromMinute(
+              connection.connectionMinute,
+              game.startingYear,
+            )}
+            progress={tileConnectionProgress(connection, game.date.minute)}
+          />
+          {game.date.minute >= connection.towerMinute && (
+            <Typography variant="body2" role="status">
+              Waiting for upstream connection
+            </Typography>
+          )}
+        </>
       )}
     </div>
   );
@@ -213,7 +260,7 @@ export default function ExpandedFacilityDetails({
   facility,
   game,
   mapInspector,
-  connectionMinute,
+  connection,
   expandRequest,
   detailsOpen,
   onDetailsToggle,
@@ -222,7 +269,7 @@ export default function ExpandedFacilityDetails({
   facility: FacilityOperatingType;
   game: GameType;
   mapInspector?: boolean;
-  connectionMinute?: number;
+  connection?: TileConnection;
   expandRequest?: number;
   /** The details layer the player last left open, so the next facility opens the same way */
   detailsOpen?: boolean;
@@ -320,7 +367,7 @@ export default function ExpandedFacilityDetails({
             <FacilityConstructionSummary
               facility={facility}
               game={game}
-              connectionMinute={connectionMinute}
+              connection={connection}
             />
           )}
           {upgradeWork && (

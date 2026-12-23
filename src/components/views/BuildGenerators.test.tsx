@@ -844,8 +844,8 @@ it("shows natural-gas base, per-start, and daily-start estimated O&M", async () 
 
   const rows = screen.getAllByRole("row");
   for (const name of [
-    /Fixed.*\$2\.88M/,
-    /Variable.*\$1\.24\/MWh/,
+    /Fixed cost.*\$2\.88M/,
+    /Variable cost.*\$1\.24\/MWh/,
     /Startup cost.*\$23\.1k\/start/,
     /Estimated annual upkeep.*\$12M\/yr/,
   ]) {
@@ -991,12 +991,12 @@ it("shows Oil's fixed, variable, and expected-output O&M", () => {
 
   expect(
     screen.getByRole("row", {
-      name: /Fixed.*\$3\.09M\/yr/,
+      name: /Fixed cost.*\$3\.09M\/yr/,
     }),
   ).toBeInTheDocument();
   expect(
     screen.getByRole("row", {
-      name: /Variable.*\$25\.7\/MWh/,
+      name: /Variable cost.*\$25\.7\/MWh/,
     }),
   ).toBeInTheDocument();
   expect(
@@ -1021,7 +1021,6 @@ it("keeps primary generator metrics visible and discloses secondary details", ()
       generator={generator}
       location={game.location}
       seed={game.seed}
-      advantages={["Fastest online", "Lowest lifetime cost"]}
       onBuild={jest.fn()}
     />,
   );
@@ -1036,7 +1035,6 @@ it("keeps primary generator metrics visible and discloses secondary details", ()
   ).not.toBeInTheDocument();
   expect(screen.getByText("Build cost")).toBeInTheDocument();
   expect(screen.getByText("Build time")).toBeInTheDocument();
-  expect(screen.queryByText("Fastest online")).not.toBeInTheDocument();
   expect(screen.queryByText("Cost per MWh")).not.toBeInTheDocument();
   expect(screen.queryByText("Emissions")).not.toBeInTheDocument();
 
@@ -1045,8 +1043,8 @@ it("keeps primary generator metrics visible and discloses secondary details", ()
   );
 
   expect(
-    screen.getByRole("group", { name: "Generator advantages" }),
-  ).toHaveTextContent("Fastest online");
+    screen.queryByRole("group", { name: "Generator advantages" }),
+  ).not.toBeInTheDocument();
   expect(screen.getByText("Lifetime cost")).toBeVisible();
   expect(screen.getByText("Direct emissions")).toBeVisible();
 });

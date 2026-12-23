@@ -15,7 +15,7 @@ const {
   steps,
   workerCount,
 } = require("../check");
-const { assertHarnessIntact } = require("../dev/harness");
+const { trustedScript } = require("../dev/trusted-script");
 
 // Use check:ci’s separate renderer directories even when the repair runs on CI.
 function buildDirectories() {
@@ -94,7 +94,17 @@ const usage = `Usage: npm run check:repair -- --base <PR-base-ref>
 Repeat --suite, --gate, --case, --jest-case and --proof as needed.
 Runners: ${Object.keys(runners).join(", ")}.`;
 
-function parseRepairArguments(args) {
+// The hosted worker runs one candidate in one sandbox. GitHub runs the broad,
+// required gates on the delivered head in parallel. Keep local opt-in full runs.
+const hostedBroadGates = new Set([
+  "tests",
+  "simulations",
+  "browser",
+  "multiplayer",
+  "steam-input",
+]);
+
+function parseRepairArguments(args, env = process.env) {
   if (args.length === 1 && args[0] === "--help") return { mode: "help" };
   const { values } = parseArgs({
     args,
@@ -112,6 +122,17 @@ function parseRepairArguments(args) {
       "visual-repro": { type: "string", multiple: true, default: [] },
     },
   });
+  if (
+    env.ELECTRIFY_REPAIR_HARNESS &&
+    (values.full ||
+      values.simulation ||
+      values.gate.some((gate) =>
+        gate.split(",").some((id) => hostedBroadGates.has(id)),
+      ))
+  )
+    throw new Error(
+      "Hosted repair uses focused checks; GitHub runs the full suite after delivery. Select owning cases or suites and specific build, tooling, or performance gates instead.",
+    );
   const selected =
     values.suite.length ||
     values.gate.length ||
@@ -316,49 +337,8 @@ function print(message) {
   process.stdout.write(`${message}\n`);
 }
 
-function commandWords(body) {
-  if (typeof body !== "string" || !body.trim())
-    throw new Error("Repair script is missing from the trusted package.");
-  const words = [];
-  let current = "";
-  let quote = "";
-  for (const char of body) {
-    if (quote) {
-      if (char === quote) quote = "";
-      else current += char;
-    } else if (char === "'" || char === '"') quote = char;
-    else if (/\s/.test(char)) {
-      if (current) words.push(current);
-      current = "";
-    } else current += char;
-  }
-  if (quote) throw new Error("Repair script has an unfinished quote.");
-  if (current) words.push(current);
-  return words;
-}
-
-function trustedNode(script, args) {
-  const harness = process.env.ELECTRIFY_REPAIR_HARNESS;
-  if (!harness) return null;
-  const root = path.resolve(harness);
-  assertHarnessIntact(root, process.env.ELECTRIFY_REPAIR_HARNESS_SHA);
-  const scripts = JSON.parse(
-    readFileSync(path.join(root, "package.json"), "utf8"),
-  ).scripts;
-  const words = commandWords(scripts?.[script]);
-  const [command, file, ...rest] = words;
-  if (
-    command !== "node" ||
-    !file ||
-    path.isAbsolute(file) ||
-    file.split(/[\\/]/).includes("..")
-  )
-    throw new Error(`Repair cannot run ${script} from the candidate checkout.`);
-  return [path.join(root, file), ...rest, ...args];
-}
-
 function npm(script, args = [], env = {}, expectedExit = 0) {
-  const trusted = trustedNode(script, args);
+  const trusted = trustedScript(script, args);
   print(
     `\n> npm run ${script}${args.length ? " -- " : ""}${args.map((arg) => JSON.stringify(arg)).join(" ")}`,
   );
@@ -746,6 +726,9 @@ function main(args) {
     reports = mkdtempSync(path.join(root, "repair-"));
     print(`Focused check evidence written to ${reports}`);
   }
+  // Discovery imports app modules before the renderer build runs. A fresh
+  // candidate has no generated compatibility manifest yet.
+  if (options.cases.length) npm("compatibility:generate");
   const browsers = browserBatches(options.cases).map((wanted, index) =>
     selectBrowserBatch(wanted, path.join(reports, String(index + 1))),
   );

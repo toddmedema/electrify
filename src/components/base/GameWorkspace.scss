@@ -545,6 +545,18 @@ html:has(
       border-color: var(--border-strong);
     }
   }
+  // Build lives on the map so site selection and the rail stay mounted.
+  // Keep the project’s 16px top clearance and stack either side of the tray.
+  .tileWorkspaceSurface[data-resizable="true"] {
+    margin: 16px 0 0 12px;
+    z-index: 4;
+    &[data-map-window-front="true"] {
+      z-index: 6;
+    }
+    max-height: none;
+    bottom: auto;
+    right: auto;
+  }
   .gameToolPanel[data-resizable="true"] > .gameToolHeader {
     cursor: grab;
     touch-action: none;

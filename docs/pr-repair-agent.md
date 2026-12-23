@@ -79,7 +79,10 @@ and prepares the locked dependencies, Git LFS assets, Linux Chromium dependencie
 Playwright headless shell before the first model turn. It checks WebGL2 and the canvas video and
 WebRTC data channels used by the browser tests. It shares `PLAYWRIGHT_BROWSERS_PATH` with repair commands. For restricted egress,
 pass `--browser-mirror` with an approved HTTPS endpoint serving both locked Chromium and FFmpeg.
-Size the environment for a production renderer build and two test workers.
+The dispatcher explicitly requests a Large container (4 vCPU, 16 GB RAM) while keeping the
+read-only template's setup and network policy. On a sufficiently sized hosted container, only the
+sequential TypeScript compiler child processes receive an 8 GiB heap limit unless an explicit
+heap limit is already configured. This leaves memory available for the other checks and workers.
 
 Submit the JSON to `POST /v1/agents/environments/templates` with
 `OpenAI-Beta: agents=v1`. Create a disposable environment via `POST /v1/agents/environments`
@@ -105,21 +108,42 @@ these checks when changing the template or Playwright revision.
 The agent submits a candidate plan with the exact base and checks to
 `/workspace/pr-repair-runner.cjs`. A sandbox worker runs `check:repair` from the PR base's
 scripts, unpacked outside the checkout. The candidate's copy of those scripts cannot decide the
-result, and the worker publishes it only after that process exits. The run includes prepush
-and can reuse valid gate/build evidence via verified resume. Focused browser cases that share a
+result, and the worker publishes it only after that process exits. The sealed manifest selects
+the gate commands; those commands read the installed toolchain, test cases and build inputs from
+the candidate checkout. Dependencies must match the candidate lockfile. The run includes prepush
+and can reuse valid gate/build evidence only with the matching sealed manifest and inputs. Focused browser cases that share a
 runner, project and file run together, with every requested case proven on its first attempt.
+A confirmed bug requires the same failing assertion on the broken revision and a passing case
+on the fix (with a proof receipt where supported). Select the owning Jest/simulation suites,
+exact browser projects and affected callers; include specific build, tooling or performance gates
+when they address the failure. Prepush, types, lint and formatting remain mandatory.
+The hosted validator rejects `--full`, `--simulation` and broad `tests`, `simulations`, `browser`,
+`multiplayer` and `steam-input` gates. The normal local CLI still accepts these options.
+After delivery, GitHub runs the unchanged required full suite in parallel on the new head.
+A passed focused result permits a candidate delivery, not a merge or a claim that hosted CI passed.
 The agent's programmatic tool loop waits for the worker's terminal JSON without model calls
 between status reads. Failures include a bounded excerpt and point to the full sandbox log.
 
 ## Checkpoints and retries
 
-- The workflow waits until CI and CodeRabbit settle before dispatch. Session metadata scopes each
+- The workflow waits until CI and CodeRabbit settle before dispatch. A scheduled wake every ten
+  minutes collects completed sessions and covers missed events; GitHub can delay scheduled jobs.
+  A scheduled wake does not itself spend a repair attempt. Session metadata scopes each
   attempt to one repository, PR and full head and base SHAs. The dispatcher reserves a session on
   `refs/heads/agent-repair-state/pr-<PR>` before creating it, and checks recorded receipts directly.
   A different snapshot and a manual `force` both respect a live session or unresolved reservation.
   The limits are two sessions per head and five per PR. A blocked session can use its remaining
   attempt on the same snapshot if its checkpoint names a concrete new diagnostic or fix. The next
   session receives that plan and the prior result.
+  A supervisor timeout can get one bounded retry on the same head and base if every old child
+  stopped. A missing toolchain or pending cleanup prevents automatic retries of that snapshot.
+  A changed set of failed checks creates a different snapshot, which remains eligible under the
+  existing authorization and attempt limits.
+  The wake summary reports blocked, stale, failed and missing-checkpoint outcomes separately from
+  a verified push. An aged but unconfirmed session stays locked rather than creating a second writer.
+  An unvalidated patch may be retained as `pr-repair.candidate.bundle` for manual review. The writer
+  accepts only `pr-repair.bundle` from a matching `validated` turn; neither a retained patch nor a
+  successful wake proves delivery.
 - For a manual retry scoped to one eligible PR, supply both `retry_pr` and its full current
   `retry_head`. If that PR has reached a cap, it gets one extra attempt, recorded on its dispatch
   state ref. Ordinary wakes keep the same limits, and a retry never interrupts an active session.

@@ -35,6 +35,19 @@ vec3 materialNoise(vec2 point) {
   );
 }
 
+// Long dry shoulders broken up by narrower, greener swales. Bend the
+// bands in world space so they cross hex edges without following the grid.
+float groundCover(vec2 world, float footprint) {
+  vec2 along = mat2(0.8, -0.6, 0.6, 0.8) * world;
+  float bend = surfaceNoise(along * 1.7 + 13.0) - 0.5;
+  vec2 slope = along * vec2(1.9, 3.7) + bend * vec2(-0.75, 1.4);
+  float broad = surfaceNoise(slope);
+  vec2 crossSlope = mat2(0.6, 0.8, -0.8, 0.6) * slope;
+  float broken = surfaceNoise(crossSlope * 2.6 + 29.0) - 0.5;
+  float drainage = abs(broad - 0.5 + broken * 0.24 * resolvedDetail(footprint, 10.0));
+  return smoothstep(0.01, 0.35, drainage + bend * 0.18);
+}
+
 float twilightWarmth() {
   float lowSun = 1.0 - smoothstep(0.13, 0.37, uLight.y);
   float sunlight = smoothstep(0.06, 0.56, 1.0 - uNight);
@@ -79,15 +92,19 @@ vec3 naturalSurfaceLit(vec3 base, vec3 normal, float footprint) {
   if (earth) {
     // Grade, slopes, and exposed banks use one world-space ground texture.
     // Rock strata and the canopy's needle pattern are separate surface details.
-    vec2 grainSite = canopy ? site : position.xz;
-    float mottle = surfaceNoise(grainSite * (canopy ? 5.5 : 2.5));
-    float frequency = canopy ? 30.0 : 36.0;
-    float detail = resolvedDetail(footprint, frequency);
-    vec3 fleck = materialNoise(grainSite * frequency + 7.0);
+    float mottle = canopy ? surfaceNoise(site * 5.5) : groundCover(position.xz, footprint);
     float rockFace = mountain ? smoothstep(${FOOTHILL_RIM_ELEVATION}, 0.38, position.y) *
       smoothstep(0.08, 0.53, 1.0 - normal.y) : 0.0;
-    float texture = (mottle - 0.5) * mix(canopy ? 0.38 : 0.13, 0.050, meadow) +
-      (fleck.x - 0.5) * detail * mix(canopy ? 0.38 : (0.12 + 0.11 * rockFace), 0.022, meadow);
+    float texture = (mottle - 0.5) * (canopy ? 0.38 : mix(0.10, 0.06, meadow));
+    // Reserve granular highlights for needles and exposed rock.
+    if (canopy || rockFace > 0.0) {
+      float frequency = canopy ? 30.0 : 36.0;
+      float detail = resolvedDetail(footprint, frequency) * (canopy ? 1.0 : rockFace);
+      vec3 fleck = materialNoise((canopy ? site : position.xz) * frequency + 7.0);
+      texture += (fleck.x - 0.5) * detail * (canopy ? 0.38 : 0.23);
+      normal = normalize(normal - vec3(fleck.y, 0.0, fleck.z) * detail *
+        (canopy ? 0.20 : 0.08));
+    }
     if (rockFace > 0.0) {
       float face = dot(normal.xz, vec2(0.64, -0.77));
       float fracture = surfaceNoise(site * vec2(4.7, 2.1) + 36.0);
@@ -100,15 +117,13 @@ vec3 naturalSurfaceLit(vec3 base, vec3 normal, float footprint) {
       texture += rockFace * (0.17 * (exposure - 0.5) -
         0.17 * seam * broken * ridgeFade * resolvedDetail(footprint, 12.0));
     }
-    normal = normalize(normal - vec3(fleck.y, 0.0, fleck.z) * detail *
-      mix(canopy ? 0.20 : (0.045 + 0.035 * rockFace), 0.007, meadow));
 
     // Temperate turf shifts toward olive and sun-dried grass. Neutral snow
     // and the original regional dry/desert colors need little or no shift.
     float turf = smoothstep(0.015, 0.10, base.g - base.r);
-    float ochre = smoothstep(0.28, 0.72, mottle);
+    float ochre = canopy ? smoothstep(0.28, 0.72, mottle) : mottle;
     vec3 grassy = luma * mix(vec3(0.80, 0.85, 0.55), vec3(0.99, 0.89, 0.64), ochre);
-    vec3 meadowTint = luma * mix(vec3(0.79, 0.95, 0.61), vec3(0.89, 1.0, 0.68), ochre);
+    vec3 meadowTint = luma * mix(vec3(0.72, 0.93, 0.59), vec3(0.97, 1.0, 0.68), ochre);
     vec3 muted = mix(base, grassy, turf * (canopy ? 0.23 : 0.71));
     base = mix(muted, mix(base, meadowTint, 0.66), meadow);
     vec3 bedrock = mix(vec3(0.34, 0.32, 0.29), vec3(0.74, 0.71, 0.64), luma);

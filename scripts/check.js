@@ -6,6 +6,7 @@ const { createHash } = require("node:crypto");
 const os = require("node:os");
 const { checkAssets } = require("./check-assets");
 const cache = require("./ci/validation-cache");
+const { trustedScript } = require("./dev/trusted-script");
 const { validationStatus, formatStatus } = require("./ci/validation-status");
 
 const steps = [
@@ -204,18 +205,19 @@ function artifactDigest(step) {
   } // Missing/corrupt artifacts can never authorize reuse.
 }
 
+function gateArguments(step, workers) {
+  return step.jest
+    ? [`--maxWorkers=${workers}`, `--cacheDirectory=.tmp/jest-check-${step.id}`]
+    : (step.args || []).filter((arg, i) => i !== 0 || arg !== "--");
+}
+
 function commandArguments(step, workers) {
+  const args = gateArguments(step, workers);
   return [
     "run",
     "--silent",
     step.script,
-    ...(step.jest
-      ? [
-          "--",
-          `--maxWorkers=${workers}`,
-          `--cacheDirectory=.tmp/jest-check-${step.id}`,
-        ]
-      : step.args || []),
+    ...(args.length ? ["--", ...args] : []),
   ];
 }
 
@@ -379,8 +381,20 @@ function run(step, workers, directory) {
     };
     // Output paths travel in the environment, keeping dynamic paths out of the Windows shell.
     // Each invocation owns its artifacts; reruns cannot replace or borrow earlier evidence.
-    const child =
-      process.platform === "win32"
+    const trusted = trustedScript(
+      step.script,
+      gateArguments(step, workers),
+      options.env,
+    );
+    if (trusted?.[0] === "--test") {
+      // The sealed manifest picks the suite, but cases may create their own
+      // isolated repositories and exercise their ordinary npm entry points.
+      delete options.env.ELECTRIFY_REPAIR_HARNESS;
+      delete options.env.ELECTRIFY_REPAIR_HARNESS_SHA;
+    }
+    const child = trusted
+      ? spawn(process.execPath, trusted, options)
+      : process.platform === "win32"
         ? spawn(["npm", ...args].join(" "), { ...options, shell: true })
         : spawn("npm", args, options);
     let output = "";

@@ -10,13 +10,6 @@
   min-height: 0;
   box-sizing: border-box;
   color: var(--font-color-primary);
-  // Shade the map edge without obscuring terrain between the controls.
-  background-image: linear-gradient(
-    to right,
-    color-mix(in srgb, var(--bg-primary) 70%, transparent),
-    color-mix(in srgb, var(--bg-primary) 40%, transparent) 80%,
-    transparent
-  );
   outline-offset: -4px;
   pointer-events: none;
 }
@@ -191,6 +184,12 @@
       white-space: normal;
     }
 
+    .buildOptionDescription {
+      // Reserve two lines plus the bottom padding even on wider previews.
+      box-sizing: border-box;
+      min-height: calc(2lh + 8px);
+    }
+
     .buildOptionDescription,
     .buildOptionContext,
     .buildOptionWarning {
@@ -280,15 +279,6 @@
   display: flex;
   width: 208px;
   padding: 1px 12px;
-  &[data-category="storage"] {
-    flex-direction: column;
-    width: 240px;
-    p {
-      margin: 0 0 8px;
-      font-size: var(--font-size-caption);
-      color: var(--font-color-faded);
-    }
-  }
   input {
     width: 100%;
     min-height: 44px;

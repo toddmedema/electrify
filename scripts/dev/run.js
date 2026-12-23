@@ -10,7 +10,7 @@ const {
 } = require("./coordination");
 const { setTimeout: delay } = require("node:timers/promises");
 const { claimTask, taskId } = require("./task");
-const { commandRoot } = require("./harness");
+const { checkoutRequire, commandRoot } = require("./harness");
 const { checkAssets } = require("../check-assets");
 
 const generators = [
@@ -28,7 +28,7 @@ const commands = {
     generators,
   },
   playwright: {
-    entry: "node_modules/@playwright/test/cli.js",
+    dependency: "@playwright/test/cli",
     generators,
     port: true,
   },
@@ -47,6 +47,9 @@ async function runCommand(command, args = [], options = {}) {
   const entryRoot = commandRoot(env, root);
   const descriptor = commands[command];
   if (!descriptor) throw new Error(`Unknown development command: ${command}`);
+  const entry = descriptor.dependency
+    ? checkoutRequire(root).resolve(descriptor.dependency)
+    : path.join(entryRoot, descriptor.entry);
   if (
     command === "start" &&
     env.PORT &&
@@ -194,7 +197,7 @@ async function runCommand(command, args = [], options = {}) {
         resolve(code ?? (signal === "SIGINT" ? 130 : 1)),
       );
       const invocation = {
-        entry: path.join(entryRoot, descriptor.entry),
+        entry,
         args,
         prepare,
       };

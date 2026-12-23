@@ -7,6 +7,8 @@ import {
   regionalMapViews,
   regionalProjectSites,
 } from "../../helpers/RegionalMap";
+import { MINUTES_PER_MONTH } from "../../helpers/DateTime";
+import type { FrontierTerritoryId } from "../../Types";
 import gameReducer, { buildFacility } from "../../reducers/Game";
 import uiReducer from "../../reducers/UI";
 import { createGame } from "../../testing/Simulator";
@@ -150,6 +152,34 @@ it.each([
     ).toBeVisible();
   },
 );
+
+it("groups both online dates and progress bars when the line finishes first", () => {
+  const { game, facility, tileId } = ready();
+  facility.yearsToBuild = 1;
+  facility.yearsToBuildLeft = 0.25;
+  game.regionalConnections = [
+    {
+      tileId: tileId as FrontierTerritoryId,
+      minute: game.date.minute,
+      price: 0,
+      connectionDistance: 1,
+      connectionMinute: game.date.minute + MINUTES_PER_MONTH,
+    },
+  ];
+  const { target } = show(game, tileId);
+  fireEvent.click(target);
+  const summary = within(
+    screen.getByRole("group", { name: "Under construction" }),
+  );
+  expect(summary.getByText("Facility online")).toBeVisible();
+  expect(summary.getByText("Transmission online")).toBeVisible();
+  expect(
+    summary.getByRole("progressbar", { name: "Facility construction" }),
+  ).toHaveAttribute("aria-valuenow", "75");
+  expect(
+    summary.getByRole("progressbar", { name: "Transmission construction" }),
+  ).toHaveAttribute("aria-valuenow", "0");
+});
 
 it("keeps economics and sale in the secondary facility layer", () => {
   const { game, tileId } = ready();

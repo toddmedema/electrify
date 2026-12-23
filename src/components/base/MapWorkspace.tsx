@@ -4,6 +4,7 @@ import MapPanelSlide from "./MapPanelSlide";
 import { useAppDispatch, useAppSelector } from "../../Store";
 import { restoreToolTriggerFocus } from "../../FocusVisibility";
 import { navigate, tutorialViewedMapTool } from "../../reducers/GameActions";
+import { tutorialActionsForGame } from "../../reducers/Tutorial";
 import { controllerReplacesPointer } from "../../desktop/InputPresentation";
 import { SIDE_TOOL_MIN_WIDTH, useWorkspaceLayout } from "../../WorkspaceLayout";
 import { BuildForecastProvider } from "./BuildForecast";
@@ -65,7 +66,12 @@ export default function MapWorkspace({
   const memory = sharedMemory ?? localMemory.current;
   const workspace = React.useRef<HTMLDivElement>(null);
   const tray = React.useRef<HTMLDivElement>(null);
-  const area = useMapWindowArea(tray);
+  const traySize = useMapWindowArea(tray);
+  const [railWidth, setBuildRailWidth] = React.useState(0);
+  const area = React.useMemo(
+    () => ({ ...traySize, left: railWidth }),
+    [traySize, railWidth],
+  );
   const retainFocus = React.useRef(false);
   const retainWindows = React.useRef(false);
 
@@ -74,6 +80,10 @@ export default function MapWorkspace({
   const { effectiveWidth } = presentation;
   const desktopMap = effectiveWidth >= SIDE_TOOL_MIN_WIDTH;
   const floating = desktopMap && !controllerReplacesPointer();
+  const tutorial = useAppSelector(
+    (state) => !!tutorialActionsForGame(state.game),
+  );
+  const floatingProject = floating && !tutorial;
   const requestedPanel = building ? undefined : candidate;
   const destination = projectBusy ? undefined : requestedPanel;
   const [reviewingBuild, setReviewingBuild] = React.useState(false);
@@ -84,14 +94,18 @@ export default function MapWorkspace({
   const tileClose = React.useRef<() => void>();
   const projectLauncher = React.useRef<() => void>(null);
   const projectClose = React.useRef<(dismissedBy?: KeyboardEvent) => void>();
-  const closeProjectForInsights = React.useCallback((dated: boolean) => {
-    if (dated && projectClose.current) {
-      setReviewingBuild(true);
-      return;
-    }
-    // The builder sits above the tool tray, including on floating layouts.
-    projectClose.current?.();
-  }, []);
+  const [projectRaised, setProjectRaised] = React.useState(false);
+  const raiseProject = React.useCallback(() => setProjectRaised(true), []);
+  const closeProjectForInsights = React.useCallback(
+    (dated: boolean) => {
+      if (dated && projectClose.current) {
+        setReviewingBuild(true);
+        return;
+      }
+      if (!floating) projectClose.current?.();
+    },
+    [floating],
+  );
   const [projectOpen, setProjectOpen] = React.useState(false);
   const [projectHeader, setProjectHeader] = React.useState<HTMLElement | null>(
     null,
@@ -101,6 +115,7 @@ export default function MapWorkspace({
     (close: (dismissedBy?: KeyboardEvent) => void) => {
       projectClose.current = close;
       setProjectOpen(true);
+      setProjectRaised(true);
     },
     [],
   );
@@ -152,7 +167,10 @@ export default function MapWorkspace({
     [dockTools, floating, topWindow],
   );
   const visiblePanels = projectCoversTool ? [] : openPanels;
-  const active = projectCoversTool ? undefined : topWindow;
+  // Anchored tutorial projects always paint above the tray, even when a tile takes focus.
+  const projectFront =
+    projectOpen && (!floatingProject || projectRaised || !topWindow);
+  const active = projectCoversTool || projectFront ? undefined : topWindow;
   // Navigation remembers the last dock tool even when a tile covers it. Teach
   // the tool the player actually sees, excluding the temporary raise on Close.
   const viewed = stack.raisedToClose ? undefined : active;
@@ -244,9 +262,20 @@ export default function MapWorkspace({
     if (buildHeader) observer?.observe(buildHeader);
     if (buildPanel) observer?.observe(buildPanel);
     observer?.observe(frame);
+    // Dragging or moving with the keyboard changes position without resizing.
+    const movement =
+      buildPanel && typeof MutationObserver !== "undefined"
+        ? new MutationObserver(measure)
+        : undefined;
+    if (buildPanel)
+      movement?.observe(buildPanel, {
+        attributes: true,
+        attributeFilter: ["style"],
+      });
     window.addEventListener("resize", measure);
     return () => {
       observer?.disconnect();
+      movement?.disconnect();
       window.removeEventListener("resize", measure);
       style.removeProperty("--game-notification-top");
     };
@@ -318,6 +347,7 @@ export default function MapWorkspace({
   const raise = React.useCallback(
     (item: MapWindow, raisedToClose = false) => {
       if (!floating) return;
+      setProjectRaised(false);
       setStack((current) =>
         !current.windows.includes(item) ||
         (current.windows.at(-1) === item &&
@@ -358,11 +388,14 @@ export default function MapWorkspace({
         return;
       }
       if (tool === "BUILD_GENERATORS" && projectClose.current) {
-        projectClose.current();
+        if (floating && !projectFront) {
+          raiseProject();
+          focusHeading(tool);
+        } else projectClose.current();
         return;
       }
       // A mounted planner can open directly, without a round trip through the card stack.
-      // Keep this after the close above: a press on an open planner closes it, never restarts it.
+      // An open planner was raised or closed above. Never restart it.
       if (tool === "BUILD_GENERATORS" && projectLauncher.current) {
         projectLauncher.current();
         return;
@@ -390,6 +423,8 @@ export default function MapWorkspace({
       openPanels,
       projectBusy,
       projectCoversTool,
+      projectFront,
+      raiseProject,
       reviewingPlan,
       returnToMap,
       raise,
@@ -425,7 +460,10 @@ export default function MapWorkspace({
   }, [active, floating, focusHeading]);
   React.useEffect(() => {
     if (retainFocus.current) retainFocus.current = false;
-    else if (destination) focusHeading(destination);
+    else if (destination) {
+      setProjectRaised(false);
+      focusHeading(destination);
+    }
   }, [card, destination, focusHeading]);
   React.useEffect(() => {
     const escape = (event: KeyboardEvent) => {
@@ -440,12 +478,7 @@ export default function MapWorkspace({
         return;
       event.preventDefault();
       event.stopImmediatePropagation();
-      const target = event.target;
-      if (
-        projectClose.current &&
-        (!floating ||
-          !(target instanceof Element && tray.current?.contains(target)))
-      )
+      if (projectClose.current && (!floating || projectFront))
         projectClose.current(event);
       else if (active === "TILE") tileClose.current?.();
       else if (active === "PROGRAMS" && programBack) programBack();
@@ -453,7 +486,7 @@ export default function MapWorkspace({
     };
     document.addEventListener("keydown", escape);
     return () => document.removeEventListener("keydown", escape);
-  }, [active, close, floating, programBack]);
+  }, [active, close, floating, programBack, projectFront]);
   const panelOpen = openPanels.length > 0;
   const projectBlocked = !floating && destination !== undefined;
   const inspectionIndex = windows.indexOf("TILE");
@@ -465,10 +498,14 @@ export default function MapWorkspace({
       showTile,
       hideTile,
       openPanels: dockTools,
+      projectWindow: floatingProject
+        ? { area, front: projectFront, raise: raiseProject }
+        : undefined,
       tileWindow: floating
         ? {
             tray,
             stackingIndex: inspectionIndex,
+            topOfTray: topWindow === "TILE",
             front: inspectionFront,
             raise: () => raise("TILE"),
           }
@@ -481,16 +518,22 @@ export default function MapWorkspace({
       setBuildCategory,
       showProject,
       hideProject,
+      setBuildRailWidth,
       setProjectHeader,
       onProjectBusyChange: setProjectBusy,
     }),
     [
+      area,
+      projectFront,
+      raiseProject,
       buildCategory,
       dockTools,
       floating,
+      floatingProject,
       hideTile,
       inspectionFront,
       inspectionIndex,
+      topWindow,
       panelOpen,
       projectBusy,
       projectBlocked,
@@ -593,6 +636,7 @@ export default function MapWorkspace({
                                   ? {
                                       area,
                                       slot:
+                                        (projectOpen ? 1 : 0) +
                                         columns.length -
                                         1 -
                                         columns.indexOf(tool.id),

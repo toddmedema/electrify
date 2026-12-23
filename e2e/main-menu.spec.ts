@@ -1455,3 +1455,60 @@ test.describe(() => {
     await expectFooterTooltip(page, actions.last());
   });
 });
+
+test("valley circles stay round across viewport changes", async ({ page }) => {
+  // Measure the painted axes before clouds, mountains or the menu obscure them.
+  await page.addInitScript(() => {
+    const arc = CanvasRenderingContext2D.prototype.arc;
+    CanvasRenderingContext2D.prototype.arc = function (...args) {
+      if (this.canvas.closest("#menuCard")) {
+        const { a, b, c, d } = this.getTransform();
+        const ratio = Math.hypot(a, c) / Math.hypot(b, d);
+        const data = this.canvas.dataset;
+        if (data.frameWidth !== String(this.canvas.width)) {
+          data.frameWidth = String(this.canvas.width);
+          data.distortion = "0";
+        }
+        data.distortion = String(
+          Math.max(Number(data.distortion), Math.abs(1 - ratio)),
+        );
+      }
+      return arc.apply(this, args);
+    };
+  });
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  await page.goto("/");
+  const valley = page.locator("#menuCard canvas[aria-hidden=true]");
+  for (const [width, height] of [
+    [360, 800],
+    [1280, 720],
+    [1920, 600],
+  ]) {
+    await page.setViewportSize({ width, height });
+    await expect(valley).toHaveAttribute("data-frame-width", String(width));
+    expect
+      .soft(Number(await valley.getAttribute("data-distortion")), String(width))
+      .toBeLessThan(0.00001);
+  }
+});
+
+test("the quay supports the last waterfront towers on ultrawide screens", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 2304, height: 720 });
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  await page.goto("/");
+  const valley = page.locator("#menuCard canvas[aria-hidden=true]");
+  await expect(valley).toHaveAttribute("width", "2304");
+  const overhang = await valley.evaluate((canvas: HTMLCanvasElement) => {
+    const ctx = canvas.getContext("2d")!;
+    // At noon the waterfront towers and quay are dark against the lake.
+    const edge = (y: number) => {
+      const row = ctx.getImageData(0, y, canvas.width, 1).data;
+      for (let x = 2000; x >= 0; x--) if (row[4 * x + 1] < 150) return x;
+      return -1;
+    };
+    return edge(443) - edge(448);
+  });
+  expect(overhang).toBeLessThanOrEqual(0);
+});

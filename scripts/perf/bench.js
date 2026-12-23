@@ -20,7 +20,8 @@ const fs = require("fs");
 const os = require("os");
 const path = require("path");
 
-const ROOT = path.resolve(__dirname, "..", "..");
+const { checkoutRoot } = require("../dev/harness");
+const ROOT = checkoutRoot(path.resolve(__dirname, "..", ".."));
 const BASELINES = path.join(__dirname, "bench-baselines.json");
 const DEFAULT_TOLERANCE = 0.25;
 // The worst rollover is one maximum that a GC pause can double, so it is reported. Compare

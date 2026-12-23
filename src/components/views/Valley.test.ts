@@ -31,22 +31,23 @@ test("the valley skips missed frames and paints the current scene time", () => {
   expect(paint.mock.calls).toEqual([[0], [7.5]]);
 });
 
-// The canvas crops the 1280-unit landscape from the right on taller screens.
+// The canvas fits 720 vertical units and reveals more terrain on wider screens.
 const widths = [
-  360 / Math.fround(944 / 760), // 360 × 944 with the canvas transform rounded to float32.
+  360 / (944 / 720),
   244,
   323,
   365,
   513,
   645,
-  759,
-  760,
-  761,
+  719,
+  720,
+  721,
   845,
   878,
   1024,
   1188,
   1280,
+  2304,
 ];
 
 test.each(widths)(
@@ -86,7 +87,7 @@ test.each([
 ])(
   "front row clears centered home links at %i × %i",
   (width, height, count) => {
-    const right = Math.min(1280, (width * 760) / height);
+    const right = (width * 720) / height;
     const { racks } = valleyForeground(right, width);
     const front = racks.filter((rack) => rack.footY > 650);
     expect(front).toHaveLength(count);

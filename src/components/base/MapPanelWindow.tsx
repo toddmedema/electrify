@@ -13,6 +13,7 @@ import {
   useToolState,
 } from "./GameToolMemory";
 import {
+  useGameWorkspaceLayout,
   MapWindowFrontContext,
   MapWorkspacePanelContext,
 } from "./GameWorkspaceContext";
@@ -22,14 +23,20 @@ import { revealControl } from "./RevealControl";
 import { primaryAction } from "./dialogFocus";
 
 type Size = { width: number; height: number };
-type MapWindowLayout = {
-  area: Size;
+type WindowPin = { pinned: boolean; onTogglePin: () => void };
+export const ProjectPinContext = React.createContext<WindowPin | undefined>(
+  undefined,
+);
+// Coordinates stay relative to the tray even when a rail covers its left edge.
+type WindowArea = Size & { left?: number };
+const availableWidth = (area: WindowArea) =>
+  Math.max(0, area.width - (area.left ?? 0));
+type MapWindowLayout = WindowPin & {
+  area: WindowArea;
   defaultWidth: number;
   scale: number;
   /** Zero is the active work area. Pinned tools fill columns to its left. */
   slot: number;
-  pinned: boolean;
-  onTogglePin: () => void;
 };
 type Rect = Size & { x: number; y: number };
 const RESIZE_EDGES = ["n", "ne", "e", "se", "s", "sw", "w", "nw"] as const;
@@ -84,13 +91,13 @@ function readRect(key: string): Rect | undefined {
 const clamp = (value: number, min: number, max: number) =>
   Math.max(min, Math.min(value, max));
 
-function fit(rect: Rect, area: Size, minimum: Size): Rect {
-  const width = clamp(rect.width, minimum.width, area.width);
+function fit(rect: Rect, area: WindowArea, minimum: Size): Rect {
+  const width = clamp(rect.width, minimum.width, availableWidth(area));
   const height = clamp(rect.height, minimum.height, area.height);
   return {
     width,
     height,
-    x: clamp(rect.x, 0, area.width - width),
+    x: clamp(rect.x, area.left ?? 0, area.width - width),
     y: clamp(rect.y, 0, area.height - height),
   };
 }
@@ -100,7 +107,7 @@ function adjust(
   dx: number,
   dy: number,
   operation: Operation,
-  area: Size,
+  area: WindowArea,
   minimum: Size,
 ): Rect {
   if (operation === "move")
@@ -109,7 +116,7 @@ function adjust(
   const right = start.x + start.width;
   const bottom = start.y + start.height;
   const x = operation.includes("w")
-    ? clamp(start.x + dx, 0, right - minimum.width)
+    ? clamp(start.x + dx, area.left ?? 0, right - minimum.width)
     : start.x;
   const y = operation.includes("n")
     ? clamp(start.y + dy, 0, bottom - minimum.height)
@@ -182,6 +189,7 @@ export default function MapPanelWindow({
     focusKey: React.Key;
     selectingSite?: boolean;
     headerRef?: React.Ref<HTMLElement>;
+    pin?: WindowPin;
     siteLabel?: string;
   };
   children: React.ReactNode;
@@ -227,15 +235,15 @@ export default function MapPanelWindow({
   const area = floating?.area;
   const scale = floating?.scale ?? 1;
   const minimum = {
-    width: Math.min(320 * scale, area?.width ?? 0),
-    height: Math.min(240 * scale, area?.height ?? 0),
+    width: area ? Math.min(320 * scale, availableWidth(area)) : 0,
+    height: Math.min((project ? 320 : 240) * scale, area?.height ?? 0),
   };
   // Cascade additional comparisons when the map has no room for another column.
   const columnStep = floating ? floating.defaultWidth + 12 * scale : 0;
   const cascade =
     floating &&
     area &&
-    floating.slot * columnStep + floating.defaultWidth > area.width;
+    floating.slot * columnStep + floating.defaultWidth > availableWidth(area);
   const rect =
     floating && area && area.width > 0 && area.height > 0
       ? fit(
@@ -328,6 +336,8 @@ export default function MapPanelWindow({
       remember(fit(final, area, minimum), fit(active.start, area, minimum));
     setDraft(undefined);
   };
+  const pin = floating ?? project?.pin;
+  const pinLabel = project ? "Build" : label;
   const movable = !!floating;
   React.useLayoutEffect(() => {
     if (movable) return;
@@ -379,14 +389,14 @@ export default function MapPanelWindow({
       aria-label={project ? undefined : label}
       aria-labelledby={project ? titleId : undefined}
       data-game-tool={tool}
-      data-map-window-front={project ? undefined : front}
+      data-map-window-front={project && !floating ? undefined : front}
       style={
         rect && {
           left: rect.x,
           top: rect.y,
           width: rect.width,
           height: rect.height,
-          zIndex: stackingIndex,
+          zIndex: project ? undefined : stackingIndex,
         }
       }
       onPointerDownCapture={(event) => {
@@ -449,24 +459,26 @@ export default function MapPanelWindow({
             {label}
           </h2>
         </Tooltip>
-        {floating && (
+        {pin && (
           <Tooltip
             title={
-              floating.pinned
-                ? "Unpin " + label
-                : "Keep " + label + " open when switching tools"
+              pin.pinned
+                ? "Unpin " + pinLabel
+                : floating
+                  ? "Keep " + pinLabel + " open when switching tools"
+                  : "Keep the Build rail open"
             }
             describeChild
           >
             <IconButton
               color="primary"
-              aria-label={`Pin ${label}`}
-              aria-pressed={floating.pinned}
-              onClick={floating.onTogglePin}
+              aria-label={`Pin ${pinLabel}`}
+              aria-pressed={pin.pinned}
+              onClick={pin.onTogglePin}
             >
               <AppIcon
                 glyph={PushPinIcon}
-                weight={floating.pinned ? "fill" : "regular"}
+                weight={pin.pinned ? "fill" : "regular"}
               />
             </IconButton>
           </Tooltip>
@@ -524,15 +536,38 @@ export function MapProjectPanel({
   onClose: (dismissedBy?: KeyboardEvent) => void;
   children: React.ReactNode;
 }) {
-  const headerRef = React.useContext(
-    MapWorkspacePanelContext,
-  )?.setProjectHeader;
+  const panel = React.useContext(MapWorkspacePanelContext);
+  const headerRef = panel?.setProjectHeader;
+  const pin = React.useContext(ProjectPinContext);
+  const projectWindow = panel?.projectWindow;
+  const scale = useGameWorkspaceLayout()?.scale ?? 1;
   return (
     <MapPanelWindow
       tool="BUILD_GENERATORS"
+      front={projectWindow?.front}
+      onRaise={projectWindow?.raise}
+      floating={
+        projectWindow &&
+        pin && {
+          ...pin,
+          area: projectWindow.area,
+          scale,
+          slot: 0,
+          defaultWidth: catalogue
+            ? Math.min(680 * scale, projectWindow.area.width * 0.66)
+            : 440 * scale,
+        }
+      }
       label={title}
       icon={catalogue && <ConceptIcon concept="build" decorative />}
-      project={{ catalogue, focusKey, selectingSite, headerRef, siteLabel }}
+      project={{
+        catalogue,
+        focusKey,
+        selectingSite,
+        headerRef,
+        siteLabel,
+        pin,
+      }}
       onClose={onClose}
     >
       {children}

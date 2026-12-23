@@ -9,10 +9,12 @@ const {
   writeFileSync,
   appendFileSync,
   copyFileSync,
+  cpSync,
 } = require("node:fs");
 const { tmpdir } = require("node:os");
 const path = require("node:path");
 const { configuredStep, steps } = require("../check");
+const { writeHarnessManifest } = require("../dev/harness");
 const {
   browserEnvironment,
   browserBatches,
@@ -123,6 +125,100 @@ test("browser repairs select the required renderer builds alongside static gates
   assert.deepEqual(parsed.cases[0], wanted);
   assert.equal(parsed.cases[1].title, "Deck: opens Fleet");
   assert.deepEqual(parsed.suite, ["src/desktop/Input.test.tsx"]);
+});
+
+test("hosted repair rejects broad suites while preserving focused and local checks", () => {
+  const base = ["--base", "origin/master"];
+  const browser = [
+    "--case",
+    `web:${wanted.project}:${wanted.file}:${wanted.title}`,
+  ];
+  const hosted = { ELECTRIFY_REPAIR_HARNESS: "/sealed" };
+  for (const flags of [
+    ["--full", ...browser],
+    ["--simulation", "--suite", "src/Store.test.ts"],
+    ["--gate", "tests"],
+    ["--gate=simulations"],
+    ["--gate", "browser,lint"],
+    ["--gate", "lint", "--gate", "multiplayer"],
+    ["--gate=steam-input"],
+  ]) {
+    assert.throws(
+      () => parseRepairArguments([...base, ...flags], hosted),
+      /Hosted repair uses focused checks; GitHub runs the full suite/,
+    );
+    assert.doesNotThrow(() => parseRepairArguments([...base, ...flags], {}));
+  }
+  const selected = parseRepairArguments(
+    [
+      ...base,
+      ...browser,
+      "--jest-case",
+      "src/capacity.sim.test.ts:capacity restores supply",
+      "--suite",
+      "src/Store.test.ts",
+      "--gate",
+      "bundle",
+      "--resume",
+    ],
+    hosted,
+  );
+  assert.deepEqual(selected.gates, [
+    "types",
+    "lint",
+    "formatting",
+    "bundle",
+    "build",
+  ]);
+  assert.deepEqual(selected.cases, [wanted]);
+  assert.equal(selected.jestCases[0].runner, "sim");
+  assert.deepEqual(selected.suite, ["src/Store.test.ts"]);
+  assert.equal(selected.resume, true);
+  assert.doesNotThrow(() =>
+    parseRepairArguments([...base, "--gate", "build"], hosted),
+  );
+});
+
+test("the sealed hosted entry point rejects a broad plan before running candidate checks", (t) => {
+  const checkout = path.resolve(__dirname, "../..");
+  const harness = mkdtempSync(
+    path.join(tmpdir(), "electrify-focused-harness-"),
+  );
+  t.after(() => rmSync(harness, { recursive: true, force: true }));
+  cpSync(path.join(checkout, "scripts"), path.join(harness, "scripts"), {
+    recursive: true,
+  });
+  copyFileSync(
+    path.join(checkout, "package.json"),
+    path.join(harness, "package.json"),
+  );
+  const result = spawnSync(
+    process.execPath,
+    [
+      path.join(harness, "scripts/dev/run.js"),
+      "repair",
+      "--base",
+      "a".repeat(40),
+      "--full",
+    ],
+    {
+      cwd: checkout,
+      env: {
+        ...process.env,
+        GITHUB_ACTIONS: "true",
+        ELECTRIFY_REPAIR_HARNESS: harness,
+        ELECTRIFY_REPAIR_HARNESS_SHA: writeHarnessManifest(harness),
+      },
+      encoding: "utf8",
+      timeout: 30000,
+    },
+  );
+  assert.equal(result.status, 1, result.error?.message || result.stdout);
+  assert.match(
+    result.stderr,
+    /Hosted repair uses focused checks; GitHub runs the full suite/,
+  );
+  assert.doesNotMatch(result.stdout, /Repair candidate|check:prepush/);
 });
 
 test("discovery rejects the wrong title, wrong viewport, no tests and an ambiguous selection", () => {
@@ -283,6 +379,7 @@ function repairFixture(t) {
       scripts: {
         "check:repair": script("./repair-check"),
         "check:prepush": script("../site/check-changed"),
+        "compatibility:generate": "node witness.cjs manifest",
         "check:ci": `${script("../check")} --ci`,
         typecheck: "node witness.cjs ok",
         lint: "node witness.cjs ok",
@@ -308,7 +405,12 @@ function repairFixture(t) {
       mkdirSync(directory, { recursive: true });
       writeFileSync(directory + "/renderer", renderer);
     }
+    if (mode === "manifest") {
+      mkdirSync(".tmp", { recursive: true });
+      writeFileSync(".tmp/manifest-ready", "ready");
+    }
     if (mode === "case") {
+      assert.equal(readFileSync(".tmp/manifest-ready", "utf8"), "ready");
       const web = renderer !== "desktop";
       if (renderer === "production") {
         assert.equal(process.env.ELECTRIFY_E2E_ALL_SPECS, "1");
@@ -696,6 +798,7 @@ test("the repair CLI records exact red and green for both Jest profiles", (t) =>
   for (const [directory, file] of [
     ["ci", "repair-check.js"],
     ["dev", "harness.js"],
+    ["dev", "trusted-script.js"],
   ]) {
     const parent = path.join(harness, "scripts", directory);
     mkdirSync(parent, { recursive: true });

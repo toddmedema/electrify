@@ -474,3 +474,37 @@ html[data-couch-seat] #appbar #topbar {
     }
   }
 }
+
+.buildPayment {
+  position: fixed;
+  z-index: 1200;
+  translate: -50% 0;
+  pointer-events: none;
+  user-select: none;
+  font-variant-numeric: tabular-nums;
+  color: var(--delta-bad);
+  // Keep the red legible over the map and the phone gauge.
+  paint-order: stroke fill;
+  -webkit-text-stroke: 3px var(--bg-primary);
+  white-space: nowrap;
+  font-size: var(--font-size-body2);
+  font-weight: 700;
+  line-height: 1.25;
+
+  @media (prefers-reduced-motion: no-preference) {
+    animation: buildPaymentDrop ease-out forwards;
+  }
+}
+
+@keyframes buildPaymentDrop {
+  0% {
+    transform: translateY(0);
+  }
+  35% {
+    opacity: 1;
+  }
+  100% {
+    transform: translateY(35px);
+    opacity: 0;
+  }
+}

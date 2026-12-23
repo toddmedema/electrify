@@ -457,7 +457,7 @@
     &:has(.tileFacilitySummary) {
       // Fit a construction summary and its action on short phones before scrolling details.
       --tile-inspector-min-height: min(
-        calc(9.5rem + 2 * var(--control-size)),
+        calc(var(--summary-height, 9.5rem) + 2 * var(--control-size)),
         calc(
           100% - var(--game-dock-clearance, 0px) - var(
               --territory-map-inset,
@@ -466,6 +466,10 @@
             16px
         )
       );
+    }
+
+    &:has(.tileFacilitySummary .tileFacilityReading ~ .tileFacilityReading) {
+      --summary-height: 14rem;
     }
 
     // Details may use the whole map area; the body scrolls only when its content needs more.

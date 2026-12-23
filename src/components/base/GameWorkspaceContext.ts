@@ -22,6 +22,8 @@ export const useGameWorkspaceLayout = () =>
 export type MapTileWindow = {
   tray: RefObject<HTMLDivElement>;
   stackingIndex: number;
+  /** Top of the tray even when Build covers it. */
+  topOfTray: boolean;
   front: boolean;
   raise: () => void;
 };
@@ -34,6 +36,11 @@ export const MapWorkspacePanelContext = createContext<
       showTile?: (close: () => void) => void;
       hideTile?: () => void;
       tileWindow?: MapTileWindow;
+      projectWindow?: {
+        area: { width: number; height: number; left?: number };
+        front: boolean;
+        raise: () => void;
+      };
       /** Retained dock tools, including windows hidden by the compact layout. */
       openPanels?: readonly GameToolType[];
       projectLauncher?: RefObject<() => void>;
@@ -44,6 +51,7 @@ export const MapWorkspacePanelContext = createContext<
       setBuildCategory?: (category: CardNameType) => void;
       showProject?: (close: (dismissedBy?: KeyboardEvent) => void) => void;
       hideProject?: () => void;
+      setBuildRailWidth?: (width: number) => void;
       setProjectHeader?: (header: HTMLElement | null) => void;
       onProjectBusyChange?: (busy: boolean) => void;
     }

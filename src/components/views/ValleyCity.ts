@@ -43,6 +43,7 @@ export function drawCity({
   const glass = tone(0x374578, 0x62a6b4, 0x864f78);
   const trim = tone(0x626795, 0xb4d4da, 0xe99480);
   const white = tone(0xb8c9ef, 0xfffcf0, 0xffdfb7);
+  let quayEnd = 1280;
   for (const [k, row] of district.entries()) {
     const y = 436 + k * 5;
     for (const [i, { x, height, windows, reflections }] of row.entries()) {
@@ -52,6 +53,7 @@ export function drawCity({
       const roof = y - h;
       const style = (i + 2 * k) % 5;
       const w = widths[style];
+      quayEnd = Math.max(quayEnd, x + w);
       const wall = style === 1 && k !== 2 ? glass : walls[k];
       rect(wall, x, roof, w, h);
       rect(trim, x, roof, 3, h);
@@ -119,6 +121,6 @@ export function drawCity({
     c.fill();
     shape(trim, x, 394, x + 4, 427, x - 4, 427);
   }
-  rect(steel, 792, 444, 488, 6);
+  rect(steel, 792, 444, quayEnd - 792, 6);
   c.restore();
 }
