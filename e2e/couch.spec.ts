@@ -31,6 +31,7 @@ import { panToTerritoryMapTile } from "./layout";
 import { multiplayerTerritoryTiles } from "../src/helpers/MultiplayerTerritory";
 import {
   claimToPeerBorder,
+  solarConnectionPlot,
   solarConnectionTarget,
   territorialMap,
 } from "./territorial-multiplayer";
@@ -1854,7 +1855,9 @@ async function checkCouchPurchases(
       wideDrag: true,
     });
     await expect(edge).toBeAttached();
-    await expect(p2.locator('[data-project-site="connection"]')).toHaveCount(0);
+    // Far tiles are sites too now, so check that the neighbor picked below is unmounted.
+    const plot = solarConnectionPlot(game, megawatts * 1e6);
+    await expect(p2.locator(`[data-map-target="${plot.id}"]`)).toHaveCount(0);
   }
   const adjacent = await solarConnectionTarget(p2, game, megawatts * 1e6);
   const adjacentId = await adjacent.getAttribute("data-map-target");
