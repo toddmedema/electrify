@@ -213,3 +213,18 @@ it.each([116, 999])(
     }
   },
 );
+
+it("recognizes a published market snapshot from before Agreements without allowing changes to prices", () => {
+  const scenario = cloneDeep(modScenario(pack()));
+  delete scenario.startingAgreements;
+  for (const notice of scenario.utilityMarket!.notices!)
+    notice.text = notice.text.replace("nuclear agreement", "nuclear trade");
+  const valid = () => {
+    scenario.mod!.setupDigest = modSetupDigest(scenario);
+    scenario.mod!.runtimeDigest = modRuntimeDigest(scenario.mod!);
+    return validScenarioMod(scenario.mod, scenario);
+  };
+  expect(valid()).toBe(true);
+  scenario.utilityMarket!.home.entitlements[0].pricePerMWh++;
+  expect(valid()).toBe(false);
+});
