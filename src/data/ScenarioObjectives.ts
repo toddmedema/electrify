@@ -37,6 +37,11 @@ export interface ObjectiveContext {
   retentionAtDeadlineOnly?: boolean;
   /** Derived from immutable transfer receipts; never persisted as customer state. */
   retentionBaselines?: Readonly<Record<number, number>>;
+  /** Municipal buyers: each closed month only counts transfers made by its close. */
+  retentionTransfers?: {
+    openingCustomers: number;
+    receipts: readonly { month: number; customers: number }[];
+  };
 }
 
 export interface ObjectiveMonthFacts {

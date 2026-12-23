@@ -4,6 +4,7 @@ import type {
   TerritoryId,
   TerritoryTileId,
 } from "../Types";
+import { currentTick } from "./GameSelectors";
 import { selectProject } from "./ProjectBuild";
 import { buildFacility } from "../reducers/Game";
 import { navigate } from "../reducers/Card";
@@ -53,8 +54,22 @@ export const purchaseFacility =
           (tileId === undefined || candidate.tileId === tileId) &&
           (territoryId === undefined || candidate.territoryId === territoryId),
       );
+    const before = currentTick(initial.game)?.cash;
     const acknowledge = (built: NonNullable<ReturnType<typeof findBuilt>>) => {
-      dispatch(facilityPurchased(built.id));
+      const game = getState().game;
+      const after = currentTick(game)?.cash;
+      let amount =
+        before !== undefined && after !== undefined ? before - after : 0;
+      if (initial.game.multiplayer) {
+        // Host snapshots can include unrelated ticks and other builds. Read only this receipt.
+        const sites =
+          game.multiplayer?.territorial?.claims ?? game.regionalConnections;
+        const site = connectionQuoteKey
+          ? sites?.find((receipt) => receipt.tileId === built.tileId)
+          : undefined;
+        amount = built.buildCost - built.loanAmountTotal + (site?.price ?? 0);
+      }
+      dispatch(facilityPurchased({ id: built.id, amount, at: Date.now() }));
       dispatch(
         snackbarOpen({
           message: initial.game.multiplayer?.buildingStartingGrid
@@ -64,6 +79,7 @@ export const purchaseFacility =
                 ? `Site connected. ${facility.name} construction started.`
                 : `Connection and ${facility.name} construction started.`
               : buildConsequenceMessage(facility),
+          paid: amount > 0 ? amount : undefined,
           open: true,
           timeout: 8000,
           actionLabel: "Events",

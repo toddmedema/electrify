@@ -367,7 +367,7 @@ test("regional map starts with two connected sites and keeps Fleet and intertie 
   await expect(stacked ? city : layers).toBeFocused();
 
   if (page.viewportSize()!.width >= 1000) {
-    const plant = map.locator("[data-map-facility]").first();
+    const plant = map.locator('[data-map-facility][data-owned="true"]').first();
     const plantName = (await plant.getAttribute("aria-label"))!
       .replace(/^Inspect /, "")
       .replace(/ on map$/, "");
@@ -535,7 +535,29 @@ test("a Los Angeles City site keeps the land charge out of the project summary",
   await expect(project.getByText("Land included", { exact: true })).toHaveCount(
     0,
   );
-  await project.getByRole("button", { name: "Cash", exact: true }).click();
+  const due = await project
+    .getByRole("row", { name: /^Due now/ })
+    .getByRole("cell")
+    .first()
+    .innerText();
+  await expect(page.locator(".buildPayment")).toHaveCount(0);
+  await page.emulateMedia({ reducedMotion: "no-preference" });
+  await project
+    .getByRole("button", { name: "Cash", exact: true })
+    .press("Enter");
+  const payment = page.locator(".buildPayment");
+  await expect(payment).toHaveText("−" + due);
+  const drop = await payment.evaluate((element) => {
+    const effect = element.getAnimations()[0]?.effect;
+    if (!(effect instanceof KeyframeEffect)) return null;
+    const frames = effect.getKeyframes();
+    return {
+      duration: effect.getTiming().duration,
+      end: frames[frames.length - 1].transform,
+    };
+  });
+  expect(drop).toEqual({ duration: 1700, end: "translateY(35px)" });
+  await expect(payment).toHaveCount(0);
   await waitForSavedGame(
     page,
     (game) =>
@@ -580,7 +602,13 @@ test("Build offers adjacent regional land with the connection price included", a
   await expect(project).not.toContainText(
     /Total project cost|Facility construction|Transmission connection|Both start together/,
   );
+  const due = await project
+    .getByRole("row", { name: /^Due now/ })
+    .getByRole("cell")
+    .last()
+    .innerText();
   await project.getByRole("button", { name: "Loan", exact: true }).click();
+  await expect(page.locator(".buildPayment")).toHaveText("−" + due);
   await expect(project).toHaveCount(0);
   await waitForSavedGame(
     page,
@@ -624,11 +652,33 @@ test("the regional Build dock selects a real site and saves the chosen construct
   await expect(project.getByText("Online date")).toBeVisible();
   const trackers = project.getByRole("checkbox", { name: /Solar trackers/i });
   if (await trackers.count()) await trackers.check();
-  await project.getByRole("button", { name: "Loan", exact: true }).click();
+  const due = await project
+    .getByRole("row", { name: /^Due now/ })
+    .getByRole("cell")
+    .last()
+    .innerText();
+  const loan = project.getByRole("button", { name: "Loan", exact: true });
+  if (info.project.use.hasTouch) await loan.tap();
+  else await loan.click();
+  const payment = page.locator(".buildPayment");
+  await expect(payment).toHaveText("−" + due);
+  await expect(payment).toHaveCSS("pointer-events", "none");
+  await expect(payment).toHaveCSS("animation-name", "none");
+  await expect(payment).toBeInViewport({ ratio: 1 });
+  const bounds = (await payment.boundingBox())!;
+  const header = (await page.locator("#topbar").boundingBox())!;
+  expect(bounds.y - header.y - header.height).toBeCloseTo(4, 0);
+  await expect(payment).toHaveCSS("background-color", "rgba(0, 0, 0, 0)");
+  await expect(payment).toHaveCSS("color", "rgb(255, 149, 144)");
   await expect(project).toHaveCount(0);
   const approval = page
     .getByRole("alert")
     .filter({ hasText: /Construction started: solar plant/ });
+  await expect(approval).toContainText("Paid " + due);
+  const toast = (await approval.boundingBox())!;
+  expect(
+    toast.x >= bounds.x + bounds.width || toast.y >= bounds.y + bounds.height,
+  ).toBe(true);
   await expect(approval).toBeVisible();
   if (info.project.use.hasTouch) {
     // The phone notification has no close button; swipe the message as a player would.
@@ -706,10 +756,6 @@ test("tapping a construction completion centers and highlights the facility with
   });
   await startRegionalGame(page, 108);
   const map = regionalMap(page);
-  const target = map.getByRole("button", {
-    name: "Inspect Natural Gas CC on map",
-    exact: true,
-  });
   // Resume a saved game just before commissioning instead of waiting out years of construction.
   await editSavedGame(page, ({ game }) => {
     const plant = game.facilities.find(
@@ -725,7 +771,7 @@ test("tapping a construction completion centers and highlights the facility with
   await expect(completion).toHaveCount(0);
   const header = page.locator("#appbar:visible");
   await expect(header).toBeVisible();
-  await selectRegionalMapFacility(map, "Natural Gas CC");
+  const target = await selectRegionalMapFacility(map, "Natural Gas CC");
   const inspector = page.getByRole("dialog", {
     name: "Natural Gas CC",
     exact: true,

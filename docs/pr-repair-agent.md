@@ -79,7 +79,10 @@ and prepares the locked dependencies, Git LFS assets, Linux Chromium dependencie
 Playwright headless shell before the first model turn. It checks WebGL2 and the canvas video and
 WebRTC data channels used by the browser tests. It shares `PLAYWRIGHT_BROWSERS_PATH` with repair commands. For restricted egress,
 pass `--browser-mirror` with an approved HTTPS endpoint serving both locked Chromium and FFmpeg.
-Size the environment for a production renderer build and two test workers.
+The dispatcher explicitly requests a Large container (4 vCPU, 16 GB RAM) while keeping the
+read-only template's setup and network policy. On a sufficiently sized hosted container, only the
+sequential TypeScript compiler child processes receive an 8 GiB heap limit unless an explicit
+heap limit is already configured. This leaves memory available for the other checks and workers.
 
 Submit the JSON to `POST /v1/agents/environments/templates` with
 `OpenAI-Beta: agents=v1`. Create a disposable environment via `POST /v1/agents/environments`
@@ -110,6 +113,14 @@ the gate commands; those commands read the installed toolchain, test cases and b
 the candidate checkout. Dependencies must match the candidate lockfile. The run includes prepush
 and can reuse valid gate/build evidence only with the matching sealed manifest and inputs. Focused browser cases that share a
 runner, project and file run together, with every requested case proven on its first attempt.
+A confirmed bug requires the same failing assertion on the broken revision and a passing case
+on the fix (with a proof receipt where supported). Select the owning Jest/simulation suites,
+exact browser projects and affected callers; include specific build, tooling or performance gates
+when they address the failure. Prepush, types, lint and formatting remain mandatory.
+The hosted validator rejects `--full`, `--simulation` and broad `tests`, `simulations`, `browser`,
+`multiplayer` and `steam-input` gates. The normal local CLI still accepts these options.
+After delivery, GitHub runs the unchanged required full suite in parallel on the new head.
+A passed focused result permits a candidate delivery, not a merge or a claim that hosted CI passed.
 The agent's programmatic tool loop waits for the worker's terminal JSON without model calls
 between status reads. Failures include a bounded excerpt and point to the full sandbox log.
 

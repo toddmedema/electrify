@@ -16,7 +16,11 @@ import {
 } from "../helpers/PowerAgreements";
 import { regionalLineCommissionMinute } from "../helpers/RegionalPowerContracts";
 import { MINUTES_PER_MONTH } from "../helpers/DateTime";
-import reducer, { sellFacility, buildTransmissionLine } from "../reducers/Game";
+import reducer, {
+  sellFacility,
+  buildTransmissionLine,
+  tickState,
+} from "../reducers/Game";
 import { facilityCashBack } from "../helpers/Financials";
 import { marketPriceIndex } from "../helpers/Expansion";
 import { acquireUtility, acceptPowerAgreement } from "../reducers/GameActions";
@@ -417,3 +421,83 @@ it("keeps an acquired municipal fleet and its separately purchased regional powe
   expect(resumed?.utilityExpansion).toEqual(game.utilityExpansion);
   expect(resumed?.transmission).toEqual(game.transmission);
 }, 30000);
+
+it("judges months before a municipal purchase against the customers the company had then", () => {
+  const options = { scenarioId: 106, seed: 12345 };
+  const opening = createGame(options);
+  const targetId = regionalMapViews(opening).find(
+    ({ acquisitionId }) =>
+      acquisitionId && competitorRoute(opening, acquisitionId),
+  )!.acquisitionId!;
+  const game = borderingGame([targetId], { ...options, cash: 1e12 });
+  runMonths(game, 3);
+  const retention = (state: typeof game) =>
+    gameObjectiveResults(state).find(
+      ({ objective }) => objective.metric === "customerRetention",
+    )!;
+  const before = retention(game);
+  const earlier = game.objectiveProgress!.entries.find(
+    ({ id }) => id === before.id,
+  )!.observations;
+  expect(earlier.length).toBeGreaterThan(0);
+  const quote = acquisitionQuote(game, targetId)!;
+  // The town is large enough that a rewritten benchmark would read as a loss.
+  expect(quote.customers / currentTick(game)!.customers).toBeGreaterThan(0.5);
+  const bought = copyOfficialGame(
+    reducer(
+      game,
+      acquireUtility({ targetId, financed: false, quoteKey: quote.quoteKey }),
+    ),
+  );
+  expect(retention(bought)).toEqual(before);
+  expect(
+    bought.objectiveProgress!.entries.find(({ id }) => id === before.id)!
+      .observations,
+  ).toEqual(earlier);
+
+  runMonths(bought, 1);
+  const after = retention(bought);
+  expect(after.status).toBe("inProgress");
+  expect(after.observed).toBeGreaterThan(0.99);
+  // The month that closed after the purchase counts the town on both sides.
+  const [, customers, baseline] = bought
+    .objectiveProgress!.entries.find(({ id }) => id === before.id)!
+    .observations.at(-1)!;
+  expect(customers).toBeGreaterThan(earlier.at(-1)![1]! + quote.customers - 1);
+  expect(baseline).toBeCloseTo(earlier.at(-1)![2]! + quote.customers, 6);
+  const restored = parseSave(JSON.parse(JSON.stringify(serializeSave(bought))));
+  expect(restored).not.toBeNull();
+  expect(retention(restored!.game)).toEqual(after);
+});
+
+it("keeps a town's running plants online when it is bought at midday", () => {
+  const options = { scenarioId: 115, seed: 931 };
+  const targetId = regionalMapViews(createGame(options)).find(
+    ({ tile }) => tile.city?.name === "Meerut",
+  )!.acquisitionId!;
+  const game = copyOfficialGame(
+    borderingGame([targetId], { ...options, cash: 1e13 }),
+  );
+  // Noon in the second month, when a coal plant restarting from zero cannot catch up.
+  for (let i = 0; i < 144; i++) tickState(game);
+  const shortTicks = (state: typeof game) => {
+    let short = 0;
+    for (let i = 0; i < 24; i++) {
+      tickState(state);
+      const now = currentTick(state)!;
+      if (now.supplyW < now.demandW) short++;
+    }
+    return short;
+  };
+  expect(shortTicks(copyOfficialGame(game))).toBe(0);
+  const quote = acquisitionQuote(game, targetId)!;
+  expect(quote.facilities.map(({ name }) => name)).toContain("Coal");
+  const bought = copyOfficialGame(
+    reducer(
+      game,
+      acquireUtility({ targetId, financed: true, quoteKey: quote.quoteKey }),
+    ),
+  );
+  expect(parseSave(serializeSave(bought))).not.toBeNull();
+  expect(shortTicks(bought)).toBe(0);
+});

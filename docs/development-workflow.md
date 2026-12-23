@@ -195,7 +195,9 @@ Repeat `--suite`, `--jest-case`, `--gate`, or `--case` to cover affected callers
 `--jest-case '<src/test-file>:<exact full test name>'` to run a single Jest case. A
 `.sim.test.ts` or `.sim.test.tsx` file uses the simulation runner with the same test filter. For
 a red covered Jest gate, include `--gate tests`. For prose-only changes, use the
-[local Markdown checks](#choose-local-checks).
+[local Markdown checks](#choose-local-checks). Hosted repair sessions reject `--full`,
+`--simulation` and the broad gates, including `--gate tests`; see the
+[validation handoff](pr-repair-agent.md#validation-handoff).
 
 - **Web UI, setup or fixtures.** Select the failed file, project and exact Playwright title with
   the `web` runner to use the PR matrix, including its reduced motion. Use `web-all` for a case

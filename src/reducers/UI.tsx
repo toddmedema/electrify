@@ -91,8 +91,12 @@ export const uiSlice = createSlice({
       delete state.feedback;
     },
     // Highlight the new row without expanding it: its controls are rarely the next decision
-    facilityPurchased: (state, action: PayloadAction<number>) => {
-      state.arrivingFacilityId = action.payload;
+    facilityPurchased: (
+      state,
+      { payload }: PayloadAction<NonNullable<UIType["buildPayment"]>>,
+    ) => {
+      state.arrivingFacilityId = payload.id;
+      if (payload.amount > 0) state.buildPayment = payload;
     },
     acknowledgeFacilityArrival: (state, action: PayloadAction<number>) => {
       if (state.arrivingFacilityId === action.payload) {
@@ -200,6 +204,7 @@ export const uiSlice = createSlice({
       setSnackbarStack(state, []);
       delete state.evidenceRequest;
       delete state.mapFocus;
+      delete state.buildPayment;
       state.evidenceRunId = (state.evidenceRunId ?? 0) + 1;
     });
     builder.addCase(manualHelpOpen, (state, action: PayloadAction<string>) => {
@@ -294,6 +299,7 @@ export const uiSlice = createSlice({
       delete state.mapFocus;
       delete state.insightsViewport;
       delete state.insightsChartExpanded;
+      delete state.buildPayment;
       state.evidenceRunId = (state.evidenceRunId ?? 0) + 1;
     });
     builder.addCase(loaded, (state) => {
@@ -339,6 +345,7 @@ export const uiSlice = createSlice({
         delete state.mapFocus;
         delete state.insightsViewport;
         delete state.insightsChartExpanded;
+        delete state.buildPayment;
         state.evidenceRunId = (state.evidenceRunId ?? 0) + 1;
       },
     );

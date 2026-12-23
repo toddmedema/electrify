@@ -2034,6 +2034,7 @@ export interface DialogType {
 }
 
 export interface SnackbarType {
+  paid?: number;
   action?: (e: React.MouseEvent<HTMLElement>) => void;
   actionLabel?: string;
   actionPlacement?: "secondary";
@@ -2303,6 +2304,7 @@ export interface UIType {
   // it has earned. Cleared when the run ends, or when the facility is sold out from under it
   selectedFacilityId: number | null;
   arrivingFacilityId?: number;
+  buildPayment?: { id: number; amount: number; at: number };
   // The score screen for a run that just ended, or null when none has. Its own slot rather than a
   // `dialog`, because the shared dialog only holds a title and a message and this one fills
   // itself in as async results arrive

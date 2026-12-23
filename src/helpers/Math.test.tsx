@@ -159,6 +159,7 @@ describe("RANDOM_STREAM", () => {
       cityMix: 12,
       sellerGeneratorAge: 13,
       utilityLogos: 14,
+      municipalFleet: 15,
     });
   });
 });
