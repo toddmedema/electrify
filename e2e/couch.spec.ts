@@ -1708,17 +1708,14 @@ for (const purchase of [
     context,
     page,
   }, info) => {
-    test.skip(
-      info.project.name !== purchase.project,
-      "One palette per purchase size",
-    );
-    await checkCouchPurchases(
-      context,
-      page,
-      info,
-      purchase.megawatts,
-      purchase.seed,
-    );
+    await checkCouchPurchases(context, page, info, purchase, "resume");
+  });
+
+  test(`TV couch companies can review another purchase beside a live forecast after Settings (${purchase.megawatts} MW)`, async ({
+    context,
+    page,
+  }, info) => {
+    await checkCouchPurchases(context, page, info, purchase, "review");
   });
 }
 
@@ -1726,9 +1723,14 @@ async function checkCouchPurchases(
   context: BrowserContext,
   page: Page,
   info: TestInfo,
-  megawatts: number,
-  seed?: number,
+  {
+    megawatts,
+    seed,
+    project,
+  }: { megawatts: number; seed: number; project: string },
+  journey: "resume" | "review",
 ) {
+  test.skip(info.project.name !== project, "One palette per purchase size");
   const couch = await createCouchFixture(context, page, {
     nativeBindings: true,
     // Separate pages need the same emulated motion preference as the shell.
@@ -1737,13 +1739,15 @@ async function checkCouchPurchases(
   await startCouch(page, couch, { seed });
   const p1 = couch.seats.get("local-p1")!.page;
   const p2 = couch.seats.get("local-p2")!.page;
-  for (const seat of [p1, p2]) {
-    await expect(seat.locator("#appbar:visible")).toBeVisible();
-    await expect(seat.locator(".gameStage")).toHaveAttribute(
-      "data-layout",
-      "map",
-    );
-  }
+  await Promise.all(
+    [p1, p2].map(async (seat) => {
+      await expect(seat.locator("#appbar:visible")).toBeVisible();
+      await expect(seat.locator(".gameStage")).toHaveAttribute(
+        "data-layout",
+        "map",
+      );
+    }),
+  );
   await expect(page.locator(".appFrameBody")).toBeHidden();
   await expect(speedControls(page)).toHaveCount(0);
   await expect(
@@ -1944,6 +1948,18 @@ async function checkCouchPurchases(
       })
       .getByRole("img", { name: /^(RT|R2)$/ }),
   ).toBeVisible();
+  // Both journeys reach the shared menu with the same paid sites. Resume
+  // directly from here so a second Build review cannot consume its deadline.
+  if (journey === "resume")
+    return saveAndResumePurchases(
+      page,
+      couch,
+      gameMenu,
+      p1,
+      p2,
+      originalCounts,
+    );
+
   await couch.input({ "202": ["down"] });
   await expect(
     gameMenu.getByRole("button", { name: "Manual", exact: true }),
@@ -2033,6 +2049,16 @@ async function checkCouchPurchases(
   await expect(
     gameMenu.getByRole("button", { name: "Return to game", exact: true }),
   ).toBeFocused();
+}
+
+async function saveAndResumePurchases(
+  page: Page,
+  couch: CouchFixture<Page>,
+  gameMenu: Locator,
+  p1: Page,
+  p2: Page,
+  originalCounts: number[],
+) {
   const quit = gameMenu.getByRole("button", { name: "Main menu", exact: true });
   await couch.input({ "202": ["up"] });
   await expect(quit).toBeFocused();
