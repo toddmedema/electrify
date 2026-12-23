@@ -81,8 +81,8 @@ test("construction payment bevel sinks on hold without buying #1129 @minimum-pho
       ),
     );
   const flat = ["none", "none", "none"];
-  // The label is a bare text node, so a range is needed to see the contents move
-  // inside a button whose own box stays put.
+  // Measure the label text independently of the element that wraps it.
+  // The button's own box should stay put while the contents move.
   const readContent = () =>
     cash.evaluate((button) => {
       const texts = document.createTreeWalker(button, NodeFilter.SHOW_TEXT);
@@ -95,18 +95,21 @@ test("construction payment bevel sinks on hold without buying #1129 @minimum-pho
     });
   const restingEdge = await readEdge();
   const restingContent = await readContent();
+  const edgeStep =
+    "A held Cash button changes edge lighting even with reduced motion";
   await page.mouse.down();
   try {
-    await expect
-      .poll(readEdge, {
-        message:
-          "A held Cash button changes edge lighting even with reduced motion",
-        timeout: 1500,
-      })
-      .not.toEqual(restingEdge);
-    expect((await readEdge()).join(), "The held edge casts inward").toContain(
-      "inset",
-    );
+    await test.step(edgeStep, async () => {
+      await expect
+        .poll(readEdge, { message: edgeStep, timeout: 1500 })
+        .not.toEqual(restingEdge);
+      const heldEdge = await readEdge();
+      expect(heldEdge.join(), "The held edge casts inward").toContain("inset");
+      await test.info().attach(`repair-proof:${edgeStep}`, {
+        body: JSON.stringify({ restingEdge, heldEdge }),
+        contentType: "application/json",
+      });
+    });
     expect(await readContent(), "Reduced motion keeps contents still").toEqual(
       restingContent,
     );
@@ -115,9 +118,9 @@ test("construction payment bevel sinks on hold without buying #1129 @minimum-pho
     expect(await cash.boundingBox()).toEqual(cashBox);
     expect(await loan.boundingBox()).toEqual(loanBox);
     expect(await cancel.boundingBox()).toEqual(cancelBox);
+  } finally {
     // Releasing outside the target cancels without committing the purchase.
     await page.mouse.move(1, 1);
-  } finally {
     await page.mouse.up();
   }
   await expect(project).toBeVisible();
@@ -144,8 +147,8 @@ test("construction payment bevel sinks on hold without buying #1129 @minimum-pho
       )
       .toEqual([2, 2]);
     expect(await cash.boundingBox()).toEqual(cashBox);
-    await page.mouse.move(1, 1);
   } finally {
+    await page.mouse.move(1, 1);
     await page.mouse.up();
   }
   await expect(project).toBeVisible();
