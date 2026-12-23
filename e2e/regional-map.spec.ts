@@ -316,8 +316,10 @@ test("regional map starts with two connected sites and keeps Fleet and intertie 
   const layers = map.getByRole("button", { name: "Map layers" });
   await expect(layers).toBeInViewport();
   const before = (await readSavedGame(page))!;
+  // A neighbor of the grid keeps the city near enough to focus afterward.
   const connectionSite = regionalMapViews(before).find(
-    ({ tile, connectable, owned }) => connectable && !owned && !tile.city,
+    ({ tile, route, owned }) =>
+      route?.tileIds.length === 1 && !owned && !tile.city,
   )!.tile;
   await selectTerritoryMapTile(page, connectionSite, map);
   const surface = page.locator(".tileWorkspaceSurface");
