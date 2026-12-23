@@ -1,3 +1,4 @@
+import { reviewedRenewal, scheduledRenewal } from "../helpers/FacilityRenewal";
 import { currencyForLocation } from "../helpers/Currency";
 import {
   gasConversionQuote,
@@ -15,6 +16,7 @@ import { formatMoneyConcise } from "../helpers/Format";
 import { recordMeaningfulDecision } from "../helpers/MeaningfulDecisions";
 import {
   RETROFIT_DOWNTIME_MINUTES,
+  RENEWAL_OUTPUT_FRACTION,
   retrofitCost,
   upgradeInProgress,
   isUpgradingAt,
@@ -44,9 +46,20 @@ export function recordRetrofitTransaction(
   facilityId: number,
   upgrade: FacilityUpgradeType | "renewal",
   cost: number,
+  renewalStart?: number,
 ) {
   const refund = cost < 0;
-  const key = `retrofit${refund ? "-refund" : ""}:${facilityId}:${upgrade}:${state.date.minute}`;
+  // Tie refunds to the purchase receipt even if another project starts and
+  // is cancelled on the same simulation tick.
+  const key = `retrofit${refund ? "-refund" : ""}:${facilityId}:${upgrade}:${state.date.minute}${renewalStart === undefined ? "" : `:${renewalStart}`}`;
+  // Same-tick start/cancel/start keeps one receipt per direction and unique keys.
+  const prior =
+    upgrade === "renewal" &&
+    state.worldEvents.occurrences.find((event) => event.key === key);
+  if (prior) {
+    prior.attributes.cost = Number(prior.attributes.cost) + cost;
+    return;
+  }
   state.worldEvents.occurrences.push({
     key,
     definitionId: key,
@@ -57,10 +70,36 @@ export function recordRetrofitTransaction(
       facilityId,
       upgrade,
       cost,
+      ...(renewalStart !== undefined ? { renewalStart } : {}),
     },
     effects: {},
   });
   trimWorldEventOccurrences(state);
+}
+
+/** Fund a planned overhaul now; its equipment only renews on commissioning. */
+export function applyRenewFacility(state: GameType, payload: unknown): boolean {
+  const reviewed = reviewedRenewal(state, payload);
+  const now = getTimeFromTimeline(state.date.minute, state.timeline);
+  if (!reviewed || !now) return false;
+  const { facility, cost } = reviewed;
+  facility.upgradeInProgress = scheduledRenewal(state.date.minute, cost);
+  now.cash -= cost;
+  now.netWorth -= cost;
+  now.expensesOM += cost;
+  facility.lifetimeExpenses += cost;
+  recordRetrofitTransaction(state, facility.id, "renewal", cost);
+  logGameEvent(
+    state,
+    "BUILD",
+    `Retrofitting ${facility.name} for ${formatMoneyConcise(cost, currencyForLocation(state.location, state.startingYear))}. ${RENEWAL_OUTPUT_FRACTION * 100}% of normal capacity for one month.`,
+    {
+      importance: "NOTABLE",
+      actionTarget: { card: "FACILITIES", view: "FLEET" },
+    },
+  );
+  state.timeline = reforecastSupply(state, { simulated: true });
+  return true;
 }
 
 /** Start work using a fresh quote from the reducer's own state. */
@@ -182,21 +221,29 @@ export function applyCancelRetrofit(
     now.netWorth += refund;
     now.expensesOM -= refund;
     facility.lifetimeExpenses = (facility.lifetimeExpenses || 0) - refund;
-    recordRetrofitTransaction(state, facility.id, upgrade.upgrade, -refund);
+    recordRetrofitTransaction(
+      state,
+      facility.id,
+      upgrade.upgrade,
+      -refund,
+      upgrade.upgrade === "renewal" ? upgrade.startsMinute : undefined,
+    );
   }
   delete facility.upgradeInProgress;
   if (projectLoan) {
     delete facility.repowerLoan;
     refreshInterestRate(state, now.cash);
   }
-  const lever = retrofitLever(upgrade.upgrade);
-  recordMeaningfulDecision(state, {
-    lever: `resilience:${facility.id}:${lever}`,
-    label: `Cancel upgrade of ${facility.name}`,
-    kind: "asset",
-    before: lever,
-    after: "standard",
-  });
+  if (upgrade.upgrade !== "renewal") {
+    const lever = retrofitLever(upgrade.upgrade);
+    recordMeaningfulDecision(state, {
+      lever: `resilience:${facility.id}:${lever}`,
+      label: `Cancel upgrade of ${facility.name}`,
+      kind: "asset",
+      before: lever,
+      after: "standard",
+    });
+  }
   logGameEvent(
     state,
     "BUILD",

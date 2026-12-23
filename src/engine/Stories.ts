@@ -1,3 +1,4 @@
+import { MINUTES_PER_MONTH } from "../helpers/DateTime";
 import { scenarioRules, scenarioRulesIdentity } from "../helpers/ScenarioRules";
 import {
   scenarioRuleLoadOrder,
@@ -97,6 +98,10 @@ export function trimWorldEventOccurrences(state: GameType) {
   state.worldEvents.occurrences = occurrences.filter(
     (event) =>
       retainedSet.has(event) ||
+      // Keep the bounded window of live renewal receipts paired through cancellation.
+      (event.attributes.retrofit === true &&
+        event.attributes.upgrade === "renewal" &&
+        event.startsMinute >= state.date.minute - MINUTES_PER_MONTH) ||
       declaredKeys.has(event.key) ||
       event.attributes.ruleEvent === true ||
       event.attributes.ruleEventEnd === true ||

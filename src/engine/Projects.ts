@@ -404,7 +404,13 @@ export function applyCancelFacilityExpansion(
 
 export function applySellFacility(state: GameType, id: number): boolean {
   const sold = state.facilities.find((g: FacilityOperatingType) => g.id === id);
-  if (!sold || sold.saleRestricted || coalRepowerInProgress(sold)) return false;
+  if (
+    !sold ||
+    sold.saleRestricted ||
+    coalRepowerInProgress(sold) ||
+    sold.upgradeInProgress?.upgrade === "renewal"
+  )
+    return false;
   logGameEvent(
     state,
     sold.yearsToBuildLeft > 0 ? "BUILD" : "SELL",

@@ -15,8 +15,12 @@ export function formatDesignTemperature(
 }
 
 /** The upgrade's name mid-sentence, e.g. "cold-weather package". */
-export function resilienceName(upgrade: FacilityUpgradeType): string {
+export function resilienceName(
+  upgrade: FacilityUpgradeType | "renewal",
+): string {
   switch (upgrade) {
+    case "renewal":
+      return "retrofit";
     case "combinedCycle":
       return "combined-cycle generation";
     case "solarTrackers":

@@ -44,6 +44,7 @@ import { decodeSave } from "./SaveEncoding";
 import { SAVE_SCHEMA_VERSION } from "./SaveSchema";
 import {
   validWorldEvent,
+  validRenewalRefunds,
   validTransmissionCapacityLimits,
 } from "./helpers/WorldEventValidation";
 import { validScenarioRuleState } from "./helpers/ScenarioRuleValidation";
@@ -378,6 +379,7 @@ export function parseSave(
   const inheritedScenario = getScenario(game.scenarioId, game.customScenario);
   const upgradeContext = {
     date: game.date,
+    seed: game.seed,
     startingYear: game.startingYear,
     scenarioId: game.scenarioId,
     customScenario: game.customScenario,
@@ -713,7 +715,17 @@ export function parseSave(
     !Array.isArray(worldEvents.occurrences) ||
     !Array.isArray(worldEvents.checkedKeys) ||
     !worldEvents.active.every(validWorldEvent) ||
+    worldEvents.active.some(
+      (event) =>
+        event.attributes.retrofit === true &&
+        event.attributes.upgrade === "renewal",
+    ) ||
     !worldEvents.occurrences.every(validWorldEvent) ||
+    !validRenewalRefunds(
+      worldEvents.occurrences,
+      game.date.minute,
+      game.facilities,
+    ) ||
     !worldEvents.checkedKeys.every((key) => typeof key === "string")
   ) {
     return null;

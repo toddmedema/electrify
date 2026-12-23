@@ -658,6 +658,8 @@ interface SharedOperatingType
   minuteCreated: number; // That the user clicked buy, not construction complete
   // Set when construction completes; absent while the facility is still being built.
   minuteOperational?: number;
+  /** Staged retrofit, renewal or conversion on this facility. */
+  upgradeInProgress?: FacilityUpgradeInProgressType;
   /** Renewal resets equipment age without changing the site's opening or purchase price.
    * Prior depreciation not covered by the work stays off the books. */
   renewal?: { minute: number; retainedDepreciation: number };
@@ -671,8 +673,6 @@ interface SharedOperatingType
 
 export interface GeneratorOperatingType
   extends GeneratorShoppingType, SharedOperatingType {
-  // A retrofit or repower under way on this facility.
-  upgradeInProgress?: FacilityUpgradeInProgressType;
   /** Separate project debt keeps any standing loan on its original terms. */
   repowerLoan?: LoanInfo;
   // Unit commitment is distinct from instantaneous output: a plant ramps through outputs below
@@ -1489,7 +1489,7 @@ export function isCoalRepower(upgrade: unknown): upgrade is CoalRepowerType {
  * Cancellation before then returns the project's equity.
  */
 export interface FacilityUpgradeInProgressType {
-  upgrade: FacilityUpgradeType;
+  upgrade: FacilityUpgradeType | "renewal";
   cost: number; // Capitalized project price before financing
   startsMinute: number;
   completesMinute: number;

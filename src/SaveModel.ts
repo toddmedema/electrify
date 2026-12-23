@@ -12,11 +12,17 @@ import type {
   SaveStatus,
   VictoryType,
 } from "./Types";
-import { isFutureSave } from "./SaveSchema";
+import { isFutureSave, isOlderSave } from "./SaveSchema";
 import { validObjectiveResult } from "./helpers/ScenarioObjectives";
 
 export type SaveErrorCode =
-  "quota" | "unavailable" | "invalid" | "incompatible" | "missing" | "conflict";
+  | "quota"
+  | "unavailable"
+  | "invalid"
+  | "incompatible"
+  | "unsupported"
+  | "missing"
+  | "conflict";
 
 export class SaveRepositoryError extends Error {
   constructor(
@@ -28,12 +34,17 @@ export class SaveRepositoryError extends Error {
   }
 }
 
-/** A newer schema cannot be read by this app; leave its payload intact. */
+/** Incompatible schemas must remain intact; distinguish updates from older formats. */
 export function assertSupportedSaveSchema(raw: unknown): void {
   if (isFutureSave(raw))
     throw new SaveRepositoryError(
       "incompatible",
       "This save needs a newer version of Electrify.",
+    );
+  if (isOlderSave(raw))
+    throw new SaveRepositoryError(
+      "unsupported",
+      "This save was made with an older, unsupported version of Electrify.",
     );
 }
 

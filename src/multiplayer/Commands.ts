@@ -225,8 +225,13 @@ const GAME_COMMAND_VALIDATORS = {
   },
   buildFacility,
   sellFacility: (game, payload) =>
-    game.facilities.some((f) => f.id === payload && coalRepowerInProgress(f))
-      ? { error: "Cancel the conversion before selling this plant" }
+    game.facilities.some(
+      (f) =>
+        f.id === payload &&
+        (coalRepowerInProgress(f) ||
+          f.upgradeInProgress?.upgrade === "renewal"),
+    )
+      ? { error: "Cancel the work before selling this plant" }
       : facility(game, payload),
   togglePauseFacility: facility,
   reprioritizeFacility: dispatchPosition((game) => game.facilities.length),
