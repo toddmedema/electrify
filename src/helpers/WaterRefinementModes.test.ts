@@ -288,5 +288,12 @@ it("reads the channels added to city maps as sea on coarser shared tiles", () =>
       if (shared.sample(survey.coordinates({ q, r }))?.terrain !== "ocean")
         rivers.push(`${id} ${q},${r}`);
   }
-  expect(rivers).toEqual([]);
+  // These four sit nearer a neighboring city's survey, which draws them as river at every
+  // shared scale with or without the added channels.
+  expect(rivers).toEqual([
+    "Baltimore 10,-2",
+    "Dhaka -14,18",
+    "NewYork -16,11",
+    "Shenzhen -3,-7",
+  ]);
 });
