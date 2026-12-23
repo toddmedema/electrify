@@ -95,7 +95,7 @@ describe("useBreakevenRate", () => {
     act(() => workers[1].reply(0.03));
     expect(screen.getByTestId("quote")).toHaveTextContent("0.03");
 
-    // A failed refresh must not blank the last real number either.
+    // Keep the quote while repricing, then report the worker failure.
     const later = { ...game, dollarsPerkWh: game.dollarsPerkWh - 0.01 };
     view.rerender(<Probe game={later} maximum={0.05} />);
     expect(screen.getByTestId("quote")).toHaveTextContent("0.03");
