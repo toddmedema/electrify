@@ -53,7 +53,7 @@ test("regional intertie offers three tradeoffs and signing survives a restart @m
   ).toContainText("Interruptible");
   await expect(
     offers.getByRole("article", { name: /Firm supply/ }),
-  ).toContainText("Firm");
+  ).toContainText("Minimum energy");
   await offers
     .getByRole("button", { name: /Review .*Firm supply trade/ })
     .click();
