@@ -348,11 +348,24 @@ export function objectiveContextForDefinitions(
       : {}),
     durationMonths: scenario.durationMonths,
     ownership: scenario.ownership,
-    // Municipal buyers keep their monthly evidence. Only transfers before
-    // each goal's deadline count toward that goal's customer benchmark.
-    ...(scenario.utilityMarket || (game.utilityExpansion && !game.campaign)
+    // Municipal buyers keep their monthly evidence: a transfer raises the benchmark
+    // from the month it closes in, and never past a goal's deadline.
+    ...(!scenario.utilityMarket && game.utilityExpansion && !game.campaign
       ? {
-          ...(scenario.utilityMarket && { retentionAtDeadlineOnly: true }),
+          retentionTransfers: {
+            openingCustomers:
+              acquisitionMarketFor(withScenarioMarket(game, scenario))?.home
+                .customers ?? 0,
+            receipts: utilityAcquisitions(game).map((receipt) => ({
+              month: Math.floor(receipt.minute / MINUTES_PER_MONTH),
+              customers: receipt.transferredCustomers,
+            })),
+          },
+        }
+      : {}),
+    ...(scenario.utilityMarket
+      ? {
+          retentionAtDeadlineOnly: true,
           retentionBaselines: Object.fromEntries(
             definitions.flatMap((objective) =>
               objective.metric === "customerRetention"

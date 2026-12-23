@@ -369,3 +369,51 @@ it("keeps absorbed Delhi parcels on resume and rejects duplicate or foreign IDs"
     ).toBe(false);
   }
 });
+
+it("judges months before a municipal purchase against the customers the company had then", () => {
+  const options = { scenarioId: 106, seed: 12345 };
+  const opening = createGame(options);
+  const targetId = regionalMapViews(opening).find(
+    ({ acquisitionId }) =>
+      acquisitionId && competitorRoute(opening, acquisitionId),
+  )!.acquisitionId!;
+  const game = borderingGame([targetId], { ...options, cash: 1e12 });
+  runMonths(game, 3);
+  const retention = (state: typeof game) =>
+    gameObjectiveResults(state).find(
+      ({ objective }) => objective.metric === "customerRetention",
+    )!;
+  const before = retention(game);
+  const earlier = game.objectiveProgress!.entries.find(
+    ({ id }) => id === before.id,
+  )!.observations;
+  expect(earlier.length).toBeGreaterThan(0);
+  const quote = acquisitionQuote(game, targetId)!;
+  // The town is large enough that a rewritten benchmark would read as a loss.
+  expect(quote.customers / currentTick(game)!.customers).toBeGreaterThan(0.5);
+  const bought = copyOfficialGame(
+    reducer(
+      game,
+      acquireUtility({ targetId, financed: false, quoteKey: quote.quoteKey }),
+    ),
+  );
+  expect(retention(bought)).toEqual(before);
+  expect(
+    bought.objectiveProgress!.entries.find(({ id }) => id === before.id)!
+      .observations,
+  ).toEqual(earlier);
+
+  runMonths(bought, 1);
+  const after = retention(bought);
+  expect(after.status).toBe("inProgress");
+  expect(after.observed).toBeGreaterThan(0.99);
+  // The month that closed after the purchase counts the town on both sides.
+  const [, customers, baseline] = bought
+    .objectiveProgress!.entries.find(({ id }) => id === before.id)!
+    .observations.at(-1)!;
+  expect(customers).toBeGreaterThan(earlier.at(-1)![1]! + quote.customers - 1);
+  expect(baseline).toBeCloseTo(earlier.at(-1)![2]! + quote.customers, 6);
+  const restored = parseSave(JSON.parse(JSON.stringify(serializeSave(bought))));
+  expect(restored).not.toBeNull();
+  expect(retention(restored!.game)).toEqual(after);
+});
