@@ -4,7 +4,10 @@ import {
   TICK_MINUTES,
   GAME_TO_REAL_YEARS,
   TICKS_PER_HOUR,
+  TICKS_PER_MONTH,
 } from "../Constants";
+import { initEconomyFromCsv } from "../data/Economy";
+import { loadSimData } from "../testing/SimData";
 import { isStorage } from "../Types";
 import { parseSave, serializeSave } from "../SaveGame";
 import {
@@ -141,6 +144,27 @@ it("renews equipment once, retains the original site and cannot generate instant
   expect(continued.facilities).toEqual(played.facilities);
   expect(currentTick(continued)!.cash).toBeCloseTo(currentTick(played)!.cash);
   expect(reducer(played, cancelRetrofit(plant.id))).toBe(played);
+});
+
+it("reopens pending work before the price index has loaded, as Continue does", () => {
+  // A year in, so the quote differs from an unindexed one.
+  const game = cloneDeep(scenario());
+  for (let i = 0; i < TICKS_PER_MONTH * 12; i++) tickState(game);
+  const plant = game.facilities.find((f) => f.peakW === 200000000)!;
+  const cost = retrofitCost(plant, game)!;
+  currentTick(game)!.cash = cost;
+  const paid = reducer(
+    game,
+    renewFacility({ facilityId: plant.id, quotedCost: cost }),
+  );
+  const saved = JSON.parse(JSON.stringify(serializeSave(paid)));
+  // A fresh page reads the save before it downloads any simulation data.
+  initEconomyFromCsv("");
+  try {
+    expect(parseSave(saved)).not.toBeNull();
+  } finally {
+    loadSimData(game.location);
+  }
 });
 
 it("rejects a stale price or insufficient cash and restores age-related output at exact cash", () => {

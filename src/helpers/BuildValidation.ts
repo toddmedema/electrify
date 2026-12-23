@@ -8,6 +8,7 @@ import {
   RetrofitFacilityAction,
   isCoalRepower,
 } from "../Types";
+import { hasEconomy } from "../data/Economy";
 import { DESIGN_MIN_TEMP_BOUNDS_C } from "../data/Hazards";
 import { RepowerContext, validCoalRepowerSchedule } from "./CoalRepower";
 import { maxLoanAmount } from "./Financials";
@@ -128,6 +129,9 @@ export function validUpgradeInProgress(
       facility.yearsToBuildLeft === 0 &&
       facility.expansionInProgress === undefined;
     if (!valid) return false;
+    // Continue and import read a save before the price index downloads, when
+    // there is nothing to re-quote against. Its receipts must still match.
+    if (!hasEconomy()) return true;
     // A current-format restore must not turn a forged project price into a
     // cash refund. Re-price the original start, ignoring only the pending work.
     try {
