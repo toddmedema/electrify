@@ -32,8 +32,12 @@ it("keeps a pending data center guide through loading and clears it between runs
 });
 
 it("consumes only the matching purchase and clears arrivals between runs", () => {
-  const purchased = reducer(undefined, facilityPurchased(7));
+  const purchased = reducer(
+    undefined,
+    facilityPurchased({ id: 7, amount: 9e6, at: 0 }),
+  );
   expect(purchased.selectedFacilityId).toBeNull();
+  expect(purchased.buildPayment?.amount).toBe(9e6);
   expect(purchased.arrivingFacilityId).toBe(7);
   expect(
     reducer(purchased, acknowledgeFacilityArrival(6)).arrivingFacilityId,
@@ -48,6 +52,7 @@ it("consumes only the matching purchase and clears arrivals between runs", () =>
     "game/loaded",
     "game/initGame",
   ]) {
+    expect(reducer(purchased, { type }).buildPayment).toBeUndefined();
     expect(reducer(purchased, { type }).arrivingFacilityId).toBeUndefined();
   }
 });

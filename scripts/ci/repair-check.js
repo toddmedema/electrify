@@ -94,7 +94,17 @@ const usage = `Usage: npm run check:repair -- --base <PR-base-ref>
 Repeat --suite, --gate, --case, --jest-case and --proof as needed.
 Runners: ${Object.keys(runners).join(", ")}.`;
 
-function parseRepairArguments(args) {
+// The hosted worker runs one candidate in one sandbox. GitHub runs the broad,
+// required gates on the delivered head in parallel. Keep local opt-in full runs.
+const hostedBroadGates = new Set([
+  "tests",
+  "simulations",
+  "browser",
+  "multiplayer",
+  "steam-input",
+]);
+
+function parseRepairArguments(args, env = process.env) {
   if (args.length === 1 && args[0] === "--help") return { mode: "help" };
   const { values } = parseArgs({
     args,
@@ -112,6 +122,17 @@ function parseRepairArguments(args) {
       "visual-repro": { type: "string", multiple: true, default: [] },
     },
   });
+  if (
+    env.ELECTRIFY_REPAIR_HARNESS &&
+    (values.full ||
+      values.simulation ||
+      values.gate.some((gate) =>
+        gate.split(",").some((id) => hostedBroadGates.has(id)),
+      ))
+  )
+    throw new Error(
+      "Hosted repair uses focused checks; GitHub runs the full suite after delivery. Select owning cases or suites and specific build, tooling, or performance gates instead.",
+    );
   const selected =
     values.suite.length ||
     values.gate.length ||
