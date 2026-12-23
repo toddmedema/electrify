@@ -1162,13 +1162,17 @@ function claimRoutes(game: GameType, tiles: BoardTile[]) {
   );
 }
 
-function quoteClaim(game: GameType, route: ConnectionRoute) {
+function quoteClaim(
+  game: GameType,
+  route: ConnectionRoute,
+  tileAt: ReturnType<typeof tileLookup>,
+) {
   const duration = game.multiplayer?.buildingStartingGrid
     ? 0
     : tileConnectionDuration(game.difficulty);
   return {
     ...quoteRoute(route, game.date.minute, duration, (tileId) => ({
-      price: claimPrice[multiplayerTerritoryTile(game, tileId)!.terrain],
+      price: claimPrice[tileAt(tileId)!.terrain],
     })),
     territorial: true as const,
   };
@@ -1184,7 +1188,8 @@ export function multiplayerClaimQuote(
   id: unknown,
   knownRoute?: ConnectionRoute,
 ) {
-  const tile = multiplayerTerritoryTile(game, id);
+  const tileAt = tileLookup(game);
+  const tile = tileAt(id);
   if (
     !tile ||
     !multiplayerTerritoryClaimable(tile) ||
@@ -1193,12 +1198,13 @@ export function multiplayerClaimQuote(
   )
     return undefined;
   const route = knownRoute ?? multiplayerClaimRoutes(game).get(tile.id);
-  return route && quoteClaim(game, route);
+  return route && quoteClaim(game, route, tileAt);
 }
 
 export function multiplayerClaimQuotes(game: GameType) {
+  const tileAt = tileLookup(game);
   return [...multiplayerClaimRoutes(game).values()].map((route) =>
-    quoteClaim(game, route),
+    quoteClaim(game, route, tileAt),
   );
 }
 
