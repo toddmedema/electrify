@@ -3,7 +3,7 @@ import {
   facilityBuildConnectionMinute,
 } from "../helpers/TerritoryConnections";
 import { completeFacilityExpansion } from "../helpers/FacilityExpansion";
-import { utilityMarketFor } from "../helpers/UtilityMarket";
+import { acquisitionMarketFor } from "../helpers/UtilityMarket";
 import {
   accessContextForGame,
   effectiveCorridor,
@@ -157,7 +157,7 @@ export function advanceConstructionProjects(
     if (expansion.yearsToBuildLeft > 0) return;
     const previousCapacityW = facility.peakW;
     const previousSize = facility.peakWh ?? facility.peakW;
-    completeFacilityExpansion(facility, utilityMarketFor(state));
+    completeFacilityExpansion(facility, acquisitionMarketFor(state));
     if (
       realSettlement &&
       isMaterialCapacityDecision(state, facility.peakW - previousCapacityW)

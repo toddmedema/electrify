@@ -1,7 +1,7 @@
 import {
-  pendingValleyScores,
-  publishValleyScore,
-} from "../helpers/ValleyScores";
+  pendingSeasonScores,
+  publishSeasonScore,
+} from "../helpers/SeasonScores";
 import { measureFirestoreRead } from "../FirestoreReads";
 import { invalidateLeaderboards } from "../Leaderboard";
 import { createAsyncThunk, createSlice, PayloadAction } from "@reduxjs/toolkit";
@@ -35,7 +35,10 @@ import {
 } from "../helpers/DisplayName";
 import { isDesktopApp } from "../Desktop";
 import { APP_VERSION } from "../AppVersion";
-import { scoreVersionForScenario } from "../helpers/ScoreSeason";
+import {
+  scoreSeasonReleaseMarker,
+  scoreVersionForScenario,
+} from "../helpers/ScoreSeason";
 import {
   competitiveBest,
   competitiveBestKey,
@@ -200,7 +203,7 @@ export const loadProfile = createAsyncThunk<
     getState().user.uid === uid &&
     !(process.env.REACT_APP_DESKTOP === "true" && isDesktopApp())
   ) {
-    for (const replay of pendingValleyScores(uid))
+    for (const replay of pendingSeasonScores(uid))
       void dispatch(submitHighscore({ ...replay.submission, replay }));
   }
   if (!snapshot.exists()) return {};
@@ -253,7 +256,7 @@ export const logout = createAsyncThunk("user/logout", async () => {
 export const submitHighscore = createAsyncThunk<
   { uid?: string; scenarioId: number; best?: BestScoreType },
   HighscoreSubmissionType & {
-    replay?: ReturnType<typeof pendingValleyScores>[number];
+    replay?: ReturnType<typeof pendingSeasonScores>[number];
   },
   { state: UserSliceStateType }
 >("user/submitHighscore", async (submission, { getState, requestId }) => {
@@ -276,10 +279,12 @@ export const submitHighscore = createAsyncThunk<
     const { submitDesktopScore } = await import("../DesktopScores");
     await submitDesktopScore(submission);
     invalidateLeaderboards();
-  } else if (submission.scenarioId === 116 && submission.scoreVersion === 3) {
+  } else if (
+    scoreSeasonReleaseMarker(submission.scenarioId, submission.scoreVersion)
+  ) {
     let accepted;
     try {
-      accepted = await publishValleyScore(
+      accepted = await publishSeasonScore(
         uid,
         submission,
         requestId,

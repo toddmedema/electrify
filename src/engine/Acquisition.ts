@@ -24,11 +24,13 @@ export function applyAcquireUtility(
       : undefined;
   if (!quote || !transferUtility(state, payload)) return false;
   const now = getTimeFromTimeline(state.date.minute, state.timeline)!;
-  now.entitlementImportCapacityW = entitlementSources(state, now).reduce(
-    (sum, source) => sum + source.capacityW,
-    0,
-  );
-  rebaseGameRetentionBaseline(state, expansionRetentionBaseline(state));
+  if (!state.municipalUtilities)
+    now.entitlementImportCapacityW = entitlementSources(state, now).reduce(
+      (sum, source) => sum + source.capacityW,
+      0,
+    );
+  if (!state.campaign)
+    rebaseGameRetentionBaseline(state, expansionRetentionBaseline(state));
   refreshInterestRate(state, now.cash, now.netWorth);
   // The settled current tick retains its meters, stored energy and program queues. Ownership
   // and cash transfer now; the enlarged demand and shared fleet settle on the next elapsed tick.

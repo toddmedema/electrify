@@ -1,7 +1,7 @@
 import type { GameType, UtilityMarketType } from "../Types";
 import { claimedUtilityLogo, type UtilityLogoId } from "../data/UtilityLogos";
 import { shuffledUtilityLogos } from "./UtilityLogoAssignment";
-import { marketUtilities, utilityMarketFor } from "./UtilityMarket";
+import { marketUtilities, acquisitionMarketFor } from "./UtilityMarket";
 
 /** Suppliers outside the market's own utilities. */
 const REGIONAL_SUPPLIER = "regional-supplier";
@@ -68,6 +68,6 @@ export function gameUtilityBranding(
     game.utilityLogo,
     game.multiplayer?.utilityLogos,
     game.multiplayer?.seat,
-    utilityMarketFor(game),
+    acquisitionMarketFor(game),
   );
 }

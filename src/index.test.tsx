@@ -1,10 +1,10 @@
 import { render, screen, waitFor } from "@testing-library/react";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
-import { PHYSICAL_WATER_ASSET_PATHS } from "./data/PhysicalSoloWaterAsset";
+import { REGIONAL_ASSET_PATHS } from "./data/RegionalAssets";
 
 const atlasResponses: Record<string, unknown> = Object.fromEntries(
-  PHYSICAL_WATER_ASSET_PATHS.map((path) => [
+  REGIONAL_ASSET_PATHS.map((path) => [
     path,
     JSON.parse(readFileSync(join(__dirname, "../public", path), "utf8")),
   ]),

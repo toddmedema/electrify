@@ -334,9 +334,10 @@ export function reforecastDemand(
     utilityExpansion: copyUtilityExpansionForDispatch(state.utilityExpansion),
   };
   // Ownership receipts are fixed for the forecast, so the seeded company mix is too.
-  const profile = projection.utilityExpansion
-    ? combinedUtilityDemandProfile(projection)
-    : undefined;
+  const profile =
+    projection.utilityExpansion && !projection.municipalUtilities
+      ? combinedUtilityDemandProfile(projection)
+      : undefined;
   let prev = {
     ...state.timeline[0],
     deferredResidential: initialDeferred,

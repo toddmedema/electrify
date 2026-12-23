@@ -14,7 +14,7 @@ import {
 } from "../LocalStorage";
 import type { HighscoreSubmissionType } from "../reducers/User";
 import type { BestScoreType, ScoreType } from "../Types";
-import { competitiveBest, competitiveBestKey } from "./CompetitiveBests";
+import { scoreSeasonReleaseMarker } from "./ScoreSeason";
 
 interface Pending {
   id: string;
@@ -23,17 +23,33 @@ interface Pending {
   date: number;
   submission: HighscoreSubmissionType;
 }
-const prefix = (uid: string) => `valley-v3:${encodeURIComponent(uid)}:`;
-const key = (record: Pending) => prefix(record.uid) + record.id;
+// The original Valley queue/receipt IDs remain stable across this release.
+const valleyPrefix = (uid: string) => `valley-v3:${encodeURIComponent(uid)}:`;
+const seasonPrefix = (uid: string) => `gated-score:${encodeURIComponent(uid)}:`;
+const markerFor = ({ scenarioId, scoreVersion }: HighscoreSubmissionType) =>
+  scoreSeasonReleaseMarker(scenarioId, scoreVersion);
+const key = (record: Pending) => {
+  const marker = markerFor(record.submission);
+  return (
+    (marker === "116-v3"
+      ? valleyPrefix(record.uid)
+      : seasonPrefix(record.uid)) + record.id
+  );
+};
 
 // Keep distinct attempts separate across tabs. A failed read or full storage
 // must not prevent a live attempt from reaching Firestore.
-export function pendingValleyScores(uid: string) {
+export function pendingSeasonScores(uid: string) {
   const pending: Pending[] = [];
   const storage = getLocalStorage();
   for (let i = 0; i < storage.length; i++) {
     const name = storage.key(i);
-    if (!name?.startsWith(prefix(uid))) continue;
+    if (
+      !name ||
+      (!name.startsWith(valleyPrefix(uid)) &&
+        !name.startsWith(seasonPrefix(uid)))
+    )
+      continue;
     const record = getStorageJson<Partial<Pending>>(name, {});
     const score = record?.submission;
     const breakdown = score?.scoreBreakdown;
@@ -41,11 +57,13 @@ export function pendingValleyScores(uid: string) {
       record?.uid === uid &&
       typeof record.id === "string" &&
       /^[\w-]{21}$/.test(record.id) &&
-      name === prefix(uid) + record.id &&
       typeof record.appVersion === "string" &&
       Number.isSafeInteger(record.date) &&
-      score?.scenarioId === 116 &&
-      score.scoreVersion === 3 &&
+      score &&
+      Number.isSafeInteger(score.scenarioId) &&
+      Number.isSafeInteger(score.scoreVersion) &&
+      markerFor(score) &&
+      name === key(record as Pending) &&
       score.outcome === "completed" &&
       typeof score.difficulty === "string" &&
       Object.prototype.hasOwnProperty.call(DIFFICULTIES, score.difficulty) &&
@@ -63,7 +81,7 @@ export function pendingValleyScores(uid: string) {
   return pending;
 }
 
-export async function publishValleyScore(
+export async function publishSeasonScore(
   uid: string,
   submission: HighscoreSubmissionType,
   requestId: string,
@@ -77,12 +95,19 @@ export async function publishValleyScore(
     appVersion: APP_VERSION,
     date: Date.now(),
   };
-  if (record.uid !== uid) return;
+  const marker = markerFor(record.submission);
+  if (
+    !marker ||
+    record.uid !== uid ||
+    record.submission.scenarioId !== submission.scenarioId ||
+    record.submission.scoreVersion !== submission.scoreVersion
+  )
+    return;
   if (!replay) setStorageKeyValue(key(record), record);
   const db = getDb();
   await new Promise<void>((resolve, reject) => {
     const stop = onSnapshot(
-      doc(db, "scoreSeasons", "116-v3"),
+      doc(db, "scoreSeasons", marker),
       (snapshot) => {
         if (!snapshot.exists()) return;
         stop();
@@ -92,28 +117,39 @@ export async function publishValleyScore(
     );
   });
   if (currentUid() !== uid) return;
-  const { score, scoreBreakdown, difficulty } = record.submission;
+  const { score, scoreBreakdown, difficulty, scenarioId, scoreVersion } =
+    record.submission;
+  // The saved attempt owns its destination, not a future active selector.
+  const bestKey = `v${scoreVersion}:${scenarioId}`;
   const { appVersion, date } = record;
   const best: BestScoreType = {
     score,
-    scoreVersion: 3,
+    scoreVersion,
     difficulty,
     appVersion,
     date,
   };
-  const receipt = doc(db, "scores", "valley-" + record.id);
+  const receipt = doc(
+    db,
+    "scores",
+    (marker === "116-v3" ? "valley-" : "season-") + record.id,
+  );
   const profile = doc(db, "users", uid);
   // A committed transaction may lose its acknowledgement. Replaying the same
   // attempt must neither duplicate the row nor lower a concurrent better result.
   const accepted = await runTransaction(db, async (tx) => {
     const prior = (await tx.get(receipt)).data();
     const user = (await tx.get(profile)).data();
-    const previous = competitiveBest(user?.bests, 116);
+    const proposed = user?.bests?.[bestKey] as BestScoreType | undefined;
+    const previous =
+      proposed?.scoreVersion === scoreVersion && Number.isFinite(proposed.score)
+        ? proposed
+        : undefined;
     if (prior) {
       if (
         prior.uid !== uid ||
-        prior.scenarioId !== 116 ||
-        prior.scoreVersion !== 3 ||
+        prior.scenarioId !== scenarioId ||
+        prior.scoreVersion !== scoreVersion ||
         prior.outcome !== "completed" ||
         prior.appVersion !== appVersion ||
         prior.difficulty !== difficulty ||
@@ -122,12 +158,12 @@ export async function publishValleyScore(
           ([field, value]) => prior.scoreBreakdown?.[field] !== value,
         )
       )
-        throw new Error("Valley score receipt mismatch");
+        throw new Error("Score season receipt mismatch");
     } else {
       const row: ScoreType = {
         uid,
-        scenarioId: 116,
-        scoreVersion: 3,
+        scenarioId,
+        scoreVersion,
         outcome: "completed",
         score,
         scoreBreakdown,
@@ -142,7 +178,7 @@ export async function publishValleyScore(
     tx.set(
       profile,
       {
-        bests: { [competitiveBestKey(116)]: best },
+        bests: { [bestKey]: best },
         updatedAt: serverTimestamp(),
       },
       { merge: true },

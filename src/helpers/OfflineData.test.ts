@@ -31,6 +31,7 @@ describe("prefetchLocationWeather", () => {
       type: "CACHE_SCENARIO_DATA",
       locationIds: ["PIT", "AlleghenyUpper"],
       physicalWaterIntegrity: {
+        "/data/neighbor-cities-v1.json": expect.stringMatching(/^sha256-/),
         "/data/physical-solo-water-v5.json": expect.stringMatching(/^sha256-/),
         "/data/physical-shared-water-v6.json":
           expect.stringMatching(/^sha256-/),
@@ -56,6 +57,7 @@ describe("prefetchLocationWeather", () => {
         { id: "BurlingtonVT", integrity: expect.stringMatching(/^sha256-/) },
       ],
       physicalWaterIntegrity: {
+        "/data/neighbor-cities-v1.json": expect.stringMatching(/^sha256-/),
         "/data/physical-solo-water-v5.json": expect.stringMatching(/^sha256-/),
         "/data/physical-shared-water-v6.json":
           expect.stringMatching(/^sha256-/),

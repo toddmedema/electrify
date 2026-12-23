@@ -1,3 +1,4 @@
+import { municipalMarket } from "./MunicipalUtilities";
 import type {
   GameType,
   ScenarioType,
@@ -30,6 +31,13 @@ export function utilityMarketFor(
   return game.scenarioId === CUSTOM_SCENARIO_ID
     ? undefined
     : getScenario(game.scenarioId)?.utilityMarket;
+}
+
+/** Purchasing a distributor does not replace a run's transmission market. */
+export function acquisitionMarketFor(
+  game: Parameters<typeof municipalMarket>[0],
+) {
+  return utilityMarketFor(game) ?? municipalMarket(game);
 }
 
 export const hasUtilityMarket = (

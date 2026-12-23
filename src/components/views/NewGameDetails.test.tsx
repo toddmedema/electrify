@@ -169,7 +169,7 @@ describe("NewGameDetails leaderboard", () => {
       expect.objectContaining({ id: "SF" }),
     );
     await screen.findByText("Complete this mission to join the leaderboard");
-    expect(mockWhere).toHaveBeenCalledWith("scoreVersion", "==", 2);
+    expect(mockWhere).toHaveBeenCalledWith("scoreVersion", "==", 3);
     expect(mockWhere).toHaveBeenCalledWith("outcome", "==", "completed");
 
     expect(
