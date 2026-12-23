@@ -120,7 +120,10 @@ const rememberedPanes = new WeakMap<HTMLElement, RememberedPane>();
 
 // A controller can switch tools before the browser delivers a scroll event.
 export function rememberControllerScroll(element: HTMLElement) {
-  rememberedPanes.get(element)?.remember();
+  const pane = rememberedPanes.get(element);
+  if (!pane) return;
+  cancelRememberedScrollOnPath(element);
+  pane.remember();
 }
 
 /** Explicit navigation wins on every remembered scroll surface enclosing its target. */
