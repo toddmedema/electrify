@@ -475,6 +475,20 @@ it("explains retained conflict copies until dismissed", async () => {
   expect(screen.queryByRole("alert")).not.toBeInTheDocument();
 });
 
+it("explains older backups without offering an update", () => {
+  renderWithSaves(<CloudSaveStatus />, {
+    cloudState: "synced",
+    cloudUid: "alice",
+    incompatibleCloudSaves: [
+      { id: "older", version: "1", code: "unsupported" },
+    ],
+  });
+  expect(screen.getByRole("alert")).toHaveTextContent("older format");
+  expect(
+    screen.queryByRole("button", { name: "Refresh to update" }),
+  ).not.toBeInTheDocument();
+});
+
 it("offers a one-click update for backups from a newer version", async () => {
   renderWithSaves(
     <>
@@ -484,7 +498,9 @@ it("offers a one-click update for backups from a newer version", async () => {
     {
       cloudState: "synced",
       cloudUid: "alice",
-      incompatibleCloudSaves: [{ id: "old", version: "1" }],
+      incompatibleCloudSaves: [
+        { id: "newer", version: "1", code: "incompatible" },
+      ],
     },
   );
   expect(screen.getByRole("alert")).toHaveTextContent(
