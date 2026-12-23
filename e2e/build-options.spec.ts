@@ -135,18 +135,21 @@ test("construction payment bevel sinks on hold without buying #1129 @minimum-pho
 
   // With motion allowed, only the icon and label sink while held.
   await page.emulateMedia({ reducedMotion: "no-preference" });
+  await cash.hover();
+  const motionRestingBox = await cash.boundingBox();
+  const motionRestingContent = await readContent();
   await page.mouse.down();
   try {
     await expect
       .poll(
         async () =>
           (await readContent()).map(({ y }, part) =>
-            Math.round(y - restingContent[part].y),
+            Math.round(y - motionRestingContent[part].y),
           ),
         { message: "Held icon and label sit 2px lower", timeout: 1500 },
       )
       .toEqual([2, 2]);
-    expect(await cash.boundingBox()).toEqual(cashBox);
+    expect(await cash.boundingBox()).toEqual(motionRestingBox);
   } finally {
     await page.mouse.move(1, 1);
     await page.mouse.up();
