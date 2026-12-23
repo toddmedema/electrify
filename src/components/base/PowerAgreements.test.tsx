@@ -25,7 +25,14 @@ import {
   adjacentMarketPricePerMWh,
   intertieContextForGame,
 } from "../../helpers/Transmission";
-import { acceptPowerAgreement } from "../../reducers/GameActions";
+import { getTutorialStep } from "../../data/Scenarios";
+import { parseSave, serializeSave } from "../../SaveGame";
+import { tutorialPresentation } from "../tutorials/Presentation";
+import {
+  acceptPowerAgreement,
+  loaded,
+  resume,
+} from "../../reducers/GameActions";
 import gameReducer, { buildTransmissionLine } from "../../reducers/Game";
 import { regionalContractEndMinute } from "../../helpers/RegionalPowerContracts";
 import FleetAgreements from "../views/FleetAgreements";
@@ -179,6 +186,34 @@ it("shows recorded usage as a labeled share of available energy in Details", () 
     within(agreement).getByLabelText("Share of available energy used"),
   ).toHaveAttribute("value", "65");
   expect(within(agreement).getByText(/65.0% used/)).toBeVisible();
+});
+
+it("targets Valley supply and Accept when resuming Mission 7 without a regional line", () => {
+  const game = createLegacyAgreementGame({ scenarioId: 112, seed: 249007 });
+  game.tutorialStep = 1;
+  const saved = parseSave(serializeSave(game))!;
+  const resumed = gameReducer(
+    gameReducer(undefined, resume(saved.game)),
+    loaded(),
+  );
+  expect(resumed.regionalContracts).toBeUndefined();
+  expect(resumed.transmission!.lines).toHaveLength(0);
+  const { store } = mount(resumed);
+  const step = getTutorialStep(resumed)!;
+  const { target, content } = tutorialPresentation(step);
+  expect(step.advanceOn!(store.getState())).toBe(false);
+  const offer = screen.getByRole("button", {
+    name: "Review Valley Electric supply agreement",
+  });
+  expect(offer.matches(target!)).toBe(true);
+  const prompt = render(<Provider store={store}>{content}</Provider>);
+  expect(prompt.container).toHaveTextContent("Valley Electric supply");
+  expect(prompt.container).toHaveTextContent("70%");
+  fireEvent.click(offer);
+  const accept = screen.getByRole("button", { name: "Accept agreement" });
+  expect(accept.matches(target!)).toBe(true);
+  fireEvent.click(accept);
+  expect(step.advanceOn!(store.getState())).toBe(true);
 });
 
 it("uses a short offer action with a unique accessible contract name", () => {

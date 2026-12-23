@@ -12,6 +12,7 @@ import {
 } from "../helpers/PowerAgreements";
 import {
   agreementMarketFor,
+  hasMinimumPurchaseCommitment,
   regionalContractEndMinute,
 } from "../helpers/RegionalPowerContracts";
 import { entitlementSources } from "../helpers/Expansion";
@@ -227,6 +228,44 @@ it("keeps old-layout games on their existing agreement catalog", () => {
   expect(powerAgreementQuote(older, block("seasonal"))).toBeUndefined();
 });
 
+it("protects inherited purchases from pause without a signed agreement", () => {
+  const game = createGame({ scenarioId: 116, seed: 61 });
+  const line = game.transmission!.lines[0];
+  expect(game.transmission!.acceptedAgreements ?? []).toHaveLength(0);
+  expect(hasMinimumPurchaseCommitment(game, corridorId)).toBe(false);
+  expect(
+    reducer(game, togglePauseTransmissionLine(line.id)).transmission!.lines[0]
+      .paused,
+  ).toBeFalsy();
+});
+
+it("rejects a paused inherited line when loading a regional save", () => {
+  const game = createGame({ scenarioId: 116, seed: 61 });
+  const saved = parseSave(serializeSave(game))!;
+  expect(saved.game.transmission!.lines).toEqual(game.transmission!.lines);
+  game.transmission!.lines[0].paused = true;
+  expect(validPowerAgreements(game)).toBe(false);
+  expect(parseSave(serializeSave(game))).toBeNull();
+});
+
+it("keeps the inherited minimum while Québec still supplies 60 MW", () => {
+  const game = createGame({ scenarioId: 116, seed: 61 });
+  game.date = getDateFromMinute(15 * 12 * MINUTES_PER_MONTH, game.startingYear);
+  expect(connectionAgreements(game, "champlain")).toEqual(
+    expect.arrayContaining([
+      expect.objectContaining({ id: "champlain-nuclear", active: false }),
+      expect.objectContaining({
+        id: "champlain-quebec",
+        active: true,
+        nominalW: 60e6,
+      }),
+    ]),
+  );
+  expect(
+    hasMinimumPurchaseCommitment(game, game.transmission!.lines[0].corridorId),
+  ).toBe(true);
+});
+
 it("offers the standard intertie agreements alongside dated opening supply and spot power", () => {
   const game = createGame({ scenarioId: 116, seed: 61 });
   const corridor = "vt-champlain-regional";
@@ -296,6 +335,8 @@ it("starts a scenario without acquisitions on its historical rate until the auth
   expect(powerAgreementQuote(game, block("seasonal"))).toBeDefined();
   tickState(game);
   expect(validPowerAgreements(game)).toBe(true);
+  game.date = getDateFromMinute(end, game.startingYear);
+  expect(hasMinimumPurchaseCommitment(game, corridorId)).toBe(false);
 });
 
 it("uses firm imports only for residual shortage and keeps unused firm headroom", () => {
