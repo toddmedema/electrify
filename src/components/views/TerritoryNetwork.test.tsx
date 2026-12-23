@@ -357,6 +357,16 @@ const inspect = (id: TerritoryTileId) =>
   fireEvent.click(screen.getByTestId(`tile-${id}`));
 const surface = () => screen.getByRole("dialog");
 const catalogue = () => screen.getByRole("region", { name: "Build" });
+function buildNavigation() {
+  // The map stub exposes hundreds of buttons. Check the fixture's navigation
+  // button directly so these tests spend their time exercising the planner.
+  const build = screen.getByText("Build", { selector: "#buildNav" });
+  expect(build).toHaveRole("button");
+  expect(build).toHaveAccessibleName("Build");
+  expect(isInaccessible(build)).toBe(false);
+  return build;
+}
+
 async function openProjectPlanner(button: HTMLElement) {
   fireEvent.click(button);
   // Let the mocked lazy import settle and flush the Suspense retry before reading the panel.
@@ -1195,7 +1205,8 @@ it("focuses the rail for each inspection without stealing focus on Build reopen"
 
 it("pins the rail across project dismissal and lets a keyboard player unpin it", async () => {
   show(ready(), 1280);
-  await openProjectPlanner(screen.getByRole("button", { name: "Build" }));
+  const build = buildNavigation();
+  await openProjectPlanner(build);
   const pin = within(catalogue()).getByRole("button", { name: "Pin Build" });
   pin.focus();
   await userEvent.keyboard("{Enter}");
@@ -1207,7 +1218,7 @@ it("pins the rail across project dismissal and lets a keyboard player unpin it",
   const rail = screen.getByRole("complementary", { name: "Build facilities" });
   expect(rail).toBeVisible();
   expect(within(rail).queryByRole("button", { name: /pin/i })).toBeNull();
-  await openProjectPlanner(screen.getByRole("button", { name: "Build" }));
+  await openProjectPlanner(build);
   const pinned = within(catalogue()).getByRole("button", {
     name: "Pin Build",
     pressed: true,
@@ -1218,7 +1229,7 @@ it("pins the rail across project dismissal and lets a keyboard player unpin it",
     within(catalogue()).getByRole("button", { name: "Close Build" }),
   );
   expect(rail).not.toBeInTheDocument();
-  expect(screen.getByRole("button", { name: "Build" })).toHaveFocus();
+  expect(build).toHaveFocus();
   expect(localStorage.getItem("buildRailPinned")).toBe("false");
 });
 
@@ -1228,11 +1239,7 @@ it("uses the contextual desktop rail for Build and owned empty tiles, preselecti
   const rail = () =>
     screen.queryByRole("complementary", { name: "Build facilities" });
   expect(rail()).toBeNull();
-  const build = screen.getByText("Build", { selector: "button" });
-  expect(build).toHaveRole("button");
-  expect(build).toHaveAccessibleName("Build");
-  expect(isInaccessible(build)).toBe(false);
-  await openProjectPlanner(build);
+  await openProjectPlanner(buildNavigation());
   expect(catalogue()).toBeVisible();
   expect(rail()).toBeVisible();
   fireEvent.click(
@@ -1757,15 +1764,13 @@ const buildRail = () =>
 
 function setGeneratorCapacity(tick: number) {
   fireEvent.click(buildRail().getByRole("button", { name: /Generators:/ }));
-  fireEvent.change(screen.getByRole("slider", { name: "Generator capacity" }), {
+  const slider = buildRail().getByRole("slider", {
+    name: "Generator capacity",
+  });
+  fireEvent.change(slider, {
     target: { value: String(tick) },
   });
-  fireEvent.keyDown(
-    screen.getByRole("slider", { name: "Generator capacity" }),
-    {
-      key: "Escape",
-    },
-  );
+  fireEvent.keyDown(slider, { key: "Escape" });
 }
 
 it("sizes an oversized Hydro project to the largest site and restores the previous generator tick", async () => {
@@ -1903,11 +1908,7 @@ it("switches between two named dams at the project size", async () => {
   await openProjectPlanner(
     buildRail().getByRole("button", { name: "Choose sites for Hydro" }),
   );
-  inspect(
-    regionalMapViews(game).find(
-      (view) => view.tile.hydroSiteId === "racine-us",
-    )!.tile.id,
-  );
+  inspect(views.find((view) => view.tile.hydroSiteId === "racine-us")!.tile.id);
   const racine = within(surface());
   expect(racine.getByText("Online date")).toBeVisible();
   expect(racine.getByRole("heading", { name: "20MW Hydro" })).toHaveFocus();
