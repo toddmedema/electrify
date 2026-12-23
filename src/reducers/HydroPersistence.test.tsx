@@ -306,17 +306,6 @@ it("restores a sold dam's chosen river tile when its save is reopened", () => {
 
 it("reopens a paid river connection after the commissioned dam is sold", () => {
   let state = createGame({ scenarioId: 114, seed: 123 });
-  // Extend the grid from Lusaka to the Kafue.
-  const route = [
-    "frontier:-2:2",
-    "frontier:-3:2",
-    "frontier:-4:2",
-    "frontier:-4:3",
-  ] as const;
-  for (const tileId of route) {
-    const quote = regionalConnectionQuotes(state).get(tileId)!;
-    state = dispatch(state, acquireTile({ tileId, quoteKey: quote.quoteKey }));
-  }
   const views = regionalMapViews(state);
   const quotes = regionalConnectionQuotes(state, views);
   const river = views.find(
@@ -328,8 +317,9 @@ it("reopens a paid river connection after the commissioned dam is sold", () => {
   if (!river) throw new Error("Expected a connectable Hydro river site");
   const dry = views.find(
     ({ tile }) =>
-      tile.terrain !== "river" && quotes.get(tile.id)?.purchases.length === 1,
-  )!.tile;
+      tile.terrain === "hills" && quotes.get(tile.id)?.purchases.length === 1,
+  )?.tile;
+  if (!dry) throw new Error("Expected a connectable dry parcel");
   for (const { id } of [river, dry]) {
     const quote = quotes.get(id)!;
     const cash = currentTick(state)!.cash;
@@ -340,7 +330,6 @@ it("reopens a paid river connection after the commissioned dam is sold", () => {
     expect(currentTick(state)!.cash).toBeCloseTo(cash - quote.price, 2);
   }
   expect(state.regionalConnections?.map(({ tileId }) => tileId)).toEqual([
-    ...route,
     river.id,
     dry.id,
   ]);

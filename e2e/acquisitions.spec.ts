@@ -79,7 +79,7 @@ async function openMap(page: Page) {
 }
 
 /** Across the Valley: Burlington's regional board with its neighbors declared as scenario data. */
-async function startMap(page: Page, theme: "light" | "dark") {
+async function startMap(page: Page, theme: "light" | "dark", scenario = 116) {
   await page.emulateMedia({ reducedMotion: "reduce" });
   await page.addInitScript((mode) => {
     localStorage.setItem("theme", mode);
@@ -88,7 +88,7 @@ async function startMap(page: Page, theme: "light" | "dark") {
     // wiring already borders. Pin the seed so every run starts from the same board.
     Math.random = () => 0.25;
   }, theme);
-  await page.goto("/?scenario=116");
+  await page.goto(`/?scenario=${scenario}`);
   await page.getByRole("button", { name: "Start game", exact: true }).click();
   const pause = page.getByRole("button", { name: "pause", exact: true });
   await expect(pause).toBeVisible();
@@ -2372,4 +2372,63 @@ test("map tile hover and right-click expose the tile's own actions", async ({
   await expect
     .poll(async () => ownsRegionalTile((await readSavedGame(page))!, tile.id))
     .toBe(true);
+});
+
+test("Delhi buys Meerut and receives its operating plants @phone @minimum-phone", async ({
+  page,
+}) => {
+  await startMap(page, "dark", 115);
+  const opening = (await readSavedGame(page))!;
+  loadSimData(opening.location);
+  const views = regionalMapViews(opening);
+  expect(views.find((view) => view.tile.id === "frontier:0:2")).toMatchObject({
+    owned: true,
+    tile: { terrain: "city" },
+  });
+  expect(views.some((view) => view.tile.city?.name === "Faridabad")).toBe(
+    false,
+  );
+  const seller = views.find((view) => view.tile.city?.name === "Meerut")!;
+  expect(seller.owned).toBe(false);
+  const approach = approachToSeller(opening, seller.acquisitionId!)!;
+  await editSavedGame(page, ({ game }) => {
+    currentTick(game)!.cash = 2e9;
+    connectApproach(game, approach);
+  });
+  await page.goto("/");
+  await page.getByRole("button", { name: "Continue", exact: true }).click();
+  await openMap(page);
+  await finishConnections(page);
+  const initial = (await readSavedGame(page))!;
+  const surface = await inspectTile(page, seller.tile);
+  await expect(surface).toContainText("Peak demand");
+  await surface.getByRole("button", { name: /^Acquire / }).click();
+  const review = page.getByRole("dialog", {
+    name: "Acquire Meerut Municipal Electric?",
+  });
+  await expectDialogToFit(review);
+  await expect(review).toContainText("Operating plants");
+  await test.info().attach("Meerut acquisition review", {
+    body: await review.screenshot(),
+    contentType: "image/png",
+  });
+  await review.getByRole("button", { name: "Take loan", exact: true }).click();
+  await expect(review).toBeHidden();
+  await expect
+    .poll(
+      async () =>
+        (await readSavedGame(page))?.utilityExpansion?.acquisitions[0]
+          ?.targetId,
+    )
+    .toBe(seller.acquisitionId);
+  const after = (await readSavedGame(page))!;
+  expect(after.facilities.length).toBeGreaterThan(initial.facilities.length);
+  const received = after.facilities.filter(({ startingAssetId }) =>
+    startingAssetId?.startsWith(`${seller.acquisitionId}-plant-`),
+  );
+  expect(received.length).toBeGreaterThan(0);
+  expect(
+    received.every(({ tileId }) => !!tileId && ownsRegionalTile(after, tileId)),
+  ).toBe(true);
+  expect(ownsRegionalTile(after, seller.tile.id)).toBe(true);
 });

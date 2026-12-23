@@ -479,21 +479,23 @@ for (const theme of ["dark"] as const) {
     }
 
     async function resumeAt(page: Page, minute: number, served: number) {
-      await editSavedGame(page, ({ game }) => {
+      // Project the edited board against the resumed scene. Reading it back
+      // would trigger another pagehide save after every Continue.
+      const board = await editSavedGame(page, ({ game }) => {
         game.date = getDateFromMinute(minute, game.startingYear);
         game.speed = "PAUSED";
         const tick = currentTick(game)!;
         tick.supplyW = tick.demandW * served;
+        return game;
       });
       await page.goto("/");
       await page.getByRole("button", { name: "Continue", exact: true }).click();
       const map = await returnToTerritoryMap(page);
       const canvas = map.locator("canvas.territory3DCanvas");
       await expect(canvas).toHaveAttribute("data-renderer", "ready");
-      const game = (await readSavedGame(page))!;
       // The seeded Valley forecast changes the header height after first paint.
       // Measure all three service states with the same map height.
-      if (game.scenarioId === 116) {
+      if (board.scenarioId === 116) {
         await expect(page.locator("#appbar .gridStatusFuture")).toBeVisible();
       }
       const { scene, graphicsQuality } = await readyDiagnostics(canvas, true);
@@ -509,11 +511,10 @@ for (const theme of ["dark"] as const) {
         cameraY: camera.y,
         scale: camera.scale,
       };
-      const home = regionalMapViews(game).find(
-        ({ owned, tile }) => owned && tile.city,
-      )!.tile;
+      const views = regionalMapViews(board);
+      const home = views.find(({ owned, tile }) => owned && tile.city)!.tile;
       // The nearest competitor town keeps its own lights, whatever the home city's service.
-      const rival = regionalMapViews(game)
+      const rival = views
         .filter(
           ({ owned, tile, acquisitionId }) =>
             !owned && tile.city && acquisitionId,

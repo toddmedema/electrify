@@ -35,10 +35,21 @@ import {
   marketUtility,
   networkAnnualOM,
   utilityMarketFor,
+  acquisitionMarketFor,
 } from "./UtilityMarket";
-import { bordersCompetitor, regionalCompetitorSites } from "./RegionalMap";
+import { neighborCities } from "./NeighborCities";
+import {
+  bordersCompetitor,
+  regionalCompetitorSites,
+  regionalMapViews,
+} from "./RegionalMap";
 import { intertieContextForGame } from "./Transmission";
-import { DAYS_PER_YEAR, DIFFICULTIES, LOAN_MONTHS } from "../Constants";
+import {
+  DAYS_PER_YEAR,
+  DIFFICULTIES,
+  LOAN_MONTHS,
+  WEATHER_DEPENDENT_FUELS,
+} from "../Constants";
 import { getInflationIndex, hasEconomy } from "../data/Economy";
 import {
   facilityAgeYears,
@@ -54,7 +65,10 @@ import {
 import { customerMarketSizeAt } from "./Customers";
 import { getRandomRangeAt, RANDOM_STREAM } from "./Math";
 import { startingFacilityQuote } from "./StartingFacilities";
-import { startingFacilityStarts } from "./StartingFacilityStarts";
+import {
+  openingOutput,
+  startingFacilityStarts,
+} from "./StartingFacilityStarts";
 import { windAnnualOutputDegradation } from "../data/Facilities";
 import {
   buildoutComplete,
@@ -86,7 +100,7 @@ export function ownedUtility(
 ): boolean {
   return (
     !!game.utilityExpansion &&
-    (targetId === utilityMarketFor(game)?.home.id ||
+    (targetId === acquisitionMarketFor(game)?.home.id ||
       game.utilityExpansion.acquisitions.some(
         (receipt) => receipt.targetId === targetId,
       ))
@@ -100,7 +114,7 @@ export function expansionRetentionBaseline(
 ): number {
   if (game.date) beforeMinute = Math.min(beforeMinute, game.date.minute + 1);
   return (
-    (utilityMarketFor(game)?.home.customers ?? 0) +
+    (acquisitionMarketFor(game)?.home.customers ?? 0) +
     (game.utilityExpansion?.acquisitions.reduce(
       (sum, receipt) =>
         sum +
@@ -232,9 +246,10 @@ export function acquisitionAssets(
   targetId: string,
   openingBookValue = false,
 ): FacilityOperatingType[] | undefined {
-  const market = utilityMarketFor(game);
+  const market = acquisitionMarketFor(game);
   const competitor = marketCompetitor(market, targetId);
   if (!market || !competitor) return undefined;
+  if (!competitor.facilities.length) return [];
   const opening = sellerOpening(game, market);
   const sites = openingBookValue ? undefined : regionalCompetitorSites(game);
   const siteOf = (assetId: string | undefined) =>
@@ -244,12 +259,17 @@ export function acquisitionAssets(
           ([, site]) =>
             site.competitorId === targetId && site.assetId === assetId,
         )?.[0];
+  const targetIsGenerated = competitor.equityPriceExcludesFleet === true;
   let nextId = nextFacilityId(game);
   const result: FacilityOperatingType[] = [];
   for (const search of competitor.facilities) {
+    const tile = siteOf(search.assetId);
+    // A compact regional fleet may have fewer plants than its modeled mix when
+    // no nearby land remains. Only mapped plants belong to the acquired company.
+    if (targetIsGenerated && !openingBookValue && !tile) continue;
     const quote = startingFacilityQuote(opening, search);
     if (!quote) {
-      if (openingBookValue) return undefined;
+      if (openingBookValue || targetIsGenerated) return undefined;
       continue;
     }
     result.push(
@@ -258,9 +278,12 @@ export function acquisitionAssets(
         market,
         quote,
         nextId++,
-        siteOf(search.assetId),
+        tile,
         !openingBookValue && search.assetId && !isStorage(quote)
-          ? sellerGeneratorAge(game.seed, search.assetId)
+          ? Math.min(
+              sellerGeneratorAge(game.seed, search.assetId),
+              targetIsGenerated ? (search.initialAgeYears ?? 0) : Infinity,
+            )
           : (search.initialAgeYears ?? 0),
         search.assetId,
         search.hydroSiteId,
@@ -276,7 +299,7 @@ export function regionalAcquisitionValuation(
   target: UtilityCompetitorType,
   index: number,
 ) {
-  const market = utilityMarketFor(game);
+  const market = acquisitionMarketFor(game);
   const assets = acquisitionAssets(game, target.id);
   if (!assets || !market) return undefined;
   const generatorValue = assets.reduce(
@@ -285,7 +308,10 @@ export function regionalAcquisitionValuation(
   );
   let equityPrice = target.equityPrice * index;
   const assumedDebt = target.assumedDebt * index;
-  {
+  if (target.equityPriceExcludesFleet) {
+    // Generated network valuations are exclusive of the fleet's depreciated book value.
+    equityPrice += generatorValue;
+  } else if (target.facilities.length) {
     // The listing's base price included its original opening fleet at book value.
     // Replace that component with today's value of the actual seller fleet.
     const opening = {
@@ -343,10 +369,15 @@ export function utilityOffer(
   game: GameType,
   targetId: string,
 ): UtilityOffer | undefined {
-  const market = utilityMarketFor(game);
+  const market = acquisitionMarketFor(game);
   const target = marketCompetitor(market, targetId);
   const expansion = game.utilityExpansion;
-  if (!market || !target || !expansion || ownedUtility(game, targetId))
+  if (
+    !market ||
+    !target ||
+    (!expansion && !game.municipalUtilities) ||
+    ownedUtility(game, targetId)
+  )
     return undefined;
   const index = marketPriceIndex(game, market);
   const valuation = regionalAcquisitionValuation(game, target, index);
@@ -369,7 +400,7 @@ export function utilityOffer(
   const acquiredCustomers = sellerCustomers(target, game.date.minute);
   const owned: UtilityId[] = [
     market.home.id,
-    ...expansion.acquisitions
+    ...(expansion?.acquisitions ?? [])
       .filter((receipt) => receipt.minute <= game.date.minute)
       .map((receipt) => receipt.targetId),
   ];
@@ -432,10 +463,23 @@ export function bordersUtility(game: GameType, targetId: string): boolean {
   return bordersCompetitor(game, targetId);
 }
 
-/** A neighboring utility can be bought without a power agreement or a line. */
+/** A network across open water includes its link in the purchase. */
+export function includesWaterLink(game: GameType, targetId: string) {
+  return (
+    !!game.municipalUtilities &&
+    neighborCities(game.location).some(
+      (city) => city.id === targetId && city.acrossWater,
+    )
+  );
+}
+
 export function acquisitionQuote(game: GameType, targetId: string) {
   const offer = utilityOffer(game, targetId);
-  if (!offer || !bordersUtility(game, targetId)) return undefined;
+  if (!offer) return undefined;
+  const reachable = includesWaterLink(game, targetId)
+    ? regionalMapViews(game).some((view) => view.acquisitionId === targetId)
+    : bordersUtility(game, targetId);
+  if (!reachable) return undefined;
   return {
     ...offer,
     quoteKey: JSON.stringify([
@@ -465,7 +509,7 @@ export function validAcquisitionAction(
   const action = value as Partial<AcquireUtilityAction>;
   return (
     Object.keys(value).length === 3 &&
-    !!marketCompetitor(utilityMarketFor(game), action.targetId) &&
+    !!marketCompetitor(acquisitionMarketFor(game), action.targetId) &&
     typeof action.financed === "boolean" &&
     typeof action.quoteKey === "string"
   );
@@ -498,16 +542,10 @@ export function acquiredCustomerMarket(
 /** Every guard passes before ownership, money, equipment or the shared customer pool changes. */
 export function transferUtility(game: GameType, value: unknown): boolean {
   if (!validAcquisitionAction(game, value)) return false;
-  const market = utilityMarketFor(game);
+  const market = acquisitionMarketFor(game);
   const quote = acquisitionQuote(game, value.targetId);
   const now = getTimeFromTimeline(game.date.minute, game.timeline);
-  if (
-    !market ||
-    !quote ||
-    quote.quoteKey !== value.quoteKey ||
-    !now ||
-    !game.utilityExpansion
-  )
+  if (!market || !quote || quote.quoteKey !== value.quoteKey || !now)
     return false;
   const due = acquisitionPaymentDue(quote, value.financed);
   if (now.cash < due) return false;
@@ -532,6 +570,7 @@ export function transferUtility(game: GameType, value: unknown): boolean {
   const oldProgramCustomers = programCustomers(game);
   now.cash -= due;
   now.customers += quote.customers;
+  game.utilityExpansion ??= { acquisitions: [], loans: [], networkAssets: [] };
   game.utilityExpansion.acquisitions.push({
     targetId: quote.targetId,
     minute: game.date.minute,
@@ -560,6 +599,12 @@ export function transferUtility(game: GameType, value: unknown): boolean {
     game.utilityExpansion.loans.push(
       loan("purchase", quote.newLoan, game.interestRate, LOAN_MONTHS),
     );
+  // A town's plants were serving it, so they arrive running like an opening fleet instead of
+  // restarting from zero. Authored sellers keep their published restart behavior.
+  if (game.municipalUtilities)
+    for (const asset of assets)
+      if (!isStorage(asset) && !WEATHER_DEPENDENT_FUELS.includes(asset.fuel))
+        Object.assign(asset, openingOutput(asset, true));
   game.facilities.push(...assets);
   for (const asset of assets)
     if (

@@ -4,7 +4,10 @@ const { packedWaterRow } = require("./packed-water-row.cjs");
 // the Sacramento and San Joaquin stems, not parallel sloughs the board
 // cannot separate. California DWR survey reference: docs/regional-maps.md.
 const TIDAL_TRUNK = [
-  [4, -3], // Suisun Bay / Carquinez approach stays ocean.
+  [3, -4], // Keep the broad bay open beyond the narrow Carquinez approach.
+  [3, -3],
+  [4, -4],
+  [4, -3],
   [5, -4],
   [6, -4],
   [7, -4],

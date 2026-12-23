@@ -1,5 +1,6 @@
 import cloneDeep from "lodash.clonedeep";
 import { TICKS_PER_MONTH, TICK_MINUTES } from "../Constants";
+import { createLiveGameReducer } from "../LiveGameReducer";
 import type { GameType } from "../Types";
 import { getScenario } from "../data/Scenarios";
 import { LEGACY_SCENARIOS } from "../data/LegacyCampaign";
@@ -16,7 +17,7 @@ import {
 } from "../helpers/ObjectiveRules";
 import { scenarioRules } from "../helpers/ScenarioRules";
 import { buildStorySnapshot } from "../helpers/Story";
-import reducer, {
+import {
   generateNewTimeline,
   initGame,
   start,
@@ -28,9 +29,10 @@ export function firstCompany(): GameType {
   const scenario = LEGACY_SCENARIOS[0];
   const location = getScenarioLocation(scenario)!;
   loadSimData(location);
+  const live = createLiveGameReducer();
   return cloneDeep(
-    reducer(
-      reducer(undefined, start(scenario.id)),
+    live(
+      live(undefined, start(scenario.id)),
       initGame({
         facilities: scenario.facilities,
         cash: 1e9,

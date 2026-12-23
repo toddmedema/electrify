@@ -369,7 +369,7 @@ test("regional map starts with two connected sites and keeps Fleet and intertie 
   await expect(stacked ? city : layers).toBeFocused();
 
   if (page.viewportSize()!.width >= 1000) {
-    const plant = map.locator("[data-map-facility]").first();
+    const plant = map.locator('[data-map-facility][data-owned="true"]').first();
     const plantName = (await plant.getAttribute("aria-label"))!
       .replace(/^Inspect /, "")
       .replace(/ on map$/, "");
@@ -758,10 +758,6 @@ test("tapping a construction completion centers and highlights the facility with
   });
   await startRegionalGame(page, 108);
   const map = regionalMap(page);
-  const target = map.getByRole("button", {
-    name: "Inspect Natural Gas CC on map",
-    exact: true,
-  });
   // Resume a saved game just before commissioning instead of waiting out years of construction.
   await editSavedGame(page, ({ game }) => {
     const plant = game.facilities.find(
@@ -777,7 +773,7 @@ test("tapping a construction completion centers and highlights the facility with
   await expect(completion).toHaveCount(0);
   const header = page.locator("#appbar:visible");
   await expect(header).toBeVisible();
-  await selectRegionalMapFacility(map, "Natural Gas CC");
+  const target = await selectRegionalMapFacility(map, "Natural Gas CC");
   const inspector = page.getByRole("dialog", {
     name: "Natural Gas CC",
     exact: true,

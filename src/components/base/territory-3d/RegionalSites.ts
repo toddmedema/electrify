@@ -9,7 +9,9 @@ const cache = new Map<string, Promise<Entries>>();
 // A shared board can include cities from different regions. Only city names
 // belong in the initial bundle. Models are built on demand for visible boards.
 export function regionsFor(tiles: readonly TerritoryTileDefinition[]) {
-  const names = new Set(tiles.map((t) => t.city?.name));
+  const names = new Set(
+    tiles.map((t) => (t.city?.municipal ? undefined : t.city?.name)),
+  );
   return Object.entries(regions)
     .filter(([, cities]) => cities.some((city) => names.has(city)))
     .map(([key]) => key)

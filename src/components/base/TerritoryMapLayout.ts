@@ -1,3 +1,4 @@
+import { hexCenter } from "./TerritoryHexGeometry";
 import { citySizeLabel } from "./TerritoryTileFacts";
 import type { TerritoryTileDefinition } from "../../data/TerritoryTiles";
 import { formatCount } from "../../helpers/Format";
@@ -79,4 +80,39 @@ export function tilePurchaseBenefitLabel(quote: {
     default:
       return "General site";
   }
+}
+
+/** Keep the full button and accessible name even when labels would collide. */
+export function compactTownLabels(
+  topology: readonly { tile: TerritoryTileDefinition; utilityId?: string }[],
+  scale: number,
+  selected?: TerritoryTileDefinition["id"],
+) {
+  const compact = new Set<TerritoryTileDefinition["id"]>();
+  const cities = topology.filter(({ tile }) => tile.city);
+  const occupied: { x: number; y: number; half: number }[] = [];
+  const priority = ({ utilityId, tile }: (typeof cities)[number]) =>
+    !utilityId?.startsWith("mun-") ? 0 : tile.id === selected ? 1 : 2;
+  for (const entry of cities.sort((a, b) => priority(a) - priority(b))) {
+    const { tile } = entry;
+    const point = hexCenter(tile);
+    const x = point.x * scale,
+      y = point.y * scale;
+    // Reserve the 160px name cap and left-side badge for existing city labels.
+    const half =
+      priority(entry) === 0
+        ? 110
+        : Math.min(80, 10 + territoryTileLabel(tile).length * 5);
+    if (
+      priority(entry) === 2 &&
+      occupied.some(
+        (other) =>
+          Math.abs(other.x - x) < other.half + half + 4 &&
+          Math.abs(other.y - y) < 40,
+      )
+    ) {
+      compact.add(tile.id);
+    } else occupied.push({ x, y, half });
+  }
+  return compact;
 }

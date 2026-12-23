@@ -5,7 +5,7 @@ import type {
   UtilityId,
 } from "../Types";
 import { randomAt, RANDOM_STREAM } from "./Math";
-import { marketUtility, utilityMarketFor } from "./UtilityMarket";
+import { marketUtility, acquisitionMarketFor } from "./UtilityMarket";
 
 export interface CityProfile {
   id: UtilityId;
@@ -20,7 +20,7 @@ type ProfileGame = Pick<GameType, "seed" | "scenarioId" | "customScenario">;
 
 /** Account counts are retained economic identities, including historical purchase receipts. */
 export function cityCustomerCount(game: ProfileGame, id: UtilityId): number {
-  return marketUtility(utilityMarketFor(game), id)?.customers ?? 0;
+  return marketUtility(acquisitionMarketFor(game), id)?.customers ?? 0;
 }
 export function citySizeForCustomers(customers: number): CitySizeType {
   return customers < 8000 ? "small" : customers < 50000 ? "medium" : "large";
@@ -62,7 +62,7 @@ export function cityProfile(
   game: ProfileGame,
   id: UtilityId,
 ): CityProfile | undefined {
-  const utility = marketUtility(utilityMarketFor(game), id);
+  const utility = marketUtility(acquisitionMarketFor(game), id);
   if (!utility) return undefined;
   const { customers, demandScale, demandShapeExponent, energyShares } = utility;
   return {

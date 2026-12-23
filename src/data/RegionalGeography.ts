@@ -354,7 +354,7 @@ export function connectedCityTerrain<T extends TerritoryTileDefinition>(
   const urban = tiles.filter(isCityTerrain);
   const connected = new Set(
     urban
-      .filter((tile) => tile.city)
+      .filter((tile) => tile.city && !tile.city.municipal)
       .flatMap((center) => connectedCityTiles(urban, center)),
   );
   return tiles.map((tile) => {
