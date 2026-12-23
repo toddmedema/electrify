@@ -49,7 +49,7 @@ it("loads the public top three current completed scores for the played scenario 
   expect(within(table).getByText("10k")).toBeInTheDocument();
   expect(mockGetDocs).toHaveBeenCalledWith([
     "scores",
-    ["scoreVersion", "==", 2],
+    ["scoreVersion", "==", 3],
     ["outcome", "==", "completed"],
     ["scenarioId", "==", 101],
     ["difficulty", "==", "CEO"],
@@ -162,7 +162,7 @@ it("shows this run below the leaders even when the player has a higher previous 
   expect(rows[3]).toHaveAttribute("aria-current", "true");
   expect(mockGetCount).toHaveBeenCalledWith([
     "scores",
-    ["scoreVersion", "==", 2],
+    ["scoreVersion", "==", 3],
     ["outcome", "==", "completed"],
     ["scenarioId", "==", 101],
     ["difficulty", "==", "CEO"],
