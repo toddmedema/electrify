@@ -48,7 +48,7 @@ test("regional intertie offers three tradeoffs and signing survives a restart @m
   ).toContainText("Interruptible");
   await expect(
     offers.getByRole("article", { name: /Firm supply/ }),
-  ).toContainText("Minimum energy");
+  ).toContainText("10% of supply");
   await offers
     .getByRole("button", { name: /Review .*Firm supply agreement/ })
     .click();
@@ -60,7 +60,7 @@ test("regional intertie offers three tradeoffs and signing survives a restart @m
   await firmReview.getByRole("button", { name: "Back", exact: true }).click();
   await expect(firmReview).toBeHidden();
   const long = offers.getByRole("article", { name: /Long-term supply/ });
-  await expect(long).toContainText("Minimum energy");
+  await expect(long).toContainText("70% of supply");
   const review = offers.getByRole("button", {
     name: /Review .*Long-term supply agreement/,
   });
@@ -70,6 +70,9 @@ test("regional intertie offers three tradeoffs and signing survives a restart @m
     "Pay for at least 70% of available energy",
   );
   await expect(dialog).toContainText("Used before dispatchable plants");
+  await expect(
+    dialog.getByText(/One agreement at a time per intertie/),
+  ).toBeInViewport({ ratio: 1 });
   await expectDialogToFit(dialog);
   await reviewScreenshot(dialog, {
     path: testInfo.outputPath("regional-long-term-contract.png"),

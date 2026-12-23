@@ -58,9 +58,11 @@ export default function FleetAgreements({
           {exchange.join(" · ") || "No imports or exports"}
         </span>
       </div>
-      {agreements.some((a) => a.product) && (
+      {agreements.some(
+        (a) => a.product === "seasonal" || a.product === "firm",
+      ) && (
         <div className="facilityStatNote">
-          Seasonal and firm agreements cover shortages after other supply.
+          Seasonal and firm supply only cover shortages.
         </div>
       )}
       <DragDropContext

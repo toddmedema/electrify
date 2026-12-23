@@ -1152,28 +1152,34 @@ export const MANUAL_ENTRIES: ManualEntryType[] = [
           and capacities. Manage approved interties in <strong>Fleet</strong>.
         </p>
         <p>
-          In regional games, an operating intertie can offer seasonal surplus,
-          firm supply and long-term supply. Seasonal power is cheaper but
-          follows local availability and adds no firm reserve. Firm agreements
-          cost more and bill at least 10% of available energy for reserved
-          capacity. Long-term agreements discount power but bill at least 70%.
-          Long-term imports run before dispatchable plants. Seasonal and firm
-          imports cover shortages before spot power. You can't pause an intertie
-          while a firm or long-term agreement is signed on it.
+          Choose one offer per operating intertie. You pay the monthly minimum
+          even if you use less. Firm and long-term agreements prevent you from
+          pausing the intertie until they end.
+        </p>
+        <ul>
+          <li>
+            <strong>Seasonal surplus</strong> covers shortages before spot
+            purchases. It can be interrupted and has no minimum or reserve
+            credit.
+          </li>
+          <li>
+            <strong>Firm supply</strong> also covers shortages before spot
+            purchases. You pay a premium and buy at least 10% of available
+            energy.
+          </li>
+          <li>
+            <strong>Long-term supply</strong> runs before dispatchable plants.
+            You get a discount and buy at least 70% of available energy.
+          </li>
+        </ul>
+        <p>
+          Sales earn money on surplus power you deliver after serving customers
+          and charging storage. The sale price follows inflation after signing.
         </p>
         <p>
-          A regional connection carries power. Agreements set the price,
-          capacity and dates for buying or selling power. Sales earn money on
-          surplus power you deliver after serving customers and charging
-          storage. The sale price follows inflation after signing.
-        </p>
-        <p>
-          Acquiring another utility can bring its supply agreements with their
-          original end dates. When a replacement is available, review how much
-          power it can deliver, the rate, the term and any monthly energy
-          minimum. A minimum means you pay for the difference if you use less.
-          Before an agreement ends, arrange replacement supply in Agreements or
-          build generation.
+          When you acquire a utility, its supply agreements keep their original
+          end dates. Before they expire, review replacement offers or build
+          generation.
         </p>
         <p>
           On maps with market or peer connections,{" "}

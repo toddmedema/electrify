@@ -233,7 +233,7 @@ it("reviews the surplus terms and moves the signed sale from Offers to Active", 
   ).toHaveTextContent("Feb 2018");
   expect(
     within(dialog).queryByRole("row", {
-      name: /Discount|Min payment|Reference price/,
+      name: /Discount|Min purchase|Reference price/,
     }),
   ).not.toBeInTheDocument();
   fireEvent.click(within(dialog).getByRole("button", { name: "Accept sale" }));

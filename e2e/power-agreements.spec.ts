@@ -42,7 +42,7 @@ for (const theme of ["light"] as const) {
     const inherited = active.getByRole("article", { name: "Regional nuclear" });
     await expect(inherited.getByText("95MW", { exact: true })).toBeVisible();
     await expect(inherited.getByText("Buy up to")).toBeVisible();
-    await expect(inherited.getByText("Min payment")).toBeVisible();
+    await expect(inherited.getByText("Min purchase")).toBeVisible();
     await expect(inherited.getByText("Dec 2019")).toBeVisible();
     await expect(inherited.getByText(/Market now/)).toBeHidden();
     await inherited
@@ -477,7 +477,7 @@ test("a legacy surplus sale moves to Active and stays signed after continuing", 
     "Jan 2005",
   );
   await expect(
-    dialog.getByRole("row", { name: /Discount|Min payment|Reference price/ }),
+    dialog.getByRole("row", { name: /Discount|Min purchase|Reference price/ }),
   ).toHaveCount(0);
   await dialog
     .getByRole("button", { name: "Accept sale", exact: true })

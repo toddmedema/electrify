@@ -395,9 +395,7 @@ export const chapterPrompts: Record<
     skipBeacon: true,
     target: "#agreementsNav",
     action: "Open Agreements",
-    content: (
-      <TutorialPrompt text="It’s 2005 in the Champlain Valley. Your grid can buy backup power from utilities across its borders." />
-    ),
+    content: <TutorialPrompt text="Buy power from a neighboring utility." />,
   },
   "trade.acceptTrade": {
     target: [
@@ -406,21 +404,21 @@ export const chapterPrompts: Record<
     ].join(", "),
     action: "Review and accept a supply agreement",
     content: (
-      <TutorialPrompt text="Choose long-term supply from Valley Electric. Check the price and minimum payment before accepting." />
+      <TutorialPrompt text="Choose Valley Electric’s Long-term supply. You’ll pay for at least 70% of available power each month." />
     ),
   },
   "trade.openFleet": {
     target: "#fleetNav",
     action: "Open Fleet",
     content: (
-      <TutorialPrompt text="You can see how much power the agreement delivers in Fleet." />
+      <TutorialPrompt text="Check how much power Valley Electric supplies." />
     ),
   },
   "trade.readTrade": {
     target: ".fleetAgreements",
     action: "Read Agreements in Fleet",
     content: (
-      <TutorialPrompt text="The Agreements section lists power bought from neighboring utilities. Each row shows whether that supplier is delivering." />
+      <TutorialPrompt text="Find Valley Electric. “Idle” means you’re drawing no power from it." />
     ),
   },
   "trade.importPower": {
@@ -429,8 +427,8 @@ export const chapterPrompts: Record<
     action: "Run the clock until your grid imports power",
     content: (
       <TutorialPrompt
-        text="Watch for imports in Agreements below the Fleet chart."
-        controllerText="Select 1× in the clock controls. Watch for imports in Agreements below the Fleet chart."
+        text="Watch for “Importing” beside Valley Electric."
+        controllerText="Select 1× in the clock controls. Watch for “Importing” beside Valley Electric."
       />
     ),
   },
