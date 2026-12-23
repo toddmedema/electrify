@@ -31,7 +31,8 @@ export interface HydroInventory {
   newConstructionAllowed?: boolean;
   status: "researched" | "unresearched";
   siteIds: string[];
-  researchDisposition: string;
+  /** Catalogue provenance is omitted from production builds. */
+  researchDisposition?: string;
   authoredScenarioId?: number;
   locationId?: string;
   locationLat?: number;
