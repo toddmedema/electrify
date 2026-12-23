@@ -1060,15 +1060,37 @@ test("desktop wheel zoom keeps the pointer anchored in every rendered frame", as
   const { map, canvas } = await startPausedMap(page, "light");
   await readyDiagnostics(canvas);
   const viewport = map.locator(".territoryMapViewport");
-  const paint = (await canvas.boundingBox())!;
-  const zoomX = Math.round(paint.x + paint.width / 2) + 180;
-  const zoomY = Math.round(paint.y + paint.height / 2) + 105;
+  const initial = (await canvas.boundingBox())!;
+  const zoomX = Math.round(initial.x + initial.width / 2) + 180;
+  const zoomY = Math.round(initial.y + initial.height / 2) + 105;
   await page.mouse.move(zoomX, zoomY);
   const readProjections = () =>
     page.evaluate(() => (window as ProjectionCapture).mapZoomProjections!);
-  const start = await readProjections();
-  const baseline = start.at(-1)!;
-  const scale = Number(await viewport.getAttribute("data-camera-scale"));
+  // The map can resize before the first wheel event. Pair the last projection
+  // with its own CSS bounds once the canvas catches up.
+  const readFrame = () =>
+    viewport.evaluate((element) => {
+      const view = element.getBoundingClientRect();
+      const { x, y, width, height } = element
+        .querySelector(".territory3DCanvas")!
+        .getBoundingClientRect();
+      const projections = (window as ProjectionCapture).mapZoomProjections!;
+      return {
+        paint: { x, y, width, height },
+        sizeDelta: Math.hypot(view.width - width, view.height - height),
+        baseline: projections.at(-1)!,
+        start: projections.length,
+        scale: Number(element.getAttribute("data-camera-scale")),
+      };
+    });
+  let frame!: Awaited<ReturnType<typeof readFrame>>;
+  await expect
+    .poll(async () => {
+      frame = await readFrame();
+      return frame.sizeDelta;
+    })
+    .toBeLessThan(1);
+  const { paint, baseline, start, scale } = frame;
 
   for (const [delta, zoom] of [
     [-180, Math.exp(0.3)],
@@ -1093,7 +1115,7 @@ test("desktop wheel zoom keeps the pointer anchored in every rendered frame", as
   const clipY = 1 - (2 * (zoomY - paint.y)) / paint.height;
   const worldX = (clipX - baseline[12]) / baseline[0];
   const worldZ = (clipY - baseline[13]) / baseline[9];
-  for (const matrix of (await readProjections()).slice(start.length)) {
+  for (const matrix of (await readProjections()).slice(start)) {
     const driftX =
       ((worldX * matrix[0] + matrix[12] - clipX) * paint.width) / 2;
     const driftY =
