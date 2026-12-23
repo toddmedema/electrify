@@ -27,6 +27,7 @@ import { currentTick } from "./GameSelectors";
 import { STARTING_TERRITORY_BUFFER } from "./HexNeighbors";
 import {
   createMultiplayerTerritory,
+  multiplayerClaimQuote,
   multiplayerClaimQuotes,
   multiplayerOwnedTileIds,
   multiplayerTerritoryTiles,
@@ -266,6 +267,34 @@ describe("the co-op board", () => {
       }
     }
     expect(paired).toBeGreaterThan(locations.length / 2);
+  });
+
+  it("quotes a grown board without rescanning owners for every route step", () => {
+    const [opening] = companies(cities.SF, cities.LA);
+    const game = withOwners(opening, ["frontier:13:0"]);
+    const owners = game.multiplayer.tileOwners;
+    let scans = 0;
+    game.multiplayer.tileOwners = new Proxy(owners, {
+      ownKeys(target) {
+        scans++;
+        return Reflect.ownKeys(target);
+      },
+    });
+
+    const quotes = multiplayerClaimQuotes(game);
+    // One board resolution for routing and at most one more for pricing.
+    expect(scans).toBeLessThanOrEqual(2);
+    const remote = quotes.find(({ purchases }) => purchases.length >= 3)!;
+    expect(remote).toBeDefined();
+    expect(multiplayerClaimQuote(game, remote.tileId)).toEqual(remote);
+
+    // New ownership must be visible even when the game object is reused.
+    owners[remote.tileId] = { seat: "peer", name: "Peer" };
+    expect(
+      multiplayerClaimQuotes(game).some(
+        ({ tileId }) => tileId === remote.tileId,
+      ),
+    ).toBe(false);
   });
 
   it("lets a company claim outward to ring 18 and draws the grown board for its peer", () => {
