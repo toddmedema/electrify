@@ -363,6 +363,8 @@ it("buys a sub-megawatt generator through the campaign's ordinary size and loan 
   const slider = screen.getByRole("slider");
   expect(slider).toHaveAttribute("min", "-14");
   expect(slider).toHaveAttribute("max", "-5");
+  // The first order opens at the campaign default, not at the inherited plant's size.
+  expect(slider).toHaveAttribute("aria-valuetext", "50kW");
   fireEvent.change(slider, { target: { value: "-14" } });
   expect(slider).toHaveAttribute("aria-valuetext", "50kW");
   fireEvent.click(
@@ -396,7 +398,7 @@ it("buys the early 750 kW hydro site without expanding the steam size range", ()
   );
   const slider = screen.getByRole("slider");
   expect(slider).toHaveAttribute("max", "-5");
-  expect(slider).toHaveAttribute("aria-valuetext", "100kW");
+  expect(slider).toHaveAttribute("aria-valuetext", "50kW");
   fireEvent.click(
     screen.getByRole("button", { name: "Review purchase of Hydro" }),
   );

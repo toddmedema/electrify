@@ -23,8 +23,14 @@ program cohorts, interties, and the continuous 1882-based clock. Customers are g
 accounts; a handover never replaces them with a new starting population. A company that avoids
 oil or import dependence can legitimately avoid the corresponding shock.
 
-Completing all nine terms submits one ranked campaign score under ID 117, using the same
-scoring rules as other investor-owned scenarios across the full 180-year history. Intermediate
+First Light opens with 75 kW of steam capacity and two city tiles. The default order is
+50 kW. Demand rises by 35% in 1884, 40% in 1890 and 50% in 1896. Each succession adds
+one or two city tiles. The Golden Gate crossing stays reserved until the bridge appears in 1937.
+
+Each CEO earns points for service and closing net worth and loses points for unmet demand
+and emissions. The [scales](../src/helpers/Scoring.tsx) change each term. One service point
+takes 400 MWh in First Light and 150 GWh in the final term. Scores are uncapped.
+Completing all nine terms submits their sum under ID 117, season 4. Intermediate
 handovers and failed campaigns do not submit scores. Campaign setup and the final result show
 the campaign leaderboard, with the usual difficulty filters and personal bests.
 
@@ -110,11 +116,10 @@ operating asset retains its purchased vintage. The catalog's normal modern path 
   the connection price up front even when financing the dam. Canceling or selling the dam keeps
   the land and reopens the site.
 - Regional line prices use the same terrain and distance charges for individual and automatic
-  purchases. Legacy converts 2005 dollars to the purchase year's dollars using the historical
-  cost table before 2005. The early grid also scales line costs by the era's reservoir capacity
-  relative to 150 MW. The model uses 0.75 MW before 1902, 5 MW from 1902, 30 MW from 1922 and
-  full scale from 1942. These are gameplay assumptions. Later generations validate receipts at
-  the original purchase date.
+  purchases. Before 2005, Legacy converts the 2005 cost to the purchase year's dollars. Local
+  feeders start at 3% of that cost in 1882. Their share rises to 100% in 2005 by adding 97
+  percentage points times the squared fraction of the period elapsed. Reservoir capacity sets
+  the generation limit independently. Later generations validate receipts at the purchase date.
 - Postwar Oil represents steam generation, with slower response and the national 1955/1960
   steam heat-rate benchmarks. Gas combined cycle, geothermal, wind, solar, nuclear ordering,
   and storage retain explicit regional availability dates.

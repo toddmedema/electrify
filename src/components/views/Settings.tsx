@@ -417,10 +417,7 @@ export default function Settings(props: Props): React.JSX.Element {
                 </ToggleButtonGroup>
               </SettingRow>
 
-              <SettingRow
-                label="Auto pause on facility completion"
-                description="Pause when a new facility comes online in solo play."
-              >
+              <SettingRow label="Auto pause on facility completion">
                 <Switch
                   color="primary"
                   slotProps={{
