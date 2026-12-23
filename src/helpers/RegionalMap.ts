@@ -1631,16 +1631,30 @@ export function validRegionalPlacements(
   game: GameType,
   projectedCoop = false,
 ): boolean {
+  // Shared checkpoints validate a solo-shaped copy of the grid. Keep its shared siting rules.
+  const namedSiting = !projectedCoop && isSoloRegionalGame(game);
+  // Only inherited dams can be projected without a chosen plot. A paid
+  // project keeps its build index even if a save backdates commissioning.
+  if (
+    namedSiting &&
+    game.facilities.some(
+      (facility) =>
+        isConventionalHydro(facility) &&
+        facility.tileId === undefined &&
+        (!operatingAtOpening(game.startingMonth, facility) ||
+          facility.yearsToBuildLeft !== 0 ||
+          facility.costIndexAtBuild !== undefined ||
+          (facility.minuteCreated !==
+            scenarioOpeningMinute(game.startingMonth) &&
+            !inheritedUtilityDamSite(game, facility.hydroSiteId ?? ""))),
+    )
+  )
+    return false;
   const placements = game.facilities.filter(
     ({ tileId }) => tileId !== undefined,
   );
   if (!placements.length) return true;
-  // Shared checkpoints validate a solo-shaped copy of the grid. Keep its shared siting rules.
-  const { facilityIds } = regionalLayout(
-    game,
-    undefined,
-    !projectedCoop && isSoloRegionalGame(game),
-  ).layout;
+  const { facilityIds } = regionalLayout(game, undefined, namedSiting).layout;
   return placements.every(({ id, tileId: plot }) => {
     const position = regionalTileCoordinates(plot);
     return position !== undefined && facilityIds.get(tileId(position)) === id;
