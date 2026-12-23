@@ -645,8 +645,8 @@ export default function FacilityDetails(props: Props): React.JSX.Element {
                     ) : (
                       <>
                         <DialogContentText>
-                          {formatPercent(RENEWAL_OUTPUT_FRACTION)} of normal
-                          capacity (
+                          Runs at {formatPercent(RENEWAL_OUTPUT_FRACTION)} of
+                          normal capacity (
                           {formatWatts(
                             normalCapacity * RENEWAL_OUTPUT_FRACTION,
                           )}{" "}
@@ -658,10 +658,10 @@ export default function FacilityDetails(props: Props): React.JSX.Element {
                             " Remains paused until you resume it."}
                         </DialogContentText>
                         <DialogContentText>
-                          Then reset the age from {formatNumber(ageYears)} years
-                          to zero.{" "}
+                          Then its age resets from {formatNumber(ageYears)}{" "}
+                          years to zero.{" "}
                           {outputFactor < 1 &&
-                            `Restores ${formatWatts(facility.peakW * (1 - outputFactor))} lost to aging. `}
+                            `This restores ${formatWatts(facility.peakW * (1 - outputFactor))} lost to aging. `}
                           {facility.saleRestricted
                             ? "You still can’t sell this facility."
                             : valueGain > 0
