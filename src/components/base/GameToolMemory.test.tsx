@@ -286,13 +286,15 @@ test("Build shares the rail's first generator tick when the legacy default chang
 // Charts remount shorter than the position saved in them, so the pane reads as unscrolled
 // until they grow. Focus restoration has to wait for the scroll to settle before judging.
 test.each`
-  control                         | offset | regrownHeight | scrollTop | focused
-  ${"above the saved view"}       | ${66}  | ${1000}       | ${379}    | ${false}
-  ${"inside the saved view"}      | ${400} | ${1000}       | ${379}    | ${true}
-  ${"in a pane that stays short"} | ${66}  | ${200}        | ${0}      | ${true}
+  control                               | offset | regrownHeight | scrollTop | focused  | intent
+  ${"above the saved view"}             | ${66}  | ${1000}       | ${379}    | ${false} | ${undefined}
+  ${"inside the saved view"}            | ${400} | ${1000}       | ${379}    | ${true}  | ${undefined}
+  ${"in a pane that stays short"}       | ${66}  | ${200}        | ${0}      | ${true}  | ${undefined}
+  ${"after wheel scrolling to the top"} | ${250} | ${1000}       | ${0}      | ${false} | ${"wheel"}
+  ${"after touch scrolling to the top"} | ${250} | ${1000}       | ${0}      | ${false} | ${"touch"}
 `(
   "a remembered control $control is judged after its pane settles",
-  ({ offset, regrownHeight, scrollTop, focused }) => {
+  ({ offset, regrownHeight, scrollTop, focused, intent }) => {
     jest.useFakeTimers();
     let contentHeight = 1000;
     let top = 0;
@@ -325,7 +327,12 @@ test.each`
         [ref],
       );
       return (
-        <div ref={attach} role="region" aria-label="Charts">
+        <div
+          ref={attach}
+          role="region"
+          aria-label="Charts"
+          style={{ overflowY: "auto" }}
+        >
           <button ref={mockControl}>Chart</button>
         </div>
       );
@@ -352,20 +359,28 @@ test.each`
     fireEvent.scroll(charts);
     view.rerender(<Workspace tool="PROGRAMS" />);
 
-    contentHeight = 200;
+    contentHeight = intent ? 300 : 200;
     view.rerender(<Workspace tool="INSIGHTS" />);
     act(() => {
       jest.advanceTimersByTime(100);
     });
+    if (intent) {
+      const pane = screen.getByRole("region", { name: "Charts" });
+      expect(pane.scrollTop).toBe(100);
+      if (intent === "wheel") fireEvent.wheel(pane, { deltaY: -100 });
+      else fireEvent.touchStart(pane);
+      pane.scrollTop = 0;
+      fireEvent.scroll(pane);
+    }
     contentHeight = regrownHeight;
     act(() => {
       jest.advanceTimersByTime(5000);
     });
 
     const chart = screen.getByRole("button", { name: "Chart" });
-    expect(chart.matches(":focus")).toBe(focused);
     expect(screen.getByRole("region", { name: "Charts" }).scrollTop).toBe(
       scrollTop,
     );
+    expect(chart.matches(":focus")).toBe(focused);
   },
 );
