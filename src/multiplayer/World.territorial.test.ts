@@ -2116,12 +2116,15 @@ test("resume rejects a default connection that finishes before its only parent",
   );
   claim(world, "0", "frontier:1:-6");
   claim(world, "0", "frontier:2:-7");
+  // This neighboring order can build in parallel via the first tower.
+  claim(world, "0", "frontier:0:-6");
   const saved = save(world);
-  const [first, parent, child] =
+  const [first, parent, child, parallel] =
     saved.grids[0].multiplayer!.territorial!.claims;
   expect(first.tileId).toBe("frontier:0:-5");
   expect(parent.connectionMinute).toBeDefined();
   expect(child.connectionMinute).toBe(parent.connectionMinute);
+  expect(parallel.connectionMinute).toBeUndefined();
   expect(() => hydrateWorld(save(world))).not.toThrow();
   delete child.connectionMinute;
   expect(() => hydrateWorld(saved)).toThrow();

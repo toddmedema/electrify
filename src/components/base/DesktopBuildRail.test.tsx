@@ -417,7 +417,10 @@ it("enables offshore wind at the cheapest legal setup price after each claim exp
 
   const game = roomView(world, "0").game!;
   const routes = multiplayerClaimRoutes(game);
-  const sites = [...multiplayerOwnedTileIds(game), ...routes.keys()];
+  const sites = [
+    ...multiplayerOwnedTileIds(game),
+    ...multiplayerClaimQuotes(game).map(({ tileId }) => tileId),
+  ];
   const minimum = Math.min(
     ...sites.flatMap((id) => {
       if (multiplayerTerritoryTile(game, id)?.terrain !== "ocean") return [];
@@ -425,8 +428,8 @@ it("enables offshore wind at the cheapest legal setup price after each claim exp
       return quote.facility ? [projectReview(game, quote, false).required] : [];
     }),
   );
-  const cash = currentTick(game)!;
-  expect(cash.cash).toBeGreaterThan(minimum);
+  const tick = currentTick(game)!;
+  expect(tick.cash).toBeGreaterThan(minimum);
   const memory = new Map([
     ["project.generators.size", wToSliderTick(project.peakW)],
   ]);
@@ -450,10 +453,10 @@ it("enables offshore wind at the cheapest legal setup price after each claim exp
   expect(onProject).toHaveBeenCalledWith(
     expect.objectContaining({ name: project.name, peakW: project.peakW }),
   );
-  cash.cash = minimum - 1;
+  tick.cash = minimum - 1;
   rerender(rail());
   expect(button).toHaveAttribute("aria-disabled", "true");
-  cash.cash = minimum;
+  tick.cash = minimum;
   rerender(rail());
   expect(button).toHaveAttribute("aria-disabled", "false");
 });
