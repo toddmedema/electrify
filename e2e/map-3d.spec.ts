@@ -455,7 +455,7 @@ test("high quality mountain shadows soften where the terrain reaches grade", asy
   ).toBeGreaterThan(1);
 });
 
-test.describe("nighttime city lighting", () => {
+test.describe(() => {
   async function startCity(city: Page, scenarioId: number) {
     await city.emulateMedia({ reducedMotion: "reduce" });
     await city.addInitScript(() => {
@@ -472,13 +472,13 @@ test.describe("nighttime city lighting", () => {
 
   async function resumeAt(
     page: Page,
+    info: TestInfo,
     minute: number,
     served: number,
-    info: TestInfo,
   ) {
-    // Reuse the paused board we just saved. Continue renders the same city
-    // coordinates without a second pagehide flush for every frame.
-    const game = await editSavedGame(page, ({ game }) => {
+    // Project the edited board against the resumed scene. Reading it back
+    // would trigger another pagehide save after every Continue.
+    const board = await editSavedGame(page, ({ game }) => {
       game.date = getDateFromMinute(minute, game.startingYear);
       game.speed = "PAUSED";
       const tick = currentTick(game)!;
@@ -492,7 +492,7 @@ test.describe("nighttime city lighting", () => {
     await expect(canvas).toHaveAttribute("data-renderer", "ready");
     // The seeded Valley forecast changes the header height after first paint.
     // Measure all three service states with the same map height.
-    if (game.scenarioId === 116) {
+    if (board.scenarioId === 116) {
       await expect(page.locator("#appbar .gridStatusFuture")).toBeVisible();
     }
     const { scene, graphicsQuality } = await readyDiagnostics(canvas, true);
@@ -508,7 +508,7 @@ test.describe("nighttime city lighting", () => {
       cameraY: camera.y,
       scale: camera.scale,
     };
-    const views = regionalMapViews(game);
+    const views = regionalMapViews(board);
     const home = views.find(({ owned, tile }) => owned && tile.city)!.tile;
     // The nearest competitor town keeps its own lights, whatever the home city's service.
     const rival = views
@@ -610,14 +610,14 @@ test.describe("nighttime city lighting", () => {
   }, info) => {
     // San Francisco has space to show the home city's floors on dry ground.
     await startCity(page, 100);
-    const daytime = await resumeAt(page, 720, 1, info);
-    const dark = await resumeAt(page, 0, 0, info);
-    const partial = await resumeAt(page, 0, 0.5, info);
+    const daytime = await resumeAt(page, info, 720, 1);
+    const dark = await resumeAt(page, info, 0, 0);
+    const partial = await resumeAt(page, info, 0, 0.5);
     await reviewScreenshot(page, {
       path: info.outputPath("partial-service.png"),
       animations: "disabled",
     });
-    const restored = await resumeAt(page, 0, 1, info);
+    const restored = await resumeAt(page, info, 0, 1);
     await reviewScreenshot(page, {
       path: info.outputPath("full-service.png"),
       animations: "disabled",
@@ -634,14 +634,13 @@ test.describe("nighttime city lighting", () => {
     expect(partial.ownedMeanY).toBeGreaterThan(restored.ownedMeanY);
   });
 
-  test("competitor city windows stay lit at night as home service returns", async ({
+  test("neighboring city windows stay lit as home service returns at night in dark", async ({
     page,
   }, info) => {
-    // Across the Valley has competitor towns whose lights ignore Burlington's service.
     await startCity(page, 116);
-    const rivalDark = await resumeAt(page, 0, 0, info);
-    const rivalPartial = await resumeAt(page, 0, 0.5, info);
-    const rivalRestored = await resumeAt(page, 0, 1, info);
+    const rivalDark = await resumeAt(page, info, 0, 0);
+    const rivalPartial = await resumeAt(page, info, 0, 0.5);
+    const rivalRestored = await resumeAt(page, info, 0, 1);
 
     expect(rivalDark.neighbor).toBeGreaterThan(0);
     expect(rivalPartial.neighbor).toBe(rivalDark.neighbor);
