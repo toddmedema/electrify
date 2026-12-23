@@ -831,7 +831,7 @@ export default function PowerAgreements({
                             value={monthlyEnergy(review.minimumMWhPerMonth)}
                             caption={
                               review.product
-                                ? `Pay for at least ${REGIONAL_CONTRACT_PRODUCTS[review.product].minimumFraction * 100}% of available energy. Min ${formatMoneyFull(review.minimumMWhPerMonth * review.priceToday)}/mo at full availability, even if unused.`
+                                ? `Pay for at least ${REGIONAL_CONTRACT_PRODUCTS[review.product].minimumFraction * 100}% of available energy. Min ${formatMoneyFull(review.minimumMWhPerMonth * review.priceToday)}/mo at full availability, even if unused. You can't pause this intertie until the trade ends.`
                                 : undefined
                             }
                           />

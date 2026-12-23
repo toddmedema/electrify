@@ -536,3 +536,16 @@ it.each([
     expect(within(dialog).getByText("1 year")).toBeInTheDocument();
   },
 );
+
+it.each([
+  ["Seasonal surplus", false],
+  ["Firm supply", true],
+  ["Long-term supply", true],
+])("discloses before signing whether %s locks the line", (product, locks) => {
+  const dialog = reviewRegional(product, 60);
+  expect(
+    !!dialog.textContent?.includes(
+      "You can't pause this intertie until the trade ends.",
+    ),
+  ).toBe(locks);
+});

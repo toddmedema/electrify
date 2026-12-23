@@ -1159,7 +1159,8 @@ export const MANUAL_ENTRIES: ManualEntryType[] = [
           more and bill at least 10% of available energy for reserved capacity.
           Long-term trades discount power but bill at least 70%. Long-term
           imports run before dispatchable plants; seasonal and firm imports
-          cover shortages before spot power.
+          cover shortages before spot power. You can't pause an intertie while a
+          firm or long-term trade is signed on it.
         </p>
         <p>
           A regional connection carries power. Trades set the price, capacity
