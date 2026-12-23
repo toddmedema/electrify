@@ -583,7 +583,7 @@ test("Build offers adjacent regional land with the connection price included", a
     .click();
   const project = page.getByRole("dialog", { name: "1MW Solar" });
   const tile = regionalMap(page)
-    .locator('[data-project-site="connection"]')
+    .getByRole("button", { name: /Connection included · 1 tile ·/ })
     .first();
   await expect(tile).toHaveAccessibleName(
     /Total project cost.*Connection included/,
