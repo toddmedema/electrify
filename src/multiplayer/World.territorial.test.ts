@@ -2097,6 +2097,36 @@ test("automatic territorial interties resume only as zero-cost completed links",
   expect(() => hydrateWorld(checkpoint)).toThrow(/invalid grids/i);
 });
 
+test("resume rejects a default connection that finishes before its only parent", () => {
+  const world = createWorld(
+    {
+      ...COOP_TEST_SPEC,
+      territorialVersion: 3,
+      buildStartingGrid: false,
+      customScenario: {
+        ...COOP_TEST_SPEC.customScenario!,
+        seed: 1,
+        startingYear: 2020,
+        cash: 10e9,
+      },
+    },
+    coopSeats(2),
+    "board",
+    "epoch",
+  );
+  claim(world, "0", "frontier:1:-6");
+  claim(world, "0", "frontier:2:-7");
+  const saved = save(world);
+  const [first, parent, child] =
+    saved.grids[0].multiplayer!.territorial!.claims;
+  expect(first.tileId).toBe("frontier:0:-5");
+  expect(parent.connectionMinute).toBeDefined();
+  expect(child.connectionMinute).toBe(parent.connectionMinute);
+  expect(() => hydrateWorld(save(world))).not.toThrow();
+  delete child.connectionMinute;
+  expect(() => hydrateWorld(saved)).toThrow();
+});
+
 test("Intern connects instantly in setup and takes one month after Ready at the same minute", () => {
   let world = createWorld(
     {

@@ -35,11 +35,17 @@ import {
 import { formatPurchasePrice } from "../../helpers/Format";
 import { wToSliderTick } from "../../helpers/BuildSizing";
 import { tileFitsFacility } from "../../helpers/TerritoryTiles";
+import { COOP_TEST_SPEC, coopSeats } from "../../testing/MultiplayerFixtures";
+import { applyCommand, createWorld, roomView } from "../../multiplayer/World";
+import { facilityConstructionReview } from "../../helpers/FacilityConstructionReview";
 import * as ConnectionRoutes from "../../helpers/ConnectionRoutes";
 
 import {
   createMultiplayerTerritory,
+  multiplayerClaimQuote,
   multiplayerClaimQuotes,
+  multiplayerClaimRoutes,
+  multiplayerOwnedTileIds,
   multiplayerTerritoryTile,
 } from "../../helpers/MultiplayerTerritory";
 
@@ -338,6 +344,118 @@ it("routes the co-op board a few times per render, not once per priced site", ()
   });
   expect(routing.mock.calls.length).toBeLessThan(10);
   routing.mockRestore();
+});
+
+it("enables offshore wind at the cheapest legal setup price after each claim expands the coast", () => {
+  loadSimData("SF");
+  const world = createWorld(
+    {
+      ...COOP_TEST_SPEC,
+      territorialVersion: 3,
+      buildStartingGrid: true,
+      customScenario: {
+        ...COOP_TEST_SPEC.customScenario!,
+        seed: 1,
+        startingYear: 2020,
+        cash: 2376e6,
+      },
+    },
+    coopSeats(2),
+    "board",
+    "epoch",
+  );
+  const action = (seat: string, name: string, payload: unknown) => {
+    expect(
+      applyCommand(world, seat, {
+        matchId: world.matchId,
+        epoch: world.epoch,
+        sequence: (world.sequences[seat] ?? 0) + 1,
+        command: { kind: "action", name, payload },
+      }),
+    ).toBeUndefined();
+  };
+  const claim = (seat: string, coords: string) =>
+    action(
+      seat,
+      "acquireTile",
+      multiplayerClaimQuote(roomView(world, seat).game!, `frontier:${coords}`),
+    );
+  // Occupy the near-shore plots on both grids, leaving sites on the expanding edge.
+  claim("0", "-7:4");
+  const initial = roomView(world, "0").game!;
+  const project = {
+    name: "Offshore Wind",
+    fuel: "Offshore Wind",
+    peakW: 1e9,
+    resilience: {},
+  } as const;
+  const tileId = "frontier:-2:-1";
+  const facility = projectSiteQuote(
+    initial,
+    { ...project, peakW: 5e6 },
+    tileId,
+  ).facility!;
+  action("0", "buildFacility", {
+    facility,
+    tileId,
+    financed: false,
+    reviewKey: facilityConstructionReview(initial, facility, false, tileId).key,
+  });
+  for (const coords of [
+    "-1:-1",
+    "-2:-2",
+    "1:-3",
+    "-2:1",
+    "-3:-2",
+    "-3:3",
+    "-3:4",
+    "-4:-3",
+    "-3:5",
+    "-4:6",
+  ])
+    claim("1", coords);
+
+  const game = roomView(world, "0").game!;
+  const routes = multiplayerClaimRoutes(game);
+  const sites = [...multiplayerOwnedTileIds(game), ...routes.keys()];
+  const minimum = Math.min(
+    ...sites.flatMap((id) => {
+      if (multiplayerTerritoryTile(game, id)?.terrain !== "ocean") return [];
+      const quote = projectSiteQuote(game, project, id, routes.get(id));
+      return quote.facility ? [projectReview(game, quote, false).required] : [];
+    }),
+  );
+  const cash = currentTick(game)!;
+  expect(cash.cash).toBeGreaterThan(minimum);
+  const memory = new Map([
+    ["project.generators.size", wToSliderTick(project.peakW)],
+  ]);
+  const onProject = jest.fn();
+  const rail = () => (
+    <GameToolMemoryContext.Provider value={memory}>
+      <DesktopBuildRail
+        game={game}
+        busy={false}
+        focusRequest={0}
+        onProject={onProject}
+      />
+    </GameToolMemoryContext.Provider>
+  );
+  const { rerender } = render(rail());
+  const button = screen.getByRole("button", {
+    name: "Choose sites for Offshore Wind",
+  });
+  expect(button).toHaveAttribute("aria-disabled", "false");
+  fireEvent.click(button);
+  expect(onProject).toHaveBeenCalledWith(
+    expect.objectContaining({ name: project.name, peakW: project.peakW }),
+  );
+  cash.cash = minimum - 1;
+  rerender(rail());
+  expect(button).toHaveAttribute("aria-disabled", "true");
+  cash.cash = minimum;
+  rerender(rail());
+  expect(button).toHaveAttribute("aria-disabled", "false");
 });
 
 it("opens a territorial project when an owned site is cheaper than the preferred claim", () => {
