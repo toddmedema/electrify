@@ -57,11 +57,11 @@ describe("SaveModel", () => {
     for (const scoreVersion of ["2", 0, 1.5, Infinity])
       expect(parseSavedRunResult({ ...current, scoreVersion })).toBeNull();
 
-    expect(parseSavedRunResult({ ...current, scoreVersion: 3 })).toBeNull();
+    expect(parseSavedRunResult({ ...current, scoreVersion: 4 })).toBeNull();
     expect(
-      parseSavedRunResult({ ...current, scenarioId: 108, scoreVersion: 4 }),
+      parseSavedRunResult({ ...current, scenarioId: 108, scoreVersion: 5 }),
     ).toBeNull();
-    for (const scenarioId of [111, 116]) {
+    for (const scenarioId of [101, 111, 116]) {
       for (const scoreVersion of [1, 2, 3]) {
         const recorded = { ...current, scenarioId, scoreVersion };
         expect(parseSavedRunResult(recorded)).toEqual(recorded);

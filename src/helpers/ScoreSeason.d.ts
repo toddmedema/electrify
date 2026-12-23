@@ -8,3 +8,8 @@ export function scoreVersionFromStart(
   scenarioId: number,
   started: unknown,
 ): number | undefined;
+export function scoreSeasonReleaseMarker(
+  scenarioId: number,
+  version: number,
+): string | undefined;
+export function scoreSeasonReleaseMarkers(): string[];
