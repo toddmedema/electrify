@@ -1,3 +1,4 @@
+import { createLegacyAgreementGame } from "../testing/LegacyAgreementFixture";
 import { STORAGE } from "../data/Facilities";
 import { isStorage } from "../Types";
 import { currentTick } from "../helpers/GameSelectors";
@@ -41,7 +42,7 @@ function demand(game: GameType, demandW = 600e6) {
   });
 }
 it("neighbor contracts are finite, nonstacking and terminate as external supply on acquisition", () => {
-  let game = createGame({ scenarioId: 116, seed: 61 });
+  let game = createLegacyAgreementGame({ scenarioId: 116, seed: 61 });
   currentTick(game)!.cash = 1e9;
   const quote = powerAgreementQuote(game, "ridge-purchase", 1)!;
   expect(quote).toBeDefined();
@@ -130,4 +131,16 @@ it("does not buy redundant agreement power after native wind has charged storage
   expect(now.storageChargeW).toBe(50e6);
   expect(now.importedW).toBe(0);
   expect(now.exportedW).toBe(0);
+});
+
+it("keeps acquired supply on its own interface when filling a shortage from spot", () => {
+  const game = isolated();
+  game.transmission!.buyingRule = "SHORTAGES";
+  demand(game);
+  tickState(game);
+  const now = currentTick(game)!;
+  const line = game.transmission!.lines[0];
+  expect(now.importedW).toBeGreaterThan(now.entitlementImportedW!);
+  expect(line.currentFlowW).toBeLessThanOrEqual(line.capacityW);
+  expect(now.importedW).toBeGreaterThan(line.capacityW);
 });

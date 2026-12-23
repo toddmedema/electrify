@@ -97,6 +97,7 @@ function validModSetup(scenario: ScenarioType): boolean {
       "ownership",
       "intertiesEnabled",
       "startingInterties",
+      "startingAgreements",
       "startingIntertieAccess",
       "seed",
       "startingYear",

@@ -713,7 +713,7 @@ for (const theme of ["dark"] as const) {
     ).toHaveCount(0);
     const tools = [
       "Fleet",
-      "Trade",
+      "Agreements",
       "Programs",
       "Insights",
       "Events",
@@ -1124,14 +1124,14 @@ for (const theme of ["dark"] as const) {
       network.locator('[data-map-target][aria-pressed="true"]'),
     ).toHaveCount(0);
     await expect(
-      page.getByRole("tab", { name: /^(Territories|Fleet|Trade)$/ }),
+      page.getByRole("tab", { name: /^(Territories|Fleet|Agreements)$/ }),
     ).toHaveCount(0);
     await expect(
       page.getByRole("button", { name: "Map", exact: true }),
     ).toHaveCount(0);
     for (const name of [
       "Fleet",
-      "Trade",
+      "Agreements",
       "Programs",
       "Insights",
       "Events",
@@ -1394,14 +1394,14 @@ for (const theme of ["dark"] as const) {
     ).toHaveCSS("padding-bottom", "8px");
     await expect(
       review.locator(".acquisitionDisclosure").filter({
-        hasText: "Plants & trade",
+        hasText: "Plants & agreements",
       }),
     ).toHaveCSS("border-top-width", "1px");
     await expect(
       review.getByRole("region", { name: "Operating plants" }),
     ).toBeVisible();
     await expect(
-      review.getByRole("region", { name: "Supply trades" }),
+      review.getByRole("region", { name: "Supply agreements" }),
     ).toBeVisible();
     await expect(review).toContainText("Inherited debt");
     await review.getByRole("button", { name: "Cancel", exact: true }).click();
@@ -1478,7 +1478,9 @@ for (const theme of ["dark"] as const) {
         .map((loan) => loan.kind)
         .sort(),
     ).toEqual(["assumed", "purchase"]);
-    expect(saved.transmission!.lines).toEqual([]);
+    expect(saved.transmission!.lines.map((line) => line.corridorId)).toEqual([
+      "vt-champlain-regional",
+    ]);
     await expectPhysicalMap(network, saved);
     // The wiring that led to Ridge is company land too, so projects can still go on its dry
     // land (a river on the way carries the wire but takes no plant).

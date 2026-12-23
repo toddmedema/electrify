@@ -10,14 +10,22 @@ import {
   utilityMarketFor,
 } from "../helpers/UtilityMarket";
 import { retrofitCost } from "../helpers/Retrofit";
+import cloneDeep from "lodash.clonedeep";
+import {
+  powerAgreementQuote,
+  validPowerAgreements,
+} from "../helpers/PowerAgreements";
+import { regionalLineCommissionMinute } from "../helpers/RegionalPowerContracts";
+import { MINUTES_PER_MONTH } from "../helpers/DateTime";
 import reducer, {
   renewFacility,
   sellFacility,
+  buildTransmissionLine,
   tickState,
 } from "../reducers/Game";
 import { facilityCashBack } from "../helpers/Financials";
 import { marketPriceIndex } from "../helpers/Expansion";
-import { acquireUtility } from "../reducers/GameActions";
+import { acquireUtility, acceptPowerAgreement } from "../reducers/GameActions";
 import { parseSave, serializeSave } from "../SaveGame";
 import { borderingGame } from "./AcquisitionFixtures";
 import { copyOfficialGame } from "./OfficialScenarioExecutionFixtures";
@@ -374,6 +382,47 @@ it("keeps absorbed Delhi parcels on resume and rejects duplicate or foreign IDs"
     ).toBe(false);
   }
 });
+
+it("keeps an acquired municipal fleet and its separately purchased regional power contract through save/resume", () => {
+  const { bought, targetId } = pittsburghPurchase();
+  const corridorId = "pjm-miso-upgrade";
+  let game = cloneDeep(
+    reducer(bought, buildTransmissionLine({ corridorId, financed: false })),
+  );
+  const line = game.transmission!.lines[0];
+  expect(line?.corridorId).toBe(corridorId);
+  // Settle the actual construction months so the acquired network's debt amortizes on the
+  // same clock. A synthetic date jump would rightly be rejected by the save validator.
+  runMonths(
+    game,
+    Math.ceil(
+      (regionalLineCommissionMinute(game, line) - game.date.minute) /
+        MINUTES_PER_MONTH,
+    ),
+  );
+  expect(game.transmission!.lines[0].yearsToBuildLeft).toBe(0);
+  expect(validUtilityExpansion(game)).toBe(true);
+  const quote = powerAgreementQuote(game, `regional:${corridorId}:firm`)!;
+  expect(quote).toBeDefined();
+  game = cloneDeep(
+    reducer(
+      game,
+      acceptPowerAgreement({
+        blockId: quote.id,
+        durationYears: quote.durationYears,
+        quoteKey: quote.quoteKey,
+      }),
+    ),
+  );
+  runMonths(game, 2);
+  expect(ownedUtility(game, targetId)).toBe(true);
+  expect(game.transmission!.agreementAccounts?.length).toBeGreaterThan(0);
+  expect(validUtilityExpansion(game)).toBe(true);
+  expect(validPowerAgreements(game)).toBe(true);
+  const resumed = parseSave(serializeSave(game))?.game;
+  expect(resumed?.utilityExpansion).toEqual(game.utilityExpansion);
+  expect(resumed?.transmission).toEqual(game.transmission);
+}, 30000);
 
 it("judges months before a municipal purchase against the customers the company had then", () => {
   const options = { scenarioId: 106, seed: 12345 };

@@ -6,9 +6,11 @@ import TerritoryNetwork from "./TerritoryNetwork";
 import TerritorialAgreements from "./TerritorialAgreements";
 import FleetAgreements from "./FleetAgreements";
 import PowerAgreements from "../base/PowerAgreements";
+import { agreementMarketFor } from "../../helpers/RegionalPowerContracts";
 import {
   assetSeller,
   hasUtilityMarket,
+  legacyAgreementMarketFor,
   acquisitionMarketFor,
 } from "../../helpers/UtilityMarket";
 import { isFirstTutorialGame } from "../../data/Scenarios";
@@ -1261,6 +1263,8 @@ export default class Facilities extends React.Component<Props, SelectionState> {
     const selectionEnabled = this.mouseEnabled();
     const facilitiesCount = game.facilities.length;
     const utilityMarket = hasUtilityMarket(game);
+    const powerContracts = !!agreementMarketFor(game);
+    const showInterties = !legacyAgreementMarketFor(game);
     const territorial = !!game.multiplayer?.territorial;
     const territoryView =
       this.props.territoryView ??
@@ -1331,7 +1335,7 @@ export default class Facilities extends React.Component<Props, SelectionState> {
           {!territorial && territoryView === "AGREEMENTS" && (
             <div className="scrollable territoryWorkspace" ref={this.tradeBody}>
               <div className="territoryAgreements">
-                {!utilityMarket &&
+                {showInterties &&
                   (intertiesAvailable ? (
                     <section>
                       <TradingControls
@@ -1350,8 +1354,8 @@ export default class Facilities extends React.Component<Props, SelectionState> {
                       Interties are unavailable for this grid.
                     </Typography>
                   ))}
-                {utilityMarket && <PowerAgreements game={game} />}
-                {!utilityMarket && intertiesAvailable && (
+                {powerContracts && <PowerAgreements game={game} />}
+                {showInterties && intertiesAvailable && (
                   <TransmissionPanel
                     game={game}
                     projectsOnly
@@ -1502,7 +1506,7 @@ export default class Facilities extends React.Component<Props, SelectionState> {
                     Choose Build to add a generator or storage.
                   </Typography>
                 )}
-                {utilityMarket && game.transmission && (
+                {powerContracts && game.transmission && (
                   <FleetAgreements
                     game={game}
                     sensors={this.dragSensors}
@@ -1522,7 +1526,7 @@ export default class Facilities extends React.Component<Props, SelectionState> {
                     })
                   }
                 >
-                  {!utilityMarket &&
+                  {showInterties &&
                     intertiesAvailable &&
                     !!game.transmission?.lines.length && (
                       <RemovalCollapse

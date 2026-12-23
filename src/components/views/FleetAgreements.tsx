@@ -30,6 +30,8 @@ export default function FleetAgreements({
   onDragEnd: (move: ReprioritizePowerAgreementAction | null) => void;
 }) {
   const agreements = dispatchOrderedAgreements(game);
+  // Regional agreements are optional, so drop the list once none are signed or running.
+  if (!agreements.length) return null;
   const branding = gameUtilityBranding(game);
   const tick = currentTick(game);
   const importedW = tick?.importedW ?? 0;
@@ -49,13 +51,20 @@ export default function FleetAgreements({
   const wattsPerMWh = totalMWh > 0 ? contractedW / totalMWh : 0;
   const awaitingReading = !meteredW && !totalMWh && contractedW > 0;
   return (
-    <section className="fleetAgreements" aria-label="Fleet trade">
+    <section className="fleetAgreements" aria-label="Fleet agreements">
       <div className="facilitySectionLabel fleetAgreementsHeading">
-        <span className="facilitySectionTitle">Trade</span>
+        <span className="facilitySectionTitle">Agreements</span>
         <span className="facilitySectionFlow">
           {exchange.join(" · ") || "No imports or exports"}
         </span>
       </div>
+      {agreements.some(
+        (a) => a.product === "seasonal" || a.product === "firm",
+      ) && (
+        <div className="facilityStatNote">
+          Seasonal and firm supply only cover shortages.
+        </div>
+      )}
       <DragDropContext
         enableDefaultSensors={false}
         sensors={sensors}
@@ -81,7 +90,7 @@ export default function FleetAgreements({
               ref={list.innerRef}
               {...list.droppableProps}
               role="list"
-              aria-label="Trade dispatch order"
+              aria-label="Agreement dispatch order"
             >
               {agreements.map((agreement, index) => {
                 const logo = branding.forTrade(agreement.id);
@@ -91,7 +100,7 @@ export default function FleetAgreements({
                     (settledMWh[agreement.id] ?? 0) * wattsPerMWh)
                   : 0;
                 const status = !agreement.active
-                  ? `Starts ${agreementDate(agreement.startMinute)}`
+                  ? `Starts ${agreementDate(agreement.startMinute, false, game.startingYear)}`
                   : awaitingReading
                     ? "Awaiting flow reading"
                     : `${flowW > 0 ? "Importing" : "Idle"} · ${formatWattsOfPeak(flowW, ratingW)}`;

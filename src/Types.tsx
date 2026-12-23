@@ -1158,6 +1158,11 @@ export interface ScenarioType {
   intertiesEnabled?: boolean;
   /** Pre-existing, debt-free operational connections using this scenario's access allocation. */
   startingInterties?: string[];
+  /** Existing purchases on an operating interface. Rates are in opening-year dollars. */
+  startingAgreements?: {
+    corridorId: string;
+    purchases: UtilityEntitlementType[];
+  };
   /** Frozen rights for inherited connections; absent snapshots retain their original access. */
   startingIntertieAccess?: FrozenStartingIntertieAccessType;
   // Pins the run's RNG so it plays out identically every time. Every authored scenario leaves
@@ -1215,6 +1220,10 @@ export interface UtilityEntitlementType {
   marketId?: string;
   emissionsKgPerMWh?: number;
   balancing?: boolean;
+  /** Honor the original rate with inflation only, without a new discount or spot cap. */
+  indexedPrice?: true;
+  /** Exclusive January expiry, independent of a partial reduction. */
+  endYear?: number;
   reductionYear?: number;
   reducedNominalW?: number;
 }
@@ -1255,6 +1264,8 @@ export interface UtilityCompetitorType extends UtilityAreaType {
 }
 /** A tradable block of supply, signed with a utility the company owns at the time. */
 export interface UtilityAgreementBlockType {
+  /** Regional intertie commercial product; absent for authored contracts. */
+  product?: import("./helpers/RegionalPowerContracts").RegionalContractProduct;
   id: string;
   utilityId: UtilityId;
   /** A purchase from a competitor; it ends when the company acquires that seller. */
@@ -1813,6 +1824,8 @@ export interface GameType {
     excludedTownIds: string[];
     openingTiles: FrontierTerritoryId[];
   };
+  /** Fresh regional runs opt into local intertie contracts. Published saves keep their rules. */
+  regionalContracts?: true;
   utilityExpansion?: UtilityExpansionState;
   /** Isolated co-op grid; never publish its score or run the single-player clock/effects. */
   multiplayer?: {

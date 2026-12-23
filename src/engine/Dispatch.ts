@@ -4,7 +4,9 @@ import { legacyMarketReferenceRate } from "../helpers/LegacyCampaign";
 import { incrementalGenerationCostPerMWh } from "../helpers/TradingRules";
 import { ownedUtilityConnection } from "../helpers/UtilityMarket";
 import {
+  hasCompanyAgreements,
   agreementIntervalMinutes,
+  backupAgreement,
   agreementSaleOffers,
   recordAgreementSettlements,
 } from "../helpers/PowerAgreements";
@@ -181,8 +183,10 @@ export function* supplyFacilitiesFinancesPhases(
   for (const facility of facilities)
     if (facilityPermanentlyShutdown(facility, now.minute))
       facility.paused = true;
+  const hasAgreements = hasCompanyAgreements(state);
   const noElapsed =
     (state.utilityExpansion ||
+      hasAgreements ||
       state.multiplayer?.buildingStartingGrid ||
       (isLegacyCampaignScenario(state.scenarioId) && !state.customScenario) ||
       state.transmission?.buyingRule === "SHORTAGES_AND_STORAGE") &&
@@ -341,15 +345,23 @@ export function* supplyFacilitiesFinancesPhases(
     (sum, offer) => sum + offer.capacityW,
     0,
   );
-  // A municipal purchase adds a financial ledger, but no firm imports,
-  // agreement storage rights, or transmission reserve credit.
-  const hasContracts = !!state.utilityExpansion && !state.municipalUtilities;
-  const agreementStorageDemandW = hasContracts
-    ? [...chargeRequests.values()].reduce((sum, watts) => sum + watts, 0)
-    : 0;
+  const priorAgreementCapacityW = entitlementOffers.reduce(
+    (sum, offer) => sum + (backupAgreement(offer) ? 0 : offer.capacityW),
+    0,
+  );
+  const backupAgreementCapacityW = Math.max(
+    0,
+    entitlementCapacityW - priorAgreementCapacityW,
+  );
+  const agreementStorageDemandW =
+    hasAgreements &&
+    (!state.regionalContracts ||
+      transmission.buyingRule === "SHORTAGES_AND_STORAGE")
+      ? [...chargeRequests.values()].reduce((sum, watts) => sum + watts, 0)
+      : 0;
   let entitlementDeliveredW = Math.min(
     now.demandW + agreementStorageDemandW,
-    entitlementCapacityW,
+    priorAgreementCapacityW,
   );
   let supply = entitlementDeliveredW;
   let spareGenerationW = 0;
@@ -753,10 +765,23 @@ export function* supplyFacilitiesFinancesPhases(
   );
   entitlementDeliveredW -= redundantEntitlementW;
   supply -= redundantEntitlementW;
+  // Seasonal and firm regional contracts are genuine backup: serve only the residual
+  // load after the native fleet and take-or-pay deliveries, before expensive spot purchases.
   let coveredLeft = entitlementDeliveredW;
+  let backupLeft = Math.min(
+    backupAgreementCapacityW,
+    Math.max(0, now.demandW - (supply - charge)),
+  );
+  supply += backupLeft;
+  entitlementDeliveredW += backupLeft;
   const coveredReservations = entitlementOffers.map((source) => {
-    const watts = Math.min(coveredLeft, source.capacityW);
-    coveredLeft -= watts;
+    const isBackup = backupAgreement(source);
+    const watts = Math.min(
+      isBackup ? backupLeft : coveredLeft,
+      source.capacityW,
+    );
+    if (isBackup) backupLeft -= watts;
+    else coveredLeft -= watts;
     return { offer: source.offer, watts };
   });
   const importReservations = coveredReservations;
@@ -836,7 +861,7 @@ export function* supplyFacilitiesFinancesPhases(
     peer = yield plan;
     let extra = Math.max(
       0,
-      (peer?.exportedW || 0) - (hasContracts ? exportSurplusW : surplusW),
+      (peer?.exportedW || 0) - (hasAgreements ? exportSurplusW : surplusW),
     );
     for (const item of peerExportHeadroom) {
       const { generator, watts } = item;
@@ -948,7 +973,10 @@ export function* supplyFacilitiesFinancesPhases(
     now.customerBatteryLossWh = batteryBefore.lossWh + batteryAfter.lossWh;
   }
   let grossLocalSupplyW =
-    supply - (peer?.importedW || 0) + (peer?.exportedW || 0);
+    supply -
+    entitlementDeliveredW -
+    (peer?.importedW || 0) +
+    (peer?.exportedW || 0);
   const peerStorageImportedW = peer?.storageImportedW || 0;
   const localSupplyW =
     supply - charge - peerStorageImportedW - batteryAfter.gridChargeW;
@@ -990,13 +1018,22 @@ export function* supplyFacilitiesFinancesPhases(
     0,
     Infinity,
   ).exportedW.reduce((sum, w) => sum + w, 0);
+  // Acquired supply can arrive on a separate supplier interface. Only reservations
+  // on this company's operating lines consume capacity available to the spot market.
+  const occupiedW = importReservations.reduce(
+    (total, { offer, watts }) =>
+      offers.some((line) => line.lineId === offer.lineId)
+        ? total + watts
+        : total,
+    0,
+  );
   const clearing = clearTransmissionMarket({
     // Contract/load arithmetic may leave a few ULPs at the served-load boundary.
-    localSupplyW: hasContracts
+    localSupplyW: hasAgreements
       ? supplyAtDemandBoundary(localSupplyW - agreementExportedW, now.demandW)
       : localSupplyW,
     demandW: now.demandW,
-    capacityW: Math.max(0, transmissionCapacity - entitlementDeliveredW),
+    capacityW: Math.max(0, transmissionCapacity - occupiedW),
     importLimitW: marketImportLimitW,
     exportLimitW: marketExportLimitW,
     buyingRule:
@@ -1082,10 +1119,8 @@ export function* supplyFacilitiesFinancesPhases(
   exportRevenuePerHour += (peer?.exportedW || 0) * peerTradePrice(state, now);
   const agreementSettlements: import("../Types").PowerAgreementSettlement[] =
     [];
-  let entitlementLeftW = entitlementDeliveredW;
-  for (const offer of entitlementOffers) {
-    const delivered = Math.min(entitlementLeftW, offer.capacityW);
-    entitlementLeftW -= delivered;
+  for (const [index, offer] of entitlementOffers.entries()) {
+    const delivered = coveredReservations[index].watts;
     importCostPerHour += delivered * offer.pricePerMWh;
     const availableW = (
       readinessAgreements.find((source) => source.id === offer.id) ?? offer
@@ -1145,7 +1180,7 @@ export function* supplyFacilitiesFinancesPhases(
           offers.length
         : 0;
   supply = clearing.localAvailableSupplyW;
-  if (hasContracts) {
+  if (hasAgreements) {
     now.entitlementImportedW = entitlementDeliveredW;
     now.entitlementImportCapacityW = entitlementCapacityW;
     now.agreementImportedW = Object.fromEntries(
@@ -1163,22 +1198,26 @@ export function* supplyFacilitiesFinancesPhases(
   now.marketPricePerMWh = marketPricePerMWh;
   now.supplyW = supply;
   // Firm agreement headroom uses its own access limits, including when spot buying is off.
-  let usedCoveredW = entitlementDeliveredW;
-  const agreementHeadroomOffers = entitlementOffers.map((source) => {
-    const used = Math.min(usedCoveredW, source.capacityW);
-    usedCoveredW -= used;
-    return { ...source.offer, importLimitW: source.capacityW - used };
-  });
-  const remainingImportHeadroomW = !hasContracts
-    ? 0
-    : transmission.buyingRule === "NONE"
-      ? allocateIntertieFlows(
-          agreementHeadroomOffers,
-          Infinity,
-          0,
-          importReservations,
-        ).importedW.reduce((sum, watts) => sum + watts, 0)
-      : Math.max(0, marketImportLimitW - clearing.importedW);
+  const agreementHeadroomOffers = entitlementOffers.map((source, index) => ({
+    ...source.offer,
+    importLimitW: source.capacityW - coveredReservations[index].watts,
+  }));
+  const remainingImportHeadroomW = hasAgreements
+    ? allocateIntertieFlows(
+        agreementHeadroomOffers.filter(
+          (_offer, index) => entitlementOffers[index].firm,
+        ),
+        Infinity,
+        0,
+        [
+          ...importReservations,
+          ...offers.map((offer, index) => ({
+            offer,
+            watts: flows.importedW[index] + flows.exportedW[index],
+          })),
+        ],
+      ).importedW.reduce((sum, watts) => sum + watts, 0)
+    : 0;
   now.availableSupplyW =
     supply + spareGenerationW + exportedW + remainingImportHeadroomW;
   // Surplus exports are interruptible under the game policy and can be redirected locally.
@@ -1236,7 +1275,7 @@ export function* supplyFacilitiesFinancesPhases(
       : 0;
   const unusedAgreementExpenses = monthlyAgreementTopUp;
   const expensesImports = physicalImportExpenses + unusedAgreementExpenses;
-  if (hasContracts) {
+  if (hasAgreements) {
     now.agreementUnusedExpenses = unusedAgreementExpenses;
     if (Object.keys(agreementClosingExpenses).length)
       now.agreementClosingExpenses = agreementClosingExpenses;
