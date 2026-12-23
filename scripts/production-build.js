@@ -41,6 +41,8 @@ function productionCompression(
                 delete site.originalUnit;
                 delete site.notes;
               }
+              for (const inventory of Object.values(catalogue.inventories))
+                delete inventory.researchDisposition;
               return catalogue;
             },
           },

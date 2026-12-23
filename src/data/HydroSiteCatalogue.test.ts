@@ -40,7 +40,7 @@ describe("researched conventional Hydro catalogue", () => {
       const inventory = HYDRO_INVENTORIES[id];
       expect(inventory).toBeDefined();
       expect(["researched", "unresearched"]).toContain(inventory.status);
-      expect(inventory.researchDisposition.length).toBeGreaterThan(50);
+      expect(inventory.researchDisposition?.length).toBeGreaterThan(50);
       expect(
         inventory.status !== "unresearched" || inventory.siteIds.length === 0,
       ).toBe(true);
