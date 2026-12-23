@@ -12,7 +12,7 @@ import { createGame } from "../testing/Simulator";
 import { getSimLocation } from "../testing/SimData";
 import type { GameType, LocationType, ScenarioType } from "../Types";
 import { YEARS_PER_TICK } from "../Constants";
-import { getDateFromMinute } from "./DateTime";
+import { getDateFromMinute, MINUTES_PER_MONTH } from "./DateTime";
 import {
   AWAITING_TILE_CONNECTION,
   facilityBuildConnectionMinute,
@@ -778,6 +778,34 @@ describe("connecting tiles in every scenario", () => {
 });
 
 describe("regional connection receipts in saved games", () => {
+  it("keeps the original line price when a Legacy company reaches the regional era", () => {
+    const game = richGame(createGame({ scenarioId: 117, seed: 611 }));
+    const quote = [...regionalConnectionQuotes(game).values()][0];
+    const bought = buy(game, quote);
+    expect(quote.price).toBeGreaterThan(0);
+    expect(currentTick(bought)!.cash).toBeCloseTo(
+      currentTick(game)!.cash - quote.price,
+      2,
+    );
+    const later = {
+      ...bought,
+      date: getDateFromMinute(
+        (1942 - game.startingYear) * 12 * MINUTES_PER_MONTH,
+        game.startingYear,
+      ),
+    };
+    expect(validTerritoryPurchasePrices(later)).toBe(true);
+    expect(
+      validTerritoryPurchasePrices({
+        ...later,
+        regionalConnections: bought.regionalConnections!.map((receipt) => ({
+          ...receipt,
+          price: receipt.price * 2,
+        })),
+      }),
+    ).toBe(false);
+  });
+
   it("rejects a null receipt before projecting the regional map", () => {
     const { game, quote } = losAngeles();
     const bought = buy(game, quote);
