@@ -607,6 +607,7 @@ describe("facility commissioning pauses", () => {
       expect(after.ui.snackbar.id).not.toBe(notice.id);
       const destination = sale ? "EVENTS" : offMap ? "FLEET" : "FACILITIES";
       expect(notice.actionLabel).toBe(offMap ? "Show in Fleet" : "Show on map");
+      expect(notice.actionPlacement).toBe("view");
       expect(after.card.name).toBe(destination);
       expect(after.ui.selectedFacilityId).toBe(
         offMap ? id : before.ui.selectedFacilityId,

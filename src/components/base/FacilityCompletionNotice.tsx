@@ -166,6 +166,7 @@ export default function FacilityCompletionNotice({
         speedDisabled={speedDisabled}
         waitingLabel={waitingLabel}
         link={{
+          view: true,
           label: single
             ? facilityDestination(single) === "FLEET"
               ? "Show in Fleet"

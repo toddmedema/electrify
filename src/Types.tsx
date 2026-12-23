@@ -2026,7 +2026,8 @@ export interface SnackbarType {
   paid?: number;
   action?: (e: React.MouseEvent<HTMLElement>) => void;
   actionLabel?: string;
-  actionPlacement?: "secondary";
+  /** View actions use the shared eye and keep their destination as an accessible name. */
+  actionPlacement?: "view" | "secondary";
   open: boolean;
   message: string;
   detail?: string;
