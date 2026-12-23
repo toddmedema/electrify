@@ -503,7 +503,7 @@ function regionalFixture(monthsLeft: number) {
   for (const tick of game.timeline) tick.minute += shift;
   return game;
 }
-function reviewRegional(product: string, monthsLeft: number) {
+function showRegionalOffers(monthsLeft: number) {
   render(
     <Provider
       store={configureStore({
@@ -519,6 +519,22 @@ function reviewRegional(product: string, monthsLeft: number) {
       <PowerAgreements game={regionalFixture(monthsLeft)} />
     </Provider>,
   );
+}
+
+it("shows the share players must pay for before opening a regional offer", () => {
+  showRegionalOffers(60);
+  for (const [name, minimum] of [
+    ["Seasonal surplus", "None"],
+    ["Firm supply", "10%"],
+    ["Long-term supply", "70%"],
+  ]) {
+    const offer = screen.getByRole("article", { name: new RegExp(name) });
+    expect(offer).toHaveTextContent(`Monthly minimum${minimum}`);
+  }
+});
+
+function reviewRegional(product: string, monthsLeft: number) {
+  showRegionalOffers(monthsLeft);
   fireEvent.click(
     screen.getByRole("button", {
       name: `Review Pacific Northwest: ${product} agreement`,
@@ -547,6 +563,7 @@ it.each([
   ["Long-term supply", true],
 ])("discloses before signing whether %s locks the line", (product, locks) => {
   const dialog = reviewRegional(product, 60);
+  expect(dialog).toHaveTextContent("One agreement at a time per intertie.");
   expect(
     !!dialog.textContent?.includes(
       "You can't pause this intertie until the agreement ends.",
