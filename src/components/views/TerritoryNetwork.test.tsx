@@ -76,6 +76,9 @@ import { createWorld } from "../../multiplayer/World";
 import * as multiplayerTerritory from "../../helpers/MultiplayerTerritory";
 
 let mockProjectLoadFailure = false;
+// The mocked map draws only the first ring of connections, which keeps role
+// queries fast. A test that inspects a farther site names it here.
+let mockFarSite: TerritoryTileId | undefined;
 function setControllerInput() {
   document.documentElement.dataset.controllerInput = "true";
 }
@@ -84,6 +87,7 @@ afterEach(() => {
   delete document.documentElement.dataset.controllerInput;
   registerMultiplayerRuntime(undefined);
   mockProjectLoadFailure = false;
+  mockFarSite = undefined;
   jest.restoreAllMocks();
 });
 
@@ -182,10 +186,11 @@ jest.mock("./TerritoryHexMap", () => {
         <button className="territoryMapLayerToggle" aria-label="Map layers" />
         {props.views
           .filter(
-            ({ tile, owned, connectable }) =>
+            ({ tile, owned, route }) =>
               owned ||
               tile.city ||
-              connectable ||
+              route?.tileIds.length === 1 ||
+              tile.id === mockFarSite ||
               !!tile.hydroSiteId ||
               tile.terrain === "river" ||
               tile.terrain === "lake" ||
@@ -374,8 +379,8 @@ function buildSites(game: GameType) {
 const freeTile = (game: GameType) => buildSites(game)[0];
 /** Land beside the company's grid that it has not connected yet. */
 const connectableTiles = (game: GameType) =>
-  regionalMapViews(game).flatMap(({ tile, connectable }) =>
-    connectable && !tile.city ? [tile] : [],
+  regionalMapViews(game).flatMap(({ tile, route }) =>
+    route?.tileIds.length === 1 && !tile.city ? [tile] : [],
   );
 /** Connectable building land (rivers carry wires but aren't building sites). */
 const connectableHills = (game: GameType) =>
@@ -498,7 +503,7 @@ it("keeps connection purchases out of a reviewed tutorial's menu and inspector",
   );
   const views = guidedMapViews(regionalMapViews(game));
   const view = views.find(
-    ({ tile, connectable }) => connectable && !tile.city,
+    ({ tile, route }) => route?.tileIds.length === 1 && !tile.city,
   )!;
   const tile = screen.getByRole("button", { name: `Inspect ${view.tile.id}` });
 
@@ -578,7 +583,8 @@ it("focuses every explicit activation, including another tile with the same head
   setControllerInput();
   const game = ready();
   const sites = regionalMapViews(game).filter(
-    ({ tile, connectable, facility }) => connectable && !tile.city && !facility,
+    ({ tile, route, facility }) =>
+      route?.tileIds.length === 1 && !tile.city && !facility,
   );
   const first = sites.find(({ tile }) =>
     sites.some(
@@ -846,9 +852,13 @@ it("starts construction along the inspected route and keeps building locked", ()
   setControllerInput();
   const game = ready();
   // Rivers and single lakes carry wires but are not building sites.
-  const tile = connectableTiles(game).find(
-    ({ terrain }) => terrain !== "river" && terrain !== "lake",
-  )!;
+  const tile = regionalMapViews(game).find(
+    ({ tile, route }) =>
+      route?.tileIds.length === 3 &&
+      tile.terrain !== "river" &&
+      tile.terrain !== "lake",
+  )!.tile;
+  mockFarSite = tile.id;
   const quote = regionalConnectionQuote(game, tile.id)!;
   const before = currentTick(game)!.cash;
   const { store } = show(game);

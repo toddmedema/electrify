@@ -1015,6 +1015,16 @@ export function createMultiplayerTerritory(
 
 const grownBoards = new WeakMap<Board, Map<number, Board>>();
 
+const tileRings = new Map<string, number>();
+function tileRing(id: string): number {
+  let ring = tileRings.get(id);
+  if (ring === undefined) {
+    const position = frontierCoordinates(id);
+    tileRings.set(id, (ring = position ? hexRadius(position) : 0));
+  }
+  return ring;
+}
+
 /**
  * The common board grows as companies do: every company's land keeps spare rings beyond it
  * (`grownBoardRadius`). Each client reads all companies' land from the shared owners, so they
@@ -1022,14 +1032,17 @@ const grownBoards = new WeakMap<Board, Map<number, Board>>();
  * check it. Rings are appended, so the opening board and its tiles never change.
  */
 function grown(game: GameType, board: Board): Board {
-  const rings = [
-    ...multiplayerOwnedTileIds(game),
-    ...(Object.keys(game.multiplayer?.tileOwners ?? {}) as TerritoryTileId[]),
-  ].flatMap((id) => {
-    const position = frontierCoordinates(id);
-    return position ? [hexRadius(position)] : [];
-  });
-  const radius = grownBoardRadius(board.radius, rings);
+  // Every tile lookup checks this, and catalogue quotes can treat hundreds of
+  // reachable tiles as claimed, so avoid reparsing or copying the id lists.
+  let farthest = 0;
+  const reach = (id: string) => {
+    farthest = Math.max(farthest, tileRing(id));
+  };
+  const state = game.multiplayer?.territorial;
+  state?.startingTileIds.forEach(reach);
+  state?.claims.forEach(({ tileId }) => reach(tileId));
+  Object.keys(game.multiplayer?.tileOwners ?? {}).forEach(reach);
+  const radius = grownBoardRadius(board.radius, [farthest]);
   if (radius === board.radius) return board;
   let sizes = grownBoards.get(board);
   if (!sizes) grownBoards.set(board, (sizes = new Map()));
