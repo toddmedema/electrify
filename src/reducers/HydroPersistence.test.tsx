@@ -156,6 +156,50 @@ it.each([1, 7])(
   },
 );
 
+it.each(["paid", "commissioned"])(
+  "rejects schema 49 before assigning a plot to a %s untiled dam",
+  (phase) => {
+    const starting = createGame({ scenarioId: 100, seed: 931 });
+    currentTick(starting)!.cash = 1e12;
+    const tileId = "frontier:-2:3";
+    const quote = regionalConnectionQuotes(starting).get(tileId)!;
+    const connected = dispatch(
+      starting,
+      acquireTile({ tileId, quoteKey: quote.quoteKey }),
+    );
+    const hydroSiteId = "edward-c-hyatt-us";
+    const plot = regionalMapViews(connected).find(
+      ({ tile }) => tile.hydroSiteId === hydroSiteId,
+    )!.tile.id;
+    const built = dispatch(
+      connected,
+      buildFacility({
+        facility: { name: "Hydro", fuel: "Hydro", peakW: 10e6, hydroSiteId },
+        tileId: plot,
+        financed: false,
+      }),
+    );
+    const dam = built.facilities.find((f) => f.hydroSiteId === hydroSiteId)!;
+    if (phase === "commissioned") {
+      dam.yearsToBuildLeft = YEARS_PER_TICK / 2;
+      tickState(built);
+      expect(built.commissionedHydroSiteIds).toContain(hydroSiteId);
+    }
+    const save = JSON.parse(JSON.stringify(serializeSave(built)));
+    const reopened = parseSave(save)!.game;
+    expect(reopened.regionalConnections).toEqual(connected.regionalConnections);
+    expect(
+      regionalMapViews(reopened).find(({ tile }) => tile.id === plot)
+        ?.operatingFacility,
+    ).toMatchObject({ id: dam.id, hydroSiteId, tileId: plot });
+    // This site was supplied from outside the map in schema 49.
+    save.schemaVersion = 49;
+    delete save.game.facilities.find((f: { id: number }) => f.id === dam.id)
+      .tileId;
+    expect(parseSave(save) === null).toBe(true);
+  },
+);
+
 it("releases a mapped Hydro site after cancellation or sale of the commissioned dam", () => {
   const starting = createGame({ scenarioId: 100, seed: 931 });
   currentTick(starting)!.cash = 1e12;
