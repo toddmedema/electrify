@@ -111,7 +111,11 @@ describe("VictoryDialog", () => {
   });
   it("shows the completed campaign's leaderboard and personal best", () => {
     renderDialog({
-      victory: aVictory({ scenarioId: 117, scenarioName: "Legacy campaign" }),
+      victory: aVictory({
+        scenarioId: 117,
+        scoreVersion: 4,
+        scenarioName: "Legacy campaign",
+      }),
     });
     expect(
       screen.getByRole("region", { name: "Result leaderboard" }),
