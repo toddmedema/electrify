@@ -514,6 +514,8 @@ export default function ProjectBuild({
                 Cancel
               </Button>
               <Button
+                className="projectPaymentButton"
+                disableRipple
                 variant={loanLeads ? "outlined" : "contained"}
                 data-dialog-primary
                 disabled={!!progress || payment.cash.remaining < 0}
@@ -523,10 +525,14 @@ export default function ProjectBuild({
                 onClick={() => void confirm(false)}
                 startIcon={<ConceptIcon concept="money" fontSize="small" />}
               >
-                {startingGrid ? "Build now" : "Cash"}
+                <span className="projectPaymentLabel">
+                  {startingGrid ? "Build now" : "Cash"}
+                </span>
               </Button>
               {!startingGrid && (
                 <Button
+                  className="projectPaymentButton"
+                  disableRipple
                   variant={loanLeads ? "contained" : "outlined"}
                   data-dialog-primary
                   disabled={!!progress || payment.loan.remaining < 0}
@@ -537,7 +543,7 @@ export default function ProjectBuild({
                     <ConceptIcon concept="finances" fontSize="small" />
                   }
                 >
-                  Loan
+                  <span className="projectPaymentLabel">Loan</span>
                 </Button>
               )}
             </div>

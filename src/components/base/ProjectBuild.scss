@@ -111,6 +111,24 @@
   button {
     min-height: 44px;
   }
+  .projectPaymentButton:not(:disabled) {
+    box-shadow:
+      inset 0 1px 0 rgb(255 255 255 / 24%),
+      0 2px 0 rgb(0 0 0 / 35%);
+
+    &:active {
+      box-shadow:
+        inset 0 2px 0 rgb(0 0 0 / 40%),
+        inset 0 -1px 0 rgb(255 255 255 / 18%);
+
+      @media (prefers-reduced-motion: no-preference) {
+        > .MuiButton-startIcon,
+        > .projectPaymentLabel {
+          transform: translateY(2px);
+        }
+      }
+    }
+  }
   [role="status"] {
     flex-basis: 100%;
     font-size: 13px;
