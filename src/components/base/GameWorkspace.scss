@@ -351,6 +351,11 @@ html:has(
 // The dock floats on every screen; on a short or narrow screen only the stage around it gives
 // way.
 .gameWorkspace[data-compact-dock="true"] {
+  // Tool sheets already stop above the dock, so their contents don't reserve that room again.
+  .gameStage .gameToolBody {
+    --game-dock-clearance: 12px;
+  }
+
   // Enlarged status rows can otherwise push an open panel underneath the dock.
   &:has(> .gameStage:not([data-panel-count="0"])) {
     > #appbar {

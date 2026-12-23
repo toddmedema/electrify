@@ -1981,6 +1981,10 @@ for (const width of [360]) {
     expect(commitBox!.y + commitBox!.height).toBeLessThanOrEqual(
       dockBox!.y + 1,
     );
+    // The sheet already stops above the dock, so its footer must not reserve dock room again.
+    expect(
+      panel!.y + panel!.height - (commitBox!.y + commitBox!.height),
+    ).toBeLessThanOrEqual(24);
     expect(
       await commit.evaluate((element) => {
         const box = element.getBoundingClientRect();
