@@ -462,6 +462,7 @@ describe("submitHighscore", () => {
     const submission = { ...aSubmission(), scenarioId: 117 };
     await store.dispatch(submitHighscore(submission));
     expect(writesTo("scores")).toHaveLength(0);
+    expect(pendingSeasonScores("player-1")).toHaveLength(0);
     localStorage.setItem(
       "gated-score:player-1:" + id,
       JSON.stringify({
@@ -480,7 +481,24 @@ describe("submitHighscore", () => {
     await store.dispatch(loadProfile({ uid: "player-1" }));
     await new Promise((resolve) => setTimeout(resolve, 0));
     expect(writesTo("scores")).toHaveLength(1);
-    expect(writesTo("scores")[0][1]).toMatchObject(submission);
+    expect(writesTo("scores")[0][1]).toMatchObject({
+      ...submission,
+      appVersion: "1.0",
+    });
+    expect(mockOnSnapshot.mock.calls[0][0]).toEqual({
+      path: "scoreSeasons/municipal-utilities-v1",
+    });
+    expect(mockSetDoc).toHaveBeenCalledTimes(1);
+    expect(mockSetDoc).toHaveBeenCalledWith(
+      { path: "users/player-1" },
+      {
+        bests: {
+          "v3:117": expect.objectContaining({ score: 420, scoreVersion: 3 }),
+        },
+        updatedAt: "SERVER_TIMESTAMP",
+      },
+      { merge: true },
+    );
     expect(pendingSeasonScores("player-1")).toHaveLength(0);
     expect(store.getState().user.bests).toMatchObject({
       "v3:117": { score: 420, scoreVersion: 3 },
