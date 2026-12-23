@@ -66,17 +66,35 @@ test("construction payment bevel sinks on hold without buying #1129 @minimum-pho
     expect((await button.boundingBox())!.height).toBeGreaterThanOrEqual(44);
   }
   await expect(cash).toBeEnabled();
+  // The forecast arrives from a worker and moves the payment bar on desktop.
+  await expect(
+    project.getByRole("table", { name: /forecast · Cash purchase/ }),
+  ).toBeVisible();
   await cash.hover();
   const [cashBox, loanBox, cancelBox] = await Promise.all(
     [cash, loan, cancel].map((button) => button.boundingBox()),
   );
-  const readEdge = () =>
-    cash.evaluate((button) =>
+  const readEdge = (button = cash) =>
+    button.evaluate((element) =>
       [null, "::before", "::after"].map(
-        (layer) => getComputedStyle(button, layer).boxShadow,
+        (layer) => getComputedStyle(element, layer).boxShadow,
       ),
     );
+  const flat = ["none", "none", "none"];
+  // The label is a bare text node, so a range is needed to see the contents move
+  // inside a button whose own box stays put.
+  const readContent = () =>
+    cash.evaluate((button) => {
+      const texts = document.createTreeWalker(button, NodeFilter.SHOW_TEXT);
+      const label = document.createRange();
+      label.selectNodeContents(texts.nextNode()!);
+      return [button.querySelector("svg")!, label].map((part) => {
+        const { x, y } = part.getBoundingClientRect();
+        return { x, y };
+      });
+    });
   const restingEdge = await readEdge();
+  const restingContent = await readContent();
   await page.mouse.down();
   try {
     await expect
@@ -86,6 +104,13 @@ test("construction payment bevel sinks on hold without buying #1129 @minimum-pho
         timeout: 1500,
       })
       .not.toEqual(restingEdge);
+    expect((await readEdge()).join(), "The held edge casts inward").toContain(
+      "inset",
+    );
+    expect(await readContent(), "Reduced motion keeps contents still").toEqual(
+      restingContent,
+    );
+    await expect(cash.locator(".MuiTouchRipple-ripple:visible")).toHaveCount(0);
     await expect(cash).toBeEnabled();
     expect(await cash.boundingBox()).toEqual(cashBox);
     expect(await loan.boundingBox()).toEqual(loanBox);
@@ -99,6 +124,38 @@ test("construction payment bevel sinks on hold without buying #1129 @minimum-pho
   await expect(cash).toBeEnabled();
   await cash.hover();
   await expect.poll(readEdge).toEqual(restingEdge);
+
+  // A shallow edge lifts both payment actions at rest. Cancel stays flat.
+  expect(restingEdge, "Cash is raised at rest").not.toEqual(flat);
+  expect(await readEdge(loan), "Loan has a rim at rest").not.toEqual(flat);
+  expect(await readEdge(cancel), "Cancel stays flat").toEqual(flat);
+
+  // With motion allowed, only the icon and label sink while held.
+  await page.emulateMedia({ reducedMotion: "no-preference" });
+  await page.mouse.down();
+  try {
+    await expect
+      .poll(
+        async () =>
+          (await readContent()).map(({ y }, part) =>
+            Math.round(y - restingContent[part].y),
+          ),
+        { message: "Held icon and label sit 2px lower", timeout: 1500 },
+      )
+      .toEqual([2, 2]);
+    expect(await cash.boundingBox()).toEqual(cashBox);
+    await page.mouse.move(1, 1);
+  } finally {
+    await page.mouse.up();
+  }
+  await expect(project).toBeVisible();
+
+  // An unaffordable size disables payment, which leaves the button flat.
+  await project.getByRole("slider", { name: "Project capacity" }).press("End");
+  await expect(cash).toBeDisabled();
+  await expect
+    .poll(readEdge, { message: "A disabled Cash button stays flat" })
+    .toEqual(flat);
 });
 
 test("The End of an Era offers slow-start gas baseload", async ({ page }) => {
