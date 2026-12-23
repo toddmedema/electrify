@@ -1,5 +1,5 @@
 import { competitiveBest } from "../helpers/CompetitiveBests";
-import { pendingValleyScores } from "../helpers/ValleyScores";
+import { pendingSeasonScores } from "../helpers/SeasonScores";
 import { invalidateLeaderboards, loadLeaderboard } from "../Leaderboard";
 import { configureStore } from "@reduxjs/toolkit";
 import userReducer, {
@@ -79,10 +79,10 @@ function makeStore(user: UserType = {}) {
 function aSubmission(score = 420) {
   return {
     score,
-    scoreVersion: 2,
+    scoreVersion: 3,
     outcome: "completed" as const,
     scoreBreakdown: { service: 400, financial: 20, environmental: 0 },
-    scenarioId: 101,
+    scenarioId: 111,
     difficulty: "Employee" as const,
   };
 }
@@ -118,9 +118,16 @@ beforeEach(() => {
 
 describe("scenario score versions", () => {
   const archived = { scoreVersion: 2, score: 9900, difficulty: "CEO", date: 1 };
-  it.each([108, 111, 116])(
+  it.each([
+    [101, 3],
+    [108, 4],
+    [111, 3],
+    [116, 3],
+    [117, 3],
+    [126, 3],
+  ])(
     "starts a new best on %i without changing historical keys",
-    async (scenarioId) => {
+    async (scenarioId, scoreVersion) => {
       const bests = {
         "101": archived,
         "v2:101": archived,
@@ -128,22 +135,22 @@ describe("scenario score versions", () => {
       };
       const store = makeStore({ ...SIGNED_IN, bests });
       await store.dispatch(
-        submitHighscore({ ...aSubmission(), scenarioId, scoreVersion: 3 }),
+        submitHighscore({ ...aSubmission(), scenarioId, scoreVersion }),
       );
       expect(writesTo("scores")[0][1]).toMatchObject({
         scenarioId,
-        scoreVersion: 3,
+        scoreVersion,
         outcome: "completed",
       });
-      const key = "v3:" + scenarioId;
-      const current = expect.objectContaining({ scoreVersion: 3, score: 420 });
+      const key = "v" + scoreVersion + ":" + scenarioId;
+      const current = expect.objectContaining({ scoreVersion, score: 420 });
       expect(mockSetDoc).toHaveBeenCalledWith(
         { path: "users/player-1" },
         { bests: { [key]: current }, updatedAt: "SERVER_TIMESTAMP" },
         { merge: true },
       );
       await store.dispatch(
-        submitHighscore({ ...aSubmission(300), scenarioId, scoreVersion: 3 }),
+        submitHighscore({ ...aSubmission(300), scenarioId, scoreVersion }),
       );
       expect(mockSetDoc).toHaveBeenCalledTimes(1);
       expect(store.getState().user.bests).toEqual({ ...bests, [key]: current });
@@ -158,6 +165,7 @@ describe("scenario score versions", () => {
   ])(
     "keeps scenario %i's higher archived best when a delayed profile reports %i",
     async (scenarioId, score, expected) => {
+      const scoreVersion = scenarioId === 108 ? 4 : 3;
       const key = "v2:" + scenarioId;
       const store = makeStore({
         ...SIGNED_IN,
@@ -171,7 +179,7 @@ describe("scenario score versions", () => {
       );
       const pending = store.dispatch(loadProfile({ uid: SIGNED_IN.uid! }));
       await store.dispatch(
-        submitHighscore({ ...aSubmission(), scenarioId, scoreVersion: 3 }),
+        submitHighscore({ ...aSubmission(), scenarioId, scoreVersion }),
       );
       finish({
         exists: () => true,
@@ -184,8 +192,8 @@ describe("scenario score versions", () => {
         local: archived,
         remote: archived,
         [key]: { ...archived, score: expected },
-        ["v3:" + scenarioId]: expect.objectContaining({
-          scoreVersion: 3,
+        ["v" + scoreVersion + ":" + scenarioId]: expect.objectContaining({
+          scoreVersion,
           score: 420,
         }),
       });
@@ -194,12 +202,12 @@ describe("scenario score versions", () => {
   );
   it("only restores canonical current Steam bests", () => {
     const store = makeStore({ ...SIGNED_IN, bests: { "v2:108": archived } });
-    const best = { ...archived, scoreVersion: 3, score: 400 };
+    const best = { ...archived, scoreVersion: 4, score: 400 };
     store.dispatch(
       restoreCompetitiveBests({
         uid: SIGNED_IN.uid!,
         bests: {
-          "v3:108": best,
+          "v4:108": best,
           "v3:101": best,
           "v3:111": archived,
           "v2:111": archived,
@@ -210,13 +218,13 @@ describe("scenario score versions", () => {
     );
     expect(store.getState().user.bests).toEqual({
       "v2:108": archived,
-      "v3:108": best,
+      "v4:108": best,
     });
   });
 
   it.each([
-    [101, 2],
-    [108, 3],
+    [101, 3],
+    [108, 4],
   ])(
     "merges a late profile with a new best on %i",
     async (scenarioId, scoreVersion) => {
@@ -249,10 +257,7 @@ describe("scenario score versions", () => {
     },
   );
 
-  it.each([
-    [101, 2],
-    [108, 3],
-  ])(
+  it.each([[111, 3]])(
     "does not mirror a lower score after a higher best loads on %i",
     async (scenarioId, scoreVersion) => {
       const key = "v" + scoreVersion + ":" + scenarioId;
@@ -296,7 +301,7 @@ describe("submitHighscore", () => {
         640,
       );
       expect(
-        pendingValleyScores("player-1").map((r) => r.submission.score),
+        pendingSeasonScores("player-1").map((r) => r.submission.score),
       ).toContain(score);
     }
     expect(mockSetDoc).not.toHaveBeenCalled();
@@ -328,7 +333,7 @@ describe("submitHighscore", () => {
     fail();
     await pending;
     expect(competitiveBest(store.getState().user.bests, 116)).toBeUndefined();
-    expect(pendingValleyScores("player-1")).toHaveLength(1);
+    expect(pendingSeasonScores("player-1")).toHaveLength(1);
   });
 
   it("keeps a higher Valley best committed by another tab while publication was pending", async () => {
@@ -400,6 +405,57 @@ describe("submitHighscore", () => {
     expect(mockTransaction).toHaveBeenCalledTimes(3);
     expect(writesTo("scores")).toHaveLength(1);
   });
+  it.each([
+    [115, 3],
+    [108, 4],
+  ])(
+    "queues municipal scenario %i until the release is open, preserving archived bests",
+    async (scenarioId, scoreVersion) => {
+      const previous = {
+        score: 9999,
+        scoreVersion: scoreVersion - 1,
+        difficulty: "CEO",
+        date: 1,
+      };
+      const historicalKey = "v" + previous.scoreVersion + ":" + scenarioId;
+      const currentKey = "v" + scoreVersion + ":" + scenarioId;
+      const store = makeStore({
+        ...SIGNED_IN,
+        bests: { [historicalKey]: previous },
+      });
+      mockOnSnapshot.mockReturnValueOnce(jest.fn());
+      void store.dispatch(
+        submitHighscore({ ...aSubmission(), scenarioId, scoreVersion }),
+      );
+      const [marker, notify] = mockOnSnapshot.mock.calls[0];
+      expect(marker.path).toBe("scoreSeasons/municipal-utilities-v1");
+      notify({ exists: () => false });
+      expect(writesTo("scores")).toHaveLength(0);
+      expect(pendingSeasonScores("player-1")).toHaveLength(1);
+      expect(pendingSeasonScores("other")).toHaveLength(0);
+      records.set("users/player-1", { bests: { [historicalKey]: previous } });
+      const next = makeStore({
+        ...SIGNED_IN,
+        bests: { [historicalKey]: previous },
+      });
+      mockGetDoc.mockResolvedValueOnce({
+        exists: () => true,
+        data: () => ({ bests: { [historicalKey]: previous } }),
+      });
+      await next.dispatch(loadProfile({ uid: "player-1" }));
+      await new Promise((resolve) => setTimeout(resolve, 0));
+      expect(writesTo("scores")).toHaveLength(1);
+      expect(writesTo("scores")[0][1]).toMatchObject({
+        scenarioId,
+        scoreVersion,
+      });
+      expect(next.getState().user.bests).toMatchObject({
+        [historicalKey]: previous,
+        [currentKey]: { scoreVersion, score: 420 },
+      });
+      expect(pendingSeasonScores("player-1")).toHaveLength(0);
+    },
+  );
   it("holds a Valley score until publication and then posts it once as v3", async () => {
     const store = makeStore(SIGNED_IN);
     const unsubscribe = jest.fn();
@@ -423,26 +479,36 @@ describe("submitHighscore", () => {
       uid: SIGNED_IN.uid,
     });
   });
-  it.each([108, 116])(
+  it.each([
+    [101, 2, 3],
+    [108, 3, 4],
+    [116, 2, 3],
+  ])(
     "does not move a previous season's result onto the active board for %i",
-    async (scenarioId) => {
+    async (scenarioId, oldVersion, currentVersion) => {
       const store = makeStore(SIGNED_IN);
-      const previous = { ...aSubmission(), scenarioId, scoreVersion: 2 };
+      const previous = {
+        ...aSubmission(),
+        scenarioId,
+        scoreVersion: oldVersion,
+      };
       await store.dispatch(submitHighscore(previous));
       expect(writesTo("scores")).toHaveLength(0);
-      expect(store.getState().user.bests?.["v3:" + scenarioId]).toBeUndefined();
+      expect(
+        store.getState().user.bests?.["v" + currentVersion + ":" + scenarioId],
+      ).toBeUndefined();
     },
   );
 
   it("merges delayed Steam hydration without replacing a newer personal best or legacy records", () => {
     const legacy = { score: 9999, difficulty: "CEO", date: 1 };
-    const higher = { scoreVersion: 2, score: 900, difficulty: "CEO", date: 2 };
+    const higher = { scoreVersion: 3, score: 900, difficulty: "CEO", date: 2 };
     const store = makeStore({
       ...SIGNED_IN,
-      bests: { "101": legacy, "v2:101": higher },
+      bests: { "101": legacy, "v3:101": higher },
     });
     const restored = {
-      scoreVersion: 2,
+      scoreVersion: 3,
       score: 800,
       difficulty: "Employee",
       date: 1,
@@ -450,12 +516,12 @@ describe("submitHighscore", () => {
     store.dispatch(
       restoreCompetitiveBests({
         uid: SIGNED_IN.uid!,
-        bests: { "v2:101": restored },
+        bests: { "v3:101": restored },
       }),
     );
     expect(store.getState().user.bests).toEqual({
       "101": legacy,
-      "v2:101": higher,
+      "v3:101": higher,
     });
     store.dispatch(
       restoreCompetitiveBests({
@@ -481,9 +547,9 @@ describe("submitHighscore", () => {
     const store = makeStore({ ...SIGNED_IN, bests: { "101": legacy } });
     await store.dispatch(submitHighscore(aSubmission()));
     expect(store.getState().user.bests?.["101"]).toEqual(legacy);
-    expect(store.getState().user.bests?.["v2:101"]?.score).toBe(420);
+    expect(store.getState().user.bests?.["v3:111"]?.score).toBe(420);
     expect(writesTo("scores")[0][1]).toMatchObject({
-      scoreVersion: 2,
+      scoreVersion: 3,
       outcome: "completed",
     });
   });
@@ -520,28 +586,28 @@ describe("submitHighscore", () => {
     const store = makeStore(SIGNED_IN);
     await store.dispatch(submitHighscore(aSubmission(640)));
 
-    expect(store.getState().user.bests?.["v2:101"].score).toBe(640);
+    expect(store.getState().user.bests?.["v3:111"].score).toBe(640);
     // Mirrored onto the profile document too, so it survives a new browser
     const [ref, data] = mockSetDoc.mock.calls[0];
     expect(ref.path).toBe("users/player-1");
-    expect(data.bests["v2:101"].score).toBe(640);
-    expect(data.bests["v2:101"].appVersion).toBe("26sept26-1507");
+    expect(data.bests["v3:111"].score).toBe(640);
+    expect(data.bests["v3:111"].appVersion).toBe("26sept26-1507");
   });
 
   it("replaces the personal best only when the run beat it", async () => {
     const store = makeStore({
       ...SIGNED_IN,
       bests: {
-        "v2:101": { scoreVersion: 2, score: 640, difficulty: "VP", date: 1 },
+        "v3:111": { scoreVersion: 3, score: 640, difficulty: "VP", date: 1 },
       },
     });
 
     await store.dispatch(submitHighscore(aSubmission(500)));
-    expect(store.getState().user.bests?.["v2:101"].score).toBe(640);
+    expect(store.getState().user.bests?.["v3:111"].score).toBe(640);
     expect(mockSetDoc).not.toHaveBeenCalled();
 
     await store.dispatch(submitHighscore(aSubmission(812)));
-    expect(store.getState().user.bests?.["v2:101"]).toEqual(
+    expect(store.getState().user.bests?.["v3:111"]).toEqual(
       expect.objectContaining({ score: 812, difficulty: "Employee" }),
     );
   });
@@ -554,7 +620,7 @@ describe("submitHighscore", () => {
     });
     await store.dispatch(submitHighscore(aSubmission()));
     expect(store.getState().user.bests?.["102"].score).toBe(900);
-    expect(store.getState().user.bests?.["v2:101"].score).toBe(420);
+    expect(store.getState().user.bests?.["v3:111"].score).toBe(420);
   });
 });
 
@@ -725,8 +791,8 @@ describe("logout", () => {
 
 describe("fetchGlobalRank", () => {
   it.each([
-    [101, 2],
-    [108, 3],
+    [101, 3],
+    [108, 4],
     [111, 3],
   ])(
     "counts only better runs in the active version for %i",

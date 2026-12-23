@@ -95,9 +95,9 @@ it.each([
 );
 
 it.each([
-  [108, 3],
+  [108, 4],
   [111, 3],
-  [101, 2],
+  [101, 3],
 ])(
   "uses the same completed board for scenario %i, its player rows and its rank",
   async (scenarioId, scoreVersion) => {

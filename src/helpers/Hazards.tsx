@@ -1,4 +1,4 @@
-import { assetSeller, utilityMarketFor } from "./UtilityMarket";
+import { assetSeller, acquisitionMarketFor } from "./UtilityMarket";
 import {
   ActiveWorldEventType,
   DateType,
@@ -211,7 +211,7 @@ export function replacementValue(
   // Seller equipment is quoted at the market opening, even for later acquisitions.
   const openingQuote =
     facility.startingAssetId &&
-    assetSeller(utilityMarketFor(game), facility.startingAssetId);
+    assetSeller(acquisitionMarketFor(game), facility.startingAssetId);
   let value = indexed(
     original,
     openingQuote ? 0 : Math.max(0, facility.minuteCreated || 0),

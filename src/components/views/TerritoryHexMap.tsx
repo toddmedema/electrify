@@ -66,7 +66,7 @@ import { hasVisibleEscapeOverlay } from "../base/VisibleEscapeOverlay";
 import { useGameWorkspaceLayout } from "../base/GameWorkspaceContext";
 import { useMoney } from "../base/CurrencyContext";
 import { getScenario } from "../../data/Scenarios";
-import { utilityMarketFor } from "../../helpers/UtilityMarket";
+import { acquisitionMarketFor } from "../../helpers/UtilityMarket";
 import {
   HEX_WIDTH,
   HEX_HEIGHT,
@@ -83,6 +83,7 @@ import {
 import {
   TERRITORY_OWNER_PALETTE,
   territoryTileLabel,
+  compactTownLabels,
   territoryOwnerColor,
   territoryPeerColors,
 } from "../base/TerritoryMapLayout";
@@ -455,9 +456,13 @@ export default function TerritoryHexMap({
     scenarioId,
     customScenario,
     utilityLogo,
+    municipalUtilities,
+    startingDemandScale,
+    demandShapeExponent,
+    campaign,
     date: { year },
   } = game;
-  const market = utilityMarketFor(game);
+  const market = acquisitionMarketFor(game);
   const compactLesson = !!getScenario(scenarioId, customScenario)?.guidedMap;
   const seat = game.multiplayer?.seat;
   const utilityLogos = game.multiplayer?.utilityLogos;
@@ -467,14 +472,21 @@ export default function TerritoryHexMap({
   );
   const cityGrowth = React.useMemo(() => {
     const growth = new Map<TerritoryId, readonly CityGrowthSector[]>();
+    const profileGame = {
+      seed,
+      startingYear,
+      location,
+      scenarioId,
+      customScenario,
+      municipalUtilities,
+      startingDemandScale,
+      demandShapeExponent,
+      campaign,
+    };
     // Only a market names its cities' own demand profiles.
     for (const { tile, utilityId } of topology) {
       if (!utilityId) continue;
-      const sectors = cityGrowthAt(
-        { seed, startingYear, location, scenarioId, customScenario },
-        year,
-        utilityId,
-      );
+      const sectors = cityGrowthAt(profileGame, year, utilityId);
       if (sectors.length) growth.set(tile.territoryId, sectors);
     }
     return growth;
@@ -485,6 +497,10 @@ export default function TerritoryHexMap({
     location,
     scenarioId,
     customScenario,
+    municipalUtilities,
+    startingDemandScale,
+    demandShapeExponent,
+    campaign,
     year,
   ]);
   const byKey = React.useMemo(
@@ -616,6 +632,10 @@ export default function TerritoryHexMap({
     tiles,
     initialTile: (selected ? byKey.get(selected)?.tile : undefined) ?? homeTile,
   });
+  const compactLabels = React.useMemo(
+    () => compactTownLabels(topology, scale, activeSelected),
+    [topology, scale, activeSelected],
+  );
   const worldWidth = size.width / scale;
   const worldHeight = size.height / scale;
   const focusAfterNavigation = React.useRef<TerritoryMapTileKey>();
@@ -2078,9 +2098,10 @@ export default function TerritoryHexMap({
               tile.city?.name ?? (tile.city && citySizeLabel(tile.city.size));
             const projectSite = projectSites?.get(key);
             const showName = showCityLabels && !!cityLabel;
-            const cityLogo = showName
-              ? branding.forOwner(view.ownerKey)
-              : undefined;
+            const cityLogo =
+              showName && !view.utilityId?.startsWith("mun-")
+                ? branding.forOwner(view.ownerKey)
+                : undefined;
             const cityLogoColor =
               view.ownerKey === "you" || view.ownerKey?.startsWith("peer:")
                 ? ownerPalette[color(view.ownerKey).slice(4, -1)]
@@ -2149,6 +2170,9 @@ export default function TerritoryHexMap({
                 key={key}
                 type="button"
                 data-map-target={key}
+                data-town-marker={
+                  (showName && compactLabels.has(tile.id)) || undefined
+                }
                 data-fleet-highlight={key === highlightedKey || undefined}
                 data-map-facility={view.facility?.name}
                 data-map-construction={

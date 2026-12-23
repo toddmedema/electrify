@@ -9,7 +9,7 @@ import PowerAgreements from "../base/PowerAgreements";
 import {
   assetSeller,
   hasUtilityMarket,
-  utilityMarketFor,
+  acquisitionMarketFor,
 } from "../../helpers/UtilityMarket";
 import { isFirstTutorialGame } from "../../data/Scenarios";
 import {
@@ -233,7 +233,7 @@ function FacilityListItem(props: FacilityListItemProps): React.JSX.Element {
   const underConstruction = facility.yearsToBuildLeft > 0;
   // Names the company an acquired plant came from.
   const sellerName = assetSeller(
-    utilityMarketFor(game),
+    acquisitionMarketFor(game),
     facility.startingAssetId,
   )?.name;
   const waitingForGrid = facility.yearsToBuildLeft === AWAITING_TILE_CONNECTION;

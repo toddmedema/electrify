@@ -75,7 +75,7 @@ describe("ending a scenario from inside the reducer", () => {
         location: fixture.location,
       }),
     );
-    expect(fresh.scoreVersionAtStart).toBe(3);
+    expect(fresh.scoreVersionAtStart).toBe(4);
     const resumed = live(fresh, resume({ ...fresh, scoreVersionAtStart: 2 }));
     expect(resumed.scoreVersionAtStart).toBe(2);
     expect(live(resumed, start(101)).scoreVersionAtStart).toBeUndefined();
@@ -83,11 +83,16 @@ describe("ending a scenario from inside the reducer", () => {
 
   it.each([
     [108, 2, 2, false],
-    [108, 3, 3, true],
-    [108, undefined, 3, true],
-    [108, 4, undefined, false],
-    [101, 3, undefined, false],
-    [101, 2, 2, true],
+    [108, 3, 3, false],
+    [108, undefined, 3, false],
+    [108, 4, 4, true],
+    [108, 5, undefined, false],
+    [101, 3, 3, true],
+    [101, 2, 2, false],
+    [101, 4, undefined, false],
+    [115, undefined, 2, false],
+    [115, 3, 3, true],
+    [111, 3, 3, true],
     [116, undefined, 2, false],
     [116, 2, 2, false],
     [116, 3, 3, true],
@@ -243,6 +248,8 @@ describe("ending a scenario from inside the reducer", () => {
         difficulty: "Intern",
         initialBuild: { name: "Natural Gas CC", peakW: 500e6, financed: true },
       });
+      // This fixture represents a fresh ranked start, not an unstamped historical save.
+      state.scoreVersionAtStart = 3;
       while (state.date.monthsElapsed < duration - 1) tickState(state);
       const raw = JSON.parse(JSON.stringify(serializeSave(state)));
       if (upgrade === "changed-rules")

@@ -1,6 +1,6 @@
 import { cityProfile, type CityProfile } from "./CityProfiles";
 import type { GameType, UtilityEnergySharesType } from "../Types";
-import { utilityMarketFor } from "./UtilityMarket";
+import { acquisitionMarketFor, utilityMarketFor } from "./UtilityMarket";
 
 export interface CombinedUtilityDemandProfile {
   demandScale: number;
@@ -19,7 +19,8 @@ export function ownedUtilityProfiles(
   game: DemandGame,
   minute = Infinity,
 ): CityProfile[] {
-  const market = utilityMarketFor(game);
+  if (!game.utilityExpansion && !utilityMarketFor(game)) return [];
+  const market = acquisitionMarketFor(game);
   if (!market) return [];
   const owned = new Set(
     game.utilityExpansion?.acquisitions

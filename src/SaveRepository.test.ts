@@ -232,9 +232,9 @@ describe("SaveRepository", () => {
   });
 
   it.each([
-    [108, 3],
+    [108, 4],
     [111, 3],
-    [101, 2],
+    [101, 3],
   ])(
     "keeps scenario %i's score identity through a completed save",
     async (scenarioId, scoreVersion) => {
@@ -243,6 +243,7 @@ describe("SaveRepository", () => {
         difficulty: "Employee",
         seed: 12345,
       });
+      game.scoreVersionAtStart = scoreVersion;
       const victory = scoredMonthEnd(game, {
         outcome: "completed",
         atTerm: true,

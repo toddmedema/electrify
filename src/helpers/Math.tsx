@@ -54,6 +54,7 @@ const UNIFORM_STREAM = {
   cityMix: 12,
   sellerGeneratorAge: 13,
   utilityLogos: 14,
+  municipalFleet: 15,
 } as const;
 
 const NORMAL_STREAM = {

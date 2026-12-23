@@ -508,11 +508,10 @@ test.describe("nighttime city lighting", () => {
       cameraY: camera.y,
       scale: camera.scale,
     };
-    const home = regionalMapViews(game).find(
-      ({ owned, tile }) => owned && tile.city,
-    )!.tile;
+    const views = regionalMapViews(game);
+    const home = views.find(({ owned, tile }) => owned && tile.city)!.tile;
     // The nearest competitor town keeps its own lights, whatever the home city's service.
-    const rival = regionalMapViews(game)
+    const rival = views
       .filter(
         ({ owned, tile, acquisitionId }) =>
           !owned && tile.city && acquisitionId,

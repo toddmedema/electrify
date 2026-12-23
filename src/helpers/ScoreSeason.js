@@ -4,8 +4,40 @@ const {
 
 // The frozen ScoreVersion module describes the pre-cutover boards. New seasons
 // are selected only by ranking code, outside the shared simulation runtime.
-// Across the Valley opens with McNeil biomass instead of combined-cycle gas.
-const newerSeasons = { 116: 3 };
+// Municipal acquisition changes the competitive options on new solo regional
+// boards. The authored Valley season remains separate from this release.
+const municipalSeasons = {
+  100: 3,
+  101: 3,
+  102: 3,
+  103: 3,
+  104: 3,
+  105: 3,
+  106: 3,
+  107: 3,
+  108: 4,
+  110: 3,
+  113: 3,
+  114: 3,
+  115: 3,
+  117: 3,
+  126: 3,
+};
+const newerSeasons = { 116: 3, ...municipalSeasons };
+
+// Immutable release gates are separate from the per-scenario board identity.
+const municipalMarker = "municipal-utilities-v1";
+function scoreSeasonReleaseMarker(scenarioId, version) {
+  if (scenarioId === 116 && version === 3) return "116-v3";
+  if (
+    Object.hasOwn(municipalSeasons, scenarioId) &&
+    municipalSeasons[scenarioId] === version
+  )
+    return municipalMarker;
+}
+function scoreSeasonReleaseMarkers() {
+  return ["116-v3", municipalMarker];
+}
 
 function scoreVersionForScenario(scenarioId) {
   return newerSeasons[scenarioId] ?? initialScoreVersionForScenario(scenarioId);
@@ -34,4 +66,6 @@ module.exports = {
   scoreVersionForScenario,
   isSupportedScoreVersion,
   scoreVersionFromStart,
+  scoreSeasonReleaseMarker,
+  scoreSeasonReleaseMarkers,
 };
