@@ -130,6 +130,37 @@ describe("edited retrofit receipts", () => {
     return receipt;
   };
 
+  it("rejects a current refund backed only by a future charge", () => {
+    const save = exported(canceled);
+    expect(parseSave(save)).not.toBeNull();
+    const [charge, refund] = receipts(save);
+    expect(refund.startsMinute).toBe(save.game.date.minute);
+    const minute = save.game.date.minute + TICK_MINUTES;
+    const key = `retrofit:${facilityId}:coldWeatherPackage:${minute}`;
+    Object.assign(charge, {
+      key,
+      definitionId: key,
+      startsMinute: minute,
+      endsMinute: minute,
+    });
+    expect(parseSave(save) === null).toBe(true);
+  });
+
+  it("rejects a current cancellation copied onto an unpaid company", () => {
+    const unpaid = exported(later(game));
+    const paid = exported(canceled);
+    expect(parseSave(unpaid)).not.toBeNull();
+    expect(parseSave(paid)).not.toBeNull();
+    expect(unpaid.game.date.minute).toBe(paid.game.date.minute);
+    expect(receipts(unpaid)).toHaveLength(0);
+    const pair = receipts(paid);
+    expect(pair).toHaveLength(2);
+    expect(pair[0].startsMinute).toBeLessThan(pair[1].startsMinute);
+    expect(pair[1].startsMinute).toBe(unpaid.game.date.minute);
+    unpaid.game.worldEvents.occurrences.push(...cloneDeep(pair));
+    expect(parseSave(unpaid) === null).toBe(true);
+  });
+
   it.each<[string, () => GameType, (save: Save) => void]>([
     [
       "a charge flipped into income",
