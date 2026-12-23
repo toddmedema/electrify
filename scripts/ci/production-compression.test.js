@@ -110,7 +110,7 @@ for (const profile of [false, true]) {
   });
 }
 
-test("production Hydro data retains every gameplay field and skips per-site research", () => {
+test("production Hydro data retains every gameplay field and skips site and inventory research", () => {
   const config = productionCompression(createConfig("production"));
   const file = require.resolve("../../src/data/HydroSiteCatalogue.json");
   const rule = config.module.rules.find(({ test }) => test?.test(file));
@@ -119,10 +119,27 @@ test("production Hydro data retains every gameplay field and skips per-site rese
     rule.test.test(file.replace("HydroSiteCatalogue", "RegionalTerrain")),
     false,
   );
-  const catalogue = require(file);
+  const catalogue = structuredClone(require(file));
+  // A new inventory field must ship unless explicitly identified as research.
+  Object.values(catalogue.inventories)[0].futureGameplayField = {
+    capacity: 42,
+  };
   const shipped = rule.parser.parse(JSON.stringify(catalogue));
+  const inventories = {};
+  for (const [id, { researchDisposition, ...gameplay }] of Object.entries(
+    catalogue.inventories,
+  )) {
+    assert.ok(researchDisposition.length > 50, id);
+    assert.equal(
+      Object.hasOwn(shipped.inventories[id], "researchDisposition"),
+      false,
+      id,
+    );
+    inventories[id] = gameplay;
+  }
   assert.deepEqual(shipped, {
     ...catalogue,
+    inventories,
     sites: catalogue.sites.map(({ id, name, maxPeakW, lat, lon }) => ({
       id,
       name,
