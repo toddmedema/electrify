@@ -1673,17 +1673,17 @@ export function validRegionalPlacements(
   // project keeps its build index even if a save backdates commissioning.
   if (
     namedSiting &&
-    game.facilities.some(
-      (facility) =>
-        isConventionalHydro(facility) &&
-        facility.tileId === undefined &&
-        (!operatingAtOpening(game.startingMonth, facility) ||
-          facility.yearsToBuildLeft !== 0 ||
-          facility.costIndexAtBuild !== undefined ||
-          (facility.minuteCreated !==
-            scenarioOpeningMinute(game.startingMonth) &&
-            !inheritedUtilityDamSite(game, facility.hydroSiteId ?? ""))),
-    )
+    game.facilities.some((facility) => {
+      if (!isConventionalHydro(facility)) return false;
+      if (!operatingAtOpening(game.startingMonth, facility))
+        return facility.tileId === undefined;
+      return (
+        facility.yearsToBuildLeft !== 0 ||
+        facility.costIndexAtBuild !== undefined ||
+        (facility.minuteCreated !== scenarioOpeningMinute(game.startingMonth) &&
+          !inheritedUtilityDamSite(game, facility.hydroSiteId ?? ""))
+      );
+    })
   )
     return false;
   const placements = game.facilities.filter(

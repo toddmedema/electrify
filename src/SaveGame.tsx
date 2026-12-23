@@ -378,6 +378,8 @@ export function parseSave(
   }
   const inheritedScenario = getScenario(game.scenarioId, game.customScenario);
   const upgradeContext = {
+    location: game.location,
+    municipalUtilities: game.municipalUtilities,
     date: game.date,
     seed: game.seed,
     startingYear: game.startingYear,

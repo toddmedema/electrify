@@ -529,21 +529,42 @@ test("a Los Angeles City site keeps the land charge out of the project summary",
     .innerText();
   await expect(page.locator(".buildPayment")).toHaveCount(0);
   await page.emulateMedia({ reducedMotion: "no-preference" });
+  // A busy runner may return from press after the payment has disappeared.
+  const captured = await page.evaluateHandle(() => {
+    let sample: {
+      text: string | null;
+      duration: unknown;
+      end: unknown;
+    } | null = null;
+    const capture = (event: AnimationEvent) => {
+      const target = event.target;
+      if (!(target instanceof Element) || !target.matches(".buildPayment"))
+        return;
+      document.removeEventListener("animationstart", capture);
+      const effect = target.getAnimations()[0]?.effect;
+      if (!(effect instanceof KeyframeEffect)) return;
+      const frames = effect.getKeyframes();
+      sample = {
+        text: target.textContent,
+        duration: effect.getTiming().duration,
+        end: frames[frames.length - 1].transform,
+      };
+    };
+    document.addEventListener("animationstart", capture);
+    return () => sample;
+  });
   await project
     .getByRole("button", { name: "Cash", exact: true })
     .press("Enter");
+  await expect
+    .poll(() => captured.evaluate((read) => read()))
+    .toEqual({
+      text: "−" + due,
+      duration: 1700,
+      end: "translateY(35px)",
+    });
+  await captured.dispose();
   const payment = page.locator(".buildPayment");
-  await expect(payment).toHaveText("−" + due);
-  const drop = await payment.evaluate((element) => {
-    const effect = element.getAnimations()[0]?.effect;
-    if (!(effect instanceof KeyframeEffect)) return null;
-    const frames = effect.getKeyframes();
-    return {
-      duration: effect.getTiming().duration,
-      end: frames[frames.length - 1].transform,
-    };
-  });
-  expect(drop).toEqual({ duration: 1700, end: "translateY(35px)" });
   await expect(payment).toHaveCount(0);
   await waitForSavedGame(
     page,
