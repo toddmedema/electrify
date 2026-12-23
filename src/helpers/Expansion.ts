@@ -1,11 +1,13 @@
 import { nextFacilityId } from "./FacilityIds";
 import {
+  hasCompanyAgreements,
   agreementUtilities,
   agreementBasePrice,
   agreementTermsAt,
   agreementDispatchComparator,
   compareAgreementDispatchPriority,
   agreementProductRate,
+  agreementPrice,
   utilityOwnedAt,
   inheritedConnection,
   agreementCorridorId,
@@ -36,7 +38,7 @@ import {
   marketCompetitor,
   marketUtility,
   networkAnnualOM,
-  utilityMarketFor,
+  legacyAgreementMarketFor,
   acquisitionMarketFor,
 } from "./UtilityMarket";
 import {
@@ -94,10 +96,10 @@ export function marketPriceIndex(
 }
 
 export function acquisitionTargetForCorridor(
-  game: Pick<GameType, "scenarioId" | "customScenario">,
+  game: Pick<GameType, "scenarioId" | "customScenario" | "regionalContracts">,
   corridorId: string,
 ) {
-  return utilityMarketFor(game)?.competitors.find(
+  return legacyAgreementMarketFor(game)?.competitors.find(
     (target) => target.tieCorridorId === corridorId,
   );
 }
@@ -644,11 +646,7 @@ export function agreementSupplyOffers(
   excludedAgreementId?: string,
   agreementMinute = now.minute,
 ) {
-  if (
-    !(game.utilityExpansion && utilityMarketFor(game)) &&
-    !(game.regionalContracts && game.transmission?.acceptedAgreements?.length)
-  )
-    return [];
+  if (!hasCompanyAgreements(game)) return [];
   const market = agreementMarketFor(game);
   if (!market) return [];
   let context: ReturnType<typeof intertieContextForGame> | undefined;
@@ -667,22 +665,24 @@ export function agreementSupplyOffers(
         )
         .map((source) => {
           const corridorId = agreementCorridorId(market, source.id, utilityId);
-          const physicalLine = source.product
+          const physicalLine = game.regionalContracts
             ? regionalContractLine(game, corridorId)
             : undefined;
-          const availableLine = source.product
-            ? (physicalLine ?? {
-                ...line,
-                corridorId,
-                capacityW: 0,
-                paused: true,
-              })
-            : {
-                ...line,
-                corridorId,
-                capacityW:
-                  marketUtility(market, utilityId)?.sourceInterfaceW ?? 0,
-              };
+          const availableLine =
+            physicalLine ??
+            (source.product
+              ? {
+                  ...line,
+                  corridorId,
+                  capacityW: 0,
+                  paused: true,
+                }
+              : {
+                  ...line,
+                  corridorId,
+                  capacityW:
+                    marketUtility(market, utilityId)?.sourceInterfaceW ?? 0,
+                });
           const firm =
             !source.product || REGIONAL_CONTRACT_PRODUCTS[source.product].firm;
           const intertieContext = (context ??= intertieContextForGame(game));
@@ -703,16 +703,18 @@ export function agreementSupplyOffers(
                   now,
                 )
               : contractCapacityW;
-          const pricePerMWh = agreementProductRate(
-            game,
-            agreementBasePrice(game, source),
-            source.durationYears,
-            availableLine.corridorId,
-            source.product,
-            agreementMinute,
-            now,
-            now.minute,
-          );
+          const pricePerMWh = source.indexedPrice
+            ? agreementPrice(game, source.pricePerMWh, agreementMinute)
+            : agreementProductRate(
+                game,
+                agreementBasePrice(game, source),
+                source.durationYears,
+                availableLine.corridorId,
+                source.product,
+                agreementMinute,
+                now,
+                now.minute,
+              );
           return {
             id: source.id,
             termsVersion: source.termsVersion,
@@ -728,7 +730,7 @@ export function agreementSupplyOffers(
             emissionsKgPerMWh: source.emissionsKgPerMWh,
             offer: {
               ...limits,
-              lineId: `${game.multiplayer?.seat ?? "local"}:${source.product ? availableLine.id : `supplier:${availableLine.corridorId}`}`,
+              lineId: `${game.multiplayer?.seat ?? "local"}:${physicalLine ? availableLine.id : `supplier:${availableLine.corridorId}`}`,
               lineImportLimitW: transmissionRatingW(availableLine, now),
               importLimitW: Math.min(limits.importLimitW, capacityW),
               pricePerMWh,

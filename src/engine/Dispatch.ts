@@ -4,6 +4,7 @@ import { legacyMarketReferenceRate } from "../helpers/LegacyCampaign";
 import { incrementalGenerationCostPerMWh } from "../helpers/TradingRules";
 import { ownedUtilityConnection } from "../helpers/UtilityMarket";
 import {
+  hasCompanyAgreements,
   agreementIntervalMinutes,
   backupAgreement,
   agreementSaleOffers,
@@ -182,16 +183,10 @@ export function* supplyFacilitiesFinancesPhases(
   for (const facility of facilities)
     if (facilityPermanentlyShutdown(facility, now.minute))
       facility.paused = true;
-  const regionalAgreements = !!(
-    state.regionalContracts && state.transmission?.acceptedAgreements?.length
-  );
-  // Acquiring a municipal town and its plants does not itself establish a trade.
-  const authoredAgreements =
-    !!state.utilityExpansion && !state.municipalUtilities;
-  const hasAgreements = authoredAgreements || regionalAgreements;
+  const hasAgreements = hasCompanyAgreements(state);
   const noElapsed =
     (state.utilityExpansion ||
-      regionalAgreements ||
+      hasAgreements ||
       state.multiplayer?.buildingStartingGrid ||
       (isLegacyCampaignScenario(state.scenarioId) && !state.customScenario) ||
       state.transmission?.buyingRule === "SHORTAGES_AND_STORAGE") &&
@@ -359,8 +354,9 @@ export function* supplyFacilitiesFinancesPhases(
     entitlementCapacityW - priorAgreementCapacityW,
   );
   const agreementStorageDemandW =
-    authoredAgreements ||
-    (regionalAgreements && transmission.buyingRule === "SHORTAGES_AND_STORAGE")
+    hasAgreements &&
+    (!state.regionalContracts ||
+      transmission.buyingRule === "SHORTAGES_AND_STORAGE")
       ? [...chargeRequests.values()].reduce((sum, watts) => sum + watts, 0)
       : 0;
   let entitlementDeliveredW = Math.min(
@@ -1006,13 +1002,22 @@ export function* supplyFacilitiesFinancesPhases(
     0,
     Infinity,
   ).exportedW.reduce((sum, w) => sum + w, 0);
+  // Acquired supply can arrive on a separate supplier interface. Only reservations
+  // on this company's operating lines consume capacity available to the spot market.
+  const occupiedW = importReservations.reduce(
+    (total, { offer, watts }) =>
+      offers.some((line) => line.lineId === offer.lineId)
+        ? total + watts
+        : total,
+    0,
+  );
   const clearing = clearTransmissionMarket({
     // Contract/load arithmetic may leave a few ULPs at the served-load boundary.
     localSupplyW: hasAgreements
       ? supplyAtDemandBoundary(localSupplyW - agreementExportedW, now.demandW)
       : localSupplyW,
     demandW: now.demandW,
-    capacityW: Math.max(0, transmissionCapacity - entitlementDeliveredW),
+    capacityW: Math.max(0, transmissionCapacity - occupiedW),
     importLimitW: marketImportLimitW,
     exportLimitW: marketExportLimitW,
     buyingRule:
@@ -1181,7 +1186,7 @@ export function* supplyFacilitiesFinancesPhases(
     ...source.offer,
     importLimitW: source.capacityW - coveredReservations[index].watts,
   }));
-  const remainingImportHeadroomW = regionalAgreements
+  const remainingImportHeadroomW = hasAgreements
     ? allocateIntertieFlows(
         agreementHeadroomOffers.filter(
           (_offer, index) => entitlementOffers[index].firm,
@@ -1196,16 +1201,7 @@ export function* supplyFacilitiesFinancesPhases(
           })),
         ],
       ).importedW.reduce((sum, watts) => sum + watts, 0)
-    : !authoredAgreements
-      ? 0
-      : transmission.buyingRule === "NONE"
-        ? allocateIntertieFlows(
-            agreementHeadroomOffers,
-            Infinity,
-            0,
-            importReservations,
-          ).importedW.reduce((sum, watts) => sum + watts, 0)
-        : Math.max(0, marketImportLimitW - clearing.importedW);
+    : 0;
   now.availableSupplyW =
     supply + spareGenerationW + exportedW + remainingImportHeadroomW;
   // Surplus exports are interruptible under the game policy and can be redirected locally.

@@ -1154,6 +1154,11 @@ export interface ScenarioType {
   intertiesEnabled?: boolean;
   /** Pre-existing, debt-free operational connections using this scenario's access allocation. */
   startingInterties?: string[];
+  /** Existing purchases on an operating interface. Rates are in opening-year dollars. */
+  startingAgreements?: {
+    corridorId: string;
+    purchases: UtilityEntitlementType[];
+  };
   /** Frozen rights for inherited connections; absent snapshots retain their original access. */
   startingIntertieAccess?: FrozenStartingIntertieAccessType;
   // Pins the run's RNG so it plays out identically every time. Every authored scenario leaves
@@ -1211,6 +1216,10 @@ export interface UtilityEntitlementType {
   marketId?: string;
   emissionsKgPerMWh?: number;
   balancing?: boolean;
+  /** Honor the original rate with inflation only, without a new discount or spot cap. */
+  indexedPrice?: true;
+  /** Exclusive January expiry, independent of a partial reduction. */
+  endYear?: number;
   reductionYear?: number;
   reducedNominalW?: number;
 }

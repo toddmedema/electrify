@@ -10,6 +10,7 @@ import { agreementMarketFor } from "../../helpers/RegionalPowerContracts";
 import {
   assetSeller,
   hasUtilityMarket,
+  legacyAgreementMarketFor,
   acquisitionMarketFor,
 } from "../../helpers/UtilityMarket";
 import { isFirstTutorialGame } from "../../data/Scenarios";
@@ -1259,6 +1260,7 @@ export default class Facilities extends React.Component<Props, SelectionState> {
     const facilitiesCount = game.facilities.length;
     const utilityMarket = hasUtilityMarket(game);
     const powerContracts = !!agreementMarketFor(game);
+    const showInterties = !legacyAgreementMarketFor(game);
     const territorial = !!game.multiplayer?.territorial;
     const territoryView =
       this.props.territoryView ??
@@ -1329,7 +1331,7 @@ export default class Facilities extends React.Component<Props, SelectionState> {
           {!territorial && territoryView === "AGREEMENTS" && (
             <div className="scrollable territoryWorkspace" ref={this.tradeBody}>
               <div className="territoryAgreements">
-                {!utilityMarket &&
+                {showInterties &&
                   (intertiesAvailable ? (
                     <section>
                       <TradingControls
@@ -1349,7 +1351,7 @@ export default class Facilities extends React.Component<Props, SelectionState> {
                     </Typography>
                   ))}
                 {powerContracts && <PowerAgreements game={game} />}
-                {!utilityMarket && intertiesAvailable && (
+                {showInterties && intertiesAvailable && (
                   <TransmissionPanel
                     game={game}
                     projectsOnly
@@ -1500,16 +1502,14 @@ export default class Facilities extends React.Component<Props, SelectionState> {
                     Choose Build to add a generator or storage.
                   </Typography>
                 )}
-                {(utilityMarket ||
-                  !!game.transmission?.acceptedAgreements?.length) &&
-                  game.transmission && (
-                    <FleetAgreements
-                      game={game}
-                      sensors={this.dragSensors}
-                      onDragStart={this.startDispatchDrag}
-                      onDragEnd={this.finishAgreementDrag}
-                    />
-                  )}
+                {powerContracts && game.transmission && (
+                  <FleetAgreements
+                    game={game}
+                    sensors={this.dragSensors}
+                    onDragStart={this.startDispatchDrag}
+                    onDragEnd={this.finishAgreementDrag}
+                  />
+                )}
                 <TransitionGroup
                   component={null}
                   childFactory={(
@@ -1522,7 +1522,7 @@ export default class Facilities extends React.Component<Props, SelectionState> {
                     })
                   }
                 >
-                  {!utilityMarket &&
+                  {showInterties &&
                     intertiesAvailable &&
                     !!game.transmission?.lines.length && (
                       <RemovalCollapse

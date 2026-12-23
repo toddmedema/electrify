@@ -1,3 +1,4 @@
+import { createLegacyAgreementGame } from "../../testing/LegacyAgreementFixture";
 import { createGame } from "../../testing/Simulator";
 import { ActiveWorldEventType, AppStateType } from "../../Types";
 import { getDateFromMinute, MINUTES_PER_MONTH } from "../../helpers/DateTime";
@@ -288,7 +289,7 @@ test("announces inherited contract changes without routine-upkeep events and ref
 });
 
 test("refreshes replacement start and expiry announcements when an agreement is signed", () => {
-  const game = createGame({ scenarioId: 116, seed: 12345 });
+  const game = createLegacyAgreementGame({ scenarioId: 116, seed: 12345 });
   game.date = getDateFromMinute(156 * MINUTES_PER_MONTH, 2005);
   const upcoming = (value: GameType) =>
     selectUpcomingStoryEvents({ game: value } as AppStateType);
@@ -315,7 +316,7 @@ test("refreshes replacement start and expiry announcements when an agreement is 
     expect.objectContaining({
       label: "Expected Jan 2022",
       title: expect.stringContaining("Regional firm ends"),
-      message: "Your signed trade for up to 95MW will end.",
+      message: "Your signed agreement for up to 95MW will end.",
     }),
   ]);
   const started = {

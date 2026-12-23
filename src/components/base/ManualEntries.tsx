@@ -115,7 +115,7 @@ export const MANUAL_ENTRY = {
   PRICING: "Pricing",
   POWER_AND_ENERGY: "Power and energy",
   RESERVE_CAPACITY: "Reserve capacity",
-  AGREEMENTS: "Trade",
+  AGREEMENTS: "Agreements",
   ROUND_TRIP_EFFICIENCY: "Round-trip efficiency",
   SCORE: "Score",
   SYMBOLS: "Symbol guide",
@@ -127,7 +127,7 @@ export const MANUAL_ENTRY = {
 export const MANUAL_SECTION = {
   SUPPLY_DEMAND: "Supply & Demand",
   LOWEST_RESERVE: "Lowest reserve",
-  POWER_EXCHANGE: "Trade in Insights",
+  POWER_EXCHANGE: "Agreements in Insights",
   DEMAND_BY_USE: "Demand by use",
   SUPPLY_BY_FUEL: "Supply by Fuel",
   STORED_ENERGY: "Stored Energy",
@@ -1132,22 +1132,21 @@ export const MANUAL_ENTRIES: ManualEntryType[] = [
         <p>
           On the 3D map, open{" "}
           <GameNavigationLabel destination="AGREEMENTS">
-            Trade
+            Agreements
           </GameNavigationLabel>{" "}
-          to see <strong>Active</strong> trades and review{" "}
-          <strong>Offers</strong>. Across the Valley has offers to buy power or
-          sell surplus. In co-op, set buying and selling in Trade after
-          connecting to another player.
+          to see <strong>Active</strong> agreements and review{" "}
+          <strong>Offers</strong>. In co-op, set buying and selling in
+          Agreements after connecting to another player.
         </p>
         <p>
-          In <strong>Fleet</strong>, Trade shows current imports and exports and
-          how much power each trade is supplying. Drag a row higher to use that
-          supply first.
+          In <strong>Fleet</strong>, the Agreements section shows current
+          imports and exports and how much power each agreement supplies. Drag a
+          row higher to use that supply first.
         </p>
         <p>
           Where available, open{" "}
           <GameNavigationLabel destination="AGREEMENTS">
-            Trade
+            Agreements
           </GameNavigationLabel>{" "}
           and scroll to <strong>Available Interties</strong> to compare costs
           and capacities. Manage approved interties in <strong>Fleet</strong>.
@@ -1155,26 +1154,26 @@ export const MANUAL_ENTRIES: ManualEntryType[] = [
         <p>
           In regional games, an operating intertie can offer seasonal surplus,
           firm supply and long-term supply. Seasonal power is cheaper but
-          follows local availability and adds no firm reserve. Firm trades cost
-          more and bill at least 10% of available energy for reserved capacity.
-          Long-term trades discount power but bill at least 70%. Long-term
-          imports run before dispatchable plants; seasonal and firm imports
-          cover shortages before spot power. You can't pause an intertie while a
-          firm or long-term trade is signed on it.
+          follows local availability and adds no firm reserve. Firm agreements
+          cost more and bill at least 10% of available energy for reserved
+          capacity. Long-term agreements discount power but bill at least 70%.
+          Long-term imports run before dispatchable plants. Seasonal and firm
+          imports cover shortages before spot power. You can't pause an intertie
+          while a firm or long-term agreement is signed on it.
         </p>
         <p>
-          A regional connection carries power. Trades set the price, capacity
-          and dates for buying or selling power. Sales earn money on surplus
-          power you deliver after serving customers and charging storage. The
-          sale price follows inflation after signing.
+          A regional connection carries power. Agreements set the price,
+          capacity and dates for buying or selling power. Sales earn money on
+          surplus power you deliver after serving customers and charging
+          storage. The sale price follows inflation after signing.
         </p>
         <p>
-          Acquiring another utility can bring its supply trades with their
+          Acquiring another utility can bring its supply agreements with their
           original end dates. When a replacement is available, review how much
           power it can deliver, the rate, the term and any monthly energy
           minimum. A minimum means you pay for the difference if you use less.
-          Across the Valley has no spot purchases. Before a trade ends, arrange
-          replacement supply in Trade or build generation.
+          Before an agreement ends, arrange replacement supply in Agreements or
+          build generation.
         </p>
         <p>
           On maps with market or peer connections,{" "}

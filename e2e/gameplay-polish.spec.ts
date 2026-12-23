@@ -122,7 +122,7 @@ test("a tapped city gives more of the mobile inspector to its demand chart", asy
   ).toBeInViewport({ ratio: 1 });
 });
 
-test("Trade help explains where to build and manage interties", async ({
+test("Agreements help explains where to build and manage interties", async ({
   page,
 }, info) => {
   test.skip(info.project.name !== "mobile-390px");
@@ -136,12 +136,14 @@ test("Trade help explains where to build and manage interties", async ({
   await help.tap();
   const popover = page.getByRole("dialog", { name: "Manual help" });
   await expect(
-    popover.getByRole("heading", { name: "Trade", exact: true }),
+    popover.getByRole("heading", { name: "Agreements", exact: true }),
   ).toBeVisible();
   const directions = popover.getByText(
     /scroll to Available Interties to compare costs and capacities/,
   );
-  await expect(directions.locator(".gameNavigationLabel")).toHaveText("Trade");
+  await expect(directions.locator(".gameNavigationLabel")).toHaveText(
+    "Agreements",
+  );
   await expect(directions).toContainText("Manage approved interties in Fleet.");
   await popover.getByRole("button", { name: "close", exact: true }).tap();
   await expect(popover).toHaveCount(0);

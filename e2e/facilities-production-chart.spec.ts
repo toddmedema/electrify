@@ -327,7 +327,7 @@ for (const theme of ["light"] as const) {
     const chart = pane.locator("#chartSupplyDemand");
     const image = chart.getByRole("img");
     await expect(chart.getByText("Storage", { exact: true })).toBeVisible();
-    await expect(chart.getByText("Trade", { exact: true })).toBeVisible();
+    await expect(chart.getByText("Agreements", { exact: true })).toBeVisible();
     await expect(
       chart.getByText("Variable (solar, wind)", { exact: true }),
     ).toBeVisible();
@@ -361,7 +361,7 @@ for (const theme of ["light"] as const) {
     await image.press("ArrowRight");
     await expect(time).not.toHaveText(firstTime!);
     await selectPoint(exporting);
-    await expect(details).toContainText("Trade:");
+    await expect(details).toContainText("Agreements:");
     await selectPoint(discharging);
     await expect(columns.first()).toContainText("Storage:");
     await image.press("End");
@@ -703,7 +703,7 @@ test("blackout periods remain visible when imports supplement fuel production", 
   await plot.focus();
   await plot.press("Home");
   for (let index = 0; index < shortage; index++) await plot.press("ArrowRight");
-  await expect(chart.locator(".chartTooltip")).toContainText("Trade:");
+  await expect(chart.locator(".chartTooltip")).toContainText("Agreements:");
   await expect(chart.locator(".chartTooltip")).toContainText(
     /\d+(?:\.\d+)?(?:MW|GW) unmet/,
   );
@@ -782,8 +782,8 @@ test("a full fuel mix and concurrent flows retain readable source keys on narrow
   const columns = details.locator(".chartTooltipValues > div");
   await expect(columns.first()).toContainText("Storage: 100MW");
   await expect(columns.last()).toContainText("Storage: 180MW");
-  await expect(columns.first()).toContainText("Trade: 100MW");
-  await expect(columns.last()).toContainText("Trade: 20MW");
+  await expect(columns.first()).toContainText("Agreements: 100MW");
+  await expect(columns.last()).toContainText("Agreements: 20MW");
   await expect(details).toContainText("150MW unmet");
   await expect(details).not.toContainText("Blackout:");
   await chart.getByRole("img").press("Escape");

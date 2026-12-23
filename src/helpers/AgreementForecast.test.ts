@@ -1,6 +1,6 @@
+import { createLegacyAgreementGame } from "../testing/LegacyAgreementFixture";
 import * as Energy from "./Energy";
 import cloneDeep from "lodash.clonedeep";
-import { createGame } from "../testing/Simulator";
 import { GAME_TO_REAL_YEARS, TICK_MINUTES } from "../Constants";
 import { getDateFromMinute, MINUTES_PER_MONTH } from "./DateTime";
 import { currentTick } from "./GameSelectors";
@@ -11,7 +11,7 @@ import * as Transmission from "./Transmission";
 import * as Access from "../data/IntertieAccess";
 
 function fixture(month = 299) {
-  const game = createGame({
+  const game = createLegacyAgreementGame({
     scenarioId: 116,
     seed: 12345,
     difficulty: "Employee",
@@ -116,9 +116,10 @@ it("reports equal service when owned generation covers demand without the agreem
   const { game, offer } = fixture();
   game.transmission!.acceptedAgreements = [];
   currentTick(game)!.customers = 10000;
-  const native = createGame({ scenarioId: 116, seed: 12345 }).facilities.filter(
-    (facility) => facility.fuel === "Oil",
-  );
+  const native = createLegacyAgreementGame({
+    scenarioId: 116,
+    seed: 12345,
+  }).facilities.filter((facility) => facility.fuel === "Oil");
   native.forEach((facility) => {
     facility.peakW = 300e6;
     facility.currentW = 300e6;
@@ -137,7 +138,7 @@ it("reports equal service when owned generation covers demand without the agreem
 
 it("carries actual v3 monthly usage into private forecast settlement and closing cash", () => {
   jest.spyOn(Transmission, "adjacentMarketPricePerMWh").mockReturnValue(20);
-  const game = createGame({
+  const game = createLegacyAgreementGame({
     scenarioId: 116,
     seed: 12345,
     difficulty: "Employee",
@@ -188,7 +189,7 @@ it("allows a v3 forecast loss from unused monthly energy despite its below-marke
   game.date = getDateFromMinute(299 * MINUTES_PER_MONTH, 2005);
   currentTick(game)!.customers = 100;
   jest.spyOn(Energy, "getWindOutputFactor").mockReturnValue(1);
-  game.facilities = createGame({
+  game.facilities = createLegacyAgreementGame({
     scenarioId: 116,
     seed: 12345,
   }).facilities.filter((facility) => facility.fuel === "Wind");

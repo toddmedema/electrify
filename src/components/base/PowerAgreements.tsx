@@ -38,7 +38,7 @@ import { useAgreementForecast } from "./useAgreementForecast";
 import DecisionDialog from "./DecisionDialog";
 import UtilityLogoIcon from "./UtilityLogoIcon";
 import { gameUtilityBranding } from "../../helpers/UtilityBranding";
-import { marketUtility, utilityMarketFor } from "../../helpers/UtilityMarket";
+import { marketUtility } from "../../helpers/UtilityMarket";
 import {
   agreementMarketFor,
   REGIONAL_CONTRACT_PRODUCTS,
@@ -61,8 +61,9 @@ export function agreementSummary(game: GameType, corridorId: string) {
         : 0),
     0,
   );
-  const replacement = utilityMarketFor(game)?.agreementBlocks.some(
+  const replacement = agreementMarketFor(game)?.agreementBlocks.some(
     (block) =>
+      !block.product &&
       block.utilityId === utility &&
       powerAgreementQuote(game, block.id)?.direction === "buy",
   );
@@ -193,7 +194,7 @@ function DetailValue({
   );
 }
 
-function ActiveTradeDetails({
+function ActiveAgreementDetails({
   source,
   marketPrice,
   rate,
@@ -218,7 +219,7 @@ function ActiveTradeDetails({
     { available: 0, useful: 0, payment: 0 },
   );
   return (
-    <BuildDetails label="Trade details">
+    <BuildDetails label="Agreement details">
       {!source.inherited && (
         <BuildDetailRow
           label="First month"
@@ -347,7 +348,7 @@ export default function PowerAgreements({
         ? "sale"
         : isReplacement(quote)
           ? "replacement"
-          : "trade";
+          : "agreement";
     return `Review ${quote.name} ${action}${territory ? ` for ${territory}` : ""}`;
   };
   function isReplacement(quote: AgreementQuote) {
@@ -434,7 +435,7 @@ export default function PowerAgreements({
       component="section"
       ref={portfolio}
       tabIndex={-1}
-      aria-label="Power trades"
+      aria-label="Power agreements"
       className="powerAgreements"
     >
       <section
@@ -512,7 +513,7 @@ export default function PowerAgreements({
                   />
                 }
                 details={
-                  <ActiveTradeDetails
+                  <ActiveAgreementDetails
                     source={source}
                     marketPrice={marketPrice}
                     rate={rate}
@@ -526,7 +527,7 @@ export default function PowerAgreements({
           })}
           {!active.length && (
             <Typography color="textSecondary" variant="body2">
-              No active trades.
+              No active agreements.
             </Typography>
           )}
         </div>
@@ -637,7 +638,7 @@ export default function PowerAgreements({
             ? reviewTitle(review)
             : history
               ? historyTitle(history.source, history.utility)
-              : "Trade recorded history"
+              : "Agreement recorded history"
         }
         onClose={close}
         disableRestoreFocus
@@ -667,7 +668,7 @@ export default function PowerAgreements({
                     if (fresh) setReview(fresh);
                     setAcceptanceError(
                       fresh
-                        ? "Trade terms changed. Review the updated offer."
+                        ? "Agreement terms changed. Review the updated offer."
                         : "This offer is no longer available.",
                     );
                     return;
@@ -690,7 +691,7 @@ export default function PowerAgreements({
                     );
                     if (!receipt)
                       throw new Error(
-                        "Trade terms changed. Review the updated offer.",
+                        "Agreement terms changed. Review the updated offer.",
                       );
                     restore.current =
                       (line &&
@@ -701,7 +702,7 @@ export default function PowerAgreements({
                     close();
                     dispatch(
                       snackbarOpen(
-                        `Trade accepted. Delivery starts ${agreementDate(receipt.startMinute, false, game.startingYear)}`,
+                        `Agreement accepted. Delivery starts ${agreementDate(receipt.startMinute, false, game.startingYear)}`,
                       ),
                     );
                   } catch (error) {
@@ -716,14 +717,14 @@ export default function PowerAgreements({
                     setAcceptanceError(
                       error instanceof Error
                         ? error.message
-                        : "Could not accept the trade. Try again.",
+                        : "Could not accept the agreement. Try again.",
                     );
                   } finally {
                     setAccepting(false);
                   }
                 }}
               >
-                {selling ? "Accept sale" : "Accept trade"}
+                {selling ? "Accept sale" : "Accept agreement"}
               </Button>
             )}
           </>
@@ -749,7 +750,7 @@ export default function PowerAgreements({
                 <Typography variant="body2">
                   <strong>{years(review.durationYears)}</strong>
                 </Typography>
-                {/* Near the end of a run a regional trade can have only one length. */}
+                {/* Near the end of a run a regional agreement can have only one length. */}
                 {review.maximumDurationYears > minimumDurationYears && (
                   <Slider
                     disabled={accepting || offerUnavailable}
@@ -769,11 +770,13 @@ export default function PowerAgreements({
               <Box className="powerAgreementTerms">
                 <BuildDetails
                   label={
-                    replacement ? "Replacement trade terms" : "Trade terms"
+                    replacement
+                      ? "Replacement agreement terms"
+                      : "Agreement terms"
                   }
                 >
                   <BuildDetailRow
-                    label={selling ? "Sale price" : "Trade price"}
+                    label={selling ? "Sale price" : "Agreement price"}
                     value={
                       <DetailValue
                         value={rate(review.priceToday)}
@@ -831,7 +834,7 @@ export default function PowerAgreements({
                             value={monthlyEnergy(review.minimumMWhPerMonth)}
                             caption={
                               review.product
-                                ? `Pay for at least ${REGIONAL_CONTRACT_PRODUCTS[review.product].minimumFraction * 100}% of available energy. Min ${formatMoneyFull(review.minimumMWhPerMonth * review.priceToday)}/mo at full availability, even if unused. You can't pause this intertie until the trade ends.`
+                                ? `Pay for at least ${REGIONAL_CONTRACT_PRODUCTS[review.product].minimumFraction * 100}% of available energy. Min ${formatMoneyFull(review.minimumMWhPerMonth * review.priceToday)}/mo at full availability, even if unused. You can't pause this intertie until the agreement ends.`
                                 : undefined
                             }
                           />

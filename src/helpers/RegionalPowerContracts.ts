@@ -20,7 +20,6 @@ import {
   isLegacyCampaignScenario,
 } from "../data/LegacyCampaign";
 import { getScenario } from "../data/Scenarios";
-import { authoredWildfire } from "./AuthoredWildfire";
 import { utilityMarketFor } from "./UtilityMarket";
 import { MINUTES_PER_MONTH } from "./DateTime";
 import { TICK_MINUTES, YEARS_PER_TICK } from "../Constants";
@@ -54,15 +53,12 @@ export const REGIONAL_CONTRACT_PRODUCTS = {
   },
 } as const satisfies Record<RegionalContractProduct, object>;
 
-/** No invented markets for islands, unavailable corridors, authored scenarios or player peers. */
+/** All solo scenarios with interties use the same catalog. */
 export function canUseRegionalContracts(game: GameType): boolean {
   const scenario = getScenario(game.scenarioId, game.customScenario);
   return !!(
     scenario &&
-    !scenario.tutorialSteps &&
     !game.multiplayer &&
-    !authoredWildfire(game) &&
-    !utilityMarketFor(game) &&
     intertiesEnabledForScenario(scenario, game.location) &&
     game.transmission
   );
@@ -100,6 +96,8 @@ export function regionalContractMarket(
   const accessGame = legacy
     ? { ...game, scenarioId: LEGACY_CAMPAIGN_ID }
     : game;
+  const opening = scenario.startingAgreements;
+  const utilities = utilityMarketFor(game);
   const key = JSON.stringify([
     game.location.id,
     accessGame.scenarioId,
@@ -108,7 +106,9 @@ export function regionalContractMarket(
     duration,
     accessContextForGame(accessGame),
   ]);
-  const cached = markets.get(key);
+  // Mod snapshots can carry different portfolios and Immer proxies. Never retain them.
+  const cacheable = !game.customScenario || (!opening && !utilities);
+  const cached = cacheable ? markets.get(key) : undefined;
   if (cached) return cached;
   const context = accessContextForGame(accessGame);
   const agreementBlocks: UtilityAgreementBlockType[] = corridorsForLocation(
@@ -127,7 +127,7 @@ export function regionalContractMarket(
       Object.keys(REGIONAL_CONTRACT_PRODUCTS) as RegionalContractProduct[]
     ).map((product) => ({
       id: `regional:${corridor.id}:${product}`,
-      utilityId: "regional-home",
+      utilityId: utilities?.home.id ?? "regional-home",
       name: `${neighbor.name}: ${REGIONAL_CONTRACT_PRODUCTS[product].name}`,
       lossYear: game.startingYear,
       nominalW,
@@ -143,6 +143,8 @@ export function regionalContractMarket(
       game.startingYear +
       Math.ceil((duration + (game.startingMonth ?? 1) - 1) / 12),
     marketId: "",
+    competitors: [],
+    ...utilities,
     home: {
       id: "regional-home",
       name: "Regional grid",
@@ -152,13 +154,16 @@ export function regionalContractMarket(
       demandShapeExponent: 1,
       energyShares: { Residential: 0, Commercial: 0, Industrial: 0 },
       annualNetworkOM: 0,
-      sourceInterfaceW: 0,
-      corridorId: "",
-      entitlements: [],
+      ...utilities?.home,
+      sourceInterfaceW: opening
+        ? (effectiveCorridor(opening.corridorId, context)?.capacityW ?? 0)
+        : (utilities?.home.sourceInterfaceW ?? 0),
+      corridorId: opening?.corridorId ?? utilities?.home.corridorId ?? "",
+      entitlements: opening?.purchases ?? utilities?.home.entitlements ?? [],
     },
-    competitors: [],
     agreementBlocks,
   };
+  if (!cacheable) return market;
   // Custom games can vary start years indefinitely; keep this cache bounded.
   if (markets.size >= 64) markets.clear();
   markets.set(key, market);
@@ -169,7 +174,9 @@ export function regionalContractMarket(
 export function agreementMarketFor(
   game: GameType,
 ): UtilityMarketType | undefined {
-  return utilityMarketFor(game) ?? regionalContractMarket(game);
+  return game.regionalContracts
+    ? regionalContractMarket(game)
+    : utilityMarketFor(game);
 }
 
 export function regionalContractLine(game: GameType, corridorId: string) {
@@ -188,7 +195,8 @@ export function regionalLineCommissionMinute(
   if (
     line.minuteCreated === 0 &&
     line.constructionKgco2eTotal === undefined &&
-    scenario?.startingInterties?.includes(line.corridorId)
+    (scenario?.startingInterties?.includes(line.corridorId) ||
+      scenario?.startingAgreements?.corridorId === line.corridorId)
   )
     return 0;
   const years = effectiveCorridor(

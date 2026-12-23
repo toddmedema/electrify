@@ -43,7 +43,8 @@ function validScenario(
       ? validOfficialArcIds(scenario.eventScenarioIds)
       : !scenario.eventScenarioIds?.length) &&
     (community ||
-      (scenario.startingInterties === undefined &&
+      (scenario.startingAgreements === undefined &&
+        scenario.startingInterties === undefined &&
         scenario.startingIntertieAccess === undefined)) &&
     Number.isInteger(scenario.startingYear) &&
     scenario.startingYear >= 1980 &&

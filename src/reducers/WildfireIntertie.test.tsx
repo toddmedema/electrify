@@ -6,6 +6,10 @@ import {
   intertieOfferLimits,
   intertieContextForGame,
 } from "../helpers/Transmission";
+import {
+  powerAgreementQuote,
+  acceptAgreement,
+} from "../helpers/PowerAgreements";
 import { generateNewTimeline } from "./Game";
 import { validWorldEvent } from "../helpers/WorldEventValidation";
 import { parseSave, serializeSave } from "../SaveGame";
@@ -28,6 +32,32 @@ test("starts with an operating, debt-free northern intertie and live imports", (
   });
   expect(game.timeline.some((tick) => tick.importedW! > 0)).toBe(true);
   expect(parseSave(serializeSave(game))).not.toBeNull();
+});
+
+test("the standard long-term agreement shares the wildfire limit with spot imports", () => {
+  const game = atMonth(0);
+  const quote = powerAgreementQuote(
+    game,
+    "regional:california-north:takeOrPay",
+  )!;
+  expect(quote).toBeDefined();
+  expect(
+    acceptAgreement(game, { blockId: quote.id, quoteKey: quote.quoteKey }),
+  ).toBe(true);
+  game.date = getDateFromMinute(36 * MINUTES_PER_MONTH, game.startingYear);
+  const timeline = generateNewTimeline(
+    game,
+    1e9,
+    game.timeline[0].customers,
+    96,
+  );
+  expect(timeline.some((tick) => tick.entitlementImportedW! > 0)).toBe(true);
+  for (const tick of timeline) {
+    expect(tick.importedW).toBeLessThanOrEqual(
+      tick.transmissionCapacityW! + 0.01,
+    );
+    expect(tick.transmissionCapacityW).toBeLessThanOrEqual(4e6);
+  }
 });
 
 test("the real forecast restricts the northern route through the outage and restores it afterward", () => {

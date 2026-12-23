@@ -647,7 +647,7 @@ export default function TransmissionPanel({
               color="textSecondary"
               sx={{ px: 2, pb: 2 }}
             >
-              No connections yet. Open Trade to build an intertie.
+              No connections yet. Open Agreements to build an intertie.
             </Typography>
           )}
           <TransitionGroup component="div" role="list" aria-label="Interties">
@@ -951,7 +951,7 @@ export default function TransmissionPanel({
                           !line.paused &&
                           state.buyingRule === "NONE" && (
                             <Typography variant="body2" color="textSecondary">
-                              Market buying is off. Signed trades continue.
+                              Market buying is off. Signed agreements continue.
                             </Typography>
                           )}
                         {!building && now && !inherited && (
@@ -989,7 +989,7 @@ export default function TransmissionPanel({
                         {outlook && !inherited && (
                           <IntertieYear outlook={outlook} />
                         )}
-                        {inherited && (
+                        {inherited && !game.regionalContracts && (
                           <PowerAgreements game={game} line={line} />
                         )}
                         {((building && onCancel) || (!building && onPause)) && (

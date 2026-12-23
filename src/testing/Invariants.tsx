@@ -744,7 +744,9 @@ function checkTrade(
   if (
     !Number.isFinite(unusedAgreementExpenses) ||
     unusedAgreementExpenses < 0 ||
-    (!state.utilityExpansion && unusedAgreementExpenses !== 0) ||
+    (!state.utilityExpansion &&
+      !state.regionalContracts &&
+      unusedAgreementExpenses !== 0) ||
     physicalImportExpenses < -expenseTolerance ||
     (importsFlow
       ? physicalImportExpenses <= 0

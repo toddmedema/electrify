@@ -188,7 +188,9 @@ it.each(["valley-electric", "ridge-electric"] as const)(
         (t) => !Object.prototype.hasOwnProperty.call(t, "areaTicks"),
       ),
     ).toBe(true);
-    expect(bought.transmission!.lines).toEqual([]);
+    expect(bought.transmission!.lines.map((line) => line.corridorId)).toEqual([
+      "vt-champlain-regional",
+    ]);
     expect(ownedUtility(bought, targetId)).toBe(true);
     expect(acquisitionQuote(bought, targetId)).toBeUndefined();
   },
@@ -227,13 +229,13 @@ it("serves acquired customers and obligations from the common pool without wires
   expect(ownedUtility(noWire, "ridge-electric")).toBe(true);
 });
 
-it("removes the acquired external pool and cannot resell unused source rights", () => {
+it("retains the regional intertie but cannot resell unused source rights", () => {
   const game = buy(ready());
   game.facilities = [];
   currentTick(game)!.customers = 1;
   const forecast = generateForecastTimeline(game, currentTick(game)!.cash, 1);
   expect(
-    forecast.every((t) => t.transmissionCapacityW === 0 && t.exportedW === 0),
+    forecast.every((t) => t.transmissionCapacityW! > 0 && t.exportedW === 0),
   ).toBe(true);
   expect(
     forecast.every(
@@ -262,7 +264,7 @@ it("keeps corporate debt after plant sales and never writes impaired network val
   ).toBeCloseTo(network.initialValue * 0.75 * 0.8, 4);
 });
 
-it("rejects obsolete line mutations after utility acquisition", () => {
+it("keeps intertie construction and pause available after utility acquisition", () => {
   const game = buy(ready());
   expect(
     reducer(
@@ -271,9 +273,11 @@ it("rejects obsolete line mutations after utility acquisition", () => {
         corridorId: "vt-champlain-valley",
         financed: true,
       }),
-    ),
-  ).toEqual(game);
-  expect(reducer(game, togglePauseTransmissionLine(1))).toEqual(game);
+    ).transmission!.lines.map((line) => line.corridorId),
+  ).toContain("vt-champlain-valley");
+  expect(
+    reducer(game, togglePauseTransmissionLine(1)).transmission!.lines[0].paused,
+  ).toBe(true);
 });
 
 it("ordinary builds join the common fleet and forecasts leave the live company untouched", () => {

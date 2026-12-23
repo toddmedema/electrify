@@ -394,19 +394,19 @@ export const chapterPrompts: Record<
   "trade.openTrade": {
     skipBeacon: true,
     target: "#agreementsNav",
-    action: "Open Trade",
+    action: "Open Agreements",
     content: (
       <TutorialPrompt text="It’s 2005 in the Champlain Valley. Your grid can buy backup power from utilities across its borders." />
     ),
   },
   "trade.acceptTrade": {
     target: [
-      '[aria-label="Review Valley Electric supply trade"]',
+      '[aria-label="Review Valley Electric: Long-term supply agreement"]',
       '[role="dialog"] .MuiDialogActions-root button.MuiButton-contained',
     ].join(", "),
-    action: "Review and accept a supply trade",
+    action: "Review and accept a supply agreement",
     content: (
-      <TutorialPrompt text="Each supplier can have one agreement with you. Check Valley Electric’s price and minimum payment before accepting." />
+      <TutorialPrompt text="Choose long-term supply from Valley Electric. Check the price and minimum payment before accepting." />
     ),
   },
   "trade.openFleet": {
@@ -418,9 +418,9 @@ export const chapterPrompts: Record<
   },
   "trade.readTrade": {
     target: ".fleetAgreements",
-    action: "Read Trade in Fleet",
+    action: "Read Agreements in Fleet",
     content: (
-      <TutorialPrompt text="Trade lists power bought from neighboring utilities. Each row shows whether that supplier is delivering." />
+      <TutorialPrompt text="The Agreements section lists power bought from neighboring utilities. Each row shows whether that supplier is delivering." />
     ),
   },
   "trade.importPower": {
@@ -429,15 +429,15 @@ export const chapterPrompts: Record<
     action: "Run the clock until your grid imports power",
     content: (
       <TutorialPrompt
-        text="Watch for imports in Trade below the Fleet chart."
-        controllerText="Select 1× in the clock controls. Watch for imports in Trade below the Fleet chart."
+        text="Watch for imports in Agreements below the Fleet chart."
+        controllerText="Select 1× in the clock controls. Watch for imports in Agreements below the Fleet chart."
       />
     ),
   },
   "trade.readFlows": {
     target: '.fleetAgreements [role="list"]',
     nextLabel: "Finish tutorial",
-    action: "Read your trade flows",
+    action: "Read your power flows",
     content: (
       <TutorialPrompt
         text="Drag a supplier higher to use its power first."
@@ -453,7 +453,7 @@ export const chapterCompletion: Readonly<Partial<Record<number, string>>> = {
   3: "You learned how to price electricity to attract customers while covering your costs.",
   4: "Your closed month finished with a profit.",
   5: "You spotted a shortage and built in time to cover it.",
-  112: "You put a regional power trade to work. Use Trade to track delivery and check end dates.",
+  112: "You put a regional power agreement to work. Use Agreements to track delivery and check end dates.",
 };
 
 function RatePrompt({ cents }: { cents: 5 | 6 }) {

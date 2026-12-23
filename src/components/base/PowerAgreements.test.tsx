@@ -1,3 +1,4 @@
+import { createLegacyAgreementGame } from "../../testing/LegacyAgreementFixture";
 import { configureStore } from "@reduxjs/toolkit";
 import cloneDeep from "lodash.clonedeep";
 import {
@@ -54,7 +55,7 @@ beforeEach(() =>
 );
 const rate = (value: number) => `${formatMoneyFull(value)}/MWh`;
 function fixture() {
-  const game = createGame({
+  const game = createLegacyAgreementGame({
     scenarioId: 116,
     difficulty: "Employee",
     seed: 12345,
@@ -142,7 +143,7 @@ it("keeps commitment and minimum exposure visible while disclosing secondary ter
     0,
   );
   expect(
-    within(agreement).getByRole("table", { name: "Trade details" }),
+    within(agreement).getByRole("table", { name: "Agreement details" }),
   ).toBeVisible();
   expect(within(agreement).queryByText("First month")).not.toBeInTheDocument();
 });
@@ -187,20 +188,20 @@ it("uses a short offer action with a unique accessible contract name", () => {
   );
   const offers = screen.getByRole("region", { name: "Offers" });
   const offer = within(offers).getByRole("button", {
-    name: "Review Valley Electric supply trade",
+    name: "Review Valley Electric supply agreement",
   });
   expect(offer).toHaveTextContent(/^Review$/);
   expect(
     screen.queryByRole("heading", {
-      name: "Supply trades",
+      name: "Supply agreements",
     }),
   ).not.toBeInTheDocument();
   fireEvent.click(offer);
   const dialog = screen.getByRole("dialog", {
-    name: "Review Valley Electric supply trade",
+    name: "Review Valley Electric supply agreement",
   });
   expect(
-    within(dialog).getByRole("table", { name: "Trade terms" }),
+    within(dialog).getByRole("table", { name: "Agreement terms" }),
   ).toBeVisible();
 });
 
@@ -289,7 +290,7 @@ it("retains expired recorded history without a live commitment or forecast", () 
   );
   expect(
     within(screen.getByRole("dialog")).getByRole("table", {
-      name: "Recorded trade history",
+      name: "Recorded agreement history",
     }),
   ).toBeVisible();
   expect(mockForecast.mock.lastCall?.[1]).toBeUndefined();
@@ -309,7 +310,7 @@ it("quotes the Ridge supplier's own reference price", () => {
   expect(reference).not.toBe(otherMarket);
   fireEvent.click(
     screen.getByRole("button", {
-      name: "Review Ridge Electric supply trade",
+      name: "Review Ridge Electric supply agreement",
     }),
   );
   expect(
@@ -328,7 +329,7 @@ it("shows the direct discount alongside monthly energy and deliverable power", (
       .getAllByRole("rowheader")
       .map((cell) => cell.textContent),
   ).toEqual([
-    "Trade price",
+    "Agreement price",
     "Reference price",
     "Discount",
     "Minimum purchase",
@@ -336,7 +337,7 @@ it("shows the direct discount alongside monthly energy and deliverable power", (
     "First month",
     "Final month",
     "Forecasted savings",
-    "Forecasted demand served",
+    "Demand served",
   ]);
   const max = within(table).getByRole("row", { name: /Maximum supply/ });
   expect(max).toHaveTextContent("57 MW");
@@ -382,7 +383,7 @@ it("keeps the grid impact row mounted while the duration changes", () => {
 
   const { dialog } = review();
   const gridImpact = () =>
-    within(dialog).getByRole("row", { name: /^Forecasted demand served/ });
+    within(dialog).getByRole("row", { name: /^Demand served/ });
   const row = gridImpact();
   expect(row).toHaveTextContent("60 → 100%");
   const savings = within(dialog).getByRole("row", {
@@ -404,7 +405,7 @@ it.each([20, -40])(
     const { dialog, marketPrice, quote } = review(temperature);
     expect(quote.priceToday).toBeLessThan(marketPrice);
     expect(
-      within(dialog).getByRole("row", { name: /Trade price/ }),
+      within(dialog).getByRole("row", { name: /Agreement price/ }),
     ).toHaveTextContent(`${rate(quote.priceToday)}Follows inflation`);
     const comparison = within(dialog).getByRole("row", {
       name: /Reference price/,
@@ -425,7 +426,7 @@ it("changes price and end date with duration and signs that exact canonical quot
   fireEvent.change(slider, { target: { value: "1" } });
   const short = powerAgreementQuote(game, quote.id, 1)!;
   expect(
-    within(dialog).getByRole("row", { name: /Trade price/ }),
+    within(dialog).getByRole("row", { name: /Agreement price/ }),
   ).toHaveTextContent(rate(short.priceToday));
   expect(short.priceToday).toBeGreaterThan(quote.priceToday);
   expect(
@@ -449,7 +450,9 @@ it("changes price and end date with duration and signs that exact canonical quot
   expect(
     within(dialog).getByRole("row", { name: /^Final month/ }),
   ).toHaveTextContent("Dec 2024");
-  fireEvent.click(within(dialog).getByRole("button", { name: "Accept trade" }));
+  fireEvent.click(
+    within(dialog).getByRole("button", { name: "Accept agreement" }),
+  );
   expect(dispatch).toHaveBeenCalledWith(
     acceptPowerAgreement({
       blockId: selected.id,
@@ -518,7 +521,7 @@ function reviewRegional(product: string, monthsLeft: number) {
   );
   fireEvent.click(
     screen.getByRole("button", {
-      name: `Review Pacific Northwest: ${product} trade`,
+      name: `Review Pacific Northwest: ${product} agreement`,
     }),
   );
   return screen.getByRole("dialog");
@@ -528,7 +531,7 @@ it.each([
   [20, false],
   [60, true],
 ])(
-  "shows a duration slider only when a regional trade has a choice (%i months left)",
+  "shows a duration slider only when a regional agreement has a choice (%i months left)",
   (monthsLeft, choice) => {
     const dialog = reviewRegional("Firm supply", monthsLeft);
     expect(!!within(dialog).queryByRole("slider", { name: "Duration" })).toBe(
@@ -546,12 +549,12 @@ it.each([
   const dialog = reviewRegional(product, 60);
   expect(
     !!dialog.textContent?.includes(
-      "You can't pause this intertie until the trade ends.",
+      "You can't pause this intertie until the agreement ends.",
     ),
   ).toBe(locks);
 });
 
-it("drops the Fleet trade list once every regional trade has ended", () => {
+it("drops the Fleet agreements list once every regional agreement has ended", () => {
   const game = regionalFixture(60);
   const quote = powerAgreementQuote(game, "regional:california-north:firm")!;
   game.transmission!.acceptedAgreements = [quote.receipt];
@@ -567,7 +570,9 @@ it("drops the Fleet trade list once every regional trade has ended", () => {
     />
   );
   const { container, rerender } = render(view(game.date.minute));
-  expect(screen.getByRole("region", { name: "Fleet trade" })).toBeVisible();
+  expect(
+    screen.getByRole("region", { name: "Fleet agreements" }),
+  ).toBeVisible();
   rerender(view(quote.receipt.endMinute));
   expect(container).toBeEmptyDOMElement();
 });

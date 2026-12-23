@@ -1,3 +1,4 @@
+import { getScenario } from "../data/Scenarios";
 import { isDraft } from "@reduxjs/toolkit";
 import { GAME_TO_REAL_YEARS, TICK_MINUTES } from "../Constants";
 import type {
@@ -13,6 +14,7 @@ import type {
   UtilityMarketType,
 } from "../Types";
 import {
+  entitlementCapacityAt,
   entitlementEndYear,
   entitlementsAt,
   inheritedUtilityForCorridor as marketUtilityForCorridor,
@@ -35,6 +37,7 @@ import {
   canUseRegionalContracts,
   REGIONAL_CONTRACT_PRODUCTS,
   regionalContractAvailable,
+  regionalContractLine,
   regionalContractEndMinute,
   hasMinimumPurchaseCommitment,
   type RegionalContractProduct,
@@ -47,16 +50,24 @@ export const inheritedUtilityForCorridor = (
   game: Pick<GameType, "scenarioId" | "customScenario">,
   id: string,
 ) => marketUtilityForCorridor(utilityMarketFor(game), id);
+export function hasCompanyAgreements(game: GameType) {
+  return !!(
+    (game.utilityExpansion && !game.municipalUtilities) ||
+    (game.regionalContracts &&
+      (game.transmission?.acceptedAgreements?.length ||
+        getScenario(game.scenarioId, game.customScenario)?.startingAgreements))
+  );
+}
 export function utilityOwnedAt(
   game: GameType,
   id: UtilityId,
   minute: number,
 ): boolean {
-  if (game.regionalContracts && id === "regional-home") return true;
+  const market = agreementMarketFor(game);
   return (
-    !!game.utilityExpansion &&
-    (id === utilityMarketFor(game)?.home.id ||
-      game.utilityExpansion.acquisitions.some(
+    !!market &&
+    (id === market.home.id ||
+      !!game.utilityExpansion?.acquisitions.some(
         (receipt) => receipt.targetId === id && receipt.minute <= minute,
       ))
   );
@@ -522,6 +533,7 @@ function prepareAgreementTerms(
               emissionsKgPerMWh: undefined as number | undefined,
               reductionYear: undefined as number | undefined,
               reducedNominalW: undefined as number | undefined,
+              indexedPrice: undefined,
               inherited: false,
               termsVersion: receipt.termsVersion,
               durationYears: receipt.durationYears,
@@ -567,7 +579,9 @@ type AcceptedAgreements = NonNullable<
 >["acceptedAgreements"];
 
 const preparedAgreements = new WeakMap<
-  AgreementInputs | NonNullable<AcceptedAgreements>,
+  | AgreementInputs
+  | NonNullable<AcceptedAgreements>
+  | NonNullable<GameType["transmission"]>,
   {
     acquisitionCount: number;
     receipts: AcceptedAgreements;
@@ -603,7 +617,7 @@ function companyAgreementTerms(game: GameType, minute: number) {
   const year = getDateFromMinute(minute, game.startingYear).year;
   const acquisitions = game.utilityExpansion?.acquisitions;
   const receipts = game.transmission?.acceptedAgreements;
-  const key = game.regionalContracts ? receipts : acquisitions;
+  const key = acquisitions ?? receipts ?? game.transmission;
   if (!key || isDraft(key) || isDraft(receipts) || isDraft(acquisitions))
     return prepareCompanyAgreements(game, year);
   const acquisitionCount = acquisitions?.length ?? 0;
@@ -724,33 +738,35 @@ export function connectionAgreements(
       ...source,
       pricePerMWh,
       active: minute >= source.startMinute && minute < source.endMinute,
-      durationDiscount: selling
-        ? 0
-        : productDurationDiscount(source.product, source.durationYears),
+      durationDiscount:
+        selling || source.indexedPrice
+          ? 0
+          : productDurationDiscount(source.product, source.durationYears),
       ...agreementMonthlyEnergy(
         source.nominalW * source.deliverability,
         selling,
         source.product,
       ),
-      priceToday: selling
-        ? agreementPrice(game, pricePerMWh, minute)
-        : agreementProductRate(
-            game,
-            pricePerMWh,
-            source.durationYears,
-            agreementCorridorId(
-              agreementMarketFor(game)!,
-              source.id,
-              utilityId,
+      priceToday:
+        selling || source.indexedPrice
+          ? agreementPrice(game, pricePerMWh, minute)
+          : agreementProductRate(
+              game,
+              pricePerMWh,
+              source.durationYears,
+              agreementCorridorId(
+                agreementMarketFor(game)!,
+                source.id,
+                utilityId,
+              ),
+              source.product,
+              minute,
             ),
-            source.product,
-            minute,
-          ),
     };
   });
 }
 
-/** The Fleet list contains current and scheduled trades. The Trade panel keeps expired history. */
+/** Fleet lists current and scheduled agreements. Agreements keeps expired history. */
 export function dispatchOrderedAgreements(game: GameType) {
   const minute = game.date.minute;
   const compare = agreementDispatchComparator(game);
@@ -822,6 +838,20 @@ function validRegionalAgreementMeters(
       };
     },
   );
+  const inherited = market
+    ? marketUtilities(market).flatMap((utility) =>
+        utility.entitlements.map((source) => ({
+          source,
+          utility,
+          acquired:
+            utility.id === market.home.id
+              ? 0
+              : (game.utilityExpansion?.acquisitions.find(
+                  (a) => a.targetId === utility.id,
+                )?.minute ?? Infinity),
+        })),
+      )
+    : [];
   const lineCapacity = (game.transmission?.lines ?? []).reduce(
     (sum, line) => sum + line.capacityW,
     0,
@@ -840,6 +870,18 @@ function validRegionalAgreementMeters(
     const limits = new Map(
       eligible.map((receipt) => [receipt.id, receipt.capacityW]),
     );
+    let inheritedCapacity = 0;
+    for (const { source, utility, acquired } of inherited) {
+      if (!market || acquired > tick.minute || source.balancing) continue;
+      const year = getDateFromMinute(
+        Math.max(0, tick.minute - TICK_MINUTES),
+        game.startingYear,
+      ).year;
+      const watts =
+        entitlementCapacityAt(market, source, year) * source.deliverability;
+      if (watts > 0) limits.set(source.id, watts);
+      if (utility.id !== market.home.id) inheritedCapacity += watts;
+    }
     const signedCapacity = [...limits.values()].reduce(
       (sum, watts) => sum + watts,
       0,
@@ -854,13 +896,16 @@ function validRegionalAgreementMeters(
         ));
     const imported = tick.entitlementImportedW ?? 0;
     const capacity = tick.entitlementImportCapacityW ?? 0;
-    const minimum = eligible.some((receipt) => receipt.minimum > 0);
+    const minimum =
+      inherited.some(({ source }) => limits.has(source.id)) ||
+      eligible.some((receipt) => receipt.minimum > 0);
     if (
       !numeric(imported) ||
       !numeric(capacity) ||
       imported > capacity + 0.01 ||
       imported > (tick.importedW ?? 0) + 0.01 ||
-      capacity > Math.min(lineCapacity, signedCapacity) + 0.01 ||
+      capacity >
+        Math.min(lineCapacity + inheritedCapacity, signedCapacity) + 0.01 ||
       !numeric(tick.agreementUnusedExpenses ?? 0) ||
       (tick.agreementExportedW ?? 0) !== 0 ||
       (!minimum &&
@@ -902,6 +947,16 @@ export function validPowerAgreements(game: GameType): boolean {
   )
     return false;
   const market = agreementMarketFor(game);
+  const opening = getScenario(
+    game.scenarioId,
+    game.customScenario,
+  )?.startingAgreements;
+  if (
+    game.regionalContracts &&
+    opening &&
+    !regionalContractLine(game, opening.corridorId)
+  )
+    return false;
   const receipts = game.transmission?.acceptedAgreements;
   if (
     receipts !== undefined &&
@@ -1238,7 +1293,7 @@ function validAgreementAccounts(game: GameType): boolean {
           multiplier *
           (1 - monthlySource.durationDiscount);
         const floor =
-          source.direction === "sell"
+          source.direction === "sell" || source.indexedPrice
             ? Math.min(startPrice, endPrice)
             : (source.product
                 ? Math.min(startPrice, endPrice) * multiplier

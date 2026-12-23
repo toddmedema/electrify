@@ -1,3 +1,4 @@
+import { createLegacyAgreementGame } from "../../testing/LegacyAgreementFixture";
 import { act, renderHook } from "@testing-library/react";
 import cloneDeep from "lodash.clonedeep";
 import { createGame } from "../../testing/Simulator";
@@ -31,7 +32,7 @@ beforeEach(() => {
   });
 });
 function fixture() {
-  return createGame({ scenarioId: 116, seed: 12345 });
+  return createLegacyAgreementGame({ scenarioId: 116, seed: 12345 });
 }
 function testOffer(game: ReturnType<typeof fixture>) {
   const date = getDateFromMinute(

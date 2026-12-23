@@ -552,14 +552,14 @@ export async function openCustomSetup(page: Page) {
   ).toBeVisible();
 }
 
-/** Open Trade's construction section without leaving another catalog in the foreground. */
+/** Open Agreements's construction section without leaving another catalog in the foreground. */
 export async function openAvailableInterties(page: Page) {
   const build = page.getByRole("region", { name: "Build", exact: true });
   if (await build.isVisible())
     await build
       .getByRole("button", { name: "Close Build", exact: true })
       .click();
-  const trade = page.getByRole("region", { name: "Trade", exact: true });
+  const trade = page.getByRole("region", { name: "Agreements", exact: true });
   const dockTrade = page.locator("#agreementsNav");
   await waitForPaneOrNav(trade, dockTrade);
   if (

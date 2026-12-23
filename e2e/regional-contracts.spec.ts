@@ -13,7 +13,7 @@ test("regional intertie offers three tradeoffs and signing survives a restart @m
   await page.goto("/?scenario=100");
   await page.getByRole("button", { name: "Start game", exact: true }).click();
   await openAvailableInterties(page);
-  const trade = page.getByRole("region", { name: "Trade", exact: true });
+  const trade = page.getByRole("region", { name: "Agreements", exact: true });
   await expect(
     trade.getByText("Build or resume an intertie to see offers."),
   ).toBeVisible();
@@ -50,7 +50,7 @@ test("regional intertie offers three tradeoffs and signing survives a restart @m
     offers.getByRole("article", { name: /Firm supply/ }),
   ).toContainText("Minimum energy");
   await offers
-    .getByRole("button", { name: /Review .*Firm supply trade/ })
+    .getByRole("button", { name: /Review .*Firm supply agreement/ })
     .click();
   const firmReview = page.getByRole("dialog");
   await expect(firmReview).toContainText(
@@ -62,7 +62,7 @@ test("regional intertie offers three tradeoffs and signing survives a restart @m
   const long = offers.getByRole("article", { name: /Long-term supply/ });
   await expect(long).toContainText("Minimum energy");
   const review = offers.getByRole("button", {
-    name: /Review .*Long-term supply trade/,
+    name: /Review .*Long-term supply agreement/,
   });
   await review.click();
   const dialog = page.getByRole("dialog");
@@ -75,7 +75,7 @@ test("regional intertie offers three tradeoffs and signing survives a restart @m
     path: testInfo.outputPath("regional-long-term-contract.png"),
     animations: "disabled",
   });
-  await dialog.getByRole("button", { name: "Accept trade" }).click();
+  await dialog.getByRole("button", { name: "Accept agreement" }).click();
   await waitForSavedGame(
     page,
     (game) =>

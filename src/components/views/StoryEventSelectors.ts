@@ -126,8 +126,8 @@ function upcomingUtilityEvents(game: GameType): UpcomingStoryEventType[] {
           title: `${holder}${source.name} ${phase === "start" ? "begins" : "ends"}`,
           message:
             phase === "start"
-              ? `Your signed trade will start delivering up to ${formatWatts(source.nominalW * source.deliverability)}.`
-              : `Your signed trade for up to ${formatWatts(source.nominalW * source.deliverability)} will end.`,
+              ? `Your signed agreement will start delivering up to ${formatWatts(source.nominalW * source.deliverability)}.`
+              : `Your signed agreement for up to ${formatWatts(source.nominalW * source.deliverability)} will end.`,
           concept: phase === "start" ? "supply" : "forecast",
           importance: "NOTABLE",
           actionTarget: { card: "INSIGHTS", layer: "SUPPLY_DEMAND" },
@@ -150,6 +150,7 @@ function computeUpcomingStoryEvents(
     !game.loadAdditions?.length &&
     !rules &&
     !hasUtilityMarket(game) &&
+    !getScenario(game.scenarioId, game.customScenario)?.startingAgreements &&
     !game.transmission?.acceptedAgreements?.length
   )
     return NO_UPCOMING;

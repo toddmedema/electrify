@@ -1377,7 +1377,9 @@ it.each([false, true])(
     );
     const acquire = screen.getByRole("button", { name: /^Acquire \(\$/ });
     expect(acquire).toBeEnabled();
-    expect(game.transmission!.lines).toEqual([]);
+    expect(game.transmission!.lines.map((line) => line.corridorId)).toEqual([
+      "vt-champlain-regional",
+    ]);
     await user.click(acquire);
     expect(
       screen.getByRole("dialog", { name: "Acquire Ridge Electric?" }),

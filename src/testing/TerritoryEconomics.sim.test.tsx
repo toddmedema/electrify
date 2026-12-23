@@ -75,6 +75,8 @@ it.each(DIFFICULTY_IDS)(
       yearsToBuildLeft: 0,
     });
     expect(wind!.lifetimeWh).toBeGreaterThan(0);
-    expect(result.finalTransmissionLines).toEqual([]);
+    expect(
+      result.finalTransmissionLines.map((line) => line.corridorId),
+    ).toEqual(["vt-champlain-regional"]);
   },
 );

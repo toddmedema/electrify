@@ -220,16 +220,82 @@ it("keeps a normal-budget agreement through monthly settlement and save/resume",
   expect(validPowerAgreements(tampered)).toBe(false);
 }, 30000);
 
-it("keeps old-layout games and authored Valley on their existing agreement catalog", () => {
+it("keeps old-layout games on their existing agreement catalog", () => {
   const older = operating();
   delete older.regionalContracts;
   expect(agreementMarketFor(older)).toBeUndefined();
   expect(powerAgreementQuote(older, block("seasonal"))).toBeUndefined();
-  const valley = createGame({ scenarioId: 116, seed: 61 });
-  expect(valley.regionalContracts).toBeUndefined();
+});
+
+it("offers the standard intertie agreements alongside dated opening supply and spot power", () => {
+  const game = createGame({ scenarioId: 116, seed: 61 });
+  const corridor = "vt-champlain-regional";
+  expect(game.transmission?.lines.map((line) => line.corridorId)).toEqual([
+    corridor,
+  ]);
+  expect(game.transmission?.buyingRule).toBe("SHORTAGES");
+  const offers = agreementMarketFor(game)!.agreementBlocks.filter((b) =>
+    powerAgreementQuote(game, b.id),
+  );
+  expect(offers.map((b) => b.product)).toEqual([
+    "seasonal",
+    "firm",
+    "takeOrPay",
+  ]);
+  expect(powerAgreementQuote(game, "valley-purchase")).toBeUndefined();
+  const nuclear = (minute: number) =>
+    connectionAgreements(game, "champlain", minute).find(
+      (a) => a.id === "champlain-nuclear",
+    )!;
+  expect(nuclear(0).active).toBe(true);
+  expect(nuclear(0).pricePerMWh).toBe(40);
+  expect(nuclear(15 * 12 * MINUTES_PER_MONTH).active).toBe(false);
+  const quote = powerAgreementQuote(game, offers[1].id)!;
   expect(
-    agreementMarketFor(valley)?.agreementBlocks.some((entry) => entry.product),
-  ).toBe(false);
+    acceptAgreement(game, { blockId: quote.id, quoteKey: quote.quoteKey }),
+  ).toBe(true);
+  tickState(game);
+  expect(validPowerAgreements(game)).toBe(true);
+  expect(parseSave(serializeSave(game))).toBeTruthy();
+});
+
+it("starts a scenario without acquisitions on its historical rate until the authored expiry", () => {
+  const base = getScenario(100)!;
+  const scenario = {
+    ...base,
+    id: 999,
+    startingAgreements: {
+      corridorId,
+      purchases: [
+        {
+          id: "opening",
+          name: "Opening supply",
+          nominalW: 10e6,
+          deliverability: 1,
+          pricePerMWh: 123,
+          indexedPrice: true as const,
+          endYear: base.startingYear + 2,
+        },
+      ],
+    },
+  };
+  const game = createGame({ scenarioId: scenario.id, scenario, seed: 61 });
+  const home = agreementMarketFor(game)!.home.id;
+  const end = 24 * MINUTES_PER_MONTH;
+  expect(connectionAgreements(game, home, 0)[0]).toMatchObject({
+    active: true,
+    priceToday: 123,
+    endMinute: end,
+  });
+  expect(entitlementSources(game, currentTick(game)!)[0]).toMatchObject({
+    id: "opening",
+    pricePerMWh: 123,
+  });
+  expect(connectionAgreements(game, home, end - 1)[0].active).toBe(true);
+  expect(connectionAgreements(game, home, end)[0].active).toBe(false);
+  expect(powerAgreementQuote(game, block("seasonal"))).toBeDefined();
+  tickState(game);
+  expect(validPowerAgreements(game)).toBe(true);
 });
 
 it("uses firm imports only for residual shortage and keeps unused firm headroom", () => {

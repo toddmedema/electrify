@@ -1,3 +1,4 @@
+import { hasCompanyAgreements } from "./PowerAgreements";
 import { MAX_REGIONAL_PLACEMENT_RADIUS } from "./BoardGrowth";
 import { regionalTileCoordinates } from "./RegionalMap";
 import { landmarkPlant } from "./LandmarkPlants";
@@ -221,9 +222,7 @@ export function validUtilityExpansion(
     return false;
   if (
     game.municipalUtilities &&
-    !(
-      game.regionalContracts && game.transmission?.acceptedAgreements?.length
-    ) &&
+    !hasCompanyAgreements(game) &&
     !game.timeline.every(validMunicipalMeters)
   )
     return false;
@@ -467,7 +466,7 @@ export function validUtilityExpansion(
       return false;
   }
   // Municipal sellers have inherited plants, but no authored firm contract meters.
-  if (game.municipalUtilities) return true;
+  if (game.municipalUtilities || game.regionalContracts) return true;
   return game.timeline.every((tick) => {
     if (
       tick.entitlementImportedW === undefined ||

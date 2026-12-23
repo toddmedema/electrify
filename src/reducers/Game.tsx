@@ -667,9 +667,14 @@ export const gameSlice = createSlice({
 
       if (state.transmission) {
         state.transmission.lines = (
-          a.startingInterties ??
-          scenario.startingInterties ??
-          []
+          a.startingInterties ?? [
+            ...new Set([
+              ...(scenario.startingInterties ?? []),
+              ...(scenario.startingAgreements
+                ? [scenario.startingAgreements.corridorId]
+                : []),
+            ]),
+          ]
         ).map((corridorId, index) => {
           const quote = effectiveCorridor(
             corridorId,
