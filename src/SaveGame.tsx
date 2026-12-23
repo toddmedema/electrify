@@ -46,6 +46,7 @@ import {
   validWorldEvent,
   validTransmissionCapacityLimits,
 } from "./helpers/WorldEventValidation";
+import { validRetrofitRefunds } from "./helpers/RetrofitReceipts";
 import { validScenarioRuleState } from "./helpers/ScenarioRuleValidation";
 import { validGameObjectiveProgress } from "./helpers/ObjectiveRules";
 import { MINUTES_PER_MONTH } from "./helpers/DateTime";
@@ -718,6 +719,7 @@ export function parseSave(
   ) {
     return null;
   }
+  if (!validRetrofitRefunds(game as GameType)) return null;
   if (
     game.policies !== undefined &&
     !validPolicies(

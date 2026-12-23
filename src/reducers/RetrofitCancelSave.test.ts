@@ -70,6 +70,8 @@ it.each(Object.keys(CANCELLABLE) as Retrofit[])(
       expect(work(played, facilityId)).toBeUndefined();
     }
     expect(parseSave(exported(played))).not.toBeNull();
+    // Started again in the tick it was canceled in: the refunds belong to the earlier rounds.
+    expect(parseSave(exported(reducer(played, start)))).not.toBeNull();
 
     // And again with the cancel on a later tick than the purchase.
     const canceled = reducer(
@@ -83,7 +85,10 @@ it.each(Object.keys(CANCELLABLE) as Retrofit[])(
     expect(currentTick(resumed)!.cash).toBeCloseTo(
       currentTick(uninterrupted)!.cash,
     );
-    expect(resumed.facilities).toEqual(uninterrupted.facilities);
+    // Compared as saved, since JSON turns an idle unit's infinite cost into null.
+    expect(exported(resumed).game.facilities).toEqual(
+      exported(uninterrupted).game.facilities,
+    );
   },
 );
 
