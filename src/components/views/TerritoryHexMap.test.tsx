@@ -27,6 +27,7 @@ import {
 import { regionalMapViews } from "../../helpers/RegionalMap";
 import {
   getDateFromMinute,
+  MINUTES_PER_MONTH,
   type getSunriseSunset,
 } from "../../helpers/DateTime";
 import {
@@ -2303,7 +2304,13 @@ function showNamedHydroMap() {
       <Workspace />
     </Provider>,
   );
-  return formatPurchasePrice(projectSiteCapitalCost(sites.get(tigerCreek)!));
+  const site = sites.get(tigerCreek)!;
+  // All seven paid segments start together on Employee difficulty.
+  const ready = game.date.minute + 2 * MINUTES_PER_MONTH;
+  expect(
+    site.connection?.purchases.map((step) => step.connectionMinute),
+  ).toEqual(Array(7).fill(ready));
+  return formatPurchasePrice(projectSiteCapitalCost(site));
 }
 
 it("prices only the named hydro sites that can hold the plant", () => {
@@ -2313,7 +2320,7 @@ it("prices only the named hydro sites that can hold the plant", () => {
   });
   expect(within(tigerCreekButton).getByText(price)).toBeVisible();
   expect(tigerCreekButton).toHaveAccessibleName(
-    `Inspect Tiger Creek · 50MW max · Total project cost ${price} · Connection included · 7 tiles · 35 months total`,
+    `Inspect Tiger Creek · 50MW max · Total project cost ${price} · Connection included · 7 tiles · 23 months total`,
   );
   expect(tigerCreekButton).toHaveAttribute(
     "data-tooltip",
