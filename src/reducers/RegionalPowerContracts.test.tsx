@@ -352,6 +352,33 @@ it("uses firm imports only for residual shortage and keeps unused firm headroom"
   expect(currentTick(shortage)!.entitlementImportedW).toBeGreaterThan(0);
 });
 
+it("credits local output its share of sales alongside firm imports", () => {
+  const game = operating();
+  game.transmission!.buyingRule = "NONE";
+  const firm = accepted(game, "firm");
+  const start = firm.transmission!.acceptedAgreements![0].startMinute;
+  for (const tick of firm.timeline) tick.minute += start - firm.date.minute;
+  firm.date = getDateFromMinute(start, firm.startingYear);
+  for (const plant of firm.facilities) plant.peakW = 10e6;
+  tickState(firm);
+  const booked = () =>
+    firm.facilities.reduce((sum, plant) => sum + plant.lifetimeRevenue, 0);
+  const before = booked();
+  tickState(firm);
+  const now = currentTick(firm)!;
+  const localW = firm.facilities.reduce(
+    (sum, plant) => sum + plant.currentW,
+    0,
+  );
+  expect(localW).toBeGreaterThan(0);
+  expect(now.entitlementImportedW).toBeGreaterThan(0);
+  expect(now.importedW).toBe(now.entitlementImportedW);
+  expect(booked() - before).toBeCloseTo(
+    (now.revenue * localW) / (localW + now.importedW!),
+    4,
+  );
+});
+
 it("rejects a receipt backdated before the intertie was commissioned", () => {
   const game = operating();
   const signed = accepted(game, "firm");

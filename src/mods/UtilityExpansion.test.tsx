@@ -225,6 +225,20 @@ it("recognizes a published market snapshot from before Agreements without allowi
     return validScenarioMod(scenario.mod, scenario);
   };
   expect(valid()).toBe(true);
+  const game = createGame({
+    scenarioId: 999,
+    scenario,
+    seed: 12345,
+    difficulty: "Employee",
+  });
+  expect(game.transmission?.lines).toEqual([]);
+  const capacity = currentTick(game)!.entitlementImportCapacityW!;
+  expect(capacity).toBeGreaterThan(0);
+  const restored = parseSave(JSON.parse(JSON.stringify(serializeSave(game))));
+  expect(restored).not.toBeNull();
+  expect(currentTick(restored!.game)!.entitlementImportCapacityW).toBe(
+    capacity,
+  );
   scenario.utilityMarket!.home.entitlements[0].pricePerMWh++;
   expect(valid()).toBe(false);
 });

@@ -16,6 +16,7 @@ import {
 } from "../data/Economy";
 import { loanBalanceAfterTicks } from "./Financials";
 import { interpretScenarioRuleReport } from "./ScenarioRuleRuntime";
+import { agreementMarketFor } from "./RegionalPowerContracts";
 import cloneDeep from "lodash.clonedeep";
 import { TICKS_PER_MONTH, TICK_MINUTES } from "../Constants";
 import { LEGACY_SCENARIOS } from "../data/LegacyCampaign";
@@ -406,6 +407,12 @@ test("all nine generations retain bounded, verifiable saves past 1200 global mon
       if (index < 8) {
         const before = game;
         game = cloneDeep(reducer(game, continueLegacyCampaign()));
+        if (game.date.year === 1962) {
+          expect(before.transmission).toBeUndefined();
+          expect(
+            agreementMarketFor(game)?.agreementBlocks.length,
+          ).toBeGreaterThan(0);
+        }
         handovers.push({ before, after: game });
       }
     }
