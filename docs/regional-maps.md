@@ -164,12 +164,14 @@ The solo sampler emits compact terrain and reciprocal face masks in
 in their common coordinates and use `public/data/physical-shared-water-v6.json` outside it.
 
 The San Francisco row simplifies the [surveyed Sacramento–San Joaquin confluence](https://www.water.ca.gov/Programs/All-Programs/National-Hydrography-Dataset-Stewardship)
-to a single tidal channel into the bay. The two main branches meet at one hex. At this
+to a single tidal channel through the Suisun and Carquinez approaches into open water. The two main branches meet at one hex. At this
 scale, short sloughs and overlapping fragments give way to the longer mapped reach
 so separate rivers don’t share a tile edge. The tidal reach does not offer freshwater
 hydro or offshore wind sites.
+Co-op boards have coarser tiles, so they keep the narrow Carquinez and Delta approaches
+as bay (`SHARED_BAY` in `src/data/PhysicalSoloWater.ts`).
 
-The Sacramento projection restores the same tidal channel near Sherman Island and
+The Sacramento projection extends the same tidal channel to the bay approaches near Sherman Island and
 the Rio Vista reach ([USGS Delta report](https://pubs.usgs.gov/publication/ofr20231087/full)).
 Narrow tidal stretches also keep their surveyed river faces across the Delaware at
 [Fort Mifflin](https://waterdata.usgs.gov/monitoring-location/USGS-01474703/), the lower

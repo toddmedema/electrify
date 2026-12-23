@@ -32,7 +32,7 @@ const geography = (id: string) =>
   );
 
 it.each([
-  ["SF", 4, -4, "ocean"],
+  ["SF", 3, -4, "ocean"],
   ["Sacramento", 4, -2, "lake"],
   ["Sacramento", -8, 9, "hills"],
   ["Sacramento", 2, 0, "river"],
@@ -56,57 +56,93 @@ it.each([
   expect(geography(id).terrainAt({ q, r })).toBe(expected);
 });
 
-test("Carbon Fee has one continuous delta channel from the Bay to the two rivers", () => {
-  const game = createGame({ scenarioId: 100, seed: 931 });
-  const map = getRegionalGeography(
-    game.location,
-    game.startingYear,
-    game.scenarioId,
-    undefined,
-    game.regionalMapVersion,
-  );
-  const delta = [
-    [{ q: 4, r: -3 }, "ocean"],
-    [{ q: 5, r: -4 }, "river"],
-    [{ q: 6, r: -4 }, "river"],
-    [{ q: 7, r: -4 }, "river"],
-    [{ q: 8, r: -4 }, "river"],
-  ] as const;
-  const fork = delta[delta.length - 1][0];
-  const assertPort = (
-    a: { q: number; r: number },
-    b: { q: number; r: number },
-  ) => {
-    const edge = HEX_NEIGHBORS.findIndex(
-      ([dq, dr]) => a.q + dq === b.q && a.r + dr === b.r,
+test.each([100, 117])(
+  "scenario %i has one continuous delta channel from the Bay to the two rivers",
+  (scenarioId) => {
+    const game = createGame({ scenarioId, seed: 931 });
+    const map = getRegionalGeography(
+      game.location,
+      game.startingYear,
+      game.scenarioId,
+      undefined,
+      game.regionalMapVersion,
     );
-    expect(edge).toBeGreaterThanOrEqual(0);
-    expect((map.waterMaskAt?.(a) ?? 0) & (1 << edge)).not.toBe(0);
-    expect((map.waterMaskAt?.(b) ?? 0) & (1 << ((edge + 3) % 6))).not.toBe(0);
-  };
-  expect(delta.map(([cell]) => map.terrainAt(cell))).toEqual(
-    delta.map(([, terrain]) => terrain),
-  );
-  for (let i = 1; i < delta.length; i++)
-    assertPort(delta[i - 1][0], delta[i][0]);
-  for (const branch of [
-    [fork, { q: 9, r: -5 }, { q: 10, r: -5 }, { q: 11, r: -6 }],
-    [fork, { q: 8, r: -3 }, { q: 9, r: -3 }, { q: 10, r: -3 }],
-  ]) {
-    expect(branch.map(map.terrainAt)).toEqual(branch.map(() => "river"));
-    for (let i = 1; i < branch.length; i++)
-      assertPort(branch[i - 1], branch[i]);
-  }
-  // The three arms only touch through the junction. Tidal channels do not
-  // become freshwater dam sites or offshore plots.
-  expect(map.waterMaskAt!(fork)).toBe(0b010101);
-  for (const [cell] of delta.slice(1))
-    expect(map.passageOnlyAt!(cell)).toBe(true);
-  const live = regionalMapViews(game).find(
-    ({ tile }) => tile.q === fork.q && tile.r === fork.r,
-  );
-  expect(live?.tile).toMatchObject({ terrain: "river", waterMask: 0b010101 });
-});
+    const delta = [
+      [{ q: 3, r: -4 }, "ocean"],
+      [{ q: 3, r: -3 }, "river"],
+      [{ q: 4, r: -4 }, "river"],
+      [{ q: 4, r: -3 }, "river"],
+      [{ q: 5, r: -4 }, "river"],
+      [{ q: 6, r: -4 }, "river"],
+      [{ q: 7, r: -4 }, "river"],
+      [{ q: 8, r: -4 }, "river"],
+    ] as const;
+    const fork = delta[delta.length - 1][0];
+    const assertPort = (
+      a: { q: number; r: number },
+      b: { q: number; r: number },
+    ) => {
+      const edge = HEX_NEIGHBORS.findIndex(
+        ([dq, dr]) => a.q + dq === b.q && a.r + dr === b.r,
+      );
+      expect(edge).toBeGreaterThanOrEqual(0);
+      expect((map.waterMaskAt?.(a) ?? 0) & (1 << edge)).not.toBe(0);
+      expect((map.waterMaskAt?.(b) ?? 0) & (1 << ((edge + 3) % 6))).not.toBe(0);
+    };
+    expect(delta.map(([cell]) => map.terrainAt(cell))).toEqual(
+      delta.map(([, terrain]) => terrain),
+    );
+    for (let i = 1; i < delta.length; i++)
+      assertPort(delta[i - 1][0], delta[i][0]);
+    for (const branch of [
+      [fork, { q: 9, r: -5 }, { q: 10, r: -5 }, { q: 11, r: -6 }],
+      [fork, { q: 8, r: -3 }, { q: 9, r: -3 }, { q: 10, r: -3 }],
+    ]) {
+      expect(branch.map(map.terrainAt)).toEqual(branch.map(() => "river"));
+      for (let i = 1; i < branch.length; i++)
+        assertPort(branch[i - 1], branch[i]);
+    }
+    // The three arms only touch through the junction. Tidal channels do not
+    // become freshwater dam sites or offshore plots.
+    expect(map.waterMaskAt!(fork)).toBe(0b010101);
+    for (const [cell] of delta.slice(1))
+      expect(map.passageOnlyAt!(cell)).toBe(true);
+    const board = regionalMapViews(game);
+    for (const [cell] of delta.slice(1, 4)) {
+      const live = board.find(
+        ({ tile }) => tile.q === cell.q && tile.r === cell.r,
+      );
+      expect(live?.tile).toMatchObject({
+        terrain: "river",
+        passageOnly: true,
+        waterMask: map.waterMaskAt!(cell),
+        siteKind: "general",
+      });
+    }
+    const tiles = board.map(({ tile }) => tile);
+    const topology = new Map(
+      tiles.map((tile) => [`${tile.q},${tile.r}`, tile.terrain]),
+    );
+    const flow = waterwayFlow(tiles, topology, board);
+    // The rendered current must run through all three reclassified cells,
+    // not end at the first hex that used to be ocean.
+    for (let i = 1; i <= 3; i++) {
+      const [cell] = delta[i];
+      const [outlet] = delta[i - 1];
+      const edge = HEX_NEIGHBORS.findIndex(
+        ([dq, dr]) => cell.q + dq === outlet.q && cell.r + dr === outlet.r,
+      );
+      expect(flow.direction.get(`${cell.q},${cell.r}`)).toBe(edge);
+    }
+    const live = board.find(
+      ({ tile }) => tile.q === fork.q && tile.r === fork.r,
+    );
+    expect(live?.tile).toMatchObject({
+      terrain: "river",
+      waterMask: 0b010101,
+    });
+  },
+);
 
 // Surveyed faces in the packed atlas, including junctions and seaward exits.
 it.each([
@@ -305,6 +341,35 @@ test("Tegucigalpa's mountain opening contains the Choluteca without an inland oc
   const map = geography("Tegucigalpa");
   expect(regionalHexes(5).map(map.terrainAt)).not.toContain("ocean");
   expect(map.urbanRiverAt({ q: 0, r: 0 })).toBe(true);
+});
+
+test("Sacramento's lower tidal Delta reaches the Bay through river, not offshore plots", () => {
+  const map = geography("Sacramento");
+  const path = [
+    { q: -11, r: 7 },
+    { q: -10, r: 7 },
+    { q: -9, r: 7 },
+    { q: -8, r: 6 },
+    { q: -8, r: 7 },
+  ];
+  expect(path.map(map.terrainAt)).toEqual([
+    "ocean",
+    "river",
+    "river",
+    "river",
+    "river",
+  ]);
+  expect(path.slice(1).every(map.passageOnlyAt!)).toBe(true);
+  for (let i = 1; i < path.length; i++) {
+    const a = path[i - 1];
+    const b = path[i];
+    const edge = HEX_NEIGHBORS.findIndex(
+      ([dq, dr]) => a.q + dq === b.q && a.r + dr === b.r,
+    );
+    expect(edge).toBeGreaterThanOrEqual(0);
+    expect(map.waterMaskAt!(a)! & (1 << edge)).not.toBe(0);
+    expect(map.waterMaskAt!(b)! & (1 << ((edge + 3) % 6))).not.toBe(0);
+  }
 });
 
 test("physical water edges are reciprocal through the Sacramento and American channels", () => {
