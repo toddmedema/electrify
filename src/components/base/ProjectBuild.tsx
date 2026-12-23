@@ -347,11 +347,11 @@ export default function ProjectBuild({
             </dl>
           )}
           <div className="projectCandidateScroll" key={regionalHydroSiteId}>
-            {ready?.connection && (
+            {payment && ready?.connection && (
               <p className="projectSiteEstimate">
                 Includes {price(ready.connection.price)}
                 {!startingGrid &&
-                  ` and ${formatConnectionDuration(ready.connection.buildMonths)}`}{" "}
+                  ` and ${formatConnectionDuration(payment.cash.connectionMonths)}`}{" "}
                 to connect{" "}
                 {ready.connection.purchases.length === 1
                   ? "1 tile"

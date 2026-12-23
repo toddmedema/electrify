@@ -33,7 +33,7 @@ import type {
 import { isStorage } from "../Types";
 import type { TerritoryTileDefinition } from "../data/TerritoryTiles";
 import { tileFitsFacility } from "./TerritoryTiles";
-import { getDateFromMinute } from "./DateTime";
+import { getDateFromMinute, MINUTES_PER_MONTH } from "./DateTime";
 import { formatWatts } from "./Format";
 import { currentTick } from "./GameSelectors";
 import {
@@ -358,6 +358,10 @@ export function projectReview(
     availableCash,
     online,
     connects,
+    connectionMonths: Math.ceil(
+      ((connectionMinute ?? game.date.minute) - game.date.minute) /
+        MINUTES_PER_MONTH,
+    ),
     key: JSON.stringify([connection?.quoteKey, buildKey, availableCash]),
     buildKey,
   };
