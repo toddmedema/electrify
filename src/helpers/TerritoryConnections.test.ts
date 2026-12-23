@@ -2,11 +2,8 @@ import cloneDeep from "lodash.clonedeep";
 import { TICK_MINUTES } from "../Constants";
 import { getBuildFacilityQuote } from "../data/Facilities";
 import { parseSave, serializeSave } from "../SaveGame";
-import gameReducer, {
-  buildFacility,
-  generateForecastTimeline,
-  tickState,
-} from "../reducers/Game";
+import gameReducer, { buildFacility, tickState } from "../reducers/Game";
+import { generateForecastTimeline } from "../engine/Forecast";
 import { acquireTile } from "../reducers/GameActions";
 import { createGame } from "../testing/Simulator";
 import type { GameType, TerritoryTileId } from "../Types";
@@ -66,7 +63,7 @@ it("bills three Intern towers but energizes a route in one month, together or se
   const initial = valley();
   const sites = projectMapSites(
     initial,
-    { name: "Solar", fuel: "Sun", peakW: 1e6 },
+    { name: "Wind", fuel: "Wind", peakW: 10e3 },
     regionalMapViews(initial),
   );
   const site = [...sites.values()].find(
@@ -84,6 +81,11 @@ it("bills three Intern towers but energizes a route in one month, together or se
   expect(currentTick(together)!.cash).toBeCloseTo(currentTick(split)!.cash, 5);
   expect(route.buildMonths).toBe(1);
   expect(review.connects?.minute).toBe(MINUTES_PER_MONTH);
+  const later = cloneDeep(initial);
+  tickState(later);
+  expect(projectReview(later, site, false).connects?.minute).toBe(
+    MINUTES_PER_MONTH + TICK_MINUTES,
+  );
   const order = buildFacility({
     facility: site.facility,
     financed: false,
@@ -109,6 +111,8 @@ it("bills three Intern towers but energizes a route in one month, together or se
   expect(plant.minuteOperational).toBeUndefined();
   tickState(game);
   expect(view(game, id).developed).toBe(true);
+  advanceTo(split, MINUTES_PER_MONTH);
+  expect(view(split, id).developed).toBe(true);
   expect(plant.minuteOperational).toBeUndefined();
   const now = currentTick(game)!;
   let forecast: number | undefined;

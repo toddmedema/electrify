@@ -23,7 +23,7 @@ import { sizeCustomGameFleet } from "../helpers/CustomGameFleet";
 import {
   generateForecastTimeline,
   generateNewTimeline,
-} from "../reducers/Game";
+} from "../engine/Forecast";
 import { GENERATORS, STORAGE, getBuildFacilityQuote } from "../data/Facilities";
 import { facilityConstructionReview } from "../helpers/FacilityConstructionReview";
 import {
@@ -2107,19 +2107,16 @@ test("co-op bills and energizes three Intern towers together at the same time as
     "opening",
   );
   const game = roomView(world, "0").game!;
+  const project = { name: "Wind", fuel: "Wind", peakW: 10e3 } as const;
   const site = [
-    ...projectMapSites(
-      game,
-      adjacentSolar,
-      multiplayerTerritoryViews(game),
-    ).values(),
+    ...projectMapSites(game, project, multiplayerTerritoryViews(game)).values(),
   ].find(({ connection }) => connection?.purchases.length === 3)!;
   const route = site.connection!;
   const review = projectReview(game, site, false);
   const split = hydrateWorld(save(world));
   for (const { tileId } of route.purchases) claim(split, "0", tileId);
   const order = {
-    facility: adjacentSolar,
+    facility: project,
     tileId: site.tile.id,
     financed: false,
     reviewKey: review.buildKey,
@@ -2223,6 +2220,16 @@ test("resume rejects a default connection that finishes before its only parent",
     towerMinute: 2 * TICK_MINUTES * TICKS_PER_MONTH,
     connectionMinute: parent.connectionMinute,
   });
+  for (const seat of world.seats)
+    expect(send(world, seat.id, { kind: "ready" })).toBeUndefined();
+  for (let i = 0; i < 2 * TICKS_PER_MONTH; i++) stepWorld(world);
+  const views = multiplayerTerritoryViews(world.grids[0]);
+  expect(views.find(({ tile }) => tile.id === child.tileId)?.developed).toBe(
+    false,
+  );
+  expect(views.find(({ tile }) => tile.id === parallel.tileId)?.developed).toBe(
+    true,
+  );
   delete child.connectionMinute;
   expect(() => hydrateWorld(saved)).toThrow();
 });
