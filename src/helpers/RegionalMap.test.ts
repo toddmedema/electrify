@@ -39,12 +39,7 @@ import gameReducer, {
   continueLegacyCampaign,
 } from "../reducers/Game";
 import { currentTick } from "./GameSelectors";
-import {
-  isOffMapRegionalHydro,
-  regionalMapViews,
-  regionalOffMapHydroSites,
-  regionalProjectSites,
-} from "./RegionalMap";
+import { regionalMapViews, regionalProjectSites } from "./RegionalMap";
 import {
   purchaseRegionalConnection,
   regionalConnectionQuotes,
@@ -652,12 +647,11 @@ it("offers Legacy First Falls on surveyed freshwater at its 1895 unlock", () => 
   const site = onMap[0];
   expect(site).toHaveProperty("damOutlet");
   expect(site.passageOnly).toBeUndefined();
-  expect(regionalOffMapHydroSites(later)).toEqual([]);
   const quote = getBuildFacilityQuote(later, project, undefined, site.id);
   expect(quote).toMatchObject({ hydroSiteId: siteId, peakW: 750_000 });
 });
 
-const legacyHydroProject = { name: "Hydro", fuel: "Hydro" } as const;
+const hydroProject = { name: "Hydro", fuel: "Hydro" } as const;
 const legacyHydroCells = [
   "frontier:13:-9",
   "frontier:16:-11",
@@ -670,14 +664,13 @@ it("keeps Legacy's four surveyed sites fixed across generations, seeds and board
     for (const scenario of LEGACY_SCENARIOS) {
       const game = createGame({ scenarioId: scenario.id, seed });
       const views = regionalMapViews(game);
-      const offered = regionalProjectSites(views, legacyHydroProject);
+      const offered = regionalProjectSites(views, hydroProject);
       const available = LEGACY_HYDRO_SITES.filter(
         ({ availableFromYear }) => game.date.year >= availableFromYear,
       );
       expect(offered.map(({ hydroSiteId }) => hydroSiteId).sort()).toEqual(
         available.map(({ id }) => id).sort(),
       );
-      expect(regionalOffMapHydroSites(game)).toEqual([]);
       const locked = new Set(
         LEGACY_HYDRO_SITES.flatMap((site, index) =>
           game.date.year < site.availableFromYear
@@ -749,7 +742,7 @@ it("opens First Falls with the actual event, needs no separate connection, and p
       key.endsWith(":hydro-opportunity"),
     ),
   ).toBe(true);
-  const project = { ...legacyHydroProject, peakW: 750_000 };
+  const project = { ...hydroProject, peakW: 750_000 };
   const site = regionalProjectSites(regionalMapViews(later), project)[0];
   const priced = projectSiteQuote(later, project, site.id);
   expect([
@@ -809,7 +802,7 @@ it("preserves the on-map hydro build and its site through a Legacy save round tr
   const game = createNextState(opening, (draft) => {
     currentTick(draft)!.cash = 1e9;
   });
-  const project = { ...legacyHydroProject, peakW: 750_000 };
+  const project = { ...hydroProject, peakW: 750_000 };
   const site = regionalProjectSites(regionalMapViews(game), project).find(
     ({ hydroSiteId }) => hydroSiteId === LEGACY_HYDRO_SITES[0].id,
   )!;
@@ -825,8 +818,6 @@ it("preserves the on-map hydro build and its site through a Legacy save round tr
       ?.operatingFacility,
   ).toMatchObject({ hydroSiteId: LEGACY_HYDRO_SITES[0].id, tileId: site.id });
 
-  // Existing untiled hydro claims remain where their saves recorded them; do not
-  // teleport the old facility or offer a second dam with the same site identity.
   const untiled = createNextState(built, (draft) => {
     delete draft.facilities.find(({ tileId }) => tileId === site.id)!.tileId;
   });
@@ -837,7 +828,11 @@ it("preserves the on-map hydro build and its site through a Legacy save round tr
   const remote = previousLayout.game.facilities.find(
     ({ hydroSiteId }) => hydroSiteId === LEGACY_HYDRO_SITES[0].id,
   )!;
-  expect(remote.tileId).toBeUndefined();
+  expect(
+    regionalMapViews(previousLayout.game).find(
+      (view) => view.tile.id === site.id,
+    )?.operatingFacility?.id,
+  ).toBe(remote.id);
   expect(
     regionalProjectSites(regionalMapViews(previousLayout.game), project).some(
       ({ id }) => id === site.id,
@@ -867,46 +862,44 @@ it("keeps all four historical reactors on adjacent, distinct plots north of Kyiv
   expect(regionalHexes(5)).toHaveLength(91);
 });
 
-it.each(SCENARIOS)("$name maps every available dam on distinct freshwater", (scenario) => {
-  const game = createGame({ scenarioId: scenario.id, scenario, seed: 931 });
-  const { status, remaining } = getHydroAvailability(game, 1e6);
-  if (status === "prohibited" || status === "unavailable") return;
-  const sites = regionalProjectSites(regionalMapViews(game), legacyHydroProject);
-  expect(sites.map(site => site.hydroSiteId).sort()).toEqual(
-    remaining.map(site => site.id).sort(),
-  );
-  for (const site of sites) {
-    expect(["lake", "river"]).toContain(site.terrain);
-    expect(site.damOutlet).toBeDefined();
-    expect(site.maxPeakW).toBe(getHydroSite(site.hydroSiteId!)!.maxPeakW);
-  }
-});
+it.each(SCENARIOS)(
+  "$name maps every available dam on distinct freshwater",
+  (scenario) => {
+    const game = createGame({ scenarioId: scenario.id, scenario, seed: 931 });
+    const { status, remaining } = getHydroAvailability(game, 1e6);
+    if (status === "prohibited" || status === "unavailable") return;
+    const sites = regionalProjectSites(regionalMapViews(game), hydroProject);
+    expect(sites.map((site) => site.hydroSiteId).sort()).toEqual(
+      remaining.map((site) => site.id).sort(),
+    );
+    for (const site of sites) {
+      expect(["lake", "river"]).toContain(site.terrain);
+      expect(site.damOutlet).toBeDefined();
+      expect(site.maxPeakW).toBe(getHydroSite(site.hydroSiteId!)!.maxPeakW);
+    }
+  },
+);
 
-it("keeps distant Pittsburgh dams available without pulling them onto the board", () => {
-  const game = createGame({ scenarioId: 103, seed: 123 });
-  const mapped = regionalProjectSites(regionalMapViews(game), {
-    name: "Hydro",
-    fuel: "Hydro",
-  });
-  const remote = regionalOffMapHydroSites(game);
-  for (const id of [
-    "willow-island-hydroelectric-plant-us",
-    "belleville-dam-us",
-    "racine-us",
-  ]) {
-    expect(remote).toContainEqual(getHydroSite(id));
-    expect(mapped.some(({ hydroSiteId }) => hydroSiteId === id)).toBe(false);
+it("gives each buildable dam a tile in every custom location", () => {
+  const base = createGame({ scenarioId: 100, seed: 931 });
+  for (const location of Object.values(cities)) {
+    const game = {
+      ...base,
+      location,
+      facilities: [],
+      commissionedHydroSiteIds: [],
+    };
+    const { status, remaining } = getHydroAvailability(game, 1e6);
+    if (status !== "available" && status !== "too-large") continue;
+    const sites = regionalProjectSites(regionalMapViews(game), hydroProject);
+    expect({
+      city: location.id,
+      ids: sites.map((site) => site.hydroSiteId).sort(),
+    }).toEqual({
+      city: location.id,
+      ids: remaining.map((site) => site.id).sort(),
+    });
   }
-  expect(
-    [
-      ...mapped.map(({ hydroSiteId }) => hydroSiteId),
-      ...remote.map(({ id }) => id),
-    ].sort(),
-  ).toEqual(
-    getHydroAvailability(game, 1e6)
-      .remaining.map(({ id }) => id)
-      .sort(),
-  );
 });
 
 it("surveys named dams over the whole board a run opens with", () => {
@@ -930,7 +923,12 @@ it("keeps a dam selectable when surveyed water extends past the build radius", (
   const game = createGame({ scenarioId: scenario.id, scenario, seed: 931 });
   const dam = getHydroSite("ardnacrusha-irl");
   expect(dam).toBeDefined();
-  expect(regionalOffMapHydroSites(game)).toContainEqual(dam);
+  const findDam = (state: GameType) =>
+    regionalProjectSites(regionalMapViews(state), hydroProject).find(
+      (tile) => tile.hydroSiteId === dam!.id,
+    );
+  const original = findDam(game);
+  expect(original).toBeDefined();
   const expanded: GameType = {
     ...game,
     facilities: game.facilities.map((facility, index) =>
@@ -940,26 +938,21 @@ it("keeps a dam selectable when surveyed water extends past the build radius", (
   // The board stops at ring 18, one short of the surveyed water beside this dam.
   const tiles = regionalMapViews(expanded).map(({ tile }) => tile);
   expect(Math.max(...tiles.map(hexRadius))).toBe(MAX_REGIONAL_PLACEMENT_RADIUS);
-  expect(regionalOffMapHydroSites(expanded)).toContainEqual(dam);
+  expect(findDam(expanded)?.id).toBe(original!.id);
 });
 
-it("keeps map terrain and local offers stable through an off-map Hydro build and cancellation", () => {
+it("pins catalogue orders to the chosen dam and restores the site on cancellation", () => {
   const game = createGame({ scenarioId: 100, seed: 931 });
   currentTick(game)!.cash = 1e12;
   const peakW = 1e6;
   const project = { name: "Hydro", fuel: "Hydro", peakW } as const;
   const selected = getHydroAvailability(game, peakW).selected!;
-  expect(regionalOffMapHydroSites(game)).toContainEqual(selected);
-  const board = (state: GameType) =>
-    regionalMapViews(state).map(
-      ({ tile, owned, buildSite, operatingFacility }) => [
-        tile,
-        owned,
-        buildSite,
-        operatingFacility?.id,
-      ],
+  const sites = (state: GameType) =>
+    regionalProjectSites(regionalMapViews(state), project).map(
+      ({ id, hydroSiteId }) => ({ id, hydroSiteId }),
     );
-  const before = board(game);
+  const before = sites(game);
+  const chosen = before.find((site) => site.hydroSiteId === selected.id)!;
   const built = gameReducer(
     game,
     buildFacility({ facility: project, financed: false }),
@@ -967,12 +960,10 @@ it("keeps map terrain and local offers stable through an off-map Hydro build and
   const dam = built.facilities.find(
     ({ hydroSiteId }) => hydroSiteId === selected.id,
   )!;
-  expect(isOffMapRegionalHydro(true, dam)).toBe(true);
-  expect(regionalOffMapHydroSites(built)).not.toContainEqual(selected);
-  expect(board(built)).toEqual(before);
+  expect(dam.tileId).toBe(chosen.id);
+  expect(sites(built)).toEqual(before.filter((site) => site !== chosen));
   const canceled = gameReducer(built, sellFacility(dam.id));
-  expect(regionalOffMapHydroSites(canceled)).toContainEqual(selected);
-  expect(board(canceled)).toEqual(before);
+  expect(sites(canceled)).toEqual(before);
 });
 
 it("offers only named hydro sites and opens the same tile after sale", () => {

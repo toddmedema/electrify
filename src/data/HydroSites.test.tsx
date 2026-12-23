@@ -16,7 +16,7 @@ import {
 import { getViableLocationCount } from "./FacilitySites";
 import { createGame } from "../testing/Simulator";
 import { GENERATORS, getBuildFacilityQuote } from "./Facilities";
-import { regionalOffMapHydroSites } from "../helpers/RegionalMap";
+import { regionalMapViews } from "../helpers/RegionalMap";
 import gameReducer, {
   buildFacility,
   sellFacility,
@@ -108,22 +108,33 @@ it("reserves explicit starts first and preserves authored fleet order and exact 
   s.location.resources = { hydro: false };
   expect(resolveStartingHydroSites(s.location, [fleet[1]])).toEqual([large.id]);
 });
-it("reserves exactly the requested off-map dam and rejects invalid orders", () => {
+it("reserves exactly the requested dam and rejects invalid orders", () => {
   const s = state();
-  const [largest] = regionalOffMapHydroSites(s);
-  const q = getBuildFacilityQuote(s, {
-    name: "Hydro",
-    fuel: "Hydro",
-    hydroSiteId: largest.id,
-    peakW: largest.maxPeakW,
-  });
-  if (!q || isStorage(q)) throw new Error("Expected an off-map Hydro quote");
+  const largest = getHydroAvailability(s, MW).largest!;
+  const tileId = regionalMapViews(s).find(
+    (view) => view.tile.hydroSiteId === largest.id,
+  )!.tile.id;
+  const q = getBuildFacilityQuote(
+    s,
+    {
+      name: "Hydro",
+      fuel: "Hydro",
+      hydroSiteId: largest.id,
+      peakW: largest.maxPeakW,
+    },
+    undefined,
+    tileId,
+  );
+  if (!q || isStorage(q)) throw new Error("Expected a Hydro quote");
   expect(q.hydroSiteId).toBe(largest.id);
-  const first = gameReducer(s, buildFacility({ facility: q, financed: false }));
+  const first = gameReducer(
+    s,
+    buildFacility({ facility: q, financed: false, tileId }),
+  );
   expect(first.facilities[0].hydroSiteId).toBe(largest.id);
   expect(first.facilities[0].peakW).toBe(largest.maxPeakW);
   expect(
-    gameReducer(first, buildFacility({ facility: q, financed: false })),
+    gameReducer(first, buildFacility({ facility: q, financed: false, tileId })),
   ).toEqual(first);
   for (const facility of [
     { ...q, hydroSiteId: "forged" },
@@ -140,7 +151,7 @@ it("reserves exactly the requested off-map dam and rejects invalid orders", () =
     } as unknown as FacilityShoppingType,
   ])
     expect(
-      gameReducer(s, buildFacility({ facility, financed: false })),
+      gameReducer(s, buildFacility({ facility, financed: false, tileId })),
     ).toEqual(s);
 });
 it("releases both canceled and sold sites while forecasts preserve commissioning history", () => {

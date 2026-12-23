@@ -6,14 +6,11 @@ import type {
   EvidenceRequestType,
   EvidenceTargetType,
 } from "../Types";
-import { facilityDestination } from "./RegionalMap";
-import { isSoloRegionalGame } from "./SoloMapVersion";
 import { navigate } from "../reducers/Card";
 import {
   acknowledgeEvidence,
   requestEvidence,
   setMapFocus,
-  selectFacility,
   viewForecastingOpening,
   snackbarOpen,
 } from "../reducers/UI";
@@ -49,17 +46,6 @@ export const openEvidence =
       const facility = game.facilities.find(({ id }) => id === facilityId);
       if (!facility) {
         dispatch(snackbarOpen("This facility is no longer on your map."));
-        return;
-      }
-      if (
-        facilityDestination(
-          isSoloRegionalGame(game),
-          facility,
-          game.startingMonth,
-        ) === "FLEET"
-      ) {
-        if (card.name !== "FLEET") dispatch(navigate("FLEET"));
-        dispatch(selectFacility(facilityId));
         return;
       }
       if (card.name !== "FACILITIES") dispatch(navigate("FACILITIES"));

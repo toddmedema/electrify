@@ -9,14 +9,10 @@ import { useAppDispatch, useAppSelector } from "../../Store";
 import { constructionCompletionTitle } from "../../helpers/BuildConsequences";
 import { formatFacilitySize } from "../../helpers/Format";
 import { navigate } from "../../reducers/Card";
-import { getHydroSite } from "../../data/HydroSites";
-import { isSoloRegionalGame } from "../../helpers/SoloMapVersion";
-import { facilityDestination as destinationFor } from "../../helpers/RegionalMap";
 import { NotificationCard } from "./NotificationActions";
 import {
   constructionNoticeHoldsClock,
   dismissFacilityCompletionPause,
-  selectFacility,
   setMapFocus,
 } from "../../reducers/UI";
 
@@ -112,8 +108,6 @@ export default function FacilityCompletionNotice({
   const dispatch = useAppDispatch();
   const notice = useAppSelector(selectConstructionPause);
   const facilities = useAppSelector(({ game }) => game.facilities);
-  const soloRegional = useAppSelector(({ game }) => isSoloRegionalGame(game));
-  const startingMonth = useAppSelector(({ game }) => game.startingMonth);
   const card = useAppSelector(({ card }) => card.name);
   const [menu, setMenu] = React.useState<HTMLElement | null>(null);
   const selectedProject = React.useRef<number>();
@@ -129,25 +123,12 @@ export default function FacilityCompletionNotice({
 
   if (!notice || !completed?.length) return null;
 
-  function facilityDestination(facility: FacilityOperatingType) {
-    return destinationFor(soloRegional, facility, startingMonth);
-  }
-
   function showFacility(facility: FacilityOperatingType) {
-    const destination = facilityDestination(facility);
-    if (card !== destination) dispatch(navigate(destination));
-    if (destination === "FLEET") dispatch(selectFacility(facility.id));
-    else dispatch(setMapFocus({ flashFacilityId: facility.id }));
+    if (card !== "FACILITIES") dispatch(navigate("FACILITIES"));
+    dispatch(setMapFocus({ flashFacilityId: facility.id }));
   }
-
-  const projectName = (facility: FacilityOperatingType) =>
-    facilityDestination(facility) === "FLEET" && facility.hydroSiteId
-      ? (getHydroSite(facility.hydroSiteId)?.name ?? facility.name)
-      : facility.name;
   const buttonLabel = (facility: FacilityOperatingType) =>
-    facilityDestination(facility) === "FLEET"
-      ? `Show ${projectName(facility)} in Fleet`
-      : `Show ${facility.name} on map`;
+    `Show ${facility.name} on map`;
 
   const stayPaused = () => dispatch(dismissFacilityCompletionPause());
 
@@ -166,11 +147,7 @@ export default function FacilityCompletionNotice({
         speedDisabled={speedDisabled}
         waitingLabel={waitingLabel}
         link={{
-          label: single
-            ? facilityDestination(single) === "FLEET"
-              ? "Show in Fleet"
-              : "Show on map"
-            : "Show projects",
+          label: single ? "Show on map" : "Show projects",
           "aria-label": single ? buttonLabel(single) : undefined,
           "aria-haspopup": single ? undefined : "menu",
           "aria-expanded": single ? undefined : !!menu,
@@ -187,7 +164,7 @@ export default function FacilityCompletionNotice({
             />
             <span role="status">
               {single
-                ? constructionCompletionTitle(projectName(single))
+                ? constructionCompletionTitle(single.name)
                 : constructionCompletionTitle(completed.length + " projects")}
             </span>
           </>
@@ -225,7 +202,7 @@ export default function FacilityCompletionNotice({
                 closeMenu();
               }}
             >
-              {projectName(facility)} · {formatFacilitySize(facility)}
+              {facility.name} · {formatFacilitySize(facility)}
             </MenuItem>
           ))}
         </Menu>

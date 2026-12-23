@@ -379,7 +379,7 @@ function layoutFor(
   const projection = regionalProjection(geography.center);
   // Legacy's dated projects occupy fixed, surveyed water independent of the era's
   // offers, fleet, or board extent. Reserve even hidden sites before assigning parcels.
-  const legacyDams = new Map<FrontierTerritoryId, HydroSite>();
+  const fixedDams = new Map<FrontierTerritoryId, HydroSite>();
   if (namedSiting && isLegacyEraGame(game) && game.location.id === "SF") {
     for (const site of LEGACY_HYDRO_SITES) {
       const position = nearestRegionalHex(
@@ -393,7 +393,7 @@ function layoutFor(
       )
         continue;
       const id = tileId(position);
-      legacyDams.set(id, site);
+      fixedDams.set(id, site);
       reserved.add(id);
     }
   }
@@ -570,29 +570,87 @@ function layoutFor(
     pinnedDams.set(id, site);
   }
 
-  const surveyedDamDistance = (site: HydroSite, cell: Cell) => {
-    if (
-      !freshwater(cell) ||
-      isCityTerrain(cell) ||
-      geography.waterMaskAt?.(cell) === undefined
-    )
-      return Infinity;
-    const position = projection.project({ lat: site.lat, long: site.lon });
-    const nearest = nearestRegionalHex(position);
-    return hexRadius({ q: cell.q - nearest.q, r: cell.r - nearest.r }) <= 1
-      ? distance(position, cell)
-      : Infinity;
-  };
+  // Survey the full inventory, including projects already ordered. Taking a
+  // dam out of the matching pool would move its neighbors on the next build.
+  if (namedSiting && fixedDams.size === 0) {
+    const opening = facilities.filter((f) =>
+      operatingAtOpening(game.startingMonth, f),
+    );
+    const dams = remainingNamedDams(game, opening, true).filter(
+      (site) => !retired.has(site.id),
+    );
+    if (dams.length) {
+      const occupied = new Set(
+        facilities
+          .filter(
+            (f) =>
+              !isConventionalHydro(f) ||
+              operatingAtOpening(game.startingMonth, f),
+          )
+          .map((f) => f.tileId),
+      );
+      const survey = regionalHexes(MAX_REGIONAL_PLACEMENT_RADIUS)
+        .map(sample)
+        .filter(
+          (cell) =>
+            !isCityTerrain(cell) && clear(cell) && !occupied.has(tileId(cell)),
+        );
+      const water = survey.filter(freshwater);
+      const spare = survey.filter(
+        (cell) => land(cell) && !bought.has(tileId(cell)),
+      );
+      const mapped = new Set<string>();
+      const assign = (site: HydroSite, cell: Cell) => {
+        const id = tileId(cell);
+        mapped.add(site.id);
+        fixedDams.set(id, site);
+        reserved.add(id);
+      };
+      // Give local matches first choice before compressing distant sites.
+      const candidates = dams
+        .flatMap((site) => {
+          const position = projection.project({
+            lat: site.lat,
+            long: site.lon,
+          });
+          return water.flatMap((cell) => {
+            const span = distance(position, cell);
+            return span <= MAX_SURVEYED_DAM_DISTANCE
+              ? [{ site, cell, span }]
+              : [];
+          });
+        })
+        .sort(
+          (a, b) => a.span - b.span || compareIdentifier(a.site.id, b.site.id),
+        );
+      for (const { site, cell } of candidates)
+        if (!mapped.has(site.id) && available(cell)) assign(site, cell);
+      // Keep distant dams in their compass direction. Use a schematic
+      // reservoir on spare land only when the survey runs out of water.
+      for (const site of dams) {
+        if (mapped.has(site.id)) continue;
+        const near = plotNear(geography.center, site.lat, site.lon);
+        const cell =
+          firstSite(water, 1, available, near) ??
+          firstSite(spare, 1, available, near);
+        if (cell) assign(site, cell);
+      }
+    }
+  }
+  const damCells = new Map([...fixedDams].map(([id, site]) => [site.id, id]));
   // Reserve chosen plots before assigning illustrative positions to older plants.
   const projectedFacilities = new Set<number>(inherited ? [inherited.id] : []);
   const bankProjects = new Map<FrontierTerritoryId, FacilityOperatingType>();
   for (const facility of facilities) {
-    const position = regionalTileCoordinates(facility.tileId);
+    const position = regionalTileCoordinates(
+      facility.tileId ??
+        (facility.hydroSiteId && damCells.get(facility.hydroSiteId)),
+    );
     if (!position) continue;
     while (radius < hexRadius(position)) addRing();
     const id = tileId(position);
     const cell = cells.get(id);
-    const pinned = pinnedDams.get(id) ?? legacyDams.get(id);
+    const pinned = pinnedDams.get(id) ?? fixedDams.get(id);
     if (
       !cell ||
       placements.has(id) ||
@@ -621,11 +679,8 @@ function layoutFor(
       isConventionalHydro(facility) &&
       !operatingAtOpening(game.startingMonth, facility) &&
       !pinned
-    ) {
-      const site = facility.hydroSiteId && getHydroSite(facility.hydroSiteId);
-      if (!site || surveyedDamDistance(site, cell) > MAX_SURVEYED_DAM_DISTANCE)
-        continue;
-    }
+    )
+      continue;
     if (!(
       buildingLand(cell) ||
       (hydro && freshwater(cell)) ||
@@ -659,13 +714,7 @@ function layoutFor(
     if (retired.has(siteId)) continue;
     const namedFacility = namedHydro.get(siteId);
     if (namedFacility && projectedFacilities.has(namedFacility.id)) continue;
-    // The opening fleet keeps its illustrative placement. Later untiled projects
-    // supply the grid from the wider region.
-    if (
-      namedSiting &&
-      (!namedFacility || !operatingAtOpening(game.startingMonth, namedFacility))
-    )
-      continue;
+    if (namedSiting && !namedFacility) continue;
     const site = getHydroSite(siteId);
     if (!site) continue;
     const position = plotNear(geography.center, site.lat, site.lon);
@@ -691,8 +740,6 @@ function layoutFor(
 
   for (const facility of facilities) {
     if (projectedFacilities.has(facility.id)) continue;
-    if (isOffMapRegionalHydro(namedSiting, facility, game.startingMonth))
-      continue;
     const fixed =
       isChernobyl(game) &&
       facility.startingAssetId &&
@@ -847,9 +894,7 @@ function layoutFor(
   const buildSites = new Set(
     [...cells.values()].filter(connectedVacant).map(tileId),
   );
-  // The board the fleet needs before any land or company is bought. Named dams are surveyed
-  // on it: rings appended as the company grows never hold one, so buying land neither moves a
-  // dam nor takes it off the map list.
+  // Survey the opening board before including acquisitions.
   const surveyedRadius = grownBoardRadius(radius, [
     Math.max(...Array.from(developed, (id) => hexRadius(cells.get(id)!))),
   ]);
@@ -870,68 +915,40 @@ function layoutFor(
         return position ? [hexRadius(position)] : [];
       }),
     ]),
-    ...[...legacyDams].flatMap(([id, site]) =>
+    ...[...fixedDams].flatMap(([id, site]) =>
       game.date.year >= (site.availableFromYear ?? 0)
         ? [hexRadius(regionalTileCoordinates(id)!)]
         : [],
     ),
   );
-  // Survey Legacy's entire fixed inventory even before it unlocks, keeping river
+  // Survey the entire inventory even before dated unlocks, keeping river
   // banks stable as the visible board grows. Include the adjacent outlet/bank ring.
   const waterRadius = Math.max(
     surveyedRadius,
     DAM_WATER_RADIUS,
-    ...[...legacyDams.keys()].map(
+    ...[...fixedDams.keys()].map(
       (id) => hexRadius(regionalTileCoordinates(id)!) + 1,
     ),
   );
   while (radius < Math.max(boardRadius, waterRadius)) addRing();
 
+  for (const id of fixedDams.keys()) {
+    const cell = cells.get(id)!;
+    if (!freshwater(cell))
+      cells.set(id, { ...cell, terrain: "lake", ...schematic });
+  }
   const siteOnTile = new Map(pinnedDams);
-  const offMapHydroSites: HydroSite[] = [];
   if (namedSiting) {
     const dams = remainingNamedDams(game, facilities, namedSiting).filter(
       ({ id }) => !retired.has(id),
     );
     const availableDams = new Set(dams.map(({ id }) => id));
-    for (const [id, site] of legacyDams) {
+    for (const [id, site] of fixedDams) {
       if (availableDams.has(site.id)) {
         siteOnTile.set(id, site);
         reserved.delete(id);
       }
     }
-    const fixedIds = new Set([...legacyDams.values()].map(({ id }) => id));
-    const ordinaryDams = dams.filter(({ id }) => !fixedIds.has(id));
-    const candidates = ordinaryDams.flatMap((site) => {
-      const position = projection.project({ lat: site.lat, long: site.lon });
-      const { q, r } = nearestRegionalHex(position);
-      return [[0, 0], ...HEX_NEIGHBORS].flatMap(([dq, dr]) => {
-        const id = tileId({ q: q + dq, r: r + dr });
-        const cell = cells.get(id);
-        if (
-          !cell ||
-          !regionalTileCoordinates(id) ||
-          hexRadius(cell) > surveyedRadius ||
-          !available(cell)
-        )
-          return [];
-        const span = surveyedDamDistance(site, cell);
-        return span <= MAX_SURVEYED_DAM_DISTANCE ? [{ id, site, span }] : [];
-      });
-    });
-    candidates.sort(
-      (a, b) =>
-        a.span - b.span ||
-        compareIdentifier(a.site.id, b.site.id) ||
-        compareIdentifier(a.id, b.id),
-    );
-    const mapped = new Set<string>();
-    for (const { id, site } of candidates) {
-      if (mapped.has(site.id) || siteOnTile.has(id)) continue;
-      mapped.add(site.id);
-      siteOnTile.set(id, site);
-    }
-    offMapHydroSites.push(...ordinaryDams.filter(({ id }) => !mapped.has(id)));
   }
 
   for (const id of pinnedDams.keys()) reserved.delete(id);
@@ -1096,12 +1113,11 @@ function layoutFor(
     bankDamSites(
       tiles.filter((tile) => hexRadius(tile) <= waterRadius),
       (tile) =>
-        legacyDams.has(tile.id) ||
+        fixedDams.has(tile.id) ||
         tile.siteKind === "hydro" ||
         occupiedDam(tile),
       regionalDrainage(game.location),
       bankRiverEdges,
-      occupiedDam,
     ).map((tile) => [tile.id, tile] as const),
   );
   if (refinedIds.size) {
@@ -1117,14 +1133,10 @@ function layoutFor(
     const project = bankProjects.get(tile.id);
     if (project && tile.terrain === "plains" && available(tile))
       placements.set(tile.id, project);
-    const site = siteOnTile.get(tile.id);
-    if (site && tile.damOutlet === undefined && !legacyDams.has(tile.id))
-      offMapHydroSites.push(site);
   }
   return {
     tiles: connectedCityTerrain(bankedTiles),
     offMapRiverEdges,
-    offMapHydroSites,
     developed,
     reserved,
     reshaped,
@@ -1232,7 +1244,7 @@ function regionalLayout(
 }
 
 /** An inherited plant is already operating at the scenario's actual opening minute. */
-export function operatingAtOpening(
+function operatingAtOpening(
   startingMonth: number | undefined,
   facility: Pick<FacilityOperatingType, "minuteOperational">,
 ): boolean {
@@ -1240,32 +1252,6 @@ export function operatingAtOpening(
     facility.minuteOperational !== undefined &&
     facility.minuteOperational <= scenarioOpeningMinute(startingMonth)
   );
-}
-
-/** A constructed regional dam without a tile is supplied from the wider region. */
-export function isOffMapRegionalHydro(
-  soloRegional: boolean,
-  facility: FacilityOperatingType,
-  startingMonth?: number,
-): boolean {
-  return (
-    soloRegional &&
-    isConventionalHydro(facility) &&
-    !!facility.hydroSiteId &&
-    facility.tileId === undefined &&
-    !operatingAtOpening(startingMonth, facility)
-  );
-}
-
-/** Activity notices and history open a plant where the player can inspect it. */
-export function facilityDestination(
-  soloRegional: boolean,
-  facility: FacilityOperatingType,
-  startingMonth?: number,
-) {
-  return isOffMapRegionalHydro(soloRegional, facility, startingMonth)
-    ? "FLEET"
-    : "FACILITIES";
 }
 
 /** Quotes use the finished board, including any changes to the sampled city footprint. */
@@ -1278,13 +1264,6 @@ export function regionalTiles(
   game: GameType,
 ): readonly TerritoryTileDefinition[] {
   return regionalLayout(game, layouts.get(game.location)?.sources).layout.tiles;
-}
-
-/** Remaining names without a surveyed, vacant freshwater hex on the active board. */
-export function regionalOffMapHydroSites(game: GameType): readonly HydroSite[] {
-  if (!isSoloRegionalGame(game)) return [];
-  return regionalLayout(game, layouts.get(game.location)?.sources).layout
-    .offMapHydroSites;
 }
 
 /** Project the fleet onto the regional board and draw its illustrative links. */

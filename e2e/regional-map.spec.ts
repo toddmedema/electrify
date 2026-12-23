@@ -78,7 +78,7 @@ test("starts a Bengaluru map by searching for Bangalore @phone @minimum-phone", 
   );
 });
 
-test("builds a named off-map hydro project and saves its dam identity @minimum-phone", async ({
+test("builds a named hydro project and saves its dam identity @minimum-phone", async ({
   page,
 }) => {
   await page.emulateMedia({ reducedMotion: "reduce" });
@@ -92,23 +92,10 @@ test("builds a named off-map hydro project and saves its dam identity @minimum-p
     name: "20MW Hydro",
     exact: true,
   });
-  const offMap = project.getByRole("button", {
-    name: "Off-map hydro sites",
-    exact: true,
-  });
-  await expect(offMap).toHaveAttribute("aria-expanded", "false");
-  await offMap.click();
-  const unionValley = project.getByRole("button", {
-    name: "Union Valley 40MW max",
-    exact: true,
-  });
-  await unionValley.scrollIntoViewIfNeeded();
-  await expect
-    .poll(() =>
-      project.locator(".projectCandidateScroll").evaluate((el) => el.scrollTop),
-    )
-    .toBeGreaterThan(0);
-  await unionValley.click();
+  const unionValley = regionalMapViews((await readSavedGame(page))!).find(
+    (view) => view.tile.hydroSiteId === "union-valley-us",
+  )!.tile;
+  await selectTerritoryMapTile(page, unionValley, regionalMap(page));
   await expect(
     project.getByRole("columnheader", { name: "Cash", exact: true }),
   ).toBeInViewport({ ratio: 1 });
@@ -139,9 +126,9 @@ test("builds a named off-map hydro project and saves its dam identity @minimum-p
         (facility) =>
           facility.hydroSiteId === "union-valley-us" &&
           facility.peakW === 20e6 &&
-          facility.tileId === undefined,
+          facility.tileId === unionValley.id,
       ),
-    "the saved off-map plant uses Union Valley without claiming a map tile",
+    "the saved plant occupies Union Valley",
   );
 });
 

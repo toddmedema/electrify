@@ -872,13 +872,7 @@ function boardFor(
 
   const finishedTiles = new Map(
     connectedCityTerrain(
-      bankDamSites(
-        [...byId.values()],
-        (tile) => tile.siteKind === "hydro",
-        undefined,
-        undefined,
-        (tile) => used.has(tile.id),
-      ),
+      bankDamSites([...byId.values()], (tile) => tile.siteKind === "hydro"),
     ).map((tile) => [tile.id, tile] as const),
   );
   if (waterCoverage?.refinements?.length) {

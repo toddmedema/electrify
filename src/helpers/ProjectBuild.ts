@@ -149,29 +149,6 @@ export type ReadyProjectSite = Extract<
   { facility: FacilityShoppingType }
 >;
 
-/** Quote a named Hydro project away from the visible map with no connection purchase. */
-export function regionalHydroProjectQuote(
-  game: GameType,
-  project: ProjectSelection,
-  hydroSiteId: string,
-) {
-  const facility = getBuildFacilityQuote(game, { ...project, hydroSiteId });
-  if (!facility)
-    return { reason: "This technology or size is unavailable at this site." };
-  return {
-    facility,
-    tile: undefined,
-    owned: true,
-    connection: undefined,
-    connectionCost: 0,
-  };
-}
-
-export type ReadyRegionalHydroProject = Extract<
-  ReturnType<typeof regionalHydroProjectQuote>,
-  { facility: FacilityShoppingType }
->;
-
 /** Price the displayed sites for all map modes using their authoritative placement rules. */
 export function projectMapSites(
   game: GameType,
@@ -269,18 +246,13 @@ export function projectMapSites(
 }
 
 /** Total capital price, before choosing cash or loan terms in the final review. */
-export function projectSiteCapitalCost(
-  quote: ReadyProjectSite | ReadyRegionalHydroProject,
-): number {
+export function projectSiteCapitalCost(quote: ReadyProjectSite): number {
   return quote.connectionCost + quote.facility.buildCost;
 }
 
 export function projectReview(
   game: GameType,
-  quote: Pick<
-    ReadyProjectSite | ReadyRegionalHydroProject,
-    "facility" | "tile" | "connection"
-  >,
+  quote: Pick<ReadyProjectSite, "facility" | "tile" | "connection">,
   financed: boolean,
   availableCash = currentTick(game)?.cash ?? 0,
 ) {

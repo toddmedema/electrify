@@ -33,11 +33,7 @@ import {
   multiplayerTerritoryViews,
 } from "./MultiplayerTerritory";
 import { regionalConnectionQuotes } from "./RegionalConnections";
-import {
-  regionalMapViews,
-  regionalOffMapHydroSites,
-  regionalTileCoordinates,
-} from "./RegionalMap";
+import { regionalMapViews, regionalTileCoordinates } from "./RegionalMap";
 
 const { cities } = JSON.parse(
   readFileSync(
@@ -116,11 +112,6 @@ describe.each(singlePlayerModes)("the regional board of %s", (_, start) => {
         onMap: at(regionalConnections).flatMap(({ id, hydroSiteId }) =>
           hydroSiteId ? [`${id} ${hydroSiteId}`] : [],
         ),
-        offMap: regionalOffMapHydroSites({
-          ...base,
-          location,
-          regionalConnections,
-        }).map(({ id }) => id),
       });
       const openingDams = dams([]);
       const opening = at([]);
