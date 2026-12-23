@@ -273,8 +273,13 @@ it("uses firm imports only for residual shortage and keeps unused firm headroom"
   );
   expect(reference.supplyW).toBeGreaterThanOrEqual(reference.demandW - 0.01);
   expect(covered.agreementImportedW![`${block("firm")}:0`]).toBeCloseTo(0, 3);
-  expect(covered.reserveW).toBeGreaterThan(reference.reserveW);
-  expect(currentTick(seasonal)!.reserveW).toBeCloseTo(reference.reserveW, 3);
+  const referenceReserve = reference.reserveW;
+  expect(referenceReserve).toEqual(expect.any(Number));
+  expect(covered.reserveW).toEqual(expect.any(Number));
+  const seasonalReserve = currentTick(seasonal)!.reserveW;
+  expect(seasonalReserve).toEqual(expect.any(Number));
+  expect(covered.reserveW).toBeGreaterThan(referenceReserve!);
+  expect(seasonalReserve).toBeCloseTo(referenceReserve!, 3);
   const shortage = cloneDeep(firm);
   for (const plant of shortage.facilities) plant.paused = true;
   tickState(shortage);
