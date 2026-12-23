@@ -37,6 +37,7 @@ import type { TerritoryTileView } from "../../../helpers/TerritoryMapState";
 import { HEX_NEIGHBORS, hexWires } from "../TerritoryHexGeometry";
 import { facilityContactModel } from "./ContactShadows";
 import { MeshBuilder } from "./MeshBuilder";
+import { PALETTE } from "./Palette";
 import { SceneBuilder, structureKind } from "./SceneBuilder";
 import type { MapModel } from "./Types";
 import {
@@ -1271,6 +1272,43 @@ test.each([
   },
 );
 
+test("extends both river banks into open sea but keeps banked passages clear", () => {
+  const river = view();
+  river.tile = { ...river.tile, terrain: "river", waterMask: 1 << 1 };
+  const sea = view(1);
+  sea.tile = { ...sea.tile, terrain: "ocean", waterMask: 1 << 4 };
+  const coast = (bankedWater: boolean) => {
+    const receiver: TerritoryTileView = {
+      ...sea,
+      tile: {
+        ...sea.tile,
+        passageOnly: true,
+        bankedWater: bankedWater || undefined,
+      },
+    };
+    const scene = new SceneBuilder({
+      terrain: getTerrainModel,
+      structure: getStructureModel,
+    }).build([river, receiver], [river.tile, receiver.tile], [], 0, "run");
+    return scene.find(({ id }) => id === `coast:${river.tile.id}`);
+  };
+  expect(coast(true)).toBeUndefined();
+  const delta = coast(false);
+  expect(delta).toBeDefined();
+  const { positions } = delta!.model.parts[0].mesh;
+  for (const side of [-1, 1]) {
+    expect(
+      positions.some(
+        (x, i) =>
+          i % 3 === 0 &&
+          x > 0.59 &&
+          positions[i + 1] > 0.001 &&
+          positions[i + 2] * side > 0.1,
+      ),
+    ).toBe(true);
+  }
+});
+
 test("gives ocean tiles their nearby land and coastal land a sea-facing trim", () => {
   const ocean: TerritoryTileView = {
     ...view(),
@@ -1297,14 +1335,13 @@ test("gives ocean tiles their nearby land and coastal land a sea-facing trim", (
   expect(byId.has(`coast:${ocean.tile.id}`)).toBe(false);
   const coast = byId.get(`coast:${shore.tile.id}`)!;
   // Every other edge is off the map, which reads as open water.
-  expect(coast.model.key).toMatch(/^coast:(beach|cliff):16\/63(:|$)/);
+  expect(coast.model.key).toMatch(/^coast:beach:16\/63(:|$)/);
   expect(coast.position).toBe(byId.get(`terrain:${shore.tile.id}`)!.position);
 });
 
-test.each(["plains", "hills"] as const)(
-  "joins the High Quality %s shoreline to the inland grade",
+test.each(["plains", "hills", "mountain", "forest"] as const)(
+  "gives the High Quality %s coast a level beach without raised faces",
   (terrain) => {
-    // This plains coordinate has a rocky shore variant.
     const shore = {
       ...view(),
       developed: false,
@@ -1324,17 +1361,41 @@ test.each(["plains", "hills"] as const)(
       structure: getStructureModel,
       graphicsQuality: "high",
     }).build([shore, ocean], [shore.tile, ocean.tile, ...inland], [], 0, "run");
-    const ground = scene.find(
-      ({ id }) => id === `terrain:${shore.tile.id}`,
-    )!.model;
     const coast = scene.find(
       ({ id }) => id === `coast:${shore.tile.id}`,
     )!.model;
-    const edge = surfaceHeight(coast, 0.49, 0);
-    const inlandHeight =
-      terrain === "hills" ? surfaceHeight(ground, 0.22, 0) : 0.008;
-    expect(edge).toBeGreaterThan(terrain === "hills" ? 0.025 : 0);
-    expect(edge).toBeLessThan(inlandHeight);
+    expect(coast.key).toMatch(/^coast:beach:/);
+    expect(coast.parts[0].castsShadow).toBe(false);
+    expect(coast.parts[0].receivesShadow).toBe(true);
+    expect(
+      Math.max(...coast.parts[0].mesh.positions.filter((_, i) => i % 3 === 1)),
+    ).toBeCloseTo(0.0025, 6);
+    const ground = scene.find(
+      ({ id }) => id === `terrain:${shore.tile.id}`,
+    )!.model;
+    // Dry sand stays in view instead of being buried beneath the relief. The
+    // mountain/hill can still rise inland of an occasional deep reach.
+    const relief = {
+      ...ground,
+      parts: ground.parts.filter(
+        ({ material }) => material === "hill" || material === "mountain",
+      ),
+    };
+    const { positions, normals, colors } = coast.parts[0].mesh;
+    let sand = 0;
+    let buried = 0;
+    for (let i = 0; i < positions.length; i += 9) {
+      if (normals[i + 1] <= 0 || Math.abs(colors[i] - PALETTE.sand[0]) > 1e-4)
+        continue;
+      const [x, y, z] = [0, 1, 2].map(
+        (k) =>
+          (positions[i + k] + positions[i + k + 3] + positions[i + k + 6]) / 3,
+      );
+      sand++;
+      if (surfaceHeight(relief, x, z) > y) buried++;
+    }
+    expect(sand).toBeGreaterThan(10);
+    expect(buried / sand).toBeLessThan(0.1);
   },
 );
 

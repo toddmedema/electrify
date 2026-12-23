@@ -20,6 +20,7 @@ import type {
   Vec3,
 } from "./Types";
 import {
+  RIVER_PORT_HALF_WIDTH,
   RESERVOIR_DAM_CUT,
   RESERVOIR_FULL_HEIGHT,
   waterEdgeBlend,
@@ -32,7 +33,6 @@ const CLEAR_WIDTHS = [0.55, 0.65, 0.8, 1.2] as const;
 const HILL_CLEAR_WIDTHS = [0.2, 0.4, HILL_GRID_PAD_WIDTH, ...CLEAR_WIDTHS];
 const FARM_CLEAR_WIDTHS = [0, 0.26, ...CLEAR_WIDTHS];
 const DEPTH = 0.055;
-const RIVER_PORT_HALF_WIDTH = 0.145;
 const RIVER_BANK_INSET = 0.21;
 const OPPOSITE_RIVER_PORTS = [0b001001, 0b010010, 0b100100];
 interface TerrainCache {
@@ -1146,6 +1146,7 @@ function build(
   farmStyle?: "flat" | "detailed",
   waterfront = false,
   impounded = false,
+  shoreEdges = 0,
 ): MapModel {
   const detailedFarms = farmStyle === "detailed";
   const clear =
@@ -1194,6 +1195,7 @@ function build(
         variant,
         foothillEdges,
         turf,
+        shoreEdges,
       );
       supportY = mountain.supportY;
       slopeNormal = mountain.normal;
@@ -1271,7 +1273,7 @@ function build(
   const groundKey = climate === "temperate" ? "" : `:${climate}`;
   const contact = contacts && contactShadowPart(contacts);
   return {
-    key: `terrain:${terrain}:${bucket}:${mask}${hillSite ? `:${hillSite.q},${hillSite.r}` : ""}${variant ? `:${variant}` : ""}${lakeEdges ? `:lake:${lakeEdges}` : ""}${waterfront ? ":waterfront" : ""}${impounded ? ":impounded" : ""}${foothillEdges ? `:foothills:${foothillEdges}` : ""}${groundKey}${detailedFarms ? ":high" : farmStyle === "flat" ? ":flat" : ""}`,
+    key: `terrain:${terrain}:${bucket}:${mask}${hillSite ? `:${hillSite.q},${hillSite.r}` : ""}${variant ? `:${variant}` : ""}${lakeEdges ? `:lake:${lakeEdges}` : ""}${waterfront ? ":waterfront" : ""}${impounded ? ":impounded" : ""}${foothillEdges ? `:foothills:${foothillEdges}` : ""}${shoreEdges ? `:shore:${shoreEdges}` : ""}${groundKey}${detailedFarms ? ":high" : farmStyle === "flat" ? ":flat" : ""}`,
     parts: [
       {
         mesh: floorMesh,
@@ -1379,7 +1381,9 @@ export function getTerrainModel(
     const foothills = (options?.foothillEdges ?? 0) & 63 & ~edges;
     const profile = mountainProfile(requested);
     const art = profile ? 0 : variant;
-    const index = ((art * 4 + profile) * 64 + foothills) * 64 + edges;
+    const shores = (options?.shoreEdges ?? 0) & 63 & ~edges & ~foothills;
+    const index =
+      (((art * 4 + profile) * 64 + foothills) * 64 + edges) * 64 + shores;
     const model = (cache.models.mountain[index] ??= build(
       climate,
       cache,
@@ -1389,6 +1393,11 @@ export function getTerrainModel(
       art,
       0,
       foothills,
+      undefined,
+      undefined,
+      false,
+      false,
+      shores,
     ));
     return scorched ? scorchedRelief(model) : model;
   }

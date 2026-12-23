@@ -1,3 +1,4 @@
+export const RIVER_PORT_HALF_WIDTH = 0.145;
 /** The surrounding banks grade down to the basin floor underneath both extremes. */
 export const WATERSHED_LEVEL_OFFSETS = [-0.077, -0.009] as const;
 export const WATERSHED_BANK_DEPTH = -0.083;

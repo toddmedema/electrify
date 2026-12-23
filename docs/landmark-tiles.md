@@ -26,12 +26,12 @@ Each site is one sellable asset. The game models full operating control even for
 
 Choose a site on the actual game board before drawing the model. Inspect the city center, the proposed hex and its six neighbors in `regionalMapViews`. Register the displayed city name in the [region index](../src/components/base/territory-3d/regions/index.ts) and append its blueprint to the corresponding [asset](../public/landmarks). The offset stays fixed as the player expands. Keep the setting and offset in the parcel index in sync with the model. If the board lacks the required terrain, the game leaves the site alone.
 
-| Setting              | What the map provides                                              | What to model                                                                                                                |
-| -------------------- | ------------------------------------------------------------------ | ---------------------------------------------------------------------------------------------------------------------------- |
-| `block`              | Streets and buildings on a city tile beside more city              | The building and its immediate plaza. The renderer fits the foundation into the central parcel and fills the remaining lots. |
-| `coast`              | A city block touching ocean, including the existing beach or cliff | A waterfront building and promenade                                                                                          |
-| `river` or `lake`    | A channel or lake with a shared opening to another water tile      | A dry foundation, building and quay. The renderer fits them to the bank. Leave the water to the map.                         |
-| `upland` or `plains` | A level pad within the existing relief or fields                   | Structures, vegetation and local detail inside the pad                                                                       |
+| Setting              | What the map provides                                         | What to model                                                                                                                |
+| -------------------- | ------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------- |
+| `block`              | Streets and buildings on a city tile beside more city         | The building and its immediate plaza. The renderer fits the foundation into the central parcel and fills the remaining lots. |
+| `coast`              | A city block touching ocean, including the beach              | A waterfront building and promenade                                                                                          |
+| `river` or `lake`    | A channel or lake with a shared opening to another water tile | A dry foundation, building and quay. The renderer fits them to the bank. Leave the water to the map.                         |
+| `upland` or `plains` | A level pad within the existing relief or fields              | Structures, vegetation and local detail inside the pad                                                                       |
 
 A contained reflecting pool or raised reservoir can belong to a model. A channel that reaches a hex edge needs a matching opening on the next tile. A crossing that spans two shores needs a dedicated placement rule like [Golden Gate](../src/components/base/MapLandmarks.ts).
 
