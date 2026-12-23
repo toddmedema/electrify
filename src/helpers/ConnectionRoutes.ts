@@ -40,19 +40,19 @@ export function connectionRoutes<T extends Cell>(
   return routes;
 }
 
-/** A new job can start its first tower while the anchor is being wired.
- * Each additional tower in this order takes one full construction interval. */
+/** All towers start on purchase. The route can carry power once both
+ * its own towers and the existing path back to the grid are ready. */
 export function quoteRoute<T extends { price: number }>(
   route: ConnectionRoute,
   minute: number,
   duration: number,
   priceStep: (id: FrontierTerritoryId) => T,
 ) {
-  const first = Math.max(minute + duration, route.start);
-  const purchases = route.tileIds.map((tileId, index) => ({
+  const connectionMinute = Math.max(minute + duration, route.start);
+  const purchases = route.tileIds.map((tileId) => ({
     ...priceStep(tileId),
     tileId,
-    connectionMinute: first + index * duration,
+    connectionMinute,
   }));
   const destination = purchases[purchases.length - 1];
   const price = purchases.reduce((sum, p) => sum + p.price, 0);

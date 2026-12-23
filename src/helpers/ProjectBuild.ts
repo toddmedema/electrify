@@ -293,10 +293,9 @@ function reviewedConnectionMinute(
   return Math.max(
     connection.connectionMinute,
     game.date.minute +
-      connection.purchases.length *
-        (game.multiplayer?.buildingStartingGrid
-          ? 0
-          : tileConnectionDuration(game.difficulty)),
+      (game.multiplayer?.buildingStartingGrid
+        ? 0
+        : tileConnectionDuration(game.difficulty)),
   );
 }
 
