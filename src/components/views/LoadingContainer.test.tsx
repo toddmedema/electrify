@@ -226,11 +226,14 @@ it.each([false, true])(
     );
     const wire = JSON.parse(JSON.stringify(serializeSave(paid)));
     if (forged) {
-      // Raise the project and its receipt together, so the ledger still balances.
+      // Keep the project, receipt and posted O&M in agreement. Only the dated quote can expose this edit.
       const work = wire.game.facilities.find(
         (f: { id: number }) => f.id === plant.id,
       ).upgradeInProgress;
       work.cost += 1e6;
+      const tick = currentTick(wire.game)!;
+      tick.expensesRenewal = work.cost;
+      tick.expensesOM += 1e6;
       wire.game.worldEvents.occurrences.find((event: { key: string }) =>
         event.key.startsWith("retrofit:"),
       ).attributes.cost = work.cost;
