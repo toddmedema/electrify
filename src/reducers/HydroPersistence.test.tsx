@@ -194,6 +194,11 @@ it.each(["paid", "commissioned"])(
       regionalMapViews(reopened).find(({ tile }) => tile.id === plot)
         ?.operatingFacility,
     ).toMatchObject({ id: dam.id, hydroSiteId, tileId: plot });
+    const forgedOpening = cloneDeep(save);
+    forgedOpening.game.facilities.find(
+      (f: { id: number }) => f.id === dam.id,
+    ).minuteOperational = 0;
+    expect(parseSave(forgedOpening) === null).toBe(true);
     // This site was supplied from outside the map in schema 49.
     save.schemaVersion = 49;
     delete save.game.facilities.find((f: { id: number }) => f.id === dam.id)

@@ -9,7 +9,12 @@ import {
   acquisitionMarketFor,
   utilityMarketFor,
 } from "../helpers/UtilityMarket";
-import reducer, { sellFacility, tickState } from "../reducers/Game";
+import { retrofitCost } from "../helpers/Retrofit";
+import reducer, {
+  renewFacility,
+  sellFacility,
+  tickState,
+} from "../reducers/Game";
 import { facilityCashBack } from "../helpers/Financials";
 import { marketPriceIndex } from "../helpers/Expansion";
 import { acquireUtility } from "../reducers/GameActions";
@@ -448,4 +453,48 @@ it("keeps a town's running plants online when it is bought at midday", () => {
   );
   expect(parseSave(serializeSave(bought))).not.toBeNull();
   expect(shortTicks(bought)).toBe(0);
+});
+
+it("resumes a paid retrofit on a municipal plant bought after inflation", () => {
+  const options = { scenarioId: 115, seed: 931 };
+  const targetId = regionalMapViews(createGame(options)).find(
+    ({ tile }) => tile.city?.name === "Meerut",
+  )!.acquisitionId!;
+  const game = borderingGame([targetId], { ...options, cash: 1e13 });
+  const quote = acquisitionQuote(game, targetId)!;
+  const bought = copyOfficialGame(
+    reducer(
+      game,
+      acquireUtility({ targetId, financed: true, quoteKey: quote.quoteKey }),
+    ),
+  );
+  runMonths(bought, 96);
+  const plant = bought.facilities.find(
+    (f) =>
+      f.name === "Coal" &&
+      f.minuteCreated === game.date.minute &&
+      f.minuteCreated > 0,
+  )!;
+  const quotedCost = retrofitCost(plant, bought)!;
+  expect(quotedCost).toBeGreaterThan(0);
+  expect(
+    parseSave(JSON.parse(JSON.stringify(serializeSave(bought)))),
+  ).not.toBeNull();
+  const started = reducer(
+    bought,
+    renewFacility({ facilityId: plant.id, quotedCost }),
+  );
+  const saved = JSON.parse(
+    JSON.stringify(serializeSave(started)),
+  ) as ReturnType<typeof serializeSave>;
+  const pending = saved.game.facilities.find(
+    (f) => f.id === plant.id,
+  )!.upgradeInProgress!;
+  expect(pending).toMatchObject({ upgrade: "renewal", cost: quotedCost });
+  expect(
+    parseSave(saved)?.game.facilities.find((f) => f.id === plant.id)
+      ?.upgradeInProgress,
+  ).toEqual(pending);
+  pending.cost++;
+  expect(parseSave(saved) === null).toBe(true);
 });
