@@ -96,6 +96,19 @@ export function validGasCycle(fuel: unknown, raw: unknown): boolean {
   return fuel === "Natural Gas" && GAS_CYCLES.includes(raw as GasCycleType);
 }
 
+/** Finishes the price check a renewal read before the price index loaded had to skip. */
+export function validRenewalPrices(game: GameType): boolean {
+  return game.facilities.every(
+    (facility) =>
+      facility.upgradeInProgress?.upgrade !== "renewal" ||
+      validUpgradeInProgress(
+        facility.upgradeInProgress,
+        facility as unknown as Record<string, unknown>,
+        game,
+      ),
+  );
+}
+
 /** A saved retrofit in progress: a known upgrade, a non-negative price and an ordered window. */
 export function validUpgradeInProgress(
   raw: unknown,
