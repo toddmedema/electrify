@@ -905,6 +905,49 @@ it("keeps all four historical reactors on adjacent, distinct plots north of Kyiv
   expect(regionalHexes(5)).toHaveLength(91);
 });
 
+it.each([1, 6, 931, 12345])(
+  "keeps Wildfire's opening plants, city and priced connections clear of all dams at seed %i",
+  (seed) => {
+    const game = createGame({ scenarioId: 111, difficulty: "Intern", seed });
+    const original = {
+      ...game,
+      location: {
+        ...game.location,
+        resources: { ...game.location.resources, hydro: false },
+      },
+    };
+    const opening = regionalMapViews(original);
+    const mapped = regionalMapViews(game);
+    const sites = regionalProjectSites(mapped, hydroProject);
+    expect(sites).toHaveLength(15);
+    expect(regionalProjectSites(opening, hydroProject)).toHaveLength(0);
+    expect(regionalConnectionQuotes(game, mapped)).toEqual(
+      regionalConnectionQuotes(original, opening),
+    );
+    const terrain = (views: ReturnType<typeof regionalMapViews>) =>
+      views.map(({ tile, operatingFacility }) => [
+        tile.id,
+        tile.terrain,
+        operatingFacility?.id,
+      ]);
+    const dams = new Set(sites.map(({ id }) => id));
+    expect(terrain(mapped.filter(({ tile }) => !dams.has(tile.id)))).toEqual(
+      terrain(opening.filter(({ tile }) => !dams.has(tile.id))),
+    );
+    expect(
+      opening
+        .filter(({ tile }) => dams.has(tile.id))
+        .every(
+          ({ tile, owned, operatingFacility, connectable }) =>
+            tile.terrain === "plains" &&
+            !owned &&
+            !operatingFacility &&
+            !connectable,
+        ),
+    ).toBe(true);
+  },
+);
+
 it.each(SCENARIOS)(
   "$name maps every available dam on distinct freshwater",
   (scenario) => {
