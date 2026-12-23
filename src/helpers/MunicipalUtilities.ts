@@ -10,7 +10,10 @@ import { getStartingFacilityAge } from "../data/StartingFacilityAges";
 import { isLegacyEraGame } from "../data/LegacyEra";
 import { getDateFromMinute } from "./DateTime";
 import { randomAt, RANDOM_STREAM, roundToSignificantDigits } from "./Math";
-import { LEGACY_CAMPAIGN_ID } from "../data/LegacyCampaign";
+import {
+  LEGACY_CAMPAIGN_ID,
+  isLegacyCampaignScenario,
+} from "../data/LegacyCampaign";
 import { getStartingCustomers } from "../data/LocationProfiles";
 import { getScenario } from "../data/Scenarios";
 import { CUSTOMER_MARKET_MULTIPLIER } from "./Customers";
@@ -40,6 +43,7 @@ type MarketGame = Pick<GameType, "scenarioId" | "customScenario"> &
       | "location"
       | "seed"
       | "municipalUtilities"
+      | "utilityExpansion"
       | "startingYear"
       | "startingDemandScale"
       | "demandShapeExponent"
@@ -49,7 +53,7 @@ type MarketGame = Pick<GameType, "scenarioId" | "customScenario"> &
 
 const markets = new WeakMap<
   GameType["location"],
-  { key: string; market: UtilityMarketType }
+  { key: string; market: UtilityMarketType; available: UtilityMarketType }
 >();
 
 /** Compact representative fleets use the same regional capacity mix and technology
@@ -162,6 +166,15 @@ function municipalFleet(
 export function municipalMarket(
   game: MarketGame,
 ): UtilityMarketType | undefined {
+  return municipalSurvey(game)?.available;
+}
+
+/** Reserve future towns and their plants before the player can build on them. */
+export function surveyedMunicipalMarket(game: MarketGame) {
+  return municipalSurvey(game)?.market;
+}
+
+function municipalSurvey(game: MarketGame) {
   const { location, startingYear, municipalUtilities } = game;
   if (!municipalUtilities || !location || !startingYear) return;
   const scenario = game.campaign
@@ -171,6 +184,10 @@ export function municipalMarket(
     scenario?.startingCustomers ?? getStartingCustomers(location);
   const demandScale = game.startingDemandScale ?? 1;
   const demandShapeExponent = game.demandShapeExponent ?? 1;
+  // Save validation can ask for the market before checking acquisition shape.
+  const acquired = Array.isArray(game.utilityExpansion?.acquisitions)
+    ? game.utilityExpansion.acquisitions.map((a) => a?.targetId)
+    : [];
   const key = [
     startingYear,
     customers,
@@ -179,9 +196,10 @@ export function municipalMarket(
     game.scenarioId,
     game.seed,
     municipalUtilities.excludedTownIds.join(","),
+    acquired.join(","),
   ].join(":");
   const cached = markets.get(location);
-  if (cached?.key === key) return cached.market;
+  if (cached?.key === key) return cached;
   const cities = neighborCities(location).filter(
     (city) => !municipalUtilities.excludedTownIds.includes(city.id),
   );
@@ -234,6 +252,34 @@ export function municipalMarket(
       };
     }),
   };
-  markets.set(location, { key, market });
-  return market;
+  let available = market;
+  if (isLegacyCampaignScenario(game.scenarioId) && !game.customScenario) {
+    // Add a neighbor alongside each new downtown parcel, then two when the
+    // seven-tile city is full. The peninsula offers a land route at opening.
+    const term = game.scenarioId - LEGACY_CAMPAIGN_ID;
+    const count = 1 + term + Math.max(0, term - 6);
+    const order = (city: (typeof cities)[number]) =>
+      city.town === "Sunnyvale"
+        ? 0
+        : Math.max(
+            Math.abs(city.q),
+            Math.abs(city.r),
+            Math.abs(city.q + city.r),
+          );
+    const active = new Set(
+      cities
+        .sort((a, b) => order(a) - order(b))
+        .slice(0, count)
+        .map((c) => c.id),
+    );
+    // Previously all towns were for sale from day one. Preserve purchases.
+    for (const id of acquired) active.add(id);
+    available = {
+      ...market,
+      competitors: market.competitors.filter((c) => active.has(c.id)),
+    };
+  }
+  const survey = { key, market, available };
+  markets.set(location, survey);
+  return survey;
 }

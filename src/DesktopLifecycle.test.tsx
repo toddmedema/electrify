@@ -73,7 +73,14 @@ it("restores only current completed official bests after a Steam restart and kee
     result({ score: 10000, scoreVersion: 1 }),
     result({ score: 10001, scenarioId: 999, scoreVersion: 2 }),
     result({ score: 10002, scenarioId: 0, scoreVersion: 2 }),
-    result({ score: 700, scenarioId: 117, scenarioName: "Legacy campaign" }),
+    result({
+      score: 700,
+      scenarioId: 117,
+      scoreVersion: 4,
+      scenarioName: "Legacy campaign",
+    }),
+    // The campaign's previous season stays off the current board.
+    result({ score: 10004, scenarioId: 117, scenarioName: "Legacy campaign" }),
     result({ score: 10003, scenarioId: 125, scoreVersion: 2 }),
   ];
   (saveRepository.list as jest.Mock).mockResolvedValue(

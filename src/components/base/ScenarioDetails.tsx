@@ -19,13 +19,15 @@ import {
 } from "../../helpers/DateTime";
 import {
   computeScoreBreakdown,
+  legacyCampaignScore,
+  totalScore,
   scoredPublicRateTarget,
   scoreLabel,
   scoreRuleText,
   startingDollarRevenue,
 } from "../../helpers/Scoring";
 import { useUnits } from "./UnitsContext";
-import { formatLargeMassApprox, KG_PER_MEGATONNE } from "../../helpers/Units";
+import { formatLargeMassApprox } from "../../helpers/Units";
 import CustomerGrowthChallenge from "../tutorials/CustomerGrowthChallenge";
 import { formatScore, formatForecastNumber } from "../../helpers/Format";
 import { getMissionStatus } from "../../helpers/MissionStatus";
@@ -144,6 +146,13 @@ function ScoreOutlook(props: {
       ),
     ];
   }, [projection, history, game.startingYear, offset]);
+  const campaignTotal = React.useMemo(
+    () =>
+      game.campaign
+        ? totalScore(legacyCampaignScore(game.monthlyHistory))
+        : undefined,
+    [game.campaign, game.monthlyHistory],
+  );
   const current = projection?.actual.at(-1) ?? 0;
   const change = projection ? projection.final - current : 0;
   const duration = activeScenario(game)!.durationMonths;
@@ -205,9 +214,16 @@ function ScoreOutlook(props: {
           </Box>
         )}
       </Box>
+      {campaignTotal !== undefined && (
+        <Typography variant="body2">
+          Campaign score so far · {formatScore(campaignTotal)}
+        </Typography>
+      )}
       <Box component="dl" className="scenarioOutlookFigures">
         <div>
-          <dt>{ended ? "Final score" : "Score now"}</dt>
+          <dt>
+            {game.campaign ? "This term" : ended ? "Final score" : "Score now"}
+          </dt>
           <dd>{formatScore(current)}</dd>
         </div>
         {!ended && (
@@ -216,7 +232,9 @@ function ScoreOutlook(props: {
             <dt>
               {outlook?.status === "loss"
                 ? "If the run continued"
-                : "Projected final"}
+                : game.campaign
+                  ? "Projected term score"
+                  : "Projected final"}
             </dt>
             <dd>
               {projection ? formatForecastNumber(projection.final) : "—"}
@@ -384,8 +402,9 @@ export function ScenarioDetailsContent({
   const rules = scoreRuleText(
     scenario.ownership,
     scoredPublicRateTarget(scenario),
-    formatLargeMassApprox(KG_PER_MEGATONNE, units),
+    (kg) => formatLargeMassApprox(kg, units),
     currency,
+    scenario.id,
   );
   const facts = [
     {
@@ -508,7 +527,11 @@ export function ScenarioDetailsContent({
           component="h3"
           sx={{ fontWeight: 600 }}
         >
-          {game.multiplayer ? "Your score breakdown" : "Score breakdown"}
+          {game.multiplayer
+            ? "Your score breakdown"
+            : game.campaign
+              ? "Term score breakdown"
+              : "Score breakdown"}
         </Typography>
         {breakdown ? (
           <Box component="dl" sx={{ m: 0, mt: 1 }}>

@@ -22,11 +22,14 @@ test("municipal seasons advance only affected scenario boards and retain unstamp
   );
   for (let id = 0; id <= 127; id++) {
     const initial = initialScoreVersionForScenario(id);
-    const expected = affected.includes(id)
-      ? initial + 1
-      : id === 116
-        ? 3
-        : initial;
+    const expected =
+      id === 117
+        ? 4
+        : affected.includes(id)
+          ? initial + 1
+          : id === 116
+            ? 3
+            : initial;
     assert.equal(scoreVersionForScenario(id), expected, `scenario ${id}`);
     assert.equal(scoreVersionFromStart(id, undefined), initial);
     assert.equal(scoreVersionFromStart(id, initial), initial);
@@ -34,11 +37,13 @@ test("municipal seasons advance only affected scenario boards and retain unstamp
     assert.equal(scoreVersionFromStart(id, expected + 1), undefined);
     assert.equal(
       scoreSeasonReleaseMarker(id, expected),
-      affected.includes(id)
-        ? "municipal-utilities-v1"
-        : id === 116
-          ? "116-v3"
-          : undefined,
+      id === 117
+        ? "117-v4"
+        : affected.includes(id)
+          ? "municipal-utilities-v1"
+          : id === 116
+            ? "116-v3"
+            : undefined,
     );
     if (affected.includes(id))
       assert.equal(scoreSeasonReleaseMarker(id, initial), undefined);

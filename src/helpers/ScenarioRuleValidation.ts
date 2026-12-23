@@ -589,15 +589,16 @@ export function validScenarioRuleState(game: GameType): boolean {
       return false;
   }
   for (const event of definitions) {
-    // Saves from before Mission 6 gained this event have no activation to validate.
-    // An in-progress August picks up the rule on load, after its last played frame.
-    const predatesHeatWave =
-      event.key === FORECASTING_HEAT_WAVE_KEY &&
+    // Older saves have no activation for events added after the run began.
+    const predatesEvent =
+      (event.key === FORECASTING_HEAT_WAVE_KEY ||
+        (event.key === "story:117:legacy-generation-1:workshop-growth" &&
+          (game.scoreVersionAtStart ?? 2) < 4)) &&
       !game.worldEvents.checkedKeys.includes(event.key) &&
       !game.reportedEventKeys.includes(event.key);
     if (
       !game.storyEffectsDisabled &&
-      !predatesHeatWave &&
+      !predatesEvent &&
       event.startMonth <= game.date.monthsElapsed &&
       !(
         rules.namespace.kind === "official" &&

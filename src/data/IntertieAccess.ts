@@ -1,3 +1,5 @@
+import { getCostTableDeflator } from "./Economy";
+import { isLegacyCampaignScenario } from "./LegacyCampaign";
 import {
   utilityMarketFor,
   legacyAgreementMarketFor,
@@ -372,6 +374,18 @@ export function effectiveMarket(
     : market;
 }
 
+/** The campaign buys the same physical project in the order year's dollars.
+ * Keep capacity, embodied carbon and the separately indexed O&M base unchanged. */
+export function corridorCapitalCost(
+  cost: number,
+  scenarioId: number | undefined,
+  year: number,
+) {
+  return isLegacyCampaignScenario(scenarioId)
+    ? cost * getCostTableDeflator(year)
+    : cost;
+}
+
 /** Corridors that can be ordered this year: their path exists and has not been cut off. */
 export function corridorsForGame(
   game: Pick<GameType, "scenarioId" | "location" | "customScenario"> &
@@ -398,5 +412,17 @@ export function corridorsForGame(
       ({ id, buildCost }) =>
         buildCost > 0 && corridorOpenInYear(id, game.date.year),
     )
-    .map((c) => effectiveCorridor(c.id, accessContextForGame(game))!);
+    .map((c) => {
+      const project = effectiveCorridor(c.id, accessContextForGame(game))!;
+      if (game.customScenario || !isLegacyCampaignScenario(game.scenarioId))
+        return project;
+      return {
+        ...project,
+        buildCost: corridorCapitalCost(
+          project.buildCost,
+          game.scenarioId,
+          game.date.year,
+        ),
+      };
+    });
 }

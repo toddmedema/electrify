@@ -23,11 +23,12 @@ const municipalSeasons = {
   117: 3,
   126: 3,
 };
-const newerSeasons = { 116: 3, ...municipalSeasons };
+const newerSeasons = { 116: 3, ...municipalSeasons, 117: 4 };
 
 // Immutable release gates are separate from the per-scenario board identity.
 const municipalMarker = "municipal-utilities-v1";
 function scoreSeasonReleaseMarker(scenarioId, version) {
+  if (scenarioId === 117 && version === 4) return "117-v4";
   if (scenarioId === 116 && version === 3) return "116-v3";
   if (
     Object.hasOwn(municipalSeasons, scenarioId) &&
@@ -36,7 +37,7 @@ function scoreSeasonReleaseMarker(scenarioId, version) {
     return municipalMarker;
 }
 function scoreSeasonReleaseMarkers() {
-  return ["116-v3", municipalMarker];
+  return ["116-v3", municipalMarker, "117-v4"];
 }
 
 function scoreVersionForScenario(scenarioId) {

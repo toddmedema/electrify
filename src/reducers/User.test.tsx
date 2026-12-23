@@ -123,7 +123,7 @@ describe("scenario score versions", () => {
     [108, 4],
     [111, 3],
     [116, 3],
-    [117, 3],
+    [117, 4],
     [126, 3],
   ])(
     "starts a new best on %i without changing historical keys",
@@ -456,6 +456,55 @@ describe("submitHighscore", () => {
       expect(pendingSeasonScores("player-1")).toHaveLength(0);
     },
   );
+  it("retries a queued Legacy v3 result without replacing the v4 best", async () => {
+    const store = makeStore(SIGNED_IN);
+    const id = "a".repeat(21);
+    const submission = { ...aSubmission(), scenarioId: 117 };
+    await store.dispatch(submitHighscore(submission));
+    expect(writesTo("scores")).toHaveLength(0);
+    expect(pendingSeasonScores("player-1")).toHaveLength(0);
+    localStorage.setItem(
+      "gated-score:player-1:" + id,
+      JSON.stringify({
+        uid: "player-1",
+        id,
+        date: 1,
+        appVersion: "1.0",
+        submission,
+      }),
+    );
+    const active = { score: 65, scoreVersion: 4, difficulty: "CEO", date: 2 };
+    mockGetDoc.mockResolvedValueOnce({
+      exists: () => true,
+      data: () => ({ bests: { "v4:117": active } }),
+    });
+    await store.dispatch(loadProfile({ uid: "player-1" }));
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    expect(writesTo("scores")).toHaveLength(1);
+    expect(writesTo("scores")[0][1]).toMatchObject({
+      ...submission,
+      appVersion: "1.0",
+    });
+    expect(mockOnSnapshot.mock.calls[0][0]).toEqual({
+      path: "scoreSeasons/municipal-utilities-v1",
+    });
+    expect(mockSetDoc).toHaveBeenCalledTimes(1);
+    expect(mockSetDoc).toHaveBeenCalledWith(
+      { path: "users/player-1" },
+      {
+        bests: {
+          "v3:117": expect.objectContaining({ score: 420, scoreVersion: 3 }),
+        },
+        updatedAt: "SERVER_TIMESTAMP",
+      },
+      { merge: true },
+    );
+    expect(pendingSeasonScores("player-1")).toHaveLength(0);
+    expect(store.getState().user.bests).toMatchObject({
+      "v3:117": { score: 420, scoreVersion: 3 },
+      "v4:117": active,
+    });
+  });
   it("holds a Valley score until publication and then posts it once as v3", async () => {
     const store = makeStore(SIGNED_IN);
     const unsubscribe = jest.fn();
