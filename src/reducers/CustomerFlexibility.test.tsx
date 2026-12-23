@@ -7,7 +7,11 @@ import type {
 } from "../Types";
 import { DEFAULT_CUSTOM_SCENARIO } from "../data/Scenarios";
 import { createGame } from "../testing/Simulator";
-import { customerBillingRate } from "../helpers/Policies";
+import { customerBillingRate, programCustomers } from "../helpers/Policies";
+import {
+  customerBatteryFleet,
+  dispatchCustomerBattery,
+} from "../helpers/CustomerBatteries";
 import { getTimeFromTimeline, MINUTES_PER_MONTH } from "../helpers/DateTime";
 import { previewPolicy } from "../helpers/PolicyPreview";
 import gameReducer, { generateNewTimeline, tickState } from "./Game";
@@ -216,3 +220,57 @@ test("EV forecasts own their queues and conserve their deferred energy beside ti
     priorWh = currentWh;
   }
 });
+
+test.each(["evCharging", "battery"] as const)(
+  "%s higher funding costs more in preview and actual operation while enrolling more flexibility",
+  (id) => {
+    const play = (participationTarget: 25 | 50) => {
+      const opening = gameAt(2040, 0.12);
+      const choice = { id, tier: "On", month: 1, participationTarget } as const;
+      const preview = previewPolicy(opening, choice, 6);
+      const game = cloneDeep(gameReducer(opening, schedulePolicy(choice)));
+      expect(game.policies!.programs[id].pending).toMatchObject({
+        participationTarget,
+      });
+      for (let m = 1; m <= 6; m++) nextMonth(game);
+      const program = game.policies!.programs[id];
+      expect(program.adoption).toBe(participationTarget / 100);
+      expect(program.spending).toBeGreaterThan(0);
+      expect(
+        game.timeline.reduce(
+          (sum, tick) => sum + (tick.expensesPolicy ?? 0),
+          0,
+        ),
+      ).toBeCloseTo(program.spending);
+      const battery = customerBatteryFleet(
+        program,
+        game.date.monthsElapsed,
+        game.startingYear,
+        programCustomers(game),
+        game.location,
+      );
+      const dispatch = dispatchCustomerBattery(battery, battery.capacityWh, {
+        peak: true,
+        deficitW: 1e12,
+        remainingPeakMinutes: 240,
+      });
+      const benefit =
+        id === "battery"
+          ? dispatch.dischargeW
+          : game.timeline.reduce(
+              (sum, tick) => sum + (tick.evShiftedW ?? 0),
+              0,
+            );
+      return { preview, spending: program.spending, benefit };
+    };
+    const small = play(25);
+    const large = play(50);
+    expect(small.preview.after.expensesPolicy).toBeGreaterThan(0);
+    expect(large.preview.after.expensesPolicy).toBeGreaterThan(
+      small.preview.after.expensesPolicy,
+    );
+    expect(large.spending).toBeGreaterThan(small.spending * 2);
+    expect(small.benefit).toBeGreaterThan(0);
+    expect(large.benefit).toBeGreaterThan(small.benefit);
+  },
+);

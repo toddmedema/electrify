@@ -21,6 +21,7 @@ import type {
   MeaningfulDecisionKindType,
   PolicyId,
   PolicyTier,
+  ParticipationTarget,
   BuyingRuleType,
   SellingRuleType,
 } from "../Types";
@@ -110,7 +111,13 @@ export type ScheduledSimActionType =
   | { month: number; type: "sell"; facilityId: number }
   | { month: number; type: "toggle"; facilityId: number }
   | { month: number; type: "reprioritize"; facilityId: number }
-  | { month: number; type: "policy"; id: PolicyId; tier: PolicyTier }
+  | {
+      month: number;
+      type: "policy";
+      id: PolicyId;
+      tier: PolicyTier;
+      participationTarget?: ParticipationTarget;
+    }
   | { month: number; type: "buying"; rule: BuyingRuleType }
   | { month: number; type: "selling"; rule: SellingRuleType }
   | {
@@ -729,6 +736,9 @@ export function runSimulation(options: SimOptionsType): SimResultType {
                 schedulePolicy({
                   id: action.id,
                   tier: action.tier,
+                  ...(action.participationTarget === undefined
+                    ? {}
+                    : { participationTarget: action.participationTarget }),
                   month: month + 1,
                 }),
               ),

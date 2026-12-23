@@ -9,11 +9,21 @@ import {
   buildoutMonthsDone,
   efficiencyInEffect,
   emptyPolicies,
-  policyBudget,
+  policyIncrementCost,
+  policyRemainingCost,
   policyTotalCost,
   programCustomers,
   validPolicies,
 } from "./Policies";
+import { validPolicyChange } from "./Policies";
+import { validateGameCommand } from "../multiplayer/Commands";
+import { policySignature } from "./Projection";
+import { incrementalParticipationCost } from "./ProgramParticipation";
+import {
+  flexibilityMonths,
+  quoteFlexibilityEnrollment,
+} from "./CustomerFlexibility";
+import { DEFAULT_CUSTOM_SCENARIO } from "../data/Scenarios";
 import { POLICIES, residentialSolarCostPerW } from "../data/Policies";
 import { createGame } from "../testing/Simulator";
 import {
@@ -139,7 +149,7 @@ test("adoption and actual spending are bounded, idempotent, and stop at saturati
   expect(program.completedMonth).toBe(1);
   // The final partial month pays for 0.01 of the pool at the one-month rate.
   expect(program.spending).toBeCloseTo(
-    policyBudget(game, "efficiency", "On", 1) * 0.01 * BUILDOUT,
+    policyRemainingCost(game, "efficiency", 1, 0.99, 1),
   );
   expect(program.spent).toBe(program.spending);
   const saved = cloneDeep(game.policies);
@@ -159,9 +169,10 @@ test("a build-out finishes after exactly its funded months, then costs nothing a
   let total = 0;
   const completed: (number | undefined)[] = [];
   for (let m = 1; m <= BUILDOUT; m++) {
+    const quote = policyIncrementCost(game, "solar", m, program.adoption, 1);
     advancePolicies(game, m);
     expect(buildoutMonthsDone("solar", program.adoption)).toBe(m);
-    expect(program.spending).toBeCloseTo(policyBudget(game, "solar", "On", m));
+    expect(program.spending).toBeCloseTo(quote);
     total += program.spending;
     completed.push(program.completedMonth);
   }
@@ -618,4 +629,194 @@ test("efficiency saves more where heating and cooling drive demand", () => {
   const extreme = savedShare(107); // Austin
   expect(mild).toBeGreaterThanOrEqual(POLICIES.efficiency.applianceSaving);
   expect(extreme).toBeGreaterThan(mild);
+});
+
+test("a limited efficiency enrollment stops at its funded target and costs more per added customer at higher enrollment", () => {
+  const game = createGame({ scenarioId: 106, seed: 4 });
+  game.policies = emptyPolicies();
+  const program = game.policies.programs.efficiency;
+  Object.assign(program, { tier: "On", participationTarget: 25 });
+  const early: number[] = [];
+  for (let m = 1; m <= 12; m++) {
+    advancePolicies(game, m);
+    early.push(program.spending / policyTotalCost(game, "efficiency", m));
+  }
+  expect(program.adoption).toBeCloseTo(0.25);
+  const installs = cloneDeep(program.installs);
+  advancePolicies(game, 13);
+  expect(program.adoption).toBeCloseTo(0.25);
+  expect(program.installs).toEqual(installs);
+  expect(program.spending).toBe(0);
+  Object.assign(program, { participationTarget: 50 });
+  advancePolicies(game, 14);
+  expect(program.adoption).toBeGreaterThan(0.25);
+  expect(
+    program.spending / policyTotalCost(game, "efficiency", 14),
+  ).toBeGreaterThan(early[11]);
+});
+
+test.each(["efficiency", "solar", "evCharging", "battery"] as const)(
+  "%s target caps installations, pauses without losing cohorts, and grows only from newly funded months",
+  (id) => {
+    const game = createGame({
+      scenarioId: 999,
+      seed: 4,
+      scenario: { ...DEFAULT_CUSTOM_SCENARIO, startingYear: 2040 },
+    });
+    game.policies = emptyPolicies();
+    const program = game.policies.programs[id];
+    const flex = id === "evCharging" || id === "battery";
+    const months = flex ? flexibilityMonths(id) : BUILDOUT;
+    Object.assign(program, { tier: "On", participationTarget: 25 });
+    advancePolicies(game, Math.ceil(months / 4), 20e6);
+    expect(program.adoption).toBe(0.25);
+    const installs = cloneDeep(program.installs);
+    const spent = program.spent;
+    advancePolicies(game, Math.ceil(months / 4) + 1, 20e6);
+    expect(program.installs).toEqual(installs);
+    expect(program.adoption).toBe(0.25);
+    expect(program.spending > 0).toBe(flex);
+    expect(program.spent > spent).toBe(flex);
+    program.tier = "Off";
+    advancePolicies(game, Math.ceil(months / 4) + 2, 20e6);
+    expect(program.spending).toBe(0);
+    expect(program.installs).toEqual(installs);
+    program.tier = "On";
+    program.participationTarget = 50;
+    advancePolicies(game, Math.ceil(months / 4) + 3, 20e6);
+    expect(program.adoption).toBeGreaterThan(0.25);
+    expect(program.adoption).toBeLessThan(0.5);
+    expect(program.installs!.slice(0, installs!.length)).toEqual(installs);
+    expect(validPolicies(game.policies, game.policies.month)).toBe(true);
+  },
+);
+
+test("funded choices, preview identity, and save format use the same next-month target contract", () => {
+  let game = createGame({ scenarioId: 106, seed: 4 });
+  const small = { ...change, participationTarget: 25 } as const;
+  const large = { ...change, participationTarget: 50 } as const;
+  expect(validateGameCommand(game, "schedulePolicy", small)).toEqual({
+    payload: small,
+  });
+  for (const invalid of [0, 20, 75, 101, "25", NaN, Infinity, null]) {
+    const forged = { ...small, participationTarget: invalid };
+    expect(validPolicyChange(forged)).toBe(false);
+    expect(validateGameCommand(game, "schedulePolicy", forged)).toHaveProperty(
+      "error",
+    );
+  }
+  expect(validPolicyChange({ ...small, tier: "Off" })).toBe(false);
+  expect(validPolicyChange({ ...small, id: "timeOfUse" })).toBe(false);
+  expect(validPolicyChange({ ...small, additional: true })).toBe(false);
+  const smallGame = gameReducer(game, schedulePolicy(small));
+  const largeGame = gameReducer(smallGame, schedulePolicy(large));
+  expect(smallGame.policies!.programs.efficiency.pending).toEqual({
+    tier: "On",
+    month: 1,
+    participationTarget: 25,
+  });
+  expect(largeGame.policies!.programs.efficiency.pending).toEqual({
+    tier: "On",
+    month: 1,
+    participationTarget: 50,
+  });
+  expect(policySignature(smallGame)).not.toBe(policySignature(largeGame));
+  expect(gameReducer(largeGame, cancelPolicy(small))).toBe(largeGame);
+  expect(validateGameCommand(largeGame, "cancelPolicy", small)).toHaveProperty(
+    "error",
+  );
+  expect(validateGameCommand(largeGame, "cancelPolicy", large)).toEqual({
+    payload: large,
+  });
+  expect(
+    validateGameCommand(game, "schedulePolicy", { ...small, month: 2 }),
+  ).toHaveProperty("error");
+  expect(
+    gameReducer(largeGame, cancelPolicy(large)).policies!.programs.efficiency
+      .pending,
+  ).toBeUndefined();
+  const restored = parseSave(
+    JSON.parse(JSON.stringify(serializeSave(smallGame))),
+  )!.game;
+  expect(restored.policies).toEqual(smallGame.policies);
+  const invalidSave = serializeSave(cloneDeep(restored));
+  Object.assign(invalidSave.game.policies!.programs.efficiency.pending!, {
+    participationTarget: 200,
+  });
+  expect(parseSave(invalidSave)).toBeNull();
+  game = cloneDeep(restored);
+  month(game);
+  expect(game.policies!.programs.efficiency.participationTarget).toBe(25);
+  const program = game.policies!.programs.efficiency;
+  expect(program.adoption).toBeCloseTo(1 / BUILDOUT);
+  const amount = program.spending;
+  const preview = previewPolicy(game, { ...large, month: 2 }, 2);
+  const updated = cloneDeep(
+    gameReducer(game, schedulePolicy({ ...large, month: 2 })),
+  );
+  month(updated);
+  expect(updated.policies!.programs.efficiency.participationTarget).toBe(50);
+  expect(updated.monthlyHistory[0].expensesPolicy).toBeCloseTo(amount);
+  expect(preview.after.expensesPolicy).toBeCloseTo(
+    updated.policies!.programs.efficiency.spending,
+  );
+  const atCap = cloneDeep(updated);
+  const capped = atCap.policies!.programs.efficiency;
+  // A forged lower target must not undo installed work or reset its age.
+  capped.adoption = 0.5;
+  capped.installs = [
+    [1, 0.25],
+    [2, 0.25],
+  ];
+  const lower = { ...small, month: 3 };
+  expect(gameReducer(atCap, schedulePolicy(lower))).toBe(atCap);
+  expect(validateGameCommand(atCap, "schedulePolicy", lower)).toHaveProperty(
+    "error",
+  );
+  expect(() => previewPolicy(atCap, lower, 3)).toThrow();
+  const forgedSave = serializeSave(cloneDeep(atCap));
+  forgedSave.game.policies!.programs.efficiency.participationTarget = 25;
+  expect(parseSave(forgedSave)).toBeNull();
+});
+
+test("a battery target quote accounts for old enrollment expiring without mutating its cohort", () => {
+  const start = 1 + CUSTOMER_BATTERIES.endLifeMonths;
+  const original = {
+    ...emptyPolicies(start - 1).programs.battery,
+    tier: "On" as const,
+    participationTarget: 25 as const,
+    adoption: 0.25,
+    installs: [[1, 0.25]] as [number, number][],
+  };
+  const snapshot = cloneDeep(original);
+  const quote = quoteFlexibilityEnrollment(original, "battery", start, 25);
+  expect(quote.finish).toBe(start + 2);
+  expect(quote.proposed.adoption).toBe(0.25);
+  expect(quote.proposed.installs!.map(([joined]) => joined)).toEqual([
+    start,
+    start + 1,
+    start + 2,
+  ]);
+  expect(original).toEqual(snapshot);
+});
+
+test("an explicit funded cohort cannot exceed the real monthly installation pace", () => {
+  const game = createGame({ scenarioId: 106 });
+  game.policies = emptyPolicies();
+  const program = game.policies.programs.efficiency;
+  Object.assign(program, { tier: "On", participationTarget: 25 });
+  advancePolicies(game, 12);
+  expect(validPolicies(game.policies, 12)).toBe(true);
+  program.installs = [[1, 0.25]];
+  expect(validPolicies(game.policies, 12)).toBe(false);
+});
+
+test("the staged cost integral is independent of chosen tranches at constant prices", () => {
+  const first = incrementalParticipationCost(0, 0.25);
+  const second = incrementalParticipationCost(0.25, 0.5);
+  const last = incrementalParticipationCost(0.5, 1);
+  expect(second).toBeGreaterThan(first);
+  expect(last / 2).toBeGreaterThan(second);
+  expect(first + second + last).toBeCloseTo(1, 12);
+  expect(first + second).toBeCloseTo(incrementalParticipationCost(0, 0.5), 12);
 });

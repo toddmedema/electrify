@@ -27,7 +27,7 @@ import {
 import { withResilienceOptions } from "../helpers/Hazards";
 import { selectProject } from "../helpers/ProjectBuild";
 import { facilityConstructionReview } from "../helpers/FacilityConstructionReview";
-import { validPolicyChange } from "../helpers/Policies";
+import { validPolicyEdit } from "../engine/Programs";
 import { validScenarioResponse } from "../helpers/ScenarioChoices";
 import { isCoalRepower, isStorage } from "../Types";
 import {
@@ -92,8 +92,12 @@ const peerLine: Validator = (game, payload) => {
   return { payload: { corridorId, financed } };
 };
 
-const policy: Validator = (_game, payload) =>
-  validPolicyChange(payload) ? { payload } : { error: "Choose a valid policy" };
+const policy =
+  (cancel: boolean): Validator =>
+  (game, payload) =>
+    validPolicyEdit(game, payload, cancel)
+      ? { payload }
+      : { error: "This program choice is no longer available" };
 
 /** The host prices every build from its own catalog, never from the sender's quote. */
 const buildFacility: Validator = (game, payload) => {
@@ -295,8 +299,8 @@ const GAME_COMMAND_VALIDATORS = {
     isSellingRule(payload)
       ? { payload }
       : { error: "Choose a valid selling rule" },
-  schedulePolicy: policy,
-  cancelPolicy: policy,
+  schedulePolicy: policy(false),
+  cancelPolicy: policy(true),
   chooseScenarioResponse: (_game, payload) =>
     validScenarioResponse(payload)
       ? { payload }

@@ -11,21 +11,28 @@ import {
 import { POLICIES } from "../data/Policies";
 import { isFlexibilityPolicy } from "../helpers/CustomerFlexibility";
 import { policyChoiceLabel } from "../helpers/PolicyWindow";
+import {
+  scalableProgram,
+  canFundTarget,
+  targetShare,
+} from "../helpers/ProgramParticipation";
 import { MINUTES_PER_MONTH } from "../helpers/DateTime";
 import { recordMeaningfulDecision } from "../helpers/MeaningfulDecisions";
 import { getScenario } from "../data/Scenarios";
-import { GameType } from "../Types";
+import { GameType, PolicyChangeType } from "../Types";
 import { reforecastSupply } from "./Forecast";
 
-export function applyPolicyEdit(
+/** Validate the exact same consequential action in local play and the co-op host. */
+export function validPolicyEdit(
   state: GameType,
   payload: unknown,
   cancel: boolean,
-): boolean {
+): payload is PolicyChangeType {
   const scenario = getScenario(state.scenarioId, state.customScenario);
   if (
     !validPolicyChange(payload) ||
     !policyAvailable(state) ||
+    state.multiplayer?.buildingStartingGrid ||
     !scenario ||
     !state.timeline.length ||
     state.date.monthsElapsed !==
@@ -41,6 +48,13 @@ export function applyPolicyEdit(
   )
     return false;
   const existing = state.policies?.programs[payload.id];
+  if (
+    !cancel &&
+    payload.tier === "On" &&
+    scalableProgram(payload.id) &&
+    !canFundTarget(existing?.adoption ?? 0, targetShare(payload))
+  )
+    return false;
   // A finished build-out has nothing left to fund, pause or resume.
   if (
     !cancel &&
@@ -49,24 +63,31 @@ export function applyPolicyEdit(
     buildoutComplete(existing?.adoption ?? 0)
   )
     return false;
+  if (cancel) {
+    return (
+      !!existing?.pending &&
+      existing.pending.month === payload.month &&
+      samePolicyChoice(payload.id, existing.pending, payload)
+    );
+  }
+  return !samePolicyChoice(
+    payload.id,
+    payload,
+    existing?.pending ?? existing ?? { tier: "Off" },
+  );
+}
+
+export function applyPolicyEdit(
+  state: GameType,
+  payload: unknown,
+  cancel: boolean,
+): boolean {
+  if (!validPolicyEdit(state, payload, cancel)) return false;
+  const existing = state.policies?.programs[payload.id];
   const before = policyChoiceLabel(payload.id, existing?.pending ?? existing);
   if (cancel) {
-    if (
-      !existing?.pending ||
-      existing.pending.month !== payload.month ||
-      !samePolicyChoice(payload.id, existing.pending, payload)
-    )
-      return false;
-    delete existing.pending;
+    delete existing!.pending;
   } else {
-    if (
-      samePolicyChoice(
-        payload.id,
-        payload,
-        existing?.pending ?? existing ?? { tier: "Off" },
-      )
-    )
-      return false;
     state.policies ??= emptyPolicies(state.date.monthsElapsed);
     const program = state.policies.programs[payload.id];
     if (samePolicyChoice(payload.id, payload, program)) delete program.pending;

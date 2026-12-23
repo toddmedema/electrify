@@ -1,5 +1,6 @@
 import { MINUTES_PER_MONTH } from "../helpers/DateTime";
 import { retrofitCost } from "../helpers/Retrofit";
+import { validPolicyEdit } from "../engine/Programs";
 import "../Store";
 import { mkdtempSync, rmSync } from "fs";
 import { tmpdir } from "os";
@@ -1463,4 +1464,71 @@ test("selling instant Hydro leaves no retired reservoir during shared setup", ()
   expect(
     hydrateWorld(checkpointWorld(world)).grids[0].commissionedHydroSiteIds,
   ).not.toContain(dam.hydroSiteId);
+});
+
+test("a funded policy stays private to its company and settles identically after a co-op checkpoint", () => {
+  const world = create(2);
+  const choice = {
+    id: "efficiency",
+    tier: "On",
+    month: 1,
+    participationTarget: 25,
+  } as const;
+  const setup = createWorld(
+    { ...COOP_TEST_SPEC, buildStartingGrid: true },
+    coopSeats(2),
+    "policy-setup",
+    "epoch",
+  );
+  expect(setup.grids[0].multiplayer?.buildingStartingGrid).toBe(true);
+  expect(validPolicyEdit(setup.grids[0], choice, false)).toBe(false);
+  expect(
+    command(setup, 0, {
+      kind: "action",
+      name: "schedulePolicy",
+      payload: choice,
+    }),
+  ).toMatch(/once the clock starts/);
+  expect(
+    command(world, 0, {
+      kind: "action",
+      name: "schedulePolicy",
+      payload: { ...choice, month: 2 },
+    }),
+  ).toMatch(/no longer available/);
+  expect(
+    command(world, 0, {
+      kind: "action",
+      name: "schedulePolicy",
+      payload: choice,
+    }),
+  ).toBeUndefined();
+  expect(world.grids[0].policies!.programs.efficiency.pending).toMatchObject({
+    participationTarget: 25,
+  });
+  expect(world.grids[1].policies?.programs.efficiency.pending).toBeUndefined();
+  expect(
+    command(world, 0, {
+      kind: "action",
+      name: "cancelPolicy",
+      payload: { ...choice, participationTarget: 50 },
+    }),
+  ).toMatch(/no longer available/);
+  const resumed = hydrateWorld(checkpointWorld(world));
+  expect(resumed.grids[0].policies).toEqual(world.grids[0].policies);
+  for (const copy of [world, resumed]) {
+    copy.seats.forEach((_seat, i) => command(copy, i, { kind: "ready" }));
+    for (let tick = 0; tick < TICKS_PER_MONTH; tick++) stepWorld(copy);
+    expect(copy.grids[0].policies!.programs.efficiency).toMatchObject({
+      tier: "On",
+      participationTarget: 25,
+    });
+    expect(
+      copy.grids[0].policies!.programs.efficiency.spending,
+    ).toBeGreaterThan(0);
+    expect(copy.grids[1].policies?.programs.efficiency.spending ?? 0).toBe(0);
+  }
+  expect(resumed.grids.map((grid) => grid.policies)).toEqual(
+    world.grids.map((grid) => grid.policies),
+  );
 });

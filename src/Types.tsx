@@ -1588,6 +1588,7 @@ export type PolicyId =
   | "evCharging"
   | "battery";
 export type PolicyTier = "Off" | "On";
+export type ParticipationTarget = 25 | 50 | 100;
 export interface DeferredResidentialLoad {
   energyWh: number; // Unscaled representative-day energy.
   recoveryStartMinute: number; // Absolute simulation minute, including across month boundaries.
@@ -1596,6 +1597,7 @@ export interface DeferredResidentialLoad {
 export interface PolicyProgramType {
   tier: PolicyTier;
   startHour?: number; // Four-hour local-clock window; absent means 17 for earlier callers.
+  participationTarget?: ParticipationTarget; // Percent of the modeled enrollment pool to fund.
   adoption: number; // Rollout progress (0-1) for rebates/flexibility; enrollment for legacy operating offers.
   spending: number; // This month's installations and flexibility payments; legacy tariff credits reduce revenue.
   spent: number; // Cumulative program spending over the run.
@@ -1609,6 +1611,7 @@ export interface PoliciesType {
   programs: Record<PolicyId, PolicyProgramType>;
 }
 export interface PolicyChangeType {
+  participationTarget?: ParticipationTarget;
   touIncreasePercent?: number;
   id: PolicyId;
   tier: PolicyTier;

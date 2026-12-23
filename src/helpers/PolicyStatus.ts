@@ -1,7 +1,7 @@
 import { POLICIES } from "../data/Policies";
 import { GameType, PolicyId, PolicyProgramType } from "../Types";
 import { getDateFromMinute, MINUTES_PER_MONTH } from "./DateTime";
-import { formatPercent, formatWatts } from "./Format";
+import { formatPercent, formatForecastPercent, formatWatts } from "./Format";
 import {
   BuildoutPolicyId,
   buildoutComplete,
@@ -12,6 +12,11 @@ import {
   touIncrease,
 } from "./Policies";
 import { policyWindowLabel } from "./PolicyWindow";
+import {
+  participationTarget,
+  targetReached,
+  targetShare,
+} from "./ProgramParticipation";
 import {
   isFlexibilityPolicy,
   flexibilityAvailable,
@@ -43,7 +48,7 @@ export function programStatus(
     )
       return "No eligible equipment yet";
     return program.adoption > 0
-      ? `${program.tier} · rollout ${formatPercent(program.adoption)}`
+      ? `${program.tier} · rollout ${formatPercent(program.adoption)}${program.participationTarget === undefined ? "" : ` / ${participationTarget(program)}%`}`
       : program.tier;
   }
   const buildout = id as BuildoutPolicyId;
@@ -51,6 +56,15 @@ export function programStatus(
     return program.completedMonth === undefined
       ? "Completed"
       : `Completed ${labelMonth(game, program.completedMonth)}`;
+  if (
+    program.participationTarget !== undefined &&
+    program.participationTarget < 100
+  ) {
+    if (targetReached(program.adoption, targetShare(program)))
+      return `Target reached · ${formatPercent(program.adoption)} installed`;
+    if (program.adoption || program.tier === "On")
+      return `${program.tier === "On" ? "In progress" : "Paused"} · ${formatPercent(program.adoption)} / ${participationTarget(program)}%`;
+  }
   if (program.tier === "On")
     return `In progress · month ${buildoutMonthsDone(buildout, program.adoption)} of ${buildoutMonths(buildout)}`;
   if (program.adoption > 0)
@@ -69,12 +83,23 @@ export function pendingLabel(
   const when = labelMonth(game, pending.month);
   if (id === "timeOfUse" && pending.tier === "On")
     return `${program.tier === "On" ? "Changes" : "Turns on"} ${when} · ${policyWindowLabel(pending.startHour ?? 17)} · +${touIncrease(pending)}%`;
+  if (
+    isFlexibilityPolicy(id) &&
+    pending.tier === "On" &&
+    pending.participationTarget !== undefined
+  )
+    return `${program.tier === "On" ? "Updates" : "Turns on"} ${when} · ${participationTarget(pending)}% target · ${policyWindowLabel(pending.startHour ?? program.startHour ?? 17)}`;
   if (isOperatingPolicy(id) || isFlexibilityPolicy(id))
     return pending.tier === "Off"
       ? `Turns off ${when}`
       : `${program.tier === "On" ? "Window moves" : "Turns on"} ${when} · ${policyWindowLabel(pending.startHour ?? program.startHour ?? 17)}`;
   if (pending.tier === "Off") return `Pauses ${when}`;
-  return program.adoption > 0 ? `Resumes ${when}` : `Starts ${when}`;
+  const target =
+    pending.participationTarget === undefined ||
+    pending.participationTarget === 100
+      ? ""
+      : ` · ${participationTarget(pending)}% target`;
+  return `${program.tier === "On" ? "Updates" : program.adoption > 0 ? "Resumes" : "Starts"} ${when}${target}`;
 }
 
 /** The list's status line: the current state, then any change scheduled for next month. */
@@ -90,8 +115,12 @@ export function choiceStatus(
 }
 
 /** What a finished rebate build-out leaves behind. */
-export function buildoutImpact(game: GameType, id: BuildoutPolicyId): string {
+export function buildoutImpact(
+  game: GameType,
+  id: BuildoutPolicyId,
+  target = 1,
+): string {
   return id === "solar"
-    ? `${formatWatts(POLICIES.solar.cap * programCustomers(game))} of rooftop panels`
-    : `Home and business demand ${formatPercent(POLICIES.efficiency.applianceSaving)} lower, heating and cooling ${formatPercent(POLICIES.efficiency.weatherSaving)} lower`;
+    ? `${formatWatts(POLICIES.solar.cap * programCustomers(game) * target)} of rooftop panels`
+    : `Home and business demand ${formatForecastPercent(POLICIES.efficiency.applianceSaving * target)} lower, heating and cooling ${formatForecastPercent(POLICIES.efficiency.weatherSaving * target)} lower`;
 }

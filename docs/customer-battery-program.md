@@ -1,6 +1,6 @@
 # Home battery virtual power plant
 
-The utility enrolls already-installed, compatible household batteries over 12 months.
+The utility enrolls already-installed, compatible household batteries to its selected 25%, 50% or 100% rollout target over 3, 6 or 12 months.
 Participants receive monthly payments for the power their fleet can sustain for four hours.
 Turning it off stops payments and utility dispatch. Households retain their hardware and
 stored energy.
@@ -51,9 +51,11 @@ An enrollment cohort represents a share of starting customer equivalents, scaled
 local equipment and opt-in shares in its enrollment year. Each enrolled system is modeled
 as 5 kW and 10 kWh with a 20% household reserve. Its energy capacity fades to 70% over ten
 years. Contracts exit the modeled fleet gradually over years 10–15. Expired contracts
-free enrollment slots for compatible batteries in the current market. The terms use $45 per
+free enrollment slots for compatible batteries in the current market. The full-rollout terms use $45 per
 sustained kW per year, paid monthly while On, with the usual cost index. A fresh system can
-deliver 2 kW over four hours and earns $90 annually. Dispatch can be lower when the fleet is
+deliver 2 kW over four hours. The modeled payment per kW scales with enrolled share x by
+0.65 + 0.35x to represent easier early recruitment and more expensive broader enrollment.
+This is a game balance assumption, not a measured enrollment-price curve. Dispatch can be lower when the fleet is
 partially charged.
 
 ## Dispatch and accounting

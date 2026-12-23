@@ -1,5 +1,6 @@
 import type { GameType, PolicyId, PolicyProgramType } from "../Types";
 import { touIncrease } from "./Policies";
+import { participationTarget, scalableProgram } from "./ProgramParticipation";
 import { MINUTES_PER_MONTH } from "./DateTime";
 
 /** Start one hour before the forecast peak, keeping it inside the four-hour window. */
@@ -26,12 +27,19 @@ export function policyWindowLabel(startHour: number, hours = 4): string {
 
 export function policyChoiceLabel(
   id: PolicyId,
-  choice?: Pick<PolicyProgramType, "tier" | "startHour" | "touIncreasePercent">,
+  choice?: Pick<
+    PolicyProgramType,
+    "tier" | "startHour" | "touIncreasePercent" | "participationTarget"
+  >,
 ): string {
   if (!choice || choice.tier === "Off") return "Off";
   if (id === "timeOfUse")
     return `On · ${policyWindowLabel(choice.startHour ?? 17)} · +${touIncrease(choice)}%`;
+  const target =
+    scalableProgram(id) && participationTarget(choice) < 100
+      ? ` · ${participationTarget(choice)}% target`
+      : "";
   return id === "curtailment" || id === "evCharging" || id === "battery"
-    ? `On · ${policyWindowLabel(choice.startHour ?? 17)}`
-    : choice.tier;
+    ? `On · ${policyWindowLabel(choice.startHour ?? 17)}${target}`
+    : `${choice.tier}${target}`;
 }

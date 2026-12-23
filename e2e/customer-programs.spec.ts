@@ -27,7 +27,7 @@ for (const theme of ["light"] as const) {
       name: /^Rooftop solar rebates · Not started/,
     });
     const scheduled = dialog.getByRole("button", {
-      name: "Rooftop solar rebates · Not started · starts Feb 2020",
+      name: "Rooftop solar rebates · Not started · starts Feb 2020 · 25% target",
     });
     await expect(
       dialog.locator(".customerProgramItem .MuiCardHeader-subheader"),
@@ -44,6 +44,16 @@ for (const theme of ["light"] as const) {
     await expect(dialog).not.toContainText("Current profit:");
     await expect(dialog).toContainText("48 months");
     await expect(dialog).toContainText("Finishes Jan 2024");
+    const target = dialog.getByLabel("Target participation");
+    const total = dialog
+      .locator(".customerProgramFact")
+      .filter({ hasText: "Total cost" });
+    const fullCost = await total.innerText();
+    await target.selectOption("25");
+    await expect(target).toHaveValue("25");
+    await expect(dialog).toContainText("12 months");
+    await expect(dialog).toContainText("Finishes Jan 2021");
+    await expect(total).not.toHaveText(fullCost);
     const facts = dialog.locator(".customerProgramFacts").first();
     expect(
       await facts.evaluate((el) => el.scrollWidth - el.clientWidth),
@@ -88,7 +98,7 @@ for (const theme of ["light"] as const) {
       path: testInfo.outputPath(`comparison-${theme}.png`),
     });
     // The estimate always shows the end of the program, so no toggle is needed.
-    await expect(dialog).toContainText("Estimated demand · Jan 2024");
+    await expect(dialog).toContainText("Estimated demand · Jan 2021");
     await expect(apply).toBeEnabled({ timeout: 30000 });
     await apply.click();
     await expect(scheduled).toBeVisible();

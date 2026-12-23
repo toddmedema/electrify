@@ -16,7 +16,7 @@ export const POLICY_TIERS: PolicyTier[] = ["Off", "On"];
 export const POLICY_SCENARIOS = [
   100, 101, 104, 105, 106, 107, 108, 110, 111, 113, 114, 115, 116, 999,
 ];
-// Both rebate programs are one-time projects: they install a fixed pool of upgrades, then stop.
+// Both rebate programs install up to the selected share of a fixed pool of upgrades, then stop.
 // Leading U.S. efficiency programs save roughly 2-3% of sales a year (ACEEE state scorecards), so
 // four years is the pace at which the pools below are plausible for a single utility.
 const BUILDOUT_MONTHS = 48;

@@ -78,8 +78,9 @@ There is no V2G discharge or energy saving, and no additional recovery loss beca
 the same charging consumption is rescheduled. Household time-of-use acts only on
 Residential demand; this program acts only on Transportation, avoiding overlap.
 
-Participation costs $72 of credits plus $18 of administration per compatible enrolled
-EV-year, in real 2025 dollars. These are transparent game assumptions, not a currency
+At full enrollment, participation costs $72 of credits plus $18 of administration per compatible enrolled
+EV-year, in real 2025 dollars. Players select 25%, 50% or 100% of the modeled pool;
+monthly per-participant payments scale by 0.65 + 0.35 times the enrolled share. These are transparent game assumptions, not a currency
 conversion of the UK trial. The policy owner applies inflation and monthly accounting.
 Paid vehicle counts are also capped by the EV energy represented in the game's actual
 average Transportation demand (eligible average watts divided by 250 W per EV). This

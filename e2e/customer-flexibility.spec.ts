@@ -55,7 +55,13 @@ for (const theme of ["dark"] as const) {
     await dialog
       .getByRole("button", { name: new RegExp(`^${name} ·`) })
       .click();
-    await expect(dialog.getByText(/at full rollout while on/)).toBeVisible();
+    await expect(
+      dialog.getByText("At 100% target", { exact: true }),
+    ).toBeVisible();
+    await dialog.getByLabel("Target participation").selectOption("50");
+    await expect(
+      dialog.getByText("At 50% target", { exact: true }),
+    ).toBeVisible();
     await expect(
       dialog.getByText("Local equipment", { exact: true }),
     ).toBeHidden();

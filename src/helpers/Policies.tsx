@@ -1,4 +1,3 @@
-import { CUSTOMER_BATTERIES } from "../data/CustomerBatteries";
 import { needsObjectiveEnergyMeters } from "./ScenarioRules";
 import { modScaledValue } from "./ScenarioMod";
 import {
@@ -28,11 +27,21 @@ import { getSolarOutputFactor } from "./Energy";
 import { programCustomers } from "./ProgramCustomers";
 import { getDateFromMinute, MINUTES_PER_MONTH } from "./DateTime";
 import {
+  advanceFlexibilityEnrollment,
   flexibilityMonths,
   flexibilityMonthlyCost,
   flexibilityAvailable,
   isFlexibilityPolicy,
 } from "./CustomerFlexibility";
+
+import {
+  PARTICIPATION_TARGETS,
+  scalableProgram,
+  targetShare,
+  targetReached,
+  canFundTarget,
+  incrementalParticipationCost,
+} from "./ProgramParticipation";
 
 export { programCustomers } from "./ProgramCustomers";
 
@@ -124,10 +133,26 @@ export function validPolicyChange(value: unknown): value is PolicyChangeType {
   const p = value as PolicyChangeType | undefined;
   return (
     !!p &&
+    typeof p === "object" &&
+    !Array.isArray(p) &&
+    Object.keys(p).every((key) =>
+      [
+        "id",
+        "tier",
+        "month",
+        "startHour",
+        "touIncreasePercent",
+        "participationTarget",
+      ].includes(key),
+    ) &&
     POLICY_IDS.includes(p.id) &&
     POLICY_TIERS.includes(p.tier) &&
     validStartHour(p.startHour) &&
     validIncrease(p.id, p.touIncreasePercent) &&
+    (p.participationTarget === undefined ||
+      (p.tier === "On" &&
+        scalableProgram(p.id) &&
+        PARTICIPATION_TARGETS.includes(p.participationTarget))) &&
     Number.isInteger(p.month) &&
     p.month > 0
   );
@@ -136,6 +161,15 @@ export function validPolicyChange(value: unknown): value is PolicyChangeType {
 function validInstalls(id: PolicyId, s: PolicyProgramType, month: number) {
   if (isOperatingPolicy(id)) return s.installs === undefined;
   if (!Array.isArray(s.installs)) return false;
+  // Explicit funded targets use the canonical monthly pace. Absent targets retain the
+  // pre-existing save contract; genuine rollouts and acquisition-scaled cohorts also fit the bound.
+  const maxShare =
+    s.participationTarget === undefined
+      ? 1
+      : 1 /
+        (isFlexibilityPolicy(id)
+          ? flexibilityMonths(id)
+          : buildoutMonths(id as BuildoutPolicyId));
   let total = 0;
   let last = 0;
   for (const entry of s.installs) {
@@ -147,7 +181,7 @@ function validInstalls(id: PolicyId, s: PolicyProgramType, month: number) {
       installed > month ||
       !Number.isFinite(share) ||
       share <= 0 ||
-      share > 1
+      share > maxShare + 1e-9
     )
       return false;
     last = installed;
@@ -173,6 +207,10 @@ export function validPolicies(
         POLICY_TIERS.includes(s.tier) &&
         validStartHour(s.startHour) &&
         validIncrease(id, s.touIncreasePercent) &&
+        (s.participationTarget === undefined ||
+          (scalableProgram(id) &&
+            PARTICIPATION_TARGETS.includes(s.participationTarget) &&
+            canFundTarget(s.adoption, targetShare(s)))) &&
         Number.isFinite(s.adoption) &&
         s.adoption >= 0 &&
         s.adoption <= 1 &&
@@ -190,6 +228,9 @@ export function validPolicies(
         (!s.pending ||
           (validPolicyChange({ ...s.pending, id }) &&
             s.pending.month === currentMonth + 1 &&
+            (s.pending.tier === "Off" ||
+              !scalableProgram(id) ||
+              canFundTarget(s.adoption, targetShare(s.pending))) &&
             // A finished build-out has nothing left to start or pause.
             (isOperatingPolicy(id) ||
               isFlexibilityPolicy(id) ||
@@ -201,21 +242,6 @@ export function validPolicies(
 export type BuildoutPolicyId = "efficiency" | "solar";
 export const buildoutMonths = (id: BuildoutPolicyId) =>
   POLICIES[id].buildoutMonths;
-/** Monthly spending while a build-out program is installing. Operating offers cost nothing
- * directly; their bill credits reduce revenue instead. */
-export function policyBudget(
-  game: GameType,
-  id: PolicyId,
-  tier: PolicyTier,
-  month: number,
-): number {
-  if (tier === "Off" || isOperatingPolicy(id)) return 0;
-  if (isFlexibilityPolicy(id)) return flexibilityMonthlyCost(game, id, month);
-  return (
-    policyTotalCost(game, id as BuildoutPolicyId, month) /
-    buildoutMonths(id as BuildoutPolicyId)
-  );
-}
 /** Whole build-out cost at the given month's technology prices, in that month's dollars. Like
  * facility costs, the real price tables are start-year dollars carried forward by inflation. */
 export function policyTotalCost(
@@ -243,6 +269,34 @@ export function policyTotalCost(
     throw new Error(`Nonfinite program quote for ${id}.`);
   return result;
 }
+/** Remaining cost at today's technology and inflation prices. Quotes and settlement share the same marginal curve. */
+export function policyRemainingCost(
+  game: GameType,
+  id: BuildoutPolicyId,
+  month: number,
+  adoption: number,
+  target: number,
+) {
+  return (
+    policyTotalCost(game, id, month) *
+    incrementalParticipationCost(adoption, target)
+  );
+}
+export function policyIncrementCost(
+  game: GameType,
+  id: BuildoutPolicyId,
+  month: number,
+  adoption: number,
+  target: number,
+) {
+  return policyRemainingCost(
+    game,
+    id,
+    month,
+    adoption,
+    Math.max(adoption, Math.min(target, adoption + 1 / buildoutMonths(id))),
+  );
+}
 /** Share of an efficiency cohort's savings still working at the given age. */
 export function efficiencySurvival(ageMonths: number): number {
   const { fullLifeMonths, endLifeMonths } = POLICIES.efficiency;
@@ -262,16 +316,16 @@ export function efficiencyInEffect(
   return share;
 }
 // Monthly increments such as 1/48 do not sum exactly to 1 in floating point.
-const COMPLETE = 1 - 1e-9;
-export const buildoutComplete = (adoption: number) => adoption >= COMPLETE;
+export const buildoutComplete = (adoption: number) => targetReached(adoption);
 /** Whole months of installation left, counting a partial final month as one. */
 export const buildoutMonthsRemaining = (
   id: BuildoutPolicyId,
   adoption: number,
+  target = 1,
 ) =>
-  buildoutComplete(adoption)
+  targetReached(adoption, target)
     ? 0
-    : Math.ceil((1 - adoption) * buildoutMonths(id) - 1e-6);
+    : Math.ceil((target - adoption) * buildoutMonths(id) - 1e-6);
 /** Months of installation completed so far, e.g. 8 of 24. */
 export const buildoutMonthsDone = (id: BuildoutPolicyId, adoption: number) =>
   buildoutMonths(id) - buildoutMonthsRemaining(id, adoption);
@@ -280,7 +334,9 @@ export const buildoutCompletionMonth = (
   id: BuildoutPolicyId,
   adoption: number,
   startMonth: number,
-) => startMonth + buildoutMonthsRemaining(id, adoption) - 1;
+  target = 1,
+) =>
+  startMonth + Math.max(0, buildoutMonthsRemaining(id, adoption, target) - 1);
 /** Activation, then funded installations, then their spending. Idempotent per month.
  * Forecast callers own a private copy. Installed cohorts remain recorded so efficiency savings
  * can age independently of build-out progress. */
@@ -304,6 +360,11 @@ export function advancePolicies(
       }
       if (s.pending && s.pending.month <= m) {
         s.tier = s.pending.tier;
+        if (scalableProgram(id) && s.pending.tier === "On") {
+          if (s.pending.participationTarget === undefined)
+            delete s.participationTarget;
+          else s.participationTarget = s.pending.participationTarget;
+        }
         if (isOperatingPolicy(id) || isFlexibilityPolicy(id)) {
           if (s.pending.startHour === undefined) delete s.startHour;
           else s.startHour = s.pending.startHour;
@@ -322,30 +383,7 @@ export function advancePolicies(
         return;
       }
       if (isFlexibilityPolicy(id)) {
-        // Expired home-battery contracts free enrollment slots for current equipment.
-        // The enrollment pace and current household pool still cap replacements.
-        if (
-          id === "battery" &&
-          s.installs?.length &&
-          s.installs[0][0] <= m - CUSTOMER_BATTERIES.endLifeMonths
-        ) {
-          s.installs = s.installs.filter(
-            ([joined]) => joined > m - CUSTOMER_BATTERIES.endLifeMonths,
-          );
-          s.adoption = Math.min(
-            1,
-            s.installs.reduce((sum, [, share]) => sum + share, 0),
-          );
-          delete s.completedMonth;
-        }
-        const increment =
-          s.tier === "On"
-            ? Math.min(1 - s.adoption, 1 / flexibilityMonths(id))
-            : 0;
-        if (increment > 0) {
-          (s.installs ??= []).push([m, increment]);
-          s.adoption = Math.min(1, s.adoption + increment);
-        }
+        advanceFlexibilityEnrollment(s, id, m);
         s.spending = flexibilityMonthlyCost(
           game,
           id,
@@ -357,20 +395,24 @@ export function advancePolicies(
       }
       const rate =
         s.tier === "On" ? 1 / buildoutMonths(id as BuildoutPolicyId) : 0;
-      const increment = buildoutComplete(s.adoption)
+      const target = targetShare(s);
+      const increment = targetReached(s.adoption, target)
         ? 0
-        : Math.min(1 - s.adoption, rate);
-      // A final partial month pays only for the installations it funds.
+        : Math.min(target - s.adoption, rate);
+      // Pay only the marginal cost of this month's installations, never existing cohorts.
       s.spending =
         increment > 0
-          ? (policyBudget(game, id, s.tier, m) * increment) / rate
+          ? policyRemainingCost(game, id, m, s.adoption, s.adoption + increment)
           : 0;
       s.spent += s.spending;
       if (increment > 0) (s.installs ??= []).push([m, increment]);
       if (increment > 0 && buildoutComplete(s.adoption + increment)) {
         s.adoption = 1;
         s.completedMonth = m;
-      } else s.adoption += increment;
+      } else if (increment > 0) {
+        s.adoption += increment;
+        if (targetReached(s.adoption, target)) s.adoption = target;
+      }
     });
     p.month = m;
   }
@@ -395,10 +437,19 @@ export const policyPeakHour = (minute: number, startHour = 17) =>
   windowOffset(minute, startHour) < 240;
 export const samePolicyChoice = (
   id: PolicyId,
-  a: Pick<PolicyProgramType, "tier" | "startHour" | "touIncreasePercent">,
-  b: Pick<PolicyProgramType, "tier" | "startHour" | "touIncreasePercent">,
+  a: Pick<
+    PolicyProgramType,
+    "tier" | "startHour" | "touIncreasePercent" | "participationTarget"
+  >,
+  b: Pick<
+    PolicyProgramType,
+    "tier" | "startHour" | "touIncreasePercent" | "participationTarget"
+  >,
 ) =>
   a.tier === b.tier &&
+  (!scalableProgram(id) ||
+    a.tier === "Off" ||
+    targetShare(a) === targetShare(b)) &&
   (id !== "timeOfUse" ||
     a.tier === "Off" ||
     touIncrease(a) === touIncrease(b)) &&

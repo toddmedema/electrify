@@ -1,4 +1,9 @@
-import type { GameType, PolicyId } from "../Types";
+import type {
+  GameType,
+  PolicyId,
+  PolicyProgramType,
+  ParticipationTarget,
+} from "../Types";
 import { getInflationIndex } from "../data/Economy";
 import {
   MANAGED_CHARGING,
@@ -15,6 +20,11 @@ import {
 import { getDateFromMinute, MINUTES_PER_MONTH } from "./DateTime";
 import { programCustomers } from "./ProgramCustomers";
 import { managedChargingShiftableW } from "./ManagedCharging";
+import {
+  participationCostFactor,
+  targetShare,
+  targetReached,
+} from "./ProgramParticipation";
 
 // Shifting 0.5% of peak load can cover 5% of a reference shortfall of 10% of peak.
 // Measure the existing demand profile so a large EV fleet alone cannot unlock a tiny offer.
@@ -28,6 +38,65 @@ export const flexibilityMonths = (id: FlexibilityPolicyId) =>
   id === "battery"
     ? CUSTOMER_BATTERIES.buildoutMonths
     : MANAGED_CHARGING.enrollmentMonths;
+/** Enrollment and cohort expiry are identical in monthly settlement and the UI quote. */
+export function advanceFlexibilityEnrollment(
+  program: PolicyProgramType,
+  id: FlexibilityPolicyId,
+  month: number,
+) {
+  if (
+    id === "battery" &&
+    program.installs?.length &&
+    program.installs[0][0] <= month - CUSTOMER_BATTERIES.endLifeMonths
+  ) {
+    program.installs = program.installs.filter(
+      ([joined]) => joined > month - CUSTOMER_BATTERIES.endLifeMonths,
+    );
+    program.adoption = Math.min(
+      1,
+      program.installs.reduce((sum, [, share]) => sum + share, 0),
+    );
+    delete program.completedMonth;
+  }
+  if (
+    program.tier !== "On" ||
+    targetReached(program.adoption, targetShare(program))
+  )
+    return;
+  const increment = Math.min(
+    targetShare(program) - program.adoption,
+    1 / flexibilityMonths(id),
+  );
+  (program.installs ??= []).push([month, increment]);
+  program.adoption += increment;
+  if (targetReached(program.adoption, targetShare(program)))
+    program.adoption = targetShare(program);
+}
+/** Forecast only enrollment (not dispatch) for the selected funded target. */
+export function quoteFlexibilityEnrollment(
+  program: PolicyProgramType,
+  id: FlexibilityPolicyId,
+  startMonth: number,
+  target: ParticipationTarget,
+) {
+  const proposed: PolicyProgramType = {
+    ...program,
+    tier: "On",
+    participationTarget: target,
+    installs: (program.installs ?? []).slice(),
+  };
+  let finish = startMonth;
+  for (
+    let month = startMonth;
+    month < startMonth + flexibilityMonths(id);
+    month++
+  ) {
+    advanceFlexibilityEnrollment(proposed, id, month);
+    finish = month;
+    if (targetReached(proposed.adoption, target / 100)) break;
+  }
+  return { proposed, finish };
+}
 const yearAt = (game: GameType, month: number) =>
   game.startingYear + Math.floor(month / 12);
 export function flexibilityAvailable(
@@ -89,6 +158,7 @@ export function flexibilityMonthlyCost(
         );
   return (
     cost *
+    participationCostFactor(program.adoption) *
     getInflationIndex(
       getDateFromMinute(month * MINUTES_PER_MONTH, game.startingYear),
       game.startingYear,

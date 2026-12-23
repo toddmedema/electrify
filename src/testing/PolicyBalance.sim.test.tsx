@@ -90,3 +90,50 @@ test("efficiency still pays back some demand in a mild climate", () => {
   expect(saving).toBeGreaterThan(0);
   expect(saving).toBeLessThan(POLICIES.efficiency.weatherSaving);
 });
+
+test.each([
+  [107, "efficiency"],
+  [105, "solar"],
+] as const)(
+  "normal-budget scenario %i earns more demand relief but pays more at 50%% than 25%% %s funding",
+  (scenarioId, id) => {
+    const preparation = INTERN_ONE_BUILD_PLAYS[scenarioId];
+    const play = (target: 25 | 50) =>
+      runSimulation({
+        ...preparation,
+        scenarioId,
+        difficulty: "Intern",
+        seed: 4,
+        months: 27,
+        endOnDecidedObjective: false,
+        scheduledActions: [
+          ...(preparation.scheduledActions ?? []),
+          {
+            month: 0,
+            type: "policy",
+            id,
+            tier: "On",
+            participationTarget: target,
+          },
+        ],
+      });
+    const small = play(25);
+    const large = play(50);
+    for (const result of [small, large]) {
+      expect(result.violations).toEqual([]);
+      expect(result.outcome).not.toBe("bankrupt");
+      expect(result.months).toHaveLength(27);
+    }
+    const spent = (result: typeof small) =>
+      result.months.reduce((sum, m) => sum + (m.expensesPolicy ?? 0), 0);
+    expect(spent(small)).toBeGreaterThan(0);
+    expect(spent(large)).toBeGreaterThan(spent(small));
+    expect(large.months[25].demandWh).toBeLessThan(small.months[25].demandWh);
+    expect(small.months.slice(13).every((m) => m.expensesPolicy === 0)).toBe(
+      true,
+    );
+    expect(large.months.slice(25).every((m) => m.expensesPolicy === 0)).toBe(
+      true,
+    );
+  },
+);

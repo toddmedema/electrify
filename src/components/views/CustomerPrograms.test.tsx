@@ -328,7 +328,7 @@ test.each<PolicyId>(POLICY_IDS)(
     expect(screen.queryByRole("alert")).not.toBeInTheDocument();
     expect(fact("Monthly cost")).toEqual(
       id === "solar" || id === "efficiency"
-        ? expect.stringMatching(/^\$[\d.]+[kKMB]?\/mo$/)
+        ? expect.stringMatching(/^\$[\d.]+[kKMB]?\/moNext month/)
         : undefined,
     );
 
@@ -597,6 +597,9 @@ test.each([
     expect(screen.queryByText(/Estimated demand/)).not.toBeInTheDocument();
     // A scheduled pause has no finish to promise; a scheduled resume does.
     expect(fact("Finishes")).toBe(finish);
+    expect(fact("Monthly cost")).toMatch(
+      pending === "Off" ? /if resumed/ : /rises with participation/,
+    );
     act(() => jest.advanceTimersByTime(250));
     expect(stub).not.toHaveBeenCalled();
     fireEvent.click(screen.getByRole("button", { name: action }));
@@ -646,7 +649,7 @@ test("solar facts compare a same-size facility and distinguish annual energy fro
   expect(fact("Duration")).toBe("48 monthsFinishes Jan 2024");
   expect(fact("If started now")).toBeUndefined();
   expect(fact("While active")).toBeUndefined();
-  expect(fact("Monthly cost")).toMatch(/^\$[\d.]+[kKMB]?\/mo$/);
+  expect(fact("Monthly cost")).toMatch(/^\$[\d.]+[kKMB]?\/moNext month/);
   fireEvent.click(screen.getByText("Compare utility solar"));
   const impact = fact("At completion")!;
   const comparableTerm = screen.getByText(/^Facility comparable/, {
@@ -705,5 +708,153 @@ test("programs wait for the clock while a starting grid is built", () => {
     screen.queryByRole("button", { name: "Turn on next month" }),
   ).not.toBeInTheDocument();
   expect(screen.getByText("Available once the clock starts.")).toBeVisible();
+  view.unmount();
+});
+
+test("changing the selected enrollment updates the quote and gates scheduling on the new preview", () => {
+  jest.useFakeTimers();
+  const workers: Array<{
+    onmessage: ((event: { data: unknown }) => void) | null;
+    postMessage: jest.Mock;
+    terminate: jest.Mock;
+  }> = [];
+  const stub = jest
+    .spyOn(client, "createPolicyPreviewWorker")
+    .mockImplementation(() => {
+      const worker = {
+        onmessage: null,
+        postMessage: jest.fn(),
+        terminate: jest.fn(),
+      };
+      workers.push(worker);
+      return worker as unknown as Worker;
+    });
+  const game = createGame({ scenarioId: 106, seed: 4 });
+  const store = configureStore({
+    reducer: { game: gameReducer, ui: uiReducer },
+    preloadedState: { game },
+  });
+  const view = render(
+    <Provider store={store}>
+      <ProgramsScreen onClose={jest.fn()} />
+    </Provider>,
+  );
+  fireEvent.click(
+    screen.getByRole("button", { name: "Efficiency rebates · Not started" }),
+  );
+  const input = screen.getByLabelText("Target participation");
+  const originalCost = fact("Total cost");
+  expect(fact("Duration")).toBe("48 monthsFinishes Jan 2024");
+  act(() => jest.advanceTimersByTime(250));
+  const previous = workers[workers.length - 1];
+  fireEvent.change(input, { target: { value: "25" } });
+  expect(fact("Duration")).toBe("12 monthsFinishes Jan 2021");
+  expect(fact("Total cost")).not.toBe(originalCost);
+  const change = {
+    id: "efficiency",
+    tier: "On",
+    month: 1,
+    participationTarget: 25,
+  } as const;
+  const result = previewPolicy(game, change, 12);
+  act(() => previous.onmessage!({ data: { result } }));
+  const apply = screen.getByRole("button", { name: "Start next month" });
+  expect(apply).toBeDisabled();
+  act(() => jest.advanceTimersByTime(250));
+  const latest = workers[workers.length - 1];
+  expect(latest.postMessage).toHaveBeenCalledWith(
+    expect.objectContaining({ change, month: 12 }),
+  );
+  act(() => latest.onmessage!({ data: { result } }));
+  expect(apply).toBeEnabled();
+  fireEvent.click(apply);
+  expect(
+    store.getState().game.policies!.programs.efficiency.pending,
+  ).toMatchObject({ participationTarget: 25 });
+  view.unmount();
+  stub.mockRestore();
+  jest.useRealTimers();
+});
+
+test("a partial target reached is still expandable and shows actual rather than proposed progress", () => {
+  const game = createGame({ scenarioId: 106 });
+  game.date = { ...game.date, monthsElapsed: 181 };
+  game.policies = emptyPolicies(181);
+  Object.assign(game.policies.programs.efficiency, {
+    tier: "On",
+    participationTarget: 25,
+    adoption: 0.25,
+    installs: Array.from({ length: 12 }, (_, i) => [i + 1, 1 / 48]),
+    spent: 500000,
+  });
+  const store = configureStore({
+    reducer: { game: gameReducer, ui: uiReducer },
+    preloadedState: { game },
+  });
+  const view = render(
+    <Provider store={store}>
+      <ProgramsScreen onClose={jest.fn()} />
+    </Provider>,
+  );
+  fireEvent.click(
+    screen.getByRole("button", {
+      name: "Efficiency rebates · Target reached · 25% installed",
+    }),
+  );
+  const progress = screen.getByRole("progressbar", {
+    name: "Efficiency rebates build-out progress",
+  });
+  expect(progress).toHaveAttribute("aria-valuenow", "100");
+  expect(fact("Total spent")).toBe("$500k");
+  expect(fact("Result")).toContain("1.4% lower");
+  expect(fact("Monthly cost")).toBeUndefined();
+  expect(fact("Months remaining")).toBeUndefined();
+  fireEvent.change(screen.getByLabelText("Target participation"), {
+    target: { value: "50" },
+  });
+  expect(progress).toHaveAttribute("aria-valuenow", "100");
+  expect(fact("Total spent")).toBeUndefined();
+  expect(fact("Remaining cost")).toMatch(/^\$[\d.]+/);
+  expect(fact("Months remaining")).toBe("12 months");
+  expect(
+    screen.getByRole("button", { name: "Update target next month" }),
+  ).toBeDisabled();
+  view.unmount();
+});
+
+test("flexibility payments now display the settled amount, not a new hypothetical quote", () => {
+  const game = createGame({
+    scenarioId: 999,
+    scenario: { ...DEFAULT_CUSTOM_SCENARIO, startingYear: 2040 },
+  });
+  game.policies = emptyPolicies();
+  Object.assign(game.policies.programs.battery, {
+    tier: "On",
+    participationTarget: 25,
+    adoption: 0.25,
+    spending: 1234,
+    spent: 1234,
+    installs: [
+      [1, 1 / 12],
+      [2, 1 / 12],
+      [3, 1 / 12],
+    ],
+  });
+  const store = configureStore({
+    reducer: { game: gameReducer, ui: uiReducer },
+    preloadedState: { game },
+  });
+  const view = render(
+    <Provider store={store}>
+      <ProgramsScreen onClose={jest.fn()} />
+    </Provider>,
+  );
+  fireEvent.click(
+    screen.getByRole("button", {
+      name: /^Home battery virtual power plant · On/,
+    }),
+  );
+  expect(fact("Payments now")).toBe(`${formatMoneyConcise(1234)}/mo`);
+  expect(fact("At 25% target")).toMatch(/While on/);
   view.unmount();
 });

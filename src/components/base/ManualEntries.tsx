@@ -242,14 +242,17 @@ export const MANUAL_ENTRIES: ManualEntryType[] = [
           .
         </p>
         <p>
-          <strong>Efficiency and rooftop solar rebates:</strong> One-time,
-          48-month projects at a fixed monthly cost, which you can pause. Both
-          save you from building plants, but also cut your sales.
+          <strong>Efficiency and rooftop solar rebates:</strong> Fund 25%, 50%
+          or 100% of the eligible pool over 12, 24 or 48 months. Later
+          participants cost more to recruit. Installations keep working if you
+          pause, and spending stops at your target. Both programs reduce demand
+          and sales.
         </p>
         <ul>
           <li>
-            Efficiency cuts home and business use by 10%, and heating and
-            cooling by 35%. Savings fade after 10 years and are gone after 20.
+            At full rollout, efficiency cuts home and business use by 10%, and
+            heating and cooling by 35%. Savings fade after 10 years and are gone
+            after 20.
           </li>
           <li>
             Rooftop solar cuts daytime demand, best in sunny, cool places. You
@@ -285,6 +288,12 @@ export const MANUAL_ENTRIES: ManualEntryType[] = [
             reserve.
           </li>
         </ul>
+        <p>
+          For managed EV charging and home batteries, choose how much of the
+          available equipment to enroll. Participation payments rise as the
+          fleet grows; turning a program off stops new shifts or battery sharing
+          and payments, but retains enrollment.
+        </p>
         <Figure
           src="/images/manual-peak-shifting.webp"
           alt="A day of electricity demand before and after a program. Demand drops during a four-hour evening peak window and rises after it, so the highest peak is lower."

@@ -44,15 +44,16 @@ import {
   PolicyId,
   PolicyProgramType,
   PolicyTier,
+  ParticipationTarget,
 } from "../../Types";
 import { POLICIES, POLICY_IDS } from "../../data/Policies";
 import {
   FLEXIBILITY_IDS,
   isFlexibilityPolicy,
   type FlexibilityPolicyId,
-  flexibilityMonths,
   flexibilityAvailable,
   flexibilityMonthlyCost,
+  quoteFlexibilityEnrollment,
 } from "../../helpers/CustomerFlexibility";
 import { electricVehicleEligibility } from "../../data/ElectricVehicles";
 import {
@@ -66,11 +67,13 @@ import {
   buildoutCompletionMonth,
   buildoutMonths,
   buildoutMonthsDone,
+  buildoutMonthsRemaining,
+  efficiencyInEffect,
   emptyPolicies,
   policyAvailable,
   canStartPolicy,
-  policyBudget,
-  policyTotalCost,
+  policyIncrementCost,
+  policyRemainingCost,
   programCustomers,
   isOperatingPolicy,
   touIncrease,
@@ -90,6 +93,14 @@ import {
   previewPolicy,
 } from "../../helpers/PolicyPreview";
 import CatalogTitleBar from "../base/CatalogTitleBar";
+import {
+  PARTICIPATION_TARGETS,
+  scalableProgram,
+  participationTarget,
+  canFundTarget,
+  targetShare,
+  targetReached,
+} from "../../helpers/ProgramParticipation";
 import {
   buildoutImpact,
   choiceStatus,
@@ -191,29 +202,30 @@ function FlexibilitySummary({
   id,
   program,
   month,
+  target,
 }: {
   game: GameType;
   id: FlexibilityPolicyId;
   program: PolicyProgramType;
   month: number;
+  target: ParticipationTarget;
 }) {
   const { formatMoneyConcise } = useMoney();
   const year = game.startingYear + Math.floor(month / 12);
   const available = flexibilityAvailable(game, id, month);
+  const { proposed, finish } = quoteFlexibilityEnrollment(
+    program,
+    id,
+    month,
+    target,
+  );
   const fullRollout: GameType = {
     ...game,
     policies: {
       month: game.date.monthsElapsed,
       programs: {
         ...(game.policies?.programs ?? emptyPolicies().programs),
-        [id]: {
-          ...program,
-          tier: "On",
-          adoption: 1,
-          installs: (program.installs ?? []).concat([
-            [month, Math.max(0, 1 - program.adoption)],
-          ]),
-        },
+        [id]: proposed,
       },
     },
   };
@@ -229,9 +241,13 @@ function FlexibilitySummary({
       : undefined;
   const facts: ProgramFact[] = [
     {
-      label: "Participation payments",
-      value: `${formatMoneyConcise(flexibilityMonthlyCost(game, id, game.date.monthsElapsed))}/mo`,
-      detail: `${formatMoneyConcise(flexibilityMonthlyCost(fullRollout, id, month))}/mo at full rollout while on`,
+      label: "Payments now",
+      value: `${formatMoneyConcise(program.spending)}/mo`,
+    },
+    {
+      label: `At ${target}% target`,
+      value: `${formatMoneyConcise(flexibilityMonthlyCost(fullRollout, id, finish))}/mo`,
+      detail: "While on",
     },
   ];
   const equipment: ProgramFact[] = [
@@ -242,7 +258,9 @@ function FlexibilitySummary({
     {
       label: "Rollout",
       value: formatPercent(program.adoption),
-      detail: `${flexibilityMonths(id)} months to full rollout`,
+      detail: targetReached(program.adoption, target / 100)
+        ? "Target reached"
+        : `${finish - month + 1} months to target`,
     },
   ];
   if (id === "evCharging")
@@ -280,20 +298,30 @@ function BuildoutProgress({
   program: PolicyProgramType;
 }) {
   const { formatMoneyConcise } = useMoney();
-  const months = buildoutMonths(id);
+  const months = Math.ceil(buildoutMonths(id) * targetShare(program));
   const complete = buildoutComplete(program.adoption);
   const done = buildoutMonthsDone(id, program.adoption);
   const progress = complete
     ? programStatus(game, id, program)
-    : `${program.tier === "On" ? "In progress · Month" : "Paused after month"} ${done} of ${months} · ${formatMoneyConcise(program.spent)} spent`;
+    : program.participationTarget !== undefined &&
+        program.participationTarget < 100
+      ? `${programStatus(game, id, program)} · ${formatMoneyConcise(program.spent)} spent`
+      : `${program.tier === "On" ? "In progress · Month" : "Paused after month"} ${done} of ${months} · ${formatMoneyConcise(program.spent)} spent`;
   return (
     <Box sx={{ display: "grid", gap: 1 }}>
       <LinearProgress
         variant="determinate"
-        value={Math.round(program.adoption * 100)}
+        value={Math.min(
+          100,
+          Math.round((program.adoption / targetShare(program)) * 100),
+        )}
         aria-label={`${POLICIES[id].name} build-out progress`}
         aria-valuetext={progress}
-        color={complete ? "success" : "primary"}
+        color={
+          targetReached(program.adoption, targetShare(program))
+            ? "success"
+            : "primary"
+        }
         sx={{ height: 8, borderRadius: 1 }}
       />
       {!complete && <Typography variant="body2">{progress}</Typography>}
@@ -308,90 +336,139 @@ function BuildoutSummary({
   program,
   effective,
   end,
+  target,
 }: {
   game: GameType;
   id: BuildoutPolicyId;
   program: PolicyProgramType;
   effective: number;
   end: number;
+  target: number;
 }) {
   const { formatMoneyConcise } = useMoney();
   const snapshot = useEstimateSnapshot(game);
-  const solar = React.useMemo(() => {
+  // Persist the annual weather analysis across target changes; don't replay a whole year on every selection.
+  const solarWeather = React.useMemo(() => {
     const now = currentTick(snapshot);
     if (id !== "solar" || !now) return undefined;
-    // A full year avoids presenting a single sunny or dark month as annual production.
     const ticks = generateForecastTimeline(
       snapshot,
       now.cash,
       now.customers,
       TICKS_PER_YEAR,
     );
-    const peakW = POLICIES.solar.cap * programCustomers(snapshot);
+    return {
+      irradiance: ticks.map((t) => t.solarIrradianceWM2),
+      annualWhPerW:
+        (HOURS_PER_YEAR_REAL *
+          ticks.reduce(
+            (sum, tick) =>
+              sum +
+              getSolarOutputFactor(tick.solarIrradianceWM2, tick.temperatureC),
+            0,
+          )) /
+        ticks.length,
+    };
+  }, [snapshot, id]);
+  const solar = React.useMemo(() => {
+    if (!solarWeather) return undefined;
+    const peakW = POLICIES.solar.cap * programCustomers(snapshot) * target;
     const facility = GENERATORS(
       snapshot,
       peakW,
       [],
-      ticks.map((t) => t.solarIrradianceWM2),
+      solarWeather.irradiance,
     ).find((g) => g.name === "Solar");
     if (!facility) return undefined;
-    const annualWh =
-      (peakW *
-        HOURS_PER_YEAR_REAL *
-        ticks.reduce(
-          (sum, tick) =>
-            sum +
-            getSolarOutputFactor(tick.solarIrradianceWM2, tick.temperatureC),
-          0,
-        )) /
-      ticks.length;
+    const annualWh = peakW * solarWeather.annualWhPerW;
     const energy = (wh: number) => `${formatWattHours(wh)}/yr`;
     return {
       impact: `${formatWatts(peakW)} (est ${energy(annualWh * POLICIES.solar.derate)}) of rooftop panels`,
       label: `Facility comparable (${formatWatts(peakW)}/${energy(annualWh)})`,
       cost: `${formatMoneyConcise(facility.buildCost)} upfront + ${formatMoneyConcise(facility.annualOperatingCost / 12)}/mo`,
     };
-  }, [snapshot, id, formatMoneyConcise]);
-  const impact = solar?.impact ?? buildoutImpact(game, id);
-  const months = buildoutMonths(id);
+  }, [snapshot, solarWeather, formatMoneyConcise, target]);
+  const months = Math.ceil(buildoutMonths(id) * target);
   const complete = buildoutComplete(program.adoption);
-  const total = complete
-    ? program.spent
-    : program.spent +
-      policyTotalCost(game, id, effective) * (1 - program.adoption);
-  const finish = buildoutCompletionMonth(id, program.adoption, effective);
+  const remaining = policyRemainingCost(
+    game,
+    id,
+    effective,
+    program.adoption,
+    target,
+  );
+  const finish = buildoutCompletionMonth(
+    id,
+    program.adoption,
+    effective,
+    target,
+  );
+  const reached = targetReached(program.adoption, target);
+  // A partial or completed efficiency project may have aged. Quote the still-working
+  // cohorts at the actual finish date plus only the newly funded share.
+  const impactShare =
+    id === "efficiency"
+      ? efficiencyInEffect(
+          program,
+          reached ? game.date.monthsElapsed : finish,
+        ) + Math.max(0, target - program.adoption)
+      : target;
+  const impact = solar?.impact ?? buildoutImpact(game, id, impactShare);
   // The finish row follows the plan: a scheduled pause has no finish month to promise.
   const planned = program.pending?.tier ?? program.tier;
+  const proposedChange =
+    !program.pending &&
+    program.tier === "On" &&
+    target !== targetShare(program);
+  const quotedAction =
+    planned === "Off"
+      ? program.adoption > 0
+        ? "resumed"
+        : "started"
+      : proposedChange
+        ? "updated"
+        : undefined;
   const finishLabel =
     planned === "On"
-      ? "Finishes"
+      ? proposedChange
+        ? "If updated now"
+        : "Finishes"
       : program.tier === "On"
         ? undefined
         : "If resumed now";
-  const facts: ProgramFact[] = complete
-    ? [
-        { label: "Total spent", value: formatMoneyConcise(program.spent) },
-        { label: "Result", value: impact, wide: true },
-      ]
-    : [
-        {
-          label: "Monthly cost",
-          value: `${formatMoneyConcise(policyBudget(game, id, "On", effective))}/mo`,
-        },
-        { label: "Total cost", value: formatMoneyConcise(total) },
-        {
-          label: "Duration",
-          value: `${months} months`,
-          detail:
-            program.adoption === 0
-              ? finish < end
-                ? `Finishes ${labelMonth(game, finish)}`
-                : "Ends after this run"
-              : undefined,
-        },
-        { label: "At completion", value: impact, wide: true },
-      ];
-  if (!complete && program.adoption > 0 && finishLabel)
+  const facts: ProgramFact[] =
+    complete || reached
+      ? [
+          { label: "Total spent", value: formatMoneyConcise(program.spent) },
+          { label: "Result", value: impact, wide: true },
+        ]
+      : [
+          {
+            label: "Monthly cost",
+            value: `${formatMoneyConcise(policyIncrementCost(game, id, effective, program.adoption, target))}/mo`,
+            detail: quotedAction
+              ? `Next month if ${quotedAction}`
+              : "Next month · rises with participation",
+          },
+          {
+            label: program.adoption > 0 ? "Remaining cost" : "Total cost",
+            value: formatMoneyConcise(remaining),
+            detail: "Estimate at today’s prices",
+          },
+          {
+            label: "Duration",
+            value: `${program.adoption > 0 ? buildoutMonthsRemaining(id, program.adoption, target) : months} months`,
+            ...(program.adoption > 0 ? { label: "Months remaining" } : {}),
+            detail:
+              program.adoption === 0
+                ? finish < end
+                  ? `Finishes ${labelMonth(game, finish)}`
+                  : "Ends after this run"
+                : undefined,
+          },
+          { label: "At completion", value: impact, wide: true },
+        ];
+  if (!complete && !reached && program.adoption > 0 && finishLabel)
     facts.splice(3, 0, {
       label: finishLabel,
       value: finish < end ? labelMonth(game, finish) : "After this run ends",
@@ -593,6 +670,8 @@ function PolicyProgramDetail({
   end,
   month,
   tier,
+  target,
+  onTarget,
   startHour,
   onStartHourChange,
   increase,
@@ -610,6 +689,8 @@ function PolicyProgramDetail({
   end: number;
   month: number;
   tier: PolicyTier;
+  target: ParticipationTarget;
+  onTarget: (target: ParticipationTarget) => void;
   startHour: number;
   onStartHourChange: (hour: number) => void;
   increase: number;
@@ -626,6 +707,12 @@ function PolicyProgramDetail({
         {complete
           ? `Installed ${selected === "solar" ? "rooftop panels keep generating" : "upgrades keep saving energy"} with no further cost.`
           : POLICIES[selected].description}
+        {scalableProgram(selected) &&
+          current.adoption > 0 &&
+          !complete &&
+          (buildout
+            ? " Pausing stops new installations, not existing savings."
+            : " Turning off stops payments and participation, but retains enrollment.")}
         {selected === "timeOfUse" &&
           (activeScenario(game)?.ownership === "Public"
             ? " Your customers can’t switch providers."
@@ -637,12 +724,44 @@ function PolicyProgramDetail({
           {pendingLabel(game, selected, current)}
         </Alert>
       )}
+      {scalableProgram(selected) && !complete && tier !== "Off" && (
+        <TextField
+          select
+          fullWidth
+          label="Target participation"
+          value={target}
+          disabled={cancelling}
+          onChange={(event) =>
+            onTarget(Number(event.target.value) as ParticipationTarget)
+          }
+          slotProps={{
+            select: { native: true },
+            htmlInput: { style: { minHeight: 44 } },
+          }}
+          helperText={
+            current.adoption > 0
+              ? `${formatPercent(current.adoption)} ${buildout ? "installed. Existing installations stay." : "enrolled. Existing enrollment stays."}`
+              : `Share of ${buildout ? "eligible customers" : selected === "evCharging" ? "available charging enrollments" : "available battery enrollments"}. Later participants cost more.`
+          }
+        >
+          {PARTICIPATION_TARGETS.map((percent) => (
+            <option
+              key={percent}
+              value={percent}
+              disabled={!canFundTarget(current.adoption, percent / 100)}
+            >
+              {percent}%
+            </option>
+          ))}
+        </TextField>
+      )}
       {isFlexibilityPolicy(selected) && (
         <FlexibilitySummary
           game={game}
           id={selected}
           program={current}
           month={effective}
+          target={target}
         />
       )}
       {buildout ? (
@@ -652,6 +771,7 @@ function PolicyProgramDetail({
           program={current}
           effective={effective}
           end={end}
+          target={target / 100}
         />
       ) : (
         <>
@@ -730,6 +850,21 @@ function PolicyProgramDetail({
           <Typography component="h3" variant="subtitle1">
             Estimated demand · {labelMonth(game, month)}
           </Typography>
+          {scalableProgram(selected) &&
+          result &&
+          result.current.length &&
+          result.changed.length ? (
+            <ProgramFacts
+              facts={[
+                {
+                  label: "Peak demand",
+                  value: `${formatWatts(Math.max(...result.current))} → ${formatWatts(Math.max(...result.changed))}`,
+                  wide: true,
+                },
+              ]}
+              secondary
+            />
+          ) : null}
           {error ? (
             <Alert severity="error">{error}</Alert>
           ) : (
@@ -824,6 +959,10 @@ export function ProgramsScreen({
     undefined,
   );
   const [tier, setTier] = useToolState<PolicyTier>("programs.tier", "Off");
+  const [target, setTarget] = useToolState<ParticipationTarget>(
+    "programs.target",
+    100,
+  );
   const [increase, setIncrease] = useToolState<number>(
     "programs.touIncrease",
     POLICIES.timeOfUse.defaultIncreasePercent,
@@ -928,13 +1067,14 @@ export function ProgramsScreen({
   // month.
   const completion =
     policy && isFlexibilityPolicy(policy)
-      ? effective +
-        Math.max(
-          0,
-          Math.ceil((1 - current!.adoption) * flexibilityMonths(policy)) - 1,
-        )
+      ? quoteFlexibilityEnrollment(current!, policy, effective, target).finish
       : buildout
-        ? buildoutCompletionMonth(buildout, current!.adoption, effective)
+        ? buildoutCompletionMonth(
+            buildout,
+            current!.adoption,
+            effective,
+            target / 100,
+          )
         : effective;
   const month = Math.max(effective, Math.min(completion, end - 1));
   const operating = policy
@@ -944,6 +1084,9 @@ export function ProgramsScreen({
     tier,
     month: effective,
     ...(operating ? { startHour } : {}),
+    ...(policy && scalableProgram(policy) && tier === "On"
+      ? { participationTarget: target }
+      : {}),
     ...(policy === "timeOfUse" && tier === "On"
       ? { touIncreasePercent: increase }
       : {}),
@@ -956,7 +1099,7 @@ export function ProgramsScreen({
       ? (() => {
           const change = { id: policy, ...choice };
           return {
-            key: `${policy}/${tier}/${startHour}/${increase}/${month}/${snapshot.date.minute}`,
+            key: `${policy}/${tier}/${target}/${startHour}/${increase}/${month}/${snapshot.date.minute}`,
             message: { game: snapshot, change, month },
             estimate: () => previewPolicy(snapshot, change, month),
           };
@@ -977,15 +1120,16 @@ export function ProgramsScreen({
   const open = (id: PolicyId) => {
     const program = programs[id];
     setSelected(id);
-    // Build-outs offer one decision: the opposite of the plan, or undoing a scheduled change.
+    setTarget(
+      participationTarget(
+        program.pending?.tier === "On" ? program.pending : program,
+      ),
+    );
+    // A funded build-out can raise its target without discarding the previous cohorts.
     setTier(
       isOperatingPolicy(id) || isFlexibilityPolicy(id)
         ? (program.pending?.tier ?? "On")
-        : program.pending
-          ? program.tier
-          : program.tier === "On"
-            ? "Off"
-            : "On",
+        : "On",
     );
     setIncrease(touIncrease(program.pending ?? program));
     setStartHour(
@@ -1077,6 +1221,8 @@ export function ProgramsScreen({
               end={end}
               month={month}
               tier={tier}
+              target={target}
+              onTarget={setTarget}
               startHour={startHour}
               onStartHourChange={setStartHour}
               increase={increase}
@@ -1127,9 +1273,34 @@ export function ProgramsScreen({
                 Turn off next month
               </Button>
             )}
+          {policy &&
+            buildout &&
+            !complete &&
+            !current!.pending &&
+            current!.tier === "On" &&
+            !targetReached(current!.adoption, targetShare(current)) && (
+              <Button
+                variant={unchanged ? "contained" : "outlined"}
+                disabled={
+                  effective >= end || game.multiplayer?.buildingStartingGrid
+                }
+                onClick={() => {
+                  dispatch(
+                    schedulePolicy({
+                      id: policy,
+                      tier: "Off",
+                      month: effective,
+                    }),
+                  );
+                  setSelected(undefined);
+                }}
+              >
+                Pause new installations next month
+              </Button>
+            )}
           {!game.multiplayer?.buildingStartingGrid &&
             !complete &&
-            (!operating || !unchanged) && (
+            (cancelling || !unchanged) && (
               <Button
                 variant="contained"
                 disabled={
@@ -1164,14 +1335,18 @@ export function ProgramsScreen({
                   : current!.pending
                     ? current!.pending.tier === "Off"
                       ? "Cancel scheduled pause"
-                      : current!.adoption > 0
-                        ? "Cancel scheduled resume"
-                        : "Cancel scheduled start"
+                      : current!.tier === "On"
+                        ? "Cancel scheduled update"
+                        : current!.adoption > 0
+                          ? "Cancel scheduled resume"
+                          : "Cancel scheduled start"
                     : tier === "Off"
                       ? "Pause new installations next month"
-                      : current!.adoption > 0
-                        ? "Resume build-out next month"
-                        : "Start next month"}
+                      : current!.tier === "On"
+                        ? "Update target next month"
+                        : current!.adoption > 0
+                          ? "Resume build-out next month"
+                          : "Start next month"}
               </Button>
             )}
         </div>

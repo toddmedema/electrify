@@ -6,15 +6,34 @@ import {
   MINUTES_PER_MONTH,
   summarizeTimeline,
 } from "./DateTime";
-import { emptyPolicies, samePolicyChoice, canStartPolicy } from "./Policies";
+import {
+  emptyPolicies,
+  samePolicyChoice,
+  canStartPolicy,
+  validPolicyChange,
+} from "./Policies";
 import { TICK_MINUTES } from "../Constants";
+import {
+  canFundTarget,
+  scalableProgram,
+  targetShare,
+} from "./ProgramParticipation";
 
 export function previewPolicy(
   game: GameType,
   change: PolicyChangeType,
   month: number,
 ) {
-  if (change.tier === "On" && !canStartPolicy(game, change.id, change.month))
+  if (
+    !validPolicyChange(change) ||
+    (change.tier === "On" &&
+      (!canStartPolicy(game, change.id, change.month) ||
+        (scalableProgram(change.id) &&
+          !canFundTarget(
+            game.policies?.programs[change.id]?.adoption ?? 0,
+            targetShare(change),
+          ))))
+  )
     throw new Error(
       "This customer program is not available when the change takes effect",
     );

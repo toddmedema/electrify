@@ -137,6 +137,8 @@ export function policySignature(game: GameType): string {
           id,
           program.tier,
           program.adoption,
+          program.participationTarget,
+          program.pending?.participationTarget,
           program.spending,
           program.pending?.tier,
           program.startHour,
