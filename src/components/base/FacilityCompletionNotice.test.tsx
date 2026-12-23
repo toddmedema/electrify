@@ -244,9 +244,10 @@ it("focuses the mapped Hydro project from its completion notice", () => {
   });
   expect(action).toHaveAccessibleDescription(`${facility.name} complete`);
   expect(screen.queryByText("Show on map")).not.toBeInTheDocument();
+  const previousSelection = store.getState().ui.selectedFacilityId;
   fireEvent.click(action);
   expect(store.getState().card.name).toBe("FACILITIES");
-  expect(store.getState().ui.selectedFacilityId).toBeUndefined();
+  expect(store.getState().ui.selectedFacilityId).toBe(previousSelection);
   expect(store.getState().ui.mapFocus).toEqual({
     flashFacilityId: facility.id,
   });
