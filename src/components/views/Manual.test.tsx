@@ -111,6 +111,11 @@ describe("Manual", () => {
     }
   });
 
+  it("limits agreement reordering to the same dispatch group", () => {
+    renderManual(MANUAL_ENTRY.AGREEMENTS);
+    expect(screen.getByText(/within (each|the same) group/i)).toBeVisible();
+  });
+
   it("links weather damage from operating costs and finds it by hazard", () => {
     renderManual(MANUAL_ENTRY.OPERATING_COSTS);
     expect(

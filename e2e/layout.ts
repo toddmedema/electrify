@@ -534,6 +534,16 @@ export async function openPane(
   return true;
 }
 
+export async function exposeValleyShortage(page: Page) {
+  // Spot purchases cover Valley's future shortage at this seed.
+  const fleet = await openFleet(page);
+  const buying = fleet.getByRole("combobox", { name: "Market buying" });
+  await buying.click();
+  await page.getByRole("option", { name: "None", exact: true }).click();
+  await expect(buying).toContainText("None");
+  await returnToTerritoryMap(page);
+}
+
 export async function openCustomSetup(page: Page) {
   await page.addInitScript(() => {
     window.localStorage.clear();
@@ -552,14 +562,14 @@ export async function openCustomSetup(page: Page) {
   ).toBeVisible();
 }
 
-/** Open Trade's construction section without leaving another catalog in the foreground. */
+/** Open Agreements's construction section without leaving another catalog in the foreground. */
 export async function openAvailableInterties(page: Page) {
   const build = page.getByRole("region", { name: "Build", exact: true });
   if (await build.isVisible())
     await build
       .getByRole("button", { name: "Close Build", exact: true })
       .click();
-  const trade = page.getByRole("region", { name: "Trade", exact: true });
+  const trade = page.getByRole("region", { name: "Agreements", exact: true });
   const dockTrade = page.locator("#agreementsNav");
   await waitForPaneOrNav(trade, dockTrade);
   if (

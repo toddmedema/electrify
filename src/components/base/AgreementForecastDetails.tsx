@@ -80,17 +80,20 @@ export default function AgreementForecastDetails({
         }
       />
       <BuildDetailRow
-        label="Forecasted demand served"
+        label="Demand served"
         value={
           demandServed ? (
-            <Tooltip title="Demand served without → with trade" describeChild>
+            <Tooltip
+              title="Demand served without → with the agreement"
+              describeChild
+            >
               <span className="powerAgreementGridImpact">
                 <span aria-hidden="true">
                   {demandServed.without.slice(0, -1)} → {demandServed.with}
                 </span>
                 <span className="srOnly">
-                  Demand served: {demandServed.without} without trade,{" "}
-                  {demandServed.with} with trade
+                  Demand served: {demandServed.without} without the agreement,{" "}
+                  {demandServed.with} with the agreement
                 </span>
               </span>
             </Tooltip>
@@ -110,11 +113,13 @@ export function RecordedAgreementHistory({
   startMinute = 0,
   currency,
   selling = false,
+  startingYear = 2005,
 }: {
   account?: PowerAgreementAccount;
   startMinute?: number;
   currency?: CurrencyType;
   selling?: boolean;
+  startingYear?: number;
 }) {
   const { formatMoneyConcise } = useMoney(currency);
   if (!account)
@@ -130,9 +135,9 @@ export function RecordedAgreementHistory({
   );
   return (
     <>
-      <BuildDetails label="Recorded trade history">
+      <BuildDetails label="Recorded agreement history">
         <BuildDetailRow
-          label={`Recorded since ${agreementDate(account.accountingStartMinute)}`}
+          label={`Recorded since ${agreementDate(account.accountingStartMinute, false, startingYear)}`}
           value={`${formatNumber(totals.usefulMWh, { maximumFractionDigits: 0 })} MWh ${selling ? "sold" : "used"} · ${formatMoneyConcise(totals.payment)} ${selling ? "earned" : "paid"}`}
         />
       </BuildDetails>

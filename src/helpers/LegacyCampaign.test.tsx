@@ -16,6 +16,7 @@ import {
 } from "../data/Economy";
 import { loanBalanceAfterTicks } from "./Financials";
 import { interpretScenarioRuleReport } from "./ScenarioRuleRuntime";
+import { agreementMarketFor } from "./RegionalPowerContracts";
 import cloneDeep from "lodash.clonedeep";
 import { TICKS_PER_MONTH, TICK_MINUTES } from "../Constants";
 import { LEGACY_SCENARIOS } from "../data/LegacyCampaign";
@@ -422,6 +423,14 @@ test("all nine generations retain bounded, verifiable saves past 1200 global mon
       }
     }
     expect(handovers).toHaveLength(8);
+    const intertieOpening = handovers.find(
+      ({ after }) => after.date.year === 1962,
+    )!;
+    expect(intertieOpening).toBeDefined();
+    expect(intertieOpening.before.transmission).toBeUndefined();
+    expect(
+      agreementMarketFor(intertieOpening.after)?.agreementBlocks.length,
+    ).toBeGreaterThan(0);
     for (const { before, after } of handovers) {
       expect(after.facilities).toEqual(before.facilities);
       expect(after.date).toEqual(before.date);

@@ -158,7 +158,7 @@ it("breaks supply into the four legend groups and keeps the full demand breakdow
     ...stack,
     startingYear: 2020,
   };
-  expect(formatProductionTooltip(0, state)).toContain("Trade: 30W");
+  expect(formatProductionTooltip(0, state)).toContain("Agreements: 30W");
   expect(formatProductionTooltip(0, state)).toContain("Storage: 0W");
   expect(formatProductionTooltip(0, state)).toContain("Storage: 10W");
   expect(formatProductionTooltip(0, state)).toContain("Unused surplus: 20W");
@@ -167,13 +167,13 @@ it("breaks supply into the four legend groups and keeps the full demand breakdow
     "Variable: 40W",
     "Dispatchable: 80W",
     "Storage: 10W",
-    "Trade: 0W",
+    "Agreements: 0W",
   ]);
   expect(formatProductionTooltip(1, state)).not.toContain("Coal");
   expect(formatProductionTooltip(1, state)).not.toContain("discharging");
   expect(formatProductionTooltip(1, state)).not.toContain("importing");
   expect(formatProductionTooltip(1, state)).toContain("Demand: 120W");
-  expect(formatProductionTooltip(1, state)).toContain("Trade: 20W");
+  expect(formatProductionTooltip(1, state)).toContain("Agreements: 20W");
   expect(formatProductionTooltip(1, state)).toContain("Total load: 140W");
   expect(formatProductionTooltip(1, state)).not.toContain("Blackout:");
 });
@@ -253,7 +253,7 @@ it("shows imported supply when no generators are producing", () => {
     />,
   );
   expect(screen.getByText("Demand")).toBeVisible();
-  expect(screen.getByText("Trade")).toBeVisible();
+  expect(screen.getByText("Agreements")).toBeVisible();
   expect(screen.queryByText("Supply to customers")).not.toBeInTheDocument();
   expect(screen.getByRole("img")).toHaveAccessibleName(
     /Total supply: latest 50W/,
@@ -344,8 +344,8 @@ it("keeps simultaneous inward and outward flows distinct around the customer-dem
   });
   expect(label).toContain("Storage: 20W");
   expect(label).toContain("Storage: 15W");
-  expect(label).toContain("Trade: 10W");
-  expect(label).toContain("Trade: 5W");
+  expect(label).toContain("Agreements: 10W");
+  expect(label).toContain("Agreements: 5W");
   expect(label).not.toContain("Blackout:");
 });
 
@@ -418,7 +418,7 @@ it("keeps weather in the chart tooltip without a separate weather strip", () => 
   );
 });
 
-it("names Trade in the legend, chart summary and tooltip", () => {
+it("names Agreements in the legend, chart summary and tooltip", () => {
   render(
     <ChartSupplyDemand
       timeline={timeline}
@@ -428,9 +428,9 @@ it("names Trade in the legend, chart summary and tooltip", () => {
       legend
     />,
   );
-  expect(screen.getByText("Trade")).toBeVisible();
+  expect(screen.getByText("Agreements")).toBeVisible();
   expect(screen.queryByText("Interties")).not.toBeInTheDocument();
-  expect(screen.getByRole("img")).toHaveAccessibleName(/Trade imports/);
+  expect(screen.getByRole("img")).toHaveAccessibleName(/Agreement imports/);
   const stack = supplyDemandStack(timeline, []);
   expect(
     formatProductionTooltip(0, {
@@ -438,5 +438,5 @@ it("names Trade in the legend, chart summary and tooltip", () => {
       ...stack,
       startingYear: 2020,
     }),
-  ).toContain("Trade: 30W");
+  ).toContain("Agreements: 30W");
 });

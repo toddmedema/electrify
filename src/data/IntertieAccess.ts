@@ -1,6 +1,9 @@
 import { getCostTableDeflator } from "./Economy";
 import { isLegacyCampaignScenario } from "./LegacyCampaign";
-import { utilityMarketFor } from "../helpers/UtilityMarket";
+import {
+  utilityMarketFor,
+  legacyAgreementMarketFor,
+} from "../helpers/UtilityMarket";
 import { getScenario } from "./Scenarios";
 import type {
   FrozenStartingIntertieAccessType,
@@ -242,7 +245,9 @@ export const SCENARIO_INTERTIE_ACCESS: readonly ScenarioIntertieAccess[] = [
 ];
 export function accessContextForGame(
   game: Pick<GameType, "scenarioId" | "location" | "customScenario"> &
-    Partial<Pick<GameType, "multiplayer" | "utilityExpansion">>,
+    Partial<
+      Pick<GameType, "multiplayer" | "utilityExpansion" | "regionalContracts">
+    >,
 ): IntertieAccessContext {
   const custom = game.customScenario;
   return {
@@ -384,11 +389,13 @@ export function corridorCapitalCost(
 /** Corridors that can be ordered this year: their path exists and has not been cut off. */
 export function corridorsForGame(
   game: Pick<GameType, "scenarioId" | "location" | "customScenario"> &
-    Partial<Pick<GameType, "multiplayer" | "utilityExpansion">> & {
+    Partial<
+      Pick<GameType, "multiplayer" | "utilityExpansion" | "regionalContracts">
+    > & {
       date: Pick<GameType["date"], "year">;
     },
 ) {
-  if (utilityMarketFor(game)) return [];
+  if (legacyAgreementMarketFor(game)) return [];
   if (game.multiplayer) {
     const starting =
       getScenario(game.scenarioId, game.customScenario)?.startingInterties ||

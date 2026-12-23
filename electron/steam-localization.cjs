@@ -69,8 +69,8 @@ module.exports = {
     durationMonths: 60,
   },
   112: {
-    name: "Mission 7: Trade",
-    durationMonths: 24,
+    name: "Mission 7: Agreements",
+    durationMonths: 60,
   },
   113: {
     name: "Load Shedding",
