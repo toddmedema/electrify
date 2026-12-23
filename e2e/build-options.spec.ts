@@ -974,17 +974,26 @@ test.describe(() => {
       await detailReview.click();
       const project =
         kind === "Generator"
-          ? page.getByRole("dialog", { name: "50MW Hydro", exact: true })
+          ? page.getByRole("dialog", {
+              name: "50MW Hydro + Connection",
+              exact: true,
+            })
           : await selectOwnedProjectSite(page);
       if (kind === "Generator") {
         const racine = regionalMapViews((await readSavedGame(page))!).find(
           (view) => view.tile.hydroSiteId === "racine-us",
         )!.tile;
-        await expect(project).toBeVisible();
+        await expect(
+          page.getByRole("dialog", { name: "50MW Hydro", exact: true }),
+        ).toBeVisible();
         await selectTerritoryMapTile(
           page,
           racine,
           page.getByRole("region", { name: "Regional map workspace" }),
+        );
+        await expect(project).toBeVisible();
+        await expect(project.locator(".projectSiteEstimate")).toContainText(
+          "to connect",
         );
         await expect(project.getByText("Site max")).toHaveCount(0);
       }
@@ -992,16 +1001,9 @@ test.describe(() => {
       await expect(
         project.locator(".projectCandidateScroll .projectFacts"),
       ).toHaveCount(0);
-      const timingStep = `${kind} project shows an online date after selecting a site`;
-      await test.step(timingStep, async () => {
-        await expect(project.locator(".projectQuoteTiming")).toContainText(
-          "Online date",
-        );
-        await testInfo.attach(`repair-proof:${timingStep}`, {
-          body: "Online date",
-          contentType: "text/plain",
-        });
-      });
+      await expect(project.locator(".projectQuoteTiming")).toContainText(
+        "Online date",
+      );
       const comparison = project.getByRole("table", {
         name: "Cash and loan comparison",
       });
