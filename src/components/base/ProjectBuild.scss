@@ -131,6 +131,16 @@
       )
     );
   }
+  // A phone's stage runs behind the floating dock, so share out only the map above it.
+  .gameWorkspace[data-compact-dock="true"]
+    .tileWorkspaceSurface.tileWorkspaceProject {
+    // Sit 4px above the dock, leaving the most map for the next site.
+    bottom: calc(var(--game-dock-clearance) - 4px);
+    --project-panel-share: calc((100% - var(--game-dock-clearance)) * 0.55);
+    &:has(.projectCandidateActions) {
+      --project-panel-share: calc((100% - var(--game-dock-clearance)) * 0.68);
+    }
+  }
   .tileWorkspaceProject .projectCandidateScroll {
     padding-block-end: 8px;
   }

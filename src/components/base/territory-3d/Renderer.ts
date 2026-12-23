@@ -83,13 +83,23 @@ function softwareWebGL(gl: WebGL2RenderingContext): boolean {
   const name = gl.getParameter(debug.UNMASKED_RENDERER_WEBGL);
   return typeof name === "string" && SOFTWARE_RENDERER.test(name);
 }
+
+// Antialiasing is fixed when a context is created, so ask a spare one first.
+// A software rasterizer spends about half of a High frame on multisampling.
+function softwareRendered(document: Document): boolean {
+  const spare = document.createElement("canvas").getContext("webgl2");
+  if (!spare) return false;
+  const software = softwareWebGL(spare);
+  spare.getExtension?.("WEBGL_lose_context")?.loseContext();
+  return software;
+}
 const RETAINED_MESHES = 64;
 const MAX_PIXELS = 2500000;
 const HIGH_MAX_PIXELS = 4000000;
 // Software rasterization shares CPU time with input, co-op and forecast workers.
 const SOFTWARE_MAX_PIXELS = 650000;
-// A multisampled High frame can take ~80 ms on SwiftShader. Leave CPU
-// headroom for input and the rest of the page between decorative draws.
+// A High frame can take ~100 ms on SwiftShader. Leave CPU headroom for input
+// and the rest of the page between decorative draws.
 const SOFTWARE_HIGH_FRAME_MS = 100;
 const SOFTWARE_HIGH_MAX_YIELD_MS = 1000;
 const CAMERA_OVERSCAN = HEX_WIDTH / 2;
@@ -1065,7 +1075,9 @@ export class MapRenderer {
     try {
       this.gl = this.canvas.getContext("webgl2", {
         alpha: false,
-        antialias: this.contextQuality === "high",
+        antialias:
+          this.contextQuality === "high" &&
+          !softwareRendered(this.canvas.ownerDocument),
         depth: true,
         stencil: true,
         powerPreference: "high-performance",

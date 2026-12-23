@@ -13,6 +13,7 @@ export function goldenGateCrossing(tiles: readonly TerritoryTileDefinition[]) {
   const shore = north(2);
   if (
     water?.terrain === "ocean" &&
+    water.landmarkCity === city.city?.name &&
     shore &&
     !["ocean", "river", "lake"].includes(shore.terrain)
   )

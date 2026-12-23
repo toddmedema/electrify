@@ -28,5 +28,5 @@ export function reliabilityRuleText(
 ): string {
   return scenario?.reliabilityFailureDisabled
     ? legacyReliabilityRuleText(difficulty, scenario)
-    : `${RELIABILITY_GOAL_TITLE}. ${reliabilityGoalText(difficulty)}`;
+    : reliabilityGoalText(difficulty);
 }

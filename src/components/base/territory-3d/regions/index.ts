@@ -1,16 +1,24 @@
 import type { Site } from "../Landmarks";
+// Keep the ten custom sites lazy and compress their shared mesh code together.
 export const models = new Map<
   string,
   () => Promise<{ default: [string, Site][] }>
 >(
   Object.entries({
-    EuropeModels: () => import("./EuropeModels"),
-    NorthAmericaModels: () => import("./NorthAmericaModels"),
-    SouthAmericaModels: () => import("./SouthAmericaModels"),
-    AfricaModels: () => import("./AfricaModels"),
-    EastAsiaModels: () => import("./EastAsiaModels"),
-    SoutheastAsiaModels: () => import("./SoutheastAsiaModels"),
-    MiddleEastModels: () => import("./MiddleEastModels"),
+    EuropeModels: () =>
+      import(/* webpackChunkName: "landmark-models" */ "./EuropeModels"),
+    NorthAmericaModels: () =>
+      import(/* webpackChunkName: "landmark-models" */ "./NorthAmericaModels"),
+    SouthAmericaModels: () =>
+      import(/* webpackChunkName: "landmark-models" */ "./SouthAmericaModels"),
+    AfricaModels: () =>
+      import(/* webpackChunkName: "landmark-models" */ "./AfricaModels"),
+    EastAsiaModels: () =>
+      import(/* webpackChunkName: "landmark-models" */ "./EastAsiaModels"),
+    SoutheastAsiaModels: () =>
+      import(/* webpackChunkName: "landmark-models" */ "./SoutheastAsiaModels"),
+    MiddleEastModels: () =>
+      import(/* webpackChunkName: "landmark-models" */ "./MiddleEastModels"),
   }),
 );
 export const regions: Record<string, string[]> = {

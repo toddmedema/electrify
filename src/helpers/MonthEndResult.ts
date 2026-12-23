@@ -18,6 +18,7 @@ import {
 import { scoreVersionFromStart } from "./ScoreSeason";
 import {
   computeScoreBreakdown,
+  legacyCampaignScore,
   startingDollarRevenue,
   totalScore,
 } from "./Scoring";
@@ -51,7 +52,9 @@ export function scoredMonthEnd(
     state.seed,
   );
   const currency = currencyForLocation(state.location, state.startingYear);
-  const score = computeScoreBreakdown(scenario, summary, revenue);
+  const score = state.campaign
+    ? legacyCampaignScore(history)
+    : computeScoreBreakdown(scenario, summary, revenue);
   const finalScore = totalScore(score);
   const completedCampaign = isCompletedLegacyCampaign(state);
   const scoredScenarioId = completedCampaign ? LEGACY_CAMPAIGN_ID : scenario.id;

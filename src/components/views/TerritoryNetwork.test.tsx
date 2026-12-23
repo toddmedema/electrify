@@ -1460,15 +1460,13 @@ it("keeps a candidate and canonical quote when generator upgrades change, then l
   );
   inspect(site.id);
   const option = within(surface()).getByRole("checkbox", { name: /trackers/i });
-  const selected = screen.getByRole("button", {
-    name: `Inspect ${site.id}`,
-  });
+  const selected = inspectButton(site.id);
   expect(selected).toHaveAttribute("aria-pressed", "true");
   expect(option).not.toBeChecked();
   fireEvent.click(option);
   expect(option).toBeChecked();
   expect(selected).toHaveAttribute("aria-pressed", "true");
-  const cash = screen.getByRole("button", { name: "Cash" });
+  const cash = within(surface()).getByRole("button", { name: "Cash" });
   expect(cash).toBeEnabled();
   fireEvent.click(cash);
   expect(option).toBeDisabled();
