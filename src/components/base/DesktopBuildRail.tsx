@@ -100,14 +100,17 @@ function catalogueSites(
   const occupied = new Set(game.facilities.map(({ tileId }) => tileId));
   const territorialSites = multiplayer
     ? (siteId !== undefined
-        ? [siteId]
+        ? [{ tileId: siteId, claim: undefined }]
         : [
-            ...multiplayerOwnedTileIds(game),
+            ...multiplayerOwnedTileIds(game).map((tileId) => ({
+              tileId,
+              claim: undefined,
+            })),
             ...multiplayerClaimQuotes(game)
               .sort((a, b) => a.price - b.price)
-              .map(({ tileId }) => tileId),
+              .map((claim) => ({ tileId: claim.tileId, claim })),
           ]
-      ).flatMap((id) => {
+      ).flatMap(({ tileId: id, claim }) => {
         const tile = multiplayerTerritoryTile(game, id);
         if (!tile || occupied.has(id)) return [];
         const landPrice = regionalLandPricePerAcre(
@@ -115,7 +118,7 @@ function catalogueSites(
           game.date.year,
           isCityTerrain(tile),
         );
-        return [{ tile, priceGroup: `${tile.terrain}:${landPrice}` }];
+        return [{ tile, claim, priceGroup: `${tile.terrain}:${landPrice}` }];
       })
     : undefined;
   const amountDue = (facility: FacilityShoppingType) =>
@@ -133,13 +136,17 @@ function catalogueSites(
     const project = selectProject(facility);
     const pricedGroups = new Set<string>();
     let minimum = Infinity;
-    for (const { tile, priceGroup } of territorialSites) {
+    for (const { tile, claim, priceGroup } of territorialSites) {
       if (!tileFitsFacility(tile, project)) continue;
-      // Offshore Wind's price also rises with its distance from shore.
-      const group =
-        facility.fuel === "Offshore Wind"
-          ? `${priceGroup}:${offshoreDistance(game, tile.id)}`
-          : priceGroup;
+      let group = priceGroup;
+      if (facility.fuel === "Offshore Wind" && siteId === undefined) {
+        // A claim can reveal nearer land. Group by the coast that this
+        // placement alone would reveal, just as projectSiteQuote prices it.
+        const placement = claim
+          ? withMultiplayerProjectClaims(game, [claim])
+          : game;
+        group += `:${offshoreDistance(placement, tile.id)}`;
+      }
       if (pricedGroups.has(group)) continue;
       const quote = projectSiteQuote(
         game,

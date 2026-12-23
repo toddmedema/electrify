@@ -1223,7 +1223,18 @@ export function validClaimStep(
   const owned = new Set(multiplayerOwnedTileIds(game));
   const adjacent = neighbors(tile).filter((id) => owned.has(id));
   if (!adjacent.length) return false;
-  if (receipt.connectionMinute === undefined) return true;
+  const claims = game.multiplayer!.territorial!.claims;
+  if (receipt.connectionMinute === undefined) {
+    // Separate orders can build in parallel, but at least one adjacent
+    // starting tile or earlier purchase must be live by this tower's finish.
+    const finish = claimConnectionMinute(receipt, game.difficulty);
+    return adjacent.some((id) => {
+      const parent = claims.find((c) => c.tileId === id);
+      return (
+        !parent || claimConnectionMinute(parent, game.difficulty) <= finish
+      );
+    });
+  }
   // A route step never finishes before a tower of its own could.
   if (
     receipt.setup ||
@@ -1231,7 +1242,6 @@ export function validClaimStep(
       receipt.minute + tileConnectionDuration(game.difficulty)
   )
     return false;
-  const claims = game.multiplayer!.territorial!.claims;
   return adjacent.some((id) => {
     const parent = claims.find((c) => c.tileId === id);
     return (
