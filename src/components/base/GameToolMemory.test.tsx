@@ -282,3 +282,90 @@ test("Build shares the rail's first generator tick when the legacy default chang
   expect(build.current[2]).toEqual({ Hydro: 125_000 });
   expect(clearHydro).not.toHaveBeenCalled();
 });
+
+// Charts remount shorter than the position saved in them, so the pane reads as unscrolled
+// until they grow. Focus restoration has to wait for the scroll to settle before judging.
+test.each`
+  control                         | offset | regrownHeight | scrollTop | focused
+  ${"above the saved view"}       | ${66}  | ${1000}       | ${379}    | ${false}
+  ${"inside the saved view"}      | ${400} | ${1000}       | ${379}    | ${true}
+  ${"in a pane that stays short"} | ${66}  | ${200}        | ${0}      | ${true}
+`(
+  "a remembered control $control is judged after its pane settles",
+  ({ offset, regrownHeight, scrollTop, focused }) => {
+    jest.useFakeTimers();
+    let contentHeight = 1000;
+    let top = 0;
+    function mockPane(pane: HTMLDivElement) {
+      top = 0;
+      Object.defineProperties(pane, {
+        clientHeight: { configurable: true, get: () => 200 },
+        scrollTop: {
+          configurable: true,
+          get: () => top,
+          set: (value: number) => {
+            top = Math.max(0, Math.min(value, contentHeight - 200));
+          },
+        },
+      });
+      pane.getBoundingClientRect = () => ({ top: 0, bottom: 200 }) as DOMRect;
+    }
+    function mockControl(button: HTMLButtonElement | null) {
+      if (!button) return;
+      button.getBoundingClientRect = () =>
+        ({ top: offset - top, bottom: offset - top + 40 }) as DOMRect;
+    }
+    function Insights() {
+      const ref = useToolScroll<HTMLDivElement>("insights.scroll");
+      const attach = React.useCallback(
+        (pane: HTMLDivElement | null) => {
+          (ref as React.MutableRefObject<HTMLDivElement | null>).current = pane;
+          if (pane) mockPane(pane);
+        },
+        [ref],
+      );
+      return (
+        <div ref={attach} role="region" aria-label="Charts">
+          <button ref={mockControl}>Chart</button>
+        </div>
+      );
+    }
+    const memory = inputMemory;
+    function Workspace({ tool }: { tool: string }) {
+      const ref = React.useRef<HTMLDivElement>(null);
+      useToolFocusMemory(ref, memory, tool);
+      return (
+        <div ref={ref}>
+          <GameToolMemoryContext.Provider value={memory}>
+            <section key={tool} data-game-tool={tool}>
+              {tool === "INSIGHTS" && <Insights />}
+            </section>
+          </GameToolMemoryContext.Provider>
+        </div>
+      );
+    }
+    document.documentElement.dataset.controllerInput = "true";
+    const view = render(<Workspace tool="INSIGHTS" />);
+    act(() => screen.getByRole("button", { name: "Chart" }).focus());
+    const charts = screen.getByRole("region", { name: "Charts" });
+    charts.scrollTop = 379;
+    fireEvent.scroll(charts);
+    view.rerender(<Workspace tool="PROGRAMS" />);
+
+    contentHeight = 200;
+    view.rerender(<Workspace tool="INSIGHTS" />);
+    act(() => {
+      jest.advanceTimersByTime(100);
+    });
+    contentHeight = regrownHeight;
+    act(() => {
+      jest.advanceTimersByTime(5000);
+    });
+
+    const chart = screen.getByRole("button", { name: "Chart" });
+    expect(chart.matches(":focus")).toBe(focused);
+    expect(screen.getByRole("region", { name: "Charts" }).scrollTop).toBe(
+      scrollTop,
+    );
+  },
+);

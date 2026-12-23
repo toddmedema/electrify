@@ -110,11 +110,16 @@ export function useBuildSize(
 // About two seconds at 60fps: long enough for a sheet to lay out and a forecast to arrive.
 const RESTORE_FRAMES = 120;
 const CANCEL_SCROLL_RESTORE = "electrify:cancel-scroll-restoration";
-const rememberedPanes = new WeakMap<HTMLElement, () => void>();
+interface RememberedPane {
+  remember: () => void;
+  // Still waiting to grow tall enough for its remembered position.
+  restoring: () => boolean;
+}
+const rememberedPanes = new WeakMap<HTMLElement, RememberedPane>();
 
 // A controller can switch tools before the browser delivers a scroll event.
 export function rememberControllerScroll(element: HTMLElement) {
-  rememberedPanes.get(element)?.();
+  rememberedPanes.get(element)?.remember();
 }
 
 /** Explicit navigation wins on every remembered scroll surface enclosing its target. */
@@ -179,9 +184,12 @@ export function useRememberedScroll(
     const remember = () => {
       if (pending.current === undefined) memory.set(key, element.scrollTop);
     };
-    rememberedPanes.set(element, () => {
-      cancelRestoration();
-      remember();
+    rememberedPanes.set(element, {
+      remember: () => {
+        cancelRestoration();
+        remember();
+      },
+      restoring: () => pending.current !== undefined,
     });
     const intents = [
       "wheel",
@@ -351,6 +359,17 @@ export function useToolFocusMemory(
         !target.closest("[hidden],[inert],[aria-hidden=true]") &&
         getComputedStyle(target).visibility !== "hidden"
       ) {
+        // A pane still short of its saved position reads as scrolled less than it will be,
+        // and revealing the control now would later drag the player back up to it.
+        for (let pane = target.parentElement; pane; pane = pane.parentElement) {
+          if (
+            attempt < RESTORE_FRAMES &&
+            rememberedPanes.get(pane)?.restoring()
+          ) {
+            frame = requestAnimationFrame(() => restore(attempt + 1));
+            return;
+          }
+        }
         // Scrolling independently of focus (right stick, wheel or touch) can leave
         // the last control outside the saved view. Keep focus on the heading then.
         const bounds = target.getBoundingClientRect();

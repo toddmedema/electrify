@@ -20,6 +20,14 @@ test("setup refreshes its board if a team score finishes saving after the result
     copyCode: jest.fn(),
     openSaves: jest.fn(),
   });
+  // Settle the mocked reads inside act instead of polling for their rows: findBy gives up
+  // after one second, which a slow runner's first role query can use up on its own.
+  const settleReads = () =>
+    act(async () => {
+      await Promise.allSettled(
+        readScores.mock.results.map((read) => read.value),
+      );
+    });
   render(
     <CoopLeaderboard
       board={{
@@ -33,18 +41,18 @@ test("setup refreshes its board if a team score finishes saving after the result
       locationName="San Francisco"
     />,
   );
-  expect(
-    await screen.findByText(/first team to set a high score/),
-  ).toBeVisible();
+  await settleReads();
+  expect(screen.getByText(/first team to set a high score/)).toBeVisible();
   act(notifyCoopScoreSaved);
-  expect(
-    await screen.findByRole("row", { name: "1 North · Bay 73" }),
-  ).toBeVisible();
+  await settleReads();
+  expect(screen.getByRole("row", { name: "1 North · Bay 73" })).toBeVisible();
   act(notifyCoopScoreSaved);
-  const retry = await screen.findByRole("button", { name: "Try again" });
+  await settleReads();
+  const retry = screen.getByRole("button", { name: "Try again" });
   expect(screen.getByText("73")).toBeVisible();
   fireEvent.click(retry);
-  expect(await screen.findByText("90")).toBeVisible();
+  await settleReads();
+  expect(screen.getByText("90")).toBeVisible();
   expect(screen.queryByRole("button", { name: "Try again" })).toBeNull();
   expect(screen.getByText(/San Francisco.*2 players/)).toBeVisible();
 });
