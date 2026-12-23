@@ -1278,9 +1278,13 @@ test("extends both river banks into open sea but keeps banked passages clear", (
   const sea = view(1);
   sea.tile = { ...sea.tile, terrain: "ocean", waterMask: 1 << 4 };
   const coast = (bankedWater: boolean) => {
-    const receiver = {
+    const receiver: TerritoryTileView = {
       ...sea,
-      tile: { ...sea.tile, passageOnly: true, bankedWater },
+      tile: {
+        ...sea.tile,
+        passageOnly: true,
+        bankedWater: bankedWater || undefined,
+      },
     };
     const scene = new SceneBuilder({
       terrain: getTerrainModel,

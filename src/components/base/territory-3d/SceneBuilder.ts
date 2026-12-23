@@ -280,8 +280,16 @@ function sharedReservoirLevels(
   return levels;
 }
 
+function bankedSea(tile: TerritoryTileDefinition) {
+  return (
+    isCityMarinePassage(tile) ||
+    (tile.terrain === "ocean" && tile.passageOnly && tile.bankedWater)
+  );
+}
+
 /** Static wire geometry changes with topology/terminals, never with every power tick. */
 export class SceneBuilder {
+  private passages = new Set<string>();
   private wireKey?: string;
   private wires?: readonly HexWire[];
   private overheadWireTiles = new Set<string>();
@@ -322,6 +330,9 @@ export class SceneBuilder {
         allTiles.map(({ q, r, terrain }) => [`${q},${r}`, terrain]),
       );
       this.landmarks = mapLandmarks(allTiles, this.factories.sites);
+      this.passages = new Set(
+        allTiles.filter(bankedSea).map(({ q, r }) => `${q},${r}`),
+      );
       this.cityTiles = new Set(
         allTiles.filter(isCityTerrain).map(({ q, r }) => `${q},${r}`),
       );
@@ -438,9 +449,7 @@ export class SceneBuilder {
       // Let the regular bank clipper keep streets and lots out of the channel.
       const riverLandmark = tile.terrain === "river" && !!landmark;
       const urban = isCityTerrain(tile) || riverLandmark;
-      const narrowMarine =
-        isCityMarinePassage(tile) ||
-        (tile.terrain === "ocean" && tile.passageOnly && tile.bankedWater);
+      const narrowMarine = bankedSea(tile);
       const bank =
         landmark &&
         tile.landmark !== "plant" &&
@@ -597,16 +606,24 @@ export class SceneBuilder {
           : standardModel && kind === "hydro" && damAngle !== undefined
             ? facingDam(standardModel, damAngle)
             : standardModel;
-        // A river mouth keeps its open channel to the sea, and a lake keeps its
-        // own shore ring. Mouths and the map's edge read as open water.
+        // Narrow marine passages carry the channel onward. Flare the banks
+        // only on faces where that channel actually meets open sea.
         const mouths = (ports ?? []).reduce(
           (bits, port) => bits | (1 << port),
           0,
         );
-        const shoreline =
-          tile.terrain === "ocean" || tile.terrain === "lake"
+        const sea =
+          surface === "ocean" || surface === "lake"
             ? 0
-            : coastEdges(tile.q, tile.r, this.terrainAt) & ~mouths;
+            : coastEdges(tile.q, tile.r, this.terrainAt);
+        const shoreline = tile.terrain === "ocean" ? 0 : sea & ~mouths;
+        let delta = sea & mouths;
+        if (delta && ports)
+          for (const port of ports) {
+            const [dq, dr] = HEX_NEIGHBORS[port];
+            if (this.passages.has(`${tile.q + dq},${tile.r + dr}`))
+              delta &= ~(1 << port);
+          }
         const open = HEX_NEIGHBORS.reduce(
           (bits, [dq, dr], edge) =>
             this.terrainAt.has(`${tile.q + dq},${tile.r + dr}`)
@@ -638,14 +655,18 @@ export class SceneBuilder {
           unfitted && riverProject ? riverProject(unfitted) : unfitted;
         const placed = bank ? bankLandmark(landmark, terrain) : landmark;
         const cityOccupant = kind === "tower" ? undefined : model;
-        const coastModel = shoreline
-          ? getCoastModel(
-              coastStyle(footprint, cabled),
-              shoreline,
-              open,
-              groundClimate,
-            )
-          : undefined;
+        const coastModel =
+          shoreline || delta
+            ? getCoastModel(
+                coastStyle(footprint, cabled),
+                shoreline,
+                open,
+                groundClimate,
+                delta,
+                // Adjacent mouths get different silhouettes on all six axes.
+                (tile.q & 1) | ((tile.r & 1) << 1),
+              )
+            : undefined;
         cell = {
           tile,
           damAngle,

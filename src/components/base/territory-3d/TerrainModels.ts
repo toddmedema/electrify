@@ -20,6 +20,7 @@ import type {
   Vec3,
 } from "./Types";
 import {
+  RIVER_PORT_HALF_WIDTH,
   RESERVOIR_DAM_CUT,
   RESERVOIR_FULL_HEIGHT,
   waterEdgeBlend,
@@ -32,7 +33,6 @@ const CLEAR_WIDTHS = [0.55, 0.65, 0.8, 1.2] as const;
 const HILL_CLEAR_WIDTHS = [0.2, 0.4, HILL_GRID_PAD_WIDTH, ...CLEAR_WIDTHS];
 const FARM_CLEAR_WIDTHS = [0, 0.26, ...CLEAR_WIDTHS];
 const DEPTH = 0.055;
-const RIVER_PORT_HALF_WIDTH = 0.145;
 const RIVER_BANK_INSET = 0.21;
 const OPPOSITE_RIVER_PORTS = [0b001001, 0b010010, 0b100100];
 interface TerrainCache {
