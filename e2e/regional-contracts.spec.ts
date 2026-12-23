@@ -3,7 +3,8 @@ import { editSavedGame, readSavedGame, waitForSavedGame } from "./save-fixture";
 import { openAvailableInterties } from "./layout";
 import { expectDialogToFit } from "./dialog-layout";
 import { reviewScreenshot } from "./review-screenshot";
-import { getDateFromMinute, MINUTES_PER_MONTH } from "../src/helpers/DateTime";
+import { tickState } from "../src/engine/Tick";
+import { loadSimData } from "../src/testing/SimData";
 
 test("regional intertie offers three tradeoffs and signing survives a restart @minimum-phone", async ({
   page,
@@ -31,17 +32,11 @@ test("regional intertie offers three tradeoffs and signing survives a restart @m
       ),
     "Intertie purchase saved",
   );
+  // Run the real 18 months of construction: the loader rejects a save whose clock jumped
+  // past its month history and dated events.
   await editSavedGame(page, ({ game }) => {
-    const line = game.transmission!.lines.find(
-      (line) => line.corridorId === "california-north",
-    )!;
-    line.yearsToBuildLeft = 0;
-    line.constructionKgco2eEmitted = line.constructionKgco2eTotal;
-    const minute = 18 * MINUTES_PER_MONTH;
-    const shift = minute - game.date.minute;
-    game.date = getDateFromMinute(minute, game.startingYear);
-    game.objectiveProgress = undefined;
-    for (const tick of game.timeline) tick.minute += shift;
+    loadSimData(game.location);
+    while (game.date.monthsElapsed < 18) tickState(game);
     game.speed = "PAUSED";
   });
   await page.goto("/");
