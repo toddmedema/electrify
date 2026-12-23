@@ -46,8 +46,12 @@ import {
 } from "../../Types";
 import { LEGACY_SCENARIOS } from "../../data/LegacyCampaign";
 import {
+  multiplayerClaimQuote,
   multiplayerClaimQuotes,
+  multiplayerClaimReceipt,
   multiplayerHydroAvailability,
+  multiplayerTerritoryTiles,
+  validClaimStep,
   withMultiplayerProjectClaims,
 } from "../../helpers/MultiplayerTerritory";
 import { coopBoardGame } from "../../testing/CoopBoardFixtures";
@@ -205,13 +209,50 @@ it("lets Delhi Summer size a 500 MW generator despite the Biomass cap", () => {
 it("keeps the Biomass limit separate from the available Hydro sites", () => {
   const game = coopSites();
   expect(multiplayerHydroAvailability(game, 1e6).remaining).toHaveLength(0);
+  const { remaining } = coopHydro(game);
   expect(
-    coopHydro(game)
-      .remaining.map(({ maxPeakW }) => maxPeakW)
-      .sort((a, b) => a - b),
+    remaining.map(({ maxPeakW }) => maxPeakW).sort((a, b) => a - b),
   ).toEqual([
-    10e6, 10e6, 20e6, 30e6, 40e6, 70e6, 70e6, 200e6, 200e6, 200e6, 300e6,
+    10e6, 10e6, 20e6, 30e6, 40e6, 70e6, 70e6, 200e6, 200e6, 200e6, 300e6, 300e6,
   ]);
+  // The two 300 MW offers are distinct mapped dams. Each must be reachable
+  // and unlockable by its own paid route, without claiming the rest of the map.
+  const large = remaining.filter(({ maxPeakW }) => maxPeakW === 300e6);
+  expect(large.map(({ id }) => id).sort()).toEqual([
+    "colgate-us",
+    "collierville-powerhouse-us",
+  ]);
+  const board = multiplayerTerritoryTiles(game);
+  for (const [id, tileId, price] of [
+    ["colgate-us", "frontier:1:-5", 5.8e6],
+    ["collierville-powerhouse-us", "frontier:0:3", 6.5e6],
+  ] as const) {
+    expect(board.filter((tile) => tile.hydroSiteId === id)).toEqual([
+      expect.objectContaining({
+        id: tileId,
+        terrain: "lake",
+        siteKind: "hydro",
+        maxPeakW: 300e6,
+      }),
+    ]);
+    const route = multiplayerClaimQuote(game, tileId)!;
+    expect(route.price).toBe(price);
+    expect(route.purchases.reduce((sum, step) => sum + step.price, 0)).toBe(
+      price,
+    );
+    let claimed = game;
+    for (const step of route.purchases) {
+      expect(
+        validClaimStep(claimed, multiplayerClaimReceipt(claimed, step)),
+      ).toBe(true);
+      claimed = withMultiplayerProjectClaims(claimed, [step]);
+    }
+    expect(
+      multiplayerHydroAvailability(claimed, 1e6).remaining.map(
+        (site) => site.id,
+      ),
+    ).toEqual([id]);
+  }
   const onPickSite = jest.fn();
   render(
     <BuildGenerators

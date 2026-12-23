@@ -959,7 +959,7 @@ test.describe(() => {
         });
       }
       await detailReview.click();
-      const project =
+      let project =
         kind === "Generator"
           ? page.getByRole("dialog", { name: "50MW Hydro", exact: true })
           : await selectOwnedProjectSite(page);
@@ -973,6 +973,11 @@ test.describe(() => {
           racine,
           page.getByRole("region", { name: "Regional map workspace" }),
         );
+        project = page.getByRole("dialog", {
+          name: "50MW Hydro + Connection",
+          exact: true,
+        });
+        await expect(project).toBeVisible();
         await expect(project.getByText("Site max")).toHaveCount(0);
       }
       await expect(project.locator(".projectOutput")).toHaveCount(0);

@@ -4,11 +4,11 @@ import { store } from "../../Store";
 import { regionalMapViews } from "../../helpers/RegionalMap";
 import { createGame } from "../../testing/Simulator";
 import cloneDeep from "lodash.clonedeep";
-import { YEARS_PER_TICK } from "../../Constants";
+import { TICK_MINUTES, YEARS_PER_TICK } from "../../Constants";
+import { tickState } from "../../engine/Tick";
 import { currentTick } from "../../helpers/GameSelectors";
 import gameReducer, {
   buildFacility,
-  tickState,
   loaded,
   quit,
   resume,
@@ -219,8 +219,22 @@ it("focuses the mapped Hydro project from its completion notice", () => {
     ),
   );
   const facility = game.facilities.find((f) => f.hydroSiteId === hydroSiteId)!;
+  const { connectionMinute } = game.regionalConnections!.find(
+    (receipt) => receipt.tileId === tileId,
+  )!;
   facility.yearsToBuildLeft = YEARS_PER_TICK / 2;
   tickState(game);
+  expect(game.date.minute).toBeLessThan(connectionMinute);
+  expect(facility.minuteOperational).toBeUndefined();
+  expect(game.commissionedHydroSiteIds).not.toContain(hydroSiteId);
+  for (
+    let minute = game.date.minute;
+    minute < connectionMinute;
+    minute += TICK_MINUTES
+  )
+    tickState(game);
+  expect(game.date.minute).toBe(connectionMinute);
+  expect(facility.minuteOperational).toBe(connectionMinute);
   expect(facility.tileId).toBe(tileId);
   expect(game.commissionedHydroSiteIds).toContain(hydroSiteId);
   store.dispatch(quit());
