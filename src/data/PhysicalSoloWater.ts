@@ -263,16 +263,54 @@ function projectRefinements(
   return [...result.values()];
 }
 
+// The narrow Carquinez and Delta approaches (docs/regional-maps.md) are rivers
+// on a city's own map. Shared boards' coarser tiles can't resolve them: drawn as
+// river there they overwrite the bay and flood its shore, so they stay bay.
+const SHARED_BAY: Partial<Record<string, readonly HexCoordinate[]>> = {
+  SF: [
+    { q: 3, r: -3 },
+    { q: 4, r: -4 },
+    { q: 4, r: -3 },
+  ],
+  Sacramento: [
+    { q: -10, r: 7 },
+    { q: -9, r: 7 },
+    { q: -8, r: 6 },
+  ],
+};
+
+const sharedViews = new WeakMap<Region, Region>();
+function sharedView(region: Region): Region {
+  const approaches = SHARED_BAY[region.id];
+  if (!approaches) return region;
+  let view = sharedViews.get(region);
+  if (!view) {
+    const bay = new Set(approaches.map(indexOf));
+    view = {
+      ...region,
+      // Each digit is a face mask above two terrain bits; 1 is ocean.
+      grid: Array.from(region.grid, (digit, index) =>
+        bay.has(index) ? digits[(digits.indexOf(digit) & ~3) | 1] : digit,
+      ).join(""),
+      refined: new Set([...region.refined].filter((index) => !bay.has(index))),
+    };
+    sharedViews.set(region, view);
+  }
+  return view;
+}
+
 /** Supplement the worldwide fallback with catalogue geometry in the shared world frame. */
 export function catalogueWaterCoverage(
   projection: RegionalProjection,
   radius: number,
 ): LocalWaterCoverage {
-  const relevant = [...regionsById().values()].filter(
-    ({ center }) =>
-      hexRadius(projection.project(center)) <=
-      radius + 2 + (PHYSICAL_SOLO_WATER_RADIUS * 12) / projection.tileKm,
-  );
+  const relevant = [...regionsById().values()]
+    .filter(
+      ({ center }) =>
+        hexRadius(projection.project(center)) <=
+        radius + 2 + (PHYSICAL_SOLO_WATER_RADIUS * 12) / projection.tileKm,
+    )
+    .map(sharedView);
   const nearest = (point: GeographicPoint) => {
     let best: Region | undefined;
     let closest = Infinity;

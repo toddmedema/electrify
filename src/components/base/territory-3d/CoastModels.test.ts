@@ -1,3 +1,4 @@
+import { WATERSHED_LEVEL_OFFSETS } from "./WaterSurface";
 import { HEX_NEIGHBORS } from "../TerritoryHexGeometry";
 import { coastStyle, getCoastModel, type CoastStyle } from "./CoastModels";
 import { GROUND_HEX_CORNERS as HEX, tilePosition3D } from "./Projection";
@@ -168,3 +169,36 @@ it("narrows the beach for wide facility pads and sea cable landings", () => {
     getCoastModel("beach", 5),
   );
 });
+
+test.each([0, 1, 2, 3, 4, 5])(
+  "connects freshwater to a seaward plume on face %i",
+  (edge) => {
+    const face = 1 << edge;
+    const [ax, az] = HEX[edge];
+    const [bx, bz] = HEX[(edge + 1) % 6];
+    const ordinary = getCoastModel("beach", 0, face);
+    expect(ordinary.parts.some((part) => part.material === "water")).toBe(
+      false,
+    );
+    for (let variant = 0; variant < 4; variant++) {
+      const delta = getCoastModel("beach", 0, face, "temperate", face, variant);
+      const plume = delta.parts.find((part) => part.material === "water")!;
+      const { positions } = plume.mesh;
+      const distance = (i: number) =>
+        positions[i] * (ax + bx) + positions[i + 2] * (az + bz);
+      expect(
+        positions.some(
+          (_, i) =>
+            i % 3 === 0 &&
+            distance(i) < 0.5 &&
+            positions[i + 1] < WATERSHED_LEVEL_OFFSETS[0],
+        ),
+      ).toBe(true);
+      expect(
+        positions.some(
+          (_, i) => i % 3 === 0 && distance(i) > 0.6 && positions[i + 1] > 0,
+        ),
+      ).toBe(true);
+    }
+  },
+);

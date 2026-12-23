@@ -1,8 +1,9 @@
 import type { RegionalGroundClimate } from "../../../data/RegionalGeography";
+import { RIVER_PORT_HALF_WIDTH, WATERSHED_BANK_DEPTH } from "./WaterSurface";
 import { MeshBuilder } from "./MeshBuilder";
 import { scorchTerrainMesh } from "./TerrainWeatherMaterials";
 import { GROUND_PALETTES, PALETTE } from "./Palette";
-import { GROUND_HEX_CORNERS as HEX } from "./Projection";
+import { GROUND_HEX_CORNERS as HEX, GROUND_RADIUS } from "./Projection";
 import type { MapModel, RGB, Vec3 } from "./Types";
 
 /** A strand is a narrow beach without spits, beside wide facilities and sea cables. */
@@ -13,7 +14,7 @@ const SEGMENTS = 8;
 const SIN_60 = Math.sqrt(3) / 2;
 /** Above farm fields (0.0015) and below the projected shadow plane (0.003). */
 const SAND_Y = 0.0025;
-const BEACH_WIDTH = 0.14;
+export const BEACH_WIDTH = 0.14;
 const BEACH_JUT = 0.03;
 /** Mid-edge width of the narrow beach beside wide facilities. */
 const STRAND_WIDTH = 0.095;
@@ -139,6 +140,134 @@ function beach(
   );
 }
 
+/** Two unequal spits sweep out from the beach. Their inner edges diverge,
+ * leaving a broadening channel and a narrow tidal cut beside the outer bar. */
+function deltaBanks(
+  builder: MeshBuilder,
+  water: MeshBuilder,
+  edge: number,
+  joins: number,
+  duneGrass: RGB,
+  narrow: boolean,
+  variant: number,
+) {
+  const frame = edgeFrame(edge, joins);
+  const a = HEX[edge],
+    b = HEX[(edge + 1) % 6];
+  const outward = [a[0] + b[0], a[1] + b[1]];
+  const at = (across: number, out: number, y: number): Vec3 => {
+    const coord = (i: 0 | 1) =>
+      outward[i] * (0.5 + out) + ((b[i] - a[i]) * across) / GROUND_RADIUS;
+    return [coord(0), y, coord(1)];
+  };
+  const half = RIVER_PORT_HALF_WIDTH;
+  // Bridge the variable freshwater level and the fixed sea surface.
+  water.quad(
+    at(-half, -0.14, WATERSHED_BANK_DEPTH),
+    at(half, -0.14, WATERSHED_BANK_DEPTH),
+    at(half, 0, 0.0005),
+    at(-half, 0, 0.0005),
+    PALETTE.riverWater,
+    PALETTE.riverWater,
+    PALETTE.oceanShallow,
+    PALETTE.oceanShallow,
+  );
+  // A shallow plume breaks the straight tile boundary into lobes.
+  const drift = variant & 1 ? 1 : -1;
+  let left = at(-half, 0, 0.0005),
+    right = at(-half * 1.38, 0.08, 0.0005);
+  for (let k = 1; k <= SEGMENTS; k++) {
+    const t = k / SEGMENTS;
+    const x = half * (2 * t - 1);
+    const lip = at(x, 0, 0.0005);
+    const outer = at(
+      x * 1.38 + drift * 0.025 * t,
+      0.08 + 0.16 * bump(t) * (0.6 + 0.4 * jitter(edge, k, 6 + variant)),
+      0.0005,
+    );
+    water.quad(
+      left,
+      lip,
+      outer,
+      right,
+      PALETTE.oceanShallow,
+      PALETTE.oceanShallow,
+      PALETTE.oceanMid,
+      PALETTE.oceanMid,
+    );
+    left = lip;
+    right = outer;
+  }
+  for (const side of [-1, 1]) {
+    const reach =
+      (narrow ? 0.065 : 0.107) + 0.073 * jitter(edge, side, 4 + variant);
+    const corner = side === 1 ? 1 : 0;
+    strip(
+      builder,
+      (t, k) => {
+        // Follow the adjoining beach profile at the corner and fold back
+        // to the dry bank at the port. Keep the centre of the channel clear.
+        const jut =
+          reach * bump(t) * t * (1.4 + 0.26 * jitter(edge, k, variant));
+        const row = (f: number, y: number): Vec3 => {
+          const start = frame(corner, -BEACH_WIDTH * f);
+          const end = at(side * half, -0.037 * f, y);
+          return [
+            start[0] * (1 - t) + end[0] * t + outward[0] * jut * (1 - f),
+            y,
+            start[1] * (1 - t) + end[2] * t + outward[1] * jut * (1 - f),
+          ];
+        };
+        return [
+          row(1.1, SAND_Y),
+          row(1, SAND_Y),
+          row(0.3, SAND_Y),
+          row(0, 0.0012),
+        ];
+      },
+      [duneGrass, PALETTE.sand, PALETTE.wetSand],
+    );
+  }
+  // The current divides around a low, offset bar and reunites beyond it.
+  const bar = (
+    side: number,
+    start: number,
+    length: number,
+    width: number,
+    hooked = false,
+  ) => {
+    strip(
+      builder,
+      (t, k) => {
+        const center =
+          side *
+          (hooked
+            ? 0.124 - 0.09 * bump(t) + 0.025 * t
+            : 0.05 + 0.056 * t - 0.012 * bump(t));
+        const radius =
+          width *
+          bump(t) *
+          (1.14 - 0.56 * t + 0.32 * jitter(edge, k, 3 + variant));
+        const row = (f: number, y: number) =>
+          at(center + radius * f, start + t * length, y);
+        return [
+          row(-1, 0.001),
+          row(-0.86, SAND_Y),
+          row(-0.48 + 0.25 * t, 0.004),
+          row(0.54 - 0.49 * t, 0.004),
+          row(0.88, SAND_Y),
+          row(1, 0.001),
+        ];
+      },
+      [PALETTE.wetSand, PALETTE.sand, duneGrass, PALETTE.sand, PALETTE.wetSand],
+    );
+  };
+  if (drift > 0) bar(drift, 0.018, 0.25, 0.056, true);
+  else bar(drift, 0.028, 0.212 + 0.024 * variant, 0.059);
+  if (!narrow && (variant === 0 || variant === 3))
+    bar(-drift, 0.098, 0.138, 0.042);
+}
+
 /**
  * Trim for a land tile's sea-facing edges, shared by every tile with the same
  * edges. `open` marks untrimmed edges that also face open water (a river mouth
@@ -149,18 +278,31 @@ export function getCoastModel(
   edges: number,
   open = 0,
   climate: RegionalGroundClimate = "temperate",
+  delta = 0,
+  variant = 0,
 ): MapModel {
   edges &= 63;
-  const joins = (edges | open) & 63;
+  const joins = (edges | open | delta) & 63;
   const openKey = joins === edges ? "" : `/${joins}`;
   const duneKey = climate === "temperate" ? "" : `:${climate}`;
-  const key = `coast:${style}:${edges}${openKey}${duneKey}`;
+  const key = `coast:${style}:${edges}${openKey}${duneKey}${delta ? `:delta:${delta}:${variant}` : ""}`;
   const cached = cache.get(key);
   if (cached) return cached;
   const builder = new MeshBuilder();
+  const plume = delta ? new MeshBuilder() : undefined;
   const { duneGrass } = GROUND_PALETTES[climate];
   for (let edge = 0; edge < 6; edge++)
-    if (edges & (1 << edge))
+    if (plume && delta & (1 << edge))
+      deltaBanks(
+        builder,
+        plume,
+        edge,
+        joins,
+        duneGrass,
+        style === "strand",
+        variant,
+      );
+    else if (edges & (1 << edge))
       beach(
         builder,
         edge,
@@ -178,10 +320,20 @@ export function getCoastModel(
         receivesShadow: true,
         terrainRelief: true,
       },
+      ...(plume
+        ? [
+            {
+              mesh: plume.build(),
+              material: "water" as const,
+              castsShadow: false,
+              receivesShadow: true,
+            },
+          ]
+        : []),
     ],
     terminals: [],
     footprint: 1,
-    height: SAND_Y,
+    height: delta ? 0.004 : SAND_Y,
   };
   cache.set(key, model);
   return model;
@@ -196,10 +348,14 @@ export function scorchedCoast(model: MapModel): MapModel {
   const tinted = {
     ...model,
     key: `${model.key}:scorched`,
-    parts: model.parts.map((part) => ({
-      ...part,
-      mesh: scorchTerrainMesh(part.mesh),
-    })),
+    parts: model.parts.map((part) =>
+      part.material === "water"
+        ? part
+        : {
+            ...part,
+            mesh: scorchTerrainMesh(part.mesh),
+          },
+    ),
   };
   scorched.set(model, tinted);
   return tinted;
