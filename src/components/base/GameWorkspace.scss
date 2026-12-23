@@ -15,6 +15,23 @@
   );
 }
 
+// Phones can't spare the desktop's 24px of air: clear the capsule by 8px.
+:root:has(.gameWorkspace[data-compact-dock="true"]) {
+  --game-dock-clearance: calc(
+    var(--game-dock-button-height) + 0.5rem + 10px + var(--game-dock-bottom)
+  );
+}
+
+// Short screens give the map all they can: 4px under the capsule and 4px over it.
+@media (max-height: 420px) {
+  :root:has(.gameWorkspace[data-compact-dock="true"]) {
+    --game-dock-bottom: max(4px, env(safe-area-inset-bottom));
+    --game-dock-clearance: calc(
+      var(--game-dock-button-height) + 0.5rem + 6px + var(--game-dock-bottom)
+    );
+  }
+}
+
 .gameWorkspace {
   --game-tool-width: clamp(22.5rem, 28vw, 30rem);
   position: relative;

@@ -78,7 +78,7 @@ async function inspectCoal(page: Page) {
 }
 
 for (const lesson of TUTORIALS) {
-  test(`mobile chapter dock keeps equal-width actions: ${lesson.name}`, async ({
+  test(`mobile chapter dock hugs its actions: ${lesson.name}`, async ({
     page,
   }, info) => {
     test.skip(!info.project.use.hasTouch);
@@ -116,10 +116,9 @@ for (const lesson of TUTORIALS) {
         };
       });
       expect(layout.widths.length).toBe(visible.length);
-      expect(
-        Math.max(...layout.widths) - Math.min(...layout.widths),
-      ).toBeLessThanOrEqual(1);
-      expect(Math.abs(layout.unusedWidth)).toBeLessThanOrEqual(2);
+      expect(Math.min(...layout.widths)).toBeGreaterThanOrEqual(44);
+      // Only the capsule's own padding follows the last action.
+      expect(Math.abs(layout.unusedWidth - 4)).toBeLessThanOrEqual(1);
       expect(layout.overflow).toBeLessThanOrEqual(1);
       if (lesson.id === 112) {
         await reviewScreenshot(dock, {
