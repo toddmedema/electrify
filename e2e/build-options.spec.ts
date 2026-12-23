@@ -723,6 +723,19 @@ test.describe(() => {
   test(`build options remain compact and usable in ${theme} @minimum-phone`, async ({
     page,
   }, testInfo) => {
+    await page.addInitScript(() => {
+      Math.random = () => 0.25;
+      // The catalogue and checkout layout are independent of the 3D renderer.
+      const getContext = HTMLCanvasElement.prototype.getContext;
+      HTMLCanvasElement.prototype.getContext = function (
+        this: HTMLCanvasElement,
+        contextId: string,
+        options?: unknown,
+      ) {
+        if (contextId === "webgl2") return null;
+        return getContext.call(this, contextId, options);
+      } as typeof getContext;
+    });
     await startCompactBuildScenario(page, theme);
     for (const kind of ["Generator", "Storage"]) {
       await page.locator(".button-buildFacility").click();
@@ -979,9 +992,16 @@ test.describe(() => {
       await expect(
         project.locator(".projectCandidateScroll .projectFacts"),
       ).toHaveCount(0);
-      await expect(project.locator(".projectQuoteTiming")).toContainText(
-        "Online date",
-      );
+      const timingStep = `${kind} project shows an online date after selecting a site`;
+      await test.step(timingStep, async () => {
+        await expect(project.locator(".projectQuoteTiming")).toContainText(
+          "Online date",
+        );
+        await testInfo.attach(`repair-proof:${timingStep}`, {
+          body: "Online date",
+          contentType: "text/plain",
+        });
+      });
       const comparison = project.getByRole("table", {
         name: "Cash and loan comparison",
       });
