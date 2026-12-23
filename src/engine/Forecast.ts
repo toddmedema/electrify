@@ -505,9 +505,12 @@ function generateTimeline(
     state.transmission?.lines,
     state,
   );
+  const settledFrame = getTimeFromTimeline(
+    readOnlyState.date.minute,
+    readOnlyState.timeline,
+  );
   const currentCustomerRate =
-    getTimeFromTimeline(readOnlyState.date.minute, readOnlyState.timeline)
-      ?.customerRate || readOnlyState.customerRate;
+    settledFrame?.customerRate || readOnlyState.customerRate;
   // Retention responds to the last delivered-energy bill, with one tick of lag.
   // Carry that signal across month boundaries and isolated forecast horizons.
   const currentBillingRate =
@@ -518,6 +521,11 @@ function generateTimeline(
   for (let i = 0; i < ticks; i++) {
     state.timeline[i] = {
       minute: state.date.minute + i * stepMinutes,
+      ...(i === 0 &&
+        settledFrame?.minute === state.date.minute &&
+        settledFrame.expensesRenewal !== undefined && {
+          expensesRenewal: settledFrame.expensesRenewal,
+        }),
       supplyW: 0,
       demandW: 0,
       demandByType: {

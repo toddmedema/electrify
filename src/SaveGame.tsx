@@ -725,6 +725,7 @@ export function parseSave(
       worldEvents.occurrences,
       game.date.minute,
       game.facilities,
+      game.timeline,
     ) ||
     !worldEvents.checkedKeys.every((key) => typeof key === "string")
   ) {
