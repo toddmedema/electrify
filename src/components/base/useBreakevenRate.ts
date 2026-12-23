@@ -40,5 +40,8 @@ export function useBreakevenRate(game: GameType, maximum?: number) {
     // The planning signature refreshes after decisions and month changes, not every tick.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [key, maximum]);
-  return quote?.key === key ? quote?.value : undefined;
+  // Keep showing the last computed amount while a changed signature is repriced, so the
+  // pricing indicator never blanks to a placeholder and stays clickable until the new
+  // amount arrives.
+  return quote?.value;
 }
