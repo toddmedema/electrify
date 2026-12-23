@@ -85,7 +85,7 @@ function softwareWebGL(gl: WebGL2RenderingContext): boolean {
 }
 
 // Antialiasing is fixed when a context is created, so ask a spare one first.
-// A software rasterizer spends over half of a High frame on multisampling.
+// A software rasterizer spends about half of a High frame on multisampling.
 function softwareRendered(document: Document): boolean {
   const spare = document.createElement("canvas").getContext("webgl2");
   if (!spare) return false;
