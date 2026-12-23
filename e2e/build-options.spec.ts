@@ -978,6 +978,9 @@ test.describe(() => {
           exact: true,
         });
         await expect(project).toBeVisible();
+        await expect(project.locator(".projectSiteEstimate")).toContainText(
+          "to connect",
+        );
         await expect(project.getByText("Site max")).toHaveCount(0);
       }
       await expect(project.locator(".projectOutput")).toHaveCount(0);
