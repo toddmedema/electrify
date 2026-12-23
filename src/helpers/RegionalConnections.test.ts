@@ -273,6 +273,53 @@ describe("connecting tiles in every scenario", () => {
     },
   );
 
+  it("buys the shortest route with the plant and adds every segment to cost and time", () => {
+    const game = richGame(createGame({ scenarioId: 115, seed: 12345 }));
+    const id = "frontier:2:-4";
+    const project = { name: "Solar", fuel: "Sun", peakW: 1e6 } as const;
+    const sites = projectMapSites(game, project, regionalMapViews(game));
+    const site = sites.get(id);
+    expect(site?.facility.name).toBe("Solar");
+    const route = regionalConnectionQuotes(game).get(id)!;
+    expect(route.purchases).toHaveLength(2);
+    expect(route.purchases[1].tileId).toBe(id);
+    expect(route.price).toBe(
+      route.purchases[0].price + route.purchases[1].price,
+    );
+    expect(projectSiteQuote(game, project, id)).toEqual(site);
+    const review = projectReview(game, site!, false);
+    const action = buildFacility({
+      facility: site!.facility,
+      financed: false,
+      tileId: id,
+      reviewKey: review.buildKey,
+      connectionQuoteKey: route.quoteKey,
+    });
+    const short = withCash(game, review.required - 1);
+    expect(gameReducer(short, action)).toBe(short);
+    const built = gameReducer(game, action);
+    expect(built.regionalConnections).toEqual(
+      route.purchases.map((p) => ({ ...p, minute: game.date.minute })),
+    );
+    expect(currentTick(built)!.cash).toBeCloseTo(
+      currentTick(game)!.cash - site!.facility.buildCost - route.price,
+      2,
+    );
+    const plant = built.facilities.find((f) => f.tileId === id)!;
+    expect(plant.yearsToBuildLeft).toBeCloseTo(
+      site!.facility.yearsToBuild + route.buildMonths / 12,
+    );
+    expect(
+      parseSave(JSON.parse(JSON.stringify(serializeSave(built))))?.game
+        .regionalConnections,
+    ).toEqual(built.regionalConnections);
+    const changed = buy(
+      game,
+      regionalConnectionQuotes(game).get(route.purchases[0].tileId)!,
+    );
+    expect(gameReducer(changed, action)).toBe(changed);
+  });
+
   it("waits for an unfinished regional connection before commissioning the facility", () => {
     const { game } = losAngeles();
     const project = { name: "Solar", fuel: "Sun", peakW: 1e6 } as const;
